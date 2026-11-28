@@ -322,6 +322,32 @@ pub unsafe fn init() {
     init_msrs();
 }
 
+/// After the stop message of a kernel exception: where the kernel image lies (run-time address of
+/// [`ultar_trap_rust`], to turn addresses into those of the built file) and the values on the stack
+/// that point into the kernel's code (the callers). Reads only mapped kernel stack: 64 words, never
+/// across a page end beyond the first.
+pub fn stop_details(rip: u64, rsp: u64) {
+    let anchor = ultar_trap_rust as usize as u64;
+    crate::kprintln!("[stop] rip {rip:#x} anchor ultar_trap_rust {anchor:#x}");
+    let near = |a: u64| a.abs_diff(anchor) < (16 << 20);
+    if rsp < 0x1000 || rsp & 7 != 0 {
+        return;
+    }
+    let mut line = alloc::string::String::new();
+    let end = ((rsp | 0xfff) + 1).min(rsp + 64 * 8);
+    let mut a = rsp;
+    while a < end {
+        // SAFETY: `a` lies in the page of the stack pointer the faulting kernel code ran on.
+        let v = unsafe { core::ptr::read_volatile(a as *const u64) };
+        if near(v) {
+            use core::fmt::Write;
+            let _ = write!(line, " {v:#x}");
+        }
+        a += 8;
+    }
+    crate::kprintln!("[stop] callers:{line}");
+}
+
 pub fn name(v: u64) -> &'static str {
     crate::sprache::ausnahme_name(v)
 }
@@ -357,6 +383,7 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
             unsafe { core::arch::asm!("mov {}, cr2", out(reg) cr2) };
             crate::power::firmware_fehler();
             crate::sprache::ausnahme_zeile(v, f.rip, f.rsp, Some(f.err), cr2);
+            stop_details(f.rip, f.rsp);
             crate::ferntest::nach_absturz();
             arch::halt_forever()
         }
