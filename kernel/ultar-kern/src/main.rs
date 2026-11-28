@@ -186,10 +186,12 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     // DMA-Schutz (VT-d) einschalten, bevor die Treiber mit DMA beginnen
     if ferntest::noiommu() {
         kprintln!("[iommu] off for this remote test (noiommu)");
+        iommu::protection_ranges_off(boot.rsdp);
     } else {
         iommu::init(boot.rsdp, mem::top(&boot));
     }
     driver::bind_all(devs);
+    iommu::report();
     startseite::startbild(60, "p_net");
     if !driver::NET.lock().is_empty() {
         shell::dhcp();

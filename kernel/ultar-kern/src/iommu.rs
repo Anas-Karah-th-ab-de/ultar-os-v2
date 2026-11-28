@@ -23,6 +23,8 @@ const GSTS: u64 = 0x1c;
 const RTADDR: u64 = 0x20;
 const CCMD: u64 = 0x28;
 const FSTS: u64 = 0x34;
+/// Protected Memory Enable (Spec §10.4.16): the firmware's pre-boot DMA protection ranges.
+const PMEN: u64 = 0x64;
 
 // GCMD/GSTS-Bits
 const TE: u32 = 1 << 31; // Translation Enable
@@ -116,6 +118,36 @@ fn build_root(slpt: u64, aw: u64) -> Option<u64> {
     Some(root)
 }
 
+/// Turns off the protected memory ranges the firmware may have set for its own DMA protection
+/// (DMAR flag "DMA control opt-in", CAP.PLMR/PHMR): while they are on, devices reach none of the
+/// memory inside them – with translation on or off.
+fn pmr_off(base: u64) -> bool {
+    let cap = rd64(base, CAP);
+    if cap & (0b11 << 5) == 0 || rd32(base, PMEN) & (1 << 31) == 0 {
+        return false;
+    }
+    wr32(base, PMEN, 0);
+    for _ in 0..100_000 {
+        if rd32(base, PMEN) & 1 == 0 {
+            break;
+        }
+        crate::arch::pause();
+    }
+    true
+}
+
+/// The firmware's protected memory ranges off on every unit (also when the IOMMU stays off).
+pub fn protection_ranges_off(rsdp: u64) {
+    // SAFETY: find_table liest nur die von der Firmware übergebenen ACPI-Tabellen.
+    let Some(t) = (unsafe { crate::apic::find_table(rsdp, b"DMAR") }) else { return };
+    let (bases, n, _) = units(t);
+    for &base in &bases[..n] {
+        if pmr_off(base) {
+            crate::kprintln!("[iommu] unit {base:#x}: firmware protected memory ranges off");
+        }
+    }
+}
+
 fn warte(base: u64, bit: u32) -> bool {
     for _ in 0..100_000 {
         if rd32(base, GSTS) & bit != 0 {
@@ -129,6 +161,24 @@ fn warte(base: u64, bit: u32) -> bool {
 /// Eine VT-d-Einheit einschalten: Wurzeltabelle setzen, Zwischenspeicher leeren, Übersetzung an.
 fn enable_unit(base: u64) -> Result<(), &'static str> {
     let root = ROOT.load(Ordering::Relaxed);
+    if pmr_off(base) {
+        crate::kprintln!("[iommu] unit {base:#x}: firmware protected memory ranges off");
+    }
+    // a unit without coherent page walks (ECAP.C = 0) reads the tables from memory, not the caches
+    if rd64(base, ECAP) & 1 == 0 {
+        // SAFETY: ring 0; writes back and invalidates the caches, nothing else.
+        unsafe { core::arch::asm!("wbinvd") };
+    }
+    // write buffer flush where the unit needs it (CAP.RWBF)
+    if rd64(base, CAP) & (1 << 4) != 0 {
+        wr32(base, GCMD, 1 << 27);
+        for _ in 0..100_000 {
+            if rd32(base, GSTS) & (1 << 27) == 0 {
+                break;
+            }
+            crate::arch::pause();
+        }
+    }
     // Wurzeltabelle (Legacy-Format, nicht erweitert)
     wr64(base, RTADDR, root);
     wr32(base, GCMD, SRTP);
@@ -239,6 +289,9 @@ pub fn init(rsdp: u64, ram_top: u64) {
     }
     ON.store(ok > 0, Ordering::Relaxed);
     BASE0.store(bases[0], Ordering::Relaxed);
+    for &base in &bases[..n] {
+        crate::kprintln!("[iommu] unit {base:#x}: cap {:#x} ecap {:#x}", rd64(base, CAP), rd64(base, ECAP));
+    }
     let ver = rd32(bases[0], VER);
     crate::kprintln!(
         "[iommu] VT-d {}.{}: {ok}/{n} unit(s) on, DMA protection for RAM up to {} MiB ({}-level table)",
@@ -247,6 +300,36 @@ pub fn init(rsdp: u64, ram_top: u64) {
         ram_top >> 20,
         levels
     );
+}
+
+/// After the drivers started: a DMA fault the units recorded (source device, address, reason), so a
+/// device that fails behind the IOMMU says why.
+pub fn report() {
+    let base = BASE0.load(Ordering::Relaxed);
+    if base == 0 {
+        return;
+    }
+    let cap = rd64(base, CAP);
+    let fro = ((cap >> 24) & 0x3ff) * 16;
+    let records = ((cap >> 40) & 0xff) + 1;
+    crate::kprintln!("[iommu] fault status {:#x}", rd32(base, FSTS));
+    for i in 0..records.min(8) {
+        let hi = rd64(base, fro + i * 16 + 8);
+        if hi & (1 << 63) == 0 {
+            continue;
+        }
+        let lo = rd64(base, fro + i * 16);
+        let sid = hi & 0xffff;
+        crate::kprintln!(
+            "[iommu] fault {i}: device {:02x}:{:02x}.{} address {:#x} reason {:#x} {}",
+            sid >> 8,
+            (sid >> 3) & 0x1f,
+            sid & 7,
+            lo & !0xfff,
+            (hi >> 32) & 0xff,
+            if hi & (1 << 62) != 0 { "read" } else { "write" }
+        );
+    }
 }
 
 /// Ob der DMA-Schutz aktiv ist (für Protokoll/Selbsttest).
