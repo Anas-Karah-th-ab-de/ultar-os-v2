@@ -138,6 +138,8 @@ unsafe fn acpi_reset() {
 /// chipset (0xCF9 = 0x0E, power cycle), then the usual ways. After a warm restart a firmware may not
 /// find a disk the kernel had in use (server3 started Ultar again instead of its first entry).
 pub fn neustart_kalt() -> ! {
+    // SAFETY: the machine is restarted: kernel page table and interrupts off (vorbereiten), then the
+    // firmware's reset and the chipset's reset port – nothing runs on after this.
     unsafe {
         vorbereiten();
         firmware(0);
