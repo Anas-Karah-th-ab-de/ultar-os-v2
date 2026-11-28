@@ -326,8 +326,14 @@ pub unsafe fn init() {
 /// [`ultar_trap_rust`], to turn addresses into those of the built file) and the values on the stack
 /// that point into the kernel's code (the callers). Reads only mapped kernel stack: 64 words, never
 /// across a page end beyond the first.
+/// Run-time address of [`ultar_trap_rust`]: with it an address of the running kernel is turned into
+/// one of the built file.
+pub fn anchor() -> u64 {
+    ultar_trap_rust as usize as u64
+}
+
 pub fn stop_details(rip: u64, rsp: u64) {
-    let anchor = ultar_trap_rust as usize as u64;
+    let anchor = anchor();
     crate::kprintln!("[stop] rip {rip:#x} anchor ultar_trap_rust {anchor:#x}");
     let near = |a: u64| a.abs_diff(anchor) < (16 << 20);
     if rsp < 0x1000 || rsp & 7 != 0 {

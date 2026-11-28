@@ -1543,7 +1543,33 @@ pub fn stack_report(addr: u64) {
     };
     let me = current();
     match ps.iter().find(|p| p.pid == me) {
-        Some(p) => crate::kprintln!("[mem] process {me} ({}): kernel stack {:#x}..{:#x} state {:?} on_cpu {}", p.name, p.kstack.as_ptr() as u64, p.kstack.as_ptr() as u64 + p.kstack.len() as u64, p.state, p.on_cpu),
+        Some(p) => {
+            let (lo, hi) = (p.kstack.as_ptr() as u64, p.kstack.as_ptr() as u64 + p.kstack.len() as u64);
+            crate::kprintln!("[mem] process {me} ({}): kernel stack {lo:#x}..{hi:#x} state {:?} on_cpu {}", p.name, p.state, p.on_cpu);
+            if rsp < lo && lo - rsp < (64 << 20) {
+                // this core's stack pointer lies below the thread's stack: the stack ran over. Which
+                // functions repeat between the stack pointer and the stack's lowest address?
+                crate::kprintln!("[mem] stack overrun by {} KiB – most frequent code addresses in it:", (lo - rsp) / 1024);
+                let anchor = crate::trap::anchor();
+                let mut seen = [(0u64, 0u32); 96];
+                let mut a = rsp & !7;
+                while a < lo {
+                    // SAFETY: identity-mapped memory between the stack pointer and the stack's base.
+                    let v = unsafe { core::ptr::read_volatile(a as *const u64) };
+                    if v.abs_diff(anchor) < (16 << 20) {
+                        if let Some(e) = seen.iter_mut().find(|e| e.0 == v || e.0 == 0) {
+                            *e = (v, e.1 + 1);
+                        }
+                    }
+                    a += 8;
+                }
+                seen.sort_unstable_by(|x, y| y.1.cmp(&x.1));
+                for e in seen.iter().take(14).filter(|e| e.1 > 0) {
+                    crate::kprintln!("[mem]   {:#x} x{}", e.0, e.1);
+                }
+                crate::kprintln!("[stop] rip 0 anchor ultar_trap_rust {anchor:#x}");
+            }
+        }
         None => crate::kprintln!("[mem] process {me} is not in the process table"),
     }
     for p in ps.iter() {
