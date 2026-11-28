@@ -1522,6 +1522,36 @@ pub fn infos() -> Vec<Info> {
         .collect()
 }
 
+/// For the report of damaged memory: whose stack `addr` lies in (a thread's kernel stack, or within
+/// 64 KiB below one – a stack that ran over), and where the stack pointer of this core is. Takes
+/// the process table only if it is free (the report may come from code that holds it).
+pub fn stack_report(addr: u64) {
+    let rsp: u64;
+    // SAFETY: reads the stack pointer only.
+    unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp) };
+    crate::kprintln!("[mem] address {addr:#x}: page records (before, itself, after) {:?}; this core {} runs at rsp {rsp:#x}, process {}", crate::mem::page_records(addr), crate::percpu::id(), current());
+    let Some(ps) = PROCS.try_lock() else {
+        crate::kprintln!("[mem] process table busy – no stack owners");
+        return;
+    };
+    for p in ps.iter() {
+        let (lo, hi) = (p.kstack.as_ptr() as u64, p.kstack.as_ptr() as u64 + p.kstack.len() as u64);
+        let own = |a: u64| a >= lo && a < hi;
+        let below = |a: u64| a < lo && lo - a <= 64 * 1024;
+        if own(addr) || below(addr) || own(rsp) {
+            crate::kprintln!(
+                "[mem] kernel stack {lo:#x}..{hi:#x} of pid {} ({}) state {:?} on_cpu {}: {}{}",
+                p.pid,
+                p.name,
+                p.state,
+                p.on_cpu,
+                if own(addr) { "holds the address" } else if below(addr) { "the address lies below it" } else { "" },
+                if own(rsp) { " – this core's stack" } else { "" }
+            );
+        }
+    }
+}
+
 /// Group (kernel-wide number) of the calling thread; 0 outside a process.
 pub fn current_group() -> u64 {
     let me = current();

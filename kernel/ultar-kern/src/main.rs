@@ -83,6 +83,10 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     // SAFETY: reads the stack pointer only.
     unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp) };
     trap::stop_details(0, rsp & !7);
+    let damaged = buddy::DAMAGED.swap(0, core::sync::atomic::Ordering::Relaxed);
+    if damaged != 0 {
+        proc::stack_report(damaged);
+    }
     // a counted attempt of a new slot restarts, so the loader can fall back
     bootslot::start_failed("kernel panic");
     ferntest::nach_absturz();

@@ -255,6 +255,22 @@ pub(crate) enum HeapPage {
     Slab(u16),
 }
 
+/// For the report of damaged memory: the page records around `addr` (state, order, owner of the
+/// page before, the page itself and the two after it), read without the allocator's lock.
+pub(crate) fn page_records(addr: u64) -> [(u8, u8, u16); 4] {
+    let (meta, base, pages) = (META[0].load(Ordering::Relaxed) as *const Meta, META[1].load(Ordering::Relaxed), META[2].load(Ordering::Relaxed));
+    let mut out = [(0xff, 0, 0); 4];
+    for (i, o) in out.iter_mut().enumerate() {
+        let a = (addr & !(PAGE - 1)).wrapping_add(i as u64 * PAGE).wrapping_sub(PAGE);
+        if !meta.is_null() && a >= base && (a - base) / PAGE < pages {
+            // SAFETY: the index was checked against the array's size; a racing change only makes the report stale.
+            let m = unsafe { meta.add(((a - base) / PAGE) as usize).read() };
+            *o = (m.state, m.order, m.owner);
+        }
+    }
+    out
+}
+
 /// Whether `addr` lies in a heap chunk or a slab. Read without the allocator's lock: the record of
 /// a page cannot change while an object in it is alive, and the caller holds such an object.
 pub(crate) fn heap_page(addr: u64) -> Option<HeapPage> {

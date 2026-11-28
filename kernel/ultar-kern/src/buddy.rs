@@ -55,6 +55,10 @@ fn zone(addr: u64) -> usize {
     (addr >= DMA_LIMIT) as usize
 }
 
+/// Address of a free page found damaged (0 = none): the panic handler reports whose stack it lies in
+/// (not here: the allocator's lock is held).
+pub(crate) static DAMAGED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
 fn order_for(pages: u64) -> usize {
     pages.next_power_of_two().trailing_zeros() as usize
 }
@@ -95,6 +99,7 @@ impl Buddy {
         if !fine(self, next) || !fine(self, prev) {
             // SAFETY: `addr` is an identity-mapped page of the allocator; 32 words lie inside it.
             let words = unsafe { core::slice::from_raw_parts(addr as *const u64, 32) };
+            DAMAGED.store(addr, core::sync::atomic::Ordering::Relaxed);
             panic!("free page damaged: page {addr:#x} order {order} holds {words:x?}");
         }
         // SAFETY: the neighbours are list members, i.e. free pages owned by the allocator.
