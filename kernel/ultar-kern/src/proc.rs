@@ -15,7 +15,13 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
-pub const KSTACK: usize = 32 * 1024;
+pub const KSTACK: usize = 128 * 1024;
+/// Depth of the kernel stack (bytes from its top) beyond which [`run_one`] reports the thread: the
+/// size the stack had before. A thread that got deeper wrote, with the old size, into the memory in
+/// front of its stack – the top of another thread's stack, where that thread's saved registers lie.
+const KSTACK_DEEP: usize = 32 * 1024;
+/// How many deep kernel stacks were reported (the first few are named in the log).
+static KSTACK_REPORTS: AtomicU64 = AtomicU64::new(0);
 pub const STACK_TOP: u64 = 0x7fff_ffff_f000;
 pub const STACK_MAX: u64 = 8 << 20;
 pub const MMAP_BASE: u64 = 0x7f00_0000_0000;
@@ -956,6 +962,7 @@ fn run_one() -> Option<bool> {
     let me = core::mem::replace(&mut crate::percpu::me().current, 0);
     crate::heap::set_context(crate::groups::ROOT);
     crate::heap::clear_refused();
+    let mut deep = None;
     {
         let mut ps = PROCS.lock();
         if let Some(p) = ps.iter_mut().find(|p| p.pid == me) {
@@ -963,6 +970,17 @@ fn run_one() -> Option<bool> {
             if p.state == State::Running(cpu) {
                 p.state = State::Ready;
             }
+            // the stack is zero until used: a mark below the old size tells how deep this thread got
+            let mark = p.kstack.len().saturating_sub(KSTACK_DEEP);
+            if mark >= 256 && p.kstack[mark - 256..mark].iter().any(|b| *b != 0) {
+                p.kstack[mark - 256..mark].fill(0);
+                deep = Some((p.pid, p.name.clone(), p.kstack[..64].iter().any(|b| *b != 0)));
+            }
+        }
+    }
+    if let Some((pid, name, over)) = deep {
+        if KSTACK_REPORTS.fetch_add(1, Ordering::Relaxed) < 8 {
+            crate::kprintln!("[proc] {name} (pid {pid}): kernel stack deeper than {} KiB{}", KSTACK_DEEP / 1024, if over { " – OVERFLOW" } else { "" });
         }
     }
     unsafe { core::arch::asm!("sti") };
