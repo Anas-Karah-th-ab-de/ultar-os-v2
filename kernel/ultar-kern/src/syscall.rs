@@ -1389,8 +1389,17 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             if acc != 0 && loc.read_only {
                 return -EROFS;
             }
-            let data = if trunc && acc != 0 { Arc::new(Vec::new()) } else { data };
-            FdKind::File { data, pos: 0, path: path.clone(), append, write: acc != 0, dirty: trunc && acc != 0, no_exec: loc.no_exec }
+            // O_TRUNC empties the stored file at once. It used to be left to the descriptor's close:
+            // a shell that opened `> file` for a child (`ps > file`) then wrote its own, still empty
+            // copy over what the child had written, when it closed its descriptor after the child
+            let data = if trunc && acc != 0 {
+                let empty = Arc::new(Vec::new());
+                fs::store_file(&path, empty.clone());
+                empty
+            } else {
+                data
+            };
+            FdKind::File { data, pos: 0, path: path.clone(), append, write: acc != 0, dirty: false, no_exec: loc.no_exec }
         }
         None if creat => {
             if loc.read_only {
@@ -3588,6 +3597,15 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
                 iso.net.ns = crate::isolation::net::new_namespace();
             }
             let mut fds: Vec<Option<Fd>> = crate::mem::try_with_capacity(p.g.fds.len()).ok_or(-ENOMEM)?;
+            // what the parent wrote so far is stored now: parent and child each keep a copy of the
+            // file's content, and the one that closes last must not write a stale copy over the other's
+            for d in p.g.fds.iter_mut().flatten() {
+                if let FdKind::File { data, path, write: true, dirty, .. } = &mut d.kind {
+                    if core::mem::take(dirty) {
+                        fs::store_file(path, data.clone());
+                    }
+                }
+            }
             for o in p.g.fds.iter() {
                 fds.push(o.as_ref().map(|d| {
                     let mut n = d.dup();
