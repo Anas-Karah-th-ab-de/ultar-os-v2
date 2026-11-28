@@ -17,7 +17,7 @@
 
 use alloc::string::String;
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// Where the operator asks for the test (relative to a FAT start partition).
 const FLAG: &str = "ultar/ferntest";
@@ -35,6 +35,18 @@ echo \"$i $(cat /proc/uptime)\" > $d/lauf.txt; sync; sleep 10; done";
 static DEADLINE: AtomicU64 = AtomicU64::new(0);
 /// Uptime (ms) of the last log copy.
 static LAST: AtomicU64 = AtomicU64::new(0);
+/// Uptime (ms) of the last copy into the firmware variables.
+static LAST_EFI: AtomicU64 = AtomicU64::new(0);
+/// Seconds from the flag file as the firmware read it at start (0 = none).
+static EARLY_SECS: AtomicU64 = AtomicU64::new(0);
+/// `noiommu` in the flag file: DMA protection stays off (to tell a VT-d fault from a driver fault).
+static NO_IOMMU: AtomicBool = AtomicBool::new(false);
+/// The firmware path of the flag file (read before the kernel takes over the machine).
+pub const EFI_PATH: &str = "\\ultar\\ferntest";
+/// Vendor GUID of the record variables `UltarKernLog0..2`.
+const LOG_GUID: crate::efi::Guid = crate::efi::Guid(0x6f2a_6c10, 0x8a1e, 0x4c3a, [0x9a, 0x51, 0x0b, 0x5e, 0x7a, 0x11, 0xc0, 0xde]);
+/// Bytes per record variable (firmwares limit a variable's size).
+const EFI_CHUNK: usize = 7000;
 
 /// Seconds until the restart, from the flag file's first number.
 fn seconds(text: &[u8]) -> u64 {
@@ -46,12 +58,41 @@ fn seconds(text: &[u8]) -> u64 {
         .clamp(60, 3600)
 }
 
+/// The flag file as the firmware read it from the start partition (before the drivers): the test
+/// then works even when no disk of Ultar can be read.
+pub fn frueh(text: &[u8]) {
+    EARLY_SECS.store(seconds(text), Ordering::Relaxed);
+    let words = core::str::from_utf8(text).unwrap_or("");
+    NO_IOMMU.store(words.split_whitespace().any(|w| w == "noiommu"), Ordering::Relaxed);
+}
+
+/// DMA protection off for this test start?
+pub fn noiommu() -> bool {
+    NO_IOMMU.load(Ordering::Relaxed)
+}
+
+/// Right after the timer is set up: the restart deadline of a flag the firmware read.
+pub fn armieren() {
+    let secs = EARLY_SECS.load(Ordering::Relaxed);
+    if secs > 0 && DEADLINE.load(Ordering::Relaxed) == 0 {
+        crate::apic::arm_deadline(secs * 1000);
+        DEADLINE.store(crate::arch::uptime_ms() + secs * 1000, Ordering::Relaxed);
+    }
+}
+
 /// Called once at start, after the file systems are mounted.
 pub fn starten() {
-    let Some(text) = crate::fs::fat_read_any(FLAG) else { return };
-    let secs = seconds(&text);
-    crate::apic::arm_deadline(secs * 1000);
-    DEADLINE.store(crate::arch::uptime_ms() + secs * 1000, Ordering::Relaxed);
+    let secs = match EARLY_SECS.load(Ordering::Relaxed) {
+        0 => {
+            let Some(text) = crate::fs::fat_read_any(FLAG) else { return };
+            seconds(&text)
+        }
+        s => s,
+    };
+    if DEADLINE.load(Ordering::Relaxed) == 0 {
+        crate::apic::arm_deadline(secs * 1000);
+        DEADLINE.store(crate::arch::uptime_ms() + secs * 1000, Ordering::Relaxed);
+    }
     crate::kprintln!("[ferntest] restart in {secs} s, log in {LOG}");
     log_now();
     if crate::fs::stat(SHELL).is_none() {
@@ -73,7 +114,39 @@ fn log_now() {
     LAST.store(now, Ordering::Relaxed);
     let mut v = alloc::format!("uptime_ms {now}\n").into_bytes();
     crate::klog::dump(|b| v.extend_from_slice(b));
-    let _ = crate::fs::fat_overwrite(LOG, &v);
+    let on_disk = crate::fs::fat_overwrite(LOG, &v).is_some();
+    // no start partition of Ultar to write (its disk does not work): the firmware keeps the record
+    if !on_disk && now.saturating_sub(LAST_EFI.load(Ordering::Relaxed)) >= 60_000 {
+        LAST_EFI.store(now, Ordering::Relaxed);
+        to_firmware(&v);
+    }
+}
+
+/// The last part of the record into three firmware variables (`UltarKernLog0..2`).
+fn to_firmware(v: &[u8]) {
+    let tail = &v[v.len().saturating_sub(3 * EFI_CHUNK)..];
+    let rt = crate::efi::runtime();
+    // SAFETY: the firmware's runtime code runs with the kernel's page table and interrupts off (as
+    // the restart does); the previous page table and interrupt state are restored afterwards.
+    unsafe {
+        let flags: u64;
+        core::arch::asm!("pushfq; pop {}", out(reg) flags);
+        core::arch::asm!("cli");
+        let cr3: u64;
+        core::arch::asm!("mov {}, cr3", out(reg) cr3);
+        let k = crate::paging::kernel_pml4();
+        if k != 0 {
+            core::arch::asm!("mov cr3, {}", in(reg) k);
+        }
+        for (i, part) in tail.chunks(EFI_CHUNK).enumerate() {
+            let name = alloc::format!("UltarKernLog{i}");
+            let _ = crate::efi::set_variable(rt, &name, &LOG_GUID, part);
+        }
+        core::arch::asm!("mov cr3, {}", in(reg) cr3);
+        if flags & (1 << 9) != 0 {
+            core::arch::asm!("sti");
+        }
+    }
 }
 
 /// From the kernel's loops (process loop, start page, console): the log every 10 s and the restart
@@ -88,6 +161,7 @@ pub fn tick() {
         log_now();
     }
     if now > deadline {
+        LAST_EFI.store(0, Ordering::Relaxed);
         log_now();
         crate::power::neustart();
     }

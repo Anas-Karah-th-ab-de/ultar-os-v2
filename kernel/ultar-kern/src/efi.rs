@@ -68,6 +68,8 @@ const BS_LOCATE_PROTOCOL: usize = 37;
 /// ResetSystem in den Laufzeitdiensten (UEFI 2.10 §4.5: GetTime 0 … GetNextHighMonotonicCount 9, ResetSystem 10;
 /// 11 ist UpdateCapsule – der frühere Wert rief UpdateCapsule mit unsinnigen Zeigern auf)
 const RT_RESET_SYSTEM: usize = 10;
+/// SetVariable in den Laufzeitdiensten (UEFI 2.10 §8.2.3)
+const RT_SET_VARIABLE: usize = 8;
 
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -524,6 +526,24 @@ pub unsafe fn reset(rt: *mut RuntimeServices, kind: u32) {
     // UEFI 2.10 §8.5.1: EFIAPI (Microsoft x64), der Rust-Aufruf richtet den Stapel auf 16 Bytes aus
     let f: extern "efiapi" fn(u32, Status, usize, *const c_void) -> Status = core::mem::transmute(p);
     let _ = f(kind, 0, 0, core::ptr::null());
+}
+
+/// Stores `data` in the non-volatile firmware variable `name` (boot and runtime access): the
+/// remote test's record when no disk of Ultar can be written. Returns whether the firmware took it.
+// SAFETY: (caller) with the kernel's page table and interrupts off, as for `reset`.
+pub unsafe fn set_variable(rt: *mut RuntimeServices, name: &str, guid: &Guid, data: &[u8]) -> bool {
+    if rt.is_null() {
+        return false;
+    }
+    let p = (*rt).f[RT_SET_VARIABLE];
+    if p == 0 {
+        return false;
+    }
+    let mut b = [0u16; 64];
+    let n = u16z(name, &mut b);
+    // non-volatile, boot service and runtime access
+    let f: extern "efiapi" fn(*const u16, *const Guid, u32, usize, *const c_void) -> Status = core::mem::transmute(p);
+    f(n, guid, 7, data.len(), data.as_ptr() as *const c_void) == 0
 }
 
 pub fn _unused() -> usize {

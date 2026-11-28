@@ -109,6 +109,12 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     if let Some(k) = unsafe { efi::datei_lesen(image, st, ultar_intel_npu::optin::FILE_PATH, &mut schalter) } {
         drivers::intel_npu::opt_in_file(&schalter[..k]);
     }
+    // remote hardware test: its flag as the firmware reads it (the test works without Ultar's disk drivers)
+    let mut fern = [0u8; 64];
+    // SAFETY: firmware image, system table and file buffer remain valid in the boot phase.
+    if let Some(k) = unsafe { efi::datei_lesen(image, st, ferntest::EFI_PATH, &mut fern) } {
+        ferntest::frueh(&fern[..k]);
+    }
     // Systemsprache von der Startpartition (installiertes System): gilt ab dem ersten Bild
     if let Some(l) = unsafe { efi::sprache_lesen(image, st) } {
         sprache::set(l);
@@ -140,6 +146,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         paging::init(mem::top(&boot), fb);
         mem::init(&boot);
         apic::init();
+        ferntest::armieren();
         #[cfg(feature = "remote-test")]
         apic::arm_deadline(match option_env!("ULTAR_DEADLINE_MS") {
             Some(ms) => ms.parse().unwrap_or(180_000),
@@ -177,7 +184,11 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     let devs = pci::scan();
     kprintln!("[pci] {} Gerät(e) gefunden", devs.len());
     // DMA-Schutz (VT-d) einschalten, bevor die Treiber mit DMA beginnen
-    iommu::init(boot.rsdp, mem::top(&boot));
+    if ferntest::noiommu() {
+        kprintln!("[iommu] off for this remote test (noiommu)");
+    } else {
+        iommu::init(boot.rsdp, mem::top(&boot));
+    }
     driver::bind_all(devs);
     startseite::startbild(60, "p_net");
     if !driver::NET.lock().is_empty() {
