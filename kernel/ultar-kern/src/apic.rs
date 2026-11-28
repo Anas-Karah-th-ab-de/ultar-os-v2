@@ -278,6 +278,10 @@ pub unsafe fn madt_cpus(rsdp: u64) -> alloc::vec::Vec<u32> {
 
 // ------------------------------------------------------------------ SMP
 
+// After INIT a core's CR0 has CD and NW set (caches off). The start code below clears both and sets
+// WP, NE and MP as the first core has them from the firmware: with the caches left off every core
+// but the first ran its programs many times slower on real hardware (a virtual machine ignores CD).
+
 global_asm!(
     r#"
 .global ultar_ap_start
@@ -318,7 +322,8 @@ ap32:
     xorl %edx, %edx
     wrmsr
     movl %cr0, %eax
-    orl $0x80000001, %eax
+    andl $0x9FFFFFFF, %eax
+    orl $0x80010023, %eax
     movl %eax, %cr0
     .byte 0xEA
 ultar_ap_fix_j64:
