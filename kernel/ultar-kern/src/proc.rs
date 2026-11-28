@@ -1483,7 +1483,12 @@ pub fn on_syscall(f: &mut TrapFrame) {
     let before = if crate::groups::limits_set() { crate::groups::memory(res) } else { u64::MAX };
     crate::syscall::dispatch(f);
     crate::oom::after_syscall(res, before);
-    let killed = PROCS.lock().iter().find(|p| p.pid == me).and_then(|p| p.killed);
+    // the lowest bytes of the thread's kernel stack are never used: when they are not zero the call
+    // ran over the stack – stop at once instead of going on with whatever it wrote below
+    let (killed, over) = PROCS.lock().iter().find(|p| p.pid == me).map(|p| (p.killed, p.kstack[..64].iter().any(|b| *b != 0))).unwrap_or((None, false));
+    if over {
+        panic!("kernel stack overflow in a system call of process {me}");
+    }
     if let Some(st) = killed {
         exit_thread(st, true);
     }

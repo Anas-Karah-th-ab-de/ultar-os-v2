@@ -166,7 +166,10 @@ pub fn open(path: &str) -> Option<Node> {
                     file(s)
                 }
                 "comm" => file(format!("{}\n", p.name.rsplit('/').next().unwrap_or(""))),
-                "exe" => crate::fs::open(&p.exe),
+                // the program's file. Never a path below /proc again: a process started through
+                // `/proc/self/exe` had that path recorded as its program, and opening it led back here
+                // without end – the kernel stack ran over by megabytes into whatever lay below it
+                "exe" => exe_file(&p.exe).and_then(|f| crate::fs::open(&f)),
                 "status" => file(format!(
                     "Name:\t{}\nState:\t{}\nPid:\t{}\nPPid:\t{}\nUid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\nVmRSS:\t{} kB\n",
                     p.name.rsplit('/').next().unwrap_or(""),
@@ -249,6 +252,28 @@ pub fn ns_name(tgid: u64, kind: &str) -> Option<String> {
         crate::isolation::NsRef::Mnt(m) => format!("mnt:[{}]", m.id()),
         crate::isolation::NsRef::Pid(n) => format!("pid:[{}]", n.id()),
     })
+}
+
+/// The file behind a recorded program path: the path itself, or – for `/proc/<pid>/exe` – the program
+/// of that process, followed for a few steps at most; `None` when it still names an entry of /proc
+/// (a loop, or a process that is gone).
+pub fn exe_file(path: &str) -> Option<String> {
+    let mut at = String::from(path);
+    for _ in 0..4 {
+        if !at.starts_with("/proc/") {
+            return Some(at);
+        }
+        let (tgid, entry) = pid_entry(&at)?;
+        if entry != "exe" {
+            return None;
+        }
+        let next = proc::infos().into_iter().find(|p| p.global == tgid)?.exe;
+        if next == at {
+            return None;
+        }
+        at = next;
+    }
+    None
 }
 
 /// If the host path is `/proc/<pid>/ns/<kind>` or `/proc/<pid>/exe` of a process the reader can see:

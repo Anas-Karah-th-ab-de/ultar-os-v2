@@ -3793,6 +3793,8 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
             return -8;
         }
     };
+    // resolved before the process table is taken (the lookup reads it)
+    let exe_behind = if loc.host.starts_with("/proc/") { crate::procfs::exe_file(&loc.host) } else { None };
     // SAFETY: the kernel's own tables map everything the kernel needs while the old space goes away.
     unsafe { core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4()) };
     with(|p| {
@@ -3807,8 +3809,20 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         p.altstack = proc::AltStack::default();
         p.name = argv.first().cloned().unwrap_or_default();
         // the absolute path the process sees (readlink /proc/self/exe – also inside a cell)
-        p.g.exe = loc.view.clone();
-        p.g.exe_host = loc.host.clone();
+        // started through `/proc/<pid>/exe` (busybox and others start themselves as /proc/self/exe):
+        // the program is the file behind it – for the own process the one it ran so far, whose
+        // path as the process sees it stays; never the /proc path itself
+        if loc.host.starts_with("/proc/") {
+            if let Some(file) = exe_behind.clone() {
+                if file != p.g.exe_host {
+                    p.g.exe = file.clone();
+                    p.g.exe_host = file;
+                }
+            }
+        } else {
+            p.g.exe = loc.view.clone();
+            p.g.exe_host = loc.host.clone();
+        }
         p.g.cmdline = argv.clone();
         for d in p.g.fds.iter_mut() {
             if d.as_ref().map(|x| x.cloexec).unwrap_or(false) {
