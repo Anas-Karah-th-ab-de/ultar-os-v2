@@ -3,9 +3,10 @@
 //!
 //! When the file is on a FAT start partition (any of them: beside Windows the disk has two), the kernel
 //! * arms the restart deadline ([`crate::apic::arm_deadline`]): after the seconds in the file
-//!   (60…3600, default 300) the timer interrupt restarts the machine – the firmware then starts its
-//!   first boot entry again (on server3: Ubuntu), even when nothing in Ultar answers; [`tick`] does
-//!   the same from the kernel's loops in case the timer interrupt does not;
+//!   (60…3600, default 300) the machine switches itself off with the clock alarm set a minute ahead
+//!   ([`ende`]; `kalt` in the file: cold restart instead) – the firmware then starts its first boot
+//!   entry again (on server3: Ubuntu), even when nothing in Ultar answers; the timer interrupt does
+//!   this, and [`tick`] does the same from the kernel's loops in case the timer interrupt does not;
 //! * writes its log into `ultar/kernlog.txt` on that partition every 10 seconds ([`tick`], kernel
 //!   only: no file system of the system or data partition is needed). The operator creates that file
 //!   beforehand with the room it may fill (FAT files are only overwritten in place);
@@ -41,6 +42,10 @@ static LAST_EFI: AtomicU64 = AtomicU64::new(0);
 static EARLY_SECS: AtomicU64 = AtomicU64::new(0);
 /// `noiommu` in the flag file: DMA protection stays off (to tell a VT-d fault from a driver fault).
 static NO_IOMMU: AtomicBool = AtomicBool::new(false);
+/// `kalt` in the flag file: the test ends with a cold restart instead of power-off with the clock alarm.
+static KALT: AtomicBool = AtomicBool::new(false);
+/// Seconds from power-off to the clock alarm that starts the machine again.
+const WECKER_S: u32 = 60;
 /// The firmware path of the flag file (read before the kernel takes over the machine).
 pub const EFI_PATH: &str = "\\ultar\\ferntest";
 /// Vendor GUID of the record variables `UltarKernLog0..2`.
@@ -64,6 +69,17 @@ pub fn frueh(text: &[u8]) {
     EARLY_SECS.store(seconds(text), Ordering::Relaxed);
     let words = core::str::from_utf8(text).unwrap_or("");
     NO_IOMMU.store(words.split_whitespace().any(|w| w == "noiommu"), Ordering::Relaxed);
+    KALT.store(words.split_whitespace().any(|w| w == "kalt"), Ordering::Relaxed);
+}
+
+/// The end of the test: power-off with the clock alarm (the firmware then sees every disk as after
+/// switching on), or the cold restart (`kalt`).
+pub fn ende() -> ! {
+    // no printing here: the timer interrupt calls this, perhaps while the console lock is held
+    if KALT.load(Ordering::Relaxed) {
+        crate::power::neustart_kalt()
+    }
+    crate::power::aus_mit_wecker(WECKER_S)
 }
 
 /// DMA protection off for this test start?
@@ -85,6 +101,8 @@ pub fn starten() {
     let secs = match EARLY_SECS.load(Ordering::Relaxed) {
         0 => {
             let Some(text) = crate::fs::fat_read_any(FLAG) else { return };
+            let words = core::str::from_utf8(&text).unwrap_or("");
+            KALT.store(words.split_whitespace().any(|w| w == "kalt"), Ordering::Relaxed);
             seconds(&text)
         }
         s => s,
@@ -162,7 +180,10 @@ pub fn tick() {
     }
     if now > deadline {
         LAST_EFI.store(0, Ordering::Relaxed);
+        if !KALT.load(Ordering::Relaxed) {
+            crate::kprintln!("[ferntest] power off, clock alarm in {WECKER_S} s");
+        }
         log_now();
-        crate::power::neustart_kalt();
+        ende();
     }
 }

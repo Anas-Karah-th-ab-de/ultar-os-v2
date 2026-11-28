@@ -151,6 +151,85 @@ pub fn neustart_kalt() -> ! {
     neustart()
 }
 
+unsafe fn cmos_r(i: u8) -> u8 {
+    outb(0x70, i);
+    inb(0x71)
+}
+unsafe fn cmos_w(i: u8, v: u8) {
+    outb(0x70, i);
+    outb(0x71, v);
+}
+
+/// End of the remote test: power off (ACPI S5) with the clock's alarm `secs` ahead, so the machine
+/// starts again from power-off and the firmware finds every disk fresh (after a warm or cold restart
+/// server3's firmware missed the Ubuntu disk once Ultar had used it). When S5 does not take, the cold
+/// restart follows.
+pub fn aus_mit_wecker(secs: u32) -> ! {
+    // SAFETY: the machine is switched off: kernel page table and interrupts off (vorbereiten), the
+    // clock's alarm registers and the ACPI PM1 registers of the FADT – nothing runs on after S5.
+    unsafe {
+        vorbereiten();
+        wecker(secs);
+        acpi_aus();
+    }
+    neustart_kalt()
+}
+
+/// CMOS clock alarm `secs` from now (hour, minute, second; day and month alarm when the FADT has
+/// them) and RTC_EN in PM1_EN, the wake event from soft-off.
+unsafe fn wecker(secs: u32) {
+    let Some((f, len)) = fadt() else { return };
+    for _ in 0..100_000 {
+        if cmos_r(0x0a) & 0x80 == 0 {
+            break;
+        }
+    }
+    let b = cmos_r(0x0b);
+    let bin = b & 4 != 0;
+    let h24 = b & 2 != 0;
+    let dec = |v: u8| if bin { v } else { (v & 0xf) + (v >> 4) * 10 };
+    let enc = |v: u8| if bin { v } else { ((v / 10) << 4) | (v % 10) };
+    let sek = dec(cmos_r(0x00)) as u32;
+    let min = dec(cmos_r(0x02)) as u32;
+    let roh = cmos_r(0x04);
+    let mut std = dec(roh & 0x7f) as u32;
+    if !h24 {
+        std = std % 12 + if roh & 0x80 != 0 { 12 } else { 0 };
+    }
+    let tag = dec(cmos_r(0x07));
+    let monat = dec(cmos_r(0x08));
+    let t = std * 3600 + min * 60 + sek + secs;
+    let morgen = t >= 86_400;
+    let t = t % 86_400;
+    let (ah, am, asek) = ((t / 3600) as u8, ((t / 60) % 60) as u8, (t % 60) as u8);
+    let ah_reg = if h24 {
+        enc(ah)
+    } else {
+        enc(if ah % 12 == 0 { 12 } else { ah % 12 }) | if ah >= 12 { 0x80 } else { 0 }
+    };
+    cmos_w(0x01, enc(asek));
+    cmos_w(0x03, enc(am));
+    cmos_w(0x05, ah_reg);
+    let tag_idx = if len > 106 { r8(f + 106) } else { 0 };
+    let monat_idx = if len > 107 { r8(f + 107) } else { 0 };
+    // near the end of a month the next day is not known here: the day alarm stays as it is
+    if tag_idx != 0 && (!morgen || tag < 28) {
+        cmos_w(tag_idx, enc(if morgen { tag + 1 } else { tag }));
+    }
+    if monat_idx != 0 {
+        cmos_w(monat_idx, enc(monat));
+    }
+    cmos_w(0x0b, cmos_r(0x0b) | 0x20); // AIE
+    let _ = cmos_r(0x0c); // pending flags off
+    let evt_a = port(f, len, 56, 148);
+    let evt_len = r8(f + 88) as u16;
+    if evt_a != 0 && evt_len >= 4 {
+        outw(evt_a, (1 << 10) | (1 << 15)); // RTC_STS, WAK_STS
+        let en = evt_a + evt_len / 2;
+        outw(en, inw(en) | (1 << 10)); // RTC_EN
+    }
+}
+
 /// Neustart: ACPI-Reset-Register, PCI-Reset (0xCF9), Tastaturcontroller, Firmware, zuletzt Dreifachfehler
 pub fn neustart() -> ! {
     unsafe {
