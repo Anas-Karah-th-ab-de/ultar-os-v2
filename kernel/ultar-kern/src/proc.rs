@@ -974,12 +974,17 @@ fn run_one() -> Option<bool> {
             let mark = p.kstack.len().saturating_sub(KSTACK_DEEP);
             if mark >= 256 && p.kstack[mark - 256..mark].iter().any(|b| *b != 0) {
                 p.kstack[mark - 256..mark].fill(0);
-                deep = Some((p.pid, p.name.clone(), p.kstack[..64].iter().any(|b| *b != 0)));
+                // no allocation under the process lock: the name goes into a fixed buffer
+                let mut name = [0u8; 48];
+                let n = p.name.len().min(name.len());
+                name[..n].copy_from_slice(&p.name.as_bytes()[..n]);
+                deep = Some((p.pid, name, n, p.kstack[..64].iter().any(|b| *b != 0)));
             }
         }
     }
-    if let Some((pid, name, over)) = deep {
+    if let Some((pid, name, n, over)) = deep {
         if KSTACK_REPORTS.fetch_add(1, Ordering::Relaxed) < 8 {
+            let name = alloc::string::String::from_utf8_lossy(&name[..n]);
             crate::kprintln!("[proc] {name} (pid {pid}): kernel stack deeper than {} KiB{}", KSTACK_DEEP / 1024, if over { " – OVERFLOW" } else { "" });
         }
     }
