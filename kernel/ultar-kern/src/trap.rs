@@ -334,7 +334,7 @@ pub fn stop_details(rip: u64, rsp: u64) {
         return;
     }
     let mut line = alloc::string::String::new();
-    let end = ((rsp | 0xfff) + 1).min(rsp + 64 * 8);
+    let end = ((rsp | 0xfff) + 1).min(rsp + 160 * 8);
     let mut a = rsp;
     while a < end {
         // SAFETY: `a` lies in the page of the stack pointer the faulting kernel code ran on.

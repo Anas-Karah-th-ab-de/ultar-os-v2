@@ -132,7 +132,27 @@ pub fn alloc(class: usize, keep_reserve: bool) -> Option<NonNull<u8>> {
     unsafe {
         let h = head(slab);
         let block = h.free;
-        h.free = (block as *const u64).read();
+        let size = CLASSES[class] as u64;
+        let inside = |b: u64| b >= slab + HEAD && b + size <= slab + slab_pages(class) * PAGE && (b - slab - HEAD) % size == 0;
+        if !inside(block) {
+            drop(s);
+            damaged(class, slab, block, 0, 0);
+        }
+        let next = (block as *const u64).read();
+        if next != 0 && !inside(next) {
+            // a free block's first word was overwritten: someone wrote into a block after giving it
+            // back, or past the end of the block in front of it
+            let words = core::slice::from_raw_parts(block as *const u64, (size / 8) as usize);
+            let before = if block >= slab + HEAD + size { (block - size) as *const u64 } else { core::ptr::null() };
+            let (w0, w1) = (words[0], words.get(1).copied().unwrap_or(0));
+            drop(s);
+            crate::kprintln!("[slab] block {block:#x} holds {:x?}", &words[..words.len().min(12)]);
+            if !before.is_null() {
+                crate::kprintln!("[slab] block in front holds {:x?}", core::slice::from_raw_parts(before, ((size / 8) as usize).min(12)));
+            }
+            damaged(class, slab, block, w0, w1);
+        }
+        h.free = next;
         h.used += 1;
         if h.free == 0 {
             s.unlink(class, slab);
@@ -140,6 +160,12 @@ pub fn alloc(class: usize, keep_reserve: bool) -> Option<NonNull<u8>> {
         s.used += CLASSES[class] as u64;
         NonNull::new(block as *mut u8)
     }
+}
+
+/// The free list of a slab is damaged: tell what is known and stop (going on would hand out memory
+/// that is in use).
+fn damaged(class: usize, slab: u64, block: u64, w0: u64, w1: u64) -> ! {
+    panic!("slab free list damaged: class {} slab {slab:#x} block {block:#x} words {w0:#x} {w1:#x}", CLASSES[class]);
 }
 
 /// Give a block back. `class` comes from the page record of the block's address.
@@ -157,6 +183,10 @@ pub unsafe fn free(block: NonNull<u8>, class: usize) {
     let mut s = SLABS.lock();
     let h = head(slab);
     let was_full = h.free == 0;
+    if h.free == addr || h.used == 0 {
+        drop(s);
+        panic!("slab block freed twice: class {} block {addr:#x}", CLASSES[class]);
+    }
     (addr as *mut u64).write(h.free);
     h.free = addr;
     h.used -= 1;

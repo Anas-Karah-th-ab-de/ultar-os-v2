@@ -79,6 +79,10 @@ mod werkstatt;
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
     kprintln!("\n{}: {info}", sprache::t("panik"));
+    let rsp: u64;
+    // SAFETY: reads the stack pointer only.
+    unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp) };
+    trap::stop_details(0, rsp & !7);
     // a counted attempt of a new slot restarts, so the loader can fall back
     bootslot::start_failed("kernel panic");
     ferntest::nach_absturz();
