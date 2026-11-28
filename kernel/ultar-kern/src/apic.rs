@@ -405,6 +405,7 @@ extern "sysv64" fn ap_main() -> ! {
         // Schutzbits und Speichertypen wie auf dem ersten Kern
         arch::haerten();
         arch::pat_setzen();
+        arch::hwp_an();
     }
     enable_local();
     wr(0x3E0, 0x3);
@@ -473,6 +474,14 @@ pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
         }
     }
     crate::kprintln!("[smp] {} von {} Prozessorkernen aktiv", ONLINE.load(Ordering::SeqCst), cpus.len());
+    // how fast the first core really runs (a fixed loop against the clock) and whether HWP is on
+    let t = arch::uptime_ns();
+    let mut x = 0u64;
+    for i in 0..2_000_000u64 {
+        x = core::hint::black_box(x.wrapping_add(i));
+    }
+    let ns = (arch::uptime_ns() - t).max(1);
+    crate::kprintln!("[cpu] {} Mio. Schritte/s, HWP {}", 2_000_000u64 * 1000 / ns, arch::HWP_MAX.load(Ordering::Relaxed));
 }
 
 pub fn cpu_count() -> (u32, usize) {

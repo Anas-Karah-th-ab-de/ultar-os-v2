@@ -144,6 +144,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         // Prozessor-Schutz an: SMEP/SMAP/UMIP (der Kern greift auf Benutzerspeicher nur über die Seitentabelle zu)
         arch::haerten();
         arch::pat_setzen();
+        arch::hwp_an();
         paging::init(mem::top(&boot), fb);
         mem::init(&boot);
         apic::init();

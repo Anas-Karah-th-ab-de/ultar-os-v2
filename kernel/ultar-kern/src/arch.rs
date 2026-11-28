@@ -438,6 +438,34 @@ pub unsafe fn pat_setzen() {
     core::arch::asm!("mov cr3, {}", in(reg) cr3);
 }
 
+/// Highest performance this core asked for through HWP (0 = the processor has no HWP).
+pub static HWP_MAX: AtomicU64 = AtomicU64::new(0);
+
+/// Lets the core choose its own speed up to its highest (Intel HWP, "Speed Shift"), on each core once
+/// at its start: without it a core stays at the speed the firmware left it at – on server3 far below
+/// what it can do. Only when CPUID reports HWP (a virtual machine does not): IA32_PM_ENABLE, then
+/// IA32_HWP_REQUEST with the range from IA32_HWP_CAPABILITIES and the preference "performance".
+// SAFETY: only at the start of a core in ring 0; the three MSRs exist when CPUID.06H:EAX bit 7 is set.
+pub unsafe fn hwp_an() {
+    if core::arch::x86_64::__cpuid(0).eax < 6 {
+        return;
+    }
+    let l6 = core::arch::x86_64::__cpuid(6).eax;
+    if l6 & (1 << 7) == 0 {
+        return;
+    }
+    const IA32_PM_ENABLE: u32 = 0x770;
+    const IA32_HWP_CAPABILITIES: u32 = 0x771;
+    const IA32_HWP_REQUEST: u32 = 0x774;
+    crate::paging::wrmsr(IA32_PM_ENABLE, 1);
+    let caps = crate::paging::rdmsr(IA32_HWP_CAPABILITIES);
+    let (highest, lowest) = (caps & 0xff, (caps >> 24) & 0xff);
+    // minimum = lowest, maximum = highest, desired = 0 (the processor decides), energy preference 0
+    // = performance (only where CPUID reports that field: bit 10)
+    crate::paging::wrmsr(IA32_HWP_REQUEST, lowest | (highest << 8));
+    HWP_MAX.fetch_max(highest, Ordering::Relaxed);
+}
+
 /// gesetzte Prozessor-Schutzbits (für Anzeige und /proc/ultar/sicherheit)
 pub static SCHUTZ: spin::Mutex<&'static str> = spin::Mutex::new("–");
 
