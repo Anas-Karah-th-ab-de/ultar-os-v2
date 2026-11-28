@@ -899,16 +899,31 @@ fn run_one() -> Option<bool> {
             return None;
         }
         wake(&mut ps);
-        let busy: Vec<u64> = ps.iter().filter_map(|p| match p.state {
-            State::Running(c) if c != cpu => Some(p.tgid),
-            _ => None,
-        }).collect();
+        // what runs on other cores: thread groups, and address spaces – a `vfork` child (CLONE_VM) is a
+        // group of its own inside its parent's address space, and the page tables of one address
+        // space are changed by one core at a time only (no lock per table, no TLB shootdown)
+        let space_of = |p: &Proc| p.g.space.as_ref().map(|s| Arc::as_ptr(s) as usize).unwrap_or(0);
+        let mut busy: [(u64, usize); crate::arch::MAXCPU] = [(0, 0); crate::arch::MAXCPU];
+        let mut busy_n = 0;
+        for p in ps.iter() {
+            if let State::Running(c) = p.state {
+                if c != cpu && busy_n < busy.len() {
+                    busy[busy_n] = (p.tgid, space_of(p));
+                    busy_n += 1;
+                }
+            }
+        }
+        let busy = &busy[..busy_n];
+        let is_busy = |p: &Proc| {
+            let sp = space_of(p);
+            busy.iter().any(|b| b.0 == p.tgid || (sp != 0 && b.1 == sp))
+        };
         let n = ps.len();
         let last = LAST[cpu].load(Ordering::Relaxed) as usize;
         let mut found = None;
         for k in 1..=n {
             let i = (last + k) % n;
-            if ps[i].state == State::Ready && !ps[i].on_cpu && !busy.contains(&ps[i].tgid) {
+            if ps[i].state == State::Ready && !ps[i].on_cpu && !is_busy(&ps[i]) {
                 found = Some(i);
                 break;
             }
