@@ -984,6 +984,7 @@ pub fn run_all() {
         }
         crate::syscall::poll_input();
         crate::socket::poll();
+        crate::ferntest::tick();
         if INTERRUPT.swap(false, Ordering::Relaxed) {
             crate::kprintln!("^C");
             let now = crate::arch::uptime_ms();

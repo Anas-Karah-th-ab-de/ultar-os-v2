@@ -447,6 +447,7 @@ pub fn run() {
             }
         }
         crate::drivers::ps2maus::abfragen();
+        crate::ferntest::tick();
         let m = crate::drivers::ps2maus::zustand();
         if m.3 != letzte.3 {
             if let Some(i) = sei.treffer(m.0, m.1).filter(|&i| i != sei.fokus) {

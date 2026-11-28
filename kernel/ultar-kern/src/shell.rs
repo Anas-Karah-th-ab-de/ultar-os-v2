@@ -67,6 +67,7 @@ pub fn leerlauf() {
             crate::socket::poll();
         }
         crate::proc::hintergrund_schritt();
+        crate::ferntest::tick();
     }
 }
 

@@ -129,7 +129,7 @@ pub fn mount() {
     let n = BLOCK.lock().len();
     let mut exts: Vec<(String, crate::ext4::Ext4, String)> = Vec::new();
     let mut installer_platten: Vec<String> = Vec::new();
-    let mut fats: Vec<(Fat, String)> = Vec::new();
+    let mut fats: Vec<(Fat, String, String)> = Vec::new();
     let mut lukss: Vec<(usize, u64, u64)> = Vec::new();
     // installer mode: only the medium's file systems; the target disks stay unmounted (they are
     // written as a whole through /dev/ultar/disk, rawpart.rs)
@@ -163,7 +163,7 @@ pub fn mount() {
             if let Some(x) = crate::ext4::Ext4::probe(disk, p) {
                 exts.push((name, x, alloc::format!("{dname}:{p}")));
             } else if let Some(f) = try_fat(disk, p) {
-                fats.push((f, alloc::format!("{dname}:{p}")));
+                fats.push((f, alloc::format!("{dname}:{p}"), name));
             } else if name == ultar_slots::layout::DATA_PART && rd(disk, p, 1).is_some_and(|h| crate::crypt::is_luks2(&h)) {
                 lukss.push((disk, p, sectors));
             }
@@ -227,12 +227,18 @@ pub fn mount() {
     let hat_kern = |f: &Fat| f.lookup("ultar-kern").is_some() || f.lookup("bin/kerntest").is_some();
     // Startpartition derselben Platte wie die Wurzel bevorzugen (installiertes System neben dem Installationsmedium)
     // A/B start: the start partition of the boot disk (it holds only the loader)
-    let ab_esp = crate::rawpart::boot_disk().and_then(|_| fats.iter().position(|(_, w)| w.starts_with(root_platte.as_str())));
+    // (by its GPT name first: beside Windows the disk's first FAT is Windows' own start partition)
+    let on_root = |w: &str| w.starts_with(root_platte.as_str());
+    let ab_esp = crate::rawpart::boot_disk().and_then(|_| {
+        fats.iter()
+            .position(|(_, w, n)| on_root(w) && n == ultar_slots::layout::EFI_PART)
+            .or_else(|| fats.iter().position(|(_, w, _)| on_root(w)))
+    });
     let main = ab_esp
-        .or_else(|| fats.iter().position(|(f, w)| !root_platte.is_empty() && w.starts_with(root_platte.as_str()) && hat_kern(f)))
-        .or_else(|| fats.iter().position(|(f, _)| hat_kern(f)))
+        .or_else(|| fats.iter().position(|(f, w, _)| !root_platte.is_empty() && on_root(w) && hat_kern(f)))
+        .or_else(|| fats.iter().position(|(f, _, _)| hat_kern(f)))
         .unwrap_or(0);
-    for (i, (f, w)) in fats.into_iter().enumerate() {
+    for (i, (f, w, _)) in fats.into_iter().enumerate() {
         let at = if i == main { String::from(if root_taken { "/boot/efi" } else { "/" }) } else { alloc::format!("/media/{}", w.replace(':', "-")) };
         crate::kprintln!("[fs] FAT{} auf {w} als {at}", if f.fat32 { 32 } else { 16 });
         m.push((at, Mnt::Fat(f)));
@@ -831,6 +837,18 @@ pub fn fat_overwrite(rel: &str, data: &[u8]) -> Option<String> {
         }
     }
     None
+}
+
+/// A file from the first FAT partition that has it (wherever that partition is mounted).
+pub fn fat_read_any(rel: &str) -> Option<Vec<u8>> {
+    let m = MOUNTS.lock();
+    m.iter().find_map(|(_, mnt)| match mnt {
+        Mnt::Fat(f) => match f.lookup(rel)? {
+            (false, size, c) => Some(f.chain(c, size)),
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 /// Datei auf allen FAT-Partitionen überschreiben, die sie haben; liefert die Anzahl
