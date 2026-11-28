@@ -78,7 +78,15 @@ mod werkstatt;
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
-    kprintln!("\n{}: {info}", sprache::t("panik"));
+    stop(format_args!("{info}"))
+}
+
+/// The kernel stops for good: its own memory is damaged (a free page or block overwritten, an
+/// object freed that is not alive, a stack run over) or it panicked. Going on would hand out memory
+/// that is in use. Logs the reason, the callers and whose stack a damaged address lies in; during a
+/// remote test the machine then ends the test, else it halts.
+pub fn stop(why: core::fmt::Arguments) -> ! {
+    kprintln!("\n{}: {why}", sprache::t("panik"));
     let rsp: u64;
     // SAFETY: reads the stack pointer only.
     unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp) };

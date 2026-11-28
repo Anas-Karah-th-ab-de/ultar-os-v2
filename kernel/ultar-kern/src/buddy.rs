@@ -100,7 +100,7 @@ impl Buddy {
             // SAFETY: `addr` is an identity-mapped page of the allocator; 32 words lie inside it.
             let words = unsafe { core::slice::from_raw_parts(addr as *const u64, 32) };
             DAMAGED.store(addr, core::sync::atomic::Ordering::Relaxed);
-            panic!("free page damaged: page {addr:#x} order {order} holds {words:x?}");
+            crate::stop(format_args!("free page damaged: page {addr:#x} order {order} holds {words:x?}"));
         }
         // SAFETY: the neighbours are list members, i.e. free pages owned by the allocator.
         unsafe {

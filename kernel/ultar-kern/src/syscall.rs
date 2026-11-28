@@ -3808,21 +3808,7 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         p.gs_base = 0;
         p.altstack = proc::AltStack::default();
         p.name = argv.first().cloned().unwrap_or_default();
-        // the absolute path the process sees (readlink /proc/self/exe – also inside a cell)
-        // started through `/proc/<pid>/exe` (busybox and others start themselves as /proc/self/exe):
-        // the program is the file behind it – for the own process the one it ran so far, whose
-        // path as the process sees it stays; never the /proc path itself
-        if loc.host.starts_with("/proc/") {
-            if let Some(file) = exe_behind.clone() {
-                if file != p.g.exe_host {
-                    p.g.exe = file.clone();
-                    p.g.exe_host = file;
-                }
-            }
-        } else {
-            p.g.exe = loc.view.clone();
-            p.g.exe_host = loc.host.clone();
-        }
+        record_program(p, loc, exe_behind.clone());
         p.g.cmdline = argv.clone();
         for d in p.g.fds.iter_mut() {
             if d.as_ref().map(|x| x.cloexec).unwrap_or(false) {
@@ -3841,6 +3827,20 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
     // a parent waiting in vfork goes on now (the child no longer uses its memory)
     proc::vfork_exec(proc::current());
     0
+}
+
+/// The program a process runs after `execve`: the absolute path the process sees (readlink
+/// /proc/self/exe – also inside a cell) and the file on the host. Started through `/proc/<pid>/exe`
+/// (busybox and others start themselves as /proc/self/exe) it is the file behind that entry – for
+/// the own process the one it ran so far, whose path stays; never the /proc path itself.
+fn record_program(p: &mut Proc, loc: &Loc, behind: Option<String>) {
+    if !loc.host.starts_with("/proc/") {
+        p.g.exe = loc.view.clone();
+        p.g.exe_host = loc.host.clone();
+    } else if let Some(file) = behind.filter(|f| *f != p.g.exe_host) {
+        p.g.exe = file.clone();
+        p.g.exe_host = file;
+    }
 }
 
 /// What `execve` resets, as Linux does: a caught signal goes back to its default action (its handler

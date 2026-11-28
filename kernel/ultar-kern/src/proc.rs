@@ -1487,7 +1487,7 @@ pub fn on_syscall(f: &mut TrapFrame) {
     // ran over the stack – stop at once instead of going on with whatever it wrote below
     let (killed, over) = PROCS.lock().iter().find(|p| p.pid == me).map(|p| (p.killed, p.kstack[..64].iter().any(|b| *b != 0))).unwrap_or((None, false));
     if over {
-        panic!("kernel stack overflow in a system call of process {me}");
+        crate::stop(format_args!("kernel stack overflow in a system call of process {me}"));
     }
     if let Some(st) = killed {
         exit_thread(st, true);
@@ -1527,6 +1527,30 @@ pub fn infos() -> Vec<Info> {
         .collect()
 }
 
+/// This core's stack pointer lies below the thread's stack: the stack ran over. Logs which code
+/// addresses repeat between the stack pointer and the stack's lowest address (the recursion).
+fn overrun_report(rsp: u64, lo: u64) {
+    crate::kprintln!("[mem] stack overrun by {} KiB – most frequent code addresses in it:", (lo - rsp) / 1024);
+    let anchor = crate::trap::anchor();
+    let mut seen = [(0u64, 0u32); 96];
+    let mut a = rsp & !7;
+    while a < lo {
+        // SAFETY: identity-mapped memory between the stack pointer and the stack's base.
+        let v = unsafe { core::ptr::read_volatile(a as *const u64) };
+        if v.abs_diff(anchor) < (16 << 20) {
+            if let Some(e) = seen.iter_mut().find(|e| e.0 == v || e.0 == 0) {
+                *e = (v, e.1 + 1);
+            }
+        }
+        a += 8;
+    }
+    seen.sort_unstable_by(|x, y| y.1.cmp(&x.1));
+    for e in seen.iter().take(14).filter(|e| e.1 > 0) {
+        crate::kprintln!("[mem]   {:#x} x{}", e.0, e.1);
+    }
+    crate::kprintln!("[stop] rip 0 anchor ultar_trap_rust {anchor:#x}");
+}
+
 /// For the report of damaged memory: whose stack `addr` lies in (a thread's kernel stack, or within
 /// 64 KiB below one – a stack that ran over), and where the stack pointer of this core is. Takes
 /// the process table only if it is free (the report may come from code that holds it).
@@ -1552,27 +1576,7 @@ pub fn stack_report(addr: u64) {
             let (lo, hi) = (p.kstack.as_ptr() as u64, p.kstack.as_ptr() as u64 + p.kstack.len() as u64);
             crate::kprintln!("[mem] process {me} ({}): kernel stack {lo:#x}..{hi:#x} state {:?} on_cpu {}", p.name, p.state, p.on_cpu);
             if rsp < lo && lo - rsp < (64 << 20) {
-                // this core's stack pointer lies below the thread's stack: the stack ran over. Which
-                // functions repeat between the stack pointer and the stack's lowest address?
-                crate::kprintln!("[mem] stack overrun by {} KiB – most frequent code addresses in it:", (lo - rsp) / 1024);
-                let anchor = crate::trap::anchor();
-                let mut seen = [(0u64, 0u32); 96];
-                let mut a = rsp & !7;
-                while a < lo {
-                    // SAFETY: identity-mapped memory between the stack pointer and the stack's base.
-                    let v = unsafe { core::ptr::read_volatile(a as *const u64) };
-                    if v.abs_diff(anchor) < (16 << 20) {
-                        if let Some(e) = seen.iter_mut().find(|e| e.0 == v || e.0 == 0) {
-                            *e = (v, e.1 + 1);
-                        }
-                    }
-                    a += 8;
-                }
-                seen.sort_unstable_by(|x, y| y.1.cmp(&x.1));
-                for e in seen.iter().take(14).filter(|e| e.1 > 0) {
-                    crate::kprintln!("[mem]   {:#x} x{}", e.0, e.1);
-                }
-                crate::kprintln!("[stop] rip 0 anchor ultar_trap_rust {anchor:#x}");
+                overrun_report(rsp, lo);
             }
         }
         None => crate::kprintln!("[mem] process {me} is not in the process table"),

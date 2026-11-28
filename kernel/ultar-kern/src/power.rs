@@ -153,10 +153,12 @@ pub fn neustart_kalt() -> ! {
     neustart()
 }
 
+// SAFETY: (contract) ports 0x70/0x71 are the CMOS clock of a PC; called with interrupts off.
 unsafe fn cmos_r(i: u8) -> u8 {
     outb(0x70, i);
     inb(0x71)
 }
+// SAFETY: (contract) as `cmos_r`; only the alarm and status registers are written.
 unsafe fn cmos_w(i: u8, v: u8) {
     outb(0x70, i);
     outb(0x71, v);
@@ -179,6 +181,8 @@ pub fn aus_mit_wecker(secs: u32) -> ! {
 
 /// CMOS clock alarm `secs` from now (hour, minute, second; day and month alarm when the FADT has
 /// them) and RTC_EN in PM1_EN, the wake event from soft-off.
+// SAFETY: (contract) on the way to power-off, interrupts off: CMOS alarm registers and the PM1 event
+// block named by the FADT.
 unsafe fn wecker(secs: u32) {
     let Some((f, len)) = fadt() else { return };
     for _ in 0..100_000 {

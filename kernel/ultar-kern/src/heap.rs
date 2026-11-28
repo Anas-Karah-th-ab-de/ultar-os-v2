@@ -362,7 +362,7 @@ unsafe impl GlobalAlloc for KernelAlloc {
             // or never from here. Ignoring it hid the fault: the second free of an address whose block
             // has a new owner meanwhile takes that owner's object away.
             BAD_FREES.fetch_add(1, Ordering::Relaxed);
-            panic!("heap object freed twice or never allocated: {addr:#x} size {} header {:#x} {:#x}", layout.size(), h.magic, h.charged);
+            crate::stop(format_args!("heap object freed twice or never allocated: {addr:#x} size {} header {:#x} {:#x}", layout.size(), h.magic, h.charged));
         }
         (ptr.sub(HEADER) as *mut Header).write(Header { owner: 0, _pad: 0, magic: 0, charged: 0 });
         // SAFETY: `off` bytes in front of the user pointer belong to the same block.

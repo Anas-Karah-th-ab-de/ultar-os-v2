@@ -166,7 +166,7 @@ pub fn alloc(class: usize, keep_reserve: bool) -> Option<NonNull<u8>> {
 /// that is in use).
 fn damaged(class: usize, slab: u64, block: u64, w0: u64, w1: u64) -> ! {
     crate::proc::stack_report(block);
-    panic!("slab free list damaged: class {} slab {slab:#x} block {block:#x} words {w0:#x} {w1:#x}", CLASSES[class]);
+    crate::stop(format_args!("slab free list damaged: class {} slab {slab:#x} block {block:#x} words {w0:#x} {w1:#x}", CLASSES[class]))
 }
 
 /// Give a block back. `class` comes from the page record of the block's address.
@@ -186,7 +186,7 @@ pub unsafe fn free(block: NonNull<u8>, class: usize) {
     let was_full = h.free == 0;
     if h.free == addr || h.used == 0 {
         drop(s);
-        panic!("slab block freed twice: class {} block {addr:#x}", CLASSES[class]);
+        crate::stop(format_args!("slab block freed twice: class {} block {addr:#x}", CLASSES[class]));
     }
     (addr as *mut u64).write(h.free);
     h.free = addr;
