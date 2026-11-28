@@ -168,6 +168,31 @@ fn to_firmware(v: &[u8]) {
     }
 }
 
+/// Core (number + 1) that handles a kernel stop during the test; 0 = none yet.
+static ABSTURZ: AtomicU64 = AtomicU64::new(0);
+
+/// The kernel stopped (exception in the kernel, panic) while a test is armed: the record goes into
+/// the firmware variables once, then the test ends as usual ([`ende`]) – the machine comes back
+/// instead of standing with the stop message until someone presses the power button. Without a test
+/// this returns and the caller halts. A second stop on the same core (while saving the record) ends
+/// the test at once; other cores halt in their caller.
+pub fn nach_absturz() {
+    if DEADLINE.load(Ordering::Relaxed) == 0 {
+        return;
+    }
+    let ich = crate::percpu::id() as u64 + 1;
+    match ABSTURZ.compare_exchange(0, ich, Ordering::SeqCst, Ordering::SeqCst) {
+        Ok(_) => {
+            let mut v = alloc::format!("uptime_ms {} (kernel stop)\n", crate::arch::uptime_ms()).into_bytes();
+            crate::klog::dump(|b| v.extend_from_slice(b));
+            to_firmware(&v);
+            ende()
+        }
+        Err(c) if c == ich => ende(),
+        Err(_) => {}
+    }
+}
+
 /// From the kernel's loops (process loop, start page, console): the log every 10 s and the restart
 /// when the time is over. Cheap when no test runs.
 pub fn tick() {

@@ -160,6 +160,7 @@ fn fault(v: u64, f: &Frame, code: Option<u64>) -> ! {
     unsafe { asm!("mov {}, cr2", out(reg) cr2) };
     crate::power::firmware_fehler();
     crate::sprache::ausnahme_zeile(v, f.rip, f.rsp, code, cr2);
+    crate::ferntest::nach_absturz();
     halt_forever()
 }
 

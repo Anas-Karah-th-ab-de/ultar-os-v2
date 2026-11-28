@@ -81,6 +81,7 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     kprintln!("\n{}: {info}", sprache::t("panik"));
     // a counted attempt of a new slot restarts, so the loader can fall back
     bootslot::start_failed("kernel panic");
+    ferntest::nach_absturz();
     arch::halt_forever()
 }
 

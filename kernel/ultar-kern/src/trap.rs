@@ -357,6 +357,7 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
             unsafe { core::arch::asm!("mov {}, cr2", out(reg) cr2) };
             crate::power::firmware_fehler();
             crate::sprache::ausnahme_zeile(v, f.rip, f.rsp, Some(f.err), cr2);
+            crate::ferntest::nach_absturz();
             arch::halt_forever()
         }
     }
