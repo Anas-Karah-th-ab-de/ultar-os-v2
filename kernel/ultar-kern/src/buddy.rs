@@ -89,6 +89,14 @@ impl Buddy {
     fn unlink(&mut self, addr: u64, order: usize) {
         // SAFETY: `addr` is the first page of a block on the free list (state `ST_FREE`).
         let [next, prev] = unsafe { (addr as *const [u64; 2]).read() };
+        // a free page's links were overwritten: someone wrote into a page after giving it back –
+        // tell what the page holds now and stop (going on would hand out memory that is in use)
+        let fine = |b: &mut Buddy, a: u64| a == 0 || (a & (PAGE - 1) == 0 && matches!(b.meta(a), Some(m) if m.state == ST_FREE));
+        if !fine(self, next) || !fine(self, prev) {
+            // SAFETY: `addr` is an identity-mapped page of the allocator; 32 words lie inside it.
+            let words = unsafe { core::slice::from_raw_parts(addr as *const u64, 32) };
+            panic!("free page damaged: page {addr:#x} order {order} holds {words:x?}");
+        }
         // SAFETY: the neighbours are list members, i.e. free pages owned by the allocator.
         unsafe {
             if prev != 0 {
