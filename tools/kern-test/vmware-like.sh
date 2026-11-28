@@ -78,7 +78,8 @@ done
 if [ "${DESKTOP:-1}" = 0 ]; then
   echo "skip  VMWARE-LIKE desktop (DESKTOP=0)"
 else
-  IMG="$IMG" DESK_MACHINE=pc DESK_DEV="nvme,serial=ultar" DESK_NIC=e1000e DESK_VGA=vmware DESK_LABEL="VMware-like pc-nvme-svga" \
+  # with a writable /dev/kvm the desktop runs under KVM (GitHub runners are too slow for it under TCG)
+  IMG="$IMG" DESK_ACCEL="${DESK_ACCEL:-$([ -w /dev/kvm ] && echo kvm || echo tcg)}" DESK_MACHINE=pc DESK_DEV="nvme,serial=ultar" DESK_NIC=e1000e DESK_VGA=vmware DESK_LABEL="VMware-like pc-nvme-svga" \
     bash tools/kern-test/desktop-e2e.sh || fail=1
 fi
 if [ "${VMWARE_INPUT:-1}" = 0 ]; then

@@ -31,7 +31,9 @@ vars_ = f"/tmp/ultar-desk-vars-{os.getpid()}.fd"
 subprocess.run(["cp", "/usr/share/OVMF/OVMF_VARS_4M.fd", vars_], check=True)
 # MACHINE, DEV (disk device), NIC, VGA: VMware-like hardware without virtio (tools/kern-test/vmware-like.sh)
 args = ["qemu-system-x86_64", "-machine", os.environ.get("MACHINE", "q35"), "-m", os.environ.get("MEM", "1536"),
-        "-smp", os.environ.get("SMP", "2"), "-cpu", "max", "-display", "none", "-no-reboot",
+        "-smp", os.environ.get("SMP", "2"), "-display", "none", "-no-reboot",
+        # ACCEL=kvm: hardware virtualisation (slow runners: under TCG the i440FX/SVGA desktop misses its ready deadlines)
+        *(["-accel", "kvm", "-cpu", "host"] if os.environ.get("ACCEL") == "kvm" else ["-cpu", "max"]),
         "-vga", os.environ.get("VGA", "std"),
         "-drive", f"if=pflash,format=raw,readonly=on,file={code}", "-drive", f"if=pflash,format=raw,file={vars_}",
         "-drive", f"file={img},if=none,id=b,format=raw", "-device", os.environ.get("DEV", "virtio-blk-pci") + ",drive=b",

@@ -248,6 +248,11 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil
+      - name: KVM for the VMware-like desktop run
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || true
       - name: Build, boot and test
         # the graphical installation runs in its own job (installer, below)
         run: PATH=/usr/lib/rust-1.97/bin:$PATH INSTALLER_E2E=0 tools/kern-test/ci.sh

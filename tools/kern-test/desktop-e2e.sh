@@ -32,7 +32,7 @@ done
 LOG="${LOG:-$WORK/desktop-e2e.log}"
 SHOTS="${SHOTS:-$WORK/shot}"
 MACHINE="${DESK_MACHINE:-q35}" DEV="${DESK_DEV:-virtio-blk-pci}" NIC="${DESK_NIC:-virtio-net-pci}" VGA="${DESK_VGA:-std}" \
-SMP="${SMP:-2}" MEM="${MEM:-1536}" timeout 1500 python3 tools/kern-test/desktop-qemu.py "$WORK/esp.img" "$SHOTS" \
+SMP="${SMP:-2}" MEM="${MEM:-1536}" ACCEL="${DESK_ACCEL:-tcg}" timeout 1500 python3 tools/kern-test/desktop-qemu.py "$WORK/esp.img" "$SHOTS" \
   > "$LOG" 2>&1 || true
 if grep -aq "^DESKTOP: ALLES OK" "$LOG" && ! grep -aqiE "kernel panic|PANIK" "$LOG"; then
   echo "ok    DESKTOP: ALLES OK${DESK_LABEL:+ ($DESK_LABEL)}"
