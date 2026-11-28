@@ -278,6 +278,42 @@ pub unsafe fn madt_cpus(rsdp: u64) -> alloc::vec::Vec<u32> {
 
 // ------------------------------------------------------------------ SMP
 
+/// Stack of each further core: its scheduler loop runs on it, with everything the loop does for a
+/// process (ending a group: closing its files, freeing its address space; delivering signals) and
+/// the interrupts that arrive meanwhile, each with a saved frame of more than 1 KiB. The 32 KiB it
+/// had were not enough: the stack ran into the page in front of it (free pages and blocks damaged
+/// at the end of a page, on machines with many cores when a session's processes were ended).
+const SCHED_STACK: usize = 256 * 1024;
+/// Depth (from the top) beyond which [`sched_stack_deep`] reports a stack: the size it had before.
+const SCHED_DEEP: usize = 32 * 1024;
+/// Lowest address of each further core's stack (0 = unused slot).
+static SCHED_STACKS: [AtomicU64; arch::MAXCPU] = [const { AtomicU64::new(0) }; arch::MAXCPU];
+
+/// How many scheduler stacks got deeper than the old size since the last call (their marks are
+/// cleared), and whether one ran over its whole size.
+pub fn sched_stack_deep() -> (usize, bool) {
+    let (mut deep, mut over) = (0, false);
+    for slot in SCHED_STACKS.iter() {
+        let base = slot.load(Ordering::Relaxed);
+        if base == 0 {
+            continue;
+        }
+        // SAFETY: the stack was leaked in `start_aps` and lives for ever; the mark and the lowest
+        // bytes lie inside it. Another core may write there at the same time: the bytes are only
+        // compared with zero and cleared.
+        unsafe {
+            let mark = (base + (SCHED_STACK - SCHED_DEEP) as u64 - 256) as *mut u8;
+            let m = core::slice::from_raw_parts_mut(mark, 256);
+            if m.iter().any(|b| *b != 0) {
+                m.fill(0);
+                deep += 1;
+                over |= core::slice::from_raw_parts(base as *const u8, 64).iter().any(|b| *b != 0);
+            }
+        }
+    }
+    (deep, over)
+}
+
 // After INIT a core's CR0 has CD and NW set (caches off). The start code below clears both and sets
 // WP, NE and MP as the first core has them from the firmware: with the caches left off every core
 // but the first ran its programs many times slower on real hardware (a virtual machine ignores CD).
@@ -460,7 +496,10 @@ pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
     *((vars + 24) as *mut u64) = ap_main as *const () as usize as u64;
     for &c in cpus.iter().filter(|&&c| c != me) {
         let before = ONLINE.load(Ordering::SeqCst);
-        let stack = alloc::vec![0u8; 32 * 1024].leak();
+        let stack = alloc::vec![0u8; SCHED_STACK].leak();
+        if let Some(slot) = SCHED_STACKS.iter().find(|s| s.load(Ordering::Relaxed) == 0) {
+            slot.store(stack.as_ptr() as u64, Ordering::Relaxed);
+        }
         *((vars + 16) as *mut u64) = (stack.as_ptr() as u64 + stack.len() as u64) & !15;
         icr(c, 0x4500);
         arch::sleep_us(10_000);

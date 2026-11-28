@@ -1005,6 +1005,12 @@ fn run_one() -> Option<bool> {
             end_group(&mut ps, tgid, st);
         }
     }
+    if crate::percpu::id() == 0 {
+        let (n, over) = crate::apic::sched_stack_deep();
+        if n > 0 && KSTACK_REPORTS.fetch_add(1, Ordering::Relaxed) < 8 {
+            crate::kprintln!("[smp] {n} scheduler stack(s) deeper than 32 KiB{}", if over { " – OVERFLOW" } else { "" });
+        }
+    }
     if let Some((pid, name, n, over)) = deep {
         if KSTACK_REPORTS.fetch_add(1, Ordering::Relaxed) < 8 {
             let name = alloc::string::String::from_utf8_lossy(&name[..n]);
