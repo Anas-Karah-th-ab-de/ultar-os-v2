@@ -8,11 +8,42 @@ use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
 use core::ptr::{read_volatile, write_volatile};
+use core::sync::atomic::{AtomicU64, Ordering};
 
 pub struct Drv;
 pub static DRV: Drv = Drv;
 
 const QN: u16 = 64;
+
+/// BAR0 of every controller in use (0 = free), for the shutdown notification at power-off and restart.
+static IN_USE: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
+
+/// Tells every controller in use that its power goes (CC.SHN = normal shutdown) and waits for each to
+/// finish (CSTS.SHST = complete, at most 3 s): the drive writes back its caches and mapping tables and
+/// counts no unsafe shutdown – after an unsafe one a drive may need longer at the next start than a
+/// firmware waits. No locks and no interrupts: called at power-off and restart, perhaps from the timer
+/// interrupt.
+pub fn herunterfahren() {
+    let ende = crate::arch::uptime_ms() + 3000;
+    for slot in IN_USE.iter() {
+        let bar = slot.swap(0, Ordering::Relaxed);
+        if bar == 0 {
+            continue;
+        }
+        // SAFETY: BAR0 of a controller this driver enabled (identity-mapped MMIO); CC (0x14) and CSTS
+        // (0x1c) are 32-bit registers.
+        unsafe {
+            let cc = r32(bar + 0x14);
+            if cc & 1 == 0 || r32(bar + 0x1c) == u32::MAX {
+                continue;
+            }
+            w32(bar + 0x14, (cc & !(3 << 14)) | (1 << 14));
+            while (r32(bar + 0x1c) >> 2) & 3 != 2 && crate::arch::uptime_ms() < ende {
+                core::hint::spin_loop();
+            }
+        }
+    }
+}
 
 struct Q {
     sq: u64,
@@ -172,6 +203,9 @@ impl Driver for Drv {
             c[11] = (1 << 16) | 1; // gehört zu CQ 1, zusammenhängend
             admin.run(&c)?;
             let prp = alloc_pages(1).ok_or("kein Speicher")?;
+            if let Some(slot) = IN_USE.iter().find(|s| s.load(Ordering::Relaxed) == 0) {
+                slot.store(bar, Ordering::Relaxed);
+            }
             let mut bl = BLOCK.lock();
             let name = format!("nvme{}n1", bl.iter().filter(|b| b.name().starts_with("nvme")).count());
             crate::kprintln!("[nvme] {name}: {model}, {} MB, Block {lba_size} B", nsze * lba_size as u64 / (1 << 20));

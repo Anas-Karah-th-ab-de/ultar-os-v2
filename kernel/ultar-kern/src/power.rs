@@ -54,6 +54,8 @@ unsafe fn vorbereiten() {
     if k != 0 {
         core::arch::asm!("mov cr3, {}", in(reg) k);
     }
+    // the SSDs learn that their power goes (as on any orderly power-off or restart)
+    crate::drivers::nvme::herunterfahren();
 }
 
 fn warte(ms: u64) {

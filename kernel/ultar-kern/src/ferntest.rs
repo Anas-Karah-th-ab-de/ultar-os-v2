@@ -111,7 +111,8 @@ pub fn starten() {
         crate::apic::arm_deadline(secs * 1000);
         DEADLINE.store(crate::arch::uptime_ms() + secs * 1000, Ordering::Relaxed);
     }
-    crate::kprintln!("[ferntest] restart in {secs} s, log in {LOG}");
+    let wie = if KALT.load(Ordering::Relaxed) { "cold restart" } else { "power off, clock alarm" };
+    crate::kprintln!("[ferntest] end in {secs} s ({wie}), log in {LOG}");
     log_now();
     if crate::fs::stat(SHELL).is_none() {
         return;
