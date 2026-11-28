@@ -40,11 +40,20 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
     if flags & MAP_32BIT != 0 {
         return low_gap(p, len).ok_or(-ENOMEM);
     }
-    let v = p.g.mmap_next;
-    if v + len + 4096 > proc::STACK_TOP - (1 << 30) {
-        return Err(-ENOMEM);
+    // the next free place upwards: a mapping put at an address wish or grown in place by `mremap`
+    // may already lie above `mmap_next` – handing that range out again would give two mappings one
+    // address (glibc then unmaps the old block and takes the new one with it)
+    let mut v = p.g.mmap_next;
+    loop {
+        if v + len + 4096 > proc::STACK_TOP - (1 << 30) {
+            return Err(-ENOMEM);
+        }
+        if usable(p, v, len) {
+            break;
+        }
+        v += GRANULE;
     }
-    p.g.mmap_next += len + 4096;
+    p.g.mmap_next = v + len + 4096;
     Ok(v)
 }
 
