@@ -980,10 +980,15 @@ fn run_one() -> Option<bool> {
     let mut deep = None;
     {
         let mut ps = PROCS.lock();
+        let mut ended = None;
         if let Some(p) = ps.iter_mut().find(|p| p.pid == me) {
             p.on_cpu = false;
             if p.state == State::Running(cpu) {
                 p.state = State::Ready;
+            }
+            // its group was ended from elsewhere while this thread was leaving the processor
+            if !matches!(p.state, State::Zombie(_) | State::Dead) {
+                ended = p.killed.map(|st| (p.tgid, st));
             }
             // the stack is zero until used: a mark below the old size tells how deep this thread got
             let mark = p.kstack.len().saturating_sub(KSTACK_DEEP);
@@ -995,6 +1000,9 @@ fn run_one() -> Option<bool> {
                 name[..n].copy_from_slice(&p.name.as_bytes()[..n]);
                 deep = Some((p.pid, name, n, p.kstack[..64].iter().any(|b| *b != 0)));
             }
+        }
+        if let Some((tgid, st)) = ended {
+            end_group(&mut ps, tgid, st);
         }
     }
     if let Some((pid, name, n, over)) = deep {
@@ -1181,8 +1189,12 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
 /// Fadengruppe beenden: alle Fäden, Speicher und Dateien freigeben, Gruppenführer wird Zombie
 fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
     let cpu = crate::percpu::id();
-    if ps.iter().any(|t| t.tgid == tgid && matches!(t.state, State::Running(c) if c != cpu)) {
-        // läuft auf einem anderen Kern: dort beim nächsten Eintritt beenden
+    let me = current();
+    // A thread of the group is on another core: running there, or between giving up the processor
+    // and the scheduler taking over (`on_cpu`: it still stands on its kernel stack with the group's
+    // page tables loaded). Freeing the address space now would pull the page tables from under that
+    // core. The group ends at that thread's next entry, or when its switch is complete (`run_one`).
+    if ps.iter().any(|t| t.tgid == tgid && (matches!(t.state, State::Running(c) if c != cpu) || (t.on_cpu && t.pid != me))) {
         for t in ps.iter_mut().filter(|t| t.tgid == tgid) {
             t.killed = Some(status);
         }
