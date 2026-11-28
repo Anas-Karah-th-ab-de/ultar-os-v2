@@ -163,6 +163,6 @@ pub fn tick() {
     if now > deadline {
         LAST_EFI.store(0, Ordering::Relaxed);
         log_now();
-        crate::power::neustart();
+        crate::power::neustart_kalt();
     }
 }

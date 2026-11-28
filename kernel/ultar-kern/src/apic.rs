@@ -166,7 +166,7 @@ pub fn tick() {
         TICKS.fetch_add(1, Ordering::Relaxed);
         let deadline = DEADLINE_MS.load(Ordering::Relaxed);
         if deadline != 0 && crate::arch::uptime_ms() > deadline {
-            crate::power::neustart();
+            crate::power::neustart_kalt();
         }
     }
 }

@@ -134,6 +134,21 @@ unsafe fn acpi_reset() {
     warte(200);
 }
 
+/// Cold restart for the remote test: the firmware's cold reset first, then the full reset of the
+/// chipset (0xCF9 = 0x0E, power cycle), then the usual ways. After a warm restart a firmware may not
+/// find a disk the kernel had in use (server3 started Ultar again instead of its first entry).
+pub fn neustart_kalt() -> ! {
+    unsafe {
+        vorbereiten();
+        firmware(0);
+        outb(0xcf9, 0x02);
+        warte(5);
+        outb(0xcf9, 0x0e);
+        warte(200);
+    }
+    neustart()
+}
+
 /// Neustart: ACPI-Reset-Register, PCI-Reset (0xCF9), Tastaturcontroller, Firmware, zuletzt Dreifachfehler
 pub fn neustart() -> ! {
     unsafe {
