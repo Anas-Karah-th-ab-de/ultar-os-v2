@@ -1530,10 +1530,22 @@ pub fn stack_report(addr: u64) {
     // SAFETY: reads the stack pointer only.
     unsafe { core::arch::asm!("mov {}, rsp", out(reg) rsp) };
     crate::kprintln!("[mem] address {addr:#x}: page records (before, itself, after) {:?}; this core {} runs at rsp {rsp:#x}, process {}", crate::mem::page_records(addr), crate::percpu::id(), current());
-    let Some(ps) = PROCS.try_lock() else {
-        crate::kprintln!("[mem] process table busy – no stack owners");
-        return;
+    let ps = match PROCS.try_lock() {
+        Some(ps) => ps,
+        None => {
+            // the kernel is stopping: the table is read although another core (or this one) holds it
+            crate::kprintln!("[mem] process table busy – read anyway");
+            // SAFETY: only on the way to a kernel stop; the holder never runs on (interrupts are off
+            // on this core, the other cores are about to halt), the table is only read.
+            unsafe { PROCS.force_unlock() };
+            PROCS.lock()
+        }
     };
+    let me = current();
+    match ps.iter().find(|p| p.pid == me) {
+        Some(p) => crate::kprintln!("[mem] process {me} ({}): kernel stack {:#x}..{:#x} state {:?} on_cpu {}", p.name, p.kstack.as_ptr() as u64, p.kstack.as_ptr() as u64 + p.kstack.len() as u64, p.state, p.on_cpu),
+        None => crate::kprintln!("[mem] process {me} is not in the process table"),
+    }
     for p in ps.iter() {
         let (lo, hi) = (p.kstack.as_ptr() as u64, p.kstack.as_ptr() as u64 + p.kstack.len() as u64);
         let own = |a: u64| a >= lo && a < hi;
