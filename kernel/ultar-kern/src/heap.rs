@@ -48,6 +48,8 @@ static SMALL: spin::Mutex<Small> = spin::Mutex::new(Small { heaps: [const { Heap
 static EMERGENCY: spin::Mutex<Heap> = spin::Mutex::new(Heap::empty());
 static EMERGENCY_RANGE: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 static EMERGENCY_USES: AtomicU64 = AtomicU64::new(0);
+/// Frees of something that is no live object (see `dealloc`).
+static BAD_FREES: AtomicU64 = AtomicU64::new(0);
 static CHUNK_PAGES: AtomicU64 = AtomicU64::new(512);
 /// Smallest chunk (pages) the heap falls back to when memory is too fragmented for a full one;
 /// it must hold the largest small object.
@@ -356,7 +358,11 @@ unsafe impl GlobalAlloc for KernelAlloc {
         // SAFETY: small and emergency objects carry a header right in front of the user pointer.
         let h = (ptr.sub(HEADER) as *const Header).read();
         if h.magic != MAGIC {
-            return;
+            // not a live object of this heap: freed before (the header is cleared at the first free)
+            // or never from here. Ignoring it hid the fault: the second free of an address whose block
+            // has a new owner meanwhile takes that owner's object away.
+            BAD_FREES.fetch_add(1, Ordering::Relaxed);
+            panic!("heap object freed twice or never allocated: {addr:#x} size {} header {:#x} {:#x}", layout.size(), h.magic, h.charged);
         }
         (ptr.sub(HEADER) as *mut Header).write(Header { owner: 0, _pad: 0, magic: 0, charged: 0 });
         // SAFETY: `off` bytes in front of the user pointer belong to the same block.
