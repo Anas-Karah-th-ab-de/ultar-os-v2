@@ -17,15 +17,25 @@ BAR_Y_FROM_BOTTOM = 28
 STEP = 52
 PINNED_ORDER = ["files", "browser", "terminal", "editor", "store", "settings"]
 # the lock screen's sign-in button (centred, 132 points below the middle) and the phone's tile in the
-# app grid (not pinned: the grid lists it under "all apps", seventh of seven in Arabic order – after
-# settings, terminal, store, browser, editor, files –, 237 left of the middle, 345 from the top),
-# both measured at 1280x800 and kept relative to the screen's size
+# app grid (not pinned: the grid lists it under "all apps", the last of the Arabic names and so the
+# leftmost tile of that row, 345 from the top). Which apps stand before it changes with the build
+# (the remote view came in between), so the tile is found on the screenshot of the open grid: the
+# first pixel right of the panel's left edge (400 left of the middle) that is not the panel's ground.
+# Without a screenshot: eighth of eight, 333 left of the middle (measured at 1280x800).
 def sign_in_button(w, h):
     return (w // 2, h // 2 + 132)
 
 
-def phone_tile(w, h):
-    return (w // 2 - 237, 345)
+def phone_tile(w, h, grid=None):
+    y = 345
+    if grid is not None:
+        at = lambda x: grid.px[(y * grid.w + x) * 3:(y * grid.w + x) * 3 + 3]
+        start = w // 2 - 388
+        ground = at(start)
+        for x in range(start, w // 2):
+            if sum(abs(a - b) for a, b in zip(at(x), ground)) > 24:
+                return (x + 22, y)
+    return (w // 2 - 333, y)
 def work(vm):
     """The work area above the bar (where windows and menus open)."""
     w, h = vm.size
@@ -1422,7 +1432,7 @@ def run(vm, m):
             vm.click(*pos["all"])
             ok, grid = m.wait_for(vm, "allapps", lambda x: x.diff(before, work(vm)) > 0.1, 30)
             clicked = time.time()
-            vm.click(*phone_tile(*vm.size))
+            vm.click(*phone_tile(*vm.size, grid if ok else None))
             if not ok or not app_window(vm, "app-phone", before, unlike=grid):
                 bad.append(f"open {n}: phone did not open")
             else:
@@ -1457,9 +1467,9 @@ def run(vm, m):
     ok, grid = m.wait_for(vm, "allapps", lambda x: x.diff(before, work(vm)) > 0.1, 30)
     if not ok:
         failures.append("the app grid did not open")
-    # the phone is the fifth of "all apps" (sorted by their Arabic names), the grid's second row
+    # the phone is the last Arabic name of "all apps": the leftmost tile of that row (phone_tile)
     clicked = time.time()
-    vm.click(*phone_tile(*vm.size))
+    vm.click(*phone_tile(*vm.size, grid if ok else None))
     if not app_window(vm, "app-phone", before, unlike=grid):
         failures.append("phone did not open")
     else:
