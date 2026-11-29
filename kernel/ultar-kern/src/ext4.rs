@@ -1412,7 +1412,7 @@ impl Ext4 {
     pub fn rename_dir(&self, old: &str, new: &str) -> WResult<()> {
         let ((op, oname), (np, nname)) = (Self::split(old), Self::split(new));
         if nname.is_empty() || nname.len() > 255 {
-            return Err("Name ungültig");
+            return Err(NO_DIR);
         }
         let (odino, onode) = self.lookup(op).ok_or(NO_DIR)?;
         let (ndino, nnode) = self.lookup(np).ok_or(NO_DIR)?;
