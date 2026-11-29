@@ -139,8 +139,12 @@ fn tty_canonical(t: &mut Tty, b0: u8, bytes: &[u8]) {
 }
 
 pub fn input_ready() -> bool {
-    let t = TTY.lock();
-    !t.ready.is_empty() || t.eof
+    // the scheduler asks on every pass under the process lock: it does not wait for the terminal
+    // (a poll of the terminal may hold it); an answer one pass later is soon enough
+    match TTY.try_lock() {
+        Some(t) => !t.ready.is_empty() || t.eof,
+        None => false,
+    }
 }
 
 // ------------------------------------------------------------------ Hilfen

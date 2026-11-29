@@ -104,6 +104,13 @@ pub fn woke(k: usize) {
     WOKE[k.min(5)].fetch_add(1, Ordering::Relaxed);
 }
 
+static WAKE_PARTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+/// Part `i` of a wake pass (0 freeing guard tables, 1 asking the terminal) took `tsc` ticks.
+pub fn wake_part(i: usize, tsc: u64) {
+    WAKE_PARTS[i.min(1)].fetch_add(tsc, Ordering::Relaxed);
+}
+
 /// One pass of the scheduler's `wake` took `tsc` ticks.
 pub fn wake_time(tsc: u64) {
     WAKE_TSC.fetch_add(tsc, Ordering::Relaxed);
@@ -132,11 +139,13 @@ pub fn wake_text() -> alloc::string::String {
     let w: alloc::vec::Vec<u64> = WOKE.iter().map(|x| x.load(Ordering::Relaxed)).collect();
     let mhz = (crate::arch::tsc_khz() / 1000).max(1);
     alloc::format!(
-        "{} {} {} {} {} {} / {} {} {}",
+        "{} {} {} {} {} {} / {} {} {} teile {} {}",
         w[0], w[1], w[2], w[3], w[4], w[5],
         WAKE_PASSES.load(Ordering::Relaxed),
         WAKE_TSC.load(Ordering::Relaxed) / mhz / 1000,
-        crate::socket::gen()
+        crate::socket::gen(),
+        WAKE_PARTS[0].load(Ordering::Relaxed) / mhz / 1000,
+        WAKE_PARTS[1].load(Ordering::Relaxed) / mhz / 1000
     )
 }
 
