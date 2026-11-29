@@ -329,11 +329,19 @@ impl LockApp {
             }
             (Some(Target::Submit), ActionKind::Activated)
             | (Some(Target::Password), ActionKind::Submitted) => self.submit()?,
-            (Some(Target::Method), ActionKind::Activated) => self.state.switch_method(),
-            (Some(Target::Back), ActionKind::Activated) => self.state.back(),
+            // another method, or back to the cover: what was typed is not carried over
+            (Some(Target::Method), ActionKind::Activated) => {
+                self.wipe_secret();
+                self.state.switch_method();
+            }
+            (Some(Target::Back), ActionKind::Activated) => {
+                self.wipe_secret();
+                self.state.back();
+            }
             // login.user: another person signs in (the session service learns it after the
             // password check).
             (Some(Target::User(i)), ActionKind::Activated) => {
+                self.wipe_secret();
                 self.state.choose_user(i);
             }
             // emergency.on_lock_screen: the panel with what the person chose to show.
@@ -374,6 +382,16 @@ impl LockApp {
             _ => return Ok(()),
         }
         self.show()
+    }
+
+    /// Empties the password field (its buffer is wiped).
+    fn wipe_secret(&mut self) {
+        let view = self.surface.and_then(|id| self.host.view_mut(id));
+        if let Some(view) = view {
+            if let Some(field) = view.node(&Target::Password) {
+                let _ = view.ui.set_text(field, "");
+            }
+        }
     }
 
     /// Takes the typed secret out of the field (the field is wiped) and checks it.
@@ -534,7 +552,12 @@ impl LockApp {
             &crate::i18n::translator_or_keys(self.look.lang),
         )?;
         match (built, self.surface) {
-            (Some(v), Some(id)) => self.host.replace(id, v, None),
+            (Some(mut v), Some(id)) => {
+                if let Some(old) = self.host.view_mut(id) {
+                    super::lock_carry::carry_secret(old, &mut v);
+                }
+                self.host.replace(id, v, None);
+            }
             (Some(v), None) => {
                 let config = WindowConfig::with_role(Role::Lock, "", false);
                 self.surface = Some(self.host.open(&config, v, None)?);

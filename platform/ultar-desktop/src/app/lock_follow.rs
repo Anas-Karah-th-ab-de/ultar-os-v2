@@ -46,7 +46,8 @@ impl LockApp {
         }
         if !self.feeds.settings_known && self.clock.now_ms() >= self.feeds.next_settings_ms {
             self.read_settings();
-            changed = true;
+            // only an answer changes the screen (no answer: nothing to draw again)
+            changed |= self.feeds.settings_known;
             // The settings came late (settingsd starts after the lock screen): the
             // automatic sign-in of a fresh start still happens.
             if self.feeds.settings_known && self.state.owner.is_none() {
