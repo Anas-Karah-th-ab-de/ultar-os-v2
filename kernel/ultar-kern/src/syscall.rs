@@ -1480,6 +1480,13 @@ fn stat_entry(host: &str, fallback: u32, size: u64) -> Vec<u8> {
     let mut b = stat_buf(a.mode, size, ino(host), crate::perm::rdev(host));
     b[28..32].copy_from_slice(&a.uid.to_le_bytes());
     b[32..36].copy_from_slice(&a.gid.to_le_bytes());
+    // a regular file on ext4: its inode and link count (two names of a hard link are one file)
+    if a.mode & 0o170000 == 0o100000 {
+        if let Some((ino, links)) = fs::disk_ino_links(host) {
+            b[8..16].copy_from_slice(&ino.to_le_bytes());
+            b[16..24].copy_from_slice(&links.max(1).to_le_bytes());
+        }
+    }
     b
 }
 
@@ -2009,9 +2016,10 @@ fn rename_full_dir(old: &str, new: &str) -> i64 {
     }
 }
 
-/// `link(old, new)` / `linkat(…, flags)`: the kernel keeps no shared inodes across its file systems
-/// (a rename copies too), so a "hard link" is a copy of a regular file with its mode and owner – what
-/// dpkg needs for its backup of the status file. Directories, links and device nodes are refused.
+/// `link(old, new)` / `linkat(…, flags)`: on one writable ext4 a real hard link (one inode, two names,
+/// `st_nlink` 2); elsewhere (tmpfs, the memory layer, across file systems) a copy of the regular file
+/// with its mode and owner – what dpkg needs for its backup of the status file. Directories, links and
+/// device nodes are refused.
 fn sys_link(od: i64, op: u64, nd: i64, np: u64, flags: u64) -> i64 {
     const AT_SYMLINK_FOLLOW: u64 = 0x400;
     const AT_EMPTY_PATH: u64 = 0x1000;
@@ -2042,6 +2050,12 @@ fn sys_link(od: i64, op: u64, nd: i64, np: u64, flags: u64) -> i64 {
     }
     if let Err(e) = crate::perm::check(&ol.host, crate::perm::R).and_then(|_| crate::perm::may_create(&nl.host)) {
         return e;
+    }
+    // on one ext4: a real link (one inode, two names); elsewhere a copy
+    match fs::disk_hard_link(&ol.host, &nl.host) {
+        Some(Ok(())) => return 0,
+        Some(Err(e)) => return e,
+        None => {}
     }
     let Some(data) = fs::read_all(&ol.host) else { return -ENOENT };
     let attr = crate::perm::of(&ol.host);

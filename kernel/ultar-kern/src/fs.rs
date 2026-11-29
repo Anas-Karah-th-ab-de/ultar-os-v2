@@ -992,6 +992,29 @@ pub fn rename_disk_dir(old: &str, new: &str) -> Result<(), i64> {
     }
 }
 
+/// A hard link on one writable ext4 file system (`link`): `None` when not possible there (another
+/// file system, tmpfs, the memory layer holds the file) – the caller copies; `Some(Err)`: the error.
+pub fn disk_hard_link(old: &str, new: &str) -> Option<Result<(), i64>> {
+    let ((i, rel_old), (j, rel_new)) = (ext4_target(old)?, ext4_target(new)?);
+    if i != j || RAM.lock().contains_key(old) {
+        return None;
+    }
+    Some(match with_ext4(i, |x| x.link(&rel_old, &rel_new))? {
+        Ok(()) => Ok(()),
+        Err(e) => Err(ext4_errno(e)),
+    })
+}
+
+/// Inode number and link count of an entry on an ext4 file system (a hard link shares both).
+pub fn disk_ino_links(path: &str) -> Option<(u64, u64)> {
+    if RAM.lock().contains_key(path) {
+        return None;
+    }
+    let (i, rel) = ext4_at(path)?;
+    let (ino, links) = with_ext4(i, |x| x.ino_links(&rel))??;
+    Some(((i as u64 + 1) << 40 | ino, links))
+}
+
 /// ganzen Inhalt einer Datei lesen
 pub fn read_all(path: &str) -> Option<Arc<Vec<u8>>> {
     match open(path)? {

@@ -1445,6 +1445,38 @@ impl Ext4 {
         Ok(())
     }
 
+    /// A hard link: `new` (a free name) names the regular file at `old` too; its link count grows.
+    pub fn link(&self, old: &str, new: &str) -> WResult<()> {
+        let (np, nname) = Self::split(new);
+        if nname.is_empty() || nname.len() > 255 {
+            return Err(NO_DIR);
+        }
+        let (ino, node) = self.lookup(old).ok_or("nicht gefunden")?;
+        if node.is_dir() || node.is_link() {
+            return Err(NOT_DIR);
+        }
+        let (ndino, nnode) = self.lookup(np).ok_or(NO_DIR)?;
+        if !nnode.is_dir() {
+            return Err(NOT_DIR);
+        }
+        if self.list(&nnode).iter().any(|e| e.0 == nname) {
+            return Err("existiert");
+        }
+        self.can_add(ndino)?;
+        self.dir_add(ndino, nname, ino, 1)?;
+        let mut raw = self.get_raw(ino)?;
+        let links = le16(&raw, 0x1A) + 1;
+        put16(&mut raw, 0x1A, links);
+        self.put_inode(ino, &mut raw)
+    }
+
+    /// Inode number and link count of the entry at `path`.
+    pub fn ino_links(&self, path: &str) -> Option<(u64, u64)> {
+        let (ino, _) = self.lookup(path)?;
+        let raw = self.get_raw(ino).ok()?;
+        Some((ino, le16(&raw, 0x1A)))
+    }
+
     /// Points the `..` entry of directory `ino` (the second entry of its first block) at `parent`.
     fn set_dotdot(&self, ino: u64, parent: u64) -> WResult<()> {
         let sb = self.sb().ok_or("Lesefehler")?;

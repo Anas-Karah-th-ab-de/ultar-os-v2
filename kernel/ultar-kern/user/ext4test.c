@@ -77,6 +77,39 @@ static void fragment(const char *dir) {
     check(1, "free space fragmented (80 holes of 256 KiB)");
 }
 
+/* A directory with contents moved to another parent, and a hard link: on the disk after the stop,
+ * with the right link counts (the host's e2fsck checks them too). */
+static void moved_and_linked(const char *dir) {
+    char a[160], b[160], f[200], hl[160], other[160];
+    snprintf(a, sizeof a, "%s/mv-a", dir);
+    snprintf(other, sizeof other, "%s/mv-other", dir);
+    snprintf(b, sizeof b, "%s/mv-other/mv-b", dir);
+    snprintf(f, sizeof f, "%s/sub", a);
+    mkdir(a, 0755); mkdir(f, 0755); mkdir(other, 0755);
+    snprintf(f, sizeof f, "%s/sub/datei", a);
+    int fd = open(f, O_CREAT | O_TRUNC | O_WRONLY, 0644);
+    check(fd >= 0 && write(fd, "inhalt", 6) == 6 && fsync(fd) == 0 && close(fd) == 0, "file in the directory to move");
+    check(rename(a, b) == 0, "rename of a directory with contents to another parent");
+    snprintf(f, sizeof f, "%s/sub/datei", b);
+    snprintf(hl, sizeof hl, "%s/mv-link", dir);
+    check(link(f, hl) == 0, "hard link");
+    struct stat s1, s2;
+    check(stat(f, &s1) == 0 && stat(hl, &s2) == 0 && s1.st_ino == s2.st_ino && s1.st_nlink == 2,
+          "both names are one file (same inode, two links)");
+}
+
+static void moved_and_linked_after(const char *dir) {
+    char f[200], hl[160], buf[16] = {0};
+    snprintf(f, sizeof f, "%s/mv-other/mv-b/sub/datei", dir);
+    snprintf(hl, sizeof hl, "%s/mv-link", dir);
+    int fd = open(hl, O_RDONLY);
+    int n = fd >= 0 ? (int)read(fd, buf, sizeof buf - 1) : -1;
+    if (fd >= 0) close(fd);
+    struct stat s1, s2;
+    check(n == 6 && strcmp(buf, "inhalt") == 0 && stat(f, &s1) == 0 && stat(hl, &s2) == 0 && s1.st_ino == s2.st_ino
+          && s1.st_nlink == 2, "moved directory and hard link intact after the hard stop");
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     const char *dir = argc > 2 ? argv[2] : "/data";
@@ -85,6 +118,7 @@ int main(int argc, char **argv) {
     snprintf(bundle, sizeof bundle, "%s/bundle18", dir);
     snprintf(huge, sizeof huge, "%s/too-big", dir);
     if (argc > 1 && strcmp(argv[1], "write") == 0) {
+        moved_and_linked(dir);
         fragment(dir);
         check(write_file(big, 64 * MIB, 1) == 0, "64 MiB file written, fsync ok");
         check(write_file(bundle, 18 * MIB, 2) == 0, "18 MiB file written, fsync ok");
@@ -128,6 +162,7 @@ int main(int argc, char **argv) {
     } else {
         check(same(big, 64 * MIB, 1), "64 MiB file intact after the hard stop");
         check(same(bundle, 18 * MIB, 2), "18 MiB file intact after the hard stop");
+        moved_and_linked_after(dir);
         // what mkdir answered in the indexed directory must hold after the restart
         char flag[192], sub[160], r = 0;
         snprintf(flag, sizeof flag, "%s/mkdir-result", dir);
