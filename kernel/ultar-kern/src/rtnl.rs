@@ -150,6 +150,7 @@ fn dump_links(seq: u32, out: &mut Vec<u8>) {
         Msg::new(RTM_NEWLINK, NLM_F_MULTI, seq, &body)
             .attr(3, &cstr(&name))
             .attr(4, &mtu.to_le_bytes())
+            .attr(13, &1000u32.to_le_bytes())
             .attr(16, &[oper])
             .attr(1, &mac)
             .attr(2, &if lo { [0u8; 6] } else { [0xff; 6] })

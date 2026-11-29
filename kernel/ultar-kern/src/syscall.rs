@@ -2416,6 +2416,14 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
                 crate::socket::set_nonblock(id, v);
                 0
             }
+            // SIOCGIFTXQLEN: the usual queue length of a network interface (`ip link` shows it)
+            0x8942 => {
+                if put(arg + 16, &1000u32.to_le_bytes()) {
+                    0
+                } else {
+                    -EFAULT
+                }
+            }
             _ => -ENOTTY,
         };
     }
