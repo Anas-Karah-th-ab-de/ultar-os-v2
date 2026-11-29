@@ -164,6 +164,7 @@ pub fn bind_all(devs: Vec<PciDev>) {
         let mut b = Bound { dev: d.clone(), driver: None, error: None, tried: None, disabled: false, slots: crate::devices::Slots::default() };
         if let Some(drv) = crate::drivers::ALL.iter().find(|x| x.matches(&d)) {
             let (r, slots) = crate::devices::probe_with_slots(*drv, &d);
+            crate::kernspeed::mark(drv.name());
             b.slots = slots;
             match r {
                 Ok(()) => {

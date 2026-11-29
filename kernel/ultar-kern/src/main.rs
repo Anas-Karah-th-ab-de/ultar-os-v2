@@ -224,6 +224,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     if !driver::NET.lock().is_empty() {
         shell::dhcp();
     }
+    kernspeed::mark("dhcp");
     let n = driver::BLOCK.lock().len();
     for i in 0..n {
         shell::partitions(i);
