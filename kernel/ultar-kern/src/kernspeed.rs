@@ -86,6 +86,13 @@ pub fn now_text() -> alloc::string::String {
     alloc::format!("{}:{}/{}", crate::percpu::id(), v >> 32, v & 0xffff_ffff)
 }
 
+/// The first core: measures itself and puts every core's speed and the MTRRs into the boot log.
+pub fn report(online: usize) {
+    measure(0);
+    crate::kprintln!("[cpu] Kern:Mio. Schritte/s/MB/s{}", text(online));
+    crate::kprintln!("[cpu] MTRR {}", mtrr_text());
+}
+
 /// Measures this core (index `idx`).
 pub fn measure(idx: usize) {
     SPEED[idx % SPEED.len()].store(speed(), Ordering::Relaxed);
