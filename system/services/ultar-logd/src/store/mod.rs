@@ -57,6 +57,9 @@ struct Active {
     link: Link,
 }
 
+/// The longest a written record waits for its sync under the batch policy (ms).
+pub const SYNC_AFTER_MS: u64 = 1_000;
+
 /// The segment files of the log.
 pub struct SegmentStore {
     storage: Box<dyn Storage>,
@@ -71,6 +74,8 @@ pub struct SegmentStore {
     /// the head file may claim).
     written_seq: u64,
     unsynced: u32,
+    /// Time of the first record written since the last sync (wall ms; 0: none).
+    unsynced_since_ms: u64,
     /// Records lost since the store became degraded (0: healthy).
     degraded: u64,
     stats: StoreStats,
@@ -114,6 +119,7 @@ impl SegmentStore {
             last_seq: head.map_or(0, |(seq, _)| seq),
             written_seq: 0,
             unsynced: 0,
+            unsynced_since_ms: 0,
             degraded: 0,
             stats: StoreStats::default(),
             sources,
@@ -352,16 +358,33 @@ impl SegmentStore {
         }
         self.degraded = 0;
         self.stats.persisted += 1;
+        if self.unsynced == 0 {
+            self.unsynced_since_ms = now_ms.max(1);
+        }
         self.unsynced += 1;
         let due = match self.config.fsync {
             FsyncPolicy::Always => true,
-            FsyncPolicy::Batch(count) => self.unsynced >= count.max(1),
+            // a full batch, or a record that waited a second: few records (an idle system)
+            // never filled the batch and were lost with the power
+            FsyncPolicy::Batch(count) => {
+                self.unsynced >= count.max(1) || self.unsynced_too_long(now_ms)
+            }
             FsyncPolicy::OnRotate => false,
         };
         if due {
             self.sync();
         }
         true
+    }
+
+    /// Records written but not synced for [`SYNC_AFTER_MS`] or longer by `now_ms`.
+    pub fn unsynced_too_long(&self, now_ms: u64) -> bool {
+        self.unsynced > 0 && now_ms.saturating_sub(self.unsynced_since_ms) >= SYNC_AFTER_MS
+    }
+
+    /// Records are written that did not reach stable storage yet (batch policy).
+    pub fn has_unsynced(&self) -> bool {
+        self.unsynced > 0 && !matches!(self.config.fsync, FsyncPolicy::OnRotate)
     }
 
     /// Forces everything written so far to stable storage and records the
@@ -377,6 +400,7 @@ impl SegmentStore {
         if active.file.sync().is_ok() {
             self.stats.syncs += 1;
             self.unsynced = 0;
+            self.unsynced_since_ms = 0;
             let _ = self.write_head();
         }
     }

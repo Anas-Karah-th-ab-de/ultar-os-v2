@@ -308,11 +308,24 @@ impl Engine {
     pub fn run(mut self, inputs: &Receiver<Input>) -> Core {
         self.read_kernel(true);
         loop {
-            let input = match self.next_wait() {
+            // records that wait for their sync are synced when nothing comes for a while:
+            // after a hard power-off the log ends at most that long before it
+            let idle = self
+                .core
+                .has_unsynced()
+                .then_some(Duration::from_millis(crate::store::SYNC_AFTER_MS));
+            let wait = match (self.next_wait(), idle) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
+            let input = match wait {
                 None => inputs.recv().ok(),
                 Some(wait) => match inputs.recv_timeout(wait) {
                     Ok(input) => Some(input),
                     Err(RecvTimeoutError::Timeout) => {
+                        if self.core.has_unsynced() {
+                            self.core.sync();
+                        }
                         self.serve_followers();
                         continue;
                     }

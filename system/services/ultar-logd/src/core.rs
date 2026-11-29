@@ -335,6 +335,11 @@ impl Core {
         self.store.sync();
     }
 
+    /// Records wait for their sync (the loop syncs them when it goes idle).
+    pub fn has_unsynced(&self) -> bool {
+        self.store.has_unsynced()
+    }
+
     /// Answers a query for a reader with `scope`.
     pub fn query(&self, query: &contract::Query, scope: &Scope) -> contract::QueryReply {
         let all = *scope == Scope::All;
