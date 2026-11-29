@@ -390,7 +390,7 @@ pub fn poll_key() -> Option<char> {
     let mut g = HC.try_lock()?;
     for hc in g.iter_mut() {
         if hc.keys.is_empty() && (!hc.kbds.is_empty() || pointer::any(hc.index) || bt::any(hc.index)) {
-            hc.pump();
+            crate::kernspeed::timed(4, || hc.pump());
         }
         if let Some(c) = hc.keys.pop_front() {
             return Some(c);

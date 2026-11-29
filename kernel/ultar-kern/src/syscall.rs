@@ -64,7 +64,7 @@ fn echo(b: &[u8]) {
 /// Tastatur und serielle Schnittstelle abfragen
 pub fn poll_input() {
     // the terminal's buffers belong to the kernel, whoever happens to poll
-    crate::heap::kernel(poll_terminal)
+    crate::kernspeed::timed(0, || crate::heap::kernel(poll_terminal))
 }
 
 fn poll_terminal() {

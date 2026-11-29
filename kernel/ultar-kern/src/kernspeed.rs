@@ -145,6 +145,30 @@ pub fn syscall_time(lock: u64, run: u64) {
     SYS_RUN.fetch_add(run, Ordering::Relaxed);
 }
 
+static PART_TSC: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
+static PART_MAX: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
+
+/// Runs `f` and books its time on part `i` (0 terminal, 1 usb hot-plug, 2 camera, 3 network,
+/// 4 pump of the input devices).
+pub fn timed<R>(i: usize, f: impl FnOnce() -> R) -> R {
+    let t = crate::arch::rdtsc();
+    let r = f();
+    let d = crate::arch::rdtsc().wrapping_sub(t);
+    PART_TSC[i & 7].fetch_add(d, Ordering::Relaxed);
+    PART_MAX[i & 7].fetch_max(d, Ordering::Relaxed);
+    r
+}
+
+/// `ms/longest µs` for each part of [`timed`].
+pub fn parts_text() -> alloc::string::String {
+    let mhz = (crate::arch::tsc_khz() / 1000).max(1);
+    let mut s = alloc::string::String::new();
+    for i in 0..5 {
+        s.push_str(&alloc::format!(" {i}:{}/{}", PART_TSC[i].load(Ordering::Relaxed) / mhz / 1000, PART_MAX[i].load(Ordering::Relaxed) / mhz));
+    }
+    s
+}
+
 static NR_TSC: [AtomicU64; 512] = [const { AtomicU64::new(0) }; 512];
 static NR_N: [AtomicU64; 512] = [const { AtomicU64::new(0) }; 512];
 
