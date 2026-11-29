@@ -27,6 +27,11 @@ pub struct ForeignService {
     /// The bytes of the Linux area, counted once (a walk over the whole tree is slow on a
     /// small device) and counted again after anything that changes the area.
     runtime_size: std::cell::Cell<Option<u64>>,
+    /// The last count (answered while a new one runs) and whether one runs.
+    last_size: std::cell::Cell<u64>,
+    counting: std::cell::Cell<bool>,
+    /// Raised whenever the area changes: a count started before is not kept.
+    size_gen: std::cell::Cell<u64>,
 }
 
 impl ForeignService {
@@ -51,6 +56,9 @@ impl ForeignService {
             busy: false,
             next_job: 1,
             runtime_size: std::cell::Cell::new(None),
+            last_size: std::cell::Cell::new(0),
+            counting: std::cell::Cell::new(false),
+            size_gen: std::cell::Cell::new(0),
         }
     }
 
@@ -94,7 +102,7 @@ impl ForeignService {
     }
 
     fn save(&self, bus: &Bus<'_, Self>) -> bool {
-        self.runtime_size.set(None);
+        self.forget_size();
         let saved = self.state.save(&self.ctx.layout.state()).is_ok();
         if !saved {
             bus.log(Record::new(Level::Error, "foreign.state_not_saved"));
@@ -174,7 +182,7 @@ impl ForeignService {
         bus: &Bus<'_, Self>,
     ) {
         self.busy = false;
-        self.runtime_size.set(None);
+        self.forget_size();
         let progress = |step, apps| ultar_bus::messages::foreign::Progress {
             job,
             step,
@@ -276,7 +284,7 @@ impl ForeignService {
                 Box::new(
                     move |s: &mut ForeignService, bus: &Bus<'_, ForeignService>| {
                         s.busy = false;
-                        s.runtime_size.set(None);
+                        s.forget_size();
                         if purged.is_err() {
                             bus.log(Record::new(Level::Warn, "foreign.purge_failed"));
                         }
@@ -287,18 +295,38 @@ impl ForeignService {
         Outcome::Done
     }
 
-    fn runtime_state(&self) -> RuntimeStateReply {
+    /// The area changed: its size is counted again when asked next.
+    fn forget_size(&self) {
+        self.runtime_size.set(None);
+        self.size_gen.set(self.size_gen.get().wrapping_add(1));
+    }
+
+    /// The area's state at once: the size from the last count. A new count runs on a helper
+    /// (the walk over the area took 30 s and more on the Ultar kernel; on the loop it held up
+    /// every other call – a Remove right after waited past the caller's time limit).
+    fn runtime_state(&self, bus: &Bus<'_, Self>) -> RuntimeStateReply {
         let installed = self.ctx.layout.runtime_installed();
+        if installed && self.runtime_size.get().is_none() && !self.counting.get() {
+            let (dir, generation) = (self.ctx.layout.runtime(), self.size_gen.get());
+            let started = bus.later(move |_client: &Client| {
+                let size = size_of(&dir, 400_000);
+                Box::new(
+                    move |s: &mut ForeignService, _bus: &Bus<'_, ForeignService>| {
+                        s.counting.set(false);
+                        s.last_size.set(size);
+                        if s.size_gen.get() == generation {
+                            s.runtime_size.set(Some(size));
+                        }
+                    },
+                )
+            });
+            self.counting.set(started);
+        }
         RuntimeStateReply {
             installed,
             version: self.ctx.layout.runtime_version(),
             size_bytes: if installed {
-                let size = self
-                    .runtime_size
-                    .get()
-                    .unwrap_or_else(|| size_of(&self.ctx.layout.runtime(), 400_000));
-                self.runtime_size.set(Some(size));
-                size
+                self.runtime_size.get().unwrap_or(self.last_size.get())
             } else {
                 0
             },
@@ -380,7 +408,7 @@ impl Service for ForeignService {
                 });
             }
             m if m == RuntimeState::METHOD => {
-                let reply = self.runtime_state();
+                let reply = self.runtime_state(bus);
                 answer::<RuntimeState>(request, |_| reply);
             }
             m if m == RuntimeUpdate::METHOD => {
