@@ -335,7 +335,13 @@ static void refusals(void) {
     }
     waitpid(c, &st, 0);
     check("Zelle: Ereignis-Socket in eigenem pid-Namensraum abgewiesen", WIFEXITED(st) && WEXITSTATUS(st) == 0);
-    denied("Ereignis-Socket: anderes Protokoll", socket(AF_NETLINK_, SOCK_RAW, 0), EPROTONOSUPPORT);
+    /* NETLINK_ROUTE (0) is the read-only route socket of `ip`; any other protocol is refused */
+    denied("Ereignis-Socket: anderes Protokoll (NETLINK_AUDIT)", socket(AF_NETLINK_, SOCK_RAW, 9), EPROTONOSUPPORT);
+    {
+        int r = socket(AF_NETLINK_, SOCK_RAW, 0);
+        check("Route-Socket (NETLINK_ROUTE) für ip addr/route", r >= 0);
+        if (r >= 0) close(r);
+    }
 }
 
 static void dev_path(char *out, size_t n, const char *dev, const char *f) {
