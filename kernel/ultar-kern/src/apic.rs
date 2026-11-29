@@ -503,6 +503,7 @@ extern "sysv64" fn ap_main() -> ! {
     wr(0x3E0, 0x3);
     wr(0x320, 32 | (1 << 17));
     wr(0x380, TIMER_COUNT.load(Ordering::Relaxed));
+    SPEED[idx % SPEED.len()].store(speed(), Ordering::Relaxed);
     ONLINE.fetch_add(1, Ordering::SeqCst);
     // Planer: dieser Kern nimmt bereite Prozesse auf
     crate::proc::ap_loop()
@@ -580,6 +581,42 @@ pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
     }
     let ns = (arch::uptime_ns() - t).max(1);
     crate::kprintln!("[cpu] {} Mio. Schritte/s, HWP {}", 2_000_000u64 * 1000 / ns, arch::HWP_MAX.load(Ordering::Relaxed));
+    SPEED[0].store(speed(), Ordering::Relaxed);
+    crate::kprintln!("[cpu] Kern:Mio. Schritte/s/MB/s{}", speeds_text());
+}
+
+/// Speed of each core at its start: (million loop steps/s, MB/s reading a 64-KiB table) packed as
+/// `steps << 32 | mbps` – a core with its caches off or a slow memory type shows at once.
+static SPEED: [AtomicU64; 64] = [const { AtomicU64::new(0) }; 64];
+static PROBE: [u64; 8192] = [1; 8192];
+
+fn speed() -> u64 {
+    let t = arch::uptime_ns();
+    let mut x = 0u64;
+    for i in 0..2_000_000u64 {
+        x = core::hint::black_box(x.wrapping_add(i));
+    }
+    let steps = 2_000_000u64 * 1000 / (arch::uptime_ns() - t).max(1);
+    let t = arch::uptime_ns();
+    let mut s = 0u64;
+    for _ in 0..16 {
+        for v in core::hint::black_box(&PROBE).iter() {
+            s = s.wrapping_add(*v);
+        }
+    }
+    core::hint::black_box(s);
+    let mbps = (16 * 65536u64) * 1000 / (arch::uptime_ns() - t).max(1);
+    steps << 32 | mbps
+}
+
+/// The speeds of all cores as text (`/proc/ultar/kerne`-like line in the boot log).
+pub fn speeds_text() -> alloc::string::String {
+    let mut s = alloc::string::String::new();
+    for (i, v) in SPEED.iter().enumerate().take(ONLINE.load(Ordering::Relaxed) as usize) {
+        let v = v.load(Ordering::Relaxed);
+        s.push_str(&alloc::format!(" {i}:{}/{}", v >> 32, v & 0xffff_ffff));
+    }
+    s
 }
 
 pub fn cpu_count() -> (u32, usize) {
