@@ -583,6 +583,7 @@ pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
     crate::kprintln!("[cpu] {} Mio. Schritte/s, HWP {}", 2_000_000u64 * 1000 / ns, arch::HWP_MAX.load(Ordering::Relaxed));
     crate::kernspeed::measure(0);
     crate::kprintln!("[cpu] Kern:Mio. Schritte/s/MB/s{}", crate::kernspeed::text(ONLINE.load(Ordering::Relaxed) as usize));
+    crate::kprintln!("[cpu] MTRR {}", crate::kernspeed::mtrr_text());
 }
 
 pub fn cpu_count() -> (u32, usize) {

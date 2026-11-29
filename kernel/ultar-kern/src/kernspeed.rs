@@ -59,6 +59,33 @@ pub fn busiest() -> alloc::string::String {
     s
 }
 
+/// The memory types the firmware set (MTRRs): default type and the valid variable ranges as
+/// `base/size:type` – memory outside every write-back range is slow for programs.
+pub fn mtrr_text() -> alloc::string::String {
+    use crate::paging::rdmsr;
+    // SAFETY: the MTRR MSRs exist on every x86-64 processor (CPUID.1:EDX.MTRR); reading has no effect.
+    let (cap, def) = unsafe { (rdmsr(0xFE), rdmsr(0x2FF)) };
+    let phys_bits = core::arch::x86_64::__cpuid(0x8000_0008).eax & 0xff;
+    let mut s = alloc::format!("def {:#x} vcnt {}", def, cap & 0xff);
+    for i in 0..(cap & 0xff) as u32 {
+        // SAFETY: as above, `i` is below the count the processor reports.
+        let (base, mask) = unsafe { (rdmsr(0x200 + 2 * i), rdmsr(0x201 + 2 * i)) };
+        if mask & (1 << 11) == 0 {
+            continue;
+        }
+        let m = (mask & !0xfff) | !((1u64 << phys_bits) - 1);
+        let size = (!m).wrapping_add(1);
+        s.push_str(&alloc::format!(" {:#x}/{}M:{}", base & !0xfff, size >> 20, base & 0xff));
+    }
+    s
+}
+
+/// Measures the calling core now: `core:steps/mbps` (to see whether a core slowed down later).
+pub fn now_text() -> alloc::string::String {
+    let v = speed();
+    alloc::format!("{}:{}/{}", crate::percpu::id(), v >> 32, v & 0xffff_ffff)
+}
+
 /// Measures this core (index `idx`).
 pub fn measure(idx: usize) {
     SPEED[idx % SPEED.len()].store(speed(), Ordering::Relaxed);
