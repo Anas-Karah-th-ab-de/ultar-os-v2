@@ -1,0 +1,245 @@
+//! Route netlink (`AF_NETLINK`/`NETLINK_ROUTE`), read only: the dumps of links, IPv4 addresses and
+//! routes that `ip addr`, `ip link` and `ip route` (busybox, iproute2) ask for. Changes over netlink
+//! are refused (`EOPNOTSUPP`): addresses come from DHCP or the network settings (`netd`).
+//!
+//! The socket is a queue of datagrams (like the device-event socket): a request written to it is
+//! answered at once by the replies put into its read queue.
+
+use crate::pipe::Pipe;
+use alloc::sync::{Arc, Weak};
+use alloc::vec::Vec;
+use core::sync::atomic::Ordering;
+use spin::Mutex;
+
+/// `NETLINK_ROUTE`.
+pub const NETLINK_ROUTE: u64 = 0;
+/// Room of one socket's read queue.
+const QUEUE: u64 = 256 * 1024;
+/// Most route sockets open at once.
+const MAX_SOCKETS: usize = 64;
+
+const NLMSG_ERROR: u16 = 2;
+const NLMSG_DONE: u16 = 3;
+const NLM_F_MULTI: u16 = 2;
+const NLM_F_ACK: u16 = 4;
+const NLM_F_DUMP: u16 = 0x300;
+const RTM_NEWLINK: u16 = 16;
+const RTM_GETLINK: u16 = 18;
+const RTM_NEWADDR: u16 = 20;
+const RTM_GETADDR: u16 = 22;
+const RTM_NEWROUTE: u16 = 24;
+const RTM_GETROUTE: u16 = 26;
+const EOPNOTSUPP: i32 = 95;
+
+static SOCKETS: Mutex<Vec<Weak<Pipe>>> = Mutex::new(Vec::new());
+
+/// `socket(AF_NETLINK, SOCK_RAW|SOCK_DGRAM, NETLINK_ROUTE)`.
+pub fn socket(typ: u64) -> i64 {
+    use crate::proc::{Fd, FdKind};
+    if !matches!(typ & 0xf, 2 | 3) {
+        return -93;
+    }
+    let p = crate::heap::kernel(|| Pipe::packets(QUEUE));
+    p.readers.store(1, Ordering::SeqCst);
+    p.writers.store(1, Ordering::SeqCst);
+    {
+        let mut list = SOCKETS.lock();
+        list.retain(|w| w.upgrade().is_some_and(|p| p.readers.load(Ordering::SeqCst) > 0));
+        if list.len() >= MAX_SOCKETS {
+            return -105;
+        }
+        crate::heap::kernel(|| list.push(Arc::downgrade(&p)));
+    }
+    let flags = 2 | (typ as u32 & 0x800);
+    crate::syscall::with(|pr| pr.add_fd(Fd { kind: FdKind::PipeR(p), cloexec: typ & 0x80000 != 0, flags }, 0)).unwrap_or(-9)
+}
+
+/// The queue of `fd` if it is a route socket of the calling process.
+pub fn route_fd(fd: u64) -> Option<Arc<Pipe>> {
+    use crate::proc::FdKind;
+    let p = crate::syscall::with(|pr| match pr.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::PipeR(p)) => Some(p.clone()),
+        _ => None,
+    })??;
+    SOCKETS.lock().iter().any(|w| core::ptr::eq(w.as_ptr(), Arc::as_ptr(&p))).then_some(p)
+}
+
+/// The socket's own address (`getsockname`, the sender of every reply): `sockaddr_nl` with the port id.
+pub fn own_addr() -> [u8; 12] {
+    let mut a = [0u8; 12];
+    a[0..2].copy_from_slice(&16u16.to_le_bytes());
+    a[4..8].copy_from_slice(&port().to_le_bytes());
+    a
+}
+
+/// The kernel's address (`recvmsg` names it as the sender).
+pub fn kernel_addr() -> [u8; 12] {
+    let mut a = [0u8; 12];
+    a[0..2].copy_from_slice(&16u16.to_le_bytes());
+    a
+}
+
+fn port() -> u32 {
+    crate::syscall::with(|p| p.tgid as u32).unwrap_or(0)
+}
+
+/// One message: header, fixed part, attributes; aligned to 4 bytes.
+struct Msg(Vec<u8>);
+
+impl Msg {
+    fn new(typ: u16, flags: u16, seq: u32, body: &[u8]) -> Msg {
+        let mut v = Vec::with_capacity(64);
+        v.extend_from_slice(&0u32.to_le_bytes());
+        v.extend_from_slice(&typ.to_le_bytes());
+        v.extend_from_slice(&flags.to_le_bytes());
+        v.extend_from_slice(&seq.to_le_bytes());
+        v.extend_from_slice(&port().to_le_bytes());
+        v.extend_from_slice(body);
+        Msg(v)
+    }
+    fn attr(mut self, typ: u16, data: &[u8]) -> Msg {
+        let len = 4 + data.len();
+        self.0.extend_from_slice(&(len as u16).to_le_bytes());
+        self.0.extend_from_slice(&typ.to_le_bytes());
+        self.0.extend_from_slice(data);
+        while self.0.len() % 4 != 0 {
+            self.0.push(0);
+        }
+        self
+    }
+    fn finish(mut self, out: &mut Vec<u8>) {
+        let len = self.0.len() as u32;
+        self.0[0..4].copy_from_slice(&len.to_le_bytes());
+        out.extend_from_slice(&self.0);
+    }
+}
+
+fn cstr(s: &str) -> Vec<u8> {
+    let mut v = Vec::from(s.as_bytes());
+    v.push(0);
+    v
+}
+
+/// The links: (index, name, mac, loopback, up).
+fn links() -> Vec<(u32, alloc::string::String, [u8; 6], bool, bool)> {
+    let mut v = alloc::vec![(1, alloc::string::String::from("lo"), [0u8; 6], true, true)];
+    for (i, d) in crate::driver::NET.lock().iter().enumerate() {
+        v.push((i as u32 + 2, d.name(), d.mac(), false, d.link().unwrap_or(true)));
+    }
+    v
+}
+
+fn dump_links(seq: u32, out: &mut Vec<u8>) {
+    for (index, name, mac, lo, up) in links() {
+        // IFF_UP | IFF_RUNNING | IFF_LOWER_UP, loopback or broadcast + multicast
+        let flags: u32 = if lo { 0x1 | 0x8 | 0x40 | 0x10000 } else { 0x1 | 0x2 | 0x1000 | if up { 0x40 | 0x10000 } else { 0 } };
+        let mut body = [0u8; 16];
+        body[2..4].copy_from_slice(&(if lo { 772u16 } else { 1 }).to_le_bytes());
+        body[4..8].copy_from_slice(&index.to_le_bytes());
+        body[8..12].copy_from_slice(&flags.to_le_bytes());
+        let mtu: u32 = if lo { 65536 } else { 1500 };
+        let oper: u8 = if up { 6 } else { 2 };
+        Msg::new(RTM_NEWLINK, NLM_F_MULTI, seq, &body)
+            .attr(3, &cstr(&name))
+            .attr(4, &mtu.to_le_bytes())
+            .attr(16, &[oper])
+            .attr(1, &mac)
+            .attr(2, &if lo { [0u8; 6] } else { [0xff; 6] })
+            .finish(out);
+    }
+}
+
+fn prefix(mask: [u8; 4]) -> u8 {
+    u32::from_be_bytes(mask).count_ones() as u8
+}
+
+fn dump_addrs(seq: u32, out: &mut Vec<u8>) {
+    let addr = |out: &mut Vec<u8>, index: u32, ip: [u8; 4], plen: u8, scope: u8, label: &str, brd: Option<[u8; 4]>| {
+        let mut body = [0u8; 8];
+        body[0] = 2;
+        body[1] = plen;
+        body[3] = scope;
+        body[4..8].copy_from_slice(&index.to_le_bytes());
+        let mut m = Msg::new(RTM_NEWADDR, NLM_F_MULTI, seq, &body).attr(1, &ip).attr(2, &ip);
+        if let Some(b) = brd {
+            m = m.attr(4, &b);
+        }
+        m.attr(3, &cstr(label)).finish(out);
+    };
+    addr(out, 1, [127, 0, 0, 1], 8, 254, "lo", None);
+    if let Some(c) = *crate::net::CONFIG.lock() {
+        let nic = crate::net::active_nic();
+        if let Some((index, name, ..)) = links().into_iter().find(|l| l.0 == nic as u32 + 2) {
+            let m = u32::from_be_bytes(c.mask);
+            let brd = (u32::from_be_bytes(c.ip) & m | !m).to_be_bytes();
+            addr(out, index, c.ip, prefix(c.mask), 0, &name, Some(brd));
+        }
+    }
+}
+
+fn dump_routes(seq: u32, out: &mut Vec<u8>) {
+    let Some(c) = *crate::net::CONFIG.lock() else { return };
+    let index = crate::net::active_nic() as u32 + 2;
+    let route = |out: &mut Vec<u8>, dst: Option<([u8; 4], u8)>, gw: Option<[u8; 4]>, scope: u8, proto: u8| {
+        // family, dst_len, src_len, tos, table main, protocol, scope, type unicast; flags
+        let body = [2, dst.map(|d| d.1).unwrap_or(0), 0, 0, 254, proto, scope, 1, 0, 0, 0, 0];
+        let mut m = Msg::new(RTM_NEWROUTE, NLM_F_MULTI, seq, &body).attr(15, &254u32.to_le_bytes());
+        if let Some((d, _)) = dst {
+            m = m.attr(1, &d);
+        }
+        if let Some(g) = gw {
+            m = m.attr(5, &g);
+        } else {
+            m = m.attr(7, &c.ip);
+        }
+        m.attr(4, &index.to_le_bytes()).finish(out);
+    };
+    if c.gw != [0; 4] {
+        route(out, None, Some(c.gw), 0, 16);
+    }
+    let net = (u32::from_be_bytes(c.ip) & u32::from_be_bytes(c.mask)).to_be_bytes();
+    route(out, Some((net, prefix(c.mask))), None, 253, 2);
+}
+
+/// A request written to a route socket (`send`, `sendto`, `sendmsg`, `write`); the replies go into
+/// the socket's read queue. Returns the bytes taken.
+pub fn request(p: &Pipe, data: &[u8]) -> i64 {
+    let mut off = 0usize;
+    while off + 16 <= data.len() {
+        let h = &data[off..];
+        let len = u32::from_le_bytes([h[0], h[1], h[2], h[3]]) as usize;
+        if len < 16 || off + len > data.len() {
+            break;
+        }
+        let typ = u16::from_le_bytes([h[4], h[5]]);
+        let flags = u16::from_le_bytes([h[6], h[7]]);
+        let seq = u32::from_le_bytes([h[8], h[9], h[10], h[11]]);
+        let mut out = Vec::new();
+        let dump = flags & NLM_F_DUMP != 0;
+        match typ {
+            RTM_GETLINK if dump => dump_links(seq, &mut out),
+            RTM_GETADDR if dump => dump_addrs(seq, &mut out),
+            RTM_GETROUTE if dump => dump_routes(seq, &mut out),
+            _ => {
+                // nlmsgerr: the error and the request's header
+                let err = if matches!(typ, RTM_GETLINK | RTM_GETADDR | RTM_GETROUTE) { -EOPNOTSUPP } else if typ < 16 { 0 } else { -EOPNOTSUPP };
+                if err != 0 || flags & NLM_F_ACK != 0 {
+                    let mut body = Vec::from(err.to_le_bytes());
+                    body.extend_from_slice(&h[..16]);
+                    Msg::new(NLMSG_ERROR, 0, seq, &body).finish(&mut out);
+                }
+                if !out.is_empty() && !p.push_packet(&out) {
+                    return -105;
+                }
+                off += (len + 3) & !3;
+                continue;
+            }
+        }
+        Msg::new(NLMSG_DONE, NLM_F_MULTI, seq, &0i32.to_le_bytes()).finish(&mut out);
+        if !p.push_packet(&out) {
+            return -105;
+        }
+        off += (len + 3) & !3;
+    }
+    data.len() as i64
+}

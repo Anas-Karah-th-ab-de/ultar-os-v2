@@ -63,6 +63,7 @@ mod proc;
 mod pty;
 mod procfs;
 mod rawpart;
+mod rtnl;
 mod shell;
 mod bigfile;
 mod selftest;

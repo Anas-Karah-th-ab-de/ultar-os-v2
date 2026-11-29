@@ -2930,6 +2930,9 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
         return with(|p| p.add_fd(Fd { kind: FdKind::UnixSock(st), cloexec: typ & 0x80000 != 0, flags: 2 | (typ as u32 & 0x800) }, 0)).unwrap_or(-EBADF);
     }
     if domain == crate::devices::events::AF_NETLINK {
+        if proto == crate::rtnl::NETLINK_ROUTE {
+            return crate::rtnl::socket(typ);
+        }
         return crate::devices::events::socket(typ, proto);
     }
     if domain != 2 {
@@ -3170,6 +3173,10 @@ fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> R
 }
 
 fn sys_sendto(fd: u64, buf: u64, len: u64, addr: u64, alen: u64) -> Res {
+    if let Some(p) = crate::rtnl::route_fd(fd) {
+        let Some(data) = get(buf, len.min(1 << 16) as usize) else { return Res::Val(-EFAULT) };
+        return Res::Val(crate::rtnl::request(&p, &data));
+    }
     let Some(id) = sock_id(fd) else { return write_res(fd, buf, len) };
     let Some(data) = get(buf, len.min(1 << 20) as usize) else { return Res::Val(-EFAULT) };
     let to = if addr != 0 { get(addr, (alen as usize).min(128)).and_then(|b| crate::socket::parse_addr(&b)) } else { None };
@@ -3264,6 +3271,9 @@ fn sys_sendmsg(fd: u64, m: u64, flags: u64) -> Res {
         let Some(ctl) = msg_control(m) else { return Res::Val(-EFAULT) };
         return scm_res(crate::scm::send(fd, &data, &ctl, flags));
     }
+    if let Some(p) = crate::rtnl::route_fd(fd) {
+        return Res::Val(crate::rtnl::request(&p, &data));
+    }
     let Some(id) = sock_id(fd) else {
         // pipe or other descriptor: write the bytes
         return write_bytes(fd, &data);
@@ -3288,6 +3298,16 @@ fn sys_sendmmsg(fd: u64, vec: u64, n: u64) -> Res {
     Res::Val(done)
 }
 
+/// A route socket names the kernel as the sender of what `recvmsg` gets (busybox `ip` checks the length).
+fn route_sender(fd: u64, name: u64, m: u64) {
+    if crate::rtnl::route_fd(fd).is_some() {
+        if name != 0 {
+            put(name, &crate::rtnl::kernel_addr());
+        }
+        put(m + 8, &12u32.to_le_bytes());
+    }
+}
+
 fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
     let Some((name, _, v)) = msghdr(m) else { return Res::Val(-EFAULT) };
     if crate::scm::is_conn(fd) {
@@ -3307,6 +3327,7 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
     let Some(id) = sock_id(fd) else {
         // other descriptors: read into the first buffer, no ancillary data
         put(m + 40, &0u64.to_le_bytes());
+        route_sender(fd, name, m);
         return match v.first() {
             Some(&(b, l)) => sys_read(fd, b, l, None),
             None => Res::Val(0),
@@ -3346,7 +3367,7 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
 
 fn sys_bind(fd: u64, addr: u64, len: u64) -> i64 {
     // a device event socket listens to everything from its creation on: the address is not needed
-    if crate::devices::events::is_event_fd(fd) {
+    if crate::devices::events::is_event_fd(fd) || crate::rtnl::route_fd(fd).is_some() {
         return 0;
     }
     if let Some(us) = unix_sock(fd) {
@@ -3376,6 +3397,11 @@ fn sys_bind(fd: u64, addr: u64, len: u64) -> i64 {
 }
 
 fn sys_sockname(fd: u64, addr: u64, lenp: u64, peer: bool) -> i64 {
+    if !peer && crate::rtnl::route_fd(fd).is_some() {
+        put(addr, &crate::rtnl::own_addr());
+        put(lenp, &12u32.to_le_bytes());
+        return 0;
+    }
     let Some(id) = sock_id(fd) else { return -88 };
     let Some((l, r)) = crate::socket::names(id) else { return -EBADF };
     let (ip, port) = if peer { r } else { l };
