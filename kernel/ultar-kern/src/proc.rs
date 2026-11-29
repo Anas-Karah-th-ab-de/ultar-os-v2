@@ -1527,8 +1527,11 @@ pub fn on_syscall(f: &mut TrapFrame) {
     crate::percpu::me().errno = 0;
     // only where a `memory.max` is set somewhere: remember the charge to see what this call added
     let before = if crate::groups::limits_set() { crate::groups::memory(res) } else { u64::MAX };
+    let nr = f.rax;
     crate::syscall::dispatch(f);
-    crate::kernspeed::syscall_time(t1.wrapping_sub(t0), crate::arch::rdtsc().wrapping_sub(t2));
+    let run = crate::arch::rdtsc().wrapping_sub(t2);
+    crate::kernspeed::syscall_time(t1.wrapping_sub(t0), run);
+    crate::kernspeed::syscall_nr(nr, run);
     crate::oom::after_syscall(res, before);
     // the lowest bytes of the thread's kernel stack are never used: when they are not zero the call
     // ran over the stack – stop at once instead of going on with whatever it wrote below

@@ -145,6 +145,29 @@ pub fn syscall_time(lock: u64, run: u64) {
     SYS_RUN.fetch_add(run, Ordering::Relaxed);
 }
 
+static NR_TSC: [AtomicU64; 512] = [const { AtomicU64::new(0) }; 512];
+static NR_N: [AtomicU64; 512] = [const { AtomicU64::new(0) }; 512];
+
+/// Time of one system call by its number.
+pub fn syscall_nr(nr: u64, tsc: u64) {
+    if let (Some(t), Some(n)) = (NR_TSC.get(nr as usize), NR_N.get(nr as usize)) {
+        t.fetch_add(tsc, Ordering::Relaxed);
+        n.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// The system calls that took the most time: `nr:calls:ms`.
+pub fn syscall_top() -> alloc::string::String {
+    let mhz = (crate::arch::tsc_khz() / 1000).max(1);
+    let mut v: alloc::vec::Vec<(usize, u64, u64)> = (0..512).map(|i| (i, NR_N[i].load(Ordering::Relaxed), NR_TSC[i].load(Ordering::Relaxed))).filter(|x| x.1 > 0).collect();
+    v.sort_by(|a, b| b.2.cmp(&a.2));
+    let mut s = alloc::string::String::new();
+    for (i, n, t) in v.iter().take(12) {
+        s.push_str(&alloc::format!(" {i}:{n}:{}", t / mhz / 1000));
+    }
+    s
+}
+
 /// `calls, ms waiting for the process table, ms in calls`.
 pub fn syscall_text() -> alloc::string::String {
     let mhz = (crate::arch::tsc_khz() / 1000).max(1);
