@@ -135,14 +135,19 @@ pub fn map_identity(start: u64, end: u64, device: bool) {
 
 /// Bit 11 (free for software) of a kernel 4-KiB entry: the page is the guard page below a kernel stack.
 const GUARD_PAGE: u64 = 0x800;
-static GUARDS: spin::Mutex<()> = spin::Mutex::new(());
+/// Tables of 4-KiB pages given back to a 2-MiB page: (table, TLB generation). A table is freed once
+/// every core dropped its cached translations after that (it may still walk it until then).
+static GUARDS: spin::Mutex<[(u64, u64); 32]> = spin::Mutex::new([(0, 0); 32]);
 
 /// Make the identity-mapped kernel page at `va` (4 KiB aligned) a guard page without access (`guard`)
 /// or reachable again. The 2-MiB page around it becomes a table of 4-KiB pages with the same rights
 /// first (it stays split). The tables below the top level are shared by every address space, so the
 /// change holds everywhere. `false`: the page lies outside the identity map or no table page was left.
 pub fn set_guard(va: u64, guard: bool) -> bool {
-    let _g = GUARDS.lock();
+    let mut retired = GUARDS.lock();
+    for slot in retired.iter_mut().filter(|s| s.0 != 0 && crate::apic::tlb_flushed_since(s.1)) {
+        crate::mem::free_page(core::mem::replace(slot, (0, 0)).0);
+    }
     let l4 = tab(kernel_pml4())[((va >> 39) & 511) as usize];
     if l4 & P == 0 {
         return false;
@@ -168,11 +173,24 @@ pub fn set_guard(va: u64, guard: bool) -> bool {
         }
         *l2 = pt | P | W;
     }
-    let e = &mut tab(*l2)[((va >> 12) & 511) as usize];
+    let pt = *l2 & ADDR;
+    let e = &mut tab(pt)[((va >> 12) & 511) as usize];
     *e = if guard { (*e & !P) | GUARD_PAGE } else { (*e | P) & !GUARD_PAGE };
     // SAFETY: invalidates the translation of one address (and the 2-MiB one it came from) on this core;
     // the others drop theirs at their next change of address space at the latest.
     unsafe { core::arch::asm!("invlpg [{}]", in(reg) va) };
+    // the last guard of this 2-MiB page went: one 2-MiB page again, the table goes once no core can
+    // walk it any more (else every stack ever made would leave a table behind)
+    if !guard {
+        let t = tab(pt);
+        let first = t[0];
+        let same = t.iter().enumerate().all(|(i, &x)| x == first + i as u64 * 4096) && first & P != 0 && first & 0x1f_ffff & ADDR == 0;
+        if let (true, Some(slot)) = (same, retired.iter_mut().find(|s| s.0 == 0)) {
+            let pat = if first & HUGE != 0 { 1 << 12 } else { 0 };
+            *l2 = (first & (ADDR | P | W | PWT | PCD | NX)) | HUGE | pat;
+            *slot = (pt, crate::apic::ask_tlb_flush());
+        }
+    }
     true
 }
 

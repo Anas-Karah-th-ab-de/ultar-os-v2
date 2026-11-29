@@ -102,6 +102,25 @@ pub fn flush_tlb_others() {
     }
 }
 
+/// Drops this core's cached translations and asks every other core to do the same, without
+/// waiting; the generation to compare with [`tlb_flushed_since`] (a page table may be freed once
+/// every core flushed after it went away).
+pub fn ask_tlb_flush() -> u64 {
+    let gen = TLB_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    // SAFETY: reloading CR3 with its own value only drops cached translations.
+    unsafe { crate::paging::flush_all() };
+    TLB_SEEN[crate::percpu::id() % 64].fetch_max(gen, Ordering::Release);
+    if ONLINE.load(Ordering::Relaxed) > 1 {
+        icr(0, crate::trap::VEC_TLB as u32 | 1 << 14 | 0b11 << 18);
+    }
+    gen
+}
+
+/// Whether every online core flushed its translations at generation `gen` or later.
+pub fn tlb_flushed_since(gen: u64) -> bool {
+    (0..(ONLINE.load(Ordering::Relaxed) as usize).min(64)).all(|c| TLB_SEEN[c].load(Ordering::Acquire) >= gen)
+}
+
 /// The interrupt of [`flush_tlb_others`] on this core.
 pub fn on_flush_tlb() {
     let gen = TLB_GEN.load(Ordering::SeqCst);
