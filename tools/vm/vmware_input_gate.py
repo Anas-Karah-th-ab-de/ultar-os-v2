@@ -510,36 +510,18 @@ def window_box(screen, before):
         xs = [x for x in range(0, w, 2)
               if abs(ra[x * 3] - rb[x * 3]) + abs(ra[x * 3 + 1] - rb[x * 3 + 1]) + abs(ra[x * 3 + 2] - rb[x * 3 + 2]) > 40]
         if len(xs) * 2 >= w * 0.3:
-            return (_bar_start(screen, before, xs[0], y + 10), y, xs[-1])
+            return (xs[0], y, xs[-1])
     return None
 
-
-def _bar_start(screen, before, x0, y):
-    """The title bar's left end: from x0 to the left while the row keeps the bar's colour and differs
-    from what was there before. Over the desktop's live widget the bar differs too little from it for
-    the comparison above (at 1024x768 the window began 75 points further right, and the click meant for
-    the search field hit the path); where the widget is still visible nothing changed."""
-    w = screen.w
-
-    def px(img, x):
-        i = (y * w + x) * 3
-        return img.px[i:i + 3]
-
-    bar = px(screen, min(w - 1, x0 + 10))
-    x = x0
-    while x > 0 and sum(abs(a - b) for a, b in zip(px(screen, x - 1), bar)) <= 6 \
-            and px(screen, x - 1) != px(before, x - 1):
-        x -= 1
-    return x
 
 
 def files_search(box):
     """Files' search field in its window (toolbar, at the end side in Arabic): the point to click and the
-    rectangle that shows typed text. The field starts 93 points from the window's left edge and is
-    narrower in a narrow window (136 points at 1024x768, 198 at 1280x800): clicked near its start, read
-    over the narrow width."""
+    rectangle that shows typed text (its placeholder goes, the text comes). The field starts 93 points
+    from the window's left edge and is up to 198 points wide (136 in a narrow window): clicked near its
+    start."""
     left, top, _ = box
-    return (left + 133, top + 63), (left + 84, top + 43, left + 232, top + 83)
+    return (left + 133, top + 63), (left + 84, top + 43, left + 300, top + 83)
 
 
 def files_list(vm, m, pos):
@@ -554,6 +536,11 @@ def files_list(vm, m, pos):
     vm.click(*pos["files"])
     if not app_window(vm, "list-files", before):
         return ["files list: Files did not open"]
+    # maximized (Super+Up): the window's edge is then the screen's, never next to the desktop's live
+    # widget, whose likeness to the title bar made the measured edge wander (at 1024x768 the click meant
+    # for the search field hit the path)
+    vm.key("meta_l+up")
+    vm.pump(2)
     grid = vm.shot("list-grid")
     vm.key("ctrl+2")
     vm.pump(2)
