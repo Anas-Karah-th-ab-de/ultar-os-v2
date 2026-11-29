@@ -357,7 +357,7 @@ pub fn dispatch(f: &mut TrapFrame) {
         88 => Res::Val(calls::sys_symlink(a[0], -100, a[1])),
         266 => Res::Val(calls::sys_symlink(a[0], a[1] as i32 as i64, a[2])),
         0 => sys_read(a[0], a[1], a[2], None),
-        1 => write_res(a[0], a[1], a[2]),
+        1 => crate::rtnl::route_fd(a[0]).map(|_| sys_sendto(a[0], a[1], a[2], 0, 0)).unwrap_or_else(|| write_res(a[0], a[1], a[2])),
         2 => Res::Val(sys_open(-100, a[0], a[1], a[2])),
         // get_mempolicy(mode, nodemask, maxnode, addr, flags): one memory node, the default policy
         239 => Res::Val({

@@ -57,6 +57,14 @@ pub fn socket(typ: u64) -> i64 {
 /// The queue of `fd` if it is a route socket of the calling process.
 pub fn route_fd(fd: u64) -> Option<Arc<Pipe>> {
     use crate::proc::FdKind;
+    // the usual case – no route socket open anywhere – costs no look at the descriptors
+    {
+        let mut list = SOCKETS.lock();
+        list.retain(|w| w.upgrade().is_some_and(|p| p.readers.load(Ordering::SeqCst) > 0));
+        if list.is_empty() {
+            return None;
+        }
+    }
     let p = crate::syscall::with(|pr| match pr.fd(fd).map(|d| &d.kind) {
         Some(FdKind::PipeR(p)) => Some(p.clone()),
         _ => None,
