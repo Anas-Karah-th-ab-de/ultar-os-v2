@@ -103,6 +103,14 @@ pub fn to_user() {
 /// Most rounds a core waits for another core's flush (a few milliseconds): a core that cannot
 /// take interrupts now does not stop this one for ever.
 const TLB_WAIT: u32 = 200_000;
+/// Waits that ran out ([`TLB_WAIT`]) and flush interrupts taken (`/proc/ultar/gruppen`).
+static TLB_TIMEOUTS: AtomicU64 = AtomicU64::new(0);
+static TLB_TAKEN: AtomicU64 = AtomicU64::new(0);
+
+/// (waits for another core's flush that ran out, flush interrupts taken) since the start.
+pub fn tlb_stats() -> (u64, u64) {
+    (TLB_TIMEOUTS.load(Ordering::Relaxed), TLB_TAKEN.load(Ordering::Relaxed))
+}
 
 /// Rights to user pages were taken away (`mprotect`, `munmap`): every other core drops its cached
 /// translations and this core waits until each one did (bounded, [`TLB_WAIT`]). Before, a thread
@@ -121,6 +129,9 @@ pub fn flush_tlb_others() {
         while TLB_SEEN[core].load(Ordering::Acquire) < gen && IN_USER[core].load(Ordering::SeqCst) && rounds < TLB_WAIT {
             arch::pause();
             rounds += 1;
+        }
+        if rounds >= TLB_WAIT {
+            TLB_TIMEOUTS.fetch_add(1, Ordering::Relaxed);
         }
     }
 }
@@ -146,6 +157,7 @@ pub fn tlb_flushed_since(gen: u64) -> bool {
 
 /// The interrupt of [`flush_tlb_others`] on this core.
 pub fn on_flush_tlb() {
+    TLB_TAKEN.fetch_add(1, Ordering::Relaxed);
     let gen = TLB_GEN.load(Ordering::SeqCst);
     // SAFETY: reloading CR3 with its own value only drops cached translations.
     unsafe { crate::paging::flush_all() };

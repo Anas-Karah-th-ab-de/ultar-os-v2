@@ -98,6 +98,13 @@ pub fn armieren() {
 
 /// Called once at start, after the file systems are mounted.
 pub fn starten() {
+    // `spur:<word>` in the flag file: failing system calls of processes whose name holds the word
+    // (`spur:` alone: of every process) go into the kernel log – the record of a test without console
+    if let Some(text) = crate::fs::fat_read_any(FLAG) {
+        if let Some(w) = core::str::from_utf8(&text).unwrap_or("").split_whitespace().find_map(|w| w.strip_prefix("spur:")) {
+            crate::syscall::trace_errors(Some(w));
+        }
+    }
     let secs = match EARLY_SECS.load(Ordering::Relaxed) {
         0 => {
             let Some(text) = crate::fs::fat_read_any(FLAG) else { return };
