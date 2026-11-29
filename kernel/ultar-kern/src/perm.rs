@@ -211,6 +211,20 @@ pub fn moved(from: &str, to: &str) {
     }
 }
 
+/// A directory moved with its contents: the entries kept in the table below it move along (on disk
+/// they are in the inodes, which stay).
+pub fn moved_tree(from: &str, to: &str) {
+    let mut t = ATTRS.lock();
+    let below = alloc::format!("{from}/");
+    let keys: alloc::vec::Vec<String> = t.keys().filter(|k| k.as_str() == from || k.starts_with(&below)).cloned().collect();
+    for k in keys {
+        if let Some(a) = t.remove(&k) {
+            let renamed = alloc::format!("{to}{}", &k[from.len()..]);
+            crate::heap::kernel(|| t.insert(renamed, a));
+        }
+    }
+}
+
 /// Whether ids `cred` have all of `want` (`R`/`W`/`X`) on an entry with `attr`.
 pub fn allows(attr: &Attr, cred: &Cred, want: u32) -> bool {
     let bits = if cred.euid() == attr.uid {

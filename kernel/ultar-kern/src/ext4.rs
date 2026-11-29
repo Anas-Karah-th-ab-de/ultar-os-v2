@@ -1406,6 +1406,61 @@ impl Ext4 {
         Ok(())
     }
 
+    /// Moves the directory at `old` (with everything in it) to the free name `new` on this file
+    /// system: its entry goes from one parent to the other, its `..` names the new parent and the
+    /// parents' link counts follow (the inode, its contents and attributes stay as they are).
+    pub fn rename_dir(&self, old: &str, new: &str) -> WResult<()> {
+        let ((op, oname), (np, nname)) = (Self::split(old), Self::split(new));
+        if nname.is_empty() || nname.len() > 255 {
+            return Err("Name ungültig");
+        }
+        let (odino, onode) = self.lookup(op).ok_or(NO_DIR)?;
+        let (ndino, nnode) = self.lookup(np).ok_or(NO_DIR)?;
+        if !nnode.is_dir() {
+            return Err(NOT_DIR);
+        }
+        let ino = self.list(&onode).into_iter().find(|e| e.0 == oname).map(|e| e.1).ok_or("nicht gefunden")?;
+        if !self.inode(ino).ok_or("Lesefehler")?.is_dir() {
+            return Err(NOT_DIR);
+        }
+        if self.list(&nnode).iter().any(|e| e.0 == nname) {
+            return Err("existiert");
+        }
+        self.can_add(ndino)?;
+        self.dir_add(ndino, nname, ino, 2)?;
+        if let Err(e) = self.dir_remove(odino, oname) {
+            // the new entry goes again: the directory keeps its one name
+            let _ = self.dir_remove(ndino, nname);
+            return Err(e);
+        }
+        if odino != ndino {
+            self.set_dotdot(ino, ndino)?;
+            for (dino, step) in [(odino, -1i64), (ndino, 1)] {
+                let mut raw = self.get_raw(dino)?;
+                let links = (le16(&raw, 0x1A) as i64 + step).max(1) as u64;
+                put16(&mut raw, 0x1A, links);
+                self.put_inode(dino, &mut raw)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Points the `..` entry of directory `ino` (the second entry of its first block) at `parent`.
+    fn set_dotdot(&self, ino: u64, parent: u64) -> WResult<()> {
+        let sb = self.sb().ok_or("Lesefehler")?;
+        let raw = self.get_raw(ino)?;
+        let dir = self.inode(ino).ok_or("Lesefehler")?;
+        let b0 = *self.dir_blocks(&dir).first().ok_or("Lesefehler")?;
+        let mut blk = self.block(b0)?;
+        let second = le16(&blk, 4) as usize;
+        if second < 12 || second + 10 > blk.len() || blk[second + 6] != 2 || &blk[second + 8..second + 10] != b".." {
+            return Err("Verzeichnis ohne ..");
+        }
+        put32(&mut blk, second, parent);
+        self.dir_tail_csum(&sb, ino, &raw, &mut blk);
+        self.put_block(b0, &blk)
+    }
+
     /// Set permission bits (the file type is kept), owner and group of the inode at `path`, and its
     /// change time. Written through like every change of this driver.
     pub fn set_attr(&self, path: &str, perm: u16, uid: u32, gid: u32) -> WResult<()> {

@@ -970,6 +970,28 @@ pub fn unlink(path: &str) -> bool {
     false
 }
 
+/// Whether `rename_disk_dir` can move `old` to `new`: both on the same writable ext4 file system and
+/// nothing of the memory layer below `old` (that would stay behind).
+pub fn disk_dir_movable(old: &str, new: &str) -> bool {
+    let (Some((i, _)), Some((j, _))) = (ext4_target(old), ext4_target(new)) else { return false };
+    let below = alloc::format!("{old}/");
+    i == j && !RAM.lock().keys().any(|k| k.starts_with(&below))
+}
+
+/// Moves a directory with its contents on one writable ext4 file system (`rename`; checked with
+/// [`disk_dir_movable`] first): the error number of a failure.
+pub fn rename_disk_dir(old: &str, new: &str) -> Result<(), i64> {
+    let (Some((i, rel_old)), Some((_, rel_new))) = (ext4_target(old), ext4_target(new)) else { return Err(-18) };
+    match with_ext4(i, |x| x.rename_dir(&rel_old, &rel_new)) {
+        Some(Ok(())) => Ok(()),
+        Some(Err(e)) => {
+            crate::kprintln!("[fs] {old} -> {new}: {e} - Verzeichnis nicht verschoben");
+            Err(ext4_errno(e))
+        }
+        None => Err(-18),
+    }
+}
+
 /// ganzen Inhalt einer Datei lesen
 pub fn read_all(path: &str) -> Option<Arc<Vec<u8>>> {
     match open(path)? {

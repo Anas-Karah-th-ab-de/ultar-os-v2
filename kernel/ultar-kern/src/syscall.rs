@@ -1923,14 +1923,17 @@ fn dir_has_entries(host: &str) -> bool {
     matches!(fs::open(host), Some(fs::Node::Dir(e)) if e.iter().any(|d| d.name != "." && d.name != ".."))
 }
 
-/// `rename` of a directory (checks done by the caller): an empty directory only, onto a free name or
-/// an empty directory. Anything else is `EXDEV` (with entries), `ENOTEMPTY` or `ENOTDIR` (the target).
+/// `rename` of a directory (checks done by the caller): an empty one onto a free name or an empty
+/// directory; one with entries see [`rename_full_dir`]. Else `ENOTEMPTY` or `ENOTDIR` (the target).
 fn rename_empty_dir(old: &str, new: &str) -> i64 {
     if old == new {
         return 0;
     }
-    if dir_has_entries(old) || new.starts_with(&alloc::format!("{old}/")) {
-        return if dir_has_entries(old) { -EXDEV } else { -EINVAL };
+    if new.starts_with(&alloc::format!("{old}/")) {
+        return -EINVAL;
+    }
+    if dir_has_entries(old) {
+        return rename_full_dir(old, new);
     }
     match fs::stat(new) {
         Some((1, _)) if dir_has_entries(new) => return -ENOTEMPTY,
@@ -1954,6 +1957,41 @@ fn rename_empty_dir(old: &str, new: &str) -> i64 {
         return -EROFS;
     }
     0
+}
+
+/// `rename` of a directory with entries: moved on its ext4 file system, onto a free name or an empty
+/// directory (removed first, made again if the move fails). Elsewhere `EXDEV`: the caller copies the
+/// tree, as across file systems (the Linux component's new area could not take the old one's place).
+fn rename_full_dir(old: &str, new: &str) -> i64 {
+    if !fs::disk_dir_movable(old, new) {
+        return -EXDEV;
+    }
+    let emptied = match fs::stat(new) {
+        Some((1, _)) if dir_has_entries(new) => return -ENOTEMPTY,
+        Some((1, _)) => {
+            if !fs::unlink(new) {
+                return -EROFS;
+            }
+            true
+        }
+        Some(_) => return -ENOTDIR,
+        None => false,
+    };
+    match fs::rename_disk_dir(old, new) {
+        Ok(()) => {
+            if emptied {
+                crate::perm::forget(new);
+            }
+            crate::perm::moved_tree(old, new);
+            0
+        }
+        Err(e) => {
+            if emptied {
+                fs::mkdir(new);
+            }
+            e
+        }
+    }
 }
 
 /// `link(old, new)` / `linkat(…, flags)`: the kernel keeps no shared inodes across its file systems
