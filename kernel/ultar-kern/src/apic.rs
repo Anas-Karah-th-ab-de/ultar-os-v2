@@ -112,6 +112,15 @@ pub fn tlb_stats() -> (u64, u64) {
     (TLB_TIMEOUTS.load(Ordering::Relaxed), TLB_TAKEN.load(Ordering::Relaxed))
 }
 
+/// The flush generation and what each online core has seen of it (`/proc/ultar/gruppen`).
+pub fn tlb_text() -> alloc::string::String {
+    let mut s = alloc::format!("{}", TLB_GEN.load(Ordering::Relaxed));
+    for c in TLB_SEEN.iter().take((ONLINE.load(Ordering::Relaxed) as usize).min(64)) {
+        s.push_str(&alloc::format!(" {}", c.load(Ordering::Relaxed)));
+    }
+    s
+}
+
 /// Rights to user pages were taken away (`mprotect`, `munmap`): every other core drops its cached
 /// translations and this core waits until each one did (bounded, [`TLB_WAIT`]). Before, a thread
 /// on another core could go on writing or running a page for as long as its TLB held it.
