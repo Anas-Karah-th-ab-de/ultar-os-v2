@@ -372,7 +372,7 @@ void positive_tests(void) {
 int main(int argc, char **argv) {
     const char *only = argc > 1 ? argv[1] : "";
     if (access("/bin/hallo-glibc", F_OK) != 0) bin_dir = "/boot/efi/bin";
-    long kernel_before = kernel_own(), free_before = free_kb();
+    long kernel_before = kernel_own(), free_before = free_kb(), tables_before = keyed_num("/proc/ultar/gruppen", "stapeltabellen");
     say("GRENZTEST: Gruppen, Grenzen, Speichermangel (frei %ld KiB)\n", free_before);
     check("Vorbereitung: alle Rechte, Gruppenbaum lesbar", (unsigned long)prctl(PR_ULTAR_RIGHTS_GET, 0, 0, 0, 0) == R_ALL && num_at(CG "/memory.current") > 0 && num_at(CG "/session/pids.current") >= 1);
     if (!*only || !strcmp(only, "positiv")) positive_tests();
@@ -385,6 +385,7 @@ int main(int argc, char **argv) {
     /* what the kernel keeps for itself (root minus the four branches; this program is in `session`):
      * the tests – thousands of processes, files, pipes, cells – must not have left anything there */
     long kernel_after = kernel_own();
+    say("       (Stapel-Seitentabellen: vorher %ld, jetzt %ld)\n", tables_before, keyed_num("/proc/ultar/gruppen", "stapeltabellen"));
     say("       (Kern selbst: vorher %ld, jetzt %ld Bytes; apps %ld, cells %ld; frei vorher %ld, jetzt %ld KiB)\n", kernel_before, kernel_after, group_mem("/apps"), group_mem("/cells"), free_before, free_kb());
     check("Abrechnung: der Kern selbst hält am Ende nicht mehr als am Anfang (± 64 KiB), apps und cells sind leer", kernel_after <= kernel_before + 65536 && group_mem("/apps") == 0 && group_mem("/cells") == 0);
     say("GRENZTEST: %d Fehler\n", fails);

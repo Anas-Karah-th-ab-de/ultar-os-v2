@@ -6,6 +6,8 @@ use super::{kernel_pml4, tab, ADDR, HUGE, NX, P, PCD, PWT, W};
 const GUARD_PAGE: u64 = 0x800;
 /// Tables of 4-KiB pages given back to a 2-MiB page: (table, TLB generation). A table is freed once
 /// every core dropped its cached translations after that (it may still walk it until then).
+/// Tables of 4-KiB pages made for guard pages and not freed yet (`/proc/ultar/gruppen`).
+pub static SPLIT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 static GUARDS: spin::Mutex<[(u64, u64); 32]> = spin::Mutex::new([(0, 0); 32]);
 
 /// Make the identity-mapped kernel page at `va` (4 KiB aligned) a guard page without access (`guard`)
@@ -16,6 +18,7 @@ pub fn set_guard(va: u64, guard: bool) -> bool {
     let mut retired = GUARDS.lock();
     for slot in retired.iter_mut().filter(|s| s.0 != 0 && crate::apic::tlb_flushed_since(s.1)) {
         crate::mem::free_page(core::mem::replace(slot, (0, 0)).0);
+        SPLIT.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
     }
     let l4 = tab(kernel_pml4())[((va >> 39) & 511) as usize];
     if l4 & P == 0 {
@@ -41,6 +44,7 @@ pub fn set_guard(va: u64, guard: bool) -> bool {
             *e = (base + i as u64 * 4096) | flags;
         }
         *l2 = pt | P | W;
+        SPLIT.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     }
     let pt = *l2 & ADDR;
     let e = &mut tab(pt)[((va >> 12) & 511) as usize];

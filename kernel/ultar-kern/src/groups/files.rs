@@ -272,7 +272,7 @@ pub fn table() -> String {
     let mib = |v: u64| v >> 10;
     let (lingering, lingering_bytes) = super::lingering();
     let mut s = format!(
-        "speicher gesamt {} KiB frei {} KiB\nreserve {} KiB kritisch {} KiB knapp {} KiB\nschutz system {} KiB session {} KiB\nnotvorrat benutzt {} beendet {} fehlfreigaben {}\nreste {} gruppen {} bytes\n",
+        "speicher gesamt {} KiB frei {} KiB\nreserve {} KiB kritisch {} KiB knapp {} KiB\nschutz system {} KiB session {} KiB\nnotvorrat benutzt {} beendet {} fehlfreigaben {}\nreste {} gruppen {} bytes\nstapeltabellen {}\n",
         mib(crate::mem::total_bytes()),
         mib(crate::mem::free_bytes()),
         mib(crate::mem::reserve_bytes()),
@@ -285,6 +285,7 @@ pub fn table() -> String {
         crate::mem::bad_frees(),
         lingering,
         lingering_bytes,
+        crate::paging::guard_tables(),
     );
     s.push_str("gruppe speicher grenze spitze prozesse grenze\n");
     fn row(g: u16, s: &mut String) {
