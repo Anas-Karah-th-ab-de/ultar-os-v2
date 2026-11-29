@@ -820,7 +820,7 @@ pub fn store_file_res(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
                 crate::kprintln!("[fs] {path}: {e} - not stored (the caller gets an error)");
                 *w = true;
             }
-            Err(if e == crate::ext4::NO_SPACE { -ENOSPC } else { -EIO })
+            Err(ext4_errno(e))
         }
         None => Err(-EIO),
     }
@@ -878,6 +878,21 @@ pub fn mounts() -> Vec<(String, &'static str)> {
     })).collect()
 }
 
+/// The error number of an ext4 writer's refusal: no room, a missing parent directory (`ENOENT` – with
+/// `EIO` instead, `create_dir_all` gave up and the browser never started), a parent that is a file,
+/// else `EIO`.
+fn ext4_errno(e: &str) -> i64 {
+    if e == crate::ext4::NO_SPACE {
+        -28
+    } else if e == crate::ext4::NO_DIR {
+        -2
+    } else if e == crate::ext4::NOT_DIR {
+        -20
+    } else {
+        -5
+    }
+}
+
 pub fn mkdir(path: &str) -> bool {
     mkdir_res(path).is_ok()
 }
@@ -905,9 +920,11 @@ pub fn mkdir_res(path: &str) -> Result<(), i64> {
     if let Some((i, rel)) = ext4_target(path) {
         return match with_ext4(i, |x| x.mkdir(&rel)) {
             Some(Ok(())) => Ok(()),
+            // a missing parent is the caller's everyday case (`mkdir -p` walks up on ENOENT): no line
+            Some(Err(e)) if e == crate::ext4::NO_DIR || e == crate::ext4::NOT_DIR => Err(ext4_errno(e)),
             Some(Err(e)) => {
                 crate::kprintln!("[fs] {path}: {e} - Verzeichnis nicht angelegt");
-                Err(if e == crate::ext4::NO_SPACE { -ENOSPC } else { -EIO })
+                Err(ext4_errno(e))
             }
             None => Err(-EIO),
         };

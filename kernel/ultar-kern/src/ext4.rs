@@ -383,6 +383,10 @@ fn wr(disk: usize, lba: u64, data: &[u8]) -> Option<()> {
 pub type WResult<T> = core::result::Result<T, &'static str>;
 /// Error text of a full file system (the caller maps it to `ENOSPC`).
 pub const NO_SPACE: &str = crate::msg::EXT4_NO_SPACE;
+/// The parent directory of a new entry is missing.
+pub const NO_DIR: &str = crate::msg::EXT4_NO_DIR;
+/// The parent of a new entry is not a directory.
+pub const NOT_DIR: &str = crate::msg::EXT4_NOT_DIR;
 
 impl Ext4 {
     fn sb(&self) -> Option<Vec<u8>> {
@@ -1256,9 +1260,9 @@ impl Ext4 {
         if name.is_empty() || name.len() > 255 {
             return Err(crate::msg::EXT4_BAD_NAME);
         }
-        let (dino, d) = self.lookup(parent).ok_or("Verzeichnis fehlt")?;
+        let (dino, d) = self.lookup(parent).ok_or(NO_DIR)?;
         if !d.is_dir() {
-            return Err("kein Verzeichnis");
+            return Err(NOT_DIR);
         }
         let existing = self.list(&d).into_iter().find(|e| e.0 == name).map(|e| e.1);
         let ino = match existing {
@@ -1288,9 +1292,9 @@ impl Ext4 {
         if name.is_empty() || name.len() > 255 || target.is_empty() || target.len() >= self.bs as usize {
             return Err(crate::msg::EXT4_BAD_NAME);
         }
-        let (dino, d) = self.lookup(parent).ok_or("Verzeichnis fehlt")?;
+        let (dino, d) = self.lookup(parent).ok_or(NO_DIR)?;
         if !d.is_dir() {
-            return Err("kein Verzeichnis");
+            return Err(NOT_DIR);
         }
         if self.list(&d).iter().any(|e| e.0 == name) {
             return Err("existiert");
@@ -1320,7 +1324,7 @@ impl Ext4 {
 
     pub fn mkdir(&self, path: &str) -> WResult<()> {
         let (parent, name) = Self::split(path);
-        let (dino, d) = self.lookup(parent).ok_or("Verzeichnis fehlt")?;
+        let (dino, d) = self.lookup(parent).ok_or(NO_DIR)?;
         if self.list(&d).iter().any(|e| e.0 == name) {
             return Err("existiert");
         }
@@ -1369,7 +1373,7 @@ impl Ext4 {
 
     pub fn unlink(&self, path: &str) -> WResult<()> {
         let (parent, name) = Self::split(path);
-        let (dino, dnode) = self.lookup(parent).ok_or("Verzeichnis fehlt")?;
+        let (dino, dnode) = self.lookup(parent).ok_or(NO_DIR)?;
         // the entry itself, never what a link at the name points to (a link is removed as a link,
         // also when its target is a directory or missing)
         let ino = self.list(&dnode).into_iter().find(|e| e.0 == name).map(|e| e.1).ok_or("nicht gefunden")?;
