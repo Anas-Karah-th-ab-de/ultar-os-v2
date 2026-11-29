@@ -38,7 +38,7 @@ impl App {
                 }
                 Effect::NewFolder(folder) => self.new_folder(&folder),
                 Effect::Rename(loc, name) => self.rename(&loc, &name),
-                Effect::FocusItems => {}
+                Effect::FocusItems | Effect::FocusSearch => {}
                 Effect::ForeignInspect(path) => self.ports.foreign.inspect(&path),
                 Effect::ForeignInstall => self.foreign_install(),
                 Effect::StartApp(app) => {

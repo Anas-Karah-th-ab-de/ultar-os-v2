@@ -169,8 +169,10 @@ pub enum Effect {
     NewFolder(Loc),
     /// Rename one item.
     Rename(Loc, String),
-    /// Focus the search field / the items after a rebuild.
+    /// Focus the items after a rebuild.
     FocusItems,
+    /// Focus the search field after a rebuild (Ctrl+F, Ctrl+L as in other file managers).
+    FocusSearch,
     /// Ask the service what the file at `path` (as the device sees it) is.
     ForeignInspect(String),
     /// Install the file of the open sheet with its choices.

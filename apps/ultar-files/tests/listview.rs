@@ -216,3 +216,20 @@ fn the_toolbar_stays_inside_a_narrow_window() {
         }
     }
 }
+
+/// Ctrl+F (and Ctrl+L) put the focus into the search field, as in other file managers: the
+/// typed text searches at once.
+#[test]
+fn ctrl_f_focuses_the_search_field() {
+    let r = Root::new();
+    r.write("documents/report.txt", b"x");
+    let (mut app, _) = app(&r, Mode::Window, Lang::En, Some("files://documents/"));
+    idle(&mut app);
+    let search = app.built().search.expect("the search field");
+    assert_ne!(app.ui.focused(), Some(search));
+    key(&mut app, Key::Char('f'), ctrl());
+    assert_eq!(app.ui.focused(), Some(search), "Ctrl+F");
+    key(&mut app, Key::Escape, Modifiers::default());
+    key(&mut app, Key::Char('l'), ctrl());
+    assert_eq!(app.ui.focused(), Some(search), "Ctrl+L");
+}

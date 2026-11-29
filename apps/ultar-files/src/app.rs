@@ -346,14 +346,20 @@ impl App {
     fn finish(&mut self, effects: Vec<Effect>, rebuild: bool) -> Result<(), UiError> {
         let changed = !effects.is_empty() || rebuild;
         let focus_items = effects.contains(&Effect::FocusItems);
+        let focus_search = effects.contains(&Effect::FocusSearch);
         self.apply(effects);
         if changed {
             self.rebuild()?;
         }
-        if focus_items {
-            if let Some(n) = self.built.items {
-                let _ = self.ui.focus(n);
-            }
+        let target = if focus_search {
+            self.built.search
+        } else if focus_items {
+            self.built.items
+        } else {
+            None
+        };
+        if let Some(n) = target {
+            let _ = self.ui.focus(n);
         }
         Ok(())
     }

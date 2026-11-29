@@ -444,6 +444,8 @@ pub fn key(s: &mut State, key: Key, m: Modifiers) -> Vec<Effect> {
             ('1', false) => set_view(s, ViewMode::Grid),
             ('2', false) => set_view(s, ViewMode::List),
             ('r', false) => reload(s),
+            // the search field, as in other file managers (Ctrl+L: the place)
+            ('f', false) | ('l', false) => vec![Effect::FocusSearch],
             _ => Vec::new(),
         },
         Key::F(5) if !m.command() => reload(s),
