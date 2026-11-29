@@ -2708,6 +2708,18 @@ fn edge_filter(r: u32, events: u32) -> (u32, u32) {
     (rep, seen)
 }
 
+/// Keeps the seen bits of edge-triggered entries (see [`edge_filter`]).
+fn store_edges(e: &spin::Mutex<Vec<(i32, u32, u64)>>, edges: &[(i32, u32)]) {
+    if edges.is_empty() {
+        return;
+    }
+    for x in e.lock().iter_mut() {
+        if let Some(&(_, seen)) = edges.iter().find(|y| y.0 == x.0) {
+            x.1 = (x.1 & !ET_SEEN) | seen;
+        }
+    }
+}
+
 fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
     let e = with(|p| match p.fd(epfd).map(|d| &d.kind) {
         Some(FdKind::Epoll(e)) => Some(e.clone()),
@@ -2747,14 +2759,7 @@ fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
             }
         }
     }
-    if !edges.is_empty() {
-        let mut l = e.lock();
-        for x in l.iter_mut() {
-            if let Some(&(_, seen)) = edges.iter().find(|y| y.0 == x.0) {
-                x.1 = (x.1 & !ET_SEEN) | seen;
-            }
-        }
-    }
+    store_edges(&e, &edges);
     if !oneshot.is_empty() {
         let mut l = e.lock();
         for x in l.iter_mut().filter(|x| oneshot.contains(&x.0)) {
