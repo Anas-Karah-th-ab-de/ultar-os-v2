@@ -272,7 +272,7 @@ pub fn table() -> String {
     let mib = |v: u64| v >> 10;
     let (lingering, lingering_bytes) = super::lingering();
     let mut s = format!(
-        "speicher gesamt {} KiB frei {} KiB\nreserve {} KiB kritisch {} KiB knapp {} KiB\nschutz system {} KiB session {} KiB\nnotvorrat benutzt {} beendet {} fehlfreigaben {}\nreste {} gruppen {} bytes\nstapeltabellen {} ausgelassen {}\ntlb-warten-abgelaufen {} tlb-unterbrechungen {}\ntlb-stand {}\nunterbrechungen{}\nkerne{}\nkern-jetzt {}\nweckungen {}\nsystemaufrufe {}\nsystemaufrufe-top{}\nteile{}\npoll-geweckt{}\ndreher{}\nheap-zeit {}\nprozesstabelle {:?}\nheap {} {} {}\n",
+        "speicher gesamt {} KiB frei {} KiB\nreserve {} KiB kritisch {} KiB knapp {} KiB\nschutz system {} KiB session {} KiB\nnotvorrat benutzt {} beendet {} fehlfreigaben {}\nreste {} gruppen {} bytes\nstapeltabellen {} ausgelassen {}\ntlb-warten-abgelaufen {} tlb-unterbrechungen {}\ntlb-stand {}\nunterbrechungen{}\nkerne{}\nkern-jetzt {}\nweckungen {}\nsystemaufrufe {}\nsystemaufrufe-top{}\nteile{}\npoll-geweckt{}\ndreher{}\nepoll {}\nheap-zeit {}\nprozesstabelle {:?}\nheap {} {} {}\n",
         mib(crate::mem::total_bytes()),
         mib(crate::mem::free_bytes()),
         mib(crate::mem::reserve_bytes()),
@@ -299,6 +299,7 @@ pub fn table() -> String {
         crate::kernspeed::parts_text(),
         crate::kernspeed::wakers_text(),
         crate::kernspeed::spinners_text(),
+        crate::kernspeed::epoll_text(),
         crate::kernspeed::alloc_text(),
         crate::proc::table_states(),
         crate::kernspeed::heap_text(),

@@ -2708,6 +2708,37 @@ fn edge_filter(r: u32, events: u32) -> (u32, u32) {
     (rep, seen)
 }
 
+/// Notes the first event an epoll_wait returns (diagnostics, `/proc/ultar/gruppen`).
+fn epoll_note(list: &[(i32, u32, u64)], buf: &[u8], n: usize, timeout: i64) {
+    if buf.len() < 12 {
+        return;
+    }
+    let ev = u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]);
+    let data = u64::from_le_bytes(buf[4..12].try_into().unwrap_or([0; 8]));
+    let first = list.iter().find(|x| x.2 == data).map(|x| (x.0, x.1)).unwrap_or((-1, 0));
+    let kind = with(|p| fd_kind_name(p, first.0 as u64)).unwrap_or("?");
+    crate::kernspeed::epoll_sample(alloc::format!("pid {} n {n} timeout {timeout} fd {} {kind} registered {:#x} reported {ev:#x}", proc::current(), first.0, first.1));
+}
+
+/// What kind of descriptor `fd` is (diagnostics).
+fn fd_kind_name(p: &mut proc::Proc, fd: u64) -> &'static str {
+    match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::File { .. }) => "file",
+        Some(FdKind::PipeR(_)) => "pipe-r",
+        Some(FdKind::PipeW(_)) => "pipe-w",
+        Some(FdKind::Sock(_)) => "inet",
+        Some(FdKind::UnixSock(_)) => "unix",
+        Some(FdKind::UnixConn(..)) => "unix-conn",
+        Some(FdKind::EventFd(..)) => "eventfd",
+        Some(FdKind::TimerFd(_)) => "timerfd",
+        Some(FdKind::SigFd(_)) => "signalfd",
+        Some(FdKind::Pty(..)) => "pty",
+        Some(FdKind::Epoll(_)) => "epoll",
+        Some(_) => "other",
+        None => "closed",
+    }
+}
+
 /// Keeps the seen bits of edge-triggered entries (see [`edge_filter`]).
 fn store_edges(e: &spin::Mutex<Vec<(i32, u32, u64)>>, edges: &[(i32, u32)]) {
     if edges.is_empty() {
@@ -2760,6 +2791,9 @@ fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
         }
     }
     store_edges(&e, &edges);
+    if n > 0 && crate::kernspeed::sample() {
+        epoll_note(&list, &buf, n, timeout);
+    }
     if !oneshot.is_empty() {
         let mut l = e.lock();
         for x in l.iter_mut().filter(|x| oneshot.contains(&x.0)) {

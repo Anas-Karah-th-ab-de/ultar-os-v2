@@ -114,6 +114,20 @@ pub fn wake_part(i: usize, tsc: u64) {
 /// Poll waiters woken, by thread group: (tgid, name, count) – who is woken most.
 static WAKERS: spin::Mutex<[(u64, [u8; 16], u64); 32]> = spin::Mutex::new([(0, [0; 16], 0); 32]);
 
+static EPOLL_SAMPLE: spin::Mutex<alloc::string::String> = spin::Mutex::new(alloc::string::String::new());
+
+/// The last sampled epoll_wait that returned events (who, what descriptor, which events).
+pub fn epoll_sample(s: alloc::string::String) {
+    if let Some(mut l) = EPOLL_SAMPLE.try_lock() {
+        *l = s;
+    }
+}
+
+/// See [`epoll_sample`].
+pub fn epoll_text() -> alloc::string::String {
+    EPOLL_SAMPLE.lock().clone()
+}
+
 static SAMPLE: AtomicU64 = AtomicU64::new(0);
 static SPINNERS: spin::Mutex<[(u64, [u8; 16], u64); 32]> = spin::Mutex::new([(0, [0; 16], 0); 32]);
 
