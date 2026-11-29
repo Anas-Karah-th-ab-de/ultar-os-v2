@@ -1078,7 +1078,22 @@ pub fn ap_loop() -> ! {
     }
 }
 
+/// When the last wake pass ran (ns since start) and the socket generation it saw.
+static LAST_WAKE: AtomicU64 = AtomicU64::new(0);
+static LAST_WAKE_GEN: AtomicU64 = AtomicU64::new(u64::MAX);
+/// Shortest time between two wake passes when no event came in between: every core's scheduler
+/// calls `wake` on every timer tick and IPI, 16 cores made that thousands of passes a second, all
+/// under the process lock.
+const WAKE_EVERY_NS: u64 = 1_000_000;
+
 fn wake(ps: &mut [Box<Proc>]) {
+    let now = crate::arch::uptime_ns();
+    let gen = crate::socket::gen();
+    if gen == LAST_WAKE_GEN.load(Ordering::Relaxed) && now.saturating_sub(LAST_WAKE.load(Ordering::Relaxed)) < WAKE_EVERY_NS {
+        return;
+    }
+    LAST_WAKE.store(now, Ordering::Relaxed);
+    LAST_WAKE_GEN.store(gen, Ordering::Relaxed);
     let t0 = crate::arch::rdtsc();
     wake_inner(ps);
     crate::kernspeed::wake_time(crate::arch::rdtsc().wrapping_sub(t0));
