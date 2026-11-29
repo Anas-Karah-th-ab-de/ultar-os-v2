@@ -516,9 +516,11 @@ def window_box(screen, before):
 
 def files_search(box):
     """Files' search field in its window (toolbar, at the end side in Arabic): the point to click and the
-    rectangle that shows typed text."""
+    rectangle that shows typed text. The field starts 93 points from the window's left edge and is
+    narrower in a narrow window (136 points at 1024x768, 198 at 1280x800): clicked near its start, read
+    over the narrow width."""
     left, top, _ = box
-    return (left + 191, top + 63), (left + 84, top + 43, left + 294, top + 83)
+    return (left + 133, top + 63), (left + 84, top + 43, left + 232, top + 83)
 
 
 def files_list(vm, m, pos):
