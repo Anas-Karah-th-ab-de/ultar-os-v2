@@ -199,8 +199,8 @@ mod shared;
 pub use guard::{is_guard, set_guard};
 
 /// Tables of 4-KiB pages that guard pages hold right now.
-pub fn guard_tables() -> u64 {
-    guard::SPLIT.load(Ordering::Relaxed)
+pub fn guard_tables() -> (u64, u64) {
+    (guard::SPLIT.load(Ordering::Relaxed), guard::SKIPPED.load(Ordering::Relaxed))
 }
 
 /// Outcome of a page fault in an address space.

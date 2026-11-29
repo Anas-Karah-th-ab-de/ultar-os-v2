@@ -10,7 +10,9 @@ pub static SPLIT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64:
 const AD: u64 = 0x60;
 /// Tables of 4-KiB pages given back to a 2-MiB page: (table, TLB generation). A table is freed once
 /// every core dropped its cached translations after that (it may still walk it until then).
-static GUARDS: spin::Mutex<[(u64, u64); 32]> = spin::Mutex::new([(0, 0); 32]);
+static GUARDS: spin::Mutex<[(u64, u64); 256]> = spin::Mutex::new([(0, 0); 256]);
+/// Merges left out because every slot above was taken (the 2-MiB page stays split).
+pub static SKIPPED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// Make the identity-mapped kernel page at `va` (4 KiB aligned) a guard page without access (`guard`)
 /// or reachable again. The 2-MiB page around it becomes a table of 4-KiB pages with the same rights
@@ -60,7 +62,11 @@ pub fn set_guard(va: u64, guard: bool) -> bool {
         let t = tab(pt);
         let first = t[0] & !AD;
         let same = t.iter().enumerate().all(|(i, &x)| x & !AD == first + i as u64 * 4096) && first & P != 0 && first & 0x1f_ffff & ADDR == 0;
-        if let (true, Some(slot)) = (same, retired.iter_mut().find(|s| s.0 == 0)) {
+        let slot = retired.iter_mut().find(|s| s.0 == 0);
+        if same && slot.is_none() {
+            SKIPPED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        }
+        if let (true, Some(slot)) = (same, slot) {
             let pat = if first & HUGE != 0 { 1 << 12 } else { 0 };
             *l2 = (first & (ADDR | P | W | PWT | PCD | NX)) | HUGE | pat;
             *slot = (pt, crate::apic::ask_tlb_flush());
