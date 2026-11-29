@@ -236,13 +236,23 @@ def changed_px(a, b, box):
     return n
 
 
-def changed_box(a, b, box):
-    """Bounding box of the pixels that differ inside box (every 2nd pixel), or None."""
+# the desktop's live widget (system load, top left at every screen size): its graphs change on their own,
+# so a window's frame is measured without it (the frame's start and top were the widget's: the phone's
+# keys and heading were looked for 70 points too high)
+LIVE_WIDGET = (20, 20, 284, 342)
+
+
+def changed_box(a, b, box, skip=LIVE_WIDGET):
+    """Bounding box of the pixels that differ inside box (every 2nd pixel), or None; pixels in `skip`
+    do not count (a window under it shows outside it as well)."""
     x0, y0, x1, y1 = box
+    sx0, sy0, sx1, sy1 = skip or (0, 0, 0, 0)
     xs, ys = [], []
     for y in range(y0, y1, 2):
         row = y * a.w * 3
         for x in range(x0, x1, 2):
+            if sx0 <= x < sx1 and sy0 <= y < sy1:
+                continue
             i = row + x * 3
             if a.px[i:i + 3] != b.px[i:i + 3]:
                 xs.append(x)
@@ -1167,19 +1177,26 @@ def bluetooth_scan(vm, m, pos):
     if bad:
         close_all(vm)
         return [f"bluetooth: 'not available' on the page {bad}"]
-    # the search switch: the lowest row labelled "البحث عن أجهزة" (the state row above it has the same words;
-    # the hint under the label has "البحث" without "عن")
-    rows = [b for x, b in words if "البحث" in st.norm(x)
-            and any(st.norm(y) == "عن" and abs(c[1] - b[1]) < 12 and c[2] <= b[0] + 4 for y, c in words)]
+    # the search switch: the rows with "البحث" from the lowest up – the switch card's own label, else its
+    # hint ("شغّل البحث ...") – until one has a switch at its start. The status table above has a row with
+    # the same words and a plain value; the recogniser does not always split "البحث عن" on the card's bold
+    # label, so the words are not required next to each other.
+    rows = sorted((b for x, b in words if "البحث" in st.norm(x)), key=lambda r: -r[1])
     if not rows:
         close_all(vm)
         return [f"bluetooth: no search switch on the page (no usable controller?); read: {page[:200]}"]
-    b = max(rows, key=lambda r: r[1])
-    # the row: its label and the note under it (words that start within 30 points below). The recogniser
-    # may read the switch itself as a "word" (a pill with a knob): what it found there is no text, the row's
-    # texts end before it
-    band = [wb for _, wb in words if b[1] - 4 <= wb[1] <= b[1] + 30 and not _bt_solid(screen, wb)]
-    at = _bt_switch_left_of(screen, min(wb[0] for wb in band), b[1] - 10, max(wb[3] for wb in band) + 6)
+    b, at = rows[0], None
+    for row in rows:
+        # the row: its label and the note under it (words that start within 30 points below). The recogniser
+        # may read the switch itself as a "word" (a pill with a knob): what it found there is no text, the
+        # row's texts end before it
+        band = [wb for _, wb in words if row[1] - 4 <= wb[1] <= row[1] + 30 and not _bt_solid(screen, wb)]
+        if not band:
+            continue
+        at = _bt_switch_left_of(screen, min(wb[0] for wb in band), row[1] - 10, max(wb[3] for wb in band) + 6)
+        if at:
+            b = row
+            break
     log(f"bluetooth: window {box}, search row at {b}, switch at {at}")
     if not at:
         close_all(vm)
