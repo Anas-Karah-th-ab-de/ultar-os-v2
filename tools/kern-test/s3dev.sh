@@ -20,6 +20,9 @@ if [ -z "${NOBUILD:-}" ]; then
   [ -d /usr/lib/rust-1.97/bin ] && export PATH=/usr/lib/rust-1.97/bin:$PATH
   bash scripts/build-kern.sh > /tmp/s3dev.build 2>&1 || { tail -20 /tmp/s3dev.build; exit 1; }
 fi
+[ -x "$NU" ] || make -s -C kernel/ultar-kern/user neustart-ultar || exit 1
+if false; then :
+fi
 [ -f "$EFI" ] && [ -x "$NU" ] || { echo "S3DEV: FEHLER (no kernel or neustart-ultar built)"; exit 1; }
 size=$(stat -c %s "$EFI"); sum=$(sha256sum "$EFI" | cut -c1-12)
 say "kernel $sum ($size bytes)"
