@@ -647,6 +647,11 @@ pub fn open(path: &str) -> Option<Node> {
 
 /// Art und Größe ohne den Inhalt zu lesen: (0 Datei, 1 Verzeichnis, 2 Gerät), Größe
 pub fn stat(path: &str) -> Option<(u8, u64)> {
+    // the program of a process: the file behind it, looked up without reading it (opened, the whole
+    // program was read for every `stat` – `ls -l /proc/*/exe` read every program of the system)
+    if path.starts_with("/proc/") && matches!(crate::procfs::pid_entry(path), Some((_, "exe"))) {
+        return stat(&crate::procfs::exe_file(path)?);
+    }
     if tmpfs::is_private(path) {
         return tmpfs::stat(path);
     }
