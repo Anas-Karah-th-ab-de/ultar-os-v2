@@ -114,9 +114,26 @@ pub fn wake_part(i: usize, tsc: u64) {
 /// Poll waiters woken, by thread group: (tgid, name, count) – who is woken most.
 static WAKERS: spin::Mutex<[(u64, [u8; 16], u64); 32]> = spin::Mutex::new([(0, [0; 16], 0); 32]);
 
-/// A poll waiter of group `tgid` was woken.
-pub fn poll_waker(tgid: u64, name: &str) {
-    let Some(mut w) = WAKERS.try_lock() else { return };
+static SAMPLE: AtomicU64 = AtomicU64::new(0);
+static SPINNERS: spin::Mutex<[(u64, [u8; 16], u64); 32]> = spin::Mutex::new([(0, [0; 16], 0); 32]);
+
+/// True for every 64th call.
+pub fn sample() -> bool {
+    SAMPLE.fetch_add(1, Ordering::Relaxed) % 64 == 0
+}
+
+/// A sampled epoll_wait/clock_gettime of group `tgid`.
+pub fn spinner(tgid: u64, name: &str) {
+    count_in(&SPINNERS, tgid, name);
+}
+
+/// Groups by sampled epoll_wait/clock_gettime calls (×64).
+pub fn spinners_text() -> alloc::string::String {
+    top_text(&SPINNERS)
+}
+
+fn count_in(t: &spin::Mutex<[(u64, [u8; 16], u64); 32]>, tgid: u64, name: &str) {
+    let Some(mut w) = t.try_lock() else { return };
     if let Some(e) = w.iter_mut().find(|e| e.0 == tgid) {
         e.2 += 1;
         return;
@@ -129,9 +146,8 @@ pub fn poll_waker(tgid: u64, name: &str) {
     }
 }
 
-/// The most woken poll waiters: ` name(pid):count`.
-pub fn wakers_text() -> alloc::string::String {
-    let mut v = *WAKERS.lock();
+fn top_text(t: &spin::Mutex<[(u64, [u8; 16], u64); 32]>) -> alloc::string::String {
+    let mut v = *t.lock();
     v.sort_by(|a, b| b.2.cmp(&a.2));
     let mut s = alloc::string::String::new();
     for (p, n, c) in v.iter().filter(|e| e.2 > 0).take(8) {
@@ -139,6 +155,16 @@ pub fn wakers_text() -> alloc::string::String {
         s.push_str(&alloc::format!(" {}({p}):{c}", core::str::from_utf8(&n[..l]).unwrap_or("?")));
     }
     s
+}
+
+/// A poll waiter of group `tgid` was woken.
+pub fn poll_waker(tgid: u64, name: &str) {
+    count_in(&WAKERS, tgid, name);
+}
+
+/// The most woken poll waiters: ` name(pid):count`.
+pub fn wakers_text() -> alloc::string::String {
+    top_text(&WAKERS)
 }
 
 /// One pass of the scheduler's `wake` took `tsc` ticks.

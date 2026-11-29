@@ -1525,6 +1525,12 @@ pub fn on_syscall(f: &mut TrapFrame) {
     let ps = PROCS.lock();
     let t1 = crate::arch::rdtsc();
     let (killed, res) = ps.iter().find(|p| p.pid == me).map(|p| (p.killed, p.g.res)).unwrap_or((None, crate::groups::ROOT));
+    // every 64th epoll_wait/clock_gettime: whose (to find a program that spins)
+    if matches!(f.rax, 232 | 228) && crate::kernspeed::sample() {
+        if let Some(p) = ps.iter().find(|p| p.pid == me) {
+            crate::kernspeed::spinner(p.tgid, &p.name);
+        }
+    }
     drop(ps);
     let t2 = crate::arch::rdtsc();
     if let Some(st) = killed {
