@@ -459,11 +459,14 @@ fn release_detached(n: usize) {
     NET_GEN.fetch_add(1, Ordering::Relaxed);
 }
 
+/// How long `dhcp` waits for an answer; the start shortens it, `tick` goes on in the background.
+pub static DHCP_WAIT_MS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(4500);
+
 /// Adresse per DHCP holen (Discover → Offer → Request → Ack), wartend (Start, Kommando `dhcp`)
 pub fn dhcp(n: usize) -> Option<Config> {
     NET.lock().get(n)?;
     start_dhcp(n);
-    let end = crate::arch::uptime_ms() + 4500;
+    let end = crate::arch::uptime_ms() + DHCP_WAIT_MS.load(Ordering::Relaxed);
     let mut buf = [0u8; 2048];
     while crate::arch::uptime_ms() < end {
         dhcp_timers(n, crate::arch::uptime_ms());

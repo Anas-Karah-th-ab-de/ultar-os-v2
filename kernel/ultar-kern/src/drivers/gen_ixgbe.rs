@@ -253,6 +253,12 @@ fn e610_link(m: u64) -> core::result::Result<(bool, u32), String> {
     Ok((up, mbit))
 }
 
+/// E610: steckt ein Kabel mit Gegenstelle (MEDIA_AVAILABLE)?
+fn e610_media(m: u64) -> bool {
+    let mut b = [0u8; 56];
+    aci(m, ACI_GET_LINK, [0; 4], Some(&mut b), false).map(|_| b[2] & (1 << 6) != 0).unwrap_or(true)
+}
+
 /// 82599/X540/X550: LINKS.LINK_UP (Bit 30), Geschwindigkeit Bit 29:28
 fn links(m: u64) -> (bool, u32) {
     let l = r(m, LINKS);
@@ -402,10 +408,12 @@ impl Driver for Drv {
                 info += &format!(" · {e}");
             }
             let mut st = (false, 0);
+            let seit = crate::arch::uptime_ms();
             wait(
                 || {
                     st = e610_link(m).unwrap_or((false, 0));
-                    st.0
+                    // ohne Kabel nicht weiter warten: der Start soll daran nicht hängen
+                    st.0 || (crate::arch::uptime_ms() > seit + 500 && !e610_media(m))
                 },
                 6000, // 10GBASE-T braucht für die Aushandlung einige Sekunden
             );
