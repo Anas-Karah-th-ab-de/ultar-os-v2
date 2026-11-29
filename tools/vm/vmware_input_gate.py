@@ -852,6 +852,9 @@ def _read_page(st, vm, name, box):
     vm.shot(name)
     png = f"{vm.prefix}-{name}.png"
     x0, y0, x1, y1 = box
+    # down to the bar: the measured box can end above the page's last rows (the window's lower part
+    # has the desktop's colour where no card is)
+    y1 = max(y1, vm.size[1] - 60)
     page = (x0, y0 + TITLEBAR, max(x0 + 100, x1 - SIDEBAR), y1)
     whole = " ".join(x for x, b, _ in st.words(png) if page[0] <= b[0] < page[2] and page[1] <= b[1] < page[3])
     title = (page[0], page[1], page[2], min(page[3], page[1] + 100))
