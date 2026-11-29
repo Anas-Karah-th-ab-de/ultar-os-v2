@@ -1538,6 +1538,21 @@ pub fn on_syscall(f: &mut TrapFrame) {
     }
 }
 
+/// Lowest and highest address of the process table's entries and the ns of one read pass over them
+/// (state, pending signals, frame) – to tell slow memory from slow code.
+pub fn table_probe() -> (u64, u64, u64) {
+    let ps = PROCS.lock();
+    let t = crate::arch::uptime_ns();
+    let mut x = 0u64;
+    for p in ps.iter() {
+        x = x.wrapping_add(p.pending).wrapping_add(p.frame.rax).wrapping_add(matches!(p.state, State::Ready) as u64);
+    }
+    core::hint::black_box(x);
+    let ns = crate::arch::uptime_ns() - t;
+    let addrs = ps.iter().map(|p| &**p as *const Proc as u64);
+    (addrs.clone().min().unwrap_or(0), addrs.max().unwrap_or(0), ns)
+}
+
 /// Entries of the process table by state: (all, ready, blocked, running, zombie, exiting or dead).
 pub fn table_states() -> (usize, usize, usize, usize, usize, usize) {
     let ps = PROCS.lock();

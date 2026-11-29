@@ -140,6 +140,28 @@ pub fn wake_text() -> alloc::string::String {
     )
 }
 
+/// Reads a fresh 64-KiB heap block 16 times: `address:MB/s` – heap memory of a slow type (an MTRR
+/// range other than write-back) would show here.
+pub fn heap_text() -> alloc::string::String {
+    let Some(v) = crate::mem::try_vec(65536) else { return alloc::string::String::from("-") };
+    let t = crate::arch::uptime_ns();
+    let mut s = 0u64;
+    for _ in 0..16 {
+        for c in core::hint::black_box(&v).chunks(8) {
+            s = s.wrapping_add(c[0] as u64);
+        }
+    }
+    core::hint::black_box(s);
+    let mbps = (16 * 65536u64) * 1000 / (crate::arch::uptime_ns() - t).max(1);
+    alloc::format!("{:#x}:{}", v.as_ptr() as u64, mbps)
+}
+
+/// Where the process table's entries lie and how long one pass over them takes (ns).
+pub fn proc_text() -> alloc::string::String {
+    let (lo, hi, ns) = crate::proc::table_probe();
+    alloc::format!("procs {lo:#x}-{hi:#x} pass {ns} ns")
+}
+
 /// Measures this core (index `idx`).
 pub fn measure(idx: usize) {
     SPEED[idx % SPEED.len()].store(speed(), Ordering::Relaxed);

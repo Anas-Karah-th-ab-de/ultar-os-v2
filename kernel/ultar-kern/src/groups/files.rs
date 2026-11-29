@@ -272,7 +272,7 @@ pub fn table() -> String {
     let mib = |v: u64| v >> 10;
     let (lingering, lingering_bytes) = super::lingering();
     let mut s = format!(
-        "speicher gesamt {} KiB frei {} KiB\nreserve {} KiB kritisch {} KiB knapp {} KiB\nschutz system {} KiB session {} KiB\nnotvorrat benutzt {} beendet {} fehlfreigaben {}\nreste {} gruppen {} bytes\nstapeltabellen {} ausgelassen {}\ntlb-warten-abgelaufen {} tlb-unterbrechungen {}\ntlb-stand {}\nunterbrechungen{}\nkerne{}\nkern-jetzt {}\nweckungen {}\nsystemaufrufe {}\nprozesstabelle {:?}\n",
+        "speicher gesamt {} KiB frei {} KiB\nreserve {} KiB kritisch {} KiB knapp {} KiB\nschutz system {} KiB session {} KiB\nnotvorrat benutzt {} beendet {} fehlfreigaben {}\nreste {} gruppen {} bytes\nstapeltabellen {} ausgelassen {}\ntlb-warten-abgelaufen {} tlb-unterbrechungen {}\ntlb-stand {}\nunterbrechungen{}\nkerne{}\nkern-jetzt {}\nweckungen {}\nsystemaufrufe {}\nprozesstabelle {:?}\nheap {} {} {}\n",
         mib(crate::mem::total_bytes()),
         mib(crate::mem::free_bytes()),
         mib(crate::mem::reserve_bytes()),
@@ -296,6 +296,9 @@ pub fn table() -> String {
         crate::kernspeed::wake_text(),
         crate::kernspeed::syscall_text(),
         crate::proc::table_states(),
+        crate::kernspeed::heap_text(),
+        crate::kernspeed::heap_text(),
+        crate::kernspeed::proc_text(),
     );
     s.push_str("gruppe speicher grenze spitze prozesse grenze\n");
     fn row(g: u16, s: &mut String) {
