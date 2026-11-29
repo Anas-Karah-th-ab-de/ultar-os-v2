@@ -1105,9 +1105,7 @@ fn wake(ps: &mut [Box<Proc>]) {
 
 fn wake_inner(ps: &mut [Box<Proc>]) {
     let now = crate::arch::uptime_ms();
-    let ti = crate::arch::rdtsc();
     let input = crate::syscall::input_ready();
-    crate::kernspeed::wake_part(1, crate::arch::rdtsc().wrapping_sub(ti));
     // the table of thread groups only when someone waits for a child: this runs on every pass of
     // every core's scheduler under the process lock, and two heap allocations each time made the
     // lock the bottleneck of the whole machine on 16 cores

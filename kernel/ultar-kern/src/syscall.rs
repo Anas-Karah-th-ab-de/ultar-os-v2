@@ -141,10 +141,13 @@ fn tty_canonical(t: &mut Tty, b0: u8, bytes: &[u8]) {
 pub fn input_ready() -> bool {
     // the scheduler asks on every pass under the process lock: it does not wait for the terminal
     // (a poll of the terminal may hold it); an answer one pass later is soon enough
-    match TTY.try_lock() {
+    let t0 = crate::arch::rdtsc();
+    let r = match TTY.try_lock() {
         Some(t) => !t.ready.is_empty() || t.eof,
         None => false,
-    }
+    };
+    crate::kernspeed::wake_part(1, crate::arch::rdtsc().wrapping_sub(t0));
+    r
 }
 
 // ------------------------------------------------------------------ Hilfen
