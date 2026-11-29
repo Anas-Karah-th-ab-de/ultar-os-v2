@@ -431,10 +431,15 @@ def phone_small_window(vm, desktop):
     return problems
 
 
+# the keys that switch the input language with the settings' default (keyboard.switch_shortcut)
+SWITCH_KEYS = "meta_l+spc"
+
+
 def layout_switch(vm, m, pos):
-    """Ctrl+Shift and Alt+Shift switch the keyboard layout (the compositor's keymap): the same key typed
-    into Settings' search field gives a different character after Ctrl+Shift (Arabic sh -> Latin a), the
-    bar's language indicator changes with it, and Alt+Shift switches back (the first character again)."""
+    """Super+Space switches the keyboard layout (the compositor's keymap; the settings schema's default
+    shortcut, which the display service imposes – Ctrl+Shift and Alt+Shift only when chosen in Settings):
+    the same key typed into Settings' search field gives a different character after it (Arabic sh ->
+    Latin a), the bar's language indicator changes with it, and Super+Space again switches back."""
     w, h = vm.size
     cx, cy = w // 2, h // 2
     vm.move(cx, cy)
@@ -465,13 +470,13 @@ def layout_switch(vm, m, pos):
     vm.move(cx, cy)
     vm.pump(0.5)
     before = vm.shot("kbd-bar-before")
-    vm.key("ctrl+shift")
+    vm.key(SWITCH_KEYS)
     # the clock alone must not count: the indicator sits beside it
     rest = (clock[2], h - 56, w, h)
     took_bar, after = changes_within(vm, "kbd-bar-after", before, rest, 3.0)
     indicator = changed_px(after, before, rest)
     _, second, took2 = typed("second")
-    vm.key("alt+shift")
+    vm.key(SWITCH_KEYS)
     vm.pump(1)
     _, third, took3 = typed("third")
     d12, d13 = changed_px(second, first, field), changed_px(third, first, field)
@@ -480,9 +485,9 @@ def layout_switch(vm, m, pos):
     if took1 is None or took2 is None or took3 is None:
         problems.append("layout: a typed key did not arrive in the field")
     elif d12 < 20:
-        problems.append("layout: Ctrl+Shift did not change the typed character (same glyph)")
+        problems.append("layout: Super+Space did not change the typed character (same glyph)")
     elif d13 > d12 / 2:
-        problems.append("layout: Alt+Shift did not switch back (third glyph unlike the first)")
+        problems.append("layout: Super+Space again did not switch back (third glyph unlike the first)")
     if indicator < 12:
         problems.append("layout: the bar's language indicator did not change")
     vm.key("ctrl+a")
@@ -654,7 +659,7 @@ def accessibility(vm, m):
 
 
 def layout_after_restart(vm, m):
-    """The input language survives a restart: on the sign-in Ctrl+Shift switches (the chip at the
+    """The input language survives a restart: on the sign-in Super+Space switches (the chip at the
     bottom changes), the lock screen stores it in the settings service, and after a reset of the
     machine the sign-in shows that language again (not the first one)."""
     w, h = vm.size
@@ -662,12 +667,12 @@ def layout_after_restart(vm, m):
     vm.pump(2)
     bottom = (0, h - 120, w, h)
     first = vm.shot("lang-first")
-    vm.key("ctrl+shift")
+    vm.key(SWITCH_KEYS)
     took, second = changes_within(vm, "lang-second", first, bottom, 3.0)
     box = changed_box(second, first, bottom)
     log(f"restart layout: chip changed after {took} s at {box}")
     if took is None or box is None:
-        return ["restart layout: Ctrl+Shift changed nothing on the sign-in"]
+        return ["restart layout: Super+Space changed nothing on the sign-in"]
     x0, y0, x1, y1 = box
     chip = (x0 - 4, y0 - 4, x1 + 5, y1 + 5)
     vm.pump(3)  # stored by the lock screen
@@ -689,7 +694,7 @@ def layout_after_restart(vm, m):
     log(f"restart layout: chip after the restart differs {like_second} from the saved one, {like_first} from the first")
     if not like_second < like_first:
         return ["restart layout: after the restart the sign-in shows the first layout, not the saved one"]
-    vm.key("alt+shift")  # back to the first (stored too)
+    vm.key(SWITCH_KEYS)  # back to the first (stored too)
     vm.pump(2)
     return []
 
