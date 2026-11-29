@@ -90,10 +90,9 @@ pub fn sync_range(p: &mut Proc, va: u64, len: u64) {
 /// Descriptors of `p` on `path` hold the stored bytes and nothing left to store.
 fn refresh_fds(p: &mut Proc, path: &str, bytes: &Arc<Vec<u8>>) {
     for d in p.g.fds.iter_mut().flatten() {
-        if let FdKind::File { data, path: fp, dirty, .. } = &mut d.kind {
+        if let FdKind::File { of, path: fp, .. } = &d.kind {
             if fp == path {
-                *data = bytes.clone();
-                *dirty = false;
+                of.stored(bytes.clone());
             }
         }
     }

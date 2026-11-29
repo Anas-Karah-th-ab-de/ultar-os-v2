@@ -38,7 +38,8 @@ pub enum FdKind {
     Zero,
     Random,
     /// `no_exec`: opened below a `noexec` mount – may not be mapped executable
-    File { data: Arc<Vec<u8>>, pos: u64, path: String, append: bool, write: bool, dirty: bool, no_exec: bool },
+    /// `of`: the open file description (content and position), shared by `dup` and `fork` (ofile.rs)
+    File { of: Arc<crate::ofile::OpenFile>, path: String, append: bool, write: bool, no_exec: bool },
     /// `path` ist der Pfad im Dateibaum des Kerns; `view`/`tag`: path as the opening process saw it and the
     /// view it was opened in (base for *at calls, see isolation::path)
     /// (the listing is shared between duplicates of the descriptor – a directory can be large)
@@ -125,7 +126,7 @@ impl Fd {
             FdKind::Null => FdKind::Null,
             FdKind::Zero => FdKind::Zero,
             FdKind::Random => FdKind::Random,
-            FdKind::File { data, pos, path, append, write, dirty, no_exec } => FdKind::File { data: data.clone(), pos: *pos, path: path.clone(), append: *append, write: *write, dirty: *dirty, no_exec: *no_exec },
+            FdKind::File { of, path, append, write, no_exec } => FdKind::File { of: of.clone(), path: path.clone(), append: *append, write: *write, no_exec: *no_exec },
             FdKind::Dir { ents, pos, path, view, tag } => FdKind::Dir { ents: ents.clone(), pos: *pos, path: path.clone(), view: view.clone(), tag: *tag },
             FdKind::PipeR(p) => {
                 p.readers.fetch_add(1, Ordering::SeqCst);
@@ -187,9 +188,12 @@ impl Drop for Fd {
                     crate::syscall::unix_unlisten(s);
                 }
             }
-            FdKind::File { data, path, write: true, dirty: true, .. } => {
-                // the buffer itself becomes the stored file (no copy)
-                fs::store_file(path, data.clone());
+            // a writer closes, or the last description of the path: what was written is stored
+            // (the content is shared, so no older copy can be put back)
+            FdKind::File { of, write, .. } if *write || of.last() => {
+                if let Some((path, bytes)) = of.take_written() {
+                    fs::store_file(&path, bytes);
+                }
             }
             _ => {}
         }

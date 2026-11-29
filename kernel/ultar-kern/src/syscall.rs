@@ -726,9 +726,9 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             Some(FdKind::Zero) => Direct::Fill(false),
             Some(FdKind::Random) => Direct::Fill(true),
             // a file mapped shared somewhere: its object holds the current bytes (filemap.rs)
-            Some(FdKind::File { data, path, pos, .. }) => match crate::filemap::live(path) {
-                Some(obj) => Direct::Shared(obj, *pos),
-                None => Direct::File(data.clone(), *pos),
+            Some(FdKind::File { of, path, .. }) => match crate::filemap::live(path) {
+                Some(obj) => Direct::Shared(obj, of.pos()),
+                None => Direct::File(of.data(), of.pos()),
             },
             Some(FdKind::Mem(m, pos)) => Direct::Mem(m.clone(), *pos),
             _ => Direct::No,
@@ -759,8 +759,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     return Src::Done(-EFAULT);
                 }
                 if at.is_none() {
-                    if let Some(FdKind::File { pos, .. }) = p.fd(fd).map(|d| &mut d.kind) {
-                        *pos = end as u64;
+                    if let Some(FdKind::File { of, .. }) = p.fd(fd).map(|d| &d.kind) {
+                        of.set_pos(end as u64);
                     }
                 }
                 return Src::Done((end - start) as i64);
@@ -771,8 +771,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     return Src::Done(-EFAULT);
                 }
                 if at.is_none() {
-                    if let Some(FdKind::File { pos, .. }) = p.fd(fd).map(|d| &mut d.kind) {
-                        *pos += bytes.len() as u64;
+                    if let Some(FdKind::File { of, .. }) = p.fd(fd).map(|d| &d.kind) {
+                        of.set_pos(of.pos() + bytes.len() as u64);
                     }
                 }
                 return Src::Done(bytes.len() as i64);
@@ -1068,20 +1068,23 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                 }
                 Err(e) => Out::Res(Res::Val(e)),
             },
-            FdKind::File { data: fd_data, pos, write, append, dirty, path, .. } => {
+            FdKind::File { of, write, append, path, .. } => {
                 if !*write {
                     return Out::Res(Res::Val(-EBADF));
                 }
                 if crate::groups::files::is_inside(path) || path == PIPE_MAX_FILE || crate::devices::sysfs::is_control(path) {
                     return Out::Group(path.clone());
                 }
-                if *append {
-                    *pos = fd_data.len() as u64;
-                }
-                let at = *pos;
-                match file_write(fd_data, pos, path, &data) {
-                    Ok(()) => {
-                        *dirty = true;
+                // the end is taken under the content's lock: two appenders add up
+                let append = *append;
+                let written = of.change(|bytes| {
+                    let mut pos = if append { bytes.len() as u64 } else { of.pos() };
+                    let at = pos;
+                    file_write(bytes, &mut pos, path, &data).map(|()| (at, pos))
+                });
+                match written {
+                    Ok((at, end)) => {
+                        of.set_pos(end);
                         crate::filemap::wrote(path, at, &data);
                         Out::Done(data.len())
                     }
@@ -1196,9 +1199,9 @@ fn sys_pwrite(fd: u64, buf: u64, n: u64, off: u64) -> i64 {
     }
     // sonst: Position merken, schreiben, zurücksetzen
     let alt = with(|p| match p.fd(fd).map(|d| &mut d.kind) {
-        Some(FdKind::File { pos, append, .. }) if !*append => {
-            let a = *pos;
-            *pos = off;
+        Some(FdKind::File { of, append, .. }) if !*append => {
+            let a = of.pos();
+            of.set_pos(off);
             Some(a)
         }
         Some(FdKind::Mem(_, pos)) => Some(core::mem::replace(pos, off)),
@@ -1208,7 +1211,8 @@ fn sys_pwrite(fd: u64, buf: u64, n: u64, off: u64) -> i64 {
     let Some(alt) = alt else { return -ESPIPE };
     let r = sys_write(fd, buf, n);
     with(|p| match p.fd(fd).map(|d| &mut d.kind) {
-        Some(FdKind::File { pos, .. }) | Some(FdKind::Mem(_, pos)) => *pos = alt,
+        Some(FdKind::File { of, .. }) => of.set_pos(alt),
+        Some(FdKind::Mem(_, pos)) => *pos = alt,
         _ => {}
     });
     r
@@ -1297,15 +1301,20 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 enum Again {
                     Path(String),
                     Same(Fd),
+                    NoMemory,
                 }
-                // a file opens with the bytes its descriptor holds now (written but not yet stored ones too)
+                // a file opens as a new description of the same content (written but not yet stored
+                // bytes too)
                 let again = with(|p| {
                     p.fd(n).map(|d| match &d.kind {
-                        FdKind::File { data, path, no_exec, .. } => Again::Same(Fd {
-                            kind: FdKind::File { data: data.clone(), pos: 0, path: path.clone(), append, write: acc != 0, dirty: false, no_exec: *no_exec },
-                            cloexec,
-                            flags: flags as u32,
-                        }),
+                        FdKind::File { of, path, no_exec, .. } => match crate::ofile::OpenFile::open(path, of.data()) {
+                            Some(of) => Again::Same(Fd {
+                                kind: FdKind::File { of, path: path.clone(), append, write: acc != 0, no_exec: *no_exec },
+                                cloexec,
+                                flags: flags as u32,
+                            }),
+                            None => Again::NoMemory,
+                        },
                         FdKind::Dir { path, .. } => Again::Path(path.clone()),
                         _ => Again::Same(d.dup()),
                     })
@@ -1313,6 +1322,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 .flatten();
                 match again {
                     None => return -ENOENT,
+                    Some(Again::NoMemory) => return -ENOMEM,
                     Some(Again::Path(h)) => path = h,
                     Some(Again::Same(mut d)) => {
                         d.cloexec = cloexec;
@@ -1392,14 +1402,16 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             // O_TRUNC empties the stored file at once. It used to be left to the descriptor's close:
             // a shell that opened `> file` for a child (`ps > file`) then wrote its own, still empty
             // copy over what the child had written, when it closed its descriptor after the child
-            let data = if trunc && acc != 0 {
-                let empty = Arc::new(Vec::new());
-                fs::store_file(&path, empty.clone());
-                empty
+            // O_TRUNC empties the file for every description of it, and the stored file at once (a
+            // shell that opened `> file` for a child must not find the old bytes there later)
+            let of = if trunc && acc != 0 {
+                fs::store_file(&path, Arc::new(Vec::new()));
+                crate::ofile::OpenFile::open_empty(&path)
             } else {
-                data
+                crate::ofile::OpenFile::open(&path, data)
             };
-            FdKind::File { data, pos: 0, path: path.clone(), append, write: acc != 0, dirty: false, no_exec: loc.no_exec }
+            let Some(of) = of else { return -ENOMEM };
+            FdKind::File { of, path: path.clone(), append, write: acc != 0, no_exec: loc.no_exec }
         }
         None if creat => {
             if loc.read_only {
@@ -1421,7 +1433,8 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 return -ENOSPC;
             }
             crate::perm::created(&path, crate::perm::S_IFREG, _mode as u32);
-            FdKind::File { data: empty, pos: 0, path: path.clone(), append, write: true, dirty: false, no_exec: loc.no_exec }
+            let Some(of) = crate::ofile::OpenFile::open_empty(&path) else { return -ENOMEM };
+            FdKind::File { of, path: path.clone(), append, write: true, no_exec: loc.no_exec }
         }
         None => return -ENOENT,
     };
@@ -1479,26 +1492,21 @@ fn sys_fsync(fd: u64) -> i64 {
         return r;
     }
     let job = with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::File { data, path, write: true, dirty: true, .. }) => Ok(Some((path.clone(), data.clone()))),
-        Some(FdKind::File { .. }) | Some(FdKind::Dir { .. }) => Ok(None),
+        Some(FdKind::File { of, .. }) => Ok(of.take_written().map(|(path, bytes)| (path, bytes, of.clone()))),
+        Some(FdKind::Dir { .. }) => Ok(None),
         Some(_) => Err(-EINVAL),
         None => Err(-EBADF),
     })
     .unwrap_or(Err(-EBADF));
-    let (path, data) = match job {
+    let (path, data, of) = match job {
         Ok(Some(j)) => j,
         Ok(None) => return 0,
         Err(e) => return e,
     };
     if let Err(e) = fs::store_file_res(&path, data) {
+        of.unstored();
         return e;
     }
-    // stored: nothing left to write back until the next write
-    with(|p| {
-        if let Some(FdKind::File { dirty, .. }) = p.fd(fd).map(|d| &mut d.kind) {
-            *dirty = false;
-        }
-    });
     0
 }
 
@@ -1507,12 +1515,10 @@ fn sys_fsync(fd: u64) -> i64 {
 pub(crate) fn sys_close(fd: u64) -> i64 {
     let taken = with(|p| p.g.fds.get_mut(fd as u32 as usize).and_then(Option::take)).flatten();
     let Some(mut f) = taken else { return -EBADF };
+    // a writer, or the last description of the path: stored here (not again when the descriptor
+    // is dropped)
     let job = match &mut f.kind {
-        FdKind::File { data, path, write: true, dirty, .. } if *dirty => {
-            // stored here, not again when the descriptor is dropped
-            *dirty = false;
-            Some((path.clone(), data.clone()))
-        }
+        FdKind::File { of, write, .. } if *write || of.last() => of.take_written(),
         _ => None,
     };
     drop(f);
@@ -1561,7 +1567,7 @@ fn sys_fstat(fd: u64, buf: u64) -> i64 {
         Some(match &d.kind {
             FdKind::Console => Ok(stat_buf(0o020620, 0, 3, (136 << 8) | 0)),
             FdKind::Null | FdKind::Zero | FdKind::Random => Ok(stat_buf(0o020666, 0, 4, (1 << 8) | 3)),
-            FdKind::File { data, path, .. } => Err((path.clone(), 0o100755, data.len() as u64)),
+            FdKind::File { of, path, .. } => Err((path.clone(), 0o100755, of.len())),
             // a memory object: its size, and as many 512-byte blocks as its pages hold (all of it is allocated)
             FdKind::Mem(m, _) => {
                 let mut b = stat_buf(0o100600, m.size(), 13, 0);
@@ -1606,18 +1612,18 @@ fn sys_lseek(fd: u64, off: i64, wh: u64) -> i64 {
     with(|p| {
         let Some(d) = p.fd(fd) else { return -EBADF };
         match &mut d.kind {
-            FdKind::File { data, pos, .. } => {
+            FdKind::File { of, .. } => {
                 let base = match wh {
                     0 => 0,
-                    1 => *pos as i64,
-                    2 => data.len() as i64,
+                    1 => of.pos() as i64,
+                    2 => of.len() as i64,
                     _ => return -EINVAL,
                 };
                 let n = base + off;
                 if n < 0 {
                     return -EINVAL;
                 }
-                *pos = n as u64;
+                of.set_pos(n as u64);
                 n
             }
             FdKind::Dir { pos, .. } => {
@@ -1741,7 +1747,7 @@ fn sys_readlink(dirfd: i64, path: u64, buf: u64, n: u64) -> i64 {
 fn sys_sendfile(out: u64, inp: u64, offp: u64, count: u64) -> Res {
     // the input file's buffer is shared, not copied
     let src = with(|p| match p.fd(inp).map(|d| &d.kind) {
-        Some(FdKind::File { data, pos, .. }) => Some((data.clone(), *pos)),
+        Some(FdKind::File { of, .. }) => Some((of.data(), of.pos())),
         _ => None,
     })
     .flatten();
@@ -1756,8 +1762,8 @@ fn sys_sendfile(out: u64, inp: u64, offp: u64, count: u64) -> Res {
     if let (Res::Val(n), true) = (&r, offp == 0) {
         if *n > 0 {
             with(|p| {
-                if let Some(FdKind::File { pos, .. }) = p.fd(inp).map(|d| &mut d.kind) {
-                    *pos = s as u64 + *n as u64;
+                if let Some(FdKind::File { of, .. }) = p.fd(inp).map(|d| &d.kind) {
+                    of.set_pos(s as u64 + *n as u64);
                 }
             });
         }
@@ -1774,13 +1780,20 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
         match &mut d.kind {
             FdKind::Console => Ok(None),
             FdKind::Null => Ok(Some(data.len())),
-            FdKind::File { data: fd_data, pos, write: true, dirty, path, .. } => match file_write(fd_data, pos, path, data) {
-                Ok(()) => {
-                    *dirty = true;
-                    Ok(Some(data.len()))
+            FdKind::File { of, write: true, append, path, .. } => {
+                let append = *append;
+                let written = of.change(|bytes| {
+                    let mut pos = if append { bytes.len() as u64 } else { of.pos() };
+                    file_write(bytes, &mut pos, path, data).map(|()| pos)
+                });
+                match written {
+                    Ok(end) => {
+                        of.set_pos(end);
+                        Ok(Some(data.len()))
+                    }
+                    Err(e) => Err(Res::Val(e)),
                 }
-                Err(e) => Err(Res::Val(e)),
-            },
+            }
             FdKind::PipeW(pp) | FdKind::UnixConn(_, pp) | FdKind::Pty(_, pp, _) => {
                 if pp.read_closed() {
                     p.pending |= 1 << (crate::signal::SIGPIPE - 1);
@@ -1915,6 +1928,7 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
     if !fs::unlink(&o) {
         return -EROFS;
     }
+    crate::ofile::renamed(&o, &n);
     0
 }
 
@@ -1983,6 +1997,7 @@ fn rename_full_dir(old: &str, new: &str) -> i64 {
                 crate::perm::forget(new);
             }
             crate::perm::moved_tree(old, new);
+            crate::ofile::renamed_tree(old, new);
             0
         }
         Err(e) => {
@@ -2051,18 +2066,25 @@ fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     }
     with(|p| match p.fd(fd).map(|d| &mut d.kind) {
         Some(FdKind::File { write: true, .. }) if len > MAX_FILE_BYTES => -EFBIG,
-        Some(FdKind::File { data, write: true, dirty, path, .. }) => {
-            if len as usize > data.len() && !fs::grow(path, len) {
-                return -ENOSPC;
-            }
-            match file_room(data, len as usize) {
-                Some(v) => {
-                    v.resize(len as usize, 0);
-                    *dirty = true;
+        Some(FdKind::File { of, write: true, path, .. }) => {
+            let changed = of.change(|data| {
+                if len as usize > data.len() && !fs::grow(path, len) {
+                    return Err(-ENOSPC);
+                }
+                match file_room(data, len as usize) {
+                    Some(v) => {
+                        v.resize(len as usize, 0);
+                        Ok(())
+                    }
+                    None => Err(-ENOMEM),
+                }
+            });
+            match changed {
+                Ok(()) => {
                     crate::filemap::truncated(path, len);
                     0
                 }
-                None => -ENOMEM,
+                Err(e) => e,
             }
         }
         _ => -EINVAL,
@@ -2125,6 +2147,7 @@ fn sys_unlink(dirfd: i64, path: u64, dir: bool) -> i64 {
     }
     if fs::unlink(&path) {
         crate::perm::forget(&path);
+        crate::ofile::removed(&path);
         0
     } else if dir_has_entries(&path) {
         -ENOTEMPTY
@@ -3395,7 +3418,7 @@ const MMAP_MAX: u64 = 1 << 36;
 /// The data of the file `fd` for a private mapping, and whether it lies below a `noexec` mount.
 fn mmap_file(fd: i64, prot: u64) -> Result<(Arc<Vec<u8>>, bool), i64> {
     match with(|p| match p.fd(fd as u64).map(|d| &d.kind) {
-        Some(FdKind::File { data, no_exec, .. }) => Some((data.clone(), *no_exec)),
+        Some(FdKind::File { of, no_exec, .. }) => Some((of.data(), *no_exec)),
         _ => None,
     })
     .flatten()
@@ -3409,7 +3432,7 @@ fn mmap_file(fd: i64, prot: u64) -> Result<(Arc<Vec<u8>>, bool), i64> {
 /// `MAP_SHARED` of a file (filemap.rs): `None` when `fd` is no file.
 fn mmap_file_shared(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Option<i64> {
     let (data, path, writable, no_exec) = with(|p| match p.fd(fd as u64).map(|d| &d.kind) {
-        Some(FdKind::File { data, path, write, no_exec, .. }) => Some((data.clone(), path.clone(), *write, *no_exec)),
+        Some(FdKind::File { of, path, write, no_exec, .. }) => Some((of.data(), path.clone(), *write, *no_exec)),
         _ => None,
     })
     .flatten()?;
@@ -3635,15 +3658,6 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
                 iso.net.ns = crate::isolation::net::new_namespace();
             }
             let mut fds: Vec<Option<Fd>> = crate::mem::try_with_capacity(p.g.fds.len()).ok_or(-ENOMEM)?;
-            // what the parent wrote so far is stored now: parent and child each keep a copy of the
-            // file's content, and the one that closes last must not write a stale copy over the other's
-            for d in p.g.fds.iter_mut().flatten() {
-                if let FdKind::File { data, path, write: true, dirty, .. } = &mut d.kind {
-                    if core::mem::take(dirty) {
-                        fs::store_file(path, data.clone());
-                    }
-                }
-            }
             for o in p.g.fds.iter() {
                 fds.push(o.as_ref().map(|d| {
                     let mut n = d.dup();

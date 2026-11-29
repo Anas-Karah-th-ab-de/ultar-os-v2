@@ -51,6 +51,7 @@ mod msg;
 mod msi;
 mod dhcp;
 mod net;
+mod ofile;
 mod oom;
 mod paging;
 mod percpu;
