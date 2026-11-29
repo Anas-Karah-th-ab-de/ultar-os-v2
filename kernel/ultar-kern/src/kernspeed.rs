@@ -117,6 +117,23 @@ pub fn wake_time(tsc: u64) {
     WAKE_PASSES.fetch_add(1, Ordering::Relaxed);
 }
 
+static ALLOC_N: AtomicU64 = AtomicU64::new(0);
+static ALLOC_TSC: AtomicU64 = AtomicU64::new(0);
+static ALLOC_MAX: AtomicU64 = AtomicU64::new(0);
+
+/// One heap allocation took `tsc` ticks.
+pub fn alloc_time(tsc: u64) {
+    ALLOC_N.fetch_add(1, Ordering::Relaxed);
+    ALLOC_TSC.fetch_add(tsc, Ordering::Relaxed);
+    ALLOC_MAX.fetch_max(tsc, Ordering::Relaxed);
+}
+
+/// `allocations, ms in them, longest in µs`.
+pub fn alloc_text() -> alloc::string::String {
+    let mhz = (crate::arch::tsc_khz() / 1000).max(1);
+    alloc::format!("{} {} {}", ALLOC_N.load(Ordering::Relaxed), ALLOC_TSC.load(Ordering::Relaxed) / mhz / 1000, ALLOC_MAX.load(Ordering::Relaxed) / mhz)
+}
+
 static SYS_N: AtomicU64 = AtomicU64::new(0);
 static SYS_LOCK: AtomicU64 = AtomicU64::new(0);
 static SYS_RUN: AtomicU64 = AtomicU64::new(0);

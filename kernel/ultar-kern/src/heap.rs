@@ -339,11 +339,10 @@ unsafe impl GlobalAlloc for KernelAlloc {
         // fail just because the caller's group is at its limit or memory is short (the reserve is
         // there for them); what counts – pages and buffers – is at least a page
         let (owner, policy) = (cpu.charge as u16, cpu.fallible != 0 && layout.size() >= PAGE as usize);
-        if is_small(layout) {
-            alloc_small(layout, owner, policy)
-        } else {
-            alloc_large(layout, owner, policy)
-        }
+        let t0 = crate::arch::rdtsc();
+        let p = if is_small(layout) { alloc_small(layout, owner, policy) } else { alloc_large(layout, owner, policy) };
+        crate::kernspeed::alloc_time(crate::arch::rdtsc().wrapping_sub(t0));
+        p
     }
 
     // SAFETY: (contract of `GlobalAlloc`) `ptr` came from `alloc` with this layout and is freed once.
