@@ -745,7 +745,7 @@ SETTINGS_PAGES = [
     ("region", ["المنطقة", "واللغة", "لغة"], []),
     ("datetime", ["التاريخ", "والوقت", "تلقائيا"], []),
     ("drivers", ["العتاد", "والتعريفات", "تعريف"], []),
-    ("about", ["حول", "0.9"], ["0.9"]),
+    ("about", ["حول", "النظام"], ["Ultar", "0.9"]),
 ]
 # a catalog key on the screen (settings.power.button_action, accountd.link.no_server)
 RAW_KEY = re.compile(r"\b(?:app|settings|accountd|devd|update|brand|desk)\.[a-z0-9_]{2,}(?:\.[a-z0-9_]+)+\b")
