@@ -138,6 +138,21 @@ unsafe fn acpi_reset() {
     warte(200);
 }
 
+/// Restart into the same boot entry again (developer: a new kernel just written into the running
+/// slot, without the firmware's first entry in between): BootNext = BootCurrent, then cold restart.
+pub fn neustart_ultar() -> ! {
+    // SAFETY: as for `neustart_kalt`; the runtime calls run with the kernel's page table, interrupts off.
+    unsafe {
+        vorbereiten();
+        let rt = crate::efi::runtime();
+        let mut cur = [0u8; 2];
+        if crate::efi::get_variable(rt, "BootCurrent", &crate::efi::GLOBAL, &mut cur) == Some(2) {
+            crate::efi::set_variable(rt, "BootNext", &crate::efi::GLOBAL, &cur);
+        }
+    }
+    neustart_kalt()
+}
+
 /// Cold restart for the remote test: the firmware's cold reset first, then the full reset of the
 /// chipset (0xCF9 = 0x0E, power cycle), then the usual ways. After a warm restart a firmware may not
 /// find a disk the kernel had in use (server3 started Ultar again instead of its first entry).

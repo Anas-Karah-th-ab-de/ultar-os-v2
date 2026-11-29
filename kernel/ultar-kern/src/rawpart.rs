@@ -33,6 +33,8 @@ const EBADF: i64 = 9;
 const EACCES: i64 = 13;
 const EFAULT: i64 = 14;
 const EBUSY: i64 = 16;
+/// With this file the running slot's kernel partition may be written (developer machines only).
+const DEV_KERNEL: &str = "/data/ultar/entwickler/kern-schreiben";
 const ENOENT: i64 = 2;
 const EINVAL: i64 = 22;
 const ENOSPC: i64 = 28;
@@ -264,6 +266,9 @@ pub fn open(dev: &str, write: bool, raw_right: bool) -> Result<FdKind, i64> {
     if write && name != layout::BOOTCTL_PART {
         match crate::bootslot::slot() {
             Some(running) if !layout::part_of_slot(name, running) => {}
+            // developer machine: the running kernel image may be replaced (it runs from memory; the
+            // next start takes the new one) when the owner asked for it with this file
+            Some(running) if name == layout::kernel_part(running) && crate::fs::stat(DEV_KERNEL).is_some() => {}
             _ => return Err(-EBUSY),
         }
     }

@@ -70,6 +70,9 @@ const BS_LOCATE_PROTOCOL: usize = 37;
 const RT_RESET_SYSTEM: usize = 10;
 /// SetVariable in den Laufzeitdiensten (UEFI 2.10 §8.2.3)
 const RT_SET_VARIABLE: usize = 8;
+const RT_GET_VARIABLE: usize = 6;
+/// EFI_GLOBAL_VARIABLE (BootCurrent, BootNext, BootOrder).
+pub const GLOBAL: Guid = Guid(0x8be4_df61, 0x93ca, 0x11d2, [0xaa, 0x0d, 0x00, 0xe0, 0x98, 0x03, 0x2b, 0x8c]);
 
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -544,6 +547,24 @@ pub unsafe fn set_variable(rt: *mut RuntimeServices, name: &str, guid: &Guid, da
     // non-volatile, boot service and runtime access
     let f: extern "efiapi" fn(*const u16, *const Guid, u32, usize, *const c_void) -> Status = core::mem::transmute(p);
     f(n, guid, 7, data.len(), data.as_ptr() as *const c_void) == 0
+}
+
+/// Reads the firmware variable `name` into `buf`; the number of bytes, `None` if it is missing.
+// SAFETY: (caller) with the kernel's page table and interrupts off, as for `reset`.
+pub unsafe fn get_variable(rt: *mut RuntimeServices, name: &str, guid: &Guid, buf: &mut [u8]) -> Option<usize> {
+    if rt.is_null() {
+        return None;
+    }
+    let p = (*rt).f[RT_GET_VARIABLE];
+    if p == 0 {
+        return None;
+    }
+    let mut b = [0u16; 64];
+    let n = u16z(name, &mut b);
+    let mut attr = 0u32;
+    let mut len = buf.len();
+    let f: extern "efiapi" fn(*const u16, *const Guid, *mut u32, *mut usize, *mut c_void) -> Status = core::mem::transmute(p);
+    (f(n, guid, &mut attr, &mut len, buf.as_mut_ptr() as *mut c_void) == 0).then_some(len)
 }
 
 pub fn _unused() -> usize {

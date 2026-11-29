@@ -497,7 +497,7 @@ pub fn dispatch(f: &mut TrapFrame) {
         77 => Res::Val(sys_ftruncate(a[0], a[1])),
         188..=199 => Res::Val(-95),
         41 => Res::Val(sys_socket(a[0], a[1], a[2])),
-        169 => Res::Val(sys_reboot(a[2])),
+        169 => Res::Val(sys_reboot(a[2], a[3])),
         213 | 291 => Res::Val(sys_epoll_create(if nr == 291 { a[0] } else { 0 })),
         233 => Res::Val(sys_epoll_ctl(a[0], a[1], a[2] as i32 as i64, a[3])),
         232 | 281 | 441 => sys_epoll_wait(a[0], a[1], a[2], a[3] as i32 as i64),
@@ -2906,7 +2906,7 @@ fn sock_id(fd: u64) -> Option<usize> {
     .flatten()
 }
 
-fn sys_reboot(cmd: u64) -> i64 {
+fn sys_reboot(cmd: u64, arg: u64) -> i64 {
     if !calls::holds(Rights::REBOOT) {
         return -EPERM;
     }
@@ -2915,6 +2915,11 @@ fn sys_reboot(cmd: u64) -> i64 {
         0x0123_4567 => {
             crate::kprintln!("[kern] {} ({} {})", crate::sprache::t("neustart"), crate::sprache::t("von_prozess"), proc::current());
             crate::power::neustart()
+        }
+        // LINUX_REBOOT_CMD_RESTART2 with the argument "ultar": into the same boot entry again
+        0xA1B2_C3D4 if ustr(arg).as_deref() == Some("ultar") => {
+            crate::kprintln!("[kern] {} ultar ({} {})", crate::sprache::t("neustart"), crate::sprache::t("von_prozess"), proc::current());
+            crate::power::neustart_ultar()
         }
         0x4321_FEDC | 0xCDEF_0123 => {
             crate::kprintln!("[kern] {} ({} {})", crate::sprache::t("aus"), crate::sprache::t("von_prozess"), proc::current());

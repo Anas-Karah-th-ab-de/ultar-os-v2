@@ -95,13 +95,13 @@ pub fn report(online: usize) {
 
 /// Blocked threads made ready, by what they waited for (poll, net, futex, sleep, child, other),
 /// and the scheduler's time in `wake` (TSC ticks, passes).
-static WOKE: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+static WOKE: [AtomicU64; 11] = [const { AtomicU64::new(0) }; 11];
 static WAKE_TSC: AtomicU64 = AtomicU64::new(0);
 static WAKE_PASSES: AtomicU64 = AtomicU64::new(0);
 
 /// One blocked thread of kind `k` was made ready.
 pub fn woke(k: usize) {
-    WOKE[k.min(5)].fetch_add(1, Ordering::Relaxed);
+    WOKE[k.min(10)].fetch_add(1, Ordering::Relaxed);
 }
 
 static WAKE_PARTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
@@ -109,6 +109,36 @@ static WAKE_PARTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 /// Part `i` of a wake pass (0 freeing guard tables, 1 asking the terminal) took `tsc` ticks.
 pub fn wake_part(i: usize, tsc: u64) {
     WAKE_PARTS[i.min(1)].fetch_add(tsc, Ordering::Relaxed);
+}
+
+/// Poll waiters woken, by thread group: (tgid, name, count) – who is woken most.
+static WAKERS: spin::Mutex<[(u64, [u8; 16], u64); 32]> = spin::Mutex::new([(0, [0; 16], 0); 32]);
+
+/// A poll waiter of group `tgid` was woken.
+pub fn poll_waker(tgid: u64, name: &str) {
+    let Some(mut w) = WAKERS.try_lock() else { return };
+    if let Some(e) = w.iter_mut().find(|e| e.0 == tgid) {
+        e.2 += 1;
+        return;
+    }
+    if let Some(e) = w.iter_mut().min_by_key(|e| e.2) {
+        let mut n = [0u8; 16];
+        let b = name.rsplit('/').next().unwrap_or("").as_bytes();
+        n[..b.len().min(16)].copy_from_slice(&b[..b.len().min(16)]);
+        *e = (tgid, n, 1);
+    }
+}
+
+/// The most woken poll waiters: ` name(pid):count`.
+pub fn wakers_text() -> alloc::string::String {
+    let mut v = *WAKERS.lock();
+    v.sort_by(|a, b| b.2.cmp(&a.2));
+    let mut s = alloc::string::String::new();
+    for (p, n, c) in v.iter().filter(|e| e.2 > 0).take(8) {
+        let l = n.iter().position(|b| *b == 0).unwrap_or(16);
+        s.push_str(&alloc::format!(" {}({p}):{c}", core::str::from_utf8(&n[..l]).unwrap_or("?")));
+    }
+    s
 }
 
 /// One pass of the scheduler's `wake` took `tsc` ticks.
@@ -203,8 +233,8 @@ pub fn wake_text() -> alloc::string::String {
     let w: alloc::vec::Vec<u64> = WOKE.iter().map(|x| x.load(Ordering::Relaxed)).collect();
     let mhz = (crate::arch::tsc_khz() / 1000).max(1);
     alloc::format!(
-        "{} {} {} {} {} {} / {} {} {} teile {} {}",
-        w[0], w[1], w[2], w[3], w[4], w[5],
+        "{} {} {} {} {} {} poll-grund {} {} {} {} {} / {} {} {} teile {} {}",
+        w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10],
         WAKE_PASSES.load(Ordering::Relaxed),
         WAKE_TSC.load(Ordering::Relaxed) / mhz / 1000,
         crate::socket::gen(),

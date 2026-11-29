@@ -1141,7 +1141,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
                     }
                 }
                 Wait::Net(g) => crate::socket::gen() != g,
-                Wait::Poll(g, t) => crate::socket::gen() != g || input || (t != 0 && now >= t) || p.pending & !p.sigmask != 0 || p.pending & p.sigmask != 0 && has_sigfd(p),
+                Wait::Poll(g, t) => poll_wakes(p, g, t, now, input),
                 Wait::Child(pid) => {
                     let mine = |x: &&(u64, u64, bool)| x.1 == p.tgid && (pid <= 0 || x.0 == pid as u64);
                     all.iter().filter(mine).any(|x| x.2) || !all.iter().any(|x| mine(&x))
@@ -1195,6 +1195,15 @@ fn vfork_done(c: u64, alive: bool) -> bool {
         list.retain(|e| e.0 != c);
     }
     done
+}
+
+/// Whether a thread waiting in poll/select/epoll goes on, and why (counted, see `kernspeed`).
+fn poll_wakes(p: &Proc, g: u64, t: u64, now: u64, input: bool) -> bool {
+    let why = [crate::socket::gen() != g, input, t != 0 && now >= t, p.pending & !p.sigmask != 0, p.pending & p.sigmask != 0 && has_sigfd(p)];
+    let Some(i) = why.iter().position(|w| *w) else { return false };
+    crate::kernspeed::woke(6 + i);
+    crate::kernspeed::poll_waker(p.tgid, &p.name);
+    true
 }
 
 fn has_sigfd(p: &Proc) -> bool {
