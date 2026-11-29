@@ -24,7 +24,8 @@ fi
 size=$(stat -c %s "$EFI"); sum=$(sha256sum "$EFI" | cut -c1-12)
 say "kernel $sum ($size bytes)"
 $S true || { echo "S3DEV: FEHLER ($HOST:$PORT not reachable)"; exit 1; }
-$S "mkdir -p /data/ultar/entwickler && touch /data/ultar/entwickler/kern-schreiben && cat > /tmp/neustart-ultar && chmod 755 /tmp/neustart-ultar" < "$NU"
+$S "mkdir -p /data/ultar/entwickler && : > /data/ultar/entwickler/kern-schreiben && cat > /tmp/neustart-ultar && chmod 755 /tmp/neustart-ultar" < "$NU" \
+  || { echo "S3DEV: FEHLER (preparing the machine)"; exit 1; }
 $S "cat > /dev/ultar/part/ultar-kernel-a && sync" < "$EFI" || { echo "S3DEV: FEHLER (writing the kernel partition refused)"; exit 1; }
 back=$($S "head -c $size /dev/ultar/part/ultar-kernel-a | sha256sum" | cut -c1-12)
 [ "$back" = "$sum" ] || { echo "S3DEV: FEHLER (read back $back, expected $sum)"; exit 1; }
