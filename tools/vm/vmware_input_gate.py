@@ -836,7 +836,10 @@ def _first_control(vm, focused, box, tag):
     s = vm.shot(f"{tag}-focus")
     y = (box[1] + box[3]) // 2
     ring = False
-    for x in range(box[0], box[0] + 5):
+    # from the window's own start (the measured box may begin with its shadow: at 1024x768 the ring
+    # was looked for in the shadow and the page kept the focus)
+    left = title_start(s, box)
+    for x in range(left, left + 5):
         r, g, b = s.px[(y * s.w + x) * 3:(y * s.w + x) * 3 + 3]
         ring = ring or (b > 150 and b > r + 40)
     if ring:
