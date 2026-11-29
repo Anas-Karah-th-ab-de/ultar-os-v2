@@ -2709,7 +2709,7 @@ fn edge_filter(r: u32, events: u32) -> (u32, u32) {
 }
 
 /// Notes the first event an epoll_wait returns (diagnostics, `/proc/ultar/gruppen`).
-fn epoll_note(list: &[(i32, u32, u64)], buf: &[u8], n: usize, timeout: i64) {
+fn epoll_note(list: &[(i32, u32, u64)], buf: &[u8], n: u64, timeout: i64) {
     if buf.len() < 12 {
         return;
     }
