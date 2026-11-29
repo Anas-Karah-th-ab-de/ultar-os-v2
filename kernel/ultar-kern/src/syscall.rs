@@ -2680,6 +2680,34 @@ fn sys_epoll_ctl(epfd: u64, op: u64, fd: i64, ev: u64) -> i64 {
     0
 }
 
+const EPOLLET: u32 = 1 << 31;
+/// Kernel-only bits in an epoll entry's events (never set by a program: `epoll_ctl` replaces them):
+/// with `EPOLLET`, writability and hang-up were reported and have not gone away since.
+const ET_OUT_SEEN: u32 = 1 << 24;
+const ET_HUP_SEEN: u32 = 1 << 25;
+const ET_SEEN: u32 = ET_OUT_SEEN | ET_HUP_SEEN;
+
+/// Edge-triggered entries (`EPOLLET`, as tokio registers every socket): readable stays level (it goes
+/// away once the program read everything), but writable and hang-up – states that last – are
+/// reported once until they go away and come back. Reported level-triggered, a writable socket woke
+/// the program on every call: `ultar-sshd` spun a whole core in `epoll_wait`. Returns the events to
+/// report and the new seen bits.
+fn edge_filter(r: u32, events: u32) -> (u32, u32) {
+    const OUT: u32 = 0x4;
+    const HUP: u32 = 0x8 | 0x10 | 0x2000;
+    let mut rep = r & !(OUT | HUP);
+    let mut seen = events & ET_SEEN;
+    for (bits, flag) in [(OUT, ET_OUT_SEEN), (HUP, ET_HUP_SEEN)] {
+        if r & bits == 0 {
+            seen &= !flag;
+        } else if seen & flag == 0 {
+            rep |= r & bits;
+            seen |= flag;
+        }
+    }
+    (rep, seen)
+}
+
 fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
     let e = with(|p| match p.fd(epfd).map(|d| &d.kind) {
         Some(FdKind::Epoll(e)) => Some(e.clone()),
@@ -2696,18 +2724,34 @@ fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
     let mut buf = Vec::new();
     let mut n = 0;
     let mut oneshot = Vec::new();
+    let mut edges: Vec<(i32, u32)> = Vec::new();
     for &(fd, events, data) in &list {
         if n >= max.min(1024) {
             break;
         }
         let r = ready_of(fd as i64, events | 0x18, inp);
-        let r = r & (events | 0x18);
+        let mut r = r & (events | 0x18);
+        if events & EPOLLET != 0 {
+            let (rep, seen) = edge_filter(r, events);
+            if seen != events & ET_SEEN {
+                edges.push((fd, seen));
+            }
+            r = rep;
+        }
         if r != 0 {
             buf.extend_from_slice(&r.to_le_bytes());
             buf.extend_from_slice(&data.to_le_bytes());
             n += 1;
             if events & (1 << 30) != 0 {
                 oneshot.push(fd);
+            }
+        }
+    }
+    if !edges.is_empty() {
+        let mut l = e.lock();
+        for x in l.iter_mut() {
+            if let Some(&(_, seen)) = edges.iter().find(|y| y.0 == x.0) {
+                x.1 = (x.1 & !ET_SEEN) | seen;
             }
         }
     }
