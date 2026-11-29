@@ -196,7 +196,7 @@ pub const MAX_RANGES: usize = 65530;
 mod guard;
 mod ranges;
 mod shared;
-pub use guard::{is_guard, set_guard};
+pub use guard::{is_guard, reclaim as reclaim_guards, set_guard};
 
 /// Tables of 4-KiB pages that guard pages hold right now.
 pub fn guard_tables() -> (u64, u64) {

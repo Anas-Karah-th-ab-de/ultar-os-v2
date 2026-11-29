@@ -10,7 +10,7 @@ pub static SPLIT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64:
 const AD: u64 = 0x60;
 /// Tables of 4-KiB pages given back to a 2-MiB page: (table, TLB generation). A table is freed once
 /// every core dropped its cached translations after that (it may still walk it until then).
-static GUARDS: spin::Mutex<[(u64, u64); 256]> = spin::Mutex::new([(0, 0); 256]);
+static GUARDS: spin::Mutex<alloc::vec::Vec<(u64, u64)>> = spin::Mutex::new(alloc::vec::Vec::new());
 /// Merges left out because every slot above was taken (the 2-MiB page stays split).
 pub static SKIPPED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
@@ -20,10 +20,7 @@ pub static SKIPPED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU6
 /// change holds everywhere. `false`: the page lies outside the identity map or no table page was left.
 pub fn set_guard(va: u64, guard: bool) -> bool {
     let mut retired = GUARDS.lock();
-    for slot in retired.iter_mut().filter(|s| s.0 != 0 && crate::apic::tlb_flushed_since(s.1)) {
-        crate::mem::free_page(core::mem::replace(slot, (0, 0)).0);
-        SPLIT.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
-    }
+    free_flushed(&mut retired);
     let l4 = tab(kernel_pml4())[((va >> 39) & 511) as usize];
     if l4 & P == 0 {
         return false;
@@ -62,17 +59,41 @@ pub fn set_guard(va: u64, guard: bool) -> bool {
         let t = tab(pt);
         let first = t[0] & !AD;
         let same = t.iter().enumerate().all(|(i, &x)| x & !AD == first + i as u64 * 4096) && first & P != 0 && first & 0x1f_ffff & ADDR == 0;
-        let slot = retired.iter_mut().find(|s| s.0 == 0);
-        if same && slot.is_none() {
+        // a burst of ending processes can retire many tables before the other cores flushed: the
+        // list grows (a fixed list left the 2-MiB pages split for good once it was full)
+        let room = same && crate::heap::kernel(|| retired.try_reserve(1)).is_ok();
+        if same && !room {
             SKIPPED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         }
-        if let (true, Some(slot)) = (same, slot) {
+        if room {
             let pat = if first & HUGE != 0 { 1 << 12 } else { 0 };
             *l2 = (first & (ADDR | P | W | PWT | PCD | NX)) | HUGE | pat;
-            *slot = (pt, crate::apic::ask_tlb_flush());
+            retired.push((pt, crate::apic::ask_tlb_flush()));
         }
     }
     true
+}
+
+/// Frees the retired tables every core has stopped walking.
+fn free_flushed(retired: &mut alloc::vec::Vec<(u64, u64)>) {
+    retired.retain(|&(pt, gen)| {
+        if !crate::apic::tlb_flushed_since(gen) {
+            return true;
+        }
+        crate::mem::free_page(pt);
+        SPLIT.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
+        false
+    });
+}
+
+/// Frees retired tables when nobody else is at the list (the scheduler calls this now and then,
+/// so that the tables of the last stacks that ended do not wait for the next stack).
+pub fn reclaim() {
+    if let Some(mut r) = GUARDS.try_lock() {
+        if !r.is_empty() {
+            free_flushed(&mut r);
+        }
+    }
 }
 
 /// Copies a kernel page directory for a process: every entry that points to a kernel table of 4-KiB

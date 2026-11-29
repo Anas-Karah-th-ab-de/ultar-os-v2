@@ -1095,6 +1095,7 @@ fn wake(ps: &mut [Box<Proc>]) {
     LAST_WAKE.store(now, Ordering::Relaxed);
     LAST_WAKE_GEN.store(gen, Ordering::Relaxed);
     let t0 = crate::arch::rdtsc();
+    crate::paging::reclaim_guards();
     wake_inner(ps);
     crate::kernspeed::wake_time(crate::arch::rdtsc().wrapping_sub(t0));
 }
