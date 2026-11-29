@@ -347,7 +347,10 @@ fn fd_path(fd: u64) -> Result<String, i64> {
 fn chmod_host(path: &str, mode: u64) -> i64 {
     let (cred, admin, _) = subject();
     let Some(a) = of(path) else { return -ENOENT };
-    if !admin && cred.euid() != a.uid {
+    // a cell holding `CELL_CHOWN` may also change the mode of what it handed to another owner on its
+    // own writable mounts (as `chown`): unpacking an archive sets the owner first, then the mode –
+    // the Linux component's installation failed at its first file owned by someone else
+    if !admin && cred.euid() != a.uid && !cell_owns(path) {
         return -EPERM;
     }
     let ids = if may_set_ids() { 0o7777 } else { 0o1777 };
