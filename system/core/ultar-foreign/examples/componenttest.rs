@@ -293,8 +293,14 @@ fn unpacked(ctx: &Ctx, dir: &Path, found: &Found) {
         meta("usr/bin/su").mode() & 0o6000 == 0,
         "a set-id bit stayed",
     );
+    // a hard link: one inode with two names on Linux; the Ultar kernel keeps no shared inodes
+    // across its file systems and makes it a copy with the same bytes (sys_link)
+    let same = std::fs::read(area.join("usr/bin/hello2")).ok()
+        == std::fs::read(area.join("usr/bin/hello")).ok();
     check(
-        meta("usr/bin/sh").file_type().is_symlink() && meta("usr/bin/hello2").nlink() == 2,
+        meta("usr/bin/sh").file_type().is_symlink()
+            && meta("usr/bin/hello2").file_type().is_file()
+            && same,
         "links are wrong",
     );
     check(meta("tmp").mode() & 0o7777 == 0o1777, "the modes are wrong");
