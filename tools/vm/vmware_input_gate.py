@@ -510,8 +510,25 @@ def window_box(screen, before):
         xs = [x for x in range(0, w, 2)
               if abs(ra[x * 3] - rb[x * 3]) + abs(ra[x * 3 + 1] - rb[x * 3 + 1]) + abs(ra[x * 3 + 2] - rb[x * 3 + 2]) > 40]
         if len(xs) * 2 >= w * 0.3:
-            return (xs[0], y, xs[-1])
+            return (_bar_start(screen, xs[0], y + 10), y, xs[-1])
     return None
+
+
+def _bar_start(screen, x0, y):
+    """The title bar's left end: from x0 to the left while the row keeps the bar's colour. Over the
+    desktop's live widget the bar differs too little from it for the comparison above (at 1024x768 the
+    window began 75 points further right, and the click meant for the search field hit the path)."""
+    w = screen.w
+
+    def px(x):
+        i = (y * w + x) * 3
+        return screen.px[i:i + 3]
+
+    bar = px(min(w - 1, x0 + 10))
+    x = x0
+    while x > 0 and sum(abs(a - b) for a, b in zip(px(x - 1), bar)) <= 6:
+        x -= 1
+    return x
 
 
 def files_search(box):
