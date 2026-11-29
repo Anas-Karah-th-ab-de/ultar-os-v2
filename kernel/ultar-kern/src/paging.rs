@@ -133,6 +133,65 @@ pub fn map_identity(start: u64, end: u64, device: bool) {
     unsafe { flush_all() };
 }
 
+/// Bit 11 (free for software) of a kernel 4-KiB entry: the page is the guard page below a kernel stack.
+const GUARD_PAGE: u64 = 0x800;
+static GUARDS: spin::Mutex<()> = spin::Mutex::new(());
+
+/// Make the identity-mapped kernel page at `va` (4 KiB aligned) a guard page without access (`guard`)
+/// or reachable again. The 2-MiB page around it becomes a table of 4-KiB pages with the same rights
+/// first (it stays split). The tables below the top level are shared by every address space, so the
+/// change holds everywhere. `false`: the page lies outside the identity map or no table page was left.
+pub fn set_guard(va: u64, guard: bool) -> bool {
+    let _g = GUARDS.lock();
+    let l4 = tab(kernel_pml4())[((va >> 39) & 511) as usize];
+    if l4 & P == 0 {
+        return false;
+    }
+    let l3 = tab(l4)[((va >> 30) & 511) as usize];
+    if l3 & P == 0 || l3 & HUGE != 0 {
+        return false;
+    }
+    let l2 = &mut tab(l3)[((va >> 21) & 511) as usize];
+    if *l2 & P == 0 {
+        return false;
+    }
+    if *l2 & HUGE != 0 {
+        if !guard {
+            return true;
+        }
+        let Some(pt) = crate::mem::alloc_page_kernel() else { return false };
+        let base = *l2 & ADDR & !0x1f_ffff;
+        // the PAT bit sits at bit 12 in a 2-MiB entry and at bit 7 in a 4-KiB entry
+        let flags = (*l2 & (P | W | PWT | PCD | NX)) | if *l2 & (1 << 12) != 0 { HUGE } else { 0 };
+        for (i, e) in tab(pt).iter_mut().enumerate() {
+            *e = (base + i as u64 * 4096) | flags;
+        }
+        *l2 = pt | P | W;
+    }
+    let e = &mut tab(*l2)[((va >> 12) & 511) as usize];
+    *e = if guard { (*e & !P) | GUARD_PAGE } else { (*e | P) & !GUARD_PAGE };
+    // SAFETY: invalidates the translation of one address (and the 2-MiB one it came from) on this core;
+    // the others drop theirs at their next change of address space at the latest.
+    unsafe { core::arch::asm!("invlpg [{}]", in(reg) va) };
+    true
+}
+
+/// Whether `va` lies in the guard page below a kernel stack (a fault there is a stack overrun).
+pub fn is_guard(va: u64) -> bool {
+    let mut t = kernel_pml4();
+    if t == 0 {
+        return false;
+    }
+    for sh in [39u64, 30, 21] {
+        let e = tab(t)[((va >> sh) & 511) as usize];
+        if e & P == 0 || e & HUGE != 0 {
+            return false;
+        }
+        t = e & ADDR;
+    }
+    tab(t)[((va >> 12) & 511) as usize] & GUARD_PAGE != 0
+}
+
 /// Eigene Tabellen aufbauen und laden. `top` = höchste physische Adresse des Arbeitsspeichers.
 pub unsafe fn init(top: u64, fb: Option<(u64, u64)>) {
     let pml4 = table_page();

@@ -317,7 +317,7 @@ pub struct Proc {
     pub name: String,
     pub state: State,
     pub frame: Box<TrapFrame>,
-    pub kstack: Vec<u8>,
+    pub kstack: crate::kstack::KStack,
     pub fs_base: u64,
     /// GS base of the thread (`arch_prctl(ARCH_SET_GS)`; Wine keeps its thread block there)
     pub gs_base: u64,
@@ -820,7 +820,7 @@ fn spawn_as(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
 fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>, res: u16) -> Result<Box<Proc>, String> {
     let data = fs::read_all(path).ok_or_else(|| alloc::format!("{path}: nicht gefunden"))?;
     let img = load_elf(&data, &argv, &envp, path, &|p| fs::read_all(p)).map_err(|e| alloc::format!("{path}: {e}"))?;
-    let kstack = crate::mem::try_vec(KSTACK).ok_or_else(|| alloc::format!("{path}: {NO_MEMORY}"))?;
+    let kstack = crate::kstack::KStack::new(KSTACK).ok_or_else(|| alloc::format!("{path}: {NO_MEMORY}"))?;
     let pids = crate::groups::PidCharge::new(res).ok_or_else(|| alloc::format!("{path}: zu viele Prozesse"))?;
     let pid = want.unwrap_or_else(|| NEXT_PID.fetch_add(1, Ordering::Relaxed));
     let g = Group {

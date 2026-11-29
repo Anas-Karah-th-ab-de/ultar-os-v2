@@ -163,7 +163,9 @@ pub fn tick() {
     }
     // core 0 counts ticks of the normal rate also while its timer runs fast
     if crate::percpu::id() == 0 && (!fast || FAST_SUB.fetch_add(1, Ordering::Relaxed) % FAST_DIV == FAST_DIV - 1) {
-        TICKS.fetch_add(1, Ordering::Relaxed);
+        if TICKS.fetch_add(1, Ordering::Relaxed) % HZ == 0 {
+            crate::wachhund::kick();
+        }
         let deadline = DEADLINE_MS.load(Ordering::Relaxed);
         if deadline != 0 && crate::arch::uptime_ms() > deadline {
             crate::ferntest::ende();
@@ -496,7 +498,10 @@ pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
     *((vars + 24) as *mut u64) = ap_main as *const () as usize as u64;
     for &c in cpus.iter().filter(|&&c| c != me) {
         let before = ONLINE.load(Ordering::SeqCst);
-        let stack = alloc::vec![0u8; SCHED_STACK].leak();
+        let Some(stack) = crate::kstack::KStack::new(SCHED_STACK).map(|s| s.leak()) else {
+            crate::kprintln!("[smp] {}", crate::msg::NO_SCHED_STACK);
+            break;
+        };
         if let Some(slot) = SCHED_STACKS.iter().find(|s| s.load(Ordering::Relaxed) == 0) {
             slot.store(stack.as_ptr() as u64, Ordering::Relaxed);
         }

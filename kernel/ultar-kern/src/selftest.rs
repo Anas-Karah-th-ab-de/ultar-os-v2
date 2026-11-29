@@ -61,12 +61,34 @@ pub fn run() {
             core::hint::spin_loop();
         }
     }
+    // Only for proving the hardware watchdog in the emulator: hang with interrupts off.
+    if option_env!("ULTAR_TEST_WDT_HANG").is_some() {
+        kprintln!("[test] hanging with interrupts off on purpose");
+        crate::arch::halt_forever();
+    }
+    // Only for proving the guard page in the emulator: run a stack over its bottom on purpose.
+    if option_env!("ULTAR_TEST_KSTACK_OVERRUN").is_some() {
+        let Some(s) = crate::kstack::KStack::new(8192).map(|s| s.leak()) else { crate::arch::halt_forever() };
+        // SAFETY: deliberately runs a fresh stack into its guard page; the double fault stops the machine.
+        unsafe { core::arch::asm!("mov rsp, {0}", "2:", "push rax", "jmp 2b", in(reg) s.as_ptr() as u64 + 256, options(noreturn)) }
+    }
     let t0 = crate::arch::uptime_ms();
     kprintln!("=== Ultar-Kern Selbsttest (Version {}) ===", env!("CARGO_PKG_VERSION"));
     kprintln!("Zeit (RTC, UTC): {} s seit 1970", crate::syscall::epoch_secs());
     shell::info();
     let (on, all) = crate::apic::cpu_count();
     kprintln!("[test] Prozessorkerne: {on} von {all} gestartet {}", if on as usize == all { "OK" } else { "– TEILWEISE" });
+    match crate::kstack::KStack::new(4096) {
+        Some(s) => {
+            let guard = s.as_ptr() as u64 - crate::kstack::GUARD as u64;
+            let on = s.guarded() && crate::paging::is_guard(guard);
+            drop(s);
+            let off = !crate::paging::is_guard(guard);
+            kprintln!("[test] Kernel-Stapel: Schutzseite {}", if on && off { "OK" } else { "FEHLER" });
+        }
+        None => kprintln!("[test] Kernel-Stapel: kein Speicher"),
+    }
+    kprintln!("[test] Hardware-Wachhund: {}", if crate::wachhund::armed() { "aktiv" } else { "nicht vorhanden" });
     kprintln!("[test] PCI-Geräte:");
     for b in DEVICES.lock().iter() {
         let d = &b.dev;

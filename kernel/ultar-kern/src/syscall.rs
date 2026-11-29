@@ -3700,7 +3700,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
                 res,
             })
         };
-        let kstack = crate::mem::try_vec(proc::KSTACK).ok_or(-ENOMEM)?;
+        let kstack = crate::kstack::KStack::new(proc::KSTACK).ok_or(-ENOMEM)?;
         // numbers of the child: as the parent sees it (return value) and as it sees itself
         // (the tables of the namespaces are shared: they belong to the kernel)
         let link = crate::heap::kernel(|| crate::isolation::pid::PidLink::new(child_ns, pid));

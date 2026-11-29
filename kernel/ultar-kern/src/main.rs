@@ -46,6 +46,7 @@ mod fdcalls;
 mod ferntest;
 mod filemap;
 mod klog;
+mod kstack;
 mod mem;
 mod msg;
 mod msi;
@@ -75,6 +76,7 @@ mod uds;
 mod verbund;
 mod vmplace;
 mod waitid;
+mod wachhund;
 mod werkstatt;
 
 #[panic_handler]
@@ -202,6 +204,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     }
     let devs = pci::scan();
     kprintln!("[pci] {} Gerät(e) gefunden", devs.len());
+    wachhund::init(&devs);
     // DMA-Schutz (VT-d) einschalten, bevor die Treiber mit DMA beginnen
     if ferntest::noiommu() {
         kprintln!("[iommu] off for this remote test (noiommu)");

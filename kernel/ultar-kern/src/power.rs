@@ -50,6 +50,8 @@ unsafe fn vorbereiten() {
     core::arch::asm!("cli");
     // the data key does not survive the power-off or restart in memory
     crate::crypt::wipe_keys();
+    // the hardware watchdog must not restart the machine on its way down (or into another system)
+    crate::wachhund::stop();
     let k = crate::paging::kernel_pml4();
     if k != 0 {
         core::arch::asm!("mov cr3, {}", in(reg) k);
