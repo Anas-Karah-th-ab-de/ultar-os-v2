@@ -241,7 +241,9 @@ jobs:
   kernel:
     name: Ultar kernel in QEMU (drivers, ring 3, bus)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # the VMware input gate alone takes ~30 minutes on a hosted runner (all tests were green when 45
+    # minutes cut the job off)
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain and emulator
