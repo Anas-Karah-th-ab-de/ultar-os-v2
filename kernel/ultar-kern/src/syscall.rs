@@ -2685,19 +2685,27 @@ const EPOLLET: u32 = 1 << 31;
 /// with `EPOLLET`, writability and hang-up were reported and have not gone away since.
 const ET_OUT_SEEN: u32 = 1 << 24;
 const ET_HUP_SEEN: u32 = 1 << 25;
-const ET_SEEN: u32 = ET_OUT_SEEN | ET_HUP_SEEN;
+const ET_IN_SEEN: u32 = 1 << 26;
+const ET_SEEN: u32 = ET_OUT_SEEN | ET_HUP_SEEN | ET_IN_SEEN;
+/// The list entry (never a descriptor) that keeps the event counter of the last wait: readable
+/// edge-triggered entries are reported again after something happened (new data, an eventfd write).
+const EPOLL_GEN_ENTRY: i32 = i32::MIN;
 
-/// Edge-triggered entries (`EPOLLET`, as tokio registers every socket): readable stays level (it goes
-/// away once the program read everything), but writable and hang-up – states that last – are
-/// reported once until they go away and come back. Reported level-triggered, a writable socket woke
-/// the program on every call: `ultar-sshd` spun a whole core in `epoll_wait`. Returns the events to
-/// report and the new seen bits.
-fn edge_filter(r: u32, events: u32) -> (u32, u32) {
+/// Edge-triggered entries (`EPOLLET`, as tokio registers every descriptor): a state is reported once
+/// until it goes away and comes back; readable is also reported again after a new event (`rearm`:
+/// the event counter moved since the last wait). Reported level-triggered, tokio's wake-up eventfd
+/// – never read empty on purpose – and every writable socket woke the program on each call:
+/// `ultar-sshd` spun a whole core in `epoll_wait`. Returns the events to report and the new seen bits.
+fn edge_filter(r: u32, events: u32, rearm: bool) -> (u32, u32) {
+    const IN: u32 = 0x1 | 0x2 | 0x40;
     const OUT: u32 = 0x4;
     const HUP: u32 = 0x8 | 0x10 | 0x2000;
-    let mut rep = r & !(OUT | HUP);
+    let mut rep = r & !(IN | OUT | HUP);
     let mut seen = events & ET_SEEN;
-    for (bits, flag) in [(OUT, ET_OUT_SEEN), (HUP, ET_HUP_SEEN)] {
+    if rearm {
+        seen &= !ET_IN_SEEN;
+    }
+    for (bits, flag) in [(IN, ET_IN_SEEN), (OUT, ET_OUT_SEEN), (HUP, ET_HUP_SEEN)] {
         if r & bits == 0 {
             seen &= !flag;
         } else if seen & flag == 0 {
@@ -2739,6 +2747,39 @@ fn fd_kind_name(p: &mut proc::Proc, fd: u64) -> &'static str {
     }
 }
 
+/// The events of one epoll entry to report now (edge-triggered entries through [`edge_filter`]; their
+/// new seen bits are collected in `edges`).
+fn epoll_ready(fd: i32, events: u32, inp: bool, rearm: bool, edges: &mut Vec<(i32, u32)>) -> u32 {
+    let r = ready_of(fd as i64, events | 0x18, inp) & (events | 0x18);
+    if events & EPOLLET == 0 {
+        return r;
+    }
+    let (rep, seen) = edge_filter(r, events, rearm);
+    if seen != events & ET_SEEN {
+        edges.push((fd, seen));
+    }
+    rep
+}
+
+/// Whether the event counter moved since this epoll's last wait (`seen` is the counter now); keeps
+/// the counter in the list's own entry.
+fn epoll_rearm(e: &spin::Mutex<Vec<(i32, u32, u64)>>, list: &[(i32, u32, u64)], seen: u64) -> bool {
+    let last = list.iter().find(|x| x.0 == EPOLL_GEN_ENTRY).map(|x| x.2);
+    if last == Some(seen) {
+        return false;
+    }
+    let mut l = e.lock();
+    match l.iter().position(|x| x.0 == EPOLL_GEN_ENTRY) {
+        Some(i) => l[i].2 = seen,
+        None => {
+            if crate::mem::try_reserve(&mut l, 1) {
+                l.push((EPOLL_GEN_ENTRY, 0, seen));
+            }
+        }
+    }
+    true
+}
+
 /// Keeps the seen bits of edge-triggered entries (see [`edge_filter`]).
 fn store_edges(e: &spin::Mutex<Vec<(i32, u32, u64)>>, edges: &[(i32, u32)]) {
     if edges.is_empty() {
@@ -2768,19 +2809,15 @@ fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
     let mut n = 0;
     let mut oneshot = Vec::new();
     let mut edges: Vec<(i32, u32)> = Vec::new();
+    let rearm = epoll_rearm(&e, &list, seen);
     for &(fd, events, data) in &list {
         if n >= max.min(1024) {
             break;
         }
-        let r = ready_of(fd as i64, events | 0x18, inp);
-        let mut r = r & (events | 0x18);
-        if events & EPOLLET != 0 {
-            let (rep, seen) = edge_filter(r, events);
-            if seen != events & ET_SEEN {
-                edges.push((fd, seen));
-            }
-            r = rep;
+        if fd == EPOLL_GEN_ENTRY {
+            continue;
         }
+        let r = epoll_ready(fd, events, inp, rearm, &mut edges);
         if r != 0 {
             buf.extend_from_slice(&r.to_le_bytes());
             buf.extend_from_slice(&data.to_le_bytes());
@@ -2804,7 +2841,7 @@ fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
         poll_done();
         return Res::Val(if n == 0 || put(out, &buf) { n as i64 } else { -EFAULT });
     }
-    let fds: Vec<i64> = list.iter().map(|x| x.0 as i64).collect();
+    let fds: Vec<i64> = list.iter().filter(|x| x.0 != EPOLL_GEN_ENTRY).map(|x| x.0 as i64).collect();
     let tdl = with(|p| timer_deadline(p, &fds)).unwrap_or(0);
     poll_wait(timeout, tdl, seen)
 }
