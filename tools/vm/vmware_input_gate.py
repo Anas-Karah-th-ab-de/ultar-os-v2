@@ -914,6 +914,22 @@ def _ground(screen, box):
     return g / max(1, n)
 
 
+def title_start(screen, box):
+    """Where a window's title bar begins (its left end): the first pixel of the bar's colour on the
+    row 20 points below the box's top, the colour taken near the box's right end."""
+    y = box[1] + 20
+
+    def px(x):
+        i = (y * screen.w + x) * 3
+        return screen.px[i:i + 3]
+
+    bar = px(max(box[0], box[2] - 12))
+    for x in range(box[0], box[2]):
+        if sum(abs(a - b) for a, b in zip(px(x), bar)) <= 6:
+            return x
+    return box[0]
+
+
 def settings_maximized(vm, m, pos):
     """The maximize button of Settings' window (pointer): the window fills the work area and the Displays page
     is laid out again for the new width - the card's title and texts are complete in the normal window and
@@ -926,8 +942,9 @@ def settings_maximized(vm, m, pos):
         return ["settings did not open (maximize)"]
     _goto(vm, "displays", None)
     normal = _read_page(st, vm, "settings-max-normal", box)
-    # the title bar's buttons at its left end (Arabic): close, maximize, minimize, 36 points apart
-    vm.click(box[0] + 56, box[1] + 20)
+    # the title bar's buttons at its left end (Arabic): close, maximize, minimize, 36 points apart,
+    # counted from the bar's own start (the measured box may begin with the window's shadow)
+    vm.click(title_start(vm.shot("settings-max-title"), box) + 56, box[1] + 20)
     vm.pump(4)
     area = (0, 0, w, h - 60)
     wide = _read_page(st, vm, "settings-max-wide", area)
@@ -1180,7 +1197,9 @@ def bluetooth_scan(vm, m, pos):
     screen = vm.shot("bt-page")
     png = f"{vm.prefix}-bt-page.png"
     # the page: the window without its title bar and the sidebar (at the right in Arabic)
-    x0, y0, x1, y1 = box[0], box[1] + TITLEBAR, max(box[0] + 100, box[2] - SIDEBAR), box[3]
+    # down to the bar: the window's lower part has the desktop's colour where no card is, so the box
+    # measured from the changed pixels can end above the lowest card (the search switch's)
+    x0, y0, x1, y1 = box[0], box[1] + TITLEBAR, max(box[0] + 100, box[2] - SIDEBAR), vm.size[1] - 60
     words = [(x, b) for x, b, _ in st.words(png) if x0 <= b[0] < x1 and y0 <= b[1] < y1]
     page = st.norm(" ".join(x for x, _ in words))
     bad = [b for b in UNAVAILABLE if st.norm(b) in page]
