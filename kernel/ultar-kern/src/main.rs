@@ -45,6 +45,7 @@ mod ext4;
 mod fdcalls;
 mod ferntest;
 mod filemap;
+mod kernspeed;
 mod klog;
 mod kstack;
 mod mem;

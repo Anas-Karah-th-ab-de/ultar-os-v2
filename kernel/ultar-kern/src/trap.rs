@@ -370,6 +370,9 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
     if f.from_user() {
         crate::apic::enter_kernel();
     }
+    if f.vector != VEC_SYSCALL {
+        crate::kernspeed::count(f.vector);
+    }
     match f.vector {
         VEC_TIMER => {
             crate::apic::tick();
