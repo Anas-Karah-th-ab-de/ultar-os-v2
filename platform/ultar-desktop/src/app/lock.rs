@@ -322,6 +322,17 @@ impl LockApp {
             return Ok(());
         };
         let target = self.host.view(id).and_then(|v| v.target(node)).cloned();
+        // another method or user, or back to the cover: what was typed is not carried over
+        if matches!(
+            target,
+            Some(Target::Method | Target::Back | Target::User(_))
+        ) {
+            self.wipe_secret();
+        }
+        self.act(target, kind)
+    }
+
+    fn act(&mut self, target: Option<Target>, kind: &ActionKind) -> Result<(), AppError> {
         match (target, kind) {
             (Some(Target::Unlock), ActionKind::Activated) => {
                 self.state.show_sign_in();
@@ -329,19 +340,11 @@ impl LockApp {
             }
             (Some(Target::Submit), ActionKind::Activated)
             | (Some(Target::Password), ActionKind::Submitted) => self.submit()?,
-            // another method, or back to the cover: what was typed is not carried over
-            (Some(Target::Method), ActionKind::Activated) => {
-                self.wipe_secret();
-                self.state.switch_method();
-            }
-            (Some(Target::Back), ActionKind::Activated) => {
-                self.wipe_secret();
-                self.state.back();
-            }
+            (Some(Target::Method), ActionKind::Activated) => self.state.switch_method(),
+            (Some(Target::Back), ActionKind::Activated) => self.state.back(),
             // login.user: another person signs in (the session service learns it after the
             // password check).
             (Some(Target::User(i)), ActionKind::Activated) => {
-                self.wipe_secret();
                 self.state.choose_user(i);
             }
             // emergency.on_lock_screen: the panel with what the person chose to show.

@@ -7,7 +7,7 @@ use ultar_bus::messages::auth::Secret;
 /// a late settings answer, a layout or media notice – emptied the password field between two
 /// keys): the text moves from the old field (emptied, its buffer wiped) into the new one. A
 /// tree without the field (cover, hidden) gets nothing; the old text is wiped all the same.
-pub(super) fn carry_secret(old: &mut crate::view::View, new: &mut crate::view::View) {
+pub(super) fn carry_secret(old: &mut View, new: &mut View) {
     let Some(from) = old.node(&Target::Password) else {
         return;
     };
