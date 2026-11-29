@@ -1087,8 +1087,12 @@ fn wake(ps: &mut [Box<Proc>]) {
 fn wake_inner(ps: &mut [Box<Proc>]) {
     let now = crate::arch::uptime_ms();
     let input = crate::syscall::input_ready();
-    let all: Vec<(u64, u64, bool)> = ps.iter().filter(|p| p.pid == p.tgid).map(|p| (p.pid, p.ppid, matches!(p.state, State::Zombie(_)))).collect();
-    let alive: Vec<u64> = all.iter().filter(|x| !x.2).map(|x| x.0).collect();
+    // the table of thread groups only when someone waits for a child: this runs on every pass of
+    // every core's scheduler under the process lock, and two heap allocations each time made the
+    // lock the bottleneck of the whole machine on 16 cores
+    let need = ps.iter().any(|p| matches!(p.state, State::Blocked(Wait::Child(_) | Wait::Vfork(_))));
+    let all: Vec<(u64, u64, bool)> = if need { ps.iter().filter(|p| p.pid == p.tgid).map(|p| (p.pid, p.ppid, matches!(p.state, State::Zombie(_)))).collect() } else { Vec::new() };
+    let alive: Vec<u64> = if need { all.iter().filter(|x| !x.2).map(|x| x.0).collect() } else { Vec::new() };
     for p in ps.iter_mut() {
         if let State::Blocked(w) = p.state {
             // killed while it was still running on another core (`end_group` only marks it then): whatever
@@ -1516,6 +1520,13 @@ pub fn on_syscall(f: &mut TrapFrame) {
     if let Some(st) = killed {
         exit_thread(st, true);
     }
+}
+
+/// Entries of the process table by state: (all, ready, blocked, running, zombie, exiting or dead).
+pub fn table_states() -> (usize, usize, usize, usize, usize, usize) {
+    let ps = PROCS.lock();
+    let n = |f: &dyn Fn(&State) -> bool| ps.iter().filter(|p| f(&p.state)).count();
+    (ps.len(), n(&|s| *s == State::Ready), n(&|s| matches!(s, State::Blocked(_))), n(&|s| matches!(s, State::Running(_))), n(&|s| matches!(s, State::Zombie(_))), n(&|s| matches!(s, State::Exiting | State::Dead)))
 }
 
 pub struct Info {
