@@ -17,25 +17,35 @@ BAR_Y_FROM_BOTTOM = 28
 STEP = 52
 PINNED_ORDER = ["files", "browser", "terminal", "editor", "store", "settings"]
 # the lock screen's sign-in button (centred, 132 points below the middle) and the phone's tile in the
-# app grid (not pinned: the grid lists it under "all apps", the last of the Arabic names and so the
-# leftmost tile of that row, 345 from the top). Which apps stand before it changes with the build
-# (the remote view came in between), so the tile is found on the screenshot of the open grid: the
-# first pixel right of the panel's left edge (400 left of the middle) that is not the panel's ground.
-# Without a screenshot: eighth of eight, 333 left of the middle (measured at 1280x800).
+# app grid (not pinned: the grid lists it under "all apps", sorted by the Arabic names without "ال", where
+# "هاتف" is the last: the leftmost tile of the last row, the rows 95 points apart from 345 from the top).
+# Which apps stand before it changes with the build (remote view, word processor, spreadsheet, PDF reader
+# came in), so the tile is found on the screenshot of the open grid: per row, the first pixel right of the
+# panel's left edge (388 left of the middle) that is not the panel's ground. Measured at 1280x800.
 def sign_in_button(w, h):
     return (w // 2, h // 2 + 132)
 
 
 def phone_tile(w, h, grid=None):
-    y = 345
-    if grid is not None:
-        at = lambda x: grid.px[(y * grid.w + x) * 3:(y * grid.w + x) * 3 + 3]
-        start = w // 2 - 388
-        ground = at(start)
-        for x in range(start, w // 2):
-            if sum(abs(a - b) for a, b in zip(at(x), ground)) > 24:
-                return (x + 22, y)
-    return (w // 2 - 333, y)
+    if grid is None:
+        return (w // 2 - 333, 345)
+    start = w // 2 - 388
+
+    def at(x, y):
+        i = (y * grid.w + x) * 3
+        return grid.px[i:i + 3]
+
+    found = None
+    for y in range(345, h - 160, 95):
+        ground = at(start, y)
+        tile = next((x for x in range(start, w // 2 + 388)
+                     if sum(abs(a - b) for a, b in zip(at(x, y), ground)) > 24), None)
+        if tile is None:
+            break
+        found = (tile + 22, y)
+    return found or (w // 2 - 333, 345)
+
+
 def work(vm):
     """The work area above the bar (where windows and menus open)."""
     w, h = vm.size

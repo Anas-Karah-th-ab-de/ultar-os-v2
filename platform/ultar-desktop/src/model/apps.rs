@@ -117,6 +117,24 @@ fn more_base_apps() -> Vec<AppInfo> {
             IconId::Monitor,
             Category::Tools,
         ),
+        base(
+            "org.ultar.doc",
+            "desk.app.doc",
+            IconId::KindText,
+            Category::Tools,
+        ),
+        base(
+            "org.ultar.sheet",
+            "desk.app.sheet",
+            IconId::KindSheet,
+            Category::Tools,
+        ),
+        base(
+            "org.ultar.pdf",
+            "desk.app.pdf",
+            IconId::PlaceDocuments,
+            Category::Tools,
+        ),
     ]
 }
 
