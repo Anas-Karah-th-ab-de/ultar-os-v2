@@ -455,7 +455,15 @@ pub fn dispatch(f: &mut TrapFrame) {
         59 => Res::Val(sys_execve(f, a[0], a[1], a[2])),
         60 => proc::exit_thread(((a[0] & 0xff) << 8) as i32, false),
         231 => proc::exit_thread(((a[0] & 0xff) << 8) as i32, true),
-        61 => sys_wait4(a[0] as i32 as i64, a[1], a[2]),
+        // wait4: the kernel keeps no per-process times yet – the rusage is zeros (as getrusage), never
+        // the caller's uninitialised memory (busybox `time` printed 439041099 hours)
+        61 => {
+            if a[3] != 0 && !put(a[3], &[0u8; 144]) {
+                Res::Val(-EFAULT)
+            } else {
+                sys_wait4(a[0] as i32 as i64, a[1], a[2])
+            }
+        }
         247 => match crate::waitid::waitid(a[0], a[1], a[2], a[3]) {
             crate::waitid::Outcome::Val(v) => Res::Val(v),
             crate::waitid::Outcome::Block(pid) => Res::Block(Wait::Child(pid)),
