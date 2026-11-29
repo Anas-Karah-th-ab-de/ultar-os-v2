@@ -33,7 +33,16 @@ fn serial_put(b: u8) {
 
 /// Ein Zeichen von COM1, falls eines da ist
 pub fn serial_get() -> Option<u8> {
-    unsafe { (inb(COM1 + 5) & 1 != 0).then(|| inb(COM1)) }
+    // SAFETY: reads the line status and data register of COM1; an absent port reads 0xff.
+    let lsr = unsafe { inb(COM1 + 5) };
+    // no UART there (modern machines such as server3): the bus reads all ones, which looked like
+    // "data ready" – the kernel took 0xff characters without end and echoed them, up to 440 ms per
+    // call with the terminal lock held, which stalled every core
+    if lsr == 0xff || lsr & 1 == 0 {
+        return None;
+    }
+    // SAFETY: as above.
+    Some(unsafe { inb(COM1) })
 }
 
 // ------------------------------------------------------------------ PSF-Schrift
