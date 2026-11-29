@@ -77,6 +77,29 @@ pub fn wake_waiters() {
 /// TLB shootdown: the generation asked for, and the one each core has flushed.
 static TLB_GEN: AtomicU64 = AtomicU64::new(0);
 static TLB_SEEN: [AtomicU64; 64] = [const { AtomicU64::new(0) }; 64];
+/// Which cores run user code right now. A core in the kernel – system calls run with interrupts
+/// off, so it cannot answer the flush interrupt – is not waited for: it drops its translations
+/// itself before it returns to user code ([`to_user`]). Before, two cores flushing at once each
+/// waited [`TLB_WAIT`] for the other, on 16 cores so often that services took minutes to start.
+static IN_USER: [core::sync::atomic::AtomicBool; 64] = [const { core::sync::atomic::AtomicBool::new(false) }; 64];
+
+/// Entry into the kernel from user code (every trap and system call).
+pub fn enter_kernel() {
+    IN_USER[crate::percpu::id() % 64].store(false, Ordering::SeqCst);
+}
+
+/// Right before the return to user code: from now on this core is waited for, and a flush asked
+/// for while it was in the kernel is done now.
+pub fn to_user() {
+    let me = crate::percpu::id() % 64;
+    IN_USER[me].store(true, Ordering::SeqCst);
+    let gen = TLB_GEN.load(Ordering::SeqCst);
+    if TLB_SEEN[me].load(Ordering::Acquire) < gen {
+        // SAFETY: reloading CR3 with its own value only drops cached translations.
+        unsafe { crate::paging::flush_all() };
+        TLB_SEEN[me].fetch_max(gen, Ordering::Release);
+    }
+}
 /// Most rounds a core waits for another core's flush (a few milliseconds): a core that cannot
 /// take interrupts now does not stop this one for ever.
 const TLB_WAIT: u32 = 200_000;
@@ -95,7 +118,7 @@ pub fn flush_tlb_others() {
     let me = crate::percpu::id();
     for core in (0..online.min(64)).filter(|&c| c != me) {
         let mut rounds = 0;
-        while TLB_SEEN[core].load(Ordering::Acquire) < gen && rounds < TLB_WAIT {
+        while TLB_SEEN[core].load(Ordering::Acquire) < gen && IN_USER[core].load(Ordering::SeqCst) && rounds < TLB_WAIT {
             arch::pause();
             rounds += 1;
         }

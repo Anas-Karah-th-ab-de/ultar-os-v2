@@ -173,6 +173,7 @@ ultar_trap_common_noswap:
 ultar_trap_restore:
     test byte ptr [rsp + 1184], 3
     jz 3f
+    call ultar_to_user
     cmp byte ptr [rip + ULTAR_XSAVE_ON], 0
     je 3f
     mov eax, -1
@@ -358,8 +359,17 @@ pub fn name(v: u64) -> &'static str {
     crate::sprache::ausnahme_name(v)
 }
 
+/// Called by the return path right before user code runs again (see `apic::to_user`).
+#[no_mangle]
+extern "sysv64" fn ultar_to_user() {
+    crate::apic::to_user();
+}
+
 #[no_mangle]
 extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
+    if f.from_user() {
+        crate::apic::enter_kernel();
+    }
     match f.vector {
         VEC_TIMER => {
             crate::apic::tick();
