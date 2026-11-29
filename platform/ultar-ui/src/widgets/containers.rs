@@ -148,6 +148,10 @@ const ROW_PAD_INLINE: Space = Space::S16;
 const ROW_PAD_BLOCK: Space = Space::S8;
 const ROW_GAP: Space = Space::S16;
 const ROW_MIN_HEIGHT: f32 = size::ROW_MIN;
+/// Narrowest width the texts keep beside the control; below it the control goes under them.
+const ROW_STACK_BELOW: f32 = 96.0;
+/// Space between the texts and a control under them.
+const ROW_STACK_GAP: Space = Space::S8;
 const ROW_LABEL: TextSpec = TextSpec::new(typography::BODY)
     .weight(Weight::Medium)
     .overflow(Overflow::Ellipsis);
@@ -174,9 +178,20 @@ impl Row {
         self
     }
 
+    /// The control goes under the texts when a row with an explanation would keep less than
+    /// [`ROW_STACK_BELOW`] points for it beside the control (a choice list in a narrow window:
+    /// its description stood one word per line). A label alone stays beside it.
+    fn stacked(&self, width: f32, control: f32) -> bool {
+        let beside = width - 2.0 * ROW_PAD_INLINE.points() - control - ROW_GAP.points();
+        self.sublabel.is_some()
+            && control > 0.0
+            && beside < ROW_STACK_BELOW
+            && control <= width - 2.0 * ROW_PAD_INLINE.points()
+    }
+
     /// Width left for the texts when the control takes `control` points.
-    fn text_width(width: f32, control: f32) -> f32 {
-        let taken = if control > 0.0 {
+    fn text_width(&self, width: f32, control: f32) -> f32 {
+        let taken = if control > 0.0 && !self.stacked(width, control) {
             control + ROW_GAP.points()
         } else {
             0.0
@@ -194,7 +209,7 @@ impl Row {
     }
 
     pub(crate) fn measure(&self, cx: &mut MeasureCx<'_>, avail: f32, control: Size) -> Size {
-        let (label, sub) = self.text_heights(cx, Row::text_width(avail, control.w));
+        let (label, sub) = self.text_heights(cx, self.text_width(avail, control.w));
         // Boards: CSS line boxes are not rounded (a card of rows would drift otherwise), and
         // the separator is inside the row's minimum height (border-box).
         let exact = |h: f32, size: TypeSize| {
@@ -208,13 +223,25 @@ impl Row {
         };
         let (label, sub) = (exact(label, TypeSize::S14), exact(sub, TypeSize::S12));
         let separator = if self.separator { size::BORDER } else { 0.0 };
-        let content = (label + sub).max(control.h) + 2.0 * ROW_PAD_BLOCK.points() + separator;
+        let body = if self.stacked(avail, control.w) {
+            label + sub + ROW_STACK_GAP.points() + control.h
+        } else {
+            (label + sub).max(control.h)
+        };
+        let content = body + 2.0 * ROW_PAD_BLOCK.points() + separator;
         Size::new(avail, content.max(ROW_MIN_HEIGHT))
     }
 
     /// The logical placement of the control inside a row of `size`: (offset from the row's
     /// start, offset from its top).
-    pub(crate) fn control_offset(size: Size, control: Size) -> (f32, f32) {
+    pub(crate) fn control_offset(&self, size: Size, control: Size) -> (f32, f32) {
+        if self.stacked(size.w, control.w) {
+            // under the texts, at their start
+            return (
+                ROW_PAD_INLINE.points(),
+                size.h - ROW_PAD_BLOCK.points() - control.h,
+            );
+        }
         (
             size.w - ROW_PAD_INLINE.points() - control.w,
             (size.h - control.h) / 2.0,
@@ -232,7 +259,8 @@ impl Row {
         let previous = p.set_opacity(v.opacity());
         let direction = p.env().direction;
         let mut inner = style::inset_inline(rect, ROW_PAD_INLINE);
-        if control > 0.0 {
+        let stacked = self.stacked(rect.w, control);
+        if control > 0.0 && !stacked {
             style::take_end(&mut inner, control + ROW_GAP.points(), direction);
         }
         let scale = p.env().scale;
@@ -244,7 +272,11 @@ impl Row {
             p.layout(&text, style::SMALL_TEXT, Some(inner.w))
         });
         let sub_h = sub.as_ref().map_or(0.0, |l| l.height / scale);
-        let top = rect.y + (rect.h - label_h - sub_h) / 2.0;
+        let top = if stacked {
+            rect.y + ROW_PAD_BLOCK.points()
+        } else {
+            rect.y + (rect.h - label_h - sub_h) / 2.0
+        };
         let color = p.color(ColorRole::Text);
         p.text(
             &label,

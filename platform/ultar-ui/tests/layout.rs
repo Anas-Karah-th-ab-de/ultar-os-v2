@@ -257,6 +257,42 @@ fn settings_row_puts_its_control_at_the_end_centred() {
     }
 }
 
+/// A row with an explanation and a wide control in a narrow card (Settings at 1024 x 768: the
+/// description of a choice list stood one word per line): the control goes under the texts, at
+/// their start, and the texts take the whole width; in a wide card it stays beside them.
+#[test]
+fn settings_row_puts_a_wide_control_under_its_texts_when_narrow() {
+    for (width, stacked) in [(260.0, true), (700.0, false)] {
+        let mut ui = common::ui(Lang::En, ThemeKind::Dark, Size::new(width, 400.0));
+        let root = ui.root();
+        let card = ui.add(root, Card::new()).unwrap();
+        let row = ui
+            .add(
+                card,
+                Row::new(Label::key("demo.night")).sublabel(Label::key("demo.card.text")),
+            )
+            .unwrap();
+        let wide = Sizing::width(150.0);
+        let control = ui
+            .add_sized(row, Switch::new(Label::key("demo.night"), false), wide)
+            .unwrap();
+        ui.layout();
+        let (r, c) = (
+            ui.logical_rect(row).unwrap(),
+            ui.logical_rect(control).unwrap(),
+        );
+        if stacked {
+            assert_eq!(c.start, r.start + Space::S16.points(), "at the start");
+            assert!(
+                c.top > r.top + r.height / 2.0,
+                "under the texts: {c:?} in {r:?}"
+            );
+        } else {
+            assert_eq!(c.start + c.width, r.start + r.width - Space::S16.points());
+        }
+    }
+}
+
 #[test]
 fn tree_limits_and_errors() {
     let mut ui = common::ui(Lang::En, ThemeKind::Dark, Size::new(100.0, 100.0));

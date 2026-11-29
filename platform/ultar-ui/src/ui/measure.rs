@@ -116,7 +116,7 @@ fn measure_leaf(nodes: &mut [Node], cx: &mut MeasureCx<'_>, id: NodeId, avail: f
 /// Where a widget that hosts one child puts it: (offset from its start, offset from its top).
 fn hosted_offset(widget: &Widget, size: Size, control: Size) -> Option<(f32, f32)> {
     match widget {
-        Widget::Row(_) => Some(Row::control_offset(size, control)),
+        Widget::Row(r) => Some(r.control_offset(size, control)),
         Widget::InfoBar(_) => Some(InfoBar::control_offset(size, control)),
         Widget::EmptyState(_) => Some(EmptyState::control_offset(size, control)),
         Widget::ListItem(_) => Some(ListItem::control_offset(size, control)),
