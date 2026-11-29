@@ -4,10 +4,12 @@ use super::{kernel_pml4, tab, ADDR, HUGE, NX, P, PCD, PWT, W};
 
 /// Bit 11 (free for software) of a kernel 4-KiB entry: the page is the guard page below a kernel stack.
 const GUARD_PAGE: u64 = 0x800;
-/// Tables of 4-KiB pages given back to a 2-MiB page: (table, TLB generation). A table is freed once
-/// every core dropped its cached translations after that (it may still walk it until then).
 /// Tables of 4-KiB pages made for guard pages and not freed yet (`/proc/ultar/gruppen`).
 pub static SPLIT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// Accessed and dirty bits: the processor sets them, they say nothing about the mapping.
+const AD: u64 = 0x60;
+/// Tables of 4-KiB pages given back to a 2-MiB page: (table, TLB generation). A table is freed once
+/// every core dropped its cached translations after that (it may still walk it until then).
 static GUARDS: spin::Mutex<[(u64, u64); 32]> = spin::Mutex::new([(0, 0); 32]);
 
 /// Make the identity-mapped kernel page at `va` (4 KiB aligned) a guard page without access (`guard`)
@@ -56,8 +58,8 @@ pub fn set_guard(va: u64, guard: bool) -> bool {
     // walk it any more (else every stack ever made would leave a table behind)
     if !guard {
         let t = tab(pt);
-        let first = t[0];
-        let same = t.iter().enumerate().all(|(i, &x)| x == first + i as u64 * 4096) && first & P != 0 && first & 0x1f_ffff & ADDR == 0;
+        let first = t[0] & !AD;
+        let same = t.iter().enumerate().all(|(i, &x)| x & !AD == first + i as u64 * 4096) && first & P != 0 && first & 0x1f_ffff & ADDR == 0;
         if let (true, Some(slot)) = (same, retired.iter_mut().find(|s| s.0 == 0)) {
             let pat = if first & HUGE != 0 { 1 << 12 } else { 0 };
             *l2 = (first & (ADDR | P | W | PWT | PCD | NX)) | HUGE | pat;
@@ -65,6 +67,19 @@ pub fn set_guard(va: u64, guard: bool) -> bool {
         }
     }
     true
+}
+
+/// Copies a kernel page directory for a process: every entry that points to a kernel table of 4-KiB
+/// pages becomes the 2-MiB page it stands for (the process' tables never point to such a table, so
+/// it can be freed). Under the lock of the guard pages: no table goes away meanwhile.
+pub fn copy_pd(pd: &mut [u64; 512], from: &[u64; 512]) {
+    let _g = GUARDS.lock();
+    pd.copy_from_slice(from);
+    for e in pd.iter_mut().filter(|e| **e & P != 0 && **e & HUGE == 0 && **e & super::OWN == 0) {
+        let first = tab(*e & ADDR)[0] & !AD;
+        let pat = if first & HUGE != 0 { 1 << 12 } else { 0 };
+        *e = ((first & ADDR) & !0x1f_ffff) | (first & (W | PWT | PCD | NX)) | P | HUGE | pat;
+    }
 }
 
 /// Whether `va` lies in the guard page below a kernel stack (a fault there is a stack overrun).

@@ -223,7 +223,8 @@ impl AddrSpace {
     }
 
     /// Eintrag der nächsten Ebene holen; geteilte Kern-Tabellen/2-MB-Seiten werden für den Prozess ersetzt
-    fn next(e: &mut u64, user: bool) -> Option<u64> {
+    /// `pd`: the table below `e` is a page directory (its entries map 2 MiB each).
+    fn next(e: &mut u64, user: bool, pd: bool) -> Option<u64> {
         if *e & P == 0 {
             *e = crate::mem::alloc_page()? | P | W | U | OWN;
         } else if *e & OWN == 0 {
@@ -231,7 +232,14 @@ impl AddrSpace {
             let n = crate::mem::alloc_page()?;
             if old & HUGE == 0 {
                 // geteilte Kern-Tabelle: Kopie (Kern-Einträge bleiben ohne U)
-                tab(n).copy_from_slice(tab(old));
+                if pd {
+                    // a kernel table of 4-KiB pages (guard pages below kernel stacks) is not shared into
+                    // the copy: the kernel gives it back once its last guard is gone, the copy keeps the
+                    // same memory as one 2-MiB page instead
+                    guard::copy_pd(tab(n), tab(old));
+                } else {
+                    tab(n).copy_from_slice(tab(old));
+                }
             }
             // 2-MB-Kernseite im Benutzerfenster: entfällt im Prozess
             *e = n | P | W | U | OWN;
@@ -244,14 +252,14 @@ impl AddrSpace {
 
     fn leaf(&self, va: u64) -> Option<&'static mut u64> {
         let l4 = &mut tab(self.pml4)[((va >> 39) & 511) as usize];
-        let t3 = Self::next(l4, true)?;
+        let t3 = Self::next(l4, true, false)?;
         let l3 = &mut tab(t3)[((va >> 30) & 511) as usize];
-        let t2 = Self::next(l3, true)?;
+        let t2 = Self::next(l3, true, true)?;
         let l2 = &mut tab(t2)[((va >> 21) & 511) as usize];
         // a 2-MiB kernel page in a user window gives way to an own table: its translation must not
         // stay in this core's TLB (it would keep the new user pages unreachable)
         let huge = *l2 & P != 0 && *l2 & HUGE != 0;
-        let t1 = Self::next(l2, true)?;
+        let t1 = Self::next(l2, true, false)?;
         if huge {
             // SAFETY: invalidates the translation of one address; no memory is touched.
             unsafe { core::arch::asm!("invlpg [{}]", in(reg) va) };
