@@ -23,6 +23,9 @@ pub(super) fn sharing() -> Vec<SettingDef> {
         // Screen sharing: only the switch until the remote desktop service exists.
         SettingDef::flag("sharing.screen", P, false),
         SettingDef::flag("sharing.ssh", P, false).risk(Risk::AdminOnly),
+        // Remote control through the developer access (screen picture, pointer, keys): only with
+        // the developer access on, and only when an administrator switches this on as well.
+        SettingDef::flag("sharing.remote_control", P, false).risk(Risk::AdminOnly),
     ])
 }
 

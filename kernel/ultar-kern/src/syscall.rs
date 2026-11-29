@@ -3998,6 +3998,7 @@ fn sys_execve(f: &mut TrapFrame, path: u64, argv: u64, envp: u64) -> i64 {
     })
     .flatten();
     let Some((path, argv, envp)) = args else { return -EFAULT };
+    crate::kernspeed::mark(&alloc::format!("exec {path}"));
     // the program is looked up in the caller's view; `full` is its place in the kernel's tree
     let loc = match locate(-100, &path, true) {
         Ok(l) => l,

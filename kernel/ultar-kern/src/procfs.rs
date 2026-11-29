@@ -43,13 +43,15 @@ pub fn open(path: &str) -> Option<Node> {
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "geraet", "anzeige", "protokoll", "gruppen", "boot_slot", "gpu_busy_ns"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
+            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "geraet", "anzeige", "protokoll", "gruppen", "boot_slot", "gpu_busy_ns", "zeitplan"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
             "verbund" => file(crate::verbund::text()),
             "geraet" => file(crate::geraet::text()),
             "anzeige" => file(crate::grafik::text()),
             "firewall" => file(crate::firewall::text()),
             // resource groups: the tree with use and limits, the dynamic rules, leak counters
             "gruppen" => file(crate::groups::files::table()),
+            // the start as a timeline: kernel stages and the first program starts (ms since the kernel started)
+            "zeitplan" => file(crate::kernspeed::timeline_text()),
             "sicherheit" => file(crate::sicherheit_text()),
             // A/B start: the running slot (a, b, or - without the A/B loader)
             "boot_slot" => file(crate::bootslot::proc_text()),

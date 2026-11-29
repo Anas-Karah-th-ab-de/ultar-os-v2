@@ -7,6 +7,7 @@
 //! Sicherheit: nur Schlüssel (kein Kennwort), nur wenn eingeschaltet (`/data/ultar/entwickler/an`,
 //! `/etc/ultar/entwickler` oder Startparameter `ultar.entwickler=1`), Weiterleitung nur zu 127.0.0.1.
 
+mod msg;
 mod sftp;
 mod steuern;
 

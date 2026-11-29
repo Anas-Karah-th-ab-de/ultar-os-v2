@@ -186,7 +186,10 @@ pub fn pumpen() {
     // i8042: Tastatur roh (Satz 1 = Linux-Tastencode), Bytes der Maus an den Maustreiber
     for _ in 0..64 {
         let st = unsafe { inb(0x64) };
-        if st & 1 == 0 {
+        // 0xff: no i8042 there (modern machines such as server3) – an absent port reads all ones,
+        // which looked like a mouse byte waiting: 64 bytes 0xff per poll went to the mouse driver as
+        // packets with every button held, burying the real clicks
+        if st == 0xff || st & 1 == 0 {
             break;
         }
         let b = unsafe { inb(0x60) };

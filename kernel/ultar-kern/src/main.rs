@@ -187,6 +187,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         }
         apic::start_aps(boot.rsdp, tramp);
     }
+    kernspeed::mark("kern");
     startseite::startbild(15, "p_kern");
     kprintln!(concat!("Ultar-Kern {} – eigener Kernel von ", ultar_brand::vendor!(), " (Rust, ohne Linux)"), env!("CARGO_PKG_VERSION"));
     kprintln!("[schutz] Prozessor: {}, NX, Netz standardmäßig zu (nichts von außen erreichbar)", *arch::SCHUTZ.lock());
@@ -199,6 +200,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     geraet::init(boot.smbios, boot.rsdp);
     shell::info();
 
+    kernspeed::mark("hardware");
     startseite::startbild(35, "p_hw");
     match pci::init_ecam(boot.rsdp) {
         0 => kprintln!("[pci] kein ECAM (MCFG fehlt): erweiterter Konfigurationsraum nicht verfügbar"),
@@ -215,7 +217,9 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         iommu::init(boot.rsdp, mem::top(&boot));
     }
     driver::bind_all(devs);
+    kernspeed::mark("treiber gebunden");
     iommu::report();
+    kernspeed::mark("netz");
     startseite::startbild(60, "p_net");
     if !driver::NET.lock().is_empty() {
         shell::dhcp();
@@ -224,9 +228,11 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     for i in 0..n {
         shell::partitions(i);
     }
+    kernspeed::mark("platten");
     startseite::startbild(80, "p_disk");
     rawpart::scan();
     fs::mount();
+    kernspeed::mark("dateisysteme");
     perm::standard_dirs();
     sprache::laden();
     power::optionen();
@@ -235,6 +241,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     proc::check_window();
     shell::entwickler_starten();
     ferntest::starten();
+    kernspeed::mark("bereit");
     if selftest::wanted() {
         selftest::run();
     } else {

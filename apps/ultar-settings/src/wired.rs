@@ -37,6 +37,8 @@ pub const CHECKED_PANELS: [&str; 25] = [
 
 /// Settings of those panels with an effect: who follows them.
 pub const WIRED: &[(&str, &str)] = &[
+    // the developer access (ultar-sshd) refuses its screen, pointer and key commands without it
+    ("sharing.remote_control", "ultar-sshd"),
     // The look of the whole system, at once and without a new start: the shell (bar,
     // sheets, background), the lock screen, the system dialogs and the on-screen keyboard
     // follow these; the launcher hands them to every app it starts (ULTAR_LANG, ULTAR_THEME,

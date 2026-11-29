@@ -114,6 +114,31 @@ pub fn wake_part(i: usize, tsc: u64) {
 /// Poll waiters woken, by thread group: (tgid, name, count) – who is woken most.
 static WAKERS: spin::Mutex<[(u64, [u8; 16], u64); 32]> = spin::Mutex::new([(0, [0; 16], 0); 32]);
 
+/// The start as a timeline: (ms since the kernel started, what) – kernel stages and the first program
+/// starts (`/proc/ultar/zeitplan`).
+static TIMELINE: spin::Mutex<alloc::vec::Vec<(u64, alloc::string::String)>> = spin::Mutex::new(alloc::vec::Vec::new());
+const TIMELINE_MAX: usize = 160;
+
+/// Notes a point of the start.
+pub fn mark(what: &str) {
+    let ms = crate::arch::uptime_ms();
+    crate::heap::kernel(|| {
+        let mut t = TIMELINE.lock();
+        if t.len() < TIMELINE_MAX {
+            t.push((ms, alloc::string::String::from(what)));
+        }
+    });
+}
+
+/// The timeline as text, one `ms what` per line.
+pub fn timeline_text() -> alloc::string::String {
+    let mut s = alloc::string::String::new();
+    for (ms, w) in TIMELINE.lock().iter() {
+        s.push_str(&alloc::format!("{ms} {w}\n"));
+    }
+    s
+}
+
 static EPOLL_SAMPLE: spin::Mutex<alloc::string::String> = spin::Mutex::new(alloc::string::String::new());
 
 /// The last sampled epoll_wait that returned events (who, what descriptor, which events).

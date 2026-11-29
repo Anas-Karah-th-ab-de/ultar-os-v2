@@ -324,7 +324,25 @@ fn tasten_name(n: &str) -> Option<(u16, &'static str)> {
 
 // --- Befehle --------------------------------------------------------------------------------------
 
+use crate::msg::{EINSTELLUNGEN, FERN_AUS, STEUER_BEFEHLE};
+
+/// Whether an administrator switched remote control on (Settings › Sharing › Remote control for the
+/// developer, `sharing.remote_control`). Off by default; read at every command, so switching it off
+/// stops the next command.
+fn fernsteuerung_an(datei: &str) -> bool {
+    std::fs::read_to_string(datei)
+        .map(|t| {
+            t.lines()
+                .any(|l| l.replace(' ', "") == "\"sharing.remote_control\"=true")
+        })
+        .unwrap_or(false)
+}
+
 pub fn befehl(w: &[&str], roh: &str) -> Option<Result<String, String>> {
+    let steuer = w.first().is_some_and(|c| STEUER_BEFEHLE.contains(c));
+    if steuer && !fernsteuerung_an(EINSTELLUNGEN) {
+        return Some(Err(FERN_AUS.into()));
+    }
     let r = match w {
         ["bildschirm"] | ["foto"] | ["screenshot"] => bildschirm(),
         ["tippen", x, y] | ["tap", x, y] => koord(x, y).and_then(|(u, v)| {
@@ -417,6 +435,24 @@ pub fn befehl(w: &[&str], roh: &str) -> Option<Result<String, String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fernsteuerung_nur_mit_schalter() {
+        let d = std::env::temp_dir().join(format!("ultar-sshd-fern-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("system.toml");
+        let f = f.to_str().unwrap();
+        assert!(!fernsteuerung_an(f));
+        for (wert, an) in [(false, false), (true, true)] {
+            std::fs::write(
+                f,
+                format!("[values]\n\"sharing.remote_control\" = {wert}\n"),
+            )
+            .unwrap();
+            assert_eq!(fernsteuerung_an(f), an);
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn koordinaten() {
