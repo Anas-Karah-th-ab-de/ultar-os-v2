@@ -57,8 +57,9 @@ struct Active {
     link: Link,
 }
 
-/// The longest a written record waits for its sync under the batch policy (ms).
-pub const SYNC_AFTER_MS: u64 = 1_000;
+/// The longest a written record waits for its sync under the batch policy (ms). Not shorter: on the
+/// Ultar kernel a sync writes the whole segment again (up to 1 MiB).
+pub const SYNC_AFTER_MS: u64 = 3_000;
 
 /// The segment files of the log.
 pub struct SegmentStore {

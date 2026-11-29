@@ -245,7 +245,7 @@ fn invalid_limits_are_recognised() {
 }
 
 #[test]
-fn few_records_reach_the_disk_within_a_second_under_the_batch_policy() {
+fn few_records_reach_the_disk_within_seconds_under_the_batch_policy() {
     // An idle system writes a record now and then: the batch of 64 never fills, and the
     // records were lost with the power (the log of a hard power-off ended 2 s after the start).
     let config = CoreConfig {
@@ -261,7 +261,7 @@ fn few_records_reach_the_disk_within_a_second_under_the_batch_policy() {
     }
     assert!(rig.core.has_unsynced());
     let before = rig.core.store().stats().syncs;
-    rig.clock.advance(1_500);
+    rig.clock.advance(3_500);
     assert!(rig.core.ingest("app.idle", numbered(3)).is_some());
     assert_eq!(rig.core.store().stats().syncs, before + 1);
     assert!(!rig.core.has_unsynced());
