@@ -93,6 +93,53 @@ pub fn report(online: usize) {
     crate::kprintln!("[cpu] MTRR {}", mtrr_text());
 }
 
+/// Blocked threads made ready, by what they waited for (poll, net, futex, sleep, child, other),
+/// and the scheduler's time in `wake` (TSC ticks, passes).
+static WOKE: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+static WAKE_TSC: AtomicU64 = AtomicU64::new(0);
+static WAKE_PASSES: AtomicU64 = AtomicU64::new(0);
+
+/// One blocked thread of kind `k` was made ready.
+pub fn woke(k: usize) {
+    WOKE[k.min(5)].fetch_add(1, Ordering::Relaxed);
+}
+
+/// One pass of the scheduler's `wake` took `tsc` ticks.
+pub fn wake_time(tsc: u64) {
+    WAKE_TSC.fetch_add(tsc, Ordering::Relaxed);
+    WAKE_PASSES.fetch_add(1, Ordering::Relaxed);
+}
+
+static SYS_N: AtomicU64 = AtomicU64::new(0);
+static SYS_LOCK: AtomicU64 = AtomicU64::new(0);
+static SYS_RUN: AtomicU64 = AtomicU64::new(0);
+
+/// One system call: TSC ticks waiting for the process table, ticks in the call itself.
+pub fn syscall_time(lock: u64, run: u64) {
+    SYS_N.fetch_add(1, Ordering::Relaxed);
+    SYS_LOCK.fetch_add(lock, Ordering::Relaxed);
+    SYS_RUN.fetch_add(run, Ordering::Relaxed);
+}
+
+/// `calls, ms waiting for the process table, ms in calls`.
+pub fn syscall_text() -> alloc::string::String {
+    let mhz = (crate::arch::tsc_khz() / 1000).max(1);
+    alloc::format!("{} {} {}", SYS_N.load(Ordering::Relaxed), SYS_LOCK.load(Ordering::Relaxed) / mhz / 1000, SYS_RUN.load(Ordering::Relaxed) / mhz / 1000)
+}
+
+/// `woke poll net futex sleep child other / passes, ms in wake, socket generation`.
+pub fn wake_text() -> alloc::string::String {
+    let w: alloc::vec::Vec<u64> = WOKE.iter().map(|x| x.load(Ordering::Relaxed)).collect();
+    let mhz = (crate::arch::tsc_khz() / 1000).max(1);
+    alloc::format!(
+        "{} {} {} {} {} {} / {} {} {}",
+        w[0], w[1], w[2], w[3], w[4], w[5],
+        WAKE_PASSES.load(Ordering::Relaxed),
+        WAKE_TSC.load(Ordering::Relaxed) / mhz / 1000,
+        crate::socket::gen()
+    )
+}
+
 /// Measures this core (index `idx`).
 pub fn measure(idx: usize) {
     SPEED[idx % SPEED.len()].store(speed(), Ordering::Relaxed);

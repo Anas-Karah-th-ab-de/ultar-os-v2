@@ -1079,6 +1079,12 @@ pub fn ap_loop() -> ! {
 }
 
 fn wake(ps: &mut [Box<Proc>]) {
+    let t0 = crate::arch::rdtsc();
+    wake_inner(ps);
+    crate::kernspeed::wake_time(crate::arch::rdtsc().wrapping_sub(t0));
+}
+
+fn wake_inner(ps: &mut [Box<Proc>]) {
     let now = crate::arch::uptime_ms();
     let input = crate::syscall::input_ready();
     let all: Vec<(u64, u64, bool)> = ps.iter().filter(|p| p.pid == p.tgid).map(|p| (p.pid, p.ppid, matches!(p.state, State::Zombie(_)))).collect();
@@ -1121,6 +1127,14 @@ fn wake(ps: &mut [Box<Proc>]) {
                 Wait::Tick(e) => crate::apic::epoch() != e,
             };
             if go {
+                crate::kernspeed::woke(match w {
+                    Wait::Poll(..) => 0,
+                    Wait::Net(_) => 1,
+                    Wait::Futex(..) => 2,
+                    Wait::Sleep(_) => 3,
+                    Wait::Child(_) | Wait::Vfork(_) => 4,
+                    _ => 5,
+                });
                 p.state = State::Ready;
             }
         }
@@ -1475,7 +1489,12 @@ fn fatal_log(f: &TrapFrame, v: u64, cr2: u64) {
 
 pub fn on_syscall(f: &mut TrapFrame) {
     let me = current();
-    let (killed, res) = PROCS.lock().iter().find(|p| p.pid == me).map(|p| (p.killed, p.g.res)).unwrap_or((None, crate::groups::ROOT));
+    let t0 = crate::arch::rdtsc();
+    let ps = PROCS.lock();
+    let t1 = crate::arch::rdtsc();
+    let (killed, res) = ps.iter().find(|p| p.pid == me).map(|p| (p.killed, p.g.res)).unwrap_or((None, crate::groups::ROOT));
+    drop(ps);
+    let t2 = crate::arch::rdtsc();
     if let Some(st) = killed {
         exit_thread(st, true);
     }
@@ -1486,6 +1505,7 @@ pub fn on_syscall(f: &mut TrapFrame) {
     // only where a `memory.max` is set somewhere: remember the charge to see what this call added
     let before = if crate::groups::limits_set() { crate::groups::memory(res) } else { u64::MAX };
     crate::syscall::dispatch(f);
+    crate::kernspeed::syscall_time(t1.wrapping_sub(t0), crate::arch::rdtsc().wrapping_sub(t2));
     crate::oom::after_syscall(res, before);
     // the lowest bytes of the thread's kernel stack are never used: when they are not zero the call
     // ran over the stack – stop at once instead of going on with whatever it wrote below
