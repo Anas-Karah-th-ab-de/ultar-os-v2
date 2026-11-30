@@ -2693,7 +2693,7 @@ const EPOLL_GEN_ENTRY: i32 = i32::MIN;
 
 /// Edge-triggered entries (`EPOLLET`, as tokio registers every descriptor): a state is reported once
 /// until it goes away and comes back; readable is also reported again after a new event (`rearm`:
-/// the event counter moved since the last wait). Reported level-triggered, tokio's wake-up eventfd
+/// the event counter moved since the last wait), and so is writable. Reported level-triggered, tokio's wake-up eventfd
 /// – never read empty on purpose – and every writable socket woke the program on each call:
 /// `ultar-sshd` spun a whole core in `epoll_wait`. Returns the events to report and the new seen bits.
 fn edge_filter(r: u32, events: u32, rearm: bool) -> (u32, u32) {
@@ -2702,8 +2702,11 @@ fn edge_filter(r: u32, events: u32, rearm: bool) -> (u32, u32) {
     const HUP: u32 = 0x8 | 0x10 | 0x2000;
     let mut rep = r & !(IN | OUT | HUP);
     let mut seen = events & ET_SEEN;
+    // Readiness is only sampled here: a send buffer that filled and drained between two waits never
+    // looks "not writable". So any new event also re-arms writable (ultar-sshd downloads stalled
+    // after one send buffer: tokio waited for an EPOLLOUT edge that never came).
     if rearm {
-        seen &= !ET_IN_SEEN;
+        seen &= !(ET_IN_SEEN | ET_OUT_SEEN);
     }
     for (bits, flag) in [(IN, ET_IN_SEEN), (OUT, ET_OUT_SEEN), (HUP, ET_HUP_SEEN)] {
         if r & bits == 0 {

@@ -50,7 +50,7 @@ QEMU=$(cat "$WORK/qemu.pid")
 SSHOPTS=(-p "$PORT" -i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
   -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR)
 SSH=(ssh "${SSHOPTS[@]}" root@127.0.0.1)
-SCP=(scp -P "$PORT" -i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
+SCP=(timeout 180 scp -P "$PORT" -i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
   -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o LogLevel=ERROR)
 
 # 5. wait until the developer access is up and answers

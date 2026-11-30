@@ -37,6 +37,8 @@ const INT_ALIVE: u32 = 1 << 0;
 const INT_FH_RX: u32 = 1 << 31;
 
 const RB_SIZE_4K: u32 = 1 << 16;
+const EDBG_DEST_DRAM: u32 = 1 << 8;
+const MONITOR_BYTES: usize = 1 << 20;
 const MTR_MODE: u32 = 1 << 17;
 const MTR_FORMAT_256B: u32 = 0xc_0000;
 
@@ -189,7 +191,11 @@ fn context(h: &Hw, fw: &[u8], rx: &Rx, log: &mut String) -> Result<(u64, u64), S
     let scratch = dma(PS_SIZE)?;
     put16(scratch, 0, h.r(CSR_HW_REV) as u16); // version.mac_id
     put16(scratch, 4, (PS_SIZE / 4) as u16); // version.size (DW)
-    put32(scratch, 8, RB_SIZE_4K | MTR_MODE | MTR_FORMAT_256B);
+    // Wie Linux ohne eigene Debug-Vorgabe: ein DRAM-Puffer für den Firmware-Monitor (hwm_cfg ab 32).
+    let mon = dma(MONITOR_BYTES)?;
+    put64(scratch, 32, mon);
+    put32(scratch, 40, MONITOR_BYTES as u32);
+    put32(scratch, 8, RB_SIZE_4K | MTR_MODE | MTR_FORMAT_256B | EDBG_DEST_DRAM);
     put64(scratch, 48, rx.bd); // rbd_cfg.free_rbd_addr
     load_sections(fw, scratch, PS_MAP, log)?;
     let info = dma(4096)?; // prph_info; zweite Hälfte: Schein-Zeiger für TR/CR
@@ -299,6 +305,8 @@ fn fw_error(h: &Hw, c: &Cmd) -> String {
 /// Einen Befehl (Gruppe, Kennung, Nutzlast) in den Befehlsring legen und auf die Antwort mit derselben
 /// Folgenummer warten; jede andere Meldung unterwegs wird mitgeschrieben.
 fn send(h: &Hw, rx: &Rx, c: &mut Cmd, group: u8, id: u8, payload: &[u8], log: &mut String) -> Result<Vec<u8>, String> {
+    // Mit breitem Kopf tragen Befehle ohne Gruppe die Gruppe 1 (LONG_GROUP); Gruppe 0 lässt die Firmware abstürzen.
+    let group = if group == 0 { 1 } else { group };
     let idx = c.write % CMD_SLOTS;
     let seq = idx as u16; // Warteschlange 0
     let mut body = Vec::with_capacity(8 + payload.len());
@@ -323,7 +331,7 @@ fn send(h: &Hw, rx: &Rx, c: &mut Cmd, group: u8, id: u8, payload: &[u8], log: &m
     put16(tfd, 0, n);
     c.write += 1;
     h.w(HBUS_TARG_WRPTR, (c.write % CMD_SLOTS) as u32);
-    rx_wait(h, rx, c, 1000, |cmd, grp, s| cmd == id && grp == group && s & 0xff == seq, log)
+    rx_wait(h, rx, c, 1000, |cmd, grp, s| cmd == id && (grp == group || grp == 0) && s & 0xff == seq, log)
         .ok_or_else(|| format!("no answer to {group:#x}/{id:#x} (int={:#x}){}", h.r(CSR_INT), fw_error(h, c)))
 }
 
@@ -426,7 +434,7 @@ fn commands(h: &Hw, rx: &Rx, c: &mut Cmd, fw: &[u8], log: &mut String) -> Result
     }
     *log += &format!("PHY_CONFIGURATION phy_cfg={phy:#x} calib={flow:#x}/{event:#x}\n");
     send(h, rx, c, 0x0, 0x6a, &p, log)?;
-    if rx_wait(h, rx, c, 5000, |cmd, grp, _| cmd == 0x4 && grp == 0, log).is_none() {
+    if rx_wait(h, rx, c, 5000, |cmd, grp, _| cmd == 0x4 && grp <= 1, log).is_none() {
         return Err(format!("no INIT_COMPLETE (int={:#x} stts={}){}", h.r(CSR_INT), get16(rx.stts, 0), fw_error(h, c)));
     }
     *log += "INIT_COMPLETE\n";
