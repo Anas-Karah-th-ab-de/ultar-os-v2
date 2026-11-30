@@ -398,8 +398,13 @@ impl Driver for Drv {
                 Err(e) => info += &format!(" · {e}"),
             }
             // Verbindung freigeben und Aushandlung neu starten (LINK_RESTART | LINK_ENABLE in Byte 2 der Parameter)
-            if let Err(e) = aci(m, ACI_RESTART_AN, [0x06 << 16, 0, 0, 0], None, false) {
-                info += &format!(" · {e}");
+            // steht sie schon (von der Firmware), nicht neu aushandeln: das trennt kurz, und der Switch
+            // lässt danach einige Sekunden nichts durch (DHCP beim Start bliebe ohne Antwort)
+            let schon = e610_link(m).map(|l| l.0).unwrap_or(false);
+            if !schon {
+                if let Err(e) = aci(m, ACI_RESTART_AN, [0x06 << 16, 0, 0, 0], None, false) {
+                    info += &format!(" · {e}");
+                }
             }
             let mut st = (false, 0);
             wait(
