@@ -133,6 +133,10 @@ impl Default for LockState {
 pub struct LockServices {
     /// The power service can switch the device off (lock.power).
     pub power_off: bool,
+    /// The power service can restart the device (login.power).
+    pub restart: bool,
+    /// login.power: the sign-in's menu of these two is open (one tap never switches off).
+    pub power_menu: bool,
     /// What plays (lock.media): title, artist, playing, can go back, can go on.
     pub media: Option<(String, String, bool, bool, bool)>,
 }
@@ -165,6 +169,7 @@ impl LockState {
     pub fn unlocked(&mut self) {
         self.stage = Stage::Hidden;
         self.access.open = false;
+        self.svc.power_menu = false;
         self.error = None;
         self.method = Method::Password;
     }
@@ -181,7 +186,9 @@ impl LockState {
 
     /// Back to the cover (Esc on the sign-in).
     pub fn back(&mut self) {
-        if self.access.open {
+        if self.svc.power_menu {
+            self.svc.power_menu = false;
+        } else if self.access.open {
             self.access.open = false;
         } else if self.stage == Stage::SignIn {
             self.stage = Stage::Cover;

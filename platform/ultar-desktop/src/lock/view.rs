@@ -321,6 +321,7 @@ fn bottom(view: &mut View, root: NodeId, s: &LockState) -> Result<(), UiError> {
 /// Board Login: input language, accessibility and power at the end edge.
 fn sign_in_tools(view: &mut View, root: NodeId, s: &LockState) -> Result<(), UiError> {
     super::access::menu(view, root, s)?;
+    super::power::menu(view, root, s)?;
     let end = view.ui.add(
         root,
         Flex::row()
@@ -344,7 +345,7 @@ fn sign_in_tools(view: &mut View, root: NodeId, s: &LockState) -> Result<(), UiE
         end,
         IconButton::new(IconId::Power, Label::key("desk.qs.power")),
     )?;
-    view.mark(power, Target::EmergencyOff);
+    view.mark(power, Target::PowerMenu);
     power_gate(view, power, s)?;
     Ok(())
 }
@@ -389,7 +390,7 @@ fn media_card(view: &mut View, parent: NodeId, s: &LockState) -> Result<(), UiEr
 }
 
 /// lock.power: enabled when the power service can switch the device off.
-fn power_gate(view: &mut View, id: NodeId, s: &LockState) -> Result<(), UiError> {
+pub(super) fn power_gate(view: &mut View, id: NodeId, s: &LockState) -> Result<(), UiError> {
     if !s.svc.power_off {
         view.ui.set_disabled(id, true)?;
         view.ui

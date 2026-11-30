@@ -230,6 +230,7 @@ impl LockApp {
         let mut changed = false;
         while let Some(Ok(Some(p))) = self.feeds.power.as_ref().map(|s| s.try_recv()) {
             self.state.svc.power_off = p.power_off && !p.needs_admin;
+            self.state.svc.restart = p.restart && !p.needs_admin;
             changed = true;
         }
         while let Some(Ok(Some(m))) = self.feeds.media.as_ref().map(|s| s.try_recv()) {
@@ -360,6 +361,10 @@ impl LockApp {
             (Some(Target::EmergencyOff), ActionKind::Activated) if self.state.svc.power_off => {
                 self.service(LockCall::PowerOff);
             }
+            (
+                Some(t @ (Target::PowerMenu | Target::PowerCancel | Target::PowerRestart)),
+                ActionKind::Activated,
+            ) => self.power(t),
             (Some(Target::Media(button)), ActionKind::Activated) => {
                 self.service(LockCall::Media(button));
             }
@@ -461,7 +466,7 @@ impl LockApp {
     }
 
     /// One call to a system service (best effort: a missing service changes nothing).
-    fn service(&self, call: LockCall) {
+    pub(super) fn service(&self, call: LockCall) {
         if let Some(ports) = &self.ports {
             let _ = ports.lock_call(&call);
         }

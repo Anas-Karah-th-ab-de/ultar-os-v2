@@ -3,6 +3,7 @@
 
 pub mod access;
 pub mod emergency;
+pub mod power;
 pub mod view;
 
 pub use ultar_lock_core::{prefs, LockEffect, LockServices, LockState, SignInError, Stage};

@@ -179,6 +179,8 @@ pub enum LockCall {
     SignedIn(String),
     /// `power.off` (lock.power).
     PowerOff,
+    /// `power.restart` (login.power).
+    Restart,
     /// `media.previous` (0), `media.play_pause` (1), `media.next` (2).
     Media(u8),
     /// `settings.set_accessibility {key, value}` (login.access; only `accessibility.*`).
@@ -197,6 +199,9 @@ impl BusPorts {
             }
             LockCall::PowerOff => {
                 self.ask(&power::PowerOff {})?.outcome == power::ActionOutcome::Done
+            }
+            LockCall::Restart => {
+                self.ask(&power::Restart {})?.outcome == power::ActionOutcome::Done
             }
             LockCall::Media(button) => {
                 let r = match button {

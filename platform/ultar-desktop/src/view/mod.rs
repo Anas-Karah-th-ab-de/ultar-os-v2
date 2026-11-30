@@ -140,6 +140,12 @@ pub enum Target {
     EmergencyBack,
     /// Lock: emergency power-off.
     EmergencyOff,
+    /// Login: open or close the power menu.
+    PowerMenu,
+    /// Login power menu: restart.
+    PowerRestart,
+    /// Login power menu: close without doing anything.
+    PowerCancel,
     /// Lock, dialogs: the password field.
     Password,
     /// Lock/login: a user card (index into the users).

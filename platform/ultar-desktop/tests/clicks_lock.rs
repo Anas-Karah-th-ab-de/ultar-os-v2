@@ -82,8 +82,21 @@ fn lock(a: &str) -> bool {
         "qs.power" => {
             s.show_sign_in();
             let v = lock_view(&s);
-            let n = v.node(&Target::EmergencyOff).unwrap();
-            v.ui.is_disabled(n) && v.ui.tooltip(n).is_some()
+            let n = v.node(&Target::PowerMenu).unwrap();
+            let gated = v.ui.is_disabled(n) && v.ui.tooltip(n).is_some();
+            // The icon only opens the menu: nothing on the sign-in switches off at one tap.
+            let closed = v.node(&Target::EmergencyOff).is_none();
+            s.svc.power_off = true;
+            s.svc.power_menu = true;
+            let v = lock_view(&s);
+            let menu = v
+                .node(&Target::EmergencyOff)
+                .is_some_and(|o| !v.ui.is_disabled(o))
+                && v.node(&Target::PowerRestart)
+                    .is_some_and(|r| v.ui.is_disabled(r))
+                && v.node(&Target::PowerCancel).is_some();
+            s.back();
+            gated && closed && menu && !s.svc.power_menu
         }
         _ => login(a, &mut s),
     }
