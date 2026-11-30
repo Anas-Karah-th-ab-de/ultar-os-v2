@@ -163,7 +163,16 @@ pub fn switch(w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String> {
         .probe(o)
         .caps
         .ok_or("the monitor does not answer on AUX")?;
-    let fb = light(dev, s.pipe, o, t, caps)?;
+    let same_size = (t.hdisplay, t.vdisplay) == (rt.timing.hdisplay, rt.timing.vdisplay);
+    let fb = match rt.plane.filter(|_| rt.active && same_size) {
+        // another refresh rate only: the surface stays
+        Some(plane) => {
+            dev.modeset_dp_plane(s.pipe, o, t, plane, caps)
+                .map_err(|e| format!("mode set failed: {e}"))?;
+            s.fb
+        }
+        None => light(dev, s.pipe, o, t, caps)?,
+    };
     if let Some(sec) = dev.second.as_mut() {
         sec.fb = fb;
     }

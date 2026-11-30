@@ -107,6 +107,10 @@ fn umschalten(w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String> {
         let a = g.last_mut().ok_or("keine Anzeige")?;
         a.setzen_hz(w, h, mhz)?
     };
+    // the same buffer (another refresh rate only): nothing for the console to redraw
+    if crate::console::framebuffer().is_some_and(|f| f.base == fb.base && f.width == fb.width) {
+        return Ok(fb);
+    }
     crate::console::screen_init(Some(fb));
     if let Some(a) = ANZEIGEN.lock().last_mut() {
         a.umgeschaltet();

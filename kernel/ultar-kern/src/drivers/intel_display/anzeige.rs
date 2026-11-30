@@ -98,5 +98,15 @@ fn switch(w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String> {
         .probe(o)
         .caps
         .ok_or("the monitor does not answer on AUX")?;
-    second::light(dev, p, o, t, caps)
+    let same_size = (t.hdisplay, t.vdisplay) == (rt.timing.hdisplay, rt.timing.vdisplay);
+    match rt.plane.filter(|_| same_size) {
+        // another refresh rate only: the surface on the screen stays (no black frame, the
+        // program drawing on it keeps its picture)
+        Some(plane) => {
+            dev.modeset_dp_plane(p, o, t, plane, caps)
+                .map_err(|e| format!("mode set failed: {e}"))?;
+            crate::console::framebuffer().ok_or_else(|| String::from("no console framebuffer"))
+        }
+        None => second::light(dev, p, o, t, caps),
+    }
 }
