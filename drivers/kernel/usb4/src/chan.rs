@@ -1,0 +1,270 @@
+//! The control channel: reads and writes of configuration spaces as request and answer, hot plug
+//! events on the side.
+//!
+//! [`Cfg`] is what the connection manager needs; [`Chan`] implements it over any [`Transport`]
+//! (the host interface ring 0 in the kernel, the simulated fabric in the tests).
+
+use crate::ctl::{Addr, ErrorCode, Frame, Packet, Space, MAX_DWORDS};
+use crate::error::{Error, Result};
+use crate::route::Route;
+use alloc::collections::VecDeque;
+use alloc::vec::Vec;
+
+/// Moves frames to and from the routers.
+pub trait Transport {
+    /// Queues a frame for sending.
+    fn send(&mut self, f: &Frame) -> Result<()>;
+    /// The next received frame, if any.
+    fn recv(&mut self) -> Option<Result<Frame>>;
+}
+
+/// Time for deadlines and waits.
+pub trait Clock {
+    /// Monotonic microseconds.
+    fn now_us(&mut self) -> u64;
+    /// Waits (or lets the simulation advance) `us` microseconds.
+    fn delay_us(&mut self, us: u32);
+}
+
+/// Something a router reported without being asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Notice {
+    /// Hot plug (`unplug` false) or unplug on an adapter.
+    Plug {
+        /// Router.
+        route: Route,
+        /// Adapter.
+        port: u8,
+        /// Pulled out.
+        unplug: bool,
+    },
+    /// An error or notification packet nobody waited for.
+    Error {
+        /// Router.
+        route: Route,
+        /// Code ([`ErrorCode`]).
+        code: u8,
+        /// Adapter.
+        port: u8,
+    },
+}
+
+/// Configuration access as the connection manager uses it.
+pub trait Cfg {
+    /// Reads `n` dwords.
+    fn read(
+        &mut self,
+        route: Route,
+        space: Space,
+        port: u8,
+        off: u16,
+        n: usize,
+    ) -> Result<Vec<u32>>;
+    /// Writes dwords.
+    fn write(&mut self, route: Route, space: Space, port: u8, off: u16, data: &[u32])
+        -> Result<()>;
+    /// Acknowledges a hot plug event (the router repeats it until acknowledged).
+    fn ack_plug(&mut self, route: Route, port: u8, unplug: bool) -> Result<()>;
+    /// Reports that arrived since the last call.
+    fn notices(&mut self) -> Vec<Notice>;
+    /// Waits.
+    fn delay_us(&mut self, us: u32);
+    /// Monotonic microseconds.
+    fn now_us(&mut self) -> u64;
+
+    /// Reads one dword.
+    fn read1(&mut self, route: Route, space: Space, port: u8, off: u16) -> Result<u32> {
+        self.read(route, space, port, off, 1)?
+            .first()
+            .copied()
+            .ok_or(Error::Mismatch)
+    }
+
+    /// Read-modify-write of one dword: clears `clear`, sets `set`.
+    fn modify(
+        &mut self,
+        route: Route,
+        space: Space,
+        port: u8,
+        off: u16,
+        clear: u32,
+        set: u32,
+    ) -> Result<u32> {
+        let v = (self.read1(route, space, port, off)? & !clear) | set;
+        self.write(route, space, port, off, &[v])?;
+        Ok(v)
+    }
+}
+
+/// Default time a request may take.
+pub const TIMEOUT_US: u64 = 1_000_000;
+/// Attempts per request (lost frames are retried).
+pub const ATTEMPTS: u32 = 3;
+
+/// [`Cfg`] over a [`Transport`].
+pub struct Chan<T: Transport, C: Clock> {
+    /// Transport.
+    pub t: T,
+    /// Clock.
+    pub clock: C,
+    seq: u8,
+    notices: VecDeque<Notice>,
+    timeout_us: u64,
+    /// Frames that did not decode (for reports).
+    pub broken: u32,
+}
+
+impl<T: Transport, C: Clock> Chan<T, C> {
+    /// A channel.
+    pub fn new(t: T, clock: C) -> Chan<T, C> {
+        Chan {
+            t,
+            clock,
+            seq: 0,
+            notices: VecDeque::new(),
+            timeout_us: TIMEOUT_US,
+            broken: 0,
+        }
+    }
+
+    /// Takes frames that arrived and files them as notices; returns answers for `want`.
+    fn pump(&mut self, want: Option<(Route, Addr)>) -> Option<Result<Packet>> {
+        while let Some(got) = self.t.recv() {
+            let p = match got.and_then(|f| Packet::decode(&f, false)) {
+                Ok(p) => p,
+                Err(_) => {
+                    self.broken += 1;
+                    continue;
+                }
+            };
+            match p {
+                Packet::Event {
+                    route,
+                    port,
+                    unplug,
+                } => self.notices.push_back(Notice::Plug {
+                    route,
+                    port,
+                    unplug,
+                }),
+                Packet::Error {
+                    route, code, port, ..
+                } => {
+                    if want.is_some_and(|(r, _)| r == route) {
+                        return Some(Err(Error::Router(code)));
+                    }
+                    self.notices.push_back(Notice::Error { route, code, port });
+                }
+                Packet::ReadResp { route, addr, .. } | Packet::WriteResp { route, addr }
+                    if want.is_some_and(|(r, a)| r == route && a.seq == addr.seq) =>
+                {
+                    return Some(Ok(p));
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    fn transact(&mut self, req: Packet, route: Route, addr: Addr) -> Result<Packet> {
+        let frame = req.encode(false);
+        for _ in 0..ATTEMPTS {
+            self.t.send(&frame)?;
+            let end = self.clock.now_us() + self.timeout_us;
+            loop {
+                if let Some(r) = self.pump(Some((route, addr))) {
+                    return r;
+                }
+                if self.clock.now_us() >= end {
+                    break;
+                }
+                self.clock.delay_us(10);
+            }
+        }
+        Err(Error::Timeout)
+    }
+
+    fn addr(&mut self, space: Space, port: u8, off: u16, len: usize) -> Addr {
+        self.seq = (self.seq + 1) & 3;
+        Addr {
+            offset: off,
+            len: len as u8,
+            port,
+            space,
+            seq: self.seq,
+        }
+    }
+}
+
+impl<T: Transport, C: Clock> Cfg for Chan<T, C> {
+    fn read(
+        &mut self,
+        route: Route,
+        space: Space,
+        port: u8,
+        off: u16,
+        n: usize,
+    ) -> Result<Vec<u32>> {
+        let mut out = Vec::with_capacity(n);
+        while out.len() < n {
+            let k = (n - out.len()).min(MAX_DWORDS);
+            let at = off + out.len() as u16;
+            let addr = self.addr(space, port, at, k);
+            match self.transact(Packet::ReadReq { route, addr }, route, addr)? {
+                Packet::ReadResp { addr: a, data, .. } if a.offset == at && data.len() == k => {
+                    out.extend_from_slice(&data)
+                }
+                _ => return Err(Error::Mismatch),
+            }
+        }
+        Ok(out)
+    }
+
+    fn write(
+        &mut self,
+        route: Route,
+        space: Space,
+        port: u8,
+        off: u16,
+        data: &[u32],
+    ) -> Result<()> {
+        for (i, part) in data.chunks(MAX_DWORDS).enumerate() {
+            let at = off + (i * MAX_DWORDS) as u16;
+            let addr = self.addr(space, port, at, part.len());
+            let req = Packet::WriteReq {
+                route,
+                addr,
+                data: part.to_vec(),
+            };
+            match self.transact(req, route, addr)? {
+                Packet::WriteResp { addr: a, .. } if a.offset == at => {}
+                _ => return Err(Error::Mismatch),
+            }
+        }
+        Ok(())
+    }
+
+    fn ack_plug(&mut self, route: Route, port: u8, unplug: bool) -> Result<()> {
+        let pg = if unplug { 3 } else { 2 };
+        let p = Packet::Error {
+            route,
+            code: ErrorCode::PLUG_ACK,
+            port,
+            pg,
+        };
+        self.t.send(&p.encode(false))
+    }
+
+    fn notices(&mut self) -> Vec<Notice> {
+        let _ = self.pump(None);
+        self.notices.drain(..).collect()
+    }
+
+    fn delay_us(&mut self, us: u32) {
+        self.clock.delay_us(us);
+    }
+
+    fn now_us(&mut self) -> u64 {
+        self.clock.now_us()
+    }
+}

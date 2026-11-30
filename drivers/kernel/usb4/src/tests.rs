@@ -1,0 +1,354 @@
+//! End-to-end tests: connection manager over the control channel against the simulated fabric
+//! (directly and through the simulated host interface rings).
+#![cfg(test)]
+
+use crate::chan::{Cfg, Chan};
+use crate::cm::{Cm, Policy};
+use crate::ctl::{ErrorCode, Space};
+use crate::error::Error;
+use crate::hopid::fixed;
+use crate::nhi::{ring_bytes, Link};
+use crate::regs::{proto, router, HopEntry};
+use crate::route::Route;
+use crate::sim::build::{beelink_host, dock};
+use crate::sim::nhi::{Mem, NhiRegs, SimNhi};
+use crate::sim::{Fabric, SimLink};
+use crate::tunnel::Kind;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+type Fab = Rc<RefCell<Fabric>>;
+
+fn setup() -> (Fab, Chan<SimLink, SimLink>) {
+    let f = Rc::new(RefCell::new(Fabric::new(beelink_host())));
+    let ch = Chan::new(SimLink(f.clone()), SimLink(f.clone()));
+    (f, ch)
+}
+
+const DEFAULT: Policy = Policy {
+    usb3: true,
+    pcie: false,
+    dp: true,
+};
+
+fn add_dock(f: &Fab, monitor: bool) -> usize {
+    let mut fb = f.borrow_mut();
+    fb.routers.push(dock(monitor));
+    fb.routers.len() - 1
+}
+
+fn entry(f: &Fab, r: usize, p: u8, hop: u16) -> HopEntry {
+    HopEntry::decode(f.borrow().hop(r, p, hop))
+}
+
+fn adp(f: &Fab, r: usize, p: u8, off: usize) -> u32 {
+    f.borrow().routers[r].adapters[&p].space[off]
+}
+
+#[test]
+fn start_configures_the_host_router() {
+    let (f, mut c) = setup();
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    let host = &cm.routers[&Route::HOST];
+    assert_eq!(
+        (host.vendor, host.device, host.upstream, host.usb4v),
+        (0x8087, 0x7ec2, 7, 0x20)
+    );
+    // adapters 10 and 11 are inactive; 1-9, 12, 13 are there
+    let nums: Vec<u8> = host.adapters.iter().map(|a| a.num).collect();
+    assert_eq!(nums, vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13]);
+    let ports: Vec<u8> = host.downstream_ports().map(|a| a.num).collect();
+    assert_eq!(ports, vec![1, 3]);
+    let s = &f.borrow().routers[0].space;
+    assert_eq!(s[router::CS_3 as usize], router::CS_3_VALID);
+    assert_eq!((s[router::CS_4 as usize] >> 8) & 0xff, 0x10);
+    assert_eq!(
+        s[router::CS_5 as usize],
+        0,
+        "the host router's control is left alone"
+    );
+    assert!(cm.tunnels.is_empty());
+}
+
+#[test]
+fn dock_with_monitor_gets_usb3_and_dp_tunnels() {
+    let (f, mut c) = setup();
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    let d = add_dock(&f, true);
+    f.borrow_mut().plug(0, 1, d, 30_000);
+    cm.poll(&mut c);
+    assert_eq!(f.borrow().acks, vec![(Route::HOST, 1, false)]);
+    let child = Route(1);
+    assert_eq!(cm.routers[&child].device, 0x5786);
+    let kinds: Vec<Kind> = cm.tunnels.iter().map(|t| t.kind).collect();
+    assert_eq!(kinds, vec![Kind::Usb3, Kind::Dp]);
+    // the dock is configured: topology id 1, tunneling on, configuration valid and ready
+    let s = f.borrow().routers[d].space.clone();
+    assert_eq!(s[router::CS_2 as usize], 1);
+    let on = router::CS_5_CV | router::CS_5_PTO | router::CS_5_UTO;
+    assert_eq!(s[router::CS_5 as usize] & on, on);
+    assert_ne!(s[router::CS_6 as usize] & router::CS_6_CR, 0);
+    // USB4 ports configured on both ends, lanes unlocked
+    assert_ne!(adp(&f, 0, 1, 0x9c + 19) & 8, 0);
+    assert_ne!(adp(&f, d, 1, 0x9c + 19) & 8, 0);
+    assert_eq!(adp(&f, 0, 1, 4) >> 31, 0);
+    assert_eq!(adp(&f, 0, 2, 4) >> 31, 0);
+    usb3_paths_are_written(&f, d);
+    dp_is_set_up(&f, d);
+}
+
+fn usb3_paths_are_written(f: &Fab, d: usize) {
+    // down: host USB3 down 12 hop 8 -> lane 1 -> dock lane 1 -> dock USB3 up 9 hop 8
+    let a = entry(f, 0, 12, fixed::USB3);
+    assert!(a.enable);
+    assert_eq!(a.out_port, 1);
+    let b = entry(f, d, 1, a.next_hop);
+    assert!(b.enable);
+    assert_eq!((b.out_port, b.next_hop), (9, fixed::USB3));
+    // credits fitted to the 8 buffers of the protocol adapters, 14 on the lane
+    assert_eq!((a.credits, b.credits), (8, 14));
+    assert_eq!((a.priority, a.weight), (3, 2));
+    // up
+    let c = entry(f, d, 9, fixed::USB3);
+    assert_eq!(c.out_port, 1);
+    let e = entry(f, 0, 1, c.next_hop);
+    assert_eq!((e.out_port, e.next_hop), (12, fixed::USB3));
+    let pe = proto::PE | proto::USB3_V;
+    assert_eq!(adp(f, 0, 12, 0x0a) & pe, pe);
+    assert_eq!(adp(f, d, 9, 0x0a) & pe, pe);
+}
+
+fn dp_is_set_up(f: &Fab, d: usize) {
+    assert!(f.borrow().routers[0].dp_taken.contains(&5));
+    let on = proto::DP_VE | proto::DP_AE;
+    for (r, p) in [(0usize, 5u8), (d, 5)] {
+        let cs0 = adp(f, r, p, 0x39);
+        assert_eq!(cs0 & on, on);
+        assert_eq!((cs0 >> 16) & 0x7ff, fixed::DP_VIDEO as u32);
+        assert_eq!(adp(f, r, p, 0x39 + 1) & 0x3f_ffff, 8 | 8 << 11);
+    }
+    // capabilities exchanged
+    assert_eq!(adp(f, 0, 5, 0x39 + 5), 0x0011_0d44);
+    assert_eq!(adp(f, d, 5, 0x39 + 5), 0x0011_0e44);
+    let v = entry(f, 0, 5, fixed::DP_VIDEO);
+    assert_eq!((v.out_port, v.priority), (1, 1));
+    let w = entry(f, d, 1, v.next_hop);
+    assert_eq!((w.out_port, w.next_hop), (5, fixed::DP_VIDEO));
+}
+
+#[test]
+fn unplug_tears_everything_down() {
+    let (f, mut c) = setup();
+    let mut cm = Cm::new(Policy {
+        pcie: true,
+        ..DEFAULT
+    });
+    cm.start(&mut c).unwrap();
+    let d = add_dock(&f, true);
+    f.borrow_mut().plug(0, 1, d, 10_000);
+    cm.poll(&mut c);
+    assert_eq!(cm.tunnels.len(), 3);
+    let pcie = entry(&f, 0, 8, fixed::PCIE);
+    assert_eq!(pcie.out_port, 1);
+    assert_ne!(adp(&f, 0, 8, 0x39) & proto::PE, 0);
+    f.borrow_mut().unplug(0, 1);
+    cm.poll(&mut c);
+    assert!(cm.tunnels.is_empty());
+    assert_eq!(cm.routers.len(), 1);
+    for (p, hop) in [
+        (12u8, fixed::USB3),
+        (8, fixed::PCIE),
+        (5, fixed::DP_VIDEO),
+        (5, fixed::DP_AUX),
+    ] {
+        assert_eq!(f.borrow().hop(0, p, hop), [0, 0], "adapter {p}");
+    }
+    assert_eq!(adp(&f, 0, 12, 0x0a) & proto::PE, 0);
+    assert!(f.borrow().routers[0].dp_taken.is_empty());
+    assert_eq!(f.borrow().acks.last(), Some(&(Route::HOST, 1, true)));
+    // plugged again (other port): the second USB4 port's adapters are used
+    let d2 = add_dock(&f, false);
+    f.borrow_mut().plug(0, 3, d2, 10_000);
+    cm.poll(&mut c);
+    let t: Vec<(Kind, u8)> = cm.tunnels.iter().map(|t| (t.kind, t.src.1)).collect();
+    assert_eq!(t, vec![(Kind::Usb3, 13), (Kind::Pcie, 9)]);
+}
+
+#[test]
+fn pcie_only_on_request() {
+    let (f, mut c) = setup();
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    let d = add_dock(&f, false);
+    f.borrow_mut().plug(0, 1, d, 10_000);
+    cm.poll(&mut c);
+    assert!(cm.tunnels.iter().all(|t| t.kind != Kind::Pcie));
+    assert_eq!(f.borrow().hop(0, 8, fixed::PCIE), [0, 0]);
+    cm.set_pcie(&mut c, true);
+    assert!(cm
+        .tunnels
+        .iter()
+        .any(|t| t.kind == Kind::Pcie && t.src == (Route::HOST, 8)));
+    assert_ne!(adp(&f, d, 8, 0x39) & proto::PE, 0);
+    cm.set_pcie(&mut c, false);
+    assert!(cm.tunnels.iter().all(|t| t.kind != Kind::Pcie));
+    assert_eq!(adp(&f, d, 8, 0x39) & proto::PE, 0);
+}
+
+#[test]
+fn dock_present_at_start_and_monitor_later() {
+    let (f, mut c) = setup();
+    let d = add_dock(&f, false);
+    f.borrow_mut().plug(0, 1, d, 5_000);
+    f.borrow_mut().advance(10_000);
+    f.borrow_mut().out.clear();
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    assert!(cm.routers.contains_key(&Route(1)));
+    assert_eq!(cm.tunnels.len(), 1);
+    // monitor plugged into the dock: hot plug on its DP OUT
+    f.borrow_mut().routers[d]
+        .adapters
+        .get_mut(&5)
+        .unwrap()
+        .space[0x39 + 2] |= proto::DP_HPD;
+    let ev = crate::ctl::Packet::Event {
+        route: Route(1),
+        port: 5,
+        unplug: false,
+    }
+    .encode(true);
+    f.borrow_mut().out.push_back(ev);
+    cm.poll(&mut c);
+    assert!(cm.tunnels.iter().any(|t| t.kind == Kind::Dp));
+    // monitor pulled
+    let ev = crate::ctl::Packet::Event {
+        route: Route(1),
+        port: 5,
+        unplug: true,
+    }
+    .encode(true);
+    f.borrow_mut().out.push_back(ev);
+    cm.poll(&mut c);
+    assert!(cm.tunnels.iter().all(|t| t.kind != Kind::Dp));
+    assert!(f.borrow().routers[0].dp_taken.is_empty());
+}
+
+#[test]
+fn daisy_chain_dp_over_two_links() {
+    let (f, mut c) = setup();
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    let d1 = add_dock(&f, false);
+    let d2 = add_dock(&f, true);
+    f.borrow_mut().plug(0, 1, d1, 5_000);
+    cm.poll(&mut c);
+    f.borrow_mut().plug(d1, 3, d2, 5_000);
+    cm.poll(&mut c);
+    assert!(cm.routers.contains_key(&Route(0x301)));
+    let dp = cm.tunnels.iter().find(|t| t.kind == Kind::Dp).unwrap();
+    assert_eq!(dp.dst, (Route(0x301), 5));
+    assert_eq!(dp.paths[0].hops.len(), 3);
+    // the chain: host DP IN 5 -> host lane 1 -> dock1 lane 1 -> dock1 lane 3 -> dock2 lane 1 -> DP OUT
+    let v = entry(&f, 0, 5, fixed::DP_VIDEO);
+    let m = entry(&f, d1, 1, v.next_hop);
+    assert_eq!(m.out_port, 3);
+    let e = entry(&f, d2, 1, m.next_hop);
+    assert_eq!((e.out_port, e.next_hop), (5, fixed::DP_VIDEO));
+    // pulling the first dock removes both
+    f.borrow_mut().unplug(0, 1);
+    cm.poll(&mut c);
+    assert_eq!(cm.routers.len(), 1);
+    assert!(cm.tunnels.is_empty());
+}
+
+#[test]
+fn lost_frames_are_retried() {
+    let (f, mut c) = setup();
+    f.borrow_mut().lose_every = 4;
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    let d = add_dock(&f, true);
+    f.borrow_mut().plug(0, 1, d, 5_000);
+    cm.poll(&mut c);
+    assert_eq!(cm.tunnels.len(), 2, "{:?}", cm.log);
+}
+
+#[test]
+fn errors_come_back_as_router_errors() {
+    let (_f, mut c) = setup();
+    let r = c.read(Route(1), Space::Router, 0, 0, 1);
+    assert_eq!(r, Err(Error::Router(ErrorCode::LOCK)));
+    let r = c.read(Route::HOST, Space::Adapter, 30, 0, 1);
+    assert_eq!(r, Err(Error::Router(ErrorCode::NO_ADAPTER)));
+    let r = c.read(Route::HOST, Space::Router, 0, 30, 4);
+    assert_eq!(r, Err(Error::Router(ErrorCode::ADDRESS)));
+}
+
+/// A clock that also lets the simulated host interface deliver frames.
+struct NhiClock(Rc<RefCell<SimNhi>>);
+
+impl crate::chan::Clock for NhiClock {
+    fn now_us(&mut self) -> u64 {
+        self.0.borrow().fabric.borrow().now
+    }
+
+    fn delay_us(&mut self, us: u32) {
+        let n = self.0.borrow_mut();
+        n.fabric.borrow_mut().advance(us as u64);
+        drop(n);
+        self.0.borrow_mut().deliver();
+    }
+}
+
+#[test]
+fn whole_stack_over_the_host_interface_rings() {
+    let f = Rc::new(RefCell::new(Fabric::new(beelink_host())));
+    let mem = |base| Mem {
+        base,
+        bytes: Rc::new(RefCell::new(vec![0u8; ring_bytes(8)])),
+    };
+    let (tx, rx) = (mem(0x1000_0000), mem(0x2000_0000));
+    let nhi = Rc::new(RefCell::new(SimNhi::new(
+        f.clone(),
+        vec![tx.clone(), rx.clone()],
+    )));
+    let mut link = Link::new(NhiRegs(nhi.clone()), 8, tx, rx).unwrap();
+    link.start();
+    let mut c = Chan::new(link, NhiClock(nhi.clone()));
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    let d = add_dock(&f, true);
+    f.borrow_mut().plug(0, 1, d, 20_000);
+    nhi.borrow_mut().deliver();
+    cm.poll(&mut c);
+    assert_eq!(cm.tunnels.len(), 2, "{:?}", cm.log);
+    // more requests than descriptors: the rings wrapped many times
+    assert!(f.borrow().requests > 100);
+    assert_eq!(c.broken, 0);
+    assert_eq!(c.t.pending(), 0);
+}
+
+#[test]
+fn report_lists_routers_ports_and_tunnels() {
+    let (f, mut c) = setup();
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    let d = add_dock(&f, true);
+    f.borrow_mut().plug(0, 1, d, 5_000);
+    cm.poll(&mut c);
+    let r = cm.report(&mut c);
+    assert!(r.contains("router 0 8087:7ec2 usb4=2.0 upstream=7"), "{r}");
+    assert!(r.contains("1:lane,2:lane,3:lane,4:lane,5:dp-in,6:dp-in,7:nhi,8:pcie-down,9:pcie-down,12:usb3-down,13:usb3-down"), "{r}");
+    assert!(
+        r.contains("  port 1 lane=up") && r.contains("  port 3 lane=unplugged"),
+        "{r}"
+    );
+    assert!(r.contains("router 1 8087:5786"), "{r}");
+    assert!(
+        r.contains("tunnel usb3 0:12 -> 1:9 on") && r.contains("tunnel dp 0:5 -> 1:5 on"),
+        "{r}"
+    );
+}

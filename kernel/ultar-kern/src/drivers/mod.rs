@@ -5,6 +5,8 @@ pub mod intel_display;
 pub mod intel_npu;
 pub mod nvidia;
 pub mod nvme;
+pub mod usb4;
+pub mod usb4_cmd;
 pub mod ps2kbd;
 pub mod ps2maus;
 pub mod nvidia_display;
@@ -38,6 +40,7 @@ pub static ALL: &[&dyn Driver] = &[
     &bruecke::DRV,
     &intel_display::DRV,
     &intel_npu::DRV,
+    &usb4::DRV,
     &nvidia_display::DRV,
     // WERKSTATT-TREIBER-BEGINN
     &gen_ahci::DRV,

@@ -1,0 +1,16 @@
+[package]
+name = "ultar-usb4"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "USB4/Thunderbolt logic for the Ultar kernel: control packets with CRC32C, router and adapter configuration spaces, the host interface (NHI) rings, a software connection manager with USB3, PCIe and DisplayPort tunnels - pure, no_std, generic over register and memory access"
+
+[lib]
+name = "ultar_usb4"
+path = "src/lib.rs"
+
+[dependencies]
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]
