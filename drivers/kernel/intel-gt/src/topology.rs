@@ -70,7 +70,9 @@ pub struct Topology {
 /// Puts `pattern` (`bits` wide) at every position `mask` names (Linux:
 /// `gen_l3_mask_from_pattern`).
 fn replicate(pattern: u64, bits: u32, mask: u32) -> u64 {
-    (0..32).filter(|i| mask & (1 << i) != 0).fold(0, |acc, i| acc | pattern.checked_shl(i * bits).unwrap_or(0))
+    (0..32)
+        .filter(|i| mask & (1 << i) != 0)
+        .fold(0, |acc, i| acc | pattern.checked_shl(i * bits).unwrap_or(0))
 }
 
 impl Topology {
@@ -81,11 +83,18 @@ impl Topology {
             return None;
         }
         // one fuse bit stands for two execution units
-        let eu_per_dss = (0..8).filter(|i| f.eu_enable & (1 << i) != 0).fold(0u32, |acc, i| acc | 0x3 << (2 * i));
+        let eu_per_dss = (0..8)
+            .filter(|i| f.eu_enable & (1 << i) != 0)
+            .fold(0u32, |acc, i| acc | 0x3 << (2 * i));
         // one fuse bit stands for two banks of a node; the nodes sit four bits apart
         let per_node = replicate(0x3, 2, (f.fuse4 >> 4) & 0x7);
         let l3_banks = replicate(per_node, 4, f.fuse3 & 0xf);
-        Some(Topology { geometry_dss: f.geometry_dss, compute_dss: f.compute_dss, eu_per_dss, l3_banks })
+        Some(Topology {
+            geometry_dss: f.geometry_dss,
+            compute_dss: f.compute_dss,
+            eu_per_dss,
+            l3_banks,
+        })
     }
 
     /// The records of GT `gt` for the device query, in Linux' order and sizes: geometry slices
@@ -120,15 +129,44 @@ mod tests {
 
     #[test]
     fn fuses_become_masks() {
-        let f = Fuses { geometry_dss: 0xf, compute_dss: 0xf, eu_enable: 0xff, fuse3: 0x1, fuse4: 0x30 };
+        let f = Fuses {
+            geometry_dss: 0xf,
+            compute_dss: 0xf,
+            eu_enable: 0xff,
+            fuse3: 0x1,
+            fuse4: 0x30,
+        };
         let t = Topology::from_fuses(1274, &f).unwrap();
         assert_eq!(t.eu_per_dss, 0xffff);
         assert_eq!(t.l3_banks, 0xf);
         assert_eq!((t.geometry_dss, t.compute_dss), (0xf, 0xf));
         // a half-populated slice: 3 fuse bits are 6 execution units
-        assert_eq!(Topology::from_fuses(1270, &Fuses { eu_enable: 0b0111, ..f }).unwrap().eu_per_dss, 0x3f);
+        assert_eq!(
+            Topology::from_fuses(
+                1270,
+                &Fuses {
+                    eu_enable: 0b0111,
+                    ..f
+                }
+            )
+            .unwrap()
+            .eu_per_dss,
+            0x3f
+        );
         // two L3 nodes, each with the first pair of banks
-        assert_eq!(Topology::from_fuses(1271, &Fuses { fuse3: 0b11, fuse4: 0x10, ..f }).unwrap().l3_banks, 0x33);
+        assert_eq!(
+            Topology::from_fuses(
+                1271,
+                &Fuses {
+                    fuse3: 0b11,
+                    fuse4: 0x10,
+                    ..f
+                }
+            )
+            .unwrap()
+            .l3_banks,
+            0x33
+        );
     }
 
     #[test]
@@ -139,13 +177,21 @@ mod tests {
 
     #[test]
     fn answer_has_the_layout_of_linux() {
-        let t = Topology { geometry_dss: 0x0f, compute_dss: 0x03, eu_per_dss: 0xffff, l3_banks: 0xf };
+        let t = Topology {
+            geometry_dss: 0x0f,
+            compute_dss: 0x03,
+            eu_per_dss: 0xffff,
+            l3_banks: 0xf,
+        };
         let b = t.encode(0);
         assert_eq!(b.len(), 4 * 8 + 16 + 16 + 8 + 8);
         // gt 0, type 1, 16 bytes, mask
         assert_eq!(&b[..12], &[0, 0, 1, 0, 16, 0, 0, 0, 0x0f, 0, 0, 0]);
         // the last record: execution units
-        assert_eq!(&b[b.len() - 16..b.len() - 6], &[0, 0, 4, 0, 8, 0, 0, 0, 0xff, 0xff]);
+        assert_eq!(
+            &b[b.len() - 16..b.len() - 6],
+            &[0, 0, 4, 0, 8, 0, 0, 0, 0xff, 0xff]
+        );
         assert_eq!(t.encode(1)[0], 1);
     }
 }

@@ -140,7 +140,10 @@ pub fn program_mocs(hw: &mut impl Hw) -> u32 {
         hw.write(GLOBAL_MOCS0 + 4 * i as u32, *control);
     }
     for (i, pair) in XE_LPG_MOCS.chunks(2).enumerate() {
-        hw.write(LNCFCMOCS0 + 4 * i as u32, pair[0].1 as u32 | (pair[1].1 as u32) << 16);
+        hw.write(
+            LNCFCMOCS0 + 4 * i as u32,
+            pair[0].1 as u32 | (pair[1].1 as u32) << 16,
+        );
     }
     before
 }

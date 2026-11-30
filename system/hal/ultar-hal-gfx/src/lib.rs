@@ -14,6 +14,7 @@
 //! | [`decon`] | Samsung Exynos DECON (Galaxy A30 on its Linux kernel): ION buffer + `S3CFB_WIN_CONFIG` | `/dev/ion`, DECON ioctls |
 //! | [`edid`] | what a display says about itself (maker, product, serial, name) | none (bytes from [`kms`]) |
 //! | [`evdev`] | keyboards, mice, touch screens | `input_event` records, `EVIOCGBIT`/`EVIOCGABS` |
+//! | [`xe`], [`xeblit`] | frames copied to the screen by the GPU's copy engine (Intel Xe) | `xe` render node: `VM_BIND` (user pointers), `EXEC`, `WAIT_USER_FENCE` |
 //!
 //! [`kms::Kms`], [`decon::Decon`] and [`fbdev::FbDev`] implement [`ultar_hal::Display`];
 //! [`evdev::Evdev`] implements [`ultar_hal::Input`]. All system calls go
@@ -35,11 +36,14 @@ pub mod edid;
 mod error;
 pub mod evdev;
 pub mod fbdev;
+mod fbgpu;
 pub mod fbinfo;
 pub mod fbmulti;
 pub mod fdpass;
 pub mod kms;
 pub mod shm;
 pub mod uevent;
+pub mod xe;
+pub mod xeblit;
 
 pub use error::GfxError;

@@ -82,9 +82,10 @@ pub fn publish(device: uapi::Device) {
     *DEVICE.lock() = Some(Arc::new(device));
 }
 
-/// Whether the node exists.
+/// Whether the node exists: published, or offered – the GT starts with the first open
+/// (`gt_start.rs`).
 pub fn present() -> bool {
-    DEVICE.lock().is_some()
+    DEVICE.lock().is_some() || crate::drivers::intel_display::gt_start::offered()
 }
 
 /// An open render node: what the opener created.
@@ -101,7 +102,7 @@ impl Drop for DriFd {
 
 /// Opens the node.
 pub fn open() -> Result<FdKind, i64> {
-    if !present() {
+    if !present() || !(DEVICE.lock().is_some() || crate::drivers::intel_display::gt_start::ensure()) {
         return Err(-ENODEV);
     }
     Ok(FdKind::Dri(Arc::new(DriFd(Mutex::new(File::default())))))

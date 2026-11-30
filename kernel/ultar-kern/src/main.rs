@@ -120,6 +120,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     let mut schalter = [0u8; 8];
     // SAFETY: still in the firmware phase; `image`/`st` are what the firmware passed.
     unsafe { drivers::intel_display::guard::firmware_phase(image, st) };
+    // SAFETY: as above.
+    unsafe { drivers::intel_display::gt_start::firmware_phase(image, st) };
     // SAFETY: firmware image, system table and file buffer remain valid in the boot phase.
     if let Some(k) = unsafe { efi::datei_lesen(image, st, drivers::nvidia_display::FILE_PATH, &mut schalter) } {
         drivers::nvidia_display::opt_in_file(&schalter[..k]);

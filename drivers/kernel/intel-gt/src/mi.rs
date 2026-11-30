@@ -63,7 +63,12 @@ const PC_TILE_CACHE_FLUSH: u32 = 1 << 28;
 /// End of a job on the copy engine: once its writes reached memory, `value` is stored at the
 /// GGTT address `addr` (as Linux' `emit_flush_imm_ggtt`).
 pub const fn flush_store_ggtt_copy(addr: u32, value: u32) -> [u32; 4] {
-    [FLUSH_DW | FLUSH_DW_OP_STOREDW | (4 - 2), addr | FLUSH_DW_USE_GTT, 0, value]
+    [
+        FLUSH_DW | FLUSH_DW_OP_STOREDW | (4 - 2),
+        addr | FLUSH_DW_USE_GTT,
+        0,
+        value,
+    ]
 }
 
 /// End of a job on the render or compute engine: the engine stalls until the job is done, its
@@ -72,9 +77,20 @@ pub const fn flush_store_ggtt_copy(addr: u32, value: u32) -> [u32; 4] {
 /// Linux' `emit_render_cache_flush` and `emit_pipe_imm_ggtt`; the compute engine leaves out the
 /// flushes of the 3D caches.
 pub const fn flush_store_ggtt_render(addr: u32, value: u32, compute: bool) -> [u32; 6] {
-    let three_d = if compute { 0 } else { PC_RENDER_TARGET_CACHE_FLUSH | PC_DEPTH_CACHE_FLUSH | PC_TILE_CACHE_FLUSH };
+    let three_d = if compute {
+        0
+    } else {
+        PC_RENDER_TARGET_CACHE_FLUSH | PC_DEPTH_CACHE_FLUSH | PC_TILE_CACHE_FLUSH
+    };
     let flags = PC_CS_STALL | PC_DC_FLUSH | PC_FLUSH_ENABLE | PC_QW_WRITE | PC_GLOBAL_GTT | three_d;
-    [PIPE_CONTROL | PC0_HDC_PIPELINE_FLUSH, flags, addr, 0, value, 0]
+    [
+        PIPE_CONTROL | PC0_HDC_PIPELINE_FLUSH,
+        flags,
+        addr,
+        0,
+        value,
+        0,
+    ]
 }
 
 /// Stores `value` at the address `addr` of the context's own address space.
@@ -168,7 +184,10 @@ mod tests {
     #[test]
     fn job_ends_flush_before_they_store() {
         // MI_FLUSH_DW, store dword, length 2; address with the GGTT bit
-        assert_eq!(flush_store_ggtt_copy(0x1000, 5), [0x1300_4002, 0x1004, 0, 5]);
+        assert_eq!(
+            flush_store_ggtt_copy(0x1000, 5),
+            [0x1300_4002, 0x1004, 0, 5]
+        );
         // PIPE_CONTROL (0x7a00_0004) with the HDC flush; CS stall, DC flush, flush enable,
         // immediate write, GGTT; the render engine also flushes the 3D caches
         let compute = flush_store_ggtt_render(0x2000, 9, true);

@@ -269,6 +269,7 @@ pub fn text() -> String {
     }
     if let Some(t) = crate::drivers::intel_display::gt::text() {
         s += &format!("intel-gt={t}\n");
+        s += &format!("intel-gt-start={}\n", crate::drivers::intel_display::gt_start::text());
     }
     if let Some(t) = crate::drivers::nvidia_display::text() {
         s += &format!("nvidia-display={t}\n");
@@ -308,6 +309,10 @@ pub fn befehl(arg: Option<&str>) {
             }
         }
         Some("zweiter") => crate::kprintln!("[anzeige] {}", crate::drivers::intel_display::second::search()),
+        Some(t) if t.starts_with("gpu=") => match crate::drivers::intel_display::gt_start::choose(&t[4..]) {
+            Ok(()) => crate::kprintln!("[anzeige] intel-gt from the next start: {}", &t[4..]),
+            Err(e) => crate::kprintln!("[anzeige] {e}"),
+        },
         Some(t) if t.starts_with("treiber=") => match crate::drivers::intel_display::guard::choose(&t[8..]) {
             Ok(()) => crate::kprintln!("[anzeige] intel-display from the next start: {}", &t[8..]),
             Err(e) => crate::kprintln!("[anzeige] {e}"),
@@ -315,7 +320,7 @@ pub fn befehl(arg: Option<&str>) {
         Some(m) => {
             let mut it = m.split(['x', 'X', '*']);
             let (Some(w), Some(h)) = (it.next().and_then(|x| x.parse().ok()), it.next().and_then(|x| x.parse().ok())) else {
-                return crate::kprintln!("anzeige <breite>x<höhe> | zweiter | treiber=auto|on|off");
+                return crate::kprintln!("anzeige <breite>x<höhe> | zweiter | treiber=auto|on|off | gpu=auto|on|off");
             };
             match modus(w, h) {
                 Ok(f) => crate::kprintln!("[anzeige] {}x{} über {}", f.width, f.height, aktiv().unwrap_or("-")),
