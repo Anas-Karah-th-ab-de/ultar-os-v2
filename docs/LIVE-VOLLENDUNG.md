@@ -47,8 +47,11 @@ bereits über VFIO belegt (siehe die jeweiligen `docs/integration/*`).
 
 ## 2. WLAN Intel (BE200, `gl-c0-fm-c0`) – das große Paket
 
-**Stand:** ⬜. Firmware am Gerät vorhanden (`/lib/firmware/iwlwifi-gl-c0-fm-c0-*.ucode`, `…pnvm`). Dies ist
-das größte Einzelpaket: geschlossene Firmware **plus** eigener 802.11-Stapel (WPA2/WPA3). Eigene Welle.
+**Stand 30.11.2026 (Direktstart Beelink):** W1a ✅ (`gen-iwl`: BE200 hw_rev 0x472, rf_id 0x112200, TLV-Auswertung
+der `.ucode`, `/proc/ultar/wlan`). **W1b ✅**: Firmware `iwlwifi-gl-c0-fm-c0-c107.ucode` über die Kontext-Information v2
+geladen (29 LMAC-, 19 UMAC-, 20 ausgelagerte Abschnitte, IML 13944 B), **ALIVE nach 172 ms, Status 0xCAFE**
+(`drivers/iwl_boot.rs`; nur mit `/data/ultar/entwickler/wlan-start`). Firmware kommt beim Aufspielen aus Ubuntus
+`/lib/firmware` (entpackt) nach `ultar-system-a:/lib/firmware`. Weiter mit W2 (Befehlskanal, NVM, PNVM).
 
 **Restliche Schritte (gestaffelt, je Stufe am Gerät prüfbar):**
 1. **W1 Bringup/VFIO:** PCI (ac:00.0 8086:272b), Reset, MAC/CSR, Firmware (`.ucode` TLV-Format) in den
@@ -63,7 +66,12 @@ dienen als Beschreibung (kein GPL-Code), die Firmware wird nur geladen.
 
 ## 3. Xe-Anzeige (Intel Arc 140T) – Bild auf echtem Monitor
 
-**Stand:** Rechnen/3D über den GT ist fertig und am Beelink belegt (`docs/integration/intel-gt.md`, G4/G5:
+**Stand 30.11.2026:** Direktstart mit `intel-display=on` (Datei `\ultar\intel-display`): **Übernahme der GOP-Pipe
+am Monitor gelingt** (pipe 0 → port 6, 1920×1080, 5 Modi aus EDID, Bildschirmfoto über den Treiber). Fehler gefunden und
+behoben: das GGTT-Fenster lag über der GOP-Bildfläche hinaus (Fläche oberhalb der 256-MiB-Öffnung) → Fenster um die
+Fläche herum. Offen: Moduswechsel am echten Monitor, Freigabe in der Erlaubnisliste.
+
+Rechnen/3D über den GT ist fertig und am Beelink belegt (`docs/integration/intel-gt.md`, G4/G5:
 Modell läuft auf der GPU). Die **Anzeige** (Modus setzen, Bild ausgeben) fehlt; heute Bild über den
 UEFI-GOP-Bildspeicher. Der Anzeige-Treiber-Bauplan liegt in `drivers/kernel/intel-display/`.
 
