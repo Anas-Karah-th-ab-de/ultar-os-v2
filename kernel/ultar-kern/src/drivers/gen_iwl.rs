@@ -142,12 +142,19 @@ pub fn after_mount() {
     for f in found.iter_mut() {
         let Some((path, data)) = firmware(f.prefix) else { continue };
         crate::kprintln!("[wlan] {}: W1b with {path}", f.pci);
-        let r = crate::drivers::iwl_boot::start(f.bar, &data);
+        let pnvm = list_firmware(f.prefix, ".pnvm").first().and_then(|n| crate::fs::read_all(&format!("/lib/firmware/{n}")));
+        let r = crate::drivers::iwl_boot::start(f.bar, &data, pnvm.as_ref().map(|p| p.as_slice()));
         for l in r.lines() {
             crate::kprintln!("[wlan] {l}");
         }
         f.boot = Some(r);
     }
+}
+
+/// CSR_HW_RF_ID der Karte an `bar`.
+pub fn rf_id(bar: u64) -> u32 {
+    // SAFETY: BAR0 of a probed Intel WLAN card, identity-mapped uncached; 0x09c lies in its CSR window.
+    unsafe { core::ptr::read_volatile((bar + CSR_HW_RF_ID) as *const u32) }
 }
 
 /// Namen unter `/lib/firmware`, die mit `prefix` beginnen und auf `suffix` enden.

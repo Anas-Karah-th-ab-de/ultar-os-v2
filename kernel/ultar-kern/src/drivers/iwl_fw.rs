@@ -121,3 +121,9 @@ pub fn describe(b: &[u8]) -> String {
     }
     t
 }
+
+/// Ob die Firmware die Fähigkeit `bit` meldet (Einträge Typ 30: Index u32, Bits u32).
+pub fn has_capa(b: &[u8], bit: u32) -> bool {
+    let Some((_, tlvs)) = parse(b) else { return false };
+    tlvs.iter().filter(|t| t.typ == 30).any(|t| le32(t.data, 0) == Some(bit / 32) && le32(t.data, 4).is_some_and(|v| v & (1 << (bit % 32)) != 0))
+}

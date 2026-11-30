@@ -184,7 +184,7 @@ const PS_SIZE: usize = PS_MAP + 3 * 64 * 8 + 8 * 8;
 const PS_SIZE_NO_FSEQ: usize = PS_MAP + 3 * 64 * 8;
 
 /// Kontext-Information, Peripherie-Bereich und IML anlegen; Adressen in die Karte schreiben.
-fn context(h: &Hw, fw: &[u8], rx: &Rx, log: &mut String) -> Result<(), String> {
+fn context(h: &Hw, fw: &[u8], rx: &Rx, log: &mut String) -> Result<(u64, u64), String> {
     let iml = iml(fw).ok_or("ucode without IML")?;
     let scratch = dma(PS_SIZE)?;
     put16(scratch, 0, h.r(CSR_HW_REV) as u16); // version.mac_id
@@ -218,7 +218,7 @@ fn context(h: &Hw, fw: &[u8], rx: &Rx, log: &mut String) -> Result<(), String> {
     h.w(CSR_FUNC_SCRATCH, 0x0101_0101);
     h.set(CSR_GP_CNTRL, GP_ROM_START);
     *log += &format!("kicked ctxt={ctxt:#x} iml={} bytes\n", iml.len());
-    Ok(())
+    Ok((cmdq, scratch))
 }
 
 /// Freie Puffer in den Ring (nach ALIVE: die Firmware hat den Empfang eingerichtet).
@@ -232,7 +232,7 @@ fn restock(h: &Hw, rx: &Rx) {
 }
 
 /// Wartet auf ALIVE und liest die erste Empfangsmeldung.
-fn wait_alive(h: &Hw, rx: &Rx, log: &mut String) -> Result<(), String> {
+fn wait_alive(h: &Hw, rx: &Rx, log: &mut String) -> Result<(u16, [u32; 3]), String> {
     let t0 = crate::arch::uptime_ms();
     if !h.poll(CSR_INT, INT_ALIVE, 2000) {
         return Err(format!(
@@ -261,6 +261,143 @@ fn wait_alive(h: &Hw, rx: &Rx, log: &mut String) -> Result<(), String> {
     let (cmd, group) = (byte(buf, 4), byte(buf, 5));
     let status = u16::from_le_bytes([byte(buf, 8), byte(buf, 9)]);
     *log += &format!("rx closed={closed} rbid={id} len={len} cmd={cmd:#x} group={group:#x} status={status:#06x}{}\n", if status == 0xcafe { " (ALIVE ok)" } else { "" });
+    // UCODE_ALIVE_NTFY v8: Status, Flags, 2×LMAC (48 B), UMAC (16 B), dann die SKU (3×u32)
+    let sku = [0, 1, 2].map(|i| w(8 + 116 + i * 4));
+    *log += &format!("sku {:#x} {:#x} {:#x}\n", sku[0], sku[1], sku[2]);
+    Ok((1, sku))
+}
+
+/// Befehlsring (W2): Schreibzeiger und gelesene Empfangsplätze.
+struct Cmd {
+    q: u64,
+    write: usize,
+    read: u16,
+}
+
+/// Einen Befehl (Gruppe, Kennung, Nutzlast) in den Befehlsring legen und auf die Antwort mit derselben
+/// Folgenummer warten; jede andere Meldung unterwegs wird mitgeschrieben.
+fn send(h: &Hw, rx: &Rx, c: &mut Cmd, group: u8, id: u8, payload: &[u8], log: &mut String) -> Result<Vec<u8>, String> {
+    let idx = c.write % CMD_SLOTS;
+    let seq = idx as u16; // Warteschlange 0
+    let mut body = Vec::with_capacity(8 + payload.len());
+    body.extend_from_slice(&[id, group]);
+    body.extend_from_slice(&seq.to_le_bytes());
+    body.extend_from_slice(&(payload.len() as u16).to_le_bytes());
+    body.extend_from_slice(&[0, 0]); // reserved, version
+    body.extend_from_slice(payload);
+    let buf = dma(body.len())?;
+    put(buf, 0, &body);
+    let tfd = c.q + (idx * 256) as u64;
+    put(tfd, 0, &[0u8; 256]);
+    let first = body.len().min(20);
+    let mut n = 0u16;
+    for (off, len) in [(0usize, first), (first, body.len() - first)] {
+        if len > 0 {
+            put16(tfd, 2 + n as usize * 10, len as u16);
+            put64(tfd, 4 + n as usize * 10, buf + off as u64);
+            n += 1;
+        }
+    }
+    put16(tfd, 0, n);
+    c.write += 1;
+    h.w(HBUS_TARG_WRPTR, (c.write % CMD_SLOTS) as u32);
+    rx_wait(h, rx, c, 1000, |cmd, grp, s| cmd == id && grp == group && s & 0xff == seq, log)
+        .ok_or_else(|| format!("no answer to {group:#x}/{id:#x} (int={:#x})", h.r(CSR_INT)))
+}
+
+/// Liest Empfangsmeldungen, bis eine `want` erfüllt (ihre Nutzlast) oder `ms` vergangen sind.
+fn rx_wait(h: &Hw, rx: &Rx, c: &mut Cmd, ms: u64, want: impl Fn(u8, u8, u16) -> bool, log: &mut String) -> Option<Vec<u8>> {
+    let end = crate::arch::uptime_ms() + ms;
+    while crate::arch::uptime_ms() < end {
+        let closed = get16(rx.stts, 0) % RX_SLOTS as u16;
+        while c.read != closed {
+            let rb = get16(rx.used, c.read as usize * 4) as usize;
+            c.read = (c.read + 1) % RX_SLOTS as u16;
+            let Some(&b) = rx.bufs.get(rb.wrapping_sub(1)) else { continue };
+            let len = (u32::from_le_bytes([0, 1, 2, 3].map(|k| byte(b, k))) & 0x3fff) as usize;
+            let (cmd, grp) = (byte(b, 4), byte(b, 5));
+            let s = u16::from_le_bytes([byte(b, 6), byte(b, 7)]);
+            *log += &format!("rx cmd={cmd:#x} group={grp:#x} seq={s:#x} len={len}\n");
+            if want(cmd, grp, s) {
+                return Some((8..len.min(4096)).map(|k| byte(b, k)).collect());
+            }
+        }
+        crate::arch::pause();
+    }
+    let _ = h;
+    None
+}
+
+/// Peripherie-Register schreiben (UMAC-Bereich bei BZ ab 0x300000), bei gehaltenem MAC-Zugang.
+fn write_umac_prph(h: &Hw, addr: u32, v: u32) {
+    h.w(0x444, ((addr + 0x30_0000) & 0x00ff_ffff) | (3 << 24));
+    h.w(0x44c, v);
+}
+
+/// Die zur Karte passenden PNVM-Nutzlasten (SKU aus ALIVE, MAC-/RF-Typ) aus der `.pnvm`-Datei.
+fn pnvm_chunks<'a>(p: &'a [u8], sku: [u32; 3], mac: u32, rf: u32) -> Vec<&'a [u8]> {
+    let le = |o: usize| p.get(o..o + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
+    let (mut o, mut mine, mut hw_ok, mut out) = (0usize, false, false, Vec::new());
+    while let (Some(t), Some(l)) = (le(o), le(o + 4)) {
+        let (d, l) = (o + 8, l as usize);
+        match t {
+            64 if mine => break,
+            64 => mine = (0..3).all(|i| le(d + i * 4) == Some(sku[i])),
+            58 if mine => hw_ok |= le(d).map(|x| (x & 0xffff, x >> 16)) == Some((mac, rf)),
+            19 if mine && l > 4 && le(d) != Some(0xdddd_eeee) => {
+                if let Some(x) = p.get(d + 4..d + l) {
+                    out.push(x);
+                }
+            }
+            _ => {}
+        }
+        o = d + ((l + 3) & !3);
+    }
+    if hw_ok { out } else { Vec::new() }
+}
+
+/// PNVM laden: Nutzlasten in DMA (zerteilt, wenn die Firmware das kann), Adresse in den Peripherie-
+/// Bereich, Türklingel, auf PNVM_INIT_COMPLETE warten.
+fn pnvm(h: &Hw, rx: &Rx, c: &mut Cmd, scratch: u64, file: &[u8], sku: [u32; 3], fragmented: bool, log: &mut String) -> Result<(), String> {
+    let rev = h.r(CSR_HW_REV);
+    let rf = super::gen_iwl::rf_id(h.bar);
+    let chunks = pnvm_chunks(file, sku, (rev >> 4) & 0xfff, (rf >> 12) & 0xfff);
+    if chunks.is_empty() {
+        return Err(String::from("no PNVM section for this SKU/HW"));
+    }
+    let total: usize = chunks.iter().map(|x| x.len()).sum();
+    let base = if fragmented {
+        let desc = dma(64 * 8)?;
+        for (i, ch) in chunks.iter().enumerate().take(64) {
+            let a = dma(ch.len())?;
+            put(a, 0, ch);
+            put64(desc, i * 8, a);
+        }
+        desc
+    } else {
+        let a = dma(total)?;
+        let mut off = 0;
+        for ch in &chunks {
+            put(a, off, ch);
+            off += ch.len();
+        }
+        a
+    };
+    put64(scratch, 16, base);
+    put32(scratch, 24, total as u32);
+    *log += &format!("pnvm {} chunks {total} bytes fragmented={fragmented}\n", chunks.len());
+    write_umac_prph(h, 0xa0_5c04, 1 << 20); // UREG_DOORBELL_TO_ISR6: PNVM
+    rx_wait(h, rx, c, 2000, |cmd, grp, _| cmd == 0xfe && grp == 0xc, log).ok_or_else(|| format!("no PNVM_INIT_COMPLETE (int={:#x})", h.r(CSR_INT)))?;
+    *log += "PNVM_INIT_COMPLETE\n";
+    Ok(())
+}
+
+/// W2: der Befehlskanal – INIT_EXTENDED_CFG (NVM folgt) und NVM_ACCESS_COMPLETE.
+fn commands(h: &Hw, rx: &Rx, c: &mut Cmd, log: &mut String) -> Result<(), String> {
+    let a = send(h, rx, c, 0x2, 0x03, &2u32.to_le_bytes(), log)?;
+    *log += &format!("INIT_EXTENDED_CFG answered ({} bytes)\n", a.len());
+    let b = send(h, rx, c, 0xc, 0x00, &[0; 4], log)?;
+    *log += &format!("NVM_ACCESS_COMPLETE answered ({} bytes)\n", b.len());
     Ok(())
 }
 
@@ -270,12 +407,17 @@ fn byte(base: u64, off: usize) -> u8 {
 }
 
 /// Stufe W1b für die Karte an `bar` mit der Firmware `fw`: Bericht für `/proc/ultar/wlan`.
-pub fn start(bar: u64, fw: &[u8]) -> String {
+pub fn start(bar: u64, fw: &[u8], pnvm_file: Option<&[u8]>) -> String {
     let h = Hw { bar };
     let mut log = String::new();
     let r = power_up(&h, &mut log).and_then(|_| rx_alloc()).and_then(|rx| {
-        context(&h, fw, &rx, &mut log)?;
-        wait_alive(&h, &rx, &mut log)
+        let (q, scratch) = context(&h, fw, &rx, &mut log)?;
+        let (read, sku) = wait_alive(&h, &rx, &mut log)?;
+        let mut c = Cmd { q, write: 0, read };
+        if let Some(p) = pnvm_file {
+            pnvm(&h, &rx, &mut c, scratch, p, sku, super::iwl_fw::has_capa(fw, 32), &mut log)?;
+        }
+        commands(&h, &rx, &mut c, &mut log)
     });
     if let Err(e) = r {
         log += &format!("error {e}\n");
