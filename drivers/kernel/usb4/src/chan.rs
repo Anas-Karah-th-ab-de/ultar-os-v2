@@ -112,6 +112,8 @@ pub struct Chan<T: Transport, C: Clock> {
     timeout_us: u64,
     /// Frames that did not decode (for reports).
     pub broken: u32,
+    /// The last frame received and whether it decoded (diagnosis).
+    pub last: Option<(Frame, Result<()>)>,
 }
 
 impl<T: Transport, C: Clock> Chan<T, C> {
@@ -124,18 +126,25 @@ impl<T: Transport, C: Clock> Chan<T, C> {
             notices: VecDeque::new(),
             timeout_us: TIMEOUT_US,
             broken: 0,
+            last: None,
         }
     }
 
     /// Takes frames that arrived and files them as notices; returns answers for `want`.
     fn pump(&mut self, want: Option<(Route, Addr)>) -> Option<Result<Packet>> {
         while let Some(got) = self.t.recv() {
-            let p = match got.and_then(|f| Packet::decode(&f, false)) {
-                Ok(p) => p,
+            let f = match got {
+                Ok(f) => f,
                 Err(_) => {
                     self.broken += 1;
                     continue;
                 }
+            };
+            let dec = Packet::decode(&f, false);
+            self.last = Some((f, dec.as_ref().map(|_| ()).map_err(|e| *e)));
+            let Ok(p) = dec else {
+                self.broken += 1;
+                continue;
             };
             match p {
                 Packet::Event {

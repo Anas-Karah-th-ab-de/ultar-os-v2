@@ -230,6 +230,24 @@ fn firmware_ready(d: &PciDev) -> core::result::Result<(), &'static str> {
     Err("firmware not ready after force power")
 }
 
+/// Ring indices as the hardware sees them, the last receive descriptor and the last frame.
+fn diagnosis(chan: &mut KChan) -> String {
+    let tx = chan.t.regs.read32(nhi::TX_RING_BASE + 8);
+    let rx = chan.t.regs.read32(nhi::RX_RING_BASE + 8);
+    let d = chan.t.last_rx();
+    let mut s = format!(
+        "tx {tx:#010x} rx {rx:#010x}; last rx desc len {} sof {} eof {} flags {:#x}; broken {}",
+        d.len, d.sof, d.eof, d.flags, chan.broken
+    );
+    if let Some((f, r)) = &chan.last {
+        s += &format!("; last frame pdf {:?} {:?}:", f.pdf, r);
+        for b in f.bytes.iter().take(32) {
+            s += &format!(" {b:02x}");
+        }
+    }
+    s
+}
+
 fn start_domain(dom: &mut Domain) -> core::result::Result<(), String> {
     if dom.run.is_some() {
         return Ok(());
@@ -253,14 +271,9 @@ fn start_domain(dom: &mut Domain) -> core::result::Result<(), String> {
     };
     let mut cm = Cm::new(policy);
     if let Err(e) = cm.start(&mut chan) {
-        // ring indices as the hardware sees them (transmit consumer/producer, receive)
-        let tx = chan.t.regs.read32(nhi::TX_RING_BASE + 8);
-        let rx = chan.t.regs.read32(nhi::RX_RING_BASE + 8);
-        let opt = chan.t.regs.read32(nhi::TX_OPTIONS_BASE);
+        let diag = diagnosis(&mut chan);
         chan.t.stop();
-        return Err(format!(
-            "host router: {e} (tx {tx:#010x} rx {rx:#010x} tx-opt {opt:#010x})"
-        ));
+        return Err(format!("host router: {e} ({diag})"));
     }
     for l in &cm.log {
         kprintln!("[usb4] {}: {l}", dom.pci.id());

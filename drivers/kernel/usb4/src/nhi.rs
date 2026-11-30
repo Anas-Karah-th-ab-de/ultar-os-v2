@@ -123,6 +123,8 @@ impl Desc {
 
 /// One ring.
 pub struct Ring<M: Dma> {
+    /// Receive: the last finished descriptor (diagnosis).
+    pub last: Desc,
     hop: u16,
     tx: bool,
     size: u16,
@@ -138,6 +140,7 @@ impl<M: Dma> Ring<M> {
             return Err(Error::Unsupported);
         }
         Ok(Ring {
+            last: Desc::default(),
             hop,
             tx,
             size,
@@ -282,6 +285,7 @@ impl<M: Dma> Ring<M> {
         if d.flags & DESC_COMPLETED == 0 {
             return None;
         }
+        self.last = d;
         let len = if d.len == 0 { 4096 } else { d.len as usize };
         let got = if d.flags & DESC_CRC_ERROR != 0 || len > FRAME_SIZE {
             Err(Error::BadFrame)
@@ -335,6 +339,11 @@ impl<R: Regs, M: Dma> Link<R, M> {
     /// Transmit frames the hardware has not finished.
     pub fn pending(&mut self) -> u16 {
         self.tx.pending()
+    }
+
+    /// The last finished receive descriptor (diagnosis).
+    pub fn last_rx(&self) -> Desc {
+        self.rx.last
     }
 }
 
