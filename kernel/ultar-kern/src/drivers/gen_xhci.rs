@@ -576,6 +576,7 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
     w64(e0 + 8, ep0_base | 1);
     w32(e0 + 16, 8);
     hc.command(inp, (TRB_ADDRESS << 10) | (slot << 24)).ok_or("Adresse vergeben fehlgeschlagen")?;
+    crate::arch::sleep_us(10_000); // SetAddress-Erholzeit (USB 2.0 9.2.6.3; der USB-2-Hub eines USB-C-Docks braucht sie)
     let buf = alloc_pages(1).ok_or("kein Speicher")?;
     // Gerätebeschreibung (erst 8 Byte für die Paketgröße von EP0)
     hc.control(slot, 0x80, 6, 0x0100, 0, 8, buf).ok_or("Gerätebeschreibung fehlt")?;
@@ -993,12 +994,7 @@ impl Driver for Drv {
         // Geräte an den Anschlüssen anmelden (USB-3-Verbindungen brauchen etwas Zeit zum Aufbau)
         crate::arch::sleep_us(300_000);
         for p in 1..=ports {
-            if let Some(speed) = enable_port(&hc, p) {
-                match attach(&mut hc, Lage::wurzel(p), speed) {
-                    Ok(w) => crate::kprintln!("[xhci] Port {p}: {w}"),
-                    Err(e) => crate::kprintln!("[xhci] Port {p}: {e}"),
-                }
-            }
+            hotplug::attach_port(&mut hc, p);
         }
         HC.lock().push(hc);
         Ok(())

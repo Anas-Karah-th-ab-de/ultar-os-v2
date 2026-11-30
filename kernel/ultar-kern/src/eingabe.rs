@@ -325,7 +325,8 @@ pub fn fb_ioctl(idx: u8, req: u64, arg: u64) -> Option<alloc::vec::Vec<u8>> {
             v[4..8].copy_from_slice(&(crate::shm::vblank_count() as u32).to_le_bytes());
             Some(v)
         }
-        0x4606 | 0x4611 => Some(alloc::vec::Vec::new()),
+        0x4611 => crate::grafik::fb_blank(idx, arg),
+        0x4606 => Some(alloc::vec::Vec::new()),
         _ => None,
     }
 }

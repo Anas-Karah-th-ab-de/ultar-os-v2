@@ -33,6 +33,7 @@ pub mod mmio;
 pub mod opregion;
 pub mod second;
 pub mod selftest;
+pub mod sleep;
 pub mod stage_b;
 
 use crate::driver::{Driver, Result};

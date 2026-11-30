@@ -64,9 +64,14 @@ impl Anzeige for IntelAnzeige {
         let Some(g) = DEVICE.try_lock() else {
             return 0;
         };
-        g.as_ref()
-            .and_then(|d| d.pipes.iter().find(|r| r.active))
-            .map_or(0, |r| r.timing.refresh_mhz())
+        let Some(d) = g.as_ref() else {
+            return 0;
+        };
+        super::sleep::rate(0)
+            .or_else(|| {
+                super::sleep::first_pipe(d).map(|p| d.pipes[p as usize].timing.refresh_mhz())
+            })
+            .unwrap_or(0)
     }
 
     fn edid(&self) -> Option<Vec<u8>> {
@@ -77,11 +82,10 @@ impl Anzeige for IntelAnzeige {
 fn switch(w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String> {
     let mut g = DEVICE.lock();
     let dev = g.as_mut().ok_or("no Intel display device")?;
-    let p = dev
-        .pipes
-        .iter()
-        .position(|r| r.active)
-        .ok_or("no active pipe")? as u8;
+    if super::sleep::is_asleep(0) {
+        return Err(String::from("the screen is off"));
+    }
+    let p = super::sleep::first_pipe(dev).ok_or("no active pipe")?;
     let rt = dev.pipes[p as usize];
     let t = modelist::pick(&dev.sink.modes, w, h, mhz)
         .ok_or_else(|| format!("{w}x{h} is not a mode of this monitor"))?;

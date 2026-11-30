@@ -91,12 +91,48 @@ pub fn hotplug() {
                 continue;
             }
             crate::arch::sleep_us(100_000);
-            if let Some(speed) = enable_port(hc, p) {
-                match attach(hc, Lage::wurzel(p), speed) {
-                    Ok(_) => crate::kprintln!("[xhci] port {p}: device attached"),
-                    Err(_) => crate::kprintln!("[xhci] port {p}: attach failed"),
-                }
+            attach_port(hc, p);
+        }
+    }
+}
+
+/// Attach what is at root port `p`; a device that does not answer at once (the USB 2 hub of a
+/// USB-C dock on the Beelink: "device descriptor missing") gets a second try after a new port reset.
+pub(super) fn attach_port(hc: &mut Hc, p: u32) {
+    let c = hc.index;
+    for round in 0..2 {
+        if round == 1 {
+            reset_port(hc, p);
+        }
+        let Some(speed) = enable_port(hc, p) else {
+            if round == 1 {
+                crate::kprintln!("[xhci] controller {c} port {p}: not enabled after the reset");
+            }
+            return;
+        };
+        match attach(hc, Lage::wurzel(p), speed) {
+            Ok(what) => {
+                crate::kprintln!("[xhci] controller {c} port {p}: device attached ({what})");
+                return;
+            }
+            Err(e) => {
+                crate::kprintln!("[xhci] controller {c} port {p}: attach failed (speed {speed}): {e}");
+                detach(hc, p);
             }
         }
     }
+}
+
+/// A new port reset (USB 2: 10–20 ms, then the device may take up to 10 ms more before it answers).
+fn reset_port(hc: &Hc, p: u32) {
+    let pr = hc.op + 0x400 + (p as u64 - 1) * 0x10;
+    let sc = r32(pr);
+    if sc & CCS == 0 {
+        return;
+    }
+    w32(pr, (sc & 0x0e00_c3e0 & !(1 << 1) & !(0x7f << 17)) | (1 << 4));
+    crate::arch::sleep_us(60_000);
+    let sc = r32(pr);
+    w32(pr, (sc & 0x0e00_c3e0 & !(1 << 1)) | (0x7f << 17));
+    crate::arch::sleep_us(200_000);
 }

@@ -114,8 +114,18 @@ fn clean_check(run: &Run, days: u16) -> Result<(), String> {
         .map_err(|e| format!("{e}"))?
         .set_modified(long_ago)
         .map_err(|e| format!("{e}"))?;
+    // The Ultar kernel keeps no file times yet (utimensat is accepted and dropped): the old file
+    // cannot be made old here, so only "nothing fresh is removed" can be checked.
+    let aged = std::fs::metadata(&old)
+        .and_then(|m| m.modified())
+        .is_ok_and(|t| t <= long_ago + std::time::Duration::from_secs(60));
     let me = rustix::process::getuid().as_raw();
     let removed = ultar_launcher::clean::clean_downloads(&dir, me, days, now);
+    if !aged {
+        return (removed == 0 && old.exists() && fresh.exists())
+            .then_some(())
+            .ok_or(format!("clean-up without file times removed {removed}"));
+    }
     if removed != 1 || old.exists() || !fresh.exists() {
         return Err(format!(
             "clean-up removed {removed} (old {}, fresh {})",

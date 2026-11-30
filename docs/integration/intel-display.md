@@ -47,6 +47,16 @@ Patch: `CHANGES.patch` against `ce287d2`; KMS glue: `KMS-GLUE.patch` (apply afte
    drive level, port width, DDI buffer. No infoframes, no audio yet. Works as first (resolution/refresh switch with
    rollback, `hdmi.rs`) and as second monitor. Tests: `modeset_hdmi_tests.rs` (simulated engine), PLL tables vs.
    computation. **Not run on hardware yet** (power cut at server3 on 30.11. while it was being prepared).
+0b3. **Screens off and on (Super+P, P2c):** `FBIOBLANK` on `/dev/fbN` (level 0 on, any other off) reaches
+   `sleep.rs`: off turns pipe and port off (no signal, the monitor goes to standby) and keeps timing, plane and
+   buffer; on runs the mode set again with the same plane, so the old picture comes back. `/dev/fbN` stays; the
+   last running screen is never switched off; mode switches are refused while a screen is off; hot-plug does
+   not look at a second monitor that is off (a monitor pulled meanwhile goes when it is switched on: uevent
+   remove). `/proc/ultar/anzeige`: `bildschirm-an=0:an,1:aus`. The compositor switches every backend output
+   that leaves the arrangement off (`Backend::set_power` → HAL `Display::set_power` → `FBIOBLANK`) and back on
+   with a full frame; at its start it switches every output in use on. So the four Super+P modes (this device
+   only, mirror, extend, second only; displayd + desktop panel already existed) act on the monitors as in
+   Windows. Host tests only (compositor `an_output_left_out_gets_no_signal_and_comes_back_on`); device test open.
 0c. **Hardware P2 (Beelink bare metal, 30.11.2026, kernel 4bac7e46):** guard `auto` → `trying` written in the
    firmware phase, `auto` back after mount (`intel-display-start=auto, …, guard armed`); `off` → `not driven, read only`,
    desktop on the GOP framebuffer; `fbmode` (hal-gfx example) and settings

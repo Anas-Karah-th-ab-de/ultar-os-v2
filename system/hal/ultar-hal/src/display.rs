@@ -137,6 +137,12 @@ pub trait Display: Send + Sync {
     fn set_rotation(&self, id: DisplayId, rotation: Rotation) -> HalResult<()>;
     /// Returns and clears the hotplug and mode events since the last call.
     fn poll_events(&self) -> HalResult<Vec<DisplayEvent>>;
+    /// Switches a display off (no signal, the monitor goes to standby) or on again; it stays
+    /// listed and keeps its mode. Backends that cannot answer `Ok` and leave it on (the default).
+    fn set_power(&self, id: DisplayId, on: bool) -> HalResult<()> {
+        let _ = (id, on);
+        Ok(())
+    }
     /// The display's own identification data (EDID bytes), if it sent any.
     /// Backends that cannot read it answer `None` (the default).
     fn identification(&self, id: DisplayId) -> HalResult<Option<Vec<u8>>> {

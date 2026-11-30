@@ -26,6 +26,7 @@ struct Bench {
     plugs: Vec<Hotplug>,
     refuse: Vec<OutputMode>,
     switches: Vec<(u32, OutputMode)>,
+    power: Vec<(u32, bool)>,
 }
 
 #[derive(Clone)]
@@ -55,6 +56,10 @@ impl Backend for Shared {
         let o = b.outputs.iter_mut().find(|o| o.hal == hal).unwrap();
         (o.width, o.height, o.refresh_millihertz) = (mode.width, mode.height, mode.refresh_mhz);
         b.switches.push((hal, mode));
+        Ok(())
+    }
+    fn set_power(&mut self, hal: u32, on: bool) -> Result<(), HalError> {
+        self.0.lock().unwrap().power.push((hal, on));
         Ok(())
     }
 }
@@ -445,6 +450,38 @@ fn single_and_mirror_arrangements() {
     s.pump(&mut r.comp);
     assert_eq!(r.comp.state.layout.enabled().count(), 2);
     assert!(r.comp.state.layout.enabled().all(|o| o.x == 0 && o.y == 0));
+}
+
+#[test]
+fn an_output_left_out_gets_no_signal_and_comes_back_on() {
+    let mut r = rig(2);
+    let mut s = Peer::hello_as(&mut r.comp, UID_DISPLAYD);
+    s.pump(&mut r.comp);
+    // the first look switches every output in use on (a compositor before may have left one off)
+    let start = std::mem::take(&mut r.bench.lock().unwrap().power);
+    assert_eq!(start, vec![(0, true), (1, true)]);
+    let mut setup = extend(&r.comp, 1, 0, mode(1280, 800));
+    setup.arrangement = Arrangement::Single;
+    setup.outputs[1].included = false;
+    s.send(&Request::ConfigureOutputs {
+        setup: setup.clone(),
+    });
+    s.pump(&mut r.comp);
+    s.pump(&mut r.comp);
+    assert_eq!(
+        std::mem::take(&mut r.bench.lock().unwrap().power),
+        vec![(1, false)]
+    );
+    setup.serial = 2;
+    setup.arrangement = Arrangement::Extend;
+    setup.outputs[1].included = true;
+    s.send(&Request::ConfigureOutputs { setup });
+    s.pump(&mut r.comp);
+    s.pump(&mut r.comp);
+    assert_eq!(
+        std::mem::take(&mut r.bench.lock().unwrap().power),
+        vec![(1, true)]
+    );
 }
 
 #[test]

@@ -7,6 +7,39 @@ use crate::state::{ClientId, Provisional};
 use ultar_surface::proto::{Event, OutputMode, Setup, SetupOutcome, SetupRefusal};
 
 impl Compositor {
+    /// Switches outputs that left the arrangement off (Super+P "this device only" / "second
+    /// display only": the other monitor gets no signal and goes to standby) and those that came
+    /// back on again; a re-enabled output gets a full frame.
+    pub(super) fn sync_power(&mut self) {
+        let first = self.powered_off.is_none();
+        let was = self.powered_off.take().unwrap_or_default();
+        let mut now = std::collections::HashSet::new();
+        let outputs: Vec<(ultar_surface::proto::OutputId, u32, bool)> = self
+            .state
+            .layout
+            .outputs()
+            .iter()
+            .map(|o| (o.id, o.hal, o.enabled))
+            .collect();
+        for (id, hal, enabled) in outputs {
+            if !enabled {
+                if !was.contains(&hal) {
+                    if let Err(e) = self.backend.set_power(hal, false) {
+                        eprintln!("compositor: output {hal} off: {e:?}");
+                    }
+                }
+                now.insert(hal);
+            } else if first || was.contains(&hal) {
+                if let Err(e) = self.backend.set_power(hal, true) {
+                    eprintln!("compositor: output {hal} on: {e:?}");
+                }
+                self.last_present.remove(&id);
+                self.state.damage_all();
+            }
+        }
+        self.powered_off = Some(now);
+    }
+
     /// Runs what the display service asked for since the last turn.
     pub(super) fn run_output_jobs(&mut self) {
         self.state.tick_outputs();

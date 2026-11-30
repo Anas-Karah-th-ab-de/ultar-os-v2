@@ -175,6 +175,10 @@ impl Backend for HalBackend {
         self.display.set_mode(DisplayId(hal), mode)
     }
 
+    fn set_power(&mut self, hal: u32, on: bool) -> Result<(), HalError> {
+        self.display.set_power(DisplayId(hal), on)
+    }
+
     fn present(&mut self, hal: u32, frame: &Image, damage: &[Rect]) -> Result<(), HalError> {
         let (w, h) = (frame.width() as usize, frame.height() as usize);
         let staging = self.staging.entry(hal).or_default();
