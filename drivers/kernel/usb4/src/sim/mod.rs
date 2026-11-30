@@ -211,6 +211,9 @@ impl Fabric {
         let Ok(p) = Packet::decode(f, true) else {
             return;
         };
+        if !self.answers(&p) {
+            return;
+        }
         match p {
             Packet::ReadReq { route, addr } => match self.resolve(route) {
                 Err(code) => self.error(route, code, addr.port),
@@ -236,6 +239,24 @@ impl Fabric {
                 pg,
             } => self.acks.push((route, port, pg == 3)),
             _ => {}
+        }
+    }
+
+    /// A router without a valid topology id answers only its router space (like the hardware:
+    /// adapter and path requests are dropped without an answer).
+    fn answers(&self, p: &Packet) -> bool {
+        let (route, addr) = match p {
+            Packet::ReadReq { route, addr } | Packet::WriteReq { route, addr, .. } => {
+                (*route, *addr)
+            }
+            _ => return true,
+        };
+        if addr.space == Space::Router {
+            return true;
+        }
+        match self.resolve(route) {
+            Ok(r) => self.routers[r].space[router::CS_3 as usize] & router::CS_3_VALID != 0,
+            Err(_) => true,
         }
     }
 

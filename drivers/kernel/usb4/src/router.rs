@@ -75,24 +75,38 @@ impl Router {
         self.downstream_ports().position(|a| a.num == num)
     }
 
-    /// Reads route, vendor and adapters of the router at `route`.
+    /// Reads header and adapters of a configured router.
     pub fn read(c: &mut impl Cfg, route: Route) -> Result<Router> {
+        let mut r = Router::read_header(c, route)?;
+        r.read_adapters(c)?;
+        Ok(r)
+    }
+
+    /// Reads the router configuration space only. A router that is not configured yet (no valid
+    /// topology id) answers nothing else: the Beelink's host router dropped adapter and path
+    /// reads until then (30.11.2026).
+    pub fn read_header(c: &mut impl Cfg, route: Route) -> Result<Router> {
         let h = c.read(route, Space::Router, 0, router::CS_0, 5)?;
-        let max = router::max_adapter(h[1]);
-        let mut adapters = Vec::new();
-        for num in 1..=max {
-            if let Some(a) = read_adapter(c, route, num)? {
-                adapters.push(a);
-            }
-        }
         Ok(Router {
             route,
             vendor: h[0] as u16,
             device: (h[0] >> 16) as u16,
             upstream: router::upstream(h[1]),
             usb4v: (h[4] >> 24) as u8,
-            adapters,
+            adapters: Vec::new(),
         })
+    }
+
+    /// Reads every adapter (after the router was configured).
+    pub fn read_adapters(&mut self, c: &mut impl Cfg) -> Result<()> {
+        let cs1 = c.read1(self.route, Space::Router, 0, router::CS_1)?;
+        self.adapters.clear();
+        for num in 1..=router::max_adapter(cs1) {
+            if let Some(a) = read_adapter(c, self.route, num)? {
+                self.adapters.push(a);
+            }
+        }
+        Ok(())
     }
 
     /// Lane state of a lane adapter.

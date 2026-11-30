@@ -73,8 +73,9 @@ impl Cm {
 
     /// Configures the host router and enumerates everything already connected.
     pub fn start(&mut self, c: &mut impl Cfg) -> Result<()> {
-        let host = Router::read(c, Route::HOST)?;
+        let mut host = Router::read_header(c, Route::HOST)?;
         configure(c, Route::HOST, false)?;
+        host.read_adapters(c)?;
         self.note(format!(
             "host router {:04x}:{:04x}, USB4 {}.{}, {} adapters",
             host.vendor,
@@ -128,8 +129,9 @@ impl Cm {
         }
         self.wait_lane_up(c, parent, p)?;
         unlock(c, parent, p)?;
-        let rt = Router::read(c, child)?;
+        let mut rt = Router::read_header(c, child)?;
         configure(c, child, true)?;
+        rt.read_adapters(c)?;
         let up = rt.upstream;
         let up_cap = rt.adapter(up).and_then(|a| a.usb4_cap);
         if let Some(pc) = self

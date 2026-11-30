@@ -279,6 +279,11 @@ fn lost_frames_are_retried() {
 #[test]
 fn errors_come_back_as_router_errors() {
     let (_f, mut c) = setup();
+    // before the host router is configured only its router space answers
+    let r = c.read(Route::HOST, Space::Adapter, 1, 0, 1);
+    assert_eq!(r, Err(Error::Timeout));
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
     let r = c.read(Route(1), Space::Router, 0, 0, 1);
     assert_eq!(r, Err(Error::Router(ErrorCode::LOCK)));
     let r = c.read(Route::HOST, Space::Adapter, 30, 0, 1);
