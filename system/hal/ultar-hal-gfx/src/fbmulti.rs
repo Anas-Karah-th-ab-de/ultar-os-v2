@@ -120,9 +120,15 @@ mod tests {
     #[test]
     fn further_screens_get_their_own_number_and_are_external() {
         let a = renumber(0, info(true));
-        assert_eq!((a.id, a.connector.as_str(), a.internal), (DisplayId(0), "fb0", true));
+        assert_eq!(
+            (a.id, a.connector.as_str(), a.internal),
+            (DisplayId(0), "fb0", true)
+        );
         let b = renumber(1, info(true));
-        assert_eq!((b.id, b.connector.as_str(), b.internal), (DisplayId(1), "fb1", false));
+        assert_eq!(
+            (b.id, b.connector.as_str(), b.internal),
+            (DisplayId(1), "fb1", false)
+        );
         assert_eq!(b.preferred_mode, DisplayMode::new(1920, 1080, 60));
     }
 

@@ -85,7 +85,12 @@ fn an_unfinished_start_falls_back_to_the_firmware_picture() {
 
 #[test]
 fn the_boot_option_wins_for_one_start_without_touching_the_file() {
-    for f in [None, Some(Word::Failed), Some(Word::Trying), Some(Word::Off)] {
+    for f in [
+        None,
+        Some(Word::Failed),
+        Some(Word::Trying),
+        Some(Word::Off),
+    ] {
         assert_eq!(
             plan(Some(true), f),
             Plan {

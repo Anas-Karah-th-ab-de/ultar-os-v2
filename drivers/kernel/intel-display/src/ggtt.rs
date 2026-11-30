@@ -319,8 +319,12 @@ mod tests {
     #[test]
     fn a_scan_out_above_the_aperture_leaves_the_aperture_below_it() {
         // GOP surface at 3.9 GiB, aperture 256 MiB: the window is the aperture from 16 MiB.
-        let w = Window::in_aperture_around(1 << 20, 0xf800_0000, 0xf880_0000, 256 << 20, 8).unwrap();
-        assert_eq!((w.start(), w.start() as u64 + w.pages() as u64 * PAGE), (16 << 20, 256 << 20));
+        let w =
+            Window::in_aperture_around(1 << 20, 0xf800_0000, 0xf880_0000, 256 << 20, 8).unwrap();
+        assert_eq!(
+            (w.start(), w.start() as u64 + w.pages() as u64 * PAGE),
+            (16 << 20, 256 << 20)
+        );
         // GOP surface at 32 MiB (8 MiB long): above it is larger than below.
         let w = Window::in_aperture_around(1 << 20, 32 << 20, 40 << 20, 256 << 20, 8).unwrap();
         assert_eq!(w.start(), 40 << 20);

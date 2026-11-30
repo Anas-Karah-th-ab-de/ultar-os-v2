@@ -150,7 +150,7 @@ pub fn fb_put(idx: u8, arg: u64) -> Option<Vec<u8>> {
     let (w, h, mhz) = (word(0), word(1), word(36));
     let now = fb(idx)?;
     // the mode it has (programs put back what they read): nothing to switch
-    if (now.width, now.height) == (w, h) && (mhz == 0 || mhz.abs_diff(rate(idx)) < 500) {
+    if (now.width, now.height) == (w, h) && (mhz == 0 || mhz.abs_diff(rate(idx)) < ultar_intel_display::modelist::SAME_RATE_MHZ) {
         return Some(var_bytes(&now, rate(idx)));
     }
     let r = match idx {
@@ -263,7 +263,7 @@ fn hex(b: &[u8]) -> String {
 }
 
 /// Konsole: `anzeige` (Liste), `anzeige 1280x720`, `anzeige zweiter` (zweiten Bildschirm suchen),
-/// `anzeige treiber=auto|on|off` (Intel-Anzeige ab dem nächsten Start)
+/// `anzeige treiber=auto|on|off` (Intel display from the next start)
 pub fn befehl(arg: Option<&str>) {
     match arg {
         None => {
@@ -274,7 +274,7 @@ pub fn befehl(arg: Option<&str>) {
                 crate::kprintln!("Grafikkarte   {k}");
             }
             if let Some(f) = *ZWEITER.lock() {
-                crate::kprintln!("zweiter Bildschirm: {}x{} (/dev/fb1)", f.width, f.height);
+                crate::kprintln!("second screen: {}x{} (/dev/fb1)", f.width, f.height);
             }
             if let Some(f) = crate::console::framebuffer() {
                 crate::kprintln!("aktiv: {} {}x{}", aktiv().unwrap_or("-"), f.width, f.height);
@@ -282,7 +282,7 @@ pub fn befehl(arg: Option<&str>) {
         }
         Some("zweiter") => crate::kprintln!("[anzeige] {}", crate::drivers::intel_display::second::search()),
         Some(t) if t.starts_with("treiber=") => match crate::drivers::intel_display::guard::choose(&t[8..]) {
-            Ok(()) => crate::kprintln!("[anzeige] intel-display ab dem nächsten Start: {}", &t[8..]),
+            Ok(()) => crate::kprintln!("[anzeige] intel-display from the next start: {}", &t[8..]),
             Err(e) => crate::kprintln!("[anzeige] {e}"),
         },
         Some(m) => {

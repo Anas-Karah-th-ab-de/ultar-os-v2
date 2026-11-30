@@ -157,7 +157,7 @@ pub fn var_for(mut var: [u32; 40], mode: DisplayMode) -> [u32; 40] {
 
 /// Whether `mode` is the one running (`now`, refresh `now_mhz`; 0 = not known).
 fn is_running(mode: DisplayMode, now: Size, now_mhz: u32) -> bool {
-    mode.size == now && (now_mhz == 0 || mode.refresh_millihertz.abs_diff(now_mhz) < 500)
+    mode.size == now && (now_mhz == 0 || mode.refresh_millihertz.abs_diff(now_mhz) < 50)
 }
 
 impl FbDev {

@@ -17,7 +17,7 @@ use ultar_intel_display::mode::Timing;
 use ultar_intel_display::modelist;
 
 /// The lit second monitor.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Second {
     /// Pipe it runs on.
     pub pipe: u8,

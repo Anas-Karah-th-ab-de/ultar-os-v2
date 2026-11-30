@@ -71,7 +71,7 @@ fn mode(word: &str) -> Option<DisplayMode> {
 }
 
 fn hex(s: &str) -> Option<Vec<u8>> {
-    if s.is_empty() || s.len() % 2 != 0 {
+    if s.is_empty() || !s.len().is_multiple_of(2) {
         return None;
     }
     (0..s.len())
@@ -123,10 +123,16 @@ intel-display=4 output(s)\n";
 
     #[test]
     fn broken_words_are_skipped() {
-        let i = parse("modi=1920x1080@x 0x5@0 axb 640x480 1024x768@70000\nedid=0f0\n", 0);
+        let i = parse(
+            "modi=1920x1080@x 0x5@0 axb 640x480 1024x768@70000\nedid=0f0\n",
+            0,
+        );
         assert_eq!(
             i.modes,
-            vec![DisplayMode::new(640, 480, 60), DisplayMode::new(1024, 768, 70)]
+            vec![
+                DisplayMode::new(640, 480, 60),
+                DisplayMode::new(1024, 768, 70)
+            ]
         );
         assert_eq!(i.edid, None);
         assert_eq!(parse("edid=zz\n", 0).edid, None);

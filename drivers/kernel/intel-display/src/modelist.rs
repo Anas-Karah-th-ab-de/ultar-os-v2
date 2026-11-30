@@ -1,12 +1,12 @@
 //! The list of modes a person can choose (settings, `anzeige`) and the choice of one timing for
 //! a wish of size and refresh rate. EDID lists the preferred timing first; the list keeps that
-//! order and drops timings that look the same to a person (same size, refresh within 0.5 Hz).
+//! order and drops timings that look the same to a person (same size, refresh within 0.05 Hz).
 
 use crate::mode::Timing;
 use alloc::vec::Vec;
 
 /// Refresh rates closer than this (mHz) count as the same entry (59.94 and 60 Hz are two).
-const SAME_RATE_MHZ: u32 = 500;
+pub const SAME_RATE_MHZ: u32 = 50;
 
 /// One entry of the list: width, height, refresh rate in mHz.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
