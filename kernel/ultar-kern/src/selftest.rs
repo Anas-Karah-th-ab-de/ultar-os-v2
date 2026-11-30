@@ -180,6 +180,8 @@ pub fn run() {
     extra_program();
     // Intel NPU: clock fuses, power-up to a running IP block, power-down (NPUTEST: …)
     crate::drivers::intel_npu::selftest();
+    // USB4: host router over the driver's own rings, ports, adapters (USB4TEST: …)
+    crate::drivers::usb4_cmd::selftest();
     crate::werkstatt::report();
     kprintln!("[test] Dauer des Selbsttests: {} ms, Kern läuft seit {} ms", crate::arch::uptime_ms() - t0, crate::arch::uptime_ms());
     // Protokoll schreiben

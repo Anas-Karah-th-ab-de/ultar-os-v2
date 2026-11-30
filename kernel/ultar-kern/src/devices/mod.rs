@@ -348,4 +348,6 @@ fn media(k: usize) -> &'static str {
 pub fn poll() {
     usb::poll();
     crate::drivers::intel_display::second::hotplug_poll();
+    // USB4 hot plug (docks, monitors) and the opt-in start, at most every 20 ms
+    crate::drivers::usb4::poll();
 }

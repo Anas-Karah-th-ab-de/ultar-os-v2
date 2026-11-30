@@ -379,6 +379,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         }
         "geraet" | "geraeteart" => crate::kprint!("{}", crate::geraet::text()),
         "anzeige" | "aufloesung" | "bildschirm" => crate::grafik::befehl(args.first().copied()),
+        "usb4" | "thunderbolt" => crate::drivers::usb4_cmd::befehl(&args),
         "platten" => {
             for (i, b) in BLOCK.lock().iter().enumerate() {
                 kprintln!("{i}: {}  {} MB  Sektor {} B", b.name(), b.sectors() * b.sector_size() as u64 >> 20, b.sector_size());

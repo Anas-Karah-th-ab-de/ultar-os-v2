@@ -85,8 +85,9 @@ if ! idout=$(cargo test -q --manifest-path drivers/kernel/intel-display/Cargo.to
 fi
 echo "ok    intel-display unit tests ($(echo "$idout" | grep -oE '[0-9]+ passed' | head -1))"
 # pure GT logic (Intel render/compute side: identification, forcewake, GuC container, WOPCM, upload) and
-# pure NPU logic (Intel AI Boost: work point, power sequences, firmware container)
-for crate in intel-gt intel-npu; do
+# pure NPU logic (Intel AI Boost: work point, power sequences, firmware container) and
+# pure USB4 logic (control packets, NHI rings, connection manager against a simulated fabric)
+for crate in intel-gt intel-npu usb4; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; exit 1
   fi

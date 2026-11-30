@@ -210,11 +210,16 @@ dependencies = [
  "ultar-intel-gt",
  "ultar-intel-npu",
  "ultar-slots",
+ "ultar-usb4",
  "xts-mode",
 ]
 
 [[package]]
 name = "ultar-slots"
+version = "0.9.0"
+
+[[package]]
+name = "ultar-usb4"
 version = "0.9.0"
 
 [[package]]

@@ -39,7 +39,7 @@ und danach der Treiber gebaut – als letzter Bauteil (Stufe 4).
 | SD-Kartenleser | Genesys | O2 Micro | 🔧 `gen-sdhci` (SDHCI): Hochfahren am echten O2 Micro (VFIO) belegt – Reset, Fähigkeiten (v5, 200 MHz), Karten-Erkennung; Karten-Init + PIO-Lesen codiert, endgültig mit eingelegter Karte zu prüfen; Schreiben offen; Genesys (T1) prüfen | SD Host Spec |
 | SMBus/SPD, Sensoren | ✔ | ✔ | 🔧 | SMBus 2.0 |
 | TPM 2.0 (für Verschlüsselung im Installer) | ✔ | ✔ | ⬜ | TCG TIS/CRB |
-| Thunderbolt/USB4 (PCIe-Tunnel, Hotplug) | Titan Ridge | integriert | ⬜ spät; USB-C-Anzeige läuft über die Grafik | USB4-Norm |
+| Thunderbolt/USB4 (PCIe-Tunnel, Hotplug) | Titan Ridge | integriert | 🔧 `usb4` (P5): NHI-Ringe, Steuerpakete, Verbindungsmanager mit USB3/PCIe/DP-Tunneln, Hot-Plug – in der Simulation geprüft, Host-Router über VFIO (siehe `docs/integration/usb4.md`); Gerät mit Dock offen; DP-Bild braucht Thunderbolt-Modus der Anzeige (P5b); USB-C-Anzeige im DP-Alt-Modus läuft über die Grafik | USB4-Norm |
 
 ## Stufe 3 – Funk und Spezialchips
 

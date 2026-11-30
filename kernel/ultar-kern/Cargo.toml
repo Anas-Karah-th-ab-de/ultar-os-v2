@@ -28,6 +28,8 @@ ultar-intel-display = { path = "../../drivers/kernel/intel-display" }
 ultar-intel-gt = { path = "../../drivers/kernel/intel-gt" }
 # Intel NPU logic (identification, PLL work point, power sequences, firmware container)
 ultar-intel-npu = { path = "../../drivers/kernel/intel-npu" }
+# USB4/Thunderbolt: control packets, configuration spaces, NHI rings, connection manager (pure, host-tested)
+ultar-usb4 = { path = "../../drivers/kernel/usb4" }
 # product and company identity: names, brand texts (one no_std source for every program)
 # with the company logo bitmap (boot picture, installer welcome)
 ultar-brand = { path = "../../system/core/ultar-brand", features = ["bitmaps"] }
