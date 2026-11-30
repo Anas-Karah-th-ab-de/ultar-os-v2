@@ -7,6 +7,7 @@
 //! Sicherheit: nur Schlüssel (kein Kennwort), nur wenn eingeschaltet (`/data/ultar/entwickler/an`,
 //! `/etc/ultar/entwickler` oder Startparameter `ultar.entwickler=1`), Weiterleitung nur zu 127.0.0.1.
 
+mod fernbild;
 mod msg;
 mod sftp;
 mod steuern;
@@ -875,6 +876,13 @@ impl russh::server::Handler for Verbindung {
         reply: russh::server::ChannelOpenHandle,
         _s: &mut Session,
     ) -> Result<(), Self::Error> {
+        // Fernbild: die Seite antwortet im Tunnel selbst (kein offener Port auf dem Gerät)
+        if matches!(host, "127.0.0.1" | "localhost" | "::1") && port == fernbild::PORT {
+            reply.accept().await;
+            log(&format!("fernbild ({})", self.adr));
+            tokio::spawn(fernbild::bedienen(ch.into_stream()));
+            return Ok(());
+        }
         // nur Dienste auf dem Gerät selbst (Sprachmodell, Web-Verwaltung …) – kein Sprungbrett ins Netz
         if !matches!(host, "127.0.0.1" | "localhost" | "::1") || port == 0 || port > 65535 {
             reply

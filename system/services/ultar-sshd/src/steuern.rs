@@ -62,7 +62,8 @@ pub fn bildschirm() -> Result<String, String> {
     fb_foto()
 }
 
-fn fb_foto() -> Result<String, String> {
+/// Der Bildspeicher `/dev/fb0` als PNG (schnell gepackt): Bytes, Breite, Höhe.
+pub fn fb_png() -> Result<(Vec<u8>, u32, u32), String> {
     let f = std::fs::File::open("/dev/fb0").map_err(|e| format!("kein Bildschirm: {e}"))?;
     let mut var = [0u32; 40];
     let mut fix = [0u8; 80];
@@ -85,24 +86,27 @@ fn fb_foto() -> Result<String, String> {
     f.read_exact_at(&mut roh, (yoff * line) as u64)
         .map_err(|e| format!("Bildspeicher lesen: {e}"))?;
     let mut rgb = Vec::with_capacity(w * h * 3);
-    for y in 0..h {
-        for x in 0..w {
-            let p = u32::from_le_bytes(
-                roh[y * line + x * 4..y * line + x * 4 + 4]
-                    .try_into()
-                    .unwrap(),
-            );
+    for zeile in roh.chunks_exact(line) {
+        for p in zeile[..w * 4].chunks_exact(4) {
+            let p = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
             rgb.extend_from_slice(&[(p >> ro) as u8, (p >> go) as u8, (p >> bo) as u8]);
         }
     }
-    let ziel = "/tmp/bildschirm.png";
-    let datei = std::fs::File::create(ziel).map_err(|e| e.to_string())?;
-    let mut enc = png::Encoder::new(std::io::BufWriter::new(datei), w as u32, h as u32);
+    let mut out = Vec::with_capacity(w * h / 4);
+    let mut enc = png::Encoder::new(&mut out, w as u32, h as u32);
     enc.set_color(png::ColorType::Rgb);
     enc.set_depth(png::BitDepth::Eight);
+    enc.set_compression(png::Compression::Fast);
     enc.write_header()
         .and_then(|mut wr| wr.write_image_data(&rgb))
         .map_err(|e| e.to_string())?;
+    Ok((out, w as u32, h as u32))
+}
+
+fn fb_foto() -> Result<String, String> {
+    let (b, w, h) = fb_png()?;
+    let ziel = "/tmp/bildschirm.png";
+    std::fs::write(ziel, b).map_err(|e| e.to_string())?;
     Ok(format!("{ziel} {w}x{h}\n"))
 }
 
@@ -329,6 +333,11 @@ use crate::msg::{EINSTELLUNGEN, FERN_AUS, STEUER_BEFEHLE};
 /// Whether an administrator switched remote control on (Settings › Sharing › Remote control for the
 /// developer, `sharing.remote_control`). Off by default; read at every command, so switching it off
 /// stops the next command.
+/// Fernsteuerung eingeschaltet (`sharing.remote_control`)?
+pub fn fern_erlaubt() -> bool {
+    fernsteuerung_an(EINSTELLUNGEN)
+}
+
 fn fernsteuerung_an(datei: &str) -> bool {
     std::fs::read_to_string(datei)
         .map(|t| {
