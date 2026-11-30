@@ -223,7 +223,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     startseite::startbild(60, "p_net");
     if !driver::NET.lock().is_empty() {
         // nicht lange auf den Server warten: was nicht gleich antwortet, holt `dhcp::tick` nach
-        dhcp::DHCP_WAIT_MS.store(1500, core::sync::atomic::Ordering::Relaxed);
+        dhcp::DHCP_WAIT_MS.store(500, core::sync::atomic::Ordering::Relaxed);
         shell::dhcp();
         dhcp::DHCP_WAIT_MS.store(4500, core::sync::atomic::Ordering::Relaxed);
     }
