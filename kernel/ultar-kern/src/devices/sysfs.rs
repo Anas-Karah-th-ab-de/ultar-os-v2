@@ -469,6 +469,10 @@ fn pci_driver(d: &str, rest: &[&str]) -> Option<Node> {
         ["ultar_start"] if d == "intel-display" => {
             format!("{}\n", crate::drivers::intel_display::guard::word_now())
         }
+        // the GT's start setting (render node, 3D and copy engine)
+        ["ultar_gpu"] if d == "intel-display" => {
+            format!("{}\n", crate::drivers::intel_display::gt_start::word_now())
+        }
         ["ultar_unbind"] => unbind_word(drv.can_remove().err()),
         _ => return None,
     };
@@ -663,7 +667,7 @@ pub fn is_control(path: &str) -> bool {
         p.as_slice(),
         ["drivers_probe"]
             | ["drivers", _, "bind" | "unbind" | "ultar_enabled"]
-            | ["drivers", "intel-display", "ultar_start"]
+            | ["drivers", "intel-display", "ultar_start" | "ultar_gpu"]
             | ["devices", _, "enable"]
     )
 }
@@ -706,6 +710,9 @@ pub fn write(path: &str, text: &str) -> Result<(), i64> {
         ["drivers", d, "ultar_enabled"] => super::set_driver_enabled(d, super::flag(text)?),
         ["drivers", "intel-display", "ultar_start"] => {
             crate::drivers::intel_display::guard::choose(text).map_err(|_| -EINVAL)
+        }
+        ["drivers", "intel-display", "ultar_gpu"] => {
+            crate::drivers::intel_display::gt_start::choose(text).map_err(|_| -EINVAL)
         }
         ["devices", n, "enable"] => super::set_device_enabled(n, super::flag(text)?),
         ["drivers", ..] | ["devices", ..] => Err(-EINVAL),

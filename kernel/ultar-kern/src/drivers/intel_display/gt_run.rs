@@ -154,6 +154,9 @@ fn load(dev: &mut Device, mem: &mut Memory) -> Result<(Ct, Words, String), Strin
     if status.load() != guc::Load::Ready {
         return Err(format!("GuC not ready: {status}"));
     }
+    // what the render node answers from (the self-test fetched it in its own loads)
+    gt::hwconfig_table(dev, &mut mem.bufs).map_err(|e| format!("hardware config table: {e}"))?;
+    *super::gt_uapi::SUBMISSION.lock() = Some(img.submission);
     let mut channel = None;
     gt::ctb_request(dev, &mut mem.bufs, &mut channel).map_err(|e| format!("CTB: {e}"))?;
     let (ct, words) = channel.ok_or("no command buffers")?;
@@ -227,9 +230,8 @@ pub fn compute_probe(dev: &mut Device) -> Result<String, String> {
     rt.with_env(dev, |env| gt_job::compute_probe(env, id))
 }
 
-/// Takes the GT out of operation (GuC in reset, memory given back). No caller yet: it belongs
-/// to shutdown and suspend, which the GT does not take part in so far.
-#[allow(dead_code)]
+/// Takes the GT out of operation (GuC in reset, memory given back): after a start whose render
+/// node could not be published (`gt_start.rs`); shutdown and suspend do not call it yet.
 pub fn stop(dev: &mut Device) {
     if let Some(rt) = RUNTIME.lock().take() {
         rt.shut_down(dev);
