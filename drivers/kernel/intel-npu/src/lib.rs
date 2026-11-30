@@ -36,8 +36,15 @@ extern crate alloc;
 
 pub mod error;
 pub mod fw;
+pub mod bootparams;
+pub mod device;
 pub mod hw;
+pub mod ipc;
+pub mod job;
+pub mod layout;
 pub mod ident;
+pub mod mem;
+pub mod mmu;
 pub mod optin;
 pub mod pll;
 pub mod power;

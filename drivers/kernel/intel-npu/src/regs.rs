@@ -123,3 +123,116 @@ pub const VPU_IDLE_GEN_EN: u32 = 1 << 0;
 pub const AON_DPU_ACTIVE: Reg = Reg::ip(0x3_0204);
 /// Active.
 pub const DPU_ACTIVE: u32 = 1 << 0;
+
+// --- buttress (BAR4), read for the boot parameters ---
+
+/// Where the power unit's telemetry window lies (passed on to the firmware).
+pub const TELEMETRY_OFFSET: Reg = Reg::b(0x80);
+/// Size of the telemetry window.
+pub const TELEMETRY_SIZE: Reg = Reg::b(0x84);
+/// Telemetry switched on.
+pub const TELEMETRY_ENABLE: Reg = Reg::b(0x88);
+
+// --- IP block (BAR0): host interface of the NPU's MMU, processor start, IPC, doorbells ---
+
+/// Overrides of the MMU's page table walker (snooping).
+pub const TCU_PTW_OVERRIDES: Reg = Reg::ip(0x36_0000);
+/// Override the no-snoop attribute.
+pub const PTW_NOSNOOP_OVERRIDE_EN: u32 = 1 << 3;
+/// Writes of the walker do not snoop.
+pub const PTW_AW_NOSNOOP: u32 = 1 << 4;
+/// Reads of the walker do not snoop.
+pub const PTW_AR_NOSNOOP: u32 = 1 << 5;
+/// Which translation units pass a substream id (context) to the MMU.
+pub const TBU_MMUSSIDV: Reg = Reg::ip(0x36_0004);
+/// Units 0 and 2, reads and writes (the processor and the DMA engines).
+pub const TBU_SSID_VALID: u32 = 0b11_0011;
+/// Reset and run vector of the NPU's processor.
+pub const LEON_RT_VEC: Reg = Reg::ip(0x0601_0040);
+/// Leave reset and run.
+pub const RT_VEC_RSTRUN0: u32 = 1 << 0;
+/// Resume pulse.
+pub const RT_VEC_RESUME0: u32 = 1 << 1;
+/// Reset vector (cleared: start at the loading address).
+pub const RT_VEC_RSTVEC: u32 = genmask(31, 4);
+/// Where the processor starts (entry point >> 9) and "done".
+pub const LOADING_ADDRESS_LO: Reg = Reg::ip(0x4_1040);
+/// The address is written.
+pub const LOADING_DONE: u32 = 1 << 0;
+/// Firewall interrupt enable of the host subsystem.
+pub const FW_SOC_IRQ_EN: Reg = Reg::ip(0x170);
+/// Interrupt status (64 bit: two registers).
+pub const ICB_STATUS_0: Reg = Reg::ip(0x1_0210);
+/// Second half of the interrupt status.
+pub const ICB_STATUS_1: Reg = Reg::ip(0x1_0214);
+/// Interrupt clear.
+pub const ICB_CLEAR_0: Reg = Reg::ip(0x1_0220);
+/// Interrupt clear, second half.
+pub const ICB_CLEAR_1: Reg = Reg::ip(0x1_0224);
+/// Interrupt enable (64 bit).
+pub const ICB_ENABLE_0: Reg = Reg::ip(0x1_0240);
+/// Host IPC FIFO has entries.
+pub const ICB_HOST_IPC_FIFO: u32 = 1 << 4;
+/// MMU interrupt lines 0..2.
+pub const ICB_MMU_IRQS: u32 = 0b111 << 5;
+/// Host side of the IPC FIFO: next address (reading pops it).
+pub const HOST_IPC_FIFO_ATM: Reg = Reg::ip(0x2_00f4);
+/// Host side of the IPC FIFO: fill level.
+pub const HOST_IPC_FIFO_STAT: Reg = Reg::ip(0x2_00fc);
+/// Number of entries.
+pub const IPC_FIFO_FILL_LEVEL: u32 = genmask(23, 16);
+/// The NPU's side of the IPC FIFO: the driver writes a message address here.
+pub const CPU_IPC_FIFO: Reg = Reg::ip(0x0602_00f0);
+/// Watchdog of the NPU's processor: value.
+pub const TIM_WATCHDOG: Reg = Reg::ip(0x0602_009c);
+/// Watchdog enable.
+pub const TIM_WDOG_EN: Reg = Reg::ip(0x0602_00a4);
+/// Write unlock for the timer block.
+pub const TIM_SAFE: Reg = Reg::ip(0x0602_00a8);
+/// The unlock value.
+pub const TIM_SAFE_ENABLE: u32 = 0xf1d0_dead;
+/// Free running counter of the NPU (low half; for logs).
+pub const TIM_PERF_FREE_CNT: Reg = Reg::ip(0x0602_9000);
+/// Doorbell 0; doorbell `n` is `n * DOORBELL_STRIDE` further.
+pub const DOORBELL_0: Reg = Reg::ip(0x0630_0000);
+/// Distance between doorbells.
+pub const DOORBELL_STRIDE: u32 = 0x1000;
+/// Ring.
+pub const DOORBELL_SET: u32 = 1 << 0;
+
+// --- the NPU's MMU (an SMMUv3 inside the IP block) ---
+
+/// Identification 0.
+pub const MMU_IDR0: Reg = Reg::ip(0x20_0000);
+/// Control 0 (enables).
+pub const MMU_CR0: Reg = Reg::ip(0x20_0020);
+/// Control 0 as taken over.
+pub const MMU_CR0ACK: Reg = Reg::ip(0x20_0024);
+/// Control 1 (cacheability of tables and queues).
+pub const MMU_CR1: Reg = Reg::ip(0x20_0028);
+/// Interrupt control.
+pub const MMU_IRQ_CTRL: Reg = Reg::ip(0x20_0050);
+/// Interrupt control as taken over.
+pub const MMU_IRQ_CTRLACK: Reg = Reg::ip(0x20_0054);
+/// Global errors.
+pub const MMU_GERROR: Reg = Reg::ip(0x20_0060);
+/// Stream table base (64 bit).
+pub const MMU_STRTAB_BASE: Reg = Reg::ip(0x20_0080);
+/// Stream table configuration.
+pub const MMU_STRTAB_BASE_CFG: Reg = Reg::ip(0x20_0088);
+/// Command queue base (64 bit).
+pub const MMU_CMDQ_BASE: Reg = Reg::ip(0x20_0090);
+/// Command queue producer.
+pub const MMU_CMDQ_PROD: Reg = Reg::ip(0x20_0098);
+/// Command queue consumer.
+pub const MMU_CMDQ_CONS: Reg = Reg::ip(0x20_009c);
+/// Consumer index with wrap bit.
+pub const MMU_CMDQ_CONS_VAL: u32 = genmask(23, 0);
+/// Command error.
+pub const MMU_CMDQ_CONS_ERR: u32 = genmask(30, 24);
+/// Event queue base (64 bit).
+pub const MMU_EVTQ_BASE: Reg = Reg::ip(0x20_00a0);
+/// Event queue producer (secure page).
+pub const MMU_EVTQ_PROD_SEC: Reg = Reg::ip(0x21_00a8);
+/// Event queue consumer (secure page).
+pub const MMU_EVTQ_CONS_SEC: Reg = Reg::ip(0x21_00ac);

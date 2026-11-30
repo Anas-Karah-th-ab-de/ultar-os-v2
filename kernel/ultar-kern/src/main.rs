@@ -124,10 +124,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     if let Some(k) = unsafe { efi::datei_lesen(image, st, drivers::nvidia_display::FILE_PATH, &mut schalter) } {
         drivers::nvidia_display::opt_in_file(&schalter[..k]);
     }
-    // SAFETY: firmware image, system table and file buffer remain valid in the boot phase.
-    if let Some(k) = unsafe { efi::datei_lesen(image, st, ultar_intel_npu::optin::FILE_PATH, &mut schalter) } {
-        drivers::intel_npu::opt_in_file(&schalter[..k]);
-    }
+    // SAFETY: firmware phase; `image`/`st` are what the firmware passed.
+    unsafe { drivers::intel_npu::firmware_phase(image, st) };
     // remote hardware test: its flag as the firmware reads it (the test works without Ultar's disk drivers)
     let mut fern = [0u8; 64];
     // SAFETY: firmware image, system table and file buffer remain valid in the boot phase.

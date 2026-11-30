@@ -55,6 +55,8 @@ pub struct Model {
     pub global: Range,
     /// Buffers of user contexts.
     pub user: Range,
+    /// Images and data of the SHAVE inference processors.
+    pub shave: Range,
 }
 
 const NPU_3720: Model = Model {
@@ -65,6 +67,7 @@ const NPU_3720: Model = Model {
     runtime: Range::new(0x8480_0000, 64 << 20),
     global: Range::new(0x9000_0000, 256 << 20),
     user: Range::new(0xa000_0000, 511 << 20),
+    shave: Range::new(0x1_8000_0000, 2 << 30),
 };
 
 /// The model for a PCI device id. Later generations (Lunar Lake and newer) have another buttress
