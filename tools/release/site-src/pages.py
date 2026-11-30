@@ -253,7 +253,7 @@ STATUS_NOW = {
     ],
     "no": [
         L("الاتصال بشبكات Wi-Fi (برنامج البطاقة يعمل بالفعل)", "Connecting to Wi-Fi networks (the card's firmware already runs)", "Verbinden mit WLAN-Netzen (die Firmware der Karte läuft bereits)"),
-        L("تسريع الرسوميات ووحدة NPU، وفصل الشاشة الثانية أثناء التشغيل دون تجمّد", "Graphics acceleration and the NPU, and pulling the second screen while running without a freeze", "Grafikbeschleunigung und NPU sowie Abziehen des zweiten Bildschirms im Betrieb ohne Einfrieren"),
+        L("تسريع الرسوميات ووحدة NPU", "Graphics acceleration and the NPU", "Grafikbeschleunigung und NPU"),
         L("فتح القرص بشريحة الجهاز (TPM)", "Unlocking the disk with the device chip (TPM)", "Entsperren der Platte mit dem Gerätechip (TPM)"),
         L("التحكم الصوتي «Hey KM»", "Voice control “Hey KM”", "Sprachsteuerung „Hey KM“"),
         L("نسخة الهاتف على هاتف حقيقي، ونواة Ultar لمعالجات ARM64", "The phone version on a real phone, and the Ultar kernel for ARM64", "Die Handy-Version auf einem echten Handy und der Ultar-Kern für ARM64"),
