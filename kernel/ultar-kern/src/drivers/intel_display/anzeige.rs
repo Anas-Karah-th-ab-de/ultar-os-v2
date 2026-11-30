@@ -29,9 +29,12 @@ impl Anzeige for IntelAnzeige {
         v
     }
 
+    // the report paths do not wait for a mode set (that can take a second): empty while one runs
     fn modi_hz(&self) -> Vec<(u32, u32, u32)> {
-        let g = DEVICE.lock();
-        let modes = g.as_ref().map(|d| d.sink.modes.clone()).unwrap_or_default();
+        let modes = DEVICE
+            .try_lock()
+            .and_then(|g| g.as_ref().map(|d| d.sink.modes.clone()))
+            .unwrap_or_default();
         modelist::entries(&modes)
             .iter()
             .map(|e| (e.width, e.height, e.refresh_mhz))
@@ -58,14 +61,16 @@ impl Anzeige for IntelAnzeige {
     }
 
     fn rate(&self) -> u32 {
-        let g = DEVICE.lock();
+        let Some(g) = DEVICE.try_lock() else {
+            return 0;
+        };
         g.as_ref()
             .and_then(|d| d.pipes.iter().find(|r| r.active))
             .map_or(0, |r| r.timing.refresh_mhz())
     }
 
     fn edid(&self) -> Option<Vec<u8>> {
-        DEVICE.lock().as_ref()?.sink.edid.clone()
+        DEVICE.try_lock()?.as_ref()?.sink.edid.clone()
     }
 }
 

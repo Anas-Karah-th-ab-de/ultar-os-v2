@@ -23,10 +23,10 @@ pub mod gt_exec;
 pub mod gt_hang;
 pub mod gt_irq;
 pub mod gt_job;
+pub mod gt_mem;
 pub mod gt_run;
 pub mod gt_slpc;
 pub mod gt_uapi;
-pub mod gt_mem;
 pub mod guard;
 pub mod mmio;
 pub mod opregion;
@@ -64,10 +64,7 @@ pub fn take_boot_option(options: &mut [u16], n: usize) -> usize {
 
 /// Not driven this start: identification and readout only (no PCI command, no register write).
 fn read_only(d: &PciDev, plat: Platform, bar0: u64, size: u64, why: optin::Why) -> String {
-    let how = format!(
-        "{}; console: anzeige treiber=auto|on|off",
-        why.text()
-    );
+    let how = format!("{}; console: anzeige treiber=auto|on|off", why.text());
     if d.r32(0x04) & 0x2 == 0 {
         return format!(
             "{} display {}: not driven, memory decoding off ({how})",

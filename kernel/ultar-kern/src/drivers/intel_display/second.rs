@@ -132,7 +132,10 @@ pub fn search() -> String {
         return String::from("no Intel display device");
     };
     match light_free(dev) {
-        Ok(Some(s)) => format!("pipe {} port {} {}x{}", s.pipe, s.port, s.fb.width, s.fb.height),
+        Ok(Some(s)) => format!(
+            "pipe {} port {} {}x{}",
+            s.pipe, s.port, s.fb.width, s.fb.height
+        ),
         Ok(None) if dev.second.is_some() => String::from("a second monitor runs already"),
         Ok(None) => String::from("no further monitor answers"),
         Err(e) => e,
@@ -156,7 +159,10 @@ pub fn switch(w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String> {
         .copied()
         .find(|o| o.port == s.port)
         .ok_or("output gone")?;
-    let caps = dev.probe(o).caps.ok_or("the monitor does not answer on AUX")?;
+    let caps = dev
+        .probe(o)
+        .caps
+        .ok_or("the monitor does not answer on AUX")?;
     let fb = light(dev, s.pipe, o, t, caps)?;
     if let Some(sec) = dev.second.as_mut() {
         sec.fb = fb;
