@@ -1,0 +1,144 @@
+//! Ultar-Kern – Treiber „gen-iwl“ (Treiber-Werkstatt), Stufe W1a: Intel-WLAN erkennen.
+//! Geräte: Intel Wi-Fi 6E/7 (AX210 8086:2725, BE200 8086:272b, BE201/BE202 u. a.).
+//! Unterlage: keine offene Norm – die Firmware-Schnittstelle ist nur aus dem offenen Linux-Treiber
+//! `iwlwifi` als Beschreibung bekannt; hier eigener Code, die Hersteller-Firmware wird nur geladen.
+//!
+//! Stufe W1a (dieser Stand): Gerät einschalten (Speicher-Dekodierung), Kennungen lesen (CSR_HW_REV,
+//! CSR_HW_RF_ID), die passende Firmware unter `/lib/firmware` finden und ihr TLV-Format auswerten
+//! (Fassung, Abschnitte, IML, Fähigkeiten) – `/proc/ultar/wlan`. Es wird nichts in das Gerät geschrieben
+//! außer dem PCI-Befehlsregister; kein DMA. Der Treiber bindet nicht (Fehlertext nennt die Stufe), damit
+//! das Gerät ehrlich als „ohne Treiber“ geführt bleibt, bis W1b (Firmware laden, ALIVE) läuft.
+
+use crate::driver::{Driver, Result};
+use crate::pci::PciDev;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use spin::Mutex;
+
+pub struct Drv;
+pub static DRV: Drv = Drv;
+
+/// Intel-WLAN der Familien 22000/AX210/BZ, die dieser Treiber kennt: Kennung, Name, Firmware-Vorsilbe.
+const KNOWN: &[(u16, &str, &str)] = &[
+    (0x272b, "Wi-Fi 7 BE200", "iwlwifi-gl-"),
+    (0x2725, "Wi-Fi 6E AX210", "iwlwifi-ty-a0-gf-a0-"),
+    (0x2723, "Wi-Fi 6 AX200", "iwlwifi-cc-a0-"),
+    (0x7af0, "Wi-Fi 6E AX211 (CNVi)", "iwlwifi-so-a0-gf-a0-"),
+    (0x51f0, "Wi-Fi 6E AX211 (CNVi)", "iwlwifi-so-a0-gf-a0-"),
+    (0x7e40, "Wi-Fi 7 BE201 (CNVi)", "iwlwifi-ma-b0-fm-c0-"),
+    (0xa840, "Wi-Fi 7 BE201 (CNVi)", "iwlwifi-bz-b0-fm-c0-"),
+];
+
+// CSR-Register (Offsets ab BAR0)
+const CSR_HW_IF_CONFIG: u64 = 0x000;
+const CSR_GP_CNTRL: u64 = 0x024;
+const CSR_HW_REV: u64 = 0x028;
+const CSR_HW_RF_ID: u64 = 0x09c;
+
+/// Was die Erkennung gefunden hat.
+#[derive(Clone)]
+struct Found {
+    pci: String,
+    name: &'static str,
+    prefix: &'static str,
+    hw_rev: u32,
+    rf_id: u32,
+    gp_cntrl: u32,
+    if_config: u32,
+}
+
+static FOUND: Mutex<Vec<Found>> = Mutex::new(Vec::new());
+
+impl Driver for Drv {
+    fn name(&self) -> &'static str {
+        "gen-iwl"
+    }
+    fn origin(&self) -> &'static str {
+        "werkstatt"
+    }
+    fn matches(&self, d: &PciDev) -> bool {
+        d.vendor == 0x8086 && d.class == 0x02 && KNOWN.iter().any(|k| k.0 == d.device)
+    }
+    fn probe(&self, d: &PciDev) -> Result<()> {
+        let bar = d.bars[0].filter(|b| !b.io).ok_or("BAR0 fehlt")?;
+        let (_, name, prefix) = *KNOWN.iter().find(|k| k.0 == d.device).ok_or("unbekannt")?;
+        d.enable();
+        let r = |o: u64| {
+            // SAFETY: BAR0 is identity-mapped uncached by the PCI scan; the CSR window starts at 0 and
+            // every offset read here (< 0x100) lies in it. Reads have no side effects on these registers.
+            unsafe { core::ptr::read_volatile((bar.addr + o) as *const u32) }
+        };
+        let f = Found {
+            pci: d.id(),
+            name,
+            prefix,
+            hw_rev: r(CSR_HW_REV),
+            rf_id: r(CSR_HW_RF_ID),
+            gp_cntrl: r(CSR_GP_CNTRL),
+            if_config: r(CSR_HW_IF_CONFIG),
+        };
+        crate::kprintln!(
+            "[wlan] {} {name}: HW_REV {:#010x} RF_ID {:#010x} GP_CNTRL {:#010x}",
+            d.id(),
+            f.hw_rev,
+            f.rf_id,
+            f.gp_cntrl
+        );
+        FOUND.lock().push(f);
+        Err(String::from(
+            "WLAN Stufe W1a: erkannt (Kennungen, Firmware in /proc/ultar/wlan); Firmware-Ladung (W1b) folgt",
+        ))
+    }
+}
+
+/// `/proc/ultar/wlan`: erkannte Geräte, ihre Kennungen und die Auswertung der Firmware-Datei.
+pub fn text() -> String {
+    let found = FOUND.lock().clone();
+    if found.is_empty() {
+        return String::from("none\n");
+    }
+    let mut t = String::new();
+    for f in &found {
+        t += &format!(
+            "device {} {}\nhw_rev {:#010x} type={:#05x} step={}\nrf_id {:#010x} type={:#05x}\ngp_cntrl {:#010x}\nif_config {:#010x}\n",
+            f.pci,
+            f.name,
+            f.hw_rev,
+            (f.hw_rev >> 4) & 0xfff,
+            f.hw_rev & 0xf,
+            f.rf_id,
+            (f.rf_id >> 12) & 0xfff,
+            f.gp_cntrl,
+            f.if_config
+        );
+        match firmware(f.prefix) {
+            None => t += &format!("firmware none {}*.ucode\n", f.prefix),
+            Some((path, data)) => {
+                t += &format!("firmware {path} bytes={}\n", data.len());
+                t += &crate::drivers::iwl_fw::describe(&data);
+            }
+        }
+        let pnvm = list_firmware(f.prefix, ".pnvm");
+        t += &format!("pnvm {}\n", if pnvm.is_empty() { String::from("none") } else { pnvm.join(" ") });
+    }
+    t
+}
+
+/// Namen unter `/lib/firmware`, die mit `prefix` beginnen und auf `suffix` enden.
+fn list_firmware(prefix: &str, suffix: &str) -> Vec<String> {
+    let Some(crate::fs::Node::Dir(v)) = crate::fs::open("/lib/firmware") else {
+        return Vec::new();
+    };
+    let mut n: Vec<String> = v.into_iter().map(|e| e.name).filter(|n| n.starts_with(prefix) && n.ends_with(suffix)).collect();
+    n.sort();
+    n
+}
+
+/// Die neueste passende `.ucode` (höchste API-Nummer im Namen) und ihr Inhalt.
+fn firmware(prefix: &str) -> Option<(String, alloc::sync::Arc<Vec<u8>>)> {
+    let api = |n: &String| n.rsplit('-').next().and_then(|x| x.trim_end_matches(".ucode").parse::<u32>().ok()).unwrap_or(0);
+    let best = list_firmware(prefix, ".ucode").into_iter().max_by_key(api)?;
+    let path = format!("/lib/firmware/{best}");
+    crate::fs::read_all(&path).map(|d| (path, d))
+}

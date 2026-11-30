@@ -18,6 +18,8 @@ pub mod gen_ahci;
 pub mod gen_sdhci;
 pub mod gen_bochs_vga;
 pub mod gen_hda;
+pub mod gen_iwl;
+pub mod iwl_fw;
 pub mod gen_intel_eth;
 pub mod gen_ixgbe;
 pub mod gen_smbus;
@@ -41,6 +43,7 @@ pub static ALL: &[&dyn Driver] = &[
     &gen_sdhci::DRV,
     &gen_bochs_vga::DRV,
     &gen_hda::DRV,
+    &gen_iwl::DRV,
     &gen_intel_eth::DRV,
     &gen_ixgbe::DRV,
     &gen_smbus::DRV,

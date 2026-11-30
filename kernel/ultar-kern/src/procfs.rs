@@ -43,7 +43,7 @@ pub fn open(path: &str) -> Option<Node> {
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "geraet", "anzeige", "protokoll", "gruppen", "boot_slot", "gpu_busy_ns", "zeitplan"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
+            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "geraet", "anzeige", "protokoll", "gruppen", "boot_slot", "gpu_busy_ns", "zeitplan", "wlan"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
             "verbund" => file(crate::verbund::text()),
             "geraet" => file(crate::geraet::text()),
             "anzeige" => file(crate::grafik::text()),
@@ -52,6 +52,7 @@ pub fn open(path: &str) -> Option<Node> {
             "gruppen" => file(crate::groups::files::table()),
             // the start as a timeline: kernel stages and the first program starts (ms since the kernel started)
             "zeitplan" => file(crate::kernspeed::timeline_text()),
+            "wlan" => file(crate::drivers::gen_iwl::text()),
             "sicherheit" => file(crate::sicherheit_text()),
             // A/B start: the running slot (a, b, or - without the A/B loader)
             "boot_slot" => file(crate::bootslot::proc_text()),
