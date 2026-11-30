@@ -6,16 +6,44 @@ Patch: `CHANGES.patch` against `ce287d2`; KMS glue: `KMS-GLUE.patch` (apply afte
 
 ## 0. Open points
 
-0. **Opt-in (review round 1, I-3):** the driver writes to the hardware only on machines that opted in – boot option
-   `ultar.intel_display=on` (taken out of the UEFI load options before the A/B chain parses them; the A/B loader does
-   not forward it), the file `\ultar\intel-display` with `on` on the start partition, or the device id in
-   `optin::ALLOWLIST` (**empty**). Without opt-in the probe only reads (no PCI command write, no register write: plat
-   + readout), reports `not driven, read only (…)`, does not bind, and the console stays on the GOP framebuffer.
-   The VFIO test writes the opt-in file into its boot medium. Plan: add `0x7d51` to the allowlist after the
-   recorded bare-metal boot of the Beelink with the opt-in; T1 (`0x9bc4`) likewise after its own boot.
-   **A hardware re-run is needed for the round-1 changes** (opt-in path, scratch page, switch with rollback,
-   readout/takeover rework): `igpu-run.sh` (with opt-in, expects `ALLES OK`) and `OPTIN=0 igpu-run.sh` (expects
-   `READ-ONLY OK`).
+0. **On by default with a start guard (P2, 30.11.2026; replaces the opt-in of review round 1, I-3).** Rules:
+   `drivers/kernel/intel-display/src/optin.rs` (tested), kernel side `intel_display/guard.rs`. The file
+   `\ultar\intel-display` on the start partition holds one word: `auto` or nothing (default), `on` (always, no
+   guard), `off` (never), `trying`/`failed` (written by the kernel). Firmware phase: with `auto` the kernel writes
+   `trying` (UEFI file protocol, `efi::datei_schreiben`) and drives the hardware; after the start partition is
+   mounted it writes `auto` back when the pipe it took over still counts frames (`failed` when it stands still).
+   A start that did not get there (hang, TCO reset, power cut) leaves `trying`: the next start writes `failed` and
+   only reads – console and desktop stay on the GOP framebuffer until the person sets `auto` again (console
+   `anzeige treiber=auto|on|off`, or `/sys/bus/pci/drivers/intel-display/ultar_start` with right `load_driver`: read
+   gives the word in the file, write takes `auto`, `on`, `off`). A resolution switch is guarded the same way (`trying` around the mode set).
+   Boot options `ultar.intel_display=on|off` win for one start (taken out before the A/B chain parses the load
+   options). If `trying` cannot be written (read-only medium, no `\ultar` folder) only ids in `optin::ALLOWLIST`
+   are driven: `0x7d51` (Beelink, takeover recorded 29./30.11.2026). Report: `/proc/ultar/anzeige`
+   `intel-display-start=…`.
+0a. **Modes from the settings (P2):** `/proc/ultar/anzeige` lists the EDID modes with refresh rate
+   (`modi=1920x1080@60000 …`, preferred first, look-alikes within 0.5 Hz dropped: `modelist.rs`) and the EDID
+   (`edid=<hex>`). `FBIOPUT_VSCREENINFO` on `/dev/fb0` switches the mode also while the compositor owns the screen
+   (Ultar extension: refresh in mHz in `reserved[0]`, word 36; 0 = preferred of that size); refused while a program
+   has the framebuffer mmapped (`memfd::fb_mapped`). HAL `fbdev.rs` lists these modes and the EDID
+   (`fbinfo.rs`) and switches with that ioctl, so settings → displayd → compositor → kernel works as on KMS
+   (including the 15 s "Keep?" of displayd).
+0b. **Second monitor (P2):** at probe the first further DP output whose monitor answers on AUX is lit on a free pipe
+   at its preferred EDID mode with its own buffer (`second.rs`) and offered as `/dev/fb1` (`zweiter-modi=`,
+   `zweiter-edid=` in the report); the compositor opens all framebuffers (`hal-gfx fbmulti.rs`) and treats it as a
+   second output (extend/mirror/main display as with KMS). Later plugged monitors: console `anzeige zweiter`
+   (no run-time hot-plug poll yet, the compositor sees `fb1` only when it starts after it). The display clock is
+   not raised while a pipe runs: a second mode needing more CDCLK is refused and reported. HDMI (TC3 of the
+   Beelink) is not driven. **Not run on hardware yet** (no second monitor at server3 on 30.11.).
+0c. **Hardware P2 (Beelink bare metal, 30.11.2026, kernel 4bac7e46):** guard `auto` → `trying` written in the
+   firmware phase, `auto` back after mount (`intel-display-start=auto, …, guard armed`); `off` → `not driven, read only`,
+   desktop on the GOP framebuffer; `fbmode` (hal-gfx example) and settings
+   (`usettings set display.vsc-eb3a.refresh_rate 144` → displayd → compositor → `FBIOPUT`): 60 → 144 → 120 → 100 → 60 Hz,
+   counted frames per second 60/144/120/100 (`intel-display-pipes=` in the report), no FIFO underrun, picture on
+   the monitor (webcam), HBR x4 for 100–144 Hz, RBR x4 for 60 Hz; displayd took the unconfirmed change back after
+   15 s. A refresh-only switch keeps the surface on the screen (first try with a new black buffer stayed black
+   until the program repainted). The monitor's identity reaches the settings (`vsc-eb3a`, from the EDID).
+   Not run: the `trying` → `failed` path on the machine (unit-tested), second monitor (none attached),
+   resolution change (the monitor offers only 1920x1080 timings).
 1. Hardware (Beelink, VFIO): run 6 (ccf369d) **INTELTEST: ALLES OK from a cold display core** – cold because i915
    turns the display core off when it is unbound (INTELTEST printed wells `0x0`, CDCLK off); there is **no** FLR when
    QEMU opens the device (`reset_method` cleared, §5), the only FLR is in the trap before i915 is bound again – core init, DP mode set TC4 1080p60 RBR x4 on the VX3218, vblank 60.018 Hz (CPU) / 59.999 Hz
@@ -25,8 +53,8 @@ Patch: `CHANGES.patch` against `ce287d2`; KMS glue: `KMS-GLUE.patch` (apply afte
    wedged GT; named units via STOP_UNITS restarted). Stability runs 7–8 on ccf369d: both ALLES OK with identical CRCs (3/3 green from cold).
    Raw logs of runs 6–8 (serial INTELTEST lines, register snapshots, i915 rebind): on the Beelink in
    `/root/ultar-test/igpu.log` (run 6), `igpu-s1.log` (run 7), `igpu-s2.log` (run 8); attached by the coordinator.
-2. Never run: takeover of a pipe the **UEFI GOP** left running (bare metal only; unit-tested against the Linux dump),
-   T1 (display 9), two monitors at once, HDMI/DP-alt/TBT outputs, resolution switch through `anzeige` (now with
+2. Takeover of the pipe the **UEFI GOP** left running: done on the Beelink bare metal 29./30.11.2026 (pipe 0 → TC4
+   1920x1080, GGTT window around the GOP surface above the 256 MiB aperture). Never run: T1 (display 9), two monitors at once, HDMI/DP-alt/TBT outputs, resolution switch through `anzeige` (now with
    rollback, simulated: `failed_switch_restores_the_old_mode`, `refused_switch_touches_nothing`), the link-training
    fallback on real hardware (simulated: `failed_first_attempt_comes_up_on_the_fallback_link`).
 3. Not implemented: HDMI and eDP outputs, ports A/B (C10 PHY), MST/DSC/FEC/UHBR, CDCLK change while another pipe

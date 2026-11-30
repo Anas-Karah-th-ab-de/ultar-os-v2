@@ -52,7 +52,8 @@ impl std::fmt::Debug for HalBackend {
     }
 }
 
-/// DRM/KMS first; on an Exynos phone DECON (plain fbdev shows nothing there); else the framebuffer.
+/// DRM/KMS first; on an Exynos phone DECON (plain fbdev shows nothing there); else the
+/// framebuffers (`fb0`, and `fb1` … for further monitors of the Ultar kernel).
 fn auto_display() -> Result<Box<dyn Display>, GfxError> {
     if let Ok(kms) = Kms::open(None) {
         return Ok(Box::new(kms));
@@ -62,7 +63,7 @@ fn auto_display() -> Result<Box<dyn Display>, GfxError> {
             return Ok(Box::new(d));
         }
     }
-    Ok(Box::new(FbDev::open(None)?))
+    ultar_hal_gfx::fbmulti::open_all()
 }
 
 impl HalBackend {

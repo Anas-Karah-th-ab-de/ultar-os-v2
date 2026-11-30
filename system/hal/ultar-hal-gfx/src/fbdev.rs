@@ -22,6 +22,11 @@ pub const DEFAULT_PATH: &str = "/dev/fb0";
 const FBIOGET_VSCREENINFO: rustix::ioctl::Opcode = 0x4600;
 /// `FBIOGET_FSCREENINFO`.
 const FBIOGET_FSCREENINFO: rustix::ioctl::Opcode = 0x4602;
+/// `FBIOPUT_VSCREENINFO`.
+const FBIOPUT_VSCREENINFO: rustix::ioctl::Opcode = 0x4601;
+/// Word of `fb_var_screeninfo` (`reserved[0]`) in which the Ultar kernel takes and reports the
+/// refresh rate in mHz (Linux leaves it 0).
+pub const REFRESH_WORD: usize = 36;
 /// Refresh rate reported for a framebuffer without timing information.
 const ASSUMED_REFRESH_HZ: u32 = 60;
 
@@ -68,12 +73,91 @@ impl FbGeometry {
     }
 }
 
-/// A framebuffer display (always one output, id 0).
+/// A framebuffer display (always one output, id 0). On the Ultar kernel it also lists the
+/// monitor's modes and switches between them (`FBIOPUT_VSCREENINFO`, see [`crate::fbinfo`]).
 #[derive(Debug)]
 pub struct FbDev {
     file: File,
-    geometry: FbGeometry,
+    /// Screen number (`fbN`), for the kernel's report.
+    index: u8,
+    state: Mutex<FbState>,
     scratch: Mutex<Vec<u8>>,
+}
+
+/// What changes with a mode switch.
+#[derive(Clone, Copy, Debug)]
+struct FbState {
+    geometry: FbGeometry,
+    /// Refresh rate in mHz (0: not known).
+    refresh_mhz: u32,
+}
+
+/// The screen number of a device path (`/dev/fb1` = 1; 0 when there is none).
+fn index_of(path: &Path) -> u8 {
+    path.to_str()
+        .and_then(|p| p.strip_prefix("/dev/fb"))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0)
+}
+
+/// `line_length` from `fb_fix_screeninfo`: it follows `smem_start` (an unsigned long) and five
+/// 32/16-bit fields: offset 48 on 64-bit targets, 44 on 32-bit ones.
+fn line_length(fix: &[u8; 80]) -> u32 {
+    let at = if cfg!(target_pointer_width = "64") {
+        48
+    } else {
+        44
+    };
+    u32::from_ne_bytes([fix[at], fix[at + 1], fix[at + 2], fix[at + 3]])
+}
+
+/// The variable screen information.
+fn get_var(file: &File) -> Result<[u32; 40], GfxError> {
+    let mut var = [0u32; 40];
+    // SAFETY: FBIOGET_VSCREENINFO writes a `struct fb_var_screeninfo`
+    // (160 bytes = 40 u32) into the pointer of the `Updater`.
+    unsafe {
+        rustix::ioctl::ioctl(
+            file,
+            rustix::ioctl::Updater::<FBIOGET_VSCREENINFO, [u32; 40]>::new(&mut var),
+        )
+    }?;
+    Ok(var)
+}
+
+/// Geometry and refresh rate as the kernel reports them now.
+fn read_state(file: &File) -> Result<FbState, GfxError> {
+    let var = get_var(file)?;
+    let mut fix = [0u8; 80];
+    // SAFETY: FBIOGET_FSCREENINFO writes a `struct fb_fix_screeninfo`
+    // (80 bytes on 64-bit targets) into the pointer of the `Updater`.
+    unsafe {
+        rustix::ioctl::ioctl(
+            file,
+            rustix::ioctl::Updater::<FBIOGET_FSCREENINFO, [u8; 80]>::new(&mut fix),
+        )
+    }?;
+    Ok(FbState {
+        geometry: FbGeometry::from_screeninfo(&var, line_length(&fix))?,
+        refresh_mhz: var[REFRESH_WORD],
+    })
+}
+
+/// The `fb_var_screeninfo` asking for `mode`, from the current one `var`.
+pub fn var_for(mut var: [u32; 40], mode: DisplayMode) -> [u32; 40] {
+    var[0] = mode.size.width;
+    var[1] = mode.size.height;
+    var[2] = mode.size.width;
+    var[3] = mode.size.height;
+    var[4] = 0;
+    var[5] = 0;
+    var[REFRESH_WORD] = mode.refresh_millihertz;
+    var
+}
+
+/// Whether `mode` is the one running (`now`, refresh `now_mhz`; 0 = not known).
+fn is_running(mode: DisplayMode, now: Size, now_mhz: u32) -> bool {
+    mode.size == now && (now_mhz == 0 || mode.refresh_millihertz.abs_diff(now_mhz) < 50)
 }
 
 impl FbDev {
@@ -88,51 +172,37 @@ impl FbDev {
                 std::io::ErrorKind::NotFound => GfxError::NoDevice,
                 _ => GfxError::from(e),
             })?;
-        let mut var = [0u32; 40];
-        let mut fix = [0u8; 80];
-        // SAFETY: FBIOGET_VSCREENINFO writes a `struct fb_var_screeninfo`
-        // (160 bytes = 40 u32) into the pointer of the `Updater`.
-        unsafe {
-            rustix::ioctl::ioctl(
-                &file,
-                rustix::ioctl::Updater::<FBIOGET_VSCREENINFO, [u32; 40]>::new(&mut var),
-            )
-        }?;
-        // SAFETY: FBIOGET_FSCREENINFO writes a `struct fb_fix_screeninfo`
-        // (80 bytes on 64-bit targets) into the pointer of the `Updater`.
-        unsafe {
-            rustix::ioctl::ioctl(
-                &file,
-                rustix::ioctl::Updater::<FBIOGET_FSCREENINFO, [u8; 80]>::new(&mut fix),
-            )
-        }?;
-        // `line_length` follows `smem_start` (an unsigned long) and five
-        // 32/16-bit fields: offset 48 on 64-bit targets, 44 on 32-bit ones.
-        let at = if cfg!(target_pointer_width = "64") {
-            48
-        } else {
-            44
-        };
-        let line_length = u32::from_ne_bytes([fix[at], fix[at + 1], fix[at + 2], fix[at + 3]]);
-        let geometry = FbGeometry::from_screeninfo(&var, line_length)?;
+        let state = read_state(&file)?;
         Ok(FbDev {
             file,
-            geometry,
+            index: index_of(path),
+            state: Mutex::new(state),
             scratch: Mutex::new(Vec::new()),
         })
     }
 
-    /// The geometry read at open.
+    /// The geometry in use.
     pub fn geometry(&self) -> FbGeometry {
-        self.geometry
+        self.state().geometry
+    }
+
+    fn state(&self) -> FbState {
+        match self.state.lock() {
+            Ok(s) => *s,
+            Err(poisoned) => *poisoned.into_inner(),
+        }
     }
 
     fn mode(&self) -> DisplayMode {
-        DisplayMode::new(
-            self.geometry.width,
-            self.geometry.height,
-            ASSUMED_REFRESH_HZ,
-        )
+        let st = self.state();
+        let mhz = match st.refresh_mhz {
+            0 => ASSUMED_REFRESH_HZ * 1000,
+            r => r,
+        };
+        DisplayMode {
+            size: Size::new(st.geometry.width, st.geometry.height),
+            refresh_millihertz: mhz,
+        }
     }
 
     fn check(&self, id: DisplayId) -> HalResult<()> {
@@ -140,6 +210,29 @@ impl FbDev {
             Ok(())
         } else {
             Err(HalError::NotFound)
+        }
+    }
+
+    /// Asks the kernel for `mode` and takes the geometry it answers with.
+    fn switch(&self, mode: DisplayMode) -> HalResult<()> {
+        let mut var = var_for(get_var(&self.file)?, mode);
+        // SAFETY: FBIOPUT_VSCREENINFO reads a `struct fb_var_screeninfo` (160 bytes) from
+        // the pointer of the `Updater` and writes the mode set back into it.
+        unsafe {
+            rustix::ioctl::ioctl(
+                &self.file,
+                rustix::ioctl::Updater::<FBIOPUT_VSCREENINFO, [u32; 40]>::new(&mut var),
+            )
+        }
+        .map_err(|_| HalError::NotSupported)?;
+        let st = read_state(&self.file)?;
+        if let Ok(mut s) = self.state.lock() {
+            *s = st;
+        }
+        if st.geometry.width == mode.size.width && st.geometry.height == mode.size.height {
+            Ok(())
+        } else {
+            Err(HalError::NotSupported)
         }
     }
 }
@@ -206,7 +299,9 @@ impl Display for FbDev {
 
     fn modes(&self, id: DisplayId) -> HalResult<Vec<DisplayMode>> {
         self.check(id)?;
-        Ok(vec![self.mode()])
+        let listed = crate::fbinfo::read(self.index).modes;
+        let now = self.mode();
+        Ok(if listed.is_empty() { vec![now] } else { listed })
     }
 
     fn current_mode(&self, id: DisplayId) -> HalResult<DisplayMode> {
@@ -216,11 +311,12 @@ impl Display for FbDev {
 
     fn set_mode(&self, id: DisplayId, mode: DisplayMode) -> HalResult<()> {
         self.check(id)?;
-        if mode.size == self.mode().size {
-            Ok(())
-        } else {
-            Err(HalError::NotSupported)
+        let st = self.state();
+        let now = Size::new(st.geometry.width, st.geometry.height);
+        if is_running(mode, now, st.refresh_mhz) {
+            return Ok(());
         }
+        self.switch(mode)
     }
 
     fn present(&self, id: DisplayId, frame: &FrameView<'_>, damage: &[Rect]) -> HalResult<()> {
@@ -233,7 +329,7 @@ impl Display for FbDev {
         }
         let mut scratch = self.scratch.lock().map_err(|_| HalError::Busy)?;
         write_damage(
-            &self.geometry,
+            &self.state().geometry,
             frame,
             damage,
             &mut scratch,
@@ -261,6 +357,11 @@ impl Display for FbDev {
 
     fn poll_events(&self) -> HalResult<Vec<DisplayEvent>> {
         Ok(Vec::new())
+    }
+
+    fn identification(&self, id: DisplayId) -> HalResult<Option<Vec<u8>>> {
+        self.check(id)?;
+        Ok(crate::fbinfo::read(self.index).edid)
     }
 }
 
@@ -352,6 +453,35 @@ mod tests {
         })
         .unwrap();
         assert_eq!(writes, 3);
+    }
+
+    #[test]
+    fn a_switch_asks_for_size_and_refresh_from_the_origin() {
+        let mut now = var(1920, 1080, 16, 0);
+        now[4] = 8;
+        now[5] = 2;
+        now[REFRESH_WORD] = 60_000;
+        let v = var_for(now, DisplayMode::new(1280, 1024, 75));
+        assert_eq!(&v[..6], &[1280, 1024, 1280, 1024, 0, 0]);
+        assert_eq!(v[6], 32, "pixel format kept");
+        assert_eq!(v[8], 16);
+        assert_eq!(v[REFRESH_WORD], 75_000);
+    }
+
+    #[test]
+    fn the_running_mode_is_not_switched_again() {
+        let fhd = Size::new(1920, 1080);
+        assert!(is_running(DisplayMode::new(1920, 1080, 60), fhd, 60_000));
+        assert!(is_running(DisplayMode::new(1920, 1080, 60), fhd, 0));
+        assert!(!is_running(DisplayMode::new(1920, 1080, 75), fhd, 60_000));
+        assert!(!is_running(DisplayMode::new(1280, 720, 60), fhd, 60_000));
+    }
+
+    #[test]
+    fn the_screen_number_comes_from_the_path() {
+        assert_eq!(index_of(Path::new("/dev/fb0")), 0);
+        assert_eq!(index_of(Path::new("/dev/fb1")), 1);
+        assert_eq!(index_of(Path::new("/tmp/fake")), 0);
     }
 
     #[test]

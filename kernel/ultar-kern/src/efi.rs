@@ -262,6 +262,7 @@ struct FileProto {
     close: extern "efiapi" fn(*mut FileProto) -> Status,
     delete: usize,
     read: extern "efiapi" fn(*mut FileProto, *mut usize, *mut c_void) -> Status,
+    write: extern "efiapi" fn(*mut FileProto, *mut usize, *const c_void) -> Status,
 }
 
 #[repr(C)]
@@ -505,6 +506,32 @@ pub unsafe fn datei_lesen(image: Handle, st: *mut SystemTable, pfad: &str, buf: 
     }
     ((*root).close)(root);
     erg
+}
+
+/// Writes `data` at the start of the file `pfad` (UEFI path) of the own start partition, created
+/// when missing (its folder must exist) – before ExitBootServices. Whether all bytes were written.
+// SAFETY: (Aufrufer) nur in der Firmware-Phase, mit `image`/`st` so, wie die Firmware sie übergab.
+pub unsafe fn datei_schreiben(image: Handle, st: *mut SystemTable, pfad: &str, data: &[u8]) -> bool {
+    let li = protokoll(st, image, &LOADED_IMAGE_GUID);
+    if li.is_null() {
+        return false;
+    }
+    let eigenes = *((li as *const u8).add(24) as *const Handle);
+    let fs = protokoll(st, eigenes, &SIMPLE_FS_GUID) as *mut SimpleFs;
+    let mut root: *mut FileProto = core::ptr::null_mut();
+    if fs.is_null() || ((*fs).open_volume)(fs, &mut root) != 0 || root.is_null() {
+        return false;
+    }
+    let mut b = [0u16; 64];
+    let mut f: *mut FileProto = core::ptr::null_mut();
+    let mut ok = false; // mode: EFI_FILE_MODE_READ | WRITE | CREATE (UEFI 2.10 §13.5.2)
+    if ((*root).open)(root, &mut f, u16z(pfad, &mut b), 0x8000_0000_0000_0003, 0) == 0 && !f.is_null() {
+        let mut n = data.len();
+        ok = ((*f).write)(f, &mut n, data.as_ptr() as *const c_void) == 0 && n == data.len();
+        ok &= ((*f).close)(f) == 0; // closing flushes the file to the medium
+    }
+    ((*root).close)(root);
+    ok
 }
 
 pub fn set_runtime(rt: *mut RuntimeServices) {

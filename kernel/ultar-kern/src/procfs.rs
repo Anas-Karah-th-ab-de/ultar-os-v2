@@ -213,7 +213,7 @@ pub fn fd_link(d: &crate::proc::Fd, view: &crate::isolation::path::View) -> Stri
         K::SigFd(..) => String::from("anon_inode:[signalfd]"),
         K::Mem(..) => String::from("/memfd: (deleted)"),
         K::Ns(..) => String::from("anon_inode:[ns]"),
-        K::Fb(..) => String::from("/dev/fb0"),
+        K::Fb(f) => alloc::format!("/dev/fb{}", f.1),
         _ => String::from("anon_inode:[ultar]"),
     }
 }

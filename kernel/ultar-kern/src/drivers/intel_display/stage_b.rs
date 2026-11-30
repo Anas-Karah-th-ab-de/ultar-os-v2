@@ -2,7 +2,7 @@
 //! the EDID mode list of the active output, and the lifetime of kernel buffers on planes.
 
 use super::buffer::ScanBuf;
-use super::device::{Device, Output, PipeRt};
+use super::device::{Device, Output, PipeRt, Sink};
 use alloc::vec::Vec;
 use ultar_intel_display::dp::{dpcd, link};
 use ultar_intel_display::mode::Timing;
@@ -177,6 +177,12 @@ impl Device {
         let Some(o) = self.outputs.iter().copied().find(|o| o.port == rt.port) else {
             return;
         };
+        self.sink = self.read_sink(o, Some(rt.timing));
+    }
+
+    /// Modes and EDID of the monitor on `o`; `running` (the mode it shows now) heads the list
+    /// when the EDID does not have it.
+    pub fn read_sink(&mut self, o: Output, running: Option<Timing>) -> Sink {
         let pr = self.probe(o);
         let mut modes: Vec<Timing> = pr
             .edid
@@ -185,10 +191,15 @@ impl Device {
             .map(|i| i.timings)
             .unwrap_or_default();
         modes.retain(|t| t.validate().is_ok());
-        if rt.timing.clock != 0 && !modes.iter().any(|m| m.same_signal(&rt.timing)) {
-            modes.insert(0, rt.timing);
+        if let Some(rt) = running.filter(|t| t.clock != 0) {
+            if !modes.iter().any(|m| m.same_signal(&rt)) {
+                modes.insert(0, rt);
+            }
         }
-        self.modes = modes;
+        Sink {
+            modes,
+            edid: pr.edid,
+        }
     }
 
     /// Keeps `b` alive (a plane shows it or will); nothing is released here.

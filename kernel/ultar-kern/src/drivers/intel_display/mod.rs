@@ -8,10 +8,11 @@
 //! The logic lives in `drivers/kernel/intel-display` (pure, tested on the host); this module adds
 //! MMIO, memory and the kernel interfaces. Documentation: `docs/integration/intel-display.md`.
 //!
-//! Opt-in: the driver writes to the hardware only when the machine opted in (boot option
-//! `ultar.intel_display=on`, the file `\ultar\intel-display` with `on` on the start partition,
-//! or the device id in `optin::ALLOWLIST`, empty for now). Otherwise it only reads what the
-//! firmware runs, reports it, and the console stays on the firmware framebuffer.
+//! On by default with a start guard (`guard.rs`, rules in `ultar_intel_display::optin`): a start
+//! with the driver that did not finish brings the next start back to the firmware picture; `off`
+//! in `\ultar\intel-display` or the boot option `ultar.intel_display=off` keep it for good or for
+//! one start. Then the driver only reads what the firmware runs, reports it, and the console
+//! stays on the firmware framebuffer.
 
 pub mod anzeige;
 pub mod buffer;
@@ -22,12 +23,14 @@ pub mod gt_exec;
 pub mod gt_hang;
 pub mod gt_irq;
 pub mod gt_job;
+pub mod gt_mem;
 pub mod gt_run;
 pub mod gt_slpc;
 pub mod gt_uapi;
-pub mod gt_mem;
+pub mod guard;
 pub mod mmio;
 pub mod opregion;
+pub mod second;
 pub mod selftest;
 pub mod stage_b;
 
@@ -36,7 +39,6 @@ use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
-use core::sync::atomic::{AtomicBool, Ordering};
 use device::Device;
 use mmio::Mmio;
 use spin::Mutex;
@@ -50,32 +52,19 @@ pub static DRV: Drv = Drv;
 /// The bound device (one integrated GPU per machine).
 pub static DEVICE: Mutex<Option<Device>> = Mutex::new(None);
 
-/// Set when the boot option or the opt-in file was found (firmware phase).
-static OPTED_IN: AtomicBool = AtomicBool::new(false);
-
-/// Takes `ultar.intel_display=on` out of the first `n` UEFI load option units (the A/B start
+/// Takes `ultar.intel_display=on|off` out of the first `n` UEFI load option units (the A/B start
 /// chain refuses unknown `ultar.` words) and returns the remaining length.
 pub fn take_boot_option(options: &mut [u16], n: usize) -> usize {
     // runs before the heap exists: in place, no allocation
     let n = n.min(options.len());
     let (len, on) = optin::take_option(&mut options[..n]);
-    if on {
-        OPTED_IN.store(true, Ordering::Relaxed);
-    }
+    guard::boot_option(on);
     len
 }
 
-/// Opts in when the content of the file `optin::FILE_PATH` says so.
-pub fn opt_in_file(content: &[u8]) {
-    if optin::file_says_on(content) {
-        OPTED_IN.store(true, Ordering::Relaxed);
-    }
-}
-
-/// Without opt-in: identification and readout only (no PCI command, no register write).
-fn read_only(d: &PciDev, plat: Platform, bar0: u64, size: u64) -> String {
-    let how =
-        "opt in with the boot option ultar.intel_display=on or the file \\ultar\\intel-display";
+/// Not driven this start: identification and readout only (no PCI command, no register write).
+fn read_only(d: &PciDev, plat: Platform, bar0: u64, size: u64, why: optin::Why) -> String {
+    let how = format!("{}; console: anzeige treiber=auto|on|off", why.text());
     if d.r32(0x04) & 0x2 == 0 {
         return format!(
             "{} display {}: not driven, memory decoding off ({how})",
@@ -126,8 +115,8 @@ impl Driver for Drv {
     fn probe(&self, d: &PciDev) -> Result<()> {
         let plat = platform::lookup(d.device).map_err(|e| format!("{e}"))?;
         let bar0 = d.bars[0].filter(|b| !b.io).ok_or("BAR0 missing")?;
-        if !optin::allowed(d.device, OPTED_IN.load(Ordering::Relaxed)) {
-            return Err(read_only(d, plat, bar0.addr, bar0.size));
+        if let Err(why) = guard::allowed(d.device) {
+            return Err(read_only(d, plat, bar0.addr, bar0.size, why));
         }
         if DEVICE.lock().is_some() {
             return Err(String::from("an Intel display device is bound already"));
@@ -141,6 +130,7 @@ impl Driver for Drv {
         let mut dev = Device::takeover(mmio, plat, (d.bus, d.dev, d.func), vbt, aperture)
             .map_err(|e| format!("{e}"))?;
         dev.collect_modes();
+        second::light_at_probe(&mut dev);
         // the GT with GMD_ID and GuC submission came with display 14 (Meteor Lake)
         if plat.display_ver >= 14 {
             gt::probe(&mut dev.mmio);
@@ -169,8 +159,14 @@ fn summary(dev: &Device) -> String {
             )
         })
         .collect();
+    let second = dev.second.as_ref().map_or(String::new(), |s| {
+        format!(
+            ", second: pipe {} -> port {} {}x{}",
+            s.pipe, s.port, s.fb.width, s.fb.height
+        )
+    });
     format!(
-        "{} output(s){}, {}, {} mode(s)",
+        "{} output(s){}, {}, {} mode(s){second}",
         dev.outputs.len(),
         if dev.outputs_from_vbt {
             " from VBT"
@@ -182,7 +178,7 @@ fn summary(dev: &Device) -> String {
         } else {
             active.join(", ")
         },
-        dev.modes.len()
+        dev.sink.modes.len()
     )
 }
 
@@ -193,4 +189,39 @@ pub fn text() -> Option<String> {
         Some(g) => g.as_ref().map(summary),
         None => Some(String::from("busy (mode set running)")),
     }
+}
+
+/// Registers of every active pipe, for checking a mode on the machine (`/proc/ultar/anzeige`
+/// `intel-display-pipes=`): frame counter, TRANSCONF, pipe IIR (bit 31 = FIFO underrun since it was
+/// last cleared; read and cleared here), PLANE_CTL, PLANE_SURFLIVE, PLANE_BUF_CFG, PLANE_WM0,
+/// DP_TP_STATUS, CDCLK. Does not wait for a running mode set.
+pub fn pipes_text() -> Option<String> {
+    use ultar_intel_display::regs::{self, ddi, irq};
+    use ultar_intel_display::Hw;
+    let mut g = DEVICE.try_lock()?;
+    let dev = g.as_mut()?;
+    let ver = dev.plat.display_ver;
+    let mut out: alloc::vec::Vec<String> = alloc::vec::Vec::new();
+    for p in 0..dev.plat.pipes {
+        if !dev.pipes.get(p as usize).is_some_and(|r| r.active) {
+            continue;
+        }
+        let m = &mut dev.mmio;
+        let iir = m.read(irq::pipe_iir(p));
+        m.write(irq::pipe_iir(p), iir & irq::PIPE_FIFO_UNDERRUN);
+        out.push(format!(
+            "pipe{p} frm={} conf={:#x} iir={:#x} plane={:#x} live={:#x} buf={:#x} wm0={:#x} tp={:#x}",
+            m.read(regs::pipe(p, regs::FRMCOUNT)),
+            m.read(regs::pipe(p, regs::TRANSCONF)),
+            iir,
+            m.read(regs::plane(p, 0, regs::PLANE_CTL)),
+            m.read(regs::plane(p, 0, regs::PLANE_SURFLIVE)),
+            m.read(regs::plane(p, 0, regs::PLANE_BUF_CFG)),
+            m.read(regs::plane(p, 0, regs::PLANE_WM0)),
+            m.read(ddi::dp_tp_status(p)),
+        ));
+    }
+    let cd = ultar_intel_display::cdclk::read(&mut dev.mmio, ver).unwrap_or(0);
+    out.push(format!("cdclk={cd}"));
+    Some(out.join("; "))
 }

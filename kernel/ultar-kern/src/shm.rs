@@ -30,8 +30,8 @@ pub const VBLANK_HZ: u64 = 60;
 /// What a descriptor maps.
 enum Source {
     Obj(Arc<MemObj>),
-    /// The framebuffer; `true` when opened for writing.
-    Fb(bool),
+    /// Framebuffer `.1`; `true` when opened for writing.
+    Fb(bool, u8),
     /// The GPU render node: `off` names one of the opener's buffers (svcdev/dri.rs).
     Gpu(Arc<crate::svcdev::dri::DriFd>),
 }
@@ -40,7 +40,7 @@ enum Source {
 pub fn mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Option<i64> {
     let src = crate::syscall::with(|p| match p.fd(fd as u64).map(|d| (&d.kind, d.flags & 3)) {
         Some((FdKind::Mem(m, _), _)) => Some(Source::Obj(m.clone())),
-        Some((FdKind::Fb(_), mode)) => Some(Source::Fb(mode != 0)),
+        Some((FdKind::Fb(f), mode)) => Some(Source::Fb(mode != 0, f.1)),
         Some((FdKind::Dri(d), _)) => Some(Source::Gpu(d.clone())),
         _ => None,
     })
@@ -64,9 +64,9 @@ pub fn mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Op
             Some(m) if shared => Backing::of(m, write, 0),
             _ => return Some(-EINVAL),
         },
-        Source::Fb(_) if !shared => return Some(-ENODEV),
-        Source::Fb(false) if write => return Some(-EACCES),
-        Source::Fb(_) => Backing::Framebuffer(off),
+        Source::Fb(..) if !shared => return Some(-ENODEV),
+        Source::Fb(false, _) if write => return Some(-EACCES),
+        Source::Fb(_, i) => Backing::framebuffer(i, off),
     };
     Some(map(addr, len, flags, what))
 }

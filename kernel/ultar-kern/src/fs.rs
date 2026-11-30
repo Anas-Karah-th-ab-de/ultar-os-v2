@@ -553,6 +553,9 @@ pub fn open(path: &str) -> Option<Node> {
                 return Some(Node::Dev(n));
             }
         }
+        if d == "fb1" && crate::grafik::fb(1).is_some() {
+            return Some(Node::Dev("fb1"));
+        }
         // input nodes: the fixed ones with a screen, USB keyboards while attached
         if d.strip_prefix("input/").and_then(crate::input::parse).is_some_and(|n| n >= crate::input::FIRST && crate::input::exists(n)) {
             return Some(Node::Dev("input/usb"));
@@ -565,6 +568,9 @@ pub fn open(path: &str) -> Option<Node> {
         let mut v: Vec<DirEnt> = DEVS.iter().map(|n| DirEnt { name: n.to_string(), dir: false, size: 0 }).collect();
         if crate::console::framebuffer().is_some() {
             v.push(DirEnt { name: "fb0".into(), dir: false, size: 0 });
+        }
+        if crate::grafik::fb(1).is_some() {
+            v.push(DirEnt { name: "fb1".into(), dir: false, size: 0 });
         }
         if !crate::input::all().is_empty() {
             v.push(DirEnt { name: "input".into(), dir: true, size: 0 });
