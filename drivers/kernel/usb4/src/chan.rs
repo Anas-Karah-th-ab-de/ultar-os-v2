@@ -130,6 +130,11 @@ impl<T: Transport, C: Clock> Chan<T, C> {
         }
     }
 
+    /// Time one request may take (all attempts share it per attempt).
+    pub fn set_timeout(&mut self, us: u64) {
+        self.timeout_us = us;
+    }
+
     /// Takes frames that arrived and files them as notices; returns answers for `want`.
     fn pump(&mut self, want: Option<(Route, Addr)>) -> Option<Result<Packet>> {
         while let Some(got) = self.t.recv() {

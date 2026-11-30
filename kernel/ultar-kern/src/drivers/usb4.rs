@@ -230,6 +230,32 @@ fn firmware_ready(d: &PciDev) -> core::result::Result<(), &'static str> {
     Err("firmware not ready after force power")
 }
 
+/// A short sequence of reads before the manager starts, each with its result (diagnosis of the
+/// control channel on new hardware).
+fn probe_reads(id: &str, chan: &mut KChan) {
+    use ultar_usb4::chan::Cfg;
+    use ultar_usb4::ctl::Space;
+    chan.set_timeout(100_000);
+    let reads: [(Space, u8, u16, usize); 7] = [
+        (Space::Router, 0, 0, 1),
+        (Space::Router, 0, 1, 1),
+        (Space::Router, 0, 0, 5),
+        (Space::Adapter, 7, 0, 1),
+        (Space::Adapter, 1, 0, 1),
+        (Space::Adapter, 1, 0, 6),
+        (Space::Path, 1, 2, 2),
+    ];
+    for (sp, port, off, n) in reads {
+        let r = chan.read(ultar_usb4::Route::HOST, sp, port, off, n);
+        let tx = chan.t.regs.read32(nhi::TX_RING_BASE + 8);
+        let rx = chan.t.regs.read32(nhi::RX_RING_BASE + 8);
+        kprintln!(
+            "[usb4] {id}: read {sp:?} {port}:{off}+{n} -> {r:x?} (tx {tx:#010x} rx {rx:#010x})"
+        );
+    }
+    chan.set_timeout(ultar_usb4::chan::TIMEOUT_US);
+}
+
 /// Ring indices as the hardware sees them, the last receive descriptor and the last frame.
 fn diagnosis(chan: &mut KChan) -> String {
     let tx = chan.t.regs.read32(nhi::TX_RING_BASE + 8);
@@ -264,6 +290,7 @@ fn start_domain(dom: &mut Domain) -> core::result::Result<(), String> {
     let mut link = Link::new(dom.mmio, RING_SIZE, tx, rx).map_err(|e| format!("{e}"))?;
     link.start();
     let mut chan = Chan::new(link, KClock);
+    probe_reads(&dom.pci.id(), &mut chan);
     let policy = Policy {
         usb3: true,
         pcie: PCIE.load(Ordering::Relaxed),
