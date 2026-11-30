@@ -53,8 +53,11 @@ geladen (29 LMAC-, 19 UMAC-, 20 ausgelagerte Abschnitte, IML 13944 B), **ALIVE n
 (`drivers/iwl_boot.rs`; nur mit `/data/ultar/entwickler/wlan-start`). Firmware kommt beim Aufspielen aus Ubuntus
 `/lib/firmware` (entpackt) nach `ultar-system-a:/lib/firmware`. **W2 (Teil 1) ✅**: SKU aus ALIVE (0x51120), PNVM `iwlwifi-gl-c0-fm-c0.pnvm` passend zu SKU/HW gewählt (2 Nutzlasten,
 29868 B, zerteilt), Türklingel → `PNVM_INIT_COMPLETE`; Befehlskanal (TFD 256 B im MTR-Ring, Kopf „wide“):
-`INIT_EXTENDED_CFG` und `NVM_ACCESS_COMPLETE` beantwortet. Weiter: PHY-Konfiguration, `INIT_COMPLETE`,
-`NVM_GET_INFO` (MAC-Adresse, Bänder), dann W3 Scannen.
+`INIT_EXTENDED_CFG` beantwortet. Diese Firmware (Kern c107) folgt dem MLD-Weg: `NVM_ACCESS_COMPLETE` (alter
+MVM-Weg) lässt sie abstürzen (LMAC 0x71, UMAC-Befehl 0x0c00). **Offen:** `PHY_CONFIGURATION` (v3, 28 B,
+phy_cfg 0x330018 aus der Firmware) endet in UMAC-Fehler 0x20000038 (data 0x6a/0/0xdeadbeef) – nächste Spur:
+LTR/SoC-Latenz vor dem Start, Reduce-Power-Tabellen (UEFI), Befehlsfassung aus TLV 48. Fehlerauszug aus den
+Fehlertabellen der Firmware steht in `/proc/ultar/wlan`. Danach `INIT_COMPLETE`, `NVM_GET_INFO`, W3 Scannen.
 
 **Restliche Schritte (gestaffelt, je Stufe am Gerät prüfbar):**
 1. **W1 Bringup/VFIO:** PCI (ac:00.0 8086:272b), Reset, MAC/CSR, Firmware (`.ucode` TLV-Format) in den

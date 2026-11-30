@@ -232,7 +232,7 @@ fn restock(h: &Hw, rx: &Rx) {
 }
 
 /// Wartet auf ALIVE und liest die erste Empfangsmeldung.
-fn wait_alive(h: &Hw, rx: &Rx, log: &mut String) -> Result<(u16, [u32; 3]), String> {
+fn wait_alive(h: &Hw, rx: &Rx, log: &mut String) -> Result<(u16, [u32; 3], [u32; 2]), String> {
     let t0 = crate::arch::uptime_ms();
     if !h.poll(CSR_INT, INT_ALIVE, 2000) {
         return Err(format!(
@@ -264,7 +264,9 @@ fn wait_alive(h: &Hw, rx: &Rx, log: &mut String) -> Result<(u16, [u32; 3]), Stri
     // UCODE_ALIVE_NTFY v8: Status, Flags, 2×LMAC (48 B), UMAC (16 B), dann die SKU (3×u32)
     let sku = [0, 1, 2].map(|i| w(8 + 116 + i * 4));
     *log += &format!("sku {:#x} {:#x} {:#x}\n", sku[0], sku[1], sku[2]);
-    Ok((1, sku))
+    // Fehlertabellen im Gerätespeicher: LMAC0 error_event_table_ptr, UMAC error_info_addr
+    let errs = [w(8 + 20), w(8 + 108)];
+    Ok((1, sku, errs))
 }
 
 /// Befehlsring (W2): Schreibzeiger und gelesene Empfangsplätze.
@@ -272,6 +274,26 @@ struct Cmd {
     q: u64,
     write: usize,
     read: u16,
+    errs: [u32; 2],
+}
+
+/// Wörter ab `addr` aus dem Gerätespeicher (HBUS_TARG_MEM, bei gehaltenem MAC-Zugang).
+fn sram(h: &Hw, addr: u32, n: usize) -> Vec<u32> {
+    h.w(0x40c, addr);
+    (0..n).map(|_| h.r(0x41c)).collect()
+}
+
+/// Nach einem Firmware-Fehler (CSR_INT.SW_ERR): Kennung und Daten aus beiden Fehlertabellen.
+fn fw_error(h: &Hw, c: &Cmd) -> String {
+    if h.r(CSR_INT) & (1 << 25) == 0 {
+        return String::new();
+    }
+    let l = sram(h, c.errs[0], 10);
+    let u = sram(h, c.errs[1], 15);
+    format!(
+        " fw-error lmac id={:#x} data={:#x}/{:#x}/{:#x} umac id={:#x} data={:#x}/{:#x}/{:#x} cmd={:#x}",
+        l[1], l[7], l[8], l[9], u[1], u[6], u[7], u[8], u[13]
+    )
 }
 
 /// Einen Befehl (Gruppe, Kennung, Nutzlast) in den Befehlsring legen und auf die Antwort mit derselben
@@ -289,7 +311,7 @@ fn send(h: &Hw, rx: &Rx, c: &mut Cmd, group: u8, id: u8, payload: &[u8], log: &m
     put(buf, 0, &body);
     let tfd = c.q + (idx * 256) as u64;
     put(tfd, 0, &[0u8; 256]);
-    let first = body.len().min(20);
+    let first = body.len();
     let mut n = 0u16;
     for (off, len) in [(0usize, first), (first, body.len() - first)] {
         if len > 0 {
@@ -302,7 +324,7 @@ fn send(h: &Hw, rx: &Rx, c: &mut Cmd, group: u8, id: u8, payload: &[u8], log: &m
     c.write += 1;
     h.w(HBUS_TARG_WRPTR, (c.write % CMD_SLOTS) as u32);
     rx_wait(h, rx, c, 1000, |cmd, grp, s| cmd == id && grp == group && s & 0xff == seq, log)
-        .ok_or_else(|| format!("no answer to {group:#x}/{id:#x} (int={:#x})", h.r(CSR_INT)))
+        .ok_or_else(|| format!("no answer to {group:#x}/{id:#x} (int={:#x}){}", h.r(CSR_INT), fw_error(h, c)))
 }
 
 /// Liest Empfangsmeldungen, bis eine `want` erfüllt (ihre Nutzlast) oder `ms` vergangen sind.
@@ -392,13 +414,47 @@ fn pnvm(h: &Hw, rx: &Rx, c: &mut Cmd, scratch: u64, file: &[u8], sku: [u32; 3], 
     Ok(())
 }
 
-/// W2: der Befehlskanal – INIT_EXTENDED_CFG (NVM folgt) und NVM_ACCESS_COMPLETE.
-fn commands(h: &Hw, rx: &Rx, c: &mut Cmd, log: &mut String) -> Result<(), String> {
-    let a = send(h, rx, c, 0x2, 0x03, &2u32.to_le_bytes(), log)?;
+/// W2: der Befehlskanal wie der MLD-Weg (Firmware ab Kern 99): INIT_EXTENDED_CFG (PHY), PHY-Konfiguration,
+/// INIT_COMPLETE, dann NVM_GET_INFO. NVM_ACCESS_COMPLETE (alter MVM-Weg) lässt diese Firmware abstürzen.
+fn commands(h: &Hw, rx: &Rx, c: &mut Cmd, fw: &[u8], log: &mut String) -> Result<(), String> {
+    let a = send(h, rx, c, 0x2, 0x03, &4u32.to_le_bytes(), log)?;
     *log += &format!("INIT_EXTENDED_CFG answered ({} bytes)\n", a.len());
-    let b = send(h, rx, c, 0xc, 0x00, &[0; 4], log)?;
-    *log += &format!("NVM_ACCESS_COMPLETE answered ({} bytes)\n", b.len());
+    let (phy, flow, event) = super::iwl_fw::phy_defaults(fw);
+    let mut p = Vec::with_capacity(28);
+    for v in [phy, flow, event, 0, 0, 0, 0] {
+        p.extend_from_slice(&v.to_le_bytes());
+    }
+    *log += &format!("PHY_CONFIGURATION phy_cfg={phy:#x} calib={flow:#x}/{event:#x}\n");
+    send(h, rx, c, 0x0, 0x6a, &p, log)?;
+    if rx_wait(h, rx, c, 5000, |cmd, grp, _| cmd == 0x4 && grp == 0, log).is_none() {
+        return Err(format!("no INIT_COMPLETE (int={:#x} stts={}){}", h.r(CSR_INT), get16(rx.stts, 0), fw_error(h, c)));
+    }
+    *log += "INIT_COMPLETE\n";
+    let n = send(h, rx, c, 0xc, 0x02, &[], log)?;
+    let le32 = |o: usize| n.get(o..o + 4).map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
+    *log += &format!(
+        "NVM_GET_INFO flags={:#x} nvm_version={:#x} hw_addrs={} tx_chains={:#x} rx_chains={:#x}\n",
+        le32(0),
+        le32(4) & 0xffff,
+        n.get(7).copied().unwrap_or(0),
+        le32(12),
+        le32(16)
+    );
+    *log += &format!("mac {}\n", mac(h));
     Ok(())
+}
+
+/// MAC-Adresse aus den CSR (BZ: ab 0x30; zuerst die vom Hersteller gesetzte, sonst die aus dem OTP).
+fn mac(h: &Hw) -> String {
+    let flip = |a: u32, b: u32| {
+        let (x, y) = (a.to_le_bytes(), b.to_le_bytes());
+        [x[3], x[2], x[1], x[0], y[1], y[0]]
+    };
+    let mut m = flip(h.r(0x38), h.r(0x3c));
+    if m == [0; 6] || m[0] & 1 != 0 || m == [0xff; 6] {
+        m = flip(h.r(0x30), h.r(0x34));
+    }
+    m.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(":")
 }
 
 fn byte(base: u64, off: usize) -> u8 {
@@ -412,12 +468,12 @@ pub fn start(bar: u64, fw: &[u8], pnvm_file: Option<&[u8]>) -> String {
     let mut log = String::new();
     let r = power_up(&h, &mut log).and_then(|_| rx_alloc()).and_then(|rx| {
         let (q, scratch) = context(&h, fw, &rx, &mut log)?;
-        let (read, sku) = wait_alive(&h, &rx, &mut log)?;
-        let mut c = Cmd { q, write: 0, read };
+        let (read, sku, errs) = wait_alive(&h, &rx, &mut log)?;
+        let mut c = Cmd { q, write: 0, read, errs };
         if let Some(p) = pnvm_file {
             pnvm(&h, &rx, &mut c, scratch, p, sku, super::iwl_fw::has_capa(fw, 32), &mut log)?;
         }
-        commands(&h, &rx, &mut c, &mut log)
+        commands(&h, &rx, &mut c, fw, &mut log)
     });
     if let Err(e) = r {
         log += &format!("error {e}\n");

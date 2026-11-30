@@ -127,3 +127,14 @@ pub fn has_capa(b: &[u8], bit: u32) -> bool {
     let Some((_, tlvs)) = parse(b) else { return false };
     tlvs.iter().filter(|t| t.typ == 30).any(|t| le32(t.data, 0) == Some(bit / 32) && le32(t.data, 4).is_some_and(|v| v & (1 << (bit % 32)) != 0))
 }
+
+/// PHY-Grundwerte der Firmware: `phy_config` (Typ 23) und die Kalibrier-Auslöser der Laufzeit-Firmware
+/// (Typ 22: ucode_type 0 = REGULAR, dann flow/event trigger); fehlt ein Eintrag, 0.
+pub fn phy_defaults(b: &[u8]) -> (u32, u32, u32) {
+    let Some((_, tlvs)) = parse(b) else { return (0, 0, 0) };
+    let phy = tlvs.iter().find(|t| t.typ == 23).and_then(|t| le32(t.data, 0)).unwrap_or(0);
+    let cal = tlvs.iter().find(|t| t.typ == 22 && le32(t.data, 0) == Some(0));
+    let flow = cal.and_then(|t| le32(t.data, 4)).unwrap_or(0);
+    let event = cal.and_then(|t| le32(t.data, 8)).unwrap_or(0);
+    (phy, flow, event)
+}
