@@ -50,6 +50,13 @@ pub trait Hw {
     /// Monotonic time in microseconds.
     fn now_us(&mut self) -> u64;
 
+    /// A 64-bit register (the MMU's table and queue bases): low half first, then the high half.
+    /// A kernel with 64-bit device access may override it with one store.
+    fn write64(&mut self, reg: Reg, val: u64) {
+        self.write(reg, val as u32);
+        self.write(Reg(reg.0, reg.1 + 4), (val >> 32) as u32);
+    }
+
     /// Read-modify-write: clears `clear`, sets `set`.
     fn rmw(&mut self, reg: Reg, clear: u32, set: u32) {
         let old = self.read(reg);

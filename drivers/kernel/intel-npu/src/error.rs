@@ -34,6 +34,15 @@ pub enum Error {
     Invalid(&'static str),
     /// The request is valid but not implemented by this driver.
     NotSupported(&'static str),
+    /// No memory for the NPU's tables or buffers.
+    NoMemory,
+    /// The firmware reported an error (JSM result code) for a request.
+    Rejected {
+        /// The request.
+        what: &'static str,
+        /// The firmware's result code.
+        code: u32,
+    },
 }
 
 impl fmt::Display for Error {
@@ -50,6 +59,8 @@ impl fmt::Display for Error {
             Error::Firmware(w) => write!(f, "firmware: {w}"),
             Error::Invalid(w) => write!(f, "invalid: {w}"),
             Error::NotSupported(w) => write!(f, "not supported: {w}"),
+            Error::NoMemory => f.write_str("no memory for the NPU"),
+            Error::Rejected { what, code } => write!(f, "firmware refused {what} (code {code:#x})"),
         }
     }
 }
@@ -89,6 +100,8 @@ mod tests {
             Error::Firmware("x"),
             Error::Invalid("y"),
             Error::NotSupported("z"),
+            Error::NoMemory,
+            Error::Rejected { what: "w", code: 1 },
         ] {
             assert!(!e.to_string().is_empty());
         }

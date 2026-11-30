@@ -1060,6 +1060,10 @@ pub fn run_all() {
 /// Nothing to run on this core: sleep until the next interrupt – soon if threads wait for the GPU.
 /// With interrupts from the GPU the waiting threads are woken by those, not by the timer.
 fn idle() {
+    if crate::percpu::id() == 0 {
+        // an NPU without jobs for a while is powered down (cheap check while it is off)
+        crate::drivers::intel_npu::run::idle_tick();
+    }
     if crate::svcdev::dri::waiting() && !crate::drivers::intel_display::gt_irq::working() {
         crate::apic::fast_timer(true);
     }

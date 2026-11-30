@@ -9,8 +9,8 @@ kernel, without Linux.
 | Stage | What | State |
 |---|---|---|
 | N0 | Identification, buttress read-out (clock fuses, state), work point request, power-up to a running IP block, hardware version, power-down, firmware container checks | **done, run on the Beelink** (NPU through VFIO, 24.11.2026): fuses 333–1600 MHz, nominal 700 MHz; power-up in 241–333 µs, hardware version `0x3630`, clock locked and ready, power-down; `NPUTEST: ALLES OK`, read-only boot `READ-ONLY OK`, `intel_vpu` rebound with its firmware |
-| N1 | The NPU's MMU (stream table, context descriptor, page tables), firmware image and boot parameters in NPU memory, start of the NPU's processor, IPC channel, first message (firmware version) | open – next |
-| N2 | Job interface (JSM): contexts, command queues, doorbells, heartbeat, recovery after a hang | open |
+| N1 | The NPU's MMU (stream table, context descriptors, 4-level page tables), firmware image and boot parameters in NPU memory, start of the NPU's processor, IPC channel, boot message, heartbeat | **written, untested on hardware** (P4, branch `feat/p4-npu`, 30.11.2026): `mmu.rs`, `layout.rs`, `bootparams.rs`, `ipc.rs`, `device.rs`; host tests green; kernel build and NPUTEST on .8/server3 still open (power cut) |
+| N2 | Job interface (OS scheduling): job queue, doorbell, JOB_DONE; command buffers (fill, copy, fence, inference) | **written, untested on hardware** (`job.rs`, NPUTEST job: fill + copy 1 KiB + fence, two start/stop rounds) |
 | N3 | User interface: the Linux `ivpu` uAPI on `/dev/accel/accel0` (parameters, buffer create/info, submit, wait) | open |
 | N4 | Intel's user-space NPU driver (Level Zero, MIT) and OpenVINO unchanged; NPU backend in `ultar-llm` for small models | open |
 
