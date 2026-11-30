@@ -24,7 +24,10 @@ fn parse(word: &str) -> Option<DisplayMode> {
 }
 
 fn show(m: DisplayMode) -> String {
-    format!("{}x{}@{}", m.size.width, m.size.height, m.refresh_millihertz)
+    format!(
+        "{}x{}@{}",
+        m.size.width, m.size.height, m.refresh_millihertz
+    )
 }
 
 fn main() {
