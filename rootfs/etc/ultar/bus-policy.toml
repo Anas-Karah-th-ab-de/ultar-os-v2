@@ -86,7 +86,7 @@ register  = ["auth"]
 identity  = "system.lock"
 register  = ["lock"]
 call      = ["settings.set_accessibility", "settings.accessibility", "settings.get", "power.torch", "auth.users", "auth.verify", "account.users_list", "account.user_picture_get", "power.restart", "power.off", "power.system", "session.signed_in", "session.signin", "session.users", "session.system", "media.play_pause", "media.next", "media.previous", "media.system", "call.emergency"]
-subscribe = ["notify.posted", "power.actions", "session.state", "media.state", "settings.changed", "call.state"]
+subscribe = ["notify.posted", "power.actions", "session.state", "media.state", "settings.changed", "call.state", "net.state"]
 
 
 # On-screen keyboard (839): reads its settings (keyboard.on_screen, .suggestions,
