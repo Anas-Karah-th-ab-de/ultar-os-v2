@@ -1,9 +1,9 @@
-//! Enabling and disabling the C20 PHY PLL of a Type-C port for DisplayPort (steps 1–10 of
+//! Enabling and disabling the C20 PHY PLL of a Type-C port for DisplayPort and HDMI (steps 1–10 of
 //! Intel's "CX0 PLL enable" sequence, in the order of Linux' `intel_cx0pll_enable`, MIT), and the
 //! drive levels during link training.
 
-use super::c20;
 use super::cx0::{self, BOTH_LANES};
+use super::{c20, c20_hdmi};
 use crate::dp::training::{level_index, Level};
 use crate::error::{Error, Result};
 use crate::hw::Hw;
@@ -102,6 +102,35 @@ pub fn symbol_clock(rate: u32) -> u32 {
 /// Enables the C20 PLL of Type-C port `p` for DP at `rate` on `lane_count` lanes.
 pub fn enable_dp<H: Hw>(hw: &mut H, p: u8, owned: u8, rate: u32, lane_count: u8) -> Result<()> {
     let pll = c20::dp_table(rate).ok_or(Error::Invalid("link rate"))?;
+    let serdes = c20::serdes_dp(rate).ok_or(Error::Invalid("link rate"))?;
+    enable(
+        hw,
+        p,
+        owned,
+        pll,
+        (serdes, None),
+        lane_count,
+        symbol_clock(rate),
+    )
+}
+
+/// Enables the C20 PLL of Type-C port `p` for HDMI TMDS at `tmds_khz` (four lanes).
+pub fn enable_hdmi<H: Hw>(hw: &mut H, p: u8, owned: u8, tmds_khz: u32) -> Result<()> {
+    let pll = c20_hdmi::pll(tmds_khz).ok_or(Error::Invalid("HDMI clock"))?;
+    // TMDS: no DP serdes rate, HDMI rate 0; the DDI clock is the TMDS clock
+    enable(hw, p, owned, &pll, (0, Some(0)), 4, tmds_khz)
+}
+
+/// Steps 1–10 of the PLL enable sequence with `pll` and the vendor values `vdr`.
+fn enable<H: Hw>(
+    hw: &mut H,
+    p: u8,
+    owned: u8,
+    pll: &c20::C20Pll,
+    vdr: (u8, Option<u8>),
+    lane_count: u8,
+    ddi_clock: u32,
+) -> Result<()> {
     cx0::program_timer(hw, p);
     // 1. clock muxes: no lane reversal, forward clock on, the PHY PLL as DDI clock, no SSC
     hw.rmw(port::buf_ctl1(p), port::BUF1_REVERSAL, 0);
@@ -118,10 +147,10 @@ pub fn enable_dp<H: Hw>(hw: &mut H, p: u8, owned: u8, rate: u32, lane_count: u8)
     lane_reset(hw, p, owned)?;
     powerdown_change(hw, p, BOTH_LANES, port::P2_READY)?;
     // 5. PLL registers, 6. transmitters
-    cx0::c20_program(hw, p, owned, pll, rate)?;
+    cx0::c20_program_vdr(hw, p, owned, pll, vdr.0, vdr.1)?;
     program_lanes(hw, p, owned, lane_count)?;
     // 8. DDI clock frequency, 9./10. PLL request on lane 0 and lock
-    hw.write(ddi::clk_valfreq(p), symbol_clock(rate));
+    hw.write(ddi::clk_valfreq(p), ddi_clock);
     let all = port::clk_pll_request(0) | port::clk_pll_request(1);
     hw.rmw(port::clock_ctl(p), all, port::clk_pll_request(0));
     let acks = port::clk_pll_ack(0) | port::clk_pll_ack(1);
@@ -176,7 +205,24 @@ pub fn read_dp_rate<H: Hw>(hw: &mut H, p: u8) -> Result<Option<u32>> {
 
 /// Sets the drive level of the first `lane_count` lanes (C20, DP 1.4 rates).
 pub fn set_level<H: Hw>(hw: &mut H, p: u8, owned: u8, lane_count: u8, level: Level) -> Result<()> {
-    let (swing, pre, post) = c20::C20_DP14_TRANS[level_index(level)];
+    set_levels(
+        hw,
+        p,
+        owned,
+        lane_count,
+        c20::C20_DP14_TRANS[level_index(level)],
+    )
+}
+
+/// Sets (vswing, pre-cursor, post-cursor) on the first `lane_count` lanes and turns the
+/// override on (C20).
+pub fn set_levels<H: Hw>(
+    hw: &mut H,
+    p: u8,
+    owned: u8,
+    lane_count: u8,
+    (swing, pre, post): (u8, u8, u8),
+) -> Result<()> {
     for ln in 0..lane_count {
         let lane = ln / 2;
         let tx = ln % 2;

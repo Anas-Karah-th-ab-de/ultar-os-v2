@@ -193,6 +193,19 @@ pub fn program_timer<H: Hw>(hw: &mut H, p: u8) {
 /// and toggles the context so the PHY loads it.
 pub fn c20_program<H: Hw>(hw: &mut H, p: u8, owned: u8, pll: &C20Pll, rate: u32) -> Result<()> {
     let serdes = c20::serdes_dp(rate).ok_or(Error::Invalid("link rate"))?;
+    c20_program_vdr(hw, p, owned, pll, serdes, None)
+}
+
+/// As [`c20_program`] with the vendor register values given: `serdes` (0 for HDMI TMDS) and,
+/// for HDMI, the HDMI rate (0 for TMDS), written to both lanes.
+pub fn c20_program_vdr<H: Hw>(
+    hw: &mut H,
+    p: u8,
+    owned: u8,
+    pll: &C20Pll,
+    serdes: u8,
+    hdmi_rate: Option<u8>,
+) -> Result<()> {
     let cur = read(hw, p, 0, c20::VDR_SERDES_RATE)? & c20::CONTEXT_TOGGLE != 0;
     // context A in use -> write B, and the other way round (as Linux: "if A in use, write B")
     let b = !cur;
@@ -207,6 +220,9 @@ pub fn c20_program<H: Hw>(hw: &mut H, p: u8, owned: u8, pll: &C20Pll, rate: u32)
     }
     rmw(hw, p, owned, c20::VDR_CUSTOM_WIDTH, 0b11, 0)?;
     rmw(hw, p, owned, c20::VDR_SERDES_RATE, c20::SERDES_MASK, serdes)?;
+    if let Some(r) = hdmi_rate {
+        rmw(hw, p, BOTH_LANES, c20::VDR_HDMI_RATE, 0b11, r)?;
+    }
     rmw(
         hw,
         p,
