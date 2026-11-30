@@ -253,12 +253,6 @@ fn e610_link(m: u64) -> core::result::Result<(bool, u32), String> {
     Ok((up, mbit))
 }
 
-/// E610: steckt ein Kabel mit Gegenstelle (MEDIA_AVAILABLE)?
-fn e610_media(m: u64) -> bool {
-    let mut b = [0u8; 56];
-    aci(m, ACI_GET_LINK, [0; 4], Some(&mut b), false).map(|_| b[2] & (1 << 6) != 0).unwrap_or(true)
-}
-
 /// 82599/X540/X550: LINKS.LINK_UP (Bit 30), Geschwindigkeit Bit 29:28
 fn links(m: u64) -> (bool, u32) {
     let l = r(m, LINKS);
@@ -408,14 +402,14 @@ impl Driver for Drv {
                 info += &format!(" · {e}");
             }
             let mut st = (false, 0);
-            let seit = crate::arch::uptime_ms();
             wait(
                 || {
                     st = e610_link(m).unwrap_or((false, 0));
-                    // ohne Kabel nicht weiter warten: der Start soll daran nicht hängen
-                    st.0 || (crate::arch::uptime_ms() > seit + 500 && !e610_media(m))
+                    st.0
                 },
-                6000, // 10GBASE-T braucht für die Aushandlung einige Sekunden
+                // nur kurz: 10GBASE-T braucht für die Aushandlung Sekunden, die der Start nicht warten soll;
+                // kommt die Verbindung später, holt `dhcp::tick` die Adresse
+                300,
             );
             if !st.0 {
                 // Grund melden: Kabel/Gegenstelle (MEDIA_AVAILABLE, Byte 2 Bit 6) und größte Rahmenlänge als Lebenszeichen der Firmware
