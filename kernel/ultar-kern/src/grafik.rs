@@ -145,6 +145,22 @@ pub fn rate(idx: u8) -> u32 {
     }
 }
 
+/// `FBIOBLANK` on screen `idx`: `level` 0 switches it on, any other level off (monitor without
+/// signal, standby). Only the Intel display driver can; the firmware picture stays on.
+pub fn fb_blank(idx: u8, level: u64) -> Option<Vec<u8>> {
+    if aktiv() != Some("intel-display") {
+        return if level == 0 { Some(Vec::new()) } else { None };
+    }
+    match crate::drivers::intel_display::sleep::set(idx, level != 0) {
+        Ok(()) => Some(Vec::new()),
+        Err(e) => {
+            let what = if level == 0 { "on" } else { "off" };
+            crate::kprintln!("[grafik] screen {idx} {what}: {e}");
+            None
+        }
+    }
+}
+
 /// `FBIOPUT_VSCREENINFO` on screen `idx`: the mode of `xres`/`yres` (words 0/1); Ultar extension:
 /// the refresh rate in mHz in `reserved[0]` (word 36, 0 = the preferred one). Answers the new
 /// `fb_var_screeninfo`; `None` refuses (the program keeps the mode it has).
@@ -222,6 +238,10 @@ pub fn text() -> String {
         s += &format!("anzeige={} {}x{}\n", aktiv().unwrap_or("-"), f.width, f.height);
     } else {
         s += "anzeige=keine\n";
+    }
+    if aktiv() == Some("intel-display") {
+        let st = crate::drivers::intel_display::sleep::state;
+        s += &format!("bildschirm-an=0:{},1:{}\n", st(0), st(1));
     }
     if let Some(a) = ANZEIGEN.lock().last() {
         s += &format!("modi={}\n", modi_zeile(&a.modi_hz()));

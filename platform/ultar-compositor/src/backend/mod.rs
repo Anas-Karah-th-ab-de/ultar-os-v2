@@ -89,6 +89,11 @@ pub trait Backend {
             None => Err(HalError::NotFound),
         }
     }
+    /// Switches output `hal` off (no signal) or on again; it stays an output.
+    fn set_power(&mut self, hal: u32, on: bool) -> Result<(), HalError> {
+        let _ = (hal, on);
+        Ok(())
+    }
     /// Whether a kernel event since the last call said a display came, went
     /// or changed (the server then looks for displays again).
     fn take_display_change(&mut self) -> bool {

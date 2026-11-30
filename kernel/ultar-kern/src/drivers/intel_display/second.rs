@@ -83,12 +83,13 @@ pub fn light(
 
 /// The first output no pipe drives whose monitor answers, with its link.
 fn free_output(dev: &mut Device) -> Option<(Output, Link)> {
-    let busy: alloc::vec::Vec<u8> = dev
+    let mut busy: alloc::vec::Vec<u8> = dev
         .pipes
         .iter()
         .filter(|r| r.active)
         .map(|r| r.port)
         .collect();
+    busy.extend(super::sleep::held().1);
     let candidates: alloc::vec::Vec<Output> = dev
         .outputs
         .iter()
@@ -122,10 +123,12 @@ fn light_free(dev: &mut Device) -> Result<Option<Second>, String> {
     let Some((o, link)) = free_output(dev) else {
         return Ok(None);
     };
+    let held = super::sleep::held().0;
     let p = dev
         .pipes
         .iter()
-        .position(|r| !r.active)
+        .enumerate()
+        .position(|(q, r)| !r.active && !held.contains(&(q as u8)))
         .ok_or("no free pipe")? as u8;
     let mut sink = dev.read_sink(o, None);
     sink.modes.retain(|t| link.carries(t));
@@ -152,6 +155,18 @@ fn turn_off(dev: &mut Device) {
     dev.disable_pipe(s.pipe);
     dev.release_unshown(&[]);
     crate::kprintln!("[intel-display] second monitor on port {} gone", s.port);
+}
+
+/// The second monitor was pulled while it was off: `/dev/fb1` goes (pipe is off already).
+pub(super) fn forget(dev: &mut Device) {
+    if let Some(s) = dev.second.take() {
+        crate::grafik::zweiter_setzen(None);
+        uevent("remove");
+        crate::kprintln!(
+            "[intel-display] second monitor on port {} gone while off",
+            s.port
+        );
+    }
 }
 
 /// Tells programs that `/dev/fb1` came or went.
@@ -183,10 +198,12 @@ pub fn hotplug_poll() {
     if dev.poll_hotplug() == 0 {
         return;
     }
+    // a second monitor switched off is not looked at (its port is disconnected on purpose)
     let gone = dev
         .second
         .as_ref()
         .map(|s| s.port)
+        .filter(|_| !super::sleep::is_asleep(1))
         .is_some_and(|p| !hotplug::connected(&mut dev.mmio, p));
     if gone {
         turn_off(dev);
@@ -234,6 +251,9 @@ pub fn switch(w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String> {
     let mut g = DEVICE.lock();
     let dev = g.as_mut().ok_or("no Intel display device")?;
     let s = dev.second.clone().ok_or("no second monitor")?;
+    if super::sleep::is_asleep(1) {
+        return Err(String::from("the second monitor is off"));
+    }
     let t = modelist::pick(&s.sink.modes, w, h, mhz)
         .ok_or_else(|| format!("{w}x{h} is not a mode of this monitor"))?;
     let rt = dev.pipes[s.pipe as usize];

@@ -10,7 +10,7 @@ use crate::pixels::Image;
 use crate::render::Renderer;
 use crate::state::{ClientId, State};
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::os::fd::AsFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::time::{Duration, Instant};
@@ -32,6 +32,9 @@ pub struct Compositor {
     listener: Option<UnixListener>,
     clock: Box<dyn Clock>,
     last_present: HashMap<OutputId, u64>,
+    /// Backend outputs switched off (not in the arrangement); `None` before the first look,
+    /// which switches every output in use on (a previous compositor may have left one off).
+    powered_off: Option<HashSet<u32>>,
     wake: Option<UnixStream>,
     woken: Option<u8>,
     /// Measurements.
@@ -84,6 +87,7 @@ impl Compositor {
             listener: None,
             clock,
             last_present: HashMap::new(),
+            powered_off: None,
             wake: None,
             woken: None,
             stats: Stats::default(),
@@ -164,6 +168,7 @@ impl Compositor {
         self.state.tick_indicator();
         self.state.tick_slow_keys();
         self.run_output_jobs();
+        self.sync_power();
         if self.frame_due() {
             self.render_now();
         }

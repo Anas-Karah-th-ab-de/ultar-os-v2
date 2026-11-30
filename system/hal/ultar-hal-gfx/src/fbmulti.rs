@@ -112,6 +112,10 @@ impl Display for FbMulti {
         self.with(id, |s| s.set_mode(OWN, mode))
     }
 
+    fn set_power(&self, id: DisplayId, on: bool) -> HalResult<()> {
+        self.with(id, |s| s.set_power(OWN, on))
+    }
+
     fn present(&self, id: DisplayId, frame: &FrameView<'_>, damage: &[Rect]) -> HalResult<()> {
         self.with(id, |s| s.present(OWN, frame, damage))
     }

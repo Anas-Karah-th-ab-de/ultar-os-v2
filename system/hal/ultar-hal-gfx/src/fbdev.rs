@@ -24,6 +24,11 @@ const FBIOGET_VSCREENINFO: rustix::ioctl::Opcode = 0x4600;
 const FBIOGET_FSCREENINFO: rustix::ioctl::Opcode = 0x4602;
 /// `FBIOPUT_VSCREENINFO`.
 const FBIOPUT_VSCREENINFO: rustix::ioctl::Opcode = 0x4601;
+/// `FBIOBLANK` (argument: the blank level as an integer).
+const FBIOBLANK: rustix::ioctl::Opcode = 0x4611;
+/// `FB_BLANK_UNBLANK` / `FB_BLANK_POWERDOWN`.
+const FB_BLANK_UNBLANK: usize = 0;
+const FB_BLANK_POWERDOWN: usize = 4;
 /// Word of `fb_var_screeninfo` (`reserved[0]`) in which the Ultar kernel takes and reports the
 /// refresh rate in mHz (Linux leaves it 0).
 pub const REFRESH_WORD: usize = 36;
@@ -317,6 +322,23 @@ impl Display for FbDev {
             return Ok(());
         }
         self.switch(mode)
+    }
+
+    fn set_power(&self, id: DisplayId, on: bool) -> HalResult<()> {
+        self.check(id)?;
+        let level = if on {
+            FB_BLANK_UNBLANK
+        } else {
+            FB_BLANK_POWERDOWN
+        };
+        // SAFETY: FBIOBLANK takes the blank level as an integer argument, no memory.
+        unsafe {
+            rustix::ioctl::ioctl(
+                &self.file,
+                rustix::ioctl::IntegerSetter::<FBIOBLANK>::new_usize(level),
+            )
+        }
+        .map_err(|_| HalError::NotSupported)
     }
 
     fn present(&self, id: DisplayId, frame: &FrameView<'_>, damage: &[Rect]) -> HalResult<()> {

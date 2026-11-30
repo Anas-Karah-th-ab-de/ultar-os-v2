@@ -224,6 +224,7 @@ impl Device {
             .collect();
         shown.extend(self.pipes.iter().filter_map(|r| r.pending));
         shown.extend(self.pipes.iter().filter_map(|r| r.plane.map(|p| p.surf)));
+        shown.extend(super::sleep::surfaces());
         shown.extend_from_slice(also_shown);
         let kept: Vec<u32> = self.kept.iter().map(|b| b.gtt).collect();
         for g in optin::releasable(&kept, &shown) {
