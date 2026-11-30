@@ -1,0 +1,19 @@
+#!/bin/bash
+# QEMU wrapper for the test runs: with a usable /dev/kvm the guest runs with KVM instead of pure emulation (TCG).
+# An explicit -enable-kvm/accel=kvm is left alone; an "-accel tcg,..." from a script becomes the fallback after KVM.
+# ULTAR_KVM=0 turns the wrapper off.
+self_dir=$(cd "$(dirname "$0")" && pwd)
+real=""
+IFS=: read -ra dirs <<< "$PATH"
+for d in "${dirs[@]}"; do
+  [ "$(cd "$d" 2>/dev/null && pwd)" = "$self_dir" ] && continue
+  if [ -x "$d/qemu-system-x86_64" ]; then real="$d/qemu-system-x86_64"; break; fi
+done
+[ -n "$real" ] || { echo "kvm-shim: qemu-system-x86_64 not found" >&2; exit 127; }
+if [ "${ULTAR_KVM:-1}" != 0 ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+  for a in "$@"; do
+    case "$a" in -enable-kvm|kvm|kvm,*|*accel=kvm*) exec "$real" "$@" ;; esac
+  done
+  exec "$real" -accel kvm "$@"
+fi
+exec "$real" "$@"

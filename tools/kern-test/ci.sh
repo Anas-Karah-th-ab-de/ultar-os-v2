@@ -69,6 +69,15 @@
 # BUSCK=<file>: use this prebuilt ultar-bus selfcheck instead of building it from the workspace.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# With a usable /dev/kvm every test VM runs with KVM (tools/kern-test/kvm-shim) and gets more processors;
+# without it (or ULTAR_KVM=0) it stays pure emulation with two. The tests run one after another.
+export PATH="$PWD/tools/kern-test/kvm-shim:$PATH"
+if [ "${ULTAR_KVM:-1}" != 0 ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+  export SMP="${SMP:-$(( $(nproc) / 2 > 8 ? 8 : $(nproc) / 2 ))}"
+  echo "ci: KVM, SMP=$SMP"
+else
+  echo "ci: TCG (no usable /dev/kvm), SMP=${SMP:-2}"
+fi
 IMG=1 bash scripts/build-kern.sh >/dev/null
 # pure display-driver logic (Intel: register layout, takeover, DP/AUX/EDID, link training, C20 PLL, mode set)
 if ! idout=$(cargo test -q --manifest-path drivers/kernel/intel-display/Cargo.toml 2>&1); then
