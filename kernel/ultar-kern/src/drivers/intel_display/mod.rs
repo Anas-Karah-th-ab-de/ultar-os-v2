@@ -197,6 +197,7 @@ pub fn text() -> Option<String> {
 /// DP_TP_STATUS, CDCLK. Does not wait for a running mode set.
 pub fn pipes_text() -> Option<String> {
     use ultar_intel_display::regs::{self, ddi, irq};
+    use ultar_intel_display::Hw;
     let mut g = DEVICE.try_lock()?;
     let dev = g.as_mut()?;
     let ver = dev.plat.display_ver;
