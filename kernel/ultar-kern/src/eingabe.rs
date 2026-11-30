@@ -91,20 +91,21 @@ impl Drop for EingabeFd {
 
 /// Besitz des Bildspeichers
 /// .0: Besitzer (Konsole schreibt nur noch seriell); false = nur lesend (Bildschirmfoto)
-pub struct FbFd(bool);
+/// A descriptor of `/dev/fb<idx>`: `.0` written by it (fb0: the console steps back), `.1` the screen.
+pub struct FbFd(bool, pub u8);
 
 impl FbFd {
-    pub fn neu() -> Option<FbFd> {
-        crate::console::framebuffer()?;
-        if FB_OFFEN.fetch_add(1, Ordering::SeqCst) == 0 {
+    pub fn neu(idx: u8) -> Option<FbFd> {
+        crate::grafik::fb(idx)?;
+        if idx == 0 && FB_OFFEN.fetch_add(1, Ordering::SeqCst) == 0 {
             crate::console::grafik(true);
         }
-        Some(FbFd(true))
+        Some(FbFd(idx == 0, idx))
     }
     /// nur lesend (O_RDONLY): Bildschirm bleibt, wie er ist
-    pub fn lesend() -> Option<FbFd> {
-        crate::console::framebuffer()?;
-        Some(FbFd(false))
+    pub fn lesend(idx: u8) -> Option<FbFd> {
+        crate::grafik::fb(idx)?;
+        Some(FbFd(false, idx))
     }
 }
 
@@ -301,31 +302,13 @@ pub fn ioctl(art: u8, req: u64) -> Option<alloc::vec::Vec<u8>> {
     crate::input::ioctl(art, req)
 }
 
-/// ioctl auf dem Bildspeicher (FBIOGET_VSCREENINFO/FSCREENINFO); None = unbekannt
-pub fn fb_ioctl(req: u64) -> Option<alloc::vec::Vec<u8>> {
-    let fb = crate::console::framebuffer()?;
+/// ioctl auf dem Bildspeicher `idx` (FBIOGET/FBIOPUT_VSCREENINFO, FSCREENINFO, VBLANK); None = unbekannt
+pub fn fb_ioctl(idx: u8, req: u64, arg: u64) -> Option<alloc::vec::Vec<u8>> {
+    let fb = crate::grafik::fb(idx)?;
     match req {
-        0x4600 => {
-            let mut v = [0u32; 40];
-            v[0] = fb.width;
-            v[1] = fb.height;
-            v[2] = fb.width;
-            v[3] = fb.height;
-            v[6] = 32;
-            // Farbkanäle {offset, länge, msb_rechts}: bgr = Speicher B,G,R,X → Rot bei Bit 16
-            let (r, b) = if fb.bgr { (16, 0) } else { (0, 16) };
-            v[8] = r;
-            v[9] = 8;
-            v[11] = 8;
-            v[12] = 8;
-            v[14] = b;
-            v[15] = 8;
-            v[17] = 24;
-            v[18] = 0;
-            v[22] = u32::MAX; // height in mm unbekannt
-            v[23] = u32::MAX;
-            Some(v.iter().flat_map(|x| x.to_le_bytes()).collect())
-        }
+        0x4600 => Some(crate::grafik::var_bytes(&fb, crate::grafik::rate(idx))),
+        // FBIOPUT_VSCREENINFO: another mode (refused: the program keeps the one it has)
+        0x4601 => crate::grafik::fb_put(idx, arg),
         0x4602 => {
             let mut f = alloc::vec![0u8; 80];
             f[..9].copy_from_slice(b"ultar-fb\0");
@@ -342,14 +325,14 @@ pub fn fb_ioctl(req: u64) -> Option<alloc::vec::Vec<u8>> {
             v[4..8].copy_from_slice(&(crate::shm::vblank_count() as u32).to_le_bytes());
             Some(v)
         }
-        0x4601 | 0x4606 | 0x4611 => Some(alloc::vec::Vec::new()),
+        0x4606 | 0x4611 => Some(alloc::vec::Vec::new()),
         _ => None,
     }
 }
 
 /// in den Bildspeicher schreiben (pwrite/write ab Versatz)
-pub fn fb_schreiben(off: u64, daten: &[u8]) -> i64 {
-    let Some(fb) = crate::console::framebuffer() else { return -5 };
+pub fn fb_schreiben(idx: u8, off: u64, daten: &[u8]) -> i64 {
+    let Some(fb) = crate::grafik::fb(idx) else { return -5 };
     let groesse = (fb.stride as u64) * (fb.height as u64) * 4;
     if off >= groesse {
         return 0;
@@ -360,8 +343,8 @@ pub fn fb_schreiben(off: u64, daten: &[u8]) -> i64 {
 }
 
 /// aus dem Bildspeicher lesen (pread ab Versatz) – Bildschirmfoto für den Entwickler-Zugang und den System-Assistenten
-pub fn fb_lesen(off: u64, n: usize) -> alloc::vec::Vec<u8> {
-    let Some(fb) = crate::console::framebuffer() else { return alloc::vec::Vec::new() };
+pub fn fb_lesen(idx: u8, off: u64, n: usize) -> alloc::vec::Vec<u8> {
+    let Some(fb) = crate::grafik::fb(idx) else { return alloc::vec::Vec::new() };
     let groesse = (fb.stride as u64) * (fb.height as u64) * 4;
     if off >= groesse {
         return alloc::vec::Vec::new();

@@ -26,6 +26,22 @@ pub trait Anzeige: Send {
     fn setzen(&mut self, w: u32, h: u32) -> Result<Framebuffer, String>;
     /// Die Konsole zeichnet jetzt in den neuen Bildspeicher: der alte darf freigegeben werden
     fn umgeschaltet(&mut self) {}
+    /// Modes with refresh rate (width, height, mHz; 0 = not known), preferred first
+    fn modi_hz(&self) -> Vec<(u32, u32, u32)> {
+        self.modi().into_iter().map(|(w, h)| (w, h, 0)).collect()
+    }
+    /// Sets a mode with refresh rate (`mhz` 0: the preferred one of that size)
+    fn setzen_hz(&mut self, w: u32, h: u32, _mhz: u32) -> Result<Framebuffer, String> {
+        self.setzen(w, h)
+    }
+    /// Refresh rate of the running mode in mHz (0 = not known)
+    fn rate(&self) -> u32 {
+        0
+    }
+    /// The monitor's EDID, when the driver read it
+    fn edid(&self) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 static ANZEIGEN: Mutex<Vec<Box<dyn Anzeige>>> = Mutex::new(Vec::new());
@@ -76,16 +92,107 @@ pub fn modus(w: u32, h: u32) -> Result<Framebuffer, String> {
     if crate::eingabe::fb_offen() {
         return Err("eine Oberfläche benutzt gerade den Bildschirm".into());
     }
+    umschalten(w, h, 0)
+}
+
+/// Switches the first screen; also while a program draws on it (`FBIOPUT_VSCREENINFO` of its
+/// owner): the program writes through `/dev/fb0` into whatever buffer is current. Refused while a
+/// program has the screen memory mapped (the mapping would keep pointing at the old buffer).
+fn umschalten(w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String> {
+    if crate::memfd::fb_mapped(0) {
+        return Err("a program has the screen memory mapped".into());
+    }
     let fb = {
         let mut g = ANZEIGEN.lock();
         let a = g.last_mut().ok_or("keine Anzeige")?;
-        a.setzen(w, h)?
+        a.setzen_hz(w, h, mhz)?
     };
     crate::console::screen_init(Some(fb));
     if let Some(a) = ANZEIGEN.lock().last_mut() {
         a.umgeschaltet();
     }
     Ok(fb)
+}
+
+/// The second screen (`/dev/fb1`), set by the display driver that lit it.
+static ZWEITER: Mutex<Option<Framebuffer>> = Mutex::new(None);
+
+/// A display driver lit (or turned off) a second screen.
+pub fn zweiter_setzen(fb: Option<Framebuffer>) {
+    *ZWEITER.lock() = fb;
+}
+
+/// Screen `idx`: 0 = the console's, 1 = the second one.
+pub fn fb(idx: u8) -> Option<Framebuffer> {
+    match idx {
+        0 => crate::console::framebuffer(),
+        1 => *ZWEITER.lock(),
+        _ => None,
+    }
+}
+
+/// Refresh rate of screen `idx` in mHz (0 = not known).
+pub fn rate(idx: u8) -> u32 {
+    match idx {
+        0 => ANZEIGEN.lock().last().map_or(0, |a| a.rate()),
+        _ => crate::drivers::intel_display::second::sink()
+            .and_then(|s| s.modes.first().map(|t| t.refresh_mhz()))
+            .unwrap_or(0),
+    }
+}
+
+/// `FBIOPUT_VSCREENINFO` on screen `idx`: the mode of `xres`/`yres` (words 0/1); Ultar extension:
+/// the refresh rate in mHz in `reserved[0]` (word 36, 0 = the preferred one). Answers the new
+/// `fb_var_screeninfo`; `None` refuses (the program keeps the mode it has).
+pub fn fb_put(idx: u8, arg: u64) -> Option<Vec<u8>> {
+    let v = crate::syscall::get(arg, 160)?;
+    let word = |i: usize| u32::from_le_bytes([v[i * 4], v[i * 4 + 1], v[i * 4 + 2], v[i * 4 + 3]]);
+    let (w, h, mhz) = (word(0), word(1), word(36));
+    let now = fb(idx)?;
+    // the mode it has (programs put back what they read): nothing to switch
+    if (now.width, now.height) == (w, h) && (mhz == 0 || mhz.abs_diff(rate(idx)) < 500) {
+        return Some(var_bytes(&now, rate(idx)));
+    }
+    let r = match idx {
+        0 => umschalten(w, h, mhz),
+        _ => crate::drivers::intel_display::guard::around_switch(|| {
+            crate::drivers::intel_display::second::switch(w, h, mhz)
+        })
+        .inspect(|f| {
+            zweiter_setzen(Some(*f));
+            crate::drivers::intel_display::second::switched();
+        }),
+    };
+    match r {
+        Ok(f) => Some(var_bytes(&f, rate(idx))),
+        Err(e) => {
+            crate::kprintln!("[anzeige] fb{idx} {w}x{h}: {e}");
+            None
+        }
+    }
+}
+
+/// `struct fb_var_screeninfo` of `fb` (words; refresh rate in `reserved[0]`).
+pub fn var_bytes(fb: &Framebuffer, mhz: u32) -> Vec<u8> {
+    let mut v = [0u32; 40];
+    v[0] = fb.width;
+    v[1] = fb.height;
+    v[2] = fb.width;
+    v[3] = fb.height;
+    v[6] = 32;
+    // Farbkanäle {offset, länge, msb_rechts}: bgr = Speicher B,G,R,X → Rot bei Bit 16
+    let (r, b) = if fb.bgr { (16, 0) } else { (0, 16) };
+    v[8] = r;
+    v[9] = 8;
+    v[11] = 8;
+    v[12] = 8;
+    v[14] = b;
+    v[15] = 8;
+    v[17] = 24;
+    v[22] = u32::MAX; // height in mm unbekannt
+    v[23] = u32::MAX;
+    v[36] = mhz;
+    v.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
 
 /// Grafikkarten im Rechner und welcher Weg sie betreibt (für /proc/ultar/geraet und die Werkstatt)
@@ -112,12 +219,27 @@ pub fn text() -> String {
     } else {
         s += "anzeige=keine\n";
     }
+    if let Some(a) = ANZEIGEN.lock().last() {
+        s += &format!("modi={}\n", modi_zeile(&a.modi_hz()));
+        if let Some(e) = a.edid() {
+            s += &format!("edid={}\n", hex(&e));
+        }
+    }
+    if let (Some(f), Some(sink)) = (*ZWEITER.lock(), crate::drivers::intel_display::second::sink()) {
+        s += &format!("zweiter={}x{}\n", f.width, f.height);
+        let l = ultar_intel_display::modelist::entries(&sink.modes);
+        s += &format!("zweiter-modi={}\n", ultar_intel_display::modelist::line(&l));
+        if let Some(e) = sink.edid {
+            s += &format!("zweiter-edid={}\n", hex(&e));
+        }
+    }
     for (i, k) in karten().iter().enumerate() {
         s += &format!("grafik{i}={k}\n");
     }
     if let Some(t) = crate::drivers::intel_display::text() {
         s += &format!("intel-display={t}\n");
     }
+    s += &format!("intel-display-start={}\n", crate::drivers::intel_display::guard::text());
     if let Some(t) = crate::drivers::intel_display::gt::text() {
         s += &format!("intel-gt={t}\n");
     }
@@ -130,25 +252,43 @@ pub fn text() -> String {
     s
 }
 
-/// Konsole: `anzeige` (Liste) bzw. `anzeige 1280x720`
+/// `1920x1080@60000 1280x720@0 …` (the format of `modelist::line`).
+fn modi_zeile(m: &[(u32, u32, u32)]) -> String {
+    let v: Vec<String> = m.iter().map(|(w, h, r)| format!("{w}x{h}@{r}")).collect();
+    v.join(" ")
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Konsole: `anzeige` (Liste), `anzeige 1280x720`, `anzeige zweiter` (zweiten Bildschirm suchen),
+/// `anzeige treiber=auto|on|off` (Intel-Anzeige ab dem nächsten Start)
 pub fn befehl(arg: Option<&str>) {
     match arg {
         None => {
             for a in ANZEIGEN.lock().iter() {
-                let m: Vec<String> = a.modi().iter().map(|(w, h)| format!("{w}x{h}")).collect();
-                crate::kprintln!("{:<14} {:<9} {}", a.name(), a.herkunft(), m.join(" "));
+                crate::kprintln!("{:<14} {:<9} {}", a.name(), a.herkunft(), modi_zeile(&a.modi_hz()));
             }
             for k in karten() {
                 crate::kprintln!("Grafikkarte   {k}");
+            }
+            if let Some(f) = *ZWEITER.lock() {
+                crate::kprintln!("zweiter Bildschirm: {}x{} (/dev/fb1)", f.width, f.height);
             }
             if let Some(f) = crate::console::framebuffer() {
                 crate::kprintln!("aktiv: {} {}x{}", aktiv().unwrap_or("-"), f.width, f.height);
             }
         }
+        Some("zweiter") => crate::kprintln!("[anzeige] {}", crate::drivers::intel_display::second::search()),
+        Some(t) if t.starts_with("treiber=") => match crate::drivers::intel_display::guard::choose(&t[8..]) {
+            Ok(()) => crate::kprintln!("[anzeige] intel-display ab dem nächsten Start: {}", &t[8..]),
+            Err(e) => crate::kprintln!("[anzeige] {e}"),
+        },
         Some(m) => {
             let mut it = m.split(['x', 'X', '*']);
             let (Some(w), Some(h)) = (it.next().and_then(|x| x.parse().ok()), it.next().and_then(|x| x.parse().ok())) else {
-                return crate::kprintln!("anzeige <breite>x<höhe>, z. B. anzeige 1920x1080");
+                return crate::kprintln!("anzeige <breite>x<höhe> | zweiter | treiber=auto|on|off");
             };
             match modus(w, h) {
                 Ok(f) => crate::kprintln!("[anzeige] {}x{} über {}", f.width, f.height, aktiv().unwrap_or("-")),

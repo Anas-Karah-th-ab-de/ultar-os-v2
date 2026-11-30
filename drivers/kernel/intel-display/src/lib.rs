@@ -40,6 +40,7 @@ pub mod hotplug;
 pub mod hw;
 pub mod init;
 pub mod mode;
+pub mod modelist;
 pub mod modeset;
 pub mod optin;
 pub mod phy;

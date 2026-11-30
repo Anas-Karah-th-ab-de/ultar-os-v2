@@ -819,8 +819,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::RawPart(_) | FdKind::Mem(..) | FdKind::Hci(_) | FdKind::Uinput(_) | FdKind::Dri(_) | FdKind::Pcm(_) | FdKind::Kamera(_) => Src::Err(-EBADF),
             FdKind::Dir { .. } => Src::Err(-EISDIR),
             FdKind::Ns(_) => Src::Err(-EINVAL),
-            FdKind::Fb(_) => match at {
-                Some(off) => Src::Data(crate::eingabe::fb_lesen(off, n)),
+            FdKind::Fb(f) => match at {
+                Some(off) => Src::Data(crate::eingabe::fb_lesen(f.1, off, n)),
                 None => Src::Err(-EINVAL),
             },
             FdKind::Eingabe(e) if e.0 >= crate::input::FIRST => match crate::input::read(e.0, e.2, n) {
@@ -1014,7 +1014,7 @@ enum Out {
     Echo,
     Done(usize),
     Sock(usize),
-    Fb,
+    Fb(u8),
     Group(String),
     Res(Res),
 }
@@ -1112,7 +1112,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                 }
             }
             FdKind::Sock(h) => Out::Sock(h.0),
-            FdKind::Fb(_) => Out::Fb,
+            FdKind::Fb(f) => Out::Fb(f.1),
             FdKind::Eingabe(e) => {
                 crate::eingabe::einspeisen(e.0, &data);
                 Out::Done(data.len())
@@ -1163,7 +1163,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
         }
         Out::Done(k) => k as i64,
         Out::Sock(id) => crate::socket::send(id, &data, None),
-        Out::Fb => crate::eingabe::fb_schreiben(0, &data),
+        Out::Fb(i) => crate::eingabe::fb_schreiben(i, 0, &data),
         Out::Group(path) => {
             let r = control_write(&path, &data);
             // the data key passed through this copy: it does not stay in freed memory
@@ -1212,10 +1212,10 @@ fn sys_pwrite(fd: u64, buf: u64, n: u64, off: u64) -> i64 {
     if let Some(r) = crate::rawpart::sys_write(fd, buf, n, Some(off)) {
         return r;
     }
-    let ist_fb = with(|p| matches!(p.fd(fd).map(|d| &d.kind), Some(FdKind::Fb(_)))).unwrap_or(false);
-    if ist_fb {
+    let fb = with(|p| match p.fd(fd).map(|d| &d.kind) { Some(FdKind::Fb(f)) => Some(f.1), _ => None }).flatten();
+    if let Some(i) = fb {
         let Some(data) = get(buf, n.min(1 << 25) as usize) else { return -EFAULT };
-        return crate::eingabe::fb_schreiben(off, &data);
+        return crate::eingabe::fb_schreiben(i, off, &data);
     }
     // sonst: Position merken, schreiben, zurücksetzen
     let alt = with(|p| match p.fd(fd).map(|d| &mut d.kind) {
@@ -1396,7 +1396,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 Ok(k) => k,
                 Err(e) => return e,
             },
-            "fb0" => match if acc == 0 { crate::eingabe::FbFd::lesend() } else { crate::eingabe::FbFd::neu() } {
+            "fb0" | "fb1" => match { let i = (d == "fb1") as u8; if acc == 0 { crate::eingabe::FbFd::lesend(i) } else { crate::eingabe::FbFd::neu(i) } } {
                 Some(f) => FdKind::Fb(Arc::new(f)),
                 None => return -19,
             },
@@ -1609,7 +1609,7 @@ fn sys_fstat(fd: u64, buf: u64) -> i64 {
             FdKind::Pty(_, _, e) if e.master => Ok(stat_buf(0o020666, 0, 15, 5 << 8 | 2)),
             FdKind::Pty(_, _, e) => Ok(stat_buf(0o020620, 0, 15, 136 << 8 | (e.pty.num as u64 & 0xff))),
             FdKind::Epoll(_) | FdKind::EventFd(..) | FdKind::TimerFd(_) => Ok(stat_buf(0o000600, 0, 9, 0)),
-            FdKind::Fb(_) => Err((String::from("/dev/fb0"), 0o020600, 0)),
+            FdKind::Fb(f) => Err((alloc::format!("/dev/fb{}", f.1), 0o020600, 0)),
             FdKind::Eingabe(e) => Err((alloc::format!("/dev/input/event{}", e.0), 0o020600, 0)),
             FdKind::Ns(_) => Ok(stat_buf(0o100444, 0, 12, 0)),
             FdKind::RawPart(r) => Ok(stat_buf(0o060600, r.size(), 13, 0)),
@@ -2455,15 +2455,15 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
         return r;
     }
     let geraet = with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::Fb(_)) => Some(None),
-        Some(FdKind::Eingabe(e)) => Some(Some(e.0)),
+        Some(FdKind::Fb(f)) => Some(Err(f.1)),
+        Some(FdKind::Eingabe(e)) => Some(Ok(e.0)),
         _ => None,
     })
     .flatten();
     if let Some(g) = geraet {
         let antwort = match g {
-            None => crate::eingabe::fb_ioctl(req),
-            Some(art) => crate::eingabe::ioctl(art, req),
+            Err(i) => crate::eingabe::fb_ioctl(i, req, arg),
+            Ok(art) => crate::eingabe::ioctl(art, req),
         };
         return match antwort {
             Some(b) if b.is_empty() => 0,

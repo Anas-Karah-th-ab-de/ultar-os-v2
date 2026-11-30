@@ -401,13 +401,29 @@ impl Drop for MemObj {
 }
 
 /// What a shared mapping maps, from which byte offset: an object (kept alive by the mapping, counted in
-/// its mappings) or the framebuffer.
+/// its mappings) or framebuffer `.0` (counted in [`FB_MAPPINGS`]).
 pub enum Backing {
     Obj(Arc<MemObj>, bool, u64),
-    Framebuffer(u64),
+    Framebuffer(u8, u64),
+}
+
+/// Live mappings of each framebuffer: a mode switch replaces the buffer, so it waits until there are none.
+static FB_MAPPINGS: [core::sync::atomic::AtomicUsize; 2] = [const { core::sync::atomic::AtomicUsize::new(0) }; 2];
+
+/// Whether a program has framebuffer `idx` mapped.
+pub fn fb_mapped(idx: u8) -> bool {
+    FB_MAPPINGS.get(idx as usize).is_some_and(|n| n.load(core::sync::atomic::Ordering::SeqCst) > 0)
 }
 
 impl Backing {
+    /// A new mapping of framebuffer `idx` from `off` on.
+    pub fn framebuffer(idx: u8, off: u64) -> Backing {
+        if let Some(n) = FB_MAPPINGS.get(idx as usize) {
+            n.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+        }
+        Backing::Framebuffer(idx, off)
+    }
+
     /// A new mapping of `obj` from `off` on.
     pub fn of(obj: Arc<MemObj>, writable: bool, off: u64) -> Backing {
         obj.mapped(writable, true);
@@ -418,8 +434,8 @@ impl Backing {
     pub fn frames(&self, len: u64) -> Option<Vec<u64>> {
         match self {
             Backing::Obj(o, _, off) => o.frames(*off, len),
-            Backing::Framebuffer(off) => {
-                let fb = crate::console::framebuffer()?;
+            Backing::Framebuffer(idx, off) => {
+                let fb = crate::grafik::fb(*idx)?;
                 let size = (fb.stride as u64 * fb.height as u64 * 4).div_ceil(4096) * 4096;
                 let n = len.min(size.saturating_sub(*off)) / 4096;
                 let mut out = Vec::new();
@@ -436,7 +452,7 @@ impl Backing {
     pub fn writable(&self) -> bool {
         match self {
             Backing::Obj(_, w, _) => *w,
-            Backing::Framebuffer(_) => true,
+            Backing::Framebuffer(..) => true,
         }
     }
 }
@@ -445,17 +461,24 @@ impl Clone for Backing {
     fn clone(&self) -> Backing {
         match self {
             Backing::Obj(o, w, off) => Backing::of(o.clone(), *w, *off),
-            Backing::Framebuffer(off) => Backing::Framebuffer(*off),
+            Backing::Framebuffer(idx, off) => Backing::framebuffer(*idx, *off),
         }
     }
 }
 
 impl Drop for Backing {
     fn drop(&mut self) {
-        if let Backing::Obj(o, writable, _) = self {
-            o.mapped(*writable, false);
-            // the last mapping of a mapped file stores it (filemap.rs)
-            crate::filemap::unmapped(o);
+        match self {
+            Backing::Obj(o, writable, _) => {
+                o.mapped(*writable, false);
+                // the last mapping of a mapped file stores it (filemap.rs)
+                crate::filemap::unmapped(o);
+            }
+            Backing::Framebuffer(idx, _) => {
+                if let Some(n) = FB_MAPPINGS.get(*idx as usize) {
+                    n.fetch_sub(1, core::sync::atomic::Ordering::SeqCst);
+                }
+            }
         }
     }
 }

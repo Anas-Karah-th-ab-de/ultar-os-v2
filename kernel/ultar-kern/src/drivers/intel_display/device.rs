@@ -105,8 +105,19 @@ pub struct Device {
     pub boot: BootFacts,
     /// Kernel buffers that stay on a plane (released when the plane gets another one).
     pub kept: Vec<ScanBuf>,
-    /// Modes of the active output (EDID), for the resolution switch.
+    /// Modes and EDID of the output the first active pipe drives (resolution switch, settings).
+    pub sink: Sink,
+    /// A further monitor on its own pipe (extended desktop, `/dev/fb1`).
+    pub second: Option<super::second::Second>,
+}
+
+/// What a monitor tells about itself.
+#[derive(Clone, Debug, Default)]
+pub struct Sink {
+    /// Its EDID modes (preferred first), checked for the hardware.
     pub modes: Vec<Timing>,
+    /// Its EDID (base block and first extension).
+    pub edid: Option<Vec<u8>>,
 }
 
 /// What the fallible part of the takeover produced.
@@ -286,7 +297,8 @@ impl Device {
             hotplug: Tracker::default(),
             boot,
             kept: Vec::new(),
-            modes: Vec::new(),
+            sink: Sink::default(),
+            second: None,
         };
         dev.boot.cdclk_khz = cdclk::read(&mut dev.mmio, plat.display_ver);
         if dev.pipes.iter().any(|r| r.active) {

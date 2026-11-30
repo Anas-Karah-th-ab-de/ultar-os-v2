@@ -35,6 +35,8 @@ pub mod edid;
 mod error;
 pub mod evdev;
 pub mod fbdev;
+pub mod fbinfo;
+pub mod fbmulti;
 pub mod fdpass;
 pub mod kms;
 pub mod shm;
