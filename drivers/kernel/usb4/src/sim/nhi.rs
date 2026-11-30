@@ -5,7 +5,8 @@
 use super::Fabric;
 use crate::ctl::{Frame, Pdf};
 use crate::nhi::{
-    Desc, Dma, Regs, DESC_COMPLETED, DESC_POSTED, DESC_SIZE, RX_RING_BASE, TX_RING_BASE,
+    Desc, Dma, Regs, DESC_COMPLETED, DESC_POSTED, DESC_SIZE, RING_ENABLE, RX_OPTIONS_BASE,
+    RX_RING_BASE, TX_OPTIONS_BASE, TX_RING_BASE,
 };
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -139,28 +140,19 @@ impl Regs for NhiRegs {
         self.0.borrow().reg(off)
     }
 
+    /// Index dwords: while the ring is on, a write moves the manager's index (producer 31:16 of
+    /// a transmit ring, consumer 15:0 of a receive ring); while it is off, it resets the ring.
     fn write32(&mut self, off: u32, v: u32) {
         let mut n = self.0.borrow_mut();
         n.regs.insert(off, v);
-        if off == TX_RING_BASE + 8 && v == 0 {
-            n.tx_cons = 0;
-        }
-        if off == RX_RING_BASE + 8 && v == 0 {
-            n.rx_prod = 0;
-        }
-    }
-
-    fn write16(&mut self, off: u32, v: u16) {
-        let mut n = self.0.borrow_mut();
-        let dw = off & !3;
-        let shift = (off & 2) * 8;
-        let old = n.reg(dw);
-        n.regs
-            .insert(dw, (old & !(0xffff << shift)) | (v as u32) << shift);
-        if off == TX_RING_BASE + 10 {
-            n.run_tx(v);
-        } else if off == RX_RING_BASE + 8 {
-            n.deliver();
+        let tx_on = n.reg(TX_OPTIONS_BASE) & RING_ENABLE != 0;
+        let rx_on = n.reg(RX_OPTIONS_BASE) & RING_ENABLE != 0;
+        match off {
+            o if o == TX_RING_BASE + 8 && tx_on => n.run_tx((v >> 16) as u16),
+            o if o == TX_RING_BASE + 8 => n.tx_cons = 0,
+            o if o == RX_RING_BASE + 8 && rx_on => n.deliver(),
+            o if o == RX_RING_BASE + 8 => n.rx_prod = 0,
+            _ => {}
         }
     }
 }

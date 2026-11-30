@@ -8,7 +8,9 @@
 //!
 //! The manager owns the producer index of a transmit ring and the consumer index of a receive
 //! ring; the hardware marks finished descriptors with [`DESC_COMPLETED`]. This driver polls the
-//! descriptors (no interrupts).
+//! descriptors (no interrupts). Both indices live in one dword (consumer 15:0, producer 31:16) and
+//! take only 32-bit writes; the half the manager does not own is read-only, so it is written as 0
+//! (16-bit writes were ignored by the Beelink's host interface, 30.11.2026).
 
 use crate::ctl::{Frame, Pdf};
 use crate::error::{Error, Result};
@@ -52,8 +54,6 @@ pub trait Regs {
     fn read32(&mut self, off: u32) -> u32;
     /// 32-bit write.
     fn write32(&mut self, off: u32, v: u32);
-    /// 16-bit write (producer/consumer index halves).
-    fn write16(&mut self, off: u32, v: u16);
 }
 
 /// DMA memory of one ring: descriptors, then one [`FRAME_SIZE`] buffer per descriptor.
@@ -211,7 +211,7 @@ impl<M: Dma> Ring<M> {
             for _ in 0..self.size - 1 {
                 self.post_rx();
             }
-            r.write16(self.regs() + 8, self.head);
+            r.write32(self.regs() + 8, self.head as u32);
         }
     }
 
@@ -250,7 +250,9 @@ impl<M: Dma> Ring<M> {
         };
         self.set_desc(i, d);
         self.head = self.next(i);
-        r.write16(self.regs() + 10, self.head);
+        // the descriptor must be in memory before the hardware sees the new index
+        core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+        r.write32(self.regs() + 8, (self.head as u32) << 16);
         Ok(())
     }
 
@@ -290,7 +292,8 @@ impl<M: Dma> Ring<M> {
         };
         self.tail = self.next(i);
         self.post_rx();
-        r.write16(self.regs() + 8, self.head);
+        core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+        r.write32(self.regs() + 8, self.head as u32);
         Some(got)
     }
 }

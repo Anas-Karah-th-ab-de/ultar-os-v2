@@ -72,15 +72,6 @@ impl Regs for Mmio {
             unsafe { core::ptr::write_volatile((self.base + off as u64) as *mut u32, v) }
         }
     }
-
-    fn write16(&mut self, off: u32, v: u16) {
-        if self.ok(off, 2) {
-            // the descriptors must be in memory before the device sees the new index
-            core::sync::atomic::fence(Ordering::SeqCst);
-            // SAFETY: as in `read32`; the ring index registers take 16-bit stores.
-            unsafe { core::ptr::write_volatile((self.base + off as u64) as *mut u16, v) }
-        }
-    }
 }
 
 /// DMA memory from `mem::alloc_pages` (identity-mapped, physical address = pointer).
@@ -262,8 +253,14 @@ fn start_domain(dom: &mut Domain) -> core::result::Result<(), String> {
     };
     let mut cm = Cm::new(policy);
     if let Err(e) = cm.start(&mut chan) {
+        // ring indices as the hardware sees them (transmit consumer/producer, receive)
+        let tx = chan.t.regs.read32(nhi::TX_RING_BASE + 8);
+        let rx = chan.t.regs.read32(nhi::RX_RING_BASE + 8);
+        let opt = chan.t.regs.read32(nhi::TX_OPTIONS_BASE);
         chan.t.stop();
-        return Err(format!("host router: {e}"));
+        return Err(format!(
+            "host router: {e} (tx {tx:#010x} rx {rx:#010x} tx-opt {opt:#010x})"
+        ));
     }
     for l in &cm.log {
         kprintln!("[usb4] {}: {l}", dom.pci.id());

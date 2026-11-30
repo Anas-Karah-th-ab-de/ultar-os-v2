@@ -31,7 +31,8 @@ done
 for g in $GROUP; do
   for b in /sys/bus/pci/devices/$g/usb*; do
     [ -d "$b" ] || continue
-    n=$(ls -d "$b"/[0-9]-[0-9]* 2>/dev/null | wc -l)
+    # devices are <bus>-<port>[.<port>...]; interfaces (with ':') of the root hub do not count
+    n=$(ls -d "$b"/[0-9]*-[0-9]* 2>/dev/null | grep -vc ':' || true)
     if [ "$n" != 0 ] && [ "${FORCE:-0}" != 1 ]; then echo "USB devices on $g ($b) - FORCE=1 to go on"; exit 1; fi
   done
 done
