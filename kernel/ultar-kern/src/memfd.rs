@@ -157,7 +157,9 @@ impl MemObj {
                     i += RUN_PAGES;
                     continue;
                 }
-                let Some(p) = crate::mem::alloc_page() else { return false };
+                let Some(p) = crate::mem::alloc_page() else {
+                    return false;
+                };
                 if self.write_combining {
                     flush_page(p);
                 }
@@ -177,10 +179,17 @@ impl MemObj {
                 continue;
             }
             // a run of holes, read at once
-            let stop = (i..end.min(i + READ_AHEAD)).find(|k| pages[*k] != HOLE).unwrap_or(end.min(i + READ_AHEAD));
-            let Some(data) = read(i as u64, stop - i).filter(|d| d.len() >= (stop - i) * 4096) else { return false };
+            let stop = (i..end.min(i + READ_AHEAD))
+                .find(|k| pages[*k] != HOLE)
+                .unwrap_or(end.min(i + READ_AHEAD));
+            let Some(data) = read(i as u64, stop - i).filter(|d| d.len() >= (stop - i) * 4096)
+            else {
+                return false;
+            };
             for (k, chunk) in (i..stop).zip(data.chunks_exact(4096)) {
-                let Some(p) = crate::mem::alloc_page() else { return false };
+                let Some(p) = crate::mem::alloc_page() else {
+                    return false;
+                };
                 // SAFETY: `p` is a fresh page (identity-mapped); `chunk` is 4096 bytes.
                 unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), p as *mut u8, 4096) };
                 pages[k] = p;
@@ -194,10 +203,15 @@ impl MemObj {
     /// object, all its pages are holes and memory for it is there. `false`: not done.
     fn fill_run(&self, pages: &mut [u64], i: usize) -> bool {
         let Some(runs) = &self.runs else { return false };
-        if i % RUN_PAGES != 0 || i + RUN_PAGES > pages.len() || pages[i..i + RUN_PAGES].iter().any(|p| *p != HOLE) {
+        if i % RUN_PAGES != 0
+            || i + RUN_PAGES > pages.len()
+            || pages[i..i + RUN_PAGES].iter().any(|p| *p != HOLE)
+        {
             return false;
         }
-        let Ok(base) = crate::mem::alloc_run(RUN_PAGES as u64, crate::heap::context(), true) else { return false };
+        let Ok(base) = crate::mem::alloc_run(RUN_PAGES as u64, crate::heap::context(), true) else {
+            return false;
+        };
         let bytes = RUN_PAGES as u64 * 4096;
         // SAFETY: the run was just taken from the allocator and is identity-mapped in the kernel.
         unsafe { core::ptr::write_bytes(base as *mut u8, 0, bytes as usize) };
@@ -214,7 +228,9 @@ impl MemObj {
     /// Shrinking a GPU buffer to `want` pages: its runs beyond go back whole (their pages become
     /// holes); a run the new end cuts is refused.
     fn drop_runs(&self, pages: &mut [u64], want: usize) -> Result<(), i64> {
-        let Some(runs) = &self.runs else { return Ok(()) };
+        let Some(runs) = &self.runs else {
+            return Ok(());
+        };
         let mut runs = runs.lock();
         if runs.keys().any(|s| *s < want && want < s + RUN_PAGES) {
             return Err(-EBUSY);
@@ -298,7 +314,10 @@ impl MemObj {
         let mut pages = self.pages.lock();
         if self.source.is_some() {
             // what a disk file holds is read now; a failed read leaves the rest as it reads: zero
-            let (first, last) = ((pos / 4096) as usize, (end.div_ceil(4096) as usize).min(pages.len()));
+            let (first, last) = (
+                (pos / 4096) as usize,
+                (end.div_ceil(4096) as usize).min(pages.len()),
+            );
             let _ = first < last && self.fill(&mut pages, first, last - first);
         }
         let mut at = pos;
@@ -312,7 +331,9 @@ impl MemObj {
                 continue;
             }
             // SAFETY: `pa` is a page of this object (identity-mapped); `off + k` stays inside it.
-            out.extend_from_slice(unsafe { core::slice::from_raw_parts((pa + off) as *const u8, k as usize) });
+            out.extend_from_slice(unsafe {
+                core::slice::from_raw_parts((pa + off) as *const u8, k as usize)
+            });
             at += k;
         }
         out
@@ -328,7 +349,10 @@ impl MemObj {
             self.set_size(end)?;
         }
         let mut pages = self.pages.lock();
-        let (first, last) = ((pos / 4096) as usize, (end.div_ceil(4096) as usize).min(pages.len()));
+        let (first, last) = (
+            (pos / 4096) as usize,
+            (end.div_ceil(4096) as usize).min(pages.len()),
+        );
         if first < last && !self.fill(&mut pages, first, last - first) {
             return Err(-ENOMEM);
         }
@@ -339,7 +363,9 @@ impl MemObj {
             let k = ((4096 - off) as usize).min(data.len() - done);
             let Some(&pa) = pages.get(page) else { break };
             // SAFETY: `pa` is a page of this object (identity-mapped); `off + k` stays inside it.
-            unsafe { core::ptr::copy_nonoverlapping(data[done..].as_ptr(), (pa + off) as *mut u8, k) };
+            unsafe {
+                core::ptr::copy_nonoverlapping(data[done..].as_ptr(), (pa + off) as *mut u8, k)
+            };
             done += k;
         }
         Ok(done)
@@ -408,11 +434,14 @@ pub enum Backing {
 }
 
 /// Live mappings of each framebuffer: a mode switch replaces the buffer, so it waits until there are none.
-static FB_MAPPINGS: [core::sync::atomic::AtomicUsize; 2] = [const { core::sync::atomic::AtomicUsize::new(0) }; 2];
+static FB_MAPPINGS: [core::sync::atomic::AtomicUsize; 2] =
+    [const { core::sync::atomic::AtomicUsize::new(0) }; 2];
 
 /// Whether a program has framebuffer `idx` mapped.
 pub fn fb_mapped(idx: u8) -> bool {
-    FB_MAPPINGS.get(idx as usize).is_some_and(|n| n.load(core::sync::atomic::Ordering::SeqCst) > 0)
+    FB_MAPPINGS
+        .get(idx as usize)
+        .is_some_and(|n| n.load(core::sync::atomic::Ordering::SeqCst) > 0)
 }
 
 impl Backing {
@@ -493,7 +522,12 @@ pub fn fallocate(fd: u64, mode: u64, off: u64, len: u64) -> Option<i64> {
     })
     .flatten()?;
     const KEEP_SIZE: u64 = 1;
-    let Some(end) = off.checked_add(len).filter(|_| len > 0 && (off as i64) >= 0) else { return Some(-EINVAL) };
+    let Some(end) = off
+        .checked_add(len)
+        .filter(|_| len > 0 && (off as i64) >= 0)
+    else {
+        return Some(-EINVAL);
+    };
     if mode & !KEEP_SIZE != 0 {
         return Some(-95);
     }
@@ -503,7 +537,16 @@ pub fn fallocate(fd: u64, mode: u64, off: u64, len: u64) -> Option<i64> {
         }
     }
     let first = off / 4096 * 4096;
-    Some(if obj.frames(first, end.div_ceil(4096) * 4096 - first).is_some() { 0 } else { -ENOMEM })
+    Some(
+        if obj
+            .frames(first, end.div_ceil(4096) * 4096 - first)
+            .is_some()
+        {
+            0
+        } else {
+            -ENOMEM
+        },
+    )
 }
 
 /// `memfd_create(name, flags)`: the descriptor of a new object.
@@ -512,6 +555,10 @@ pub fn create(flags: u64) -> i64 {
         return -EINVAL;
     }
     let obj = Arc::new(MemObj::new(flags & MFD_ALLOW_SEALING != 0));
-    let fd = crate::proc::Fd { kind: crate::proc::FdKind::Mem(obj, 0), cloexec: flags & MFD_CLOEXEC != 0, flags: 2 };
+    let fd = crate::proc::Fd {
+        kind: crate::proc::FdKind::Mem(obj, 0),
+        cloexec: flags & MFD_CLOEXEC != 0,
+        flags: 2,
+    };
     crate::syscall::with(|p| p.add_fd(fd, 0)).unwrap_or(-9)
 }

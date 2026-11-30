@@ -27,6 +27,7 @@ pub mod gt_mem;
 pub mod gt_run;
 pub mod gt_slpc;
 pub mod gt_uapi;
+pub mod gt_userptr;
 pub mod guard;
 pub mod mmio;
 pub mod opregion;

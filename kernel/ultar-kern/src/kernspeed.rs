@@ -50,7 +50,12 @@ pub fn count(vector: u64) {
 
 /// The busiest interrupt vectors as `vector:count` (system calls not counted).
 pub fn busiest() -> alloc::string::String {
-    let mut v: alloc::vec::Vec<(usize, u64)> = VECTORS.iter().enumerate().map(|(i, c)| (i, c.load(Ordering::Relaxed))).filter(|x| x.1 > 0).collect();
+    let mut v: alloc::vec::Vec<(usize, u64)> = VECTORS
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (i, c.load(Ordering::Relaxed)))
+        .filter(|x| x.1 > 0)
+        .collect();
     v.sort_by(|a, b| b.1.cmp(&a.1));
     let mut s = alloc::string::String::new();
     for (i, n) in v.iter().take(8) {
@@ -75,7 +80,12 @@ pub fn mtrr_text() -> alloc::string::String {
         }
         let m = (mask & !0xfff) | !((1u64 << phys_bits) - 1);
         let size = (!m).wrapping_add(1);
-        s.push_str(&alloc::format!(" {:#x}/{}M:{}", base & !0xfff, size >> 20, base & 0xff));
+        s.push_str(&alloc::format!(
+            " {:#x}/{}M:{}",
+            base & !0xfff,
+            size >> 20,
+            base & 0xff
+        ));
     }
     s
 }
@@ -116,7 +126,8 @@ static WAKERS: spin::Mutex<[(u64, [u8; 16], u64); 32]> = spin::Mutex::new([(0, [
 
 /// The start as a timeline: (ms since the kernel started, what) – kernel stages and the first program
 /// starts (`/proc/ultar/zeitplan`).
-static TIMELINE: spin::Mutex<alloc::vec::Vec<(u64, alloc::string::String)>> = spin::Mutex::new(alloc::vec::Vec::new());
+static TIMELINE: spin::Mutex<alloc::vec::Vec<(u64, alloc::string::String)>> =
+    spin::Mutex::new(alloc::vec::Vec::new());
 const TIMELINE_MAX: usize = 160;
 
 /// Notes a point of the start.
@@ -139,7 +150,8 @@ pub fn timeline_text() -> alloc::string::String {
     s
 }
 
-static EPOLL_SAMPLE: spin::Mutex<alloc::string::String> = spin::Mutex::new(alloc::string::String::new());
+static EPOLL_SAMPLE: spin::Mutex<alloc::string::String> =
+    spin::Mutex::new(alloc::string::String::new());
 
 /// The last sampled epoll_wait that returned events (who, what descriptor, which events).
 pub fn epoll_sample(s: alloc::string::String) {
@@ -191,7 +203,10 @@ fn top_text(t: &spin::Mutex<[(u64, [u8; 16], u64); 32]>) -> alloc::string::Strin
     let mut s = alloc::string::String::new();
     for (p, n, c) in v.iter().filter(|e| e.2 > 0).take(8) {
         let l = n.iter().position(|b| *b == 0).unwrap_or(16);
-        s.push_str(&alloc::format!(" {}({p}):{c}", core::str::from_utf8(&n[..l]).unwrap_or("?")));
+        s.push_str(&alloc::format!(
+            " {}({p}):{c}",
+            core::str::from_utf8(&n[..l]).unwrap_or("?")
+        ));
     }
     s
 }
@@ -226,7 +241,12 @@ pub fn alloc_time(tsc: u64) {
 /// `allocations, ms in them, longest in µs`.
 pub fn alloc_text() -> alloc::string::String {
     let mhz = (crate::arch::tsc_khz() / 1000).max(1);
-    alloc::format!("{} {} {}", ALLOC_N.load(Ordering::Relaxed), ALLOC_TSC.load(Ordering::Relaxed) / mhz / 1000, ALLOC_MAX.load(Ordering::Relaxed) / mhz)
+    alloc::format!(
+        "{} {} {}",
+        ALLOC_N.load(Ordering::Relaxed),
+        ALLOC_TSC.load(Ordering::Relaxed) / mhz / 1000,
+        ALLOC_MAX.load(Ordering::Relaxed) / mhz
+    )
 }
 
 static SYS_N: AtomicU64 = AtomicU64::new(0);
@@ -259,7 +279,11 @@ pub fn parts_text() -> alloc::string::String {
     let mhz = (crate::arch::tsc_khz() / 1000).max(1);
     let mut s = alloc::string::String::new();
     for i in 0..5 {
-        s.push_str(&alloc::format!(" {i}:{}/{}", PART_TSC[i].load(Ordering::Relaxed) / mhz / 1000, PART_MAX[i].load(Ordering::Relaxed) / mhz));
+        s.push_str(&alloc::format!(
+            " {i}:{}/{}",
+            PART_TSC[i].load(Ordering::Relaxed) / mhz / 1000,
+            PART_MAX[i].load(Ordering::Relaxed) / mhz
+        ));
     }
     s
 }
@@ -278,7 +302,16 @@ pub fn syscall_nr(nr: u64, tsc: u64) {
 /// The system calls that took the most time: `nr:calls:ms`.
 pub fn syscall_top() -> alloc::string::String {
     let mhz = (crate::arch::tsc_khz() / 1000).max(1);
-    let mut v: alloc::vec::Vec<(usize, u64, u64)> = (0..512).map(|i| (i, NR_N[i].load(Ordering::Relaxed), NR_TSC[i].load(Ordering::Relaxed))).filter(|x| x.1 > 0).collect();
+    let mut v: alloc::vec::Vec<(usize, u64, u64)> = (0..512)
+        .map(|i| {
+            (
+                i,
+                NR_N[i].load(Ordering::Relaxed),
+                NR_TSC[i].load(Ordering::Relaxed),
+            )
+        })
+        .filter(|x| x.1 > 0)
+        .collect();
     v.sort_by(|a, b| b.2.cmp(&a.2));
     let mut s = alloc::string::String::new();
     for (i, n, t) in v.iter().take(12) {
@@ -290,7 +323,12 @@ pub fn syscall_top() -> alloc::string::String {
 /// `calls, ms waiting for the process table, ms in calls`.
 pub fn syscall_text() -> alloc::string::String {
     let mhz = (crate::arch::tsc_khz() / 1000).max(1);
-    alloc::format!("{} {} {}", SYS_N.load(Ordering::Relaxed), SYS_LOCK.load(Ordering::Relaxed) / mhz / 1000, SYS_RUN.load(Ordering::Relaxed) / mhz / 1000)
+    alloc::format!(
+        "{} {} {}",
+        SYS_N.load(Ordering::Relaxed),
+        SYS_LOCK.load(Ordering::Relaxed) / mhz / 1000,
+        SYS_RUN.load(Ordering::Relaxed) / mhz / 1000
+    )
 }
 
 /// `woke poll net futex sleep child other / passes, ms in wake, socket generation`.
@@ -299,7 +337,17 @@ pub fn wake_text() -> alloc::string::String {
     let mhz = (crate::arch::tsc_khz() / 1000).max(1);
     alloc::format!(
         "{} {} {} {} {} {} poll-grund {} {} {} {} {} / {} {} {} teile {} {}",
-        w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10],
+        w[0],
+        w[1],
+        w[2],
+        w[3],
+        w[4],
+        w[5],
+        w[6],
+        w[7],
+        w[8],
+        w[9],
+        w[10],
         WAKE_PASSES.load(Ordering::Relaxed),
         WAKE_TSC.load(Ordering::Relaxed) / mhz / 1000,
         crate::socket::gen(),
@@ -311,7 +359,9 @@ pub fn wake_text() -> alloc::string::String {
 /// Reads a fresh 64-KiB heap block 16 times: `address:MB/s` – heap memory of a slow type (an MTRR
 /// range other than write-back) would show here.
 pub fn heap_text() -> alloc::string::String {
-    let Some(v) = crate::mem::try_vec(65536) else { return alloc::string::String::from("-") };
+    let Some(v) = crate::mem::try_vec(65536) else {
+        return alloc::string::String::from("-");
+    };
     let t = crate::arch::uptime_ns();
     let mut s = 0u64;
     for _ in 0..16 {

@@ -30,7 +30,11 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
         if addr & 0xfff != 0 {
             return Err(-EINVAL);
         }
-        return if usable(p, addr, len) { Ok(addr) } else { Err(-EEXIST) };
+        return if usable(p, addr, len) {
+            Ok(addr)
+        } else {
+            Err(-EEXIST)
+        };
     }
     let hint = addr & !0xfff;
     let below = |a: u64| flags & MAP_32BIT == 0 || a + len <= LIMIT_32BIT;
@@ -78,7 +82,10 @@ pub fn usable(p: &Proc, va: u64, len: u64) -> bool {
     let end = va.saturating_add(len);
     let stack = (proc::STACK_TOP - proc::STACK_MAX, proc::STACK_TOP);
     let brk = (p.g.brk_start, p.g.brk_limit);
-    paging::user_range(va, len) && !overlaps((va, end), stack) && !overlaps((va, end), brk) && p.space().range_free(va, len)
+    paging::user_range(va, len)
+        && !overlaps((va, end), stack)
+        && !overlaps((va, end), brk)
+        && p.space().range_free(va, len)
 }
 
 fn overlaps(a: (u64, u64), b: (u64, u64)) -> bool {

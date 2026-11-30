@@ -20,7 +20,9 @@ pub struct Fake {
     pub done: u64,
     pub banned: bool,
     pub now: u64,
-    next_page: u64,
+    /// Program memory a user-pointer binding may name: start, pages, uncached.
+    pub user: Vec<(u64, Vec<u64>, bool)>,
+    pub next_page: u64,
 }
 
 impl Backend for Fake {
@@ -34,6 +36,22 @@ impl Backend for Fake {
     }
     fn buffer_pages(&self, b: &Self::Buffer) -> Vec<u64> {
         b.to_vec()
+    }
+    type Pinned = Rc<()>;
+    fn user_pages(&mut self, addr: u64, len: u64) -> Result<UserPages<Self::Pinned>, Errno> {
+        let n = (len / 4096) as usize;
+        for (start, pages, uncached) in &self.user {
+            let first = ((addr.wrapping_sub(*start)) / 4096) as usize;
+            if addr >= *start && first + n <= pages.len() {
+                let pages = pages[first..first + n].to_vec();
+                return Ok(UserPages {
+                    pin: Rc::new(()),
+                    pages,
+                    uncached: *uncached,
+                });
+            }
+        }
+        Err(Errno::Fault)
     }
     fn vm_new(&mut self, _scratch: bool) -> Result<u32, Errno> {
         self.vms += 1;
@@ -245,14 +263,27 @@ fn a_range_bound_to_nothing_is_split_by_what_is_bound_into_it() {
     assert_eq!(be.null_maps, [(101, base, len / 4096)]);
     // a buffer in the middle takes its pages out of the null range
     let h = create(&mut f, &mut be, 8192).unwrap();
-    f.vm_bind(&mut be, &bind_arg(v, h, 0, 8192, base + 0x10000, 0), &mut mem).unwrap();
+    f.vm_bind(
+        &mut be,
+        &bind_arg(v, h, 0, 8192, base + 0x10000, 0),
+        &mut mem,
+    )
+    .unwrap();
     assert_eq!(be.unmaps, [(101, base + 0x10000, 2)]);
     assert_eq!(be.maps.len(), 1);
     // removing the whole range removes the three pieces: the buffer and both null parts
-    f.vm_bind(&mut be, &bind_arg(v, 0, 0, len, base, 1), &mut mem).unwrap();
+    f.vm_bind(&mut be, &bind_arg(v, 0, 0, len, base, 1), &mut mem)
+        .unwrap();
     let mut removed = be.unmaps[1..].to_vec();
     removed.sort();
-    assert_eq!(removed, [(101, base, 16), (101, base + 0x10000, 2), (101, base + 0x12000, len / 4096 - 18)]);
+    assert_eq!(
+        removed,
+        [
+            (101, base, 16),
+            (101, base + 0x10000, 2),
+            (101, base + 0x12000, len / 4096 - 18)
+        ]
+    );
     // a null binding names no buffer
     let mut bad = bind_arg(v, h, 0, 4096, 0x10000, 0);
     put32(&mut bad, 24 + 44, 1 << 2);
@@ -512,9 +543,13 @@ fn a_bind_queue_names_binds_and_an_empty_exec_follows_the_last_job() {
     put32(&mut arg, 12, q);
     assert_eq!(f.vm_bind(&mut be, &arg, &mut mem), Err(Errno::Inval));
     // and a bind queue runs nothing
-    assert_eq!(f.exec(&mut be, &exec_arg(bq, 0x10000, 0, 0), &mut mem), Err(Errno::Inval));
+    assert_eq!(
+        f.exec(&mut be, &exec_arg(bq, 0x10000, 0, 0), &mut mem),
+        Err(Errno::Inval)
+    );
     // waiting for idle: the fence of an exec without batch is stored when the last job is over
-    f.exec(&mut be, &exec_arg(q, 0x10000, 0, 0), &mut mem).unwrap();
+    f.exec(&mut be, &exec_arg(q, 0x10000, 0, 0), &mut mem)
+        .unwrap();
     let mut mem = fence_mem(9);
     let mut idle = exec_arg(q, 0, 0x7000, 1);
     idle[32] = 0;

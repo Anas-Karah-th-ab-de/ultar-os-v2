@@ -65,8 +65,15 @@ fn split_huge(entry: u64, k: u64) -> u64 {
 /// `at` that is aligned as well.
 fn huge_run(phys: &[u64], i: usize, at: u64) -> bool {
     let big = span(1);
-    let Some(run) = phys.get(i..i + HUGE_PAGES) else { return false };
-    at % big == 0 && run[0] % big == 0 && run.iter().enumerate().all(|(k, p)| *p == run[0] + k as u64 * PAGE)
+    let Some(run) = phys.get(i..i + HUGE_PAGES) else {
+        return false;
+    };
+    at % big == 0
+        && run[0] % big == 0
+        && run
+            .iter()
+            .enumerate()
+            .all(|(k, p)| *p == run[0] + k as u64 * PAGE)
 }
 
 /// Access to the pages that hold the tables.
@@ -160,7 +167,11 @@ impl Ppgtt {
     /// entries there so the range can be mapped.
     fn make_room(&mut self, mem: &mut impl Tables, va: u64, end: u64) -> Result<()> {
         let root = self.root;
-        let taken = if self.scratch { self.real_in(mem, root, 3, va, end) } else { self.mapped_in(mem, root, 3, va, end) };
+        let taken = if self.scratch {
+            self.real_in(mem, root, 3, va, end)
+        } else {
+            self.mapped_in(mem, root, 3, va, end)
+        };
         if taken {
             return Err(Error::Invalid("PPGTT range already mapped"));
         }
@@ -171,7 +182,14 @@ impl Ppgtt {
     }
 
     /// Whether memory (not nothing) is mapped in `[start, end)` below `table`.
-    fn real_in(&mut self, mem: &mut impl Tables, table: u64, level: u32, start: u64, end: u64) -> bool {
+    fn real_in(
+        &mut self,
+        mem: &mut impl Tables,
+        table: u64,
+        level: u32,
+        start: u64,
+        end: u64,
+    ) -> bool {
         entries(level, start, end).any(|(i, from, to)| {
             let entry = mem.read(table, i);
             if entry & PRESENT == 0 || entry & NULL != 0 {
@@ -199,7 +217,11 @@ impl Ppgtt {
             let entry = mem.read(table, i);
             table = if entry & PRESENT != 0 && entry & HUGE != 0 {
                 // a null range sits here: no table below
-                return if create { Err(Error::Invalid("PPGTT range already mapped")) } else { Ok(None) };
+                return if create {
+                    Err(Error::Invalid("PPGTT range already mapped"))
+                } else {
+                    Ok(None)
+                };
             } else if entry & PRESENT != 0 {
                 entry & ADDR
             } else if create {
@@ -224,7 +246,13 @@ impl Ppgtt {
 
     /// [`Ppgtt::map`] with cache attribute `pat` (index 0–4 of the GT's PAT table; programs name
     /// it in their bind requests). Returns how many 2 MiB entries it used.
-    pub fn map_cached(&mut self, mem: &mut impl Tables, va: u64, phys: &[u64], pat: u8) -> Result<usize> {
+    pub fn map_cached(
+        &mut self,
+        mem: &mut impl Tables,
+        va: u64,
+        phys: &[u64],
+        pat: u8,
+    ) -> Result<usize> {
         if pat > 4 {
             return Err(Error::Invalid("PPGTT cache attribute"));
         }
@@ -241,7 +269,11 @@ impl Ppgtt {
                 for level in [3, 2] {
                     table = self.child(mem, table, index(at, level))?;
                 }
-                mem.write(table, index(at, 1), phys[i] | PRESENT | RW | HUGE | pat_bits_huge(pat));
+                mem.write(
+                    table,
+                    index(at, 1),
+                    phys[i] | PRESENT | RW | HUGE | pat_bits_huge(pat),
+                );
                 i += HUGE_PAGES;
                 huge += 1;
                 continue;
@@ -281,22 +313,41 @@ impl Ppgtt {
         if entry & PRESENT != 0 {
             return Ok(entry & ADDR);
         }
-        let next = mem.alloc().ok_or(Error::Invalid("no memory for a page table"))?;
+        let next = mem
+            .alloc()
+            .ok_or(Error::Invalid("no memory for a page table"))?;
         self.pages.push(next);
         mem.write(table, i, next | ENTRY_FLAGS);
         Ok(next)
     }
 
     /// Whether anything is mapped in `[start, end)` below `table`.
-    fn mapped_in(&mut self, mem: &mut impl Tables, table: u64, level: u32, start: u64, end: u64) -> bool {
+    fn mapped_in(
+        &mut self,
+        mem: &mut impl Tables,
+        table: u64,
+        level: u32,
+        start: u64,
+        end: u64,
+    ) -> bool {
         entries(level, start, end).any(|(i, from, to)| {
             let entry = mem.read(table, i);
-            entry & PRESENT != 0 && (level == 0 || entry & HUGE != 0 || self.mapped_in(mem, entry & ADDR, level - 1, from, to))
+            entry & PRESENT != 0
+                && (level == 0
+                    || entry & HUGE != 0
+                    || self.mapped_in(mem, entry & ADDR, level - 1, from, to))
         })
     }
 
     /// Null entries for `[start, end)`: one entry where the range covers an entry's whole span.
-    fn fill_null(&mut self, mem: &mut impl Tables, table: u64, level: u32, start: u64, end: u64) -> Result<()> {
+    fn fill_null(
+        &mut self,
+        mem: &mut impl Tables,
+        table: u64,
+        level: u32,
+        start: u64,
+        end: u64,
+    ) -> Result<()> {
         for (i, from, to) in entries(level, start, end) {
             if level <= MAX_HUGE_LEVEL && to - from == span(level) {
                 mem.write(table, i, null_entry(level));
@@ -310,7 +361,14 @@ impl Ppgtt {
 
     /// Clears `[start, end)`. A null entry that is only partly inside is first replaced by a
     /// table of smaller null entries.
-    fn clear_in(&mut self, mem: &mut impl Tables, table: u64, level: u32, start: u64, end: u64) -> Result<()> {
+    fn clear_in(
+        &mut self,
+        mem: &mut impl Tables,
+        table: u64,
+        level: u32,
+        start: u64,
+        end: u64,
+    ) -> Result<()> {
         for (i, from, to) in entries(level, start, end) {
             let entry = mem.read(table, i);
             if entry & PRESENT == 0 {
@@ -322,10 +380,16 @@ impl Ppgtt {
             }
             let next = if entry & HUGE != 0 {
                 // a 2 MiB or 1 GiB entry partly removed: first the same as a table of smaller ones
-                let next = mem.alloc().ok_or(Error::Invalid("no memory for a page table"))?;
+                let next = mem
+                    .alloc()
+                    .ok_or(Error::Invalid("no memory for a page table"))?;
                 self.pages.push(next);
                 for k in 0..512 {
-                    let small = if entry & NULL != 0 { null_entry(level - 1) } else { split_huge(entry, k) };
+                    let small = if entry & NULL != 0 {
+                        null_entry(level - 1)
+                    } else {
+                        split_huge(entry, k)
+                    };
                     mem.write(next, k as usize, small);
                 }
                 mem.write(table, i, next | ENTRY_FLAGS);

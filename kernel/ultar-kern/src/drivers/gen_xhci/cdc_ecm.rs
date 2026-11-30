@@ -64,11 +64,21 @@ impl NetDev for EcmHandle {
         self.mac
     }
     fn link(&self) -> Option<bool> {
-        let link = NICS.lock().iter().find(|n| n.hc_index == self.hc_index && n.slot == self.slot).map(|n| n.link).unwrap_or(false);
+        let link = NICS
+            .lock()
+            .iter()
+            .find(|n| n.hc_index == self.hc_index && n.slot == self.slot)
+            .map(|n| n.link)
+            .unwrap_or(false);
         Some(link)
     }
     fn speed_mbit(&self) -> Option<u32> {
-        let s = NICS.lock().iter().find(|n| n.hc_index == self.hc_index && n.slot == self.slot).map(|n| n.speed).unwrap_or(0);
+        let s = NICS
+            .lock()
+            .iter()
+            .find(|n| n.hc_index == self.hc_index && n.slot == self.slot)
+            .map(|n| n.speed)
+            .unwrap_or(0);
         (s != 0).then_some(s)
     }
     fn send(&mut self, frame: &[u8]) -> Result<()> {
@@ -76,8 +86,12 @@ impl NetDev for EcmHandle {
         // SAFETY: tx ist eine identisch abgebildete DMA-Seite ≥ TX Byte.
         unsafe { core::ptr::copy_nonoverlapping(frame.as_ptr(), self.tx as *mut u8, n) };
         let mut hcs = super::HC.lock();
-        let hc = hcs.iter_mut().find(|h| h.index == self.hc_index).ok_or("USB-Controller weg")?;
-        hc.transfer(self.slot, self.out_dci, self.tx, n, 100).ok_or("USB-Senden fehlgeschlagen")?;
+        let hc = hcs
+            .iter_mut()
+            .find(|h| h.index == self.hc_index)
+            .ok_or("USB-Controller weg")?;
+        hc.transfer(self.slot, self.out_dci, self.tx, n, 100)
+            .ok_or("USB-Senden fehlgeschlagen")?;
         Ok(())
     }
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
@@ -89,7 +103,9 @@ impl NetDev for EcmHandle {
             }
         }
         let mut list = NICS.lock();
-        let nic = list.iter_mut().find(|n| n.hc_index == self.hc_index && n.slot == self.slot)?;
+        let nic = list
+            .iter_mut()
+            .find(|n| n.hc_index == self.hc_index && n.slot == self.slot)?;
         let f = nic.rx.pop_front()?;
         let n = f.len().min(buf.len());
         buf[..n].copy_from_slice(&f[..n]);
@@ -101,7 +117,11 @@ impl NetDev for EcmHandle {
 /// legen bzw. die Meldung auswerten, Übertragung neu armieren.
 pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, left: u32) -> bool {
     let mut list = NICS.lock();
-    let Some(nic) = list.iter_mut().find(|n| n.hc_index == hc.index && n.slot == slot && (n.in_ep.dci == dci || (n.intr_dci != 0 && n.intr_dci == dci))) else {
+    let Some(nic) = list.iter_mut().find(|n| {
+        n.hc_index == hc.index
+            && n.slot == slot
+            && (n.in_ep.dci == dci || (n.intr_dci != 0 && n.intr_dci == dci))
+    }) else {
         return false;
     };
     let is_intr = dci == nic.intr_dci && nic.intr_dci != 0;
@@ -120,7 +140,11 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
             }
         }
         let ring = hc.ring(slot, dci);
-        ring.push(nic.intr_buf, nic.intr_mp.max(8), (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
+        ring.push(
+            nic.intr_buf,
+            nic.intr_mp.max(8),
+            (TRB_NORMAL << 10) | (1 << 5) | (1 << 2),
+        );
         w32(hc.db + slot as u64 * 4, dci);
         return true;
     }
@@ -159,52 +183,104 @@ pub(super) fn attach(
     buf: u64,
 ) -> core::result::Result<Option<String>, String> {
     // Daten-Schnittstelle (Klasse 0x0A) mit einer Daten-Alternative, die Bulk-Endpunkte trägt
-    let Some(data) = ifs.iter().find(|d| d.class == 0x0a && d.alt != 0 && d.eps.iter().any(|e| e.1 & 3 == 2)) else {
+    let Some(data) = ifs
+        .iter()
+        .find(|d| d.class == 0x0a && d.alt != 0 && d.eps.iter().any(|e| e.1 & 3 == 2))
+    else {
         return Ok(None);
     };
     let data_iface = data.iface as u16;
     let data_alt = data.alt as u16;
-    let Some(&(ina, _, inmp, _)) = data.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 2) else { return Ok(None) };
-    let Some(&(outa, _, outmp, _)) = data.eps.iter().find(|e| e.0 & 0x80 == 0 && e.1 & 3 == 2) else { return Ok(None) };
+    let Some(&(ina, _, inmp, _)) = data.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 2) else {
+        return Ok(None);
+    };
+    let Some(&(outa, _, outmp, _)) = data.eps.iter().find(|e| e.0 & 0x80 == 0 && e.1 & 3 == 2)
+    else {
+        return Ok(None);
+    };
     let in_dci = (ina as u32 & 0xf) * 2 + 1;
     let out_dci = (outa as u32 & 0xf) * 2;
 
     // Interrupt-IN (Meldung) der Steuer-Schnittstelle, falls vorhanden
-    let intr = ctrl.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 3).copied();
+    let intr = ctrl
+        .eps
+        .iter()
+        .find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 3)
+        .copied();
     let (intr_dci, intr_mp, intr_iv) = match intr {
         Some((a, _, mp, iv)) => ((a as u32 & 0xf) * 2 + 1, (mp & 0x7ff) as u32, iv),
         None => (0, 0, 0),
     };
 
-    let mut eps: Vec<(u32, u32, u32, u8)> = alloc::vec![(in_dci, 6, inmp as u32, 0), (out_dci, 2, outmp as u32, 0)];
+    let mut eps: Vec<(u32, u32, u32, u8)> =
+        alloc::vec![(in_dci, 6, inmp as u32, 0), (out_dci, 2, outmp as u32, 0)];
     if intr_dci != 0 {
         eps.push((intr_dci, 7, intr_mp, intr_iv));
     }
-    config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &eps).map_err(|_| "ECM: Endpunkte nicht eingerichtet")?;
+    config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &eps)
+        .map_err(|_| "ECM: Endpunkte nicht eingerichtet")?;
 
     // Daten-Alternative einschalten
-    hc.control(slot, 0x01, 0x0b, data_alt, data_iface, 0, 0).ok_or("ECM: SET_INTERFACE fehlgeschlagen")?;
+    hc.control(slot, 0x01, 0x0b, data_alt, data_iface, 0, 0)
+        .ok_or("ECM: SET_INTERFACE fehlgeschlagen")?;
 
     let mac = ecm_mac(hc, slot, cd, buf);
 
     let in_ep = InEp::new(in_dci).ok_or("kein Speicher")?;
     let tx = alloc_pages(1).ok_or("kein Speicher")?;
-    let intr_buf = if intr_dci != 0 { alloc_pages(1).ok_or("kein Speicher")? } else { 0 };
+    let intr_buf = if intr_dci != 0 {
+        alloc_pages(1).ok_or("kein Speicher")?
+    } else {
+        0
+    };
 
     let mut nl = NET.lock();
     let name = format!("usb{}", nl.len());
     let m = mac;
-    crate::kprintln!("[usb-net] {name}: CDC-ECM (slot {slot}) MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}", m[0], m[1], m[2], m[3], m[4], m[5]);
-    nl.push(Box::new(EcmHandle { name: name.clone(), hc_index: hc.index, slot, in_dci, out_dci, mac, tx }));
+    crate::kprintln!(
+        "[usb-net] {name}: CDC-ECM (slot {slot}) MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
+        m[0],
+        m[1],
+        m[2],
+        m[3],
+        m[4],
+        m[5]
+    );
+    nl.push(Box::new(EcmHandle {
+        name: name.clone(),
+        hc_index: hc.index,
+        slot,
+        in_dci,
+        out_dci,
+        mac,
+        tx,
+    }));
     drop(nl);
-    arm_and_register(hc, Nic { hc_index: hc.index, slot, name: name.clone(), in_ep, tx, intr_dci, intr_buf, intr_mp, link: true, speed: 0, rx: VecDeque::new() });
+    arm_and_register(
+        hc,
+        Nic {
+            hc_index: hc.index,
+            slot,
+            name: name.clone(),
+            in_ep,
+            tx,
+            intr_dci,
+            intr_buf,
+            intr_mp,
+            link: true,
+            speed: 0,
+            rx: VecDeque::new(),
+        },
+    );
     Ok(Some(name))
 }
 
 /// MAC from the iMACAddress string of the Ethernet functional descriptor; a locally administered one
 /// from the slot when the device does not give one.
 fn ecm_mac(hc: &mut Hc, slot: u32, cd: &[u8], buf: u64) -> [u8; 6] {
-    let mac = mac_string_index(cd).and_then(|idx| read_string(hc, slot, idx, buf)).and_then(|s| parse_mac(&s));
+    let mac = mac_string_index(cd)
+        .and_then(|idx| read_string(hc, slot, idx, buf))
+        .and_then(|s| parse_mac(&s));
     match mac {
         Some(m) if m != [0; 6] => m,
         _ => [0x02, 0x55, 0x53, 0x42, 0x00, slot as u8],
@@ -217,7 +293,11 @@ fn arm_and_register(hc: &mut Hc, mut nic: Nic) {
     nic.in_ep.arm_all(hc, slot);
     if nic.intr_dci != 0 {
         let ring = hc.ring(slot, nic.intr_dci);
-        ring.push(nic.intr_buf, nic.intr_mp.max(8), (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
+        ring.push(
+            nic.intr_buf,
+            nic.intr_mp.max(8),
+            (TRB_NORMAL << 10) | (1 << 5) | (1 << 2),
+        );
         w32(hc.db + slot as u64 * 4, nic.intr_dci);
     }
     NICS.lock().push(nic);
@@ -225,14 +305,22 @@ fn arm_and_register(hc: &mut Hc, mut nic: Nic) {
 
 /// Das Gerät in `slot` wurde abgezogen: Netzkarte aus `NET` nehmen, DMA-Seiten freigeben.
 pub(super) fn remove(hc_index: usize, slot: u32) {
-    let names: Vec<String> = NICS.lock().iter().filter(|n| n.hc_index == hc_index && n.slot == slot).map(|n| n.name.clone()).collect();
+    let names: Vec<String> = NICS
+        .lock()
+        .iter()
+        .filter(|n| n.hc_index == hc_index && n.slot == slot)
+        .map(|n| n.name.clone())
+        .collect();
     // erst aus der Netzliste nehmen (unter deren Sperre), dann die DMA-Seiten freigeben.
     for name in &names {
         let _ = crate::driver::remove_net(name);
         crate::kprintln!("[usb-net] {name}: entfernt");
     }
     let mut list = NICS.lock();
-    for n in list.iter().filter(|n| n.hc_index == hc_index && n.slot == slot) {
+    for n in list
+        .iter()
+        .filter(|n| n.hc_index == hc_index && n.slot == slot)
+    {
         n.in_ep.free();
         free_page(n.tx);
         if n.intr_buf != 0 {

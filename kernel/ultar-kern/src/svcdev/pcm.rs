@@ -107,7 +107,11 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
     let mut data = alloc::vec![0u8; want];
     let got = gen_hda::pcm_read(&mut data);
     if got == 0 {
-        return Some(if nonblock { Io::Val(-EAGAIN) } else { Io::Block });
+        return Some(if nonblock {
+            Io::Val(-EAGAIN)
+        } else {
+            Io::Block
+        });
     }
     if !with(|p| proc::write_user(p.space(), buf, &data[..got])).unwrap_or(false) {
         return Some(Io::Val(-EFAULT));
@@ -133,7 +137,11 @@ pub fn sys_write(fd: u64, buf: u64, n: u64) -> Option<Io> {
     }
     let taken = gen_hda::pcm_write(&data);
     if taken == 0 {
-        return Some(if nonblock { Io::Val(-EAGAIN) } else { Io::Block });
+        return Some(if nonblock {
+            Io::Val(-EAGAIN)
+        } else {
+            Io::Block
+        });
     }
     Some(Io::Val(taken as i64))
 }

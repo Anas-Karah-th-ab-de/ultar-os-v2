@@ -3,9 +3,7 @@
 //! queue is a context on one engine that stays registered with the GuC and gets one job per
 //! exec: "run the batch at this address, then store the job's number". Logic of the requests:
 //! `ultar_intel_gt::uapi::file`; context, commands and messages: `lrc`, `mi`, `submit`.
-//!
-//! Limits: jobs are found finished by looking (no interrupt), a hung batch is not detected
-//! (the GuC's reset notice is not handled), and waits for the GuC keep the kernel busy.
+//! Interrupts and hung jobs: `gt_irq.rs`, `gt_hang.rs`; user pointers: `gt_userptr.rs`.
 
 use super::device::Device;
 use super::gt_mem::GgttBuf;
@@ -22,7 +20,7 @@ use ultar_intel_gt::lrc::{self, Context};
 use ultar_intel_gt::mi;
 use ultar_intel_gt::ppgtt::Ppgtt;
 use ultar_intel_gt::submit::{self, Policy, TlbScope};
-use ultar_intel_gt::uapi::file::Backend;
+use ultar_intel_gt::uapi::file::{Backend, UserPages};
 use ultar_intel_gt::uapi::{EngineClass, Errno};
 
 const RING_BYTES: u32 = 16384;
@@ -371,7 +369,12 @@ static UNBIND_WAITS: AtomicU64 = AtomicU64::new(0);
 /// submitted job still uses (llama.cpp grows a scratch buffer while recording) must not have the
 /// pages taken from under the GPU.
 fn quiesce(rt: &mut Runtime) {
-    let busy = |rt: &Runtime| rt.programs.queues.values().any(|q| !q.banned && done(q) < q.submitted);
+    let busy = |rt: &Runtime| {
+        rt.programs
+            .queues
+            .values()
+            .any(|q| !q.banned && done(q) < q.submitted)
+    };
     if !busy(rt) {
         return;
     }
@@ -400,6 +403,10 @@ impl Backend for Gpu {
 
     fn buffer_pages(&self, b: &Self::Buffer) -> Vec<u64> {
         b.frames(0, b.size()).unwrap_or_default()
+    }
+    type Pinned = super::gt_userptr::Pin;
+    fn user_pages(&mut self, addr: u64, len: u64) -> Result<UserPages<Self::Pinned>, Errno> {
+        super::gt_userptr::user_pages(self.parts()?.0, addr, len)
     }
 
     fn vm_new(&mut self, scratch: bool) -> Result<u32, Errno> {

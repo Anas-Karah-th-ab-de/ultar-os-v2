@@ -38,8 +38,8 @@ static GCS: AtomicU64 = AtomicU64::new(0);
 
 /// SMBus functions of the PCHs with TCO v6 (Cannon Lake … Panther Lake, as in Linux `i2c-i801`).
 const V6_SMBUS: &[u16] = &[
-    0xa323, 0x9da3, 0x02a3, 0x06a3, 0xa3a3, 0x34a3, 0x38a3, 0xa0a3, 0x43a3, 0x4da3, 0x4b23, 0x7aa3, 0x51a3, 0x54a3, 0x7a23, 0x7e22, 0x7f23, 0xae22, 0x7722, 0xa822, 0x5796, 0xe322,
-    0xe422,
+    0xa323, 0x9da3, 0x02a3, 0x06a3, 0xa3a3, 0x34a3, 0x38a3, 0xa0a3, 0x43a3, 0x4da3, 0x4b23, 0x7aa3,
+    0x51a3, 0x54a3, 0x7a23, 0x7e22, 0x7f23, 0xae22, 0x7722, 0xa822, 0x5796, 0xe322, 0xe422,
 ];
 
 /// LPC bridges of ICH6 … ICH10 (TCO v2).
@@ -69,24 +69,32 @@ unsafe fn no_reboot(ver: u8, base: u16, gcs: u64, on: bool) -> bool {
     // SAFETY (caller): GCS lies in the chipset's register block, identity-mapped below 4 GiB.
     let p = gcs as *mut u32;
     let v = p.read_volatile();
-    p.write_volatile(if on { v | GCS_NO_REBOOT } else { v & !GCS_NO_REBOOT });
+    p.write_volatile(if on {
+        v | GCS_NO_REBOOT
+    } else {
+        v & !GCS_NO_REBOOT
+    });
     (p.read_volatile() & GCS_NO_REBOOT != 0) == on
 }
 
 /// Finds the TCO timer among the PCI functions and arms it.
 pub fn init(devs: &[PciDev]) {
-    let found = devs.iter().filter(|d| d.vendor == 0x8086 && d.bus == 0 && d.dev == 0x1f).find_map(|d| {
-        if d.func == 0 && d.class == 6 && d.subclass == 1 && v2_lpc(d.device) {
-            let pm = d.r32(0x40) & 0xff80;
-            let rcba = d.r32(0xf0);
-            (d.r8(0x44) & 0x80 != 0 && pm != 0 && rcba & 1 != 0).then(|| (2u8, pm as u16 + 0x60, (rcba & !0x3fff) as u64 + 0x3410))
-        } else if d.class == 0x0c && d.subclass == 5 && V6_SMBUS.contains(&d.device) {
-            let tco = d.r32(0x50) & 0xffe0;
-            (d.r32(0x54) & 0x100 != 0 && tco != 0).then_some((6u8, tco as u16, 0))
-        } else {
-            None
-        }
-    });
+    let found = devs
+        .iter()
+        .filter(|d| d.vendor == 0x8086 && d.bus == 0 && d.dev == 0x1f)
+        .find_map(|d| {
+            if d.func == 0 && d.class == 6 && d.subclass == 1 && v2_lpc(d.device) {
+                let pm = d.r32(0x40) & 0xff80;
+                let rcba = d.r32(0xf0);
+                (d.r8(0x44) & 0x80 != 0 && pm != 0 && rcba & 1 != 0)
+                    .then(|| (2u8, pm as u16 + 0x60, (rcba & !0x3fff) as u64 + 0x3410))
+            } else if d.class == 0x0c && d.subclass == 5 && V6_SMBUS.contains(&d.device) {
+                let tco = d.r32(0x50) & 0xffe0;
+                (d.r32(0x54) & 0x100 != 0 && tco != 0).then_some((6u8, tco as u16, 0))
+            } else {
+                None
+            }
+        });
     let Some((ver, base, gcs)) = found else {
         crate::kprintln!("{}", msg::WATCHDOG_NONE);
         return;
@@ -95,7 +103,10 @@ pub fn init(devs: &[PciDev]) {
     unsafe {
         let last = inw(base + STS2) & SECOND_TO_STS != 0;
         outw(base + STS1, TIMEOUT_STS);
-        outw(base + STS2, SECOND_TO_STS | if ver == 2 { BOOT_STS } else { 0 });
+        outw(
+            base + STS2,
+            SECOND_TO_STS | if ver == 2 { BOOT_STS } else { 0 },
+        );
         if last {
             crate::kprintln!("{}", msg::WATCHDOG_LAST);
         }
@@ -116,12 +127,18 @@ pub fn init(devs: &[PciDev]) {
     GCS.store(gcs, Ordering::Relaxed);
     VERSION.store(ver, Ordering::Relaxed);
     BASE.store(base, Ordering::Relaxed);
-    crate::kprintln!("{} (TCO v{ver}, {base:#x}): {}s", msg::WATCHDOG_ARMED, secs());
+    crate::kprintln!(
+        "{} (TCO v{ver}, {base:#x}): {}s",
+        msg::WATCHDOG_ARMED,
+        secs()
+    );
 }
 
 /// The time-out in use: [`TIMEOUT_S`], shorter in emulator tests (`ULTAR_WDT_S` at build time).
 fn secs() -> u64 {
-    option_env!("ULTAR_WDT_S").and_then(|s| s.parse().ok()).unwrap_or(TIMEOUT_S)
+    option_env!("ULTAR_WDT_S")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(TIMEOUT_S)
 }
 
 /// Reloads the timer (core 0, timer interrupt).
@@ -147,6 +164,11 @@ pub fn stop() {
     // SAFETY: the registers of the timer armed in `init`.
     unsafe {
         outw(base + CNT1, inw(base + CNT1) | HALT);
-        no_reboot(VERSION.load(Ordering::Relaxed), base, GCS.load(Ordering::Relaxed), true);
+        no_reboot(
+            VERSION.load(Ordering::Relaxed),
+            base,
+            GCS.load(Ordering::Relaxed),
+            true,
+        );
     }
 }

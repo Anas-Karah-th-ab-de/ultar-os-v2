@@ -51,7 +51,10 @@ pub struct NetView {
 
 impl NetView {
     /// The view of programs the kernel starts.
-    pub const HOST: NetView = NetView { ns: HOST, guard: false };
+    pub const HOST: NetView = NetView {
+        ns: HOST,
+        guard: false,
+    };
 
     /// The calling process's view (the host's if there is no process).
     pub fn current() -> NetView {
@@ -62,10 +65,18 @@ impl NetView {
     pub fn may_reach(self, ip: [u8; 4], port: u16, dev: &Device) -> Result<(), i64> {
         if is_loopback(ip) {
             // the loopback of a namespace is its own; the host's is closed to the barrier
-            return if self.ns == HOST && self.guard { Err(-EACCES) } else { Ok(()) };
+            return if self.ns == HOST && self.guard {
+                Err(-EACCES)
+            } else {
+                Ok(())
+            };
         }
         if !self.guard {
-            return if self.ns == HOST { Ok(()) } else { Err(-ENETUNREACH) };
+            return if self.ns == HOST {
+                Ok(())
+            } else {
+                Err(-ENETUNREACH)
+            };
         }
         if port == DNS_PORT && ip != [0; 4] && dev.dns.contains(&ip) {
             return Ok(());

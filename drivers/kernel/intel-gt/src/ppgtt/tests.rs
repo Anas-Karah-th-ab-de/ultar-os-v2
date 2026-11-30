@@ -131,8 +131,11 @@ fn an_unaligned_null_range_uses_smaller_entries_at_its_ends() {
     let mut m = Mem::default();
     let mut pt = Ppgtt::new(&mut m).unwrap();
     // from one page below 2 MiB to one page above 4 MiB
-    pt.map_null(&mut m, MIB2 - PAGE, (MIB2 + 2 * PAGE) / PAGE).unwrap();
-    assert!(pt.is_null(&mut m, MIB2 - PAGE) && pt.is_null(&mut m, MIB2) && pt.is_null(&mut m, 2 * MIB2));
+    pt.map_null(&mut m, MIB2 - PAGE, (MIB2 + 2 * PAGE) / PAGE)
+        .unwrap();
+    assert!(
+        pt.is_null(&mut m, MIB2 - PAGE) && pt.is_null(&mut m, MIB2) && pt.is_null(&mut m, 2 * MIB2)
+    );
     assert!(!pt.is_null(&mut m, MIB2 - 2 * PAGE) && !pt.is_null(&mut m, 2 * MIB2 + PAGE));
     // the middle 2 MiB is one entry of the second level
     assert_eq!(m.read(0x10_2000, 1), 0x283);
@@ -246,6 +249,9 @@ fn scratch_space_takes_2mib_pages() {
     let mut pt = Ppgtt::new_scratch(&mut m).unwrap();
     let phys: Vec<u64> = (0..512).map(|k| 0x4000_0000 + k * PAGE).collect();
     assert_eq!(pt.map_cached(&mut m, 2 << 21, &phys, 3).unwrap(), 1);
-    assert_eq!(pt.lookup(&mut m, (2 << 21) + 5 * PAGE), Some(0x4000_0000 + 5 * PAGE));
+    assert_eq!(
+        pt.lookup(&mut m, (2 << 21) + 5 * PAGE),
+        Some(0x4000_0000 + 5 * PAGE)
+    );
     assert!(pt.is_null(&mut m, 3 << 21));
 }

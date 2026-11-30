@@ -378,7 +378,13 @@ fn other_requests_are_refused() {
 fn topology_query_answers_or_is_refused() {
     let d = beelink();
     assert_eq!(d.query(QUERY_GT_TOPOLOGY, 0, &[]), Ok(Answer::Size(12)));
-    assert_eq!(d.query(QUERY_GT_TOPOLOGY, 12, &[]), Ok(Answer::Data(d.topology.clone())));
-    let unknown = Device { topology: Vec::new(), ..beelink() };
+    assert_eq!(
+        d.query(QUERY_GT_TOPOLOGY, 12, &[]),
+        Ok(Answer::Data(d.topology.clone()))
+    );
+    let unknown = Device {
+        topology: Vec::new(),
+        ..beelink()
+    };
     assert_eq!(unknown.query(QUERY_GT_TOPOLOGY, 0, &[]), Err(Errno::Inval));
 }

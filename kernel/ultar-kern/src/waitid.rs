@@ -61,10 +61,14 @@ impl Target {
 }
 
 pub fn waitid(idtype: u64, id: u64, info: u64, options: u64) -> Outcome {
-    if options & !(WNOHANG | WSTOPPED | WEXITED | WCONTINUED | WNOWAIT | WTHREAD_BITS) != 0 || options & (WSTOPPED | WEXITED | WCONTINUED) == 0 {
+    if options & !(WNOHANG | WSTOPPED | WEXITED | WCONTINUED | WNOWAIT | WTHREAD_BITS) != 0
+        || options & (WSTOPPED | WEXITED | WCONTINUED) == 0
+    {
         return Outcome::Val(-EINVAL);
     }
-    let Some((me, my_pgid, ns)) = with(|p| (p.tgid, p.pgid, p.link.ns().clone())) else { return Outcome::Val(-ECHILD) };
+    let Some((me, my_pgid, ns)) = with(|p| (p.tgid, p.pgid, p.link.ns().clone())) else {
+        return Outcome::Val(-ECHILD);
+    };
     // the caller names children and groups by the numbers of its own pid namespace
     let target = match idtype {
         P_ALL => Target::All,
@@ -84,9 +88,13 @@ pub fn waitid(idtype: u64, id: u64, info: u64, options: u64) -> Outcome {
     if !ps.iter().any(|c| mine(&c)) {
         return Outcome::Val(-ECHILD);
     }
-    let ended = ps.iter().position(|c| mine(&c) && matches!(c.state, State::Zombie(_)) && !c.on_cpu);
+    let ended = ps
+        .iter()
+        .position(|c| mine(&c) && matches!(c.state, State::Zombie(_)) && !c.on_cpu);
     if let (Some(i), true) = (ended, options & WEXITED != 0) {
-        let State::Zombie(st) = ps[i].state else { unreachable!() };
+        let State::Zombie(st) = ps[i].state else {
+            unreachable!()
+        };
         let local = ns.local(ps[i].pid).unwrap_or(0);
         if options & WNOWAIT == 0 {
             ps.remove(i);
@@ -97,7 +105,11 @@ pub fn waitid(idtype: u64, id: u64, info: u64, options: u64) -> Outcome {
     drop(ps);
     if options & WNOHANG != 0 {
         // nothing to report: si_signo and si_pid stay 0 (glibc and Python test si_pid)
-        return Outcome::Val(if info == 0 || put(info, &[0u8; 32]) { 0 } else { -EFAULT });
+        return Outcome::Val(if info == 0 || put(info, &[0u8; 32]) {
+            0
+        } else {
+            -EFAULT
+        });
     }
     Outcome::Block(target.wait_arg())
 }

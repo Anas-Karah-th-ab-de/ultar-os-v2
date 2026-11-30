@@ -5,8 +5,9 @@
 //! Follows the request semantics of Linux' `xe` driver (`xe_bo.c`, `xe_vm.c`,
 //! `xe_exec_queue.c`, `xe_exec.c`, `xe_wait_user_fence.c`; MIT). Simpler than Linux in these
 //! points, each refused with an error instead of done wrongly: a job that waits for a sync
-//! object makes its exec wait (Linux queues it), no sparse or user-pointer bindings, a binding can only be replaced or removed whole,
-//! one batch per exec, one engine per queue.
+//! object makes its exec wait (Linux queues it), no sparse bindings, user-pointer bindings only
+//! of memory the program maps shared (see [`Backend::user_pages`]), one batch per exec, one
+//! engine per queue.
 
 use super::drm::User;
 use super::sync::{self, Point, Sync, SyncObj};
@@ -27,6 +28,13 @@ pub trait Backend {
     fn buffer_new(&mut self, size: u64, write_combining: bool) -> Result<Self::Buffer, Errno>;
     /// The buffer's memory pages, in order.
     fn buffer_pages(&self, b: &Self::Buffer) -> Vec<u64>;
+    /// Keeps memory of a user-pointer binding where it is while a clone of this lives.
+    type Pinned: Clone;
+    /// The memory pages behind `[addr, addr + len)` of the calling program (page aligned) and
+    /// what keeps them; `uncached`: the CPU does not cache them (a framebuffer), so the GT may
+    /// use any cache attribute. Memory that could move or vanish while the GPU reaches it
+    /// (private pages) is refused with [`Errno::Fault`].
+    fn user_pages(&mut self, addr: u64, len: u64) -> Result<UserPages<Self::Pinned>, Errno>;
     /// A new address space; returns its number. `scratch`: addresses without a mapping read
     /// zero and drop writes instead of faulting.
     fn vm_new(&mut self, scratch: bool) -> Result<u32, Errno>;
@@ -54,6 +62,16 @@ pub trait Backend {
     fn now_ns(&mut self) -> u64;
 }
 
+/// What [`Backend::user_pages`] returns.
+pub struct UserPages<P> {
+    /// Keeps the pages alive.
+    pub pin: P,
+    /// The pages, in order.
+    pub pages: Vec<u64>,
+    /// The CPU does not cache them.
+    pub uncached: bool,
+}
+
 const PAGE: u64 = 4096;
 const MAX_BUFFER_BYTES: u64 = 1 << 32;
 const MAX_BUFFERS: usize = 4096;
@@ -70,12 +88,31 @@ const PAT_COHERENT: [u8; 2] = [3, 4];
 /// `DRM_XE_ENGINE_CLASS_VM_BIND`: not an engine – a queue that only takes binds.
 const ENGINE_CLASS_VM_BIND: u16 = 5;
 
+/// What keeps the memory of a binding alive while the GPU can reach it.
+enum Hold<B: Backend> {
+    /// The range maps to nothing.
+    Nothing,
+    /// A buffer of the file.
+    Buffer(B::Buffer),
+    /// Memory of the program (user pointer).
+    User(B::Pinned),
+}
+
+impl<B: Backend> Clone for Hold<B> {
+    fn clone(&self) -> Self {
+        match self {
+            Hold::Nothing => Hold::Nothing,
+            Hold::Buffer(b) => Hold::Buffer(b.clone()),
+            Hold::User(p) => Hold::User(p.clone()),
+        }
+    }
+}
+
 struct Bind<B: Backend> {
     va: u64,
     pages: u64,
     handle: u32,
-    /// Keeps the memory alive while the GPU can reach it; `None`: the range maps to nothing.
-    buffer: Option<B::Buffer>,
+    hold: Hold<B>,
 }
 
 struct Vm<B: Backend> {
@@ -186,7 +223,9 @@ impl<B: Backend> File<B> {
             let queues = &self.queues;
             done.entry(f.queue)
                 .or_insert_with(|| match queues.get(&f.queue) {
-                    Some(Queue { backend: Some(q), .. }) => be.queue_done(*q),
+                    Some(Queue {
+                        backend: Some(q), ..
+                    }) => be.queue_done(*q),
                     // the queue is gone: its jobs will not finish any more
                     _ => u64::MAX,
                 });
@@ -351,7 +390,14 @@ impl<B: Backend> File<B> {
             None => None,
         };
         let id = self.id();
-        self.queues.insert(id, Queue { backend, vm: vm_id, last: 0 });
+        self.queues.insert(
+            id,
+            Queue {
+                backend,
+                vm: vm_id,
+                last: 0,
+            },
+        );
         put32(arg, 20, id);
         Ok(())
     }
@@ -373,7 +419,11 @@ impl<B: Backend> File<B> {
             return Err(Errno::Inval);
         }
         let q = self.queues.get(&u32_at(b, 8)).ok_or(Errno::NoEnt)?;
-        put64(arg, 16, q.backend.is_some_and(|x| be.queue_banned(x)) as u64);
+        put64(
+            arg,
+            16,
+            q.backend.is_some_and(|x| be.queue_banned(x)) as u64,
+        );
         Ok(())
     }
 
@@ -401,7 +451,11 @@ impl<B: Backend> File<B> {
         if batches == 0 && (last == 0 || be.queue_done(backend) >= last) {
             return self.finish_now(&syncs, user);
         }
-        let seqno = if batches == 0 { last } else { be.queue_run(backend, batch)? };
+        let seqno = if batches == 0 {
+            last
+        } else {
+            be.queue_run(backend, batch)?
+        };
         if let Some(q) = self.queues.get_mut(&id) {
             q.last = seqno;
         }
@@ -463,7 +517,10 @@ impl<B: Backend> File<B> {
 
     /// Ends everything the file owns (the node was closed).
     pub fn close(&mut self, be: &mut B) {
-        for backend in core::mem::take(&mut self.queues).into_values().filter_map(|q| q.backend) {
+        for backend in core::mem::take(&mut self.queues)
+            .into_values()
+            .filter_map(|q| q.backend)
+        {
             be.queue_free(backend);
         }
         for (_, vm) in core::mem::take(&mut self.vms) {
@@ -478,3 +535,5 @@ impl<B: Backend> File<B> {
 mod bind;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod userptr_tests;

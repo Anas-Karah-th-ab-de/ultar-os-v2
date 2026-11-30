@@ -47,7 +47,16 @@ pub struct Peer {
 
 /// Identity of the calling process.
 pub fn me() -> Peer {
-    with(|p| Peer { pid: p.tgid, uid: p.g.iso.cred.euid(), gid: p.g.iso.cred.egid() }).unwrap_or(Peer { pid: 0, uid: 0, gid: 0 })
+    with(|p| Peer {
+        pid: p.tgid,
+        uid: p.g.iso.cred.euid(),
+        gid: p.g.iso.cred.egid(),
+    })
+    .unwrap_or(Peer {
+        pid: 0,
+        uid: 0,
+        gid: 0,
+    })
 }
 
 /// Mark both directions of a fresh connection: `ours` is what the caller writes to, `theirs` what
@@ -69,7 +78,11 @@ pub fn bind_node(loc: &Loc, abstract_name: bool) -> Result<(), i64> {
         return Err(-EROFS);
     }
     // a cell must not add entries to the kernel's own trees (they are shared by every view)
-    if loc.confined && ["/proc", "/dev"].iter().any(|d| crate::isolation::mount::below(&loc.host, d).is_some()) {
+    if loc.confined
+        && ["/proc", "/dev"]
+            .iter()
+            .any(|d| crate::isolation::mount::below(&loc.host, d).is_some())
+    {
         return Err(-EPERM);
     }
     if !matches!(fs::stat(&parent(&loc.host)), Some((1, _))) {
@@ -121,14 +134,19 @@ pub fn setsockopt(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i
     if len < 16 {
         return Some(-EINVAL);
     }
-    let Some(tv) = crate::syscall::get(val, 16) else { return Some(-EFAULT) };
+    let Some(tv) = crate::syscall::get(val, 16) else {
+        return Some(-EFAULT);
+    };
     let sec = i64::from_le_bytes(tv[0..8].try_into().unwrap_or([0; 8]));
     let usec = i64::from_le_bytes(tv[8..16].try_into().unwrap_or([0; 8]));
     if sec < 0 || !(0..1_000_000).contains(&usec) {
         return Some(-33); // EDOM, as Linux
     }
-    let ms = (sec as u64).saturating_mul(1000).saturating_add((usec as u64).div_ceil(1000));
-    rx.read_timeout_ms.store(ms, core::sync::atomic::Ordering::Relaxed);
+    let ms = (sec as u64)
+        .saturating_mul(1000)
+        .saturating_add((usec as u64).div_ceil(1000));
+    rx.read_timeout_ms
+        .store(ms, core::sync::atomic::Ordering::Relaxed);
     Some(0)
 }
 
@@ -142,7 +160,11 @@ enum Kind {
 fn kind_of(fd: u64) -> Option<Kind> {
     with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::UnixConn(rx, _)) => Some(Kind::Connected(rx.writer())),
-        Some(FdKind::UnixSock(s)) => Some(if matches!(&*s.lock(), UnixState::Listening(..)) { Kind::Listening } else { Kind::Unbound }),
+        Some(FdKind::UnixSock(s)) => Some(if matches!(&*s.lock(), UnixState::Listening(..)) {
+            Kind::Listening
+        } else {
+            Kind::Unbound
+        }),
         _ => None,
     })
     .flatten()
@@ -152,7 +174,11 @@ fn kind_of(fd: u64) -> Option<Kind> {
 /// peer is not visible there); "nobody" (`-1`) for a socket that is not connected.
 fn ucred(peer: Option<Peer>) -> [u8; UCRED] {
     let (pid, uid, gid) = match peer {
-        Some(p) => (with(|me| me.link.ns().local(p.pid)).flatten().unwrap_or(0) as u32, p.uid, p.gid),
+        Some(p) => (
+            with(|me| me.link.ns().local(p.pid)).flatten().unwrap_or(0) as u32,
+            p.uid,
+            p.gid,
+        ),
         None => (0, u32::MAX, u32::MAX),
     };
     let mut out = [0u8; UCRED];
@@ -168,11 +194,17 @@ fn user_len(lenp: u64) -> Option<usize> {
 }
 
 fn reply(val: u64, lenp: u64, data: &[u8]) -> i64 {
-    let Some(room) = user_len(lenp) else { return -EFAULT };
+    let Some(room) = user_len(lenp) else {
+        return -EFAULT;
+    };
     if room < data.len() {
         return -EINVAL;
     }
-    let ok = with(|p| crate::proc::write_user(p.space(), val, data) && crate::proc::write_user(p.space(), lenp, &(data.len() as u32).to_le_bytes())).unwrap_or(false);
+    let ok = with(|p| {
+        crate::proc::write_user(p.space(), val, data)
+            && crate::proc::write_user(p.space(), lenp, &(data.len() as u32).to_le_bytes())
+    })
+    .unwrap_or(false);
     if ok {
         0
     } else {
@@ -182,12 +214,17 @@ fn reply(val: u64, lenp: u64, data: &[u8]) -> i64 {
 
 /// `getsockopt` on a Unix socket: `SO_PEERCRED`, and the few integer options programs ask for.
 pub fn getsockopt(fd: u64, level: u64, opt: u64, val: u64, lenp: u64) -> i64 {
-    let Some(kind) = kind_of(fd) else { return -ENOTSOCK };
+    let Some(kind) = kind_of(fd) else {
+        return -ENOTSOCK;
+    };
     if level != SOL_SOCKET {
         return -ENOPROTOOPT;
     }
     if opt == SO_RCVTIMEO {
-        let ms = read_pipe(fd).map_or(0, |r| r.read_timeout_ms.load(core::sync::atomic::Ordering::Relaxed));
+        let ms = read_pipe(fd).map_or(0, |r| {
+            r.read_timeout_ms
+                .load(core::sync::atomic::Ordering::Relaxed)
+        });
         let mut tv = [0u8; 16];
         tv[0..8].copy_from_slice(&(ms / 1000).to_le_bytes());
         tv[8..16].copy_from_slice(&((ms % 1000) * 1000).to_le_bytes());

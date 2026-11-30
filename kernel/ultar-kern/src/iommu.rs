@@ -82,7 +82,7 @@ fn build_slpt(ram_top: u64, levels: u32) -> Option<u64> {
             if ent & 1 == 0 {
                 let next = zero_page()?;
                 ent = next | 0b11; // Lesen+Schreiben, zeigt auf nächste Tabelle
-                // SAFETY: the table pages come from `zero_page` (fresh, identity-mapped kernel pages); the index stays inside the 4 KiB page.
+                                   // SAFETY: the table pages come from `zero_page` (fresh, identity-mapped kernel pages); the index stays inside the 4 KiB page.
                 unsafe { core::ptr::write_volatile(e as *mut u64, ent) };
             }
             tbl = ent & 0x000f_ffff_ffff_f000;
@@ -91,7 +91,9 @@ fn build_slpt(ram_top: u64, levels: u32) -> Option<u64> {
         // Ebene 2: 2-MiB-Großseite (PS = Bit 7), Lesen+Schreiben, 1:1
         let e = tbl + idx(gpa, 2) * 8;
         // SAFETY: the table pages come from `zero_page` (fresh, identity-mapped kernel pages); the index stays inside the 4 KiB page.
-        unsafe { core::ptr::write_volatile(e as *mut u64, (gpa & !((2 << 20) - 1)) | (1 << 7) | 0b11) };
+        unsafe {
+            core::ptr::write_volatile(e as *mut u64, (gpa & !((2 << 20) - 1)) | (1 << 7) | 0b11)
+        };
         gpa += 2 << 20;
     }
     Some(root)
@@ -139,7 +141,9 @@ fn pmr_off(base: u64) -> bool {
 /// The firmware's protected memory ranges off on every unit (also when the IOMMU stays off).
 pub fn protection_ranges_off(rsdp: u64) {
     // SAFETY: find_table liest nur die von der Firmware übergebenen ACPI-Tabellen.
-    let Some(t) = (unsafe { crate::apic::find_table(rsdp, b"DMAR") }) else { return };
+    let Some(t) = (unsafe { crate::apic::find_table(rsdp, b"DMAR") }) else {
+        return;
+    };
     let (bases, n, _) = units(t);
     for &base in &bases[..n] {
         if pmr_off(base) {
@@ -290,7 +294,11 @@ pub fn init(rsdp: u64, ram_top: u64) {
     ON.store(ok > 0, Ordering::Relaxed);
     BASE0.store(bases[0], Ordering::Relaxed);
     for &base in &bases[..n] {
-        crate::kprintln!("[iommu] unit {base:#x}: cap {:#x} ecap {:#x}", rd64(base, CAP), rd64(base, ECAP));
+        crate::kprintln!(
+            "[iommu] unit {base:#x}: cap {:#x} ecap {:#x}",
+            rd64(base, CAP),
+            rd64(base, ECAP)
+        );
     }
     let ver = rd32(bases[0], VER);
     crate::kprintln!(

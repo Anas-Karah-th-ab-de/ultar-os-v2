@@ -25,7 +25,9 @@ fn read(mount: usize, runs: &[(u64, u64, u64)], first: u64, pages: usize) -> Opt
     let end = first + pages as u64;
     for &(file_block, disk_block, len) in runs.iter().filter(|r| r.0 < end && r.0 + r.2 > first) {
         let (from, to) = (file_block.max(first), (file_block + len).min(end));
-        let data = crate::fs::with_ext4(mount, |x| x.blocks(disk_block + (from - file_block), to - from))??;
+        let data = crate::fs::with_ext4(mount, |x| {
+            x.blocks(disk_block + (from - file_block), to - from)
+        })??;
         let at = ((from - first) * PAGE) as usize;
         let n = data.len().min(out.len() - at);
         out[at..at + n].copy_from_slice(&data[..n]);
@@ -45,7 +47,10 @@ pub fn open(path: &str) -> Option<Arc<MemObj>> {
     let (mount, rel) = crate::fs::ext4_at(path)?;
     let layout = crate::fs::with_ext4(mount, |x| x.layout(&rel, MIN_BYTES))??;
     let runs = layout.runs;
-    let obj = Arc::new(MemObj::from_source(layout.size, alloc::boxed::Box::new(move |first, pages| read(mount, &runs, first, pages)))?);
+    let obj = Arc::new(MemObj::from_source(
+        layout.size,
+        alloc::boxed::Box::new(move |first, pages| read(mount, &runs, first, pages)),
+    )?);
     let mut open = OPEN.lock();
     open.retain(|_, o| o.strong_count() > 0);
     open.insert(String::from(path), Arc::downgrade(&obj));

@@ -88,7 +88,9 @@ fn dma(bytes: usize) -> Result<u64, String> {
 
 fn put(base: u64, off: usize, bytes: &[u8]) {
     // SAFETY: `base` is a buffer from `dma` large enough for every offset written by this module.
-    unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), (base + off as u64) as *mut u8, bytes.len()) }
+    unsafe {
+        core::ptr::copy_nonoverlapping(bytes.as_ptr(), (base + off as u64) as *mut u8, bytes.len())
+    }
 }
 fn put16(base: u64, off: usize, v: u16) {
     put(base, off, &v.to_le_bytes());
@@ -121,14 +123,21 @@ fn sections(fw: &[u8]) -> Result<[Vec<&[u8]>; 3], String> {
 }
 
 fn iml(fw: &[u8]) -> Option<&[u8]> {
-    super::iwl_fw::parse(fw)?.1.into_iter().find(|t| t.typ == 52).map(|t| t.data)
+    super::iwl_fw::parse(fw)?
+        .1
+        .into_iter()
+        .find(|t| t.typ == 52)
+        .map(|t| t.data)
 }
 
 /// Karte bereit machen und einschalten (prepare_card_hw + apm_init der Familie BZ).
 fn power_up(h: &Hw, log: &mut String) -> Result<(), String> {
     h.set(CSR_HW_IF_CONFIG, IF_PCI_OWN_SET);
     if !h.poll(CSR_HW_IF_CONFIG, IF_PCI_OWN_SET, 50) {
-        return Err(format!("not ready (hw_if_config {:#x})", h.r(CSR_HW_IF_CONFIG)));
+        return Err(format!(
+            "not ready (hw_if_config {:#x})",
+            h.r(CSR_HW_IF_CONFIG)
+        ));
     }
     h.set(CSR_MBOX_SET, 1 << 5); // OS_ALIVE
     h.w(CSR_INT, 0xffff_ffff);
@@ -158,14 +167,24 @@ struct Rx {
 }
 
 fn rx_alloc() -> Result<Rx, String> {
-    let rx = Rx { bd: dma(RX_SLOTS * 16)?, used: dma(RX_SLOTS * 4)?, stts: dma(64)?, bufs: (0..RX_BUFS).map(|_| dma(4096)).collect::<Result<_, _>>()? };
+    let rx = Rx {
+        bd: dma(RX_SLOTS * 16)?,
+        used: dma(RX_SLOTS * 4)?,
+        stts: dma(64)?,
+        bufs: (0..RX_BUFS).map(|_| dma(4096)).collect::<Result<_, _>>()?,
+    };
     Ok(rx)
 }
 
 /// Firmware-Abschnitte in DMA-Speicher und ihre Adressen in die DRAM-Karte (ab `map`).
 fn load_sections(fw: &[u8], scratch: u64, map: usize, log: &mut String) -> Result<(), String> {
     let s = sections(fw)?;
-    *log += &format!("sections lmac={} umac={} paging={}\n", s[0].len(), s[1].len(), s[2].len());
+    *log += &format!(
+        "sections lmac={} umac={} paging={}\n",
+        s[0].len(),
+        s[1].len(),
+        s[2].len()
+    );
     // DRAM-Karte: umac_img[64], lmac_img[64], virtual_img[64]
     for (part, slot) in [(1usize, 0usize), (0, 64), (2, 128)] {
         if s[part].len() > 64 {
@@ -191,11 +210,15 @@ fn context(h: &Hw, fw: &[u8], rx: &Rx, log: &mut String) -> Result<(u64, u64), S
     let scratch = dma(PS_SIZE)?;
     put16(scratch, 0, h.r(CSR_HW_REV) as u16); // version.mac_id
     put16(scratch, 4, (PS_SIZE / 4) as u16); // version.size (DW)
-    // Wie Linux ohne eigene Debug-Vorgabe: ein DRAM-Puffer für den Firmware-Monitor (hwm_cfg ab 32).
+                                             // Wie Linux ohne eigene Debug-Vorgabe: ein DRAM-Puffer für den Firmware-Monitor (hwm_cfg ab 32).
     let mon = dma(MONITOR_BYTES)?;
     put64(scratch, 32, mon);
     put32(scratch, 40, MONITOR_BYTES as u32);
-    put32(scratch, 8, RB_SIZE_4K | MTR_MODE | MTR_FORMAT_256B | EDBG_DEST_DRAM);
+    put32(
+        scratch,
+        8,
+        RB_SIZE_4K | MTR_MODE | MTR_FORMAT_256B | EDBG_DEST_DRAM,
+    );
     put64(scratch, 48, rx.bd); // rbd_cfg.free_rbd_addr
     load_sections(fw, scratch, PS_MAP, log)?;
     let info = dma(4096)?; // prph_info; zweite Hälfte: Schein-Zeiger für TR/CR
@@ -249,7 +272,10 @@ fn wait_alive(h: &Hw, rx: &Rx, log: &mut String) -> Result<(u16, [u32; 3], [u32;
             h.r(CSR_FUNC_SCRATCH)
         ));
     }
-    *log += &format!("ALIVE interrupt after {} ms\n", crate::arch::uptime_ms() - t0);
+    *log += &format!(
+        "ALIVE interrupt after {} ms\n",
+        crate::arch::uptime_ms() - t0
+    );
     h.w(CSR_INT, INT_ALIVE);
     restock(h, rx);
     let end = crate::arch::uptime_ms() + 1000;
@@ -258,7 +284,10 @@ fn wait_alive(h: &Hw, rx: &Rx, log: &mut String) -> Result<(u16, [u32; 3], [u32;
     }
     let closed = get16(rx.stts, 0);
     if closed == 0 {
-        return Err(format!("no rx packet after ALIVE (int={:#x})", h.r(CSR_INT)));
+        return Err(format!(
+            "no rx packet after ALIVE (int={:#x})",
+            h.r(CSR_INT)
+        ));
     }
     let id = get16(rx.used, 0) as usize;
     let buf = *rx.bufs.get(id.wrapping_sub(1)).ok_or("bad rbid")?;
@@ -304,7 +333,15 @@ fn fw_error(h: &Hw, c: &Cmd) -> String {
 
 /// Einen Befehl (Gruppe, Kennung, Nutzlast) in den Befehlsring legen und auf die Antwort mit derselben
 /// Folgenummer warten; jede andere Meldung unterwegs wird mitgeschrieben.
-fn send(h: &Hw, rx: &Rx, c: &mut Cmd, group: u8, id: u8, payload: &[u8], log: &mut String) -> Result<Vec<u8>, String> {
+fn send(
+    h: &Hw,
+    rx: &Rx,
+    c: &mut Cmd,
+    group: u8,
+    id: u8,
+    payload: &[u8],
+    log: &mut String,
+) -> Result<Vec<u8>, String> {
     // Mit breitem Kopf tragen Befehle ohne Gruppe die Gruppe 1 (LONG_GROUP); Gruppe 0 lässt die Firmware abstürzen.
     let group = if group == 0 { 1 } else { group };
     let idx = c.write % CMD_SLOTS;
@@ -331,19 +368,41 @@ fn send(h: &Hw, rx: &Rx, c: &mut Cmd, group: u8, id: u8, payload: &[u8], log: &m
     put16(tfd, 0, n);
     c.write += 1;
     h.w(HBUS_TARG_WRPTR, (c.write % CMD_SLOTS) as u32);
-    rx_wait(h, rx, c, 1000, |cmd, grp, s| cmd == id && (grp == group || grp == 0) && s & 0xff == seq, log)
-        .ok_or_else(|| format!("no answer to {group:#x}/{id:#x} (int={:#x}){}", h.r(CSR_INT), fw_error(h, c)))
+    rx_wait(
+        h,
+        rx,
+        c,
+        1000,
+        |cmd, grp, s| cmd == id && (grp == group || grp == 0) && s & 0xff == seq,
+        log,
+    )
+    .ok_or_else(|| {
+        format!(
+            "no answer to {group:#x}/{id:#x} (int={:#x}){}",
+            h.r(CSR_INT),
+            fw_error(h, c)
+        )
+    })
 }
 
 /// Liest Empfangsmeldungen, bis eine `want` erfüllt (ihre Nutzlast) oder `ms` vergangen sind.
-fn rx_wait(h: &Hw, rx: &Rx, c: &mut Cmd, ms: u64, want: impl Fn(u8, u8, u16) -> bool, log: &mut String) -> Option<Vec<u8>> {
+fn rx_wait(
+    h: &Hw,
+    rx: &Rx,
+    c: &mut Cmd,
+    ms: u64,
+    want: impl Fn(u8, u8, u16) -> bool,
+    log: &mut String,
+) -> Option<Vec<u8>> {
     let end = crate::arch::uptime_ms() + ms;
     while crate::arch::uptime_ms() < end {
         let closed = get16(rx.stts, 0) % RX_SLOTS as u16;
         while c.read != closed {
             let rb = get16(rx.used, c.read as usize * 4) as usize;
             c.read = (c.read + 1) % RX_SLOTS as u16;
-            let Some(&b) = rx.bufs.get(rb.wrapping_sub(1)) else { continue };
+            let Some(&b) = rx.bufs.get(rb.wrapping_sub(1)) else {
+                continue;
+            };
             let len = (u32::from_le_bytes([0, 1, 2, 3].map(|k| byte(b, k))) & 0x3fff) as usize;
             let (cmd, grp) = (byte(b, 4), byte(b, 5));
             let s = u16::from_le_bytes([byte(b, 6), byte(b, 7)]);
@@ -366,7 +425,10 @@ fn write_umac_prph(h: &Hw, addr: u32, v: u32) {
 
 /// Die zur Karte passenden PNVM-Nutzlasten (SKU aus ALIVE, MAC-/RF-Typ) aus der `.pnvm`-Datei.
 fn pnvm_chunks<'a>(p: &'a [u8], sku: [u32; 3], mac: u32, rf: u32) -> Vec<&'a [u8]> {
-    let le = |o: usize| p.get(o..o + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
+    let le = |o: usize| {
+        p.get(o..o + 4)
+            .map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
+    };
     let (mut o, mut mine, mut hw_ok, mut out) = (0usize, false, false, Vec::new());
     while let (Some(t), Some(l)) = (le(o), le(o + 4)) {
         let (d, l) = (o + 8, l as usize);
@@ -383,12 +445,25 @@ fn pnvm_chunks<'a>(p: &'a [u8], sku: [u32; 3], mac: u32, rf: u32) -> Vec<&'a [u8
         }
         o = d + ((l + 3) & !3);
     }
-    if hw_ok { out } else { Vec::new() }
+    if hw_ok {
+        out
+    } else {
+        Vec::new()
+    }
 }
 
 /// PNVM laden: Nutzlasten in DMA (zerteilt, wenn die Firmware das kann), Adresse in den Peripherie-
 /// Bereich, Türklingel, auf PNVM_INIT_COMPLETE warten.
-fn pnvm(h: &Hw, rx: &Rx, c: &mut Cmd, scratch: u64, file: &[u8], sku: [u32; 3], fragmented: bool, log: &mut String) -> Result<(), String> {
+fn pnvm(
+    h: &Hw,
+    rx: &Rx,
+    c: &mut Cmd,
+    scratch: u64,
+    file: &[u8],
+    sku: [u32; 3],
+    fragmented: bool,
+    log: &mut String,
+) -> Result<(), String> {
     let rev = h.r(CSR_HW_REV);
     let rf = super::gen_iwl::rf_id(h.bar);
     let chunks = pnvm_chunks(file, sku, (rev >> 4) & 0xfff, (rf >> 12) & 0xfff);
@@ -415,9 +490,13 @@ fn pnvm(h: &Hw, rx: &Rx, c: &mut Cmd, scratch: u64, file: &[u8], sku: [u32; 3], 
     };
     put64(scratch, 16, base);
     put32(scratch, 24, total as u32);
-    *log += &format!("pnvm {} chunks {total} bytes fragmented={fragmented}\n", chunks.len());
+    *log += &format!(
+        "pnvm {} chunks {total} bytes fragmented={fragmented}\n",
+        chunks.len()
+    );
     write_umac_prph(h, 0xa0_5c04, 1 << 20); // UREG_DOORBELL_TO_ISR6: PNVM
-    rx_wait(h, rx, c, 2000, |cmd, grp, _| cmd == 0xfe && grp == 0xc, log).ok_or_else(|| format!("no PNVM_INIT_COMPLETE (int={:#x})", h.r(CSR_INT)))?;
+    rx_wait(h, rx, c, 2000, |cmd, grp, _| cmd == 0xfe && grp == 0xc, log)
+        .ok_or_else(|| format!("no PNVM_INIT_COMPLETE (int={:#x})", h.r(CSR_INT)))?;
     *log += "PNVM_INIT_COMPLETE\n";
     Ok(())
 }
@@ -435,11 +514,19 @@ fn commands(h: &Hw, rx: &Rx, c: &mut Cmd, fw: &[u8], log: &mut String) -> Result
     *log += &format!("PHY_CONFIGURATION phy_cfg={phy:#x} calib={flow:#x}/{event:#x}\n");
     send(h, rx, c, 0x0, 0x6a, &p, log)?;
     if rx_wait(h, rx, c, 5000, |cmd, grp, _| cmd == 0x4 && grp <= 1, log).is_none() {
-        return Err(format!("no INIT_COMPLETE (int={:#x} stts={}){}", h.r(CSR_INT), get16(rx.stts, 0), fw_error(h, c)));
+        return Err(format!(
+            "no INIT_COMPLETE (int={:#x} stts={}){}",
+            h.r(CSR_INT),
+            get16(rx.stts, 0),
+            fw_error(h, c)
+        ));
     }
     *log += "INIT_COMPLETE\n";
     let n = send(h, rx, c, 0xc, 0x02, &[], log)?;
-    let le32 = |o: usize| n.get(o..o + 4).map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
+    let le32 = |o: usize| {
+        n.get(o..o + 4)
+            .map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
+    };
     *log += &format!(
         "NVM_GET_INFO flags={:#x} nvm_version={:#x} hw_addrs={} tx_chains={:#x} rx_chains={:#x}\n",
         le32(0),
@@ -462,7 +549,10 @@ fn mac(h: &Hw) -> String {
     if m == [0; 6] || m[0] & 1 != 0 || m == [0xff; 6] {
         m = flip(h.r(0x30), h.r(0x34));
     }
-    m.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(":")
+    m.iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<Vec<_>>()
+        .join(":")
 }
 
 fn byte(base: u64, off: usize) -> u8 {
@@ -474,15 +564,31 @@ fn byte(base: u64, off: usize) -> u8 {
 pub fn start(bar: u64, fw: &[u8], pnvm_file: Option<&[u8]>) -> String {
     let h = Hw { bar };
     let mut log = String::new();
-    let r = power_up(&h, &mut log).and_then(|_| rx_alloc()).and_then(|rx| {
-        let (q, scratch) = context(&h, fw, &rx, &mut log)?;
-        let (read, sku, errs) = wait_alive(&h, &rx, &mut log)?;
-        let mut c = Cmd { q, write: 0, read, errs };
-        if let Some(p) = pnvm_file {
-            pnvm(&h, &rx, &mut c, scratch, p, sku, super::iwl_fw::has_capa(fw, 32), &mut log)?;
-        }
-        commands(&h, &rx, &mut c, fw, &mut log)
-    });
+    let r = power_up(&h, &mut log)
+        .and_then(|_| rx_alloc())
+        .and_then(|rx| {
+            let (q, scratch) = context(&h, fw, &rx, &mut log)?;
+            let (read, sku, errs) = wait_alive(&h, &rx, &mut log)?;
+            let mut c = Cmd {
+                q,
+                write: 0,
+                read,
+                errs,
+            };
+            if let Some(p) = pnvm_file {
+                pnvm(
+                    &h,
+                    &rx,
+                    &mut c,
+                    scratch,
+                    p,
+                    sku,
+                    super::iwl_fw::has_capa(fw, 32),
+                    &mut log,
+                )?;
+            }
+            commands(&h, &rx, &mut c, fw, &mut log)
+        });
     if let Err(e) = r {
         log += &format!("error {e}\n");
     }

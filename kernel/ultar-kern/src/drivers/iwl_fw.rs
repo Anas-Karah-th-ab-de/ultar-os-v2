@@ -30,7 +30,8 @@ pub struct Header {
 }
 
 fn le32(b: &[u8], o: usize) -> Option<u32> {
-    b.get(o..o + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
+    b.get(o..o + 4)
+        .map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
 }
 
 /// Kopf und Einträge; `None` bei falscher Magie oder abgeschnittener Datei.
@@ -41,7 +42,11 @@ pub fn parse(b: &[u8]) -> Option<(Header, Vec<Tlv<'_>>)> {
     let raw = b.get(8..72)?;
     let end = raw.iter().position(|&c| c == 0).unwrap_or(raw.len());
     let text = String::from_utf8_lossy(&raw[..end]).into_owned();
-    let h = Header { text, ver: le32(b, 72)?, build: le32(b, 76)? };
+    let h = Header {
+        text,
+        ver: le32(b, 72)?,
+        build: le32(b, 76)?,
+    };
     let mut v = Vec::new();
     let mut o = HEADER;
     while o + 8 <= b.len() {
@@ -81,7 +86,13 @@ pub fn describe(b: &[u8]) -> String {
     let Some((h, tlvs)) = parse(b) else {
         return String::from("ucode invalid\n");
     };
-    let mut t = format!("ucode \"{}\" ver {:#x} build {}\ntlvs {}\n", h.text, h.ver, h.build, tlvs.len());
+    let mut t = format!(
+        "ucode \"{}\" ver {:#x} build {}\ntlvs {}\n",
+        h.text,
+        h.ver,
+        h.build,
+        tlvs.len()
+    );
     let (mut cpu, mut paging) = (1u32, false);
     let (mut sect, mut sect_bytes, mut paged) = (0usize, 0usize, 0usize);
     let mut counts: Vec<(u32, usize, usize)> = Vec::new();
@@ -124,16 +135,29 @@ pub fn describe(b: &[u8]) -> String {
 
 /// Ob die Firmware die Fähigkeit `bit` meldet (Einträge Typ 30: Index u32, Bits u32).
 pub fn has_capa(b: &[u8], bit: u32) -> bool {
-    let Some((_, tlvs)) = parse(b) else { return false };
-    tlvs.iter().filter(|t| t.typ == 30).any(|t| le32(t.data, 0) == Some(bit / 32) && le32(t.data, 4).is_some_and(|v| v & (1 << (bit % 32)) != 0))
+    let Some((_, tlvs)) = parse(b) else {
+        return false;
+    };
+    tlvs.iter().filter(|t| t.typ == 30).any(|t| {
+        le32(t.data, 0) == Some(bit / 32)
+            && le32(t.data, 4).is_some_and(|v| v & (1 << (bit % 32)) != 0)
+    })
 }
 
 /// PHY-Grundwerte der Firmware: `phy_config` (Typ 23) und die Kalibrier-Auslöser der Laufzeit-Firmware
 /// (Typ 22: ucode_type 0 = REGULAR, dann flow/event trigger); fehlt ein Eintrag, 0.
 pub fn phy_defaults(b: &[u8]) -> (u32, u32, u32) {
-    let Some((_, tlvs)) = parse(b) else { return (0, 0, 0) };
-    let phy = tlvs.iter().find(|t| t.typ == 23).and_then(|t| le32(t.data, 0)).unwrap_or(0);
-    let cal = tlvs.iter().find(|t| t.typ == 22 && le32(t.data, 0) == Some(0));
+    let Some((_, tlvs)) = parse(b) else {
+        return (0, 0, 0);
+    };
+    let phy = tlvs
+        .iter()
+        .find(|t| t.typ == 23)
+        .and_then(|t| le32(t.data, 0))
+        .unwrap_or(0);
+    let cal = tlvs
+        .iter()
+        .find(|t| t.typ == 22 && le32(t.data, 0) == Some(0));
     let flow = cal.and_then(|t| le32(t.data, 4)).unwrap_or(0);
     let event = cal.and_then(|t| le32(t.data, 8)).unwrap_or(0);
     (phy, flow, event)

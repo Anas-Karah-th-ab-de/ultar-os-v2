@@ -78,7 +78,12 @@ pub fn init_gop(fb: Option<Framebuffer>) {
 
 /// Eigener Anzeigetreiber meldet sich an; er übernimmt das Umschalten (die Firmware-Anzeige bleibt als Rückfall)
 pub fn anmelden(a: Box<dyn Anzeige>) {
-    crate::kprintln!("[anzeige] {} ({}): {} Auflösungen", a.name(), a.herkunft(), a.modi().len());
+    crate::kprintln!(
+        "[anzeige] {} ({}): {} Auflösungen",
+        a.name(),
+        a.herkunft(),
+        a.modi().len()
+    );
     ANZEIGEN.lock().push(a);
 }
 
@@ -154,7 +159,9 @@ pub fn fb_put(idx: u8, arg: u64) -> Option<Vec<u8>> {
     let (w, h, mhz) = (word(0), word(1), word(36));
     let now = fb(idx)?;
     // the mode it has (programs put back what they read): nothing to switch
-    if (now.width, now.height) == (w, h) && (mhz == 0 || mhz.abs_diff(rate(idx)) < ultar_intel_display::modelist::SAME_RATE_MHZ) {
+    if (now.width, now.height) == (w, h)
+        && (mhz == 0 || mhz.abs_diff(rate(idx)) < ultar_intel_display::modelist::SAME_RATE_MHZ)
+    {
         return Some(var_bytes(&now, rate(idx)));
     }
     let r = match idx {
@@ -202,7 +209,11 @@ pub fn var_bytes(fb: &Framebuffer, mhz: u32) -> Vec<u8> {
 /// Grafikkarten im Rechner und welcher Weg sie betreibt (für /proc/ultar/geraet und die Werkstatt)
 fn karten() -> Vec<String> {
     let mut v = Vec::new();
-    for b in crate::driver::DEVICES.lock().iter().filter(|b| b.dev.class == 0x03) {
+    for b in crate::driver::DEVICES
+        .lock()
+        .iter()
+        .filter(|b| b.dev.class == 0x03)
+    {
         let d = &b.dev;
         let weg = match (b.driver, d.vendor) {
             (Some(n), _) => format!("Treiber {n}"),
@@ -219,7 +230,12 @@ fn karten() -> Vec<String> {
 pub fn text() -> String {
     let mut s = String::new();
     if let Some(f) = crate::console::framebuffer() {
-        s += &format!("anzeige={} {}x{}\n", aktiv().unwrap_or("-"), f.width, f.height);
+        s += &format!(
+            "anzeige={} {}x{}\n",
+            aktiv().unwrap_or("-"),
+            f.width,
+            f.height
+        );
     } else {
         s += "anzeige=keine\n";
     }
@@ -229,7 +245,10 @@ pub fn text() -> String {
             s += &format!("edid={}\n", hex(&e));
         }
     }
-    if let (Some(f), Some(sink)) = (*ZWEITER.lock(), crate::drivers::intel_display::second::sink()) {
+    if let (Some(f), Some(sink)) = (
+        *ZWEITER.lock(),
+        crate::drivers::intel_display::second::sink(),
+    ) {
         s += &format!("zweiter={}x{}\n", f.width, f.height);
         let l = ultar_intel_display::modelist::entries(&sink.modes);
         s += &format!("zweiter-modi={}\n", ultar_intel_display::modelist::line(&l));
@@ -243,7 +262,10 @@ pub fn text() -> String {
     if let Some(t) = crate::drivers::intel_display::text() {
         s += &format!("intel-display={t}\n");
     }
-    s += &format!("intel-display-start={}\n", crate::drivers::intel_display::guard::text());
+    s += &format!(
+        "intel-display-start={}\n",
+        crate::drivers::intel_display::guard::text()
+    );
     if let Some(t) = crate::drivers::intel_display::pipes_text() {
         s += &format!("intel-display-pipes={t}\n");
     }
@@ -275,7 +297,12 @@ pub fn befehl(arg: Option<&str>) {
     match arg {
         None => {
             for a in ANZEIGEN.lock().iter() {
-                crate::kprintln!("{:<14} {:<9} {}", a.name(), a.herkunft(), modi_zeile(&a.modi_hz()));
+                crate::kprintln!(
+                    "{:<14} {:<9} {}",
+                    a.name(),
+                    a.herkunft(),
+                    modi_zeile(&a.modi_hz())
+                );
             }
             for k in karten() {
                 crate::kprintln!("Grafikkarte   {k}");
@@ -287,18 +314,33 @@ pub fn befehl(arg: Option<&str>) {
                 crate::kprintln!("aktiv: {} {}x{}", aktiv().unwrap_or("-"), f.width, f.height);
             }
         }
-        Some("zweiter") => crate::kprintln!("[anzeige] {}", crate::drivers::intel_display::second::search()),
-        Some(t) if t.starts_with("treiber=") => match crate::drivers::intel_display::guard::choose(&t[8..]) {
-            Ok(()) => crate::kprintln!("[anzeige] intel-display from the next start: {}", &t[8..]),
-            Err(e) => crate::kprintln!("[anzeige] {e}"),
-        },
+        Some("zweiter") => crate::kprintln!(
+            "[anzeige] {}",
+            crate::drivers::intel_display::second::search()
+        ),
+        Some(t) if t.starts_with("treiber=") => {
+            match crate::drivers::intel_display::guard::choose(&t[8..]) {
+                Ok(()) => {
+                    crate::kprintln!("[anzeige] intel-display from the next start: {}", &t[8..])
+                }
+                Err(e) => crate::kprintln!("[anzeige] {e}"),
+            }
+        }
         Some(m) => {
             let mut it = m.split(['x', 'X', '*']);
-            let (Some(w), Some(h)) = (it.next().and_then(|x| x.parse().ok()), it.next().and_then(|x| x.parse().ok())) else {
+            let (Some(w), Some(h)) = (
+                it.next().and_then(|x| x.parse().ok()),
+                it.next().and_then(|x| x.parse().ok()),
+            ) else {
                 return crate::kprintln!("anzeige <breite>x<höhe> | zweiter | treiber=auto|on|off");
             };
             match modus(w, h) {
-                Ok(f) => crate::kprintln!("[anzeige] {}x{} über {}", f.width, f.height, aktiv().unwrap_or("-")),
+                Ok(f) => crate::kprintln!(
+                    "[anzeige] {}x{} über {}",
+                    f.width,
+                    f.height,
+                    aktiv().unwrap_or("-")
+                ),
                 Err(e) => crate::kprintln!("[anzeige] {e}"),
             }
         }

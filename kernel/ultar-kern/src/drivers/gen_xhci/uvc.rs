@@ -78,7 +78,14 @@ pub struct Layout {
 
 /// Reads the camera layout from a configuration descriptor (`None`: no MJPEG camera there).
 pub fn layout(cd: &[u8]) -> Option<Layout> {
-    let mut l = Layout { vc: 0xff, vs: 0xff, uvc: 0x0100, format: 0, frame: (0, 0, 0), alts: Vec::new() };
+    let mut l = Layout {
+        vc: 0xff,
+        vs: 0xff,
+        uvc: 0x0100,
+        format: 0,
+        frame: (0, 0, 0),
+        alts: Vec::new(),
+    };
     let mut frames: Vec<(u8, u16, u16)> = Vec::new();
     // (interface, alternate setting, class, subclass) of the descriptors being read
     let mut cur = (0u8, 0u8, 0u8, 0u8);
@@ -103,7 +110,12 @@ pub fn layout(cd: &[u8]) -> Option<Layout> {
             0x24 if cur.2 == 0x0E => class_desc(&mut l, &mut frames, &mut mjpeg, cur, d),
             5 if n >= 7 && (cur.2, cur.3) == (0x0E, 2) && cur.0 == l.vs => {
                 if d[2] & 0x80 != 0 && d[3] & 3 == 1 && cur.1 != 0 {
-                    l.alts.push(Alt { alt: cur.1, ep: d[2], mps: u16::from_le_bytes([d[4], d[5]]), interval: d[6] });
+                    l.alts.push(Alt {
+                        alt: cur.1,
+                        ep: d[2],
+                        mps: u16::from_le_bytes([d[4], d[5]]),
+                        interval: d[6],
+                    });
                 }
             }
             _ => {}
@@ -119,7 +131,13 @@ pub fn layout(cd: &[u8]) -> Option<Layout> {
 }
 
 /// A class-specific interface descriptor (`d`) of interface `cur`.
-fn class_desc(l: &mut Layout, frames: &mut Vec<(u8, u16, u16)>, mjpeg: &mut bool, cur: (u8, u8, u8, u8), d: &[u8]) {
+fn class_desc(
+    l: &mut Layout,
+    frames: &mut Vec<(u8, u16, u16)>,
+    mjpeg: &mut bool,
+    cur: (u8, u8, u8, u8),
+    d: &[u8],
+) {
     match (cur.3, d.get(2).copied()) {
         // VC_HEADER: bcdUVC
         (1, Some(1)) if d.len() >= 5 => l.uvc = u16::from_le_bytes([d[3], d[4]]),
@@ -133,7 +151,11 @@ fn class_desc(l: &mut Layout, frames: &mut Vec<(u8, u16, u16)>, mjpeg: &mut bool
         (2, Some(0x04 | 0x10 | 0x0C)) => *mjpeg = false,
         // VS_FRAME_MJPEG
         (2, Some(7)) if *mjpeg && d.len() >= 9 => {
-            frames.push((d[3], u16::from_le_bytes([d[5], d[6]]), u16::from_le_bytes([d[7], d[8]])));
+            frames.push((
+                d[3],
+                u16::from_le_bytes([d[5], d[6]]),
+                u16::from_le_bytes([d[7], d[8]]),
+            ));
         }
         _ => {}
     }
@@ -145,8 +167,12 @@ pub fn choose(frames: &[(u8, u16, u16)]) -> Option<(u8, u16, u16)> {
     if let Some(f) = frames.iter().find(|f| (f.1, f.2) == WANT) {
         return Some(*f);
     }
-    let big = frames.iter().filter(|f| f.1 >= WANT.0 && f.2 >= WANT.1).min_by_key(|f| area(f));
-    big.or_else(|| frames.iter().max_by_key(|f| area(f))).copied()
+    let big = frames
+        .iter()
+        .filter(|f| f.1 >= WANT.0 && f.2 >= WANT.1)
+        .min_by_key(|f| area(f));
+    big.or_else(|| frames.iter().max_by_key(|f| area(f)))
+        .copied()
 }
 
 /// Length of the probe/commit structure for a class version.
@@ -170,14 +196,20 @@ pub fn probe(len: usize, format: u8, frame: u8) -> Vec<u8> {
 
 /// `dwMaxPayloadTransferSize` of a probe answer.
 pub fn max_payload(p: &[u8]) -> usize {
-    p.get(22..26).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    p.get(22..26)
+        .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
 }
 
 /// The alternate settings to try for a payload, best first: those that carry it from the
 /// largest down (a large payload per interval finishes a picture in few intervals, so a missed
 /// interval costs few pictures), else the largest there is.
 pub fn alt_order(alts: &[Alt], payload: usize) -> Vec<Alt> {
-    let mut v: Vec<Alt> = alts.iter().filter(|a| a.payload() >= payload).rev().copied().collect();
+    let mut v: Vec<Alt> = alts
+        .iter()
+        .filter(|a| a.payload() >= payload)
+        .rev()
+        .copied()
+        .collect();
     if v.is_empty() {
         v.extend(alts.last().copied());
     }
@@ -188,14 +220,26 @@ pub fn alt_order(alts: &[Alt], payload: usize) -> Vec<Alt> {
 /// not enough bandwidth on the bus.
 fn select(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), vs: u8, alt: Alt) -> bool {
     let dci = (alt.ep as u32 & 0xf) * 2 + 1;
-    if config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &[(dci, 5, alt.mps as u32, alt.interval)]).is_err() {
+    if config_ep(
+        hc,
+        slot,
+        ctx.0,
+        ctx.1,
+        ctx.2,
+        &[(dci, 5, alt.mps as u32, alt.interval)],
+    )
+    .is_err()
+    {
         if let Some(i) = hc.rings.iter().position(|r| r.0 == slot && r.1 == dci) {
             let (_, _, ring) = hc.rings.remove(i);
             crate::mem::free_page(ring.base);
         }
         return false;
     }
-    if hc.control(slot, 0x01, 11, alt.alt as u16, vs as u16, 0, 0).is_none() {
+    if hc
+        .control(slot, 0x01, 11, alt.alt as u16, vs as u16, 0, 0)
+        .is_none()
+    {
         drop_ep(hc, slot, ctx, dci);
         return false;
     }
@@ -238,7 +282,9 @@ impl Frames {
             self.bad = true;
         }
         let data = &payload[hlen..];
-        if self.asm.len() + data.len() > MAX_FRAME || crate::heap::kernel(|| self.asm.try_reserve(data.len()).is_err()) {
+        if self.asm.len() + data.len() > MAX_FRAME
+            || crate::heap::kernel(|| self.asm.try_reserve(data.len()).is_err())
+        {
             self.bad = true;
         } else {
             self.asm.extend_from_slice(data);
@@ -308,11 +354,28 @@ static STREAMING: AtomicBool = AtomicBool::new(false);
 
 /// Note the camera of the device in `slot` (`cd`: its configuration descriptor). Returns the
 /// chosen picture size.
-pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), cd: &[u8]) -> Option<(u16, u16)> {
+pub(super) fn attach(
+    hc: &mut Hc,
+    slot: u32,
+    ctx: (u64, u64, u32),
+    cd: &[u8],
+) -> Option<(u16, u16)> {
     let layout = layout(cd)?;
     let size = (layout.frame.1, layout.frame.2);
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-    let cam = Cam { id, hc: hc.index, slot, ctx, layout, pages: Vec::new(), stream: None, frames: Frames::default(), open: false, taken: 0, seen: [0; 5] };
+    let cam = Cam {
+        id,
+        hc: hc.index,
+        slot,
+        ctx,
+        layout,
+        pages: Vec::new(),
+        stream: None,
+        frames: Frames::default(),
+        open: false,
+        taken: 0,
+        seen: [0; 5],
+    };
     if !crate::heap::kernel(|| CAMS.lock().try_reserve(1).is_ok()) {
         return None;
     }
@@ -336,7 +399,11 @@ fn arm(hc: &mut Hc, slot: u32, s: &mut Stream, page: u64, i: usize) {
     let burst = ((s.alt.mps >> 11) & 3) as u32;
     let ring = hc.ring(slot, s.dci);
     // IOC, ISP, TLBPC = transactions - 1, start as soon as possible
-    s.trb[i] = ring.push(page, s.td, (TRB_ISOCH << 10) | (1 << 5) | (1 << 2) | (burst << 16) | (1 << 31));
+    s.trb[i] = ring.push(
+        page,
+        s.td,
+        (TRB_ISOCH << 10) | (1 << 5) | (1 << 2) | (burst << 16) | (1 << 31),
+    );
 }
 
 /// A transfer of endpoint `(slot, dci)` completed: if it is a camera's, take the payload, queue
@@ -344,8 +411,14 @@ fn arm(hc: &mut Hc, slot: u32, s: &mut Stream, page: u64, i: usize) {
 pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, left: u32) -> bool {
     {
         let mut list = CAMS.lock();
-        let Some(c) = list.iter_mut().find(|c| c.hc == hc.index && c.slot == slot && c.stream.as_ref().is_some_and(|s| s.dci == dci)) else { return false };
-        let Some(s) = c.stream.as_mut() else { return true };
+        let Some(c) = list.iter_mut().find(|c| {
+            c.hc == hc.index && c.slot == slot && c.stream.as_ref().is_some_and(|s| s.dci == dci)
+        }) else {
+            return false;
+        };
+        let Some(s) = c.stream.as_mut() else {
+            return true;
+        };
         c.seen[3] = code;
         let Some(i) = s.trb.iter().position(|&t| t == trb && t != 0) else {
             c.seen[2] += 1;
@@ -367,7 +440,8 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
         let n = s.td.saturating_sub(left).min(s.td) as usize;
         // SAFETY: the page belongs to this camera; the controller wrote at most `td` bytes into
         // it and the transfer is queued again only after the copy.
-        let payload = unsafe { core::slice::from_raw_parts(c.pages[i] as *const u8, if ok { n } else { 0 }) };
+        let payload =
+            unsafe { core::slice::from_raw_parts(c.pages[i] as *const u8, if ok { n } else { 0 }) };
         c.frames.put(payload, ok);
         arm(hc, slot, s, c.pages[i], i);
     }
@@ -406,7 +480,11 @@ pub fn open() -> Result<u64, CamError> {
         c.open = true;
         (c.id, c.hc)
     };
-    let started = g.iter_mut().find(|h| h.index == hci).ok_or(CamError::Gone).and_then(|hc| start(hc, id));
+    let started = g
+        .iter_mut()
+        .find(|h| h.index == hci)
+        .ok_or(CamError::Gone)
+        .and_then(|hc| start(hc, id));
     if started.is_err() {
         if let Some(c) = CAMS.lock().iter_mut().find(|c| c.id == id) {
             c.open = false;
@@ -417,7 +495,10 @@ pub fn open() -> Result<u64, CamError> {
 
 /// The camera's state copied out (the list lock is not held across control transfers).
 fn snapshot(id: u64) -> Option<(u32, (u64, u64, u32), Layout, usize)> {
-    CAMS.lock().iter().find(|c| c.id == id).map(|c| (c.slot, c.ctx, c.layout.clone(), c.pages.len()))
+    CAMS.lock()
+        .iter()
+        .find(|c| c.id == id)
+        .map(|c| (c.slot, c.ctx, c.layout.clone(), c.pages.len()))
 }
 
 /// Negotiate the stream, configure the endpoint and queue the transfers.
@@ -432,10 +513,18 @@ fn start(hc: &mut Hc, id: u64) -> Result<(), CamError> {
     if let Some(c) = CAMS.lock().iter_mut().find(|c| c.id == id) {
         c.pages.extend(pages);
     }
-    let alt = alt_order(&l.alts, payload).into_iter().find(|&a| select(hc, slot, ctx, l.vs, a)).ok_or(CamError::Io)?;
+    let alt = alt_order(&l.alts, payload)
+        .into_iter()
+        .find(|&a| select(hc, slot, ctx, l.vs, a))
+        .ok_or(CamError::Io)?;
     let dci = (alt.ep as u32 & 0xf) * 2 + 1;
     let td = alt.payload().min(4096) as u32;
-    let mut s = Stream { alt, dci, td, trb: [0; TDS] };
+    let mut s = Stream {
+        alt,
+        dci,
+        td,
+        trb: [0; TDS],
+    };
     let mut list = CAMS.lock();
     let c = list.iter_mut().find(|c| c.id == id).ok_or(CamError::Gone)?;
     if c.pages.len() < TDS {
@@ -450,7 +539,13 @@ fn start(hc: &mut Hc, id: u64) -> Result<(), CamError> {
     c.stream = Some(s);
     STREAMING.store(true, Ordering::Relaxed);
     w32(hc.db + slot as u64 * 4, dci);
-    crate::kprintln!("[uvc] streaming {}x{} MJPEG, alt {} ({} bytes/interval, {payload} asked)", l.frame.1, l.frame.2, alt.alt, alt.payload());
+    crate::kprintln!(
+        "[uvc] streaming {}x{} MJPEG, alt {} ({} bytes/interval, {payload} asked)",
+        l.frame.1,
+        l.frame.2,
+        alt.alt,
+        alt.payload()
+    );
     Ok(())
 }
 
@@ -465,13 +560,36 @@ fn negotiate(hc: &mut Hc, slot: u32, l: &Layout) -> Option<usize> {
         hc.control(slot, 0x21, SET_CUR, cs << 8, l.vs as u16, len as u16, buf)
     };
     let mut out = None;
-    if wr(hc, VS_PROBE).is_some() && hc.control(slot, 0xA1, GET_CUR, VS_PROBE << 8, l.vs as u16, len as u16, buf).is_some() {
+    if wr(hc, VS_PROBE).is_some()
+        && hc
+            .control(
+                slot,
+                0xA1,
+                GET_CUR,
+                VS_PROBE << 8,
+                l.vs as u16,
+                len as u16,
+                buf,
+            )
+            .is_some()
+    {
         // SAFETY: as above; the camera wrote at most `len` bytes.
         let got = unsafe { core::slice::from_raw_parts(buf as *const u8, len) }.to_vec();
         // commit what the camera answered
         // SAFETY: as above.
         unsafe { core::ptr::copy_nonoverlapping(got.as_ptr(), buf as *mut u8, len) };
-        if hc.control(slot, 0x21, SET_CUR, VS_COMMIT << 8, l.vs as u16, len as u16, buf).is_some() {
+        if hc
+            .control(
+                slot,
+                0x21,
+                SET_CUR,
+                VS_COMMIT << 8,
+                l.vs as u16,
+                len as u16,
+                buf,
+            )
+            .is_some()
+        {
             out = Some(max_payload(&got));
         }
     }
@@ -502,13 +620,17 @@ pub fn close(id: u64) {
     let mut g = super::HC.lock();
     let stop = {
         let mut list = CAMS.lock();
-        let Some(c) = list.iter_mut().find(|c| c.id == id) else { return };
+        let Some(c) = list.iter_mut().find(|c| c.id == id) else {
+            return;
+        };
         c.open = false;
         c.frames.reset();
         let k = c.frames.counts;
         crate::kprintln!("[uvc] stopped: {} transfers, {} with errors (last {}), {} other events, last code {}; {} bytes, {} frames, {} dropped", c.seen[0], c.seen[1], c.seen[4], c.seen[2], c.seen[3], k[0], k[1], k[2]);
         c.frames.counts = [0; 3];
-        c.stream.take().map(|s| (c.hc, c.slot, c.ctx, c.layout.vs, s.dci))
+        c.stream
+            .take()
+            .map(|s| (c.hc, c.slot, c.ctx, c.layout.vs, s.dci))
     };
     if let Some((hci, slot, ctx, vs, dci)) = stop {
         if let Some(hc) = g.iter_mut().find(|h| h.index == hci) {
@@ -516,7 +638,10 @@ pub fn close(id: u64) {
             drop_ep(hc, slot, ctx, dci);
         }
     }
-    STREAMING.store(CAMS.lock().iter().any(|c| c.stream.is_some()), Ordering::Relaxed);
+    STREAMING.store(
+        CAMS.lock().iter().any(|c| c.stream.is_some()),
+        Ordering::Relaxed,
+    );
 }
 
 /// Pump the host controllers while a camera streams (quick; from reads and the tick).
@@ -524,8 +649,15 @@ pub fn poll() {
     if !STREAMING.load(Ordering::Relaxed) {
         return;
     }
-    let Some(mut g) = super::HC.try_lock() else { return };
-    let hcs: Vec<usize> = CAMS.lock().iter().filter(|c| c.stream.is_some()).map(|c| c.hc).collect();
+    let Some(mut g) = super::HC.try_lock() else {
+        return;
+    };
+    let hcs: Vec<usize> = CAMS
+        .lock()
+        .iter()
+        .filter(|c| c.stream.is_some())
+        .map(|c| c.hc)
+        .collect();
     for hc in g.iter_mut().filter(|h| hcs.contains(&h.index)) {
         hc.pump();
     }
@@ -546,5 +678,8 @@ pub fn take(id: u64) -> Result<Option<Vec<u8>>, CamError> {
 
 /// Whether a read would not wait (a new picture is there, or the camera left).
 pub fn ready(id: u64) -> bool {
-    CAMS.lock().iter().find(|c| c.id == id).is_none_or(|c| c.frames.ready.as_ref().is_some_and(|r| r.0 > c.taken))
+    CAMS.lock()
+        .iter()
+        .find(|c| c.id == id)
+        .is_none_or(|c| c.frames.ready.as_ref().is_some_and(|r| r.0 > c.taken))
 }

@@ -49,7 +49,12 @@ const WECKER_S: u32 = 60;
 /// The firmware path of the flag file (read before the kernel takes over the machine).
 pub const EFI_PATH: &str = "\\ultar\\ferntest";
 /// Vendor GUID of the record variables `UltarKernLog0..2`.
-const LOG_GUID: crate::efi::Guid = crate::efi::Guid(0x6f2a_6c10, 0x8a1e, 0x4c3a, [0x9a, 0x51, 0x0b, 0x5e, 0x7a, 0x11, 0xc0, 0xde]);
+const LOG_GUID: crate::efi::Guid = crate::efi::Guid(
+    0x6f2a_6c10,
+    0x8a1e,
+    0x4c3a,
+    [0x9a, 0x51, 0x0b, 0x5e, 0x7a, 0x11, 0xc0, 0xde],
+);
 /// Bytes per record variable (firmwares limit a variable's size).
 const EFI_CHUNK: usize = 7000;
 
@@ -68,8 +73,14 @@ fn seconds(text: &[u8]) -> u64 {
 pub fn frueh(text: &[u8]) {
     EARLY_SECS.store(seconds(text), Ordering::Relaxed);
     let words = core::str::from_utf8(text).unwrap_or("");
-    NO_IOMMU.store(words.split_whitespace().any(|w| w == "noiommu"), Ordering::Relaxed);
-    KALT.store(words.split_whitespace().any(|w| w == "kalt"), Ordering::Relaxed);
+    NO_IOMMU.store(
+        words.split_whitespace().any(|w| w == "noiommu"),
+        Ordering::Relaxed,
+    );
+    KALT.store(
+        words.split_whitespace().any(|w| w == "kalt"),
+        Ordering::Relaxed,
+    );
 }
 
 /// The end of the test: power-off with the clock alarm (the firmware then sees every disk as after
@@ -101,15 +112,24 @@ pub fn starten() {
     // `spur:<word>` in the flag file: failing system calls of processes whose name holds the word
     // (`spur:` alone: of every process) go into the kernel log – the record of a test without console
     if let Some(text) = crate::fs::fat_read_any(FLAG) {
-        if let Some(w) = core::str::from_utf8(&text).unwrap_or("").split_whitespace().find_map(|w| w.strip_prefix("spur:")) {
+        if let Some(w) = core::str::from_utf8(&text)
+            .unwrap_or("")
+            .split_whitespace()
+            .find_map(|w| w.strip_prefix("spur:"))
+        {
             crate::syscall::trace_errors(Some(w));
         }
     }
     let secs = match EARLY_SECS.load(Ordering::Relaxed) {
         0 => {
-            let Some(text) = crate::fs::fat_read_any(FLAG) else { return };
+            let Some(text) = crate::fs::fat_read_any(FLAG) else {
+                return;
+            };
             let words = core::str::from_utf8(&text).unwrap_or("");
-            KALT.store(words.split_whitespace().any(|w| w == "kalt"), Ordering::Relaxed);
+            KALT.store(
+                words.split_whitespace().any(|w| w == "kalt"),
+                Ordering::Relaxed,
+            );
             seconds(&text)
         }
         s => s,
@@ -118,16 +138,25 @@ pub fn starten() {
         crate::apic::arm_deadline(secs * 1000);
         DEADLINE.store(crate::arch::uptime_ms() + secs * 1000, Ordering::Relaxed);
     }
-    let wie = if KALT.load(Ordering::Relaxed) { "cold restart" } else { "power off, clock alarm" };
+    let wie = if KALT.load(Ordering::Relaxed) {
+        "cold restart"
+    } else {
+        "power off, clock alarm"
+    };
     crate::kprintln!("[ferntest] end in {secs} s ({wie}), log in {LOG}");
     log_now();
     if crate::fs::stat(SHELL).is_none() {
         return;
     }
-    let envp: Vec<String> = ["PATH=/usr/bin:/bin:/usr/sbin:/sbin", "HOME=/root", "LANG=C.UTF-8", "ULTAR_KERN=1"]
-        .iter()
-        .map(|s| String::from(*s))
-        .collect();
+    let envp: Vec<String> = [
+        "PATH=/usr/bin:/bin:/usr/sbin:/sbin",
+        "HOME=/root",
+        "LANG=C.UTF-8",
+        "ULTAR_KERN=1",
+    ]
+    .iter()
+    .map(|s| String::from(*s))
+    .collect();
     let argv = alloc::vec![String::from("sh"), String::from("-c"), String::from(LOOP)];
     if let Err(e) = crate::proc::spawn_hintergrund(SHELL, argv, envp) {
         crate::kprintln!("[ferntest] no record loop: {e}");
@@ -190,7 +219,8 @@ pub fn nach_absturz() {
     let ich = crate::percpu::id() as u64 + 1;
     match ABSTURZ.compare_exchange(0, ich, Ordering::SeqCst, Ordering::SeqCst) {
         Ok(_) => {
-            let mut v = alloc::format!("uptime_ms {} (kernel stop)\n", crate::arch::uptime_ms()).into_bytes();
+            let mut v = alloc::format!("uptime_ms {} (kernel stop)\n", crate::arch::uptime_ms())
+                .into_bytes();
             crate::klog::dump(|b| v.extend_from_slice(b));
             to_firmware(&v);
             ende()

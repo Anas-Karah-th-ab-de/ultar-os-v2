@@ -52,20 +52,20 @@ pub mod fw;
 pub mod guc;
 pub mod hwconfig;
 pub mod hxg;
-pub mod irq;
 pub mod ident;
+pub mod irq;
 pub mod lrc;
 pub mod mi;
 pub mod params;
 pub mod ppgtt;
 pub mod regs;
-pub mod state;
 pub mod slpc;
+pub mod state;
 pub mod submit;
 pub mod topology;
 pub mod uapi;
-pub mod workarounds;
 pub mod wopcm;
+pub mod workarounds;
 
 #[cfg(test)]
 pub mod sim;

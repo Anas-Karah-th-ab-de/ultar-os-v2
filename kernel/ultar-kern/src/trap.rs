@@ -49,7 +49,9 @@ pub struct TrapFrame {
     pub ss: u64,
 }
 
-const _: () = assert!(core::mem::size_of::<TrapFrame>() % 64 == 0 && core::mem::offset_of!(TrapFrame, cs) == 1184);
+const _: () = assert!(
+    core::mem::size_of::<TrapFrame>() % 64 == 0 && core::mem::offset_of!(TrapFrame, cs) == 1184
+);
 
 impl TrapFrame {
     pub fn zeroed() -> TrapFrame {
@@ -70,7 +72,6 @@ pub const VEC_WAKE: u64 = 0x42;
 /// `apic::flush_tlb_others`).
 pub const VEC_TLB: u64 = 0x43;
 pub const VEC_SPURIOUS: u64 = 0xff;
-
 
 global_asm!(
     r#"
