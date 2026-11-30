@@ -1,0 +1,45 @@
+# Bedrohungsmodell
+
+KM Code Craft · Ultar OS v2 · Stand 30.11.2026 · gehört zu [`ARCHITECTURE-DECISION-SECURITY.md`](ARCHITECTURE-DECISION-SECURITY.md)
+
+## 1. Was geschützt wird
+
+Daten der Person (Dateien, Nachrichten, Kamera, Mikrofon, Standort), Schlüssel und Konten, Integrität von Kern und
+System, Kontrolle über das Gerät (wer installiert, was läuft, was das Gerät verlässt).
+
+## 2. Vertrauensgrenzen
+
+| Grenze | Durchgesetzt durch |
+|---|---|
+| Gerät ↔ Netz | Brandmauer im Kern (alles zu), Noise-Kanal im Verbund, E2E bei Anrufen |
+| App ↔ App, App ↔ System | eigene uid je App, keine Kern-Rechte, Zellen (Namensräume), Bus-Richtlinie, Manifest-Berechtigungen |
+| Dienst ↔ Dienst | eigene uid, nur erklärte Rechte, Speichergruppen; Ausnahme: Root-Dienste (S1) |
+| Prozess ↔ Kern | Ring 3, eigene Adressräume, SMEP/SMAP/UMIP/NX, geprüfte Systemaufrufe; fehlt: KPTI, Filter (S4) |
+| Gerät/Firmware ↔ Speicher | IOMMU V1 (teilweise), V2 (S3) |
+| Herausgeber ↔ Gerät | signierte Pakete und Updates, auf dem Gerät eingebrannte Schlüssel; fehlt: Offline-Hauptschlüssel (S6) |
+| Start | A/B mit Rückfall; fehlt: Verity-Prüfung, Rollback-Index, Secure Boot (S7, S8) |
+
+## 3. Angreifer
+
+| Angreifer | Ziel | Hält heute | Fehlt |
+|---|---|---|---|
+| Netz (fremd) | Dienst übernehmen, Daten abgreifen | Brandmauer, keine offenen Ports, Angriffstest 11/11 | Root-Dienste mit Netzkontakt (`net`, `verbund`, `entwickler`) → S1 |
+| Bösartige oder kompromittierte App | fremde Daten, Kamera/Mikrofon, Ausbruch | uid, Modi, keine Rechte, Zelle, Manifest | Handles statt globaler Rechte (S2), Systemaufruf-Filter (S4) |
+| Fremd-App (Android/Windows/Linux) | wie oben, mit großer fremder Codebasis | eigene Zelle (`ultar-foreign`) | wie oben |
+| Helfer/LLM mit falschem Auftrag oder manipuliertem Inhalt | gefährliche Aktion im Namen der Person | eigene uid ohne Rechte, Bestätigung | Bindung der Bestätigung an Parameter, Protokoll (S5, S7) |
+| Kompromittiertes Gerät oder Firmware (DMA, Modem, USB4) | Kernspeicher lesen/schreiben, mithören | IOMMU V1: Firmware, SMRAM, MMIO geschützt | RAM je Gerät (S3) |
+| Kompromittierter VPS | bösartiges Update oder Paket | Signaturprüfung auf dem Gerät | Schlüssel liegt auf dem VPS → S6 |
+| Physischer Zugriff | System ändern, Daten lesen, alte Version einspielen | Datenverschlüsselung (wo eingerichtet), A/B | Verity, Rollback-Index, Secure Boot (S7, S8) |
+
+## 4. Geräte
+
+| Gerät | Vertrauensanker | Einschränkung |
+|---|---|---|
+| PC, Beelink GTi15 Ultra | UEFI Secure Boot mit eigenen Schlüsseln möglich, TPM vorhanden | erst nach S8 aktiv |
+| Samsung A30 | keiner (Bootloader offen, kein eigener AVB-Schlüssel) | Verity zeigt Manipulation nur an; harter Schutz nur über Datenverschlüsselung |
+
+## 5. Restrisiken (bleiben)
+
+CPU-Mikrocode und Firmware des Herstellers; Seitenkanäle (Spectre-Familie); Fehler im eigenen Rust-Code des Kerns
+(kleiner durch Auslagerung, nie null); Hersteller-HAL auf dem A30 (`fingerabdruck`, `gnss`); die Person selbst
+bestätigt eine schädliche Aktion.

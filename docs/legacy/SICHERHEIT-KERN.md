@@ -1,5 +1,8 @@
 # Ultar-Kern: kleine Angriffsfläche, wenige Sicherheitsupdates
 
+> **Überholt (30.11.2026).** Benutzer/Gruppen, Kern-Rechte und Zellen gibt es inzwischen. Aktueller Stand und
+> Ziel: [`../ARCHITECTURE-DECISION-SECURITY.md`](../ARCHITECTURE-DECISION-SECURITY.md).
+
 Ziel: Der Kern bietet von außen **nichts** an, was angegriffen werden kann, und verarbeitet fremde Daten nur in
 wenigen, kleinen, geprüften Teilen. Dann gibt es auch wenig, das je ein Sicherheitsupdate braucht.
 

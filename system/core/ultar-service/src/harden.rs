@@ -8,15 +8,17 @@
 //! [`Outcome::Unsupported`] in the [`HardeningReport`] and logged, they do
 //! not stop the service (it could never start otherwise).
 //!
-//! | Step | Linux | Ultar kernel (state 23.11.2026) |
+//! | Step | Linux | Ultar kernel (table of 23.11.2026, see the note below) |
 //! |---|---|---|
 //! | close inherited descriptors | applied | applied |
 //! | `umask 077` | applied | applied (call 95) |
 //! | working directory `/` | applied | applied |
-//! | refuse root | applied | unsupported: the kernel has no user ids (`getuid` is always 0) – rights replace them |
+//! | refuse root | applied | unsupported (not yet checked here): the kernel has real user ids since `kernel-identities.md`; services get theirs from ultar-init, root ones are allow-listed in `shipped_services.rs` |
 //! | no new privileges | applied | accepted, no effect (no set-uid programs exist) |
 //! | resource limits | applied and read back | unsupported: `prlimit` ignores new values |
 //! | drop kernel rights | not applicable (note) | applied and read back (`prctl` 0x554c5201 / 0x554c5200) |
+//!
+//! Note: enforcing `refuse root` on the Ultar kernel is phase S1 of `docs/ROADMAP-SECURITY.md`.
 
 pub use crate::rights::{Right, RightSet, PR_ULTAR_RIGHTS_DROP, PR_ULTAR_RIGHTS_GET};
 use std::fmt;
@@ -291,7 +293,8 @@ impl Hardening {
     fn identity(&self, report: &mut HardeningReport) -> Result<(), HardeningError> {
         let root = match (self.allow_root, report.platform) {
             (true, _) => Outcome::Disabled,
-            // No user ids: every process reports uid 0. Rights are the
+            // Not yet enforced on the Ultar kernel (phase S1, docs/ROADMAP-SECURITY.md):
+            // root services are allow-listed in ultar-init; rights are the
             // privilege model there (see `drop_rights`).
             (false, Platform::Ultar) => Outcome::Unsupported,
             (false, Platform::Linux) => {
