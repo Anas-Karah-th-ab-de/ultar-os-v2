@@ -6,6 +6,7 @@ pub mod keyboard;
 pub mod lock;
 mod lock_carry;
 mod lock_follow;
+mod lock_net;
 mod lock_power;
 pub mod look_follow;
 pub mod osk;

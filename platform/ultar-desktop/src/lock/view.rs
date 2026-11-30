@@ -55,9 +55,13 @@ pub fn build(
         .add(root, Flex::row().main(MainAlign::End).gap(Space::S12))?;
     view.ui.add(
         status,
-        Icon::new(IconId::Offline)
-            .small()
-            .color(ColorRole::TextMuted),
+        Icon::new(match s.svc.network {
+            super::Network::Cable => IconId::Cable,
+            super::Network::Wifi => IconId::Wifi,
+            super::Network::Offline => IconId::Offline,
+        })
+        .small()
+        .color(ColorRole::TextMuted),
     )?;
     let middle = Flex::column()
         .gap(Space::S24)

@@ -19,6 +19,7 @@ use ultar_bus::messages::auth::{Outcome as AuthOutcome, Secret};
 use ultar_bus::messages::call::CallState;
 use ultar_bus::messages::lock::{Lock, LockReply, SERVICE};
 use ultar_bus::messages::media::MediaState;
+use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::notify::Posted;
 use ultar_bus::messages::power::PowerActions;
 use ultar_bus::messages::settings::Changed;
@@ -79,16 +80,10 @@ pub(super) struct Feeds {
     pub(super) settings_known: bool,
     /// Next try to read the settings (ms since the epoch).
     pub(super) next_settings_ms: u64,
+    /// `net.state` (the status icon).
+    pub(super) net: Option<TypedSubscription<NetState>>,
     /// The emergency call's answer (worker thread).
     pub(super) emergency: Option<Receiver<Option<u32>>>,
-}
-
-impl std::fmt::Debug for LockApp {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LockApp")
-            .field("state", &self.state)
-            .finish_non_exhaustive()
-    }
 }
 
 impl LockApp {
@@ -106,21 +101,7 @@ impl LockApp {
         let endpoint = client.as_ref().and_then(|c| c.register(SERVICE).ok());
         let host = Host::connect(&options.compositor, APP_ID)?;
         let posted = client.as_ref().and_then(|c| c.subscribe::<Posted>().ok());
-        let feeds = Feeds {
-            power: client
-                .as_ref()
-                .and_then(|c| c.subscribe::<PowerActions>().ok()),
-            media: client
-                .as_ref()
-                .and_then(|c| c.subscribe::<MediaState>().ok()),
-            settings: client.as_ref().and_then(|c| c.subscribe::<Changed>().ok()),
-            call: client
-                .as_ref()
-                .and_then(|c| c.subscribe::<CallState>().ok()),
-            settings_known: false,
-            next_settings_ms: 0,
-            emergency: None,
-        };
+        let feeds = Feeds::new(client.as_ref());
         let theme = if options.light {
             ThemeKind::Light
         } else {
@@ -239,6 +220,7 @@ impl LockApp {
                 .map(|n| (n.title, n.artist, n.playing, n.can_previous, n.can_next));
             changed = true;
         }
+        changed |= self.read_net();
         if changed && self.state.stage != Stage::Hidden {
             self.show()?;
         }

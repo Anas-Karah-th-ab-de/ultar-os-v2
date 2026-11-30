@@ -128,6 +128,18 @@ impl Default for LockState {
     }
 }
 
+/// lock.status: how the device reaches the network.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Network {
+    /// No address (or the network service has not answered).
+    #[default]
+    Offline,
+    /// Connected to a Wi-Fi network.
+    Wifi,
+    /// A cable with an address.
+    Cable,
+}
+
 /// The services' part of the lock screen (`power.actions`, `media.state`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LockServices {
@@ -137,6 +149,8 @@ pub struct LockServices {
     pub restart: bool,
     /// login.power: the sign-in's menu of these two is open (one tap never switches off).
     pub power_menu: bool,
+    /// lock.status: the network the device uses (`net.state`).
+    pub network: Network,
     /// What plays (lock.media): title, artist, playing, can go back, can go on.
     pub media: Option<(String, String, bool, bool, bool)>,
 }
