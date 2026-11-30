@@ -122,6 +122,11 @@ pub fn describe(b: &[u8]) -> String {
     t
 }
 
+/// Eingebettetes PNVM (Typ 74): ab der BZ-Familie nimmt Linux dieses statt der `.pnvm`-Datei.
+pub fn embedded_pnvm(b: &[u8]) -> Option<&[u8]> {
+    parse(b)?.1.into_iter().find(|t| t.typ == 74).map(|t| t.data)
+}
+
 /// Ob die Firmware die Fähigkeit `bit` meldet (Einträge Typ 30: Index u32, Bits u32).
 pub fn has_capa(b: &[u8], bit: u32) -> bool {
     let Some((_, tlvs)) = parse(b) else { return false };

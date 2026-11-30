@@ -23,6 +23,12 @@ const CSR_IML_DATA_ADDR: u64 = 0x120;
 const CSR_IML_SIZE_ADDR: u64 = 0x128;
 const CSR_IML_RESP_ADDR: u64 = 0x12c;
 const CSR_DBG_HPET_MEM: u64 = 0x240;
+const CSR_GIO_REG: u64 = 0x03c;
+const GIO_L0S_DISABLED: u32 = 0x2;
+const WFPM_CTRL_REG: u32 = 0xa0_3030;
+const WFPM_AUX_IF_MAC_OWNER: u32 = 0x8000_0000;
+const GP_SW_RESET: u32 = 1 << 31;
+const CSR_INT_COALESCING: u64 = 0x004;
 const HBUS_TARG_WRPTR: u64 = 0x460;
 
 const IF_PCI_OWN_SET: u32 = 0x0040_0000;
@@ -38,6 +44,11 @@ const INT_FH_RX: u32 = 1 << 31;
 
 const RB_SIZE_4K: u32 = 1 << 16;
 const EDBG_DEST_DRAM: u32 = 1 << 8;
+const EARLY_DEBUG_EN: u32 = 1 << 4;
+/// MSI-X-Ursachen der Hardware (ALIVE Bit 0, SW_ERR Bit 25) – wie Linux mit MSI-X betrieben.
+const CSR_MSIX_HW_CAUSE: u64 = 0x2808;
+const UREG_CHICK: u32 = 0xa0_5c00;
+const UREG_CHICK_MSIX_ENABLE: u32 = 0x0200_0000;
 const MONITOR_BYTES: usize = 1 << 20;
 const MTR_MODE: u32 = 1 << 17;
 const MTR_FORMAT_256B: u32 = 0xc_0000;
@@ -130,6 +141,20 @@ fn power_up(h: &Hw, log: &mut String) -> Result<(), String> {
     if !h.poll(CSR_HW_IF_CONFIG, IF_PCI_OWN_SET, 50) {
         return Err(format!("not ready (hw_if_config {:#x})", h.r(CSR_HW_IF_CONFIG)));
     }
+    // Wie Linux beim Erkennen: die MAC übernimmt die AUX-Schnittstelle (Funkteil), dann
+    // Neustart der ganzen Karte (BZ: GP_CNTRL Bit 31) und Besitz erneut holen.
+    h.set(CSR_GP_CNTRL, GP_BZ_MAC_ACCESS_REQ);
+    if h.poll(CSR_GP_CNTRL, GP_MAC_STATUS, 25) {
+        let w = read_umac_prph(h, WFPM_CTRL_REG);
+        write_umac_prph(h, WFPM_CTRL_REG, w | WFPM_AUX_IF_MAC_OWNER);
+    }
+    h.w(CSR_GP_CNTRL, h.r(CSR_GP_CNTRL) & !GP_BZ_MAC_ACCESS_REQ);
+    h.set(CSR_GP_CNTRL, GP_SW_RESET);
+    crate::arch::sleep_us(15_000);
+    h.set(CSR_HW_IF_CONFIG, IF_PCI_OWN_SET);
+    if !h.poll(CSR_HW_IF_CONFIG, IF_PCI_OWN_SET, 50) {
+        return Err(format!("not ready after reset (hw_if_config {:#x})", h.r(CSR_HW_IF_CONFIG)));
+    }
     h.set(CSR_MBOX_SET, 1 << 5); // OS_ALIVE
     h.w(CSR_INT, 0xffff_ffff);
     h.w(CSR_INT_MASK, 0);
@@ -145,7 +170,14 @@ fn power_up(h: &Hw, log: &mut String) -> Result<(), String> {
     if !h.poll(CSR_GP_CNTRL, GP_MAC_STATUS, 25) {
         return Err(format!("mac not ready (gp_cntrl {:#x})", h.r(CSR_GP_CNTRL)));
     }
-    *log += &format!("powered gp_cntrl={:#x}\n", h.r(CSR_GP_CNTRL));
+    // Wie Linux beim Erkennen der Karte: die MAC wird Herrin der AUX-Schnittstelle (Zugang zum
+    // Funkteil). Ohne das stürzte die Firmware bei PHY_CONFIGURATION ab (UMAC 0x20100de0).
+    let wfpm = read_umac_prph(h, WFPM_CTRL_REG);
+    h.set(CSR_GIO_REG, GIO_L0S_DISABLED);
+    h.w(CSR_INT_COALESCING, 0x40);
+    // Wie Linux: MSI-X-Betrieb der Karte (Ursachen in 0x2800/0x2808; der Kern fragt weiter nur ab).
+    write_umac_prph(h, UREG_CHICK, UREG_CHICK_MSIX_ENABLE);
+    *log += &format!("powered gp_cntrl={:#x} wfpm={wfpm:#x}->{:#x}\n", h.r(CSR_GP_CNTRL), read_umac_prph(h, WFPM_CTRL_REG));
     Ok(())
 }
 
@@ -195,7 +227,7 @@ fn context(h: &Hw, fw: &[u8], rx: &Rx, log: &mut String) -> Result<(u64, u64), S
     let mon = dma(MONITOR_BYTES)?;
     put64(scratch, 32, mon);
     put32(scratch, 40, MONITOR_BYTES as u32);
-    put32(scratch, 8, RB_SIZE_4K | MTR_MODE | MTR_FORMAT_256B | EDBG_DEST_DRAM);
+    put32(scratch, 8, RB_SIZE_4K | MTR_MODE | MTR_FORMAT_256B | EDBG_DEST_DRAM | EARLY_DEBUG_EN);
     put64(scratch, 48, rx.bd); // rbd_cfg.free_rbd_addr
     load_sections(fw, scratch, PS_MAP, log)?;
     let info = dma(4096)?; // prph_info; zweite Hälfte: Schein-Zeiger für TR/CR
@@ -240,10 +272,14 @@ fn restock(h: &Hw, rx: &Rx) {
 /// Wartet auf ALIVE und liest die erste Empfangsmeldung.
 fn wait_alive(h: &Hw, rx: &Rx, log: &mut String) -> Result<(u16, [u32; 3], [u32; 2]), String> {
     let t0 = crate::arch::uptime_ms();
-    if !h.poll(CSR_INT, INT_ALIVE, 2000) {
+    let end = t0 + 2000;
+    while ints(h) & INT_ALIVE == 0 && crate::arch::uptime_ms() < end {
+        crate::arch::pause();
+    }
+    if ints(h) & INT_ALIVE == 0 {
         return Err(format!(
             "no ALIVE: int={:#x} gp_cntrl={:#x} iml_resp={:#x} scratch={:#x}",
-            h.r(CSR_INT),
+            ints(h),
             h.r(CSR_GP_CNTRL),
             h.r(CSR_IML_RESP_ADDR),
             h.r(CSR_FUNC_SCRATCH)
@@ -251,6 +287,7 @@ fn wait_alive(h: &Hw, rx: &Rx, log: &mut String) -> Result<(u16, [u32; 3], [u32;
     }
     *log += &format!("ALIVE interrupt after {} ms\n", crate::arch::uptime_ms() - t0);
     h.w(CSR_INT, INT_ALIVE);
+    h.w(CSR_MSIX_HW_CAUSE, INT_ALIVE);
     restock(h, rx);
     let end = crate::arch::uptime_ms() + 1000;
     while get16(rx.stts, 0) == 0 && crate::arch::uptime_ms() < end {
@@ -258,7 +295,7 @@ fn wait_alive(h: &Hw, rx: &Rx, log: &mut String) -> Result<(u16, [u32; 3], [u32;
     }
     let closed = get16(rx.stts, 0);
     if closed == 0 {
-        return Err(format!("no rx packet after ALIVE (int={:#x})", h.r(CSR_INT)));
+        return Err(format!("no rx packet after ALIVE (int={:#x})", ints(h)));
     }
     let id = get16(rx.used, 0) as usize;
     let buf = *rx.bufs.get(id.wrapping_sub(1)).ok_or("bad rbid")?;
@@ -291,7 +328,7 @@ fn sram(h: &Hw, addr: u32, n: usize) -> Vec<u32> {
 
 /// Nach einem Firmware-Fehler (CSR_INT.SW_ERR): Kennung und Daten aus beiden Fehlertabellen.
 fn fw_error(h: &Hw, c: &Cmd) -> String {
-    if h.r(CSR_INT) & (1 << 25) == 0 {
+    if ints(h) & (1 << 25) == 0 {
         return String::new();
     }
     let l = sram(h, c.errs[0], 10);
@@ -332,7 +369,7 @@ fn send(h: &Hw, rx: &Rx, c: &mut Cmd, group: u8, id: u8, payload: &[u8], log: &m
     c.write += 1;
     h.w(HBUS_TARG_WRPTR, (c.write % CMD_SLOTS) as u32);
     rx_wait(h, rx, c, 1000, |cmd, grp, s| cmd == id && (grp == group || grp == 0) && s & 0xff == seq, log)
-        .ok_or_else(|| format!("no answer to {group:#x}/{id:#x} (int={:#x}){}", h.r(CSR_INT), fw_error(h, c)))
+        .ok_or_else(|| format!("no answer to {group:#x}/{id:#x} (int={:#x}){}", ints(h), fw_error(h, c)))
 }
 
 /// Liest Empfangsmeldungen, bis eine `want` erfüllt (ihre Nutzlast) oder `ms` vergangen sind.
@@ -356,6 +393,17 @@ fn rx_wait(h: &Hw, rx: &Rx, c: &mut Cmd, ms: u64, want: impl Fn(u8, u8, u16) -> 
     }
     let _ = h;
     None
+}
+
+/// Unterbrechungsursachen: alter Weg (CSR_INT) und MSI-X-Hardwareursachen zusammen.
+fn ints(h: &Hw) -> u32 {
+    h.r(CSR_INT) | h.r(CSR_MSIX_HW_CAUSE)
+}
+
+/// Peripherie-Register lesen (UMAC-Bereich bei BZ ab 0x300000), bei gehaltenem MAC-Zugang.
+fn read_umac_prph(h: &Hw, addr: u32) -> u32 {
+    h.w(0x448, ((addr + 0x30_0000) & 0x00ff_ffff) | (3 << 24));
+    h.r(0x450)
 }
 
 /// Peripherie-Register schreiben (UMAC-Bereich bei BZ ab 0x300000), bei gehaltenem MAC-Zugang.
@@ -417,7 +465,7 @@ fn pnvm(h: &Hw, rx: &Rx, c: &mut Cmd, scratch: u64, file: &[u8], sku: [u32; 3], 
     put32(scratch, 24, total as u32);
     *log += &format!("pnvm {} chunks {total} bytes fragmented={fragmented}\n", chunks.len());
     write_umac_prph(h, 0xa0_5c04, 1 << 20); // UREG_DOORBELL_TO_ISR6: PNVM
-    rx_wait(h, rx, c, 2000, |cmd, grp, _| cmd == 0xfe && grp == 0xc, log).ok_or_else(|| format!("no PNVM_INIT_COMPLETE (int={:#x})", h.r(CSR_INT)))?;
+    rx_wait(h, rx, c, 2000, |cmd, grp, _| cmd == 0xfe && grp == 0xc, log).ok_or_else(|| format!("no PNVM_INIT_COMPLETE (int={:#x})", ints(h)))?;
     *log += "PNVM_INIT_COMPLETE\n";
     Ok(())
 }
@@ -435,10 +483,11 @@ fn commands(h: &Hw, rx: &Rx, c: &mut Cmd, fw: &[u8], log: &mut String) -> Result
     *log += &format!("PHY_CONFIGURATION phy_cfg={phy:#x} calib={flow:#x}/{event:#x}\n");
     send(h, rx, c, 0x0, 0x6a, &p, log)?;
     if rx_wait(h, rx, c, 5000, |cmd, grp, _| cmd == 0x4 && grp <= 1, log).is_none() {
-        return Err(format!("no INIT_COMPLETE (int={:#x} stts={}){}", h.r(CSR_INT), get16(rx.stts, 0), fw_error(h, c)));
+        return Err(format!("no INIT_COMPLETE (int={:#x} stts={}){}", ints(h), get16(rx.stts, 0), fw_error(h, c)));
     }
     *log += "INIT_COMPLETE\n";
-    let n = send(h, rx, c, 0xc, 0x02, &[], log)?;
+    // NVM_GET_INFO trägt ein leeres u32 (wie Linux); ohne Nutzlast stürzt die Firmware ab (UMAC 0x201002fd).
+    let n = send(h, rx, c, 0xc, 0x02, &[0u8; 4], log)?;
     let le32 = |o: usize| n.get(o..o + 4).map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
     *log += &format!(
         "NVM_GET_INFO flags={:#x} nvm_version={:#x} hw_addrs={} tx_chains={:#x} rx_chains={:#x}\n",
@@ -478,7 +527,10 @@ pub fn start(bar: u64, fw: &[u8], pnvm_file: Option<&[u8]>) -> String {
         let (q, scratch) = context(&h, fw, &rx, &mut log)?;
         let (read, sku, errs) = wait_alive(&h, &rx, &mut log)?;
         let mut c = Cmd { q, write: 0, read, errs };
-        if let Some(p) = pnvm_file {
+        // BZ: das in der Firmware eingebettete PNVM hat Vorrang (passt zur Firmware-Version).
+        let embedded = super::iwl_fw::embedded_pnvm(fw);
+        if let Some(p) = embedded.or(pnvm_file) {
+            log += if embedded.is_some() { "pnvm embedded\n" } else { "pnvm file\n" };
             pnvm(&h, &rx, &mut c, scratch, p, sku, super::iwl_fw::has_capa(fw, 32), &mut log)?;
         }
         commands(&h, &rx, &mut c, fw, &mut log)
