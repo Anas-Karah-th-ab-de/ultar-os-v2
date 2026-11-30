@@ -213,17 +213,22 @@ impl Device {
         let wells = mmio.read(power::PWR_WELL_CTL2);
         let found = readout::read_all(mmio, plat)?;
         let mut fw_end = 0u64;
+        let mut fw_start = u64::MAX;
         // without a firmware entry to copy: PAT index 2 (uncached) on display 14, as Linux uses
         // for scan-out; plain present entries before
         let mut pte_attrs = if plat.is_xelpdp() { 1 << 53 } else { 0 };
         for p in found.pipes.iter().filter_map(|a| a.plane) {
             fw_end = fw_end.max(p.cfg.surf as u64 + p.cfg.bytes());
+            fw_start = fw_start.min(p.cfg.surf as u64);
             pte_attrs = ggtt::read_pte(mmio, p.cfg.surf);
         }
         let entries = ggtt::entries_from_ggc(mmio.read(ggtt::GGC)).max(1 << 18);
         let win = match aperture {
+            // the GOP's scan-out may sit anywhere (bare metal: near the top of the table, above a
+            // 256 MiB aperture – found on the Beelink): the free part of the aperture around it
             Some((_, size)) if size >= 128 << 20 => {
-                ggtt::Window::in_aperture(entries, fw_end, size, 32)?
+                ggtt::Window::in_aperture_around(entries, fw_start.min(fw_end), fw_end, size, 32)
+                    .or_else(|_| ggtt::Window::above_firmware(entries, fw_end, 32))?
             }
             _ => ggtt::Window::above_firmware(entries, fw_end, 32)?,
         };

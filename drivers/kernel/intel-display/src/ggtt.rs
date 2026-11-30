@@ -144,6 +144,33 @@ impl Window {
         Window::from_u64(start, end, max_ranges)
     }
 
+    /// [`Window::in_aperture`] when the firmware's scan-out `[fw_start, fw_end)` may lie anywhere
+    /// in the table (the UEFI GOP on bare metal puts it near the top, above a 256 MiB aperture):
+    /// the larger free part of the aperture below or above the scan-out, never overlapping it.
+    pub fn in_aperture_around(
+        entries: u32,
+        fw_start: u64,
+        fw_end: u64,
+        aperture: u64,
+        max_ranges: usize,
+    ) -> Result<Window> {
+        let end = aperture.min(entries as u64 * PAGE).min(LIMIT);
+        let floor = 16u64 << 20;
+        let below = (floor, (fw_start / (1 << 20) * (1 << 20)).min(end));
+        let above_start = fw_end
+            .checked_next_multiple_of(1 << 20)
+            .ok_or(Error::Invalid("GGTT window"))?
+            .max(floor);
+        let above = (above_start, end);
+        let len = |r: (u64, u64)| r.1.saturating_sub(r.0);
+        let pick = if fw_end == 0 || len(above) >= len(below) {
+            above
+        } else {
+            below
+        };
+        Window::from_u64(pick.0, pick.1, max_ranges)
+    }
+
     fn from_u64(start: u64, end: u64, max_ranges: usize) -> Result<Window> {
         let s = u32::try_from(start).map_err(|_| Error::Invalid("GGTT window"))?;
         let e = u32::try_from(end).map_err(|_| Error::Invalid("GGTT window"))?;
@@ -287,6 +314,19 @@ mod tests {
         // full 32-bit table: the window ends below 4 GiB
         let w4 = Window::above_firmware(u32::MAX, 0, 4).unwrap();
         assert_eq!((w4.start(), w4.end()), (0x8000_0000, 0xc000_0000));
+    }
+
+    #[test]
+    fn a_scan_out_above_the_aperture_leaves_the_aperture_below_it() {
+        // GOP surface at 3.9 GiB, aperture 256 MiB: the window is the aperture from 16 MiB.
+        let w = Window::in_aperture_around(1 << 20, 0xf800_0000, 0xf880_0000, 256 << 20, 8).unwrap();
+        assert_eq!((w.start(), w.start() as u64 + w.pages() as u64 * PAGE), (16 << 20, 256 << 20));
+        // GOP surface at 32 MiB (8 MiB long): above it is larger than below.
+        let w = Window::in_aperture_around(1 << 20, 32 << 20, 40 << 20, 256 << 20, 8).unwrap();
+        assert_eq!(w.start(), 40 << 20);
+        // no firmware surface: from 16 MiB as before.
+        let w = Window::in_aperture_around(1 << 20, 0, 0, 256 << 20, 8).unwrap();
+        assert_eq!(w.start(), 16 << 20);
     }
 
     #[test]
