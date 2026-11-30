@@ -14,7 +14,8 @@ Patch: `CHANGES.patch` against `ce287d2`; KMS glue: `KMS-GLUE.patch` (apply afte
    mounted it writes `auto` back when the pipe it took over still counts frames (`failed` when it stands still).
    A start that did not get there (hang, TCO reset, power cut) leaves `trying`: the next start writes `failed` and
    only reads – console and desktop stay on the GOP framebuffer until the person sets `auto` again (console
-   `anzeige treiber=auto|on|off`). A resolution switch is guarded the same way (`trying` around the mode set).
+   `anzeige treiber=auto|on|off`, or `/sys/bus/pci/drivers/intel-display/ultar_start` with right `load_driver`: read
+   gives the word in the file, write takes `auto`, `on`, `off`). A resolution switch is guarded the same way (`trying` around the mode set).
    Boot options `ultar.intel_display=on|off` win for one start (taken out before the A/B chain parses the load
    options). If `trying` cannot be written (read-only medium, no `\ultar` folder) only ids in `optin::ALLOWLIST`
    are driven: `0x7d51` (Beelink, takeover recorded 29./30.11.2026). Report: `/proc/ultar/anzeige`

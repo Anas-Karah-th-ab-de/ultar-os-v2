@@ -146,6 +146,11 @@ pub fn choose(s: &str) -> Result<(), String> {
     }
 }
 
+/// The word in the file now (`none` without a file): `/sys/bus/pci/drivers/intel-display/ultar_start`.
+pub fn word_now() -> &'static str {
+    crate::fs::fat_read_any(optin::FAT_PATH).map_or("none", |b| optin::word(&b).name())
+}
+
 /// One line for `/proc/ultar/anzeige`: mode, file word at start, guard.
 pub fn text() -> String {
     let m = match mode() {
