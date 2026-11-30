@@ -219,7 +219,6 @@ impl DesktopApp {
     /// One turn of the loop.
     pub fn turn(&mut self) -> Result<(), AppError> {
         let seconds = self.shell.d.prefs.clock.seconds;
-        let tick = clock_tick(self.shell.clock.as_ref(), seconds);
         let wait = time_to_tick(self.shell.clock.as_ref(), seconds);
         let events = self.host.dispatch(Some(wait.min(BUS_POLL)))?;
         for event in events {
@@ -231,8 +230,12 @@ impl DesktopApp {
         self.finish_slow()?;
         self.launch_due(None)?;
         self.tick_banners()?;
-        if clock_tick(self.shell.clock.as_ref(), seconds) != tick {
+        let tick = clock_tick(self.shell.clock.as_ref(), seconds);
+        if tick != self.shell.clock_shown {
             // A new minute (or second, with bar.clock.show_seconds): the clock of the bar.
+            // Compared with what the bar shows, not with the start of this turn: a minute
+            // that began between two turns is not missed.
+            self.shell.clock_shown = tick;
             self.rebuild(Outcome {
                 bar: true,
                 ..Outcome::none()

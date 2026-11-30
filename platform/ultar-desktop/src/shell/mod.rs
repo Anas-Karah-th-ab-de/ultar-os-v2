@@ -182,6 +182,9 @@ pub struct Shell {
     /// Where the control that opened the open surface is (screen points from the left):
     /// a menu of the bar opens at it, not in the middle.
     pub anchor: Option<(Open, f32)>,
+    /// The minute (or second) the bar's clock shows: a different one builds the bar again,
+    /// whenever in a turn it is noticed.
+    pub clock_shown: u64,
 }
 
 impl std::fmt::Debug for Shell {
@@ -205,6 +208,7 @@ impl Shell {
             projection: 0,
             media_seen: None,
             anchor: None,
+            clock_shown: 0,
         }
     }
 
