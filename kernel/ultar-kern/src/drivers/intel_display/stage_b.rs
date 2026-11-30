@@ -139,7 +139,7 @@ impl Device {
 
     /// The mode set may have powered the display core up: interrupt masks and hot-plug detection
     /// written at takeover were lost then.
-    fn rearm(&mut self) {
+    pub(super) fn rearm(&mut self) {
         for p in 0..self.plat.pipes {
             self.mmio
                 .rmw(regs::irq::pipe_imr(p), regs::irq::PIPE_SOURCES, 0);
@@ -158,8 +158,17 @@ impl Device {
         if !rt.active {
             return;
         }
+        let hdmi = self
+            .outputs
+            .iter()
+            .any(|o| o.port == rt.port && super::hdmi::is_hdmi(o));
         if self.plat.can_modeset() {
-            if let Err(e) = modeset::disable(&mut self.mmio, p, rt.port) {
+            let r = if hdmi {
+                ultar_intel_display::modeset_hdmi::disable(&mut self.mmio, p, rt.port)
+            } else {
+                modeset::disable(&mut self.mmio, p, rt.port)
+            };
+            if let Err(e) = r {
                 crate::kprintln!("[intel-display] pipe {p} off: {e}");
             }
             modeset::tc_disconnect(&mut self.mmio, rt.port);

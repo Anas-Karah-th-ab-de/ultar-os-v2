@@ -1,6 +1,7 @@
 //! The PHYs of display 14: C20 tables, message-bus access, PLL enable/disable and drive levels.
 
 pub mod c20;
+pub mod c20_hdmi;
 pub mod cx0;
 pub mod pll;
 

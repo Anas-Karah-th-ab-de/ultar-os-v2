@@ -89,6 +89,11 @@ pub trait Backend {
             None => Err(HalError::NotFound),
         }
     }
+    /// Whether a kernel event since the last call said a display came, went
+    /// or changed (the server then looks for displays again).
+    fn take_display_change(&mut self) -> bool {
+        false
+    }
     /// Looks for input devices that came or went (SIGHUP, kernels without
     /// uevents); returns `DeviceAdded`/`DeviceRemoved` and releases.
     fn rescan_input(&mut self) -> Vec<InputEvent> {

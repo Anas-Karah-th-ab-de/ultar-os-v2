@@ -156,6 +156,26 @@ pub fn parse(edid: &[u8]) -> Result<Info> {
     Ok(info)
 }
 
+/// Whether the EDID announces an HDMI sink (CTA-861 extension with the HDMI vendor block,
+/// IEEE OUI 00-0C-03); without it the sink is driven as DVI.
+pub fn has_hdmi_block(edid: &[u8]) -> bool {
+    edid.chunks_exact(128)
+        .skip(1)
+        .filter(|b| b[0] == 0x02 && checksum_ok(b))
+        .any(|b| {
+            let end = (b[2] as usize).clamp(4, 127);
+            let mut i = 4;
+            while i < end {
+                let (tag, len) = (b[i] >> 5, (b[i] & 0x1f) as usize);
+                if tag == 3 && len >= 3 && b.get(i + 1..i + 4) == Some(&[0x03, 0x0c, 0x00][..]) {
+                    return true;
+                }
+                i += 1 + len;
+            }
+            false
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -221,5 +241,30 @@ mod tests {
         let mut short = [0u8; 4];
         claim_extensions(&mut short, 1);
         assert_eq!(short, [0; 4]);
+    }
+    #[test]
+    fn hdmi_block_in_the_cta_extension() {
+        let mut ext = [0u8; 128];
+        ext[0] = 0x02;
+        ext[1] = 3;
+        ext[2] = 4 + 6; // data blocks end
+        // video block (tag 2, 1 byte), then the HDMI vendor block (tag 3, len 5)
+        ext[4] = 0x41;
+        ext[5] = 16;
+        ext[6] = 0x65;
+        ext[7..10].copy_from_slice(&[0x03, 0x0c, 0x00]);
+        let sum: u8 = ext[..127].iter().fold(0u8, |a, b| a.wrapping_add(*b));
+        ext[127] = 0u8.wrapping_sub(sum);
+        let mut edid = alloc::vec![0u8; 128];
+        edid.extend_from_slice(&ext);
+        assert!(has_hdmi_block(&edid));
+        // no extension, or a vendor block of another OUI: DVI
+        assert!(!has_hdmi_block(&edid[..128]));
+        ext[7] = 0x04;
+        let sum: u8 = ext[..127].iter().fold(0u8, |a, b| a.wrapping_add(*b));
+        ext[127] = 0u8.wrapping_sub(sum);
+        edid.truncate(128);
+        edid.extend_from_slice(&ext);
+        assert!(!has_hdmi_block(&edid));
     }
 }

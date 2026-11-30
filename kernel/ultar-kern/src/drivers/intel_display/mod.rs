@@ -28,6 +28,7 @@ pub mod gt_run;
 pub mod gt_slpc;
 pub mod gt_uapi;
 pub mod guard;
+pub mod hdmi;
 pub mod mmio;
 pub mod opregion;
 pub mod second;

@@ -216,7 +216,7 @@ fn enable_pipe<H: Hw>(hw: &mut H, m: &DpModeset, cfg: link::LinkConfig) -> Resul
 }
 
 /// Whether a pipe other than `p` runs.
-fn others_running<H: Hw>(hw: &mut H, p: u8) -> bool {
+pub(crate) fn others_running<H: Hw>(hw: &mut H, p: u8) -> bool {
     (0..4u8)
         .filter(|q| *q != p)
         .any(|q| hw.read(pipe(q, regs::TRANSCONF)) & regs::TRANSCONF_ENABLE != 0)
@@ -247,18 +247,18 @@ pub fn precheck<H: Hw>(hw: &mut H, m: &DpModeset) -> Result<link::LinkConfig> {
     )
 }
 
-fn init_choose_ok(need: u32) -> Result<()> {
+pub(crate) fn init_choose_ok(need: u32) -> Result<()> {
     clocks::choose(need).map(|_| ())
 }
 
-/// Display core, power wells, DBUF slices and PM demand for the mode set.
-fn prepare_core<H: Hw>(hw: &mut H, m: &DpModeset) -> Result<()> {
-    let others = others_running(hw, m.pipe);
-    init::core_init(hw, m.timing.clock, others)?;
-    for w in power::wells_for_pipe(m.pipe) {
+/// Display core, power wells, DBUF slices and PM demand for a mode set of `pipe` at `clock` kHz.
+pub(crate) fn prepare_core<H: Hw>(hw: &mut H, pipe: u8, clock: u32) -> Result<()> {
+    let others = others_running(hw, pipe);
+    init::core_init(hw, clock, others)?;
+    for w in power::wells_for_pipe(pipe) {
         power::enable(hw, w)?;
     }
-    let base = if m.pipe.is_multiple_of(2) {
+    let base = if pipe.is_multiple_of(2) {
         0
     } else {
         wm::PIPE_BLOCKS
@@ -267,7 +267,7 @@ fn prepare_core<H: Hw>(hw: &mut H, m: &DpModeset) -> Result<()> {
     for s in (0..4u8).filter(|s| slices & (1 << s) != 0) {
         power::dbuf_on(hw, s)?;
     }
-    clocks::pmdemand_activity(hw, 1, 1, 1, m.timing.clock.max(162_000).div_ceil(1000))
+    clocks::pmdemand_activity(hw, 1, 1, 1, clock.max(162_000).div_ceil(1000))
 }
 
 /// Trains from `first` on; after a failure the next config follows the DP fallback order
@@ -303,7 +303,7 @@ fn train_with_fallback<H: Hw>(
 /// prescribes. On error the pipe and port are off again and the Type-C PHY is given back.
 pub fn enable_dp<H: Hw>(hw: &mut H, m: &DpModeset) -> Result<link::LinkConfig> {
     let first = precheck(hw, m)?;
-    prepare_core(hw, m)?;
+    prepare_core(hw, m.pipe, m.timing.clock)?;
     let owned = tc_connect(hw, m.port)?;
     aux::power_on(hw, m.port);
     let r =
@@ -343,7 +343,7 @@ pub fn switch_dp<H: Hw>(
 
 /// Port side off: DDI buffer, transport, D2D link, clock select, PLL. Every step runs; the first
 /// error (a wait that timed out) is returned.
-fn disable_port<H: Hw>(hw: &mut H, t: u8, p: u8) -> Result<()> {
+pub(crate) fn disable_port<H: Hw>(hw: &mut H, t: u8, p: u8) -> Result<()> {
     hw.rmw(ddi::buf_ctl(p), ddi::BUF_ENABLE, 0);
     let idle = hw
         .wait_set(port::buf_ctl1(p), port::BUF1_PHY_IDLE, 10_000)
@@ -374,6 +374,6 @@ pub fn disable<H: Hw>(hw: &mut H, t: u8, p: u8) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 mod tests_switch;

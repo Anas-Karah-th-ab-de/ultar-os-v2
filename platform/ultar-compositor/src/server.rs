@@ -154,6 +154,10 @@ impl Compositor {
             for e in self.backend.read_input() {
                 self.state.input(&e);
             }
+            // a monitor plugged in or pulled (uevent of a framebuffer or DRM connector)
+            if self.backend.take_display_change() {
+                self.rescan_outputs();
+            }
         }
         self.state.check_pings();
         self.state.tick_transfers();
