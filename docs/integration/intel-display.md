@@ -27,13 +27,26 @@ Patch: `CHANGES.patch` against `ce287d2`; KMS glue: `KMS-GLUE.patch` (apply afte
    has the framebuffer mmapped (`memfd::fb_mapped`). HAL `fbdev.rs` lists these modes and the EDID
    (`fbinfo.rs`) and switches with that ioctl, so settings → displayd → compositor → kernel works as on KMS
    (including the 15 s "Keep?" of displayd).
-0b. **Second monitor (P2):** at probe the first further DP output whose monitor answers on AUX is lit on a free pipe
+0b. **Second monitor (P2) and hot-plug at run time (P2b):** the first further output whose monitor answers – DP over
+   AUX, or a fixed HDMI connector whose monitor gives its EDID over DDC (`hdmi.rs::link_of`) – is lit on a free pipe
    at its preferred EDID mode with its own buffer (`second.rs`) and offered as `/dev/fb1` (`zweiter-modi=`,
    `zweiter-edid=` in the report); the compositor opens all framebuffers (`hal-gfx fbmulti.rs`) and treats it as a
-   second output (extend/mirror/main display as with KMS). Later plugged monitors: console `anzeige zweiter`
-   (no run-time hot-plug poll yet, the compositor sees `fb1` only when it starts after it). The display clock is
-   not raised while a pipe runs: a second mode needing more CDCLK is refused and reported. HDMI (TC3 of the
-   Beelink) is not driven. **Not run on hardware yet** (no second monitor at server3 on 30.11.).
+   second output (extend/mirror/main display as with KMS). **Hot-plug:** `second::hotplug_poll` runs from the
+   kernel's polling path (`devices::poll`, at most every 500 ms, never waits for a running mode set): a monitor
+   plugged in is lit, the second monitor pulled is turned off (`/dev/fb1` gone, pipe off, buffer released); each
+   change is a uevent `SUBSYSTEM=graphics` `fb1` (add/remove), on which the compositor looks for displays again
+   (`UeventSocket::changes`, `Backend::take_display_change`, `FbMulti::poll_events` reports
+   `Connected`/`Disconnected`). Console `anzeige zweiter` looks once by hand. The display clock is not raised
+   while a pipe runs: a second mode needing more CDCLK is refused and reported.
+0b2. **HDMI/DVI (P2b):** `modeset_hdmi.rs` + `phy/c20_hdmi.rs`: TMDS on the C20 PHY of a Type-C port wired to a
+   fixed HDMI connector (Beelink TC3), 8 bits per colour, four lanes, 25.175–340 MHz (no scrambling: 4K60 and
+   HDMI 2.0 rates are left out of the mode list). PLL: Intel's tuned tables (27, 74.25, 148.5 MHz) or the
+   computed configuration (Linux `intel_c20_compute_hdmi_tmds_pll`, MIT); vendor registers serdes 0 / HDMI rate 0;
+   drive level 48/0/0. Order as Linux: PLL, transcoder clock, `TRANS_DDI_FUNC_CTL` HDMI (DVI when the EDID has no
+   HDMI vendor block, `edid::has_hdmi_block`) ×4, timings, DDB/watermarks, plane, transcoder on, then D2D link,
+   drive level, port width, DDI buffer. No infoframes, no audio yet. Works as first (resolution/refresh switch with
+   rollback, `hdmi.rs`) and as second monitor. Tests: `modeset_hdmi_tests.rs` (simulated engine), PLL tables vs.
+   computation. **Not run on hardware yet** (power cut at server3 on 30.11. while it was being prepared).
 0c. **Hardware P2 (Beelink bare metal, 30.11.2026, kernel 4bac7e46):** guard `auto` → `trying` written in the
    firmware phase, `auto` back after mount (`intel-display-start=auto, …, guard armed`); `off` → `not driven, read only`,
    desktop on the GOP framebuffer; `fbmode` (hal-gfx example) and settings
@@ -57,7 +70,7 @@ Patch: `CHANGES.patch` against `ce287d2`; KMS glue: `KMS-GLUE.patch` (apply afte
    1920x1080, GGTT window around the GOP surface above the 256 MiB aperture). Never run: T1 (display 9), two monitors at once, HDMI/DP-alt/TBT outputs, resolution switch through `anzeige` (now with
    rollback, simulated: `failed_switch_restores_the_old_mode`, `refused_switch_touches_nothing`), the link-training
    fallback on real hardware (simulated: `failed_first_attempt_comes_up_on_the_fallback_link`).
-3. Not implemented: HDMI and eDP outputs, ports A/B (C10 PHY), MST/DSC/FEC/UHBR, CDCLK change while another pipe
+3. Not implemented: HDMI above 340 MHz (scrambling/SCDC), HDMI infoframes and audio, eDP outputs, ports A/B (C10 PHY), MST/DSC/FEC/UHBR, CDCLK change while another pipe
    runs (crawl), watermark levels 1–7 (power only), cursor plane, DMC/DC states, suspend/resume, display 9 mode set
    and hot-plug, DP-alt pin assignment read-out (the training fallback reaches 2 lanes), TBT-alt mode.
 4. Interrupts: the kernel has no MSI routing; vblank, flip done, CRC and hot-plug are polled (sources unmasked in

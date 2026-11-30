@@ -343,7 +343,9 @@ fn media(k: usize) -> &'static str {
     }
 }
 
-/// Called often from the kernel's polling paths: USB hot-plug (at most every 200 ms).
+/// Called often from the kernel's polling paths: USB hot-plug (at most every 200 ms) and monitors
+/// plugged into the Intel display (at most every 500 ms).
 pub fn poll() {
     usb::poll();
+    crate::drivers::intel_display::second::hotplug_poll();
 }

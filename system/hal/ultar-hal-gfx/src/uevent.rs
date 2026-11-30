@@ -1,6 +1,7 @@
 //! Kernel device events (`NETLINK_KOBJECT_UEVENT`, Linux and the Ultar
 //! kernel): the compositor rescans its input devices when an input or USB
-//! device comes or goes.
+//! device comes or goes, and its displays when a display device (`graphics`,
+//! `drm`) comes, goes or changes.
 
 use crate::GfxError;
 use rustix::net::netlink::{self, SocketAddrNetlink};
@@ -55,6 +56,23 @@ impl Uevent {
     }
 }
 
+impl Uevent {
+    /// True for display devices: a framebuffer (`graphics`, e.g. the Ultar
+    /// kernel's `fb1` of a monitor plugged in) or a DRM connector.
+    pub fn concerns_display(&self) -> bool {
+        matches!(self.subsystem.as_str(), "graphics" | "drm")
+    }
+}
+
+/// What the events read at once concerned.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Changes {
+    /// Input devices (or events were lost).
+    pub input: bool,
+    /// Displays (or events were lost).
+    pub display: bool,
+}
+
 impl UeventSocket {
     /// Subscribes (non-blocking). Fails where the kernel has no uevents.
     pub fn open() -> Result<UeventSocket, GfxError> {
@@ -75,26 +93,36 @@ impl UeventSocket {
     }
 
     /// Reads every pending event; true if any concerned input devices or
-    /// events were lost (`ENOBUFS`).
+    /// events were lost (`ENOBUFS`). Display events are dropped: callers
+    /// that care use [`UeventSocket::changes`].
     pub fn input_changed(&self) -> bool {
+        self.changes().input
+    }
+
+    /// Reads every pending event and says what they concerned (both when
+    /// events were lost, `ENOBUFS`: the caller rescans everything).
+    pub fn changes(&self) -> Changes {
         let mut buf = vec![0u8; MESSAGE];
-        let mut changed = false;
+        let mut c = Changes::default();
         for _ in 0..256 {
             match recv(&self.fd, &mut buf, RecvFlags::DONTWAIT) {
                 Ok((n, _)) if n > 0 => {
                     let n = n.min(buf.len());
-                    changed |= Uevent::parse(&buf[..n]).is_some_and(|e| e.concerns_input());
+                    if let Some(e) = Uevent::parse(&buf[..n]) {
+                        c.input |= e.concerns_input();
+                        c.display |= e.concerns_display();
+                    }
                 }
-                // Events were lost (receive buffer overflowed): anything may
-                // have changed, the caller rescans everything.
                 Err(rustix::io::Errno::NOBUFS) => {
-                    changed = true;
-                    break;
+                    return Changes {
+                        input: true,
+                        display: true,
+                    };
                 }
                 _ => break,
             }
         }
-        changed
+        c
     }
 }
 
@@ -125,6 +153,10 @@ mod tests {
         );
         let usb = Uevent::parse(b"change@/devices/x/usb1\0SUBSYSTEM=usb\0").unwrap();
         assert!(!usb.concerns_input());
+        assert!(!usb.concerns_display());
+        let fb = Uevent::parse(b"add@/devices/virtual/graphics/fb1\0SUBSYSTEM=graphics\0").unwrap();
+        assert!(fb.concerns_display());
+        assert!(!fb.concerns_input());
         // Opening may be refused in a sandbox; when it works nothing is pending.
         if let Ok(s) = UeventSocket::open() {
             let _ = s.fd();

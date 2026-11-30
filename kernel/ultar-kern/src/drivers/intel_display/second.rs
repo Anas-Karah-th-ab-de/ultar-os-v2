@@ -1,20 +1,26 @@
-//! A second monitor (extended desktop): a further DisplayPort output whose monitor answers is lit
-//! on a free pipe at its preferred EDID mode, with its own kernel buffer. The kernel's display
-//! layer offers it as `/dev/fb1` (`grafik::fb`); the compositor places it next to the first one.
+//! A second monitor (extended desktop): a further output whose monitor answers (DisplayPort over
+//! AUX, HDMI/DVI over DDC) is lit on a free pipe at its preferred EDID mode, with its own kernel
+//! buffer. The kernel's display layer offers it as `/dev/fb1` (`grafik::fb`); the compositor
+//! places it next to the first one.
 //!
-//! Lit once at probe (a monitor plugged in later is found with the console command
-//! `anzeige zweiter`; hot-plug at run time is polled by nobody yet). Both pipes take their own
-//! half of the display buffer (DDB), so the first picture is not touched; the display clock is
-//! not raised while a pipe runs – a second mode that needs more clock is refused (and reported).
+//! Lit at probe and when a monitor is plugged in later: [`hotplug_poll`] looks at the connectors
+//! from the kernel's polling path (at most every 500 ms) and turns the second monitor on or off;
+//! each change is a uevent (`graphics`, `fb1`), on which the compositor looks for displays again.
+//! Both pipes take their own half of the display buffer (DDB), so the first picture is not
+//! touched; the display clock is not raised while a pipe runs – a second mode that needs more
+//! clock is refused (and reported).
 
 use super::device::{Device, Output, Sink};
+use super::hdmi::Link;
 use super::DEVICE;
 use crate::efi::Framebuffer;
 use alloc::format;
 use alloc::string::String;
-use ultar_intel_display::dp::dpcd;
+use core::sync::atomic::{AtomicU64, Ordering};
+use ultar_intel_display::hotplug;
 use ultar_intel_display::mode::Timing;
 use ultar_intel_display::modelist;
+use ultar_intel_display::plane::{self, PlaneConfig};
 
 /// The lit second monitor.
 #[derive(Clone)]
@@ -27,16 +33,19 @@ pub struct Second {
     pub fb: Framebuffer,
     /// Its modes and EDID.
     pub sink: Sink,
+    /// How it is driven.
+    pub link: Link,
 }
 
-/// A new buffer of the size of `t`, lit on pipe `p` / output `o`. The buffer stays with the
-/// device (released once no plane shows it); a failed mode set restored the previous mode.
+/// A new buffer of the size of `t`, lit on pipe `p` / output `o` over `link`. The buffer stays
+/// with the device (released once no plane shows it); a failed mode set restored the previous
+/// mode.
 pub fn light(
     dev: &mut Device,
     p: u8,
     o: Output,
     t: Timing,
-    caps: dpcd::Caps,
+    link: Link,
 ) -> Result<Framebuffer, String> {
     let (w, h) = (u32::from(t.hdisplay), u32::from(t.vdisplay));
     let mut buf = dev.new_buffer(w, h).map_err(|e| format!("{e}"))?;
@@ -45,7 +54,14 @@ pub fn light(
         return Err(String::from("buffer outside the aperture"));
     };
     buf.draw(|_, _| 0);
-    let r = dev.modeset_dp(p, o, t, &buf, caps);
+    let cfg = PlaneConfig {
+        surf: buf.gtt,
+        pitch: buf.pitch,
+        width: buf.width,
+        height: buf.height,
+        format: plane::XRGB8888,
+    };
+    let r = dev.modeset_link(p, o, t, cfg, link);
     let fb = Framebuffer {
         base: cpu,
         width: w,
@@ -65,8 +81,8 @@ pub fn light(
     }
 }
 
-/// The first DisplayPort output no pipe drives whose monitor answers on AUX, with its caps.
-fn free_output(dev: &mut Device) -> Option<(Output, dpcd::Caps)> {
+/// The first output no pipe drives whose monitor answers, with its link.
+fn free_output(dev: &mut Device) -> Option<(Output, Link)> {
     let busy: alloc::vec::Vec<u8> = dev
         .pipes
         .iter()
@@ -77,14 +93,14 @@ fn free_output(dev: &mut Device) -> Option<(Output, dpcd::Caps)> {
         .outputs
         .iter()
         .copied()
-        .filter(|o| o.dp && !busy.contains(&o.port))
+        .filter(|o| (o.dp || o.hdmi) && !busy.contains(&o.port))
         .collect();
     candidates
         .into_iter()
-        .find_map(|o| dev.probe(o).caps.map(|c| (o, c)))
+        .find_map(|o| dev.link_of(o).map(|l| (o, l)))
 }
 
-/// Lights a second monitor when one is attached (probe and `anzeige zweiter`).
+/// Lights a second monitor when one is attached (probe).
 pub fn light_at_probe(dev: &mut Device) {
     match light_free(dev) {
         Ok(Some(s)) => crate::kprintln!(
@@ -103,7 +119,7 @@ fn light_free(dev: &mut Device) -> Result<Option<Second>, String> {
     if dev.second.is_some() || !dev.plat.can_modeset() || !dev.pipes.iter().any(|r| r.active) {
         return Ok(None);
     }
-    let Some((o, caps)) = free_output(dev) else {
+    let Some((o, link)) = free_output(dev) else {
         return Ok(None);
     };
     let p = dev
@@ -111,18 +127,86 @@ fn light_free(dev: &mut Device) -> Result<Option<Second>, String> {
         .iter()
         .position(|r| !r.active)
         .ok_or("no free pipe")? as u8;
-    let sink = dev.read_sink(o, None);
+    let mut sink = dev.read_sink(o, None);
+    sink.modes.retain(|t| link.carries(t));
     let t = *sink.modes.first().ok_or("the monitor has no usable mode")?;
-    let fb = light(dev, p, o, t, caps)?;
+    let fb = light(dev, p, o, t, link)?;
     let s = Second {
         pipe: p,
         port: o.port,
         fb,
         sink,
+        link,
     };
     dev.second = Some(s.clone());
     crate::grafik::zweiter_setzen(Some(fb));
     Ok(Some(s))
+}
+
+/// Turns the second monitor off (unplugged): `/dev/fb1` gone, pipe off, buffer released.
+fn turn_off(dev: &mut Device) {
+    let Some(s) = dev.second.take() else {
+        return;
+    };
+    crate::grafik::zweiter_setzen(None);
+    dev.disable_pipe(s.pipe);
+    dev.release_unshown(&[]);
+    crate::kprintln!("[intel-display] second monitor on port {} gone", s.port);
+}
+
+/// Tells programs that `/dev/fb1` came or went.
+fn uevent(action: &str) {
+    let vars = [
+        ("DEVNAME", String::from("fb1")),
+        ("MINOR", String::from("1")),
+    ];
+    crate::devices::events::emit(action, "/devices/virtual/graphics/fb1", "graphics", &vars);
+}
+
+/// Earliest uptime (ms) of the next look at the connectors.
+static NEXT_POLL: AtomicU64 = AtomicU64::new(0);
+
+/// Hot-plug at run time, from the kernel's polling path: a second monitor that was plugged in is
+/// lit, one that was pulled is turned off. Never waits for a running mode set.
+pub fn hotplug_poll() {
+    let now = crate::arch::uptime_ms();
+    if now < NEXT_POLL.load(Ordering::Relaxed) {
+        return;
+    }
+    NEXT_POLL.store(now + 500, Ordering::Relaxed);
+    let Some(mut g) = DEVICE.try_lock() else {
+        return;
+    };
+    let Some(dev) = g.as_mut() else {
+        return;
+    };
+    if dev.poll_hotplug() == 0 {
+        return;
+    }
+    let gone = dev
+        .second
+        .as_ref()
+        .map(|s| s.port)
+        .is_some_and(|p| !hotplug::connected(&mut dev.mmio, p));
+    if gone {
+        turn_off(dev);
+        uevent("remove");
+        return;
+    }
+    match light_free(dev) {
+        Ok(Some(s)) => {
+            crate::kprintln!(
+                "[intel-display] monitor plugged in: pipe {} port {} {}x{}",
+                s.pipe,
+                s.port,
+                s.fb.width,
+                s.fb.height
+            );
+            uevent("add");
+        }
+        Ok(None) => {}
+        Err(e) => crate::kprintln!("[intel-display] plugged-in monitor not lit: {e}"),
+    }
 }
 
 /// `anzeige zweiter`: looks for a second monitor again.
@@ -132,10 +216,13 @@ pub fn search() -> String {
         return String::from("no Intel display device");
     };
     match light_free(dev) {
-        Ok(Some(s)) => format!(
-            "pipe {} port {} {}x{}",
-            s.pipe, s.port, s.fb.width, s.fb.height
-        ),
+        Ok(Some(s)) => {
+            uevent("add");
+            format!(
+                "pipe {} port {} {}x{}",
+                s.pipe, s.port, s.fb.width, s.fb.height
+            )
+        }
         Ok(None) if dev.second.is_some() => String::from("a second monitor runs already"),
         Ok(None) => String::from("no further monitor answers"),
         Err(e) => e,
@@ -159,19 +246,16 @@ pub fn switch(w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String> {
         .copied()
         .find(|o| o.port == s.port)
         .ok_or("output gone")?;
-    let caps = dev
-        .probe(o)
-        .caps
-        .ok_or("the monitor does not answer on AUX")?;
+    let link = dev.link_of(o).ok_or("the monitor does not answer")?;
     let same_size = (t.hdisplay, t.vdisplay) == (rt.timing.hdisplay, rt.timing.vdisplay);
     let fb = match rt.plane.filter(|_| rt.active && same_size) {
         // another refresh rate only: the surface stays
         Some(plane) => {
-            dev.modeset_dp_plane(s.pipe, o, t, plane, caps)
+            dev.modeset_link(s.pipe, o, t, plane, link)
                 .map_err(|e| format!("mode set failed: {e}"))?;
             s.fb
         }
-        None => light(dev, s.pipe, o, t, caps)?,
+        None => light(dev, s.pipe, o, t, link)?,
     };
     if let Some(sec) = dev.second.as_mut() {
         sec.fb = fb;

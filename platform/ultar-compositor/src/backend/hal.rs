@@ -41,6 +41,8 @@ pub struct HalBackend {
     uevents: Option<UeventSocket>,
     input_fds: Vec<OwnedFd>,
     staging: HashMap<u32, Staging>,
+    /// A uevent said a display came, went or changed (taken by the server).
+    display_changed: bool,
 }
 
 /// The bytes handed to the display per output: in shared memory where possible, so that the
@@ -112,6 +114,7 @@ impl HalBackend {
             uevents: UeventSocket::open().ok(),
             input_fds,
             staging: HashMap::new(),
+            display_changed: false,
         })
     }
 
@@ -252,16 +255,22 @@ impl Backend for HalBackend {
 
     fn read_input(&mut self) -> Vec<InputEvent> {
         let mut events = Vec::new();
-        if self
+        let changes = self
             .uevents
             .as_ref()
-            .is_some_and(UeventSocket::input_changed)
-        {
+            .map(UeventSocket::changes)
+            .unwrap_or_default();
+        if changes.input {
             events.extend(self.input.rescan());
         }
+        self.display_changed |= changes.display;
         events.extend(self.input.poll(0).unwrap_or_default());
         self.track(&events);
         events
+    }
+
+    fn take_display_change(&mut self) -> bool {
+        std::mem::take(&mut self.display_changed)
     }
 
     fn rescan_input(&mut self) -> Vec<InputEvent> {

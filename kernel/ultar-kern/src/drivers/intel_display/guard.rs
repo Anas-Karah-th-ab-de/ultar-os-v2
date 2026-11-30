@@ -68,6 +68,7 @@ pub fn boot_option(on: Option<bool>) {
 ///
 /// # Safety
 /// Only in the firmware phase, with `image`/`st` as the firmware passed them.
+// SAFETY: (caller) firmware phase only; the reads and writes go through the firmware's file protocol.
 pub unsafe fn firmware_phase(image: Handle, st: *mut SystemTable) {
     let mut buf = [0u8; 16];
     // SAFETY: firmware phase (caller), buffer valid for the call.
