@@ -10,7 +10,8 @@
 //! ring; the hardware marks finished descriptors with [`DESC_COMPLETED`]. This driver polls the
 //! descriptors (no interrupts). Both indices live in one dword (consumer 15:0, producer 31:16) and
 //! take only 32-bit writes; the half the manager does not own is read-only, so it is written as 0
-//! (16-bit writes were ignored by the Beelink's host interface, 30.11.2026).
+//! (16-bit writes were ignored by the Beelink's host interface, 30.11.2026). Ring 0 runs in raw
+//! mode ([`RING_RAW`]); without it the host router never answered.
 
 use crate::ctl::{Frame, Pdf};
 use crate::error::{Error, Result};
@@ -206,7 +207,9 @@ impl<M: Dma> Ring<M> {
             // every packet type starts and ends a frame
             r.write32(self.options() + 4, 0xffff_ffff);
         }
-        r.write32(self.options(), RING_ENABLE);
+        // raw mode: frames pass as they are, the type travels in the descriptor (Linux runs ring 0
+        // the same way: options 0xc0000000 on the Beelink, read 30.11.2026)
+        r.write32(self.options(), RING_ENABLE | RING_RAW);
         if !self.tx {
             for _ in 0..self.size - 1 {
                 self.post_rx();

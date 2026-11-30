@@ -329,6 +329,12 @@ fn whole_stack_over_the_host_interface_rings() {
     assert!(f.borrow().requests > 100);
     assert_eq!(c.broken, 0);
     assert_eq!(c.t.pending(), 0);
+    // ring 0 as Linux programs it on the Beelink: enabled, raw, 256-byte receive buffers
+    let regs = &nhi.borrow().regs;
+    assert_eq!(regs[&crate::nhi::TX_OPTIONS_BASE], 0xc000_0000);
+    assert_eq!(regs[&crate::nhi::RX_OPTIONS_BASE], 0xc000_0000);
+    assert_eq!(regs[&(crate::nhi::RX_OPTIONS_BASE + 4)], 0xffff_ffff);
+    assert_eq!(regs[&(crate::nhi::RX_RING_BASE + 12)], 0x0100_0008);
 }
 
 #[test]
