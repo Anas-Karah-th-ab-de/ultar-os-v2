@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use ultar_usb4::chan::Cfg;
 use ultar_usb4::ctl::Space;
 use ultar_usb4::regs::kind;
+use ultar_usb4::report;
 use ultar_usb4::router::Router;
 use ultar_usb4::Route;
 
@@ -137,6 +138,21 @@ fn check_host(r: &mut Report, chan: &mut impl Cfg, pci_device: u16) {
             Ok(s) => kprintln!("USB4TEST: note: port {p} lane {s:?}"),
             Err(e) => r.check(false, "lane state readable", &format!("port {p}: {e}")),
         }
+    }
+    if matches!(pci_device, 0x7ec2 | 0x7ec3) {
+        // the layout read under Ubuntu on the Beelink (docs/integration/usb4.md, section 1)
+        let want = "1:lane,2:lane,3:lane,4:lane,5:dp-in,6:dp-in,7:nhi,8:pcie-down,9:pcie-down,12:usb3-down,13:usb3-down";
+        let have: Vec<String> = host
+            .adapters
+            .iter()
+            .map(|a| format!("{}:{}", a.num, report::kind_name(a.kind)))
+            .collect();
+        let have = have.join(",");
+        r.check(
+            have == want,
+            "adapter layout of the Beelink host router",
+            &have,
+        );
     }
     let count = |k| host.of_kind(k).count();
     kprintln!(

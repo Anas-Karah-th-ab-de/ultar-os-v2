@@ -37,6 +37,20 @@ Router CS 1 `0x1003471b` (upstream 7, highest adapter 13), CS 4 `0x200010ff` (ro
 `0x80000d01` (firmware ready), `0xdc` = 0. IOMMU: `00:0d.0` (Type-C xHCI), `00:0d.2`, `00:0d.3` form one group.
 These values are the simulation's host router (`drivers/kernel/usb4/src/sim/build.rs`).
 
+### Learned on the hardware (.8, NHI group through VFIO, 30.11.2026)
+
+1. The ring index dword (+8: consumer 15:0, producer 31:16) takes only **32-bit writes**; 16-bit writes were
+   ignored (transmit frames never left).
+2. Ring 0 must run in **raw mode** (options `0xc0000000`, as Linux programs it on the same machine); in frame mode
+   the router never answered.
+3. A host router fresh from reset answers **only its router space** until it is configured (topology id valid,
+   router CS 3 bit 31); adapter and path requests are dropped without an answer. So: read the header, configure,
+   then read the adapters (Linux does the same).
+4. After Linux let go, router CS 4 reads `0x2000000a` (manager version 0) - the router starts unconfigured.
+   CAPS `0x0000000c` (12 rings, version 0: no host router reset needed). PCI `0xc8` firmware ready stays set.
+5. Linux on .8 (for comparison, read through `resource0`): ring 0 size 10, receive buffers 256 bytes, interrupts
+   for transmit/receive ring 0 (`0x38200` = `0x1001`), DMA misc `0xff000816`.
+
 ## 2. Code
 
 * `drivers/kernel/usb4` (no_std, no `unsafe`, 22 host tests): `crc` (CRC32C), `ctl`/`ctl_codec` (packets),
