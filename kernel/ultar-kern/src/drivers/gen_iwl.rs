@@ -46,6 +46,8 @@ struct Found {
     rf_id: u32,
     gp_cntrl: u32,
     if_config: u32,
+    bar: u64,
+    boot: Option<String>,
 }
 
 static FOUND: Mutex<Vec<Found>> = Mutex::new(Vec::new());
@@ -77,6 +79,8 @@ impl Driver for Drv {
             rf_id: r(CSR_HW_RF_ID),
             gp_cntrl: r(CSR_GP_CNTRL),
             if_config: r(CSR_HW_IF_CONFIG),
+            bar: bar.addr,
+            boot: None,
         };
         crate::kprintln!(
             "[wlan] {} {name}: HW_REV {:#010x} RF_ID {:#010x} GP_CNTRL {:#010x}",
@@ -119,10 +123,31 @@ pub fn text() -> String {
                 t += &crate::drivers::iwl_fw::describe(&data);
             }
         }
+        if let Some(b) = &f.boot {
+            t += b;
+        }
         let pnvm = list_firmware(f.prefix, ".pnvm");
         t += &format!("pnvm {}\n", if pnvm.is_empty() { String::from("none") } else { pnvm.join(" ") });
     }
     t
+}
+
+/// Nach dem Einhängen der Dateisysteme: Stufe W1b (Firmware laden, ALIVE) – nur wenn
+/// `/data/ultar/entwickler/wlan-start` besteht (Entwickler-Prüfung am Gerät).
+pub fn after_mount() {
+    if crate::fs::stat("/data/ultar/entwickler/wlan-start").is_none() {
+        return;
+    }
+    let mut found = FOUND.lock();
+    for f in found.iter_mut() {
+        let Some((path, data)) = firmware(f.prefix) else { continue };
+        crate::kprintln!("[wlan] {}: W1b with {path}", f.pci);
+        let r = crate::drivers::iwl_boot::start(f.bar, &data);
+        for l in r.lines() {
+            crate::kprintln!("[wlan] {l}");
+        }
+        f.boot = Some(r);
+    }
 }
 
 /// Namen unter `/lib/firmware`, die mit `prefix` beginnen und auf `suffix` enden.
@@ -137,7 +162,10 @@ fn list_firmware(prefix: &str, suffix: &str) -> Vec<String> {
 
 /// Die neueste passende `.ucode` (höchste API-Nummer im Namen) und ihr Inhalt.
 fn firmware(prefix: &str) -> Option<(String, alloc::sync::Arc<Vec<u8>>)> {
-    let api = |n: &String| n.rsplit('-').next().and_then(|x| x.trim_end_matches(".ucode").parse::<u32>().ok()).unwrap_or(0);
+    let api = |n: &String| {
+        let v = n.rsplit('-').next().unwrap_or("").trim_end_matches(".ucode");
+        v.strip_prefix('c').and_then(|x| x.parse::<u32>().ok()).map(|x| x + 1000).or_else(|| v.parse().ok()).unwrap_or(0)
+    };
     let best = list_firmware(prefix, ".ucode").into_iter().max_by_key(api)?;
     let path = format!("/lib/firmware/{best}");
     crate::fs::read_all(&path).map(|d| (path, d))

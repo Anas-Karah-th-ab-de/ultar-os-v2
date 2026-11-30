@@ -19,6 +19,7 @@ pub mod gen_sdhci;
 pub mod gen_bochs_vga;
 pub mod gen_hda;
 pub mod gen_iwl;
+pub mod iwl_boot;
 pub mod iwl_fw;
 pub mod gen_intel_eth;
 pub mod gen_ixgbe;

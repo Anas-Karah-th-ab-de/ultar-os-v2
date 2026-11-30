@@ -236,6 +236,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     startseite::startbild(80, "p_disk");
     rawpart::scan();
     fs::mount();
+    drivers::gen_iwl::after_mount();
     kernspeed::mark("dateisysteme");
     perm::standard_dirs();
     sprache::laden();
