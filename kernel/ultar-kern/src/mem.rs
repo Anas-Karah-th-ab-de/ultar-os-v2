@@ -22,15 +22,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 /// Size of a page frame.
 pub const PAGE: u64 = 4096;
-static BUDDY: spin::Mutex<Buddy> = spin::Mutex::new(Buddy {
-    head: [[0; MAX_ORDER + 1]; 2],
-    meta: core::ptr::null_mut(),
-    base: 0,
-    pages: 0,
-    free: 0,
-    cache: [0; CACHE],
-    cached: 0,
-});
+static BUDDY: spin::Mutex<Buddy> = spin::Mutex::new(Buddy { head: [[0; MAX_ORDER + 1]; 2], meta: core::ptr::null_mut(), base: 0, pages: 0, free: 0, cache: [0; CACHE], cached: 0 });
 static TOTAL: AtomicU64 = AtomicU64::new(0);
 static REGIONS: AtomicU64 = AtomicU64::new(0);
 static RESERVE: AtomicU64 = AtomicU64::new(0);
@@ -40,11 +32,7 @@ static META: [AtomicU64; 3] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::
 
 /// Highest address of the working memory according to the firmware map.
 pub fn top(boot: &Boot) -> u64 {
-    boot.regions()
-        .filter(|d| matches!(d.typ, 1..=7 | 9 | 10))
-        .map(|d| d.phys + d.pages * PAGE)
-        .max()
-        .unwrap_or(1 << 32)
+    boot.regions().filter(|d| matches!(d.typ, 1..=7 | 9 | 10)).map(|d| d.phys + d.pages * PAGE).max().unwrap_or(1 << 32)
 }
 
 const MAXR: usize = 256;
@@ -54,10 +42,7 @@ const MAXR: usize = 256;
 fn window_free(boot: &Boot) -> bool {
     let (w0, w1) = (crate::paging::WIN_LOW, crate::paging::WIN_END);
     let fb_in = crate::paging::fb_in_win_window();
-    !fb_in
-        && boot
-            .regions()
-            .all(|d| d.phys + d.pages * PAGE <= w0 || d.phys >= w1 || crate::efi::usable(d.typ))
+    !fb_in && boot.regions().all(|d| d.phys + d.pages * PAGE <= w0 || d.phys >= w1 || crate::efi::usable(d.typ))
 }
 
 /// Usable regions of the firmware map as `(start, end)`, without the firmware stack we still run on
@@ -66,10 +51,7 @@ fn window_free(boot: &Boot) -> bool {
 unsafe fn usable_regions(boot: &Boot, out: &mut [(u64, u64); MAXR]) -> usize {
     let rsp: u64;
     core::arch::asm!("mov {}, rsp", out(reg) rsp);
-    let (s0, s1) = (
-        (rsp & !0x1f_ffff).saturating_sub(0x20_0000),
-        (rsp | 0x1f_ffff) + 1,
-    );
+    let (s0, s1) = ((rsp & !0x1f_ffff).saturating_sub(0x20_0000), (rsp | 0x1f_ffff) + 1);
     let low = crate::paging::USER_LOW_END;
     let mut n = 0;
     let (w0, w1) = (crate::paging::WIN_LOW, crate::paging::WIN_END);
@@ -116,20 +98,13 @@ pub unsafe fn init(boot: &Boot) {
     let mut regions = [(0u64, 0u64); MAXR];
     let n = usable_regions(boot, &mut regions);
     let regions = &mut regions[..n];
-    let (Some(lo), Some(hi)) = (
-        regions.iter().map(|r| r.0).min(),
-        regions.iter().map(|r| r.1).max(),
-    ) else {
-        return;
-    };
+    let (Some(lo), Some(hi)) = (regions.iter().map(|r| r.0).min(), regions.iter().map(|r| r.1).max()) else { return };
     let pages = (hi - lo) / PAGE;
     let meta_bytes = (pages * core::mem::size_of::<Meta>() as u64 + PAGE - 1) & !(PAGE - 1);
     let sum: u64 = regions.iter().map(|r| r.1 - r.0).sum();
     let emergency = (sum / 256).clamp(1 << 20, 8 << 20) & !(PAGE - 1);
     // records and emergency heap come out of the largest region
-    let Some(best) = regions.iter_mut().max_by_key(|r| r.1 - r.0) else {
-        return;
-    };
+    let Some(best) = regions.iter_mut().max_by_key(|r| r.1 - r.0) else { return };
     if best.1 - best.0 < meta_bytes + emergency + (4 << 20) {
         return;
     }
@@ -151,10 +126,7 @@ pub unsafe fn init(boot: &Boot) {
     FREE_PAGES.store(b.free, Ordering::Relaxed);
     TOTAL.store(total, Ordering::Relaxed);
     REGIONS.store(n as u64, Ordering::Relaxed);
-    RESERVE.store(
-        (total / 64).clamp(4 << 20, 64 << 20).min(total / 4),
-        Ordering::Relaxed,
-    );
+    RESERVE.store((total / 64).clamp(4 << 20, 64 << 20).min(total / 4), Ordering::Relaxed);
     drop(b);
     groups::init(total);
 }
@@ -182,9 +154,7 @@ pub fn free_bytes() -> u64 {
 /// `n` contiguous zeroed pages for a driver (DMA: physical address = pointer), preferably below
 /// 4 GiB. Forced, charged to the kernel, never given back.
 pub fn alloc_pages(n: usize) -> Option<u64> {
-    let a = BUDDY
-        .lock()
-        .take(n as u64, 0, true, ST_USED, groups::ROOT)?;
+    let a = BUDDY.lock().take(n as u64, 0, true, ST_USED, groups::ROOT)?;
     groups::charge_forced(groups::ROOT, n as u64 * PAGE);
     // SAFETY: the pages were just taken from the allocator and are identity-mapped.
     unsafe { core::ptr::write_bytes(a as *mut u8, 0, n * PAGE as usize) };
@@ -253,13 +223,7 @@ pub(crate) fn free_run(addr: u64, pages: u64) {
 /// A chunk for the small-object heap: `pages` pages marked with the chunk slot. Not charged (the
 /// objects inside are). `keep_reserve`: do not go below the kernel reserve.
 pub(crate) fn alloc_chunk(pages: u64, slot: u16, keep_reserve: bool) -> Option<u64> {
-    BUDDY.lock().take(
-        pages,
-        if keep_reserve { reserve_pages() } else { 0 },
-        false,
-        ST_HEAP,
-        slot,
-    )
+    BUDDY.lock().take(pages, if keep_reserve { reserve_pages() } else { 0 }, false, ST_HEAP, slot)
 }
 
 /// Give a heap chunk back.
@@ -272,13 +236,7 @@ pub(crate) fn free_chunk(addr: u64, pages: u64) {
 /// Pages for a slab of small objects, every page marked with the size class. Not charged (the
 /// objects inside are).
 pub(crate) fn alloc_slab(pages: u64, class: u16, keep_reserve: bool) -> Option<u64> {
-    BUDDY.lock().take(
-        pages,
-        if keep_reserve { reserve_pages() } else { 0 },
-        false,
-        ST_SLAB,
-        class,
-    )
+    BUDDY.lock().take(pages, if keep_reserve { reserve_pages() } else { 0 }, false, ST_SLAB, class)
 }
 
 /// Give a slab back.
@@ -300,16 +258,10 @@ pub(crate) enum HeapPage {
 /// For the report of damaged memory: the page records around `addr` (state, order, owner of the
 /// page before, the page itself and the two after it), read without the allocator's lock.
 pub(crate) fn page_records(addr: u64) -> [(u8, u8, u16); 4] {
-    let (meta, base, pages) = (
-        META[0].load(Ordering::Relaxed) as *const Meta,
-        META[1].load(Ordering::Relaxed),
-        META[2].load(Ordering::Relaxed),
-    );
+    let (meta, base, pages) = (META[0].load(Ordering::Relaxed) as *const Meta, META[1].load(Ordering::Relaxed), META[2].load(Ordering::Relaxed));
     let mut out = [(0xff, 0, 0); 4];
     for (i, o) in out.iter_mut().enumerate() {
-        let a = (addr & !(PAGE - 1))
-            .wrapping_add(i as u64 * PAGE)
-            .wrapping_sub(PAGE);
+        let a = (addr & !(PAGE - 1)).wrapping_add(i as u64 * PAGE).wrapping_sub(PAGE);
         if !meta.is_null() && a >= base && (a - base) / PAGE < pages {
             // SAFETY: the index was checked against the array's size; a racing change only makes the report stale.
             let m = unsafe { meta.add(((a - base) / PAGE) as usize).read() };
@@ -322,11 +274,7 @@ pub(crate) fn page_records(addr: u64) -> [(u8, u8, u16); 4] {
 /// Whether `addr` lies in a heap chunk or a slab. Read without the allocator's lock: the record of
 /// a page cannot change while an object in it is alive, and the caller holds such an object.
 pub(crate) fn heap_page(addr: u64) -> Option<HeapPage> {
-    let (meta, base, pages) = (
-        META[0].load(Ordering::Relaxed) as *const Meta,
-        META[1].load(Ordering::Relaxed),
-        META[2].load(Ordering::Relaxed),
-    );
+    let (meta, base, pages) = (META[0].load(Ordering::Relaxed) as *const Meta, META[1].load(Ordering::Relaxed), META[2].load(Ordering::Relaxed));
     if meta.is_null() || addr < base || (addr - base) / PAGE >= pages {
         return None;
     }

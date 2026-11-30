@@ -1,10 +1,7 @@
 //! Ranges of an address space: what lies where (`/proc/<pid>/maps`, free for an address wish), the
 //! unmapping of large ranges and the faults of the low windows over the kernel's 2-MiB pages.
 
-use super::{
-    low_window, nx, tab, AddrSpace, ADDR, HUGE, OWN, P, U, USER_HIGH, USER_LOW, USER_LOW_END,
-    USER_TOP, W, WIN_END, WIN_LOW,
-};
+use super::{low_window, nx, tab, AddrSpace, ADDR, HUGE, OWN, P, U, USER_HIGH, USER_LOW, USER_LOW_END, USER_TOP, W, WIN_END, WIN_LOW};
 
 impl AddrSpace {
     /// A user access at `va` in a low window met a 2-MiB kernel page of the shared tables (present,
@@ -39,25 +36,11 @@ impl AddrSpace {
     /// image, heap, stack). Neighbours with the same rights are joined.
     pub fn ranges(&self) -> alloc::vec::Vec<(u64, u64, bool, bool, bool)> {
         use alloc::vec::Vec;
-        let mut prim: Vec<(u64, u64, bool, bool, bool)> = self
-            .lazy
-            .lock()
-            .iter()
-            .map(|r| (r.0, r.1, r.2, r.3, false))
-            .collect();
-        prim.extend(
-            self.shared
-                .lock()
-                .iter()
-                .map(|r| (r.0, r.1, true, false, true)),
-        );
+        let mut prim: Vec<(u64, u64, bool, bool, bool)> = self.lazy.lock().iter().map(|r| (r.0, r.1, r.2, r.3, false)).collect();
+        prim.extend(self.shared.lock().iter().map(|r| (r.0, r.1, true, false, true)));
         prim.sort_by_key(|r| r.0);
         let mut runs: Vec<(u64, u64, bool, bool)> = Vec::new();
-        for (lo, hi) in [
-            (USER_LOW, USER_LOW_END),
-            (WIN_LOW, WIN_END),
-            (USER_HIGH, USER_TOP),
-        ] {
+        for (lo, hi) in [(USER_LOW, USER_LOW_END), (WIN_LOW, WIN_END), (USER_HIGH, USER_TOP)] {
             self.page_runs(lo, hi, &mut runs);
         }
         let mut out = prim.clone();
@@ -89,12 +72,7 @@ impl AddrSpace {
         merged
     }
     /// Runs of own, mapped user pages in `[va, end)`: (start, end, writable, executable).
-    pub(super) fn page_runs(
-        &self,
-        va: u64,
-        end: u64,
-        out: &mut alloc::vec::Vec<(u64, u64, bool, bool)>,
-    ) {
+    pub(super) fn page_runs(&self, va: u64, end: u64, out: &mut alloc::vec::Vec<(u64, u64, bool, bool)>) {
         let mut a = va;
         'outer: while a < end {
             let mut t = self.pml4;

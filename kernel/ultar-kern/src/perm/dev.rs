@@ -16,17 +16,12 @@ pub fn dev_node(path: &str) -> bool {
 
 /// A raw device: the framebuffer, the input event nodes and the raw A/B partitions.
 pub(super) fn raw_device(path: &str) -> bool {
-    path == "/dev/fb0"
-        || path == "/dev/fb1"
-        || path.starts_with("/dev/input/event")
-        || path.starts_with("/dev/ultar/")
+    path == "/dev/fb0" || path == "/dev/fb1" || path.starts_with("/dev/input/event") || path.starts_with("/dev/ultar/")
 }
 
 /// `st_rdev` of a device node (Linux numbers), 0 for anything else.
 pub fn rdev(path: &str) -> u64 {
-    let Some(d) = path.strip_prefix("/dev/") else {
-        return 0;
-    };
+    let Some(d) = path.strip_prefix("/dev/") else { return 0 };
     if let Some(n) = d.strip_prefix("input/").and_then(crate::input::parse) {
         return crate::input::rdev(n);
     }
@@ -41,10 +36,7 @@ pub fn rdev(path: &str) -> u64 {
         "tty" => 5 << 8,
         "console" => 5 << 8 | 1,
         "ptmx" => 5 << 8 | 2,
-        d if d.starts_with("pts/") => d[4..]
-            .parse::<u64>()
-            .map(|n| 136 << 8 | (n & 0xff))
-            .unwrap_or(0),
+        d if d.starts_with("pts/") => d[4..].parse::<u64>().map(|n| 136 << 8 | (n & 0xff)).unwrap_or(0),
         "fb0" => 29 << 8,
         "fb1" => 29 << 8 | 1,
         _ => 0,
@@ -56,11 +48,7 @@ pub(super) fn dev_gate(path: &str, want: u32) -> Result<(), i64> {
     // the service nodes: their own right and nothing else (svcdev)
     if let Some(right) = crate::svcdev::right_for(path) {
         let rights = with(|p| p.g.iso.rights).unwrap_or(Rights::ALL);
-        return if rights.has(right) {
-            Ok(())
-        } else {
-            Err(-EACCES)
-        };
+        return if rights.has(right) { Ok(()) } else { Err(-EACCES) };
     }
     // a terminal's slave: it checks its owner itself when it opens (pty.rs), root included
     if path.starts_with("/dev/pts/") {
@@ -73,11 +61,7 @@ pub(super) fn dev_gate(path: &str, want: u32) -> Result<(), i64> {
     }
     let a = of(path).ok_or(-ENOENT)?;
     // the owner root grants nothing by itself: group and other bits decide
-    let a = if a.uid == 0 {
-        Attr { uid: u32::MAX, ..a }
-    } else {
-        a
-    };
+    let a = if a.uid == 0 { Attr { uid: u32::MAX, ..a } } else { a };
     if allows(&a, &cred, want) {
         Ok(())
     } else {

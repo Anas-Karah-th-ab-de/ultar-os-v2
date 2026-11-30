@@ -95,16 +95,12 @@ impl Buddy {
         let [next, prev] = unsafe { (addr as *const [u64; 2]).read() };
         // a free page's links were overwritten: someone wrote into a page after giving it back –
         // tell what the page holds now and stop (going on would hand out memory that is in use)
-        let fine = |b: &mut Buddy, a: u64| {
-            a == 0 || (a & (PAGE - 1) == 0 && matches!(b.meta(a), Some(m) if m.state == ST_FREE))
-        };
+        let fine = |b: &mut Buddy, a: u64| a == 0 || (a & (PAGE - 1) == 0 && matches!(b.meta(a), Some(m) if m.state == ST_FREE));
         if !fine(self, next) || !fine(self, prev) {
             // SAFETY: `addr` is an identity-mapped page of the allocator; 32 words lie inside it.
             let words = unsafe { core::slice::from_raw_parts(addr as *const u64, 32) };
             DAMAGED.store(addr, core::sync::atomic::Ordering::Relaxed);
-            crate::stop(format_args!(
-                "free page damaged: page {addr:#x} order {order} holds {words:x?}"
-            ));
+            crate::stop(format_args!("free page damaged: page {addr:#x} order {order} holds {words:x?}"));
         }
         // SAFETY: the neighbours are list members, i.e. free pages owned by the allocator.
         unsafe {
@@ -127,8 +123,7 @@ impl Buddy {
         self.free += 1 << order;
         while order < MAX_ORDER {
             let buddy = addr ^ (PAGE << order);
-            let mergeable = zone(buddy) == zone(addr)
-                && matches!(self.meta(buddy), Some(m) if m.state == ST_FREE && m.order as usize == order);
+            let mergeable = zone(buddy) == zone(addr) && matches!(self.meta(buddy), Some(m) if m.state == ST_FREE && m.order as usize == order);
             if !mergeable {
                 break;
             }
@@ -183,14 +178,7 @@ impl Buddy {
     }
 
     /// `pages` contiguous pages; fails if fewer than `keep` pages would stay free.
-    pub(crate) fn take(
-        &mut self,
-        pages: u64,
-        keep: u64,
-        low_first: bool,
-        state: u8,
-        owner: u16,
-    ) -> Option<u64> {
+    pub(crate) fn take(&mut self, pages: u64, keep: u64, low_first: bool, state: u8, owner: u16) -> Option<u64> {
         if pages == 0 || self.free < pages + keep {
             return None;
         }
@@ -213,11 +201,7 @@ impl Buddy {
             };
             if let Some(addr) = addr {
                 if let Some(m) = self.meta(addr) {
-                    *m = Meta {
-                        state,
-                        order: 0,
-                        owner,
-                    };
+                    *m = Meta { state, order: 0, owner };
                 }
                 FREE_PAGES.store(self.free, Ordering::Relaxed);
                 return Some(addr);
@@ -239,11 +223,7 @@ impl Buddy {
         let all = state != ST_USED;
         for i in 0..if all { pages } else { 1 } {
             if let Some(m) = self.meta(addr + i * PAGE) {
-                *m = Meta {
-                    state,
-                    order: 0,
-                    owner,
-                };
+                *m = Meta { state, order: 0, owner };
             }
         }
         FREE_PAGES.store(self.free, Ordering::Relaxed);

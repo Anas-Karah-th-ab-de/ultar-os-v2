@@ -22,24 +22,11 @@ fn render_device() -> Option<String> {
     if !crate::svcdev::dri::present() {
         return None;
     }
-    DEVICES
-        .lock()
-        .iter()
-        .find(|b| b.dev.vendor == VENDOR_INTEL && b.dev.class == PCI_CLASS_DISPLAY)
-        .map(|b| super::pci_name(&b.dev))
+    DEVICES.lock().iter().find(|b| b.dev.vendor == VENDOR_INTEL && b.dev.class == PCI_CLASS_DISPLAY).map(|b| super::pci_name(&b.dev))
 }
 
 fn dir(names: &[&str], dirs: bool) -> Option<Node> {
-    Some(Node::Dir(
-        names
-            .iter()
-            .map(|n| DirEnt {
-                name: String::from(*n),
-                dir: dirs,
-                size: 0,
-            })
-            .collect(),
-    ))
+    Some(Node::Dir(names.iter().map(|n| DirEnt { name: String::from(*n), dir: dirs, size: 0 }).collect()))
 }
 
 /// Node at `/sys/dev/<rest>`.
@@ -54,22 +41,11 @@ pub fn open(rest: &[&str]) -> Option<Node> {
             let pci = render_device()?;
             match tail {
                 [] => Some(Node::Dir(alloc::vec![
-                    DirEnt {
-                        name: String::from("device"),
-                        dir: true,
-                        size: 0
-                    },
-                    DirEnt {
-                        name: String::from("uevent"),
-                        dir: false,
-                        size: 0
-                    },
+                    DirEnt { name: String::from("device"), dir: true, size: 0 },
+                    DirEnt { name: String::from("uevent"), dir: false, size: 0 },
                 ])),
                 ["uevent"] => {
-                    let text = format!(
-                        "MAJOR=226\nMINOR=128\nDEVNAME={}\nDEVTYPE=drm_minor\n",
-                        crate::svcdev::dri::NODE
-                    );
+                    let text = format!("MAJOR=226\nMINOR=128\nDEVNAME={}\nDEVTYPE=drm_minor\n", crate::svcdev::dri::NODE);
                     Some(Node::File(Arc::new(text.into_bytes())))
                 }
                 // the device's graphics nodes by name, as the DRM class lists them
@@ -87,12 +63,8 @@ pub fn open(rest: &[&str]) -> Option<Node> {
 pub fn link(rest: &str) -> Option<String> {
     let p: Vec<&str> = rest.split('/').collect();
     match p.as_slice() {
-        ["char", id, "device", "subsystem"] if *id == RENDER && render_device().is_some() => {
-            Some(String::from("../../../bus/pci"))
-        }
-        ["char", id, "subsystem"] if *id == RENDER && render_device().is_some() => {
-            Some(String::from("../../../class/drm"))
-        }
+        ["char", id, "device", "subsystem"] if *id == RENDER && render_device().is_some() => Some(String::from("../../../bus/pci")),
+        ["char", id, "subsystem"] if *id == RENDER && render_device().is_some() => Some(String::from("../../../class/drm")),
         _ => None,
     }
 }

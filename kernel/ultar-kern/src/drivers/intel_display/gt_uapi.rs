@@ -27,8 +27,7 @@ fn reference_clock(dev: &mut Device) -> Result<Option<u32>, String> {
         return Ok(engines::reference_clock(&mut dev.mmio));
     }
     let mut fwk = Forcewake::new(0);
-    fwk.get(&mut dev.mmio, Domain::Gt)
-        .map_err(|e| format!("GT forcewake: {e}"))?;
+    fwk.get(&mut dev.mmio, Domain::Gt).map_err(|e| format!("GT forcewake: {e}"))?;
     let clock = engines::reference_clock(&mut dev.mmio);
     if let Err(e) = fwk.put(&mut dev.mmio, Domain::Gt) {
         crate::kprintln!("[intel-gt] GT forcewake release: {e}");

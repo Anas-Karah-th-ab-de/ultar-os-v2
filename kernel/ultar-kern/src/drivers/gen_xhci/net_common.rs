@@ -56,11 +56,7 @@ impl InEp {
             *b = p;
             n += 1;
         }
-        Some(InEp {
-            dci,
-            bufs,
-            trb: [0; TDS],
-        })
+        Some(InEp { dci, bufs, trb: [0; TDS] })
     }
 
     /// Übertragung `i` einreihen und als NORMAL-TRB mit ISP|IOC armeren.

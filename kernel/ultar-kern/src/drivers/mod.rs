@@ -4,10 +4,10 @@ pub mod bruecke;
 pub mod intel_display;
 pub mod intel_npu;
 pub mod nvidia;
-pub mod nvidia_display;
 pub mod nvme;
 pub mod ps2kbd;
 pub mod ps2maus;
+pub mod nvidia_display;
 pub mod virtio;
 pub mod virtio_blk;
 pub mod virtio_net;
@@ -15,16 +15,16 @@ pub mod virtio_rng;
 pub mod vmxnet3;
 // WERKSTATT-MODULE-BEGINN
 pub mod gen_ahci;
+pub mod gen_sdhci;
 pub mod gen_bochs_vga;
 pub mod gen_hda;
-pub mod gen_intel_eth;
 pub mod gen_iwl;
-pub mod gen_ixgbe;
-pub mod gen_sdhci;
-pub mod gen_smbus;
-pub mod gen_xhci;
 pub mod iwl_boot;
 pub mod iwl_fw;
+pub mod gen_intel_eth;
+pub mod gen_ixgbe;
+pub mod gen_smbus;
+pub mod gen_xhci;
 // WERKSTATT-MODULE-ENDE
 
 use crate::driver::Driver;

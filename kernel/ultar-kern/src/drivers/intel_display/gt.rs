@@ -179,10 +179,7 @@ pub(super) fn buffer(dev: &mut Device, bufs: &mut Vec<GgttBuf>, bytes: u64) -> R
 }
 
 /// Asks the running GuC for the hardware config table and checks its structure.
-pub(super) fn hwconfig_table(
-    dev: &mut Device,
-    bufs: &mut Vec<GgttBuf>,
-) -> Result<(u32, usize), String> {
+pub(super) fn hwconfig_table(dev: &mut Device, bufs: &mut Vec<GgttBuf>) -> Result<(u32, usize), String> {
     let size = hxg::get_hwconfig(&mut dev.mmio, 0, 0).map_err(|e| format!("{e}"))?;
     if size == 0 || size > 1 << 20 {
         return Err(format!("implausible table size {size}"));

@@ -40,10 +40,7 @@ impl OpenFile {
     /// one, else `stored` (the bytes on the file system). `None`: no memory for the table.
     pub fn open(path: &str, stored: Arc<Vec<u8>>) -> Option<Arc<OpenFile>> {
         let content = shared(path, stored)?;
-        Some(Arc::new(OpenFile {
-            content,
-            pos: AtomicU64::new(0),
-        }))
+        Some(Arc::new(OpenFile { content, pos: AtomicU64::new(0) }))
     }
 
     /// A description of `path` that empties the file (`O_TRUNC`, `O_CREAT` of a new file): the
@@ -120,20 +117,10 @@ impl OpenFile {
 fn shared(path: &str, stored: Arc<Vec<u8>>) -> Option<Arc<Mutex<Content>>> {
     let mut open = OPEN.lock();
     open.retain(|(_, w)| w.strong_count() > 0);
-    if let Some(c) = open
-        .iter()
-        .find(|(p, _)| p == path)
-        .and_then(|(_, w)| w.upgrade())
-    {
+    if let Some(c) = open.iter().find(|(p, _)| p == path).and_then(|(_, w)| w.upgrade()) {
         return Some(c);
     }
-    let content = crate::heap::kernel(|| {
-        Arc::new(Mutex::new(Content {
-            data: stored,
-            dirty: false,
-            path: Some(String::from(path)),
-        }))
-    });
+    let content = crate::heap::kernel(|| Arc::new(Mutex::new(Content { data: stored, dirty: false, path: Some(String::from(path)) })));
     if !crate::mem::try_reserve(&mut open, 1) {
         return None;
     }

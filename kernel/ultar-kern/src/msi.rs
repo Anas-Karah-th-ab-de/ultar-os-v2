@@ -125,11 +125,7 @@ pub struct MsixEntry {
 /// (Vektor) und hebt die Maske auf; danach wird MSI-X am Gerät eingeschaltet und die Funktionsmaske
 /// gelöscht. Nötig für mehrere Warteschlangen (NVMe, 10G). Die Tabelle liegt in einem BAR des
 /// Geräts; dieser wird identisch und ungepuffert abgebildet (wie die übrigen Geräteregister).
-pub fn program_msix(
-    dev: &PciDev,
-    entries: &[MsixEntry],
-    dest_apic: u32,
-) -> Result<(), &'static str> {
+pub fn program_msix(dev: &PciDev, entries: &[MsixEntry], dest_apic: u32) -> Result<(), &'static str> {
     let cap = cap_offset(dev, PCI_CAP_MSIX).ok_or("no MSI-X capability")?;
     let control = (dev.r32(cap) >> 16) as u16;
     let table_size = (control & 0x7ff) + 1;
@@ -137,11 +133,7 @@ pub fn program_msix(
     let tbl = dev.r32(cap + 4);
     let bir = (tbl & 0x7) as usize;
     let tbl_off = (tbl & !0x7) as u64;
-    let bar = dev
-        .bars
-        .get(bir)
-        .and_then(|b| b.as_ref())
-        .ok_or("MSI-X BAR missing")?;
+    let bar = dev.bars.get(bir).and_then(|b| b.as_ref()).ok_or("MSI-X BAR missing")?;
     if bar.io {
         return Err("MSI-X BAR is an I/O window");
     }
@@ -150,11 +142,7 @@ pub fn program_msix(
         return Err("MSI-X table outside the BAR");
     }
     // Den Tabellenbereich erreichbar machen (ungepuffert über die MTRRs des MMIO-Lochs).
-    crate::paging::map_identity(
-        tbl_base & !0xfff,
-        (tbl_base + bar.size - tbl_off + 0xfff) & !0xfff,
-        true,
-    );
+    crate::paging::map_identity(tbl_base & !0xfff, (tbl_base + bar.size - tbl_off + 0xfff) & !0xfff, true);
     for e in entries {
         if e.index >= table_size {
             return Err("MSI-X entry outside the table");

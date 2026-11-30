@@ -73,35 +73,14 @@ impl Ext4 {
         }
         let bs = 1024u64 << le32(&sb, 24);
         let incompat = le32(&sb, 96);
-        let dsize = if incompat & 0x80 != 0 {
-            le16(&sb, 254).max(32)
-        } else {
-            32
-        };
+        let dsize = if incompat & 0x80 != 0 { le16(&sb, 254).max(32) } else { 32 };
         let first = le32(&sb, 20);
-        let isize = if le32(&sb, 76) >= 1 {
-            le16(&sb, 88)
-        } else {
-            128
-        };
-        Some(Ext4 {
-            disk,
-            part,
-            bs,
-            ipg: le32(&sb, 40),
-            isize,
-            dsize,
-            gdt: first + 1,
-            gd_cache: spin::Mutex::new(Vec::new()),
-        })
+        let isize = if le32(&sb, 76) >= 1 { le16(&sb, 88) } else { 128 };
+        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, gdt: first + 1, gd_cache: spin::Mutex::new(Vec::new()) })
     }
 
     fn read_blocks(&self, b: u64, n: u64) -> Option<Vec<u8>> {
-        rd(
-            self.disk,
-            self.part + b * self.bs / 512,
-            (n * self.bs) as usize,
-        )
+        rd(self.disk, self.part + b * self.bs / 512, (n * self.bs) as usize)
     }
 
     /// A group descriptor block, from the cache when it was read before.
@@ -140,26 +119,14 @@ impl Ext4 {
     pub fn layout(&self, path: &str, min: u64) -> Option<Layout> {
         let (_, ino) = self.lookup(path)?;
         let regular = ino.mode & 0xf000 == 0x8000;
-        if !regular
-            || ino.size < min
-            || self.bs != 4096
-            || ino.flags & 0x80000 == 0
-            || ino.flags & 0x1000_0000 != 0
-        {
+        if !regular || ino.size < min || self.bs != 4096 || ino.flags & 0x80000 == 0 || ino.flags & 0x1000_0000 != 0 {
             return None;
         }
         let mut found = Vec::new();
         self.extents(&ino.block, &mut found, 0);
-        let mut runs: Vec<(u64, u64, u64)> = found
-            .into_iter()
-            .filter(|e| !e.3)
-            .map(|e| (e.0, e.1, e.2))
-            .collect();
+        let mut runs: Vec<(u64, u64, u64)> = found.into_iter().filter(|e| !e.3).map(|e| (e.0, e.1, e.2)).collect();
         runs.sort_unstable();
-        Some(Layout {
-            size: ino.size,
-            runs,
-        })
+        Some(Layout { size: ino.size, runs })
     }
 
     pub fn inode(&self, ino: u64) -> Option<Inode> {
@@ -177,19 +144,8 @@ impl Ext4 {
         let i = &b[(ioff % self.bs) as usize..];
         let mut block = [0u8; 60];
         block.copy_from_slice(&i[40..100]);
-        let (uid, gid) = (
-            (le16(i, 2) | le16(i, 0x78) << 16) as u32,
-            (le16(i, 24) | le16(i, 0x7A) << 16) as u32,
-        );
-        Some(Inode {
-            mode: le16(i, 0) as u16,
-            size: le32(i, 4) | le32(i, 108) << 32,
-            flags: le32(i, 32) as u32,
-            block,
-            mtime: le32(i, 16) as u32,
-            uid,
-            gid,
-        })
+        let (uid, gid) = ((le16(i, 2) | le16(i, 0x78) << 16) as u32, (le16(i, 24) | le16(i, 0x7A) << 16) as u32);
+        Some(Inode { mode: le16(i, 0) as u16, size: le32(i, 4) | le32(i, 108) << 32, flags: le32(i, 32) as u32, block, mtime: le32(i, 16) as u32, uid, gid })
     }
 
     /// (logischer Block, physischer Block, Anzahl, nicht initialisiert)
@@ -217,22 +173,13 @@ impl Ext4 {
         }
     }
 
-    fn indirect(
-        &self,
-        blk: u64,
-        level: u32,
-        logical: &mut u64,
-        max: u64,
-        out: &mut Vec<(u64, u64, u64, bool)>,
-    ) {
+    fn indirect(&self, blk: u64, level: u32, logical: &mut u64, max: u64, out: &mut Vec<(u64, u64, u64, bool)>) {
         let per = self.bs / 4;
         if blk == 0 {
             *logical += per.pow(level);
             return;
         }
-        let Some(b) = self.read_blocks(blk, 1) else {
-            return;
-        };
+        let Some(b) = self.read_blocks(blk, 1) else { return };
         for k in 0..per as usize {
             if *logical >= max {
                 return;
@@ -253,9 +200,7 @@ impl Ext4 {
     pub fn read(&self, ino: &Inode, limit: u64) -> Vec<u8> {
         let size = ino.size.min(limit) as usize;
         // the whole file is read into memory: without memory for it the file reads as empty
-        let Some(mut out) = crate::mem::try_vec(size) else {
-            return Vec::new();
-        };
+        let Some(mut out) = crate::mem::try_vec(size) else { return Vec::new() };
         if ino.flags & 0x1000_0000 != 0 {
             let n = size.min(60);
             out[..n].copy_from_slice(&ino.block[..n]);
@@ -327,11 +272,7 @@ impl Ext4 {
     }
 
     fn link_target(&self, ino: &Inode) -> String {
-        let d = if ino.size < 60 && ino.flags & 0x80000 == 0 {
-            ino.block[..ino.size as usize].to_vec()
-        } else {
-            self.read(ino, 4096)
-        };
+        let d = if ino.size < 60 && ino.flags & 0x80000 == 0 { ino.block[..ino.size as usize].to_vec() } else { self.read(ino, 4096) };
         String::from_utf8_lossy(&d).into_owned()
     }
 
@@ -357,11 +298,7 @@ impl Ext4 {
 
     /// Pfad (relativ zur Wurzel dieses Dateisystems) auflösen, Verknüpfungen folgen
     pub fn lookup(&self, path: &str) -> Option<(u64, Inode)> {
-        let mut comps: Vec<String> = path
-            .split('/')
-            .filter(|s| !s.is_empty())
-            .map(String::from)
-            .collect();
+        let mut comps: Vec<String> = path.split('/').filter(|s| !s.is_empty()).map(String::from).collect();
         comps.reverse();
         let mut stack: Vec<u64> = vec![2];
         let mut cur = (2u64, self.inode(2)?);
@@ -419,11 +356,7 @@ fn crc32c(mut crc: u32, data: &[u8]) -> u32 {
         for i in 0..256u32 {
             let mut c = i;
             for _ in 0..8 {
-                c = if c & 1 != 0 {
-                    (c >> 1) ^ 0x82F6_3B78
-                } else {
-                    c >> 1
-                };
+                c = if c & 1 != 0 { (c >> 1) ^ 0x82F6_3B78 } else { c >> 1 };
             }
             t[i as usize] = c;
         }
@@ -485,36 +418,19 @@ impl Ext4 {
         Ok(())
     }
     fn groups(&self, sb: &[u8]) -> u64 {
-        let blocks = le32(sb, 4)
-            | if le32(sb, 96) & 0x80 != 0 {
-                le32(sb, 0x150) << 32
-            } else {
-                0
-            };
+        let blocks = le32(sb, 4) | if le32(sb, 96) & 0x80 != 0 { le32(sb, 0x150) << 32 } else { 0 };
         (blocks - le32(sb, 20)).div_ceil(le32(sb, 32))
     }
     /// Gruppendeskriptor lesen: (Blocknummer, Versatz, Block)
     fn gd(&self, g: u64) -> WResult<(u64, usize, Vec<u8>)> {
         let off = g * self.dsize;
         let b = self.gdt + off / self.bs;
-        Ok((
-            b,
-            (off % self.bs) as usize,
-            self.gd_block(b).ok_or("Lesefehler")?,
-        ))
+        Ok((b, (off % self.bs) as usize, self.gd_block(b).ok_or("Lesefehler")?))
     }
     fn gd_field(d: &[u8], o: usize, lo: usize, hi: usize, wide: bool, bits: u32) -> u64 {
-        let l = if bits == 16 {
-            le16(d, o + lo)
-        } else {
-            le32(d, o + lo)
-        };
+        let l = if bits == 16 { le16(d, o + lo) } else { le32(d, o + lo) };
         if wide {
-            l | (if bits == 16 {
-                le16(d, o + hi)
-            } else {
-                le32(d, o + hi)
-            }) << bits
+            l | (if bits == 16 { le16(d, o + hi) } else { le32(d, o + hi) }) << bits
         } else {
             l
         }
@@ -557,12 +473,7 @@ impl Ext4 {
         let (bpg, first, wide) = (le32(sb, 32), le32(sb, 20), self.dsize >= 64);
         let groups = self.groups(sb);
         let start = first + g * bpg;
-        let total = le32(sb, 4)
-            | if le32(sb, 96) & 0x80 != 0 {
-                le32(sb, 0x150) << 32
-            } else {
-                0
-            };
+        let total = le32(sb, 4) | if le32(sb, 96) & 0x80 != 0 { le32(sb, 0x150) << 32 } else { 0 };
         let in_group = bpg.min(total - start);
         let mut bm = alloc::vec![0u8; self.bs as usize];
         let mut mark = |b: u64| {
@@ -626,11 +537,7 @@ impl Ext4 {
             while i < bpg && n > 0 {
                 if bm[(i / 8) as usize] & (1 << (i % 8)) == 0 {
                     let start = i;
-                    while i < bpg
-                        && n > 0
-                        && bm[(i / 8) as usize] & (1 << (i % 8)) == 0
-                        && i - start < 32768
-                    {
+                    while i < bpg && n > 0 && bm[(i / 8) as usize] & (1 << (i % 8)) == 0 && i - start < 32768 {
                         bm[(i / 8) as usize] |= 1 << (i % 8);
                         i += 1;
                         n -= 1;
@@ -638,9 +545,7 @@ impl Ext4 {
                     }
                     let abs = first + g * bpg + start;
                     match runs.last_mut() {
-                        Some(l) if l.0 + l.1 == abs && l.1 + (i - start) <= 32768 => {
-                            l.1 += i - start
-                        }
+                        Some(l) if l.0 + l.1 == abs && l.1 + (i - start) <= 32768 => l.1 += i - start,
                         _ => runs.push((abs, i - start)),
                     }
                 } else {
@@ -736,11 +641,7 @@ impl Ext4 {
     fn alloc_inode(&self, dir: bool) -> WResult<u64> {
         let mut sb = self.sb().ok_or("Lesefehler")?;
         let ipg = self.ipg;
-        let first_ino = if le32(&sb, 76) >= 1 {
-            le32(&sb, 84)
-        } else {
-            11
-        };
+        let first_ino = if le32(&sb, 76) >= 1 { le32(&sb, 84) } else { 11 };
         let wide = self.dsize >= 64;
         for g in 0..self.groups(&sb) {
             let (db, o, mut dblk) = self.gd(g)?;
@@ -974,12 +875,7 @@ impl Ext4 {
     /// The 60-byte extent root of the inode for `runs`, and the leaf blocks it needs. Up to 4
     /// runs fit in the inode itself (depth 0); more get a tree of depth 1 with up to 4 leaf
     /// blocks (`4 × leaf_capacity` runs). Leaves are written (with checksum) before returning.
-    fn extent_tree(
-        &self,
-        ino: u64,
-        raw: &[u8],
-        runs: &[(u64, u64)],
-    ) -> WResult<([u8; 60], Vec<(u64, u64)>)> {
+    fn extent_tree(&self, ino: u64, raw: &[u8], runs: &[(u64, u64)]) -> WResult<([u8; 60], Vec<(u64, u64)>)> {
         let mut root = [0u8; 60];
         if runs.len() <= 4 {
             Self::extent_node(&mut root, runs, 0, 4, 0);
@@ -990,11 +886,7 @@ impl Ext4 {
         if leaves > 4 {
             return Err(crate::msg::EXT4_FRAGMENTED);
         }
-        let blocks: Vec<u64> = self
-            .alloc_blocks(leaves as u64)?
-            .iter()
-            .flat_map(|&(s, l)| s..s + l)
-            .collect();
+        let blocks: Vec<u64> = self.alloc_blocks(leaves as u64)?.iter().flat_map(|&(s, l)| s..s + l).collect();
         let sb = self.sb().ok_or("Lesefehler")?;
         let mut index = Vec::new();
         let mut logical = 0u64;
@@ -1029,11 +921,7 @@ impl Ext4 {
     /// Writes `data` into freshly allocated blocks; returns the runs.
     fn write_runs(&self, data: &[u8]) -> WResult<Vec<(u64, u64)>> {
         let nb = (data.len() as u64).div_ceil(self.bs);
-        let runs = if nb > 0 {
-            self.alloc_blocks(nb)?
-        } else {
-            Vec::new()
-        };
+        let runs = if nb > 0 { self.alloc_blocks(nb)? } else { Vec::new() };
         let mut logical = 0u64;
         for &(start, len) in &runs {
             let s = (logical * self.bs) as usize;
@@ -1054,13 +942,7 @@ impl Ext4 {
         if le32(raw, 32) & 0x80000 == 0 {
             return None;
         }
-        fn walk(
-            fs: &Ext4,
-            node: &[u8],
-            data: &mut Vec<(u64, u64)>,
-            tree: &mut Vec<(u64, u64)>,
-            depth: u32,
-        ) -> Option<()> {
+        fn walk(fs: &Ext4, node: &[u8], data: &mut Vec<(u64, u64)>, tree: &mut Vec<(u64, u64)>, depth: u32) -> Option<()> {
             if le16(node, 0) != 0xF30A || depth > 8 {
                 return None;
             }
@@ -1069,10 +951,7 @@ impl Ext4 {
                 let e = node.get(12 + k * 12..24 + k * 12)?;
                 if d == 0 {
                     let len = le16(e, 4);
-                    data.push((
-                        le32(e, 8) | le16(e, 6) << 32,
-                        if len > 32768 { len - 32768 } else { len },
-                    ));
+                    data.push((le32(e, 8) | le16(e, 6) << 32, if len > 32768 { len - 32768 } else { len }));
                 } else {
                     let leaf = le32(e, 4) | le16(e, 8) << 32;
                     tree.push((leaf, 1));
@@ -1092,17 +971,11 @@ impl Ext4 {
     /// changes last). Only used when the copy found no room (a file larger than the free space could
     /// otherwise never be changed again: `ENOSPC` on a half-empty disk).
     fn set_data_in_place(&self, ino: u64, raw: &mut [u8], data: &[u8]) -> WResult<()> {
-        let Some((old, tree)) = self.data_and_tree(raw) else {
-            return Err(NO_SPACE);
-        };
+        let Some((old, tree)) = self.data_and_tree(raw) else { return Err(NO_SPACE) };
         let need = (data.len() as u64).div_ceil(self.bs);
         let have: u64 = old.iter().map(|r| r.1).sum();
         // growth first: without room for it nothing has changed yet
-        let extra = if need > have {
-            self.alloc_blocks(need - have)?
-        } else {
-            Vec::new()
-        };
+        let extra = if need > have { self.alloc_blocks(need - have)? } else { Vec::new() };
         let (mut runs, mut tail) = (Vec::new(), Vec::new());
         let mut left = need;
         for &(start, len) in &old {
@@ -1160,14 +1033,7 @@ impl Ext4 {
         let blocks = le32(&sb, 4) | hi(0x150);
         let reserved = le32(&sb, 8) | hi(0x154);
         let free = le32(&sb, 12) | hi(0x158);
-        Some((
-            self.bs,
-            blocks,
-            free,
-            free.saturating_sub(reserved),
-            le32(&sb, 0),
-            le32(&sb, 16),
-        ))
+        Some((self.bs, blocks, free, free.saturating_sub(reserved), le32(&sb, 0), le32(&sb, 16)))
     }
 
     /// Inhalt eines Inodes vollständig ersetzen. Order: data blocks, extent leaves, inode, then
@@ -1181,9 +1047,7 @@ impl Ext4 {
         let old = self.inode_blocks(&raw);
         let runs = match self.write_runs(data) {
             Ok(r) => r,
-            Err(e) if e == NO_SPACE && !old.is_empty() => {
-                return self.set_data_in_place(ino, &mut raw, data)
-            }
+            Err(e) if e == NO_SPACE && !old.is_empty() => return self.set_data_in_place(ino, &mut raw, data),
             Err(e) => return Err(e),
         };
         let (root, leaves) = match self.extent_tree(ino, &raw, &runs) {
@@ -1300,17 +1164,9 @@ impl Ext4 {
                 if rec < 8 || o + rec > end + 12 {
                     break;
                 }
-                let used = if e_ino == 0 {
-                    0
-                } else {
-                    (8 + blk[o + 6] as usize + 3) & !3
-                };
+                let used = if e_ino == 0 { 0 } else { (8 + blk[o + 6] as usize + 3) & !3 };
                 if rec.saturating_sub(used) >= need {
-                    let (no, nrec) = if e_ino == 0 {
-                        (o, rec)
-                    } else {
-                        (o + used, rec - used)
-                    };
+                    let (no, nrec) = if e_ino == 0 { (o, rec) } else { (o + used, rec - used) };
                     if e_ino != 0 {
                         put16(&mut blk, o + 4, used as u64);
                     }
@@ -1433,11 +1289,7 @@ impl Ext4 {
     /// i_block, no block) below 60 bytes, else one data block like a file's.
     pub fn symlink(&self, path: &str, target: &str) -> WResult<()> {
         let (parent, name) = Self::split(path);
-        if name.is_empty()
-            || name.len() > 255
-            || target.is_empty()
-            || target.len() >= self.bs as usize
-        {
+        if name.is_empty() || name.len() > 255 || target.is_empty() || target.len() >= self.bs as usize {
             return Err(crate::msg::EXT4_BAD_NAME);
         }
         let (dino, d) = self.lookup(parent).ok_or(NO_DIR)?;
@@ -1524,12 +1376,7 @@ impl Ext4 {
         let (dino, dnode) = self.lookup(parent).ok_or(NO_DIR)?;
         // the entry itself, never what a link at the name points to (a link is removed as a link,
         // also when its target is a directory or missing)
-        let ino = self
-            .list(&dnode)
-            .into_iter()
-            .find(|e| e.0 == name)
-            .map(|e| e.1)
-            .ok_or("nicht gefunden")?;
+        let ino = self.list(&dnode).into_iter().find(|e| e.0 == name).map(|e| e.1).ok_or("nicht gefunden")?;
         let node = self.inode(ino).ok_or("Lesefehler")?;
         let dir = node.is_dir();
         if dir && !self.list(&node).is_empty() {
@@ -1572,12 +1419,7 @@ impl Ext4 {
         if !nnode.is_dir() {
             return Err(NOT_DIR);
         }
-        let ino = self
-            .list(&onode)
-            .into_iter()
-            .find(|e| e.0 == oname)
-            .map(|e| e.1)
-            .ok_or("nicht gefunden")?;
+        let ino = self.list(&onode).into_iter().find(|e| e.0 == oname).map(|e| e.1).ok_or("nicht gefunden")?;
         if !self.inode(ino).ok_or("Lesefehler")?.is_dir() {
             return Err(NOT_DIR);
         }
@@ -1643,11 +1485,7 @@ impl Ext4 {
         let b0 = *self.dir_blocks(&dir).first().ok_or("Lesefehler")?;
         let mut blk = self.block(b0)?;
         let second = le16(&blk, 4) as usize;
-        if second < 12
-            || second + 10 > blk.len()
-            || blk[second + 6] != 2
-            || &blk[second + 8..second + 10] != b".."
-        {
+        if second < 12 || second + 10 > blk.len() || blk[second + 6] != 2 || &blk[second + 8..second + 10] != b".." {
             return Err("Verzeichnis ohne ..");
         }
         put32(&mut blk, second, parent);

@@ -40,8 +40,7 @@ const FAST_FOR_NS: u64 = 10_000_000_000;
 
 /// Per core: the wake-up count when the request now running on it began. A wait counts from
 /// there, so that a job that ended (and woke) while the request looked is not missed.
-static ENTRY_EPOCH: [core::sync::atomic::AtomicU64; 64] =
-    [const { core::sync::atomic::AtomicU64::new(0) }; 64];
+static ENTRY_EPOCH: [core::sync::atomic::AtomicU64; 64] = [const { core::sync::atomic::AtomicU64::new(0) }; 64];
 
 /// What a thread whose GPU wait is not over waits for: the next wake-up (a GPU interrupt or the
 /// timer), then it asks again.
@@ -57,9 +56,7 @@ pub fn retry_wait() -> proc::Wait {
 
 /// Whether threads wait for the GPU (young waits only).
 pub fn waiting() -> bool {
-    let Some(mut w) = WAITING.try_lock() else {
-        return true;
-    };
+    let Some(mut w) = WAITING.try_lock() else { return true };
     if w.is_empty() {
         return false;
     }
@@ -105,8 +102,7 @@ impl Drop for DriFd {
 
 /// Opens the node.
 pub fn open() -> Result<FdKind, i64> {
-    if !present() || !(DEVICE.lock().is_some() || crate::drivers::intel_display::gt_start::ensure())
-    {
+    if !present() || !(DEVICE.lock().is_some() || crate::drivers::intel_display::gt_start::ensure()) {
         return Err(-ENODEV);
     }
     Ok(FdKind::Dri(Arc::new(DriFd(Mutex::new(File::default())))))
@@ -174,18 +170,11 @@ pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
         wait_over();
     }
     // with the call trace on (or asked for alone), a refused request shows what the program asked for
-    let show = LOG_REFUSED.load(core::sync::atomic::Ordering::Relaxed)
-        || crate::syscall::TRACE.load(core::sync::atomic::Ordering::Relaxed);
+    let show = LOG_REFUSED.load(core::sync::atomic::Ordering::Relaxed) || crate::syscall::TRACE.load(core::sync::atomic::Ordering::Relaxed);
     // a wait that ran out of time is an answer, not a refusal
     if ret < 0 && ret != RETRY && ret != -(Errno::Time as i64) && show {
-        let words: Vec<alloc::string::String> = buf
-            .chunks(8)
-            .map(|c| c.iter().rev().map(|b| alloc::format!("{b:02x}")).collect())
-            .collect();
-        crate::kprintln!(
-            "[dri] request {req:#x} refused ({ret}): {}",
-            words.join(" ")
-        );
+        let words: Vec<alloc::string::String> = buf.chunks(8).map(|c| c.iter().rev().map(|b| alloc::format!("{b:02x}")).collect()).collect();
+        crate::kprintln!("[dri] request {req:#x} refused ({ret}): {}", words.join(" "));
     }
     if ret == 0 && r.read && !buf.is_empty() && !drm::User::write(&mut user, arg, &buf) {
         return Some(-EFAULT);

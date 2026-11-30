@@ -369,12 +369,7 @@ static UNBIND_WAITS: AtomicU64 = AtomicU64::new(0);
 /// submitted job still uses (llama.cpp grows a scratch buffer while recording) must not have the
 /// pages taken from under the GPU.
 fn quiesce(rt: &mut Runtime) {
-    let busy = |rt: &Runtime| {
-        rt.programs
-            .queues
-            .values()
-            .any(|q| !q.banned && done(q) < q.submitted)
-    };
+    let busy = |rt: &Runtime| rt.programs.queues.values().any(|q| !q.banned && done(q) < q.submitted);
     if !busy(rt) {
         return;
     }

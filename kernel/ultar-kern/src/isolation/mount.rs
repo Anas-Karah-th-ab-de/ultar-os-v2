@@ -37,8 +37,7 @@ pub fn initial_proc(at: &str, on: bool) {
 /// The kernel's /proc path for a path of the initial namespace below such a directory.
 fn initial_proc_path(path: &str) -> Option<String> {
     let l = INITIAL_PROC.lock();
-    l.iter()
-        .find_map(|d| below(path, d).map(|rest| join("/proc", rest)))
+    l.iter().find_map(|d| below(path, d).map(|rest| join("/proc", rest)))
 }
 
 /// Why a change of the mount table was refused.
@@ -95,10 +94,7 @@ pub struct Opts {
 impl Opts {
     /// The stricter of two flag sets (a bind keeps what its source forbids).
     pub fn union(self, other: Opts) -> Opts {
-        Opts {
-            read_only: self.read_only || other.read_only,
-            no_exec: self.no_exec || other.no_exec,
-        }
+        Opts { read_only: self.read_only || other.read_only, no_exec: self.no_exec || other.no_exec }
     }
 }
 
@@ -165,18 +161,8 @@ impl MountNs {
             .call_once(|| {
                 // lives as long as the machine: it belongs to the kernel, not to whoever asks first
                 crate::heap::kernel(|| {
-                    let root = Mount {
-                        at: String::from("/"),
-                        source: Source::Tree(String::from("/")),
-                        opts: Opts::default(),
-                        fstype: "rootfs",
-                    };
-                    Arc::new(MountNs {
-                        id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
-                        initial: true,
-                        epoch: AtomicU64::new(0),
-                        mounts: Mutex::new(vec![root]),
-                    })
+                    let root = Mount { at: String::from("/"), source: Source::Tree(String::from("/")), opts: Opts::default(), fstype: "rootfs" };
+                    Arc::new(MountNs { id: NEXT_ID.fetch_add(1, Ordering::Relaxed), initial: true, epoch: AtomicU64::new(0), mounts: Mutex::new(vec![root]) })
                 })
             })
             .clone()
@@ -185,12 +171,7 @@ impl MountNs {
     /// New namespace with a copy of this one's table.
     pub fn copy(&self) -> Arc<MountNs> {
         let mounts = self.mounts.lock().clone();
-        Arc::new(MountNs {
-            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
-            initial: false,
-            epoch: AtomicU64::new(0),
-            mounts: Mutex::new(mounts),
-        })
+        Arc::new(MountNs { id: NEXT_ID.fetch_add(1, Ordering::Relaxed), initial: false, epoch: AtomicU64::new(0), mounts: Mutex::new(mounts) })
     }
 
     /// Identity of the namespace (shown by `/proc/<pid>/ns/mnt`).
@@ -212,12 +193,7 @@ impl MountNs {
     pub fn translate(&self, path: &str) -> Target {
         if self.initial {
             if let Some(host) = initial_proc_path(path) {
-                return Target {
-                    host,
-                    opts: Opts::default(),
-                    mount_point: false,
-                    whole_host: false,
-                };
+                return Target { host, opts: Opts::default(), mount_point: false, whole_host: false };
             }
         }
         let mounts = self.mounts.lock();
@@ -233,23 +209,10 @@ impl MountNs {
         match best {
             Some((m, rest)) => {
                 let root = m.source.host_root();
-                Target {
-                    host: join(&root, rest),
-                    opts: m.opts,
-                    mount_point: rest.is_empty(),
-                    whole_host: root == "/",
-                }
+                Target { host: join(&root, rest), opts: m.opts, mount_point: rest.is_empty(), whole_host: root == "/" }
             }
             // unreachable: every table holds "/", kept as a closed door rather than a panic
-            None => Target {
-                host: String::from("/\0tmpfs"),
-                opts: Opts {
-                    read_only: true,
-                    no_exec: true,
-                },
-                mount_point: false,
-                whole_host: false,
-            },
+            None => Target { host: String::from("/\0tmpfs"), opts: Opts { read_only: true, no_exec: true }, mount_point: false, whole_host: false },
         }
     }
 
@@ -284,19 +247,11 @@ impl MountNs {
             Some((m, rest)) => {
                 let src = match &m.source {
                     Source::Tree(p) => Source::Tree(join(p, rest)),
-                    Source::Tmpfs(t, sub) => {
-                        Source::Tmpfs(t.clone(), alloc::format!("{sub}{rest}"))
-                    }
+                    Source::Tmpfs(t, sub) => Source::Tmpfs(t.clone(), alloc::format!("{sub}{rest}")),
                 };
                 (src, m.opts)
             }
-            None => (
-                Source::Tree(String::from("/\0tmpfs")),
-                Opts {
-                    read_only: true,
-                    no_exec: true,
-                },
-            ),
+            None => (Source::Tree(String::from("/\0tmpfs")), Opts { read_only: true, no_exec: true }),
         }
     }
 
@@ -334,34 +289,19 @@ impl MountNs {
     }
 
     /// Add a mount at the namespace path `at`.
-    pub fn add(
-        &self,
-        at: &str,
-        source: Source,
-        opts: Opts,
-        fstype: &'static str,
-    ) -> Result<(), MountError> {
+    pub fn add(&self, at: &str, source: Source, opts: Opts, fstype: &'static str) -> Result<(), MountError> {
         let mut mounts = self.mounts.lock();
         if mounts.len() >= MAX_MOUNTS {
             return Err(MountError::Full);
         }
-        mounts.push(Mount {
-            at: at.to_string(),
-            source,
-            opts,
-            fstype,
-        });
+        mounts.push(Mount { at: at.to_string(), source, opts, fstype });
         Ok(())
     }
 
     /// Replace the flags of the topmost mount at `at` (as Linux `MS_REMOUNT` does).
     pub fn remount(&self, at: &str, opts: Opts) -> Result<(), MountError> {
         let mut mounts = self.mounts.lock();
-        let m = mounts
-            .iter_mut()
-            .rev()
-            .find(|m| m.at == at)
-            .ok_or(MountError::NotMountPoint)?;
+        let m = mounts.iter_mut().rev().find(|m| m.at == at).ok_or(MountError::NotMountPoint)?;
         m.opts = opts;
         Ok(())
     }
@@ -374,16 +314,10 @@ impl MountNs {
         let removed: Vec<Mount>;
         {
             let mut mounts = self.mounts.lock();
-            let idx = mounts
-                .iter()
-                .rposition(|m| m.at == at)
-                .ok_or(MountError::NotMountPoint)?;
-            let has_children = mounts
-                .iter()
-                .any(|m| m.at != at && below(&m.at, at).is_some());
+            let idx = mounts.iter().rposition(|m| m.at == at).ok_or(MountError::NotMountPoint)?;
+            let has_children = mounts.iter().any(|m| m.at != at && below(&m.at, at).is_some());
             if detach {
-                let (gone, kept): (Vec<Mount>, Vec<Mount>) =
-                    mounts.drain(..).partition(|m| below(&m.at, at).is_some());
+                let (gone, kept): (Vec<Mount>, Vec<Mount>) = mounts.drain(..).partition(|m| below(&m.at, at).is_some());
                 *mounts = kept;
                 removed = gone;
             } else if has_children {
@@ -408,9 +342,7 @@ impl MountNs {
             return Err(MountError::NotMountPoint);
         }
         // old-tree mounts first, so mounts of the new tree stay on top where both name the same path
-        let (mut new_tree, mut old_tree): (Vec<Mount>, Vec<Mount>) = mounts
-            .drain(..)
-            .partition(|m| below(&m.at, new_root).is_some());
+        let (mut new_tree, mut old_tree): (Vec<Mount>, Vec<Mount>) = mounts.drain(..).partition(|m| below(&m.at, new_root).is_some());
         for m in new_tree.iter_mut().chain(old_tree.iter_mut()) {
             m.at = repath(&m.at, new_root, &put_rel);
         }
@@ -423,10 +355,6 @@ impl MountNs {
 
     /// The table for `/proc/mounts`: (mount point, file system type, flags).
     pub fn table(&self) -> Vec<(String, &'static str, Opts)> {
-        self.mounts
-            .lock()
-            .iter()
-            .map(|m| (m.at.clone(), m.fstype, m.opts))
-            .collect()
+        self.mounts.lock().iter().map(|m| (m.at.clone(), m.fstype, m.opts)).collect()
     }
 }

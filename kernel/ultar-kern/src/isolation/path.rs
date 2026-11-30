@@ -61,12 +61,7 @@ pub struct Loc {
 impl View {
     /// Snapshot the view of a group.
     pub fn of(iso: &Isolation) -> View {
-        View {
-            mnt: iso.mnt.clone(),
-            root: iso.root.clone(),
-            confined: iso.confined(),
-            tag: iso.view_tag(),
-        }
+        View { mnt: iso.mnt.clone(), root: iso.root.clone(), confined: iso.confined(), tag: iso.view_tag() }
     }
 
     /// Tag of this view.
@@ -78,15 +73,7 @@ impl View {
         let mut view = String::from("/");
         view.push_str(&parts.join("/"));
         let t = self.mnt.translate(&join(&self.root, &view));
-        Loc {
-            view,
-            host: t.host,
-            read_only: t.opts.read_only,
-            no_exec: t.opts.no_exec,
-            confined: self.confined,
-            tag: self.tag,
-            mount_point: t.mount_point,
-        }
+        Loc { view, host: t.host, read_only: t.opts.read_only, no_exec: t.opts.no_exec, confined: self.confined, tag: self.tag, mount_point: t.mount_point }
     }
 
     /// The view path that shows the host path `host` (what `/proc/self/fd/N` reads in a cell), or

@@ -58,9 +58,7 @@ pub trait BlockDev: Send {
 
 /// Reads sectors of device `disk` (a mapped device decrypts from the device beneath).
 pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [u8]) -> Result<()> {
-    let dev = bl
-        .get_mut(disk)
-        .ok_or_else(|| String::from("no such device"))?;
+    let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
     match dev.mapping() {
         None => dev.read(lba, buf),
         Some(m) => m.read(bl, lba, buf),
@@ -69,9 +67,7 @@ pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [
 
 /// Writes sectors of device `disk` (a mapped device encrypts to the device beneath).
 pub fn write_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
-    let dev = bl
-        .get_mut(disk)
-        .ok_or_else(|| String::from("no such device"))?;
+    let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
     match dev.mapping() {
         None => dev.write(lba, data),
         Some(m) => m.write(bl, lba, data),
@@ -80,9 +76,7 @@ pub fn write_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8
 
 /// Flushes device `disk` (a mapped device flushes the device beneath).
 pub fn flush_dev(bl: &mut [Box<dyn BlockDev>], disk: usize) -> Result<()> {
-    let dev = bl
-        .get_mut(disk)
-        .ok_or_else(|| String::from("no such device"))?;
+    let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
     match dev.mapping() {
         None => dev.flush(),
         Some(m) => m.flush(bl),
@@ -146,10 +140,7 @@ impl NetDev for NetGone {
 pub fn remove_net(name: &str) -> Option<Box<dyn NetDev>> {
     let mut nl = NET.lock();
     let i = nl.iter().position(|d| d.name() == name)?;
-    Some(core::mem::replace(
-        &mut nl[i],
-        Box::new(NetGone(String::from(name))),
-    ))
+    Some(core::mem::replace(&mut nl[i], Box::new(NetGone(String::from(name)))))
 }
 
 /// Ergebnis der Treibersuche je Gerät (für Anzeige und Werkstatt)
@@ -170,26 +161,14 @@ pub static DEVICES: Mutex<Vec<Bound>> = Mutex::new(Vec::new());
 pub fn bind_all(devs: Vec<PciDev>) {
     let mut out = Vec::new();
     for d in devs {
-        let mut b = Bound {
-            dev: d.clone(),
-            driver: None,
-            error: None,
-            tried: None,
-            disabled: false,
-            slots: crate::devices::Slots::default(),
-        };
+        let mut b = Bound { dev: d.clone(), driver: None, error: None, tried: None, disabled: false, slots: crate::devices::Slots::default() };
         if let Some(drv) = crate::drivers::ALL.iter().find(|x| x.matches(&d)) {
             let (r, slots) = crate::devices::probe_with_slots(*drv, &d);
             crate::kernspeed::mark(drv.name());
             b.slots = slots;
             match r {
                 Ok(()) => {
-                    crate::kprintln!(
-                        "[treiber] {} -> {} ({}) ok",
-                        d.id(),
-                        drv.name(),
-                        drv.origin()
-                    );
+                    crate::kprintln!("[treiber] {} -> {} ({}) ok", d.id(), drv.name(), drv.origin());
                     b.driver = Some(drv.name());
                 }
                 Err(e) => {

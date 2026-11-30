@@ -37,9 +37,7 @@ pub fn set_guard(va: u64, guard: bool) -> bool {
         if !guard {
             return true;
         }
-        let Some(pt) = crate::mem::alloc_page_kernel() else {
-            return false;
-        };
+        let Some(pt) = crate::mem::alloc_page_kernel() else { return false };
         let base = *l2 & ADDR & !0x1f_ffff;
         // the PAT bit sits at bit 12 in a 2-MiB entry and at bit 7 in a 4-KiB entry
         let flags = (*l2 & (P | W | PWT | PCD | NX)) | if *l2 & (1 << 12) != 0 { HUGE } else { 0 };
@@ -51,11 +49,7 @@ pub fn set_guard(va: u64, guard: bool) -> bool {
     }
     let pt = *l2 & ADDR;
     let e = &mut tab(pt)[((va >> 12) & 511) as usize];
-    *e = if guard {
-        (*e & !P) | GUARD_PAGE
-    } else {
-        (*e | P) & !GUARD_PAGE
-    };
+    *e = if guard { (*e & !P) | GUARD_PAGE } else { (*e | P) & !GUARD_PAGE };
     // SAFETY: invalidates the translation of one address (and the 2-MiB one it came from) on this core;
     // the others drop theirs at their next change of address space at the latest.
     unsafe { core::arch::asm!("invlpg [{}]", in(reg) va) };
@@ -64,12 +58,7 @@ pub fn set_guard(va: u64, guard: bool) -> bool {
     if !guard {
         let t = tab(pt);
         let first = t[0] & !AD;
-        let same = t
-            .iter()
-            .enumerate()
-            .all(|(i, &x)| x & !AD == first + i as u64 * 4096)
-            && first & P != 0
-            && first & 0x1f_ffff & ADDR == 0;
+        let same = t.iter().enumerate().all(|(i, &x)| x & !AD == first + i as u64 * 4096) && first & P != 0 && first & 0x1f_ffff & ADDR == 0;
         // a burst of ending processes can retire many tables before the other cores flushed: the
         // list grows (a fixed list left the 2-MiB pages split for good once it was full)
         let room = same && crate::heap::kernel(|| retired.try_reserve(1)).is_ok();
@@ -113,10 +102,7 @@ pub fn reclaim() {
 pub fn copy_pd(pd: &mut [u64; 512], from: &[u64; 512]) {
     let _g = GUARDS.lock();
     pd.copy_from_slice(from);
-    for e in pd
-        .iter_mut()
-        .filter(|e| **e & P != 0 && **e & HUGE == 0 && **e & super::OWN == 0)
-    {
+    for e in pd.iter_mut().filter(|e| **e & P != 0 && **e & HUGE == 0 && **e & super::OWN == 0) {
         let first = tab(*e & ADDR)[0] & !AD;
         let pat = if first & HUGE != 0 { 1 << 12 } else { 0 };
         *e = ((first & ADDR) & !0x1f_ffff) | (first & (W | PWT | PCD | NX)) | P | HUGE | pat;

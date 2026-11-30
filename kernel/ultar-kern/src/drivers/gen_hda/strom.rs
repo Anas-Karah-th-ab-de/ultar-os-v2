@@ -40,14 +40,7 @@ pub(super) struct Ring {
 
 impl Ring {
     pub(super) fn new(sd: u64, bdl: u64, buf: u64) -> Self {
-        Self {
-            sd,
-            bdl,
-            buf,
-            last: 0,
-            hw: 0,
-            sw: 0,
-        }
+        Self { sd, bdl, buf, last: 0, hw: 0, sw: 0 }
     }
 
     /// Stops the stream, sets it up as a ring and lets it run.
@@ -112,11 +105,7 @@ impl Ring {
         // SAFETY: both ranges lie inside the ring; `data` is a separate buffer.
         unsafe {
             core::ptr::copy_nonoverlapping(data.as_ptr(), (self.buf + at as u64) as *mut u8, first);
-            core::ptr::copy_nonoverlapping(
-                data.as_ptr().add(first),
-                self.buf as *mut u8,
-                data.len() - first,
-            );
+            core::ptr::copy_nonoverlapping(data.as_ptr().add(first), self.buf as *mut u8, data.len() - first);
         }
     }
 
@@ -124,16 +113,8 @@ impl Ring {
         let first = out.len().min(RING - at);
         // SAFETY: both ranges lie inside the ring; `out` is a separate buffer.
         unsafe {
-            core::ptr::copy_nonoverlapping(
-                (self.buf + at as u64) as *const u8,
-                out.as_mut_ptr(),
-                first,
-            );
-            core::ptr::copy_nonoverlapping(
-                self.buf as *const u8,
-                out.as_mut_ptr().add(first),
-                out.len() - first,
-            );
+            core::ptr::copy_nonoverlapping((self.buf + at as u64) as *const u8, out.as_mut_ptr(), first);
+            core::ptr::copy_nonoverlapping(self.buf as *const u8, out.as_mut_ptr().add(first), out.len() - first);
         }
     }
 
@@ -233,10 +214,7 @@ impl Hda {
                     }
                     // the ADC's own input amplifiers (laut() handles mixers and selectors)
                     if self.param(adc, 0x09).unwrap_or(0) & (1 << 1) != 0 {
-                        let a = self
-                            .param(adc, 0x0d)
-                            .or_else(|_| self.param(fg, 0x0d))
-                            .unwrap_or(0);
+                        let a = self.param(adc, 0x0d).or_else(|_| self.param(fg, 0x0d)).unwrap_or(0);
                         let n = self.verbindungen(adc).len().clamp(1, 16) as u32;
                         for i in 0..n {
                             let _ = self.cmd(adc, 0x3_0000 | 0x7000 | i << 8 | (a & 0x7f));

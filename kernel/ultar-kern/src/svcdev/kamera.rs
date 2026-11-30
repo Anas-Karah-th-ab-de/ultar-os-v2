@@ -69,13 +69,7 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
     uvc::poll();
     let pic = match uvc::take(id) {
         Ok(Some(p)) => p,
-        Ok(None) => {
-            return Some(if nonblock {
-                Io::Val(-EAGAIN)
-            } else {
-                Io::Block
-            })
-        }
+        Ok(None) => return Some(if nonblock { Io::Val(-EAGAIN) } else { Io::Block }),
         Err(_) => return Some(Io::Val(-ENODEV)),
     };
     if pic.len() as u64 > n {

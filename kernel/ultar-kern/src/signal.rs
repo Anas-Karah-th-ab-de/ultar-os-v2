@@ -32,29 +32,15 @@ pub fn send_locked(ps: &mut Vec<Box<Proc>>, tgid: u64, tid: u64, sig: u64) -> bo
     if sig == 0 || sig > 64 {
         return false;
     }
-    let Some(lead) = ps
-        .iter()
-        .find(|p| p.tgid == tgid && !matches!(p.state, State::Zombie(_) | State::Dead))
-    else {
-        return false;
-    };
+    let Some(lead) = ps.iter().find(|p| p.tgid == tgid && !matches!(p.state, State::Zombie(_) | State::Dead)) else { return false };
     let act = lead.g.sigact[sig as usize];
     crate::socket::bump();
     // von allen Fäden gesperrt: nur vormerken (z. B. für signalfd), keine Standardaktion. A signal for one
     // thread waits at that thread: glibc's raise()/abort() block every signal around tgkill and
     // unblock afterwards – the signal must then reach the caller, not the group's first thread
     // (which may sleep in a futex for ever: the program did not end after abort())
-    if sig != SIGKILL
-        && ps
-            .iter()
-            .filter(|p| p.tgid == tgid && !matches!(p.state, State::Zombie(_) | State::Dead))
-            .all(|p| p.sigmask & bit(sig) != 0)
-    {
-        if let Some(p) = ps.iter_mut().find(|p| {
-            p.tgid == tgid
-                && (tid == 0 || p.pid == tid)
-                && !matches!(p.state, State::Zombie(_) | State::Dead)
-        }) {
+    if sig != SIGKILL && ps.iter().filter(|p| p.tgid == tgid && !matches!(p.state, State::Zombie(_) | State::Dead)).all(|p| p.sigmask & bit(sig) != 0) {
+        if let Some(p) = ps.iter_mut().find(|p| p.tgid == tgid && (tid == 0 || p.pid == tid) && !matches!(p.state, State::Zombie(_) | State::Dead)) {
             p.pending |= bit(sig);
         }
         return true;
@@ -72,25 +58,8 @@ pub fn send_locked(ps: &mut Vec<Box<Proc>>, tgid: u64, tid: u64, sig: u64) -> bo
     // Empfänger: gewünschter Faden, sonst einer, der das Signal nicht sperrt
     let idx = ps
         .iter()
-        .position(|p| {
-            p.tgid == tgid
-                && (tid == 0 || p.pid == tid)
-                && p.sigmask & bit(sig) == 0
-                && matches!(
-                    p.state,
-                    State::Ready | State::Blocked(_) | State::Running(_)
-                )
-        })
-        .or_else(|| {
-            ps.iter().position(|p| {
-                p.tgid == tgid
-                    && (tid == 0 || p.pid == tid)
-                    && matches!(
-                        p.state,
-                        State::Ready | State::Blocked(_) | State::Running(_)
-                    )
-            })
-        });
+        .position(|p| p.tgid == tgid && (tid == 0 || p.pid == tid) && p.sigmask & bit(sig) == 0 && matches!(p.state, State::Ready | State::Blocked(_) | State::Running(_)))
+        .or_else(|| ps.iter().position(|p| p.tgid == tgid && (tid == 0 || p.pid == tid) && matches!(p.state, State::Ready | State::Blocked(_) | State::Running(_))));
     let Some(i) = idx else { return false };
     let p = &mut ps[i];
     p.pending |= bit(sig);
@@ -104,12 +73,7 @@ pub fn send_locked(ps: &mut Vec<Box<Proc>>, tgid: u64, tid: u64, sig: u64) -> bo
 fn interrupt(p: &mut Proc, restart: bool) {
     let State::Blocked(w) = p.state else { return };
     match w {
-        Wait::Input
-        | Wait::Child(_)
-        | Wait::Pipe
-        | Wait::Net(_)
-        | Wait::Poll(_, _)
-        | Wait::Tick(_) => {
+        Wait::Input | Wait::Child(_) | Wait::Pipe | Wait::Net(_) | Wait::Poll(_, _) | Wait::Tick(_) => {
             p.poll_dl = None;
             if !restart {
                 p.frame.rip += 2;
@@ -127,11 +91,7 @@ fn interrupt(p: &mut Proc, restart: bool) {
 /// Strg+C: SIGINT an alle Gruppen
 pub fn interrupt_all() {
     let mut ps = PROCS.lock();
-    let groups: Vec<u64> = ps
-        .iter()
-        .filter(|p| p.pid == p.tgid && !matches!(p.state, State::Zombie(_) | State::Dead))
-        .map(|p| p.tgid)
-        .collect();
+    let groups: Vec<u64> = ps.iter().filter(|p| p.pid == p.tgid && !matches!(p.state, State::Zombie(_) | State::Dead)).map(|p| p.tgid).collect();
     for g in groups {
         send_locked(&mut ps, g, 0, SIGINT);
     }
@@ -158,20 +118,12 @@ const FRAME: usize = INFO + 128;
 
 /// The bytes of a signal frame (rt_sigframe): return address, ucontext (registers, mask, `uc_stack`,
 /// the FPU state at `fx_addr`) and siginfo (with the address and code of a fault).
-fn frame_bytes(
-    f: &TrapFrame,
-    restorer: u64,
-    sig: u64,
-    old_mask: u64,
-    (alt, fault): (&proc::AltStack, Option<(u64, i32)>),
-    fx_addr: u64,
-) -> alloc::vec::Vec<u8> {
+fn frame_bytes(f: &TrapFrame, restorer: u64, sig: u64, old_mask: u64, (alt, fault): (&proc::AltStack, Option<(u64, i32)>), fx_addr: u64) -> alloc::vec::Vec<u8> {
     let mut b = alloc::vec![0u8; FRAME];
     w64(&mut b, 0, restorer);
     let cr2 = fault.map_or(0, |x| x.0);
     let regs = [
-        f.r8, f.r9, f.r10, f.r11, f.r12, f.r13, f.r14, f.r15, f.rdi, f.rsi, f.rbp, f.rbx, f.rdx,
-        f.rax, f.rcx, f.rsp, f.rip, f.rflags, 0x2b, f.err, f.vector, old_mask, cr2,
+        f.r8, f.r9, f.r10, f.r11, f.r12, f.r13, f.r14, f.r15, f.rdi, f.rsi, f.rbp, f.rbx, f.rdx, f.rax, f.rcx, f.rsp, f.rip, f.rflags, 0x2b, f.err, f.vector, old_mask, cr2,
     ];
     for (i, r) in regs.iter().enumerate() {
         w64(&mut b, UC + 40 + i * 8, *r);
@@ -211,11 +163,7 @@ pub fn deliver(p: &mut Proc, f: &mut TrapFrame) -> Result<bool, i32> {
     let fault = p.fault.take().filter(|_| is_fault_signal(sig));
     // SA_ONSTACK: the handler runs on the alternate stack unless it already does (no red zone there)
     let use_alt = act.flags & SA_ONSTACK != 0 && alt.size != 0 && !on_stack(&alt, f.rsp);
-    let mut sp = if use_alt {
-        alt.sp + alt.size
-    } else {
-        f.rsp.wrapping_sub(128)
-    };
+    let mut sp = if use_alt { alt.sp + alt.size } else { f.rsp.wrapping_sub(128) };
     // Gleitkomma-/Vektorzustand wie im Rahmen (FXSAVE oder XSAVE-Standardformat), auf 64 Byte
     sp = (sp - crate::trap::FX_SIZE as u64) & !63;
     let fx_addr = sp;
@@ -265,12 +213,8 @@ fn sanitize_fx(fx: &mut [u8; crate::trap::FX_SIZE]) {
 /// rt_sigreturn: Zustand aus dem ucontext zurückholen
 pub fn sigreturn(p: &mut Proc, f: &mut TrapFrame) -> bool {
     let uc = f.rsp;
-    let Some(space) = p.g.space.as_ref() else {
-        return false;
-    };
-    let Some(b) = proc::read_user(space, uc, UC_SIZE) else {
-        return false;
-    };
+    let Some(space) = p.g.space.as_ref() else { return false };
+    let Some(b) = proc::read_user(space, uc, UC_SIZE) else { return false };
     let g = |i: usize| r64(&b, 40 + i * 8);
     f.r8 = g(0);
     f.r9 = g(1);
@@ -350,13 +294,7 @@ fn set_altstack(p: &mut Proc, sp: u64, ss_sp: u64, flags: u32, size: u64) -> Res
     match flags & !SS_AUTODISARM {
         SS_DISABLE => p.altstack = proc::AltStack::default(),
         0 | SS_ONSTACK if size < MIN_ALT => return Err(-12), // ENOMEM
-        0 | SS_ONSTACK => {
-            p.altstack = proc::AltStack {
-                sp: ss_sp,
-                size,
-                flags: flags & SS_AUTODISARM,
-            }
-        }
+        0 | SS_ONSTACK => p.altstack = proc::AltStack { sp: ss_sp, size, flags: flags & SS_AUTODISARM },
         _ => return Err(-22), // EINVAL
     }
     Ok(())
@@ -366,9 +304,7 @@ fn set_altstack(p: &mut Proc, sp: u64, ss_sp: u64, flags: u32, size: u64) -> Res
 pub fn sigaltstack(p: &mut Proc, sp: u64, ss: u64, old: u64) -> i64 {
     let before = p.altstack;
     if ss != 0 {
-        let Some(b) = proc::read_user(p.space(), ss, 24) else {
-            return -14;
-        };
+        let Some(b) = proc::read_user(p.space(), ss, 24) else { return -14 };
         let flags = r32(&b, 8);
         if let Err(e) = set_altstack(p, sp, r64(&b, 0), flags, r64(&b, 16)) {
             return e;

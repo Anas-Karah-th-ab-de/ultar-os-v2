@@ -2,11 +2,11 @@
 //! Erneuerung und festen Adressen steht in `dhcp.rs`.
 
 use crate::driver::NET;
-use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use alloc::string::String;
 use spin::Mutex;
+use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 #[derive(Clone, Copy, Default)]
 pub struct Config {
@@ -37,10 +37,7 @@ pub fn active_mac() -> Option<[u8; 6]> {
 
 pub fn active_send(frame: &[u8]) -> Result<(), String> {
     count_tx(frame.len());
-    NET.lock()
-        .get_mut(active_nic())
-        .ok_or_else(|| String::from("no active network interface"))?
-        .send(frame)
+    NET.lock().get_mut(active_nic()).ok_or_else(|| String::from("no active network interface"))?.send(frame)
 }
 
 /// Traffic of the network interfaces: bytes and frames received and sent.
@@ -63,14 +60,8 @@ pub fn count_tx(len: usize) {
 
 /// `/proc/net/dev`: the traffic in the Linux layout (one line for the interfaces together).
 pub fn dev_text() -> String {
-    let (rb, rf) = (
-        RX_BYTES.load(Ordering::Relaxed),
-        RX_FRAMES.load(Ordering::Relaxed),
-    );
-    let (tb, tf) = (
-        TX_BYTES.load(Ordering::Relaxed),
-        TX_FRAMES.load(Ordering::Relaxed),
-    );
+    let (rb, rf) = (RX_BYTES.load(Ordering::Relaxed), RX_FRAMES.load(Ordering::Relaxed));
+    let (tb, tf) = (TX_BYTES.load(Ordering::Relaxed), TX_FRAMES.load(Ordering::Relaxed));
     alloc::format!(
         "Inter-|   Receive                                                |  Transmit\n face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n  eth0: {rb} {rf} 0 0 0 0 0 0 {tb} {tf} 0 0 0 0 0 0\n"
     )
@@ -101,20 +92,7 @@ pub fn eth(dst: [u8; 6], src: [u8; 6], typ: u16, payload: &[u8]) -> Vec<u8> {
 
 pub fn ipv4(src: [u8; 4], dst: [u8; 4], proto: u8, payload: &[u8]) -> Vec<u8> {
     let len = 20 + payload.len();
-    let mut h = vec![
-        0x45,
-        0,
-        (len >> 8) as u8,
-        len as u8,
-        0,
-        1,
-        0x40,
-        0,
-        64,
-        proto,
-        0,
-        0,
-    ];
+    let mut h = vec![0x45, 0, (len >> 8) as u8, len as u8, 0, 1, 0x40, 0, 64, proto, 0, 0];
     h.extend_from_slice(&src);
     h.extend_from_slice(&dst);
     let c = csum(&h);
@@ -190,9 +168,7 @@ pub fn ping(n: usize, dst: [u8; 4]) -> Option<u64> {
     let frame = eth(hmac, mac, 0x0800, &ipv4(cfg.ip, dst, 1, &icmp));
     count_tx(frame.len());
     NET.lock().get_mut(n)?.send(&frame).ok()?;
-    let ok = wait_frame(n, 2000, |f| {
-        f.len() >= 42 && f[12..14] == [8, 0] && f[23] == 1 && f[26..30] == dst && f[34] == 0
-    });
+    let ok = wait_frame(n, 2000, |f| f.len() >= 42 && f[12..14] == [8, 0] && f[23] == 1 && f[26..30] == dst && f[34] == 0);
     ok.then(|| crate::arch::uptime_ms() - t0)
 }
 

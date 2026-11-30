@@ -14,25 +14,20 @@ pub const EXT4_INLINE: &str = "Inline-Daten nicht unterstützt";
 /// An empty name, one over 255 bytes or a symbolic link target that does not fit.
 pub const EXT4_BAD_NAME: &str = "ungültiger Name";
 /// Boot line: the second low window belongs to processes.
-pub const WINDOW_OPEN: &str =
-    "[speicher] Fenster 0x7c000000-0x80000000 für feste Adressen (Wine, Windows-Programme): frei";
+pub const WINDOW_OPEN: &str = "[speicher] Fenster 0x7c000000-0x80000000 für feste Adressen (Wine, Windows-Programme): frei";
 /// Boot line: firmware data, the framebuffer or device memory keeps the window closed.
 pub const WINDOW_CLOSED: &str = "[speicher] Fenster 0x7c000000-0x80000000: Firmware oder Bildspeicher liegt dort – Programme mit festen Adressen dort (Wine) starten nicht";
 /// Boot line: no memory for the scheduler stack of a further core (the remaining cores stay off).
-pub const NO_SCHED_STACK: &str =
-    "kein Speicher für den Stapel eines weiteren Kerns – die übrigen Kerne bleiben aus";
+pub const NO_SCHED_STACK: &str = "kein Speicher für den Stapel eines weiteren Kerns – die übrigen Kerne bleiben aus";
 /// Stop line: the fault lies in the guard page below a kernel stack.
 pub const KSTACK_OVERRUN: &str = "Kernel-Stapel übergelaufen (Schutzseite getroffen)";
 /// Boot line: no TCO timer of a known chipset.
 pub const WATCHDOG_NONE: &str = "[wachhund] kein Hardware-Wachhund (TCO) gefunden";
 /// Boot line: the previous start ended by the hardware watchdog.
-pub const WATCHDOG_LAST: &str =
-    "[wachhund] der letzte Start endete durch den Hardware-Wachhund (Kern hing)";
+pub const WATCHDOG_LAST: &str = "[wachhund] der letzte Start endete durch den Hardware-Wachhund (Kern hing)";
 /// Boot line: the firmware or a strap keeps NO_REBOOT set.
-pub const WATCHDOG_LOCKED: &str =
-    "[wachhund] Neustart durch den Wachhund ist vom Chipsatz gesperrt (NO_REBOOT) – aus";
+pub const WATCHDOG_LOCKED: &str = "[wachhund] Neustart durch den Wachhund ist vom Chipsatz gesperrt (NO_REBOOT) – aus";
 /// Boot line: the timer took no value or did not start.
 pub const WATCHDOG_REFUSED: &str = "[wachhund] Zeitgeber nimmt keinen Wert an – aus";
 /// Boot line: the watchdog is armed; followed by version, port and seconds.
-pub const WATCHDOG_ARMED: &str =
-    "[wachhund] Hardware-Wachhund aktiv: Neustart, wenn der Kern nicht mehr antwortet";
+pub const WATCHDOG_ARMED: &str = "[wachhund] Hardware-Wachhund aktiv: Neustart, wenn der Kern nicht mehr antwortet";

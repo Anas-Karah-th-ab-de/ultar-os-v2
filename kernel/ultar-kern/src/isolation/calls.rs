@@ -2,8 +2,8 @@
 //! `symlink`, the rights part of `prctl`, and the right checks of calls that only need a gate.
 
 use super::mount::{join, repath, MountNs, Opts, Source};
-use super::net;
 use super::path::{link_at, parent};
+use super::net;
 use super::pid::PidNs;
 use super::rights::Rights;
 use super::tmpfs::{self, Tmpfs};
@@ -74,12 +74,7 @@ fn with_threads<R>(f: impl FnOnce(&mut Proc, usize) -> R) -> Option<R> {
     let mut ps = PROCS.lock();
     let me = proc::current();
     let tgid = ps.iter().find(|p| p.pid == me)?.tgid;
-    let threads = ps
-        .iter()
-        .filter(|p| {
-            p.tgid == tgid && !matches!(p.state, State::Dead | State::Zombie(_) | State::Exiting)
-        })
-        .count();
+    let threads = ps.iter().filter(|p| p.tgid == tgid && !matches!(p.state, State::Dead | State::Zombie(_) | State::Exiting)).count();
     ps.iter_mut().find(|p| p.pid == me).map(|p| f(p, threads))
 }
 
@@ -87,7 +82,7 @@ fn with_threads<R>(f: impl FnOnce(&mut Proc, usize) -> R) -> Option<R> {
 /// With the right they behave as before (the operations themselves do not exist yet).
 pub fn gate(nr: u64) -> Option<i64> {
     let right = match nr {
-        175 | 176 | 313 => Rights::LOAD_DRIVER, // init_module, delete_module, finit_module
+        175 | 176 | 313 => Rights::LOAD_DRIVER,   // init_module, delete_module, finit_module
         159 | 164 | 227 | 305 => Rights::SET_TIME, // adjtimex, settimeofday, clock_settime, clock_adjtime
         _ => return None,
     };
@@ -99,17 +94,11 @@ pub fn sys_prctl(option: u64, arg: u64) -> i64 {
     match option {
         // PR_GET_AUXV (Linux 6.4+) is not provided: EINVAL makes glibc/Rust take their fallback
         PR_GET_AUXV => -EINVAL,
-        PR_CAPBSET_READ => Rights::from_linux_cap(arg)
-            .map(|r| holds(r) as i64)
-            .unwrap_or(0),
+        PR_CAPBSET_READ => Rights::from_linux_cap(arg).map(|r| holds(r) as i64).unwrap_or(0),
         PR_CAPBSET_DROP => {
             if let Some(r) = Rights::from_linux_cap(arg) {
                 // giving up CAP_CHOWN gives up the narrow chown of a cell as well
-                let extra = if arg == 0 {
-                    Rights::CELL_CHOWN.bits()
-                } else {
-                    0
-                };
+                let extra = if arg == 0 { Rights::CELL_CHOWN.bits() } else { 0 };
                 with(|p| p.g.iso.rights.drop_mask(r.bits() | extra));
             }
             0
@@ -173,14 +162,7 @@ fn dir_in_ns(iso: &Isolation, path: u64, follow: bool) -> Result<String, i64> {
 /// What a mount shows. `onto_dir`: the mount point is a directory – a bind needs a source of the same
 /// kind (a file onto a file, a directory onto a directory, else `ENOTDIR` as on Linux), every other
 /// file system a directory.
-fn mount_source(
-    iso: &Isolation,
-    source: u64,
-    fstype: u64,
-    flags: u64,
-    data: u64,
-    onto_dir: bool,
-) -> Result<(Source, Opts, &'static str), i64> {
+fn mount_source(iso: &Isolation, source: u64, fstype: u64, flags: u64, data: u64, onto_dir: bool) -> Result<(Source, Opts, &'static str), i64> {
     if flags & MS_BIND != 0 {
         let (from, from_dir) = node_in_ns(iso, source, true)?;
         if from_dir != onto_dir {
@@ -192,45 +174,21 @@ fn mount_source(
     if !onto_dir {
         return Err(-ENOTDIR);
     }
-    let kind = if fstype == 0 {
-        String::new()
-    } else {
-        ustr(fstype).ok_or(-EFAULT)?
-    };
+    let kind = if fstype == 0 { String::new() } else { ustr(fstype).ok_or(-EFAULT)? };
     match kind.as_str() {
         "tmpfs" | "ramfs" => {
             // `size=` in the mount options sets the quota of the tree (default: see isolation::tmpfs)
-            let options = if data == 0 {
-                String::new()
-            } else {
-                ustr(data).ok_or(-EFAULT)?
-            };
+            let options = if data == 0 { String::new() } else { ustr(data).ok_or(-EFAULT)? };
             let quota = crate::isolation::tmpfs::parse_size(&options).map_err(|_| -EINVAL)?;
-            let (mode, uid, gid) =
-                crate::isolation::tmpfs::parse_root_attr(&options).map_err(|_| -EINVAL)?;
+            let (mode, uid, gid) = crate::isolation::tmpfs::parse_root_attr(&options).map_err(|_| -EINVAL)?;
             let tree = Tmpfs::create(quota);
-            crate::perm::store(
-                &tree.host_root(),
-                crate::perm::Attr {
-                    mode: crate::perm::S_IFDIR | mode,
-                    uid,
-                    gid,
-                },
-            );
+            crate::perm::store(&tree.host_root(), crate::perm::Attr { mode: crate::perm::S_IFDIR | mode, uid, gid });
             Ok((Source::Tmpfs(tree, String::new()), Opts::default(), "tmpfs"))
         }
         // the group tree, for a cell whose manager wants it visible inside
-        "cgroup2" => Ok((
-            Source::Tree(String::from(crate::groups::files::ROOT_PATH)),
-            Opts::default(),
-            "cgroup2",
-        )),
+        "cgroup2" => Ok((Source::Tree(String::from(crate::groups::files::ROOT_PATH)), Opts::default(), "cgroup2")),
         "proc" => Ok((Source::Tree(String::from("/proc")), Opts::default(), "proc")),
-        "devtmpfs" => Ok((
-            Source::Tree(String::from("/dev")),
-            Opts::default(),
-            "devtmpfs",
-        )),
+        "devtmpfs" => Ok((Source::Tree(String::from("/dev")), Opts::default(), "devtmpfs")),
         _ => Err(-ENODEV),
     }
 }
@@ -245,8 +203,7 @@ pub fn sys_mount(source: u64, target: u64, fstype: u64, flags: u64, data: u64) -
     // proc mounted on a directory there shows the kernel's /proc for every process, as on Linux (ART in
     // the Android area: chroot, then `mount -t proc proc /proc`, then dalvikvm reads /proc/self/…)
     if iso.mnt.is_initial() {
-        let proc_fs =
-            ustr(fstype).is_some_and(|t| t == "proc") && flags & (MS_BIND | MS_REMOUNT) == 0;
+        let proc_fs = ustr(fstype).is_some_and(|t| t == "proc") && flags & (MS_BIND | MS_REMOUNT) == 0;
         if proc_fs {
             match dir_in_ns(&iso, target, true) {
                 Ok(at) => crate::isolation::mount::initial_proc(&at, true),
@@ -267,10 +224,7 @@ pub fn sys_mount(source: u64, target: u64, fstype: u64, flags: u64, data: u64) -
     if flags & (MS_PRIVATE | MS_SLAVE | MS_UNBINDABLE) != 0 {
         return 0;
     }
-    let opts = Opts {
-        read_only: flags & MS_RDONLY != 0,
-        no_exec: flags & MS_NOEXEC != 0,
-    };
+    let opts = Opts { read_only: flags & MS_RDONLY != 0, no_exec: flags & MS_NOEXEC != 0 };
     let done = if flags & MS_REMOUNT != 0 {
         iso.mnt.remount(&at, opts)
     } else {
@@ -299,10 +253,7 @@ pub fn sys_umount(target: u64, flags: u64) -> i64 {
         Ok((a, _)) => a,
         Err(e) => return e,
     };
-    iso.mnt
-        .remove(&at, flags & MNT_DETACH != 0)
-        .map(|_| 0)
-        .unwrap_or_else(|e| e.errno())
+    iso.mnt.remove(&at, flags & MNT_DETACH != 0).map(|_| 0).unwrap_or_else(|e| e.errno())
 }
 
 /// `pivot_root(new_root, put_old)`: `new_root` must be a mount point, `put_old` a directory below it.
@@ -314,10 +265,7 @@ pub fn sys_pivot_root(new_root: u64, put_old: u64) -> i64 {
     if iso.mnt.is_initial() || iso.root != "/" {
         return -EINVAL;
     }
-    let (new_root, put_old) = match (
-        dir_in_ns(&iso, new_root, true),
-        dir_in_ns(&iso, put_old, true),
-    ) {
+    let (new_root, put_old) = match (dir_in_ns(&iso, new_root, true), dir_in_ns(&iso, put_old, true)) {
         (Ok(n), Ok(p)) => (n, p),
         (Err(e), _) | (_, Err(e)) => return e,
     };
@@ -331,10 +279,7 @@ pub fn sys_pivot_root(new_root: u64, put_old: u64) -> i64 {
         return e.errno();
     }
     let mut seen: Vec<Shared<proc::Group>> = Vec::new();
-    for p in ps
-        .iter_mut()
-        .filter(|p| Arc::ptr_eq(&p.g.iso.mnt, &iso.mnt))
-    {
+    for p in ps.iter_mut().filter(|p| Arc::ptr_eq(&p.g.iso.mnt, &iso.mnt)) {
         if seen.iter().any(|g| g.same(&p.g)) {
             continue;
         }
@@ -375,9 +320,7 @@ pub fn sys_unshare(flags: u64) -> i64 {
         return -EINVAL;
     }
     with_threads(|p, threads| {
-        if flags & (CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET) != 0
-            && !p.g.iso.rights.has(Rights::MOUNT)
-        {
+        if flags & (CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET) != 0 && !p.g.iso.rights.has(Rights::MOUNT) {
             return -EPERM;
         }
         // file tree view, network and descriptors are shared by the threads of a group and cannot be split off
@@ -434,10 +377,7 @@ pub fn sys_setns(fd: u64, nstype: u64) -> i64 {
                 p.g.cwd = String::from("/");
             }
             NsRef::Pid(ns) => {
-                if nstype != 0 && nstype != CLONE_NEWPID
-                    || !p.link.ns().contains(&ns)
-                    || ns.is_dead()
-                {
+                if nstype != 0 && nstype != CLONE_NEWPID || !p.link.ns().contains(&ns) || ns.is_dead() {
                     return -EINVAL;
                 }
                 p.g.iso.pid_ns_children = ns;
@@ -450,9 +390,7 @@ pub fn sys_setns(fd: u64, nstype: u64) -> i64 {
 
 /// `symlinkat(target, dirfd, linkpath)`: symbolic links exist on tmpfs mounts; elsewhere `EPERM` as before.
 pub fn sys_symlink(target: u64, dirfd: i64, linkpath: u64) -> i64 {
-    let (Some(target), Some(link)) = (ustr(target), ustr(linkpath)) else {
-        return -EFAULT;
-    };
+    let (Some(target), Some(link)) = (ustr(target), ustr(linkpath)) else { return -EFAULT };
     if target.is_empty() {
         return -ENOENT;
     }
