@@ -21,7 +21,7 @@ pub const MIN_DOUBLE_CLICK_MS: u16 = 200;
 /// Longest double-click interval of [`Request::ConfigurePointer`], in milliseconds.
 pub const MAX_DOUBLE_CLICK_MS: u16 = 1000;
 /// Double-click interval when the request does not carry one (the settings schema's default).
-pub const DEFAULT_DOUBLE_CLICK_MS: u16 = 400;
+pub const DEFAULT_DOUBLE_CLICK_MS: u16 = 500;
 
 /// Edge of the pointer image (`pointer.size`; `accessibility.large_pointer` forces at least
 /// [`PointerSize::Large`]). The factors scale the token `size.icon`.

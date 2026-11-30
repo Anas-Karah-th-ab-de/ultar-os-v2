@@ -2,13 +2,29 @@
 //! movements travel farther. The profile measures the velocity of the relative motion
 //! between two events; a driver that reports no usable event times is passed through
 //! unchanged (as with the key repeat).
+//!
+//! The curve follows Windows' "enhance pointer precision" at its default speed: slow,
+//! careful moves stay exact, ordinary hand moves (1–3 counts per millisecond, about 1–3
+//! inches per second with a 1000-cpi mouse) already travel about twice as far, and fast
+//! flicks cross the screen (found on server3: with acceleration only above 3 counts/ms the
+//! pointer felt slow next to Windows).
 
-/// Velocity below which the pointer moves as reported (device units per millisecond).
-const SLOW: f64 = 3.0;
-/// Velocity at which the pointer moves three times as far (device units per millisecond).
-const FAST: f64 = 30.0;
-/// The most the profile multiplies a motion by.
-const MOST: f64 = 3.0;
+/// The curve: velocity (device units per millisecond) → factor, linear in between and
+/// flat beyond the last point.
+const CURVE: [(f64, f64); 5] = [(0.0, 1.0), (0.4, 1.0), (1.5, 1.7), (5.0, 2.6), (15.0, 3.2)];
+
+/// The factor at `velocity` on [`CURVE`].
+fn on_curve(velocity: f64) -> f64 {
+    let mut prev = CURVE[0];
+    for &(v, f) in &CURVE[1..] {
+        if velocity <= v {
+            let share = (velocity - prev.0) / (v - prev.0);
+            return prev.1 + share.clamp(0.0, 1.0) * (f - prev.1);
+        }
+        prev = (v, f);
+    }
+    prev.1
+}
 
 /// The acceleration profile and the time of the last motion event.
 #[derive(Clone, Debug)]
@@ -30,7 +46,7 @@ impl Default for Acceleration {
 
 impl Acceleration {
     /// The factor a motion of `(dx, dy)` at `time_us` is multiplied by: between 1 (slow)
-    /// and [`MOST`] (fast). Without a previous event time, or with one that does not move
+    /// and the end of [`CURVE`] (fast). Without a previous event time, or with one that does not move
     /// forward, the motion passes as reported – a velocity cannot be measured then.
     pub fn factor(&mut self, dx: f32, dy: f32, time_us: u64) -> f64 {
         let previous = self.last_us;
@@ -41,9 +57,10 @@ impl Acceleration {
             return 1.0;
         }
         let dt_ms = (time_us - previous) as f64 / 1000.0;
-        let velocity = f64::from(dx).hypot(f64::from(dy)) / dt_ms;
-        let share = (velocity - SLOW).clamp(0.0, FAST - SLOW) / (FAST - SLOW);
-        1.0 + share * (MOST - 1.0)
+        // A pause longer than a frame is a new start, not a slow move: measure the motion
+        // over at most 20 ms so that the first event after a rest is not taken as slow.
+        let velocity = f64::from(dx).hypot(f64::from(dy)) / dt_ms.min(20.0);
+        on_curve(velocity)
     }
 }
 
@@ -62,17 +79,29 @@ mod tests {
         assert!(accel.on);
         // The first event has no previous time: as reported.
         assert_eq!(at(&mut accel, 300.0, 10), 1.0);
-        // 30 units per 10 ms = 3/ms: the slow end, factor 1.
-        assert_eq!(at(&mut accel, 30.0, 20), 1.0);
-        assert_eq!(at(&mut accel, 30.0, 30), 1.0);
-        // 165 units per 10 ms = 16.5/ms: halfway, factor 2.
-        assert_eq!(at(&mut accel, 165.0, 40), 2.0);
-        assert_eq!(at(&mut accel, 165.0, 50), 2.0);
-        // 300 units per 10 ms = 30/ms and beyond: factor 3, capped.
-        assert_eq!(at(&mut accel, 300.0, 60), 3.0);
-        assert_eq!(at(&mut accel, 3000.0, 70), 3.0);
+        // 4 units per 10 ms = 0.4/ms: careful moves stay exact.
+        assert_eq!(at(&mut accel, 4.0, 20), 1.0);
+        assert_eq!(at(&mut accel, 2.0, 30), 1.0);
+        // An ordinary hand move (1.5/ms) travels 1.7 times as far, a quick one (5/ms) 2.6 times.
+        assert!((at(&mut accel, 15.0, 40) - 1.7).abs() < 1e-9);
+        assert!((at(&mut accel, 50.0, 50) - 2.6).abs() < 1e-9);
+        // Beyond 15/ms the factor stays at the end of the curve.
+        assert!((at(&mut accel, 300.0, 60) - 3.2).abs() < 1e-9);
+        assert!((at(&mut accel, 3000.0, 70) - 3.2).abs() < 1e-9);
         // Direction does not matter, only speed.
-        assert_eq!(at(&mut accel, -165.0, 80), 2.0);
+        assert!((at(&mut accel, -15.0, 80) - 1.7).abs() < 1e-9);
+        // After a rest the first small motion is not mistaken for a fast one.
+        assert_eq!(at(&mut accel, 2.0, 2000), 1.0);
+    }
+
+    #[test]
+    fn the_curve_rises_without_steps() {
+        let mut last = 0.0;
+        for i in 0..200 {
+            let f = on_curve(f64::from(i) * 0.1);
+            assert!(f >= last && f <= 3.2);
+            last = f;
+        }
     }
 
     #[test]
@@ -86,7 +115,7 @@ mod tests {
         }
         // Turning it on at runtime measures again at once (the times were kept).
         accel.on = true;
-        assert_eq!(at(&mut accel, 300.0, 50), 3.0);
+        assert!((at(&mut accel, 300.0, 50) - 3.2).abs() < 1e-9);
         accel.on = false;
         assert_eq!(at(&mut accel, 300.0, 60), 1.0);
     }
@@ -103,6 +132,9 @@ mod tests {
         assert_eq!(at(&mut accel, 300.0, 10), 1.0);
         assert_eq!(at(&mut accel, 300.0, 10), 1.0, "same time");
         assert_eq!(at(&mut accel, 300.0, 5), 1.0, "backwards");
-        assert_eq!(at(&mut accel, 300.0, 20), 3.0, "forward again");
+        assert!(
+            (at(&mut accel, 300.0, 20) - 3.2).abs() < 1e-9,
+            "forward again"
+        );
     }
 }

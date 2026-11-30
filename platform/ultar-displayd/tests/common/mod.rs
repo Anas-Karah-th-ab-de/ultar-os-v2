@@ -169,7 +169,7 @@ impl Default for PointerSnap {
             swap_buttons: false,
             acceleration: true,
             size: ultar_surface::proto::PointerSize::Normal,
-            double_click_ms: 400,
+            double_click_ms: 500,
         }
     }
 }

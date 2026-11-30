@@ -249,7 +249,7 @@ fn input(bus: &Client, admin: &Client, run: &Run, displayd: &Follower) -> Result
             swap_buttons: true,
             acceleration: false,
             size: PointerSize::Larger,
-            double_click_ms: 400,
+            double_click_ms: 500,
         },
         Request::ConfigureKeyRepeat {
             enabled: false,

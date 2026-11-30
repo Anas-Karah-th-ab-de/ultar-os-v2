@@ -85,7 +85,7 @@ impl Default for InputSettings {
             double_click_ms: DEFAULT_DOUBLE_CLICK_MS,
             repeat: true,
             repeat_delay_ms: 500,
-            repeats_per_second: 25,
+            repeats_per_second: 30,
             helpers: crate::key_helpers::HelperSettings::default(),
             switch_shortcut: SwitchShortcut::SuperSpace,
             per_window: false,
@@ -216,7 +216,7 @@ mod tests {
                 swap_buttons: false,
                 acceleration: true,
                 size: PointerSize::Normal,
-                double_click_ms: 400,
+                double_click_ms: 500,
             }
         );
         // A value of the wrong type changes nothing.
@@ -237,7 +237,7 @@ mod tests {
                 swap_buttons: true,
                 acceleration: false,
                 size: PointerSize::Larger,
-                double_click_ms: 400,
+                double_click_ms: 500,
             }
         );
         // Back to the defaults, one setting at a time.
@@ -271,7 +271,7 @@ mod tests {
     #[test]
     fn the_double_click_time_stays_within_its_range() {
         let mut p = InputSettings::default();
-        assert!(!p.on_changed(DOUBLE_CLICK_MS, &SettingValue::Integer(400)));
+        assert!(!p.on_changed(DOUBLE_CLICK_MS, &SettingValue::Integer(500)));
         assert!(p.on_changed(DOUBLE_CLICK_MS, &SettingValue::Integer(700)));
         assert_eq!(p.double_click_ms, 700);
         assert!(p.on_changed(DOUBLE_CLICK_MS, &SettingValue::Integer(5000)));
@@ -290,7 +290,7 @@ mod tests {
             Request::ConfigureKeyRepeat {
                 enabled: true,
                 delay_ms: 500,
-                per_second: 25
+                per_second: 30
             }
         );
         assert!(!p.on_changed(REPEAT_DELAY, &SettingValue::Integer(500)));

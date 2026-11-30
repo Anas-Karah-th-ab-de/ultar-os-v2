@@ -122,7 +122,7 @@ pub(super) fn keyboard() -> Vec<SettingDef> {
         ),
         SettingDef::flag("keyboard.repeat.enabled", P, true),
         SettingDef::int("keyboard.repeat.delay_ms", P, (150, 1000, 50), 500),
-        SettingDef::int("keyboard.repeat.per_second", P, (5, 60, 1), 25),
+        SettingDef::int("keyboard.repeat.per_second", P, (5, 60, 1), 30),
         SettingDef::choice(
             "keyboard.on_screen",
             P,
@@ -219,7 +219,7 @@ pub(super) fn accessibility() -> Vec<SettingDef> {
         // Pointing.
         SettingDef::flag("accessibility.mouse_keys", P, false),
         SettingDef::flag("accessibility.dwell_click", P, false),
-        SettingDef::int("accessibility.double_click_ms", P, (200, 1000, 50), 400),
+        SettingDef::int("accessibility.double_click_ms", P, (200, 1000, 50), 500),
         SettingDef::flag("accessibility.show_in_bar", P, false),
     ]
 }

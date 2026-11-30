@@ -551,7 +551,7 @@ fn the_window_follows_the_accessibility_switches_it_shows() {
 fn the_window_follows_the_double_click_time() {
     let world = world();
     let mut app = wide(&world, Lang::En, "accessibility");
-    assert_eq!(app.ui.double_click_ms(), 400);
+    assert_eq!(app.ui.double_click_ms(), 500);
     let set_ms = |world: &Shared, value: SettingValue| {
         let mut w = world.borrow_mut();
         let panels = w.panels.as_mut().expect("panels");
@@ -584,5 +584,5 @@ fn the_window_follows_the_double_click_time() {
     // Outside the schema's range: the toolkit falls back to its default.
     set_ms(&world, SettingValue::Integer(5000));
     app.poll().expect("poll");
-    assert_eq!(app.ui.double_click_ms(), 400);
+    assert_eq!(app.ui.double_click_ms(), 500);
 }

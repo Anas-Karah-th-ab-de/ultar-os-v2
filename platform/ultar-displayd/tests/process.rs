@@ -287,7 +287,7 @@ fn pointer_and_key_repeat_settings_reach_the_compositor() {
     ready(&rig, &app);
     // The schema's defaults arrive with the connection.
     rig.wait_for("defaults", |s| {
-        s.pointer == PointerSnap::default() && s.key_repeat == (true, 500, 25)
+        s.pointer == PointerSnap::default() && s.key_repeat == (true, 500, 30)
     });
     set(&app, "pointer.speed", SettingValue::Integer(6));
     set(&app, "pointer.natural_scroll", SettingValue::Flag(true));

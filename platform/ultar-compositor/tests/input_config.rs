@@ -43,7 +43,7 @@ impl Default for Cfg {
             swap_buttons: false,
             acceleration: true,
             size: PointerSize::Normal,
-            double_click_ms: 400,
+            double_click_ms: 500,
         }
     }
 }
@@ -202,12 +202,12 @@ fn acceleration_measures_velocity_and_can_be_switched_off() {
         ..common::ev(InputEventKind::PointerMotion { dx, dy: 0.0 })
     };
     // On (the default): the first event has no previous time, the next is fast
-    // (300 units in 10 ms = 30/ms): three times as far.
+    // (300 units in 10 ms = 30/ms): 3.2 times as far (the end of the Windows-like curve).
     let x0 = comp.state.pointer.x;
     comp.inject(&[motion(300.0, 10)]);
     assert!((comp.state.pointer.x - x0 - 300.0).abs() < 0.01);
     comp.inject(&[motion(300.0, 20)]);
-    assert!((comp.state.pointer.x - x0 - 1200.0).abs() < 0.01);
+    assert!((comp.state.pointer.x - x0 - 1260.0).abs() < 0.01);
     // Off: as reported, whatever the velocity.
     s.send(
         &Cfg {

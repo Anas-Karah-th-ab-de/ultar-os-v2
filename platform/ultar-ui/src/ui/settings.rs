@@ -173,7 +173,7 @@ impl Ui {
 
     /// `accessibility.double_click_ms`: two clicks of a double click may be this many
     /// milliseconds apart ([`MIN_DOUBLE_CLICK_MS`] to [`MAX_DOUBLE_CLICK_MS`]; anything
-    /// else falls back to the token `motion.double_click`, 400 ms).
+    /// else falls back to the token `motion.double_click`, 500 ms as on Windows).
     pub fn set_double_click_ms(&mut self, ms: u16) {
         self.access.double_click_ms = if (MIN_DOUBLE_CLICK_MS..=MAX_DOUBLE_CLICK_MS).contains(&ms) {
             ms

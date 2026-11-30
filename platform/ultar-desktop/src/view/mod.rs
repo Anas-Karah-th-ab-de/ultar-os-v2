@@ -393,7 +393,7 @@ mod tests {
     fn a_look_carries_the_double_click_time_into_the_window() {
         let tr = crate::i18n::translator(Lang::En).expect("catalogs");
         let mut look = Look::new(Lang::En, ThemeKind::Dark);
-        assert_eq!(look.double_click_ms, 400);
+        assert_eq!(look.double_click_ms, 500);
         look.double_click_ms = 700;
         let ui = new_ui(look, Size::new(100.0, 100.0), &tr).expect("ui");
         assert_eq!(ui.double_click_ms(), 700);
