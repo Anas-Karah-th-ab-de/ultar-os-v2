@@ -82,6 +82,8 @@ pub struct FbDev {
     index: u8,
     state: Mutex<FbState>,
     scratch: Mutex<Vec<u8>>,
+    /// Frames through the GPU's copy engine where possible.
+    gpu: Mutex<crate::fbgpu::GpuPath>,
 }
 
 /// What changes with a mode switch.
@@ -178,6 +180,7 @@ impl FbDev {
             index: index_of(path),
             state: Mutex::new(state),
             scratch: Mutex::new(Vec::new()),
+            gpu: Mutex::new(Default::default()),
         })
     }
 
@@ -215,6 +218,10 @@ impl FbDev {
 
     /// Asks the kernel for `mode` and takes the geometry it answers with.
     fn switch(&self, mode: DisplayMode) -> HalResult<()> {
+        // the kernel replaces the screen only while nobody maps it
+        if let Ok(mut g) = self.gpu.lock() {
+            g.reset();
+        }
         let mut var = var_for(get_var(&self.file)?, mode);
         // SAFETY: FBIOPUT_VSCREENINFO reads a `struct fb_var_screeninfo` (160 bytes) from
         // the pointer of the `Updater` and writes the mode set back into it.
@@ -327,14 +334,16 @@ impl Display for FbDev {
         ) {
             return Err(HalError::NotSupported);
         }
+        let geometry = self.state().geometry;
+        let mut gpu = self.gpu.lock().map_err(|_| HalError::Busy)?;
+        if gpu.present(&self.file, &geometry, frame, damage) {
+            return Ok(());
+        }
+        drop(gpu);
         let mut scratch = self.scratch.lock().map_err(|_| HalError::Busy)?;
-        write_damage(
-            &self.state().geometry,
-            frame,
-            damage,
-            &mut scratch,
-            |offset, bytes| self.file.write_all_at(bytes, offset),
-        )?;
+        write_damage(&geometry, frame, damage, &mut scratch, |offset, bytes| {
+            self.file.write_all_at(bytes, offset)
+        })?;
         Ok(())
     }
 

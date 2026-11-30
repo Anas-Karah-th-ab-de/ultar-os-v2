@@ -40,7 +40,35 @@ pub struct HalBackend {
     input: Evdev,
     uevents: Option<UeventSocket>,
     input_fds: Vec<OwnedFd>,
-    staging: HashMap<u32, Vec<u8>>,
+    staging: HashMap<u32, Staging>,
+}
+
+/// The bytes handed to the display per output: in shared memory where possible, so that the
+/// display can let the GPU copy them to the screen (`ultar_hal_gfx::xeblit`).
+enum Staging {
+    Shared(ultar_hal_gfx::shm::SharedBuffer),
+    Plain(Vec<u8>),
+}
+
+impl Staging {
+    fn new(len: usize) -> Staging {
+        match ultar_hal_gfx::shm::SharedBuffer::create(len) {
+            Ok(b) => Staging::Shared(b),
+            Err(_) => Staging::Plain(vec![0; len]),
+        }
+    }
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Staging::Shared(b) => b.bytes(),
+            Staging::Plain(v) => v,
+        }
+    }
+    fn bytes_mut(&mut self) -> &mut [u8] {
+        match self {
+            Staging::Shared(b) => b.bytes_mut(),
+            Staging::Plain(v) => v,
+        }
+    }
 }
 
 impl std::fmt::Debug for HalBackend {
@@ -174,12 +202,18 @@ impl Backend for HalBackend {
 
     fn present(&mut self, hal: u32, frame: &Image, damage: &[Rect]) -> Result<(), HalError> {
         let (w, h) = (frame.width() as usize, frame.height() as usize);
-        let staging = self.staging.entry(hal).or_default();
-        let full = staging.len() != w * h * 4;
+        let len = w * h * 4;
+        let full = self
+            .staging
+            .get(&hal)
+            .is_none_or(|s| s.bytes().len() != len);
         if full {
-            staging.clear();
-            staging.resize(w * h * 4, 0);
+            self.staging.insert(hal, Staging::new(len));
         }
+        let Some(staging) = self.staging.get_mut(&hal) else {
+            return Err(HalError::Busy);
+        };
+        let bytes = staging.bytes_mut();
         let whole = [frame.bounds()];
         let rects = if full { &whole[..] } else { damage };
         let mut hal_rects = Vec::with_capacity(rects.len());
@@ -191,7 +225,7 @@ impl Backend for HalBackend {
                 let row = &frame.data()
                     [y as usize * w + r.x as usize..y as usize * w + r.max_x() as usize];
                 let start = (y as usize * w + r.x as usize) * 4;
-                for (dst, px) in staging[start..start + row.len() * 4]
+                for (dst, px) in bytes[start..start + row.len() * 4]
                     .chunks_exact_mut(4)
                     .zip(row)
                 {
@@ -204,7 +238,7 @@ impl Backend for HalBackend {
             Size::new(w as u32, h as u32),
             (w * 4) as u32,
             PixelFormat::Xrgb8888,
-            staging,
+            staging.bytes(),
         )?;
         self.display.present(DisplayId(hal), &view, &hal_rects)
     }
