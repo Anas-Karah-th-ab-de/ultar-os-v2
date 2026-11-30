@@ -86,8 +86,7 @@ fn switch(w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String> {
     let t = modelist::pick(&dev.sink.modes, w, h, mhz)
         .ok_or_else(|| format!("{w}x{h} is not a mode of this monitor"))?;
     if rt.timing.same_signal(&t) {
-        return crate::console::framebuffer()
-            .ok_or_else(|| String::from("no console framebuffer"));
+        return crate::console::framebuffer().ok_or_else(|| String::from("no console framebuffer"));
     }
     let o = dev
         .outputs
