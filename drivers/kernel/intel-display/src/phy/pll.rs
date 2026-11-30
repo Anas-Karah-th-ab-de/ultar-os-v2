@@ -2,8 +2,8 @@
 //! Intel's "CX0 PLL enable" sequence, in the order of Linux' `intel_cx0pll_enable`, MIT), and the
 //! drive levels during link training.
 
-use super::{c20, c20_hdmi};
 use super::cx0::{self, BOTH_LANES};
+use super::{c20, c20_hdmi};
 use crate::dp::training::{level_index, Level};
 use crate::error::{Error, Result};
 use crate::hw::Hw;
@@ -103,7 +103,15 @@ pub fn symbol_clock(rate: u32) -> u32 {
 pub fn enable_dp<H: Hw>(hw: &mut H, p: u8, owned: u8, rate: u32, lane_count: u8) -> Result<()> {
     let pll = c20::dp_table(rate).ok_or(Error::Invalid("link rate"))?;
     let serdes = c20::serdes_dp(rate).ok_or(Error::Invalid("link rate"))?;
-    enable(hw, p, owned, pll, (serdes, None), lane_count, symbol_clock(rate))
+    enable(
+        hw,
+        p,
+        owned,
+        pll,
+        (serdes, None),
+        lane_count,
+        symbol_clock(rate),
+    )
 }
 
 /// Enables the C20 PLL of Type-C port `p` for HDMI TMDS at `tmds_khz` (four lanes).
@@ -197,7 +205,13 @@ pub fn read_dp_rate<H: Hw>(hw: &mut H, p: u8) -> Result<Option<u32>> {
 
 /// Sets the drive level of the first `lane_count` lanes (C20, DP 1.4 rates).
 pub fn set_level<H: Hw>(hw: &mut H, p: u8, owned: u8, lane_count: u8, level: Level) -> Result<()> {
-    set_levels(hw, p, owned, lane_count, c20::C20_DP14_TRANS[level_index(level)])
+    set_levels(
+        hw,
+        p,
+        owned,
+        lane_count,
+        c20::C20_DP14_TRANS[level_index(level)],
+    )
 }
 
 /// Sets (vswing, pre-cursor, post-cursor) on the first `lane_count` lanes and turns the

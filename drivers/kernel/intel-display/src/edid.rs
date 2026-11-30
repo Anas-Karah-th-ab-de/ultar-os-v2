@@ -247,7 +247,8 @@ mod tests {
         let mut ext = [0u8; 128];
         ext[0] = 0x02;
         ext[1] = 3;
-        ext[2] = 4 + 6; // data blocks end
+        // data blocks end at byte 10
+        ext[2] = 4 + 6;
         // video block (tag 2, 1 byte), then the HDMI vendor block (tag 3, len 5)
         ext[4] = 0x41;
         ext[5] = 16;

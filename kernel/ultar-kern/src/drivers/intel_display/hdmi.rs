@@ -105,27 +105,41 @@ impl Device {
             self.disable_pipe(p);
         }
         let r = modeset_hdmi::switch_hdmi(&mut self.mmio, old.as_ref(), &new);
-        let out = match r {
+        let out = self.note_hdmi(&new, r);
+        self.rearm();
+        out
+    }
+
+    /// Records the outcome of an HDMI switch to `new` in the pipe state.
+    fn note_hdmi(
+        &mut self,
+        new: &HdmiModeset,
+        r: Result<(), (Error, Option<Result<(), Error>>)>,
+    ) -> Result<(), Error> {
+        let (p, timing) = (new.pipe, new.timing);
+        match r {
             Ok(()) => {
                 crate::kprintln!(
                     "[intel-display] pipe {p} on port {} up: {}x{} {} kHz, {}",
-                    o.port,
+                    new.port,
                     timing.hdisplay,
                     timing.vdisplay,
                     timing.clock,
-                    if dvi { "DVI" } else { "HDMI" }
+                    if new.dvi { "DVI" } else { "HDMI" }
                 );
                 self.pipes[p as usize] = PipeRt {
                     active: true,
-                    port: o.port,
+                    port: new.port,
                     timing,
-                    plane: Some(cfg),
+                    plane: Some(new.plane),
                     ..Default::default()
                 };
                 Ok(())
             }
             Err((e, Some(Ok(())))) => {
-                crate::kprintln!("[intel-display] HDMI mode set failed ({e}); previous mode restored");
+                crate::kprintln!(
+                    "[intel-display] HDMI mode set failed ({e}); previous mode restored"
+                );
                 Err(e)
             }
             // refused by the checks: nothing was touched
@@ -137,8 +151,6 @@ impl Device {
                 self.pipes[p as usize] = PipeRt::default();
                 Err(e)
             }
-        };
-        self.rearm();
-        out
+        }
     }
 }

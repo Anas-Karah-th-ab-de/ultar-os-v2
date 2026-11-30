@@ -161,8 +161,13 @@ fn summary(dev: &Device) -> String {
         })
         .collect();
     let second = dev.second.as_ref().map_or(String::new(), |s| {
+        let kind = match s.link {
+            hdmi::Link::Dp(_) => "DP",
+            hdmi::Link::Hdmi { dvi: false } => "HDMI",
+            hdmi::Link::Hdmi { dvi: true } => "DVI",
+        };
         format!(
-            ", second: pipe {} -> port {} {}x{}",
+            ", second: pipe {} -> port {} {}x{} {kind}",
             s.pipe, s.port, s.fb.width, s.fb.height
         )
     });

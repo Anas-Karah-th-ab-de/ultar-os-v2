@@ -113,7 +113,9 @@ mod tests {
         }
         assert_eq!(c20::port_clock(&HDMI_27_0), 27_000);
         assert_eq!(c20::port_clock(&HDMI_148_5), 148_500);
-        for khz in [25_175, 65_000, 106_500, 148_352, 241_500, 285_500, 332_750, 340_000] {
+        for khz in [
+            25_175, 65_000, 106_500, 148_352, 241_500, 285_500, 332_750, 340_000,
+        ] {
             let p = pll(khz).unwrap();
             let got = c20::port_clock(&p);
             assert!(got.abs_diff(khz) <= khz / 1000 + 1, "{khz}: {got}");

@@ -48,7 +48,9 @@ pub fn precheck<H: Hw>(hw: &mut H, m: &HdmiModeset) -> Result<()> {
         return Err(Error::NotSupported("HDMI on ports A/B (C10 PHY)"));
     }
     if !carries(&m.timing) {
-        return Err(Error::NotSupported("TMDS clock above 340 MHz (needs scrambling)"));
+        return Err(Error::NotSupported(
+            "TMDS clock above 340 MHz (needs scrambling)",
+        ));
     }
     let need = cdclk::needed(&[m.timing.clock], 14);
     modeset::init_choose_ok(need)?;
@@ -120,19 +122,22 @@ fn enable_port<H: Hw>(hw: &mut H, p: u8, owned: u8) -> Result<()> {
         .map(|_| ())
 }
 
+/// PLL, transcoder clock and function, pipe, port – after the Type-C PHY was taken.
+fn light<H: Hw>(hw: &mut H, m: &HdmiModeset, owned: u8) -> Result<()> {
+    pll::enable_hdmi(hw, m.port, owned, m.timing.clock)?;
+    hw.write(ddi::clk_sel(m.pipe), ddi::clk_sel_bits(port::phy(m.port)));
+    hw.write(ddi::func_ctl(m.pipe), func_bits(m));
+    enable_pipe(hw, m)?;
+    enable_port(hw, m.port, owned)
+}
+
 /// Lights `m.port` with `m.timing` on `m.pipe`. On error pipe and port are off again and the
 /// Type-C PHY is given back.
 pub fn enable_hdmi<H: Hw>(hw: &mut H, m: &HdmiModeset) -> Result<()> {
     precheck(hw, m)?;
     prepare_core(hw, m.pipe, m.timing.clock)?;
     let owned = tc_connect(hw, m.port)?;
-    let r = (|| {
-        pll::enable_hdmi(hw, m.port, owned, m.timing.clock)?;
-        hw.write(ddi::clk_sel(m.pipe), ddi::clk_sel_bits(port::phy(m.port)));
-        hw.write(ddi::func_ctl(m.pipe), func_bits(m));
-        enable_pipe(hw, m)?;
-        enable_port(hw, m.port, owned)
-    })();
+    let r = light(hw, m, owned);
     if r.is_err() {
         let _ = disable(hw, m.pipe, m.port);
     }

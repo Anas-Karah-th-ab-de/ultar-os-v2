@@ -154,8 +154,7 @@ mod tests {
         let usb = Uevent::parse(b"change@/devices/x/usb1\0SUBSYSTEM=usb\0").unwrap();
         assert!(!usb.concerns_input());
         assert!(!usb.concerns_display());
-        let fb =
-            Uevent::parse(b"add@/devices/virtual/graphics/fb1\0SUBSYSTEM=graphics\0").unwrap();
+        let fb = Uevent::parse(b"add@/devices/virtual/graphics/fb1\0SUBSYSTEM=graphics\0").unwrap();
         assert!(fb.concerns_display());
         assert!(!fb.concerns_input());
         // Opening may be refused in a sandbox; when it works nothing is pending.

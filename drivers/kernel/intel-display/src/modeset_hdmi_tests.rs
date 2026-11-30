@@ -77,10 +77,7 @@ fn disable_turns_everything_off_and_gives_the_phy_back() {
     assert_eq!(s.get(ddi::func_ctl(0)), 0);
     assert_eq!(s.get(ddi::buf_ctl(TC4)) & ddi::BUF_ENABLE, 0);
     assert!(!pll::enabled(&mut s, TC4));
-    assert_eq!(
-        s.get(port::buf_ctl1(TC4)) & port::BUF1_TC_PHY_OWNERSHIP,
-        0
-    );
+    assert_eq!(s.get(port::buf_ctl1(TC4)) & port::BUF1_TC_PHY_OWNERSHIP, 0);
 }
 
 #[test]
@@ -92,6 +89,9 @@ fn a_failed_switch_lights_the_old_mode_again() {
     // a mode with a plane too big for its timing passes no check: nothing is touched
     let mut bad = request(fhd(), false);
     bad.plane.width = 4000;
-    assert!(matches!(switch_hdmi(&mut s, Some(&old), &bad), Err((_, None))));
+    assert!(matches!(
+        switch_hdmi(&mut s, Some(&old), &bad),
+        Err((_, None))
+    ));
     assert!(s.get(pipe(0, regs::TRANSCONF)) & regs::TRANSCONF_STATE != 0);
 }

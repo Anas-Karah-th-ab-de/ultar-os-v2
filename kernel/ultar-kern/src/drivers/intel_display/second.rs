@@ -156,7 +156,10 @@ fn turn_off(dev: &mut Device) {
 
 /// Tells programs that `/dev/fb1` came or went.
 fn uevent(action: &str) {
-    let vars = [("DEVNAME", String::from("fb1")), ("MINOR", String::from("1"))];
+    let vars = [
+        ("DEVNAME", String::from("fb1")),
+        ("MINOR", String::from("1")),
+    ];
     crate::devices::events::emit(action, "/devices/virtual/graphics/fb1", "graphics", &vars);
 }
 
