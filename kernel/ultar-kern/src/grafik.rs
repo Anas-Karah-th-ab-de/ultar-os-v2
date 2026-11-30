@@ -244,6 +244,9 @@ pub fn text() -> String {
         s += &format!("intel-display={t}\n");
     }
     s += &format!("intel-display-start={}\n", crate::drivers::intel_display::guard::text());
+    if let Some(t) = crate::drivers::intel_display::pipes_text() {
+        s += &format!("intel-display-pipes={t}\n");
+    }
     if let Some(t) = crate::drivers::intel_display::gt::text() {
         s += &format!("intel-gt={t}\n");
     }

@@ -190,3 +190,37 @@ pub fn text() -> Option<String> {
         None => Some(String::from("busy (mode set running)")),
     }
 }
+
+/// Registers of every active pipe, for checking a mode on the machine (`/proc/ultar/anzeige`
+/// `intel-display-pipes=`): frame counter, TRANSCONF, pipe IIR (bit 31 = FIFO underrun since it was
+/// last cleared; read and cleared here), PLANE_CTL, PLANE_SURFLIVE, PLANE_BUF_CFG, PLANE_WM0,
+/// DP_TP_STATUS, CDCLK. Does not wait for a running mode set.
+pub fn pipes_text() -> Option<String> {
+    use ultar_intel_display::regs::{self, ddi, irq};
+    let mut g = DEVICE.try_lock()?;
+    let dev = g.as_mut()?;
+    let ver = dev.plat.display_ver;
+    let mut out: alloc::vec::Vec<String> = alloc::vec::Vec::new();
+    for p in 0..dev.plat.pipes {
+        if !dev.pipes.get(p as usize).is_some_and(|r| r.active) {
+            continue;
+        }
+        let m = &mut dev.mmio;
+        let iir = m.read(irq::pipe_iir(p));
+        m.write(irq::pipe_iir(p), iir & irq::PIPE_FIFO_UNDERRUN);
+        out.push(format!(
+            "pipe{p} frm={} conf={:#x} iir={:#x} plane={:#x} live={:#x} buf={:#x} wm0={:#x} tp={:#x}",
+            m.read(regs::pipe(p, regs::FRMCOUNT)),
+            m.read(regs::pipe(p, regs::TRANSCONF)),
+            iir,
+            m.read(regs::plane(p, 0, regs::PLANE_CTL)),
+            m.read(regs::plane(p, 0, regs::PLANE_SURFLIVE)),
+            m.read(regs::plane(p, 0, regs::PLANE_BUF_CFG)),
+            m.read(regs::plane(p, 0, regs::PLANE_WM0)),
+            m.read(ddi::dp_tp_status(p)),
+        ));
+    }
+    let cd = ultar_intel_display::cdclk::read(&mut dev.mmio, ver).unwrap_or(0);
+    out.push(format!("cdclk={cd}"));
+    Some(out.join("; "))
+}
