@@ -92,7 +92,8 @@ pub fn set(idx: u8, off: bool) -> Result<(), String> {
     }
 }
 
-fn sleep(dev: &mut Device, idx: u8) -> Result<(), String> {
+/// Switches screen `idx` off (the device lock is held).
+pub(super) fn sleep(dev: &mut Device, idx: u8) -> Result<(), String> {
     if is_asleep(idx) {
         return Ok(());
     }
@@ -123,7 +124,8 @@ fn sleep(dev: &mut Device, idx: u8) -> Result<(), String> {
     Ok(())
 }
 
-fn wake(dev: &mut Device, idx: u8) -> Result<(), String> {
+/// Switches screen `idx` on again (the device lock is held).
+pub(super) fn wake(dev: &mut Device, idx: u8) -> Result<(), String> {
     let Some(a) = find(idx) else {
         return Ok(());
     };

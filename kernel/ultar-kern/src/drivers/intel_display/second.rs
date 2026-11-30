@@ -16,7 +16,7 @@ use super::DEVICE;
 use crate::efi::Framebuffer;
 use alloc::format;
 use alloc::string::String;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use ultar_intel_display::hotplug;
 use ultar_intel_display::mode::Timing;
 use ultar_intel_display::modelist;
@@ -178,6 +178,44 @@ fn uevent(action: &str) {
     crate::devices::events::emit(action, "/devices/virtual/graphics/fb1", "graphics", &vars);
 }
 
+/// The second monitor was pulled and only put to sleep: `/dev/fb1` and its buffer stay, so the
+/// compositor keeps drawing into the same memory. Taking `/dev/fb1` away while it was drawn into
+/// froze the whole machine on the Beelink (30.11.2026, DP on port 6 pulled).
+static PULLED: AtomicBool = AtomicBool::new(false);
+
+/// The second monitor is gone: its pipe sleeps (as with Super+P); when that is not possible it is
+/// turned off for good.
+fn pulled(dev: &mut Device) {
+    let port = dev.second.as_ref().map_or(0, |s| s.port);
+    match super::sleep::sleep(dev, 1) {
+        Ok(()) => {
+            PULLED.store(true, Ordering::Relaxed);
+            crate::kprintln!("[intel-display] second monitor on port {port} pulled; /dev/fb1 stays");
+        }
+        Err(e) => {
+            crate::kprintln!("[intel-display] second monitor on port {port} pulled ({e})");
+            turn_off(dev);
+            uevent("remove");
+        }
+    }
+}
+
+/// A pulled second monitor answers again on its port: its pipe wakes with the old picture.
+fn replugged(dev: &mut Device) {
+    let Some(port) = dev.second.as_ref().map(|s| s.port) else {
+        PULLED.store(false, Ordering::Relaxed);
+        return;
+    };
+    if !hotplug::connected(&mut dev.mmio, port) {
+        return;
+    }
+    PULLED.store(false, Ordering::Relaxed);
+    match super::sleep::wake(dev, 1) {
+        Ok(()) => crate::kprintln!("[intel-display] second monitor on port {port} back"),
+        Err(e) => crate::kprintln!("[intel-display] second monitor on port {port} not lit again: {e}"),
+    }
+}
+
 /// Earliest uptime (ms) of the next look at the connectors.
 static NEXT_POLL: AtomicU64 = AtomicU64::new(0);
 
@@ -206,8 +244,11 @@ pub fn hotplug_poll() {
         .filter(|_| !super::sleep::is_asleep(1))
         .is_some_and(|p| !hotplug::connected(&mut dev.mmio, p));
     if gone {
-        turn_off(dev);
-        uevent("remove");
+        pulled(dev);
+        return;
+    }
+    if PULLED.load(Ordering::Relaxed) {
+        replugged(dev);
         return;
     }
     match light_free(dev) {
