@@ -34,6 +34,16 @@ Patch: `CHANGES.patch` against `ce287d2`; KMS glue: `KMS-GLUE.patch` (apply afte
    (no run-time hot-plug poll yet, the compositor sees `fb1` only when it starts after it). The display clock is
    not raised while a pipe runs: a second mode needing more CDCLK is refused and reported. HDMI (TC3 of the
    Beelink) is not driven. **Not run on hardware yet** (no second monitor at server3 on 30.11.).
+0c. **Hardware P2 (Beelink bare metal, 30.11.2026, kernel 4bac7e46):** guard `auto` → `trying` written in the
+   firmware phase, `auto` back after mount (`intel-display-start=auto, …, guard armed`); `off` → `not driven, read only`,
+   desktop on the GOP framebuffer; `fbmode` (hal-gfx example) and settings
+   (`usettings set display.vsc-eb3a.refresh_rate 144` → displayd → compositor → `FBIOPUT`): 60 → 144 → 120 → 100 → 60 Hz,
+   counted frames per second 60/144/120/100 (`intel-display-pipes=` in the report), no FIFO underrun, picture on
+   the monitor (webcam), HBR x4 for 100–144 Hz, RBR x4 for 60 Hz; displayd took the unconfirmed change back after
+   15 s. A refresh-only switch keeps the surface on the screen (first try with a new black buffer stayed black
+   until the program repainted). The monitor's identity reaches the settings (`vsc-eb3a`, from the EDID).
+   Not run: the `trying` → `failed` path on the machine (unit-tested), second monitor (none attached),
+   resolution change (the monitor offers only 1920x1080 timings).
 1. Hardware (Beelink, VFIO): run 6 (ccf369d) **INTELTEST: ALLES OK from a cold display core** – cold because i915
    turns the display core off when it is unbound (INTELTEST printed wells `0x0`, CDCLK off); there is **no** FLR when
    QEMU opens the device (`reset_method` cleared, §5), the only FLR is in the trap before i915 is bound again – core init, DP mode set TC4 1080p60 RBR x4 on the VX3218, vblank 60.018 Hz (CPU) / 59.999 Hz
