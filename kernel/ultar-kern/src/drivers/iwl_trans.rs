@@ -17,8 +17,12 @@ pub(super) const CSR_MSIX_HW_CAUSE: u64 = 0x2808;
 /// Empfangsring: Plätze (Zweierpotenz) und davon mit 4-KiB-Puffern belegt.
 pub(super) const RX_SLOTS: usize = 512;
 const RX_BUFS: usize = 256;
-/// Befehlsring (MTR): Plätze à 256 Byte.
-pub(super) const CMD_SLOTS: usize = 32;
+/// Befehlsring (MTR): Plätze à 256 Byte. 128 wie Linux (`min_txq_size`): mit 32 stürzte die Firmware
+/// beim ersten Umlauf des Schreibzeigers ab (sie rechnet mit mindestens 128 Plätzen).
+pub(super) const CMD_SLOTS: usize = 128;
+/// Die Schreibzeiger der Sendeseite laufen wie bei Linux (BZ: `max_tfd_queue_size`) bis 65536 um,
+/// nicht an der Ringgröße; der Platz im Ring ist der Zeiger modulo Ringgröße.
+const PTR_WRAP: usize = 65536;
 /// Plätze einer Sende-Warteschlange für Rahmen.
 const TX_SLOTS: usize = 256;
 /// Einträge der Bytezähler-Tabelle einer Sende-Warteschlange (BZ: bis 4096, wir nutzen `TX_SLOTS`).
@@ -60,6 +64,10 @@ impl Hw {
     /// Unterbrechungsursachen: alter Weg (CSR_INT) und MSI-X-Hardwareursachen zusammen.
     pub(super) fn ints(&self) -> u32 {
         self.r(CSR_INT) | self.r(CSR_MSIX_HW_CAUSE)
+    }
+    /// Die Firmware meldet einen Fehler (BZ: MSI-X-Ursache Bit 5; bleibt bis zum Löschen stehen).
+    pub(super) fn fw_failed(&self) -> bool {
+        self.r(CSR_MSIX_HW_CAUSE) & (1 << 5) != 0
     }
     /// Peripherie-Register lesen (UMAC-Bereich bei BZ ab 0x300000), bei gehaltenem MAC-Zugang.
     pub(super) fn read_umac_prph(&self, addr: u32) -> u32 {
@@ -249,7 +257,7 @@ impl TxQ {
         put16(self.bc, idx * 2, frame_len & 0x3fff);
         self.write += 1;
         self.inflight += 1;
-        h.w(HBUS_TARG_WRPTR, (self.write % TX_SLOTS) as u32 | ((self.id as u32) << 16));
+        h.w(HBUS_TARG_WRPTR, (self.write % PTR_WRAP) as u32 | ((self.id as u32) << 16));
         Ok(())
     }
 }
@@ -286,7 +294,7 @@ impl Trans {
 
     /// Nach einem Firmware-Fehler (CSR_INT.SW_ERR): Kennung und Daten aus beiden Fehlertabellen.
     pub(super) fn fw_error(&self) -> String {
-        if self.h.ints() & (1 << 25) == 0 {
+        if !self.h.fw_failed() {
             return String::new();
         }
         let l = self.h.sram(self.cmd.errs[0], 10);
@@ -320,7 +328,7 @@ impl Trans {
         put64(tfd, 4, buf);
         put16(tfd, 0, 1);
         self.cmd.write += 1;
-        self.h.w(HBUS_TARG_WRPTR, (self.cmd.write % CMD_SLOTS) as u32);
+        self.h.w(HBUS_TARG_WRPTR, (self.cmd.write % PTR_WRAP) as u32);
         Ok(seq)
     }
 

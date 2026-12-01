@@ -290,6 +290,15 @@ pub fn link_config(action: u32, l: &Link) -> Vec<u8> {
     b
 }
 
+/// `LINK_CONFIG_CMD` (remove): only the link id counts (as the Linux driver sends it).
+pub fn link_remove() -> Vec<u8> {
+    let mut b = vec![0u8; 208];
+    put32(&mut b, 0, REMOVE);
+    put32(&mut b, 4, LINK_ID);
+    put32(&mut b, 12, 0xff);
+    b
+}
+
 /// `PHY_CONTEXT_CMD` for a 20 MHz channel (removal names the channel it was added with).
 pub fn phy_context(action: u32, channel: u8, band: Band) -> Vec<u8> {
     let mut b = vec![0u8; 32];

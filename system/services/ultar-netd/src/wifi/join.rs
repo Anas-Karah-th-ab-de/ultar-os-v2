@@ -39,6 +39,9 @@ pub(super) struct Join {
     pub deadline: u64,
 }
 
+/// How long after leaving a network for a new join its disconnect event may still arrive.
+const OWN_DISCONNECT_MS: u64 = 2_000;
+
 impl Join {
     /// An automatic reconnection waiting for a scan.
     pub fn auto(now: u64) -> Join {
@@ -187,6 +190,9 @@ impl WifiCore {
             Ok(k) => k,
             Err(o) => return j.finish(o),
         };
+        if self.link.is_some() {
+            self.own_disconnect_until = now + OWN_DISCONNECT_MS;
+        }
         self.drop_link();
         let params = ConnectParams {
             ssid: j.ssid.clone(),
@@ -220,6 +226,7 @@ impl WifiCore {
 
     /// The association result.
     pub(super) fn associated(&mut self, status: u16, now: u64) {
+        self.own_disconnect_until = 0;
         let Some(j) = self.join.take() else { return };
         match (j.stage, status) {
             (Stage::Associating { bss, pmk: None }, 0) => {
@@ -356,6 +363,10 @@ impl WifiCore {
 
     /// The access point or the kernel ended the connection.
     pub(super) fn disconnected(&mut self, _reason: u16, now: u64) {
+        if now < self.own_disconnect_until {
+            self.own_disconnect_until = 0;
+            return;
+        }
         if let Some(j) = self.join.take() {
             let outcome = match &j.stage {
                 Stage::Handshake { msg1: true, .. } => JoinOutcome::WrongPassword,

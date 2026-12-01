@@ -391,10 +391,8 @@ pub fn poll() {
     if gone && iwl_dev::try_disconnect(3) {
         *OWNER.lock() = None;
     }
+    // erst die Ereignisse der Karte (ein Trennen vor dem neuen Verbinden), dann dessen Ergebnis
     let queued: Vec<Vec<u8>> = core::mem::take(&mut *PENDING.lock());
-    for m in queued {
-        crate::rtnl::multicast(GRP_MLME, &m);
-    }
     while let Some(e) = iwl_dev::try_next_event() {
         let mut m = Vec::new();
         match e {
@@ -426,5 +424,8 @@ pub fn poll() {
                 }
             }
         }
+    }
+    for m in queued {
+        crate::rtnl::multicast(GRP_MLME, &m);
     }
 }

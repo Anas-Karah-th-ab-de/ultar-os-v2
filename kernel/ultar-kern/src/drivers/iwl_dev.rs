@@ -59,6 +59,8 @@ pub(super) struct Ap {
     /// Der Port ist offen (nach dem Handschlag oder bei einem offenen Netz).
     pub(super) authorized: bool,
     pub(super) signal_dbm: i8,
+    /// Der Link, wie er zuletzt in der Firmware eingestellt wurde (der Abbau nennt dieselben Werte).
+    pub(super) link: Option<Link>,
 }
 
 impl Ap {
@@ -72,6 +74,7 @@ impl Ap {
             session: false,
             authorized: false,
             signal_dbm: bss.signal_dbm,
+            link: None,
         }
     }
 }
@@ -90,6 +93,10 @@ pub struct Wlan {
     pub(super) rx_eth: VecDeque<Vec<u8>>,
     pub(super) events: VecDeque<Event>,
     pub(super) log: String,
+    /// Die Firmware ist abgestürzt; `poll` startet sie neu.
+    pub(super) dead: bool,
+    /// Abgelehnte Senderahmen (Port zu, Warteschlange voll).
+    pub(super) tx_errors: u32,
 }
 
 impl Wlan {
@@ -103,7 +110,24 @@ impl Wlan {
     }
 
     pub(super) fn send(&mut self, id: cmd::Id, payload: &[u8]) -> Result<Vec<u8>, String> {
-        self.t.send(id, payload)
+        if self.dead {
+            return Err(String::from("firmware stopped, restart pending"));
+        }
+        let r = self.t.send(id, payload);
+        if r.is_err() {
+            self.check_alive();
+        }
+        r
+    }
+
+    /// Firmware-Fehler (CSR_INT.SW_ERR)? Dann ist die Karte bis zum Wiederanlauf (`poll`) aus.
+    fn check_alive(&mut self) {
+        if !self.dead && self.t.h.fw_failed() {
+            self.dead = true;
+            let s = format!("firmware error{}", self.t.fw_error());
+            crate::kprintln!("[wlan] {s}");
+            self.note(&s);
+        }
     }
 
     /// Grundeinstellungen nach INIT_COMPLETE (wie `iwl_mld_config_fw` und das Anlegen der
@@ -128,6 +152,10 @@ impl Wlan {
 
     /// Alles Eingetroffene verarbeiten.
     pub(super) fn pump(&mut self) {
+        if self.dead {
+            return;
+        }
+        self.check_alive();
         self.t.poll();
         while let Some(raw) = self.t.pending.pop_front() {
             self.dispatch(&raw);
@@ -345,6 +373,7 @@ impl Wlan {
             let sec = if b.rsn().is_some() { "rsn" } else if b.capability & 0x10 != 0 { "wep" } else { "open" };
             t += &format!("bss {} ch {} {} dBm {} {:?}\n", super::iwl_boot::fmt_mac(&b.bssid), b.channel, b.signal_dbm, sec, ssid);
         }
+        t += &format!("tx refused {} busy drops {} inflight {}/{}\n", self.tx_errors, BUSY_DROPS.load(core::sync::atomic::Ordering::Relaxed), self.mgmt_q.inflight, self.data_q.inflight);
         t += &self.log;
         t
     }
@@ -367,20 +396,62 @@ pub fn install(t: Trans) -> Result<Mac, String> {
         rx_eth: VecDeque::new(),
         events: VecDeque::new(),
         log: String::new(),
+        dead: false,
+        tx_errors: 0,
     };
     w.configure()?;
-    *WLAN.lock() = Some(w);
+    let mut g = WLAN.lock();
+    // Wiederanlauf: Verlauf und offene Ereignisse bleiben, eine Verbindung ist weg
+    if let Some(old) = g.take() {
+        w.log = old.log;
+        w.events = old.events;
+        if old.ap.is_some() {
+            w.events.push_back(Event::Disconnected { reason: 1, by_ap: false });
+        }
+        w.note("firmware restarted");
+    }
+    *g = Some(w);
     Ok(mac)
 }
 
 /// Aus der Netzabfrage des Kerns: Eingetroffenes verarbeiten (ohne zu warten, wenn die Karte belegt ist).
 pub fn poll() {
-    if let Some(mut g) = WLAN.try_lock() {
-        if let Some(w) = g.as_mut() {
+    let dead = match WLAN.try_lock() {
+        Some(mut g) => g.as_mut().is_some_and(|w| {
             w.pump();
-        }
+            w.dead
+        }),
+        None => false,
+    };
+    if dead {
+        restart();
     }
 }
+
+/// Wiederanlauf nach einem Firmware-Absturz: frühestens alle 3 s, höchstens `MAX_RESTARTS` Mal in
+/// Folge ohne eine gelungene Verbindung dazwischen (dann bleibt die Karte aus).
+fn restart() {
+    use core::sync::atomic::Ordering;
+    let now = crate::arch::uptime_ms();
+    if now < NEXT_RESTART.load(Ordering::Relaxed) || RESTARTS.load(Ordering::Relaxed) >= MAX_RESTARTS {
+        return;
+    }
+    NEXT_RESTART.store(now + 3000, Ordering::Relaxed);
+    RESTARTS.fetch_add(1, Ordering::Relaxed);
+    super::gen_iwl::restart();
+}
+
+/// Eine Verbindung steht: die Zählung der Wiederanläufe beginnt neu.
+pub(super) fn healthy() {
+    RESTARTS.store(0, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Senderahmen, die verloren gingen, weil die Karte belegt war.
+static BUSY_DROPS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static NEXT_RESTART: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static RESTARTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+const MAX_RESTARTS: u32 = 5;
+
 
 /// Mit der Karte arbeiten (wartet auf die Sperre).
 pub fn with<R>(f: impl FnOnce(&mut Wlan) -> R) -> Option<R> {
@@ -475,9 +546,28 @@ impl crate::driver::NetDev for WlanNet {
         self.link().filter(|l| *l).map(|_| 54)
     }
     fn send(&mut self, frame: &[u8]) -> crate::driver::Result<()> {
-        let Some(mut g) = WLAN.try_lock() else { return Err(String::from("wifi busy")) };
+        // die Netzabfrage hält die Karte nur kurz: einen Moment warten statt den Rahmen zu verlieren
+        let end = crate::arch::uptime_ms() + 3;
+        let mut g = loop {
+            match WLAN.try_lock() {
+                Some(g) => break g,
+                None if crate::arch::uptime_ms() > end => {
+                    BUSY_DROPS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                    return Err(String::from("wifi busy"));
+                }
+                None => crate::arch::pause(),
+            }
+        };
         let w = g.as_mut().ok_or_else(|| String::from("no wifi"))?;
-        w.send_eth(frame, true)
+        let r = w.send_eth(frame, true);
+        if let Err(e) = &r {
+            w.tx_errors += 1;
+            if w.tx_errors <= 5 || w.tx_errors % 100 == 0 {
+                let s = format!("tx refused ({}): {e}", w.tx_errors);
+                w.note(&s);
+            }
+        }
+        r
     }
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
         let mut g = WLAN.try_lock()?;

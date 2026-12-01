@@ -95,6 +95,7 @@ fn power_up(h: &Hw, log: &mut String) -> Result<(), String> {
     }
     h.set(CSR_MBOX_SET, 1 << 5); // OS_ALIVE
     h.w(CSR_INT, 0xffff_ffff);
+    h.w(CSR_MSIX_HW_CAUSE, 0xffff_ffff); // alte Ursachen (auch ein Firmware-Fehler vor dem Wiederanlauf)
     h.w(CSR_INT_MASK, 0);
     if h.r(CSR_GP_CNTRL) & GP_HW_RF_KILL_SW == 0 {
         *log += "rfkill on\n";

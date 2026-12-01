@@ -24,6 +24,9 @@ impl Wlan {
         if self.ap.is_some() {
             self.disconnect(3);
         }
+        // ein Trennen vor diesem Verbinden ist für den Aufrufer erledigt: sein Ereignis käme sonst nach
+        // dem Verbinden an und sähe wie das Ende der neuen Verbindung aus
+        self.events.retain(|e| !matches!(e, Event::Disconnected { .. }));
         let bss = self.scan.iter().find(|b| b.bssid == bssid).cloned().ok_or("network not in the scan results")?;
         let s = format!("connect {} channel {} ssid {:?}", super::iwl_boot::fmt_mac(&bssid), bss.channel, core::str::from_utf8(ssid).unwrap_or("?"));
         self.note(&s);
@@ -66,6 +69,9 @@ impl Wlan {
         l.modify = cmd::link_modify::ACTIVE;
         l.active = true;
         self.send(cmd::LINK_CONFIG, &cmd::link_config(cmd::MODIFY, &l))?;
+        if let Some(a) = self.ap.as_mut() {
+            a.link = Some(l);
+        }
         self.send(cmd::STA_CONFIG, &cmd::sta_config(bss.bssid, false))?;
         self.send(cmd::TLC_CONFIG, &cmd::tlc_config_legacy(cmd::legacy_rates(Band::of_channel(bss.channel))))?;
         self.send(cmd::SESSION_PROTECTION, &cmd::session_protection(cmd::ADD, SESSION_TU))?;
@@ -124,6 +130,9 @@ impl Wlan {
         l.flags = cmd::LINK_FLAG_BSS_COLOR_DIS;
         self.send(cmd::MAC_CONFIG, &cmd::mac_config(cmd::MODIFY, self.mac, cmd::FILTER_ACCEPT_GRP, Some(cmd::MacAssoc { aid })))?;
         self.send(cmd::LINK_CONFIG, &cmd::link_config(cmd::MODIFY, l))?;
+        if let Some(a) = self.ap.as_mut() {
+            a.link = Some(*l);
+        }
         self.send(cmd::MCAST_FILTER, &cmd::mcast_pass_all(bss.bssid))?;
         // der Sitzungsschutz kann schon abgelaufen sein (Meldung); ein zweites Entfernen stürzt die Firmware
         self.pump();
@@ -143,6 +152,7 @@ impl Wlan {
         if let Some(a) = self.ap.as_mut() {
             a.authorized = true;
         }
+        super::iwl_dev::healthy();
         self.note("port open");
         Ok(())
     }
@@ -214,18 +224,20 @@ fn teardown_steps(ap: &Ap, mac: Mac) -> Vec<(cmd::Id, Vec<u8>)> {
         if ap.pairwise {
             steps.push((cmd::SEC_KEY, cmd::sec_key_remove(0, false)));
         }
+        steps.push((cmd::TX_FLUSH, cmd::tx_flush()));
+        steps.push((cmd::SCD_QUEUE_CONFIG, cmd::scd_queue_remove(mask, 0)));
+        steps.push((cmd::SCD_QUEUE_CONFIG, cmd::scd_queue_remove(mask, cmd::MGMT_TID)));
         for idx in &ap.group_keys {
             steps.push((cmd::SEC_KEY, cmd::sec_key_remove(*idx as u32, true)));
         }
-        steps.push((cmd::SCD_QUEUE_CONFIG, cmd::scd_queue_remove(mask, 0)));
-        steps.push((cmd::SCD_QUEUE_CONFIG, cmd::scd_queue_remove(mask, cmd::MGMT_TID)));
         steps.push((cmd::STA_REMOVE, cmd::sta_remove()));
     }
-    let mut l = Link::new(mac);
-    l.phy_id = cmd::PHY_ID;
-    l.modify = cmd::link_modify::ACTIVE;
-    steps.push((cmd::LINK_CONFIG, cmd::link_config(cmd::MODIFY, &l)));
-    steps.push((cmd::LINK_CONFIG, cmd::link_config(cmd::REMOVE, &Link::new(mac))));
+    if let Some(mut l) = ap.link {
+        l.modify = cmd::link_modify::ACTIVE;
+        l.active = false;
+        steps.push((cmd::LINK_CONFIG, cmd::link_config(cmd::MODIFY, &l)));
+    }
+    steps.push((cmd::LINK_CONFIG, cmd::link_remove()));
     steps.push((cmd::LINK_CONFIG, cmd::link_config(cmd::ADD, &Link::new(mac))));
     steps.push((cmd::PHY_CONTEXT, cmd::phy_context(cmd::REMOVE, ap.channel, Band::of_channel(ap.channel))));
     steps

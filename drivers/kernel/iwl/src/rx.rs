@@ -108,8 +108,9 @@ pub fn mpdu(p: &[u8]) -> Option<Mpdu<'_>> {
     let crypt = if decrypted && status & STATUS_SEC_MASK == 0x200 { 8 } else { 0 };
     let start = (hl + pad + crypt).min(len);
     let ok = status & STATUS_OK == STATUS_OK && (!decrypted || status & STATUS_MIC_OK != 0);
-    let energy = if p[40] != 0 { p[40] } else { p[41] };
-    let signal_dbm = -(energy.min(127) as i16) as i8;
+    // energy of both chains as positive dB below 0 dBm; 0 and 255 mean "no reading": take the stronger
+    let energy = [p[40], p[41]].into_iter().filter(|e| (1..=127).contains(e)).min().unwrap_or(127);
+    let signal_dbm = -(energy as i16) as i8;
     Some(Mpdu { header: &raw[..hl], body: &raw[start..len], signal_dbm, channel: p[42], ok, decrypted })
 }
 

@@ -104,6 +104,9 @@ pub struct WifiCore {
     reconnect_at: Option<u64>,
     backoff: u64,
     paused: bool,
+    /// Until then a disconnect event is the echo of this service leaving the old network for
+    /// a new join, not the end of the new connection.
+    pub(super) own_disconnect_until: u64,
     pub(super) random: Random,
 }
 
@@ -129,6 +132,7 @@ impl WifiCore {
             reconnect_at: Some(0),
             backoff: RECONNECT_FIRST_MS,
             paused: false,
+            own_disconnect_until: 0,
             random,
         };
         core.find_interface();

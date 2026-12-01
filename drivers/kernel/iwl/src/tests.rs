@@ -178,4 +178,7 @@ fn removal_commands_match_linux_disconnect() {
     q[..12].copy_from_slice(&hex("01000000080000000f000000"));
     assert_eq!(cmd::scd_queue_remove(8, 15), q);
     assert_eq!(cmd::tx_flush(), hex("00000000ffff0000"));
+    let mut l = vec![0u8; 208];
+    l[..16].copy_from_slice(&hex("030000000000000000000000ff000000"));
+    assert_eq!(cmd::link_remove(), l);
 }

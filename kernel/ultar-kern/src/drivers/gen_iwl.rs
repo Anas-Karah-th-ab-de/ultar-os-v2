@@ -133,37 +133,60 @@ pub fn text() -> String {
     t
 }
 
-/// Nach dem Einhängen der Dateisysteme: Stufe W1b (Firmware laden, ALIVE) – nur wenn
-/// `/data/ultar/entwickler/wlan-start` besteht (Entwickler-Prüfung am Gerät).
+/// Karte, Firmware und PNVM der laufenden Karte – für den Wiederanlauf nach einem Firmware-Absturz.
+type Live = (u64, alloc::sync::Arc<Vec<u8>>, Option<alloc::sync::Arc<Vec<u8>>>);
+static LIVE: Mutex<Option<Live>> = Mutex::new(None);
+
+/// Karten, die ohne Entwickler-Datei starten (am Gerät geprüft).
+const AUTO_START: &[&str] = &["Wi-Fi 7 BE200"];
+
+/// Nach dem Einhängen der Dateisysteme: Firmware laden, Grundeinstellungen, `wlan0`. Geprüfte Karten
+/// starten von selbst (außer mit `/data/ultar/entwickler/wlan-aus`), andere nur mit
+/// `/data/ultar/entwickler/wlan-start`.
 pub fn after_mount() {
-    if crate::fs::stat("/data/ultar/entwickler/wlan-start").is_none() {
-        return;
-    }
+    let forced = crate::fs::stat("/data/ultar/entwickler/wlan-start").is_some();
+    let off = crate::fs::stat("/data/ultar/entwickler/wlan-aus").is_some();
     let mut found = FOUND.lock();
     for f in found.iter_mut() {
-        let Some((path, data)) = firmware(f.prefix) else { continue };
-        crate::kprintln!("[wlan] {}: W1b with {path}", f.pci);
-        let pnvm = list_firmware(f.prefix, ".pnvm").first().and_then(|n| crate::fs::read_all(&format!("/lib/firmware/{n}")));
-        let (mut r, live) = crate::drivers::iwl_boot::start(f.bar, &data, pnvm.as_ref().map(|p| p.as_slice()));
-        for l in r.lines() {
-            crate::kprintln!("[wlan] {l}");
+        if off || !(forced || AUTO_START.contains(&f.name)) {
+            continue;
         }
-        // die Karte läuft: Grundeinstellungen, dann die Schnittstelle wlan0 (nur die erste Karte)
-        if let Some(t) = live.filter(|_| !crate::drivers::iwl_dev::present()) {
-            match crate::drivers::iwl_dev::install(t) {
-                Ok(mac) => {
-                    crate::driver::NET.lock().push(alloc::boxed::Box::new(crate::drivers::iwl_dev::WlanNet::new(mac)));
-                    crate::kprintln!("[wlan] {}: wlan0 bereit", f.pci);
-                    r += "wlan0 ready\n";
-                }
-                Err(e) => {
-                    crate::kprintln!("[wlan] {}: Grundeinstellungen fehlgeschlagen: {e}", f.pci);
-                    r += &format!("configure error {e}\n");
-                }
-            }
+        let Some((path, data)) = firmware(f.prefix) else { continue };
+        crate::kprintln!("[wlan] {}: start with {path}", f.pci);
+        let pnvm = list_firmware(f.prefix, ".pnvm").first().and_then(|n| crate::fs::read_all(&format!("/lib/firmware/{n}")));
+        let first = !crate::drivers::iwl_dev::present();
+        let mut r = bring_up(f.bar, &data, pnvm.as_deref().map(|p| p.as_slice()), first);
+        if first && crate::drivers::iwl_dev::present() {
+            let mac = crate::drivers::iwl_dev::mac().unwrap_or_default();
+            crate::driver::NET.lock().push(alloc::boxed::Box::new(crate::drivers::iwl_dev::WlanNet::new(mac)));
+            crate::kprintln!("[wlan] {}: wlan0 bereit", f.pci);
+            r += "wlan0 ready\n";
+            *LIVE.lock() = Some((f.bar, data, pnvm));
         }
         f.boot = Some(r);
     }
+}
+
+/// Firmware starten und – für die Karte im Betrieb (`install`) – die Grundeinstellungen setzen.
+fn bring_up(bar: u64, fw: &[u8], pnvm: Option<&[u8]>, install: bool) -> String {
+    let (mut r, live) = crate::drivers::iwl_boot::start(bar, fw, pnvm);
+    for l in r.lines() {
+        crate::kprintln!("[wlan] {l}");
+    }
+    if let Some(t) = live.filter(|_| install) {
+        if let Err(e) = crate::drivers::iwl_dev::install(t) {
+            crate::kprintln!("[wlan] Grundeinstellungen fehlgeschlagen: {e}");
+            r += &format!("configure error {e}\n");
+        }
+    }
+    r
+}
+
+/// Wiederanlauf der Karte im Betrieb nach einem Firmware-Absturz (aus der Netzabfrage).
+pub fn restart() {
+    let Some((bar, fw, pnvm)) = LIVE.lock().clone() else { return };
+    crate::kprintln!("[wlan] Firmware-Wiederanlauf");
+    bring_up(bar, &fw, pnvm.as_deref().map(|p| p.as_slice()), true);
 }
 
 /// CSR_HW_RF_ID der Karte an `bar`.
