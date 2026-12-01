@@ -38,7 +38,7 @@ gültig. `docs/LIVE-VOLLENDUNG.md` und `docs/OFFEN-PLAN.md` sind bereits auf 28.
 |---|---|---|---|---|
 | MSI/MSI-X | Stufe 1 🔧 | Rahmen `msi.rs`, Vektoren 0x90–0xEF; E610 nutzt RxQ0-MSI-X, am echten E610 belegt (`netz` → „10G MSI-X-Unterbrechungen: 1") | `kernel/ultar-kern/src/msi.rs`; `gen_ixgbe.rs` | ERLEDIGT |
 | E610 10 GbE | „MSI-X offen" (DRIVER-TARGETS) | MSI-X RxQ0 belegt; Verbindung mit Gegenstelle + Durchsatz offen (braucht Kabel) | Commits bda3bc7a, 7c9a95a8 | TEILWEISE |
-| USB-Netz RNDIS | „RX unbestätigt" | `NetDev` über USB-Bulk, bewaffnete Bulk-IN-Puffer; TX ok, RX in QEMU dci-5-hängt (Full-Speed) | `drivers/kernel/…/gen_xhci/rndis.rs` | **in Arbeit (28.11.2026)** – RX/CDC-ECM-NCM |
+| USB-Netz RNDIS | „RX unbestätigt" | Empfang **behoben** (eigener 28-Byte-`SET` statt 32), `usb-net-e2e.sh` grün; echter Dongle offen | `drivers/kernel/…/gen_xhci/rndis.rs`, `usb-net-e2e.sh` | ERLEDIGT (QEMU) |
 | SDHCI | 🔧 | Controller-Reset/Init/CSD/BlockDev; Bring-up echtem O2 Micro belegt, Lesen mit Karte offen | `gen_sdhci.rs` | TEILWEISE |
 | Bluetooth Intel | 🔧 | HCI 0xFC05 + TLV, Firmware-Name; Erkennung echtem BE200 belegt, Firmware-Download offen (nur Live) | `gen_xhci/bt.rs` | TEILWEISE |
 | NVMe | „am echten Gerät prüfen" | Norm-Treiber + `flush`; echter Schreibtest erst beim Direktstart | `nvme.rs` | TEILWEISE |
@@ -63,9 +63,9 @@ gültig. `docs/LIVE-VOLLENDUNG.md` und `docs/OFFEN-PLAN.md` sind bereits auf 28.
 |---|---|---|---|---|
 | `ultar-devd` Dienst + Kern/Bus (P4) | STATUS „nur Logik + Tests" | laufender Daemon: aufzählen → auflösen → verwalten → Bus-Dienst `devices`, Gesundheitsprüfung/Rückfall/Quarantäne, eigener Benutzer 804 | `system/core/ultar-devd/daemon.rs`; `rootfs/etc/ultar/services/devd.toml` | ERLEDIGT |
 | Bus/Init/Logd | Welle 3/4 | `ultar-busd`, `ultar-init`, `ultar-logd` laufen | STATUS; `rootfs/etc/ultar/services/bus.toml` | ERLEDIGT |
-| R1 Root-Dienste | OFFENE-BEFUNDE „17 Dienste" (OFFEN-PLAN „19") | **26** Dienstdateien ohne `user`-Zeile (rootfs + editions), Liste unten | Zählung dieser Sitzung | TEILWEISE (Zahl korrigieren) |
+| R1 Root-Dienste | OFFENE-BEFUNDE „17 Dienste" (OFFEN-PLAN „19", ROADMAP „20") | **25** Dienstdateien ohne `user`-Zeile: 20 in `rootfs` (= `ROOT_ALLOWED` im Test) + 5 in `editions` (Zählung 01.12.2026; die frühere Zahl 26 nannte zusätzlich `sshd` (Editionen); diese Datei liegt im Stand 01.12.2026 nicht im Repository) | Zählung 01.12.2026 | TEILWEISE |
 
-**R1 — die 26 Dienstdateien ohne `user`-Zeile** (`rootfs/etc/ultar/services/*.toml` + `editions/*/etc/ultar/services/*.toml`):
+**R1 — die 25 Dienstdateien ohne `user`-Zeile** (`rootfs/etc/ultar/services/*.toml` + `editions/*/etc/ultar/services/*.toml`):
 
 - Nur-Test: `selftest`, `tontest`, `webtest`, `wifitest`
 - By design Verwalter: `shell`, `entwickler`
@@ -73,7 +73,7 @@ gültig. `docs/LIVE-VOLLENDUNG.md` und `docs/OFFEN-PLAN.md` sind bereits auf 28.
 - Handy-Hersteller-HAL (Android-Binaries erwarten root): `gnss`, `fingerabdruck`, `modem`, `ril`
 - Einmal-/Aufräumläufe: `drivers`, `compat-bind`, `firstboot`, `netzregeln`
 - Echt aufzuteilen: `net`, `seat`, `llm-compat`
-- Editionsdateien: `admin` (desktop, server), `sshd` (desktop, server, OpenSSH-compat), `claude-prep` (desktop), `coldplug`, `grow-data` (pc)
+- Editionsdateien: `admin` (desktop, server), `claude-prep` (desktop), `coldplug`, `grow-data` (pc)
 
 ## Oberfläche
 
@@ -141,7 +141,7 @@ gültig. `docs/LIVE-VOLLENDUNG.md` und `docs/OFFEN-PLAN.md` sind bereits auf 28.
 
 **P0 (sperrt Einsatz/Sicherheit):**
 1. ~~RNDIS-Empfang + SSH über USB-C~~ – **erledigt 28.11.2026**: SSH auf den Ultar-Kern e2e (`ssh-e2e.sh`, `SSH: ALLES OK`), RNDIS-Empfang (Ursache: eigener 28-Byte-SET), Abziehen/Anstecken (`usb-net-e2e.sh`). Offen: Empfangstempo TCP (~0,3 MB/s, `docs/integration/ssh.md`), CDC-ECM an echtem Dongle.
-2. Start direkt auf dem Beelink (S9) – Freigabe; schaltet NVMe/VT-d/BT/WLAN/Xe auf echter HW frei.
+2. ~~Start direkt auf dem Beelink (S9)~~ – **erledigt 30.11.2026**; NVMe-Schreibtest, VT-d, SD, BT-Firmware am Direktstart noch einzeln zu belegen.
 3. ~~Verschlüsselung im Installer~~ – LUKS2 (aes-xts-plain64) im Kern + Installer, am 28.11.2026 in einem anderen Chat auf `main` gebracht.
 
 **P1 (nötig für den Betrieb):**

@@ -1,6 +1,6 @@
 # Treiberziele – zwei Testrechner vollständig
 
-Stand 28.11.2026 (Welle A: MSI/MSI-X, IOMMU, RNDIS, SDHCI, BT-ID) · Ziel: Ultar-Kern (ohne Linux) läuft auf **beiden** Rechnern vollständig, jeder Treiber als `.utr`
+Stand 01.12.2026 (Abgleich; ältere Welle-A-Angaben unten sind dadurch überholt, wo sie widersprechen) · Ziel: Ultar-Kern (ohne Linux) läuft auf **beiden** Rechnern vollständig, jeder Treiber als `.utr`
 im Installationsmedium.
 
 - **T1** Lenovo ThinkPad P1 Gen 3 – Laptop (Akku, Panel 4K, Touchpad, WLAN) → `devices/thinkpad-p1-gen3/`
@@ -29,7 +29,7 @@ und danach der Treiber gebaut – als letzter Bauteil (Stufe 4).
 
 | Treiber | T1 | T2 | Stand | Unterlage / Aufwand |
 |---|---|---|---|---|
-| **Intel-Grafik Anzeige** (Modus setzen, mehrere Ausgänge, Hotplug, Helligkeit, Schlafmodus) | UHD Gen 9.5 | Arc 140T (Xe) | 🟡 T2: Standard ein mit Startwache, Übernahme + Moduswechsel (60/100/120/144 Hz) am Beelink belegt (30.11.2026), zweiter Bildschirm, Hotplug zur Laufzeit und HDMI (TC3, bis 340 MHz) gebaut, am Gerät ungeprüft; T1 ungeprüft (`docs/integration/intel-display.md`) | Intel PRM (öffentlich) · groß |
+| **Intel-Grafik Anzeige** (Modus setzen, mehrere Ausgänge, Hotplug, Helligkeit, Schlafmodus) | UHD Gen 9.5 | Arc 140T (Xe) | 🟡 T2: Standard ein mit Startwache, Übernahme + Moduswechsel (60/100/120/144 Hz) am Beelink belegt (30.11.2026), zweiter Bildschirm samt Abziehen/Einstecken im Betrieb am Beelink belegt (30.11.2026), HDMI/DVI (C20-PHY, TMDS bis 340 MHz) gebaut, Projizieren (Super+P); Helligkeit/Schlafmodus offen; T1 ungeprüft (`docs/integration/intel-display.md`) | Intel PRM (öffentlich) · groß |
 | **Intel-Grafik 3D/Rechnen** (für Compositor, 4K flüssig, lokale Modelle) | ✔ | ✔ | 🔧 T2: Stufe G0/G1a am Gerät geprüft (VFIO, 24.11.2026: Erkennung, Forcewake, Engines, GuC-Firmware geladen, GuC meldet „bereit“ und beantwortet Anfragen – Hardware-Tabelle gelesen, schneller Nachrichtenkanal CTB läuft; erste Rechenaufträge auf Kopier-, Render- und Rechen-Engine mit eigenen Seitentabellen schreiben Werte in den Speicher, 25.11.2026); Schnittstelle für Programme wie Linux `xe` auf `/dev/dri/renderD128`: Puffer, Adressräume, Aufträge, Synchronisationsobjekte – ein Testprogramm rechnet auf allen drei Engines; Mesa noch nicht gelaufen; Stufen bis Vulkan: `docs/integration/intel-gt.md` · T1 ⬜ | Linux `xe` (MIT), Mesa genxml · sehr groß |
 | HD Audio: Codec-Wege echter Laptops, Aufnahme, Kopfhörer-Erkennung, Schnittstelle für Programme | ALC-Codec | ALC-Codec | 🔧 `gen-hda` erweitern | HDA 1.0a |
 | I2C (LPSS) + HID-über-I2C (Touchpad, Mehrfinger-Gesten) | ✔ | – | ⬜ | HID over I2C |
@@ -45,7 +45,7 @@ und danach der Treiber gebaut – als letzter Bauteil (Stufe 4).
 
 | Treiber | T1 | T2 | Stand | Hinweis |
 |---|---|---|---|---|
-| **WLAN Intel** | AX201 | BE200 | ⬜ | Braucht die **geschlossene Intel-Firmware** (frei weitergebbar, wird nur geladen). Die Firmware-Schnittstelle ist nur über den Linux-Quelltext beschrieben → eigener Treiber nach dieser Beschreibung + eigener 802.11-Stapel (WPA2/WPA3). Größtes Einzelpaket. |
+| **WLAN Intel** | AX201 | BE200 | 🔧 T2: `gen-iwl` – Firmware lädt, ALIVE, PNVM, `INIT_COMPLETE`, NVM (2×2), MAC am Beelink belegt (30.11.2026); **offen:** Scannen, Verbinden, WPA2/WPA3 (eigener 802.11-Stapel), T1 (AX201) ungeprüft. Braucht die **geschlossene Intel-Firmware** (frei weitergebbar, wird nur geladen). Die Firmware-Schnittstelle ist nur über den Linux-Quelltext beschrieben → eigener Treiber nach dieser Beschreibung + eigener 802.11-Stapel (WPA2/WPA3). Größtes Einzelpaket. |
 | Bluetooth Intel (USB-HCI + Firmware) | ✔ | ✔ | 🔧 HCI-Host da; Intel-Erkennung (Read Version TLV) am echten BE200 belegt (Variante, Modus, Firmware-Name); Firmware-Ladung (Secure Send + Reset) offen, braucht Bootloader-Modus + `.sfi` im Abbild (`docs/integration/bt-intel.md`) | HCI ist Norm; Firmware geschlossen |
 | NPU (Intel AI Boost) | – | ✔ | 🔧 Stufe N0 am Gerät geprüft (VFIO, 24.11.2026: Takt, Einschalten bis zum laufenden IP-Block, Ausschalten); noch keine Inferenz; Stufen: `docs/integration/intel-npu.md` | keine offene Norm, aber offener Linux-Treiber als Beschreibung; Firmware geschlossen |
 

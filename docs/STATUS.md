@@ -1,6 +1,26 @@
 # Ultar OS v2 – Stand
 
-Stand 28.11.2026 · alle Zahlen gemessen in dieser Sitzung (Bau-Rechner: 2 Kerne, QEMU ohne KVM)
+Stand 01.12.2026 · maßgebliche Tabelle: „Abgleich 01.12.2026“ direkt darunter. Die älteren Abschnitte sind **Verlauf** (Datum im Titel); wo sie dem Abgleich widersprechen, gilt der Abgleich. Zahlen der Abschnitte vom 28.11. wurden auf dem Bau-Rechner gemessen (2 Kerne, QEMU ohne KVM).
+
+## Abgleich 01.12.2026 (gegen Code, Commits bis `95d8d0e` und die Fachdokumente)
+
+| Thema | Gilt (01.12.2026) | Ersetzt Aussage in |
+|---|---|---|
+| Start direkt auf dem Beelink (S9) | **gemacht** (Direktstart ohne KVM, 30.11.): Intel-Anzeige, Moduswechsel, zweiter Bildschirm samt Abziehen/Einstecken, USB-C-Dock-Hub, WLAN-Firmware am Gerät belegt. Nicht einzeln belegt: NVMe-Schreibtest, VT-d mit 2 Einheiten, SD mit Karte, BT-Firmware-Ladung | „nie gemacht“ (OFFEN-PLAN S9), „kein Start direkt auf der Hardware“ (Nicht geprüft), Stufe 1 unter KVM |
+| Intel-Anzeige | Standard **ein** mit Startwache (Rückfall GOP), Moduswechsel, HDMI/TMDS, Hotplug, Projizieren (Super+P); 3D/Rechnen am Beelink belegt | „Anzeige über die Intel-Grafik offen“ (Welle A, Installation), „am Gerät ungeprüft“ |
+| WLAN BE200 | `gen-iwl`: Firmware ALIVE, PNVM, `PHY_CONFIGURATION`, `INIT_COMPLETE`, NVM (2×2) und MAC am Gerät belegt (30.11.). **Offen:** Scannen (W3), Verbinden/WPA (W4) | „kein Treiber im Kern“, LIVE-VOLLENDUNG „PHY_CONFIGURATION endet in UMAC-Fehler“ |
+| USB-C-Netz | RNDIS-Empfang **behoben** (eigener 28-Byte-`SET`, nicht QEMU), `usb-net-e2e.sh` grün. Offen: echter Dongle (CDC-ECM/NCM, Vendor) | „RX unbestätigt“ (Welle A), OFFEN-PLAN S3b/§1b |
+| Verschlüsselung | **erledigt** (LUKS2, Entsperr-Bildschirm, ext4grow). Offen: nur TPM-Bindung (S7) | „Verschlüsselung gesperrt“ (Phasen-Tabelle, PLAN) |
+| Root-Dienste (R1) | **25** Dienstdateien ohne `user`: 20 in `rootfs` (vom Test `shipped_services.rs` erzwungen, `ROOT_ALLOWED` = 20) + 5 in `editions` (`admin` ×2, `claude-prep`, `coldplug`, `grow-data`) | 17 / 19 / 26 in OFFENE-BEFUNDE, OFFEN-PLAN, ABGLEICH |
+| Alte Branches (Q2) | erledigt – im Repository nur `main` und der Arbeitszweig | OFFEN-PLAN Q2 |
+| P2 Linux-Apps | **in `main`** (Integration Linux/Windows/Android) | Überschrift „nicht in main“ |
+| NPU (S11) | WIP in `main`: MMU, Firmware-Start, IPC, Jobs, Startwache ohne Opt-in; keine Inferenz belegt | „begonnen“ |
+| USB4/Thunderbolt (P5) | Logik + Kern-Treiber in `main`, Host-Router am Beelink über VFIO belegt (`USB4TEST: ALLES OK`); Dock-Tunnel offen | DRIVER-TARGETS „Simulation“ |
+| Namen S1–S8 | doppelt belegt: **S1–S12 Treiber/Server** (OFFEN-PLAN, DRIVER-TARGETS) ≠ **S1–S8 Sicherheits-Fahrplan** (ROADMAP-SECURITY) ≠ **S-4…S-15** Befunde (OFFENE-BEFUNDE). Immer mit Dokument nennen | – |
+| Bezeichner englisch | Ziel (PLAN Entscheidung 2), Umbenennung **offen** (`ultar-verbund`, `ultar-zellen`, …) | README-Grundsatz „Englische Bezeichner“ |
+| A30 | Samsung-Kernel eingefroren bis P11 (PLAN Entscheidung 4); der Satz „lauffähiges A30 je Phase“ gilt nicht mehr | PLAN Abschnitt Aufwand |
+
+Weiter offen (unverändert): TLB-Shootdown (`wip/tlb-shootdown`), ACPI-AML, Energie, TPM/Wachhund, Sensoren, E610-Durchsatz, I1 (VMware-Test), P2b, P7 (`.uko`), P11 (ARM64), Android-ART und Wine-WoW64 auf dem Ultar-Kern. Gesamtliste: `docs/OFFEN-PLAN.md`.
 
 ## Android-Apps (Stufe P5, 28.11.2026, in main über `integ/fa-android`)
 
@@ -34,7 +54,7 @@ P0 (Netz-Namensraum, Netzsperre, Einzel-Binds, `cell_chown`), P2 und P3 zusammen
 | Windows-Programme | `.exe`/`.msi` über `ultar-foreign`: Angaben aus der Datei (PE-Versionsressource, MSI-Property-Tabelle, eigene begrenzte Leser mit Fuzz-Tests), Bestätigung durch den Administrator, Datei als eigener Installer der App (`setup/<id>`, im Launcher schreibgeschützt bei `/.setup`), Art `compat-exe`; die App installiert sich beim ersten Start **in ihrer eigenen Zelle** über Wine 10 aus Ubuntu (WoW64, Wayland-Treiber, nur Laufwerk `C:`), Komponente `COMPONENTS=windows` im Linux-Bereich. Prüfung `tools/foreign/windows-e2e.sh` (Notepad++ NSIS, 7-Zip MSI) → `FOREIGN-WINDOWS-E2E: ALLES OK` auf Server .8 (28.11.2026, echte Zellen unter Linux, beide Programme starten mit arabischer Oberfläche; Installer laufen von eigenem Laufwerk `S:`, weil NSIS am `\\?\unix\`-Pfad scheitert). Doku `docs/integration/ultar-foreign.md` § Windows |
 | Ultar-Kern | Wine (Stufe K2): `wine --version` und das 64-Bit-Präfix (`wineboot -i` legt `system.reg` und `system32` an, der wineserver läuft) gehen auf dem Ultar-Kern; `wineboot` endet am ersten 32-Bit-Prozess (WoW64: `int 0x80`/`set_thread_area`, Codeselektor 0x23 – abgegrenzt, braucht eine Direktabbildung des Kerns in der oberen Hälfte). Neu im Kern, `WINE-KERN: ALLES OK` in `ci.sh`: Adresswünsche bei `mmap` (Hinweis, `MAP_FIXED_NOREPLACE`, `MAP_FIXED`, `MAP_32BIT`, 64 GiB `MAP_NORESERVE`), zweites Fenster 0x7c000000–0x80000000, `waitid`, GS-Basis, `sigaltstack`, Fehlerangaben im Signalrahmen, `MAP_SHARED` auf Dateien, `/proc/self/{exe,cwd,fd,maps}` auch in Zellen und nach chroot + `mount -t proc`, Signale für einen Faden (abort() in Fäden beendet den Prozess), Unix-Sockets über `SCM_RIGHTS` ohne Ringe, `statfs` und `ENOSPC` auf ext4 (Umschreiben ohne Platz für eine Kopie), `creat`/`getrusage`/`get_mempolicy`, `spur fehler <name>`; ART (`android-art`) auf dem Ultar-Kern noch nicht gelaufen (kein fertiger Android-Bereich auf den Servern). Doku `docs/integration/kern-wine.md` |
 
-## Apps aus anderen Systemen, Stufe P2 Linux (28.11.2026, Zweig `feat/fa-p2-linux`, nicht in main)
+## Apps aus anderen Systemen, Stufe P2 Linux (28.11.2026, Zweig `feat/fa-p2-linux`, seit der Integration in main)
 
 `.deb`-Programme laufen als eigene Apps (`app.foreign`, eigene uid, Linux-Bereich Ubuntu 26.04 schreibgeschützt als Wurzel, kein Bus, kein Netz ohne Erlaubnis); Installation nur nach Administrator-Bestätigung in den Zellen von `ultar-foreign` (docs/integration/ultar-foreign.md). Geprüft: `tools/foreign/linux-e2e.sh` → `FOREIGN-LINUX-E2E: ALLES OK` (Linux, echte Zellen, feindliches Paket); Ultar-Kern in QEMU (`tools/kern-test/foreign-e2e.sh`): Ubuntu-Programme laufen, es fehlen Netz-Namensraum, Einzeldatei-Bind, `chown` ohne Rechte und die Netzsperre (P0).
 
@@ -115,13 +135,13 @@ Sprache nirgends angewandt, Apps bekamen weder Sprache noch Thema, Uhr und Sperr
 | **MSI/MSI-X** (`msi.rs`) | Gemeinsamer Rahmen: Vektoren 0x90–0xEF, je Vektor ein Handler (bekommt seinen Vektor), Einzel-MSI und MSI-X-Tabelle in einem BAR. 96 IDT-Tore aus einer Einsprungtabelle. Fundament für Unterbrechungen je Warteschlange (10G, NVMe) statt reinem Abfragen |
 | **10G-Netz (E610)** | `gen-ixgbe` richtet MSI-X für RxQ0 ein (Auto-Maske + Auto-Quittung + EITR-Drossel → kein Sturm). **Am echten E610-Port des Beelink über VFIO belegt**: Treiber bindet, Firmware 7.8.18, Kabel erkannt, und nach dem Boot zeigt `netz` „10G MSI-X-Unterbrechungen: 1" (die im Treiberstart bei IF=0 angestoßene Schleifentest-Unterbrechung wird nach `sti` zugestellt) → MSI-X-Zustellung auf echter Hardware bewiesen. Datenpfad pollt weiter; der IRQ ist die Grundlage für einen blockierenden Empfang |
 | **IOMMU (VT-d)** (`iommu.rs`) | DMA-Schutz Stufe 1: DMAR gelesen, Einheit(en) an, nutzbarer RAM 1:1 (2-MiB-Seiten), sonst nichts. **In QEMU (`-device intel-iommu`) geprüft**: „VT-d 1.0: 1/1 Einheit(en) an", virtio-blk/-net arbeiten durch die IOMMU, DHCP holt eine Adresse, keine vIOMMU-Fehler. Eigene Domäne je Gerät und Prüfung auf der echten 2-Einheiten-Hardware offen (`docs/integration/iommu.md`) |
-| **USB-Netz (RNDIS)** (`gen_xhci/rndis.rs`) | `NetDev` über USB-Bulk mit bewaffneten Bulk-IN-Puffern, für USB-C-Tethering → SSH. TX ok; RX in QEMU unbestätigt (QEMU-`usb-net` ist Full-Speed, bulk 64 → dci 5 schließt nie ab), am echten Dongle zu prüfen (`docs/integration/usb-net.md`) |
+| **USB-Netz (RNDIS)** (`gen_xhci/rndis.rs`) | `NetDev` über USB-Bulk mit bewaffneten Bulk-IN-Puffern, für USB-C-Tethering → SSH. TX ok; RX war zunächst unbestätigt – **später behoben** (Ursache: eigener RNDIS-`SET` mit 28 statt 32 Byte, siehe Welle B); echter Dongle offen (`docs/integration/usb-net.md`) |
 | **SD-Leser (SDHCI)** (`gen_sdhci.rs`) | Controller-Reset/Takt/Strom, Karten-Init (CMD0/8/ACMD41/2/3/9/7/16), CSD-Kapazität (v1/v2), PIO-Lesen, `BlockDev`. **Bring-up auf echtem O2 Micro (VFIO) belegt**; Lesen mit eingelegter Karte offen |
 | **Bluetooth (Intel Read Version)** (`gen_xhci/bt.rs`) | HCI 0xFC05, TLV-Auswertung (CNVi/CNVr, Image-Typ), Firmware-Dateiname `ibt-<cnvi>-<cnvr>.sfi`. **Auf echtem BE200 belegt** (operational). Firmware-Download am Live-Server vorbereitet (`docs/integration/bt-intel.md`) |
 
 Offen in Welle A: NVMe am echten Gerät (die Crucial-Platten tragen Linux → nur beim Direktstart prüfbar),
 E610-Verbindung mit Gegenstelle und Durchsatz (braucht ein Kabel zur Gegenstelle), VT-d auf echter Hardware,
-RNDIS-RX und SD-Lesen am echten Gerät.
+SD-Lesen am echten Gerät (RNDIS-RX inzwischen behoben, siehe Welle B; Direktstart inzwischen erfolgt, siehe Abgleich 01.12.2026).
 
 **Live-Vollendung vorbereitet** (`docs/LIVE-VOLLENDUNG.md`): Handbuch für die nur am laufenden Ultar-Server
 prüfbaren Teile – BT-Firmware-Download (Secure-Send-Offsets/Opcodes, Intel-Reset, DDC), WLAN W1–W4, Xe X1–X3,
@@ -142,11 +162,11 @@ plus S9-Direktstart, NVMe-Schreibtest, VT-d/SD auf echter HW. `scripts/build-pc-
 Datenverschlüsselung (2026-11-28): Installer schreibt LUKS2 (ultar-luks, nur RustCrypto), der Kern entschlüsselt
 `ultar-data` (aes-xts-plain64), grafischer Entsperr-Bildschirm beim Start (`ultar-unlock`, Konsole als Rückfall);
 geprüft gegen cryptsetup/dm-crypt. Datenpartition füllt bei „ganze Platte“ die Platte, das ext4 wächst mit
-(`ultar-ext4grow`, auch verschlüsselt). Offen bleiben: TPM,
-WLAN-Treiber, Anzeige über die Intel-Grafik (Rendern/PRIME), Bluetooth/Ton/Touchpad auf echter Hardware, Start direkt
-auf dem Beelink. Details: `docs/integration/installer-boot.md`, `docs/integration/kernel-xsave-unix-sockets.md`.
+(`ultar-ext4grow`, auch verschlüsselt). Stand 01.12.2026 offen: TPM-Bindung,
+WLAN-Scannen/Verbinden (Treiber und Firmware-Start stehen), Bluetooth-Firmware, Ton/Touchpad auf echter Hardware (Intel-Anzeige und Direktstart am Beelink sind erledigt).
+Details: `docs/integration/installer-boot.md`, `docs/integration/kernel-xsave-unix-sockets.md`.
 
-## Umsetzung Welle 4 (23.11.2026) – gebaut, eingebunden, unabhängig geprüft
+## Umsetzung Welle 4 (23.11.2026, Verlauf) – gebaut, eingebunden, unabhängig geprüft
 
 | Baustein | Stand |
 |---|---|
@@ -166,7 +186,7 @@ auf dem Beelink. Details: `docs/integration/installer-boot.md`, `docs/integratio
 Prüfrunden: Compositor 2 Runden (zuerst 3 kritisch / 8 schwer, dann 2 kritisch / 7 schwer – alles behoben), Baukasten Runden 4–6.
 Rund **2 450 automatische Tests** ohne Fehler; Kern-Prüfung mit 20 Prüfungen inkl. A/B-Start, ext4 nach hartem Stopp, Init, Speichergrenzen.
 
-## Umsetzung Welle 3 (23.11.2026) – gebaut, eingebunden, zweimal unabhängig geprüft
+## Umsetzung Welle 3 (23.11.2026, Verlauf) – gebaut, eingebunden, zweimal unabhängig geprüft
 
 | Baustein | Stand |
 |---|---|
@@ -183,7 +203,7 @@ Zusammen **rund 2 250 automatische Tests** ohne Fehler (Arbeitsbereich 1 872, Se
 **Nicht produktionsreif:** offen sind die Kern-Schnittstellen für devd (D1), die Nachprüfung der Baukasten-Korrekturen, der Startlader für A/B-Updates (K4) und `ultar-init` auf dem neuen Dienst-Rahmen. Noch keine sichtbare neue Oberfläche.
 Noch kein Start ohne KVM direkt auf der Hardware (Stufe 3).
 
-## Umsetzung Welle 2 (23.11.2026) – gebaut, eingebunden, unabhängig geprüft
+## Umsetzung Welle 2 (23.11.2026, Verlauf) – gebaut, eingebunden, unabhängig geprüft
 
 | Baustein | Stand |
 |---|---|
@@ -218,7 +238,7 @@ neue Oberfläche: Compositor, Desktop-Hülle und Apps sind nicht gebaut; nichts 
   Bildschirmübertragung im Verbund (Überlauf im Testmuster); dazu liefen Tests der Oberfläche, die gemeinsame Umgebungsvariablen ändern, gegeneinander (fiel erst auf GitHub auf) – jetzt nacheinander.
 - Die alte Geräteart-Erkennung (`ultar-edition`) ist durch `ultar-profile` + `ultar-hal-system` ersetzt.
 
-## Noch nicht gemacht (ehrlich, Stand 28.11.2026)
+## Noch nicht gemacht (ehrlich, Stand 01.12.2026)
 
 | Phase | Stand |
 |---|---|
@@ -228,13 +248,13 @@ neue Oberfläche: Compositor, Desktop-Hülle und Apps sind nicht gebaut; nichts 
 | P4 | ERLEDIGT: `ultar-devd` läuft als Dienst (user 804), Bus-Dienst `devices`, Treiberwahl/Gesundheitsprüfung/Rückfall/Quarantäne (`system/core/ultar-devd/daemon.rs`) |
 | P5/P6 | ERLEDIGT (Desktop): `ultar-compositor` (user 811), Hülle `ultar-desktop` (user 816, Leiste/Menüs/Schnelleinstellungen), Sperre `ultar-lock`, Systemdialoge `ultar-sysdialog`, Apps als eigene Prozesse über `ultar-launcher` |
 | P7 | TEILWEISE: signiertes Treiber-Depot + Index vorhanden; ladbare Kern-Module (`.uko`) fehlen, Treiber weiter einkompiliert |
-| P8–P11 | P8 Installation A–Z ERLEDIGT (QEMU); Verschlüsselung gesperrt; P9/P10 TEILWEISE; P11 ARM-Port OFFEN |
-| Treiber | siehe „Treiber-Welle A“ oben; fehlen u. a. WLAN (kein Treiber im Kern), ACPI-AML/Thermik, TPM, Kamera, Touch (I2C-HID), Stufe 4 |
+| P8–P11 | P8 Installation A–Z ERLEDIGT (QEMU), Verschlüsselung (LUKS2) ERLEDIGT, TPM-Bindung offen; P9/P10 TEILWEISE; P11 ARM-Port OFFEN |
+| Treiber | siehe „Abgleich 01.12.2026“ und „Treiber-Welle A“; fehlen u. a. WLAN-Scannen/Verbinden (Firmware-Start steht), Bluetooth-Firmware, ACPI-AML/Thermik, TPM, Kamera, Touch (I2C-HID), Stufe 4 |
 | Umbenennung | OFFEN: deutsche Bezeichner weiter vorhanden (`ultar-verbund`, `ultar-zellen`, …) |
 
 ## Nicht geprüft
 
-- Echte Hardware: nur Beelink unter KVM (Stufe 1). ThinkPad und A30 nicht; kein Start direkt auf der Hardware.
+- Echte Hardware: Beelink unter KVM (Stufe 1) und seit 30.11.2026 **direkt gestartet** (Intel-Anzeige, WLAN-Firmware, USB-C-Dock). Nicht einzeln belegt: NVMe-Schreibtest, VT-d mit 2 Einheiten, SD mit Karte, BT-Firmware. ThinkPad und A30 nicht getestet.
 - Die GitHub-Prüfung (`.github/workflows/ci.yml`) läuft auf GitHub: Format, Regeln, Tests, statischer ARM64-Bau der neuen Bausteine und Kern-Start in QEMU.
 - ARM64: nur gebaut (statisch, in der GitHub-Prüfung), nicht ausgeführt; `ultar-llm` (llama.cpp) wurde nicht gebaut.
 - Arabische Texte sind nicht von einem Muttersprachler gegengelesen.
