@@ -2,6 +2,7 @@
 agent.done = تمّ.
 agent.failed = تعذّر تنفيذ ذلك.
 agent.not_confirmed = لم يُؤكَّد، فلم يحدث شيء.
+agent.stopped = تم الإيقاف.
 agent.not_allowed = هذا غير مسموح للمساعد.
 agent.act_off = التنفيذ مُطفأ. فعّل «السماح للمساعد بالتنفيذ» من الإعدادات › المساعد، وحتى ذلك أطّلع وأشرح فقط.
 agent.says = {arg0}

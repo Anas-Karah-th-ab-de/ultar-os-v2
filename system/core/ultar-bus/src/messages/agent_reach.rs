@@ -86,6 +86,9 @@ pub const REACH_PREFIX: &str = "assistant.reach.";
 pub const OWN_SETTINGS: &str = "assistant.";
 /// The setting that lets the helper act at all; off: it only looks and explains.
 pub const ACT_KEY: &str = "assistant.act";
+/// The setting that switches incognito on: nothing is written down, nothing is seen; the
+/// helper switches it off again at every start.
+pub const INCOGNITO_KEY: &str = "assistant.incognito";
 
 /// How much a tool can change.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]

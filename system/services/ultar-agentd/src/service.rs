@@ -7,18 +7,20 @@ use crate::toolbox::{BusThinker, BusTools};
 use crate::tools::{self, Limits};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use std::time::{SystemTime, UNIX_EPOCH};
 use ultar_bus::messages::agent::{
-    AgentState, Answer, Area, Ask, AskVoice, ClearActivity, Cleared, Reach, ACT_KEY, MAX_REQUEST,
-    SERVICE,
+    AgentState, Answer, Area, Ask, AskMode, AskVoice, Cancel, Cancelled, Card, CardState,
+    ClearActivity, Cleared, Reach, ACT_KEY, INCOGNITO_KEY, MAX_ATTACH, MAX_REQUEST, SERVICE,
 };
 use ultar_bus::messages::llm::LlmState;
 use ultar_bus::messages::llm_cloud::CloudState;
 use ultar_bus::messages::mesh::MeshState;
 use ultar_bus::messages::mesh_model::{Lender, Models};
-use ultar_bus::messages::settings::{Changed, Get, SettingValue};
-use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
+use ultar_bus::messages::settings::{Changed, Get, Set, SettingValue};
+use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Text, Topic};
 use ultar_svckit::{Bus, Service};
 
 /// How often the helper looks whether a paired device lends a model.
@@ -33,13 +35,38 @@ pub struct AgentService {
     lenders: Vec<Lender>,
     last: Option<AgentState>,
     next: u64,
-    asking: BTreeMap<u64, (IncomingRequest, String, bool)>,
+    asking: BTreeMap<u64, Asking>,
+    /// Incognito (`assistant.incognito`): nothing is written down, nothing is seen.
+    incognito: bool,
+    /// Incognito was switched off for this start (it never survives one).
+    incognito_reset: bool,
     /// What the person closed.
     limits: Limits,
     reach: Option<Reach>,
     log: Log,
     /// The settings service told what the person allowed.
     settings_known: bool,
+}
+
+/// The words the brain gets: the request, and the marked passage that came along.
+fn prompt_of(ask: Ask) -> String {
+    match ask.mode {
+        AskMode::Clip if !ask.attach.is_empty() => format!(
+            "{}\n\nThe person marked this passage:\n{}",
+            ask.text, ask.attach
+        ),
+        _ => ask.text,
+    }
+}
+
+/// A request being answered.
+struct Asking {
+    request: IncomingRequest,
+    asked: String,
+    voice: bool,
+    /// Incognito was on when it came in: it is not written down.
+    quiet: bool,
+    stop: Arc<AtomicBool>,
 }
 
 /// The setting that says how many days the list of what was done is kept.
@@ -102,6 +129,7 @@ impl AgentService {
             (None, SettingValue::Flag(on)) if key == CHECK_LINKS_KEY => {
                 self.limits.check_links = *on;
             }
+            (None, SettingValue::Flag(on)) if key == INCOGNITO_KEY => self.incognito = *on,
             _ => {}
         }
     }
@@ -121,6 +149,7 @@ impl AgentService {
                 SEE_SCREEN_KEY.to_owned(),
                 CHECK_LINKS_KEY.to_owned(),
             ]);
+            // incognito is not read at the start: it is switched off (`reset_incognito`)
             let mut answered = false;
             let mut values: Vec<(String, SettingValue)> = Vec::new();
             for key in keys {
@@ -181,22 +210,36 @@ impl AgentService {
         });
     }
 
+    /// What is open for one request: a request spoken while the screen is locked reaches only
+    /// the harmless tools, "answer only" changes nothing, incognito sees nothing.
+    fn limits_for(&self, mode: AskMode, voice: Option<bool>) -> Limits {
+        let mut limits = self.limits.clone();
+        limits.locked = voice == Some(true);
+        limits.read_only |= matches!(mode, AskMode::General | AskMode::Screen | AskMode::Clip);
+        limits.see_screen &= !self.incognito;
+        limits
+    }
+
     fn ask(
         &mut self,
         request: IncomingRequest,
-        text: String,
+        ask: Ask,
         voice: Option<bool>,
         bus: &Bus<'_, Self>,
     ) {
         self.next += 1;
         let id = self.next;
         let brain = self.state().brain;
-        // A request spoken while the screen is locked reaches only the harmless tools.
-        let mut limits = self.limits.clone();
-        limits.locked = voice == Some(true);
+        let quiet = self.incognito;
+        let limits = self.limits_for(ask.mode, voice);
         let voice = voice.is_some();
-        let (reach, lately) = (self.reach_words(), self.log.lately());
-        let asked = text.clone();
+        let lately = (!quiet).then(|| self.log.lately()).unwrap_or_default();
+        let reach = self.reach_words();
+        let asked = ask.text.clone();
+        let text = prompt_of(ask);
+        let shown = if quiet { String::new() } else { asked.clone() };
+        let stop = Arc::new(AtomicBool::new(false));
+        let (card_shown, worker_stop) = (shown.clone(), stop.clone());
         let started = bus.later(move |client| {
             let thinker = BusThinker {
                 client,
@@ -206,6 +249,9 @@ impl AgentService {
                 client,
                 reach,
                 lately,
+                id,
+                shown,
+                stop: worker_stop,
             };
             let answer = session::answer(&text, brain, &thinker, &tools, &limits);
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
@@ -213,18 +259,86 @@ impl AgentService {
             })
         });
         if started {
-            self.asking.insert(id, (request, asked, voice));
+            bus.publish(&Card {
+                id,
+                state: CardState::Working,
+                request: card_shown,
+                text: Text::default(),
+            });
+            let entry = Asking {
+                request,
+                asked,
+                voice,
+                quiet,
+                stop,
+            };
+            self.asking.insert(id, entry);
         } else {
             let _ = request.fail(ErrorCode::ServiceBusy);
         }
     }
 
-    fn reply(&mut self, id: u64, answer: &Answer, bus: &Bus<'_, Self>) {
-        if let Some((request, asked, voice)) = self.asking.remove(&id) {
-            let _ = request.reply(answer);
-            self.log.note(&asked, answer, now(), voice);
+    /// The answer is there (or the person stopped the request): reply, card, and – unless
+    /// incognito – the list of what was done. A request already answered is left alone.
+    fn finish(&mut self, id: u64, answer: &Answer, state: CardState, bus: &Bus<'_, Self>) {
+        let Some(a) = self.asking.remove(&id) else {
+            return;
+        };
+        let _ = a.request.reply(answer);
+        bus.publish(&Card {
+            id,
+            state,
+            request: if a.quiet {
+                String::new()
+            } else {
+                a.asked.clone()
+            },
+            text: answer.text.clone(),
+        });
+        if !a.quiet {
+            self.log.note(&a.asked, answer, now(), a.voice);
             bus.retain(self.log.list());
         }
+    }
+
+    fn reply(&mut self, id: u64, answer: &Answer, bus: &Bus<'_, Self>) {
+        self.finish(id, answer, CardState::Done, bus);
+    }
+
+    /// Stops every request being answered: each ends now with "stopped"; its worker uses no
+    /// further tool and its late answer is dropped.
+    fn cancel(&mut self, bus: &Bus<'_, Self>) -> u32 {
+        let ids: Vec<u64> = self.asking.keys().copied().collect();
+        let brain = self.state().brain;
+        for id in &ids {
+            if let Some(a) = self.asking.get(id) {
+                a.stop.store(true, Ordering::SeqCst);
+            }
+            let answer = Answer {
+                text: Text::key("agent.stopped"),
+                brain: brain.clone(),
+                steps: Vec::new(),
+            };
+            self.finish(*id, &answer, CardState::Stopped, bus);
+        }
+        ids.len() as u32
+    }
+
+    /// Incognito never survives a start: the setting goes off once the settings service is there.
+    fn reset_incognito(&mut self, bus: &Bus<'_, Self>) {
+        if self.incognito_reset || !self.settings_known {
+            return;
+        }
+        self.incognito_reset = true;
+        self.incognito = false;
+        let _ = bus.later(|client| {
+            let off = Set {
+                key: INCOGNITO_KEY.to_owned(),
+                value: SettingValue::Flag(false),
+            };
+            let _ = client.call(&off, CALL_TIME);
+            Box::new(|_: &mut Self, _: &Bus<'_, Self>| {})
+        });
     }
 }
 
@@ -255,6 +369,11 @@ impl Service for AgentService {
     }
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        if request.method() == Cancel::METHOD {
+            let stopped = self.cancel(bus);
+            let _ = request.reply(&Cancelled { stopped });
+            return;
+        }
         if request.method() == ClearActivity::METHOD {
             let ok = self.log.clear();
             bus.retain(self.log.list());
@@ -266,7 +385,7 @@ impl Service for AgentService {
         if request.method() == AskVoice::METHOD {
             match request.decode::<AskVoice>() {
                 Ok(ask) if !ask.text.trim().is_empty() && ask.text.len() <= MAX_REQUEST => {
-                    self.ask(request, ask.text, Some(ask.locked), bus);
+                    self.ask(request, Ask::new(ask.text), Some(ask.locked), bus);
                 }
                 _ => {
                     let _ = request.fail(ErrorCode::BadPayload);
@@ -279,8 +398,12 @@ impl Service for AgentService {
             return;
         }
         match request.decode::<Ask>() {
-            Ok(ask) if !ask.text.trim().is_empty() && ask.text.len() <= MAX_REQUEST => {
-                self.ask(request, ask.text, None, bus);
+            Ok(ask)
+                if !ask.text.trim().is_empty()
+                    && ask.text.len() <= MAX_REQUEST
+                    && ask.attach.len() <= MAX_ATTACH =>
+            {
+                self.ask(request, ask, None, bus);
             }
             _ => {
                 let _ = request.fail(ErrorCode::BadPayload);
@@ -307,6 +430,7 @@ impl Service for AgentService {
 
     fn tick(&mut self, bus: &Bus<'_, Self>) {
         self.read_settings(bus);
+        self.reset_incognito(bus);
         self.look(bus);
     }
 }

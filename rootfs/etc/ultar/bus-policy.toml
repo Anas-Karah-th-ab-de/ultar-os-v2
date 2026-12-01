@@ -417,7 +417,7 @@ subscribe = ["llmcloud.state", "agent.state"]
 [[rule]]
 identity  = "system.agentd"
 register  = ["agent"]
-publish   = ["agent.state", "agent.reach", "agent.activity", "agent.progress"]
+publish   = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
 subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed",
              "net.state", "bluetooth.state", "audio.state", "power.state"]
 call      = ["launcher.list", "launcher.start", "launcher.stop", "audio.set_volume", "audio.set_mute", "net.set_wifi",
@@ -458,8 +458,8 @@ subscribe = ["agent.reach", "agent.activity"]
 # long lists above stay as they are).
 [[rule]]
 identity  = "system.shell"
-call      = ["mesh.*", "agent.ask", "call.mesh_mute", "media.set_output", "media.there_volume", "media.there_pause"]
-subscribe = ["mesh.*", "agent.state", "agent.progress", "call.mesh", "media.there"]
+call      = ["mesh.*", "agent.ask", "agent.cancel", "call.mesh_mute", "media.set_output", "media.there_volume", "media.there_pause"]
+subscribe = ["mesh.*", "agent.state", "agent.progress", "agent.card", "call.mesh", "media.there"]
 
 [[rule]]
 identity  = "app.settings"

@@ -218,11 +218,48 @@ pub trait Toolbox {
 
     /// Tells whoever watches that the request moved on (nobody, unless overridden).
     fn note(&self, _progress: &Progress) {}
+
+    /// The person stopped the request: no further tool is used, the model is not asked again.
+    fn stopped(&self) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Sending, paying and deleting (and whatever ends or removes something) are always
+    /// confirmed by the person: a tool of that kind cannot be added as a plain change.
+    #[test]
+    fn sending_paying_and_deleting_always_ask_first() {
+        const KINDS: [&str; 10] = [
+            "send",
+            "pay",
+            "buy",
+            "delete",
+            "remove",
+            "erase",
+            "wipe",
+            "format",
+            "reset",
+            "uninstall",
+        ];
+        for t in TOOLS {
+            let of_kind = t.name.split('_').any(|w| KINDS.contains(&w));
+            // sending to the person's own paired devices is the mesh's hand-over, not a message to others
+            let own_devices = matches!(t.name, "send_file" | "send_handoff");
+            assert!(
+                !of_kind || own_devices || t.risk == Risk::Dangerous,
+                "{} must ask first",
+                t.name
+            );
+        }
+        assert!(
+            find("password").is_none() && find("type_password").is_none(),
+            "no tool for passwords"
+        );
+    }
 
     #[test]
     fn tools_have_unique_names_and_the_dangerous_ones_are_marked() {

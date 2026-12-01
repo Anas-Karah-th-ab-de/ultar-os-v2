@@ -58,7 +58,7 @@ impl BusPorts {
                 Ok(if done { Answer::Done } else { Answer::NotDone })
             }
             Call::AskHelper(text) => {
-                let ask = ultar_bus::messages::agent::Ask { text: text.clone() };
+                let ask = ultar_bus::messages::agent::Ask::new(text.clone());
                 let reply = self.client().call(&ask, HELPER_TIMEOUT);
                 reply
                     .map(Answer::Helper)

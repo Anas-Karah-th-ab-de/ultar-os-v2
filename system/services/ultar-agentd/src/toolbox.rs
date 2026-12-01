@@ -4,7 +4,7 @@
 use crate::model::{Thinker, MAX_TOKENS};
 use crate::tools::{self, Call, Outcome, Risk, Toolbox};
 use std::time::Duration;
-use ultar_bus::messages::agent::{Brain, Progress, StepOutcome};
+use ultar_bus::messages::agent::{Brain, Card, CardState, Progress, StepOutcome};
 use ultar_bus::messages::audio::{AudioOutcome, SetMute, SetVolume};
 use ultar_bus::messages::launcher::{launcher_id, List, Role, Start};
 use ultar_bus::messages::llm::Complete;
@@ -33,6 +33,12 @@ pub struct BusTools<'a> {
     pub reach: String,
     /// What the helper did lately, in words for the model.
     pub lately: String,
+    /// Number of the request (its card).
+    pub id: u64,
+    /// What was asked, as the card shows it (empty while incognito).
+    pub shown: String,
+    /// Set when the person stopped the request.
+    pub stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub(crate) fn done(ok: bool, told: &str) -> Outcome {
@@ -183,7 +189,7 @@ impl BusTools<'_> {
     /// password); without that nothing happens.
     pub(crate) fn confirmed(&self, tool: &str) -> bool {
         // whoever watches sees that this step waits for the person
-        let _ = self.client.publish(&Progress::Waiting(tool.to_owned()));
+        self.note(&Progress::Waiting(tool.to_owned()));
         let ask = Authenticate {
             app_id: APP_ID.to_owned(),
             app_name: "helper".to_owned(),
@@ -206,13 +212,28 @@ impl BusTools<'_> {
 impl Toolbox for BusTools<'_> {
     fn note(&self, progress: &Progress) {
         let _ = self.client.publish(progress);
+        // the card says that the helper waits for the person
+        if let Progress::Waiting(tool) = progress {
+            let _ = self.client.publish(&Card {
+                id: self.id,
+                state: CardState::NeedsYou,
+                request: self.shown.clone(),
+                text: ultar_bus::Text::key("agent.says")
+                    .with(ultar_bus::TextArg::Verbatim(tool.clone())),
+            });
+        }
+    }
+
+    fn stopped(&self) -> bool {
+        self.stop.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn run(&self, call: &Call) -> Outcome {
         let Some(tool) = tools::find(&call.tool) else {
             return (StepOutcome::NotAllowed, "no such tool".to_owned());
         };
-        if tool.risk == Risk::Dangerous && !self.confirmed(tool.name) {
+        // a confirmation that arrives after the person stopped the request counts for nothing
+        if tool.risk == Risk::Dangerous && (!self.confirmed(tool.name) || self.stopped()) {
             return (
                 StepOutcome::NotConfirmed,
                 "the person did not confirm".to_owned(),

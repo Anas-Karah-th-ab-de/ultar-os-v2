@@ -187,7 +187,7 @@ impl Device {
     }
 
     fn ask(&self, text: &str) -> Answer {
-        call(&self.shell, &Ask { text: text.into() }, 60).unwrap()
+        call(&self.shell, &Ask::new(text), 60).unwrap()
     }
 
     fn took(&self) -> Vec<String> {

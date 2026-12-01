@@ -39,11 +39,86 @@ pub struct AgentState {
     pub lender: String,
 }
 
+/// How a request is meant (the tabs of the quick question).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum AskMode {
+    /// As the helper is set up: it answers, and acts where the person allowed acting.
+    #[default]
+    Auto,
+    /// Answer only: the helper looks and explains, it changes nothing.
+    General,
+    /// About what is on the screen (answered from what the helper may see).
+    Screen,
+    /// Do something on this device.
+    Act,
+    /// About the marked passage that comes along ([`Ask::attach`]).
+    Clip,
+}
+
+/// Longest passage that comes along with a request, in bytes.
+pub const MAX_ATTACH: usize = 8192;
+
 /// `agent.ask` – one request of the person.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Ask {
     /// What the person wrote or said.
     pub text: String,
+    /// How it is meant.
+    pub mode: AskMode,
+    /// A passage that comes along (the marked text for [`AskMode::Clip`]; empty: none).
+    pub attach: String,
+}
+
+impl Ask {
+    /// A plain request.
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            mode: AskMode::Auto,
+            attach: String::new(),
+        }
+    }
+}
+
+/// `agent.cancel` – stop what the helper is doing now (Esc, "Stop"): every request being
+/// answered ends at once with what was done so far; no further tool is used for it.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Cancel {}
+
+/// Answer to [`Cancel`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Cancelled {
+    /// Requests that were stopped.
+    pub stopped: u32,
+}
+
+/// Where a card of the helper stands.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum CardState {
+    /// The helper works on it.
+    #[default]
+    Working,
+    /// It waits for the person (a confirmation in the system dialog).
+    NeedsYou,
+    /// Answered.
+    Done,
+    /// The person stopped it.
+    Stopped,
+}
+
+/// `agent.card` – one request as a card in the corner of the screen (not retained): it
+/// appears when the helper starts on the request and changes until the answer is there.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct Card {
+    /// Number of the request (the same card changes under one number).
+    pub id: u64,
+    /// Where it stands.
+    pub state: CardState,
+    /// What was asked (data; empty while incognito).
+    pub request: String,
+    /// What the helper says ([`CardState::Done`], [`CardState::Stopped`]), or the tool that
+    /// waits as its one verbatim argument ([`CardState::NeedsYou`]).
+    pub text: Text,
 }
 
 /// `agent.ask_voice` – a request the person spoke; the voice control service calls this, so
@@ -110,7 +185,12 @@ pub struct Answer {
 macro_rules! version_one {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
 }
-version_one!(AgentState, Ask, AskVoice);
+version_one!(AgentState, AskVoice, Cancel, Cancelled, Card);
+
+// Version 2: a request says how it is meant and may bring a passage along.
+impl Message for Ask {
+    const VERSION: u16 = 2;
+}
 
 // Version 2: a step names its area and what it was used on.
 impl Message for Step {
@@ -131,6 +211,16 @@ impl Call for Ask {
     const SERVICE: &'static str = SERVICE;
     const METHOD: &'static str = "ask";
     type Reply = Answer;
+}
+
+impl Call for Cancel {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "cancel";
+    type Reply = Cancelled;
+}
+
+impl Topic for Card {
+    const TOPIC: &'static str = "agent.card";
 }
 
 impl Call for AskVoice {

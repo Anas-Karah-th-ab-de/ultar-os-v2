@@ -20,7 +20,7 @@ impl MeshService {
     fn serve_remote(&mut self, peer: String, id: u64, text: String, bus: &Bus<'_, Self>) {
         let to = peer.clone();
         let started = bus.later(move |client| {
-            let answer = client.call(&Ask { text }, HELPER_TIME).ok();
+            let answer = client.call(&Ask::new(text), HELPER_TIME).ok();
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
                 let (ok, steps) = answer.map_or((false, Vec::new()), |a| (true, a.steps));
                 let effects = service.runtime.node.acted(&to, id, ok, steps);

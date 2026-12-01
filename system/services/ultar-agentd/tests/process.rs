@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::agent::{
-    AgentState, Answer, Area, Ask, Brain, Reach, Step, StepOutcome, ACT_KEY,
+    Activity, AgentState, Answer, Area, Ask, AskMode, Brain, Cancel, Card, CardState, Reach, Step,
+    StepOutcome, ACT_KEY, INCOGNITO_KEY,
 };
 use ultar_bus::messages::audio::{AudioOutcome, AudioReply, SetMute};
 use ultar_bus::messages::launcher::{InstanceState, Start, StartReply};
@@ -14,7 +15,7 @@ use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
 use ultar_bus::messages::mesh_model::{Lender, ModelList, Models, Think, Thought};
 use ultar_bus::messages::mesh_remote::{Act, Acted};
 use ultar_bus::messages::power::{ActionOutcome, ActionReply, PowerOff};
-use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
+use ultar_bus::messages::settings::{Changed, Get, GetReply, SettingValue};
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, AuthenticateReply};
 use ultar_bus::{BusError, Call, Client, ErrorCode};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
@@ -23,22 +24,22 @@ const POLICY: &str = r#"
 [[rule]]
 identity = "system.agentd"
 register = ["agent"]
-publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress"]
+publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
 subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed"]
 call = ["launcher.list", "launcher.start", "audio.set_volume", "audio.set_mute", "net.set_wifi",
         "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "mesh.act",
         "llm.complete", "llmcloud.complete",
-        "sysdialog.authenticate", "power.restart", "power.off", "settings.get"]
+        "sysdialog.authenticate", "power.restart", "power.off", "settings.get", "settings.set"]
 
 [[rule]]
 identity = "system.stand_in"
 register = ["launcher", "audio", "mesh", "llm", "llmcloud", "sysdialog", "power", "settings"]
-publish = ["llm.state", "llmcloud.state"]
+publish = ["llm.state", "llmcloud.state", "settings.changed"]
 
 [[rule]]
 identity = "system.shell"
-call = ["agent.ask", "agent.ask_voice"]
-subscribe = ["agent.state", "agent.reach"]
+call = ["agent.ask", "agent.ask_voice", "agent.cancel"]
+subscribe = ["agent.state", "agent.reach", "agent.card", "agent.activity"]
 "#;
 
 fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
@@ -63,6 +64,8 @@ struct Seen {
     asked_there: Mutex<Vec<String>>,
     asked_local: AtomicBool,
     confirm: AtomicBool,
+    /// The system dialog stays open (the person has not answered yet).
+    hold: AtomicBool,
 }
 
 struct Bench {
@@ -124,6 +127,9 @@ fn serve_actions(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "sysdialog", move |request| {
         if request.decode::<Authenticate>().is_ok() {
+            while s.hold.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
             let result = if s.confirm.load(Ordering::SeqCst) {
                 AuthResult::Authorized
             } else {
@@ -235,13 +241,7 @@ fn brain(b: &Bench, wanted: &Brain) -> AgentState {
 }
 
 fn ask(b: &Bench, text: &str) -> Answer {
-    call(
-        &b.shell,
-        &Ask {
-            text: text.to_owned(),
-        },
-    )
-    .unwrap()
+    call(&b.shell, &Ask::new(text)).unwrap()
 }
 
 #[test]
@@ -258,7 +258,7 @@ fn a_device_without_a_model_gets_the_smallest_help() {
     assert_eq!(help.text.key, "agent.minimal.help");
     assert!(help.steps.is_empty());
     assert!(
-        call(&b.shell, &Ask { text: "  ".into() }).is_err(),
+        call(&b.shell, &Ask::new("  ")).is_err(),
         "nothing was asked"
     );
     let _ = &b.world;
@@ -391,6 +391,7 @@ fn every_text_the_helper_can_say_exists_in_all_three_languages() {
         "agent.says",
         "agent.too_many_steps",
         "agent.act_off",
+        "agent.stopped",
         "agent.minimal.help",
         "agent.action.restart",
         "agent.action.power_off",
@@ -449,4 +450,139 @@ fn the_cloud_model_is_used_only_while_no_model_is_on_the_persons_devices() {
     *b.seen.script.lock().unwrap() = vec!["{\"say\":\"here\"}"];
     assert_eq!(ask(&b, "hello there").brain, Brain::Local);
     assert_eq!(asked.load(Ordering::SeqCst), 2);
+}
+
+/// Collects the cards that arrive within `ms`.
+fn cards(sub: &ultar_bus::TypedSubscription<Card>, into: &mut Vec<Card>) {
+    while let Ok(Some(card)) = sub.try_recv() {
+        into.push(card);
+    }
+}
+
+#[test]
+fn stop_ends_a_waiting_request_at_once_and_nothing_more_is_done() {
+    let b = bench("agent-stop", None, Some(ModelClass::Medium));
+    brain(&b, &Brain::Local);
+    let sub = b.shell.subscribe::<Card>().unwrap();
+    // the helper wants to switch off; the system dialog stays open
+    b.seen.hold.store(true, Ordering::SeqCst);
+    b.seen.confirm.store(true, Ordering::SeqCst);
+    *b.seen.script.lock().unwrap() = vec![
+        "{\"tool\":\"power_off\"}",
+        "{\"tool\":\"mute\",\"args\":{\"on\":true}}",
+    ];
+    let asker = b.world.client("system.shell");
+    let waiting = std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        let answer = asker.call(&Ask::new("switch it off"), Duration::from_secs(30));
+        (answer, started.elapsed())
+    });
+    let mut seen = Vec::new();
+    assert!(
+        wait_until(WAIT, || {
+            cards(&sub, &mut seen);
+            seen.iter().any(|c| c.state == CardState::NeedsYou)
+        }),
+        "the card never said that the helper waits: {seen:?}"
+    );
+    assert_eq!(seen[0].state, CardState::Working);
+    assert_eq!(seen[0].request, "switch it off");
+    let asked = std::time::Instant::now();
+    let stopped = call(&b.shell, &Cancel {}).unwrap();
+    let (answer, _) = waiting.join().unwrap();
+    assert!(
+        asked.elapsed() < Duration::from_millis(200),
+        "stop took {:?}",
+        asked.elapsed()
+    );
+    assert_eq!(stopped.stopped, 1);
+    let answer = answer.unwrap();
+    assert_eq!(answer.text.key, "agent.stopped");
+    assert!(wait_until(WAIT, || {
+        cards(&sub, &mut seen);
+        seen.last().is_some_and(|c| c.state == CardState::Stopped)
+    }));
+    // the dialog closes after the stop: even confirmed, nothing further happens
+    b.seen.hold.store(false, Ordering::SeqCst);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(
+        b.seen.muted.lock().unwrap().is_empty(),
+        "no tool after the stop"
+    );
+    assert!(
+        !b.seen.powered_off.load(Ordering::SeqCst),
+        "a late confirmation counts for nothing"
+    );
+    // nothing to stop: zero
+    assert_eq!(call(&b.shell, &Cancel {}).unwrap().stopped, 0);
+}
+
+#[test]
+fn answer_only_changes_nothing_and_incognito_writes_nothing_down() {
+    let b = bench("agent-modes", None, Some(ModelClass::Medium));
+    brain(&b, &Brain::Local);
+    let script = || {
+        vec![
+            "{\"tool\":\"mute\",\"args\":{\"on\":true}}",
+            "{\"say\":\"ok\"}",
+        ]
+    };
+    // the tab "General": the helper only looks and explains
+    *b.seen.script.lock().unwrap() = script();
+    let mut general = Ask::new("mute it");
+    general.mode = AskMode::General;
+    let a = call(&b.shell, &general).unwrap();
+    assert_eq!(a.steps[0].outcome, StepOutcome::NotAllowed);
+    assert!(b.seen.muted.lock().unwrap().is_empty());
+    // the tab "Act" does it
+    *b.seen.script.lock().unwrap() = script();
+    let mut act = Ask::new("mute it");
+    act.mode = AskMode::Act;
+    assert_eq!(
+        call(&b.shell, &act).unwrap().steps[0].outcome,
+        StepOutcome::Done
+    );
+    incognito_writes_nothing_down(&b);
+}
+
+/// What was done is written down - until incognito is on.
+fn incognito_writes_nothing_down(b: &Bench) {
+    // what was done is written down - until incognito
+    let activity = b.shell.subscribe::<Activity>().unwrap();
+    let mut entries = 0;
+    assert!(wait_until(WAIT, || {
+        while let Ok(Some(a)) = activity.try_recv() {
+            entries = a.entries.len();
+        }
+        entries == 2
+    }));
+    let on = Changed {
+        key: INCOGNITO_KEY.to_owned(),
+        value: SettingValue::Flag(true),
+    };
+    b.stand_in.publish(&on).unwrap();
+    let sub = b.shell.subscribe::<Card>().unwrap();
+    let mut seen = Vec::new();
+    // the switch arrives a moment later: ask until a card comes without the request's words
+    assert!(wait_until(WAIT, || {
+        *b.seen.script.lock().unwrap() = vec!["{\"say\":\"ok\"}"];
+        let _ = call(&b.shell, &Ask::new("a secret question"));
+        cards(&sub, &mut seen);
+        seen.iter()
+            .any(|c| c.state == CardState::Done && c.request.is_empty())
+    }));
+    let before = {
+        while let Ok(Some(a)) = activity.try_recv() {
+            entries = a.entries.len();
+        }
+        entries
+    };
+    *b.seen.script.lock().unwrap() = vec!["{\"say\":\"ok\"}"];
+    let _ = call(&b.shell, &Ask::new("another secret")).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    while let Ok(Some(a)) = activity.try_recv() {
+        entries = a.entries.len();
+        assert!(a.entries.iter().all(|e| e.request != "another secret"));
+    }
+    assert_eq!(entries, before, "incognito adds nothing to the list");
 }

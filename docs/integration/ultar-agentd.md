@@ -203,3 +203,19 @@ Tests: `platform/ultar-desktop/tests/helper.rs` (4), `model/helper.rs` (1), `ult
   (`ultar-bus/locales/agent/`).
 - Tests: `links.rs`, `session.rs`, `tools.rs`, `model.rs` (Unit); `tests/reach.rs` (echter Bus:
   Zustimmung vor jedem Blick, Schalter zur Laufzeit; Warnung an/aus).
+
+## Helfer nach dem Muster von AYO – Stufe P1, Dienstseite (01.12.2026)
+
+Plan: Projektdokument `HELFER-AYO-PLAN.md`. Gebaut und getestet ist der Teil von P1, der im Dienst liegt:
+
+| Baustein | Stand |
+|---|---|
+| H7 Stopp | `agent.cancel` beendet jede laufende Anfrage sofort mit „Angehalten“ (im Test unter 200 ms, auch während der Systemdialog offen ist); danach wird kein Werkzeug mehr benutzt, eine Bestätigung, die erst nach dem Stopp kommt, zählt nicht |
+| H7 Gefahrenklasse | ein Test hält fest: Werkzeuge für Senden, Bezahlen, Löschen, Entfernen, Zurücksetzen müssen als „gefährlich“ (Bestätigung im Systemdialog) eingetragen sein; ein Werkzeug für Passwörter gibt es nicht |
+| H2 Reiter (Vertrag) | `agent.ask` Version 2: `mode` (Auto, Allgemein, Bildschirm, Handeln, Ausschnitt) und `attach` (markierter Text). „Allgemein/Bildschirm/Ausschnitt“ ändern nichts am Gerät; der Ausschnitt geht mit an das Modell |
+| H1 Karten (Vertrag) | Thema `agent.card`: je Anfrage eine Karte mit Zustand Arbeitet → Braucht dich → Fertig/Angehalten |
+| H13 Inkognito | Einstellung `assistant.incognito`: nichts wird in „Was der Helfer getan hat“ geschrieben, die Karte nennt die Frage nicht, der Bildschirm wird nicht gesehen; bei jedem Start schaltet der Helfer sie wieder aus |
+
+Offen in P1: die Oberfläche – Karten in der Ecke, Randleuchten, Figur (H1), das Feld der Schnellfrage mit Super+Leertaste und
+Reitern (H2), Esc als Stopp, der Schalter für Inkognito in den Schnelleinstellungen (Super+Umschalt+P), die Tafeln dazu.
+Der Reiter „Bildschirm“ antwortet erst mit der Sicht aus P2 (H3) aus dem Bedienbaum. P2–P6 sind nicht begonnen.

@@ -150,6 +150,9 @@ pub(super) fn assistant() -> Vec<SettingDef> {
         SettingDef::choice("assistant.model", P, &["small", "medium", "large"], "small"),
         SettingDef::text("assistant.model_place", P, TextFormat::Path, ""),
         SettingDef::flag("assistant.see_screen", P, false),
+        // Incognito: the helper writes nothing down and sees nothing; it switches this
+        // off again at every start.
+        SettingDef::flag("assistant.incognito", P, false),
         // The helper acts (ultar-agentd) only after the person switched this on; until
         // then it only looks and explains. What is dangerous always asks first; the
         // helper itself can change none of these.

@@ -75,6 +75,8 @@
 //! | `agent.activity` | topic | yes | what the helper did lately |
 //! | `agent.progress` | topic | – | each step of the request being answered |
 //! | `agent.clear_activity` | call | – | local helper (the Settings app only) |
+//! | `agent.cancel` | call | – | local helper: stop what it is doing now |
+//! | `agent.card` | topic | – | each request as a card (working, needs you, done, stopped) |
 //! | `voice.state` | topic | yes | voice control service (`ultar-voiced`, see [`voice`]) |
 //! | `voice.set_enabled` / `set_language` / `set_model` / `enroll` / `forget` / `test` / `set_locked` / `owner_confirmed` | calls | - | voice control service |
 //! | `audio.mic` | topic | no | microphone chunks of the audio service, only while `audio.capture` is on |

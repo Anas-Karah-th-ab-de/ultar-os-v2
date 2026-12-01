@@ -114,10 +114,15 @@ fn with_model(
     let mut prompt = format!("The person asks: {request}");
     let mut steps = Vec::new();
     for _ in 0..MAX_STEPS {
+        if toolbox.stopped() {
+            return Some((says("agent.stopped"), steps));
+        }
         match model::read(&thinker.think(&system, &prompt)?)? {
             Move::Say(text) => {
                 return Some((checked(text, limits), steps));
             }
+            // stopped while the model thought: what it wanted next is not done
+            Move::Use(_) if toolbox.stopped() => return Some((says("agent.stopped"), steps)),
             Move::Use(call) => {
                 let (outcome, told) = run(&call, toolbox, limits, &mut steps);
                 prompt.push_str(&format!("\n{} -> {:?}: {}", call.tool, outcome, told));
@@ -345,6 +350,28 @@ mod tests {
         );
         assert_eq!(b.steps[0].outcome, StepOutcome::Done);
         assert_eq!(notes.0.borrow()[0].tool, "see_screen");
+    }
+
+    /// A toolbox the person stops after its first tool.
+    #[derive(Default)]
+    struct StopsAfterOne(RefCell<Vec<Call>>);
+    impl Toolbox for StopsAfterOne {
+        fn run(&self, call: &Call) -> tools::Outcome {
+            self.0.borrow_mut().push(call.clone());
+            (StepOutcome::Done, "ok".to_owned())
+        }
+        fn stopped(&self) -> bool {
+            !self.0.borrow().is_empty()
+        }
+    }
+
+    #[test]
+    fn after_stop_no_further_tool_is_used() {
+        let tools = StopsAfterOne::default();
+        let model = script(&["{\"tool\":\"devices\"}"; 5]);
+        let a = answer("go on", Brain::Local, &model, &tools, &open());
+        assert_eq!(a.text.key, "agent.stopped");
+        assert_eq!((a.steps.len(), tools.0.borrow().len()), (1, 1));
     }
 
     #[test]

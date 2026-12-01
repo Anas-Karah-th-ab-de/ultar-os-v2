@@ -2,6 +2,7 @@
 agent.done = Erledigt.
 agent.failed = Das ging nicht.
 agent.not_confirmed = Nicht bestätigt, also ist nichts passiert.
+agent.stopped = Angehalten.
 agent.not_allowed = Das darf der Helfer nicht.
 agent.act_off = Handeln ist ausgeschaltet. Schalte unter Einstellungen › Assistent „Assistent darf handeln“ ein; bis dahin sehe ich nur nach und erkläre.
 agent.says = {arg0}

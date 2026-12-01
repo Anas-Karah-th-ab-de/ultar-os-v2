@@ -200,9 +200,7 @@ fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
 
 /// Asks with the model saying `script`; waits first until the helper thinks with a model.
 fn ask(b: &Bench, text: &str, script: &[&'static str]) -> Answer {
-    let ask = Ask {
-        text: text.to_owned(),
-    };
+    let ask = Ask::new(text);
     let mut answer = None;
     assert!(wait_until(WAIT, || {
         *b.seen.script.lock().unwrap() = script.to_vec();
@@ -340,9 +338,7 @@ fn until_the_person_switches_acting_on_the_helper_only_looks() {
 
 /// Asks until the model's words arrive (an answer without steps).
 fn say_answer(b: &Bench, script: &[&'static str]) -> Answer {
-    let ask = Ask {
-        text: "what next?".to_owned(),
-    };
+    let ask = Ask::new("what next?");
     let mut answer = None;
     assert!(wait_until(WAIT, || {
         *b.seen.script.lock().unwrap() = script.to_vec();
