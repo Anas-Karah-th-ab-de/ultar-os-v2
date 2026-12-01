@@ -120,6 +120,11 @@ impl WifiCore {
         let (Some(link), Some(iface)) = (self.link.as_mut(), self.iface.as_ref()) else {
             return;
         };
+        if self.ip.kernel_dhcp() {
+            link.lease = self.ip.kernel_lease(&iface.name);
+            self.update_signal(now);
+            return;
+        }
         let mut actions = Vec::new();
         let mut buf = [0u8; 1500];
         for _ in 0..16 {
@@ -148,6 +153,14 @@ impl WifiCore {
                 }
             }
         }
+        self.update_signal(now);
+    }
+
+    /// The signal of the access point, at most every `SIGNAL_MS`.
+    fn update_signal(&mut self, now: u64) {
+        let (Some(link), Some(iface)) = (self.link.as_mut(), self.iface.as_ref()) else {
+            return;
+        };
         if now >= link.signal_at + SIGNAL_MS {
             link.signal_at = now;
             if let Some(d) = self.driver.as_mut() {

@@ -123,6 +123,11 @@ Offen in Welle A: NVMe am echten Gerät (die Crucial-Platten tragen Linux → nu
 E610-Verbindung mit Gegenstelle und Durchsatz (braucht ein Kabel zur Gegenstelle), VT-d auf echter Hardware,
 RNDIS-RX und SD-Lesen am echten Gerät.
 
+**WLAN Intel BE200 (01.12.2026)** (`drivers/iwl_*.rs`, `drivers/kernel/iwl`, `genl.rs`): Firmware-Start, Netzsuche,
+Verbinden (802.11a/g, 20 MHz), WPA2-Handschlag über `ultar-netd` (nl80211-Kontroll-Port), CCMP in der Karte, DHCP und
+Ping über `wlan0` auf server3 belegt. Offen: Wiederverbinden nach Trennen am Gerät bestätigen, WPA3, HT/VHT/HE,
+Firmware-Wiederanlauf – `docs/integration/wlan.md`.
+
 **Live-Vollendung vorbereitet** (`docs/LIVE-VOLLENDUNG.md`): Handbuch für die nur am laufenden Ultar-Server
 prüfbaren Teile – BT-Firmware-Download (Secure-Send-Offsets/Opcodes, Intel-Reset, DDC), WLAN W1–W4, Xe X1–X3,
 plus S9-Direktstart, NVMe-Schreibtest, VT-d/SD auf echter HW. `scripts/build-pc-image.sh` legt die Intel-BT-Firmware
@@ -229,7 +234,7 @@ neue Oberfläche: Compositor, Desktop-Hülle und Apps sind nicht gebaut; nichts 
 | P5/P6 | ERLEDIGT (Desktop): `ultar-compositor` (user 811), Hülle `ultar-desktop` (user 816, Leiste/Menüs/Schnelleinstellungen), Sperre `ultar-lock`, Systemdialoge `ultar-sysdialog`, Apps als eigene Prozesse über `ultar-launcher` |
 | P7 | TEILWEISE: signiertes Treiber-Depot + Index vorhanden; ladbare Kern-Module (`.uko`) fehlen, Treiber weiter einkompiliert |
 | P8–P11 | P8 Installation A–Z ERLEDIGT (QEMU); Verschlüsselung gesperrt; P9/P10 TEILWEISE; P11 ARM-Port OFFEN |
-| Treiber | siehe „Treiber-Welle A“ oben; fehlen u. a. WLAN (kein Treiber im Kern), ACPI-AML/Thermik, TPM, Kamera, Touch (I2C-HID), Stufe 4 |
+| Treiber | siehe „Treiber-Welle A“ oben; WLAN (BE200) verbindet seit 01.12.2026 mit WPA2 (`docs/integration/wlan.md`); fehlen u. a. ACPI-AML/Thermik, TPM, Kamera, Touch (I2C-HID), Stufe 4 |
 | Umbenennung | OFFEN: deutsche Bezeichner weiter vorhanden (`ultar-verbund`, `ultar-zellen`, …) |
 
 ## Nicht geprüft

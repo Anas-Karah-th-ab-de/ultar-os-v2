@@ -1,0 +1,493 @@
+//! Intel-WLAN im Betrieb (MLD-Firmware, BE200): Grundeinstellungen nach dem Start, Netzsuche,
+//! Verbinden als Station (offene Authentisierung, Assoziation – die SME liegt im Kern), Schlüssel,
+//! Datenverkehr und die Ereignisse für `nl80211`. Den WPA-Handschlag führt `ultar-netd` über den
+//! Kontroll-Port (EAPOL-Rahmen über nl80211), die Adresse holt der DHCP-Client des Kerns.
+//!
+//! Die Nutzlasten der Firmware-Befehle und die 802.11-Rahmen baut `ultar-iwl` (rein, getestet);
+//! hier liegen Ablauf und Zustand. Erste Stufe: Verbindung als klassische QoS-Station (802.11a/g,
+//! 20 MHz, bis 54 Mbit/s); HT/VHT/HE folgen.
+
+use super::iwl_trans::{Trans, TxQ};
+use alloc::collections::VecDeque;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use spin::Mutex;
+use ultar_iwl::cmd::{self, Link, ScanChannel};
+use ultar_iwl::frame::{self, Bss, Mgmt};
+use ultar_iwl::{rx, Mac};
+
+/// Die eine WLAN-Karte im Betrieb (`None`: keine oder nicht gestartet).
+static WLAN: Mutex<Option<Wlan>> = Mutex::new(None);
+
+/// Sendebefehl-Flags (`IWL_TX_FLAGS_*`).
+const TX_ENCRYPT_DIS: u16 = 1 << 1;
+const TX_HIGH_PRI: u16 = 1 << 2;
+/// Offload: Länge des MAC-Kopfs in 16-Bit-Wörtern ab Bit 8, Auffüllen nach dem Kopf (Bit 13).
+const OFFLOAD_PAD: u32 = 1 << 13;
+/// Größe des Sendebefehls vor dem Rahmen (`iwl_tx_cmd` v10–12).
+const TX_CMD_LEN: usize = 28;
+/// Ethernet-Typ von EAPOL.
+pub const ETH_P_PAE: u16 = 0x888e;
+/// So viele empfangene Rahmen warten höchstens auf das Netz (ältere fallen weg).
+const RX_QUEUE: usize = 256;
+
+/// Was `nl80211` an Ereignissen weitergibt.
+#[derive(Clone, Debug)]
+pub enum Event {
+    /// Die Netzsuche ist fertig.
+    ScanDone,
+    /// Die Verbindung ist weg (Grund nach 802.11).
+    Disconnected { reason: u16, by_ap: bool },
+    /// Ein EAPOL-Rahmen vom Zugangspunkt (für den Handschlag in `netd`).
+    Eapol { from: Mac, frame: Vec<u8> },
+}
+
+/// Der verbundene Zugangspunkt.
+pub(super) struct Ap {
+    pub(super) bssid: Mac,
+    pub(super) channel: u8,
+    /// Schlüssel für Unicast liegt in der Karte: Datenrahmen gehen verschlüsselt.
+    pub(super) pairwise: bool,
+    /// Gruppenschlüssel in der Karte (Index).
+    pub(super) group_keys: Vec<u8>,
+    /// Station und Warteschlangen des Zugangspunkts sind in der Firmware angelegt.
+    pub(super) station: bool,
+    /// Der Sitzungsschutz (Funk bleibt auf dem Kanal) läuft; ein zweites Entfernen lässt die
+    /// Firmware abstürzen (UMAC 0x201010a3).
+    pub(super) session: bool,
+    /// Der Port ist offen (nach dem Handschlag oder bei einem offenen Netz).
+    pub(super) authorized: bool,
+    pub(super) signal_dbm: i8,
+}
+
+impl Ap {
+    pub(super) fn new(bss: &Bss) -> Ap {
+        Ap {
+            bssid: bss.bssid,
+            channel: bss.channel,
+            pairwise: false,
+            group_keys: Vec::new(),
+            station: false,
+            session: false,
+            authorized: false,
+            signal_dbm: bss.signal_dbm,
+        }
+    }
+}
+
+pub struct Wlan {
+    pub(super) t: Trans,
+    pub mac: Mac,
+    pub(super) scan: Vec<Bss>,
+    pub(super) scanning: bool,
+    pub(super) scan_uid: u32,
+    pub(super) ap: Option<Ap>,
+    pub(super) mgmt_q: TxQ,
+    pub(super) data_q: TxQ,
+    pub(super) seq: u16,
+    pub(super) mgmt_in: VecDeque<Mgmt>,
+    pub(super) rx_eth: VecDeque<Vec<u8>>,
+    pub(super) events: VecDeque<Event>,
+    pub(super) log: String,
+}
+
+impl Wlan {
+    pub(super) fn note(&mut self, s: &str) {
+        if self.log.len() > 8192 {
+            let cut = self.log.len() - 4096;
+            let at = self.log[cut..].find('\n').map_or(cut, |i| cut + i + 1);
+            self.log.drain(..at);
+        }
+        self.log += &format!("[{}] {s}\n", crate::arch::uptime_ms());
+    }
+
+    pub(super) fn send(&mut self, id: cmd::Id, payload: &[u8]) -> Result<Vec<u8>, String> {
+        self.t.send(id, payload)
+    }
+
+    /// Grundeinstellungen nach INIT_COMPLETE (wie `iwl_mld_config_fw` und das Anlegen der
+    /// Station-Schnittstelle): Antennen, Bluetooth-Koexistenz, SoC, Suche, Land, MAC und Link.
+    fn configure(&mut self) -> Result<(), String> {
+        self.send(cmd::SHARED_MEM_CFG, &[])?;
+        self.send(cmd::TX_ANT_CONFIG, &cmd::tx_ant_config(3))?;
+        self.send(cmd::BT_CONFIG, &cmd::bt_config())?;
+        self.send(cmd::SOC_CONFIG, &cmd::soc_config())?;
+        self.send(cmd::SCAN_CFG, &cmd::scan_config(3, 3))?;
+        self.send(cmd::POWER_TABLE, &cmd::device_power())?;
+        self.send(cmd::MCC_UPDATE, &cmd::mcc_update(*b"ZZ"))?;
+        let mac = self.mac;
+        self.send(cmd::MAC_CONFIG, &cmd::mac_config(cmd::ADD, mac, cmd::FILTER_ACCEPT_GRP | cmd::FILTER_ACCEPT_BEACON, None))?;
+        self.send(cmd::LINK_CONFIG, &cmd::link_config(cmd::ADD, &Link::new(mac)))?;
+        let mut l = Link::new(mac);
+        l.modify = cmd::link_modify::RATES | cmd::link_modify::PROTECT;
+        self.send(cmd::LINK_CONFIG, &cmd::link_config(cmd::MODIFY, &l))?;
+        self.note("configured");
+        Ok(())
+    }
+
+    /// Alles Eingetroffene verarbeiten.
+    pub(super) fn pump(&mut self) {
+        self.t.poll();
+        while let Some(raw) = self.t.pending.pop_front() {
+            self.dispatch(&raw);
+        }
+    }
+
+    fn dispatch(&mut self, raw: &[u8]) {
+        let Some(p) = rx::packet(raw) else { return };
+        if p.is(cmd::notif::RX_MPDU) {
+            if let Some(m) = rx::mpdu(p.payload) {
+                if m.ok {
+                    self.frame_in(&m);
+                }
+            }
+        } else if p.is(cmd::notif::TX_RESP) {
+            if let Some(r) = rx::tx_result(p.payload) {
+                for q in [&mut self.mgmt_q, &mut self.data_q] {
+                    if q.id == r.queue {
+                        q.inflight = q.inflight.saturating_sub(1);
+                    }
+                }
+                if !r.delivered() && r.frame_ctrl & 0x000c == 0 {
+                    let s = format!("tx {:#06x} status {:#x}", r.frame_ctrl, r.status);
+                    self.note(&s);
+                }
+            }
+        } else if p.is(cmd::notif::SCAN_COMPLETE) && p.seq & 0x8000 != 0 {
+            if self.scanning {
+                self.scanning = false;
+                let s = format!("scan done: {} networks", self.scan.len());
+                self.note(&s);
+                self.events.push_back(Event::ScanDone);
+            }
+        } else if p.is(cmd::notif::SESSION_PROTECTION) {
+            // Nutzlast: Link, Status, Beginn (1) oder Ende (0), Art
+            let start = p.payload.get(8..12).is_some_and(|x| x != [0, 0, 0, 0]);
+            if let Some(a) = self.ap.as_mut() {
+                a.session = start;
+            }
+        } else if p.is(cmd::notif::MISSED_BEACONS) {
+            self.note("missed beacons");
+        }
+    }
+
+    fn frame_in(&mut self, m: &rx::Mpdu<'_>) {
+        let fc = m.frame_control();
+        if fc & 0x000c == 0 {
+            // Verwaltung
+            let st = fc & 0x00fc;
+            if st == frame::FC_BEACON || st == frame::FC_PROBE_RESP {
+                if let Some(b) = frame::parse_bss(&m.to_vec(), m.channel, m.signal_dbm) {
+                    if let Some(ap) = self.ap.as_mut().filter(|a| a.bssid == b.bssid) {
+                        ap.signal_dbm = b.signal_dbm;
+                    }
+                    if self.scanning {
+                        match self.scan.iter_mut().find(|x| x.bssid == b.bssid) {
+                            Some(x) => *x = b,
+                            None => self.scan.push(b),
+                        }
+                    }
+                }
+                return;
+            }
+            if m.header.get(4..10) != Some(&self.mac[..]) {
+                return;
+            }
+            if let Some(g) = frame::parse_mgmt(&m.to_vec()) {
+                if let Mgmt::Leave { from, reason } = g {
+                    if self.ap.as_ref().is_some_and(|a| a.bssid == from) {
+                        let s = format!("left by access point, reason {reason}");
+                        self.note(&s);
+                        self.teardown();
+                        self.events.push_back(Event::Disconnected { reason, by_ap: true });
+                    }
+                    return;
+                }
+                self.mgmt_in.push_back(g);
+            }
+            return;
+        }
+        // Daten nur vom verbundenen Zugangspunkt
+        let Some(ap) = self.ap.as_ref() else { return };
+        if m.header.get(10..16) != Some(&ap.bssid[..]) {
+            return;
+        }
+        if frame::ethertype(m.body) == Some(ETH_P_PAE) {
+            let mut from = [0u8; 6];
+            from.copy_from_slice(&m.header[16..22]);
+            let s = format!("eapol in, {} bytes", m.body.len() - 8);
+            self.events.push_back(Event::Eapol { from, frame: m.body[8..].to_vec() });
+            self.note(&s);
+            return;
+        }
+        if !ap.authorized || (ap.pairwise && !m.decrypted) {
+            return;
+        }
+        if let Some(eth) = frame::from_80211(m.header, m.body) {
+            if self.rx_eth.len() >= RX_QUEUE {
+                self.rx_eth.pop_front();
+            }
+            self.rx_eth.push_back(eth);
+        }
+    }
+
+    /// Einen fertigen Rahmen einreihen: Sendebefehl (`len`, `flags`, `offload`), Kopf, Auffüllung, Rumpf.
+    fn tx(&mut self, data: bool, header: &[u8], body: &[u8], flags: u16) -> Result<(), String> {
+        let pad = if header.len() % 4 != 0 { 2 } else { 0 };
+        let len = (header.len() + body.len()) as u16;
+        let mut offload = ((header.len() / 2) as u32) << 8;
+        if pad != 0 {
+            offload |= OFFLOAD_PAD;
+        }
+        let mut c = Vec::with_capacity(TX_CMD_LEN + header.len() + pad + body.len());
+        c.extend_from_slice(&len.to_le_bytes());
+        c.extend_from_slice(&flags.to_le_bytes());
+        c.extend_from_slice(&offload.to_le_bytes());
+        c.extend_from_slice(&[0u8; TX_CMD_LEN - 8]); // dram_info, rate_n_flags (die Firmware wählt), Zeitstempel
+        c.extend_from_slice(header);
+        c.extend_from_slice(&[0u8; 2][..pad]);
+        c.extend_from_slice(body);
+        let q = if data { &mut self.data_q } else { &mut self.mgmt_q };
+        q.push(&self.t.h, &c, len)
+    }
+
+    pub(super) fn tx_mgmt(&mut self, f: &[u8]) -> Result<(), String> {
+        let (h, b) = f.split_at(24.min(f.len()));
+        self.tx(false, h, b, TX_ENCRYPT_DIS | TX_HIGH_PRI)
+    }
+
+    pub(super) fn next_seq(&mut self) -> u16 {
+        self.seq = (self.seq + 1) & 0x0fff;
+        self.seq
+    }
+
+    /// Eine Suche über alle Kanäle starten (DFS-Kanäle nur hörend).
+    fn scan_start(&mut self) -> Result<(), String> {
+        if self.scanning {
+            return Ok(());
+        }
+        let chans: Vec<ScanChannel> = ultar_iwl::SCAN_CHANNELS.iter().map(|&c| ScanChannel { channel: c, active: !ultar_iwl::dfs(c) }).collect();
+        self.scan_uid = self.scan_uid.wrapping_add(1) % 4;
+        let req = cmd::scan_request(self.scan_uid, self.mac, &chans);
+        self.scan.clear();
+        self.scanning = true;
+        if let Err(e) = self.send(cmd::SCAN_REQ, &req) {
+            self.scanning = false;
+            return Err(e);
+        }
+        self.note("scan started");
+        Ok(())
+    }
+
+    /// Wartet bis `ms` auf eine Verwaltungsantwort, die `want` erfüllt.
+    pub(super) fn await_mgmt(&mut self, ms: u64, want: impl Fn(&Mgmt) -> bool) -> Option<Mgmt> {
+        let end = crate::arch::uptime_ms() + ms;
+        loop {
+            self.pump();
+            if let Some(i) = self.mgmt_in.iter().position(&want) {
+                return self.mgmt_in.remove(i);
+            }
+            if crate::arch::uptime_ms() >= end {
+                return None;
+            }
+            crate::arch::pause();
+        }
+    }
+
+    /// Sende-Warteschlange `tid` für die Station des Zugangspunkts in der Firmware anlegen.
+    pub(super) fn add_queue(&mut self, data: bool) -> Result<(), String> {
+        let tid = if data { 0 } else { cmd::MGMT_TID };
+        let q = if data { &self.data_q } else { &self.mgmt_q };
+        let payload = cmd::scd_queue_add(1 << cmd::AP_STA_ID, tid, q.slots(), q.bc_addr(), q.tfd_addr());
+        let a = self.send(cmd::SCD_QUEUE_CONFIG, &payload)?;
+        let id = a.get(0..2).map_or(0, |x| u16::from_le_bytes([x[0], x[1]]));
+        let wp = a.get(4..6).map_or(0, |x| u16::from_le_bytes([x[0], x[1]]));
+        let q = if data { &mut self.data_q } else { &mut self.mgmt_q };
+        q.reset(id, wp as usize);
+        Ok(())
+    }
+
+    /// Ein Ethernet-Rahmen ins WLAN (nach dem Öffnen des Ports; EAPOL auch davor).
+    fn send_eth(&mut self, eth: &[u8], encrypt: bool) -> Result<(), String> {
+        let ap = self.ap.as_ref().ok_or("not connected")?;
+        let eapol = eth.len() >= 14 && u16::from_be_bytes([eth[12], eth[13]]) == ETH_P_PAE;
+        if !ap.authorized && !eapol {
+            return Err(String::from("port closed"));
+        }
+        let protected = encrypt && ap.pairwise;
+        let bssid = ap.bssid;
+        let seq = self.next_seq();
+        let (h, b) = frame::to_80211(eth, bssid, protected, seq).ok_or("frame too short")?;
+        let mut flags = if protected { 0 } else { TX_ENCRYPT_DIS };
+        if eapol {
+            flags |= TX_HIGH_PRI;
+        }
+        self.tx(true, &h, &b, flags)
+    }
+
+    fn text(&self) -> String {
+        let mut t = format!("mac {}\n", super::iwl_boot::fmt_mac(&self.mac));
+        match &self.ap {
+            Some(a) => {
+                t += &format!(
+                    "state {} bssid {} channel {} signal {} dBm\n",
+                    if a.authorized { "connected" } else { "associated" },
+                    super::iwl_boot::fmt_mac(&a.bssid),
+                    a.channel,
+                    a.signal_dbm
+                );
+            }
+            None => t += if self.scanning { "state scanning\n" } else { "state idle\n" },
+        }
+        for b in &self.scan {
+            let ssid = core::str::from_utf8(b.ssid()).unwrap_or("?");
+            let sec = if b.rsn().is_some() { "rsn" } else if b.capability & 0x10 != 0 { "wep" } else { "open" };
+            t += &format!("bss {} ch {} {} dBm {} {:?}\n", super::iwl_boot::fmt_mac(&b.bssid), b.channel, b.signal_dbm, sec, ssid);
+        }
+        t += &self.log;
+        t
+    }
+}
+
+/// Nach dem Start der Firmware (`iwl_boot::start`): Grundeinstellungen, dann ist die Karte bereit.
+pub fn install(t: Trans) -> Result<Mac, String> {
+    let mac = super::iwl_boot::mac(&t.h);
+    let mut w = Wlan {
+        t,
+        mac,
+        scan: Vec::new(),
+        scanning: false,
+        scan_uid: 0,
+        ap: None,
+        mgmt_q: TxQ::alloc()?,
+        data_q: TxQ::alloc()?,
+        seq: 0,
+        mgmt_in: VecDeque::new(),
+        rx_eth: VecDeque::new(),
+        events: VecDeque::new(),
+        log: String::new(),
+    };
+    w.configure()?;
+    *WLAN.lock() = Some(w);
+    Ok(mac)
+}
+
+/// Aus der Netzabfrage des Kerns: Eingetroffenes verarbeiten (ohne zu warten, wenn die Karte belegt ist).
+pub fn poll() {
+    if let Some(mut g) = WLAN.try_lock() {
+        if let Some(w) = g.as_mut() {
+            w.pump();
+        }
+    }
+}
+
+/// Mit der Karte arbeiten (wartet auf die Sperre).
+pub fn with<R>(f: impl FnOnce(&mut Wlan) -> R) -> Option<R> {
+    WLAN.lock().as_mut().map(f)
+}
+
+/// Ob eine Karte im Betrieb ist.
+pub fn present() -> bool {
+    WLAN.lock().is_some()
+}
+
+pub fn mac() -> Option<Mac> {
+    with(|w| w.mac)
+}
+pub fn scan() -> Result<(), String> {
+    with(|w| w.scan_start()).unwrap_or_else(|| Err(String::from("no wifi")))
+}
+pub fn scan_results() -> Vec<Bss> {
+    with(|w| w.scan.clone()).unwrap_or_default()
+}
+pub fn connect(bssid: Mac, ssid: &[u8], rsn: Option<&[u8]>) -> Result<(), String> {
+    with(|w| w.connect(bssid, ssid, rsn)).unwrap_or_else(|| Err(String::from("no wifi")))
+}
+pub fn disconnect(reason: u16) {
+    with(|w| w.disconnect(reason));
+}
+/// Trennen, wenn die Karte gerade frei ist; `false`: belegt, später nochmal.
+pub fn try_disconnect(reason: u16) -> bool {
+    let Some(mut g) = WLAN.try_lock() else { return false };
+    if let Some(w) = g.as_mut() {
+        w.disconnect(reason);
+    }
+    true
+}
+pub fn send_eapol(to: Mac, eapol: &[u8], encrypt: bool) -> Result<(), String> {
+    with(|w| {
+        let mut eth = Vec::with_capacity(14 + eapol.len());
+        eth.extend_from_slice(&to);
+        eth.extend_from_slice(&w.mac);
+        eth.extend_from_slice(&ETH_P_PAE.to_be_bytes());
+        eth.extend_from_slice(eapol);
+        w.send_eth(&eth, encrypt)
+    })
+    .unwrap_or_else(|| Err(String::from("no wifi")))
+}
+pub fn install_key(group: bool, idx: u8, key: &[u8], rsc: u64) -> Result<(), String> {
+    with(|w| w.install_key(group, idx, key, rsc)).unwrap_or_else(|| Err(String::from("no wifi")))
+}
+pub fn authorize() -> Result<(), String> {
+    with(|w| w.authorize()).unwrap_or_else(|| Err(String::from("no wifi")))
+}
+/// Verbunden: BSSID, Kanal, Signal.
+pub fn link() -> Option<(Mac, u8, i8)> {
+    with(|w| w.ap.as_ref().map(|a| (a.bssid, a.channel, a.signal_dbm))).flatten()
+}
+/// Das nächste Ereignis für nl80211 (ohne zu warten, wenn die Karte belegt ist).
+pub fn try_next_event() -> Option<Event> {
+    let mut g = WLAN.try_lock()?;
+    let w = g.as_mut()?;
+    w.pump();
+    w.events.pop_front()
+}
+pub fn text() -> String {
+    with(|w| w.text()).unwrap_or_default()
+}
+
+/// Die Netzwerkschnittstelle `wlan0` in der Liste der Netzkarten des Kerns.
+pub struct WlanNet {
+    mac: Mac,
+}
+
+impl WlanNet {
+    pub fn new(mac: Mac) -> WlanNet {
+        WlanNet { mac }
+    }
+}
+
+impl crate::driver::NetDev for WlanNet {
+    fn name(&self) -> String {
+        String::from("wlan0")
+    }
+    fn mac(&self) -> [u8; 6] {
+        self.mac
+    }
+    fn driver(&self) -> &'static str {
+        "gen-iwl"
+    }
+    fn link(&self) -> Option<bool> {
+        Some(WLAN.try_lock().and_then(|g| g.as_ref().map(|w| w.ap.as_ref().is_some_and(|a| a.authorized))).unwrap_or(false))
+    }
+    fn speed_mbit(&self) -> Option<u32> {
+        self.link().filter(|l| *l).map(|_| 54)
+    }
+    fn send(&mut self, frame: &[u8]) -> crate::driver::Result<()> {
+        let Some(mut g) = WLAN.try_lock() else { return Err(String::from("wifi busy")) };
+        let w = g.as_mut().ok_or_else(|| String::from("no wifi"))?;
+        w.send_eth(frame, true)
+    }
+    fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
+        let mut g = WLAN.try_lock()?;
+        let w = g.as_mut()?;
+        if w.rx_eth.is_empty() {
+            w.pump();
+        }
+        let f = w.rx_eth.pop_front()?;
+        let n = f.len().min(buf.len());
+        buf[..n].copy_from_slice(&f[..n]);
+        Some(n)
+    }
+}

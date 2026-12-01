@@ -31,10 +31,24 @@ const RTM_NEWROUTE: u16 = 24;
 const RTM_GETROUTE: u16 = 26;
 const EOPNOTSUPP: i32 = 95;
 
-static SOCKETS: Mutex<Vec<Weak<Pipe>>> = Mutex::new(Vec::new());
+/// An open netlink socket of this module: its queue, whether it speaks Generic Netlink (`genl.rs`)
+/// and the multicast groups it joined (bit n = group n).
+struct Sock {
+    pipe: Weak<Pipe>,
+    generic: bool,
+    groups: u32,
+}
 
-/// `socket(AF_NETLINK, SOCK_RAW|SOCK_DGRAM, NETLINK_ROUTE)`.
-pub fn socket(typ: u64) -> i64 {
+impl Sock {
+    fn live(&self) -> bool {
+        self.pipe.upgrade().is_some_and(|p| p.readers.load(Ordering::SeqCst) > 0)
+    }
+}
+
+static SOCKETS: Mutex<Vec<Sock>> = Mutex::new(Vec::new());
+
+/// `socket(AF_NETLINK, SOCK_RAW|SOCK_DGRAM, NETLINK_ROUTE or NETLINK_GENERIC)`.
+pub fn socket(typ: u64, proto: u64) -> i64 {
     use crate::proc::{Fd, FdKind};
     if !matches!(typ & 0xf, 2 | 3) {
         return -93;
@@ -44,11 +58,12 @@ pub fn socket(typ: u64) -> i64 {
     p.writers.store(1, Ordering::SeqCst);
     {
         let mut list = SOCKETS.lock();
-        list.retain(|w| w.upgrade().is_some_and(|p| p.readers.load(Ordering::SeqCst) > 0));
+        list.retain(Sock::live);
         if list.len() >= MAX_SOCKETS {
             return -105;
         }
-        crate::heap::kernel(|| list.push(Arc::downgrade(&p)));
+        let generic = proto == crate::genl::NETLINK_GENERIC;
+        crate::heap::kernel(|| list.push(Sock { pipe: Arc::downgrade(&p), generic, groups: 0 }));
     }
     let flags = 2 | (typ as u32 & 0x800);
     crate::syscall::with(|pr| pr.add_fd(Fd { kind: FdKind::PipeR(p), cloexec: typ & 0x80000 != 0, flags }, 0)).unwrap_or(-9)
@@ -60,7 +75,7 @@ pub fn route_fd(fd: u64) -> Option<Arc<Pipe>> {
     // the usual case – no route socket open anywhere – costs no look at the descriptors
     {
         let mut list = SOCKETS.lock();
-        list.retain(|w| w.upgrade().is_some_and(|p| p.readers.load(Ordering::SeqCst) > 0));
+        list.retain(Sock::live);
         if list.is_empty() {
             return None;
         }
@@ -69,7 +84,50 @@ pub fn route_fd(fd: u64) -> Option<Arc<Pipe>> {
         Some(FdKind::PipeR(p)) => Some(p.clone()),
         _ => None,
     })??;
-    SOCKETS.lock().iter().any(|w| core::ptr::eq(w.as_ptr(), Arc::as_ptr(&p))).then_some(p)
+    SOCKETS.lock().iter().any(|s| core::ptr::eq(s.pipe.as_ptr(), Arc::as_ptr(&p))).then_some(p)
+}
+
+fn is_generic(p: &Arc<Pipe>) -> bool {
+    SOCKETS.lock().iter().any(|s| s.generic && core::ptr::eq(s.pipe.as_ptr(), Arc::as_ptr(p)))
+}
+
+/// Whether any Generic Netlink socket is open (cheap check before building events).
+pub fn any_generic() -> bool {
+    SOCKETS.lock().iter().any(|s| s.generic && s.live())
+}
+
+/// An event for every Generic Netlink socket that joined `group`.
+pub fn multicast(group: u32, msg: &[u8]) {
+    let targets: Vec<Arc<Pipe>> = SOCKETS.lock().iter().filter(|s| s.generic && s.groups & (1 << group) != 0).filter_map(|s| s.pipe.upgrade()).collect();
+    for p in targets {
+        p.push_packet(msg);
+    }
+}
+
+/// `setsockopt(SOL_NETLINK, NETLINK_ADD_MEMBERSHIP/NETLINK_DROP_MEMBERSHIP, group)` on a socket of
+/// this module. `None`: not one of them.
+pub fn setsockopt(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i64> {
+    const SOL_NETLINK: u64 = 270;
+    let p = route_fd(fd)?;
+    if level != SOL_NETLINK || !matches!(opt, 1 | 2) {
+        return Some(0);
+    }
+    if len < 4 {
+        return Some(-22);
+    }
+    let Some(v) = crate::syscall::get(val, 4) else { return Some(-14) };
+    let group = u32::from_le_bytes([v[0], v[1], v[2], v[3]]);
+    if !(1..32).contains(&group) {
+        return Some(-22);
+    }
+    for s in SOCKETS.lock().iter_mut().filter(|s| core::ptr::eq(s.pipe.as_ptr(), Arc::as_ptr(&p))) {
+        if opt == 1 {
+            s.groups |= 1 << group;
+        } else {
+            s.groups &= !(1 << group);
+        }
+    }
+    Some(0)
 }
 
 /// The socket's own address (`getsockname`, the sender of every reply): `sockaddr_nl` with the port id.
@@ -212,7 +270,10 @@ fn dump_routes(seq: u32, out: &mut Vec<u8>) {
 
 /// A request written to a route socket (`send`, `sendto`, `sendmsg`, `write`); the replies go into
 /// the socket's read queue. Returns the bytes taken.
-pub fn request(p: &Pipe, data: &[u8]) -> i64 {
+pub fn request(p: &Arc<Pipe>, data: &[u8]) -> i64 {
+    if is_generic(p) {
+        return generic_request(p, data);
+    }
     let mut off = 0usize;
     while off + 16 <= data.len() {
         let h = &data[off..];
@@ -246,6 +307,24 @@ pub fn request(p: &Pipe, data: &[u8]) -> i64 {
         }
         Msg::new(NLMSG_DONE, NLM_F_MULTI, seq, &0i32.to_le_bytes()).finish(&mut out);
         if !p.push_packet(&out) {
+            return -105;
+        }
+        off += (len + 3) & !3;
+    }
+    data.len() as i64
+}
+
+/// Requests to a Generic Netlink socket: each message answered by `genl::request`.
+fn generic_request(p: &Arc<Pipe>, data: &[u8]) -> i64 {
+    let mut off = 0usize;
+    while off + 16 <= data.len() {
+        let len = u32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]]) as usize;
+        if len < 16 || off + len > data.len() {
+            break;
+        }
+        let mut out = Vec::new();
+        crate::genl::request(p, &data[off..off + len], port(), &mut out);
+        if !out.is_empty() && !p.push_packet(&out) {
             return -105;
         }
         off += (len + 3) & !3;

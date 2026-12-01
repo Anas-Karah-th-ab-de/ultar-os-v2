@@ -129,6 +129,7 @@ pub fn text() -> String {
         let pnvm = list_firmware(f.prefix, ".pnvm");
         t += &format!("pnvm {}\n", if pnvm.is_empty() { String::from("none") } else { pnvm.join(" ") });
     }
+    t += &crate::drivers::iwl_dev::text();
     t
 }
 
@@ -143,9 +144,23 @@ pub fn after_mount() {
         let Some((path, data)) = firmware(f.prefix) else { continue };
         crate::kprintln!("[wlan] {}: W1b with {path}", f.pci);
         let pnvm = list_firmware(f.prefix, ".pnvm").first().and_then(|n| crate::fs::read_all(&format!("/lib/firmware/{n}")));
-        let r = crate::drivers::iwl_boot::start(f.bar, &data, pnvm.as_ref().map(|p| p.as_slice()));
+        let (mut r, live) = crate::drivers::iwl_boot::start(f.bar, &data, pnvm.as_ref().map(|p| p.as_slice()));
         for l in r.lines() {
             crate::kprintln!("[wlan] {l}");
+        }
+        // die Karte läuft: Grundeinstellungen, dann die Schnittstelle wlan0 (nur die erste Karte)
+        if let Some(t) = live.filter(|_| !crate::drivers::iwl_dev::present()) {
+            match crate::drivers::iwl_dev::install(t) {
+                Ok(mac) => {
+                    crate::driver::NET.lock().push(alloc::boxed::Box::new(crate::drivers::iwl_dev::WlanNet::new(mac)));
+                    crate::kprintln!("[wlan] {}: wlan0 bereit", f.pci);
+                    r += "wlan0 ready\n";
+                }
+                Err(e) => {
+                    crate::kprintln!("[wlan] {}: Grundeinstellungen fehlgeschlagen: {e}", f.pci);
+                    r += &format!("configure error {e}\n");
+                }
+            }
         }
         f.boot = Some(r);
     }

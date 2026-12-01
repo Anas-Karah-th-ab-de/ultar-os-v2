@@ -557,7 +557,7 @@ pub fn dispatch(f: &mut TrapFrame) {
         // call 52 used to stand in the "does nothing" list above and hid this line.
         52 => Res::Val(if sock_id(a[0]).is_some() { sys_sockname(a[0], a[1], a[2], true) } else { 0 }),
         53 => Res::Val(sys_socketpair(a[0], a[1], a[3])),
-        54 => Res::Val(crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4]).unwrap_or(0)),
+        54 => Res::Val(crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4])).unwrap_or(0)),
         55 => Res::Val(sys_getsockopt(a[0], a[1], a[2], a[3], a[4])),
         137 | 138 => Res::Val(sys_statfs(nr == 138, a[0], a[1])),
         334 | 332 | 435 | 326 | 425 | 426 | 427 => Res::Val(-ENOSYS),
@@ -3078,8 +3078,8 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
         return with(|p| p.add_fd(Fd { kind: FdKind::UnixSock(st), cloexec: typ & 0x80000 != 0, flags: 2 | (typ as u32 & 0x800) }, 0)).unwrap_or(-EBADF);
     }
     if domain == crate::devices::events::AF_NETLINK {
-        if proto == crate::rtnl::NETLINK_ROUTE {
-            return crate::rtnl::socket(typ);
+        if proto == crate::rtnl::NETLINK_ROUTE || proto == crate::genl::NETLINK_GENERIC {
+            return crate::rtnl::socket(typ, proto);
         }
         return crate::devices::events::socket(typ, proto);
     }
