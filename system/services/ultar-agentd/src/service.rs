@@ -210,6 +210,15 @@ impl AgentService {
         });
     }
 
+    /// What the helper did lately, in words for the model (nothing while incognito).
+    fn lately(&self) -> String {
+        if self.incognito {
+            String::new()
+        } else {
+            self.log.lately()
+        }
+    }
+
     /// What is open for one request: a request spoken while the screen is locked reaches only
     /// the harmless tools, "answer only" changes nothing, incognito sees nothing.
     fn limits_for(&self, mode: AskMode, voice: Option<bool>) -> Limits {
@@ -233,7 +242,7 @@ impl AgentService {
         let quiet = self.incognito;
         let limits = self.limits_for(ask.mode, voice);
         let voice = voice.is_some();
-        let lately = (!quiet).then(|| self.log.lately()).unwrap_or_default();
+        let lately = self.lately();
         let reach = self.reach_words();
         let asked = ask.text.clone();
         let text = prompt_of(ask);
