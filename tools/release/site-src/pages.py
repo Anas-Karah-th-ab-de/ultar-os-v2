@@ -8,7 +8,7 @@ Rules for this file (owner, 2026-11-28):
 Markup inside texts: [label](/path/), **bold**, `code`. Internal paths get the language prefix.
 """
 
-ASSET_VERSION = "092"
+ASSET_VERSION = "100"
 
 
 def L(ar, en, de):
@@ -180,6 +180,11 @@ NEWS = [
      "p": L("الخطوات الست عشرة كلها تُختبر آلياً: من اللغة حتى إعادة التشغيل، ثم الإقلاع الأول من القرص المثبّت. ويأخذ الإقلاع الأول كل اختياراتك: اللغة ولوحة المفاتيح والمنطقة الزمنية والمكوّنات.",
             "All sixteen steps are tested automatically: from language to restart, then the first start from the installed disk. The first start takes over all your choices: language, keyboard, time zone and components.",
             "Alle sechzehn Schritte werden automatisch geprüft: von der Sprache bis zum Neustart, dann der erste Start von der installierten Platte. Der Erststart übernimmt alle Antworten: Sprache, Tastatur, Zeitzone und Komponenten.")},
+    {"date": "2026-12-01",
+     "h": L("Ultar OS 1.0.0 – أول إصدار إنتاجي", "Ultar OS 1.0.0 – the first production release", "Ultar OS 1.0.0 – die erste Produktionsausgabe"),
+     "p": L("يقلع مباشرة على جهاز حقيقي، مع Wi-Fi وتعريف Intel الرسومي الخاص بنا والتثبيت المشفّر والتحديثات الموقّعة. الأجهزة المختبَرة مذكورة في صفحة الأجهزة.",
+            "Starts directly on real hardware, with Wi-Fi, our own Intel graphics driver, the encrypted installation and signed updates. The tested devices are listed on the hardware page.",
+            "Startet direkt auf echter Hardware, mit WLAN, eigenem Intel-Grafiktreiber, verschlüsselter Installation und signierten Updates. Die geprüften Geräte stehen auf der Hardware-Seite.")},
     {"date": "2026-11-26",
      "h": L("إصدار الهاتف التجريبي 0.8.0-phone", "Experimental phone release 0.8.0-phone", "Experimentelle Handy-Ausgabe 0.8.0-phone"),
      "p": L("واجهة الهاتف الخاصة: شاشة القفل، الشاشة الرئيسية، الإعدادات السريعة، التطبيقات الأخيرة. صورة USB لأجهزة x86_64 وحزمة لهاتف Samsung Galaxy A30 للتجربة.",
@@ -249,10 +254,11 @@ STATUS_NOW = {
         L("التثبيت الرسومي بخطواته الست عشرة مع إعادة التشغيل في النهاية", "The graphical installation in sixteen steps, with a restart at the end", "Grafische Installation in sechzehn Schritten mit Neustart am Ende"),
         L("تشفير قسم البيانات بعبارة مرور وشاشة فتح عند الإقلاع", "Encryption of the data partition with a passphrase and an unlock screen at start", "Verschlüsselung der Datenpartition mit Passphrase und Entsperr-Bildschirm beim Start"),
         L("خادم SSH على نواة Ultar، والشبكة عبر كابل USB-C", "SSH server on the Ultar kernel, and networking over a USB-C cable", "SSH-Server auf dem Ultar-Kern und Netz über ein USB-C-Kabel"),
+        L("الاتصال بشبكات Wi-Fi ببطاقة Intel BE200: البحث، WPA2، وإعادة الاتصال", "Wi-Fi with the Intel BE200 card: search, WPA2 and reconnecting", "WLAN mit der Intel-BE200-Karte: Suche, WPA2 und Wiederverbinden"),
         L("محرّك الويب Servo للمتصفح الكامل (فيديو وصوت)", "The Servo web engine for the full browser (video and sound)", "Die Web-Engine Servo für den vollständigen Browser (Video und Ton)"),
     ],
     "no": [
-        L("الاتصال بشبكات Wi-Fi (برنامج البطاقة يعمل بالفعل)", "Connecting to Wi-Fi networks (the card's firmware already runs)", "Verbinden mit WLAN-Netzen (die Firmware der Karte läuft bereits)"),
+        L("WPA3 وسرعات Wi-Fi العالية، وبرنامج Bluetooth", "WPA3 and fast Wi-Fi modes, and Bluetooth firmware", "WPA3 und schnelle WLAN-Modi sowie Bluetooth-Firmware"),
         L("تسريع الرسوميات ووحدة NPU", "Graphics acceleration and the NPU", "Grafikbeschleunigung und NPU"),
         L("فتح القرص بشريحة الجهاز (TPM)", "Unlocking the disk with the device chip (TPM)", "Entsperren der Platte mit dem Gerätechip (TPM)"),
         L("التحكم الصوتي «Hey KM»", "Voice control “Hey KM”", "Sprachsteuerung „Hey KM“"),
@@ -260,9 +266,9 @@ STATUS_NOW = {
     ],
 }
 
-BETA_NOTE = L("Ultar OS حالياً إصدار تجريبي: للتجربة على آلة افتراضية أو جهاز اختبار، وليس لجهاز يحتوي بيانات مهمة.",
-              "Ultar OS is a beta for now: to try in a virtual machine or on a test device, not on a computer with important data.",
-              "Ultar OS ist vorerst eine Beta: zum Ausprobieren in einer virtuellen Maschine oder auf einem Testgerät, nicht auf einem Rechner mit wichtigen Daten.")
+BETA_NOTE = L("Ultar OS 1.0 مختبَر على الأجهزة المذكورة في صفحة الأجهزة وعلى الآلات الافتراضية. خذ نسخة احتياطية من بياناتك قبل التثبيت.",
+              "Ultar OS 1.0 is tested on the devices listed on the hardware page and in virtual machines. Back up your data before installing.",
+              "Ultar OS 1.0 ist auf den Geräten der Hardware-Seite und in virtuellen Maschinen geprüft. Sichern Sie Ihre Daten vor der Installation.")
 
 INSTALLER_STEPS = [
     (L("اللغة", "Language", "Sprache"), L("العربية أو الإنجليزية أو الألمانية – لبرنامج التثبيت وللنظام.", "Arabic, English or German – for the installer and the system.", "Arabisch, Englisch oder Deutsch – für Installer und System.")),
@@ -294,7 +300,7 @@ def page(slug, group, title, blocks, lead=None, desc=None, hero=False):
 # ---- home
 page("", "home", L("الرئيسية", "Home", "Start"), hero=True, blocks=[
     ("hero", {
-        "badge": L("Ultar OS 0.8 تجريبي · نواة خاصة مكتوبة بلغة Rust", "Ultar OS 0.8 beta · own kernel written in Rust", "Ultar OS 0.8 Beta · eigener Kern in Rust"),
+        "badge": L("Ultar OS 1.0 · نواة خاصة مكتوبة بلغة Rust", "Ultar OS 1.0 · own kernel written in Rust", "Ultar OS 1.0 · eigener Kern in Rust"),
         "h1": L("نظام تشغيل مستقل، العربية أولاً.", "An independent operating system, Arabic first.", "Ein unabhängiges Betriebssystem, Arabisch zuerst."),
         "lead": L("Ultar OS نظام مبني من الأساس لدى KM Code Craft: نواة خاصة بلغة Rust، وواجهة لسطح المكتب وللخادم وللهاتف، ومتجر تطبيقات موقّع، وكل تطبيق في خلية معزولة بأقل الصلاحيات.",
                   "Ultar OS is built from the ground up by KM Code Craft: its own kernel in Rust, editions for desktop, server and phone, a signed app store, and every app in an isolated cell with the fewest rights.",

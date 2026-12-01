@@ -68,7 +68,8 @@ Jeder Block ist ein fertiger Auftragstext. **Ausgangslage** ist, was heute schon
 - **Vorgehen:** je Dienst ein Commit: eigenen Benutzer vergeben (Kennung im freien Bereich, nicht doppelt), nur die nötigen Kern-Rechte laut Dienstdatei, Root-Teil als kleiner Helfer. Eintrag aus `ROOT_ALLOWED` entfernen.
 - **Abnahme:** `cargo test -p ultar-init --test shipped_services`; `tools/agent/verify.sh quick ultar-init ultar-service`; `tools/agent/verify.sh kern init svc dienste netz launcher desktop` (für `ril` zusätzlich `telefon`). Im PR: Zahl vorher/nachher in `ROOT_ALLOWED`; `docs/STATUS.md` (Abgleich) und `docs/review/OFFENE-BEFUNDE.md` (R1) aktualisieren.
 
-### A2 · TLB-Shootdown für `mprotect`/`munmap` (P0, Kern, exklusiv)
+### A2 · TLB-Shootdown für `mprotect`/`munmap` – erledigt in `main`
+- **Stand 01.12.2026:** bereits in `main` (`91571797`, `386b4287`, `1d038da2`; `SCHUTZTEST: ALLES OK` in `ci.sh`). Kein Auftrag mehr; der Rest dieses Blocks ist Verlauf. Die Kern-Kette beginnt mit B1.
 - **Ziel:** Nach `mprotect`/`munmap` sehen andere Prozessorkerne keine alte Abbildung mehr.
 - **Ausgangslage:** `docs/STATUS.md` erwähnt einen Entwurf auf `wip/tlb-shootdown`; dieser Zweig existiert im Repository **nicht** (geprüft 01.12.: nur `main` und `feat/fa-p5-android`). Also von Grund auf entwerfen. Lies zuerst `docs/integration/kernel-isolation.md`, `kernel-memory-groups.md` und `kernel/ultar-kern/src/apic.rs` (IPIs) und `mem.rs`.
 - **Vorgehen:** zuerst ein Ring-3-Test `kernel/ultar-kern/user/tlbtest.c` schreiben (ein Faden hält eine Seite im TLB, ein anderer Kern ändert Rechte/hebt auf, der erste muss danach `SIGSEGV` bekommen, nie alte Daten lesen), in `user/Makefile`, `scripts/build-kern.sh` und `tools/kern-test/ci.sh` eintragen wie `schutztest`. Test muss vor der Änderung **rot** sein (mit `SMP=4`). Dann IPI-Shootdown umsetzen.

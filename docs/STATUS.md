@@ -12,6 +12,8 @@ Stand 01.12.2026 · maßgebliche Tabelle: „Abgleich 01.12.2026“ direkt darun
 | USB-C-Netz | RNDIS-Empfang **behoben** (eigener 28-Byte-`SET`, nicht QEMU), `usb-net-e2e.sh` grün. Offen: echter Dongle (CDC-ECM/NCM, Vendor) | „RX unbestätigt“ (Welle A), OFFEN-PLAN S3b/§1b |
 | Verschlüsselung | **erledigt** (LUKS2, Entsperr-Bildschirm, ext4grow). Offen: nur TPM-Bindung (S7) | „Verschlüsselung gesperrt“ (Phasen-Tabelle, PLAN) |
 | Root-Dienste (R1) | **25** Dienstdateien ohne `user`: 20 in `rootfs` (vom Test `shipped_services.rs` erzwungen, `ROOT_ALLOWED` = 20) + 5 in `editions` (`admin` ×2, `claude-prep`, `coldplug`, `grow-data`) | 17 / 19 / 26 in OFFENE-BEFUNDE, OFFEN-PLAN, ABGLEICH |
+| TLB-Abgleich (`mprotect`/`munmap`) | **erledigt in `main`** (`91571797`, `386b4287`, `1d038da2`): Vektor 0x43, Kerne im Kern-Modus leeren vor der Rückkehr; `SCHUTZTEST: ALLES OK` in `ci.sh`. Der Zweig `wip/tlb-shootdown` ist gemergt und gelöscht | „TLB-Shootdown offen“ (OFFEN-PLAN §2, AGENTEN-PLAN A2) |
+| Root-Dienste im Desktop-Abbild | Im Installationsabbild (`SERVICES_UP` in `tools/vm/make-vmware.sh`) laufen als root nur `seat` (`file_admin`), `updated` (`raw_device`) und `firstboot` (`raw_device`, `file_admin`); `entwickler` (`ultar-sshd`) startet nur nach dem Einschalten und nur mit Schlüssel. Die übrigen Einträge von `ROOT_ALLOWED` gehören zu Handy/alter Oberfläche/Tests und sind nicht im Abbild | – |
 | Alte Branches (Q2) | erledigt – im Repository nur `main` und der Arbeitszweig | OFFEN-PLAN Q2 |
 | P2 Linux-Apps | **in `main`** (Integration Linux/Windows/Android) | Überschrift „nicht in main“ |
 | NPU (S11) | WIP in `main`: MMU, Firmware-Start, IPC, Jobs, Startwache ohne Opt-in; keine Inferenz belegt | „begonnen“ |
@@ -20,7 +22,7 @@ Stand 01.12.2026 · maßgebliche Tabelle: „Abgleich 01.12.2026“ direkt darun
 | Bezeichner englisch | Ziel (PLAN Entscheidung 2), Umbenennung **offen** (`ultar-verbund`, `ultar-zellen`, …) | README-Grundsatz „Englische Bezeichner“ |
 | A30 | Samsung-Kernel eingefroren bis P11 (PLAN Entscheidung 4); der Satz „lauffähiges A30 je Phase“ gilt nicht mehr | PLAN Abschnitt Aufwand |
 
-Weiter offen (unverändert): TLB-Shootdown (`wip/tlb-shootdown`), ACPI-AML, Energie, TPM/Wachhund, Sensoren, E610-Durchsatz, I1 (VMware-Test), P2b, P7 (`.uko`), P11 (ARM64), Android-ART und Wine-WoW64 auf dem Ultar-Kern. Gesamtliste: `docs/OFFEN-PLAN.md`.
+Weiter offen (unverändert): ACPI-AML, Energie, TPM/Wachhund, Sensoren, E610-Durchsatz, I1 (VMware-Test), P2b, P7 (`.uko`), P11 (ARM64), Android-ART und Wine-WoW64 auf dem Ultar-Kern. Gesamtliste: `docs/OFFEN-PLAN.md`.
 
 ## Android-Apps (Stufe P5, 28.11.2026, in main über `integ/fa-android`)
 

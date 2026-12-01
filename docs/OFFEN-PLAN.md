@@ -89,8 +89,8 @@ Offen (größere Arbeiten):
   Entsperr-Bildschirm (`ultar-unlock`) und Wachsen des Daten-ext4 auf die ganze Platte (`ultar-ext4grow`) erledigt.
   Rest: TPM (S7).
 - Anruf-Bildschirm an „klingelt" von `calld` binden · BT-Tastaturen über feste Erzeuger-Kennung zulassen ·
-  Einstellungen mit URI-Schema `settings://apps/<id>` · `mprotect`/`munmap` ohne Abgleich anderer Prozessorkerne
-  (TLB-Shootdown).
+  Einstellungen mit URI-Schema `settings://apps/<id>`.
+- ✅ TLB-Abgleich für `mprotect`/`munmap` (in `main`, Vektor 0x43, `schutztest`).
 - leicht: SCM_CREDENTIALS, devd-Index ohne Seriennummer, Bus-Grenzen je Kennung, Einstellungsdienst-Reste,
   Server-Härtung (Namen normalisieren, Geräte je Konto, Signal-Ratenbegrenzung), S-14.
 
@@ -120,7 +120,7 @@ i18n-Umstellung, Bezeichner englisch, ARM64, arabisch gegenlesen; Stufe 4 NVIDIA
 2. **USB-C + SSH am echten Gerät** (in QEMU grün: `ssh-e2e.sh`, `usb-net-e2e.sh`): echten USB-C-Ethernet-Dongle/Handy-Tethering prüfen;
    CDC-ECM/NCM + Vendor (AX88179/RTL8153) ergänzen, falls der Dongle kein RNDIS spricht. Empfangstempo von `ultar-sshd` ~0,3 MB/s verbessern.
 3. **I1** VMware-Installationstest durch den Inhaber; Befunde beheben.
-4. Sicherheit Rest: TLB-Shootdown → R1 (`net`, `netzregeln`, `drivers`, `seat`, `ril`); LUKS2 ✅.
+4. Sicherheit Rest: R1 (`net`, `netzregeln`, `drivers`, `seat`, `ril`); LUKS2 ✅.
 5. Welle Server B: S5 AML → S6 Energie → S8 Sensoren → S7 Wachhund + TPM.
 6. **Weitere Live-Sitzung am Beelink** (Direktstart läuft): `docs/LIVE-VOLLENDUNG.md` – BT-Firmware, WLAN-Nacharbeit (Wiederverbinden, WPA3), dann NVMe/VT-d/SD auf echter HW + E610-Durchsatz.
 7. Desktop; Verbund/Helfer; Apps; NPU; Handy.
