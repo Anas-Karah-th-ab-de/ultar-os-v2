@@ -77,7 +77,7 @@ Jeder Block ist ein fertiger Auftragstext. **Ausgangslage** ist, was heute schon
 ### A3 · USB-C-Netz am echten Dongle vorbereiten (P0, Hardware am Ende)
 - **Ziel:** CDC-ECM/NCM gehärtet, Vendor-Treiber (AX88179, RTL8153) ergänzt, `ultar-sshd`-Empfangstempo verbessert.
 - **Bereich:** `kernel/ultar-kern/src/drivers/gen_xhci/{rndis,cdc_ecm,net_common}.rs`, `system/services/ultar-sshd`. Reine Logik (Deskriptor-Parser, Rahmenformate) in ein eigenes Crate nach dem Muster `drivers/kernel/usb4` mit Unit-Tests.
-- **Ausgangslage:** RNDIS läuft in QEMU (`USBNET: ALLES OK`, `SSH: ALLES OK`), Empfangstempo ≈ 0,3 MB/s (`docs/integration/ssh.md`), CDC-ECM-Treiber vorhanden, nie mit echtem Gerät geprüft.
+- **Ausgangslage:** RNDIS läuft in QEMU (`usb-net-e2e.sh` meldet `RNDIS: bind, MAC/DHCP/TCP …` und am Ende `USBNET: TEILWEISE cdc-ecm`, weil QEMU keinen echten ECM-Dongle nachbildet; `SSH: ALLES OK`), Empfangstempo ≈ 0,3 MB/s (`docs/integration/ssh.md`), CDC-ECM-Treiber vorhanden, nie mit echtem Gerät geprüft.
 - **Vorgehen:** Tempo messen (vorher, in `ssh-e2e.sh` die scp-Zeit ausgeben), Engpass belegen, beheben, nachher messen. Für ECM/NCM Unit-Tests gegen Deskriptoren echter Dongles (aus `docs/`/Linux-Doku nachbauen). QEMU kennt nur RNDIS und ECM; NCM bleibt Unit-Test.
 - **Abnahme:** `tools/agent/verify.sh quick <neues Crate>`; `tools/agent/verify.sh kern usbnet ssh`; im PR die Tempo-Zahlen vorher/nachher. **Wartet auf Hardware:** Prüfliste „echter Dongle“ (Anstecken, `usb0`, DHCP, `ssh`, scp 100 MiB) in `docs/LIVE-VOLLENDUNG.md` §4 ergänzen.
 

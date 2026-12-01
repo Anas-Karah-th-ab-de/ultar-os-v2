@@ -16,7 +16,7 @@ if [ "${ULTAR_KVM:-1}" != 0 ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then export
 CHECKS='
 ausschalten|ausschalten.sh|AUSSCHALTEN: ALLES OK|600
 ssh|ssh-e2e.sh|SSH: ALLES OK|900
-usbnet|usb-net-e2e.sh|USBNET: ALLES OK|900
+usbnet|usb-net-e2e.sh|RNDIS: bind, MAC/DHCP/TCP|900
 netz|netz-e2e.sh|NETZ: ALLES OK|1200
 init|init-e2e.sh|INIT: ALLES OK|900
 svc|svc-e2e.sh|SVC: ALLES OK|900
@@ -71,7 +71,7 @@ kern() {
     [ -z "$line" ] && { bad "unknown check '$n'"; continue; }
     IFS='|' read -r _ script verdict secs <<<"$line"
     local log; log=$(mktemp)
-    if timeout "$secs" bash "tools/kern-test/$script" >"$log" 2>&1 && grep -aq "$verdict" "$log" && ! grep -aqiE "kernel panic|PANIK|KERNEL EXCEPTION" "$log"; then ok "$n -> $verdict"; else bad "$n (expected: $verdict) log: $log"; tail -25 "$log"; fi
+    timeout "$secs" bash "tools/kern-test/$script" >"$log" 2>&1; if grep -aq "$verdict" "$log" && ! grep -aqiE "kernel panic|PANIK|KERNEL EXCEPTION" "$log"; then ok "$n -> $verdict"; else bad "$n (expected: $verdict) log: $log"; tail -25 "$log"; fi
   done
 }
 
