@@ -13,6 +13,9 @@ pub(super) fn appearance() -> Vec<SettingDef> {
         // Decision of 22.11.2026: dark ("Ultar Noir" with gold) is standard.
         SettingDef::choice("appearance.theme", P, &["dark", "light", "auto"], "dark"),
         SettingDef::choice("appearance.accent_color", P, accents, "gold"),
+        // The theme pack in use (docs/integration/themen.md): `ultar` is the system's own look,
+        // any other id names an installed pack (`/data/ultar/themes/<id>`, from the Store).
+        SettingDef::text("appearance.theme_pack", P, TextFormat::Name, "ultar"),
         SettingDef::choice(
             "appearance.wallpaper.mode",
             P,

@@ -18,6 +18,8 @@ impl PaintEnv {
     /// person's settings): an app started after a change looks like the rest of the system.
     /// `light` (the app's `--light` option) wins over the environment.
     pub fn with_session(self, light: bool) -> PaintEnv {
+        // the theme pack the person chose (`ULTAR_THEME_PACK`), if it is a good one
+        crate::pack::activate_from_session();
         let var = |name: &str| std::env::var(name).ok();
         self.with_session_values(
             light,

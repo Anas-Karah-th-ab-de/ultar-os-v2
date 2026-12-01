@@ -18,7 +18,7 @@ fn seed_builds_and_covers_every_area() {
         counts,
         [
             (Panel::Display, 23),
-            (Panel::Appearance, 9),
+            (Panel::Appearance, 10),
             (Panel::DesktopBar, 16),
             (Panel::Windows, 8),
             (Panel::Notifications, 11),
@@ -41,12 +41,12 @@ fn seed_builds_and_covers_every_area() {
             (Panel::Updates, 8),
             (Panel::Backup, 8),
             (Panel::Mesh, 10),
-            (Panel::Assistant, 19),
+            (Panel::Assistant, 20),
             (Panel::Cells, 6),
             (Panel::Emergency, 8),
         ]
     );
-    assert_eq!(registry.defs().len(), 284);
+    assert_eq!(registry.defs().len(), 286);
 }
 
 #[test]

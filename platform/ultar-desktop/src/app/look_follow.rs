@@ -10,12 +10,26 @@ use ultar_bus::Client;
 use ultar_ui::tokens::{Accent, ThemeKind};
 
 /// The settings that change the look.
-pub const KEYS: [&str; 4] = [
+pub const KEYS: [&str; 5] = [
     "region.language",
     "appearance.theme",
     "appearance.accent_color",
     "appearance.font_size",
+    "appearance.theme_pack",
 ];
+
+/// Switches this program to the theme pack `id` (`ultar`, an unknown or a refused pack: the
+/// system's own look); `true` when the pack in use changed.
+pub fn use_pack(id: &str, dirs: &[&str]) -> bool {
+    let before = ultar_ui::pack::active().map(|p| p.id.clone());
+    let pack =
+        ultar_ui::pack::find(id, dirs).and_then(|f| ultar_ui::pack::ThemePack::load(&f).ok());
+    let after = pack.as_ref().map(|p| p.id.clone());
+    if before != after {
+        ultar_ui::pack::activate(pack);
+    }
+    before != after
+}
 
 /// How long one read at start may take.
 const WAIT: Duration = Duration::from_millis(500);
@@ -38,6 +52,9 @@ pub fn apply(look: &mut Look, key: &str, value: &SettingValue) -> bool {
         }
         ("appearance.accent_color", SettingValue::Text(t)) => {
             look.accent = Accent::parse(t).unwrap_or_default();
+        }
+        ("appearance.theme_pack", SettingValue::Text(t)) => {
+            return use_pack(t.trim(), &ultar_ui::pack::DIRS);
         }
         ("appearance.font_size", SettingValue::Integer(v)) => {
             let (lo, hi) = crate::model::prefs::FONT_RANGE;

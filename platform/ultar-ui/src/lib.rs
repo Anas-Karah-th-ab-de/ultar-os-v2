@@ -20,6 +20,7 @@ pub mod event;
 pub mod geom;
 pub mod icon;
 pub mod layout;
+pub mod pack;
 pub mod paint;
 pub mod session;
 #[cfg(feature = "snapshot")]

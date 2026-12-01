@@ -7,7 +7,7 @@ use crate::geom::{PixelRect, Point, Rect};
 use crate::icon::{IconCache, IconId, QuarterTurns};
 use crate::text::{FontRole, Overflow, TextAlign, TextEngine, TextLayout, TextStyle, Weight};
 use crate::tokens::{
-    shadow, size, typography, ColorRole, Palette, Radius, Theme, ThemeKind, TypeSize, THEME,
+    shadow, size, typography, ColorRole, Palette, Radius, Theme, ThemeKind, TypeSize,
 };
 use std::f32::consts::TAU;
 use std::rc::Rc;
@@ -117,7 +117,7 @@ impl PaintEnv {
         if self.high_contrast {
             return &crate::tokens::HIGH_CONTRAST;
         }
-        THEME.palette(self.theme)
+        crate::pack::palette(self.theme)
     }
 
     /// The pixel text style for a spec.

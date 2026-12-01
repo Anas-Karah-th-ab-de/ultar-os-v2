@@ -20,9 +20,10 @@ use ultar_ui::ui::{MAX_DOUBLE_CLICK_MS, MIN_DOUBLE_CLICK_MS};
 pub const BAR_POSITION: &str = "bar.layout";
 
 /// Settings the bar follows.
-pub const FOLLOWED: [&str; 36] = [
+pub const FOLLOWED: [&str; 37] = [
     "region.language",
     "appearance.theme",
+    "appearance.theme_pack",
     "appearance.accent_color",
     "appearance.font_size",
     "datetime.clock_format",
@@ -202,6 +203,10 @@ fn apply_pref(d: &mut Desktop, key: &str, value: &SettingValue) -> bool {
         }
         ("appearance.accent_color", SettingValue::Text(t)) => {
             p.accent = ultar_ui::tokens::Accent::parse(t).unwrap_or_default();
+        }
+        // the theme pack: its colours hold from the next frame on (apps take it at their start)
+        ("appearance.theme_pack", SettingValue::Text(t)) => {
+            crate::app::look_follow::use_pack(t.trim(), &ultar_ui::pack::DIRS);
         }
         ("appearance.font_size", SettingValue::Integer(v)) => {
             let (lo, hi) = crate::model::prefs::FONT_RANGE;

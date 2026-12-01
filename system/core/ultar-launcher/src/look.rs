@@ -9,12 +9,34 @@
 use ultar_bus::messages::settings::SettingValue;
 
 /// The settings that make the look.
-pub const KEYS: [&str; 4] = [
+pub const KEYS: [&str; 5] = [
     "region.language",
     "appearance.theme",
     "appearance.accent_color",
     "appearance.font_size",
+    "appearance.theme_pack",
 ];
+
+/// Where theme packs live (`<dir>/<id>/theme.toml`): the person's, installed from the Store,
+/// before the system's. The pack of the setting's id is handed to an app as `ULTAR_THEME_PACK`
+/// (the path of its file); `ultar` is the system's own look and hands over nothing.
+pub const PACK_DIRS: [&str; 2] = ["/data/ultar/themes", "/usr/share/ultar/themes"];
+
+/// The file of pack `id` below `dirs` (`None`: the system's look, not an id, or not installed).
+pub fn pack_file(id: &str, dirs: &[&str]) -> Option<String> {
+    let is_id = !id.is_empty()
+        && id.len() <= 32
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    if !is_id || id == "ultar" {
+        return None;
+    }
+    dirs.iter()
+        .map(|d| std::path::Path::new(d).join(id).join("theme.toml"))
+        .find(|p| p.is_file())
+        .and_then(|p| p.to_str().map(str::to_owned))
+}
 
 /// Languages of the schema.
 const LANGS: [&str; 3] = ["ar", "en", "de"];
@@ -30,6 +52,8 @@ pub struct Look {
     theme: Option<&'static str>,
     accent: Option<&'static str>,
     font_percent: Option<u16>,
+    /// Id of the theme pack the person chose (checked when handed over).
+    pack: Option<String>,
 }
 
 fn known(list: &'static [&'static str], word: &str) -> Option<&'static str> {
@@ -47,6 +71,9 @@ impl Look {
             }
             ("appearance.font_size", SettingValue::Integer(v)) => {
                 self.font_percent = u16::try_from((*v).clamp(80, 200)).ok();
+            }
+            ("appearance.theme_pack", SettingValue::Text(t)) => {
+                self.pack = Some(t.trim().to_owned())
             }
             _ => return false,
         }
@@ -67,6 +94,13 @@ impl Look {
         }
         if let Some(percent) = self.font_percent {
             env.push(("ULTAR_FONT_SIZE".to_owned(), percent.to_string()));
+        }
+        if let Some(file) = self
+            .pack
+            .as_deref()
+            .and_then(|id| pack_file(id, &PACK_DIRS))
+        {
+            env.push(("ULTAR_THEME_PACK".to_owned(), file));
         }
         env
     }
@@ -98,5 +132,19 @@ mod tests {
         assert!(!env
             .iter()
             .any(|(k, _)| k == "ULTAR_LANG" || k == "ULTAR_THEME"));
+    }
+
+    #[test]
+    fn a_theme_pack_is_handed_over_only_as_the_file_of_an_installed_id() {
+        let root = std::env::temp_dir().join(format!("launcher-packs-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("sand")).unwrap();
+        std::fs::write(root.join("sand").join("theme.toml"), "id = \"sand\"\n").unwrap();
+        let dirs = [root.to_str().unwrap()];
+        let file = root.join("sand").join("theme.toml");
+        assert_eq!(pack_file("sand", &dirs).as_deref(), file.to_str());
+        for bad in ["", "ultar", "night", "../sand", "sand/../sand", "Sand"] {
+            assert_eq!(pack_file(bad, &dirs), None, "{bad}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
