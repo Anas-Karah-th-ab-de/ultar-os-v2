@@ -5,12 +5,12 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::BorrowedFd;
+use std::path::Path;
+use ultar_hal_linux::net::{Interfaces, Ipv4State};
 use ultar_hal_netlink::nl80211::{Bss, ConnectParams, Nl80211, WifiEvent, WifiInterface};
 use ultar_hal_netlink::rtnl::{Origin, Route, Rtnl};
 use ultar_hal_netlink::udp::DhcpSocket;
 use ultar_hal_netlink::NetError;
-use std::path::Path;
-use ultar_hal_linux::net::{Interfaces, Ipv4State};
 use ultar_netproto::dhcp::Lease;
 
 /// Metric of the Wi-Fi default route (wired links win).
@@ -159,7 +159,12 @@ pub fn lease_of(s: &Ipv4State) -> Option<Lease> {
         address: a.parse().ok()?,
         prefix: p.parse().ok()?,
         router: s.gateway.as_deref().and_then(|g| g.parse().ok()),
-        dns: s.dns.iter().filter_map(|d| d.parse().ok()).take(3).collect(),
+        dns: s
+            .dns
+            .iter()
+            .filter_map(|d| d.parse().ok())
+            .take(3)
+            .collect(),
         server: Ipv4Addr::UNSPECIFIED,
         seconds: s.lease_secs.unwrap_or(0),
     })
@@ -261,8 +266,14 @@ mod tests {
         assert_eq!(l.address, Ipv4Addr::new(172, 25, 88, 2));
         assert_eq!(l.prefix, 24);
         assert_eq!(l.router, Some(Ipv4Addr::new(172, 25, 88, 209)));
-        assert_eq!(l.dns, vec![Ipv4Addr::new(172, 25, 88, 209), Ipv4Addr::new(9, 9, 9, 9)]);
+        assert_eq!(
+            l.dns,
+            vec![Ipv4Addr::new(172, 25, 88, 209), Ipv4Addr::new(9, 9, 9, 9)]
+        );
         assert_eq!(l.seconds, 3599);
-        assert_eq!(lease_of(&Ipv4State::parse("mode=dhcp\nstate=selecting\n")), None);
+        assert_eq!(
+            lease_of(&Ipv4State::parse("mode=dhcp\nstate=selecting\n")),
+            None
+        );
     }
 }
