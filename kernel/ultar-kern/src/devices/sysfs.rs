@@ -20,7 +20,10 @@ const PCI_DEV_FILES: [&str; 13] = [
 const PCI_DRV_FILES: [&str; 6] = ["bind", "uevent", "ultar_enabled", "ultar_origin", "ultar_unbind", "unbind"];
 const USB_DEV_FILES: [&str; 9] = ["bDeviceClass", "bDeviceProtocol", "bDeviceSubClass", "bcdDevice", "busnum", "devnum", "idProduct", "idVendor", "uevent"];
 const USB_IF_FILES: [&str; 5] = ["bInterfaceClass", "bInterfaceNumber", "bInterfaceProtocol", "bInterfaceSubClass", "uevent"];
-const KERNEL_ULTAR: [&str; 5] = ["crypt", "devices", "driver_abi", "drivers", "uevents"];
+const KERNEL_ULTAR: [&str; 6] = ["crypt", "devices", "driver_abi", "drivers", "uevents", "wlan"];
+
+/// Developer control of the Wi-Fi card (`scan`, `connect`, `disconnect`); `netd` uses nl80211.
+const WLAN_CONTROL: &str = "/sys/kernel/ultar/wlan";
 
 /// Whether the host path belongs to this tree.
 pub fn is_tree(path: &str) -> bool {
@@ -116,6 +119,7 @@ pub fn open(path: &str) -> Option<Node> {
         ["kernel", "uevent_seqnum"] => file(format!("{}\n", super::events::seqnum())),
         ["kernel", "ultar"] => dir(names(&KERNEL_ULTAR), false),
         ["kernel", "ultar", "crypt"] => file(format!("{}\n", crate::crypt::status())),
+        ["kernel", "ultar", "wlan"] => file(crate::drivers::iwl_dev::text()),
         ["kernel", "ultar", "driver_abi"] => file(format!("{}\n", super::DRIVER_ABI)),
         ["kernel", "ultar", "devices"] => file(device_table()),
         ["kernel", "ultar", "drivers"] => file(driver_table()),
@@ -147,8 +151,17 @@ fn net_class(name: &str, rest: &[&str]) -> Option<Node> {
     };
     let up = link.unwrap_or(true);
     let pci = DEVICES.lock().iter().find(|b| b.driver.is_some() && b.slots.net.contains(&n)).map(|b| super::pci_name(&b.dev));
+    // a Wi-Fi interface has the `wireless` directory as on Linux (how `netd` tells it apart)
+    let wireless = driver == "gen-iwl";
     let text = match rest {
-        [] => return dir(names(&NET_FILES), false),
+        [] => {
+            let mut v: Vec<DirEnt> = NET_FILES.iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect();
+            if wireless {
+                v.push(DirEnt { name: String::from("wireless"), dir: true, size: 0 });
+            }
+            return Some(Node::Dir(v));
+        }
+        ["wireless"] if wireless => return dir(Vec::new(), false),
         ["address"] => format!("{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}\n", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]),
         ["carrier"] => format!("{}\n", u8::from(up)),
         ["operstate"] => String::from(if up { "up\n" } else { "down\n" }),
@@ -185,7 +198,7 @@ fn input_class(n: &str, rest: &[&str]) -> Option<Node> {
 pub fn right_for(path: &str) -> crate::isolation::rights::Rights {
     if path == crate::crypt::CONTROL {
         crate::isolation::rights::Rights::RAW_DEVICE
-    } else if path.starts_with("/sys/class/net/") {
+    } else if path.starts_with("/sys/class/net/") || path == WLAN_CONTROL {
         crate::isolation::rights::Rights::NET_ADMIN
     } else if path.starts_with("/sys/class/") {
         crate::isolation::rights::Rights::FILE_ADMIN
@@ -420,7 +433,7 @@ fn driver_table() -> String {
 
 /// Whether the host path is a file of this tree that takes writes.
 pub fn is_control(path: &str) -> bool {
-    if path == crate::crypt::CONTROL {
+    if path == crate::crypt::CONTROL || path == WLAN_CONTROL {
         return true;
     }
     if let Some(rest) = path.strip_prefix("/sys/class/net/") {
@@ -438,6 +451,9 @@ pub fn is_control(path: &str) -> bool {
 pub fn write(path: &str, text: &str) -> Result<(), i64> {
     if path == crate::crypt::CONTROL {
         return crate::crypt::control(text);
+    }
+    if path == WLAN_CONTROL {
+        return crate::drivers::iwl_ctl::control(text);
     }
     if let Some(rest) = path.strip_prefix("/sys/class/net/") {
         let n = rest.split('/').next().and_then(net_index).ok_or(-ENODEV)?;

@@ -6,9 +6,9 @@ Stand 01.12.2026 · maßgebliche Tabelle: „Abgleich 01.12.2026“ direkt darun
 
 | Thema | Gilt (01.12.2026) | Ersetzt Aussage in |
 |---|---|---|
-| Start direkt auf dem Beelink (S9) | **gemacht** (Direktstart ohne KVM, 30.11.): Intel-Anzeige, Moduswechsel, zweiter Bildschirm samt Abziehen/Einstecken, USB-C-Dock-Hub, WLAN-Firmware am Gerät belegt. Nicht einzeln belegt: NVMe-Schreibtest, VT-d mit 2 Einheiten, SD mit Karte, BT-Firmware-Ladung | „nie gemacht“ (OFFEN-PLAN S9), „kein Start direkt auf der Hardware“ (Nicht geprüft), Stufe 1 unter KVM |
+| Start direkt auf dem Beelink (S9) | **gemacht** (Direktstart ohne KVM, 30.11.): Intel-Anzeige, Moduswechsel, zweiter Bildschirm samt Abziehen/Einstecken, USB-C-Dock-Hub, WLAN (Suche, WPA2, DHCP, Ping) am Gerät belegt. Nicht einzeln belegt: NVMe-Schreibtest, VT-d mit 2 Einheiten, SD mit Karte, BT-Firmware-Ladung | „nie gemacht“ (OFFEN-PLAN S9), „kein Start direkt auf der Hardware“ (Nicht geprüft), Stufe 1 unter KVM |
 | Intel-Anzeige | Standard **ein** mit Startwache (Rückfall GOP), Moduswechsel, HDMI/TMDS, Hotplug, Projizieren (Super+P); 3D/Rechnen am Beelink belegt | „Anzeige über die Intel-Grafik offen“ (Welle A, Installation), „am Gerät ungeprüft“ |
-| WLAN BE200 | `gen-iwl`: Firmware ALIVE, PNVM, `PHY_CONFIGURATION`, `INIT_COMPLETE`, NVM (2×2) und MAC am Gerät belegt (30.11.). **Offen:** Scannen (W3), Verbinden/WPA (W4) | „kein Treiber im Kern“, LIVE-VOLLENDUNG „PHY_CONFIGURATION endet in UMAC-Fehler“ |
+| WLAN BE200 | **läuft** (`docs/integration/wlan.md`, 01.12.): Firmware-Start, Netzsuche (13–22 Netze), WPA2 über `netd`, DHCP, Ping über `wlan0` am Beelink belegt. **Offen:** Wiederverbinden nach Trennen am Gerät, WPA3, HT/VHT/HE (derzeit bis 54 Mbit/s) | „kein Treiber im Kern“, „offen: Scannen/WPA“, LIVE-VOLLENDUNG „UMAC-Fehler“ |
 | USB-C-Netz | RNDIS-Empfang **behoben** (eigener 28-Byte-`SET`, nicht QEMU), `usb-net-e2e.sh` grün. Offen: echter Dongle (CDC-ECM/NCM, Vendor) | „RX unbestätigt“ (Welle A), OFFEN-PLAN S3b/§1b |
 | Verschlüsselung | **erledigt** (LUKS2, Entsperr-Bildschirm, ext4grow). Offen: nur TPM-Bindung (S7) | „Verschlüsselung gesperrt“ (Phasen-Tabelle, PLAN) |
 | Root-Dienste (R1) | **25** Dienstdateien ohne `user`: 20 in `rootfs` (vom Test `shipped_services.rs` erzwungen, `ROOT_ALLOWED` = 20) + 5 in `editions` (`admin` ×2, `claude-prep`, `coldplug`, `grow-data`) | 17 / 19 / 26 in OFFENE-BEFUNDE, OFFEN-PLAN, ABGLEICH |
@@ -143,6 +143,11 @@ Offen in Welle A: NVMe am echten Gerät (die Crucial-Platten tragen Linux → nu
 E610-Verbindung mit Gegenstelle und Durchsatz (braucht ein Kabel zur Gegenstelle), VT-d auf echter Hardware,
 SD-Lesen am echten Gerät (RNDIS-RX inzwischen behoben, siehe Welle B; Direktstart inzwischen erfolgt, siehe Abgleich 01.12.2026).
 
+**WLAN Intel BE200 (01.12.2026)** (`drivers/iwl_*.rs`, `drivers/kernel/iwl`, `genl.rs`): Firmware-Start, Netzsuche,
+Verbinden (802.11a/g, 20 MHz), WPA2-Handschlag über `ultar-netd` (nl80211-Kontroll-Port), CCMP in der Karte, DHCP und
+Ping über `wlan0` auf server3 belegt. Offen: Wiederverbinden nach Trennen am Gerät bestätigen, WPA3, HT/VHT/HE,
+Firmware-Wiederanlauf – `docs/integration/wlan.md`.
+
 **Live-Vollendung vorbereitet** (`docs/LIVE-VOLLENDUNG.md`): Handbuch für die nur am laufenden Ultar-Server
 prüfbaren Teile – BT-Firmware-Download (Secure-Send-Offsets/Opcodes, Intel-Reset, DDC), WLAN W1–W4, Xe X1–X3,
 plus S9-Direktstart, NVMe-Schreibtest, VT-d/SD auf echter HW. `scripts/build-pc-image.sh` legt die Intel-BT-Firmware
@@ -163,7 +168,7 @@ Datenverschlüsselung (2026-11-28): Installer schreibt LUKS2 (ultar-luks, nur Ru
 `ultar-data` (aes-xts-plain64), grafischer Entsperr-Bildschirm beim Start (`ultar-unlock`, Konsole als Rückfall);
 geprüft gegen cryptsetup/dm-crypt. Datenpartition füllt bei „ganze Platte“ die Platte, das ext4 wächst mit
 (`ultar-ext4grow`, auch verschlüsselt). Stand 01.12.2026 offen: TPM-Bindung,
-WLAN-Scannen/Verbinden (Treiber und Firmware-Start stehen), Bluetooth-Firmware, Ton/Touchpad auf echter Hardware (Intel-Anzeige und Direktstart am Beelink sind erledigt).
+Bluetooth-Firmware, WLAN-WPA3, Ton/Touchpad auf echter Hardware (Intel-Anzeige, Direktstart und WLAN-Verbindung am Beelink sind erledigt).
 Details: `docs/integration/installer-boot.md`, `docs/integration/kernel-xsave-unix-sockets.md`.
 
 ## Umsetzung Welle 4 (23.11.2026, Verlauf) – gebaut, eingebunden, unabhängig geprüft
@@ -249,12 +254,12 @@ neue Oberfläche: Compositor, Desktop-Hülle und Apps sind nicht gebaut; nichts 
 | P5/P6 | ERLEDIGT (Desktop): `ultar-compositor` (user 811), Hülle `ultar-desktop` (user 816, Leiste/Menüs/Schnelleinstellungen), Sperre `ultar-lock`, Systemdialoge `ultar-sysdialog`, Apps als eigene Prozesse über `ultar-launcher` |
 | P7 | TEILWEISE: signiertes Treiber-Depot + Index vorhanden; ladbare Kern-Module (`.uko`) fehlen, Treiber weiter einkompiliert |
 | P8–P11 | P8 Installation A–Z ERLEDIGT (QEMU), Verschlüsselung (LUKS2) ERLEDIGT, TPM-Bindung offen; P9/P10 TEILWEISE; P11 ARM-Port OFFEN |
-| Treiber | siehe „Abgleich 01.12.2026“ und „Treiber-Welle A“; fehlen u. a. WLAN-Scannen/Verbinden (Firmware-Start steht), Bluetooth-Firmware, ACPI-AML/Thermik, TPM, Kamera, Touch (I2C-HID), Stufe 4 |
+| Treiber | siehe „Abgleich 01.12.2026“ und „Treiber-Welle A“; WLAN (BE200) verbindet seit 01.12.2026 mit WPA2 (`docs/integration/wlan.md`); fehlen u. a. WPA3, Bluetooth-Firmware, ACPI-AML/Thermik, TPM, Kamera, Touch (I2C-HID), Stufe 4 |
 | Umbenennung | OFFEN: deutsche Bezeichner weiter vorhanden (`ultar-verbund`, `ultar-zellen`, …) |
 
 ## Nicht geprüft
 
-- Echte Hardware: Beelink unter KVM (Stufe 1) und seit 30.11.2026 **direkt gestartet** (Intel-Anzeige, WLAN-Firmware, USB-C-Dock). Nicht einzeln belegt: NVMe-Schreibtest, VT-d mit 2 Einheiten, SD mit Karte, BT-Firmware. ThinkPad und A30 nicht getestet.
+- Echte Hardware: Beelink unter KVM (Stufe 1) und seit 30.11.2026 **direkt gestartet** (Intel-Anzeige, WLAN mit WPA2, USB-C-Dock). Nicht einzeln belegt: NVMe-Schreibtest, VT-d mit 2 Einheiten, SD mit Karte, BT-Firmware. ThinkPad und A30 nicht getestet.
 - Die GitHub-Prüfung (`.github/workflows/ci.yml`) läuft auf GitHub: Format, Regeln, Tests, statischer ARM64-Bau der neuen Bausteine und Kern-Start in QEMU.
 - ARM64: nur gebaut (statisch, in der GitHub-Prüfung), nicht ausgeführt; `ultar-llm` (llama.cpp) wurde nicht gebaut.
 - Arabische Texte sind nicht von einem Muttersprachler gegengelesen.

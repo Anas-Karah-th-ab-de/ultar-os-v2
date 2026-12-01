@@ -1,0 +1,181 @@
+//! The builders and parsers against bytes the Linux driver exchanged with the same card and
+//! firmware (`trace_data.rs`; key material replaced by a pattern).
+
+use crate::cmd::{self, Ac, Link, ScanChannel};
+use crate::frame::{self, Mgmt};
+use crate::rx;
+use crate::Band;
+
+#[path = "trace_data.rs"]
+mod trace;
+
+fn hex(s: &str) -> Vec<u8> {
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+}
+
+const OWN: [u8; 6] = [0x20, 0xbd, 0x1d, 0xc7, 0xf1, 0x87];
+const AP: [u8; 6] = [0x32, 0xec, 0x58, 0xec, 0x6e, 0x54];
+
+#[test]
+fn fixed_configuration_commands_match_linux() {
+    assert_eq!(cmd::bt_config(), hex(trace::BT));
+    assert_eq!(cmd::soc_config(), hex(trace::SOC));
+    assert_eq!(cmd::scan_config(3, 3), hex(trace::SCANCFG));
+    assert_eq!(cmd::mcc_update(*b"ZZ"), hex(trace::MCC));
+}
+
+#[test]
+fn mac_and_link_add_match_linux() {
+    assert_eq!(cmd::mac_config(cmd::ADD, OWN, cmd::FILTER_ACCEPT_GRP | cmd::FILTER_ACCEPT_BEACON, None), hex(trace::MAC_ADD));
+    assert_eq!(cmd::link_config(cmd::ADD, &Link::new(OWN)), hex(trace::LINK_ADD));
+}
+
+#[test]
+fn phy_and_session_protection_match_linux() {
+    assert_eq!(cmd::phy_context(cmd::ADD, 149, Band::B5), hex(trace::PHY_ADD));
+    assert_eq!(cmd::session_protection(cmd::ADD, 878), hex(trace::SESSION_ADD));
+    assert_eq!(cmd::session_protection(cmd::REMOVE, 0), hex(trace::SESSION_REMOVE));
+}
+
+/// Linux gave the access point firmware station 9; ours is station 0. Everything else must agree.
+fn with_sta_mask(mut b: Vec<u8>, at: usize, mask: u32) -> Vec<u8> {
+    b[at..at + 4].copy_from_slice(&mask.to_le_bytes());
+    b
+}
+
+#[test]
+fn station_rate_control_queue_and_keys_match_linux() {
+    let mut sta = hex(trace::STA_ADD);
+    sta[0..4].copy_from_slice(&0u32.to_le_bytes());
+    assert_eq!(cmd::sta_config(AP, false), sta);
+    assert_eq!(cmd::tlc_config_legacy(cmd::legacy_rates(Band::B5)), with_sta_mask(hex(trace::TLC_PRE), 0, 1));
+    assert_eq!(cmd::scd_queue_add(0x200, 15, 128, 0xfcd2_4000, 0xffcb_8000), hex(trace::SCD_ADD));
+    let key: [u8; 16] = core::array::from_fn(|i| 0x10 + i as u8);
+    assert_eq!(cmd::sec_key_add(0, false, &key, 0), with_sta_mask(hex(trace::KEY_PTK), 4, 1));
+    assert_eq!(cmd::sec_key_add(1, true, &key, 0), with_sta_mask(hex(trace::KEY_GTK), 4, 1));
+}
+
+#[test]
+fn scan_request_has_the_linux_layout() {
+    let linux = hex(trace::SCAN);
+    let ours = cmd::scan_request(0, OWN, &[ScanChannel { channel: 149, active: true }]);
+    assert_eq!(ours.len(), linux.len());
+    // general, channel and periodic parameters agree byte for byte
+    assert_eq!(ours[..604], linux[..604]);
+    // the probe request header (26 bytes: header + wildcard SSID) agrees
+    assert_eq!(ours[624..650], linux[624..650]);
+    assert_eq!(&ours[604..608], &linux[604..608]);
+}
+
+#[test]
+fn probe_response_from_the_trace() {
+    let buf = hex(trace::PROBE_RESP);
+    let p = rx::packet(&buf).unwrap();
+    assert!(p.is(cmd::notif::RX_MPDU));
+    let m = rx::mpdu(p.payload).unwrap();
+    assert!(m.ok);
+    assert_eq!(m.channel, 149);
+    assert_eq!(m.signal_dbm, -58);
+    let bss = frame::parse_bss(&m.to_vec(), m.channel, m.signal_dbm).unwrap();
+    assert_eq!(bss.bssid, AP);
+    assert_eq!(bss.ssid(), b"Ak");
+    assert_eq!(bss.beacon_interval, 100);
+    assert!(bss.rsn().is_some());
+    assert_eq!(bss.basic_rates(), (0, 0x15));
+    assert!(frame::wmm_parameters(&bss.ies).is_some());
+}
+
+#[test]
+fn authentication_and_association_answers_from_the_trace() {
+    let buf = hex(trace::AUTH_RESP);
+    let m = rx::mpdu(rx::packet(&buf).unwrap().payload).unwrap();
+    assert_eq!(frame::parse_mgmt(&m.to_vec()), Some(Mgmt::Auth { from: AP, transaction: 2, status: 0 }));
+    let buf = hex(trace::ASSOC_RESP);
+    let m = rx::mpdu(rx::packet(&buf).unwrap().payload).unwrap();
+    match frame::parse_mgmt(&m.to_vec()) {
+        Some(Mgmt::AssocResp { from, status, aid, ies }) => {
+            assert_eq!((from, status, aid), (AP, 0, 2));
+            let edca = frame::wmm_edca(frame::wmm_parameters(&ies).unwrap()).unwrap();
+            // as Linux configured the link after association: BK, BE, VI, VO
+            assert_eq!(edca[0], Ac { cw_min: 15, cw_max: 1023, aifsn: 7, txop_us: 0 });
+            assert_eq!(edca[1], Ac { cw_min: 15, cw_max: 1023, aifsn: 3, txop_us: 0 });
+            assert_eq!(edca[2], Ac { cw_min: 7, cw_max: 15, aifsn: 2, txop_us: 3008 });
+            assert_eq!(edca[3], Ac { cw_min: 3, cw_max: 7, aifsn: 2, txop_us: 1504 });
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn eapol_data_frame_becomes_ethernet() {
+    // the trace hides data payloads: put the LLC/SNAP header and EAPOL version back
+    let mut buf = hex(trace::EAPOL_RX);
+    let body = 8 + rx::MPDU_DESC_LEN + 26 + 2;
+    buf[body..body + 9].copy_from_slice(&[0xaa, 0xaa, 3, 0, 0, 0, 0x88, 0x8e, 2]);
+    let m = rx::mpdu(rx::packet(&buf).unwrap().payload).unwrap();
+    assert_eq!(m.header.len(), 26);
+    assert_eq!(frame::ethertype(m.body), Some(0x888e));
+    let eth = frame::from_80211(m.header, m.body).unwrap();
+    assert_eq!(&eth[0..6], &OWN);
+    assert_eq!(&eth[6..12], &AP);
+    assert_eq!(&eth[12..14], &[0x88, 0x8e]);
+    assert_eq!(eth[14], 2); // EAPOL version 2
+}
+
+#[test]
+fn transmit_result_of_the_authentication() {
+    let buf = hex(trace::TX_RESP_AUTH);
+    let p = rx::packet(&buf).unwrap();
+    assert!(p.is(cmd::notif::TX_RESP));
+    let r = rx::tx_result(p.payload).unwrap();
+    assert!(r.delivered());
+    assert_eq!(r.frame_ctrl, frame::FC_AUTH);
+    assert_eq!(r.queue, 1);
+}
+
+#[test]
+fn frames_we_send() {
+    let a = frame::auth_open(AP, OWN, 0);
+    assert_eq!(a.len(), 30);
+    assert_eq!(&a[24..], &[0, 0, 1, 0, 0, 0]);
+    let rsn = [48u8, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 2, 0, 0];
+    let p = frame::AssocParams { ssid: b"Ak", channel: 149, rsn: Some(&rsn), wmm: true, short_slot: false };
+    let f = frame::assoc_request(AP, OWN, 1, &p);
+    assert_eq!(&f[24..28], &[0x11, 0, 10, 0]);
+    assert_eq!(frame::element(&f[28..], 0), Some(&b"Ak"[..]));
+    assert_eq!(frame::element(&f[28..], 48), Some(&rsn[2..]));
+    let mut eth = vec![0xffu8; 6];
+    eth.extend_from_slice(&OWN);
+    eth.extend_from_slice(&[0x08, 0x06, 1, 2, 3]);
+    let (h, b) = frame::to_80211(&eth, AP, true, 5).unwrap();
+    assert_eq!(h.len(), 26);
+    assert_eq!(&h[..2], &[0x88, 0x41]);
+    assert_eq!(&h[4..10], &AP);
+    assert_eq!(&h[10..16], &OWN);
+    assert_eq!(&h[16..22], &[0xff; 6]);
+    assert_eq!(&b[..8], &[0xaa, 0xaa, 3, 0, 0, 0, 0x08, 0x06]);
+}
+
+#[test]
+fn channels_and_frequencies() {
+    assert_eq!(crate::freq_mhz(149), 5745);
+    assert_eq!(crate::freq_mhz(1), 2412);
+    assert_eq!(crate::channel_of(5745), Some(149));
+    assert_eq!(crate::channel_of(2437), Some(6));
+    assert!(crate::dfs(100) && !crate::dfs(149));
+}
+
+#[test]
+fn removal_commands_match_linux_disconnect() {
+    // traced on disconnect (access point station 3 there, 0 here)
+    let mut key0 = vec![0u8; 80];
+    key0[..16].copy_from_slice(&hex("03000000080000000000000002000000"));
+    assert_eq!(cmd::sec_key_remove(0, false), with_sta_mask(key0, 4, 1));
+    let mut key1 = vec![0u8; 80];
+    key1[..16].copy_from_slice(&hex("0300000008000000010000004a000000"));
+    assert_eq!(cmd::sec_key_remove(1, true), with_sta_mask(key1, 4, 1));
+    let mut q = vec![0u8; 36];
+    q[..12].copy_from_slice(&hex("01000000080000000f000000"));
+    assert_eq!(cmd::scd_queue_remove(8, 15), q);
+    assert_eq!(cmd::tx_flush(), hex("00000000ffff0000"));
+}

@@ -46,25 +46,20 @@ bereits über VFIO belegt (siehe die jeweiligen `docs/integration/*`).
 
 ## 2. WLAN Intel (BE200, `gl-c0-fm-c0`) – das große Paket
 
-**Stand 01.12.2026 (Direktstart Beelink):** W1a ✅ (`gen-iwl`: BE200 hw_rev 0x472, rf_id 0x112200, TLV-Auswertung
-der `.ucode`, `/proc/ultar/wlan`). **W1b ✅**: Firmware `iwlwifi-gl-c0-fm-c0-c107.ucode` über die Kontext-Information v2
-geladen (29 LMAC-, 19 UMAC-, 20 ausgelagerte Abschnitte, IML 13944 B), **ALIVE nach 172 ms, Status 0xCAFE**
-(`drivers/iwl_boot.rs`; nur mit `/data/ultar/entwickler/wlan-start`). Firmware kommt beim Aufspielen aus Ubuntus
-`/lib/firmware` (entpackt) nach `ultar-system-a:/lib/firmware`. **W2 ✅** (Commit `95d8d0e`, auf Server geprüft):
-SKU aus ALIVE, **eingebettetes PNVM (TLV 74)** statt der `.pnvm`-Datei (das war die Ursache des früheren UMAC-Fehlers
-0x20000038 bei `PHY_CONFIGURATION`), `PNVM_INIT_COMPLETE`, `INIT_EXTENDED_CFG`, `PHY_CONFIGURATION`, `INIT_COMPLETE`,
-`NVM_GET_INFO` (2×2), MAC 20:bd:1d:c7:f4:4d; Einschalten wie Linux (WFPM-AUX-Besitz, SW-Reset, GIO L0S aus,
-Coalescing, MSI-X). Diese Firmware (Kern c107) folgt dem MLD-Weg: `NVM_ACCESS_COMPLETE` (alter MVM-Weg) lässt sie
-abstürzen. **Offen: W3 Scannen, W4 Verbinden/WPA.**
+**Stand 01.12.2026 (Direktstart Beelink):** W1–W4 weitgehend ✅ – Firmware-Start (ALIVE, eingebettetes PNVM, `INIT_COMPLETE`, NVM 2×2,
+MAC), Netzsuche, Verbinden, WPA2-Personal über `ultar-netd` (nl80211), DHCP und Ping über `wlan0` sind am Beelink mit einem echten
+Zugangspunkt belegt. Ausführlich: `docs/integration/wlan.md`. **Offen:** Wiederverbinden nach Trennen am Gerät, WPA3, HT/VHT/HE
+(derzeit 20 MHz, bis 54 Mbit/s). Der frühere UMAC-Fehler bei `PHY_CONFIGURATION` (0x20000038) war durch das eingebettete PNVM (TLV 74)
+behoben worden (Commit `95d8d0e`).
 
 **Restliche Schritte (gestaffelt, je Stufe am Gerät prüfbar):**
 1. ~~**W1 Bringup/VFIO**~~ ✅ erledigt (ALIVE, PNVM, NVM, MAC – siehe oben).
-2. ~~**W2 MAC/Queues**~~ Befehlskanal, MSI-X und Start ✅; TX/RX-Datenringe für Rahmen noch offen (gehören zu W3).
-3. **W3 802.11:** Scannen (aktive Antwort-Liste), Verbindung zu einem AP, Authentifizierung.
-4. **W4 WPA2/WPA3:** 4-Wege-Handschlag, Schlüssel (CCMP/GCMP) – an die `NetDev`-Schnittstelle binden.
+2. ~~**W2 MAC/Queues**~~ ✅ erledigt (Befehlskanal, Sende-Warteschlangen, RX-Ring).
+3. ~~**W3 802.11:** Scannen, Verbindung zu einem AP, Authentifizierung~~ ✅ erledigt.
+4. **W4 WPA2/WPA3:** WPA2 ✅ (Handschlag in `netd`, CCMP in der Karte); WPA3 offen.
 5. **Prüfen (live):** `netz`/`dhcp` über WLAN an einem **echten AP**; „verbindet sich" nur so belegbar.
 
-Hinweis: W3/W4 sind ein eigener 802.11-Stapel – realistisch mehrere Sitzungen. Linux `iwlwifi`/`mac80211`
+Hinweis (Verlauf): W3/W4 galten als mehrere Sitzungen, sind für WPA2 inzwischen erledigt. Linux `iwlwifi`/`mac80211`
 dienen als Beschreibung (kein GPL-Code), die Firmware wird nur geladen.
 
 ## 3. Xe-Anzeige (Intel Arc 140T) – Bild auf echtem Monitor
@@ -96,4 +91,4 @@ Offen: HDMI/DP-Vielfalt an weiteren Monitoren, Helligkeit/Schlafmodus, T1 (Think
 ## Reihenfolge der Live-Sitzung
 
 S9 ✅ (Ultar live auf dem Beelink) → BT-Firmware fertig → SD mit Karte → NVMe-Schreibtest + VT-d live →
-S10 ✅ → WLAN W3→W4 (W1/W2 ✅) → Xe ✅. Jeder Punkt wird sofort am Gerät bestätigt.
+S10 ✅ → WLAN ✅ (nur Nacharbeit) → Xe ✅. Jeder Punkt wird sofort am Gerät bestätigt.

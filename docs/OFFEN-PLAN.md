@@ -54,10 +54,10 @@ Priorität: **P0** sperrt Einsatz/Sicherheit · **P1** nötig für den Betrieb �
 | S6 | P1 | Energie (HWP, C-Zustände, RAPL) | ⬜ |
 | S7 | P1 | Hardware-Wachhund + TPM 2.0 | ⬜ |
 | S8 | P1 | SMBus/SPD + Sensoren | 🔧 |
-| S9 | P1 | **Start direkt auf dem Beelink** (ohne KVM) | **erledigt 30.11.2026** (Intel-Anzeige, WLAN-Firmware, Dock am Gerät); NVMe-Schreibtest, VT-d (2 Einheiten), SD mit Karte, BT-Firmware am Direktstart noch zu belegen (Live §1, §4) |
+| S9 | P1 | **Start direkt auf dem Beelink** (ohne KVM) | **erledigt 30.11.2026** (Intel-Anzeige, WLAN mit WPA2, Dock am Gerät); NVMe-Schreibtest, VT-d (2 Einheiten), SD mit Karte, BT-Firmware am Direktstart noch zu belegen (Live §1, §4) |
 | S10 | P2 | iGPU beim Start | **erledigt**: GT startet beim ersten Öffnen des Render-Knotens, Startwache `ultar/intel-gt`; Modell-Dienst anbinden offen |
 | S11 | P3 | NPU | WIP in `main` (MMU, Firmware-Start, IPC, Jobs, Startwache ohne Opt-in); keine Inferenz belegt |
-| S12 | P2 | WLAN/BT/SD/HDA/Xe | **SD + BT-Erkennung belegt**; **WLAN-Firmware läuft (INIT_COMPLETE, NVM, MAC)**, offen W3 Scannen + W4 WPA; **Xe-Anzeige erledigt** (Modus, HDMI, Hotplug); BT-Firmware-Ladung offen; HDA offen |
+| S12 | P2 | WLAN/BT/SD/HDA/Xe | **SD + BT-Erkennung belegt**; **WLAN läuft (Suche, WPA2, DHCP, Ping am Gerät, `docs/integration/wlan.md`)**, offen Wiederverbinden, WPA3, HT/VHT/HE; **Xe-Anzeige erledigt** (Modus, HDMI, Hotplug); BT-Firmware-Ladung offen; HDA offen |
 
 ## 1b. USB-Netz + SSH – Rest (Prio P0 laut Nutzer)
 
@@ -122,7 +122,7 @@ i18n-Umstellung, Bezeichner englisch, ARM64, arabisch gegenlesen; Stufe 4 NVIDIA
 3. **I1** VMware-Installationstest durch den Inhaber; Befunde beheben.
 4. Sicherheit Rest: TLB-Shootdown → R1 (`net`, `netzregeln`, `drivers`, `seat`, `ril`); LUKS2 ✅.
 5. Welle Server B: S5 AML → S6 Energie → S8 Sensoren → S7 Wachhund + TPM.
-6. **Weitere Live-Sitzung am Beelink** (Direktstart läuft): `docs/LIVE-VOLLENDUNG.md` – BT-Firmware, WLAN W3→W4, dann NVMe/VT-d/SD auf echter HW + E610-Durchsatz.
+6. **Weitere Live-Sitzung am Beelink** (Direktstart läuft): `docs/LIVE-VOLLENDUNG.md` – BT-Firmware, WLAN-Nacharbeit (Wiederverbinden, WPA3), dann NVMe/VT-d/SD auf echter HW + E610-Durchsatz.
 7. Desktop; Verbund/Helfer; Apps; NPU; Handy.
 
 Offene Entscheidungen des Inhabers: USB-Netz-Hardware (welcher Dongle), B3, C5 (S9-Freigabe ist erteilt und genutzt).

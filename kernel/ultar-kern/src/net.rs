@@ -155,7 +155,8 @@ fn arp_resolve(n: usize, mac: [u8; 6], my: [u8; 4], target: [u8; 4]) -> Option<[
 
 /// ICMP-Echo; Laufzeit in ms
 pub fn ping(n: usize, dst: [u8; 4]) -> Option<u64> {
-    let cfg = (*CONFIG.lock())?;
+    // the interface's own address (a second card may hold one while another is the active one)
+    let cfg = crate::dhcp::if_config(n).or(*CONFIG.lock())?;
     let mac = NET.lock().get(n)?.mac();
     let hop = if same_net(cfg, dst) { dst } else { cfg.gw };
     let hmac = arp_resolve(n, mac, cfg.ip, hop)?;

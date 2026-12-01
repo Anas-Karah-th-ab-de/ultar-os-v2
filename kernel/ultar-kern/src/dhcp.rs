@@ -525,6 +525,11 @@ fn prefix(mask: [u8; 4]) -> u32 {
 }
 
 /// `/sys/class/net/<if>/ultar_ipv4`: the address state of interface `n` as `key=value` lines.
+/// The address interface `n` holds (DHCP or static), whether or not it is the active one.
+pub fn if_config(n: usize) -> Option<Config> {
+    with_if(n, |s| s.cfg)
+}
+
 pub fn ipv4_text(n: usize) -> String {
     let now = crate::arch::uptime_ms();
     let s = with_if(n, |s| *s);

@@ -1,0 +1,16 @@
+[package]
+name = "ultar-iwl"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Intel Wi-Fi (iwlwifi MLD firmware, BE200 and relatives) for the Ultar kernel as pure logic: firmware command payloads, IEEE 802.11 frames (scan results, authentication, association, data) and the receive descriptors - no_std, no hardware access"
+
+[lib]
+name = "ultar_iwl"
+path = "src/lib.rs"
+
+[dependencies]
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]

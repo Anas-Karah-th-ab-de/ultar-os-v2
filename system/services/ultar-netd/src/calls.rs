@@ -5,7 +5,7 @@
 use crate::dns;
 use crate::service::NetService;
 use crate::wifi::core::{Command, Reply, ScanAnswer, Seen};
-use crate::wifi::driver::{LinuxIp, WifiDriver};
+use crate::wifi::driver::{IpLayer, LinuxIp, UltarIp, WifiDriver};
 use crate::wifi::saved::Saved;
 use crate::wifi::{worker, WifiCore};
 use serde::Serialize;
@@ -72,9 +72,14 @@ impl WifiSide {
             .then(|| Nl80211::open().ok())
             .flatten()
             .map(|n| Box::new(n) as Box<dyn WifiDriver>);
+        // on the Ultar kernel its own DHCP client takes the address of the Wi-Fi link
+        let ip: Box<dyn IpLayer> = match UltarIp::on(std::path::Path::new("/")).filter(|_| self.kernel) {
+            Some(u) => Box::new(u),
+            None => Box::new(LinuxIp::default()),
+        };
         let core = WifiCore::new(
             driver,
-            Box::new(LinuxIp::default()),
+            ip,
             Saved::load(self.saved.clone()),
             Box::new(|b| getrandom::getrandom(b).is_ok()),
         );

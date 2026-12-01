@@ -9,6 +9,8 @@ use ultar_hal_netlink::nl80211::{Bss, ConnectParams, Nl80211, WifiEvent, WifiInt
 use ultar_hal_netlink::rtnl::{Origin, Route, Rtnl};
 use ultar_hal_netlink::udp::DhcpSocket;
 use ultar_hal_netlink::NetError;
+use std::path::Path;
+use ultar_hal_linux::net::{Interfaces, Ipv4State};
 use ultar_netproto::dhcp::Lease;
 
 /// Metric of the Wi-Fi default route (wired links win).
@@ -118,6 +120,79 @@ pub trait IpLayer: Send {
     fn deconfigure(&mut self, ifname: &str) -> Result<(), NetError>;
     /// Descriptor to wait on.
     fn fd(&self) -> Option<BorrowedFd<'_>>;
+    /// The kernel runs DHCP on the interface itself: no own client, the lease is read back.
+    fn kernel_dhcp(&self) -> bool {
+        false
+    }
+    /// The address the kernel holds on `ifname` (only with [`IpLayer::kernel_dhcp`]).
+    fn kernel_lease(&mut self, _ifname: &str) -> Option<Lease> {
+        None
+    }
+}
+
+/// [`IpLayer`] of the Ultar kernel: its DHCP client takes the address as soon as the port of
+/// the Wi-Fi link opens; this side reads the interface's IPv4 state back through the HAL.
+#[derive(Debug)]
+pub struct UltarIp {
+    interfaces: Interfaces,
+}
+
+impl UltarIp {
+    /// The Ultar kernel's IPv4 state below `root`, if this kernel reports one (Linux does not).
+    pub fn on(root: &Path) -> Option<UltarIp> {
+        let interfaces = Interfaces::new(root);
+        interfaces
+            .list()
+            .iter()
+            .any(|i| i.ipv4.is_some())
+            .then_some(UltarIp { interfaces })
+    }
+}
+
+/// The lease in the kernel's IPv4 state (`None` unless it holds an address).
+pub fn lease_of(s: &Ipv4State) -> Option<Lease> {
+    if s.fixed || s.state != "bound" {
+        return None;
+    }
+    let (a, p) = s.address.as_deref()?.split_once('/')?;
+    Some(Lease {
+        address: a.parse().ok()?,
+        prefix: p.parse().ok()?,
+        router: s.gateway.as_deref().and_then(|g| g.parse().ok()),
+        dns: s.dns.iter().filter_map(|d| d.parse().ok()).take(3).collect(),
+        server: Ipv4Addr::UNSPECIFIED,
+        seconds: s.lease_secs.unwrap_or(0),
+    })
+}
+
+impl IpLayer for UltarIp {
+    fn open(&mut self, _ifname: &str) -> Result<(), NetError> {
+        Ok(())
+    }
+    fn close(&mut self) {}
+    fn send(&mut self, _to: Ipv4Addr, _bytes: &[u8]) -> Result<(), NetError> {
+        Ok(())
+    }
+    fn recv(&mut self, _buf: &mut [u8]) -> Result<Option<usize>, NetError> {
+        Ok(None)
+    }
+    fn configure(&mut self, _ifname: &str, _lease: &Lease) -> Result<(), NetError> {
+        Ok(())
+    }
+    fn deconfigure(&mut self, _ifname: &str) -> Result<(), NetError> {
+        Ok(())
+    }
+    fn fd(&self) -> Option<BorrowedFd<'_>> {
+        None
+    }
+    fn kernel_dhcp(&self) -> bool {
+        true
+    }
+    fn kernel_lease(&mut self, ifname: &str) -> Option<Lease> {
+        let list = self.interfaces.list();
+        let ipv4 = list.iter().find(|i| i.name == ifname)?.ipv4.as_ref()?;
+        lease_of(ipv4)
+    }
 }
 
 /// [`IpLayer`] of Linux.
@@ -171,5 +246,23 @@ impl IpLayer for LinuxIp {
     fn fd(&self) -> Option<BorrowedFd<'_>> {
         use std::os::fd::AsFd;
         self.socket.as_ref().map(|s| s.as_fd())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_ultar_kernel_lease_is_read_back() {
+        let text = "mode=dhcp\nstate=bound\nactive=0\nlink_changes=1\naddress=172.25.88.2/24\n\
+                    gateway=172.25.88.209\ndns=172.25.88.209 9.9.9.9\nserver=172.25.88.209\nlease=3599\n";
+        let l = lease_of(&Ipv4State::parse(text)).unwrap();
+        assert_eq!(l.address, Ipv4Addr::new(172, 25, 88, 2));
+        assert_eq!(l.prefix, 24);
+        assert_eq!(l.router, Some(Ipv4Addr::new(172, 25, 88, 209)));
+        assert_eq!(l.dns, vec![Ipv4Addr::new(172, 25, 88, 209), Ipv4Addr::new(9, 9, 9, 9)]);
+        assert_eq!(l.seconds, 3599);
+        assert_eq!(lease_of(&Ipv4State::parse("mode=dhcp\nstate=selecting\n")), None);
     }
 }
