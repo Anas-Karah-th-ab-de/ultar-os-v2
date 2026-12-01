@@ -152,6 +152,16 @@ else
     echo "FAIL  NETZ"; tail -40 "$NLOG"; exit 1
   fi
 fi
+# Two cards in two networks (netz-zwei.sh): both reached at once, the metric and a pulled cable move the
+# default route (route.rs). Skipped with the wired network (NETZ=0).
+if [ "${NETZ:-1}" != 0 ]; then
+  ZLOG=$(mktemp)
+  if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/netz-zwei.sh > "$ZLOG" 2>&1 && grep -q "^NETZ-ZWEI: ALLES OK" "$ZLOG"; then
+    grep -E "^ok" "$ZLOG"; echo "ok    NETZ-ZWEI: ALLES OK"
+  else
+    echo "FAIL  NETZ-ZWEI"; tail -40 "$ZLOG"; exit 1
+  fi
+fi
 # SSH into the Ultar kernel end to end (ssh-e2e.sh): the pure-Rust ultar-sshd on the Ultar kernel with a
 # fresh test key only – command + uname, exit code, scp 1 MiB up/down (sha256 equal), sftp ls, a foreign key
 # and password auth rejected, sequential and parallel sessions; it builds its own static server and disk.

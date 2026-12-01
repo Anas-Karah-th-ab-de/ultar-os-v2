@@ -31,40 +31,59 @@ pub fn set_active_nic(n: usize) {
     ACTIVE_NIC.store(n, Ordering::Relaxed);
 }
 
-pub fn active_mac() -> Option<[u8; 6]> {
-    NET.lock().get(active_nic()).map(|d| d.mac())
+/// Send a frame through interface `n`.
+pub fn send_on(n: usize, frame: &[u8]) -> Result<(), String> {
+    count_tx(n, frame.len());
+    NET.lock().get_mut(n).ok_or_else(|| String::from("no such network interface"))?.send(frame)
 }
 
-pub fn active_send(frame: &[u8]) -> Result<(), String> {
-    count_tx(frame.len());
-    NET.lock().get_mut(active_nic()).ok_or_else(|| String::from("no active network interface"))?.send(frame)
+/// Interfaces with their own traffic counters (more share the last ones).
+const COUNTED: usize = 8;
+
+/// Traffic of one network interface: bytes and frames received and sent.
+struct Traffic {
+    rx_bytes: AtomicU64,
+    rx_frames: AtomicU64,
+    tx_bytes: AtomicU64,
+    tx_frames: AtomicU64,
 }
 
-/// Traffic of the network interfaces: bytes and frames received and sent.
-static RX_BYTES: AtomicU64 = AtomicU64::new(0);
-static RX_FRAMES: AtomicU64 = AtomicU64::new(0);
-static TX_BYTES: AtomicU64 = AtomicU64::new(0);
-static TX_FRAMES: AtomicU64 = AtomicU64::new(0);
+static TRAFFIC: [Traffic; COUNTED] =
+    [const { Traffic { rx_bytes: AtomicU64::new(0), rx_frames: AtomicU64::new(0), tx_bytes: AtomicU64::new(0), tx_frames: AtomicU64::new(0) } }; COUNTED];
 
-/// A frame of `len` bytes was received.
-pub fn count_rx(len: usize) {
-    RX_BYTES.fetch_add(len as u64, Ordering::Relaxed);
-    RX_FRAMES.fetch_add(1, Ordering::Relaxed);
+/// A frame of `len` bytes was received on interface `n`.
+pub fn count_rx(n: usize, len: usize) {
+    let t = &TRAFFIC[n.min(COUNTED - 1)];
+    t.rx_bytes.fetch_add(len as u64, Ordering::Relaxed);
+    t.rx_frames.fetch_add(1, Ordering::Relaxed);
 }
 
-/// A frame of `len` bytes is sent.
-pub fn count_tx(len: usize) {
-    TX_BYTES.fetch_add(len as u64, Ordering::Relaxed);
-    TX_FRAMES.fetch_add(1, Ordering::Relaxed);
+/// A frame of `len` bytes is sent on interface `n`.
+pub fn count_tx(n: usize, len: usize) {
+    let t = &TRAFFIC[n.min(COUNTED - 1)];
+    t.tx_bytes.fetch_add(len as u64, Ordering::Relaxed);
+    t.tx_frames.fetch_add(1, Ordering::Relaxed);
 }
 
-/// `/proc/net/dev`: the traffic in the Linux layout (one line for the interfaces together).
+/// Bytes received and sent on interface `n` so far.
+pub fn traffic(n: usize) -> (u64, u64) {
+    let t = &TRAFFIC[n.min(COUNTED - 1)];
+    (t.rx_bytes.load(Ordering::Relaxed), t.tx_bytes.load(Ordering::Relaxed))
+}
+
+/// `/proc/net/dev`: the traffic in the Linux layout, one line per interface.
 pub fn dev_text() -> String {
-    let (rb, rf) = (RX_BYTES.load(Ordering::Relaxed), RX_FRAMES.load(Ordering::Relaxed));
-    let (tb, tf) = (TX_BYTES.load(Ordering::Relaxed), TX_FRAMES.load(Ordering::Relaxed));
-    alloc::format!(
-        "Inter-|   Receive                                                |  Transmit\n face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n  eth0: {rb} {rf} 0 0 0 0 0 0 {tb} {tf} 0 0 0 0 0 0\n"
-    )
+    let names: Vec<String> = NET.lock().iter().map(|d| d.name()).collect();
+    let mut out = String::from(
+        "Inter-|   Receive                                                |  Transmit\n face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n",
+    );
+    for (n, name) in names.iter().enumerate().take(COUNTED) {
+        let t = &TRAFFIC[n];
+        let (rb, rf) = (t.rx_bytes.load(Ordering::Relaxed), t.rx_frames.load(Ordering::Relaxed));
+        let (tb, tf) = (t.tx_bytes.load(Ordering::Relaxed), t.tx_frames.load(Ordering::Relaxed));
+        out += &alloc::format!("{name:>6}: {rb} {rf} 0 0 0 0 0 0 {tb} {tf} 0 0 0 0 0 0\n");
+    }
+    out
 }
 
 pub fn csum(data: &[u8]) -> u16 {
@@ -119,7 +138,7 @@ fn wait_frame(n: usize, ms: u64, mut f: impl FnMut(&[u8]) -> bool) -> bool {
     while crate::arch::uptime_ms() < end {
         let got = NET.lock().get_mut(n).and_then(|d| d.recv(&mut buf));
         if let Some(len) = got {
-            count_rx(len);
+            count_rx(n, len);
             if f(&buf[..len]) {
                 return true;
             }
@@ -137,7 +156,7 @@ fn arp_resolve(n: usize, mac: [u8; 6], my: [u8; 4], target: [u8; 4]) -> Option<[
     a.extend_from_slice(&[0; 6]);
     a.extend_from_slice(&target);
     let frame = eth([0xff; 6], mac, 0x0806, &a);
-    count_tx(frame.len());
+    count_tx(n, frame.len());
     NET.lock().get_mut(n)?.send(&frame).ok()?;
     let mut res = None;
     wait_frame(n, 1000, |f| {
@@ -167,7 +186,7 @@ pub fn ping(n: usize, dst: [u8; 4]) -> Option<u64> {
     icmp[3] = c as u8;
     let t0 = crate::arch::uptime_ms();
     let frame = eth(hmac, mac, 0x0800, &ipv4(cfg.ip, dst, 1, &icmp));
-    count_tx(frame.len());
+    count_tx(n, frame.len());
     NET.lock().get_mut(n)?.send(&frame).ok()?;
     let ok = wait_frame(n, 2000, |f| f.len() >= 42 && f[12..14] == [8, 0] && f[23] == 1 && f[26..30] == dst && f[34] == 0);
     ok.then(|| crate::arch::uptime_ms() - t0)

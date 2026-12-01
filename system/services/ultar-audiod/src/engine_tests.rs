@@ -41,6 +41,8 @@ struct Rig {
     eng: Engine,
     card: Arc<Mutex<Card>>,
     slot: Arc<Mutex<Option<Fake>>>,
+    /// The output ids the engine asked the opener for.
+    asked: Arc<Mutex<Vec<Option<String>>>>,
     dir: PathBuf,
     now: Instant,
     events: Vec<Event>,
@@ -65,9 +67,14 @@ impl Rig {
         let (_, card) = Fake::new();
         let slot: Arc<Mutex<Option<Fake>>> = Arc::new(Mutex::new(None));
         let opener_slot = slot.clone();
-        let opener: Opener = Box::new(move || match opener_slot.lock().unwrap().take() {
-            Some(f) => Ok(Box::new(f) as Box<dyn Device>),
-            None => Err(io::Error::from(io::ErrorKind::NotFound)),
+        let asked: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
+        let opener_asked = asked.clone();
+        let opener: Opener = Box::new(move |id| {
+            opener_asked.lock().unwrap().push(id.map(str::to_owned));
+            match opener_slot.lock().unwrap().take() {
+                Some(f) => Ok(Box::new(f) as Box<dyn Device>),
+                None => Err(io::Error::from(io::ErrorKind::NotFound)),
+            }
         });
         let specs = who
             .iter()
@@ -84,6 +91,7 @@ impl Rig {
             eng: Engine::new(specs, opener).unwrap(),
             card,
             slot,
+            asked,
             dir,
             now: Instant::now(),
             events: Vec::new(),
@@ -434,3 +442,43 @@ fn there_are_at_most_sixteen_streams() {
 
 #[path = "engine_mic_tests.rs"]
 mod mic;
+
+#[test]
+fn another_output_takes_the_running_stream() {
+    let mut r = Rig::new("switch", &[("system.web", play_rights())]);
+    let mut a = r.connect("system.web", media()).unwrap();
+    for _ in 0..40 {
+        a.push(&level(240, 0.2)).unwrap();
+        r.step();
+    }
+    let first = r.played().len();
+    assert!(first > 0 && (tail_level(&r.played(), 400) - 0.2).abs() < 0.002);
+    assert_eq!(*r.asked.lock().unwrap().last().unwrap(), None);
+    // the second card: the engine lets the first go and opens the one asked for
+    let (fake, second) = Fake::new();
+    second.lock().unwrap().gone = false;
+    *r.slot.lock().unwrap() = Some(fake);
+    r.eng.set_output(Some("card1".into()));
+    for _ in 0..40 {
+        a.push(&level(240, 0.2)).unwrap();
+        r.step();
+    }
+    assert_eq!(
+        r.asked.lock().unwrap().last().unwrap().as_deref(),
+        Some("card1")
+    );
+    assert_eq!(r.eng.streams(), 1, "the program's stream goes on");
+    assert!(r.eng.has_card());
+    let there = second.lock().unwrap().played.clone();
+    assert!(there.len() > 2000 && (tail_level(&there, 400) - 0.2).abs() < 0.002);
+    let grown = r.played().len() - first;
+    assert!(
+        grown < 480 * 2,
+        "the first card gets no more sound ({grown})"
+    );
+    // the same output again changes nothing
+    let asked = r.asked.lock().unwrap().len();
+    r.eng.set_output(Some("card1".into()));
+    r.run(50);
+    assert_eq!(r.asked.lock().unwrap().len(), asked);
+}

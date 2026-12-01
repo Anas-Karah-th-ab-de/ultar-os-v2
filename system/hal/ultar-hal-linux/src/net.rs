@@ -27,6 +27,12 @@ pub struct Ipv4State {
     pub dns: Vec<String>,
     /// Lease length in seconds (DHCP).
     pub lease_secs: Option<u32>,
+    /// Metric of the interface's routes (the lowest carries the default route).
+    pub metric: Option<u32>,
+    /// The kernel sets the metric by the link speed (`false`: set by the network service).
+    pub metric_auto: bool,
+    /// Bytes received and sent so far.
+    pub traffic: Option<(u64, u64)>,
 }
 
 impl Ipv4State {
@@ -46,6 +52,14 @@ impl Ipv4State {
                 "gateway" if !v.is_empty() => s.gateway = Some(v.to_owned()),
                 "dns" => s.dns = v.split_whitespace().map(str::to_owned).collect(),
                 "lease" => s.lease_secs = v.parse().ok(),
+                "metric" => s.metric = v.parse().ok(),
+                "metric_auto" => s.metric_auto = v == "1",
+                "rx_bytes" => {
+                    s.traffic = Some((v.parse().unwrap_or(0), s.traffic.map_or(0, |t| t.1)))
+                }
+                "tx_bytes" => {
+                    s.traffic = Some((s.traffic.map_or(0, |t| t.0), v.parse().unwrap_or(0)))
+                }
                 _ => {}
             }
         }
@@ -176,6 +190,39 @@ impl Interfaces {
     /// Switches the IPv4 configuration of interface `name` (Ultar kernel; needs the
     /// network right).
     pub fn set_ipv4(&self, name: &str, request: &Ipv4Request) -> Result<(), HalError> {
+        self.command(name, &request.command())
+    }
+
+    /// Sets the metric of interface `name` (`None`: by the link speed again). The interface
+    /// with the lowest metric carries the default route (Ultar kernel).
+    pub fn set_metric(&self, name: &str, metric: Option<u32>) -> Result<(), HalError> {
+        let text = match metric {
+            Some(m) => format!("metric {m}"),
+            None => "metric auto".to_owned(),
+        };
+        self.command(name, &text)
+    }
+
+    /// Adds (`Some(metric)`) or removes a route to `destination` (`a.b.c.d/nn`) through
+    /// interface `name`, by way of `router` if given (Ultar kernel).
+    pub fn set_route(
+        &self,
+        name: &str,
+        destination: &str,
+        router: Option<Ipv4Addr>,
+        metric: Option<u32>,
+    ) -> Result<(), HalError> {
+        let text = match metric {
+            Some(m) => format!(
+                "route add {destination} {} {m}",
+                router.map_or_else(|| "-".to_owned(), |r| r.to_string())
+            ),
+            None => format!("route del {destination}"),
+        };
+        self.command(name, &text)
+    }
+
+    fn command(&self, name: &str, text: &str) -> Result<(), HalError> {
         if name.is_empty() || name.contains('/') || name.starts_with('.') {
             return Err(HalError::InvalidArgument);
         }
@@ -187,7 +234,7 @@ impl Interfaces {
         if !file.exists() {
             return Err(HalError::NotSupported);
         }
-        std::fs::write(&file, request.command()).map_err(|e| match e.raw_os_error() {
+        std::fs::write(&file, text).map_err(|e| match e.raw_os_error() {
             Some(22) => HalError::InvalidArgument,
             Some(1) | Some(13) => HalError::PermissionDenied,
             Some(n) => HalError::Io(n),
@@ -246,6 +293,7 @@ mod tests {
                     gateway: Some("10.0.2.2".into()),
                     dns: vec!["10.0.2.3".into(), "10.0.2.4".into()],
                     lease_secs: Some(86400),
+                    ..Default::default()
                 }),
             }
         );

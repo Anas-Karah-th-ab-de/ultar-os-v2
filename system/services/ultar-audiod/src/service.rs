@@ -55,7 +55,12 @@ impl AudioService {
 
     /// Makes the service the sound server: it takes `engine` (the one holder of the card).
     pub fn with_sound(mut self, engine: Engine) -> Self {
-        self.sound = Some(Sound::new(engine));
+        let mut sound = Sound::new(engine);
+        // the output chosen before the restart
+        if let Some(id) = self.mixer.saved().output.clone() {
+            sound.set_output(Some(id));
+        }
+        self.sound = Some(sound);
         self
     }
 
@@ -147,9 +152,16 @@ impl Service for AudioService {
             m if m == SetMute::METHOD => request
                 .decode::<SetMute>()
                 .map(|c| self.mixer.set_mute(c.on)),
-            m if m == SetOutput::METHOD => request
-                .decode::<SetOutput>()
-                .map(|c| self.mixer.set_output(&c.id)),
+            m if m == SetOutput::METHOD => request.decode::<SetOutput>().map(|c| {
+                let outcome = self.mixer.set_output(&c.id);
+                // the stream follows the choice, not only volume and mute
+                if let (ultar_bus::messages::audio::AudioOutcome::Done, Some(s)) =
+                    (outcome, self.sound.as_mut())
+                {
+                    s.set_output(Some(c.id));
+                }
+                outcome
+            }),
             _ => {
                 let _ = request.fail(ErrorCode::UnknownMethod);
                 return;

@@ -18,6 +18,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use ultar_audiod::device::{AlsaDevice, Device, FileDevice, NodeDevice};
 use ultar_audiod::engine::{Engine, Opener};
@@ -29,17 +30,40 @@ use ultar_service::harden::{Right, RightSet};
 use ultar_svckit::msg::Msg;
 use ultar_svckit::CommonArgs;
 
+/// The ALSA stream of output `id` (`card<N>`) for the stream `node` of the default card
+/// (`pcmC<M>D<d>p` → `pcmC<N>D<d>p`), if that card has such a stream.
+fn alsa_of(node: &Path, id: Option<&str>) -> PathBuf {
+    let other = (|| {
+        let n: u32 = id?.strip_prefix("card")?.parse().ok()?;
+        let name = node.file_name()?.to_str()?;
+        let rest = name.strip_prefix("pcmC")?;
+        let tail = &rest[rest.find('D')?..];
+        Some(node.with_file_name(format!("pcmC{n}{tail}"))).filter(|p| p.exists())
+    })();
+    other.unwrap_or_else(|| node.to_owned())
+}
+
 /// The card as the command line names it (`None`: no sound server, only the controls).
 fn opener(args: &CommonArgs) -> Result<Option<Opener>, Msg> {
     let bad = |_| Msg::BadArguments;
     if let Some(node) = args.path("device").map_err(bad)? {
-        return Ok(Some(Box::new(move || {
-            NodeDevice::open(&node).map(|d| Box::new(d) as Box<dyn Device>)
+        // another output has its own node beside the default one (`pcm-<id>`), where the kernel
+        // offers one
+        return Ok(Some(Box::new(move |id| {
+            let other = id
+                .map(|i| node.with_file_name(format!("pcm-{i}")))
+                .filter(|p| p.exists());
+            NodeDevice::open(other.as_deref().unwrap_or(&node))
+                .map(|d| Box::new(d) as Box<dyn Device>)
         })));
     }
     if let Some(play) = args.path("alsa-play").map_err(bad)? {
         let capture = args.path("alsa-capture").map_err(bad)?;
-        return Ok(Some(Box::new(move || {
+        return Ok(Some(Box::new(move |id| {
+            let (play, capture) = (
+                alsa_of(&play, id),
+                capture.as_deref().map(|c| alsa_of(c, id)),
+            );
             AlsaDevice::open(&play, capture.as_deref()).map(|d| Box::new(d) as Box<dyn Device>)
         })));
     }
@@ -47,7 +71,7 @@ fn opener(args: &CommonArgs) -> Result<Option<Opener>, Msg> {
         args.path("play-file").map_err(bad)?,
         args.path("capture-file").map_err(bad)?,
     ) {
-        (Some(play), Some(capture)) => Ok(Some(Box::new(move || {
+        (Some(play), Some(capture)) => Ok(Some(Box::new(move |_| {
             FileDevice::open(&play, &capture).map(|d| Box::new(d) as Box<dyn Device>)
         }))),
         (None, None) => Ok(None),

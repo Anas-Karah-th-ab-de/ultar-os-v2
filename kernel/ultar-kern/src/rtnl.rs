@@ -238,38 +238,32 @@ fn dump_addrs(seq: u32, out: &mut Vec<u8>) {
         m.attr(3, &cstr(label)).finish(out);
     };
     addr(out, 1, [127, 0, 0, 1], 8, 254, "lo", None);
-    if let Some(c) = *crate::net::CONFIG.lock() {
-        let nic = crate::net::active_nic();
-        if let Some((index, name, ..)) = links().into_iter().find(|l| l.0 == nic as u32 + 2) {
+    // every interface with an address (route.rs)
+    let all = links();
+    for (nic, c, _) in crate::dhcp::configs() {
+        if let Some((index, name, ..)) = all.iter().find(|l| l.0 == nic as u32 + 2) {
             let m = u32::from_be_bytes(c.mask);
             let brd = (u32::from_be_bytes(c.ip) & m | !m).to_be_bytes();
-            addr(out, index, c.ip, prefix(c.mask), 0, &name, Some(brd));
+            addr(out, *index, c.ip, prefix(c.mask), 0, name, Some(brd));
         }
     }
 }
 
 fn dump_routes(seq: u32, out: &mut Vec<u8>) {
-    let Some(c) = *crate::net::CONFIG.lock() else { return };
-    let index = crate::net::active_nic() as u32 + 2;
-    let route = |out: &mut Vec<u8>, dst: Option<([u8; 4], u8)>, gw: Option<[u8; 4]>, scope: u8, proto: u8| {
+    // the whole table: connected networks, default routes by metric, routes of the network service
+    for r in crate::route::table() {
+        let Some(c) = crate::dhcp::if_config(r.nic) else { continue };
+        let len = prefix(r.mask);
+        let (scope, proto) = if r.gw == [0; 4] { (253, 2) } else { (0, 16) };
         // family, dst_len, src_len, tos, table main, protocol, scope, type unicast; flags
-        let body = [2, dst.map(|d| d.1).unwrap_or(0), 0, 0, 254, proto, scope, 1, 0, 0, 0, 0];
+        let body = [2, len, 0, 0, 254, proto, scope, 1, 0, 0, 0, 0];
         let mut m = Msg::new(RTM_NEWROUTE, NLM_F_MULTI, seq, &body).attr(15, &254u32.to_le_bytes());
-        if let Some((d, _)) = dst {
-            m = m.attr(1, &d);
+        if len != 0 {
+            m = m.attr(1, &r.dst);
         }
-        if let Some(g) = gw {
-            m = m.attr(5, &g);
-        } else {
-            m = m.attr(7, &c.ip);
-        }
-        m.attr(4, &index.to_le_bytes()).finish(out);
-    };
-    if c.gw != [0; 4] {
-        route(out, None, Some(c.gw), 0, 16);
+        m = if r.gw == [0; 4] { m.attr(7, &c.ip) } else { m.attr(5, &r.gw) };
+        m.attr(6, &r.metric.to_le_bytes()).attr(4, &(r.nic as u32 + 2).to_le_bytes()).finish(out);
     }
-    let net = (u32::from_be_bytes(c.ip) & u32::from_be_bytes(c.mask)).to_be_bytes();
-    route(out, Some((net, prefix(c.mask))), None, 253, 2);
 }
 
 /// A request written to a route socket (`send`, `sendto`, `sendmsg`, `write`); the replies go into

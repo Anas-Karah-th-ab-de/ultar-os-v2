@@ -115,6 +115,7 @@ pub fn open(path: &str) -> Option<Node> {
         "net" => match sub {
             "" => Some(Node::Dir(alloc::vec![DirEnt { name: String::from("dev"), dir: false, size: 0 }])),
             "dev" => file(crate::net::dev_text()),
+            "ultar_routes" => file(crate::route::text()),
             _ => None,
         },
         "cpuinfo" => {

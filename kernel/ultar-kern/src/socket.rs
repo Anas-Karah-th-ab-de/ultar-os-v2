@@ -279,7 +279,16 @@ fn my_ip() -> [u8; 4] {
 /// Whether a packet sent in namespace `ns` to `ip` stays on this device: the loopback, and on the host
 /// also the device's own address.
 fn is_local(ns: u64, ip: [u8; 4]) -> bool {
-    ip[0] == 127 || ns == netns::HOST && ip == my_ip()
+    ip[0] == 127 || ns == netns::HOST && crate::route::own(ip)
+}
+
+/// The address packets to `dst` carry as their sender: the one of the interface the route
+/// leaves through.
+fn src_for(dst: [u8; 4]) -> [u8; 4] {
+    if dst[0] == 127 {
+        return [127, 0, 0, 1];
+    }
+    crate::route::lookup(dst).map_or_else(my_ip, |h| h.cfg.ip)
 }
 
 /// This device's addresses as the barrier needs them.
@@ -295,12 +304,12 @@ pub fn device() -> Device {
     }
 }
 
-fn mac() -> Option<[u8; 6]> {
-    crate::net::active_mac()
+fn mac_of(nic: usize) -> Option<[u8; 6]> {
+    NET.lock().get(nic).map(|d| d.mac())
 }
 
-fn raw_send(frame: &[u8]) {
-    let _ = crate::net::active_send(frame);
+fn raw_send(nic: usize, frame: &[u8]) {
+    let _ = crate::net::send_on(nic, frame);
 }
 
 /// Packets to send: queued at, destination, packet, namespace it was sent in
@@ -309,13 +318,17 @@ static ARP_ASKED: Mutex<Vec<([u8; 4], u64)>> = Mutex::new(Vec::new());
 
 /// IP-Paket zum Senden einreihen (gesendet wird in `flush`, ohne gehaltene Sperren); `ns`: namespace of the sender
 fn send_ip(ns: u64, dst: [u8; 4], proto: u8, payload: &[u8]) {
+    send_ip_from(ns, src_for(dst), dst, proto, payload)
+}
+
+/// [`send_ip`] with the sender address given (a connection keeps the one it started with).
+fn send_ip_from(ns: u64, src: [u8; 4], dst: [u8; 4], proto: u8, payload: &[u8]) {
     if (proto == 17 || proto == 6) && payload.len() >= 4 {
         let (sp, dp) = (u16::from_be_bytes([payload[0], payload[1]]), u16::from_be_bytes([payload[2], payload[3]]));
         if !crate::verbund::erlaubt(proto, sp, dp) {
             return; // Verbund AUS: nichts verlässt das Gerät
         }
     }
-    let src = if dst[0] == 127 { [127, 0, 0, 1] } else { my_ip() };
     // the queue is the kernel's (packets leave it within moments); it is bounded in count and bytes
     crate::heap::kernel(|| {
         let pkt = ipv4(src, dst, proto, payload);
@@ -337,27 +350,33 @@ pub fn flush() {
 fn flush_queue() {
     let now = crate::arch::uptime_ms();
     let q: Vec<(u64, [u8; 4], Vec<u8>, u64)> = TXQ.lock().drain(..).collect();
-    let Some(cfg) = *CONFIG.lock() else { return };
-    let Some(my) = mac() else { return };
     let mut keep = Vec::new();
     for (t, dst, pkt, ns) in q {
         if is_local(ns, dst) {
             LOOP.lock().push_back((ns, eth([0; 6], [0; 6], 0x0800, &pkt)));
             continue;
         }
-        if ns != netns::HOST && dst == cfg.ip {
+        if ns != netns::HOST && crate::route::own(dst) {
             continue; // a namespace never reaches the host through the device's address
         }
+        // the route: a packet stays on the interface its sender address belongs to while that one
+        // reaches the destination; the limited broadcast leaves through the default interface
+        let src = [pkt[12], pkt[13], pkt[14], pkt[15]];
+        let limited = dst == [255; 4];
+        let way = if limited { CONFIG.lock().map(|cfg| crate::route::Hop { nic: net::active_nic(), cfg, via: dst }) } else { crate::route::lookup_from(src, dst) };
+        let Some(way) = way else { continue };
+        let (cfg, nic) = (way.cfg, way.nic);
+        let Some(my) = mac_of(nic) else { continue };
         // Rundruf (255.255.255.255 oder Netz-Broadcast): an alle, ohne ARP
         let bc = [cfg.ip[0] | !cfg.mask[0], cfg.ip[1] | !cfg.mask[1], cfg.ip[2] | !cfg.mask[2], cfg.ip[3] | !cfg.mask[3]];
-        if dst == [255; 4] || dst == bc {
-            raw_send(&eth([0xff; 6], my, 0x0800, &pkt));
+        if limited || dst == bc {
+            raw_send(nic, &eth([0xff; 6], my, 0x0800, &pkt));
             continue;
         }
-        let hop = if net::same_net(cfg, dst) { dst } else { cfg.gw };
+        let hop = way.via;
         let m = ARP.lock().iter().find(|e| e.0 == hop).map(|e| e.1);
         match m {
-            Some(m) => raw_send(&eth(m, my, 0x0800, &pkt)),
+            Some(m) => raw_send(nic, &eth(m, my, 0x0800, &pkt)),
             None => {
                 if now - t < 3000 {
                     let mut asked = ARP_ASKED.lock();
@@ -370,7 +389,7 @@ fn flush_queue() {
                         a.extend_from_slice(&cfg.ip);
                         a.extend_from_slice(&[0; 6]);
                         a.extend_from_slice(&hop);
-                        raw_send(&eth([0xff; 6], my, 0x0806, &a));
+                        raw_send(nic, &eth([0xff; 6], my, 0x0806, &a));
                     }
                     keep.push((t, dst, pkt, ns));
                 }
@@ -414,10 +433,17 @@ fn tcp_out(s: &Sock, seq: u32, flags: u8, data: &[u8]) {
     t[13] = flags;
     t[14..16].copy_from_slice(&s.rcv_wnd().to_be_bytes());
     t.extend_from_slice(data);
-    let src = if s.rip[0] == 127 { [127, 0, 0, 1] } else { my_ip() };
+    // a connection keeps the address it started with (`lip`), whatever the default route does later
+    let src = if s.rip[0] == 127 {
+        [127, 0, 0, 1]
+    } else if s.lip != [0; 4] && s.lip[0] != 127 {
+        s.lip
+    } else {
+        src_for(s.rip)
+    };
     let c = tcp_csum(src, s.rip, &t);
     t[16..18].copy_from_slice(&c.to_be_bytes());
-    send_ip(s.ns, s.rip, 6, &t);
+    send_ip_from(s.ns, src, s.rip, 6, &t);
 }
 
 /// eingehende Rahmen verarbeiten, Wiederholungen senden
@@ -433,17 +459,22 @@ pub fn poll() {
     crate::kernspeed::timed(3, || crate::heap::kernel(poll_network))
 }
 
+/// The interface a received frame came in on travels in the upper bits of the namespace word of the
+/// frame list (0: none, the loopback).
+const NIC_SHIFT: u32 = 56;
+
 fn poll_network() {
     let mut frames: Vec<(u64, Vec<u8>)> = LOOP.lock().drain(..).collect();
     {
         let mut buf = [0u8; 2048];
+        // every interface is read: each carries its own network (route.rs)
         let mut nl = NET.lock();
-        if let Some(d) = nl.get_mut(crate::net::active_nic()) {
+        for (nic, d) in nl.iter_mut().enumerate() {
             for _ in 0..64 {
                 match d.recv(&mut buf) {
                     Some(n) => {
-                        crate::net::count_rx(n);
-                        frames.push((netns::HOST, buf[..n].to_vec()))
+                        crate::net::count_rx(nic, n);
+                        frames.push((netns::HOST | (nic as u64 + 1) << NIC_SHIFT, buf[..n].to_vec()))
                     }
                     None => break,
                 }
@@ -452,11 +483,12 @@ fn poll_network() {
     }
     crate::net::tick();
     let had = !frames.is_empty();
-    let active = crate::net::active_nic();
-    for (ns, f) in frames {
+    for (tagged, f) in frames {
         // the DHCP client and other kernel listeners see only the host's frames
-        if ns != netns::HOST || !crate::net::input(active, &f) {
-            handle(ns, &f);
+        let (ns, nic) = (tagged & ((1 << NIC_SHIFT) - 1), ((tagged >> NIC_SHIFT) as usize).checked_sub(1));
+        match nic {
+            Some(nic) if crate::net::input(nic, &f) => {}
+            _ => handle_on(ns, nic, &f),
         }
     }
     retransmit();
@@ -473,6 +505,11 @@ fn poll_network() {
 
 /// One received frame; `ns`: the namespace it arrived in (the host's for the network card).
 fn handle(ns: u64, f: &[u8]) {
+    handle_on(ns, None, f)
+}
+
+/// [`handle`] for a frame that came in on interface `nic`.
+fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
     if f.len() < 14 {
         return;
     }
@@ -485,7 +522,9 @@ fn handle(ns: u64, f: &[u8]) {
         m.copy_from_slice(sha);
         // nur lernen, was uns betrifft: Antwort auf eigene Frage oder Anfrage an uns (gegen ARP-Fälschung/-Flut)
         let gefragt = ARP_ASKED.lock().iter().any(|a| a.0 == ip);
-        if (op == 2 && gefragt) || (op == 1 && tpa == my_ip()) {
+        // the address of the interface the question came in on
+        let Some((nic, mine)) = nic.and_then(|n| crate::dhcp::if_config(n).map(|c| (n, c.ip))) else { return };
+        if (op == 2 && gefragt) || (op == 1 && tpa == mine) {
             let mut a = ARP.lock();
             a.retain(|e| e.0 != ip);
             if a.len() >= MAX_ARP {
@@ -493,14 +532,14 @@ fn handle(ns: u64, f: &[u8]) {
             }
             a.push((ip, m));
         }
-        if op == 1 && tpa == my_ip() {
-            if let Some(my) = mac() {
+        if op == 1 && tpa == mine {
+            if let Some(my) = mac_of(nic) {
                 let mut r = vec![0, 1, 8, 0, 6, 4, 0, 2];
                 r.extend_from_slice(&my);
-                r.extend_from_slice(&my_ip());
+                r.extend_from_slice(&mine);
                 r.extend_from_slice(&m);
                 r.extend_from_slice(&ip);
-                raw_send(&eth(m, my, 0x0806, &r));
+                raw_send(nic, &eth(m, my, 0x0806, &r));
             }
         }
         return;
@@ -528,7 +567,8 @@ fn handle(ns: u64, f: &[u8]) {
             r[3] = 0;
             let c = csum(&r);
             r[2..4].copy_from_slice(&c.to_be_bytes());
-            send_ip(ns, src, 1, &r);
+            // the answer carries the address that was asked
+            send_ip_from(ns, if crate::route::own(dst) || dst[0] == 127 { dst } else { src_for(src) }, src, 1, &r);
         }
         17 if body.len() >= 8 => {
             let sp = u16::from_be_bytes([body[0], body[1]]);
@@ -576,7 +616,7 @@ fn handle(ns: u64, f: &[u8]) {
     }
 }
 
-fn tcp_in(ns: u64, src: [u8; 4], _dst: [u8; 4], seg: &[u8]) {
+fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
     let sp = u16::from_be_bytes([seg[0], seg[1]]);
     let dp = u16::from_be_bytes([seg[2], seg[3]]);
     let seq = u32::from_be_bytes(seg[4..8].try_into().unwrap());
@@ -610,7 +650,7 @@ fn tcp_in(ns: u64, src: [u8; 4], _dst: [u8; 4], seg: &[u8]) {
                 if ss[&lid].backlog.len() < 64 {
                     let nid = NEXT_ID.fetch_add(1, Ordering::Relaxed) as usize;
                     let mut c = Sock::new(false);
-                    c.lip = my_ip();
+                    c.lip = if crate::route::own(dst) { dst } else { my_ip() };
                     c.lport = dp;
                     c.rip = src;
                     c.rport = sp;
@@ -639,7 +679,7 @@ fn tcp_in(ns: u64, src: [u8; 4], _dst: [u8; 4], seg: &[u8]) {
                     if ss[&lid].backlog.len() < 64 {
                         let nid = NEXT_ID.fetch_add(1, Ordering::Relaxed) as usize;
                         let mut c = Sock::new(false);
-                        c.lip = my_ip();
+                        c.lip = if crate::route::own(dst) { dst } else { my_ip() };
                         c.lport = dp;
                         c.rip = src;
                         c.rport = sp;
@@ -883,6 +923,9 @@ pub fn connect(id: usize, ip: [u8; 4], port: u16) -> Result<bool, i64> {
     s.st = Tcp::SynSent;
     s.last_tx = crate::arch::uptime_ms();
     s.tries = 0;
+    if s.lip == [0; 4] {
+        s.lip = src_for(ip); // the connection stays on this interface
+    }
     tcp_out(s, iss, SYN, &[]);
     drop(ss);
     poll();

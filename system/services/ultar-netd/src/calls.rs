@@ -73,10 +73,11 @@ impl WifiSide {
             .flatten()
             .map(|n| Box::new(n) as Box<dyn WifiDriver>);
         // on the Ultar kernel its own DHCP client takes the address of the Wi-Fi link
-        let ip: Box<dyn IpLayer> = match UltarIp::on(std::path::Path::new("/")).filter(|_| self.kernel) {
-            Some(u) => Box::new(u),
-            None => Box::new(LinuxIp::default()),
-        };
+        let ip: Box<dyn IpLayer> =
+            match UltarIp::on(std::path::Path::new("/")).filter(|_| self.kernel) {
+                Some(u) => Box::new(u),
+                None => Box::new(LinuxIp::default()),
+            };
         let core = WifiCore::new(
             driver,
             ip,

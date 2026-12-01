@@ -9042,10 +9042,13 @@ dependencies = [
 name = "ultar-netproto"
 version = "0.9.0"
 dependencies = [
+ "aes 0.8.4",
  "aes-kw",
  "hmac 0.12.1",
+ "p256 0.13.2",
  "pbkdf2 0.12.2",
  "sha1 0.10.7",
+ "sha2 0.10.9",
  "subtle",
  "zeroize",
 ]

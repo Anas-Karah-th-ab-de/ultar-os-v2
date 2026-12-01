@@ -1,0 +1,144 @@
+//! Wegewahl über mehrere Netzkarten: jede Karte mit Adresse trägt ihr eigenes Netz, die Karte mit
+//! der kleinsten Metrik den Weg ins Internet. Die Metrik folgt der Verbindungsgeschwindigkeit
+//! (Tabelle „Automatic Metric“ von Windows 10+) oder dem Wert, den der Netzdienst setzt.
+//! Zusätzliche Wege (Ziel, Maske, Router, Karte, Metrik) kommen vom Netzdienst.
+
+use crate::net::Config;
+use alloc::string::String;
+use alloc::vec::Vec;
+use spin::Mutex;
+
+/// Ein Weg der Tabelle.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Route {
+    pub dst: [u8; 4],
+    pub mask: [u8; 4],
+    /// Router (`0.0.0.0`: das Ziel liegt direkt am Netz der Karte)
+    pub gw: [u8; 4],
+    pub nic: usize,
+    pub metric: u32,
+}
+
+/// Der nächste Schritt zu einem Ziel: Karte, ihre Adresse, nächste Station.
+#[derive(Clone, Copy)]
+pub struct Hop {
+    pub nic: usize,
+    pub cfg: Config,
+    pub via: [u8; 4],
+}
+
+/// Wege, die der Netzdienst zusätzlich gesetzt hat.
+static EXTRA: Mutex<Vec<Route>> = Mutex::new(Vec::new());
+const MAX_EXTRA: usize = 64;
+
+/// Grundwert der Metrik nach Geschwindigkeit in Mbit/s (`None`: unbekannt), Funk mit Aufschlag.
+pub fn auto_metric(mbit: Option<u32>, wireless: bool) -> u32 {
+    // (ab Mbit/s, Kabel, Funk)
+    const TABLE: [(u32, u32, u32); 11] = [
+        (100_000, 5, 5),
+        (40_000, 10, 10),
+        (10_000, 15, 15),
+        (2_000, 20, 25),
+        (500, 25, 30),
+        (200, 25, 35),
+        (150, 35, 40),
+        (80, 35, 45),
+        (50, 45, 50),
+        (20, 45, 55),
+        (10, 55, 60),
+    ];
+    let Some(m) = mbit else { return if wireless { 50 } else { 25 } };
+    let row = TABLE.iter().find(|r| m >= r.0).map_or((55, 65), |r| (r.1, r.2));
+    if wireless {
+        row.1
+    } else {
+        row.0
+    }
+}
+
+fn masked(a: [u8; 4], m: [u8; 4]) -> [u8; 4] {
+    [a[0] & m[0], a[1] & m[1], a[2] & m[2], a[3] & m[3]]
+}
+
+/// Die ganze Tabelle: je Karte mit Adresse ihr Netz und – mit Router – der Standardweg, dann die
+/// zusätzlichen Wege (nur über Karten, die eine Adresse haben).
+pub fn table() -> Vec<Route> {
+    let ifs = crate::dhcp::configs();
+    let mut t = Vec::new();
+    for (nic, c, metric) in &ifs {
+        t.push(Route { dst: masked(c.ip, c.mask), mask: c.mask, gw: [0; 4], nic: *nic, metric: *metric });
+        if c.gw != [0; 4] {
+            t.push(Route { dst: [0; 4], mask: [0; 4], gw: c.gw, nic: *nic, metric: *metric });
+        }
+    }
+    t.extend(EXTRA.lock().iter().filter(|r| ifs.iter().any(|i| i.0 == r.nic)).copied());
+    t
+}
+
+/// Der beste Weg unter `routes` zu `dst`: längste Maske, dann kleinste Metrik; `only`: nur diese Karte.
+pub fn pick(routes: &[Route], dst: [u8; 4], only: Option<usize>) -> Option<Route> {
+    routes
+        .iter()
+        .filter(|r| only.is_none_or(|n| n == r.nic) && masked(dst, r.mask) == r.dst)
+        .min_by_key(|r| (32 - u32::from_be_bytes(r.mask).count_ones(), r.metric))
+        .copied()
+}
+
+fn hop(r: Route, dst: [u8; 4]) -> Option<Hop> {
+    let cfg = crate::dhcp::if_config(r.nic)?;
+    Some(Hop { nic: r.nic, cfg, via: if r.gw == [0; 4] { dst } else { r.gw } })
+}
+
+/// Der Weg zu `dst`.
+pub fn lookup(dst: [u8; 4]) -> Option<Hop> {
+    pick(&table(), dst, None).and_then(|r| hop(r, dst))
+}
+
+/// Der Weg zu `dst` für ein Paket mit der Absenderadresse `src`: bestehende Verbindungen bleiben auf
+/// der Karte, der ihre Adresse gehört, solange diese das Ziel erreicht.
+pub fn lookup_from(src: [u8; 4], dst: [u8; 4]) -> Option<Hop> {
+    let t = table();
+    let mine = crate::dhcp::configs().into_iter().find(|i| i.1.ip == src).map(|i| i.0);
+    mine.and_then(|n| pick(&t, dst, Some(n))).or_else(|| pick(&t, dst, None)).and_then(|r| hop(r, dst))
+}
+
+/// Gehört `ip` einer der Karten?
+pub fn own(ip: [u8; 4]) -> bool {
+    crate::dhcp::configs().iter().any(|i| i.1.ip == ip)
+}
+
+/// Einen zusätzlichen Weg setzen (ein gleicher Weg über dieselbe Karte wird ersetzt).
+pub fn add(r: Route) -> Result<(), &'static str> {
+    let r = Route { dst: masked(r.dst, r.mask), ..r };
+    crate::heap::kernel(|| {
+        let mut e = EXTRA.lock();
+        e.retain(|x| !(x.dst == r.dst && x.mask == r.mask && x.nic == r.nic));
+        if e.len() >= MAX_EXTRA {
+            return Err("too many routes");
+        }
+        e.push(r);
+        Ok(())
+    })
+}
+
+/// Zusätzliche Wege zu `dst`/`mask` über Karte `nic` entfernen.
+pub fn remove(dst: [u8; 4], mask: [u8; 4], nic: usize) {
+    EXTRA.lock().retain(|x| !(x.dst == masked(dst, mask) && x.mask == mask && x.nic == nic));
+}
+
+/// Alle zusätzlichen Wege einer Karte entfernen (die Karte ist weg).
+pub fn forget(nic: usize) {
+    EXTRA.lock().retain(|x| x.nic != nic);
+}
+
+/// Die Tabelle als Text: `ziel/maske router karte metrik` je Zeile.
+pub fn text() -> String {
+    let names = crate::driver::NET.lock().iter().map(|d| d.name()).collect::<Vec<String>>();
+    let ip = |a: [u8; 4]| alloc::format!("{}.{}.{}.{}", a[0], a[1], a[2], a[3]);
+    let mut out = String::new();
+    for r in table() {
+        let name = names.get(r.nic).cloned().unwrap_or_default();
+        out += &alloc::format!("{}/{} {} {} {}\n", ip(r.dst), u32::from_be_bytes(r.mask).count_ones(), ip(r.gw), name, r.metric);
+    }
+    out
+}

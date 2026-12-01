@@ -114,8 +114,8 @@ struct Clip {
     rest: VecDeque<(f32, f32)>,
 }
 
-/// Opens the card.
-pub type Opener = Box<dyn FnMut() -> io::Result<Box<dyn Device>> + Send>;
+/// Opens the card of the output with the given id (`None`: the default one).
+pub type Opener = Box<dyn FnMut(Option<&str>) -> io::Result<Box<dyn Device>> + Send>;
 
 /// The engine.
 pub struct Engine {
@@ -124,6 +124,8 @@ pub struct Engine {
     conns: Vec<Conn>,
     mix: Mix,
     opener: Opener,
+    /// The output the sound goes to (`None`: the default card).
+    output: Option<String>,
     /// The card and the clock that paces it.
     card: CardState,
     /// What the microphone side keeps: the far end of the echo canceller, the rates for the
@@ -187,6 +189,7 @@ impl Engine {
             conns: Vec::new(),
             mix: Mix::new(),
             opener,
+            output: None,
             card: CardState {
                 device: None,
                 next_open: None,
@@ -331,6 +334,22 @@ impl Engine {
         frames
     }
 
+    /// Sends the sound to another output: the card in use is let go and the one of `id` is
+    /// opened at the next step. The streams of the programs go on – they play there.
+    pub fn set_output(&mut self, id: Option<String>) {
+        if self.output == id {
+            return;
+        }
+        self.output = id;
+        if self.card.device.take().is_some() {
+            self.events.push(Event::Card(false));
+        }
+        self.card.queued = 0;
+        self.card.fresh = true;
+        self.card.next_open = None;
+        self.echo.reference.clear();
+    }
+
     fn lose_card(&mut self, now: Instant) {
         self.card.device = None;
         self.stats.card_lost += 1;
@@ -357,7 +376,7 @@ impl Engine {
         if self.card.device.is_some() || self.card.next_open.is_some_and(|t| now < t) {
             return;
         }
-        match (self.opener)() {
+        match (self.opener)(self.output.as_deref()) {
             Ok(d) => {
                 self.card.device = Some(d);
                 self.card.fresh = true;

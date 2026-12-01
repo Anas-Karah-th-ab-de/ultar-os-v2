@@ -41,6 +41,8 @@ pub enum Cmd {
     Capture(Vec<String>),
     /// `accessibility.mono_audio` changed.
     Mono(bool),
+    /// The sound goes to another output.
+    Output(Option<String>),
     /// Play a clip.
     Clip {
         /// The number the answer carries.
@@ -226,6 +228,11 @@ impl Sound {
         }
     }
 
+    /// The sound goes to the output `id` (`None`: the default card).
+    pub fn set_output(&mut self, id: Option<String>) {
+        let _ = self.tx.send(Cmd::Output(id));
+    }
+
     /// Both channels in every speaker (`accessibility.mono_audio`).
     pub fn set_mono(&mut self, on: bool) {
         let _ = self.tx.send(Cmd::Mono(on));
@@ -308,6 +315,7 @@ fn apply(eng: &mut Engine, cmd: Cmd) {
     match cmd {
         Cmd::Capture(users) => eng.set_bus_capture(users),
         Cmd::Mono(on) => eng.set_mono(on),
+        Cmd::Output(id) => eng.set_output(id),
         Cmd::Clip {
             request,
             rate,

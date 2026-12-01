@@ -4,7 +4,6 @@
 
 use crate::driver::NET;
 use crate::net::{active_nic, eth, ipv4, parse_ip, set_active_nic, udp, Config, CONFIG};
-use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -112,7 +111,7 @@ fn parse_dhcp(frame: &[u8], xid: u32) -> Option<Reply> {
 
 fn bcast_dhcp(n: usize, mac: [u8; 6], src: [u8; 4], msg: &[u8]) -> bool {
     let f = eth([0xff; 6], mac, 0x0800, &ipv4(src, [255; 4], 17, &udp(68, 67, msg)));
-    crate::net::count_tx(f.len());
+    crate::net::count_tx(n, f.len());
     NET.lock().get_mut(n).map(|d| d.send(&f).is_ok()).unwrap_or(false)
 }
 
@@ -175,10 +174,14 @@ struct IfState {
     /// link as seen at the last look (`None`: not looked yet)
     link: Option<bool>,
     link_changes: u32,
+    /// metric set by the network service (`None`: automatic, from the link speed)
+    metric_fixed: Option<u32>,
+    /// the metric in force (looked at with the link, `tick`)
+    metric: u32,
 }
 
 impl IfState {
-    const NEW: IfState = IfState { fixed: None, phase: Phase::Idle, xid: 0, offer: None, next_tx: 0, tries: 0, lease: None, cfg: None, link: None, link_changes: 0 };
+    const NEW: IfState = IfState { fixed: None, phase: Phase::Idle, xid: 0, offer: None, next_tx: 0, tries: 0, lease: None, cfg: None, link: None, link_changes: 0, metric_fixed: None, metric: 25 };
 }
 
 static IFS: Mutex<Vec<IfState>> = Mutex::new(Vec::new());
@@ -213,17 +216,40 @@ pub fn start_dhcp(n: usize) {
     NET_GEN.fetch_add(1, Ordering::Relaxed);
 }
 
-/// The interface that carries the address of the sockets follows the one with an address.
+/// The interface that carries the default route (and the address sockets show without a
+/// destination): among the linked interfaces with an address the one with a router and the
+/// lowest metric; the one in use stays at equal metric.
 fn settle_active() {
-    let (active, cfgs): (usize, Vec<Option<Config>>) = (active_nic(), IFS.lock().iter().map(|s| s.cfg).collect());
-    let pick = if cfgs.get(active).copied().flatten().is_some() { Some(active) } else { cfgs.iter().position(|c| c.is_some()) };
+    let active = active_nic();
+    let ifs = configs();
+    let pick = ifs.iter().min_by_key(|(n, c, m)| (c.gw == [0; 4], *m, *n != active)).map(|(n, c, _)| (*n, *c));
     match pick {
-        Some(p) => {
-            set_active_nic(p);
-            *CONFIG.lock() = cfgs[p];
+        Some((n, c)) => {
+            set_active_nic(n);
+            *CONFIG.lock() = Some(c);
         }
         None => *CONFIG.lock() = None,
     }
+}
+
+/// The linked interfaces that hold an address: index, address, metric.
+pub fn configs() -> Vec<(usize, Config, u32)> {
+    crate::heap::kernel(|| IFS.lock().iter().enumerate().filter(|(_, s)| s.link != Some(false)).filter_map(|(n, s)| s.cfg.map(|c| (n, c, s.metric))).collect())
+}
+
+/// Sets the metric of interface `n` (`None`: automatic again).
+pub fn set_metric(n: usize, metric: Option<u32>) {
+    with_if(n, |s| {
+        s.metric_fixed = metric;
+        if let Some(m) = metric {
+            s.metric = m;
+        }
+    });
+    if metric.is_none() {
+        refresh_metric(n); // the automatic value at once, not only at the next look
+    }
+    settle_active();
+    NET_GEN.fetch_add(1, Ordering::Relaxed);
 }
 
 /// Fixed address on interface `n` (no DHCP until `start_dhcp`).
@@ -235,9 +261,6 @@ pub fn set_static(n: usize, cfg: Config) {
         s.offer = None;
         s.cfg = Some(cfg);
     });
-    if CONFIG.lock().is_none() || active_nic() == n {
-        set_active_nic(n);
-    }
     settle_active();
     NET_GEN.fetch_add(1, Ordering::Relaxed);
 }
@@ -412,6 +435,7 @@ pub fn tick() {
             NET_GEN.fetch_add(1, Ordering::Relaxed);
             if !link {
                 with_if(n, |s| s.phase = Phase::NoLink);
+                settle_active(); // the default route moves to an interface that still has a link
             } else if let Some(c) = fixed {
                 set_static(n, c);
             } else if was.is_some() || phase == Phase::Idle || phase == Phase::NoLink {
@@ -422,23 +446,25 @@ pub fn tick() {
         if !link {
             continue;
         }
-        if n != active_nic() || CONFIG.lock().is_none() {
-            let busy = with_if(n, |s| matches!(s.phase, Phase::Selecting | Phase::Requesting | Phase::Renewing | Phase::Rebinding));
-            if busy && n != active_nic() {
-                let mut buf = [0u8; 2048];
-                for _ in 0..16 {
-                    let got = NET.lock().get_mut(n).and_then(|d| d.recv(&mut buf));
-                    match got {
-                        Some(len) => {
-                            crate::net::count_rx(len);
-                            input(n, &buf[..len]);
-                        }
-                        None => break,
-                    }
-                }
-            }
-        }
+        refresh_metric(n);
         dhcp_timers(n, now);
+    }
+}
+
+/// The automatic metric of interface `n` follows its link speed (a wireless link changes it with
+/// the signal); a change moves the default route.
+fn refresh_metric(n: usize) {
+    let Some((speed, wireless)) = NET.lock().get(n).map(|d| (d.speed_mbit(), d.name().starts_with("wl"))) else { return };
+    let auto = crate::route::auto_metric(speed, wireless);
+    let changed = with_if(n, |s| {
+        let m = s.metric_fixed.unwrap_or(auto);
+        let c = s.metric != m;
+        s.metric = m;
+        c && s.cfg.is_some()
+    });
+    if changed {
+        settle_active();
+        NET_GEN.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -455,6 +481,7 @@ fn release_detached(n: usize) {
         s.link = Some(false);
         s.phase = Phase::NoLink;
     });
+    crate::route::forget(n);
     settle_active();
     NET_GEN.fetch_add(1, Ordering::Relaxed);
 }
@@ -473,7 +500,7 @@ pub fn dhcp(n: usize) -> Option<Config> {
         let got = NET.lock().get_mut(n).and_then(|d| d.recv(&mut buf));
         match got {
             Some(len) => {
-                crate::net::count_rx(len);
+                crate::net::count_rx(n, len);
                 input(n, &buf[..len]);
             }
             None => crate::arch::pause(),
@@ -516,73 +543,10 @@ pub fn link_changes(n: usize) -> u32 {
     with_if(n, |s| s.link_changes)
 }
 
-fn ip_text(a: [u8; 4]) -> String {
-    alloc::format!("{}.{}.{}.{}", a[0], a[1], a[2], a[3])
-}
-
-fn prefix(mask: [u8; 4]) -> u32 {
-    u32::from_be_bytes(mask).count_ones()
-}
-
-/// `/sys/class/net/<if>/ultar_ipv4`: the address state of interface `n` as `key=value` lines.
 /// The address interface `n` holds (DHCP or static), whether or not it is the active one.
 pub fn if_config(n: usize) -> Option<Config> {
     with_if(n, |s| s.cfg)
 }
 
-pub fn ipv4_text(n: usize) -> String {
-    let now = crate::arch::uptime_ms();
-    let s = with_if(n, |s| *s);
-    let active = active_nic() == n && CONFIG.lock().is_some();
-    let mut t = alloc::format!("mode={}\nstate={}\nactive={}\nlink_changes={}\n", if s.fixed.is_some() { "static" } else { "dhcp" }, s.phase.word(), u8::from(active), s.link_changes);
-    if let Some(c) = s.cfg {
-        t += &alloc::format!("address={}/{}\n", ip_text(c.ip), prefix(c.mask));
-        if c.gw != [0; 4] {
-            t += &alloc::format!("gateway={}\n", ip_text(c.gw));
-        }
-        let dns: Vec<String> = [c.dns, c.dns2].iter().filter(|d| **d != [0; 4]).map(|d| ip_text(*d)).collect();
-        if !dns.is_empty() {
-            t += &alloc::format!("dns={}\n", dns.join(" "));
-        }
-    }
-    if let Some(l) = s.lease {
-        let left = |x: u64| if x == u64::MAX { u64::MAX / 1000 } else { x.saturating_sub(now) / 1000 };
-        t += &alloc::format!("server={}\nlease={}\nrenew_in={}\nexpires_in={}\n", ip_text(l.server), l.secs, left(l.t1), left(l.end));
-    }
-    t
-}
-
-/// A write to `ultar_ipv4`: `dhcp`, `renew` or `static <a.b.c.d>/<nn> [router] [dns[,dns2]]`.
-pub fn ipv4_write(n: usize, text: &str) -> Result<(), &'static str> {
-    let mut w = text.split_whitespace();
-    match w.next() {
-        Some("dhcp") => start_dhcp(n),
-        Some("renew") => renew(n),
-        Some("static") => {
-            let a = w.next().ok_or("address missing")?;
-            let (ipt, nn) = a.split_once('/').ok_or("prefix missing")?;
-            let ip = parse_ip(ipt).ok_or("bad address")?;
-            let nn: u32 = nn.parse().ok().filter(|x| (1..=32).contains(x)).ok_or("bad prefix")?;
-            let mask = (u32::MAX << (32 - nn)).to_be_bytes();
-            let gw = match w.next() {
-                Some("-") | None => [0; 4],
-                Some(g) => parse_ip(g).ok_or("bad router")?,
-            };
-            let mut cfg = Config { ip, mask, gw, ..Default::default() };
-            if let Some(d) = w.next() {
-                let mut it = d.split(',');
-                cfg.dns = it.next().and_then(parse_ip).ok_or("bad dns")?;
-                if let Some(d2) = it.next() {
-                    cfg.dns2 = parse_ip(d2).ok_or("bad dns")?;
-                }
-            }
-            if w.next().is_some() {
-                return Err("too many words");
-            }
-            set_static(n, cfg);
-        }
-        _ => return Err("unknown command"),
-    }
-    Ok(())
-}
-
+mod text;
+pub use text::{ipv4_text, ipv4_write};

@@ -1,10 +1,11 @@
 //! The network service: state from the kernel, radio switches, the bus side.
 
 use crate::internet::{self, Prober, Target};
+use crate::metric::{self, Candidate, Chooser, Mode};
 use crate::wired::{self, Fixed};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ultar_bus::messages::net::{
     Internet, LinkState, NetOutcome, NetReply, NetState, SetAirplane, SetIpv4, SetWifi, Wired,
     SERVICE,
@@ -60,7 +61,15 @@ pub struct NetService {
     fixed_file: PathBuf,
     target: Target,
     prober: Option<Prober>,
+    /// Which interface carries the internet (calm switching).
+    chooser: Chooser,
+    /// Interfaces whose router had no internet at the last check, and when that was seen.
+    no_internet: Vec<(String, Instant)>,
+    started: Instant,
 }
+
+/// How long a failed internet check counts against an interface before it gets another chance.
+const NO_INTERNET_FOR: Duration = Duration::from_secs(300);
 
 fn outcome(result: Result<(), HalError>) -> NetOutcome {
     match result {
@@ -90,7 +99,63 @@ impl NetService {
                 port: 443,
             }),
             prober: None,
+            chooser: Chooser::default(),
+            no_internet: Vec::new(),
+            started: Instant::now(),
         }
+    }
+
+    /// The interfaces as the choice of the default route sees them.
+    fn candidates(&self) -> Vec<Candidate> {
+        self.interfaces
+            .list()
+            .into_iter()
+            .filter_map(|i| {
+                let v = i.ipv4?;
+                Some(Candidate {
+                    usable: i.up && v.address.is_some() && v.gateway.is_some(),
+                    no_internet: self.no_internet.iter().any(|(n, _)| n == &i.name),
+                    name: i.name,
+                    wireless: i.wireless,
+                    speed_mbit: i.speed_mbit,
+                    ..Candidate::default()
+                })
+            })
+            .collect()
+    }
+
+    /// Chooses the interface that carries the internet and gives the kernel the metrics for it
+    /// (on a kernel without them nothing happens). Returns its name.
+    fn steer(&mut self) -> Option<String> {
+        // what the check said about the interface in use
+        let result = self.prober.as_ref().map(Prober::result);
+        if let Some(name) = self.chooser.current().map(str::to_owned) {
+            match result {
+                Some(Internet::LocalOnly) if !self.no_internet.iter().any(|(n, _)| n == &name) => {
+                    self.no_internet.push((name, Instant::now()));
+                }
+                Some(Internet::Connected) => self.no_internet.retain(|(n, _)| n != &name),
+                _ => {}
+            }
+        }
+        self.no_internet
+            .retain(|(_, t)| t.elapsed() < NO_INTERNET_FOR);
+        let list = self.candidates();
+        let mode = Mode::default();
+        let now = self.started.elapsed().as_millis() as u64;
+        let chosen = self.chooser.choose(&list, mode, now).map(str::to_owned);
+        let kernel = self.interfaces.list();
+        for (name, m) in metric::kernel_metrics(&list, mode, chosen.as_deref()) {
+            let has = kernel
+                .iter()
+                .find(|i| i.name == name)
+                .and_then(|i| i.ipv4.as_ref())
+                .and_then(|v| v.metric);
+            if has.is_some_and(|h| h != m) {
+                let _ = self.interfaces.set_metric(&name, Some(m));
+            }
+        }
+        chosen
     }
 
     /// The address the internet check connects to (`host:port`).
@@ -161,20 +226,19 @@ impl NetService {
         }
     }
 
-    /// The network the internet check runs on: the wired interface with the default route,
-    /// another connected one, or Wi-Fi.
-    fn in_use(state: &NetState) -> Option<internet::Network> {
-        state
-            .ethernet
-            .iter()
-            .filter(|l| l.state == LinkState::Connected)
-            .chain(
-                state
-                    .wifi_link
-                    .iter()
-                    .filter(|l| l.state == LinkState::Connected),
-            )
-            .next()
+    /// The network the internet check runs on: the interface chosen for the default route,
+    /// else the first connected one (cable before Wi-Fi).
+    fn in_use(state: &NetState, chosen: Option<&str>) -> Option<internet::Network> {
+        let connected = || {
+            state
+                .ethernet
+                .iter()
+                .chain(state.wifi_link.iter())
+                .filter(|l| l.state == LinkState::Connected)
+        };
+        connected()
+            .find(|l| Some(l.name.as_str()) == chosen)
+            .or_else(|| connected().next())
             .map(|l| internet::Network {
                 dns: l.dns.clone(),
                 gateway: l.gateway.clone(),
@@ -221,8 +285,9 @@ impl NetService {
     pub(crate) fn publish(&mut self, bus: &Bus<'_, Self>) {
         let now = self.read();
         self.wifi.radio(now.wifi_on);
+        let chosen = self.steer();
         if let Some(p) = &self.prober {
-            p.network(Self::in_use(&now));
+            p.network(Self::in_use(&now, chosen.as_deref()));
         }
         let wired_dns: Vec<String> = now
             .ethernet

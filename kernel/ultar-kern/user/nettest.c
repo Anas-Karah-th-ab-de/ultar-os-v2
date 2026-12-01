@@ -177,10 +177,15 @@ static int dns_query(const char *server, const char *name, int *answers, char *f
 }
 
 // TCP to the host's test listener: send a line, expect "OK <line>"
+static int tcp_to(const char *ip, int port, const char *line);
 static int tcp_host(int port, const char *line) {
+    return tcp_to("10.0.2.2", port, line);
+}
+
+static int tcp_to(const char *ip, int port, const char *line) {
     int s = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port)};
-    inet_pton(AF_INET, "10.0.2.2", &a.sin_addr);
+    inet_pton(AF_INET, ip, &a.sin_addr);
     if (connect(s, (void *)&a, sizeof a)) {
         printf("       connect: %s\n", strerror(errno));
         close(s);
@@ -230,8 +235,81 @@ static int link_mode(int want, const char *drv) {
     return fails != 0;
 }
 
+/* The interface whose address starts with `net` (e.g. "10.0.3."), once it holds one (state bound). */
+static int if_of_net(const char *net, double secs, char *ifn, size_t n, char *ipv4, size_t in) {
+    double end = now_s() + secs;
+    do {
+        DIR *d = opendir("/sys/class/net");
+        struct dirent *e;
+        while (d && (e = readdir(d))) {
+            char p[160], addr[64], st[32];
+            if (e->d_name[0] == '.' || !strcmp(e->d_name, "lo")) continue;
+            snprintf(p, sizeof p, "/sys/class/net/%s/ultar_ipv4", e->d_name);
+            if (readf(p, ipv4, in) > 0 && field(ipv4, "state", st, sizeof st) && !strcmp(st, "bound") &&
+                field(ipv4, "address", addr, sizeof addr) && !strncmp(addr, net, strlen(net))) {
+                snprintf(ifn, n, "%s", e->d_name);
+                closedir(d);
+                return 1;
+            }
+        }
+        if (d) closedir(d);
+        usleep(200000);
+    } while (now_s() < end);
+    return 0;
+}
+
+static int active_of(const char *ifn) {
+    char p[160], t[1024], a[8] = "";
+    snprintf(p, sizeof p, "/sys/class/net/%s/ultar_ipv4", ifn);
+    return readf(p, t, sizeof t) > 0 && field(t, "active", a, sizeof a) && !strcmp(a, "1");
+}
+
+/* Two interfaces in two networks (10.0.2.0/24 and 10.0.3.0/24, each with its own router): both
+ * networks are reached at once, the default route follows metric and link.
+ *   zwei <port> beide | aus | ein      (aus/ein: the cable of the 10.0.2 interface is out / back) */
+static int zwei_mode(int port, const char *phase) {
+    char a[32] = "", b[32] = "", t[1024], routes[2048] = "", p[160], m[32] = "";
+    int hb = if_of_net("10.0.3.", 30, b, sizeof b, t, sizeof t);
+    CHECK(hb, "second network: %s holds an address of 10.0.3.0/24", b);
+    if (!strcmp(phase, "aus")) {
+        double end = now_s() + 20;
+        while (now_s() < end && !active_of(b)) usleep(200000);
+        readf("/proc/net/ultar_routes", routes, sizeof routes);
+        CHECK(active_of(b), "cable out: %s carries the default route", b);
+        CHECK(!strstr(routes, "10.0.2.0/24") && strstr(routes, "10.0.3.0/24"), "cable out: only the second network is routed");
+        CHECK(tcp_to("10.0.3.2", port, "aus"), "cable out: TCP through the second network");
+    } else {
+        int ha = if_of_net("10.0.2.", 30, a, sizeof a, t, sizeof t);
+        CHECK(ha && strcmp(a, b), "first network: %s holds an address of 10.0.2.0/24", a);
+        CHECK(field(t, "metric", m, sizeof m) && atoi(m) > 0, "%s: metric %s", a, m);
+        readf("/proc/net/ultar_routes", routes, sizeof routes);
+        int defaults = 0;
+        for (char *q = routes; (q = strstr(q, "0.0.0.0/0 ")); q++) defaults++;
+        CHECK(strstr(routes, "10.0.2.0/24") && strstr(routes, "10.0.3.0/24") && defaults == 2, "routes: both networks, two default routes");
+        CHECK(active_of(a) + active_of(b) == 1, "exactly one interface carries the default route");
+        CHECK(tcp_to("10.0.2.2", port, "eins"), "TCP through the first network (%s)", a);
+        CHECK(tcp_to("10.0.3.2", port, "zwei"), "TCP through the second network (%s) at the same time", b);
+        if (!strcmp(phase, "beide")) {
+            /* the metric decides: a lower one on the second interface takes the default route, automatic gives it back */
+            snprintf(p, sizeof p, "/sys/class/net/%s/ultar_ipv4", b);
+            int w = !writef(p, "metric 1");
+            CHECK(w && active_of(b) && !active_of(a), "metric 1 on %s: it carries the default route", b);
+            CHECK(tcp_to("10.0.2.2", port, "drei"), "the first network is still reached directly");
+            snprintf(p, sizeof p, "/sys/class/net/%s/ultar_ipv4", a);
+            w = !writef(p, "metric 1");
+            snprintf(p, sizeof p, "/sys/class/net/%s/ultar_ipv4", b);
+            w = w && !writef(p, "metric auto");
+            CHECK(w && active_of(a) && !active_of(b), "metric 1 on %s, automatic on %s: back", a, b);
+            CHECK(writef(p, "metric viel") != 0, "a bad metric is refused");
+        }
+    }
+    printf(fails ? "NETTEST-ZWEI: %d FEHLER\n" : "NETTEST-ZWEI: ALLES OK\n", fails);
+    return fails != 0;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
+    if (argc >= 4 && !strcmp(argv[1], "zwei")) return zwei_mode(atoi(argv[2]), argv[3]);
     if (argc >= 3 && !strcmp(argv[1], "link")) return link_mode(atoi(argv[2]), argc > 3 ? argv[3] : NULL);
     if (argc < 3) {
         fprintf(stderr, "nettest <driver> <host-port> [dns-name] | nettest link <0|1> [driver]\n");
