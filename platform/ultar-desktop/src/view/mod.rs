@@ -44,6 +44,10 @@ pub enum Target {
     HelperStop,
     /// Helper sheet: open Settings › Assistant.
     HelperSettings,
+    /// Helper sheet: the tabs of the quick question.
+    HelperMode,
+    /// Helper sheet: incognito on or off.
+    HelperIncognito,
     /// Quick settings: open the helper (`qs.assistant`).
     Assistant,
     /// Bar: trash.

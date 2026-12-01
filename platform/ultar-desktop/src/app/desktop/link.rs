@@ -20,7 +20,7 @@ use ultar_ui::ui::{MAX_DOUBLE_CLICK_MS, MIN_DOUBLE_CLICK_MS};
 pub const BAR_POSITION: &str = "bar.layout";
 
 /// Settings the bar follows.
-pub const FOLLOWED: [&str; 37] = [
+pub const FOLLOWED: [&str; 38] = [
     "region.language",
     "appearance.theme",
     "appearance.theme_pack",
@@ -58,7 +58,20 @@ pub const FOLLOWED: [&str; 37] = [
     "desktop.icons.size",
     "desktop.icons.start_corner",
     "desktop.metrics.enabled",
+    "assistant.incognito",
 ];
+
+/// The setting of the theme pack in use.
+pub const THEME_PACK: &str = "appearance.theme_pack";
+
+/// The bar's place a pack's arrangement asks for (`None`: it leaves that to the setting).
+pub fn pack_bar(layout: ultar_ui::pack::Layout) -> Option<crate::model::BarPlace> {
+    use ultar_ui::pack::BarEdge;
+    layout.desktop_bar.map(|edge| match edge {
+        BarEdge::Bottom => crate::model::BarPlace::Bottom,
+        BarEdge::Top => crate::model::BarPlace::Top,
+    })
+}
 
 /// Ports and subscriptions.
 pub struct Link {
@@ -96,8 +109,12 @@ impl Link {
         }
     }
 
-    /// Where the setting puts the bar (`None`: not set, or no answer).
+    /// Where the bar goes: a theme pack in use that names the place decides (its
+    /// `[layout] desktop_bar`), else the setting (`None`: not set, or no answer).
     pub fn bar_place(&self) -> Option<crate::model::BarPlace> {
+        if let Some(place) = pack_bar(ultar_ui::pack::layout()) {
+            return Some(place);
+        }
         match self.ports.get(BAR_POSITION) {
             Ok(SettingValue::Text(word)) => crate::model::BarPlace::from_setting(&word),
             _ => None,
@@ -157,6 +174,7 @@ pub fn apply_setting(d: &mut Desktop, key: &str, value: &SettingValue) {
             };
         }
         ("notifications.do_not_disturb", SettingValue::Flag(on)) => d.values.dnd = *on,
+        ("assistant.incognito", SettingValue::Flag(on)) => d.overview.helper.incognito = *on,
         ("accessibility.high_contrast", SettingValue::Flag(on)) => d.values.high_contrast = *on,
         ("accessibility.large_text", SettingValue::Flag(on)) => d.values.large_text = *on,
         ("accessibility.reduce_motion", SettingValue::Flag(on)) => d.values.reduce_motion = *on,
@@ -281,6 +299,15 @@ mod tests {
         assert!(p.icons_start);
         // every followed key is a key of the schema's shape (area.name…)
         assert!(FOLLOWED.iter().all(|k| k.contains('.')));
+    }
+
+    #[test]
+    fn a_pack_that_names_the_bar_place_decides_it() {
+        use ultar_ui::pack::{BarEdge, Layout};
+        let mut layout = Layout::default();
+        assert_eq!(pack_bar(layout), None, "left to the setting");
+        layout.desktop_bar = Some(BarEdge::Top);
+        assert_eq!(pack_bar(layout), Some(crate::model::BarPlace::Top));
     }
 
     #[test]

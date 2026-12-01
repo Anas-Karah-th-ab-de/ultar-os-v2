@@ -216,6 +216,15 @@ Plan: Projektdokument `HELFER-AYO-PLAN.md`. Gebaut und getestet ist der Teil von
 | H1 Karten (Vertrag) | Thema `agent.card`: je Anfrage eine Karte mit Zustand Arbeitet → Braucht dich → Fertig/Angehalten |
 | H13 Inkognito | Einstellung `assistant.incognito`: nichts wird in „Was der Helfer getan hat“ geschrieben, die Karte nennt die Frage nicht, der Bildschirm wird nicht gesehen; bei jedem Start schaltet der Helfer sie wieder aus |
 
-Offen in P1: die Oberfläche – Karten in der Ecke, Randleuchten, Figur (H1), das Feld der Schnellfrage mit Super+Leertaste und
-Reitern (H2), Esc als Stopp, der Schalter für Inkognito in den Schnelleinstellungen (Super+Umschalt+P), die Tafeln dazu.
-Der Reiter „Bildschirm“ antwortet erst mit der Sicht aus P2 (H3) aus dem Bedienbaum. P2–P6 sind nicht begonnen.
+### P1, Oberfläche des Desktops (01.12.2026)
+
+| Punkt | Stand |
+|---|---|
+| H2 Schnellfrage | Das Blatt des Helfers öffnet mit Super+H und – wo Super+Leertaste nicht der Wechsel der Tastaturbelegung ist – mit Super+Leertaste. Reiter „Automatisch · Nur antworten · Erledigen“ gehen als `Ask.mode` mit |
+| Stopp | „Stopp“ und Esc rufen `agent.cancel`; das erste Esc hält nur an, das zweite schließt das Blatt |
+| H13 Inkognito | Schalter im Blatt und Super+Umschalt+P setzen `assistant.incognito`; das Blatt sagt, dass nichts gespeichert und der Bildschirm nicht gesehen wird. Die Zeile in Einstellungen › Assistent ist freigeschaltet |
+| H1 Karten | Die Hülle folgt `agent.card`. Die Karte der hier gestellten Anfrage ist das Blatt selbst; eine anderswo gestellte (Sprache, anderes Programm) wird zur Mitteilung der Hülle: „Der Helfer wartet auf dich“ bzw. die Antwort |
+
+Offen in P1: die eigene Gestalt der Karten (Ecke, Randleuchten, Figur) und ihre Tafeln; die Reiter „Bildschirm“ (wartet
+auf die Sicht aus P2/H3) und „Markierung“ (braucht die markierte Stelle der App im Vordergrund); die Handy-Hülle hat kein
+Blatt des Helfers. Am Bildschirm ungeprüft. P2–P6 sind nicht begonnen.

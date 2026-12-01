@@ -172,7 +172,7 @@ impl DesktopApp {
                 // asked in the helper's sheet: the answer goes there, and into a
                 // notification only when the sheet was closed meanwhile
                 let asked = match call {
-                    Call::AskHelper(text) => text.as_str(),
+                    Call::AskHelper(text, _) => text.as_str(),
                     _ => "",
                 };
                 let taken = d.overview.helper.answer(asked, answer.clone());
@@ -188,9 +188,9 @@ impl DesktopApp {
                 };
                 d.notes.post_said(SHELL, title, answer.text, now);
             }
-            Ok(Answer::NotDone) | Err(_) if matches!(call, Call::AskHelper(_)) => {
+            Ok(Answer::NotDone) | Err(_) if matches!(call, Call::AskHelper(..)) => {
                 let asked = match call {
-                    Call::AskHelper(text) => text.as_str(),
+                    Call::AskHelper(text, _) => text.as_str(),
                     _ => "",
                 };
                 if d.overview.helper.failed(asked) && d.open == Open::Helper {

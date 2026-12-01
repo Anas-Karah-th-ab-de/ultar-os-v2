@@ -38,6 +38,20 @@ pub(super) fn item(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind
                 None => return Outcome::default(),
             }
         }
+        (ItemKind::Text { .. }, ActionKind::Selected(i))
+            if item.key == crate::view::panel::THEME_PACK =>
+        {
+            let current = match &item.value {
+                SettingValue::Text(t) => t.clone(),
+                _ => String::new(),
+            };
+            // the order does not depend on the language the names are shown in
+            let options = crate::view::panel::pack_options(&current, "en", &ultar_ui::pack::DIRS);
+            match options.get(i) {
+                Some((id, _)) => SettingValue::Text(id.clone()),
+                None => return Outcome::default(),
+            }
+        }
         (ItemKind::Integer { .. }, ActionKind::ValueChanged(v)) => {
             SettingValue::Integer(v.round() as i64)
         }

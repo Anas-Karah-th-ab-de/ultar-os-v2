@@ -47,6 +47,7 @@ pub struct ServiceTopics {
 struct AgentTopics {
     helper: Option<TypedSubscription<ultar_bus::messages::agent::AgentState>>,
     progress: Option<TypedSubscription<ultar_bus::messages::agent::Progress>>,
+    cards: Option<TypedSubscription<ultar_bus::messages::agent::Card>>,
 }
 
 /// The calls of the person's other devices.
@@ -89,6 +90,7 @@ impl ServiceTopics {
             agent: AgentTopics {
                 helper: client.subscribe().ok(),
                 progress: client.subscribe().ok(),
+                cards: client.subscribe().ok(),
             },
             phone: CallTopics {
                 ringing: client.subscribe().ok(),
@@ -135,6 +137,11 @@ impl ServiceTopics {
         any |= drain(&self.agent.progress, |m| {
             helper.progress(m);
         });
+        let mut cards = Vec::new();
+        any |= drain(&self.agent.cards, |m| cards.push(m));
+        for card in cards {
+            crate::model::helper::show(d, card, now);
+        }
         let notes = &mut d.notes;
         any |= drain(&self.dismissed, |m| {
             notes.dismiss(m.id);

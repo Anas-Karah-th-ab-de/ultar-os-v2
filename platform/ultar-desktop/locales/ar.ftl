@@ -436,6 +436,17 @@ desk.helper.area.notifications = الإشعارات
 desk.helper.area.storage = التخزين
 desk.helper.area.devices = الأجهزة الأخرى
 desk.helper.area.power = الطاقة
+desk.helper.mode = كيف يُفهم السؤال
+desk.helper.mode.auto = تلقائي
+desk.helper.mode.general = إجابة فقط
+desk.helper.mode.screen = عن الشاشة
+desk.helper.mode.act = نفّذ
+desk.helper.mode.clip = عن النص المحدد
+desk.helper.incognito.on = التخفّي مفعّل
+desk.helper.incognito.off = التخفّي
+desk.helper.incognito.note = التخفّي: لا يُحفظ شيء من أسئلتك، والمساعد لا يرى الشاشة.
+desk.helper.needs_you = المساعد ينتظرك
+desk.helper.needs_you.body = النظام يسألك في نافذته الخاصة. لا يحدث شيء دون تأكيدك.
 
 # إشعارات خدمة الأقراص (الأقراص القابلة للإزالة، المساحة المنخفضة).
 volumed.low_space.title = مساحة التخزين على وشك الامتلاء

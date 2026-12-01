@@ -308,9 +308,11 @@ impl ServicesPort for BusPorts {
             | Call::Disconnect
             | Call::Forget(_)
             | Call::SetVpn(..) => self.network(call),
-            Call::SetMesh(_) | Call::MeshSend(..) | Call::OfferCancel(_) | Call::AskHelper(_) => {
-                self.mesh(call)
-            }
+            Call::SetMesh(_)
+            | Call::MeshSend(..)
+            | Call::OfferCancel(_)
+            | Call::AskHelper(..)
+            | Call::StopHelper => self.mesh(call),
             Call::CallAnswer(..) | Call::CallEnd(_) | Call::CallMute(_) => self.calls(call),
         }
     }

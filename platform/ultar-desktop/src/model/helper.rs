@@ -2,8 +2,11 @@
 //! each step the helper took for it as it happens, and what it answered. Kept while the
 //! shell runs; the lasting list is the helper's own (Settings › Assistant).
 
-use ultar_bus::messages::agent::{Answer, Brain, Progress, Step};
+use ultar_bus::messages::agent::{Answer, AskMode, Brain, Card, CardState, Progress, Step};
 use ultar_bus::Text;
+
+/// The shell as the sender of its own notifications.
+const SHELL: &str = "org.ultar.shell";
 
 /// Most requests kept.
 pub const MAX_TURNS: usize = 20;
@@ -34,6 +37,27 @@ pub struct Helper {
     pub query: String,
     /// Where the helper thinks right now (`agent.state`; `None`: no helper).
     pub brain: Option<Brain>,
+    /// The tab of the quick question (how the next request is meant).
+    pub mode: AskMode,
+    /// Incognito (`assistant.incognito`): nothing of the requests is kept.
+    pub incognito: bool,
+    /// The card of the request asked here (`agent.card`), while it runs.
+    pub own: Option<u64>,
+}
+
+/// The tabs of the quick question, in the order shown. "On the screen" and "the marked
+/// passage" follow with the helper's sight (plan P2).
+pub const MODES: [AskMode; 3] = [AskMode::Auto, AskMode::General, AskMode::Act];
+
+/// What a card of a request that was not asked here means for this shell.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CardNote {
+    /// Nothing to show.
+    Quiet,
+    /// The system asks the person now (a request by voice or from another place).
+    NeedsYou,
+    /// It was answered with this.
+    Said(Text),
 }
 
 impl Helper {
@@ -101,6 +125,32 @@ impl Helper {
         true
     }
 
+    /// The tab `index` of [`MODES`]; `false` when it is the one in use or none.
+    pub fn choose(&mut self, index: usize) -> bool {
+        match MODES.get(index) {
+            Some(mode) if *mode != self.mode => {
+                self.mode = *mode;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// A card of the helper: the one of the request asked here is only followed, another
+    /// one (asked by voice or elsewhere) says what the shell shows for it.
+    pub fn card(&mut self, card: Card) -> CardNote {
+        let ended = matches!(card.state, CardState::Done | CardState::Stopped);
+        if self.own == Some(card.id) || (self.own.is_none() && self.busy()) {
+            self.own = (!ended).then_some(card.id);
+            return CardNote::Quiet;
+        }
+        match card.state {
+            CardState::NeedsYou => CardNote::NeedsYou,
+            CardState::Done => CardNote::Said(card.text),
+            CardState::Working | CardState::Stopped => CardNote::Quiet,
+        }
+    }
+
     /// The person stops waiting: what was done stays done and stays listed.
     pub fn stop(&mut self) -> bool {
         let Some(turn) = self.turns.last_mut().filter(|t| t.said.is_none()) else {
@@ -109,6 +159,17 @@ impl Helper {
         turn.waiting = None;
         turn.said = Some(Text::key("desk.helper.stopped"));
         true
+    }
+}
+
+/// A card of the helper reached this shell: one of a request asked elsewhere (by voice, from
+/// another program) becomes a notification of the shell – the person sees that the system
+/// asks, or what was answered.
+pub fn show(d: &mut crate::model::Desktop, card: Card, now: u64) {
+    match d.overview.helper.card(card) {
+        CardNote::Quiet => {}
+        CardNote::NeedsYou => d.notes.post_notice(SHELL, "desk.helper.needs_you", now),
+        CardNote::Said(text) => d.notes.post_said(SHELL, "desk.helper.title", text, now),
     }
 }
 

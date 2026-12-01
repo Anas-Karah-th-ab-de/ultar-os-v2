@@ -57,8 +57,16 @@ impl BusPorts {
                 let done = self.mesh_ask(&cancel)?.ok;
                 Ok(if done { Answer::Done } else { Answer::NotDone })
             }
-            Call::AskHelper(text) => {
-                let ask = ultar_bus::messages::agent::Ask::new(text.clone());
+            Call::StopHelper => {
+                let stop = ultar_bus::messages::agent::Cancel {};
+                let reply = self.client().call(&stop, crate::ports::bus::CALL_TIMEOUT);
+                reply
+                    .map(|_| Answer::Done)
+                    .map_err(|_| PortError::Unavailable)
+            }
+            Call::AskHelper(text, mode) => {
+                let mut ask = ultar_bus::messages::agent::Ask::new(text.clone());
+                ask.mode = *mode;
                 let reply = self.client().call(&ask, HELPER_TIMEOUT);
                 reply
                     .map(Answer::Helper)

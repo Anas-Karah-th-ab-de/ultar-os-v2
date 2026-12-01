@@ -88,8 +88,10 @@ pub enum Call {
     MeshSend(Option<String>, Option<(String, String)>),
     /// `mesh.offer_cancel`: the sender takes a waiting offer back (board MeshStates).
     OfferCancel(u64),
-    /// `agent.ask`: the helper does or answers this.
-    AskHelper(String),
+    /// `agent.ask`: the helper does or answers this, meant as the tab says.
+    AskHelper(String, ultar_bus::messages::agent::AskMode),
+    /// `agent.cancel`: the helper stops what it is doing (Esc, "Stop").
+    StopHelper,
     /// `mesh.call_answer {id, accept}`: answer or decline a call another device offers.
     CallAnswer(u64, bool),
     /// `mesh.call_end {id}`: hang up the call that is led here.
@@ -108,7 +110,7 @@ impl Call {
                 | Call::Join(..)
                 | Call::SetVpn(..)
                 | Call::MeshSend(..)
-                | Call::AskHelper(_)
+                | Call::AskHelper(..)
         )
     }
 }

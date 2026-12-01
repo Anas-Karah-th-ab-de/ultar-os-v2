@@ -436,6 +436,17 @@ desk.helper.area.notifications = Benachrichtigungen
 desk.helper.area.storage = Speicher
 desk.helper.area.devices = Andere Geräte
 desk.helper.area.power = Energie
+desk.helper.mode = Wie die Frage gemeint ist
+desk.helper.mode.auto = Automatisch
+desk.helper.mode.general = Nur antworten
+desk.helper.mode.screen = Zum Bildschirm
+desk.helper.mode.act = Erledigen
+desk.helper.mode.clip = Zur Markierung
+desk.helper.incognito.on = Inkognito ist an
+desk.helper.incognito.off = Inkognito
+desk.helper.incognito.note = Inkognito: Von deinen Fragen bleibt nichts gespeichert, und der Helfer sieht den Bildschirm nicht.
+desk.helper.needs_you = Der Helfer wartet auf dich
+desk.helper.needs_you.body = Das System fragt dich in seinem eigenen Fenster. Ohne deine Bestätigung geschieht nichts.
 
 # Die Benachrichtigungen des Volumedienstes (Wechseldatenträger, wenig Speicher).
 volumed.low_space.title = Speicher fast voll

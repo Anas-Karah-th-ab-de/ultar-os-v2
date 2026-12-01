@@ -60,6 +60,11 @@ pub const WIRED: &[(&str, &str)] = &[
         "appearance.font_size",
         "shell + lock + dialogs + launcher + settings",
     ),
+    // The colours and the arrangement of an installed theme pack: the shell and the small
+    // system programs follow at once, the launcher hands the pack to every app it starts.
+    ("appearance.theme_pack", "shell + dialogs + launcher"),
+    // Incognito of the helper: nothing of the requests is kept, the screen is not seen.
+    ("assistant.incognito", "ultar-agentd + shell"),
     // The input languages of the sign-in and the bar (the compositor's layouts).
     ("region.keyboard.layouts", "shell + lock"),
     ("region.keyboard.active", "shell + lock"),

@@ -436,6 +436,17 @@ desk.helper.area.notifications = Notifications
 desk.helper.area.storage = Storage
 desk.helper.area.devices = Other devices
 desk.helper.area.power = Power
+desk.helper.mode = How the question is meant
+desk.helper.mode.auto = Automatic
+desk.helper.mode.general = Answer only
+desk.helper.mode.screen = About the screen
+desk.helper.mode.act = Do it
+desk.helper.mode.clip = About the selection
+desk.helper.incognito.on = Incognito is on
+desk.helper.incognito.off = Incognito
+desk.helper.incognito.note = Incognito: nothing of your questions is kept, and the helper does not see the screen.
+desk.helper.needs_you = The helper is waiting for you
+desk.helper.needs_you.body = The system asks you in its own window. Nothing happens without your confirmation.
 
 # The volume service's notifications (removable drives, low space).
 volumed.low_space.title = Storage is almost full

@@ -44,7 +44,7 @@ fn a_pack_changes_only_what_it_names() {
     assert_eq!(
         p.layout,
         Layout {
-            desktop_bar: BarEdge::Top,
+            desktop_bar: Some(BarEdge::Top),
             mobile_nav: MobileNav::Gestures,
             density: Density::Compact
         }

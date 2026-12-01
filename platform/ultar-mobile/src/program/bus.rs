@@ -32,6 +32,8 @@ const NIGHT: &str = "display.night_light.enabled";
 const LOCATION: &str = "privacy.location";
 const POWER_MODE: &str = "power.mode";
 const ZONE: &str = "datetime.timezone.name";
+/// The theme pack in use (colours; docs/integration/themen.md).
+const THEME_PACK: &str = "appearance.theme_pack";
 
 /// The topics the shell follows.
 struct Topics {
@@ -119,6 +121,9 @@ impl Link {
         }
         if let Some(settings::SettingValue::Text(zone)) = self.get(ZONE) {
             self.zone = zone;
+        }
+        if let Some(settings::SettingValue::Text(pack)) = self.get(THEME_PACK) {
+            ultar_ui::pack::switch_to(pack.trim(), &ultar_ui::pack::DIRS);
         }
         if let Ok(d) = self.client.call(&modem::ModemSetData { on: None }, CALL) {
             m.quick.set(Toggle::MobileData, d.on);
@@ -257,6 +262,10 @@ impl Link {
                 (LOCATION, settings::SettingValue::Flag(on)) => m.quick.set(Toggle::Location, *on),
                 (POWER_MODE, settings::SettingValue::Text(v)) => {
                     m.quick.set(Toggle::Saver, v == "saver");
+                }
+                // the colours of another pack: everything is drawn again
+                (THEME_PACK, settings::SettingValue::Text(v)) => {
+                    ultar_ui::pack::switch_to(v.trim(), &ultar_ui::pack::DIRS);
                 }
                 (k, settings::SettingValue::Integer(v))
                     if Some(k) == self.brightness.as_deref() =>

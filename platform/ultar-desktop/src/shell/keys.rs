@@ -20,6 +20,7 @@ mod code {
     pub const E: u16 = 18;
     pub const M: u16 = 50;
     pub const H: u16 = 35;
+    pub const SPACE: u16 = 57;
     pub const ONE: u16 = 2;
     pub const NINE: u16 = 10;
 }
@@ -28,12 +29,15 @@ pub(super) fn on_shell_key(s: &mut Shell, key: u16, shift: bool) -> Outcome {
     match key {
         code::SUPER_L | code::SUPER_R => s.toggle(Open::Overview),
         code::A => s.toggle(Open::Apps(None)),
+        // Incognito of the helper: Super+Shift+P.
+        code::P if shift => super::helper::incognito(s),
         code::P => step_projection(s),
         code::I => launch(s, SETTINGS, Opening::start()),
         code::E => launch(s, FILES, Opening::start()),
         // Board MeshSend: Super+Shift+M.
         code::M if shift => super::handoff::send(s, None),
-        code::H => super::helper::toggle(s),
+        // The quick question: Super+H, and Super+Space where that is not the layout switch.
+        code::H | code::SPACE => super::helper::toggle(s),
         n @ code::ONE..=code::NINE => {
             let index = usize::from(n - code::ONE);
             match s.d.bar_apps().get(index) {
@@ -70,6 +74,7 @@ pub(super) fn on_popup_key(s: &mut Shell, key: &Key) -> Outcome {
     match (s.d.open, key) {
         // Esc in the join dialog: back to the networks.
         (Open::Quick(crate::model::QuickPage::WifiJoin), Key::Escape) => super::network::cancel(s),
+        (Open::Helper, Key::Escape) => super::helper::escape(s),
         (_, Key::Escape) => s.close(),
         (Open::Projection(_), Key::Enter) => confirm_projection(s),
         _ => Outcome::none(),

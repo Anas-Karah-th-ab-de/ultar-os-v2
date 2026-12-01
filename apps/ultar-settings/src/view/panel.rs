@@ -144,6 +144,26 @@ pub fn default_options(
     options
 }
 
+/// The setting of the theme pack in use.
+pub const THEME_PACK: &str = "appearance.theme_pack";
+/// The system's own look.
+pub const SYSTEM_PACK: &str = "ultar";
+
+/// The theme packs to choose from as (id, name in `lang`): the system's own look first, then
+/// every good pack installed below `dirs`; the one in use stays listed even when its pack is gone.
+pub fn pack_options(current: &str, lang: &str, dirs: &[&str]) -> Vec<(String, String)> {
+    let mut options = vec![(SYSTEM_PACK.to_owned(), "Ultar".to_owned())];
+    for pack in ultar_ui::pack::installed(dirs) {
+        if pack.id != SYSTEM_PACK {
+            options.push((pack.id.clone(), pack.name(lang).to_owned()));
+        }
+    }
+    if !current.is_empty() && !options.iter().any(|(id, _)| id == current) {
+        options.push((current.to_owned(), current.to_owned()));
+    }
+    options
+}
+
 /// What a generic slider writes after its value: `%` for the percentages, nothing for other
 /// numbers (the row's description names their unit).
 pub fn slider_unit(key: &str) -> &'static str {
@@ -156,6 +176,25 @@ pub fn slider_unit(key: &str) -> &'static str {
     } else {
         ""
     }
+}
+
+/// A theme pack is chosen from the installed ones, by its name.
+fn pack_select(
+    cx: &mut Cx<'_>,
+    row: NodeId,
+    index: usize,
+    item: &ItemInfo,
+) -> Result<NodeId, UiError> {
+    let current = match &item.value {
+        SettingValue::Text(t) => t.as_str(),
+        _ => "",
+    };
+    let options = pack_options(current, cx.tr.lang().code(), &ultar_ui::pack::DIRS);
+    let selected = options.iter().position(|(id, _)| id == current);
+    let labels = options.iter().map(|(_, name)| Label::data(name)).collect();
+    let name = label(&item.label, cx.tr);
+    let select = Select::new(name, labels).selected(selected.unwrap_or(0));
+    cx.act(row, select, Act::PanelItem(index))
 }
 
 /// The control at the end of a generic row (`None`: a value shown as text).
@@ -180,6 +219,9 @@ fn control(
         let labels = options.iter().map(|o| Label::data(o)).collect();
         let select = Select::new(name, labels).selected(selected);
         return Ok(Some(cx.act(row, select, act)?));
+    }
+    if item.key == THEME_PACK {
+        return Ok(Some(pack_select(cx, row, index, item)?));
     }
     let id = match control_of(item) {
         Control::Switch(on) => cx.act(row, Switch::new(name, on), act)?,
@@ -265,4 +307,21 @@ pub fn night_light(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     cx.act_sized(r, warm, sizing, Act::NightWarmth)?;
     muted(cx.ui, content, k("app.settings.night.note"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod pack_tests {
+    use super::*;
+
+    #[test]
+    fn the_system_look_comes_first_and_a_missing_pack_in_use_stays_listed() {
+        let none: [&str; 0] = [];
+        assert_eq!(
+            pack_options("ultar", "de", &none),
+            [("ultar".to_owned(), "Ultar".to_owned())]
+        );
+        let gone = pack_options("sand", "de", &none);
+        assert_eq!(gone.len(), 2);
+        assert_eq!(gone[1].0, "sand");
+    }
 }

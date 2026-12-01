@@ -298,9 +298,13 @@ impl DesktopApp {
         }) {
             self.apply_keyboard()?;
         }
-        if keys.iter().any(|k| k == link::BAR_POSITION) && !self.bar_fixed {
+        if keys
+            .iter()
+            .any(|k| k == link::BAR_POSITION || k == link::THEME_PACK)
+            && !self.bar_fixed
+        {
             let place = self.link.as_ref().and_then(Link::bar_place);
-            if let Some(place) = place {
+            if let Some(place) = place.filter(|p| *p != self.shell.shape.bar) {
                 return self.reshape(Shape { bar: place });
             }
         }

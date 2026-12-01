@@ -45,13 +45,29 @@ Der Store muss nur diesen Ordner anlegen und die Einstellung setzen – kein Neu
 * Die Desktop-Hülle, Systemdialoge und die Bildschirmtastatur folgen der Einstellung sofort.
 * Im Toolkit holt genau eine Stelle die Palette (`ultar_ui::pack::palette`); Apps nennen weiter nur Rollen.
 
+## Anordnung (`[layout]`)
+
+* `desktop_bar = "top" | "bottom"`: Nennt das Paket in Gebrauch den Platz der Leiste, entscheidet es – vor der
+  Einstellung `bar.layout`. Lässt es den Schlüssel weg, gilt die Einstellung. Der Desktop baut seine Leisten beim
+  Wechsel des Pakets sofort um (`Link::bar_place`, `pack_bar`). Die Startoption `--bar` bleibt darüber.
+* `mobile_nav`, `density`: werden gelesen und geprüft, aber noch nicht angewandt (siehe Offen).
+
+## Auswahl
+
+Einstellungen › Darstellung › „Themenpaket“ ist eine Auswahlliste: zuerst „Ultar“ (Aussehen des Systems), dann jedes
+gültige installierte Paket mit seinem Namen in der Sprache des Geräts (`pack_options`). Ein Paket, das der Store unter
+`/data/ultar/themes/<id>/` ablegt, erscheint dort ohne weiteres Zutun.
+
 ## Offen
 
-* **Anordnung (`[layout]`)**: wird gelesen, geprüft und über `ultar_ui::pack::layout()` angeboten, aber von den Hüllen noch
-  nicht angewandt. Die Leiste des Desktops hat dafür schon die Einstellung `bar.layout` (unten / oben mit Dock); der
-  Schritt „Paket anwenden“ soll sie setzen. Handy-Steuerung und Dichte brauchen die Stellen in der Handy-Hülle und im Toolkit.
+* **Handy-Steuerung (`mobile_nav`)**: Die Handy-Hülle kennt nur die drei Tasten; Wischgesten gibt es im Compositor noch
+  nicht – „gestures“ würde die Tasten ohne Ersatz entfernen und bleibt deshalb ohne Wirkung.
+* **Dichte (`density`)**: braucht eine Stelle im Toolkit (Zeilenhöhen/Abstände aus einer Quelle); noch ohne Wirkung.
 * **Eckenradien, Schriften, Hintergrundbild, Symbole** im Paket: noch nicht im Format.
-* **Einstellungen › Darstellung**: Liste der installierten Pakete mit Vorschau (`ultar_ui::pack::installed`) und der
-  Store-Eintrag „Themen“ (Paketart, Signatur wie bei Apps) fehlen.
-* Handy-Hülle und Sperrbildschirm folgen der Einstellung noch nicht live.
+* **Store-Eintrag „Themen“** (Paketart im Katalog, Signatur wie bei Apps, Installation nach `/data/ultar/themes`) und
+  eine Vorschau in den Einstellungen fehlen.
+* Die Handy-Hülle folgt dem Paket (Farben) sofort, dem Wechsel hell/dunkel aber weiterhin nur beim Start; der
+  Sperrbildschirm folgt dem Paket noch nicht.
+* Ob eine App in ihrer Zelle die Paketdatei lesen darf (`ULTAR_THEME_PACK` zeigt nach `/data/ultar/themes` bzw.
+  `/usr/share/ultar/themes`), ist nur am Gerät prüfbar.
 * Auf keinem Bildschirm geprüft (nur Tests).

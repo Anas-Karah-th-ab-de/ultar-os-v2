@@ -3,7 +3,7 @@
 use super::{Node, NodeId, PaintStep, Ui};
 use crate::geom::Size;
 use crate::layout::{distribute, Axis, CrossAlign, Flex, Length, LogicalRect, Slot};
-use crate::widgets::{EmptyState, InfoBar, ListItem, MeasureCx, Row, Widget};
+use crate::widgets::{EmptyState, InfoBar, ListItem, MeasureCx, Widget};
 
 #[path = "stack.rs"]
 mod stack;

@@ -176,6 +176,8 @@ fn overview_and_apps(s: &mut Shell, target: &Target, kind: &ActionKind) -> Outco
         (Target::HelperSend, ActionKind::Activated) => super::helper::send(s),
         (Target::HelperStop, ActionKind::Activated) => super::helper::stop(s),
         (Target::HelperSettings, ActionKind::Activated) => super::helper::settings(s),
+        (Target::HelperMode, ActionKind::Selected(i)) => super::helper::mode(s, *i),
+        (Target::HelperIncognito, ActionKind::Activated) => super::helper::incognito(s),
         (Target::Assistant, ActionKind::Activated) => super::helper::toggle(s),
         _ => Outcome::none(),
     }

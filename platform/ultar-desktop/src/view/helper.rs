@@ -6,9 +6,9 @@
 use super::calendar::label_of;
 use super::geometry::{self, Placement};
 use super::{Look, Target, View};
-use crate::model::helper::{Helper, Turn};
+use crate::model::helper::{Helper, Turn, MODES};
 use crate::model::Desktop;
-use ultar_bus::messages::agent::{Area, Brain, Step, StepOutcome};
+use ultar_bus::messages::agent::{Area, AskMode, Brain, Step, StepOutcome};
 use ultar_i18n::Translator;
 use ultar_ui::geom::Size;
 use ultar_ui::icon::IconId;
@@ -18,7 +18,7 @@ use ultar_ui::text::Weight;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Badge, Button, ButtonVariant, Icon, IconButton, InfoBar, Label, SearchField, Text, Tone,
+    Badge, Button, ButtonVariant, Icon, IconButton, InfoBar, Label, SearchField, Tabs, Text, Tone,
 };
 
 /// Sheet width (`g(128)`).
@@ -79,9 +79,40 @@ fn head(view: &mut View, card: NodeId, helper: &Helper) -> Result<(), UiError> {
         let (key, tone) = brain(now);
         view.ui.add(row, Badge::new(Label::key(key)).tone(tone))?;
     }
+    let hide = if helper.incognito {
+        "desk.helper.incognito.on"
+    } else {
+        "desk.helper.incognito.off"
+    };
+    let hide = view.ui.add(row, Button::new(Label::key(hide)))?;
+    view.mark(hide, Target::HelperIncognito);
     let gear = IconButton::new(IconId::Gear, Label::key("desk.helper.reach"));
     let gear = view.ui.add(row, gear)?;
     view.mark(gear, Target::HelperSettings);
+    Ok(())
+}
+
+/// Name of a tab of the quick question.
+pub fn mode_key(mode: AskMode) -> &'static str {
+    match mode {
+        AskMode::Auto => "desk.helper.mode.auto",
+        AskMode::General => "desk.helper.mode.general",
+        AskMode::Screen => "desk.helper.mode.screen",
+        AskMode::Act => "desk.helper.mode.act",
+        AskMode::Clip => "desk.helper.mode.clip",
+    }
+}
+
+fn modes(view: &mut View, card: NodeId, helper: &Helper) -> Result<(), UiError> {
+    let labels = MODES.iter().map(|m| Label::key(mode_key(*m))).collect();
+    let mut tabs = Tabs::new(Label::key("desk.helper.mode"), labels).pills();
+    tabs.selected = MODES.iter().position(|m| *m == helper.mode).unwrap_or(0);
+    let tabs = view.ui.add(card, tabs)?;
+    view.mark(tabs, Target::HelperMode);
+    if helper.incognito {
+        let note = InfoBar::new(Tone::Neutral, Label::key("desk.helper.incognito.note"));
+        view.ui.add(card, note)?;
+    }
     Ok(())
 }
 
@@ -153,6 +184,7 @@ pub fn build(
         for t in &helper.turns[from..] {
             turn(view, card, t, tr)?;
         }
+        modes(view, card, helper)?;
         let row = Flex::row().cross(CrossAlign::Center).gap(Space::S8);
         let row = view.ui.add(card, row)?;
         let field = SearchField::new(Label::key("desk.helper.field"))

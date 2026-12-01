@@ -69,8 +69,8 @@ pub enum Density {
 /// The arrangement a pack asks the shells for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Layout {
-    /// Bar of the desktop.
-    pub desktop_bar: BarEdge,
+    /// Bar of the desktop (`None`: the pack leaves it to the setting `bar.layout`).
+    pub desktop_bar: Option<BarEdge>,
     /// Steering of the phone.
     pub mobile_nav: MobileNav,
     /// Spacing.
@@ -244,11 +244,11 @@ impl ThemePack {
                 into[role as usize] = colour;
             }
             ("layout", "desktop_bar") => {
-                self.layout.desktop_bar = choice(
+                self.layout.desktop_bar = Some(choice(
                     key,
                     value,
                     &[("bottom", BarEdge::Bottom), ("top", BarEdge::Top)],
-                )?
+                )?)
             }
             ("layout", "mobile_nav") => {
                 self.layout.mobile_nav = choice(
@@ -370,6 +370,18 @@ pub fn find(id: &str, dirs: &[&str]) -> Option<std::path::PathBuf> {
     dirs.iter()
         .map(|d| std::path::Path::new(d).join(id).join("theme.toml"))
         .find(|p| p.is_file())
+}
+
+/// Switches this program to the installed pack `id` (`ultar`, an unknown or a refused pack:
+/// the system's own look); `true` when the pack in use changed.
+pub fn switch_to(id: &str, dirs: &[&str]) -> bool {
+    let before = active().map(|p| p.id.clone());
+    let pack = find(id, dirs).and_then(|f| ThemePack::load(&f).ok());
+    let after = pack.as_ref().map(|p| p.id.clone());
+    if before != after {
+        activate(pack);
+    }
+    before != after
 }
 
 /// Every good pack installed below `dirs` (a pack of the same id in an earlier directory wins).

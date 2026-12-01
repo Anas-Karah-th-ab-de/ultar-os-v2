@@ -21,14 +21,7 @@ pub const KEYS: [&str; 5] = [
 /// Switches this program to the theme pack `id` (`ultar`, an unknown or a refused pack: the
 /// system's own look); `true` when the pack in use changed.
 pub fn use_pack(id: &str, dirs: &[&str]) -> bool {
-    let before = ultar_ui::pack::active().map(|p| p.id.clone());
-    let pack =
-        ultar_ui::pack::find(id, dirs).and_then(|f| ultar_ui::pack::ThemePack::load(&f).ok());
-    let after = pack.as_ref().map(|p| p.id.clone());
-    if before != after {
-        ultar_ui::pack::activate(pack);
-    }
-    before != after
+    ultar_ui::pack::switch_to(id, dirs)
 }
 
 /// How long one read at start may take.
