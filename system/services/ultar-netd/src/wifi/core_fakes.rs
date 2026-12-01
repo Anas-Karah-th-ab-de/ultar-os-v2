@@ -69,6 +69,8 @@ pub struct Air {
     pub done: bool,
     /// The driver can send authentication frames (WPA3 possible).
     pub sae: bool,
+    /// The access point does not answer authentication frames.
+    pub sae_silent: bool,
     /// The access point's side of a running SAE exchange and its confirm.
     pub sae_ap: Option<(Sae, Vec<u8>)>,
 }
@@ -310,7 +312,9 @@ impl WifiDriver for FakeAir {
         if !air.sae {
             return Err(NetError::Unavailable);
         }
-        air.sae_answer(to.bssid, data);
+        if !air.sae_silent {
+            air.sae_answer(to.bssid, data);
+        }
         Ok(())
     }
     fn associate(&mut self, _: u32, p: &ConnectParams) -> Result<(), NetError> {

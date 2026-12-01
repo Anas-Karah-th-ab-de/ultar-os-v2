@@ -19,6 +19,8 @@ const AUTH_WAIT_MS: u64 = 400;
 const ASSOC_WAIT_MS: u64 = 500;
 /// Zusätzliche Assoziationsversuche nach „später erneut“.
 const COMEBACKS: usize = 3;
+/// Frist für die Antwort auf die eigene SA Query.
+const SA_QUERY_MS: u64 = 1000;
 /// Status „Assoziation vorläufig abgelehnt, später erneut“.
 const STATUS_TRY_LATER: u16 = 30;
 /// Längste Wartezeit vor dem nächsten Assoziationsversuch.
@@ -57,8 +59,10 @@ impl Wlan {
         let bss = self.scan.iter().find(|b| b.bssid == bssid).cloned().ok_or("network not in the scan results")?;
         let s = format!("connect {} channel {} ssid {:?}", super::iwl_boot::fmt_mac(&bssid), bss.channel, core::str::from_utf8(bss.ssid()).unwrap_or("?"));
         self.note(&s);
-        self.send(cmd::PHY_CONTEXT, &cmd::phy_context(cmd::ADD, bss.channel, Band::of_channel(bss.channel)))?;
-        self.ap = Some(Ap::new(&bss));
+        let ht = super::iwl_ht::offered(&bss);
+        let phy = ht.map_or((0, 0), |h| (h.width() as u8, h.ctrl_pos()));
+        self.send(cmd::PHY_CONTEXT, &cmd::phy_context(cmd::ADD, bss.channel, Band::of_channel(bss.channel), phy.0, phy.1))?;
+        self.ap = Some(Ap { radio: super::iwl_dev::Radio { ht, phy }, ..Ap::new(&bss) });
         let r = self.prepare(&bss);
         self.or_teardown(r)
     }
@@ -108,7 +112,7 @@ impl Wlan {
     /// Nach der Authentisierung durch `netd`: assoziieren. `mfp`: Verwaltungsrahmen werden geschützt.
     pub(super) fn associate_after_auth(&mut self, bssid: Mac, ssid: &[u8], rsn: Option<&[u8]>, mfp: bool) -> Result<(), String> {
         match self.ap.as_mut().filter(|a| a.bssid == bssid && a.external_auth) {
-            Some(a) => a.pmf = mfp,
+            Some(a) => a.mfp.on = mfp,
             None => return Err(String::from("not authenticated with this access point")),
         }
         let r = self.finish(ssid, rsn);
@@ -121,7 +125,7 @@ impl Wlan {
             return;
         }
         let Some(ap) = self.ap.as_ref() else { return };
-        let (bssid, pmf_on, associated) = (ap.bssid, ap.pmf && ap.authorized, ap.associated);
+        let (bssid, pmf_on, associated, ap_pmf) = (ap.bssid, ap.mfp.on && ap.authorized, ap.associated, ap.mfp.on);
         let st = m.frame_control() & 0x00fc;
         if st == frame::FC_AUTH && ap.external_auth && !ap.authorized {
             self.events.push_back(Event::AuthFrame { frame: m.to_vec() });
@@ -132,6 +136,13 @@ impl Wlan {
             if let Some(id) = frame::sa_query_request(m.body).filter(|_| pmf_on && m.decrypted) {
                 let seq = self.next_seq();
                 let _ = self.tx_mgmt(&frame::sa_query_response(bssid, self.mac, seq, id));
+            } else if let Some(id) = frame::sa_query_answer(m.body).filter(|_| pmf_on && m.decrypted) {
+                // der Zugangspunkt kennt die Verbindung noch: die ungeschützte Abmeldung war gefälscht
+                if let Some(a) = self.ap.as_mut().filter(|a| a.mfp.sa_query.is_some_and(|q| q.0 == id)) {
+                    a.mfp.sa_query = None;
+                }
+            } else if !ap_pmf || m.decrypted {
+                self.decline_block_ack(bssid, m.body, ap_pmf);
             }
             return;
         }
@@ -146,6 +157,9 @@ impl Wlan {
                 self.teardown();
                 self.events.push_back(Event::Disconnected { reason, by_ap: true });
             }
+            // ungeschützt trotz Schutz: nachfragen statt glauben (SA Query); bleibt die Antwort aus,
+            // hat der Zugangspunkt die Verbindung wirklich verloren (etwa nach seinem Neustart)
+            Some(Mgmt::Leave { from, .. }) if from == bssid => self.sa_query_start(bssid),
             Some(Mgmt::Leave { .. }) | None => {}
             Some(g) => self.mgmt_in.push_back(g),
         }
@@ -168,7 +182,7 @@ impl Wlan {
         if let Some(a) = self.ap.as_mut() {
             a.link = Some(l);
         }
-        self.send(cmd::STA_CONFIG, &cmd::sta_config(bss.bssid, true))?;
+        self.send(cmd::STA_CONFIG, &cmd::sta_config(bss.bssid, true, None))?;
         self.send(cmd::TLC_CONFIG, &cmd::tlc_config_legacy(cmd::legacy_rates(Band::of_channel(bss.channel))))?;
         self.send(cmd::SESSION_PROTECTION, &cmd::session_protection(cmd::ADD, SESSION_TU))?;
         if let Some(a) = self.ap.as_mut() {
@@ -203,7 +217,8 @@ impl Wlan {
     /// Assoziation, bis zu drei Versuche: die Kennung und die Elemente der Antwort.
     fn associate(&mut self, bss: &Bss, ssid: &[u8], rsn: Option<&[u8]>) -> Result<(u16, Vec<u8>), String> {
         let wmm = frame::wmm_parameters(&bss.ies).is_some();
-        let p = AssocParams { ssid, channel: bss.channel, rsn, wmm, short_slot: bss.capability & 0x0400 != 0 };
+        let caps = self.ap.as_ref().and_then(|a| a.radio.ht).map(|h| ultar_iwl::ht::capabilities(h.width() == ultar_iwl::ht::Width::W40));
+        let p = AssocParams { ssid, channel: bss.channel, rsn, wmm, short_slot: bss.capability & 0x0400 != 0, ht: caps.as_deref() };
         let bssid = bss.bssid;
         for _ in 0..TRIES + COMEBACKS {
             let seq = self.next_seq();
@@ -229,7 +244,10 @@ impl Wlan {
             | cmd::link_modify::BEACON_TIMING
             | cmd::link_modify::BSS_COLOR_DISABLE;
         l.short_slot = Band::of_channel(bss.channel) == Band::B5 || bss.capability & 0x0400 != 0;
-        l.qos_flags = edca.is_some() as u32;
+        // 802.11n: Station und Ratensteuerung zuerst (wie Linux), dann der Link mit dem Schutz des Netzes
+        let ht = self.ht_associated(ies)?;
+        l.protection = ht.map_or(0, |h| h.link_protection());
+        l.qos_flags = edca.is_some() as u32 | if ht.is_some() { 2 } else { 0 };
         l.ac = edca.unwrap_or([Ac::DEFAULT; 4]);
         l.dtim_interval = bss.beacon_interval as u32 * bss.dtim_period() as u32;
         l.flags = cmd::LINK_FLAG_BSS_COLOR_DIS;
@@ -239,6 +257,30 @@ impl Wlan {
             a.link = Some(l);
         }
         self.send(cmd::MCAST_FILTER, &cmd::mcast_pass_all(bss.bssid)).map(|_| ())
+    }
+
+    /// Den Zugangspunkt geschützt fragen, ob die Verbindung noch besteht (höchstens eine Frage zugleich).
+    fn sa_query_start(&mut self, bssid: Mac) {
+        if self.ap.as_ref().is_none_or(|a| a.mfp.sa_query.is_some()) {
+            return;
+        }
+        let seq = self.next_seq();
+        let id = seq.to_le_bytes();
+        if self.tx_mgmt(&frame::sa_query_ask(bssid, self.mac, seq, id)).is_ok() {
+            if let Some(a) = self.ap.as_mut() {
+                a.mfp.sa_query = Some((id, crate::arch::uptime_ms() + SA_QUERY_MS));
+            }
+        }
+    }
+
+    /// Blieb die Antwort auf die eigene SA Query aus, ist die Verbindung zu Ende.
+    pub(super) fn sa_query_tick(&mut self) {
+        let due = self.ap.as_ref().and_then(|a| a.mfp.sa_query).is_some_and(|q| crate::arch::uptime_ms() >= q.1);
+        if due {
+            self.note("access point no longer knows this station");
+            self.teardown();
+            self.events.push_back(Event::Disconnected { reason: 6, by_ap: true });
+        }
     }
 
     /// Eine Zeit lang nur empfangen.
@@ -265,8 +307,8 @@ impl Wlan {
 
     /// Den Port öffnen: Datenverkehr frei (bei WPA nach dem Handschlag).
     pub(super) fn authorize(&mut self) -> Result<(), String> {
-        let (bssid, pmf) = self.ap.as_ref().map(|a| (a.bssid, a.pmf)).ok_or("not connected")?;
-        self.send(cmd::STA_CONFIG, &cmd::sta_config(bssid, pmf))?;
+        let (bssid, pmf, ht) = self.ap.as_ref().map(|a| (a.bssid, a.mfp.on, a.radio.ht)).ok_or("not connected")?;
+        self.send(cmd::STA_CONFIG, &cmd::sta_config(bssid, pmf, ht.as_ref()))?;
         self.end_session()?;
         if let Some(a) = self.ap.as_mut() {
             a.authorized = true;
@@ -280,12 +322,26 @@ impl Wlan {
     /// den Integritäts-Gruppenschlüssel der geschützten Verwaltungsrahmen (Index 4/5).
     pub(super) fn install_key(&mut self, group: bool, idx: u8, key: &[u8], rsc: u64) -> Result<(), String> {
         let k: &[u8; 16] = key.try_into().map_err(|_| String::from("only 128-bit keys"))?;
-        let pmf = self.ap.as_ref().map(|a| a.pmf).ok_or("not connected")?;
+        let pmf = self.ap.as_ref().map(|a| a.mfp.on).ok_or("not connected")?;
         let (id, kind, name) = match (group, idx) {
             (false, _) => (0, KeyKind::Pairwise { mfp: pmf }, "pairwise"),
             (true, 4 | 5) => (idx as u32, KeyKind::Igtk, "integrity group"),
             (true, _) => (idx as u32, KeyKind::Group, "group"),
         };
+        // wie Linux beim Schlüsselwechsel: die Karte hält nur einen Integritäts-Gruppenschlüssel, und
+        // ein Gruppenschlüssel mit schon belegtem Index wird erst entfernt (ein zweites Entfernen
+        // beim Abbau stürzte die Firmware ab, UMAC 0x20101f54)
+        let stale: Vec<u8> = self.ap.as_mut().map_or(Vec::new(), |a| match kind {
+            KeyKind::Igtk => core::mem::take(&mut a.mfp.igtks),
+            KeyKind::Group if a.group_keys.contains(&idx) => {
+                a.group_keys.retain(|i| *i != idx);
+                alloc::vec![idx]
+            }
+            _ => Vec::new(),
+        });
+        for old in stale {
+            self.send(cmd::SEC_KEY, &cmd::sec_key_remove(old as u32, kind))?;
+        }
         self.send(cmd::SEC_KEY, &cmd::sec_key_add(id, kind, k, rsc))?;
         if let Some(a) = self.ap.as_mut() {
             let list = match kind {
@@ -294,7 +350,7 @@ impl Wlan {
                     None
                 }
                 KeyKind::Group => Some(&mut a.group_keys),
-                KeyKind::Igtk => Some(&mut a.igtks),
+                KeyKind::Igtk => Some(&mut a.mfp.igtks),
             };
             if let Some(l) = list.filter(|l| !l.contains(&idx)) {
                 l.push(idx);
@@ -325,7 +381,7 @@ impl Wlan {
     /// Verbindung trennen: Abmeldung an den Zugangspunkt, dann abbauen.
     pub(super) fn disconnect(&mut self, reason: u16) {
         let Some(bssid) = self.ap.as_ref().map(|a| a.bssid) else { return };
-        let protected = self.ap.as_ref().is_some_and(|a| a.pmf && a.pairwise);
+        let protected = self.ap.as_ref().is_some_and(|a| a.mfp.on && a.pairwise);
         if let Some(a) = self.ap.as_mut() {
             a.authorized = false; // ab jetzt keine Datenrahmen mehr
         }
@@ -353,7 +409,7 @@ fn teardown_steps(ap: &Ap, mac: Mac) -> Vec<(cmd::Id, Vec<u8>)> {
     steps.push((cmd::MAC_CONFIG, cmd::mac_config(cmd::MODIFY, mac, cmd::FILTER_ACCEPT_GRP | cmd::FILTER_ACCEPT_BEACON, None)));
     if ap.station {
         if ap.pairwise {
-            steps.push((cmd::SEC_KEY, cmd::sec_key_remove(0, KeyKind::Pairwise { mfp: ap.pmf })));
+            steps.push((cmd::SEC_KEY, cmd::sec_key_remove(0, KeyKind::Pairwise { mfp: ap.mfp.on })));
         }
         steps.push((cmd::TX_FLUSH, cmd::tx_flush()));
         steps.push((cmd::SCD_QUEUE_CONFIG, cmd::scd_queue_remove(mask, 0)));
@@ -361,7 +417,7 @@ fn teardown_steps(ap: &Ap, mac: Mac) -> Vec<(cmd::Id, Vec<u8>)> {
         for idx in &ap.group_keys {
             steps.push((cmd::SEC_KEY, cmd::sec_key_remove(*idx as u32, KeyKind::Group)));
         }
-        for idx in &ap.igtks {
+        for idx in &ap.mfp.igtks {
             steps.push((cmd::SEC_KEY, cmd::sec_key_remove(*idx as u32, KeyKind::Igtk)));
         }
         steps.push((cmd::STA_REMOVE, cmd::sta_remove()));
@@ -373,6 +429,6 @@ fn teardown_steps(ap: &Ap, mac: Mac) -> Vec<(cmd::Id, Vec<u8>)> {
     }
     steps.push((cmd::LINK_CONFIG, cmd::link_remove()));
     steps.push((cmd::LINK_CONFIG, cmd::link_config(cmd::ADD, &Link::new(mac))));
-    steps.push((cmd::PHY_CONTEXT, cmd::phy_context(cmd::REMOVE, ap.channel, Band::of_channel(ap.channel))));
+    steps.push((cmd::PHY_CONTEXT, cmd::phy_context(cmd::REMOVE, ap.channel, Band::of_channel(ap.channel), ap.radio.phy.0, ap.radio.phy.1)));
     steps
 }

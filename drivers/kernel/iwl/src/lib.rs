@@ -31,6 +31,7 @@ extern crate alloc;
 
 pub mod cmd;
 pub mod frame;
+pub mod ht;
 pub mod rx;
 
 #[cfg(test)]

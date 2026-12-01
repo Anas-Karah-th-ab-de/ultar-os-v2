@@ -301,3 +301,26 @@ fn a_network_with_both_takes_wpa3_and_falls_back_to_wpa2() {
     assert_eq!(air.keys.len(), 2);
     assert_eq!(air.keys[1], (None, 1, GTK.to_vec()));
 }
+
+#[test]
+fn sae_without_an_answer_falls_back_to_wpa2_on_a_network_with_both() {
+    let mut r = Rig::new("both-silent");
+    {
+        let mut air = r.air.lock().unwrap();
+        air.sae = true;
+        air.sae_silent = true;
+    }
+    assert_eq!(
+        r.join("both", Some("both-password"), true),
+        JoinOutcome::Connected
+    );
+    let air = r.air.lock().unwrap();
+    assert!(air.done && air.aps[3].pmk.is_none());
+    assert_eq!(air.keys.len(), 2);
+    drop(air);
+    // a network with WPA3 only has no other way
+    assert_eq!(
+        r.join("wpa3", Some("whatever-pass"), false),
+        JoinOutcome::Timeout
+    );
+}

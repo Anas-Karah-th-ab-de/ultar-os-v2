@@ -3,6 +3,7 @@
 
 use crate::cmd::{self, Ac, KeyKind, Link, ScanChannel};
 use crate::frame::{self, Mgmt};
+use crate::ht::{self, HtPeer};
 use crate::rx;
 use crate::Band;
 
@@ -32,7 +33,9 @@ fn mac_and_link_add_match_linux() {
 
 #[test]
 fn phy_and_session_protection_match_linux() {
-    assert_eq!(cmd::phy_context(cmd::ADD, 149, Band::B5), hex(trace::PHY_ADD));
+    assert_eq!(cmd::phy_context(cmd::ADD, 149, Band::B5, 0, 0), hex(trace::PHY_ADD));
+    // Linux widened the same context to 80 MHz (channel 149 lowest of 149-161)
+    assert_eq!(cmd::phy_context(cmd::MODIFY, 149, Band::B5, 2, 1), hex(trace::PHY_80));
     assert_eq!(cmd::session_protection(cmd::ADD, 878), hex(trace::SESSION_ADD));
     assert_eq!(cmd::session_protection(cmd::REMOVE, 0), hex(trace::SESSION_REMOVE));
 }
@@ -47,7 +50,7 @@ fn with_sta_mask(mut b: Vec<u8>, at: usize, mask: u32) -> Vec<u8> {
 fn station_rate_control_queue_and_keys_match_linux() {
     let mut sta = hex(trace::STA_ADD);
     sta[0..4].copy_from_slice(&0u32.to_le_bytes());
-    assert_eq!(cmd::sta_config(AP, true), sta);
+    assert_eq!(cmd::sta_config(AP, true, None), sta);
     assert_eq!(cmd::tlc_config_legacy(cmd::legacy_rates(Band::B5)), with_sta_mask(hex(trace::TLC_PRE), 0, 1));
     assert_eq!(cmd::scd_queue_add(0x200, 15, 128, 0xfcd2_4000, 0xffcb_8000), hex(trace::SCD_ADD));
     let key: [u8; 16] = core::array::from_fn(|i| 0x10 + i as u8);
@@ -58,7 +61,11 @@ fn station_rate_control_queue_and_keys_match_linux() {
 #[test]
 fn scan_request_has_the_linux_layout() {
     let linux = hex(trace::SCAN);
-    let ours = cmd::scan_request(0, OWN, &[ScanChannel { channel: 149, active: true }]);
+    let ours = cmd::scan_request(0, OWN, &[ScanChannel { channel: 149, active: true }], false);
+    // with a connection only the times away from and back on its channel differ
+    let connected = cmd::scan_request(0, OWN, &[ScanChannel { channel: 149, active: true }], true);
+    assert_eq!((connected[20], connected[28]), (120, 120));
+    assert_eq!((&connected[..20], &connected[36..]), (&ours[..20], &ours[36..]));
     assert_eq!(ours.len(), linux.len());
     // general, channel and periodic parameters agree byte for byte
     assert_eq!(ours[..604], linux[..604]);
@@ -139,7 +146,7 @@ fn frames_we_send() {
     assert_eq!(a.len(), 30);
     assert_eq!(&a[24..], &[0, 0, 1, 0, 0, 0]);
     let rsn = [48u8, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 2, 0, 0];
-    let p = frame::AssocParams { ssid: b"Ak", channel: 149, rsn: Some(&rsn), wmm: true, short_slot: false };
+    let p = frame::AssocParams { ssid: b"Ak", channel: 149, rsn: Some(&rsn), wmm: true, short_slot: false, ht: None };
     let f = frame::assoc_request(AP, OWN, 1, &p);
     assert_eq!(&f[24..28], &[0x11, 0, 10, 0]);
     assert_eq!(frame::element(&f[28..], 0), Some(&b"Ak"[..]));
@@ -204,6 +211,60 @@ fn protected_management_frames_and_keys() {
     assert_eq!(cmd::sec_key_add(0, KeyKind::Pairwise { mfp: true }, &key, 0)[12], 0x22);
     assert_eq!(cmd::sec_key_add(4, KeyKind::Igtk, &key, 7)[12], 0x6a);
     assert_eq!(cmd::sec_key_remove(4, KeyKind::Igtk)[8..13], [4, 0, 0, 0, 0x6a]);
-    assert_eq!(cmd::sta_config(AP, true)[36], 1);
-    assert_eq!(cmd::sta_config(AP, false)[36], 0);
+    assert_eq!(cmd::sta_config(AP, true, None)[36], 1);
+    assert_eq!(cmd::sta_config(AP, false, None)[36], 0);
+}
+
+/// Elements of an HT access point: capabilities `cap`, two streams, HT Operation byte 1 `op1`.
+fn ht_ies(cap: u16, op1: u8, protection: u8) -> Vec<u8> {
+    let mut v = vec![ht::EID_HT_CAP, 26];
+    v.extend_from_slice(&cap.to_le_bytes());
+    v.extend_from_slice(&[0x17, 0xff, 0xff]);
+    v.resize(28, 0);
+    v.extend_from_slice(&[ht::EID_HT_OP, 22, 6, op1, protection]);
+    v.resize(28 + 24, 0);
+    v
+}
+
+#[test]
+fn ht_access_point_gives_width_rates_and_station_settings() {
+    assert_eq!(HtPeer::parse(&[0, 2, b'A', b'k']), None);
+    // 20 MHz, short guard interval, LDPC, receives STBC, no power save
+    let p = HtPeer::parse(&ht_ies(0x012d, 0, 0)).unwrap();
+    assert_eq!((p.width(), p.ctrl_pos(), p.mimo(), p.max_mbit()), (ht::Width::W20, 0, true, 144));
+    let t = ht::tlc_config(&p, 0x0fff);
+    assert_eq!(t.len(), 44);
+    assert_eq!(t[8..16], [0, 1, 3, 1, 3, 0, 0xff, 0x0f]);
+    assert_eq!((t[16], t[28], t[40], t[41]), (0xff, 0xff, 0xff, 0x0e));
+    let s = cmd::sta_config(AP, false, Some(&p));
+    assert_eq!((s[40], s[44], s[56], s[60]), (1, 0, 5, 3));
+    // 40 MHz with the secondary channel below, mixed-mode protection, dynamic power save
+    let p = HtPeer::parse(&ht_ies(0x0066, 7, 3)).unwrap();
+    assert_eq!((p.width(), p.ctrl_pos(), p.max_mbit()), (ht::Width::W40, 4, 300));
+    assert_eq!((p.mimo_protection(), p.link_protection()), (true, 6));
+    assert_eq!(ht::tlc_config(&p, 0x0ff0)[8..12], [1, 1, 3, 3]);
+    // the network announces a secondary channel but stays at 20 MHz
+    assert_eq!(HtPeer::parse(&ht_ies(0x0066, 3, 0)).unwrap().width(), ht::Width::W20);
+    // static power save: one stream only
+    let p = HtPeer::parse(&ht_ies(0x0022, 5, 0)).unwrap();
+    assert_eq!((p.mimo(), p.max_mbit(), ht::tlc_config(&p, 0)[28]), (false, 135, 0));
+}
+
+#[test]
+fn own_ht_capabilities_and_declined_block_ack() {
+    let c = ht::capabilities(false);
+    assert_eq!(c[..7], [45, 26, 0xad, 0x11, 0x17, 0xff, 0xff]);
+    assert_eq!(ht::capabilities(true)[2..4], [0xef, 0x11]);
+    let p = frame::AssocParams { ssid: b"Ak", channel: 6, rsn: None, wmm: true, short_slot: true, ht: Some(&c) };
+    let f = frame::assoc_request(AP, OWN, 1, &p);
+    assert_eq!(frame::element(&f[28..], 45), Some(&c[2..]));
+    let req = ht::addba_request(&[3, 0, 7, 0x02, 0x10, 0, 0, 0x10, 0]).unwrap();
+    let f = ht::addba_decline(AP, OWN, 2, false, req);
+    assert_eq!(f[24..], [3, 1, 7, 37, 0, 0x02, 0x10, 0, 0]);
+    assert_eq!(ht::addba_request(&[8, 0, 1, 2]), None);
+    // the own SA Query and its answer
+    let f = frame::sa_query_ask(AP, OWN, 3, [0x12, 0x34]);
+    assert_eq!((f[0], f[1] & 0x40, &f[24..]), (0xd0, 0x40, &[8, 0, 0x12, 0x34][..]));
+    assert_eq!(frame::sa_query_answer(&[8, 1, 0x12, 0x34]), Some([0x12, 0x34]));
+    assert_eq!(frame::sa_query_answer(&[8, 0, 0x12, 0x34]), None);
 }

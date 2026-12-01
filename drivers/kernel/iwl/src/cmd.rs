@@ -255,6 +255,8 @@ pub struct Link {
     pub ofdm_rates: u32,
     /// Short slot time.
     pub short_slot: bool,
+    /// `protection_flags` (bit 0: 802.11g, bit 1: HT, bit 2: 40 MHz).
+    pub protection: u32,
     /// `qos_flags` (bit 0 update EDCA, bit 1 TGn/QoS).
     pub qos_flags: u32,
     /// EDCA per access category in the firmware's order: background, best effort, video, voice.
@@ -278,6 +280,7 @@ impl Link {
             cck_rates: 0,
             ofdm_rates: 0,
             short_slot: false,
+            protection: 0,
             qos_flags: 0,
             ac: [Ac { cw_min: 0, cw_max: 0, aifsn: 0, txop_us: 0 }; 4],
             beacon_interval: 0,
@@ -300,6 +303,7 @@ pub fn link_config(action: u32, l: &Link) -> Vec<u8> {
     put32(&mut b, 36, l.cck_rates);
     put32(&mut b, 40, l.ofdm_rates);
     put32(&mut b, 48, l.short_slot as u32);
+    put32(&mut b, 52, l.protection);
     put32(&mut b, 56, l.qos_flags);
     for (i, ac) in l.ac.iter().enumerate() {
         let o = 60 + i * 8;
@@ -326,22 +330,24 @@ pub fn link_remove() -> Vec<u8> {
     b
 }
 
-/// `PHY_CONTEXT_CMD` for a 20 MHz channel (removal names the channel it was added with).
-pub fn phy_context(action: u32, channel: u8, band: Band) -> Vec<u8> {
+/// `PHY_CONTEXT_CMD`: primary `channel`, `width` (0: 20 MHz, 1: 40, 2: 80) and the position of
+/// the primary channel in it (removal names the values it was added with).
+pub fn phy_context(action: u32, channel: u8, band: Band, width: u8, ctrl_pos: u8) -> Vec<u8> {
     let mut b = vec![0u8; 32];
     put32(&mut b, 0, PHY_ID);
     put32(&mut b, 4, action);
     put32(&mut b, 8, channel as u32);
     b[12] = band.fw();
-    b[13] = 0; // width 20 MHz
-    b[14] = 0; // control channel position
-    b[28] = 4; // secondary control position: the other side (ctrl_pos ^ ABOVE)
+    b[13] = width;
+    b[14] = ctrl_pos;
+    b[28] = ctrl_pos ^ 4; // secondary control position: the other side (ctrl_pos ^ ABOVE)
     b
 }
 
 /// `STA_CONFIG_CMD` for the access point (station type peer). `mfp`: management frames are
 /// protected - set until the port is open (as Linux) and after it when protection was negotiated.
-pub fn sta_config(peer: Mac, mfp: bool) -> Vec<u8> {
+/// `ht`: what an HT access point receives (two streams, RTS before them, A-MPDU parameters).
+pub fn sta_config(peer: Mac, mfp: bool, ht: Option<&crate::ht::HtPeer>) -> Vec<u8> {
     let mut b = vec![0u8; 112];
     put32(&mut b, 0, AP_STA_ID);
     put32(&mut b, 4, 1 << LINK_ID);
@@ -349,6 +355,12 @@ pub fn sta_config(peer: Mac, mfp: bool) -> Vec<u8> {
     b[16..22].copy_from_slice(&peer);
     // station_type 0 = peer; assoc_id stays 0 for the access point
     put32(&mut b, 36, mfp as u32);
+    if let Some(h) = ht {
+        put32(&mut b, 40, h.mimo() as u32);
+        put32(&mut b, 44, h.mimo_protection() as u32);
+        put32(&mut b, 56, ((h.ampdu >> 2) & 7) as u32); // tx_ampdu_spacing
+        put32(&mut b, 60, (h.ampdu & 3) as u32); // tx_ampdu_max_size
+    }
     b
 }
 
@@ -463,7 +475,7 @@ pub const SCAN_REQ_LEN: usize = 1948;
 const SCAN_MAX_CHANNELS: usize = 68;
 
 /// `SCAN_REQ_UMAC` v18: one pass over `channels`, probe requests from `addr` with the wildcard SSID.
-pub fn scan_request(uid: u32, addr: Mac, channels: &[ScanChannel]) -> Vec<u8> {
+pub fn scan_request(uid: u32, addr: Mac, channels: &[ScanChannel], associated: bool) -> Vec<u8> {
     let mut b = vec![0u8; SCAN_REQ_LEN];
     put32(&mut b, 0, uid);
     put32(&mut b, 4, 6); // ooc priority (as Linux for a normal scan)
@@ -475,6 +487,12 @@ pub fn scan_request(uid: u32, addr: Mac, channels: &[ScanChannel]) -> Vec<u8> {
     b[15] = 8; // 5 GHz
     b[16] = 10; // social channels
     put16(&mut b, 18, 300); // adaptive dwell budget
+    if associated {
+        // with a connection (as Linux, scan type "mild"): at most 120 ms away from its channel,
+        // then 120 ms back on it - beacons and frames of the access point keep coming in
+        put32(&mut b, 20, 120); // max_out_of_time
+        put32(&mut b, 28, 120); // suspend_time
+    }
     put32(&mut b, 36, 6); // scan priority
     b[40] = 110; // passive dwell
     b[41] = 110;

@@ -31,7 +31,9 @@ impl crate::driver::NetDev for WlanNet {
         Some(WLAN.try_lock().and_then(|g| g.as_ref().map(|w| w.ap.as_ref().is_some_and(|a| a.authorized))).unwrap_or(false))
     }
     fn speed_mbit(&self) -> Option<u32> {
-        self.link().filter(|l| *l).map(|_| 54)
+        let g = WLAN.try_lock()?;
+        let ap = g.as_ref()?.ap.as_ref().filter(|a| a.authorized)?;
+        Some(ap.radio.ht.map_or(54, |h| h.max_mbit()))
     }
     fn send(&mut self, frame: &[u8]) -> crate::driver::Result<()> {
         // die Netzabfrage hält die Karte nur kurz: einen Moment warten statt den Rahmen zu verlieren

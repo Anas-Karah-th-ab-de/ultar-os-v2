@@ -140,11 +140,15 @@ static LIVE: Mutex<Option<Live>> = Mutex::new(None);
 /// Karten, die ohne Entwickler-Datei starten (am Gerät geprüft).
 const AUTO_START: &[&str] = &["Wi-Fi 7 BE200"];
 
+/// 40-MHz-Kanäle nutzen (Entwickler-Datei `/data/ultar/entwickler/wlan-40mhz`; noch ungeprüft).
+pub static WIDE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 /// Nach dem Einhängen der Dateisysteme: Firmware laden, Grundeinstellungen, `wlan0`. Geprüfte Karten
 /// starten von selbst (außer mit `/data/ultar/entwickler/wlan-aus`), andere nur mit
 /// `/data/ultar/entwickler/wlan-start`.
 pub fn after_mount() {
     let forced = crate::fs::stat("/data/ultar/entwickler/wlan-start").is_some();
+    WIDE.store(crate::fs::stat("/data/ultar/entwickler/wlan-40mhz").is_some(), core::sync::atomic::Ordering::Relaxed);
     let off = crate::fs::stat("/data/ultar/entwickler/wlan-aus").is_some();
     let mut found = FOUND.lock();
     for f in found.iter_mut() {

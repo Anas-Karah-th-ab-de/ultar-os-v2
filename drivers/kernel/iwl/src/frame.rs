@@ -129,7 +129,7 @@ pub fn parse_bss(frame: &[u8], channel: u8, signal_dbm: i8) -> Option<Bss> {
     Some(Bss { bssid, channel, capability: get16(frame, 34), beacon_interval: get16(frame, 32), ies, signal_dbm })
 }
 
-fn mgmt_header(fc: u16, da: Mac, sa: Mac, bssid: Mac, seq: u16) -> Vec<u8> {
+pub(crate) fn mgmt_header(fc: u16, da: Mac, sa: Mac, bssid: Mac, seq: u16) -> Vec<u8> {
     let mut f = Vec::with_capacity(256);
     f.extend_from_slice(&fc.to_le_bytes());
     f.extend_from_slice(&[0, 0]);
@@ -179,6 +179,21 @@ pub fn sa_query_response(bssid: Mac, sa: Mac, seq: u16, id: [u8; 2]) -> Vec<u8> 
     f
 }
 
+/// SA Query request (protected): asks the access point whether the association still stands.
+pub fn sa_query_ask(bssid: Mac, sa: Mac, seq: u16, id: [u8; 2]) -> Vec<u8> {
+    let mut f = mgmt_header(FC_ACTION | FC_PROTECTED, bssid, sa, bssid, seq);
+    f.extend_from_slice(&[8, 0, id[0], id[1]]);
+    f
+}
+
+/// The transaction id of an SA Query response in the body of an action frame.
+pub fn sa_query_answer(body: &[u8]) -> Option<[u8; 2]> {
+    match body {
+        [8, 1, a, b, ..] => Some([*a, *b]),
+        _ => None,
+    }
+}
+
 /// The transaction id of an SA Query request in the body of an action frame.
 pub fn sa_query_request(body: &[u8]) -> Option<[u8; 2]> {
     match body {
@@ -200,6 +215,8 @@ pub struct AssocParams<'a> {
     pub wmm: bool,
     /// The access point allows short slots (2.4 GHz).
     pub short_slot: bool,
+    /// The own HT Capabilities element (whole), for an HT access point with WMM.
+    pub ht: Option<&'a [u8]>,
 }
 
 /// Association request.
@@ -225,6 +242,9 @@ pub fn assoc_request(bssid: Mac, sa: Mac, seq: u16, p: &AssocParams<'_>) -> Vec<
     }
     if let Some(rsn) = p.rsn {
         f.extend_from_slice(rsn);
+    }
+    if let Some(ht) = p.ht {
+        f.extend_from_slice(ht);
     }
     if p.wmm {
         f.extend_from_slice(&WMM_INFO);

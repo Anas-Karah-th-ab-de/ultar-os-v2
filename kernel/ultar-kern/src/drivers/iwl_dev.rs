@@ -31,6 +31,8 @@ const TX_CMD_LEN: usize = 28;
 pub const ETH_P_PAE: u16 = 0x888e;
 /// Nach so vielen verpassten Baken in Folge gilt der Zugangspunkt als weg (wie Linux).
 const MISSED_BEACONS_LOST: u32 = 19;
+/// … und davon mindestens so viele, seit zuletzt überhaupt etwas ankam.
+const MISSED_SINCE_RX: u32 = 6;
 /// So viele empfangene Rahmen warten höchstens auf das Netz (ältere fallen weg).
 const RX_QUEUE: usize = 256;
 
@@ -73,10 +75,30 @@ pub(super) struct Ap {
     pub(super) bss: Bss,
     /// Die Authentisierung führt `netd` (SAE): Authentisierungsrahmen gehen als Ereignis hinauf.
     pub(super) external_auth: bool,
-    /// Schutz der Verwaltungsrahmen ist ausgehandelt (WPA3).
-    pub(super) pmf: bool,
+    /// Schutz der Verwaltungsrahmen.
+    pub(super) mfp: Mfp,
+    /// Funkkanal und 802.11n.
+    pub(super) radio: Radio,
+}
+
+/// Schutz der Verwaltungsrahmen einer Verbindung (WPA3).
+#[derive(Default)]
+pub(super) struct Mfp {
+    /// Der Schutz ist ausgehandelt.
+    pub(super) on: bool,
     /// Integritäts-Gruppenschlüssel in der Karte (Index 4/5).
     pub(super) igtks: Vec<u8>,
+    /// Eigene SA Query (Kennung, Frist): läuft sie ohne Antwort ab, kennt der Zugangspunkt uns nicht mehr.
+    pub(super) sa_query: Option<([u8; 2], u64)>,
+}
+
+/// Funkkanal einer Verbindung.
+#[derive(Default)]
+pub(super) struct Radio {
+    /// 802.11n: was der Zugangspunkt bietet (`None`: nur die alten Raten).
+    pub(super) ht: Option<ultar_iwl::ht::HtPeer>,
+    /// Breite und Lage des Hauptkanals, mit denen der Funkkanal angelegt wurde.
+    pub(super) phy: (u8, u8),
 }
 
 impl Ap {
@@ -95,8 +117,8 @@ impl Ap {
             link: None,
             bss: bss.clone(),
             external_auth: false,
-            pmf: false,
-            igtks: Vec::new(),
+            mfp: Mfp::default(),
+            radio: Radio::default(),
         }
     }
 }
@@ -220,8 +242,10 @@ impl Wlan {
             }
         } else if p.is(cmd::notif::MISSED_BEACONS) {
             // Nutzlast: Link, verpasste Baken seit dem letzten Empfang, verpasste Baken in Folge
-            let missed = p.payload.get(8..12).map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
-            if missed >= MISSED_BEACONS_LOST && self.ap.is_some() {
+            let word = |o: usize| p.payload.get(o..o + 4).map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
+            let (since_rx, missed) = (word(4), word(8));
+            // wie Linux: verloren erst, wenn auch sonst nichts mehr ankommt – und nicht während einer Suche
+            if missed >= MISSED_BEACONS_LOST && since_rx >= MISSED_SINCE_RX && !self.scanning && self.ap.is_some() {
                 let s = format!("access point lost ({missed} beacons missed)");
                 self.note(&s);
                 self.teardown();
@@ -315,7 +339,7 @@ impl Wlan {
         }
         let chans: Vec<ScanChannel> = ultar_iwl::SCAN_CHANNELS.iter().map(|&c| ScanChannel { channel: c, active: !ultar_iwl::dfs(c) }).collect();
         self.scan_uid = self.scan_uid.wrapping_add(1) % 4;
-        let req = cmd::scan_request(self.scan_uid, self.mac, &chans);
+        let req = cmd::scan_request(self.scan_uid, self.mac, &chans, self.ap.is_some());
         self.scan.clear();
         self.scanning = true;
         if let Err(e) = self.send(cmd::SCAN_REQ, &req) {
@@ -439,6 +463,7 @@ pub fn poll() {
     let dead = match WLAN.try_lock() {
         Some(mut g) => g.as_mut().is_some_and(|w| {
             w.pump();
+            w.sa_query_tick();
             w.dead
         }),
         None => false,

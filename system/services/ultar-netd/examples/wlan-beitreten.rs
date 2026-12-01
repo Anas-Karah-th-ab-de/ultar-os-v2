@@ -18,8 +18,13 @@ fn main() {
         eprintln!("usage: wlan-beitreten <bus socket> <ssid> [password]");
         std::process::exit(2);
     }
-    let secret = args.get(3).cloned().or_else(|| std::env::var("WLAN_KENNWORT").ok()).map(Secret::new);
-    let client = match Client::connect(Path::new(&args[1]), ClientOptions::named("wlan-beitreten")) {
+    let secret = args
+        .get(3)
+        .cloned()
+        .or_else(|| std::env::var("WLAN_KENNWORT").ok())
+        .map(Secret::new);
+    let client = match Client::connect(Path::new(&args[1]), ClientOptions::named("wlan-beitreten"))
+    {
         Ok(c) => c,
         Err(e) => {
             eprintln!("bus: {e}");
@@ -27,7 +32,13 @@ fn main() {
         }
     };
     let link = client.subscribe::<WifiLink>().ok();
-    let join = Join { ssid: args[2].clone(), secret, remember: false };
+    // WLAN_MERKEN=1: the network is saved (the service then reconnects by itself)
+    let remember = std::env::var("WLAN_MERKEN").is_ok_and(|v| v == "1");
+    let join = Join {
+        ssid: args[2].clone(),
+        secret,
+        remember,
+    };
     let outcome = match client.call(&join, Duration::from_secs(60)) {
         Ok(r) => r.outcome,
         Err(e) => {
@@ -39,11 +50,16 @@ fn main() {
     if outcome != JoinOutcome::Connected {
         std::process::exit(1);
     }
-    let Some(link) = link else { std::process::exit(1) };
+    let Some(link) = link else {
+        std::process::exit(1)
+    };
     let end = Instant::now() + Duration::from_secs(60);
     while Instant::now() < end {
         while let Ok(Some(l)) = link.try_recv() {
-            println!("wifi: {:?} {:?} signal {:?} address {:?} router {:?}", l.phase, l.ssid, l.signal_percent, l.address, l.router);
+            println!(
+                "wifi: {:?} {:?} signal {:?} address {:?} router {:?}",
+                l.phase, l.ssid, l.signal_percent, l.address, l.router
+            );
             if l.phase == WifiPhase::Connected && l.address.is_some() {
                 return;
             }
