@@ -140,7 +140,8 @@ static LIVE: Mutex<Option<Live>> = Mutex::new(None);
 /// Karten, die ohne Entwickler-Datei starten (am Gerät geprüft).
 const AUTO_START: &[&str] = &["Wi-Fi 7 BE200"];
 
-/// 40-MHz-Kanäle nutzen (Entwickler-Datei `/data/ultar/entwickler/wlan-40mhz`; noch ungeprüft).
+/// 40-MHz-Kanäle auch im 2,4-GHz-Band nutzen (Entwickler-Datei `/data/ultar/entwickler/wlan-40mhz`;
+/// dort ungeprüft – im 5-GHz-Band gelten sie ohne die Datei).
 pub static WIDE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// Nach dem Einhängen der Dateisysteme: Firmware laden, Grundeinstellungen, `wlan0`. Geprüfte Karten

@@ -10,12 +10,14 @@ use ultar_iwl::ht::{self, cap, HtPeer, Width};
 use ultar_iwl::{cmd, Band, Mac};
 
 /// 802.11n eines Zugangspunkts aus der Suche – nur mit WMM (HT-Raten tragen nur QoS-Datenrahmen).
-/// 40 MHz ist noch an keinem Zugangspunkt geprüft und bleibt aus (20 MHz), solange die
-/// Entwickler-Datei `wlan-40mhz` fehlt.
+/// 40 MHz gilt im 5-GHz-Band (am Gerät geprüft, Kanal 36); im 2,4-GHz-Band, wo sich breite Kanäle
+/// mit den Nachbarn überlappen und es an keinem Zugangspunkt geprüft ist, nur mit der
+/// Entwickler-Datei `wlan-40mhz`.
 pub(super) fn offered(bss: &Bss) -> Option<HtPeer> {
     frame::wmm_parameters(&bss.ies)?;
     let mut p = HtPeer::parse(&bss.ies)?;
-    if !super::gen_iwl::WIDE.load(core::sync::atomic::Ordering::Relaxed) {
+    let forced = super::gen_iwl::WIDE.load(core::sync::atomic::Ordering::Relaxed);
+    if !forced && Band::of_channel(bss.channel) != Band::B5 {
         p.secondary = 0;
     }
     Some(p)
