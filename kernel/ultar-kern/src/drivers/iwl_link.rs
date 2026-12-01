@@ -103,9 +103,10 @@ impl Wlan {
                 a.external_auth = true;
             }
         }
-        let seq = self.next_seq();
-        let f = frame::auth(bssid, self.mac, seq, algorithm, transaction, status, body);
-        let r = self.tx_mgmt(&f);
+        let r = self.air_time().and_then(|()| {
+            let seq = self.next_seq();
+            self.tx_mgmt(&frame::auth(bssid, self.mac, seq, algorithm, transaction, status, body))
+        });
         self.or_teardown(r)
     }
 
@@ -191,18 +192,39 @@ impl Wlan {
         }
         self.add_queue(false)?;
         self.add_queue(true)?;
-        // wie Linux: erst senden, wenn der Sitzungsschutz begonnen hat (der Funk auf dem Kanal steht)
-        let end = crate::arch::uptime_ms() + ON_CHANNEL_WAIT_MS;
-        while !self.ap.as_ref().is_some_and(|a| a.on_channel) && crate::arch::uptime_ms() < end {
-            self.pump();
-            crate::arch::pause();
+        self.air_time()
+    }
+
+    /// Vor jedem Rahmen der Anmeldung (wie Linux): der Funk muss auf dem Kanal des Zugangspunkts
+    /// stehen – ein laufender Sitzungsschutz, sonst ein neuer (er kann abgelaufen oder von der
+    /// Firmware nicht eingeplant worden sein, etwa gleich nach einer Suche). Ohne das geht die
+    /// Antwort des Zugangspunkts ins Leere.
+    fn air_time(&mut self) -> Result<(), String> {
+        for _ in 0..TRIES {
+            let (session, on_channel) = self.ap.as_ref().map_or((false, false), |a| (a.session, a.on_channel));
+            if session && on_channel {
+                return Ok(());
+            }
+            if !session {
+                self.send(cmd::SESSION_PROTECTION, &cmd::session_protection(cmd::ADD, SESSION_TU))?;
+                if let Some(a) = self.ap.as_mut() {
+                    a.session = true;
+                }
+            }
+            let end = crate::arch::uptime_ms() + ON_CHANNEL_WAIT_MS;
+            while self.ap.as_ref().is_some_and(|a| a.session && !a.on_channel) && crate::arch::uptime_ms() < end {
+                self.pump();
+                crate::arch::pause();
+            }
         }
+        self.note("no air time on the channel yet");
         Ok(())
     }
 
     /// Offene Authentisierung, bis zu drei Versuche.
     fn authenticate(&mut self, bssid: Mac) -> Result<(), String> {
         for _ in 0..TRIES {
+            self.air_time()?;
             let seq = self.next_seq();
             self.tx_mgmt(&frame::auth_open(bssid, self.mac, seq))?;
             match self.await_mgmt(AUTH_WAIT_MS, |g| matches!(g, Mgmt::Auth { from, transaction: 2, .. } if *from == bssid)) {
@@ -221,6 +243,7 @@ impl Wlan {
         let p = AssocParams { ssid, channel: bss.channel, rsn, wmm, short_slot: bss.capability & 0x0400 != 0, ht: caps.as_deref() };
         let bssid = bss.bssid;
         for _ in 0..TRIES + COMEBACKS {
+            self.air_time()?;
             let seq = self.next_seq();
             self.tx_mgmt(&frame::assoc_request(bssid, self.mac, seq, &p))?;
             match self.await_mgmt(ASSOC_WAIT_MS, |g| matches!(g, Mgmt::AssocResp { from, .. } if *from == bssid)) {

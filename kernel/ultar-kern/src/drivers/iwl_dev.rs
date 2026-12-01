@@ -235,10 +235,12 @@ impl Wlan {
             }
         } else if p.is(cmd::notif::SESSION_PROTECTION) {
             // Nutzlast: Link, Status, Beginn (1) oder Ende (0), Art
-            let start = p.payload.get(8..12).is_some_and(|x| x != [0, 0, 0, 0]);
+            // läuft nur nach „Erfolg“ und „Beginn“; ein nicht eingeplanter Schutz meldet sich ebenfalls
+            let set = |o: usize| p.payload.get(o..o + 4).is_some_and(|x| x != [0, 0, 0, 0]);
+            let running = set(4) && set(8);
             if let Some(a) = self.ap.as_mut() {
-                a.session = start;
-                a.on_channel |= start;
+                a.session = running;
+                a.on_channel = running;
             }
         } else if p.is(cmd::notif::MISSED_BEACONS) {
             // Nutzlast: Link, verpasste Baken seit dem letzten Empfang, verpasste Baken in Folge

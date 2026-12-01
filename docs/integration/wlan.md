@@ -86,3 +86,13 @@ Einstellungen ──bus net.join──▶ ultar-netd ──nl80211 (Generic Netl
 * Stromsparen (Power-Save), Roaming, Hintergrundsuche, Landeskennung aus der Plattform statt „ZZ“.
 * Durchsatzmessung über TCP: der Kern leitet Sockets über die aktive Netzkarte; mit Kabel am Gerät geht nur
   der Ping des Kerns gezielt über `wlan0`.
+
+## Beitritt gleich nach Trennen oder Suche (01.12.2026)
+
+Vor jedem Rahmen der Anmeldung stellt der Treiber sicher, dass ein Sitzungsschutz läuft und der Funk auf dem Kanal
+steht (`air_time`); ein abgelaufener oder von der Firmware nicht eingeplanter Schutz wird neu angefordert. Die Meldung
+SESSION_PROTECTION gilt nur noch bei „Erfolg“ und „Beginn“ als laufend. Am Gerät (server3, WPA3, Test `t16`): 4 Läufe
+mit je 12 Beitritten direkt nach Trennen am Dienst vorbei bzw. direkt nach einer Suche – 44 von 48 gut, kein
+Firmwarefehler, der Zugangspunkt meldet kein einziges „did not acknowledge authentication response“ mehr, im Kern kein
+abgebrochener Versuch. Die 4 fehlgeschlagenen Beitritte scheitern im Dienst, bevor der Kern einen Versuch beginnt
+(Ursache noch nicht eingegrenzt; der Test greift am Dienst vorbei in den Kern, was im Betrieb nicht vorkommt).
