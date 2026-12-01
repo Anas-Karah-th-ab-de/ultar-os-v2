@@ -1,6 +1,6 @@
 # Unabhängige Prüfungen – Befunde und Stand
 
-Stand 28.11.2026 (Befunde 23.11.2026, nach Welle 4; unten fortgeschrieben) · Drei Prüfer, die den Code nicht
+Stand 01.12.2026 (Befunde 23.11.2026, nach Welle 4; unten fortgeschrieben) · Drei Prüfer, die den Code nicht
 geschrieben haben, haben versucht, ihn zu brechen. Jeder Befund ist durch einen Test oder durch Lesen belegt.
 **Kein Teil ist damit „produktionsreif“** – die offenen Punkte unten sperren den Einsatz. A1 und S1 (siehe unten)
 sind seitdem behoben; der Abgleich mit dem Code steht in `docs/review/ABGLEICH.md`.
@@ -33,8 +33,8 @@ sind seitdem behoben; der Abgleich mit dem Code steht in `docs/review/ABGLEICH.m
 | # | Bereich | Befund | Was nötig ist |
 |---|---|---|---|
 | G1 | Kern/Grafik | Nur der Bildspeicher der Firmware: ein Bildschirm, vblank nur nachgebildet (60-Hz-Raster), kein Touch-Treiber (USB-Tastatur, -Maus und -Tablet gehen jetzt) | Grafiktreiber (virtio-gpu, Intel/Xe), Touch (I2C-HID) |
-| R1 | Root-Dienste | 26 Dienste laufen noch als root (je mit Begründung, Liste in `docs/review/ABGLEICH.md`) | aufteilen in kleine Helfer oder Bus-Aufrufe |
-| H1 | Hardware | kein Start ohne KVM direkt auf dem Beelink; ThinkPad nicht getestet; A/B-Start nur in QEMU geprüft | Freigabe und Einschaltknopf vor Ort |
+| R1 | Root-Dienste | 25 Dienstdateien ohne `user` (20 in `rootfs`, vom Test erzwungen, + 5 in `editions`; Liste in `docs/review/ABGLEICH.md`) | aufteilen in kleine Helfer oder Bus-Aufrufe |
+| H1 | Hardware | Direktstart am Beelink läuft seit 30.11.2026 (ohne KVM); ThinkPad nicht getestet; A/B-Start nur in QEMU geprüft | Freigabe und Einschaltknopf vor Ort |
 | K6 | Start | kein Zähler gegen ältere Fassung in einer EFI-Variable, kein Hardware-Wachhund nach dem Start | eigene Untersuchung (Firmware-Dienste stürzten in OVMF ab) |
 
 Seit dem 23.11.2026 behoben – sperrt nicht mehr den Einsatz:

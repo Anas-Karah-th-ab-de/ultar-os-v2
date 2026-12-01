@@ -206,7 +206,7 @@ Die Regeln sollen den eigenen Kernel voranbringen, nicht nur Ordnung schaffen.
 - **Keine neue Linux-Abhängigkeit:** kein neuer Aufruf von `modprobe`, `apt`, `iw`, `nft`, `cryptsetup` usw. in
   Systemkern, Diensten oder Plattform. Bestehende werden hinter HAL-/Dienst-Schnittstellen gekapselt und stehen auf
   einer Abbau-Liste (CI zählt sie; die Zahl darf nur sinken).
-- **Paritätstabelle** (`docs/KERN-PARITAET.md`, von der CI erzeugt): je HAL-Trait und Systemaufruf – Linux ✔ / Ultar-Kern
+- **Paritätstabelle** (`docs/KERN-PARITAET.md`, geplant – noch nicht erzeugt): je HAL-Trait und Systemaufruf – Linux ✔ / Ultar-Kern
   ✔ / fehlt. Jede Phase muss die Lücke verkleinern; Desktop und Server sind die ersten Ausgaben, die **nur** mit dem
   Ultar-Kern ausgeliefert werden (Zielrechner: eigener PC, Beelink GTi15, VMware).
 - **Treiber-Werkstatt als Fließband:** Gerät ohne Treiber → Bauplan → erzeugter Treiber → Prüfung in QEMU/am Gerät →
@@ -452,7 +452,7 @@ ultar-os/
 7. **Texte nur über i18n-Schlüssel**; fehlende Übersetzung = Baufehler.
 8. **`unsafe` nur in HAL/Kern**, jeder Block mit `// SICHERHEIT:`-Begründung.
 9. **Tests:** jede Logik-Datei mit Tests; jede App mit Bildschirmtest (`--shot`) in 3 Größen × 3 Sprachen (Bildvergleich).
-10. **ADR** für jede Architekturentscheidung (`docs/adr/NNNN-titel.md`).
+10. **ADR** für jede Architekturentscheidung (Vorlage `docs/adr/NNNN-titel.md`, Ordner noch nicht angelegt; bisher: `docs/ARCHITECTURE-DECISION-SECURITY.md`).
 
 **CI-Pipeline (neu, für main):** `fmt` → `clippy -D warnings` → Tests → Schicht-/Pfad-Prüfung → aarch64-Bau **statisch**
 (prüft `+crt-static`, die A30-Lektion) → Größenbudget je Binary → QEMU-Start bis Oberfläche + Bildvergleich →
@@ -480,16 +480,16 @@ Kern-Test (`wsl-x11.py geraete`-Äquivalent in QEMU).
 | **P11 Ultar-Kern auf ARM64** | Port + Handy-Treiber über die Werkstatt (siehe §9) | Handy startet ohne Linux bis zur Oberfläche; danach Funk, Ton, Kamera |
 | **P10 Gleichwertigkeit** | Barrierefreiheit, A/B-Updates mit Rückfall, Rettungsmodus, Ladbare Kern-Module (Stufe B) | Prüfliste §2 vollständig grün |
 
-**Stand 28.11.2026 (Abgleich mit `docs/review/ABGLEICH.md`):** P0/P0b/P1 ERLEDIGT · P2 TEILWEISE
+**Stand 01.12.2026 (Abgleich mit `docs/review/ABGLEICH.md` und `docs/STATUS.md`):** P0/P0b/P1 ERLEDIGT · P2 TEILWEISE
 (`ultar-i18n` da, `ultar-sprache` noch nicht entfernt) · P2b OFFEN (Installer/Startseite/Konsole weiter im Kern:
 `kernel/ultar-kern/src/main.rs`) · P2c ERLEDIGT · P3 TEILWEISE (`ultar-hal` + Backends da, alte Hülle greift
 weiter direkt zu) · P4 ERLEDIGT (`ultar-devd`-Daemon, Bus-Dienst `devices`) · P5 ERLEDIGT (Launcher startet jede
 App in eigener Zelle/als eigenen Benutzer) · P6 ERLEDIGT (Desktop: `ultar-compositor`, `ultar-desktop`, Sperre,
 Systemdialoge) · P7 TEILWEISE (Depot + Index signiert, ladbare `.uko`-Module fehlen) · P8 TEILWEISE (A–Z in QEMU
-grün, Verschlüsselung gesperrt) · P9/P10 TEILWEISE · P11 OFFEN (ARM-Port).
+grün, LUKS2 erledigt, TPM-Bindung offen, VMware-Test I1 offen) · P9/P10 TEILWEISE · P11 OFFEN (ARM-Port).
 
 Aufwand grob: P0–P2 klein, P3–P5 mittel (größter Umbau, aber mechanisch), P6–P10 groß. Jede Phase endet mit Merge auf main
-und lauffähigem A30 – kein langer Parallelzweig.
+und lauffähigen Testrechnern (Beelink, ThinkPad) – kein langer Parallelzweig. Das A30 läuft bis P11 mit dem eingefrorenen Samsung-Kernel (Entscheidung 4) und ist nicht mehr Teil dieser Abnahme.
 
 ---
 

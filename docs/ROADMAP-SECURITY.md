@@ -2,12 +2,12 @@
 
 KM Code Craft · Ultar OS v2 · Stand 30.11.2026 · gehört zu [`ARCHITECTURE-DECISION-SECURITY.md`](ARCHITECTURE-DECISION-SECURITY.md)
 
-Eigene Namen S1–S8, weil K1–K8 im Kern-Fahrplan und in `integration/boot-ab.md` schon belegt sind.
+Eigene Namen S1–S8, weil K1–K8 im Kern-Fahrplan und in `integration/boot-ab.md` schon belegt sind. **Achtung:** `S1…S12` in `OFFEN-PLAN.md`/`DRIVER-TARGETS.md` bezeichnen Treiber-/Server-Punkte (z. B. S9 = Direktstart, S3 = E610), `S-4…S-15` in `review/OFFENE-BEFUNDE.md` Befunde – die Namen sind nicht identisch, immer mit Dokument nennen.
 Eine Phase ist erst fertig, wenn ihre Abnahme als Test im CI läuft (`tools/kern-test/ci.sh` oder `cargo test`).
 
 | Phase | Inhalt | Abnahme | Hängt ab von |
 |---|---|---|---|
-| **S1 Root-Dienste abbauen** | Die 20 Root-Dienste aus `ROOT_ALLOWED` auf eigene uid bringen: zuerst die mit Netzkontakt (`net`, `verbund`), dann die Oberfläche `ui`, dann Einmal-/Testdienste. Root-Arbeit in kleine Helfer hinter dem Bus. `entwickler` nur in Entwicklungsabbildern. `harden.rs`: `refuse_root` auf dem Ultar-Kern durchsetzen | `ROOT_ALLOWED` enthält keinen Dienst mit Netzkontakt und nicht `ui`; Test: nach Start des Desktops hat kein Prozess außer `ultar-init` und den gelisteten Einmal-Diensten uid 0 oder `FILE_ADMIN`; Release-Abbild ohne `entwickler` | – |
+| **S1 Root-Dienste abbauen** | Die 20 Root-Dienste aus `ROOT_ALLOWED` (dazu 5 Dienstdateien der Editionen ohne `user`) auf eigene uid bringen: zuerst die mit Netzkontakt (`net`, `verbund`), dann die Oberfläche `ui`, dann Einmal-/Testdienste. Root-Arbeit in kleine Helfer hinter dem Bus. `entwickler` nur in Entwicklungsabbildern. `harden.rs`: `refuse_root` auf dem Ultar-Kern durchsetzen | `ROOT_ALLOWED` enthält keinen Dienst mit Netzkontakt und nicht `ui`; Test: nach Start des Desktops hat kein Prozess außer `ultar-init` und den gelisteten Einmal-Diensten uid 0 oder `FILE_ADMIN`; Release-Abbild ohne `entwickler` | – |
 | **S2 Objekt-Capabilities** | `SCM_RIGHTS` im Kern; ein Freigabe-Dienst reicht Datei-, Ordner- und Geräte-Handles statt globaler Rechte; Kern-Aufruf zum Entzug von Rechten und Handles eines fremden Prozesses (mit eigenem Recht) | Test: App ohne Handle erreicht die Datei nicht; Entzug wirkt sofort bei laufendem Prozess; Handle lässt sich nicht erweitern (nur lesen bleibt nur lesen) | S1 |
 | **S3 DMA V2** | IOMMU: eine Domäne je Gerät mit nur seinen Puffern; Fehler-Unterbrechung mit Protokoll; Prüfung am Beelink (2 Einheiten) | Test: Gerät greift außerhalb seiner Puffer → Fehler protokolliert, Kern läuft weiter; am Beelink belegt | – |
 | **S4 Kern-Speicher und Aufrufe** | KPTI auf betroffenen CPUs; Systemaufruf-Filter je Zelle und Dienst; `prlimit` wirksam; CPU-Grenzen in Speichergruppen | Systemaufruf-Fuzzing ohne Kernabsturz; gefilterter Aufruf → `EPERM`; Grenzen werden gelesen und erzwungen | – |
