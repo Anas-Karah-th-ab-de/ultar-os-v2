@@ -7,7 +7,7 @@ use std::net::Ipv4Addr;
 use ultar_bus::messages::net::{JoinOutcome, WifiLink, WifiPhase};
 use ultar_hal_netlink::nl80211::Bss;
 use ultar_netproto::dhcp::{Action, Client, Lease};
-use ultar_netproto::wpa::{Pmk, Step, Supplicant};
+use ultar_netproto::wpa::{KeyMgmt, Pmk, Step, Supplicant};
 
 /// How often the signal is read while connected.
 pub const SIGNAL_MS: u64 = 10_000;
@@ -60,9 +60,12 @@ impl WifiCore {
             return;
         };
         match sup.receive(frame) {
-            Ok(Step::Rekey { reply, group }) => {
+            Ok(Step::Rekey { reply, group, igtk }) => {
                 if d.send_eapol(i.index, from, &reply, true).is_ok() {
                     let _ = d.install_key(i.index, None, group.index, &group.key, &group.rsc);
+                    if let Some(k) = igtk {
+                        let _ = d.install_key(i.index, None, k.index, &k.key, &k.rsc);
+                    }
                 }
             }
             Ok(Step::Send(reply)) => {
@@ -84,7 +87,22 @@ impl WifiCore {
             return;
         };
         if j.remember || self.saved.get(&j.ssid).is_some() {
-            let _ = self.saved.remember(&j.ssid, pmk);
+            // with SAE the session's PMK is not a key to keep: the WPA2 key of the same
+            // password is (for an access point that offers both), and the password itself
+            let (key, password) = match j.mgmt {
+                KeyMgmt::Psk => (pmk, None),
+                KeyMgmt::Sae => (
+                    j.secret
+                        .as_ref()
+                        .and_then(|s| Pmk::from_passphrase(s, &j.ssid).ok())
+                        .or_else(|| self.saved.get(&j.ssid).and_then(|e| e.pmk.clone())),
+                    j.secret.clone(),
+                ),
+            };
+            let _ = self.saved.remember(&j.ssid, key);
+            if let Some(p) = password {
+                let _ = self.saved.remember_password(&j.ssid, &p);
+            }
         }
         let _ = self.ip.open(&iface.name);
         let mut xid = [0u8; 4];

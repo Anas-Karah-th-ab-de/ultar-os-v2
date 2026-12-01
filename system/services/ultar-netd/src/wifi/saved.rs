@@ -35,11 +35,27 @@ pub struct Entry {
     pub pmk: Option<Pmk>,
 }
 
+/// Passwords of networks joined with SAE (WPA3): its keys depend on both addresses, so the
+/// password itself is needed again. Kept in a file of its own beside the list (0600).
+#[derive(Serialize, Deserialize, Default)]
+struct StoredPasswords {
+    passwords: Vec<(Vec<u8>, String)>,
+}
+
+impl Drop for StoredPasswords {
+    fn drop(&mut self) {
+        for (_, p) in &mut self.passwords {
+            p.zeroize();
+        }
+    }
+}
+
 /// The saved networks.
 #[derive(Debug)]
 pub struct Saved {
     path: PathBuf,
     list: Vec<Entry>,
+    passwords: Vec<(Vec<u8>, zeroize::Zeroizing<String>)>,
 }
 
 impl Saved {
@@ -57,7 +73,58 @@ impl Saved {
                     .collect()
             })
             .unwrap_or_default();
-        Saved { path, list }
+        let passwords = store::load::<StoredPasswords>(&Self::password_path(&path))
+            .map(|s| {
+                s.passwords
+                    .iter()
+                    .take(MAX_SAVED)
+                    .map(|(ssid, p)| (ssid.clone(), zeroize::Zeroizing::new(p.clone())))
+                    .collect()
+            })
+            .unwrap_or_default();
+        Saved {
+            path,
+            list,
+            passwords,
+        }
+    }
+
+    fn password_path(path: &std::path::Path) -> PathBuf {
+        let mut name = path.file_name().unwrap_or_default().to_os_string();
+        name.push("-sae");
+        path.with_file_name(name)
+    }
+
+    /// The password of `ssid` saved for SAE.
+    pub fn password(&self, ssid: &[u8]) -> Option<&str> {
+        self.passwords
+            .iter()
+            .find(|(s, _)| s == ssid)
+            .map(|(_, p)| p.as_str())
+    }
+
+    /// Saves the password of a network joined with SAE (only for networks in the list).
+    pub fn remember_password(&mut self, ssid: &[u8], password: &str) -> Result<(), StoreError> {
+        self.passwords.retain(|(s, _)| s != ssid);
+        self.passwords.insert(
+            0,
+            (ssid.to_vec(), zeroize::Zeroizing::new(password.to_owned())),
+        );
+        self.save_passwords()
+    }
+
+    fn save_passwords(&mut self) -> Result<(), StoreError> {
+        let known: Vec<&[u8]> = self.list.iter().map(|e| e.ssid.as_slice()).collect();
+        self.passwords
+            .retain(|(s, _)| known.contains(&s.as_slice()));
+        let stored = StoredPasswords {
+            passwords: self
+                .passwords
+                .iter()
+                .map(|(s, p)| (s.clone(), p.as_str().to_owned()))
+                .collect(),
+        };
+        store::save(&Self::password_path(&self.path), &stored)
     }
 
     /// The entry of `ssid`.
@@ -115,6 +182,9 @@ impl Saved {
         if self.list.len() == before {
             return Ok(false);
         }
+        if self.password(ssid).is_some() {
+            self.save_passwords()?;
+        }
         self.save().map(|()| true)
     }
 }
@@ -153,6 +223,31 @@ mod tests {
         assert_eq!(Saved::load(path.clone()).names().len(), MAX_SAVED);
         std::fs::write(&path, b"damaged").unwrap();
         assert!(Saved::load(path).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sae_passwords_are_kept_beside_the_list_and_forgotten_with_the_network() {
+        let dir = std::env::temp_dir().join(format!("netd-saved-sae-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("wifi");
+        let mut s = Saved::load(path.clone());
+        s.remember(b"home", None).unwrap();
+        s.remember_password(b"home", "very secret words").unwrap();
+        // a password without its network in the list is not kept
+        s.remember_password(b"gone", "other words").unwrap();
+        let again = Saved::load(path.clone());
+        assert_eq!(again.password(b"home"), Some("very secret words"));
+        assert_eq!(again.password(b"gone"), None);
+        let mode = std::fs::metadata(dir.join("wifi-sae"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+        let mut again = again;
+        assert!(again.forget(b"home").unwrap());
+        assert_eq!(Saved::load(path).password(b"home"), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

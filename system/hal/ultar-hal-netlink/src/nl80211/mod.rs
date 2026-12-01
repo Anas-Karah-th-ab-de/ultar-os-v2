@@ -33,6 +33,10 @@ pub mod cmd {
     pub const NEW_SCAN_RESULTS: u8 = 34;
     /// Event: scan aborted.
     pub const SCAN_ABORTED: u8 = 35;
+    /// Send an authentication frame / event: one arrived.
+    pub const AUTHENTICATE: u8 = 37;
+    /// Associate after authenticating.
+    pub const ASSOCIATE: u8 = 38;
     /// Connect / event: connect result.
     pub const CONNECT: u8 = 46;
     /// Disconnect / event: disconnected.
@@ -83,6 +87,8 @@ pub mod attr {
     pub const KEY_TYPE: u16 = 55;
     /// Connect timed out.
     pub const TIMED_OUT: u16 = 65;
+    /// Management frame protection (1: required).
+    pub const USE_MFP: u16 = 66;
     /// Station flags (mask, set).
     pub const STA_FLAGS2: u16 = 67;
     /// Control port.
@@ -105,6 +111,8 @@ pub mod attr {
     pub const CONTROL_PORT_ETHERTYPE: u16 = 102;
     /// Send the control port frame unencrypted.
     pub const CONTROL_PORT_NO_ENCRYPT: u16 = 103;
+    /// Fields of an authentication frame from the transaction number on (SAE).
+    pub const AUTH_DATA: u16 = 156;
     /// The connection belongs to this socket (ends when it closes).
     pub const SOCKET_OWNER: u16 = 204;
     /// EAPOL over nl80211 instead of the network interface.
@@ -117,6 +125,10 @@ pub const IFTYPE_STATION: u32 = 2;
 pub const CIPHER_CCMP: u32 = 0x000f_ac04;
 /// PSK key management suite.
 pub const AKM_PSK: u32 = 0x000f_ac02;
+/// BIP-CMAC-128, the cipher of the integrity group key.
+pub const CIPHER_AES_CMAC: u32 = 0x000f_ac06;
+/// `NL80211_AUTHTYPE_SAE`.
+pub const AUTHTYPE_SAE: u32 = 4;
 /// EAPOL ethertype.
 pub const ETH_P_PAE: u16 = 0x888e;
 /// Station flag: authorized.
@@ -194,6 +206,14 @@ pub enum WifiEvent {
         /// Sender.
         from: [u8; 6],
         /// The frame (EAPOL header first).
+        frame: Vec<u8>,
+    },
+    /// An authentication frame of the access point while this service runs the
+    /// authentication (SAE).
+    AuthFrame {
+        /// Interface.
+        ifindex: u32,
+        /// The whole 802.11 frame.
         frame: Vec<u8>,
     },
 }
@@ -279,6 +299,46 @@ impl Nl80211 {
         self.socket.change(m)
     }
 
+    /// Sends one SAE authentication frame to `bssid`: `data` starts with the transaction
+    /// number and the status (each 16 bits, little endian), then the SAE fields.
+    pub fn authenticate(
+        &mut self,
+        ifindex: u32,
+        bssid: [u8; 6],
+        freq_mhz: u32,
+        ssid: &[u8],
+        data: &[u8],
+    ) -> Result<(), NetError> {
+        let m = self
+            .msg(cmd::AUTHENTICATE, CHANGE)
+            .u32(attr::IFINDEX, ifindex)
+            .attr(attr::MAC, &bssid)
+            .u32(attr::WIPHY_FREQ, freq_mhz)
+            .attr(attr::SSID, ssid)
+            .u32(attr::AUTH_TYPE, AUTHTYPE_SAE)
+            .attr(attr::AUTH_DATA, data);
+        self.socket.change(m)
+    }
+
+    /// Associates after [`Nl80211::authenticate`] succeeded, with management frame
+    /// protection; `p.rsn` is the RSN element of the association request.
+    pub fn associate(&mut self, ifindex: u32, p: &ConnectParams) -> Result<(), NetError> {
+        let mut m = self
+            .msg(cmd::ASSOCIATE, CHANGE)
+            .u32(attr::IFINDEX, ifindex)
+            .attr(attr::SSID, &p.ssid)
+            .attr(attr::MAC, &p.bssid)
+            .u32(attr::WIPHY_FREQ, p.freq_mhz)
+            .u32(attr::USE_MFP, 1)
+            .flag(attr::CONTROL_PORT)
+            .u16(attr::CONTROL_PORT_ETHERTYPE, ETH_P_PAE)
+            .flag(attr::CONTROL_PORT_OVER_NL80211);
+        if let Some(rsn) = &p.rsn {
+            m = m.attr(attr::IE, rsn);
+        }
+        self.socket.change(m)
+    }
+
     /// Disconnects (reason 3: leaving).
     pub fn disconnect(&mut self, ifindex: u32) -> Result<(), NetError> {
         let m = self
@@ -323,7 +383,14 @@ impl Nl80211 {
             .u32(attr::IFINDEX, ifindex)
             .attr(attr::KEY_DATA, key)
             .u8(attr::KEY_IDX, index)
-            .u32(attr::KEY_CIPHER, CIPHER_CCMP);
+            .u32(
+                attr::KEY_CIPHER,
+                if index >= 4 {
+                    CIPHER_AES_CMAC
+                } else {
+                    CIPHER_CCMP
+                },
+            );
         m = match peer {
             Some(mac) => m
                 .attr(attr::MAC, &mac)

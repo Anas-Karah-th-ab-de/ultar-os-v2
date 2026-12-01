@@ -2,12 +2,30 @@
 //! keys, the port, DHCP, signal, and every way it ends.
 
 use super::core::{Reply, WifiCore, SCAN_WAIT_MS};
+use super::driver::WifiDriver;
 use ultar_bus::messages::net::{JoinOutcome, WifiPhase};
 use ultar_hal_netlink::nl80211::{Bss, ConnectParams};
 use ultar_netproto::ie::{self, Security};
-use ultar_netproto::wpa::rsn::supplicant_element;
-use ultar_netproto::wpa::{Pmk, Step, Supplicant};
+use ultar_netproto::wpa::rsn::{supplicant_element, supplicant_element_sae};
+use ultar_netproto::wpa::{GroupKey, KeyMgmt, Pmk, Sae, Step, Supplicant};
 use zeroize::Zeroizing;
+
+/// After message 4: the keys into the card (pairwise, group, integrity group), then the port
+/// opens.
+fn open_port(
+    d: &mut dyn WifiDriver,
+    index: u32,
+    to: [u8; 6],
+    tk: &[u8],
+    group: &GroupKey,
+    igtk: Option<&GroupKey>,
+) -> bool {
+    d.install_key(index, Some(to), 0, tk, &[0; 8]).is_ok()
+        && d.install_key(index, None, group.index, &group.key, &group.rsc)
+            .is_ok()
+        && igtk.is_none_or(|k| d.install_key(index, None, k.index, &k.key, &k.rsc).is_ok())
+        && d.authorize(index, to).is_ok()
+}
 
 /// Longest wait for the association.
 pub const ASSOCIATE_MS: u64 = 8_000;
@@ -17,6 +35,11 @@ pub const HANDSHAKE_MS: u64 = 8_000;
 /// Where a join is.
 pub(super) enum Stage {
     WaitScan,
+    /// The SAE exchange of WPA3 (authentication frames) runs.
+    Sae {
+        bss: Bss,
+        sae: Box<Sae>,
+    },
     Associating {
         bss: Bss,
         pmk: Option<Pmk>,
@@ -37,6 +60,17 @@ pub(super) struct Join {
     pub reply: Option<Reply<JoinOutcome>>,
     pub stage: Stage,
     pub deadline: u64,
+    /// Key management of the connection being made.
+    pub mgmt: KeyMgmt,
+    /// SAE failed with this network for another reason than the password: WPA2 is tried.
+    pub no_sae: bool,
+}
+
+/// How a network is joined.
+pub(super) enum Plan {
+    Open,
+    Psk(Pmk),
+    Sae(Zeroizing<String>),
 }
 
 /// How long after leaving a network for a new join its disconnect event may still arrive.
@@ -52,12 +86,15 @@ impl Join {
             reply: None,
             stage: Stage::WaitScan,
             deadline: now + SCAN_WAIT_MS + 1_000,
+            mgmt: KeyMgmt::Psk,
+            no_sae: false,
         }
     }
 
     pub fn phase(&self) -> WifiPhase {
         match self.stage {
             Stage::WaitScan => WifiPhase::Scanning,
+            Stage::Sae { .. } => WifiPhase::Authenticating,
             Stage::Associating { .. } => WifiPhase::Associating,
             Stage::Handshake { .. } => WifiPhase::Authenticating,
         }
@@ -107,6 +144,8 @@ impl WifiCore {
             reply,
             stage: Stage::WaitScan,
             deadline: now + SCAN_WAIT_MS + 1_000,
+            mgmt: KeyMgmt::Psk,
+            no_sae: false,
         });
         if self.fresh(now) {
             self.select(now);
@@ -148,30 +187,53 @@ impl WifiCore {
 
     /// Whether `j` needs a secured network: a password was given or the saved entry has a key.
     fn secured(&self, j: &Join) -> bool {
-        j.secret.is_some() || self.saved.get(&j.ssid).is_some_and(|e| e.pmk.is_some())
+        j.secret.is_some()
+            || self.saved.password(&j.ssid).is_some()
+            || self.saved.get(&j.ssid).is_some_and(|e| e.pmk.is_some())
     }
 
-    fn key_for(&self, j: &Join, security: Security) -> Result<Option<Pmk>, JoinOutcome> {
+    /// The WPA2 key of `j`: from the password given now, else the saved one.
+    fn psk_for(&self, j: &Join) -> Result<Pmk, JoinOutcome> {
+        match &j.secret {
+            Some(s) => Pmk::from_passphrase(s, &j.ssid).map_err(|_| JoinOutcome::BadPassword),
+            None => self
+                .saved
+                .get(&j.ssid)
+                .and_then(|e| e.pmk.clone())
+                .ok_or(JoinOutcome::PasswordNeeded),
+        }
+    }
+
+    /// The password of `j` for SAE: given now, else saved.
+    fn password_for(&self, j: &Join) -> Option<Zeroizing<String>> {
+        j.secret.clone().or_else(|| {
+            self.saved
+                .password(&j.ssid)
+                .map(|p| Zeroizing::new(p.to_owned()))
+        })
+    }
+
+    /// How `j` joins a network of `security`: WPA3 (SAE) where the network offers it and the
+    /// password is known, WPA2 otherwise.
+    fn plan_for(&self, j: &Join, security: Security) -> Result<Plan, JoinOutcome> {
         match security {
             Security::Open if self.secured(j) => Err(JoinOutcome::NotFound),
-            Security::Open => Ok(None),
-            Security::Wpa2Personal | Security::Wpa2Wpa3Personal => match &j.secret {
-                Some(s) => Pmk::from_passphrase(s, &j.ssid)
-                    .map(Some)
-                    .map_err(|_| JoinOutcome::BadPassword),
-                None => self
-                    .saved
-                    .get(&j.ssid)
-                    .and_then(|e| e.pmk.clone())
-                    .map(Some)
-                    .ok_or(JoinOutcome::PasswordNeeded),
+            Security::Open => Ok(Plan::Open),
+            Security::Wpa2Personal => self.psk_for(j).map(Plan::Psk),
+            Security::Wpa2Wpa3Personal => match self.password_for(j).filter(|_| !j.no_sae) {
+                Some(p) => Ok(Plan::Sae(p)),
+                None => self.psk_for(j).map(Plan::Psk),
             },
+            Security::Wpa3Personal => self
+                .password_for(j)
+                .map(Plan::Sae)
+                .ok_or(JoinOutcome::PasswordNeeded),
             _ => Err(JoinOutcome::Unsupported),
         }
     }
 
     /// Chooses the strongest access point of the name and associates.
-    fn select(&mut self, now: u64) {
+    pub(super) fn select(&mut self, now: u64) {
         let Some(mut j) = self.join.take() else {
             return;
         };
@@ -186,14 +248,20 @@ impl WifiCore {
         else {
             return j.finish(JoinOutcome::NotFound);
         };
-        let pmk = match self.key_for(&j, best.security) {
-            Ok(k) => k,
+        let plan = match self.plan_for(&j, best.security) {
+            Ok(p) => p,
             Err(o) => return j.finish(o),
         };
         if self.link.is_some() {
             self.own_disconnect_until = now + OWN_DISCONNECT_MS;
         }
         self.drop_link();
+        let pmk = match plan {
+            Plan::Sae(password) => return self.start_sae(j, best.bss, &password, now),
+            Plan::Psk(pmk) => Some(pmk),
+            Plan::Open => None,
+        };
+        j.mgmt = KeyMgmt::Psk;
         let params = ConnectParams {
             ssid: j.ssid.clone(),
             bssid: best.bss.bssid,
@@ -217,7 +285,7 @@ impl WifiCore {
         }
     }
 
-    fn end_join(&mut self, j: Join, outcome: JoinOutcome) {
+    pub(super) fn end_join(&mut self, j: Join, outcome: JoinOutcome) {
         if !matches!(j.stage, Stage::WaitScan) {
             self.hang_up();
         }
@@ -276,9 +344,13 @@ impl WifiCore {
             bss.bssid,
             mac,
             ap_rsn,
-            supplicant_element(),
+            match j.mgmt {
+                KeyMgmt::Psk => supplicant_element(),
+                KeyMgmt::Sae => supplicant_element_sae(),
+            },
             snonce,
-        );
+        )
+        .with_key_mgmt(j.mgmt);
         j.stage = Stage::Handshake {
             bss,
             pmk,
@@ -335,12 +407,14 @@ impl WifiCore {
                 };
                 self.join = Some(j);
             }
-            Ok(Step::Complete { reply, tk, group }) => {
+            Ok(Step::Complete {
+                reply,
+                tk,
+                group,
+                igtk,
+            }) => {
                 let ok = d.send_eapol(i.index, to, &reply, false).is_ok()
-                    && d.install_key(i.index, Some(to), 0, &tk, &[0; 8]).is_ok()
-                    && d.install_key(i.index, None, group.index, &group.key, &group.rsc)
-                        .is_ok()
-                    && d.authorize(i.index, to).is_ok();
+                    && open_port(d.as_mut(), i.index, to, &tk, &group, igtk.as_ref());
                 j.stage = Stage::WaitScan;
                 if ok {
                     self.link_up(j, bss, Some(sup), Some(pmk), now);
@@ -370,7 +444,9 @@ impl WifiCore {
         if let Some(j) = self.join.take() {
             let outcome = match &j.stage {
                 Stage::Handshake { msg1: true, .. } => JoinOutcome::WrongPassword,
-                Stage::Handshake { .. } | Stage::Associating { .. } => JoinOutcome::Refused,
+                Stage::Handshake { .. } | Stage::Associating { .. } | Stage::Sae { .. } => {
+                    JoinOutcome::Refused
+                }
                 Stage::WaitScan => {
                     self.join = Some(j);
                     return;
@@ -385,8 +461,18 @@ impl WifiCore {
     }
 
     /// A join took too long.
-    pub(super) fn join_timed_out(&mut self, _now: u64) {
+    pub(super) fn join_timed_out(&mut self, now: u64) {
         let Some(j) = self.join.take() else { return };
+        let j = match j.stage {
+            Stage::Sae { bss, .. } => {
+                let j = Join {
+                    stage: Stage::WaitScan,
+                    ..j
+                };
+                return self.sae_failed(j, &bss, JoinOutcome::Timeout, now);
+            }
+            stage => Join { stage, ..j },
+        };
         let outcome = match &j.stage {
             Stage::Handshake { msg1: true, .. } => JoinOutcome::WrongPassword,
             _ => JoinOutcome::Timeout,

@@ -8,9 +8,22 @@ pub mod eapol;
 pub mod handshake;
 pub mod keys;
 pub mod rsn;
+pub mod sae;
 
 pub use handshake::{GroupKey, Step, Supplicant};
 pub use keys::{Pmk, Ptk};
+pub use sae::Sae;
+
+/// How the keys of a connection are managed (the AKM suite negotiated).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum KeyMgmt {
+    /// WPA2-Personal (00-0F-AC:2): PMK from the passphrase, HMAC-SHA1 PRF and MIC.
+    #[default]
+    Psk,
+    /// WPA3-Personal (00-0F-AC:8): PMK from SAE, SHA-256 key derivation, AES-CMAC MIC,
+    /// management frame protection.
+    Sae,
+}
 
 /// Why a passphrase, element or frame was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +48,10 @@ pub enum WpaError {
     RsnMismatch,
     /// The key data could not be unwrapped or holds no usable group key.
     BadKeyData,
+    /// An SAE frame or value is malformed or not acceptable (group, scalar, element).
+    BadSae,
+    /// The peer's SAE confirm does not verify: most likely a wrong password.
+    SaeConfirm,
 }
 
 impl std::fmt::Display for WpaError {
@@ -50,6 +67,8 @@ impl std::fmt::Display for WpaError {
             WpaError::NonceMismatch => "anonce changed",
             WpaError::RsnMismatch => "rsn element mismatch",
             WpaError::BadKeyData => "bad key data",
+            WpaError::BadSae => "bad sae frame",
+            WpaError::SaeConfirm => "sae confirm mismatch",
         };
         f.write_str(s)
     }

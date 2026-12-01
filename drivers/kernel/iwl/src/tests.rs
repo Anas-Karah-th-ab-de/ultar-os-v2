@@ -1,7 +1,7 @@
 //! The builders and parsers against bytes the Linux driver exchanged with the same card and
 //! firmware (`trace_data.rs`; key material replaced by a pattern).
 
-use crate::cmd::{self, Ac, Link, ScanChannel};
+use crate::cmd::{self, Ac, KeyKind, Link, ScanChannel};
 use crate::frame::{self, Mgmt};
 use crate::rx;
 use crate::Band;
@@ -47,12 +47,12 @@ fn with_sta_mask(mut b: Vec<u8>, at: usize, mask: u32) -> Vec<u8> {
 fn station_rate_control_queue_and_keys_match_linux() {
     let mut sta = hex(trace::STA_ADD);
     sta[0..4].copy_from_slice(&0u32.to_le_bytes());
-    assert_eq!(cmd::sta_config(AP, false), sta);
+    assert_eq!(cmd::sta_config(AP, true), sta);
     assert_eq!(cmd::tlc_config_legacy(cmd::legacy_rates(Band::B5)), with_sta_mask(hex(trace::TLC_PRE), 0, 1));
     assert_eq!(cmd::scd_queue_add(0x200, 15, 128, 0xfcd2_4000, 0xffcb_8000), hex(trace::SCD_ADD));
     let key: [u8; 16] = core::array::from_fn(|i| 0x10 + i as u8);
-    assert_eq!(cmd::sec_key_add(0, false, &key, 0), with_sta_mask(hex(trace::KEY_PTK), 4, 1));
-    assert_eq!(cmd::sec_key_add(1, true, &key, 0), with_sta_mask(hex(trace::KEY_GTK), 4, 1));
+    assert_eq!(cmd::sec_key_add(0, KeyKind::Pairwise { mfp: false }, &key, 0), with_sta_mask(hex(trace::KEY_PTK), 4, 1));
+    assert_eq!(cmd::sec_key_add(1, KeyKind::Group, &key, 0), with_sta_mask(hex(trace::KEY_GTK), 4, 1));
 }
 
 #[test]
@@ -89,7 +89,7 @@ fn probe_response_from_the_trace() {
 fn authentication_and_association_answers_from_the_trace() {
     let buf = hex(trace::AUTH_RESP);
     let m = rx::mpdu(rx::packet(&buf).unwrap().payload).unwrap();
-    assert_eq!(frame::parse_mgmt(&m.to_vec()), Some(Mgmt::Auth { from: AP, transaction: 2, status: 0 }));
+    assert_eq!(frame::parse_mgmt(&m.to_vec()), Some(Mgmt::Auth { from: AP, algorithm: 0, transaction: 2, status: 0 }));
     let buf = hex(trace::ASSOC_RESP);
     let m = rx::mpdu(rx::packet(&buf).unwrap().payload).unwrap();
     match frame::parse_mgmt(&m.to_vec()) {
@@ -170,10 +170,10 @@ fn removal_commands_match_linux_disconnect() {
     // traced on disconnect (access point station 3 there, 0 here)
     let mut key0 = vec![0u8; 80];
     key0[..16].copy_from_slice(&hex("03000000080000000000000002000000"));
-    assert_eq!(cmd::sec_key_remove(0, false), with_sta_mask(key0, 4, 1));
+    assert_eq!(cmd::sec_key_remove(0, KeyKind::Pairwise { mfp: false }), with_sta_mask(key0, 4, 1));
     let mut key1 = vec![0u8; 80];
     key1[..16].copy_from_slice(&hex("0300000008000000010000004a000000"));
-    assert_eq!(cmd::sec_key_remove(1, true), with_sta_mask(key1, 4, 1));
+    assert_eq!(cmd::sec_key_remove(1, KeyKind::Group), with_sta_mask(key1, 4, 1));
     let mut q = vec![0u8; 36];
     q[..12].copy_from_slice(&hex("01000000080000000f000000"));
     assert_eq!(cmd::scd_queue_remove(8, 15), q);
@@ -181,4 +181,29 @@ fn removal_commands_match_linux_disconnect() {
     let mut l = vec![0u8; 208];
     l[..16].copy_from_slice(&hex("030000000000000000000000ff000000"));
     assert_eq!(cmd::link_remove(), l);
+}
+
+#[test]
+fn protected_management_frames_and_keys() {
+    let d = frame::deauth(AP, OWN, 3, 3, true);
+    assert_eq!(&d[..2], &[0xc0, 0x40]);
+    assert_eq!(&d[24..], &[3, 0]);
+    assert_eq!(&frame::deauth(AP, OWN, 3, 3, false)[..2], &[0xc0, 0x00]);
+    assert_eq!(frame::sa_query_request(&[8, 0, 0x12, 0x34]), Some([0x12, 0x34]));
+    assert_eq!(frame::sa_query_request(&[8, 1, 0x12, 0x34]), None);
+    let r = frame::sa_query_response(AP, OWN, 4, [0x12, 0x34]);
+    assert_eq!((&r[..2], &r[24..]), (&[0xd0, 0x40][..], &[8, 1, 0x12, 0x34][..]));
+    let sae = frame::auth(AP, OWN, 1, frame::AUTH_SAE, 1, 0, &[19, 0, 7]);
+    assert_eq!(&sae[24..], &[3, 0, 1, 0, 0, 0, 19, 0, 7]);
+    assert_eq!(
+        frame::parse_mgmt(&sae),
+        Some(Mgmt::Auth { from: OWN, algorithm: 3, transaction: 1, status: 0 })
+    );
+    let key = [1u8; 16];
+    // flags as the Linux driver sets them: pairwise with protection 0x22, IGTK 0x6a
+    assert_eq!(cmd::sec_key_add(0, KeyKind::Pairwise { mfp: true }, &key, 0)[12], 0x22);
+    assert_eq!(cmd::sec_key_add(4, KeyKind::Igtk, &key, 7)[12], 0x6a);
+    assert_eq!(cmd::sec_key_remove(4, KeyKind::Igtk)[8..13], [4, 0, 0, 0, 0x6a]);
+    assert_eq!(cmd::sta_config(AP, true)[36], 1);
+    assert_eq!(cmd::sta_config(AP, false)[36], 0);
 }

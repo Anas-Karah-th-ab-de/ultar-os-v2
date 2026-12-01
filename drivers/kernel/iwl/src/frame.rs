@@ -140,11 +140,51 @@ fn mgmt_header(fc: u16, da: Mac, sa: Mac, bssid: Mac, seq: u16) -> Vec<u8> {
     f
 }
 
+/// Authentication algorithm: open system.
+pub const AUTH_OPEN: u16 = 0;
+/// Authentication algorithm: SAE (WPA3-Personal).
+pub const AUTH_SAE: u16 = 3;
+/// Frame control: management, action.
+pub const FC_ACTION: u16 = 0x00d0;
+/// Frame control bit: protected frame.
+pub const FC_PROTECTED: u16 = 0x4000;
+
+/// An authentication frame: algorithm, transaction, status and the fields that follow them.
+pub fn auth(bssid: Mac, sa: Mac, seq: u16, algorithm: u16, transaction: u16, status: u16, body: &[u8]) -> Vec<u8> {
+    let mut f = mgmt_header(FC_AUTH, bssid, sa, bssid, seq);
+    for v in [algorithm, transaction, status] {
+        f.extend_from_slice(&v.to_le_bytes());
+    }
+    f.extend_from_slice(body);
+    f
+}
+
 /// Open-system authentication request (transaction 1).
 pub fn auth_open(bssid: Mac, sa: Mac, seq: u16) -> Vec<u8> {
-    let mut f = mgmt_header(FC_AUTH, bssid, sa, bssid, seq);
-    f.extend_from_slice(&[0, 0, 1, 0, 0, 0]);
+    auth(bssid, sa, seq, AUTH_OPEN, 1, 0, &[])
+}
+
+/// Deauthentication with `reason`; `protected`: sent encrypted (management frame protection).
+pub fn deauth(bssid: Mac, sa: Mac, seq: u16, reason: u16, protected: bool) -> Vec<u8> {
+    let fc = FC_DEAUTH | if protected { FC_PROTECTED } else { 0 };
+    let mut f = mgmt_header(fc, bssid, sa, bssid, seq);
+    f.extend_from_slice(&reason.to_le_bytes());
     f
+}
+
+/// The answer to an SA Query request (protected action frame, category 8) with its transaction id.
+pub fn sa_query_response(bssid: Mac, sa: Mac, seq: u16, id: [u8; 2]) -> Vec<u8> {
+    let mut f = mgmt_header(FC_ACTION | FC_PROTECTED, bssid, sa, bssid, seq);
+    f.extend_from_slice(&[8, 1, id[0], id[1]]);
+    f
+}
+
+/// The transaction id of an SA Query request in the body of an action frame.
+pub fn sa_query_request(body: &[u8]) -> Option<[u8; 2]> {
+    match body {
+        [8, 0, a, b, ..] => Some([*a, *b]),
+        _ => None,
+    }
 }
 
 /// What an association request carries besides the addresses.
@@ -195,10 +235,12 @@ pub fn assoc_request(bssid: Mac, sa: Mac, seq: u16, p: &AssocParams<'_>) -> Vec<
 /// Answer of the access point to authentication or association.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mgmt {
-    /// Authentication: transaction number and status.
+    /// Authentication: algorithm, transaction number and status.
     Auth {
         /// sender
         from: Mac,
+        /// algorithm (0 open system, 3 SAE)
+        algorithm: u16,
         /// transaction sequence
         transaction: u16,
         /// status code (0 success)
@@ -233,7 +275,7 @@ pub fn parse_mgmt(frame: &[u8]) -> Option<Mgmt> {
     from.copy_from_slice(&frame[10..16]);
     let body = &frame[24..];
     match get16(frame, 0) & 0x00fc {
-        FC_AUTH if body.len() >= 6 => Some(Mgmt::Auth { from, transaction: get16(body, 2), status: get16(body, 4) }),
+        FC_AUTH if body.len() >= 6 => Some(Mgmt::Auth { from, algorithm: get16(body, 0), transaction: get16(body, 2), status: get16(body, 4) }),
         FC_ASSOC_RESP if body.len() >= 6 => {
             Some(Mgmt::AssocResp { from, status: get16(body, 2), aid: get16(body, 4) & 0x3fff, ies: body[6..].to_vec() })
         }

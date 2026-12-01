@@ -158,7 +158,7 @@ pub fn after_mount() {
         let mut r = bring_up(f.bar, &data, pnvm.as_deref().map(|p| p.as_slice()), first);
         if first && crate::drivers::iwl_dev::present() {
             let mac = crate::drivers::iwl_dev::mac().unwrap_or_default();
-            crate::driver::NET.lock().push(alloc::boxed::Box::new(crate::drivers::iwl_dev::WlanNet::new(mac)));
+            crate::driver::NET.lock().push(alloc::boxed::Box::new(crate::drivers::iwl_net::WlanNet::new(mac)));
             crate::kprintln!("[wlan] {}: wlan0 bereit", f.pci);
             r += "wlan0 ready\n";
             *LIVE.lock() = Some((f.bar, data, pnvm));

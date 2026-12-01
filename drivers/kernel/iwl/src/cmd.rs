@@ -121,8 +121,35 @@ pub mod key_flag {
     pub const CCMP: u32 = 0x02;
     /// receive only
     pub const NO_TX: u32 = 0x08;
+    /// used for protected management frames
+    pub const MFP: u32 = 0x20;
     /// group key
     pub const MCAST: u32 = 0x40;
+}
+
+/// What a key is for (decides its flags in `SEC_KEY_CMD`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyKind {
+    /// Pairwise CCMP key; `mfp`: also protects management frames.
+    Pairwise {
+        /// management frame protection negotiated
+        mfp: bool,
+    },
+    /// Group CCMP key (receive only).
+    Group,
+    /// Integrity group key for protected broadcast management frames (BIP-CMAC-128, ids 4 and 5).
+    Igtk,
+}
+
+impl KeyKind {
+    fn flags(self) -> u32 {
+        match self {
+            KeyKind::Pairwise { mfp: false } => key_flag::CCMP,
+            KeyKind::Pairwise { mfp: true } => key_flag::CCMP | key_flag::MFP,
+            KeyKind::Group => key_flag::CCMP | key_flag::NO_TX | key_flag::MCAST,
+            KeyKind::Igtk => key_flag::CCMP | key_flag::NO_TX | key_flag::MCAST | key_flag::MFP,
+        }
+    }
 }
 
 /// `TX_ANT_CONFIGURATION_CMD`: the valid transmit chains.
@@ -312,15 +339,16 @@ pub fn phy_context(action: u32, channel: u8, band: Band) -> Vec<u8> {
     b
 }
 
-/// `STA_CONFIG_CMD` for the access point (station type peer).
-pub fn sta_config(peer: Mac, authorized: bool) -> Vec<u8> {
+/// `STA_CONFIG_CMD` for the access point (station type peer). `mfp`: management frames are
+/// protected - set until the port is open (as Linux) and after it when protection was negotiated.
+pub fn sta_config(peer: Mac, mfp: bool) -> Vec<u8> {
     let mut b = vec![0u8; 112];
     put32(&mut b, 0, AP_STA_ID);
     put32(&mut b, 4, 1 << LINK_ID);
     b[8..14].copy_from_slice(&peer);
     b[16..22].copy_from_slice(&peer);
     // station_type 0 = peer; assoc_id stays 0 for the access point
-    put32(&mut b, 36, (!authorized) as u32); // mfp: set until the port is open (as Linux)
+    put32(&mut b, 36, mfp as u32);
     b
 }
 
@@ -383,27 +411,25 @@ pub fn scd_queue_remove(sta_mask: u32, tid: u8) -> Vec<u8> {
     b
 }
 
-/// `SEC_KEY_CMD` (add) for a CCMP key: pairwise (`group == false`, key id 0) or group.
-pub fn sec_key_add(key_id: u32, group: bool, key: &[u8; 16], rx_seq: u64) -> Vec<u8> {
+/// `SEC_KEY_CMD` (add) for a 128-bit key of `kind` (pairwise: key id 0).
+pub fn sec_key_add(key_id: u32, kind: KeyKind, key: &[u8; 16], rx_seq: u64) -> Vec<u8> {
     let mut b = vec![0u8; 80];
     put32(&mut b, 0, ADD);
     put32(&mut b, 4, 1 << AP_STA_ID);
     put32(&mut b, 8, key_id);
-    let flags = if group { key_flag::CCMP | key_flag::NO_TX | key_flag::MCAST } else { key_flag::CCMP };
-    put32(&mut b, 12, flags);
+    put32(&mut b, 12, kind.flags());
     b[16..32].copy_from_slice(key);
     put64(&mut b, 64, rx_seq);
     b
 }
 
 /// `SEC_KEY_CMD` (remove) for a key added with [`sec_key_add`].
-pub fn sec_key_remove(key_id: u32, group: bool) -> Vec<u8> {
+pub fn sec_key_remove(key_id: u32, kind: KeyKind) -> Vec<u8> {
     let mut b = vec![0u8; 80];
     put32(&mut b, 0, REMOVE);
     put32(&mut b, 4, 1 << AP_STA_ID);
     put32(&mut b, 8, key_id);
-    let flags = if group { key_flag::CCMP | key_flag::NO_TX | key_flag::MCAST } else { key_flag::CCMP };
-    put32(&mut b, 12, flags);
+    put32(&mut b, 12, kind.flags());
     b
 }
 

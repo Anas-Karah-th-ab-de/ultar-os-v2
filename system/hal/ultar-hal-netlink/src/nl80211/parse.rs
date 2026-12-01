@@ -76,6 +76,12 @@ pub fn parse_event(payload: &[u8]) -> Option<WifiEvent> {
             ifindex,
             reason: get_u16(a, attr::REASON_CODE).unwrap_or(0),
         },
+        cmd::AUTHENTICATE => WifiEvent::AuthFrame {
+            ifindex,
+            frame: find(a, attr::FRAME)
+                .filter(|f| f.len() <= MAX_IES)?
+                .to_vec(),
+        },
         cmd::CONTROL_PORT_FRAME => {
             if get_u16(a, attr::CONTROL_PORT_ETHERTYPE) != Some(super::ETH_P_PAE) {
                 return None;

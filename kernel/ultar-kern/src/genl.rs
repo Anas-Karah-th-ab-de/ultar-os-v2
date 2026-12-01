@@ -61,6 +61,8 @@ mod cmd {
     pub const GET_SCAN: u8 = 32;
     pub const TRIGGER_SCAN: u8 = 33;
     pub const NEW_SCAN_RESULTS: u8 = 34;
+    pub const AUTHENTICATE: u8 = 37;
+    pub const ASSOCIATE: u8 = 38;
     pub const CONNECT: u8 = 46;
     pub const DISCONNECT: u8 = 48;
     pub const CONTROL_PORT_FRAME: u8 = 129;
@@ -80,13 +82,16 @@ mod attr {
     pub const BSS: u16 = 47;
     pub const FRAME: u16 = 51;
     pub const SSID: u16 = 52;
+    pub const AUTH_TYPE: u16 = 53;
     pub const REASON_CODE: u16 = 54;
     pub const KEY_TYPE: u16 = 55;
+    pub const USE_MFP: u16 = 66;
     pub const STA_FLAGS2: u16 = 67;
     pub const DISCONNECTED_BY_AP: u16 = 71;
     pub const STATUS_CODE: u16 = 72;
     pub const CONTROL_PORT_ETHERTYPE: u16 = 102;
     pub const CONTROL_PORT_NO_ENCRYPT: u16 = 103;
+    pub const AUTH_DATA: u16 = 156;
     pub const MAX: u32 = 330;
 }
 
@@ -273,6 +278,8 @@ fn nl80211(p: &alloc::sync::Arc<Pipe>, command: u8, a: &[u8], dump: bool, seq: u
         }
         cmd::GET_SCAN => get_scan(at, out),
         cmd::CONNECT => connect(p, a, index),
+        cmd::AUTHENTICATE => authenticate(p, a),
+        cmd::ASSOCIATE => associate(a, index),
         cmd::DISCONNECT => {
             let reason = find(a, attr::REASON_CODE).and_then(|v| v.get(..2)).map_or(3, |x| u16::from_le_bytes([x[0], x[1]]));
             iwl_dev::disconnect(reason);
@@ -358,6 +365,39 @@ fn connect(p: &alloc::sync::Arc<Pipe>, a: &[u8], index: u32) -> Result<Reply, i3
     Ok(Reply::Ack)
 }
 
+/// Ein Authentisierungsrahmen, den der Aufrufer führt (SAE): Art, dann Transaktion, Status und Felder.
+fn authenticate(p: &alloc::sync::Arc<Pipe>, a: &[u8]) -> Result<Reply, i32> {
+    let bssid = find(a, attr::MAC).and_then(mac_of).ok_or(EINVAL)?;
+    let algorithm = match find(a, attr::AUTH_TYPE).and_then(le_u32) {
+        Some(4) => ultar_iwl::frame::AUTH_SAE,
+        _ => return Err(EOPNOTSUPP),
+    };
+    let data = find(a, attr::AUTH_DATA).filter(|d| d.len() >= 4).ok_or(EINVAL)?;
+    let word = |o: usize| u16::from_le_bytes([data[o], data[o + 1]]);
+    *OWNER.lock() = Some(alloc::sync::Arc::downgrade(p));
+    iwl_dev::authenticate(bssid, algorithm, word(0), word(2), &data[4..]).map_err(fail)?;
+    Ok(Reply::Ack)
+}
+
+/// Assoziieren nach `authenticate`; das Ergebnis folgt als Ereignis wie beim Verbinden.
+fn associate(a: &[u8], index: u32) -> Result<Reply, i32> {
+    let bssid = find(a, attr::MAC).and_then(mac_of).ok_or(EINVAL)?;
+    let ssid = find(a, attr::SSID).ok_or(EINVAL)?;
+    let rsn = find(a, attr::IE).filter(|ie| ie.first() == Some(&48));
+    let mfp = find(a, attr::USE_MFP).and_then(le_u32).is_some_and(|v| v != 0);
+    let status = match iwl_dev::associate(bssid, ssid, rsn, mfp) {
+        Ok(()) => 0u16,
+        Err(e) => {
+            crate::kprintln!("[nl80211] associate: {e}");
+            1
+        }
+    };
+    let mut ev = Vec::new();
+    Msg::genl(NL80211_ID, cmd::CONNECT, 0, 0, 0).u32(attr::IFINDEX, index).attr(attr::MAC, &bssid).u16(attr::STATUS_CODE, status).finish(&mut ev);
+    PENDING.lock().push(ev);
+    Ok(Reply::Ack)
+}
+
 fn new_key(a: &[u8]) -> Result<Reply, i32> {
     let key = find(a, attr::KEY_DATA).ok_or(EINVAL)?;
     let idx = find(a, attr::KEY_IDX).and_then(|v| v.first().copied()).unwrap_or(0);
@@ -408,6 +448,10 @@ pub fn poll() {
                 msg.finish(&mut m);
                 crate::rtnl::multicast(GRP_MLME, &m);
             }
+            Event::AuthFrame { frame } => {
+                Msg::genl(NL80211_ID, cmd::AUTHENTICATE, 0, 0, 0).u32(attr::IFINDEX, index).attr(attr::FRAME, &frame).finish(&mut m);
+                to_owner(&m);
+            }
             Event::Eapol { from, frame } => {
                 Msg::genl(NL80211_ID, cmd::CONTROL_PORT_FRAME, 0, 0, 0)
                     .u32(attr::IFINDEX, index)
@@ -415,17 +459,23 @@ pub fn poll() {
                     .attr(attr::FRAME, &frame)
                     .u16(attr::CONTROL_PORT_ETHERTYPE, iwl_dev::ETH_P_PAE)
                     .finish(&mut m);
-                let owner = OWNER.lock().as_ref().and_then(|w| w.upgrade());
-                match owner {
-                    Some(p) => {
-                        p.push_packet(&m);
-                    }
-                    None => crate::rtnl::multicast(GRP_MLME, &m),
-                }
+                to_owner(&m);
             }
         }
     }
     for m in queued {
         crate::rtnl::multicast(GRP_MLME, &m);
+    }
+}
+
+/// Ein Ereignis nur für den Socket, der die Verbindung bestellt hat (sonst an die Gruppe `mlme`).
+fn to_owner(m: &[u8]) {
+    let owner = OWNER.lock().as_ref().and_then(|w| w.upgrade());
+    match owner {
+        Some(p) => {
+            p.push_packet(m);
+            crate::socket::bump(); // weckt den Besitzer aus poll()
+        }
+        None => crate::rtnl::multicast(GRP_MLME, m),
     }
 }

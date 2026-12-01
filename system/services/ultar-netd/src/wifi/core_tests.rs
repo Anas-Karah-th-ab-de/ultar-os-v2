@@ -48,6 +48,7 @@ fn scan_lists_every_network_strongest_first() {
             (b"home".to_vec(), Security::Wpa2Personal),
             (b"wpa3".to_vec(), Security::Wpa3Personal),
             (b"cafe".to_vec(), Security::Open),
+            (b"both".to_vec(), Security::Wpa2Wpa3Personal),
         ]
     );
 }
@@ -246,4 +247,57 @@ fn an_open_twin_of_a_secured_network_is_never_joined() {
     let mut last = Rig::open(dir, air);
     last.run(3_000);
     assert!(last.core.link.is_none(), "the open twin is not joined");
+}
+
+#[test]
+fn wpa3_runs_sae_then_the_handshake_with_the_integrity_key() {
+    let mut r = Rig::new("wpa3");
+    r.air.lock().unwrap().sae = true;
+    assert_eq!(
+        r.join("wpa3", Some("not the password"), true),
+        JoinOutcome::WrongPassword
+    );
+    assert!(r.air.lock().unwrap().keys.is_empty());
+    assert_eq!(
+        r.join("wpa3", Some("whatever-pass"), true),
+        JoinOutcome::Connected
+    );
+    let air = r.air.lock().unwrap();
+    assert!(air.done, "message 4 checked by the access point");
+    let ap = [2, 0, 0, 0, 0, 3];
+    assert!(air.aps[2].pmk.is_some(), "the exchange gave the key");
+    assert_eq!(air.keys.len(), 3);
+    assert_eq!((air.keys[0].0, air.keys[0].1), (Some(ap), 0));
+    assert_eq!(air.keys[1], (None, 1, GTK.to_vec()));
+    assert_eq!(air.keys[2], (None, 4, IGTK.to_vec()));
+    assert_eq!(air.authorized, vec![ap]);
+    drop(air);
+    assert_eq!(r.core.status().phase, WifiPhase::Connected);
+    assert_eq!(r.core.saved.names(), vec!["wpa3"]);
+}
+
+#[test]
+fn a_network_with_both_takes_wpa3_and_falls_back_to_wpa2() {
+    // with a driver that sends authentication frames: WPA3
+    let mut r = Rig::new("both3");
+    r.air.lock().unwrap().sae = true;
+    assert_eq!(
+        r.join("both", Some("both-password"), false),
+        JoinOutcome::Connected
+    );
+    assert_eq!(
+        r.air.lock().unwrap().keys.len(),
+        3,
+        "with the integrity key"
+    );
+    // without: the same network the WPA2 way
+    let mut r = Rig::new("both2");
+    assert_eq!(
+        r.join("both", Some("both-password"), false),
+        JoinOutcome::Connected
+    );
+    let air = r.air.lock().unwrap();
+    assert!(air.done && air.aps[3].pmk.is_none());
+    assert_eq!(air.keys.len(), 2);
+    assert_eq!(air.keys[1], (None, 1, GTK.to_vec()));
 }

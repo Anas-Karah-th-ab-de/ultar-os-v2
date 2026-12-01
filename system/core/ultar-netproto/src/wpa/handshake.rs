@@ -9,7 +9,7 @@
 
 use super::eapol::{info, KeyFrame};
 use super::keys::{Pmk, Ptk};
-use super::WpaError;
+use super::{KeyMgmt, WpaError};
 use crate::ie;
 use crate::Mac;
 use aes_kw::KekAes128;
@@ -49,6 +49,9 @@ pub enum Step {
         tk: Zeroizing<Vec<u8>>,
         /// The group key.
         group: GroupKey,
+        /// The integrity group key for protected management frames (index 4 or 5), if the
+        /// network gave one.
+        igtk: Option<GroupKey>,
     },
     /// Send the group message 2, then install the new group key.
     Rekey {
@@ -56,6 +59,8 @@ pub enum Step {
         reply: Vec<u8>,
         /// The new group key.
         group: GroupKey,
+        /// A new integrity group key, if the message carried one.
+        igtk: Option<GroupKey>,
     },
 }
 
@@ -78,6 +83,8 @@ pub struct Supplicant {
     ptk: Option<Ptk>,
     replay: Option<u64>,
     gtk: Zeroizing<Vec<u8>>,
+    igtk: Zeroizing<Vec<u8>>,
+    mgmt: KeyMgmt,
     phase: Phase,
 }
 
@@ -116,8 +123,29 @@ impl Supplicant {
             ptk: None,
             replay: None,
             gtk: Zeroizing::new(Vec::new()),
+            igtk: Zeroizing::new(Vec::new()),
+            mgmt: KeyMgmt::Psk,
             phase: Phase::WaitMsg1,
         }
+    }
+    /// The same handshake with the key management `mgmt` (SAE: the PMK of the SAE exchange,
+    /// SHA-256 key derivation, AES-CMAC MIC).
+    pub fn with_key_mgmt(mut self, mgmt: KeyMgmt) -> Self {
+        self.mgmt = mgmt;
+        self
+    }
+    /// Key descriptor version of the frames of this key management.
+    fn version(&self) -> u16 {
+        match self.mgmt {
+            KeyMgmt::Psk => info::VERSION_2,
+            KeyMgmt::Sae => info::VERSION_AKM,
+        }
+    }
+    /// A new integrity group key of decrypted key data (`None`: none, or the one already known).
+    fn new_igtk(&mut self, plain: &[u8]) -> Option<GroupKey> {
+        let k = igtk_kde(plain).filter(|k| k.key != self.igtk)?;
+        self.igtk = k.key.clone();
+        Some(k)
     }
 
     /// The 4-way handshake finished.
@@ -129,7 +157,7 @@ impl Supplicant {
     /// the frame (a wrong MIC on message 3 hints at a wrong passphrase).
     pub fn receive(&mut self, bytes: &[u8]) -> Result<Step, WpaError> {
         let frame = KeyFrame::parse(bytes)?;
-        if frame.info & info::VERSION != info::VERSION_2 || !frame.has(info::ACK) {
+        if frame.info & info::VERSION != self.version() || !frame.has(info::ACK) {
             return Err(WpaError::Unexpected);
         }
         let pairwise = frame.has(info::PAIRWISE);
@@ -145,7 +173,8 @@ impl Supplicant {
         if f.has(info::INSTALL) || f.has(info::ENCRYPTED) {
             return Err(WpaError::Unexpected);
         }
-        self.ptk = Some(Ptk::derive(
+        self.ptk = Some(Ptk::derive_for(
+            self.mgmt,
             &self.pmk,
             &self.aa,
             &self.spa,
@@ -156,7 +185,7 @@ impl Supplicant {
         self.phase = Phase::WaitMsg3;
         let reply = KeyFrame {
             version: f.version,
-            info: info::MIC | info::PAIRWISE | info::VERSION_2,
+            info: info::MIC | info::PAIRWISE | self.version(),
             key_len: 0,
             replay: f.replay,
             nonce: self.snonce,
@@ -169,7 +198,7 @@ impl Supplicant {
 
     fn sign(&self, frame: KeyFrame) -> Result<Vec<u8>, WpaError> {
         let ptk = self.ptk.as_ref().ok_or(WpaError::Unexpected)?;
-        Ok(frame.sign(ptk.kck()))
+        Ok(frame.sign_for(self.mgmt, ptk.kck()))
     }
 
     /// MIC and replay counter of a frame that carries a MIC.
@@ -178,7 +207,7 @@ impl Supplicant {
         if self.replay.is_some_and(|r| f.replay <= r) {
             return Err(WpaError::Replay);
         }
-        if !f.mic_ok(ptk.kck()) {
+        if !f.mic_ok_for(self.mgmt, ptk.kck()) {
             return Err(WpaError::BadMic);
         }
         Ok(ptk)
@@ -202,7 +231,7 @@ impl Supplicant {
         let tk = Zeroizing::new(ptk.tk().to_vec());
         let reply = KeyFrame {
             version: f.version,
-            info: info::MIC | info::SECURE | info::PAIRWISE | info::VERSION_2,
+            info: info::MIC | info::SECURE | info::PAIRWISE | self.version(),
             key_len: 0,
             replay: f.replay,
             nonce: [0; 32],
@@ -218,6 +247,7 @@ impl Supplicant {
         }
         self.phase = Phase::Done;
         self.gtk = key.clone();
+        let igtk = self.new_igtk(&plain);
         Ok(Step::Complete {
             reply,
             tk,
@@ -226,6 +256,7 @@ impl Supplicant {
                 key,
                 rsc: f.rsc,
             },
+            igtk,
         })
     }
 
@@ -238,7 +269,7 @@ impl Supplicant {
         let (index, key) = gtk_kde(&plain)?;
         let reply = KeyFrame {
             version: f.version,
-            info: info::MIC | info::SECURE | info::VERSION_2,
+            info: info::MIC | info::SECURE | self.version(),
             key_len: 0,
             replay: f.replay,
             nonce: [0; 32],
@@ -252,6 +283,7 @@ impl Supplicant {
             return Ok(Step::Send(reply));
         }
         self.gtk = key.clone();
+        let igtk = self.new_igtk(&plain);
         Ok(Step::Rekey {
             reply,
             group: GroupKey {
@@ -259,6 +291,7 @@ impl Supplicant {
                 key,
                 rsc: f.rsc,
             },
+            igtk,
         })
     }
 }
@@ -293,6 +326,25 @@ fn gtk_kde(plain: &[u8]) -> Result<(u8, Zeroizing<Vec<u8>>), WpaError> {
     Ok((index, Zeroizing::new(body[2..].to_vec())))
 }
 
+/// The IGTK KDE (00-0F-AC:9) of decrypted key data: key id 4 or 5, packet number, 16-byte key
+/// (BIP-CMAC-128).
+fn igtk_kde(plain: &[u8]) -> Option<GroupKey> {
+    let body = ie::elements(plain)
+        .find(|(id, body)| {
+            *id == ie::VENDOR && body.len() >= 4 && body[..4] == [0x00, 0x0f, 0xac, 0x09]
+        })
+        .map(|(_, body)| &body[4..])?;
+    if body.len() != 8 + GTK_LEN || !matches!(body[0], 4 | 5) || body[1] != 0 {
+        return None;
+    }
+    let mut rsc = [0u8; 8];
+    rsc[..6].copy_from_slice(&body[2..8]);
+    Some(GroupKey {
+        index: body[0],
+        key: Zeroizing::new(body[8..].to_vec()),
+        rsc,
+    })
+}
 #[cfg(test)]
 #[path = "handshake_tests.rs"]
 mod tests;

@@ -2,8 +2,8 @@
 //! hostile bytes, write the supplicant's answers, the MIC (HMAC-SHA1-128,
 //! key descriptor version 2) checked in constant time.
 
-use super::keys::hmac_sha1;
-use super::WpaError;
+use super::keys::{aes_cmac, hmac_sha1};
+use super::{KeyMgmt, WpaError};
 use subtle::ConstantTimeEq;
 
 /// EAPOL packet type of key frames.
@@ -23,6 +23,8 @@ pub mod info {
     pub const VERSION: u16 = 0x0007;
     /// Version 2: HMAC-SHA1-128 MIC, AES key wrap.
     pub const VERSION_2: u16 = 2;
+    /// Version 0: the AKM defines MIC and key wrap (SAE: AES-128-CMAC, AES key wrap).
+    pub const VERSION_AKM: u16 = 0;
     /// Pairwise key.
     pub const PAIRWISE: u16 = 1 << 3;
     /// Install the key.
@@ -137,6 +139,30 @@ impl KeyFrame {
     /// The MIC is right (constant-time comparison).
     pub fn mic_ok(&self, kck: &[u8]) -> bool {
         self.compute_mic(kck).ct_eq(&self.mic).into()
+    }
+
+    /// The MIC of this frame under `kck` as `mgmt` defines it: HMAC-SHA1-128 (WPA2-Personal,
+    /// descriptor version 2) or AES-128-CMAC (SAE, descriptor version 0).
+    pub fn compute_mic_for(&self, mgmt: KeyMgmt, kck: &[u8]) -> [u8; 16] {
+        match mgmt {
+            KeyMgmt::Psk => self.compute_mic(kck),
+            KeyMgmt::Sae => {
+                let mut zeroed = self.clone();
+                zeroed.mic = [0; 16];
+                aes_cmac(kck, &zeroed.to_bytes())
+            }
+        }
+    }
+
+    /// Sets the MIC of `mgmt` under `kck` and returns the bytes to send.
+    pub fn sign_for(mut self, mgmt: KeyMgmt, kck: &[u8]) -> Vec<u8> {
+        self.mic = self.compute_mic_for(mgmt, kck);
+        self.to_bytes()
+    }
+
+    /// The MIC of `mgmt` is right (constant-time comparison).
+    pub fn mic_ok_for(&self, mgmt: KeyMgmt, kck: &[u8]) -> bool {
+        self.compute_mic_for(mgmt, kck).ct_eq(&self.mic).into()
     }
 
     /// Bits of the key information.

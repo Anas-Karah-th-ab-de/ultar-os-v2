@@ -344,6 +344,9 @@ impl WifiCore {
                 from,
                 frame,
             } if mine(ifindex) => self.eapol(from, &frame, now),
+            WifiEvent::AuthFrame { ifindex, frame } if mine(ifindex) => {
+                self.auth_frame(&frame, now)
+            }
             _ => {}
         }
     }

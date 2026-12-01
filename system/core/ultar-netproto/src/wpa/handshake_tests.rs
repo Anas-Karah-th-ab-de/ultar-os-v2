@@ -42,7 +42,9 @@ fn the_recorded_handshake_gives_the_same_answers_and_keys() {
     let mut s = supplicant();
     assert_eq!(s.receive(&vector("m1")), Ok(Step::Send(vector("m2"))));
     match s.receive(&vector("m3")).unwrap() {
-        Step::Complete { reply, tk, group } => {
+        Step::Complete {
+            reply, tk, group, ..
+        } => {
             assert_eq!(reply, vector("m4"));
             assert_eq!(tk.to_vec(), vector("tk"));
             assert_eq!(group.index, 1);
@@ -54,7 +56,7 @@ fn the_recorded_handshake_gives_the_same_answers_and_keys() {
     }
     assert!(s.complete());
     match s.receive(&vector("g1")).unwrap() {
-        Step::Rekey { reply, group } => {
+        Step::Rekey { reply, group, .. } => {
             assert_eq!(reply, vector("g2"));
             assert_eq!((group.index, group.key.to_vec()), (2, vector("gtk2")));
         }
@@ -197,5 +199,79 @@ fn fuzzed_frames_never_panic() {
         let at = (seed >> 4) as usize % f.len();
         f[at] ^= (seed >> 12) as u8 | 1;
         let _ = s.receive(&f);
+    }
+}
+
+/// The recorded WPA3-Personal handshake of `tests/vectors/handshake_sae.txt` (independent
+/// reference: `gen_handshake_sae.py`).
+fn sae_vector(name: &str) -> Vec<u8> {
+    let text = include_str!("../../tests/vectors/handshake_sae.txt");
+    let line = text
+        .lines()
+        .find(|l| l.split(' ').next() == Some(name))
+        .unwrap();
+    let hex = line.split(' ').nth(1).unwrap();
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+#[test]
+fn the_recorded_sae_handshake_gives_the_same_answers_and_keys() {
+    use crate::wpa::rsn::supplicant_element_sae;
+    use crate::wpa::KeyMgmt;
+    assert_eq!(supplicant_element_sae(), sae_vector("rsn_sta"));
+    let sup = |mgmt| {
+        Supplicant::new(
+            Pmk::from_bytes(sae_vector("pmk").try_into().unwrap()),
+            sae_vector("aa").try_into().unwrap(),
+            sae_vector("spa").try_into().unwrap(),
+            sae_vector("rsn_ap"),
+            supplicant_element_sae(),
+            sae_vector("snonce").try_into().unwrap(),
+        )
+        .with_key_mgmt(mgmt)
+    };
+    // a WPA2 supplicant does not take frames of descriptor version 0
+    assert_eq!(
+        sup(KeyMgmt::Psk).receive(&sae_vector("m1")),
+        Err(WpaError::Unexpected)
+    );
+    let mut s = sup(KeyMgmt::Sae);
+    assert_eq!(
+        s.receive(&sae_vector("m1")),
+        Ok(Step::Send(sae_vector("m2")))
+    );
+    match s.receive(&sae_vector("m3")).unwrap() {
+        Step::Complete {
+            reply,
+            tk,
+            group,
+            igtk,
+        } => {
+            assert_eq!(reply, sae_vector("m4"));
+            assert_eq!(tk.to_vec(), sae_vector("tk"));
+            assert_eq!((group.index, group.key.to_vec()), (1, sae_vector("gtk")));
+            let igtk = igtk.unwrap();
+            assert_eq!((igtk.index, igtk.key.to_vec()), (4, sae_vector("igtk")));
+            assert_eq!(igtk.rsc, [7, 0, 0, 0, 0, 0, 0, 0]);
+        }
+        other => panic!("{other:?}"),
+    }
+    // message 3 again: answered, nothing installed again
+    let mut again = KeyFrame::parse(&sae_vector("m3")).unwrap();
+    again.replay += 1;
+    assert_eq!(s.receive(&again.to_bytes()), Err(WpaError::BadMic));
+    match s.receive(&sae_vector("g1")).unwrap() {
+        Step::Rekey { reply, group, igtk } => {
+            assert_eq!(reply, sae_vector("g2"));
+            assert_eq!((group.index, group.key.to_vec()), (2, sae_vector("gtk2")));
+            assert_eq!(
+                igtk.map(|k| (k.index, k.key.to_vec())),
+                Some((5, sae_vector("igtk2")))
+            );
+        }
+        other => panic!("{other:?}"),
     }
 }

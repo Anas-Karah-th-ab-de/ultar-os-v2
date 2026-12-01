@@ -48,6 +48,8 @@ pub struct RsnInfo {
     pub akms: Vec<Akm>,
     /// RSN capabilities.
     pub caps: u16,
+    /// Group management cipher suite type (`None`: not named, BIP-CMAC-128 when protection is used).
+    pub group_mgmt: Option<u8>,
 }
 
 fn suite(b: &[u8]) -> Option<u8> {
@@ -68,7 +70,7 @@ fn akm(b: &[u8]) -> Akm {
         Some(1 | 3 | 5 | 11 | 12 | 13) => Akm::Ieee8021x,
         Some(2) => Akm::Psk,
         Some(6) => Akm::PskSha256,
-        Some(8 | 9 | 24 | 25) => Akm::Sae,
+        Some(8) => Akm::Sae,
         Some(t) => Akm::Other(t),
         None => Akm::Other(0xff),
     }
@@ -114,11 +116,21 @@ impl RsnInfo {
         let pairwise = r.list(cipher)?.unwrap_or_else(|| vec![Cipher::Ccmp]);
         let akms = r.list(akm)?.unwrap_or_else(|| vec![Akm::Ieee8021x]);
         let caps = r.take(2)?.map_or(0, |c| u16::from_le_bytes([c[0], c[1]]));
+        // PMKID list (skipped), then the group management cipher
+        let mut group_mgmt = None;
+        if let Some(count) = r.take(2)? {
+            let count = usize::from(u16::from_le_bytes([count[0], count[1]]));
+            if count > 16 || (count > 0 && r.take(count * 16)?.is_none()) {
+                return Err(WpaError::BadElement);
+            }
+            group_mgmt = r.take(4)?.map(|b| suite(b).unwrap_or(0xff));
+        }
         Ok(RsnInfo {
             group,
             pairwise,
             akms,
             caps,
+            group_mgmt,
         })
     }
 
@@ -143,6 +155,37 @@ impl RsnInfo {
             && self.akms.contains(&Akm::Psk)
             && !self.mfp_required()
     }
+}
+
+impl RsnInfo {
+    /// WPA3-Personal as this supplicant does it is possible with this network: CCMP, SAE with
+    /// hunting and pecking, management frame protection with BIP-CMAC-128.
+    pub fn wpa3_personal(&self) -> bool {
+        self.group == Cipher::Ccmp
+            && self.pairwise.contains(&Cipher::Ccmp)
+            && self.akms.contains(&Akm::Sae)
+            && self.caps & MFPC != 0
+            && matches!(self.group_mgmt, None | Some(6))
+    }
+}
+
+/// The RSN element this supplicant sends for WPA3-Personal: CCMP group and pairwise, SAE,
+/// management frame protection capable and required, no PMKID, BIP-CMAC-128.
+pub fn supplicant_element_sae() -> Vec<u8> {
+    let mut e = vec![48, 26, 1, 0];
+    e.extend_from_slice(&OUI);
+    e.push(4);
+    e.extend_from_slice(&[1, 0]);
+    e.extend_from_slice(&OUI);
+    e.push(4);
+    e.extend_from_slice(&[1, 0]);
+    e.extend_from_slice(&OUI);
+    e.push(8);
+    e.extend_from_slice(&(MFPC | MFPR).to_le_bytes());
+    e.extend_from_slice(&[0, 0]);
+    e.extend_from_slice(&OUI);
+    e.push(6);
+    e
 }
 
 /// The RSN element this supplicant sends: CCMP group and pairwise, PSK, no
@@ -215,5 +258,33 @@ mod tests {
         assert_eq!(other.group, Cipher::Other(0xff));
         assert_eq!(other.pairwise, vec![Cipher::Other(9)]);
         assert_eq!(other.akms, vec![Akm::PskSha256]);
+    }
+
+    #[test]
+    fn wpa3_offers_and_the_own_sae_element() {
+        // transition mode as a home router sends it: PSK and SAE, protection capable
+        let ap = [
+            0x30, 0x18, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 2, 0, 0, 0x0f, 0xac, 2, 0,
+            0x0f, 0xac, 8, 0x8c, 0,
+        ];
+        let info = RsnInfo::parse(&ap).unwrap();
+        assert!(info.wpa2_personal() && info.wpa3_personal());
+        let own = supplicant_element_sae();
+        assert_eq!(own.len(), 28);
+        let parsed = RsnInfo::parse(&own).unwrap();
+        assert_eq!(parsed.akms, vec![Akm::Sae]);
+        assert!(parsed.mfp_required() && parsed.wpa3_personal() && !parsed.wpa2_personal());
+        assert_eq!(parsed.group_mgmt, Some(6));
+        // SAE without protection, or with another group management cipher, is not joined
+        let mut no_mfp = ap;
+        no_mfp[24] = 0x0c;
+        assert!(!RsnInfo::parse(&no_mfp).unwrap().wpa3_personal());
+        let mut gmac = own.clone();
+        gmac[27] = 12;
+        assert!(!RsnInfo::parse(&gmac).unwrap().wpa3_personal());
+        // hash-to-element only (00-0F-AC:24) is another key management
+        let mut h2e = ap;
+        h2e[23] = 24;
+        assert!(!RsnInfo::parse(&h2e).unwrap().wpa3_personal());
     }
 }

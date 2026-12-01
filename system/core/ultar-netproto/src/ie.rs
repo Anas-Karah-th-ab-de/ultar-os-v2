@@ -1,7 +1,7 @@
 //! Information elements of a Wi-Fi scan result (IEEE 802.11-2016 9.4.2):
 //! the network name and what security it asks for.
 
-use crate::wpa::rsn::{Akm, Cipher, RsnInfo};
+use crate::wpa::rsn::{Akm, RsnInfo};
 
 /// Element id of the SSID.
 pub const SSID: u8 = 0;
@@ -61,11 +61,14 @@ pub enum Security {
 }
 
 impl Security {
-    /// This release can join it (open or WPA2-Personal with CCMP).
+    /// This release can join it (open, WPA2-Personal or WPA3-Personal with CCMP).
     pub fn joinable(self) -> bool {
         matches!(
             self,
-            Security::Open | Security::Wpa2Personal | Security::Wpa2Wpa3Personal
+            Security::Open
+                | Security::Wpa2Personal
+                | Security::Wpa2Wpa3Personal
+                | Security::Wpa3Personal
         )
     }
 
@@ -104,19 +107,14 @@ pub fn security(data: &[u8], privacy: bool) -> Security {
 }
 
 fn classify(rsn: &RsnInfo) -> Security {
-    let ccmp = rsn.pairwise.contains(&Cipher::Ccmp) && rsn.group == Cipher::Ccmp;
-    let psk = rsn.akms.contains(&Akm::Psk);
-    let sae = rsn.akms.contains(&Akm::Sae);
+    // WPA2-Personal without management frame protection (MFPR = 0); WPA3-Personal as the
+    // supplicant does it (SAE, CCMP, protection capable).
+    let psk = rsn.wpa2_personal();
+    let sae = rsn.wpa3_personal();
     let enterprise = rsn.akms.iter().any(|a| matches!(a, Akm::Ieee8021x));
     match (psk, sae) {
-        // WPA2-Personal without management frame protection (MFPR = 0).
-        (true, _) if ccmp && !rsn.mfp_required() => {
-            if sae {
-                Security::Wpa2Wpa3Personal
-            } else {
-                Security::Wpa2Personal
-            }
-        }
+        (true, true) => Security::Wpa2Wpa3Personal,
+        (true, false) => Security::Wpa2Personal,
         (false, true) => Security::Wpa3Personal,
         _ if enterprise => Security::Enterprise,
         _ => Security::Other,
@@ -187,7 +185,16 @@ mod tests {
         // TKIP only.
         assert_eq!(security(&rsn(&[2], &[2], 0), true), Security::Other);
         assert_eq!(security(&[48, 1, 1], true), Security::Other);
-        assert!(Security::Wpa2Personal.joinable() && !Security::Wpa3Personal.joinable());
+        assert!(Security::Wpa2Personal.joinable() && Security::Wpa3Personal.joinable());
+        assert!(!Security::Enterprise.joinable() && !Security::Other.joinable());
+        // SAE without protection of management frames, or hash-to-element only: not joined
+        assert_eq!(security(&rsn(&[4], &[8], 0), true), Security::Other);
+        assert_eq!(security(&rsn(&[4], &[24], 0xc0), true), Security::Other);
+        // a network that offers WPA2 with required protection and WPA3 is joined with WPA3
+        assert_eq!(
+            security(&rsn(&[4], &[2, 8], 0xc0), true),
+            Security::Wpa3Personal
+        );
         assert!(!Security::Open.secured() && Security::Legacy.secured());
     }
 }

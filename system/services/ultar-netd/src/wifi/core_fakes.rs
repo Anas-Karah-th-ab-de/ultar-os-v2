@@ -16,8 +16,10 @@ use ultar_hal_netlink::NetError;
 use ultar_netproto::dhcp::msg::{opt, Message, MessageType};
 use ultar_netproto::dhcp::Lease;
 use ultar_netproto::wpa::eapol::{info, KeyFrame};
-use ultar_netproto::wpa::{Pmk, Ptk};
+use ultar_netproto::wpa::sae::SaeStep;
+use ultar_netproto::wpa::{KeyMgmt, Pmk, Ptk, Sae};
 
+pub const IGTK: [u8; 16] = [0x66; 16];
 pub const STA: [u8; 6] = [2, 0, 0, 0, 0, 0x10];
 pub const ANONCE: [u8; 32] = [0x42; 32];
 pub const GTK: [u8; 16] = [0x77; 16];
@@ -42,6 +44,18 @@ pub struct Ap {
     pub pass: Option<&'static str>,
     pub ptk: Option<Ptk>,
     pub replay: u64,
+    /// The key of a finished SAE exchange (then the handshake runs the WPA3 way).
+    pub pmk: Option<[u8; 32]>,
+}
+
+impl Ap {
+    fn mgmt(&self) -> KeyMgmt {
+        if self.pmk.is_some() {
+            KeyMgmt::Sae
+        } else {
+            KeyMgmt::Psk
+        }
+    }
 }
 
 #[derive(Default)]
@@ -53,14 +67,32 @@ pub struct Air {
     pub connects: usize,
     pub disconnects: usize,
     pub done: bool,
+    /// The driver can send authentication frames (WPA3 possible).
+    pub sae: bool,
+    /// The access point's side of a running SAE exchange and its confirm.
+    pub sae_ap: Option<(Sae, Vec<u8>)>,
 }
 
 pub struct FakeAir(pub Arc<Mutex<Air>>);
 
 pub fn frame(info_bits: u16, replay: u64, nonce: [u8; 32], data: Vec<u8>) -> KeyFrame {
+    frame_of(KeyMgmt::Psk, info_bits, replay, nonce, data)
+}
+
+pub fn frame_of(
+    mgmt: KeyMgmt,
+    info_bits: u16,
+    replay: u64,
+    nonce: [u8; 32],
+    data: Vec<u8>,
+) -> KeyFrame {
+    let version = match mgmt {
+        KeyMgmt::Psk => info::VERSION_2,
+        KeyMgmt::Sae => info::VERSION_AKM,
+    };
     KeyFrame {
         version: 2,
-        info: info_bits | info::VERSION_2,
+        info: info_bits | version,
         key_len: 16,
         replay,
         nonce,
@@ -87,16 +119,100 @@ pub fn gtk_kde(index: u8, key: &[u8]) -> Vec<u8> {
     k
 }
 
+/// The IGTK KDE (key id, packet number, key).
+pub fn igtk_kde(index: u8, key: &[u8]) -> Vec<u8> {
+    let mut k = vec![0xdd, 12 + key.len() as u8, 0x00, 0x0f, 0xac, 0x09, index, 0];
+    k.extend_from_slice(&[0; 6]);
+    k.extend_from_slice(key);
+    k
+}
+
+/// An SAE authentication frame of the access point `from`.
+fn auth_frame(from: [u8; 6], transaction: u16, status: u16, body: &[u8]) -> Vec<u8> {
+    let mut f = vec![0xb0, 0, 0, 0];
+    f.extend(STA);
+    f.extend(from);
+    f.extend(from);
+    f.extend([0, 0]);
+    for w in [3u16, transaction, status] {
+        f.extend(w.to_le_bytes());
+    }
+    f.extend_from_slice(body);
+    f
+}
+
 impl Air {
+    /// The access point's side of SAE: answers the commit with its own, the confirm with its
+    /// own (or with a refusal when the passwords differ).
+    pub fn sae_answer(&mut self, to: [u8; 6], data: &[u8]) {
+        let transaction = u16::from_le_bytes([data[0], data[1]]);
+        let ap = self.aps.iter_mut().find(|a| a.bss.bssid == to).unwrap();
+        let (transaction, status, body) = if transaction == 1 {
+            let pass = ap.pass.unwrap().as_bytes();
+            let mut sae = Sae::new(pass, to, STA, &[0x5a; 64]).unwrap();
+            let commit = sae.commit(None);
+            let Ok(SaeStep::Send { body, .. }) = sae.receive(1, 0, &data[4..]) else {
+                panic!("the station's commit");
+            };
+            self.sae_ap = Some((sae, body));
+            (1, 0, commit)
+        } else {
+            let (mut sae, confirm) = self.sae_ap.take().unwrap();
+            match sae.receive(2, 0, &data[4..]) {
+                Ok(SaeStep::Done { pmk, .. }) => {
+                    ap.pmk = Some(*pmk.expose());
+                    (2, 0, confirm)
+                }
+                _ => (2, 1, Vec::new()),
+            }
+        };
+        self.events.push_back(WifiEvent::AuthFrame {
+            ifindex: 3,
+            frame: auth_frame(to, transaction, status, &body),
+        });
+    }
+
+    /// The association stands: the access point starts the handshake.
+    pub fn associated(&mut self, p: &ConnectParams) {
+        self.connects += 1;
+        let ap = self
+            .aps
+            .iter_mut()
+            .find(|a| a.bss.bssid == p.bssid)
+            .unwrap();
+        assert_eq!(p.rsn.is_some(), ap.pass.is_some());
+        let bssid = p.bssid;
+        let mut events = vec![WifiEvent::Connected {
+            ifindex: 3,
+            bssid: Some(bssid),
+            status: 0,
+        }];
+        if ap.pass.is_some() {
+            ap.replay += 1;
+            let bits = info::ACK | info::PAIRWISE;
+            let m1 = frame_of(ap.mgmt(), bits, ap.replay, ANONCE, vec![]).to_bytes();
+            events.push(WifiEvent::Eapol {
+                ifindex: 3,
+                from: bssid,
+                frame: m1,
+            });
+        }
+        self.events.extend(events);
+    }
+
     pub fn ap_answer(&mut self, to: [u8; 6], bytes: &[u8]) {
         let f = KeyFrame::parse(bytes).unwrap();
         let ap = self.aps.iter_mut().find(|a| a.bss.bssid == to).unwrap();
         let pass = ap.pass.unwrap();
         let ssid = ultar_netproto::ie::ssid(&ap.bss.ies).unwrap();
-        let pmk = Pmk::from_passphrase(pass, &ssid).unwrap();
+        let mgmt = ap.mgmt();
+        let pmk = match ap.pmk {
+            Some(k) => Pmk::from_bytes(k),
+            None => Pmk::from_passphrase(pass, &ssid).unwrap(),
+        };
         if !f.has(info::SECURE) {
-            let ptk = Ptk::derive(&pmk, &to, &STA, &ANONCE, &f.nonce);
-            if !f.mic_ok(ptk.kck()) {
+            let ptk = Ptk::derive_for(mgmt, &pmk, &to, &STA, &ANONCE, &f.nonce);
+            if !f.mic_ok_for(mgmt, ptk.kck()) {
                 // Wrong password: the access point gives up.
                 self.events.push_back(WifiEvent::Disconnected {
                     ifindex: 3,
@@ -107,7 +223,11 @@ impl Air {
             ap.replay += 1;
             let mut data = ultar_netproto::ie::find_raw(&ap.bss.ies, 48).unwrap();
             data.extend(gtk_kde(1, &GTK));
-            let m3 = frame(
+            if mgmt == KeyMgmt::Sae {
+                data.extend(igtk_kde(4, &IGTK));
+            }
+            let m3 = frame_of(
+                mgmt,
                 info::ACK
                     | info::MIC
                     | info::PAIRWISE
@@ -118,7 +238,7 @@ impl Air {
                 ANONCE,
                 wrap(ptk.kek(), data),
             )
-            .sign(ptk.kck());
+            .sign_for(mgmt, ptk.kck());
             ap.ptk = Some(ptk);
             self.events.push_back(WifiEvent::Eapol {
                 ifindex: 3,
@@ -126,7 +246,7 @@ impl Air {
                 frame: m3,
             });
         } else if f.has(info::PAIRWISE) {
-            assert!(f.mic_ok(ap.ptk.as_ref().unwrap().kck()));
+            assert!(f.mic_ok_for(mgmt, ap.ptk.as_ref().unwrap().kck()));
             self.done = true;
         }
     }
@@ -179,26 +299,22 @@ impl WifiDriver for FakeAir {
     }
     fn connect(&mut self, _: u32, p: &ConnectParams) -> Result<(), NetError> {
         let mut air = self.0.lock().unwrap();
-        air.connects += 1;
-        let ap = air.aps.iter().find(|a| a.bss.bssid == p.bssid).unwrap();
-        assert_eq!(p.rsn.is_some(), ap.pass.is_some());
-        let secured = ap.pass.is_some();
-        let bssid = p.bssid;
-        air.events.push_back(WifiEvent::Connected {
-            ifindex: 3,
-            bssid: Some(bssid),
-            status: 0,
-        });
-        if secured {
-            let ap = air.aps.iter_mut().find(|a| a.bss.bssid == bssid).unwrap();
-            ap.replay += 1;
-            let m1 = frame(info::ACK | info::PAIRWISE, ap.replay, ANONCE, vec![]).to_bytes();
-            air.events.push_back(WifiEvent::Eapol {
-                ifindex: 3,
-                from: bssid,
-                frame: m1,
-            });
+        if let Some(ap) = air.aps.iter_mut().find(|a| a.bss.bssid == p.bssid) {
+            ap.pmk = None; // the WPA2 way
         }
+        air.associated(p);
+        Ok(())
+    }
+    fn authenticate(&mut self, _: u32, to: &Bss, _: &[u8], data: &[u8]) -> Result<(), NetError> {
+        let mut air = self.0.lock().unwrap();
+        if !air.sae {
+            return Err(NetError::Unavailable);
+        }
+        air.sae_answer(to.bssid, data);
+        Ok(())
+    }
+    fn associate(&mut self, _: u32, p: &ConnectParams) -> Result<(), NetError> {
+        self.0.lock().unwrap().associated(p);
         Ok(())
     }
     fn disconnect(&mut self, _: u32) -> Result<(), NetError> {
@@ -322,6 +438,7 @@ pub fn ap(n: u8, ssid: &[u8], mbm: i32, pass: Option<&'static str>, rsn: Option<
         pass,
         ptk: None,
         replay: 0,
+        pmk: None,
     }
 }
 
@@ -350,6 +467,12 @@ impl Rig {
             ];
             a.aps
                 .push(ap(3, b"wpa3", -5000, Some("whatever-pass"), Some(sae)));
+            let both = vec![
+                48, 24, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 2, 0, 0, 0x0f, 0xac, 2, 0,
+                0x0f, 0xac, 8, 0x80, 0,
+            ];
+            a.aps
+                .push(ap(4, b"both", -7000, Some("both-password"), Some(both)));
         }
         let net = Arc::new(Mutex::new(Net::default()));
         let mut n = 0u8;

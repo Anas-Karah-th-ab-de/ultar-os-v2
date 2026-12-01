@@ -5,12 +5,12 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::BorrowedFd;
+use std::path::Path;
+use ultar_hal_linux::net::{Interfaces, Ipv4State};
 use ultar_hal_netlink::nl80211::{Bss, ConnectParams, Nl80211, WifiEvent, WifiInterface};
 use ultar_hal_netlink::rtnl::{Origin, Route, Rtnl};
 use ultar_hal_netlink::udp::DhcpSocket;
 use ultar_hal_netlink::NetError;
-use std::path::Path;
-use ultar_hal_linux::net::{Interfaces, Ipv4State};
 use ultar_netproto::dhcp::Lease;
 
 /// Metric of the Wi-Fi default route (wired links win).
@@ -26,6 +26,21 @@ pub trait WifiDriver: Send {
     fn scan_results(&mut self, ifindex: u32) -> Result<Vec<Bss>, NetError>;
     /// Associates.
     fn connect(&mut self, ifindex: u32, p: &ConnectParams) -> Result<(), NetError>;
+    /// Sends one SAE authentication frame (`data`: transaction, status, SAE fields); the
+    /// answers arrive as [`WifiEvent::AuthFrame`].
+    fn authenticate(
+        &mut self,
+        _ifindex: u32,
+        _to: &Bss,
+        _ssid: &[u8],
+        _data: &[u8],
+    ) -> Result<(), NetError> {
+        Err(NetError::Unavailable)
+    }
+    /// Associates after the authentication frames succeeded (management frames protected).
+    fn associate(&mut self, _ifindex: u32, _p: &ConnectParams) -> Result<(), NetError> {
+        Err(NetError::Unavailable)
+    }
     /// Leaves.
     fn disconnect(&mut self, ifindex: u32) -> Result<(), NetError>;
     /// Sends an EAPOL frame.
@@ -67,6 +82,18 @@ impl WifiDriver for Nl80211 {
     }
     fn connect(&mut self, ifindex: u32, p: &ConnectParams) -> Result<(), NetError> {
         Nl80211::connect(self, ifindex, p)
+    }
+    fn authenticate(
+        &mut self,
+        ifindex: u32,
+        to: &Bss,
+        ssid: &[u8],
+        data: &[u8],
+    ) -> Result<(), NetError> {
+        Nl80211::authenticate(self, ifindex, to.bssid, to.freq_mhz, ssid, data)
+    }
+    fn associate(&mut self, ifindex: u32, p: &ConnectParams) -> Result<(), NetError> {
+        Nl80211::associate(self, ifindex, p)
     }
     fn disconnect(&mut self, ifindex: u32) -> Result<(), NetError> {
         Nl80211::disconnect(self, ifindex)
@@ -159,7 +186,12 @@ pub fn lease_of(s: &Ipv4State) -> Option<Lease> {
         address: a.parse().ok()?,
         prefix: p.parse().ok()?,
         router: s.gateway.as_deref().and_then(|g| g.parse().ok()),
-        dns: s.dns.iter().filter_map(|d| d.parse().ok()).take(3).collect(),
+        dns: s
+            .dns
+            .iter()
+            .filter_map(|d| d.parse().ok())
+            .take(3)
+            .collect(),
         server: Ipv4Addr::UNSPECIFIED,
         seconds: s.lease_secs.unwrap_or(0),
     })
@@ -261,8 +293,14 @@ mod tests {
         assert_eq!(l.address, Ipv4Addr::new(172, 25, 88, 2));
         assert_eq!(l.prefix, 24);
         assert_eq!(l.router, Some(Ipv4Addr::new(172, 25, 88, 209)));
-        assert_eq!(l.dns, vec![Ipv4Addr::new(172, 25, 88, 209), Ipv4Addr::new(9, 9, 9, 9)]);
+        assert_eq!(
+            l.dns,
+            vec![Ipv4Addr::new(172, 25, 88, 209), Ipv4Addr::new(9, 9, 9, 9)]
+        );
         assert_eq!(l.seconds, 3599);
-        assert_eq!(lease_of(&Ipv4State::parse("mode=dhcp\nstate=selecting\n")), None);
+        assert_eq!(
+            lease_of(&Ipv4State::parse("mode=dhcp\nstate=selecting\n")),
+            None
+        );
     }
 }

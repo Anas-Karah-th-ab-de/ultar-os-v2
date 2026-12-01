@@ -4,10 +4,13 @@ version = "0.9.0"
 edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
-description = "Network protocols of Ultar OS without sockets: WPA2-Personal supplicant (IEEE 802.11 4-way and group-key handshake), Wi-Fi information elements, DHCPv4 client (system core, area 3)"
+description = "Network protocols of Ultar OS without sockets: WPA2- and WPA3-Personal supplicant (SAE, IEEE 802.11 4-way and group-key handshake), Wi-Fi information elements, DHCPv4 client (system core, area 3)"
 
 [dependencies]
 hmac = "0.12"
+sha2 = "0.10"
+aes = "0.8"
+p256 = { version = "0.13", default-features = false, features = ["arithmetic"] }
 sha1 = "0.10"
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 aes-kw = "0.2"

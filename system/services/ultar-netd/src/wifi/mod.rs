@@ -1,4 +1,4 @@
-//! Wi-Fi networks: scanning, joining open and WPA2-Personal networks with the
+//! Wi-Fi networks: scanning, joining open, WPA2-Personal and WPA3-Personal (SAE) networks with the
 //! service's own supplicant (`ultar_netproto::wpa`), DHCP and DNS, saved
 //! networks and automatic reconnection.
 //!
@@ -11,6 +11,7 @@ pub mod core;
 pub mod driver;
 mod join;
 mod link;
+mod sae_join;
 pub mod saved;
 pub mod worker;
 

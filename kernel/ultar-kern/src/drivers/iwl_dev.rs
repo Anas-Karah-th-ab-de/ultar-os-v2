@@ -18,7 +18,7 @@ use ultar_iwl::frame::{self, Bss, Mgmt};
 use ultar_iwl::{rx, Mac};
 
 /// Die eine WLAN-Karte im Betrieb (`None`: keine oder nicht gestartet).
-static WLAN: Mutex<Option<Wlan>> = Mutex::new(None);
+pub(super) static WLAN: Mutex<Option<Wlan>> = Mutex::new(None);
 
 /// Sendebefehl-Flags (`IWL_TX_FLAGS_*`).
 const TX_ENCRYPT_DIS: u16 = 1 << 1;
@@ -29,6 +29,8 @@ const OFFLOAD_PAD: u32 = 1 << 13;
 const TX_CMD_LEN: usize = 28;
 /// Ethernet-Typ von EAPOL.
 pub const ETH_P_PAE: u16 = 0x888e;
+/// Nach so vielen verpassten Baken in Folge gilt der Zugangspunkt als weg (wie Linux).
+const MISSED_BEACONS_LOST: u32 = 19;
 /// So viele empfangene Rahmen warten höchstens auf das Netz (ältere fallen weg).
 const RX_QUEUE: usize = 256;
 
@@ -41,6 +43,8 @@ pub enum Event {
     Disconnected { reason: u16, by_ap: bool },
     /// Ein EAPOL-Rahmen vom Zugangspunkt (für den Handschlag in `netd`).
     Eapol { from: Mac, frame: Vec<u8> },
+    /// Ein Authentisierungsrahmen des Zugangspunkts (SAE führt `netd`): der ganze 802.11-Rahmen.
+    AuthFrame { frame: Vec<u8> },
 }
 
 /// Der verbundene Zugangspunkt.
@@ -56,11 +60,23 @@ pub(super) struct Ap {
     /// Der Sitzungsschutz (Funk bleibt auf dem Kanal) läuft; ein zweites Entfernen lässt die
     /// Firmware abstürzen (UMAC 0x201010a3).
     pub(super) session: bool,
+    /// Der Sitzungsschutz hat begonnen: der Funk steht auf dem Kanal des Zugangspunkts.
+    pub(super) on_channel: bool,
+    /// Die Assoziation steht.
+    pub(super) associated: bool,
     /// Der Port ist offen (nach dem Handschlag oder bei einem offenen Netz).
     pub(super) authorized: bool,
     pub(super) signal_dbm: i8,
     /// Der Link, wie er zuletzt in der Firmware eingestellt wurde (der Abbau nennt dieselben Werte).
     pub(super) link: Option<Link>,
+    /// Der Zugangspunkt, wie die Suche ihn sah.
+    pub(super) bss: Bss,
+    /// Die Authentisierung führt `netd` (SAE): Authentisierungsrahmen gehen als Ereignis hinauf.
+    pub(super) external_auth: bool,
+    /// Schutz der Verwaltungsrahmen ist ausgehandelt (WPA3).
+    pub(super) pmf: bool,
+    /// Integritäts-Gruppenschlüssel in der Karte (Index 4/5).
+    pub(super) igtks: Vec<u8>,
 }
 
 impl Ap {
@@ -72,9 +88,15 @@ impl Ap {
             group_keys: Vec::new(),
             station: false,
             session: false,
+            on_channel: false,
+            associated: false,
             authorized: false,
             signal_dbm: bss.signal_dbm,
             link: None,
+            bss: bss.clone(),
+            external_auth: false,
+            pmf: false,
+            igtks: Vec::new(),
         }
     }
 }
@@ -194,9 +216,17 @@ impl Wlan {
             let start = p.payload.get(8..12).is_some_and(|x| x != [0, 0, 0, 0]);
             if let Some(a) = self.ap.as_mut() {
                 a.session = start;
+                a.on_channel |= start;
             }
         } else if p.is(cmd::notif::MISSED_BEACONS) {
-            self.note("missed beacons");
+            // Nutzlast: Link, verpasste Baken seit dem letzten Empfang, verpasste Baken in Folge
+            let missed = p.payload.get(8..12).map_or(0, |x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
+            if missed >= MISSED_BEACONS_LOST && self.ap.is_some() {
+                let s = format!("access point lost ({missed} beacons missed)");
+                self.note(&s);
+                self.teardown();
+                self.events.push_back(Event::Disconnected { reason: 4, by_ap: false });
+            }
         }
     }
 
@@ -219,21 +249,7 @@ impl Wlan {
                 }
                 return;
             }
-            if m.header.get(4..10) != Some(&self.mac[..]) {
-                return;
-            }
-            if let Some(g) = frame::parse_mgmt(&m.to_vec()) {
-                if let Mgmt::Leave { from, reason } = g {
-                    if self.ap.as_ref().is_some_and(|a| a.bssid == from) {
-                        let s = format!("left by access point, reason {reason}");
-                        self.note(&s);
-                        self.teardown();
-                        self.events.push_back(Event::Disconnected { reason, by_ap: true });
-                    }
-                    return;
-                }
-                self.mgmt_in.push_back(g);
-            }
+            self.mgmt_frame(m);
             return;
         }
         // Daten nur vom verbundenen Zugangspunkt
@@ -280,9 +296,11 @@ impl Wlan {
         q.push(&self.t.h, &c, len)
     }
 
+    /// Einen Verwaltungsrahmen senden; mit gesetztem Schutz-Bit verschlüsselt ihn die Karte.
     pub(super) fn tx_mgmt(&mut self, f: &[u8]) -> Result<(), String> {
         let (h, b) = f.split_at(24.min(f.len()));
-        self.tx(false, h, b, TX_ENCRYPT_DIS | TX_HIGH_PRI)
+        let protected = f.len() > 1 && u16::from_le_bytes([f[0], f[1]]) & frame::FC_PROTECTED != 0;
+        self.tx(false, h, b, if protected { TX_HIGH_PRI } else { TX_ENCRYPT_DIS | TX_HIGH_PRI })
     }
 
     pub(super) fn next_seq(&mut self) -> u16 {
@@ -337,7 +355,7 @@ impl Wlan {
     }
 
     /// Ein Ethernet-Rahmen ins WLAN (nach dem Öffnen des Ports; EAPOL auch davor).
-    fn send_eth(&mut self, eth: &[u8], encrypt: bool) -> Result<(), String> {
+    pub(super) fn send_eth(&mut self, eth: &[u8], encrypt: bool) -> Result<(), String> {
         let ap = self.ap.as_ref().ok_or("not connected")?;
         let eapol = eth.len() >= 14 && u16::from_be_bytes([eth[12], eth[13]]) == ETH_P_PAE;
         if !ap.authorized && !eapol {
@@ -350,6 +368,8 @@ impl Wlan {
         let mut flags = if protected { 0 } else { TX_ENCRYPT_DIS };
         if eapol {
             flags |= TX_HIGH_PRI;
+            let s = format!("eapol out, {} bytes", eth.len() - 14);
+            self.note(&s);
         }
         self.tx(true, &h, &b, flags)
     }
@@ -447,7 +467,7 @@ pub(super) fn healthy() {
 }
 
 /// Senderahmen, die verloren gingen, weil die Karte belegt war.
-static BUSY_DROPS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+pub(super) static BUSY_DROPS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 static NEXT_RESTART: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 static RESTARTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 const MAX_RESTARTS: u32 = 5;
@@ -474,6 +494,14 @@ pub fn scan_results() -> Vec<Bss> {
 }
 pub fn connect(bssid: Mac, ssid: &[u8], rsn: Option<&[u8]>) -> Result<(), String> {
     with(|w| w.connect(bssid, ssid, rsn)).unwrap_or_else(|| Err(String::from("no wifi")))
+}
+/// Einen Authentisierungsrahmen an `bssid` senden (SAE in `netd`); der erste richtet die Verbindung ein.
+pub fn authenticate(bssid: Mac, algorithm: u16, transaction: u16, status: u16, body: &[u8]) -> Result<(), String> {
+    with(|w| w.auth_frame(bssid, algorithm, transaction, status, body)).unwrap_or_else(|| Err(String::from("no wifi")))
+}
+/// Nach einer Authentisierung über `authenticate`: assoziieren (`mfp`: Verwaltungsrahmen schützen).
+pub fn associate(bssid: Mac, ssid: &[u8], rsn: Option<&[u8]>, mfp: bool) -> Result<(), String> {
+    with(|w| w.associate_after_auth(bssid, ssid, rsn, mfp)).unwrap_or_else(|| Err(String::from("no wifi")))
 }
 pub fn disconnect(reason: u16) {
     with(|w| w.disconnect(reason));
@@ -516,68 +544,4 @@ pub fn try_next_event() -> Option<Event> {
 }
 pub fn text() -> String {
     with(|w| w.text()).unwrap_or_default()
-}
-
-/// Die Netzwerkschnittstelle `wlan0` in der Liste der Netzkarten des Kerns.
-pub struct WlanNet {
-    mac: Mac,
-}
-
-impl WlanNet {
-    pub fn new(mac: Mac) -> WlanNet {
-        WlanNet { mac }
-    }
-}
-
-impl crate::driver::NetDev for WlanNet {
-    fn name(&self) -> String {
-        String::from("wlan0")
-    }
-    fn mac(&self) -> [u8; 6] {
-        self.mac
-    }
-    fn driver(&self) -> &'static str {
-        "gen-iwl"
-    }
-    fn link(&self) -> Option<bool> {
-        Some(WLAN.try_lock().and_then(|g| g.as_ref().map(|w| w.ap.as_ref().is_some_and(|a| a.authorized))).unwrap_or(false))
-    }
-    fn speed_mbit(&self) -> Option<u32> {
-        self.link().filter(|l| *l).map(|_| 54)
-    }
-    fn send(&mut self, frame: &[u8]) -> crate::driver::Result<()> {
-        // die Netzabfrage hält die Karte nur kurz: einen Moment warten statt den Rahmen zu verlieren
-        let end = crate::arch::uptime_ms() + 3;
-        let mut g = loop {
-            match WLAN.try_lock() {
-                Some(g) => break g,
-                None if crate::arch::uptime_ms() > end => {
-                    BUSY_DROPS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-                    return Err(String::from("wifi busy"));
-                }
-                None => crate::arch::pause(),
-            }
-        };
-        let w = g.as_mut().ok_or_else(|| String::from("no wifi"))?;
-        let r = w.send_eth(frame, true);
-        if let Err(e) = &r {
-            w.tx_errors += 1;
-            if w.tx_errors <= 5 || w.tx_errors % 100 == 0 {
-                let s = format!("tx refused ({}): {e}", w.tx_errors);
-                w.note(&s);
-            }
-        }
-        r
-    }
-    fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
-        let mut g = WLAN.try_lock()?;
-        let w = g.as_mut()?;
-        if w.rx_eth.is_empty() {
-            w.pump();
-        }
-        let f = w.rx_eth.pop_front()?;
-        let n = f.len().min(buf.len());
-        buf[..n].copy_from_slice(&f[..n]);
-        Some(n)
-    }
 }
