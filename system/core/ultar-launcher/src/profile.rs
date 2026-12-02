@@ -104,8 +104,9 @@ const SYSTEM: Profile = Profile {
     tmp_mb: 128,
     // Apps of the system may play sound themselves (the browser's videos, the phone): the
     // sound card's streams, nothing else. A sound service that mixes several apps and keeps
-    // recording apart will take this over.
-    kernel_rights: crate::perm::KERNEL_SOUND,
+    // recording apart will take this over. The camera app reads the camera's pictures itself
+    // (one program at a time; a camera service with the "in use" light will take that over).
+    kernel_rights: crate::perm::KERNEL_SOUND | crate::perm::KERNEL_CAMERA,
 };
 
 const FOREIGN: Profile = Profile {

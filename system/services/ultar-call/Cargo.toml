@@ -24,6 +24,7 @@ base64 = "0.22"
 hex = "0.4"
 jpeg-encoder = "0.6"
 zune-jpeg = "0.5"
+ultar-mjpeg = { path = "../../core/ultar-mjpeg" }
 
 # The signalling socket (TLS in pure Rust, the root certificates built in).
 tungstenite = { version = "0.23", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }

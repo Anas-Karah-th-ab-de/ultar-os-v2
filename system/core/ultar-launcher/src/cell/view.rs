@@ -103,9 +103,10 @@ fn bind_node(dev: &Path, target: &Path, node: &str) -> Result<(), CellFailure> {
     sys_cell::bind(&source, &at, BindMode::Device).map_err(|_| CellFailure::Mounts)
 }
 
-/// The device nodes of the cell. `sound`: the cell keeps the kernel right that opens the sound
-/// card's streams, so their node is bound as well (it opens with that right alone).
-fn devices(root: &Path, mode: DevMode, sound: bool) -> Result<(), CellFailure> {
+/// The device nodes of the cell. `kept`: the kernel rights the cell keeps - with `sound` the node
+/// of the sound card's streams is bound as well, with `camera` the camera's (each opens with
+/// that right alone). A node the machine does not have (no camera) is left out.
+fn devices(root: &Path, mode: DevMode, kept: u64) -> Result<(), CellFailure> {
     let dev = Path::new(sys_cell::DEV);
     match mode {
         DevMode::None => Ok(()),
@@ -120,8 +121,11 @@ fn devices(root: &Path, mode: DevMode, sound: bool) -> Result<(), CellFailure> {
             for node in sys_cell::DEV_NODES {
                 bind_node(dev, &target, node)?;
             }
-            if sound {
+            if kept & crate::perm::KERNEL_SOUND != 0 {
                 bind_node(dev, &target, sys_cell::SOUND_NODE)?;
+            }
+            if kept & crate::perm::KERNEL_CAMERA != 0 && dev.join(sys_cell::CAMERA_NODE).exists() {
+                bind_node(dev, &target, sys_cell::CAMERA_NODE)?;
             }
             // terminals (a terminal app, apt's log): the cell's own only, see mount_ptys
             let _ = sys_cell::mount_ptys(&target);
@@ -156,11 +160,8 @@ pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
         let proc = mount_point(root, Path::new(sys_cell::PROC))?;
         sys_cell::mount_proc(&proc).map_err(|_| CellFailure::Mounts)?;
     }
-    let sound = plan
-        .limits
-        .drop_rights
-        .is_some_and(|drop| drop & crate::perm::KERNEL_SOUND == 0);
-    devices(root, plan.dev, sound)?;
+    let kept = plan.limits.drop_rights.map_or(0, |drop| !drop);
+    devices(root, plan.dev, kept)?;
     bind_dirs(root, &plan.shares)?;
     for (host, name, rw) in &plan.areas {
         if !host.is_dir() || !super::valid_area_name(name) {
@@ -234,7 +235,7 @@ mod tests {
         assert_eq!(tmp_options(&plan), "size=65536,mode=0700");
         // nothing to do without a /dev
         assert_eq!(
-            devices(Path::new("/nonexistent"), DevMode::None, true),
+            devices(Path::new("/nonexistent"), DevMode::None, u64::MAX),
             Ok(())
         );
     }

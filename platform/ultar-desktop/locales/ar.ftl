@@ -515,6 +515,7 @@ desk.metrics.none = –
 mesh.clip.title = تم النسخ على {arg0}
 mesh.clip.body = للصق اضغط Ctrl+V
 desk.app.remote = العرض عن بعد
+desk.app.camera = الكاميرا
 desk.app.doc = معالج النصوص
 desk.app.sheet = جداول البيانات
 desk.app.pdf = قارئ PDF

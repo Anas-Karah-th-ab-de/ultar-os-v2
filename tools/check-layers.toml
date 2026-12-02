@@ -183,7 +183,8 @@ crates = ["platform/app-api", "platform/ultar-ui", "platform/ultar-surface", "pl
 [[allow]]
 from = "apps"
 to = "system-core"
-crates = ["system/core/ultar-bus", "system/core/ultar-i18n", "system/core/ultar-profile", "system/core/ultar-brand"]
+# ultar-mjpeg: a picture format helper without any access (camera pictures as complete JPEG)
+crates = ["system/core/ultar-bus", "system/core/ultar-i18n", "system/core/ultar-profile", "system/core/ultar-brand", "system/core/ultar-mjpeg"]
 
 # The Store and the shell's overview search share one catalogue data model, parser and
 # signature check (system/core/ultar-catalog); the shell may not depend on the apps area,

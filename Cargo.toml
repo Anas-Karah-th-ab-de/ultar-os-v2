@@ -62,6 +62,8 @@ members = [
     "apps/ultar-sheet",
     "apps/ultar-doc",
     "apps/ultar-pdf",
+    "apps/ultar-camera",
+    "system/core/ultar-mjpeg",
     "apps/ultar-terminal",
     "apps/ultar-remote",
     "external/ultar-telegram",

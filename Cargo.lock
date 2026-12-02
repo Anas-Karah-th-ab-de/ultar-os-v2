@@ -8531,7 +8531,20 @@ dependencies = [
  "ultar-audio-stream",
  "ultar-bus",
  "ultar-hal-system",
+ "ultar-mjpeg",
  "x25519-dalek 2.0.1",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "ultar-camera"
+version = "0.9.0"
+dependencies = [
+ "jpeg-encoder",
+ "ultar-i18n",
+ "ultar-mjpeg",
+ "ultar-surface",
+ "ultar-ui",
  "zune-jpeg",
 ]
 
@@ -8983,6 +8996,10 @@ dependencies = [
  "ultar-surface",
  "ultar-svckit",
 ]
+
+[[package]]
+name = "ultar-mjpeg"
+version = "0.9.0"
 
 [[package]]
 name = "ultar-mobile"

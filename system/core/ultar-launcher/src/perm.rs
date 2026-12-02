@@ -209,6 +209,9 @@ pub const KERNEL_RIGHT_NAMES: [&str; 15] = [
 /// The kernel right `sound`: the sound card's running streams `/dev/ultar/pcm`.
 pub const KERNEL_SOUND: u64 = 1 << 12;
 
+/// The kernel right `camera`: the pictures of `/dev/ultar/kamera`.
+pub const KERNEL_CAMERA: u64 = 1 << 13;
+
 /// The bit mask of the kernel rights named in `names`; `None` for an
 /// unknown name.
 pub fn kernel_rights(names: &[String]) -> Option<u64> {
@@ -270,6 +273,7 @@ mod tests {
         );
         assert_eq!(kernel_rights(&["root".into()]), None);
         assert_eq!(kernel_rights(&["sound".into()]), Some(KERNEL_SOUND));
+        assert_eq!(kernel_rights(&["camera".into()]), Some(KERNEL_CAMERA));
         assert_eq!(KERNEL_RIGHT_NAMES.len(), ultar_service::Right::ALL.len());
         for (bit, right) in ultar_service::Right::ALL.iter().enumerate() {
             assert_eq!(right.bit(), 1 << bit);

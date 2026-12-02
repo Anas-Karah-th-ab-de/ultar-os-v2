@@ -515,6 +515,7 @@ desk.metrics.none = –
 mesh.clip.title = Copied on {arg0}
 mesh.clip.body = Paste with Ctrl+V
 desk.app.remote = Remote view
+desk.app.camera = Camera
 desk.app.doc = Word processor
 desk.app.sheet = Spreadsheet
 desk.app.pdf = PDF reader

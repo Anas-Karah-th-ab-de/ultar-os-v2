@@ -92,6 +92,8 @@ fn main() -> ExitCode {
         Right::FileAdmin,
         Right::ManageGroups,
         Right::KillAny,
+        // handed to the camera app's cell only (launcher.toml)
+        Right::Camera,
     ]));
     if let Some(path) = &args.log_socket {
         spec.log = LoggerConfig::to(LogTarget::Socket(path.clone()));

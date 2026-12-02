@@ -112,6 +112,12 @@ fn more_base_apps() -> Vec<AppInfo> {
             Category::Communication,
         ),
         base(
+            "org.ultar.camera",
+            "desk.app.camera",
+            IconId::Video,
+            Category::Tools,
+        ),
+        base(
             "org.ultar.remote",
             "desk.app.remote",
             IconId::Monitor,

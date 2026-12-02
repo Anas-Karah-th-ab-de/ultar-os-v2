@@ -23,6 +23,8 @@ pub const PATH: &str = "/usr/bin:/bin";
 pub const BUS_ENV: &str = "ULTAR_BUS_SOCKET";
 /// The apps' variable naming where the file areas are (only set for apps that have some).
 pub const AREAS_ENV: &str = "ULTAR_AREAS";
+/// Tells an app that keeps the kernel right `camera` where its camera is.
+pub const CAMERA_ENV: &str = "ULTAR_CAMERA";
 /// The apps' variable naming their publish directory (only set for apps that have one).
 pub const PUBLISH_ENV: &str = "ULTAR_PUBLISH";
 /// File name of the apps' bus socket inside `app_bus`.
@@ -384,6 +386,10 @@ pub(crate) fn prepare(
     }
     if !areas.is_empty() {
         env.push((AREAS_ENV.to_owned(), view::AREAS.to_owned()));
+    }
+    if platform.ultar && keep & crate::perm::KERNEL_CAMERA != 0 {
+        let node = std::path::Path::new(ultar_sys::cell::DEV).join(ultar_sys::cell::CAMERA_NODE);
+        env.push((CAMERA_ENV.to_owned(), node.to_string_lossy().into_owned()));
     }
     if publish.is_some() {
         env.push((PUBLISH_ENV.to_owned(), view::PUBLISH.to_owned()));

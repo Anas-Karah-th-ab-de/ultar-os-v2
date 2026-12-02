@@ -33,6 +33,9 @@ pub const DEV_NODES: [&str; 5] = ["null", "zero", "full", "random", "urandom"];
 /// The sound card's running streams below [`DEV`]: opened with the kernel
 /// right `sound` alone, so a cell holding that right gets the node too.
 pub const SOUND_NODE: &str = "ultar/pcm";
+/// The first camera's pictures below [`DEV`]: opened with the kernel right `camera` alone, so a
+/// cell holding that right (the camera app) gets the node too.
+pub const CAMERA_NODE: &str = "ultar/kamera";
 /// Where a cell sees its own processes.
 pub const PROC: &str = "/proc";
 
