@@ -466,10 +466,19 @@ The way from the cell to the system (the cell has no bus):
   `notifications`). Bus policy: the launcher may call `foreign.android_line`, the settings
   `foreign.set_android`, the service `sysdialog.permission`, `notify.post`, `notify.dismiss`.
 
-Checked: unit tests of the contract (`ultar-bus`), of the lines and verdicts (`ultar-foreign`), of the
-launcher's relay rules and its way back, and the settings page (clicks, ar/en). **Not yet run:** the
-ATL additions (they compile only in the runtime's build), a real app asking on a display, and anything on
-the Ultar kernel. Opening the app from its notification and notification buttons are not passed on.
+**Checked** (02.12.2026, Linux server, real cells, headless Weston; `tools/foreign/android-e2e.sh` with
+`ANDROID_SDK=<dir>`, which builds the test app `tools/foreign/android-ultar/testapp` – without an SDK that
+stage says SKIPPED): the runtime builds with the additions (`ANDROID-RUNTIME: OK`); Gravity Defied still
+installs, shows its window and leaves (`FOREIGN-ANDROID-E2E: ALLES OK`); the test app declares
+notifications, camera and SMS and asks for all three – the person is asked **once**, for notifications
+only, the app gets `granted, denied, denied`, `areNotificationsEnabled()` turns true and its notification
+arrives at the notification service with the app's id, title and (Arabic) text; taken back with
+`foreign.set_android` it is refused at the next start, no question, no notification
+(`FOREIGN-ANDROID: permissions ok`). Unit tests: contract (`ultar-bus`), lines and verdicts
+(`ultar-foreign`), the launcher's relay rules and its way back, the settings page (clicks, ar/en).
+**Not checked:** the question on a real screen (the test answers for the system dialog), "this time
+only", and anything of this on the Ultar kernel (ART does not run there yet, below). Opening the app from
+its notification and notification buttons are not passed on.
 
 **What ATL cannot do (yet).** ATL implements a part of the Android API on GTK: many apps stop at an
 unimplemented class or method; no Google services (by design); no WebView, location or microphone (off
@@ -479,7 +488,15 @@ ARM-only apps are refused (no translation of ARM code). ART runs without a compi
 the app's data is never executable (`noexec`), so ART falls back to its interpreter and JIT – the first start
 takes some seconds longer. Shipping a precompiled boot image in the read-only area would remove that.
 
-**On the Ultar kernel** (QEMU, `tools/kern-test/foreign-e2e.sh` with `AREA=OUT` on `integ/fa-linux` `a885a16d`,
+**On the Ultar kernel, 02.12.2026** (QEMU with KVM, `AREA=<android out> tools/kern-test/foreign-e2e.sh`,
+branch `feat/android-rechte` on `main` 9f1c5c88): ART still does not run – `FOREIGN: FEHLENDE
+KERN-FUNKTIONEN: android-art, package-install`. The four gaps of the table below no longer show (they
+came with stage K2); now `dalvikvm` starts, aborts with `scoped_thread_state_change-inl.h:63] Check
+failed: shutting_down` (directly and through ld.so) and does not end within the time limit. The cause
+is not found yet (next step: `spur fehler dalvikvm` as `FOREIGN_PRE`). **No Android app runs on the Ultar
+kernel until this is solved.**
+
+**On the Ultar kernel, 28.11.2026** (QEMU, `tools/kern-test/foreign-e2e.sh` with `AREA=OUT` on `integ/fa-linux` `a885a16d`,
 28.11.2026): every check of the service and its cells passes, including `package-install`; ART does not run
 yet (`FOREIGN: FEHLENDE KERN-FUNKTIONEN: android-art`). The check now stops each program after a time limit
 and reports what it saw:
