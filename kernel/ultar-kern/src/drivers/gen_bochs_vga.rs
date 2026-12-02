@@ -47,6 +47,8 @@ struct Bochs {
     fb: u64,
     fb_size: u64,
     mmio: Option<u64>,
+    /// Auflösung, die die Firmware eingestellt hat (0: unbekannt) – sie ist die bevorzugte
+    start: (u32, u32),
 }
 
 impl Bochs {
@@ -80,7 +82,15 @@ impl Anzeige for Bochs {
         "werkstatt"
     }
     fn modi(&self) -> Vec<(u32, u32)> {
-        MODI.iter().copied().filter(|(w, h)| (*w as u64 * *h as u64 * 4) <= self.fb_size).collect()
+        // bevorzugte zuerst (so liest die Anzeigeverwaltung die Liste): die Auflösung der Firmware,
+        // nicht die kleinste – sonst schaltet der Sitzungsstart auf 640x480
+        let fits = |m: &(u32, u32)| m.0 as u64 * m.1 as u64 * 4 <= self.fb_size;
+        let mut v: Vec<(u32, u32)> = Vec::new();
+        if self.start.0 >= 320 && self.start.1 >= 200 && fits(&self.start) {
+            v.push(self.start);
+        }
+        v.extend(MODI.iter().copied().filter(|m| fits(m) && *m != self.start));
+        v
     }
     fn setzen(&mut self, w: u32, h: u32) -> core::result::Result<Framebuffer, String> {
         if !(320..=4096).contains(&w) || !(200..=4096).contains(&h) || w as u64 * h as u64 * 4 > self.fb_size {
@@ -116,10 +126,13 @@ impl Driver for Drv {
         let fb = d.bars[0].filter(|b| !b.io).ok_or("BAR0 (Bildspeicher) fehlt")?;
         d.enable();
         let mmio = d.bars[2].filter(|b| !b.io && b.size >= 0x600).map(|b| b.addr);
-        let b = Bochs { fb: fb.addr, fb_size: fb.size, mmio };
+        let mut b = Bochs { fb: fb.addr, fb_size: fb.size, mmio, start: (0, 0) };
         let id = b.rd(ID);
         if !(0xb0c0..=0xb0cf).contains(&id) {
             return Err(format!("keine VBE-DISPI-Kennung ({id:#06x})"));
+        }
+        if b.rd(ENABLE) & 1 != 0 {
+            b.start = (b.rd(XRES) as u32, b.rd(YRES) as u32);
         }
         crate::kprintln!("[bochs-vga] DISPI {id:#06x}, Bildspeicher {} MB, Register über {}", fb.size >> 20, if mmio.is_some() { "MMIO" } else { "E/A-Ports" });
         crate::grafik::anmelden(Box::new(b));
