@@ -3,6 +3,7 @@
 //! ([`crate::view`]) draws a [`Model`]; the app ([`crate::app`]) changes it.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
+use crate::contacts::{plain, Book, Draft};
 use ultar_bus::messages::call::{
     is_emergency, CallInfo, CallState, Cellular, End, Failure, LogEntry, Phase, Ultar, Way,
     MAX_NUMBER_LEN, ULTAR_PREFIX,
@@ -48,9 +49,19 @@ pub enum Dialog {
     },
     /// Confirmation before the screen is shared in call `id`.
     Share(u32),
+    /// The form of a new or an existing contact.
+    Contact(Draft),
+    /// Confirmation before the contact `id` is removed.
+    RemoveContact {
+        /// Id of the contact.
+        id: u64,
+        /// Its name, for the question.
+        name: String,
+    },
 }
 
-/// Compact page (phone size): the dial pad or the history.
+/// Compact page (phone size): the dial pad, the history or the contacts. On a wide surface
+/// the dial pad always shows; the page says whether the history or the contacts are beside it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Page {
     /// Dial pad.
@@ -58,6 +69,17 @@ pub enum Page {
     Dial,
     /// History.
     Log,
+    /// The person's contacts.
+    Contacts,
+}
+
+/// The wall clock the history times are written with.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Wall {
+    /// Now, in seconds since the Unix epoch.
+    pub s: i64,
+    /// Offset of the local time zone from UTC in seconds.
+    pub utc_offset_s: i32,
 }
 
 /// Everything the phone shows.
@@ -87,10 +109,10 @@ pub struct Model {
     pub dismissed: Option<u32>,
     /// Compact page.
     pub page: Page,
-    /// Wall clock now, seconds since the Unix epoch (history times).
-    pub wall_s: i64,
-    /// Offset of the local time zone from UTC in seconds.
-    pub utc_offset_s: i32,
+    /// Wall clock and time zone (history times).
+    pub wall: Wall,
+    /// The person's contacts as the contacts service listed them.
+    pub book: Book,
     /// Which pictures of a video call arrived (cleared when no call is active).
     pub pictures: Pictures,
 }
@@ -302,18 +324,37 @@ impl Model {
             .collect()
     }
 
-    /// Contact suggestion for the typed number: the newest named history entry of this way
-    /// whose number contains the typed digits.
-    pub fn suggestion(&self) -> Option<&LogEntry> {
+    /// The name of the other side of a history entry: the call service's, else the name the
+    /// person gave the number in their contacts.
+    pub fn entry_name<'a>(&'a self, entry: &'a LogEntry) -> Option<&'a str> {
+        entry
+            .name
+            .as_deref()
+            .or_else(|| self.book.name_of(&entry.number))
+    }
+
+    /// Suggestion for the typed number, as (name, number): the newest named history entry
+    /// of this way whose number contains the typed digits, else the first contact of this
+    /// way whose number does.
+    pub fn suggestion(&self) -> Option<(&str, &str)> {
         if self.digits.is_empty() {
             return None;
         }
         let typed = self.number();
         let way = self.current_way();
-        self.log.iter().find(|e| {
-            e.name.is_some()
-                && (e.way == way || matches!((e.way, way), (Way::Cellular(_), Way::Cellular(_))))
-                && e.number.contains(&typed)
+        let same_way =
+            |w: Way| w == way || matches!((w, way), (Way::Cellular(_), Way::Cellular(_)));
+        let from_log = self.log.iter().find_map(|e| {
+            let name = self.entry_name(e)?;
+            (same_way(e.way) && e.number.contains(&typed)).then_some((name, e.number.as_str()))
+        });
+        from_log.or_else(|| {
+            let typed = plain(&typed);
+            self.book.list.iter().find_map(|c| {
+                let ultar = c.number.starts_with(ULTAR_PREFIX);
+                (ultar == (way == Way::Ultar) && plain(&c.number).contains(&typed))
+                    .then_some((c.name.as_str(), c.number.as_str()))
+            })
         })
     }
 
@@ -339,9 +380,17 @@ impl Model {
         }
     }
 
+    /// The name of the other side of a call: the call service's, else the name the person
+    /// gave the number in their contacts.
+    pub fn call_name<'a>(&'a self, call: &'a CallInfo) -> Option<&'a str> {
+        call.name
+            .as_deref()
+            .or_else(|| self.book.name_of(&call.number))
+    }
+
     /// Name or number of a call.
-    pub fn who(call: &CallInfo) -> &str {
-        call.name.as_deref().unwrap_or(&call.number)
+    pub fn who<'a>(&'a self, call: &'a CallInfo) -> &'a str {
+        self.call_name(call).unwrap_or(&call.number)
     }
 }
 

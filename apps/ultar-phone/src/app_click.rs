@@ -3,6 +3,7 @@
 
 use crate::app::PhoneApp;
 use crate::click::{menu, Click, OUTPUTS};
+use crate::contacts::Draft;
 use crate::model::{Dialog, Filter, Page, Screen};
 use crate::port::{CallPort, Host, Request};
 use crate::text::{output_key, TEXTS};
@@ -27,7 +28,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
         }
     }
 
-    fn dial(&mut self, way: Way, number: String, video: bool) -> bool {
+    pub(crate) fn dial(&mut self, way: Way, number: String, video: bool) -> bool {
         match self.port.send(Request::Dial(Dial { way, number, video })) {
             Ok(_) => {
                 self.model.digits.clear();
@@ -43,6 +44,9 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
 
     /// Carries out `click` on `node`; true when the tree must be rebuilt.
     pub(crate) fn on_click(&mut self, node: NodeId, click: Click, kind: ActionKind) -> bool {
+        if let Some(changed) = self.contact_click(node, click, kind) {
+            return changed;
+        }
         match (click, kind) {
             (Click::Way, ActionKind::Selected(i)) => {
                 let way = if i == 0 {
@@ -58,7 +62,11 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
                 true
             }
             (Click::Page, ActionKind::Selected(i)) => {
-                self.model.page = if i == 0 { Page::Dial } else { Page::Log };
+                self.model.page = match i {
+                    0 => Page::Dial,
+                    1 => Page::Log,
+                    _ => Page::Contacts,
+                };
                 true
             }
             (Click::Number, ActionKind::TextChanged) => {
@@ -94,7 +102,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
             }
             Click::Backspace => self.model.backspace(),
             Click::Suggest => {
-                let number = self.model.suggestion().map(|e| e.number.clone());
+                let number = self.model.suggestion().map(|(_, n)| n.to_owned());
                 number.is_some_and(|n| {
                     self.model.set_typed(&n);
                     true
@@ -215,7 +223,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
             return false;
         };
         self.send(Request::Decline(Decline { id }));
-        let name = crate::model::Model::who(&call).to_owned();
+        let name = self.model.who(&call).to_owned();
         self.model.dialog = Some(Dialog::Text {
             way: call.way,
             number: call.number,
@@ -305,8 +313,13 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
         };
         match item {
             menu::CONTACT => {
-                self.host.create_contact(&entry.number);
-                false
+                // the form of the contact with this number, or of a new one for it
+                let known = self.model.book.list.iter().find(|c| {
+                    crate::contacts::plain(&c.number) == crate::contacts::plain(&entry.number)
+                });
+                let draft = known.map_or_else(|| Draft::new(&entry.number), Draft::of);
+                self.model.dialog = Some(Dialog::Contact(draft));
+                true
             }
             menu::BLOCK => {
                 let r = self.port.send(Request::Block(Block {

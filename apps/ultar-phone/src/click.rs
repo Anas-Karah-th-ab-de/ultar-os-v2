@@ -79,6 +79,29 @@ pub enum Click {
     ShareConfirm(u32),
     /// Closes the open dialog or sheet.
     CloseDialog,
+    /// Shows the person's contacts beside the dial pad (wide surfaces; the compact
+    /// surface has a tab for them).
+    Contacts,
+    /// Back from the contacts to the history (wide surfaces).
+    ContactsBack,
+    /// The search field above the contacts.
+    ContactSearch,
+    /// Opens the form for a new contact.
+    ContactAdd,
+    /// Calls the contact (its id).
+    ContactCall(u64),
+    /// Opens the form of the contact (its id).
+    ContactEdit(u64),
+    /// The name field of the contact form.
+    ContactName,
+    /// The number field of the contact form.
+    ContactNumber,
+    /// Stores the contact form.
+    ContactSave,
+    /// Asks whether the contact of the form shall be removed.
+    ContactRemove,
+    /// Removes the contact (its id) after the question.
+    ContactRemoveConfirm(u64),
 }
 
 impl Click {
@@ -181,6 +204,9 @@ mod tests {
         assert_eq!(names.len(), 26);
         assert_eq!(Click::Again.action(), None);
         assert_eq!(Click::Swap(1).action(), None);
+        // the contacts are not on the boards yet
+        assert_eq!(Click::ContactAdd.action(), None);
+        assert_eq!(Click::ContactCall(1).action(), None);
         assert_eq!(KEYS.len(), 12);
     }
 }

@@ -4,6 +4,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 use crate::click::Click;
+use crate::contacts::{ContactsPort, NoContacts};
 use crate::model::{Model, Screen};
 use crate::port::{CallPort, Host, PortError};
 use crate::text::{failure_key, translator};
@@ -78,6 +79,8 @@ pub struct PhoneApp<P: CallPort, H: Host> {
     pub(crate) ui: Ui,
     pub(crate) model: Model,
     pub(crate) port: P,
+    /// The contacts service (nothing until the platform hands one over).
+    pub(crate) contacts: Box<dyn ContactsPort>,
     pub(crate) host: H,
     pub(crate) built: Built,
     pub(crate) tr: Translator,
@@ -105,6 +108,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
             ui,
             model: Model::default(),
             port,
+            contacts: Box::new(NoContacts),
             host,
             built: Built::default(),
             tr,
@@ -118,6 +122,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
         };
         app.model.set_state(state, 0);
         app.reload_log();
+        app.reload_contacts();
         app.rebuild()?;
         Ok(app)
     }
@@ -241,7 +246,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
 
     /// Sets the offset of the local time zone from UTC (history times).
     pub fn set_utc_offset(&mut self, offset_s: i32) -> Result<(), AppError> {
-        self.model.utc_offset_s = offset_s;
+        self.model.wall.utc_offset_s = offset_s;
         self.rebuild()
     }
 
@@ -308,8 +313,8 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
     /// call timer.
     pub fn tick(&mut self, now_ms: u64, wall_s: i64) -> Result<(), AppError> {
         self.model.now_ms = now_ms;
-        let minute_changed = self.model.wall_s / 60 != wall_s / 60;
-        self.model.wall_s = wall_s;
+        let minute_changed = self.model.wall.s / 60 != wall_s / 60;
+        self.model.wall.s = wall_s;
         if minute_changed {
             // History times ("today 16:20") depend on the wall clock.
             self.rebuild()?;

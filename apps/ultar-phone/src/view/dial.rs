@@ -23,20 +23,30 @@ use ultar_ui::widgets::{
 pub(crate) fn surface(b: &mut Builder<'_>, body: NodeId, model: &Model) -> Result<(), UiError> {
     if b.compact() {
         let col = b.flex(body, Flex::column(), Sizing::grow(1))?;
-        let tabs = Tabs::new(
+        let pages = vec![
             Label::key("phone.tab.dial"),
-            vec![Label::key("phone.tab.dial"), Label::key("phone.tab.log")],
-        )
-        .selected(usize::from(model.page == Page::Log));
+            Label::key("phone.tab.log"),
+            Label::key("phone.tab.contacts"),
+        ];
+        let tabs = Tabs::new(Label::key("phone.tab.dial"), pages).selected(match model.page {
+            Page::Dial => 0,
+            Page::Log => 1,
+            Page::Contacts => 2,
+        });
         let tabs = b.click(col, tabs, Sizing::AUTO, Click::Page)?;
         b.built.page = Some(tabs);
         return match model.page {
             Page::Dial => pad_column(b, col, model, Sizing::grow(1)),
             Page::Log => history(b, col, model),
+            Page::Contacts => super::contacts::list(b, col, model),
         };
     }
     pad_column(b, body, model, Sizing::width(metrics::dial_width()))?;
-    history(b, body, model)
+    // beside the dial pad: the history, or the contacts once the person opened them
+    match model.page {
+        Page::Contacts => super::contacts::list(b, body, model),
+        Page::Dial | Page::Log => history(b, body, model),
+    }
 }
 
 /// Gap between the dial pad's rows.
@@ -82,8 +92,7 @@ fn pad_column(
     notices(b, col, model)?;
     ways(b, col, model)?;
     number_row(b, col, model)?;
-    if let Some(entry) = model.suggestion() {
-        let name = entry.name.as_deref().unwrap_or(&entry.number);
+    if let Some((name, _)) = model.suggestion() {
         let s = Button::new(Label::data(name))
             .icon(IconId::User)
             .variant(ButtonVariant::Quiet);
@@ -207,6 +216,11 @@ fn history(b: &mut Builder<'_>, parent: NodeId, model: &Model) -> Result<(), UiE
     .selected(usize::from(model.filter == Filter::Missed));
     let tabs = b.click(head, tabs, Sizing::AUTO, Click::Filter)?;
     b.built.filter = Some(tabs);
+    if !b.compact() {
+        // the compact surface has a tab for the contacts
+        let contacts = IconButton::new(IconId::Users, Label::key("phone.contacts.open"));
+        b.click(head, contacts, Sizing::AUTO, Click::Contacts)?;
+    }
     let gear = IconButton::new(IconId::Gear, Label::key("phone.settings"));
     b.click(head, gear, Sizing::AUTO, Click::Settings)?;
     let entries = model.entries();
@@ -251,8 +265,10 @@ fn log_row(b: &mut Builder<'_>, card: NodeId, model: &Model, e: &LogEntry) -> Re
     };
     b.add(row, Icon::new(icon).color(color), Sizing::AUTO)?;
     let texts = b.flex(row, Flex::column(), Sizing::grow(1))?;
-    let name = e.name.as_deref().unwrap_or(&e.number);
-    let title = if e.name.is_some() {
+    // a number the person knows shows the name they gave it
+    let known = model.entry_name(e);
+    let name = known.unwrap_or(&e.number);
+    let title = if known.is_some() {
         super::parts::heading(Label::data(name), TypeSize::S14, Weight::Medium)
     } else {
         mono(Label::data(name), TypeSize::S14)
@@ -271,8 +287,8 @@ fn log_row(b: &mut Builder<'_>, card: NodeId, model: &Model, e: &LogEntry) -> Re
         row,
         small(when_label(
             e.when_s,
-            model.wall_s,
-            model.utc_offset_s,
+            model.wall.s,
+            model.wall.utc_offset_s,
             b.ui.translator(),
         )),
         Sizing::AUTO,

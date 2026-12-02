@@ -89,7 +89,7 @@ pub(crate) fn incoming(
     let main = b.flex(body, flex, Sizing::grow(1))?;
     b.name(
         main,
-        Label::key_with("phone.incoming.name", &[("name", Model::who(call))]),
+        Label::key_with("phone.incoming.name", &[("name", model.who(call))]),
     )?;
     avatar(b, main)?;
     let names = b.flex(main, Flex::column().cross(CrossAlign::Center), Sizing::AUTO)?;
@@ -110,10 +110,10 @@ pub(crate) fn incoming(
     };
     b.add(
         names,
-        heading(Label::data(Model::who(call)), size, Weight::Bold),
+        heading(Label::data(model.who(call)), size, Weight::Bold),
         Sizing::AUTO,
     )?;
-    if call.name.is_some() {
+    if model.call_name(call).is_some() {
         b.add(
             names,
             mono(Label::data(&call.number), TypeSize::S16),
@@ -165,12 +165,12 @@ pub(crate) fn in_call(
     } else {
         "phone.incall.voice"
     };
-    b.name(main, Label::key_with(key, &[("name", Model::who(call))]))?;
+    b.name(main, Label::key_with(key, &[("name", model.who(call))]))?;
     info(b, main, model, call)?;
     if let Some(other) = model.other_call(id) {
-        second_call(b, main, other)?;
+        second_call(b, main, model, other)?;
     }
-    picture(b, main, call, model.pictures)?;
+    picture(b, main, model, call)?;
     controls(b, main, model, call)?;
     if model.keypad {
         keypad(b, main, model)?;
@@ -188,7 +188,7 @@ fn info(b: &mut Builder<'_>, main: NodeId, model: &Model, call: &CallInfo) -> Re
     let texts = b.flex(row, Flex::column(), Sizing::grow(1))?;
     b.add(
         texts,
-        heading(Label::data(Model::who(call)), TypeSize::S20, Weight::Bold),
+        heading(Label::data(model.who(call)), TypeSize::S20, Weight::Bold),
         Sizing::AUTO,
     )?;
     let line = b.flex(texts, Flex::row().gap(Space::S8), Sizing::AUTO)?;
@@ -208,14 +208,19 @@ fn info(b: &mut Builder<'_>, main: NodeId, model: &Model, call: &CallInfo) -> Re
     badges(b, holder, call, true)
 }
 
-fn second_call(b: &mut Builder<'_>, main: NodeId, other: &CallInfo) -> Result<(), UiError> {
+fn second_call(
+    b: &mut Builder<'_>,
+    main: NodeId,
+    model: &Model,
+    other: &CallInfo,
+) -> Result<(), UiError> {
     let flex = Flex::row()
         .padding(Padding::symmetric(Space::S16, Space::S8))
         .gap(Space::S8)
         .cross(CrossAlign::Center)
         .wrap();
     let card = b.add(main, Card::new().raised().flex(flex), Sizing::AUTO)?;
-    let who = Model::who(other);
+    let who = model.who(other);
     if other.phase.is_incoming() {
         let text = Text::new(Label::key_with("phone.waiting", &[("name", who)]));
         b.add(card, text, Sizing::grow(1))?;
@@ -241,9 +246,10 @@ fn second_call(b: &mut Builder<'_>, main: NodeId, other: &CallInfo) -> Result<()
 fn picture(
     b: &mut Builder<'_>,
     main: NodeId,
+    model: &Model,
     call: &CallInfo,
-    pictures: crate::model::Pictures,
 ) -> Result<(), UiError> {
+    let pictures = model.pictures;
     let flex = Flex::column()
         .gap(Space::S8)
         .main(MainAlign::Center)
@@ -263,7 +269,7 @@ fn picture(
             Sizing::AUTO,
         )?;
     }
-    let peer = Label::key_with("phone.video.peer", &[("name", Model::who(call))]);
+    let peer = Label::key_with("phone.video.peer", &[("name", model.who(call))]);
     b.add(
         area,
         Text::new(peer).color(ColorRole::TextMuted),

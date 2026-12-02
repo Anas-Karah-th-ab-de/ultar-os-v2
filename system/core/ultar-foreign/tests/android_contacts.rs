@@ -101,7 +101,57 @@ struct Scene {
     /// What the store answers with (`NoUser`: nobody in front).
     status: Arc<Mutex<Status>>,
     /// The questions the person saw: (app id, app name, permission).
-    asked: Arc<Mutex<Vec<(String, String, Permission)>>>,
+    asked: Asked,
+}
+
+type Asked = Arc<Mutex<Vec<(String, String, Permission)>>>;
+
+/// The stand-in contacts service: the pages of [`people`], or no list while `status` says
+/// that there is none.
+fn serve_contacts(world: &World, reads: Arc<AtomicU32>, status: Arc<Mutex<Status>>) {
+    world.serve("system.calendard", "contacts", move |request| {
+        let _ = request.respond::<List>(|list| {
+            reads.fetch_add(1, Ordering::SeqCst);
+            let status = *status.lock().unwrap();
+            if status != Status::Ready {
+                return Ok(ListReply {
+                    status,
+                    ..ListReply::default()
+                });
+            }
+            let all = people();
+            let from = (list.offset as usize).min(all.len());
+            let to = (from + PART).min(all.len());
+            Ok(ListReply {
+                status,
+                contacts: all[from..to].to_vec(),
+                next: (to < all.len()).then_some(to as u32),
+                total: all.len() as u32,
+            })
+        });
+    });
+}
+
+/// The stand-in system dialog: the person answers per app as `answers` says (an app
+/// without an answer gets none) and every question is noted.
+fn serve_dialog(world: &World, answers: &[(&str, Decision)], asked: Asked) {
+    let answers: HashMap<String, Decision> = answers
+        .iter()
+        .map(|(id, d)| ((*id).to_owned(), *d))
+        .collect();
+    world.serve("system.sysdialog", "sysdialog", move |request| {
+        let _ = request.respond::<AskPermission>(|ask| {
+            let decision = answers
+                .get(&ask.app_id)
+                .copied()
+                .ok_or(ErrorCode::ServiceBusy)?;
+            asked
+                .lock()
+                .unwrap()
+                .push((ask.app_id, ask.app_name, ask.permission));
+            Ok(PermissionReply { decision })
+        });
+    });
 }
 
 fn scene(tag: &str, answers: &[(&str, Decision)]) -> Scene {
@@ -120,46 +170,9 @@ fn scene(tag: &str, answers: &[(&str, Decision)]) -> Scene {
         Arc::new(AtomicU32::new(0)),
         Arc::new(Mutex::new(Status::Ready)),
     );
-    let (r, s) = (reads.clone(), status.clone());
-    world.serve("system.calendard", "contacts", move |request| {
-        let _ = request.respond::<List>(|list| {
-            r.fetch_add(1, Ordering::SeqCst);
-            let status = *s.lock().unwrap();
-            if status != Status::Ready {
-                return Ok(ListReply {
-                    status,
-                    ..ListReply::default()
-                });
-            }
-            let all = people();
-            let from = (list.offset as usize).min(all.len());
-            let to = (from + PART).min(all.len());
-            Ok(ListReply {
-                status,
-                contacts: all[from..to].to_vec(),
-                next: (to < all.len()).then_some(to as u32),
-                total: all.len() as u32,
-            })
-        });
-    });
-    let asked: Arc<Mutex<Vec<(String, String, Permission)>>> = Arc::default();
-    let answers: HashMap<String, Decision> = answers
-        .iter()
-        .map(|(id, d)| ((*id).to_owned(), *d))
-        .collect();
-    let a = asked.clone();
-    world.serve("system.sysdialog", "sysdialog", move |request| {
-        let _ = request.respond::<AskPermission>(|ask| {
-            let decision = answers
-                .get(&ask.app_id)
-                .copied()
-                .ok_or(ErrorCode::ServiceBusy)?;
-            a.lock()
-                .unwrap()
-                .push((ask.app_id, ask.app_name, ask.permission));
-            Ok(PermissionReply { decision })
-        });
-    });
+    serve_contacts(&world, reads.clone(), status.clone());
+    let asked: Asked = Arc::default();
+    serve_dialog(&world, answers, asked.clone());
     let sources = world.subdir("sources");
     let service = world.spawn(
         env!("CARGO_BIN_EXE_ultar-foreign"),

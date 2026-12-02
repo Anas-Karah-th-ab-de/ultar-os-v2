@@ -9,8 +9,10 @@
 //! call service is not reachable (the app's own error texts), nothing is faked.
 //!
 //! The window opens first, at once, showing "no modem" until the call service answered: the
-//! bus (connect, `call.snapshot`, `call.log`, the `call.state` subscription) is reached on a
-//! thread of its own, and every request of a click waits at most [`CALL`].
+//! bus (connect, `call.snapshot`, `call.log`, `contacts.list`, the `call.state` and
+//! `contacts.changed` subscriptions) is reached on a thread of its own, and every request of a
+//! click waits at most [`CALL`]. The person's contacts come from the contacts service; they
+//! show also where there is no call service.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
@@ -19,10 +21,14 @@ use std::process::ExitCode;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ultar_bus::messages::call::{CallPicture, CallState, LogEntry};
+use ultar_bus::messages::contacts::{Changed as ContactsChanged, Contact};
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
 use ultar_phone::port::{CallPort, PortError, Request};
-use ultar_phone::{BusPort, Look, PhoneApp, PhoneWindow, QueuedHost, Step};
+use ultar_phone::{
+    BusContacts, BusPort, ContactsError, ContactsPort, Look, PhoneApp, PhoneWindow, QueuedHost,
+    Step,
+};
 use ultar_surface::client::Client;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::Size;
@@ -75,10 +81,14 @@ enum Port {
 /// What the bus thread learnt.
 enum FromBus {
     /// Connected; the service answered (`state`, `log`) or not (`None`: no call service).
+    /// `contacts`: what the contacts service listed, or why it listed nothing.
     Up {
         bus: Bus,
         service: Option<(CallState, Vec<LogEntry>)>,
+        contacts: Result<Vec<Contact>, ContactsError>,
     },
+    /// The person's contacts changed (`contacts.changed`).
+    Contacts,
     /// A new `call.state`.
     State(CallState),
     /// A picture of the call (`call.picture`): own camera or other side, JPEG.
@@ -110,14 +120,18 @@ fn bus_work(path: &Path, tx: &Sender<FromBus>) {
         Err(_) => None,
     };
     let live = service.is_some();
-    if tx
-        .send(FromBus::Up {
-            bus: bus.clone(),
-            service,
-        })
-        .is_err()
-        || !live
-    {
+    // the first call wakes the contacts service when it sleeps (bounded by START)
+    let contacts = BusContacts::new(bus.clone(), START).list();
+    let up = FromBus::Up {
+        bus: bus.clone(),
+        service,
+        contacts,
+    };
+    if tx.send(up).is_err() {
+        return;
+    }
+    contacts_changed(&bus, tx);
+    if !live {
         return;
     }
     pictures(&bus, tx);
@@ -129,6 +143,24 @@ fn bus_work(path: &Path, tx: &Sender<FromBus>) {
             return;
         }
     }
+}
+
+/// Follows `contacts.changed` on a thread of its own (without the right, or without a
+/// contacts service, nothing is followed: the list is still read after each own change).
+fn contacts_changed(bus: &Bus, tx: &Sender<FromBus>) {
+    let Ok(sub) = bus.subscribe::<ContactsChanged>() else {
+        return;
+    };
+    let tx = tx.clone();
+    let _ = std::thread::Builder::new()
+        .name("phone-contacts".into())
+        .spawn(move || {
+            while sub.recv().is_ok() {
+                if tx.send(FromBus::Contacts).is_err() {
+                    return;
+                }
+            }
+        });
 }
 
 /// Follows `call.picture` on a thread of its own (pictures come while states wait).
@@ -199,7 +231,7 @@ fn run(o: Options) -> Result<(), String> {
             .map_err(|e| e.to_string())?
         {
             Step::Closed => return Ok(()),
-            Step::Running | Step::Forward(_) => {}
+            Step::Running => {}
         }
         if let Some(r) = &rx {
             if !from_bus(&mut window, r) {
@@ -213,6 +245,8 @@ fn run(o: Options) -> Result<(), String> {
 fn from_bus(window: &mut PhoneWindow<Port>, rx: &Receiver<FromBus>) -> bool {
     // only the newest pictures of a burst are decoded and shown (other side, own camera)
     let mut pictures: [Option<Vec<u8>>; 2] = [None, None];
+    // several changes in a row are one reading of the list
+    let mut changed = false;
     let live = loop {
         let message = match rx.try_recv() {
             Ok(m) => m,
@@ -221,8 +255,15 @@ fn from_bus(window: &mut PhoneWindow<Port>, rx: &Receiver<FromBus>) -> bool {
         };
         let now = window.now_ms();
         match message {
-            FromBus::Up { bus, service } => {
+            FromBus::Up {
+                bus,
+                service,
+                contacts,
+            } => {
                 window.set_launcher(bus.clone());
+                let port = Box::new(BusContacts::new(bus.clone(), CALL));
+                // A failed rebuild keeps the last tree on screen; the next change retries.
+                let _ = window.app().set_contacts(port, Some(contacts));
                 if let Some((state, log)) = service {
                     *window.app().port() = Port::Bus(BusPort::new(bus, CALL));
                     // A failed rebuild keeps the last tree on screen; the next change retries.
@@ -233,9 +274,13 @@ fn from_bus(window: &mut PhoneWindow<Port>, rx: &Receiver<FromBus>) -> bool {
             FromBus::State(state) => {
                 let _ = window.app().set_state(state, now);
             }
+            FromBus::Contacts => changed = true,
             FromBus::Picture(own, jpeg) => pictures[usize::from(own)] = Some(jpeg),
         }
     };
+    if changed {
+        let _ = window.app().contacts_changed();
+    }
     for (own, jpeg) in pictures.into_iter().enumerate() {
         if let Some(jpeg) = jpeg {
             let _ = window.app().set_picture(own == 1, &jpeg);

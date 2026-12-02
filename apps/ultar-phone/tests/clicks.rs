@@ -302,7 +302,13 @@ fn entry_menu_creates_contact_blocks_and_deletes() {
         click(&mut a, n)
     };
     menu_choose(&mut a, 0);
-    assert_eq!(a.host().contacts, vec!["UOS-2290-1184".to_string()]);
+    // the form of a new contact with the entry's number (tests/contacts.rs stores it)
+    assert!(
+        matches!(&a.model().dialog, Some(Dialog::Contact(d)) if d.id.is_none() && d.number == "UOS-2290-1184")
+    );
+    let cancel = node_of(&a, ultar_phone::Click::CloseDialog);
+    click(&mut a, cancel);
+    assert!(a.model().dialog.is_none());
     {
         let n = nodes(&a, "phone.entry.more")[2];
         click(&mut a, n)

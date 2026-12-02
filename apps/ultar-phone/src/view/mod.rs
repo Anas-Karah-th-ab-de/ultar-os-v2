@@ -1,10 +1,12 @@
 //! Draws a [`Model`] with the toolkit: header, then the surface of [`Model::screen`]
-//! (boards PhoneDial, PhoneIncoming, PhoneInCall; compact size class: one column with pages).
+//! (boards PhoneDial, PhoneIncoming, PhoneInCall; compact size class: one column with pages;
+//! the person's contacts beside the dial pad or as a page, `contacts.rs`).
 //! Every clickable node is returned with its [`Click`]. The whole tree is rebuilt for a new
 //! model (a few hundred nodes at most).
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 mod call;
+mod contacts;
 pub(crate) mod dial;
 mod parts;
 

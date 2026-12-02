@@ -102,9 +102,9 @@ pub fn line_notice(model: &Model) -> Option<(Tone, &'static str)> {
     }
 }
 
-/// Tone and text of the notice about an ended call; `time` is its duration.
-pub fn end_label(call: &CallInfo, time: &str) -> (Tone, Label) {
-    let who = Model::who(call);
+/// Tone and text of the notice about an ended call; `who` is the other side's name or
+/// number, `time` the call's duration.
+pub fn end_label(call: &CallInfo, who: &str, time: &str) -> (Tone, Label) {
     match call.phase {
         Phase::Ended(End::Local) => (
             Tone::Info,

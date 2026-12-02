@@ -1,5 +1,6 @@
 //! Parts every surface shares: the header with the own number, notices about the ways and
-//! the last call, and the dialogs (ready messages, screen sharing).
+//! the last call, and the dialogs (ready messages, screen sharing; the contact form and the
+//! question before a contact is removed are built in `contacts.rs`).
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 use super::Builder;
@@ -95,7 +96,7 @@ pub(crate) fn notices(b: &mut Builder<'_>, parent: NodeId, model: &Model) -> Res
     }
     if let Some(ended) = model.ended() {
         let time = format_duration(model.duration_s(ended));
-        let (tone, label) = end_label(ended, &time);
+        let (tone, label) = end_label(ended, model.who(ended), &time);
         let bar = b.add(parent, InfoBar::new(tone, label), Sizing::AUTO)?;
         let again = Button::new(Label::key("phone.again")).variant(ButtonVariant::Quiet);
         b.click(bar, again, Sizing::AUTO, Click::Again)?;
@@ -123,7 +124,7 @@ pub(crate) fn dialogs(b: &mut Builder<'_>, root: NodeId, model: &Model) -> Resul
         Dialog::Share(call) => {
             let who = model
                 .call(*call)
-                .map(Model::who)
+                .map(|c| model.who(c))
                 .unwrap_or_default()
                 .to_owned();
             let title = Label::key_with("phone.share.title", &[("name", &who)]);
@@ -142,6 +143,8 @@ pub(crate) fn dialogs(b: &mut Builder<'_>, root: NodeId, model: &Model) -> Resul
             b.ui.set_default_action(d, Some(ok))?;
             d
         }
+        Dialog::Contact(draft) => super::contacts::form(b, root, draft)?,
+        Dialog::RemoveContact { id, name } => super::contacts::remove(b, root, *id, name)?,
     };
     b.ui.open_dialog(id)?;
     b.built.dialog = Some(id);
@@ -149,7 +152,11 @@ pub(crate) fn dialogs(b: &mut Builder<'_>, root: NodeId, model: &Model) -> Resul
 }
 
 /// The cancel button of `dialog` (also what Escape does).
-fn cancel(b: &mut Builder<'_>, parent: NodeId, dialog: NodeId) -> Result<NodeId, UiError> {
+pub(crate) fn cancel(
+    b: &mut Builder<'_>,
+    parent: NodeId,
+    dialog: NodeId,
+) -> Result<NodeId, UiError> {
     let c = Button::new(Label::key("phone.cancel"));
     let id = b.click(parent, c, Sizing::AUTO, Click::CloseDialog)?;
     b.ui.set_cancel_action(dialog, Some(id))?;

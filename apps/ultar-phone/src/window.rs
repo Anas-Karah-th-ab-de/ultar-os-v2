@@ -41,8 +41,6 @@ pub enum HostOp {
     Window(WindowOp),
     /// Open the phone settings (through the launcher, `launcher.start` v2).
     Settings,
-    /// Create a contact for this number (no Contacts app yet: reported to the caller).
-    Contact(String),
 }
 
 /// [`Host`] that queues its requests for the window.
@@ -76,9 +74,6 @@ impl Host for QueuedHost {
     fn open_settings(&mut self) {
         self.push(HostOp::Settings);
     }
-    fn create_contact(&mut self, number: &str) {
-        self.push(HostOp::Contact(number.to_owned()));
-    }
 }
 
 /// What one step of the window loop ended with.
@@ -88,8 +83,6 @@ pub enum Step {
     Running,
     /// The user closed the window.
     Closed,
-    /// Requests only another program can carry out (settings, contacts).
-    Forward(Vec<HostOp>),
 }
 
 /// The phone app in a window.
@@ -217,14 +210,11 @@ impl<P: CallPort> PhoneWindow<P> {
         let now = self.now_ms();
         // Clock work of the app (toasts, timer) cannot fail in a way the window could act on.
         let _ = self.app.tick(now, wall_s);
-        let forward = self.carry_out()?;
+        let closed = self.carry_out()?;
         self.launch_answer();
         self.sync_call_screen()?;
         self.draw()?;
-        Ok(match forward {
-            Some(step) => step,
-            None => Step::Running,
-        })
+        Ok(closed.unwrap_or(Step::Running))
     }
 
     fn handle(&mut self, event: &Event) -> Result<Option<Step>, ClientError> {
@@ -291,9 +281,8 @@ impl<P: CallPort> PhoneWindow<P> {
         self.app.relayout().map_err(|_| ClientError::InvalidSize)
     }
 
-    /// Carries out the app's platform requests; returns what only others can do.
+    /// Carries out the app's platform requests; `Some`: the app asked to close the window.
     fn carry_out(&mut self) -> Result<Option<Step>, ClientError> {
-        let mut forward = Vec::new();
         let surface = self.window.surface();
         for op in self.host.take() {
             match op {
@@ -322,10 +311,9 @@ impl<P: CallPort> PhoneWindow<P> {
                     self.settings_pending = true;
                     self.client.request_activation(self.serial)?;
                 }
-                other => forward.push(other),
             }
         }
-        Ok((!forward.is_empty()).then_some(Step::Forward(forward)))
+        Ok(None)
     }
 
     /// Opens the phone's page in Settings; without a launcher (or when it refuses) the app

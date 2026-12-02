@@ -82,8 +82,6 @@ pub trait Host {
     fn window(&mut self, op: WindowOp);
     /// Opens the settings page of the phone.
     fn open_settings(&mut self);
-    /// Opens Contacts with a new contact for this number.
-    fn create_contact(&mut self, number: &str);
 }
 
 /// The call service over the bus.

@@ -1,11 +1,16 @@
-//! Shared parts of the phone tests: a recording call port, a recording host, the board data.
+//! Shared parts of the phone tests: a recording call port, a recording host, a contacts
+//! store that checks as the contacts service does, the board data.
 #![allow(dead_code)]
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use ultar_bus::messages::call::{
     Audio, CallError, CallInfo, CallState, Cellular, Direction, Lines, LogEntry, Media, Output,
     Phase, Ultar, Way,
 };
+use ultar_bus::messages::contacts::{name_ok, number_ok, Contact, MAX_CONTACTS};
 use ultar_phone::port::{CallPort, Host, PortError, Request};
+use ultar_phone::{ContactsError, ContactsPort};
 use ultar_phone::{Look, PhoneApp, WindowOp};
 use ultar_ui::event::{Event, PointerButton};
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -56,7 +61,6 @@ pub struct FakeHost {
     pub copied: Vec<String>,
     pub window: Vec<WindowOp>,
     pub settings: usize,
-    pub contacts: Vec<String>,
     pub refuse_copy: bool,
 }
 
@@ -71,8 +75,80 @@ impl Host for FakeHost {
     fn open_settings(&mut self) {
         self.settings += 1;
     }
-    fn create_contact(&mut self, number: &str) {
-        self.contacts.push(number.to_owned());
+}
+
+/// What the stand-in contacts service keeps (shared with the test, which looks into it).
+#[derive(Default)]
+pub struct Store {
+    pub list: Vec<Contact>,
+    pub next_id: u64,
+    /// Every request fails with this until it is taken away.
+    pub fail: Option<ContactsError>,
+    /// How often the list was read.
+    pub lists: usize,
+}
+
+/// A contacts service in the test's memory: the rules of the real one (checked names and
+/// numbers, ids never reused, the list by name).
+#[derive(Default, Clone)]
+pub struct FakeContacts(pub Rc<RefCell<Store>>);
+
+impl FakeContacts {
+    pub fn with(people: &[(&str, &str)]) -> FakeContacts {
+        let mut port = FakeContacts::default();
+        for (name, number) in people {
+            port.save(None, name, number).unwrap();
+        }
+        port
+    }
+}
+
+impl ContactsPort for FakeContacts {
+    fn list(&mut self) -> Result<Vec<Contact>, ContactsError> {
+        let mut store = self.0.borrow_mut();
+        store.lists += 1;
+        if let Some(e) = store.fail {
+            return Err(e);
+        }
+        let mut list = store.list.clone();
+        list.sort_by_key(|c| (c.name.to_lowercase(), c.id));
+        Ok(list)
+    }
+
+    fn save(&mut self, id: Option<u64>, name: &str, number: &str) -> Result<u64, ContactsError> {
+        let mut store = self.0.borrow_mut();
+        if let Some(e) = store.fail {
+            return Err(e);
+        }
+        if !name_ok(name) || !number_ok(number) {
+            return Err(ContactsError::Invalid);
+        }
+        let (name, number) = (name.to_owned(), number.to_owned());
+        match id {
+            Some(id) => {
+                let found = store.list.iter_mut().find(|c| c.id == id);
+                let contact = found.ok_or(ContactsError::Gone)?;
+                (contact.name, contact.number) = (name, number);
+                Ok(id)
+            }
+            None if store.list.len() >= MAX_CONTACTS => Err(ContactsError::Full),
+            None => {
+                store.next_id += 1;
+                let id = store.next_id;
+                store.list.push(Contact { id, name, number });
+                Ok(id)
+            }
+        }
+    }
+
+    fn remove(&mut self, id: u64) -> Result<(), ContactsError> {
+        let mut store = self.0.borrow_mut();
+        if let Some(e) = store.fail {
+            return Err(e);
+        }
+        let at = store.list.iter().position(|c| c.id == id);
+        store.list.remove(at.ok_or(ContactsError::Gone)?);
+        Ok(())
     }
 }
 
@@ -255,6 +331,33 @@ pub fn click(app: &mut App, id: NodeId) {
 pub fn click_action(app: &mut App, action: &str) {
     let id = node(app, action);
     click(app, id);
+}
+
+/// The node of `click`.
+pub fn node_of(app: &App, click: ultar_phone::Click) -> NodeId {
+    app.clicks()
+        .iter()
+        .find(|(_, c)| *c == click)
+        .map(|(id, _)| *id)
+        .unwrap_or_else(|| panic!("no node for {click:?}"))
+}
+
+/// Whether a node of `click` is in the tree.
+pub fn has(app: &App, click: ultar_phone::Click) -> bool {
+    app.clicks().iter().any(|(_, c)| *c == click)
+}
+
+/// Types `text` into the field of `click` (focus, one key per character).
+pub fn type_into(app: &mut App, click: ultar_phone::Click, text: &str) {
+    for c in text.chars() {
+        let field = node_of(app, click);
+        app.ui().focus(field).unwrap();
+        app.handle(Event::Key {
+            key: ultar_ui::event::Key::Char(c),
+            modifiers: ultar_ui::event::Modifiers::NONE,
+        })
+        .unwrap();
+    }
 }
 
 /// Accessible names of all nodes.
