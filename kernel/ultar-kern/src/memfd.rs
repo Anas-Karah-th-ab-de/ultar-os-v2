@@ -460,6 +460,29 @@ impl Backing {
         }
     }
 
+    /// Whether this maps a memory object the process `tgid` made itself with `memfd_create`
+    /// (never a file, the framebuffer, a GPU buffer or an object that came from another process).
+    pub fn own_object(&self, tgid: u64) -> bool {
+        matches!(self, Backing::Obj(o, ..) if tgid != 0 && o.maker() == tgid && !o.write_combining())
+    }
+
+    /// Makes a read-only mapping of an object writable (as Linux does for a descriptor opened for
+    /// writing): counted like a writable mapping from now on, refused under a write seal.
+    pub fn make_writable(&mut self) -> bool {
+        match self {
+            Backing::Obj(_, true, _) => true,
+            Backing::Obj(o, w, _) => {
+                if o.seals() & (SEAL_WRITE | SEAL_FUTURE_WRITE) != 0 {
+                    return false;
+                }
+                o.writable_maps.fetch_add(1, Ordering::SeqCst);
+                *w = true;
+                true
+            }
+            Backing::Framebuffer(..) => false,
+        }
+    }
+
     /// Whether the mapping may be written (a sealed object refuses new writable mappings).
     pub fn writable(&self) -> bool {
         match self {

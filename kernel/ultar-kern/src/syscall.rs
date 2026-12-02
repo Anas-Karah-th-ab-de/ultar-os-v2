@@ -3727,6 +3727,10 @@ static JIT_NOTED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64:
 /// Linux) – but for a read-only mapping of the process's own memory object, which may become
 /// executable (a JIT's code heap; logged once per process). `PROT_NONE` leaves a page readable (x86 has no user page without read access): writes
 /// and execution fault.
+pub(crate) fn mprotect(addr: u64, len: u64, prot: u64) -> i64 {
+    sys_mprotect(addr, len, prot)
+}
+
 fn sys_mprotect(addr: u64, len: u64, prot: u64) -> i64 {
     if addr & 0xfff != 0 || addr < crate::paging::USER_LOW || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP {
         return -EINVAL;
@@ -3739,15 +3743,19 @@ fn sys_mprotect(addr: u64, len: u64, prot: u64) -> i64 {
     let (w, x) = (prot & 2 != 0, prot & PROT_EXEC != 0);
     with(|p| {
         let sp = p.space();
-        // a JIT's code heap: a read-only mapping of a memory object the process made itself may
-        // become executable (never writable and executable at once, never another process's
-        // object, a file or the framebuffer) – paging.rs `may_protect`
-        let own_code = x && !w && sp.own_objects(addr, len, p.tgid);
-        if !sp.may_protect(addr, len, w, x, own_code) {
+        // the process's own memory object (memfd_create): a mapping of it may become executable
+        // (a JIT's code heap) or writable (the view the code is written through) – never both at
+        // once, never another process's object, a file or the framebuffer (paging.rs `may_protect`)
+        let own = match (w, x) {
+            (false, true) => sp.own_objects(addr, len, p.tgid),
+            (true, false) => sp.own_objects_writable(addr, len, p.tgid),
+            _ => false,
+        };
+        if !sp.may_protect(addr, len, w, x, own) {
             return -EACCES;
         }
         // noted once per process in a row (never a line per call)
-        if own_code && JIT_NOTED.swap(p.tgid, core::sync::atomic::Ordering::Relaxed) != p.tgid {
+        if own && x && JIT_NOTED.swap(p.tgid, core::sync::atomic::Ordering::Relaxed) != p.tgid {
             crate::kprintln!("[speicher] {} ({}): eigener Speicher wird ausführbar (JIT)", p.name, p.tgid);
         }
         if !sp.relabel(addr, len, w, x) {

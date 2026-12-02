@@ -68,7 +68,14 @@ pub fn mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Op
         Source::Fb(false, _) if write => return Some(-EACCES),
         Source::Fb(_, i) => Backing::framebuffer(i, off),
     };
-    Some(map(addr, len, flags, what))
+    // a read-only, executable mapping of the process's own memory object (a JIT's code heap): the
+    // pages are mapped without the right and get it by the rule of `mprotect` – or stay without it
+    let own_code = prot & PROT_EXEC != 0 && !write && matches!(what, Backing::Obj(..));
+    let at = map(addr, len, flags, what);
+    if own_code && at > 0 {
+        let _ = crate::syscall::mprotect(at as u64, len, prot & (PROT_EXEC | 1));
+    }
+    Some(at)
 }
 
 /// Map `what` (shared) at a new or fixed address.

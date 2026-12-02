@@ -37,14 +37,20 @@ impl AddrSpace {
     pub fn own_objects(&self, va: u64, len: u64, tgid: u64) -> bool {
         let end = va + len;
         let l = self.shared.lock();
-        let mut any = false;
-        for r in l.iter().filter(|r| r.0 < end && r.1 > va) {
-            match &r.2 {
-                crate::memfd::Backing::Obj(o, ..) if tgid != 0 && o.maker() == tgid && !o.write_combining() => any = true,
-                _ => return false,
-            }
+        let mut touching = l.iter().filter(|r| r.0 < end && r.1 > va).peekable();
+        touching.peek().is_some() && touching.all(|r| r.2.own_object(tgid))
+    }
+
+    /// The same, and every such mapping may be written from now on (a read-only mapping of the
+    /// process's own object becomes a writable one; `false` under a write seal – nothing changed
+    /// that matters: a mapping made writable before the refusal stays counted as writable).
+    pub fn own_objects_writable(&self, va: u64, len: u64, tgid: u64) -> bool {
+        if !self.own_objects(va, len, tgid) {
+            return false;
         }
-        any
+        let end = va + len;
+        let mut l = self.shared.lock();
+        l.iter_mut().filter(|r| r.0 < end && r.1 > va).all(|r| r.2.make_writable())
     }
 
     /// Remove the shared mappings inside `[va, va + len)`: the pages leave the page table, entries that

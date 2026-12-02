@@ -342,10 +342,11 @@ impl AddrSpace {
 
     /// Whether `mprotect` may give the pages of `[va, va + len)` the rights `w`/`x`: never
     /// executable for a copy of a `noexec` file, and a shared page (a memory object, the
-    /// framebuffer) gets no right its mapping did not have. `own_code`: the shared pages of the
-    /// range belong to memory objects this process made itself (`shared.rs` `own_objects`) – such a
-    /// page may become executable, but never writable and executable at once.
-    pub fn may_protect(&self, va: u64, len: u64, w: bool, x: bool, own_code: bool) -> bool {
+    /// framebuffer) gets no right its mapping did not have. `own`: the shared pages of the range
+    /// belong to memory objects this process made itself (`shared.rs` `own_objects`) – such a page
+    /// may become executable or writable (a JIT's code heap and the view it is written through),
+    /// but never both: an executable shared page is never writable.
+    pub fn may_protect(&self, va: u64, len: u64, w: bool, x: bool, own: bool) -> bool {
         let mut a = va;
         while a < va + len {
             if let Some(e) = self.walk(a) {
@@ -355,14 +356,13 @@ impl AddrSpace {
                     if x && e & NOEXEC_FILE != 0 {
                         return false;
                     }
-                    if x && shared && e & nx() != 0 && !(own_code && !w) {
+                    if shared && w && x {
                         return false;
                     }
-                    if w && shared && e & W == 0 {
+                    if shared && x && e & nx() != 0 && !own {
                         return false;
                     }
-                    // an executable shared page never becomes writable through this mapping
-                    if w && shared && e & nx() == 0 && nx() != 0 {
+                    if shared && w && e & W == 0 && !own {
                         return false;
                     }
                 }
