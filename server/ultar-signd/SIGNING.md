@@ -49,6 +49,11 @@ ultar-signd ssh-signers  /run/ultar-sign/sign.sock                             #
 ```
 `tools/release/vps/publish-store.sh` and (with the OS image) `publish-release.sh` call these.
 
+Since 2026-12-02 the usual way to start them is an approval in the portal: `tools/release/vps/portal-publish.sh`
+(root, started by `ultar-portal-publish.path`) runs the publish scripts for the build an administrator approved
+with their second factor. The portal's own user is **not** in `ultar-publish` and never reaches the socket
+(docs/integration/portal-publish.md).
+
 ## 4. Rotating a key
 
 1. `systemctl stop ultar-signd`; move the old key to `/var/lib/ultar-sign/retired/<role>-<date>.key`

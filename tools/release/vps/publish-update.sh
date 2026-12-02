@@ -34,16 +34,23 @@ publish)
   cd "$DIR"
   [ -f system.ext4 ] || xz -d -k system.ext4.xz
   sha256sum -c --quiet SHA256SUMS || fail "checksums"
-  chmod 0755 uupdate-sign
+  # The signing program: the one the builder sent along, or – UUPDATE_SIGN, set by the portal's publish agent –
+  # the program installed on this server (then nothing that was uploaded is executed).
+  if [ -n "${UUPDATE_SIGN:-}" ]; then
+    [ -x "$UUPDATE_SIGN" ] || fail "UUPDATE_SIGN is not a program: $UUPDATE_SIGN"
+    TOOL=$UUPDATE_SIGN
+  else
+    chmod 0755 uupdate-sign; TOOL=./uupdate-sign
+  fi
   VER=$(sed -n 's/^version=//p' manifest.txt)
   EDITION=$(sed -n 's/^edition=//p' manifest.txt)
   ARCH=$(sed -n 's/^arch=//p' manifest.txt)
   [ "$(sed -n 's/^channel=//p' manifest.txt)" = "$CHANNEL" ] || fail "the manifest is for another channel"
   OUTF=ultar-os-$VER-$EDITION-$ARCH.uup
-  ./uupdate-sign sign --manifest manifest.txt --key "$SECRET" --out manifest.sig --lang en >/dev/null
-  ./uupdate-sign bundle --signed manifest.sig --out "$OUTF" --payload kernel=kernel.efi --payload system=system.ext4 --lang en >/dev/null
+  "$TOOL" sign --manifest manifest.txt --key "$SECRET" --out manifest.sig --lang en >/dev/null
+  "$TOOL" bundle --signed manifest.sig --out "$OUTF" --payload kernel=kernel.efi --payload system=system.ext4 --lang en >/dev/null
   KEYS=$(mktemp -d); cp "$PUBLIC" "$KEYS/"
-  ./uupdate-sign verify --bundle "$OUTF" --keys "$KEYS" --lang en || fail "the bundle does not verify with the public key"
+  "$TOOL" verify --bundle "$OUTF" --keys "$KEYS" --lang en || fail "the bundle does not verify with the public key"
   rm -rf "$KEYS"
   # ultraos-server keeps two legacy fields per release (the device checks the bundle itself): the
   # manifest's digest and the Ed25519 signature from the signed manifest (its last 64 bytes).

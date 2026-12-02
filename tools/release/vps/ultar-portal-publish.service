@@ -1,0 +1,11 @@
+[Unit]
+Description=Ultar OS: sign and publish builds approved in the portal
+After=ultar-signd.service docker.service
+Wants=ultar-signd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/ultar-sign/portal/portal-publish.sh
+# A large system image takes a while to unpack, sign and hand over.
+TimeoutStartSec=3600
+Nice=5

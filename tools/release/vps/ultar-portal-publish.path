@@ -1,0 +1,9 @@
+[Unit]
+Description=Ultar OS: a build approved in the portal waits for signing
+
+[Path]
+PathExistsGlob=/var/lib/codecraft/ultar/queue/*.json
+Unit=ultar-portal-publish.service
+
+[Install]
+WantedBy=multi-user.target

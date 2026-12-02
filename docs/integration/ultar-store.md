@@ -22,6 +22,11 @@ from the Store showed "Open" without a program on the device.
 * Packages published before this change (catalogue of 2026-11-25) name programs under
   `/usr/lib/ultar/apps/<id>/` and stay not startable: publish a new set.
 
+## Publishing (2026-12-02)
+
+Package sets and system updates are uploaded, approved and signed through the portal:
+[portal-publish.md](portal-publish.md). `tools/release/pack-upload.sh` makes the ZIP.
+
 ## Open points first
 
 1. **One launcher contract (wave 9 integration).** The Store uses main's
