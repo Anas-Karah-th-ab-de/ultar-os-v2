@@ -47,4 +47,5 @@ ultar-bus = { path = "../ultar-bus" }
 ultar-init = { path = "../ultar-init" }
 ultar-pkg = { path = "../ultar-pkg" }
 ultar-service = { path = "../ultar-service" }
+ultar-audio-stream = { path = "../ultar-audio-stream" }
 ultar-sys = { path = "../../hal/ultar-sys" }

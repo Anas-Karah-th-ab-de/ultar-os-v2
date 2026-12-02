@@ -21,6 +21,8 @@
 #[path = "foreign_android_e2e/ask.rs"]
 mod ask;
 mod common;
+#[path = "foreign_android_e2e/sound.rs"]
+mod sound;
 
 use common::{root, Collector, World, WAIT};
 use std::os::unix::fs::PermissionsExt;
@@ -162,6 +164,10 @@ r devices "$(find /dev \( -type c -o -type b \) -printf '%f ' 2>/dev/null)"
 r id-files "$(ls /etc/machine-id /var/lib/dbus/machine-id 2>/dev/null | while read -r f; do printf '%s=%s ' "$f" "$(wc -c <"$f")"; done)"
 if printf '#!/bin/sh\necho x\n' >"$HOME/exec-probe" && chmod +x "$HOME/exec-probe" && "$HOME/exec-probe" >/dev/null 2>&1; then r home-exec FAIL; else r home-exec refused; fi
 rm -f "$HOME/exec-probe"
+if [ -x /.ultar/ultar-sound ]; then
+  head -c 19200 /dev/zero | /.ultar/ultar-sound play --rate 48000 --channels 2
+  r sound "$?"
+fi
 r end ok
 mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 export WAYLAND_DISPLAY="{wayland}" GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1
@@ -330,6 +336,7 @@ fn in_its_cell(env: &Env, uid: u32) {
     let devices: Vec<&str> = line(&probe, "devices").split_whitespace().collect();
     let allowed = ["null", "zero", "full", "random", "urandom", "tty", "ptmx"];
     assert!(devices.iter().all(|d| allowed.contains(d)), "{devices:?}");
+    sound::heard(env, &probe, uid);
     let ids = line(&probe, "id-files");
     assert!(
         !ids.contains("=33"),

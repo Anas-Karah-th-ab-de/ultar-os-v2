@@ -163,6 +163,7 @@ pub(super) fn probe_bridge(world: &World, wayland: &Path, package: &str) -> Path
     let program = bridge.join("ultar-wayland");
     std::fs::write(&program, probe_script(world, wayland, package)).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    sound::place(&bridge);
     bridge
 }
 
@@ -201,10 +202,11 @@ pub(super) fn services(
     let output = Collector::listen(&world.path("out.sock"));
     let broker = broker(world);
     let config = format!(
-        "{}foreign_runtime = \"{}\"\nforeign_bridge = \"{}\"\n",
+        "{}foreign_runtime = \"{}\"\nforeign_bridge = \"{}\"\nforeign_sound = \"{}\"\n",
         world.config_text(&[], Some(&tree)),
         at.runtime.display(),
-        bridge.display()
+        bridge.display(),
+        sound::serve(world).display()
     );
     let launcher = world.open(&config);
     let admins = Arc::new(Mutex::new(Admins::load(Some(&shipped_policy()))));

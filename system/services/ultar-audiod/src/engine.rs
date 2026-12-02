@@ -10,16 +10,17 @@ use crate::mix::Mix;
 use crate::resample::{to_i16, Resampler};
 use std::collections::{HashMap, VecDeque};
 use std::io;
-use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_audio_stream::{Class, Status, CARD_RATE};
 use ultar_service::peercred::peer_credentials;
 use ultar_service::socket::{bind_listener_for, ensure_parent};
 
+mod listen;
 mod record;
+use listen::Lis;
 
 /// Frames mixed at once (5 ms).
 pub const PERIOD: usize = 240;
@@ -74,31 +75,6 @@ pub const NO_UID: u32 = u32::MAX;
 /// A user id that is known now.
 pub fn known_uid(uid: u32) -> Uid {
     Arc::new(AtomicU32::new(uid))
-}
-
-struct Lis {
-    listener: UnixListener,
-    identity: String,
-    rights: Rights,
-    uid: Uid,
-    app: Option<String>,
-    profile: Option<(String, Members)>,
-}
-
-impl Lis {
-    /// Whether the peer with user id `peer` is this socket's identity.
-    fn admits(&self, peer: u32) -> bool {
-        match &self.profile {
-            Some((_, members)) => members
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .contains(&peer),
-            None => {
-                let want = self.uid.load(Ordering::Relaxed);
-                want != NO_UID && peer == want
-            }
-        }
-    }
 }
 
 /// What the engine tells the service around it.

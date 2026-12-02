@@ -227,6 +227,27 @@ cat >"$TREE/etc/resolv.conf" <<'DNS'
 nameserver 9.9.9.9
 nameserver 1.1.1.1
 DNS
+# Sound: the area's default ALSA device hands its PCM (48 kHz, stereo, 16 bit) to ultar-sound in
+# the bridge directory of the cell, which plays it through the app's socket of the sound server
+# (docs/integration/ultar-foreign.md, "Sound"). No capture device: the microphone is not passed on.
+cat >"$TREE/etc/asound.conf" <<'ALSA'
+# Ultar Linux area: every program plays through the Ultar sound server.
+pcm.ultar {
+    type file
+    slave.pcm "null"
+    file "|exec /.ultar/ultar-sound play --rate 48000 --channels 2"
+    format "raw"
+}
+pcm.!default {
+    type plug
+    slave {
+        pcm "ultar"
+        format S16_LE
+        rate 48000
+        channels 2
+    }
+}
+ALSA
 printf 'version=%s\nsuite=%s\narch=%s\nbuilt=%s\ncomponents=%s\n' "$VERSION" "$SUITE" "$ARCH" \
   "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(echo $COMPONENTS)" >"$TREE/etc/ultar-runtime"
 : >"$TREE/etc/machine-id"

@@ -21,7 +21,9 @@ args = [
     "--policy", "/etc/ultar/bus-policy.toml",
     "--stream-dir", "/run/ultar/audio",
     # system.calld (call and mesh guest) and system.mediad (play there), by user id.
-    "--streams", "system.calld:829,system.mediad:824,app.browser:launcher",
+    # app.foreign:profile – one socket (app.foreign/sound.sock) for every installed app from another
+    # system; who connects must run as one of them (the launcher lists them). They play, nothing else.
+    "--streams", "system.calld:829,system.mediad:824,app.browser:launcher,app.foreign:profile",
 ]
 # Its own user; the control devices are root:audio 0660 (group 830, rootfs/etc/ultar/ids.toml),
 # it is that group's member and no other: a group of calld or mediad would also open their

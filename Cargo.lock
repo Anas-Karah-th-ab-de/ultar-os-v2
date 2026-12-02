@@ -8942,6 +8942,7 @@ dependencies = [
  "serde",
  "sha2 0.10.9",
  "toml 0.8.23",
+ "ultar-audio-stream",
  "ultar-brand",
  "ultar-bus",
  "ultar-init",
@@ -9371,6 +9372,13 @@ dependencies = [
 [[package]]
 name = "ultar-slots"
 version = "0.9.0"
+
+[[package]]
+name = "ultar-sound"
+version = "0.9.0"
+dependencies = [
+ "ultar-audio-stream",
+]
 
 [[package]]
 name = "ultar-sprache"

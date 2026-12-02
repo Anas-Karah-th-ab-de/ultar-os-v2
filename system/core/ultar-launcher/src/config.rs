@@ -107,6 +107,7 @@ struct RawForeignPaths {
     foreign_runtime: Option<String>,
     foreign_bridge: Option<String>,
     foreign_setup: Option<String>,
+    foreign_sound: Option<String>,
 }
 
 impl RawPaths {
@@ -134,6 +135,7 @@ impl RawPaths {
                 runtime: optional("foreign_runtime", self.foreign.foreign_runtime)?,
                 bridge: optional("foreign_bridge", self.foreign.foreign_bridge)?,
                 setup: optional("foreign_setup", self.foreign.foreign_setup)?,
+                sound: optional("foreign_sound", self.foreign.foreign_sound)?,
             },
         })
     }
@@ -205,6 +207,11 @@ pub struct ForeignPaths {
     /// `/.setup` in its cell, so that the program installs itself in its own cell on its
     /// first start. `None`: none.
     pub setup: Option<PathBuf>,
+    /// Directory holding the sound server's stream socket for apps from other systems
+    /// (`foreign_sound`; `ultar-audiod --streams app.foreign:profile`), bound read-only at
+    /// `/.ultar-sound` in their cells: nothing else of the sound server is visible there.
+    /// `None`: they run silent.
+    pub sound: Option<PathBuf>,
 }
 
 /// The configuration.

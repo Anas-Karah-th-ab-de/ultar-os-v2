@@ -246,6 +246,14 @@ fn foreign_cell(
     plan.foreign.runtime = Some(runtime);
     plan.program = crate::foreign::bridged(&plan.program, bridge.is_some());
     plan.foreign.bridge = bridge;
+    // sound: only with the bridge directory (it holds the program that plays)
+    plan.foreign.sound = core
+        .config
+        .paths
+        .foreign
+        .sound
+        .clone()
+        .filter(|s| plan.foreign.bridge.is_some() && s.is_dir());
     plan.foreign.setup = core
         .config
         .paths

@@ -242,14 +242,21 @@ pub struct ForeignBinds {
     pub bridge: Option<PathBuf>,
     /// The app's own installer directory (Windows programs), bound read-only at `/.setup`.
     pub setup: Option<PathBuf>,
+    /// The directory of the sound server's socket for such apps, bound read-only at
+    /// `/.ultar-sound`.
+    pub sound: Option<PathBuf>,
 }
 
 impl ForeignBinds {
+    /// The options of [`ForeignBinds::push_args`].
+    const OPTIONS: [&'static str; 4] = ["--runtime", "--bridge", "--setup", "--sound"];
+
     fn push_args(&self, args: &mut Vec<String>) {
         for (option, dir) in [
             ("--runtime", &self.runtime),
             ("--bridge", &self.bridge),
             ("--setup", &self.setup),
+            ("--sound", &self.sound),
         ] {
             if let Some(dir) = dir {
                 args.extend([option.into(), text(dir)]);
@@ -263,6 +270,7 @@ impl ForeignBinds {
             "--runtime" => &mut self.runtime,
             "--bridge" => &mut self.bridge,
             "--setup" => &mut self.setup,
+            "--sound" => &mut self.sound,
             _ => return None,
         };
         *slot = Some(dir);
@@ -429,7 +437,7 @@ impl CellPlan {
                 "--groups" => plan.groups.push(value.parse::<u32>().ok()?),
                 "--dev" => plan.dev = DevMode::from_word(value)?,
                 "--tmp" | "--drop" | "--nproc" => plan.limits.set(option, value)?,
-                "--runtime" | "--bridge" | "--setup" => plan.foreign.set(option, path()?)?,
+                o if ForeignBinds::OPTIONS.contains(&o) => plan.foreign.set(option, path()?)?,
                 _ => return None,
             }
         }

@@ -358,6 +358,13 @@ register = ["bluetooth"]
 publish  = ["bluetooth.state"]
 call     = ["sysdialog.bt_pair"]
 
+# Apps from other systems (launcher profile app.foreign) have no bus socket. This rule names only
+# their right at the sound server (ultar-audiod reads it for the socket app.foreign/sound.sock):
+# they play media – never the microphone, a call or a ring.
+[[rule]]
+identity  = "app.foreign"
+call      = ["audio.play"]
+
 # Apps from other systems (842, docs/integration/ultar-foreign.md): offers `foreign`
 # (inspect a file, install a Linux program, list, change and remove such apps). It asks the
 # system dialog for an administrator's password before any installation

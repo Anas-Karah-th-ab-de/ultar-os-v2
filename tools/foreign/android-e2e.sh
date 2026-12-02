@@ -61,6 +61,9 @@ printf '\177ELF\002\001\001' >"$W/arm/lib/arm64-v8a/libgame.so"
 cd "$REPO"
 cargo build -q -p ultar-foreign --bin ultar-foreign
 cargo build -q -p ultar-foreign --features test-sign --example apk-variant
+# the sound of apps from other systems: static, it runs in the Linux area of the cell
+RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --target x86_64-unknown-linux-gnu -p ultar-sound
+export ULTAR_FOREIGN_SOUND_BIN="${CARGO_TARGET_DIR:-$REPO/target}/x86_64-unknown-linux-gnu/release/ultar-sound"
 T=${CARGO_TARGET_DIR:-$REPO/target}/debug
 "$T/examples/apk-variant" tamper "$W/apks/app.apk" "$W/apks/tampered.apk" classes.dex
 "$T/examples/apk-variant" resign "$W/apks/app.apk" "$W/apks/other.apk" "Ultar Test B"

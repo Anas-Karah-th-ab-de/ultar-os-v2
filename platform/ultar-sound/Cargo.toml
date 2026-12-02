@@ -1,0 +1,18 @@
+[package]
+name = "ultar-sound"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Sound of apps from other systems: runs in the app's cell, takes the PCM the Linux area's ALSA device writes and plays it through the app's stream socket of ultar-audiod (platform, area 5)"
+
+[lib]
+name = "ultar_sound"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-sound"
+path = "src/main.rs"
+
+[dependencies]
+ultar-audio-stream = { path = "../../system/core/ultar-audio-stream" }

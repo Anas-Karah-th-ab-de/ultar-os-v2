@@ -40,6 +40,9 @@ pub const RUNTIME_ENTRIES: [&str; 10] = [
 pub const BRIDGE_IN_CELL: &str = "/.ultar";
 /// Where a Windows program's own installer directory appears in its cell (read-only).
 pub const SETUP_IN_CELL: &str = "/.setup";
+/// Where the directory of the sound server's socket appears in the cell (`ultar-sound`, in the
+/// bridge directory, plays what the Linux area's ALSA device gets through it).
+pub const SOUND_IN_CELL: &str = "/.ultar-sound";
 /// The Wayland bridge's program name in the bridge directory.
 pub const BRIDGE_PROGRAM: &str = "ultar-wayland";
 /// `XDG_RUNTIME_DIR` of the app (in its private `/tmp`; the bridge makes it `0700`).
@@ -147,7 +150,9 @@ fn program(exec: String, args: Vec<String>) -> Result<Program, ManifestError> {
     let below_bridge = exec == BRIDGE_IN_CELL
         || exec.starts_with("/.ultar/")
         || exec == SETUP_IN_CELL
-        || exec.starts_with("/.setup/");
+        || exec.starts_with("/.setup/")
+        || exec == SOUND_IN_CELL
+        || exec.starts_with("/.ultar-sound/");
     if !normalised_absolute(&exec) || below_bridge || args.len() > 32 || !args.iter().all(arg_ok) {
         return Err(ManifestError::Program);
     }

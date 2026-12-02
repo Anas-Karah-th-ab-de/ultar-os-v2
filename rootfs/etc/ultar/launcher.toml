@@ -71,3 +71,6 @@ compositor_socket = "/run/ultar/ui/compositor.sock"
 foreign_runtime = "/data/ultar/foreign/linux"
 foreign_bridge = "/usr/lib/ultar/foreign"
 foreign_setup = "/data/ultar/foreign/setup"
+# the sound server's socket for these apps (audiod --streams app.foreign:profile), read-only at
+# /.ultar-sound: ultar-sound in the bridge directory plays what the Linux area's ALSA device gets
+foreign_sound = "/run/ultar/audio/app.foreign"
