@@ -25,6 +25,7 @@ mod hotplug;
 mod net_common;
 mod pointer;
 mod rndis;
+pub mod uac;
 pub mod uvc;
 pub use hotplug::hotplug;
 
@@ -197,6 +198,9 @@ impl Hc {
                     continue;
                 }
                 if uvc::report(self, (e.slot(), e.ep()), e.param, e.code(), e.status & 0xff_ffff) {
+                    continue;
+                }
+                if uac::report(self, (e.slot(), e.ep()), e.param, e.code(), e.status & 0xff_ffff) {
                     continue;
                 }
             }
@@ -618,6 +622,7 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
     let mut hub: Option<(u32, u64, bool)> = None;
     let mut bt_bound = false;
     let mut cam_bound = false;
+    let mut sound_bound = false;
     let mut net_bound = false;
     for d in &ifs {
         if d.class == 9 && hub.is_none() {
@@ -677,6 +682,17 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
             if let Some((w, h)) = uvc::attach(hc, slot, (inp, out, speed), &chosen) {
                 cam_bound = true;
                 what = format!("Kamera {w}x{h} MJPEG {what}");
+            }
+        } else if d.class == 1 && d.sub == 2 && !sound_bound {
+            // sound card (audio class 1.0): only the descriptors now, the streams start when its node opens
+            if let Some((n, plays, records)) = uac::attach(hc, slot, (inp, out, speed), &chosen) {
+                sound_bound = true;
+                let kind = match (plays, records) {
+                    (true, true) => "Ausgabe und Mikrofon",
+                    (true, false) => "Ausgabe",
+                    _ => "Mikrofon",
+                };
+                what = format!("Tonkarte usb{n} ({kind}) {what}");
             }
         } else if cdc_ecm::is_ctrl(d) && !net_bound {
             // CDC-ECM-Steuer-Schnittstelle (USB-C-zu-Ethernet-Dongles; QEMU usb-net Konfiguration 2)

@@ -38,11 +38,11 @@ was das Gerät oder ihn braucht.
 | 3.7 | Altlast: Installer, Startseite und Konsole (`install.rs`, `startseite.rs`, `shell.rs`) stecken noch im Kern | Cloud + QEMU | C |
 
 ### 4. Treiber
-Genauer Stand je Treiber (abgeschlossen / halb / fehlt): `docs/TREIBER-STAND.md`.
+Genauer Stand je Treiber und die Liste für die **Freigabe des Beelink** (B1–B9): `docs/TREIBER-STAND.md`.
 
 | # | Was | Wo | Quelle |
 |---|---|---|---|
-| 4.1 | **USB-Audio-Klasse** fehlt: USB-Mikrofone, zweite Tonkarte, Ton im Kamera-Video | Cloud + QEMU · Gerät zum Belegen | C / G |
+| 4.1 | **USB-Tonkarten**: gebaut 02.12. (Audio-Klasse 1.0, Knoten `pcm-usb<N>`, Tonserver listet Karten, Lautstärke/Stumm per Software auch für die eingebaute Karte); in QEMU spielt der Ton lückenlos. **Offen:** am Gerät mit echten Karten prüfen (Aufnahme!), Mikrofon getrennt von der Ausgabe wählen, Audio-Klasse 2.0, Ton im Kamera-Video | Gerät · Cloud | C / G |
 | 4.2 | **Bluetooth-Firmware** (Intel Secure Send + Reset) wird nicht geladen – BE200 ohne Funk | Code: Cloud · Beleg: Gerät | C |
 | 4.3 | **WLAN**: Beitritt schlägt in etwa 4 von 48 Versuchen fehl (Ursache unbekannt); dann VHT/HE, A-MPDU, AP-Modus (für den Hotspot) | Gerät (server3) | G / C |
 | 4.4 | **Thunderbolt-Modus der Type-C-Ports** in der Intel-Anzeige (ohne ihn kein Bild über ein USB4-Dock) | Code: Cloud · Beleg: Dock | C |
@@ -90,20 +90,20 @@ Genauer Stand je Treiber (abgeschlossen / halb / fehlt): `docs/TREIBER-STAND.md`
 - Paketsatz signieren und veröffentlichen (2.1); Installationstest in VMware.
 - server3 mit neuem Abbild starten (1.2); Aufräumen: Test-AP auf .8, `/root/hw-sperre`, Testnetz.
 - Hardware zum Belegen: USB4-Dock, zweiter Bildschirm/HDMI, USB-Netz-Dongle, Kabel/Gegenstelle für E610, SD-Karte,
-  NVMe-Schreibtest, ThinkPad.
+  NVMe-Schreibtest.
 - Arabische Texte gegenlesen.
 
 ## C. Groß, nach Release 1
 
-ACPI-AML (Akku, Thermik) · Energie (C-Zustände, Schlafen) · TPM 2.0 · Touch über I2C · ladbare Kern-Module ·
+ACPI-AML (Akku, Thermik) · Energie (C-Zustände, Schlafen) · TPM 2.0 · ladbare Kern-Module ·
 ARM64 ausführen und A30-Abbild · Video-Dekodierung (Xe) · Secure Boot, KPTI, Systemaufruf-Filter je Zelle.
 
 ## D. Zurückgestellt (bewusst nicht jetzt)
 
 Administrator-Einstellungen in der App (Zeitfenster für Kinder, automatische Anmeldung, Gastkonto) ·
 Einstellungs-Zeilen ohne Wirkung · Themenpakete-Rest · Handy-Blätter mit Geste · Kamera: QR öffnen ·
-`ultar-files --select` · alte Hülle `ultar-shell`, `ultar-sprache`, deutsche Bezeichner · Tafeln (mittlere Größe,
-Kontrast) · NVIDIA, DisplayLink, Fingerabdruck · USB4-Feinheiten (Bonding, TMU) · HDMI 4K60/InfoFrames ·
+`ultar-files --select` · **ThinkPad ganz** (Touch über I2C, AX201, I219, NVIDIA) · alte Hülle `ultar-shell`, `ultar-sprache`, deutsche Bezeichner · Tafeln (mittlere Größe,
+Kontrast) · DisplayLink, Fingerabdruck · USB4-Feinheiten (Bonding, TMU) · HDMI 4K60/InfoFrames ·
 Einstellungsdienst- und Updater-Kleinigkeiten (`review/OFFENE-BEFUNDE.md`).
 
 ## Regeln

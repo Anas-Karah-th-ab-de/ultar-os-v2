@@ -1,6 +1,6 @@
 # Treiber – geprüfter Stand
 
-Stand 02.12.2026 · `main` 45b662a · KM Code Craft
+Stand 02.12.2026 · `main` nach USB-Tonkarten · KM Code Craft
 
 Was an Treibern **abgeschlossen** ist und was nicht – nachgesehen im Code (`kernel/ultar-kern/src/drivers`,
 `drivers/kernel/*`), im CI-Lauf auf .8 vom 02.12. (`main` 8829054, bis SETTINGS) und in dem, was am Beelink (server3)
@@ -47,13 +47,13 @@ server3 war beim Abgleich unter Ultar nicht erreichbar; es wurde nichts neu am G
 | SMBus/SPD | Speicherriegel-Kennungen lesen | Sensoren fehlen | Code (QEMU laut Kopf) |
 | IOMMU (VT-d) | DMA-Schutz Stufe 1 | eigene Domäne je Gerät; echte Hardware mit 2 Einheiten | Doku |
 | MSI/MSI-X | Rahmen vorhanden | **nur E610 nutzt ihn**: NVMe, AHCI, xHCI und HDA fragen ab statt unterbrochen zu werden | Code |
+| **USB-Tonkarten** (`uac`, Audio-Klasse 1.0, neu 02.12.) | Wiedergabe und Aufnahme, 16 Bit, Mono/Stereo, Umrechnung auf 48 kHz; Knoten `/dev/ultar/pcm-usb<N>`; Tonserver listet die Karten, Lautstärke und Stumm je Karte | Aufnahme und echte Karten (Headset, Kamera-Mikrofon) am Gerät nie gelaufen – QEMU hat kein USB-Mikrofon; Audio-Klasse 2.0 wird nicht gebunden; Mikrofon getrennt von der Ausgabe wählen | CI-Prüfung `usb-ton-e2e` (QEMU, 440 Hz ohne Lücken, 02.12. auf .8 grün) / 12 Einheitstests |
 | NVIDIA (Quadro RTX 4000) | nur Erkennung und Vorprüfung, schreibt kein NVIDIA-Register | Start der Karte (GSP-Firmware), Modus, Rechnen | Code |
 
 ## 3. Fehlt ganz
 
 | Was | Folge |
 |---|---|
-| **USB-Audio-Klasse** | USB-Mikrofone, Headsets, zweite Tonkarte, Ton der Kamera gehen nicht |
 | **Bluetooth-Firmware** (Intel Secure Send + Reset) | BE200 erkannt, aber ohne Funk – kein echtes Bluetooth |
 | virtio-gpu | VMs laufen über Firmware-Bild oder Bochs |
 | Touch/Touchpad über I2C (HID over I2C) | Laptops mit I2C-Touchpad nicht bedienbar |
@@ -63,9 +63,25 @@ server3 war beim Abgleich unter Ultar nicht erreichbar; es wurde nichts neu am G
 | USB-Netz-Vendor-Treiber (AX88179, RTL8153) | viele USB-C-Netz-Dongles gehen nicht |
 | Mobilfunk/Handy-Hardware auf dem Ultar-Kern | A30 nie gestartet (ARM64 nur gebaut) |
 
+## Freigabe Beelink – was dafür an Hardware noch fehlt
+
+Der ThinkPad ist auf Wunsch des Inhabers (02.12.) **ganz zurückgestellt**: Touchpad über I2C, ACPI-AML/Akku, AX201,
+I219, NVIDIA zählen nicht für die Freigabe.
+
+| # | Was | Stand | Braucht |
+|---|---|---|---|
+| B1 | USB-Tonkarten am Gerät (Headset, Kamera-Mikrofon, zweite Karte): Wiedergabe, Aufnahme, Wechsel der Ausgabe, Lautstärke | gebaut, in QEMU grün | server3 unter Ultar mit neuem Kern |
+| B2 | Lautstärke und Stumm der eingebauten Karte (der Ultar-Kern hatte keinen Regler: die Schnelleinstellung zeigte „kein Gerät“) | gebaut im Tonserver (per Software), Einheitstests | neues Abbild |
+| B3 | Bluetooth-Firmware laden (BE200) | fehlt | Code + Kaltstart am Gerät |
+| B4 | WLAN: Beitritt schlägt in etwa 4 von 48 Versuchen fehl | Ursache unbekannt | Gerät |
+| B5 | Belege: HDMI, zweiter Bildschirm, Hotplug | gebaut, kein Beleg | Gerät + zweiter Bildschirm |
+| B6 | Belege: NVMe-Schreiben, SD mit Karte (SD-Schreiben fehlt), 10 GbE mit Gegenstelle | gebaut bzw. fehlt | Gerät, SD-Karte, Kabel |
+| B7 | Unterbrechungen statt Abfragen (NVMe, xHCI, AHCI, HDA) | fehlt | Cloud + QEMU, dann Gerät |
+| B8 | Mikrofon getrennt von der Ausgabe wählen (Kamera-Mikrofon mit Lautsprecher der eingebauten Karte) | fehlt | Cloud |
+| B9 | Xe-Kopie für den Compositor messen; NPU-Inferenz; USB4 mit Dock (Thunderbolt-Modus der Anzeige) | gebaut bzw. fehlt | Gerät, Dock |
+
 ## Was daraus folgt
 
 Für **VMs** (QEMU, VMware-artig) ist der Treibersatz abgeschlossen. Am **Beelink** laufen Anzeige, WLAN, USB,
-Kamera, Ton (HDA) und der Wachhund; es fehlen dort Bluetooth, USB-Audio und die Belege für zweiten
-Bildschirm/HDMI, NVMe-Schreiben und 10 GbE mit Gegenstelle. Ein **Laptop** (ThinkPad) ist nicht benutzbar, bevor
-Touchpad (I2C), ACPI-AML und Energie da sind – er wurde nie gestartet.
+Kamera, Ton (HDA) und der Wachhund; es fehlen dort Bluetooth, der Gerätetest der USB-Tonkarten und die Belege für zweiten
+Bildschirm/HDMI, NVMe-Schreiben und 10 GbE mit Gegenstelle. Der **ThinkPad** ist zurückgestellt (nie gestartet; bräuchte Touchpad über I2C, ACPI-AML und Energie).

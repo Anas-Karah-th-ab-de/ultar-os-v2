@@ -36,6 +36,8 @@ pub struct AudioService {
     state_file: PathBuf,
     last: Option<AudioState>,
     sound: Option<Sound>,
+    /// Volume and mute are applied by the sound server, not by the card.
+    software_volume: bool,
 }
 
 impl AudioService {
@@ -50,7 +52,15 @@ impl AudioService {
             state_file,
             last: None,
             sound: None,
+            software_volume: false,
         }
+    }
+
+    /// The cards have no volume control of their own (the Ultar kernel's sound nodes): the
+    /// sound server applies volume and mute to what it plays.
+    pub fn with_software_volume(mut self) -> Self {
+        self.software_volume = true;
+        self
     }
 
     /// Makes the service the sound server: it takes `engine` (the one holder of the card).
@@ -101,6 +111,11 @@ impl AudioService {
     fn publish(&mut self, bus: &Bus<'_, Self>) {
         let now = self.mixer.state();
         if self.last.as_ref() != Some(&now) {
+            if let (true, Some(sound)) = (self.software_volume, self.sound.as_mut()) {
+                let gain = crate::nodecards::master_gain(now.volume_percent, now.muted);
+                // nothing chosen yet (no card): leave the sound as it is
+                sound.set_master(if now.present { gain } else { 1000 });
+            }
             bus.retain(&now);
             self.last = Some(now);
         }

@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use ultar_audiod::device::{AlsaDevice, Device, FileDevice, NodeDevice};
 use ultar_audiod::engine::{Engine, Opener};
+use ultar_audiod::nodecards::NodeCards;
 use ultar_audiod::sound::listeners;
 use ultar_audiod::AudioService;
 use ultar_bus::Policy;
@@ -124,7 +125,14 @@ fn main() -> ExitCode {
                 .path("root")
                 .map_err(|_| Msg::BadArguments)?
                 .unwrap_or_else(|| "/".into());
-            let service = AudioService::new(Box::new(SoundCards::new(root)), state);
+            // the Ultar kernel's sound nodes have no control elements: the cards are the nodes
+            // themselves, and volume and mute are applied to the sound
+            let service = match args.path("device").map_err(|_| Msg::BadArguments)? {
+                Some(node) => {
+                    AudioService::new(Box::new(NodeCards::new(&node)), state).with_software_volume()
+                }
+                None => AudioService::new(Box::new(SoundCards::new(root)), state),
+            };
             Ok(match engine(args)? {
                 Some(engine) => service.with_sound(engine),
                 None => service,

@@ -482,3 +482,22 @@ fn another_output_takes_the_running_stream() {
     r.run(50);
     assert_eq!(r.asked.lock().unwrap().len(), asked);
 }
+
+#[test]
+fn the_master_gain_turns_everything_down_and_mute_is_silence() {
+    let mut r = Rig::new("master", &[("system.web", play_rights())]);
+    let mut a = r.connect("system.web", media()).unwrap();
+    let mut play = |r: &mut Rig, gain: u16| {
+        r.eng.set_master(gain);
+        for _ in 0..100 {
+            a.push(&level(240, 0.4)).unwrap();
+            r.step();
+        }
+        tail_level(&r.played(), 400)
+    };
+    assert!((play(&mut r, 1000) - 0.4).abs() < 0.002);
+    assert!((play(&mut r, 250) - 0.1).abs() < 0.002);
+    assert!(play(&mut r, 0) < 0.0005);
+    // more than everything is everything
+    assert!((play(&mut r, 5000) - 0.4).abs() < 0.002);
+}

@@ -26,6 +26,7 @@ Stand 01.12.2026. Plan und Regeln: Projektdokument `NETZ-TON-MEHRFACH.md` (Wegew
 * **N4** Einstellungen (Rolle, Metrik, getaktet je Netz), **N5** Regeln je Zelle und Split-DNS, **N6** Brandmauer je Schnittstelle.
 * **N7 Hotspot/Router-Modus, Bündel**: nicht begonnen. Braucht Weiterleiten zwischen Karten mit NAT, einen DHCP-Server,
   den Anmelde-Teil eines Zugangspunkts (WPA2/WPA3) und den AP-Modus im WLAN-Treiber (nur am Gerät prüfbar).
-* **Ton**: der Kern (`gen-hda`) hat heute einen Ausgabestrom – eine zweite Karte braucht ihren eigenen Knoten
-  (`/dev/ultar/pcm-<id>`), den der Tonserver dann nimmt. T2 (Standard-/Kommunikationsgerät, Gerät je App), T3–T6 offen.
+* **Ton**: seit 02.12.2026 hat jede USB-Tonkarte ihren Knoten `/dev/ultar/pcm-usb<N>` (Treiber `gen_xhci/uac.rs`,
+  Logik `drivers/kernel/uac`); der Tonserver listet die Knoten als Karten (`nodecards.rs`) und wendet Lautstärke und
+  Stumm selbst an. In QEMU geprüft (`usb-ton-e2e.sh`), am Gerät noch nicht. T2 (Standard-/Kommunikationsgerät, Gerät je App), T3–T6 offen.
 * Am Gerät (Beelink mit Kabel + WLAN) ist N1–N3 noch nicht gelaufen.

@@ -133,6 +133,9 @@ pub struct Engine {
     echo: EchoState,
     /// `accessibility.mono_audio`: both channels in every speaker.
     mono: bool,
+    /// What everything played is multiplied with (per mille): volume and mute of cards whose
+    /// node has no control of its own.
+    master: u16,
     clips: HashMap<u64, Clip>,
     /// Streams the mixer finished while mixing, to be taken away in `finish`.
     finished: Vec<u64>,
@@ -207,6 +210,7 @@ impl Engine {
                 mic_now: Vec::new(),
             },
             mono: false,
+            master: 1000,
             clips: HashMap::new(),
             finished: Vec::new(),
             next_id: 1,
@@ -270,6 +274,12 @@ impl Engine {
     /// Both channels summed into each (the accessibility setting), for every stream at once.
     pub fn set_mono(&mut self, on: bool) {
         self.mono = on;
+    }
+
+    /// Volume and mute of the output as a gain in per mille (1000: unchanged, 0: silence), for
+    /// cards whose volume the card itself cannot set.
+    pub fn set_master(&mut self, per_mille: u16) {
+        self.master = per_mille.min(1000);
     }
 
     /// Who asked for the microphone over the bus (`audio.capture`); empty: nobody.
@@ -506,6 +516,11 @@ impl Engine {
                         f[0] = m;
                         f[1] = m;
                     }
+                }
+                // the echo canceller hears what the speaker plays: the gain comes first
+                if self.master != 1000 {
+                    let gain = f32::from(self.master) / 1000.0;
+                    buf.iter_mut().for_each(|s| *s *= gain);
                 }
                 let pcm = to_i16(&buf);
                 match dev.write(&pcm) {

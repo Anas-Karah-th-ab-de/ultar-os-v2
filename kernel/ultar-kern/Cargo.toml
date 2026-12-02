@@ -32,6 +32,7 @@ ultar-intel-npu = { path = "../../drivers/kernel/intel-npu" }
 ultar-iwl = { path = "../../drivers/kernel/iwl" }
 # USB4/Thunderbolt: control packets, configuration spaces, NHI rings, connection manager (pure, host-tested)
 ultar-usb4 = { path = "../../drivers/kernel/usb4" }
+ultar-uac = { path = "../../drivers/kernel/uac" }
 # product and company identity: names, brand texts (one no_std source for every program)
 # with the company logo bitmap (boot picture, installer welcome)
 ultar-brand = { path = "../../system/core/ultar-brand", features = ["bitmaps"] }

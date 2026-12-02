@@ -87,7 +87,7 @@ echo "ok    intel-display unit tests ($(echo "$idout" | grep -oE '[0-9]+ passed'
 # pure GT logic (Intel render/compute side: identification, forcewake, GuC container, WOPCM, upload) and
 # pure NPU logic (Intel AI Boost: work point, power sequences, firmware container) and
 # pure USB4 logic (control packets, NHI rings, connection manager against a simulated fabric)
-for crate in intel-gt intel-npu usb4; do
+for crate in intel-gt intel-npu usb4 uac; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; exit 1
   fi
@@ -311,6 +311,9 @@ IMG=out/ultar-kern-esp.img bash tools/kern-test/telefon-e2e.sh
 # Sound for calls: /dev/ultar/pcm plays and records at the card's pace, the tone reaches the speaker
 # (pcm-e2e.sh, PCM-E2E: ALLES OK).
 IMG=out/ultar-kern-esp.img bash tools/kern-test/pcm-e2e.sh | tail -1
+# USB sound card (audio class 1.0, QEMU usb-audio): the same tone through /dev/ultar/pcm-usb0, paced by the
+# card, without gaps (usb-ton-e2e.sh, USB-TON-E2E: ALLES OK). Recording needs a real card.
+IMG=out/ultar-kern-esp.img bash tools/kern-test/usb-ton-e2e.sh | tail -1
 # Camera for video calls: without a camera in the machine /dev/ultar/kamera is absent and nothing breaks
 # (kamera-e2e.sh; KAMERA_USB=<vid>:<pid> passes a real camera in, KAMERA-E2E: ALLES OK).
 IMG=out/ultar-kern-esp.img bash tools/kern-test/kamera-e2e.sh | tail -1

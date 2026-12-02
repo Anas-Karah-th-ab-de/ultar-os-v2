@@ -9,6 +9,10 @@
 //! * `poll`: `POLLIN` when recorded sound waits, `POLLOUT` when the output has room;
 //! * the last close stops the streams.
 //!
+//! `/dev/ultar/pcm-usb<N>`: the same for USB sound card N (drivers/gen_xhci/uac.rs: headsets,
+//! microphones, a camera's microphone). A card without an output takes what is written and
+//! plays nothing; one without a microphone records nothing. The card left: `ENODEV`.
+//!
 //! `/dev/ultar/pcm-mono`: the switch that sums both channels into each before they reach the
 //! card (accessibility, "mono audio"); for every writer of the streams at once.
 //!
@@ -18,6 +22,7 @@
 
 use super::{EAGAIN, EBUSY, EFAULT, EINVAL, ENODEV};
 use crate::drivers::gen_hda::{self, PcmError};
+use crate::drivers::gen_xhci::uac::{self, UacError};
 use crate::proc::{self, FdKind};
 use crate::syscall::with;
 use alloc::sync::Arc;
@@ -32,12 +37,16 @@ const MAX_IO: usize = 64 * 1024;
 /// The open node: the streams, or the mono switch.
 pub struct PcmFd {
     switch: bool,
+    /// Serial number of the USB sound card, if the node is one's.
+    usb: Option<u64>,
 }
 
 impl Drop for PcmFd {
     fn drop(&mut self) {
-        if !self.switch {
-            gen_hda::pcm_close();
+        match self.usb {
+            Some(id) => uac::close(id),
+            None if !self.switch => gen_hda::pcm_close(),
+            None => {}
         }
     }
 }
@@ -50,9 +59,19 @@ pub fn present() -> bool {
 /// Opens the node (the caller holds the right).
 pub fn open() -> Result<FdKind, i64> {
     match gen_hda::pcm_open() {
-        Ok(()) => Ok(FdKind::Pcm(Arc::new(PcmFd { switch: false }))),
+        Ok(()) => Ok(FdKind::Pcm(Arc::new(PcmFd { switch: false, usb: None }))),
         Err(PcmError::Gone) => Err(-ENODEV),
         Err(PcmError::Busy) => Err(-EBUSY),
+    }
+}
+
+/// Opens the node of USB sound card `index` (the caller holds the right).
+pub fn open_usb(index: usize) -> Result<FdKind, i64> {
+    match uac::open(index) {
+        Ok(id) => Ok(FdKind::Pcm(Arc::new(PcmFd { switch: false, usb: Some(id) }))),
+        Err(UacError::Gone) => Err(-ENODEV),
+        Err(UacError::Busy) => Err(-EBUSY),
+        Err(UacError::Io) => Err(-super::EIO),
     }
 }
 
@@ -61,7 +80,7 @@ pub fn open_mono() -> Result<FdKind, i64> {
     if !present() {
         return Err(-ENODEV);
     }
-    Ok(FdKind::Pcm(Arc::new(PcmFd { switch: true })))
+    Ok(FdKind::Pcm(Arc::new(PcmFd { switch: true, usb: None })))
 }
 
 /// Sums the two channels of every whole frame (16 bit little endian, left then right) into both.
@@ -82,11 +101,11 @@ pub enum Io {
     Block,
 }
 
-/// `(nonblocking, the mono switch)` of the descriptor, if it is one of these nodes.
-fn handle(fd: u64) -> Option<(bool, bool)> {
+/// `(nonblocking, the mono switch, the USB card)` of the descriptor, if it is one of these nodes.
+fn handle(fd: u64) -> Option<(bool, bool, Option<u64>)> {
     with(|p| match p.fd(fd) {
         Some(d) => match &d.kind {
-            FdKind::Pcm(f) => Some((d.flags & 0x800 != 0, f.switch)),
+            FdKind::Pcm(f) => Some((d.flags & 0x800 != 0, f.switch, f.usb)),
             _ => None,
         },
         None => None,
@@ -96,7 +115,7 @@ fn handle(fd: u64) -> Option<(bool, bool)> {
 
 /// `read` on the node; `None` if `fd` is not it.
 pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
-    let (nonblock, switch) = handle(fd)?;
+    let (nonblock, switch, usb) = handle(fd)?;
     if switch {
         return Some(Io::Val(-EINVAL));
     }
@@ -105,7 +124,13 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
         return Some(Io::Val(-EINVAL));
     }
     let mut data = alloc::vec![0u8; want];
-    let got = gen_hda::pcm_read(&mut data);
+    let got = match usb {
+        Some(id) => match usb_read(id, &mut data) {
+            Some(n) => n,
+            None => return Some(Io::Val(-ENODEV)),
+        },
+        None => gen_hda::pcm_read(&mut data),
+    };
     if got == 0 {
         return Some(if nonblock { Io::Val(-EAGAIN) } else { Io::Block });
     }
@@ -117,7 +142,7 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
 
 /// `write` on the node; `None` if `fd` is not it.
 pub fn sys_write(fd: u64, buf: u64, n: u64) -> Option<Io> {
-    let (nonblock, switch) = handle(fd)?;
+    let (nonblock, switch, usb) = handle(fd)?;
     if switch {
         return Some(Io::Val(switch_write(buf, n)));
     }
@@ -131,11 +156,29 @@ pub fn sys_write(fd: u64, buf: u64, n: u64) -> Option<Io> {
     if gen_hda::mono() {
         downmix(&mut data);
     }
-    let taken = gen_hda::pcm_write(&data);
+    let taken = match usb {
+        Some(id) => match usb_write(id, &data) {
+            Some(n) => n,
+            None => return Some(Io::Val(-ENODEV)),
+        },
+        None => gen_hda::pcm_write(&data),
+    };
     if taken == 0 {
         return Some(if nonblock { Io::Val(-EAGAIN) } else { Io::Block });
     }
     Some(Io::Val(taken as i64))
+}
+
+/// Recorded sound of USB card `id` (`None`: the card left); the host controller is pumped first.
+fn usb_read(id: u64, data: &mut [u8]) -> Option<usize> {
+    uac::poll();
+    uac::read(id, data).ok()
+}
+
+/// Queues sound for USB card `id` (`None`: the card left).
+fn usb_write(id: u64, data: &[u8]) -> Option<usize> {
+    uac::poll();
+    uac::write(id, data).ok()
 }
 
 /// `write` on the mono switch: `1` on, `0` off.
@@ -154,7 +197,13 @@ fn switch_write(buf: u64, n: u64) -> i64 {
     n as i64
 }
 
-/// `poll` bits: readable, writable.
-pub fn ready() -> (bool, bool) {
-    (gen_hda::pcm_readable(), gen_hda::pcm_writable())
+/// `poll` bits of an open node: readable, writable.
+pub fn ready(f: &PcmFd) -> (bool, bool) {
+    match f.usb {
+        Some(id) => {
+            uac::poll();
+            uac::ready(id)
+        }
+        None => (gen_hda::pcm_readable(), gen_hda::pcm_writable()),
+    }
 }

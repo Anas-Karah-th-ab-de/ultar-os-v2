@@ -43,6 +43,8 @@ pub enum Cmd {
     Mono(bool),
     /// The sound goes to another output.
     Output(Option<String>),
+    /// Volume and mute as a gain in per mille.
+    Master(u16),
     /// Play a clip.
     Clip {
         /// The number the answer carries.
@@ -233,6 +235,11 @@ impl Sound {
         let _ = self.tx.send(Cmd::Output(id));
     }
 
+    /// Volume and mute of the output as a gain in per mille (cards without a control).
+    pub fn set_master(&mut self, per_mille: u16) {
+        let _ = self.tx.send(Cmd::Master(per_mille));
+    }
+
     /// Both channels in every speaker (`accessibility.mono_audio`).
     pub fn set_mono(&mut self, on: bool) {
         let _ = self.tx.send(Cmd::Mono(on));
@@ -316,6 +323,7 @@ fn apply(eng: &mut Engine, cmd: Cmd) {
         Cmd::Capture(users) => eng.set_bus_capture(users),
         Cmd::Mono(on) => eng.set_mono(on),
         Cmd::Output(id) => eng.set_output(id),
+        Cmd::Master(gain) => eng.set_master(gain),
         Cmd::Clip {
             request,
             rate,

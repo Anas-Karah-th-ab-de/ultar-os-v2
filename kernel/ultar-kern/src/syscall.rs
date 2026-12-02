@@ -2610,8 +2610,8 @@ fn fd_events(p: &mut Proc, fd: i64, ev: u32, inp: bool, pending: u64) -> u32 {
         FdKind::Eingabe(e) => r(crate::eingabe::bereit(e.0, e.2)),
         FdKind::Hci(h) => r(crate::svcdev::hci::ready(h)) | w(true),
         FdKind::Uinput(_) => w(true),
-        FdKind::Pcm(_) => {
-            let (rd, wr) = crate::svcdev::pcm::ready();
+        FdKind::Pcm(f) => {
+            let (rd, wr) = crate::svcdev::pcm::ready(f);
             r(rd) | w(wr)
         }
         FdKind::Kamera(k) => r(crate::svcdev::kamera::ready(k)),

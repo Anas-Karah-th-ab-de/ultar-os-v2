@@ -452,6 +452,8 @@ pub fn poll() {
     crate::kernspeed::timed(1, crate::devices::poll);
     // a streaming camera has no interrupts either: its transfers are taken here between reads
     crate::kernspeed::timed(2, crate::drivers::gen_xhci::uvc::poll);
+    // a running USB sound card is pumped the same way
+    crate::drivers::gen_xhci::uac::poll();
     // Wi-Fi: notifications, EAPOL and scan results come in without interrupts as well
     crate::drivers::iwl_dev::poll();
     crate::genl::poll();
