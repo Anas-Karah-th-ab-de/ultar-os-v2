@@ -489,13 +489,22 @@ ARM-only apps are refused (no translation of ARM code). ART runs without a compi
 the app's data is never executable (`noexec`), so ART falls back to its interpreter and JIT – the first start
 takes some seconds longer. Shipping a precompiled boot image in the read-only area would remove that.
 
-**On the Ultar kernel, 02.12.2026** (QEMU with KVM, `AREA=<android out> tools/kern-test/foreign-e2e.sh`,
-branch `feat/android-rechte` on `main` 9f1c5c88): ART still does not run – `FOREIGN: FEHLENDE
-KERN-FUNKTIONEN: android-art, package-install`. The four gaps of the table below no longer show (they
-came with stage K2); now `dalvikvm` starts, aborts with `scoped_thread_state_change-inl.h:63] Check
-failed: shutting_down` (directly and through ld.so) and does not end within the time limit. The cause
-is not found yet (next step: `spur fehler dalvikvm` as `FOREIGN_PRE`). **No Android app runs on the Ultar
-kernel until this is solved.**
+**On the Ultar kernel, 02.12.2026** (QEMU with KVM on .12, `AREA=<android out> LOG=<file>
+FOREIGN_PRE="spur fehler dalvikvm" tools/kern-test/foreign-e2e.sh`): ART still does not run
+(`FOREIGN: FEHLENDE KERN-FUNKTIONEN: android-art`; with the plain Linux area the same tree gives `FOREIGN:
+ALLES OK`). The four gaps of the table below no longer show (they came with stage K2). Two causes are found
+now – the check prints ART's first lines and runs it a second time with a small heap:
+
+| Cause | Seen | What it needs |
+|---|---|---|
+| no room below 2 GiB | `heap.cc:469] Check failed: main_mem_map_1.IsValid() Failed anonymous mmap((nil), 268435456, 0x3, 0x22, -1, 0): Cannot allocate memory`; the kernel logs `mmap(0, 0x10000000, 3, 0x62) = -12` (`MAP_32BIT`) | ART keeps its heap below 2 GiB. The kernel's low windows are 0x40_0000–0x1000_0000 and 0x7c00_0000–0x8000_0000 (`paging.rs`); between them lies the kernel's identity map. Room there needs the kernel's direct map in the upper half – the same step Wine's 32-bit programs wait for (`docs/integration/kern-wine.md`) |
+| the JIT's code heap | with `-Xms4m -Xmx32m` the heap fits, then `Checked call failed for create code heap: Permission denied` | ART's JIT maps one memory object writable and executable; `mprotect` gives a shared page no right its mapping did not have (`paging.rs` `may_protect`, a rule of the kernel's own). Either ART runs without its JIT (`-Xusejit:false`, slower) or the kernel allows it for a process's own memory object – a security decision |
+
+Also seen, without effect so far: calls 27 (`mincore`), 140, 143, 145 (`getpriority`, `sched_getparam`,
+`sched_getscheduler`) and 324 (`membarrier`) are not implemented. A run with `-Xms4m -Xmx32m
+-Xusejit:false` is in the check now; **its result is not known** (started on .12, not read).
+**No Android app runs on the Ultar kernel until the first cause is solved** – real apps need more than a
+32 MiB heap.
 
 **On the Ultar kernel, 28.11.2026** (QEMU, `tools/kern-test/foreign-e2e.sh` with `AREA=OUT` on `integ/fa-linux` `a885a16d`,
 28.11.2026): every check of the service and its cells passes, including `package-install`; ART does not run
