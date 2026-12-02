@@ -171,11 +171,11 @@ impl Engine {
         let mut listeners = Vec::new();
         let mut failed = Vec::new();
         for s in specs {
-            ensure_parent(&s.path, 0o755)?;
-            // one socket that cannot be made must not take the sound of everybody else
-            // with it: it is reported and left out
-            let bound = bind_listener_for(&s.path, s.mode, None)
-                .map_err(|e| io::Error::other(e.to_string()))
+            // one socket that cannot be made (or its directory: a profile's) must not take
+            // the sound of everybody else with it: it is reported and left out
+            let bind = || bind_listener_for(&s.path, s.mode, None).map_err(io::Error::other);
+            let bound = ensure_parent(&s.path, 0o755)
+                .and_then(|()| bind())
                 .and_then(|l| l.set_nonblocking(true).map(|()| l));
             match bound {
                 Ok(listener) => listeners.push(Lis {

@@ -36,7 +36,9 @@ rights = ["sound"]
 user = 823
 groups = [830]
 dirs = ["/data/ultar/audio"]
-public_dirs = ["/run/ultar/audio"]
+# app.foreign: the directory of the one socket of the apps from other systems (the launcher binds
+# exactly this directory into their cells); made here, so the service needs to make nothing itself
+public_dirs = ["/run/ultar/audio", "/run/ultar/audio/app.foreign"]
 notify = true
 after = ["bus"]
 restart = "always"

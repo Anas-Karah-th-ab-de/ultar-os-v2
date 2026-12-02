@@ -264,6 +264,11 @@ impl Sound {
         let (Some(engine), Some(rx)) = (self.engine.take(), self.rx.take()) else {
             return;
         };
+        for identity in engine.failed() {
+            // its socket could not be made: this identity has no sound, everybody else has
+            let record = Record::new(Level::Error, "audiod.socket_not_made");
+            bus.log(record.id_or_invalid("identity", identity));
+        }
         let poster = bus.poster();
         let started = std::thread::Builder::new()
             .name("audiod-engine".into())
