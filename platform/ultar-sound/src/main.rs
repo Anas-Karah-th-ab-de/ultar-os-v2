@@ -16,7 +16,14 @@ fn main() -> ExitCode {
     };
     let input = std::io::stdin().lock();
     // no sound server, or it refused: the app goes on, silent
-    let done = match open(Path::new(SOCKET_IN_CELL), format) {
+    // ULTAR_SOUND_SOCKET: checks only (the device check without a cell); an app gains nothing by
+    // it – it reaches no socket it could not reach anyway, and the sound server decides by the
+    // kernel's word on who is connecting
+    let socket = std::env::var_os("ULTAR_SOUND_SOCKET");
+    let socket = socket
+        .as_deref()
+        .map_or(Path::new(SOCKET_IN_CELL), Path::new);
+    let done = match open(socket, format) {
         Ok(stream) => play(input, stream, format),
         Err(why) => {
             // said once, where the app's errors go: a silent app is then explained
