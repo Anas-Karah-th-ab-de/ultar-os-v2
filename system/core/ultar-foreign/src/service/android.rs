@@ -3,10 +3,12 @@
 
 use super::ForeignService;
 use crate::android::{self, Line, Verdict};
+use crate::devices;
 use crate::state::AppRecord;
 use ultar_bus::messages::foreign::{
     android_word, AndroidLine, AndroidLineReply, Outcome, OutcomeReply, SetAndroid, Source,
-    ANDROID_DENIED, ANDROID_ERROR, ANDROID_GRANTED, ANDROID_OK, ANDROID_UNAVAILABLE, ANDROID_WORDS,
+    ANDROID_AVAILABLE, ANDROID_DENIED, ANDROID_ERROR, ANDROID_GRANTED, ANDROID_OK,
+    ANDROID_UNAVAILABLE, ANDROID_WORDS,
 };
 use ultar_bus::messages::notify::{Body, Category, Dismiss, Post, Urgency};
 use ultar_bus::messages::sysdialog::{AskPermission, Decision, CALL_TIMEOUT_MS, MAX_APP_NAME};
@@ -123,7 +125,28 @@ impl ForeignService {
                 self.withdraw_note(&record.id, number, bus);
                 answer(request, ANDROID_OK);
             }
+            Line::Location => answer(request, &self.location(&record)),
+            Line::Contacts(offset) => answer(request, &self.contacts(&record, offset)),
         }
+    }
+
+    /// The answer to `location`: the system's position, only for the app the person
+    /// allowed ([`crate::devices::location_answer`]).
+    fn location(&self, record: &AppRecord) -> String {
+        let once = self.once(&record.id, "android.permission.ACCESS_FINE_LOCATION");
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        let source = self.devices.location.as_deref().map(|s| s as _);
+        devices::location_answer(record, once, &ANDROID_AVAILABLE, source, now_ms)
+    }
+
+    /// The answer to `contacts <offset>`: a page of the person's contacts, only for the
+    /// app the person allowed ([`crate::devices::contacts_answer`]).
+    fn contacts(&self, record: &AppRecord, offset: u32) -> String {
+        let once = self.once(&record.id, "android.permission.READ_CONTACTS");
+        let source = self.devices.contacts.as_deref().map(|s| s as _);
+        devices::contacts_answer(record, once, &ANDROID_AVAILABLE, source, offset)
     }
 
     /// Answers a permission line; only `may_ask` (an `ask`) ever reaches the person.

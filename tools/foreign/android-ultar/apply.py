@@ -3,10 +3,19 @@
 
     apply.py ATL_SOURCE_DIR
 
-Adds android/atl/UltarSystem.java and wires it in at four places, each found by the line
-it follows. A place that is not found is an error: a new ATL version is then looked at by
-a person, nothing is patched half. Running it twice changes nothing.
-See docs/integration/ultar-foreign.md, "Android permissions".
+Adds android/atl/UltarSystem.java and UltarDevices.java and wires the permissions and
+notifications in at four places, each found by the line it follows. A place that is not
+found is an error: a new ATL version is then looked at by a person, nothing is patched
+half. Running it twice changes nothing.
+
+The position (LocationManager.getLastKnownLocation) and the contacts
+(ContentResolver.query) are wired in only where ATL has exactly the place and the classes
+they need (BRIDGES); otherwise that bridge is left out and named on the output ("NOT
+WIRED") – the system then keeps answering the app as before. These two were written
+against Android's public API without the ATL sources at hand and have not been compiled
+yet: the first build with them has to be read by a person.
+See docs/integration/ultar-foreign.md, "Android permissions" and "Camera, location,
+contacts".
 """
 import pathlib
 import shutil
@@ -35,6 +44,83 @@ def edit(path, steps):
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+LOCATION_STEP = ("public Location getLastKnownLocation(String provider) {", [
+    "\t\tif (android.atl.UltarSystem.enabled()) { // Ultar OS: the system's position, only for the app the person allowed",
+    "\t\t\tdouble[] ultarFix = android.atl.UltarDevices.location();",
+    "\t\t\tif (ultarFix == null)",
+    "\t\t\t\treturn null;",
+    "\t\t\tLocation ultarAt = new Location(provider);",
+    "\t\t\tultarAt.setLatitude(ultarFix[0]);",
+    "\t\t\tultarAt.setLongitude(ultarFix[1]);",
+    "\t\t\tultarAt.setAltitude(ultarFix[2]);",
+    "\t\t\tif (!Double.isNaN(ultarFix[3]))",
+    "\t\t\t\tultarAt.setAccuracy((float)ultarFix[3]);",
+    "\t\t\tultarAt.setSpeed((float)ultarFix[4]);",
+    "\t\t\tultarAt.setBearing((float)ultarFix[5]);",
+    "\t\t\tultarAt.setTime((long)ultarFix[6]);",
+    "\t\t\treturn ultarAt;",
+    "\t\t}",
+], False)
+
+CONTACTS_STEP = ("public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {", [
+    "\t\tif (android.atl.UltarContacts.handles(uri)) // Ultar OS: the person's contacts, read only",
+    "\t\t\treturn android.atl.UltarContacts.query(uri, projection, selection, selectionArgs);",
+], False)
+
+# name, file that gets the step, the step, what ATL must have for it (file, text), an
+# extra class of ours
+BRIDGES = [
+    ("location", "android/location/LocationManager.java", LOCATION_STEP, [
+        ("android/location/Location.java", "public Location(String provider)"),
+        ("android/location/Location.java", "public void setLatitude(double"),
+        ("android/location/Location.java", "public void setLongitude(double"),
+        ("android/location/Location.java", "public void setAltitude(double"),
+        ("android/location/Location.java", "public void setAccuracy(float"),
+        ("android/location/Location.java", "public void setSpeed(float"),
+        ("android/location/Location.java", "public void setBearing(float"),
+        ("android/location/Location.java", "public void setTime(long"),
+    ], None),
+    ("contacts", "android/content/ContentResolver.java", CONTACTS_STEP, [
+        ("android/database/MatrixCursor.java", "public MatrixCursor(String[] columnNames)"),
+        ("android/database/MatrixCursor.java", "public void addRow(Object[] columnValues)"),
+        ("android/net/Uri.java", "getAuthority()"),
+        ("android/net/Uri.java", "getLastPathSegment()"),
+    ], "UltarContacts.java"),
+]
+
+
+def missing(api, target, step, needs):
+    """Why a bridge cannot be wired into this ATL (None: it can)."""
+    for name, text in [(target, step[0])] + needs:
+        path = api / name
+        if not path.is_file():
+            return "no " + name
+        found = path.read_text(encoding="utf-8").count(text)
+        if found == 0 or (name == target and found != 1):
+            return "%s: %d places for %r" % (name, found, text)
+    return None
+
+
+def bridges(api, here):
+    """Wires each bridge whose places exist; the names of the wired and the left out."""
+    wired, left = [], []
+    extra = []
+    for name, target, step, needs, java in BRIDGES:
+        why = missing(api, target, step, needs)
+        if (api / target).is_file() and "android.atl.Ultar" in (api / target).read_text(encoding="utf-8"):
+            wired.append(name)  # applied before
+            continue
+        if why:
+            left.append("%s (%s)" % (name, why))
+            continue
+        edit(api / target, [step])
+        if java:
+            shutil.copyfile(here / java, api / "android" / "atl" / java)
+            extra.append("\t'android/atl/%s'," % java)
+        wired.append(name)
+    return wired, left, extra
+
+
 def main():
     if len(sys.argv) != 2:
         fail("usage: apply.py ATL_SOURCE_DIR")
@@ -42,9 +128,12 @@ def main():
     here = pathlib.Path(__file__).resolve().parent
     if not (api / "android" / "atl").is_dir():
         fail("no ATL source tree at " + sys.argv[1])
-    shutil.copyfile(here / "UltarSystem.java", api / "android" / "atl" / "UltarSystem.java")
+    for java in ("UltarSystem.java", "UltarDevices.java"):
+        shutil.copyfile(here / java, api / "android" / "atl" / java)
+    # before the files below get their mark: a bridge is wired once
+    wired, left, extra = bridges(api, here)
     edit(api / "meson.build", [
-        ("'android/atl/ATLPaths.java',", ["\t'android/atl/UltarSystem.java',"], False),
+        ("'android/atl/ATLPaths.java',", ["\t'android/atl/UltarSystem.java',", "\t'android/atl/UltarDevices.java',"] + extra, False),
     ])
     edit(api / "android" / "content" / "pm" / "PackageManager.java", [
         ("public int checkPermission(String permName, String pkgName) {", [
@@ -85,7 +174,9 @@ def main():
             "\t\t\treturn android.atl.UltarSystem.granted(\"android.permission.POST_NOTIFICATIONS\");",
         ], False),
     ])
-    print("android-ultar: applied")
+    print("android-ultar: applied; bridges wired: " + (", ".join(wired) or "none"))
+    for name in left:
+        print("android-ultar: NOT WIRED: " + name)
 
 
 if __name__ == "__main__":

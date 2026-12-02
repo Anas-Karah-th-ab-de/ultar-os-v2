@@ -229,6 +229,19 @@ impl State {
     }
 }
 
+impl State {
+    /// The Android apps the person allowed the camera (answer to `foreign.cameras`).
+    pub fn cameras(&self) -> ultar_bus::messages::foreign::CamerasReply {
+        let apps = self.apps.iter().filter(|a| a.may_film());
+        ultar_bus::messages::foreign::CamerasReply {
+            apps: apps
+                .take(ultar_bus::messages::foreign::MAX_APPS)
+                .map(|a| a.id.clone())
+                .collect(),
+        }
+    }
+}
+
 impl AppRecord {
     /// What the person granted, in the bus form.
     pub fn choices(&self) -> Choices {
@@ -256,6 +269,15 @@ impl AppRecord {
     /// answer to an Android app's question.
     pub fn may_record(&self) -> bool {
         self.microphone || self.apk.android.state("microphone") == AndroidState::Granted
+    }
+
+    /// Whether the person allowed the app the camera: the stored answer to an Android
+    /// app's question, and only for an app whose manifest declares the camera.
+    pub fn may_film(&self) -> bool {
+        let android = &self.apk.android;
+        self.source == Source::Apk.word()
+            && android.declared.iter().any(|w| w == "camera")
+            && android.state("camera") == AndroidState::Granted
     }
 
     /// The bus form of the app.

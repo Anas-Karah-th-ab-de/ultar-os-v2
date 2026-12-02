@@ -70,8 +70,8 @@ wolfssl https://github.com/wolfSSL/wolfssl.git v5.8.2-stable GPL-3.0-or-later
 # Ultar's additions to ATL (permissions asked in the system dialog, notifications through the
 # system): tools/foreign/android-ultar, applied to the copy that is built; part of the pin
 ULTAR_ADD=$(cd "$(dirname "$0")" && pwd)/android-ultar
-[ -f "$ULTAR_ADD/apply.py" ] && [ -f "$ULTAR_ADD/UltarSystem.java" ] || fail "no $ULTAR_ADD"
-PIN=$({ echo "$SOURCES"; cat "$ULTAR_ADD/apply.py" "$ULTAR_ADD/UltarSystem.java"; } | sha256sum | cut -c1-8)
+[ -f "$ULTAR_ADD/apply.py" ] && [ -f "$ULTAR_ADD/UltarSystem.java" ] && [ -f "$ULTAR_ADD/UltarDevices.java" ] || fail "no $ULTAR_ADD"
+PIN=$({ echo "$SOURCES"; cat "$ULTAR_ADD/apply.py" "$ULTAR_ADD"/*.java; } | sha256sum | cut -c1-8)
 VERSION=0.$(date -u +%Y%m%d).$PIN
 
 fetch() { # name url commit
@@ -98,7 +98,7 @@ done
   echo "$SOURCES" | while read -r name url commit licence; do
     if [ -n "$name" ]; then echo "$name $url $(git -C "$SRC/$name" rev-parse HEAD) $licence"; fi
   done
-  echo "ultar-additions tools/foreign/android-ultar $(cat "$ULTAR_ADD/apply.py" "$ULTAR_ADD/UltarSystem.java" | sha256sum | cut -c1-16) GPL-3.0-or-later"
+  echo "ultar-additions tools/foreign/android-ultar $(cat "$ULTAR_ADD/apply.py" "$ULTAR_ADD"/*.java | sha256sum | cut -c1-16) GPL-3.0-or-later"
 } >"$OUT/SOURCES"
 
 # --- the build tree (its own Ubuntu, the same release as the area) ---------------------------

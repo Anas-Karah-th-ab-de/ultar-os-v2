@@ -23,6 +23,7 @@ pub mod cellrun;
 pub mod component;
 pub mod desktop;
 pub mod detect;
+pub mod devices;
 pub mod harvest;
 pub mod jobs;
 pub mod layout;

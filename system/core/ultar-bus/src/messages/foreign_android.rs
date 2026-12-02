@@ -103,6 +103,28 @@ pub const ANDROID_UNAVAILABLE: &str = "unavailable";
 pub const ANDROID_OK: &str = "ok";
 /// The line was not understood or could not be handled.
 pub const ANDROID_ERROR: &str = "error";
+/// Allowed, but the system has no position right now (answer to `location`).
+pub const ANDROID_NONE: &str = "none";
+/// First word of a position (answer to `location`).
+pub const ANDROID_FIX: &str = "fix";
+/// First word of a page of contacts (answer to `contacts <offset>`).
+pub const ANDROID_LIST: &str = "list";
+/// Second word of the last page of contacts.
+pub const ANDROID_LIST_END: &str = "end";
+
+/// Whether `answer` may be written back into an app's cell: one line of at most
+/// [`MAX_ANDROID_LINE`] bytes of lower-case letters, digits, spaces, `.` and `-`, starting
+/// with a letter. The launcher writes nothing else, whatever the answering service sent.
+pub fn android_answer_ok(answer: &str) -> bool {
+    answer.len() <= MAX_ANDROID_LINE
+        && answer
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_lowercase())
+        && answer.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b' ' | b'.' | b'-')
+        })
+}
 
 /// `foreign.set_android` – the person's decision about one Android permission of an
 /// app (settings). Takes effect at once: the running app is answered by it at its next
@@ -125,7 +147,13 @@ pub struct SetAndroid {
 ///   decided; answers as above or [`ANDROID_UNAVAILABLE`];
 /// * `notify <number> <title, hex of UTF-8> <text, hex of UTF-8>` and `cancel <number>` –
 ///   a notification of the app (needs `notifications`); answers [`ANDROID_OK`] or
-///   [`ANDROID_DENIED`].
+///   [`ANDROID_DENIED`];
+/// * `location` – the device's position (needs `location`); answers
+///   `fix <latitude> <longitude> <height m> <accuracy m or -> <speed m/s> <course> <unix ms>`
+///   ([`ANDROID_FIX`]), [`ANDROID_NONE`], [`ANDROID_DENIED`] or [`ANDROID_UNAVAILABLE`];
+/// * `contacts <offset>` – the person's contacts from `offset` on, read only (needs
+///   `contacts`); answers `list <next offset or end> <name, hex> <number, hex> …`
+///   ([`ANDROID_LIST`]), [`ANDROID_DENIED`] or [`ANDROID_UNAVAILABLE`].
 ///
 /// Everything in the line is written by the app: data, never trusted.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -139,8 +167,23 @@ pub struct AndroidLine {
 /// Answer to [`AndroidLine`].
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct AndroidLineReply {
-    /// One word for the app's runtime.
+    /// One line for the app's runtime ([`android_answer_ok`]): a word, a position or a
+    /// page of contacts.
     pub answer: String,
+}
+
+/// `foreign.cameras` – the Android apps the person allowed the camera (for the camera's
+/// provider, which lets no other app from another system near the pictures). Only stored
+/// answers count, as for `foreign.microphones`; "this time only" is not listed.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Cameras {}
+
+/// Answer to [`Cameras`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct CamerasReply {
+    /// Launcher ids of the apps the person allowed the camera (at most
+    /// [`super::foreign::MAX_APPS`]).
+    pub apps: Vec<String>,
 }
 
 impl Message for SetAndroid {
@@ -150,6 +193,12 @@ impl Message for AndroidLine {
     const VERSION: u16 = 1;
 }
 impl Message for AndroidLineReply {
+    const VERSION: u16 = 1;
+}
+impl Message for Cameras {
+    const VERSION: u16 = 1;
+}
+impl Message for CamerasReply {
     const VERSION: u16 = 1;
 }
 
@@ -163,4 +212,10 @@ impl Call for AndroidLine {
     const SERVICE: &'static str = SERVICE;
     const METHOD: &'static str = "android_line";
     type Reply = AndroidLineReply;
+}
+
+impl Call for Cameras {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "cameras";
+    type Reply = CamerasReply;
 }

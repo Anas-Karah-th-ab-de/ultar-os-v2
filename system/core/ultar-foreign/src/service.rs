@@ -9,9 +9,9 @@ use crate::layout::{size_of, Layout};
 use crate::state::State;
 use std::path::PathBuf;
 use ultar_bus::messages::foreign::{
-    Changed, Failure, Inspect, InspectReply, Install, InstallFrom, InstallOutcome, InstallReply,
-    List, Microphones, Outcome, OutcomeReply, Remove, RuntimeState, RuntimeStateReply,
-    RuntimeUpdate, SetChoices, Source, Step, SERVICE,
+    Cameras, Changed, Failure, Inspect, InspectReply, Install, InstallFrom, InstallOutcome,
+    InstallReply, List, Microphones, Outcome, OutcomeReply, Remove, RuntimeState,
+    RuntimeStateReply, RuntimeUpdate, SetChoices, Source, Step, SERVICE,
 };
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest};
 use ultar_service::log::{Level, Record};
@@ -40,6 +40,8 @@ pub struct ForeignService {
     asking: Vec<String>,
     /// Notifications of Android apps: (app, the app's number, the notification's id).
     notes: Vec<(String, u32, u64)>,
+    /// The system's providers of positions and contacts for Android apps (none yet).
+    devices: crate::devices::Devices,
 }
 
 impl ForeignService {
@@ -70,6 +72,7 @@ impl ForeignService {
             once: Vec::new(),
             asking: Vec::new(),
             notes: Vec::new(),
+            devices: crate::devices::Devices::default(),
         }
     }
 
@@ -408,6 +411,9 @@ impl Service for ForeignService {
             }
             m if m == Microphones::METHOD => {
                 answer::<Microphones>(request, |_| self.state.microphones());
+            }
+            m if m == Cameras::METHOD => {
+                answer::<Cameras>(request, |_| self.state.cameras());
             }
             m if m == SetChoices::METHOD => {
                 answer::<SetChoices>(request, |s| OutcomeReply {

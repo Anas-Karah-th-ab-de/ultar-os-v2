@@ -18,8 +18,9 @@ import java.util.concurrent.locks.ReentrantLock;
  * for apps from other systems, whose one-word answer comes back on the standard input.
  *
  * Lines: "query <permission>", "ask <permission>", "notify <number> <title> <text>" (texts
- * as hex of UTF-8, "-" when empty), "cancel <number>". Answers: granted, denied,
- * unavailable, ok, error. Without the switch ULTAR_ANDROID_LINES nothing is written and
+ * as hex of UTF-8, "-" when empty), "cancel <number>", and the two of {@link UltarDevices}
+ * ("location", "contacts <offset>"). Answers: granted, denied, unavailable, ok, error, or
+ * the data line of {@link UltarDevices}. Without the switch ULTAR_ANDROID_LINES nothing is written and
  * nothing is granted.
  */
 public final class UltarSystem {
@@ -28,6 +29,8 @@ public final class UltarSystem {
 	private static final long FRESH_MS = 2000;
 	private static final int MAX_TITLE_BYTES = 120;
 	private static final int MAX_TEXT_BYTES = 360;
+	/** Longest answer line (the system's limit for a line). */
+	private static final int MAX_ANSWER = 1024;
 
 	private static final String[] DECIDED = {
 		"android.permission.CAMERA",
@@ -76,12 +79,27 @@ public final class UltarSystem {
 			StringBuilder answer = new StringBuilder();
 			int c;
 			while ((c = in.read()) != -1 && c != '\n') {
-				if (answer.length() < 32)
+				if (answer.length() < MAX_ANSWER)
 					answer.append((char)c);
 			}
 			return c == -1 ? "error" : answer.toString();
 		} catch (IOException e) {
 			return "error";
+		}
+	}
+
+	/**
+	 * One line to the system and its answer, for the other classes of this package
+	 * ({@link UltarDevices}). Waits for a question to the person that is open.
+	 */
+	static String exchange(String words) {
+		if (!ENABLED)
+			return "error";
+		line.lock();
+		try {
+			return call(words);
+		} finally {
+			line.unlock();
 		}
 	}
 

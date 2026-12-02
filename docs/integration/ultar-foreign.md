@@ -436,11 +436,12 @@ answers in the system dialog and can change the answer under Settings › Apps f
 
 An app gets only what its manifest declares (`AppRecord.android.declared`, read at installation; an update
 keeps the answers for what the new version still declares). **Nothing is granted for show:** of the six
-words only `notifications` and `phone` are reachable by Android apps on this version (`ANDROID_AVAILABLE`;
+words only `microphone`, `notifications` and `phone` are reachable by Android apps on this version (`ANDROID_AVAILABLE`;
 `phone` is what the Android runtime knows of the device – without a SIM "no SIM, no number", as on a tablet). For the
 others an asking app is answered `unavailable` (Android: refused), no dialog appears, and the settings
-show the switch as "not available for Android apps in this version". Camera, microphone, location and
-contacts need a bridge from the system's services into the cell first (stage P6).
+show the switch as "not available for Android apps in this version". Camera, location and contacts
+each need a provider of the system first – see "Camera, location, contacts" below for what exists,
+what was built and what is missing.
 
 The way from the cell to the system (the cell has no bus):
 
@@ -554,6 +555,64 @@ Inside a freshly built area (Ubuntu 26.04, .12): the device is built there, the 
 Windows apps record plainly by default and have the device `ultarvoice` for calls. **Decided, not
 missing:** no call class for such apps – priority that turns everybody else down stays with the
 system's own telephony.
+
+**Camera, location, contacts (02.12.2026) – bridge built, all three still `unavailable`.** The owner's
+requirement: an Android app uses them when the person allows it, with real data of the system and the
+system (not the app) enforcing the answer per app. What the system has today, looked up in the tree:
+
+| | What the system has | What is missing for Android apps |
+|---|---|---|
+| Camera | The kernel nodes `/dev/ultar/kamera` (320×240) and `/dev/ultar/kamera-voll` (1280×720) of the Ultar kernel (`svcdev/kamera.rs`, first USB camera, one read = one JPEG, **one opener**, kernel right `camera`). Read directly by the camera app (`ULTAR_CAMERA`, set by the launcher) and by `ultar-call` during a video call. No node on a Linux base, **no camera service**. | A camera service that owns the node, shares the one opener between the camera app, calls and others, shows "in use", and serves the pictures on a socket to exactly the allowed apps. An app's cell has no device nodes and no kernel rights and must not get them. |
+| Location | Trait `Gnss` in `ultar-hal` (only the mock implements it); the setting `privacy.location` (needs the capability `gnss`); on the Samsung A30 only, the service `gnss` (vendor HAL in a chroot, root) writes `/run/ultar/gnss.nmea` while the old phone surface keeps `/run/ultar/gnss.want` fresh, and that surface reads it. No receiver and no location source on a PC, **no location service on the bus**. | A location service: one owner of the receiver (HAL `Gnss`), switched by `privacy.location`, answering "the newest fix" to the services allowed by the bus policy. The A30's file is a private arrangement of a root surface on a device where Android apps do not run (ARM-only code is refused; the Android runtime is x86-64). |
+| Contacts | None in this system: `ultar-phone` suggests names from the call history and reports "create contact" to nobody ("no Contacts app yet"), `ultar-call` never fills `name`. Only the old phone surface (`platform/ultar-shell`) keeps `/data/ultar/contacts.toml` (name, number, favourite) for itself, as root. **No contacts store, no service.** | A contacts store of the person (a service with a read call, later a write call) and an app that edits it. |
+
+So no word was added to `ANDROID_AVAILABLE`: with a provider missing, an asking app is still told
+`unavailable`, nobody is asked, and no data – real or made up – leaves the system. What was built is
+everything on this side of the missing providers:
+
+* **Location and contacts over the line** (the data is tiny, and the launcher already knows whose cell
+  wrote a line – stronger than a peer credential): `location` answers
+  `fix <lat> <lon> <height m> <accuracy m or -> <speed m/s> <course> <unix ms>`, `none`, `denied` or
+  `unavailable`; `contacts <offset>` answers `list <next offset or end> <name hex> <number hex> …` (pages
+  that fit one line, at most 2000 contacts, names cut to 96 bytes, control characters removed, a contact
+  without a number left out), `denied` or `unavailable`. **Read only:** there is no line that writes a
+  contact (`WRITE_CONTACTS` shares the word but gives nothing more).
+* **Who enforces:** `ultar-foreign` (`src/devices.rs`), for every single line: the app must declare the
+  word in its manifest, the word must be available, and the person's answer must be yes (stored, or "this
+  time only" while the app runs). A data line never asks the person; taking the answer back in the
+  settings refuses the very next line. A position that is implausible, from the future or older than 30 s
+  is answered `none`.
+* **Provider interfaces:** `devices::LocationSource` (`fix() -> Option<Fix>`) and
+  `devices::ContactsSource` (`contacts() -> Vec<Contact>`), held by the service in `Devices` – **empty on
+  this version**. Whoever builds the location service or the contacts store implements the trait with a
+  bus call, adds exactly that call to the bus policy for `foreign`, sets it in `ForeignService::new` and
+  only then adds the word to `ANDROID_AVAILABLE` (contacts also need a question of the system dialog:
+  `sysdialog::Permission` has none for contacts yet).
+* **Way back:** the launcher writes one *plain line* into the cell instead of one word
+  (`android_answer_ok`: at most 1024 bytes of `a–z 0–9 space . -`, starting with a letter; anything else
+  becomes `error`). Texts stay hex, so nothing an answer carries can end a line or steer a terminal.
+* **ATL side:** `UltarDevices.java` (pure Java: reads the two answers strictly, hands on nothing it did
+  not understand), `UltarContacts.java` (answers a query on `com.android.contacts` with a `MatrixCursor`:
+  `_id`/`contact_id`, `display_name`, `data1`, …; a selection other than `<id column> = <number or ?>`
+  gives no rows rather than wrong ones; without the person's yes it throws `SecurityException` as Android
+  does). `apply.py` wires `LocationManager.getLastKnownLocation` and `ContentResolver.query` **only
+  where ATL has exactly these places and the classes they need**; otherwise it prints `NOT WIRED: …` and
+  builds as before. Only the last known position is wired – no `requestLocationUpdates`, no `camera`.
+* **Camera:** `foreign.cameras` lists the launcher ids of the Android apps with a stored yes for the
+  camera (as `foreign.microphones`; "this time only" is not listed), for the future camera service to
+  check a connection's peer user against – the shape of the microphone. No bus-policy rule names the call
+  yet (nobody may call it), no directory is bound into the cells, and there is no Java for
+  `android.hardware.Camera`/`camera2`: all three belong to the camera service.
+
+Checked: unit tests – contract and the plain line (`ultar-bus`), lines, verdicts and the answers against
+test providers: allowed / not declared / refused / taken back / "this time only" / stale or implausible
+position / pages of contacts / the camera list (`ultar-foreign`, `src/devices_tests.rs`), the way back
+(`ultar-launcher`); `tools/foreign/android-ultar/check.py` (the three Java files compile as Java 8
+against stand-ins for the five Android classes they use, and read the answer lines as specified);
+`apply.py` against a stand-in tree (wired, not wired, twice). **Not checked:** the Java against the real
+ATL sources (they were not at hand: the patch places are written from Android's public API – the first
+`make-android-runtime.sh` with them must be read by a person, and its pin changes), any of it in a
+running app, and – because no provider exists – no real position, contact or picture has reached an app.
 
 **On the test machine (Beelink, Ultar kernel, built-in sound card, 02.12.2026):** the installed sound
 server was replaced for the check by this one with two more sockets (no cell, no installed app: the

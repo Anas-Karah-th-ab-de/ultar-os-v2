@@ -39,13 +39,12 @@ pub const RELAY_MARK: &str = "@ultar ";
 pub struct Back(Arc<Mutex<Option<ChildStdin>>>);
 
 impl Back {
-    /// Writes `answer` as one line: only lower-case letters reach the app, whatever the
-    /// answering service wrote (anything else becomes `error`).
+    /// Writes `answer` as one line: only a plain line reaches the app (lower-case letters,
+    /// digits, spaces, `.` and `-`, bounded – `android_answer_ok`), whatever the answering
+    /// service wrote (anything else becomes `error`).
     pub fn write(&self, answer: &str) {
         use std::io::Write;
-        let plain = !answer.is_empty()
-            && answer.len() <= 16
-            && answer.bytes().all(|b| b.is_ascii_lowercase());
+        let plain = ultar_bus::messages::foreign::android_answer_ok(answer);
         let line = format!("{}\n", if plain { answer } else { "error" });
         let mut pipe = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let lost = pipe
@@ -279,7 +278,7 @@ mod back_tests {
     use super::*;
 
     #[test]
-    fn only_one_plain_word_per_line_reaches_the_app() {
+    fn only_one_plain_line_per_answer_reaches_the_app() {
         let mut child = Command::new("cat")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -290,7 +289,11 @@ mod back_tests {
         back.write("denied\ngranted");
         back.write("GRANTED");
         back.write("");
-        back.write(&"a".repeat(17));
+        back.write(&"a".repeat(1025));
+        back.write("fix 36.2021000 -37.1343000 410.0 8.5 0.00 0.0 1795173021509");
+        back.write("list end d8a3 2b39");
+        back.write("list end \u{1b}[2J");
+        back.write("list end\rgranted");
         *back.0.lock().unwrap() = None; // closes the pipe: cat ends
         let mut seen = String::new();
         child
@@ -300,7 +303,12 @@ mod back_tests {
             .read_to_string(&mut seen)
             .unwrap();
         let _ = child.wait();
-        assert_eq!(seen, "granted\nerror\nerror\nerror\nerror\n");
+        assert_eq!(
+            seen,
+            "granted\nerror\nerror\nerror\nerror\n\
+             fix 36.2021000 -37.1343000 410.0 8.5 0.00 0.0 1795173021509\n\
+             list end d8a3 2b39\nerror\nerror\n"
+        );
         back.write("granted"); // nothing to write to: no panic
     }
 }

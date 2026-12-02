@@ -193,7 +193,45 @@ fn android_permissions_are_asked_for_or_never_granted_but_not_both() {
     assert_eq!(android_word("android.permission.READ_SMS"), None);
     assert_eq!(android_word("android.permission.READ_CALL_LOG"), None);
     assert_eq!(android_word("android.permission.CALL_PHONE"), Some("phone"));
-    assert!(!android_available("camera"));
+    // no provider of the system yet: asked for, answered "unavailable", never for show
+    for w in ["camera", "location", "contacts"] {
+        assert!(!android_available(w), "{w}");
+    }
+}
+
+#[test]
+fn only_a_plain_line_goes_back_into_a_cell() {
+    for ok in [
+        "granted",
+        "unavailable",
+        "none",
+        "fix 36.2021000 -37.1343000 410.0 8.5 0.00 0.0 1795173021509",
+        "fix 36.2021000 37.1343000 410.0 - 0.00 0.0 1795173021509",
+        "list end",
+        "list 3 d8a3d8add985d8af 2b393633",
+    ] {
+        assert!(android_answer_ok(ok), "{ok:?}");
+    }
+    let long = format!("list end {}", "a".repeat(MAX_ANDROID_LINE));
+    for bad in [
+        "",
+        " granted",
+        "1",
+        "-",
+        "GRANTED",
+        "denied\ngranted",
+        "list end \u{1b}[2J",
+        "list end +963",
+        "fix 1,5",
+        long.as_str(),
+    ] {
+        assert!(!android_answer_ok(bad), "{bad:?}");
+    }
+    let c = CamerasReply {
+        apps: vec!["foreign.apk-chat".into()],
+    };
+    round_trip(&c);
+    assert_eq!((Cameras::SERVICE, Cameras::METHOD), ("foreign", "cameras"));
 }
 
 #[test]

@@ -9,7 +9,7 @@
 
 use crate::state::AppRecord;
 use ultar_bus::messages::foreign::{
-    android_available, android_word, AndroidState, ANDROID_NOT_GRANTED, MAX_ANDROID_LINE,
+    android_word, AndroidState, ANDROID_AVAILABLE, ANDROID_NOT_GRANTED, MAX_ANDROID_LINE,
 };
 use ultar_bus::messages::sysdialog::Permission;
 
@@ -36,6 +36,10 @@ pub enum Line {
     },
     /// Withdraw the app's notification `number`.
     Cancel(u32),
+    /// The device's position (needs `location`).
+    Location,
+    /// The person's contacts from this offset on (needs `contacts`).
+    Contacts(u32),
     /// The launcher: the app's instance ended ("this time only" ends with it).
     Ended,
 }
@@ -99,6 +103,14 @@ pub fn parse(line: &str) -> Option<Line> {
             text: written(words.next()?, MAX_TEXT)?,
         },
         "cancel" => Line::Cancel(words.next()?.parse().ok()?),
+        "location" => Line::Location,
+        "contacts" => Line::Contacts(
+            words
+                .next()
+                .filter(|w| w.len() <= 6 && w.bytes().all(|b| b.is_ascii_digit()))?
+                .parse()
+                .ok()?,
+        ),
         "ended" => Line::Ended,
         _ => return None,
     };
@@ -122,6 +134,18 @@ pub fn declared(permissions: &[String]) -> Vec<String> {
 /// What `record` gets for the Android permission `permission`. `once`: granted "this
 /// time only" to the running instance; `may_ask`: the line asks (a query never does).
 pub fn verdict(record: &AppRecord, once: bool, permission: &str, may_ask: bool) -> Verdict {
+    verdict_with(record, once, permission, may_ask, &ANDROID_AVAILABLE)
+}
+
+/// [`verdict`] for a system on which Android apps can use the words `available` (the
+/// contract's list on a device; a test names its own).
+pub fn verdict_with(
+    record: &AppRecord,
+    once: bool,
+    permission: &str,
+    may_ask: bool,
+    available: &[&str],
+) -> Verdict {
     if ANDROID_NOT_GRANTED.iter().any(|(p, _)| *p == permission) {
         return Verdict::Denied;
     }
@@ -132,7 +156,7 @@ pub fn verdict(record: &AppRecord, once: bool, permission: &str, may_ask: bool) 
     if !record.apk.android.declared.iter().any(|w| w == word) {
         return Verdict::Denied;
     }
-    if !android_available(word) {
+    if !available.contains(&word) {
         return if may_ask {
             Verdict::Unavailable
         } else {
@@ -161,11 +185,11 @@ pub fn dialog_permission(word: &str) -> Option<Permission> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::state::{AndroidDecisions, ApkFacts};
 
-    fn app(declared: &[&str]) -> AppRecord {
+    pub(crate) fn app(declared: &[&str]) -> AppRecord {
         AppRecord {
             id: "foreign.apk-chat".into(),
             name: "Chat".into(),
@@ -246,6 +270,25 @@ mod tests {
             (title.chars().count(), text.chars().count()),
             (MAX_TITLE, MAX_TEXT)
         );
+    }
+
+    #[test]
+    fn the_data_lines_are_read_strictly() {
+        assert_eq!(parse("location"), Some(Line::Location));
+        assert_eq!(parse("contacts 0"), Some(Line::Contacts(0)));
+        assert_eq!(parse("contacts 120"), Some(Line::Contacts(120)));
+        for bad in [
+            "location 1",
+            "contacts",
+            "contacts -1",
+            "contacts +1",
+            "contacts 1234567",
+            "contacts 0 0",
+            "camera",
+            "camera 0",
+        ] {
+            assert_eq!(parse(bad), None, "{bad:?}");
+        }
     }
 
     #[test]
