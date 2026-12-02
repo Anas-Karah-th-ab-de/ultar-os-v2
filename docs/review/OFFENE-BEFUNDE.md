@@ -30,9 +30,19 @@ sind seitdem behoben; der Abgleich mit dem Code (02.12.2026) steht in `docs/OFFE
 
 ## Offen
 
-Abgeglichen am 02.12.2026: Die früheren Abschnitte „Offen – sperrt den Einsatz“ und „Offen – leichter“ nannten
-Punkte, die längst behoben sind (siehe die Tabellen „Behoben“ und „Sicherheit P0“ in dieser Datei). Was aus den
-Prüfrunden wirklich noch offen ist, steht nur noch in **`docs/OFFEN-PLAN.md`** (S-1 … S-5, Y-2, Y-10, Y-11, T-5, N-4).
+Abgeglichen am 02.12.2026 gegen den Code. Die früheren Abschnitte nannten Punkte, die längst behoben sind (siehe
+„Behoben“ und „Sicherheit P0“ unten). Was zu tun ist und in welcher Reihenfolge, steht in **`docs/OFFEN-PLAN.md`**
+(dort Abschnitt 7 „Vor der Freigabe“ und 3 „Kern“). Hier bleiben nur die kleinen Reste der Prüfrunden, die dort als
+„zurückgestellt“ geführt werden:
+
+- Einstellungsdienst: Bestätigung „alle“ nennt nicht die einzelne Änderung; Budget für App-Schlüssel;
+  Bildschirm-Kennungen von der Meldereihenfolge abhängig.
+- devd: widerrufener Schlüssel wirkt erst nach Neustart.
+- Updater: nach fehlgeschlagener Gesundheitsprüfung startet niemand neu; ARM64-Bau braucht TLS ohne C-Bibliothek.
+- Kern: einige große Kern-Puffer ohne Rückweg, kein Prozessor-Anteil je Gruppe
+  (`docs/integration/kernel-memory-groups.md`).
+- Baukasten: kleinere Verhaltensfehler aus `ultar-ui-runde-1.md` (nicht einzeln nachgeprüft).
+
 Fundstellen der Berichte: `docs/review/*-runde-*.md`; Angriffs-Programme: `tools/kern-test/attacks/`.
 
 ## Sicherheit P0 – behoben am 28.11.2026
@@ -69,7 +79,7 @@ Noch offen dazu: der Anruf-Bildschirm erscheint weiterhin ohne Bindung an ein �
 
 Behoben in `integ/wave8`: S-1, S-2, S-3, S-6, S-16, L-1…L-11, R2-1, Kennungs-Kollision 813 (calld → 829). Berichte:
 `launcher-runde-2.md`, `security-runde-welle-8.md`, `integration-welle-8.md`. Rest (Rolle `ui.call-screen`,
-`ultar-files --select`) steht in `docs/OFFEN-PLAN.md` (S-3, A-8).
+`ultar-files --select`) steht in `docs/OFFEN-PLAN.md` (7.4; `--select` zurückgestellt).
 
 ## Geprüft und in Ordnung
 

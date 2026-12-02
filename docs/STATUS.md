@@ -257,12 +257,12 @@ Abgeglichen am 02.12.2026 gegen den Code. Alles Offene – auch was nur am Gerä
 
 | Phase | Stand |
 |---|---|
-| P2 Texte | TEILWEISE: `ultar-i18n` (ar/en/de) trägt die neue Oberfläche; `ultar-sprache` lebt in 15 Stellen weiter (OFFEN-PLAN Y-9) |
-| P2b Kern ohne Oberfläche | OFFEN: `install.rs`, `startseite.rs`, `shell.rs` im Kern (Y-7) |
-| P3 HAL | TEILWEISE: alte Hülle `ultar-shell` greift direkt auf `/sys`/`/dev` zu (Y-8) |
+| P2 Texte | TEILWEISE: `ultar-i18n` (ar/en/de) trägt die neue Oberfläche; `ultar-sprache` lebt in 15 Stellen weiter |
+| P2b Kern ohne Oberfläche | OFFEN: `install.rs`, `startseite.rs`, `shell.rs` im Kern |
+| P3 HAL | TEILWEISE: alte Hülle `ultar-shell` greift direkt auf `/sys`/`/dev` zu |
 | P4–P6 | ERLEDIGT (devd, Compositor, Desktop-Hülle, Sperre, Systemdialoge, Starter) |
-| P7 Treiber-Depot | TEILWEISE: ladbare Kern-Module fehlen (N-5) |
-| P8–P11 | Installation und LUKS2 ERLEDIGT; TPM offen (N-3); ARM64 nur gebaut (N-6) |
+| P7 Treiber-Depot | TEILWEISE: ladbare Kern-Module fehlen |
+| P8–P11 | Installation und LUKS2 ERLEDIGT; TPM offen; ARM64 nur gebaut |
 
 ## Entscheidungen der Bausteine, die noch bestätigt werden sollten
 

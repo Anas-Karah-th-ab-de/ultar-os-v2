@@ -49,7 +49,7 @@ bereits über VFIO belegt (siehe die jeweiligen `docs/integration/*`).
 **Stand 01.12.2026 (Direktstart Beelink):** W1–W4 weitgehend ✅ – Firmware-Start (ALIVE, eingebettetes PNVM, `INIT_COMPLETE`, NVM 2×2,
 MAC), Netzsuche, Verbinden, WPA2-Personal über `ultar-netd` (nl80211), DHCP und Ping über `wlan0` sind am Beelink mit einem echten
 Zugangspunkt belegt. Ausführlich: `docs/integration/wlan.md`. Seit 02.12.2026 auch WPA3, 802.11n (40 MHz, 300 Mbit/s) und
-Wiederverbinden belegt. **Offen:** VHT/HE, A-MPDU, AP-Modus (`docs/OFFEN-PLAN.md` T-3). Der frühere UMAC-Fehler bei `PHY_CONFIGURATION` (0x20000038) war durch das eingebettete PNVM (TLV 74)
+Wiederverbinden belegt. **Offen:** VHT/HE, A-MPDU, AP-Modus (`docs/OFFEN-PLAN.md` 4.3). Der frühere UMAC-Fehler bei `PHY_CONFIGURATION` (0x20000038) war durch das eingebettete PNVM (TLV 74)
 behoben worden (Commit `95d8d0e`).
 
 **Restliche Schritte (gestaffelt, je Stufe am Gerät prüfbar):**
