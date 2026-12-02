@@ -20,6 +20,7 @@ use spin::Mutex;
 
 pub mod bt;
 mod cdc_ecm;
+mod dl3;
 mod hid;
 mod hotplug;
 mod hub;
@@ -558,6 +559,9 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
         .or_else(|| configs.iter().position(|(_, _, ifs)| ifs.iter().any(|d| d.class == 0x02 && d.sub == 0x06)))
         .unwrap_or(0);
     let (cfg_val, chosen, ifs) = configs.swap_remove(pick);
+    if vid == dl3::VENDOR {
+        crate::kprintln!("[dl3] {vid:04x}:{pid:04x} display={}{}", ifs.iter().any(dl3::is_display), dl3::describe(&chosen, &ifs));
+    }
     hc.control(slot, 0x00, 9, cfg_val as u16, 0, 0, 0).ok_or("Konfiguration setzen fehlgeschlagen")?;
     let mut what = format!("{vid:04x}:{pid:04x}");
     let mut hub: Option<(u32, u64, bool)> = None;
@@ -655,6 +659,16 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
                 }
                 Ok(None) => {}
                 Err(e) => crate::kprintln!("[usb-net] {e}"),
+            }
+        } else if vid == dl3::VENDOR && dl3::is_display(d) {
+            // DisplayLink DL3 display function (test branch): open the plaintext session
+            let Some(&(ina, _, inmp, _)) = d.eps.iter().find(|e| e.0 == 0x84) else { continue };
+            let Some(&(outa, _, outmp, _)) = d.eps.iter().find(|e| e.0 == 0x02) else { continue };
+            let (din, dout) = ((ina as u32 & 0xf) * 2 + 1, (outa as u32 & 0xf) * 2);
+            config_ep(hc, slot, inp, out, speed, &[(din, 6, inmp as u32, 0), (dout, 2, outmp as u32, 0)])?;
+            match dl3::bring_up(hc, slot, d.iface, (dout, din)) {
+                Ok(w) => crate::kprintln!("[dl3] {w}"),
+                Err(e) => crate::kprintln!("[dl3] bring-up failed: {e}"),
             }
         } else if d.class == 8 && d.sub == 6 && d.proto == 0x50 {
             // Massenspeicher (Bulk-Only, SCSI)
