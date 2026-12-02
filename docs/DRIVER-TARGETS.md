@@ -1,5 +1,7 @@
 # Treiberziele – zwei Testrechner vollständig
 
+> Geprüfter Stand je Treiber (02.12.2026): `docs/TREIBER-STAND.md`. Diese Datei nennt die Ziele je Testrechner.
+
 Stand 02.12.2026 (Abgleich; ältere Welle-A-Angaben unten sind dadurch überholt, wo sie widersprechen) · Ziel: Ultar-Kern (ohne Linux) läuft auf **beiden** Rechnern vollständig, jeder Treiber als `.utr`
 im Installationsmedium.
 

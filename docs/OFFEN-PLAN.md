@@ -38,6 +38,8 @@ was das Gerät oder ihn braucht.
 | 3.7 | Altlast: Installer, Startseite und Konsole (`install.rs`, `startseite.rs`, `shell.rs`) stecken noch im Kern | Cloud + QEMU | C |
 
 ### 4. Treiber
+Genauer Stand je Treiber (abgeschlossen / halb / fehlt): `docs/TREIBER-STAND.md`.
+
 | # | Was | Wo | Quelle |
 |---|---|---|---|
 | 4.1 | **USB-Audio-Klasse** fehlt: USB-Mikrofone, zweite Tonkarte, Ton im Kamera-Video | Cloud + QEMU · Gerät zum Belegen | C / G |
@@ -46,6 +48,8 @@ was das Gerät oder ihn braucht.
 | 4.4 | **Thunderbolt-Modus der Type-C-Ports** in der Intel-Anzeige (ohne ihn kein Bild über ein USB4-Dock) | Code: Cloud · Beleg: Dock | C |
 | 4.5 | Xe: GPU-Kopie für den Compositor am Gerät messen; iGPU/NPU an den Modell-Dienst binden, NPU-Inferenz belegen | Gerät | D `integration/intel-gt.md`, `intel-npu.md` |
 | 4.6 | virtio-gpu (VMware/QEMU laufen über Firmware-Bild bzw. Bochs) | Cloud + QEMU | C |
+| 4.7 | **Unterbrechungen statt Abfragen** für NVMe, xHCI, AHCI, HDA (MSI/MSI-X nutzt heute nur die 10-GbE-Karte) – kostet sonst Rechenzeit und Strom im Leerlauf | Cloud + QEMU · Gerät | C |
+| 4.8 | Am Gerät belegen, was gebaut ist: HDMI/zweiter Bildschirm/Hotplug, NVMe-Schreiben, 10 GbE mit Gegenstelle, SD mit Karte (SD-Schreiben fehlt noch) | Gerät | C / D |
 
 ### 5. Helfer (Ayo)
 | # | Was | Wo | Quelle |
