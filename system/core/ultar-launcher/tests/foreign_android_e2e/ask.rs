@@ -18,6 +18,8 @@ pub(super) static ASKED: Mutex<Vec<(String, Permission)>> = Mutex::new(Vec::new(
 static DECISION: Mutex<Decision> = Mutex::new(Decision::Deny);
 /// What the notification service was asked to show.
 static POSTED: Mutex<Vec<Post>> = Mutex::new(Vec::new());
+/// Whether the recording of the allowed app was checked (the area has the sound path).
+static MIC: Mutex<bool> = Mutex::new(false);
 
 /// The dialog's part: answers a permission question (`false`: not one).
 pub(super) fn answer_permission(request: &ultar_bus::IncomingRequest) -> Option<PermissionReply> {
@@ -114,26 +116,31 @@ fn allowed(env: &Env) {
     let wrote = run(env);
     let lines: Vec<&str> = wrote.lines().collect();
     assert_eq!(
-        lines,
+        [&lines[..4], &lines[5..]].concat(),
         [
             "before false",
-            "result 7 0 -1 -1 0",
+            "result 7 0 -1 -1 0 0",
             "after true",
             "enabled true",
             "end ok"
         ],
         "{wrote}"
     );
+    // the microphone was allowed: the app recorded (what, when the area has the sound path)
+    assert!(lines[4].starts_with("mic "), "{wrote}");
+    *MIC.lock().unwrap() = sound::recorded(lines[4]);
     assert_eq!(
         *ASKED.lock().unwrap(),
         vec![
             (ID.to_owned(), Permission::Notifications),
-            (ID.to_owned(), Permission::Phone)
+            (ID.to_owned(), Permission::Phone),
+            (ID.to_owned(), Permission::Microphone)
         ]
     );
     assert_eq!(state(env, "notifications"), AndroidState::Granted);
     assert_eq!(state(env, "camera"), AndroidState::NotAsked);
     assert_eq!(state(env, "phone"), AndroidState::Granted);
+    assert_eq!(state(env, "microphone"), AndroidState::Granted);
     assert!(common::wait_until_ok(|| !POSTED.lock().unwrap().is_empty()));
     let post = POSTED.lock().unwrap()[0].clone();
     assert_eq!(post.app_id, ID);
@@ -157,10 +164,10 @@ fn taken_back(env: &Env) {
     assert_eq!(taken.outcome, Outcome::Done);
     POSTED.lock().unwrap().clear();
     let wrote = run(env);
-    assert!(wrote.starts_with("before false\nresult 7 -1 -1 -1 0\nafter false\nenabled false\n"));
+    assert!(wrote.starts_with("before false\nresult 7 -1 -1 -1 0 0\nafter false\nenabled false\n"));
     assert_eq!(
         ASKED.lock().unwrap().len(),
-        2,
+        3,
         "a refusal is not asked again"
     );
     assert!(
@@ -179,7 +186,7 @@ pub(super) fn permissions(env: &Env) {
     let seen = env.inspect("ask.apk");
     assert_eq!(
         seen.asks,
-        vec!["camera", "notifications", "phone"],
+        vec!["camera", "microphone", "notifications", "phone"],
         "{seen:?}"
     );
     assert_eq!(seen.not_granted, vec!["sms"]);
@@ -199,5 +206,10 @@ pub(super) fn permissions(env: &Env) {
         },
     );
     assert_eq!(gone.outcome, Outcome::Done);
-    println!("FOREIGN-ANDROID: permissions ok (asked once, notification shown, taken back)");
+    let mic = if *MIC.lock().unwrap() {
+        "the allowed app recorded the sound server's microphone"
+    } else {
+        "microphone allowed, recording NOT checked (no ULTAR_FOREIGN_SOUND_BIN)"
+    };
+    println!("FOREIGN-ANDROID: permissions ok (asked once, notification shown, taken back; {mic})");
 }

@@ -45,9 +45,21 @@ pub(super) fn serve(world: &World) -> PathBuf {
                 continue;
             };
             let _ = peer.write_all(&Status::Ok.encode());
-            let mut pcm = Vec::new();
-            let _ = peer.read_to_end(&mut pcm);
-            HEARD.lock().unwrap().push((uid, hello, pcm.len()));
+            std::thread::spawn(move || {
+                let mut bytes = 0;
+                if hello.direction == Direction::Capture {
+                    // the microphone: the same sample until the app stops recording
+                    while bytes < 4_000_000 && peer.write_all(&[0x11u8; 1920]).is_ok() {
+                        bytes += 1920;
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                } else {
+                    let mut pcm = Vec::new();
+                    let _ = peer.read_to_end(&mut pcm);
+                    bytes = pcm.len();
+                }
+                HEARD.lock().unwrap().push((uid, hello, bytes));
+            });
         }
     });
     dir
@@ -60,10 +72,37 @@ pub(super) fn heard(_env: &Env, probe: &str, uid: u32) {
         return;
     }
     assert_eq!(line(probe, "sound"), "0", "{probe}");
-    assert!(common::wait_until_ok(|| !HEARD.lock().unwrap().is_empty()));
-    let (peer, hello, bytes) = HEARD.lock().unwrap()[0];
+    assert!(common::wait_until_ok(|| HEARD
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|h| h.1.direction == Direction::Play)));
+    let played = |h: &&(u32, Hello, usize)| h.1.direction == Direction::Play;
+    let (peer, hello, bytes) = *HEARD.lock().unwrap().iter().find(played).unwrap();
     assert_eq!(peer, uid, "the sound server sees the app's own user");
     assert_eq!(hello, Hello::new(Class::Media, Direction::Play, 48_000, 2));
     assert_eq!(bytes, 19_200);
     println!("FOREIGN-ANDROID: sound ok (played from the cell as uid {uid}, {bytes} bytes)");
+}
+
+/// Step 8, the microphone: the app the person allowed records what the sound server gives,
+/// through ATL's `AudioRecord`, the area's ALSA device `pcm_ultar` and the socket in the
+/// cell. `line` is what the app wrote ("mic 8000 heard").
+pub(super) fn recorded(line: &str) -> bool {
+    if program().is_none() {
+        return false;
+    }
+    assert_eq!(
+        line, "mic 8000 heard",
+        "the app records the sound server's microphone"
+    );
+    let heard = HEARD.lock().unwrap();
+    let mic = heard.iter().find(|h| h.1.direction == Direction::Capture);
+    let (_, hello, bytes) = mic.expect("a recording stream was asked for and closed again");
+    assert_eq!(
+        *hello,
+        Hello::new(Class::Media, Direction::Capture, 48_000, 2)
+    );
+    assert!(*bytes > 0);
+    true
 }

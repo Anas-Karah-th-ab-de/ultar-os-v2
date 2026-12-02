@@ -533,7 +533,11 @@ this app – never by its profile.
   does); the sound server is asked again every second, so an answer given meanwhile takes effect
   without a restart. (A first attempt with ALSA's `file` device and a FIFO failed the check: that
   device has no clock, a program got a second of "recording" at once and almost all of it empty.)
-* **Android:** ATL's `AudioRecord` reads the area's ALSA device, so it goes the same way.
+* **Android:** ATL's `AudioRecord` reads the area's ALSA device, so it goes the same way. ATL's own
+  switch for recording (`ATL_UGLY_ENABLE_MICROPHONE`) is set by `ultar-apk-run`; it decides nothing:
+  `RECORD_AUDIO` is the person's answer (the system's lines) and the sound server lets exactly the
+  allowed app record. (Until 02.12.2026 the switch was left off, so an Android app could be allowed
+  the microphone and still recorded nothing.)
 
 Checked: unit tests (`ultar-audiod`: allowed / not allowed / taken back while recording;
 `ultar-foreign`, `ultar-bus`, settings), `sound-alsa-check.sh` (`SOUND-ALSA-MIC: OK`: `arecord`
@@ -544,8 +548,9 @@ before a program records). **Not checked:** a real microphone behind the real
 Inside a freshly built area (Ubuntu 26.04, .12): the device is built there, the build tools are gone again,
 `AREA=<tree> sound-alsa-check.sh` gives `SOUND-ALSA: OK` and `SOUND-ALSA-MIC: OK` with the area's own
 `asound.conf` and ALSA library. For the Ultar kernel there is the check `area-sound` of `foreigntest`
-(`tools/kern-test/foreign-e2e.sh` with `SOUND_BIN=` and an area with `alsa-utils`): passes under Linux;
-**its run on the Ultar kernel was started on .12 and its result has not been read yet.** **Missing:** echo cancelling for such apps (they get the plain microphone), the call class
+(`tools/kern-test/foreign-e2e.sh` with `SOUND_BIN=` and an area with `alsa-utils`): on .12 in QEMU
+`FOREIGN: area-sound ok` (played 120000 bytes; recorded 32000 samples in 2636 ms, all as given),
+`FOREIGN: ALLES OK`. **Missing:** echo cancelling for such apps (they get the plain microphone), the call class
 (a WhatsApp call does not duck media).
 
 **What ATL cannot do (yet).** ATL implements a part of the Android API on GTK: many apps stop at an

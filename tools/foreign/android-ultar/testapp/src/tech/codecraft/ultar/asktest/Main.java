@@ -6,6 +6,7 @@ import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.media.AudioRecord;
 import android.os.Bundle;
 import android.widget.TextView;
 import java.io.File;
@@ -15,7 +16,8 @@ import java.nio.charset.StandardCharsets;
 
 public class Main extends Activity {
 	private static final String NOTES = "android.permission.POST_NOTIFICATIONS";
-	private static final String[] ASKED = {NOTES, "android.permission.CAMERA", "android.permission.READ_SMS", "android.permission.READ_PHONE_STATE"};
+	private static final String MIC = "android.permission.RECORD_AUDIO";
+	private static final String[] ASKED = {NOTES, "android.permission.CAMERA", "android.permission.READ_SMS", "android.permission.READ_PHONE_STATE", MIC};
 
 	private void write(String line) {
 		try {
@@ -31,6 +33,26 @@ public class Main extends Activity {
 
 	private boolean has(String permission) {
 		return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+	}
+
+	/** Records half a second (16 kHz mono): the samples read and how many are the test's 0x1111. */
+	private String record() {
+		short[] heard = new short[8000];
+		int read = 0, same = 0;
+		AudioRecord mic = new AudioRecord(1 /* MIC */, 16000, 16 /* CHANNEL_IN_MONO */, 2 /* PCM 16 bit */, 32768);
+		mic.startRecording();
+		long end = System.currentTimeMillis() + 8000;
+		while (read < heard.length && System.currentTimeMillis() < end) {
+			int n = mic.read(heard, read, heard.length - read);
+			if (n > 0)
+				read += n;
+		}
+		mic.stop();
+		mic.release();
+		for (int i = 0; i < read; i++)
+			if (heard[i] == 0x1111)
+				same++;
+		return "mic " + read + " " + (same >= read * 9 / 10 ? "heard" : same == 0 ? "silence" : "mixed " + same);
 	}
 
 	@Override
@@ -53,6 +75,8 @@ public class Main extends Activity {
 		NotificationManager notes = (NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE);
 		write("enabled " + notes.areNotificationsEnabled());
 		notes.notify(5, new Notification.Builder(this).setContentTitle("Ultar test").setContentText("مرحبا 1").build());
+		if (has(MIC))
+			write(record());
 		write("end ok");
 	}
 }

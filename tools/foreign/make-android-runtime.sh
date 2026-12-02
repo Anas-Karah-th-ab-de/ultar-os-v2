@@ -26,8 +26,8 @@
 #   SOURCES                                     what was built (repositories, commits, licences)
 #
 # What the component never has: Google services, real device identities (ATL answers
-# fixed, neutral values), location, microphone or WebView (the start program leaves ATL's
-# switches for them off). Native code of the apps lies read-only in the area
+# fixed, neutral values), location or WebView (the start program leaves ATL's switches for
+# them off; the microphone is the person's decision and the sound server's, see ultar-apk-run). Native code of the apps lies read-only in the area
 # (/opt/ultar-android/apps/<package>/lib, put there by ultar-foreign), never in the app's
 # writable data.
 #
@@ -227,9 +227,14 @@ export ATL_SKIP_NATIVES_EXTRACTION=1
 # ART's cache (compiled code is not mapped from noexec data: ART falls back to its interpreter/JIT)
 export ANDROID_DATA="$ANDROID_APP_DATA_DIR/art"
 mkdir -p "$ANDROID_DATA/dalvik-cache"
-# location, microphone and WebView stay off: Android apps cannot reach these devices on this
-# version (the service answers "unavailable"; docs/integration/ultar-foreign.md)
-unset ATL_UGLY_ENABLE_LOCATION ATL_UGLY_ENABLE_MICROPHONE ATL_UGLY_ENABLE_WEBVIEW JDWP_LISTEN
+# location and WebView stay off: Android apps cannot reach these on this version (the service
+# answers "unavailable"; docs/integration/ultar-foreign.md)
+unset ATL_UGLY_ENABLE_LOCATION ATL_UGLY_ENABLE_WEBVIEW JDWP_LISTEN
+# the microphone: ATL's recording is switched on, and that decides nothing. Whether the app holds
+# RECORD_AUDIO is the person's answer (the system's lines below), and the recording goes through the
+# area's ALSA device to the sound server, which lets exactly the allowed app record – any other
+# hears silence.
+export ATL_UGLY_ENABLE_MICROPHONE=1
 # permissions and notifications go to the system as lines the launcher passes on
 export ULTAR_ANDROID_LINES=1
 # on the Ultar kernel the room below 2 GiB is small and ART keeps its heap there (twice its size, plus
@@ -259,7 +264,7 @@ Depends: $depends
 Description: Android apps for the Ultar Linux area (Android Translation Layer)
  ATL, ART (art_standalone), bionic_translation, wolfSSL (JNI) and OpenSL ES, built from
  the pinned sources in /opt/ultar-android/SOURCES, plus ultar-apk-run. No Google
- services; neutral device values; location, microphone and WebView off.
+ services; neutral device values; location and WebView off; microphone only as the person allows.
 CONTROL
 cp "$OUT/SOURCES" "$P/opt/ultar-android/SOURCES"
 find "$P" -perm /6000 -type f -exec chmod ug-s {} +
