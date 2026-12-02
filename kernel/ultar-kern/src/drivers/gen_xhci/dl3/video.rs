@@ -203,6 +203,10 @@ pub(super) fn light(hc: &mut Hc, link: &mut Link, ch: &mut Channel, streams: &mu
                     let sealed = both[usize::from(c)].sealed(c, 0, &config);
                     link.send(hc, &sealed)?;
                 }
+                // The second connector without a screen gets its mode and markers but no frames:
+                // seen on the chip with the DisplayPort output, whose pipe stops taking anything
+                // after the first frame for its empty second connector.
+                Step::Carrier(1) | Step::Frames(1, _) if !screens[1] => {}
                 Step::Carrier(c) => present(hc, link, ch, c, both[usize::from(c)], &header, &black[usize::from(c)])?,
                 Step::Frames(c, n) => {
                     for _ in 0..n {
