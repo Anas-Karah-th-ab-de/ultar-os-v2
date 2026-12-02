@@ -373,6 +373,21 @@ impl ForeignService {
             android: self.ctx.layout.android_installed(),
         }
     }
+
+    /// `foreign.inspect`: reading a package runs a cell – on a worker, the loop stays free.
+    fn inspect(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        let job = self.job_id();
+        let ctx = self.ctx.clone();
+        let started = bus.later(move |_client: &Client| {
+            answer::<Inspect>(request, |i| InspectReply {
+                outcome: jobs::inspect(&ctx, &i.path, job),
+            });
+            Box::new(|_: &mut ForeignService, _: &Bus<'_, ForeignService>| {})
+        });
+        if !started {
+            bus.log(Record::new(Level::Warn, "foreign.inspect_refused_busy"));
+        }
+    }
 }
 
 fn answer<C: Call>(request: IncomingRequest, reply: impl FnOnce(C) -> C::Reply) {
@@ -416,20 +431,7 @@ impl Service for ForeignService {
         };
         let caller = request.caller().to_owned();
         match request.method() {
-            m if m == Inspect::METHOD => {
-                // reading a package runs a cell: on a worker, the loop stays free
-                let job = self.job_id();
-                let ctx = self.ctx.clone();
-                let started = bus.later(move |_client: &Client| {
-                    answer::<Inspect>(request, |i| InspectReply {
-                        outcome: jobs::inspect(&ctx, &i.path, job),
-                    });
-                    Box::new(|_: &mut ForeignService, _: &Bus<'_, ForeignService>| {})
-                });
-                if !started {
-                    bus.log(Record::new(Level::Warn, "foreign.inspect_refused_busy"));
-                }
-            }
+            m if m == Inspect::METHOD => self.inspect(request, bus),
             m if m == Install::METHOD => {
                 answer::<Install>(request, |i| InstallReply {
                     outcome: self.install(i, caller, bus),
