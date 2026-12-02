@@ -18,9 +18,9 @@ fn main() -> ExitCode {
     // no sound server, or it refused: the app goes on, silent
     let done = match open(Path::new(SOCKET_IN_CELL), format) {
         Ok(stream) => play(input, stream, format),
-        Err(_) => {
+        Err(why) => {
             // said once, where the app's errors go: a silent app is then explained
-            eprintln!("ultar-sound: no sound server for this app, playing silently");
+            eprintln!("ultar-sound: no sound for this app ({why}), playing silently");
             discard(input, format)
         }
     };

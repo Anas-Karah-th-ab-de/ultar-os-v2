@@ -85,7 +85,9 @@ pub fn open(socket: &Path, format: Format) -> io::Result<UnixStream> {
     stream.read_exact(&mut reply)?;
     match Status::decode(&reply) {
         Some(Status::Ok) => Ok(stream),
-        _ => Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+        status => Err(io::Error::other(format!(
+            "the sound server answered {status:?}"
+        ))),
     }
 }
 
