@@ -359,3 +359,37 @@ fn sound_that_piled_up_in_the_card_while_nobody_recorded_is_thrown_away() {
     let peak = got.iter().map(|&s| i32::from(s).abs()).max().unwrap_or(0);
     assert!(peak > 15_000, "the new sound did not arrive: peak {peak}");
 }
+
+#[test]
+fn playing_keeps_its_speed_while_somebody_records() {
+    // how much of a steady stream the card gets in 400 ms, alone and beside a recorder
+    let taken = |with_recorder: bool| {
+        let mut r = Rig::new(
+            if with_recorder {
+                "dup-rec"
+            } else {
+                "dup-alone"
+            },
+            &[
+                ("app.player", play_rights()),
+                ("system.voiced", mic_rights()),
+            ],
+        );
+        let _rec = with_recorder.then(|| r.connect("system.voiced", capture(48_000, 1)).unwrap());
+        let mut s = r.connect("app.player", media()).unwrap();
+        let tone = level(480, 0.2);
+        let end = Instant::now() + Duration::from_millis(400);
+        while Instant::now() < end {
+            let _ = s.push(&tone);
+            r.mic(&level(240, 0.1));
+            r.step();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        r.played().iter().filter(|v| **v != 0).count()
+    };
+    let (alone, beside) = (taken(false), taken(true));
+    assert!(
+        beside * 10 >= alone * 8,
+        "alone {alone}, beside a recorder {beside}"
+    );
+}

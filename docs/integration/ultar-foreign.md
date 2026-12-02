@@ -561,8 +561,11 @@ area's `aplay`/`arecord`, ALSA library, `asound.conf`, `pcm_ultar` and `ultar-so
 app user ids). Playing: the stream was accepted and the tone was heard at the device. Recording: seven
 seconds arrived in time and are the card's input (noise of an open input, peak 11 – not the silence of
 a refused app). **Found there:** with a recording running at the same time, five seconds of tone took
-15.5 s to be taken (alone: 3.8 s) – playing while recording is too slow on the built-in card; not yet
-looked into (sound server or the card's driver). Not checked there: a cell, an installed app, who is
+15.5 s to be taken (alone: 3.8 s) – playing while recording is too slow on the built-in card. The
+sound server's own logic keeps its speed beside a recorder (test
+`playing_keeps_its_speed_while_somebody_records`), and the kernel's sound node never waits; the machine
+ran a kernel older than `main` at that time. To be measured again there with `main` installed: if it
+stays, it is the card's driver or the kernel's timers under several short sleepers. Not checked there: a cell, an installed app, who is
 let in (the installed system is older than this work).
 
 **What ATL cannot do (yet).** ATL implements a part of the Android API on GTK: many apps stop at an
