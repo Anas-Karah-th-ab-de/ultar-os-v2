@@ -515,8 +515,7 @@ volume per app.
 this app – never by its profile.
 
 ```
- app ─ ALSA capture (asound.conf: plug → file, infile /tmp/.ultar-mic) ◀─ FIFO ◀─ ultar-sound feed
-                                                     (same cell, same user) ◀─ /.ultar-sound/sound.sock ◀─ ultar-audiod
+ app ─ ALSA capture (asound.conf: plug → pcm_ultar, a device of the area) ◀─ /.ultar-sound/sound.sock ◀─ ultar-audiod
 ```
 
 * **Who may:** Linux and Windows apps have the switch *Microphone* (`Choices.microphone`, settings;
@@ -527,21 +526,22 @@ this app – never by its profile.
   apps may record at all; on the profile's socket a connection gets the right only if the kernel's
   peer user id is one of the allowed apps (asked with the launcher's list, every 5 s). Taking the
   microphone back closes the running recording within that time. Without the rule: nobody.
-* **In the cell:** the launcher starts the app behind `/.ultar/ultar-sound mic --` (only if the sound
-  directory and the program exist): it makes the FIFO (0600, the app's private `/tmp`), leaves
-  `ultar-sound feed` behind (it ends with the app) and becomes the app. The feeder asks for a recording
-  stream only while the app has its capture device open; a refused app hears silence at the speed of a
-  microphone (as an Android app without the permission does) and is asked for again every second, so an
-  answer given meanwhile takes effect without a restart.
+* **In the cell:** nothing but the device. `pcm_ultar` (`tools/foreign/alsa-ultar/pcm_ultar.c`, built
+  into the area against the area's own ALSA library; the build tools leave the area again) asks the
+  sound server for a recording stream when the app starts recording and closes it when the app stops.
+  A refused app hears silence at the speed of a microphone (as an Android app without the permission
+  does); the sound server is asked again every second, so an answer given meanwhile takes effect
+  without a restart. (A first attempt with ALSA's `file` device and a FIFO failed the check: that
+  device has no clock, a program got a second of "recording" at once and almost all of it empty.)
 * **Android:** ATL's `AudioRecord` reads the area's ALSA device, so it goes the same way.
 
 Checked: unit tests (`ultar-audiod`: allowed / not allowed / taken back while recording;
-`ultar-sound`: silence, then the recording; FIFO; `ultar-foreign`, `ultar-bus`, settings),
-`sound-alsa-check.sh` on .12 (`SOUND-ALSA-MIC: OK`: one second recorded with `arecord` through the
-area's device is what the stand-in sound server sent; nothing is asked for before a program opens the
-device; the feeder ends with its app). **Not checked:** a real microphone behind the real
-`ultar-audiod`, a real app (WhatsApp voice message), the Ultar kernel (FIFO and `prctl` death signal
-there). **Missing:** echo cancelling for such apps (they get the plain microphone), the call class
+`ultar-foreign`, `ultar-bus`, settings), `sound-alsa-check.sh` (`SOUND-ALSA-MIC: OK`: `arecord`
+records three seconds of 16 kHz mono through the area's device in three seconds – about one second
+of silence while the stand-in sound server refuses, then exactly what it sent; nothing is asked for
+before a program records). **Not checked:** a real microphone behind the real
+`ultar-audiod`, a real app (WhatsApp voice message), the Ultar kernel (`timerfd` there), the build of
+the device inside a freshly made area. **Missing:** echo cancelling for such apps (they get the plain microphone), the call class
 (a WhatsApp call does not duck media).
 
 **What ATL cannot do (yet).** ATL implements a part of the Android API on GTK: many apps stop at an

@@ -6,18 +6,14 @@
 //! app's cell with the app's rights and passes the sound to the sound server over the one
 //! socket the launcher bound into the cell.
 //!
-//! The microphone goes the other way ([`mic`]): the sound server lets an app record only
-//! while the person allows exactly this app.
-//!
-//! What it never does: choose a class other than media, or hold the app up – without a sound
-//! server the sound is thrown away at the speed it would have played.
+//! What it never does: record (the microphone is the area's ALSA device `pcm_ultar`,
+//! `tools/foreign/alsa-ultar`, which asks the sound server itself), choose a class other than media, or hold the app up – without a sound server the
+//! sound is thrown away at the speed it would have played.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 #![warn(missing_docs)]
-
-pub mod mic;
 
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
@@ -28,7 +24,7 @@ use ultar_audio_stream::{Class, Direction, Hello, Status, REPLY_LEN};
 /// Where the launcher binds the app's sound socket in its cell.
 pub const SOCKET_IN_CELL: &str = "/.ultar-sound/sound.sock";
 /// Longest wait for the sound server's answer to the hello.
-pub(crate) const HELLO_WAIT: Duration = Duration::from_secs(2);
+const HELLO_WAIT: Duration = Duration::from_secs(2);
 /// Bytes taken from the app at once (about 20 ms of 48 kHz stereo).
 const CHUNK: usize = 4096;
 

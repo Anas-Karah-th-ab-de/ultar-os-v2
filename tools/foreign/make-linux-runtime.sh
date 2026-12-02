@@ -118,7 +118,7 @@ for c in $COMPONENTS; do
   case "$c" in windows) ;; *) fail "COMPONENTS: unknown part $c (windows)" ;; esac
   [ "$c:$ARCH" != windows:arm64 ] || fail "COMPONENTS windows: amd64 only (Windows programs are x86)"
 done
-PACKAGES="apt,dpkg,ca-certificates,locales,libgtk-3-0t64,libgtk-4-1,qt6-wayland,libgl1-mesa-dri,libegl-mesa0,libegl1,libgles2,fonts-noto-core,fonts-dejavu-core,gsettings-desktop-schemas,adwaita-icon-theme,hicolor-icon-theme,shared-mime-info,libglib2.0-bin"
+PACKAGES="apt,dpkg,ca-certificates,locales,libasound2t64,libgtk-3-0t64,libgtk-4-1,qt6-wayland,libgl1-mesa-dri,libegl-mesa0,libegl1,libgles2,fonts-noto-core,fonts-dejavu-core,gsettings-desktop-schemas,adwaita-icon-theme,hicolor-icon-theme,shared-mime-info,libglib2.0-bin"
 rm -rf "$TREE"
 mmdebstrap --mode=root --variant=minbase --arch="$ARCH" --components=main,universe \
   --skip=cleanup/apt/lists \
@@ -229,9 +229,9 @@ nameserver 1.1.1.1
 DNS
 # Sound: the area's default ALSA device hands its PCM (48 kHz, stereo, 16 bit) to ultar-sound in
 # the bridge directory of the cell, which plays it through the app's socket of the sound server
-# (docs/integration/ultar-foreign.md, "Sound"). Recording reads the FIFO that ultar-sound feeds
-# (/tmp/.ultar-mic in the app's private /tmp): the sound server lets an app record only while the
-# person allows exactly this app; any other app hears silence.
+# (docs/integration/ultar-foreign.md, "Sound"). Recording is the device pcm_ultar (built below):
+# it asks the sound server, which lets an app record only while the person allows exactly this app;
+# any other app hears silence.
 cat >"$TREE/etc/asound.conf" <<'ALSA'
 # Ultar Linux area: every program plays and records through the Ultar sound server.
 pcm.ultar {
@@ -242,14 +242,11 @@ pcm.ultar {
     file "|exec /.ultar/ultar-sound play --rate 48000 --channels 2"
     format "raw"
 }
+pcm_type.ultar {
+    lib "/usr/lib/ultar/alsa/libasound_module_pcm_ultar.so"
+}
 pcm.ultarmic {
-    type file
-    slave.pcm {
-        type null
-    }
-    file "/dev/null"
-    infile "/tmp/.ultar-mic"
-    format "raw"
+    type ultar
 }
 pcm.ultarplay {
     type plug
@@ -262,12 +259,7 @@ pcm.ultarplay {
 }
 pcm.ultarrec {
     type plug
-    slave {
-        pcm "ultarmic"
-        format S16_LE
-        rate 48000
-        channels 2
-    }
+    slave.pcm "ultarmic"
 }
 pcm.!default {
     type asym
@@ -275,6 +267,19 @@ pcm.!default {
     capture.pcm "ultarrec"
 }
 ALSA
+# the recording device: built in the area against the area's own ALSA library; the build tools
+# leave the area again
+mkdir -p "$TREE/usr/lib/ultar/alsa" "$TREE/tmp/alsa-ultar"
+cp "$(dirname "$0")/alsa-ultar/pcm_ultar.c" "$TREE/tmp/alsa-ultar/"
+in_chroot chroot "$TREE" sh -ec '
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get install -y -q --no-install-recommends gcc libc6-dev libasound2-dev >/tmp/alsa-ultar/build.log 2>&1
+  gcc -O2 -fPIC -shared -Wall -Wextra -Werror -o /usr/lib/ultar/alsa/libasound_module_pcm_ultar.so \
+    /tmp/alsa-ultar/pcm_ultar.c -lasound >>/tmp/alsa-ultar/build.log 2>&1
+  apt-get purge -y -q --autoremove gcc libc6-dev libasound2-dev >>/tmp/alsa-ultar/build.log 2>&1
+' || { tail -20 "$TREE/tmp/alsa-ultar/build.log"; fail "the recording device (pcm_ultar) was not built"; }
+rm -rf "$TREE/tmp/alsa-ultar"
+[ -s "$TREE/usr/lib/ultar/alsa/libasound_module_pcm_ultar.so" ] || fail "no pcm_ultar in the area"
 printf 'version=%s\nsuite=%s\narch=%s\nbuilt=%s\ncomponents=%s\n' "$VERSION" "$SUITE" "$ARCH" \
   "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(echo $COMPONENTS)" >"$TREE/etc/ultar-runtime"
 : >"$TREE/etc/machine-id"

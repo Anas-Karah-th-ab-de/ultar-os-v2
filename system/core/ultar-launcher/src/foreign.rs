@@ -257,25 +257,6 @@ pub fn bridged(program: &Program, bridge: bool) -> Program {
     }
 }
 
-/// The sound program's name in the bridge directory.
-pub const SOUND_PROGRAM: &str = "ultar-sound";
-
-/// `program` behind the sound program's `mic --` (if `bridge`, the bridge directory, holds
-/// it): it makes the microphone's FIFO in the app's private `/tmp`, leaves its feeder behind
-/// and becomes `program`. The feeder records only while the app reads and the person allows
-/// this app (ultar-sound, ultar-audiod).
-pub fn with_microphone(program: &Program, bridge: Option<&std::path::Path>) -> Program {
-    if !bridge.is_some_and(|b| b.join(SOUND_PROGRAM).is_file()) {
-        return program.clone();
-    }
-    let mut args = vec!["mic".to_owned(), "--".to_owned(), program.exec.clone()];
-    args.extend(program.args.iter().cloned());
-    Program {
-        exec: format!("{BRIDGE_IN_CELL}/{SOUND_PROGRAM}"),
-        args,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -332,16 +313,6 @@ mod tests {
         assert_eq!(b.exec, "/.ultar/ultar-wayland");
         assert_eq!(b.args, vec!["--", "/usr/bin/mousepad", "--new"]);
         assert_eq!(bridged(&m.ui, false), m.ui);
-        assert_eq!(with_microphone(&b, None), b);
-        let dir = std::env::temp_dir().join(format!("launcher-mic-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        assert_eq!(with_microphone(&b, Some(&dir)), b, "no sound program there");
-        std::fs::write(dir.join(SOUND_PROGRAM), b"").unwrap();
-        let w = with_microphone(&b, Some(&dir));
-        let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(w.exec, "/.ultar/ultar-sound");
-        assert_eq!(w.args[..3], ["mic", "--", "/.ultar/ultar-wayland"]);
-        assert_eq!(w.args[3..], b.args[..]);
     }
 
     #[test]

@@ -15,5 +15,4 @@ name = "ultar-sound"
 path = "src/main.rs"
 
 [dependencies]
-rustix = { version = "1", default-features = false, features = ["std", "fs", "process"] }
 ultar-audio-stream = { path = "../../system/core/ultar-audio-stream" }

@@ -3,10 +3,11 @@
 # ALSA's default device as make-linux-runtime.sh writes it → ultar-sound → a stand-in for the sound
 # server. One second of 44.1 kHz mono must arrive as one second of 48 kHz stereo; and what the sound
 # server records must reach a program that records one second of 16 kHz mono (the microphone:
-# ALSA → FIFO /tmp/.ultar-mic ← ultar-sound feed ← sound server).
+# the area's device pcm_ultar, built here with gcc and libasound2-dev). A refused app hears silence
+# at the speed of a microphone, and the recording as soon as the sound server allows it.
 #   sound-alsa-check.sh ULTAR_SOUND_BINARY        (root: it makes /.ultar and /.ultar-sound for the run)
-# Verdict lines: "SOUND-ALSA: OK" and "SOUND-ALSA-MIC: OK"; without aplay (alsa-utils):
-# "SOUND-ALSA: SKIPPED".
+# Verdict lines: "SOUND-ALSA: OK" and "SOUND-ALSA-MIC: OK" (without gcc or the ALSA headers:
+# "SOUND-ALSA-MIC: SKIPPED"); without aplay (alsa-utils): "SOUND-ALSA: SKIPPED".
 set -eu
 BIN=${1:?path of ultar-sound}
 fail() { echo "SOUND-ALSA: FEHLER – $*" >&2; exit 1; }
@@ -14,11 +15,8 @@ fail() { echo "SOUND-ALSA: FEHLER – $*" >&2; exit 1; }
 [ -x "$BIN" ] || fail "no program at $BIN"
 command -v aplay >/dev/null 2>&1 || { echo "SOUND-ALSA: SKIPPED (no aplay)"; exit 0; }
 [ ! -e /.ultar ] && [ ! -e /.ultar-sound ] || fail "/.ultar or /.ultar-sound exists already"
-[ ! -e /tmp/.ultar-mic ] || fail "/tmp/.ultar-mic exists already"
 W=$(mktemp -d)
-APP=
-trap 'kill "$SERVER" $APP 2>/dev/null || true; pkill -x ultar-sound 2>/dev/null || true
-  rm -rf "$W" /.ultar /.ultar-sound /tmp/.ultar-mic' EXIT
+trap 'kill "$SERVER" 2>/dev/null || true; rm -rf "$W" /.ultar /.ultar-sound' EXIT
 mkdir /.ultar /.ultar-sound
 cp "$BIN" /.ultar/ultar-sound
 # the device exactly as the Linux area has it
@@ -39,17 +37,21 @@ while True:
     n += len(d)
 rate = int.from_bytes(hello[8:12], "little")
 open(sys.argv[1], "w").write("%s %d %d %d %d %d\n" % (hello[:4].decode(), hello[4], hello[5], hello[6], rate, n))
-# the microphone: a recording stream gets the same sample again and again until it is closed
-c, _ = s.accept()
-hello = b""
-while len(hello) < 16: hello += c.recv(16 - len(hello))
-c.sendall(b"UASR" + bytes([0, 0, 0, 0]))
-rate = int.from_bytes(hello[8:12], "little")
-open(sys.argv[1] + "-mic", "w").write("%s %d %d %d %d\n" % (hello[:4].decode(), hello[4], hello[5], hello[6], rate))
+# the microphone: the first question is refused (the person has not allowed it), the second
+# gets the same sample again and again until the program closes
 import time
+log = open(sys.argv[1] + "-mic", "w")
+for status in (1, 0):
+    c, _ = s.accept()
+    hello = b""
+    while len(hello) < 16: hello += c.recv(16 - len(hello))
+    c.sendall(b"UASR" + bytes([status, 0, 0, 0]))
+    rate = int.from_bytes(hello[8:12], "little")
+    log.write("%s %d %d %d %d\n" % (hello[:4].decode(), hello[4], hello[5], hello[6], rate)); log.flush()
+    if status: c.close()
 try:
     while True:
-        c.sendall(b"\x11\x11" * 1920); time.sleep(0.02)
+        c.sendall(b"\x11\x11" * 960); time.sleep(0.01)
 except OSError:
     pass
 PY
@@ -68,31 +70,37 @@ echo "SOUND-ALSA: hello $magic class $class direction $direction channels $chann
 # one second of 48 kHz stereo is 192000 bytes; ALSA fills its last period with silence
 [ "$bytes" -ge 190000 ] && [ "$bytes" -le 240000 ] || fail "$bytes bytes are not one second"
 echo "SOUND-ALSA: OK"
-# the microphone: the FIFO and its feeder as the launcher starts them before an app
-/.ultar/ultar-sound mic -- sleep 600 &
-APP=$!
-i=0; while [ ! -p /tmp/.ultar-mic ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
-[ -p /tmp/.ultar-mic ] || fail "no FIFO"
-sleep 0.3
-[ "$(pgrep -x ultar-sound | wc -l)" = 1 ] || fail "no feeder beside the app"
-[ ! -e "$W/heard-mic" ] || fail "recorded before any program opened the device"
-ALSA_CONFIG_PATH="$W/asound.conf" timeout 20 arecord -q -D default -t raw -f S16_LE -r 16000 -c 1 -d 1 \
+# the microphone: the device as the area has it, built here
+if ! command -v gcc >/dev/null 2>&1 || [ ! -e /usr/include/alsa/pcm_external.h ]; then
+  echo "SOUND-ALSA-MIC: SKIPPED (no gcc or libasound2-dev)"; exit 0
+fi
+gcc -O2 -fPIC -shared -Wall -Wextra -Werror -o "$W/libasound_module_pcm_ultar.so" \
+  "$(dirname "$0")/alsa-ultar/pcm_ultar.c" -lasound || fail "pcm_ultar does not build"
+sed -i "s|/usr/lib/ultar/alsa/libasound_module_pcm_ultar.so|$W/libasound_module_pcm_ultar.so|" "$W/asound.conf"
+[ ! -s "$W/heard-mic" ] || fail "recorded before any program opened the device"
+START=$(date +%s%N)
+ALSA_CONFIG_PATH="$W/asound.conf" timeout 20 arecord -q -D default -t raw -f S16_LE -r 16000 -c 1 -d 3 \
   "$W/mic.raw" >"$W/arecord.log" 2>&1 || { cat "$W/arecord.log"; fail "arecord"; }
-read -r magic class direction channels rate <"$W/heard-mic" || fail "no recording stream was asked for"
-echo "SOUND-ALSA-MIC: hello $magic class $class direction $direction channels $channels rate $rate, $(wc -c <"$W/mic.raw") bytes"
+MS=$(( ($(date +%s%N) - START) / 1000000 ))
+[ "$(wc -l <"$W/heard-mic")" = 2 ] || fail "the sound server was not asked twice ($(cat "$W/heard-mic"))"
+read -r magic class direction channels rate <"$W/heard-mic"
+echo "SOUND-ALSA-MIC: hello $magic class $class direction $direction channels $channels rate $rate, $(wc -c <"$W/mic.raw") bytes in $MS ms"
 # class 0: media; direction 2: record
 [ "$magic $class $direction $channels $rate" = "UAS1 0 2 2 48000" ] || fail "wrong hello of the recording"
+# three seconds take three seconds: the device has the speed of a microphone
+[ "$MS" -ge 2800 ] && [ "$MS" -le 4500 ] || fail "three seconds were recorded in $MS ms"
 python3 -I -c '
-import sys
+import sys, collections
 d = open(sys.argv[1], "rb").read()
 n = len(d) // 2
-same = sum(1 for i in range(n) if d[2*i:2*i+2] == b"\x11\x11")
-import collections
-most = collections.Counter(d[2*i:2*i+2].hex() for i in range(n)).most_common(4)
-print("SOUND-ALSA-MIC: %d samples, %d as recorded (most: %s)" % (n, same, most))
-sys.exit(0 if n >= 15000 and same * 10 >= n * 8 else 1)
-' "$W/mic.raw" || fail "the program did not hear what was recorded"
-# the feeder ends with its app
-kill "$APP"; sleep 1
-[ "$(pgrep -x ultar-sound | wc -l)" = 0 ] || fail "the feeder outlived its app"
+v = [d[2*i:2*i+2] for i in range(n)]
+most = collections.Counter(x.hex() for x in v).most_common(3)
+first = next((i for i, x in enumerate(v) if x == b"\x11\x11"), n)
+silent = sum(1 for x in v[:first] if x == b"\x00\x00")
+heard = sum(1 for x in v[first:] if x == b"\x11\x11")
+print("SOUND-ALSA-MIC: %d samples: %d of silence (refused), then %d of %d as recorded (most: %s)" % (n, silent, heard, n - first, most))
+# about one second of silence (asked again after a second), then only the recording
+ok = n >= 47000 and 12000 <= first <= 22000 and silent >= first - 400 and heard >= (n - first) - 400
+sys.exit(0 if ok else 1)
+' "$W/mic.raw" || fail "the program did not hear silence first and then what was recorded"
 echo "SOUND-ALSA-MIC: OK"
