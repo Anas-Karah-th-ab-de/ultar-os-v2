@@ -34,6 +34,18 @@ fn set_text(admin: &Client, key: &str, value: &str) -> Result<SettingValue, Stri
     Ok(value)
 }
 
+fn set_flag(admin: &Client, key: &str, on: bool) -> Result<SettingValue, String> {
+    let value = SettingValue::Flag(on);
+    let call = Set {
+        key: key.into(),
+        value: value.clone(),
+    };
+    admin
+        .call(&call, WAIT)
+        .map_err(|e| format!("set {key}: {e}"))?;
+    Ok(value)
+}
+
 fn account(name: &str, admin: bool) -> UserInfo {
     UserInfo {
         name: name.into(),
@@ -121,8 +133,13 @@ fn parental_window(
     sessiond: &Follower,
     prefs: &mut LockPrefs,
 ) -> Result<(), String> {
+    // Only an administrator changes the parental window: the Settings app (never
+    // `settings.admin`, see the bus policy) shows the switch but cannot use it.
     let mut app = users_page(bus, run)?;
-    let on = change((&mut app, admin), ("users", "users.parental"), None)?;
+    if change((&mut app, admin), ("users", "users.parental"), None).is_ok() {
+        return Err("the Settings app switched users.parental without administrator rights".into());
+    }
+    let on = set_flag(admin, "users.parental", true)?;
     follow_lock(lock, prefs, "users.parental", &on)?;
     sessiond.told("users.parental", &on)?;
     let mut parental = Parental::default();
@@ -156,7 +173,7 @@ fn parental_window(
     if s.submit(Secret::new("pw".into()), 0, 12 * 60).is_none() {
         return Err("the lock screen restricted an administrator".into());
     }
-    let off = change((&mut app, admin), ("users", "users.parental"), None)?;
+    let off = set_flag(admin, "users.parental", false)?;
     follow_lock(lock, prefs, "users.parental", &off)?;
     sessiond.told("users.parental", &off)?;
     // The schema defaults again for whoever runs after this.
@@ -297,11 +314,36 @@ fn emergency_defaults(
     Ok(())
 }
 
+/// The run starts no account service: a stand-in answers `account.users_list` (no users
+/// yet, the credential store there), so the Users page shows its list and its add button
+/// instead of "unavailable".
+fn account_stand_in(run: &Run) -> Result<Client, String> {
+    use ultar_bus::messages::account_local::{LocalUsers, UsersReply};
+    let client = run.client_at("accountd")?;
+    let endpoint = client
+        .register("account")
+        .map_err(|e| format!("account stand-in: {e}"))?;
+    std::thread::spawn(move || {
+        while let Ok(request) = endpoint.recv() {
+            let users = LocalUsers {
+                users: Vec::new(),
+                credentials_available: true,
+            };
+            let _ = match request.method() {
+                "users_list" => request.reply(&UsersReply { outcome: Ok(users) }),
+                _ => request.fail(ultar_bus::ErrorCode::UnknownMethod),
+            };
+        }
+    });
+    Ok(client)
+}
+
 /// Everything above, with the followers of the four services.
 pub fn users_emergency(bus: &Client, admin: &Client, run: &Run) -> Result<(), String> {
     let lock = Follower::connect(run, "the lock screen", "lock")?;
     let accountd = Follower::connect(run, "the account service", "accountd")?;
     let sessiond = Follower::connect(run, "the session service", "sessiond")?;
+    let _accounts = account_stand_in(run)?;
     let mut prefs = LockPrefs::default();
     user_list(bus, admin, run, &lock, &mut prefs)?;
     parental_window(bus, admin, run, &lock, &sessiond, &mut prefs)?;
