@@ -22,6 +22,7 @@ use ultar_sys::cell::{self as sys_cell, BindMode, Namespaces};
 
 // ART of the component "Android apps" (check android-art)
 mod art;
+mod sound;
 mod wine;
 
 /// The raw checks, each in a child (`--check NAME`): name and what it needs.
@@ -446,6 +447,18 @@ fn package_checks(helper: &Path, area: &Path, deb: &str, report: &mut Report) {
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let area = PathBuf::from(arg(&words, "--area").unwrap_or_else(|| "/data/foreign/linux".into()));
+    if let (Some("area-sound"), Some(program)) = (
+        arg(&words, "--check").as_deref(),
+        arg(&words, "--sound-bin"),
+    ) {
+        std::process::exit(match sound::check(&area, Path::new(&program)) {
+            Ok(()) => 0,
+            Err(detail) => {
+                eprintln!("{detail}");
+                1
+            }
+        });
+    }
     if let Some(name) = arg(&words, "--check") {
         std::process::exit(match art::or_raw(&name, &area, arg(&words, "--dex"), raw) {
             Ok(()) => 0,
@@ -464,6 +477,10 @@ fn main() {
     // the Android runtime (stage P5), when the area has it
     if let Some(dex) = arg(&words, "--dex") {
         report.line("android-art", art::apart(&me, &area, &dex));
+    }
+    // sound and microphone of the area, when it has the tools and the script gave the program
+    if let Some(program) = arg(&words, "--sound-bin").filter(|_| sound::possible(&area)) {
+        report.line("area-sound", sound::apart(&me, &area, &program));
     }
     cell_checks(&helper, &area, &mut report);
     if let Some(deb) = arg(&words, "--deb") {

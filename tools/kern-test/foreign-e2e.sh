@@ -15,6 +15,8 @@
 # MSI) that foreigntest installs and starts with Wine.
 # With the component "Android apps" (AREA = out dir of tools/foreign/make-android-runtime.sh, with its
 # hello.dex; DEB= e.g. the Linux area's mousepad.deb) foreigntest also lets ART run hello.dex (check android-art).
+# SOUND_BIN=<static ultar-sound> and an area with aplay/arecord (TEST_EXTRA=alsa-utils): the check area-sound –
+# the area's ALSA devices play and record through a socket on the kernel (foreigntest is the sound server).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 AREA="${AREA:-out/foreign-linux}"
@@ -44,6 +46,11 @@ cp -a "$AREA/linux" "$WORK/data/foreign/linux"
 if [ -n "${WIN_MSI:-}" ]; then mkdir -p "$WORK/data/foreign/linux/opt/ultar-test"; cp "$WIN_MSI" "$WORK/data/foreign/linux/opt/ultar-test/program.msi"; fi
 DEB_ARG=""
 if [ -n "$DEB" ]; then cp "$DEB" "$WORK/data/foreign/mousepad.deb"; DEB_ARG="--deb /data/foreign/mousepad.deb"; fi
+SOUNDARG=""
+if [ -n "${SOUND_BIN:-}" ]; then
+  cp "$SOUND_BIN" "$WORK/ultar-sound"; strip "$WORK/ultar-sound" 2>/dev/null || true
+  mcopy -o -i "$WORK/esp.img" "$WORK/ultar-sound" ::/bin/; SOUNDARG="--sound-bin /bin/ultar-sound"
+fi
 DEXARG=""
 if [ -f "$AREA/hello.dex" ]; then cp "$AREA/hello.dex" "$WORK/data/foreign/hello.dex"; DEXARG="--dex /data/foreign/hello.dex"; fi
 size=$(( $(du -sm "$WORK/data" | cut -f1) * 3 / 2 + 128 ))
@@ -54,7 +61,7 @@ rm -f "$WORK/data.ext4"
 LOG="${LOG:-$WORK/foreign-e2e.log}"
 QARGS="-drive file=$WORK/disk.img,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" \
   SMP="${SMP:-2}" MEM="${MEM:-2048}" WAIT="${WAIT:-1500}" timeout 2400 python3 tools/kern-test/qtest.py "$WORK/esp.img" \
-  ${FOREIGN_PRE:+"$FOREIGN_PRE"} "/bin/foreigntest --helper /bin/ultar-foreign --area /data/foreign/linux $DEB_ARG $DEXARG" \
+  ${FOREIGN_PRE:+"$FOREIGN_PRE"} "/bin/foreigntest --helper /bin/ultar-foreign --area /data/foreign/linux $DEB_ARG $DEXARG $SOUNDARG" \
   > "$LOG" 2>&1 || true
 grep -aE "^FOREIGN" "$LOG" | tr -d '\r' || true
 tr -d '\r' <"$LOG" | awk '/FOREIGN-WINDOWS: start/{on=1} /FOREIGN-WINDOWS: end/{on=0}
