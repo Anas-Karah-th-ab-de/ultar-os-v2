@@ -4,7 +4,10 @@
 //! * [`frame`]: a decoded picture and how it is fitted into the window.
 //! * [`scan`]: the document scanner - find the sheet ([`scan::detect`]), straighten it
 //!   ([`scan::warp`]), clean it ([`scan::enhance`]).
+//! * [`corners`]: the sheet's corners moved by hand.
 //! * [`pdf`]: the scanned pages as one PDF file.
+//! * [`video`]: recording (the camera's pictures in an AVI file).
+//! * [`code`]: QR codes.
 //! * [`store`]: where photos and scans are saved and how they are named.
 //! * [`app`]: the window.
 
@@ -12,9 +15,13 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
 pub mod app;
+mod app_work;
+pub mod code;
+pub mod corners;
 pub mod frame;
 pub mod i18n;
 pub mod pdf;
 pub mod scan;
 pub mod source;
 pub mod store;
+pub mod video;

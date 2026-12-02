@@ -5,7 +5,8 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::rc::Rc;
-use ultar_camera::app::{CameraApp, Mode, Notice, Opener};
+use std::time::{Duration, Instant};
+use ultar_camera::app::{CameraApp, Mode, Notice, Opener, Wish};
 use ultar_camera::frame::Frame;
 use ultar_camera::source::{Fault, Source};
 use ultar_camera::store::Places;
@@ -46,6 +47,7 @@ fn root(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("media-pictures")).unwrap();
     std::fs::create_dir_all(dir.join("documents")).unwrap();
+    std::fs::create_dir_all(dir.join("media-videos")).unwrap();
     dir
 }
 
@@ -69,7 +71,7 @@ fn find(app: &mut CameraApp, key: &str) -> Option<NodeId> {
 
 fn act(app: &mut CameraApp, key: &str, kind: ActionKind) {
     let node = find(app, key).unwrap_or_else(|| panic!("no {key}"));
-    app.actions(vec![Action { node, kind }], 1_796_133_789)
+    app.actions(vec![Action { node, kind }], 1_796_133_789, Instant::now())
         .unwrap();
 }
 
@@ -86,12 +88,12 @@ fn a_photo_is_the_cameras_own_picture_in_the_pictures_folder() {
     );
     let jpeg = sheet_jpeg();
     feed.0.borrow_mut().push_back(jpeg.clone());
-    app.poll().unwrap();
+    app.poll(Instant::now()).unwrap();
     let space = Event::Key {
         key: Key::Space,
         modifiers: Modifiers::default(),
     };
-    app.key(space, 1_796_133_789).unwrap();
+    app.key(space, 1_796_133_789, Instant::now()).unwrap();
     let name = "Foto_2026-12-01_14-03-09.jpg";
     assert_eq!(app.notice(), &Notice::Saved(name.into()));
     let saved = std::fs::read(dir.join("media-pictures/Kamera").join(name)).unwrap();
@@ -109,14 +111,14 @@ fn pages_are_found_straightened_and_saved_as_one_pdf() {
     let dir = root("scan");
     let feed = Feed::default();
     let mut app = app(Ok(feed.clone()), Places::in_areas(&dir));
-    act(&mut app, "camera.mode", ActionKind::Selected(1));
+    act(&mut app, "camera.mode", ActionKind::Selected(2));
     assert_eq!(app.mode(), Mode::Document);
     assert!(
         find(&mut app, "camera.finish").is_none(),
         "nothing to save yet"
     );
     feed.0.borrow_mut().push_back(sheet_jpeg());
-    app.poll().unwrap();
+    app.poll(Instant::now()).unwrap();
     let quad = app.sheet().expect("the sheet is found");
     assert!((quad.0[0].0 - 110.0).abs() < 12.0 && (quad.0[2].1 - 410.0).abs() < 12.0);
     act(&mut app, "camera.tone", ActionKind::Selected(2));
@@ -140,16 +142,13 @@ fn pages_are_found_straightened_and_saved_as_one_pdf() {
 #[test]
 fn pages_can_be_discarded_and_a_missing_folder_is_said() {
     let feed = Feed::default();
-    let none = Places {
-        photos: None,
-        scans: None,
-    };
+    let none = Places::default();
     let mut app = app(Ok(feed.clone()), none);
     feed.0.borrow_mut().push_back(sheet_jpeg());
-    app.poll().unwrap();
+    app.poll(Instant::now()).unwrap();
     act(&mut app, "camera.shoot", ActionKind::Activated);
     assert_eq!(app.notice(), &Notice::NoPlace);
-    act(&mut app, "camera.mode", ActionKind::Selected(1));
+    act(&mut app, "camera.mode", ActionKind::Selected(2));
     act(&mut app, "camera.scan", ActionKind::Activated);
     act(&mut app, "camera.finish", ActionKind::Activated);
     assert_eq!(app.notice(), &Notice::NoPlace);
@@ -166,10 +165,7 @@ fn without_a_camera_the_window_says_why_and_tries_again() {
         (Fault::Denied, "camera.denied.title"),
         (Fault::Broken, "camera.broken.title"),
     ] {
-        let none = Places {
-            photos: None,
-            scans: None,
-        };
+        let none = Places::default();
         let mut app = app(Err(fault), none);
         assert_eq!(app.fault(), Some(fault));
         let shown = app.ui.a11y_tree();
@@ -181,4 +177,144 @@ fn without_a_camera_the_window_says_why_and_tries_again() {
         act(&mut app, "camera.retry", ActionKind::Activated);
         assert_eq!(app.fault(), Some(fault), "still none");
     }
+}
+
+#[test]
+fn a_recording_holds_every_picture_and_ends_with_stop_or_a_tab_change() {
+    let dir = root("video");
+    let feed = Feed::default();
+    let mut app = app(Ok(feed.clone()), Places::in_areas(&dir));
+    act(&mut app, "camera.mode", ActionKind::Selected(1));
+    assert_eq!(app.mode(), Mode::Video);
+    let start = Instant::now();
+    feed.0.borrow_mut().push_back(sheet_jpeg());
+    app.poll(start).unwrap();
+    app.shoot(1_796_133_789, start).unwrap();
+    assert!(app.recording());
+    assert!(find(&mut app, "camera.stop").is_some());
+    for _ in 0..3 {
+        feed.0.borrow_mut().push_back(sheet_jpeg());
+    }
+    app.poll(start + Duration::from_secs(2)).unwrap();
+    assert_eq!(app.notice(), &Notice::Recording(2));
+    // changing the tab ends the recording
+    let node = find(&mut app, "camera.mode").unwrap();
+    let kind = ActionKind::Selected(0);
+    let later = start + Duration::from_secs(3);
+    app.actions(vec![Action { node, kind }], 0, later).unwrap();
+    assert!(!app.recording());
+    let file = dir.join("media-videos/Kamera/Video_2026-12-01_14-03-09.avi");
+    let avi = std::fs::read(&file).unwrap();
+    assert_eq!(&avi[..4], b"RIFF");
+    assert_eq!(
+        u32::from_le_bytes([avi[48], avi[49], avi[50], avi[51]]),
+        3,
+        "pictures"
+    );
+    assert_eq!(
+        u32::from_le_bytes([avi[32], avi[33], avi[34], avi[35]]),
+        1_000_000
+    );
+    assert_eq!(
+        std::fs::read_dir(file.parent().unwrap()).unwrap().count(),
+        1
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_corner_of_the_outline_is_dragged_and_the_search_leaves_it_alone() {
+    use ultar_ui::event::PointerButton;
+    use ultar_ui::Point;
+    let feed = Feed::default();
+    let mut app = app(Ok(feed.clone()), Places::default());
+    act(&mut app, "camera.mode", ActionKind::Selected(2));
+    feed.0.borrow_mut().push_back(sheet_jpeg());
+    app.poll(Instant::now()).unwrap();
+    let found = app.sheet().unwrap();
+    // where the first corner is in the window
+    app.ui.layout();
+    let area = find(&mut app, "camera.picture").unwrap();
+    let rect = app.ui.rect(area).unwrap();
+    let fit = ultar_camera::frame::fit((640, 480), (rect.w as u32, rect.h as u32));
+    let to_window = |p: (f32, f32)| {
+        Point::new(
+            rect.x + fit.x as f32 + p.0 * fit.w as f32 / 640.0,
+            rect.y + fit.y as f32 + p.1 * fit.h as f32 / 480.0,
+        )
+    };
+    assert!(find(&mut app, "camera.auto").is_none());
+    app.pointer(Event::PointerDown {
+        pos: to_window(found.0[0]),
+        button: PointerButton::Primary,
+    })
+    .unwrap();
+    app.pointer(Event::PointerMove {
+        pos: to_window((60.0, 40.0)),
+    })
+    .unwrap();
+    app.pointer(Event::PointerUp {
+        pos: to_window((60.0, 40.0)),
+        button: PointerButton::Primary,
+    })
+    .unwrap();
+    let moved = app.sheet().unwrap();
+    assert!((moved.0[0].0 - 60.0).abs() < 3.0 && (moved.0[0].1 - 40.0).abs() < 3.0);
+    assert_eq!(moved.0[2], found.0[2], "the other corners stay");
+    // new pictures do not put the outline back
+    for _ in 0..5 {
+        feed.0.borrow_mut().push_back(sheet_jpeg());
+        app.poll(Instant::now()).unwrap();
+    }
+    assert_eq!(app.sheet(), Some(moved));
+    act(&mut app, "camera.auto", ActionKind::Activated);
+    feed.0.borrow_mut().push_back(sheet_jpeg());
+    app.poll(Instant::now()).unwrap();
+    assert!(app.sheet().is_some());
+}
+
+/// A camera picture of a QR code saying `text`, with a quiet border, 6 pixels per module.
+fn code_jpeg(text: &str) -> Vec<u8> {
+    let code = qrcode::QrCode::new(text.as_bytes()).unwrap();
+    let n = code.width();
+    let dark = code.to_colors();
+    let (scale, border) = (6usize, 40usize);
+    let side = n * scale + 2 * border;
+    let mut rgb = vec![235u8; side * side * 3];
+    for y in 0..n * scale {
+        for x in 0..n * scale {
+            if dark[(y / scale) * n + x / scale] == qrcode::Color::Dark {
+                let i = ((y + border) * side + x + border) * 3;
+                rgb[i..i + 3].copy_from_slice(&[20, 20, 20]);
+            }
+        }
+    }
+    let frame = Frame::new(side as u32, side as u32, rgb).unwrap();
+    frame.to_jpeg(92, false).unwrap()
+}
+
+#[test]
+fn a_code_is_read_shown_and_copied() {
+    let feed = Feed::default();
+    let mut app = app(Ok(feed.clone()), Places::default());
+    act(&mut app, "camera.mode", ActionKind::Selected(3));
+    assert_eq!(app.mode(), Mode::Code);
+    assert!(find(&mut app, "camera.copy").is_none(), "nothing read yet");
+    let text = "https://ultar.code-craft.tech/hilfe?x=1";
+    feed.0.borrow_mut().push_back(code_jpeg(text));
+    app.poll(Instant::now()).unwrap();
+    let code = app.code().expect("the code is read").clone();
+    assert_eq!(code.text, text);
+    assert_eq!(code.link(), Some(text));
+    assert!(
+        code.corners[0].0 < code.corners[1].0,
+        "corners in the picture"
+    );
+    // a picture without a code keeps the last one on show
+    feed.0.borrow_mut().push_back(sheet_jpeg());
+    app.poll(Instant::now()).unwrap();
+    assert!(app.code().is_some());
+    act(&mut app, "camera.copy", ActionKind::Activated);
+    assert_eq!(app.take_wish(), Some(Wish::Copy(text.into())));
+    assert_eq!(app.notice(), &Notice::Copied);
 }

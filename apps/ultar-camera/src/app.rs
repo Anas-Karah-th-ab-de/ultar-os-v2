@@ -2,30 +2,32 @@
 //!
 //! * Photo: "Take photo" (also Space and Enter) stores the camera's own JPEG - nothing is
 //!   encoded twice.
-//! * Document: the sheet found in the picture is outlined; "Scan page" straightens and cleans
-//!   it and adds it to the document, "Save as PDF" writes all pages into one file.
+//! * Video: "Start recording" writes the camera's pictures into a video file until "Stop".
+//! * Document: the sheet found in the picture is outlined, its corners can be dragged; "Scan
+//!   page" straightens and cleans it and adds it to the document, "Save as PDF" writes all
+//!   pages into one file.
+//! * Code: a QR code held into the picture is read; its text can be copied.
 //! * Without a picture the window says why (no camera, in use, not allowed) and offers to try
 //!   again.
 
+use crate::code::Code;
 use crate::frame::{self, Frame};
-use crate::pdf::{self, Page};
-use crate::scan::{self, Quad, Tone};
+use crate::pdf::Page;
+use crate::scan::{Quad, Tone};
 use crate::source::{Fault, Source};
-use crate::store::{self, Places};
+use crate::store::Places;
+use crate::video::Recorder;
 use ultar_ui::canvas::Canvas;
-use ultar_ui::event::{Action, ActionKind, Event, Key};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, EmptyState, Label, PixelArea, Select, Tabs, Text};
 
-/// Quality of the JPEG of a scanned page.
-const PAGE_QUALITY: u8 = 85;
 /// Most pages of one document.
 pub const MAX_PAGES: usize = 50;
-/// The sheet is searched in every n-th picture.
-const SEARCH_EVERY: u64 = 4;
+/// Side of a corner's handle in pixels of the window.
+const HANDLE: f32 = 6.0;
 
 /// What the camera is used for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -33,8 +35,24 @@ pub enum Mode {
     /// Photos.
     #[default]
     Photo,
+    /// Recording videos.
+    Video,
     /// Scanning documents.
     Document,
+    /// Reading QR codes.
+    Code,
+}
+
+impl Mode {
+    /// The modes in the order of the tabs.
+    pub const ALL: [Mode; 4] = [Mode::Photo, Mode::Video, Mode::Document, Mode::Code];
+}
+
+/// What the window asks of its host.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Wish {
+    /// Put this text on the clipboard.
+    Copy(String),
 }
 
 /// What the line beside the buttons says.
@@ -53,45 +71,68 @@ pub enum Notice {
     NoPlace,
     /// The document is full.
     Full,
+    /// A recording runs since so many seconds.
+    Recording(u64),
+    /// The code's text is on the clipboard.
+    Copied,
 }
 
 /// Opens the camera (again).
 pub type Opener = Box<dyn FnMut() -> Result<Box<dyn Source>, Fault>>;
 
 #[derive(Default)]
-struct Nodes {
-    mode: Option<NodeId>,
-    tone: Option<NodeId>,
-    picture: Option<NodeId>,
-    shoot: Option<NodeId>,
-    finish: Option<NodeId>,
-    discard: Option<NodeId>,
-    retry: Option<NodeId>,
+pub(crate) struct Nodes {
+    pub(crate) mode: Option<NodeId>,
+    pub(crate) tone: Option<NodeId>,
+    pub(crate) picture: Option<NodeId>,
+    pub(crate) shoot: Option<NodeId>,
+    pub(crate) finish: Option<NodeId>,
+    pub(crate) discard: Option<NodeId>,
+    pub(crate) retry: Option<NodeId>,
+    pub(crate) auto: Option<NodeId>,
+    pub(crate) copy: Option<NodeId>,
+    pub(crate) note: Option<NodeId>,
+}
+
+/// A recording that runs.
+pub(crate) struct Recording {
+    pub(crate) recorder: Recorder<std::fs::File>,
+    pub(crate) part: std::path::PathBuf,
+    pub(crate) path: std::path::PathBuf,
+    pub(crate) since: std::time::Instant,
 }
 
 /// The newest picture of the camera.
 #[derive(Default)]
-struct Live {
-    frame: Option<Frame>,
-    jpeg: Vec<u8>,
-    quad: Option<Quad>,
-    seen: u64,
+pub(crate) struct Live {
+    pub(crate) frame: Option<Frame>,
+    pub(crate) jpeg: Vec<u8>,
+    pub(crate) quad: Option<Quad>,
+    pub(crate) seen: u64,
+    /// The outline was moved by hand: the search leaves it alone.
+    pub(crate) manual: bool,
+    /// The corner held by the pointer.
+    pub(crate) grab: Option<usize>,
+    /// The code read last.
+    pub(crate) code: Option<Code>,
 }
 
 /// The camera window.
 pub struct CameraApp {
     /// The widget tree (the window draws it).
     pub ui: Ui,
-    opener: Opener,
-    source: Option<Box<dyn Source>>,
-    fault: Option<Fault>,
-    places: Places,
-    mode: Mode,
-    tone: Tone,
-    live: Live,
-    pages: Vec<Page>,
-    notice: Notice,
-    nodes: Nodes,
+    pub(crate) opener: Opener,
+    pub(crate) source: Option<Box<dyn Source>>,
+    pub(crate) fault: Option<Fault>,
+    pub(crate) places: Places,
+    pub(crate) mode: Mode,
+    pub(crate) tone: Tone,
+    pub(crate) live: Live,
+    pub(crate) pages: Vec<Page>,
+    pub(crate) notice: Notice,
+    pub(crate) nodes: Nodes,
+    pub(crate) rec: Option<Recording>,
+    pub(crate) wish: Option<Wish>,
 }
 
 /// A bar of controls above or below the picture.
@@ -112,6 +153,15 @@ fn fault_text(fault: Fault) -> (&'static str, &'static str) {
         Fault::Busy => ("camera.busy.title", "camera.busy.message"),
         Fault::Denied => ("camera.denied.title", "camera.denied.message"),
         Fault::Broken => ("camera.broken.title", "camera.broken.message"),
+    }
+}
+
+fn mode_key(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Photo => "camera.mode.photo",
+        Mode::Video => "camera.mode.video",
+        Mode::Document => "camera.mode.document",
+        Mode::Code => "camera.mode.code",
     }
 }
 
@@ -142,6 +192,8 @@ impl CameraApp {
             pages: Vec::new(),
             notice: Notice::Ready,
             nodes: Nodes::default(),
+            rec: None,
+            wish: None,
         };
         app.rebuild()?;
         Ok(app)
@@ -167,15 +219,40 @@ impl CameraApp {
         &self.pages
     }
 
-    /// The sheet found in the newest picture.
+    /// The sheet's outline in the newest picture (found, or set by hand).
     pub fn sheet(&self) -> Option<Quad> {
         self.live.quad
     }
 
-    fn notice_label(&self) -> Label {
+    /// The code read last.
+    pub fn code(&self) -> Option<&Code> {
+        self.live.code.as_ref()
+    }
+
+    /// Whether a recording runs.
+    pub fn recording(&self) -> bool {
+        self.rec.is_some()
+    }
+
+    /// What the window asks of its host since the last call.
+    pub fn take_wish(&mut self) -> Option<Wish> {
+        self.wish.take()
+    }
+
+    pub(crate) fn notice_label(&self) -> Label {
         match &self.notice {
-            Notice::Ready if self.mode == Mode::Document => Label::key("camera.hint.document"),
-            Notice::Ready => Label::key("camera.hint.photo"),
+            Notice::Ready => match (self.mode, &self.live.code) {
+                (Mode::Photo, _) => Label::key("camera.hint.photo"),
+                (Mode::Video, _) => Label::key("camera.hint.video"),
+                (Mode::Document, _) => Label::key("camera.hint.document"),
+                (Mode::Code, Some(code)) => Label::data(&code.text),
+                (Mode::Code, None) => Label::key("camera.hint.code"),
+            },
+            Notice::Recording(secs) => {
+                let time = format!("{:02}:{:02}", secs / 60, secs % 60);
+                Label::key_with("camera.recording", &[("time", &time)])
+            }
+            Notice::Copied => Label::key("camera.copied"),
             Notice::Saved(name) => Label::key_with("camera.saved", &[("name", name)]),
             Notice::Page(n) => Label::key_count("camera.pages", "count", *n as i64),
             Notice::Failed => Label::key("camera.failed"),
@@ -186,12 +263,9 @@ impl CameraApp {
 
     fn build_top(&mut self) -> Result<(), UiError> {
         let row = bar(&mut self.ui)?;
-        let tabs = vec![
-            Label::key("camera.mode.photo"),
-            Label::key("camera.mode.document"),
-        ];
+        let tabs = Mode::ALL.iter().map(|m| Label::key(mode_key(*m))).collect();
         let mut tabs = Tabs::new(Label::key("camera.mode"), tabs).pills();
-        tabs.selected = usize::from(self.mode == Mode::Document);
+        tabs.selected = Mode::ALL.iter().position(|m| *m == self.mode).unwrap_or(0);
         self.nodes.mode = Some(self.ui.add_sized(row, tabs, Sizing::grow(1))?);
         if self.mode == Mode::Document {
             let tones = Tone::ALL.iter().map(|t| Label::key(tone_key(*t))).collect();
@@ -208,11 +282,15 @@ impl CameraApp {
     fn build_bottom(&mut self) -> Result<(), UiError> {
         let row = bar(&mut self.ui)?;
         let note = Text::new(self.notice_label());
-        self.ui.add_sized(row, note, Sizing::grow(1))?;
+        self.nodes.note = Some(self.ui.add_sized(row, note, Sizing::grow(1))?);
         if self.fault.is_some() {
             let retry = Button::new(Label::key("camera.retry")).variant(ButtonVariant::Primary);
             self.nodes.retry = Some(self.ui.add(row, retry)?);
             return Ok(());
+        }
+        if self.mode == Mode::Document && self.live.manual {
+            let auto = Button::new(Label::key("camera.auto"));
+            self.nodes.auto = Some(self.ui.add(row, auto)?);
         }
         if self.mode == Mode::Document && !self.pages.is_empty() {
             let discard = Button::new(Label::key("camera.discard"));
@@ -220,9 +298,19 @@ impl CameraApp {
             let finish = Button::new(Label::key("camera.finish"));
             self.nodes.finish = Some(self.ui.add(row, finish)?);
         }
-        let shoot = match self.mode {
-            Mode::Photo => "camera.shoot",
-            Mode::Document => "camera.scan",
+        let shoot = match (self.mode, self.rec.is_some()) {
+            (Mode::Photo, _) => "camera.shoot",
+            (Mode::Video, false) => "camera.record",
+            (Mode::Video, true) => "camera.stop",
+            (Mode::Document, _) => "camera.scan",
+            (Mode::Code, _) => {
+                if self.live.code.is_some() {
+                    let copy =
+                        Button::new(Label::key("camera.copy")).variant(ButtonVariant::Primary);
+                    self.nodes.copy = Some(self.ui.add(row, copy)?);
+                }
+                return Ok(());
+            }
         };
         let shoot = Button::new(Label::key(shoot)).variant(ButtonVariant::Primary);
         self.nodes.shoot = Some(self.ui.add(row, shoot)?);
@@ -253,17 +341,21 @@ impl CameraApp {
         self.redraw()
     }
 
-    /// The picture area in pixels.
-    fn area(&mut self) -> Option<(u32, u32)> {
+    /// The picture area: its place in the window and its size in pixels.
+    pub(crate) fn place(&mut self) -> Option<(f32, f32, u32, u32)> {
         self.ui.layout();
         let rect = self.ui.rect(self.nodes.picture?)?;
         let s = self.ui.env().scale;
         let (w, h) = ((rect.w * s).round(), (rect.h * s).round());
-        (w >= 1.0 && h >= 1.0).then_some((w as u32, h as u32))
+        (w >= 1.0 && h >= 1.0).then_some((rect.x, rect.y, w as u32, h as u32))
+    }
+
+    fn area(&mut self) -> Option<(u32, u32)> {
+        self.place().map(|(_, _, w, h)| (w, h))
     }
 
     /// Paints the newest picture (and the outline of the sheet) into the picture area.
-    fn redraw(&mut self) -> Result<(), UiError> {
+    pub(crate) fn redraw(&mut self) -> Result<(), UiError> {
         let (Some(node), Some(area)) = (self.nodes.picture, self.area()) else {
             return Ok(());
         };
@@ -273,8 +365,14 @@ impl CameraApp {
         let palette = self.ui.env().palette();
         let ground = palette.get(ColorRole::Ground);
         let mut data = frame::render(frame, area, [ground.r, ground.g, ground.b]);
-        if let (Mode::Document, Some(quad)) = (self.mode, self.live.quad) {
+        let outline = match self.mode {
+            Mode::Document => self.live.quad.map(|q| (q.0, true)),
+            Mode::Code => self.live.code.as_ref().map(|c| (c.corners, false)),
+            Mode::Photo | Mode::Video => None,
+        };
+        if let Some((corners, handles)) = outline {
             let accent = palette.get(ColorRole::Accent);
+            let accent = [accent.r, accent.g, accent.b];
             let fit = frame::fit((frame.w, frame.h), area);
             let place = |p: (f32, f32)| {
                 (
@@ -283,161 +381,18 @@ impl CameraApp {
                 )
             };
             for i in 0..4 {
-                let (a, b) = (place(quad.0[i]), place(quad.0[(i + 1) % 4]));
-                frame::line(&mut data, area, a, b, [accent.r, accent.g, accent.b]);
+                let (a, b) = (place(corners[i]), place(corners[(i + 1) % 4]));
+                frame::line(&mut data, area, a, b, accent);
+                if handles {
+                    // a small square marks the corner that can be dragged
+                    for d in [-HANDLE, 0.0, HANDLE] {
+                        let (from, to) = ((a.0 - HANDLE, a.1 + d), (a.0 + HANDLE, a.1 + d));
+                        frame::line(&mut data, area, from, to, accent);
+                    }
+                }
             }
         }
         let canvas = Canvas::from_bgrx(area.0, area.1, data).map_err(|_| UiError::InvalidSize)?;
         self.ui.set_picture(node, canvas)
-    }
-
-    /// Looks at the camera: the newest picture is shown, the sheet searched in it.
-    pub fn poll(&mut self) -> Result<(), UiError> {
-        let Some(source) = self.source.as_mut() else {
-            return Ok(());
-        };
-        let mut newest = None;
-        // pictures that queued up are skipped: only the newest is worth showing
-        for _ in 0..8 {
-            match source.take() {
-                Some(jpeg) => newest = Some(jpeg),
-                None => break,
-            }
-        }
-        let Some(jpeg) = newest else {
-            return Ok(());
-        };
-        let Some(frame) = Frame::from_jpeg(&jpeg) else {
-            return Ok(());
-        };
-        self.live.seen += 1;
-        if self.mode == Mode::Document && self.live.seen % SEARCH_EVERY == 1 {
-            self.live.quad = scan::detect(&frame);
-        }
-        self.live.frame = Some(frame);
-        self.live.jpeg = jpeg;
-        self.redraw()
-    }
-
-    fn say(&mut self, notice: Notice) -> Result<(), UiError> {
-        self.notice = notice;
-        self.rebuild()
-    }
-
-    /// Saves and names the outcome for the notice line.
-    fn keep(dir: Option<&std::path::Path>, stem: &str, ext: &str, data: &[u8]) -> Notice {
-        let Some(dir) = dir else {
-            return Notice::NoPlace;
-        };
-        match store::save(dir, stem, ext, data) {
-            Ok(path) => {
-                let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
-                Notice::Saved(name.unwrap_or_default())
-            }
-            Err(_) => Notice::Failed,
-        }
-    }
-
-    /// The main button: a photo, or one more page of the document. `now`: seconds since 1970.
-    pub fn shoot(&mut self, now: u64) -> Result<(), UiError> {
-        let Some(frame) = self.live.frame.as_ref() else {
-            return Ok(());
-        };
-        let notice = match self.mode {
-            Mode::Photo => {
-                let stem = format!("Foto_{}", store::stamp(now));
-                Self::keep(self.places.photos.as_deref(), &stem, "jpg", &self.live.jpeg)
-            }
-            Mode::Document if self.pages.len() >= MAX_PAGES => Notice::Full,
-            Mode::Document => {
-                let page = scan::page(frame, self.live.quad, self.tone);
-                let gray = self.tone != Tone::Color;
-                match page.to_jpeg(PAGE_QUALITY, gray) {
-                    Some(jpeg) => {
-                        self.pages.push(Page {
-                            w: page.w,
-                            h: page.h,
-                            jpeg,
-                            gray,
-                        });
-                        Notice::Page(self.pages.len())
-                    }
-                    None => Notice::Failed,
-                }
-            }
-        };
-        self.say(notice)
-    }
-
-    /// Writes the scanned pages into one PDF; the document starts empty again when it is saved.
-    pub fn finish(&mut self, now: u64) -> Result<(), UiError> {
-        let Some(file) = pdf::write(&self.pages) else {
-            return Ok(());
-        };
-        let stem = format!("Scan_{}", store::stamp(now));
-        let notice = Self::keep(self.places.scans.as_deref(), &stem, "pdf", &file);
-        if matches!(notice, Notice::Saved(_)) {
-            self.pages.clear();
-        }
-        self.say(notice)
-    }
-
-    /// Tries the camera again.
-    pub fn retry(&mut self) -> Result<(), UiError> {
-        match (self.opener)() {
-            Ok(source) => {
-                self.source = Some(source);
-                self.fault = None;
-            }
-            Err(fault) => self.fault = Some(fault),
-        }
-        self.rebuild()
-    }
-
-    fn set_mode(&mut self, mode: Mode) -> Result<(), UiError> {
-        if mode != self.mode {
-            self.mode = mode;
-            self.live.quad = None;
-            self.notice = Notice::Ready;
-            self.rebuild()?;
-        }
-        Ok(())
-    }
-
-    /// The window's actions.
-    pub fn actions(&mut self, actions: Vec<Action>, now: u64) -> Result<(), UiError> {
-        for a in actions {
-            let at = Some(a.node);
-            match a.kind {
-                ActionKind::Selected(i) if at == self.nodes.mode => {
-                    let mode = if i == 1 { Mode::Document } else { Mode::Photo };
-                    self.set_mode(mode)?;
-                }
-                ActionKind::Selected(i) if at == self.nodes.tone => {
-                    self.tone = Tone::ALL.get(i).copied().unwrap_or_default();
-                }
-                ActionKind::Activated if at == self.nodes.shoot => self.shoot(now)?,
-                ActionKind::Activated if at == self.nodes.finish => self.finish(now)?,
-                ActionKind::Activated if at == self.nodes.discard => {
-                    self.pages.clear();
-                    self.say(Notice::Ready)?;
-                }
-                ActionKind::Activated if at == self.nodes.retry => self.retry()?,
-                _ => {}
-            }
-        }
-        Ok(())
-    }
-
-    /// Keys the tree did not take: Space and Enter are the main button.
-    pub fn key(&mut self, event: Event, now: u64) -> Result<(), UiError> {
-        if let Event::Key {
-            key: Key::Space | Key::Enter,
-            ..
-        } = event
-        {
-            self.shoot(now)?;
-        }
-        Ok(())
     }
 }

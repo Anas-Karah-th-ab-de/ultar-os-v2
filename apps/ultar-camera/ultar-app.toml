@@ -21,8 +21,9 @@ optional    = ["camera"]
 multi_window = false
 
 [permissions]
-# Photos go to the person's pictures (folder "Kamera"), scans to the documents (folder "Scans").
-files       = ["media:pictures:rw", "documents:rw"]
+# Photos go to the person's pictures and videos to the videos (folder "Kamera"), scans to the
+# documents (folder "Scans").
+files       = ["media:pictures:rw", "media:videos:rw", "documents:rw"]
 # The camera's pictures (/dev/ultar/kamera): one program at a time; a call that runs keeps it.
 kernel      = ["camera"]
 network     = "none"

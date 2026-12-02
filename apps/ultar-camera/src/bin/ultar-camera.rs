@@ -9,8 +9,8 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use ultar_camera::app::{CameraApp, Opener};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use ultar_camera::app::{CameraApp, Opener, Wish};
 use ultar_camera::source::{NodeCamera, Source, NODE_ENV};
 use ultar_camera::store::Places;
 use ultar_i18n::Lang;
@@ -96,21 +96,29 @@ fn run(o: Options) -> Result<(), String> {
         let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
         std::mem::swap(window.ui_mut(), &mut app.ui);
         if window.window().close_requested() {
-            // leaving closes the node: the camera stops and is free for others
+            // a running recording is completed; leaving closes the node, the camera is free
+            let _ = app.stop_recording(Instant::now());
             return Ok(());
         }
         let keys = window.take_unhandled_keys();
+        let pointer = window.take_pointer_events();
         let result = (|| {
+            let at = Instant::now();
             if app.ui.size() != size {
                 size = app.ui.size();
                 app.rebuild()?;
             }
-            app.poll()?;
-            app.actions(actions, now())?;
-            keys.into_iter().try_for_each(|k| app.key(k, now()))
+            app.poll(at)?;
+            app.actions(actions, now(), at)?;
+            pointer.into_iter().try_for_each(|e| app.pointer(e))?;
+            keys.into_iter().try_for_each(|k| app.key(k, now(), at))
         })();
+        let wish = app.take_wish();
         std::mem::swap(window.ui_mut(), &mut app.ui);
         result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))?;
+        if let Some(Wish::Copy(text)) = wish {
+            window.offer_text(text).map_err(|e| e.to_string())?;
+        }
         window.draw().map_err(|e| e.to_string())?;
     }
 }

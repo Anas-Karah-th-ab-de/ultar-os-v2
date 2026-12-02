@@ -7,16 +7,20 @@ use std::path::{Path, PathBuf};
 
 /// Folder of the photos inside the pictures area.
 pub const PHOTOS: &str = "Kamera";
+/// Folder of the videos inside the videos area.
+pub const VIDEOS: &str = "Kamera";
 /// Folder of the scans inside the documents area.
 pub const SCANS: &str = "Scans";
 
 /// The folders the app saves to.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Places {
     /// Photos (`None`: the app has no pictures area).
     pub photos: Option<PathBuf>,
     /// Scans (`None`: the app has no documents area).
     pub scans: Option<PathBuf>,
+    /// Videos (`None`: the app has no videos area).
+    pub videos: Option<PathBuf>,
 }
 
 impl Places {
@@ -29,6 +33,7 @@ impl Places {
         Places {
             photos: area("media-pictures", PHOTOS),
             scans: area("documents", SCANS),
+            videos: area("media-videos", VIDEOS),
         }
     }
 
@@ -36,10 +41,7 @@ impl Places {
     pub fn from_env() -> Places {
         match std::env::var_os("ULTAR_AREAS") {
             Some(root) => Places::in_areas(Path::new(&root)),
-            None => Places {
-                photos: None,
-                scans: None,
-            },
+            None => Places::default(),
         }
     }
 }
@@ -65,9 +67,9 @@ pub fn stamp(secs: u64) -> String {
     format!("{y:04}-{mo:02}-{d:02}_{h:02}-{mi:02}-{s:02}")
 }
 
-/// Writes `data` as `<stem>.<ext>` into `dir` (made if missing); a taken name gets `-2`, `-3`…
-/// The file is complete or absent: it is written beside and moved into place.
-pub fn save(dir: &Path, stem: &str, ext: &str, data: &[u8]) -> io::Result<PathBuf> {
+/// A name not used yet for `<stem>.<ext>` in `dir` (made if missing): the file to write to
+/// while it grows (`.part`) and its name when it is complete.
+pub fn fresh(dir: &Path, stem: &str, ext: &str) -> io::Result<(PathBuf, PathBuf)> {
     std::fs::create_dir_all(dir)?;
     let mut path = dir.join(format!("{stem}.{ext}"));
     let mut n = 2;
@@ -75,7 +77,13 @@ pub fn save(dir: &Path, stem: &str, ext: &str, data: &[u8]) -> io::Result<PathBu
         path = dir.join(format!("{stem}-{n}.{ext}"));
         n += 1;
     }
-    let part = path.with_extension(format!("{ext}.part"));
+    Ok((path.with_extension(format!("{ext}.part")), path))
+}
+
+/// Writes `data` as `<stem>.<ext>` into `dir` (made if missing); a taken name gets `-2`, `-3`…
+/// The file is complete or absent: it is written beside and moved into place.
+pub fn save(dir: &Path, stem: &str, ext: &str, data: &[u8]) -> io::Result<PathBuf> {
+    let (part, path) = fresh(dir, stem, ext)?;
     let written = std::fs::File::create(&part).and_then(|mut f| {
         f.write_all(data)?;
         f.sync_all()

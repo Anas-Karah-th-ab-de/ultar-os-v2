@@ -22,6 +22,10 @@ ultar-mjpeg = { path = "../../system/core/ultar-mjpeg" }
 # The camera's pictures are JPEG; scanned pages are stored as JPEG inside a PDF.
 zune-jpeg = "0.5"
 jpeg-encoder = "0.6"
+# QR codes (pure Rust, no further dependencies of its own worth naming; docs/adr).
+rqrr = "0.11"
 
 [dev-dependencies]
 ultar-ui = { path = "../../platform/ultar-ui" }
+# makes the codes the reader is tested with
+qrcode = { version = "0.14", default-features = false }
