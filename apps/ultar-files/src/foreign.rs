@@ -294,6 +294,7 @@ mod tests {
             signer: String::new(),
             refusal: None,
             not_granted: Vec::new(),
+            asks: Vec::new(),
         })
     }
 

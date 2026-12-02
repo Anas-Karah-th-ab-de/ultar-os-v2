@@ -32,6 +32,7 @@ fn messages_round_trip() {
             signer: String::new(),
             refusal: None,
             not_granted: Vec::new(),
+            asks: Vec::new(),
         }),
     });
     round_trip(&Progress {
@@ -50,7 +51,24 @@ fn messages_round_trip() {
             version: "0.6.2-1".into(),
             icon: "/data/ultar/foreign/icons/foreign.deb-mousepad.png".into(),
             choices,
+            android: vec![AndroidPermission {
+                word: "notifications".into(),
+                state: AndroidState::Granted,
+                available: true,
+            }],
         }],
+    });
+    round_trip(&SetAndroid {
+        id: "foreign.apk-chat".into(),
+        word: "camera".into(),
+        allow: false,
+    });
+    round_trip(&AndroidLine {
+        id: "foreign.apk-chat".into(),
+        line: "ask android.permission.POST_NOTIFICATIONS".into(),
+    });
+    round_trip(&AndroidLineReply {
+        answer: ANDROID_GRANTED.into(),
     });
     round_trip(&InstallReply {
         outcome: InstallOutcome::Started(3),
@@ -72,6 +90,7 @@ fn an_android_inspection_round_trips() {
             signer: format!("{} Jane Doe", "ab".repeat(32)),
             refusal: Some(Refusal::NeedsArm),
             not_granted: vec!["camera".into()],
+            asks: Vec::new(),
         }),
     });
 }
@@ -98,8 +117,15 @@ fn texts_exist_in_every_language_with_the_same_keys() {
             "{r:?}"
         );
     }
-    for p in ANDROID_NOT_GRANTED {
+    for p in ANDROID_NOT_GRANTED.iter().chain(ANDROID_ON_REQUEST.iter()) {
         assert!(ar.contains(&format!("foreign.android.{}", p.1)), "{p:?}");
+    }
+    for k in [
+        "foreign.android.note",
+        "foreign.android.asks",
+        "foreign.android.unavailable",
+    ] {
+        assert!(ar.contains(&k.to_owned()), "{k}");
     }
     for k in ["foreign.fail.signer_changed", "foreign.fail.older"] {
         assert!(ar.contains(&k.to_owned()));
@@ -159,4 +185,23 @@ fn granting_more_is_noticed_and_taking_back_is_not() {
     for (after, before) in [(&none, &net), (&net, &lan), (&net, &docs), (&none, &none)] {
         assert!(!after.widens(before), "{after:?} after {before:?}");
     }
+}
+
+#[test]
+fn android_permissions_are_asked_for_or_never_granted_but_not_both() {
+    for (p, w) in ANDROID_ON_REQUEST {
+        assert!(ANDROID_WORDS.contains(&w), "{p}");
+        assert_eq!(android_word(p), Some(w));
+        assert!(!ANDROID_NOT_GRANTED.iter().any(|(n, _)| n == &p), "{p}");
+    }
+    for w in ANDROID_WORDS {
+        assert!(ANDROID_ON_REQUEST.iter().any(|(_, x)| x == &w), "{w}");
+    }
+    for w in ANDROID_AVAILABLE {
+        assert!(ANDROID_WORDS.contains(&w) && android_available(w));
+    }
+    // telephony and text messages stay out of reach of apps from other systems
+    assert_eq!(android_word("android.permission.READ_SMS"), None);
+    assert_eq!(android_word("android.permission.CALL_PHONE"), None);
+    assert!(!android_available("camera"));
 }

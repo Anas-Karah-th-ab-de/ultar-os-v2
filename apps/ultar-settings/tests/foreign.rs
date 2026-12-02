@@ -27,6 +27,7 @@ fn mousepad() -> ForeignApp {
         version: "0.6.2-1".into(),
         icon: String::new(),
         choices: Choices::default(),
+        android: Vec::new(),
     }
 }
 
@@ -220,4 +221,50 @@ fn save(app: &mut App, name: &str) {
             &mut app.ui,
         );
     }
+}
+
+#[test]
+fn an_android_apps_permissions_are_switches_and_what_is_unavailable_cannot_be_granted() {
+    use ultar_bus::messages::foreign::{AndroidPermission, AndroidState};
+    let mut world = world_with(true);
+    let mut chat = mousepad();
+    chat.id = "foreign.apk-chat".into();
+    chat.source = Source::Apk;
+    chat.android = vec![
+        AndroidPermission {
+            word: "camera".into(),
+            state: AndroidState::NotAsked,
+            available: false,
+        },
+        AndroidPermission {
+            word: "notifications".into(),
+            state: AndroidState::NotAsked,
+            available: true,
+        },
+    ];
+    world.apps = vec![chat];
+    let (world, mut app) = open(Lang::Ar, ThemeKind::Dark, Some(world));
+    press(&mut app, Act::ForeignApp(0));
+    let state = |world: &Shared, n: usize| {
+        let w = world.borrow();
+        w.system.foreign.as_ref().unwrap().apps[0].android[n].state
+    };
+    // the camera cannot be reached by Android apps on this version: its switch does nothing
+    press(&mut app, Act::ForeignAndroid(0));
+    assert_eq!(state(&world, 0), AndroidState::NotAsked);
+    assert!(!log(&world).iter().any(|l| l.contains("set_android")));
+    // notifications: allowed at once, no administrator, and taken back the same way
+    press(&mut app, Act::ForeignAndroid(1));
+    assert_eq!(
+        last(&world),
+        "foreign.set_android foreign.apk-chat notifications true"
+    );
+    assert_eq!(state(&world, 1), AndroidState::Granted);
+    assert!(app.state.status.foreign.jobs.is_empty());
+    press(&mut app, Act::ForeignAndroid(1));
+    assert_eq!(state(&world, 1), AndroidState::Denied);
+    // a Linux program has no such section
+    let (_, mut app) = open(Lang::En, ThemeKind::Light, Some(world_with(true)));
+    press(&mut app, Act::ForeignApp(0));
+    assert!(app.view.node(Act::ForeignAndroid(0)).is_none());
 }

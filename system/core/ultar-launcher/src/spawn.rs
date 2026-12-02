@@ -6,8 +6,8 @@ use crate::cell::{CellFailure, CellPlan, StatusLine, CELL_ARG, STATUS_ENV};
 use std::io::{PipeReader, Read};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
-use std::sync::Arc;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher::Exit;
 use ultar_init::output::LineCutter;
@@ -25,6 +25,37 @@ pub struct Spawned {
     err: Lines,
     /// An end that arrived together with `READY` (a very short run).
     early_exit: Option<Exit>,
+    /// The way back to an app whose lines are passed on ([`RELAY_MARK`]).
+    back: Option<Back>,
+}
+
+/// Start of an output line an Android app's runtime writes for the system
+/// (`foreign.android_line`); such a line is passed on, never logged.
+pub const RELAY_MARK: &str = "@ultar ";
+
+/// The way back to an app whose lines are passed on: one answer line on its standard
+/// input. The app's cell has no bus; this pipe and its output are all it has.
+#[derive(Clone, Debug)]
+pub struct Back(Arc<Mutex<Option<ChildStdin>>>);
+
+impl Back {
+    /// Writes `answer` as one line: only lower-case letters reach the app, whatever the
+    /// answering service wrote (anything else becomes `error`).
+    pub fn write(&self, answer: &str) {
+        use std::io::Write;
+        let plain = !answer.is_empty()
+            && answer.len() <= 16
+            && answer.bytes().all(|b| b.is_ascii_lowercase());
+        let line = format!("{}\n", if plain { answer } else { "error" });
+        let mut pipe = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let lost = pipe
+            .as_mut()
+            .is_some_and(|p| p.write_all(line.as_bytes()).is_err());
+        if lost {
+            // the app is gone: nothing is written to a dead pipe again
+            *pipe = None;
+        }
+    }
 }
 
 /// Lines from one pipe.
@@ -67,11 +98,21 @@ pub trait Events: Send + Sync {
     fn line(&self, stream: Stream, text: &str);
     /// The instance ended.
     fn ended(&self, exit: Exit);
+    /// A line for the system of an app whose lines are passed on (without the mark);
+    /// the answer goes to `back`. Must not block: the same thread reads the app's output.
+    fn relay(&self, _line: &str, back: &Back) {
+        back.write("error");
+    }
 }
 
 /// Starts `helper --cell <plan>` with `env` (and nothing else of this
 /// process's environment) and pipes for status, output and error.
-pub fn spawn(helper: &Path, plan: &CellPlan, env: &[(String, String)]) -> std::io::Result<Spawned> {
+pub fn spawn(
+    helper: &Path,
+    plan: &CellPlan,
+    env: &[(String, String)],
+    relay: bool,
+) -> std::io::Result<Spawned> {
     let (status, status_end) = std::io::pipe()?;
     let (out, out_end) = std::io::pipe()?;
     let (err, err_end) = std::io::pipe()?;
@@ -83,13 +124,19 @@ pub fn spawn(helper: &Path, plan: &CellPlan, env: &[(String, String)]) -> std::i
         .env_clear()
         .envs(env.iter().map(|(k, v)| (k, v)))
         .env(STATUS_ENV, status_end.as_raw_fd().to_string())
-        .stdin(Stdio::null())
+        .stdin(if relay { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::from(out_end))
         .stderr(Stdio::from(err_end))
         .spawn();
     drop(status_end);
+    let mut child = child?;
+    let back = child
+        .stdin
+        .take()
+        .map(|pipe| Back(Arc::new(Mutex::new(Some(pipe)))));
     Ok(Spawned {
-        child: child?,
+        child,
+        back,
         status: Lines::new(status),
         out: Lines::new(out),
         err: Lines::new(err),
@@ -189,7 +236,12 @@ impl Spawned {
                 });
             }
             if flags[1] {
-                self.out.read(|line| events.line(Stream::Out, &line));
+                let back = self.back.as_ref();
+                self.out
+                    .read(|line| match (back, line.strip_prefix(RELAY_MARK)) {
+                        (Some(back), Some(rest)) => events.relay(rest, back),
+                        _ => events.line(Stream::Out, &line),
+                    });
             }
             if flags[2] {
                 self.err.read(|line| events.line(Stream::Err, &line));
@@ -219,5 +271,37 @@ impl Spawned {
     fn finish(&mut self, exit: Option<Exit>, events: &dyn Events) {
         events.ended(exit.unwrap_or(Exit::Setup(CellFailure::Spawn as i32)));
         let _ = self.child.wait();
+    }
+}
+
+#[cfg(test)]
+mod back_tests {
+    use super::*;
+    use std::io::Read as _;
+
+    #[test]
+    fn only_one_plain_word_per_line_reaches_the_app() {
+        let mut child = Command::new("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let back = Back(Arc::new(Mutex::new(child.stdin.take())));
+        back.write("granted");
+        back.write("denied\ngranted");
+        back.write("GRANTED");
+        back.write("");
+        back.write(&"a".repeat(17));
+        *back.0.lock().unwrap() = None; // closes the pipe: cat ends
+        let mut seen = String::new();
+        child
+            .stdout
+            .take()
+            .unwrap()
+            .read_to_string(&mut seen)
+            .unwrap();
+        let _ = child.wait();
+        assert_eq!(seen, "granted\nerror\nerror\nerror\nerror\n");
+        back.write("granted"); // nothing to write to: no panic
     }
 }

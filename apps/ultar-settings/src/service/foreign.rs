@@ -7,8 +7,8 @@ use super::fake::Shared;
 use super::{PortError, PortResult};
 use std::time::Duration;
 use ultar_bus::messages::foreign::{
-    Changed, Choices, ForeignApp, InstallOutcome, List, Outcome, Progress, Remove, RuntimeState,
-    RuntimeStateReply, RuntimeUpdate, SetChoices,
+    AndroidState, Changed, Choices, ForeignApp, InstallOutcome, List, Outcome, Progress, Remove,
+    RuntimeState, RuntimeStateReply, RuntimeUpdate, SetAndroid, SetChoices,
 };
 use ultar_bus::{Client, Text, TypedSubscription};
 
@@ -23,6 +23,8 @@ pub trait ForeignPort {
     /// What an app may reach from its next start (more is confirmed by an administrator:
     /// [`Outcome::Asking`]).
     fn set_choices(&mut self, id: &str, choices: Choices) -> PortResult<Outcome>;
+    /// The person's decision about one Android permission of an app (applies at once).
+    fn set_android(&mut self, id: &str, word: &str, allow: bool) -> PortResult<Outcome>;
     /// Removes an app (and its data unless kept).
     fn remove(&mut self, id: &str, keep_data: bool) -> PortResult<Outcome>;
     /// Updates the Linux area from its sources (a job).
@@ -68,6 +70,15 @@ impl ForeignPort for BusForeign {
         let ask = SetChoices {
             id: id.to_owned(),
             choices,
+        };
+        call(&self.client, &ask, CALL_TIMEOUT).map(|r| r.outcome)
+    }
+
+    fn set_android(&mut self, id: &str, word: &str, allow: bool) -> PortResult<Outcome> {
+        let ask = SetAndroid {
+            id: id.to_owned(),
+            word: word.to_owned(),
+            allow,
         };
         call(&self.client, &ask, CALL_TIMEOUT).map(|r| r.outcome)
     }
@@ -170,6 +181,26 @@ impl ForeignPort for FakeForeign {
                     app.choices = choices;
                     Outcome::Done
                 }
+            }
+        })
+    }
+
+    fn set_android(&mut self, id: &str, word: &str, allow: bool) -> PortResult<Outcome> {
+        let log = format!("foreign.set_android {id} {word} {allow}");
+        self.with(log, |f| {
+            let Some(app) = f.apps.iter_mut().find(|a| a.id == id) else {
+                return Outcome::Unknown;
+            };
+            match app.android.iter_mut().find(|p| p.word == word) {
+                Some(p) => {
+                    p.state = if allow {
+                        AndroidState::Granted
+                    } else {
+                        AndroidState::Denied
+                    };
+                    Outcome::Done
+                }
+                None => Outcome::Invalid,
             }
         })
     }

@@ -47,6 +47,9 @@ pub struct Launcher {
     pub(crate) helper: PathBuf,
     pub(crate) logger: Logger,
     pub(crate) output: Mutex<Forwarder>,
+    /// The launcher's bus connection while it has one: lines of Android apps are passed
+    /// on over it (`foreign.android_line`).
+    pub(crate) bus: Mutex<Option<ultar_bus::Client>>,
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -242,6 +245,7 @@ impl Launcher {
             helper,
             logger,
             output: Mutex::new(output),
+            bus: Mutex::new(None),
         }))
     }
 

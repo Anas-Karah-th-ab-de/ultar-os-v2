@@ -60,7 +60,11 @@ bionic_translation $GL/bionic_translation.git 6253dec7f24a57a94039a088cb436d880e
 libopensles-standalone $GL/libopensles-standalone.git c6982620c7dadeb90220b23c575b25eeffda765f Apache-2.0
 wolfssl https://github.com/wolfSSL/wolfssl.git v5.8.2-stable GPL-3.0-or-later
 "
-PIN=$(echo "$SOURCES" | sha256sum | cut -c1-8)
+# Ultar's additions to ATL (permissions asked in the system dialog, notifications through the
+# system): tools/foreign/android-ultar, applied to the copy that is built; part of the pin
+ULTAR_ADD=$(cd "$(dirname "$0")" && pwd)/android-ultar
+[ -f "$ULTAR_ADD/apply.py" ] && [ -f "$ULTAR_ADD/UltarSystem.java" ] || fail "no $ULTAR_ADD"
+PIN=$({ echo "$SOURCES"; cat "$ULTAR_ADD/apply.py" "$ULTAR_ADD/UltarSystem.java"; } | sha256sum | cut -c1-8)
 VERSION=0.$(date -u +%Y%m%d).$PIN
 
 fetch() { # name url commit
@@ -87,6 +91,7 @@ done
   echo "$SOURCES" | while read -r name url commit licence; do
     if [ -n "$name" ]; then echo "$name $url $(git -C "$SRC/$name" rev-parse HEAD) $licence"; fi
   done
+  echo "ultar-additions tools/foreign/android-ultar $(cat "$ULTAR_ADD/apply.py" "$ULTAR_ADD/UltarSystem.java" | sha256sum | cut -c1-16) GPL-3.0-or-later"
 } >"$OUT/SOURCES"
 
 # --- the build tree (its own Ubuntu, the same release as the area) ---------------------------
@@ -122,6 +127,7 @@ if [ "$(cat "$BUILD/.built" 2>/dev/null)" = "$PIN" ] && [ -x "$BUILD/stage/usr/b
 else
 rm -rf "$BUILD/src" "$BUILD/stage" "$BUILD/.built"
 cp -a "$SRC" "$BUILD/src"
+python3 "$ULTAR_ADD/apply.py" "$BUILD/src/android_translation_layer" || fail "Ultar additions to ATL"
 cat >"$BUILD/src/build-inside.sh" <<'INSIDE'
 #!/bin/sh
 # Runs in the build tree: builds and installs everything into / and lists what came new.
@@ -221,8 +227,11 @@ export ATL_SKIP_NATIVES_EXTRACTION=1
 # ART's cache (compiled code is not mapped from noexec data: ART falls back to its interpreter/JIT)
 export ANDROID_DATA="$ANDROID_APP_DATA_DIR/art"
 mkdir -p "$ANDROID_DATA/dalvik-cache"
-# location, microphone and WebView stay off (no switch of the system grants them yet)
+# location, microphone and WebView stay off: Android apps cannot reach these devices on this
+# version (the service answers "unavailable"; docs/integration/ultar-foreign.md)
 unset ATL_UGLY_ENABLE_LOCATION ATL_UGLY_ENABLE_MICROPHONE ATL_UGLY_ENABLE_WEBVIEW JDWP_LISTEN
+# permissions and notifications go to the system as lines the launcher passes on
+export ULTAR_ANDROID_LINES=1
 exec /usr/bin/android-translation-layer "$app/base.apk" -l "$act"
 RUN
 chmod 0755 "$P/opt/ultar-android/bin/ultar-apk-run"

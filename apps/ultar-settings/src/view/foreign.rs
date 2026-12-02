@@ -7,7 +7,9 @@ use super::{k, muted, section, title, Cx};
 use crate::action::Act;
 use crate::i18n::label;
 use crate::state::foreign::FOLDERS;
-use ultar_bus::messages::foreign::{ForeignApp, NetworkChoice, RuntimeStateReply, Source};
+use ultar_bus::messages::foreign::{
+    AndroidState, ForeignApp, NetworkChoice, RuntimeStateReply, Source,
+};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::Sizing;
 use ultar_ui::ui::{NodeId, UiError};
@@ -160,6 +162,7 @@ pub(crate) fn app(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         .message(k("app.settings.foreign.unchecked.sub"));
     cx.ui.add(content, warning)?;
     rights(cx, content, &a)?;
+    android(cx, content, &a)?;
     removal(cx, content)
 }
 
@@ -196,6 +199,43 @@ fn rights(cx: &mut Cx<'_>, content: NodeId, a: &ForeignApp) -> Result<(), UiErro
         }
         let row = cx.ui.add(card, row)?;
         cx.act(row, Switch::new(k(&key), on), act)?;
+    }
+    Ok(())
+}
+
+/// An Android app's permissions the person decides about: one switch for each the app
+/// declares. What Android apps cannot use on this version is shown, switched off and not
+/// changeable – nothing is granted for show.
+fn android(cx: &mut Cx<'_>, content: NodeId, a: &ForeignApp) -> Result<(), UiError> {
+    if a.android.is_empty() {
+        return Ok(());
+    }
+    let (card, _) = section(
+        cx.ui,
+        content,
+        Sizing::AUTO,
+        k("app.settings.foreign.android"),
+        Some(k("app.settings.foreign.android.sub")),
+    )?;
+    let count = a.android.len();
+    for (i, p) in a.android.iter().enumerate() {
+        let key = format!("app.settings.foreign.android.word.{}", p.word);
+        let sub = match (p.available, p.state) {
+            (false, _) => "app.settings.foreign.android.unavailable",
+            (true, AndroidState::Granted) => "app.settings.foreign.android.granted",
+            (true, AndroidState::Denied) => "app.settings.foreign.android.denied",
+            (true, AndroidState::NotAsked) => "app.settings.foreign.android.not_asked",
+        };
+        let mut row = Row::new(k(&key)).sublabel(k(sub));
+        if i + 1 == count {
+            row = row.last();
+        }
+        let row = cx.ui.add(card, row)?;
+        let on = p.available && p.state == AndroidState::Granted;
+        let switch = cx.act(row, Switch::new(k(&key), on), Act::ForeignAndroid(i))?;
+        if !p.available {
+            cx.ui.set_disabled(switch, true)?;
+        }
     }
     Ok(())
 }

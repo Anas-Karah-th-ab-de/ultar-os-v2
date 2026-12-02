@@ -159,6 +159,8 @@ pub enum Act {
     ForeignLan,
     /// The open app's folder `n` ([`crate::state::foreign::FOLDERS`]).
     ForeignFolder(usize),
+    /// The open Android app's permission `n` (of the ones it declares).
+    ForeignAndroid(usize),
     /// Keep the open app's data when it is removed.
     ForeignKeep,
     /// Remove the open app.
@@ -259,6 +261,7 @@ impl Act {
             Act::ForeignInternet => "foreign.internet",
             Act::ForeignLan => "foreign.lan",
             Act::ForeignFolder(_) => "foreign.folder",
+            Act::ForeignAndroid(_) => "foreign.android",
             Act::ForeignKeep => "foreign.keep",
             Act::ForeignRemove => "foreign.remove",
             Act::ForeignUpdate => "foreign.update",

@@ -251,6 +251,7 @@ fn record(id: String, d: &Described, file: &str, stem: &str, icon: String) -> Ap
         folders: Vec::new(),
         signers: Vec::new(),
         version_code: 0,
+        android: crate::state::AndroidDecisions::default(),
     }
 }
 

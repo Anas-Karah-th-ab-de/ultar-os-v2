@@ -3,7 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use ultar_bus::messages::foreign::{Choices, ForeignApp, NetworkChoice, Source};
+use ultar_bus::messages::foreign::{
+    android_available, AndroidPermission, AndroidState, Choices, ForeignApp, NetworkChoice, Source,
+};
 
 /// Prefix of every id (`foreign.<source>-<name>`, see the launcher's `foreign.rs`).
 pub const PREFIX: &str = "foreign.";
@@ -46,6 +48,77 @@ pub struct AppRecord {
     /// Android apps: the version number (an update never goes back).
     #[serde(default)]
     pub version_code: u32,
+    /// Android apps: the permissions the person decides about.
+    #[serde(default)]
+    pub android: AndroidDecisions,
+}
+
+/// What an Android app declares of the permissions the person decides about, and the
+/// person's decisions (words of `ultar_bus::messages::foreign::ANDROID_WORDS`).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct AndroidDecisions {
+    /// The words its manifest declares.
+    #[serde(default)]
+    pub declared: Vec<String>,
+    /// Allowed from now on.
+    #[serde(default)]
+    pub granted: Vec<String>,
+    /// Refused (the app is not asked for again).
+    #[serde(default)]
+    pub denied: Vec<String>,
+}
+
+impl AndroidDecisions {
+    /// The decision about `word`.
+    pub fn state(&self, word: &str) -> AndroidState {
+        if self.denied.iter().any(|w| w == word) {
+            AndroidState::Denied
+        } else if self.granted.iter().any(|w| w == word) {
+            AndroidState::Granted
+        } else {
+            AndroidState::NotAsked
+        }
+    }
+
+    /// Records the person's decision about `word` (`false`: the app does not declare it).
+    pub fn set(&mut self, word: &str, allow: bool) -> bool {
+        if !self.declared.iter().any(|w| w == word) {
+            return false;
+        }
+        self.granted.retain(|w| w != word);
+        self.denied.retain(|w| w != word);
+        if allow {
+            self.granted.push(word.to_owned());
+        } else {
+            self.denied.push(word.to_owned());
+        }
+        true
+    }
+
+    /// The decisions of `old` that still apply to what this app declares (an update keeps
+    /// the person's answers, never more than the new manifest declares).
+    pub fn keep(&mut self, old: &AndroidDecisions) {
+        let declared = |w: &String| self.declared.contains(w);
+        self.granted = old
+            .granted
+            .iter()
+            .filter(|w| declared(w))
+            .cloned()
+            .collect();
+        self.denied = old.denied.iter().filter(|w| declared(w)).cloned().collect();
+    }
+
+    /// The bus form.
+    pub fn listed(&self) -> Vec<AndroidPermission> {
+        self.declared
+            .iter()
+            .map(|w| AndroidPermission {
+                word: w.clone(),
+                state: self.state(w),
+                available: android_available(w),
+            })
+            .collect()
+    }
 }
 
 /// Everything remembered.
@@ -154,6 +227,7 @@ impl AppRecord {
             version: self.version.clone(),
             icon: self.icon.clone(),
             choices: self.choices(),
+            android: self.android.listed(),
         }
     }
 
@@ -250,7 +324,36 @@ mod tests {
             folders: vec!["documents".into()],
             signers: Vec::new(),
             version_code: 0,
+            android: AndroidDecisions::default(),
         }
+    }
+
+    #[test]
+    fn android_decisions_follow_the_declared_words() {
+        let mut d = AndroidDecisions {
+            declared: vec!["camera".into(), "notifications".into()],
+            ..AndroidDecisions::default()
+        };
+        assert!(!d.set("location", true), "not declared");
+        assert!(d.set("camera", true) && d.set("notifications", false));
+        assert!(
+            d.set("camera", false) && d.set("camera", true),
+            "the last answer counts"
+        );
+        assert_eq!(d.state("camera"), AndroidState::Granted);
+        assert_eq!(d.state("notifications"), AndroidState::Denied);
+        let listed = d.listed();
+        assert_eq!(listed.len(), 2);
+        assert!(!listed[0].available && listed[1].available);
+        // an update that no longer declares the camera loses its grant
+        let mut newer = AndroidDecisions {
+            declared: vec!["notifications".into(), "location".into()],
+            ..AndroidDecisions::default()
+        };
+        newer.keep(&d);
+        assert!(newer.granted.is_empty());
+        assert_eq!(newer.denied, vec!["notifications".to_owned()]);
+        assert_eq!(newer.state("location"), AndroidState::NotAsked);
     }
 
     #[test]

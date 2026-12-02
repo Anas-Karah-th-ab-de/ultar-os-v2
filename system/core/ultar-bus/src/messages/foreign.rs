@@ -89,7 +89,23 @@ impl Source {
 
 /// Android permissions that apps from other systems never get here, and the word the
 /// surfaces show for each (`foreign.android.<word>`).
-pub const ANDROID_NOT_GRANTED: [(&str, &str); 12] = [
+pub const ANDROID_NOT_GRANTED: [(&str, &str); 10] = [
+    ("android.permission.READ_PHONE_STATE", "phone"),
+    ("android.permission.READ_PHONE_NUMBERS", "phone"),
+    ("android.permission.CALL_PHONE", "phone"),
+    ("android.permission.READ_CALL_LOG", "phone"),
+    ("android.permission.WRITE_CALL_LOG", "phone"),
+    ("android.permission.READ_SMS", "sms"),
+    ("android.permission.SEND_SMS", "sms"),
+    ("android.permission.RECEIVE_SMS", "sms"),
+    ("android.permission.BODY_SENSORS", "sensors"),
+    ("android.permission.BODY_SENSORS_BACKGROUND", "sensors"),
+];
+
+/// Android permissions an app may ask the person for while it runs, and the word of each
+/// (`foreign.android.<word>`). The person answers in the system dialog and may change the
+/// answer in the settings; nothing of this list is ever granted at installation.
+pub const ANDROID_ON_REQUEST: [(&str, &str); 9] = [
     ("android.permission.CAMERA", "camera"),
     ("android.permission.RECORD_AUDIO", "microphone"),
     ("android.permission.ACCESS_FINE_LOCATION", "location"),
@@ -97,12 +113,73 @@ pub const ANDROID_NOT_GRANTED: [(&str, &str); 12] = [
     ("android.permission.ACCESS_BACKGROUND_LOCATION", "location"),
     ("android.permission.READ_CONTACTS", "contacts"),
     ("android.permission.WRITE_CONTACTS", "contacts"),
-    ("android.permission.READ_PHONE_STATE", "phone"),
-    ("android.permission.CALL_PHONE", "phone"),
-    ("android.permission.READ_SMS", "sms"),
-    ("android.permission.SEND_SMS", "sms"),
-    ("android.permission.BODY_SENSORS", "sensors"),
+    ("android.permission.GET_ACCOUNTS", "contacts"),
+    ("android.permission.POST_NOTIFICATIONS", "notifications"),
 ];
+
+/// The words of [`ANDROID_ON_REQUEST`], in the order the surfaces list them.
+pub const ANDROID_WORDS: [&str; 5] = [
+    "camera",
+    "microphone",
+    "location",
+    "contacts",
+    "notifications",
+];
+
+/// The words whose device or service an Android app can reach on this version of the
+/// system. A permission of another word is recorded when the person decides, but an app
+/// that asks is told "not available" and nothing is asked: no answer is ever given for
+/// show.
+pub const ANDROID_AVAILABLE: [&str; 1] = ["notifications"];
+
+/// The word of an Android permission the person may be asked for.
+pub fn android_word(permission: &str) -> Option<&'static str> {
+    ANDROID_ON_REQUEST
+        .iter()
+        .find(|(p, _)| *p == permission)
+        .map(|(_, w)| *w)
+}
+
+/// Whether an Android app can use what `word` names on this version of the system.
+pub fn android_available(word: &str) -> bool {
+    ANDROID_AVAILABLE.contains(&word)
+}
+
+/// What the person decided about one Android permission of an app.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum AndroidState {
+    /// Not decided: the app may ask.
+    #[default]
+    NotAsked,
+    /// Allowed from now on.
+    Granted,
+    /// Refused: the app is not asked for again until the person changes it.
+    Denied,
+}
+
+/// One Android permission an app declares and may ask for ([`ANDROID_WORDS`]).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AndroidPermission {
+    /// Its word.
+    pub word: String,
+    /// The person's decision.
+    pub state: AndroidState,
+    /// Whether an Android app can use it on this version ([`android_available`]).
+    pub available: bool,
+}
+
+/// Longest line an Android app's runtime sends or gets ([`AndroidLine`]).
+pub const MAX_ANDROID_LINE: usize = 1024;
+/// Answers to an Android app's line ([`AndroidLineReply::answer`]).
+pub const ANDROID_GRANTED: &str = "granted";
+/// The permission is refused.
+pub const ANDROID_DENIED: &str = "denied";
+/// What the permission names cannot be used by Android apps on this version.
+pub const ANDROID_UNAVAILABLE: &str = "unavailable";
+/// Done (a notification was shown or withdrawn).
+pub const ANDROID_OK: &str = "ok";
+/// The line was not understood or could not be handled.
+pub const ANDROID_ERROR: &str = "error";
 
 /// Why a file that this version could install is refused all the same (an Android app,
 /// stage P5): shown to the person instead of the „Install“ button.
@@ -228,9 +305,13 @@ pub struct Inspected {
     #[serde(default)]
     pub refusal: Option<Refusal>,
     /// What the app asks for that apps from other systems never get here (Android
-    /// permission words: `camera`, `microphone`, `location`, `contacts`, `phone`, `sms`).
+    /// permission words: `phone`, `sms`, `sensors`).
     #[serde(default)]
     pub not_granted: Vec<String>,
+    /// What the app may ask the person for while it runs ([`ANDROID_WORDS`]); nothing of
+    /// it is granted by installing.
+    #[serde(default)]
+    pub asks: Vec<String>,
 }
 
 /// How [`Inspect`] ended.
@@ -374,6 +455,9 @@ pub struct ForeignApp {
     pub icon: String,
     /// What the person granted.
     pub choices: Choices,
+    /// Android apps: the permissions it declares that the person decides about.
+    #[serde(default)]
+    pub android: Vec<AndroidPermission>,
 }
 
 /// `foreign.list` – the apps from other systems.
@@ -430,6 +514,45 @@ pub struct Remove {
     pub keep_data: bool,
 }
 
+/// `foreign.set_android` – the person's decision about one Android permission of an
+/// app (settings). Takes effect at once: the running app is answered by it at its next
+/// check.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct SetAndroid {
+    /// App id.
+    pub id: String,
+    /// Word of [`ANDROID_WORDS`] the app declares.
+    pub word: String,
+    /// Allow (`true`) or refuse.
+    pub allow: bool,
+}
+
+/// `foreign.android_line` – one line of the running Android app `id` to the system,
+/// passed on by the launcher from the app's cell (the cell has no bus):
+///
+/// * `query <android permission>` – answers [`ANDROID_GRANTED`] or [`ANDROID_DENIED`];
+/// * `ask <android permission>` – asks the person in the system dialog when nothing is
+///   decided; answers as above or [`ANDROID_UNAVAILABLE`];
+/// * `notify <number> <title, hex of UTF-8> <text, hex of UTF-8>` and `cancel <number>` –
+///   a notification of the app (needs `notifications`); answers [`ANDROID_OK`] or
+///   [`ANDROID_DENIED`].
+///
+/// Everything in the line is written by the app: data, never trusted.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AndroidLine {
+    /// App id (the launcher knows whose cell wrote the line).
+    pub id: String,
+    /// The line (at most [`MAX_ANDROID_LINE`] bytes, printable ASCII).
+    pub line: String,
+}
+
+/// Answer to [`AndroidLine`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AndroidLineReply {
+    /// One word for the app's runtime.
+    pub answer: String,
+}
+
 /// `foreign.runtime_state` – the Linux area.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct RuntimeState {}
@@ -469,6 +592,9 @@ version_one!(
     ListReply,
     OutcomeReply,
     SetChoices,
+    SetAndroid,
+    AndroidLine,
+    AndroidLineReply,
     Remove,
     RuntimeState,
     RuntimeStateReply,
@@ -489,6 +615,8 @@ call!(Inspect, "inspect", InspectReply);
 call!(Install, "install", InstallReply);
 call!(List, "list", ListReply);
 call!(SetChoices, "set_choices", OutcomeReply);
+call!(SetAndroid, "set_android", OutcomeReply);
+call!(AndroidLine, "android_line", AndroidLineReply);
 call!(Remove, "remove", OutcomeReply);
 call!(RuntimeState, "runtime_state", RuntimeStateReply);
 call!(RuntimeUpdate, "runtime_update", InstallReply);

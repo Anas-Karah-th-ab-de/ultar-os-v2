@@ -126,6 +126,7 @@ pub fn inspected(read: &Read, size: u64, android: bool) -> Inspected {
         signer,
         refusal,
         not_granted: not_granted(r),
+        asks: crate::android::declared(&r.permissions),
     }
 }
 
@@ -227,7 +228,15 @@ fn record(ctx: &Ctx, state: &State, r: &Report, choices: &Choices) -> Result<App
         folders: Vec::new(),
         signers: r.fingerprints(),
         version_code: r.version_code,
+        android: crate::state::AndroidDecisions {
+            declared: crate::android::declared(&r.permissions),
+            ..Default::default()
+        },
     };
+    // an update keeps the person's answers for what the new version still declares
+    if let Some(old) = installed(state, &r.package) {
+        rec.android.keep(&old.android);
+    }
     rec.set_choices(choices);
     Ok(rec)
 }
@@ -324,6 +333,7 @@ mod tests {
             folders: Vec::new(),
             signers: vec!["a".repeat(64)],
             version_code: 5,
+            android: Default::default(),
         };
         assert_eq!(update_check(None, &report(1, "b")), Ok(()));
         assert_eq!(update_check(Some(&old), &report(6, "a")), Ok(()));
@@ -343,10 +353,17 @@ mod tests {
     fn what_the_dialog_offers_and_withholds() {
         let r = report(1, "a");
         assert_eq!(suggested(&r).network, NetworkChoice::Internet);
+        // camera and location are asked for while the app runs, never withheld for good
+        assert!(not_granted(&r).is_empty());
         assert_eq!(
-            not_granted(&r),
+            crate::android::declared(&r.permissions),
             vec!["camera".to_owned(), "location".to_owned()]
         );
+        let mut caller = r.clone();
+        caller
+            .permissions
+            .push("android.permission.READ_SMS".into());
+        assert_eq!(not_granted(&caller), vec!["sms".to_owned()]);
         let mut quiet = r.clone();
         quiet.permissions.clear();
         assert_eq!(suggested(&quiet), Choices::default());

@@ -80,6 +80,7 @@ pub fn owns(act: Act) -> bool {
             | Act::ForeignInternet
             | Act::ForeignLan
             | Act::ForeignFolder(_)
+            | Act::ForeignAndroid(_)
             | Act::ForeignKeep
             | Act::ForeignRemove
             | Act::ForeignUpdate
@@ -115,6 +116,7 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
             }),
             None => Outcome::default(),
         },
+        (Act::ForeignAndroid(n), ActionKind::Toggled(on)) => android(c, n, on),
         (Act::ForeignKeep, ActionKind::Toggled(on)) => {
             c.state.status.foreign.keep_data = on;
             Outcome::default()
@@ -151,6 +153,29 @@ fn change(c: &mut Ctl<'_>, edit: impl FnOnce(&mut Choices)) -> Outcome {
             c.state.status.foreign.jobs.push(job);
             Some((Tone::Info, Text::key("app.settings.foreign.asking")))
         }
+        Ok(outcome) => outcome_error(outcome).map(|t| (Tone::Danger, t)),
+        Err(e) => Some((Tone::Danger, e.text())),
+    };
+    Outcome {
+        rebuild: true,
+        toast,
+        ..Outcome::default()
+    }
+}
+
+/// The person's decision about the open Android app's permission `n`: applies at once
+/// (the running app is answered by it at its next check).
+fn android(c: &mut Ctl<'_>, n: usize, allow: bool) -> Outcome {
+    let Some(app) = c.state.status.foreign.app() else {
+        return Outcome::default();
+    };
+    let Some(permission) = app.android.get(n).filter(|p| p.available) else {
+        return Outcome::rebuild();
+    };
+    let (id, word) = (app.id.clone(), permission.word.clone());
+    let answer = c.ports.foreign.set_android(&id, &word, allow);
+    load(c.state, c.ports);
+    let toast = match answer {
         Ok(outcome) => outcome_error(outcome).map(|t| (Tone::Danger, t)),
         Err(e) => Some((Tone::Danger, e.text())),
     };

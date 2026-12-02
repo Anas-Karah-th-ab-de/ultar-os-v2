@@ -28,7 +28,7 @@ Fremde Programme sind **nicht** von KM Code Craft geprüft. Deshalb bekommen sie
 | Grenzen | Speicher- und Prozessgrenze je App (Speichergruppe), Ende der Zelle beendet alle ihre Prozesse |
 | Installation | Datei der Person = **ungeprüft** → Warnung + Bestätigung mit Anmeldung (Systemdialog). Pakete aus den Ubuntu-Quellen prüft `apt` über deren Signaturen. Der Linux-Bereich wird **nur** in einer Installationszelle beschrieben, nie von einer App |
 | Windows | eigenes Wine-Präfix je App; Laufwerk `Z:` (ganzes Dateisystem) entfernt; nur `C:` (eigene Daten) und freigegebene Ordner |
-| Android | eigene Laufzeit je App, keine Google-Dienste, keine Geräte-IDs (neutral) |
+| Android | eigene Laufzeit je App, keine Google-Dienste, keine Geräte-IDs (neutral); Kamera, Mikrofon, Standort, Kontakte, Benachrichtigungen nur auf Anfrage im Systemdialog (seit 02.12.2026; vorher nie), Telefon/SMS/Körpersensoren nie; was Android-Apps noch nicht erreichen können, wird als „nicht verfügbar“ beantwortet, nie zum Schein erteilt |
 
 Ohne diese Kern-Voraussetzungen startet **keine** fremde App (der Launcher verweigert, wie heute bei fehlenden
 Plattform-Funktionen) – es gibt keinen „unsicheren Modus“.

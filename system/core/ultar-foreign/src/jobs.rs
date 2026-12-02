@@ -186,6 +186,7 @@ pub fn inspect(ctx: &Ctx, path: &str, job: u64) -> InspectOutcome {
         signer: String::new(),
         refusal: None,
         not_granted: Vec::new(),
+        asks: Vec::new(),
     })
 }
 
@@ -353,6 +354,7 @@ fn register(
             folders: Vec::new(),
             signers: Vec::new(),
             version_code: 0,
+            android: crate::state::AndroidDecisions::default(),
         };
         record.set_choices(choices);
         if !register_one(client, &record) {

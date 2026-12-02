@@ -388,8 +388,10 @@ the directory and the end record in 1 MiB chunks). The ZIP, manifest and resourc
 (`src/apk/testsign.rs`, feature `test-sign`, never in the service) and with changed bytes.
 The dialog shows the signer as the SHA-256 of its certificate with its common name, **unverified** (an
 Android certificate names nobody checked). Suggested: "internet only" when the app asks for `INTERNET`,
-nothing else. Camera, microphone, location, contacts, phone, SMS and sensors are never granted; the
-answer lists those the app asks for (`Inspected.not_granted`, texts `foreign.android.*`).
+nothing else. Phone, SMS and body sensors are never granted; the answer lists those the app asks for
+(`Inspected.not_granted`, texts `foreign.android.*`). Camera, microphone, location, contacts and
+notifications are asked for while the app runs (`Inspected.asks`, see "Android permissions" below);
+installing grants none of them.
 
 **Refused** (`Inspected.refusal`, texts `foreign.refusal.*`; `foreign.install` ends `Failure::Damaged`
 before anyone is asked): only ARM code ("needs an ARM processor"), other processors, unsigned, JAR signing
@@ -422,6 +424,52 @@ signature v2) – inspected (label, version, signer, "internet only" suggested),
 one changed byte, JAR signing only, unsigned), cancel installs nothing, installed as `foreign.apk-gd` (uid
 20000), its window shows the game (menu, track, pictures), an update by another signer and an older one are
 refused, removal leaves nothing: `FOREIGN-ANDROID-E2E: ALLES OK`.
+
+**Android permissions (02.12.2026).** An Android app asks for a permission while it runs; the person
+answers in the system dialog and can change the answer under Settings › Apps from other systems.
+
+| Class | Permissions | What happens |
+|---|---|---|
+| on request (`ANDROID_ON_REQUEST`) | camera, microphone, location, contacts, notifications | asked in the system dialog (`sysdialog.permission`): "this time only" lasts until the app ends, "allow" is stored, "refuse" is stored and the app is not asked again until the person changes it |
+| never (`ANDROID_NOT_GRANTED`) | phone, call log, SMS, body sensors | refused without asking |
+| everything else | – | as ATL answers it (the app's own storage: granted; unknown: refused) |
+
+An app gets only what its manifest declares (`AppRecord.android.declared`, read at installation; an update
+keeps the answers for what the new version still declares). **Nothing is granted for show:** of the five
+words only `notifications` is reachable by Android apps on this version (`ANDROID_AVAILABLE`). For the
+others an asking app is answered `unavailable` (Android: refused), no dialog appears, and the settings
+show the switch as "not available for Android apps in this version". Camera, microphone, location and
+contacts need a bridge from the system's services into the cell first (stage P6).
+
+The way from the cell to the system (the cell has no bus):
+
+```
+ app ─ ATL (android.atl.UltarSystem) ─ stdout "@ultar ask android.permission.X" ─▶ launcher (watcher of the cell)
+        ▲                                                                              │ foreign.android_line {id, line}
+        └──────────── stdin "granted" | "denied" | "unavailable" | "ok" | "error" ◀────┘        ▼
+                                                                    ultar-foreign ─ sysdialog.permission / notify.post
+```
+
+* **ATL side** – `tools/foreign/android-ultar/` (`UltarSystem.java`, `apply.py`), applied by
+  `make-android-runtime.sh` to the copy of ATL that is built and part of the component's pin:
+  `PackageManager.checkPermission` asks `query`, `Activity.requestPermissions` asks `ask` for each
+  permission on its own thread and calls `onRequestPermissionsResult`, `NotificationManager` sends
+  `notify`/`cancel`. `ultar-apk-run` sets `ULTAR_ANDROID_LINES`; without it nothing is written and nothing
+  is granted. A query never waits for an open question (the last answer counts, reused for 2 s).
+* **Launcher** – only for the UI of an app `foreign.apk-…`: its standard input is a pipe, output lines that
+  start with `@ultar ` are passed on instead of logged (at most 1024 printable ASCII bytes, one line at a
+  time, each on a thread of its own so the output is still read), and only one lower-case word is written
+  back. When the app ends the launcher sends `ended` (the app cannot: the word is refused from a cell).
+* **Service** – `src/android.rs` reads the line strictly and decides (`verdict`); `service.rs` asks the
+  person on a worker (one question per app at a time), stores the answer in the state and posts or
+  withdraws the app's notifications (`notify.post` with the app's id, title and text as data; needs
+  `notifications`). Bus policy: the launcher may call `foreign.android_line`, the settings
+  `foreign.set_android`, the service `sysdialog.permission`, `notify.post`, `notify.dismiss`.
+
+Checked: unit tests of the contract (`ultar-bus`), of the lines and verdicts (`ultar-foreign`), of the
+launcher's relay rules and its way back, and the settings page (clicks, ar/en). **Not yet run:** the
+ATL additions (they compile only in the runtime's build), a real app asking on a display, and anything on
+the Ultar kernel. Opening the app from its notification and notification buttons are not passed on.
 
 **What ATL cannot do (yet).** ATL implements a part of the Android API on GTK: many apps stop at an
 unimplemented class or method; no Google services (by design); no WebView, location or microphone (off

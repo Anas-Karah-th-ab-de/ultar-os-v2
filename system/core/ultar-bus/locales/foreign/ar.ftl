@@ -45,3 +45,7 @@ foreign.android.contacts = جهات الاتصال
 foreign.android.phone = الهاتف
 foreign.android.sms = الرسائل القصيرة
 foreign.android.sensors = حساسات الجسم
+foreign.android.notifications = الإشعارات
+foreign.android.note = {arg0}
+foreign.android.asks = قد يطلب أثناء التشغيل: {arg0}.
+foreign.android.unavailable = غير متاح لتطبيقات أندرويد في هذا الإصدار

@@ -244,6 +244,7 @@ pub fn serve(
             continue;
         };
         *lock(&slot) = Some(session.client().clone());
+        *lock(&launcher.bus) = Some(session.client().clone());
         if lifecycle.is_stopping() {
             session.close();
         }
@@ -264,6 +265,7 @@ pub fn serve(
             }
         }
         *lock(&slot) = None;
+        *lock(&launcher.bus) = None;
         session.close();
     }
 }
