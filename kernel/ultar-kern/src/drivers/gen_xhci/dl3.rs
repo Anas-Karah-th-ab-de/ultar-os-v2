@@ -59,6 +59,7 @@ pub(super) fn describe(cd: &[u8], ifs: &[Desc]) -> String {
 }
 
 mod ake;
+mod control;
 
 fn hex(bytes: &[u8]) -> String {
     let mut s = String::new();
@@ -139,5 +140,8 @@ pub(super) fn bring_up(hc: &mut super::Hc, slot: u32, iface: u8, eps: (u32, u32)
     let ack = link.recv(hc, 3000).ok_or("no acknowledgment")?;
     crate::kprintln!("[dl3] slot {slot}: session acknowledged ({} bytes)", ack.len());
     let session = ake::run(hc, &mut link)?;
-    Ok(format!("slot {slot}: key exchange done, repeater={}, next step {}", session.repeater, session.step))
+    crate::kprintln!("[dl3] slot {slot}: key exchange done, repeater={}, {} receiver byte(s)", session.repeater, session.receivers.len());
+    let mut channel = control::Channel::new(&session);
+    let answers = control::open(hc, &mut link, &mut channel)?;
+    Ok(format!("slot {slot}: sealed channel open, {answers} verified answer(s)"))
 }

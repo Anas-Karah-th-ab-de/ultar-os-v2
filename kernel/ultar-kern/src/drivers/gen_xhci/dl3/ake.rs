@@ -62,8 +62,17 @@ fn echo(hc: &mut Hc, link: &mut Link, step: u32) -> bool {
     complete
 }
 
-/// Certificate to H': returns `(kd, rrx, repeater)`.
-fn authenticate(hc: &mut Hc, link: &mut Link, step: &mut u32, rtx: &[u8; 8]) -> Result<([u8; 32], [u8; 8], bool), String> {
+/// What [`authenticate`] establishes: the derived key, whether the dock is a repeater, and the
+/// key and counter start of the sealed channel.
+struct Keys {
+    kd: [u8; 32],
+    repeater: bool,
+    key: [u8; 16],
+    riv: [u8; 8],
+}
+
+/// Certificate to the delivery of the session key.
+fn authenticate(hc: &mut Hc, link: &mut Link, step: &mut u32, rtx: &[u8; 8]) -> Result<Keys, String> {
     link.send(hc, &wire::ake_init(*step, rtx))?;
     *step += 1;
     let cert = reply(hc, link, id::AKE_SEND_CERT, 1 + 5 + rsa::K + 3)?;
@@ -97,13 +106,8 @@ fn authenticate(hc: &mut Hc, link: &mut Link, step: &mut u32, rtx: &[u8; 8]) -> 
     let riv: [u8; 8] = random();
     link.send(hc, &wire::send_eks(*step, &hdcp::masked_ks(&km, rtx, &rrx, &rn, &ks), &riv))?;
     *step += 1;
-    KEYS.lock().replace((hdcp::control_key(&ks), riv));
-    Ok((kd, rrx, repeater))
+    Ok(Keys { kd, repeater, key: hdcp::control_key(&ks), riv })
 }
-
-/// Session key and counter start of the exchange in progress (handed from [`authenticate`] to
-/// [`run`]; the driver lock serialises exchanges).
-static KEYS: spin::Mutex<Option<([u8; 16], [u8; 8])>> = spin::Mutex::new(None);
 
 /// The repeater part: the dock's list of receivers with V', our acknowledgment, the streams.
 fn repeater(hc: &mut Hc, link: &mut Link, step: &mut u32, kd: &[u8; 32], mut complete: bool) -> Result<Vec<u8>, String> {
@@ -153,8 +157,7 @@ pub(super) fn run(hc: &mut Hc, link: &mut Link) -> Result<Session, String> {
     let complete = echo(hc, link, step);
     step += 1;
     let rtx: [u8; 8] = random();
-    let (kd, _rrx, is_repeater) = authenticate(hc, link, &mut step, &rtx)?;
-    let (key, mut riv_out) = KEYS.lock().take().ok_or("no session key")?;
+    let Keys { kd, repeater: is_repeater, key, riv: mut riv_out } = authenticate(hc, link, &mut step, &rtx)?;
     // what we send is counted from the delivered start with one bit of its last byte turned
     riv_out[7] ^= 0x04;
     let receivers = if is_repeater { repeater(hc, link, &mut step, &kd, complete)? } else { Vec::new() };

@@ -60,6 +60,14 @@ pub fn masked_ks(km: &[u8; 16], rtx: &[u8; 8], rrx: &[u8; 8], rn: &[u8; 8], ks: 
     core::array::from_fn(|i| ks[i] ^ mask[i])
 }
 
+/// What the vendor XORs onto the session key to get the key of the sealed control channel.
+const CONTROL_WHITEN: [u8; 16] = [0x26, 0xab, 0xee, 0x38, 0x93, 0xd0, 0xc4, 0x32, 0x61, 0x43, 0xa4, 0xbf, 0x5b, 0x45, 0xd6, 0xec];
+
+/// The key of the sealed control channel (cipher and tag) for session key `ks`.
+pub fn control_key(ks: &[u8; 16]) -> [u8; 16] {
+    core::array::from_fn(|i| ks[i] ^ CONTROL_WHITEN[i])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,12 +91,4 @@ mod tests {
         assert_eq!(hex(&l(&kd, &RRX, &RN)), "89b7841305e2fe680cf1063720e78f3514ca6838ab5d967a5526f546d0e4d01f");
         assert_eq!(hex(&masked_ks(&KM, &RTX, &RRX, &RN, &[0x55; 16])), "01d44bea8031c298dc042e640a87a1ba");
     }
-}
-
-/// What the vendor XORs onto the session key to get the key of the sealed control channel.
-const CONTROL_WHITEN: [u8; 16] = [0x26, 0xab, 0xee, 0x38, 0x93, 0xd0, 0xc4, 0x32, 0x61, 0x43, 0xa4, 0xbf, 0x5b, 0x45, 0xd6, 0xec];
-
-/// The key of the sealed control channel (cipher and tag) for session key `ks`.
-pub fn control_key(ks: &[u8; 16]) -> [u8; 16] {
-    core::array::from_fn(|i| ks[i] ^ CONTROL_WHITEN[i])
 }

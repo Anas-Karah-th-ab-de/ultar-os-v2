@@ -18,4 +18,5 @@ pub mod block;
 pub mod hash;
 pub mod hdcp;
 pub mod rsa;
+pub mod seal;
 pub mod wire;
