@@ -481,6 +481,36 @@ arrives at the notification service with the app's id, title and (Arabic) text; 
 only", and anything of this on the Ultar kernel (ART does not run there yet, below). Opening the app from
 its notification and notification buttons are not passed on.
 
+**Sound (02.12.2026).** Every app from another system (Linux, Windows through Wine, Android) plays
+through the sound server; nothing of it reaches a sound card directly.
+
+```
+ app ─ ALSA "default" (/etc/asound.conf of the Linux area: plug → file "|/.ultar/ultar-sound play")
+          └─ ultar-sound (in the cell, the app's user) ─ /.ultar-sound/sound.sock ─▶ ultar-audiod
+                                                                                     (--streams app.foreign:profile)
+```
+
+* **Linux area** – `make-linux-runtime.sh` writes `/etc/asound.conf`: the default device converts to
+  48 kHz stereo 16 bit and hands the PCM to `ultar-sound` through a pipe. An area built before this has
+  no sound until it is built again.
+* **`platform/ultar-sound`** – lies beside the Wayland bridge (`/usr/lib/ultar/foreign`, in the cell
+  `/.ultar`): one play stream of class media, whole frames only; the sound server takes what it can play,
+  so the app is held to the speed of the card. Without a sound server the PCM is thrown away at its own
+  speed (the app does not race through its music). It never records.
+* **Launcher** – `foreign_sound` (`/run/ultar/audio/app.foreign`) is bound read-only at `/.ultar-sound`
+  in the cells of such apps: only this directory with its one socket, nothing else of the sound server.
+* **Sound server** – `--streams app.foreign:profile` makes `app.foreign/sound.sock`; whoever connects must
+  run as an installed app of the launcher profile `app.foreign` (the launcher's list, asked every 5 s; a
+  removed app is no member). Rights from the bus policy rule `app.foreign`: `audio.play` only.
+
+Checked on .12: `tools/foreign/sound-alsa-check.sh` – one second of 44.1 kHz mono through the area's ALSA
+device arrives as 48 kHz stereo, class media (`SOUND-ALSA: OK`); `android-e2e.sh` – PCM written in the app's
+real cell reaches the test's sound server as the app's own user (`FOREIGN-ANDROID: sound ok`). Unit tests:
+`ultar-sound`, `ultar-audiod` (profile members), `ultar-launcher`.
+**Not checked:** the real `ultar-audiod` with a card behind it (the tests stand in for it), a real app
+(Spotify, WhatsApp), anything on the Ultar kernel. **Missing:** the microphone (needs the permission
+`microphone` and a capture device in the area), programs that speak only PulseAudio, volume per app.
+
 **What ATL cannot do (yet).** ATL implements a part of the Android API on GTK: many apps stop at an
 unimplemented class or method; no Google services (by design); no WebView, location or microphone (off
 here); no GPU – OpenGL ES runs on Mesa's software renderer only, 3D games are slow; no other app's activities
