@@ -20,6 +20,8 @@ pub(in super::super) struct Channel {
     pub counter: u16,
     /// Block number of the next message.
     seq: u32,
+    /// How long an answer is waited for after a message (ms).
+    pub wait: u64,
 }
 
 /// One opened answer of the dock.
@@ -37,7 +39,7 @@ fn token() -> [u8; 10] {
 
 impl Channel {
     pub(super) fn new(session: &Session) -> Self {
-        Self { key: session.key, riv: session.riv_out, counter: session.step as u16, seq: 0 }
+        Self { key: session.key, riv: session.riv_out, counter: session.step as u16, seq: 0, wait: 10 }
     }
 
     /// Seal and send `content` (bytes 4..6 get the counter), then take what the dock answers
@@ -47,7 +49,8 @@ impl Channel {
         link.send(hc, &seal::seal(&self.key, &self.riv, self.seq, content))?;
         self.counter = self.counter.wrapping_add(1);
         self.seq = self.seq.wrapping_add(seal::blocks(content.len()));
-        Ok(self.drain(hc, link, 10))
+        let wait = self.wait;
+        Ok(self.drain(hc, link, wait))
     }
 
     /// The usual 32-byte message.

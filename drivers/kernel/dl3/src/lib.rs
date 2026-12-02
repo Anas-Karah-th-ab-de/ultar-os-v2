@@ -15,8 +15,10 @@
 extern crate alloc;
 
 pub mod block;
+pub mod ella;
 pub mod hash;
 pub mod hdcp;
 pub mod rsa;
 pub mod seal;
+pub mod vino;
 pub mod wire;

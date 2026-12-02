@@ -128,6 +128,7 @@ fn edid_in(answers: &[Answer]) -> Option<Vec<u8>> {
 pub(super) fn edid(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8) -> Result<Option<Vec<u8>>, String> {
     let end = crate::arch::uptime_ms() + 4000;
     let mut last = String::new();
+    let mut none = 0;
     loop {
         let mut answers = ch.say(hc, link, 0x15, 0x20, &[connector])?;
         answers.extend(ch.say(hc, link, 0x15, 0x21, &[connector])?);
@@ -136,6 +137,8 @@ pub(super) fn edid(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8
             if let Some(e) = edid_in(&answers) {
                 return Ok(Some(e));
             }
+            // id 0x14 on the fetch: the dock has no EDID for this connector
+            none += answers.iter().filter(|a| a.sub == 0x21 && a.id == 0x14).count();
             for a in answers.iter().filter(|a| a.sub == 0x20 || a.sub == 0x21) {
                 last = format!("{:#x}/{:#x}({}):", a.id, a.sub, a.body.len());
                 for b in a.body.iter().skip(22).take(12) {
@@ -147,7 +150,7 @@ pub(super) fn edid(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8
             }
             answers = ch.drain(hc, link, 20);
         }
-        if crate::arch::uptime_ms() > end {
+        if crate::arch::uptime_ms() > end || none >= 10 {
             crate::kprintln!("[dl3] connector {connector}: the dock's last word on the EDID: {last}");
             return Ok(None);
         }

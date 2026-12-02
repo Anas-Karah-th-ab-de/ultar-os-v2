@@ -61,6 +61,7 @@ pub(super) fn describe(cd: &[u8], ifs: &[Desc]) -> String {
 mod ake;
 mod control;
 mod head;
+mod video;
 
 fn hex(bytes: &[u8]) -> String {
     let mut s = String::new();
@@ -72,6 +73,10 @@ fn hex(bytes: &[u8]) -> String {
 
 /// Most bytes of one read from the dock.
 const IN_MAX: usize = 4096;
+/// Pages and bytes of one transfer to the dock, and the size of a packet on its pipe.
+const OUT_PAGES: usize = 16;
+const OUT_MAX: usize = OUT_PAGES * 4096;
+const PACKET: usize = 1024;
 
 /// The control pipe of one display function: its two bulk endpoints and a page for each.
 pub(super) struct Link {
@@ -86,15 +91,22 @@ pub(super) struct Link {
 
 impl Link {
     fn new(slot: u32, (dout, din): (u32, u32)) -> Option<Self> {
-        Some(Self { slot, dout, din, obuf: crate::mem::alloc_pages(1)?, ibuf: crate::mem::alloc_pages(1)?, reading: false })
+        Some(Self { slot, dout, din, obuf: crate::mem::alloc_pages(OUT_PAGES)?, ibuf: crate::mem::alloc_pages(1)?, reading: false })
     }
 
-    /// Send one message (at most a page).
+    /// Send `m`, in transfers of at most [`OUT_MAX`] bytes. A message whose length is a whole
+    /// number of packets would not end on a short one: its last 16 bytes then go separately (what
+    /// the vendor's driver does on this family).
     fn send(&mut self, hc: &mut super::Hc, m: &[u8]) -> Result<(), String> {
-        let n = m.len().min(4096);
-        // SAFETY: `obuf` is a page this link owns; `n` ≤ 4096.
-        unsafe { core::ptr::copy_nonoverlapping(m.as_ptr(), self.obuf as *mut u8, n) };
-        hc.transfer(self.slot, self.dout, self.obuf, n, 2000).map(|_| ()).ok_or_else(|| format!("message of {n} bytes not taken"))
+        let split = if !m.is_empty() && m.len() % PACKET == 0 { m.len() - 16 } else { m.len() };
+        for part in [&m[..split], &m[split..]] {
+            for chunk in part.chunks(OUT_MAX) {
+                // SAFETY: `obuf` is OUT_PAGES pages this link owns; a chunk is at most that long.
+                unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.obuf as *mut u8, chunk.len()) };
+                hc.transfer(self.slot, self.dout, self.obuf, chunk.len(), 2000).ok_or_else(|| format!("{} of {} bytes not taken", chunk.len(), m.len()))?;
+            }
+        }
+        Ok(())
     }
 
     /// The next frame from the dock within `ms` (`None`: nothing came). A read that timed out
@@ -119,10 +131,70 @@ impl Link {
     }
 }
 
-/// Open the session with the display function of the device in `slot` (`iface`: its interface
-/// number, `eps`: the configured control endpoints): the vendor requests, the three opening
-/// messages, the dock's acknowledgment, then the key exchange. Returns what was reached.
-pub(super) fn bring_up(hc: &mut super::Hc, slot: u32, iface: u8, eps: (u32, u32)) -> Result<String, String> {
+/// One DL3 chip in use: its pipe, the sealed channel and the picture streams of its connectors.
+struct Dock {
+    hc: usize,
+    slot: u32,
+    link: Link,
+    channel: control::Channel,
+    /// When the dock last heard from us on the sealed channel (it drops a silent session).
+    beat: u64,
+}
+
+/// A display function that was attached and waits for its session (opened from [`poll`], not
+/// while the device is being attached).
+struct Waiting {
+    hc: usize,
+    slot: u32,
+    iface: u8,
+    eps: (u32, u32),
+}
+
+static WAITING: spin::Mutex<alloc::vec::Vec<Waiting>> = spin::Mutex::new(alloc::vec::Vec::new());
+static DOCKS: spin::Mutex<alloc::vec::Vec<Dock>> = spin::Mutex::new(alloc::vec::Vec::new());
+/// Milliseconds between two heartbeats.
+const BEAT_MS: u64 = 2000;
+
+/// Note the display function of the device in `slot` (`iface`: its interface number, `eps`: the
+/// configured control endpoints).
+pub(super) fn attach(hc: &super::Hc, slot: u32, iface: u8, eps: (u32, u32)) {
+    WAITING.lock().push(Waiting { hc: hc.index, slot, iface, eps });
+}
+
+/// The device in `slot` left.
+pub(super) fn remove(hc: &super::Hc, slot: u32) {
+    WAITING.lock().retain(|w| !(w.hc == hc.index && w.slot == slot));
+    DOCKS.lock().retain(|d| !(d.hc == hc.index && d.slot == slot));
+}
+
+/// From the driver's regular look at its controllers: open the session of one waiting display
+/// function, and keep the open ones alive.
+pub(super) fn poll(hc: &mut super::Hc) {
+    let next = {
+        let mut waiting = WAITING.lock();
+        waiting.iter().position(|w| w.hc == hc.index).map(|i| waiting.remove(i))
+    };
+    if let Some(w) = next {
+        match bring_up(hc, w.slot, w.iface, w.eps) {
+            Ok(dock) => DOCKS.lock().push(dock),
+            Err(e) => crate::kprintln!("[dl3] slot {}: bring-up failed: {e}", w.slot),
+        }
+        return;
+    }
+    let Some(mut docks) = DOCKS.try_lock() else { return };
+    let (now, index) = (crate::arch::uptime_ms(), hc.index);
+    for d in docks.iter_mut().filter(|d| d.hc == index && now > d.beat + BEAT_MS) {
+        d.beat = now;
+        if let Err(e) = d.channel.say(hc, &mut d.link, 0x16, 0x75, &[0xe0, 0x2e]) {
+            crate::kprintln!("[dl3] slot {}: heartbeat: {e}", d.slot);
+        }
+    }
+}
+
+/// Open the session with a display function: the vendor requests, the three opening messages,
+/// the dock's acknowledgment, the key exchange, the sealed channel, the connectors and their
+/// screens; a screen that is there gets a mode and a picture.
+fn bring_up(hc: &mut super::Hc, slot: u32, iface: u8, eps: (u32, u32)) -> Result<Dock, String> {
     let mut link = Link::new(slot, eps).ok_or("no memory")?;
     // identity over the vendor request, the interface's alternate 0, then the pair that starts
     // the authentication path; each may stall, only the bulk messages are required
@@ -145,22 +217,32 @@ pub(super) fn bring_up(hc: &mut super::Hc, slot: u32, iface: u8, eps: (u32, u32)
     let mut channel = control::Channel::new(&session);
     let answers = control::open(hc, &mut link, &mut channel)?;
     crate::kprintln!("[dl3] slot {slot}: sealed channel open, {answers} verified answer(s)");
-    let mut sinks = 0;
+    let mut streams: [Option<video::Stream>; control::CONNECTORS as usize] = [None, None];
     for connector in 0..control::CONNECTORS {
-        match head::authenticate(hc, &mut link, &mut channel, &session, connector)? {
-            Some(_video) => sinks += 1,
-            None => crate::kprintln!("[dl3] slot {slot} connector {connector}: no screen behind it"),
-        }
+        streams[usize::from(connector)] = head::authenticate(hc, &mut link, &mut channel, &session, connector)?.map(video::Stream::new);
     }
     // the vendor state request that commits the streams on this family, and its read-back
     hc.control(slot, 0x40, 0x24, 0, 0, 0, 0);
     hc.control(slot, 0xc1, 0x22, 1, 0, 28, link.ibuf);
     channel.drain(hc, &mut link, 30);
+    let mut screens = [false; control::CONNECTORS as usize];
     for connector in 0..control::CONNECTORS {
         match head::edid(hc, &mut link, &mut channel, connector)? {
-            Some(e) => crate::kprintln!("[dl3] slot {slot} connector {connector}: {}", head::describe_edid(&e)),
+            Some(e) => {
+                crate::kprintln!("[dl3] slot {slot} connector {connector}: {}", head::describe_edid(&e));
+                screens[usize::from(connector)] = true;
+            }
             None => crate::kprintln!("[dl3] slot {slot} connector {connector}: no EDID"),
         }
     }
-    Ok(format!("slot {slot}: {sinks} connector(s) authenticated"))
+    video::open_streams(hc, &mut link, &mut channel, &mut streams)?;
+    for connector in 0..control::CONNECTORS {
+        if let (true, Some(stream)) = (screens[usize::from(connector)], streams[usize::from(connector)].as_mut()) {
+            match video::light(hc, &mut link, &mut channel, connector, stream) {
+                Ok(what) => crate::kprintln!("[dl3] slot {slot} connector {connector}: {what}"),
+                Err(e) => crate::kprintln!("[dl3] slot {slot} connector {connector}: no picture: {e}"),
+            }
+        }
+    }
+    Ok(Dock { hc: hc.index, slot, link, channel, beat: crate::arch::uptime_ms() })
 }

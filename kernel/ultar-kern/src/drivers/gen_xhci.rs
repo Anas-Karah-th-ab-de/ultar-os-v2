@@ -661,15 +661,12 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
                 Err(e) => crate::kprintln!("[usb-net] {e}"),
             }
         } else if vid == dl3::VENDOR && dl3::is_display(d) {
-            // DisplayLink DL3 display function (test branch): open the plaintext session
+            // DisplayLink DL3 display function (test branch): its session is opened from the regular poll
             let Some(&(ina, _, inmp, _)) = d.eps.iter().find(|e| e.0 == 0x84) else { continue };
             let Some(&(outa, _, outmp, _)) = d.eps.iter().find(|e| e.0 == 0x02) else { continue };
             let (din, dout) = ((ina as u32 & 0xf) * 2 + 1, (outa as u32 & 0xf) * 2);
             config_ep(hc, slot, inp, out, speed, &[(din, 6, inmp as u32, 0), (dout, 2, outmp as u32, 0)])?;
-            match dl3::bring_up(hc, slot, d.iface, (dout, din)) {
-                Ok(w) => crate::kprintln!("[dl3] {w}"),
-                Err(e) => crate::kprintln!("[dl3] bring-up failed: {e}"),
-            }
+            dl3::attach(hc, slot, d.iface, (dout, din));
         } else if d.class == 8 && d.sub == 6 && d.proto == 0x50 {
             // Massenspeicher (Bulk-Only, SCSI)
             let Some(&(ina, _, inmp, _)) = d.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 2) else { continue };

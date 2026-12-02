@@ -71,6 +71,7 @@ pub(super) fn detach_at(hc: &mut Hc, path: &str) -> usize {
         super::bt::remove(hc, slot);
         super::uvc::remove(hc, slot);
         super::uac::remove(hc, slot);
+        super::dl3::remove(hc, slot);
         super::rndis::remove(hc.index, slot);
         super::cdc_ecm::remove(hc.index, slot);
         crate::input::usb_removed(hc.index, slot);
@@ -104,6 +105,7 @@ pub fn hotplug() {
             attach_port(hc, p);
         }
         super::hub::poll(hc);
+        super::dl3::poll(hc);
     }
 }
 

@@ -72,6 +72,19 @@ pub fn seal(key: &[u8; 16], riv: &[u8; 8], seq: u32, content: &[u8]) -> Vec<u8> 
     out
 }
 
+/// Seal `content` of a connector's picture stream: like [`seal`], on the stream's own `sub`
+/// with the given `aux`, under the connector's key and start value.
+pub fn seal_stream(key: &[u8; 16], riv: &[u8; 8], sub: u16, aux: u16, seq: u32, content: &[u8]) -> Vec<u8> {
+    let body = content.len() + 16;
+    let mut out = Vec::with_capacity(16 + body);
+    crate::wire::frame(&mut out, 4, sub, aux, seq, content);
+    out[2..4].copy_from_slice(&((12 + body) as u16).to_le_bytes());
+    crypt(key, riv, seq, &mut out[16..]);
+    let t = tag(key, riv, seq, &out[16..]);
+    out.extend_from_slice(&t);
+    out
+}
+
 /// Open a sealed frame from the dock: the plaintext if its tag verifies under one of the start
 /// values the dock uses (`out_riv`: ours). A clear frame of the exchange channel is returned as
 /// it is.
