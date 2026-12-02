@@ -86,7 +86,9 @@ import sys
 d = open(sys.argv[1], "rb").read()
 n = len(d) // 2
 same = sum(1 for i in range(n) if d[2*i:2*i+2] == b"\x11\x11")
-print("SOUND-ALSA-MIC: %d samples, %d as recorded" % (n, same))
+import collections
+most = collections.Counter(d[2*i:2*i+2].hex() for i in range(n)).most_common(4)
+print("SOUND-ALSA-MIC: %d samples, %d as recorded (most: %s)" % (n, same, most))
 sys.exit(0 if n >= 15000 and same * 10 >= n * 8 else 1)
 ' "$W/mic.raw" || fail "the program did not hear what was recorded"
 # the feeder ends with its app
