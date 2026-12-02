@@ -76,7 +76,9 @@ fn hello(proc_mounted: bool, tmpfs: bool) -> Result<(), String> {
     }
     // ART's heap must lie below 2 GiB (`MAP_32BIT`); the kernel's low windows are small. Whether
     // ART runs with a small heap tells a missing kernel feature from missing room.
-    let mut small = vec!["-Xms4m", "-Xmx32m"];
+    // without the JIT: its code heap is one memory object mapped writable and executable, which
+    // the kernel refuses (a shared page gets no right its mapping did not have)
+    let mut small = vec!["-Xms4m", "-Xmx32m", "-Xusejit:false"];
     small.extend(HELLO);
     let (s_end, s_out, s_err) = run_limited("/usr/bin/dalvikvm", &small, 300);
     let small = if done(&s_out) {
@@ -93,7 +95,7 @@ fn hello(proc_mounted: bool, tmpfs: bool) -> Result<(), String> {
         format!("{l_end}, {}", last_lines(&l_err))
     };
     Err(format!(
-        "(ART runs a program: dalvikvm {end}, proc {}, data {}; with -Xmx32m: {small}; through ld.so: {loader}) {}",
+        "(ART runs a program: dalvikvm {end}, proc {}, data {}; with -Xmx32m -Xusejit:false: {small}; through ld.so: {loader}) {}",
         if proc_mounted {
             "mounted"
         } else {
