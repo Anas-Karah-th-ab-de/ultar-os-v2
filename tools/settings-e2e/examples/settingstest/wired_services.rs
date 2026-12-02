@@ -41,10 +41,13 @@ pub(super) fn keyboard_layouts(
     d.follow("keyboard.switch_shortcut", shortcut)?;
     let per = change((&mut app, admin), ("keyboard", "keyboard.per_window"), None)?;
     d.follow("keyboard.per_window", per)?;
-    let Request::ConfigureKeyboard {
+    // by kind, not by place: the list of requests grows with the input settings
+    let keyboard =
+        (d.service.requests().into_iter()).find(|r| matches!(r, Request::ConfigureKeyboard { .. }));
+    let Some(Request::ConfigureKeyboard {
         switch_shortcut,
         per_window,
-    } = d.service.requests()[2].clone()
+    }) = keyboard
     else {
         return Err("no keyboard configuration".into());
     };
