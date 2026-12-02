@@ -76,10 +76,10 @@ fn hello(proc_mounted: bool, tmpfs: bool) -> Result<(), String> {
         return Ok(());
     }
     // ART's heap must lie below 2 GiB (`MAP_32BIT`) and the kernel's low windows are small: the
-    // start program caps the heap on the Ultar kernel (`ultar-apk-run`, 128 MiB). The JIT stays on:
+    // start program caps the heap on the Ultar kernel (`ultar-apk-run`, 64 MiB). The JIT stays on:
     // its code heap is the process's own memory object made executable (kernel: `sys_mprotect`).
     let _ = std::fs::create_dir_all(format!("{DATA}/dalvik-cache"));
-    let mut small = vec!["-Xms4m", "-Xmx128m"];
+    let mut small = vec!["-Xms4m", "-Xmx64m"];
     small.extend(HELLO);
     let (s_end, s_out, s_err) = run_limited("/usr/bin/dalvikvm", &small, 300);
     if done(&s_out) {
@@ -95,7 +95,7 @@ fn hello(proc_mounted: bool, tmpfs: bool) -> Result<(), String> {
         format!("{l_end}, {}", last_lines(&l_err))
     };
     Err(format!(
-        "(ART runs a program: dalvikvm {end}, proc {}, data {}; with -Xmx128m: {small}; through ld.so: {loader}) {}",
+        "(ART runs a program: dalvikvm {end}, proc {}, data {}; with -Xmx64m: {small}; through ld.so: {loader}) {}",
         if proc_mounted {
             "mounted"
         } else {
