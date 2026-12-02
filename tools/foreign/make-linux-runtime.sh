@@ -234,7 +234,9 @@ cat >"$TREE/etc/asound.conf" <<'ALSA'
 # Ultar Linux area: every program plays through the Ultar sound server.
 pcm.ultar {
     type file
-    slave.pcm "null"
+    slave.pcm {
+        type null
+    }
     file "|exec /.ultar/ultar-sound play --rate 48000 --channels 2"
     format "raw"
 }
