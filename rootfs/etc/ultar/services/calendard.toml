@@ -12,8 +12,13 @@ args = [
 user = 822
 dirs = ["/data/ultar/calendar"]
 notify = true
+# Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `calendar`
+# starts it (it learns who is in front from the retained session.state), a minute of quiet ends it.
 after = ["bus"]
-restart = "always"
+manual = true
+wake = ["call:calendar"]
+idle_stop = 60
+restart = "on-failure"
 
 [cgroup]
 "memory.max" = "16M"

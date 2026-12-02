@@ -216,20 +216,23 @@ fn only_a_service_that_may_sleep_has_triggers_and_only_known_ones() {
     let spec = ServiceSpec::parse(&good, "a").unwrap();
     assert_eq!(spec.life.wake, vec![Trigger::Call("ocr".into())]);
     assert_eq!(spec.life.idle_stop, Some(120));
+    // starts with the system and sleeps after its first quiet
+    let boot = file("restart = \"on-failure\"\nwake = [\"call:ocr\"]\nidle_stop = 60");
+    assert!(!ServiceSpec::parse(&boot, "a").unwrap().life.manual);
     let plain = ServiceSpec::parse(&file(""), "a").unwrap();
     assert!(plain.life.wake.is_empty() && plain.life.idle_stop.is_none());
     let refused = [
-        // started with the system, or kept alive: it cannot sleep
+        // kept alive (the default, or said so): it cannot sleep
         "wake = [\"call:ocr\"]",
         "manual = true\nrestart = \"always\"\nwake = [\"call:ocr\"]",
         "idle_stop = 120",
         // kinds that do not exist (yet), the service manager itself, bad names, silly times
-        "manual = true\nwake = [\"topic:net.state\"]",
-        "manual = true\nwake = [\"ocr\"]",
-        "manual = true\nwake = [\"call:init\"]",
-        "manual = true\nwake = [\"call:Ocr *\"]",
-        "manual = true\nidle_stop = 1",
-        "manual = true\nidle_stop = 1000000",
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"topic:net.state\"]",
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"ocr\"]",
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"call:init\"]",
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"call:Ocr *\"]",
+        "manual = true\nrestart = \"on-failure\"\nidle_stop = 1",
+        "manual = true\nrestart = \"on-failure\"\nidle_stop = 1000000",
     ];
     for more in refused {
         assert!(ServiceSpec::parse(&file(more), "a").is_err(), "{more}");

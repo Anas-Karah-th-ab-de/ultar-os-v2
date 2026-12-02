@@ -15,8 +15,13 @@ user = 825
 # picture to the person (chown); nothing else this service does needs it.
 rights = ["file_admin"]
 notify = true
+# Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `capture`
+# starts it (who is in front: retained session.state and account.users), a minute of quiet ends it.
 after = ["bus"]
-restart = "always"
+manual = true
+wake = ["call:capture"]
+idle_stop = 60
+restart = "on-failure"
 
 [cgroup]
 # One picture of up to 8K in memory while it is encoded.

@@ -30,6 +30,8 @@ pub const SERVICES: [(&str, &str); 12] = [
     ("btd", shipped!("btd")),
     ("volumed", shipped!("volumed")),
 ];
+/// Services that sleep until a call wakes them (`wake` in their definition).
+pub const ASLEEP: [&str; 1] = ["calendard"];
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
 const IDS: &str = include_str!("../../../../../rootfs/etc/ultar/ids.toml");
 

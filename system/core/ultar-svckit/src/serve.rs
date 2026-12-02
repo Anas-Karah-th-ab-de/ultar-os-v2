@@ -199,6 +199,13 @@ pub fn run<S: Service>(
     options.token = token;
     options.stop = Some(lifecycle.clone());
     let session = BusSession::connect(&args.bus, options)?;
+    // First what it follows, then its name: once the name is offered the broker hands over
+    // calls (also those that waited for this service to be started), and by then everything
+    // the followed topics already said must be here.
+    let mut followed = Vec::new();
+    for pattern in service.subscriptions() {
+        followed.push(session.client().subscribe_pattern(pattern)?);
+    }
     let endpoint = session.register(service.name())?;
     let (tx, rx) = channel::<Input<S>>();
     {
@@ -207,26 +214,28 @@ pub fn run<S: Service>(
             let _ = tx.send(Input::Stop);
         });
     }
-    feed(
-        tx.clone(),
-        move || endpoint.recv(),
-        |r| Input::Request(Box::new(r)),
-    )?;
-    for pattern in service.subscriptions() {
-        let sub = session.client().subscribe_pattern(pattern)?;
+    let bus = Bus {
+        session: &session,
+        logger,
+        tx: tx.clone(),
+        busy: Arc::new(AtomicUsize::new(0)),
+    };
+    service.start(&bus);
+    // The retained state of the followed topics is known before the first call is answered
+    // (a service woken by a call would otherwise answer it knowing nothing).
+    for sub in &followed {
+        while let Ok(Some(event)) = sub.try_recv() {
+            service.event(event, &bus);
+        }
+    }
+    for sub in followed {
         feed(
             tx.clone(),
             move || sub.recv(),
             |e| Input::Event(Box::new(e)),
         )?;
     }
-    let bus = Bus {
-        session: &session,
-        logger,
-        tx,
-        busy: Arc::new(AtomicUsize::new(0)),
-    };
-    service.start(&bus);
+    feed(tx, move || endpoint.recv(), |r| Input::Request(Box::new(r)))?;
     ready();
     serve_loop(&mut service, &bus, &rx, logger);
     session.close();

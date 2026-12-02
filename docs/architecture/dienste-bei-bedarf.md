@@ -27,6 +27,9 @@ System strukturiert vor und sein Handeln bleibt nachvollziehbar.
 | Bündel | Hauptdienst | Unterdienst | Stand |
 |---|---|---|---|
 | Sehen | `captured` (Bildschirmfoto) | `ocrd` (Texterkennung) | **gebaut 02.12.**: `wake = ["call:ocr"]`, `idle_stop = 120`; `captured` ruft nur noch. Mit echtem Vermittler und echtem `ocrd` geprüft, am Gerät ungeprüft |
+| Person | – | `calendard` (Kalender) | **gebaut 02.12.**: `wake = ["call:calendar"]`, `idle_stop = 60`. Mit echtem Vermittler und echtem Dienst geprüft (auch: der weckende Aufruf kennt schon, wer vorn ist) |
+| Sehen | – | `captured` selbst | **gebaut 02.12.**: `wake = ["call:capture"]`, `idle_stop = 60` |
+| Helfer | – | `llmcloud` | **gebaut 02.12.**: startet mit dem System (sagt einmal, ob ein Cloud-Modell nutzbar ist), schläft nach 120 s Ruhe, `call:llmcloud` weckt |
 | Helfer | `llmbus` | `llm` (Sprachmodell) | schon so (schaltet nach der Einstellung „Assistent“), aber nach der **Einstellung**, nicht nach dem Gebrauch |
 | Kamera | – | – | kein Dienst: die Kamera-App liest nur, solange ihr Fenster offen ist |
 
@@ -83,6 +86,23 @@ Lesart: Das System ist schon leicht. „Bei Bedarf“ bringt bei den kleinen Die
 etwa **70 MB**. Reihenfolge nach Ertrag und Risiko: `sysdialog` → `lock` → `calld` (kein Mobilfunk am Gerät: gar nicht
 starten) → reine Aufruf-Dienste (`accountd`, `llm-cloud`, `captured`, `screend`, `calendard`, `mediad`) → Dienste mit
 Geräte-Auslöser (`btd`, `volumed`, `mesh`, `updated`: brauchen `path:`/`topic:`/`timer:`).
+
+## Bewusst wach
+
+- **`calld`** bleibt: Es hält die Verbindung für eingehende Anrufe über die Ultar-Rufnummer und ist der Weg, über den
+  Programme (auch fremde, z. B. ein Nachrichten-Programm) Anrufe melden. Ein Telefondienst, der schläft, verpasst Anrufe.
+  Schlafen dürfte er erst, wenn weder Konto noch Mobilfunk noch ein solches Programm da ist – und dann über einen
+  Auslöser, der beim Anmelden des Kontos weckt.
+- **`lock`** bleibt die ganze Sitzung verbunden (Sicherheit: eine gesperrte Sitzung ohne Sperrbild ließe sich nie
+  entsperren).
+- **`audiod`, `notifyd`, `netd`**: Grunddienste (siehe Befund).
+
+## Regel für Dienste, die geweckt werden
+
+Der Baukasten abonniert **zuerst** die Themen und meldet **dann** den Namen an; was die Themen schon gesagt haben
+(behaltene Zustände wie „wer ist vorn“), ist verarbeitet, bevor der erste Aufruf beantwortet wird. Ohne das beantwortete
+ein gerade geweckter Dienst den weckenden Aufruf unwissend (Prüfung `ultar-calendard/tests/woken.rs`: vorher „niemand
+vorn“). Einstellungen sind kein behaltenes Thema: ein Dienst, der sie braucht, liest sie beim Start.
 
 ## Was dafür noch fehlt
 

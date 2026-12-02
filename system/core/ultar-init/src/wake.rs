@@ -12,9 +12,10 @@
 //! and `timer:` are reserved for the same mechanism and refused until they exist – a file
 //! must not claim a trigger that would silently never fire.
 //!
-//! A woken service is a service started on request (`manual = true`) that is not kept
-//! alive (`restart` is not `always`): only then can "quiet ends it" and "a call starts
-//! it" both be true.
+//! A service that sleeps is not kept alive (`restart` is not `always`): only then can "quiet
+//! ends it" and "a call starts it" both be true. With `manual = true` it sleeps from the
+//! start; without, it starts with the system (to publish its state once) and sleeps after
+//! its first quiet.
 
 use crate::spec::{Restart, SpecError};
 
@@ -49,7 +50,10 @@ pub fn check(
     if wake.is_empty() && idle_stop.is_none() {
         return Ok(Vec::new());
     }
-    let sleeps = manual && !matches!(restart, Restart::Always | Restart::Essential);
+    // `manual` or not: a service that publishes its state at start may start with the system
+    // and then sleep; one that is kept alive can never sleep
+    let _ = manual;
+    let sleeps = !matches!(restart, Restart::Always | Restart::Essential);
     if !sleeps || wake.len() > MAX_TRIGGERS {
         return Err(SpecError::Bound("wake"));
     }

@@ -30,7 +30,7 @@ LANG_KEY = {"ar": "1", "de": "2", "en": "3"}
 SESSION = (["mobile-lock", "mobile-dialog", "mobile"] if os.environ.get("EDITION") == "phone"
            else ["lock", "sysdialog", "desktop"])
 SERVICES = ["logd", "bus", "settingsd", "devd", "seat", "authd", "compositor", *SESSION,
-            "launcher", "sessiond", "powerd", "notifyd", "calendard", "audiod", "mediad", "captured", "netd", "btd",
+            "launcher", "sessiond", "powerd", "notifyd", "audiod", "mediad", "netd", "btd",
             "volumed", "displayd", "accountd", "mesh", "agentd", "llmbus", "llmcloud"]
 # one-shot services: the system apps are installed with the launcher (each must end with code 0)
 APPS = ["settings", "files", "store", "phone", "browser"]

@@ -126,7 +126,7 @@ fn notifications(run: &Run, shell: &Client) -> Result<(), String> {
     Ok(())
 }
 
-fn calendar(run: &Run, shell: &Client) -> Result<(), String> {
+fn calendar(run: &Run, shell: &Client, admin: &Client) -> Result<(), String> {
     let app = run.client("app.calendar")?;
     let date = Date {
         year: 2026,
@@ -149,7 +149,14 @@ fn calendar(run: &Run, shell: &Client) -> Result<(), String> {
     if day.events.len() != 1 {
         return Err(format!("day {day:?}"));
     }
-    println!("DIENSTE: calendar event of the person in front");
+    // nobody started the calendar service: the first call above woke it
+    wait("calendard woken by the call", || {
+        crate::running(admin)
+            .iter()
+            .any(|(name, _, _)| name == "calendard")
+            .then_some(())
+    })?;
+    println!("DIENSTE: calendar event of the person in front (the call woke the calendar service)");
     Ok(())
 }
 
@@ -363,7 +370,7 @@ pub fn all(run: &Run, admin: &Client) -> Result<(), String> {
     let shell = run.client("system.shell")?;
     sign_in(run, &lock, &shell)?;
     notifications(run, &shell)?;
-    calendar(run, &shell)?;
+    calendar(run, &shell, admin)?;
     devices(run, &shell)?;
     media(run, &lock)?;
     radios(&shell)?;
