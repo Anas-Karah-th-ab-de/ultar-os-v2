@@ -232,6 +232,11 @@ mkdir -p "$ANDROID_DATA/dalvik-cache"
 unset ATL_UGLY_ENABLE_LOCATION ATL_UGLY_ENABLE_MICROPHONE ATL_UGLY_ENABLE_WEBVIEW JDWP_LISTEN
 # permissions and notifications go to the system as lines the launcher passes on
 export ULTAR_ANDROID_LINES=1
+# on the Ultar kernel the room below 2 GiB is small and ART keeps its heap there: capped until the
+# kernel's direct map moves to the upper half (docs/integration/ultar-foreign.md)
+case "$(uname -r 2>/dev/null)" in
+  *ultar-kern*) exec /usr/bin/android-translation-layer -X -Xmx128m "$app/base.apk" -l "$act" ;;
+esac
 exec /usr/bin/android-translation-layer "$app/base.apk" -l "$act"
 RUN
 chmod 0755 "$P/opt/ultar-android/bin/ultar-apk-run"

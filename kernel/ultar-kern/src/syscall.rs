@@ -3719,9 +3719,13 @@ fn map_copy(p: &mut Proc, va: u64, len: u64, (w, x): (bool, bool), data: Option<
     va as i64
 }
 
+/// The process whose own memory was last made executable (`sys_mprotect`).
+static JIT_NOTED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
 /// `mprotect(addr, len, prot)`: the rights of mapped pages and of the reserved range change at once.
 /// Never executable for a copy of a `noexec` file and no new right for a shared page (`EACCES`, as
-/// Linux). `PROT_NONE` leaves a page readable (x86 has no user page without read access): writes
+/// Linux) – but for a read-only mapping of the process's own memory object, which may become
+/// executable (a JIT's code heap; logged once per process). `PROT_NONE` leaves a page readable (x86 has no user page without read access): writes
 /// and execution fault.
 fn sys_mprotect(addr: u64, len: u64, prot: u64) -> i64 {
     if addr & 0xfff != 0 || addr < crate::paging::USER_LOW || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP {
@@ -3735,8 +3739,16 @@ fn sys_mprotect(addr: u64, len: u64, prot: u64) -> i64 {
     let (w, x) = (prot & 2 != 0, prot & PROT_EXEC != 0);
     with(|p| {
         let sp = p.space();
-        if !sp.may_protect(addr, len, w, x) {
+        // a JIT's code heap: a read-only mapping of a memory object the process made itself may
+        // become executable (never writable and executable at once, never another process's
+        // object, a file or the framebuffer) – paging.rs `may_protect`
+        let own_code = x && !w && sp.own_objects(addr, len, p.tgid);
+        if !sp.may_protect(addr, len, w, x, own_code) {
             return -EACCES;
+        }
+        // noted once per process in a row (never a line per call)
+        if own_code && JIT_NOTED.swap(p.tgid, core::sync::atomic::Ordering::Relaxed) != p.tgid {
+            crate::kprintln!("[speicher] {} ({}): eigener Speicher wird ausführbar (JIT)", p.name, p.tgid);
         }
         if !sp.relabel(addr, len, w, x) {
             return -ENOMEM;

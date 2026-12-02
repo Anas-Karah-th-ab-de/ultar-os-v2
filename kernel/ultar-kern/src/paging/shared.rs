@@ -31,6 +31,22 @@ impl AddrSpace {
         true
     }
 
+    /// Whether every shared mapping that touches `[va, va + len)` maps a memory object the process
+    /// `tgid` made itself with `memfd_create` – never a file, the framebuffer, a GPU buffer or an
+    /// object that came from another process. `false` when no shared mapping lies there at all.
+    pub fn own_objects(&self, va: u64, len: u64, tgid: u64) -> bool {
+        let end = va + len;
+        let l = self.shared.lock();
+        let mut any = false;
+        for r in l.iter().filter(|r| r.0 < end && r.1 > va) {
+            match &r.2 {
+                crate::memfd::Backing::Obj(o, ..) if tgid != 0 && o.maker() == tgid && !o.write_combining() => any = true,
+                _ => return false,
+            }
+        }
+        any
+    }
+
     /// Remove the shared mappings inside `[va, va + len)`: the pages leave the page table, entries that
     /// lie wholly inside are dropped (a partly unmapped entry keeps its object until it is gone entirely).
     pub fn unmap_shared(&self, va: u64, len: u64) {

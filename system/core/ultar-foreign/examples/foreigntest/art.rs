@@ -16,6 +16,7 @@ fn command(program: &str, args: &[&str]) -> Command {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("ANDROID_DATA", DATA)
+        .env("HOME", DATA)
         .stdin(Stdio::null());
     c
 }
@@ -74,18 +75,17 @@ fn hello(proc_mounted: bool, tmpfs: bool) -> Result<(), String> {
     if done(&out) {
         return Ok(());
     }
-    // ART's heap must lie below 2 GiB (`MAP_32BIT`); the kernel's low windows are small. Whether
-    // ART runs with a small heap tells a missing kernel feature from missing room.
-    // without the JIT: its code heap is one memory object mapped writable and executable, which
-    // the kernel refuses (a shared page gets no right its mapping did not have)
-    let mut small = vec!["-Xms4m", "-Xmx32m", "-Xusejit:false"];
+    // ART's heap must lie below 2 GiB (`MAP_32BIT`) and the kernel's low windows are small: the
+    // start program caps the heap on the Ultar kernel (`ultar-apk-run`, 128 MiB). The JIT stays on:
+    // its code heap is the process's own memory object made executable (kernel: `sys_mprotect`).
+    let _ = std::fs::create_dir_all(format!("{DATA}/dalvik-cache"));
+    let mut small = vec!["-Xms4m", "-Xmx128m"];
     small.extend(HELLO);
     let (s_end, s_out, s_err) = run_limited("/usr/bin/dalvikvm", &small, 300);
-    let small = if done(&s_out) {
-        "ok".to_owned()
-    } else {
-        format!("{s_end}, {}", first_lines(&s_err))
-    };
+    if done(&s_out) {
+        return Ok(());
+    }
+    let small = format!("{s_end}, {}", first_lines(&s_err));
     let mut through_loader = vec!["/usr/bin/dalvikvm"];
     through_loader.extend(HELLO);
     let (l_end, l_out, l_err) = run_limited("/lib64/ld-linux-x86-64.so.2", &through_loader, 300);
@@ -95,7 +95,7 @@ fn hello(proc_mounted: bool, tmpfs: bool) -> Result<(), String> {
         format!("{l_end}, {}", last_lines(&l_err))
     };
     Err(format!(
-        "(ART runs a program: dalvikvm {end}, proc {}, data {}; with -Xmx32m -Xusejit:false: {small}; through ld.so: {loader}) {}",
+        "(ART runs a program: dalvikvm {end}, proc {}, data {}; with -Xmx128m: {small}; through ld.so: {loader}) {}",
         if proc_mounted {
             "mounted"
         } else {

@@ -72,6 +72,10 @@ pub struct MemObj {
     /// Mappings of the object in any address space; `writable_maps`: those with write access.
     maps: AtomicU64,
     writable_maps: AtomicU64,
+    /// The process (thread group) that made this object with `memfd_create`, 0 for every other
+    /// object. Only that process may make a read-only mapping of it executable (a JIT's code
+    /// heap, `syscall.rs` `sys_mprotect`).
+    maker: AtomicU64,
 }
 
 impl MemObj {
@@ -86,6 +90,7 @@ impl MemObj {
             seals: AtomicU32::new(if sealing { 0 } else { SEAL_SEAL }),
             maps: AtomicU64::new(0),
             writable_maps: AtomicU64::new(0),
+            maker: AtomicU64::new(0),
         }
     }
 
@@ -107,6 +112,7 @@ impl MemObj {
             seals: AtomicU32::new(SEALS_ALL),
             maps: AtomicU64::new(0),
             writable_maps: AtomicU64::new(0),
+            maker: AtomicU64::new(0),
         })
     }
 
@@ -121,7 +127,13 @@ impl MemObj {
             seals: AtomicU32::new(SEAL_SEAL),
             maps: AtomicU64::new(0),
             writable_maps: AtomicU64::new(0),
+            maker: AtomicU64::new(0),
         }
+    }
+
+    /// The process that made this object with `memfd_create` (0: none).
+    pub fn maker(&self) -> u64 {
+        self.maker.load(Ordering::Relaxed)
     }
 
     /// Whether mappings of this object bypass the CPU's caches.
@@ -512,6 +524,7 @@ pub fn create(flags: u64) -> i64 {
         return -EINVAL;
     }
     let obj = Arc::new(MemObj::new(flags & MFD_ALLOW_SEALING != 0));
+    obj.maker.store(crate::syscall::with(|p| p.tgid).unwrap_or(0), Ordering::Relaxed);
     let fd = crate::proc::Fd { kind: crate::proc::FdKind::Mem(obj, 0), cloexec: flags & MFD_CLOEXEC != 0, flags: 2 };
     crate::syscall::with(|p| p.add_fd(fd, 0)).unwrap_or(-9)
 }
