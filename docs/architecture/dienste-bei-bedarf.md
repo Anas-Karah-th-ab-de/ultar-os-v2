@@ -31,7 +31,7 @@ System strukturiert vor und sein Handeln bleibt nachvollziehbar.
 | Sehen | – | `captured` selbst | **gebaut 02.12.**: `wake = ["call:capture"]`, `idle_stop = 60` |
 | Helfer | – | `llmcloud` | **gebaut 02.12.**: startet mit dem System (sagt einmal, ob ein Cloud-Modell nutzbar ist), schläft nach 120 s Ruhe, `call:llmcloud` weckt |
 | Helfer | `llmbus` | `llm` (Sprachmodell) | schon so (schaltet nach der Einstellung „Assistent“), aber nach der **Einstellung**, nicht nach dem Gebrauch |
-| Kamera | – | – | kein Dienst: die Kamera-App liest nur, solange ihr Fenster offen ist |
+| Kamera | `foreign` (ruft `camera.prepare` nur für eine erlaubte Android-App) | `camerad` (Kamera für Apps aus anderen Systemen) | **gebaut 02.12.**: `wake = ["call:camera"]`, `idle_stop = 30`, bleibt solange jemand verbunden ist (`in_use`). Mit echtem Vermittler und echtem Dienst geprüft (bleibt über die Ruhezeit, geht danach von selbst), Wecken über den Dienstverwalter und am Gerät ungeprüft. Die Kamera-App liest weiter selbst, solange ihr Fenster offen ist |
 
 ## Dauerläufer heute (38) und Vorschlag
 
@@ -115,5 +115,6 @@ vorn“). Einstellungen sind kein behaltenes Thema: ein Dienst, der sie braucht,
 4. **Leichtschlaf für Programme** (fremdes Nachrichten-Programm meldet Anruf): braucht Anhalten/Fortsetzen einer Zelle
    und „Daten angekommen“ im Kern – siehe ADR, Stufe 3.
 5. **Sichtbar machen:** `init.status` mit Bündeln; Einstellungen › System zeigt, was gerade warum läuft.
-6. **Gruppen-Grenze:** `busd` steht mit `ocrd` bei 32 Gruppen (Grenze des Kerns). Bündel sollten sich künftig einen
+6. **Gruppen-Grenze:** `busd` steht mit `camerad` bei 33 Gruppen; die Grenze des Kerns wurde dafür von 32 auf 48
+   angehoben (`kernel/ultar-kern/src/cred.rs`, `ultar-sys`, 02.12.) – am Gerät ungeprüft. Bündel sollten sich künftig einen
    Bus-Sockel teilen (ein Sockel je Bündel, Kennung je Dienst über das Start-Token).

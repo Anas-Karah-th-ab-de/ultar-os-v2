@@ -147,6 +147,12 @@ impl ForeignService {
             Line::Location => answer(request, &self.location(&record)),
             Line::Contacts(offset) => answer(request, &self.contacts(&record, offset)),
             Line::Camera => answer(request, self.camera(&record, bus)),
+            Line::Cameras => {
+                let node = self.devices.camera_node.as_deref();
+                let present = node.is_some_and(std::path::Path::exists);
+                let count = devices::cameras_answer(&record, &ANDROID_AVAILABLE, present);
+                answer(request, &count);
+            }
         }
     }
 

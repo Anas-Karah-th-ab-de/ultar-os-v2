@@ -62,7 +62,8 @@ code `140 + n` names the failed step (`cellrun::SetupStep`).
 
 | Identity | May |
 |---|---|
-| `system.foreign` | register `foreign`, publish `foreign.progress`/`foreign.changed`, call `launcher.install_foreign`, `launcher.uninstall`, `sysdialog.authenticate`; holds the right `launcher.foreign` (pseudo method: the launcher takes unsigned `app.foreign` manifests and uninstalls foreign apps from this identity only) – never `launcher.install`, `launcher.admin`, `launcher.grant` |
+| `system.camerad` | register `camera`, subscribe `foreign.changed`, call `launcher.list`, `foreign.cameras` – nothing else |
+| `system.foreign` | register `foreign`, publish `foreign.progress`/`foreign.changed`, call `launcher.install_foreign`, `launcher.uninstall`, `sysdialog.authenticate`, `camera.prepare`; holds the right `launcher.foreign` (pseudo method: the launcher takes unsigned `app.foreign` manifests and uninstalls foreign apps from this identity only) – never `launcher.install`, `launcher.admin`, `launcher.grant` |
 | `app.files` | `foreign.inspect`, `foreign.install`; subscribe `foreign.progress` |
 | `app.settings` | `foreign.list`, `set_choices`, `remove`, `runtime_state`, `runtime_update`; subscribe `foreign.changed`, `foreign.progress` |
 | `app.store` | `foreign.runtime_state`, `foreign.runtime_update`; subscribe `foreign.progress` – the runtime components come from the Store (below); nothing else of the service |
@@ -506,10 +507,11 @@ answers in the system dialog and can change the answer under Settings › Apps f
 
 An app gets only what its manifest declares (`AppRecord.android.declared`, read at installation; an update
 keeps the answers for what the new version still declares). **Nothing is granted for show:** of the six
-words only `microphone`, `notifications` and `phone` are reachable by Android apps on this version (`ANDROID_AVAILABLE`;
-`phone` is what the Android runtime knows of the device – without a SIM "no SIM, no number", as on a tablet). For the
+words only `camera`, `microphone`, `notifications` and `phone` are reachable by Android apps on this version (`ANDROID_AVAILABLE`;
+`phone` is what the Android runtime knows of the device – without a SIM "no SIM, no number", as on a tablet;
+`camera` since 02.12.2026: the camera service, see "Camera" below). For the
 others an asking app is answered `unavailable` (Android: refused), no dialog appears, and the settings
-show the switch as "not available for Android apps in this version". Camera, location and contacts
+show the switch as "not available for Android apps in this version". Location and contacts
 each need a provider of the system first – see "Camera, location, contacts" below for what exists,
 what was built and what is missing.
 
@@ -626,7 +628,101 @@ Windows apps record plainly by default and have the device `ultarvoice` for call
 missing:** no call class for such apps – priority that turns everybody else down stays with the
 system's own telephony.
 
-**Camera, location, contacts (02.12.2026) – bridge built, all three still `unavailable`.** The owner's
+**Camera (02.12.2026, `ultar-camerad`).** An Android app gets the pictures of the system's camera only
+while the person allows exactly this app. The cell stays as it is: no device node, no kernel right, no bus.
+
+```
+ app ─ android.hardware.Camera (ours, in ATL) ─ android.atl.UltarCamera ─▶ /.ultar-camera/camera.sock ◀─ ultar-camerad ◀─ /dev/ultar/kamera[-voll]
+        │ line "camera" (and "cameras")                                                                       ▲ camera.prepare
+        └────────▶ launcher ─ foreign.android_line ─▶ ultar-foreign ─────────────────────────────────────────┘
+```
+
+* **The service** (`system/services/ultar-camerad`, user 846, kernel right `camera` and nothing else,
+  `rootfs/etc/ultar/services/camerad.toml`) is the one holder of the camera node for apps from other
+  systems. It serves the pictures on a stream socket in a directory of its own
+  (`/run/ultar/camera/app.foreign/camera.sock`, mode 0666: the file decides nothing), which the launcher
+  binds read-only at `/.ultar-camera` into the cells of **Android apps only** (`launcher.toml`
+  `foreign_camera`, `foreign::camera_dir`: ids `foreign.apk-…`; a Linux or Windows app does not even
+  see the socket).
+* **Who gets pictures:** the kernel says who connected (`SO_PEERCRED`; no word of the kernel: nobody).
+  At **every** new connection the service asks afresh which apps are installed with which user id
+  (`launcher.list`) and which of them the person allowed the camera (`foreign.cameras`: the stored yes,
+  or "this time only" while that app runs – a stored refusal ends it); nothing is decided on an older
+  list. No answer within 5 s, or one of the two services silent: refused. While somebody watches the
+  list is asked again every 2 s and at once when `ultar-foreign` says that something changed
+  (`foreign.changed`): **taking the camera back ends the running stream** (the app is told `denied`,
+  not one more picture). If the two services stop answering, who watches is cut off after 10 s.
+* **The camera is off unless somebody allowed watches:** the node is opened when the first allowed
+  connection is admitted and closed with the last (opening starts the camera, closing stops it). A
+  refused connection never opens it. Every start and end of a stream is in the log with the app
+  (`camerad.stream_started`, `camerad.stream_ended`, `camerad.refused`).
+* **One opener – the rule with the camera app and video calls:** the kernel's node has one opener, and
+  the camera app (`ULTAR_CAMERA`) and `ultar-call` still open it themselves. **Who comes first has the
+  camera, nobody is interrupted:** while one of them holds it, an Android app is answered `busy`
+  ("camera in use"; Android: `startPreview`/`takePicture` fail); while an Android app watches, the camera
+  app shows "in use" and a video call starts without its own picture. Two Android apps share the camera
+  if they ask for the same size; another size is `busy`. (Moving the camera app and calls behind the
+  service, so that the system can show one "camera is on" sign and give a call priority, is the next
+  step – see open points.)
+* **Protocol** (`src/proto.rs`): hello `"UCAM" 1 <mode> 0 0` (mode 0: the small picture, 320×240 on the
+  Ultar kernel; 1: the full one, up to 1280×720), answer `"UCAM" 1 <status> 0 0` (0 ok, 1 denied, 2 busy,
+  3 no camera, 4 failed; not 0: closed), then pictures `<length, u32 little endian> <JPEG>` at the pace
+  of the camera (the camera's own JPEG with the Huffman tables put in, at most 4 MiB), the end
+  `0 0 0 0 <status>`. A reader that falls behind loses pictures, never a part and never the newest. At
+  most 8 connections, 2 per user; no hello within 2 s, anything that is not the protocol, or a word
+  after the hello: closed without an answer.
+* **Only while needed** (`docs/architecture/dienste-bei-bedarf.md`): `manual`, `wake = ["call:camera"]`,
+  `idle_stop = 30`. The one bus call `camera.prepare` is made by `ultar-foreign` when an app writes the
+  line `camera` **and the person allows that app** (declared, available, yes) – a refused app can
+  neither start the service nor learn from this line whether a camera exists. Answers of the line:
+  `ready`, `none` (allowed, but no camera), `denied`, `unavailable` (no camera service). The line is a
+  courtesy for starting the service; the service decides by itself. The line `cameras` answers
+  `count 1` to an app whose manifest declares the camera while the kernel's node exists
+  (`ultar-foreign --camera-node`, only looked at) – as on Android this needs no permission and says
+  only that there is a camera. The service stays while a connection is open (`in_use`).
+* **ATL side** (`tools/foreign/android-ultar`): `UltarCamera.java` (the stream; connects with
+  `android.system.Os` – ART has no other Unix sockets; strict reader) and `Camera.java`, which
+  **takes the place of ATL's empty `android.hardware.Camera`** (pinned ATL b87f0455: `open()` answered
+  null). One camera, number 0, reported as facing away from the screen so that `open()` finds it;
+  `Parameters` with exactly the two sizes; the preview as NV21 to `setPreviewCallback`,
+  `setOneShotPreviewCallback`, `setPreviewCallbackWithBuffer` (decoded with ATL's `BitmapFactory`) and
+  drawn into the `SurfaceHolder` of `setPreviewDisplay`; `takePicture` hands the camera's own JPEG in
+  the full size (the third picture after the start, for the exposure; the preview stops, as on
+  Android); `autoFocus` answers at once (fixed focus, as Android does for such cameras); taken back or
+  camera gone: `ErrorCallback`. `PackageManager.hasSystemFeature("android.hardware.camera"[".any"])`
+  follows the line `cameras`. Without the person's yes `Camera.open` throws what Android throws.
+  **Not there:** `camera2`/CameraX (ATL has only an empty `CameraManager`; an app that uses only
+  `camera2` finds no camera), `setPreviewTexture` (accepted, shows nothing), video recording
+  (`MediaRecorder`), focus, flash, zoom, a second camera.
+* **Group bound:** with the service's socket the bus broker is in 33 groups; the bound of the Ultar
+  kernel and `ultar-sys` was raised from 32 to 48 (`kernel/ultar-kern/src/cred.rs`, `MAX_GROUPS`,
+  `rechtetest`) – as it was raised from 16 to 32 before. **An image needs the new kernel with the new
+  service files**, otherwise the broker does not start.
+
+Checked here: unit tests of the service with real sockets and a scripted camera (allowed; not allowed
+and the camera never opened; nothing decided on an old list; no answer is nobody; taken back while
+streaming; in use by somebody else, same size shared, other size busy; no camera, camera failed,
+camera pulled out; preview closed and the full picture asked for in the same moment; strict protocol;
+limits, slow reader), the protocol's bytes, the node reader; a process test with the real
+`ultar-camerad`, a real broker and stand-ins for launcher and `ultar-foreign` (a pipe as the camera):
+refused, allowed and pictures arrive, it stays beyond its quiet time while somebody watches,
+`foreign.changed` ends the stream, it leaves by itself with success; `ultar-foreign` (the lines, the
+camera service called only for an allowed app, "this time only" in `foreign.cameras`); the launcher
+(config key, the directory only for Android apps and never a link, the plan's command line);
+`ultar-busd`/`ultar-init` against the shipped files; `tools/foreign/android-ultar/check.py` (apply.py
+on a stand-in tree with the places as read in the pinned ATL, twice, and on a tree without them;
+everything compiled as Java 8; `Camera` against the service's bytes over pipes: number of cameras and
+feature, sizes, a red preview picture as NV21 82/240/90 drawn into the surface, the photo is the third
+picture, in use, taken back → error 2, refused → exception). **Not checked – nothing of it ran:** a
+real camera (the node of the Ultar kernel), the Ultar kernel at all (the raised group bound, peer
+credentials of this socket, the service woken by `camera.prepare` through the real service manager),
+a real cell with the bound directory (the Android end to end got the check `camera-dir`/`camera-write`,
+it runs on the build server), the Java compiled against and running in the real ATL
+(`android.system.Os` sockets in ART, `BitmapFactory` on a camera JPEG off the main thread, the preview
+drawn into a real `SurfaceView`), and any real app.
+
+**Location, contacts (02.12.2026) – bridge built, both still `unavailable`.** (The camera was the third
+of this block; its row and paragraph below describe the state before the camera service.) The owner's
 requirement: an Android app uses them when the person allows it, with real data of the system and the
 system (not the app) enforcing the answer per app. What the system has today, looked up in the tree:
 
@@ -668,11 +764,14 @@ everything on this side of the missing providers:
   does). `apply.py` wires `LocationManager.getLastKnownLocation` and `ContentResolver.query` **only
   where ATL has exactly these places and the classes they need**; otherwise it prints `NOT WIRED: …` and
   builds as before. Only the last known position is wired – no `requestLocationUpdates`, no `camera`.
-* **Camera:** `foreign.cameras` lists the launcher ids of the Android apps with a stored yes for the
-  camera (as `foreign.microphones`; "this time only" is not listed), for the future camera service to
-  check a connection's peer user against – the shape of the microphone. No bus-policy rule names the call
-  yet (nobody may call it), no directory is bound into the cells, and there is no Java for
-  `android.hardware.Camera`/`camera2`: all three belong to the camera service.
+* **Camera:** built since – see "Camera" above. `foreign.cameras` lists the launcher ids of the Android
+  apps the person allowed the camera (stored yes, or "this time only" while the app runs); only
+  `system.camerad` may call it.
+* **Location, wiring fixed (02.12.2026):** the first build with the real ATL printed
+  `NOT WIRED: location (… 0 places for 'public void setAltitude(double')` – ATL's `Location` has no
+  setters for height, speed, course and time. `apply.py` now uses ATL's own constructor with all seven
+  values (read in the pinned sources; accuracy unknown becomes 0, Android's "none"). The position
+  stays `unavailable` – only the wiring changed.
 
 Checked: unit tests – contract and the plain line (`ultar-bus`), lines, verdicts and the answers against
 test providers: allowed / not declared / refused / taken back / "this time only" / stale or implausible
@@ -811,6 +910,11 @@ and reports what it saw:
 | writing larger files into the area's image | `ENOSPC` copying the check's files into the 2.2 GB test image (the plain area's 0.6 GB image works) – cause open: the kernel's ext4 or too few free inodes in the image | the check keeps ART's data on a tmpfs |
 
 ## Open points
+
+* Camera: the camera app and `ultar-call` still open the node themselves (first come, first served with
+  Android apps). Next: both read through `ultar-camerad` too (then one "camera is on" sign of the system,
+  priority for a call, and the kernel right `camera` leaves the app's profile); `camera2`; the first run
+  on a device with a camera (see "Not checked" under "Camera").
 
 * The installation cell has no network: archive installs (`InstallFrom::Archive`) answer
   `Failure::Network`, and so does `runtime_update` when no component is on a drive or in the areas;

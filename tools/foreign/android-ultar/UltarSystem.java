@@ -18,8 +18,10 @@ import java.util.concurrent.locks.ReentrantLock;
  * for apps from other systems, whose one-word answer comes back on the standard input.
  *
  * Lines: "query <permission>", "ask <permission>", "notify <number> <title> <text>" (texts
- * as hex of UTF-8, "-" when empty), "cancel <number>", and the two of {@link UltarDevices}
- * ("location", "contacts <offset>"). Answers: granted, denied, unavailable, ok, error, or
+ * as hex of UTF-8, "-" when empty), "cancel <number>", the two of {@link UltarDevices}
+ * ("location", "contacts <offset>") and the two of {@link UltarCamera} ("cameras",
+ * "camera" – the pictures themselves come from the camera service's socket, never over
+ * this line). Answers: granted, denied, unavailable, ok, error, ready, none, count, or
  * the data line of {@link UltarDevices}. Without the switch ULTAR_ANDROID_LINES nothing is written and
  * nothing is granted.
  */

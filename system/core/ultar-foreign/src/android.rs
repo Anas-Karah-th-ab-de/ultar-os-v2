@@ -43,6 +43,8 @@ pub enum Line {
     /// The app is about to read the camera's pictures from the camera service (needs
     /// `camera`).
     Camera,
+    /// How many cameras the device has (for an app that declares the camera; no pictures).
+    Cameras,
     /// The launcher: the app's instance ended ("this time only" ends with it).
     Ended,
 }
@@ -115,6 +117,7 @@ pub fn parse(line: &str) -> Option<Line> {
                 .ok()?,
         ),
         "camera" => Line::Camera,
+        "cameras" => Line::Cameras,
         "ended" => Line::Ended,
         _ => return None,
     };
@@ -281,6 +284,7 @@ pub(crate) mod tests {
     fn the_data_lines_are_read_strictly() {
         assert_eq!(parse("location"), Some(Line::Location));
         assert_eq!(parse("camera"), Some(Line::Camera));
+        assert_eq!(parse("cameras"), Some(Line::Cameras));
         assert_eq!(parse("contacts 0"), Some(Line::Contacts(0)));
         assert_eq!(parse("contacts 120"), Some(Line::Contacts(120)));
         for bad in [
@@ -292,6 +296,7 @@ pub(crate) mod tests {
             "contacts 0 0",
             "camera 0",
             "camera full",
+            "cameras 1",
         ] {
             assert_eq!(parse(bad), None, "{bad:?}");
         }

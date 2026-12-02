@@ -109,6 +109,8 @@ pub const ANDROID_ERROR: &str = "error";
 pub const ANDROID_NONE: &str = "none";
 /// Allowed, and the camera service expects the app at its stream socket (answer to `camera`).
 pub const ANDROID_READY: &str = "ready";
+/// First word of the number of cameras (answer to `cameras`).
+pub const ANDROID_COUNT: &str = "count";
 /// First word of a position (answer to `location`).
 pub const ANDROID_FIX: &str = "fix";
 /// First word of a page of contacts (answer to `contacts <offset>`).
@@ -161,7 +163,10 @@ pub struct SetAndroid {
 /// * `camera` – the app is about to read the camera's pictures from the camera service's
 ///   stream socket in its cell (needs `camera`); answers [`ANDROID_READY`], [`ANDROID_NONE`]
 ///   (allowed, but the device has no camera), [`ANDROID_DENIED`] or [`ANDROID_UNAVAILABLE`].
-///   The answer is a courtesy: the camera service decides by itself whom it serves.
+///   The answer is a courtesy: the camera service decides by itself whom it serves;
+/// * `cameras` – how many cameras the device has, for an app whose manifest declares the
+///   camera (no answer of the person needed, as on Android); answers `count <0 or 1>`
+///   ([`ANDROID_COUNT`]).
 ///
 /// Everything in the line is written by the app: data, never trusted.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]

@@ -47,6 +47,10 @@ Dateien: `media:pictures:rw`, `documents:rw`. Kein Netz, kein Bus.
 Das ist eine Zwischenlösung wie beim Ton: ein Kameradienst mit „Kamera läuft“-Anzeige und Nachfrage je App soll das
 übernehmen; dann fällt das Kernrecht der App weg.
 
+Seit 02.12. gibt es `ultar-camerad` für Android-Apps (`docs/integration/ultar-foreign.md` § Camera). Diese App liest
+weiter selbst. Regel zum einen Öffner: wer zuerst kommt, hat die Kamera – sieht eine Android-App zu, meldet diese App
+„belegt“; hält diese App die Kamera, bekommt die Android-App „belegt“. Niemand wird unterbrochen.
+
 ## Grenzen (bekannt)
 
 * Das Blatt muss heller sein als der Untergrund und ganz im Bild liegen; sonst wird das ganze Bild zur Seite. Ecken von

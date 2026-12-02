@@ -8,12 +8,14 @@ notifications in at four places, each found by the line it follows. A place that
 found is an error: a new ATL version is then looked at by a person, nothing is patched
 half. Running it twice changes nothing.
 
-The position (LocationManager.getLastKnownLocation) and the contacts
-(ContentResolver.query) are wired in only where ATL has exactly the place and the classes
-they need (BRIDGES); otherwise that bridge is left out and named on the output ("NOT
-WIRED") – the system then keeps answering the app as before. These two were written
-against Android's public API without the ATL sources at hand and have not been compiled
-yet: the first build with them has to be read by a person.
+The position (LocationManager.getLastKnownLocation), the contacts (ContentResolver.query)
+and the camera (android.hardware.Camera, which ATL has only as an empty class: ours takes
+its place) are wired in only where ATL has exactly the place and the classes they need
+(BRIDGES); otherwise that bridge is left out and named on the output ("NOT WIRED") – the
+system then keeps answering the app as before. The places of the position and the camera
+were read in the pinned ATL sources (02.12.2026, commit b87f0455); check.py applies this
+file to a stand-in tree with the same places and compiles the result. Compiled against
+the real ATL they have not been yet: the first build has to be read by a person.
 See docs/integration/ultar-foreign.md, "Android permissions" and "Camera, location,
 contacts".
 """
@@ -44,21 +46,14 @@ def edit(path, steps):
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+# ATL's Location has no setters for height, speed, course and time: its own constructor
+# with all seven values is used (accuracy unknown: 0, Android's word for "none").
 LOCATION_STEP = ("public Location getLastKnownLocation(String provider) {", [
     "\t\tif (android.atl.UltarSystem.enabled()) { // Ultar OS: the system's position, only for the app the person allowed",
     "\t\t\tdouble[] ultarFix = android.atl.UltarDevices.location();",
     "\t\t\tif (ultarFix == null)",
     "\t\t\t\treturn null;",
-    "\t\t\tLocation ultarAt = new Location(provider);",
-    "\t\t\tultarAt.setLatitude(ultarFix[0]);",
-    "\t\t\tultarAt.setLongitude(ultarFix[1]);",
-    "\t\t\tultarAt.setAltitude(ultarFix[2]);",
-    "\t\t\tif (!Double.isNaN(ultarFix[3]))",
-    "\t\t\t\tultarAt.setAccuracy((float)ultarFix[3]);",
-    "\t\t\tultarAt.setSpeed((float)ultarFix[4]);",
-    "\t\t\tultarAt.setBearing((float)ultarFix[5]);",
-    "\t\t\tultarAt.setTime((long)ultarFix[6]);",
-    "\t\t\treturn ultarAt;",
+    "\t\t\treturn new Location(ultarFix[0], ultarFix[1], ultarFix[2], Double.isNaN(ultarFix[3]) ? 0 : ultarFix[3], ultarFix[4], ultarFix[5], (long)ultarFix[6]);",
     "\t\t}",
 ], False)
 
@@ -67,18 +62,23 @@ CONTACTS_STEP = ("public Cursor query(Uri uri, String[] projection, String selec
     "\t\t\treturn android.atl.UltarContacts.query(uri, projection, selection, selectionArgs);",
 ], False)
 
-# name, file that gets the step, the step, what ATL must have for it (file, text), an
-# extra class of ours
+# The camera: ATL's class is empty (open() answers null). Ours takes its place – only while
+# ATL's is still that empty class (the step's first text is its mark, never inserted after).
+CAMERA_STEP = ("public static int getNumberOfCameras() { return 0; }", None, False)
+
+# An app looks for the camera feature before it asks for the permission.
+CAMERA_FEATURE_STEP = ("public boolean hasSystemFeature(String name) {", [
+    "\t\tif (android.atl.UltarSystem.enabled() && (\"android.hardware.camera\".equals(name) || \"android.hardware.camera.any\".equals(name))) // Ultar OS: the system's camera",
+    "\t\t\treturn android.hardware.Camera.getNumberOfCameras() > 0;",
+], False)
+
+# name, file that gets the step, the step (lines None: our file of the same name takes the
+# file's place), what ATL must have for it (file, text), an extra class of ours
 BRIDGES = [
     ("location", "android/location/LocationManager.java", LOCATION_STEP, [
-        ("android/location/Location.java", "public Location(String provider)"),
-        ("android/location/Location.java", "public void setLatitude(double"),
-        ("android/location/Location.java", "public void setLongitude(double"),
-        ("android/location/Location.java", "public void setAltitude(double"),
-        ("android/location/Location.java", "public void setAccuracy(float"),
-        ("android/location/Location.java", "public void setSpeed(float"),
-        ("android/location/Location.java", "public void setBearing(float"),
-        ("android/location/Location.java", "public void setTime(long"),
+        ("android/location/Location.java", "public Location(double latitude,"),
+        ("android/location/Location.java", "double bearing,"),
+        ("android/location/Location.java", "long timestamp) {"),
     ], None),
     ("contacts", "android/content/ContentResolver.java", CONTACTS_STEP, [
         ("android/database/MatrixCursor.java", "public MatrixCursor(String[] columnNames)"),
@@ -86,6 +86,23 @@ BRIDGES = [
         ("android/net/Uri.java", "getAuthority()"),
         ("android/net/Uri.java", "getLastPathSegment()"),
     ], "UltarContacts.java"),
+    ("camera", "android/hardware/Camera.java", CAMERA_STEP, [
+        ("android/graphics/BitmapFactory.java", "public static Bitmap decodeByteArray(byte[] data, int offset, int length)"),
+        ("android/graphics/Bitmap.java", "public static Bitmap createScaledBitmap(Bitmap src, int dstWidth, int dstHeight, boolean filter)"),
+        ("android/graphics/Bitmap.java", "public void getPixels(int[] pixels, int offset, int stride, int x, int y, int width, int height)"),
+        ("android/graphics/Canvas.java", "public void drawBitmap(Bitmap bitmap, Rect src, Rect dst, Paint paint)"),
+        ("android/graphics/Canvas.java", "public int getWidth()"),
+        ("android/graphics/Canvas.java", "public int getHeight()"),
+        ("android/graphics/Rect.java", "class Rect"),
+        ("android/graphics/Paint.java", "class Paint"),
+        ("android/graphics/SurfaceTexture.java", "class SurfaceTexture"),
+        ("android/view/SurfaceHolder.java", "public Canvas lockCanvas();"),
+        ("android/view/SurfaceHolder.java", "public void unlockCanvasAndPost(Canvas canvas);"),
+        ("android/view/SurfaceHolder.java", "public Rect getSurfaceFrame();"),
+        ("android/os/Handler.java", "public final boolean post(Runnable r)"),
+        ("android/os/Looper.java", "public static Looper getMainLooper()"),
+        ("android/content/pm/PackageManager.java", CAMERA_FEATURE_STEP[0]),
+    ], "UltarCamera.java"),
 ]
 
 
@@ -96,7 +113,8 @@ def missing(api, target, step, needs):
         if not path.is_file():
             return "no " + name
         found = path.read_text(encoding="utf-8").count(text)
-        if found == 0 or (name == target and found != 1):
+        # a place that gets lines must be there exactly once
+        if found == 0 or (found != 1 and (name == target or text == CAMERA_FEATURE_STEP[0])):
             return "%s: %d places for %r" % (name, found, text)
     return None
 
@@ -113,7 +131,10 @@ def bridges(api, here):
         if why:
             left.append("%s (%s)" % (name, why))
             continue
-        edit(api / target, [step])
+        if step[1] is None:
+            shutil.copyfile(here / pathlib.Path(target).name, api / target)
+        else:
+            edit(api / target, [step])
         if java:
             shutil.copyfile(here / java, api / "android" / "atl" / java)
             extra.append("\t'android/atl/%s'," % java)
@@ -141,7 +162,7 @@ def main():
             "\t\tif (android.atl.UltarSystem.enabled() && android.atl.UltarSystem.decides(permName))",
             "\t\t\treturn android.atl.UltarSystem.granted(permName) ? PERMISSION_GRANTED : PERMISSION_DENIED;",
         ], False),
-    ])
+    ] + ([CAMERA_FEATURE_STEP] if "camera" in wired else []))
     activity = api / "android" / "app" / "Activity.java"
     steps = [
         ("public void requestPermissions(String[] permissions, int requestCode) {", [

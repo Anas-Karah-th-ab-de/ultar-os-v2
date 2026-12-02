@@ -2,7 +2,7 @@
 //! documentation).
 //!
 //! ```text
-//! ultar-foreign --bus PATH --root DIR [--sources DIR:DIR] [--trusted-keys DIR] [--log-socket PATH] [--token-file PATH]
+//! ultar-foreign --bus PATH --root DIR [--sources DIR:DIR] [--trusted-keys DIR] [--camera-node NODE] [--log-socket PATH] [--token-file PATH]
 //! ultar-foreign --cell …        (its own cells' stage 1, started by itself)
 //! ultar-foreign --cell-init …   (stage 2)
 //! ```
@@ -35,7 +35,7 @@ fn main() -> ExitCode {
     ]));
     ultar_svckit::main(
         "ultar-foreign",
-        &["root", "sources", "trusted-keys"],
+        &["root", "sources", "trusted-keys", "camera-node"],
         rights,
         |args, _| {
             let root = args.required_path("root").map_err(|_| Msg::BadArguments)?;
@@ -50,6 +50,11 @@ fn main() -> ExitCode {
                 return Err(Msg::BadArguments);
             }
             let service = ForeignService::new(root, helper, sources);
+            // looked at only (does a camera exist?); the pictures are the camera service's
+            let service = match args.path("camera-node").map_err(|_| Msg::BadArguments)? {
+                Some(node) => service.with_camera_node(node),
+                None => service,
+            };
             // tests name their own keys; a device checks components against its built-in ones
             Ok(
                 match args.path("trusted-keys").map_err(|_| Msg::BadArguments)? {

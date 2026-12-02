@@ -365,14 +365,17 @@ impl Engine {
         }
     }
 
+    /// Nobody watches: the camera is off.
+    fn free_camera(&mut self) {
+        let streaming = |c: &Conn| matches!(c.phase, Phase::Streaming);
+        if !self.conns.iter().any(streaming) {
+            self.camera = None;
+        }
+    }
+
     /// The camera's newest picture to everybody who is ready for one.
     fn pictures(&mut self, now: Instant) {
         let streaming = |c: &Conn| matches!(c.phase, Phase::Streaming);
-        if !self.conns.iter().any(streaming) {
-            // nobody watches: the camera is off
-            self.camera = None;
-            return;
-        }
         let Some((_, camera)) = self.camera.as_mut() else {
             return;
         };
@@ -406,10 +409,14 @@ impl Engine {
     /// One round: new connections, hellos, decisions, pictures, endings.
     pub fn step(&mut self, now: Instant) {
         self.accept(now);
+        // who left or lost the camera first: the camera they held is free for the others
+        for at in 0..self.conns.len() {
+            self.watch(at, now);
+        }
+        self.free_camera();
         for at in 0..self.conns.len() {
             self.hello(at, now);
             self.admit(at, now);
-            self.watch(at, now);
         }
         self.pictures(now);
         for c in &mut self.conns {
@@ -420,13 +427,7 @@ impl Engine {
             let done = closing && (c.idle() || now.duration_since(c.since) >= CLOSE_WAIT);
             !(c.gone || done)
         });
-        if !self
-            .conns
-            .iter()
-            .any(|c| matches!(c.phase, Phase::Streaming))
-        {
-            self.camera = None;
-        }
+        self.free_camera();
         self.shared.conns.store(self.conns.len(), Ordering::SeqCst);
     }
 }

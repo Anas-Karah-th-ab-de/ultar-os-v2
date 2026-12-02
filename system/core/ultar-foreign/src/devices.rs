@@ -11,8 +11,8 @@
 use crate::android::{self, Verdict};
 use crate::state::AppRecord;
 use ultar_bus::messages::foreign::{
-    android_answer_ok, ANDROID_DENIED, ANDROID_FIX, ANDROID_LIST, ANDROID_LIST_END, ANDROID_NONE,
-    ANDROID_READY, ANDROID_UNAVAILABLE, MAX_ANDROID_LINE,
+    android_answer_ok, ANDROID_COUNT, ANDROID_DENIED, ANDROID_FIX, ANDROID_LIST, ANDROID_LIST_END,
+    ANDROID_NONE, ANDROID_READY, ANDROID_UNAVAILABLE, MAX_ANDROID_LINE,
 };
 
 /// The Android permission whose word is `location`.
@@ -79,6 +79,9 @@ pub struct Devices {
     pub location: Option<Box<dyn LocationSource + Send>>,
     /// Contacts.
     pub contacts: Option<Box<dyn ContactsSource + Send>>,
+    /// The kernel's camera node (it exists while a camera is connected). Only looked at,
+    /// never opened here: the pictures are the camera service's.
+    pub camera_node: Option<std::path::PathBuf>,
 }
 
 /// Why an app gets no data for `permission` (`None`: it may read). `available`: the words
@@ -216,6 +219,16 @@ pub fn contacts_answer(
     } else {
         format!("{ANDROID_LIST} {at}{page}")
     }
+}
+
+/// The answer to the line `cameras` of the app `record`: `count 1` when the device has a
+/// camera (`present`) that Android apps can use and the app's manifest declares the camera,
+/// otherwise `count 0`. As on Android this needs no answer of the person: it says that
+/// there is a camera, nothing more.
+pub fn cameras_answer(record: &AppRecord, available: &[&str], present: bool) -> String {
+    let declared = record.apk.android.declared.iter().any(|w| w == "camera");
+    let count = u8::from(declared && available.contains(&"camera") && present);
+    format!("{ANDROID_COUNT} {count}")
 }
 
 /// The answer to the line `camera` of the app `record`. `prepare` tells the camera

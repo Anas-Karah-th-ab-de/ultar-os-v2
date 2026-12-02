@@ -12,6 +12,9 @@ args = [
     "--bus", "/run/ultar/bus/foreign.sock",
     "--root", "/data/ultar/foreign",
     "--log-socket", "/run/ultar/log/foreign.sock",
+    # only looked at (it exists while a camera is connected): an Android app that declares the
+    # camera is told that the device has one. The pictures are the camera service's (camerad.toml).
+    "--camera-node", "/dev/ultar/kamera",
 ]
 user = 844
 # The user's files group: the service reads (only reads, never follows a link, see

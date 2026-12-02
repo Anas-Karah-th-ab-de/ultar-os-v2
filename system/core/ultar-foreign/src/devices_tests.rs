@@ -311,6 +311,24 @@ fn the_camera_line_calls_the_camera_service_only_for_an_allowed_app() {
         "ready"
     );
     assert_eq!(called.get(), 4);
+    // how many cameras: for an app that declares the camera, without asking anybody
+    assert_eq!(cameras_answer(&a, &with, true), "count 1");
+    assert_eq!(cameras_answer(&a, &with, false), "count 0", "no camera");
+    assert_eq!(
+        cameras_answer(&a, &[], true),
+        "count 0",
+        "not for Android apps"
+    );
+    assert_eq!(
+        cameras_answer(&quiet, &with, true),
+        "count 0",
+        "not declared"
+    );
+    assert_eq!(
+        called.get(),
+        4,
+        "and the camera service is not called for it"
+    );
     // the contract's list has the camera
     assert_eq!(
         camera_answer(&a, false, &ANDROID_AVAILABLE, door(Some(true))),

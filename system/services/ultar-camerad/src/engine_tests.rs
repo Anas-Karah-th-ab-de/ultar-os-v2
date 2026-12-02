@@ -295,6 +295,30 @@ fn a_camera_somebody_else_holds_is_in_use() {
 }
 
 #[test]
+fn an_app_that_closes_its_preview_gets_the_full_picture_at_once() {
+    let mut r = Rig::new("handover");
+    let (small, status) = r.connect(Mode::Small, true);
+    assert_eq!(status, Status::Ok);
+    // the photo: the preview is closed and the full picture asked for in the same moment
+    let mut full = UnixStream::connect(r.dir.join(proto::SOCKET)).unwrap();
+    full.write_all(&proto::hello(Mode::Full)).unwrap();
+    full.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    r.steps(2);
+    r.list(true);
+    drop(small);
+    r.step();
+    let mut head = [0u8; HEAD];
+    full.read_exact(&mut head).unwrap();
+    assert_eq!(proto::parse_answer(&head), Some(Status::Ok));
+    assert_eq!(
+        r.script.lock().unwrap().opened,
+        vec![Mode::Small, Mode::Full],
+        "closed and opened again in the other size"
+    );
+    assert_eq!(r.open(), 1);
+}
+
+#[test]
 fn a_device_without_a_camera_says_so() {
     let mut r = Rig::new("none");
     r.script.lock().unwrap().fault = Some(Fault::Missing);

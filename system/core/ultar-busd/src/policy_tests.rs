@@ -277,6 +277,53 @@ fn the_foreign_service_gets_exactly_its_part() {
     }
 }
 
+/// The camera service for apps from other systems: it learns who is allowed and offers one
+/// call, which only the service that asked the person may make. Nobody else learns who
+/// was allowed the camera.
+#[test]
+fn the_camera_service_gets_exactly_its_part() {
+    let policy = policy();
+    let topic = |name: &str| Pattern::parse(name).unwrap();
+    let camerad = id("system.camerad");
+    assert!(policy.may_register(&camerad, "camera"));
+    assert!(policy.may_call(&camerad, "launcher", "list"));
+    assert!(policy.may_call(&camerad, "foreign", "cameras"));
+    assert!(policy.may_subscribe(&camerad, &topic("foreign.changed")));
+    for (service, method) in [
+        ("foreign", "microphones"),
+        ("foreign", "set_android"),
+        ("foreign", "list"),
+        ("launcher", "start"),
+        ("launcher", "grant"),
+        ("audio", "capture"),
+        ("settings", "get"),
+        ("notify", "post"),
+    ] {
+        assert!(
+            !policy.may_call(&camerad, service, method),
+            "{service}.{method}"
+        );
+    }
+    assert!(!policy.may_publish(&camerad, "foreign.changed"));
+    assert!(!policy.may_subscribe(&camerad, &topic("foreign.progress")));
+    assert!(policy.may_call(&id("system.foreign"), "camera", "prepare"));
+    for other in [
+        "system.shell",
+        "system.audiod",
+        "system.calld",
+        "system.mesh",
+        "app.settings",
+        "app.files",
+        "app.store",
+        "app.foreign",
+    ] {
+        let other = id(other);
+        assert!(!policy.may_call(&other, "camera", "prepare"), "{other}");
+        assert!(!policy.may_call(&other, "foreign", "cameras"), "{other}");
+        assert!(!policy.may_register(&other, "camera"), "{other}");
+    }
+}
+
 /// The Files app may only inspect and start an installation, Settings may manage the apps;
 /// no other app reaches the foreign service.
 #[test]

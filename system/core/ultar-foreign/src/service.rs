@@ -76,6 +76,14 @@ impl ForeignService {
         }
     }
 
+    /// The kernel's camera node: while it exists, an Android app that declares the camera
+    /// is told that the device has one (the pictures are the camera service's).
+    #[must_use]
+    pub fn with_camera_node(mut self, node: PathBuf) -> Self {
+        self.devices.camera_node = Some(node);
+        self
+    }
+
     /// Checks components against the keys in `dir` (tests; a device has its built-in ones).
     #[must_use]
     pub fn with_trusted_keys(mut self, dir: PathBuf) -> Self {
