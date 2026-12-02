@@ -50,10 +50,11 @@ fn shipped_policy() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../rootfs/etc/ultar/bus-policy.toml")
 }
 
-const IDENTITIES: [&str; 5] = [
+const IDENTITIES: [&str; 6] = [
     "system.launcher",
     "system.foreign",
     "system.sysdialog",
+    "system.notifyd",
     "app.files",
     "app.settings",
 ];
