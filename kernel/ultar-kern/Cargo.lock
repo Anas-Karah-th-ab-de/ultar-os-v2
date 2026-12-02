@@ -183,6 +183,13 @@ name = "ultar-brand"
 version = "0.9.0"
 
 [[package]]
+name = "ultar-dl3"
+version = "0.9.0"
+dependencies = [
+ "aes",
+]
+
+[[package]]
 name = "ultar-intel-display"
 version = "0.9.0"
 
@@ -210,6 +217,7 @@ dependencies = [
  "linked_list_allocator",
  "spin",
  "ultar-brand",
+ "ultar-dl3",
  "ultar-intel-display",
  "ultar-intel-gt",
  "ultar-intel-npu",

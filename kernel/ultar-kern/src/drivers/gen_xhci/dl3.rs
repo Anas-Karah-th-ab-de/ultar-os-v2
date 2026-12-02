@@ -58,33 +58,7 @@ pub(super) fn describe(cd: &[u8], ifs: &[Desc]) -> String {
     s
 }
 
-/// A framed message: 16 bytes of header (`0 0 | size = total - 4 | type | sub | sub_len_dw | seq`,
-/// little endian) and the body. `sub_len_dw` is given by the caller: the dock wants fixed values
-/// that are not the body's length.
-fn frame(out: &mut alloc::vec::Vec<u8>, kind: u32, sub: u16, sub_len_dw: u16, seq: u32, body: &[u8]) {
-    out.extend_from_slice(&[0, 0]);
-    out.extend_from_slice(&((12 + body.len()) as u16).to_le_bytes());
-    out.extend_from_slice(&kind.to_le_bytes());
-    out.extend_from_slice(&sub.to_le_bytes());
-    out.extend_from_slice(&sub_len_dw.to_le_bytes());
-    out.extend_from_slice(&seq.to_le_bytes());
-    out.extend_from_slice(body);
-}
-
-/// The three plaintext messages that open a session, in the order the dock wants them.
-fn opening() -> [alloc::vec::Vec<u8>; 3] {
-    let mut first = alloc::vec::Vec::new();
-    frame(&mut first, 1, 0, 0, 0, &[]);
-    let mut second = alloc::vec::Vec::new();
-    frame(&mut second, 2, 0x25, 0, 0, &[5, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    let mut third = alloc::vec::Vec::new();
-    frame(&mut third, 2, 4, 0, 0, &[4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    let mut probe = [0u8; 32];
-    probe[0] = 0x14;
-    probe[2] = 0x90;
-    frame(&mut third, 4, 4, 0x0a, 0, &probe);
-    [first, second, third]
-}
+mod ake;
 
 fn hex(bytes: &[u8]) -> String {
     let mut s = String::new();
@@ -94,36 +68,76 @@ fn hex(bytes: &[u8]) -> String {
     s
 }
 
-/// Open the plaintext session with the display function of the device in `slot` (`iface`: its
-/// interface number, `dout`/`din`: the configured control endpoints): the vendor requests, the
-/// three opening messages, and the dock's acknowledgment. Returns what the dock answered.
-pub(super) fn bring_up(hc: &mut super::Hc, slot: u32, iface: u8, (dout, din): (u32, u32)) -> Result<String, String> {
-    let buf = crate::mem::alloc_pages(1).ok_or("no memory")?;
-    let bytes = |n: usize| -> &'static [u8] {
-        // SAFETY: `buf` is a page this function owns for the life of the kernel; `n` ≤ 4096.
-        unsafe { core::slice::from_raw_parts(buf as *const u8, n.min(4096)) }
-    };
+/// Most bytes of one read from the dock.
+const IN_MAX: usize = 4096;
+
+/// The control pipe of one display function: its two bulk endpoints and a page for each.
+pub(super) struct Link {
+    slot: u32,
+    dout: u32,
+    din: u32,
+    obuf: u64,
+    ibuf: u64,
+    /// A read is queued at the dock-to-host endpoint and has not completed.
+    reading: bool,
+}
+
+impl Link {
+    fn new(slot: u32, (dout, din): (u32, u32)) -> Option<Self> {
+        Some(Self { slot, dout, din, obuf: crate::mem::alloc_pages(1)?, ibuf: crate::mem::alloc_pages(1)?, reading: false })
+    }
+
+    /// Send one message (at most a page).
+    fn send(&mut self, hc: &mut super::Hc, m: &[u8]) -> Result<(), String> {
+        let n = m.len().min(4096);
+        // SAFETY: `obuf` is a page this link owns; `n` ≤ 4096.
+        unsafe { core::ptr::copy_nonoverlapping(m.as_ptr(), self.obuf as *mut u8, n) };
+        hc.transfer(self.slot, self.dout, self.obuf, n, 2000).map(|_| ()).ok_or_else(|| format!("message of {n} bytes not taken"))
+    }
+
+    /// The next frame from the dock within `ms` (`None`: nothing came). A read that timed out
+    /// stays queued and is the one the next call waits for – a second one would let two frames
+    /// land in the same page.
+    fn recv(&mut self, hc: &mut super::Hc, ms: u64) -> Option<alloc::vec::Vec<u8>> {
+        if !self.reading {
+            let ring = hc.ring(self.slot, self.din);
+            ring.push(self.ibuf, IN_MAX as u32, (super::TRB_NORMAL << 10) | (1 << 5));
+            super::w32(hc.db + u64::from(self.slot) * 4, self.din);
+            self.reading = true;
+        }
+        let (slot, din) = (self.slot, self.din);
+        let e = hc.wait_for(|e| e.typ() == super::EV_TRANSFER && e.slot() == slot && e.ep() == din, ms)?;
+        self.reading = false;
+        if !matches!(e.code(), 1 | 13) {
+            return None;
+        }
+        let n = IN_MAX - ((e.status & 0xff_ffff) as usize).min(IN_MAX);
+        // SAFETY: `ibuf` is a page this link owns, the controller wrote `n` ≤ 4096 bytes of it.
+        Some(unsafe { core::slice::from_raw_parts(self.ibuf as *const u8, n) }.to_vec())
+    }
+}
+
+/// Open the session with the display function of the device in `slot` (`iface`: its interface
+/// number, `eps`: the configured control endpoints): the vendor requests, the three opening
+/// messages, the dock's acknowledgment, then the key exchange. Returns what was reached.
+pub(super) fn bring_up(hc: &mut super::Hc, slot: u32, iface: u8, eps: (u32, u32)) -> Result<String, String> {
+    let mut link = Link::new(slot, eps).ok_or("no memory")?;
     // identity over the vendor request, the interface's alternate 0, then the pair that starts
     // the authentication path; each may stall, only the bulk messages are required
-    if hc.control(slot, 0xc1, 0xfe, 0, 1, 16, buf).is_some() {
-        crate::kprintln!("[dl3] identity request: {}", hex(bytes(16)));
-    }
+    hc.control(slot, 0xc1, 0xfe, 0, 1, 16, link.ibuf);
     hc.control(slot, 0x01, 11, 0, u16::from(iface), 0, 0);
-    let started = hc.control(slot, 0x40, 0x24, 3, 0, 0, 0).is_some();
-    if hc.control(slot, 0xc1, 0x22, 1, 0, 28, buf).is_some() {
-        crate::kprintln!("[dl3] interface state (start request {}): {}", if started { "taken" } else { "stalled" }, hex(bytes(28)));
-    }
-    let msgs = opening();
-    for (i, m) in msgs.iter().enumerate() {
+    hc.control(slot, 0x40, 0x24, 3, 0, 0, 0);
+    hc.control(slot, 0xc1, 0x22, 1, 0, 28, link.ibuf);
+    for (i, m) in ultar_dl3::wire::opening().iter().enumerate() {
         if i == 2 {
             // two string reads the dock expects before the third message
-            hc.control(slot, 0x80, 6, 0x0300, 0, 255, buf);
-            hc.control(slot, 0x80, 6, 0x0303, 0x0409, 255, buf);
+            hc.control(slot, 0x80, 6, 0x0300, 0, 255, link.ibuf);
+            hc.control(slot, 0x80, 6, 0x0303, 0x0409, 255, link.ibuf);
         }
-        // SAFETY: the page is ours; a message is at most 80 bytes.
-        unsafe { core::ptr::copy_nonoverlapping(m.as_ptr(), buf as *mut u8, m.len()) };
-        hc.transfer(slot, dout, buf, m.len(), 2000).ok_or(format!("opening message {} not taken", i + 1))?;
+        link.send(hc, m).map_err(|e| format!("opening {}: {e}", i + 1))?;
     }
-    let n = hc.transfer(slot, din, buf, 1024, 3000).ok_or("no acknowledgment")?;
-    Ok(format!("acknowledged with {n} bytes: {}", hex(bytes(n.min(48)))))
+    let ack = link.recv(hc, 3000).ok_or("no acknowledgment")?;
+    crate::kprintln!("[dl3] slot {slot}: session acknowledged ({} bytes)", ack.len());
+    let session = ake::run(hc, &mut link)?;
+    Ok(format!("slot {slot}: key exchange done, repeater={}, next step {}", session.repeater, session.step))
 }
