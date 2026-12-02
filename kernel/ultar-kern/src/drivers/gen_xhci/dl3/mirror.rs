@@ -113,6 +113,56 @@ impl State {
     }
 }
 
+/// The dock's screens as the machine's display, when it has no other: picture memory in RAM that
+/// the console and `/dev/fb0` draw into, shown by [`tick`].
+struct Screen {
+    fb: crate::efi::Framebuffer,
+}
+
+impl crate::grafik::Anzeige for Screen {
+    fn name(&self) -> &'static str {
+        "dl3"
+    }
+    fn herkunft(&self) -> &'static str {
+        "hand"
+    }
+    fn modi(&self) -> Vec<(u32, u32)> {
+        alloc::vec![(self.fb.width, self.fb.height)]
+    }
+    fn setzen(&mut self, w: u32, h: u32) -> Result<crate::efi::Framebuffer, alloc::string::String> {
+        if (w, h) == (self.fb.width, self.fb.height) {
+            Ok(self.fb)
+        } else {
+            Err(alloc::string::String::from("the dock's screens are driven at 1920x1080 only"))
+        }
+    }
+    fn rate(&self) -> u32 {
+        60_000
+    }
+}
+
+static OFFERED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// A dock screen was lit: if the machine has no screen of its own, the dock's become its display.
+pub(super) fn offer() {
+    const VISIBLE: u32 = 1080;
+    if crate::console::framebuffer().is_some() || OFFERED.swap(true, core::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
+    let bytes = WIDTH * VISIBLE as usize * 4;
+    let Some(base) = crate::mem::alloc_pages(bytes.div_ceil(4096)) else {
+        return crate::kprintln!("[dl3] no memory for the picture");
+    };
+    // SAFETY: the pages were just allocated for this picture and are `bytes` long.
+    unsafe { core::ptr::write_bytes(base as *mut u8, 0, bytes) };
+    let fb = crate::efi::Framebuffer { base, width: WIDTH as u32, height: VISIBLE, stride: WIDTH as u32, bgr: true };
+    crate::grafik::anmelden(alloc::boxed::Box::new(Screen { fb }));
+    match crate::grafik::modus(fb.width, fb.height) {
+        Ok(_) => crate::kprintln!("[dl3] the dock's screens are the display now ({}x{})", fb.width, fb.height),
+        Err(e) => crate::kprintln!("[dl3] the dock's screens could not become the display: {e}"),
+    }
+}
+
 /// From the kernel's regular poll: one look at the first screen, one frame for every dock screen
 /// that is owed one.
 pub fn tick() {

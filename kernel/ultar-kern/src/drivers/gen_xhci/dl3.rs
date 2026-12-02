@@ -255,6 +255,7 @@ fn bring_up(hc: &mut super::Hc, slot: u32, iface: u8, eps: (u32, u32)) -> Result
             Ok(what) => {
                 crate::kprintln!("[dl3] slot {slot}: {what}");
                 lit = screens;
+                mirror::offer();
             }
             Err(e) => crate::kprintln!("[dl3] slot {slot}: no picture: {e}"),
         }
