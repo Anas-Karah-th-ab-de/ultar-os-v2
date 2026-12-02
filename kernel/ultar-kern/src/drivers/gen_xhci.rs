@@ -397,6 +397,19 @@ fn hid_chars(u: u8, shift: bool, altgr: bool, ctrl: bool) -> Vec<char> {
     v
 }
 
+/// Take what keyboards and pointers reported (the driver uses no interrupts). From the kernel's
+/// regular poll: without it reports were only taken when the console asked for a key – about a
+/// dozen times a second on a machine whose screen is not the console's, which is what made a
+/// mouse crawl (measured on the Beelink: 12 reports a second instead of 125).
+pub fn pump_input() {
+    let Some(mut g) = HC.try_lock() else { return };
+    for hc in g.iter_mut() {
+        if !hc.kbds.is_empty() || pointer::any(hc.index) {
+            hc.pump();
+        }
+    }
+}
+
 /// Zeichen von USB-Tastaturen (für Konsole und Terminal)
 pub fn poll_key() -> Option<char> {
     let mut g = HC.try_lock()?;

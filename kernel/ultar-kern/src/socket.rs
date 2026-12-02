@@ -452,6 +452,8 @@ pub fn poll() {
     crate::kernspeed::timed(1, crate::devices::poll);
     // a streaming camera has no interrupts either: its transfers are taken here between reads
     crate::kernspeed::timed(2, crate::drivers::gen_xhci::uvc::poll);
+    // keyboards and pointers report without interrupts as well
+    crate::drivers::gen_xhci::pump_input();
     // a running USB sound card is pumped the same way
     crate::drivers::gen_xhci::uac::poll();
     // the screens of a DisplayLink dock show what the first screen shows (test branch)
