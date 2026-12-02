@@ -20,7 +20,7 @@ use spin::Mutex;
 
 pub mod bt;
 mod cdc_ecm;
-mod dl3;
+pub mod dl3;
 mod hid;
 mod hotplug;
 mod hub;

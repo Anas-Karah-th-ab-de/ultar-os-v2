@@ -155,7 +155,7 @@ const BOTH_UP: [Step; 35] = [
 
 /// Send one frame (`records`) on `connector`: the stream report where it is due, the records,
 /// the record that closes the frame.
-fn present(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8, stream: &mut Stream, header: &[u8; 26], records: &[u8]) -> Result<(), String> {
+pub(super) fn present(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8, stream: &mut Stream, header: &[u8; 26], records: &[u8]) -> Result<(), String> {
     let mut wire = Vec::with_capacity(records.len() + 128);
     if stream.frame >= 2 && stream.report_due {
         stream.report_due = false;
@@ -167,7 +167,6 @@ fn present(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8, stream
     link.send(hc, &wire).map_err(|e| format!("frame {}: {e}", stream.frame))?;
     stream.frame += 1;
     ch.drain(hc, link, 2);
-    crate::arch::sleep_us(16_000);
     Ok(())
 }
 
@@ -207,10 +206,14 @@ pub(super) fn light(hc: &mut Hc, link: &mut Link, ch: &mut Channel, streams: &mu
                 // seen on the chip with the DisplayPort output, whose pipe stops taking anything
                 // after the first frame for its empty second connector.
                 Step::Carrier(1) | Step::Frames(1, _) if !screens[1] => {}
-                Step::Carrier(c) => present(hc, link, ch, c, both[usize::from(c)], &header, &black[usize::from(c)])?,
+                Step::Carrier(c) => {
+                    present(hc, link, ch, c, both[usize::from(c)], &header, &black[usize::from(c)])?;
+                    crate::arch::sleep_us(16_000);
+                }
                 Step::Frames(c, n) => {
                     for _ in 0..n {
                         present(hc, link, ch, c, both[usize::from(c)], &header, &black[usize::from(c)])?;
+                        crate::arch::sleep_us(16_000);
                     }
                 }
             }
@@ -234,6 +237,7 @@ pub(super) fn light(hc: &mut Hc, link: &mut Link, ch: &mut Channel, streams: &mu
             let picture = ella::frame(w, h, c, bars(usize::from(mode.hactive), usize::from(mode.vactive))).ok_or("no picture")?;
             for _ in 0..5 {
                 present(hc, link, ch, c, both[usize::from(c)], &header, &picture)?;
+                crate::arch::sleep_us(16_000);
             }
             shown += 1;
         }

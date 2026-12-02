@@ -61,7 +61,9 @@ pub(super) fn describe(cd: &[u8], ifs: &[Desc]) -> String {
 mod ake;
 mod control;
 mod head;
+mod mirror;
 mod video;
+pub use mirror::tick as mirror;
 
 fn hex(bytes: &[u8]) -> String {
     let mut s = String::new();
@@ -141,6 +143,9 @@ struct Dock {
     beat: u64,
     /// The dock stopped taking messages.
     dead: bool,
+    /// The picture streams of the two connectors, and which of them has a screen that was lit.
+    streams: [Option<video::Stream>; 2],
+    lit: [bool; 2],
 }
 
 /// A display function that was attached and waits for its session (opened from [`poll`], not
@@ -244,11 +249,15 @@ fn bring_up(hc: &mut super::Hc, slot: u32, iface: u8, eps: (u32, u32)) -> Result
         }
     }
     video::open_streams(hc, &mut link, &mut channel, &mut streams)?;
+    let mut lit = [false; 2];
     if screens.iter().any(|s| *s) {
         match video::light(hc, &mut link, &mut channel, &mut streams, screens) {
-            Ok(what) => crate::kprintln!("[dl3] slot {slot}: {what}"),
+            Ok(what) => {
+                crate::kprintln!("[dl3] slot {slot}: {what}");
+                lit = screens;
+            }
             Err(e) => crate::kprintln!("[dl3] slot {slot}: no picture: {e}"),
         }
     }
-    Ok(Dock { hc: hc.index, slot, link, channel, beat: crate::arch::uptime_ms(), dead: false })
+    Ok(Dock { hc: hc.index, slot, link, channel, beat: crate::arch::uptime_ms(), dead: false, streams, lit })
 }

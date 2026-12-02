@@ -1,0 +1,153 @@
+//! The screens of a DL3 dock show what the first screen shows: the console's picture memory is
+//! compared strip by strip (64×16 pixels), a band of the picture per look, and what changed is
+//! encoded and sent. The dock rotates through three buffers per connector, so a changed strip is
+//! sent in four consecutive frames – delivered to only some of the buffers, the panel would
+//! alternate between old and new content.
+
+use super::video;
+use alloc::vec::Vec;
+use ultar_dl3::ella;
+
+const WIDTH: usize = 1920;
+const HEIGHT: usize = 1088;
+const COLS: usize = WIDTH / ella::STRIP_W;
+const ROWS: usize = HEIGHT / ella::STRIP_H;
+/// Strip rows looked at per turn.
+const BAND: usize = 8;
+/// Screens fed at most (two chips, one screen each on the dock this was built with).
+const TARGETS: usize = 4;
+/// Frames a changed strip is sent in.
+const DEBT: u8 = 4;
+/// Milliseconds between two looks.
+const PERIOD_MS: u64 = 15;
+
+struct State {
+    hashes: Vec<u64>,
+    /// The encoded strip while some screen still owes it frames, and how many per screen.
+    strips: Vec<Option<Vec<u8>>>,
+    debt: Vec<[u8; TARGETS]>,
+    band: usize,
+    targets: usize,
+    /// One strip row of pixels.
+    rows: Vec<u32>,
+    /// Looks and milliseconds spent, for the log.
+    looks: u32,
+    spent: u64,
+}
+
+static STATE: spin::Mutex<Option<State>> = spin::Mutex::new(None);
+static NEXT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+impl State {
+    fn new() -> Self {
+        Self { hashes: alloc::vec![0; COLS * ROWS], strips: (0..COLS * ROWS).map(|_| None).collect(), debt: alloc::vec![[0; TARGETS]; COLS * ROWS], band: 0, targets: 0, rows: alloc::vec![0; WIDTH * ella::STRIP_H], looks: 0, spent: 0 }
+    }
+
+    /// Compare the strips of the next band with the picture memory and encode what changed.
+    fn look(&mut self, fb: &crate::efi::Framebuffer) {
+        let (fw, fh) = (fb.width as usize, fb.height as usize);
+        for row in self.band * BAND..((self.band + 1) * BAND).min(ROWS) {
+            self.rows.fill(0);
+            for line in 0..ella::STRIP_H {
+                let y = row * ella::STRIP_H + line;
+                if y < fh {
+                    let n = fw.min(WIDTH);
+                    // SAFETY: the console's picture memory is `height` lines of `stride` pixels;
+                    // `y` < height and `n` ≤ width ≤ stride. The destination is a line of `rows`.
+                    unsafe { core::ptr::copy_nonoverlapping((fb.base as *const u32).add(y * fb.stride as usize), self.rows.as_mut_ptr().add(line * WIDTH), n) };
+                }
+            }
+            for col in 0..COLS {
+                let mut hash = 0xcbf2_9ce4_8422_2325u64;
+                for line in 0..ella::STRIP_H {
+                    let at = line * WIDTH + col * ella::STRIP_W;
+                    for v in &self.rows[at..at + ella::STRIP_W] {
+                        hash = (hash ^ u64::from(*v)).wrapping_mul(0x0000_0100_0000_01b3);
+                    }
+                }
+                let index = row * COLS + col;
+                // 0 is "never seen": a strip of that hash is sent once more than needed, no harm
+                if self.hashes[index] == hash {
+                    continue;
+                }
+                let (rows, bgr, y0) = (&self.rows, fb.bgr, row * ella::STRIP_H);
+                let encoded = ella::strip(col * ella::STRIP_W, y0, |x, y| {
+                    let v = rows[(y - y0) * WIDTH + x];
+                    let (hi, mid, lo) = ((v >> 16) as u8, (v >> 8) as u8, v as u8);
+                    if bgr { (hi, mid, lo) } else { (lo, mid, hi) }
+                });
+                if let Some(e) = encoded {
+                    self.hashes[index] = hash;
+                    self.strips[index] = Some(e);
+                    self.debt[index] = [DEBT; TARGETS];
+                }
+            }
+        }
+        self.band = (self.band + 1) % ROWS.div_ceil(BAND);
+    }
+
+    /// The frame screen `target` is owed: the records of its strips in raster order.
+    fn owed(&self, target: usize, connector: u8) -> Option<Vec<u8>> {
+        let strips: Vec<&[u8]> = (0..COLS * ROWS).filter(|i| self.debt[*i][target] > 0).filter_map(|i| self.strips[i].as_deref()).collect();
+        if strips.is_empty() {
+            return None;
+        }
+        ella::records(&strips, connector)
+    }
+
+    /// Screen `target` got its frame.
+    fn paid(&mut self, target: usize) {
+        for i in 0..COLS * ROWS {
+            self.debt[i][target] = self.debt[i][target].saturating_sub(1);
+            if self.debt[i].iter().take(self.targets).all(|d| *d == 0) {
+                self.strips[i] = None;
+            }
+        }
+    }
+}
+
+/// From the kernel's regular poll: one look at the first screen, one frame for every dock screen
+/// that is owed one.
+pub fn tick() {
+    let now = crate::arch::uptime_ms();
+    if now < NEXT.load(core::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    NEXT.store(now + PERIOD_MS, core::sync::atomic::Ordering::Relaxed);
+    let Some(mut docks) = super::DOCKS.try_lock() else { return };
+    let targets: Vec<(usize, u8)> = docks.iter().enumerate().filter(|(_, d)| !d.dead).flat_map(|(i, d)| (0..2u8).filter(move |c| d.lit[usize::from(*c)]).map(move |c| (i, c))).take(TARGETS).collect();
+    if targets.is_empty() {
+        return;
+    }
+    let Some(fb) = crate::grafik::fb(0) else { return };
+    let Some(mut hcs) = super::super::HC.try_lock() else { return };
+    let mut guard = STATE.lock();
+    let state = guard.get_or_insert_with(|| crate::heap::kernel(State::new));
+    if state.targets != targets.len() {
+        // a screen came or went: everything is owed again
+        state.hashes.fill(0);
+        state.targets = targets.len();
+    }
+    crate::heap::kernel(|| state.look(&fb));
+    let header = ella::mode_header(WIDTH, HEIGHT);
+    for (t, &(d, connector)) in targets.iter().enumerate() {
+        let Some(records) = crate::heap::kernel(|| state.owed(t, connector)) else { continue };
+        let dock = &mut docks[d];
+        let Some(hc) = hcs.iter_mut().find(|h| h.index == dock.hc) else { continue };
+        let Some(stream) = dock.streams[usize::from(connector)].as_mut() else { continue };
+        match crate::heap::kernel(|| video::present(hc, &mut dock.link, &mut dock.channel, connector, stream, &header, &records)) {
+            Ok(()) => state.paid(t),
+            Err(e) => {
+                crate::kprintln!("[dl3] slot {}: mirror stopped: {e}", dock.slot);
+                dock.dead = true;
+            }
+        }
+    }
+    state.looks += 1;
+    state.spent += crate::arch::uptime_ms() - now;
+    if state.looks == 400 {
+        crate::kprintln!("[dl3] mirror: {} ms per look on average, {} screen(s)", state.spent / 400, targets.len());
+        state.looks = 0;
+        state.spent = 0;
+    }
+}

@@ -191,6 +191,17 @@ mod tests {
     }
 
     #[test]
+    fn single_strips_make_the_same_frame_as_the_whole_picture() {
+        let pixel = |x: usize, y: usize| ((x * 3) as u8, (y * 5) as u8, (x + y) as u8);
+        let whole = frame(128, 32, 0, pixel).expect("a frame");
+        let strips: Vec<Vec<u8>> = [(0, 0), (64, 0), (0, 16), (64, 16)].iter().map(|&(x, y)| strip(x, y, pixel).expect("a strip")).collect();
+        let refs: Vec<&[u8]> = strips.iter().map(|s| &s[..]).collect();
+        assert_eq!(records(&refs, 0).expect("records"), whole);
+        let part = records(&refs[1..2], 1).expect("records");
+        assert!(part.len() < whole.len() && part.len() >= 16);
+    }
+
+    #[test]
     fn the_records_around_a_frame() {
         let r = ring(1);
         assert_eq!((r[4], r[8], r[10], r[16], r[18], r[27]), (4, 1, 8, 10, 4, 2));
@@ -204,4 +215,23 @@ mod tests {
         assert_eq!(&config[..26], &h);
         assert_eq!(stream_open(&[7; 10])[..6], [4, 0, 8, 4, 1, 0]);
     }
+}
+
+/// One encoded strip: the 64×16 pixels at (`x`, `y`) (multiples of the strip size); `pixel` is
+/// asked with picture coordinates.
+pub fn strip(x: usize, y: usize, mut pixel: impl FnMut(usize, usize) -> (u8, u8, u8)) -> Option<Vec<u8>> {
+    let mut px = |px: usize, py: usize| {
+        let (r, g, b) = pixel(px, py);
+        (u16::from(r), u16::from(g), u16::from(b))
+    };
+    let blocks = haar::colour_strip_blocks(geometry(), x, y, &mut px).ok()?;
+    haar::colour_strip(geometry(), &blocks, x as u16, y as u16).ok().map(|v| v.0)
+}
+
+/// The records of a frame that carries only `strips` (encoded by [`strip`], in raster order:
+/// rows top to bottom, left to right within a row).
+pub fn records(strips: &[&[u8]], connector: u8) -> Option<Vec<u8>> {
+    use crate::vino::kernel::KVec;
+    let list = KVec(strips.iter().map(|s| KVec(s.to_vec())).collect());
+    haar::frame_records(geometry(), &list, connector).ok().map(joined)
 }
