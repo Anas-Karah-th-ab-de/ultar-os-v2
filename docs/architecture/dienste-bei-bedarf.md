@@ -65,6 +65,25 @@ Folge: Was bleibt, sind viele kleine Dauerläufer (je wenige MB) und ihr **regel
 10 s). Welche davon sich lohnen, entscheidet eine Messung im gestarteten System (Speicher und Aufwachen je Dienst), nicht
 die Vermutung. Erst messen, dann je Dienst umstellen.
 
+## Messung 02.12. am Gerät (server3, Ultar-Kern, 90 s nach dem Start, Anmeldebild)
+
+Belegt gesamt: **310 MB** (MemTotal − MemFree), 37 Prozesse, Summe ihrer Arbeitsspeicher 191 MB, Last 0.00.
+Aufwachen je Prozess ist am Ultar-Kern noch nicht messbar (`/proc/<pid>/status` hat keine Kontextwechsel, `stat` keine
+Rechenzeit) – das fehlt dem Kern.
+
+| Gruppe | Prozesse | MB |
+|---|---|---|
+| Bild und Oberfläche | `compositor` 32,6 · `desktop` 25,3 · `lock` 20,5 · `sysdialog` 9,2 | 87,6 |
+| Grundlage | `logd` 8,5 · `busd` 6,2 · `settingsd` 5,0 · `devd` 3,3 · `launcher` 3,2 · `init` 3,0 · `netd` 2,8 · `audiod` 2,4 · `devd-seat` 2,4 · `authd` 2,3 · `displayd` 2,3 · `sessiond` 2,3 · `notifyd` 2,2 · `powerd` 2,2 | 48,1 |
+| könnte schlafen | `updated` 4,9 · `mesh` 4,2 · `accountd` 3,9 · `calld` 3,9 · `llm-cloud` 3,5 · `foreign` 2,9 · `agentd` 2,4 · `voiced` 2,3 · `mediad` 2,3 · `btd` 2,2 · `volumed` 2,2 · `captured` 2,2 · `screend` 2,1 · `llm-bus` 2,1 · `calendard` 2,1 | 43,2 |
+| Entwicklerzugang | `sshd` 4,2 | 4,2 |
+
+Lesart: Das System ist schon leicht. „Bei Bedarf“ bringt bei den kleinen Diensten höchstens rund **43 MB (14 %)**; dazu
+`sysdialog` (9 MB, nur für einen Dialog nötig) und `lock` (20 MB, nur gesperrt/angemeldet-aus nötig) – zusammen bis
+etwa **70 MB**. Reihenfolge nach Ertrag und Risiko: `sysdialog` → `lock` → `calld` (kein Mobilfunk am Gerät: gar nicht
+starten) → reine Aufruf-Dienste (`accountd`, `llm-cloud`, `captured`, `screend`, `calendard`, `mediad`) → Dienste mit
+Geräte-Auslöser (`btd`, `volumed`, `mesh`, `updated`: brauchen `path:`/`topic:`/`timer:`).
+
 ## Was dafür noch fehlt
 
 1. **Gebaut (02.12.):** Aufruf weckt Dienst, Ruhe beendet Dienst – allgemein in Vermittler, Dienstverwalter und
