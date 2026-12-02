@@ -48,6 +48,9 @@ pub fn node(d: &str) -> Option<&'static str> {
     if d == kamera::NODE {
         return kamera::present().then_some(kamera::NODE);
     }
+    if d == kamera::FULL_NODE {
+        return kamera::present().then_some(kamera::FULL_NODE);
+    }
     if d == dri::NODE {
         return dri::present().then_some(dri::NODE);
     }
@@ -65,6 +68,7 @@ pub fn names() -> Vec<String> {
     }
     if kamera::present() {
         v.push(String::from("kamera"));
+        v.push(String::from("kamera-voll"));
     }
     v
 }
@@ -76,7 +80,7 @@ pub fn right_for(path: &str) -> Option<Rights> {
         Some(Rights::INPUT_INJECT)
     } else if d == pcm::NODE || d == pcm::MONO_NODE {
         Some(Rights::SOUND)
-    } else if d == kamera::NODE {
+    } else if d == kamera::NODE || d == kamera::FULL_NODE {
         Some(Rights::CAMERA)
     } else if d == dri::NODE {
         Some(dri::RIGHT)
@@ -108,7 +112,10 @@ pub fn open(d: &str, rights: Rights) -> Result<crate::proc::FdKind, i64> {
         return pcm::open_mono();
     }
     if d == kamera::NODE {
-        return kamera::open();
+        return kamera::open(false);
+    }
+    if d == kamera::FULL_NODE {
+        return kamera::open(true);
     }
     match hci_index(d) {
         Some(i) => hci::open(i),
@@ -137,6 +144,9 @@ pub fn rdev(d: &str) -> Option<u64> {
     if d == kamera::NODE {
         // video4linux major 81
         return Some(81 << 8);
+    }
+    if d == kamera::FULL_NODE {
+        return Some(81 << 8 | 1);
     }
     hci_index(d).map(|i| 10 << 8 | (240 + i as u64))
 }

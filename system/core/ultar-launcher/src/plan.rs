@@ -388,7 +388,14 @@ pub(crate) fn prepare(
         env.push((AREAS_ENV.to_owned(), view::AREAS.to_owned()));
     }
     if platform.ultar && keep & crate::perm::KERNEL_CAMERA != 0 {
-        let node = std::path::Path::new(ultar_sys::cell::DEV).join(ultar_sys::cell::CAMERA_NODE);
+        // the full picture where the kernel offers it, else the small one of calls
+        let dev = std::path::Path::new(ultar_sys::cell::DEV);
+        let full = dev.join(ultar_sys::cell::CAMERA_FULL_NODE);
+        let node = if full.exists() {
+            full
+        } else {
+            dev.join(ultar_sys::cell::CAMERA_NODE)
+        };
         env.push((CAMERA_ENV.to_owned(), node.to_string_lossy().into_owned()));
     }
     if publish.is_some() {

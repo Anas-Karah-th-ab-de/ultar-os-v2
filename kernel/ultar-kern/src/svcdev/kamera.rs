@@ -16,6 +16,9 @@ use alloc::sync::Arc;
 
 /// Name below `/dev/`.
 pub const NODE: &str = "ultar/kamera";
+/// The same camera with the full picture (up to 1280×720) for photos and scans; the two nodes
+/// share the one opener.
+pub const FULL_NODE: &str = "ultar/kamera-voll";
 
 /// The open node: the camera's serial number.
 pub struct KameraFd(pub u64);
@@ -31,9 +34,9 @@ pub fn present() -> bool {
     uvc::present()
 }
 
-/// Opens the node (the caller holds the right).
-pub fn open() -> Result<FdKind, i64> {
-    match uvc::open() {
+/// Opens the node (the caller holds the right); `full`: the node of the full picture.
+pub fn open(full: bool) -> Result<FdKind, i64> {
+    match uvc::open(full) {
         Ok(id) => Ok(FdKind::Kamera(Arc::new(KameraFd(id)))),
         Err(CamError::Gone) => Err(-ENODEV),
         Err(CamError::Busy) => Err(-EBUSY),

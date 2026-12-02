@@ -1,6 +1,9 @@
 # Kamera-App (`apps/ultar-camera`)
 
-Stand 02.12.2026 · gebaut und mit einer nachgestellten Kamera geprüft, **an keinem Gerät gelaufen**.
+Stand 02.12.2026 · gebaut und mit einer nachgestellten Kamera geprüft. **Am Gerät (server3, Logitech C920) belegt:** der
+Kern liefert über den neuen Knoten `/dev/ultar/kamera-voll` 1280×720 mit 14,5 Bildern je Sekunde ohne verlorenes Bild,
+ein gespeichertes Bild ist scharf; die App startet, verbindet sich mit dem Compositor und hält den Strom (23 MB
+Speicher). **Am Bildschirm noch von niemandem angesehen** (Livebild, Knöpfe, Scan, Video, QR am Gerät).
 
 ## Was sie kann
 
@@ -23,6 +26,16 @@ Stand 02.12.2026 · gebaut und mit einer nachgestellten Kamera geprüft, **an ke
   Ecken. `scan::warp` – projektive Entzerrung (8 Unbekannte aus den vier Eckpaaren), bilinear. `scan::enhance` –
   Tonwerte strecken bzw. Schwarzweiß gegen den örtlichen Mittelwert (Schatten werden nicht schwarz).
 * `pdf` – kleiner eigener PDF-Schreiber (je Seite ein JPEG, `DCTDecode`). `store` – Ordner, Namen, vollständiges Schreiben.
+
+## Kern (02.12.)
+
+* Neuer Knoten `/dev/ultar/kamera-voll`: dieselbe Kamera mit dem vollen Bild (genau 1280×720, sonst das größte kleinere);
+  `/dev/ultar/kamera` bleibt bei 320×240 für Anrufe. Beide teilen sich den einen Öffner. Der Starter nennt der App den
+  vollen Knoten, wo es ihn gibt.
+* Behoben: **Nach dem ersten Schließen lieferte die Kamera kein Bild mehr.** Die Steuerübertragung nahm ein noch
+  ausstehendes Ereignis des gerade beendeten isochronen Endpunkts als ihre Antwort; die Aushandlung las dann ihre eigene
+  Anfrage zurück (Nutzlast 0). Jetzt zählen nur Ereignisse des Steuerendpunkts. Am Gerät: je zweimal hintereinander
+  klein und voll geöffnet, jedes Mal 114–116 Bilder in 8 s.
 
 ## Rechte
 

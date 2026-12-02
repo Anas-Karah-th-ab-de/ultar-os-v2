@@ -36,6 +36,9 @@ pub const SOUND_NODE: &str = "ultar/pcm";
 /// The first camera's pictures below [`DEV`]: opened with the kernel right `camera` alone, so a
 /// cell holding that right (the camera app) gets the node too.
 pub const CAMERA_NODE: &str = "ultar/kamera";
+/// The same camera with the full picture (photos, scans); kernels before it have only
+/// [`CAMERA_NODE`].
+pub const CAMERA_FULL_NODE: &str = "ultar/kamera-voll";
 /// Where a cell sees its own processes.
 pub const PROC: &str = "/proc";
 

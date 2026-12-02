@@ -29,8 +29,10 @@ const TRB_ISOCH: u32 = 5;
 pub const TDS: usize = 192;
 /// Largest picture accepted (bytes); a larger one is a broken or hostile device.
 pub const MAX_FRAME: usize = 1 << 20;
-/// Width and height asked for.
+/// Width and height asked for (video calls: small pictures at little bandwidth).
 pub const WANT: (u16, u16) = (320, 240);
+/// Width and height of the full picture (`/dev/ultar/kamera-voll`: photos, scans).
+pub const WANT_FULL: (u16, u16) = (1280, 720);
 /// 15 pictures a second, in 100-ns units.
 const INTERVAL_15FPS: u32 = 666_666;
 /// Class requests of the video class.
@@ -72,13 +74,15 @@ pub struct Layout {
     pub format: u8,
     /// Chosen `bFrameIndex`, its width and height.
     pub frame: (u8, u16, u16),
+    /// The frame of the full picture ([`WANT_FULL`]).
+    pub full: (u8, u16, u16),
     /// Alternate settings with an isochronous IN endpoint, smallest payload first.
     pub alts: Vec<Alt>,
 }
 
 /// Reads the camera layout from a configuration descriptor (`None`: no MJPEG camera there).
 pub fn layout(cd: &[u8]) -> Option<Layout> {
-    let mut l = Layout { vc: 0xff, vs: 0xff, uvc: 0x0100, format: 0, frame: (0, 0, 0), alts: Vec::new() };
+    let mut l = Layout { vc: 0xff, vs: 0xff, uvc: 0x0100, format: 0, frame: (0, 0, 0), full: (0, 0, 0), alts: Vec::new() };
     let mut frames: Vec<(u8, u16, u16)> = Vec::new();
     // (interface, alternate setting, class, subclass) of the descriptors being read
     let mut cur = (0u8, 0u8, 0u8, 0u8);
@@ -114,6 +118,7 @@ pub fn layout(cd: &[u8]) -> Option<Layout> {
         return None;
     }
     l.frame = choose(&frames)?;
+    l.full = choose_full(&frames)?;
     l.alts.sort_by_key(|a| a.payload());
     Some(l)
 }
@@ -147,6 +152,17 @@ pub fn choose(frames: &[(u8, u16, u16)]) -> Option<(u8, u16, u16)> {
     }
     let big = frames.iter().filter(|f| f.1 >= WANT.0 && f.2 >= WANT.1).min_by_key(|f| area(f));
     big.or_else(|| frames.iter().max_by_key(|f| area(f))).copied()
+}
+
+/// The frame of the full picture: exactly [`WANT_FULL`], else the largest that is not larger,
+/// else the smallest there is.
+pub fn choose_full(frames: &[(u8, u16, u16)]) -> Option<(u8, u16, u16)> {
+    let area = |f: &(u8, u16, u16)| u32::from(f.1) * u32::from(f.2);
+    if let Some(f) = frames.iter().find(|f| (f.1, f.2) == WANT_FULL) {
+        return Some(*f);
+    }
+    let fits = frames.iter().filter(|f| f.1 <= WANT_FULL.0 && f.2 <= WANT_FULL.1).max_by_key(|f| area(f));
+    fits.or_else(|| frames.iter().min_by_key(|f| area(f))).copied()
 }
 
 /// Length of the probe/commit structure for a class version.
@@ -294,6 +310,8 @@ struct Cam {
     stream: Option<Stream>,
     frames: Frames,
     open: bool,
+    /// The opener asked for the full picture.
+    full: bool,
     /// The number of the last picture the reader took.
     taken: u64,
     /// Transfers while streaming: completed, with an error, without a transfer of ours; the
@@ -312,7 +330,7 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), cd: &[u8]) ->
     let layout = layout(cd)?;
     let size = (layout.frame.1, layout.frame.2);
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-    let cam = Cam { id, hc: hc.index, slot, ctx, layout, pages: Vec::new(), stream: None, frames: Frames::default(), open: false, taken: 0, seen: [0; 5] };
+    let cam = Cam { id, hc: hc.index, slot, ctx, layout, pages: Vec::new(), stream: None, frames: Frames::default(), open: false, full: false, taken: 0, seen: [0; 5] };
     if !crate::heap::kernel(|| CAMS.lock().try_reserve(1).is_ok()) {
         return None;
     }
@@ -394,8 +412,9 @@ pub fn present() -> bool {
     !CAMS.lock().is_empty()
 }
 
-/// Opens the first camera and starts its stream: returns its serial number.
-pub fn open() -> Result<u64, CamError> {
+/// Opens the first camera and starts its stream (`full`: the full picture instead of the small
+/// one of a call): returns its serial number.
+pub fn open(full: bool) -> Result<u64, CamError> {
     let mut g = super::HC.lock();
     let (id, hci) = {
         let mut list = CAMS.lock();
@@ -404,6 +423,7 @@ pub fn open() -> Result<u64, CamError> {
             return Err(CamError::Busy);
         }
         c.open = true;
+        c.full = full;
         (c.id, c.hc)
     };
     let started = g.iter_mut().find(|h| h.index == hci).ok_or(CamError::Gone).and_then(|hc| start(hc, id));
@@ -417,7 +437,13 @@ pub fn open() -> Result<u64, CamError> {
 
 /// The camera's state copied out (the list lock is not held across control transfers).
 fn snapshot(id: u64) -> Option<(u32, (u64, u64, u32), Layout, usize)> {
-    CAMS.lock().iter().find(|c| c.id == id).map(|c| (c.slot, c.ctx, c.layout.clone(), c.pages.len()))
+    CAMS.lock().iter().find(|c| c.id == id).map(|c| {
+        let mut layout = c.layout.clone();
+        if c.full {
+            layout.frame = layout.full;
+        }
+        (c.slot, c.ctx, layout, c.pages.len())
+    })
 }
 
 /// Negotiate the stream, configure the endpoint and queue the transfers.

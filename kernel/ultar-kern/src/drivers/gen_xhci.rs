@@ -239,7 +239,9 @@ impl Hc {
         }
         let st = ring.push(0, 0, (TRB_STATUS << 10) | (1 << 5) | if len == 0 || !input { 1 << 16 } else { 0 });
         w32(self.db + slot as u64 * 4, 1);
-        let e = self.wait_for(|e| e.typ() == EV_TRANSFER && e.slot() == slot && (e.param == st || e.code() != 1), 2000)?;
+        // nur Ereignisse des Steuerendpunkts: ein noch ausstehendes Ereignis eines anderen Endpunkts desselben
+        // Geräts (isochrone Reste einer eben beendeten Kamera-Übertragung, Code 13) ist nicht die Antwort
+        let e = self.wait_for(|e| e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == 1 && (e.param == st || e.code() != 1), 2000)?;
         if e.code() == 6 {
             // STALL (Gerät lehnt die Anfrage ab): Endpunkt 0 wieder freigeben, sonst schlagen alle weiteren Anfragen fehl
             self.reset_ep(slot, 1);

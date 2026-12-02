@@ -124,8 +124,12 @@ fn devices(root: &Path, mode: DevMode, kept: u64) -> Result<(), CellFailure> {
             if kept & crate::perm::KERNEL_SOUND != 0 {
                 bind_node(dev, &target, sys_cell::SOUND_NODE)?;
             }
-            if kept & crate::perm::KERNEL_CAMERA != 0 && dev.join(sys_cell::CAMERA_NODE).exists() {
-                bind_node(dev, &target, sys_cell::CAMERA_NODE)?;
+            if kept & crate::perm::KERNEL_CAMERA != 0 {
+                for node in [sys_cell::CAMERA_NODE, sys_cell::CAMERA_FULL_NODE] {
+                    if dev.join(node).exists() {
+                        bind_node(dev, &target, node)?;
+                    }
+                }
             }
             // terminals (a terminal app, apt's log): the cell's own only, see mount_ptys
             let _ = sys_cell::mount_ptys(&target);
