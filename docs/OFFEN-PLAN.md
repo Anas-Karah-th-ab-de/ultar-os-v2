@@ -1,6 +1,6 @@
 # Ultar OS v2 – was offen ist (die eine Liste)
 
-Stand 02.12.2026 · `main` 201f5cf · KM Code Craft
+Stand 02.12.2026 · `main` 5cb4f9e · KM Code Craft
 
 Diese Datei ist die **einzige** Liste offener Punkte. Andere Dokumente beschreiben, wie etwas gebaut ist; was dort
 noch „offen“ heißt, gilt nur, wenn es auch hier steht. Erledigtes steht nicht hier (Verlauf: `docs/STATUS.md`, Git).
@@ -28,6 +28,8 @@ Erzeuger, WLAN WPA3 / 802.11n / Wiederverbinden, HDA-Wiedergabe am Gerät, Kamer
 | R-6 | **Schnitt für Release 1** bestätigen, dann Webseite und Veröffentlichung | Entscheidung des Inhabers | – |
 | R-7 | Arabische Texte von einem Muttersprachler gegenlesen | nie geschehen | D |
 | R-8 | Aufräumen der Testgeräte: Test-AP auf .8 (`/root/ap.sh stop`), server3: `/root/hw-sperre`, Testnetz in `netd` | offen | G |
+| R-9 | **Vor Produktion**: Fernsteuerung einschränken und das `ferntest`-Merkmal entfernen (noch in 8 Dateien); Entwickler-Schalter `kern-schreiben`/`wlan-start` nur über die Entwickler-Einstellung | C |
+| R-10 | Zweige klären: `release/1.0`, `feat/android-kern`, `claude/agenten-plan` liegen neben `main` auf GitHub – was davon gilt, was wird gelöscht | C |
 
 ## 2. Angefangen, nicht vollendet
 
@@ -36,7 +38,7 @@ Erzeuger, WLAN WPA3 / 802.11n / Wiederverbinden, HDA-Wiedergabe am Gerät, Kamer
 |---|---|---|
 | A-1 | **Texterkennung, Oberfläche**: „Text scannen“ in Kamera (Dokument) und Bildschirmfoto – auswählen, alles kopieren, als Tabelle kopieren, schnell maskieren; Textauswahl am Bildschirm wie Android; `ocr.read` für Apps; durchsuchbares PDF. Dienst und `capture.text` sind fertig | C |
 | A-2 | **Kamera**: Video ohne Ton (hängt an T-1); QR-Code öffnen / WLAN beitreten; Kamera-Anzeige („Kamera läuft“) | C |
-| A-3 | **Einstellungen**: Zeilen mit „wirkt noch nicht“ (Schlüssel geprüfter Seiten, die kein Dienst befolgt – `apps/ultar-settings/src/wired.rs`); Verbund: Zeile „Empfangsordner“, verbleibende Versuche im Dialog | C / D |
+| A-3 | **Einstellungen**: Zeilen mit „wirkt noch nicht“ (Schlüssel geprüfter Seiten, die kein Dienst befolgt – `apps/ultar-settings/src/wired.rs`), u. a. Hintergrundbild, Energie-Zeiten, Fensterregeln/Arbeitsflächen, Benachrichtigungs-Zeitplan, Regionsformate, Datenschutz-Schalter (`integration/settings-wiring.md` §2); Einfügen von Dateien auf dem Schreibtisch; Verbund: Zeile „Empfangsordner“, verbleibende Versuche im Dialog | C / D |
 | A-4 | **Themenpakete**: Paketart im Store, `mobile_nav`, Dichte, Radien/Schriften/Hintergrund, Sperrbildschirm | C |
 | A-5 | **Helfer (Ayo)**: P2–P6 (Sicht-Reiter, Gedächtnis/Aufgaben, Vorschläge, Dateien/Web), Gestalt der Karten, Handy-Blatt; Antwort Stück für Stück; mit echtem kleinen Modell ungeprüft | D `HELFER-AYO-PLAN.md` |
 | A-6 | **Android-Apps**: Laufzeit (ART) startet auf dem Ultar-Kern noch nicht – zwei Ursachen gefunden (Platz unter 2 GiB, JIT-Codebereich), Commit `414d980`; Anrufliste/SMS bleiben gesperrt | D `FREMD-APPS.md` |
@@ -81,6 +83,10 @@ Erzeuger, WLAN WPA3 / 802.11n / Wiederverbinden, HDA-Wiedergabe am Gerät, Kamer
 | T-5 | **virtio-gpu** (VMware/QEMU laufen über den Firmware-Bildspeicher bzw. Bochs) | C |
 | T-6 | E610: Verbindung mit Gegenstelle + Durchsatz; USB-Netz am echten Dongle (RNDIS in QEMU grün, CDC-ECM in der CI nur „TEILWEISE“); Vendor-Treiber (AX88179/RTL8153) | D / G |
 | T-7 | Am Direktstart noch zu belegen: NVMe-Schreibtest, VT-d mit 2 Einheiten, SD mit Karte | D `LIVE-VOLLENDUNG.md` |
+| T-8 | **USB4/Thunderbolt**: Test mit Dock oder USB4-Bildschirm (nur Host-Router belegt); Thunderbolt-Modus der Type-C-Ports in der Intel-Anzeige fehlt (ohne ihn kein Bild über DP-Tunnel); PCI-Neuscan nach PCIe-Tunnel; Lane-Bonding, TMU, Bandbreite, MSI-X statt Abfragen, Geräte-Freigabe | C (TBT-Modus) / D `integration/usb4.md` |
+| T-9 | **Intel-Anzeige**: zweiter Bildschirm, Hotplug und „Projizieren“ (Super+P) am Gerät belegen; HDMI über 340 MHz (4K60), InfoFrames und Ton über HDMI/DP; stirbt der Compositor bei „Nur zweiter Bildschirm“, bleibt Bildschirm 0 dunkel; ThinkPad (Display 9) | D `integration/intel-display.md` |
+| T-10 | **Xe**: GPU-Kopie für den Compositor ist gebaut, am Gerät ungeprüft (Zeit pro Bild, Grenzen von Fast-Copy); Video-Dekodierung (Media-GuC, VA-API) nicht begonnen | D `integration/intel-gt.md` |
+| T-11 | Am Gerät prüfen: Energiesparen (S0ix), Lüfter-/Leistungssteuerung, Bildschirm über USB-C | D |
 
 ## 3. Nicht begonnen
 
