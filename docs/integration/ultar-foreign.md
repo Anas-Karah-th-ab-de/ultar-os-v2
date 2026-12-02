@@ -509,8 +509,8 @@ device arrives as 48 kHz stereo, class media (`SOUND-ALSA: OK`); `android-e2e.sh
 real cell reaches the test's sound server as the app's own user (`FOREIGN-ANDROID: sound ok`). Unit tests:
 `ultar-sound`, `ultar-audiod` (profile members), `ultar-launcher`.
 **Not checked:** the real `ultar-audiod` with a card behind it (the tests stand in for it), a real app
-(Spotify, WhatsApp), anything on the Ultar kernel. **Missing:** programs that speak only PulseAudio,
-volume per app.
+(Spotify, WhatsApp), anything on the Ultar kernel. **Missing:** volume per app. Programs that speak
+only PulseAudio: "PulseAudio" below.
 
 **Microphone (02.12.2026).** An app from another system records only while the person allows exactly
 this app – never by its profile.
@@ -626,6 +626,64 @@ sound server's own logic keeps its speed beside a recorder (test
 ran a kernel older than `main` at that time. To be measured again there with `main` installed: if it
 stays, it is the card's driver or the kernel's timers under several short sleepers. Not checked there: a cell, an installed app, who is
 let in (the installed system is older than this work).
+
+**PulseAudio (02.12.2026).** A program that speaks only PulseAudio (Firefox, many Electron and SDL
+programs, Wine when it finds a PulseAudio) gets a daemon of its own, in its own cell, as itself. The
+daemon is an ordinary program of the app: it has the cell's one socket and nothing more, so who may
+play and who may record is decided by the sound server exactly as for ALSA.
+
+```
+ app ─ libpulse ─ $XDG_RUNTIME_DIR/pulse/native ─ pulseaudio (started by the app's first connection)
+        ├─ module-alsa-sink   device ultarout (pcm_ultar, playing)  ─▶ /.ultar-sound/sound.sock ─▶ ultar-audiod
+        └─ module-alsa-source device ultarin  (pcm_ultar, recording) ◀─ /.ultar-sound/sound.sock ◀─ ultar-audiod
+```
+
+* **The daemon** – Ubuntu's `pulseaudio` (17 in 26.04, universe; it needs no systemd, bus, udev or
+  rtkit when it is told not to look for them). `pipewire-pulse` was not taken: it needs PipeWire and a
+  session manager beside it. Nothing starts it but libpulse itself (`autospawn`, which Ubuntu turns
+  off by default): `tools/foreign/pulse-ultar/client.conf` → `/etc/pulse/client.conf.d/50-ultar.conf`,
+  `daemon.conf` → `/etc/pulse/daemon.conf.d/50-ultar.conf`, `ultar.pa` → `/etc/pulse/ultar.pa` (the
+  only script: the two ALSA devices, the unix socket, closing unused devices; no detection, no network,
+  no bus, no saved state, no shared memory). Its socket and pid file lie in `XDG_RUNTIME_DIR`
+  (`/tmp/.run`, the app's private `/tmp`), its cookie in the app's data (`~/.config/pulse`). It ends ten
+  seconds after the app's last connection and with the cell. The launcher starts and sets nothing.
+* **Playing** – `pcm_ultar` is now also a playing device with a clock (`pcm.ultarout`): what the
+  daemon writes waits in the device's buffer and goes to the sound server as fast as that reads; the
+  socket is kept small (`SO_SNDBUF`), so the position the daemon sees is what was taken. Without a sound
+  server the sound is thrown away in time and asked for again every second. The stream exists from the
+  first sound until two seconds after the last (`module-suspend-on-idle`).
+* **Recording** – `pcm.ultarin` is `pcm_ultar` with `ask_after_ms 200`: PulseAudio opens its
+  recording device for a moment when it starts (and when it ends), although nobody records; the
+  device asks the sound server only after it has run 200 ms, so the microphone is not asked for then
+  (in one run of the check 5 ms were already enough). The price: the first 0.2 s of every recording
+  through PulseAudio are silence. The stream is closed the moment the last recording program stops.
+  `ULTAR_MIC_ECHO=1` (Android apps) reaches the device through the daemon's environment.
+* **Plain ALSA stays as it was** (`default` → the pipe to `ultar-sound`, recording → `pcm_ultar`). The
+  package's ALSA hook (`/etc/alsa/conf.d/99-pulse.conf`) is put aside with `dpkg-divert`: with it every
+  ALSA program started the daemon. The area's default playing device was **not** moved to the clocked
+  device: that needs the area and kernel checks, which were not run for this work.
+* **What changes for apps that worked before:** a program that prefers PulseAudio when it finds one
+  (Wine, SDL, GStreamer) now plays through the daemon and `pcm.ultarout` instead of the pipe.
+
+Checked (in a container, Ubuntu 24.04, PulseAudio 16.1, ALSA 1.2.11; stand-in sound server that takes
+sound at the speed of a card): `tools/foreign/sound-alsa-check.sh` –
+`SOUND-ALSA-CLOCKED: OK` (one second played on `ultarout` takes one second and arrives sample for
+sample) and `SOUND-PULSE: OK`: as a user id nobody knows, with only `HOME` and `XDG_RUNTIME_DIR` set,
+a plain ALSA program starts no daemon; `paplay` starts one by itself, two seconds arrive sample for
+sample in two seconds as a play stream of class media; nothing asks for the microphone meanwhile;
+`parecord` gets what the stand-in records (after the 0.2 s) and the recording stream is closed when
+it stops. The same with `AREA=/` on that container after it was set up as `make-linux-runtime.sh`
+sets up the area (its `/etc/asound.conf`, the device in `/usr/lib/ultar/alsa`, the files in
+`/etc/pulse`, the diversion, an empty `/etc/machine-id`). Both safeguards were seen to matter: without
+the diversion and without `ask_after_ms` the check fails.
+**Not checked:** `make-linux-runtime.sh` itself with these changes (only `sh -n`; the package set of
+26.04 was read from the archive's index, not installed), a real area and a real cell (read-only root,
+the cell's `/dev`), the real `ultar-audiod`, the Ultar kernel (non-blocking `send` and `SO_SNDBUF` on
+its unix sockets, `timerfd`), any real app (Firefox, Wine, an Android app), playing and recording at
+the same time, how much larger the area gets (`pulseaudio` brings `libasound2-plugins` and with it
+FFmpeg's libraries). **Known:** when the daemon ends it opens its playing device once more for a
+moment (a play stream of about 0.1 s of silence); sound is up to about 0.1 s later than the daemon
+believes (what the socket and the device's buffer hold).
 
 **What ATL cannot do (yet).** ATL implements a part of the Android API on GTK: many apps stop at an
 unimplemented class or method; no Google services (by design); no WebView, location or microphone (off

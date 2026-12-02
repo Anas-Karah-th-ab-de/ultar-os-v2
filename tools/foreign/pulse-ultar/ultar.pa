@@ -1,0 +1,13 @@
+# Ultar Linux area (docs/integration/ultar-foreign.md, "PulseAudio"): everything the per-app
+# PulseAudio daemon loads. Both devices are the area's ALSA devices of /etc/asound.conf, which
+# talk to the Ultar sound server over the cell's one socket. Installed as /etc/pulse/ultar.pa.
+.fail
+load-module module-alsa-sink device=ultarout sink_name=ultar tsched=0 mmap=0 format=s16le rate=48000 channels=2 sink_properties="device.description=Ultar module-suspend-on-idle.timeout=2"
+# only the app's own programs: the socket lies in the app's private runtime directory
+load-module module-native-protocol-unix
+# a device nobody uses is closed: the play stream after two seconds, the microphone at once
+load-module module-suspend-on-idle
+# last, so that it is closed again before it asks for the microphone (ask_after_ms of ultarin)
+load-module module-alsa-source device=ultarin source_name=ultar_mic tsched=0 mmap=0 format=s16le rate=48000 channels=2 source_properties="device.description=Ultar module-suspend-on-idle.timeout=0"
+set-default-sink ultar
+set-default-source ultar_mic

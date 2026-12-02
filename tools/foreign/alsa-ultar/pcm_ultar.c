@@ -1,13 +1,27 @@
 /*
- * pcm_ultar – the microphone of an app from another system (docs/integration/ultar-foreign.md,
- * "Microphone"): an ALSA capture device of the Linux area. It asks the Ultar sound server for a
- * recording stream over the one socket the launcher bound into the app's cell. The sound server
+ * pcm_ultar – the microphone, and the clocked speaker, of an app from another system
+ * (docs/integration/ultar-foreign.md, "Microphone" and "PulseAudio"): an ALSA device of the Linux
+ * area. It asks the Ultar sound server for a stream over the one socket the launcher bound into
+ * the app's cell.
+ *
+ * Recording: the sound server
  * lets an app record only while the person allows exactly this app; a refused app (or one without
  * a sound server) hears silence at the speed of a microphone, as an Android app without the
  * permission does, and the sound server is asked again every second, so an answer the person
  * gives meanwhile takes effect without a restart of the app.
  *
- * The device gives 48 kHz, stereo, 16 bit (the area's `plug` converts). It never plays.
+ * `ask_after_ms N` in the device's definition: the sound server is asked only after the device
+ * has recorded for N ms (silence until then). The area's PulseAudio opens its recording device for
+ * a moment when it starts, although no program records; with this the microphone is not asked for.
+ *
+ * Playing: the device has the clock of the sound server. What the app writes waits in the device's
+ * buffer and goes to the sound server as fast as that takes it (the socket holds little), so the
+ * app's position is what was really taken – what PulseAudio's module-alsa-sink needs. Without a
+ * sound server the sound is thrown away at the speed it would have played, and the sound server is
+ * asked again every second. The stream is asked for when the app starts playing and closed when it
+ * stops.
+ *
+ * The device is 48 kHz, stereo, 16 bit (the area's `plug` converts).
  * `echo 1` in the device's definition, or ULTAR_MIC_ECHO=1 in the app's environment (Android apps:
  * ultar-apk-run), asks the sound server to take the device's own speaker sound out of the
  * recording, as a phone does for calls and voice messages; without it the microphone is plain.
@@ -35,13 +49,16 @@
 #define ULTAR_FRAME 4u            /* bytes of one frame */
 #define ULTAR_TICK_NS 10000000L   /* the device looks for sound every 10 ms */
 #define ULTAR_AGAIN_NS 1000000000LL
+#define ULTAR_CHUNK 4096u         /* bytes passed to or from the sound server at once */
+#define ULTAR_SOCKET_HOLDS 8192   /* SO_SNDBUF of a play stream: what waits unheard stays small */
 
 typedef struct {
 	snd_pcm_ioplug_t io;
 	char socket_path[108];
 	int timer;                /* what the app polls: ticks while the device runs */
-	int stream;               /* the recording stream, -1: none (silence) */
+	int stream;               /* the stream of the sound server, -1: none (silence) */
 	int echo;                 /* ask for echo cancellation */
+	int64_t ask_after_ns;     /* recording: the sound server is asked this long after the start */
 	unsigned char *ring;      /* buffer_size frames */
 	snd_pcm_uframes_t frames; /* frames in the ring's size */
 	uint64_t taken;           /* frames put into the ring since prepare */
@@ -50,7 +67,10 @@ typedef struct {
 	unsigned part_len;        /* bytes of a frame that has not arrived whole yet */
 	int64_t asked_ns;         /* when the sound server was asked last */
 	int64_t silent_from_ns;   /* since when silence is counted */
-	uint64_t silent_frames;   /* silence given since then */
+	uint64_t silent_frames;   /* silence given (playing: frames thrown away) since then */
+	uint64_t written;         /* playing: frames the app wrote since prepare */
+	uint64_t sent;            /* playing: bytes of them the sound server took (or time threw away) */
+	snd_pcm_uframes_t avail_min; /* playing: the room the app waits for */
 } ultar_t;
 
 static int64_t now_ns(void)
@@ -75,13 +95,14 @@ static int read_all(int fd, unsigned char *b, size_t n, int wait_ms)
 	return 0;
 }
 
-/* Asks the sound server for a recording stream; -1: none, or the app may not record. */
-static int ultar_ask(const char *path, int echo)
+/* Asks the sound server for a stream (direction 1: play, 2: record); -1: none, or refused. */
+static int ultar_ask(const char *path, unsigned char direction, int echo)
 {
+	const int holds = ULTAR_SOCKET_HOLDS;
 	const unsigned char hello[16] = {
 		'U', 'A', 'S', '1',
 		0,                      /* class: media */
-		2,                      /* direction: record */
+		direction,
 		ULTAR_CHANNELS, echo ? 1 : 0,
 		0x80, 0xbb, 0x00, 0x00, /* 48000 */
 		0xe8, 0x03,             /* volume 1000: unchanged */
@@ -103,6 +124,10 @@ static int ultar_ask(const char *path, int echo)
 		return -1;
 	}
 	fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+	/* playing: the device's clock is what the sound server took, not what a large socket holds */
+	if (direction == 1 && setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &holds, sizeof holds) < 0) {
+		/* then the app is that much ahead of what is heard */
+	}
 	return fd;
 }
 
@@ -138,13 +163,13 @@ static void ultar_silence(ultar_t *u, int64_t now)
 /* Takes what the sound server recorded (or silence for the time that passed). */
 static void ultar_take(ultar_t *u)
 {
-	unsigned char buf[4096 + ULTAR_FRAME];
+	unsigned char buf[ULTAR_CHUNK + ULTAR_FRAME];
 	int64_t now = now_ns();
 	uint64_t ticks;
 	if (read(u->timer, &ticks, sizeof ticks) < 0) { /* nothing to clear */ }
 	if (u->stream < 0 && now - u->asked_ns >= ULTAR_AGAIN_NS) {
 		u->asked_ns = now;
-		u->stream = ultar_ask(u->socket_path, u->echo);
+		u->stream = ultar_ask(u->socket_path, 2, u->echo);
 		u->part_len = 0;
 	}
 	if (u->stream < 0) {
@@ -153,7 +178,7 @@ static void ultar_take(ultar_t *u)
 	}
 	for (;;) {
 		memcpy(buf, u->part, u->part_len);
-		ssize_t r = read(u->stream, buf + u->part_len, 4096);
+		ssize_t r = read(u->stream, buf + u->part_len, ULTAR_CHUNK);
 		if (r < 0 && (errno == EAGAIN || errno == EINTR))
 			break;
 		if (r <= 0) {
@@ -172,12 +197,128 @@ static void ultar_take(ultar_t *u)
 	}
 }
 
+/* Playing without a sound server: what the app wrote is thrown away at the speed it would play. */
+static void ultar_discard(ultar_t *u, int64_t now)
+{
+	uint64_t due = (uint64_t)(now - u->silent_from_ns) * ULTAR_RATE / 1000000000ULL;
+	uint64_t waiting = u->written - u->sent / ULTAR_FRAME;
+	if (due > u->silent_frames) {
+		uint64_t n = due - u->silent_frames;
+		if (n > waiting)
+			n = waiting;
+		if (n >= u->frames)
+			n = u->frames - 1; /* the position is counted within one buffer */
+		u->sent += n * ULTAR_FRAME;
+		u->silent_frames = due;
+	}
+}
+
+/* Passes what the app wrote to the sound server, as much as that takes now. */
+static void ultar_give(ultar_t *u)
+{
+	const uint64_t ring = (uint64_t)u->frames * ULTAR_FRAME;
+	const uint64_t end = u->written * ULTAR_FRAME;
+	uint64_t most = ring - ULTAR_FRAME; /* the position is counted within one buffer */
+	int64_t now = now_ns();
+	if (u->stream < 0 && now - u->asked_ns >= ULTAR_AGAIN_NS) {
+		u->asked_ns = now;
+		u->stream = ultar_ask(u->socket_path, 1, 0);
+		/* a new stream begins with a whole frame */
+		if (u->stream >= 0)
+			u->sent += (ULTAR_FRAME - u->sent % ULTAR_FRAME) % ULTAR_FRAME;
+	}
+	if (u->stream < 0) {
+		ultar_discard(u, now);
+		return;
+	}
+	while (u->sent < end && most > 0) {
+		size_t at = (size_t)(u->sent % ring);
+		uint64_t n = end - u->sent;
+		if (n > ring - at)
+			n = ring - at;
+		if (n > ULTAR_CHUNK)
+			n = ULTAR_CHUNK;
+		if (n > most)
+			n = most;
+		ssize_t r = send(u->stream, u->ring + at, (size_t)n, MSG_NOSIGNAL | MSG_DONTWAIT);
+		if (r < 0 && errno == EINTR)
+			continue;
+		if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+			break; /* the sound server has enough for now */
+		if (r <= 0) {
+			/* the sound server is gone: from now on the sound is thrown away in time */
+			close(u->stream);
+			u->stream = -1;
+			u->silent_from_ns = now;
+			u->silent_frames = 0;
+			break;
+		}
+		u->sent += (uint64_t)r;
+		most -= (uint64_t)r;
+	}
+}
+
+static int ultar_running(const snd_pcm_ioplug_t *io)
+{
+	return io->state == SND_PCM_STATE_RUNNING || io->state == SND_PCM_STATE_DRAINING;
+}
+
 static snd_pcm_sframes_t ultar_pointer(snd_pcm_ioplug_t *io)
 {
 	ultar_t *u = io->private_data;
-	if (io->state == SND_PCM_STATE_RUNNING || io->state == SND_PCM_STATE_DRAINING)
+	if (io->stream == SND_PCM_STREAM_PLAYBACK) {
+		if (ultar_running(io))
+			ultar_give(u);
+		return (snd_pcm_sframes_t)(u->sent / ULTAR_FRAME % io->buffer_size);
+	}
+	if (ultar_running(io))
 		ultar_take(u);
 	return (snd_pcm_sframes_t)(u->taken % io->buffer_size);
+}
+
+/* Frames the app can write now. */
+static snd_pcm_uframes_t ultar_room(const ultar_t *u)
+{
+	uint64_t waiting = u->written * ULTAR_FRAME - u->sent;
+	return (snd_pcm_uframes_t)(((uint64_t)u->frames * ULTAR_FRAME - waiting) / ULTAR_FRAME);
+}
+
+static snd_pcm_sframes_t ultar_write(ultar_t *u, const unsigned char *from, snd_pcm_uframes_t size)
+{
+	snd_pcm_uframes_t room = ultar_room(u);
+	if (size > room)
+		size = room;
+	for (snd_pcm_uframes_t i = 0; i < size; i++) {
+		size_t at = (size_t)((u->written + i) % u->frames) * ULTAR_FRAME;
+		memcpy(u->ring + at, from + i * ULTAR_FRAME, ULTAR_FRAME);
+	}
+	u->written += size;
+	return (snd_pcm_sframes_t)size;
+}
+
+/* Playing: the timer wakes the app; it may write when there is the room it waits for. */
+static int ultar_revents(snd_pcm_ioplug_t *io, struct pollfd *pfd, unsigned int nfds,
+			 unsigned short *revents)
+{
+	ultar_t *u = io->private_data;
+	uint64_t ticks;
+	*revents = nfds ? pfd->revents : 0;
+	if (io->stream != SND_PCM_STREAM_PLAYBACK || !(*revents & POLLIN))
+		return 0;
+	if (read(u->timer, &ticks, sizeof ticks) < 0) { /* nothing to clear */ }
+	if (ultar_running(io))
+		ultar_give(u);
+	*revents &= ~POLLIN;
+	/* while the rest plays out (drain), every tick lets ALSA look at the position */
+	if (io->state == SND_PCM_STATE_DRAINING || ultar_room(u) >= (u->avail_min ? u->avail_min : 1))
+		*revents |= POLLOUT;
+	return 0;
+}
+
+static int ultar_sw_params(snd_pcm_ioplug_t *io, snd_pcm_sw_params_t *params)
+{
+	ultar_t *u = io->private_data;
+	return snd_pcm_sw_params_get_avail_min(params, &u->avail_min);
 }
 
 static snd_pcm_sframes_t ultar_transfer(snd_pcm_ioplug_t *io, const snd_pcm_channel_area_t *areas,
@@ -185,6 +326,8 @@ static snd_pcm_sframes_t ultar_transfer(snd_pcm_ioplug_t *io, const snd_pcm_chan
 {
 	ultar_t *u = io->private_data;
 	unsigned char *to = (unsigned char *)areas->addr + (areas->first + areas->step * offset) / 8;
+	if (io->stream == SND_PCM_STREAM_PLAYBACK)
+		return ultar_write(u, to, size);
 	snd_pcm_uframes_t have = (snd_pcm_uframes_t)(u->taken - u->given);
 	if (size > have)
 		size = have;
@@ -214,16 +357,18 @@ static int ultar_prepare(snd_pcm_ioplug_t *io)
 	u->ring = ring;
 	u->frames = io->buffer_size;
 	u->taken = u->given = 0;
+	u->written = u->sent = 0;
 	u->part_len = 0;
-	return 0;
+	/* an app that waits for room before it plays is woken too; nothing is asked for yet */
+	return io->stream == SND_PCM_STREAM_PLAYBACK ? ultar_timer(u, ULTAR_TICK_NS) : 0;
 }
 
 static int ultar_start(snd_pcm_ioplug_t *io)
 {
 	ultar_t *u = io->private_data;
 	int64_t now = now_ns();
-	/* only now, when the app records, is the sound server asked */
-	u->asked_ns = now - ULTAR_AGAIN_NS;
+	/* only now, when the app records or plays, is the sound server asked */
+	u->asked_ns = now - ULTAR_AGAIN_NS + u->ask_after_ns;
 	u->silent_from_ns = now;
 	u->silent_frames = 0;
 	return ultar_timer(u, ULTAR_TICK_NS);
@@ -232,7 +377,7 @@ static int ultar_start(snd_pcm_ioplug_t *io)
 static int ultar_stop(snd_pcm_ioplug_t *io)
 {
 	ultar_t *u = io->private_data;
-	/* the app stopped recording: the microphone is given back at once */
+	/* the app stopped: the microphone (or the play stream) is given back at once */
 	if (u->stream >= 0)
 		close(u->stream);
 	u->stream = -1;
@@ -258,11 +403,13 @@ static const snd_pcm_ioplug_callback_t ultar_callbacks = {
 	.transfer = ultar_transfer,
 	.prepare = ultar_prepare,
 	.close = ultar_close,
+	.poll_revents = ultar_revents,
+	.sw_params = ultar_sw_params,
 };
 
 static int ultar_constrain(ultar_t *u)
 {
-	/* the converting devices above this one (rate, channels) read through the mapped buffer */
+	/* the converting devices above this one (rate, channels) go through the mapped buffer */
 	static const unsigned access[] = { SND_PCM_ACCESS_RW_INTERLEAVED, SND_PCM_ACCESS_MMAP_INTERLEAVED };
 	static const unsigned formats[] = { SND_PCM_FORMAT_S16_LE };
 	int err;
@@ -288,6 +435,7 @@ SND_PCM_PLUGIN_DEFINE_FUNC(ultar)
 	const char *path = ULTAR_SOCKET;
 	const char *env = getenv("ULTAR_MIC_ECHO");
 	int echo = env && env[0] == '1';
+	long ask_after_ms = 0;
 	ultar_t *u;
 	int err;
 
@@ -307,16 +455,23 @@ SND_PCM_PLUGIN_DEFINE_FUNC(ultar)
 			echo = echo || err;
 			continue;
 		}
+		if (!strcmp(id, "ask_after_ms")) {
+			if (snd_config_get_integer(n, &ask_after_ms) < 0 || ask_after_ms < 0
+			    || ask_after_ms > 1000)
+				return -EINVAL;
+			continue;
+		}
 		SNDERR("Unknown field %s", id);
 		return -EINVAL;
 	}
-	if (stream != SND_PCM_STREAM_CAPTURE || strlen(path) >= sizeof u->socket_path)
+	if (strlen(path) >= sizeof u->socket_path)
 		return -EINVAL;
 	if (!(u = calloc(1, sizeof *u)))
 		return -ENOMEM;
 	strcpy(u->socket_path, path);
 	u->stream = -1;
 	u->echo = echo;
+	u->ask_after_ns = ask_after_ms * 1000000LL;
 	u->timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
 	if (u->timer < 0) {
 		err = -errno;
@@ -324,7 +479,7 @@ SND_PCM_PLUGIN_DEFINE_FUNC(ultar)
 		return err;
 	}
 	u->io.version = SND_PCM_IOPLUG_VERSION;
-	u->io.name = "Ultar microphone";
+	u->io.name = stream == SND_PCM_STREAM_PLAYBACK ? "Ultar speaker" : "Ultar microphone";
 	u->io.callback = &ultar_callbacks;
 	u->io.private_data = u;
 	u->io.poll_fd = u->timer;

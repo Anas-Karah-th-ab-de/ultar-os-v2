@@ -30,7 +30,8 @@
 #   foreign.linux-runtime-*.uap  the signed component and its archive (*.tar.gz, with ULTAR_PKG_KEY)
 #
 # What the area has: apt/dpkg, GTK 3 and 4, the Qt 6 Wayland plugin, Mesa (llvmpipe),
-# Noto fonts with Arabic, CA certificates, the locales ar/en/de and a replacement for
+# Noto fonts with Arabic, CA certificates, the locales ar/en/de, ALSA devices that play and record
+# through the Ultar sound server, PulseAudio as a per-app daemon on top of them and a replacement for
 # xdg-utils (no bus in the cells: it says so and fails). What it never has: systemd, an SSH
 # server, set-id programs (removed here and after every dpkg run, and the area is mounted
 # nosuid everywhere anyway).
@@ -118,7 +119,7 @@ for c in $COMPONENTS; do
   case "$c" in windows) ;; *) fail "COMPONENTS: unknown part $c (windows)" ;; esac
   [ "$c:$ARCH" != windows:arm64 ] || fail "COMPONENTS windows: amd64 only (Windows programs are x86)"
 done
-PACKAGES="apt,dpkg,ca-certificates,locales,libasound2t64,libgtk-3-0t64,libgtk-4-1,qt6-wayland,libgl1-mesa-dri,libegl-mesa0,libegl1,libgles2,fonts-noto-core,fonts-dejavu-core,gsettings-desktop-schemas,adwaita-icon-theme,hicolor-icon-theme,shared-mime-info,libglib2.0-bin"
+PACKAGES="apt,dpkg,ca-certificates,locales,libasound2t64,pulseaudio,libgtk-3-0t64,libgtk-4-1,qt6-wayland,libgl1-mesa-dri,libegl-mesa0,libegl1,libgles2,fonts-noto-core,fonts-dejavu-core,gsettings-desktop-schemas,adwaita-icon-theme,hicolor-icon-theme,shared-mime-info,libglib2.0-bin"
 rm -rf "$TREE"
 mmdebstrap --mode=root --variant=minbase --arch="$ARCH" --components=main,universe \
   --skip=cleanup/apt/lists \
@@ -227,6 +228,7 @@ cat >"$TREE/etc/resolv.conf" <<'DNS'
 nameserver 9.9.9.9
 nameserver 1.1.1.1
 DNS
+# PulseAudio (below) is for programs that speak nothing else; it comes with the package.
 # Sound: the area's default ALSA device hands its PCM (48 kHz, stereo, 16 bit) to ultar-sound in
 # the bridge directory of the cell, which plays it through the app's socket of the sound server
 # (docs/integration/ultar-foreign.md, "Sound"). Recording is the device pcm_ultar (built below):
@@ -247,6 +249,15 @@ pcm_type.ultar {
 }
 pcm.ultarmic {
     type ultar
+}
+# the devices of the area's PulseAudio (/etc/pulse/ultar.pa): the same device as a clocked speaker,
+# and a microphone that is not asked for in the moment PulseAudio opens it without recording
+pcm.ultarout {
+    type ultar
+}
+pcm.ultarin {
+    type ultar
+    ask_after_ms 200
 }
 pcm.ultarplay {
     type plug
@@ -288,6 +299,18 @@ in_chroot chroot "$TREE" sh -ec '
 ' || { tail -20 "$TREE/tmp/alsa-ultar/build.log"; fail "the recording device (pcm_ultar) was not built"; }
 rm -rf "$TREE/tmp/alsa-ultar"
 [ -s "$TREE/usr/lib/ultar/alsa/libasound_module_pcm_ultar.so" ] || fail "no pcm_ultar in the area"
+# PulseAudio for programs that speak nothing else (docs/integration/ultar-foreign.md, "PulseAudio"):
+# the program's first connection starts a daemon of its own in its cell (autospawn), which plays
+# and records through the two ALSA devices above. The package's ALSA hook is put aside: with it
+# every plain ALSA program would start that daemon too.
+[ -x "$TREE/usr/bin/pulseaudio" ] || fail "no pulseaudio in the area"
+mkdir -p "$TREE/etc/pulse/client.conf.d" "$TREE/etc/pulse/daemon.conf.d" "$TREE/usr/lib/ultar/pulse"
+install -m 0644 "$HERE/pulse-ultar/client.conf" "$TREE/etc/pulse/client.conf.d/50-ultar.conf"
+install -m 0644 "$HERE/pulse-ultar/daemon.conf" "$TREE/etc/pulse/daemon.conf.d/50-ultar.conf"
+install -m 0644 "$HERE/pulse-ultar/ultar.pa" "$TREE/etc/pulse/ultar.pa"
+chroot "$TREE" dpkg-divert --local --rename --divert /usr/lib/ultar/pulse/alsa-99-pulse.conf.off \
+  --add /etc/alsa/conf.d/99-pulse.conf >/dev/null || fail "the ALSA hook of PulseAudio was not put aside"
+[ ! -e "$TREE/etc/alsa/conf.d/99-pulse.conf" ] && [ ! -L "$TREE/etc/alsa/conf.d/99-pulse.conf" ] || fail "the ALSA hook of PulseAudio is still there"
 printf 'version=%s\nsuite=%s\narch=%s\nbuilt=%s\ncomponents=%s\n' "$VERSION" "$SUITE" "$ARCH" \
   "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(echo $COMPONENTS)" >"$TREE/etc/ultar-runtime"
 : >"$TREE/etc/machine-id"
