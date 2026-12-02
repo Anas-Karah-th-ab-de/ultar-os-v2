@@ -235,6 +235,8 @@ unset ATL_UGLY_ENABLE_LOCATION ATL_UGLY_ENABLE_WEBVIEW JDWP_LISTEN
 # area's ALSA device to the sound server, which lets exactly the allowed app record – any other
 # hears silence.
 export ATL_UGLY_ENABLE_MICROPHONE=1
+# as on a phone: what the speaker plays is taken out of what the microphone records
+export ULTAR_MIC_ECHO=1
 # permissions and notifications go to the system as lines the launcher passes on
 export ULTAR_ANDROID_LINES=1
 # on the Ultar kernel the room below 2 GiB is small and ART keeps its heap there (twice its size, plus

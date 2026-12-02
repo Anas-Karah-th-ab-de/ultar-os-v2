@@ -261,6 +261,14 @@ pcm.ultarrec {
     type plug
     slave.pcm "ultarmic"
 }
+# for calls and voice messages: the device's own speaker sound is taken out of the recording
+pcm.ultarvoice {
+    type plug
+    slave.pcm {
+        type ultar
+        echo 1
+    }
+}
 pcm.!default {
     type asym
     playback.pcm "ultarplay"

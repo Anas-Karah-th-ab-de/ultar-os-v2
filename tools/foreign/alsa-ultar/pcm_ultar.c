@@ -8,6 +8,9 @@
  * gives meanwhile takes effect without a restart of the app.
  *
  * The device gives 48 kHz, stereo, 16 bit (the area's `plug` converts). It never plays.
+ * `echo 1` in the device's definition, or ULTAR_MIC_ECHO=1 in the app's environment (Android apps:
+ * ultar-apk-run), asks the sound server to take the device's own speaker sound out of the
+ * recording, as a phone does for calls and voice messages; without it the microphone is plain.
  * Built into the area by tools/foreign/make-linux-runtime.sh; checked by sound-alsa-check.sh.
  */
 #define _GNU_SOURCE
@@ -38,6 +41,7 @@ typedef struct {
 	char socket_path[108];
 	int timer;                /* what the app polls: ticks while the device runs */
 	int stream;               /* the recording stream, -1: none (silence) */
+	int echo;                 /* ask for echo cancellation */
 	unsigned char *ring;      /* buffer_size frames */
 	snd_pcm_uframes_t frames; /* frames in the ring's size */
 	uint64_t taken;           /* frames put into the ring since prepare */
@@ -72,13 +76,13 @@ static int read_all(int fd, unsigned char *b, size_t n, int wait_ms)
 }
 
 /* Asks the sound server for a recording stream; -1: none, or the app may not record. */
-static int ultar_ask(const char *path)
+static int ultar_ask(const char *path, int echo)
 {
-	static const unsigned char hello[16] = {
+	const unsigned char hello[16] = {
 		'U', 'A', 'S', '1',
 		0,                      /* class: media */
 		2,                      /* direction: record */
-		ULTAR_CHANNELS, 0,
+		ULTAR_CHANNELS, echo ? 1 : 0,
 		0x80, 0xbb, 0x00, 0x00, /* 48000 */
 		0xe8, 0x03,             /* volume 1000: unchanged */
 		0, 0,
@@ -140,7 +144,7 @@ static void ultar_take(ultar_t *u)
 	if (read(u->timer, &ticks, sizeof ticks) < 0) { /* nothing to clear */ }
 	if (u->stream < 0 && now - u->asked_ns >= ULTAR_AGAIN_NS) {
 		u->asked_ns = now;
-		u->stream = ultar_ask(u->socket_path);
+		u->stream = ultar_ask(u->socket_path, u->echo);
 		u->part_len = 0;
 	}
 	if (u->stream < 0) {
@@ -282,6 +286,8 @@ SND_PCM_PLUGIN_DEFINE_FUNC(ultar)
 {
 	snd_config_iterator_t i, next;
 	const char *path = ULTAR_SOCKET;
+	const char *env = getenv("ULTAR_MIC_ECHO");
+	int echo = env && env[0] == '1';
 	ultar_t *u;
 	int err;
 
@@ -295,6 +301,12 @@ SND_PCM_PLUGIN_DEFINE_FUNC(ultar)
 		/* tests only: another socket than the one of the cell */
 		if (!strcmp(id, "socket") && snd_config_get_string(n, &path) >= 0)
 			continue;
+		if (!strcmp(id, "echo")) {
+			if ((err = snd_config_get_bool(n)) < 0)
+				return -EINVAL;
+			echo = echo || err;
+			continue;
+		}
 		SNDERR("Unknown field %s", id);
 		return -EINVAL;
 	}
@@ -304,6 +316,7 @@ SND_PCM_PLUGIN_DEFINE_FUNC(ultar)
 		return -ENOMEM;
 	strcpy(u->socket_path, path);
 	u->stream = -1;
+	u->echo = echo;
 	u->timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
 	if (u->timer < 0) {
 		err = -errno;

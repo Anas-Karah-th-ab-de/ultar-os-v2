@@ -410,6 +410,10 @@ impl DesktopApp {
 
     fn sync_popup(&mut self, screen: ultar_ui::geom::Size) -> Result<(), AppError> {
         let open = self.shell.d.open;
+        let opening = !self.popup.is_some_and(|p| same_surface(p.open, open));
+        if let (true, Open::Apps(_) | Open::Overview, Some(link)) = (opening, open, &self.link) {
+            super::read_apps(link, &mut self.shell.d);
+        }
         let built = if open == Open::None {
             None
         } else {

@@ -99,6 +99,16 @@ fn read_services(link: &Link, d: &mut Desktop) {
     link.read_settings(d);
     d.presence.launcher = true;
     d.presence.bus = true;
+    read_apps(link, d);
+    // The Store's cached, signature-checked catalogue for the overview search
+    // (search.source.store); no network. Absent or unverified: nothing offered.
+    d.overview.store = crate::model::store::load_from_env();
+}
+
+/// The launcher's apps as they are now. Asked again whenever the app grid or the overview
+/// opens: an app installed after the shell started (from the Store, or the system's own apps
+/// still registering at the first start) was missing there until the next sign-in.
+fn read_apps(link: &Link, d: &mut Desktop) {
     if let Ok(ids) = link.ports.installed() {
         if !ids.is_empty() {
             d.catalog = ids
@@ -108,9 +118,6 @@ fn read_services(link: &Link, d: &mut Desktop) {
                 .collect();
         }
     }
-    // The Store's cached, signature-checked catalogue for the overview search
-    // (search.source.store); no network. Absent or unverified: nothing offered.
-    d.overview.store = crate::model::store::load_from_env();
 }
 
 /// What is kept beside the shell and in the desktop folder: the person's remembered

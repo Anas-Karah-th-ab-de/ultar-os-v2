@@ -58,19 +58,23 @@ open(sys.argv[1], "w").write("%s %d %d %d %d %d\n" % (hello[:4].decode(), hello[
 # gets the same sample again and again until the program closes
 import time
 log = open(sys.argv[1] + "-mic", "w")
-for status in (1, 0):
+def asked(status):
     c, _ = s.accept()
     hello = b""
     while len(hello) < 16: hello += c.recv(16 - len(hello))
     c.sendall(b"UASR" + bytes([status, 0, 0, 0]))
     rate = int.from_bytes(hello[8:12], "little")
-    log.write("%s %d %d %d %d\n" % (hello[:4].decode(), hello[4], hello[5], hello[6], rate)); log.flush()
-    if status: c.close()
-try:
-    while True:
-        c.sendall(b"\x11\x11" * 960); time.sleep(0.01)
-except OSError:
-    pass
+    log.write("%s %d %d %d %d %d\n" % (hello[:4].decode(), hello[4], hello[5], hello[6], rate, hello[7])); log.flush()
+    if status:
+        c.close(); return
+    try:
+        while True:
+            c.sendall(b"\x11\x11" * 960); time.sleep(0.01)
+    except OSError:
+        pass
+asked(1); asked(0)
+# once more, for the program that asks for echo cancellation
+asked(0)
 PY
 python3 -I "$W/server.py" "$W/heard" "$R/.ultar-sound/sound.sock" &
 SERVER=$!
@@ -104,10 +108,12 @@ $IN env $CONF timeout 20 arecord -q -D default -t raw -f S16_LE -r 16000 -c 1 -d
   "$C/mic.raw" >"$W/arecord.log" 2>&1 || { cat "$W/arecord.log"; fail "arecord"; }
 MS=$(( ($(date +%s%N) - START) / 1000000 ))
 [ "$(wc -l <"$W/heard-mic")" = 2 ] || fail "the sound server was not asked twice ($(cat "$W/heard-mic"))"
-read -r magic class direction channels rate <"$W/heard-mic"
+read -r magic class direction channels rate echo <"$W/heard-mic"
 echo "SOUND-ALSA-MIC: hello $magic class $class direction $direction channels $channels rate $rate, $(wc -c <"$W/mic.raw") bytes in $MS ms"
 # class 0: media; direction 2: record
-[ "$magic $class $direction $channels $rate" = "UAS1 0 2 2 48000" ] || fail "wrong hello of the recording"
+[ "$magic $class $direction $channels $rate $echo" = "UAS1 0 2 2 48000 0" ] || fail "wrong hello of the recording"
+# an Android app's environment asks for echo cancellation (second line: the hello that was allowed)
+[ "$(sed -n 2p "$W/heard-mic" | cut -d' ' -f6)" = 0 ] || fail "echo cancellation without being asked for"
 # three seconds take three seconds: the device has the speed of a microphone
 [ "$MS" -ge 2800 ] && [ "$MS" -le 4500 ] || fail "three seconds were recorded in $MS ms"
 python3 -I -c '
@@ -124,4 +130,8 @@ print("SOUND-ALSA-MIC: %d samples: %d of silence (refused), then %d of %d as rec
 ok = n >= 47000 and 12000 <= first <= 22000 and silent >= first - 400 and heard >= (n - first) - 400
 sys.exit(0 if ok else 1)
 ' "$W/mic.raw" || fail "the program did not hear silence first and then what was recorded"
+# an app whose environment asks for it (Android apps: ultar-apk-run) gets the echo taken out
+$IN env $CONF ULTAR_MIC_ECHO=1 timeout 20 arecord -q -D default -t raw -f S16_LE -r 16000 -c 1 -d 1 \
+  "$C/mic2.raw" >"$W/arecord.log" 2>&1 || { cat "$W/arecord.log"; fail "arecord with ULTAR_MIC_ECHO"; }
+[ "$(sed -n 3p "$W/heard-mic" | cut -d' ' -f6)" = 1 ] || fail "ULTAR_MIC_ECHO=1 did not ask for echo cancellation"
 echo "SOUND-ALSA-MIC: OK"
