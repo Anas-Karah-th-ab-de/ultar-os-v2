@@ -34,6 +34,7 @@ pub(crate) fn build(
     };
     page_header(ui, parent, store, &app, hits)?;
     main_button_row(ui, parent, store, &app, hits)?;
+    super::component::lines(ui, parent, store, &app.id)?;
     if let Some(err) = failed_reason(store, &app.id) {
         ui.add(parent, Text::new(Label::key(err)).color(ColorRole::Danger))?;
     }
@@ -112,12 +113,11 @@ fn main_button_row(
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
     let line = ui.add(parent, Flex::row().gap(Space::S8))?;
-    match (
-        main_action(store, &app.id),
-        running_progress(store, &app.id),
-    ) {
+    let action = main_action(store, &app.id);
+    match (action, running_progress(store, &app.id)) {
         (MainAction::Install | MainAction::Update, Some(percent)) => {
-            progress_buttons(ui, line, percent, hits)
+            let cancellable = super::component::cancellable(store, &app.id);
+            progress_buttons(ui, line, percent, cancellable, hits)
         }
         (MainAction::Install, None) => install_button(ui, line, hits, "store.app.install", &app.id),
         (MainAction::Update, None) => install_button(ui, line, hits, "store.app.update", &app.id),
@@ -130,15 +130,23 @@ fn main_button_row(
             Ok(())
         }
         (MainAction::InstalledOnly, _) => Ok(()),
+        (MainAction::Component | MainAction::Blocked | MainAction::NoService, _) => {
+            if let Some(key) = super::component::state_key(action) {
+                ui.add(line, Text::new(Label::key(key)).color(ColorRole::TextMuted))?;
+            }
+            Ok(())
+        }
     }
 }
 
 /// The running operation: primary button with the ring and the percent as its
-/// label (without a percent the loading text stands in), Cancel next to it.
+/// label (without a percent the loading text stands in), Cancel next to it – as long as
+/// the Store can still stop it.
 fn progress_buttons(
     ui: &mut Ui,
     line: NodeId,
     percent: Option<f32>,
+    cancellable: bool,
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
     let label = match percent {
@@ -154,6 +162,9 @@ fn progress_buttons(
         Sizing::grow(1),
     )?;
     ui.set_loading(button, true)?;
+    if !cancellable {
+        return Ok(());
+    }
     let cancel = ui.add(
         line,
         Button::new(Label::key("store.app.cancel")).variant(ButtonVariant::Plain),

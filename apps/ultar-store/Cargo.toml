@@ -32,6 +32,8 @@ ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
 ultar-catalog = { path = "../../system/core/ultar-catalog" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-brand = { path = "../../system/core/ultar-brand" }
+# only the signature check of a runtime component's small file (src/component/fetch.rs)
+ultar-pkg = { path = "../../system/core/ultar-pkg" }
 ultar-bus = { path = "../../system/core/ultar-bus", optional = true }
 ultar-surface = { path = "../../platform/ultar-surface", optional = true }
 serde = { version = "1", features = ["derive"] }

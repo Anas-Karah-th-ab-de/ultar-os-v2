@@ -43,6 +43,7 @@ fn store_with(ids: &[(&str, &str, &[&str], Option<&str>)]) -> Store {
         format_version: ultar_store::catalog::FORMAT_VERSION,
         generated: None,
         news: None,
+        components: Vec::new(),
         apps: ids
             .iter()
             .map(|(id, v, r, p)| entry(id, v, r, *p))

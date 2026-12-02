@@ -1,13 +1,18 @@
 # Component „Linux-Programme“ (docs/integration/ultar-foreign.md, „Der Linux-Bereich als Komponente“).
-# Not an app: two files, the small signed package (kind "data", pins the archive) and the archive itself
-# (any size, streamed). The Store puts both into the person's Downloads area and asks the service
-# (foreign.runtime_update), which checks the signature against the device's built-in keys, asks an
-# administrator and unpacks the area in its own cell. Built by tools/foreign/make-linux-runtime.sh with
-# ULTAR_PKG_KEY; sizes and digests are filled in on the release server after signing.
+# Not an app: two files next to the catalogue – the small signed package (ultar-pkg, kind "data";
+# it pins the archive's size and SHA-256) and the archive itself (any size, streamed). The Ultar
+# Store shows the entry only when this table is in the signed catalogue and `arch` is the device's;
+# it downloads both files into the person's Downloads area, checks them against the pins below and
+# the small file's own signature, and asks the service (foreign.runtime_update), which checks the
+# signature against the device's built-in keys, asks an administrator and unpacks the area in its
+# own cell. Built by tools/foreign/make-linux-runtime.sh with ULTAR_PKG_KEY.
+# The release server fills in: @VERSION@ (the area's version, etc/ultar-runtime), @ARCH@ (x86_64 or
+# aarch64), @DEBARCH@ (amd64 or arm64, as in the file names), @SIZE:package@/@SHA256:package@ (the
+# .uap), @SIZE:archive@/@SHA256:archive@ (the .tar.gz), @UNPACKED@ (`unpacked` of the .uap's manifest).
 # Not yet part of the published catalogue (build-apps.sh only takes the apps of apps.list).
 [[component]]
-id = "foreign.linux-runtime"
-kind = "component"
+id = "foreign.linux-programs"
+category = "linux"
 source = "linux"
 icon = "package"
 publisher = "KM Code Craft"
@@ -20,7 +25,10 @@ archive = "foreign.linux-runtime-@VERSION@-@DEBARCH@.tar.gz"
 size_archive = @SIZE:archive@
 sha256_archive = "@SHA256:archive@"
 size_installed = @UNPACKED@
-installs_with = "foreign.runtime_update"
+# parts of the area besides Linux programs and this entry's own kind ("windows", "android"):
+# installing replaces the whole area, so the Store offers an entry only when nothing installed
+# would be lost
+provides = []
 requires = []
 [component.name]
 ar = "برامج Linux"

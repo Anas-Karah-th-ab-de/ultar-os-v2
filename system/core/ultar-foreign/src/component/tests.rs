@@ -153,3 +153,124 @@ fn components_are_found_below_the_sources_and_links_are_not_followed() {
     );
     let _ = std::fs::remove_dir_all(&work);
 }
+
+#[test]
+fn a_named_component_adds_a_part_and_never_takes_one_away() {
+    use choose::{decide, Area, Decision};
+    let good = "foreign.linux-runtime-26.04-20261128-x86_64.tar.gz";
+    let windows = Manifest::parse(manifest("x86_64", good).as_bytes(), "x86_64").unwrap();
+    let mut plain = windows.clone();
+    plain.component.components = String::new();
+    let mut android = windows.clone();
+    android.component.android = "0.3".into();
+    let area = |version: &str, windows, android| Area {
+        version: version.into(),
+        windows,
+        android,
+    };
+    // nothing installed: anything valid is installed
+    assert_eq!(decide(None, &plain, false), Decision::Install);
+    // the same version: unchanged, unless the named one brings a part
+    let same = area("26.04-20261128", false, false);
+    assert_eq!(decide(Some(&same), &plain, true), Decision::Unchanged);
+    assert_eq!(decide(Some(&same), &windows, false), Decision::Unchanged);
+    assert_eq!(decide(Some(&same), &windows, true), Decision::Install);
+    assert_eq!(decide(Some(&same), &android, true), Decision::Install);
+    // an older one never, a newer one always
+    let newer = area("26.04-20261201", false, false);
+    assert_eq!(decide(Some(&newer), &windows, true), Decision::Unchanged);
+    let older = area("26.04-20261101", false, false);
+    assert_eq!(decide(Some(&older), &plain, false), Decision::Install);
+    // a named component that lacks what the area has is refused, however new
+    let with_wine = area("26.04-20261101", true, false);
+    assert_eq!(decide(Some(&with_wine), &plain, true), Decision::Loses);
+    assert_eq!(decide(Some(&with_wine), &windows, true), Decision::Install);
+    let with_android = area("26.04-20261128", true, true);
+    assert_eq!(decide(Some(&with_android), &windows, true), Decision::Loses);
+    assert_eq!(
+        decide(Some(&with_android), &android, true),
+        Decision::Unchanged
+    );
+}
+
+#[test]
+fn only_a_plain_component_file_name_may_be_named() {
+    use choose::package_ok;
+    assert!(package_ok(""));
+    assert!(package_ok(
+        "foreign.linux-runtime-26.04-1-windows-amd64.uap"
+    ));
+    for bad in [
+        "editor.uap",
+        "foreign.linux-runtime-1.tar.gz",
+        "foreign.linux-runtime-/../x.uap",
+        "foreign.linux-runtime-..uap",
+        "foreign.linux-runtime-a b.uap",
+    ] {
+        assert!(!package_ok(bad), "{bad}");
+    }
+    assert!(!package_ok(&format!("{PREFIX}{}.uap", "a".repeat(200))));
+}
+
+/// Signs a component (small file only) into `dir`; `stem`: its file name without ending.
+fn sign_into(dir: &Path, stem: &str, key: &str, components: &str) {
+    let work = dir.join("pkg");
+    std::fs::create_dir_all(work.join("payload")).unwrap();
+    std::fs::write(work.join("payload/runtime.txt"), b"x").unwrap();
+    let text = manifest(std::env::consts::ARCH, &format!("{stem}.tar.gz")).replace(
+        "components = \"windows\"",
+        &format!("components = \"{components}\""),
+    );
+    std::fs::write(work.join("manifest.toml"), text).unwrap();
+    ultar_pkg::pack_and_sign(
+        &work.join("manifest.toml"),
+        &work.join("payload"),
+        &dir.join(format!("{stem}.uap")),
+        key,
+    )
+    .unwrap();
+    std::fs::remove_dir_all(work).unwrap();
+}
+
+#[test]
+fn a_named_component_is_the_one_taken_and_an_unknown_signer_never_is() {
+    let work = std::env::temp_dir().join(format!("ultar-foreign-named-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    let (downloads, keys, inbox) = (
+        work.join("areas/downloads"),
+        work.join("keys"),
+        work.join("inbox"),
+    );
+    for dir in [&downloads, &keys, &inbox] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let (private, public) = ultar_pkg::keygen();
+    std::fs::write(keys.join("km-code-craft.ed25519"), public).unwrap();
+    let (stranger, _) = ultar_pkg::keygen();
+    let plain = "foreign.linux-runtime-26.04-20261128-amd64";
+    let wine = "foreign.linux-runtime-26.04-20261128-windows-amd64";
+    let forged = "foreign.linux-runtime-26.04-20261128-android-amd64";
+    sign_into(&downloads, plain, &private, "");
+    sign_into(&downloads, wine, &private, "windows");
+    sign_into(&downloads, forged, &stranger, "windows");
+    let ctx = Ctx {
+        layout: crate::layout::Layout::new(&work.join("root")),
+        helper: "/nonexistent/helper".into(),
+        sources: vec![work.join("areas")],
+        trusted: keys,
+    };
+    // unnamed: the first of the newest (as before)
+    let any = newest(&ctx, &inbox).unwrap();
+    assert_eq!(any.uap, downloads.join(format!("{plain}.uap")));
+    // named: exactly that one, with what its signed manifest says
+    let named = newest_named(&ctx, &inbox, &format!("{wine}.uap")).unwrap();
+    assert_eq!(named.uap, downloads.join(format!("{wine}.uap")));
+    assert!(choose::has_windows(&named.manifest.component));
+    assert_eq!(named.signer, "km-code-craft");
+    // naming a file does not make it trusted, and a name that is not there finds nothing
+    assert!(newest_named(&ctx, &inbox, &format!("{forged}.uap")).is_none());
+    assert!(newest_named(&ctx, &inbox, "foreign.linux-runtime-9-amd64.uap").is_none());
+    // nothing is left in the inbox
+    assert_eq!(std::fs::read_dir(&inbox).unwrap().count(), 0);
+    let _ = std::fs::remove_dir_all(&work);
+}

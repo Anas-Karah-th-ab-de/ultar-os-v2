@@ -42,6 +42,8 @@ fn world_with(installed: bool) -> ForeignWorld {
             },
             size_bytes: 812_000_000,
             busy: false,
+            windows: false,
+            android: false,
         },
         apps: if installed {
             vec![mousepad()]

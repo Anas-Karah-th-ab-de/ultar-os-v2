@@ -4,6 +4,7 @@
 
 use crate::action::{Command, StoreEvent};
 use crate::backend::{event_catalog, io_error, Backend};
+use crate::component::RuntimeArea;
 use crate::error::{BackendError, SourceError, StoreError};
 use crate::source::{FoundSource, LoadedCatalog};
 use crate::state::{FreeEntry, InstalledApp};
@@ -24,6 +25,11 @@ struct Scripted {
     seen: Vec<Command>,
     launch_error: Option<BackendError>,
     log_error: bool,
+    /// What the service `foreign` says about the Linux area (`None`: no answer scripted, so
+    /// no `Runtime` event is sent).
+    runtime: Option<Option<RuntimeArea>>,
+    /// The area after a component was installed successfully.
+    runtime_after: Option<RuntimeArea>,
 }
 
 /// A scripted backend for tests and screen shots.
@@ -88,6 +94,16 @@ impl ScriptedBackend {
         });
     }
 
+    /// The service `foreign` answers with this area (`None`: it is not reachable).
+    pub fn set_runtime(&self, area: Option<RuntimeArea>) {
+        self.edit(|s| s.runtime = Some(area));
+    }
+
+    /// A successful installation of a runtime component leaves this area.
+    pub fn set_runtime_after_install(&self, area: RuntimeArea) {
+        self.edit(|s| s.runtime_after = Some(area));
+    }
+
     /// Fail every `Launch` with this error.
     pub fn set_launch_error(&self, error: BackendError) {
         self.edit(|s| s.launch_error = Some(error));
@@ -114,6 +130,25 @@ impl ScriptedBackend {
     }
 }
 
+impl ScriptedBackend {
+    /// The scripted end of a component's installation; a success leaves the scripted area.
+    fn component_installed(
+        &self,
+        app: String,
+        result: Result<(), StoreError>,
+        send: &mut dyn FnMut(StoreEvent),
+    ) {
+        if result.is_ok() {
+            self.edit(|s| {
+                if let Some(area) = s.runtime_after.take() {
+                    s.runtime = Some(Some(area));
+                }
+            });
+        }
+        send(StoreEvent::OperationDone { app, result });
+    }
+}
+
 impl Backend for ScriptedBackend {
     fn run(&self, cmd: Command, send: &mut dyn FnMut(StoreEvent)) {
         let snap = self.edit(|s| {
@@ -125,7 +160,15 @@ impl Backend for ScriptedBackend {
                 Some(loaded) => send(event_catalog(loaded)),
                 None => send(event_catalog(Err(SourceError::Unreadable))),
             },
-            Command::ReloadInstalled => send(StoreEvent::Installed(snap.installed)),
+            Command::ReloadInstalled => {
+                if let Some(area) = snap.runtime {
+                    send(StoreEvent::Runtime(area));
+                }
+                send(StoreEvent::Installed(snap.installed));
+            }
+            Command::InstallComponent { app, .. } => {
+                self.component_installed(app, snap.install.unwrap_or(Ok(())), send)
+            }
             Command::DiscoverSources => send(StoreEvent::Sources(snap.sources)),
             Command::Launch(app) => {
                 let result = match snap.launch_error {
@@ -179,6 +222,7 @@ struct Snapshot {
     install_done_after_free: bool,
     launch_error: Option<BackendError>,
     log_error: bool,
+    runtime: Option<Option<RuntimeArea>>,
 }
 
 impl Snapshot {
@@ -188,7 +232,9 @@ impl Snapshot {
             installed: s.installed.clone(),
             sources: s.sources.clone(),
             install: match cmd {
-                Command::Install { app, .. } => s.install_results.get(app).cloned(),
+                Command::Install { app, .. } | Command::InstallComponent { app, .. } => {
+                    s.install_results.get(app).cloned()
+                }
                 _ => None,
             },
             free_items: s.free_items.clone(),
@@ -198,6 +244,7 @@ impl Snapshot {
             install_done_after_free: s.install_done_after_free,
             launch_error: s.launch_error.clone(),
             log_error: s.log_error,
+            runtime: s.runtime.clone(),
         }
     }
 }
@@ -220,6 +267,7 @@ mod tests {
             format_version: crate::catalog::FORMAT_VERSION,
             generated: Some("2026-11-24".into()),
             news: None,
+            components: Vec::new(),
             apps: vec![CatalogApp {
                 id: "km-office".into(),
                 name: loc("الأدوات المكتبية"),

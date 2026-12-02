@@ -29,6 +29,10 @@ schemes     = ["store"]
 # HTTPS to the store server (signed catalogue + packages). Everything else
 # it needs are bus calls: the launcher (install, uninstall, start, list, free),
 # and its own data area for the error log (store.log).
+# Runtime components („Linux programs“, „Windows programs“, „Android apps“) are two files
+# the Store puts into the person's Downloads area; the service `foreign` takes them from
+# there (foreign.runtime_update), checks them against the device's built-in keys and asks an
+# administrator itself. The Store only reads the area's state (foreign.runtime_state).
 bus         = [
     "launcher.list",
     "launcher.start",
@@ -37,8 +41,12 @@ bus         = [
     "launcher.free_items",
     "launcher.free",
     "launcher.admin",          # the store is the installer UI (§7.3)
+    "foreign.runtime_state",   # which runtime components are installed
+    "foreign.runtime_update",  # hand a downloaded component to the service
 ]
-files       = ["app:data:rw"]  # the saved error report and the verified catalogue cache
+# app:data – the saved error report and the verified catalogue cache;
+# downloads – the two files of a runtime component, where the service `foreign` looks for them
+files       = ["app:data:rw", "downloads:rw"]
 network     = "allowed"        # HTTPS to the store server only; offline first (local/stick catalogue keeps working)
 background  = true             # the check for app updates while the window is closed ([service])
 

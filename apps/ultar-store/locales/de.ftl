@@ -201,3 +201,24 @@ store.aria.app-icon = {name}-Symbol
 store.app.system = System-App
 store.error.protected = Das ist eine Grund-App des Systems und lässt sich nicht entfernen. Updates ersetzen sie.
 store.error.app-running = Diese App läuft gerade. Schließe sie und aktualisiere erneut – deine Daten bleiben erhalten.
+
+# Laufzeit-Komponenten (Linux-Programme, Windows-Programme, Android-Apps): Zusätze aus dem Store
+store.component.installed = Installiert. Programme dieser Art lassen sich jetzt über „Dateien“ installieren.
+store.component.blocked = Hier nicht angeboten: Die Installation würde den Linux-Bereich ersetzen und einen installierten Teil entfernen (Windows-Programme oder Android-Apps). Dieser Katalog hat keine Komponente mit beidem.
+store.component.no-service = Der Dienst für Programme aus anderen Systemen läuft auf diesem Gerät nicht; die Installation ist jetzt nicht möglich.
+store.component.note = Die Installation lädt {size} in „Downloads“ und prüft sie. Ein Administrator bestätigt im Systemdialog; danach entpackt das System sie als Linux-Bereich.
+store.component.phase.download = Herunterladen und Fingerabdruck prüfen …
+store.component.phase.check = Geprüft. Übergabe an das System …
+store.component.phase.confirm = Warten auf die Bestätigung eines Administrators im Systemdialog …
+store.component.phase.unpack = Das System prüft die Signatur und entpackt …
+store.error.component.no-service = Der Dienst für Programme aus anderen Systemen ist nicht erreichbar. Es wurde nichts heruntergeladen.
+store.error.component.download = Der Download wurde unterbrochen. Erneut versuchen: Er setzt dort fort, wo er aufgehört hat.
+store.error.component.signature = Die Komponente ist nicht mit einem Schlüssel signiert, dem dieses Gerät vertraut. Sie wurde gelöscht und nicht installiert.
+store.error.component.busy = Eine andere Installation läuft. Danach erneut versuchen; der Download bleibt erhalten.
+store.error.component.declined = Kein Administrator hat bestätigt. Es wurde nichts installiert; der Download bleibt für den nächsten Versuch erhalten.
+store.error.component.no-confirmation = Die Bestätigung konnte nicht erfragt werden (kein Administrator oder kein Systemdialog). Es wurde nichts installiert.
+store.error.component.kept = Der Linux-Bereich wurde nicht ersetzt: Er enthält Programme, die Sie installiert haben, oder einen Teil, den diese Komponente nicht hat. Entfernen Sie diese Programme zuerst.
+store.error.component.damaged = Das System hat die Komponente als beschädigt erkannt. Sie wurde gelöscht und nicht installiert.
+store.error.component.no-space = Nicht genug freier Speicher für den Linux-Bereich. Es wurde nichts installiert.
+store.error.component.not-accepted = Das System hat die Komponente nicht angenommen (Herausgeber nicht im Gerät hinterlegt oder für einen anderen Gerätetyp gebaut).
+store.error.component.failed = Die Installation ist im System fehlgeschlagen. Es wurde nichts geändert; Einzelheiten stehen im Systemprotokoll.

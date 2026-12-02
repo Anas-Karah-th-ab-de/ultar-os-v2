@@ -182,6 +182,10 @@ pub struct Catalog {
     /// The entries, in catalogue order.
     #[serde(default, rename = "app")]
     pub apps: Vec<CatalogApp>,
+    /// The runtime components this catalogue offers (`[[component]]`, optional): „Linux
+    /// programs“, „Windows programs“, „Android apps“. Older Stores ignore them.
+    #[serde(default, rename = "component")]
+    pub components: Vec<crate::component::Component>,
 }
 
 impl Catalog {
@@ -204,6 +208,15 @@ impl Catalog {
                     .is_some_and(|p| !valid_package_file(p))
                 || a.pin.sha256.as_deref().is_some_and(|h| !valid_sha256(h))
         }) {
+            return Err(crate::source::SourceError::Damaged);
+        }
+        let mut ids: Vec<&str> = catalog.apps.iter().map(|a| a.id.as_str()).collect();
+        ids.extend(catalog.components.iter().map(|c| c.entry.id.as_str()));
+        let known = ids.len();
+        ids.sort_unstable();
+        ids.dedup();
+        let odd = catalog.components.iter().any(|c| !c.is_valid());
+        if odd || (ids.len() != known && !catalog.components.is_empty()) {
             return Err(crate::source::SourceError::Damaged);
         }
         Ok(catalog)

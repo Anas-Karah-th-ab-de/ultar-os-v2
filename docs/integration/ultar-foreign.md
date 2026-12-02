@@ -65,6 +65,7 @@ code `140 + n` names the failed step (`cellrun::SetupStep`).
 | `system.foreign` | register `foreign`, publish `foreign.progress`/`foreign.changed`, call `launcher.install_foreign`, `launcher.uninstall`, `sysdialog.authenticate`; holds the right `launcher.foreign` (pseudo method: the launcher takes unsigned `app.foreign` manifests and uninstalls foreign apps from this identity only) – never `launcher.install`, `launcher.admin`, `launcher.grant` |
 | `app.files` | `foreign.inspect`, `foreign.install`; subscribe `foreign.progress` |
 | `app.settings` | `foreign.list`, `set_choices`, `remove`, `runtime_state`, `runtime_update`; subscribe `foreign.changed`, `foreign.progress` |
+| `app.store` | `foreign.runtime_state`, `foreign.runtime_update`; subscribe `foreign.progress` – the runtime components come from the Store (below); nothing else of the service |
 | everyone else | nothing (checked by `ultar-busd` `the_foreign_service_and_its_callers_get_exactly_their_part`) |
 
 Rights of the service (`foreign.toml`, user 844): `mount` (the cells' views), `set_id` (nobody, root of
@@ -204,18 +205,28 @@ and ultar-pkg reads packages whole into memory – so a component is **two files
 | `foreign.linux-runtime-<version>[-windows]-<arch>.tar.gz` | the tree (numeric owners; the insides of `proc`/`sys`/`dev`/`run`/`tmp` left out) | any size, streamed |
 
 `tools/foreign/make-linux-runtime.sh` makes both with `ULTAR_PKG_KEY` (with `COMPONENTS=windows`:
-„Windows-Programme“, the same id with Wine). The person gets them from the Ultar Store (it puts its
-downloads into the Downloads area) or on a USB drive; Settings → Apps from other systems →
-„Installieren“ (or „Aktualisieren“) calls `foreign.runtime_update`, and the service
-(`system/core/ultar-foreign/src/component.rs`):
+„Windows-Programme“, the same id with Wine), and `tools/foreign/make-android-runtime.sh` makes
+„Android-Apps“ the same way: the area with the Android runtime as
+`foreign.linux-runtime-<area version>-android-<arch>.uap/.tar.gz`, whose signed manifest also says
+`android = "<runtime version>"` (**this part of the script is written but was not run** – the build
+needs root and the pinned ART sources). The person gets a component from the Ultar Store (below) or
+on a USB drive; the Store, or Settings → Apps from other systems → „Installieren“ (or
+„Aktualisieren“), calls `foreign.runtime_update`, and the service
+(`system/core/ultar-foreign/src/component.rs`, the choice in `component/choose.rs`):
 
 1. looks below its sources (the person's areas, mounted drives; three levels, no links followed) for
    `foreign.linux-runtime-*.uap`, copies each into its inbox (opened without following links) and checks
    its signature against the device's **built-in keys** (`/etc/ultar/trusted-keys`); a component of an
    unknown publisher, another architecture or with an odd archive name is not taken, the newest valid
    one is;
+   with `RuntimeUpdate::package` (the file name of one small file – the Store names the one it
+   downloaded; a plain `foreign.linux-runtime-….uap`, anything else is `Invalid`) only that file is
+   looked at, and naming it does not make it trusted;
 2. refuses to replace an area that holds the person's programs (`Failure::Refused`; they would be
-   gone) and does nothing for the same or an older version; checks the free space (archive + tree);
+   gone) and does nothing for the same or an older version – except that a **named** component of the
+   same version that brings a part the area lacks (Wine, the Android runtime) is installed, and a
+   named component that lacks a part the area has is refused (`Failure::Refused`: that part would be
+   gone); checks the free space (archive + tree);
 3. asks an administrator in the system dialog (`foreign.confirm.runtime[.windows]`: version, signer);
 4. copies the archive into the inbox while counting its SHA-256 – only a copy with the signed size and
    digest goes on (`Failure::Damaged` otherwise), and what is unpacked is that copy;
@@ -224,8 +235,8 @@ downloads into the Downloads area) or on a USB drive; Settings → Apps from oth
    devices, no network, root of the cell with `cell_chown` alone (Linux: the four file capabilities); no
    program of the area runs – the service's own code unpacks (owners kept, device nodes, fifos and the
    insides of mounted places left out, set-id bits taken away, nothing outside the cell's root);
-6. checks the new area (`usr/bin`, the package database, `etc/ultar-runtime` with the signed version
-   and components) and swaps: the old one becomes `linux.old`, the new one `linux`. Cells of running apps
+6. checks the new area (`usr/bin`, the package database, `etc/ultar-runtime` with the signed version,
+   components and Android runtime version) and swaps: the old one becomes `linux.old`, the new one `linux`. Cells of running apps
    keep the old one; at the service's next start `linux.old` (and a left-over `linux.new`) is emptied in
    a cell (`Mode::Clear`) and removed.
 
@@ -233,10 +244,69 @@ downloads into the Downloads area) or on a USB drive; Settings → Apps from oth
 tree in place with its owners, set-id gone, no device node, a damaged archive changes nothing, a newer
 one replaces it and the old one is tidied.
 
-**Store catalogue (prepared, not published):** `tools/release/catalog/foreign.linux-runtime.toml`
-(source `linux`) and `foreign.windows-runtime.toml` (source `windows`) – `[[component]]` entries with both
-files, sizes and digests filled in on the release server; `build-apps.sh` does not take them yet (only the
-apps of `apps.list`), and the Store app does not handle components yet (see open points).
+`foreign.runtime_state` also says which parts the area has (`windows`, `android`).
+
+### The components in the Ultar Store
+
+Programs from other systems are an add-on: the base system has the service and its surfaces, the
+Linux area comes from the Store (`apps/ultar-store/src/component.rs`, `component/`).
+
+**Catalogue.** A component is a `[[component]]` table of the signed catalogue (parser:
+`system/core/ultar-catalog/src/component.rs`; older Stores ignore the table): the fields of an app entry
+(`id`, `category`, `source` = `linux`/`windows`/`android`, names, `version`, `package` + `sha256` +
+`size_download` for the small file) plus `arch` (`x86_64`/`aarch64`), `archive`, `size_archive`,
+`sha256_archive` and `provides` (the parts of the area it has besides its own kind). Both file names
+must be plain and begin with `foreign.linux-runtime-`; an incomplete or odd table makes the whole
+catalogue damaged. The release's entries are `tools/release/catalog/foreign.linux-runtime.toml`,
+`foreign.windows-runtime.toml`, `foreign.android-runtime.toml` (ids `foreign.linux-programs`,
+`foreign.windows-programs`, `foreign.android-apps`; a test fills in the placeholders and parses them).
+**They are not published:** `build-apps.sh`/`publish-store.sh` only take the apps of `apps.list`, so
+the store server offers no component today and the Store shows none.
+
+**Shown only when offered.** The Store lists a component with the apps (Discover, search, its
+category, the app page) only when the loaded catalogue has the table **and** `arch` is this device's.
+The catalogue built into the image has none.
+
+**State.** From `foreign.runtime_state`: „Linux programs“ is installed when the area is, „Windows
+programs“/„Android apps“ when the area has that part; the installed version is the area's. An update is
+offered by the entry whose component keeps every part the area has (installing replaces the whole
+area); an entry that would take a part away shows why instead of a button. Without the service nothing
+is offered for installation. Components are never part of „update all“ or the automatic app updates
+(a large download an administrator confirms), are not started and not removed from the Store.
+
+**Installing** (`component/install.rs`, `fetch.rs`; worker thread):
+
+1. nothing is fetched when the service does not answer;
+2. the small file is streamed into the person's Downloads area (`$ULTAR_AREAS/downloads`, manifest
+   permission `downloads:rw`) as `<name>.part` and becomes `<name>` only with the size and SHA-256 the
+   signed catalogue pins;
+3. its signature is checked against the device's trusted keys (`ultar-pkg`) and its signed manifest
+   must pin the same archive (name, size, SHA-256) as the catalogue – otherwise both files are deleted
+   and the archive is never fetched;
+4. the archive is streamed the same way (at most the signed size, 8 GiB at most). A download that
+   broke off keeps its `.part` and continues there (`Range` request; a server that cannot continue is
+   read again from the start); a part or file that does not hash to the signed digest is deleted.
+   Cancel stops the download and keeps the part;
+5. `foreign.runtime_update { package }` – from here the job is the service's (steps above): it checks
+   the signature again against the built-in keys, **asks the administrator in the system dialog** (the
+   Store cannot answer or skip that) and unpacks. The Store shows the phase (download, hand-over,
+   waiting for the administrator, unpacking) and the percent, and offers no Cancel after the hand-over;
+6. the end is shown as it is – installed only after `runtime_state` says so; declined, busy, no
+   confirmation (the files stay in Downloads for the next try), area kept (it holds programs or a part
+   the component lacks), damaged, no space, not accepted, failed, connection lost (files removed).
+   After a success the files are removed too: the service unpacked its own checked copy.
+
+A catalogue on a stick or in a folder works the same way: the files are copied from next to the
+catalogue instead of downloaded.
+
+**Tested** (`cargo test -p ultar-store`, with `--features bus,online` too): entries only when offered
+and for this processor; installed/update/blocked states; the clicks and phases on the page; the fetch
+with real files and a really signed small file (good, wrong size both ways, changed byte, other digest
+than pinned, unknown signer, small file and catalogue disagreeing, resume, restart, foreign part,
+cancel, files already there); every end of the service; the Store's calls over a real bus under the
+shipped policy against a service double (`tests/component_bus.rs`). **Not tested:** the real
+`ultar-foreign` taking a Store download on a device (bus + Downloads area of a cell + system dialog),
+a real store server (HTTPS, `Range`), and no component has been published.
 
 ## Stage P3: the surfaces (branch `feat/fa-p3-ui`, not in main)
 
@@ -746,9 +816,18 @@ and reports what it saw:
   `Failure::Network`, and so does `runtime_update` when no component is on a drive or in the areas;
   updating the packages of an area that holds the person's programs needs the network too (a component
   never replaces such an area) – with stage P0 the cell can get its own namespace behind the barrier.
-* The Store app does not handle `[[component]]` entries yet: download both files into the Downloads area
-  (the archive with resume; the Store's 1 GiB limit is per file and fits) and call
-  `foreign.runtime_update` (the bus policy allows `app.settings` today; the Store needs the same rule).
+* Components are not published: the release (`tools/release/build-apps.sh`,
+  `vps/publish-store.sh`) must build them, fill the `[[component]]` entries, sign the catalogue and put
+  both files next to it – until then the Store shows no component. The Store's side (above) is built
+  and tested without a server or a device; the end to end on a device is still to be done.
+* „Android-Apps“ as a two-file component: `make-android-runtime.sh` writes it, but that part was never
+  run. A person who wants Windows programs **and** Android apps needs one component with both (the
+  Android runtime built on the area with Wine); the catalogue entry says so with `provides`.
+* The Store does not check the free space before a download (the service checks before unpacking); a
+  full disk ends the download with the file error.
+* The catalogue built into the image (`apps/ultar-store/assets/ultar-catalog.toml`) still lists
+  `linux-programs`, `windows-programs`, `android-apps` as plain app entries without packages (board
+  data): they are not components and cannot be installed („Not available from this source yet“).
 * The release key must be in `/etc/ultar/trusted-keys` of the image for a published component (the
   test uses its own key).
 * A mode of the barrier for the local network (printers, NAS); until then LAN means internet only.

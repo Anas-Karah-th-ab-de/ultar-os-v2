@@ -24,6 +24,7 @@
 //! updates and tells about them ([`ultar_store::service`]).
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -65,7 +66,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut hits = HitMap::default();
     view::build(&mut ui, &store, &mut hits)?;
 
-    let (cmd_tx, event_rx) = spawn_worker()?;
+    let (cmd_tx, event_rx, cancel) = spawn_worker()?;
     let mut auto = spawn_followers();
     let socket =
         std::env::var("ULTAR_COMPOSITOR_SOCKET").unwrap_or_else(|_| COMPOSITOR_DEFAULT.to_string());
@@ -86,9 +87,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
-    event_loop(
-        &mut win, &mut store, &mut hits, &cmd_tx, &event_rx, &mut auto,
-    )
+    let wires = Wires {
+        cmd_tx,
+        event_rx,
+        cancel,
+    };
+    event_loop(&mut win, &mut store, &mut hits, &wires, &mut auto)
+}
+
+/// The wires to the backend worker.
+struct Wires {
+    cmd_tx: Sender<Command>,
+    event_rx: Receiver<StoreEvent>,
+    /// Stops a running download of a runtime component (the worker is busy with it, so a
+    /// command would wait behind it).
+    cancel: Arc<AtomicBool>,
+}
+
+impl Wires {
+    /// Sends the commands of one action; a new component installation clears the stop flag.
+    fn send(&self, cmds: Vec<Command>) {
+        for cmd in cmds {
+            if matches!(cmd, Command::InstallComponent { .. }) {
+                self.cancel.store(false, Ordering::Relaxed);
+            }
+            let _ = self.cmd_tx.send(cmd);
+        }
+    }
 }
 
 /// Automatic app updates (`updates.auto_apps`): the shared settings and metered flag the
@@ -165,11 +190,14 @@ fn run_auto_update(store: &mut Store, cmd_tx: &Sender<Command>, auto: &mut AutoU
 }
 
 /// The backend worker: commands in, events out, nothing blocks the UI thread.
-fn spawn_worker() -> Result<(Sender<Command>, Receiver<StoreEvent>), Box<dyn std::error::Error>> {
+type Worker = (Sender<Command>, Receiver<StoreEvent>, Arc<AtomicBool>);
+
+fn spawn_worker() -> Result<Worker, Box<dyn std::error::Error>> {
     let backend = Arc::new(SystemBackend::new(
         ultar_store::source::from_env(),
         bus_socket().map(PathBuf::from),
     )?);
+    let cancel = backend.cancel_flag();
     let (event_tx, event_rx) = mpsc::channel::<StoreEvent>();
     let (cmd_tx, cmd_rx) = mpsc::channel::<Command>();
     std::thread::spawn(move || {
@@ -180,7 +208,7 @@ fn spawn_worker() -> Result<(Sender<Command>, Receiver<StoreEvent>), Box<dyn std
             });
         }
     });
-    Ok((cmd_tx, event_rx))
+    Ok((cmd_tx, event_rx, cancel))
 }
 
 /// The frame loop: answers → state, input → actions → state, redraw on change.
@@ -188,20 +216,17 @@ fn event_loop(
     win: &mut UiWindow,
     store: &mut Store,
     hits: &mut HitMap,
-    cmd_tx: &Sender<Command>,
-    event_rx: &Receiver<StoreEvent>,
+    wires: &Wires,
     auto: &mut AutoUpdate,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut dirty = true;
     loop {
-        while let Ok(ev) = event_rx.try_recv() {
-            for cmd in store.event(ev) {
-                let _ = cmd_tx.send(cmd);
-            }
+        while let Ok(ev) = wires.event_rx.try_recv() {
+            wires.send(store.event(ev));
             dirty = true;
         }
         // Automatic app updates (updates.auto_apps), gated on the window and the connection.
-        if run_auto_update(store, cmd_tx, auto) {
+        if run_auto_update(store, &wires.cmd_tx, auto) {
             dirty = true;
         }
         if dirty {
@@ -227,9 +252,10 @@ fn event_loop(
             if matches!(store_action, StoreAction::More) {
                 hits.open_more(win.ui_mut(), node)?;
             }
-            for cmd in store.act(store_action) {
-                let _ = cmd_tx.send(cmd);
+            if matches!(store_action, StoreAction::Cancel) {
+                wires.cancel.store(true, Ordering::Relaxed);
             }
+            wires.send(store.act(store_action));
             dirty = true;
         }
         if win.window().close_requested() {

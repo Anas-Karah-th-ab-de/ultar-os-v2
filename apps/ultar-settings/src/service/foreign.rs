@@ -93,7 +93,7 @@ impl ForeignPort for BusForeign {
     }
 
     fn update_runtime(&mut self) -> PortResult<InstallOutcome> {
-        call(&self.client, &RuntimeUpdate {}, CALL_TIMEOUT).map(|r| r.outcome)
+        call(&self.client, &RuntimeUpdate::default(), CALL_TIMEOUT).map(|r| r.outcome)
     }
 
     fn news(&mut self) -> (Vec<Progress>, bool) {

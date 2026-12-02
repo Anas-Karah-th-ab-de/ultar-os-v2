@@ -26,6 +26,7 @@ use ultar_ui::widgets::{Label, Menu, MenuItem, Text, Widget};
 
 mod app_page;
 mod chrome;
+mod component;
 mod discover;
 mod lists;
 mod rows;
@@ -275,9 +276,18 @@ pub(crate) enum MainAction {
     Unavailable,
     /// The catalogue does not carry this app (opened from the Installed list).
     InstalledOnly,
+    /// A runtime component that is installed and current: nothing to start or remove here.
+    Component,
+    /// A runtime component that would take a part of the Linux area away.
+    Blocked,
+    /// A runtime component, but the service that installs it is not reachable.
+    NoService,
 }
 
 pub(crate) fn main_action(store: &Store, app: &str) -> MainAction {
+    if store.is_component(app) {
+        return component::main_action(store, app);
+    }
     let known = store.entry(app).is_some();
     if store.is_installed(app) {
         if known && store.update_available(app) && store.package_path(app).is_some() {

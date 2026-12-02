@@ -5,6 +5,7 @@ foreign.confirm.archive = Install the package “{arg0}” from the sources of t
 foreign.confirm.update = Update the packages of the Linux area from its signed sources.
 foreign.confirm.runtime = Install the component “Linux programs” (version {arg0}, signed by {arg1}) as the Linux area. Linux programs run in it, each isolated in its own cell.
 foreign.confirm.runtime.windows = Install the component “Windows programs” (the Linux area with Wine, version {arg0}, signed by {arg1}). Linux and Windows programs run in it, each isolated in its own cell.
+foreign.confirm.runtime.android = Install the component “Android apps” (the Linux area with the Android runtime, version {arg0}, signed by {arg1}). Android apps and the other programs of the area run in it, each isolated in its own cell.
 foreign.confirm.change = Allow “{arg0}” more. This program comes from another system and was not checked by KM Code Craft; network: {arg2}; folders: {arg3}.
 foreign.source.deb = Linux package
 foreign.source.exe = Windows program

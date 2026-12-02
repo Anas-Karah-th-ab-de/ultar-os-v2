@@ -55,6 +55,23 @@ pub enum FetchError {
 pub trait Fetch: Send + Sync {
     /// Streams the body of `url` into `sink`; answers the number of bytes.
     fn get(&self, url: &str, max: u64, sink: &mut dyn Write) -> Result<u64, FetchError>;
+
+    /// Like [`Fetch::get`], from byte `from` of the file (continuing a download that broke
+    /// off). A client that cannot continue answers [`FetchError::Status`], and the caller
+    /// starts again from the beginning.
+    fn get_from(
+        &self,
+        url: &str,
+        from: u64,
+        max: u64,
+        sink: &mut dyn Write,
+    ) -> Result<u64, FetchError> {
+        if from == 0 {
+            self.get(url, max, sink)
+        } else {
+            Err(FetchError::Status(416))
+        }
+    }
 }
 
 /// True for an `https://` URL without whitespace or control characters.
@@ -215,6 +232,28 @@ impl CatalogSource for OnlineCatalogSource {
             return Ok(());
         }
         self.download(name, &sha, size)
+    }
+
+    fn read_file(
+        &self,
+        name: &str,
+        from: u64,
+        max: u64,
+        sink: &mut dyn Write,
+    ) -> Result<u64, FetchError> {
+        // only a file the last verified catalogue names as part of a component
+        let known = self.last.lock().ok().is_some_and(|last| {
+            last.as_ref().is_some_and(|c| {
+                c.components.iter().any(|k| {
+                    k.entry.pin.package.as_deref() == Some(name) || k.archive.archive == name
+                })
+            })
+        });
+        if !known {
+            return Err(FetchError::Status(404));
+        }
+        self.fetch
+            .get_from(&format!("{}/{name}", self.base), from, max, sink)
     }
 }
 

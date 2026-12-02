@@ -72,6 +72,8 @@ pub struct Operation {
     /// When the store ran out of space: the app that needs it (drives
     /// `store.free.*`).
     pub no_space_for: Option<String>,
+    /// A runtime component: where its installation is.
+    pub phase: Option<crate::component::OpPhase>,
 }
 
 impl Operation {
@@ -83,6 +85,7 @@ impl Operation {
             kind,
             states,
             no_space_for: None,
+            phase: None,
         }
     }
 
@@ -172,6 +175,9 @@ pub struct CatalogState {
     pub dir: Option<String>,
     /// Drives and folders found as offline sources.
     pub sources: Vec<crate::source::FoundSource>,
+    /// The Linux area of the service `foreign`: decides which runtime components of the
+    /// catalogue are installed.
+    pub runtime: crate::component::Runtime,
 }
 
 /// The state of the Store.
@@ -250,18 +256,24 @@ impl Store {
         self.chosen.iter().any(|c| c == id) && !self.is_installed(id)
     }
 
-    /// Is the app with this id installed?
+    /// Is the app (or runtime component) with this id installed?
     pub fn is_installed(&self, id: &str) -> bool {
-        self.installed.iter().any(|a| a.id == id)
+        self.installed_app(id).is_some()
     }
 
-    /// The installed record, if any.
+    /// The installed record, if any (for a runtime component: the Linux area's).
     pub fn installed_app(&self, id: &str) -> Option<&InstalledApp> {
-        self.installed.iter().find(|a| a.id == id)
+        self.installed
+            .iter()
+            .chain(&self.catalog.runtime.installed)
+            .find(|a| a.id == id)
     }
 
     /// True when the catalogue offers a newer version than the installed one.
     pub fn update_available(&self, id: &str) -> bool {
+        if self.is_component(id) {
+            return self.component_update(id);
+        }
         match (&self.catalog.data, self.installed_app(id)) {
             (Some(c), Some(inst)) => c.app(id).is_some_and(|a| a.is_update_for(&inst.version)),
             _ => false,
@@ -331,6 +343,7 @@ mod tests {
             format_version: crate::catalog::FORMAT_VERSION,
             generated: None,
             news: None,
+            components: Vec::new(),
             apps: vec![CatalogApp {
                 id: id.into(),
                 name: loc("Media"),

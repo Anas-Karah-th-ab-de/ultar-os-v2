@@ -402,6 +402,7 @@ mod tests {
             format_version: ultar_catalog::FORMAT_VERSION,
             generated: None,
             news: None,
+            components: Vec::new(),
             apps: vec![
                 entry("km-office", "مكتب", "Office"),
                 entry("files", "الملفات", "Files"),

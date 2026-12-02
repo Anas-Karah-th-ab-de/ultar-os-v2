@@ -38,6 +38,35 @@ pub trait CatalogSource: Send + Sync {
     fn ensure_package(&self, _path: &Path) -> Result<(), SourceError> {
         Ok(())
     }
+
+    /// Streams a file that lies next to the catalogue (a runtime component's small file or
+    /// its archive) into `sink`: from byte `from`, at most `max` bytes. Nothing read this
+    /// way is trusted: [`crate::component::fetch`] checks size and SHA-256 against the
+    /// signed catalogue. A source without such files answers "not found".
+    fn read_file(
+        &self,
+        _name: &str,
+        _from: u64,
+        _max: u64,
+        _sink: &mut dyn std::io::Write,
+    ) -> Result<u64, crate::online::FetchError> {
+        Err(crate::online::FetchError::Status(404))
+    }
+}
+
+/// A catalogue source as the place a runtime component's files come from.
+pub struct SourceFiles<'a>(pub &'a dyn CatalogSource);
+
+impl crate::component::fetch::FileSource for SourceFiles<'_> {
+    fn read_file(
+        &self,
+        name: &str,
+        from: u64,
+        max: u64,
+        sink: &mut dyn std::io::Write,
+    ) -> Result<u64, crate::online::FetchError> {
+        self.0.read_file(name, from, max, sink)
+    }
 }
 
 /// The shared file source is one of the Store's catalogue sources (local files are already
@@ -49,6 +78,17 @@ impl CatalogSource for FileCatalogSource {
 
     fn load(&self) -> Result<LoadedCatalog, SourceError> {
         FileCatalogSource::load(self)
+    }
+
+    fn read_file(
+        &self,
+        name: &str,
+        from: u64,
+        max: u64,
+        sink: &mut dyn std::io::Write,
+    ) -> Result<u64, crate::online::FetchError> {
+        use crate::component::fetch::{FileSource, FolderSource};
+        FolderSource(self.dir()).read_file(name, from, max, sink)
     }
 }
 

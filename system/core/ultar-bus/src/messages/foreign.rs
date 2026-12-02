@@ -442,12 +442,28 @@ pub struct RuntimeStateReply {
     pub size_bytes: u64,
     /// A job runs.
     pub busy: bool,
+    /// The area has the component „Windows programs“ (Wine).
+    #[serde(default)]
+    pub windows: bool,
+    /// The area has the component „Android apps“.
+    #[serde(default)]
+    pub android: bool,
 }
 
-/// `foreign.runtime_update` – updates the packages of the Linux area from its
-/// sources (in the installation cell; answers with a job like [`Install`]).
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct RuntimeUpdate {}
+/// `foreign.runtime_update` – installs or replaces the Linux area from a signed component
+/// on a drive or in the person's areas (answers with a job like [`Install`]; an
+/// administrator confirms in the system dialog).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct RuntimeUpdate {
+    /// The file name of the component's small signed file
+    /// (`foreign.linux-runtime-….uap`) when the caller means exactly one (the Ultar Store
+    /// names the one it downloaded); empty: the newest valid component the service finds.
+    #[serde(default)]
+    pub package: String,
+}
+
+/// The longest [`RuntimeUpdate::package`].
+pub const MAX_PACKAGE_NAME: usize = 128;
 
 /// `foreign.microphones` – the apps from other systems that may record (asked by the sound
 /// server, which lets nobody else of them near the microphone).

@@ -85,21 +85,33 @@ impl ForeignService {
 
     /// Installs or replaces the Linux area from a signed component on a drive or in the
     /// areas (`component.rs`); an area holding the person's programs is never replaced.
-    fn runtime_update(&mut self, caller: String, bus: &Bus<'_, Self>) -> InstallOutcome {
+    fn runtime_update(
+        &mut self,
+        update: RuntimeUpdate,
+        caller: String,
+        bus: &Bus<'_, Self>,
+    ) -> InstallOutcome {
+        if !crate::component::choose::package_ok(&update.package) {
+            return InstallOutcome::Invalid;
+        }
         if self.busy {
             return InstallOutcome::Busy;
         }
         let job = self.job_id();
         let ctx = self.ctx.clone();
-        // `.deb` programs live in the area, Windows programs run with its Wine
-        let holds_apps = !self.state.apps.is_empty();
+        let req = crate::component::Request {
+            caller,
+            package: update.package,
+            // `.deb` programs live in the area, Windows programs run with its Wine
+            holds_apps: !self.state.apps.is_empty(),
+        };
         self.busy = bus.later(move |client| {
-            let result =
-                crate::component::update(&ctx, client, job, &caller, holds_apps).map(|u| match u {
-                    crate::component::Updated::Cancelled => None,
-                    crate::component::Updated::Installed(_)
-                    | crate::component::Updated::Unchanged => Some(Vec::new()),
-                });
+            let result = crate::component::update(&ctx, client, job, &req).map(|u| match u {
+                crate::component::Updated::Cancelled => None,
+                crate::component::Updated::Installed(_) | crate::component::Updated::Unchanged => {
+                    Some(Vec::new())
+                }
+            });
             Box::new(move |s: &mut ForeignService, bus| s.finished(job, result, bus))
         });
         if self.busy {
@@ -347,6 +359,8 @@ impl ForeignService {
                 0
             },
             busy: self.busy,
+            windows: self.ctx.layout.windows_installed(),
+            android: self.ctx.layout.android_installed(),
         }
     }
 }
@@ -432,8 +446,9 @@ impl Service for ForeignService {
             m if m == RuntimeUpdate::METHOD => {
                 // a signed component on a drive or in the areas (the Store's downloads);
                 // without one, the area's sources would need the network (see `install`)
-                let outcome = self.runtime_update(caller, bus);
-                answer::<RuntimeUpdate>(request, |_| InstallReply { outcome });
+                answer::<RuntimeUpdate>(request, |u| InstallReply {
+                    outcome: self.runtime_update(u, caller, bus),
+                });
             }
             _ => {
                 let _ = request.fail(ErrorCode::UnknownMethod);

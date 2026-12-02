@@ -9413,6 +9413,7 @@ dependencies = [
  "ultar-bus",
  "ultar-catalog",
  "ultar-i18n",
+ "ultar-pkg",
  "ultar-surface",
  "ultar-ui",
  "ureq 3.5.2",

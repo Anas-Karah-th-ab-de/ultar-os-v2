@@ -79,20 +79,50 @@ impl UreqFetch {
 
 impl Fetch for UreqFetch {
     fn get(&self, url: &str, max: u64, sink: &mut dyn Write) -> Result<u64, FetchError> {
-        let response = self
-            .agent
-            .get(url)
-            .call()
-            .map_err(|_| FetchError::Unreachable)?;
+        self.get_from(url, 0, max, sink)
+    }
+
+    /// With `from > 0` a range request (`Range: bytes=<from>-`); only `206 Partial Content`
+    /// counts then – a server that sends the whole file again answers `200`, which is
+    /// reported as that status so the caller starts over.
+    fn get_from(
+        &self,
+        url: &str,
+        from: u64,
+        max: u64,
+        sink: &mut dyn Write,
+    ) -> Result<u64, FetchError> {
+        let mut request = self.agent.get(url);
+        if from > 0 {
+            request = request.header("Range", format!("bytes={from}-"));
+        }
+        let response = request.call().map_err(|_| FetchError::Unreachable)?;
         let status = response.status().as_u16();
-        if status != 200 {
+        if status != if from > 0 { 206 } else { 200 } {
             return Err(FetchError::Status(status));
         }
         let mut reader = response.into_body().into_reader().take(max + 1);
-        let n = std::io::copy(&mut reader, sink).map_err(|_| FetchError::Unreachable)?;
+        // a sink that stops (the person cancelled, the disk is full) is not the network
+        let n = copy(&mut reader, sink)?;
         if n > max {
             return Err(FetchError::TooLarge);
         }
         Ok(n)
+    }
+}
+
+/// Copies the body into the sink, telling a broken connection from a sink that stopped.
+fn copy(reader: &mut dyn Read, sink: &mut dyn Write) -> Result<u64, FetchError> {
+    let mut buf = vec![0u8; 1 << 16];
+    let mut done = 0u64;
+    loop {
+        let n = match reader.read(&mut buf) {
+            Ok(0) => return Ok(done),
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return Err(FetchError::Unreachable),
+        };
+        sink.write_all(&buf[..n]).map_err(|_| FetchError::Io)?;
+        done += n as u64;
     }
 }

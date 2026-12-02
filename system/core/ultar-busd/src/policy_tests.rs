@@ -300,6 +300,24 @@ fn the_callers_of_the_foreign_service_get_exactly_their_part() {
     ] {
         assert!(policy.may_call(&settings, "foreign", method), "{method}");
     }
+    // the Store hands a downloaded runtime component to the service and follows that job:
+    // the area's state, the update, the progress – nothing else
+    let store = id("app.store");
+    for method in ["runtime_state", "runtime_update"] {
+        assert!(policy.may_call(&store, "foreign", method), "{method}");
+    }
+    assert!(policy.may_subscribe(&store, &topic("foreign.progress")));
+    for method in [
+        "inspect",
+        "install",
+        "list",
+        "remove",
+        "set_choices",
+        "set_android",
+    ] {
+        assert!(!policy.may_call(&store, "foreign", method), "{method}");
+    }
+    assert!(!policy.may_subscribe(&store, &topic("foreign.changed")));
     for stranger in ["app.some-store-app", "app.foreign.mousepad", "app.phone"] {
         let stranger = id(stranger);
         for method in ["inspect", "install", "list", "remove", "set_choices"] {

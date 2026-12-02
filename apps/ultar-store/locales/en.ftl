@@ -201,3 +201,24 @@ store.aria.app-icon = {name} icon
 store.app.system = System app
 store.error.protected = This is a base app of the system and cannot be removed. Updates replace it.
 store.error.app-running = This app is running. Close it, then update again – your data stays.
+
+# Runtime components (Linux programs, Windows programs, Android apps): add-ons from the store
+store.component.installed = Installed. Programs of this kind can now be installed from Files.
+store.component.blocked = Not offered here: installing it would replace the Linux area and remove a part that is installed (Windows programs or Android apps). This catalogue has no component with both.
+store.component.no-service = The service for programs from other systems is not running on this device, so this cannot be installed now.
+store.component.note = Installing downloads {size} into Downloads and checks it. An administrator confirms in the system dialog; the system then unpacks it as the Linux area.
+store.component.phase.download = Downloading and checking the fingerprint …
+store.component.phase.check = Checked. Handing over to the system …
+store.component.phase.confirm = Waiting for an administrator to confirm in the system dialog …
+store.component.phase.unpack = The system checks the signature and unpacks …
+store.error.component.no-service = The service for programs from other systems is not available. Nothing was downloaded.
+store.error.component.download = The download was interrupted. Try again: it continues where it stopped.
+store.error.component.signature = The component is not signed by a key trusted on this device. It was deleted and not installed.
+store.error.component.busy = Another installation is running. Try again when it has finished; the download is kept.
+store.error.component.declined = No administrator confirmed. Nothing was installed; the download is kept for the next try.
+store.error.component.no-confirmation = The confirmation could not be asked (no administrator or no system dialog). Nothing was installed.
+store.error.component.kept = The Linux area was not replaced: it holds programs you installed, or a part this component does not have. Remove those programs first.
+store.error.component.damaged = The system found the component damaged. It was deleted and not installed.
+store.error.component.no-space = Not enough free space for the Linux area. Nothing was installed.
+store.error.component.not-accepted = The system did not accept the component (publisher not built into this device, or made for another device type).
+store.error.component.failed = The installation failed in the system. Nothing was changed; the system log has the details.

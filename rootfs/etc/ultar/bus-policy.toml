@@ -166,11 +166,16 @@ subscribe = ["call.state", "call.picture"]
 # Its background service (`ultar-store --service`) uses the same rule, reads updates.notify
 # and posts the update notification with the rights every app has (notify.post,
 # notify.take_invoked, topic notify.invoked: rule app.* above).
+# Runtime components („Linux programs“, „Windows programs“, „Android apps“) come from the
+# Store as two downloaded files: it reads the Linux area's state (foreign.runtime_state),
+# asks the foreign service to install from those files (foreign.runtime_update – the service
+# checks them against the device's built-in keys and asks an administrator itself) and
+# follows that job (foreign.progress). Nothing else of the foreign service.
 [[rule]]
 identity = "app.store"
 call     = ["launcher.list", "launcher.start", "launcher.install", "launcher.uninstall",
-            "launcher.admin", "settings.get"]
-subscribe = ["settings.changed", "net.state"]
+            "launcher.admin", "settings.get", "foreign.runtime_state", "foreign.runtime_update"]
+subscribe = ["settings.changed", "net.state", "foreign.progress"]
 
 # The administrator's tools (usettings, udevctl, ulog, uupdate on the root-only
 # socket). For `update.*` the identity must also be listed as admin= in update.conf.

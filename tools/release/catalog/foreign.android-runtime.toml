@@ -1,0 +1,44 @@
+# Component „Android-Apps“ (docs/integration/ultar-foreign.md, „Der Linux-Bereich als Komponente“).
+# Not an app: two files next to the catalogue – the small signed package (ultar-pkg, kind "data";
+# it pins the archive's size and SHA-256) and the archive itself (any size, streamed). The Ultar
+# Store shows the entry only when this table is in the signed catalogue and `arch` is the device's;
+# it downloads both files into the person's Downloads area, checks them against the pins below and
+# the small file's own signature, and asks the service (foreign.runtime_update), which checks the
+# signature against the device's built-in keys, asks an administrator and unpacks the area in its
+# own cell. The Linux area with the Android runtime: built by tools/foreign/make-android-runtime.sh with ULTAR_PKG_KEY on the area that has Wine (COMPONENTS=windows), hence `provides = ["windows"]` – built on the plain area, write `provides = []` and say so in the description (amd64 only).
+# The release server fills in: @VERSION@ (the area's version, etc/ultar-runtime), @ARCH@ (x86_64 or
+# aarch64), @DEBARCH@ (amd64 or arm64, as in the file names), @SIZE:package@/@SHA256:package@ (the
+# .uap), @SIZE:archive@/@SHA256:archive@ (the .tar.gz), @UNPACKED@ (`unpacked` of the .uap's manifest).
+# Not yet part of the published catalogue (build-apps.sh only takes the apps of apps.list).
+[[component]]
+id = "foreign.android-apps"
+category = "android"
+source = "android"
+icon = "package"
+publisher = "KM Code Craft"
+version = "@VERSION@"
+arch = "@ARCH@"
+package = "foreign.linux-runtime-@VERSION@-android-@DEBARCH@.uap"
+size_download = @SIZE:package@
+sha256 = "@SHA256:package@"
+archive = "foreign.linux-runtime-@VERSION@-android-@DEBARCH@.tar.gz"
+size_archive = @SIZE:archive@
+sha256_archive = "@SHA256:archive@"
+size_installed = @UNPACKED@
+# parts of the area besides Linux programs and this entry's own kind ("windows", "android"):
+# installing replaces the whole area, so the Store offers an entry only when nothing installed
+# would be lost
+provides = ["windows"]
+requires = []
+[component.name]
+ar = "تطبيقات Android"
+en = "Android apps"
+de = "Android-Apps"
+[component.summary]
+ar = "شغّل تطبيقات Android (‎.apk) على Ultar، كلٌّ منها في خليته الخاصة، وبلا خدمات Google."
+en = "Run Android apps (.apk) on Ultar, each in its own cell, without Google services."
+de = "Android-Apps (.apk) auf Ultar nutzen, jede in ihrer eigenen Zelle, ohne Google-Dienste."
+[component.description]
+ar = "منطقة لينكس مع بيئة تشغيل Android (Android Translation Layer و ART) و Wine: تطبيقات لمعالجات x86-64 فقط، بلا خدمات Google ولا متجر Play. كل تطبيق بمستخدمه الخاص وبلا شبكة إلا بإذنك. التثبيت يحتاج تأكيد المسؤول."
+en = "The Linux area with the Android runtime (Android Translation Layer and ART) and Wine: apps for x86-64 processors only, without Google services or a Play store. Each app runs as its own user, without network unless you allow it. Installing needs an administrator's confirmation."
+de = "Der Linux-Bereich mit der Android-Laufzeit (Android Translation Layer und ART) und Wine: nur Apps für x86-64-Prozessoren, ohne Google-Dienste und ohne Play Store. Jede App läuft als eigener Benutzer, ohne Netz, außer Sie erlauben es. Die Installation bestätigt ein Administrator."

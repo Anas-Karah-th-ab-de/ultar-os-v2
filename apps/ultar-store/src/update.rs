@@ -100,6 +100,9 @@ impl Store {
                     // only what this source can deliver: an entry without a package would
                     // stop the chain
                     .filter(|a| self.update_available(&a.id) && self.package_path(&a.id).is_some())
+                    // a runtime component is a large download an administrator confirms:
+                    // never part of a chain, only the person's own click
+                    .filter(|a| !self.is_component(&a.id))
                     .map(|a| a.id.clone())
                     .collect();
                 self.next_in_queue()
@@ -203,6 +206,9 @@ impl Store {
             // user's click there. Nothing starts yet.
             return Vec::new();
         }
+        if let Some(cmds) = self.begin_component(kind, app) {
+            return cmds;
+        }
         match self.package_path(app) {
             Some(path) => {
                 self.operation = Some(Operation::started(kind, app));
@@ -253,6 +259,19 @@ impl Store {
             StoreEvent::CatalogLoaded(loaded) => self.catalog_loaded(loaded),
             StoreEvent::Installed(list) => {
                 self.installed = list;
+                Vec::new()
+            }
+            StoreEvent::Runtime(area) => {
+                self.set_runtime(area);
+                Vec::new()
+            }
+            StoreEvent::Phase { app, phase } => {
+                if let Some(op) = self.operation.as_mut() {
+                    if let Some(s) = op.states.get_mut(&app) {
+                        *s = OpState::Running(None);
+                        op.phase = Some(phase);
+                    }
+                }
                 Vec::new()
             }
             StoreEvent::Progress { app, percent } => {
@@ -333,7 +352,10 @@ impl Store {
             Ok(cat) => {
                 self.catalog.verified = cat.verified;
                 self.catalog.dir = cat.dir;
-                self.catalog.data = Some(cat.catalog);
+                let mut data = cat.catalog;
+                crate::component::merge_offered(&mut data);
+                self.catalog.data = Some(data);
+                self.refresh_runtime();
                 self.surface = Surface::Ready;
                 self.last_error = None;
                 vec![Command::ReloadInstalled]

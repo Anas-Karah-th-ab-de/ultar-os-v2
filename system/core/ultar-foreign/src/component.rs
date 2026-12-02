@@ -96,6 +96,10 @@ pub struct Part {
     /// `windows` when the area has Wine (as its `etc/ultar-runtime` says).
     #[serde(default)]
     pub components: String,
+    /// The version of the Android runtime in the area (its `etc/ultar-runtime` line
+    /// `android=`); empty: the area has none.
+    #[serde(default)]
+    pub android: String,
 }
 
 impl Manifest {
@@ -120,7 +124,8 @@ impl Manifest {
             && !m.version.is_empty()
             && text_ok(&m.version)
             && text_ok(&m.name)
-            && text_ok(&m.component.components))
+            && text_ok(&m.component.components)
+            && text_ok(&m.component.android))
         .then_some(m)
     }
 }
@@ -200,8 +205,18 @@ fn job_dir(ctx: &Ctx, job: u64) -> std::io::Result<PathBuf> {
 
 /// The newest valid component for this device below the sources.
 pub fn newest(ctx: &Ctx, dir: &Path) -> Option<Found> {
+    newest_named(ctx, dir, "")
+}
+
+/// Like [`newest`]; with a `package`, only components whose small file has this name (the
+/// one the Ultar Store downloaded).
+pub fn newest_named(ctx: &Ctx, dir: &Path, package: &str) -> Option<Found> {
     let mut best: Option<Found> = None;
     for (i, uap) in candidates(&ctx.sources).into_iter().enumerate() {
+        let named = uap.file_name().is_some_and(|n| n == package);
+        if !package.is_empty() && !named {
+            continue;
+        }
         let Some(path) = uap.to_str() else { continue };
         let Ok(mut opened) = detect::open_source(&ctx.sources, path) else {
             continue;
@@ -315,14 +330,11 @@ pub enum Updated {
 
 /// The confirmation text.
 fn confirm_text(found: &Found) -> Text {
-    let windows = found
-        .manifest
-        .component
-        .components
-        .split(',')
-        .any(|c| c.trim() == "windows");
+    let part = &found.manifest.component;
     Text {
-        key: if windows {
+        key: if !part.android.is_empty() {
+            "foreign.confirm.runtime.android"
+        } else if choose::has_windows(part) {
             "foreign.confirm.runtime.windows"
         } else {
             "foreign.confirm.runtime"
@@ -335,18 +347,23 @@ fn confirm_text(found: &Found) -> Text {
     }
 }
 
-/// Installs or replaces the Linux area from the newest component below the sources
-/// (on a worker thread). `holds_apps`: programs of the person live in the area.
-pub fn update(
-    ctx: &Ctx,
-    client: &Client,
-    job: u64,
-    caller: &str,
-    holds_apps: bool,
-) -> Result<Updated, Failure> {
+/// Who asked for an update and for what.
+#[derive(Clone, Debug)]
+pub struct Request {
+    /// The caller's bus identity (named in the system dialog).
+    pub caller: String,
+    /// The small file the caller means (`RuntimeUpdate::package`); empty: the newest.
+    pub package: String,
+    /// Programs of the person live in the area.
+    pub holds_apps: bool,
+}
+
+/// Installs or replaces the Linux area from a component below the sources (on a worker
+/// thread).
+pub fn update(ctx: &Ctx, client: &Client, job: u64, req: &Request) -> Result<Updated, Failure> {
     jobs::step(client, job, Step::Prepare, 2, Vec::new());
     let dir = job_dir(ctx, job).map_err(|_| Failure::Internal)?;
-    let result = update_in(ctx, client, job, caller, holds_apps, &dir);
+    let result = update_in(ctx, client, job, req, &dir);
     let _ = std::fs::remove_dir_all(&dir);
     result
 }
@@ -355,16 +372,24 @@ fn update_in(
     ctx: &Ctx,
     client: &Client,
     job: u64,
-    caller: &str,
-    holds_apps: bool,
+    req: &Request,
     dir: &Path,
 ) -> Result<Updated, Failure> {
     let layout = &ctx.layout;
+    let (caller, holds_apps) = (req.caller.as_str(), req.holds_apps);
     // no component on a drive or in the areas: it comes from the Store (network)
-    let found = newest(ctx, dir).ok_or(Failure::Network)?;
+    let found = newest_named(ctx, dir, &req.package).ok_or(Failure::Network)?;
     let installed = layout.runtime_installed();
-    if installed && version_key(&found.manifest.version) <= version_key(&layout.runtime_version()) {
-        return Ok(Updated::Unchanged);
+    let area = installed.then(|| choose::Area {
+        version: layout.runtime_version(),
+        windows: layout.windows_installed(),
+        android: layout.android_installed(),
+    });
+    match choose::decide(area.as_ref(), &found.manifest, !req.package.is_empty()) {
+        choose::Decision::Install => {}
+        choose::Decision::Unchanged => return Ok(Updated::Unchanged),
+        // a part of the area the person uses would be gone
+        choose::Decision::Loses => return Err(Failure::Refused),
     }
     if installed && holds_apps {
         return Err(Failure::Refused);
@@ -417,7 +442,8 @@ pub fn put_in_place(
     let ok = matches!(unpacked, Ok(ref r) if r.code == Some(0))
         && fresh
         && field_in(&new, "version") == found.manifest.version
-        && field_in(&new, "components") == part.components;
+        && field_in(&new, "components") == part.components
+        && field_in(&new, "android") == part.android;
     if !ok {
         let _ = clear(ctx, &new);
         return Err(Failure::Damaged);
@@ -517,5 +543,6 @@ pub fn tidy(ctx: &Ctx) {
     }
 }
 
+pub mod choose;
 #[cfg(test)]
 mod tests;

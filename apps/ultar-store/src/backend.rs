@@ -44,6 +44,19 @@ pub struct SystemBackend {
     media_dir: PathBuf,
     log_dir: Option<PathBuf>,
     trusted_dir: PathBuf,
+    /// The person's Downloads area: where the files of a runtime component go (the service
+    /// `foreign` looks for them there).
+    downloads: PathBuf,
+    /// Set by the window when the person cancels a running download.
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// The person's Downloads area as the Store's cell sees it (`ULTAR_AREAS`, default
+/// `/areas`; manifest permission `downloads:rw`).
+#[cfg(feature = "bus")]
+fn downloads_dir() -> PathBuf {
+    let areas = std::env::var("ULTAR_AREAS").unwrap_or_else(|_| "/areas".to_string());
+    PathBuf::from(areas).join("downloads")
 }
 
 #[cfg(feature = "bus")]
@@ -79,6 +92,8 @@ impl SystemBackend {
             media_dir: PathBuf::from("/media"),
             log_dir: crate::data_dir(),
             trusted_dir: trusted_dir_from_env(),
+            downloads: downloads_dir(),
+            cancel: Arc::default(),
         })
     }
 
@@ -91,7 +106,21 @@ impl SystemBackend {
             media_dir: PathBuf::from("/media"),
             log_dir: crate::data_dir(),
             trusted_dir: trusted_dir_from_env(),
+            downloads: downloads_dir(),
+            cancel: Arc::default(),
         }
+    }
+
+    /// Where the files of a runtime component are put (tests).
+    pub fn with_downloads_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.downloads = dir.into();
+        self
+    }
+
+    /// The flag that stops a running download of a runtime component: the window sets it
+    /// when the person cancels and clears it before the next installation.
+    pub fn cancel_flag(&self) -> Arc<std::sync::atomic::AtomicBool> {
+        Arc::clone(&self.cancel)
     }
 
     /// Where removable media is looked for (`ULTAR_MEDIA_DIR`).
@@ -139,28 +168,71 @@ impl SystemBackend {
                 }
                 send(event_catalog(self.source_now().load()));
             }
-            Command::ReloadInstalled => match self.call(&launcher::List {}) {
-                Ok(reply) => send(StoreEvent::Installed(
-                    reply
-                        .apps
-                        .into_iter()
-                        .map(|a| InstalledApp {
-                            id: a.app,
-                            version: a.version,
-                            // The launcher contract (v2) reports neither; the
-                            // rows show "size unknown" instead of a guess.
-                            size: None,
-                            last_used_ms: None,
-                        })
-                        .collect(),
-                )),
-                Err(_) => {
-                    // Without the launcher nothing can be claimed as installed.
-                    send(StoreEvent::Installed(Vec::new()));
-                }
-            },
+            Command::ReloadInstalled => self.reload_installed(send),
             _ => {}
         }
+    }
+
+    /// The Linux area from the service `foreign` (which runtime components are installed)
+    /// and the apps from the launcher.
+    fn reload_installed(&self, send: &mut dyn FnMut(StoreEvent)) {
+        send(StoreEvent::Runtime(
+            self.bus
+                .as_ref()
+                .and_then(crate::component::port::runtime_area),
+        ));
+        match self.call(&launcher::List {}) {
+            Ok(reply) => send(StoreEvent::Installed(
+                reply
+                    .apps
+                    .into_iter()
+                    .map(|a| InstalledApp {
+                        id: a.app,
+                        version: a.version,
+                        // The launcher contract (v2) reports neither; the
+                        // rows show "size unknown" instead of a guess.
+                        size: None,
+                        last_used_ms: None,
+                    })
+                    .collect(),
+            )),
+            Err(_) => {
+                // Without the launcher nothing can be claimed as installed.
+                send(StoreEvent::Installed(Vec::new()));
+            }
+        }
+    }
+
+    /// A runtime component: its files go into the Downloads area, checked, and the service
+    /// `foreign` takes them from there (it asks the administrator itself). Nothing is
+    /// fetched when the service is not there to take it.
+    fn run_component(
+        &self,
+        app: String,
+        files: crate::component::ComponentFiles,
+        send: &mut dyn FnMut(StoreEvent),
+    ) {
+        use crate::component::{install, port, ComponentError};
+        let Some(bus) = self
+            .bus
+            .as_ref()
+            .filter(|bus| port::runtime_area(bus).is_some())
+        else {
+            let e = BackendError::Component(ComponentError::NoService);
+            return send(StoreEvent::OperationDone {
+                app,
+                result: Err(StoreError::Backend(e)),
+            });
+        };
+        let source = self.source_now();
+        let run = install::Run {
+            source: &crate::source::SourceFiles(source.as_ref()),
+            foreign: &port::BusForeign::new(bus),
+            downloads: &self.downloads,
+            trusted: &self.trusted_dir,
+            cancel: &self.cancel,
+        };
+        install::install_component(&run, &app, &files, send);
     }
 
     fn run_launcher(&self, cmd: Command, send: &mut dyn FnMut(StoreEvent)) {
@@ -208,6 +280,7 @@ impl SystemBackend {
                     }),
                 }
             }
+            Command::InstallComponent { app, files } => self.run_component(app, files, send),
             cmd @ (Command::Free { .. } | Command::FreeItems { .. }) => {
                 self.run_free_space(cmd, send)
             }
@@ -265,6 +338,7 @@ impl Backend for SystemBackend {
             }
             Command::Launch(_)
             | Command::Install { .. }
+            | Command::InstallComponent { .. }
             | Command::Uninstall { .. }
             | Command::Free { .. }
             | Command::FreeItems { .. } => self.run_launcher(cmd, send),

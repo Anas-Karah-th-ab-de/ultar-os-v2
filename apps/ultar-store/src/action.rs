@@ -141,6 +141,14 @@ pub enum Command {
         /// Absolute path of the `.uap`.
         path: String,
     },
+    /// Install (or update) a runtime component: fetch its two files, check them and hand
+    /// them to the service `foreign`.
+    InstallComponent {
+        /// The entry id.
+        app: String,
+        /// The files as the signed catalogue pins them.
+        files: crate::component::ComponentFiles,
+    },
     /// Remove an app, keeping or deleting its data.
     Uninstall {
         /// App id.
@@ -185,6 +193,15 @@ pub enum StoreEvent {
     CatalogLoaded(Result<LoadedCatalog, StoreError>),
     /// The installed apps, fresh from the launcher.
     Installed(Vec<InstalledApp>),
+    /// What the service `foreign` says about the Linux area (`None`: not reached).
+    Runtime(Option<crate::component::RuntimeArea>),
+    /// The installation of a runtime component reached a new phase.
+    Phase {
+        /// The entry id.
+        app: String,
+        /// Where it is.
+        phase: crate::component::OpPhase,
+    },
     /// Progress of a running operation; `None` percent = unknown.
     Progress {
         /// App id.

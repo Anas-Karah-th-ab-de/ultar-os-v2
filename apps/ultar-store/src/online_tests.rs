@@ -27,6 +27,27 @@ impl Fetch for FakeFetch {
         sink.write_all(body).map_err(|_| FetchError::Io)?;
         Ok(body.len() as u64)
     }
+
+    fn get_from(
+        &self,
+        url: &str,
+        from: u64,
+        max: u64,
+        sink: &mut dyn Write,
+    ) -> Result<u64, FetchError> {
+        if self.0.down.load(Ordering::SeqCst) {
+            return Err(FetchError::Unreachable);
+        }
+        let name = url.rsplit('/').next().unwrap_or_default();
+        let files = self.0.files.lock().unwrap();
+        let body = files.get(name).ok_or(FetchError::Status(404))?;
+        let rest = body.get(from as usize..).ok_or(FetchError::Status(416))?;
+        if rest.len() as u64 > max {
+            return Err(FetchError::TooLarge);
+        }
+        sink.write_all(rest).map_err(|_| FetchError::Io)?;
+        Ok(rest.len() as u64)
+    }
 }
 
 struct Setup {
@@ -259,4 +280,49 @@ fn fuzzed_server_answers_never_panic_and_never_verify() {
             assert!(loaded.verified);
         }
     }
+}
+
+#[test]
+fn a_components_files_are_served_from_any_byte_and_nothing_else_is() {
+    let s = setup();
+    let (uap, archive) = (
+        "foreign.linux-runtime-26.04-1-amd64.uap",
+        "foreign.linux-runtime-26.04-1-amd64.tar.gz",
+    );
+    let hash = "ab".repeat(32);
+    let body = format!(
+        "{}[[component]]\nid = \"foreign.linux-programs\"\ncategory = \"linux\"\n\
+         source = \"linux\"\nicon = \"package\"\npublisher = \"KM Code Craft\"\n\
+         version = \"26.04-1\"\narch = \"x86_64\"\npackage = \"{uap}\"\nsize_download = 3\n\
+         sha256 = \"{hash}\"\narchive = \"{archive}\"\nsize_archive = 10\n\
+         sha256_archive = \"{hash}\"\n[component.name]\nar = \"a\"\nen = \"Linux programs\"\n\
+         [component.summary]\nar = \"s\"\nen = \"s\"\n[component.description]\nar = \"d\"\nen = \"d\"\n",
+        catalog_body(&hash, 1)
+    );
+    {
+        let mut files = s.server.files.lock().unwrap();
+        files.insert(archive.into(), b"0123456789".to_vec());
+        files.insert("secret.tar.gz".into(), b"not for the store".to_vec());
+    }
+    let read = |name: &str, from: u64, max: u64| {
+        let mut out = Vec::new();
+        CatalogSource::read_file(&s.source, name, from, max, &mut out).map(|n| (n, out))
+    };
+    // before a verified catalogue names it, nothing is fetched
+    assert_eq!(read(archive, 0, 10), Err(FetchError::Status(404)));
+    publish(&s.server, &s.key, &body);
+    assert_eq!(s.source.load().unwrap().catalog.components.len(), 1);
+    assert_eq!(read(archive, 0, 10), Ok((10, b"0123456789".to_vec())));
+    // continuing a download that broke off
+    assert_eq!(read(archive, 6, 4), Ok((4, b"6789".to_vec())));
+    // never more than asked
+    assert_eq!(read(archive, 0, 9), Err(FetchError::TooLarge));
+    // a file the catalogue does not name stays on the server, whatever it is called
+    assert_eq!(read("secret.tar.gz", 0, 100), Err(FetchError::Status(404)));
+    assert_eq!(
+        read("appbuilder-0.8.0.uap", 0, 100),
+        Err(FetchError::Status(404))
+    );
+    s.server.down.store(true, Ordering::SeqCst);
+    assert_eq!(read(archive, 0, 10), Err(FetchError::Unreachable));
 }

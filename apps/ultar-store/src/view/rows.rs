@@ -115,7 +115,8 @@ fn resolved(loc: &crate::catalog::Loc, ui: &Ui) -> String {
 fn footer_button(store: &Store, app: &CatalogApp) -> Option<Button> {
     if store.update_available(&app.id) {
         Some(Button::new(Label::key("store.app.update")))
-    } else if store.is_installed(&app.id) {
+    } else if store.is_installed(&app.id) && !store.is_component(&app.id) {
+        // a runtime component is nothing to open: its status pill says "Installed"
         Some(Button::new(Label::key("store.open")))
     } else {
         None // cards never install directly (CLICKS store.open note)

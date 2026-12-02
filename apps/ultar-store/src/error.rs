@@ -42,6 +42,8 @@ pub enum BackendError {
     Protected,
     /// The app runs and cannot be replaced right now (bus error 13): close it, then update.
     Busy,
+    /// A runtime component was not installed.
+    Component(crate::component::ComponentError),
 }
 
 /// Everything the Store can fail with. Each variant maps to one catalog key.
@@ -99,6 +101,7 @@ impl StoreError {
             Self::Backend(BackendError::Protocol) => "store.error.protocol",
             Self::Backend(BackendError::Protected) => "store.error.protected",
             Self::Backend(BackendError::Busy) => "store.error.app-running",
+            Self::Backend(BackendError::Component(e)) => e.key(),
         }
     }
 

@@ -166,6 +166,7 @@ mod tests {
             format_version: crate::catalog::FORMAT_VERSION,
             generated: None,
             news: None,
+            components: Vec::new(),
             apps: vec![
                 app(
                     "km-office",

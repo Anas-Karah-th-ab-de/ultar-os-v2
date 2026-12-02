@@ -214,7 +214,9 @@ to = "system-hal"
 crates = ["system/hal/ultar-sys"]
 
 # App-Builder packs and signs the developer's own packages with the package format library
-# (no own crypto in the app, APP-RULES §5); nothing else of ultar-pkg is used by apps.
+# (no own crypto in the app, APP-RULES §5); the Store checks the signature of a runtime
+# component's small file with it before the archive is fetched
+# (apps/ultar-store/src/component/fetch.rs). Nothing else of ultar-pkg is used by apps.
 [[allow]]
 from = "apps"
 to = "system-core"
@@ -252,7 +254,9 @@ to = "apps"
 crates = ["apps/ultar-web"]
 
 # App-Builder packs and signs the developer's own packages with the package format library
-# (no own crypto in the app, APP-RULES §5); nothing else of ultar-pkg is used by apps.
+# (no own crypto in the app, APP-RULES §5); the Store checks the signature of a runtime
+# component's small file with it before the archive is fetched
+# (apps/ultar-store/src/component/fetch.rs). Nothing else of ultar-pkg is used by apps.
 [[allow]]
 from = "apps"
 to = "system-core"

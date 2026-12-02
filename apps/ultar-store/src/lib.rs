@@ -14,6 +14,7 @@
 //! | [`source`] | [`source::CatalogSource`]: where a catalogue comes from (file, embedded, tests) |
 //! | [`search`] | tolerant search over name, description and file type (Arabic insensitive) |
 //! | [`state`], [`action`], [`update`] | the UI-independent model: every page, every state, every click |
+//! | [`component`] | runtime components („Linux programs“, „Windows programs“, „Android apps“): download, check, hand-over |
 //! | [`backend`] | the one place that talks to the rest of the system (bus `launcher.*`, files) |
 //! | [`view`] | the screens: desktop and compact, built with `ultar-ui` widgets only |
 //! | [`i18n`] | the catalogs (Arabic first) |
@@ -25,6 +26,7 @@
 pub mod action;
 pub mod backend;
 pub mod catalog;
+pub mod component;
 pub mod deeplink;
 pub mod error;
 #[cfg(feature = "bus")]
