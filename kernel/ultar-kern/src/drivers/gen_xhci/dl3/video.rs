@@ -156,6 +156,12 @@ const BOTH_UP: [Step; 35] = [
 /// Send one frame (`records`) on `connector`: the stream report where it is due, the records,
 /// the record that closes the frame.
 pub(super) fn present(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8, stream: &mut Stream, header: &[u8; 26], records: &[u8]) -> Result<(), String> {
+    present_then(hc, link, ch, connector, stream, header, records, 2)
+}
+
+/// [`present`] with the time the dock gets to answer afterwards (0: only what is already there –
+/// the running picture must not hold the kernel up).
+pub(super) fn present_then(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8, stream: &mut Stream, header: &[u8; 26], records: &[u8], answer_ms: u64) -> Result<(), String> {
     let mut wire = Vec::with_capacity(records.len() + 128);
     if stream.frame >= 2 && stream.report_due {
         stream.report_due = false;
@@ -166,7 +172,7 @@ pub(super) fn present(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector:
     wire.extend_from_slice(&ella::frame_close(connector, stream.frame));
     link.send(hc, &wire).map_err(|e| format!("frame {}: {e}", stream.frame))?;
     stream.frame += 1;
-    ch.drain(hc, link, 2);
+    ch.drain(hc, link, answer_ms);
     Ok(())
 }
 

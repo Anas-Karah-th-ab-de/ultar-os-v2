@@ -17,7 +17,7 @@ const TARGETS: usize = 4;
 /// Frames a changed strip is sent in.
 const DEBT: u8 = 4;
 /// Milliseconds between two looks.
-const PERIOD_MS: u64 = 16;
+const PERIOD_MS: u64 = 25;
 
 struct State {
     hashes: Vec<u64>,
@@ -59,8 +59,9 @@ impl State {
                 let mut hash = 0xcbf2_9ce4_8422_2325u64;
                 for y in y0..(y0 + ella::STRIP_H).min(fh) {
                     let at = y * stride + x0;
-                    for v in &picture[at..at + ella::STRIP_W.min(fw.saturating_sub(x0))] {
-                        hash = (hash ^ u64::from(*v)).wrapping_mul(0x0000_0100_0000_01b3);
+                    // two pixels a step: this pass runs over the whole picture at every look
+                    for pair in picture[at..at + ella::STRIP_W.min(fw.saturating_sub(x0))].chunks_exact(2) {
+                        hash = (hash ^ (u64::from(pair[0]) | u64::from(pair[1]) << 32)).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29);
                     }
                 }
                 let index = row * COLS + col;
@@ -194,7 +195,7 @@ pub fn tick() {
         let dock = &mut docks[d];
         let Some(hc) = hcs.iter_mut().find(|h| h.index == dock.hc) else { continue };
         let Some(stream) = dock.streams[usize::from(connector)].as_mut() else { continue };
-        match crate::heap::kernel(|| video::present(hc, &mut dock.link, &mut dock.channel, connector, stream, &header, &records)) {
+        match crate::heap::kernel(|| video::present_then(hc, &mut dock.link, &mut dock.channel, connector, stream, &header, &records, 0)) {
             Ok(()) => {
                 why(4);
                 state.paid(t)
