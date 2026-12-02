@@ -148,7 +148,7 @@ pub fn map_identity(start: u64, end: u64, device: bool) {
     // the same for the third low window
     if start < BIG_END && end > BIG_LOW && big_window() {
         set_big_window(false);
-        crate::kprintln!("[speicher] {start:#x}-{end:#x} liegt im Fenster 0x10000000-0x50000000: Fenster zu");
+        crate::kprintln!("{}", crate::msg::big_window_closes(start, end));
     }
     let pml4 = kernel_pml4();
     let mut a = start & !0x1f_ffff;

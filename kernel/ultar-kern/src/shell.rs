@@ -642,8 +642,7 @@ pub fn info() {
     } else {
         kprintln!("{}", crate::msg::WINDOW_CLOSED);
     }
-    let big = if crate::paging::big_window() { "frei" } else { "zu (unter 4 GiB Speicher oder belegt)" };
-    kprintln!("[speicher] Fenster 0x10000000-0x50000000 für Speicher unter 2 GiB (Android-Laufzeit): {big}; unter 2 GiB frei: {} MB", crate::paging::low_room_mb());
+    kprintln!("{}", crate::msg::big_window(crate::paging::big_window(), crate::paging::low_room_mb()));
 }
 
 pub fn dhcp() {

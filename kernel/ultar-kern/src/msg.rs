@@ -17,6 +17,22 @@ pub const EXT4_BAD_NAME: &str = "ungültiger Name";
 pub const WINDOW_OPEN: &str = "[speicher] Fenster 0x7c000000-0x80000000 für feste Adressen (Wine, Windows-Programme): frei";
 /// Boot line: firmware data, the framebuffer or device memory keeps the window closed.
 pub const WINDOW_CLOSED: &str = "[speicher] Fenster 0x7c000000-0x80000000: Firmware oder Bildspeicher liegt dort – Programme mit festen Adressen dort (Wine) starten nicht";
+/// Status line: the third low window (room below 2 GiB for the Android runtime).
+pub fn big_window(open: bool, low_mb: u64) -> alloc::string::String {
+    let state = if open { "frei" } else { "zu (unter 4 GiB Speicher oder belegt)" };
+    alloc::format!("[speicher] Fenster 0x10000000-0x50000000 für Speicher unter 2 GiB (Android-Laufzeit): {state}; unter 2 GiB frei: {low_mb} MB")
+}
+
+/// Device or firmware memory the kernel reaches lies in the third low window: it closes.
+pub fn big_window_closes(start: u64, end: u64) -> alloc::string::String {
+    alloc::format!("[speicher] {start:#x}-{end:#x} liegt im Fenster 0x10000000-0x50000000: Fenster zu")
+}
+
+/// A process made a mapping of its own memory object executable (a JIT's code heap).
+pub fn own_code(name: &str, tgid: u64) -> alloc::string::String {
+    alloc::format!("[speicher] {name} ({tgid}): eigener Speicher wird ausführbar (JIT)")
+}
+
 /// Boot line: no memory for the scheduler stack of a further core (the remaining cores stay off).
 pub const NO_SCHED_STACK: &str = "kein Speicher für den Stapel eines weiteren Kerns – die übrigen Kerne bleiben aus";
 /// Stop line: the fault lies in the guard page below a kernel stack.

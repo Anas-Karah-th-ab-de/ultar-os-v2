@@ -3756,7 +3756,7 @@ fn sys_mprotect(addr: u64, len: u64, prot: u64) -> i64 {
         }
         // noted once per process in a row (never a line per call)
         if own && x && JIT_NOTED.swap(p.tgid, core::sync::atomic::Ordering::Relaxed) != p.tgid {
-            crate::kprintln!("[speicher] {} ({}): eigener Speicher wird ausführbar (JIT)", p.name, p.tgid);
+            crate::kprintln!("{}", crate::msg::own_code(&p.name, p.tgid));
         }
         if !sp.relabel(addr, len, w, x) {
             return -ENOMEM;
