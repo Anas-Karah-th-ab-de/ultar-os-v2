@@ -22,6 +22,8 @@ pub(in super::super) struct Channel {
     seq: u32,
     /// How long an answer is waited for after a message (ms).
     pub wait: u64,
+    /// Log every answer (while a mode is set).
+    pub verbose: bool,
 }
 
 /// One opened answer of the dock.
@@ -39,7 +41,7 @@ fn token() -> [u8; 10] {
 
 impl Channel {
     pub(super) fn new(session: &Session) -> Self {
-        Self { key: session.key, riv: session.riv_out, counter: session.step as u16, seq: 0, wait: 10 }
+        Self { key: session.key, riv: session.riv_out, counter: session.step as u16, seq: 0, wait: 10, verbose: false }
     }
 
     /// Seal and send `content` (bytes 4..6 get the counter), then take what the dock answers
@@ -67,6 +69,19 @@ impl Channel {
             match seal::open(&self.key, &self.riv, &f) {
                 Some(p) if p.len() >= 6 => {
                     let word = |at: usize| u16::from_le_bytes([p[at], p[at + 1]]);
+                    if word(2) == 0x0c {
+                        // the dock's own log line: what it does and what it refuses
+                        let line: String = p[8..].iter().filter(|b| (0x20..0x7f).contains(*b)).map(|b| *b as char).collect();
+                        if line.len() >= 4 {
+                            crate::kprintln!("[dl3] dock: {line}");
+                        }
+                    } else if self.verbose {
+                        let mut tail = String::new();
+                        for b in p.iter().skip(22).take(14) {
+                            tail += &alloc::format!(" {b:02x}");
+                        }
+                        crate::kprintln!("[dl3] < {:#x}/{:#x}#{} ({}){tail}", word(0), word(2), word(4), p.len());
+                    }
                     out.push(Answer { id: word(0), sub: word(2), counter: word(4), body: p });
                 }
                 _ => crate::kprintln!("[dl3] a frame of {} bytes (sub {:#x}) does not open", f.len(), f.get(8).copied().unwrap_or(0)),

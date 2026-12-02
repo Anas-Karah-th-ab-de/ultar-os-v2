@@ -133,6 +133,7 @@ pub(super) fn light(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u
     let encoded = crate::arch::uptime_ms() - started;
     let patient = ch.wait;
     ch.wait = 2;
+    ch.verbose = true;
     let result = (|| -> Result<(), String> {
         marker(hc, link, ch, connector, 0x2f, 1)?;
         status(hc, link, ch)?;
@@ -156,6 +157,7 @@ pub(super) fn light(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u
     })();
     ch.wait = patient;
     let said = ch.drain(hc, link, 30);
+    ch.verbose = false;
     for a in said.iter().take(4) {
         crate::kprintln!("[dl3] connector {connector}: the dock says {:#x}/{:#x} ({} bytes)", a.id, a.sub, a.body.len());
     }
