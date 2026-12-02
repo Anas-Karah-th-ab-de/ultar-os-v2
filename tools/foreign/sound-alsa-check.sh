@@ -44,7 +44,8 @@ i=0; while [ ! -s "$W/heard" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); don
 [ -s "$W/heard" ] || fail "nothing reached the sound server"
 read -r magic class direction channels rate bytes <"$W/heard"
 echo "SOUND-ALSA: hello $magic class $class direction $direction channels $channels rate $rate, $bytes bytes"
-[ "$magic $class $direction $channels $rate" = "UAS1 0 0 2 48000" ] || fail "wrong hello"
-# one second of 48 kHz stereo is 192000 bytes; the converter may round at the ends
-[ "$bytes" -ge 182000 ] && [ "$bytes" -le 200000 ] || fail "$bytes bytes are not one second"
+# class 0: media; direction 1: play
+[ "$magic $class $direction $channels $rate" = "UAS1 0 1 2 48000" ] || fail "wrong hello"
+# one second of 48 kHz stereo is 192000 bytes; ALSA fills its last period with silence
+[ "$bytes" -ge 190000 ] && [ "$bytes" -le 240000 ] || fail "$bytes bytes are not one second"
 echo "SOUND-ALSA: OK"
