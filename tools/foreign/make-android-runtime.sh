@@ -234,9 +234,14 @@ unset ATL_UGLY_ENABLE_LOCATION ATL_UGLY_ENABLE_MICROPHONE ATL_UGLY_ENABLE_WEBVIE
 export ULTAR_ANDROID_LINES=1
 # on the Ultar kernel the room below 2 GiB is small and ART keeps its heap there (twice its size, plus
 # 64 MiB that never move): capped until the
-# kernel's direct map moves to the upper half (docs/integration/ultar-foreign.md)
+# kernel's direct map moves to the upper half (docs/integration/ultar-foreign.md). With the kernel's
+# big low window (a machine with 4 GiB or more, /proc/ultar_low_mb) the usual 256 MiB fit.
 case "$(uname -r 2>/dev/null)" in
-  *ultar-kern*) exec /usr/bin/android-translation-layer -X -Xmx64m "$app/base.apk" -l "$act" ;;
+  *ultar-kern*)
+    room=$(cat /proc/ultar_low_mb 2>/dev/null || echo 0)
+    case "$room" in "" | *[!0-9]*) room=0 ;; esac
+    if [ "$room" -ge 1024 ]; then heap=-Xmx256m; else heap=-Xmx64m; fi
+    exec /usr/bin/android-translation-layer -X "$heap" "$app/base.apk" -l "$act" ;;
 esac
 exec /usr/bin/android-translation-layer "$app/base.apk" -l "$act"
 RUN

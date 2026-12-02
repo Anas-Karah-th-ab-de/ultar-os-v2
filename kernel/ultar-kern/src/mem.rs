@@ -45,8 +45,20 @@ fn window_free(boot: &Boot) -> bool {
     !fb_in && boot.regions().all(|d| d.phys + d.pages * PAGE <= w0 || d.phys >= w1 || crate::efi::usable(d.typ))
 }
 
+/// Whether the third low window (paging.rs `BIG_LOW`) can open: 4 GiB of memory or more, nothing
+/// but free memory there in the firmware map, and neither the framebuffer nor the kernel's code.
+fn big_window_free(boot: &Boot) -> bool {
+    let (b0, b1) = (crate::paging::BIG_LOW, crate::paging::BIG_END);
+    let code = big_window_free as *const () as usize as u64;
+    let enough = boot.regions().filter(|d| crate::efi::usable(d.typ)).map(|d| d.pages * PAGE).sum::<u64>() >= 4 << 30;
+    enough
+        && !crate::paging::fb_in_big_window()
+        && !(b0..b1).contains(&code)
+        && boot.regions().all(|d| d.phys + d.pages * PAGE <= b0 || d.phys >= b1 || crate::efi::usable(d.typ))
+}
+
 /// Usable regions of the firmware map as `(start, end)`, without the firmware stack we still run on
-/// and without the window for fixed-address programs (see paging.rs); nothing below 1 MiB.
+/// and without the windows for user programs below 2 GiB (see paging.rs); nothing below 1 MiB.
 // SAFETY: (contract) only reads the stack pointer and the firmware map; called once from `init`.
 unsafe fn usable_regions(boot: &Boot, out: &mut [(u64, u64); MAXR]) -> usize {
     let rsp: u64;
@@ -60,10 +72,15 @@ unsafe fn usable_regions(boot: &Boot, out: &mut [(u64, u64); MAXR]) -> usize {
     crate::paging::set_win_window(open);
     // a closed window stays the kernel's memory
     let (w0, w1) = if open { (w0, w1) } else { (w1, w1) };
+    let (b0, b1) = (crate::paging::BIG_LOW, crate::paging::BIG_END);
+    let big = !(s0 < b1 && s1 > b0) && big_window_free(boot);
+    crate::paging::set_big_window(big);
+    let (b0, b1) = if big { (b0, b1) } else { (b1, b1) };
     let mut add = |start: u64, end: u64| {
         let (start, end) = ((start + PAGE - 1) & !(PAGE - 1), end & !(PAGE - 1));
-        // the second low window (paging.rs) holds no kernel memory: the region is split around it
-        for (a, b) in [(start, end.min(w0)), (start.max(w1), end)] {
+        // the low windows (paging.rs) hold no kernel memory: the region is split around them
+        // (the big window lies below the second one)
+        for (a, b) in [(start, end.min(b0)), (start.max(b1), end.min(w0)), (start.max(w1), end)] {
             if b > a + PAGE && n < MAXR {
                 out[n] = (a, b);
                 n += 1;

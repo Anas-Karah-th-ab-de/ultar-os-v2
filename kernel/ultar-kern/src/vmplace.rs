@@ -5,7 +5,7 @@
 //! window (Wine's preloader, the Windows shared user data page) and the upper user area. Below the
 //! upper area lies the kernel's identity map; nothing of a process may go there.
 
-use crate::paging::{self, USER_LOW, USER_LOW_END, WIN_END, WIN_LOW};
+use crate::paging::{self, BIG_END, BIG_LOW, USER_LOW, USER_LOW_END, WIN_END, WIN_LOW};
 use crate::proc::{self, Proc};
 
 const EEXIST: i64 = 17;
@@ -85,9 +85,11 @@ fn overlaps(a: (u64, u64), b: (u64, u64)) -> bool {
     a.0 < b.1 && b.0 < a.1
 }
 
-/// First free gap of `len` bytes in a low window (both lie below 2 GiB), in 64 KiB steps.
+/// First free gap of `len` bytes in a low window (all lie below 2 GiB), in 64 KiB steps. The big
+/// window comes first when it is open: what asks for `MAP_32BIT` is large (a runtime's heap), and
+/// the first window stays free for programs bound to fixed addresses and their break.
 fn low_gap(p: &Proc, len: u64) -> Option<u64> {
-    let windows = [(USER_LOW, USER_LOW_END), (WIN_LOW, WIN_END)];
+    let windows = [(BIG_LOW, BIG_END), (USER_LOW, USER_LOW_END), (WIN_LOW, WIN_END)];
     for (lo, hi) in windows {
         let mut a = (lo + GRANULE - 1) & !(GRANULE - 1);
         while a + len <= hi {

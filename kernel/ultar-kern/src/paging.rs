@@ -33,12 +33,42 @@ pub const USER_LOW_END: u64 = 0x1000_0000;
 /// memory or nothing at all there (see `set_win_window`).
 pub const WIN_LOW: u64 = 0x7c00_0000;
 pub const WIN_END: u64 = 0x8000_0000;
+/// Third low window, for programs that keep their memory below 2 GiB (`MAP_32BIT`: the Android
+/// runtime reserves its heap twice there, docs/integration/ultar-foreign.md). It costs the kernel
+/// 1 GiB of memory it never uses, so it is open only on a machine with 4 GiB or more and only when
+/// the firmware map holds nothing but free memory there (mem.rs `usable_regions`).
+pub const BIG_LOW: u64 = 0x1000_0000;
+pub const BIG_END: u64 = 0x5000_0000;
 /// Lowest address of the upper user area (below it lies the kernel's identity map).
 pub const USER_HIGH: u64 = 0x1000_0000_0000;
 /// End of the user half.
 pub const USER_TOP: u64 = 0x8000_0000_0000;
 static WIN_OK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 static FB_IN_WIN: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static BIG_OK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static FB_IN_BIG: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Whether the firmware framebuffer lies in the third low window (it then stays closed).
+pub fn fb_in_big_window() -> bool {
+    FB_IN_BIG.load(Ordering::Relaxed)
+}
+
+/// Open or close the third low window (decided once at start-up from the firmware map).
+pub fn set_big_window(open: bool) {
+    BIG_OK.store(open, Ordering::Relaxed);
+}
+
+/// Whether the third low window is open.
+pub fn big_window() -> bool {
+    BIG_OK.load(Ordering::Relaxed)
+}
+
+/// Megabytes a process can map below 2 GiB (`/proc/ultar_low_mb`): the start program of the
+/// Android runtime sizes the heap by it.
+pub fn low_room_mb() -> u64 {
+    let big = if big_window() { BIG_END - BIG_LOW } else { 0 };
+    (USER_LOW_END - USER_LOW + big) >> 20
+}
 
 /// Whether the firmware framebuffer lies in the second low window (it then stays closed).
 pub fn fb_in_win_window() -> bool {
@@ -62,6 +92,9 @@ pub fn low_window(va: u64, end: u64) -> Option<(u64, u64)> {
     }
     if win_window() && va >= WIN_LOW && end <= WIN_END && va <= end {
         return Some((WIN_LOW, WIN_END));
+    }
+    if big_window() && va >= BIG_LOW && end <= BIG_END && va <= end {
+        return Some((BIG_LOW, BIG_END));
     }
     None
 }
@@ -112,6 +145,11 @@ pub fn map_identity(start: u64, end: u64, device: bool) {
         set_win_window(false);
         crate::kprintln!("[speicher] {start:#x}-{end:#x} liegt im Fenster 0x7c000000-0x80000000: Fenster zu");
     }
+    // the same for the third low window
+    if start < BIG_END && end > BIG_LOW && big_window() {
+        set_big_window(false);
+        crate::kprintln!("[speicher] {start:#x}-{end:#x} liegt im Fenster 0x10000000-0x50000000: Fenster zu");
+    }
     let pml4 = kernel_pml4();
     let mut a = start & !0x1f_ffff;
     let flags = P | W | HUGE | if device { PCD | PWT } else { 0 };
@@ -147,6 +185,7 @@ pub unsafe fn init(top: u64, fb: Option<(u64, u64)>) {
     if let Some((b, s)) = fb {
         map_identity(b, b + s, false);
         FB_IN_WIN.store(b < WIN_END && b + s > WIN_LOW, Ordering::Relaxed);
+        FB_IN_BIG.store(b < BIG_END && b + s > BIG_LOW, Ordering::Relaxed);
     }
     core::arch::asm!("mov cr3, {}", in(reg) pml4);
 }

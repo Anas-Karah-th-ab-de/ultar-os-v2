@@ -71,8 +71,12 @@ fn done(out: &str) -> bool {
 /// Runs `hello.dex` with ART; on failure what went wrong, and whether ART gets further when
 /// the loader is named the program itself (glibc's `$ORIGIN` needs the kernel's view of it).
 fn hello(proc_mounted: bool, tmpfs: bool) -> Result<(), String> {
+    // the usual heap (256 MiB, twice, below 2 GiB) fits only with the kernel's big low window
+    let room = std::fs::read_to_string("/proc/ultar_low_mb").unwrap_or_default();
+    println!("FOREIGN:   art: room below 2 GiB: {} MB", room.trim());
     let (end, out, err) = run_limited("/usr/bin/dalvikvm", &HELLO, 300);
     if done(&out) {
+        println!("FOREIGN:   art: runs with its usual heap");
         return Ok(());
     }
     // ART's heap must lie below 2 GiB (`MAP_32BIT`) and the kernel's low windows are small: the
@@ -83,6 +87,7 @@ fn hello(proc_mounted: bool, tmpfs: bool) -> Result<(), String> {
     small.extend(HELLO);
     let (s_end, s_out, s_err) = run_limited("/usr/bin/dalvikvm", &small, 300);
     if done(&s_out) {
+        println!("FOREIGN:   art: runs with the capped heap only (-Xmx64m)");
         return Ok(());
     }
     let small = format!("{s_end}, {}", first_lines(&s_err));

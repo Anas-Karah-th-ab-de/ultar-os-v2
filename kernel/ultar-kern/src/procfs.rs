@@ -88,6 +88,8 @@ pub fn open(path: &str) -> Option<Node> {
             let (all, own) = (proc::infos(), proc::current_group());
             file(format!("0.00 0.00 0.00 1/{} {}\n", all.len(), all.iter().find(|p| p.global == own).map(|p| p.pid).unwrap_or(0)))
         }
+        // room below 2 GiB for `MAP_32BIT` (paging.rs): the Android runtime's start program reads it
+        "ultar_low_mb" if sub.is_empty() => file(format!("{}\n", crate::paging::low_room_mb())),
         "version" => file(String::from(concat!("Linux version 6.8.0-ultar-kern (Ultar-Kern 0.4, ", ultar_brand::vendor!(), ") #1\n"))),
         "mounts" => {
             let mut s = String::new();
