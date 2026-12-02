@@ -1,6 +1,6 @@
 # Ultar OS v2 – was offen ist (die eine Liste)
 
-Stand 02.12.2026 · `main` 5cb4f9e · KM Code Craft
+Stand 02.12.2026 · `main` 7e5cba7 · KM Code Craft
 
 Diese Datei ist die **einzige** Liste offener Punkte. Andere Dokumente beschreiben, wie etwas gebaut ist; was dort
 noch „offen“ heißt, gilt nur, wenn es auch hier steht. Erledigtes steht nicht hier (Verlauf: `docs/STATUS.md`, Git).
@@ -28,8 +28,8 @@ Erzeuger, WLAN WPA3 / 802.11n / Wiederverbinden, HDA-Wiedergabe am Gerät, Kamer
 | R-6 | **Schnitt für Release 1** bestätigen, dann Webseite und Veröffentlichung | Entscheidung des Inhabers | – |
 | R-7 | Arabische Texte von einem Muttersprachler gegenlesen | nie geschehen | D |
 | R-8 | Aufräumen der Testgeräte: Test-AP auf .8 (`/root/ap.sh stop`), server3: `/root/hw-sperre`, Testnetz in `netd` | offen | G |
-| R-9 | **Vor Produktion**: Fernsteuerung einschränken und das `ferntest`-Merkmal entfernen (noch in 8 Dateien); Entwickler-Schalter `kern-schreiben`/`wlan-start` nur über die Entwickler-Einstellung | C |
-| R-10 | Zweige klären: `release/1.0`, `feat/android-kern`, `claude/agenten-plan` liegen neben `main` auf GitHub – was davon gilt, was wird gelöscht | C |
+| R-9 | **Vor Produktion**: Fernsteuerung einschränken und das `ferntest`-Merkmal entfernen (noch in 8 Dateien); Entwickler-Schalter `kern-schreiben`/`wlan-start` nur über die Entwickler-Einstellung | offen | C |
+| R-10 | Zweige klären: `release/1.0`, `feat/android-kern`, `claude/agenten-plan` liegen neben `main` auf GitHub – was davon gilt, was wird gelöscht | Entscheidung des Inhabers | C |
 
 ## 2. Angefangen, nicht vollendet
 
