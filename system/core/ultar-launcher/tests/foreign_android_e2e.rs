@@ -18,6 +18,8 @@
 //!
 //! Without them (or without root) the test says so and passes.
 
+#[path = "foreign_android_e2e/ask.rs"]
+mod ask;
 mod common;
 
 use common::{root, Collector, World, WAIT};
@@ -90,6 +92,9 @@ fn dialog(world: &World, stop: Arc<AtomicBool>) -> (Arc<AtomicBool>, Arc<Mutex<V
                 continue;
             };
             let Ok(question) = request.decode::<Authenticate>() else {
+                if let Some(reply) = ask::answer_permission(&request) {
+                    let _ = request.reply(&reply);
+                }
                 continue;
             };
             q.lock().unwrap().push(question.action);
@@ -160,7 +165,8 @@ r end ok
 mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 export WAYLAND_DISPLAY="{wayland}" GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1
 shift
-exec "$@" >"$HOME/app.log" 2>&1
+# the output stays the launcher's (lines "@ultar …" are passed on); a copy for the test
+"$@" 2>>"$HOME/app.log" | tee -a "$HOME/app.log"
 "#,
         secret = world.path("secret").display(),
         wayland = wayland.display(),
@@ -436,6 +442,7 @@ fn an_android_app_goes_in_shows_its_window_in_its_cell_and_leaves_without_trace(
     window(&env);
     update_rules(&env);
     removal(&env);
+    ask::permissions(&env);
     shut_down(env);
     println!("FOREIGN-ANDROID-E2E: ALLES OK");
 }

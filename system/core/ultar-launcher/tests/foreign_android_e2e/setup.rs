@@ -143,6 +143,11 @@ pub(super) fn places(world: &World, area: &str, apks: &str) -> Places {
         )
         .unwrap();
     }
+    // the permission test app, when the SDK was there to build it
+    let ask = Path::new(apks).join("ask.apk");
+    if ask.is_file() {
+        std::fs::copy(ask, downloads.join("ask.apk")).unwrap();
+    }
     std::fs::write(world.path("secret"), b"host secret").unwrap();
     Places {
         foreign_root,
@@ -186,10 +191,12 @@ pub(super) fn services(
     bin: &str,
 ) -> Services {
     let tree = world.fake_group_tree();
-    let dir = tree.join("apps").join(id);
-    std::fs::create_dir_all(&dir).unwrap();
-    for file in ["cgroup.procs", "memory.max", "pids.max"] {
-        std::fs::write(dir.join(file), b"").unwrap();
+    for app in [id, ask::ID] {
+        let dir = tree.join("apps").join(app);
+        std::fs::create_dir_all(&dir).unwrap();
+        for file in ["cgroup.procs", "memory.max", "pids.max"] {
+            std::fs::write(dir.join(file), b"").unwrap();
+        }
     }
     let output = Collector::listen(&world.path("out.sock"));
     let broker = broker(world);

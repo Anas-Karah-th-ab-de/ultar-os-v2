@@ -64,6 +64,11 @@ cargo build -q -p ultar-foreign --features test-sign --example apk-variant
 T=${CARGO_TARGET_DIR:-$REPO/target}/debug
 "$T/examples/apk-variant" tamper "$W/apks/app.apk" "$W/apks/tampered.apk" classes.dex
 "$T/examples/apk-variant" resign "$W/apks/app.apk" "$W/apks/other.apk" "Ultar Test B"
+# the permission test app (tools/foreign/android-ultar/testapp) needs an Android SDK to build:
+# ANDROID_SDK=<dir>; without it that stage of the test says SKIPPED
+if [ -n "${ANDROID_SDK:-}" ]; then
+  sh "$HERE/android-ultar/testapp/build.sh" "$ANDROID_SDK" "$W/apks/ask.apk" || fail "permission test app"
+fi
 
 # --- the display: a headless Weston (kiosk shell: an empty desktop is one colour) -----------
 WESTON=$(command -v weston || true)
