@@ -22,6 +22,7 @@ pub mod bt;
 mod cdc_ecm;
 mod hid;
 mod hotplug;
+mod hub;
 mod net_common;
 mod pointer;
 mod rndis;
@@ -147,6 +148,10 @@ struct Hc {
     pending: VecDeque<Event>,
     kbds: Vec<Kbd>,
     keys: VecDeque<char>,
+    /// The hubs behind this controller (their ports are looked at for devices that come and go).
+    hubs: Vec<hub::Hub>,
+    /// The hub looked at last.
+    next_hub: usize,
 }
 
 /// alle betriebenen Controller (Laptops haben oft mehrere: Chipsatz, Thunderbolt, Grafikkarte)
@@ -467,70 +472,6 @@ impl Lage {
     }
 }
 
-/// Hub: Anschlüsse mit Strom versorgen, belegte zurücksetzen und die Geräte dahinter anmelden
-fn hub_ports(hc: &mut Hc, hub: u32, ports: u32, pwr_ms: u64, ss: bool, speed: u32, lage: Lage) {
-    let Some(buf) = alloc_pages(1) else { return };
-    if lage.depth >= 5 {
-        return crate::kprintln!("[xhci] Hub {}: zu tief verschachtelt", lage.name());
-    }
-    for p in 1..=ports {
-        hc.control(hub, 0x23, 3, 8, p as u16, 0, 0); // SET_FEATURE PORT_POWER
-    }
-    crate::arch::sleep_us((pwr_ms.max(20) + 100) * 1000);
-    let status = |hc: &mut Hc, p: u32| -> Option<(u32, u32)> {
-        hc.control(hub, 0xA3, 0, 0, p as u16, 4, buf)?;
-        let v = r32(buf);
-        Some((v & 0xffff, v >> 16))
-    };
-    for p in 1..=ports {
-        let Some((s, _)) = status(hc, p) else {
-            crate::kprintln!("[xhci] Hub {} Anschluss {p}: Status nicht lesbar", lage.name());
-            continue;
-        };
-        if s & 1 == 0 {
-            continue;
-        }
-        hc.control(hub, 0x23, 3, 4, p as u16, 0, 0); // SET_FEATURE PORT_RESET
-        let mut ok = false;
-        for _ in 0..50 {
-            crate::arch::sleep_us(10_000);
-            if let Some((s, c)) = status(hc, p) {
-                if s & (1 << 4) == 0 && (c & (1 << 4) != 0 || s & 2 != 0) {
-                    ok = s & 2 != 0;
-                    break;
-                }
-            }
-        }
-        // gesetzte Änderungsbits quittieren (nur diese – unbekannte Merkmale lehnt ein Hub mit STALL ab):
-        // C_PORT_CONNECTION, C_PORT_ENABLE, C_PORT_RESET, (USB 3) C_BH_PORT_RESET, C_PORT_LINK_STATE, C_PORT_CONFIG_ERROR
-        let c = status(hc, p).map(|x| x.1).unwrap_or(0);
-        for (bit, f) in [(0u32, 16u16), (1, 17), (4, 20), (5, 29), (6, 25), (7, 26)] {
-            if c & (1 << bit) != 0 && (ss || bit < 5) {
-                hc.control(hub, 0x23, 1, f, p as u16, 0, 0);
-            }
-        }
-        let mut kind = lage;
-        kind.route = lage.route | (p.min(15) << (4 * lage.depth));
-        kind.depth = lage.depth + 1;
-        if !ok {
-            crate::kprintln!("[xhci] Port {}: Rücksetzen am Hub fehlgeschlagen", kind.name());
-            continue;
-        }
-        let s = status(hc, p).map(|x| x.0).unwrap_or(0);
-        // Geschwindigkeit: USB-3-Hub → SuperSpeed; USB-2-Hub: Bit 9 Low, Bit 10 High, sonst Full
-        let cs = if ss { 4 } else if s & (1 << 9) != 0 { 2 } else if s & (1 << 10) != 0 { 3 } else { 1 };
-        if cs <= 2 && speed == 3 {
-            kind.tt_slot = hub;
-            kind.tt_port = p;
-        }
-        crate::arch::sleep_us(10_000); // Erholzeit nach dem Rücksetzen (USB 2.0 7.1.7.3)
-        match attach(hc, kind, cs) {
-            Ok(w) => crate::kprintln!("[xhci] Port {}: {w}", kind.name()),
-            Err(e) => crate::kprintln!("[xhci] Port {}: {e}", kind.name()),
-        }
-    }
-}
-
 /// Schnittstellen und Endpunkte aus einem Konfigurations-Deskriptor ziehen.
 fn parse_descs(cd: &[u8], config: u8) -> Vec<Desc> {
     let mut ifs: Vec<Desc> = Vec::new();
@@ -730,7 +671,7 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
     hotplug::register(hc, &lage, slot, speed, &dd, &ifs);
     if let Some((nports, pwr, ss)) = hub {
         crate::kprintln!("[xhci] Port {}: {what}", lage.name());
-        hub_ports(hc, slot, nports, pwr, ss, speed, lage);
+        hub::start(hc, hub::Hub { slot, ports: nports, pwr_ms: pwr, ss, speed, lage, buf: 0 });
         return Ok(format!("Hub {vid:04x}:{pid:04x} fertig"));
     }
     Ok(what)
@@ -997,7 +938,7 @@ impl Driver for Drv {
         }
         crate::kprintln!("[xhci] Controller {:04x}:{:04x}: {} Port(s), {} Slots, Kontext {} Byte", d.vendor, d.device, ports, max_slots, ctx);
         let index = NEXT_HC.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        let mut hc = Hc { index, ports, op, rt, db, ctx, dcbaa, cmd, ev_base: ev, ev_idx: 0, ev_cycle: 1, rings: Vec::new(), pending: VecDeque::new(), kbds: Vec::new(), keys: VecDeque::new() };
+        let mut hc = Hc { index, ports, op, rt, db, ctx, dcbaa, cmd, ev_base: ev, ev_idx: 0, ev_cycle: 1, rings: Vec::new(), pending: VecDeque::new(), kbds: Vec::new(), hubs: Vec::new(), next_hub: 0, keys: VecDeque::new() };
         // Anschlüsse mit Strom versorgen (falls der Controller das verlangt, HCCPARAMS1.PPC)
         if hcc1 & 8 != 0 {
             for p in 1..=ports {

@@ -70,8 +70,8 @@ I219, NVIDIA zählen nicht für die Freigabe.
 
 | # | Was | Stand | Braucht |
 |---|---|---|---|
-| B1 | USB-Tonkarten am Gerät (Headset, Kamera-Mikrofon, zweite Karte): Wiedergabe, Aufnahme, Wechsel der Ausgabe, Lautstärke | gebaut, in QEMU grün | server3 unter Ultar mit neuem Kern |
-| B2 | Lautstärke und Stumm der eingebauten Karte (der Ultar-Kern hatte keinen Regler: die Schnelleinstellung zeigte „kein Gerät“) | gebaut im Tonserver (per Software), Einheitstests | neues Abbild |
+| B1 | USB-Tonkarten am Gerät | **erledigt 02.12. (server3)**: Headset 1038:12e5 spielt (hörbar bestätigt) und nimmt auf (48 kHz), C920 (32 kHz) und 1d6b:a4a7 (16 kHz) nehmen auf, 0 Fehler in je ~2000 Übertragungen; reine Mikrofone heißen `mic-usb<N>` und stehen nicht mehr als Ausgabe zur Wahl; `audio.outputs`/`set_output` über den Bus (`tontest`) | – |
+| B2 | Lautstärke und Stumm der eingebauten Karte und der USB-Karte | **erledigt 02.12. (server3)**: `audio.state present=true`, `set_volume` 30/80 und `set_mute` je Karte über den Bus bestätigt (`tontest`: ALLES OK, 2 Ausgaben). Nicht gemessen: ob die Dämpfung hörbar stimmt | Hörprobe |
 | B3 | Bluetooth-Firmware laden (BE200) | fehlt | Code + Kaltstart am Gerät |
 | B4 | WLAN: Beitritt schlägt in etwa 4 von 48 Versuchen fehl | Ursache unbekannt | Gerät |
 | B5 | Belege: HDMI, zweiter Bildschirm, Hotplug | gebaut, kein Beleg | Gerät + zweiter Bildschirm |
@@ -79,6 +79,7 @@ I219, NVIDIA zählen nicht für die Freigabe.
 | B7 | Unterbrechungen statt Abfragen (NVMe, xHCI, AHCI, HDA) | fehlt | Cloud + QEMU, dann Gerät |
 | B8 | Mikrofon getrennt von der Ausgabe wählen (Kamera-Mikrofon mit Lautsprecher der eingebauten Karte) | fehlt | Cloud |
 | B9 | Xe-Kopie für den Compositor messen; NPU-Inferenz; USB4 mit Dock (Thunderbolt-Modus der Anzeige) | gebaut bzw. fehlt | Gerät, Dock |
+| B10 | Dock am Beelink (VIA-Hubs 2109:0813/2813 + 2× DisplayLink 17e9:436e, per USB, kein Thunderbolt) | **Tastatur: behoben 02.12.** – Hub-Anschlüsse wurden nur einmal beim Erscheinen des Hubs gelesen; ein Gerät, das später kommt (Tastatur 258a:002a an 6.4), wurde nie gesehen. Jetzt fragt der Treiber jeden Hub reihum ab (`gen_xhci/hub.rs`), auch Abziehen. **Bildschirme: offen** – DisplayLink DL-6xxx überträgt das Bild komprimiert über USB mit herstellereigenem Verfahren; ein Treiber fehlt. Netz und Ton des Docks (zusammengesetztes Gerät, Klasse 0xEF) ungeprüft | Entscheidung / eigener Treiber |
 
 ## Was daraus folgt
 

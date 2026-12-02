@@ -1,5 +1,5 @@
-//! Hot-plug of the xHCI driver: devices that appear or leave at a root port after boot, found by
-//! the port's "connect status change" bit (the driver polls, it uses no interrupts), and the
+//! Hot-plug of the xHCI driver: devices that appear or leave at a root port after boot (at the
+//! port of a hub: `hub.rs`), found by the port's "connect status change" bit (the driver polls, it uses no interrupts), and the
 //! registration of every attached device in the kernel's device list (`devices::usb`).
 //!
 //! Leaving: the device slots of the device and of everything behind it (hubs) are disabled and
@@ -57,7 +57,15 @@ pub(super) fn register(hc: &Hc, lage: &Lage, slot: u32, speed: u32, dd: &[u8], i
 
 /// Free the slots of the device at root port `port` and of everything behind it.
 fn detach(hc: &mut Hc, port: u32) {
-    for slot in crate::devices::usb::removed(hc.index, &format!("{port}")) {
+    detach_at(hc, &format!("{port}"));
+}
+
+/// Free the slots of the device at port path `path` (`6.2.1`) and of everything behind it;
+/// returns how many devices left.
+pub(super) fn detach_at(hc: &mut Hc, path: &str) -> usize {
+    let gone = crate::devices::usb::removed(hc.index, path);
+    for &slot in &gone {
+        hc.hubs.retain(|h| h.slot != slot);
         hc.kbds.retain(|k| k.slot != slot);
         super::pointer::remove(hc, slot);
         super::bt::remove(hc, slot);
@@ -70,6 +78,7 @@ fn detach(hc: &mut Hc, port: u32) {
         hc.command(0, (TRB_DISABLE_SLOT << 10) | (slot << 24));
         w64(hc.dcbaa + slot as u64 * 8, 0);
     }
+    gone.len()
 }
 
 /// Look at every root port whose connection changed: attach what came, detach what left.
@@ -94,6 +103,7 @@ pub fn hotplug() {
             crate::arch::sleep_us(100_000);
             attach_port(hc, p);
         }
+        super::hub::poll(hc);
     }
 }
 
