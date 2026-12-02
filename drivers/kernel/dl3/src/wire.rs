@@ -46,9 +46,23 @@ pub fn opening() -> [Vec<u8>; 3] {
     let mut first = Vec::new();
     frame(&mut first, 1, 0, 0, 0, &[]);
     let mut second = Vec::new();
-    frame(&mut second, 2, 0x25, 0, 0, &[5, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    frame(
+        &mut second,
+        2,
+        0x25,
+        0,
+        0,
+        &[5, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    );
     let mut third = Vec::new();
-    frame(&mut third, 2, 4, 0, 0, &[4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    frame(
+        &mut third,
+        2,
+        4,
+        0,
+        0,
+        &[4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    );
     let mut probe = [0u8; 32];
     probe[0] = 0x14;
     probe[2] = 0x90;
@@ -58,7 +72,14 @@ pub fn opening() -> [Vec<u8>; 3] {
 
 /// A key-exchange message: body of `len` bytes with the fixed head (`sub_size`, 0x0010, the
 /// running `step`, marker 0x30, the message id) and `payload` from byte 28 on.
-fn exchange(len: usize, sub_size: u16, sub_len_dw: u16, step: u32, id: u8, payload: &[(usize, &[u8])]) -> Vec<u8> {
+fn exchange(
+    len: usize,
+    sub_size: u16,
+    sub_len_dw: u16,
+    step: u32,
+    id: u8,
+    payload: &[(usize, &[u8])],
+) -> Vec<u8> {
     let mut b = alloc::vec![0u8; len];
     b[0..2].copy_from_slice(&sub_size.to_le_bytes());
     b[2..4].copy_from_slice(&0x0010u16.to_le_bytes());
@@ -91,12 +112,26 @@ pub fn ake_init(step: u32, rtx: &[u8; 8]) -> Vec<u8> {
 
 /// The vendor's transmitter info.
 pub fn transmitter_info(step: u32) -> Vec<u8> {
-    exchange(48, 0x1f, 0x0f, step, id::TRANSMITTER_INFO, &[(28, &[0, 6, 2, 0, 2])])
+    exchange(
+        48,
+        0x1f,
+        0x0f,
+        step,
+        id::TRANSMITTER_INFO,
+        &[(28, &[0, 6, 2, 0, 2])],
+    )
 }
 
 /// `AKE_No_Stored_km`: the master key under the dock's public key.
 pub fn no_stored_km(step: u32, encrypted: &[u8; 128]) -> Vec<u8> {
-    exchange(160, 0x9a, 0x04, step, id::AKE_NO_STORED_KM, &[(28, encrypted)])
+    exchange(
+        160,
+        0x9a,
+        0x04,
+        step,
+        id::AKE_NO_STORED_KM,
+        &[(28, encrypted)],
+    )
 }
 
 /// `LC_Init`: our random `rn`.
@@ -106,7 +141,14 @@ pub fn lc_init(step: u32, rn: &[u8; 8]) -> Vec<u8> {
 
 /// `SKE_Send_Eks`: the masked session key and the random counter start.
 pub fn send_eks(step: u32, masked_ks: &[u8; 16], riv: &[u8; 8]) -> Vec<u8> {
-    exchange(64, 0x32, 0x0c, step, id::SKE_SEND_EKS, &[(28, masked_ks), (44, riv)])
+    exchange(
+        64,
+        0x32,
+        0x0c,
+        step,
+        id::SKE_SEND_EKS,
+        &[(28, masked_ks), (44, riv)],
+    )
 }
 
 /// `RepeaterAuth_Send_Ack`: the second half of V.
@@ -116,7 +158,14 @@ pub fn repeater_ack(step: u32, v: &[u8; 16]) -> Vec<u8> {
 
 /// `RepeaterAuth_Stream_Manage` for two streams (types 4 and 5).
 pub fn stream_manage(step: u32) -> Vec<u8> {
-    exchange(48, 0x2d, 0x01, step, id::STREAM_MANAGE, &[(32, &[2, 0, 0, 0]), (36, &[4, 0, 0, 0]), (43, &[5])])
+    exchange(
+        48,
+        0x2d,
+        0x01,
+        step,
+        id::STREAM_MANAGE,
+        &[(32, &[2, 0, 0, 0]), (36, &[4, 0, 0, 0]), (43, &[5])],
+    )
 }
 
 /// A frame from the dock as far as its header says: `sub`, and the two words and the counter
@@ -134,8 +183,16 @@ pub fn head(f: &[u8]) -> Option<Head> {
     if f.len() < 16 {
         return None;
     }
-    let word = |at: usize| f.get(at..at + 2).map_or(0, |b| u16::from_le_bytes([b[0], b[1]]));
-    Some(Head { sub: word(8), inner_id: word(16), inner_sub: word(18), inner_step: word(20) })
+    let word = |at: usize| {
+        f.get(at..at + 2)
+            .map_or(0, |b| u16::from_le_bytes([b[0], b[1]]))
+    };
+    Some(Head {
+        sub: word(8),
+        inner_id: word(16),
+        inner_sub: word(18),
+        inner_step: word(20),
+    })
 }
 
 /// Message id and payload of a key-exchange frame from the dock (`None`: another kind of frame,
@@ -157,7 +214,10 @@ mod tests {
         let [a, b, c] = opening();
         assert_eq!(a, [0, 0, 12, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!((b.len(), b[2], b[4], b[8]), (32, 28, 2, 0x25));
-        assert_eq!((c.len(), c[32 + 4], c[32 + 10], c[48], c[50]), (80, 4, 0x0a, 0x14, 0x90));
+        assert_eq!(
+            (c.len(), c[32 + 4], c[32 + 10], c[48], c[50]),
+            (80, 4, 0x0a, 0x14, 0x90)
+        );
     }
 
     #[test]
@@ -166,11 +226,17 @@ mod tests {
         assert_eq!(m.len(), 64);
         assert_eq!((m[4], m[8], m[10]), (4, 4, 0x0c));
         let body = &m[16..];
-        assert_eq!((body[0], body[2], body[4], body[22], body[27]), (0x22, 0x10, 2, 0x30, id::AKE_INIT));
+        assert_eq!(
+            (body[0], body[2], body[4], body[22], body[27]),
+            (0x22, 0x10, 2, 0x30, id::AKE_INIT)
+        );
         assert_eq!(&body[28..36], &[9; 8]);
         assert_eq!(no_stored_km(4, &[7; 128]).len(), 176);
         let e = send_eks(6, &[1; 16], &[2; 8]);
-        assert_eq!((&e[16 + 28..16 + 44], &e[16 + 44..16 + 52]), (&[1u8; 16][..], &[2u8; 8][..]));
+        assert_eq!(
+            (&e[16 + 28..16 + 44], &e[16 + 44..16 + 52]),
+            (&[1u8; 16][..], &[2u8; 8][..])
+        );
         let s = stream_manage(8);
         assert_eq!((s[16 + 32], s[16 + 36], s[16 + 43]), (2, 4, 5));
         assert_eq!(session_ack(1)[16..24], [0x14, 0, 0x76, 0, 1, 0, 0, 0]);
@@ -187,13 +253,24 @@ mod tests {
         ack[16] = 0x14;
         ack[18] = 0x90;
         ack[36] = 1;
-        assert_eq!(head(&ack), Some(Head { sub: 0x25, inner_id: 0x14, inner_sub: 0x90, inner_step: 0 }));
+        assert_eq!(
+            head(&ack),
+            Some(Head {
+                sub: 0x25,
+                inner_id: 0x14,
+                inner_sub: 0x90,
+                inner_step: 0
+            })
+        );
         assert_eq!(exchange_reply(&ack), None, "a status echo");
         let mut cert = [0u8; 60];
         cert[8] = 0x25;
         cert[25] = id::AKE_SEND_CERT;
         cert[26] = 1;
-        assert_eq!(exchange_reply(&cert).map(|(i, p)| (i, p[0], p.len())), Some((3, 1, 34)));
+        assert_eq!(
+            exchange_reply(&cert).map(|(i, p)| (i, p[0], p.len())),
+            Some((3, 1, 34))
+        );
         cert[8] = 0x24;
         assert_eq!(exchange_reply(&cert), None);
         assert_eq!(head(&[0; 8]), None);

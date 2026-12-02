@@ -13,12 +13,17 @@ pub const STRIP_W: usize = 64;
 pub const STRIP_H: usize = 16;
 
 fn geometry() -> haar::Geometry {
-    haar::Geometry::new(8, true, false, 0, 0x08, 3).with_coding(video_arm::CodeTables::Narrow).with_steady_sub_bit(0)
+    haar::Geometry::new(8, true, false, 0, 0x08, 3)
+        .with_coding(video_arm::CodeTables::Narrow)
+        .with_steady_sub_bit(0)
 }
 
 /// Width and height padded to whole strips.
 pub fn padded(width: usize, height: usize) -> (usize, usize) {
-    (width.div_ceil(STRIP_W) * STRIP_W, height.div_ceil(STRIP_H) * STRIP_H)
+    (
+        width.div_ceil(STRIP_W) * STRIP_W,
+        height.div_ceil(STRIP_H) * STRIP_H,
+    )
 }
 
 fn joined(parts: crate::vino::kernel::KVec<crate::vino::kernel::KVec<u8>>) -> Vec<u8> {
@@ -31,11 +36,18 @@ fn joined(parts: crate::vino::kernel::KVec<crate::vino::kernel::KVec<u8>>) -> Ve
 
 /// The records of an all-black frame of the padded size (the first frame after a mode set).
 pub fn black_frame(width: usize, height: usize, connector: u8) -> Option<Vec<u8>> {
-    haar::black_frame_ep08(geometry(), width, height, connector).ok().map(joined)
+    haar::black_frame_ep08(geometry(), width, height, connector)
+        .ok()
+        .map(joined)
 }
 
 /// The records of a frame of the padded size; `pixel(x, y)` gives red, green, blue (8 bit each).
-pub fn frame(width: usize, height: usize, connector: u8, mut pixel: impl FnMut(usize, usize) -> (u8, u8, u8)) -> Option<Vec<u8>> {
+pub fn frame(
+    width: usize,
+    height: usize,
+    connector: u8,
+    mut pixel: impl FnMut(usize, usize) -> (u8, u8, u8),
+) -> Option<Vec<u8>> {
     haar::colour_frame_ep08(geometry(), width, height, connector, |x, y| {
         let (r, g, b) = pixel(x, y);
         (u16::from(r), u16::from(g), u16::from(b))
@@ -62,7 +74,9 @@ pub fn mode_header(width: usize, height: usize) -> [u8; 26] {
 /// The decoder configuration (code and quantiser tables) for a picture; it is sealed with the
 /// connector's picture key on its stream id.
 pub fn decoder_config(header: &[u8; 26]) -> Option<Vec<u8>> {
-    crate::vino::build_config(video_arm::CodeTables::Narrow, header, &[], false).ok().map(|v| v.0)
+    crate::vino::build_config(video_arm::CodeTables::Narrow, header, &[], false)
+        .ok()
+        .map(|v| v.0)
 }
 
 /// The stream report that restates the mode (sealed like the configuration, once after the
@@ -131,15 +145,29 @@ pub fn set_mode(connector: u8, t: &Timing, token: &[u8; 6]) -> [u8; 80] {
     b[2] = 0x22;
     b[22] = connector;
     b[23] = 2; // 24 bits per pixel, packed
-    // the pixel clock in 10 kHz: the firmware of this family reads it here (its log names the
-    // word `wPixelClock` between the buffer format and the width; seen as 0 on firmware 10.3.56
-    // while only the later 32-bit field was filled)
+               // the pixel clock in 10 kHz: the firmware of this family reads it here (its log names the
+               // word `wPixelClock` between the buffer format and the width; seen as 0 on firmware 10.3.56
+               // while only the later 32-bit field was filled)
     b[24..26].copy_from_slice(&((t.clock_khz / 10).min(0xffff) as u16).to_le_bytes());
-    let flags = 0x0400 | if t.negative.0 { 0x0100 } else { 0 } | if t.negative.1 { 0x0200 } else { 0 };
+    let flags =
+        0x0400 | if t.negative.0 { 0x0100 } else { 0 } | if t.negative.1 { 0x0200 } else { 0 };
     // the picture in the dock's memory: width rounded up to 128 plus 128, as many rows as fit
     let stride = ((u32::from(t.hactive).div_ceil(128) + 1) * 128) as u16;
     let rows = (MEMORY / (u32::from(stride) * 3)).min(0xffff) as u16;
-    let words = [t.hactive, t.hblank, t.hsync_front, t.hsync_width, t.vactive, t.vblank, t.vsync_front, t.vsync_width, flags, t.refresh_hz, stride, rows];
+    let words = [
+        t.hactive,
+        t.hblank,
+        t.hsync_front,
+        t.hsync_width,
+        t.vactive,
+        t.vblank,
+        t.vsync_front,
+        t.vsync_width,
+        flags,
+        t.refresh_hz,
+        stride,
+        rows,
+    ];
     for (i, w) in words.iter().enumerate() {
         b[26 + 2 * i..28 + 2 * i].copy_from_slice(&w.to_le_bytes());
     }
@@ -165,11 +193,23 @@ mod tests {
     fn the_full_hd_mode_set_has_the_words_measured_on_the_vendor_driver() {
         let m = set_mode(1, &Timing::FULL_HD, &[9; 6]);
         let word = |at: usize| u16::from_le_bytes([m[at], m[at + 1]]);
-        assert_eq!((m[0], m[2], m[22], m[23], word(24)), (0x48, 0x22, 1, 2, 14850));
-        assert_eq!((word(26), word(28), word(30), word(32)), (1920, 280, 88, 44));
+        assert_eq!(
+            (m[0], m[2], m[22], m[23], word(24)),
+            (0x48, 0x22, 1, 2, 14850)
+        );
+        assert_eq!(
+            (word(26), word(28), word(30), word(32)),
+            (1920, 280, 88, 44)
+        );
         assert_eq!((word(34), word(36), word(38), word(40)), (1080, 45, 4, 5));
-        assert_eq!((word(42), word(44), word(46), word(48)), (0x0400, 60, 2048, 8192));
-        assert_eq!((word(58), word(60), word(66), word(68), word(70)), (0x80, 0xff, 0x2810, 0x0200, 14850));
+        assert_eq!(
+            (word(42), word(44), word(46), word(48)),
+            (0x0400, 60, 2048, 8192)
+        );
+        assert_eq!(
+            (word(58), word(60), word(66), word(68), word(70)),
+            (0x80, 0xff, 0x2810, 0x0200, 14850)
+        );
         assert_eq!(&m[74..], &[9; 6]);
     }
 
@@ -185,8 +225,17 @@ mod tests {
         }
         assert_eq!(at, black.len());
         assert!(records > 10);
-        assert!(black_frame(1920, 1080, 0).is_none(), "not a multiple of the strip height");
-        let bars = frame(128, 32, 1, |x, _| if x < 64 { (255, 0, 0) } else { (0, 0, 255) }).expect("a frame");
+        assert!(
+            black_frame(1920, 1080, 0).is_none(),
+            "not a multiple of the strip height"
+        );
+        let bars = frame(
+            128,
+            32,
+            1,
+            |x, _| if x < 64 { (255, 0, 0) } else { (0, 0, 255) },
+        )
+        .expect("a frame");
         assert!(bars.len() > 64);
     }
 
@@ -194,7 +243,10 @@ mod tests {
     fn single_strips_make_the_same_frame_as_the_whole_picture() {
         let pixel = |x: usize, y: usize| ((x * 3) as u8, (y * 5) as u8, (x + y) as u8);
         let whole = frame(128, 32, 0, pixel).expect("a frame");
-        let strips: Vec<Vec<u8>> = [(0, 0), (64, 0), (0, 16), (64, 16)].iter().map(|&(x, y)| strip(x, y, pixel).expect("a strip")).collect();
+        let strips: Vec<Vec<u8>> = [(0, 0), (64, 0), (0, 16), (64, 16)]
+            .iter()
+            .map(|&(x, y)| strip(x, y, pixel).expect("a strip"))
+            .collect();
         let refs: Vec<&[u8]> = strips.iter().map(|s| &s[..]).collect();
         assert_eq!(records(&refs, 0).expect("records"), whole);
         let part = records(&refs[1..2], 1).expect("records");
@@ -204,7 +256,10 @@ mod tests {
     #[test]
     fn the_records_around_a_frame() {
         let r = ring(1);
-        assert_eq!((r[4], r[8], r[10], r[16], r[18], r[27]), (4, 1, 8, 10, 4, 2));
+        assert_eq!(
+            (r[4], r[8], r[10], r[16], r[18], r[27]),
+            (4, 1, 8, 10, 4, 2)
+        );
         let c = frame_close(0, 4);
         assert_eq!((c[10], c[18], c[19], c[25], c[29]), (0x0a, 5, 1, 5, 2));
         let h = mode_header(1920, 1088);
@@ -219,13 +274,19 @@ mod tests {
 
 /// One encoded strip: the 64×16 pixels at (`x`, `y`) (multiples of the strip size); `pixel` is
 /// asked with picture coordinates.
-pub fn strip(x: usize, y: usize, mut pixel: impl FnMut(usize, usize) -> (u8, u8, u8)) -> Option<Vec<u8>> {
+pub fn strip(
+    x: usize,
+    y: usize,
+    mut pixel: impl FnMut(usize, usize) -> (u8, u8, u8),
+) -> Option<Vec<u8>> {
     let mut px = |px: usize, py: usize| {
         let (r, g, b) = pixel(px, py);
         (u16::from(r), u16::from(g), u16::from(b))
     };
     let blocks = haar::colour_strip_blocks(geometry(), x, y, &mut px).ok()?;
-    haar::colour_strip(geometry(), &blocks, x as u16, y as u16).ok().map(|v| v.0)
+    haar::colour_strip(geometry(), &blocks, x as u16, y as u16)
+        .ok()
+        .map(|v| v.0)
 }
 
 /// The records of a frame that carries only `strips` (encoded by [`strip`], in raster order:
@@ -233,5 +294,7 @@ pub fn strip(x: usize, y: usize, mut pixel: impl FnMut(usize, usize) -> (u8, u8,
 pub fn records(strips: &[&[u8]], connector: u8) -> Option<Vec<u8>> {
     use crate::vino::kernel::KVec;
     let list = KVec(strips.iter().map(|s| KVec(s.to_vec())).collect());
-    haar::frame_records(geometry(), &list, connector).ok().map(joined)
+    haar::frame_records(geometry(), &list, connector)
+        .ok()
+        .map(joined)
 }

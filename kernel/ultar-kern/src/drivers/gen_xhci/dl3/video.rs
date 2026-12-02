@@ -170,6 +170,46 @@ pub(super) fn present(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector:
     Ok(())
 }
 
+/// Run the table that brings both connectors up (`black`: each connector's first frame).
+fn both_up(hc: &mut Hc, link: &mut Link, ch: &mut Channel, both: &mut [&mut Stream; 2], screens: [bool; 2], mode: &Timing, header: &[u8; 26], black: &[Vec<u8>; 2]) -> Result<(), String> {
+    for (i, step) in BOTH_UP.into_iter().enumerate() {
+        let done: Result<(), String> = (|| {
+            match step {
+                Step::SetMode(c) => {
+                    ch.send(hc, link, &mut ella::set_mode(c, mode, &token()))?;
+                    both[usize::from(c)].frame = 0;
+                    both[usize::from(c)].report_due = true;
+                }
+                Step::Marker(c, sub, state) => marker(hc, link, ch, c, sub, state)?,
+                Step::Poll => status(hc, link, ch)?,
+                Step::Ring(c) => link.send(hc, &ella::ring(c))?,
+                Step::Config(c) => {
+                    let config = ella::decoder_config(header).ok_or("no decoder configuration")?;
+                    let sealed = both[usize::from(c)].sealed(c, 0, &config);
+                    link.send(hc, &sealed)?;
+                }
+                // The second connector without a screen gets its mode and markers but no frames:
+                // seen on the chip with the DisplayPort output, whose pipe stops taking anything
+                // after the first frame for its empty second connector.
+                Step::Carrier(1) | Step::Frames(1, _) if !screens[1] => {}
+                Step::Carrier(c) => {
+                    present(hc, link, ch, c, both[usize::from(c)], header, &black[usize::from(c)])?;
+                    crate::arch::sleep_us(16_000);
+                }
+                Step::Frames(c, n) => {
+                    for _ in 0..n {
+                        present(hc, link, ch, c, both[usize::from(c)], header, &black[usize::from(c)])?;
+                        crate::arch::sleep_us(16_000);
+                    }
+                }
+            }
+            Ok(())
+        })();
+        done.map_err(|e| format!("step {i}: {e}"))?;
+    }
+    Ok(())
+}
+
 /// Bring both connectors up at 1920×1080, 60 Hz, and show the test picture where a screen is.
 pub(super) fn light(hc: &mut Hc, link: &mut Link, ch: &mut Channel, streams: &mut [Option<Stream>; 2], screens: [bool; 2]) -> Result<String, String> {
     let mode = Timing::FULL_HD;
@@ -185,44 +225,7 @@ pub(super) fn light(hc: &mut Hc, link: &mut Link, ch: &mut Channel, streams: &mu
     let patient = ch.wait;
     ch.wait = 2;
     ch.verbose = true;
-    let result = (|| -> Result<(), String> {
-        for (i, step) in BOTH_UP.into_iter().enumerate() {
-            let done: Result<(), String> = (|| {
-            match step {
-                Step::SetMode(c) => {
-                    ch.send(hc, link, &mut ella::set_mode(c, &mode, &token()))?;
-                    both[usize::from(c)].frame = 0;
-                    both[usize::from(c)].report_due = true;
-                }
-                Step::Marker(c, sub, state) => marker(hc, link, ch, c, sub, state)?,
-                Step::Poll => status(hc, link, ch)?,
-                Step::Ring(c) => link.send(hc, &ella::ring(c))?,
-                Step::Config(c) => {
-                    let config = ella::decoder_config(&header).ok_or("no decoder configuration")?;
-                    let sealed = both[usize::from(c)].sealed(c, 0, &config);
-                    link.send(hc, &sealed)?;
-                }
-                // The second connector without a screen gets its mode and markers but no frames:
-                // seen on the chip with the DisplayPort output, whose pipe stops taking anything
-                // after the first frame for its empty second connector.
-                Step::Carrier(1) | Step::Frames(1, _) if !screens[1] => {}
-                Step::Carrier(c) => {
-                    present(hc, link, ch, c, both[usize::from(c)], &header, &black[usize::from(c)])?;
-                    crate::arch::sleep_us(16_000);
-                }
-                Step::Frames(c, n) => {
-                    for _ in 0..n {
-                        present(hc, link, ch, c, both[usize::from(c)], &header, &black[usize::from(c)])?;
-                        crate::arch::sleep_us(16_000);
-                    }
-                }
-            }
-            Ok(())
-            })();
-            done.map_err(|e| format!("step {i}: {e}"))?;
-        }
-        Ok(())
-    })();
+    let result = both_up(hc, link, ch, &mut both, screens, &mode, &header, &black);
     ch.wait = patient;
     ch.drain(hc, link, 200);
     ch.verbose = false;

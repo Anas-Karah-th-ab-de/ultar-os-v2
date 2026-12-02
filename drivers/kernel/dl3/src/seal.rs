@@ -74,7 +74,14 @@ pub fn seal(key: &[u8; 16], riv: &[u8; 8], seq: u32, content: &[u8]) -> Vec<u8> 
 
 /// Seal `content` of a connector's picture stream: like [`seal`], on the stream's own `sub`
 /// with the given `aux`, under the connector's key and start value.
-pub fn seal_stream(key: &[u8; 16], riv: &[u8; 8], sub: u16, aux: u16, seq: u32, content: &[u8]) -> Vec<u8> {
+pub fn seal_stream(
+    key: &[u8; 16],
+    riv: &[u8; 8],
+    sub: u16,
+    aux: u16,
+    seq: u32,
+    content: &[u8],
+) -> Vec<u8> {
     let body = content.len() + 16;
     let mut out = Vec::with_capacity(16 + body);
     crate::wire::frame(&mut out, 4, sub, aux, seq, content);
@@ -174,29 +181,49 @@ mod tests {
         assert_eq!((f[2], f[4], f[8], f[10], f[12]), (60, 4, 0x24, 0x0a, 0));
         assert_ne!(&f[16..48], &m[..], "encrypted");
         let again = seal(&KEY, &RIV, 2, &m);
-        assert_ne!(&f[16..48], &again[16..48], "another block number, another keystream");
+        assert_ne!(
+            &f[16..48],
+            &again[16..48],
+            "another block number, another keystream"
+        );
     }
 
     #[test]
     fn frames_from_the_dock_open_under_its_start_values_only() {
         let m = message(0x16, 0x2a, 3, &[1, 1], &[0x55; 10]);
         for second in [false, true] {
-            assert_eq!(open(&KEY, &RIV, &from_dock(&m, 6, second)).as_deref(), Some(&m[..]));
+            assert_eq!(
+                open(&KEY, &RIV, &from_dock(&m, 6, second)).as_deref(),
+                Some(&m[..])
+            );
         }
         let mut bad = from_dock(&m, 6, false);
         bad[20] ^= 1;
         assert_eq!(open(&KEY, &RIV, &bad), None, "a changed byte");
-        assert_eq!(open(&[8; 16], &RIV, &from_dock(&m, 6, false)), None, "another key");
+        assert_eq!(
+            open(&[8; 16], &RIV, &from_dock(&m, 6, false)),
+            None,
+            "another key"
+        );
         let mut clear = alloc::vec![0u8; 40];
         clear[8] = 0x25;
         clear[16] = 0x14;
-        assert_eq!(open(&KEY, &RIV, &clear).map(|p| (p.len(), p[0])), Some((24, 0x14)));
+        assert_eq!(
+            open(&KEY, &RIV, &clear).map(|p| (p.len(), p[0])),
+            Some((24, 0x14))
+        );
     }
 
     #[test]
     fn the_arm_frames_are_the_ones_the_dock_wants() {
-        assert_eq!(&ARM[..20], &[0, 0, 0x1c, 0, 2, 0, 0, 0, 0x24, 0, 0, 0, 0, 0, 0, 0, 4, 0, 6, 0]);
-        assert_eq!(&ARM[32..52], &[0, 0, 0x1c, 0, 2, 0, 0, 0, 0x45, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0x0e, 0]);
+        assert_eq!(
+            &ARM[..20],
+            &[0, 0, 0x1c, 0, 2, 0, 0, 0, 0x24, 0, 0, 0, 0, 0, 0, 0, 4, 0, 6, 0]
+        );
+        assert_eq!(
+            &ARM[32..52],
+            &[0, 0, 0x1c, 0, 2, 0, 0, 0, 0x45, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0x0e, 0]
+        );
         assert_eq!(blocks(32), 2);
         assert_eq!(blocks(160), 10);
         assert_eq!(blocks(33), 3);

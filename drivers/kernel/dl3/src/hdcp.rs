@@ -52,7 +52,13 @@ pub fn v(kd: &[u8; 32], list: &[u8]) -> [u8; 32] {
 }
 
 /// The session key as it travels: `ks XOR (dkey_2 with its low 8 bytes XOR rrx)`.
-pub fn masked_ks(km: &[u8; 16], rtx: &[u8; 8], rrx: &[u8; 8], rn: &[u8; 8], ks: &[u8; 16]) -> [u8; 16] {
+pub fn masked_ks(
+    km: &[u8; 16],
+    rtx: &[u8; 8],
+    rrx: &[u8; 8],
+    rn: &[u8; 8],
+    ks: &[u8; 16],
+) -> [u8; 16] {
     let mut mask = dkey(km, rn, rtx, rrx, 2);
     for i in 0..8 {
         mask[8 + i] ^= rrx[i];
@@ -61,7 +67,9 @@ pub fn masked_ks(km: &[u8; 16], rtx: &[u8; 8], rrx: &[u8; 8], rn: &[u8; 8], ks: 
 }
 
 /// What the vendor XORs onto the session key to get the key of the sealed control channel.
-const CONTROL_WHITEN: [u8; 16] = [0x26, 0xab, 0xee, 0x38, 0x93, 0xd0, 0xc4, 0x32, 0x61, 0x43, 0xa4, 0xbf, 0x5b, 0x45, 0xd6, 0xec];
+const CONTROL_WHITEN: [u8; 16] = [
+    0x26, 0xab, 0xee, 0x38, 0x93, 0xd0, 0xc4, 0x32, 0x61, 0x43, 0xa4, 0xbf, 0x5b, 0x45, 0xd6, 0xec,
+];
 
 /// The key of the sealed control channel (cipher and tag) for session key `ks`.
 pub fn control_key(ks: &[u8; 16]) -> [u8; 16] {
@@ -86,9 +94,21 @@ mod tests {
     #[test]
     fn derivations_match_the_known_answers() {
         let kd = kd(&KM, &RTX, &RRX);
-        assert_eq!(hex(&kd), "cec31e24c7f0eda7a15eda91a0f849627c6830bdf48e9aef88e1812169a06a81");
-        assert_eq!(hex(&h(&kd, &RTX, true)), "33fba6133ff053b0c47eb25a5c1b4d921256d21636e8138e0a9dbdfe60ff75f1");
-        assert_eq!(hex(&l(&kd, &RRX, &RN)), "89b7841305e2fe680cf1063720e78f3514ca6838ab5d967a5526f546d0e4d01f");
-        assert_eq!(hex(&masked_ks(&KM, &RTX, &RRX, &RN, &[0x55; 16])), "01d44bea8031c298dc042e640a87a1ba");
+        assert_eq!(
+            hex(&kd),
+            "cec31e24c7f0eda7a15eda91a0f849627c6830bdf48e9aef88e1812169a06a81"
+        );
+        assert_eq!(
+            hex(&h(&kd, &RTX, true)),
+            "33fba6133ff053b0c47eb25a5c1b4d921256d21636e8138e0a9dbdfe60ff75f1"
+        );
+        assert_eq!(
+            hex(&l(&kd, &RRX, &RN)),
+            "89b7841305e2fe680cf1063720e78f3514ca6838ab5d967a5526f546d0e4d01f"
+        );
+        assert_eq!(
+            hex(&masked_ks(&KM, &RTX, &RRX, &RN, &[0x55; 16])),
+            "01d44bea8031c298dc042e640a87a1ba"
+        );
     }
 }

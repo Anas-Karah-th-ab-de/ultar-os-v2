@@ -40,7 +40,9 @@ fn at_least(a: &Num, b: &Num) -> bool {
 fn sub(a: &mut Num, b: &Num) {
     let mut borrow = 0u64;
     for i in 0..N {
-        let d = u64::from(a[i]).wrapping_sub(u64::from(b[i])).wrapping_sub(borrow);
+        let d = u64::from(a[i])
+            .wrapping_sub(u64::from(b[i]))
+            .wrapping_sub(borrow);
         a[i] = d as u32;
         borrow = (d >> 63) & 1;
     }
@@ -113,7 +115,12 @@ fn mask(out: &mut [u8], seed: &[u8]) {
 }
 
 /// Encrypt `message` (at most 62 bytes) with the random `seed` under the key.
-pub fn oaep(message: &[u8], seed: &[u8; 32], modulus: &[u8; K], exponent: &[u8]) -> Option<[u8; K]> {
+pub fn oaep(
+    message: &[u8],
+    seed: &[u8; 32],
+    modulus: &[u8; K],
+    exponent: &[u8],
+) -> Option<[u8; K]> {
     const DB: usize = K - 32 - 1;
     if message.len() > DB - 32 - 1 {
         return None;

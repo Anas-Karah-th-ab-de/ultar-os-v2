@@ -2853,3 +2853,17 @@ rule = "brand"
 path = "system/services/ultar-sshd/src/main.rs"
 count = 2
 
+[[entry]]
+rule = "size"
+path = "drivers/kernel/dl3/src/vino/video.rs"
+count = 1
+
+[[entry]]
+rule = "size"
+path = "drivers/kernel/dl3/src/vino/video/haar/records.rs"
+count = 4
+
+[[entry]]
+rule = "size"
+path = "drivers/kernel/dl3/src/vino/video/haar/transform.rs"
+count = 1
