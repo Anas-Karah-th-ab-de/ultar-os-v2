@@ -540,8 +540,12 @@ Checked: unit tests (`ultar-audiod`: allowed / not allowed / taken back while re
 records three seconds of 16 kHz mono through the area's device in three seconds – about one second
 of silence while the stand-in sound server refuses, then exactly what it sent; nothing is asked for
 before a program records). **Not checked:** a real microphone behind the real
-`ultar-audiod`, a real app (WhatsApp voice message), the Ultar kernel (`timerfd` there), the build of
-the device inside a freshly made area. **Missing:** echo cancelling for such apps (they get the plain microphone), the call class
+`ultar-audiod`, a real app (WhatsApp voice message), the Ultar kernel (`timerfd` there).
+Inside a freshly built area (Ubuntu 26.04, .12): the device is built there, the build tools are gone again,
+`AREA=<tree> sound-alsa-check.sh` gives `SOUND-ALSA: OK` and `SOUND-ALSA-MIC: OK` with the area's own
+`asound.conf` and ALSA library. For the Ultar kernel there is the check `area-sound` of `foreigntest`
+(`tools/kern-test/foreign-e2e.sh` with `SOUND_BIN=` and an area with `alsa-utils`): passes under Linux;
+**its run on the Ultar kernel was started on .12 and its result has not been read yet.** **Missing:** echo cancelling for such apps (they get the plain microphone), the call class
 (a WhatsApp call does not duck media).
 
 **What ATL cannot do (yet).** ATL implements a part of the Android API on GTK: many apps stop at an
