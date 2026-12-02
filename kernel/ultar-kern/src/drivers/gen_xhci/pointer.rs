@@ -11,6 +11,10 @@ use spin::Mutex;
 
 /// Largest report read at once.
 const REPORT: u32 = 64;
+/// Reports asked for ahead. The driver takes completed transfers only when the kernel looks; with
+/// a single request outstanding a press and its release that fall between two looks reach the
+/// host as one report without a change – the click is lost (seen on the Beelink: 5 of 10).
+const AHEAD: u64 = 16;
 
 /// An attached pointing device.
 struct Pointer {
@@ -57,11 +61,13 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc) -> 
     hc.control(slot, 0x21, 0x0A, 0, d.iface as u16, 0, 0); // SET_IDLE
     let abs = layout.x.abs;
     PTRS.lock().push(Pointer { hc: hc.index, slot, dci, buf, layout });
-    request(hc, slot, dci, buf);
+    for i in 0..AHEAD {
+        request(hc, slot, dci, buf + i * u64::from(REPORT));
+    }
     Ok(Some(String::from(if abs { "tablet" } else { "mouse" })))
 }
 
-/// Ask for the next report.
+/// Ask for a report into the REPORT bytes at `buf`.
 fn request(hc: &mut Hc, slot: u32, dci: u32, buf: u64) {
     let ring = hc.ring(slot, dci);
     ring.push(buf, REPORT, (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
@@ -81,15 +87,18 @@ pub(super) static REPORTS: [core::sync::atomic::AtomicU32; 2] = [const { core::s
 
 /// A transfer of endpoint `(slot, dci)` completed (`code`, `left` bytes not transferred): if it is a
 /// pointer's report, hand it to its input node, ask for the next one and return true.
-pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), code: u32, left: u32) -> bool {
+pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, left: u32) -> bool {
     let buf = {
         let list = PTRS.lock();
         let Some(p) = list.iter().find(|p| p.hc == hc.index && p.slot == slot && p.dci == dci) else { return false };
         REPORTS[usize::from(!matches!(code, 1 | 13))].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        // the completed request names its part of the page in its first word
+        let named = if trb != 0 { u64::from(super::r32(trb)) | u64::from(super::r32(trb + 4)) << 32 } else { 0 };
+        let at = if (p.buf..p.buf + AHEAD * u64::from(REPORT)).contains(&named) && (named - p.buf) % u64::from(REPORT) == 0 { named } else { p.buf };
         if matches!(code, 1 | 13) {
             let n = REPORT.saturating_sub(left) as usize;
-            // SAFETY: `buf` is this pointer's page; the controller wrote `n` <= REPORT bytes into it.
-            let data = unsafe { core::slice::from_raw_parts(p.buf as *const u8, n) };
+            // SAFETY: `at` is a REPORT-sized part of this pointer's page; the controller wrote `n` <= REPORT bytes into it.
+            let data = unsafe { core::slice::from_raw_parts(at as *const u8, n) };
             let l = &p.layout;
             let body = if l.id != 0 { data.split_first().filter(|(id, _)| **id == l.id).map(|x| x.1) } else { Some(data) };
             if let Some(body) = body {
@@ -98,7 +107,7 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), code: u32, left: u32)
                 crate::input::usb_pointer(hc.index, slot, buttons, l.x.read(body), l.y.read(body), wheel);
             }
         }
-        p.buf
+        at
     };
     request(hc, slot, dci, buf);
     true

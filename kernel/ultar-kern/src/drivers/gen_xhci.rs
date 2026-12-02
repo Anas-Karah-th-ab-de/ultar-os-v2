@@ -191,7 +191,7 @@ impl Hc {
                     self.kbd_report(k, e.code());
                     continue;
                 }
-                if pointer::report(self, (e.slot(), e.ep()), e.code(), e.status & 0xff_ffff) {
+                if pointer::report(self, (e.slot(), e.ep()), e.param, e.code(), e.status & 0xff_ffff) {
                     continue;
                 }
                 if bt::report(self, (e.slot(), e.ep()), e.param, e.code(), e.status & 0xff_ffff) {
