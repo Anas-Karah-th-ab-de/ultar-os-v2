@@ -68,12 +68,16 @@ pub(super) fn ranges(hc: &Hc, slot: u32) -> Option<Option<[i32; 4]>> {
     Some(l.x.abs.then_some([l.x.min, l.x.max, l.y.min, l.y.max]))
 }
 
+/// Pointer reports taken and transfers that ended in an error, since the last look (for the log).
+pub(super) static REPORTS: [core::sync::atomic::AtomicU32; 2] = [const { core::sync::atomic::AtomicU32::new(0) }; 2];
+
 /// A transfer of endpoint `(slot, dci)` completed (`code`, `left` bytes not transferred): if it is a
 /// pointer's report, hand it to its input node, ask for the next one and return true.
 pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), code: u32, left: u32) -> bool {
     let buf = {
         let list = PTRS.lock();
         let Some(p) = list.iter().find(|p| p.hc == hc.index && p.slot == slot && p.dci == dci) else { return false };
+        REPORTS[usize::from(!matches!(code, 1 | 13))].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         if matches!(code, 1 | 13) {
             let n = REPORT.saturating_sub(left) as usize;
             // SAFETY: `buf` is this pointer's page; the controller wrote `n` <= REPORT bytes into it.

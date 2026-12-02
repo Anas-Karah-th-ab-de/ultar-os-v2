@@ -170,7 +170,8 @@ pub fn tick() {
     if now > SAID.load(core::sync::atomic::Ordering::Relaxed) + 10_000 {
         SAID.store(now, core::sync::atomic::Ordering::Relaxed);
         let n = |i: usize| WHY[i].swap(0, core::sync::atomic::Ordering::Relaxed);
-        crate::kprintln!("[dl3] mirror in 10 s: docks busy {}, no screen {}, no picture memory {}, controller busy {}, frames {}", n(0), n(1), n(2), n(3), n(4));
+        let p = |i: usize| super::super::pointer::REPORTS[i].swap(0, core::sync::atomic::Ordering::Relaxed);
+        crate::kprintln!("[dl3] mirror in 10 s: docks busy {}, no screen {}, no picture memory {}, controller busy {}, frames {}; pointer reports {} (errors {})", n(0), n(1), n(2), n(3), n(4), p(0), p(1));
     }
     let Some(mut docks) = super::DOCKS.try_lock() else { return why(0) };
     let targets: Vec<(usize, u8)> = docks.iter().enumerate().filter(|(_, d)| !d.dead).flat_map(|(i, d)| (0..2u8).filter(move |c| d.lit[usize::from(*c)]).map(move |c| (i, c))).take(TARGETS).collect();
