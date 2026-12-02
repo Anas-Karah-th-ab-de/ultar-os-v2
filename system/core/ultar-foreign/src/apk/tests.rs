@@ -51,7 +51,7 @@ fn refusals_follow_processor_and_signature() {
     assert_eq!(r.refusal(), None);
     r.abi = Abi::Arm;
     assert_eq!(r.refusal(), Some(R::NeedsArm));
-    r.abi = Abi::X86_64;
+    r.abi = Abi::Native;
     r.sig = Sig::OldOnly;
     assert_eq!(r.refusal(), Some(R::OldSignature));
     r.sig = Sig::Valid(3);
@@ -79,13 +79,19 @@ fn names_and_libraries() {
     assert_eq!(abi_of(&names(&["classes.dex"])), Abi::Java);
     assert_eq!(
         abi_of(&names(&["lib/arm64-v8a/a.so", "lib/x86_64/a.so"])),
-        Abi::X86_64
+        Abi::Native
     );
     assert_eq!(
         abi_of(&names(&["lib/arm64-v8a/a.so", "lib/armeabi-v7a/a.so"])),
         Abi::Arm
     );
     assert_eq!(abi_of(&names(&["lib/x86/a.so"])), Abi::Other);
+    // an ARM machine (the phone): its own 64-bit code runs, x86 code and 32-bit ARM code do not
+    let arm = |l: &[&str]| abi_on(&names(l), "arm64-v8a");
+    assert_eq!(arm(&["classes.dex"]), Abi::Java);
+    assert_eq!(arm(&["lib/arm64-v8a/a.so", "lib/x86_64/a.so"]), Abi::Native);
+    assert_eq!(arm(&["lib/x86_64/a.so"]), Abi::Other);
+    assert_eq!(arm(&["lib/armeabi-v7a/a.so"]), Abi::Other);
 }
 
 #[test]
@@ -131,7 +137,7 @@ fn a_whole_apk_is_read() {
     assert_eq!(r.labels, vec![("ar".to_owned(), "آلة حاسبة".to_owned())]);
     assert_eq!(r.version, "1.4.2");
     assert_eq!(r.activity, "org/example/calc/Main");
-    assert_eq!(r.abi, Abi::X86_64);
+    assert_eq!(r.abi, Abi::Native);
     assert_eq!(r.sig, Sig::Unsigned);
     assert_eq!(r.icon, Some(big_icon));
     assert_eq!(

@@ -39,7 +39,14 @@ fail() { echo "make-android-runtime: $*" >&2; exit 1; }
 [ "$(uname -s)" = Linux ] || fail "Linux only"
 case " $(hostname -I 2>/dev/null) " in *" 194.62.29.64 "*) fail "not on the VPS" ;; esac
 command -v mmdebstrap >/dev/null || fail "mmdebstrap missing"
-[ "$(dpkg --print-architecture)" = amd64 ] || fail "amd64 only (ATL is built for x86-64 here)"
+# built for the machine it is built on: amd64 (PCs) or arm64 (the phone; build on an arm64 machine –
+# the build tree runs its own compilers). The arm64 build has not been run yet.
+ARCH=$(dpkg --print-architecture)
+case "$ARCH" in
+  amd64) TRIPLET=x86_64-linux-gnu; PKG_ARCH=x86_64; LD_WORD=x86-64 ;;
+  arm64) TRIPLET=aarch64-linux-gnu; PKG_ARCH=aarch64; LD_WORD=AArch64 ;;
+  *) fail "amd64 or arm64 (this machine: $ARCH)" ;;
+esac
 
 AREA=$(cd "${1:?the Linux area (OUT/linux of make-linux-runtime.sh)}" && pwd)
 [ -f "$AREA/etc/ultar-runtime" ] || fail "$AREA is no Linux area"
@@ -101,7 +108,7 @@ BUILD_DEPS="apt,build-essential,meson,ninja-build,pkg-config,git,ca-certificates
 [ -x "$BUILD/usr/bin/apt-get" ] || rm -f "$BUILD/.ready"
 if [ ! -f "$BUILD/.ready" ]; then
   rm -rf "$BUILD"
-  mmdebstrap --mode=root --variant=minbase --arch=amd64 --components=main,universe \
+  mmdebstrap --mode=root --variant=minbase --arch="$ARCH" --components=main,universe \
     --include="$BUILD_DEPS" --aptopt='APT::Install-Recommends "false"' \
     "$SUITE" "$BUILD" "deb $MIRROR $SUITE main universe" "deb $MIRROR $SUITE-updates main universe" \
     || fail "build tree"
@@ -133,7 +140,7 @@ cat >"$BUILD/src/build-inside.sh" <<'INSIDE'
 # Runs in the build tree: builds and installs everything into / and lists what came new.
 set -eux
 J=$1
-LIB=lib/x86_64-linux-gnu
+LIB=lib/$2   # the machine's library directory (x86_64-linux-gnu, aarch64-linux-gnu)
 touch /.stamp
 sleep 1
 cd /src/wolfssl
@@ -178,7 +185,7 @@ find /stage -type f | while read -r f; do
   readelf -d "$f" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'
 done | sort -u | while read -r so; do
   [ -n "$(find /stage -name "$so" -print -quit)" ] && continue
-  path=$(ldconfig -p | awk -v s="$so" '$1 == s && /x86-64/ {print $NF; exit}')
+  path=$(ldconfig -p | awk -v s="$so" -v w="$3" '$1 == s && index($0, w) {print $NF; exit}')
   [ -n "$path" ] || { echo "unresolved: $so" >&2; continue; }
   { dpkg -S "$path" 2>/dev/null || dpkg -S "$(readlink -f "$path")" 2>/dev/null; } \
     | grep -v '^diversion' | head -1 | cut -d: -f1 | cut -d, -f1
@@ -187,7 +194,7 @@ INSIDE
 mount -t proc proc "$BUILD/proc"
 mount --bind /dev "$BUILD/dev"
 set +e
-chroot "$BUILD" sh /src/build-inside.sh "$JOBS" >"$OUT/build.log" 2>&1
+chroot "$BUILD" sh /src/build-inside.sh "$JOBS" "$TRIPLET" "$LD_WORD" >"$OUT/build.log" 2>&1
 built=$?
 set -e
 umount "$BUILD/dev" "$BUILD/proc"
@@ -259,7 +266,7 @@ size_kb=$(du -sk "$P" | cut -f1)
 cat >"$P/DEBIAN/control" <<CONTROL
 Package: ultar-android-runtime
 Version: $VERSION
-Architecture: amd64
+Architecture: $ARCH
 Maintainer: KM Code Craft <info@code-craft.tech>
 Installed-Size: $size_kb
 Depends: $depends
@@ -270,7 +277,7 @@ Description: Android apps for the Ultar Linux area (Android Translation Layer)
 CONTROL
 cp "$OUT/SOURCES" "$P/opt/ultar-android/SOURCES"
 find "$P" -perm /6000 -type f -exec chmod ug-s {} +
-DEB="$OUT/ultar-android-runtime_${VERSION}_amd64.deb"
+DEB="$OUT/ultar-android-runtime_${VERSION}_${ARCH}.deb"
 rm -f "$OUT"/ultar-android-runtime_*.deb
 dpkg-deb --root-owner-group -Zxz --build "$P" "$DEB" >/dev/null
 
@@ -296,7 +303,7 @@ rm -rf "$TREE"/tmp/* "$TREE"/var/lib/apt/lists/* "$TREE"/var/cache/apt/*.bin "$T
 mkdir -p "$TREE/var/lib/apt/lists/partial"
 find "$TREE" -xdev -perm /6000 -type f -exec chmod ug-s {} +
 [ -z "$(find "$TREE" -xdev -perm /6000 -type f | head -1)" ] || fail "set-id programs in the area"
-missing=$(chroot "$TREE" sh -c 'for f in /usr/bin/android-translation-layer /usr/bin/dalvikvm /usr/lib/x86_64-linux-gnu/libbionic_translation*.so* /usr/lib/x86_64-linux-gnu/java/dex/art/natives/*.so /usr/lib/x86_64-linux-gnu/libwolfssl.so*; do [ -e "$f" ] && LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/art ldd "$f" 2>&1 | grep "not found"; done' || true)
+missing=$(chroot "$TREE" sh -c 'T=$1; for f in /usr/bin/android-translation-layer /usr/bin/dalvikvm /usr/lib/$T/libbionic_translation*.so* /usr/lib/$T/java/dex/art/natives/*.so /usr/lib/$T/libwolfssl.so*; do [ -e "$f" ] && LD_LIBRARY_PATH=/usr/lib/$T/art ldd "$f" 2>&1 | grep "not found"; done' sh "$TRIPLET" || true)
 # (ART's own libraries lie in lib/…/art: the programs find them by their run path, the JNI
 # libraries in natives/ get them from the loaded ART)
 [ -z "$missing" ] || fail "libraries missing in the area: $missing"
@@ -338,7 +345,7 @@ if [ -f "$H/hello.dex" ]; then
 fi
 echo "make-android-runtime: ART self-test: $selftest"
 
-IMAGE="$OUT/linux-android-$VERSION-amd64.ext4"
+IMAGE="$OUT/linux-android-$VERSION-$ARCH.ext4"
 size_mb=$(du -sm "$TREE" | cut -f1)
 size_mb=$((size_mb + size_mb / 4 + 64))
 rm -f "$OUT"/linux-android-*.ext4 "$OUT"/linux-android-*.ext4.sha256
@@ -357,12 +364,12 @@ if [ -n "${ULTAR_PKG_KEY:-}" ]; then
 id = "foreign.android-runtime"
 name = "Android apps for apps from other systems (Android Translation Layer)"
 version = "$VERSION"
-arch = "x86_64"
+arch = "$PKG_ARCH"
 kind = "data"
 publisher = "KM Code Craft"
 size = $(stat -c %s "$DEB")
 MANIFEST
-  "$SIGN" "$C/manifest.toml" "$C/payload" "$OUT/foreign.android-runtime-$VERSION-amd64.uap" "$ULTAR_PKG_KEY"
+  "$SIGN" "$C/manifest.toml" "$C/payload" "$OUT/foreign.android-runtime-$VERSION-$ARCH.uap" "$ULTAR_PKG_KEY"
 fi
 
 echo "make-android-runtime: $(basename "$DEB") ($(du -h "$DEB" | cut -f1)), area $(du -sh "$TREE" | cut -f1)"

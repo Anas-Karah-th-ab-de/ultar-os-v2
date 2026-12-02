@@ -40,9 +40,9 @@ const MAX_TEXT: usize = 128;
 pub enum Abi {
     /// No native code: runs anywhere.
     Java,
-    /// Has x86-64 code.
-    X86_64,
-    /// Only ARM code.
+    /// Has code for this machine's processor ([`HOST_ABI`]).
+    Native,
+    /// Only ARM code, on a machine that is not ARM.
     Arm,
     /// Only code for other processors (32-bit x86, MIPS …).
     Other,
@@ -52,14 +52,14 @@ impl Abi {
     fn word(self) -> &'static str {
         match self {
             Self::Java => "java",
-            Self::X86_64 => "x86_64",
+            Self::Native => "native",
             Self::Arm => "arm",
             Self::Other => "other",
         }
     }
 
     fn from_word(w: &str) -> Option<Self> {
-        [Self::Java, Self::X86_64, Self::Arm, Self::Other]
+        [Self::Java, Self::Native, Self::Arm, Self::Other]
             .into_iter()
             .find(|a| a.word() == w)
     }
@@ -158,7 +158,20 @@ fn clean(text: &str) -> String {
         .collect()
 }
 
+/// Android's name of the native code this machine runs: the directory `lib/<name>/` of an app.
+/// 64 bit only – 32-bit code (x86, armeabi) runs on neither machine.
+pub const HOST_ABI: &str = if cfg!(target_arch = "aarch64") {
+    "arm64-v8a"
+} else {
+    "x86_64"
+};
+
 fn abi_of(names: &[String]) -> Abi {
+    abi_on(names, HOST_ABI)
+}
+
+/// [`abi_of`] for a machine whose native code is `host`.
+fn abi_on(names: &[String], host: &str) -> Abi {
     let mut abis: Vec<&str> = names
         .iter()
         .filter_map(|n| n.strip_prefix("lib/")?.split_once('/'))
@@ -169,9 +182,9 @@ fn abi_of(names: &[String]) -> Abi {
     abis.dedup();
     if abis.is_empty() {
         Abi::Java
-    } else if abis.contains(&"x86_64") {
-        Abi::X86_64
-    } else if abis.iter().any(|a| a.starts_with("arm")) {
+    } else if abis.contains(&host) {
+        Abi::Native
+    } else if host == "x86_64" && abis.iter().any(|a| a.starts_with("arm")) {
         Abi::Arm
     } else {
         Abi::Other
@@ -469,9 +482,12 @@ fn inspect_here(file: &Path) -> i32 {
     0
 }
 
-/// `lib/x86_64/<name>.so` → `<name>.so`, when the name is a plain file name.
+/// `lib/<this machine's code>/<name>.so` → `<name>.so`, when the name is a plain file name.
 fn lib_name(entry: &str) -> Option<&str> {
-    let name = entry.strip_prefix("lib/x86_64/")?;
+    let name = entry
+        .strip_prefix("lib/")?
+        .strip_prefix(HOST_ABI)?
+        .strip_prefix('/')?;
     let fine = name.ends_with(".so")
         && name.len() <= MAX_TEXT
         && !name.starts_with('.')
