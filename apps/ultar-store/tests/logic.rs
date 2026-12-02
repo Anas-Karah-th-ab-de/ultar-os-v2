@@ -18,11 +18,38 @@ fn loaded() -> LoadedCatalog {
     }
 }
 
+/// The image catalogue plus the release's runtime components for this processor
+/// (`tools/release/catalog/foreign.*-runtime.toml` with its values filled in).
+fn release_components() -> Catalog {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/release/catalog");
+    let mut text = String::from(ultar_store::BUILT_IN_CATALOG);
+    for name in ["linux", "windows", "android"] {
+        text.push('\n');
+        text.push_str(
+            &std::fs::read_to_string(dir.join(format!("foreign.{name}-runtime.toml"))).unwrap(),
+        );
+    }
+    let hash = "cd".repeat(32);
+    for (from, to) in [
+        ("@VERSION@", "26.04-20261201"),
+        ("@ARCH@", std::env::consts::ARCH),
+        ("@DEBARCH@", "amd64"),
+        ("@SIZE:package@", "3072"),
+        ("@SIZE:archive@", "734003200"),
+        ("@UNPACKED@", "1288490188"),
+        ("@SHA256:package@", hash.as_str()),
+        ("@SHA256:archive@", hash.as_str()),
+    ] {
+        text = text.replace(from, to);
+    }
+    Catalog::parse(&text).unwrap()
+}
+
 #[test]
-fn built_in_catalog_parses_with_the_twelve_components() {
+fn built_in_catalog_parses_with_its_nine_components() {
     let cat = Catalog::parse(ultar_store::BUILT_IN_CATALOG).unwrap();
     assert_eq!(cat.format_version, ultar_store::catalog::FORMAT_VERSION);
-    assert_eq!(cat.apps.len(), 12);
+    assert_eq!(cat.apps.len(), 9);
     let ids: Vec<&str> = cat.apps.iter().map(|a| a.id.as_str()).collect();
     for want in [
         "km-office",
@@ -31,10 +58,7 @@ fn built_in_catalog_parses_with_the_twelve_components() {
         "communication",
         "mesh",
         "assistant",
-        "linux-programs",
         "firefox",
-        "windows-programs",
-        "android-apps",
         "containers-server",
         "remote-access",
     ] {
@@ -45,10 +69,24 @@ fn built_in_catalog_parses_with_the_twelve_components() {
         assert!(!a.icon.is_empty());
         assert_eq!(a.publisher, "KM Code Craft");
     }
-    // Firefox needs the Linux programs component (board note).
+    // No runtime component is listed as an app: "Linux programs", "Windows programs" and
+    // "Android apps" exist only where a signed catalogue offers their files.
+    assert!(cat.components.is_empty());
+    for a in &cat.apps {
+        let kind = [&a.name.en, &a.name.ar].map(|n| n.to_lowercase());
+        for fake in ["linux programs", "windows programs", "android apps"] {
+            assert!(!kind.iter().any(|n| n.contains(fake)), "{}", a.id);
+        }
+        assert!(
+            !["linux-programs", "windows-programs", "android-apps"].contains(&a.id.as_str()),
+            "{}",
+            a.id
+        );
+    }
+    // Firefox needs the Linux programs component (board note): the real one.
     assert_eq!(
         cat.app("firefox").unwrap().requires,
-        vec!["linux-programs".to_string()]
+        vec!["foreign.linux-programs".to_string()]
     );
     // The app page of Office tools draws exactly three permission rows with
     // their plain-word reasons (board CompactStoreApp); this guards the
@@ -82,10 +120,26 @@ fn search_file_type_finds_the_component() {
     let hits = search::search(&cat, ".xlsx");
     assert!(!hits.is_empty());
     assert!(hits.iter().any(|h| h.app.id == "km-office"));
-    // ".deb" finds Linux programs.
-    assert!(search::search(&cat, ".deb")
-        .iter()
-        .any(|h| h.app.id == "linux-programs"));
+    // ".deb" finds Linux programs – where a catalogue offers the component (the release's
+    // own entry), never in the image catalogue.
+    assert!(search::search(&cat, ".deb").is_empty());
+    let mut s = Store::new();
+    s.event(StoreEvent::CatalogLoaded(Ok(LoadedCatalog {
+        catalog: release_components(),
+        verified: true,
+        signer: Some("test".into()),
+        dir: Some("/stick".into()),
+    })));
+    let offered = s.catalog.data.as_ref().unwrap();
+    for (query, id) in [
+        (".deb", "foreign.linux-programs"),
+        (".exe", "foreign.windows-programs"),
+        (".msi", "foreign.windows-programs"),
+        (".apk", "foreign.android-apps"),
+    ] {
+        let hits = search::search(offered, query);
+        assert!(hits.iter().any(|h| h.app.id == id), "{query}");
+    }
 }
 
 #[test]
@@ -215,14 +269,14 @@ fn install_progress_open_remove_happy_path() {
 fn requirement_blocks_install_until_present() {
     let mut s = Store::new();
     s.event(StoreEvent::CatalogLoaded(Ok(loaded())));
-    // Firefox requires linux-programs.
+    // Firefox requires the component "Linux programs".
     let cmds = s.act(StoreAction::Install("firefox".into()));
     assert!(
         cmds.is_empty(),
         "must not install while requirement missing"
     );
     s.installed.push(ultar_store::state::InstalledApp {
-        id: "linux-programs".into(),
+        id: "foreign.linux-programs".into(),
         version: "1".into(),
         size: None,
         last_used_ms: None,

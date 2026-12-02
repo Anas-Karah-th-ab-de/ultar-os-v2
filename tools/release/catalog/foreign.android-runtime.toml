@@ -29,6 +29,7 @@ size_installed = @UNPACKED@
 # installing replaces the whole area, so the Store offers an entry only when nothing installed
 # would be lost
 provides = ["windows"]
+file_types = [".apk"]
 requires = []
 [component.name]
 ar = "تطبيقات Android"

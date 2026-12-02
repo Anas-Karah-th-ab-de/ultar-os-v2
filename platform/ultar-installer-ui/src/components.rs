@@ -68,7 +68,9 @@ impl Component {
         }
     }
 
-    /// The id of the component's entry in the Store catalogue (`apps/ultar-store/assets`).
+    /// The id of the component's entry in the Store catalogue: an app of the image catalogue
+    /// (`apps/ultar-store/assets`), or – programs from other systems – the runtime component a
+    /// signed catalogue offers (`tools/release/catalog/foreign.*-runtime.toml`).
     pub fn catalog_id(self) -> &'static str {
         match self {
             Component::Office => "km-office",
@@ -77,10 +79,10 @@ impl Component {
             Component::Communication => "communication",
             Component::Mesh => "mesh",
             Component::Assistant => "assistant",
-            Component::Linux => "linux-programs",
+            Component::Linux => "foreign.linux-programs",
             Component::Firefox => "firefox",
-            Component::Windows => "windows-programs",
-            Component::Android => "android-apps",
+            Component::Windows => "foreign.windows-programs",
+            Component::Android => "foreign.android-apps",
             Component::Containers => "containers-server",
             Component::Remote => "remote-access",
         }

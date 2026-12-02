@@ -31,7 +31,9 @@ them (website, downloads, store). Flow: build on a builder → copy the files to
    (see §4). Images built before this commit do not trust the server's packages.
 4. **Store app ids:** the server catalogue offers what exists as packages: `store`, `settings`,
    `org.ultar.files` (system key) and `km-code-craft.appbuilder` (store key). The image's built-in
-   catalogue lists twelve components (`km-office`, `coder` …) that have no packages yet.
+   catalogue lists nine components (`km-office`, `coder` …) that have no packages yet; the runtime
+   components („Linux programs“, „Windows programs“, „Android apps“) are no longer among them – they
+   come only from a signed catalogue's `[[component]]` tables.
 5. **ultar-office, ultar-phone, ultar-web** have no `ultar-app.toml` and are not packaged.
 6. **App-Builder install for testing** works only where the developer key is trusted
    (`/etc/ultar/trusted-keys/<publisher>.ed25519`) and the app's identity may call

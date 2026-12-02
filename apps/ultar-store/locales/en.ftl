@@ -51,6 +51,7 @@ store.app.permissions = Permissions in plain words
 store.app.permissions-hint = The store asks for nothing when the permissions are only those shown here.
 store.app.requires = Needs
 store.app.requires-note = {name} is not installed; install it first from its page.
+store.app.requires.not-offered = a component this catalogue does not offer
 store.app.installed-version = Installed version: {version}
 store.app.description = Description
 store.app.changes = Changes

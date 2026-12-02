@@ -445,3 +445,51 @@ fn components_never_join_update_all_or_the_automatic_updates() {
         [Command::InstallComponent { app, .. }] if app == LINUX
     ));
 }
+
+#[test]
+fn a_requirement_is_a_link_only_when_the_catalogue_offers_it() {
+    // the image catalogue: Firefox names the component, which is not offered there
+    let mut image = page(store(common::loaded_from_asset(), Some(none())), "firefox");
+    assert!(image.store.entry(LINUX).is_none());
+    assert!(shows(
+        &mut image,
+        "a component this catalogue does not offer"
+    ));
+    assert!(!shows(&mut image, LINUX), "no raw id on the page");
+    assert!(image
+        .hits
+        .node_for(&StoreAction::Open(LINUX.into()))
+        .is_none());
+    assert!(image
+        .store
+        .act(StoreAction::Install("firefox".into()))
+        .is_empty());
+    // a catalogue that offers it: the requirement is named and opens its page
+    let text = format!(
+        "{}\n{}",
+        ultar_store::BUILT_IN_CATALOG,
+        component(LINUX, "linux", "Linux programs", here(), "")
+    );
+    let loaded = LoadedCatalog {
+        catalog: Catalog::parse(&text).expect("catalogue parses"),
+        verified: true,
+        signer: Some("test-key".into()),
+        dir: Some("/cache".into()),
+    };
+    let mut s = page(store(loaded, Some(none())), "firefox");
+    assert!(shows(&mut s, "Linux programs"));
+    let cmds = s.click(&StoreAction::Open(LINUX.into()));
+    assert!(cmds.is_empty());
+    // not installed: Firefox does not start; installed (the service says so): it does
+    assert!(s
+        .store
+        .act(StoreAction::Install("firefox".into()))
+        .is_empty());
+    s.store.event(StoreEvent::Runtime(Some(area(
+        "26.04-20261201",
+        false,
+        false,
+    ))));
+    let cmds = s.store.act(StoreAction::Install("firefox".into()));
+    assert!(matches!(cmds.as_slice(), [Command::Install { app, .. }] if app == "firefox"));
+}

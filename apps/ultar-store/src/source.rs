@@ -232,7 +232,7 @@ mod tests {
         let src = EmbeddedCatalogSource::new("image", crate::BUILT_IN_CATALOG);
         let loaded = src.load().unwrap();
         assert!(loaded.verified);
-        assert_eq!(loaded.catalog.apps.len(), 12);
+        assert_eq!(loaded.catalog.apps.len(), 9);
     }
 
     #[test]

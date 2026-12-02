@@ -159,7 +159,7 @@ fn offline_uses_the_verified_cache_then_the_image_catalogue() {
     // A cache damaged on disk is verified again and refused → image catalogue.
     std::fs::write(s.cache.join(CATALOG_FILE), "format_version = 1\n").unwrap();
     let image = s.source.load().unwrap();
-    assert_eq!(image.catalog.apps.len(), 12);
+    assert_eq!(image.catalog.apps.len(), 9);
     assert_eq!(image.dir, None);
 }
 

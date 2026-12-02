@@ -37,28 +37,22 @@ pub fn dark() -> ultar_ui::tokens::ThemeKind {
     ultar_ui::tokens::ThemeKind::Dark
 }
 
-/// A store with the built-in catalogue loaded and the board's five
-/// components installed (Office tools, Coder, Assistant, Linux programs,
-/// Firefox).
+/// A store with the built-in catalogue loaded and four of its components
+/// installed (Office tools, Coder, Assistant, Firefox). The runtime components
+/// („Linux programs“ …) are not in the image catalogue: `tests/components.rs`.
 pub fn ready_store() -> Store {
     let mut s = Store::new();
     s.event(StoreEvent::CatalogLoaded(Ok(loaded_from_asset())));
     s.event(StoreEvent::Installed(
-        [
-            "km-office",
-            "coder",
-            "assistant",
-            "linux-programs",
-            "firefox",
-        ]
-        .iter()
-        .map(|id| InstalledApp {
-            id: (*id).to_string(),
-            version: "1.0.0".into(),
-            size: None,
-            last_used_ms: None,
-        })
-        .collect(),
+        ["km-office", "coder", "assistant", "firefox"]
+            .iter()
+            .map(|id| InstalledApp {
+                id: (*id).to_string(),
+                version: "1.0.0".into(),
+                size: None,
+                last_used_ms: None,
+            })
+            .collect(),
     ));
     s
 }

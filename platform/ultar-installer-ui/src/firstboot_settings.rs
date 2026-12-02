@@ -339,7 +339,11 @@ mod tests {
         );
         assert_eq!(
             user.values.get("apps.install_selection"),
-            Some(&Value::list(&["km-office", "assistant", "linux-programs"]))
+            Some(&Value::list(&[
+                "km-office",
+                "assistant",
+                "foreign.linux-programs"
+            ]))
         );
         // Every key sits in the file of its scope only.
         let registry = ultar_settingsd::seed::registry().unwrap();
@@ -464,18 +468,48 @@ mod tests {
             include_str!("../../../apps/ultar-store/assets/ultar-catalog.toml")
                 .parse()
                 .unwrap();
-        let ids: Vec<&str> = catalogue["app"]
+        let mut ids: Vec<String> = catalogue["app"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|a| a["id"].as_str().unwrap())
+            .map(|a| a["id"].as_str().unwrap().to_owned())
             .collect();
+        // programs from other systems are no entries of the image catalogue: their runtime
+        // components are what the release offers in a signed catalogue
+        let release =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/release/catalog");
+        let mut components = Vec::new();
+        for name in ["linux", "windows", "android"] {
+            let file = release.join(format!("foreign.{name}-runtime.toml"));
+            let text = std::fs::read_to_string(file).unwrap();
+            let id = text
+                .lines()
+                .find_map(|l| l.strip_prefix("id = \""))
+                .and_then(|l| l.strip_suffix('"'))
+                .unwrap()
+                .to_owned();
+            assert!(!ids.contains(&id), "{id} is a component, not an app");
+            components.push(id);
+        }
+        assert_eq!(
+            components,
+            [
+                "foreign.linux-programs",
+                "foreign.windows-programs",
+                "foreign.android-apps"
+            ]
+        );
+        ids.extend(components);
         for c in crate::components::Component::ALL {
-            assert!(ids.contains(&c.catalog_id()), "{}", c.catalog_id());
+            assert!(
+                ids.iter().any(|i| i == c.catalog_id()),
+                "{}",
+                c.catalog_id()
+            );
         }
         assert_eq!(
             catalog_ids("linux,bogus,office,office"),
-            ["km-office", "linux-programs"]
+            ["km-office", "foreign.linux-programs"]
         );
     }
 

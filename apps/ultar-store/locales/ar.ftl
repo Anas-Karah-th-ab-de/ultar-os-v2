@@ -57,6 +57,7 @@ store.app.permissions = الصلاحيات بلغة واضحة
 store.app.permissions-hint = لا يسأل المتجر عند التثبيت إذا كانت الصلاحيات هي المعروضة هنا فقط.
 store.app.requires = يحتاج
 store.app.requires-note = {name} غير مثبَّت؛ ثبّته أولاً من صفحته.
+store.app.requires.not-offered = مكوّن لا يعرضه هذا الكتالوج
 store.app.installed-version = الإصدار المثبَّت: {version}
 store.app.description = الوصف
 store.app.changes = التغييرات

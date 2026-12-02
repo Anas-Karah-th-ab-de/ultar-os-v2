@@ -147,7 +147,7 @@ temp dirs:
 | Target | What |
 |---|---|
 | lib unit tests (26) | catalogue parse/validate, signature domain binding, sign/verify/tamper, search ranking + Arabic folding, error keys in all three languages, catalog key parity |
-| `tests/logic.rs` (13) | the built-in catalogue (12 components, permissions, requirements), search behaviour, surface transitions |
+| `tests/logic.rs` (13) | the built-in catalogue (9 board components – no runtime component among them –, permissions, requirements), the release's component entries found by file type (`.deb`, `.exe`, `.msi`, `.apk`), search behaviour, surface transitions |
 | `tests/transitions.rs` + `transitions2.rs` (18) | every action/event of the model: areas, back, install gating (requirement, package), no-space, free selection, cancel, update-all chain |
 | `tests/clicks.rs` (19) | every board `store.*` driven through real pointer/key events on the headless tree |
 | `tests/flow.rs` (8) | full command→backend→event loops: boot, offline boot, install success/refusal, no-space→free→continue, remove with data choice, search flow, log flow |
@@ -183,7 +183,7 @@ source = "ultar"          # ultar | linux | windows | android
 version = "1.4.0"         # optional; None → `—` and no update claims
 size_download = 123       # optional; None → `—`
 file_types = [".docx"]    # searched directly (".xlsx finds Sheets")
-requires = ["linux-programs"]
+requires = ["foreign.linux-programs"]   # ids of other entries (apps or runtime components)
 package = "km-office.uap" # file next to the catalogue; the launcher verifies it again
 [app.name]    ar = "…" en = "…" de = "…"   # de optional
 [app.summary] …

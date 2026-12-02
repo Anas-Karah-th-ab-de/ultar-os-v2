@@ -310,6 +310,15 @@ fn requires_row(
         Text::new(Label::key("store.app.requires")).color(ColorRole::TextMuted),
     )?;
     for dep in &app.requires {
+        if store.entry(dep).is_none() {
+            // this catalogue does not offer the requirement (a runtime component only a
+            // signed catalogue with its files has): said plainly, no link to an empty page
+            ui.add(
+                line,
+                Text::new(Label::key("store.app.requires.not-offered")).color(ColorRole::TextMuted),
+            )?;
+            continue;
+        }
         let button = ui.add(
             line,
             Button::new(app_name(store, dep, ui)).variant(ButtonVariant::Quiet),

@@ -51,6 +51,7 @@ store.app.permissions = Rechte in Klartext
 store.app.permissions-hint = Die App fragt nichts, wenn nur die hier gezeigten Rechte gebraucht werden.
 store.app.requires = Braucht
 store.app.requires-note = {name} ist nicht installiert; erst von seiner Seite installieren.
+store.app.requires.not-offered = eine Komponente, die dieser Katalog nicht anbietet
 store.app.installed-version = Installierte Version: {version}
 store.app.description = Beschreibung
 store.app.changes = Änderungen

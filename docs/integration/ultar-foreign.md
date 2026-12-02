@@ -825,9 +825,13 @@ and reports what it saw:
   Android runtime built on the area with Wine); the catalogue entry says so with `provides`.
 * The Store does not check the free space before a download (the service checks before unpacking); a
   full disk ends the download with the file error.
-* The catalogue built into the image (`apps/ultar-store/assets/ultar-catalog.toml`) still lists
-  `linux-programs`, `windows-programs`, `android-apps` as plain app entries without packages (board
-  data): they are not components and cannot be installed („Not available from this source yet“).
+* The catalogue built into the image (`apps/ultar-store/assets/ultar-catalog.toml`) no longer lists
+  „Linux programs“, „Windows programs“, „Android apps“ (02.12.2026): they exist only as `[[component]]`
+  tables of a signed catalogue. The installation's choices (`apps.install_selection`) name the real
+  ids (`foreign.linux-programs` …), so a chosen one is marked once a catalogue offers it. Its nine
+  remaining entries (`km-office`, `coder`, `media`, `communication`, `mesh`, `assistant`, `firefox`,
+  `containers-server`, `remote-access`) are still board data without packages – not installable from
+  it („Not available from this source yet“), decision open.
 * The release key must be in `/etc/ultar/trusted-keys` of the image for a published component (the
   test uses its own key).
 * A mode of the barrier for the local network (printers, NAS); until then LAN means internet only.
