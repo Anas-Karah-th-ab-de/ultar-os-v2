@@ -139,6 +139,8 @@ struct Dock {
     channel: control::Channel,
     /// When the dock last heard from us on the sealed channel (it drops a silent session).
     beat: u64,
+    /// The dock stopped taking messages.
+    dead: bool,
 }
 
 /// A display function that was attached and waits for its session (opened from [`poll`], not
@@ -185,8 +187,14 @@ pub(super) fn poll(hc: &mut super::Hc) {
     let (now, index) = (crate::arch::uptime_ms(), hc.index);
     for d in docks.iter_mut().filter(|d| d.hc == index && now > d.beat + BEAT_MS) {
         d.beat = now;
-        if let Err(e) = d.channel.say(hc, &mut d.link, 0x16, 0x75, &[0xe0, 0x2e]) {
-            crate::kprintln!("[dl3] slot {}: heartbeat: {e}", d.slot);
+        if d.dead {
+            continue;
+        }
+        // the heartbeat, and a status query (its answer carries the dock's own log)
+        let beat = d.channel.say(hc, &mut d.link, 0x16, 0x75, &[0xe0, 0x2e]).and_then(|_| d.channel.say(hc, &mut d.link, 0x14, 0x0c, &[]));
+        if let Err(e) = beat {
+            crate::kprintln!("[dl3] slot {}: the dock takes no more messages ({e}); session given up", d.slot);
+            d.dead = true;
         }
     }
 }
@@ -242,5 +250,5 @@ fn bring_up(hc: &mut super::Hc, slot: u32, iface: u8, eps: (u32, u32)) -> Result
             Err(e) => crate::kprintln!("[dl3] slot {slot}: no picture: {e}"),
         }
     }
-    Ok(Dock { hc: hc.index, slot, link, channel, beat: crate::arch::uptime_ms() })
+    Ok(Dock { hc: hc.index, slot, link, channel, beat: crate::arch::uptime_ms(), dead: false })
 }

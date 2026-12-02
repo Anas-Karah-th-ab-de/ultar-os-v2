@@ -187,7 +187,8 @@ pub(super) fn light(hc: &mut Hc, link: &mut Link, ch: &mut Channel, streams: &mu
     ch.wait = 2;
     ch.verbose = true;
     let result = (|| -> Result<(), String> {
-        for step in BOTH_UP {
+        for (i, step) in BOTH_UP.into_iter().enumerate() {
+            let done: Result<(), String> = (|| {
             match step {
                 Step::SetMode(c) => {
                     ch.send(hc, link, &mut ella::set_mode(c, &mode, &token()))?;
@@ -209,12 +210,19 @@ pub(super) fn light(hc: &mut Hc, link: &mut Link, ch: &mut Channel, streams: &mu
                     }
                 }
             }
+            Ok(())
+            })();
+            done.map_err(|e| format!("step {i}: {e}"))?;
         }
         Ok(())
     })();
     ch.wait = patient;
-    ch.drain(hc, link, 30);
+    ch.drain(hc, link, 200);
     ch.verbose = false;
+    // the answers to status queries carry the dock's own log: fetch what it noted meanwhile
+    for _ in 0..if result.is_ok() { 8 } else { 0 } {
+        status(hc, link, ch)?;
+    }
     result?;
     let mut shown = 0;
     for c in 0..2u8 {
