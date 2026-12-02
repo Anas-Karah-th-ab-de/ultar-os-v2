@@ -37,6 +37,13 @@ struct State {
 
 static STATE: spin::Mutex<Option<State>> = spin::Mutex::new(None);
 static NEXT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// Why looks ended early, and frames sent (for the log): no dock lock, no screen, no picture memory, no controller lock, frames.
+static WHY: [core::sync::atomic::AtomicU32; 5] = [const { core::sync::atomic::AtomicU32::new(0) }; 5];
+static SAID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+fn why(i: usize) {
+    WHY[i].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
 
 impl State {
     fn new() -> Self {
@@ -114,13 +121,18 @@ pub fn tick() {
         return;
     }
     NEXT.store(now + PERIOD_MS, core::sync::atomic::Ordering::Relaxed);
-    let Some(mut docks) = super::DOCKS.try_lock() else { return };
+    if now > SAID.load(core::sync::atomic::Ordering::Relaxed) + 10_000 {
+        SAID.store(now, core::sync::atomic::Ordering::Relaxed);
+        let n = |i: usize| WHY[i].swap(0, core::sync::atomic::Ordering::Relaxed);
+        crate::kprintln!("[dl3] mirror in 10 s: docks busy {}, no screen {}, no picture memory {}, controller busy {}, frames {}", n(0), n(1), n(2), n(3), n(4));
+    }
+    let Some(mut docks) = super::DOCKS.try_lock() else { return why(0) };
     let targets: Vec<(usize, u8)> = docks.iter().enumerate().filter(|(_, d)| !d.dead).flat_map(|(i, d)| (0..2u8).filter(move |c| d.lit[usize::from(*c)]).map(move |c| (i, c))).take(TARGETS).collect();
     if targets.is_empty() {
-        return;
+        return why(1);
     }
-    let Some(fb) = crate::grafik::fb(0) else { return };
-    let Some(mut hcs) = super::super::HC.try_lock() else { return };
+    let Some(fb) = crate::grafik::fb(0) else { return why(2) };
+    let Some(mut hcs) = super::super::HC.try_lock() else { return why(3) };
     let mut guard = STATE.lock();
     let state = guard.get_or_insert_with(|| crate::heap::kernel(State::new));
     if state.targets != targets.len() {
@@ -136,7 +148,10 @@ pub fn tick() {
         let Some(hc) = hcs.iter_mut().find(|h| h.index == dock.hc) else { continue };
         let Some(stream) = dock.streams[usize::from(connector)].as_mut() else { continue };
         match crate::heap::kernel(|| video::present(hc, &mut dock.link, &mut dock.channel, connector, stream, &header, &records)) {
-            Ok(()) => state.paid(t),
+            Ok(()) => {
+                why(4);
+                state.paid(t)
+            }
             Err(e) => {
                 crate::kprintln!("[dl3] slot {}: mirror stopped: {e}", dock.slot);
                 dock.dead = true;
