@@ -40,6 +40,9 @@ pub enum Line {
     Location,
     /// The person's contacts from this offset on (needs `contacts`).
     Contacts(u32),
+    /// The app is about to read the camera's pictures from the camera service (needs
+    /// `camera`).
+    Camera,
     /// The launcher: the app's instance ended ("this time only" ends with it).
     Ended,
 }
@@ -111,6 +114,7 @@ pub fn parse(line: &str) -> Option<Line> {
                 .parse()
                 .ok()?,
         ),
+        "camera" => Line::Camera,
         "ended" => Line::Ended,
         _ => return None,
     };
@@ -218,6 +222,7 @@ pub(crate) mod tests {
 
     const NOTES: &str = "android.permission.POST_NOTIFICATIONS";
     const CAMERA: &str = "android.permission.CAMERA";
+    const LOCATION: &str = "android.permission.ACCESS_FINE_LOCATION";
 
     #[test]
     fn lines_are_read_strictly() {
@@ -275,6 +280,7 @@ pub(crate) mod tests {
     #[test]
     fn the_data_lines_are_read_strictly() {
         assert_eq!(parse("location"), Some(Line::Location));
+        assert_eq!(parse("camera"), Some(Line::Camera));
         assert_eq!(parse("contacts 0"), Some(Line::Contacts(0)));
         assert_eq!(parse("contacts 120"), Some(Line::Contacts(120)));
         for bad in [
@@ -284,8 +290,8 @@ pub(crate) mod tests {
             "contacts +1",
             "contacts 1234567",
             "contacts 0 0",
-            "camera",
             "camera 0",
+            "camera full",
         ] {
             assert_eq!(parse(bad), None, "{bad:?}");
         }
@@ -293,7 +299,7 @@ pub(crate) mod tests {
 
     #[test]
     fn nothing_is_granted_that_was_not_declared_decided_or_available() {
-        let mut a = app(&["notifications", "camera"]);
+        let mut a = app(&["notifications", "location"]);
         // nothing decided: a query never asks, an ask goes to the person
         assert_eq!(verdict(&a, false, NOTES, false), Verdict::Denied);
         assert_eq!(
@@ -318,10 +324,10 @@ pub(crate) mod tests {
             Verdict::Denied,
             "a refusal ends 'once'"
         );
-        // the camera is not reachable by Android apps on this version: never for show
-        a.apk.android.set("camera", true);
-        assert_eq!(verdict(&a, false, CAMERA, true), Verdict::Unavailable);
-        assert_eq!(verdict(&a, true, CAMERA, false), Verdict::Denied);
+        // the position is not reachable by Android apps on this version: never for show
+        a.apk.android.set("location", true);
+        assert_eq!(verdict(&a, false, LOCATION, true), Verdict::Unavailable);
+        assert_eq!(verdict(&a, true, LOCATION, false), Verdict::Denied);
         // not declared in the manifest, never granted here, unknown
         let quiet = app(&[]);
         assert_eq!(verdict(&quiet, true, NOTES, true), Verdict::Denied);

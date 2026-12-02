@@ -25,8 +25,8 @@ pub struct Identity {
     pub groups: Vec<u32>,
 }
 
-/// Most supplementary groups (the Ultar kernel keeps 16).
-pub const MAX_GROUPS: usize = 32;
+/// Most supplementary groups (the Ultar kernel's bound, `kernel/ultar-kern/src/cred.rs`).
+pub const MAX_GROUPS: usize = 48;
 
 /// Why the ids could not be changed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

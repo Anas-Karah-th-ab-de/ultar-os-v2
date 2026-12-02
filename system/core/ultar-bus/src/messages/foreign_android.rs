@@ -53,7 +53,9 @@ pub const ANDROID_WORDS: [&str; 6] = [
 /// show. `phone` is what the Android runtime knows of the device's telephony – on a device
 /// without a SIM that is "no SIM, no number", exactly as on a tablet. `microphone` is the
 /// sound server's capture stream of the app (only while the person's answer is yes).
-pub const ANDROID_AVAILABLE: [&str; 3] = ["microphone", "notifications", "phone"];
+/// `camera` is the camera service's stream of pictures for the app ([`super::camera`]; only
+/// while the person's answer is yes).
+pub const ANDROID_AVAILABLE: [&str; 4] = ["camera", "microphone", "notifications", "phone"];
 
 /// The word of an Android permission the person may be asked for.
 pub fn android_word(permission: &str) -> Option<&'static str> {
@@ -105,6 +107,8 @@ pub const ANDROID_OK: &str = "ok";
 pub const ANDROID_ERROR: &str = "error";
 /// Allowed, but the system has no position right now (answer to `location`).
 pub const ANDROID_NONE: &str = "none";
+/// Allowed, and the camera service expects the app at its stream socket (answer to `camera`).
+pub const ANDROID_READY: &str = "ready";
 /// First word of a position (answer to `location`).
 pub const ANDROID_FIX: &str = "fix";
 /// First word of a page of contacts (answer to `contacts <offset>`).
@@ -153,7 +157,11 @@ pub struct SetAndroid {
 ///   ([`ANDROID_FIX`]), [`ANDROID_NONE`], [`ANDROID_DENIED`] or [`ANDROID_UNAVAILABLE`];
 /// * `contacts <offset>` – the person's contacts from `offset` on, read only (needs
 ///   `contacts`); answers `list <next offset or end> <name, hex> <number, hex> …`
-///   ([`ANDROID_LIST`]), [`ANDROID_DENIED`] or [`ANDROID_UNAVAILABLE`].
+///   ([`ANDROID_LIST`]), [`ANDROID_DENIED`] or [`ANDROID_UNAVAILABLE`];
+/// * `camera` – the app is about to read the camera's pictures from the camera service's
+///   stream socket in its cell (needs `camera`); answers [`ANDROID_READY`], [`ANDROID_NONE`]
+///   (allowed, but the device has no camera), [`ANDROID_DENIED`] or [`ANDROID_UNAVAILABLE`].
+///   The answer is a courtesy: the camera service decides by itself whom it serves.
 ///
 /// Everything in the line is written by the app: data, never trusted.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -172,9 +180,9 @@ pub struct AndroidLineReply {
     pub answer: String,
 }
 
-/// `foreign.cameras` – the Android apps the person allowed the camera (for the camera's
-/// provider, which lets no other app from another system near the pictures). Only stored
-/// answers count, as for `foreign.microphones`; "this time only" is not listed.
+/// `foreign.cameras` – the Android apps the person allowed the camera (for the camera
+/// service, which lets no other app from another system near the pictures): the stored
+/// answers and, while that app runs, an answer "this time only".
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Cameras {}
 

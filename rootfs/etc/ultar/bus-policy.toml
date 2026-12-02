@@ -388,7 +388,20 @@ call      = ["audio.capture"]
 identity  = "system.foreign"
 register  = ["foreign"]
 publish   = ["foreign.progress", "foreign.changed"]
-call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign", "sysdialog.authenticate", "sysdialog.permission", "notify.post", "notify.dismiss"]
+# camera.prepare: an Android app the person allowed the camera is about to use it (starts the
+# camera service, which runs only while it is needed)
+call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign", "sysdialog.authenticate", "sysdialog.permission", "notify.post", "notify.dismiss", "camera.prepare"]
+
+# Camera service for apps from other systems (846, docs/integration/ultar-foreign.md § Camera):
+# offers `camera` (one call, camera.prepare, for the service above). The pictures never travel
+# over the bus: an allowed app reads them from the service's stream socket in its cell. Who is
+# allowed: the user ids of the installed apps (launcher.list) that the person allowed the
+# camera (foreign.cameras); foreign.changed tells it when the person changed something.
+[[rule]]
+identity  = "system.camerad"
+register  = ["camera"]
+subscribe = ["foreign.changed"]
+call      = ["launcher.list", "foreign.cameras"]
 
 # Removable-drive service (828): offers `volumes`, follows who is in front and the Storage
 # page settings (settings.get/changed). With automount off it offers a drive with a "Mount"

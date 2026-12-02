@@ -257,8 +257,63 @@ fn the_camera_list_names_exactly_the_apps_the_person_allowed() {
     let mut state = State {
         apps: vec![yes, no, undecided, forged, linux],
     };
-    assert_eq!(state.cameras().apps, vec!["foreign.apk-scan"]);
+    assert_eq!(state.cameras(&[]).apps, vec!["foreign.apk-scan"]);
+    // "this time only" counts while that app runs – for an app that declares the camera
+    // and has no stored answer, never against a stored refusal or for another kind of app
+    let once = [
+        "foreign.apk-new",
+        "foreign.apk-chat",
+        "foreign.apk-forged",
+        "foreign.deb-cheese",
+    ];
+    assert_eq!(
+        state.cameras(&once).apps,
+        vec!["foreign.apk-scan", "foreign.apk-new"]
+    );
     // taken back in the settings: gone from the list at once
     state.apps[0].apk.android.set("camera", false);
-    assert!(state.cameras().apps.is_empty());
+    assert!(state.cameras(&[]).apps.is_empty());
+}
+
+#[test]
+fn the_camera_line_calls_the_camera_service_only_for_an_allowed_app() {
+    let with = ["camera"];
+    let called = std::cell::Cell::new(0);
+    let door = |answer: Option<bool>| {
+        let called = &called;
+        move || {
+            called.set(called.get() + 1);
+            answer
+        }
+    };
+    let mut a = app(&["camera"]);
+    // nothing decided, refused, not declared, not available: the service is never called
+    assert_eq!(camera_answer(&a, false, &with, door(Some(true))), "denied");
+    a.apk.android.set("camera", false);
+    assert_eq!(camera_answer(&a, true, &with, door(Some(true))), "denied");
+    let quiet = app(&["notifications"]);
+    assert_eq!(
+        camera_answer(&quiet, true, &with, door(Some(true))),
+        "denied"
+    );
+    let mut a = app(&["camera"]);
+    a.apk.android.set("camera", true);
+    // a system without the camera for Android apps: refused like everything unreachable
+    assert_eq!(camera_answer(&a, false, &[], door(Some(true))), "denied");
+    assert_eq!(called.get(), 0);
+    // allowed (stored, or this time only): ready, no camera, or no camera service
+    assert_eq!(camera_answer(&a, false, &with, door(Some(true))), "ready");
+    assert_eq!(camera_answer(&a, false, &with, door(Some(false))), "none");
+    assert_eq!(camera_answer(&a, false, &with, door(None)), "unavailable");
+    let fresh = app(&["camera"]);
+    assert_eq!(
+        camera_answer(&fresh, true, &with, door(Some(true))),
+        "ready"
+    );
+    assert_eq!(called.get(), 4);
+    // the contract's list has the camera
+    assert_eq!(
+        camera_answer(&a, false, &ANDROID_AVAILABLE, door(Some(true))),
+        "ready"
+    );
 }

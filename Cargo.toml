@@ -32,6 +32,7 @@ members = [
     "system/services/ultar-calendard",
     "system/core/ultar-foreign",
     "system/services/ultar-audiod",
+    "system/services/ultar-camerad",
     "system/core/ultar-audio-stream",
     "system/services/ultar-mediad",
     "platform/ultar-captured",

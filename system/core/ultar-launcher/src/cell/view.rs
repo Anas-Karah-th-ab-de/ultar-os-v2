@@ -138,6 +138,26 @@ fn devices(root: &Path, mode: DevMode, kept: u64) -> Result<(), CellFailure> {
     }
 }
 
+/// The directories an app from another system sees besides the Linux area, each read-only:
+/// the bridge, the sockets of the sound server and (Android apps) of the camera service,
+/// and a Windows program's own installer.
+fn bind_foreign(root: &Path, plan: &CellPlan) -> Result<(), CellFailure> {
+    let f = &plan.foreign;
+    let binds = [
+        (&f.bridge, crate::foreign::BRIDGE_IN_CELL),
+        (&f.sound, crate::foreign::SOUND_IN_CELL),
+        (&f.camera, crate::foreign::CAMERA_IN_CELL),
+        (&f.setup, crate::foreign::SETUP_IN_CELL),
+    ];
+    for (dir, at) in binds {
+        if let Some(dir) = dir.as_ref().filter(|d| d.is_dir()) {
+            let target = mount_point(root, Path::new(at))?;
+            sys_cell::bind(dir, &target, BindMode::ReadOnly).map_err(|_| CellFailure::Mounts)?;
+        }
+    }
+    Ok(())
+}
+
 /// Builds the view at `plan.root` and switches to it (stage 2, pid 1 of
 /// the cell, in its own mount namespace).
 pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
@@ -150,18 +170,7 @@ pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
         Some(runtime) => bind_runtime(root, runtime)?,
         None => bind_dirs(root, &plan.view)?,
     }
-    if let Some(bridge) = plan.foreign.bridge.as_ref().filter(|b| b.is_dir()) {
-        let target = mount_point(root, Path::new(crate::foreign::BRIDGE_IN_CELL))?;
-        sys_cell::bind(bridge, &target, BindMode::ReadOnly).map_err(|_| CellFailure::Mounts)?;
-    }
-    if let Some(sound) = plan.foreign.sound.as_ref().filter(|s| s.is_dir()) {
-        let target = mount_point(root, Path::new(crate::foreign::SOUND_IN_CELL))?;
-        sys_cell::bind(sound, &target, BindMode::ReadOnly).map_err(|_| CellFailure::Mounts)?;
-    }
-    if let Some(setup) = plan.foreign.setup.as_ref().filter(|s| s.is_dir()) {
-        let target = mount_point(root, Path::new(crate::foreign::SETUP_IN_CELL))?;
-        sys_cell::bind(setup, &target, BindMode::ReadOnly).map_err(|_| CellFailure::Mounts)?;
-    }
+    bind_foreign(root, plan)?;
     let data = mount_point(root, Path::new(DATA))?;
     sys_cell::bind(&plan.data, &data, BindMode::WritableNoExec).map_err(|_| CellFailure::Mounts)?;
     if plan.namespaces.pid {

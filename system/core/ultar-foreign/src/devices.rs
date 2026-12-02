@@ -12,13 +12,15 @@ use crate::android::{self, Verdict};
 use crate::state::AppRecord;
 use ultar_bus::messages::foreign::{
     android_answer_ok, ANDROID_DENIED, ANDROID_FIX, ANDROID_LIST, ANDROID_LIST_END, ANDROID_NONE,
-    ANDROID_UNAVAILABLE, MAX_ANDROID_LINE,
+    ANDROID_READY, ANDROID_UNAVAILABLE, MAX_ANDROID_LINE,
 };
 
 /// The Android permission whose word is `location`.
 const LOCATION: &str = "android.permission.ACCESS_FINE_LOCATION";
 /// The Android permission whose word is `contacts` (reading).
 const CONTACTS: &str = "android.permission.READ_CONTACTS";
+/// The Android permission whose word is `camera`.
+pub const CAMERA: &str = "android.permission.CAMERA";
 /// Most contacts an app is ever handed.
 pub const MAX_CONTACTS: usize = 2000;
 /// Longest name of a contact in the answer (bytes of UTF-8).
@@ -213,6 +215,28 @@ pub fn contacts_answer(
         format!("{ANDROID_LIST} {ANDROID_LIST_END}{page}")
     } else {
         format!("{ANDROID_LIST} {at}{page}")
+    }
+}
+
+/// The answer to the line `camera` of the app `record`. `prepare` tells the camera
+/// service that an allowed app is coming (`None`: no camera service answers; `Some(false)`:
+/// the device has no camera) – it is called only for an app the person allowed, so a
+/// refused app can neither start the camera service nor learn whether there is a camera.
+/// The pictures themselves never come this way, and the camera service decides by itself
+/// whom it serves (`foreign.cameras`).
+pub fn camera_answer(
+    record: &AppRecord,
+    once: bool,
+    available: &[&str],
+    prepare: impl FnOnce() -> Option<bool>,
+) -> &'static str {
+    if let Some(word) = refusal(record, once, CAMERA, available) {
+        return word;
+    }
+    match prepare() {
+        Some(true) => ANDROID_READY,
+        Some(false) => ANDROID_NONE,
+        None => ANDROID_UNAVAILABLE,
     }
 }
 

@@ -41,6 +41,7 @@ fn plan() -> CellPlan {
             bridge: Some("/usr/lib/ultar/foreign".into()),
             setup: Some("/data/ultar/foreign/setup/foreign.exe-x".into()),
             sound: Some("/run/ultar/audio/app.foreign".into()),
+            camera: Some("/run/ultar/camera/app.foreign".into()),
         },
         program: Program {
             exec: "/usr/bin/camera".into(),

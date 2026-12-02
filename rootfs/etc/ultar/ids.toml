@@ -58,9 +58,11 @@ voiced = 842
 # programs into its Linux area in its own cells and registers them with the launcher.
 foreign = 844
 # Text recognition (ultar-ocrd, docs/integration/texterkennung.md): a picture in, its lines of text out.
-# The bus daemon is now in 32 groups, the kernel's limit: the next service user needs that limit raised
-# or must share a process.
 ocrd = 845
+# Camera service for apps from other systems (ultar-camerad, docs/integration/ultar-foreign.md § Camera):
+# the one holder of the camera node for them. With it the bus daemon is in 33 groups; the kernel's
+# bound was raised from 32 to 48 for it (kernel/ultar-kern/src/cred.rs, ultar-sys MAX_GROUPS).
+camerad = 846
 nobody = 65534
 
 [groups]
@@ -128,6 +130,7 @@ voiced = ["busd", "logd"]
 ocrd = ["busd", "logd"]
 updated = ["busd", "logd"]
 foreign = ["busd", "logd"]
+camerad = ["busd", "logd"]
 
 [ranges]
 # User (and group) ids of apps: one per app, given by ultar-launcher at

@@ -245,11 +245,14 @@ pub struct ForeignBinds {
     /// The directory of the sound server's socket for such apps, bound read-only at
     /// `/.ultar-sound`.
     pub sound: Option<PathBuf>,
+    /// The directory of the camera service's socket (Android apps), bound read-only at
+    /// `/.ultar-camera`.
+    pub camera: Option<PathBuf>,
 }
 
 impl ForeignBinds {
     /// The options of [`ForeignBinds::push_args`].
-    const OPTIONS: [&'static str; 4] = ["--runtime", "--bridge", "--setup", "--sound"];
+    const OPTIONS: [&'static str; 5] = ["--runtime", "--bridge", "--setup", "--sound", "--camera"];
 
     fn push_args(&self, args: &mut Vec<String>) {
         for (option, dir) in [
@@ -257,6 +260,7 @@ impl ForeignBinds {
             ("--bridge", &self.bridge),
             ("--setup", &self.setup),
             ("--sound", &self.sound),
+            ("--camera", &self.camera),
         ] {
             if let Some(dir) = dir {
                 args.extend([option.into(), text(dir)]);
@@ -271,6 +275,7 @@ impl ForeignBinds {
             "--bridge" => &mut self.bridge,
             "--setup" => &mut self.setup,
             "--sound" => &mut self.sound,
+            "--camera" => &mut self.camera,
             _ => return None,
         };
         *slot = Some(dir);

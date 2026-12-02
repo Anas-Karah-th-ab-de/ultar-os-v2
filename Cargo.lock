@@ -8610,6 +8610,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-camerad"
+version = "0.9.0"
+dependencies = [
+ "ultar-bus",
+ "ultar-mjpeg",
+ "ultar-service",
+ "ultar-svckit",
+]
+
+[[package]]
 name = "ultar-captured"
 version = "0.9.0"
 dependencies = [

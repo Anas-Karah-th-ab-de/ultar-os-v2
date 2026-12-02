@@ -1,0 +1,43 @@
+# Camera service for apps from other systems (docs/integration/ultar-foreign.md § Camera).
+# An Android app runs in a cell without device nodes, kernel rights or bus. This service is the
+# one holder of the camera node for such apps: it serves the camera's pictures on a stream socket
+# (camera.sock in a directory of its own, which the launcher binds read-only into the cells of
+# Android apps: launcher.toml foreign_camera) to exactly the apps the person allowed the camera.
+# Who is on the other end is the kernel's word (SO_PEERCRED); who is allowed is asked afresh at
+# every connection (launcher.list, foreign.cameras) – no answer is nobody. Taking the camera back
+# ends a running stream. The node is open only while an allowed app watches: otherwise the
+# camera is off.
+# The node has one opener: while the camera app or a video call holds it, an Android app is told
+# "in use"; while an Android app watches, they find it in use. Nobody is interrupted.
+# Runs only while it is needed (docs/architecture/dienste-bei-bedarf.md): `camera.prepare` (called
+# by the service for apps from other systems when an allowed app is about to use the camera)
+# starts it; it stays while somebody is connected and stops after 30 s in which nobody needed it.
+editions = ["phone", "desktop"]
+exec = "/usr/bin/ultar-camerad"
+args = [
+    "--bus", "/run/ultar/bus/camerad.sock",
+    "--log-socket", "/run/ultar/log/camerad.sock",
+    "--socket", "/run/ultar/camera/app.foreign/camera.sock",
+    # the Ultar kernel's camera nodes: the small picture (320x240) and the full one (up to 1280x720)
+    "--device", "/dev/ultar/kamera",
+    "--device-full", "/dev/ultar/kamera-voll",
+]
+# Its own user, no group but its own.
+# right camera: the camera node (the one holder for apps from other systems); nothing else.
+rights = ["camera"]
+user = 846
+# app.foreign: the directory of the one socket (the launcher binds exactly this directory into
+# the cells of Android apps); made here, so the service needs to make nothing itself
+public_dirs = ["/run/ultar/camera", "/run/ultar/camera/app.foreign"]
+notify = true
+after = ["bus"]
+manual = true
+wake = ["call:camera"]
+idle_stop = 30
+restart = "on-failure"
+
+[cgroup]
+# one full picture in the buffer of each of at most eight connections, and the read buffer
+"memory.max" = "64M"
+"pids.max" = "16"
+"cpu.weight" = "50"

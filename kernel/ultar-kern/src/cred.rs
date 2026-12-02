@@ -10,8 +10,9 @@
 use crate::isolation::rights::Rights;
 use crate::syscall::with;
 
-/// Most supplementary groups of one process.
-pub const MAX_GROUPS: usize = 32;
+/// Most supplementary groups of one process (the bus broker is a member of one group per
+/// service with a socket: 33 with the camera service, 02.12.2026).
+pub const MAX_GROUPS: usize = 48;
 /// "Leave unchanged" in `setreuid`/`setresuid` and never a valid id.
 const KEEP: u32 = u32::MAX;
 const EPERM: i64 = 1;

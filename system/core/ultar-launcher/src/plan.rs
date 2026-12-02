@@ -254,6 +254,7 @@ fn foreign_cell(
         .sound
         .clone()
         .filter(|s| plan.foreign.bridge.is_some() && s.is_dir());
+    plan.foreign.camera = crate::foreign::camera_dir(id, core.config.paths.foreign.camera.as_ref());
     plan.foreign.setup = core
         .config
         .paths

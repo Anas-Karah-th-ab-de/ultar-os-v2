@@ -183,8 +183,8 @@ static void id_tests(const char *self) {
     st = -1;
     waitpid(c, &st, 0);
     check("Kennungen: fork und execve vererben alle Nummern und Zusatzgruppen", st == 0);
-    gid_t many[33] = {0};
-    denied("Kennungen: mehr als 32 Zusatzgruppen", setgroups(33, many), EINVAL);
+    gid_t many[49] = {0};
+    denied("Kennungen: mehr als 48 Zusatzgruppen", setgroups(49, many), EINVAL);
 }
 
 /* ------------------------------------------------------------------ modes and owners */

@@ -1,0 +1,222 @@
+//! The bus side of the camera service: `camera.prepare`, and who is allowed.
+
+use crate::engine::{self, Engine, Event, Shared};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use ultar_bus::messages::camera::{Prepare, PrepareReply, SERVICE};
+use ultar_bus::messages::foreign::{Cameras, Changed};
+use ultar_bus::messages::launcher::{AppStatus, List};
+use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, RawEvent, Topic};
+use ultar_service::log::{Level, Record};
+use ultar_svckit::{Bus, Service};
+
+/// The launcher profile of apps from other systems.
+pub const PROFILE: &str = "app.foreign";
+/// How often the service looks whether somebody waits for the list.
+pub const TICK: Duration = Duration::from_millis(250);
+/// How old the list may get while somebody watches before it is asked for again.
+pub const REFRESH: Duration = Duration::from_secs(2);
+/// Without an answer for this long nobody is allowed any more.
+pub const STALE: Duration = Duration::from_secs(10);
+/// Longest wait for the launcher and for the service for apps from other systems.
+const CALL_WAIT: Duration = Duration::from_secs(2);
+
+/// The user ids of the installed apps from other systems the person allowed the camera
+/// (`cameras`: their launcher ids, from the service that asked the person), each with its
+/// launcher id. An app of another profile is never in it, whatever `cameras` names.
+pub fn allowed(apps: &[AppStatus], cameras: &[String]) -> Vec<(u32, String)> {
+    let of = |a: &&AppStatus| a.profile == PROFILE && cameras.contains(&a.app);
+    apps.iter()
+        .filter(of)
+        .map(|a| (a.uid, a.app.clone()))
+        .collect()
+}
+
+/// Asks who is allowed (`None`: one of the two did not answer – then nobody is).
+fn ask(client: &Client) -> Option<Vec<(u32, String)>> {
+    let apps = client.call(&List {}, CALL_WAIT).ok()?.apps;
+    let cameras = client.call(&Cameras {}, CALL_WAIT).ok()?.apps;
+    Some(allowed(&apps, &cameras))
+}
+
+/// The camera service.
+pub struct CameraService {
+    shared: Arc<Shared>,
+    engine: Option<Engine>,
+    present: Box<dyn Fn() -> bool + Send>,
+    /// A question for the list is on its way.
+    asking: bool,
+    /// When the list last arrived.
+    listed: Option<Instant>,
+}
+
+impl CameraService {
+    /// The service around `engine` (not running yet), which shares `shared` with it;
+    /// `present` says whether the device has a camera right now.
+    pub fn new(engine: Engine, shared: Arc<Shared>, present: Box<dyn Fn() -> bool + Send>) -> Self {
+        Self {
+            shared,
+            engine: Some(engine),
+            present,
+            asking: false,
+            listed: None,
+        }
+    }
+
+    fn log_event(event: &Event, bus: &Bus<'_, Self>) {
+        let record = match event {
+            Event::Started { app, mode } => Record::new(Level::Info, "camerad.stream_started")
+                .id_or_invalid("app", app)
+                .flag("full", *mode == crate::proto::Mode::Full),
+            Event::Ended { app, why } => Record::new(Level::Info, "camerad.stream_ended")
+                .id_or_invalid("app", app)
+                .word("why", why.word()),
+            Event::Refused { uid, why } => Record::new(Level::Warn, "camerad.refused")
+                .count("uid", u64::from(*uid))
+                .word("why", why.word()),
+        };
+        bus.log(record);
+    }
+
+    /// Asks for the list on a helper thread (the loop stays free to answer calls: the
+    /// service that is asked may be waiting for this one).
+    fn refresh(&mut self, bus: &Bus<'_, Self>) {
+        if self.asking {
+            return;
+        }
+        let upto = self.shared.asked();
+        self.asking = bus.later(move |client| {
+            let list = ask(client);
+            Box::new(move |s: &mut CameraService, bus: &Bus<'_, CameraService>| {
+                s.refreshed(upto, list, bus);
+            })
+        });
+    }
+
+    fn refreshed(&mut self, upto: u64, list: Option<Vec<(u32, String)>>, bus: &Bus<'_, Self>) {
+        self.asking = false;
+        match list {
+            Some(list) => {
+                self.shared.answer(list, upto);
+                self.listed = Some(Instant::now());
+            }
+            None => {
+                // nobody new; who watches goes on until the list is too old (`STALE`)
+                self.shared.no_answer(upto);
+                bus.log(Record::new(Level::Warn, "camerad.list_not_answered"));
+            }
+        }
+    }
+}
+
+impl Service for CameraService {
+    fn name(&self) -> &'static str {
+        SERVICE
+    }
+
+    fn tick_every(&self) -> Option<Duration> {
+        Some(TICK)
+    }
+
+    fn subscriptions(&self) -> Vec<&'static str> {
+        vec![Changed::TOPIC]
+    }
+
+    fn start(&mut self, bus: &Bus<'_, Self>) {
+        let Some(engine) = self.engine.take() else {
+            return;
+        };
+        let poster = bus.poster();
+        let post = move |event: Event| {
+            poster.post(Box::new(move |_: &mut CameraService, bus| {
+                CameraService::log_event(&event, bus);
+            }))
+        };
+        let started = std::thread::Builder::new()
+            .name("camerad-stream".into())
+            .spawn(move || engine::run(engine, post));
+        if started.is_err() {
+            bus.log(Record::new(Level::Error, "camerad.stream_not_started"));
+        }
+    }
+
+    fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        if request.method() != Prepare::METHOD {
+            let _ = request.fail(ErrorCode::UnknownMethod);
+            return;
+        }
+        if request.decode::<Prepare>().is_err() {
+            let _ = request.fail(ErrorCode::BadPayload);
+            return;
+        }
+        // an allowed app is coming: the list is asked for before it connects
+        self.shared.ask();
+        self.refresh(bus);
+        let _ = request.reply(&PrepareReply {
+            present: (self.present)(),
+        });
+    }
+
+    fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
+        // the person changed something: taking the camera back must not wait
+        if event.topic == Changed::TOPIC && self.shared.conns() > 0 {
+            self.shared.ask();
+            self.refresh(bus);
+        }
+    }
+
+    fn tick(&mut self, bus: &Bus<'_, Self>) {
+        let now = Instant::now();
+        let age = self.listed.map(|at| now.duration_since(at));
+        if age.is_none_or(|a| a >= STALE) {
+            self.shared.forget();
+        }
+        let watched = self.shared.conns() > 0 && age.is_none_or(|a| a >= REFRESH);
+        if self.shared.waiting() || watched {
+            self.refresh(bus);
+        }
+    }
+
+    fn in_use(&self) -> bool {
+        self.asking || self.shared.waiting() || self.shared.conns() > 0
+    }
+}
+
+impl Drop for CameraService {
+    fn drop(&mut self) {
+        self.shared.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app(id: &str, uid: u32, profile: &str) -> AppStatus {
+        AppStatus {
+            app: id.into(),
+            uid,
+            profile: profile.into(),
+            version: "1".into(),
+            instances: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn only_allowed_apps_from_other_systems_are_in_the_list() {
+        let apps = [
+            app("camera", 20_001, "app.system"),
+            app("foreign.apk-scan", 20_007, PROFILE),
+            app("foreign.apk-chat", 20_008, PROFILE),
+            app("foreign.deb-cheese", 20_009, PROFILE),
+        ];
+        let named = ["foreign.apk-scan".to_owned(), "camera".to_owned()];
+        assert_eq!(
+            allowed(&apps, &named),
+            vec![(20_007, "foreign.apk-scan".to_owned())],
+            "never an app of another profile, never one that is not named"
+        );
+        assert!(allowed(&apps, &[]).is_empty(), "taken back");
+        assert!(allowed(&[], &named).is_empty(), "not installed");
+    }
+}

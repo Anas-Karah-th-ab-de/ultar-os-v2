@@ -5,6 +5,7 @@ use super::ForeignService;
 use crate::android::{self, Line, Verdict};
 use crate::devices;
 use crate::state::AppRecord;
+use ultar_bus::messages::camera::Prepare;
 use ultar_bus::messages::foreign::{
     android_word, AndroidLine, AndroidLineReply, Outcome, OutcomeReply, SetAndroid, Source,
     ANDROID_AVAILABLE, ANDROID_DENIED, ANDROID_ERROR, ANDROID_GRANTED, ANDROID_OK,
@@ -18,6 +19,8 @@ use ultar_svckit::Bus;
 
 /// Longest wait for the notification service.
 const NOTE_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+/// Longest wait for the camera service (it may have to be started first).
+const CAMERA_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
 /// Most notifications of Android apps remembered for withdrawing.
 const MAX_NOTES: usize = 256;
 /// The Android permission for notifications.
@@ -80,6 +83,22 @@ impl ForeignService {
         }
     }
 
+    /// The apps whose running instance has `word` "this time only".
+    pub(super) fn once_for(&self, word: &str) -> Vec<&str> {
+        let named = self.once.iter().filter(|(_, w)| w == word);
+        named.map(|(app, _)| app.as_str()).collect()
+    }
+
+    /// The answer to `camera`: whether the camera service expects this app
+    /// ([`crate::devices::camera_answer`]). Only for an app the person allowed is the
+    /// camera service called (and so started, where it sleeps).
+    fn camera(&self, record: &AppRecord, bus: &Bus<'_, Self>) -> &'static str {
+        let once = self.once(&record.id, devices::CAMERA);
+        devices::camera_answer(record, once, &ANDROID_AVAILABLE, || {
+            bus.call(&Prepare {}, CAMERA_WAIT).ok().map(|r| r.present)
+        })
+    }
+
     /// Whether the running instance of `id` has `permission` "this time only".
     fn once(&self, id: &str, permission: &str) -> bool {
         android_word(permission)
@@ -127,6 +146,7 @@ impl ForeignService {
             }
             Line::Location => answer(request, &self.location(&record)),
             Line::Contacts(offset) => answer(request, &self.contacts(&record, offset)),
+            Line::Camera => answer(request, self.camera(&record, bus)),
         }
     }
 

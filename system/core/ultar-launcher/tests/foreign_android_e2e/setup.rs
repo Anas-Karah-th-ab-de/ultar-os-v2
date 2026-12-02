@@ -202,11 +202,12 @@ pub(super) fn services(
     let output = Collector::listen(&world.path("out.sock"));
     let broker = broker(world);
     let config = format!(
-        "{}foreign_runtime = \"{}\"\nforeign_bridge = \"{}\"\nforeign_sound = \"{}\"\n",
+        "{}foreign_runtime = \"{}\"\nforeign_bridge = \"{}\"\nforeign_sound = \"{}\"\nforeign_camera = \"{}\"\n",
         world.config_text(&[], Some(&tree)),
         at.runtime.display(),
         bridge.display(),
-        sound::serve(world).display()
+        sound::serve(world).display(),
+        camera_dir(world).display()
     );
     let launcher = world.open(&config);
     let admins = Arc::new(Mutex::new(Admins::load(Some(&shipped_policy()))));
@@ -271,4 +272,16 @@ pub(super) fn set_up(vars: &[String]) -> Env {
         settings,
         progress,
     }
+}
+
+/// The directory of a camera service's socket for the launcher to bind into the cell (a
+/// socket nobody answers: the test looks only at what the cell sees of it).
+fn camera_dir(world: &World) -> PathBuf {
+    let dir = world.path("camera");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let socket = std::os::unix::net::UnixListener::bind(dir.join("camera.sock")).unwrap();
+    // kept for the whole test: the file stays a socket somebody holds
+    std::mem::forget(socket);
+    dir
 }

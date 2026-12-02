@@ -164,6 +164,8 @@ r devices "$(find /dev \( -type c -o -type b \) -printf '%f ' 2>/dev/null)"
 r id-files "$(ls /etc/machine-id /var/lib/dbus/machine-id 2>/dev/null | while read -r f; do printf '%s=%s ' "$f" "$(wc -c <"$f")"; done)"
 if printf '#!/bin/sh\necho x\n' >"$HOME/exec-probe" && chmod +x "$HOME/exec-probe" && "$HOME/exec-probe" >/dev/null 2>&1; then r home-exec FAIL; else r home-exec refused; fi
 rm -f "$HOME/exec-probe"
+if [ -S /.ultar-camera/camera.sock ]; then r camera-dir bound; else r camera-dir missing; fi
+if touch /.ultar-camera/probe 2>/dev/null; then r camera-write FAIL; else r camera-write refused; fi
 if [ -x /.ultar/ultar-sound ]; then
   head -c 19200 /dev/zero | /.ultar/ultar-sound play --rate 48000 --channels 2
   r sound "$?"
@@ -331,6 +333,10 @@ fn in_its_cell(env: &Env, uid: u32) {
     assert_eq!(net, "lo", "no network without the permission");
     assert_eq!(line(&probe, "caps"), "0000000000000000");
     assert_eq!(line(&probe, "nnp"), "1");
+    // the camera service's directory (here: the test's) is in the cell of an Android app,
+    // read-only; who gets pictures there is the camera service's decision, not the cell's
+    assert_eq!(line(&probe, "camera-dir"), "bound", "{probe}");
+    assert_eq!(line(&probe, "camera-write"), "refused", "{probe}");
     let exec = line(&probe, "home-exec");
     assert_eq!(exec, "refused", "the app's data is not executable");
     let devices: Vec<&str> = line(&probe, "devices").split_whitespace().collect();

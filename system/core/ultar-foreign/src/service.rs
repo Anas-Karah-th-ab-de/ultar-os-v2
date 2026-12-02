@@ -427,7 +427,8 @@ impl Service for ForeignService {
                 answer::<Microphones>(request, |_| self.state.microphones());
             }
             m if m == Cameras::METHOD => {
-                answer::<Cameras>(request, |_| self.state.cameras());
+                let once = self.once_for("camera");
+                answer::<Cameras>(request, |_| self.state.cameras(&once));
             }
             m if m == SetChoices::METHOD => {
                 answer::<SetChoices>(request, |s| OutcomeReply {

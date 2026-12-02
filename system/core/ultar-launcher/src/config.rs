@@ -108,6 +108,7 @@ struct RawForeignPaths {
     foreign_bridge: Option<String>,
     foreign_setup: Option<String>,
     foreign_sound: Option<String>,
+    foreign_camera: Option<String>,
 }
 
 impl RawPaths {
@@ -136,6 +137,7 @@ impl RawPaths {
                 bridge: optional("foreign_bridge", self.foreign.foreign_bridge)?,
                 setup: optional("foreign_setup", self.foreign.foreign_setup)?,
                 sound: optional("foreign_sound", self.foreign.foreign_sound)?,
+                camera: optional("foreign_camera", self.foreign.foreign_camera)?,
             },
         })
     }
@@ -212,6 +214,11 @@ pub struct ForeignPaths {
     /// `/.ultar-sound` in their cells: nothing else of the sound server is visible there.
     /// `None`: they run silent.
     pub sound: Option<PathBuf>,
+    /// Directory holding the camera service's stream socket for apps from other systems
+    /// (`foreign_camera`; `ultar-camerad --socket`), bound read-only at `/.ultar-camera`
+    /// in the cells of Android apps: nothing else of the camera is visible there, and the
+    /// camera service serves only the apps the person allowed. `None`: no camera.
+    pub camera: Option<PathBuf>,
 }
 
 /// The configuration.
@@ -432,6 +439,19 @@ mod tests {
         );
         let none = SHIPPED.replacen(runtime, "", 1);
         assert_eq!(Config::parse(&none).unwrap().paths.foreign.runtime, None);
+        // the camera service's directory: shipped, checked, and nothing without the key
+        let camera = "foreign_camera = \"/run/ultar/camera/app.foreign\"";
+        assert_eq!(
+            Config::parse(SHIPPED).unwrap().paths.foreign.camera,
+            Some(PathBuf::from("/run/ultar/camera/app.foreign"))
+        );
+        let relative = SHIPPED.replacen(camera, "foreign_camera = \"camera\"", 1);
+        assert_eq!(
+            Config::parse(&relative),
+            Err(ConfigError::Path("foreign_camera"))
+        );
+        let none = SHIPPED.replacen(camera, "", 1);
+        assert_eq!(Config::parse(&none).unwrap().paths.foreign.camera, None);
     }
 
     #[test]

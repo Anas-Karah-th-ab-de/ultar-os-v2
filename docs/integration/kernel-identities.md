@@ -36,7 +36,7 @@ every token file).
 * Rights check: with the right **`SET_ID`** (Linux `CAP_SETUID`/`CAP_SETGID`, capabilities 6/7 in
   `PR_CAPBSET_READ/DROP`) any id may be set (`setuid` with it sets all three, as root on Linux). Without it a
   process may only move between its current real/effective/saved ids (`EPERM` otherwise), exactly as an
-  unprivileged Linux process. `setgroups` needs `SET_ID`; more than 32 groups: `EINVAL`.
+  unprivileged Linux process. `setgroups` needs `SET_ID`; more than 48 groups: `EINVAL`.
 * Ids and rights are independent: changing the uid does **not** drop rights (Linux would clear the capabilities
   on a change away from uid 0). A service that wants to be held by file modes must drop `FILE_ADMIN`; to change
   its ids it must do so **before** dropping `SET_ID`. `ultar-service` drops by default-deny mask (`!keep`), so

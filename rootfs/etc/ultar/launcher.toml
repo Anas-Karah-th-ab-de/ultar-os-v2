@@ -74,3 +74,7 @@ foreign_setup = "/data/ultar/foreign/setup"
 # the sound server's socket for these apps (audiod --streams app.foreign:profile), read-only at
 # /.ultar-sound: ultar-sound in the bridge directory plays what the Linux area's ALSA device gets
 foreign_sound = "/run/ultar/audio/app.foreign"
+# the camera service's socket for Android apps (ultar-camerad --socket), read-only at
+# /.ultar-camera in their cells: the Android runtime reads the camera's pictures there, and the
+# camera service serves exactly the apps the person allowed the camera
+foreign_camera = "/run/ultar/camera/app.foreign"

@@ -231,8 +231,12 @@ impl State {
 
 impl State {
     /// The Android apps the person allowed the camera (answer to `foreign.cameras`).
-    pub fn cameras(&self) -> ultar_bus::messages::foreign::CamerasReply {
-        let apps = self.apps.iter().filter(|a| a.may_film());
+    /// `once`: the apps whose running instance has it "this time only".
+    pub fn cameras(&self, once: &[&str]) -> ultar_bus::messages::foreign::CamerasReply {
+        let apps = self
+            .apps
+            .iter()
+            .filter(|a| a.may_film(once.contains(&a.id.as_str())));
         ultar_bus::messages::foreign::CamerasReply {
             apps: apps
                 .take(ultar_bus::messages::foreign::MAX_APPS)
@@ -272,12 +276,19 @@ impl AppRecord {
     }
 
     /// Whether the person allowed the app the camera: the stored answer to an Android
-    /// app's question, and only for an app whose manifest declares the camera.
-    pub fn may_film(&self) -> bool {
+    /// app's question – or, with nothing stored, "this time only" for the running instance
+    /// (`once`) – and only for an app whose manifest declares the camera. A stored refusal
+    /// ends "this time only".
+    pub fn may_film(&self, once: bool) -> bool {
         let android = &self.apk.android;
+        let allowed = match android.state("camera") {
+            AndroidState::Granted => true,
+            AndroidState::NotAsked => once,
+            AndroidState::Denied => false,
+        };
         self.source == Source::Apk.word()
             && android.declared.iter().any(|w| w == "camera")
-            && android.state("camera") == AndroidState::Granted
+            && allowed
     }
 
     /// The bus form of the app.
@@ -430,7 +441,13 @@ mod tests {
         assert_eq!(d.state("notifications"), AndroidState::Denied);
         let listed = d.listed();
         assert_eq!(listed.len(), 2);
-        assert!(!listed[0].available && listed[1].available);
+        assert!(listed[0].available && listed[1].available);
+        // what Android apps cannot use on this version is listed as such
+        let unreachable = AndroidDecisions {
+            declared: vec!["location".into()],
+            ..AndroidDecisions::default()
+        };
+        assert!(!unreachable.listed()[0].available);
         // an update that no longer declares the camera loses its grant
         let mut newer = AndroidDecisions {
             declared: vec!["notifications".into(), "location".into()],

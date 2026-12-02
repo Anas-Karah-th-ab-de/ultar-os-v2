@@ -43,6 +43,9 @@ pub const SETUP_IN_CELL: &str = "/.setup";
 /// Where the directory of the sound server's socket appears in the cell (`ultar-sound`, in the
 /// bridge directory, plays what the Linux area's ALSA device gets through it).
 pub const SOUND_IN_CELL: &str = "/.ultar-sound";
+/// Where the directory of the camera service's socket appears in the cell of an Android app
+/// (the Android runtime reads the camera's pictures through it, if the person allows).
+pub const CAMERA_IN_CELL: &str = "/.ultar-camera";
 /// The Wayland bridge's program name in the bridge directory.
 pub const BRIDGE_PROGRAM: &str = "ultar-wayland";
 /// `XDG_RUNTIME_DIR` of the app (in its private `/tmp`; the bridge makes it `0700`).
@@ -106,6 +109,21 @@ pub fn setup_dir(root: &std::path::Path, id: &AppId) -> Option<std::path::PathBu
     (meta.file_type().is_dir()).then_some(dir)
 }
 
+/// Whether `id` is an Android app from another system (the service for such apps registers
+/// them as `foreign.apk-…`).
+pub fn is_android_id(id: &AppId) -> bool {
+    id.as_str().starts_with("foreign.apk-")
+}
+
+/// The directory of the camera service's socket for the cell of the foreign app `id`: only
+/// an Android app gets it (no other kind of app can be allowed the camera), and only a
+/// plain directory – never a link.
+pub fn camera_dir(id: &AppId, dir: Option<&std::path::PathBuf>) -> Option<std::path::PathBuf> {
+    let dir = dir.filter(|_| is_android_id(id))?;
+    let meta = std::fs::symlink_metadata(dir).ok()?;
+    (meta.file_type().is_dir()).then(|| dir.clone())
+}
+
 /// Whether `id` is one of an app from another system: `foreign.<rest>`.
 pub fn is_foreign_id(id: &AppId) -> bool {
     id.as_str()
@@ -152,7 +170,9 @@ fn program(exec: String, args: Vec<String>) -> Result<Program, ManifestError> {
         || exec == SETUP_IN_CELL
         || exec.starts_with("/.setup/")
         || exec == SOUND_IN_CELL
-        || exec.starts_with("/.ultar-sound/");
+        || exec.starts_with("/.ultar-sound/")
+        || exec == CAMERA_IN_CELL
+        || exec.starts_with("/.ultar-camera/");
     if !normalised_absolute(&exec) || below_bridge || args.len() > 32 || !args.iter().all(arg_ok) {
         return Err(ManifestError::Program);
     }
@@ -284,6 +304,30 @@ mod tests {
         assert_eq!(setup_dir(&root, &id("foreign.exe-missing")), None);
         assert_eq!(setup_dir(&root, &id("files")), None);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn only_an_android_app_gets_the_camera_services_directory() {
+        let root = std::env::temp_dir().join(format!("ulf-camera-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (dir, link) = (root.join("app.foreign"), root.join("linked"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::os::unix::fs::symlink(&dir, &link).unwrap();
+        let id = |s: &str| AppId::new(s).unwrap();
+        let android = id("foreign.apk-scan");
+        assert_eq!(camera_dir(&android, Some(&dir)), Some(dir.clone()));
+        // no other kind of app from another system, and no app of the system
+        for other in ["foreign.deb-cheese", "foreign.exe-apk-tool", "camera"] {
+            assert_eq!(camera_dir(&id(other), Some(&dir)), None, "{other}");
+        }
+        // not configured, not there (no camera service on this device), a link
+        assert_eq!(camera_dir(&android, None), None);
+        assert_eq!(camera_dir(&android, Some(&root.join("missing"))), None);
+        assert_eq!(camera_dir(&android, Some(&link)), None);
+        let _ = std::fs::remove_dir_all(&root);
+        // and no program is ever started from that directory
+        let below = GOOD.replace("/usr/bin/mousepad", "/.ultar-camera/camera.sock");
+        assert_eq!(parse(below.as_bytes()).err(), Some(ManifestError::Program));
     }
 
     #[test]

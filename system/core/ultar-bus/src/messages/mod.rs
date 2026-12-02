@@ -46,6 +46,7 @@
 //! | `media.update` / `release` / `play_pause` / `next` / `previous` | calls | – | media service |
 //! | `capture.screenshot` / `capture.text` | calls | – | screenshot service (`ultar-captured`) |
 //! | `ocr.read` | call | – | text recognition service (`ultar-ocrd`) |
+//! | `camera.prepare` | call | – | camera service for apps from other systems (`ultar-camerad`) |
 //! | `net.state` | topic | yes | network service (`ultar-netd`) |
 //! | `net.set_wifi` / `set_airplane` / `scan` / `connect` | calls | – | network service |
 //! | `net.wifi` | topic | yes | network service (Wi-Fi connection) |
@@ -96,6 +97,7 @@ pub mod auth_admin;
 pub mod bluetooth;
 pub mod calendar;
 pub mod call;
+pub mod camera;
 pub mod capture;
 pub mod device_service;
 pub mod devices;
@@ -231,6 +233,7 @@ mod tests {
         check_call::<super::capture::Screenshot>();
         check_call::<super::capture::Text>();
         check_call::<super::ocr::Read>();
+        check_call::<super::camera::Prepare>();
         check_topic::<super::media::MediaState>();
         check_topic::<super::media::Command>();
         check_call::<super::media::Update>();
