@@ -74,6 +74,16 @@ fn hello(proc_mounted: bool, tmpfs: bool) -> Result<(), String> {
     if done(&out) {
         return Ok(());
     }
+    // ART's heap must lie below 2 GiB (`MAP_32BIT`); the kernel's low windows are small. Whether
+    // ART runs with a small heap tells a missing kernel feature from missing room.
+    let mut small = vec!["-Xms4m", "-Xmx32m"];
+    small.extend(HELLO);
+    let (s_end, s_out, s_err) = run_limited("/usr/bin/dalvikvm", &small, 300);
+    let small = if done(&s_out) {
+        "ok".to_owned()
+    } else {
+        format!("{s_end}, {}", first_lines(&s_err))
+    };
     let mut through_loader = vec!["/usr/bin/dalvikvm"];
     through_loader.extend(HELLO);
     let (l_end, l_out, l_err) = run_limited("/lib64/ld-linux-x86-64.so.2", &through_loader, 300);
@@ -83,7 +93,7 @@ fn hello(proc_mounted: bool, tmpfs: bool) -> Result<(), String> {
         format!("{l_end}, {}", last_lines(&l_err))
     };
     Err(format!(
-        "(ART runs a program: dalvikvm {end}, proc {}, data {}; through ld.so: {loader}) {}",
+        "(ART runs a program: dalvikvm {end}, proc {}, data {}; with -Xmx32m: {small}; through ld.so: {loader}) {}",
         if proc_mounted {
             "mounted"
         } else {
