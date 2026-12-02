@@ -20,6 +20,12 @@ pub const SHUTDOWN_METHOD: &str = "shutdown";
 pub const MAX_SERVICES: usize = 256;
 /// Method of [`Switch`].
 pub const SWITCH_METHOD: &str = "switch";
+/// Method of [`Wake`].
+pub const WAKE_METHOD: &str = "wake";
+/// The identity the broker itself calls with. No connection can have it: the broker
+/// refuses a peer that would be given this identity, so a request that carries it comes
+/// from the broker.
+pub const BROKER_IDENTITY: &str = "system.busd";
 
 /// Where a service is in its life.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -266,4 +272,46 @@ impl Call for Switch {
     const SERVICE: &'static str = SERVICE;
     const METHOD: &'static str = SWITCH_METHOD;
     type Reply = ControlReply;
+}
+
+/// `init.wake` – a call arrived for the bus service `service`, and nobody offers it. Only
+/// the broker asks (its own identity, [`BROKER_IDENTITY`]), and only after it checked that
+/// `caller` may call that service. The service manager starts the service whose file names
+/// the call as its trigger (`wake = ["call:<service>"]`); everything else is unknown.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Wake {
+    /// The bus service that was called.
+    pub service: String,
+    /// Who called it (for the journal).
+    pub caller: String,
+}
+
+/// What the service manager did about a [`Wake`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WakeOutcome {
+    /// The service is being started (or runs and will offer the name in a moment): calls wait.
+    Coming,
+    /// No service of this system is woken by that call: callers are told at once.
+    Nobody,
+    /// The service cannot be started (given up after crashes, system shutting down).
+    Unable,
+}
+
+/// Answer to [`Wake`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct WakeReply {
+    /// What happens now.
+    pub outcome: WakeOutcome,
+}
+
+impl Message for Wake {
+    const VERSION: u16 = 1;
+}
+impl Message for WakeReply {
+    const VERSION: u16 = 1;
+}
+impl Call for Wake {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = WAKE_METHOD;
+    type Reply = WakeReply;
 }

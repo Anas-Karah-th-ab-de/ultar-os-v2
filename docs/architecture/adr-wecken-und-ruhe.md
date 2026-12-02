@@ -1,0 +1,117 @@
+# ADR: Aufruf weckt Dienst, Ruhe beendet Dienst
+
+Stand 02.12.2026 · Status: **Stufe 1 gebaut und getestet (Rechner), am Gerät ungeprüft** · gehört zu
+[dienste-bei-bedarf.md](dienste-bei-bedarf.md)
+
+## Vorgabe
+
+Das System hält nichts bereit, was niemand braucht: fast alles darf schlafen. Einfache **Auslöser** wecken, was
+gebraucht wird; **Ruhe** beendet es wieder. Das System verwaltet sich dabei selbst und bleibt nachvollziehbar. Was
+gerade jemand braucht – Ton, Netz, Mikrofon, Kamera, eine Benachrichtigung, auch für ein fremdes Programm – bleibt,
+solange es gebraucht wird. Ein fremdes Programm (Beispiel: ein Nachrichten-Programm als APK) darf nur leicht schlafen,
+damit ein Anruf oder eine Nachricht ankommt.
+
+## Entscheidung
+
+Drei Zustände, eine Regel je Übergang – im Vermittler (`busd`), im Dienstverwalter (`init`) und im Dienst-Baukasten
+(`ultar-svckit`), nicht in jedem Dienst einzeln:
+
+| Zustand | Bedeutung | kostet |
+|---|---|---|
+| **wach** | Prozess läuft und bietet seinen Namen am Bus an | Speicher, Rechenzeit |
+| **Leichtschlaf** | Prozess bleibt, ist angehalten; sein Halter wacht für ihn | Speicher |
+| **Tiefschlaf** | kein Prozess; die Dienstdatei nennt, was ihn weckt | nichts |
+
+### 1. Auslöser (Dienstdatei)
+
+```toml
+manual = true            # startet nicht von selbst
+wake = ["call:ocr"]      # ein Aufruf des Bus-Dienstes `ocr` weckt ihn
+idle_stop = 120          # nach 120 s, in denen ihn niemand brauchte, geht er
+```
+
+Heute gibt es **eine** Art: `call:<Bus-Dienst>`. Die Arten `topic:` (ein Thema wird veröffentlicht), `path:` (ein
+Gerät erscheint) und `timer:` (Zeit) sind für denselben Weg vorgesehen und werden bis dahin **abgelehnt** – eine
+Dienstdatei kann keinen Auslöser nennen, der dann still nie feuert. Schlafen darf nur, wer `manual` ist und nicht
+dauernd gehalten wird (`restart` nicht `always`/`essential`).
+
+### 2. Aufruf weckt (Vermittler + Dienstverwalter)
+
+1. Ein Aufruf trifft auf einen Namen, den niemand anbietet. Der Vermittler prüft **zuerst** das Recht des Rufers
+   (Bus-Regeln): wer nicht rufen darf, weckt nichts und erfährt nichts.
+2. Der Vermittler **behält** den Aufruf (höchstens 20 s, höchstens 64 Aufrufe / 4 MiB insgesamt) und fragt den
+   Dienstverwalter: `init.wake {service, caller}` – mit seiner eigenen Kennung `system.busd`, die keine Verbindung
+   tragen kann (wer sie vorzeigt, wird abgewiesen). Je Name höchstens eine Frage in 2 s.
+3. Der Dienstverwalter startet **den einen** Dienst, dessen Datei `call:<Name>` nennt, und schreibt ins Journal
+   `wake <dienst> by=<rufer> service=<name>`. Antworten: *kommt* · *niemand* (der Vermittler merkt sich das 30 s, der
+   Rufer bekommt sofort „unbekannter Dienst“ wie bisher) · *geht nicht* (nach Abstürzen aufgegeben, System fährt
+   herunter – es wird nichts zurückgegeben, was der Verwalter entzogen hat).
+4. Meldet der Dienst seinen Namen an, gehen die behaltenen Aufrufe in ihrer Reihenfolge an ihn. Der Rufer merkt nur,
+   dass die erste Antwort länger dauert. Geht der Rufer vorher, verfällt sein Aufruf.
+
+Ohne Dienstverwalter am Bus (Tests, Werkzeuge) ändert sich nichts: unbekannt bleibt unbekannt.
+
+### 3. Ruhe beendet (Baukasten)
+
+Ein Dienst mit `idle_stop` gilt als **gebraucht**, solange ein Aufruf läuft, Arbeit auf einem Hilfsfaden läuft, oder er
+es selbst sagt (`Service::in_use` – offener Tonstrom, laufende Aufnahme, eine Verbindung, die er für ein Programm
+hält). Ereignisse abonnierter Themen zählen nicht (ein geschwätziges Thema hält niemanden wach).
+
+Gehen verliert keinen Aufruf: Der Dienst gibt **zuerst den Namen zurück** und wartet auf die Bestätigung des
+Vermittlers (`Client::release`); alles, was vorher unterwegs war, wird noch beantwortet; macht ihn ein später Aufruf
+wieder gebraucht, nimmt er den Namen zurück und bleibt. Sonst endet er mit Erfolg (kein Neustart, zählt nicht als
+Fehler). Ein Aufruf **nach** der Rückgabe weckt ihn neu – kommt er, während der Prozess noch endet, startet der
+Verwalter ihn gleich danach wieder (`wake_again`).
+
+### 4. Halter – „solange es gebraucht wird“ (Stufe 2, Vorgabe vom 02.12., noch nicht gebaut)
+
+`in_use` ist der Anschluss dafür; die Dienste müssen ihn füllen, bevor sie schlafen dürfen:
+
+| Dienst | gebraucht, solange |
+|---|---|
+| `audiod` | ein Strom offen ist (Wiedergabe, Mikrofon) – auch der eines fremden Programms |
+| `netd` | eine Verbindung besteht oder aufgebaut wird; ein Programm eine Netz-Zusage hält |
+| Kamera | ein Fenster die Kamera offen hat |
+| `notifyd` | eine Benachrichtigung sichtbar ist oder ein Kanal eines schlafenden Programms bei ihm liegt |
+| `foreign` | ein fremdes Programm läuft **oder leicht schläft** |
+
+Anfragen fremder Programme (über `foreign`/Zelle) sind gewöhnliche Aufrufe: sie wecken und halten wie jede andere.
+
+### 5. Leichtschlaf für Programme (Stufe 3, noch nicht gebaut)
+
+Ziel: ein fremdes Nachrichten-Programm meldet einen Anruf, ohne dauernd zu laufen.
+
+- Der **Starter** (`launcher`) hält die Zelle eines Programms an, wenn es kein Fenster zeigt und nichts hält (kein Ton,
+  keine Aufnahme, kein Ladevorgang); er weckt sie bei: Fenster wird gezeigt · Antippen seiner Benachrichtigung ·
+  **Daten auf seiner Netzverbindung** · sein gestellter Wecker.
+- Die Verbindung des Programms bleibt im Kern offen; „Daten angekommen“ ist der Auslöser. Dafür fehlt im Ultar-Kern:
+  Anhalten/Fortsetzen einer Zelle als Ganzes und die Meldung „Verbindung einer angehaltenen Zelle wurde lesbar“ an den
+  Starter. Bis das gebaut und am Gerät gemessen ist, bleibt ein fremdes Programm mit Hintergrund-Recht **wach** – es
+  wird nicht behauptet, dass Anrufe im Schlaf ankommen.
+- Grenze, damit nichts das System bremst: Hintergrund ist ein Recht im Manifest, sichtbar und abschaltbar in
+  Einstellungen › Programme; wer zu oft weckt, wird gedrosselt und gemeldet.
+
+## Sicherheit
+
+- Wecken darf genau, wer rufen darf – kein neues Recht, keine neue Regel-Art.
+- `init.wake` nimmt nur die Kennung des Vermittlers an; ein Programm kann damit nichts starten.
+- Der Vermittler bleibt ohne Zeitgeber und ohne eigene Fäden: Abgelaufenes räumt der nächste Aufruf ab; der Rufer hat
+  ohnehin seine eigene Frist.
+- Alles ist begrenzt (Zahl, Bytes, Zeit, Fragen je Name) – eine Flut von Aufrufen an schlafende Namen kostet höchstens
+  die Grenze.
+
+## Verworfen
+
+- **Jeder Hauptdienst schaltet selbst** (`init.switch`, so war `captured`→`ocrd` am Morgen des 02.12.): dieselbe Logik
+  in jedem Dienst, Wettläufe beim Ausschalten, der Rufer muss den Dienstnamen des Verwalters kennen. `switch` bleibt
+  für das, wofür es gemacht ist: nach einer **Einstellung** schalten (Assistent an/aus).
+- **Sockel-Aktivierung wie systemd:** unser Bus hat einen Vermittler mit Rechten je Aufruf; der Aufruf selbst ist der
+  bessere Auslöser als ein offener Sockel je Dienst (und kostet keine weitere Gruppe für `busd`).
+
+## Geprüft (Rechner, 02.12.)
+
+`ultar-bus` 6 Prüfungen (Reihenfolge, niemand/merken, geht nicht, nur Berechtigte, Grenzen, ohne Verwalter) ·
+`ultar-init` Dienstdatei und Verwalter mit echten Prozessen (wecken, gehender Dienst kommt wieder, Herunterfahren) ·
+`ultar-svckit` Ruhezeit · Ende-zu-Ende mit echtem Vermittler und echtem `ultar-ocrd`: Aufruf startet, zweiter Aufruf
+ohne Neustart, nach 5 s Ruhe sauberes Ende, nächster Aufruf weckt wieder.
+**Nicht geprüft:** am Gerät/in der VM mit echtem `init` als PID 1; Verhalten unter Speicherdruck.

@@ -126,6 +126,8 @@ pub(crate) struct State {
     /// Told about refusals and drops; see [`BrokerObserver`].
     pub(crate) observer: Option<Arc<dyn BrokerObserver>>,
     last_purge: Instant,
+    /// Calls that wait for services being started (see `wake.rs`).
+    pub(crate) wake: super::wake::Waking,
 }
 
 impl State {
@@ -140,6 +142,7 @@ impl State {
             queue_bytes: usize::MAX,
             observer: None,
             last_purge: Instant::now(),
+            wake: super::wake::Waking::default(),
         }
     }
 
@@ -244,6 +247,7 @@ impl State {
         for (caller, caller_id) in orphaned {
             self.reply_error(caller, caller_id, ErrorCode::ServiceGone);
         }
+        self.wake.forget_caller(conn);
     }
 
     /// Total number of subscriptions over all connections.

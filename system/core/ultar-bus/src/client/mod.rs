@@ -337,4 +337,17 @@ impl Client {
             .round_trip_with_id(register, self.inner.options.io_timeout)?;
         Ok(endpoint)
     }
+
+    /// Gives the name `service` back and waits until the broker confirmed it: from then
+    /// on no new call reaches this connection, and every call sent before is already in
+    /// the endpoint's inbox, which ends once it is read empty. A service that stops
+    /// because nobody needs it leaves like this, so no caller's request is lost on the way.
+    pub fn release(&self, service: &str) -> Result<(), BusError> {
+        check_name(service)?;
+        let release = Envelope::new(Kind::Unregister, self.inner.next_id()).with_target(service);
+        self.inner
+            .round_trip_with_id(release, self.inner.options.io_timeout)?;
+        lock(&self.inner.services).remove(service);
+        Ok(())
+    }
 }

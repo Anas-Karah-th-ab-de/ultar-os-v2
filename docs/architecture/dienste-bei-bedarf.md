@@ -8,22 +8,25 @@ System strukturiert vor und sein Handeln bleibt nachvollziehbar.
 
 1. **Kein Dauerläufer ohne Grund.** Ein Dienst läuft nur dauernd, wenn ohne ihn Start, Anmeldung, Bild, Ton, Netz oder
    Sicherheit nicht gehen. Alles andere steht in seiner Dienstdatei mit `manual = true`.
-2. **Ein Hauptdienst je Bündel.** Nur er schaltet seine Unterdienste: die Dienstdatei des Unterdienstes nennt ihn
-   (`switch = "system.<haupt>"`), der Dienstverwalter (`init.switch`) lässt niemanden sonst zu.
-3. **Einschalten beim ersten Gebrauch, ausschalten nach Ruhe.** Der Hauptdienst schaltet ein, wenn ein Auftrag den
-   Unterdienst braucht, und nach einer Ruhezeit wieder aus. Fehlt der Unterdienst auf dem Gerät, sagt der Hauptdienst das
-   („kann hier nicht lesen“) – er fragt nicht weiter und wartet nicht.
-4. **Nachvollziehbar.** Jedes Ein- und Ausschalten steht im Journal des Dienstverwalters mit dem, der es wollte
-   (`switch on ocrd by=system.captured`); `init.status` zeigt, was läuft. Ein Unterdienst hat keine Rechte, die sein
-   Hauptdienst nicht braucht, und ist von außen nur über den Hauptdienst oder eine eigene Bus-Regel erreichbar.
-5. **Keine Frage ohne Gegenüber.** Ein Hauptdienst bietet eine Fähigkeit nur an, wenn es das Gerät oder Programm dazu
+2. **Ein Hauptdienst je Bündel.** Unterdienste sind von außen nur über ihren Hauptdienst oder eine eigene Bus-Regel
+   erreichbar und haben keine Rechte, die der Hauptdienst nicht braucht.
+3. **Aufruf weckt, Ruhe beendet.** Der Unterdienst nennt in seiner Dienstdatei, was ihn weckt (`wake = ["call:<name>"]`)
+   und nach wie viel Ruhe er geht (`idle_stop`). Niemand schaltet von Hand: der Vermittler behält den Aufruf, der
+   Dienstverwalter startet, der Dienst geht selbst ([adr-wecken-und-ruhe.md](adr-wecken-und-ruhe.md)). Fehlt der
+   Unterdienst auf dem Gerät, sagt der Hauptdienst das („kann hier nicht lesen“).
+4. **Was gebraucht wird, bleibt.** Ein Dienst, der etwas für jemanden hält (Tonstrom, Mikrofon, Verbindung,
+   Benachrichtigung – auch für ein fremdes Programm), sagt das (`in_use`) und wird nicht beendet.
+5. **Nachvollziehbar.** Jedes Wecken steht im Journal des Dienstverwalters mit dem, der rief
+   (`wake ocrd by=system.captured service=ocr`), jedes Gehen im Protokoll des Dienstes (`svc.leave`); `init.status`
+   zeigt, was läuft.
+6. **Keine Frage ohne Gegenüber.** Ein Hauptdienst bietet eine Fähigkeit nur an, wenn es das Gerät oder Programm dazu
    gibt (keine Kamera → kein Kameradienst, keine Nachfrage).
 
 ## Stand
 
 | Bündel | Hauptdienst | Unterdienst | Stand |
 |---|---|---|---|
-| Sehen | `captured` (Bildschirmfoto) | `ocrd` (Texterkennung) | **gebaut 02.12.**: `ocrd` ist `manual`, `captured` schaltet es für eine Lesung ein (wartet bis 20 s auf den Start) und 2 min nach der letzten wieder aus. Am Gerät ungeprüft |
+| Sehen | `captured` (Bildschirmfoto) | `ocrd` (Texterkennung) | **gebaut 02.12.**: `wake = ["call:ocr"]`, `idle_stop = 120`; `captured` ruft nur noch. Mit echtem Vermittler und echtem `ocrd` geprüft, am Gerät ungeprüft |
 | Helfer | `llmbus` | `llm` (Sprachmodell) | schon so (schaltet nach der Einstellung „Assistent“), aber nach der **Einstellung**, nicht nach dem Gebrauch |
 | Kamera | – | – | kein Dienst: die Kamera-App liest nur, solange ihr Fenster offen ist |
 
@@ -44,17 +47,15 @@ prüfender Schritt):
 | Geräte | `devd` | `btd`, `volumed`, `fingerabdruck`, `gnss`, `osk` | Bluetooth an, Datenträger gesteckt, Fingerabdruck eingerichtet, Ortung gefragt, Berührbildschirm ohne Tastatur |
 | Person | `sessiond` | `accountd`, `calendard`, `mediad`, `foreign` | Konto-Einstellungen offen, Kalender geöffnet, etwas spielt, fremdes Programm installiert |
 
-## Was dafür noch fehlt (allgemein)
+## Was dafür noch fehlt
 
-Heute muss jeder Hauptdienst das Schalten selbst programmieren (wie `captured` und `llmbus`). Der allgemeine Weg:
-
-1. **Aufruf startet Dienst:** Die Bus-Regel eines Unterdienstes nennt seine Dienstdatei; ruft jemand einen Dienst, der
-   nicht läuft, bittet der Vermittler den Dienstverwalter um den Start und hält den Aufruf (höchstens einige Sekunden),
-   bis der Dienst da ist.
-2. **Ruhe beendet Dienst:** der Dienst-Baukasten beendet einen Unterdienst nach einer in der Dienstdatei genannten
-   Ruhezeit selbst (sauberes Ende, kein Neustart).
-3. **Bündel im Dienstverwalter:** `init.status` zeigt Hauptdienst und Unterdienste zusammen; Einstellungen › System
-   zeigt, was gerade warum läuft.
-4. **Gruppen-Grenze:** `busd` steht mit `ocrd` bei 32 Gruppen (Grenze des Kerns). Bündel sollten sich künftig einen
-   Bus-Sockel teilen (ein Sockel je Bündel, Kennung je Dienst über das Start-Token) – sonst kann kein weiterer
-   Dienstbenutzer mehr dazukommen.
+1. **Gebaut (02.12.):** Aufruf weckt Dienst, Ruhe beendet Dienst – allgemein in Vermittler, Dienstverwalter und
+   Baukasten ([adr-wecken-und-ruhe.md](adr-wecken-und-ruhe.md)).
+2. **Halter füllen** (`in_use`) in `audiod`, `netd`, `notifyd`, `foreign`, bevor diese Dienste schlafen dürfen; dann die
+   Bündel der Tabelle oben einzeln umstellen und je am Gerät prüfen.
+3. **Weitere Auslöser:** `topic:` (z. B. gekoppeltes Gerät meldet sich), `path:` (Gerät gesteckt), `timer:` (`updated`).
+4. **Leichtschlaf für Programme** (fremdes Nachrichten-Programm meldet Anruf): braucht Anhalten/Fortsetzen einer Zelle
+   und „Daten angekommen“ im Kern – siehe ADR, Stufe 3.
+5. **Sichtbar machen:** `init.status` mit Bündeln; Einstellungen › System zeigt, was gerade warum läuft.
+6. **Gruppen-Grenze:** `busd` steht mit `ocrd` bei 32 Gruppen (Grenze des Kerns). Bündel sollten sich künftig einen
+   Bus-Sockel teilen (ein Sockel je Bündel, Kennung je Dienst über das Start-Token).

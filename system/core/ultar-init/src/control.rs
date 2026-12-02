@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::init::{
     Control, ControlReply, Power, PowerAction, PowerReply, Status, StatusReply, Switch,
     ADMIN_METHOD, ERROR_ALREADY, ERROR_SHUTTING_DOWN, ERROR_TOO_SOON, ERROR_UNKNOWN_SERVICE,
-    MAX_SERVICES, SERVICE, SHUTDOWN_METHOD, SWITCH_METHOD,
+    MAX_SERVICES, SERVICE, SHUTDOWN_METHOD, SWITCH_METHOD, WAKE_METHOD,
 };
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};
 use ultar_service::{BusSession, Lifecycle, SessionOptions, StopCause};
@@ -171,6 +171,27 @@ fn control_code(error: ControlError) -> ErrorCode {
 }
 
 /// Answers `init.power`: the halt the main loop should begin (`pid1`: power off or
+/// `init.wake`: only the broker asks (its own identity, which no connection can have), and
+/// it asked the bus policy first whether the caller may call that service at all.
+fn answer_wake(
+    request: IncomingRequest,
+    supervisor: &mut Supervisor,
+    now: Instant,
+) -> Option<Halt> {
+    use ultar_bus::messages::init::{Wake, WakeReply, BROKER_IDENTITY};
+    if request.caller() != BROKER_IDENTITY {
+        let caller = request.caller().to_owned();
+        supervisor.note(&format!("refused wake caller={caller} reason=not_broker"));
+        let _ = request.fail(ErrorCode::PermissionDenied);
+        return None;
+    }
+    let _ = request.respond::<Wake>(|wake| {
+        let outcome = supervisor.wake(&wake.service, &wake.caller, now);
+        Ok(WakeReply { outcome })
+    });
+    None
+}
+
 /// restart the machine; otherwise init only ends).
 fn answer_power(
     request: IncomingRequest,
@@ -209,8 +230,10 @@ pub fn answer(
     now: Instant,
     pid1: bool,
 ) -> Option<Halt> {
-    if request.method() == "power" {
-        return answer_power(request, supervisor, admins, pid1);
+    match request.method() {
+        "power" => return answer_power(request, supervisor, admins, pid1),
+        WAKE_METHOD => return answer_wake(request, supervisor, now),
+        _ => {}
     }
     if request.method() == SWITCH_METHOD {
         // No administrator right, and none is gained: the service's own file names the

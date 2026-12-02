@@ -294,3 +294,51 @@ fn a_service_is_switched_only_by_the_one_its_file_names() {
     );
     assert!(drive(&mut sup, Supervisor::shutdown_done));
 }
+
+#[test]
+fn a_call_wakes_the_one_service_that_names_it_and_a_leaving_one_comes_back() {
+    use ultar_bus::messages::init::WakeOutcome;
+    let dir = temp("wake");
+    // leaves by itself after a moment, like a service nobody needs
+    let brief = "exec = \"/bin/sh\"\nargs = [\"-c\", \"sleep 0.3\"]\nmanual = true\n\
+                 restart = \"on-failure\"\nwake = [\"call:ocr\"]\nidle_stop = 60";
+    let other = "exec = \"/bin/sleep\"\nargs = [\"30\"]\nmanual = true";
+    let mut sup = supervisor(&dir, vec![spec("reader", brief), spec("other", other)]);
+    sup.tick(Instant::now());
+    assert_eq!(sup.state_of("reader"), Some(ServiceState::Stopped));
+    // a name nobody is woken by, even the name of a service: nobody
+    for name in ["llm", "other", "reader"] {
+        assert_eq!(
+            sup.wake(name, "system.x", Instant::now()),
+            WakeOutcome::Nobody
+        );
+    }
+    assert_eq!(sup.state_of("other"), Some(ServiceState::Stopped));
+    assert_eq!(
+        sup.wake("ocr", "system.captured", Instant::now()),
+        WakeOutcome::Coming
+    );
+    assert_eq!(sup.state_of("reader"), Some(ServiceState::Running));
+    // a call while it runs without offering its name: it starts again once it has ended
+    assert_eq!(
+        sup.wake("ocr", "system.captured", Instant::now()),
+        WakeOutcome::Coming
+    );
+    assert!(drive(&mut sup, |s| s
+        .status()
+        .iter()
+        .any(|u| u.name == "reader" && u.restarts == 1)));
+    // nobody called during the second run: it rests, not counted as a failure
+    assert!(drive(&mut sup, |s| s.state_of("reader")
+        == Some(ServiceState::Done)));
+    assert_eq!(
+        sup.wake("ocr", "system.captured", Instant::now()),
+        WakeOutcome::Coming
+    );
+    sup.begin_shutdown(Instant::now());
+    assert_eq!(
+        sup.wake("ocr", "system.captured", Instant::now()),
+        WakeOutcome::Unable
+    );
+    assert!(drive(&mut sup, Supervisor::shutdown_done));
+}

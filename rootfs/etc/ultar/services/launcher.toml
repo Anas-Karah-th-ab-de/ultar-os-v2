@@ -20,7 +20,7 @@ after = ["logd", "bus"]
 # right manage_groups: the app's memory group apps/<app> and its limits
 # right kill_any: stopping an app (another user) and its cell
 user = 805
-# camera: kept only to hand it to the camera app's cell (every other cell drops it); the
+# right camera: kept only to hand it to the camera app's cell (every other cell drops it); the
 # launcher itself never opens the camera
 rights = ["mount", "set_id", "file_admin", "manage_groups", "kill_any", "camera"]
 # programs: the payloads of installed packages (launcher.toml [paths] programs_root)

@@ -17,6 +17,9 @@ mod route;
 #[cfg(test)]
 mod route_tests;
 mod state;
+mod wake;
+#[cfg(test)]
+mod wake_tests;
 
 use crate::error::{BusError, ErrorCode};
 use crate::identity::PeerIdentity;
@@ -64,6 +67,13 @@ pub struct BrokerConfig {
     pub write_timeout: Duration,
     /// How long the broker remembers an unanswered request.
     pub pending_ttl: Duration,
+    /// How long a call waits for a service that is started for it ("a call wakes the
+    /// service"); zero: no call waits, an absent service is unknown at once.
+    pub wake_wait: Duration,
+    /// Most calls that wait for services being started, and most bytes they hold.
+    pub max_held: usize,
+    /// See [`BrokerConfig::max_held`].
+    pub max_held_bytes: usize,
 }
 
 impl Default for BrokerConfig {
@@ -81,6 +91,9 @@ impl Default for BrokerConfig {
             handshake_timeout: Duration::from_secs(2),
             write_timeout: Duration::from_secs(2),
             pending_ttl: Duration::from_secs(60),
+            wake_wait: Duration::from_secs(20),
+            max_held: 64,
+            max_held_bytes: 4 << 20,
         }
     }
 }

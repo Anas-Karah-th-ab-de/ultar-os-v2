@@ -32,7 +32,7 @@ pub const STOP_GRACE: Duration = Duration::from_secs(2);
 /// Work that comes back to the loop.
 pub type Done<S> = Box<dyn for<'b> FnOnce(&mut S, &Bus<'b, S>) + Send>;
 
-enum Input<S> {
+pub(crate) enum Input<S> {
     Request(Box<IncomingRequest>),
     Event(Box<RawEvent>),
     Done(Done<S>),
@@ -59,14 +59,20 @@ pub trait Service: Sized + Send + 'static {
     fn event(&mut self, _event: RawEvent, _bus: &Bus<'_, Self>) {}
     /// Regular work (polling hardware that gives no events).
     fn tick(&mut self, _bus: &Bus<'_, Self>) {}
+    /// Whether somebody still needs the service although nobody is calling right now: an
+    /// open stream, a running recording, a connection it keeps for an app. While this is
+    /// true the service is never stopped for quiet (see `crate::quiet`).
+    fn in_use(&self) -> bool {
+        false
+    }
 }
 
 /// What a service may do on the bus while it handles something.
 pub struct Bus<'a, S> {
-    session: &'a BusSession,
-    logger: &'a Logger,
-    tx: Sender<Input<S>>,
-    busy: Arc<AtomicUsize>,
+    pub(crate) session: &'a BusSession,
+    pub(crate) logger: &'a Logger,
+    pub(crate) tx: Sender<Input<S>>,
+    pub(crate) busy: Arc<AtomicUsize>,
 }
 
 impl<S: Send + 'static> Bus<'_, S> {
@@ -158,7 +164,7 @@ impl<S: Send + 'static> Bus<'_, S> {
     }
 }
 
-fn feed<S: Send + 'static, T: Send + 'static>(
+pub(crate) fn feed<S: Send + 'static, T: Send + 'static>(
     tx: Sender<Input<S>>,
     mut next: impl FnMut() -> Result<T, BusError> + Send + 'static,
     wrap: fn(T) -> Input<S>,
@@ -237,11 +243,18 @@ fn serve_loop<S: Service>(
     logger.emit(Record::new(Level::Info, "svc.ready").word("service", service.name()));
     let every = service.tick_every();
     let mut next_tick = every.map(|d| Instant::now() + d);
+    let mut quiet = crate::quiet::Quiet::from_env();
     loop {
+        let now = Instant::now();
         let wait = next_tick.map_or(Duration::from_secs(3600), |t| {
-            t.saturating_duration_since(Instant::now())
+            t.saturating_duration_since(now)
         });
-        match rx.recv_timeout(wait) {
+        let wait = quiet.wait(wait, now);
+        let input = rx.recv_timeout(wait);
+        if matches!(input, Ok(Input::Request(_) | Input::Done(_))) {
+            quiet.used(Instant::now());
+        }
+        match input {
             Ok(Input::Stop) | Err(RecvTimeoutError::Disconnected) => {
                 // Work begun on helpers (an answer to a caller, a power off just
                 // accepted by init) finishes before the connection closes.
@@ -257,8 +270,13 @@ fn serve_loop<S: Service>(
             Ok(Input::Event(e)) => service.event(*e, bus),
             Ok(Input::Done(done)) => done(service, bus),
             Err(RecvTimeoutError::Timeout) => {
-                service.tick(bus);
-                next_tick = every.map(|d| Instant::now() + d);
+                if next_tick.is_some_and(|t| t <= Instant::now()) {
+                    service.tick(bus);
+                    next_tick = every.map(|d| Instant::now() + d);
+                }
+                if quiet.due(Instant::now()) && crate::quiet::leave(service, bus, rx) {
+                    break;
+                }
             }
         }
     }

@@ -1,8 +1,8 @@
 # Text recognition service (docs/integration/texterkennung.md): `ocr.read` - a picture file in,
 # the lines of text in it out. The models (/usr/lib/ultar/ocr) are loaded at the first request.
 # No rights, no directory of its own, no network: it reads its models and answers on the bus.
-# Runs only while it is needed (docs/architecture/dienste-bei-bedarf.md): the screenshot service
-# switches it on for a reading and off again two minutes after the last one.
+# Runs only while it is needed (docs/architecture/dienste-bei-bedarf.md): a call of `ocr`
+# starts it, and after two minutes in which nobody needed it, it stops by itself.
 editions = ["phone", "desktop"]
 exec = "/usr/bin/ultar-ocrd"
 args = [
@@ -14,7 +14,8 @@ user = 845
 notify = true
 after = ["bus"]
 manual = true
-switch = "system.captured"
+wake = ["call:ocr"]
+idle_stop = 120
 restart = "on-failure"
 
 [cgroup]

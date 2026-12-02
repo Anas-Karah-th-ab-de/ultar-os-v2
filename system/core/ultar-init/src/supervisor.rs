@@ -352,6 +352,8 @@ impl Supervisor {
 mod control;
 #[path = "supervisor_exit.rs"]
 mod exit;
+#[path = "supervisor_wake.rs"]
+mod wake;
 
 pub use control::{exit_text, status_line};
 

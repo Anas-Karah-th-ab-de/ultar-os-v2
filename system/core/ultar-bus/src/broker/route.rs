@@ -91,6 +91,8 @@ fn register(
         }
     }
     state.ack(conn, envelope.id);
+    // calls that waited for this service go to it now
+    super::wake::arrived(state, rules, service);
     Ok(())
 }
 
@@ -264,10 +266,22 @@ fn request(
         return Err(ErrorCode::PermissionDenied);
     }
     let origin = entry.identity.as_str().to_owned();
-    let service = *state
-        .services
-        .get(&envelope.target)
-        .ok_or(ErrorCode::UnknownService)?;
+    let Some(service) = state.services.get(&envelope.target).copied() else {
+        // nobody offers it: the call may wake the service that does
+        return super::wake::hold(state, rules, conn, origin, envelope);
+    };
+    forward(state, rules, conn, service, origin, envelope)
+}
+
+/// Hands a permitted request of `conn` (identity `origin`) to the connection `service`.
+pub(super) fn forward(
+    state: &mut State,
+    rules: &Rules<'_>,
+    conn: ConnId,
+    service: ConnId,
+    origin: String,
+    envelope: Envelope,
+) -> Result<(), ErrorCode> {
     let broker_id = state.next_request;
     state.next_request = state.next_request.wrapping_add(1).max(1);
     let caller_id = envelope.id;
@@ -311,6 +325,10 @@ fn forward_reply(state: &mut State, conn: ConnId, envelope: Envelope) {
     let Some(pending) = state.pending.remove(&envelope.id) else {
         return;
     };
+    if pending.caller == super::wake::BROKER {
+        // the service manager's answer to the broker's own question
+        return super::wake::answered(state, envelope);
+    }
     let reply = Envelope {
         id: pending.caller_id,
         target: String::new(),

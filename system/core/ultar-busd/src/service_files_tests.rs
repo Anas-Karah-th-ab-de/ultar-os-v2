@@ -93,7 +93,7 @@ fn service(name: &str) -> Service {
 }
 
 /// User ids of the services with own bus sockets (their group ids are the same).
-const IDS: [(&str, i64); 32] = [
+const IDS: [(&str, i64); 33] = [
     ("bus", 801),
     ("logd", 802),
     ("settingsd", 803),
@@ -112,6 +112,7 @@ const IDS: [(&str, i64); 32] = [
     ("audiod", 823),
     ("mediad", 824),
     ("captured", 825),
+    ("ocrd", 845),
     ("netd", 826),
     ("btd", 827),
     ("volumed", 828),

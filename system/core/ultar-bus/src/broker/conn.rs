@@ -61,6 +61,10 @@ pub(crate) fn admit(
     // writer and control share it.
     let control = Arc::new(LinkControl::new(stream.clone()));
     let (queue, outbox) = sync_channel(shared.config.queue_capacity.max(2));
+    if identity.as_str() == crate::messages::init::BROKER_IDENTITY {
+        // the broker's own identity: nobody else may carry it (see `wake.rs`)
+        return Err(BusError::AuthFailed);
+    }
     let conn = shared.next_conn.fetch_add(1, Ordering::SeqCst);
     let mut state = lock(&shared.state);
     if shared.stopping.load(Ordering::SeqCst) {

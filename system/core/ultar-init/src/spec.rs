@@ -95,7 +95,7 @@ impl Slice {
 
 /// Every key a service file may have (checked before parsing: the parts
 /// below are flattened, which `deny_unknown_fields` does not support).
-pub const KEYS: [&str; 26] = [
+pub const KEYS: [&str; 28] = [
     "name",
     "description",
     "exec",
@@ -109,6 +109,8 @@ pub const KEYS: [&str; 26] = [
     "oneshot",
     "manual",
     "switch",
+    "wake",
+    "idle_stop",
     "editions",
     "profiles",
     "notify",
@@ -173,6 +175,10 @@ struct LifeFile {
     manual: bool,
     #[serde(default)]
     switch: Option<String>,
+    #[serde(default)]
+    wake: Vec<String>,
+    #[serde(default)]
+    idle_stop: Option<u32>,
     #[serde(default)]
     editions: Vec<String>,
     #[serde(default)]
@@ -241,6 +247,10 @@ pub struct Life {
     /// The one system service that may switch it on and off for the person
     /// (`init.switch`, without administrator rights); `None`: nobody may.
     pub switch: Option<String>,
+    /// What wakes it (see [`crate::wake`]); empty: only a request starts it.
+    pub wake: Vec<crate::wake::Trigger>,
+    /// Seconds of quiet after which it stops by itself (`idle_stop`); `None`: it stays.
+    pub idle_stop: Option<u32>,
     /// Editions the service exists in (empty: all).
     pub editions: Vec<String>,
     /// Boot profiles the service exists in and whether it starts there by
@@ -421,6 +431,12 @@ impl ServiceSpec {
         }
         check_lists(&file)?;
         check_switch(&file)?;
+        let wake = crate::wake::check(
+            &file.life.wake,
+            file.life.idle_stop,
+            file.life.manual,
+            file.life.restart,
+        )?;
         let (life, confine) = (file.life, file.confine);
         let profiles = match life.profiles {
             // a profile table says everything about starting: `manual` beside it is a contradiction
@@ -468,6 +484,8 @@ impl ServiceSpec {
             },
             manual: profiles.get(SYSTEM_PROFILE) == Some(&ProfileStart::Manual),
             switch: life.switch,
+            wake,
+            idle_stop: life.idle_stop,
             editions: life.editions,
             profiles,
             notify: life.notify,

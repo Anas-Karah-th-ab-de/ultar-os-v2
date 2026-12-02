@@ -141,6 +141,14 @@ impl Supervisor {
             }
             after_failure(unit.spec.life.restart, pause, now)
         };
+        // a call came while it was leaving: it is needed again (never after a failure)
+        let rested = matches!(
+            unit.state,
+            UnitState::Stopped | UnitState::Done { ok: true }
+        );
+        if std::mem::take(&mut unit.wake_again) && rested && !shutting_down {
+            unit.state = UnitState::Waiting;
+        }
         if unit.state == UnitState::Failed {
             let line = format!("failed {name} reason=crash_loop");
             self.note(&line);

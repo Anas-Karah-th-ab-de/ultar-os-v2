@@ -8,7 +8,7 @@ use crate::unit::{OutputPipe, ReadyPipe, Run};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use ultar_service::log::output::Stream;
 use ultar_service::READY_FD_ENV;
@@ -207,6 +207,24 @@ pub fn start(spec: &ServiceSpec, env: &Environment, now: Instant) -> Result<Run,
     })
 }
 
+/// The environment of a service: nothing of init's own, only what is named here.
+fn environment(launcher: &mut Command, spec: &ServiceSpec, env: &Environment, uid: u32) {
+    launcher
+        .env_clear()
+        .env("PATH", PATH)
+        .env("HOME", if uid == 0 { "/root" } else { "/" })
+        .env("ULTAR_SERVICE", &spec.name)
+        .env("ULTAR_EDITION", &env.edition)
+        .env("ULTAR_PROFILE", &env.profile)
+        .envs(&spec.program.env)
+        // last: a service file cannot give itself another time than `idle_stop`
+        .envs(
+            spec.life
+                .idle_stop
+                .map(|s| ("ULTAR_IDLE_STOP", s.to_string())),
+        );
+}
+
 /// Sets up streams and environment, spawns the launcher.
 fn spawn(
     spec: &ServiceSpec,
@@ -216,14 +234,7 @@ fn spawn(
     now: Instant,
 ) -> Result<Run, StartError> {
     let mut launcher = command(&env.launcher, plan);
-    launcher
-        .env_clear()
-        .env("PATH", PATH)
-        .env("HOME", if uid == 0 { "/root" } else { "/" })
-        .env("ULTAR_SERVICE", &spec.name)
-        .env("ULTAR_EDITION", &env.edition)
-        .env("ULTAR_PROFILE", &env.profile)
-        .envs(&spec.program.env);
+    environment(&mut launcher, spec, env, uid);
     let mut outputs = Vec::new();
     let mut writers = Vec::new();
     if spec.program.console {

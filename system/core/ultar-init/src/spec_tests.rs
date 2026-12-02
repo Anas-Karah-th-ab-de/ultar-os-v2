@@ -206,3 +206,32 @@ fn only_a_harmless_service_can_be_given_to_another_service_to_switch() {
         assert!(ServiceSpec::parse(&file(more), "a").is_err(), "{more}");
     }
 }
+
+#[test]
+fn only_a_service_that_may_sleep_has_triggers_and_only_known_ones() {
+    use crate::wake::Trigger;
+    let file = |more: &str| format!("exec = \"/usr/bin/a\"\n{more}");
+    let good =
+        file("manual = true\nrestart = \"on-failure\"\nwake = [\"call:ocr\"]\nidle_stop = 120");
+    let spec = ServiceSpec::parse(&good, "a").unwrap();
+    assert_eq!(spec.life.wake, vec![Trigger::Call("ocr".into())]);
+    assert_eq!(spec.life.idle_stop, Some(120));
+    let plain = ServiceSpec::parse(&file(""), "a").unwrap();
+    assert!(plain.life.wake.is_empty() && plain.life.idle_stop.is_none());
+    let refused = [
+        // started with the system, or kept alive: it cannot sleep
+        "wake = [\"call:ocr\"]",
+        "manual = true\nrestart = \"always\"\nwake = [\"call:ocr\"]",
+        "idle_stop = 120",
+        // kinds that do not exist (yet), the service manager itself, bad names, silly times
+        "manual = true\nwake = [\"topic:net.state\"]",
+        "manual = true\nwake = [\"ocr\"]",
+        "manual = true\nwake = [\"call:init\"]",
+        "manual = true\nwake = [\"call:Ocr *\"]",
+        "manual = true\nidle_stop = 1",
+        "manual = true\nidle_stop = 1000000",
+    ];
+    for more in refused {
+        assert!(ServiceSpec::parse(&file(more), "a").is_err(), "{more}");
+    }
+}

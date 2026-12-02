@@ -6,12 +6,11 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use ultar_bus::messages::account_local::LocalUsers;
 use ultar_bus::messages::capture::{
     Screenshot, ScreenshotReply, ShotOutcome, Text, TextOutcome, TextReply, SERVICE,
 };
-use ultar_bus::messages::init::Switch;
 use ultar_bus::messages::ocr::{self, Coding, ReadOutcome};
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
@@ -28,42 +27,13 @@ pub struct CaptureService {
     /// Hand files to the person (`false` in tests that run as one user).
     chown: bool,
     busy: Arc<AtomicBool>,
-    /// When the text recognition was last used; `Some` while this service keeps it running.
-    reader_used: Option<Instant>,
 }
 
-/// The text recognition service as the service manager names it. It runs only while it is
-/// needed: this service switches it on for a reading and off again after [`READER_IDLE`].
-pub const READER: &str = "ocrd";
-/// How long the text recognition stays loaded after its last use (a second reading soon
-/// after the first does not wait for the models again).
-pub const READER_IDLE: Duration = Duration::from_secs(120);
-/// How long a reading waits for the text recognition to come up.
-const READER_START: Duration = Duration::from_secs(20);
-
-/// Reads `picture` through the text recognition, starting it first when it does not run.
+/// Reads `picture` through the text recognition. That service runs only while somebody
+/// needs it: this call wakes it (the broker keeps the call while the service manager starts
+/// it), and it leaves by itself after a while of quiet – nothing to switch from here.
 fn read_text(client: &ultar_bus::Client, read: &ocr::Read) -> Option<ReadOutcome> {
-    let begun = Instant::now();
-    let mut asked = None::<Instant>;
-    loop {
-        match client.call(read, READ_TIME) {
-            Ok(reply) => return Some(reply.outcome),
-            Err(_) if begun.elapsed() >= READER_START => return None,
-            Err(_) => {
-                // not there (yet): ask the service manager, at most every few seconds (it
-                // switches one service only so often)
-                if asked.is_none_or(|at| at.elapsed() >= Duration::from_secs(3)) {
-                    let on = Switch {
-                        service: READER.to_owned(),
-                        on: true,
-                    };
-                    let _ = client.call(&on, Duration::from_secs(2));
-                    asked = Some(Instant::now());
-                }
-                std::thread::sleep(Duration::from_millis(300));
-            }
-        }
-    }
+    client.call(read, READ_TIME).ok().map(|reply| reply.outcome)
 }
 
 fn reply(request: IncomingRequest, outcome: ShotOutcome) {
@@ -80,7 +50,6 @@ impl CaptureService {
             uids: BTreeMap::new(),
             chown,
             busy: Arc::new(AtomicBool::new(false)),
-            reader_used: None,
         }
     }
 
@@ -169,9 +138,7 @@ impl CaptureService {
             busy.store(false, Ordering::SeqCst);
             let read = matches!(outcome, TextOutcome::Lines(_));
             answer(request, outcome);
-            let done: Done<Self> = Box::new(move |s: &mut Self, bus: &Bus<'_, Self>| {
-                // the text recognition may be running now: it is switched off when idle
-                s.reader_used = Some(Instant::now());
+            let done: Done<Self> = Box::new(move |_: &mut Self, bus: &Bus<'_, Self>| {
                 // only that it happened: never what was on the screen
                 bus.log(Record::new(Level::Info, "captured.text").flag("read", read));
             });
@@ -183,7 +150,8 @@ impl CaptureService {
     }
 }
 
-/// How long the text recognition may take for one screen.
+/// How long the text recognition may take for one screen (being started and loading its
+/// models included).
 const READ_TIME: Duration = Duration::from_secs(30);
 
 /// Lines of a picture that was shrunk by `shrink`, in the screen's pixels.
@@ -217,27 +185,6 @@ impl Service for CaptureService {
     }
 
     fn start(&mut self, _bus: &Bus<'_, Self>) {}
-
-    fn tick_every(&self) -> Option<Duration> {
-        Some(Duration::from_secs(15))
-    }
-
-    /// The text recognition is switched off again when nobody used it for a while.
-    fn tick(&mut self, bus: &Bus<'_, Self>) {
-        let idle = self
-            .reader_used
-            .is_some_and(|at| at.elapsed() >= READER_IDLE);
-        if idle && !self.busy.load(Ordering::SeqCst) {
-            let off = Switch {
-                service: READER.to_owned(),
-                on: false,
-            };
-            if bus.call(&off, Duration::from_secs(2)).is_ok() {
-                self.reader_used = None;
-                bus.log(Record::new(Level::Info, "captured.reader_off"));
-            }
-        }
-    }
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
         if request.method() == Screenshot::METHOD {

@@ -9,6 +9,7 @@
 //! | Command line `--bus --log-socket --token-file --allow-root` + service options | [`args`] |
 //! | Start (hardening, kernel rights, logger), bus loop with reconnect, requests, subscriptions, ticks | [`serve`] |
 //! | State files: atomic write (temp + fsync + rename + directory fsync), CRC-32, size limit | [`store`] |
+//! | A service nobody needs leaves by itself (`idle_stop`), losing no call | [`quiet`] |
 //! | Who is an administrator / system component (policy pseudo methods) | [`access`] |
 //! | Texts of the command line (ar/en/de, Arabic first) | [`msg`] |
 //!
@@ -22,6 +23,7 @@
 pub mod access;
 pub mod args;
 pub mod msg;
+pub mod quiet;
 pub mod serve;
 pub mod store;
 #[cfg(feature = "testkit")]
