@@ -550,8 +550,20 @@ Inside a freshly built area (Ubuntu 26.04, .12): the device is built there, the 
 `asound.conf` and ALSA library. For the Ultar kernel there is the check `area-sound` of `foreigntest`
 (`tools/kern-test/foreign-e2e.sh` with `SOUND_BIN=` and an area with `alsa-utils`): on .12 in QEMU
 `FOREIGN: area-sound ok` (played 120000 bytes; recorded 32000 samples in 2636 ms, all as given),
-`FOREIGN: ALLES OK`. **Missing:** echo cancelling for such apps (they get the plain microphone), the call class
-(a WhatsApp call does not duck media).
+`FOREIGN: ALLES OK`. **Echo:** Android apps get the echo taken out (`ULTAR_MIC_ECHO=1`, `ultar-apk-run`); Linux and
+Windows apps record plainly by default and have the device `ultarvoice` for calls. **Decided, not
+missing:** no call class for such apps – priority that turns everybody else down stays with the
+system's own telephony.
+
+**On the test machine (Beelink, Ultar kernel, built-in sound card, 02.12.2026):** the installed sound
+server was replaced for the check by this one with two more sockets (no cell, no installed app: the
+area's `aplay`/`arecord`, ALSA library, `asound.conf`, `pcm_ultar` and `ultar-sound`, started as two
+app user ids). Playing: the stream was accepted and the tone was heard at the device. Recording: seven
+seconds arrived in time and are the card's input (noise of an open input, peak 11 – not the silence of
+a refused app). **Found there:** with a recording running at the same time, five seconds of tone took
+15.5 s to be taken (alone: 3.8 s) – playing while recording is too slow on the built-in card; not yet
+looked into (sound server or the card's driver). Not checked there: a cell, an installed app, who is
+let in (the installed system is older than this work).
 
 **What ATL cannot do (yet).** ATL implements a part of the Android API on GTK: many apps stop at an
 unimplemented class or method; no Google services (by design); no WebView, location or microphone (off
