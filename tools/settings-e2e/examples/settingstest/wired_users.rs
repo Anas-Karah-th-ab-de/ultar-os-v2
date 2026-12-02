@@ -123,6 +123,18 @@ fn user_list(
     Ok(())
 }
 
+/// Only an administrator changes the parental window: the Settings app (never
+/// `settings.admin`, see the bus policy) shows the switch but cannot use it.
+fn app_cannot_switch_parental(bus: &Client, admin: &Client, run: &Run) -> Result<(), String> {
+    let mut app = users_page(bus, run)?;
+    match change((&mut app, admin), ("users", "users.parental"), None) {
+        Ok(_) => {
+            Err("the Settings app switched users.parental without administrator rights".into())
+        }
+        Err(_) => Ok(()),
+    }
+}
+
 /// users.parental: the lock screen refuses a standard user outside the window; the
 /// session service is told too and its own window code agrees.
 fn parental_window(
@@ -133,12 +145,7 @@ fn parental_window(
     sessiond: &Follower,
     prefs: &mut LockPrefs,
 ) -> Result<(), String> {
-    // Only an administrator changes the parental window: the Settings app (never
-    // `settings.admin`, see the bus policy) shows the switch but cannot use it.
-    let mut app = users_page(bus, run)?;
-    if change((&mut app, admin), ("users", "users.parental"), None).is_ok() {
-        return Err("the Settings app switched users.parental without administrator rights".into());
-    }
+    app_cannot_switch_parental(bus, admin, run)?;
     let on = set_flag(admin, "users.parental", true)?;
     follow_lock(lock, prefs, "users.parental", &on)?;
     sessiond.told("users.parental", &on)?;
