@@ -33,6 +33,7 @@ fn found(source: Source) -> InspectOutcome {
             network: NetworkChoice::Internet,
             lan: true,
             folders: vec!["documents".into()],
+            microphone: false,
         },
         signer: String::new(),
         refusal: None,

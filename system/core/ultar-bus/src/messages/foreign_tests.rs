@@ -14,6 +14,7 @@ fn messages_round_trip() {
         network: NetworkChoice::Internet,
         lan: false,
         folders: vec!["documents".into()],
+        microphone: false,
     };
     round_trip(&Install {
         from: InstallFrom::File("/data/ultar/areas/downloads/a.deb".into()),

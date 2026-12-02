@@ -1,9 +1,12 @@
 #!/bin/sh
 # Checks the sound path of the Linux area on a Linux host (docs/integration/ultar-foreign.md, "Sound"):
 # ALSA's default device as make-linux-runtime.sh writes it → ultar-sound → a stand-in for the sound
-# server. One second of 44.1 kHz mono must arrive as one second of 48 kHz stereo.
+# server. One second of 44.1 kHz mono must arrive as one second of 48 kHz stereo; and what the sound
+# server records must reach a program that records one second of 16 kHz mono (the microphone:
+# ALSA → FIFO /tmp/.ultar-mic ← ultar-sound feed ← sound server).
 #   sound-alsa-check.sh ULTAR_SOUND_BINARY        (root: it makes /.ultar and /.ultar-sound for the run)
-# Verdict line: "SOUND-ALSA: OK"; without aplay (alsa-utils): "SOUND-ALSA: SKIPPED".
+# Verdict lines: "SOUND-ALSA: OK" and "SOUND-ALSA-MIC: OK"; without aplay (alsa-utils):
+# "SOUND-ALSA: SKIPPED".
 set -eu
 BIN=${1:?path of ultar-sound}
 fail() { echo "SOUND-ALSA: FEHLER – $*" >&2; exit 1; }
@@ -11,8 +14,10 @@ fail() { echo "SOUND-ALSA: FEHLER – $*" >&2; exit 1; }
 [ -x "$BIN" ] || fail "no program at $BIN"
 command -v aplay >/dev/null 2>&1 || { echo "SOUND-ALSA: SKIPPED (no aplay)"; exit 0; }
 [ ! -e /.ultar ] && [ ! -e /.ultar-sound ] || fail "/.ultar or /.ultar-sound exists already"
+[ ! -e /tmp/.ultar-mic ] || fail "/tmp/.ultar-mic exists already"
 W=$(mktemp -d)
-trap 'kill "$SERVER" 2>/dev/null || true; rm -rf "$W" /.ultar /.ultar-sound' EXIT
+trap 'kill "$SERVER" 2>/dev/null || true; pkill -x ultar-sound 2>/dev/null || true
+  rm -rf "$W" /.ultar /.ultar-sound /tmp/.ultar-mic' EXIT
 mkdir /.ultar /.ultar-sound
 cp "$BIN" /.ultar/ultar-sound
 # the device exactly as the Linux area has it
@@ -33,6 +38,19 @@ while True:
     n += len(d)
 rate = int.from_bytes(hello[8:12], "little")
 open(sys.argv[1], "w").write("%s %d %d %d %d %d\n" % (hello[:4].decode(), hello[4], hello[5], hello[6], rate, n))
+# the microphone: a recording stream gets the same sample again and again until it is closed
+c, _ = s.accept()
+hello = b""
+while len(hello) < 16: hello += c.recv(16 - len(hello))
+c.sendall(b"UASR" + bytes([0, 0, 0, 0]))
+rate = int.from_bytes(hello[8:12], "little")
+open(sys.argv[1] + "-mic", "w").write("%s %d %d %d %d\n" % (hello[:4].decode(), hello[4], hello[5], hello[6], rate))
+import time
+try:
+    while True:
+        c.sendall(b"\x11\x11" * 1920); time.sleep(0.02)
+except OSError:
+    pass
 PY
 python3 -I "$W/server.py" "$W/heard" &
 SERVER=$!
@@ -49,3 +67,22 @@ echo "SOUND-ALSA: hello $magic class $class direction $direction channels $chann
 # one second of 48 kHz stereo is 192000 bytes; ALSA fills its last period with silence
 [ "$bytes" -ge 190000 ] && [ "$bytes" -le 240000 ] || fail "$bytes bytes are not one second"
 echo "SOUND-ALSA: OK"
+# the microphone: the FIFO and its feeder as the launcher starts them before an app
+/.ultar/ultar-sound mic -- /bin/true || fail "ultar-sound mic"
+[ -p /tmp/.ultar-mic ] || fail "no FIFO"
+[ ! -e "$W/heard-mic" ] || fail "recorded before any program opened the device"
+ALSA_CONFIG_PATH="$W/asound.conf" timeout 20 arecord -q -D default -t raw -f S16_LE -r 16000 -c 1 -d 1 \
+  "$W/mic.raw" >"$W/arecord.log" 2>&1 || { cat "$W/arecord.log"; fail "arecord"; }
+read -r magic class direction channels rate <"$W/heard-mic" || fail "no recording stream was asked for"
+echo "SOUND-ALSA-MIC: hello $magic class $class direction $direction channels $channels rate $rate, $(wc -c <"$W/mic.raw") bytes"
+# class 0: media; direction 2: record
+[ "$magic $class $direction $channels $rate" = "UAS1 0 2 2 48000" ] || fail "wrong hello of the recording"
+python3 -I -c '
+import sys
+d = open(sys.argv[1], "rb").read()
+n = len(d) // 2
+same = sum(1 for i in range(n) if d[2*i:2*i+2] == b"\x11\x11")
+print("SOUND-ALSA-MIC: %d samples, %d as recorded" % (n, same))
+sys.exit(0 if n >= 15000 and same * 10 >= n * 8 else 1)
+' "$W/mic.raw" || fail "the program did not hear what was recorded"
+echo "SOUND-ALSA-MIC: OK"

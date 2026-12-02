@@ -10,8 +10,8 @@ use crate::state::State;
 use std::path::PathBuf;
 use ultar_bus::messages::foreign::{
     Changed, Failure, Inspect, InspectReply, Install, InstallFrom, InstallOutcome, InstallReply,
-    List, ListReply, Outcome, OutcomeReply, Remove, RuntimeState, RuntimeStateReply, RuntimeUpdate,
-    SetChoices, Source, Step, MAX_APPS, SERVICE,
+    List, Microphones, Outcome, OutcomeReply, Remove, RuntimeState, RuntimeStateReply,
+    RuntimeUpdate, SetChoices, Source, Step, SERVICE,
 };
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest};
 use ultar_service::log::{Level, Record};
@@ -404,14 +404,10 @@ impl Service for ForeignService {
                 });
             }
             m if m == List::METHOD => {
-                let apps = self
-                    .state
-                    .apps
-                    .iter()
-                    .take(MAX_APPS)
-                    .map(|a| a.listed())
-                    .collect();
-                answer::<List>(request, |_| ListReply { apps });
+                answer::<List>(request, |_| self.state.listed());
+            }
+            m if m == Microphones::METHOD => {
+                answer::<Microphones>(request, |_| self.state.microphones());
             }
             m if m == SetChoices::METHOD => {
                 answer::<SetChoices>(request, |s| OutcomeReply {

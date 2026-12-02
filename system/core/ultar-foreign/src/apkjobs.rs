@@ -226,6 +226,7 @@ fn record(ctx: &Ctx, state: &State, r: &Report, choices: &Choices) -> Result<App
         network: false,
         lan: false,
         folders: Vec::new(),
+        microphone: false,
         apk: crate::state::ApkFacts {
             signers: r.fingerprints(),
             version_code: r.version_code,
@@ -333,6 +334,7 @@ mod tests {
             network: false,
             lan: false,
             folders: Vec::new(),
+            microphone: false,
             apk: crate::state::ApkFacts {
                 signers: vec!["a".repeat(64)],
                 version_code: 5,

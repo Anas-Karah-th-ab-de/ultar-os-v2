@@ -79,6 +79,7 @@ pub fn owns(act: Act) -> bool {
             | Act::ForeignBack
             | Act::ForeignInternet
             | Act::ForeignLan
+            | Act::ForeignMicrophone
             | Act::ForeignFolder(_)
             | Act::ForeignAndroid(_)
             | Act::ForeignKeep
@@ -107,6 +108,7 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         (Act::ForeignLan, ActionKind::Toggled(on)) => change(c, |ch| {
             ch.lan = on && ch.network == NetworkChoice::Internet;
         }),
+        (Act::ForeignMicrophone, ActionKind::Toggled(on)) => change(c, |ch| ch.microphone = on),
         (Act::ForeignFolder(n), ActionKind::Toggled(on)) => match FOLDERS.get(n) {
             Some(word) => change(c, |ch| {
                 ch.folders.retain(|f| f != word);

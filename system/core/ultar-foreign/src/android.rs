@@ -180,6 +180,7 @@ mod tests {
             network: true,
             lan: false,
             folders: Vec::new(),
+            microphone: false,
             apk: ApkFacts {
                 version_code: 1,
                 android: AndroidDecisions {

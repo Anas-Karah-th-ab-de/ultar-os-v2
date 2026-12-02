@@ -41,6 +41,9 @@ pub struct AppRecord {
     pub lan: bool,
     /// The person's folders.
     pub folders: Vec<String>,
+    /// The microphone (the person\'s switch; an Android app\'s answer is in [`ApkFacts`]).
+    #[serde(default)]
+    pub microphone: bool,
     /// Android apps: signers, version number and the person's decisions.
     #[serde(flatten)]
     pub apk: ApkFacts,
@@ -202,6 +205,30 @@ impl State {
     }
 }
 
+impl State {
+    /// Answer to `foreign.list`.
+    pub fn listed(&self) -> ultar_bus::messages::foreign::ListReply {
+        let apps = self
+            .apps
+            .iter()
+            .take(ultar_bus::messages::foreign::MAX_APPS);
+        ultar_bus::messages::foreign::ListReply {
+            apps: apps.map(AppRecord::listed).collect(),
+        }
+    }
+
+    /// The apps the person allowed the microphone (answer to `foreign.microphones`).
+    pub fn microphones(&self) -> ultar_bus::messages::foreign::MicrophonesReply {
+        let apps = self.apps.iter().filter(|a| a.may_record());
+        ultar_bus::messages::foreign::MicrophonesReply {
+            apps: apps
+                .take(ultar_bus::messages::foreign::MAX_APPS)
+                .map(|a| a.id.clone())
+                .collect(),
+        }
+    }
+}
+
 impl AppRecord {
     /// What the person granted, in the bus form.
     pub fn choices(&self) -> Choices {
@@ -213,6 +240,7 @@ impl AppRecord {
             },
             lan: self.lan,
             folders: self.folders.clone(),
+            microphone: self.microphone,
         }
     }
 
@@ -221,6 +249,13 @@ impl AppRecord {
         self.network = choices.network == NetworkChoice::Internet;
         self.lan = self.network && choices.lan;
         self.folders = choices.folders.clone();
+        self.microphone = choices.microphone;
+    }
+
+    /// Whether the person allowed the app the microphone: the switch (Linux, Windows) or the
+    /// answer to an Android app's question.
+    pub fn may_record(&self) -> bool {
+        self.microphone || self.apk.android.state("microphone") == AndroidState::Granted
     }
 
     /// The bus form of the app.
@@ -329,6 +364,7 @@ mod tests {
             network: true,
             lan: false,
             folders: vec!["documents".into()],
+            microphone: false,
             apk: ApkFacts::default(),
         }
     }

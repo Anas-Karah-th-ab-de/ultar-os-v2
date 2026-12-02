@@ -290,6 +290,7 @@ mod tests {
                 network: NetworkChoice::Internet,
                 lan: false,
                 folders: vec!["documents".into()],
+                microphone: false,
             },
             signer: String::new(),
             refusal: None,

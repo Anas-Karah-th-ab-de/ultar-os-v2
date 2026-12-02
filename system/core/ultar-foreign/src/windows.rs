@@ -249,6 +249,7 @@ fn record(id: String, d: &Described, file: &str, stem: &str, icon: String) -> Ap
         network: false,
         lan: false,
         folders: Vec::new(),
+        microphone: false,
         apk: crate::state::ApkFacts::default(),
     }
 }

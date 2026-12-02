@@ -187,6 +187,14 @@ fn rights(cx: &mut Cx<'_>, content: NodeId, a: &ForeignApp) -> Result<(), UiErro
             Act::ForeignLan,
         ));
     }
+    // an Android app asks for the microphone itself (its permissions are listed below)
+    if a.source != Source::Apk {
+        toggles.push((
+            "app.settings.foreign.microphone".into(),
+            a.choices.microphone,
+            Act::ForeignMicrophone,
+        ));
+    }
     for (i, word) in FOLDERS.iter().enumerate() {
         let on = a.choices.folders.iter().any(|f| f == word);
         toggles.push((folder_key(word), on, Act::ForeignFolder(i)));

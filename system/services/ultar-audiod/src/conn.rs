@@ -137,6 +137,9 @@ pub struct Conn {
     pub phase: Phase,
     /// It has a stream in the mixer.
     pub voice: bool,
+    /// An app of a profile: its user id and the apps that may record now (taking the
+    /// microphone back ends a running recording).
+    pub mic: Option<(u32, crate::engine::Members)>,
 }
 
 /// How a hello went.
@@ -160,6 +163,7 @@ impl Conn {
             born: now,
             phase: Phase::Hello(Vec::new()),
             voice: false,
+            mic: None,
         }
     }
 

@@ -87,6 +87,7 @@ impl Rig {
                 app: app.map(str::to_owned),
                 mode: Some(0o666),
                 profile: None,
+                mic: None,
             })
             .collect();
         Rig {
@@ -516,6 +517,7 @@ fn a_profile_socket_admits_its_members_and_nobody_else() {
         uid: known_uid(uid),
         app: None,
         profile,
+        mic: None,
     };
     let members = Members::default();
     let l = lis("p", my_uid(), Some(("app.foreign".into(), members.clone())));
@@ -533,4 +535,38 @@ fn a_profile_socket_admits_its_members_and_nobody_else() {
     assert!(one.admits(829) && !one.admits(830));
     assert!(!lis("n", NO_UID, None).admits(NO_UID));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_app_of_a_profile_records_only_while_the_person_allows_it() {
+    let mut r = Rig::new("profmic", &[("app.foreign", play_rights())]);
+    let allowed = Members::default();
+    r.eng.listeners[0].mic = Some(allowed.clone());
+    assert_eq!(r.eng.mic_slots().len(), 0, "no profile: nothing to keep");
+    assert!(
+        matches!(
+            r.connect("app.foreign", capture(48_000, 1)),
+            Err(ConnectError::Refused(Status::Denied))
+        ),
+        "not allowed: no microphone"
+    );
+    assert!(r.connect("app.foreign", media()).is_ok(), "but it plays");
+    allowed.lock().unwrap().push(my_uid());
+    let mut s = r.connect("app.foreign", capture(48_000, 1)).unwrap();
+    r.mic(&level(4800, 0.25));
+    r.run(60);
+    let mut got = Vec::new();
+    assert!(s.pull(&mut got).unwrap() > 0, "it hears");
+    // the person takes the microphone back: the running recording ends
+    allowed.lock().unwrap().clear();
+    r.run(40);
+    let gone = (0..50).any(|_| {
+        r.run(5);
+        s.pull(&mut got).is_err()
+    });
+    assert!(gone, "closed by the sound server");
+    assert!(matches!(
+        r.connect("app.foreign", capture(48_000, 1)),
+        Err(ConnectError::Refused(Status::Denied))
+    ));
 }

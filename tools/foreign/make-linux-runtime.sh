@@ -229,9 +229,11 @@ nameserver 1.1.1.1
 DNS
 # Sound: the area's default ALSA device hands its PCM (48 kHz, stereo, 16 bit) to ultar-sound in
 # the bridge directory of the cell, which plays it through the app's socket of the sound server
-# (docs/integration/ultar-foreign.md, "Sound"). No capture device: the microphone is not passed on.
+# (docs/integration/ultar-foreign.md, "Sound"). Recording reads the FIFO that ultar-sound feeds
+# (/tmp/.ultar-mic in the app's private /tmp): the sound server lets an app record only while the
+# person allows exactly this app; any other app hears silence.
 cat >"$TREE/etc/asound.conf" <<'ALSA'
-# Ultar Linux area: every program plays through the Ultar sound server.
+# Ultar Linux area: every program plays and records through the Ultar sound server.
 pcm.ultar {
     type file
     slave.pcm {
@@ -240,7 +242,16 @@ pcm.ultar {
     file "|exec /.ultar/ultar-sound play --rate 48000 --channels 2"
     format "raw"
 }
-pcm.!default {
+pcm.ultarmic {
+    type file
+    slave.pcm {
+        type null
+    }
+    file "/dev/null"
+    infile "/tmp/.ultar-mic"
+    format "raw"
+}
+pcm.ultarplay {
     type plug
     slave {
         pcm "ultar"
@@ -248,6 +259,20 @@ pcm.!default {
         rate 48000
         channels 2
     }
+}
+pcm.ultarrec {
+    type plug
+    slave {
+        pcm "ultarmic"
+        format S16_LE
+        rate 48000
+        channels 2
+    }
+}
+pcm.!default {
+    type asym
+    playback.pcm "ultarplay"
+    capture.pcm "ultarrec"
 }
 ALSA
 printf 'version=%s\nsuite=%s\narch=%s\nbuilt=%s\ncomponents=%s\n' "$VERSION" "$SUITE" "$ARCH" \

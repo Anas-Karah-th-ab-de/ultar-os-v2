@@ -61,6 +61,8 @@ pub struct ListenerSpec {
     /// profile (apps from other systems, `app.foreign`); the service keeps the members current.
     /// `uid` is then not looked at.
     pub profile: Option<(String, Members)>,
+    /// With a profile: its apps that may record (nobody: `None`, or an empty list).
+    pub mic: Option<Members>,
 }
 
 /// The user ids of the installed apps of a launcher profile (empty: nobody is let in).
@@ -183,6 +185,7 @@ impl Engine {
                     uid: s.uid,
                     app: s.app,
                     profile: s.profile,
+                    mic: s.mic,
                 }),
                 Err(_) => failed.push(s.identity),
             }
@@ -411,17 +414,17 @@ impl Engine {
             while let Ok((sock, _)) = l.listener.accept() {
                 // who is on the other end is what the kernel recorded at connect; a
                 // kernel that does not say refuses everybody (fail closed)
-                if !peer_credentials(&sock).is_ok_and(|c| l.admits(c.uid)) {
+                let peer = peer_credentials(&sock).ok().map(|c| c.uid);
+                let Some(peer) = peer.filter(|u| l.admits(*u)) else {
                     self.stats.wrong_peer += 1;
                     continue;
-                }
+                };
                 if self.conns.len() >= MAX_CONNS || sock.set_nonblocking(true).is_err() {
                     continue;
                 }
                 let id = self.next_id;
                 self.next_id += 1;
-                self.conns
-                    .push(Conn::new(id, l.identity.clone(), l.rights, sock, now));
+                self.conns.push(l.conn(id, peer, sock, now));
             }
         }
     }

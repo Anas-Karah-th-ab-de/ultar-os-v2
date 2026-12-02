@@ -254,6 +254,10 @@ fn foreign_cell(
         .sound
         .clone()
         .filter(|s| plan.foreign.bridge.is_some() && s.is_dir());
+    if plan.foreign.sound.is_some() {
+        let bridge = plan.foreign.bridge.as_deref();
+        plan.program = crate::foreign::with_microphone(&plan.program, bridge);
+    }
     plan.foreign.setup = core
         .config
         .paths

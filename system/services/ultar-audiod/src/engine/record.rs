@@ -13,6 +13,7 @@ impl Engine {
     }
 
     pub(super) fn record(&mut self, far: Vec<f32>) {
+        self.end_revoked();
         let any = self.recorders().next().is_some() || !self.echo.bus_users.is_empty();
         if !any {
             self.card.fresh = true;

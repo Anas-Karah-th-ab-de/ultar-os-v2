@@ -207,6 +207,12 @@ pub(crate) fn question(name: &str, source: Source, choices: &Choices, archive: b
         (NetworkChoice::Internet, false) => "foreign.net.internet",
         (NetworkChoice::Internet, true) => "foreign.net.lan",
     };
+    // the microphone is named with the network: the question says everything the app gets
+    let net = if choices.microphone {
+        format!("{net}.mic")
+    } else {
+        net.to_owned()
+    };
     let folders = if choices.folders.is_empty() {
         TextArg::Key("foreign.folders.none".into())
     } else {
@@ -222,7 +228,7 @@ pub(crate) fn question(name: &str, source: Source, choices: &Choices, archive: b
         args: vec![
             TextArg::Verbatim(name.chars().take(64).collect()),
             TextArg::Key(format!("foreign.source.{}", source.word())),
-            TextArg::Key(net.into()),
+            TextArg::Key(net),
             folders,
         ],
     }
@@ -352,6 +358,7 @@ fn register(
             network: false,
             lan: false,
             folders: Vec::new(),
+            microphone: false,
             apk: crate::state::ApkFacts::default(),
         };
         record.set_choices(choices);
@@ -453,12 +460,19 @@ mod tests {
             network: NetworkChoice::Internet,
             lan: true,
             folders: vec!["documents".into(), "downloads".into()],
+            microphone: false,
         };
         let t = question("mousepad", Source::Deb, &choices, false);
         assert_eq!(t.key, "foreign.confirm.install");
         assert_eq!(t.args[0], TextArg::Verbatim("mousepad".into()));
         assert_eq!(t.args[1], TextArg::Key("foreign.source.deb".into()));
         assert_eq!(t.args[2], TextArg::Key("foreign.net.lan".into()));
+        let with_mic = Choices {
+            microphone: true,
+            ..choices.clone()
+        };
+        let t = question("mousepad", Source::Deb, &with_mic, false);
+        assert_eq!(t.args[2], TextArg::Key("foreign.net.lan.mic".into()));
         assert_eq!(t.args[3], TextArg::Verbatim("documents, downloads".into()));
         let none = question(&"x".repeat(200), Source::Deb, &Choices::default(), true);
         assert_eq!(none.key, "foreign.confirm.archive");

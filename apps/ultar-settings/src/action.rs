@@ -157,6 +157,8 @@ pub enum Act {
     ForeignInternet,
     /// The open app's local network.
     ForeignLan,
+    /// The open app's microphone (apps of Linux and Windows; Android apps ask themselves).
+    ForeignMicrophone,
     /// The open app's folder `n` ([`crate::state::foreign::FOLDERS`]).
     ForeignFolder(usize),
     /// The open Android app's permission `n` (of the ones it declares).
@@ -260,6 +262,7 @@ impl Act {
             Act::ForeignBack => "foreign.back",
             Act::ForeignInternet => "foreign.internet",
             Act::ForeignLan => "foreign.lan",
+            Act::ForeignMicrophone => "foreign.microphone",
             Act::ForeignFolder(_) => "foreign.folder",
             Act::ForeignAndroid(_) => "foreign.android",
             Act::ForeignKeep => "foreign.keep",

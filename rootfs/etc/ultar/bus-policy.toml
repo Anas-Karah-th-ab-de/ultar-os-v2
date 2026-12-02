@@ -309,7 +309,8 @@ register = ["audio"]
 publish  = ["audio.state", "audio.mic", "audio.mic_state"]
 # accessibility.mono_audio: both channels in every speaker (the sound server mixes them)
 subscribe = ["settings.changed"]
-call     = ["settings.get", "launcher.list"]
+# foreign.microphones: which apps from other systems the person allowed the microphone
+call     = ["settings.get", "launcher.list", "foreign.microphones"]
 
 # System dialogs (815, shell work): offers `sysdialog` (permission and
 # administrator prompts; the services that ask translate nothing themselves)
@@ -360,10 +361,17 @@ call     = ["sysdialog.bt_pair"]
 
 # Apps from other systems (launcher profile app.foreign) have no bus socket. This rule names only
 # their right at the sound server (ultar-audiod reads it for the socket app.foreign/sound.sock):
-# they play media – never the microphone, a call or a ring.
+# they play media – never a call or a ring. `app.foreign.mic` is no program either: it says that
+# such an app may record at all, and the sound server then lets exactly those apps record that
+# the person allowed the microphone (the switch of the app, or an Android app's question;
+# `foreign.microphones`). Without that rule no app from another system ever records.
 [[rule]]
 identity  = "app.foreign"
 call      = ["audio.play"]
+
+[[rule]]
+identity  = "app.foreign.mic"
+call      = ["audio.capture"]
 
 # Apps from other systems (842, docs/integration/ultar-foreign.md): offers `foreign`
 # (inspect a file, install a Linux program, list, change and remove such apps). It asks the

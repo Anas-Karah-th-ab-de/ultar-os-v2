@@ -154,6 +154,10 @@ pub struct Choices {
     pub lan: bool,
     /// Folders of the person the app may read and write (words of [`FOLDERS`]).
     pub folders: Vec<String>,
+    /// The microphone, through the sound server (apps of Linux and Windows; an Android app
+    /// asks while it runs, [`ANDROID_ON_REQUEST`]).
+    #[serde(default)]
+    pub microphone: bool,
 }
 
 impl Choices {
@@ -174,6 +178,7 @@ impl Choices {
     pub fn widens(&self, before: &Choices) -> bool {
         (self.network == NetworkChoice::Internet && before.network == NetworkChoice::None)
             || (self.lan && !before.lan)
+            || (self.microphone && !before.microphone)
             || self.folders.iter().any(|f| !before.folders.contains(f))
     }
 }
@@ -444,6 +449,18 @@ pub struct RuntimeStateReply {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct RuntimeUpdate {}
 
+/// `foreign.microphones` – the apps from other systems that may record (asked by the sound
+/// server, which lets nobody else of them near the microphone).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Microphones {}
+
+/// Answer to [`Microphones`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct MicrophonesReply {
+    /// Launcher ids of the apps the person allowed the microphone (at most [`MAX_APPS`]).
+    pub apps: Vec<String>,
+}
+
 /// Topic `foreign.changed` – the list of apps from other systems changed.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Changed {}
@@ -465,6 +482,8 @@ version_one!(
     RuntimeState,
     RuntimeStateReply,
     RuntimeUpdate,
+    Microphones,
+    MicrophonesReply,
     Changed
 );
 
@@ -484,6 +503,7 @@ call!(SetChoices, "set_choices", OutcomeReply);
 call!(Remove, "remove", OutcomeReply);
 call!(RuntimeState, "runtime_state", RuntimeStateReply);
 call!(RuntimeUpdate, "runtime_update", InstallReply);
+call!(Microphones, "microphones", MicrophonesReply);
 
 impl Topic for Progress {
     const TOPIC: &'static str = "foreign.progress";

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::audio::{
     AudioReply, AudioState, Outputs, OutputsReply, SetMute, SetOutput, SetVolume, SERVICE,
 };
+use ultar_bus::messages::foreign::Microphones;
 use ultar_bus::messages::launcher::List;
 use ultar_bus::messages::settings::{Changed, Get, SettingValue};
 use ultar_bus::messages::voice::{AudioDone, Capture, Play};
@@ -221,8 +222,14 @@ impl Service for AudioService {
         if self.sound.as_ref().is_some_and(|s| s.apps_due(now)) {
             // the apps' user ids (the browser's sound socket is the browser's, by user id)
             if let Ok(reply) = bus.call(&List {}, Duration::from_millis(500)) {
+                // who of the apps from other systems may record: no answer is nobody
+                let asks = self.sound.as_ref().is_some_and(Sound::asks_recorders);
+                let recorders = asks
+                    .then(|| bus.call(&Microphones {}, Duration::from_millis(500)).ok())
+                    .flatten()
+                    .map_or_else(Vec::new, |r| r.apps);
                 if let Some(s) = self.sound.as_mut() {
-                    s.apps_listed(now, &reply.apps);
+                    s.apps_listed(now, &reply.apps, &recorders);
                 }
             }
             // no answer (the launcher is not up yet): asked again at the next tick

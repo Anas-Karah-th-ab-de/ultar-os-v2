@@ -51,8 +51,9 @@ pub const ANDROID_WORDS: [&str; 6] = [
 /// system. A permission of another word is recorded when the person decides, but an app
 /// that asks is told "not available" and nothing is asked: no answer is ever given for
 /// show. `phone` is what the Android runtime knows of the device's telephony – on a device
-/// without a SIM that is "no SIM, no number", exactly as on a tablet.
-pub const ANDROID_AVAILABLE: [&str; 2] = ["notifications", "phone"];
+/// without a SIM that is "no SIM, no number", exactly as on a tablet. `microphone` is the
+/// sound server's capture stream of the app (only while the person's answer is yes).
+pub const ANDROID_AVAILABLE: [&str; 3] = ["microphone", "notifications", "phone"];
 
 /// The word of an Android permission the person may be asked for.
 pub fn android_word(permission: &str) -> Option<&'static str> {

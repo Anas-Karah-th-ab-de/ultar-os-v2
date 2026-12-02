@@ -117,9 +117,16 @@ pub fn listeners(
             Some(_) => dir.join(identity).join("sound.sock"),
             None => dir.join(format!("{identity}.sock")),
         };
+        // the microphone of a profile's apps: possible only if the policy names it
+        // (`<profile>.mic`), and then for exactly the apps the person allowed
+        let mic = profile
+            .as_ref()
+            .filter(|_| rights_of(policy, &format!("{identity}.mic")).capture)
+            .map(|_| Members::default());
         specs.push(ListenerSpec {
             path,
             profile,
+            mic,
             identity: identity.to_owned(),
             rights: rights_of(policy, identity),
             uid,
@@ -153,6 +160,8 @@ pub struct Sound {
     apps: Vec<(String, Uid)>,
     /// Launcher profiles whose members the launcher tells.
     profiles: Vec<(String, Members)>,
+    /// Profiles whose apps record only with the person's word, and who has it.
+    mics: Vec<(String, Members)>,
     apps_asked: Option<Instant>,
 }
 
@@ -180,6 +189,18 @@ pub fn fill_members(profiles: &[(String, Members)], apps: &[AppStatus]) {
     }
 }
 
+/// Puts into each profile's recorders the user ids of its installed apps the person allowed
+/// the microphone (`allowed`: their launcher ids, from the service that asked the person).
+pub fn fill_mics(mics: &[(String, Members)], apps: &[AppStatus], allowed: &[String]) {
+    for (profile, members) in mics {
+        let of = |a: &&AppStatus| &a.profile == profile && allowed.contains(&a.app);
+        let uids: Vec<u32> = apps.iter().filter(of).map(|a| a.uid).collect();
+        *members
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = uids;
+    }
+}
+
 impl Sound {
     /// A sound server around `engine` (not running yet).
     pub fn new(engine: Engine) -> Self {
@@ -188,6 +209,7 @@ impl Sound {
         let profiles = engine.profile_slots();
         Self {
             apps,
+            mics: engine.mic_slots(),
             profiles,
             apps_asked: None,
             tx,
@@ -223,10 +245,17 @@ impl Sound {
     }
 
     /// The launcher's list of apps arrived.
-    pub fn apps_listed(&mut self, now: Instant, apps: &[AppStatus]) {
+    /// `recorders`: the apps from other systems the person allowed the microphone.
+    pub fn apps_listed(&mut self, now: Instant, apps: &[AppStatus], recorders: &[String]) {
         self.apps_asked = Some(now);
         fill_slots(&self.apps, apps);
         fill_members(&self.profiles, apps);
+        fill_mics(&self.mics, apps, recorders);
+    }
+
+    /// Whether anybody's microphone depends on the person's word (then it is asked for).
+    pub fn asks_recorders(&self) -> bool {
+        !self.mics.is_empty()
     }
 
     /// Starts the engine thread.
@@ -417,6 +446,10 @@ identity = "system.mediad"
 call = ["audio.play"]
 
 [[rule]]
+identity = "app.foreign.mic"
+call = ["audio.capture"]
+
+[[rule]]
 identity = "app.web"
 call = ["audio.play"]
 
@@ -501,6 +534,18 @@ call = ["audio.play", "audio.ring"]
             members.lock().unwrap().is_empty(),
             "removed apps are no members"
         );
+        // the microphone: possible by the policy, and then only for the apps the person allowed
+        assert!(!l[0].rights.capture && l[1].mic.is_none());
+        let mics = vec![("app.foreign".to_owned(), l[0].mic.clone().unwrap())];
+        let all = [
+            app("chat", 20_001, "app.standard"),
+            app("foreign.apk-chat", 20_007, "app.foreign"),
+            app("foreign.deb-player", 20_009, "app.foreign"),
+        ];
+        fill_mics(&mics, &all, &["foreign.apk-chat".into(), "chat".into()]);
+        assert_eq!(*mics[0].1.lock().unwrap(), vec![20_007], "only its profile");
+        fill_mics(&mics, &all, &[]);
+        assert!(mics[0].1.lock().unwrap().is_empty(), "taken back");
     }
 
     #[test]

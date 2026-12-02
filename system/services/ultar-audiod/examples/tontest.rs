@@ -20,7 +20,11 @@ thread_local! {
 /// The state after a change: the newest one that arrives within a moment, else the one before.
 fn state(sub: &TypedSubscription<AudioState>) -> Option<AudioState> {
     let first = LAST.with(|l| l.borrow().is_none());
-    let mut wait = if first { WAIT } else { Duration::from_millis(1500) };
+    let mut wait = if first {
+        WAIT
+    } else {
+        Duration::from_millis(1500)
+    };
     while let Ok(s) = sub.recv_timeout(wait) {
         LAST.with(|l| *l.borrow_mut() = Some(s));
         wait = Duration::from_millis(400);
@@ -34,7 +38,10 @@ fn levels(bus: &Client, sub: &TypedSubscription<AudioState>, id: &str) -> Result
             .call(&SetVolume { percent }, WAIT)
             .map_err(|e| format!("set_volume: {e:?}"))?;
         let s = state(sub).ok_or("no state after set_volume")?;
-        println!("  set_volume {percent}: {:?} -> {} %", r.outcome, s.volume_percent);
+        println!(
+            "  set_volume {percent}: {:?} -> {} %",
+            r.outcome, s.volume_percent
+        );
         if r.outcome != AudioOutcome::Done || s.volume_percent != percent {
             return Err(format!("volume {percent} on {id}"));
         }
