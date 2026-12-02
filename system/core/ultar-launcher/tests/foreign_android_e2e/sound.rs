@@ -99,10 +99,10 @@ pub(super) fn recorded(line: &str) -> bool {
     let heard = HEARD.lock().unwrap();
     let mic = heard.iter().find(|h| h.1.direction == Direction::Capture);
     let (_, hello, bytes) = mic.expect("a recording stream was asked for and closed again");
-    assert_eq!(
-        *hello,
-        Hello::new(Class::Media, Direction::Capture, 48_000, 2)
-    );
+    // an Android app's microphone has the echo taken out, as on a phone (`ultar-apk-run`)
+    let mut asked = Hello::new(Class::Media, Direction::Capture, 48_000, 2);
+    asked.echo_cancel = true;
+    assert_eq!(*hello, asked);
     assert!(*bytes > 0);
     true
 }
