@@ -328,7 +328,8 @@ call      = ["mesh.media_open", "mesh.media_pcm", "mesh.media_ctl", "audio.play"
 identity  = "system.captured"
 register  = ["capture"]
 subscribe = ["session.state", "account.users"]
-call      = ["ocr.read"]
+# the text recognition runs only while a reading needs it: this service switches it
+call      = ["ocr.read", "init.switch"]
 
 # Text recognition service (845): offers `ocr` (a picture in, its lines of text out); calls
 # nobody, subscribes to nothing, keeps nothing.

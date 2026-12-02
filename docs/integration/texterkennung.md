@@ -30,6 +30,10 @@ als Zellen einer Reihe, mit Tabulator getrennt („Als Tabelle kopieren“).
 Bus-Regeln: `ocr.read` darf nur `system.captured` rufen; `capture.text` dürfen Helfer und Hülle. Apps (Kamera, PDF)
 bekommen `ocr.read` mit ihrer Oberfläche.
 
+**Nur bei Bedarf** (`docs/architecture/dienste-bei-bedarf.md`): `ocrd` läuft nicht dauernd. `captured` schaltet es über
+den Dienstverwalter für eine Lesung ein (erste Lesung wartet auf den Start, bis 20 s) und 2 min nach der letzten wieder
+aus; Ein- und Ausschalten stehen im Journal.
+
 Hinweis: `busd` ist mit dem neuen Dienst in 32 Gruppen – die Grenze des Kerns. Der nächste eigene Dienstbenutzer braucht
 eine höhere Grenze oder teilt sich einen Prozess.
 
