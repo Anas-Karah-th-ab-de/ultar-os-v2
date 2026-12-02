@@ -1,4 +1,4 @@
-//! `ultar-sound play|feed [--rate N] [--channels N]`, `ultar-sound mic -- PROGRAM…` – see the
+//! `ultar-sound play [--rate N] [--channels N]`, `ultar-sound mic -- PROGRAM…` – see the
 //! library.
 
 use std::os::unix::process::CommandExt;
@@ -31,12 +31,31 @@ fn with_mic(program: &[String]) -> ExitCode {
         .filter(|_| make_fifo(Path::new(FIFO_IN_CELL)).is_ok());
     if let Some(me) = feeder {
         let mut feed = Command::new(me);
-        feed.arg("feed").stdin(Stdio::null()).stdout(Stdio::null());
+        feed.arg("feed").arg(std::process::id().to_string());
+        feed.stdin(Stdio::null()).stdout(Stdio::null());
+        feed.stderr(Stdio::null());
         let _ = feed.spawn();
     }
     let failed = Command::new(exec).args(args).exec();
     eprintln!("ultar-sound: {exec}: {failed}");
     ExitCode::from(127)
+}
+
+/// `feed PARENT`: the feeder of the app with process id `PARENT`; it ends with that app.
+fn feeder(args: &[String]) -> ExitCode {
+    let term = Some(rustix::process::Signal::TERM);
+    let _ = rustix::process::set_parent_process_death_signal(term);
+    let parent = rustix::process::getppid().map(|p| p.as_raw_nonzero().get().to_string());
+    if args.len() != 1 || parent.as_ref() != args.first() {
+        // the app has gone already (or this was not started by `mic`)
+        return ExitCode::from(2);
+    }
+    let fed = feed_forever(
+        Path::new(FIFO_IN_CELL),
+        Path::new(SOCKET_IN_CELL),
+        Format::default(),
+    );
+    ExitCode::from(u8::from(fed.is_err()))
 }
 
 fn main() -> ExitCode {
@@ -47,19 +66,12 @@ fn main() -> ExitCode {
                 return play_all(format);
             }
         }
-        Some((verb, rest)) if verb == "feed" => {
-            if let Some(format) = parse(rest) {
-                let fed = feed_forever(Path::new(FIFO_IN_CELL), Path::new(SOCKET_IN_CELL), format);
-                return ExitCode::from(u8::from(fed.is_err()));
-            }
-        }
+        Some((verb, rest)) if verb == "feed" => return feeder(rest),
         Some((verb, rest)) if verb == "mic" && rest.first().is_some_and(|a| a == "--") => {
             return with_mic(&rest[1..]);
         }
         _ => {}
     }
-    eprintln!(
-        "ultar-sound: usage: ultar-sound play|feed [--rate N] [--channels N] | mic -- PROGRAM…"
-    );
+    eprintln!("ultar-sound: usage: ultar-sound play [--rate N] [--channels N] | mic -- PROGRAM…");
     ExitCode::from(2)
 }

@@ -68,8 +68,12 @@ echo "SOUND-ALSA: hello $magic class $class direction $direction channels $chann
 [ "$bytes" -ge 190000 ] && [ "$bytes" -le 240000 ] || fail "$bytes bytes are not one second"
 echo "SOUND-ALSA: OK"
 # the microphone: the FIFO and its feeder as the launcher starts them before an app
-/.ultar/ultar-sound mic -- /bin/true || fail "ultar-sound mic"
+/.ultar/ultar-sound mic -- sleep 600 &
+APP=$!
+i=0; while [ ! -p /tmp/.ultar-mic ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
 [ -p /tmp/.ultar-mic ] || fail "no FIFO"
+sleep 0.3
+[ "$(pgrep -x ultar-sound | wc -l)" = 1 ] || fail "no feeder beside the app"
 [ ! -e "$W/heard-mic" ] || fail "recorded before any program opened the device"
 ALSA_CONFIG_PATH="$W/asound.conf" timeout 20 arecord -q -D default -t raw -f S16_LE -r 16000 -c 1 -d 1 \
   "$W/mic.raw" >"$W/arecord.log" 2>&1 || { cat "$W/arecord.log"; fail "arecord"; }
@@ -85,4 +89,7 @@ same = sum(1 for i in range(n) if d[2*i:2*i+2] == b"\x11\x11")
 print("SOUND-ALSA-MIC: %d samples, %d as recorded" % (n, same))
 sys.exit(0 if n >= 15000 and same * 10 >= n * 8 else 1)
 ' "$W/mic.raw" || fail "the program did not hear what was recorded"
+# the feeder ends with its app
+kill "$APP"; sleep 1
+[ "$(pgrep -x ultar-sound | wc -l)" = 0 ] || fail "the feeder outlived its app"
 echo "SOUND-ALSA-MIC: OK"
