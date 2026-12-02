@@ -970,7 +970,7 @@ fn file_room(data: &mut Arc<Vec<u8>>, len: usize) -> Option<&mut Vec<u8>> {
 
 /// Write `data` at `*pos` into the buffer of an open file at host path `path`.
 fn file_write(fd_data: &mut Arc<Vec<u8>>, pos: &mut u64, path: &str, data: &[u8]) -> Result<(), i64> {
-    let Some(end) = pos.checked_add(data.len() as u64).filter(|&e| e <= MAX_FILE_BYTES) else { return Err(-EFBIG) };
+    let Some(end) = pos.checked_add(data.len() as u64).filter(|&e| e <= max_file_bytes()) else { return Err(-EFBIG) };
     // quota of the RAM tree the file lives in (tmpfs, RAM layer); other files have none
     if !fs::grow(path, end.max(fd_data.len() as u64)) {
         return Err(-ENOSPC);
@@ -1468,10 +1468,15 @@ fn kernel_tree(host: &str) -> bool {
     ["/proc", "/dev"].iter().any(|d| crate::isolation::mount::below(host, d).is_some())
 }
 
-/// Largest size of one file held in memory (RAM layer, tmpfs, descriptor buffers). A size beyond it
-/// is refused with `EFBIG` instead of asking the kernel heap for it (an allocation that fails stops
-/// the whole machine).
-const MAX_FILE_BYTES: u64 = 64 << 20;
+/// Largest size of one file held in memory (RAM layer, tmpfs, descriptor buffers – a file that is
+/// written is kept in memory until it is closed). A size beyond it is refused with `EFBIG` instead
+/// of asking the kernel heap for it. 64 MiB on small machines; a sixty-fourth of the memory where
+/// that is more, at most the largest piece the page allocator hands out in one (256 MiB; Beelink,
+/// 96 GiB: 256 MiB). Writing a file to the disk piece by piece – any size – is still missing.
+fn max_file_bytes() -> u64 {
+    let largest = (4096u64 << crate::buddy::MAX_ORDER).min(256 << 20);
+    (crate::mem::total_bytes() / 64).clamp(64 << 20, largest)
+}
 /// End of the user half of the address space (canonical lower half).
 const USER_TOP: u64 = 0x8000_0000_0000;
 const EFBIG: i64 = 27;
@@ -2099,7 +2104,7 @@ fn sys_ftruncate(fd: u64, len: u64) -> i64 {
         return m.set_size(len).map_or_else(|e| e, |()| 0);
     }
     with(|p| match p.fd(fd).map(|d| &mut d.kind) {
-        Some(FdKind::File { write: true, .. }) if len > MAX_FILE_BYTES => -EFBIG,
+        Some(FdKind::File { write: true, .. }) if len > max_file_bytes() => -EFBIG,
         Some(FdKind::File { of, write: true, path, .. }) => {
             let changed = of.change(|data| {
                 if len as usize > data.len() && !fs::grow(path, len) {

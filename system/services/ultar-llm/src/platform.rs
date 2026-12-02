@@ -250,9 +250,20 @@ pub fn detect() -> Profile {
     }
 }
 
+/// Läuft dieses Programm auf dem Ultar-Kern (nicht unter Linux)?
+fn ultar_kern() -> bool {
+    std::path::Path::new("/proc/ultar/protokoll").exists()
+}
+
 impl Profile {
     /// Threads für das Erzeugen (speicherbandbreiten-begrenzt) und für das Einlesen (rechenbegrenzt).
     pub fn auto_threads(&self) -> (i32, i32) {
+        // Der Ultar-Kern lässt die Fäden eines Programms noch nicht zugleich auf mehreren Kernen
+        // rechnen: mehrere Rechen-Fäden warten dann nur aufeinander (Beelink, 16 Fäden: 0,3 Token/s
+        // beim Einlesen, mit einem Faden 36 Token/s beim Erzeugen). Bis der Kern das kann: ein Faden.
+        if ultar_kern() {
+            return (1, 1);
+        }
         match self.kind {
             // big.LITTLE: Erzeugen auf so vielen Threads, wie es schnelle Kerne gibt (mindestens 2, höchstens 4);
             // langsame Kerne bremsen beim Erzeugen eher, helfen aber beim Einlesen des Prompts.

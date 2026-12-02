@@ -35,6 +35,8 @@ was das Gerät oder ihn braucht.
 | 3.4 | Fehlende Aufrufe: `waitid` (Windows-Programme warten auf Kinder), `getrusage`, Faden-Vorrang (`sched_setscheduler`, `setpriority`) | Cloud + QEMU | D `integration/ultar-foreign.md`, `claude/PAKETBAU.md` |
 | 3.5 | **`busd` an der Grenze von 32 Gruppen** – kein neuer Dienst mit eigenem Benutzer möglich; Kern-Grenze heben oder Sockel je Bündel teilen | Cloud + QEMU | C |
 | 3.6 | Auslöser `topic:`, `path:`, `timer:` für Dienste bei Bedarf (`screend`, `mediad`, `mesh`, `updated`, `btd`, `volumed`), `sysdialog` bei Bedarf | Cloud | C |
+| 3.8 | **Fäden eines Programms rechnen nie zugleich auf mehreren Kernen** (`proc.rs`, `run_one`: ein Adressraum läuft auf einem Kern). Ein Sprachmodell auf dem Prozessor mit 16 Fäden schaffte 0,3 Token/s; `ultar-llm` nimmt auf dem Ultar-Kern deshalb einen Faden (36 Token/s beim Erzeugen, kleines Modell). Braucht Sperren je Seitentabelle und das Verwerfen der Übersetzungen auf den anderen Kernen | Cloud + QEMU · Gerät | G |
+| 3.9 | **Dateien größer als 256 MiB lassen sich nicht schreiben** (eine Datei liegt beim Schreiben ganz im Speicher): Modelle und große Pakete können nicht aufs Gerät geladen werden. Stückweise auf die Platte schreiben | Cloud + QEMU | G |
 | 3.7 | Altlast: Installer, Startseite und Konsole (`install.rs`, `startseite.rs`, `shell.rs`) stecken noch im Kern | Cloud + QEMU | C |
 
 ### 4. Treiber
@@ -54,7 +56,7 @@ Genauer Stand je Treiber und die Liste für die **Freigabe des Beelink** (B1–B
 ### 5. Helfer (Ayo)
 | # | Was | Wo | Quelle |
 |---|---|---|---|
-| 5.1 | **Mit echtem kleinen Modell prüfen**, ob es die Antwortform hält; Antwort Stück für Stück | .8 (Modell) | D |
+| 5.1 | **Mit echtem Modell geprüft (02.12.)** – Ergebnis in `integration/ultar-agentd.md` („Echtes Modell“). Kurz: mit 7 Mrd. Parametern hält das Modell die Antwortform und wählt das richtige Werkzeug (16 von 18, die 2 übrigen waren Zeitüberschreitungen des überlasteten Prüfrechners); mit 0,5 Mrd. hält es die Form meist, wählt aber oft falsch. Am Gerät (server3) antwortet der Helfer mit dem eigenen Modell in 1,4–8,8 s. **Offen:** ein Modell mittlerer Größe (1,5–3 Mrd.) prüfen und als Vorgabe festlegen; Antwort Stück für Stück; der Modell-Dienst `ultar-llm` fehlt im Abbild (kein `llm.toml`, kein Programm) | .8 · Gerät | G |
 | 5.2 | **P2 Sicht**: Reiter „Bildschirm“/„Markierung“; dazu die Oberfläche der Texterkennung („Text scannen“: auswählen, alles kopieren, als Tabelle, maskieren; Textauswahl am Bildschirm) | Cloud | C / D `HELFER-AYO-PLAN.md` |
 | 5.3 | P3 Gedächtnis und Aufgaben · P5 Vorschläge · P6 Dateien und Web | Cloud | D ebd. |
 | 5.4 | Gestalt der Karten (Ecke, Randleuchten, Figur), Handy-Blatt | Cloud | D ebd. |

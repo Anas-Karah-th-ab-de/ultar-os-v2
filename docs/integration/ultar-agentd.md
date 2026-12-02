@@ -228,3 +228,46 @@ Plan: Projektdokument `HELFER-AYO-PLAN.md`. Gebaut und getestet ist der Teil von
 Offen in P1: die eigene Gestalt der Karten (Ecke, Randleuchten, Figur) und ihre Tafeln; die Reiter „Bildschirm“ (wartet
 auf die Sicht aus P2/H3) und „Markierung“ (braucht die markierte Stelle der App im Vordergrund); die Handy-Hülle hat kein
 Blatt des Helfers. Am Bildschirm ungeprüft. P2–P6 sind nicht begonnen.
+
+## Echtes Modell (02.12.2026)
+
+Zwei Prüfprogramme (`system/services/ultar-agentd/examples/`):
+
+- `modelltest ADRESSE [NAME]` – dieselben Regeln, dasselbe Lesen der Antwort und dieselbe Sitzung wie im Dienst,
+  das Modell hinter einer Adresse im OpenAI-Format (`llama-server` oder `ultar-llm`), die Werkzeuge nur notiert.
+  18 Anfragen in Arabisch, Englisch und Deutsch (`modelltest-cases.tsv`): Form gehalten? erwartetes Werkzeug mit
+  erwartetem Wert? Dauer.
+- `fragtest [ANFRAGE …]` – fragt den laufenden Dienst am Gerät über `agent.ask` wie die Hülle, mit dem Modell, den
+  Werkzeugen und den Einstellungen des Geräts. Ohne Anfragen: die Fälle der Liste, die nur nachsehen.
+
+### Was die Prüfung am Dienst geändert hat
+
+- **Kurzformen kleiner Modelle** werden gelesen, wo sie eindeutig sind: `{"set_volume":70}`,
+  `{"set_volume":{"percent":70}}`, `{"tool":"set_volume","percent":70}`. Ein Name, der kein Werkzeug der Liste
+  ist, oder ein einzelner Wert für ein Werkzeug mit mehreren Angaben wird weiter nicht erraten.
+- **Dasselbe Werkzeug noch einmal** (ein kleines Modell fragte nach dem Ergebnis sechsmal dasselbe): das Ergebnis,
+  das es schon hat, ist die Antwort; das Werkzeug wird nicht zweimal benutzt.
+- Die Regeln sagen jetzt: nach dem Ergebnis antworten; Zustände des Geräts nie aus dem Gedächtnis nennen;
+  drei Beispiele.
+
+### Ergebnis
+
+| Modell | Wo | Form gehalten | Richtig | Dauer je Anfrage |
+|---|---|---|---|---|
+| Qwen2.5 7B Q4_K_M | .8, Prozessor, `llama-server` | 16/18 | 16/18 | rund 2 min (Rechner gleichzeitig mit Kernbau belastet; die 2 Fehlschläge waren Zeitüberschreitungen nach 110 s im zweiten Schritt, das Werkzeug war beide Male richtig gewählt) |
+| Qwen2.5 0,5B Q4_K_M | .8, Prozessor | vor der Änderung: nach 5 Anfragen 1 richtig (Wiederholungen bis zur Grenze, erfundene Antworten wie „10 %“ ohne Werkzeug); danach: meist gehalten, 8 von 13 richtig (Lauf nicht zu Ende gesehen) | – | 9–50 s |
+| Qwen2.5 0,5B Q4_K_M | **server3 (Ultar-Kern)**, `ultar-llm`, ein Faden | 8 von 9 Anfragen vom Modell beantwortet | Werkzeuge wirklich benutzt (`storage`: „198 of 213 GB free“, `network_status`, `list_apps`, `battery`, `notifications`), Inhalt teils falsch („0 %“ zum Akku, Lautstärke über `battery`) | 1,4–8,8 s |
+
+Folgerung: Die Antwortform ist für ein Modell ab mittlerer Größe kein Problem; das kleinste Modell reicht für den
+Helfer nicht. Ein Modell mit 1,5–3 Mrd. Parametern ist nicht geprüft (auf .8 lag keines).
+
+### Was am Gerät dafür nötig war und fehlt
+
+- Im Abbild fehlen `ultar-llm` und seine Dienstdatei; für die Prüfung von Hand gestartet (statisch gebaut,
+  Buchse `/run/ultar/llm/llm.sock`, für alle lesbar gemacht). `ultar-agentd` und `ultar-llm-bus` des Abbilds
+  waren älter als der Vertrag von `agent.ask` (`BadPayload`) und wurden durch den Stand von `main` ersetzt.
+- Das Modell musste in drei Teilen (`llama-gguf-split`) aufs Gerät: eine Datei über 256 MiB lässt sich nicht
+  schreiben (`OFFEN-PLAN` 3.9).
+- Mit mehreren Rechen-Fäden rechnet ein Modell auf dem Ultar-Kern nicht schneller, sondern fast gar nicht
+  (`OFFEN-PLAN` 3.8); `ultar-llm` wählt dort einen Faden.
+- `assistant.enabled` und `assistant.act` waren für die Prüfung an und sind danach wieder aus.
