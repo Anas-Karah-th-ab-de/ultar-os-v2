@@ -1,8 +1,7 @@
 //! Talking to a model: the rules it gets, and reading what it answers. The model never
 //! acts itself – it names a tool of the list, the helper decides whether and how to use it.
 
-use crate::tools::{Call, Limits, TOOLS};
-use serde::Deserialize;
+use crate::tools::{find, Call, Limits, TOOLS};
 use std::collections::BTreeMap;
 
 /// Longest answer of the model in tokens.
@@ -40,18 +39,17 @@ pub fn system_prompt(limits: &Limits) -> String {
     text.push_str(
         "Answer with exactly one JSON object and nothing else: \
          {\"tool\":\"name\",\"args\":{\"key\":\"value\"}} to use a tool, or \
-         {\"say\":\"text\"} to answer the person. After a tool you are told its result. \
-         Never invent a tool. If you cannot help, say so.",
+         {\"say\":\"text\"} to answer the person. After a tool you are told its result; \
+         then tell the person with {\"say\":\"text\"}. \
+         To do or change something on this device, use the tool. \
+         Never state anything about this device (battery, storage, network, sound, apps, \
+         notifications) from memory: use the tool that reads it. \
+         Never invent a tool. If you cannot help, say so.\n\
+         Examples: mute the sound -> {\"tool\":\"mute\",\"args\":{\"on\":\"true\"}} ; \
+         how much battery is left -> {\"tool\":\"battery\",\"args\":{}} ; \
+         thank you -> {\"say\":\"You are welcome.\"}",
     );
     text
-}
-
-#[derive(Deserialize)]
-struct Raw {
-    tool: Option<String>,
-    #[serde(default)]
-    args: BTreeMap<String, serde_json::Value>,
-    say: Option<String>,
 }
 
 fn plain(value: &serde_json::Value) -> String {
@@ -61,20 +59,62 @@ fn plain(value: &serde_json::Value) -> String {
     }
 }
 
+type Object = serde_json::Map<String, serde_json::Value>;
+
+fn args_of<'a>(
+    pairs: impl Iterator<Item = (&'a String, &'a serde_json::Value)>,
+) -> BTreeMap<String, String> {
+    pairs.map(|(k, v)| (k.clone(), plain(v))).collect()
+}
+
+/// The short forms small models fall into, read only where they are unambiguous: the single
+/// key is the name of a tool of the list, its value the arguments (`{"mute":{"on":true}}`) or
+/// the one argument that tool has (`{"set_volume":70}`).
+fn short_form(object: &Object) -> Option<Call> {
+    let (name, value) = object.iter().next().filter(|_| object.len() == 1)?;
+    let tool = find(name)?;
+    let args = match value {
+        serde_json::Value::Object(inner) => args_of(inner.iter()),
+        serde_json::Value::Null => BTreeMap::new(),
+        one if tool.args.len() == 1 => BTreeMap::from([(tool.args[0].to_owned(), plain(one))]),
+        _ => return None,
+    };
+    Some(Call {
+        tool: name.clone(),
+        args,
+    })
+}
+
 /// What the model's answer means; `None` when it kept to no form.
 pub fn read(answer: &str) -> Option<Move> {
     let start = answer.find('{')?;
     let end = answer.rfind('}')?;
-    let raw: Raw = serde_json::from_str(answer.get(start..=end)?).ok()?;
-    if let Some(tool) = raw.tool.filter(|t| !t.is_empty()) {
-        let args = raw
-            .args
-            .iter()
-            .map(|(k, v)| (k.clone(), plain(v)))
-            .collect();
-        return Some(Move::Use(Call { tool, args }));
+    let object: Object = serde_json::from_str(answer.get(start..=end)?).ok()?;
+    let text = |key: &str| {
+        object
+            .get(key)
+            .and_then(|v| v.as_str())
+            .filter(|t| !t.trim().is_empty())
+    };
+    if let Some(tool) = text("tool") {
+        // arguments in "args", or (a common slip) beside the tool name
+        let args = match object.get("args") {
+            Some(serde_json::Value::Object(inner)) => args_of(inner.iter()),
+            _ => args_of(
+                object
+                    .iter()
+                    .filter(|(k, _)| !matches!(k.as_str(), "tool" | "args" | "say")),
+            ),
+        };
+        return Some(Move::Use(Call {
+            tool: tool.to_owned(),
+            args,
+        }));
     }
-    raw.say.filter(|s| !s.trim().is_empty()).map(Move::Say)
+    if let Some(say) = text("say") {
+        return Some(Move::Say(say.to_owned()));
+    }
+    short_form(&object).map(Move::Use)
 }
 
 #[cfg(test)]
@@ -106,6 +146,27 @@ mod tests {
         let on = read("{\"tool\":\"wifi\",\"args\":{\"on\":true}}").unwrap();
         assert_eq!(on, Move::Use(Call::new("wifi", &[("on", "true")])));
         assert_eq!(read("{\"say\":\"done\"}"), Some(Move::Say("done".into())));
+    }
+
+    #[test]
+    fn the_short_forms_of_small_models_are_read_where_they_are_unambiguous() {
+        let volume = Move::Use(Call::new("set_volume", &[("percent", "70")]));
+        assert_eq!(read("{\"set_volume\":70}"), Some(volume.clone()));
+        assert_eq!(
+            read("{\"set_volume\":{\"percent\":70}}"),
+            Some(volume.clone())
+        );
+        assert_eq!(
+            read("{\"tool\":\"set_volume\",\"percent\":70}"),
+            Some(volume)
+        );
+        assert_eq!(
+            read("{\"battery\":null}"),
+            Some(Move::Use(Call::new("battery", &[])))
+        );
+        // not a tool of the list, or two arguments in one value: not guessed
+        assert_eq!(read("{\"format_disk\":true}"), None);
+        assert_eq!(read("{\"setting_set\":\"dark\"}"), None);
     }
 
     #[test]

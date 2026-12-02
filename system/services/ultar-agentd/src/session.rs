@@ -102,6 +102,16 @@ fn checked(words: String, limits: &Limits) -> Text {
     says("agent.says").with(TextArg::Verbatim(words))
 }
 
+/// What a finished tool call tells the person without further words of a model.
+fn result_text(call: &Call, outcome: StepOutcome, told: String) -> Text {
+    let reads = tools::find(&call.tool).is_some_and(|t| t.risk == tools::Risk::Reads);
+    if reads && outcome == StepOutcome::Done {
+        says("agent.says").with(TextArg::Verbatim(told))
+    } else {
+        says(outcome_key(outcome))
+    }
+}
+
 /// Lets a model work on the request; `None` when the model did not keep to the form
 /// (the caller falls back to the smallest help).
 fn with_model(
@@ -113,6 +123,7 @@ fn with_model(
     let system = model::system_prompt(limits);
     let mut prompt = format!("The person asks: {request}");
     let mut steps = Vec::new();
+    let mut last: Option<(Call, tools::Outcome)> = None;
     for _ in 0..MAX_STEPS {
         if toolbox.stopped() {
             return Some((says("agent.stopped"), steps));
@@ -124,8 +135,18 @@ fn with_model(
             // stopped while the model thought: what it wanted next is not done
             Move::Use(_) if toolbox.stopped() => return Some((says("agent.stopped"), steps)),
             Move::Use(call) => {
+                // A small model asks for the same thing again instead of answering: the
+                // result it already got is the answer, the tool is not used twice.
+                if let Some((_, (outcome, told))) = last.take_if(|(before, _)| *before == call) {
+                    return Some((result_text(&call, outcome, told), steps));
+                }
                 let (outcome, told) = run(&call, toolbox, limits, &mut steps);
-                prompt.push_str(&format!("\n{} -> {:?}: {}", call.tool, outcome, told));
+                prompt.push_str(&format!(
+                    "\n{} -> {:?}: {}\nNow tell the person the result with {{\"say\":\"text\"}}; \
+                     use another tool only if the request needs more.",
+                    call.tool, outcome, told
+                ));
+                last = Some((call, (outcome, told)));
             }
         }
     }
@@ -377,9 +398,22 @@ mod tests {
     #[test]
     fn a_model_that_never_stops_is_stopped() {
         let notes = Notes::default();
-        let model = script(&["{\"tool\":\"devices\"}"; 20]);
+        let model = script(&["{\"tool\":\"devices\"}", "{\"tool\":\"battery\"}"].repeat(10));
         let a = answer("loop", Brain::Local, &model, &notes, &open());
         assert_eq!(a.steps.len(), MAX_STEPS);
         assert_eq!(a.text.key, "agent.too_many_steps");
+    }
+
+    #[test]
+    fn a_model_that_asks_for_the_same_again_gets_the_result_as_the_answer() {
+        let notes = Notes::default();
+        let model = script(&["{\"tool\":\"wifi\",\"args\":{\"on\":\"true\"}}"; 6]);
+        let a = answer("wifi on", Brain::Local, &model, &notes, &open());
+        assert_eq!((a.steps.len(), a.text.key.as_str()), (1, "agent.done"));
+        assert_eq!(notes.0.borrow().len(), 1);
+        // a tool that reads: what it read is the answer
+        let model = script(&["{\"tool\":\"devices\"}"; 6]);
+        let b = answer("devices", Brain::Local, &model, &Notes::default(), &open());
+        assert_eq!((b.steps.len(), b.text.key.as_str()), (1, "agent.says"));
     }
 }

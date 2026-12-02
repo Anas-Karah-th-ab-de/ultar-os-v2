@@ -63,38 +63,85 @@ fn zero_page() -> Option<u64> {
     Some(p)
 }
 
-/// Baut die gemeinsame zweite Übersetzungsebene: `[0, ram_top)` mit 2-MiB-Seiten, Lesen+Schreiben.
-/// `levels` = Tiefe der Tabelle (3 bei 39-Bit, 4 bei 48-Bit). Gibt die Wurzel (phys) zurück.
-fn build_slpt(ram_top: u64, levels: u32) -> Option<u64> {
-    let root = zero_page()?;
+const MIB2: u64 = 2 << 20;
+
+/// Maps the 2-MiB page that holds `gpa` 1:1 (read and write) into the table at `root`.
+fn map_2m(root: u64, levels: u32, gpa: u64) -> Option<()> {
     // Index einer Adresse auf Ebene `lvl` (1 = unterste 4-KiB-Ebene). 2-MiB-Seiten sitzen auf Ebene 2.
-    let idx = |gpa: u64, lvl: u32| ((gpa >> (12 + 9 * (lvl - 1))) & 0x1ff) as u64;
-    let top = (ram_top + (2 << 20) - 1) & !((2 << 20) - 1);
-    let mut gpa = 0u64;
-    while gpa < top {
-        // Von der Wurzel (Ebene = levels) bis Ebene 3 hinabsteigen, Tabellen bei Bedarf anlegen.
-        let mut tbl = root;
-        let mut lvl = levels;
-        while lvl > 2 {
-            let e = tbl + idx(gpa, lvl) * 8;
-            // SAFETY: the table pages come from `zero_page` (fresh, identity-mapped kernel pages); the index stays inside the 4 KiB page.
-            let mut ent = unsafe { core::ptr::read_volatile(e as *const u64) };
-            if ent & 1 == 0 {
-                let next = zero_page()?;
-                ent = next | 0b11; // Lesen+Schreiben, zeigt auf nächste Tabelle
-                // SAFETY: the table pages come from `zero_page` (fresh, identity-mapped kernel pages); the index stays inside the 4 KiB page.
-                unsafe { core::ptr::write_volatile(e as *mut u64, ent) };
-            }
-            tbl = ent & 0x000f_ffff_ffff_f000;
-            lvl -= 1;
-        }
-        // Ebene 2: 2-MiB-Großseite (PS = Bit 7), Lesen+Schreiben, 1:1
-        let e = tbl + idx(gpa, 2) * 8;
+    let idx = |gpa: u64, lvl: u32| (gpa >> (12 + 9 * (lvl - 1))) & 0x1ff;
+    // Von der Wurzel (Ebene = levels) bis Ebene 3 hinabsteigen, Tabellen bei Bedarf anlegen.
+    let mut tbl = root;
+    let mut lvl = levels;
+    while lvl > 2 {
+        let e = tbl + idx(gpa, lvl) * 8;
         // SAFETY: the table pages come from `zero_page` (fresh, identity-mapped kernel pages); the index stays inside the 4 KiB page.
-        unsafe { core::ptr::write_volatile(e as *mut u64, (gpa & !((2 << 20) - 1)) | (1 << 7) | 0b11) };
-        gpa += 2 << 20;
+        let mut ent = unsafe { core::ptr::read_volatile(e as *const u64) };
+        if ent & 1 == 0 {
+            let next = zero_page()?;
+            ent = next | 0b11; // Lesen+Schreiben, zeigt auf nächste Tabelle
+            // SAFETY: the table pages come from `zero_page` (fresh, identity-mapped kernel pages); the index stays inside the 4 KiB page.
+            unsafe { core::ptr::write_volatile(e as *mut u64, ent) };
+        }
+        tbl = ent & 0x000f_ffff_ffff_f000;
+        lvl -= 1;
+    }
+    // Ebene 2: 2-MiB-Großseite (PS = Bit 7), Lesen+Schreiben, 1:1
+    let e = tbl + idx(gpa, 2) * 8;
+    // SAFETY: the table pages come from `zero_page` (fresh, identity-mapped kernel pages); the index stays inside the 4 KiB page.
+    unsafe { core::ptr::write_volatile(e as *mut u64, (gpa & !(MIB2 - 1)) | (1 << 7) | 0b11) };
+    Some(())
+}
+
+/// Baut die gemeinsame zweite Übersetzungsebene: `[0, ram_top)` mit 2-MiB-Seiten, Lesen+Schreiben,
+/// and the reserved regions the firmware names for its devices (`reserved`, see [`reserved_regions`]).
+/// `levels` = Tiefe der Tabelle (3 bei 39-Bit, 4 bei 48-Bit). Gibt die Wurzel (phys) zurück.
+fn build_slpt(ram_top: u64, levels: u32, reserved: &[(u64, u64)]) -> Option<u64> {
+    let root = zero_page()?;
+    let limit = 1u64 << (12 + 9 * levels);
+    let ram = (0, ram_top.saturating_sub(1));
+    for &(first, last) in core::iter::once(&ram).chain(reserved) {
+        let mut gpa = first & !(MIB2 - 1);
+        while gpa <= last && gpa < limit {
+            map_2m(root, levels, gpa)?;
+            gpa += MIB2;
+        }
     }
     Some(root)
+}
+
+/// The reserved memory regions of the DMAR table (RMRR, VT-d specification 8.4): memory outside
+/// the usable RAM that a device of the main board keeps using by DMA – the graphics chip its
+/// stolen memory, USB controllers the firmware's keyboard emulation. The specification requires
+/// them to stay reachable 1:1; without them the graphics chip's firmware loader read nothing
+/// (Beelink: "production key check failed"). Returned as (first, last) byte addresses.
+fn reserved_regions(t: u64) -> ([(u64, u64); 8], usize) {
+    // SAFETY: `t` is the DMAR table the firmware handed over; read only inside its own length.
+    let len = unsafe { core::ptr::read_unaligned((t + 4) as *const u32) } as u64;
+    let mut out = [(0u64, 0u64); 8];
+    let mut n = 0usize;
+    let mut off = 48u64;
+    while off + 4 <= len && n < out.len() {
+        // SAFETY: reads inside the firmware DMAR table, bounded by its own length field.
+        let typ = unsafe { core::ptr::read_unaligned((t + off) as *const u16) };
+        // SAFETY: as above.
+        let slen = unsafe { core::ptr::read_unaligned((t + off + 2) as *const u16) } as u64;
+        if slen == 0 {
+            break;
+        }
+        if typ == 1 && slen >= 24 && off + 24 <= len {
+            // RMRR: reserved u16, segment u16, base u64 (off+8), limit u64 (off+16, inclusive)
+            // SAFETY: as above; the structure is at least 24 bytes long.
+            let first = unsafe { core::ptr::read_unaligned((t + off + 8) as *const u64) };
+            // SAFETY: as above.
+            let last = unsafe { core::ptr::read_unaligned((t + off + 16) as *const u64) };
+            if last > first {
+                out[n] = (first, last);
+                n += 1;
+            }
+        }
+        off += slen;
+    }
+    (out, n)
 }
 
 /// Baut Wurzel- und Kontexttabelle: **jede** Bus/Gerät/Funktion zeigt auf die gemeinsame zweite
@@ -271,7 +318,11 @@ pub fn init(rsdp: u64, ram_top: u64) {
         crate::kprintln!("[iommu] no supported address width (SAGAW {sagaw:#x}) - no VT-d");
         return;
     };
-    let Some(slpt) = build_slpt(ram_top, levels) else {
+    let (reserved, reserved_n) = reserved_regions(t);
+    for (first, last) in &reserved[..reserved_n] {
+        crate::kprintln!("[iommu] reserved region {first:#x}..={last:#x} stays reachable (RMRR)");
+    }
+    let Some(slpt) = build_slpt(ram_top, levels, &reserved[..reserved_n]) else {
         crate::kprintln!("[iommu] no memory for page tables - no VT-d");
         return;
     };
