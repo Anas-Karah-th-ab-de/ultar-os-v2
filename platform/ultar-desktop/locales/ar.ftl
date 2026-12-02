@@ -234,6 +234,7 @@ dialog.permission.location = الموقع
 dialog.permission.microphone = الميكروفون
 dialog.permission.network = الشبكة
 dialog.permission.notifications = الإشعارات
+dialog.permission.phone = الهاتف
 dialog.permission.screen_share = مشاركة الشاشة
 dialog.permission.text = يطلب التطبيق هذا الإذن. يمكنك تغيير القرار لاحقاً في الإعدادات.
 dialog.permission.title = السماح لـ «{app}» باستخدام {what}؟

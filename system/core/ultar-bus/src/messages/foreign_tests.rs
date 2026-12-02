@@ -188,9 +188,10 @@ fn android_permissions_are_asked_for_or_never_granted_but_not_both() {
     for w in ANDROID_AVAILABLE {
         assert!(ANDROID_WORDS.contains(&w) && android_available(w));
     }
-    // telephony and text messages stay out of reach of apps from other systems
+    // the call log and text messages stay out of reach of apps from other systems
     assert_eq!(android_word("android.permission.READ_SMS"), None);
-    assert_eq!(android_word("android.permission.CALL_PHONE"), None);
+    assert_eq!(android_word("android.permission.READ_CALL_LOG"), None);
+    assert_eq!(android_word("android.permission.CALL_PHONE"), Some("phone"));
     assert!(!android_available("camera"));
 }
 

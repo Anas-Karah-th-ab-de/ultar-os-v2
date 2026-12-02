@@ -213,7 +213,7 @@ pub struct Inspected {
     #[serde(default)]
     pub refusal: Option<Refusal>,
     /// What the app asks for that apps from other systems never get here (Android
-    /// permission words: `phone`, `sms`, `sensors`).
+    /// permission words: `call_log`, `sms`, `sensors`).
     #[serde(default)]
     pub not_granted: Vec<String>,
     /// What the app may ask the person for while it runs ([`ANDROID_WORDS`]); nothing of

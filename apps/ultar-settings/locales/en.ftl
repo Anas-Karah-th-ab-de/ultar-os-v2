@@ -593,6 +593,7 @@ app.settings.foreign.android.word.microphone = Microphone
 app.settings.foreign.android.word.location = Location
 app.settings.foreign.android.word.contacts = Contacts
 app.settings.foreign.android.word.notifications = Notifications
+app.settings.foreign.android.word.phone = Phone
 app.settings.foreign.android.unavailable = Not available for Android apps in this version
 app.settings.foreign.internet = Internet
 app.settings.foreign.internet.sub = Never this device itself, its other apps or its services

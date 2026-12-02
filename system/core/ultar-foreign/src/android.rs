@@ -155,6 +155,7 @@ pub fn dialog_permission(word: &str) -> Option<Permission> {
         "microphone" => Some(Permission::Microphone),
         "location" => Some(Permission::Location),
         "notifications" => Some(Permission::Notifications),
+        "phone" => Some(Permission::Phone),
         _ => None,
     }
 }

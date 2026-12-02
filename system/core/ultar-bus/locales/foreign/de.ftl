@@ -43,6 +43,7 @@ foreign.android.microphone = Mikrofon
 foreign.android.location = Standort
 foreign.android.contacts = Kontakte
 foreign.android.phone = Telefon
+foreign.android.call_log = Anrufliste
 foreign.android.sms = SMS
 foreign.android.sensors = Körpersensoren
 foreign.android.notifications = Benachrichtigungen

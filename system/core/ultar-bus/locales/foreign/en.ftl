@@ -43,6 +43,7 @@ foreign.android.microphone = Microphone
 foreign.android.location = Location
 foreign.android.contacts = Contacts
 foreign.android.phone = Phone
+foreign.android.call_log = Call log
 foreign.android.sms = Text messages
 foreign.android.sensors = Body sensors
 foreign.android.notifications = Notifications

@@ -117,7 +117,7 @@ fn allowed(env: &Env) {
         lines,
         [
             "before false",
-            "result 7 0 -1 -1",
+            "result 7 0 -1 -1 0",
             "after true",
             "enabled true",
             "end ok"
@@ -126,10 +126,14 @@ fn allowed(env: &Env) {
     );
     assert_eq!(
         *ASKED.lock().unwrap(),
-        vec![(ID.to_owned(), Permission::Notifications)]
+        vec![
+            (ID.to_owned(), Permission::Notifications),
+            (ID.to_owned(), Permission::Phone)
+        ]
     );
     assert_eq!(state(env, "notifications"), AndroidState::Granted);
     assert_eq!(state(env, "camera"), AndroidState::NotAsked);
+    assert_eq!(state(env, "phone"), AndroidState::Granted);
     assert!(common::wait_until_ok(|| !POSTED.lock().unwrap().is_empty()));
     let post = POSTED.lock().unwrap()[0].clone();
     assert_eq!(post.app_id, ID);
@@ -153,10 +157,10 @@ fn taken_back(env: &Env) {
     assert_eq!(taken.outcome, Outcome::Done);
     POSTED.lock().unwrap().clear();
     let wrote = run(env);
-    assert!(wrote.starts_with("before false\nresult 7 -1 -1 -1\nafter false\nenabled false\n"));
+    assert!(wrote.starts_with("before false\nresult 7 -1 -1 -1 0\nafter false\nenabled false\n"));
     assert_eq!(
         ASKED.lock().unwrap().len(),
-        1,
+        2,
         "a refusal is not asked again"
     );
     assert!(
@@ -173,7 +177,11 @@ pub(super) fn permissions(env: &Env) {
     }
     notifications(&env.world, Arc::clone(&env.run.stop));
     let seen = env.inspect("ask.apk");
-    assert_eq!(seen.asks, vec!["camera", "notifications"], "{seen:?}");
+    assert_eq!(
+        seen.asks,
+        vec!["camera", "notifications", "phone"],
+        "{seen:?}"
+    );
     assert_eq!(seen.not_granted, vec!["sms"]);
     env.run.authorize.store(true, Ordering::SeqCst);
     let done = env.end(env.install("ask.apk"));

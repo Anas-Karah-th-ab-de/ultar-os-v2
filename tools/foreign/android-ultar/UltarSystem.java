@@ -39,6 +39,9 @@ public final class UltarSystem {
 		"android.permission.WRITE_CONTACTS",
 		"android.permission.GET_ACCOUNTS",
 		"android.permission.POST_NOTIFICATIONS",
+		"android.permission.READ_PHONE_STATE",
+		"android.permission.READ_PHONE_NUMBERS",
+		"android.permission.CALL_PHONE",
 	};
 
 	private static final ReentrantLock line = new ReentrantLock();

@@ -593,6 +593,7 @@ app.settings.foreign.android.word.microphone = الميكروفون
 app.settings.foreign.android.word.location = الموقع
 app.settings.foreign.android.word.contacts = جهات الاتصال
 app.settings.foreign.android.word.notifications = الإشعارات
+app.settings.foreign.android.word.phone = الهاتف
 app.settings.foreign.android.unavailable = غير متاح لتطبيقات أندرويد في هذا الإصدار
 app.settings.foreign.internet = الإنترنت
 app.settings.foreign.internet.sub = أبداً ليس هذا الجهاز نفسه ولا تطبيقاته الأخرى ولا خدماته

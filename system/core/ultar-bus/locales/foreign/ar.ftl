@@ -43,6 +43,7 @@ foreign.android.microphone = الميكروفون
 foreign.android.location = الموقع
 foreign.android.contacts = جهات الاتصال
 foreign.android.phone = الهاتف
+foreign.android.call_log = سجل المكالمات
 foreign.android.sms = الرسائل القصيرة
 foreign.android.sensors = حساسات الجسم
 foreign.android.notifications = الإشعارات

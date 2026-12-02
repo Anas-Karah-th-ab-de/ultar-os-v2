@@ -15,7 +15,7 @@ import java.nio.charset.StandardCharsets;
 
 public class Main extends Activity {
 	private static final String NOTES = "android.permission.POST_NOTIFICATIONS";
-	private static final String[] ASKED = {NOTES, "android.permission.CAMERA", "android.permission.READ_SMS"};
+	private static final String[] ASKED = {NOTES, "android.permission.CAMERA", "android.permission.READ_SMS", "android.permission.READ_PHONE_STATE"};
 
 	private void write(String line) {
 		try {

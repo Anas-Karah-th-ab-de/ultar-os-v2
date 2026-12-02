@@ -234,6 +234,7 @@ dialog.permission.location = den Standort
 dialog.permission.microphone = das Mikrofon
 dialog.permission.network = das Netz
 dialog.permission.notifications = Benachrichtigungen
+dialog.permission.phone = Telefon
 dialog.permission.screen_share = Bildschirm teilen
 dialog.permission.text = Die App bittet um diese Berechtigung. Sie lässt sich später in den Einstellungen ändern.
 dialog.permission.title = „{app}“ {what} verwenden lassen?

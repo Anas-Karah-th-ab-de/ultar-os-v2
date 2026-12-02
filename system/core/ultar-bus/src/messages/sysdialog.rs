@@ -44,11 +44,13 @@ pub enum Permission {
     Background,
     /// Showing notifications.
     Notifications,
+    /// The phone: its state and number, starting calls (apps from other systems).
+    Phone,
 }
 
 impl Permission {
     /// Every permission.
-    pub const ALL: [Permission; 8] = [
+    pub const ALL: [Permission; 9] = [
         Permission::Camera,
         Permission::Microphone,
         Permission::Location,
@@ -57,6 +59,7 @@ impl Permission {
         Permission::Network,
         Permission::Background,
         Permission::Notifications,
+        Permission::Phone,
     ];
 
     /// Stable lower-case word (i18n keys, settings keys).
@@ -70,6 +73,7 @@ impl Permission {
             Permission::Network => "network",
             Permission::Background => "background",
             Permission::Notifications => "notifications",
+            Permission::Phone => "phone",
         }
     }
 }

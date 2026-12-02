@@ -132,6 +132,7 @@ mobile.dialog.permission.files = الملفات خارج مجلده
 mobile.dialog.permission.network = الشبكة
 mobile.dialog.permission.background = العمل في الخلفية
 mobile.dialog.permission.notifications = الإشعارات
+mobile.dialog.permission.phone = الهاتف
 mobile.dialog.auth.title = مطلوب إذن المسؤول
 mobile.dialog.auth.text = «{app}» يريد: {action}
 mobile.dialog.auth.password = كلمة مرور {user}

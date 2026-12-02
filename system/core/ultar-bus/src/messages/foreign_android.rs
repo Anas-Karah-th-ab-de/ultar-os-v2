@@ -9,12 +9,9 @@ use serde::{Deserialize, Serialize};
 
 /// Android permissions that apps from other systems never get here, and the word the
 /// surfaces show for each (`foreign.android.<word>`).
-pub const ANDROID_NOT_GRANTED: [(&str, &str); 10] = [
-    ("android.permission.READ_PHONE_STATE", "phone"),
-    ("android.permission.READ_PHONE_NUMBERS", "phone"),
-    ("android.permission.CALL_PHONE", "phone"),
-    ("android.permission.READ_CALL_LOG", "phone"),
-    ("android.permission.WRITE_CALL_LOG", "phone"),
+pub const ANDROID_NOT_GRANTED: [(&str, &str); 7] = [
+    ("android.permission.READ_CALL_LOG", "call_log"),
+    ("android.permission.WRITE_CALL_LOG", "call_log"),
     ("android.permission.READ_SMS", "sms"),
     ("android.permission.SEND_SMS", "sms"),
     ("android.permission.RECEIVE_SMS", "sms"),
@@ -25,7 +22,7 @@ pub const ANDROID_NOT_GRANTED: [(&str, &str); 10] = [
 /// Android permissions an app may ask the person for while it runs, and the word of each
 /// (`foreign.android.<word>`). The person answers in the system dialog and may change the
 /// answer in the settings; nothing of this list is ever granted at installation.
-pub const ANDROID_ON_REQUEST: [(&str, &str); 9] = [
+pub const ANDROID_ON_REQUEST: [(&str, &str); 12] = [
     ("android.permission.CAMERA", "camera"),
     ("android.permission.RECORD_AUDIO", "microphone"),
     ("android.permission.ACCESS_FINE_LOCATION", "location"),
@@ -35,22 +32,27 @@ pub const ANDROID_ON_REQUEST: [(&str, &str); 9] = [
     ("android.permission.WRITE_CONTACTS", "contacts"),
     ("android.permission.GET_ACCOUNTS", "contacts"),
     ("android.permission.POST_NOTIFICATIONS", "notifications"),
+    ("android.permission.READ_PHONE_STATE", "phone"),
+    ("android.permission.READ_PHONE_NUMBERS", "phone"),
+    ("android.permission.CALL_PHONE", "phone"),
 ];
 
 /// The words of [`ANDROID_ON_REQUEST`], in the order the surfaces list them.
-pub const ANDROID_WORDS: [&str; 5] = [
+pub const ANDROID_WORDS: [&str; 6] = [
     "camera",
     "microphone",
     "location",
     "contacts",
     "notifications",
+    "phone",
 ];
 
 /// The words whose device or service an Android app can reach on this version of the
 /// system. A permission of another word is recorded when the person decides, but an app
 /// that asks is told "not available" and nothing is asked: no answer is ever given for
-/// show.
-pub const ANDROID_AVAILABLE: [&str; 1] = ["notifications"];
+/// show. `phone` is what the Android runtime knows of the device's telephony – on a device
+/// without a SIM that is "no SIM, no number", exactly as on a tablet.
+pub const ANDROID_AVAILABLE: [&str; 2] = ["notifications", "phone"];
 
 /// The word of an Android permission the person may be asked for.
 pub fn android_word(permission: &str) -> Option<&'static str> {
