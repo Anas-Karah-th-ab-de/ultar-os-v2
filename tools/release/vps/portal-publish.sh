@@ -6,7 +6,8 @@
 # After an approval it writes a request  <queue>/<id>.json  next to the upload  <builds>/<id>/upload.zip.
 # This script (root, started by ultar-portal-publish.path whenever a request appears) treats everything the
 # portal wrote as untrusted:
-#   * the request only names an id, a kind and the SHA-256 of the ZIP the administrator approved;
+#   * the request names an id, a kind and the SHA-256 of the ZIP the administrator approved – and may carry
+#     the uploader's words in three languages (`news`), which only ever become text in the catalogue;
 #   * the ZIP must have exactly that SHA-256; it is unpacked here, into root's own work directory, with the same
 #     rules the portal checked (flat names, regular files only, bounded) – the portal's unpacked copy is not used;
 #   * SHA256SUMS inside must match; nothing from the ZIP is ever executed (system updates are signed with the
@@ -81,6 +82,30 @@ PY
   find "$res" -type d -exec chmod 0750 {} +; find "$res" -type f -exec chmod 0640 {} +
 }
 
+# What the uploader wrote, in three languages (the portal translates it), becomes the catalogue's
+# [news]: the Store shows it with the updates. Only when Arabic and English are there (the catalogue's
+# required languages) and the build brought none itself; text only, bounded, written as TOML strings.
+add_news() {
+  python3 - "$1" "$2" <<'PY'
+import json, sys
+req, cat = sys.argv[1], sys.argv[2]
+news = json.load(open(req)).get("news")
+news = news if isinstance(news, dict) else {}
+def clean(v):
+    if not isinstance(v, str):
+        return ""
+    return "".join(c for c in v if c == "\n" or (c >= " " and c != "\x7f")).strip()[:2000]
+ar, en, de = (clean(news.get(k)) for k in ("ar", "en", "de"))
+body = open(cat, encoding="utf-8").read()
+if not (ar and en) or "\n[news]" in "\n" + body:
+    sys.exit(0)
+q = lambda v: json.dumps(v, ensure_ascii=False)
+lines = ["", "[news]", "ar = " + q(ar), "en = " + q(en)] + (["de = " + q(de)] if de else [])
+open(cat, "a", encoding="utf-8").write("\n".join(lines) + "\n")
+print("PORTAL-PUBLISH: what is new: added to the catalogue (ar, en%s)" % (", de" if de else ""))
+PY
+}
+
 publish_apps() {
   local work=$1 res=$2 before after
   before=$(readlink -f "$STORE_LIVE" 2>/dev/null || true)
@@ -117,7 +142,7 @@ process() {
   rm -rf "$res" "$work"; mkdir -p "$res/signatures" "$work"
   {
     echo "PORTAL-PUBLISH: $id $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    if [ "$(stat -c %s "$req")" -gt 4096 ]; then echo "PORTAL-PUBLISH: request too large"
+    if [ "$(stat -c %s "$req")" -gt 65536 ]; then echo "PORTAL-PUBLISH: request too large"
     else
       kind=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("kind",""))' "$req" 2>/dev/null)
       want=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sha256",""))' "$req" 2>/dev/null)
@@ -130,7 +155,7 @@ process() {
       else
         chmod 0644 "$work"/*
         echo "PORTAL-PUBLISH: $kind, approved file $want"
-        if [ "$kind" = apps ]; then publish_apps "$work" "$res" && ok=true
+        if [ "$kind" = apps ]; then add_news "$req" "$work/ultar-catalog.in.toml" && publish_apps "$work" "$res" && ok=true
         else publish_update "$work" "$res" && ok=true; fi
       fi
     fi

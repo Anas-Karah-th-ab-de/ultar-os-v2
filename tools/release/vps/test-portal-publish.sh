@@ -19,7 +19,7 @@ while IFS=$'\t' read -r id ver role stem; do
   S=$(mktemp -d); echo "key\nsig-of-$stem" >"$S/ultar-sig.ed25519"; cp "$IN/$stem.manifest.toml" "$S/ultar-manifest.toml"
   tar -C "$S" -cf "$NEW/$stem.uap" ultar-manifest.toml ultar-sig.ed25519; rm -rf "$S"
 done <"$IN/apps.tsv"
-echo catalogue >"$NEW/ultar-catalog.toml"; echo sig >"$NEW/ultar-catalog.toml.sig"
+cp "$IN/ultar-catalog.in.toml" "$NEW/ultar-catalog.toml"; echo sig >"$NEW/ultar-catalog.toml.sig"
 echo store >"$NEW/keys/km-code-craft.ed25519"; echo system >"$NEW/keys/system-km-code-craft.ed25519"
 ln -sfn "$NEW" "$ULTAR_STORE_LIVE"; echo "PUBLISH-STORE: OK (stand-in)"
 STUB
@@ -44,9 +44,16 @@ ok_of() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ok"])
 log_of() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["log"])' "$T/results/$1/result.json"; }
 A=00000000-0000-7000-8000-00000000000a; B=00000000-0000-7000-8000-00000000000b; C=00000000-0000-7000-8000-00000000000c
 U=00000000-0000-7000-8000-00000000000d; X=00000000-0000-7000-8000-00000000000e
-APPS=("apps.tsv=$(printf 'files\t1.0.0\tsystem\tfiles-1.0.0\n')" "files-1.0.0.manifest.toml=id = \"files\"" "files-1.0.0.payload.tar.gz=x" "ultar-catalog.in.toml=c")
+APPS=("apps.tsv=$(printf 'files\t1.0.0\tsystem\tfiles-1.0.0\n')" "files-1.0.0.manifest.toml=id = \"files\"" "files-1.0.0.payload.tar.gz=x" "ultar-catalog.in.toml=format_version = 1")
 # 1 approved package set: published, signatures there, request gone
 request $A apps "$(build $A "${APPS[@]}")"
+# … with the uploader's words in three languages (quotes, a line break and a control character inside)
+python3 - "$T/queue/$A.json" <<'PY'
+import json, sys
+r = json.load(open(sys.argv[1]))
+r["news"] = {"ar": "جديد", "en": 'New: "quoted"\nsecond line\x07', "de": "Neu"}
+json.dump(r, open(sys.argv[1], "w"))
+PY
 # 2 the ZIP was exchanged after the approval
 build $B "${APPS[@]}" >/dev/null; request $B apps "$(printf 'f%.0s' {1..64})"
 # 3 a file that does not match SHA256SUMS (ZIP made by hand)
@@ -71,6 +78,11 @@ bash "$D/portal-publish.sh"
 for f in ultar-catalog.toml.sig store-key.ed25519 system-key.ed25519 packages.sha256 files-1.0.0.uap.sig; do
   [ -s "$T/results/$A/signatures/$f" ] || fail "signature $f missing"
 done
+python3 - "$T/results/$A/signatures/ultar-catalog.toml" <<'PY' || fail "what is new did not reach the catalogue"
+import sys, tomllib
+news = tomllib.load(open(sys.argv[1], "rb"))["news"]
+assert news == {"ar": "جديد", "en": 'New: "quoted"\nsecond line', "de": "Neu"}, news
+PY
 [ "$(ok_of $B)" = False ] && log_of $B | grep -q "not the approved file" || fail "exchanged ZIP: $(log_of $B)"
 [ "$(ok_of $C)" = False ] && log_of $C | grep -q "checksums" || fail "checksum: $(log_of $C)"
 [ "$(ok_of $U)" = False ] && log_of $U | grep -q "no installed signing program" || fail "update without program: $(log_of $U)"

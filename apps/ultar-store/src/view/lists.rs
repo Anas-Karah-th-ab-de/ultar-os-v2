@@ -169,6 +169,14 @@ pub(crate) fn updates_page(
         )?;
         return Ok(());
     }
+    // what is new, in the words of whoever published this edition (the catalogue's `[news]`)
+    if let Some(news) = store.catalog.data.as_ref().and_then(|c| c.news.as_ref()) {
+        ui.add(
+            body,
+            Text::new(Label::key("store.updates.news")).spec(TextSpec::title(TypeSize::S14)),
+        )?;
+        muted(ui, body, loc_label(news, ui), TypeSize::S14)?;
+    }
     // what people fear about updates, answered where they decide
     ui.add(
         body,

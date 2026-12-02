@@ -79,6 +79,7 @@ store.updates.system-desc = The system switches between two slots; restarting ha
 store.updates.none = Everything is up to date.
 store.updates.available = {count} updates available
 store.updates.keep-data = Updates keep what you saved in the apps.
+store.updates.news = What is new
 store.updates.update-all = Update all
 store.updates.version = From {from} to {to}
 store.updates.history = History

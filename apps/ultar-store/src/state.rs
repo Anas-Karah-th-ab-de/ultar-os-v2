@@ -330,6 +330,7 @@ mod tests {
         Catalog {
             format_version: crate::catalog::FORMAT_VERSION,
             generated: None,
+            news: None,
             apps: vec![CatalogApp {
                 id: id.into(),
                 name: loc("Media"),

@@ -79,6 +79,7 @@ store.updates.system-desc = Das System wechselt zwischen zwei Slots; der Neustar
 store.updates.none = Alles ist aktuell.
 store.updates.available = {count} Aktualisierungen verfügbar
 store.updates.keep-data = Bei Aktualisierungen bleibt erhalten, was du in den Apps gespeichert hast.
+store.updates.news = Was ist neu
 store.updates.update-all = Alle aktualisieren
 store.updates.version = Von {from} auf {to}
 store.updates.history = Verlauf

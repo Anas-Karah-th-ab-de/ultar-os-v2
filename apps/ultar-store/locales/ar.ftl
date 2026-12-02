@@ -88,6 +88,7 @@ store.updates.system-desc = يتم النظام بالتبديل بين الحز
 store.updates.none = كل شيء محدَّث.
 store.updates.available = {count} تحديثات متوفّرة
 store.updates.keep-data = التحديثات تُبقي ما حفظته في التطبيقات.
+store.updates.news = ما الجديد
 store.updates.update-all = تحديث الكل
 store.updates.version = من {from} إلى {to}
 store.updates.history = السجلّ

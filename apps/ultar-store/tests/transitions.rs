@@ -45,6 +45,7 @@ fn store_with(ids: &[(&str, &str, &[&str], Option<&str>)]) -> Store {
     s.catalog.data = Some(Catalog {
         format_version: ultar_store::catalog::FORMAT_VERSION,
         generated: None,
+        news: None,
         apps: ids
             .iter()
             .map(|(id, v, r, p)| entry(id, v, r, *p))
@@ -231,6 +232,7 @@ fn catalogue_ready_then_installed_refresh() {
         catalog: Catalog {
             format_version: ultar_store::catalog::FORMAT_VERSION,
             generated: None,
+            news: None,
             apps: Vec::new(),
         },
         verified: true,

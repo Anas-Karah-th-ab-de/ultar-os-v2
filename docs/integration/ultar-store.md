@@ -231,3 +231,9 @@ Logic: `src/watch.rs` (pure, tests `tests/watch.rs`), bus side: `src/service.rs`
 Open: a background service of *another* app keeps running its old version after an update
 until it ends by itself; the phone shell shows the notification but has no button for it
 yet (the Store's Updates tab is one tap away).
+
+## What is new
+
+A catalogue may carry `[news]` (`ar`, `en`, optional `de`; `ultar_catalog::Catalog::news`): the words of
+whoever published this edition. The Updates page shows it above the list in the person's language. It
+comes from the build's description in the portal (`docs/integration/portal-publish.md`).

@@ -175,6 +175,10 @@ pub struct Catalog {
     /// Publication date as text (`YYYY-MM-DD`, data).
     #[serde(default)]
     pub generated: Option<String>,
+    /// What is new in this edition of the catalogue (`[news]`, optional): the words of whoever
+    /// published it, in the three languages. Shown with the updates; older Stores ignore it.
+    #[serde(default)]
+    pub news: Option<Loc>,
     /// The entries, in catalogue order.
     #[serde(default, rename = "app")]
     pub apps: Vec<CatalogApp>,
@@ -327,5 +331,16 @@ mod tests {
         for bad in ["../x.uap", "/etc/x.uap", "a/b.uap", ".x.uap", "x.tar", ""] {
             assert!(!valid_package_file(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn news_is_optional_and_read_in_three_languages() {
+        let plain = Catalog::parse("format_version = 1\n").unwrap();
+        assert!(plain.news.is_none());
+        let text = "format_version = 1\n[news]\nar = \"جديد\"\nen = \"New\\nline\"\nde = \"Neu\"\n";
+        let news = Catalog::parse(text).unwrap().news.unwrap();
+        assert_eq!(news.text(Lang::Ar), "جديد");
+        assert_eq!(news.text(Lang::En), "New\nline");
+        assert_eq!(news.text(Lang::De), "Neu");
     }
 }

@@ -68,3 +68,21 @@ queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR`
   `BUILD-INFO.txt` – a ZIP made by hand shows “no BUILD-INFO.txt” to the approver.
 * No partial publishing of a single app; a set is always the whole catalogue.
 * No withdrawal of a published build: publish a newer one (`store-rollback.sh` remains for emergencies on the server).
+
+## What is new (`[news]`)
+
+The description of a build is written once, in any of the three languages; the portal translates it
+(DeepL, Claude as replacement) and stores Arabic, English and German. On approval the request carries
+them as `news`. For store packages the agent appends them to the catalogue as
+
+```toml
+[news]
+ar = "…"
+en = "…"
+de = "…"
+```
+
+before `publish-store.sh` signs it – only when Arabic and English are there and the build brought no
+`[news]` itself; control characters are dropped, each text is cut at 2000 characters. The Store shows it
+on the Updates page ("What is new"); Stores before 0.8.1 ignore the table. Without a translation service
+the request carries no `news` and the catalogue stays as built. The request may now be up to 64 KiB.

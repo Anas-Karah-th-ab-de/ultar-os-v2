@@ -219,6 +219,7 @@ mod tests {
         Catalog {
             format_version: crate::catalog::FORMAT_VERSION,
             generated: Some("2026-11-24".into()),
+            news: None,
             apps: vec![CatalogApp {
                 id: "km-office".into(),
                 name: loc("الأدوات المكتبية"),
