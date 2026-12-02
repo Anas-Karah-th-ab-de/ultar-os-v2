@@ -501,10 +501,27 @@ now – the check prints ART's first lines and runs it a second time with a smal
 | the JIT's code heap | with `-Xms4m -Xmx32m` the heap fits, then `Checked call failed for create code heap: Permission denied` | ART's JIT maps one memory object writable and executable; `mprotect` gives a shared page no right its mapping did not have (`paging.rs` `may_protect`, a rule of the kernel's own). Either ART runs without its JIT (`-Xusejit:false`, slower) or the kernel allows it for a process's own memory object – a security decision |
 
 Also seen, without effect so far: calls 27 (`mincore`), 140, 143, 145 (`getpriority`, `sched_getparam`,
-`sched_getscheduler`) and 324 (`membarrier`) are not implemented. A run with `-Xms4m -Xmx32m
--Xusejit:false` is in the check now; **its result is not known** (started on .12, not read).
-**No Android app runs on the Ultar kernel until the first cause is solved** – real apps need more than a
-32 MiB heap.
+`sched_getscheduler`) and 324 (`membarrier`) are not implemented.
+
+**Since 02.12.2026 (evening) ART runs on the Ultar kernel with a capped heap:** `FOREIGN: android-art ok`
+(QEMU/KVM on .12, `hello.dex`, `dalvikvm -Xms4m -Xmx64m`, JIT on). What changed:
+
+* `ultar-apk-run` starts ATL with `-X -Xmx64m` when `uname -r` names the Ultar kernel. ART reserves its
+  heap twice below 2 GiB plus 64 MiB that never move: 128 MiB did not fit (`main_mem_map_2` failed), 64 MiB
+  does. **This is a small heap – large apps will run out of memory** until the kernel's direct map moves to
+  the upper half and the room below 2 GiB is free.
+* Kernel, `sys_mprotect` (owner's decision: speed, with rules): a **read-only** mapping of a memory object
+  the process made **itself** with `memfd_create` may become executable (a JIT's code heap). Never writable
+  and executable at once, never an object that came from another process, never a file, the framebuffer or
+  a GPU buffer, never a copy of a `noexec` file; noted in the kernel log once per process
+  (`[speicher] … eigener Speicher wird ausführbar (JIT)`). **Not confirmed that ART's JIT takes this way:**
+  the line did not appear in the run that passed, and that run also set `HOME` and made `dalvik-cache`
+  (the earlier small-heap run had stopped at `create code heap: Permission denied`). The rule has no test
+  of its own yet and the kernel's `ci.sh` was not run with it.
+* The check's whole run ended before its verdict line (time limit while `package-install` worked on the
+  large Android area); every line up to `package-fields` was `ok`.
+
+Not run on the Ultar kernel: ATL itself (GTK, the Wayland bridge) and any app with a window.
 
 **On the Ultar kernel, 28.11.2026** (QEMU, `tools/kern-test/foreign-e2e.sh` with `AREA=OUT` on `integ/fa-linux` `a885a16d`,
 28.11.2026): every check of the service and its cells passes, including `package-install`; ART does not run
