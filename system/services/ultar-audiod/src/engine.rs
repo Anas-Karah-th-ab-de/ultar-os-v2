@@ -56,7 +56,14 @@ pub struct ListenerSpec {
     pub app: Option<String>,
     /// File mode of the socket.
     pub mode: Option<u32>,
+    /// A launcher profile instead of one user: whoever connects must run as an app of this
+    /// profile (apps from other systems, `app.foreign`); the service keeps the members current.
+    /// `uid` is then not looked at.
+    pub profile: Option<(String, Members)>,
 }
+
+/// The user ids of the installed apps of a launcher profile (empty: nobody is let in).
+pub type Members = Arc<std::sync::Mutex<Vec<u32>>>;
 
 /// A user id that may become known later (`NO_UID` until then: nobody is let in).
 pub type Uid = Arc<AtomicU32>;
@@ -75,6 +82,23 @@ struct Lis {
     rights: Rights,
     uid: Uid,
     app: Option<String>,
+    profile: Option<(String, Members)>,
+}
+
+impl Lis {
+    /// Whether the peer with user id `peer` is this socket's identity.
+    fn admits(&self, peer: u32) -> bool {
+        match &self.profile {
+            Some((_, members)) => members
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .contains(&peer),
+            None => {
+                let want = self.uid.load(Ordering::Relaxed);
+                want != NO_UID && peer == want
+            }
+        }
+    }
 }
 
 /// What the engine tells the service around it.
@@ -182,6 +206,7 @@ impl Engine {
                     rights: s.rights,
                     uid: s.uid,
                     app: s.app,
+                    profile: s.profile,
                 }),
                 Err(_) => failed.push(s.identity),
             }
@@ -224,6 +249,14 @@ impl Engine {
         self.listeners
             .iter()
             .filter_map(|l| Some((l.app.clone()?, l.uid.clone())))
+            .collect()
+    }
+
+    /// The launcher profiles whose members the service has to keep current.
+    pub fn profile_slots(&self) -> Vec<(String, Members)> {
+        self.listeners
+            .iter()
+            .filter_map(|l| l.profile.clone())
             .collect()
     }
 
@@ -402,8 +435,7 @@ impl Engine {
             while let Ok((sock, _)) = l.listener.accept() {
                 // who is on the other end is what the kernel recorded at connect; a
                 // kernel that does not say refuses everybody (fail closed)
-                let want = l.uid.load(Ordering::Relaxed);
-                if want == NO_UID || !peer_credentials(&sock).is_ok_and(|c| c.uid == want) {
+                if !peer_credentials(&sock).is_ok_and(|c| l.admits(c.uid)) {
                     self.stats.wrong_peer += 1;
                     continue;
                 }

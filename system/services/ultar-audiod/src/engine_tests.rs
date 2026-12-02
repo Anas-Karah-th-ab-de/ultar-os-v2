@@ -85,6 +85,7 @@ impl Rig {
                 uid: uid.clone(),
                 app: app.map(str::to_owned),
                 mode: Some(0o666),
+                profile: None,
             })
             .collect();
         Rig {
@@ -500,4 +501,35 @@ fn the_master_gain_turns_everything_down_and_mute_is_silence() {
     assert!(play(&mut r, 0) < 0.0005);
     // more than everything is everything
     assert!((play(&mut r, 5000) - 0.4).abs() < 0.002);
+}
+
+#[test]
+fn a_profile_socket_admits_its_members_and_nobody_else() {
+    let dir = std::env::temp_dir().join(format!("audiod-profile-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let lis = |name: &str, uid: u32, profile: Option<(String, Members)>| Lis {
+        listener: UnixListener::bind(dir.join(name)).unwrap(),
+        identity: "app.foreign".into(),
+        rights: play_rights(),
+        uid: known_uid(uid),
+        app: None,
+        profile,
+    };
+    let members = Members::default();
+    let l = lis("p", my_uid(), Some(("app.foreign".into(), members.clone())));
+    assert!(
+        !l.admits(my_uid()),
+        "nobody before the launcher listed the apps"
+    );
+    members.lock().unwrap().extend([20_007, 20_009]);
+    assert!(l.admits(20_007) && l.admits(20_009));
+    assert!(!l.admits(20_008) && !l.admits(0) && !l.admits(my_uid()));
+    members.lock().unwrap().clear();
+    assert!(!l.admits(20_007), "a removed app is no member");
+    // a socket of one identity is unchanged: its user, and never "no user"
+    let one = lis("o", 829, None);
+    assert!(one.admits(829) && !one.admits(830));
+    assert!(!lis("n", NO_UID, None).admits(NO_UID));
+    let _ = std::fs::remove_dir_all(&dir);
 }

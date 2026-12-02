@@ -8,7 +8,7 @@
 //! * `audio.mic_state`: who records, for the mark in the shell.
 
 use crate::conn::Rights;
-use crate::engine::{known_uid, Engine, Event, ListenerSpec, Uid, NO_UID};
+use crate::engine::{known_uid, Engine, Event, ListenerSpec, Members, Uid, NO_UID};
 use crate::service::AudioService;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::Ordering;
@@ -29,6 +29,8 @@ pub const LEASE: Duration = Duration::from_secs(60);
 /// How often the launcher is asked for the user ids of apps (they change when apps are
 /// installed or removed); until all are known, at every tick.
 pub const APPS_EVERY: Duration = Duration::from_secs(60);
+/// How often the launcher is asked for the apps of a profile (apps from other systems).
+pub const PROFILE_EVERY: Duration = Duration::from_secs(5);
 /// Clips waiting to be played at most.
 const MAX_PENDING: usize = 8;
 /// How often the engine thread looks while it has something to do, and while it has not.
@@ -83,11 +85,20 @@ pub fn listeners(
 ) -> Result<Vec<ListenerSpec>, String> {
     let mut specs = Vec::new();
     for item in list.split(',').filter(|s| !s.is_empty()) {
+        let mut profile = None;
         let (identity, uid, app) = match item.split_once(':') {
             Some((i, "launcher")) => {
                 let id = i.strip_prefix("app.").filter(|a| !a.is_empty());
                 let id = id.ok_or_else(|| format!("app of {item}"))?;
                 (i, known_uid(NO_UID), Some(id.to_owned()))
+            }
+            // every installed app of a launcher profile (apps from other systems)
+            Some((i, "profile")) => {
+                if !i.starts_with("app.") {
+                    return Err(format!("profile of {item}"));
+                }
+                profile = Some((i.to_owned(), Members::default()));
+                (i, known_uid(NO_UID), None)
             }
             Some((i, u)) => (
                 i,
@@ -100,8 +111,15 @@ pub fn listeners(
         if specs.iter().any(|s: &ListenerSpec| s.identity == identity) {
             return Err(format!("identity {identity} twice"));
         }
+        // a profile's socket lies in a directory of its own: the launcher binds that
+        // directory into the cells of the profile, and nothing else of the sound server
+        let path = match &profile {
+            Some(_) => dir.join(identity).join("sound.sock"),
+            None => dir.join(format!("{identity}.sock")),
+        };
         specs.push(ListenerSpec {
-            path: dir.join(format!("{identity}.sock")),
+            path,
+            profile,
             identity: identity.to_owned(),
             rights: rights_of(policy, identity),
             uid,
@@ -133,6 +151,8 @@ pub struct Sound {
     mic: MicState,
     /// Apps whose user id the launcher tells, and when it was asked last.
     apps: Vec<(String, Uid)>,
+    /// Launcher profiles whose members the launcher tells.
+    profiles: Vec<(String, Members)>,
     apps_asked: Option<Instant>,
 }
 
@@ -145,13 +165,30 @@ pub fn fill_slots(slots: &[(String, Uid)], apps: &[AppStatus]) {
     }
 }
 
+/// Puts the user ids of the installed apps of each profile into its members: an app that
+/// was removed is no member any more.
+pub fn fill_members(profiles: &[(String, Members)], apps: &[AppStatus]) {
+    for (profile, members) in profiles {
+        let uids: Vec<u32> = apps
+            .iter()
+            .filter(|a| &a.profile == profile)
+            .map(|a| a.uid)
+            .collect();
+        *members
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = uids;
+    }
+}
+
 impl Sound {
     /// A sound server around `engine` (not running yet).
     pub fn new(engine: Engine) -> Self {
         let (tx, rx) = channel();
         let apps = engine.app_slots();
+        let profiles = engine.profile_slots();
         Self {
             apps,
+            profiles,
             apps_asked: None,
             tx,
             rx: Some(rx),
@@ -166,6 +203,12 @@ impl Sound {
 
     /// Whether the launcher has to be asked for the user ids of apps now.
     pub fn apps_due(&self, now: Instant) -> bool {
+        // apps of a profile come and go: asked often enough that a new app has sound soon
+        if !self.profiles.is_empty() {
+            return self
+                .apps_asked
+                .is_none_or(|at| now.duration_since(at) >= PROFILE_EVERY);
+        }
         if self.apps.is_empty() {
             return false;
         }
@@ -183,6 +226,7 @@ impl Sound {
     pub fn apps_listed(&mut self, now: Instant, apps: &[AppStatus]) {
         self.apps_asked = Some(now);
         fill_slots(&self.apps, apps);
+        fill_members(&self.profiles, apps);
     }
 
     /// Starts the engine thread.
@@ -417,6 +461,46 @@ call = ["audio.play", "audio.ring"]
         assert_eq!(l[0].uid.load(Ordering::Relaxed), 20_007);
         fill_slots(&slots, &[app("files", 20_001)]);
         assert_eq!(l[0].uid.load(Ordering::Relaxed), NO_UID);
+    }
+
+    #[test]
+    fn the_apps_of_a_profile_are_its_members_and_only_while_installed() {
+        use ultar_bus::messages::launcher::AppStatus;
+        let p = Policy::from_toml_str(POLICY).unwrap();
+        let dir = std::path::Path::new("/run/ultar/audio");
+        let l = listeners(dir, "app.foreign:profile,system.calld:829", &p).unwrap();
+        assert_eq!(l[0].path, dir.join("app.foreign/sound.sock"));
+        assert_eq!(l[0].uid.load(Ordering::Relaxed), NO_UID);
+        let (profile, members) = l[0].profile.clone().unwrap();
+        assert_eq!(profile, "app.foreign");
+        assert!(
+            members.lock().unwrap().is_empty(),
+            "nobody before the launcher answered"
+        );
+        assert!(l[1].profile.is_none());
+        assert!(listeners(dir, "system.calld:profile", &p).is_err());
+        let app = |id: &str, uid: u32, profile: &str| AppStatus {
+            app: id.into(),
+            uid,
+            profile: profile.into(),
+            version: "1".into(),
+            instances: Vec::new(),
+        };
+        let slots = vec![(profile, members.clone())];
+        fill_members(
+            &slots,
+            &[
+                app("files", 20_001, "app.standard"),
+                app("foreign.apk-chat", 20_007, "app.foreign"),
+                app("foreign.deb-player", 20_009, "app.foreign"),
+            ],
+        );
+        assert_eq!(*members.lock().unwrap(), vec![20_007, 20_009]);
+        fill_members(&slots, &[app("files", 20_001, "app.standard")]);
+        assert!(
+            members.lock().unwrap().is_empty(),
+            "removed apps are no members"
+        );
     }
 
     #[test]
