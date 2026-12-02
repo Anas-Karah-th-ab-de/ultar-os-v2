@@ -4299,6 +4299,8 @@ dependencies = [
 name = "ocr-e2e"
 version = "0.9.0"
 dependencies = [
+ "png 0.17.16",
+ "ultar-bus",
  "ultar-i18n",
  "ultar-ocr",
  "ultar-ui",
@@ -8611,6 +8613,7 @@ dependencies = [
 name = "ultar-captured"
 version = "0.9.0"
 dependencies = [
+ "jpeg-encoder",
  "png 0.17.16",
  "rustix",
  "ultar-bus",
@@ -9146,7 +9149,13 @@ dependencies = [
 name = "ultar-ocr"
 version = "0.9.0"
 dependencies = [
+ "jpeg-encoder",
+ "png 0.17.16",
  "tract-onnx",
+ "ultar-bus",
+ "ultar-service",
+ "ultar-svckit",
+ "zune-jpeg",
 ]
 
 [[package]]

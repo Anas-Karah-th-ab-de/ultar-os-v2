@@ -111,3 +111,34 @@ fn a_page_with_latin_and_arabic_lines_is_read() {
         eprintln!("  characters wrong on the page: {wrong}");
     }
 }
+
+#[test]
+fn the_service_reads_a_screen_file_and_gives_text_and_a_table() {
+    use ultar_bus::messages::ocr::{plain, table, Coding, Read, ReadOutcome};
+    let Some(dir) = std::env::var_os("ULTAR_OCR_MODELS") else {
+        eprintln!("ULTAR_OCR_MODELS not set: the models are not tested");
+        return;
+    };
+    let picture = page(&["Invoice 4711", "Total 19,90"], ThemeKind::Light);
+    let mut file = Vec::new();
+    {
+        let mut e = png::Encoder::new(&mut file, picture.w as u32, picture.h as u32);
+        e.set_color(png::ColorType::Rgb);
+        e.set_depth(png::BitDepth::Eight);
+        e.write_header()
+            .unwrap()
+            .write_image_data(&picture.rgb)
+            .unwrap();
+    }
+    let service = ultar_ocr::OcrService::new(std::path::PathBuf::from(&dir));
+    let call = Read {
+        coding: Coding::Png,
+        data: file,
+    };
+    let ReadOutcome::Lines(lines) = service.read_now(&call) else {
+        panic!("the picture is read");
+    };
+    assert_eq!(plain(&lines), "Invoice 4711\nTotal 19,90");
+    assert_eq!(table(&lines), "Invoice 4711\nTotal 19,90");
+    assert!(lines[0].y < lines[1].y && lines[0].w > 100 && lines[0].sure > 80);
+}

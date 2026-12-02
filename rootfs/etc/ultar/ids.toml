@@ -57,6 +57,10 @@ voiced = 842
 # Apps from other systems (ultar-foreign, docs/integration/ultar-foreign.md): installs Linux
 # programs into its Linux area in its own cells and registers them with the launcher.
 foreign = 844
+# Text recognition (ultar-ocrd, docs/integration/texterkennung.md): a picture in, its lines of text out.
+# The bus daemon is now in 32 groups, the kernel's limit: the next service user needs that limit raised
+# or must share a process.
+ocrd = 845
 nobody = 65534
 
 [groups]
@@ -121,6 +125,7 @@ llmbus = ["busd", "logd"]
 llmcloud = ["busd", "logd"]
 osk = ["busd"]
 voiced = ["busd", "logd"]
+ocrd = ["busd", "logd"]
 updated = ["busd", "logd"]
 foreign = ["busd", "logd"]
 

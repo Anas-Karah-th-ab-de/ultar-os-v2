@@ -13,3 +13,5 @@ publish = false
 ultar-ocr = { path = "../../system/services/ultar-ocr" }
 ultar-ui = { path = "../../platform/ultar-ui" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
+ultar-bus = { path = "../../system/core/ultar-bus" }
+png = "0.17"

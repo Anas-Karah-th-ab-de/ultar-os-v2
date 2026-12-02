@@ -6,11 +6,21 @@ use crate::toolbox::{done, flag, BusTools, BAD, CALL_TIME};
 use crate::tools::Outcome;
 use ultar_bus::messages::agent::StepOutcome;
 use ultar_bus::messages::bluetooth::{BtOutcome, Set as SetBluetooth};
-use ultar_bus::messages::capture::{Screenshot, ShotOutcome};
+use ultar_bus::messages::capture::{Screenshot, ShotOutcome, Text as ScreenText, TextOutcome};
 use ultar_bus::messages::lock::Lock;
 use ultar_bus::messages::media::{MediaOutcome, Next, PlayPause, Previous};
 use ultar_bus::messages::net::{NetOutcome, SetAirplane};
 use ultar_bus::messages::power::{ActionOutcome, Suspend};
+
+/// How long reading the screen may take (capture and recognition).
+const SEE_TIME: std::time::Duration = std::time::Duration::from_secs(40);
+/// Most characters of the screen's text given to the model.
+const SEE_CHARS: usize = 4000;
+
+/// `text` cut at a character boundary after at most `max` characters.
+fn cut(text: &str, max: usize) -> String {
+    text.chars().take(max).collect()
+}
 
 impl BusTools<'_> {
     pub(crate) fn bluetooth(&self, on: &str) -> Outcome {
@@ -57,7 +67,20 @@ impl BusTools<'_> {
                 "the person did not confirm".to_owned(),
             );
         }
-        self.screenshot()
+        // the text on the screen is what the helper can work with; nothing is saved for it
+        let read = self.client.call(&ScreenText { output: None }, SEE_TIME);
+        match read.map(|r| r.outcome) {
+            Ok(TextOutcome::Lines(lines)) if lines.is_empty() => {
+                done(true, "the screen shows no text")
+            }
+            Ok(TextOutcome::Lines(lines)) => {
+                let text = cut(&ultar_bus::messages::ocr::plain(&lines), SEE_CHARS);
+                done(true, &format!("the screen shows this text:\n{text}"))
+            }
+            // a device that cannot read text: the picture is saved for the person instead
+            Ok(TextOutcome::NoReader) | Err(_) => self.screenshot(),
+            Ok(_) => done(false, "the screen could not be read"),
+        }
     }
 
     pub(crate) fn lock(&self) -> Outcome {

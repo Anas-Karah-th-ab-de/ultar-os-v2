@@ -146,6 +146,44 @@ pub fn encode_png(frame: &Frame) -> Result<Vec<u8>, GrabError> {
     Ok(out)
 }
 
+/// The picture as a JPEG of `quality`, every `shrink`-th pixel in both directions (1: all).
+pub fn encode_jpeg(frame: &Frame, shrink: u32, quality: u8) -> Result<Vec<u8>, GrabError> {
+    let shrink = shrink.max(1);
+    let (w, h) = (frame.width / shrink, frame.height / shrink);
+    let (w16, h16) = (u16::try_from(w), u16::try_from(h));
+    let (Ok(w16), Ok(h16)) = (w16, h16) else {
+        return Err(GrabError::Failed);
+    };
+    if w == 0 || h == 0 || frame.data.len() < frame.width as usize * frame.height as usize * 4 {
+        return Err(GrabError::Failed);
+    }
+    let mut rgb = Vec::with_capacity(w as usize * h as usize * 3);
+    for y in 0..h {
+        for x in 0..w {
+            let at = ((y * shrink) as usize * frame.width as usize + (x * shrink) as usize) * 4;
+            let px = &frame.data[at..at + 4];
+            rgb.extend_from_slice(&[px[2], px[1], px[0]]);
+        }
+    }
+    let mut out = Vec::new();
+    jpeg_encoder::Encoder::new(&mut out, quality)
+        .encode(&rgb, w16, h16, jpeg_encoder::ColorType::Rgb)
+        .map_err(|_| GrabError::Failed)?;
+    Ok(out)
+}
+
+/// The picture as a JPEG of at most `limit` bytes: (file, shrink). Quality goes down first,
+/// then the size.
+pub fn jpeg_within(frame: &Frame, limit: usize) -> Result<(Vec<u8>, u32), GrabError> {
+    for (shrink, quality) in [(1, 88), (1, 70), (2, 85), (2, 60), (4, 80)] {
+        let file = encode_jpeg(frame, shrink, quality)?;
+        if file.len() <= limit {
+            return Ok((file, shrink));
+        }
+    }
+    Err(GrabError::Failed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,5 +244,28 @@ mod tests {
             grab(Path::new("/nonexistent/ultar.sock"), None),
             Err(GrabError::NoDisplay)
         );
+    }
+
+    #[test]
+    fn a_screen_becomes_a_jpeg_that_fits() {
+        // a noisy screen (hard to pack) of 256x128
+        let mut data = Vec::new();
+        let mut seed = 7u32;
+        for _ in 0..256 * 128 {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            data.extend_from_slice(&[(seed >> 16) as u8, (seed >> 8) as u8, seed as u8, 0]);
+        }
+        let frame = Frame {
+            width: 256,
+            height: 128,
+            data,
+        };
+        let (all, shrink) = jpeg_within(&frame, 1 << 20).unwrap();
+        assert_eq!(shrink, 1);
+        assert_eq!(&all[..2], &[0xFF, 0xD8]);
+        // a tight limit makes it smaller: lower quality first, then fewer pixels
+        let (small, shrink) = jpeg_within(&frame, all.len() / 4).unwrap();
+        assert!(small.len() <= all.len() / 4 && shrink >= 1);
+        assert!(jpeg_within(&frame, 100).is_err());
     }
 }

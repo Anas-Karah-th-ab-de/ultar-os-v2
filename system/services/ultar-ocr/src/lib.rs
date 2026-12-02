@@ -4,6 +4,11 @@
 //! Two models do the work (PP-OCRv5, Apache-2.0, run in `tract`): one marks where text is
 //! ([`find`]), one reads a line ([`read`]). Arabic lines come out in reading order.
 //!
+//! The service `ultar-ocrd` ([`service`]) offers this on the bus as `ocr.read`: a picture file
+//! comes in, its lines go out. The models are loaded at the first request and stay loaded;
+//! reading runs beside the bus loop, one picture at a time. Nothing of the pictures or their
+//! text is stored or logged.
+//!
 //! ```text
 //! let engine = Engine::load(Path::new("/usr/lib/ultar/ocr"))?;
 //! for line in engine.recognize(&picture)? { println!("{}", line.text); }
@@ -11,11 +16,14 @@
 
 #![forbid(unsafe_code)]
 
+pub mod file;
 pub mod find;
 pub mod picture;
 pub mod read;
+pub mod service;
 
 pub use picture::{Picture, Rect};
+pub use service::OcrService;
 
 use std::path::Path;
 use tract_onnx::prelude::TractResult;

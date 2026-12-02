@@ -1,6 +1,7 @@
 # Texterkennung (`system/services/ultar-ocr`)
 
-Stand 02.12.2026 · **Kern der Erkennung gebaut und mit den echten Modellen geprüft; Dienst und Oberfläche fehlen noch.**
+Stand 02.12.2026 · **Erkennung, Dienst `ultar-ocrd`, „Bildschirmtext“ über den Bildschirmfoto-Dienst und der Weg des
+Helfers sind gebaut und mit den echten Modellen geprüft; an keinem Gerät gelaufen. Die Oberfläche „Text scannen“ fehlt.**
 
 Entscheidung des Inhabers (02.12.): eigene Erkennung mit KI-Modellen in reinem Rust, kein Tesseract.
 
@@ -15,17 +16,28 @@ Entscheidung des Inhabers (02.12.): eigene Erkennung mit KI-Modellen in reinem R
   Zahlen darin behalten ihre Richtung. Zeilen ohne arabische Buchstaben liest zusätzlich das lateinische Modell (ß,
   Akzente).
 
-## Modelle (nicht im Repo)
+## Dienst und Wege (02.12.)
 
-PP-OCRv5 „mobile“ von PaddleOCR (Apache-2.0), als ONNX aus den Release-Dateien von `GreatV/oar-ocr` v0.3.0 (GitHub):
-
-| Datei im Abbild (`/usr/lib/ultar/ocr/`) | Quelle | Größe |
+| Aufruf | Wer bietet | Was |
 |---|---|---|
-| `find.onnx` | `pp-ocrv5_mobile_det.onnx` | 4,8 MB |
-| `read-ar.onnx`, `read-ar.txt` | `arabic_pp-ocrv5_mobile_rec.onnx`, `ppocrv5_arabic_dict.txt` | 8,0 MB |
-| `read-la.onnx`, `read-la.txt` (freiwillig) | `latin_pp-ocrv5_mobile_rec.onnx`, `ppocrv5_latin_dict.txt` | 8,1 MB |
+| `ocr.read` (Bild als JPEG/PNG bis 900 kB, Kante bis 4096) | `ultar-ocrd` (Benutzer 845, keine Rechte, kein Netz) | Zeilen von oben nach unten mit Ort und Sicherheit; `NoModels`, `BadPicture`, `TooLarge`, `Busy`. Modelle werden beim ersten Aufruf geladen und bleiben; ein Bild zur Zeit neben der Bus-Schleife. Nichts wird gespeichert oder protokolliert |
+| `capture.text` | `ultar-captured` | liest die Bildpunkte eines Bildschirms (wie beim Bildschirmfoto), schickt sie als JPEG an `ocr.read` und gibt die Zeilen in Bildschirm-Bildpunkten zurück; **nichts wird gespeichert**; `NoReader`, wenn das Gerät nicht lesen kann |
+| Werkzeug `see_screen` des Helfers | `ultar-agentd` | nach der Zustimmung der Person im Systemdialog: ruft `capture.text` und bekommt **den Text des Bildschirms** (bis 4000 Zeichen) – damit kann auch ein Sprachmodell ohne Bildeingang mit dem Bildschirm arbeiten. Ohne Lesedienst wie bisher: Bildschirmfoto speichern. Inkognito und „Bildschirm sehen: aus“ sperren es wie bisher |
 
-Beim Laden werden die im Modell eingetragenen Zwischengrößen übergangen (sie gelten nur für dessen freie Eingabegröße).
+Hilfen im Vertrag (`ultar_bus::messages::ocr`): `plain(lines)` – gesamter Text; `table(lines)` – Zeilen gleicher Höhe
+als Zellen einer Reihe, mit Tabulator getrennt („Als Tabelle kopieren“).
+
+Bus-Regeln: `ocr.read` darf nur `system.captured` rufen; `capture.text` dürfen Helfer und Hülle. Apps (Kamera, PDF)
+bekommen `ocr.read` mit ihrer Oberfläche.
+
+Hinweis: `busd` ist mit dem neuen Dienst in 32 Gruppen – die Grenze des Kerns. Der nächste eigene Dienstbenutzer braucht
+eine höhere Grenze oder teilt sich einen Prozess.
+
+## Modelle (im Repo unter `ocr/`)
+
+PP-OCRv5 „mobile“ (PaddleOCR), als ONNX aus `GreatV/oar-ocr` v0.3.0; Herkunft und Lizenzhinweis in `ocr/README.md`.
+`tools/vm/make-vmware.sh` kopiert sie nach `/usr/lib/ultar/ocr/` (und jetzt auch die Themenpakete nach
+`/usr/share/ultar/themes`, die im VMware-Abbild bisher fehlten).
 
 ## Geprüft
 
@@ -39,11 +51,11 @@ Nicht geprüft: Fotos von Papier, Handschrift, schräger Text, Tabellen, große 
 
 ## Fehlt bis „Text scannen“ wie bei Windows
 
-1. Dienst `ultar-ocrd` hinter dem Bus (`ocr.read`: Bild als JPEG/PNG bis 1 MB, Antwort Zeilen mit Ort), eigener Benutzer,
-   keine Rechte außer Lesen der Modelle; Modelle ins Abbild.
-2. Oberfläche: im Bildschirmfoto-Werkzeug und im Scanner der Kamera „Text scannen“ – Zeilen markierbar, „Gesamten Text
-   kopieren“, „Als Tabelle kopieren“ (Zeilen zu Spalten nach ihrem Ort), „Schwärzen“; Markieren von Text auf dem
-   Bildschirm wie bei Android (Taste lang drücken) über den Helfer.
+1. Oberfläche: im Bildschirmfoto-Werkzeug und im Scanner der Kamera „Text scannen“ – Zeilen markierbar, „Gesamten Text
+   kopieren“, „Als Tabelle kopieren“, „Schwärzen“; Markieren von Text auf dem Bildschirm wie bei Android (Taste lang
+   drücken) als Geste der Hülle.
+2. `ocr.read` für Apps (Kamera, PDF, Dateien) mit Bus-Regel je App.
 3. PDF aus dem Scanner mit unsichtbarer Textschicht (durchsuchbar).
-4. Güte: gedrehte/schräge Zeilen (gedrehte Rechtecke statt aufrechter), größeres Lesemodell als Wahl, Ziffern in
-   arabischen Zeilen.
+4. Güte: gedrehte/schräge Zeilen, Ziffern in arabischen Zeilen, wahlweise das größere Lesemodell; Tempo am Gerät messen
+   (Beelink, Handy), ggf. kleinere Eingabe für den Bildschirm.
+5. Am Gerät: Dienst startet, Speicherbedarf (Grenze 768 MB gesetzt, ungemessen), Helfer liest den Bildschirm.

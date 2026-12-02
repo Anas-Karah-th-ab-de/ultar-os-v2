@@ -1,13 +1,16 @@
 //! The bus side of the screenshot service.
 
-use crate::grab::{encode_png, grab, GrabError};
+use crate::grab::{encode_png, grab, jpeg_within, GrabError};
 use crate::save::save;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use ultar_bus::messages::account_local::LocalUsers;
-use ultar_bus::messages::capture::{Screenshot, ScreenshotReply, ShotOutcome, SERVICE};
+use ultar_bus::messages::capture::{
+    Screenshot, ScreenshotReply, ShotOutcome, Text, TextOutcome, TextReply, SERVICE,
+};
+use ultar_bus::messages::ocr::{self, Coding, ReadOutcome};
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
@@ -84,6 +87,73 @@ impl CaptureService {
             self.busy.store(false, Ordering::SeqCst);
         }
     }
+
+    /// `capture.text`: the screen's pixels go to the text recognition service, its lines come
+    /// back in the screen's pixels. Nothing is saved.
+    fn text(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        let Ok(call) = request.decode::<Text>() else {
+            let _ = request.fail(ErrorCode::BadPayload);
+            return;
+        };
+        let answer = |request: IncomingRequest, outcome: TextOutcome| {
+            let _ = request.reply(&TextReply { outcome });
+        };
+        if self.busy.swap(true, Ordering::SeqCst) {
+            return answer(request, TextOutcome::Busy);
+        }
+        let busy = self.busy.clone();
+        let socket = self.compositor.clone();
+        let started = bus.later(move |client| {
+            let outcome = match grab(&socket, call.output) {
+                Err(GrabError::NoDisplay) => TextOutcome::NoDisplay,
+                Err(GrabError::Failed) => TextOutcome::Failed,
+                Ok(frame) => match jpeg_within(&frame, ocr::MAX_PICTURE) {
+                    Err(_) => TextOutcome::Failed,
+                    Ok((data, shrink)) => {
+                        let read = ocr::Read {
+                            coding: Coding::Jpeg,
+                            data,
+                        };
+                        match client.call(&read, READ_TIME).map(|r| r.outcome) {
+                            Ok(ReadOutcome::Lines(lines)) => {
+                                TextOutcome::Lines(on_screen(lines, shrink))
+                            }
+                            Ok(ReadOutcome::Busy) => TextOutcome::Busy,
+                            Ok(ReadOutcome::BadPicture | ReadOutcome::TooLarge) => {
+                                TextOutcome::Failed
+                            }
+                            Ok(ReadOutcome::NoModels) | Err(_) => TextOutcome::NoReader,
+                        }
+                    }
+                },
+            };
+            busy.store(false, Ordering::SeqCst);
+            let read = matches!(outcome, TextOutcome::Lines(_));
+            answer(request, outcome);
+            let done: Done<Self> = Box::new(move |_: &mut Self, bus: &Bus<'_, Self>| {
+                // only that it happened: never what was on the screen
+                bus.log(Record::new(Level::Info, "captured.text").flag("read", read));
+            });
+            done
+        });
+        if !started {
+            self.busy.store(false, Ordering::SeqCst);
+        }
+    }
+}
+
+/// How long the text recognition may take for one screen.
+const READ_TIME: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Lines of a picture that was shrunk by `shrink`, in the screen's pixels.
+fn on_screen(mut lines: Vec<ocr::TextLine>, shrink: u32) -> Vec<ocr::TextLine> {
+    for l in &mut lines {
+        l.x *= shrink;
+        l.y *= shrink;
+        l.w *= shrink;
+        l.h *= shrink;
+    }
+    lines
 }
 
 /// Only plain account names become folder names.
@@ -110,6 +180,8 @@ impl Service for CaptureService {
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
         if request.method() == Screenshot::METHOD {
             self.shoot(request, bus);
+        } else if request.method() == Text::METHOD {
+            self.text(request, bus);
         } else {
             let _ = request.fail(ErrorCode::UnknownMethod);
         }
