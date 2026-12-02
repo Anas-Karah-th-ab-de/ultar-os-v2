@@ -52,8 +52,9 @@ Ultar way, Arabic-Indic digits converted, Ultar numbers grouped `XXXX-XXXX`, Ent
 appends; in a call with the keypad sheet open → `call.dtmf` · `phone.call` / `phone.call.video` →
 `call.dial` (video only Ultar; disabled when the way cannot call, except emergency numbers on the
 mobile network) · `phone.filter` → all / missed · `phone.settings` → `Host::open_settings` ·
-`phone.callback` → dial back on the entry's way · `phone.entry.more` → menu Create contact
-(`Host`), Block number (`call.block`), Delete entry (`call.forget`) · `phone.accept` →
+`phone.callback` → dial back on the entry's way · `phone.entry.more` → menu Add to contacts
+(the contact form with the entry's number, or the contact that has it), Block number (`call.block`),
+Delete entry (`call.forget`) · `phone.accept` →
 `call.answer{others: Hold}` · `phone.decline` → `call.decline` · `phone.decline.msg` → decline,
 then dialog with three ready messages → `call.text` · `phone.mute` → `call.mute` (label becomes
 "Unmute") · `phone.output` → menu of the present outputs (current checked) → `call.output` ·
@@ -146,8 +147,11 @@ Still open (honest):
    libsamsung-ipc naming and must be checked on the A30; IPC has one release for all calls
    (`Engine::release` checks the index, then releases). Speaker routing of the modem path is not in
    the modem contract (output = earpiece on the mobile network).
-3. "Create contact" (`HostOp::Contact`) is still handed to the caller: no Contacts app or scheme
-   exists. No `ultar-phone` binary / app manifest yet.
+3. Contacts (02.12.2026): the phone is where the person keeps them – list, search, add, change,
+   remove, call; names of known numbers in the history, the suggestion and on the call screens. They
+   are stored by the contacts service (`docs/integration/ultar-contactsd.md`, bus `contacts.*`);
+   `HostOp::Contact` is gone. The contacts surface is not on the design boards and has no rows in
+   `docs/ui/CLICKS.md` yet (its clicks have no action name); not looked at on a real screen.
 4. `tests/modem.rs` polls the fake modem's state with short sleeps (bounded); the other tests wait
    on bus events.
 

@@ -57,6 +57,18 @@ mod tests {
     }
 
     #[test]
+    fn every_permission_the_dialog_can_be_asked_for_has_its_text_in_every_language() {
+        // the contract's list: a question without a text would show its key to the person
+        for permission in ultar_bus::messages::sysdialog::Permission::ALL {
+            let key = format!("dialog.permission.{}", permission.word());
+            for lang in Lang::ALL {
+                let tr = translator(lang).unwrap();
+                assert!(tr.catalog(lang).get(&key).is_some(), "{key} in {lang:?}");
+            }
+        }
+    }
+
+    #[test]
     fn catalogs_parse_and_have_the_same_keys() {
         let keys = |lang: Lang| {
             let tr = translator(lang).unwrap();

@@ -28,6 +28,7 @@ System strukturiert vor und sein Handeln bleibt nachvollziehbar.
 |---|---|---|---|
 | Sehen | `captured` (Bildschirmfoto) | `ocrd` (Texterkennung) | **gebaut 02.12.**: `wake = ["call:ocr"]`, `idle_stop = 120`; `captured` ruft nur noch. Mit echtem Vermittler und echtem `ocrd` geprüft, am Gerät ungeprüft |
 | Person | – | `calendard` (Kalender) | **gebaut 02.12.**: `wake = ["call:calendar"]`, `idle_stop = 60`. Mit echtem Vermittler und echtem Dienst geprüft (auch: der weckende Aufruf kennt schon, wer vorn ist) |
+| Person | – | `contactsd` (Kontakte) | **gebaut 02.12.**: `wake = ["call:contacts"]`, `idle_stop = 60`; läuft als Nutzer und Bus-Identität von `calendard` (Gruppengrenze des Vermittlers). Mit echtem Vermittler und echtem Dienst geprüft (`ultar-contactsd/tests/woken.rs`), unter `ultar-init` ungeprüft |
 | Sehen | – | `captured` selbst | **gebaut 02.12.**: `wake = ["call:capture"]`, `idle_stop = 60` |
 | Helfer | – | `llmcloud` | **gebaut 02.12.**: startet mit dem System (sagt einmal, ob ein Cloud-Modell nutzbar ist), schläft nach 120 s Ruhe, `call:llmcloud` weckt |
 | Helfer | `llmbus` | `llm` (Sprachmodell) | schon so (schaltet nach der Einstellung „Assistent“), aber nach der **Einstellung**, nicht nach dem Gebrauch |

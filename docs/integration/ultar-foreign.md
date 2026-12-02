@@ -507,12 +507,13 @@ answers in the system dialog and can change the answer under Settings › Apps f
 
 An app gets only what its manifest declares (`AppRecord.android.declared`, read at installation; an update
 keeps the answers for what the new version still declares). **Nothing is granted for show:** of the six
-words only `camera`, `microphone`, `notifications` and `phone` are reachable by Android apps on this version (`ANDROID_AVAILABLE`;
+words `camera`, `contacts`, `microphone`, `notifications` and `phone` are reachable by Android apps on this version (`ANDROID_AVAILABLE`;
 `phone` is what the Android runtime knows of the device – without a SIM "no SIM, no number", as on a tablet;
-`camera` since 02.12.2026: the camera service, see "Camera" below). For the
-others an asking app is answered `unavailable` (Android: refused), no dialog appears, and the settings
-show the switch as "not available for Android apps in this version". Location and contacts
-each need a provider of the system first – see "Camera, location, contacts" below for what exists,
+`camera` since 02.12.2026: the camera service, see "Camera" below; `contacts` are the contacts of the
+person in front, read only, from the contacts service). For the
+one other word an asking app is answered `unavailable` (Android: refused), no dialog appears, and the settings
+show the switch as "not available for Android apps in this version". Location
+needs a provider of the system first – see "Camera, location, contacts" below for what exists,
 what was built and what is missing.
 
 The way from the cell to the system (the cell has no bus):
@@ -721,8 +722,9 @@ it runs on the build server), the Java compiled against and running in the real 
 (`android.system.Os` sockets in ART, `BitmapFactory` on a camera JPEG off the main thread, the preview
 drawn into a real `SurfaceView`), and any real app.
 
-**Location, contacts (02.12.2026) – bridge built, both still `unavailable`.** (The camera was the third
-of this block; its row and paragraph below describe the state before the camera service.) The owner's
+**Location, contacts (02.12.2026) – bridge built; contacts available since the contacts service
+exists (below), location still `unavailable`.** (The camera was the third of this block; its row and
+paragraph below describe the state before the camera service.) The owner's
 requirement: an Android app uses them when the person allows it, with real data of the system and the
 system (not the app) enforcing the answer per app. What the system has today, looked up in the tree:
 
@@ -730,18 +732,19 @@ system (not the app) enforcing the answer per app. What the system has today, lo
 |---|---|---|
 | Camera | The kernel nodes `/dev/ultar/kamera` (320×240) and `/dev/ultar/kamera-voll` (1280×720) of the Ultar kernel (`svcdev/kamera.rs`, first USB camera, one read = one JPEG, **one opener**, kernel right `camera`). Read directly by the camera app (`ULTAR_CAMERA`, set by the launcher) and by `ultar-call` during a video call. No node on a Linux base, **no camera service**. | A camera service that owns the node, shares the one opener between the camera app, calls and others, shows "in use", and serves the pictures on a socket to exactly the allowed apps. An app's cell has no device nodes and no kernel rights and must not get them. |
 | Location | Trait `Gnss` in `ultar-hal` (only the mock implements it); the setting `privacy.location` (needs the capability `gnss`); on the Samsung A30 only, the service `gnss` (vendor HAL in a chroot, root) writes `/run/ultar/gnss.nmea` while the old phone surface keeps `/run/ultar/gnss.want` fresh, and that surface reads it. No receiver and no location source on a PC, **no location service on the bus**. | A location service: one owner of the receiver (HAL `Gnss`), switched by `privacy.location`, answering "the newest fix" to the services allowed by the bus policy. The A30's file is a private arrangement of a root surface on a device where Android apps do not run (ARM-only code is refused; the Android runtime is x86-64). |
-| Contacts | None in this system: `ultar-phone` suggests names from the call history and reports "create contact" to nobody ("no Contacts app yet"), `ultar-call` never fills `name`. Only the old phone surface (`platform/ultar-shell`) keeps `/data/ultar/contacts.toml` (name, number, favourite) for itself, as root. **No contacts store, no service.** | A contacts store of the person (a service with a read call, later a write call) and an app that edits it. |
+| Contacts | **The contacts service `ultar-contactsd`** (`docs/integration/ultar-contactsd.md`): the contacts of the person in front, one checked file per person, edited in the phone app. (The old phone surface `platform/ultar-shell` still keeps its own `/data/ultar/contacts.toml` as root; nothing reads it here.) | Nothing for reading. An app cannot write contacts (decided: no write line). |
 
-So no word was added to `ANDROID_AVAILABLE`: with a provider missing, an asking app is still told
-`unavailable`, nobody is asked, and no data – real or made up – leaves the system. What was built is
-everything on this side of the missing providers:
+So `camera` and `location` are not in `ANDROID_AVAILABLE`: with a provider missing, an asking app is still told
+`unavailable`, nobody is asked, and no data – real or made up – leaves the system. `contacts` is in the
+list since its provider exists (next paragraph). What was built on this side of the providers:
 
 * **Location and contacts over the line** (the data is tiny, and the launcher already knows whose cell
   wrote a line – stronger than a peer credential): `location` answers
   `fix <lat> <lon> <height m> <accuracy m or -> <speed m/s> <course> <unix ms>`, `none`, `denied` or
   `unavailable`; `contacts <offset>` answers `list <next offset or end> <name hex> <number hex> …` (pages
   that fit one line, at most 2000 contacts, names cut to 96 bytes, control characters removed, a contact
-  without a number left out), `denied` or `unavailable`. **Read only:** there is no line that writes a
+  without a number left out), `denied`, `unavailable` or – when the contacts cannot be read right now –
+  `error`. **Read only:** there is no line that writes a
   contact (`WRITE_CONTACTS` shares the word but gives nothing more).
 * **Who enforces:** `ultar-foreign` (`src/devices.rs`), for every single line: the app must declare the
   word in its manifest, the word must be available, and the person's answer must be yes (stored, or "this
@@ -749,11 +752,21 @@ everything on this side of the missing providers:
   settings refuses the very next line. A position that is implausible, from the future or older than 30 s
   is answered `none`.
 * **Provider interfaces:** `devices::LocationSource` (`fix() -> Option<Fix>`) and
-  `devices::ContactsSource` (`contacts() -> Vec<Contact>`), held by the service in `Devices` – **empty on
-  this version**. Whoever builds the location service or the contacts store implements the trait with a
-  bus call, adds exactly that call to the bus policy for `foreign`, sets it in `ForeignService::new` and
-  only then adds the word to `ANDROID_AVAILABLE` (contacts also need a question of the system dialog:
-  `sysdialog::Permission` has none for contacts yet).
+  `devices::ContactsSource` (`contacts(offset) -> Option<ContactsPart>`: a part of the list from `offset`
+  on and the count of all; `None`: cannot be read now), held by the service in `Devices`. **Location: none
+  on this version.** Whoever builds the location service implements the trait with a
+  bus call, adds exactly that call to the bus policy for `foreign`, sets it in the service and
+  only then adds the word to `ANDROID_AVAILABLE` – the way contacts went:
+* **Contacts – the provider (02.12.2026):** `src/contacts.rs` `BusContacts` asks the contacts service
+  with `contacts.list` (the one call of that service in the policy rule `system.foreign`; no call that
+  writes), set when the service starts (it reads over the service's own bus connection). One call per
+  line of an app, and only after the decision that this app may read – a refused, undeclared or undecided
+  app never causes a reading. The list is the one of the **person in front**; with nobody in front, a
+  damaged store or no answer within 3 s the app gets `error` (its runtime then throws
+  `SecurityException`, as without the permission) – never an empty list, which an app could take for "the
+  person has no contacts". The question: `sysdialog::Permission::Contacts` ("Allow “app” to use your
+  contacts?", texts ar/en/de in the desktop and the phone dialog), `android::dialog_permission("contacts")`.
+  The contacts service sleeps when unused; the first line of an app wakes it (the line waits for it).
 * **Way back:** the launcher writes one *plain line* into the cell instead of one word
   (`android_answer_ok`: at most 1024 bytes of `a–z 0–9 space . -`, starting with a letter; anything else
   becomes `error`). Texts stay hex, so nothing an answer carries can end a line or steer a terminal.
@@ -775,13 +788,23 @@ everything on this side of the missing providers:
 
 Checked: unit tests – contract and the plain line (`ultar-bus`), lines, verdicts and the answers against
 test providers: allowed / not declared / refused / taken back / "this time only" / stale or implausible
-position / pages of contacts / the camera list (`ultar-foreign`, `src/devices_tests.rs`), the way back
-(`ultar-launcher`); `tools/foreign/android-ultar/check.py` (the three Java files compile as Java 8
+position / pages of contacts / a store that cannot be read / the camera list (`ultar-foreign`,
+`src/devices_tests.rs`), the way back (`ultar-launcher`); **contacts through the real service**
+(`ultar-foreign/tests/android_contacts.rs`: the real `ultar-foreign` behind the real broker, lines as the
+launcher sends them, stand-ins for the dialog and the contacts service): nothing decided → `denied` and
+no question; `ask` → the person sees the contacts question with the app's name → `granted` → exactly the
+person's 120 contacts over several lines, one reading per line; an app that did not declare contacts and
+an app the person refused get nothing and cause no reading; taken back in the settings → the next line
+`denied`; "this time only" ends with the app; nobody in front or a damaged store → `error`. The real
+contacts service with exactly this service's rights (list only): `ultar-contactsd/tests/process.rs`; `tools/foreign/android-ultar/check.py` (the three Java files compile as Java 8
 against stand-ins for the five Android classes they use, and read the answer lines as specified);
 `apply.py` against a stand-in tree (wired, not wired, twice). **Not checked:** the Java against the real
 ATL sources (they were not at hand: the patch places are written from Android's public API – the first
 `make-android-runtime.sh` with them must be read by a person, and its pin changes), any of it in a
-running app, and – because no provider exists – no real position, contact or picture has reached an app.
+running app: **no contact has reached a real Android app yet** (not WhatsApp, not the test app – its
+manifest does not ask for contacts, so `android-e2e.sh` neither proves nor changes anything here), and
+`ultar-foreign` and `ultar-contactsd` were not run together in one system (each was run against a
+stand-in for the other). No real position or picture exists to hand out.
 
 **On the test machine (Beelink, Ultar kernel, built-in sound card, 02.12.2026):** the installed sound
 server was replaced for the check by this one with two more sockets (no cell, no installed app: the

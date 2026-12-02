@@ -163,7 +163,9 @@ pub struct SetAndroid {
 ///   ([`ANDROID_FIX`]), [`ANDROID_NONE`], [`ANDROID_DENIED`] or [`ANDROID_UNAVAILABLE`];
 /// * `contacts <offset>` – the person's contacts from `offset` on, read only (needs
 ///   `contacts`); answers `list <next offset or end> <name, hex> <number, hex> …`
-///   ([`ANDROID_LIST`]), [`ANDROID_DENIED`] or [`ANDROID_UNAVAILABLE`];
+///   ([`ANDROID_LIST`]), [`ANDROID_DENIED`], [`ANDROID_UNAVAILABLE`] or – allowed, but the
+///   contacts cannot be read right now (nobody in front, the store damaged or silent) –
+///   [`ANDROID_ERROR`]: never an empty list in its place;
 /// * `camera` – the app is about to read the camera's pictures from the camera service's
 ///   stream socket in its cell (needs `camera`); answers [`ANDROID_READY`], [`ANDROID_NONE`]
 ///   (allowed, but the device has no camera), [`ANDROID_DENIED`] or [`ANDROID_UNAVAILABLE`].
