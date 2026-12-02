@@ -46,6 +46,7 @@ store.size.unknown = —
 
 # صفحة التطبيق
 store.app.install = تثبيت
+store.app.unavailable = غير متوفّر بعد في هذا المصدر.
 store.app.update = تحديث
 store.app.remove = إزالة
 store.app.cancel = إلغاء

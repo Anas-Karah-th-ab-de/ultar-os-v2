@@ -170,6 +170,20 @@ impl Core {
     }
 }
 
+/// The launcher's own trees that other users read: where apps publish and where the
+/// programs of packages live. One that cannot be made only switches its feature off (no app
+/// gets a publish directory; a package with a program of its own is refused).
+fn public_roots(config: &Config) {
+    if let Some(root) = &config.paths.apps.publish_root {
+        let _ = datadir::ensure_public_dir(root);
+    }
+    if let Some(root) = &config.paths.apps.programs_root {
+        if datadir::ensure_public_dir(root).is_ok() {
+            crate::programs::recover(root);
+        }
+    }
+}
+
 impl Launcher {
     /// Opens the launcher: checks its directories, reads its state (a
     /// damaged state is an error, never reset), writes the compositor's
@@ -187,10 +201,7 @@ impl Launcher {
         if let (Some(root), Some(group)) = (&config.paths.areas_root, config.areas_group) {
             crate::areas::ensure(root, group);
         }
-        if let Some(root) = &config.paths.publish_root {
-            // not made: no app gets a publish directory (`plan::publish_dir`), nothing else fails
-            let _ = datadir::ensure_public_dir(root);
-        }
+        public_roots(&config);
         let store = Store::open(&config.paths.state_dir, config.uids)?;
         // cells of a previous run (by their memory groups): no second copy
         if let (Some(root), true) = (&config.paths.group_root, platform.groups) {
@@ -363,10 +374,13 @@ impl Launcher {
                 .map_err(|_| LaunchError::Storage(StateError::Io(std::io::ErrorKind::Other)))?;
         }
         // what it published goes with it (a cache: the readers fall back to nothing)
-        if let Some(root) = &core.config.paths.publish_root {
+        if let Some(root) = &core.config.paths.apps.publish_root {
             let _ = datadir::remove_app_dir(root, id.as_str());
         }
         core.store.remove_manifest(id)?;
+        if let Some(root) = &core.config.paths.apps.programs_root {
+            crate::programs::remove(root, id);
+        }
         if let Some(e) = core.store.state.get_mut(id) {
             e.installed = false;
             e.granted = PermissionSet::EMPTY;

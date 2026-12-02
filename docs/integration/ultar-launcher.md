@@ -169,8 +169,16 @@ and a revoke stops the app (a connected client keeps the rights of its `Hello`).
 1. Apply the patch; `system/core/ultar-launcher` is a workspace member (root `Cargo.toml`), `Cargo.lock` updated.
 2. Image: install `ultar-launcher`, `ulaunch` to `/usr/bin`; ship `/etc/ultar/launcher.toml`; create
    `/etc/ultar/trusted-keys/system/` with KM Code Craft's key (store keys stay in `/etc/ultar/trusted-keys/`).
-3. Installer: after `upkg`/`uapp` put the payload in place, call `launcher.install {package}` (path readable by
-   805). Programs named in `exec` must lie in a `system_view` directory.
+3. Installing is one call: `launcher.install {package}` (path readable by 805). The launcher verifies the
+   signature, unpacks the payload into its own tree `[paths] programs_root/<id>` (`/data/ultar/programs`;
+   only directories and regular files with relative paths, at most 8192 entries and 1 GiB, staged and swapped
+   by rename – by copy where the kernel does not move a directory with entries –, the directory before kept
+   until the state is written) and registers the app. The app's cell
+   sees that directory read-only at `/app`; `exec = "/app/<program>"` names a program of the package, and a
+   package without the program it names is refused (`launcher.error.program`). A program outside `/app`
+   must lie in a `system_view` directory (apps that are part of the image). `launcher.uninstall` removes the
+   program directory. Every native app gets the compositor's socket as `ULTAR_COMPOSITOR`
+   (`[paths] compositor_socket`).
 4. Shell: `launcher.start{app, Ui, activation_token}` with the compositor token of the click; `list` for the
    app list; permission dialogs → `grant`/`revoke`.
 5. Running as user 805 needs the Ultar kernel's rights; on Linux (development) run it as root with
@@ -262,7 +270,13 @@ them; stage 2 relays to the app (section 2a). 6 gate rounds since without a fail
 * Bus requests are answered one at a time (a start waits ≤ 10 s for its cell).
 * Only `kind = "native"`; compat kinds (deb/exe/apk) keep their own runners (`cell.*` profiles not done).
 * No per-app CPU weight, IO, GPU limits; no freezing of background apps; `[limits] cpu` is accepted, not applied.
-* The installer (`ultar-pkg`/`ultar-apps`) does not call `launcher.install` yet, and `ultar-pkg` still extracts
-  native payloads to `/` (legacy) – a store package can write anywhere at installation.
+* `ultar-pkg::install_at` (used by `uapp` and `ultar-cloud`, not by the launcher or the Store) still extracts
+  native payloads to `/` (legacy). The Store's way is `launcher.install` only, which never writes outside
+  `programs_root`.
+* A package is read into memory once for the check (`MAX_PACKAGE` 256 MiB) while the service's memory group
+  is 64 MiB (`rootfs/etc/ultar/services/launcher.toml`): a package larger than a few tens of MiB needs a
+  streaming check before it can be installed on a device.
+* A system app updated from the Store has a higher version than its registration package in the image: the
+  image's `app-<id>` registration step is then refused as a downgrade at every start (logged, harmless).
 * The shell, lock screen, keyboard as own users with lines in the static rights file: not part of this work.
 * CLI texts are tables in `src/msg.rs` (like `uinit`), not `locales/*.ftl`.

@@ -262,6 +262,7 @@ fn start(admin: &Client, app: &str) -> Result<u32, String> {
 }
 
 mod checks;
+mod own;
 
 fn stop_init(mut init: Child) -> Result<(), String> {
     ultar_sys::cell::send_signal(init.id(), ultar_sys::cell::StopSignal::Terminate)

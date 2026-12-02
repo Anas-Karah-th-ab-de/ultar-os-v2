@@ -40,6 +40,7 @@ store.note.discover = — = Größe kommt zur Laufzeit aus dem Katalog; die Spez
 store.size.unknown = —
 
 store.app.install = Installieren
+store.app.unavailable = In dieser Quelle noch nicht verfügbar.
 store.app.update = Aktualisieren
 store.app.remove = Entfernen
 store.app.cancel = Abbrechen

@@ -23,6 +23,9 @@ use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::Path;
 
+mod payload;
+pub use payload::{unpack_app_payload, PayloadError, PayloadLimits};
+
 pub const MAGIC: &str = "ultar-pkg-v1";
 pub const M_MANIFEST: &str = "ultar-manifest.toml";
 pub const M_PAYLOAD: &str = "ultar-payload.tar.gz";
@@ -132,6 +135,12 @@ fn make_payload_targz(src_dir: &Path) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("Payload packen: {e}"))?;
     let enc = tb.into_inner().map_err(|e| e.to_string())?;
     enc.finish().map_err(|e| e.to_string())
+}
+
+/// Packs the directory `src_dir` as a payload (gzip-compressed tar), as [`pack_and_sign`]
+/// does it.
+pub fn pack_payload(src_dir: &Path) -> Result<Vec<u8>, String> {
+    make_payload_targz(src_dir)
 }
 
 fn extract_payload_targz(data: &[u8], dest: &Path) -> Result<(), String> {
@@ -277,6 +286,22 @@ pub fn verify_manifest_bytes(uap: &Path, trusted_dir: &Path) -> Result<Vec<u8>, 
 /// Like [`verify_manifest_bytes`], and tells which trusted key verified the package (the
 /// app launcher binds an app id to its signer).
 pub fn verify_signed(uap: &Path, trusted_dir: &Path) -> Result<SignedManifest, String> {
+    open_signed(uap, trusted_dir).map(|package| package.manifest)
+}
+
+/// A package whose signature was verified: its manifest and the payload the signature
+/// covers, both from **one** read of the file (what is unpacked is what was verified).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SignedPackage {
+    /// The signed manifest and who signed it.
+    pub manifest: SignedManifest,
+    /// The signed bytes of `ultar-payload.tar.gz` (see [`unpack_app_payload`]).
+    pub payload: Vec<u8>,
+}
+
+/// Like [`verify_signed`], and hands out the verified payload too (the app launcher unpacks
+/// it into the app's own directory).
+pub fn open_signed(uap: &Path, trusted_dir: &Path) -> Result<SignedPackage, String> {
     let p = read_parts(uap)?;
     let msg = sign_message(&p.manifest, &p.payload);
 
@@ -303,11 +328,14 @@ pub fn verify_signed(uap: &Path, trusted_dir: &Path) -> Result<SignedManifest, S
             "Signatur ungültig oder unbekannter Herausgeber — Installation abgelehnt".into(),
         );
     };
-    Ok(SignedManifest {
-        bytes: p.manifest,
-        key_id: key_id(key),
-        key_fingerprint: key_fingerprint(key),
-        key_name: name.clone(),
+    Ok(SignedPackage {
+        manifest: SignedManifest {
+            bytes: p.manifest,
+            key_id: key_id(key),
+            key_fingerprint: key_fingerprint(key),
+            key_name: name.clone(),
+        },
+        payload: p.payload,
     })
 }
 

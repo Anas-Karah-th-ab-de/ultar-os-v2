@@ -23,7 +23,8 @@ user = 805
 # camera: kept only to hand it to the camera app's cell (every other cell drops it); the
 # launcher itself never opens the camera
 rights = ["mount", "set_id", "file_admin", "manage_groups", "kill_any", "camera"]
-dirs = ["/data/ultar/launcher", "/data/ultar/appdata", "/data/ultar/areas"]
+# programs: the payloads of installed packages (launcher.toml [paths] programs_root)
+dirs = ["/data/ultar/launcher", "/data/ultar/appdata", "/data/ultar/areas", "/data/ultar/programs"]
 # The user's files group: owner group of the file areas (/data/ultar/areas/*, launcher.toml).
 groups = [836]
 # The cells' mount points and the compositor's app rights file (read by 811).

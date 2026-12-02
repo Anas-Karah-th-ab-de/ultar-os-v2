@@ -91,6 +91,13 @@ memory_mb   = 120
 cpu         = "foreground"            # foreground | background | frozen-when-hidden
 ```
 
+- **Programm und Paketinhalt:** Der Paketinhalt (Payload) ist der eigene Ordner der App. Der App-Starter
+  entpackt ihn nach der Signaturprüfung in seinen Programmbaum (`/data/ultar/programs/<id>`), nie ins System;
+  die Zelle der App sieht ihn nur lesend unter `/app`. `exec = "/app/<Programm>"` nennt das Programm im Paket
+  (ein Paket ohne dieses Programm wird abgelehnt). Im Paketinhalt sind nur Ordner und gewöhnliche Dateien mit
+  relativen Pfaden erlaubt – keine Verweise, keine Geräte. Den Compositor findet die App über
+  `ULTAR_COMPOSITOR`, Sprache und Aussehen über `ULTAR_LANG`, `ULTAR_THEME` …; Startargumente sind dafür
+  nicht nötig. Nur Apps, die Teil des Abbilds sind, nennen ein Programm des Systems (`/usr/bin/…`).
 - Profil der Zelle: System-Apps `app.system`, Fremd-Apps `app.standard` (UMBAU-PLAN §3.7). Eine App kann ihr Profil nie selbst erweitern.
 - Jedes Recht braucht im Store-Eintrag eine arabische Begründung „wofür“.
 - **Offen:** `ultar-pkg::Manifest` hat heute nur `permissions`/`services` als Liste. Die Felder `form`, `needs`, `agent`, `limits` müssen ergänzt werden, bevor die erste App nach diesen Regeln paketiert wird.

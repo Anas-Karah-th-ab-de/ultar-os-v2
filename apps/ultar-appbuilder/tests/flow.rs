@@ -12,7 +12,7 @@ arch = "x86_64"
 name = "app.notes.name"
 description = "app.notes.desc"
 icon = "assets/icon.svg"
-exec = "/usr/lib/ultar/apps/acme.notes/notes"
+exec = "/app/notes"
 
 [form]
 factors = ["desktop"]
@@ -27,13 +27,9 @@ memory_mb = 64
 fn project(dir: &Path, manifest: &str) -> PathBuf {
     let p = dir.join("notes");
     std::fs::create_dir_all(p.join("assets")).unwrap();
-    std::fs::create_dir_all(p.join("payload/usr/lib/ultar/apps/acme.notes")).unwrap();
+    std::fs::create_dir_all(p.join("payload")).unwrap();
     std::fs::write(p.join("assets/icon.svg"), "<svg/>").unwrap();
-    std::fs::write(
-        p.join("payload/usr/lib/ultar/apps/acme.notes/notes"),
-        b"\x7fELF",
-    )
-    .unwrap();
+    std::fs::write(p.join("payload/notes"), b"\x7fELF").unwrap();
     std::fs::write(p.join("ultar-app.toml"), manifest).unwrap();
     p
 }
@@ -113,7 +109,7 @@ fn every_problem_of_a_bad_project_is_listed_and_nothing_is_built() {
         .replace("name = \"app.notes.name\"", "name = \"Notes\"")
         .replace("network = \"none\"", "network = \"everywhere\"")
         .replace("[limits]\nmemory_mb = 64\n", "")
-        .replace("acme.notes/notes\"", "acme.notes/missing\"");
+        .replace("exec = \"/app/notes\"", "exec = \"/app/missing\"");
     let dir = project(tmp.path(), &bad);
     let ev = run(
         Command::Build(dir.clone()),

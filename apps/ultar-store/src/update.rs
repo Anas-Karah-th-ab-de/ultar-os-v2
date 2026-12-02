@@ -97,7 +97,9 @@ impl Store {
                 self.update_queue = self
                     .apps()
                     .iter()
-                    .filter(|a| self.update_available(&a.id))
+                    // only what this source can deliver: an entry without a package would
+                    // stop the chain
+                    .filter(|a| self.update_available(&a.id) && self.package_path(&a.id).is_some())
                     .map(|a| a.id.clone())
                     .collect();
                 self.next_in_queue()

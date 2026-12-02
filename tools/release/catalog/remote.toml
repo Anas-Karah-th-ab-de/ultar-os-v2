@@ -1,0 +1,35 @@
+[[app]]
+id = "remote"
+category = "remote"
+icon = "monitor"
+publisher = "KM Code Craft"
+source = "ultar"
+version = "@VERSION@"
+size_download = @SIZE@
+package = "@PACKAGE@"
+sha256 = "@SHA256@"
+requires = []
+[app.name]
+ar = "العرض عن بعد"
+en = "Remote view"
+de = "Fernansicht"
+[app.summary]
+ar = "شاهد شاشة جهاز آخر من أجهزتك وتحكم بها."
+en = "See and operate the screen of another of your devices."
+de = "Den Bildschirm eines anderen deiner Geräte sehen und bedienen."
+[app.description]
+ar = "شاهد شاشة جهاز آخر من أجهزتك وتحكم بها."
+en = "See and operate the screen of another of your devices."
+de = "Den Bildschirm eines anderen deiner Geräte sehen und bedienen."
+[[app.permissions]]
+id = "devices"
+[app.permissions.reason]
+ar = "يتّصل فقط بأجهزتك المرتبطة عبر خدمة الربط"
+en = "Reaches only your linked devices through the mesh service"
+de = "Erreicht nur Ihre gekoppelten Geräte über den Verbund-Dienst"
+[[app.permissions]]
+id = "network"
+[app.permissions.reason]
+ar = "لا يتّصل بالإنترنت"
+en = "Does not connect to the internet"
+de = "Verbindet sich nicht mit dem Internet"

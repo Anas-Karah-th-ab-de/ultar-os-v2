@@ -116,7 +116,11 @@ fn file_issues(t: &toml::Table, dir: &Path) -> Vec<Issue> {
     if !dir_has_entries(&payload) {
         issues.push(Issue::NoPayload);
     } else if let Some(exec) = t.get("exec").and_then(toml::Value::as_str) {
-        if !inside(&payload, exec).is_some_and(|p| p.is_file()) {
+        // the launcher unpacks `payload/` as the app's own directory, seen at /app in its cell
+        let program = exec
+            .strip_prefix("/app/")
+            .and_then(|rel| inside(&payload, rel));
+        if !program.is_some_and(|p| p.is_file()) {
             issues.push(Issue::ExecMissing);
         }
     }

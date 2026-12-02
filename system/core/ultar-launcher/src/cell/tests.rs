@@ -25,7 +25,10 @@ fn plan() -> CellPlan {
                 false,
             ),
         ],
-        publish: Some("/data/ultar/publish/camera".into()),
+        own: OwnDirs {
+            publish: Some("/data/ultar/publish/camera".into()),
+            app: Some("/data/ultar/programs/camera".into()),
+        },
         groups: vec![833],
         dev: DevMode::Binds,
         limits: CellLimits {
@@ -57,7 +60,7 @@ fn a_plan_survives_its_command_line() {
         view: Vec::new(),
         shares: Vec::new(),
         areas: Vec::new(),
-        publish: None,
+        own: OwnDirs::default(),
         groups: Vec::new(),
         dev: DevMode::None,
         limits: CellLimits {

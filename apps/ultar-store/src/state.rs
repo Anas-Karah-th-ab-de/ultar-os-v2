@@ -237,7 +237,11 @@ impl Store {
     pub fn chosen_missing(&self) -> Vec<&crate::catalog::CatalogApp> {
         self.apps()
             .iter()
-            .filter(|a| self.chosen.contains(&a.id) && !self.is_installed(&a.id))
+            .filter(|a| {
+                self.chosen.contains(&a.id)
+                    && !self.is_installed(&a.id)
+                    && self.package_path(&a.id).is_some()
+            })
             .collect()
     }
 

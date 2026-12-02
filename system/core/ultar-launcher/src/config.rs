@@ -85,11 +85,20 @@ struct RawPaths {
     app_bus: Option<String>,
     bus_apps: Option<String>,
     areas_root: Option<String>,
-    publish_root: Option<String>,
-    /// `foreign_*`: unknown keys still refuse the file (`deny_unknown_fields` above
-    /// covers the flattened part).
+    /// `foreign_*` and the keys of [`RawAppPaths`]: unknown keys still refuse the file
+    /// (`deny_unknown_fields` above covers the flattened parts).
     #[serde(flatten)]
     foreign: RawForeignPaths,
+    #[serde(flatten)]
+    apps: RawAppPaths,
+}
+
+/// The keys of `[paths]` for the programs of installed packages.
+#[derive(Deserialize)]
+struct RawAppPaths {
+    publish_root: Option<String>,
+    programs_root: Option<String>,
+    compositor_socket: Option<String>,
 }
 
 /// The keys of `[paths]` for apps from other systems.
@@ -116,7 +125,11 @@ impl RawPaths {
             app_bus: optional("app_bus", self.app_bus)?,
             bus_apps: optional("bus_apps", self.bus_apps)?,
             areas_root: optional("areas_root", self.areas_root)?,
-            publish_root: optional("publish_root", self.publish_root)?,
+            apps: AppPaths {
+                publish_root: optional("publish_root", self.apps.publish_root)?,
+                programs_root: optional("programs_root", self.apps.programs_root)?,
+                compositor_socket: optional("compositor_socket", self.apps.compositor_socket)?,
+            },
             foreign: ForeignPaths {
                 runtime: optional("foreign_runtime", self.foreign.foreign_runtime)?,
                 bridge: optional("foreign_bridge", self.foreign.foreign_bridge)?,
@@ -157,11 +170,25 @@ pub struct Paths {
     pub bus_apps: Option<PathBuf>,
     /// The user's file areas (`<areas_root>/<name>`, see `areas.rs`).
     pub areas_root: Option<PathBuf>,
+    /// What native apps get from the launcher (`[paths] publish_root`, `programs_root`, `compositor_socket`).
+    pub apps: AppPaths,
+    /// What apps from other systems need (`[paths] foreign_*`).
+    pub foreign: ForeignPaths,
+}
+
+/// Paths for the native apps of installed packages (`programs.rs`).
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct AppPaths {
     /// Where apps named in `publishers` publish for the system (`<publish_root>/<id>`, `0755`,
     /// owned by the app; the root is the launcher's own `0755` directory).
     pub publish_root: Option<PathBuf>,
-    /// What apps from other systems need (`[paths] foreign_*`).
-    pub foreign: ForeignPaths,
+    /// Where the payloads of installed packages are unpacked (`<programs_root>/<id>`, the
+    /// launcher's own `0755` tree; an app's cell sees its directory read-only at `/app`).
+    /// `None`: nothing is unpacked and a package that names a program of its own is refused.
+    pub programs_root: Option<PathBuf>,
+    /// The compositor's socket (in a directory of `shares`): handed to every native app as
+    /// `ULTAR_COMPOSITOR`, so a package needs no arguments to find its window server.
+    pub compositor_socket: Option<PathBuf>,
 }
 
 /// Directories for apps from other systems (`foreign.rs`).
@@ -404,8 +431,14 @@ mod tests {
     fn only_the_store_publishes_and_a_bad_name_is_refused() {
         let config = Config::parse(SHIPPED).unwrap();
         assert_eq!(config.publishers, ["store"]);
-        let root = config.paths.publish_root.unwrap();
+        let root = config.paths.apps.publish_root.unwrap();
         assert_eq!(root, PathBuf::from("/data/ultar/publish"));
+        assert_eq!(
+            config.paths.apps.programs_root,
+            Some(PathBuf::from("/data/ultar/programs"))
+        );
+        let socket = config.paths.apps.compositor_socket.unwrap();
+        assert!(config.shares.iter().any(|dir| socket.starts_with(dir)));
         let bad = SHIPPED.replace("publishers = [\"store\"]", "publishers = [\"../etc\"]");
         assert_eq!(Config::parse(&bad), Err(ConfigError::Bound("publishers")));
         let none = SHIPPED.replace("publishers = [\"store\"]", "");

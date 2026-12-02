@@ -25,6 +25,9 @@ pub const BUS_ENV: &str = "ULTAR_BUS_SOCKET";
 pub const AREAS_ENV: &str = "ULTAR_AREAS";
 /// Tells an app that keeps the kernel right `camera` where its camera is.
 pub const CAMERA_ENV: &str = "ULTAR_CAMERA";
+/// The apps' variables naming the compositor's socket (`[paths] compositor_socket`; the
+/// second name is the one the Store and App-Builder read).
+const COMPOSITOR_ENVS: [&str; 2] = ["ULTAR_COMPOSITOR", "ULTAR_COMPOSITOR_SOCKET"];
 /// The apps' variable naming their publish directory (only set for apps that have one).
 pub const PUBLISH_ENV: &str = "ULTAR_PUBLISH";
 /// File name of the apps' bus socket inside `app_bus`.
@@ -144,7 +147,7 @@ fn publish_dir(
     owner: Option<datadir::Owner>,
     cell: bool,
 ) -> Option<std::path::PathBuf> {
-    let root = core.config.paths.publish_root.as_ref()?;
+    let root = core.config.paths.apps.publish_root.as_ref()?;
     let named = core.config.publishers.iter().any(|p| p == id.as_str());
     let system = entry.profile == crate::profile::ProfileName::System;
     if !(cell && named && system) {
@@ -250,7 +253,7 @@ fn foreign_cell(
         .setup
         .as_ref()
         .and_then(|root| crate::foreign::setup_dir(root, id));
-    plan.publish = None;
+    plan.own.publish = None;
     // only the compositor's directory of the shared ones; the apps' bus never
     if let Some(app_bus) = &core.config.paths.app_bus {
         plan.shares.retain(|dir| dir != app_bus);
@@ -349,6 +352,18 @@ pub(crate) fn prepare(
         }
     }
     let publish = publish_dir(core, id, &entry, owner, cell);
+    // the payload of its package: in a cell at /app, without one where it lies on the host
+    let app = core
+        .config
+        .paths
+        .apps
+        .programs_root
+        .as_ref()
+        .map(|root| crate::programs::dir(root, id))
+        .filter(|dir| !foreign && dir.is_dir());
+    if !cell {
+        program.exec = crate::programs::on_host(&program.exec, app.as_deref());
+    }
     let mut plan = CellPlan {
         identity: owner.map(|o| (o.uid, o.gid)),
         group_dir,
@@ -364,7 +379,10 @@ pub(crate) fn prepare(
         view: core.config.system_view.clone(),
         shares,
         areas: areas.clone(),
-        publish: publish.clone(),
+        own: crate::cell::OwnDirs {
+            publish: publish.clone(),
+            app: app.filter(|_| cell),
+        },
         groups,
         dev,
         limits: CellLimits {
@@ -383,6 +401,11 @@ pub(crate) fn prepare(
             BUS_ENV.to_owned(),
             dir.join(BUS_SOCKET).to_string_lossy().into_owned(),
         ));
+    }
+    if let (false, Some(socket)) = (foreign, &core.config.paths.apps.compositor_socket) {
+        for name in COMPOSITOR_ENVS {
+            env.push((name.to_owned(), socket.to_string_lossy().into_owned()));
+        }
     }
     if !areas.is_empty() {
         env.push((AREAS_ENV.to_owned(), view::AREAS.to_owned()));

@@ -269,6 +269,10 @@ pub(crate) enum MainAction {
     Install,
     Update,
     Open,
+    /// The catalogue names the app but this source carries no package for it (the image
+    /// catalogue without a store server or a stick): nothing can be installed, so no
+    /// button is offered.
+    Unavailable,
     /// The catalogue does not carry this app (opened from the Installed list).
     InstalledOnly,
 }
@@ -276,13 +280,15 @@ pub(crate) enum MainAction {
 pub(crate) fn main_action(store: &Store, app: &str) -> MainAction {
     let known = store.entry(app).is_some();
     if store.is_installed(app) {
-        if known && store.update_available(app) {
+        if known && store.update_available(app) && store.package_path(app).is_some() {
             MainAction::Update
         } else {
             MainAction::Open
         }
-    } else if known {
+    } else if known && store.package_path(app).is_some() {
         MainAction::Install
+    } else if known {
+        MainAction::Unavailable
     } else {
         MainAction::InstalledOnly
     }

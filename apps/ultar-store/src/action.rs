@@ -172,7 +172,9 @@ pub enum Command {
         /// The text to save.
         report: String,
     },
-    /// The catalogue lists no package file for this app (offline gap).
+    /// The catalogue lists no package file for this app (offline gap). Nothing runs: the
+    /// app page offers no Install button for such an entry (`view::MainAction::Unavailable`),
+    /// so this only answers a request that did not come from a button.
     PackageMissing(String),
 }
 

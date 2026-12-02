@@ -1,5 +1,5 @@
 [[app]]
-id = "org.ultar.files"
+id = "files"
 category = "system"
 icon = "folder"
 publisher = "KM Code Craft"

@@ -151,9 +151,8 @@ pub struct CellPlan {
     /// The user's file areas the app declares: host directory, name below
     /// [`view::AREAS`], writable (never executable).
     pub areas: Vec<(PathBuf, String, bool)>,
-    /// The directory the app publishes to for the system (bound writable, never executable,
-    /// at [`view::PUBLISH`]; others may read it, see `launcher.toml` `publishers`).
-    pub publish: Option<PathBuf>,
+    /// The app's own directories besides its data: its program and what it publishes.
+    pub own: OwnDirs,
     /// Supplementary groups of the app (the user's files group, when it has areas).
     pub groups: Vec<u32>,
     /// Device nodes.
@@ -196,6 +195,38 @@ impl CellLimits {
             "--nproc" => self.nproc = Some(value.parse().ok()?),
             _ => return None,
         }
+        Some(())
+    }
+}
+
+/// The directories of the launcher that belong to one app besides its data directory.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct OwnDirs {
+    /// The directory the app publishes to for the system (bound writable, never executable,
+    /// at [`view::PUBLISH`]; others may read it, see `launcher.toml` `publishers`).
+    pub publish: Option<PathBuf>,
+    /// The app's program directory on the host (the payload of its package), bound
+    /// read-only at [`crate::programs::IN_CELL`].
+    pub app: Option<PathBuf>,
+}
+
+impl OwnDirs {
+    fn push_args(&self, args: &mut Vec<String>) {
+        for (option, dir) in [("--publish", &self.publish), ("--app", &self.app)] {
+            if let Some(dir) = dir {
+                args.extend([option.into(), text(dir)]);
+            }
+        }
+    }
+
+    /// Takes one of the options of [`OwnDirs::push_args`]; `None` for anything else.
+    fn set(&mut self, option: &str, dir: PathBuf) -> Option<()> {
+        let slot = match option {
+            "--publish" => &mut self.publish,
+            "--app" => &mut self.app,
+            _ => return None,
+        };
+        *slot = Some(dir);
         Some(())
     }
 }
@@ -339,9 +370,7 @@ impl CellPlan {
             let mode = if *rw { "rw" } else { "ro" };
             args.extend(["--area".into(), format!("{name}:{mode}:{}", text(host))]);
         }
-        if let Some(dir) = &self.publish {
-            args.extend(["--publish".into(), text(dir)]);
-        }
+        self.own.push_args(&mut args);
         for group in &self.groups {
             args.extend(["--groups".into(), group.to_string()]);
         }
@@ -366,7 +395,7 @@ impl CellPlan {
             view: Vec::new(),
             shares: Vec::new(),
             areas: Vec::new(),
-            publish: None,
+            own: OwnDirs::default(),
             groups: Vec::new(),
             dev: DevMode::None,
             limits: CellLimits::default(),
@@ -396,7 +425,7 @@ impl CellPlan {
                 "--view" => plan.view.push(path()?),
                 "--share" => plan.shares.push(path()?),
                 "--area" => plan.areas.push(parse_area(value)?),
-                "--publish" => plan.publish = Some(path()?),
+                "--publish" | "--app" => plan.own.set(option, path()?)?,
                 "--groups" => plan.groups.push(value.parse::<u32>().ok()?),
                 "--dev" => plan.dev = DevMode::from_word(value)?,
                 "--tmp" | "--drop" | "--nproc" => plan.limits.set(option, value)?,

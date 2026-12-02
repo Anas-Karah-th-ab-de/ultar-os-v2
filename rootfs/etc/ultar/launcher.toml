@@ -57,6 +57,12 @@ app_bus = "/run/ultar/appbus"
 bus_apps = "/run/ultar/launcher/bus-apps.toml"
 areas_root = "/data/ultar/areas"
 publish_root = "/data/ultar/publish"
+# The payload of every installed package is unpacked here (<programs_root>/<id>, owned by the
+# launcher, read-only for everyone else) – never into the system. The app's cell sees its
+# directory read-only at /app; a manifest names its program as /app/<path>.
+programs_root = "/data/ultar/programs"
+# The compositor's socket (in `shares` above): every native app gets it as ULTAR_COMPOSITOR.
+compositor_socket = "/run/ultar/ui/compositor.sock"
 # Apps from other systems (profile app.foreign, docs/integration/ultar-foreign.md): the Linux
 # area written by ultar-foreign is bound read-only (nosuid, nodev) as the root of their cells;
 # the Wayland bridge's directory (ultar-wayland, docs/FREMD-APPS.md P1) read-only at /.ultar;

@@ -122,6 +122,13 @@ fn main_button_row(
         (MainAction::Install, None) => install_button(ui, line, hits, "store.app.install", &app.id),
         (MainAction::Update, None) => install_button(ui, line, hits, "store.app.update", &app.id),
         (MainAction::Open, _) => open_remove_buttons(ui, line, hits, &app.id),
+        (MainAction::Unavailable, _) => {
+            ui.add(
+                line,
+                Text::new(Label::key("store.app.unavailable")).color(ColorRole::TextMuted),
+            )?;
+            Ok(())
+        }
         (MainAction::InstalledOnly, _) => Ok(()),
     }
 }

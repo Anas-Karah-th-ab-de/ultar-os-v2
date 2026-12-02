@@ -8,7 +8,7 @@ category    = "development"
 name        = "app.appbuilder.name"
 description = "app.appbuilder.desc"
 icon        = "assets/icon.svg"
-exec        = "/usr/lib/ultar/apps/km-code-craft.appbuilder/ultar-appbuilder"
+exec        = "/app/ultar-appbuilder"
 
 [form]
 factors     = ["tablet", "laptop", "desktop"]

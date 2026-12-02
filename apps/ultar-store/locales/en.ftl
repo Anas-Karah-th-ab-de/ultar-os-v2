@@ -40,6 +40,7 @@ store.note.discover = — = size comes from the catalogue at run time; the speci
 store.size.unknown = —
 
 store.app.install = Install
+store.app.unavailable = Not available from this source yet.
 store.app.update = Update
 store.app.remove = Remove
 store.app.cancel = Cancel

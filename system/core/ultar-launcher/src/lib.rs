@@ -58,6 +58,7 @@ pub mod plan;
 pub mod platform;
 pub mod policy;
 pub mod profile;
+pub mod programs;
 pub mod rightsfile;
 pub mod service;
 pub mod spawn;

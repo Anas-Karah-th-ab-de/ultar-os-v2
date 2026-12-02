@@ -179,9 +179,13 @@ pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
         };
         sys_cell::bind(host, &target, mode).map_err(|_| CellFailure::Mounts)?;
     }
-    if let Some(host) = plan.publish.as_ref().filter(|h| h.is_dir()) {
+    if let Some(host) = plan.own.publish.as_ref().filter(|h| h.is_dir()) {
         let target = mount_point(root, Path::new(PUBLISH))?;
         sys_cell::bind(host, &target, BindMode::WritableNoExec).map_err(|_| CellFailure::Mounts)?;
+    }
+    if let Some(host) = plan.own.app.as_ref().filter(|h| h.is_dir()) {
+        let target = mount_point(root, Path::new(crate::programs::IN_CELL))?;
+        sys_cell::bind(host, &target, BindMode::ReadOnly).map_err(|_| CellFailure::Mounts)?;
     }
     let old = root.join(OLD);
     std::fs::create_dir(&old).map_err(|_| CellFailure::Root)?;
@@ -216,7 +220,7 @@ mod tests {
             view: Vec::new(),
             shares: Vec::new(),
             areas: Vec::new(),
-            publish: None,
+            own: Default::default(),
             groups: Vec::new(),
             dev: DevMode::None,
             limits: CellLimits {

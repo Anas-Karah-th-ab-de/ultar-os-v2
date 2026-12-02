@@ -30,6 +30,12 @@ pub enum PackageError {
     /// the manifest's `publisher`, if given); a system app's id has no
     /// publisher part.
     Publisher,
+    /// Its payload could not be unpacked: damaged, a path that leaves the app's
+    /// directory, a link or a device in it, too large – or no room for it.
+    Payload,
+    /// The manifest names a program of the package (`/app/…`) that the payload does not
+    /// hold as an executable file.
+    Program,
 }
 
 /// Why a request was refused.
@@ -102,6 +108,8 @@ impl LaunchError {
             Self::Package(PackageError::Signer) => "launcher.error.signer",
             Self::Package(PackageError::Downgrade) => "launcher.error.downgrade",
             Self::Package(PackageError::Publisher) => "launcher.error.publisher",
+            Self::Package(PackageError::Payload) => "launcher.error.payload",
+            Self::Package(PackageError::Program) => "launcher.error.program",
             Self::Platform(_) => "launcher.error.platform",
             Self::Limit => "launcher.error.limit",
             Self::StartFailed => "launcher.error.start_failed",

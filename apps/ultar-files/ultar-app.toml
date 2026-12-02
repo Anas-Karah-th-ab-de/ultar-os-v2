@@ -1,4 +1,4 @@
-id          = "org.ultar.files"
+id          = "files"
 version     = "0.7.1"
 publisher   = "km-code-craft"
 kind        = "native"

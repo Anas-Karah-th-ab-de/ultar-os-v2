@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Builds every app of tools/release/apps.list as an UNSIGNED package pair for the store:
 #   <out>/<id>-<version>.manifest.toml   the app's ultar-app.toml + arch + exec (signed bytes later)
-#   <out>/<id>-<version>.payload.tar.gz  usr/lib/ultar/apps/<id>/<binary> (+ assets), reproducible tar
+#   <out>/<id>-<version>.payload.tar.gz  <binary> (+ assets): the app's own directory, which the launcher
+#                                        unpacks below its programs root and the app sees at /app
 #   <out>/apps.tsv                       id, version, key role, file stem
 #   <out>/ultar-catalog.in.toml          the catalogue with @SIZE:/@SHA256: placeholders
 # Signing happens only on the release server (tools/release/vps/publish-store.sh through the
 # signing service); no key is ever on the build machine.
 # Runs on a builder (B2): `bash tools/release/build-apps.sh [out-dir]` from the repo root.
-# Then: tools/release/publish.ps1 copies <out> to the release server and runs publish-store.sh.
+# Then: tools/release/check-staging.sh <out> (installs every package through the launcher),
+# then tools/release/publish.ps1 copies <out> to the release server and runs publish-store.sh.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 [ -d /usr/lib/rust-1.97/bin ] && export PATH=/usr/lib/rust-1.97/bin:$PATH
@@ -49,7 +51,7 @@ print(os.path.dirname(p["manifest_path"]))' "$crate")
   ver=$(sed -n 's/^version *= *"\(.*\)".*/\1/p' "$man" | head -1)
   [ -n "$id" ] && [ -n "$ver" ] || fail "$man: id/version"
   stem="$id-$ver"
-  exec_path="/usr/lib/ultar/apps/$id/$bin"
+  exec_path="/app/$bin"
   # Manifest: arch and exec go before the first [table] (TOML: keys after a table belong to it).
   python3 - "$man" "$ARCH" "$exec_path" >"$OUT/$stem.manifest.toml" <<'PY'
 import sys,re
@@ -65,9 +67,9 @@ else:
     add.append([l for l in lines[:first] if re.match(r"^\s*exec\s*=",l)][0])
 print("\n".join(head+add+[""]+lines[first:]).rstrip("\n"))
 PY
-  P="$W/payload-$id"; mkdir -p "$P/usr/lib/ultar/apps/$id"
-  install -m 0755 "$BIN/$bin" "$P/usr/lib/ultar/apps/$id/$bin"
-  [ -d "$dir/assets" ] && cp -r "$dir/assets" "$P/usr/lib/ultar/apps/$id/assets"
+  P="$W/payload-$id"; mkdir -p "$P"
+  install -m 0755 "$BIN/$bin" "$P/$bin"
+  [ -d "$dir/assets" ] && cp -r "$dir/assets" "$P/assets"
   tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$P" -cf - . | gzip -9n >"$OUT/$stem.payload.tar.gz"
   entry="tools/release/catalog/$id.toml"
   [ -f "$entry" ] || fail "no catalogue entry $entry"

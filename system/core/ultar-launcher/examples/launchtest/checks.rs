@@ -187,5 +187,6 @@ pub fn all(run: &Run, packages: &Packages, admin: &Client) -> Result<(), String>
     good(run, packages, admin)?;
     evil(run, packages, admin)?;
     groups(run)?;
-    lifecycle(run, packages, admin)
+    lifecycle(run, packages, admin)?;
+    super::own::own_program(run, packages, admin)
 }

@@ -90,7 +90,7 @@ impl World {
              system_view = [\"/usr\", \"/bin\", \"/lib\", \"/lib64\", \"{bin}\"]\nshares = [\"{d}/share\"]\n\
              accept_missing = [{}]\nmax_running = 8\nstop_grace_ms = 500\n\
              [paths]\nstate_dir = \"{d}/state\"\ndata_root = \"{d}/appdata\"\ncell_root = \"{d}/cells\"\n{group}\
-             system_keys = \"{d}/keys/system\"\nstore_keys = \"{d}/keys\"\n\
+             system_keys = \"{d}/keys/system\"\nstore_keys = \"{d}/keys\"\nprograms_root = \"{d}/programs\"\n\
              compositor_rights = \"{d}/share/compositor-apps.toml\"\noutput_socket = \"{d}/out.sock\"\n",
             accept.join(", "),
             d = self.dir.display()
@@ -150,6 +150,7 @@ impl World {
             "store.other",
             "store.evil",
             "store.net",
+            "store.tool",
             "viewer",
             "single",
             "multi",
@@ -195,6 +196,47 @@ impl World {
         let out = self.path(&format!("{name}.uap"));
         ultar_pkg::pack_and_sign(&manifest, &src, &out, key).unwrap();
         out.display().to_string()
+    }
+
+    /// Signs a package with manifest `text` whose payload is the directory `src`.
+    pub fn sign_dir(&self, name: &str, text: &str, src: &Path, system: bool) -> String {
+        let key = if system {
+            &self.system_key
+        } else {
+            &self.store_key
+        };
+        self.sign_dir_with(name, text, src, key)
+    }
+
+    /// Like [`World::sign_dir`], with the private key `key`.
+    pub fn sign_dir_with(&self, name: &str, text: &str, src: &Path, key: &str) -> String {
+        let manifest = self.path(&format!("manifest-{name}.toml"));
+        std::fs::write(&manifest, text).unwrap();
+        let out = self.path(&format!("{name}.uap"));
+        ultar_pkg::pack_and_sign(&manifest, src, &out, key).unwrap();
+        out.display().to_string()
+    }
+
+    /// A package that brings its own program: the test app as `bin/app` in its payload,
+    /// named by the manifest as `/app/bin/app` (with `args`).
+    pub fn package_own_program(
+        &self,
+        id: &str,
+        version: &str,
+        args: &[&str],
+        system: bool,
+    ) -> String {
+        let src = self.path(&format!("payload-{id}-{version}"));
+        std::fs::create_dir_all(src.join("bin")).unwrap();
+        std::fs::copy(TESTAPP, src.join("bin/app")).unwrap();
+        std::fs::write(src.join("version"), version).unwrap();
+        let list: Vec<String> = args.iter().map(|a| format!("\"{a}\"")).collect();
+        let text = format!(
+            "id = \"{id}\"\nversion = \"{version}\"\nkind = \"native\"\nname = \"app.{id}.name\"\n\
+             exec = \"/app/bin/app\"\nargs = [{}]\n",
+            list.join(", ")
+        );
+        self.sign_dir(&format!("{id}-{version}"), &text, &src, system)
     }
 
     /// Trusts one more key under `dir/name.ed25519` (`dir`: `keys` for the

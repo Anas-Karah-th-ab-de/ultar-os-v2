@@ -18,26 +18,27 @@ use crate::launcher::{lock, states, Launcher};
 use crate::manifest::{normalised_absolute, Manifest};
 use crate::perm::{Permission, PermissionSet};
 use crate::profile::ProfileName;
+use crate::programs::{self, Staged};
 use crate::store::Entry;
 use crate::version::order as version_order;
 use std::path::Path;
 use ultar_bus::messages::launcher::InstallReply;
-use ultar_pkg::SignedManifest;
+use ultar_pkg::{SignedManifest, SignedPackage};
 
 /// Largest package the launcher reads (its signature covers all of it).
 pub const MAX_PACKAGE: u64 = 256 << 20;
 
 /// Verifies `package` against the system keys, then the store keys.
-fn verify(config: &Config, package: &Path) -> Result<(SignedManifest, ProfileName), PackageError> {
+fn verify(config: &Config, package: &Path) -> Result<(SignedPackage, ProfileName), PackageError> {
     let meta = std::fs::symlink_metadata(package).map_err(|_| PackageError::Read)?;
     if !meta.file_type().is_file() || meta.len() > MAX_PACKAGE {
         return Err(PackageError::Read);
     }
     let paths = &config.paths;
-    if let Ok(signed) = ultar_pkg::verify_signed(package, &paths.system_keys) {
+    if let Ok(signed) = ultar_pkg::open_signed(package, &paths.system_keys) {
         return Ok((signed, ProfileName::System));
     }
-    ultar_pkg::verify_signed(package, &paths.store_keys)
+    ultar_pkg::open_signed(package, &paths.store_keys)
         .map(|signed| (signed, ProfileName::Standard))
         .map_err(|_| PackageError::Signature)
 }
@@ -92,14 +93,20 @@ pub fn may_replace(previous: &Entry, fingerprint: &str, version: &str) -> Result
 }
 
 impl Launcher {
-    /// Verifies and registers the package at `package`.
+    /// Verifies the package at `package`, unpacks its payload as the app's program
+    /// directory ([`crate::programs`]) and registers it.
     pub fn install(&self, package: &str) -> Result<InstallReply, LaunchError> {
         if !normalised_absolute(package) {
             return Err(LaunchError::Invalid);
         }
         let config = lock(&self.core).config.clone();
-        let (signed, profile_name) =
-            verify(&config, Path::new(package)).map_err(LaunchError::Package)?;
+        let (
+            SignedPackage {
+                manifest: signed,
+                payload,
+            },
+            profile_name,
+        ) = verify(&config, Path::new(package)).map_err(LaunchError::Package)?;
         let manifest = Manifest::parse(&signed.bytes)
             .map_err(|e| LaunchError::Package(PackageError::Manifest(e)))?;
         if !id_fits_signer(
@@ -114,7 +121,19 @@ impl Launcher {
         profile
             .admit(&manifest)
             .map_err(|e| LaunchError::Package(PackageError::Profile(e)))?;
-        self.register(&manifest, &signed, profile_name)
+        let staged = match &config.paths.apps.programs_root {
+            Some(root) => {
+                Some(programs::stage(root, &manifest.id, &payload).map_err(LaunchError::Package)?)
+            }
+            None => None,
+        };
+        if !programs::programs_present(&manifest, staged.as_ref()) {
+            if let Some(staged) = staged {
+                staged.discard();
+            }
+            return Err(LaunchError::Package(PackageError::Program));
+        }
+        self.register(&manifest, &signed, profile_name, staged)
     }
 
     /// Registers an app from another system (`launcher.install_foreign`, only callers
@@ -136,22 +155,58 @@ impl Launcher {
             key_name: String::new(),
             key_fingerprint: fingerprint,
         };
-        self.register(&parsed, &signed, profile)
+        self.register(&parsed, &signed, profile, None)
     }
 
+    /// Records the app; `staged`: its unpacked payload, which becomes its program
+    /// directory once every check passed – and only stays when the state was written.
     fn register(
         &self,
         manifest: &Manifest,
         signed: &SignedManifest,
         profile_name: ProfileName,
+        staged: Option<Staged>,
     ) -> Result<InstallReply, LaunchError> {
         let mut core = lock(&self.core);
+        let allowed = Self::may_register(&core, manifest, signed, profile_name);
+        let swapped = match (allowed, staged) {
+            (Err(e), staged) => {
+                if let Some(staged) = staged {
+                    staged.discard();
+                }
+                return Err(e);
+            }
+            (Ok(()), None) => None,
+            (Ok(()), Some(staged)) => Some(
+                staged
+                    .swap()
+                    .map_err(|e| LaunchError::Storage(crate::store::StateError::Io(e.kind())))?,
+            ),
+        };
+        let recorded = Self::record(&mut core, manifest, signed, profile_name);
+        match (&recorded, swapped) {
+            (Ok(_), Some(swapped)) => swapped.keep(),
+            (Err(_), Some(swapped)) => swapped.undo(),
+            (_, None) => {}
+        }
+        if recorded.is_ok() {
+            drop(core);
+            self.note("launcher.installed", &manifest.id);
+        }
+        recorded
+    }
+
+    /// Whether the package may become the app `manifest.id` now.
+    fn may_register(
+        core: &crate::launcher::Core,
+        manifest: &Manifest,
+        signed: &SignedManifest,
+        profile_name: ProfileName,
+    ) -> Result<(), LaunchError> {
         if core.stopping {
             return Err(LaunchError::ShuttingDown);
         }
-        let id = manifest.id.clone();
-        let previous = core.store.state.get(&id).cloned();
-        if let Some(previous) = &previous {
+        if let Some(previous) = core.store.state.get(&manifest.id) {
             // an app of one profile never takes over the id of another profile's app
             if previous.profile != profile_name {
                 return Err(LaunchError::Package(PackageError::Signer));
@@ -165,6 +220,17 @@ impl Launcher {
             may_replace(previous, &signed.key_fingerprint, version)
                 .map_err(LaunchError::Package)?;
         }
+        Ok(())
+    }
+
+    fn record(
+        core: &mut crate::launcher::Core,
+        manifest: &Manifest,
+        signed: &SignedManifest,
+        profile_name: ProfileName,
+    ) -> Result<InstallReply, LaunchError> {
+        let id = manifest.id.clone();
+        let previous = core.store.state.get(&id).cloned();
         let uid = core.store.state.uid_for(&id)?;
         let owner = core.owner(uid)?;
         datadir::ensure_app_dir(&core.config.paths.data_root, id.as_str(), owner)
@@ -183,7 +249,6 @@ impl Launcher {
         core.store.state.put(id.clone(), entry);
         core.store.save()?;
         core.write_rights_or_withdraw()?;
-        self.note("launcher.installed", &id);
         Ok(InstallReply {
             app: id.to_string(),
             uid,

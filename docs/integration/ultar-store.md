@@ -4,6 +4,24 @@ Area: **apps (area 6)**, crate `apps/ultar-store` (`ultar-store` lib + `ultar-st
 binary). Boards: `design/boards/project/{Store,SurfaceStates,CompactStore,CompactStoreApp}.dc.html`.
 Spec: DESKTOP-SPEC §7.2/§7.3 · clicks: docs/ui/CLICKS.md · rules: docs/APP-RULES.md.
 
+## Installation (2026-12-02)
+
+`store.install` → `launcher.install {package}` is the whole installation: the launcher unpacks the verified
+payload into its program tree and the app runs from `/app` in its cell
+([ultar-launcher.md](ultar-launcher.md) §6). Before this the launcher only registered the manifest, so an app
+from the Store showed "Open" without a program on the device.
+
+* Packages: payload = the app's own directory, `exec = "/app/<binary>"` (`tools/release/build-apps.sh`).
+  `tools/release/check-staging.sh` installs and starts every staged package through the launcher code before
+  it is published; `ci-release.sh` runs it.
+* An entry of a catalogue that carries no package for it (the image catalogue without a server or a stick)
+  shows "Not available from this source yet" instead of an Install button (`MainAction::Unavailable`); the
+  "chosen at installation" hint and "update all" only count what the source can deliver.
+* The Files app's id is `files` everywhere (image, manifest, catalogue); `org.ultar.files` was not a valid
+  app id for the launcher.
+* Packages published before this change (catalogue of 2026-11-25) name programs under
+  `/usr/lib/ultar/apps/<id>/` and stay not startable: publish a new set.
+
 ## Open points first
 
 1. **One launcher contract (wave 9 integration).** The Store uses main's
