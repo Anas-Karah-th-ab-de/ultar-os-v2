@@ -107,26 +107,50 @@ pub(super) fn announce(hc: &mut Hc, link: &mut Link, sub: u16, marker: u16) -> R
     link.send(hc, &f)
 }
 
-/// The EDID of the screen at `connector`, if the dock hands one out within two seconds.
-pub(super) fn edid(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8) -> Result<Option<Vec<u8>>, String> {
-    let mut answers = ch.say(hc, link, 0x15, 0x20, &[connector])?;
-    answers.extend(ch.say(hc, link, 0x15, 0x21, &[connector])?);
-    let end = crate::arch::uptime_ms() + 2000;
-    loop {
-        for a in &answers {
-            let len = usize::from(a.id).saturating_sub(0x14);
-            if a.sub == 0x21 && len >= 128 && len % 128 == 0 && a.body.len() >= 22 + 128 {
-                let e = &a.body[22..];
-                let sum = e[..128].iter().fold(0u8, |s, b| s.wrapping_add(*b));
-                if e[..8] == [0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0] && sum == 0 {
-                    return Ok(Some(e[..len.min(e.len())].to_vec()));
-                }
+/// The EDID in `answers`, if one of them carries a valid one.
+fn edid_in(answers: &[Answer]) -> Option<Vec<u8>> {
+    for a in answers {
+        let len = usize::from(a.id).saturating_sub(0x14);
+        if a.sub == 0x21 && len >= 128 && len % 128 == 0 && a.body.len() >= 22 + 128 {
+            let e = &a.body[22..];
+            let sum = e[..128].iter().fold(0u8, |s, b| s.wrapping_add(*b));
+            if e[..8] == [0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0] && sum == 0 {
+                return Some(e[..len.min(e.len())].to_vec());
             }
         }
+    }
+    None
+}
+
+/// The EDID of the screen at `connector`: the dock is asked whether it has one (0x15/0x20) and
+/// for it (0x15/0x21), again every 300 ms for up to four seconds – a screen behind a converter
+/// in the dock takes that long after power-on. What the dock said last is logged if none came.
+pub(super) fn edid(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8) -> Result<Option<Vec<u8>>, String> {
+    let end = crate::arch::uptime_ms() + 4000;
+    let mut last = String::new();
+    loop {
+        let mut answers = ch.say(hc, link, 0x15, 0x20, &[connector])?;
+        answers.extend(ch.say(hc, link, 0x15, 0x21, &[connector])?);
+        let round = crate::arch::uptime_ms() + 300;
+        loop {
+            if let Some(e) = edid_in(&answers) {
+                return Ok(Some(e));
+            }
+            for a in answers.iter().filter(|a| a.sub == 0x20 || a.sub == 0x21) {
+                last = format!("{:#x}/{:#x}({}):", a.id, a.sub, a.body.len());
+                for b in a.body.iter().skip(22).take(12) {
+                    last += &format!(" {b:02x}");
+                }
+            }
+            if crate::arch::uptime_ms() > round {
+                break;
+            }
+            answers = ch.drain(hc, link, 20);
+        }
         if crate::arch::uptime_ms() > end {
+            crate::kprintln!("[dl3] connector {connector}: the dock's last word on the EDID: {last}");
             return Ok(None);
         }
-        answers = ch.drain(hc, link, 20);
     }
 }
 
