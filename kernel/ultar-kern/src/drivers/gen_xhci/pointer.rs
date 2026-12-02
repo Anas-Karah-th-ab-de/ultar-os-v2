@@ -9,7 +9,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use spin::Mutex;
 
-/// Largest report read at once.
+/// Room for one report (the parts of the page that requests point at); see [`Pointer::len`].
 const REPORT: u32 = 64;
 /// Reports asked for ahead. The driver takes completed transfers only when the kernel looks; with
 /// a single request outstanding a press and its release that fall between two looks reach the
@@ -22,6 +22,11 @@ struct Pointer {
     slot: u32,
     dci: u32,
     buf: u64,
+    /// Bytes asked for per request: one packet of the endpoint. A request for more is only
+    /// answered when it is full or a short packet came – a mouse whose report fills its packet
+    /// (Logitech receiver: 8 bytes in 8-byte packets) then delivered 8 reports at once every
+    /// 64 ms, of which the first was read: the pointer crawled and clicks were lost.
+    len: u32,
     layout: Layout,
 }
 
@@ -60,17 +65,18 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc) -> 
     }
     hc.control(slot, 0x21, 0x0A, 0, d.iface as u16, 0, 0); // SET_IDLE
     let abs = layout.x.abs;
-    PTRS.lock().push(Pointer { hc: hc.index, slot, dci, buf, layout });
+    let len = u32::from(mp).clamp(1, REPORT);
+    PTRS.lock().push(Pointer { hc: hc.index, slot, dci, buf, len, layout });
     for i in 0..AHEAD {
-        request(hc, slot, dci, buf + i * u64::from(REPORT));
+        request(hc, slot, dci, buf + i * u64::from(REPORT), len);
     }
     Ok(Some(String::from(if abs { "tablet" } else { "mouse" })))
 }
 
-/// Ask for a report into the REPORT bytes at `buf`.
-fn request(hc: &mut Hc, slot: u32, dci: u32, buf: u64) {
+/// Ask for a report (one packet of `len` bytes) into the part of the page at `buf`.
+fn request(hc: &mut Hc, slot: u32, dci: u32, buf: u64, len: u32) {
     let ring = hc.ring(slot, dci);
-    ring.push(buf, REPORT, (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
+    ring.push(buf, len, (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
     w32(hc.db + slot as u64 * 4, dci);
 }
 
@@ -88,7 +94,7 @@ pub(super) static REPORTS: [core::sync::atomic::AtomicU32; 2] = [const { core::s
 /// A transfer of endpoint `(slot, dci)` completed (`code`, `left` bytes not transferred): if it is a
 /// pointer's report, hand it to its input node, ask for the next one and return true.
 pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, left: u32) -> bool {
-    let buf = {
+    let (buf, len) = {
         let list = PTRS.lock();
         let Some(p) = list.iter().find(|p| p.hc == hc.index && p.slot == slot && p.dci == dci) else { return false };
         REPORTS[usize::from(!matches!(code, 1 | 13))].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
@@ -96,7 +102,7 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
         let named = if trb != 0 { u64::from(super::r32(trb)) | u64::from(super::r32(trb + 4)) << 32 } else { 0 };
         let at = if (p.buf..p.buf + AHEAD * u64::from(REPORT)).contains(&named) && (named - p.buf) % u64::from(REPORT) == 0 { named } else { p.buf };
         if matches!(code, 1 | 13) {
-            let n = REPORT.saturating_sub(left) as usize;
+            let n = p.len.saturating_sub(left) as usize;
             // SAFETY: `at` is a REPORT-sized part of this pointer's page; the controller wrote `n` <= REPORT bytes into it.
             let data = unsafe { core::slice::from_raw_parts(at as *const u8, n) };
             let l = &p.layout;
@@ -107,9 +113,9 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
                 crate::input::usb_pointer(hc.index, slot, buttons, l.x.read(body), l.y.read(body), wheel);
             }
         }
-        at
+        (at, p.len)
     };
-    request(hc, slot, dci, buf);
+    request(hc, slot, dci, buf, len);
     true
 }
 
