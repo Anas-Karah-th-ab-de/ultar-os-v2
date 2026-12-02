@@ -281,7 +281,14 @@ pub(super) fn bring_up(
         &params,
     ) {
         Ok(st) => Ok(st),
-        Err(ultar_intel_gt::Error::GucLoad { status }) => Ok(Status::decode(status)),
+        Err(ultar_intel_gt::Error::GucLoad { status }) => {
+            // what the boot ROM saw of the image (header word) and where the image was mapped
+            let header = dev.mmio.read(0xc014);
+            let entry = ultar_intel_display::ggtt::read_pte(&mut dev.mmio, image_gtt);
+            let first = file.get(..4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+            crate::kprintln!("[intel-gt] load failed: status {status:#x}, header seen {header:#x} (file starts {first:#x}), image at GGTT {image_gtt:#x} -> entry {entry:#x}, attributes {:#x}, WOPCM {wopcm_size:#x}", dev.pte_attrs);
+            Ok(Status::decode(status))
+        }
         Err(e) => Err(format!("{e}")),
     }
 }

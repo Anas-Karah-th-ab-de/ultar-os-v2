@@ -11,6 +11,18 @@ use alloc::vec::Vec;
 use ultar_intel_display::ggtt;
 use ultar_intel_gt::ctb::Shared;
 
+/// "Device memory" in a GGTT entry (graphics 12.70 and later, as in Linux `XE_GGTT_PTE_DM`): the
+/// address is an offset into the chip's stolen memory, not a page of RAM.
+const PTE_DEVICE_MEMORY: u64 = 1 << 1;
+
+/// The attribute bits for pages of RAM. The bits are copied from the firmware's scan-out entry,
+/// and on bare metal that picture lies in stolen memory: with its "device memory" bit the GuC's
+/// loader read the firmware image from stolen memory instead of from our pages (Beelink: header
+/// word 0x1 instead of 0x6, "production key check failed").
+fn ram_attrs(pte_attrs: u64) -> u64 {
+    pte_attrs & !PTE_DEVICE_MEMORY
+}
+
 /// Kernel pages mapped into the GGTT for the GuC.
 pub struct GgttBuf {
     phys: u64,
@@ -32,16 +44,17 @@ impl GgttBuf {
             }
         };
         let list: Vec<u64> = (0..pages).map(|i| phys + i * 4096).collect();
+        let attrs = ram_attrs(dev.pte_attrs);
         let buf = GgttBuf { phys, pages, gtt };
         // the GT does not look into the CPU's caches: write the zeroes out, and drop the lines so
         // what the GuC writes later is read from memory
         flush(phys, pages * 4096);
-        if let Err(e) = ggtt::map(&mut dev.mmio, gtt, &list, dev.pte_attrs) {
+        if let Err(e) = ggtt::map(&mut dev.mmio, gtt, &list, attrs) {
             // An entry did not read back as written. Seen in 2 of 16 runs on the Beelink while
             // the GuC was running, and both times every entry was right on a second look: the
             // read was wrong, not the table. Map once more (write, read back, flush).
             let bad = Self::first_bad(dev, gtt, &list);
-            if bad.is_none() && ggtt::map(&mut dev.mmio, gtt, &list, dev.pte_attrs).is_ok() {
+            if bad.is_none() && ggtt::map(&mut dev.mmio, gtt, &list, attrs).is_ok() {
                 crate::kprintln!(
                     "[intel-gt] note: GGTT read-back at {gtt:#x} failed once ({e}), second pass good"
                 );
