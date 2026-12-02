@@ -221,7 +221,9 @@ pub fn tick() {
     } else {
         CPU_BUSY.fetch_add(weight, Ordering::Relaxed);
     }
-    if fast && !crate::svcdev::dri::waiting() {
+    if crate::percpu::id() == 0 && crate::input::hot() { // core 0 reads the input devices: fast while in use
+        fast_timer(true);
+    } else if fast && !crate::svcdev::dri::waiting() {
         fast_timer(false);
     }
     // core 0 counts ticks of the normal rate also while its timer runs fast

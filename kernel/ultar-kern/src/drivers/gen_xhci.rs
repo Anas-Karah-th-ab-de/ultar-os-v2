@@ -295,6 +295,7 @@ impl Hc {
     fn kbd_report(&mut self, k: usize, code: u32) {
         let (slot, dci, buf) = (self.kbds[k].slot, self.kbds[k].dci, self.kbds[k].buf);
         if matches!(code, 1 | 13) {
+            crate::input::touched();
             let mut rep = [0u8; 8];
             unsafe { core::ptr::copy_nonoverlapping(buf as *const u8, rep.as_mut_ptr(), 8) };
             let last = self.kbds[k].last;

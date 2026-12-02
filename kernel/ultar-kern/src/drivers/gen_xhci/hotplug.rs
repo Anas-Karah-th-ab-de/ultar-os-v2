@@ -148,6 +148,9 @@ pub(super) fn attach_port(hc: &mut Hc, p: u32) {
         if round == 1 {
             reset_port(hc, p);
         }
+        if r32(hc.op + 0x400 + (p as u64 - 1) * 0x10) & CCS == 0 {
+            return;
+        }
         let Some(speed) = enable_port(hc, p) else {
             let sc = r32(hc.op + 0x400 + (p as u64 - 1) * 0x10);
             crate::kprintln!("[xhci] controller {c} port {p}: not enabled, try {round} (port state {sc:#x})");

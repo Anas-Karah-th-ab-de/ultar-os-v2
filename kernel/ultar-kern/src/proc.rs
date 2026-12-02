@@ -1394,14 +1394,24 @@ pub fn futex_wake_locked(ps: &mut [Box<Proc>], pa: u64, n: u64) -> u64 {
 }
 
 /// Zeitgeber aus einem Benutzerprogramm: anderen Prozessen Rechenzeit geben
+/// The 10-ms window in which each core last looked at its time slice.
+static SLICE: [core::sync::atomic::AtomicU64; crate::arch::MAXCPU] = [const { core::sync::atomic::AtomicU64::new(0) }; crate::arch::MAXCPU];
+
 pub fn on_timer(f: &mut TrapFrame) {
     let me = current();
     let killed = PROCS.lock().iter().find(|p| p.pid == me).and_then(|p| p.killed);
     if let Some(st) = killed {
         exit_thread(st, true);
     }
-    // Zeitscheibe 20 ms (jeder zweite Takt dieses Kerns)
-    if crate::arch::uptime_ms() / 10 % 2 != 0 {
+    let cpu = crate::percpu::id();
+    if cpu == 0 {
+        // keyboards and pointers at every tick, also while a program runs on this core
+        crate::drivers::gen_xhci::pump_input();
+    }
+    // Zeitscheibe 20 ms (jeder zweite Takt dieses Kerns); a fast timer (`apic::fast_timer`) ticks
+    // many times in those 10 ms: the first tick counts
+    let window = crate::arch::uptime_ms() / 10;
+    if window % 2 != 0 || SLICE[cpu % SLICE.len()].swap(window, Ordering::Relaxed) == window {
         return;
     }
     let (others, sig) = {

@@ -430,7 +430,25 @@ fn absinfo(index: u8, axis: u8) -> Option<Vec<u8>> {
 
 /// A report of the USB mouse or tablet in `slot`: buttons (bit 0 left, 1 right, 2 middle), X and Y
 /// (relative motion or absolute position), wheel. Queued while a program reads input nodes.
+/// Uptime (ms) of the last report of a USB keyboard or pointer.
+static LAST_REPORT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// A keyboard or pointer reported just now: the person is at the machine.
+pub fn touched() {
+    LAST_REPORT.store(crate::arch::uptime_ms(), core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Someone is using a keyboard or pointer right now (a report within the last half second).
+/// While this holds, core 0 looks at the input devices every 250 µs instead of every 10 ms
+/// (`apic::tick`): the driver polls, and a pointer that is read 100 times a second in steps of
+/// a tick, with the surface woken a tick later, moves in jerks.
+pub fn hot() -> bool {
+    let t = LAST_REPORT.load(core::sync::atomic::Ordering::Relaxed);
+    t != 0 && crate::arch::uptime_ms().saturating_sub(t) < 500
+}
+
 pub fn usb_pointer(hc: usize, slot: u32, buttons: u8, x: i32, y: i32, wheel: i32) {
+    touched();
     let raw = crate::eingabe::roh();
     let mut nodes = NODES.lock();
     let Some(n) = nodes.iter_mut().find(|n| n.hc == hc && n.slot == slot && n.kind != Kind::Keyboard) else { return };
@@ -462,6 +480,8 @@ pub fn usb_pointer(hc: usize, slot: u32, buttons: u8, x: i32, y: i32, wheel: i32
     }
     push(n, 0, 0, 0);
     crate::socket::bump();
+    // a sleeping core takes the surface that waits for this now, not at its next tick
+    crate::apic::wake_waiters();
 }
 
 /// The `ioctl`s every node answers: `EVIOCGVERSION`, `EVIOCGID`, `EVIOCGNAME`, `EVIOCGPHYS`,
