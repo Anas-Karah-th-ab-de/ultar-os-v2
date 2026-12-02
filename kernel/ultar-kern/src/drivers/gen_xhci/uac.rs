@@ -1,5 +1,5 @@
 //! USB sound cards of the xHCI driver (USB Audio Class 1.0, 16-bit PCM): headsets, microphones,
-//! the microphone of a camera, USB speakers. Every card gets a node `/dev/ultar/pcm-usb<N>`
+//! the microphone of a camera, USB speakers. Every card gets a node `/dev/ultar/pcm-usb<N>` (`mic-usb<N>` if it only records)
 //! (`svcdev/pcm.rs`) that speaks like the built-in card's node: 48 kHz, 16 bit, stereo.
 //!
 //! * At attach only the descriptors are read (`ultar_uac::desc`): one alternate setting for
@@ -252,9 +252,10 @@ pub enum UacError {
     Io,
 }
 
-/// The numbers of the cards that are there.
-pub fn nodes() -> Vec<usize> {
-    CARDS.lock().iter().map(|c| c.index).collect()
+/// The numbers of the cards that are there, each with whether it has an output (a card
+/// without one is a microphone and gets a node of another name).
+pub fn nodes() -> Vec<(usize, bool)> {
+    CARDS.lock().iter().map(|c| (c.index, c.layout.play.is_some())).collect()
 }
 
 /// Drop endpoint `dci` of `slot` (Configure Endpoint with only its drop flag).

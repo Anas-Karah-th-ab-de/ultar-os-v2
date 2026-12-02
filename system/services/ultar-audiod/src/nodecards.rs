@@ -159,7 +159,7 @@ mod tests {
         let cards = NodeCards::new(&node);
         assert!(cards.cards().is_empty(), "no node, no card");
         for name in [
-            "pcm", "pcm-mono", "pcm-usb1", "pcm-usb0", "pcm-usb", "pcm-usbx", "kamera",
+            "pcm", "pcm-mono", "pcm-usb1", "pcm-usb0", "pcm-usb", "pcm-usbx", "mic-usb2", "kamera",
         ] {
             std::fs::write(dir.join(name), b"").unwrap();
         }
