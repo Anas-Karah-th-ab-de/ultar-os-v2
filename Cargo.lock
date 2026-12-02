@@ -4296,6 +4296,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ocr-e2e"
+version = "0.9.0"
+dependencies = [
+ "ultar-i18n",
+ "ultar-ocr",
+ "ultar-ui",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9131,6 +9140,13 @@ dependencies = [
  "ultar-bus",
  "ultar-service",
  "ultar-svckit",
+]
+
+[[package]]
+name = "ultar-ocr"
+version = "0.9.0"
+dependencies = [
+ "tract-onnx",
 ]
 
 [[package]]

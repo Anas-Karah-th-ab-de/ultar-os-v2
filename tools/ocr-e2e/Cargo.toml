@@ -1,0 +1,15 @@
+[package]
+name = "ocr-e2e"
+description = "Ultar OS: the text recognition with its real models on pages drawn by the system's text renderer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+ultar-ocr = { path = "../../system/services/ultar-ocr" }
+ultar-ui = { path = "../../platform/ultar-ui" }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }

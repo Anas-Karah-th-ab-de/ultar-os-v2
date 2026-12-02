@@ -1,0 +1,16 @@
+[package]
+name = "ultar-ocr"
+description = "Ultar OS text recognition: finds the lines of text in a picture and reads them (Arabic, Latin), offline"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+name = "ultar_ocr"
+path = "src/lib.rs"
+
+[dependencies]
+# The models (PP-OCRv5: finding lines, reading a line) run in tract - pure Rust, as in ultar-face.
+tract-onnx = "0.23"
+

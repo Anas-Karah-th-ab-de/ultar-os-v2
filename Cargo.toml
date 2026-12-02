@@ -64,6 +64,8 @@ members = [
     "apps/ultar-pdf",
     "apps/ultar-camera",
     "system/core/ultar-mjpeg",
+    "system/services/ultar-ocr",
+    "tools/ocr-e2e",
     "apps/ultar-terminal",
     "apps/ultar-remote",
     "external/ultar-telegram",
@@ -163,6 +165,8 @@ opt-level = 3
 
 # Gesichtserkennung: Rechenkerne auf Geschwindigkeit
 [profile.release.package.ultar-face]
+opt-level = 3
+[profile.release.package.ultar-ocr]
 opt-level = 3
 [profile.release.package.tract-linalg]
 opt-level = 3
