@@ -48,6 +48,16 @@ fn run_limited(program: &str, args: &[&str], secs: u64) -> (String, String, Stri
     (status, read(&out), read(&err))
 }
 
+/// The first lines ART wrote: its first complaint is the cause, the last ones only its end.
+fn first_lines(text: &str) -> String {
+    let lines: Vec<String> = text
+        .lines()
+        .take(12)
+        .map(|l| l.chars().take(240).collect())
+        .collect();
+    lines.join(" | ")
+}
+
 fn last_lines(text: &str) -> String {
     let lines: Vec<&str> = text.lines().rev().take(3).collect();
     lines.into_iter().rev().collect::<Vec<_>>().join(" | ")
@@ -81,7 +91,7 @@ fn hello(proc_mounted: bool, tmpfs: bool) -> Result<(), String> {
         },
         if tmpfs { "tmpfs" } else { "on the area's disk" },
         last_lines(&err)
-    ))
+    ) + &format!(" FIRST: {} OUT: {}", first_lines(&err), first_lines(&out)))
 }
 
 /// `--check NAME`: the ART check with `--dex`, otherwise the other checks (`raw`).
