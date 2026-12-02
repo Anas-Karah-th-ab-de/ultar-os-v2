@@ -255,7 +255,7 @@ Zwei Prüfprogramme (`system/services/ultar-agentd/examples/`):
 | Modell | Wo | Form gehalten | Richtig | Dauer je Anfrage |
 |---|---|---|---|---|
 | Qwen2.5 7B Q4_K_M | .8, Prozessor, `llama-server` | 16/18 | 16/18 | rund 2 min (Rechner gleichzeitig mit Kernbau belastet; die 2 Fehlschläge waren Zeitüberschreitungen nach 110 s im zweiten Schritt, das Werkzeug war beide Male richtig gewählt) |
-| Qwen2.5 0,5B Q4_K_M | .8, Prozessor | vor der Änderung: nach 5 Anfragen 1 richtig (Wiederholungen bis zur Grenze, erfundene Antworten wie „10 %“ ohne Werkzeug); danach: meist gehalten, 8 von 13 richtig (Lauf nicht zu Ende gesehen) | – | 9–50 s |
+| Qwen2.5 0,5B Q4_K_M | .8, Prozessor | vor der Änderung: nach 5 Anfragen 1 richtig (Wiederholungen bis zur Grenze, erfundene Antworten wie „10 %“ ohne Werkzeug); danach 17/18 | 9/18 (falsches Werkzeug, z. B. Lautstärke statt Flugmodus) | im Mittel 19 s |
 | Qwen2.5 0,5B Q4_K_M | **server3 (Ultar-Kern)**, `ultar-llm`, ein Faden | 8 von 9 Anfragen vom Modell beantwortet | Werkzeuge wirklich benutzt (`storage`: „198 of 213 GB free“, `network_status`, `list_apps`, `battery`, `notifications`), Inhalt teils falsch („0 %“ zum Akku, Lautstärke über `battery`) | 1,4–8,8 s |
 
 Folgerung: Die Antwortform ist für ein Modell ab mittlerer Größe kein Problem; das kleinste Modell reicht für den
