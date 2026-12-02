@@ -12,7 +12,7 @@ Ultar OS is an independent operating system by **KM Code Craft** with its own ke
 **KM Code Craft** · <https://code-craft.tech> · <info@code-craft.tech> · developed by Mohamad Anas Kara Mohamad
 (محمد أنس قرة محمد) · names, logo and where they appear: [docs/BRAND.md](docs/BRAND.md)
 
-> **Stand 01.12.2026 – Neuaufbau (v2) weit fortgeschritten.** Dieses Repository ordnet Ultar OS in sieben klar
+> **Stand 02.12.2026 – Neuaufbau (v2) weit fortgeschritten.** Dieses Repository ordnet Ultar OS in sieben klar
 > getrennte Bereiche. Kern, Compositor, Desktop-Hülle, Launcher, Apps als eigene Prozesse, Installation und Intel-Grafik laufen auf dem Ultar-Kern (am Beelink auch direkt gestartet). Einzelne Teile der alten Oberfläche (`platform/ultar-shell`) bestehen noch. Was fertig ist und was nicht: [docs/STATUS.md](docs/STATUS.md), alles Offene: [docs/OFFEN-PLAN.md](docs/OFFEN-PLAN.md).
 
 ## Aufbau – sieben Bereiche

@@ -116,10 +116,10 @@ in `Cargo.toml` and `messages/mod.rs`). To ship the service:
   would be better; the bus cannot pass descriptors yet.
 - **Jobs are not run in a cell** (only the programs of the jobs folder run, with the service's user).
 - Large files are hashed on the service loop (a 4 GiB file blocks it while hashing).
-- **No real hardware**: not run on the Ultar kernel, the Beelink, a VM or the A30; ARM64 not built.
+- **Real hardware**: the service runs in the image on the Beelink (seen 02.12.2026); pairing two real devices, the real account server and ARM64 are untested.
 - The clipboard owner (compositor) does not call `mesh.clipboard_set` yet; computing jobs have no bus call.
 
-Everything that is still open, in the order it should be finished: `docs/OFFEN-VERBUND-HELFER.md`.
+Everything that is still open, in the order it should be finished: `docs/OFFEN-PLAN.md`.
 
 ## Nachtrag 24.11.2026: auf einem anderen Gerät handeln, Abbild
 

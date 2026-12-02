@@ -1376,7 +1376,7 @@ note = ""
 [action."mesh.inbox"]
 status = "missing"
 boards = "MeshPairJoin:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1"
-note = "mesh surface (boards approved 2026-11-24): not built yet, see docs/OFFEN-VERBUND-HELFER.md"
+note = "mesh surface (boards approved 2026-11-24): not built yet, see docs/OFFEN-PLAN.md"
 
 [action."mesh.near.pair"]
 status = "ok"

@@ -1,6 +1,6 @@
 # Treiberziele – zwei Testrechner vollständig
 
-Stand 01.12.2026 (Abgleich; ältere Welle-A-Angaben unten sind dadurch überholt, wo sie widersprechen) · Ziel: Ultar-Kern (ohne Linux) läuft auf **beiden** Rechnern vollständig, jeder Treiber als `.utr`
+Stand 02.12.2026 (Abgleich; ältere Welle-A-Angaben unten sind dadurch überholt, wo sie widersprechen) · Ziel: Ultar-Kern (ohne Linux) läuft auf **beiden** Rechnern vollständig, jeder Treiber als `.utr`
 im Installationsmedium.
 
 - **T1** Lenovo ThinkPad P1 Gen 3 – Laptop (Akku, Panel 4K, Touchpad, WLAN) → `devices/thinkpad-p1-gen3/`
@@ -35,7 +35,7 @@ und danach der Treiber gebaut – als letzter Bauteil (Stufe 4).
 | I2C (LPSS) + HID-über-I2C (Touchpad, Mehrfinger-Gesten) | ✔ | – | ⬜ | HID over I2C |
 | Akku, Netzteil, Deckel, Tasten (Helligkeit/Lautstärke), Thermik, Lüfter – über ACPI/EC | ✔ | Thermik/Lüfter | ⬜ (braucht AML) | ACPI, ThinkPad-EC |
 | Energie: Frequenz (HWP), C-Zustände, Schlafen S3/s2idle, TDP-Grenzen (RAPL) | ✔ | ✔ | ⬜ | Intel SDM |
-| USB-Klassen: Audio (Headset), UVC (Kamera), CDC/ECM | ✔ | ✔ | ⬜ | USB-Klassen-Normen |
+| USB-Klassen: Audio (Headset), UVC (Kamera), CDC/ECM | ✔ | ✔ | 🔧 UVC ✅ am Gerät (C920, 1280×720, 02.12.2026); CDC-ECM in QEMU teilweise; **Audio-Klasse ⬜** (USB-Mikrofone, zweite Tonkarte gehen nicht) | USB-Klassen-Normen |
 | SD-Kartenleser | Genesys | O2 Micro | 🔧 `gen-sdhci` (SDHCI): Hochfahren am echten O2 Micro (VFIO) belegt – Reset, Fähigkeiten (v5, 200 MHz), Karten-Erkennung; Karten-Init + PIO-Lesen codiert, endgültig mit eingelegter Karte zu prüfen; Schreiben offen; Genesys (T1) prüfen | SD Host Spec |
 | SMBus/SPD, Sensoren | ✔ | ✔ | 🔧 | SMBus 2.0 |
 | TPM 2.0 (für Verschlüsselung im Installer) | ✔ | ✔ | ⬜ | TCG TIS/CRB |
@@ -45,7 +45,7 @@ und danach der Treiber gebaut – als letzter Bauteil (Stufe 4).
 
 | Treiber | T1 | T2 | Stand | Hinweis |
 |---|---|---|---|---|
-| **WLAN Intel** | AX201 | BE200 | 🔧 T2: `gen-iwl` – Firmware, Netzsuche, WPA2 über `netd`, DHCP und Ping über `wlan0` am Beelink belegt (01.12.2026, `docs/integration/wlan.md`); **offen:** Wiederverbinden nach Trennen, WPA3, HT/VHT/HE, T1 (AX201) ungeprüft. Braucht die **geschlossene Intel-Firmware** (frei weitergebbar, wird nur geladen). Die Firmware-Schnittstelle ist nur über den Linux-Quelltext beschrieben → eigener Treiber nach dieser Beschreibung + eigener 802.11-Stapel (WPA2/WPA3). Größtes Einzelpaket. |
+| **WLAN Intel** | AX201 | BE200 | 🔧 T2: `gen-iwl` – Firmware, Netzsuche, WPA2 über `netd`, DHCP und Ping über `wlan0` am Beelink belegt (01.12.2026, `docs/integration/wlan.md`); WPA3, 802.11n mit 40 MHz (300 Mbit/s) und Wiederverbinden am Gerät belegt (02.12.2026); **offen:** VHT/HE, A-MPDU, AP-Modus, Beitritt schlägt in etwa 4 von 48 Versuchen fehl, T1 (AX201) ungeprüft. Braucht die **geschlossene Intel-Firmware** (frei weitergebbar, wird nur geladen). Die Firmware-Schnittstelle ist nur über den Linux-Quelltext beschrieben → eigener Treiber nach dieser Beschreibung + eigener 802.11-Stapel (WPA2/WPA3). Größtes Einzelpaket. |
 | Bluetooth Intel (USB-HCI + Firmware) | ✔ | ✔ | 🔧 HCI-Host da; Intel-Erkennung (Read Version TLV) am echten BE200 belegt (Variante, Modus, Firmware-Name); Firmware-Ladung (Secure Send + Reset) offen, braucht Bootloader-Modus + `.sfi` im Abbild (`docs/integration/bt-intel.md`) | HCI ist Norm; Firmware geschlossen |
 | NPU (Intel AI Boost) | – | ✔ | 🔧 Stufe N0 am Gerät geprüft (VFIO, 24.11.2026: Takt, Einschalten bis zum laufenden IP-Block, Ausschalten); noch keine Inferenz; Stufen: `docs/integration/intel-npu.md` | keine offene Norm, aber offener Linux-Treiber als Beschreibung; Firmware geschlossen |
 

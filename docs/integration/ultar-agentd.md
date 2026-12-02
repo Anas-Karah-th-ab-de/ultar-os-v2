@@ -50,7 +50,7 @@ lender when it becomes unusable · nothing dangerous without confirmation · tex
   `mesh.think`, `llm.complete`, `sysdialog.authenticate`. The shell and the helper app call `agent.ask`.
 - The model service must offer the contract `messages/llm.rs` (`llm.state`, `llm.complete`).
 
-Open points of the helper and of the mesh are collected in `docs/OFFEN-VERBUND-HELFER.md`.
+Open points of the helper and of the mesh are collected in `docs/OFFEN-PLAN.md`.
 
 ## Nachtrag 24.11.2026: anderes Gerät, Abbild
 

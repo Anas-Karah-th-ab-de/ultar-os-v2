@@ -5,7 +5,7 @@
 #
 # The kind of device follows the edition (ULTAR_EDITION: phone, desktop, server).
 #
-# Open (docs/OFFEN-VERBUND-HELFER.md): files. The person's file areas (/data/ultar/areas)
+# Open (docs/OFFEN-PLAN.md): files. The person's file areas (/data/ultar/areas)
 # are reachable for the launcher only, so this service can neither read a file to send
 # (no --share) nor put a received one where the Files app shows it (the inbox is its
 # own folder). Handing over what is open in an app works without files. Without --jobs

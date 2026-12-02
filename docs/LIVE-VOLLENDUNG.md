@@ -48,15 +48,15 @@ bereits über VFIO belegt (siehe die jeweiligen `docs/integration/*`).
 
 **Stand 01.12.2026 (Direktstart Beelink):** W1–W4 weitgehend ✅ – Firmware-Start (ALIVE, eingebettetes PNVM, `INIT_COMPLETE`, NVM 2×2,
 MAC), Netzsuche, Verbinden, WPA2-Personal über `ultar-netd` (nl80211), DHCP und Ping über `wlan0` sind am Beelink mit einem echten
-Zugangspunkt belegt. Ausführlich: `docs/integration/wlan.md`. **Offen:** Wiederverbinden nach Trennen am Gerät, WPA3, HT/VHT/HE
-(derzeit 20 MHz, bis 54 Mbit/s). Der frühere UMAC-Fehler bei `PHY_CONFIGURATION` (0x20000038) war durch das eingebettete PNVM (TLV 74)
+Zugangspunkt belegt. Ausführlich: `docs/integration/wlan.md`. Seit 02.12.2026 auch WPA3, 802.11n (40 MHz, 300 Mbit/s) und
+Wiederverbinden belegt. **Offen:** VHT/HE, A-MPDU, AP-Modus (`docs/OFFEN-PLAN.md` T-3). Der frühere UMAC-Fehler bei `PHY_CONFIGURATION` (0x20000038) war durch das eingebettete PNVM (TLV 74)
 behoben worden (Commit `95d8d0e`).
 
 **Restliche Schritte (gestaffelt, je Stufe am Gerät prüfbar):**
 1. ~~**W1 Bringup/VFIO**~~ ✅ erledigt (ALIVE, PNVM, NVM, MAC – siehe oben).
 2. ~~**W2 MAC/Queues**~~ ✅ erledigt (Befehlskanal, Sende-Warteschlangen, RX-Ring).
 3. ~~**W3 802.11:** Scannen, Verbindung zu einem AP, Authentifizierung~~ ✅ erledigt.
-4. **W4 WPA2/WPA3:** WPA2 ✅ (Handschlag in `netd`, CCMP in der Karte); WPA3 offen.
+4. ~~**W4 WPA2/WPA3**~~ ✅ erledigt (WPA2, WPA3, gemischt).
 5. **Prüfen (live):** `netz`/`dhcp` über WLAN an einem **echten AP**; „verbindet sich" nur so belegbar.
 
 Hinweis (Verlauf): W3/W4 galten als mehrere Sitzungen, sind für WPA2 inzwischen erledigt. Linux `iwlwifi`/`mac80211`

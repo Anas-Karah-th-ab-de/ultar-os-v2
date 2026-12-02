@@ -1,5 +1,8 @@
 # Ultar OS – Umbauplan: Struktur, Trennung, Treiber im Installationsmedium
 
+> Verlauf: Dies ist der Umbauplan vom 22.11.2026. Was daraus heute offen ist, steht in `docs/OFFEN-PLAN.md`
+> (Abgleich 02.12.2026); der Stand je Phase in `docs/STATUS.md`.
+
 KM Code Craft · Stand 22.11.2026 · Grundlage: Repo `ultar-os` (main, 14f037c) · Maßstab: Ubuntu 26.04 LTS Desktop
 
 > Ziel: Ultar OS wird ein sauber geschichtetes System nach Clean Code, das auf jedem Gerät mindestens so gut
@@ -480,7 +483,7 @@ Kern-Test (`wsl-x11.py geraete`-Äquivalent in QEMU).
 | **P11 Ultar-Kern auf ARM64** | Port + Handy-Treiber über die Werkstatt (siehe §9) | Handy startet ohne Linux bis zur Oberfläche; danach Funk, Ton, Kamera |
 | **P10 Gleichwertigkeit** | Barrierefreiheit, A/B-Updates mit Rückfall, Rettungsmodus, Ladbare Kern-Module (Stufe B) | Prüfliste §2 vollständig grün |
 
-**Stand 01.12.2026 (Abgleich mit `docs/review/ABGLEICH.md` und `docs/STATUS.md`):** P0/P0b/P1 ERLEDIGT · P2 TEILWEISE
+**Stand 01.12.2026 (Abgleich mit `docs/STATUS.md`; Offenes: `docs/OFFEN-PLAN.md`):** P0/P0b/P1 ERLEDIGT · P2 TEILWEISE
 (`ultar-i18n` da, `ultar-sprache` noch nicht entfernt) · P2b OFFEN (Installer/Startseite/Konsole weiter im Kern:
 `kernel/ultar-kern/src/main.rs`) · P2c ERLEDIGT · P3 TEILWEISE (`ultar-hal` + Backends da, alte Hülle greift
 weiter direkt zu) · P4 ERLEDIGT (`ultar-devd`-Daemon, Bus-Dienst `devices`) · P5 ERLEDIGT (Launcher startet jede

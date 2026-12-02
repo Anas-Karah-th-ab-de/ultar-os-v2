@@ -1,9 +1,9 @@
 # Unabhängige Prüfungen – Befunde und Stand
 
-Stand 01.12.2026 (Befunde 23.11.2026, nach Welle 4; unten fortgeschrieben) · Drei Prüfer, die den Code nicht
+Stand 02.12.2026 (Befunde 23.11.2026, nach Welle 4; unten fortgeschrieben) · Drei Prüfer, die den Code nicht
 geschrieben haben, haben versucht, ihn zu brechen. Jeder Befund ist durch einen Test oder durch Lesen belegt.
 **Kein Teil ist damit „produktionsreif“** – die offenen Punkte unten sperren den Einsatz. A1 und S1 (siehe unten)
-sind seitdem behoben; der Abgleich mit dem Code steht in `docs/review/ABGLEICH.md`.
+sind seitdem behoben; der Abgleich mit dem Code (02.12.2026) steht in `docs/OFFEN-PLAN.md`.
 
 ## Behoben (Korrektur + Test im Repo)
 
@@ -28,42 +28,12 @@ sind seitdem behoben; der Abgleich mit dem Code steht in `docs/review/ABGLEICH.m
 | Oberfläche (alt) | Ein langsames Bild machte aus einem Tipp einen langen Druck (Tipp ging verloren) | schwer |
 | Server | Kennwort-Hashing ohne Obergrenze (Speicher), VPN-Adressen von einem Konto aufbrauchbar, Token gelöschter Konten weiter gültig und auf das nächste Konto übertragbar, Anmelde-Zeit verriet Konten | schwer |
 
-## Offen – sperrt den Einsatz
+## Offen
 
-| # | Bereich | Befund | Was nötig ist |
-|---|---|---|---|
-| G1 | Kern/Grafik | Nur der Bildspeicher der Firmware: ein Bildschirm, vblank nur nachgebildet (60-Hz-Raster), kein Touch-Treiber (USB-Tastatur, -Maus und -Tablet gehen jetzt) | Grafiktreiber (virtio-gpu, Intel/Xe), Touch (I2C-HID) |
-| R1 | Root-Dienste | 25 Dienstdateien ohne `user` (20 in `rootfs`, vom Test erzwungen, + 5 in `editions`; Liste in `docs/review/ABGLEICH.md`) | aufteilen in kleine Helfer oder Bus-Aufrufe |
-| H1 | Hardware | Direktstart am Beelink läuft seit 30.11.2026 (ohne KVM); ThinkPad nicht getestet; A/B-Start nur in QEMU geprüft | Freigabe und Einschaltknopf vor Ort |
-| K6 | Start | kein Zähler gegen ältere Fassung in einer EFI-Variable, kein Hardware-Wachhund nach dem Start | eigene Untersuchung (Firmware-Dienste stürzten in OVMF ab) |
-
-Seit dem 23.11.2026 behoben – sperrt nicht mehr den Einsatz:
-- **A1 App-Starter** – `ultar-launcher` (user 805) startet jede App als eigenen Benutzer (20000–49999) in ihrer
-  Zelle (mount+pid, read-only System-Sicht, privates /tmp, Daten 0700, Gruppe `apps/<app>`); Rechte nur aus dem
-  signierten Manifest (`system/core/ultar-launcher/src/{spawn,cell,rightsfile}.rs`).
-- **S1 Desktop-Hülle** – `ultar-desktop` (user 816): Leiste, Menüs, Schnelleinstellungen, Sperre (`ultar-lock`),
-  Systemdialoge (`ultar-sysdialog`); Clients des Compositors (`platform/ultar-desktop/`).
-
-## Offen – leichter (vor Freigabe der jeweiligen Stufe)
-
-Kern: kein `SCM_CREDENTIALS` (nur `SO_PEERCRED`); AHCI-Cache-Flush bei fsync offen (NVMe-`flush` vorhanden); Set-ID-Bits beim Start ignoriert ·
-Updater: Daemon noch ohne Dienst-Rahmen; nach fehlgeschlagener Gesundheitsprüfung startet niemand neu · statischer ARM64-Bau des Updaters braucht TLS ohne C-Bibliothek ·
-Server: Proxy-Grenzen (Caddy) nur als Konfigurationsdatei geprüft ·
-Tests: zwei Ablauf-Tests der alten Oberfläche scheitern auf GitHub gelegentlich (Ursache offen, Fehlermeldung zeigt jetzt den Zustand); `ultar-logd` `after_sigkill` einmal gescheitert, nicht nachstellbar · Bildzeit nur auf dem Bau-Rechner gemessen, nicht auf ruhiger Hardware ·
-Kern (Rest von K5): einige große Kern-Puffer werden noch ohne Rückweg angefordert (Kopie der epoll-Liste, `/proc`-Listen und
-Wecktabelle des Planers je Fadenzahl, Lesen des Bildspeichers, Metadaten der Wirts-Datenträger) – begrenzt und aus dem
-Vorrat bedient, Liste in `docs/integration/kernel-memory-groups.md`; kein Prozessor-Anteil je Gruppe; nicht auf echter
-Hardware geprüft ·
-Bus: Grenzen je Kennung (beibehaltene Themen, Dienstnamen), vorhandene Datei am Sockel-Pfad nicht blind ersetzen ·
-Einstellungsdienst: Bestätigung nach Fristablauf, Bestätigung nennt nicht die Änderung, `--allow-all` neben Richtlinie,
-Budget für App-Schlüssel, Bildschirm-Kennungen von der Meldereihenfolge abhängig, keine Sperre gegen zweite Instanz ·
-devd: Index ohne Seriennummer (alter signierter Index wird angenommen), widerrufener Schlüssel wirkt erst nach Neustart,
-`devices.shutdown` für jeden erlaubten Aufrufer · Kern: `/proc/meminfo` zeigt den
-ganzen Rechner · Server: Benutzernamen nicht normalisiert, keine Grenze für Geräte je Konto, Signalisierung ohne
-Ratenbegrenzung · Baukasten: 10 kleinere Verhaltensfehler (Schieber mit NaN, Zeilenumbruch-Zeichen im Textfeld …).
-
-Die vollständigen Berichte mit Fundstellen: `docs/review/ultar-ui-runde-1.md`; die Angriffs-Programme liegen unter
-`tools/kern-test/attacks/` und in den Testordnern (`*review*`, `*sec_review*`).
+Abgeglichen am 02.12.2026: Die früheren Abschnitte „Offen – sperrt den Einsatz“ und „Offen – leichter“ nannten
+Punkte, die längst behoben sind (siehe die Tabellen „Behoben“ und „Sicherheit P0“ in dieser Datei). Was aus den
+Prüfrunden wirklich noch offen ist, steht nur noch in **`docs/OFFEN-PLAN.md`** (S-1 … S-5, Y-2, Y-10, Y-11, T-5, N-4).
+Fundstellen der Berichte: `docs/review/*-runde-*.md`; Angriffs-Programme: `tools/kern-test/attacks/`.
 
 ## Sicherheit P0 – behoben am 28.11.2026
 
@@ -95,24 +65,11 @@ Die vollständigen Berichte mit Fundstellen: `docs/review/ultar-ui-runde-1.md`; 
 
 Noch offen dazu: der Anruf-Bildschirm erscheint weiterhin ohne Bindung an ein „klingelt“-Ereignis von `ril`/`calld`; `mprotect` ändert Rechte nur auf dem eigenen Kern, ohne Abgleich der anderen Prozessorkerne (wie schon `munmap`); Bluetooth-Tastaturen über `btd` werden jetzt wie alle virtuellen Geräte abgewiesen, bis devd/Compositor sie über eine feste Kennung des Erzeugers zulassen und Sicherheitstasten nur von Hardware nehmen.
 
-## Welle 8 – offen nach der Integration (Stand 24.11.2026)
+## Welle 8 (24.11.2026) – Verlauf
 
-Behoben in `integ/wave8`: S-1 (Sperre nur durch den Besitzer der Sitzung), S-2 (kein offener „Zwilling“ eines
-gesicherten WLANs), S-3 (Rechte-Bit 64 und Opcode 30/41 doppelt belegt → Anruf-Bildschirm 128, eigene Kopfzeile
-256, Opcode 42), S-6 (PIN nach 10 Fehlversuchen gesperrt bis zum Kennwort; unlesbare Zählerdatei = Wartezeit für
-alle), S-16, L-1…L-11 und R2-1 des App-Starters, Kennungs-Kollision 813 (calld → 829). Berichte:
-`docs/review/launcher-runde-2.md`, `docs/review/security-runde-welle-8.md`, `docs/review/integration-welle-8.md`.
-
-| # | Bereich | Befund | Was nötig ist |
-|---|---|---|---|
-
-Leichter: S-14
-(`ultar.profile` unter Linux aus der Bootzeile) · der Starter kann
-`ui.call-screen`/`ui.client-header`/`ui.output-config` nicht erteilen · „Im Ordner zeigen“ des Browsers ruft
-`ultar-files --select`, das Dateien-App noch nicht kennt · boringtun/ring für aarch64 ungeprüft · ultar-check auf
-main 7744e78 schon mit 20 Befunden (Kern-Texte, `unsafe` ohne SAFETY in pci.rs) · Arbeitsbereich-clippy über die
-CI-Auswahl hinaus scheitert an Altlasten-Crates · ultar-cloud: zwei Tests unter umask 002 · Installer-E2E nur
-mit `INSTALLER_E2E=1`.
+Behoben in `integ/wave8`: S-1, S-2, S-3, S-6, S-16, L-1…L-11, R2-1, Kennungs-Kollision 813 (calld → 829). Berichte:
+`launcher-runde-2.md`, `security-runde-welle-8.md`, `integration-welle-8.md`. Rest (Rolle `ui.call-screen`,
+`ultar-files --select`) steht in `docs/OFFEN-PLAN.md` (S-3, A-8).
 
 ## Geprüft und in Ordnung
 

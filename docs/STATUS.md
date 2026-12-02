@@ -131,7 +131,7 @@ Sprache nirgends angewandt, Apps bekamen weder Sprache noch Thema, Uhr und Sperr
 |---|---|
 | **SSH auf den Ultar-Kern** | `ultar-sshd` (reines Rust) läuft auf dem eigenen Kern: Schlüssel-Anmeldung, Befehle, Exit-Code, scp/sftp, fremder Schlüssel und Kennwort abgewiesen, parallele Sitzungen – `ssh-e2e.sh` (`SSH: ALLES OK`) in `ci.sh`. Server-/Desktop-Ausgabe ohne OpenSSH aus dem Ubuntu-Bereich, ein Dienst (`entwickler`), Server standardmäßig an (nur mit Schlüssel); Web-Verwaltung schreibt Schlüssel dorthin, wo `ultar-sshd` liest. Offen: Empfangstempo ~0,3 MB/s (`docs/integration/ssh.md`) |
 | **USB-C-Netz** | RNDIS-Empfang behoben (Ursache: eigener RNDIS-`SET` mit 28 statt 32 Byte, nicht QEMU); DHCP, DNS, TCP, ping über `usb0`; Abziehen gibt Adresse und Standardroute ab, erneutes Anstecken (`usb1`) übernimmt sie – `usb-net-e2e.sh` in `ci.sh`. CDC-ECM-Treiber da, braucht einen echten Dongle |
-| Doku-Abgleich | `docs/review/ABGLEICH.md`: jeder offene Punkt gegen den Code geprüft; STATUS, OFFENE-BEFUNDE, DRIVER-TARGETS, PLAN berichtigt |
+| Doku-Abgleich | Abgleich vom 28.11. (abgelöst durch `docs/OFFEN-PLAN.md`, 02.12.): jeder offene Punkt gegen den Code geprüft; STATUS, OFFENE-BEFUNDE, DRIVER-TARGETS, PLAN berichtigt |
 | TLB-Abgleich | Entwurf + halbe Umsetzung auf `wip/tlb-shootdown`, nicht übernommen |
 
 ## Treiber-Welle A (28.11.2026) – Netzwerk-Fundament und DMA-Schutz
@@ -250,27 +250,19 @@ neue Oberfläche: Compositor, Desktop-Hülle und Apps sind nicht gebaut; nichts 
   Bildschirmübertragung im Verbund (Überlauf im Testmuster); dazu liefen Tests der Oberfläche, die gemeinsame Umgebungsvariablen ändern, gegeneinander (fiel erst auf GitHub auf) – jetzt nacheinander.
 - Die alte Geräteart-Erkennung (`ultar-edition`) ist durch `ultar-profile` + `ultar-hal-system` ersetzt.
 
-## Noch nicht gemacht (ehrlich, Stand 01.12.2026)
+## Noch nicht gemacht / nicht geprüft
+
+Abgeglichen am 02.12.2026 gegen den Code. Alles Offene – auch was nur am Gerät noch zu prüfen ist – steht in
+**`docs/OFFEN-PLAN.md`** und nur dort. Kurzfassung der Phasen des alten Plans (`docs/PLAN.md`):
 
 | Phase | Stand |
 |---|---|
-| P2 | TEILWEISE: `ultar-i18n` mit Katalog (ar/en/de) ist da; `ultar-sprache` existiert noch und wird in wenigen CLI-/Legacy-Stellen aufgerufen; nicht alle alten Oberflächentexte umgestellt |
-| P2b | OFFEN: Kern enthält weiter `install.rs`, `startseite.rs`, `shell.rs` (`kernel/ultar-kern/src/main.rs`); daneben existiert `apps/ultar-installer-ui`, der Kern-Installer läuft aber weiter |
-| P3 | TEILWEISE: `ultar-hal` + Backends (gfx, linux, netlink, system) vorhanden; die alte Hülle `platform/ultar-shell` greift weiter direkt auf `/sys`/`/dev` zu |
-| P4 | ERLEDIGT: `ultar-devd` läuft als Dienst (user 804), Bus-Dienst `devices`, Treiberwahl/Gesundheitsprüfung/Rückfall/Quarantäne (`system/core/ultar-devd/daemon.rs`) |
-| P5/P6 | ERLEDIGT (Desktop): `ultar-compositor` (user 811), Hülle `ultar-desktop` (user 816, Leiste/Menüs/Schnelleinstellungen), Sperre `ultar-lock`, Systemdialoge `ultar-sysdialog`, Apps als eigene Prozesse über `ultar-launcher` |
-| P7 | TEILWEISE: signiertes Treiber-Depot + Index vorhanden; ladbare Kern-Module (`.uko`) fehlen, Treiber weiter einkompiliert |
-| P8–P11 | P8 Installation A–Z ERLEDIGT (QEMU), Verschlüsselung (LUKS2) ERLEDIGT, TPM-Bindung offen; P9/P10 TEILWEISE; P11 ARM-Port OFFEN |
-| Treiber | siehe „Abgleich 01.12.2026“ und „Treiber-Welle A“; WLAN (BE200) verbindet seit 01.12.2026 mit WPA2/WPA3 und 802.11n (`docs/integration/wlan.md`); fehlen u. a. Bluetooth-Firmware, ACPI-AML/Thermik, TPM, Kamera, Touch (I2C-HID), Stufe 4 |
-| Umbenennung | OFFEN: deutsche Bezeichner weiter vorhanden (`ultar-verbund`, `ultar-zellen`, …) |
-
-## Nicht geprüft
-
-- Echte Hardware: Beelink unter KVM (Stufe 1) und seit 30.11.2026 **direkt gestartet** (Intel-Anzeige, WLAN mit WPA2/WPA3, USB-C-Dock). Nicht einzeln belegt: NVMe-Schreibtest, VT-d mit 2 Einheiten, SD mit Karte, BT-Firmware. ThinkPad und A30 nicht getestet.
-- Die GitHub-Prüfung (`.github/workflows/ci.yml`) läuft auf GitHub: Format, Regeln, Tests, statischer ARM64-Bau der neuen Bausteine und Kern-Start in QEMU.
-- ARM64: nur gebaut (statisch, in der GitHub-Prüfung), nicht ausgeführt; `ultar-llm` (llama.cpp) wurde nicht gebaut.
-- Arabische Texte sind nicht von einem Muttersprachler gegengelesen.
-- Zielwerte in `tools/budgets.toml` sind Vorgaben, keine Messwerte.
+| P2 Texte | TEILWEISE: `ultar-i18n` (ar/en/de) trägt die neue Oberfläche; `ultar-sprache` lebt in 15 Stellen weiter (OFFEN-PLAN Y-9) |
+| P2b Kern ohne Oberfläche | OFFEN: `install.rs`, `startseite.rs`, `shell.rs` im Kern (Y-7) |
+| P3 HAL | TEILWEISE: alte Hülle `ultar-shell` greift direkt auf `/sys`/`/dev` zu (Y-8) |
+| P4–P6 | ERLEDIGT (devd, Compositor, Desktop-Hülle, Sperre, Systemdialoge, Starter) |
+| P7 Treiber-Depot | TEILWEISE: ladbare Kern-Module fehlen (N-5) |
+| P8–P11 | Installation und LUKS2 ERLEDIGT; TPM offen (N-3); ARM64 nur gebaut (N-6) |
 
 ## Entscheidungen der Bausteine, die noch bestätigt werden sollten
 

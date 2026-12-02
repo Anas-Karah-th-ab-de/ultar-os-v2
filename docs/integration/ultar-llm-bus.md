@@ -35,7 +35,7 @@ einen Ersatz der Buchse (Zustand, weitergereichter Aufruf, ohne Modell-Dienst).
 
 ## Offen
 
-Siehe `docs/OFFEN-VERBUND-HELFER.md` (Gerät in die Klasse einrechnen, Start des Modell-Dienstes, Lauf
+Siehe `docs/OFFEN-PLAN.md` (Gerät in die Klasse einrechnen, Start des Modell-Dienstes, Lauf
 gegen den echten Dienst).
 
 ## Nachtrag 25.11.2026: der Modell-Dienst läuft, wenn die Person ihn eingeschaltet hat

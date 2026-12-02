@@ -1,7 +1,7 @@
 # Helfer nach dem Muster von AYO – Plan
 
 KM Code Craft · Ultar OS v2 · 30.11.2026 · baut auf `ultar-agentd` (`docs/integration/ultar-agentd.md`) und der Merkliste
-`docs/OFFEN-VERBUND-HELFER.md` auf.
+`docs/OFFEN-PLAN.md` auf.
 
 ## 1. Was AYO ist (Quelle: heyayo.com, Herstellerangaben)
 
