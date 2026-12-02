@@ -6,6 +6,9 @@
 # the area's device pcm_ultar, built here with gcc and libasound2-dev). A refused app hears silence
 # at the speed of a microphone, and the recording as soon as the sound server allows it.
 #   sound-alsa-check.sh ULTAR_SOUND_BINARY        (root: it makes /.ultar and /.ultar-sound for the run)
+#   AREA=<tree> sound-alsa-check.sh ULTAR_SOUND_BINARY   the same inside a built Linux area (chroot): its own
+#                  /etc/asound.conf, its own ALSA library and the pcm_ultar that make-linux-runtime.sh built
+#                  there (the area needs aplay/arecord: TEST_EXTRA=alsa-utils)
 # Verdict lines: "SOUND-ALSA: OK" and "SOUND-ALSA-MIC: OK" (without gcc or the ALSA headers:
 # "SOUND-ALSA-MIC: SKIPPED"); without aplay (alsa-utils): "SOUND-ALSA: SKIPPED".
 set -eu
@@ -13,19 +16,33 @@ BIN=${1:?path of ultar-sound}
 fail() { echo "SOUND-ALSA: FEHLER – $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || fail "needs root"
 [ -x "$BIN" ] || fail "no program at $BIN"
-command -v aplay >/dev/null 2>&1 || { echo "SOUND-ALSA: SKIPPED (no aplay)"; exit 0; }
-[ ! -e /.ultar ] && [ ! -e /.ultar-sound ] || fail "/.ultar or /.ultar-sound exists already"
-W=$(mktemp -d)
-trap 'kill "$SERVER" 2>/dev/null || true; rm -rf "$W" /.ultar /.ultar-sound' EXIT
-mkdir /.ultar /.ultar-sound
-cp "$BIN" /.ultar/ultar-sound
+# R: the root the programs see ("" or the area); IN: how a program is started there; C: the
+# directory of the run as the programs see it (W: as this script sees it)
+R=${AREA:-}
+NODE=
+if [ -n "$R" ]; then
+  [ -x "$R/usr/bin/aplay" ] || fail "no aplay in the area $R (TEST_EXTRA=alsa-utils)"
+  [ -s "$R/usr/lib/ultar/alsa/libasound_module_pcm_ultar.so" ] || fail "no pcm_ultar in the area"
+  IN="chroot $R"
+  W=$(mktemp -d -p "$R/tmp"); C=/tmp/$(basename "$W")
+  # the cells have their own /dev; the tree has none
+  [ -e "$R/dev/null" ] || { mknod -m 666 "$R/dev/null" c 1 3; NODE="$R/dev/null"; }
+else
+  command -v aplay >/dev/null 2>&1 || { echo "SOUND-ALSA: SKIPPED (no aplay)"; exit 0; }
+  IN=
+  W=$(mktemp -d); C=$W
+fi
+[ ! -e "$R/.ultar" ] && [ ! -e "$R/.ultar-sound" ] || fail "$R/.ultar or $R/.ultar-sound exists already"
+trap 'kill "$SERVER" 2>/dev/null || true; rm -rf "$W" "$R/.ultar" "$R/.ultar-sound" $NODE' EXIT
+mkdir "$R/.ultar" "$R/.ultar-sound"
+cp "$BIN" "$R/.ultar/ultar-sound"
 # the device exactly as the Linux area has it
 sed -n "/^cat >\"\$TREE\/etc\/asound.conf\" <<'ALSA'\$/,/^ALSA\$/p" "$(dirname "$0")/make-linux-runtime.sh" \
   | sed '1d;$d' >"$W/asound.conf"
 grep -q 'ultar-sound play' "$W/asound.conf" || fail "no device in make-linux-runtime.sh"
 cat >"$W/server.py" <<'PY'
 import socket, sys
-s = socket.socket(socket.AF_UNIX); s.bind("/.ultar-sound/sound.sock"); s.listen(1)
+s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[2]); s.listen(1)
 c, _ = s.accept()
 hello = b""
 while len(hello) < 16: hello += c.recv(16 - len(hello))
@@ -55,11 +72,13 @@ try:
 except OSError:
     pass
 PY
-python3 -I "$W/server.py" "$W/heard" &
+python3 -I "$W/server.py" "$W/heard" "$R/.ultar-sound/sound.sock" &
 SERVER=$!
-i=0; while [ ! -S /.ultar-sound/sound.sock ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+i=0; while [ ! -S "$R/.ultar-sound/sound.sock" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
 head -c 88200 /dev/urandom >"$W/tone.raw"
-ALSA_CONFIG_PATH="$W/asound.conf" aplay -q -D default -t raw -f S16_LE -r 44100 -c 1 "$W/tone.raw" \
+# in the area: its own /etc/asound.conf
+[ -n "$R" ] && CONF= || CONF="ALSA_CONFIG_PATH=$W/asound.conf"
+$IN env $CONF aplay -q -D default -t raw -f S16_LE -r 44100 -c 1 "$C/tone.raw" \
   >"$W/aplay.log" 2>&1 || { cat "$W/aplay.log"; fail "aplay"; }
 i=0; while [ ! -s "$W/heard" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
 [ -s "$W/heard" ] || fail "nothing reached the sound server"
@@ -71,16 +90,18 @@ echo "SOUND-ALSA: hello $magic class $class direction $direction channels $chann
 [ "$bytes" -ge 190000 ] && [ "$bytes" -le 240000 ] || fail "$bytes bytes are not one second"
 echo "SOUND-ALSA: OK"
 # the microphone: the device as the area has it, built here
-if ! command -v gcc >/dev/null 2>&1 || [ ! -e /usr/include/alsa/pcm_external.h ]; then
-  echo "SOUND-ALSA-MIC: SKIPPED (no gcc or libasound2-dev)"; exit 0
+if [ -z "$R" ]; then
+  if ! command -v gcc >/dev/null 2>&1 || [ ! -e /usr/include/alsa/pcm_external.h ]; then
+    echo "SOUND-ALSA-MIC: SKIPPED (no gcc or libasound2-dev)"; exit 0
+  fi
+  gcc -O2 -fPIC -shared -Wall -Wextra -Werror -o "$W/libasound_module_pcm_ultar.so" \
+    "$(dirname "$0")/alsa-ultar/pcm_ultar.c" -lasound || fail "pcm_ultar does not build"
+  sed -i "s|/usr/lib/ultar/alsa/libasound_module_pcm_ultar.so|$W/libasound_module_pcm_ultar.so|" "$W/asound.conf"
 fi
-gcc -O2 -fPIC -shared -Wall -Wextra -Werror -o "$W/libasound_module_pcm_ultar.so" \
-  "$(dirname "$0")/alsa-ultar/pcm_ultar.c" -lasound || fail "pcm_ultar does not build"
-sed -i "s|/usr/lib/ultar/alsa/libasound_module_pcm_ultar.so|$W/libasound_module_pcm_ultar.so|" "$W/asound.conf"
 [ ! -s "$W/heard-mic" ] || fail "recorded before any program opened the device"
 START=$(date +%s%N)
-ALSA_CONFIG_PATH="$W/asound.conf" timeout 20 arecord -q -D default -t raw -f S16_LE -r 16000 -c 1 -d 3 \
-  "$W/mic.raw" >"$W/arecord.log" 2>&1 || { cat "$W/arecord.log"; fail "arecord"; }
+$IN env $CONF timeout 20 arecord -q -D default -t raw -f S16_LE -r 16000 -c 1 -d 3 \
+  "$C/mic.raw" >"$W/arecord.log" 2>&1 || { cat "$W/arecord.log"; fail "arecord"; }
 MS=$(( ($(date +%s%N) - START) / 1000000 ))
 [ "$(wc -l <"$W/heard-mic")" = 2 ] || fail "the sound server was not asked twice ($(cat "$W/heard-mic"))"
 read -r magic class direction channels rate <"$W/heard-mic"
