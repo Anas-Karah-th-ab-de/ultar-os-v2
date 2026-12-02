@@ -60,6 +60,7 @@ pub(super) fn describe(cd: &[u8], ifs: &[Desc]) -> String {
 
 mod ake;
 mod control;
+mod head;
 
 fn hex(bytes: &[u8]) -> String {
     let mut s = String::new();
@@ -143,5 +144,23 @@ pub(super) fn bring_up(hc: &mut super::Hc, slot: u32, iface: u8, eps: (u32, u32)
     crate::kprintln!("[dl3] slot {slot}: key exchange done, repeater={}, {} receiver byte(s)", session.repeater, session.receivers.len());
     let mut channel = control::Channel::new(&session);
     let answers = control::open(hc, &mut link, &mut channel)?;
-    Ok(format!("slot {slot}: sealed channel open, {answers} verified answer(s)"))
+    crate::kprintln!("[dl3] slot {slot}: sealed channel open, {answers} verified answer(s)");
+    let mut sinks = 0;
+    for connector in 0..control::CONNECTORS {
+        match head::authenticate(hc, &mut link, &mut channel, &session, connector)? {
+            Some(_video) => sinks += 1,
+            None => crate::kprintln!("[dl3] slot {slot} connector {connector}: no screen behind it"),
+        }
+    }
+    // the vendor state request that commits the streams on this family, and its read-back
+    hc.control(slot, 0x40, 0x24, 0, 0, 0, 0);
+    hc.control(slot, 0xc1, 0x22, 1, 0, 28, link.ibuf);
+    channel.drain(hc, &mut link, 30);
+    for connector in 0..control::CONNECTORS {
+        match head::edid(hc, &mut link, &mut channel, connector)? {
+            Some(e) => crate::kprintln!("[dl3] slot {slot} connector {connector}: {}", head::describe_edid(&e)),
+            None => crate::kprintln!("[dl3] slot {slot} connector {connector}: no EDID"),
+        }
+    }
+    Ok(format!("slot {slot}: {sinks} connector(s) authenticated"))
 }

@@ -21,9 +21,12 @@ pub(in super::super) struct Session {
     pub repeater: bool,
     /// The receiver id list of a repeater (without its V').
     pub receivers: Vec<u8>,
+    /// The dock's public key (the keys of the connectors are sent under it as well).
+    pub modulus: [u8; rsa::K],
+    pub exponent: [u8; 3],
 }
 
-fn random<const N: usize>() -> [u8; N] {
+pub(super) fn random<const N: usize>() -> [u8; N] {
     let mut out = [0u8; N];
     for chunk in out.chunks_mut(8) {
         let v = crate::arch::zufall().to_le_bytes();
@@ -65,6 +68,8 @@ fn echo(hc: &mut Hc, link: &mut Link, step: u32) -> bool {
 /// What [`authenticate`] establishes: the derived key, whether the dock is a repeater, and the
 /// key and counter start of the sealed channel.
 struct Keys {
+    modulus: [u8; rsa::K],
+    exponent: [u8; 3],
     kd: [u8; 32],
     repeater: bool,
     key: [u8; 16],
@@ -106,7 +111,7 @@ fn authenticate(hc: &mut Hc, link: &mut Link, step: &mut u32, rtx: &[u8; 8]) -> 
     let riv: [u8; 8] = random();
     link.send(hc, &wire::send_eks(*step, &hdcp::masked_ks(&km, rtx, &rrx, &rn, &ks), &riv))?;
     *step += 1;
-    Ok(Keys { kd, repeater, key: hdcp::control_key(&ks), riv })
+    Ok(Keys { modulus, exponent, kd, repeater, key: hdcp::control_key(&ks), riv })
 }
 
 /// The repeater part: the dock's list of receivers with V', our acknowledgment, the streams.
@@ -157,9 +162,9 @@ pub(super) fn run(hc: &mut Hc, link: &mut Link) -> Result<Session, String> {
     let complete = echo(hc, link, step);
     step += 1;
     let rtx: [u8; 8] = random();
-    let Keys { kd, repeater: is_repeater, key, riv: mut riv_out } = authenticate(hc, link, &mut step, &rtx)?;
+    let Keys { modulus, exponent, kd, repeater: is_repeater, key, riv: mut riv_out } = authenticate(hc, link, &mut step, &rtx)?;
     // what we send is counted from the delivered start with one bit of its last byte turned
     riv_out[7] ^= 0x04;
     let receivers = if is_repeater { repeater(hc, link, &mut step, &kd, complete)? } else { Vec::new() };
-    Ok(Session { key, riv_out, step, repeater: is_repeater, receivers })
+    Ok(Session { key, riv_out, step, repeater: is_repeater, receivers, modulus, exponent })
 }
