@@ -131,6 +131,10 @@ pub fn set_mode(connector: u8, t: &Timing, token: &[u8; 6]) -> [u8; 80] {
     b[2] = 0x22;
     b[22] = connector;
     b[23] = 2; // 24 bits per pixel, packed
+    // the pixel clock in 10 kHz: the firmware of this family reads it here (its log names the
+    // word `wPixelClock` between the buffer format and the width; seen as 0 on firmware 10.3.56
+    // while only the later 32-bit field was filled)
+    b[24..26].copy_from_slice(&((t.clock_khz / 10).min(0xffff) as u16).to_le_bytes());
     let flags = 0x0400 | if t.negative.0 { 0x0100 } else { 0 } | if t.negative.1 { 0x0200 } else { 0 };
     // the picture in the dock's memory: width rounded up to 128 plus 128, as many rows as fit
     let stride = ((u32::from(t.hactive).div_ceil(128) + 1) * 128) as u16;
@@ -161,7 +165,7 @@ mod tests {
     fn the_full_hd_mode_set_has_the_words_measured_on_the_vendor_driver() {
         let m = set_mode(1, &Timing::FULL_HD, &[9; 6]);
         let word = |at: usize| u16::from_le_bytes([m[at], m[at + 1]]);
-        assert_eq!((m[0], m[2], m[22], m[23]), (0x48, 0x22, 1, 2));
+        assert_eq!((m[0], m[2], m[22], m[23], word(24)), (0x48, 0x22, 1, 2, 14850));
         assert_eq!((word(26), word(28), word(30), word(32)), (1920, 280, 88, 44));
         assert_eq!((word(34), word(36), word(38), word(40)), (1080, 45, 4, 5));
         assert_eq!((word(42), word(44), word(46), word(48)), (0x0400, 60, 2048, 8192));

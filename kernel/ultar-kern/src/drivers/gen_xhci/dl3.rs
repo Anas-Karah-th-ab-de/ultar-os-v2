@@ -236,12 +236,10 @@ fn bring_up(hc: &mut super::Hc, slot: u32, iface: u8, eps: (u32, u32)) -> Result
         }
     }
     video::open_streams(hc, &mut link, &mut channel, &mut streams)?;
-    for connector in 0..control::CONNECTORS {
-        if let (true, Some(stream)) = (screens[usize::from(connector)], streams[usize::from(connector)].as_mut()) {
-            match video::light(hc, &mut link, &mut channel, connector, stream) {
-                Ok(what) => crate::kprintln!("[dl3] slot {slot} connector {connector}: {what}"),
-                Err(e) => crate::kprintln!("[dl3] slot {slot} connector {connector}: no picture: {e}"),
-            }
+    if screens.iter().any(|s| *s) {
+        match video::light(hc, &mut link, &mut channel, &mut streams, screens) {
+            Ok(what) => crate::kprintln!("[dl3] slot {slot}: {what}"),
+            Err(e) => crate::kprintln!("[dl3] slot {slot}: no picture: {e}"),
         }
     }
     Ok(Dock { hc: hc.index, slot, link, channel, beat: crate::arch::uptime_ms() })

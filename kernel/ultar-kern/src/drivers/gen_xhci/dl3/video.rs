@@ -19,11 +19,13 @@ pub(in super::super) struct Stream {
     seq: u32,
     /// Number of the next frame since the mode set.
     frame: u32,
+    /// The stream report that follows a mode set is still to be sent.
+    report_due: bool,
 }
 
 impl Stream {
     pub(super) fn new(video: Video) -> Self {
-        Self { video, seq: 0, frame: 0 }
+        Self { video, seq: 0, frame: 0, report_due: false }
     }
 
     /// Seal `content` as the next record of the stream.
@@ -90,77 +92,139 @@ fn bars(width: usize, height: usize) -> impl FnMut(usize, usize) -> (u8, u8, u8)
     }
 }
 
-/// Wait until `ms` after `anchor` (the vendor's driver spaces the messages around a mode set).
-fn until(anchor: u64, ms: u64) {
-    while crate::arch::uptime_ms() < anchor + ms {
-        crate::arch::sleep_us(500);
-    }
+/// One step of bringing both connectors of a chip up.
+#[derive(Clone, Copy)]
+enum Step {
+    /// The mode of a connector.
+    SetMode(u8),
+    /// A sink marker: connector, sub (0x2e/0x2f), state.
+    Marker(u8, u16, u8),
+    /// A status query.
+    Poll,
+    /// The ring of buffers that starts a connector's stream.
+    Ring(u8),
+    /// The sealed decoder configuration behind it.
+    Config(u8),
+    /// The connector's first frame (black).
+    Carrier(u8),
+    /// That many further frames on the connector before the next control record.
+    Frames(u8, u32),
 }
 
-/// The messages after the mode set, at the vendor's spacing: sink markers, the ring of buffers
-/// and the decoder configuration in between, status queries until the sink is up.
-fn bracket(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8, stream: &mut Stream, header: &[u8; 26], anchor: u64) -> Result<(), String> {
-    status(hc, link, ch)?;
-    for (at, sub, state) in [(5, 0x2f, 1), (9, 0x2e, 3), (12, 0x2f, 1), (14, 0x2e, 0)] {
-        until(anchor, at);
-        marker(hc, link, ch, connector, sub, state)?;
+/// How the vendor's driver brings both connectors of a DL-3x00 chip up, record for record (after
+/// the Vino driver's table). One transaction configures both before any picture: the mode sets
+/// are adjacent, the second sink is held down until the first one streams. A connector without a
+/// screen is configured all the same – a bracket per connector is what this dock stops answering.
+const BOTH_UP: [Step; 35] = [
+    Step::SetMode(0),
+    Step::Marker(0, 0x2f, 1),
+    Step::Marker(0, 0x2e, 3),
+    Step::SetMode(1),
+    Step::Marker(0, 0x2f, 1),
+    Step::Marker(0, 0x2e, 0),
+    Step::Marker(1, 0x2f, 1),
+    Step::Ring(0),
+    Step::Poll,
+    Step::Config(0),
+    Step::Marker(1, 0x2e, 3),
+    Step::Marker(0, 0x2f, 1),
+    Step::Marker(0, 0x2e, 0),
+    Step::Carrier(0),
+    Step::Frames(0, 2),
+    Step::Marker(1, 0x2f, 1),
+    Step::Marker(0, 0x2f, 0),
+    Step::Frames(0, 2),
+    Step::Marker(1, 0x2e, 0),
+    Step::Frames(0, 3),
+    Step::Poll,
+    Step::Ring(1),
+    Step::Marker(0, 0x2e, 0),
+    Step::Frames(0, 1),
+    Step::Config(1),
+    Step::Poll,
+    Step::Carrier(1),
+    Step::Marker(1, 0x2f, 1),
+    Step::Frames(1, 2),
+    Step::Poll,
+    Step::Marker(1, 0x2e, 0),
+    Step::Poll,
+    Step::Marker(1, 0x2f, 0),
+    Step::Poll,
+    Step::Marker(1, 0x2e, 0),
+];
+
+/// Send one frame (`records`) on `connector`: the stream report where it is due, the records,
+/// the record that closes the frame.
+fn present(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8, stream: &mut Stream, header: &[u8; 26], records: &[u8]) -> Result<(), String> {
+    let mut wire = Vec::with_capacity(records.len() + 128);
+    if stream.frame >= 2 && stream.report_due {
+        stream.report_due = false;
+        let report = stream.sealed(connector, 0x0006, &ella::report(header, &token()));
+        wire.extend_from_slice(&report);
     }
-    link.send(hc, &ella::ring(connector))?;
-    let config = ella::decoder_config(header).ok_or("no decoder configuration")?;
-    let sealed = stream.sealed(connector, 0, &config);
-    link.send(hc, &sealed)?;
-    until(anchor, 20);
-    marker(hc, link, ch, connector, 0x2f, 1)?;
-    status(hc, link, ch)?;
-    until(anchor, 26);
-    marker(hc, link, ch, connector, 0x2e, 0)?;
-    for at in [89, 95, 110] {
-        until(anchor, at);
-        status(hc, link, ch)?;
-    }
+    wire.extend_from_slice(records);
+    wire.extend_from_slice(&ella::frame_close(connector, stream.frame));
+    link.send(hc, &wire).map_err(|e| format!("frame {}: {e}", stream.frame))?;
+    stream.frame += 1;
+    ch.drain(hc, link, 2);
+    crate::arch::sleep_us(16_000);
     Ok(())
 }
 
-/// Set 1920×1080 at 60 Hz on `connector` and show the test picture.
-pub(super) fn light(hc: &mut Hc, link: &mut Link, ch: &mut Channel, connector: u8, stream: &mut Stream) -> Result<String, String> {
+/// Bring both connectors up at 1920×1080, 60 Hz, and show the test picture where a screen is.
+pub(super) fn light(hc: &mut Hc, link: &mut Link, ch: &mut Channel, streams: &mut [Option<Stream>; 2], screens: [bool; 2]) -> Result<String, String> {
     let mode = Timing::FULL_HD;
     let (w, h) = ella::padded(usize::from(mode.hactive), usize::from(mode.vactive));
     let header = ella::mode_header(w, h);
+    let [first, second] = streams;
+    let (Some(first), Some(second)) = (first.as_mut(), second.as_mut()) else {
+        return Err(String::from("a connector without a stream"));
+    };
+    let mut both = [first, second];
     // encode before the mode set: the dock expects the first frame right behind it
-    let started = crate::arch::uptime_ms();
-    let black = ella::black_frame(w, h, connector).ok_or("no black frame")?;
-    let picture = ella::frame(w, h, connector, bars(usize::from(mode.hactive), usize::from(mode.vactive))).ok_or("no picture")?;
-    let encoded = crate::arch::uptime_ms() - started;
+    let black = [ella::black_frame(w, h, 0).ok_or("no black frame")?, ella::black_frame(w, h, 1).ok_or("no black frame")?];
     let patient = ch.wait;
     ch.wait = 2;
     ch.verbose = true;
     let result = (|| -> Result<(), String> {
-        marker(hc, link, ch, connector, 0x2f, 1)?;
-        status(hc, link, ch)?;
-        let anchor = crate::arch::uptime_ms();
-        ch.send(hc, link, &mut ella::set_mode(connector, &mode, &token()))?;
-        stream.frame = 0;
-        bracket(hc, link, ch, connector, stream, &header, anchor)?;
-        for n in 0..6u32 {
-            let mut wire = Vec::new();
-            if n == 2 {
-                wire.extend_from_slice(&stream.sealed(connector, 0x0006, &ella::report(&header, &token())));
+        for step in BOTH_UP {
+            match step {
+                Step::SetMode(c) => {
+                    ch.send(hc, link, &mut ella::set_mode(c, &mode, &token()))?;
+                    both[usize::from(c)].frame = 0;
+                    both[usize::from(c)].report_due = true;
+                }
+                Step::Marker(c, sub, state) => marker(hc, link, ch, c, sub, state)?,
+                Step::Poll => status(hc, link, ch)?,
+                Step::Ring(c) => link.send(hc, &ella::ring(c))?,
+                Step::Config(c) => {
+                    let config = ella::decoder_config(&header).ok_or("no decoder configuration")?;
+                    let sealed = both[usize::from(c)].sealed(c, 0, &config);
+                    link.send(hc, &sealed)?;
+                }
+                Step::Carrier(c) => present(hc, link, ch, c, both[usize::from(c)], &header, &black[usize::from(c)])?,
+                Step::Frames(c, n) => {
+                    for _ in 0..n {
+                        present(hc, link, ch, c, both[usize::from(c)], &header, &black[usize::from(c)])?;
+                    }
+                }
             }
-            wire.extend_from_slice(if n == 0 { &black } else { &picture });
-            wire.extend_from_slice(&ella::frame_close(connector, n));
-            link.send(hc, &wire).map_err(|e| format!("frame {n}: {e}"))?;
-            stream.frame = n + 1;
-            ch.drain(hc, link, 2);
-            crate::arch::sleep_us(16_000);
         }
         Ok(())
     })();
     ch.wait = patient;
-    let said = ch.drain(hc, link, 30);
+    ch.drain(hc, link, 30);
     ch.verbose = false;
-    for a in said.iter().take(4) {
-        crate::kprintln!("[dl3] connector {connector}: the dock says {:#x}/{:#x} ({} bytes)", a.id, a.sub, a.body.len());
-    }
     result?;
-    Ok(format!("{}x{} at {} Hz set, {} frames sent (black {} bytes, picture {} bytes, encoded in {encoded} ms)", mode.hactive, mode.vactive, mode.refresh_hz, stream.frame, black.len(), picture.len()))
+    let mut shown = 0;
+    for c in 0..2u8 {
+        if screens[usize::from(c)] {
+            let picture = ella::frame(w, h, c, bars(usize::from(mode.hactive), usize::from(mode.vactive))).ok_or("no picture")?;
+            for _ in 0..5 {
+                present(hc, link, ch, c, both[usize::from(c)], &header, &picture)?;
+            }
+            shown += 1;
+        }
+    }
+    Ok(format!("both connectors at {}x{}, {} Hz; test picture on {shown} screen(s)", mode.hactive, mode.vactive, mode.refresh_hz))
 }
