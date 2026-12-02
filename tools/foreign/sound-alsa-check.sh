@@ -16,7 +16,8 @@ command -v aplay >/dev/null 2>&1 || { echo "SOUND-ALSA: SKIPPED (no aplay)"; exi
 [ ! -e /.ultar ] && [ ! -e /.ultar-sound ] || fail "/.ultar or /.ultar-sound exists already"
 [ ! -e /tmp/.ultar-mic ] || fail "/tmp/.ultar-mic exists already"
 W=$(mktemp -d)
-trap 'kill "$SERVER" 2>/dev/null || true; pkill -x ultar-sound 2>/dev/null || true
+APP=
+trap 'kill "$SERVER" $APP 2>/dev/null || true; pkill -x ultar-sound 2>/dev/null || true
   rm -rf "$W" /.ultar /.ultar-sound /tmp/.ultar-mic' EXIT
 mkdir /.ultar /.ultar-sound
 cp "$BIN" /.ultar/ultar-sound
