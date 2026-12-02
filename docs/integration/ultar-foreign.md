@@ -388,9 +388,9 @@ the directory and the end record in 1 MiB chunks). The ZIP, manifest and resourc
 (`src/apk/testsign.rs`, feature `test-sign`, never in the service) and with changed bytes.
 The dialog shows the signer as the SHA-256 of its certificate with its common name, **unverified** (an
 Android certificate names nobody checked). Suggested: "internet only" when the app asks for `INTERNET`,
-nothing else. Phone, SMS and body sensors are never granted; the answer lists those the app asks for
-(`Inspected.not_granted`, texts `foreign.android.*`). Camera, microphone, location, contacts and
-notifications are asked for while the app runs (`Inspected.asks`, see "Android permissions" below);
+nothing else. The call log, SMS and body sensors are never granted; the answer lists those the app asks for
+(`Inspected.not_granted`, texts `foreign.android.*`). Camera, microphone, location, contacts,
+notifications and the phone are asked for while the app runs (`Inspected.asks`, see "Android permissions" below);
 installing grants none of them.
 
 **Refused** (`Inspected.refusal`, texts `foreign.refusal.*`; `foreign.install` ends `Failure::Damaged`
@@ -430,13 +430,14 @@ answers in the system dialog and can change the answer under Settings › Apps f
 
 | Class | Permissions | What happens |
 |---|---|---|
-| on request (`ANDROID_ON_REQUEST`) | camera, microphone, location, contacts, notifications | asked in the system dialog (`sysdialog.permission`): "this time only" lasts until the app ends, "allow" is stored, "refuse" is stored and the app is not asked again until the person changes it |
-| never (`ANDROID_NOT_GRANTED`) | phone, call log, SMS, body sensors | refused without asking |
+| on request (`ANDROID_ON_REQUEST`) | camera, microphone, location, contacts, notifications, phone (state, number, starting calls) | asked in the system dialog (`sysdialog.permission`): "this time only" lasts until the app ends, "allow" is stored, "refuse" is stored and the app is not asked again until the person changes it |
+| never (`ANDROID_NOT_GRANTED`) | call log, SMS, body sensors | refused without asking |
 | everything else | – | as ATL answers it (the app's own storage: granted; unknown: refused) |
 
 An app gets only what its manifest declares (`AppRecord.android.declared`, read at installation; an update
-keeps the answers for what the new version still declares). **Nothing is granted for show:** of the five
-words only `notifications` is reachable by Android apps on this version (`ANDROID_AVAILABLE`). For the
+keeps the answers for what the new version still declares). **Nothing is granted for show:** of the six
+words only `notifications` and `phone` are reachable by Android apps on this version (`ANDROID_AVAILABLE`;
+`phone` is what the Android runtime knows of the device – without a SIM "no SIM, no number", as on a tablet). For the
 others an asking app is answered `unavailable` (Android: refused), no dialog appears, and the settings
 show the switch as "not available for Android apps in this version". Camera, microphone, location and
 contacts need a bridge from the system's services into the cell first (stage P6).
@@ -470,8 +471,8 @@ The way from the cell to the system (the cell has no bus):
 `ANDROID_SDK=<dir>`, which builds the test app `tools/foreign/android-ultar/testapp` – without an SDK that
 stage says SKIPPED): the runtime builds with the additions (`ANDROID-RUNTIME: OK`); Gravity Defied still
 installs, shows its window and leaves (`FOREIGN-ANDROID-E2E: ALLES OK`); the test app declares
-notifications, camera and SMS and asks for all three – the person is asked **once**, for notifications
-only, the app gets `granted, denied, denied`, `areNotificationsEnabled()` turns true and its notification
+notifications, camera, SMS and the phone and asks for all four – the person is asked **twice**, for
+notifications and the phone, the app gets `granted, denied, denied, granted`, `areNotificationsEnabled()` turns true and its notification
 arrives at the notification service with the app's id, title and (Arabic) text; taken back with
 `foreign.set_android` it is refused at the next start, no question, no notification
 (`FOREIGN-ANDROID: permissions ok`). Unit tests: contract (`ultar-bus`), lines and verdicts
