@@ -1,8 +1,8 @@
 //! The launcher follows the settings and the session on a bus connection of its own: it
 //! reads `apps.default.*`, `apps.autostart` and the downloads clean-up
 //! (`storage.clean_downloads`, `_days`) at start, takes `settings.changed` at runtime
-//! ([`crate::defaults`], [`crate::clean`]), starts the autostart apps once after a sign-in
-//! (`session.state`) and cleans the person in front's downloads folder once a day (their
+//! ([`crate::defaults`], [`crate::clean`]), starts the autostart apps and the apps' background
+//! services once after a sign-in (`session.state`) and cleans the person in front's downloads folder once a day (their
 //! id from `account.users`). The launcher owns the file areas, so this work is its own –
 //! the volume service handles untrusted USB file systems and must not reach the areas.
 //! Without the bus the launcher still starts apps on request; only the defaults stay at
@@ -52,11 +52,16 @@ fn read_start(client: &Client, launcher: &Launcher) {
     }
 }
 
-/// Starts the autostart apps a sign-in makes due (each once; the launcher refuses any that
-/// is not installed, so only apps the person may start run).
+/// Starts what a sign-in makes due: the autostart apps (each once; the launcher refuses any
+/// that is not installed, so only apps the person may start run) and the background services
+/// of the apps that may run one (e.g. the Store's check for app updates).
 fn sign_in(launcher: &Arc<Launcher>, state: &SessionState) {
-    for app in launcher.autostart_due(state) {
+    let (apps, services) = launcher.sign_in_due(state);
+    for app in apps {
         let _ = launcher.start(&app, Role::Ui, None);
+    }
+    for app in services {
+        let _ = launcher.start(&app, Role::Service, None);
     }
 }
 

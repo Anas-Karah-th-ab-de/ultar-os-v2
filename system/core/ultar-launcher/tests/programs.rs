@@ -55,6 +55,15 @@ fn an_update_replaces_the_program_and_an_uninstall_removes_it() {
         .install(&world.package_own_program("store.tool", "1.1.0", &["run"], false))
         .unwrap();
     assert_eq!(std::fs::read_to_string(&version).unwrap(), "1.1.0");
+    // the running instance still has the version it was started from …
+    let held = world.path("programs/.old-store.tool/version");
+    assert_eq!(std::fs::read_to_string(&held).unwrap(), "1.0.0");
+    // … and a second update has to wait until it ended
+    assert_eq!(
+        launcher.install(&world.package_own_program("store.tool", "1.2.0", &["run"], false)),
+        Err(LaunchError::Busy)
+    );
+    assert_eq!(std::fs::read_to_string(&version).unwrap(), "1.1.0");
     // a refused downgrade leaves the program as it is
     assert_eq!(
         launcher.install(&world.package_own_program("store.tool", "1.0.5", &["run"], false)),
@@ -63,6 +72,11 @@ fn an_update_replaces_the_program_and_an_uninstall_removes_it() {
     assert_eq!(std::fs::read_to_string(&version).unwrap(), "1.1.0");
     launcher.stop("store.tool", Role::Ui).unwrap();
     wait_state(&launcher, "store.tool", Role::Ui, &[S::Stopped]);
+    assert!(!held.exists(), "the version before goes when the app ended");
+    launcher
+        .install(&world.package_own_program("store.tool", "1.2.0", &["run"], false))
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(&version).unwrap(), "1.2.0");
     launcher.start("store.tool", Role::Ui, None).unwrap();
     launcher.uninstall("store.tool", false).unwrap();
     assert_eq!(
@@ -117,4 +131,38 @@ fn a_package_without_a_programs_root_cannot_bring_a_program() {
         .install(&world.package("good", "1.0.0", "", true))
         .unwrap();
     assert!(!world.path("programs").exists());
+}
+
+/// An update is not a new installation: what the person saved in the app, the app's user id
+/// and what they allowed it all stay.
+#[test]
+fn an_update_keeps_the_data_the_user_id_and_the_grants() {
+    let mut world = World::new("update-keeps-data");
+    let launcher = world.open_default();
+    let network = "[permissions]\nnetwork = \"allowed\"\n";
+    let first = launcher
+        .install(&world.package("store.notes", "1.0.0", network, false))
+        .unwrap();
+    launcher
+        .set_permission("store.notes", "network", true)
+        .unwrap();
+    let note = world.path("appdata/store.notes/notes.txt");
+    std::fs::write(&note, b"my notes").unwrap();
+    let second = launcher
+        .install(&world.package("store.notes", "1.1.0", network, false))
+        .unwrap();
+    assert_eq!(second.uid, first.uid, "the app keeps its user id");
+    assert_eq!(std::fs::read(&note).unwrap(), b"my notes", "the data stays");
+    let granted: Vec<_> = second
+        .declared
+        .iter()
+        .filter(|p| p.granted)
+        .map(|p| p.name.as_str())
+        .collect();
+    assert_eq!(granted, ["network"], "what was allowed stays allowed");
+    // installing the same version again (a repair) keeps everything too
+    launcher
+        .install(&world.package("store.notes", "1.1.0", network, false))
+        .unwrap();
+    assert_eq!(std::fs::read(&note).unwrap(), b"my notes");
 }

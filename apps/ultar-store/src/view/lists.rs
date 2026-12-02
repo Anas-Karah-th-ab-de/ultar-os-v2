@@ -169,6 +169,11 @@ pub(crate) fn updates_page(
         )?;
         return Ok(());
     }
+    // what people fear about updates, answered where they decide
+    ui.add(
+        body,
+        Text::new(Label::key("store.updates.keep-data")).color(ColorRole::TextMuted),
+    )?;
     let list = ui.add_sized(
         body,
         List::new().name(Label::key("store.updates.apps")),

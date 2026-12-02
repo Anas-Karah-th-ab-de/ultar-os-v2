@@ -163,6 +163,9 @@ subscribe = ["call.state", "call.picture"]
 # It follows updates.auto_apps (and the shared updates.metered / updates.window.*
 # rules) to install available app updates by itself, and reads net.state to know
 # whether the connection is metered. Exactly those settings, nothing else.
+# Its background service (`ultar-store --service`) uses the same rule, reads updates.notify
+# and posts the update notification with the rights every app has (notify.post,
+# notify.take_invoked, topic notify.invoked: rule app.* above).
 [[rule]]
 identity = "app.store"
 call     = ["launcher.list", "launcher.start", "launcher.install", "launcher.uninstall",

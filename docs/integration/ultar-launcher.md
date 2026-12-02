@@ -280,3 +280,19 @@ them; stage 2 relays to the app (section 2a). 6 gate rounds since without a fail
   image's `app-<id>` registration step is then refused as a downgrade at every start (logged, harmless).
 * The shell, lock screen, keyboard as own users with lines in the static rights file: not part of this work.
 * CLI texts are tables in `src/msg.rs` (like `uinit`), not `locales/*.ftl`.
+
+## Background services and updates of running apps
+
+- **Start:** once after a sign-in (`session.state`) the launcher starts the `[service]` of
+  every installed app that declares one and holds `background`
+  (`Launcher::sign_in_due`); after `launcher.install` it starts the service of that app when
+  someone is signed in (`Launcher::service_due`). A system app holds `background` from its
+  installation, a store app only once the person allowed it.
+- **Update while the app runs:** the cell of a running instance holds the program
+  directory, so it is renamed to `.old-<id>` (never copied away) and stays until the app's
+  last instance ended (`programs::drop_old`, also cleaned at the next start of the
+  launcher). The next start runs the new version. A further update while `.old-<id>` is
+  still held, or where the directory cannot be renamed (`EXDEV`), is refused with `Busy`
+  (13): a running app never loses its files.
+- **Update and data:** `install` over an installed app keeps its data directory, its user
+  id and its grants as far as still declared (`granted_after`).

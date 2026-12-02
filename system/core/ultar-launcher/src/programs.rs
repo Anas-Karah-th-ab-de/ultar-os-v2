@@ -11,6 +11,11 @@
 //!   state is written, and comes back when that fails. A move is a rename; where the kernel
 //!   only moves a directory with entries on its disk file system (`EXDEV` elsewhere, e.g. a
 //!   memory file system), the tree is copied and the source removed;
+//! * an app that runs while it is updated keeps the version it was started from: its cell
+//!   holds that directory, so it is only renamed (never copied away) and stays as
+//!   `.old-<id>` until the app's last instance ended ([`Staged::while_running`],
+//!   [`drop_old`]). Where the directory cannot be renamed, or a version before is still in
+//!   use, the update is refused as busy – a running app never loses its files;
 //! * names starting with a dot are never app ids ([`crate::appid::AppId`]), so the staging
 //!   names cannot collide with an app;
 //! * what an interrupted installation left behind is put right at start ([`recover`]).
@@ -55,6 +60,8 @@ pub struct Staged {
     staging: PathBuf,
     place: PathBuf,
     old: PathBuf,
+    /// An instance of the app runs from the directory in place.
+    live: bool,
 }
 
 /// The program directory after the swap, with the one before kept until [`Swapped::keep`].
@@ -63,6 +70,7 @@ pub struct Swapped {
     place: PathBuf,
     old: PathBuf,
     had_old: bool,
+    live: bool,
 }
 
 fn remove_tree(path: &Path) {
@@ -120,6 +128,7 @@ pub fn stage(root: &Path, id: &AppId, payload: &[u8]) -> Result<Staged, PackageE
         staging: root.join(format!("{NEW}{id}")),
         place: dir(root, id),
         old: root.join(format!("{OLD}{id}")),
+        live: false,
     };
     remove_tree(&staged.staging);
     let made = std::fs::create_dir(&staged.staging).and_then(|()| {
@@ -149,10 +158,33 @@ impl Staged {
         remove_tree(&self.staging);
     }
 
-    /// Makes the staged payload the app's program directory.
+    /// The app runs right now: the directory in place is in use and must stay whole.
+    #[must_use]
+    pub fn while_running(mut self) -> Self {
+        self.live = true;
+        self
+    }
+
+    /// Moves the directory in place aside. For a running app only a rename will do (its
+    /// cell keeps the renamed directory), and not while a version before is still held.
+    fn set_aside(&self) -> std::io::Result<()> {
+        if !self.live {
+            remove_tree(&self.old);
+            return move_dir(&self.place, &self.old);
+        }
+        if self.old.exists() {
+            return Err(std::io::ErrorKind::ResourceBusy.into());
+        }
+        std::fs::rename(&self.place, &self.old).map_err(|e| match e.kind() {
+            std::io::ErrorKind::CrossesDevices => std::io::ErrorKind::ResourceBusy.into(),
+            _ => e,
+        })
+    }
+
+    /// Makes the staged payload the app's program directory. For a running app
+    /// ([`Self::while_running`]) the error kind `ResourceBusy` means: not now.
     pub fn swap(self) -> std::io::Result<Swapped> {
-        remove_tree(&self.old);
-        let had_old = match move_dir(&self.place, &self.old) {
+        let had_old = match self.set_aside() {
             Ok(()) => true,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
             Err(e) => {
@@ -171,14 +203,18 @@ impl Staged {
             place: self.place,
             old: self.old,
             had_old,
+            live: self.live,
         })
     }
 }
 
 impl Swapped {
-    /// The installation is recorded: the directory before goes.
+    /// The installation is recorded: the directory before goes – unless the app runs from
+    /// it; then it goes when the app ended ([`drop_old`]).
     pub fn keep(self) {
-        remove_tree(&self.old);
+        if !self.live {
+            remove_tree(&self.old);
+        }
     }
 
     /// The installation could not be recorded: the directory before comes back.
@@ -198,6 +234,11 @@ pub fn programs_present(manifest: &Manifest, staged: Option<&Staged>) -> bool {
         .chain(service)
         .filter_map(|program| in_package(&program.exec))
         .all(|rel| staged.is_some_and(|s| s.has_program(rel)))
+}
+
+/// Removes the version before of `id` that a running instance held (its last one ended).
+pub fn drop_old(root: &Path, id: &AppId) {
+    remove_tree(&root.join(format!("{OLD}{id}")));
 }
 
 /// Removes the program directory of `id` (uninstall).

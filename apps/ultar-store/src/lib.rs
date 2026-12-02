@@ -35,12 +35,15 @@ pub mod online;
 pub mod online_https;
 pub mod scripted;
 pub mod search;
+#[cfg(all(feature = "bus", feature = "online"))]
+pub mod service;
 pub mod settings;
 pub mod signature;
 pub mod source;
 pub mod state;
 pub mod update;
 pub mod view;
+pub mod watch;
 
 /// Re-export so the binary and tests import one type; this app uses no other
 /// event type.

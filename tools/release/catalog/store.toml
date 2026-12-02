@@ -27,3 +27,9 @@ id = "network"
 ar = "يتّصل بخادم المتجر فقط لتنزيل الفهرس والحزم الموقّعة"
 en = "Connects only to the store server to download the signed catalogue and packages"
 de = "Verbindet sich nur mit dem Store-Server, um den signierten Katalog und Pakete zu laden"
+[[app.permissions]]
+id = "background"
+[app.permissions.reason]
+ar = "يبحث عن تحديثات التطبيقات والنافذة مغلقة ويُشعرك بها"
+en = "Looks for app updates while the window is closed and tells you about them"
+de = "Sucht bei geschlossenem Fenster nach App-Updates und meldet sie"

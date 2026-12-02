@@ -197,3 +197,37 @@ catalogues are refused (`store.error.unsigned` / `store.error.unknown-signer`)
 — except the catalogue compiled into the signed system image. Package
 signatures are verified **again** by the launcher through `ultar-pkg` at
 install time; the catalogue signature never replaces the package gate.
+
+## App updates while the window is closed (`ultar-store --service`)
+
+The Store's manifest declares a background service (`[service]`, permission `background`).
+The launcher starts it once after a sign-in – and right after an installation that brings
+one – so nobody has to open the Store to learn about updates.
+
+- **Check:** first 90 s after the start, then every 30 min and on a changed `updates.*`
+  setting or connection; the signed catalogue is loaded at most every 6 h, from the same
+  verified, cached source the window uses (`source::from_env`).
+- **Notification** (`updates.notify`, default on): "App updates available: N" with the
+  button **Show**, which opens the Updates page (`store://updates`). One notification per
+  set of updates (`<data>/updates-notified` remembers the set), not one per check. Texts:
+  `desk.note.apps.*` in the catalogues of the desktop and the phone shell.
+- **Automatic updates** (`updates.auto_apps`, inside `updates.window.*`, `updates.metered`):
+  installed through `launcher.install` like a click in the window; afterwards "Apps
+  updated: N". **An app that runs is never updated by itself** – it follows when it was
+  closed. Nothing happens while the Store window is open (the window does it).
+- **Data:** an update replaces the app's program directory only. The app's data area, its
+  user id and what the person allowed stay (launcher tests
+  `an_update_keeps_the_data_the_user_id_and_the_grants`, `launchtest` step "own program").
+  The notification and the Updates page say so.
+- **Updating a running app by hand:** the running window keeps the version it was started
+  from until it is closed (`ultar-launcher.md`, programs). A second update of the same app
+  before that, or a storage that cannot rename a directory, answers
+  `store.error.app-running` (launcher error 13).
+- **The Store's own update:** the service ends after it; the launcher starts the new
+  version (`restart = "always"`).
+
+Logic: `src/watch.rs` (pure, tests `tests/watch.rs`), bus side: `src/service.rs`.
+
+Open: a background service of *another* app keeps running its old version after an update
+until it ends by itself; the phone shell shows the notification but has no button for it
+yet (the Store's Updates tab is one tap away).

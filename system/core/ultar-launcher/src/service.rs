@@ -205,7 +205,18 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
                 .set_permission(&r.app, &r.permission, false)
                 .map_err(code)
         }),
-        "install" => request.respond::<Install>(|i| launcher.install(&i.package).map_err(code)),
+        "install" => request.respond::<Install>(|i| {
+            let reply = launcher.install(&i.package).map_err(code)?;
+            // a background service that came with the package starts without a new sign-in
+            if launcher.service_due(&reply.app) {
+                let _ = launcher.start(
+                    &reply.app,
+                    ultar_bus::messages::launcher::Role::Service,
+                    None,
+                );
+            }
+            Ok(reply)
+        }),
         "install_foreign" => request
             .respond::<InstallForeign>(|i| launcher.install_foreign(&i.manifest).map_err(code)),
         "uninstall" => request.respond::<Uninstall>(|u| {

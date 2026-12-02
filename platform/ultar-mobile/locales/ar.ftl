@@ -180,3 +180,9 @@ mobile.app.source.linux = {name} · لينكس
 mobile.app.source.windows = {name} · ويندوز
 mobile.app.source.android = {name} · أندرويد
 mobile.app.source.other = {name} · نظام آخر
+
+# The Store's update notes (apps/ultar-store/src/watch.rs); same keys as the desktop shell.
+desk.note.apps.available = تحديثات متاحة للتطبيقات: {arg0}
+desk.note.apps.keep-data = بياناتك في التطبيقات تبقى كما هي.
+desk.note.apps.show = عرض
+desk.note.apps.updated = تطبيقات تم تحديثها: {arg0}

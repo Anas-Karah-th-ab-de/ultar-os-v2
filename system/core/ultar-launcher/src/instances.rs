@@ -223,6 +223,13 @@ fn exit_record(key: &Key, exit: Exit) -> Record {
 }
 
 impl Core {
+    /// Whether a process of the app `id` exists (any role).
+    pub(crate) fn live(&self, id: &AppId) -> bool {
+        self.instances
+            .iter()
+            .any(|((app, _), i)| app == id && i.state.is_active())
+    }
+
     pub(crate) fn active(&self) -> usize {
         self.instances
             .values()
@@ -447,6 +454,12 @@ impl Launcher {
             Next::Stay(state) => (state, None),
             Next::RestartAt(at) => (InstanceState::Backoff, Some(at)),
         };
+        // the version before, kept for an app that was updated while it ran
+        if !core.live(&key.0) {
+            if let Some(root) = &core.config.paths.apps.programs_root {
+                crate::programs::drop_old(root, &key.0);
+            }
+        }
         drop(core);
         self.logger.emit(exit_record(key, exit));
         self.wake.notify_all();

@@ -134,6 +134,39 @@ pub fn find_sources(media_dir: &Path) -> Vec<FoundSource> {
     out
 }
 
+/// The catalogue source the environment asks for (the window and the background service use
+/// the same): the stick/folder of `ULTAR_STORE_CATALOG` if set, else the store server
+/// (`ULTAR_STORE_URL`, verified, cached in the Store's data area, offline first), else – also
+/// with `ULTAR_STORE_OFFLINE=1` – the catalogue built into the image.
+#[cfg(feature = "online")]
+pub fn from_env() -> std::sync::Arc<dyn CatalogSource> {
+    use crate::online::{self, OnlineCatalogSource, UreqFetch};
+    use std::sync::Arc;
+    let trusted = trusted_dir_from_env();
+    if let Ok(dir) = std::env::var("ULTAR_STORE_CATALOG") {
+        return Arc::new(FileCatalogSource::new(dir, trusted));
+    }
+    let image: Arc<dyn CatalogSource> =
+        Arc::new(EmbeddedCatalogSource::new("image", crate::BUILT_IN_CATALOG));
+    if std::env::var("ULTAR_STORE_OFFLINE").is_ok_and(|v| v == "1") {
+        return image;
+    }
+    let (Some(data), Some(fetch)) = (crate::data_dir(), UreqFetch::new()) else {
+        return image;
+    };
+    let url = std::env::var("ULTAR_STORE_URL").unwrap_or_else(|_| online::DEFAULT_URL.to_string());
+    match OnlineCatalogSource::new(
+        &url,
+        data.join("catalog-cache"),
+        trusted,
+        Box::new(fetch),
+        Arc::clone(&image),
+    ) {
+        Ok(source) => Arc::new(source),
+        Err(_) => image,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

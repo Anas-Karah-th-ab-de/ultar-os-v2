@@ -1,6 +1,6 @@
 # Ultar Store – app manifest (docs/APP-RULES.md §3).
 id          = "store"
-version     = "0.7.1"
+version     = "0.8.0"
 publisher   = "km-code-craft"
 kind        = "native"
 min_os      = "2.0"
@@ -20,6 +20,7 @@ optional    = []
 [open]
 # store://app/<id>            the app's page (the shell's "Details in Store", overview search)
 # store://app/<id>?action=remove   the removal dialog (the shell's "Remove app")
+# store://updates             the Updates page (the button of the update notification)
 # The launcher hands the URI to a fresh instance as ULTAR_OPEN_URI (src/deeplink.rs).
 schemes     = ["store"]
 
@@ -39,7 +40,15 @@ bus         = [
 ]
 files       = ["app:data:rw"]  # the saved error report and the verified catalogue cache
 network     = "allowed"        # HTTPS to the store server only; offline first (local/stick catalogue keeps working)
-background  = false
+background  = true             # the check for app updates while the window is closed ([service])
+
+# The background service: looks for app updates, tells about them with a notification and –
+# when updates.auto_apps allows it – installs them (src/service.rs). Started by the launcher
+# once after a sign-in; it ends itself after an update of the Store, so the new version runs.
+[service]
+exec        = "/app/ultar-store"
+args        = ["--service"]
+restart     = "always"
 
 [agent]
 actions     = ["search", "open_app", "show_installed", "show_updates"]

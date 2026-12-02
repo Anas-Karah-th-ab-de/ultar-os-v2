@@ -110,6 +110,16 @@ impl Autostart {
         &self.list
     }
 
+    /// Whether `state` is a sign-in the list was not handed out for yet.
+    pub fn signs_in(&self, state: &SessionState) -> bool {
+        state.user.is_some() && !self.signed_in
+    }
+
+    /// Whether someone is signed in (as far as the session told).
+    pub fn signed_in(&self) -> bool {
+        self.signed_in
+    }
+
     /// The apps to start now: the whole list once when someone signs in (the person in
     /// front appears), nothing while the session runs, and a fresh start after the next
     /// sign-in once everyone signed out. Records what it hands out.
@@ -168,6 +178,29 @@ impl Launcher {
     /// app once); records them so the next call while signed in hands out nothing.
     pub fn autostart_due(&self, state: &SessionState) -> Vec<String> {
         lock(&self.core).autostart.on_session(state)
+    }
+
+    /// What a session state makes due: the autostart apps ([`Self::autostart_due`]) and, once
+    /// after a sign-in, the background service of every installed app that declares one
+    /// (`[service]`) and holds the permission `background`.
+    pub fn sign_in_due(&self, state: &SessionState) -> (Vec<String>, Vec<String>) {
+        let mut core = lock(&self.core);
+        let fresh = core.autostart.signs_in(state);
+        let apps = core.autostart.on_session(state);
+        let services = if fresh {
+            core.background_services()
+        } else {
+            Vec::new()
+        };
+        (apps, services)
+    }
+
+    /// Whether the background service of `app` should run now: someone is signed in, the app
+    /// declares one and holds `background` (asked after an installation or an update, so a
+    /// new service does not wait for the next sign-in).
+    pub fn service_due(&self, app: &str) -> bool {
+        let core = lock(&self.core);
+        core.autostart.signed_in() && core.background_services().iter().any(|a| a == app)
     }
 
     /// The default app for `uri`: the app of its kind from the settings, kept only when it

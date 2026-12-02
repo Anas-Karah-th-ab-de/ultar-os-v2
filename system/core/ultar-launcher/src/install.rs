@@ -177,11 +177,18 @@ impl Launcher {
                 return Err(e);
             }
             (Ok(()), None) => None,
-            (Ok(()), Some(staged)) => Some(
-                staged
-                    .swap()
-                    .map_err(|e| LaunchError::Storage(crate::store::StateError::Io(e.kind())))?,
-            ),
+            (Ok(()), Some(staged)) => {
+                // a running app keeps the version it was started from until it ends
+                let staged = if core.live(&manifest.id) {
+                    staged.while_running()
+                } else {
+                    staged
+                };
+                Some(staged.swap().map_err(|e| match e.kind() {
+                    std::io::ErrorKind::ResourceBusy => LaunchError::Busy,
+                    kind => LaunchError::Storage(crate::store::StateError::Io(kind)),
+                })?)
+            }
         };
         let recorded = Self::record(&mut core, manifest, signed, profile_name);
         match (&recorded, swapped) {

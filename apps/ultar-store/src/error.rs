@@ -40,6 +40,8 @@ pub enum BackendError {
     Protocol,
     /// The app is a base app of the system and stays installed (bus error 14).
     Protected,
+    /// The app runs and cannot be replaced right now (bus error 13): close it, then update.
+    Busy,
 }
 
 /// Everything the Store can fail with. Each variant maps to one catalog key.
@@ -96,6 +98,7 @@ impl StoreError {
             Self::Backend(BackendError::Io) => "store.error.io",
             Self::Backend(BackendError::Protocol) => "store.error.protocol",
             Self::Backend(BackendError::Protected) => "store.error.protected",
+            Self::Backend(BackendError::Busy) => "store.error.app-running",
         }
     }
 

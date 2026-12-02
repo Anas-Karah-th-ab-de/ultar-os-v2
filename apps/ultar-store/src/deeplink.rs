@@ -17,13 +17,19 @@ pub enum DeepLink {
     App(String),
     /// The app's page with the removal dialog (`store://app/<id>?action=remove`).
     Remove(String),
+    /// The Updates page (`store://updates`, the button of the update notification).
+    Updates,
 }
 
 /// The environment variable the launcher sets for a fresh instance.
 pub const OPEN_ENV: &str = "ULTAR_OPEN_URI";
 
-/// Parses a `store://app/<id>[?action=remove]` URI; anything else is `None`.
+/// Parses a `store://app/<id>[?action=remove]` or `store://updates` URI; anything else is
+/// `None`.
 pub fn parse(uri: &str) -> Option<DeepLink> {
+    if uri == crate::watch::UPDATES_URI {
+        return Some(DeepLink::Updates);
+    }
     let rest = uri.strip_prefix("store://app/")?;
     let (id, query) = match rest.split_once('?') {
         Some((id, query)) => (id, query),
@@ -53,6 +59,7 @@ impl DeepLink {
                 StoreAction::Open(id.clone()),
                 StoreAction::Remove(id.clone()),
             ],
+            Self::Updates => vec![StoreAction::Area(crate::state::Area::Updates)],
         }
     }
 }
@@ -60,6 +67,16 @@ impl DeepLink {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_updates_uri_opens_the_updates_page() {
+        assert_eq!(parse("store://updates"), Some(DeepLink::Updates));
+        assert_eq!(
+            DeepLink::Updates.actions(),
+            vec![StoreAction::Area(crate::state::Area::Updates)]
+        );
+        assert_eq!(parse("store://updates/x"), None);
+    }
 
     #[test]
     fn app_and_remove_uris_open_the_page() {

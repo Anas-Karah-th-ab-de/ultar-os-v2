@@ -27,8 +27,18 @@ pub const CHOSEN: &str = "apps.install_selection";
 /// Most chosen components taken (the schema's list limit).
 pub const MAX_CHOSEN: usize = 16;
 
+/// `updates.notify` – tell about updates (the Store's background check: app updates).
+pub const NOTIFY: &str = "updates.notify";
+
 /// Every setting the Store follows (read at start and on `settings.changed`).
-pub const KEYS: [&str; 5] = [AUTO_APPS, METERED, WINDOW_FROM, WINDOW_UNTIL, CHOSEN];
+pub const KEYS: [&str; 6] = [
+    AUTO_APPS,
+    METERED,
+    WINDOW_FROM,
+    WINDOW_UNTIL,
+    CHOSEN,
+    NOTIFY,
+];
 
 /// Minutes in a day.
 const DAY_MINUTES: u16 = 24 * 60;
@@ -46,6 +56,8 @@ pub struct AppUpdateSettings {
     pub window_until: u16,
     /// `apps.install_selection`: the components chosen at the installation.
     pub chosen: Vec<String>,
+    /// `updates.notify`.
+    pub notify: bool,
 }
 
 impl Default for AppUpdateSettings {
@@ -56,6 +68,7 @@ impl Default for AppUpdateSettings {
             window_from: 2 * 60,
             window_until: 5 * 60,
             chosen: Vec::new(),
+            notify: true,
         }
     }
 }
@@ -75,7 +88,7 @@ pub fn parse_time(text: &str) -> Option<u16> {
 }
 
 impl AppUpdateSettings {
-    /// Takes a flag setting (`updates.auto_apps`, `updates.metered`); true when the key is
+    /// Takes a flag setting (`updates.auto_apps`, `updates.metered`, `updates.notify`); true when the key is
     /// one of them. A foreign key is refused (the last good value stays).
     pub fn set_flag(&mut self, key: &str, on: bool) -> bool {
         match key {
@@ -85,6 +98,10 @@ impl AppUpdateSettings {
             }
             METERED => {
                 self.metered = on;
+                true
+            }
+            NOTIFY => {
+                self.notify = on;
                 true
             }
             _ => false,

@@ -145,6 +145,18 @@ impl Core {
 }
 
 impl Core {
+    /// The installed apps with a background service they may run: a `[service]` in the
+    /// signed manifest and the permission `background` granted.
+    pub(crate) fn background_services(&self) -> Vec<String> {
+        self.store
+            .state
+            .apps()
+            .filter(|(_, e)| e.installed && e.granted.has(crate::perm::Permission::Background))
+            .filter(|(id, _)| self.manifest(id).is_ok_and(|m| m.service.is_some()))
+            .map(|(id, _)| id.to_string())
+            .collect()
+    }
+
     /// Whether the installed app `id` reaches the bus: its signed manifest
     /// declares bus calls and the apps' socket is configured.
     pub(crate) fn declares_bus(&self, manifest: &Manifest) -> bool {

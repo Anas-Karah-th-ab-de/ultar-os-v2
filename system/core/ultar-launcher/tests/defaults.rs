@@ -119,3 +119,37 @@ fn autostart_hands_out_the_list_once_after_sign_in() {
     assert_eq!(launcher.autostart_due(&signed_in()), ["browser", "media"]);
     world.close();
 }
+
+/// After a sign-in the background service of every app that declares one and may run it is
+/// due once; an app without the permission, or without a service, is not.
+#[test]
+fn a_sign_in_makes_the_background_services_due_once() {
+    let mut world = World::new("defaults-services");
+    let launcher = world.open_default();
+    let service = "[service]\nexec = \"/bin/true\"\nrestart = \"never\"\n\
+                   [permissions]\nbackground = true\n";
+    // a system app holds what it declares; a store app only what the person allowed
+    for (id, extra, system) in [
+        ("watch", service, true),
+        ("plain", "", true),
+        ("store.asks", service, false),
+    ] {
+        launcher
+            .install(&world.package_args(id, &["info"], extra, system))
+            .unwrap();
+    }
+    assert!(!launcher.service_due("watch"), "nobody is signed in yet");
+    let (apps, services) = launcher.sign_in_due(&signed_in());
+    assert!(apps.is_empty());
+    assert_eq!(services, ["watch"]);
+    assert!(launcher.service_due("watch"));
+    assert!(!launcher.service_due("plain"));
+    assert!(!launcher.service_due("store.asks"));
+    // nothing again while the session runs
+    assert_eq!(launcher.sign_in_due(&signed_in()).1, Vec::<String>::new());
+    // allowed by the person: due from now on
+    launcher
+        .set_permission("store.asks", "background", true)
+        .unwrap();
+    assert!(launcher.service_due("store.asks"));
+}

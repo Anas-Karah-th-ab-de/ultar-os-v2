@@ -297,6 +297,7 @@ fn bus_error(e: BusError) -> BackendError {
             launcher::ERROR_STORAGE => BackendError::Storage,
             launcher::ERROR_INVALID => BackendError::Invalid,
             launcher::ERROR_PROTECTED => BackendError::Protected,
+            launcher::ERROR_BUSY => BackendError::Busy,
             _ => BackendError::Protocol,
         },
         BusError::Timeout | BusError::NotConnected | BusError::Closed => BackendError::Unreachable,

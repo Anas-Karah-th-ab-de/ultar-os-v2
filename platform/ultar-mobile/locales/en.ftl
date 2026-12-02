@@ -172,3 +172,9 @@ mobile.app.source.linux = {name} · Linux
 mobile.app.source.windows = {name} · Windows
 mobile.app.source.android = {name} · Android
 mobile.app.source.other = {name} · another system
+
+# The Store's update notes (apps/ultar-store/src/watch.rs); same keys as the desktop shell.
+desk.note.apps.available = App updates available: {arg0}
+desk.note.apps.keep-data = Your data in the apps stays.
+desk.note.apps.show = Show
+desk.note.apps.updated = Apps updated: {arg0}

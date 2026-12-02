@@ -16,8 +16,12 @@
 //!   server off. The server copy is verified like a stick and cached in
 //!   `<data area>/catalog-cache` ([`ultar_store::data_dir`]: `ULTAR_STORE_DATA`, else the
 //!   `HOME` the launcher gives every app – its own data area).
-//! * `ULTAR_OPEN_URI` – a `store://app/<id>[?action=remove]` deep link the launcher
-//!   hands a fresh instance (the shell's "Details in Store" / overview search).
+//! * `ULTAR_OPEN_URI` – a `store://app/<id>[?action=remove]` or `store://updates` deep link
+//!   the launcher hands a fresh instance (the shell's "Details in Store" / overview search,
+//!   the button of the update notification).
+//!
+//! `ultar-store --service` is the background service instead of the window: it looks for app
+//! updates and tells about them ([`ultar_store::service`]).
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -27,9 +31,7 @@ use ultar_store::action::{Command, StoreAction, StoreEvent};
 use ultar_store::backend::{Backend, SystemBackend};
 use ultar_store::follow::{SharedMetered, SharedSettings};
 use ultar_store::i18n;
-use ultar_store::online::{self, OnlineCatalogSource, UreqFetch};
 use ultar_store::settings::AppUpdateSettings;
-use ultar_store::source::{CatalogSource, EmbeddedCatalogSource, FileCatalogSource};
 use ultar_store::state::{Area, Store};
 use ultar_store::view::{self, HitMap};
 use ultar_surface::client::{Client, WindowConfig};
@@ -43,6 +45,11 @@ use ultar_ui::{Lang, Size};
 const COMPOSITOR_DEFAULT: &str = "/run/ultar/ui/compositor.sock";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // The background service of the manifest's `[service]`: no window, only the look for
+    // app updates (src/service.rs).
+    if std::env::args().skip(1).any(|arg| arg == "--service") {
+        return ultar_store::service::run();
+    }
     let lang = Lang::from_env();
     let translator = i18n::full_translator(lang)?;
     // the person's theme, accent and text size, handed over by the app launcher
@@ -160,7 +167,7 @@ fn run_auto_update(store: &mut Store, cmd_tx: &Sender<Command>, auto: &mut AutoU
 /// The backend worker: commands in, events out, nothing blocks the UI thread.
 fn spawn_worker() -> Result<(Sender<Command>, Receiver<StoreEvent>), Box<dyn std::error::Error>> {
     let backend = Arc::new(SystemBackend::new(
-        catalog_source(),
+        ultar_store::source::from_env(),
         bus_socket().map(PathBuf::from),
     )?);
     let (event_tx, event_rx) = mpsc::channel::<StoreEvent>();
@@ -228,36 +235,6 @@ fn event_loop(
         if win.window().close_requested() {
             return Ok(());
         }
-    }
-}
-
-/// The catalogue source: the stick/folder if configured, else the store server
-/// (verified, cached, offline first), else the image one.
-fn catalog_source() -> Arc<dyn CatalogSource> {
-    let trusted = ultar_store::source::trusted_dir_from_env();
-    if let Ok(dir) = std::env::var("ULTAR_STORE_CATALOG") {
-        return Arc::new(FileCatalogSource::new(dir, trusted));
-    }
-    let image: Arc<dyn CatalogSource> = Arc::new(EmbeddedCatalogSource::new(
-        "image",
-        ultar_store::BUILT_IN_CATALOG,
-    ));
-    if std::env::var("ULTAR_STORE_OFFLINE").is_ok_and(|v| v == "1") {
-        return image;
-    }
-    let (Some(data), Some(fetch)) = (ultar_store::data_dir(), UreqFetch::new()) else {
-        return image;
-    };
-    let url = std::env::var("ULTAR_STORE_URL").unwrap_or_else(|_| online::DEFAULT_URL.to_string());
-    match OnlineCatalogSource::new(
-        &url,
-        data.join("catalog-cache"),
-        trusted,
-        Box::new(fetch),
-        Arc::clone(&image),
-    ) {
-        Ok(source) => Arc::new(source),
-        Err(_) => image,
     }
 }
 
