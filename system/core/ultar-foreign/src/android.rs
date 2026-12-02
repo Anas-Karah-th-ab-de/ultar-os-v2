@@ -67,7 +67,7 @@ fn written(hex: &str, max: usize) -> Option<String> {
     if hex == "-" {
         return Some(String::new());
     }
-    if hex.len() % 2 != 0 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !hex.len().is_multiple_of(2) || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     let bytes: Vec<u8> = (0..hex.len())
@@ -129,7 +129,7 @@ pub fn verdict(record: &AppRecord, once: bool, permission: &str, may_ask: bool) 
         return Verdict::Denied;
     };
     // Android's own rule: an app gets only what its manifest declares
-    if !record.android.declared.iter().any(|w| w == word) {
+    if !record.apk.android.declared.iter().any(|w| w == word) {
         return Verdict::Denied;
     }
     if !android_available(word) {
@@ -139,7 +139,7 @@ pub fn verdict(record: &AppRecord, once: bool, permission: &str, may_ask: bool) 
             Verdict::Denied
         };
     }
-    match record.android.state(word) {
+    match record.apk.android.state(word) {
         AndroidState::Granted => Verdict::Granted,
         AndroidState::Denied => Verdict::Denied,
         AndroidState::NotAsked if once => Verdict::Granted,
@@ -162,7 +162,7 @@ pub fn dialog_permission(word: &str) -> Option<Permission> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::AndroidDecisions;
+    use crate::state::{AndroidDecisions, ApkFacts};
 
     fn app(declared: &[&str]) -> AppRecord {
         AppRecord {
@@ -179,11 +179,13 @@ mod tests {
             network: true,
             lan: false,
             folders: Vec::new(),
-            signers: Vec::new(),
-            version_code: 1,
-            android: AndroidDecisions {
-                declared: declared.iter().map(|w| (*w).to_owned()).collect(),
-                ..AndroidDecisions::default()
+            apk: ApkFacts {
+                version_code: 1,
+                android: AndroidDecisions {
+                    declared: declared.iter().map(|w| (*w).to_owned()).collect(),
+                    ..AndroidDecisions::default()
+                },
+                ..ApkFacts::default()
             },
         }
     }
@@ -258,9 +260,9 @@ mod tests {
             Verdict::Granted,
             "this time only"
         );
-        a.android.set("notifications", true);
+        a.apk.android.set("notifications", true);
         assert_eq!(verdict(&a, false, NOTES, true), Verdict::Granted);
-        a.android.set("notifications", false);
+        a.apk.android.set("notifications", false);
         assert_eq!(
             verdict(&a, false, NOTES, true),
             Verdict::Denied,
@@ -272,7 +274,7 @@ mod tests {
             "a refusal ends 'once'"
         );
         // the camera is not reachable by Android apps on this version: never for show
-        a.android.set("camera", true);
+        a.apk.android.set("camera", true);
         assert_eq!(verdict(&a, false, CAMERA, true), Verdict::Unavailable);
         assert_eq!(verdict(&a, true, CAMERA, false), Verdict::Denied);
         // not declared in the manifest, never granted here, unknown

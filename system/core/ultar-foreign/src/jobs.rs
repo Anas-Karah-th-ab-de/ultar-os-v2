@@ -352,9 +352,7 @@ fn register(
             network: false,
             lan: false,
             folders: Vec::new(),
-            signers: Vec::new(),
-            version_code: 0,
-            android: crate::state::AndroidDecisions::default(),
+            apk: crate::state::ApkFacts::default(),
         };
         record.set_choices(choices);
         if !register_one(client, &record) {

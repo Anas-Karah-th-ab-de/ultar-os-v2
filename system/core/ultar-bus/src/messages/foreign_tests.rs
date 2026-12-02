@@ -58,18 +58,6 @@ fn messages_round_trip() {
             }],
         }],
     });
-    round_trip(&SetAndroid {
-        id: "foreign.apk-chat".into(),
-        word: "camera".into(),
-        allow: false,
-    });
-    round_trip(&AndroidLine {
-        id: "foreign.apk-chat".into(),
-        line: "ask android.permission.POST_NOTIFICATIONS".into(),
-    });
-    round_trip(&AndroidLineReply {
-        answer: ANDROID_GRANTED.into(),
-    });
     round_trip(&InstallReply {
         outcome: InstallOutcome::Started(3),
     });
@@ -204,4 +192,20 @@ fn android_permissions_are_asked_for_or_never_granted_but_not_both() {
     assert_eq!(android_word("android.permission.READ_SMS"), None);
     assert_eq!(android_word("android.permission.CALL_PHONE"), None);
     assert!(!android_available("camera"));
+}
+
+#[test]
+fn android_messages_round_trip() {
+    round_trip(&SetAndroid {
+        id: "foreign.apk-chat".into(),
+        word: "camera".into(),
+        allow: false,
+    });
+    round_trip(&AndroidLine {
+        id: "foreign.apk-chat".into(),
+        line: "ask android.permission.POST_NOTIFICATIONS".into(),
+    });
+    round_trip(&AndroidLineReply {
+        answer: ANDROID_GRANTED.into(),
+    });
 }

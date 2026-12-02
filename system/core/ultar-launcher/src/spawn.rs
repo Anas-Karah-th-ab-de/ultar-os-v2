@@ -277,7 +277,6 @@ impl Spawned {
 #[cfg(test)]
 mod back_tests {
     use super::*;
-    use std::io::Read as _;
 
     #[test]
     fn only_one_plain_word_per_line_reaches_the_app() {

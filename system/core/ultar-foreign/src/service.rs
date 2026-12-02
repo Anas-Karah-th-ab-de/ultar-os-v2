@@ -4,31 +4,20 @@
 //! administrator's confirmation, the package manager) runs as one job on a worker
 //! thread – one job at a time – and reports on `foreign.progress`.
 
-use crate::android::{self, Line, Verdict};
 use crate::jobs::{self, Ctx, Request};
 use crate::layout::{size_of, Layout};
 use crate::state::State;
 use std::path::PathBuf;
 use ultar_bus::messages::foreign::{
-    AndroidLine, AndroidLineReply, Changed, Failure, Inspect, InspectReply, Install, InstallFrom,
-    InstallOutcome, InstallReply, List, ListReply, Outcome, OutcomeReply, Remove, RuntimeState,
-    RuntimeStateReply, RuntimeUpdate, SetAndroid, SetChoices, Source, Step, ANDROID_DENIED,
-    ANDROID_ERROR, ANDROID_GRANTED, ANDROID_OK, ANDROID_UNAVAILABLE, ANDROID_WORDS, MAX_APPS,
-    SERVICE,
+    Changed, Failure, Inspect, InspectReply, Install, InstallFrom, InstallOutcome, InstallReply,
+    List, ListReply, Outcome, OutcomeReply, Remove, RuntimeState, RuntimeStateReply, RuntimeUpdate,
+    SetChoices, Source, Step, MAX_APPS, SERVICE,
 };
-use ultar_bus::messages::notify::{Body, Category, Dismiss, Post, Urgency};
-use ultar_bus::messages::sysdialog::{AskPermission, Decision, CALL_TIMEOUT_MS, MAX_APP_NAME};
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest};
-use ultar_bus::{Text, TextArg};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Service};
 
-/// Longest wait for the notification service.
-const NOTE_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
-/// Most notifications of Android apps remembered for withdrawing.
-const MAX_NOTES: usize = 256;
-/// The Android permission for notifications.
-const NOTES: &str = "android.permission.POST_NOTIFICATIONS";
+mod android;
 
 /// The service.
 pub struct ForeignService {
@@ -269,236 +258,6 @@ impl ForeignService {
         }
     }
 
-    /// `foreign.set_android`: the person's decision about one Android permission.
-    fn set_android(&mut self, set: SetAndroid, bus: &Bus<'_, Self>) -> Outcome {
-        if !ANDROID_WORDS.contains(&set.word.as_str()) {
-            return Outcome::Invalid;
-        }
-        let Some(mut record) = self.state.get(&set.id).cloned() else {
-            return Outcome::Unknown;
-        };
-        if !record.android.set(&set.word, set.allow) {
-            return Outcome::Invalid;
-        }
-        self.once
-            .retain(|(id, word)| !(id == &set.id && word == &set.word));
-        if !set.allow && set.word == "notifications" {
-            self.withdraw_notes(&set.id, bus);
-        }
-        self.state.put(record);
-        if self.save(bus) {
-            Outcome::Done
-        } else {
-            Outcome::Failed
-        }
-    }
-
-    /// Withdraws every notification of the app `id`.
-    fn withdraw_notes(&mut self, id: &str, bus: &Bus<'_, Self>) {
-        for (_, _, note) in self.notes.iter().filter(|(app, _, _)| app == id) {
-            let _ = bus.call(&Dismiss { id: *note }, NOTE_WAIT);
-        }
-        self.notes.retain(|(app, _, _)| app != id);
-    }
-
-    /// `foreign.android_line`: a line of a running Android app (see [`crate::android`]).
-    fn android_line(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
-        let answer = |request: IncomingRequest, word: &str| {
-            let _ = request.reply(&AndroidLineReply {
-                answer: word.to_owned(),
-            });
-        };
-        let Ok(call) = request.decode::<AndroidLine>() else {
-            let _ = request.fail(ErrorCode::BadPayload);
-            return;
-        };
-        let record = self
-            .state
-            .get(&call.id)
-            .filter(|a| a.source == Source::Apk.word())
-            .cloned();
-        let (Some(record), Some(line)) = (record, android::parse(&call.line)) else {
-            return answer(request, ANDROID_ERROR);
-        };
-        let once = |s: &Self, permission: &str| {
-            ultar_bus::messages::foreign::android_word(permission).is_some_and(|w| {
-                s.once
-                    .iter()
-                    .any(|(id, word)| id == &record.id && word == w)
-            })
-        };
-        match line {
-            Line::Ended => {
-                self.once.retain(|(id, _)| id != &record.id);
-                self.withdraw_notes(&record.id, bus);
-                answer(request, ANDROID_OK);
-            }
-            Line::Query(permission) => {
-                let granted =
-                    android::verdict(&record, once(self, &permission), &permission, false)
-                        == Verdict::Granted;
-                answer(
-                    request,
-                    if granted {
-                        ANDROID_GRANTED
-                    } else {
-                        ANDROID_DENIED
-                    },
-                );
-            }
-            Line::Ask(permission) => {
-                match android::verdict(&record, once(self, &permission), &permission, true) {
-                    Verdict::Granted => answer(request, ANDROID_GRANTED),
-                    Verdict::Denied => answer(request, ANDROID_DENIED),
-                    Verdict::Unavailable => answer(request, ANDROID_UNAVAILABLE),
-                    Verdict::AskPerson(word) => self.ask_person(request, &record, word, bus),
-                }
-            }
-            Line::Notify {
-                number,
-                title,
-                text,
-            } => {
-                let allowed =
-                    android::verdict(&record, once(self, NOTES), NOTES, false) == Verdict::Granted;
-                if !allowed {
-                    return answer(request, ANDROID_DENIED);
-                }
-                self.withdraw_note(&record.id, number, bus);
-                let title = if title.is_empty() {
-                    record.name.clone()
-                } else {
-                    title
-                };
-                let post = Post {
-                    urgency: Urgency::Normal,
-                    category: Category::App,
-                    app_id: record.id.clone(),
-                    title: Text::key("foreign.android.note").with(TextArg::Verbatim(title)),
-                    body: if text.is_empty() {
-                        Body::Empty
-                    } else {
-                        Body::Verbatim(text)
-                    },
-                    actions: Vec::new(),
-                };
-                match bus.call(&post, NOTE_WAIT) {
-                    Ok(reply) => {
-                        if self.notes.len() >= MAX_NOTES {
-                            self.notes.remove(0);
-                        }
-                        self.notes.push((record.id.clone(), number, reply.id));
-                        answer(request, ANDROID_OK);
-                    }
-                    Err(_) => answer(request, ANDROID_ERROR),
-                }
-            }
-            Line::Cancel(number) => {
-                self.withdraw_note(&record.id, number, bus);
-                answer(request, ANDROID_OK);
-            }
-        }
-    }
-
-    fn withdraw_note(&mut self, id: &str, number: u32, bus: &Bus<'_, Self>) {
-        let same = |(app, n, _): &(String, u32, u64)| app == id && *n == number;
-        if let Some((_, _, note)) = self.notes.iter().find(|n| same(n)) {
-            let _ = bus.call(&Dismiss { id: *note }, NOTE_WAIT);
-        }
-        self.notes.retain(|n| !same(n));
-    }
-
-    /// Asks the person in the system dialog (on a worker; the loop stays free) and
-    /// answers the app with the decision. One question per app at a time; with no dialog
-    /// or no answer in time the app is refused and nothing is recorded.
-    fn ask_person(
-        &mut self,
-        request: IncomingRequest,
-        record: &crate::state::AppRecord,
-        word: &'static str,
-        bus: &Bus<'_, Self>,
-    ) {
-        let refuse = |request: IncomingRequest| {
-            let _ = request.reply(&AndroidLineReply {
-                answer: ANDROID_DENIED.to_owned(),
-            });
-        };
-        let Some(permission) = android::dialog_permission(word) else {
-            return refuse(request);
-        };
-        if self.asking.contains(&record.id) {
-            return refuse(request);
-        }
-        let ask = AskPermission {
-            app_id: record.id.clone(),
-            app_name: record.name.chars().take(MAX_APP_NAME).collect(),
-            permission,
-            reason: None,
-        };
-        let id = record.id.clone();
-        self.asking.push(id.clone());
-        // the request moves to the worker; a refused start drops it and the launcher's
-        // call fails, which the app's runtime reads as a refusal
-        let started = bus.later(move |client: &Client| {
-            let decision = client
-                .call(&ask, std::time::Duration::from_millis(CALL_TIMEOUT_MS))
-                .ok()
-                .map(|r| r.decision);
-            Box::new(
-                move |s: &mut ForeignService, bus: &Bus<'_, ForeignService>| {
-                    s.asking.retain(|a| a != &id);
-                    let granted = s.decided(&id, word, decision, bus);
-                    let _ = request.reply(&AndroidLineReply {
-                        answer: if granted {
-                            ANDROID_GRANTED
-                        } else {
-                            ANDROID_DENIED
-                        }
-                        .to_owned(),
-                    });
-                },
-            )
-        });
-        if !started {
-            self.asking.retain(|a| a != &record.id);
-            bus.log(Record::new(Level::Warn, "foreign.android_ask_refused_busy"));
-        }
-    }
-
-    /// Records the person's decision; `true`: the app may use it now.
-    fn decided(
-        &mut self,
-        id: &str,
-        word: &'static str,
-        decision: Option<Decision>,
-        bus: &Bus<'_, Self>,
-    ) -> bool {
-        let Some(mut record) = self.state.get(id).cloned() else {
-            return false;
-        };
-        match decision {
-            Some(Decision::AllowOnce) => {
-                self.once.push((id.to_owned(), word.to_owned()));
-                true
-            }
-            Some(Decision::AllowAlways) => {
-                let stored = record.android.set(word, true);
-                self.state.put(record);
-                stored && self.save(bus)
-            }
-            Some(Decision::Deny) => {
-                // a refusal is remembered: the app does not ask again until the person
-                // changes it in the settings
-                record.android.set(word, false);
-                self.state.put(record);
-                self.save(bus);
-                false
-            }
-            // no dialog, no answer in time: refused for now, nothing recorded
-            None => false,
-        }
-    }
-
     fn remove(&mut self, remove: Remove, bus: &Bus<'_, Self>) -> Outcome {
         if self.busy {
             return Outcome::Busy;
@@ -620,6 +379,9 @@ impl Service for ForeignService {
     }
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        let Some(request) = self.android_request(request, bus) else {
+            return;
+        };
         let caller = request.caller().to_owned();
         match request.method() {
             m if m == Inspect::METHOD => {
@@ -656,12 +418,6 @@ impl Service for ForeignService {
                     outcome: self.set_choices(s, caller, bus),
                 });
             }
-            m if m == SetAndroid::METHOD => {
-                answer::<SetAndroid>(request, |a| OutcomeReply {
-                    outcome: self.set_android(a, bus),
-                });
-            }
-            m if m == AndroidLine::METHOD => self.android_line(request, bus),
             m if m == Remove::METHOD => {
                 answer::<Remove>(request, |r| OutcomeReply {
                     outcome: self.remove(r, bus),

@@ -101,6 +101,7 @@ pub mod device_service;
 pub mod devices;
 pub mod display_service;
 pub mod foreign;
+pub mod foreign_android;
 pub mod init;
 pub mod launcher;
 pub mod llm;

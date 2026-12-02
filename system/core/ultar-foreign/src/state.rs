@@ -41,14 +41,21 @@ pub struct AppRecord {
     pub lan: bool,
     /// The person's folders.
     pub folders: Vec<String>,
-    /// Android apps: SHA-256 fingerprints of the signers' certificates (an update must
-    /// share one of them).
+    /// Android apps: signers, version number and the person's decisions.
+    #[serde(flatten)]
+    pub apk: ApkFacts,
+}
+
+/// What only an Android app has (written flat into the app's record).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct ApkFacts {
+    /// SHA-256 fingerprints of the signers' certificates (an update must share one).
     #[serde(default)]
     pub signers: Vec<String>,
-    /// Android apps: the version number (an update never goes back).
+    /// The version number (an update never goes back).
     #[serde(default)]
     pub version_code: u32,
-    /// Android apps: the permissions the person decides about.
+    /// The permissions the person decides about.
     #[serde(default)]
     pub android: AndroidDecisions,
 }
@@ -227,7 +234,7 @@ impl AppRecord {
             version: self.version.clone(),
             icon: self.icon.clone(),
             choices: self.choices(),
-            android: self.android.listed(),
+            android: self.apk.android.listed(),
         }
     }
 
@@ -322,10 +329,31 @@ mod tests {
             network: true,
             lan: false,
             folders: vec!["documents".into()],
-            signers: Vec::new(),
-            version_code: 0,
-            android: AndroidDecisions::default(),
+            apk: ApkFacts::default(),
         }
+    }
+
+    #[test]
+    fn the_apk_facts_stay_flat_in_the_state_file() {
+        let mut app = record("foreign.apk-chat", "org.example.chat");
+        app.apk.signers = vec!["ab".into()];
+        app.apk.version_code = 7;
+        app.apk.android.declared = vec!["notifications".into()];
+        assert!(app.apk.android.set("notifications", true));
+        let state = State { apps: vec![app] };
+        let text = toml::to_string(&state).unwrap();
+        assert!(text.contains("version_code = 7") && text.contains("signers = [\"ab\"]"));
+        assert_eq!(toml::from_str::<State>(&text).unwrap(), state);
+        // a state written before the decisions existed is read as "nothing decided"
+        let old: State = toml::from_str(
+            "[[apps]]\nid = \"foreign.apk-a\"\nname = \"A\"\nnames = []\nsource = \"apk\"\n\
+             package = \"a.b\"\nentry = \"a.b\"\nversion = \"1\"\nicon = \"\"\nexec = \"/x\"\n\
+             args = []\nnetwork = false\nlan = false\nfolders = []\nsigners = [\"cd\"]\n\
+             version_code = 3\n",
+        )
+        .unwrap();
+        assert_eq!(old.apps[0].apk.version_code, 3);
+        assert_eq!(old.apps[0].apk.android, AndroidDecisions::default());
     }
 
     #[test]

@@ -146,11 +146,11 @@ pub fn update_check(old: Option<&AppRecord>, report: &Report) -> Result<(), Fail
     if !report
         .fingerprints()
         .iter()
-        .any(|f| old.signers.contains(f))
+        .any(|f| old.apk.signers.contains(f))
     {
         return Err(Failure::SignerChanged);
     }
-    if report.version_code < old.version_code {
+    if report.version_code < old.apk.version_code {
         return Err(Failure::Older);
     }
     Ok(())
@@ -226,16 +226,18 @@ fn record(ctx: &Ctx, state: &State, r: &Report, choices: &Choices) -> Result<App
         network: false,
         lan: false,
         folders: Vec::new(),
-        signers: r.fingerprints(),
-        version_code: r.version_code,
-        android: crate::state::AndroidDecisions {
-            declared: crate::android::declared(&r.permissions),
-            ..Default::default()
+        apk: crate::state::ApkFacts {
+            signers: r.fingerprints(),
+            version_code: r.version_code,
+            android: crate::state::AndroidDecisions {
+                declared: crate::android::declared(&r.permissions),
+                ..Default::default()
+            },
         },
     };
     // an update keeps the person's answers for what the new version still declares
     if let Some(old) = installed(state, &r.package) {
-        rec.android.keep(&old.android);
+        rec.apk.android.keep(&old.apk.android);
     }
     rec.set_choices(choices);
     Ok(rec)
@@ -331,9 +333,11 @@ mod tests {
             network: false,
             lan: false,
             folders: Vec::new(),
-            signers: vec!["a".repeat(64)],
-            version_code: 5,
-            android: Default::default(),
+            apk: crate::state::ApkFacts {
+                signers: vec!["a".repeat(64)],
+                version_code: 5,
+                ..Default::default()
+            },
         };
         assert_eq!(update_check(None, &report(1, "b")), Ok(()));
         assert_eq!(update_check(Some(&old), &report(6, "a")), Ok(()));

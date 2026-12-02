@@ -249,9 +249,7 @@ fn record(id: String, d: &Described, file: &str, stem: &str, icon: String) -> Ap
         network: false,
         lan: false,
         folders: Vec::new(),
-        signers: Vec::new(),
-        version_code: 0,
-        android: crate::state::AndroidDecisions::default(),
+        apk: crate::state::ApkFacts::default(),
     }
 }
 
