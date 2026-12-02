@@ -47,12 +47,31 @@ prüfender Schritt):
 | Geräte | `devd` | `btd`, `volumed`, `fingerabdruck`, `gnss`, `osk` | Bluetooth an, Datenträger gesteckt, Fingerabdruck eingerichtet, Ortung gefragt, Berührbildschirm ohne Tastatur |
 | Person | `sessiond` | `accountd`, `calendard`, `mediad`, `foreign` | Konto-Einstellungen offen, Kalender geöffnet, etwas spielt, fremdes Programm installiert |
 
+## Befund 02.12.: wo der Speicher wirklich liegt
+
+Vor dem Umstellen nachgesehen (Quelltext, nicht gemessen):
+
+- `llm` lädt das Modell erst bei der ersten Frage und **entlädt es selbst** nach Ruhe (Handy 300 s, Rechner 1800 s) oder
+  unter Speicherdruck (`ultar-llm/src/service.rs`). Der große Speicher ist dort also schon „bei Bedarf“.
+- `voiced` ist ohne Einschalten aus; `whisper` und eSpeak sind eigene Prozesse, die nur für eine Aufnahme starten und
+  nach Ruhe enden. Die 3-G-Grenze ist die Obergrenze für diesen Fall, kein Dauerverbrauch.
+- `audiod` und `notifyd` (je 16 M Grenze) werden nicht nur über den Bus erreicht (Tonströme über eigenen Sockel,
+  Benachrichtigungen liegen im Speicher): sie bleiben Grunddienste; schlafen könnten sie erst mit einem `path:`-Auslöser
+  bzw. mit abgelegten Benachrichtigungen.
+- Zuletzt veröffentlichte Zustände (behaltene Themen) bleiben im Vermittler, auch wenn der Dienst gegangen ist – ein
+  schlafender Dienst nimmt der Oberfläche also nichts weg.
+
+Folge: Was bleibt, sind viele kleine Dauerläufer (je wenige MB) und ihr **regelmäßiges Aufwachen** (z. B. `llmbus` alle
+10 s). Welche davon sich lohnen, entscheidet eine Messung im gestarteten System (Speicher und Aufwachen je Dienst), nicht
+die Vermutung. Erst messen, dann je Dienst umstellen.
+
 ## Was dafür noch fehlt
 
 1. **Gebaut (02.12.):** Aufruf weckt Dienst, Ruhe beendet Dienst – allgemein in Vermittler, Dienstverwalter und
    Baukasten ([adr-wecken-und-ruhe.md](adr-wecken-und-ruhe.md)).
-2. **Halter füllen** (`in_use`) in `audiod`, `netd`, `notifyd`, `foreign`, bevor diese Dienste schlafen dürfen; dann die
-   Bündel der Tabelle oben einzeln umstellen und je am Gerät prüfen.
+2. **Messen** (Speicher und Aufwachen je Dienst im gestarteten System), dann nach Ertrag umstellen: zuerst reine
+   Aufruf-Dienste, dabei regelmäßiges Nachsehen durch Ereignisse ersetzen. Halter (`in_use`) dort füllen, wo ein Dienst
+   etwas für jemanden hält (`mediad`, `foreign`, `netd`).
 3. **Weitere Auslöser:** `topic:` (z. B. gekoppeltes Gerät meldet sich), `path:` (Gerät gesteckt), `timer:` (`updated`).
 4. **Leichtschlaf für Programme** (fremdes Nachrichten-Programm meldet Anruf): braucht Anhalten/Fortsetzen einer Zelle
    und „Daten angekommen“ im Kern – siehe ADR, Stufe 3.
