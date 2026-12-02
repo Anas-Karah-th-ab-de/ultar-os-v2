@@ -61,17 +61,17 @@ the first call of `contacts` (`wake = ["call:contacts"]`, it learns who is in fr
 retained `session.state` before it answers that call) and ended after a minute of quiet
 (`idle_stop = 60`); 16 MiB, 16 tasks.
 
-**It shares the calendar service's user (822) and bus identity (`system.calendard`)** – a program
-of its own, with its own directory, on that service's bus and log sockets. The reason is a limit,
-not a wish: the bus broker is a member of every service's group and already holds 32, the Ultar
-kernel's maximum (`rootfs/etc/ultar/ids.toml`, `kernel/ultar-kern/src/cred.rs` `MAX_GROUPS`), so a
-new service user cannot get a socket of its own (the VPN lives in `ultar-netd` for the same reason).
-Consequence: the calendar service's process could read the contacts files and the other way round,
-and the policy rule `system.calendard` registers both names. Both keep the same kind of data – what
-the person in front wrote – and neither has any other right. **To give the contacts their own
-user:** raise the kernel's limit (and `ultar_sys::MAX_GROUPS`), then add an id in `ids.toml`, the
-two sockets in `services/bus.toml` and `services/logd.toml`, a rule `system.contactsd` in the
-policy, and point `contactsd.toml` at them; the files are moved with a `chown`.
+**Its own user (847), group and bus identity (`system.contactsd`)** – `rootfs/etc/ultar/ids.toml`,
+its own sockets at the bus and the log (`services/bus.toml`, `services/logd.toml`:
+`/run/ultar/bus/contactsd.sock`, `/run/ultar/log/contactsd.sock`, open to group 847 only) and its own
+rule in the policy (registers `contacts`, publishes `contacts.changed`, follows `session.state`,
+calls nobody). No other service's process can read the contacts files, and no other identity can
+offer `contacts`. Until the integration of 02.12.2026 it ran under the calendar service's user and
+identity, because the bus broker stood at the Ultar kernel's bound of 32 supplementary groups; that
+bound is 48 since the camera service (`kernel/ultar-kern/src/cred.rs`, `ultar_sys::MAX_GROUPS`), the
+broker is now in 34. **An image needs the new kernel together with these service files** – on a
+kernel with the old bound the broker does not start. No image was ever built with the shared user,
+so there are no files of user 822 to move (`ultar-init` gives the directory itself to 847 at start).
 
 ## Who uses it
 
@@ -104,11 +104,14 @@ policy, and point `contactsd.toml` at them; the files are moved with a `chown`.
   with real pointer and key input on the built tree: open, add, refuse what cannot be stored,
   change, remove after the question, call, names in history / suggestion / ringing call, search,
   the states without contacts, the phone-size page, every text in ar/en/de.
-- The shipped policy and service files: `ultar-busd` and `ultar-init` tests.
+- The shipped policy and service files: `ultar-busd` (the service's own sockets and group, its rule:
+  nobody else – the calendar service included – registers, publishes, follows or calls `contacts`),
+  `ultar-init` and `ultar-logd` tests.
 
 ## Not checked
 
-- On a device or in the image: the service started by `ultar-init` as user 822 on the Ultar kernel,
+- On a device or in the image: the service started by `ultar-init` as user 847 on the Ultar kernel
+  (which needs the kernel with the group bound of 48),
   woken by the phone app's first call there, `/data/ultar/contacts` created with the right owner.
   `tools/vm/make-vmware.sh` and `tools/release/build-a30.sh` list the program and its service file
   (syntax checked); **no image was built with it**.

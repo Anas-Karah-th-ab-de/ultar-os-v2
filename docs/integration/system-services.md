@@ -80,6 +80,7 @@ power call of the service manager (`init.power`), accessibility settings and the
 | session | `system/services/ultar-sessiond` | 820 | `session` | signed-in people, person in front, switch (lock first), sign out (lock first), kept in `/run` across crashes, drops removed accounts | – |
 | notifications | `system/services/ultar-notifyd` | 821 | `notify` | numbered notifications with ≤ 3 buttons, sender identity, buttons back to the sender only, limits (64 open, 30/min/sender) | – |
 | calendar | `system/services/ultar-calendard` | 822 | `calendar` | events per person (checked file, atomic), day view for the shell, add/remove for `app.calendar` | – |
+| contacts | `system/services/ultar-contactsd` | 847 | `contacts` | contacts per person (checked file, atomic), list/get/add/update/remove for `app.phone`, list only for `system.foreign`; `docs/integration/ultar-contactsd.md` | – |
 | audio | `system/services/ultar-audiod` | 823 | `audio` | volume/mute/output of ALSA cards via control ioctls, restored at start, hot-plug; honest "no device" | group 830 |
 | media | `system/services/ultar-mediad` | 824 | `media` | media session (heartbeat 30 s), lock-screen buttons to the player | – |
 | screenshot | `platform/ultar-captured` | 825 | `capture` | reads an output from the compositor (`ui.capture`), PNG into the person's `Pictures`, owned by them, links never followed | `file_admin` |

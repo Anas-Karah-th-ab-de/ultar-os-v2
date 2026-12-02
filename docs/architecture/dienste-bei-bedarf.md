@@ -28,7 +28,7 @@ System strukturiert vor und sein Handeln bleibt nachvollziehbar.
 |---|---|---|---|
 | Sehen | `captured` (Bildschirmfoto) | `ocrd` (Texterkennung) | **gebaut 02.12.**: `wake = ["call:ocr"]`, `idle_stop = 120`; `captured` ruft nur noch. Mit echtem Vermittler und echtem `ocrd` geprüft, am Gerät ungeprüft |
 | Person | – | `calendard` (Kalender) | **gebaut 02.12.**: `wake = ["call:calendar"]`, `idle_stop = 60`. Mit echtem Vermittler und echtem Dienst geprüft (auch: der weckende Aufruf kennt schon, wer vorn ist) |
-| Person | – | `contactsd` (Kontakte) | **gebaut 02.12.**: `wake = ["call:contacts"]`, `idle_stop = 60`; läuft als Nutzer und Bus-Identität von `calendard` (Gruppengrenze des Vermittlers). Mit echtem Vermittler und echtem Dienst geprüft (`ultar-contactsd/tests/woken.rs`), unter `ultar-init` ungeprüft |
+| Person | – | `contactsd` (Kontakte) | **gebaut 02.12.**: `wake = ["call:contacts"]`, `idle_stop = 60`; eigener Nutzer 847 und eigene Bus-Identität `system.contactsd` (seit die Gruppengrenze des Kerns 48 ist). Mit echtem Vermittler und echtem Dienst geprüft (`ultar-contactsd/tests/woken.rs`), unter `ultar-init` ungeprüft |
 | Sehen | – | `captured` selbst | **gebaut 02.12.**: `wake = ["call:capture"]`, `idle_stop = 60` |
 | Helfer | – | `llmcloud` | **gebaut 02.12.**: startet mit dem System (sagt einmal, ob ein Cloud-Modell nutzbar ist), schläft nach 120 s Ruhe, `call:llmcloud` weckt |
 | Helfer | `llmbus` | `llm` (Sprachmodell) | schon so (schaltet nach der Einstellung „Assistent“), aber nach der **Einstellung**, nicht nach dem Gebrauch |
@@ -116,6 +116,6 @@ vorn“). Einstellungen sind kein behaltenes Thema: ein Dienst, der sie braucht,
 4. **Leichtschlaf für Programme** (fremdes Nachrichten-Programm meldet Anruf): braucht Anhalten/Fortsetzen einer Zelle
    und „Daten angekommen“ im Kern – siehe ADR, Stufe 3.
 5. **Sichtbar machen:** `init.status` mit Bündeln; Einstellungen › System zeigt, was gerade warum läuft.
-6. **Gruppen-Grenze:** `busd` steht mit `camerad` bei 33 Gruppen; die Grenze des Kerns wurde dafür von 32 auf 48
+6. **Gruppen-Grenze:** `busd` steht mit `camerad` und `contactsd` bei 34 Gruppen; die Grenze des Kerns wurde dafür von 32 auf 48
    angehoben (`kernel/ultar-kern/src/cred.rs`, `ultar-sys`, 02.12.) – am Gerät ungeprüft. Bündel sollten sich künftig einen
    Bus-Sockel teilen (ein Sockel je Bündel, Kennung je Dienst über das Start-Token).

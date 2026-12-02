@@ -295,13 +295,21 @@ publish   = ["notify.posted", "notify.dismissed", "notify.invoked"]
 subscribe = ["mesh.note", "session.state"]
 call      = ["mesh.note_mirror"]
 
-# Calendar service (822): offers `calendar`, follows who is in front. The contacts service
-# (ultar-contactsd, docs/integration/ultar-contactsd.md) is a program of its own under the same
-# user and identity (the broker's group limit, ids.toml): it offers `contacts`.
+# Calendar service (822): offers `calendar`, follows who is in front.
 [[rule]]
 identity  = "system.calendard"
-register  = ["calendar", "contacts"]
-publish   = ["calendar.changed", "contacts.changed"]
+register  = ["calendar"]
+publish   = ["calendar.changed"]
+subscribe = ["session.state"]
+
+# Contacts service (847, docs/integration/ultar-contactsd.md): offers `contacts`, follows who is
+# in front. Personal data: a user, a directory and an identity of its own – it calls nobody, and
+# no other service may offer `contacts` or publish `contacts.changed`. Who may read or write a
+# contact is named at the callers (app.phone; system.foreign: contacts.list only).
+[[rule]]
+identity  = "system.contactsd"
+register  = ["contacts"]
+publish   = ["contacts.changed"]
 subscribe = ["session.state"]
 
 # The calendar app: its owner's events.

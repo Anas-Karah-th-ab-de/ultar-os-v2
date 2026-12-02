@@ -376,3 +376,65 @@ fn the_callers_of_the_foreign_service_get_exactly_their_part() {
         assert!(!policy.may_subscribe(&stranger, &topic("foreign.progress")));
     }
 }
+
+/// The contacts service: personal data behind an identity of its own. It offers `contacts`,
+/// publishes that something changed and calls nobody; the phone app reads and writes, the
+/// service for apps from other systems only lists. The calendar service, which once shared
+/// its identity, has no part in it.
+#[test]
+fn the_contacts_service_gets_exactly_its_part() {
+    let policy = policy();
+    let topic = |name: &str| Pattern::parse(name).unwrap();
+    let contactsd = id("system.contactsd");
+    assert!(policy.may_register(&contactsd, "contacts"));
+    assert!(policy.may_publish(&contactsd, "contacts.changed"));
+    assert!(policy.may_subscribe(&contactsd, &topic("session.state")));
+    assert!(!policy.may_register(&contactsd, "calendar"));
+    assert!(!policy.may_publish(&contactsd, "calendar.changed"));
+    for (service, method) in [
+        ("calendar", "day"),
+        ("launcher", "list"),
+        ("settings", "get"),
+        ("notify", "post"),
+        ("foreign", "list"),
+    ] {
+        assert!(
+            !policy.may_call(&contactsd, service, method),
+            "{service}.{method}"
+        );
+    }
+    let methods = ["list", "get", "add", "update", "remove"];
+    let phone = id("app.phone");
+    for method in methods {
+        assert!(policy.may_call(&phone, "contacts", method), "{method}");
+    }
+    assert!(policy.may_subscribe(&phone, &topic("contacts.changed")));
+    let foreign = id("system.foreign");
+    assert!(policy.may_call(&foreign, "contacts", "list"));
+    for method in ["get", "add", "update", "remove"] {
+        assert!(!policy.may_call(&foreign, "contacts", method), "{method}");
+    }
+    assert!(!policy.may_subscribe(&foreign, &topic("contacts.changed")));
+    for other in [
+        "system.calendard",
+        "system.camerad",
+        "system.shell",
+        "system.mesh",
+        "system.agentd",
+        "app.calendar",
+        "app.settings",
+        "app.store",
+        "app.foreign",
+    ] {
+        let other = id(other);
+        assert!(!policy.may_register(&other, "contacts"), "{other}");
+        assert!(!policy.may_publish(&other, "contacts.changed"), "{other}");
+        assert!(
+            !policy.may_subscribe(&other, &topic("contacts.changed")),
+            "{other}"
+        );
+        for method in methods {
+            assert!(!policy.may_call(&other, "contacts", method), "{other}");
+        }
+    }
+}

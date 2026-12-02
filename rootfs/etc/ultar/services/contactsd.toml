@@ -4,19 +4,16 @@
 # other systems reads the list for an Android app the person allowed (bus policy:
 # contacts.list only). Personal data: the directory is the service's alone (0700, files 0600).
 #
-# It runs as the calendar service's user (822) and reaches the bus and the log through
-# that service's sockets (identity system.calendard): the bus broker is in 32 groups, the
-# kernel's limit (ids.toml), so a service user of its own would need that limit raised.
-# Both services keep the same kind of data – what the person in front wrote – and neither
-# has a right or a group besides its own directory.
+# Its own user (847), its own sockets at the bus and the log (identity system.contactsd): no
+# other service's process can read the files. No kernel right, no group besides its own.
 editions = ["phone", "desktop"]
 exec = "/usr/bin/ultar-contactsd"
 args = [
-    "--bus", "/run/ultar/bus/calendard.sock",
+    "--bus", "/run/ultar/bus/contactsd.sock",
     "--dir", "/data/ultar/contacts",
-    "--log-socket", "/run/ultar/log/calendard.sock",
+    "--log-socket", "/run/ultar/log/contactsd.sock",
 ]
-user = 822
+user = 847
 dirs = ["/data/ultar/contacts"]
 notify = true
 # Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `contacts`

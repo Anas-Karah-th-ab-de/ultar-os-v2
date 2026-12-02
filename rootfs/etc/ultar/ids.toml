@@ -29,8 +29,6 @@ accountd = 818
 powerd = 819
 sessiond = 820
 notifyd = 821
-# Also the user of the contacts service (ultar-contactsd, docs/integration/ultar-contactsd.md):
-# the bus daemon's group limit below leaves no room for a user of its own.
 calendard = 822
 audiod = 823
 mediad = 824
@@ -65,6 +63,10 @@ ocrd = 845
 # the one holder of the camera node for them. With it the bus daemon is in 33 groups; the kernel's
 # bound was raised from 32 to 48 for it (kernel/ultar-kern/src/cred.rs, ultar-sys MAX_GROUPS).
 camerad = 846
+# Contacts service (ultar-contactsd, docs/integration/ultar-contactsd.md): the contacts of the person in
+# front. A user of its own since the kernel's group bound is 48: personal data, readable by no other
+# service's process. With it the bus daemon is in 34 groups.
+contactsd = 847
 nobody = 65534
 
 [groups]
@@ -133,6 +135,7 @@ ocrd = ["busd", "logd"]
 updated = ["busd", "logd"]
 foreign = ["busd", "logd"]
 camerad = ["busd", "logd"]
+contactsd = ["busd", "logd"]
 
 [ranges]
 # User (and group) ids of apps: one per app, given by ultar-launcher at

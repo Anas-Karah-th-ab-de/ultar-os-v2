@@ -695,7 +695,7 @@ while the person allows exactly this app. The cell stays as it is: no device nod
   **Not there:** `camera2`/CameraX (ATL has only an empty `CameraManager`; an app that uses only
   `camera2` finds no camera), `setPreviewTexture` (accepted, shows nothing), video recording
   (`MediaRecorder`), focus, flash, zoom, a second camera.
-* **Group bound:** with the service's socket the bus broker is in 33 groups; the bound of the Ultar
+* **Group bound:** with the service's socket the bus broker is in 33 groups (34 with the contacts service's own user); the bound of the Ultar
   kernel and `ultar-sys` was raised from 32 to 48 (`kernel/ultar-kern/src/cred.rs`, `MAX_GROUPS`,
   `rechtetest`) – as it was raised from 16 to 32 before. **An image needs the new kernel with the new
   service files**, otherwise the broker does not start.
@@ -734,9 +734,10 @@ system (not the app) enforcing the answer per app. What the system has today, lo
 | Location | Trait `Gnss` in `ultar-hal` (only the mock implements it); the setting `privacy.location` (needs the capability `gnss`); on the Samsung A30 only, the service `gnss` (vendor HAL in a chroot, root) writes `/run/ultar/gnss.nmea` while the old phone surface keeps `/run/ultar/gnss.want` fresh, and that surface reads it. No receiver and no location source on a PC, **no location service on the bus**. | A location service: one owner of the receiver (HAL `Gnss`), switched by `privacy.location`, answering "the newest fix" to the services allowed by the bus policy. The A30's file is a private arrangement of a root surface on a device where Android apps do not run (ARM-only code is refused; the Android runtime is x86-64). |
 | Contacts | **The contacts service `ultar-contactsd`** (`docs/integration/ultar-contactsd.md`): the contacts of the person in front, one checked file per person, edited in the phone app. (The old phone surface `platform/ultar-shell` still keeps its own `/data/ultar/contacts.toml` as root; nothing reads it here.) | Nothing for reading. An app cannot write contacts (decided: no write line). |
 
-So `camera` and `location` are not in `ANDROID_AVAILABLE`: with a provider missing, an asking app is still told
-`unavailable`, nobody is asked, and no data – real or made up – leaves the system. `contacts` is in the
-list since its provider exists (next paragraph). What was built on this side of the providers:
+So `location` is not in `ANDROID_AVAILABLE`: with its provider missing, an asking app is still told
+`unavailable`, nobody is asked, and no data – real or made up – leaves the system. `camera` and
+`contacts` are in the list since their providers exist (the camera service above, the contacts
+service in the next paragraphs). What was built on this side of the providers:
 
 * **Location and contacts over the line** (the data is tiny, and the launcher already knows whose cell
   wrote a line – stronger than a peer credential): `location` answers
@@ -804,7 +805,7 @@ ATL sources (they were not at hand: the patch places are written from Android's 
 running app: **no contact has reached a real Android app yet** (not WhatsApp, not the test app – its
 manifest does not ask for contacts, so `android-e2e.sh` neither proves nor changes anything here), and
 `ultar-foreign` and `ultar-contactsd` were not run together in one system (each was run against a
-stand-in for the other). No real position or picture exists to hand out.
+stand-in for the other). No real position exists to hand out.
 
 **On the test machine (Beelink, Ultar kernel, built-in sound card, 02.12.2026):** the installed sound
 server was replaced for the check by this one with two more sockets (no cell, no installed app: the

@@ -95,7 +95,7 @@ fn service(name: &str) -> Service {
 }
 
 /// User ids of the services with own bus sockets (their group ids are the same).
-const IDS: [(&str, i64); 34] = [
+const IDS: [(&str, i64); 35] = [
     ("bus", 801),
     ("logd", 802),
     ("settingsd", 803),
@@ -130,10 +130,11 @@ const IDS: [(&str, i64); 34] = [
     ("screend", 843),
     ("foreign", 844),
     ("camerad", 846),
+    ("contactsd", 847),
 ];
 
 /// The system services of docs/integration/system-services.md (own socket, own log socket).
-const SYSTEM_SERVICES: [&str; 19] = [
+const SYSTEM_SERVICES: [&str; 21] = [
     "authd",
     "displayd",
     "accountd",
@@ -153,6 +154,8 @@ const SYSTEM_SERVICES: [&str; 19] = [
     "voiced",
     "screend",
     "foreign",
+    "camerad",
+    "contactsd",
 ];
 
 fn uid_of(name: &str) -> i64 {

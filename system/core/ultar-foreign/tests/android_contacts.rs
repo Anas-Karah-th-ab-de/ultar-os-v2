@@ -38,7 +38,7 @@ identity = "system.sysdialog"
 register = ["sysdialog"]
 
 [[rule]]
-identity = "system.calendard"
+identity = "system.contactsd"
 register = ["contacts"]
 "#;
 
@@ -47,7 +47,7 @@ const IDS: [&str; 5] = [
     "system.launcher",
     "app.settings",
     "system.sysdialog",
-    "system.calendard",
+    "system.contactsd",
 ];
 const READ: &str = "android.permission.READ_CONTACTS";
 /// Contacts the stand-in store hands out at once (the real one: 250).
@@ -109,7 +109,7 @@ type Asked = Arc<Mutex<Vec<(String, String, Permission)>>>;
 /// The stand-in contacts service: the pages of [`people`], or no list while `status` says
 /// that there is none.
 fn serve_contacts(world: &World, reads: Arc<AtomicU32>, status: Arc<Mutex<Status>>) {
-    world.serve("system.calendard", "contacts", move |request| {
+    world.serve("system.contactsd", "contacts", move |request| {
         let _ = request.respond::<List>(|list| {
             reads.fetch_add(1, Ordering::SeqCst);
             let status = *status.lock().unwrap();

@@ -13,7 +13,7 @@ use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 /// apps from other systems the list only, every other identity nothing.
 const POLICY: &str = r#"
 [[rule]]
-identity = "system.calendard"
+identity = "system.contactsd"
 register = ["contacts"]
 publish = ["contacts.changed"]
 subscribe = ["session.state"]
@@ -37,7 +37,7 @@ call = []
 "#;
 
 const IDS: [&str; 5] = [
-    "system.calendard",
+    "system.contactsd",
     "system.sessiond",
     "app.phone",
     "system.foreign",
@@ -48,7 +48,7 @@ fn start(world: &World) -> Daemon {
     let dir = world.subdir("books");
     world.spawn(
         env!("CARGO_BIN_EXE_ultar-contactsd"),
-        "system.calendard",
+        "system.contactsd",
         &["--dir", dir.to_str().unwrap()],
     )
 }

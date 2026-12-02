@@ -1,5 +1,5 @@
 //! Woken by a call: the first call is answered with everything the followed topics already
-//! said (who is in front) – with the real broker, the real `ultar-contactsd` (under the bus identity it ships with, the calendar service's) and a stand-in
+//! said (who is in front) – with the real broker, the real `ultar-contactsd` (under the bus identity it ships with, `system.contactsd`) and a stand-in
 //! service manager that starts it when the broker asks.
 
 use std::os::unix::fs::PermissionsExt;
@@ -17,7 +17,7 @@ identity = "system.init"
 register = ["init"]
 
 [[rule]]
-identity = "system.calendard"
+identity = "system.contactsd"
 register = ["contacts"]
 publish = ["contacts.changed"]
 subscribe = ["session.state"]
@@ -33,7 +33,7 @@ call = ["contacts.list", "contacts.add"]
 
 fn start(world: &World) -> Child {
     let token = world.subdir("t").join("contactsd.token");
-    std::fs::write(&token, "system.calendard").unwrap();
+    std::fs::write(&token, "system.contactsd").unwrap();
     std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o600)).unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_ultar-contactsd"));
     cmd.arg("--bus")
@@ -54,7 +54,7 @@ fn start(world: &World) -> Child {
 fn the_call_that_wakes_it_is_answered_for_the_person_in_front() {
     let ids = [
         "system.init",
-        "system.calendard",
+        "system.contactsd",
         "system.sessiond",
         "app.phone",
     ];
