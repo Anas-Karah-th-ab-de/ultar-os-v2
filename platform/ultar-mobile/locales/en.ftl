@@ -125,6 +125,7 @@ mobile.dialog.permission.network = the network
 mobile.dialog.permission.background = running in the background
 mobile.dialog.permission.notifications = notifications
 mobile.dialog.permission.phone = phone
+mobile.dialog.permission.contacts = your contacts
 mobile.dialog.auth.title = Administrator permission needed
 mobile.dialog.auth.text = “{app}” wants to: {action}
 mobile.dialog.auth.password = Password of {user}

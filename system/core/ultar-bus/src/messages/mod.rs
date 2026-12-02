@@ -39,6 +39,8 @@
 //! | `notify.dismissed` / `notify.invoked` | topics | no | notification service |
 //! | `calendar.day` / `add` / `remove` | calls | – | calendar service (`ultar-calendard`) |
 //! | `calendar.changed` | topic | no | calendar service |
+//! | `contacts.list` / `get` / `add` / `update` / `remove` | calls | – | contacts service (`ultar-contactsd`) |
+//! | `contacts.changed` | topic | no | contacts service |
 //! | `audio.state` | topic | yes | audio service (`ultar-audiod`) |
 //! | `audio.set_volume` / `set_mute` / `outputs` / `set_output` | calls | – | audio service |
 //! | `media.state` | topic | yes | media service (`ultar-mediad`) |
@@ -99,6 +101,7 @@ pub mod calendar;
 pub mod call;
 pub mod camera;
 pub mod capture;
+pub mod contacts;
 pub mod device_service;
 pub mod devices;
 pub mod display_service;
@@ -264,6 +267,12 @@ mod tests {
         check_call::<super::calendar::Add>();
         check_call::<super::calendar::Remove>();
         check_topic::<super::calendar::Changed>();
+        check_call::<super::contacts::List>();
+        check_call::<super::contacts::Get>();
+        check_call::<super::contacts::Add>();
+        check_call::<super::contacts::Update>();
+        check_call::<super::contacts::Remove>();
+        check_topic::<super::contacts::Changed>();
         check_call::<super::notify::Invoke>();
         check_call::<super::notify::Dismiss>();
         check_call::<super::notify::List>();

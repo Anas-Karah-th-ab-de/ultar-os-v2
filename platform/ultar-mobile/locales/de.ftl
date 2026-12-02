@@ -125,6 +125,7 @@ mobile.dialog.permission.network = das Netz
 mobile.dialog.permission.background = Hintergrundbetrieb
 mobile.dialog.permission.notifications = Benachrichtigungen
 mobile.dialog.permission.phone = Telefon
+mobile.dialog.permission.contacts = deine Kontakte
 mobile.dialog.auth.title = Verwalter-Berechtigung nötig
 mobile.dialog.auth.text = „{app}“ möchte: {action}
 mobile.dialog.auth.password = Kennwort von {user}

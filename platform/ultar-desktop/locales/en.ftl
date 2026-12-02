@@ -229,6 +229,7 @@ dialog.keep.timer = Reverts automatically in {seconds} seconds
 dialog.keep.title = Keep these display settings?
 dialog.permission.background = running in the background
 dialog.permission.camera = the camera
+dialog.permission.contacts = your contacts
 dialog.permission.files = files outside its folder
 dialog.permission.location = your location
 dialog.permission.microphone = the microphone

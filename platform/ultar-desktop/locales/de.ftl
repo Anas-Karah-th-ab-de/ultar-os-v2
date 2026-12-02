@@ -229,6 +229,7 @@ dialog.keep.timer = Wird in {seconds} Sekunden zurückgenommen
 dialog.keep.title = Diese Anzeigeeinstellungen behalten?
 dialog.permission.background = Hintergrundbetrieb
 dialog.permission.camera = die Kamera
+dialog.permission.contacts = deine Kontakte
 dialog.permission.files = Dateien außerhalb ihres Bereichs
 dialog.permission.location = den Standort
 dialog.permission.microphone = das Mikrofon

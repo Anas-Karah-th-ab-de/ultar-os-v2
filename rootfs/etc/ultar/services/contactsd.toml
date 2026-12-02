@@ -1,0 +1,33 @@
+# Contacts service (docs/integration/ultar-contactsd.md): the contacts of the person in
+# front (session.state), one checked file per person below its directory (atomic, CRC-32,
+# at most 2000 contacts). The phone app lists and edits them; the service for apps from
+# other systems reads the list for an Android app the person allowed (bus policy:
+# contacts.list only). Personal data: the directory is the service's alone (0700, files 0600).
+#
+# It runs as the calendar service's user (822) and reaches the bus and the log through
+# that service's sockets (identity system.calendard): the bus broker is in 32 groups, the
+# kernel's limit (ids.toml), so a service user of its own would need that limit raised.
+# Both services keep the same kind of data – what the person in front wrote – and neither
+# has a right or a group besides its own directory.
+editions = ["phone", "desktop"]
+exec = "/usr/bin/ultar-contactsd"
+args = [
+    "--bus", "/run/ultar/bus/calendard.sock",
+    "--dir", "/data/ultar/contacts",
+    "--log-socket", "/run/ultar/log/calendard.sock",
+]
+user = 822
+dirs = ["/data/ultar/contacts"]
+notify = true
+# Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `contacts`
+# starts it (it learns who is in front from the retained session.state), a minute of quiet ends it.
+after = ["bus"]
+manual = true
+wake = ["call:contacts"]
+idle_stop = 60
+restart = "on-failure"
+
+[cgroup]
+"memory.max" = "16M"
+"pids.max" = "16"
+"cpu.weight" = "50"

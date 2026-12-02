@@ -229,6 +229,7 @@ dialog.keep.timer = تُلغى تلقائياً خلال {seconds} ثانية
 dialog.keep.title = هل تريد الاحتفاظ بهذه الإعدادات؟
 dialog.permission.background = العمل في الخلفية
 dialog.permission.camera = الكاميرا
+dialog.permission.contacts = جهات الاتصال
 dialog.permission.files = الملفات خارج مجلده
 dialog.permission.location = الموقع
 dialog.permission.microphone = الميكروفون

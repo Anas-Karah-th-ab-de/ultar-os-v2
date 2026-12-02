@@ -40,7 +40,9 @@ pub struct ForeignService {
     asking: Vec<String>,
     /// Notifications of Android apps: (app, the app's number, the notification's id).
     notes: Vec<(String, u32, u64)>,
-    /// The system's providers of positions and contacts for Android apps (none yet).
+    /// The system's providers for Android apps: the contacts service (set when the
+    /// service starts: the provider reads over the service's own bus connection); no
+    /// provider of positions yet.
     devices: crate::devices::Devices,
 }
 
@@ -386,6 +388,11 @@ impl Service for ForeignService {
     }
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
+        // the contacts of the person in front, for Android apps the person allowed
+        // (devices.rs decides who; the bus policy gives this service `contacts.list` only)
+        self.devices.contacts = Some(Box::new(crate::contacts::BusContacts::new(
+            bus.client().clone(),
+        )));
         if self.ctx.layout.ensure().is_err() {
             bus.log(Record::new(Level::Error, "foreign.root_not_usable"));
         }

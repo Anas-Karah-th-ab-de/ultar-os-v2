@@ -194,9 +194,11 @@ fn android_permissions_are_asked_for_or_never_granted_but_not_both() {
     assert_eq!(android_word("android.permission.READ_CALL_LOG"), None);
     assert_eq!(android_word("android.permission.CALL_PHONE"), Some("phone"));
     // no provider of the system yet: asked for, answered "unavailable", never for show
-    for w in ["location", "contacts"] {
+    for w in ["location"] {
         assert!(!android_available(w), "{w}");
     }
+    // the contacts service is the provider of this word
+    assert!(android_available("contacts"));
 }
 
 #[test]

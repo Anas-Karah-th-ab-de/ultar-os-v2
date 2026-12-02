@@ -29,6 +29,8 @@ accountd = 818
 powerd = 819
 sessiond = 820
 notifyd = 821
+# Also the user of the contacts service (ultar-contactsd, docs/integration/ultar-contactsd.md):
+# the bus daemon's group limit below leaves no room for a user of its own.
 calendard = 822
 audiod = 823
 mediad = 824

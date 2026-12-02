@@ -1,0 +1,108 @@
+//! Woken by a call: the first call is answered with everything the followed topics already
+//! said (who is in front) – with the real broker, the real `ultar-contactsd` (under the bus identity it ships with, the calendar service's) and a stand-in
+//! service manager that starts it when the broker asks.
+
+use std::os::unix::fs::PermissionsExt;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use ultar_bus::messages::contacts::{Add, ContactsOutcome, List};
+use ultar_bus::messages::init::{Wake, WakeOutcome, WakeReply};
+use ultar_bus::messages::session::SessionState;
+use ultar_svckit::testkit::{is_root, wait_until, World, WAIT};
+
+const POLICY: &str = r#"
+[[rule]]
+identity = "system.init"
+register = ["init"]
+
+[[rule]]
+identity = "system.calendard"
+register = ["contacts"]
+publish = ["contacts.changed"]
+subscribe = ["session.state"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
+
+[[rule]]
+identity = "app.phone"
+call = ["contacts.list", "contacts.add"]
+"#;
+
+fn start(world: &World) -> Child {
+    let token = world.subdir("t").join("contactsd.token");
+    std::fs::write(&token, "system.calendard").unwrap();
+    std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ultar-contactsd"));
+    cmd.arg("--bus")
+        .arg(&world.socket)
+        .arg("--token-file")
+        .arg(&token)
+        .arg("--dir")
+        .arg(world.subdir("books"))
+        .env("ULTAR_IDLE_STOP", "5")
+        .stdin(Stdio::null());
+    if is_root() {
+        cmd.arg("--allow-root");
+    }
+    cmd.spawn().unwrap()
+}
+
+#[test]
+fn the_call_that_wakes_it_is_answered_for_the_person_in_front() {
+    let ids = [
+        "system.init",
+        "system.calendard",
+        "system.sessiond",
+        "app.phone",
+    ];
+    let world = Arc::new(World::new("contacts-woken", POLICY, &ids));
+    let runs: Arc<Mutex<Vec<Child>>> = Arc::default();
+    let (w, r) = (world.clone(), runs.clone());
+    world.serve("system.init", "init", move |request| {
+        let _ = request.respond::<Wake>(|_| {
+            r.lock().unwrap().push(start(&w));
+            Ok(WakeReply {
+                outcome: WakeOutcome::Coming,
+            })
+        });
+    });
+    // said before the service ever ran: it must know it when the first call arrives
+    let state = SessionState {
+        user: Some("mona".into()),
+        signed_in: vec!["mona".into()],
+    };
+    world.client("system.sessiond").publish(&state).unwrap();
+    let app = world.client("app.phone");
+    for round in 1..=3usize {
+        let add = Add {
+            name: format!("Kontakt {round}"),
+            number: format!("0944 {round}"),
+        };
+        // one call, no second try: it wakes the service and is answered by it
+        let reply = app
+            .call(&add, WAIT)
+            .expect("the call waited for the service");
+        assert!(
+            matches!(reply.outcome, ContactsOutcome::Done(_)),
+            "round {round}: {:?}",
+            reply.outcome
+        );
+        assert_eq!(runs.lock().unwrap().len(), round);
+        let list = app.call(&List { offset: 0 }, WAIT).unwrap();
+        assert_eq!(
+            list.contacts.len(),
+            round,
+            "what was added before is still there"
+        );
+        // quiet: it leaves with success; the next round wakes it again
+        let mut code = None;
+        assert!(wait_until(Duration::from_secs(15), || {
+            code = runs.lock().unwrap()[round - 1].try_wait().unwrap();
+            code.is_some()
+        }));
+        assert!(code.unwrap().success());
+    }
+}

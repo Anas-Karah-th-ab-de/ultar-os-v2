@@ -6,13 +6,15 @@
 //! [`ContactsSource`]), the decision who gets an answer ([`location_answer`],
 //! [`contacts_answer`]) and the form of the answer line. It holds no data and invents
 //! none: a system without a provider answers "unavailable" ([`Devices::default`]), and an
-//! answer only ever carries what the provider handed over.
+//! answer only ever carries what the provider handed over. The provider of contacts is
+//! the contacts service ([`crate::contacts::BusContacts`]); there is none for positions
+//! yet.
 
 use crate::android::{self, Verdict};
 use crate::state::AppRecord;
 use ultar_bus::messages::foreign::{
-    android_answer_ok, ANDROID_COUNT, ANDROID_DENIED, ANDROID_FIX, ANDROID_LIST, ANDROID_LIST_END,
-    ANDROID_NONE, ANDROID_READY, ANDROID_UNAVAILABLE, MAX_ANDROID_LINE,
+    android_answer_ok, ANDROID_COUNT, ANDROID_DENIED, ANDROID_ERROR, ANDROID_FIX, ANDROID_LIST,
+    ANDROID_LIST_END, ANDROID_NONE, ANDROID_READY, ANDROID_UNAVAILABLE, MAX_ANDROID_LINE,
 };
 
 /// The Android permission whose word is `location`.
@@ -64,11 +66,23 @@ pub struct Contact {
     pub number: String,
 }
 
+/// A part of the person's contacts, as the store hands it out.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct ContactsPart {
+    /// The contacts of this part, in the store's order.
+    pub contacts: Vec<Contact>,
+    /// How many contacts the person keeps in all.
+    pub total: u32,
+}
+
 /// The system's store of the person's contacts. Read only: an app from another system
 /// never writes contacts through this interface.
 pub trait ContactsSource {
-    /// The contacts in a stable order.
-    fn contacts(&self) -> Vec<Contact>;
+    /// The contacts from position `offset` on in the store's stable order – as many as
+    /// the store hands out at once, at least one while there are more. `None`: the
+    /// contacts cannot be read right now (nobody is in front, the store is damaged or
+    /// does not answer); the app is then told so and gets no list, not even an empty one.
+    fn contacts(&self, offset: u32) -> Option<ContactsPart>;
 }
 
 /// The providers this system has. Without one the matching line is answered
@@ -180,7 +194,8 @@ fn hex(text: &str, max: usize) -> String {
 }
 
 /// The answer to the line `contacts <offset>` of the app `record`: as many contacts from
-/// `offset` on as fit one line, and where the next page starts.
+/// `offset` on as fit one line (and as the store handed out at once), and where the next
+/// page starts. The store is asked only for an app that may read.
 pub fn contacts_answer(
     record: &AppRecord,
     once: bool,
@@ -194,11 +209,13 @@ pub fn contacts_answer(
     if let Some(word) = refusal(record, once, CONTACTS, available) {
         return word.to_owned();
     }
-    let all = source.contacts();
-    let all = &all[..all.len().min(MAX_CONTACTS)];
-    let mut page = String::new();
-    let mut at = (offset as usize).min(all.len());
-    while let Some(contact) = all.get(at) {
+    let Some(part) = source.contacts(offset) else {
+        return ANDROID_ERROR.to_owned();
+    };
+    let all = usize::try_from(part.total).map_or(MAX_CONTACTS, |t| t.min(MAX_CONTACTS));
+    let from = usize::try_from(offset).map_or(all, |o| o.min(all));
+    let (mut page, mut at) = (String::new(), from);
+    for contact in part.contacts.iter().take(all - from) {
         let (name, number) = (
             hex(&contact.name, MAX_NAME_BYTES),
             hex(&contact.number, MAX_NUMBER_BYTES),
@@ -214,7 +231,9 @@ pub fn contacts_answer(
         }
         at += 1;
     }
-    if at >= all.len() {
+    // the end – also when the store handed out nothing although it counts more: a page
+    // that does not move on would be asked for again and again
+    if at >= all || at == from {
         format!("{ANDROID_LIST} {ANDROID_LIST_END}{page}")
     } else {
         format!("{ANDROID_LIST} {at}{page}")

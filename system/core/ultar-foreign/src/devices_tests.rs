@@ -1,5 +1,6 @@
 //! Who gets a position or contacts, and what the answer line carries – against test
-//! providers (this system has no location service and no contacts store yet).
+//! providers (the contacts service behind the real provider: `tests/android_contacts.rs`;
+//! this system has no location service yet).
 
 use super::*;
 use crate::android::tests::app;
@@ -16,10 +17,37 @@ impl LocationSource for Receiver {
     }
 }
 
-struct Book(Vec<Contact>);
+/// A store that hands out at most `PART` contacts at once and counts how often it is read.
+struct Book(Vec<Contact>, std::cell::Cell<u32>);
+const PART: usize = 40;
+
+impl Book {
+    fn of(contacts: Vec<Contact>) -> Self {
+        Self(contacts, std::cell::Cell::new(0))
+    }
+}
+
 impl ContactsSource for Book {
-    fn contacts(&self) -> Vec<Contact> {
-        self.0.clone()
+    fn contacts(&self, offset: u32) -> Option<ContactsPart> {
+        self.1.set(self.1.get() + 1);
+        Some(ContactsPart {
+            contacts: self
+                .0
+                .iter()
+                .skip(offset as usize)
+                .take(PART)
+                .cloned()
+                .collect(),
+            total: self.0.len() as u32,
+        })
+    }
+}
+
+/// A store that cannot be read (nobody in front, damaged, not reachable).
+struct Closed;
+impl ContactsSource for Closed {
+    fn contacts(&self, _offset: u32) -> Option<ContactsPart> {
+        None
     }
 }
 
@@ -122,19 +150,26 @@ fn a_position_is_real_fresh_and_plausible_or_none() {
 }
 
 #[test]
-fn this_version_of_the_system_hands_out_nothing() {
+fn nothing_is_handed_out_without_a_provider_or_an_available_word() {
     let mut a = app(&["location", "contacts"]);
     a.apk.android.set("location", true);
     a.apk.android.set("contacts", true);
-    let (receiver, book) = (Receiver(Some(fix())), Book(vec![contact("A", "1")]));
-    // the contract's list: neither word is available, even with a provider and a yes
+    let (receiver, book) = (Receiver(Some(fix())), Book::of(vec![contact("A", "1")]));
+    // the contract's list: the position is not available, even with a provider and a yes
     assert_eq!(
         location_answer(&a, true, &ANDROID_AVAILABLE, Some(&receiver), NOW),
         "denied"
     );
+    // a word that is not available is refused before the store is read
+    assert_eq!(
+        contacts_answer(&a, true, &["location"], Some(&book), 0),
+        "denied"
+    );
+    assert_eq!(book.1.get(), 0);
+    // contacts are available on this version: the contract's list lets the allowed app read
     assert_eq!(
         contacts_answer(&a, true, &ANDROID_AVAILABLE, Some(&book), 0),
-        "denied"
+        "list end 41 31"
     );
     // no provider: nothing to read, whatever the list says
     assert_eq!(location_answer(&a, true, &WITH, None, NOW), "unavailable");
@@ -145,7 +180,7 @@ fn this_version_of_the_system_hands_out_nothing() {
 
 #[test]
 fn only_the_allowed_app_reads_the_contacts() {
-    let book = Book(vec![contact("أحمد", "+963"), contact("", "112")]);
+    let book = Book::of(vec![contact("أحمد", "+963"), contact("", "112")]);
     let read = |a: &AppRecord, once| contacts_answer(a, once, &WITH, Some(&book), 0);
     let mut a = app(&["contacts"]);
     assert_eq!(read(&a, false), "denied");
@@ -161,9 +196,56 @@ fn only_the_allowed_app_reads_the_contacts() {
     a.apk.android.set("contacts", false);
     assert_eq!(read(&a, false), "denied");
     assert_eq!(read(&a, true), "denied");
+    // not declared in the app's manifest: no answer of the person counts
     let mut other = app(&["location"]);
     other.apk.android.set("location", true);
+    other.apk.android.granted.push("contacts".into());
     assert_eq!(read(&other, true), "denied");
+    // none of the refusals read the store: 2 readings, the two allowed ones
+    assert_eq!(book.1.get(), 2);
+}
+
+#[test]
+fn a_store_that_cannot_be_read_gives_no_list() {
+    let mut a = app(&["contacts"]);
+    a.apk.android.set("contacts", true);
+    // not "list end": an app must not take "cannot be read now" for "has no contacts"
+    assert_eq!(contacts_answer(&a, false, &WITH, Some(&Closed), 0), "error");
+    // and a refused app does not learn that either
+    a.apk.android.set("contacts", false);
+    assert_eq!(
+        contacts_answer(&a, false, &WITH, Some(&Closed), 0),
+        "denied"
+    );
+}
+
+/// A store that counts more contacts than it hands out.
+struct Short;
+impl ContactsSource for Short {
+    fn contacts(&self, offset: u32) -> Option<ContactsPart> {
+        Some(ContactsPart {
+            contacts: if offset == 0 {
+                vec![contact("A", "1")]
+            } else {
+                Vec::new()
+            },
+            total: 5,
+        })
+    }
+}
+
+#[test]
+fn a_store_that_hands_out_less_than_it_counts_ends_the_list() {
+    let mut a = app(&["contacts"]);
+    a.apk.android.set("contacts", true);
+    assert_eq!(
+        contacts_answer(&a, false, &WITH, Some(&Short), 0),
+        "list 1 41 31"
+    );
+    assert_eq!(
+        contacts_answer(&a, false, &WITH, Some(&Short), 1),
+        "list end"
+    );
 }
 
 fn unhex(hex: &str) -> String {
@@ -188,7 +270,7 @@ fn contacts_come_in_pages_that_fit_a_line_and_lose_nobody() {
         .collect();
     people.insert(7, contact("no number", " "));
     people.insert(9, contact("line\nbreak\u{1b}", "5\n5"));
-    let book = Book(people.clone());
+    let book = Book::of(people.clone());
     let (mut offset, mut seen, mut pages) = (0u32, Vec::new(), 0);
     loop {
         let line = contacts_answer(&a, false, &WITH, Some(&book), offset);
@@ -213,6 +295,8 @@ fn contacts_come_in_pages_that_fit_a_line_and_lose_nobody() {
         offset = next;
     }
     assert!(pages > 1);
+    // one reading of the store per line, however long the list is
+    assert_eq!(book.1.get(), pages);
     assert_eq!(seen.len(), 301, "everyone with a number, once");
     assert_eq!(
         seen[0],
@@ -226,7 +310,7 @@ fn contacts_come_in_pages_that_fit_a_line_and_lose_nobody() {
         "list end"
     );
     // an app is never handed more than the limit
-    let many = Book(vec![contact("x", "1"); MAX_CONTACTS + 50]);
+    let many = Book::of(vec![contact("x", "1"); MAX_CONTACTS + 50]);
     let at = (MAX_CONTACTS - 1) as u32;
     assert_eq!(
         contacts_answer(&a, false, &WITH, Some(&many), at),

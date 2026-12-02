@@ -187,6 +187,7 @@ pub fn dialog_permission(word: &str) -> Option<Permission> {
         "location" => Some(Permission::Location),
         "notifications" => Some(Permission::Notifications),
         "phone" => Some(Permission::Phone),
+        "contacts" => Some(Permission::Contacts),
         _ => None,
     }
 }
@@ -357,6 +358,8 @@ pub(crate) mod tests {
         ];
         assert_eq!(declared(&asked), vec!["location", "notifications"]);
         assert!(dialog_permission("notifications").is_some());
-        assert!(dialog_permission("contacts").is_none());
+        assert_eq!(dialog_permission("contacts"), Some(Permission::Contacts));
+        // no provider, no question: the dialog is never opened for these
+        assert!(dialog_permission("sms").is_none());
     }
 }

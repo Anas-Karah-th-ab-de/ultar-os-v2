@@ -150,11 +150,12 @@ register = ["modem"]
 publish  = ["modem.state"]
 
 # The phone app: every call request and the call state (numbers and names: no other app);
-# launcher.start for "Phone settings" (opens the Settings app).
+# launcher.start for "Phone settings" (opens the Settings app). It is also where the person
+# keeps their contacts (contacts.list/get/add/update/remove): no other app reads or writes them.
 [[rule]]
 identity  = "app.phone"
-call      = ["call.*", "launcher.start"]
-subscribe = ["call.state", "call.picture"]
+call      = ["call.*", "launcher.start", "contacts.list", "contacts.get", "contacts.add", "contacts.update", "contacts.remove"]
+subscribe = ["call.state", "call.picture", "contacts.changed"]
 
 # The Ultar Store is the installer UI (DESKTOP-SPEC §7.3): it asks the
 # launcher to list, start, install and uninstall. The launcher
@@ -294,11 +295,13 @@ publish   = ["notify.posted", "notify.dismissed", "notify.invoked"]
 subscribe = ["mesh.note", "session.state"]
 call      = ["mesh.note_mirror"]
 
-# Calendar service (822): offers `calendar`, follows who is in front.
+# Calendar service (822): offers `calendar`, follows who is in front. The contacts service
+# (ultar-contactsd, docs/integration/ultar-contactsd.md) is a program of its own under the same
+# user and identity (the broker's group limit, ids.toml): it offers `contacts`.
 [[rule]]
 identity  = "system.calendard"
-register  = ["calendar"]
-publish   = ["calendar.changed"]
+register  = ["calendar", "contacts"]
+publish   = ["calendar.changed", "contacts.changed"]
 subscribe = ["session.state"]
 
 # The calendar app: its owner's events.
@@ -384,13 +387,15 @@ call      = ["audio.capture"]
 # (sysdialog.authenticate) and registers each program with the launcher through
 # launcher.install_foreign; `launcher.foreign` is a right, not a call: it lets the launcher
 # take unsigned app.foreign manifests and uninstall foreign apps from exactly this identity.
+# contacts.list: the contacts of the person in front, read page by page and handed only to an
+# Android app the person allowed (devices.rs); no call that writes a contact.
 [[rule]]
 identity  = "system.foreign"
 register  = ["foreign"]
 publish   = ["foreign.progress", "foreign.changed"]
 # camera.prepare: an Android app the person allowed the camera is about to use it (starts the
 # camera service, which runs only while it is needed)
-call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign", "sysdialog.authenticate", "sysdialog.permission", "notify.post", "notify.dismiss", "camera.prepare"]
+call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign", "sysdialog.authenticate", "sysdialog.permission", "notify.post", "notify.dismiss", "camera.prepare", "contacts.list"]
 
 # Camera service for apps from other systems (846, docs/integration/ultar-foreign.md § Camera):
 # offers `camera` (one call, camera.prepare, for the service above). The pictures never travel

@@ -8699,6 +8699,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-contactsd"
+version = "0.9.0"
+dependencies = [
+ "serde",
+ "ultar-bus",
+ "ultar-service",
+ "ultar-svckit",
+]
+
+[[package]]
 name = "ultar-ctl"
 version = "0.9.0"
 dependencies = [

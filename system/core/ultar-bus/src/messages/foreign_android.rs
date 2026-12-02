@@ -55,7 +55,11 @@ pub const ANDROID_WORDS: [&str; 6] = [
 /// sound server's capture stream of the app (only while the person's answer is yes).
 /// `camera` is the camera service's stream of pictures for the app ([`super::camera`]; only
 /// while the person's answer is yes).
-pub const ANDROID_AVAILABLE: [&str; 4] = ["camera", "microphone", "notifications", "phone"];
+/// `contacts` are the contacts of the person in front, read from the contacts service
+/// ([`super::contacts`]) page by page and only for the app the person allowed; an app
+/// never writes them.
+pub const ANDROID_AVAILABLE: [&str; 5] =
+    ["camera", "contacts", "microphone", "notifications", "phone"];
 
 /// The word of an Android permission the person may be asked for.
 pub fn android_word(permission: &str) -> Option<&'static str> {
