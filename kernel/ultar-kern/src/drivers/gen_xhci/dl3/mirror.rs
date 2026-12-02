@@ -1,5 +1,5 @@
 //! The screens of a DL3 dock show what the first screen shows: the console's picture memory is
-//! compared strip by strip (64×16 pixels), a band of the picture per look, and what changed is
+//! compared strip by strip (64×16 pixels) at every look, and what changed is
 //! encoded and sent. The dock rotates through three buffers per connector, so a changed strip is
 //! sent in four consecutive frames – delivered to only some of the buffers, the panel would
 //! alternate between old and new content.
@@ -12,24 +12,19 @@ const WIDTH: usize = 1920;
 const HEIGHT: usize = 1088;
 const COLS: usize = WIDTH / ella::STRIP_W;
 const ROWS: usize = HEIGHT / ella::STRIP_H;
-/// Strip rows looked at per turn.
-const BAND: usize = 8;
 /// Screens fed at most (two chips, one screen each on the dock this was built with).
 const TARGETS: usize = 4;
 /// Frames a changed strip is sent in.
 const DEBT: u8 = 4;
 /// Milliseconds between two looks.
-const PERIOD_MS: u64 = 15;
+const PERIOD_MS: u64 = 16;
 
 struct State {
     hashes: Vec<u64>,
     /// The encoded strip while some screen still owes it frames, and how many per screen.
     strips: Vec<Option<Vec<u8>>>,
     debt: Vec<[u8; TARGETS]>,
-    band: usize,
     targets: usize,
-    /// One strip row of pixels.
-    rows: Vec<u32>,
     /// Looks and milliseconds spent, for the log.
     looks: u32,
     spent: u64,
@@ -47,28 +42,24 @@ fn why(i: usize) {
 
 impl State {
     fn new() -> Self {
-        Self { hashes: alloc::vec![0; COLS * ROWS], strips: (0..COLS * ROWS).map(|_| None).collect(), debt: alloc::vec![[0; TARGETS]; COLS * ROWS], band: 0, targets: 0, rows: alloc::vec![0; WIDTH * ella::STRIP_H], looks: 0, spent: 0 }
+        Self { hashes: alloc::vec![0; COLS * ROWS], strips: (0..COLS * ROWS).map(|_| None).collect(), debt: alloc::vec![[0; TARGETS]; COLS * ROWS], targets: 0, looks: 0, spent: 0 }
     }
 
-    /// Compare the strips of the next band with the picture memory and encode what changed.
+    /// Compare every strip with the picture memory and encode what changed. The memory is read
+    /// in place: a strip that did not change costs one pass over its 1024 pixels.
     fn look(&mut self, fb: &crate::efi::Framebuffer) {
-        let (fw, fh) = (fb.width as usize, fb.height as usize);
-        for row in self.band * BAND..((self.band + 1) * BAND).min(ROWS) {
-            self.rows.fill(0);
-            for line in 0..ella::STRIP_H {
-                let y = row * ella::STRIP_H + line;
-                if y < fh {
-                    let n = fw.min(WIDTH);
-                    // SAFETY: the console's picture memory is `height` lines of `stride` pixels;
-                    // `y` < height and `n` ≤ width ≤ stride. The destination is a line of `rows`.
-                    unsafe { core::ptr::copy_nonoverlapping((fb.base as *const u32).add(y * fb.stride as usize), self.rows.as_mut_ptr().add(line * WIDTH), n) };
-                }
-            }
+        let (fw, fh, stride) = ((fb.width as usize).min(WIDTH), fb.height as usize, fb.stride as usize);
+        // SAFETY: the picture memory is `height` lines of `stride` pixels and outlives this look
+        // (it is only replaced by a mode change, which this driver does not offer).
+        let picture = unsafe { core::slice::from_raw_parts(fb.base as *const u32, stride * fh) };
+        let pixel = |x: usize, y: usize| if x < fw && y < fh { picture[y * stride + x] } else { 0 };
+        for row in 0..ROWS {
             for col in 0..COLS {
+                let (x0, y0) = (col * ella::STRIP_W, row * ella::STRIP_H);
                 let mut hash = 0xcbf2_9ce4_8422_2325u64;
-                for line in 0..ella::STRIP_H {
-                    let at = line * WIDTH + col * ella::STRIP_W;
-                    for v in &self.rows[at..at + ella::STRIP_W] {
+                for y in y0..(y0 + ella::STRIP_H).min(fh) {
+                    let at = y * stride + x0;
+                    for v in &picture[at..at + ella::STRIP_W.min(fw.saturating_sub(x0))] {
                         hash = (hash ^ u64::from(*v)).wrapping_mul(0x0000_0100_0000_01b3);
                     }
                 }
@@ -77,9 +68,9 @@ impl State {
                 if self.hashes[index] == hash {
                     continue;
                 }
-                let (rows, bgr, y0) = (&self.rows, fb.bgr, row * ella::STRIP_H);
-                let encoded = ella::strip(col * ella::STRIP_W, y0, |x, y| {
-                    let v = rows[(y - y0) * WIDTH + x];
+                let bgr = fb.bgr;
+                let encoded = ella::strip(x0, y0, |x, y| {
+                    let v = pixel(x, y);
                     let (hi, mid, lo) = ((v >> 16) as u8, (v >> 8) as u8, v as u8);
                     if bgr { (hi, mid, lo) } else { (lo, mid, hi) }
                 });
@@ -90,7 +81,6 @@ impl State {
                 }
             }
         }
-        self.band = (self.band + 1) % ROWS.div_ceil(BAND);
     }
 
     /// The frame screen `target` is owed: the records of its strips in raster order.
@@ -158,7 +148,13 @@ pub(super) fn offer() {
     let fb = crate::efi::Framebuffer { base, width: WIDTH as u32, height: VISIBLE, stride: WIDTH as u32, bgr: true };
     crate::grafik::anmelden(alloc::boxed::Box::new(Screen { fb }));
     match crate::grafik::modus(fb.width, fb.height) {
-        Ok(_) => crate::kprintln!("[dl3] the dock's screens are the display now ({}x{})", fb.width, fb.height),
+        Ok(_) => {
+            crate::kprintln!("[dl3] the dock's screens are the display now ({}x{})", fb.width, fb.height);
+            // the two input nodes that exist only with a screen (keyboard and pointer of the
+            // machine) appear with it: say so, or a surface that started without them never opens them
+            crate::input::uevent(0, "add");
+            crate::input::uevent(1, "add");
+        }
         Err(e) => crate::kprintln!("[dl3] the dock's screens could not become the display: {e}"),
     }
 }
