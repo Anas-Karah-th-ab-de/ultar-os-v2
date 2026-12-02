@@ -10,6 +10,7 @@ use super::{attach, enable_port, r32, w32, w64, Desc, Hc, Lage, HC};
 use crate::devices::usb::{Iface, UsbDev};
 use alloc::format;
 use alloc::vec::Vec;
+use core::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 
 const TRB_DISABLE_SLOT: u32 = 10;
 /// PORTSC: current connect status, connect status change.
@@ -82,6 +83,34 @@ pub(super) fn detach_at(hc: &mut Hc, path: &str) -> usize {
     gone.len()
 }
 
+/// How often a connected root port without a device was tried again since its last change.
+static TRIES: [AtomicU8; 64] = [const { AtomicU8::new(0) }; 64];
+/// Earliest time (ms since boot) of the next such try.
+static NEXT_TRY: AtomicU64 = AtomicU64::new(0);
+
+fn slot_of(hc: usize, p: u32) -> usize {
+    (hc * 16 + p as usize) % TRIES.len()
+}
+
+/// A root port that reports a connected device the driver does not hold (a dock that restarted
+/// while the port was being served, a port left in an error state): try it again, at most three
+/// times, one port every five seconds.
+fn stranded(hc: &mut Hc, p: u32, sc: u32) {
+    if sc & CCS == 0 || crate::devices::usb::present(hc.index, p) {
+        return;
+    }
+    let tries = &TRIES[slot_of(hc.index, p)];
+    let now = crate::arch::uptime_ms();
+    if tries.load(Ordering::Relaxed) >= 3 || now < NEXT_TRY.load(Ordering::Relaxed) {
+        return;
+    }
+    tries.fetch_add(1, Ordering::Relaxed);
+    NEXT_TRY.store(now + 5000, Ordering::Relaxed);
+    crate::kprintln!("[xhci] controller {} port {p}: connected but not attached (port state {sc:#x}), trying again", hc.index);
+    reset_port(hc, p);
+    attach_port(hc, p);
+}
+
 /// Look at every root port whose connection changed: attach what came, detach what left.
 pub fn hotplug() {
     let Some(mut g) = HC.try_lock() else { return };
@@ -90,12 +119,14 @@ pub fn hotplug() {
             let pr = hc.op + 0x400 + (p as u64 - 1) * 0x10;
             let sc = r32(pr);
             if sc & CSC == 0 {
+                stranded(hc, p, sc);
                 continue;
             }
+            TRIES[slot_of(hc.index, p)].store(0, Ordering::Relaxed);
             // acknowledge the change; keep power, clear no other change bit by accident
             w32(pr, (sc & 0x0e00_c3e0 & !(1 << 1)) | CSC);
             if crate::devices::usb::present(hc.index, p) {
-                crate::kprintln!("[xhci] port {p}: device left");
+                crate::kprintln!("[xhci] port {p}: device left (port state {sc:#x})");
                 detach(hc, p);
             }
             if sc & CCS == 0 {
@@ -118,10 +149,9 @@ pub(super) fn attach_port(hc: &mut Hc, p: u32) {
             reset_port(hc, p);
         }
         let Some(speed) = enable_port(hc, p) else {
-            if round == 1 {
-                crate::kprintln!("[xhci] controller {c} port {p}: not enabled after the reset");
-            }
-            return;
+            let sc = r32(hc.op + 0x400 + (p as u64 - 1) * 0x10);
+            crate::kprintln!("[xhci] controller {c} port {p}: not enabled, try {round} (port state {sc:#x})");
+            continue;
         };
         match attach(hc, Lage::wurzel(p), speed) {
             Ok(what) => {
@@ -143,7 +173,9 @@ fn reset_port(hc: &Hc, p: u32) {
     if sc & CCS == 0 {
         return;
     }
-    w32(pr, (sc & 0x0e00_c3e0 & !(1 << 1) & !(0x7f << 17)) | (1 << 4));
+    // a USB 3 link that gave up (inactive, compliance) only comes back by a warm reset
+    let warm = matches!((sc >> 5) & 0xf, 6 | 10);
+    w32(pr, (sc & 0x0e00_c3e0 & !(1 << 1) & !(0x7f << 17)) | if warm { 1 << 31 } else { 1 << 4 });
     crate::arch::sleep_us(60_000);
     let sc = r32(pr);
     w32(pr, (sc & 0x0e00_c3e0 & !(1 << 1)) | (0x7f << 17));
