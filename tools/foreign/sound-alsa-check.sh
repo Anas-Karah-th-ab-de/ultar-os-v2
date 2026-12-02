@@ -34,6 +34,7 @@ if [ -n "$R" ]; then
   W=$(mktemp -d -p "$R/tmp"); C=/tmp/$(basename "$W")
   # the cells have their own /dev; the tree has none
   [ -e "$R/dev/null" ] || { mknod -m 666 "$R/dev/null" c 1 3; NODE="$R/dev/null"; }
+  [ -e "$R/dev/zero" ] || { mknod -m 666 "$R/dev/zero" c 1 5; NODE="$NODE $R/dev/zero"; }
 else
   command -v aplay >/dev/null 2>&1 || { echo "SOUND-ALSA: SKIPPED (no aplay)"; exit 0; }
   IN=
