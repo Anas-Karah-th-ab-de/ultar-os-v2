@@ -369,13 +369,17 @@ extern "sysv64" fn ultar_to_user() {
 
 #[no_mangle]
 extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
+    let mut gone = false;
     if f.from_user() {
         crate::apic::enter_kernel();
         crate::acct::enter();
         // one thread of an address space works in the kernel at a time (paging/mark.rs)
-        if crate::paging::mark::enter() {
-            crate::proc::quit_if_asked();
-        }
+        gone = crate::paging::mark::enter();
+    }
+    // a thread told to end (a sibling's `execve`) does so before it acts for its group; if an
+    // interrupt brought it here, only after that interrupt was acknowledged (below)
+    if gone && (f.vector < 32 || f.vector == VEC_SYSCALL) {
+        crate::proc::quit_if_asked();
     }
     if f.vector != VEC_SYSCALL {
         crate::kernspeed::count(f.vector);
@@ -418,5 +422,8 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
             crate::ferntest::nach_absturz();
             arch::halt_forever()
         }
+    }
+    if gone {
+        crate::proc::quit_if_asked();
     }
 }

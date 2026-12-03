@@ -950,7 +950,9 @@ fn run_one() -> Option<bool> {
         let mut first: [Option<usize>; 3] = [None; 3];
         for k in 1..=n {
             let i = (last + k) % n;
-            if ps[i].state == State::Ready && !ps[i].on_cpu && !is_busy(&ps[i]) && !crate::groups::freeze::held(ps[i].g.res) {
+            // (a thread of a held group runs only to end, groups/freeze.rs)
+            let held = ps[i].killed.is_none() && crate::groups::freeze::held(ps[i].g.res);
+            if ps[i].state == State::Ready && !ps[i].on_cpu && !is_busy(&ps[i]) && !held {
                 let class = if fair { 0 } else { ps[i].tune.class() as usize };
                 first[class] = first[class].or(Some(i));
                 if class == 0 {
@@ -962,11 +964,11 @@ fn run_one() -> Option<bool> {
         // thread inside the kernel on another core holds it for a moment – look again at once.
         let take = |i: &usize| ps[*i].g.space.as_ref().map(crate::paging::mark::try_take).unwrap_or(true);
         let Some(i) = first.iter().flatten().copied().find(take) else {
-            let held = first.iter().any(|c| c.is_some());
+            let taken = first.iter().any(|c| c.is_some());
             drop(ps);
             // (a short breath without the process lock: the sibling needs it to finish its call)
-            (0..if held { 2000 } else { 0 }).for_each(|_| crate::arch::pause());
-            return Some(held);
+            (0..if taken { 2000 } else { 0 }).for_each(|_| crate::arch::pause());
+            return Some(taken);
         };
         LAST[cpu].store(i as u64, Ordering::Relaxed);
         if let Some(st) = ps[i].killed {
@@ -1485,7 +1487,7 @@ pub fn on_timer(f: &mut TrapFrame) {
     }
     let (others, sig) = {
         let ps = PROCS.lock();
-        let o = ps.iter().filter(|p| p.state == State::Ready && !p.on_cpu).count();
+        let o = ps.iter().filter(|p| p.state == State::Ready && !p.on_cpu && !crate::groups::freeze::held(p.g.res)).count();
         let s = ps.iter().find(|p| p.pid == me).map(|p| p.pending & !p.sigmask != 0).unwrap_or(false);
         (o, s)
     };
