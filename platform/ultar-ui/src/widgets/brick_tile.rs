@@ -36,10 +36,12 @@ pub(super) fn paint_tile(
     });
     p.stroke(rect, Some(Radius::Control), p.hairline(), border);
     let gap = Space::S4.points();
-    let top = rect.y + (rect.h - size::ICON - gap - DOT) / 2.0;
+    // The icon grows and shrinks with the tile (a dock may be higher or lower than the bar).
+    let side = size::ICON * rect.w.min(rect.h) / size::TARGET_TOUCH_MIN;
+    let top = rect.y + (rect.h - side - gap - DOT) / 2.0;
     let fg = p.color(ColorRole::Text);
-    let glyph = Rect::new(rect.x, top, rect.w, size::ICON);
-    p.icon(icon, glyph, size::ICON, QuarterTurns::None, fg);
+    let glyph = Rect::new(rect.x, top, rect.w, side);
+    p.icon(icon, glyph, side, QuarterTurns::None, fg);
     // One dot per window (at most four), none while only pinned.
     let dots = running.min(4);
     if dots > 0 {
@@ -48,7 +50,7 @@ pub(super) fn paint_tile(
         let dot = p.color(ColorRole::AccentText);
         for i in 0..dots {
             let x = rect.x + (rect.w - width) / 2.0 + f32::from(i) * (DOT + gap);
-            let r = Rect::new(x, top + size::ICON + gap, DOT, DOT);
+            let r = Rect::new(x, top + side + gap, DOT, DOT);
             p.fill(r, Some(Radius::Round), dot);
         }
     }

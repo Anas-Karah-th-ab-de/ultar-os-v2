@@ -84,6 +84,7 @@ pub const WIRED: &[(&str, &str)] = &[
     ("bar.icon_alignment", "shell"),
     ("bar.show_trash", "shell"),
     ("bar.show_volumes", "shell"),
+    ("dock.size", "shell"),
     ("power.show_battery_percent", "shell"),
     // The app shortcuts on the desktop background: shown, their size, their corner.
     ("desktop.icons.enabled", "shell"),
@@ -395,6 +396,7 @@ mod tests {
             "datetime.clock_format",
             "bar.clock.show_hijri",
             "bar.icon_alignment",
+            "dock.size",
             "power.show_battery_percent",
             "notifications.do_not_disturb",
             "desktop.icons.enabled",
@@ -415,7 +417,7 @@ mod tests {
             "privacy.camera",
             "notifications.dnd_schedule.enabled",
             "bar.autohide",
-            "dock.size",
+            "dock.position",
             "datetime.timezone.automatic",
         ] {
             assert!(!takes_effect(panel(key), key), "{key}");

@@ -29,7 +29,7 @@ fn the_bottom_bar_is_the_standard_and_the_setting_chooses_the_top_bar() {
     let h = h();
     assert_eq!(bar_panel(h.shell.shape), (Edge::Top, 32.0));
     assert_eq!(
-        second_panel(h.shell.shape),
+        second_panel(h.shell.shape, h.shell.d.prefs.dock_size),
         Some((Edge::Bottom, 68.0, true))
     );
     assert!(h.second.is_some());
@@ -160,4 +160,44 @@ fn sheets_hang_below_the_top_bar_and_the_dock_works_like_the_bar() {
     let p = h.popup.as_ref().unwrap();
     assert!(p.offset.1 as f32 + p.size.h <= 900.0 - 68.0 + 48.0);
     assert!(p.offset.1 > 450, "near the dock, not below the top bar");
+}
+
+#[test]
+fn the_dock_is_as_high_as_dock_size_says() {
+    let mut h = h();
+    let menu_top = |h: &mut Harness| {
+        let out = h.shell.on_bar_menu(&Target::App(0));
+        h.apply(out);
+        let top = h.popup.as_ref().unwrap().offset.1;
+        let out = h.shell.close();
+        h.apply(out);
+        top
+    };
+    let standard = menu_top(&mut h);
+    // (dock.size, edge of its tiles): the board's 56 with tiles of 44, then larger and smaller.
+    for (size, tile) in [(56u16, 44.0), (96, 84.0), (32, 20.0)] {
+        h.shell.d.prefs.dock_size = size;
+        h.apply(ultar_desktop::shell::Outcome::surfaces());
+        let high = f32::from(size);
+        assert_eq!(
+            second_panel(h.shell.shape, h.shell.d.prefs.dock_size),
+            Some((Edge::Bottom, high + 12.0, true))
+        );
+        let dock = h.second.as_ref().unwrap();
+        for t in [Target::AllApps, Target::App(0), Target::Trash] {
+            let r = rect(dock, &t);
+            assert_eq!((r.w, r.h), (tile, tile), "{t:?} at {size}");
+            assert_eq!(r.y, (high - tile) / 2.0, "centred in the dock at {size}");
+        }
+        let (apps, trash) = (rect(dock, &Target::AllApps), rect(dock, &Target::Trash));
+        let centre = (apps.right() + trash.x) / 2.0;
+        assert!((centre - 720.0).abs() <= 1.0, "the dock stays centred");
+        // The overview ends where the dock's panel begins.
+        h.click_bar(Target::Overview);
+        let p = h.popup.as_ref().unwrap();
+        assert_eq!((p.offset, p.size.h), ((0, 32), 900.0 - 32.0 - high - 12.0));
+        h.click_bar(Target::Overview);
+        // A tile's menu stands as much higher as the dock is.
+        assert_eq!(menu_top(&mut h), standard - (i32::from(size) - 56));
+    }
 }

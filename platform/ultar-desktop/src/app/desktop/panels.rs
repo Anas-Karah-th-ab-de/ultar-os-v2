@@ -65,6 +65,8 @@ fn desk_mark(d: &crate::model::Desktop) -> u64 {
         (&drive.id, &drive.name).hash(&mut h);
     }
     d.prefs.desk.hash(&mut h);
+    // the room the background leaves for the dock
+    d.prefs.dock_size.hash(&mut h);
     for app in &d.catalog {
         (&app.id, app.icon as u32).hash(&mut h);
     }
@@ -92,10 +94,11 @@ impl DesktopApp {
         self.side.background.is_some_and(|(b, _)| b == id)
     }
 
-    /// Opens the second panel of the shape.
-    pub(super) fn open_side_panels(&mut self) -> Result<(), AppError> {
+    /// Opens the dock, as high as `dock.size` says, when the shape has one.
+    fn open_dock(&mut self) -> Result<(), AppError> {
         let area = screen(&self.host);
-        if let Some((edge, thickness, translucent)) = second_panel(self.shell.shape) {
+        let dock = self.shell.d.prefs.dock_size;
+        if let Some((edge, thickness, translucent)) = second_panel(self.shell.shape, dock) {
             if let Some(view) = build_second(&self.shell, self.look, area.w)? {
                 let role = Role::Panel {
                     edge,
@@ -105,6 +108,27 @@ impl DesktopApp {
                 self.side.dock = Some(self.host.open(&config, view, None)?);
             }
         }
+        Ok(())
+    }
+
+    /// `dock.size` changed: a panel reserves the thickness it was created with, so the dock
+    /// is closed and opened again with the new one.
+    pub(super) fn resize_dock(&mut self, keys: &[String]) -> Result<(), AppError> {
+        if !keys.iter().any(|k| k == super::link::DOCK_SIZE) {
+            return Ok(());
+        }
+        match self.side.dock.take() {
+            Some(id) => {
+                self.host.close(id)?;
+                self.open_dock()
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// Opens the second panel of the shape.
+    pub(super) fn open_side_panels(&mut self) -> Result<(), AppError> {
+        self.open_dock()?;
         // The desktop never uses the compositor's phone mode (app windows without title
         // bars, edge gestures): that is the phone shell's (`ultar-mobile`).
         self.host

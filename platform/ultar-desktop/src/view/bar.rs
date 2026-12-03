@@ -104,7 +104,7 @@ fn start_group(
     }
     if !d.prefs.show_trash {
         return if d.prefs.show_volumes {
-            drives(view, group, d)
+            drives(view, (group, Sizing::AUTO), d)
         } else {
             Ok(())
         };
@@ -120,14 +120,20 @@ fn start_group(
     let id = view.ui.add(group, trash)?;
     view.mark(id, Target::Trash);
     if d.prefs.show_volumes {
-        drives(view, group, d)?;
+        drives(view, (group, Sizing::AUTO), d)?;
     }
     Ok(())
 }
 
 /// shell.drive: a tile per mounted removable drive (`volumes.state`); a click opens it in
 /// Files, its menu ejects it.
-pub(crate) fn drives(view: &mut View, group: NodeId, d: &Desktop) -> Result<(), UiError> {
+/// Adds the tiles of the mounted drives to `group`, each with `sizing` (the dock's tiles
+/// follow `dock.size`).
+pub(crate) fn drives(
+    view: &mut View,
+    (group, sizing): (NodeId, Sizing),
+    d: &Desktop,
+) -> Result<(), UiError> {
     for (i, drive) in d.svc.drives.iter().flatten().enumerate() {
         let tile = Brick::new(
             BrickKind::Tile {
@@ -137,7 +143,7 @@ pub(crate) fn drives(view: &mut View, group: NodeId, d: &Desktop) -> Result<(), 
             },
             Label::data(&drive.name),
         );
-        let id = view.ui.add(group, tile)?;
+        let id = view.ui.add_sized(group, tile, sizing)?;
         view.mark(id, Target::Drive(i));
     }
     Ok(())
@@ -178,17 +184,18 @@ fn centre_group(
     let id = view.ui.add(group, search)?;
     view.mark(id, Target::Search);
     for (i, tile) in tiles.iter().enumerate() {
-        let id = app_tile(view, group, d, tile, tr)?;
+        let id = app_tile(view, (group, Sizing::AUTO), d, tile, tr)?;
         view.mark(id, Target::App(i));
     }
     Ok(())
 }
 
 /// Adds the tile of an app (bar or dock): its icon and one dot per window; disabled with
-/// the reason while the launcher does not answer and the app has no window.
+/// the reason while the launcher does not answer and the app has no window. `sizing`: its
+/// natural size, or the size the dock gives its tiles.
 pub(crate) fn app_tile(
     view: &mut View,
-    group: NodeId,
+    (group, sizing): (NodeId, Sizing),
     d: &Desktop,
     tile: &BarApp,
     tr: &Translator,
@@ -201,7 +208,7 @@ pub(crate) fn app_tile(
         },
         app_name(tile, tr),
     );
-    let id = view.ui.add(group, brick)?;
+    let id = view.ui.add_sized(group, brick, sizing)?;
     if !d.presence.launcher && tile.windows.is_empty() {
         view.ui.set_disabled(id, true)?;
         view.ui

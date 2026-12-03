@@ -9,6 +9,10 @@ use ultar_ui::tokens::Accent;
 /// Smallest and largest text size in percent (`appearance.font_size`).
 pub const FONT_RANGE: (u16, u16) = (80, 200);
 
+/// Smallest, largest and standard height of the dock in points (`dock.size`; the board's
+/// dock is 56).
+pub const DOCK_RANGE: (u16, u16, u16) = (32, 96, 56);
+
 /// The bar's clock (`datetime.clock_format`, `bar.clock.*`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClockPrefs {
@@ -195,6 +199,8 @@ pub struct Prefs {
     pub desk: DeskPrefs,
     /// `region.first_weekday`; `None` until the service said (the language's own week start).
     pub week_start: Option<ultar_i18n::calendar::WeekStart>,
+    /// `dock.size`: height of the dock in points (shape "top bar and dock").
+    pub dock_size: u16,
 }
 
 impl Default for Prefs {
@@ -210,6 +216,7 @@ impl Default for Prefs {
             battery_percent: false,
             desk: DeskPrefs::default(),
             week_start: None,
+            dock_size: DOCK_RANGE.2,
         }
     }
 }
@@ -218,6 +225,12 @@ impl Prefs {
     /// Text factor of `appearance.font_size` (1 = 100 %).
     pub fn font_factor(&self) -> f32 {
         f32::from(self.font_percent.clamp(FONT_RANGE.0, FONT_RANGE.1)) / 100.0
+    }
+
+    /// Takes `dock.size`, kept inside [`DOCK_RANGE`].
+    pub fn set_dock_size(&mut self, points: i64) {
+        let (lo, hi, _) = DOCK_RANGE;
+        self.dock_size = points.clamp(i64::from(lo), i64::from(hi)) as u16;
     }
 
     /// The offset of the chosen zone at `unix_ms`, or `fallback` while none is known.
@@ -242,6 +255,13 @@ mod tests {
         assert_eq!(p.offset_s(1_795_636_560_000, 0), 3 * 3600);
         p.font_percent = 500;
         assert_eq!(p.font_factor(), 2.0);
+        assert_eq!(p.dock_size, 56, "the board's dock");
+        p.set_dock_size(72);
+        assert_eq!(p.dock_size, 72);
+        p.set_dock_size(500);
+        assert_eq!(p.dock_size, 96, "kept inside the schema's range");
+        p.set_dock_size(-3);
+        assert_eq!(p.dock_size, 32);
     }
 
     #[test]

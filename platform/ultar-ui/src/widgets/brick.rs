@@ -220,6 +220,17 @@ pub(super) const SMALL: TextSpec = TextSpec::new(TypeSize::S12);
 pub(super) const SMALL_BOLD: TextSpec = TextSpec::new(TypeSize::S12).weight(Weight::Semibold);
 pub(super) const STRONG: TextSpec = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
 
+/// Edge of the picture in a quiet square: the icon size up to the touch size (the top
+/// bar's square of 32 holds it), growing with a larger square and fitting into a smaller.
+fn square_icon(rect: Rect) -> f32 {
+    let side = rect.w.min(rect.h);
+    if side >= TOUCH {
+        size::ICON * side / TOUCH
+    } else {
+        size::ICON.min((side - 2.0 * Space::S4.points()).max(0.0))
+    }
+}
+
 impl Brick {
     /// A brick.
     pub fn new(kind: BrickKind, label: Label) -> Brick {
@@ -354,7 +365,7 @@ impl Brick {
         match &self.kind {
             BrickKind::Square { picture, open } => {
                 quiet_fill(p, rect, v, *open);
-                brick_art::paint_picture(p, *picture, rect, size::ICON);
+                brick_art::paint_picture(p, *picture, rect, square_icon(rect));
             }
             BrickKind::Chip => {
                 quiet_fill(p, rect, v, false);

@@ -112,7 +112,7 @@ pub fn build_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>,
         return Ok(None);
     };
     if s.shape.is_top() {
-        super::shapes::for_top_bar(s.d.open, &mut popup, screen);
+        super::shapes::for_top_bar(s.d.open, &mut popup, screen, s.d.prefs.dock_size);
     }
     let preferred = match s.d.open {
         Open::Overview | Open::Apps(_) | Open::Helper => Some(Target::SearchField),
@@ -182,7 +182,7 @@ fn desktop_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>, U
             sheet(v, p)
         }
         Open::Overview => {
-            let (size, offset) = super::shapes::overview_area(s.shape, screen);
+            let (size, offset) = super::shapes::overview_area(s.shape, screen, s.d.prefs.dock_size);
             Popup {
                 view: view::overview::build(&s.d, look, size, &s.tr)?,
                 offset,

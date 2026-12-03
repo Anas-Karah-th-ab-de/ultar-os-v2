@@ -29,7 +29,8 @@ fn compose(h: &mut Harness) -> Image {
         Size::new(screen.w, thick),
         (0, bar_top),
     );
-    if let (Some(v), Some((_, thick, _))) = (&mut h.second, second_panel(h.shell.shape)) {
+    let dock = second_panel(h.shell.shape, h.shell.d.prefs.dock_size);
+    if let (Some(v), Some((_, thick, _))) = (&mut h.second, dock) {
         let top = (screen.h - thick) as i32;
         over(&mut img, v, Size::new(screen.w, thick), (0, top));
     }

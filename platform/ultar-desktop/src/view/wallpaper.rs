@@ -34,7 +34,10 @@ pub fn build(
     let mut ui = new_ui(look, screen, tr)?;
     ui.set_background(ColorRole::Ground);
     let (top, bottom) = if shape.is_top() {
-        (crate::view::dock::TOP_HEIGHT, crate::view::dock::DOCK_PANEL)
+        (
+            crate::view::dock::TOP_HEIGHT,
+            crate::view::dock::dock_panel(d.prefs.dock_size),
+        )
     } else {
         (0.0, ultar_ui::tokens::size::BAR_HEIGHT)
     };

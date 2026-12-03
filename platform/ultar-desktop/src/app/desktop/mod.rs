@@ -328,6 +328,7 @@ impl DesktopApp {
     /// What the shell keeps or reads beside the settings: the Store's catalogue, the history.
     fn sync_local(&mut self, keys: &[String]) -> Result<(), AppError> {
         self.sync_store_catalog(keys);
+        self.resize_dock(keys)?;
         self.sync_history(keys)
     }
 

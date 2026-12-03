@@ -18,12 +18,27 @@ use ultar_ui::widgets::{Brick, BrickKind, Card, Label, Picture};
 
 /// Height of the top bar (board: 32).
 pub const TOP_HEIGHT: f32 = size::TARGET_POINTER_MIN;
-/// Height of the dock (board: 56).
+/// Height of the dock as the board draws it (56): the standard of `dock.size`.
 pub const DOCK_HEIGHT: f32 = size::BAR_HEIGHT;
 /// Distance of the dock from the bottom edge (board: 12).
 pub const DOCK_BOTTOM: Space = Space::S12;
-/// What the dock's panel reserves at the bottom edge.
-pub const DOCK_PANEL: f32 = DOCK_HEIGHT + DOCK_BOTTOM.points();
+/// What the dock leaves free around its tiles (board: tiles of 44 in a dock of 56).
+const TILE_INSET: f32 = DOCK_HEIGHT - size::TARGET_TOUCH_MIN;
+
+/// What the panel of a dock of `size` points (`dock.size`) reserves at the bottom edge.
+pub fn dock_panel(size: u16) -> f32 {
+    f32::from(size) + DOCK_BOTTOM.points()
+}
+
+/// How much higher than the board's dock one of `size` points stands (negative: lower).
+pub fn dock_rise(size: u16) -> f32 {
+    f32::from(size) - DOCK_HEIGHT
+}
+
+/// Edge of a tile in a dock of `size` points.
+pub fn tile_side(size: u16) -> f32 {
+    (f32::from(size) - TILE_INSET).max(0.0)
+}
 /// Height of the separators in the dock (board: 24).
 const SEPARATOR: f32 = Space::S24.points();
 
@@ -151,9 +166,13 @@ fn separator(view: &mut View, card: NodeId) -> Result<(), UiError> {
     Ok(())
 }
 
-/// Builds the dock's panel for a screen `width`: the floating dock centred in it.
+/// Builds the dock's panel for a screen `width`: the floating dock centred in it, as high
+/// as `dock.size` says, its tiles growing and shrinking with it.
 pub fn dock(d: &Desktop, look: Look, width: f32, tr: &Translator) -> Result<View, UiError> {
-    let mut ui = new_ui(look, Size::new(width, DOCK_PANEL), tr)?;
+    let height = d.prefs.dock_size;
+    let side = tile_side(height);
+    let tile = Sizing::width(side).with_height(side);
+    let mut ui = new_ui(look, Size::new(width, dock_panel(height)), tr)?;
     ui.set_transparent_background();
     ui.set_root_flex(Flex::row().main(MainAlign::Center).cross(CrossAlign::Start));
     let flex = Flex::row()
@@ -169,7 +188,7 @@ pub fn dock(d: &Desktop, look: Look, width: f32, tr: &Translator) -> Result<View
     let card = ui.add_sized(
         root,
         Card::new().flex(flex).dock(),
-        Sizing::AUTO.with_height(DOCK_HEIGHT),
+        Sizing::AUTO.with_height(f32::from(height)),
     )?;
     let mut view = View::new(ui);
     let apps = Brick::new(
@@ -179,11 +198,11 @@ pub fn dock(d: &Desktop, look: Look, width: f32, tr: &Translator) -> Result<View
         },
         Label::key("desk.bar.apps"),
     );
-    let id = view.ui.add(card, apps)?;
+    let id = view.ui.add_sized(card, apps, tile)?;
     view.mark(id, Target::AllApps);
     separator(&mut view, card)?;
-    for (i, tile) in d.bar_apps().iter().enumerate() {
-        let id = super::bar::app_tile(&mut view, card, d, tile, tr)?;
+    for (i, app) in d.bar_apps().iter().enumerate() {
+        let id = super::bar::app_tile(&mut view, (card, tile), d, app, tr)?;
         view.mark(id, Target::App(i));
     }
     separator(&mut view, card)?;
@@ -195,8 +214,8 @@ pub fn dock(d: &Desktop, look: Look, width: f32, tr: &Translator) -> Result<View
         },
         Label::key("desk.bar.trash"),
     );
-    let id = view.ui.add(card, trash)?;
+    let id = view.ui.add_sized(card, trash, tile)?;
     view.mark(id, Target::Trash);
-    super::bar::drives(&mut view, card, d)?;
+    super::bar::drives(&mut view, (card, tile), d)?;
     Ok(view)
 }

@@ -19,8 +19,11 @@ use ultar_ui::ui::{MAX_DOUBLE_CLICK_MS, MIN_DOUBLE_CLICK_MS};
 /// (`bar.layout` of the settings schema: `bottom_bar` | `top_bar_dock`, panel "Desktop bar").
 pub const BAR_POSITION: &str = "bar.layout";
 
+/// The setting of the dock's height (`dock.size`, points; shape "top bar and dock").
+pub const DOCK_SIZE: &str = "dock.size";
+
 /// Settings the bar follows.
-pub const FOLLOWED: [&str; 39] = [
+pub const FOLLOWED: [&str; 40] = [
     "region.language",
     "region.first_weekday",
     "appearance.theme",
@@ -36,6 +39,7 @@ pub const FOLLOWED: [&str; 39] = [
     "bar.icon_alignment",
     "bar.show_trash",
     "bar.show_volumes",
+    "dock.size",
     "power.show_battery_percent",
     "accessibility.high_contrast",
     "accessibility.large_text",
@@ -251,6 +255,7 @@ fn apply_pref(d: &mut Desktop, key: &str, value: &SettingValue) -> bool {
         ("bar.icon_alignment", SettingValue::Text(t)) => p.icons_start = t == "start",
         ("bar.show_trash", SettingValue::Flag(on)) => p.show_trash = *on,
         ("bar.show_volumes", SettingValue::Flag(on)) => p.show_volumes = *on,
+        ("dock.size", SettingValue::Integer(v)) => p.set_dock_size(*v),
         ("power.show_battery_percent", SettingValue::Flag(on)) => p.battery_percent = *on,
         (k, v) if k.starts_with("desktop.") => return p.desk.apply(k, v),
         _ => return false,
@@ -305,6 +310,14 @@ mod tests {
         let p = &d.prefs;
         assert!(p.clock.seconds && p.clock.hijri && !p.show_trash && p.battery_percent);
         assert!(p.icons_start);
+        assert_eq!(p.dock_size, 56, "the standard dock until said");
+        apply_setting(&mut d, "dock.size", &SettingValue::Integer(80));
+        assert_eq!(d.prefs.dock_size, 80);
+        apply_setting(&mut d, "dock.size", &SettingValue::Integer(4000));
+        assert_eq!(d.prefs.dock_size, 96, "never outside the schema's range");
+        apply_setting(&mut d, "dock.size", &text("big"));
+        assert_eq!(d.prefs.dock_size, 96, "another type changes nothing");
+        assert!(FOLLOWED.contains(&"dock.size"));
         // every followed key is a key of the schema's shape (area.name…)
         assert!(FOLLOWED.iter().all(|k| k.contains('.')));
     }
