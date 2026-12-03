@@ -10,13 +10,13 @@
 
 use crate::bootparams::{self, Areas, Sched, Silicon};
 use crate::fw::{self, Image, IMAGE_OFFSET};
-use crate::hw::{Hw, Reg};
+use crate::hw::Hw;
 use crate::ident::{Model, Range};
 use crate::ipc::{self, jsm, Ipc, Msg, Received};
-use crate::job::{CmdBuf, JobQueue};
+use crate::ctx::UserCtx;
 use crate::layout::{self, Buffer, Region};
 use crate::mem::{Mem, PAGE};
-use crate::mmu::{Event, Mmu, PageTable, SSID_GLOBAL, SSID_RESERVED, SSID_USER};
+use crate::mmu::{Event, Mmu, PageTable, SSID_GLOBAL, SSID_RESERVED};
 use crate::regs::*;
 use crate::{Error, Result};
 use alloc::string::String;
@@ -25,9 +25,7 @@ use alloc::vec::Vec;
 /// How long the firmware may take to send its boot message.
 pub const BOOT_TIMEOUT_US: u64 = 5_000_000;
 /// How long a request may take.
-const JSM_TIMEOUT_US: u64 = 1_000_000;
-/// Doorbell of the driver's job queue (0 is not used).
-pub const DOORBELL: u32 = 1;
+pub(crate) const JSM_TIMEOUT_US: u64 = 1_000_000;
 /// Pages of the run-time memory allocated per physical run (2 MiB).
 const RUN_PAGES: u64 = 512;
 
@@ -40,30 +38,31 @@ struct FwMem {
     shave: Option<Buffer>,
 }
 
-/// Contexts and their address ranges.
-struct Contexts {
-    global: PageTable,
-    reserved: PageTable,
-    user: PageTable,
-    global_region: Region,
-    user_region: Region,
+/// The firmware's own contexts and the address range of the global one.
+pub(crate) struct Contexts {
+    pub(crate) global: PageTable,
+    pub(crate) reserved: PageTable,
+    pub(crate) global_region: Region,
 }
 
 /// A prepared (and later running) NPU.
 pub struct Device {
-    model: Model,
+    pub(crate) model: Model,
     silicon: Silicon,
-    mmu: Mmu,
-    ctx: Contexts,
+    pub(crate) mmu: Mmu,
+    pub(crate) ctx: Contexts,
     fw: FwMem,
     logs: (Buffer, Buffer),
-    ipc: Ipc,
-    jobq: Option<JobQueue>,
-    next_job: u32,
-    /// Job completions that arrived while waiting for something else: (job id, status).
-    done: Vec<(u32, u32)>,
-    /// Buffers handed out in the job context (given back by [`Device::release`]).
-    user_bufs: Vec<Buffer>,
+    pub(crate) ipc: Ipc,
+    /// The firmware runs (between a successful [`Device::boot`] and [`Device::stop`]).
+    pub(crate) powered: bool,
+    pub(crate) next_job: u32,
+    /// Job completions that arrived and nobody took yet: (job id, status).
+    pub(crate) done: Vec<(u32, u32)>,
+    /// Job contexts of programs and of the kernel's own test (`ctx.rs`).
+    pub(crate) users: Vec<UserCtx>,
+    /// Job queue buffers (global context) of closed contexts, for the next one.
+    pub(crate) queue_pool: Vec<Buffer>,
 }
 
 /// Status of a finished job (0: success).
@@ -97,9 +96,7 @@ impl Device {
         let mut ctx = Contexts {
             global: PageTable::new(mem)?,
             reserved: PageTable::new(mem)?,
-            user: PageTable::new(mem)?,
             global_region: Region::new(model.global),
-            user_region: Region::new(model.user),
         };
         let mut fw = fw_memory(mem, &mut ctx.global, file, &image)?;
         if image.shave_nn_size != 0 {
@@ -115,7 +112,6 @@ impl Device {
         mmu.link_streams(mem);
         mmu.set_context(mem, SSID_GLOBAL, ctx.global.pgd)?;
         mmu.set_context(mem, SSID_RESERVED, ctx.reserved.pgd)?;
-        mmu.set_context(mem, SSID_USER, ctx.user.pgd)?;
         let dev = Device {
             model,
             silicon,
@@ -124,10 +120,11 @@ impl Device {
             fw,
             logs: (crit, verbose),
             ipc: Ipc::new(tx, rx),
-            jobq: None,
+            powered: false,
             next_job: 0,
             done: Vec::new(),
-            user_bufs: Vec::new(),
+            users: Vec::new(),
+            queue_pool: Vec::new(),
         };
         Ok(dev)
     }
@@ -172,7 +169,7 @@ impl Device {
         self.mmu.enable(hw, mem)?;
         let bp = bootparams::cold(&self.silicon, &self.areas(), Sched::Os, system_time_us);
         mem.write(self.fw.boot_params.phys, &bp.0);
-        self.jobq = None;
+        self.forget_queues();
         self.done.clear();
         // page table walks do not snoop; substream ids valid for the processor and DMA
         hw.rmw(TCU_PTW_OVERRIDES, PTW_AW_NOSNOOP, PTW_NOSNOOP_OVERRIDE_EN | PTW_AR_NOSNOOP);
@@ -186,6 +183,7 @@ impl Device {
         }
         hw.write(ICB_CLEAR_0, u32::MAX);
         hw.write(ICB_CLEAR_1, u32::MAX);
+        self.powered = true;
         Ok(())
     }
 }
@@ -213,6 +211,8 @@ pub struct Diagnosis {
     pub icb_status: u32,
     /// Readable text of the firmware's critical log.
     pub log: String,
+    /// The MMU's identification and what it was given ([`Mmu::state`]).
+    pub mmu_state: String,
 }
 
 impl Device {
@@ -242,50 +242,6 @@ impl Device {
         Ok(m.get32(8) as u64 | (m.get32(12) as u64) << 32)
     }
 
-    /// A zeroed buffer of `pages` pages in the job context.
-    pub fn user_buffer(&mut self, mem: &mut impl Mem, pages: u64) -> Result<Buffer> {
-        let c = &mut self.ctx;
-        let b = c.user_region.buffer(mem, &mut c.user, pages)?;
-        self.user_bufs.push(b);
-        Ok(b)
-    }
-
-    /// Makes later changes of the job context's page table visible to the NPU.
-    pub fn flush_user(&mut self, hw: &mut impl Hw, mem: &mut impl Mem) -> Result<()> {
-        self.mmu.invalidate_context(hw, mem, SSID_USER)
-    }
-
-    /// The job queue, registered with the firmware on first use.
-    fn queue(&mut self, hw: &mut impl Hw, mem: &mut impl Mem) -> Result<()> {
-        if self.jobq.is_some() {
-            return Ok(());
-        }
-        let buf = self.user_buffer(mem, 1)?;
-        let mut req = Msg::new(jsm::REGISTER_DB);
-        req.put32(0, DOORBELL).put64(8, buf.va).put32(16, buf.size() as u32).put32(20, SSID_USER);
-        self.mmu.invalidate_context(hw, mem, SSID_USER)?;
-        self.request(hw, mem, ipc::CHAN_ASYNC, &req, jsm::REGISTER_DB_DONE)?;
-        self.jobq = Some(JobQueue::new(buf)?);
-        Ok(())
-    }
-
-    /// Writes `cmds` into `buf` (a job context buffer), queues it and rings the doorbell.
-    /// Returns the job id.
-    pub fn submit(&mut self, hw: &mut impl Hw, mem: &mut impl Mem, buf: Buffer, cmds: &mut CmdBuf) -> Result<u32> {
-        let bytes = cmds.finish(buf.va);
-        if bytes.len() as u64 + 64 > buf.size() {
-            return Err(Error::Invalid("command buffer larger than its buffer"));
-        }
-        mem.write(buf.phys, bytes);
-        self.queue(hw, mem)?;
-        self.next_job = self.next_job.wrapping_add(1).max(1);
-        let id = self.next_job;
-        let q = self.jobq.as_mut().ok_or(Error::Invalid("no job queue"))?;
-        q.push(mem, buf.va, id)?;
-        hw.write(Reg(DOORBELL_0.0, DOORBELL_0.1 + DOORBELL * DOORBELL_STRIDE), DOORBELL_SET);
-        Ok(id)
-    }
-
     /// Waits until job `id` finished; its status (0: success).
     pub fn wait_job(&mut self, hw: &mut impl Hw, mem: &mut impl Mem, id: u32, timeout_us: u64) -> Result<JobStatus> {
         if let Some(i) = self.done.iter().position(|d| d.0 == id) {
@@ -310,6 +266,7 @@ impl Device {
             mmu_gerror: Mmu::global_errors(hw),
             icb_status: hw.read(ICB_STATUS_0),
             log: log_text(mem, self.logs.0, 2048),
+            mmu_state: self.mmu.state(hw, mem),
         }
     }
 
@@ -317,29 +274,32 @@ impl Device {
     pub fn release(self, mem: &mut impl Mem) {
         let ipc = self.ipc.buffers();
         let fixed = [self.fw.boot_params, self.fw.version, self.logs.0, self.logs.1, ipc.0, ipc.1];
-        let all = self.fw.runs.iter().chain(&fixed).chain(&self.user_bufs).chain(&self.fw.shave);
+        let all = self.fw.runs.iter().chain(&fixed).chain(&self.queue_pool).chain(&self.fw.shave);
         for b in all {
             mem.free(b.phys, b.pages as usize);
         }
+        for u in self.users {
+            u.free(mem);
+        }
         self.ctx.global.free(mem);
         self.ctx.reserved.free(mem);
-        self.ctx.user.free(mem);
         self.mmu.free(mem);
     }
 
     /// Turns the MMU off before the NPU is powered down (memory stays prepared for the next boot).
     pub fn stop(&mut self, hw: &mut impl Hw) {
-        self.jobq = None;
+        self.forget_queues();
+        self.powered = false;
         let _ = self.mmu.disable(hw);
     }
 }
 
-fn job_done(m: &Received) -> Option<(u32, u32)> {
+pub(crate) fn job_done(m: &Received) -> Option<(u32, u32)> {
     let msg = m.msg.as_ref()?;
     (msg.kind == jsm::JOB_DONE).then(|| (msg.get32(8), msg.get32(12)))
 }
 
-fn note_job_done(done: &mut Vec<(u32, u32)>, m: &Received) {
+pub(crate) fn note_job_done(done: &mut Vec<(u32, u32)>, m: &Received) {
     if let Some(d) = job_done(m) {
         if done.len() < 256 {
             done.push(d);

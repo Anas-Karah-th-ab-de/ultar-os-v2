@@ -3,7 +3,8 @@
 # publish-component.sh run against a stand-in for ultar-signd (test-signd.py: real Ed25519 with throw-away
 # keys, the service's formats). What is signed is exactly the approved ZIP, anything else ends as a failed
 # result, every request leaves the queue; a component is published, kept by a later apps publish and by
-# another component, and a forged component ZIP is refused.
+# another component, and a forged component ZIP is refused; an upload with one app keeps the others,
+# a newer version of one app replaces only that app.
 # Usage: bash tools/release/vps/test-portal-publish.sh      (needs python3 ≥ 3.11 with python3-cryptography)
 set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd)
@@ -229,6 +230,32 @@ bash "$D/portal-publish.sh"
   || fail "replacing a component: $(live_components)"
 [ ! -e "$T/web/v1/$ARC" ] || fail "the replaced archive is still in the set"
 check_live "replaced component"
+# 12 an upload with one other app adds it and keeps the published one (its .uap hard-linked)
+one_app() { # $1 id, $2 version: ONE = the build pairs of a set with this single app
+  ONE=("apps.tsv=$(printf '%s\t%s\tsystem\t%s-%s' "$1" "$2" "$1" "$2")" \
+    "$1-$2.manifest.toml=id = \"$1\"" "$1-$2.payload.tar.gz=x" \
+    "ultar-catalog.in.toml=$(printf 'format_version = 1\n[[app]]\nid = "%s"\ncategory = "system"\nsource = "ultar"\nicon = "files"\npublisher = "KM Code Craft"\npackage = "%s-%s.uap"\n[app.name]\nar = "ا"\nen = "%s"\n[app.summary]\nar = "م"\nen = "s"\n[app.description]\nar = "و"\nen = "d"\n[[app.permissions]]\nid = "files"\n[app.permissions.reason]\nar = "ل"\nen = "r"\n' "$1" "$1" "$2" "$1")")
+}
+live_apps() { python3 -c 'import sys, tomllib; print(" ".join(sorted(a["id"] + "=" + a["package"] for a in tomllib.load(open(sys.argv[1], "rb")).get("app", []))))' "$T/web/v1/ultar-catalog.toml"; }
+FILES_INODE=$(stat -c %i "$T/web/v1/files-1.0.0.uap")
+A3=00000000-0000-7000-8000-0000000000a3; A4=00000000-0000-7000-8000-0000000000a4
+one_app editor 2.0.0
+request $A3 apps "$(build $A3 "${ONE[@]}")"
+bash "$D/portal-publish.sh"
+[ "$(ok_of $A3)" = True ] || fail "one-app upload: $(log_of $A3)"
+[ "$(live_apps)" = "editor=editor-2.0.0.uap files=files-1.0.0.uap" ] || fail "one-app upload: $(live_apps)"
+[ "$(stat -c %i "$T/web/v1/files-1.0.0.uap")" = "$FILES_INODE" ] || fail "the kept app was copied or signed again"
+log_of $A3 | grep -q "kept app files-1.0.0.uap" || fail "one-app upload: no kept line"
+[ "$(live_components | cut -d' ' -f1 | sort | tr '\n' ' ')" = "foreign.linux-programs foreign.windows-programs " ] || fail "one-app upload dropped a component"
+check_live "one-app upload"
+# 13 a newer version of one app replaces only that app (its old package leaves the set)
+one_app files 1.0.1
+request $A4 apps "$(build $A4 "${ONE[@]}")"
+bash "$D/portal-publish.sh"
+[ "$(ok_of $A4)" = True ] || fail "app update: $(log_of $A4)"
+[ "$(live_apps)" = "editor=editor-2.0.0.uap files=files-1.0.1.uap" ] || fail "app update: $(live_apps)"
+[ ! -e "$T/web/v1/files-1.0.0.uap" ] || fail "the old package is still in the set"
+check_live "app update"
 # at most 5 sets are kept, v1's among them
 [ "$(ls "$T/store/releases" | wc -l)" = 5 ] || fail "sets kept: $(ls "$T/store/releases" | wc -l)"
 [ -z "$(ls -A "$T/queue")" ] && [ -z "$(ls -A "$T/work")" ] || fail "queue or work directory not empty"

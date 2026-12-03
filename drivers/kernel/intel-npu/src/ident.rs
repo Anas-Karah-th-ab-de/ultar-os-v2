@@ -57,6 +57,8 @@ pub struct Model {
     pub user: Range,
     /// Images and data of the SHAVE inference processors.
     pub shave: Range,
+    /// Buffers the NPU's DMA engines reach (inputs and outputs above 4 GiB).
+    pub dma: Range,
 }
 
 const NPU_3720: Model = Model {
@@ -68,6 +70,7 @@ const NPU_3720: Model = Model {
     global: Range::new(0x9000_0000, 256 << 20),
     user: Range::new(0xa000_0000, 511 << 20),
     shave: Range::new(0x1_8000_0000, 2 << 30),
+    dma: Range::new(0x2_0000_0000, 8 << 30),
 };
 
 /// The model for a PCI device id. Later generations (Lunar Lake and newer) have another buttress

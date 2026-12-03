@@ -19,7 +19,10 @@ Since 2026-12-02 a finished build reaches the Ultar Store and the update channel
 ## What is in a ZIP
 
 * **Store apps** (`pack-upload.sh apps`): `apps.tsv`, `ultar-catalog.in.toml`, per app `<id>-<version>.manifest.toml`
-  and `<id>-<version>.payload.tar.gz`, `BUILD-INFO.txt`, `SHA256SUMS`. A set replaces the whole store catalogue.
+  and `<id>-<version>.payload.tar.gz`, `BUILD-INFO.txt`, `SHA256SUMS`. A ZIP needs only the apps that change: the release server keeps every app of the live store
+  that the ZIP does not name (its catalogue table and signed `.uap`, hard-linked) and replaces those it names.
+  One app: `bash tools/release/build-apps.sh out/store-staging media` (crate, binary or short name; several
+  allowed), then `pack-upload.sh apps out/store-staging`. Without names every app of `apps.list` is built.
 * **Runtime component** (`pack-upload.sh components OUT/component`): one component per ZIP, see the next section.
 * **System update** (`pack-upload.sh update`): `manifest.txt`, `kernel.efi`, `system.ext4.xz`, `BUILD-INFO.txt`,
   `SHA256SUMS`. No program: the release server signs with its own installed `uupdate-sign`.
@@ -154,7 +157,8 @@ queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR`
 
 * The portal does not run `check-staging.sh` itself (it has no Ultar code); `pack-upload.sh` does and states it in
   `BUILD-INFO.txt` – a ZIP made by hand shows “no BUILD-INFO.txt” to the approver.
-* No partial publishing of a single app; an apps set is always the whole list of apps (components stay).
+* No removal of a published app through the portal: an app the ZIP does not name stays. Removing one: on the
+  server `ULTAR_STORE_REPLACE=1 bash publish-store.sh <full staging>` (the staging alone, components kept).
 * No removal of a published component through the portal (`store-rollback.sh` on the server).
 * `tools/release/component-e2e.sh` runs the whole components path with a fake area and the stand-in signer and
   reads the result with the real `ultar-catalog` parser and `upkg verify`; a real area, the real `ultar-signd`

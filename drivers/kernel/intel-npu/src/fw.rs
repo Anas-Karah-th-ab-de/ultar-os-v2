@@ -66,6 +66,8 @@ pub struct Image {
     pub boot_api: Api,
     /// Job interface version.
     pub jsm_api: Api,
+    /// The header's whole version table (`major << 16 | minor` by interface index).
+    pub api_table: [u32; 16],
     /// The firmware's version text.
     pub version: String,
 }
@@ -180,6 +182,7 @@ pub fn parse(file: &[u8], model: &Model) -> Result<Image> {
         shave_nn_size,
         boot_api,
         jsm_api,
+        api_table: core::array::from_fn(|i| u32_at(file, OFF_API_VERSION + i * 4)),
         version: version_text(file),
     })
 }

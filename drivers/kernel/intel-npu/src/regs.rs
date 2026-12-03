@@ -204,6 +204,12 @@ pub const DOORBELL_SET: u32 = 1 << 0;
 
 /// Identification 0.
 pub const MMU_IDR0: Reg = Reg::ip(0x20_0000);
+/// Identification 1, 3 and 5 (queue sizes, features, address sizes and granules).
+pub const MMU_IDR1: Reg = Reg::ip(0x20_0004);
+/// Identification 3.
+pub const MMU_IDR3: Reg = Reg::ip(0x20_000c);
+/// Identification 5.
+pub const MMU_IDR5: Reg = Reg::ip(0x20_0014);
 /// Control 0 (enables).
 pub const MMU_CR0: Reg = Reg::ip(0x20_0020);
 /// Control 0 as taken over.

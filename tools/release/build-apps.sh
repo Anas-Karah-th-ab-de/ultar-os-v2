@@ -8,18 +8,35 @@
 #   <out>/ultar-catalog.in.toml          the catalogue with @SIZE:/@SHA256: placeholders
 # Signing happens only on the release server (tools/release/vps/publish-store.sh through the
 # signing service); no key is ever on the build machine.
-# Runs on a builder (B2): `bash tools/release/build-apps.sh [out-dir]` from the repo root.
+# Runs on a builder (B2): `bash tools/release/build-apps.sh [out-dir] [app ...]` from the repo root.
+# With apps named (crate `ultar-media`, binary or short name `media`) only those are built and packed:
+# the release server keeps every other app of the live store (publish-store.sh), so one app is
+# updated without building the rest.
 # Then: tools/release/check-staging.sh <out> (installs every package through the launcher),
 # then tools/release/publish.ps1 copies <out> to the release server and runs publish-store.sh.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 [ -d /usr/lib/rust-1.97/bin ] && export PATH=/usr/lib/rust-1.97/bin:$PATH
 OUT=${1:-out/store-staging}
+shift || true
+ONLY=("$@")
 TARGET=x86_64-unknown-linux-gnu
 ARCH=x86_64
 fail() { echo "BUILD-APPS: ERROR ($*)" >&2; exit 1; }
-rm -rf "$OUT"; mkdir -p "$OUT"
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+# apps.list, or only the lines of the apps named on the command line
+LIST="$W/apps.list"
+if [ ${#ONLY[@]} -eq 0 ]; then
+  cp tools/release/apps.list "$LIST"
+else
+  : >"$LIST"
+  for want in "${ONLY[@]}"; do
+    line=$(awk -v w="$want" '$1 !~ /^#/ && NF >= 4 && ($1 == w || $2 == w || $1 == "ultar-" w) { print; exit }' tools/release/apps.list)
+    [ -n "$line" ] || fail "$want is not in tools/release/apps.list"
+    grep -qxF "$line" "$LIST" || printf '%s\n' "$line" >>"$LIST"
+  done
+fi
+rm -rf "$OUT"; mkdir -p "$OUT"
 
 # 1) one static build of every app binary
 PKGS=(); FEATS=()
@@ -29,7 +46,7 @@ while read -r crate bin feats role more; do
   # fifth column: more crates of the same package (their programs are put into the payload by prepare-payload.sh)
   for extra in ${more//,/ }; do PKGS+=(-p "$extra"); done
   [ "$feats" != - ] && FEATS+=("$crate/$feats")
-done < tools/release/apps.list
+done < "$LIST"
 FEATURE_ARG=()
 [ ${#FEATS[@]} -gt 0 ] && FEATURE_ARG=(--features "$(IFS=,; echo "${FEATS[*]}")")
 RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked --target $TARGET \
@@ -89,6 +106,6 @@ PY
       -e "s/@SIZE@/@SIZE:$stem.uap@/" -e "s/@SHA256@/@SHA256:$stem.uap@/" "$entry"; } >>"$OUT/ultar-catalog.in.toml"
   printf '%s\t%s\t%s\t%s\n' "$id" "$ver" "$role" "$stem" >>"$OUT/apps.tsv"
   echo "BUILD-APPS: $stem ($role) $(stat -c %s "$OUT/$stem.payload.tar.gz") bytes"
-done < tools/release/apps.list
+done < "$LIST"
 (cd "$OUT" && sha256sum ./* >SHA256SUMS)
 echo "BUILD-APPS: OK $(wc -l <"$OUT/apps.tsv") apps in $OUT"

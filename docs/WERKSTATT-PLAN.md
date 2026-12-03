@@ -19,7 +19,7 @@ größeres Modell.
 | Bereich | Stand 03.12. | Fehlt für die Werkstatt |
 |---|---|---|
 | Grafikeinheit | 35B-Modell direkt auf dem Beelink: 92 / 204 Tok/s Einlesen, 17,3 Tok/s Erzeugen (Paket `llama`) | Linux-Produkt erreicht 22–25 Tok/s mit spekulativem Decoding (MTP) – bei uns nicht eingeschaltet; Einlesen 20 % unter VFIO (Ursache offen); `ultar-llm` mit Vulkan hängt am 35B-Modell (Abschnitt 7) |
-| NPU | Einschalten belegt, Firmware/Aufträge als Code (`feat/p4-npu`), **keine Inferenz** | N1–N4: Firmware-Start, Aufträge, `/dev/accel`, Laufzeit |
+| NPU | **Firmware startet und rechnet einen Auftrag am Gerät** (03.12., `NPUTEST: ALLES OK` über VFIO), **keine Inferenz** | N3 `/dev/accel/accel0`, N4 Intels Laufzeit und OpenVINO, Start direkt auf dem Gerät |
 | Lesen/Schreiben | NVMe-Schreiben belegt; LVM/ext4 lesend | Datei im Schreiben liegt ganz im Speicher (Grenze 256 MiB); kein Seiten-Cache-Vorauslesen (35B-Modell laden: Minuten); Abfragen statt Unterbrechungen |
 | Prozesse | Threads **eines** Programms laufen nie auf mehreren Kernen zugleich (OFFEN-PLAN 3.8) | Voraussetzung für Compiler, Modell auf dem Prozessor, jeden Bau |
 | Pakete | `grafik-laufzeit`, `llama` gebaut; liegen auf der Ubuntu-Platte | `/pkg` im System bereitstellen (kein Bind im ersten Namensraum, keine Verweise im RAM-Wurzelbaum), Auslieferung als `.uap` |
@@ -177,3 +177,38 @@ Die erste Anfrage dauert rund 60 s (Modell laden).
 | Dokumente | PDF über den Export der Textverarbeitung (geformter Text, Arabisch geprüft) und `.xlsx` |
 | Geprüft | 6 Tests; `appkit_make` macht aus einer Lagerliste Plan, Daten, zwei PDF und eine Tabelle |
 | **Fehlt** | das Fenster, das die Bildschirme zeigt (Laufzeit mit `ultar-ui`), Werkzeuge des Helfers (`app_plan`, `app_from_sheet`), Installation als App im Profil `app.standard`, Spaltenbreiten der PDF-Tabelle nach Inhalt, Excel-Datumszahlen, Bausteine aus `universal-pos-erp` über Lager hinaus (Belege, Kasse, Termine) |
+
+## 11. Kern-Vorarbeiten L1 und L2 – Befund am Quelltext und Entwurf (03.12., noch nicht gebaut)
+
+**L1 Threads eines Programms auf mehreren Kernen.** Heute wählt der Planer (`proc.rs`, `run_one`) keinen Faden,
+dessen Gruppe oder Adressraum schon auf einem anderen Kern läuft. Grund laut Quelltext: Die Seitentabellen eines
+Adressraums ändert immer nur ein Kern (keine Sperre je Tabelle, kein TLB-Abgleich). Der Zustand der Gruppe
+(Dateien, Signale, `brk`) liegt dagegen schon unter der Sperre `PROCS`, und einen TLB-Abgleich zwischen Kernen
+gibt es inzwischen (`apic::flush_tlb_others`, `ask_tlb_flush`).
+
+Entwurf in kleinen Schritten, jeder für sich prüfbar:
+1. **Parallel nur im Benutzermodus.** Fäden einer Gruppe dürfen gleichzeitig laufen, solange sie Programmcode
+   rechnen. Wer in den Kern eintritt (Systemaufruf, Seitenfehler, Signalzustellung), nimmt zuerst die
+   **Kernmarke des Adressraums**; sie hält genau die heutige Zusage „ein Kern ändert den Adressraum“. Abgegeben
+   wird sie beim Rücksprung und wenn der Faden wartet. Das genügt für das, was fehlt: Modell auf dem Prozessor,
+   Compiler, Einlesen – sie rechnen fast nur im Benutzermodus.
+2. **TLB-Abgleich** bei jedem Entfernen oder Einschränken einer Abbildung (`munmap`, `mprotect`, Kopie beim
+   Schreiben), bevor die Seite frei wird; die Aufrufe dafür gibt es.
+3. **Ende und `execve`:** Geschwister-Fäden auf anderen Kernen erst anhalten (IPI, warten), dann den Adressraum
+   freigeben.
+4. Danach erst feinere Sperren (Lesen ohne Marke), wenn Messungen es verlangen.
+
+Abnahme: `ultar-llm bench` skaliert mit Threads; ein Prüfprogramm mit 8 Fäden, die gemeinsam `mmap`/`munmap`,
+Seitenfehler und `futex` treiben, läuft in der CI (QEMU, 8 Kerne) 1000 Runden ohne Abweichung.
+
+**L2 Dateien.** Befund: Der Kern hält eine offene Datei **ganz im Speicher** – beim Schreiben bis zum Schließen
+(`store_file`), beim Lesen als ein Block (`read_all`). Daher die Grenze von 256 MiB für neue Dateien und die
+Minuten zum Laden des 21-GB-Modells. Das ist kein Schalter, sondern ein Umbau der Dateischicht:
+1. Lesen seitenweise aus ext4 (Seiten-Cache je Datei, Vorauslesen), `mmap` auf diesen Cache statt auf eine Kopie.
+2. Schreiben blockweise in ext4 (Zuweisen von Blöcken beim Schreiben, `fsync`), der Cache nimmt nur geänderte
+   Seiten auf.
+3. Rückschreiben bei Speicherdruck.
+
+Abnahme: 4-GiB-Datei schreiben und lesen mit Prüfsumme; Ladezeit des 35B-Modells vorher/nachher.
+
+Beides sind Arbeiten von Tagen mit je mehreren CI-Runden (70 min je Runde), kein Teil dieses Laufs.

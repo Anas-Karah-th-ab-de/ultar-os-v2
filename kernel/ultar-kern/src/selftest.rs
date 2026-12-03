@@ -180,6 +180,14 @@ pub fn run() {
     extra_program();
     // Intel NPU: clock fuses, power-up to a running IP block, power-down (NPUTEST: …)
     crate::drivers::intel_npu::selftest();
+    // a program on the NPU's node (ACCELTEST: …); only on the test medium
+    if let Some(path) = programm("acceltest") {
+        kprintln!("[test] Programm acceltest:");
+        match crate::proc::spawn(&path, vec![String::from("acceltest")], vec![String::from("PATH=/bin")]) {
+            Ok(_) => crate::proc::run_all(),
+            Err(e) => kprintln!("  Fehler: {e}"),
+        }
+    }
     // USB4: host router over the driver's own rings, ports, adapters (USB4TEST: …)
     crate::drivers::usb4_cmd::selftest();
     crate::werkstatt::report();

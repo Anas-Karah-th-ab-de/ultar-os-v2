@@ -17,6 +17,10 @@ the service's component manifest (docs/integration/ultar-foreign.md, „Der Linu
   carry <old-catalogue> <new-catalogue>
         appends every component table of the old catalogue to the new one (whose own components,
         if any, win). Prints the package and archive files of the carried components.
+  carry-apps <old-catalogue> <new-catalogue>
+        appends every app table (`[[app]]` with its sub-tables) of the old catalogue whose id the
+        new one does not name: an upload with some apps updates those and keeps the others.
+        Prints the package file of every carried app.
   validate <catalogue>
         the whole catalogue as the Store's parser takes it (components and unique ids).
 """
@@ -41,6 +45,8 @@ VERSION = re.compile(r"^[A-Za-z0-9.+_-]{1,64}$")
 HEADER = re.compile(r"^\s*\[")
 COMPONENT_HEADER = re.compile(r"^\s*\[\[\s*component\s*\]\]\s*(#.*)?$")
 SUB_HEADER = re.compile(r"^\s*\[\s*component\.")
+APP_HEADER = re.compile(r"^\s*\[\[\s*app\s*\]\]\s*(#.*)?$")
+APP_SUB_HEADER = re.compile(r"^\s*\[\[?\s*app\.")
 PLACEHOLDER_SIZE, PLACEHOLDER_SHA = "@SIZE:package@", "@SHA256:package@"
 
 
@@ -278,6 +284,40 @@ def carry(old, new_path):
         print("\n".join(files_of(parsed(b))))
 
 
+def app_blocks(text):
+    """The app tables of a catalogue: each `[[app]]` with its `[app.…]`/`[[app.…]]` sub-tables."""
+    apps, cur = [], None
+    for line in text.splitlines(keepends=True):
+        if APP_HEADER.match(line):
+            cur = [line]
+            apps.append(cur)
+        elif cur is not None and HEADER.match(line) and not APP_SUB_HEADER.match(line):
+            cur = None
+        elif cur is not None:
+            cur.append(line)
+    return ["".join(b) for b in apps]
+
+
+def carry_apps(old, new_path):
+    new_text = open(new_path, encoding="utf-8").read()
+    have = {a.get("id") for a in tomllib.loads(new_text).get("app", [])}
+    take = []
+    for block in app_blocks(open(old, encoding="utf-8").read()):
+        app = tomllib.loads(block)["app"][0]
+        if app.get("id") not in have:
+            if not ID.match(str(app.get("package", ""))):
+                die("carry-apps: %s has no package file" % app.get("id"))
+            take.append((app, block))
+    text = new_text.rstrip("\n") + "\n"
+    for _, block in take:
+        text += "\n" + block.strip("\n") + "\n"
+    validate_text(text)
+    with open(new_path, "w", encoding="utf-8") as f:
+        f.write(text)
+    for app, _ in take:
+        print(app["package"])
+
+
 def fill(table_path, size, digest):
     if not size.isdigit() or int(size) > MAX_UAP or not SHA.match(digest):
         die("fill: the signed file is %s bytes (at most %d) / %s" % (size, MAX_UAP, digest))
@@ -296,6 +336,8 @@ def main(a):
         put(*a[1:])
     elif len(a) == 3 and a[0] == "carry":
         carry(*a[1:])
+    elif len(a) == 3 and a[0] == "carry-apps":
+        carry_apps(*a[1:])
     elif len(a) == 2 and a[0] == "validate":
         validate_text(open(a[1], encoding="utf-8").read())
     else:

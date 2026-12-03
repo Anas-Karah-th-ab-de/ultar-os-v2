@@ -1,6 +1,8 @@
-//! Bring-up and shut-down of the NPU (stages N1/N2): power, firmware, job queue. The NPU is
-//! started on first use and powered down again when it is idle ([`idle_tick`]) or on request;
-//! while it is off it holds no memory.
+//! Bring-up and shut-down of the NPU (stages N1-N3): power, firmware, job queue. The NPU is
+//! started on first use and powered down again when it is idle ([`idle_tick`]) or on request.
+//! While programs hold job contexts (open files of `/dev/accel/accel0`), a power-down keeps the
+//! prepared memory - their buffers stay mapped - and the next job boots the firmware again;
+//! without contexts the NPU holds no memory while it is off.
 
 use super::hw::{KMem, Mmio};
 use super::{guard, DEVICE};
@@ -43,6 +45,8 @@ pub struct Npu {
     pub starts: u32,
     /// The last error of a bring-up.
     pub last_error: Option<String>,
+    /// Counts the times the firmware stopped: a job submitted under an older number is lost.
+    pub generation: u64,
 }
 
 impl Npu {
@@ -58,6 +62,7 @@ impl Npu {
             last_use: 0,
             starts: 0,
             last_error: None,
+            generation: 0,
         }
     }
 }
@@ -82,27 +87,43 @@ fn system_time_us() -> u64 {
     crate::arch::uptime_ns() / 1000
 }
 
+fn boot_failure(npu: &mut Npu, dev: &mut Device, e: ultar_intel_npu::Error) -> String {
+    let d = dev.diagnose(&mut npu.mmio, &mut KMem);
+    crate::kprintln!("[intel-npu] MMU: {}", d.mmu_state);
+    dev.stop(&mut npu.mmio);
+    let _ = power::down(&mut npu.mmio, &npu.ratios);
+    format!(
+        "firmware boot: {e}; MMU events {:?}, GERROR {:#x}, ICB {:#x}, log: {}",
+        d.mmu_events, d.mmu_gerror, d.icb_status, d.log.trim()
+    )
+}
+
 /// Powers the NPU up and boots its firmware (no-op when it runs). Returns the boot time in microseconds.
 fn start(npu: &mut Npu) -> Result<u64, String> {
-    if npu.dev.is_some() {
+    if npu.dev.as_ref().is_some_and(|d| d.powered()) {
         return Ok(0);
     }
-    let (path, file) = firmware().ok_or("no NPU firmware (vpu_37xx_v1.bin) on the boot medium or under /lib/firmware/intel/vpu")?;
     let t0 = crate::arch::uptime_ns();
-    let mut dev = Device::prepare(&mut KMem, npu.model, npu.silicon, &file).map_err(|e| format!("{path}: {e}"))?;
-    if let Err(e) = power::up(&mut npu.mmio, &npu.ratios) {
-        dev.release(&mut KMem);
-        return Err(format!("power-up: {e}"));
-    }
-    if let Err(e) = dev.boot(&mut npu.mmio, &mut KMem, &file, system_time_us()) {
-        let d = dev.diagnose(&mut npu.mmio, &mut KMem);
-        dev.stop(&mut npu.mmio);
-        let _ = power::down(&mut npu.mmio, &npu.ratios);
-        dev.release(&mut KMem);
-        return Err(format!(
-            "firmware boot: {e}; MMU events {:?}, GERROR {:#x}, ICB {:#x}, log: {}",
-            d.mmu_events, d.mmu_gerror, d.icb_status, d.log.trim()
-        ));
+    // prepared memory of a power-down with open contexts is used again
+    let (mut dev, file) = match (npu.dev.take(), npu.fw.take()) {
+        (Some(dev), Some(file)) => (dev, file),
+        (old, _) => {
+            if let Some(d) = old {
+                d.release(&mut KMem);
+            }
+            let (path, file) = firmware().ok_or("no NPU firmware (vpu_37xx_v1.bin) on the boot medium or under /lib/firmware/intel/vpu")?;
+            (Device::prepare(&mut KMem, npu.model, npu.silicon, &file).map_err(|e| format!("{path}: {e}"))?, file)
+        }
+    };
+    let up = power::up(&mut npu.mmio, &npu.ratios).map_err(|e| format!("power-up: {e}"));
+    let booted = up.and_then(|_| dev.boot(&mut npu.mmio, &mut KMem, &file, system_time_us()).map_err(|e| boot_failure(npu, &mut dev, e)));
+    if let Err(e) = booted {
+        // contexts of programs keep their memory; their next job tries again
+        match dev.contexts() {
+            0 => dev.release(&mut KMem),
+            _ => (npu.dev, npu.fw) = (Some(dev), Some(file)),
+        }
+        return Err(e);
     }
     npu.dev = Some(dev);
     npu.fw = Some(file);
@@ -110,12 +131,10 @@ fn start(npu: &mut Npu) -> Result<u64, String> {
     Ok((crate::arch::uptime_ns() - t0) / 1000)
 }
 
-/// Makes sure the NPU runs, inside the guard. `Err` when the driver may not or could not.
-pub fn ensure_running() -> Result<u64, String> {
-    let mut g = DEVICE.lock();
-    let npu = g.as_mut().ok_or("no Intel NPU bound")?;
+/// [`start`] inside the guard, with the bookkeeping for reports.
+pub fn power_on(npu: &mut Npu) -> Result<u64, String> {
     npu.last_use = crate::arch::uptime_ns();
-    if npu.dev.is_some() {
+    if npu.dev.as_ref().is_some_and(|d| d.powered()) {
         return Ok(0);
     }
     npu.starts += 1;
@@ -127,16 +146,33 @@ pub fn ensure_running() -> Result<u64, String> {
     r
 }
 
-/// Stops the firmware and powers the NPU down; gives its memory back.
+/// Makes sure the NPU runs, inside the guard. `Err` when the driver may not or could not.
+pub fn ensure_running() -> Result<u64, String> {
+    let mut g = DEVICE.lock();
+    let npu = g.as_mut().ok_or("no Intel NPU bound")?;
+    power_on(npu)
+}
+
+/// Stops the firmware and powers the NPU down. Its memory comes back unless programs still
+/// hold job contexts (their buffers stay mapped for the next start).
 pub fn stop(npu: &mut Npu) -> Result<(), String> {
     let Some(mut dev) = npu.dev.take() else {
         return Ok(());
     };
-    dev.stop(&mut npu.mmio);
-    let r = power::down(&mut npu.mmio, &npu.ratios).map_err(|e| format!("power-down: {e}"));
-    dev.release(&mut KMem);
-    npu.fw = None;
+    let mut r = Ok(());
+    if dev.powered() {
+        dev.stop(&mut npu.mmio);
+        r = power::down(&mut npu.mmio, &npu.ratios).map_err(|e| format!("power-down: {e}"));
+        npu.generation += 1;
+    }
     RUNNING.store(false, core::sync::atomic::Ordering::Relaxed);
+    match dev.contexts() {
+        0 => {
+            dev.release(&mut KMem);
+            npu.fw = None;
+        }
+        _ => npu.dev = Some(dev),
+    }
     r
 }
 
@@ -154,7 +190,7 @@ pub fn idle_tick() {
     let Some(npu) = g.as_mut() else {
         return;
     };
-    if npu.dev.is_some() && crate::arch::uptime_ns().saturating_sub(npu.last_use) > IDLE_OFF_NS {
+    if crate::arch::uptime_ns().saturating_sub(npu.last_use) > IDLE_OFF_NS {
         if let Err(e) = stop(npu) {
             crate::kprintln!("[intel-npu] idle power-down: {e}");
         }
