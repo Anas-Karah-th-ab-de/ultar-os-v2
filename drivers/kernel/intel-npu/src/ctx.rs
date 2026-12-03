@@ -83,6 +83,7 @@ impl Device {
             u.queue = None;
             u.dirty = true;
         }
+        self.outstanding = 0;
     }
 
     /// Whether the firmware runs.
@@ -144,6 +145,8 @@ impl Device {
         if let Some(q) = u.qbuf.take() {
             self.queue_pool.push(q);
         }
+        // completions nobody will ask for any more
+        self.done.retain(|d| d.doorbell != doorbell(ssid));
         u.free(mem);
     }
 
@@ -238,6 +241,7 @@ impl Device {
         let id = self.next_job;
         let q = self.user(ssid)?.queue.as_mut().ok_or(Error::Invalid("no job queue"))?;
         q.push(mem, cmd, id)?;
+        self.outstanding += 1;
         hw.write(Reg(DOORBELL_0.0, DOORBELL_0.1 + doorbell(ssid) * DOORBELL_STRIDE), DOORBELL_SET);
         Ok(id)
     }
@@ -259,15 +263,20 @@ impl Device {
             return Ok(());
         }
         for m in self.ipc.receive(hw, mem)? {
-            note_job_done(&mut self.done, &m);
+            note_job_done(&mut self.done, &mut self.outstanding, &m);
         }
         Ok(())
     }
 
     /// The status of job `id` if it finished (taken out of the list).
     pub fn take_done(&mut self, id: u32) -> Option<u32> {
-        let i = self.done.iter().position(|d| d.0 == id)?;
-        Some(self.done.remove(i).1)
+        let i = self.done.iter().position(|d| d.id == id)?;
+        Some(self.done.remove(i).status)
+    }
+
+    /// Jobs queued whose completion has not arrived (as of the last [`Device::poll`]).
+    pub fn outstanding(&self) -> u32 {
+        self.outstanding
     }
 
     /// Faults the NPU's MMU reported since the last call.

@@ -24,6 +24,8 @@ const FIRMWARE: [&str; 3] = [
 ];
 /// Power down after this long without a job (helper idle).
 const IDLE_OFF_NS: u64 = 30_000_000_000;
+/// Power down in spite of an unfinished job after this long without a request.
+const BUSY_OFF_NS: u64 = 150_000_000_000;
 
 /// One NPU: registers, facts, and the running firmware (if started).
 pub struct Npu {
@@ -178,6 +180,9 @@ pub fn stop(npu: &mut Npu) -> Result<(), String> {
     r
 }
 
+/// When [`idle_tick`] last looked for the completion of a job nobody waits for (uptime ns).
+static BUSY_LOOK: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
 /// Set while the firmware runs (lets [`idle_tick`] return without touching the lock).
 static RUNNING: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
@@ -192,7 +197,24 @@ pub fn idle_tick() {
     let Some(npu) = g.as_mut() else {
         return;
     };
-    if crate::arch::uptime_ns().saturating_sub(npu.last_use) > IDLE_OFF_NS {
+    let idle = crate::arch::uptime_ns().saturating_sub(npu.last_use);
+    if idle > IDLE_OFF_NS {
+        // a job nobody waits for right now still runs: it keeps the NPU on (not for ever - a job
+        // that never ends is given up after BUSY_OFF_NS)
+        if let Some(dev) = npu.dev.as_mut() {
+            if dev.outstanding() > 0 && idle < BUSY_OFF_NS {
+                // look once a second whether it finished meanwhile
+                let now = crate::arch::uptime_ns();
+                if now.saturating_sub(BUSY_LOOK.swap(now, core::sync::atomic::Ordering::Relaxed)) < 1_000_000_000 {
+                    return;
+                }
+                let _ = dev.poll(&mut npu.mmio, &mut KMem);
+                super::irq::rearm(&mut npu.mmio);
+                if dev.outstanding() > 0 {
+                    return;
+                }
+            }
+        }
         if let Err(e) = stop(npu) {
             crate::kprintln!("[intel-npu] idle power-down: {e}");
         }

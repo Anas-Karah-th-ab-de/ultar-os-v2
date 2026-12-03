@@ -1,8 +1,9 @@
 // ACCELTEST - a program on /dev/accel/accel0, the NPU's node with the requests of the Linux
 // ivpu driver (stage N3): version, parameters, buffers with mmap, jobs on the NPU's DMA engines
 // (fill, copy, fence) checked through the program's own mappings without any cache flush, a
-// buffer in the DMA range, a write-combining buffer, job latency, refusals, a second open, and
-// a job that faults (it must end as aborted and the next job must work again).
+// buffer in the DMA range, a write-combining buffer, job latency, refusals, a second open, a
+// job that faults (it must end as aborted and the next job must work again), and a job after
+// the NPU was powered down for idling.
 // Ends with "ACCELTEST: ALLES OK" or "ACCELTEST: FEHLER (n)".
 // Layouts: include/uapi/drm/ivpu_accel.h, drm.h; commands: vpu_jsm_job_cmd_api.h.
 #include <errno.h>
@@ -212,6 +213,24 @@ static void jobs(int fd) {
   destroy(fd, &far), destroy(fd, &wc), destroy(fd, &data), destroy(fd, &cmd);
 }
 
+// 32 s without a request: the kernel powers the NPU down and keeps this file's buffers; the next
+// job must run (after a fresh firmware start)
+static void idle(int fd) {
+  struct bo cmd, data;
+  int64_t ns;
+  if (create(fd, 4096, BO_MAPPABLE, &cmd) || create(fd, 0x4000, BO_MAPPABLE, &data)) {
+    check(0, "buffers for the idle test", "");
+    return;
+  }
+  int r = job(fd, &cmd, &data, 0, 7, &ns);
+  sleep(32);
+  int r2 = job(fd, &cmd, &data, 0, 8, &ns);
+  check(r == 0 && r2 == 0, "job after 32 s of idling (NPU powered down in between)", "results %d %d, %lld us", r, r2, (long long)ns / 1000);
+  r2 = job(fd, &cmd, &data, 0, 9, &ns);
+  check(r2 == 0, "next job", "result %d, %lld us", r2, (long long)ns / 1000);
+  destroy(fd, &data), destroy(fd, &cmd);
+}
+
 int main(void) {
   int fd = open("/dev/accel/accel0", O_RDWR);
   check(fd >= 0, "open /dev/accel/accel0", "%s", fd < 0 ? strerror(errno) : "");
@@ -230,6 +249,7 @@ int main(void) {
       check(r == 0, "job in the second context", "result %d", r);
       close(fd2);
     }
+    idle(fd);
     close(fd);
   }
   if (fails)

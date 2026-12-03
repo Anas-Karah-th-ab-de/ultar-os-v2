@@ -57,8 +57,10 @@ pub struct Device {
     /// The firmware runs (between a successful [`Device::boot`] and [`Device::stop`]).
     pub(crate) powered: bool,
     pub(crate) next_job: u32,
-    /// Job completions that arrived and nobody took yet: (job id, status).
-    pub(crate) done: Vec<(u32, u32)>,
+    /// Job completions that arrived and nobody took yet.
+    pub(crate) done: Vec<Done>,
+    /// Jobs queued whose completion has not arrived.
+    pub(crate) outstanding: u32,
     /// Job contexts of programs and of the kernel's own test (`ctx.rs`).
     pub(crate) users: Vec<UserCtx>,
     /// Job queue buffers (global context) of closed contexts, for the next one.
@@ -67,6 +69,18 @@ pub struct Device {
 
 /// Status of a finished job (0: success).
 pub type JobStatus = u32;
+
+/// A job completion the firmware sent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Done {
+    pub(crate) id: u32,
+    pub(crate) status: u32,
+    /// Doorbell of the queue the job came through (names its context).
+    pub(crate) doorbell: u32,
+}
+
+/// Completions kept at most; beyond that the oldest goes (its owner is gone).
+const DONE_KEPT: usize = 256;
 
 fn fw_memory(mem: &mut impl Mem, table: &mut PageTable, file: &[u8], image: &Image) -> Result<FwMem> {
     let one = |mem: &mut _, table: &mut PageTable, va| -> Result<Buffer> {
@@ -123,6 +137,7 @@ impl Device {
             powered: false,
             next_job: 0,
             done: Vec::new(),
+            outstanding: 0,
             users: Vec::new(),
             queue_pool: Vec::new(),
         };
@@ -219,14 +234,14 @@ impl Device {
     /// Sends `req` on `channel` and waits for an answer of type `answer` to it.
     pub fn request(&mut self, hw: &mut impl Hw, mem: &mut impl Mem, channel: u16, req: &Msg, answer: u32) -> Result<Msg> {
         let id = self.ipc.send(hw, mem, channel, req);
-        let done = &mut self.done;
+        let (done, outstanding) = (&mut self.done, &mut self.outstanding);
         let r = ipc::wait_for(
             &mut self.ipc,
             hw,
             mem,
             JSM_TIMEOUT_US,
             |m| m.msg.as_ref().is_some_and(|x| x.kind == answer && x.request_id == id),
-            |m| note_job_done(done, &m),
+            |m| note_job_done(done, outstanding, &m),
         )?;
         let msg = r.msg.ok_or(Error::Invalid("answer without message"))?;
         match msg.result {
@@ -244,19 +259,17 @@ impl Device {
 
     /// Waits until job `id` finished; its status (0: success).
     pub fn wait_job(&mut self, hw: &mut impl Hw, mem: &mut impl Mem, id: u32, timeout_us: u64) -> Result<JobStatus> {
-        if let Some(i) = self.done.iter().position(|d| d.0 == id) {
-            return Ok(self.done.remove(i).1);
+        let start = hw.now_us();
+        loop {
+            self.poll(hw, mem)?;
+            if let Some(status) = self.take_done(id) {
+                return Ok(status);
+            }
+            if hw.now_us().saturating_sub(start) >= timeout_us {
+                return Err(Error::Timeout { what: "job completion", reg: HOST_IPC_FIFO_STAT, last: hw.read(HOST_IPC_FIFO_STAT) });
+            }
+            hw.delay_us(100);
         }
-        let done = &mut self.done;
-        let r = ipc::wait_for(
-            &mut self.ipc,
-            hw,
-            mem,
-            timeout_us,
-            |m| job_done(m).is_some_and(|d| d.0 == id),
-            |m| note_job_done(done, &m),
-        )?;
-        job_done(&r).map(|d| d.1).ok_or(Error::Invalid("job message"))
     }
 
     /// Collects what explains a failure (MMU faults, interrupt state, the firmware's log).
@@ -294,16 +307,19 @@ impl Device {
     }
 }
 
-pub(crate) fn job_done(m: &Received) -> Option<(u32, u32)> {
+fn job_done(m: &Received) -> Option<Done> {
     let msg = m.msg.as_ref()?;
-    (msg.kind == jsm::JOB_DONE).then(|| (msg.get32(8), msg.get32(12)))
+    (msg.kind == jsm::JOB_DONE).then(|| Done { doorbell: msg.get32(4), id: msg.get32(8), status: msg.get32(12) })
 }
 
-pub(crate) fn note_job_done(done: &mut Vec<(u32, u32)>, m: &Received) {
+/// Keeps a job completion out of `m` (if it is one) and counts the job as no longer outstanding.
+pub(crate) fn note_job_done(done: &mut Vec<Done>, outstanding: &mut u32, m: &Received) {
     if let Some(d) = job_done(m) {
-        if done.len() < 256 {
-            done.push(d);
+        *outstanding = outstanding.saturating_sub(1);
+        if done.len() >= DONE_KEPT {
+            done.remove(0);
         }
+        done.push(d);
     }
 }
 
