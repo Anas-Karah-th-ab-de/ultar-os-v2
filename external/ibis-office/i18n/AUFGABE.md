@@ -1,6 +1,6 @@
 # Aufgabe: ein Stück der Oberflächentexte von Ultar Office ins Arabische übersetzen
 
-Du bekommst einen Stück-Namen, z. B. `shell.003`. Im aktuellen Ordner liegt die Datei `<Stück>.en.txt`.
+Du bekommst einen Stück-Namen, z. B. `shell.003` (Handarbeit oder ein Agent; für ein lokales Modell: `run-local.py`).
 Jede Zeile: `Nummer<TAB>englischer Text` (Menüs, Knöpfe, Dialoge einer Office-Anwendung: Textverarbeitung,
 Tabellenkalkulation, Präsentation).
 
