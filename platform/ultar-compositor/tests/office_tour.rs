@@ -59,6 +59,8 @@ fn settle(comp: &mut Compositor, ms: u64) {
 }
 
 fn start(program: &str, socket: &Path, home: &Path, file: &str) -> Child {
+    // the language of the session (`ULTAR_OFFICE_TOUR_LANG`: `ar`, the default, or `de`)
+    let lang = std::env::var("ULTAR_OFFICE_TOUR_LANG").ok().filter(|l| !l.is_empty()).unwrap_or_else(|| "ar".to_owned());
     let mut command = Command::new(program);
     command
         .env_remove("WAYLAND_DISPLAY")
@@ -67,8 +69,8 @@ fn start(program: &str, socket: &Path, home: &Path, file: &str) -> Child {
         // as the launcher of this system tells an app: the compositor takes pointer shapes
         .env("ULTAR_POINTER_SHAPES", "1")
         .env("ULTAR_APP_ID", "office-suite")
-        .env("ULTAR_LANG", "ar")
-        .env("LANG", "ar_SY.UTF-8")
+        .env("ULTAR_LANG", &lang)
+        .env("LANG", if lang == "de" { "de_DE.UTF-8" } else { "ar_SY.UTF-8" })
         .env("HOME", home)
         .env("XDG_CONFIG_HOME", home.join("config"))
         .env("XDG_DATA_HOME", home.join("share"))
