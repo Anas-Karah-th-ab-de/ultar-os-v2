@@ -43,8 +43,8 @@ cpu         = "foreground"
 # dialog - changes documents through the office program itself. Not a permanent process: it
 # leaves by itself after two minutes without a call and is never restarted by the launcher;
 # the helper asks the launcher to start it (`launcher.start`, role Service) when a call finds
-# nobody. The launcher has no "start on a bus call" for app services, so it still starts this
-# program once after a sign-in (README.md, "Helper").
+# nobody. `start = "on-call"`: it does not start with the session.
 [service]
 exec        = "/app/ultar-office-agent"
 restart     = "never"
+start       = "on-call"

@@ -229,6 +229,7 @@ pub fn parse(bytes: &[u8]) -> Result<Manifest, ManifestError> {
         limits: requested(&raw.limits)?,
         publisher: None,
         open_schemes: Vec::new(),
+        service_on_call: false,
         multi_window: false,
         open_page_arg: None,
         lan: raw.foreign.lan,

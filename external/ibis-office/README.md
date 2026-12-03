@@ -78,9 +78,9 @@ makes no connection, and `tools/release/check-staging.sh` (install and start thr
   (`IBIS_DIST_MIRROR`, `patches/forks/gpui-pre`: menus, toolbars, panels, status bar; a document's own view, the
   rulers, the sheet's tabs and the zoom slider keep their direction). Checked on pictures of the windows and
   menus (`pruefung/tour.sh`); dialogs and dragging (splitters, panels) were not gone through one by one.
-  German words are not done.
-- Links in a document are not opened and the pointer keeps one shape (the compositor's protocol has neither).
-- The helper's changes are saved at once, without a copy of the file before.
+  German words (`i18n/de`) the same way, laid out from the left.
+- Links in a document are not opened (the app has no network and starts no other app): the address is put on the
+  clipboard and a notification says so.
 - On the Ultar kernel it runs in QEMU (`tools/kern-test/office-kern.sh`: the program answers, the window with a
   document is on the screen); not yet run on a device (Beelink).
 - The package ships Arabic and Latin fonts; other scripts (e.g. Japanese) need fonts of the system.
@@ -104,11 +104,10 @@ the app's package brings the door with it.
   run the tool, and - for `office.change` - save over the same file (`app_save_document`, `overwrite: true`), then close
   the input. `place`, and a tool's own `path` argument, are `files://<area>/<path>` addresses (`path_of`); any other
   path is refused.
-- It does not stay: after 120 s without a call it gives its name back and ends (`restart = "never"`); the helper asks
-  the launcher to start it again (`launcher.start`, role `Service`). The launcher has no start on a bus call for app
-  services yet, so it also starts it once after each sign-in.
-- Texts: `host/locales/{ar,en,de}.ftl`, `app.office-suite.tool.<name>` - one line per tool of the selection that
-  `office.tools` returns.
+- It does not stay and does not start with the session (`start = "on-call"`, `restart = "never"`): the helper asks
+  the launcher to start it when a call finds nobody; after 120 s without a call it gives its name back and ends.
+- Before a change is saved over a document, a copy of the document goes to the app's data (`backups`, the newest
+  20 are kept).
 
 Tests: `cargo test -p ultar-office-suite` (`tests/agent.rs` with the stand-in `tests/helpers/fake_office.rs`),
 `cargo test -p ultar-agentd --test office` (real bus, real helper, real `ultar-office-agent`, stand-in program).

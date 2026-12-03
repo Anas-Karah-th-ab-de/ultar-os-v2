@@ -173,6 +173,8 @@ struct RawService {
     #[serde(default)]
     args: Vec<String>,
     restart: Option<String>,
+    /// `"sign-in"` (default): started when a person signs in; `"on-call"`: only when someone asks for it.
+    start: Option<String>,
 }
 
 /// When a background service is started again after it ended.
@@ -240,6 +242,9 @@ pub struct Manifest {
     pub limits: Requested,
     /// The `publisher` the manifest names, if any.
     pub publisher: Option<String>,
+    /// The background service is not started at sign-in, only when it is asked for (`[service] start = "on-call"`:
+    /// a service that others call and that ends by itself when idle).
+    pub service_on_call: bool,
     /// URI schemes the app opens (`[open] schemes`).
     pub open_schemes: Vec<String>,
     /// The app opens more than one window (`[open] multi_window`).
@@ -368,6 +373,11 @@ impl Manifest {
             return Err(ManifestError::Version);
         }
         let (declared, network_allowed) = declared(&raw.permissions)?;
+        let service_on_call = match raw.service.as_ref().and_then(|s| s.start.as_deref()) {
+            None | Some("sign-in") => false,
+            Some("on-call") => true,
+            Some(_) => return Err(ManifestError::Restart),
+        };
         let service = match raw.service {
             Some(s) => Some((program(s.exec, s.args)?, restart(s.restart.as_deref())?)),
             None => None,
@@ -377,6 +387,7 @@ impl Manifest {
             version: raw.version,
             ui: program(raw.exec, raw.args)?,
             service,
+            service_on_call,
             declared,
             network_allowed,
             bus: name_list(raw.permissions.bus)?,
