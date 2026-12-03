@@ -19,7 +19,7 @@
 #                  fonts and the app wrapper /usr/lib/ultar/wine/ultar-wine-app
 #   TEST_EXTRA     tests only, never shipped: more packages (e.g. "xvfb x11-apps" for the
 #                  Windows end to end's screenshot)
-#   ULTAR_PKG_KEY  file with the hex private key: OUT also gets the signed component, two
+#   ULTAR_PKG_KEY  file with the hex private key: OUT also gets the locally signed component, two
 #                  files: foreign.linux-runtime-<version>-<arch>.uap (ultar-pkg, kind "data",
 #                  small: pins the archive) and foreign.linux-runtime-<version>-<arch>.tar.gz
 #   UPKG_SIGN      upkg-sign program (default: target/release/upkg-sign, then PATH)
@@ -27,7 +27,14 @@
 # Output (OUT, default ./out/foreign-linux):
 #   linux/                       the tree (what ultar-foreign keeps at /data/ultar/foreign/linux)
 #   linux-<version>-<arch>.ext4  the same as an ext4 image, and its .sha256
+#   component/                   the UNSIGNED component for the Ultar Store (tools/foreign/write-component.sh:
+#                                manifest, payload, archive, catalogue table) – packed for the portal with
+#                                tools/release/pack-upload.sh components OUT/component; the release
+#                                server signs it (docs/integration/portal-publish.md)
 #   foreign.linux-runtime-*.uap  the signed component and its archive (*.tar.gz, with ULTAR_PKG_KEY)
+#
+# Test builds: with TEST_EXTRA or TEST_PACKAGE the area gets etc/ultar-test-build and NO component is
+# written (with ULTAR_PKG_KEY the build fails): test packages must never reach a device.
 #
 # What the area has: apt/dpkg, GTK 3 and 4, the Qt 6 Wayland plugin, Mesa (llvmpipe),
 # Noto fonts with Arabic, CA certificates, the locales ar/en/de, ALSA devices that play and record
@@ -313,6 +320,11 @@ chroot "$TREE" dpkg-divert --local --rename --divert /usr/lib/ultar/pulse/alsa-9
 [ ! -e "$TREE/etc/alsa/conf.d/99-pulse.conf" ] && [ ! -L "$TREE/etc/alsa/conf.d/99-pulse.conf" ] || fail "the ALSA hook of PulseAudio is still there"
 printf 'version=%s\nsuite=%s\narch=%s\nbuilt=%s\ncomponents=%s\n' "$VERSION" "$SUITE" "$ARCH" \
   "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(echo $COMPONENTS)" >"$TREE/etc/ultar-runtime"
+# a test area says so: write-component.sh refuses it (test packages never reach a device)
+rm -f "$TREE/etc/ultar-test-build"
+if [ -n "${TEST_EXTRA:-}${TEST_PACKAGE:-}" ]; then
+  echo "TEST_EXTRA=${TEST_EXTRA:-} TEST_PACKAGE=${TEST_PACKAGE:-}" >"$TREE/etc/ultar-test-build"
+fi
 : >"$TREE/etc/machine-id"
 echo ultar-linux >"$TREE/etc/hostname"
 # the cells mount their own /dev: no device node stays in the area
@@ -383,44 +395,30 @@ mke2fs -q -t ext4 -L ultar-linux -m 0 -E root_owner=0:0 -d "$TREE" "$IMAGE" "${s
 e2fsck -fn "$IMAGE" >/dev/null 2>&1 || fail "the image does not check"
 (cd "$OUT" && sha256sum "$(basename "$IMAGE")" >"$(basename "$IMAGE").sha256")
 
-if [ -n "${ULTAR_PKG_KEY:-}" ]; then
-  SIGN=${UPKG_SIGN:-}
-  [ -n "$SIGN" ] || { [ -x "$REPO/target/release/upkg-sign" ] && SIGN="$REPO/target/release/upkg-sign"; } || true
-  [ -n "$SIGN" ] || SIGN=$(command -v upkg-sign || true)
-  [ -n "$SIGN" ] || fail "ULTAR_PKG_KEY given but no upkg-sign (cargo build --release -p ultar-pkg)"
-  # the component is two files (docs/integration/ultar-foreign.md, „Der Linux-Bereich als
-  # Komponente“): the tree as a streamed archive of any size, and a small signed package that
-  # pins its size and SHA-256 (the Store's and the launcher's package limits only see this one)
-  # „Windows-Programme“ is the same area with Wine: its own file names, the same id
-  case " $COMPONENTS " in
-    *" windows "*) STEM="foreign.linux-runtime-$VERSION-windows-$ARCH" ;;
-    *) STEM="foreign.linux-runtime-$VERSION-$ARCH" ;;
-  esac
-  ARCHIVE="$OUT/$STEM.tar.gz"
-  (cd "$TREE" && tar --numeric-owner --sort=name --exclude='./proc/*' --exclude='./sys/*' \
-     --exclude='./dev/*' --exclude='./run/*' --exclude='./tmp/*' -cf - .) | gzip -6n >"$ARCHIVE"
-  P="$WORK/component"
-  rm -rf "$P"; mkdir -p "$P/payload"
-  cp "$TREE/etc/ultar-runtime" "$P/payload/runtime.txt"
-  cat >"$P/manifest.toml" <<MANIFEST
-id = "foreign.linux-runtime"
-name = "Linux area (Ubuntu $RELEASE)"
-version = "$VERSION"
-arch = "$PKG_ARCH"
-kind = "data"
-publisher = "KM Code Craft"
-size = $(stat -c %s "$ARCHIVE")
-
-[component]
-archive = "$STEM.tar.gz"
-size = $(stat -c %s "$ARCHIVE")
-sha256 = "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)"
-unpacked = $(du -sb "$TREE" | cut -f1)
-components = "$(echo $COMPONENTS)"
-MANIFEST
-  UAP="$OUT/$STEM.uap"
-  "$SIGN" "$P/manifest.toml" "$P/payload" "$UAP" "$ULTAR_PKG_KEY"
-  echo "make-linux-runtime: component $(basename "$UAP") + $(basename "$ARCHIVE") ($(stat -c %s "$ARCHIVE") bytes)"
+# the component is two files (docs/integration/ultar-foreign.md, „Der Linux-Bereich als
+# Komponente“): the tree as a streamed archive of any size, and a small signed package that
+# pins its size and SHA-256 (the Store's and the launcher's package limits only see this one).
+# „Windows-Programme“ is the same area with Wine: its own file names, the same id.
+# OUT/component is the unsigned form (for the portal); ULTAR_PKG_KEY signs it here as well.
+rm -rf "$OUT/component"
+if [ -e "$TREE/etc/ultar-test-build" ]; then
+  [ -z "${ULTAR_PKG_KEY:-}" ] || fail "ULTAR_PKG_KEY with a test area (TEST_EXTRA/TEST_PACKAGE): no component from test builds"
+  echo "make-linux-runtime: test area (TEST_EXTRA/TEST_PACKAGE): no component written"
+else
+  STEM=$(sh "$HERE/write-component.sh" "$TREE" "$OUT/component" "Linux area (Ubuntu $RELEASE)")
+  echo "make-linux-runtime: unsigned component $OUT/component ($STEM; pack: tools/release/pack-upload.sh components $OUT/component)"
+  if [ -n "${ULTAR_PKG_KEY:-}" ]; then
+    SIGN=${UPKG_SIGN:-}
+    [ -n "$SIGN" ] || { [ -x "$REPO/target/release/upkg-sign" ] && SIGN="$REPO/target/release/upkg-sign"; } || true
+    [ -n "$SIGN" ] || SIGN=$(command -v upkg-sign || true)
+    [ -n "$SIGN" ] || fail "ULTAR_PKG_KEY given but no upkg-sign (cargo build --release -p ultar-pkg)"
+    ARCHIVE="$OUT/$STEM.tar.gz"
+    rm -f "$ARCHIVE"
+    ln "$OUT/component/$STEM.tar.gz" "$ARCHIVE" 2>/dev/null || cp "$OUT/component/$STEM.tar.gz" "$ARCHIVE"
+    UAP="$OUT/$STEM.uap"
+    "$SIGN" "$OUT/component/manifest.toml" "$OUT/component/payload" "$UAP" "$ULTAR_PKG_KEY"
+    echo "make-linux-runtime: component $(basename "$UAP") + $(basename "$ARCHIVE") ($(stat -c %s "$ARCHIVE") bytes)"
+  fi
 fi
 
 echo "make-linux-runtime: $SUITE ($RELEASE) $ARCH, $(du -sh "$TREE" | cut -f1) in $TREE"

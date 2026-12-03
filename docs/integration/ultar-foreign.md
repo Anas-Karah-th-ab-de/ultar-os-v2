@@ -9,7 +9,7 @@ package runs outside a cell, and there is no unsafe mode.
 
 | Part | Where | What it does |
 |---|---|---|
-| Linux area | `/data/ultar/foreign/linux`, built by `tools/foreign/make-linux-runtime.sh` | Ubuntu 26.04 "resolute" minbase (24.04 "noble" only when resolute cannot be reached): apt/dpkg, GTK 3 and 4, the Qt 6 Wayland plugin, Mesa (llvmpipe), Noto fonts with Arabic, CA certificates, locales ar_SY/en_US/de_DE, a replacement `xdg-utils` (fails with a message: no bus in the cells). Never systemd, udev, an SSH server, snapd, polkit (apt pins at priority -1); no set-id program (removed at build time and by a `DPkg::Post-Invoke` hook after every dpkg run); no device node. Output: the tree, an ext4 image with its SHA-256, and with `ULTAR_PKG_KEY` a signed ultar-pkg component `foreign.linux-runtime-<version>-<arch>.uap` (kind `data`: the image, its checksum and `runtime.txt`). |
+| Linux area | `/data/ultar/foreign/linux`, built by `tools/foreign/make-linux-runtime.sh` | Ubuntu 26.04 "resolute" minbase (24.04 "noble" only when resolute cannot be reached): apt/dpkg, GTK 3 and 4, the Qt 6 Wayland plugin, Mesa (llvmpipe), Noto fonts with Arabic, CA certificates, locales ar_SY/en_US/de_DE, a replacement `xdg-utils` (fails with a message: no bus in the cells). Never systemd, udev, an SSH server, snapd, polkit (apt pins at priority -1); no set-id program (removed at build time and by a `DPkg::Post-Invoke` hook after every dpkg run); no device node. Output: the tree, an ext4 image with its SHA-256, the unsigned component in `OUT/component` for the Store (`tools/foreign/write-component.sh`; not from a test area), and with `ULTAR_PKG_KEY` a locally signed ultar-pkg component `foreign.linux-runtime-<version>-<arch>.uap` + `.tar.gz`. |
 | Service | `system/core/ultar-foreign` (system core like the launcher, not `system/services`: it builds cells and needs the HAL crate `ultar-sys`, which `tools/check-layers.toml` allows the system core only), user 844, `rootfs/etc/ultar/services/foreign.toml` | Offers `foreign.*` on the bus (contract `system/core/ultar-bus/src/messages/foreign.rs`, texts `locales/foreign/{ar,en,de}.ftl`). Inspects files, installs `.deb` files after the administrator confirmed, registers each visible program with the launcher, changes and removes them. |
 | Launcher profile `app.foreign` | `system/core/ultar-launcher` (`foreign.rs`, `profile.rs`, `plan.rs`) | Kind `compat-deb`: the app's cell has the Linux area read-only (nosuid, nodev) as its root, its own user, home and `/tmp`, the Wayland bridge read-only at `/.ultar`, no bus socket. |
 | Android apps (stage P5) | component of the Linux area, built by `tools/foreign/make-android-runtime.sh` | Android Translation Layer (ATL) with ART (`art_standalone`), `bionic_translation`, wolfSSL (JNI) and OpenSL ES from pinned sources as `ultar-android-runtime_<version>_amd64.deb`, installed into the area; `/opt/ultar-android/bin/ultar-apk-run` starts an app. See "Android apps" below. |
@@ -205,7 +205,9 @@ and ultar-pkg reads packages whole into memory – so a component is **two files
 | `foreign.linux-runtime-<version>[-windows]-<arch>.uap` | small, signed (ultar-pkg, kind `data`); manifest `[component]`: `archive`, `size`, `sha256`, `unpacked`, `components` | 4 MiB, read whole |
 | `foreign.linux-runtime-<version>[-windows]-<arch>.tar.gz` | the tree (numeric owners; the insides of `proc`/`sys`/`dev`/`run`/`tmp` left out) | any size, streamed |
 
-`tools/foreign/make-linux-runtime.sh` makes both with `ULTAR_PKG_KEY` (with `COMPONENTS=windows`:
+`tools/foreign/make-linux-runtime.sh` writes them unsigned to `OUT/component` for the release server to sign
+(kind "components" in the portal, docs/integration/portal-publish.md) and signs them locally with
+`ULTAR_PKG_KEY` (with `COMPONENTS=windows`:
 „Windows-Programme“, the same id with Wine), and `tools/foreign/make-android-runtime.sh` makes
 „Android-Apps“ the same way: the area with the Android runtime as
 `foreign.linux-runtime-<area version>-android-<arch>.uap/.tar.gz`, whose signed manifest also says
@@ -261,8 +263,17 @@ must be plain and begin with `foreign.linux-runtime-`; an incomplete or odd tabl
 catalogue damaged. The release's entries are `tools/release/catalog/foreign.linux-runtime.toml`,
 `foreign.windows-runtime.toml`, `foreign.android-runtime.toml` (ids `foreign.linux-programs`,
 `foreign.windows-programs`, `foreign.android-apps`; a test fills in the placeholders and parses them).
-**They are not published:** `build-apps.sh`/`publish-store.sh` only take the apps of `apps.list`, so
-the store server offers no component today and the Store shows none.
+**How a component reaches the Store** (docs/integration/portal-publish.md, kind "components"): every area
+build writes the unsigned component to `OUT/component` (`tools/foreign/write-component.sh`: manifest, payload,
+archive, and this table filled in except the small file's size and digest; never from a test area built with
+`TEST_EXTRA`/`TEST_PACKAGE`); `tools/release/pack-upload.sh components OUT/component` checks it and packs one
+ZIP; it is uploaded in the portal and approved; the release server signs the `.uap` with the **store** key
+(the top-level key of `/etc/ultar/trusted-keys` that both the Store and this service check against), puts
+the table into the catalogue (replacing one of the same id and arch), signs the catalogue and switches the
+store set (`tools/release/vps/publish-component.sh`). Publishing apps carries the components over. Checked in
+a container with a fake area and a stand-in signer (`tools/release/component-e2e.sh`,
+`tools/release/vps/test-portal-publish.sh`); **nothing has been published yet** – until then the store
+server offers no component and the Store shows none.
 
 **Shown only when offered.** The Store lists a component with the apps (Discover, search, its
 category, the app page) only when the loaded catalogue has the table **and** `arch` is this device's.

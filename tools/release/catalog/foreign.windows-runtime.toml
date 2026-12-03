@@ -5,11 +5,13 @@
 # it downloads both files into the person's Downloads area, checks them against the pins below and
 # the small file's own signature, and asks the service (foreign.runtime_update), which checks the
 # signature against the device's built-in keys, asks an administrator and unpacks the area in its
-# own cell. The Linux area with Wine: built by tools/foreign/make-linux-runtime.sh with COMPONENTS=windows and ULTAR_PKG_KEY (amd64 only).
+# own cell. The Linux area with Wine: built by tools/foreign/make-linux-runtime.sh with COMPONENTS=windows (amd64 only).
 # The release server fills in: @VERSION@ (the area's version, etc/ultar-runtime), @ARCH@ (x86_64 or
 # aarch64), @DEBARCH@ (amd64 or arm64, as in the file names), @SIZE:package@/@SHA256:package@ (the
 # .uap), @SIZE:archive@/@SHA256:archive@ (the .tar.gz), @UNPACKED@ (`unpacked` of the .uap's manifest).
-# Not yet part of the published catalogue (build-apps.sh only takes the apps of apps.list).
+# Published as its own ZIP (docs/integration/portal-publish.md, kind "components"): the build writes this
+# table filled in by tools/foreign/write-component.sh, the release server only fills the .uap's size and
+# SHA-256 (publish-component.sh); build-apps.sh/publish-store.sh carry it over unchanged.
 [[component]]
 id = "foreign.windows-programs"
 category = "windows"

@@ -16,8 +16,8 @@
 #   SRC             source checkouts (default OUT/src; fetched at the pinned commits)
 #   ULTAR_PKG_KEY   with it OUT also gets the signed component
 #                   foreign.android-runtime-<version>-<arch>.uap (ultar-pkg, kind "data") and
-#                   „Android-Apps“ for the Ultar Store: the area with the runtime as the
-#                   two files foreign.linux-runtime-<area version>-android-<arch>.uap/.tar.gz
+#                   „Android-Apps“ for the Ultar Store, locally signed: the area with the runtime
+#                   as the two files foreign.linux-runtime-<area version>-android-<arch>.uap/.tar.gz
 #   UPKG_SIGN       upkg-sign program (as in make-linux-runtime.sh)
 #
 # Output (OUT):
@@ -26,6 +26,12 @@
 #   linux/                                      the Linux area with the component installed
 #   linux-android-<version>-amd64.ext4 (+.sha256)
 #   SOURCES                                     what was built (repositories, commits, licences)
+#   component/                                  „Android-Apps“ UNSIGNED for the Ultar Store
+#                                               (tools/foreign/write-component.sh; pack it with
+#                                               tools/release/pack-upload.sh components OUT/component,
+#                                               the release server signs it). Only from an area
+#                                               with Wine (COMPONENTS=windows) and never from a
+#                                               test area (TEST_EXTRA/TEST_PACKAGE: none is written)
 #
 # What the component never has: Google services, real device identities (ATL answers
 # fixed, neutral values), location or WebView (the start program leaves ATL's switches for
@@ -354,10 +360,28 @@ rm -f "$OUT"/linux-android-*.ext4 "$OUT"/linux-android-*.ext4.sha256
 mke2fs -q -t ext4 -L ultar-linux -m 0 -E root_owner=0:0 -d "$TREE" "$IMAGE" "${size_mb}M"
 (cd "$OUT" && sha256sum "$(basename "$IMAGE")" >"$(basename "$IMAGE").sha256")
 
+# „Android-Apps“ for the Ultar Store: the area with the runtime as the two-file component the
+# service installs (docs/integration/ultar-foreign.md, „Der Linux-Bereich als Komponente“) – the
+# same id and layout as make-linux-runtime.sh, its own file names, and `android = <version>` in the
+# manifest (the service compares it with the area's etc/ultar-runtime). The area's own version and
+# components stay what its build wrote. OUT/component is the unsigned form (for the portal).
+rm -rf "$OUT/component" "$OUT/component-area"
+STEM=
+if [ -e "$TREE/etc/ultar-test-build" ]; then
+  [ -z "${ULTAR_PKG_KEY:-}" ] || fail "ULTAR_PKG_KEY with a test area (TEST_EXTRA/TEST_PACKAGE): no component from test builds"
+  echo "make-android-runtime: test area (TEST_EXTRA/TEST_PACKAGE): no component written"
+elif ! grep -q '^components=.*windows' "$TREE/etc/ultar-runtime"; then
+  echo "make-android-runtime: the area has no Wine: no component „Android-Apps“ written (its catalogue entry describes the area with Wine)"
+else
+  STEM=$(sh "$(dirname "$0")/write-component.sh" "$TREE" "$OUT/component" "Linux area with Android apps" "$OUT/SOURCES")
+  echo "make-android-runtime: unsigned component $OUT/component ($STEM; pack: tools/release/pack-upload.sh components $OUT/component)"
+fi
+
 if [ -n "${ULTAR_PKG_KEY:-}" ]; then
   SIGN=${UPKG_SIGN:-$(command -v upkg-sign || true)}
   [ -n "$SIGN" ] || fail "ULTAR_PKG_KEY given but no upkg-sign"
-  C="$OUT/component"
+  # the runtime alone as a package of its own (not offered by the Store)
+  C="$OUT/runtime-package"
   rm -rf "$C"; mkdir -p "$C/payload"
   cp "$DEB" "$C/payload/ultar-android-runtime.deb"
   cp "$OUT/SOURCES" "$C/payload/SOURCES"
@@ -373,42 +397,13 @@ size = $(stat -c %s "$DEB")
 MANIFEST
   "$SIGN" "$C/manifest.toml" "$C/payload" "$OUT/foreign.android-runtime-$VERSION-$ARCH.uap" "$ULTAR_PKG_KEY"
 
-  # „Android-Apps“ for the Ultar Store: the area with the runtime as the two-file component
-  # the service installs (docs/integration/ultar-foreign.md, „Der Linux-Bereich als
-  # Komponente“) – the same id and layout as make-linux-runtime.sh, its own file names, and
-  # `android = <version>` in the signed manifest (the service compares it with the area's
-  # etc/ultar-runtime). The area's own version and components stay what its build wrote.
-  AREA_VERSION=$(sed -n 's/^version=//p' "$TREE/etc/ultar-runtime" | head -1)
-  AREA_PARTS=$(sed -n 's/^components=//p' "$TREE/etc/ultar-runtime" | head -1)
-  [ -n "$AREA_VERSION" ] || fail "the area names no version (etc/ultar-runtime)"
-  STEM="foreign.linux-runtime-$AREA_VERSION-android-$ARCH"
-  ARCHIVE="$OUT/$STEM.tar.gz"
   rm -f "$OUT"/foreign.linux-runtime-*-android-$ARCH.tar.gz "$OUT"/foreign.linux-runtime-*-android-$ARCH.uap
-  (cd "$TREE" && tar --numeric-owner --sort=name --exclude='./proc/*' --exclude='./sys/*' \
-     --exclude='./dev/*' --exclude='./run/*' --exclude='./tmp/*' -cf - .) | gzip -6n >"$ARCHIVE"
-  A="$OUT/component-area"
-  rm -rf "$A"; mkdir -p "$A/payload"
-  cp "$TREE/etc/ultar-runtime" "$A/payload/runtime.txt"
-  cp "$OUT/SOURCES" "$A/payload/SOURCES"
-  cat >"$A/manifest.toml" <<MANIFEST
-id = "foreign.linux-runtime"
-name = "Linux area with Android apps"
-version = "$AREA_VERSION"
-arch = "$PKG_ARCH"
-kind = "data"
-publisher = "KM Code Craft"
-size = $(stat -c %s "$ARCHIVE")
-
-[component]
-archive = "$STEM.tar.gz"
-size = $(stat -c %s "$ARCHIVE")
-sha256 = "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)"
-unpacked = $(du -sb "$TREE" | cut -f1)
-components = "$AREA_PARTS"
-android = "$VERSION"
-MANIFEST
-  "$SIGN" "$A/manifest.toml" "$A/payload" "$OUT/$STEM.uap" "$ULTAR_PKG_KEY"
-  echo "make-android-runtime: component $STEM.uap + $STEM.tar.gz ($(stat -c %s "$ARCHIVE") bytes)"
+  if [ -n "$STEM" ]; then
+    ARCHIVE="$OUT/$STEM.tar.gz"
+    ln "$OUT/component/$STEM.tar.gz" "$ARCHIVE" 2>/dev/null || cp "$OUT/component/$STEM.tar.gz" "$ARCHIVE"
+    "$SIGN" "$OUT/component/manifest.toml" "$OUT/component/payload" "$OUT/$STEM.uap" "$ULTAR_PKG_KEY"
+    echo "make-android-runtime: component $STEM.uap + $STEM.tar.gz ($(stat -c %s "$ARCHIVE") bytes)"
+  fi
 fi
 
 echo "make-android-runtime: $(basename "$DEB") ($(du -h "$DEB" | cut -f1)), area $(du -sh "$TREE" | cut -f1)"

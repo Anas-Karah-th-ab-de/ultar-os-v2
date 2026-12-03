@@ -12,8 +12,9 @@
 #     rules the portal checked (flat names, regular files only, bounded) – the portal's unpacked copy is not used;
 #   * SHA256SUMS inside must match; nothing from the ZIP is ever executed (system updates are signed with the
 #     program installed here, UUPDATE_SIGN);
-#   * then the usual publish scripts run: publish-store.sh (store packages + catalogue through ultar-signd) or
-#     publish-update.sh (system update).
+#   * then the usual publish scripts run: publish-store.sh (store packages + catalogue through ultar-signd),
+#     publish-component.sh (one runtime component: its small .uap and the catalogue through ultar-signd, the
+#     archive next to them) or publish-update.sh (system update).
 # Result for the portal (root-owned, the portal only reads):  <results>/<id>/result.json  and  signatures/.
 set -uo pipefail
 QUEUE=${ULTAR_PORTAL_QUEUE:-/var/lib/codecraft/ultar/queue}
@@ -102,25 +103,50 @@ if not (ar and en) or "\n[news]" in "\n" + body:
 q = lambda v: json.dumps(v, ensure_ascii=False)
 lines = ["", "[news]", "ar = " + q(ar), "en = " + q(en)] + (["de = " + q(de)] if de else [])
 open(cat, "a", encoding="utf-8").write("\n".join(lines) + "\n")
+# the staging's SHA256SUMS (checked just before) follows the one file changed here: publish-store.sh checks it
+import hashlib, os
+sums, name = os.path.join(os.path.dirname(cat), "SHA256SUMS"), os.path.basename(cat)
+digest = hashlib.sha256(open(cat, "rb").read()).hexdigest()
+rows = [digest + "  " + name if l.endswith("  " + name) else l for l in open(sums).read().splitlines()]
+open(sums, "w").write("\n".join(rows) + "\n")
 print("PORTAL-PUBLISH: what is new: added to the catalogue (ar, en%s)" % (", de" if de else ""))
 PY
 }
 
-publish_apps() {
-  local work=$1 res=$2 before after
+# Runs a store publish script ($1) on the work directory and copies the new set's catalogue, its
+# signature and the public keys into signatures/; prints the new set's directory.
+publish_set() {
+  local script=$1 work=$2 res=$3 before after
   before=$(readlink -f "$STORE_LIVE" 2>/dev/null || true)
-  bash "$LIB/publish-store.sh" "$work" || return 1
+  bash "$LIB/$script" "$work" >&2 || return 1
   after=$(readlink -f "$STORE_LIVE")
-  [ -n "$after" ] && [ "$after" != "$before" ] || { echo "PORTAL-PUBLISH: the store did not switch to a new set"; return 1; }
+  [ -n "$after" ] && [ "$after" != "$before" ] || { echo "PORTAL-PUBLISH: the store did not switch to a new set" >&2; return 1; }
   cp "$after/ultar-catalog.toml" "$after/ultar-catalog.toml.sig" "$res/signatures/"
   cp "$after/keys/km-code-craft.ed25519" "$res/signatures/store-key.ed25519"
   cp "$after/keys/system-km-code-craft.ed25519" "$res/signatures/system-key.ed25519"
+  echo "$after"
+}
+
+publish_apps() {
+  local work=$1 res=$2 after
+  after=$(publish_set publish-store.sh "$work" "$res") || return 1
   local uap; local -a uaps=("$after"/*.uap)
   [ -e "${uaps[0]:-}" ] || { echo "PORTAL-PUBLISH: the new set holds no package"; return 1; }
   (cd "$after" && sha256sum -- *.uap) >"$res/signatures/packages.sha256"
   for uap in "${uaps[@]}"; do
     tar -xOf "$uap" ultar-sig.ed25519 >"$res/signatures/$(basename "$uap").sig" || return 1
   done
+}
+
+publish_components() {
+  local work=$1 res=$2 after archive stem
+  archive=$(cd "$work" && ls -A | grep -x 'foreign\.linux-runtime-.*\.tar\.gz' | head -1)
+  [ -n "$archive" ] || { echo "PORTAL-PUBLISH: no component archive"; return 1; }
+  stem=${archive%.tar.gz}
+  after=$(publish_set publish-component.sh "$work" "$res") || return 1
+  [ -f "$after/$stem.uap" ] && [ -f "$after/$archive" ] || { echo "PORTAL-PUBLISH: the new set lacks $stem"; return 1; }
+  tar -xOf "$after/$stem.uap" ultar-sig.ed25519 >"$res/signatures/$stem.uap.sig" || return 1
+  (cd "$after" && sha256sum -- "$stem.uap" "$archive") >"$res/signatures/component.sha256"
 }
 
 publish_update() {
@@ -147,7 +173,7 @@ process() {
       kind=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("kind",""))' "$req" 2>/dev/null)
       want=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sha256",""))' "$req" 2>/dev/null)
       zip=$BUILDS/$id/upload.zip
-      if [[ ! $kind =~ ^(apps|update)$ ]] || [[ ! $want =~ ^[0-9a-f]{64}$ ]]; then echo "PORTAL-PUBLISH: request not readable"
+      if [[ ! $kind =~ ^(apps|update|components)$ ]] || [[ ! $want =~ ^[0-9a-f]{64}$ ]]; then echo "PORTAL-PUBLISH: request not readable"
       elif [ ! -f "$zip" ] || [ -L "$zip" ] || [ "$(stat -c %s "$zip")" -gt "$MAX_ZIP" ]; then echo "PORTAL-PUBLISH: upload missing"
       elif [ "$(sha256sum <"$zip" | cut -d' ' -f1)" != "$want" ]; then echo "PORTAL-PUBLISH: the upload is not the approved file (SHA-256 differs)"
       elif ! unpack "$zip" "$work"; then echo "PORTAL-PUBLISH: the ZIP breaks the rules"
@@ -155,8 +181,11 @@ process() {
       else
         chmod 0644 "$work"/*
         echo "PORTAL-PUBLISH: $kind, approved file $want"
-        if [ "$kind" = apps ]; then add_news "$req" "$work/ultar-catalog.in.toml" && publish_apps "$work" "$res" && ok=true
-        else publish_update "$work" "$res" && ok=true; fi
+        case "$kind" in
+          apps) add_news "$req" "$work/ultar-catalog.in.toml" && publish_apps "$work" "$res" && ok=true ;;
+          components) publish_components "$work" "$res" && ok=true ;;
+          *) publish_update "$work" "$res" && ok=true ;;
+        esac
       fi
     fi
     echo "PORTAL-PUBLISH: $([ $ok = true ] && echo OK || echo FAILED)"

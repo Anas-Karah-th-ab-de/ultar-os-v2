@@ -1,29 +1,25 @@
 #!/bin/bash
-# Self-test of portal-publish.sh in a scratch tree with stand-ins for the publish scripts (no keys, no
-# server needed): what is signed is exactly the approved ZIP, anything else ends as a failed result, and
-# every request leaves the queue. Usage: bash tools/release/vps/test-portal-publish.sh
+# Self-test of portal-publish.sh in a scratch tree (no keys, no server needed): the real publish-store.sh and
+# publish-component.sh run against a stand-in for ultar-signd (test-signd.py: real Ed25519 with throw-away
+# keys, the service's formats). What is signed is exactly the approved ZIP, anything else ends as a failed
+# result, every request leaves the queue; a component is published, kept by a later apps publish and by
+# another component, and a forged component ZIP is refused.
+# Usage: bash tools/release/vps/test-portal-publish.sh      (needs python3 ≥ 3.11 with python3-cryptography)
 set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-mkdir -p "$T"/{queue,builds,results,work,lib,live-sets}
+python3 -c 'import tomllib, cryptography' 2>/dev/null || { echo "TEST-PORTAL-PUBLISH: needs python3 >= 3.11 and python3-cryptography"; exit 1; }
+mkdir -p "$T"/{queue,builds,results,work,lib,store,web,signkeys}
 export ULTAR_PORTAL_QUEUE=$T/queue ULTAR_PORTAL_BUILDS=$T/builds ULTAR_PORTAL_RESULTS=$T/results ULTAR_PORTAL_WORK=$T/work
-export ULTAR_PORTAL_LIB=$T/lib ULTAR_PORTAL_GROUP=$(id -gn) ULTAR_STORE_LIVE=$T/live ULTAR_PORTAL_LOCK=$T/lock
+export ULTAR_PORTAL_LIB=$T/lib ULTAR_PORTAL_GROUP=$(id -gn) ULTAR_PORTAL_LOCK=$T/lock
+export ULTAR_STORE_BASE=$T/store ULTAR_STORE_WEB=$T/web ULTAR_STORE_LIVE=$T/web/v1
+export ULTAR_SIGN_SOCK=$T/sign.sock ULTAR_SIGND=$T/signd ULTAR_TEST_SIGN_KEYS=$T/signkeys
 export ULTAR_UPDATE_PUBLIC=$T/update.pub UUPDATE_SIGN=$T/no-such-program
 echo aa >"$T/update.pub"
-# stand-in for publish-store.sh: "signs" every staged app into a new set and switches the live link
-cat >"$T/lib/publish-store.sh" <<'STUB'
-#!/bin/bash
-set -euo pipefail
-IN=$1; NEW=$(dirname "$ULTAR_STORE_LIVE")/live-sets/$(date +%s%N); mkdir -p "$NEW/keys"
-while IFS=$'\t' read -r id ver role stem; do
-  S=$(mktemp -d); echo "key\nsig-of-$stem" >"$S/ultar-sig.ed25519"; cp "$IN/$stem.manifest.toml" "$S/ultar-manifest.toml"
-  tar -C "$S" -cf "$NEW/$stem.uap" ultar-manifest.toml ultar-sig.ed25519; rm -rf "$S"
-done <"$IN/apps.tsv"
-cp "$IN/ultar-catalog.in.toml" "$NEW/ultar-catalog.toml"; echo sig >"$NEW/ultar-catalog.toml.sig"
-echo store >"$NEW/keys/km-code-craft.ed25519"; echo system >"$NEW/keys/system-km-code-craft.ed25519"
-ln -sfn "$NEW" "$ULTAR_STORE_LIVE"; echo "PUBLISH-STORE: OK (stand-in)"
-STUB
-cp "$D/publish-update.sh" "$T/lib/"
+# the stand-in signer and its "socket" (publish scripts only check that it is one)
+printf '#!/bin/sh\nexec python3 -I "%s/test-signd.py" "$@"\n' "$D" >"$T/signd"; chmod 0755 "$T/signd"
+python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$T/sign.sock"
+cp "$D/publish-store.sh" "$D/publish-component.sh" "$D/component-catalog.py" "$D/publish-update.sh" "$T/lib/"
 fail() { echo "TEST-PORTAL-PUBLISH: FAILED ($*)"; exit 1; }
 # a build: $1 id, rest name=content pairs; writes upload.zip and echoes its SHA-256
 build() {
@@ -44,7 +40,7 @@ ok_of() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ok"])
 log_of() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["log"])' "$T/results/$1/result.json"; }
 A=00000000-0000-7000-8000-00000000000a; B=00000000-0000-7000-8000-00000000000b; C=00000000-0000-7000-8000-00000000000c
 U=00000000-0000-7000-8000-00000000000d; X=00000000-0000-7000-8000-00000000000e
-APPS=("apps.tsv=$(printf 'files\t1.0.0\tsystem\tfiles-1.0.0\n')" "files-1.0.0.manifest.toml=id = \"files\"" "files-1.0.0.payload.tar.gz=x" "ultar-catalog.in.toml=format_version = 1")
+APPS=("apps.tsv=$(printf 'files\t1.0.0\tsystem\tfiles-1.0.0\n')" "files-1.0.0.manifest.toml=id = \"files\"" "files-1.0.0.payload.tar.gz=x" "ultar-catalog.in.toml=$(printf 'format_version = 1\n[[app]]\nid = "files"\ncategory = "system"\nsource = "ultar"\nicon = "files"\npublisher = "KM Code Craft"\npackage = "files-1.0.0.uap"\n[app.name]\nar = "ملفات"\nen = "Files"\n[app.summary]\nar = "م"\nen = "s"\n[app.description]\nar = "و"\nen = "d"\n')")
 # 1 approved package set: published, signatures there, request gone
 request $A apps "$(build $A "${APPS[@]}")"
 # … with the uploader's words in three languages (quotes, a line break and a control character inside)
@@ -90,7 +86,150 @@ PY
 [ ! -e "$T/evil" ] && [ ! -e "$T/work/evil" ] || fail "a path left the work directory"
 [ -z "$(ls -A "$T/queue")" ] || fail "requests left in the queue: $(ls -A "$T/queue")"
 [ -z "$(ls -A "$T/work")" ] || fail "work directory not cleaned"
-[ "$(ls "$T/live-sets" | wc -l)" = 1 ] || fail "only the approved set may reach the store"
+[ "$(ls "$T/store/releases" | wc -l)" = 1 ] || fail "only the approved set may reach the store"
+STORE_PUB=$(cat "$T/results/$A/signatures/store-key.ed25519")
+python3 -I "$D/test-signd.py" verify-catalog "$T/web/v1/ultar-catalog.toml" "$STORE_PUB" || fail "catalogue signature"
 # a second run does nothing (no request, results stay)
 bash "$D/portal-publish.sh"; [ "$(ok_of $A)" = True ] || fail "second run"
+
+# --- runtime components (kind "components") ---------------------------------------------------------
+# component <request id> <linux|windows> <version> [forge]: a ZIP as pack-upload.sh components makes it;
+# forge: the manifest pins another archive digest than the archive has (SHA256SUMS made to fit)
+component() {
+  local id=$1 kind=$2 ver=$3 forge=${4:-} src cid source word parts stem size sum
+  src=$(mktemp -d)
+  case "$kind" in
+    linux) cid=foreign.linux-programs; source=linux; word=; parts= ;;
+    windows) cid=foreign.windows-programs; source=windows; word=windows-; parts=windows ;;
+  esac
+  stem=foreign.linux-runtime-$ver-${word}amd64
+  mkdir -p "$src/area/etc" "$src/payload"
+  printf 'version=%s\nsuite=resolute\narch=amd64\ncomponents=%s\n' "$ver" "$parts" >"$src/area/etc/ultar-runtime"
+  cp "$src/area/etc/ultar-runtime" "$src/payload/runtime.txt"
+  mkdir -p "$src/zip"
+  tar -C "$src/area" -cf - . | gzip -n >"$src/zip/$stem.tar.gz"
+  tar -C "$src/payload" -cf - . | gzip -n >"$src/zip/component.payload.tar.gz"
+  size=$(stat -c %s "$src/zip/$stem.tar.gz"); sum=$(sha256sum "$src/zip/$stem.tar.gz" | cut -d' ' -f1)
+  [ -z "$forge" ] || sum=$(printf 'e%.0s' {1..64})
+  cat >"$src/zip/component.manifest.toml" <<M
+id = "foreign.linux-runtime"
+name = "Linux area (test)"
+version = "$ver"
+arch = "x86_64"
+kind = "data"
+publisher = "KM Code Craft"
+size = $size
+
+[component]
+archive = "$stem.tar.gz"
+size = $size
+sha256 = "$sum"
+unpacked = 4096
+components = "$parts"
+M
+  cat >"$src/zip/component.catalog.toml" <<C
+# test table
+[[component]]
+id = "$cid"
+category = "$source"
+source = "$source"
+icon = "package"
+publisher = "KM Code Craft"
+version = "$ver"
+arch = "x86_64"
+package = "$stem.uap"
+size_download = @SIZE:package@
+sha256 = "@SHA256:package@"
+archive = "$stem.tar.gz"
+size_archive = $size
+sha256_archive = "$sum"
+size_installed = 4096
+provides = []
+file_types = []
+requires = []
+[component.name]
+ar = "برامج"
+en = "$kind programs"
+[component.summary]
+ar = "ملخص"
+en = "summary"
+[component.description]
+ar = "وصف"
+en = "description"
+C
+  printf 'kind=components\nchecked=test\n' >"$src/zip/BUILD-INFO.txt"
+  (cd "$src/zip" && sha256sum -- * >SHA256SUMS)
+  mkdir -p "$T/builds/$id"
+  python3 - "$src/zip" "$T/builds/$id/upload.zip" <<'PY2'
+import os, sys, zipfile
+with zipfile.ZipFile(sys.argv[2], "w") as z:
+    for n in sorted(os.listdir(sys.argv[1])):
+        z.write(os.path.join(sys.argv[1], n), n, zipfile.ZIP_STORED if n.endswith(".gz") else zipfile.ZIP_DEFLATED)
+PY2
+  rm -rf "$src"
+  request "$id" components "$(sha256sum <"$T/builds/$id/upload.zip" | cut -d' ' -f1)"
+}
+# components of the live catalogue as "id version package archive" lines
+live_components() {
+  python3 - "$T/web/v1/ultar-catalog.toml" <<'PY2'
+import sys, tomllib
+for c in tomllib.load(open(sys.argv[1], "rb")).get("component", []):
+    print(c["id"], c["version"], c["package"], c["archive"], c["size_download"], c["sha256"])
+PY2
+}
+apps_of() { python3 -c 'import sys, tomllib; print(len(tomllib.load(open(sys.argv[1], "rb")).get("app", [])))' "$T/web/v1/ultar-catalog.toml"; }
+check_live() { # every listed file is in the live set with the pinned size/digest, the catalogue verifies
+  local cid ver pkg arc size sum
+  python3 -I "$D/test-signd.py" verify-catalog "$T/web/v1/ultar-catalog.toml" "$STORE_PUB" || fail "catalogue signature ($1)"
+  python3 -I "$D/component-catalog.py" validate "$T/web/v1/ultar-catalog.toml" || fail "catalogue does not validate ($1)"
+  while read -r cid ver pkg arc size sum; do
+    [ -f "$T/web/v1/$pkg" ] && [ -f "$T/web/v1/$arc" ] || fail "$1: files of $cid missing"
+    [ "$(stat -c %s "$T/web/v1/$pkg")" = "$size" ] && [ "$(sha256sum <"$T/web/v1/$pkg" | cut -d' ' -f1)" = "$sum" ] \
+      || fail "$1: $pkg not as pinned"
+    python3 -I "$D/test-signd.py" verify-uap "$T/web/v1/$pkg" "$STORE_PUB" || fail "$1: $pkg not signed with the store key"
+  done < <(live_components)
+}
+K1=00000000-0000-7000-8000-0000000000c1; A2=00000000-0000-7000-8000-0000000000a2
+K2=00000000-0000-7000-8000-0000000000c2; KF=00000000-0000-7000-8000-0000000000cf
+# 7 a component („Linux programs“) joins the published apps
+component $K1 linux 26.04.20261201
+bash "$D/portal-publish.sh"
+[ "$(ok_of $K1)" = True ] || fail "component not published: $(log_of $K1)"
+[ "$(live_components | cut -d' ' -f1-2)" = "foreign.linux-programs 26.04.20261201" ] || fail "component entry: $(live_components)"
+[ "$(apps_of)" = 1 ] || fail "the apps went with the component"
+check_live "component"
+for f in ultar-catalog.toml ultar-catalog.toml.sig store-key.ed25519 component.sha256 foreign.linux-runtime-26.04.20261201-amd64.uap.sig; do
+  [ -s "$T/results/$K1/signatures/$f" ] || fail "component signature $f missing"
+done
+ARC=foreign.linux-runtime-26.04.20261201-amd64.tar.gz
+INODE=$(stat -c %i "$T/web/v1/$ARC")
+# 8 a later apps publish keeps the component (its files hard-linked, not copied)
+request $A2 apps "$(build $A2 "${APPS[@]}")"
+bash "$D/portal-publish.sh"
+[ "$(ok_of $A2)" = True ] || fail "second apps publish: $(log_of $A2)"
+[ "$(live_components | cut -d' ' -f1)" = "foreign.linux-programs" ] || fail "apps publish dropped the component"
+[ "$(stat -c %i "$T/web/v1/$ARC")" = "$INODE" ] || fail "the archive was copied, not linked"
+check_live "apps after component"
+# 9 another component („Windows programs“) keeps the first; 10 a forged ZIP is refused and changes nothing
+component $K2 windows 26.04.20261202
+component $KF linux 26.04.20261203 forge
+bash "$D/portal-publish.sh"
+[ "$(ok_of $K2)" = True ] || fail "second component: $(log_of $K2)"
+[ "$(live_components | cut -d' ' -f1-2 | sort | tr '\n' ' ')" = "foreign.linux-programs 26.04.20261201 foreign.windows-programs 26.04.20261202 " ] \
+  || fail "two components: $(live_components)"
+[ "$(apps_of)" = 1 ] || fail "the apps went with the second component"
+check_live "two components"
+[ "$(ok_of $KF)" = False ] && log_of $KF | grep -q "archive SHA-256 differs" || fail "forged component: $(log_of $KF)"
+# 11 a newer „Linux programs“ replaces the older one (its files leave the new set)
+K3=00000000-0000-7000-8000-0000000000c3
+component $K3 linux 26.04.20261210
+bash "$D/portal-publish.sh"
+[ "$(ok_of $K3)" = True ] || fail "newer component: $(log_of $K3)"
+[ "$(live_components | cut -d' ' -f1-2 | sort | tr '\n' ' ')" = "foreign.linux-programs 26.04.20261210 foreign.windows-programs 26.04.20261202 " ] \
+  || fail "replacing a component: $(live_components)"
+[ ! -e "$T/web/v1/$ARC" ] || fail "the replaced archive is still in the set"
+check_live "replaced component"
+# at most 5 sets are kept, v1's among them
+[ "$(ls "$T/store/releases" | wc -l)" = 5 ] || fail "sets kept: $(ls "$T/store/releases" | wc -l)"
+[ -z "$(ls -A "$T/queue")" ] && [ -z "$(ls -A "$T/work")" ] || fail "queue or work directory not empty"
 echo "TEST-PORTAL-PUBLISH: ALLES OK"
