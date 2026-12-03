@@ -432,7 +432,7 @@ fn start_needs_a_known_kernel() {
     assert_eq!(
         keys,
         [
-            "devd.notice.depot-unreadable",
+            // (no depot is the normal state of a system whose drivers are all in the kernel)
             "devd.notice.hardware-unreadable"
         ]
     );

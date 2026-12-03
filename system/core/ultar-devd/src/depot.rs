@@ -115,6 +115,15 @@ fn fresh(index: &DriverIndex, state: &Path) -> bool {
 /// Loads keys and index. The index must carry a valid signature of a trusted key and must not
 /// be older than one this device already accepted (`state`: the daemon's state directory).
 pub fn load(depot: &Path, keys: &Path, state: &Path) -> DepotState {
+    // A system without driver packages (every driver is built into the kernel) has no depot:
+    // that is its normal state, not a fault to report – and without packages no key is missed.
+    if std::fs::read_dir(depot).map_or(true, |mut entries| entries.next().is_none()) {
+        return DepotState {
+            trusted: load_trusted_keys(keys).0,
+            index: DriverIndex::empty(),
+            notices: Vec::new(),
+        };
+    }
     let (trusted, mut notices) = load_trusted_keys(keys);
     let index = match load_signed_index(depot, &trusted) {
         Ok(index) if !fresh(&index, state) => {
