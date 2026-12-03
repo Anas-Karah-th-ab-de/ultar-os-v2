@@ -16,7 +16,7 @@ pub fn dev_node(path: &str) -> bool {
 
 /// A raw device: the framebuffer, the input event nodes and the raw A/B partitions.
 pub(super) fn raw_device(path: &str) -> bool {
-    path == "/dev/fb0" || path == "/dev/fb1" || path.starts_with("/dev/input/event") || path.starts_with("/dev/ultar/")
+    matches!(path, "/dev/fb0" | "/dev/fb1" | "/dev/fb2" | "/dev/fb3") || path.starts_with("/dev/input/event") || path.starts_with("/dev/ultar/")
 }
 
 /// `st_rdev` of a device node (Linux numbers), 0 for anything else.
@@ -39,6 +39,8 @@ pub fn rdev(path: &str) -> u64 {
         d if d.starts_with("pts/") => d[4..].parse::<u64>().map(|n| 136 << 8 | (n & 0xff)).unwrap_or(0),
         "fb0" => 29 << 8,
         "fb1" => 29 << 8 | 1,
+        "fb2" => 29 << 8 | 2,
+        "fb3" => 29 << 8 | 3,
         _ => 0,
     }
 }

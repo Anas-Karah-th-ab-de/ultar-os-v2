@@ -1,6 +1,11 @@
-//! The screens of a DL3 dock show what the first screen shows: the console's picture memory is
-//! compared strip by strip (64×16 pixels) at every look, and what changed is
-//! encoded and sent. The dock rotates through three buffers per connector, so a changed strip is
+//! Each screen of a DL3 dock is a screen of its own: it has picture memory in RAM that programs
+//! reach as `/dev/fbN` (the compositor places it beside the others, mirrors it or turns it off like
+//! any monitor). If the machine has no screen of its own, the first dock screen is the console's
+//! (`/dev/fb0`); the others are `/dev/fb2` and `/dev/fb3` (`/dev/fb1` is the display driver's
+//! second monitor). A dock screen for which no number is left shows the first screen.
+//!
+//! The picture memory of each screen is compared strip by strip (64×16 pixels) at every look, and
+//! what changed is encoded and sent. The dock rotates through three buffers per connector, so a changed strip is
 //! sent in four consecutive frames – delivered to only some of the buffers, the panel would
 //! alternate between old and new content.
 
@@ -24,13 +29,25 @@ struct State {
     /// The encoded strip while some screen still owes it frames, and how many per screen.
     strips: Vec<Option<Vec<u8>>>,
     debt: Vec<[u8; TARGETS]>,
-    targets: usize,
+    /// The screens (places in the list of lit screens) that show this picture memory.
+    users: [bool; TARGETS],
     /// Looks and milliseconds spent, for the log.
     looks: u32,
     spent: u64,
 }
 
-static STATE: spin::Mutex<Option<State>> = spin::Mutex::new(None);
+/// One state per picture memory in use (`/dev/fb<n>`), and which screen showed which one at the
+/// last look.
+struct Shown {
+    states: Vec<(u8, State)>,
+    plan: Vec<((u32, u8), u8)>,
+}
+
+static STATE: spin::Mutex<Shown> = spin::Mutex::new(Shown { states: Vec::new(), plan: Vec::new() });
+/// The picture memory of the dock screens that are screens of their own: (dock, connector) and
+/// the number of its `/dev/fb<n>`. The memory stays for as long as the kernel runs – a program may
+/// still have it mapped when the dock is pulled.
+static OWN: spin::Mutex<Vec<((u32, u8), u8, crate::efi::Framebuffer)>> = spin::Mutex::new(Vec::new());
 static NEXT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// Why looks ended early, and frames sent (for the log): no dock lock, no screen, no picture memory, no controller lock, frames.
 static WHY: [core::sync::atomic::AtomicU32; 5] = [const { core::sync::atomic::AtomicU32::new(0) }; 5];
@@ -42,7 +59,7 @@ fn why(i: usize) {
 
 impl State {
     fn new() -> Self {
-        Self { hashes: alloc::vec![0; COLS * ROWS], strips: (0..COLS * ROWS).map(|_| None).collect(), debt: alloc::vec![[0; TARGETS]; COLS * ROWS], targets: 0, looks: 0, spent: 0 }
+        Self { hashes: alloc::vec![0; COLS * ROWS], strips: (0..COLS * ROWS).map(|_| None).collect(), debt: alloc::vec![[0; TARGETS]; COLS * ROWS], users: [false; TARGETS], looks: 0, spent: 0 }
     }
 
     /// Compare every strip with the picture memory and encode what changed. The memory is read
@@ -78,7 +95,7 @@ impl State {
                 if let Some(e) = encoded {
                     self.hashes[index] = hash;
                     self.strips[index] = Some(e);
-                    self.debt[index] = [DEBT; TARGETS];
+                    self.debt[index] = self.users.map(|u| if u { DEBT } else { 0 });
                 }
             }
         }
@@ -97,7 +114,7 @@ impl State {
     fn paid(&mut self, target: usize) {
         for i in 0..COLS * ROWS {
             self.debt[i][target] = self.debt[i][target].saturating_sub(1);
-            if self.debt[i].iter().take(self.targets).all(|d| *d == 0) {
+            if self.debt[i].iter().all(|d| *d == 0) {
                 self.strips[i] = None;
             }
         }
@@ -136,17 +153,12 @@ static OFFERED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool:
 
 /// A dock screen was lit: if the machine has no screen of its own, the dock's become its display.
 pub(super) fn offer() {
-    const VISIBLE: u32 = 1080;
     if crate::console::framebuffer().is_some() || OFFERED.swap(true, core::sync::atomic::Ordering::AcqRel) {
         return;
     }
-    let bytes = WIDTH * VISIBLE as usize * 4;
-    let Some(base) = crate::mem::alloc_pages(bytes.div_ceil(4096)) else {
+    let Some(fb) = picture() else {
         return crate::kprintln!("[dl3] no memory for the picture");
     };
-    // SAFETY: the pages were just allocated for this picture and are `bytes` long.
-    unsafe { core::ptr::write_bytes(base as *mut u8, 0, bytes) };
-    let fb = crate::efi::Framebuffer { base, width: WIDTH as u32, height: VISIBLE, stride: WIDTH as u32, bgr: true };
     crate::grafik::anmelden(alloc::boxed::Box::new(Screen { fb }));
     match crate::grafik::modus(fb.width, fb.height) {
         Ok(_) => {
@@ -160,8 +172,99 @@ pub(super) fn offer() {
     }
 }
 
-/// From the kernel's regular poll: one look at the first screen, one frame for every dock screen
-/// that is owed one.
+/// Numbers of the `/dev/fb<n>` a dock screen can be (1 is the display driver's second monitor).
+const NUMBERS: [u8; 2] = [2, 3];
+
+/// The picture memory dock screen `key` (dock, connector) shows; `place` is its place among the
+/// lit screens. The first one is the console's when the dock is the machine's display; every
+/// other gets memory of its own and appears as `/dev/fb<n>`; with no number left it shows fb0.
+fn source(key: (u32, u8), place: usize) -> u8 {
+    if place == 0 && OFFERED.load(core::sync::atomic::Ordering::Acquire) {
+        return 0;
+    }
+    let mut own = OWN.lock();
+    if let Some(e) = own.iter().find(|e| e.0 == key) {
+        if crate::grafik::fb(e.1).is_none() {
+            crate::grafik::weiterer_setzen(e.1, Some(e.2));
+            announce(e.1, "add");
+        }
+        return e.1;
+    }
+    // a dock that was pulled and plugged in again (elsewhere) takes over the memory it left
+    if let Some(e) = own.iter_mut().find(|e| crate::grafik::fb(e.1).is_none()) {
+        e.0 = key;
+        crate::grafik::weiterer_setzen(e.1, Some(e.2));
+        announce(e.1, "add");
+        return e.1;
+    }
+    let Some(n) = NUMBERS.iter().copied().find(|n| !own.iter().any(|e| e.1 == *n)) else { return 0 };
+    let Some(fb) = picture() else { return 0 };
+    own.push((key, n, fb));
+    crate::grafik::weiterer_setzen(n, Some(fb));
+    crate::kprintln!("[dl3] dock {} connector {}: a screen of its own, /dev/fb{n} ({}x{})", key.0, key.1, fb.width, fb.height);
+    announce(n, "add");
+    n
+}
+
+/// Screens of `before` that are not in `now` any more: their `/dev/fb<n>` goes (the memory stays).
+fn gone(before: &[((u32, u8), u8)], now: &[((u32, u8), u8)]) {
+    for old in before.iter().filter(|o| o.1 != 0 && !now.iter().any(|n| n.0 == o.0)) {
+        crate::grafik::weiterer_setzen(old.1, None);
+        crate::kprintln!("[dl3] dock {} connector {} left: /dev/fb{} is gone", old.0 .0, old.0 .1, old.1);
+        announce(old.1, "remove");
+    }
+}
+
+/// Tells programs that `/dev/fb<n>` came or went (the compositor looks for displays again).
+fn announce(n: u8, action: &str) {
+    let vars = [("DEVNAME", alloc::format!("fb{n}")), ("MAJOR", alloc::string::String::from("29")), ("MINOR", alloc::format!("{n}"))];
+    crate::devices::events::emit(action, &alloc::format!("/devices/virtual/graphics/fb{n}"), "graphics", &vars);
+}
+
+/// Zeroed picture memory for one dock screen (1920×1080); `None` without memory.
+fn picture() -> Option<crate::efi::Framebuffer> {
+    const VISIBLE: u32 = 1080;
+    let bytes = WIDTH * VISIBLE as usize * 4;
+    let base = crate::mem::alloc_pages(bytes.div_ceil(4096))?;
+    // SAFETY: the pages were just allocated for this picture and are `bytes` long.
+    unsafe { core::ptr::write_bytes(base as *mut u8, 0, bytes) };
+    Some(crate::efi::Framebuffer { base, width: WIDTH as u32, height: VISIBLE, stride: WIDTH as u32, bgr: true })
+}
+
+/// One look at each picture memory the screens of `plan` show; what changed is owed to them.
+fn look_all(guard: &mut Shown, plan: &[((u32, u8), u8)]) {
+    if guard.plan != plan {
+        // a screen came or went, or shows another picture now: everything is owed again
+        crate::heap::kernel(|| {
+            gone(&guard.plan, &plan);
+            guard.states.clear();
+            guard.plan = plan.to_vec();
+        });
+    }
+    for t in 0..plan.len() {
+        let src = plan[t].1;
+        if plan[..t].iter().any(|p| p.1 == src) {
+            continue;
+        }
+        let Some(fb) = crate::grafik::fb(src) else {
+            why(2);
+            continue;
+        };
+        crate::heap::kernel(|| {
+            if !guard.states.iter().any(|s| s.0 == src) {
+                guard.states.push((src, State::new()));
+            }
+            let Some(state) = guard.states.iter_mut().find(|s| s.0 == src).map(|s| &mut s.1) else { return };
+            let mut users = [false; TARGETS];
+            plan.iter().enumerate().filter(|(_, p)| p.1 == src).for_each(|(i, _)| users[i] = true);
+            state.users = users;
+            state.look(&fb);
+        });
+    }
+}
+
+/// From the kernel's regular poll: one look at each picture memory, one frame for every dock
+/// screen that is owed one.
 pub fn tick() {
     let now = crate::arch::uptime_ms();
     if now < NEXT.load(core::sync::atomic::Ordering::Relaxed) {
@@ -177,20 +280,18 @@ pub fn tick() {
     let Some(mut docks) = super::DOCKS.try_lock() else { return why(0) };
     let targets: Vec<(usize, u8)> = docks.iter().enumerate().filter(|(_, d)| !d.dead).flat_map(|(i, d)| (0..2u8).filter(move |c| d.lit[usize::from(*c)]).map(move |c| (i, c))).take(TARGETS).collect();
     if targets.is_empty() {
+        // the last dock screen left: its `/dev/fb<n>` goes
+        look_all(&mut STATE.lock(), &[]);
         return why(1);
     }
-    let Some(fb) = crate::grafik::fb(0) else { return why(2) };
     let Some(mut hcs) = super::super::HC.try_lock() else { return why(3) };
+    let keys: Vec<(u32, u8)> = targets.iter().map(|&(d, c)| (docks[d].slot, c)).collect();
+    let plan: Vec<((u32, u8), u8)> = crate::heap::kernel(|| keys.iter().enumerate().map(|(t, k)| (*k, source(*k, t))).collect());
     let mut guard = STATE.lock();
-    let state = guard.get_or_insert_with(|| crate::heap::kernel(State::new));
-    if state.targets != targets.len() {
-        // a screen came or went: everything is owed again
-        state.hashes.fill(0);
-        state.targets = targets.len();
-    }
-    crate::heap::kernel(|| state.look(&fb));
+    look_all(&mut guard, &plan);
     let header = ella::mode_header(WIDTH, HEIGHT);
     for (t, &(d, connector)) in targets.iter().enumerate() {
+        let Some(state) = guard.states.iter_mut().find(|x| x.0 == plan[t].1).map(|x| &mut x.1) else { continue };
         let Some(records) = crate::heap::kernel(|| state.owed(t, connector)) else { continue };
         let dock = &mut docks[d];
         let Some(hc) = hcs.iter_mut().find(|h| h.index == dock.hc) else { continue };
@@ -206,10 +307,11 @@ pub fn tick() {
             }
         }
     }
+    let Some(state) = guard.states.first_mut().map(|x| &mut x.1) else { return };
     state.looks += 1;
     state.spent += crate::arch::uptime_ms() - now;
     if state.looks == 400 {
-        crate::kprintln!("[dl3] mirror: {} ms per look on average, {} screen(s)", state.spent / 400, targets.len());
+        crate::kprintln!("[dl3] {} ms per look on average, {} screen(s), pictures {:?}", state.spent / 400, targets.len(), plan.iter().map(|p| p.1).collect::<Vec<_>>());
         state.looks = 0;
         state.spent = 0;
     }

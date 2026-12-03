@@ -595,8 +595,10 @@ pub fn open(path: &str) -> Option<Node> {
                 return Some(Node::Dev(n));
             }
         }
-        if d == "fb1" && crate::grafik::fb(1).is_some() {
-            return Some(Node::Dev("fb1"));
+        if let Some((i, n)) = ["fb1", "fb2", "fb3"].iter().enumerate().find(|(_, n)| **n == d) {
+            if crate::grafik::fb(i as u8 + 1).is_some() {
+                return Some(Node::Dev(n));
+            }
         }
         // input nodes: the fixed ones with a screen, USB keyboards while attached
         if d.strip_prefix("input/").and_then(crate::input::parse).is_some_and(|n| n >= crate::input::FIRST && crate::input::exists(n)) {
@@ -611,8 +613,10 @@ pub fn open(path: &str) -> Option<Node> {
         if crate::console::framebuffer().is_some() {
             v.push(DirEnt { name: "fb0".into(), dir: false, size: 0 });
         }
-        if crate::grafik::fb(1).is_some() {
-            v.push(DirEnt { name: "fb1".into(), dir: false, size: 0 });
+        for i in 1..4u8 {
+            if crate::grafik::fb(i).is_some() {
+                v.push(DirEnt { name: alloc::format!("fb{i}"), dir: false, size: 0 });
+            }
         }
         if !crate::input::all().is_empty() {
             v.push(DirEnt { name: "input".into(), dir: true, size: 0 });

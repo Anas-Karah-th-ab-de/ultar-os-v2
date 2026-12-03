@@ -1395,7 +1395,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 Ok(k) => k,
                 Err(e) => return e,
             },
-            "fb0" | "fb1" => match { let i = (d == "fb1") as u8; if acc == 0 { crate::eingabe::FbFd::lesend(i) } else { crate::eingabe::FbFd::neu(i) } } {
+            "fb0" | "fb1" | "fb2" | "fb3" => match { let i = d.as_bytes()[2] - b'0'; if acc == 0 { crate::eingabe::FbFd::lesend(i) } else { crate::eingabe::FbFd::neu(i) } } {
                 Some(f) => FdKind::Fb(Arc::new(f)),
                 None => return -19,
             },

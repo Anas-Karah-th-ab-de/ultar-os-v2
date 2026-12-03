@@ -121,6 +121,17 @@ fn umschalten(w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String> {
 /// The second screen (`/dev/fb1`), set by the display driver that lit it.
 static ZWEITER: Mutex<Option<Framebuffer>> = Mutex::new(None);
 
+/// Further screens with picture memory of their own (`/dev/fb2`, `/dev/fb3`: the screens of a
+/// USB dock), set by the driver that feeds them.
+static WEITERE: Mutex<[Option<Framebuffer>; 2]> = Mutex::new([None; 2]);
+
+/// A driver offers (or takes back) screen `idx` (2 or 3).
+pub fn weiterer_setzen(idx: u8, fb: Option<Framebuffer>) {
+    if let Some(slot) = WEITERE.lock().get_mut(usize::from(idx).wrapping_sub(2)) {
+        *slot = fb;
+    }
+}
+
 /// A display driver lit (or turned off) a second screen.
 pub fn zweiter_setzen(fb: Option<Framebuffer>) {
     *ZWEITER.lock() = fb;
@@ -131,7 +142,7 @@ pub fn fb(idx: u8) -> Option<Framebuffer> {
     match idx {
         0 => crate::console::framebuffer(),
         1 => *ZWEITER.lock(),
-        _ => None,
+        _ => WEITERE.lock().get(usize::from(idx) - 2).copied().flatten(),
     }
 }
 
@@ -139,6 +150,7 @@ pub fn fb(idx: u8) -> Option<Framebuffer> {
 pub fn rate(idx: u8) -> u32 {
     match idx {
         0 => ANZEIGEN.lock().last().map_or(0, |a| a.rate()),
+        2.. => 60_000,
         _ => crate::drivers::intel_display::second::sink()
             .and_then(|s| s.modes.first().map(|t| t.refresh_mhz()))
             .unwrap_or(0),
@@ -148,7 +160,7 @@ pub fn rate(idx: u8) -> u32 {
 /// `FBIOBLANK` on screen `idx`: `level` 0 switches it on, any other level off (monitor without
 /// signal, standby). Only the Intel display driver can; the firmware picture stays on.
 pub fn fb_blank(idx: u8, level: u64) -> Option<Vec<u8>> {
-    if aktiv() != Some("intel-display") {
+    if idx >= 2 || aktiv() != Some("intel-display") {
         return if level == 0 { Some(Vec::new()) } else { None };
     }
     match crate::drivers::intel_display::sleep::set(idx, level != 0) {
@@ -175,6 +187,7 @@ pub fn fb_put(idx: u8, arg: u64) -> Option<Vec<u8>> {
     }
     let r = match idx {
         0 => umschalten(w, h, mhz),
+        2.. => Err(alloc::string::String::from("this screen has one mode")),
         _ => crate::drivers::intel_display::guard::around_switch(|| {
             crate::drivers::intel_display::second::switch(w, h, mhz)
         })
