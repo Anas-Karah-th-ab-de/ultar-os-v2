@@ -5,6 +5,7 @@
 //! sides send frames in any order. Descriptors (`SCM_RIGHTS`) are accepted
 //! only together with [`Request::CreateShmBuffer`].
 
+mod cursor;
 mod event;
 mod event_codec;
 mod ime;
@@ -20,6 +21,7 @@ mod types;
 mod visual;
 mod windows;
 
+pub use cursor::CursorShape;
 pub use event::{Configure, ErrorCode, Event, OutputInfo};
 pub use ime::ImeKey;
 pub use input_config::{

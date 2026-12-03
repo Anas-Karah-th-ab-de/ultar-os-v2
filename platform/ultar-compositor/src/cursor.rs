@@ -2,16 +2,17 @@
 //! indicator (a dot at the top end corner of every output while the
 //! screen is captured; apps cannot draw over it or hide it).
 
+use crate::cursor_shapes;
 use crate::geom::Rect;
 use crate::output::Output;
 use crate::pixels::{self, Image};
-use ultar_surface::proto::PointerSize;
+use ultar_surface::proto::{CursorShape, PointerSize};
 use ultar_ui::tokens::{self, Space};
 
 /// Edge of the pointer image in logical points (token `size.icon`).
 pub const CURSOR: i32 = tokens::size::ICON as i32;
 
-/// The logical area a pointer image of `size` covers at a position.
+/// The logical area the arrow of `size` covers at a position.
 pub fn cursor_rect(x: f64, y: f64, size: PointerSize) -> Rect {
     let edge = (f64::from(CURSOR) * size.factor()).ceil() as i32;
     Rect::new(
@@ -22,8 +23,35 @@ pub fn cursor_rect(x: f64, y: f64, size: PointerSize) -> Rect {
     )
 }
 
+/// The logical area the pointer image of a shape covers at a position: the image is
+/// drawn with its hot spot on the position (one point more around than the arrow has,
+/// for the rounding of the hot spot to device pixels).
+pub fn cursor_rect_of(shape: CursorShape, x: f64, y: f64, size: PointerSize) -> Rect {
+    let arrow = cursor_rect(x, y, size);
+    let (hx, hy) = cursor_shapes::hot_spot(shape);
+    if (hx, hy) == (0.0, 0.0) {
+        return arrow;
+    }
+    let edge = f64::from(CURSOR) * size.factor();
+    let back = |hot: f32| (f64::from(hot) * edge / 24.0).ceil() as i32 + 1;
+    Rect::new(
+        arrow.x - back(hx),
+        arrow.y - back(hy),
+        arrow.w + 2,
+        arrow.h + 2,
+    )
+}
+
+/// The hot spot of a shape in the pixels of its image of `edge` pixels: the image is
+/// drawn that far up and left of the pointer position.
+pub fn hot_spot_px(shape: CursorShape, edge: u32) -> (i32, i32) {
+    let (hx, hy) = cursor_shapes::hot_spot(shape);
+    let px = |hot: f32| (hot * edge as f32 / 24.0).round() as i32;
+    (px(hx), px(hy))
+}
+
 /// Arrow outline in units of 1/24 of the cursor edge (the classic pointer).
-const ARROW: [(f32, f32); 7] = [
+pub(crate) const ARROW: [(f32, f32); 7] = [
     (1.0, 1.0),
     (1.0, 18.0),
     (5.0, 14.0),
@@ -47,9 +75,17 @@ fn inside(poly: &[(f32, f32)], x: f32, y: f32) -> bool {
     odd
 }
 
-/// Draws the pointer at a scale: fill in the theme's text colour, outline
+/// Draws the arrow at a scale: fill in the theme's text colour, outline
 /// in its ground colour.
 pub fn cursor_image(scale: f64, fill: u32, outline: u32) -> Option<Image> {
+    cursor_image_of(CursorShape::Default, scale, fill, outline)
+}
+
+/// Draws the pointer image of a shape at a scale, like the arrow: fill in the theme's
+/// text colour, outline in its ground colour.
+pub fn cursor_image_of(shape: CursorShape, scale: f64, fill: u32, outline: u32) -> Option<Image> {
+    let polys = cursor_shapes::outlines(shape);
+    let hit = |x: f32, y: f32| polys.iter().any(|p| inside(p, x, y));
     let edge = ((f64::from(CURSOR) * scale).ceil() as u32).max(1);
     let mut img = Image::new(edge, edge, 0)?;
     let unit = edge as f32 / 24.0;
@@ -62,14 +98,14 @@ pub fn cursor_image(scale: f64, fill: u32, outline: u32) -> Option<Image> {
                 let py = (y as f32 + (s / 2) as f32 * 0.5 + 0.25) / unit;
                 let near = [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)]
                     .iter()
-                    .any(|(dx, dy)| inside(&ARROW, px + dx, py + dy));
+                    .any(|(dx, dy)| hit(px + dx, py + dy));
                 core += u32::from(
-                    inside(&ARROW, px, py)
+                    hit(px, py)
                         && [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)]
                             .iter()
-                            .all(|(dx, dy)| inside(&ARROW, px + dx * 0.9, py + dy * 0.9)),
+                            .all(|(dx, dy)| hit(px + dx * 0.9, py + dy * 0.9)),
                 );
-                any += u32::from(inside(&ARROW, px, py) || near);
+                any += u32::from(hit(px, py) || near);
             }
             let px = if core > 0 {
                 pixels::over(scaled(outline, any * 64), scaled(fill, core * 64))
