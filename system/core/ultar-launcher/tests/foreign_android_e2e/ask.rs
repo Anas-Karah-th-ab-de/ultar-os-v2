@@ -109,8 +109,8 @@ fn state(env: &Env, word: &str) -> AndroidState {
         .state
 }
 
-/// The person allows: asked once, for notifications only – the camera cannot be reached by
-/// Android apps on this version (no question, refused), text messages never.
+/// The person allows: asked once each for notifications, camera, phone and microphone; text
+/// messages never.
 fn allowed(env: &Env) {
     *DECISION.lock().unwrap() = Decision::AllowAlways;
     let wrote = run(env);
@@ -119,7 +119,7 @@ fn allowed(env: &Env) {
         [&lines[..4], &lines[5..]].concat(),
         [
             "before false",
-            "result 7 0 -1 -1 0 0",
+            "result 7 0 0 -1 0 0",
             "after true",
             "enabled true",
             "end ok"
@@ -133,12 +133,13 @@ fn allowed(env: &Env) {
         *ASKED.lock().unwrap(),
         vec![
             (ID.to_owned(), Permission::Notifications),
+            (ID.to_owned(), Permission::Camera),
             (ID.to_owned(), Permission::Phone),
             (ID.to_owned(), Permission::Microphone)
         ]
     );
     assert_eq!(state(env, "notifications"), AndroidState::Granted);
-    assert_eq!(state(env, "camera"), AndroidState::NotAsked);
+    assert_eq!(state(env, "camera"), AndroidState::Granted);
     assert_eq!(state(env, "phone"), AndroidState::Granted);
     assert_eq!(state(env, "microphone"), AndroidState::Granted);
     assert!(common::wait_until_ok(|| !POSTED.lock().unwrap().is_empty()));
@@ -164,10 +165,10 @@ fn taken_back(env: &Env) {
     assert_eq!(taken.outcome, Outcome::Done);
     POSTED.lock().unwrap().clear();
     let wrote = run(env);
-    assert!(wrote.starts_with("before false\nresult 7 -1 -1 -1 0 0\nafter false\nenabled false\n"));
+    assert!(wrote.starts_with("before false\nresult 7 -1 0 -1 0 0\nafter false\nenabled false\n"));
     assert_eq!(
         ASKED.lock().unwrap().len(),
-        3,
+        4,
         "a refusal is not asked again"
     );
     assert!(
