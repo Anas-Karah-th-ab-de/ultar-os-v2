@@ -9,6 +9,11 @@
 //! the drive can be pulled out. A pulled drive is detached at once. Needs the kernel
 //! right `mount`; without it nothing is mounted and nothing is shown.
 //!
+//! The partitions of other systems on the disks built into the computer (another Linux:
+//! ext4; Windows: NTFS where the kernel reads it, FAT, exFAT) are mounted the same way,
+//! always **read-only** and without asking, and listed as `internal`; "eject" takes such a
+//! partition out of the list until the service starts again.
+//!
 //! It follows the Storage page settings (`settings.get` at start, `settings.changed` at
 //! runtime): `storage.low_space_percent` warns once when the data partition runs low and
 //! `storage.automount` off offers a drive with a "Mount" button instead of mounting it.

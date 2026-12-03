@@ -66,6 +66,7 @@ mod tests {
             id: id.into(),
             name: "STICK".into(),
             uri: format!("file:///media/{id}"),
+            internal: false,
         }
     }
 

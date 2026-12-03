@@ -16,6 +16,10 @@ pub struct Mounted {
     pub name: String,
     /// Where the files are (`file:///…`).
     pub uri: String,
+    /// A partition of a disk built into the computer (another system's): read-only, and
+    /// "eject" only takes it out of the list until the service starts again.
+    #[serde(default)]
+    pub internal: bool,
 }
 
 /// `volumes.state` – the drives mounted for the person in front (retained).
@@ -125,6 +129,7 @@ mod tests {
                 id: "sdb1".into(),
                 name: "STICK".into(),
                 uri: "file:///run/ultar/media/amal/STICK".into(),
+                internal: false,
             }],
         };
         assert_eq!(decode::<VolumesState>(&encode(&s).unwrap()).unwrap(), s);

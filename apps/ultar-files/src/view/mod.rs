@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use ultar_ui::icon::IconId;
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::NodeId;
+use ultar_ui::widgets::Label;
 
 /// Width of the sidebar (boards: 208 = 4 × 48 + 16).
 pub const SIDEBAR: f32 = 4.0 * Space::S48.points() + Space::S16.points();
@@ -89,6 +90,26 @@ pub fn place_icon(area: &AreaId) -> IconId {
     }
 }
 
+/// The icon of a drive: a stick or card that can be pulled, or a disk built into the computer.
+pub fn drive_icon(drive: &crate::model::Drive) -> IconId {
+    if drive.internal {
+        IconId::Disk
+    } else {
+        IconId::Usb
+    }
+}
+
+/// The name of a drive in the lists; a built-in disk of another system says that it is only
+/// read.
+pub fn drive_label(drive: &crate::model::Drive) -> Label {
+    let key = if drive.internal {
+        "files.place.disk"
+    } else {
+        "files.place.drive"
+    };
+    Label::key_with(key, &[("name", &drive.name)])
+}
+
 /// The icon of an item (by kind and name).
 pub fn item_icon(item: &Item) -> IconId {
     match file_kind(&item.entry) {
@@ -100,5 +121,32 @@ pub fn item_icon(item: &Item) -> IconId {
         FileKind::Video => IconId::Video,
         FileKind::Archive => IconId::Package,
         FileKind::Web => IconId::Browser,
+    }
+}
+
+#[cfg(test)]
+mod drive_tests {
+    use super::*;
+    use crate::model::Drive;
+
+    #[test]
+    fn a_built_in_disk_is_told_apart_from_a_stick() {
+        let drive = |internal| Drive {
+            id: "sda3".into(),
+            name: "home".into(),
+            uri: "file:///run/ultar/media/amal/home".into(),
+            area: AreaId::Drive("home".into()),
+            internal,
+        };
+        assert_eq!(drive_icon(&drive(true)), IconId::Disk);
+        assert_eq!(drive_icon(&drive(false)), IconId::Usb);
+        assert_eq!(
+            drive_label(&drive(true)).key_name(),
+            Some("files.place.disk")
+        );
+        assert_eq!(
+            drive_label(&drive(false)).key_name(),
+            Some("files.place.drive")
+        );
     }
 }

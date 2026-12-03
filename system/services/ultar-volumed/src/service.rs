@@ -121,6 +121,7 @@ impl VolumeService {
                         m.volume.label.clone()
                     },
                     uri: format!("file://{}", m.target.display()),
+                    internal: m.volume.fixed,
                 })
                 .collect(),
         }
@@ -223,7 +224,8 @@ impl VolumeService {
             {
                 continue;
             }
-            if self.settings.automount {
+            // a built-in disk is not "put in": it is mounted (read-only) without asking
+            if self.settings.automount || volume.fixed {
                 self.mount_one(volume, bus);
             } else {
                 self.offer(volume, bus);
@@ -232,7 +234,10 @@ impl VolumeService {
     }
 
     pub(crate) fn scan(&mut self, bus: &Bus<'_, Self>) {
-        let present = self.drives.volumes();
+        // the drives that can be pulled, and the partitions of other systems on the built-in
+        // disks (read-only)
+        let mut present = self.drives.volumes();
+        present.extend(self.drives.fixed_volumes());
         // Pulled out: detach what is left of them, withdraw their offers.
         let gone: Vec<String> = self
             .mounts

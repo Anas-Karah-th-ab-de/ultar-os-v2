@@ -220,6 +220,7 @@ mod tests {
             id: i.to_string(),
             name: "USB".into(),
             uri: format!("file:///media/{i}"),
+            internal: false,
         };
         s.set_drives((0..9).map(drive).collect());
         assert_eq!(s.drives.as_ref().map(Vec::len), Some(MAX_DRIVES));

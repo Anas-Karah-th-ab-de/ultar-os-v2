@@ -545,6 +545,7 @@ pub(crate) fn drive_of(m: &Mounted) -> Option<Drive> {
         name: m.name.clone(),
         uri: m.uri.trim_end_matches('/').to_owned(),
         area: AreaId::Drive(last.to_owned()),
+        internal: m.internal,
     })
 }
 

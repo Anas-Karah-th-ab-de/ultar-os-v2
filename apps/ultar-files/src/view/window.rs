@@ -71,8 +71,7 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
         b.mark(id, Target::Place(i));
     }
     for (i, d) in s.drives.iter().enumerate() {
-        let mut item = ListItem::new(Label::key_with("files.place.drive", &[("name", &d.name)]))
-            .icon(IconId::Usb);
+        let mut item = ListItem::new(super::drive_label(d)).icon(super::drive_icon(d));
         if s.folder.area == d.area {
             item = item.selected();
         }

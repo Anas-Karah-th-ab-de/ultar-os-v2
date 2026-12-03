@@ -46,6 +46,8 @@ pub struct Mounted {
     pub name: String,
     /// `file://` URI of its folder.
     pub uri: String,
+    /// A partition of a disk built into the computer (another system's), read-only.
+    pub internal: bool,
 }
 
 /// The app launcher (`launcher.resolve` and `launcher.start` version 2).

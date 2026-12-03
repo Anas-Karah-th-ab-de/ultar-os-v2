@@ -66,6 +66,7 @@ fn with_files_in(lang: Lang, theme: ThemeKind) -> Harness {
         id: "sdb1".into(),
         name: "USB".into(),
         uri: "file:///run/ultar/media/u/USB".into(),
+        internal: false,
     }]);
     h.shell.d.places.files = vec![
         DeskFile {

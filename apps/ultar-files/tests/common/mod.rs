@@ -149,6 +149,7 @@ pub fn usb() -> ultar_files::service::Mounted {
         id: "sdb1".into(),
         name: "USB".into(),
         uri: "file:///run/ultar/media/u/USB".into(),
+        internal: false,
     }
 }
 

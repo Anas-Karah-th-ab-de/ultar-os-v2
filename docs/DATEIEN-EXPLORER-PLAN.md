@@ -76,7 +76,7 @@ an fremde Apps mit Bestätigung des Verwalters; einzelne Datei über die Systema
 | zip / tar öffnen | **auf `main` 03.12.**: zip, tar, tar.gz entpacken (Öffnen = neuer Ordner daneben), zip packen | hineinsehen ohne Entpacken, weitere Formate (OFFEN 9.8) |
 | Formatieren zu 100 %, ohne Wiederherstellung | es gibt kein Formatieren | App „Datenträger“ + endgültiges Löschen (OFFEN 9.9) |
 | Laufwerke verwalten | nur Einhängen/Auswerfen von Wechseldatenträgern (`volumed`) | App „Datenträger“ (OFFEN 9.9) |
-| Linux- und Windows-Platten lesen | Linux: ext4 + LVM nur lesend im Kern, in „Dateien“ nicht sichtbar · Windows: kein NTFS, kein exFAT | `volumed` meldet interne Platten; NTFS/exFAT nur lesend (OFFEN 9.10) |
+| Linux- und Windows-Platten lesen | **Teil auf `main` 03.12.**: `volumed` hängt Partitionen fremder Systeme auf eingebauten Platten (ext4, FAT, exFAT; NTFS wo der Kern es liest) **nur lesend** ein und meldet sie als `internal`; „Dateien“ zeigt sie als „Platte … (nur lesen)“. Unter dem Ultar-Kern: kein NTFS/exFAT im Kern; seine eigenen Nur-Lese-Einhängungen unter `/media` (ext4, LVM) erreichen die Zellen noch nicht | Kern: NTFS (`ntfs`-Crate) und exFAT nur lesend; `/media` des Kerns in die Zellen binden; am Gerät belegen (OFFEN 9.10) |
 
 ## 6. Entscheidungen (03.12.2026)
 

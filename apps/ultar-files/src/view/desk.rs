@@ -40,8 +40,8 @@ pub fn build(ui: &mut Ui, s: &State, fs: &crate::fs::Fs) -> Result<Built, UiErro
         ui.set_context_menu(id, Some(menu(false, false)))?;
     }
     for (i, d) in s.drives.iter().enumerate() {
-        let label = Label::key_with("files.place.drive", &[("name", &d.name)]);
-        let id = ui.add(list, ListItem::new(label).icon(IconId::Usb).tile())?;
+        let item = ListItem::new(super::drive_label(d)).icon(super::drive_icon(d));
+        let id = ui.add(list, item.tile())?;
         b.mark(id, Target::Drive(i));
         ui.set_context_menu(id, Some(menu(false, true)))?;
     }

@@ -11,6 +11,7 @@ files.place.videos = Videos
 files.place.desktop = Schreibtisch
 files.place.trash = Papierkorb
 files.place.drive = Speicher {name}
+files.place.disk = Platte {name} (nur lesen)
 files.eject = Speicher {name} auswerfen
 files.back = Zurück
 files.forward = Vor

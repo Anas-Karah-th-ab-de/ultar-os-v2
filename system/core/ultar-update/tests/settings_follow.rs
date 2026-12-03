@@ -368,6 +368,7 @@ fn offers_an_update_from_a_plugged_in_drive() {
             id: "sdb1".into(),
             name: "STICK".into(),
             uri: format!("file://{}", stick.display()),
+            internal: false,
         }],
     };
     volumed.publish(&mounted).unwrap();
@@ -392,6 +393,7 @@ fn offers_an_update_from_a_plugged_in_drive() {
             id: "sdc1".into(),
             name: "OTHER".into(),
             uri: format!("file://{}", stick.display()),
+            internal: false,
         }],
     };
     volumed.publish(&other).unwrap();

@@ -11,6 +11,7 @@ files.place.videos = الفيديو
 files.place.desktop = سطح المكتب
 files.place.trash = سلة المحذوفات
 files.place.drive = ذاكرة {name}
+files.place.disk = قرص {name} (للقراءة فقط)
 files.eject = إخراج ذاكرة {name}
 files.back = رجوع
 files.forward = إلى الأمام

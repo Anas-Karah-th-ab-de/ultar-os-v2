@@ -188,6 +188,7 @@ mod tests {
             name: "STICK".into(),
             uri: "file:///run/ultar/media/u/STICK".into(),
             area: AreaId::Drive("STICK".into()),
+            internal: false,
         };
         let ds = [drive.clone()];
         assert_eq!(parse(&drive.uri, &ds), Some(Loc::root(drive.area.clone())));

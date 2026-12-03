@@ -11,6 +11,7 @@ files.place.videos = Videos
 files.place.desktop = Desktop
 files.place.trash = Trash
 files.place.drive = {name} drive
+files.place.disk = Disk {name} (read-only)
 files.eject = Eject {name} drive
 files.back = Back
 files.forward = Forward

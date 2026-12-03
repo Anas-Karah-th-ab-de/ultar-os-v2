@@ -205,6 +205,7 @@ impl VolumesPort for BusVolumes {
                     id: m.id,
                     name: m.name,
                     uri: m.uri,
+                    internal: m.internal,
                 })
                 .collect()
         })
@@ -235,6 +236,7 @@ mod tests {
                 id: "sdb1".into(),
                 name: "USB".into(),
                 uri: "file:///m/USB".into(),
+                internal: false,
             }],
         };
         assert_eq!(decode::<VolumesState>(&encode(&v).unwrap()).unwrap(), v);

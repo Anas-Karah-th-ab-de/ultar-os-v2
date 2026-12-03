@@ -20,6 +20,8 @@ pub struct Drive {
     pub uri: String,
     /// Its area.
     pub area: AreaId,
+    /// A read-only partition of a disk built into the computer (another system's).
+    pub internal: bool,
 }
 
 /// One shown item.

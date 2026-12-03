@@ -170,6 +170,7 @@ mod tests {
             name: "USB".into(),
             uri: "file:///run/ultar/media/u/USB".into(),
             area: AreaId::Drive("USB".into()),
+            internal: false,
         };
         let on = Loc::root(usb.area.clone()).child("m").unwrap();
         assert_eq!(
