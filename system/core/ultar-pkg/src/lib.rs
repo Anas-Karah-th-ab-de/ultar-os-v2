@@ -26,7 +26,7 @@ use std::path::Path;
 mod payload;
 mod stream;
 pub use payload::{unpack_app_payload, PayloadError, PayloadLimits};
-pub use stream::{open_stream, StreamLimits, StreamedPackage};
+pub use stream::{open_stream, open_stream_watched, StreamLimits, StreamedPackage, Watch};
 
 pub const MAGIC: &str = "ultar-pkg-v1";
 pub const M_MANIFEST: &str = "ultar-manifest.toml";

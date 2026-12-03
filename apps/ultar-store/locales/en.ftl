@@ -138,7 +138,9 @@ store.free.heading = What can be freed
 store.free.item.trash = Trash
 store.free.item.temp = Temporary files
 store.free.item.old-updates = Old updates
-store.free.note = — = sizes are computed at run time; the specification defines no value.
+store.free.item.staging = Leftovers of unfinished installations
+store.free.note = Only leftovers of installations are removed. Your files and the data of your apps stay. — = size not measured.
+store.free.none = There is nothing the system can free by itself. Free space in Settings → Storage, then try again.
 store.free.cancel = Cancel
 store.free.go = Free the space and continue
 store.freed.toast = Freed {size}

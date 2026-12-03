@@ -44,29 +44,38 @@ Package sets and system updates are uploaded, approved and signed through the po
    reads no folder of another app and has no right to. Tests:
    `tests/progress.rs` (precedence, wording), `src/service.rs` (the number is
    passed on). Untested on a device.
-2. **No free-space contract.** main's launcher has no `free_items` / `free`
-   and no "not enough space" error code, and the Store may not ask for the
-   free bytes (`volumes.*` is not in its policy rule; no file-system query
-   in its layer). The Store shows the board's placeholder list (three items,
-   sizes `—`); "Free" answers `store.error.no-launcher` and frees nothing.
-   The `NoSpace` surface is only reachable from the scripted backend until
-   the launcher grows such a code (it must not reuse 12 = `ERROR_NO_OPEN`).
-   **Built 2026-12-03 without new rights:** when the disk runs full while a
-   package is downloaded, the app page says so (`store.error.disk-full`,
-   nothing installed, the partial file removed) and offers
-   `store.storage.open`, which opens Settings › Storage through
-   `launcher.start` (`settings://storage`); the same button follows a runtime
-   component that failed for lack of space. The Store frees nothing itself and
-   cannot check the space *before* a download.
-3. **Install progress.** Since 2026-12-03 the **download** of a package from
-   the store server reports its percent (bytes written / the signed
-   catalogue's `size_download`; once per percent) on the app page's button and
-   on the status pill of the app's tile and rows. Without `size_download` no
-   number is shown (never a guess). Cancel stops the download at the next
-   block, removes the `.part` file and installs nothing. `launcher.install`
-   itself is still one call: for the launcher's part (and for a package that
-   is already on the device or on a stick) the ring is indeterminate until a
-   `launcher.progress` topic exists.
+2. **Not enough space (2026-12-03; contract and launcher: [ultar-launcher.md](ultar-launcher.md),
+   "Room on the device").** `launcher.install` answers error 15 (`ERROR_NO_SPACE`) when the device
+   has no room for the app (asked before unpacking, and when it runs full on the way); the Store
+   opens the `NoSpace` surface (board panel 5) for it. The surface asks `launcher.free_items` and
+   shows **what the launcher itself can free**, one line per kind with the sum of its items:
+   leftovers of unfinished installations (`store.free.item.staging`) and old versions an update
+   left (`store.free.item.old-updates`) – never data. "Required" is the catalogue's
+   `size_installed` plus the launcher's reserve (the dash without a catalogue figure), "Available"
+   the launcher's number. "Free the space and continue" asks the launcher again, has exactly its
+   items of the chosen kinds freed (`launcher.free`) and tries the installation again. When the
+   launcher lists nothing – the usual case: it keeps no caches and no package files – the surface
+   says so (`store.free.none`) and offers `store.storage.open` (Settings › Storage) instead of a
+   button that frees nothing. Code: `src/space.rs`, `src/backend.rs` (`run_free_space`),
+   `src/view/states.rs`; tests `tests/no_space.rs`, `tests/space_bus.rs` (real bus, shipped
+   policy, launcher double). **Still open:** the board's three placeholder lines (trash, temporary
+   files, old updates) are the model's state until the launcher's answer replaces them (a moment);
+   nobody frees the trash or temporary files from here. The Store's own downloaded package files
+   (`<data>/catalog-cache/*.uap`) stay after an installation and are not offered. When the disk
+   runs full while a package is **downloaded**, the app page says so (`store.error.disk-full`) and
+   offers `store.storage.open`, as before. The Store still cannot ask for the free bytes before a
+   download. Untested on a device.
+3. **Install progress.** The **download** of a package from the store server reports its percent
+   (bytes written / the signed catalogue's `size_download`; once per percent) on the app page's
+   button and on the status pill of the app's tile and rows. Without `size_download` no number is
+   shown (never a guess). Cancel stops the download at the next block, removes the `.part` file
+   and installs nothing. The download's number is taken back when it ends; then the **launcher's
+   part** shows its own percent from the topic `launcher.progress` (check of the signature 0–50,
+   unpacking 50–100; `src/space.rs::install_followed`, steps of other packages are ignored) – also
+   for a package that is already on the device or on a stick. So the number runs twice, once per
+   part; there is no label that names the part. `launcher.install` is still one call with the
+   Store's 30-second limit: a package whose check and unpacking take longer is reported as
+   "unreachable" although the launcher finishes it (not changed here).
 4. **Phone chrome is the shell's.** `mobile.status` and `mobile.home` on the
    CompactStore/CompactStoreApp boards belong to the phone shell (like
    `win.*` belongs to the compositor) and stay `missing` in
@@ -121,6 +130,7 @@ Package sets and system updates are uploaded, approved and signed through the po
 | Search: name/description/file type, Arabic tolerant (`ultar_i18n::normalize_for_search`), ranked; `.xlsx` finds the office component | `src/search.rs` |
 | Pure model: areas, app page, back-stack, operations (install/update/remove with progress), no-space flow, offline/error/loading surfaces | `src/state.rs`, `src/action.rs`, `src/update.rs` |
 | System backend (bus `launcher.*`, files) + scripted backend for tests | `src/backend.rs`, `src/scripted.rs` |
+| Not enough space: the launcher's list as lines per kind, freeing, the launcher's percent of an installation | `src/space.rs` (feature `bus`), `src/view/states.rs` |
 | **Runtime components** („Linux programs“, „Windows programs“, „Android apps“ as add-ons): catalogue `[[component]]` entries shown only when offered for this device; both files fetched into the person's Downloads area (resume, cancel), size and SHA-256 checked against the signed catalogue and the signed small file, then handed to the service `foreign` (`foreign.runtime_update`), which asks the administrator itself; state from `foreign.runtime_state`. Details, tests and what is untested: [ultar-foreign.md](ultar-foreign.md), „The components in the Ultar Store“ | `src/component.rs`, `src/component/{fetch,install,port}.rs`, `src/view/component.rs`; tests `tests/components.rs`, `component_install.rs`, `component_resume.rs`, `component_bus.rs` (feature `bus`) |
 | Screens: desktop (Store board), phone (CompactStore/CompactStoreApp), all five SurfaceStates panels, every area page | `src/view/*` |
 | Texts: `locales/{ar,en,de}.ftl` (Arabic first; the boards' strings verbatim), brand texts come from `ultar-brand` via `ultar-i18n` | `src/i18n.rs` |
@@ -157,8 +167,9 @@ Behaviour notes:
   Nothing extra is asked when the rights are only those shown on the page.
 - **`store.remove`** asks first (keep data / delete data / cancel); Escape and
   Enter take the safe way out.
-- **`store.free.go`** frees the selected items and continues the blocked
-  install; **`store.free.cancel`** cancels and frees nothing.
+- **`store.free.go`** frees the selected kinds through the launcher and tries the blocked
+  install again; **`store.free.cancel`** cancels and frees nothing. With nothing to free the
+  surface shows `store.storage.open` instead of `store.free.go`.
 - **`store.log`** writes `store-error-report.txt` into `ULTAR_STORE_DATA` and
   reports the path; a failure is shown, not swallowed.
 - **`store.retry`** reloads the catalogue (offline and error surfaces).

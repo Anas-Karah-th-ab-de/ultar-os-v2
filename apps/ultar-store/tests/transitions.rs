@@ -132,7 +132,8 @@ fn no_space_shows_the_free_list_and_go_continues() {
     assert_eq!(
         cmds,
         vec![Command::FreeItems {
-            for_app: Some("media".into())
+            for_app: Some("media".into()),
+            needs: None,
         }]
     );
     assert_eq!(s.free.required, Some(900));

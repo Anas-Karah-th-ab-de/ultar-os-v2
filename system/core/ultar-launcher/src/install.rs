@@ -31,15 +31,20 @@ use ultar_pkg::{PayloadLimits, SignedManifest, StreamLimits, StreamedPackage};
 pub const MAX_PACKAGE: u64 = 1 << 30;
 
 /// Verifies `package` against the system keys, then the store keys: one pass over the
-/// file, which hashes the payload piece by piece. Nothing is unpacked here.
-fn verify(config: &Config, package: &Path) -> Result<(StreamedPackage, ProfileName), PackageError> {
+/// file, which hashes the payload piece by piece (`watch` hears how far). Nothing is
+/// unpacked here.
+fn verify(
+    config: &Config,
+    package: &Path,
+    watch: ultar_pkg::Watch<'_>,
+) -> Result<(StreamedPackage, ProfileName), PackageError> {
     let meta = std::fs::symlink_metadata(package).map_err(|_| PackageError::Read)?;
     if !meta.file_type().is_file() || meta.len() > MAX_PACKAGE {
         return Err(PackageError::Read);
     }
     let paths = &config.paths;
     let keys = [paths.system_keys.as_path(), paths.store_keys.as_path()];
-    ultar_pkg::open_stream(package, &keys, StreamLimits::up_to(MAX_PACKAGE))
+    ultar_pkg::open_stream_watched(package, &keys, StreamLimits::up_to(MAX_PACKAGE), watch)
         .map(|(index, signed)| match index {
             0 => (signed, ProfileName::System),
             _ => (signed, ProfileName::Standard),
@@ -96,42 +101,66 @@ pub fn may_replace(previous: &Entry, fingerprint: &str, version: &str) -> Result
     }
 }
 
+/// The manifest of a verified package, if its id fits its signer and its profile admits it.
+fn admitted(signed: &SignedManifest, profile_name: ProfileName) -> Result<Manifest, PackageError> {
+    let manifest = Manifest::parse(&signed.bytes).map_err(PackageError::Manifest)?;
+    let publisher = manifest.publisher.as_deref();
+    if !id_fits_signer(&manifest.id, publisher, &signed.key_name, profile_name) {
+        return Err(PackageError::Publisher);
+    }
+    profile_name
+        .profile()
+        .admit(&manifest)
+        .map_err(PackageError::Profile)?;
+    Ok(manifest)
+}
+
+/// The second pass: the payload of `streamed` unpacked from the file for `id` – after the
+/// device was asked for room – and only kept if these were the bytes the signature covers.
+/// `None`: the launcher keeps no programs.
+fn unpack(
+    config: &Config,
+    id: &AppId,
+    streamed: &mut StreamedPackage,
+    report: &mut crate::progress::Report,
+) -> Result<Option<Staged>, PackageError> {
+    let Some(root) = &config.paths.apps.programs_root else {
+        return Ok(None);
+    };
+    let unpacked = streamed
+        .unpacked_hint()
+        .unwrap_or_else(|| streamed.payload_len());
+    crate::space::room(root, unpacked, config.install_reserve)?;
+    programs::stage_with(root, id, |dest| {
+        streamed.unpack_payload_watched(dest, PayloadLimits::APP, &mut |done, of| {
+            report.unpacked(done, of)
+        })
+    })
+    .map(Some)
+}
+
 impl Launcher {
     /// Verifies the package at `package`, unpacks its payload as the app's program
-    /// directory ([`crate::programs`]) and registers it.
+    /// directory ([`crate::programs`]) and registers it. A device without room for it
+    /// answers `PackageError::NoSpace` and keeps nothing ([`crate::space`]); how far it got
+    /// goes out on `launcher.progress` ([`crate::progress`]).
     pub fn install(&self, package: &str) -> Result<InstallReply, LaunchError> {
         if !normalised_absolute(package) {
             return Err(LaunchError::Invalid);
         }
+        // one installation at a time, and nothing is freed while it unpacks
+        let _programs = lock(&self.programs);
         let config = lock(&self.core).config.clone();
-        let (mut streamed, profile_name) =
-            verify(&config, Path::new(package)).map_err(LaunchError::Package)?;
+        let mut report = crate::progress::Report::new(self, package);
+        let (mut streamed, profile_name) = verify(&config, Path::new(package), &mut |done, of| {
+            report.checked(done, of)
+        })
+        .map_err(LaunchError::Package)?;
         let signed = streamed.manifest.clone();
-        let manifest = Manifest::parse(&signed.bytes)
-            .map_err(|e| LaunchError::Package(PackageError::Manifest(e)))?;
-        if !id_fits_signer(
-            &manifest.id,
-            manifest.publisher.as_deref(),
-            &signed.key_name,
-            profile_name,
-        ) {
-            return Err(LaunchError::Package(PackageError::Publisher));
-        }
-        let profile = profile_name.profile();
-        profile
-            .admit(&manifest)
-            .map_err(|e| LaunchError::Package(PackageError::Profile(e)))?;
-        let staged = match &config.paths.apps.programs_root {
-            // the second pass: unpacked from the file, and only kept if these were the
-            // bytes the signature covers
-            Some(root) => Some(
-                programs::stage_with(root, &manifest.id, |dest| {
-                    streamed.unpack_payload(dest, PayloadLimits::APP)
-                })
-                .map_err(LaunchError::Package)?,
-            ),
-            None => None,
-        };
+        let manifest = admitted(&signed, profile_name).map_err(LaunchError::Package)?;
+        report.app(&manifest.id);
+        let staged = unpack(&config, &manifest.id, &mut streamed, &mut report)
+            .map_err(LaunchError::Package)?;
         if !programs::programs_present(&manifest, staged.as_ref()) {
             if let Some(staged) = staged {
                 staged.discard();
@@ -139,6 +168,7 @@ impl Launcher {
             return Err(LaunchError::Package(PackageError::Program));
         }
         self.register(&manifest, &signed, profile_name, staged)
+            .map_err(crate::space::of_install)
     }
 
     /// Registers an app from another system (`launcher.install_foreign`, only callers

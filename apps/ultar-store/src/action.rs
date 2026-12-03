@@ -181,6 +181,9 @@ pub enum Command {
     FreeItems {
         /// App the space is needed for.
         for_app: Option<String>,
+        /// Bytes that app takes once installed, by the signed catalogue (`None`: the
+        /// catalogue does not say).
+        needs: Option<u64>,
     },
     /// Save this report as a file (`store.log`).
     SaveLog {

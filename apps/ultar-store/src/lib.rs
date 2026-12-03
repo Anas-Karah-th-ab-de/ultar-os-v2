@@ -42,6 +42,8 @@ pub mod service;
 pub mod settings;
 pub mod signature;
 pub mod source;
+#[cfg(feature = "bus")]
+pub mod space;
 pub mod state;
 pub mod update;
 pub mod view;

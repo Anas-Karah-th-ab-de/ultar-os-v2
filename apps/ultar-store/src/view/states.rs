@@ -219,10 +219,36 @@ pub(crate) fn no_space_panel(
             ],
         )),
     )?;
+    if store.free.entries.is_empty() {
+        return nothing_to_free(ui, body, hits);
+    }
     ui.add(
         body,
         Text::new(Label::key("store.free.heading")).spec(TextSpec::title(TypeSize::S16)),
     )?;
+    free_lines(ui, body, store, hits)?;
+    muted(ui, body, Label::key("store.free.note"), TypeSize::S12)?;
+    let actions = ui.add(body, Flex::row().gap(Space::S8).main(MainAlign::End))?;
+    let cancel = ui.add(
+        actions,
+        Button::new(Label::key("store.free.cancel")).variant(ButtonVariant::Plain),
+    )?;
+    hits.bind(cancel, StoreAction::FreeCancel);
+    let go = ui.add(
+        actions,
+        Button::new(Label::key("store.free.go")).variant(ButtonVariant::Primary),
+    )?;
+    hits.bind(go, StoreAction::FreeGo);
+    Ok(())
+}
+
+/// One checkbox line per thing that can be freed, with its size (`store.free.item`).
+fn free_lines(
+    ui: &mut Ui,
+    body: NodeId,
+    store: &Store,
+    hits: &mut HitMap,
+) -> Result<(), UiError> {
     let items_box = ui.add(body, Card::padded())?;
     let items_col = ui.add_sized(items_box, Flex::column().gap(Space::S4), Sizing::grow(1))?;
     for entry in &store.free.entries {
@@ -241,18 +267,25 @@ pub(crate) fn no_space_panel(
             Text::new(Label::data(&size_text(entry.size, ui))).color(ColorRole::TextMuted),
         )?;
     }
-    muted(ui, body, Label::key("store.free.note"), TypeSize::S12)?;
+    Ok(())
+}
+
+/// The launcher has nothing it could free by itself: the surface says so and offers the
+/// way to Settings › Storage (`store.storage.open`) next to Cancel – no "free" button that
+/// would free nothing.
+fn nothing_to_free(ui: &mut Ui, body: NodeId, hits: &mut HitMap) -> Result<(), UiError> {
+    muted(ui, body, Label::key("store.free.none"), TypeSize::S14)?;
     let actions = ui.add(body, Flex::row().gap(Space::S8).main(MainAlign::End))?;
     let cancel = ui.add(
         actions,
         Button::new(Label::key("store.free.cancel")).variant(ButtonVariant::Plain),
     )?;
     hits.bind(cancel, StoreAction::FreeCancel);
-    let go = ui.add(
+    let storage = ui.add(
         actions,
-        Button::new(Label::key("store.free.go")).variant(ButtonVariant::Primary),
+        Button::new(Label::key("store.storage.open")).variant(ButtonVariant::Primary),
     )?;
-    hits.bind(go, StoreAction::FreeGo);
+    hits.bind(storage, StoreAction::OpenStorage);
     Ok(())
 }
 

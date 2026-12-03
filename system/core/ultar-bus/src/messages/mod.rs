@@ -18,6 +18,8 @@
 //! | `log.query` / `log.stats` | calls | – | log service |
 //! | `init.status` / `init.control` | calls | – | `ultar-init` |
 //! | `launcher.list` / `start` / `stop` / `permissions` / `grant` / `revoke` / `install` / `uninstall` / `install_foreign` | calls | – | `ultar-launcher` |
+//! | `launcher.free_items` / `free` | calls (installer only) | – | `ultar-launcher` |
+//! | `launcher.progress` | topic | no | `ultar-launcher` |
 //! | `foreign.inspect` / `install` / `list` / `set_choices` / `remove` / `runtime_state` / `runtime_update` | calls | – | service for apps from other systems (`ultar-foreign`) |
 //! | `foreign.progress` / `foreign.changed` | topics | no | `ultar-foreign` |
 //! | `auth.users` / `verify` / `set_secret` | calls | – | `ultar-authd` |
@@ -113,6 +115,7 @@ pub mod foreign_android;
 pub mod init;
 pub mod launcher;
 mod launcher_own;
+mod launcher_space;
 pub mod llm;
 pub mod llm_cloud;
 pub mod lock;

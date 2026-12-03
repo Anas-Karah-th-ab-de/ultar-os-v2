@@ -31,11 +31,14 @@ pub enum PackageError {
     /// publisher part.
     Publisher,
     /// Its payload could not be unpacked: damaged, a path that leaves the app's
-    /// directory, a link or a device in it, too large – or no room for it.
+    /// directory, a link or a device in it, too large.
     Payload,
     /// The manifest names a program of the package (`/app/…`) that the payload does not
     /// hold as an executable file.
     Program,
+    /// Not enough free space for its program: found before unpacking, or the device ran
+    /// full on the way. Nothing of it stays.
+    NoSpace,
 }
 
 /// Why a request was refused.
@@ -79,6 +82,7 @@ impl LaunchError {
             Self::NotDeclared => contract::ERROR_NOT_DECLARED,
             Self::NotGrantable => contract::ERROR_NOT_GRANTABLE,
             Self::NotGranted(_) => contract::ERROR_NOT_GRANTED,
+            Self::Package(PackageError::NoSpace) => contract::ERROR_NO_SPACE,
             Self::Package(_) => contract::ERROR_PACKAGE_REFUSED,
             Self::Platform(_) => contract::ERROR_PLATFORM,
             Self::Storage(StateError::Exhausted | StateError::TooMany) | Self::Limit => {
@@ -110,6 +114,7 @@ impl LaunchError {
             Self::Package(PackageError::Publisher) => "launcher.error.publisher",
             Self::Package(PackageError::Payload) => "launcher.error.payload",
             Self::Package(PackageError::Program) => "launcher.error.program",
+            Self::Package(PackageError::NoSpace) => "launcher.error.no_space",
             Self::Platform(_) => "launcher.error.platform",
             Self::Limit => "launcher.error.limit",
             Self::StartFailed => "launcher.error.start_failed",
@@ -163,6 +168,8 @@ mod tests {
             LaunchError::Invalid,
             LaunchError::Busy,
             LaunchError::NoOpen,
+            LaunchError::Protected,
+            LaunchError::Package(PackageError::NoSpace),
         ];
         let codes: std::collections::BTreeSet<u32> = all.iter().map(|e| e.code()).collect();
         assert_eq!(codes.len(), all.len());
@@ -176,6 +183,10 @@ mod tests {
         assert!(LaunchError::Platform(Feature::Net)
             .to_string()
             .ends_with("(net)"));
+        assert_eq!(
+            LaunchError::Package(PackageError::NoSpace).code(),
+            contract::ERROR_NO_SPACE
+        );
         let manifest = LaunchError::Package(PackageError::Manifest(ManifestError::Id));
         assert_eq!(manifest.code(), contract::ERROR_PACKAGE_REFUSED);
         assert!(manifest.to_string().contains("launcher.manifest.id"));

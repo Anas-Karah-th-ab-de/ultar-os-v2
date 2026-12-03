@@ -405,7 +405,11 @@ impl Store {
                 if self.free.entries.is_empty() {
                     self.free.entries = default_free_entries();
                 }
-                vec![Command::FreeItems { for_app: Some(app) }]
+                let needs = self.entry(&app).and_then(|e| e.size_installed);
+                vec![Command::FreeItems {
+                    for_app: Some(app),
+                    needs,
+                }]
             }
             Err(err) => {
                 if let Some(op) = self.operation.as_mut() {

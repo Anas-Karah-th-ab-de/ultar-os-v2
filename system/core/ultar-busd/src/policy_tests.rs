@@ -339,6 +339,25 @@ fn the_camera_service_gets_exactly_its_part() {
     }
 }
 
+/// The installer frees what the launcher itself left behind and follows an installation;
+/// the shell and Settings do neither, and only the launcher publishes the steps.
+#[test]
+fn only_the_store_frees_through_the_launcher_and_follows_an_installation() {
+    let policy = policy();
+    let store = id("app.store");
+    for method in ["free_items", "free"] {
+        assert!(policy.may_call(&store, "launcher", method), "{method}");
+        for other in ["system.shell", "app.settings", "app.files"] {
+            assert!(!policy.may_call(&id(other), "launcher", method), "{other}");
+        }
+    }
+    let progress = Pattern::parse("launcher.progress").unwrap();
+    assert!(policy.may_subscribe(&store, &progress));
+    assert!(policy.may_publish(&id("system.launcher"), "launcher.progress"));
+    assert!(!policy.may_publish(&store, "launcher.progress"));
+    assert!(!policy.may_subscribe(&id("system.shell"), &progress));
+}
+
 /// The Files app may only inspect and start an installation, Settings may manage the apps;
 /// no other app reaches the foreign service.
 #[test]

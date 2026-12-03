@@ -92,6 +92,8 @@ in `accept_missing` (shipped: empty).
 | `grant / revoke {app, permission}` | shell, admin | `{granted, stopped}` – revoking stops the app's running instances |
 | `install {package}` | admin (+ `launcher.admin`) | `{app, uid, profile, declared}` – verifies the `.uap` signature itself |
 | `uninstall {app, keep_data}` | admin (+ `launcher.admin`) | `{stopped}` |
+| `free_items {}` | store, admin (+ `launcher.admin`) | `{items: [{kind: Staging\|OldVersion, app, bytes}], available, reserve}` (≤ 256) – see "Room on the device" |
+| `free {items: [{kind, app}]}` | store, admin (+ `launcher.admin`) | `{freed, removed}` – exactly the named items |
 | `resolve {uri}` | shell, files, admin | `{app: Option<id>}` – the default app for the URI (below); the caller starts it |
 | `candidates {kind}` | settings, shell, admin | `{apps: [id]}` – the installed apps that declare the kind (≤ 256), the choices of `apps.default.*` |
 
@@ -110,6 +112,52 @@ measured by a later one. Tests: `src/size_tests.rs`, `tests/size.rs`, contract
 `ultar-bus/src/messages/launcher_tests.rs`. Not covered: the program of a system app in the image
 (read-only, not the app's to free), the version before that a running app still holds (`.old-<id>`),
 disk blocks instead of file lengths; untested on a device and on the Ultar kernel.
+
+**Room on the device** (2026-12-03; contract `ultar-bus/src/messages/launcher_space.rs`, launcher
+`src/space.rs`, `src/free.rs`, `src/progress.rs`).
+
+* **No room for an installation – error 15 (`ERROR_NO_SPACE`).** After the signature check and before
+  a byte is unpacked, `install` compares the free bytes of the file system that holds
+  `programs_root` (`statvfs`, what the launcher's user may write) with what the payload says it
+  unpacks to (the length field at the end of its gzip stream, `StreamedPackage::unpacked_hint`; the
+  compressed size if that is unreadable) plus a reserve (`install_reserve_mb` in `launcher.toml`,
+  default 64). Too little: error 15, nothing unpacked. The figure is a hint and other writers use
+  the device meanwhile, so a device that runs full **while** the payload is unpacked
+  (`ultar_pkg::PayloadError::NoSpace` for `ENOSPC`/`EDQUOT`), moved in place or recorded gives the
+  same error; the staging directory is removed, a version before comes back, nothing is half
+  installed. A file system that does not answer `statvfs` does not stop an installation. The error
+  carries no numbers (a bus error is a code); `free_items` names what is free and the reserve.
+  `ulaunch` says "Not enough free space on the device; nothing was installed." (ar/en/de).
+* **`free_items` / `free`.** Only what the launcher made itself in its program tree and no longer
+  needs: `Staging` = a staging directory `.new-<id>` no installation works on; `OldVersion` = the
+  version before an update `.old-<id>`, once no instance of the app runs **and** its current
+  program is in place (a `.old-<id>` that is the only copy of a program is not offered – the next
+  start puts it back). Never an app's data, a program in use or anything of the person. **Not
+  offered, because the launcher has no such thing:** a cache folder per app (a cell has its data
+  directory and a private `/tmp` in memory – the `app:cache` area of APP-RULES is not built) and
+  downloaded package files (the launcher reads a package where the caller put it; the Store's
+  downloads lie in the Store's own data). An item is a kind and an app id, never a path: the id is
+  checked like every app id, the name below `programs_root` is made by the launcher. Trees are
+  opened folder by folder with `O_NOFOLLOW` and stay on their file system; a link is removed, never
+  followed. `freed` is the sum of the lengths of the regular files removed. Bounds: listing looks
+  at ≤ 16 384 entries of the root, lists ≤ 256 items and measures for ≤ 150 ms (an item it did not
+  reach has `bytes: None`); `free` takes ≤ 256 items (more, or an invalid id: error 11, nothing
+  freed) and removes ≤ 100 000 entries. Installations and these two calls exclude each other
+  (`Launcher::programs`). Callers need `launcher.admin`, like `uninstall`.
+* **Topic `launcher.progress {package, app, percent}`** (not retained): published while `install`
+  reads the package – the signature check is percent 0–50, the unpacking 50–100, each by the bytes
+  of the package read; at most once per percent and without waiting for the broker. `package` is
+  the path the caller named, `app` is empty until the signature was verified. The answer of the
+  call says how it ended. The call model is unchanged: `install` is still one call that answers at
+  the end.
+
+Tests: `tests/free_space.rs` (no room → error 15 and nothing installed; only leftovers listed; only
+the named item removed, links not followed, a running app's version kept; a caller without
+`launcher.admin` refused; the steps of an installation over a real bus), `src/space.rs`,
+`src/progress.rs`, `src/programs.rs`, `ultar-pkg/tests/stream.rs` (a full 64-KiB memory file
+system gives `NoSpace` – runs only as root), policy `ultar-busd/src/policy_tests.rs`. Not tested:
+`ENOSPC` inside the launcher's own run (only the unpacker on a full file system and the launcher's
+handling of its answer, each for itself), `EDQUOT`, a device, the Ultar kernel.
 
 **Default apps and autostart** (`apps.default.*`, `apps.autostart`; added for the Settings wiring,
 `docs/integration/settings-wiring.md`). The launcher reads these settings at start (`settings.get`)

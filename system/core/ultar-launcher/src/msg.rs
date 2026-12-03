@@ -35,6 +35,8 @@ pub enum Msg {
     Busy,
     /// The running app cannot take a document yet.
     NoOpen,
+    /// Not enough free space for the installation.
+    NoSpace,
     /// Other refusal; the key follows.
     Refused,
     /// The request was done; details follow.
@@ -47,7 +49,7 @@ pub enum Msg {
 
 impl Msg {
     /// Every message (for the completeness test).
-    pub const ALL: [Msg; 18] = [
+    pub const ALL: [Msg; 19] = [
         Msg::Usage,
         Msg::BadArguments,
         Msg::BusFailed,
@@ -62,6 +64,7 @@ impl Msg {
         Msg::StartFailed,
         Msg::Busy,
         Msg::NoOpen,
+        Msg::NoSpace,
         Msg::Refused,
         Msg::Done,
         Msg::ListHeader,
@@ -90,6 +93,7 @@ fn arabic(msg: Msg) -> &'static str {
         Msg::StartFailed => "تعذّر تشغيل التطبيق.",
         Msg::Busy => "التطبيق مشغول بالإيقاف أو الإزالة؛ أعد المحاولة لاحقًا.",
         Msg::NoOpen => "التطبيق يعمل ولا يستطيع بعدُ فتح عنوان جديد.",
+        Msg::NoSpace => "لا توجد مساحة كافية على الجهاز؛ لم يُثبَّت شيء.",
         Msg::Refused => "رُفض الطلب:",
         Msg::Done => "تم:",
         Msg::ListHeader => "التطبيق\tالمستخدم\tالملف الشخصي\tالإصدار\tالدور\tالحالة\tالمعرّف\tإعادات التشغيل\tآخر نهاية",
@@ -113,6 +117,7 @@ fn english(msg: Msg) -> &'static str {
         Msg::StartFailed => "The app could not be started.",
         Msg::Busy => "The app is being stopped or removed; try again later.",
         Msg::NoOpen => "The app is running and cannot open another address yet.",
+        Msg::NoSpace => "Not enough free space on the device; nothing was installed.",
         Msg::Refused => "Refused:",
         Msg::Done => "Done:",
         Msg::ListHeader => "app\tuser\tprofile\tversion\trole\tstate\tpid\trestarts\tlast end",
@@ -136,6 +141,7 @@ fn german(msg: Msg) -> &'static str {
         Msg::StartFailed => "Die App konnte nicht gestartet werden.",
         Msg::Busy => "Die App wird gerade beendet oder entfernt; später erneut versuchen.",
         Msg::NoOpen => "Die App läuft und kann noch keine weitere Adresse öffnen.",
+        Msg::NoSpace => "Auf dem Gerät ist nicht genug Platz frei; nichts wurde installiert.",
         Msg::Refused => "Abgelehnt:",
         Msg::Done => "Erledigt:",
         Msg::ListHeader => {
@@ -177,6 +183,7 @@ pub fn for_code(code: u32) -> Msg {
         c::ERROR_START_FAILED => Msg::StartFailed,
         c::ERROR_BUSY => Msg::Busy,
         c::ERROR_NO_OPEN => Msg::NoOpen,
+        c::ERROR_NO_SPACE => Msg::NoSpace,
         _ => Msg::Refused,
     }
 }
@@ -197,6 +204,7 @@ mod tests {
         let words = |list: &[&str]| list.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
         assert_eq!(language(&words(&["list", "--lang", "de"])), Lang::German);
         assert_eq!(for_code(1), Msg::UnknownApp);
+        assert_eq!(for_code(15), Msg::NoSpace);
         assert_eq!(for_code(99), Msg::Refused);
         for code in 1..=11 {
             let _ = for_code(code);

@@ -52,6 +52,10 @@ pub struct Launcher {
     /// The launcher's bus connection while it has one: lines of Android apps are passed
     /// on over it (`foreign.android_line`).
     pub(crate) bus: Mutex<Option<ultar_bus::Client>>,
+    /// Held while the program tree changes as a whole: by an installation from its first
+    /// unpacked byte to its record, and by `launcher.free_items` / `launcher.free`
+    /// ([`crate::free`]) – so nothing an installation is working on is listed or freed.
+    pub(crate) programs: Mutex<()>,
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -262,6 +266,7 @@ impl Launcher {
             logger,
             output: Mutex::new(output),
             bus: Mutex::new(None),
+            programs: Mutex::new(()),
         }))
     }
 

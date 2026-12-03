@@ -67,6 +67,7 @@ struct Raw {
     areas_group: Option<u32>,
     #[serde(default)]
     publishers: Vec<String>,
+    install_reserve_mb: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -248,7 +249,16 @@ pub struct Config {
     /// System apps that get a publish directory (`paths.publish_root`): what they write there
     /// every other user may read, so only apps whose readers check it (a signed catalogue).
     pub publishers: Vec<String>,
+    /// Bytes that stay free beyond what an installation takes (`install_reserve_mb`): a
+    /// package whose program would leave less is refused as "no space" before unpacking.
+    pub install_reserve: u64,
 }
+
+/// `install_reserve_mb` when the file names none: room for the launcher's state, the logs
+/// and the app's first data after the installation.
+pub const DEFAULT_RESERVE_MB: u64 = 64;
+/// Largest `install_reserve_mb` (in bytes it still fits the counters).
+const MAX_RESERVE_MB: u64 = 1 << 40;
 
 fn path(key: &'static str, text: &str) -> Result<PathBuf, ConfigError> {
     if normalised_absolute(text) {
@@ -289,6 +299,10 @@ impl Config {
         if !(100..=60_000).contains(&grace) {
             return Err(ConfigError::Bound("stop_grace_ms"));
         }
+        let reserve_mb = raw.install_reserve_mb.unwrap_or(DEFAULT_RESERVE_MB);
+        if reserve_mb > MAX_RESERVE_MB {
+            return Err(ConfigError::Bound("install_reserve_mb"));
+        }
         let accept_missing = raw
             .accept_missing
             .iter()
@@ -307,6 +321,7 @@ impl Config {
             stop_grace: std::time::Duration::from_millis(grace),
             areas_group: raw.areas_group,
             publishers: publishers(raw.publishers)?,
+            install_reserve: reserve_mb << 20,
         })
     }
 

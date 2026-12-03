@@ -162,3 +162,57 @@ fn a_file_changed_after_the_check_is_not_what_gets_unpacked() {
         .unpack_payload(&dest(&e), PayloadLimits::APP)
         .is_err());
 }
+
+#[test]
+fn both_passes_tell_how_far_they_got_and_the_payload_names_its_unpacked_size() {
+    let e = env();
+    let uap = build(&e, &e.private_key);
+    let (system, store) = (e.dir.path().join("system"), e.dir.path().join("store"));
+    let mut hashed = Vec::new();
+    let (_, mut package) =
+        ultar_pkg::open_stream_watched(&uap, &[&system, &store], SMALL, &mut |done, of| {
+            hashed.push((done, of))
+        })
+        .unwrap();
+    let len = package.payload_len();
+    assert!(hashed.len() > 100, "one report per piece");
+    assert!(hashed.windows(2).all(|w| w[0].0 < w[1].0));
+    assert_eq!(hashed.last(), Some(&(len, len)));
+    // the archive inside: both files and their headers, never less than the files
+    let hint = package.unpacked_hint().unwrap();
+    assert!((300_000..400_000).contains(&hint), "{hint}");
+    let mut read = Vec::new();
+    package
+        .unpack_payload_watched(&dest(&e), PayloadLimits::APP, &mut |done, of| {
+            read.push((done, of))
+        })
+        .unwrap();
+    assert!(read.windows(2).all(|w| w[0].0 < w[1].0));
+    assert_eq!(read.last(), Some(&(len, len)));
+}
+
+/// A memory file system of 64 KiB at `at`; `false` where this process may not mount.
+fn tiny_disk(at: &Path) -> bool {
+    std::fs::create_dir_all(at).unwrap();
+    std::process::Command::new("mount")
+        .args(["-t", "tmpfs", "-o", "size=64k", "tmpfs"])
+        .arg(at)
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+#[test]
+fn a_full_disk_is_its_own_answer() {
+    let e = env();
+    let uap = build(&e, &e.private_key);
+    let disk = e.dir.path().join("disk");
+    if !tiny_disk(&disk) {
+        eprintln!("skipped: mounting needs root");
+        return;
+    }
+    let mut package = open(&e, &uap, SMALL).unwrap();
+    let result = package.unpack_payload(&disk, PayloadLimits::APP);
+    let _ = std::process::Command::new("umount").arg(&disk).status();
+    assert_eq!(result, Err(PayloadError::NoSpace));
+}

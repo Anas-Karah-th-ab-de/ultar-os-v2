@@ -27,12 +27,31 @@ use crate::manifest::Manifest;
 use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use ultar_bus::messages::launcher::FreeKind;
 use ultar_pkg::{PayloadError, PayloadLimits};
 
 /// Where an app's program directory appears in its cell.
 pub const IN_CELL: &str = "/app";
 const NEW: &str = ".new-";
 const OLD: &str = ".old-";
+
+/// The name below the program root of what `kind` names for `id` ([`crate::free`]).
+pub(crate) fn leftover_name(kind: FreeKind, id: &AppId) -> String {
+    match kind {
+        FreeKind::Staging => format!("{NEW}{id}"),
+        FreeKind::OldVersion => format!("{OLD}{id}"),
+    }
+}
+
+/// What the entry `name` of the program root is, if it is a leftover of a valid app id.
+pub(crate) fn leftover_of(name: &str) -> Option<(FreeKind, AppId)> {
+    let (kind, id) = match (name.strip_prefix(NEW), name.strip_prefix(OLD)) {
+        (Some(id), _) => (FreeKind::Staging, id),
+        (None, Some(id)) => (FreeKind::OldVersion, id),
+        (None, None) => return None,
+    };
+    AppId::new(id).ok().map(|id| (kind, id))
+}
 
 /// The program directory of `id` below `root` (it need not exist).
 pub fn dir(root: &Path, id: &AppId) -> PathBuf {
@@ -146,20 +165,22 @@ pub fn stage_with(
     };
     let mode = |bits| std::fs::set_permissions(&staged.staging, Permissions::from_mode(bits));
     remove_tree(&staged.staging);
-    if std::fs::create_dir(&staged.staging)
-        .and_then(|()| mode(0o700))
-        .is_err()
-    {
-        return Err(PackageError::Payload);
+    if let Err(e) = std::fs::create_dir(&staged.staging).and_then(|()| mode(0o700)) {
+        staged.discard();
+        return Err(crate::space::refusal(e.kind()));
     }
+    // a device that ran full is its own answer; in every case nothing of the payload stays
     match unpack(&staged.staging)
-        .map_err(|_| ())
-        .and_then(|()| mode(0o755).map_err(|_| ()))
+        .map_err(|e| match e {
+            PayloadError::NoSpace => PackageError::NoSpace,
+            _ => PackageError::Payload,
+        })
+        .and_then(|()| mode(0o755).map_err(|e| crate::space::refusal(e.kind())))
     {
         Ok(()) => Ok(staged),
-        Err(()) => {
+        Err(error) => {
             staged.discard();
-            Err(PackageError::Payload)
+            Err(error)
         }
     }
 }
@@ -319,6 +340,27 @@ mod tests {
     }
 
     #[test]
+    fn leftovers_are_named_by_kind_and_app_and_read_back() {
+        let app = id("acme.game");
+        for kind in FreeKind::ALL {
+            let name = leftover_name(kind, &app);
+            assert_eq!(leftover_of(&name), Some((kind, app.clone())), "{name}");
+        }
+        assert_eq!(leftover_name(FreeKind::Staging, &app), ".new-acme.game");
+        assert_eq!(leftover_name(FreeKind::OldVersion, &app), ".old-acme.game");
+        for name in [
+            "acme.game",
+            ".new-",
+            ".old-..",
+            ".new-a/b",
+            ".tmp-x",
+            ".new-Bad",
+        ] {
+            assert_eq!(leftover_of(name), None, "{name}");
+        }
+    }
+
+    #[test]
     fn package_paths_and_host_paths() {
         assert_eq!(in_package("/app/bin/tool"), Some("bin/tool"));
         assert_eq!(in_package("/app"), None);
@@ -405,6 +447,22 @@ mod tests {
             PackageError::Payload
         );
         assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_payload_the_device_has_no_room_for_leaves_nothing_and_says_so() {
+        let root = scratch("full");
+        let full = stage_with(&root, &id("camera"), |dest| {
+            // what the unpacker leaves when the device runs full half-way
+            std::fs::create_dir(dest.join("bin")).unwrap();
+            std::fs::write(dest.join("bin/half"), "ha").unwrap();
+            Err(PayloadError::NoSpace)
+        });
+        assert_eq!(full.unwrap_err(), PackageError::NoSpace);
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
+        let other = stage_with(&root, &id("camera"), |_| Err(PayloadError::Io));
+        assert_eq!(other.unwrap_err(), PackageError::Payload);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

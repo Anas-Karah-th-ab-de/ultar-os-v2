@@ -23,9 +23,8 @@ pub enum BackendError {
     Storage,
     /// The request names something invalid (app id, path; bus error 11).
     Invalid,
-    /// Not enough free space. The launcher contract has no error code for it yet
-    /// (open point in docs/integration/ultar-store.md); the Store answers with
-    /// the "what can be freed" surface, not with an error message.
+    /// Not enough free space for the installation (bus error 15): nothing was installed.
+    /// The Store answers with the "what can be freed" surface, not with an error message.
     NoSpace {
         /// Bytes needed; `None` = computed at run time (`—` on the board).
         required: Option<u64>,

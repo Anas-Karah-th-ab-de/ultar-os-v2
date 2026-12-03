@@ -51,16 +51,27 @@ impl StreamLimits {
     }
 }
 
-/// Hashes everything read through it.
-struct Hashing<R> {
+/// Told how far one pass over a package got: the bytes read so far and the bytes of the
+/// pass (the payload as it lies in the file). Called once per piece read.
+pub type Watch<'a> = &'a mut dyn FnMut(u64, u64);
+
+/// Hashes everything read through it and tells `watch` how far it got.
+struct Hashing<'a, R> {
     inner: R,
     hash: Sha256,
+    seen: u64,
+    total: u64,
+    watch: Watch<'a>,
 }
 
-impl<R: Read> Read for Hashing<R> {
+impl<R: Read> Read for Hashing<'_, R> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let n = self.inner.read(buf)?;
         self.hash.update(&buf[..n]);
+        if n > 0 {
+            self.seen += n as u64;
+            (self.watch)(self.seen, self.total);
+        }
         Ok(n)
     }
 }
@@ -102,7 +113,11 @@ fn small_member<R: Read>(entry: &mut tar::Entry<'_, R>, max: u64) -> Option<Vec<
 }
 
 /// Hashes the payload member piece by piece; `None` if it is cut short.
-fn hash_member<R: Read>(entry: &mut tar::Entry<'_, R>, piece: usize) -> Option<PayloadPart> {
+fn hash_member<R: Read>(
+    entry: &mut tar::Entry<'_, R>,
+    piece: usize,
+    watch: Watch<'_>,
+) -> Option<PayloadPart> {
     let (at, len) = (entry.raw_file_position(), entry.size());
     let mut hash = Sha256::new();
     let mut buf = vec![0u8; piece];
@@ -114,6 +129,7 @@ fn hash_member<R: Read>(entry: &mut tar::Entry<'_, R>, piece: usize) -> Option<P
         }
         hash.update(&buf[..n]);
         seen += n as u64;
+        watch(seen, len);
     }
     (seen == len).then(|| PayloadPart {
         at,
@@ -124,7 +140,7 @@ fn hash_member<R: Read>(entry: &mut tar::Entry<'_, R>, piece: usize) -> Option<P
 
 /// Walks the outer archive of `file` once. Every member must be a regular file and be there
 /// exactly once; other members are skipped unread.
-fn scan(file: &File, piece: usize) -> Result<Scanned, String> {
+fn scan(file: &File, piece: usize, watch: Watch<'_>) -> Result<Scanned, String> {
     const DAMAGED: &str = "pkg.stream.damaged";
     let mut archive = tar::Archive::new(file);
     let (mut manifest, mut payload, mut sig) = (None, None, None);
@@ -148,7 +164,7 @@ fn scan(file: &File, piece: usize) -> Result<Scanned, String> {
                 .replace(small_member(&mut entry, MAX_SIG).ok_or(DAMAGED)?)
                 .is_none(),
             _ => payload
-                .replace(hash_member(&mut entry, piece).ok_or(DAMAGED)?)
+                .replace(hash_member(&mut entry, piece, &mut *watch).ok_or(DAMAGED)?)
                 .is_none(),
         };
         if !fresh {
@@ -170,13 +186,23 @@ pub fn open_stream(
     trusted_dirs: &[&Path],
     limits: StreamLimits,
 ) -> Result<(usize, StreamedPackage), String> {
+    open_stream_watched(uap, trusted_dirs, limits, &mut |_, _| {})
+}
+
+/// [`open_stream`], telling `watch` how much of the payload was hashed.
+pub fn open_stream_watched(
+    uap: &Path,
+    trusted_dirs: &[&Path],
+    limits: StreamLimits,
+    watch: Watch<'_>,
+) -> Result<(usize, StreamedPackage), String> {
     let file = File::open(uap).map_err(|e| format!("{}: {e}", uap.display()))?;
     let meta = file.metadata().map_err(|e| e.to_string())?;
     if !meta.is_file() || meta.len() > limits.max_package {
         return Err("pkg.stream.size".into());
     }
     let piece = limits.piece();
-    let scanned = scan(&file, piece)?;
+    let scanned = scan(&file, piece, watch)?;
     let msg = message_of(&sha256_hex(&scanned.manifest), &scanned.payload.sha);
     let mut refused = String::from("pkg.stream.no_keys");
     for (index, dir) in trusted_dirs.iter().enumerate() {
@@ -202,6 +228,23 @@ impl StreamedPackage {
         self.payload.len
     }
 
+    /// The bytes the payload says it unpacks to: the length its gzip stream ends with (the
+    /// archive inside, modulo 4 GiB – exact for every payload within
+    /// [`PayloadLimits::APP`]). A hint for "is there room": a payload that lies about it
+    /// fails while it is unpacked. `None`: too short to be a gzip stream, or not readable.
+    pub fn unpacked_hint(&self) -> Option<u64> {
+        use std::os::unix::fs::FileExt;
+        // header (10 bytes) and trailer (checksum, length: 8 bytes) of an empty stream
+        if self.payload.len < 18 {
+            return None;
+        }
+        let mut length = [0u8; 4];
+        self.file
+            .read_exact_at(&mut length, self.payload.at + self.payload.len - 4)
+            .ok()?;
+        Some(u64::from(u32::from_le_bytes(length)))
+    }
+
     /// Unpacks the payload into the existing, empty directory `dest`, like
     /// [`unpack_app_payload`](crate::unpack_app_payload), straight from the file.
     ///
@@ -213,12 +256,25 @@ impl StreamedPackage {
         dest: &Path,
         limits: PayloadLimits,
     ) -> Result<(), PayloadError> {
+        self.unpack_payload_watched(dest, limits, &mut |_, _| {})
+    }
+
+    /// [`Self::unpack_payload`], telling `watch` how much of the payload was read.
+    pub fn unpack_payload_watched(
+        &mut self,
+        dest: &Path,
+        limits: PayloadLimits,
+        watch: Watch<'_>,
+    ) -> Result<(), PayloadError> {
         self.file
             .seek(SeekFrom::Start(self.payload.at))
             .map_err(|_| PayloadError::Io)?;
         let hashing = Hashing {
             inner: (&self.file).take(self.payload.len),
             hash: Sha256::new(),
+            seen: 0,
+            total: self.payload.len,
+            watch,
         };
         let buffered = BufReader::with_capacity(self.piece, hashing);
         let mut gz = flate2::bufread::GzDecoder::new(buffered);

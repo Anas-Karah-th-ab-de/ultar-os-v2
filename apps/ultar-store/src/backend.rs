@@ -118,6 +118,14 @@ impl SystemBackend {
         }
     }
 
+    /// A backend over a bus connection the caller made (tests: a broker that tells its
+    /// peers apart by a token).
+    pub fn with_client(source: Arc<dyn CatalogSource>, client: ultar_bus::Client) -> Self {
+        let mut backend = Self::offline(source);
+        backend.bus = Some(client);
+        backend
+    }
+
     /// Where the files of a runtime component are put (tests).
     pub fn with_downloads_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.downloads = dir.into();
@@ -252,9 +260,11 @@ impl SystemBackend {
     /// Installs one package. The online source downloads it first and checks it against the
     /// digest its signed catalogue pins; the loaded share is reported while it comes. The
     /// launcher then verifies the package signature (ultar-pkg): a refused package answers
-    /// ERROR_PACKAGE_REFUSED and nothing is written. Its part has no number, so the percent
-    /// is taken back before it starts. After a cancel nothing is installed and nothing is
-    /// reported (the model already took the operation away).
+    /// ERROR_PACKAGE_REFUSED and nothing is written; a device without room for it answers
+    /// ERROR_NO_SPACE. The percent of the download is taken back before the launcher's part,
+    /// which reports its own (`launcher.progress`: check and unpacking). After a cancel
+    /// nothing is installed and nothing is reported (the model already took the operation
+    /// away).
     fn run_install(&self, app: String, path: String, send: &mut dyn FnMut(StoreEvent)) {
         use std::sync::atomic::Ordering;
         let mut loaded = false;
@@ -287,14 +297,30 @@ impl SystemBackend {
                         percent: None,
                     });
                 }
-                self.call(&launcher::Install { package: path })
-                    .map(|_| ())
+                self.install_package(&app, &path, send)
                     .map_err(StoreError::Backend)
             }
             Err(_) if disk_full => Err(StoreError::Backend(BackendError::DiskFull)),
             Err(e) => Err(StoreError::Source(e)),
         };
         send(StoreEvent::OperationDone { app, result });
+    }
+
+    /// The launcher's part of an installation, with its share of the work as the percent.
+    fn install_package(
+        &self,
+        app: &str,
+        package: &str,
+        send: &mut dyn FnMut(StoreEvent),
+    ) -> Result<(), BackendError> {
+        let bus = self.bus.as_ref().ok_or(BackendError::NoLauncher)?;
+        let mut step = |share: f32| {
+            send(StoreEvent::Progress {
+                app: app.to_owned(),
+                percent: Some(share),
+            });
+        };
+        crate::space::install_followed(bus, package, CALL_TIMEOUT, &mut step).map_err(bus_error)
     }
 
     /// Opens Settings on its storage page (`settings://storage`, a scheme Settings
@@ -352,17 +378,40 @@ impl SystemBackend {
         }
     }
 
-    /// The launcher contract on main has no `free_items` / `free` methods
-    /// yet (docs/integration/ultar-store.md, open points). Freeing space is
-    /// therefore answered honestly: the list keeps its board placeholders
-    /// (sizes `—`) and a "free" request fails with [`BackendError::NoLauncher`]
-    /// – nothing is claimed as freed.
+    /// "Not enough space": what the launcher can free itself (`launcher.free_items` –
+    /// leftovers of installations, one line per kind; an unreachable launcher lists
+    /// nothing, so no placeholder stays on the surface), and freeing the chosen kinds
+    /// (`launcher.free` with exactly the launcher's items of those kinds). After freeing,
+    /// the blocked installation is tried again; a failure is reported as it is and nothing
+    /// is claimed as freed.
     fn run_free_space(&self, cmd: Command, send: &mut dyn FnMut(StoreEvent)) {
-        if let Command::Free { resume, .. } = cmd {
-            send(StoreEvent::OperationDone {
-                app: resume.unwrap_or_default(),
-                result: Err(StoreError::Backend(BackendError::NoLauncher)),
-            });
+        use crate::space;
+        match cmd {
+            Command::FreeItems { needs, .. } => match self.call(&launcher::FreeItems {}) {
+                Ok(reply) => send(StoreEvent::FreeItems(
+                    space::entries(&reply.items),
+                    space::required(needs, reply.reserve),
+                    reply.available,
+                )),
+                Err(_) => send(StoreEvent::FreeItems(Vec::new(), None, None)),
+            },
+            Command::Free { ids, resume } => {
+                let freed = self.call(&launcher::FreeItems {}).and_then(|listed| {
+                    let items = space::chosen(listed.items, &ids);
+                    self.call(&launcher::Free { items })
+                });
+                match freed {
+                    Ok(reply) => send(StoreEvent::Freed {
+                        freed: reply.freed,
+                        resumed: resume,
+                    }),
+                    Err(e) => send(StoreEvent::OperationDone {
+                        app: resume.unwrap_or_default(),
+                        result: Err(StoreError::Backend(e)),
+                    }),
+                }
+            }
+            _ => {}
         }
     }
 
@@ -437,6 +486,11 @@ fn bus_error(e: BusError) -> BackendError {
             launcher::ERROR_INVALID => BackendError::Invalid,
             launcher::ERROR_PROTECTED => BackendError::Protected,
             launcher::ERROR_BUSY => BackendError::Busy,
+            // the launcher names no numbers with it: `launcher.free_items` does
+            launcher::ERROR_NO_SPACE => BackendError::NoSpace {
+                required: None,
+                available: None,
+            },
             _ => BackendError::Protocol,
         },
         BusError::Timeout | BusError::NotConnected | BusError::Closed => BackendError::Unreachable,

@@ -43,6 +43,8 @@ pub enum PayloadError {
     TooMany,
     /// Writing failed (also: the same file twice).
     Io,
+    /// The file system of the target directory is full (or the caller's quota is used up).
+    NoSpace,
 }
 
 impl PayloadError {
@@ -55,6 +57,7 @@ impl PayloadError {
             Self::TooLarge => "pkg.payload.too_large",
             Self::TooMany => "pkg.payload.too_many",
             Self::Io => "pkg.payload.io",
+            Self::NoSpace => "pkg.payload.no_space",
         }
     }
 }
@@ -66,6 +69,17 @@ impl fmt::Display for PayloadError {
 }
 
 impl std::error::Error for PayloadError {}
+
+/// What a failed write means: no room left (`ENOSPC`, `EDQUOT`) is its own answer, every
+/// other failure is `other`.
+fn write_error(error: &std::io::Error, other: PayloadError) -> PayloadError {
+    const ENOSPC: i32 = 28;
+    const EDQUOT: i32 = 122;
+    match error.raw_os_error() {
+        Some(ENOSPC | EDQUOT) => PayloadError::NoSpace,
+        _ => other,
+    }
+}
 
 /// The entry's path below the target directory: only normal parts (`./` is dropped).
 fn relative(path: &Path) -> Option<PathBuf> {
@@ -87,14 +101,14 @@ fn make_dirs(dest: &Path, rel: &Path) -> Result<(), PayloadError> {
         at.push(part);
         match std::fs::DirBuilder::new().mode(0o755).create(&at) {
             Ok(()) => std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755))
-                .map_err(|_| PayloadError::Io)?,
+                .map_err(|e| write_error(&e, PayloadError::Io))?,
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
                 let meta = std::fs::symlink_metadata(&at).map_err(|_| PayloadError::Io)?;
                 if !meta.file_type().is_dir() {
                     return Err(PayloadError::Path);
                 }
             }
-            Err(_) => return Err(PayloadError::Io),
+            Err(e) => return Err(write_error(&e, PayloadError::Io)),
         }
     }
     Ok(())
@@ -157,14 +171,16 @@ fn write_file<R: Read>(
         .create_new(true)
         .mode(mode)
         .open(&target)
-        .map_err(|_| PayloadError::Io)?;
-    // one byte more than allowed is read at most: a compressed bomb ends here
+        .map_err(|e| write_error(&e, PayloadError::Io))?;
+    // one byte more than allowed is read at most: a compressed bomb ends here; a failed
+    // copy is a damaged archive unless the disk ran full
     let written = std::io::copy(&mut entry.take(left.saturating_add(1)), &mut file)
-        .map_err(|_| PayloadError::Archive)?;
+        .map_err(|e| write_error(&e, PayloadError::Archive))?;
     if written > left {
         return Err(PayloadError::TooLarge);
     }
-    file.sync_all().map_err(|_| PayloadError::Io)?;
+    file.sync_all()
+        .map_err(|e| write_error(&e, PayloadError::Io))?;
     std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode))
         .map_err(|_| PayloadError::Io)?;
     Ok(left - written)

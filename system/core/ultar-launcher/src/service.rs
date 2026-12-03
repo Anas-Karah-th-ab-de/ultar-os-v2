@@ -4,7 +4,7 @@
 //! the shell gets `start`, `stop`, `list`, `permissions`, `grant`,
 //! `revoke`. `install` and `uninstall` additionally need the pseudo method
 //! `launcher.admin` in the same policy file (read at start and on
-//! `SIGHUP`), so a policy line that opens them by mistake – or a pattern
+//! `SIGHUP`) – and so do `free_items` and `free` –, so a policy line that opens them by mistake – or a pattern
 //! like `launcher.*` for the shell – does not make the caller an installer.
 //! `install_foreign` needs the pseudo method `launcher.foreign` the same way (the
 //! service for apps from other systems); with it a caller may also uninstall apps from
@@ -17,9 +17,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::launcher::{
-    Candidates, CandidatesReply, Grant, Install, InstallForeign, List, ListReply, Permissions,
-    Resolve, ResolveReply, Revoke, Start, StartReplyV1, StartV1, Stop, Uninstall, UninstallReply,
-    ADMIN_METHOD, FOREIGN_METHOD, SERVICE,
+    Candidates, CandidatesReply, Free, FreeItems, Grant, Install, InstallForeign, List, ListReply,
+    Permissions, Resolve, ResolveReply, Revoke, Start, StartReplyV1, StartV1, Stop, Uninstall,
+    UninstallReply, ADMIN_METHOD, FOREIGN_METHOD, SERVICE,
 };
 use ultar_bus::Message;
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};
@@ -116,13 +116,13 @@ impl Admins {
     }
 }
 
-/// Whether the caller of `request` may do what it asks: `install` needs
-/// `launcher.admin`, `install_foreign` needs `launcher.foreign`, `uninstall` needs
+/// Whether the caller of `request` may do what it asks: `install`, `free_items` and `free`
+/// need `launcher.admin`, `install_foreign` needs `launcher.foreign`, `uninstall` needs
 /// either – the second only for an app from another system.
 fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
     let caller = request.caller();
     match request.method() {
-        "install" => admins.allows(caller),
+        "install" | "free_items" | "free" => admins.allows(caller),
         "install_foreign" => admins.allows_foreign(caller),
         "uninstall" => {
             admins.allows(caller)
@@ -167,6 +167,19 @@ fn start(request: IncomingRequest, launcher: &Arc<Launcher>) -> Result<(), ultar
     })
 }
 
+/// `launcher.install`; a background service that came with the package starts without a
+/// new sign-in.
+fn install(request: IncomingRequest, launcher: &Arc<Launcher>) -> Result<(), ultar_bus::BusError> {
+    request.respond::<Install>(|i| {
+        let reply = launcher.install(&i.package).map_err(code)?;
+        if launcher.service_due(&reply.app) {
+            let role = ultar_bus::messages::launcher::Role::Service;
+            let _ = launcher.start(&reply.app, role, None);
+        }
+        Ok(reply)
+    })
+}
+
 /// Answers one request.
 pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex<Admins>) {
     if !permitted(&request, &lock(admins)) {
@@ -205,20 +218,11 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
                 .set_permission(&r.app, &r.permission, false)
                 .map_err(code)
         }),
-        "install" => request.respond::<Install>(|i| {
-            let reply = launcher.install(&i.package).map_err(code)?;
-            // a background service that came with the package starts without a new sign-in
-            if launcher.service_due(&reply.app) {
-                let _ = launcher.start(
-                    &reply.app,
-                    ultar_bus::messages::launcher::Role::Service,
-                    None,
-                );
-            }
-            Ok(reply)
-        }),
+        "install" => install(request, launcher),
         "install_foreign" => request
             .respond::<InstallForeign>(|i| launcher.install_foreign(&i.manifest).map_err(code)),
+        "free_items" => request.respond::<FreeItems>(|_| Ok(launcher.free_items())),
+        "free" => request.respond::<Free>(|f| launcher.free(&f.items).map_err(code)),
         "uninstall" => request.respond::<Uninstall>(|u| {
             launcher
                 .uninstall(&u.app, u.keep_data)

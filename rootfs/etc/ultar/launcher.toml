@@ -20,6 +20,9 @@ shares = ["/run/ultar/ui"]
 # "groups", "net"). Empty: an app whose cell cannot be built does not start.
 accept_missing = []
 max_running = 32
+# Megabytes that stay free beyond what an installation takes: a package whose program
+# would leave less is refused as "no space" (launcher error 15) before it is unpacked.
+install_reserve_mb = 64
 # The user's files group (ids.toml userfiles): the area directories below
 # [paths] areas_root are 0770 launcher:userfiles; a system app that declares
 # areas ([permissions] files) gets them at /areas/<name> and this group.
