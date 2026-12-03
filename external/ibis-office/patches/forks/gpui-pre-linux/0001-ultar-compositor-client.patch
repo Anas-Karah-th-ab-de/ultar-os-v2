@@ -554,10 +554,10 @@ index 0000000..6b104e0
 +pub(crate) use client::*;
 diff --git a/src/linux/ultar/client.rs b/src/linux/ultar/client.rs
 new file mode 100644
-index 0000000..1488a58
+index 0000000..3185c54
 --- /dev/null
 +++ b/src/linux/ultar/client.rs
-@@ -0,0 +1,541 @@
+@@ -0,0 +1,558 @@
 +// Added for Ultar Office (KM Code Craft, 2026-12-03).
 +//! The connection to the Ultar compositor and what all windows share: the event loop, the pointer and the keyboard,
 +//! the clipboard.
@@ -634,6 +634,10 @@ index 0000000..1488a58
 +    windows: Vec<(SurfaceId, AnyWindowHandle, Weak<UltarWindowInner>)>,
 +    focused: Option<SurfaceId>,
 +    hovered: Option<SurfaceId>,
++    /// The launcher said the compositor takes pointer shapes.
++    pointer_shapes: bool,
++    /// The shape last asked for, and for which window.
++    cursor: Option<(SurfaceId, ultar_surface::proto::CursorShape)>,
 +    pub(crate) pointer: Point<Pixels>,
 +    pub(crate) modifiers: Modifiers,
 +    pub(crate) capslock: bool,
@@ -746,6 +750,8 @@ index 0000000..1488a58
 +            windows: Vec::new(),
 +            focused: None,
 +            hovered: None,
++            pointer_shapes: std::env::var_os("ULTAR_POINTER_SHAPES").is_some_and(|v| v == "1"),
++            cursor: None,
 +            pointer: Point::default(),
 +            modifiers: Modifiers::default(),
 +            capslock: false,
@@ -1061,8 +1067,19 @@ index 0000000..1488a58
 +        "Ultar"
 +    }
 +
-+    // The compositor draws the pointer; its protocol has no pointer shapes for apps.
-+    fn set_cursor_style(&self, _style: CursorStyle) {}
++    // The compositor draws the pointer in the shape asked for over this app's window. Asked only where the
++    // launcher says the compositor knows the request (`ULTAR_POINTER_SHAPES`): an older one would end the client.
++    fn set_cursor_style(&self, style: CursorStyle) {
++        let shape = super::keys::cursor_shape(style);
++        let shared = self.shared();
++        let mut s = shared.borrow_mut();
++        let Some(surface) = s.hovered else { return };
++        if !s.pointer_shapes || s.cursor == Some((surface, shape)) {
++            return;
++        }
++        s.cursor = Some((surface, shape));
++        s.send(&Request::SetCursorShape { surface, shape });
++    }
 +
 +    // The app starts no other app: a web or mail address goes to the clipboard and the person is told (link.rs).
 +    fn open_uri(&self, uri: &str) {
@@ -1101,10 +1118,10 @@ index 0000000..1488a58
 +}
 diff --git a/src/linux/ultar/keys.rs b/src/linux/ultar/keys.rs
 new file mode 100644
-index 0000000..c029f29
+index 0000000..9d503ec
 --- /dev/null
 +++ b/src/linux/ultar/keys.rs
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,149 @@
 +// Added for Ultar Office (KM Code Craft, 2026-12-03).
 +//! Keys of the Ultar compositor (Linux key codes, the character of the active layout) as GPUI keystrokes.
 +use gpui::{Keystroke, Modifiers};
@@ -1234,6 +1251,24 @@ index 0000000..c029f29
 +        assert!(keystroke(240, 0, m(0)).is_none(), "a key without a name or a character");
 +        assert!(!modifiers(m(UltarModifiers::ALT_GR)).alt);
 +        assert!(capslock(m(UltarModifiers::CAPS_LOCK)));
++    }
++}
++
++/// The compositor's pointer shape for one of GPUI's.
++pub(crate) fn cursor_shape(style: gpui::CursorStyle) -> ultar_surface::proto::CursorShape {
++    use gpui::CursorStyle as S;
++    use ultar_surface::proto::CursorShape as C;
++    match style {
++        S::IBeam | S::IBeamCursorForVerticalLayout => C::Text,
++        S::PointingHand | S::OpenHand | S::DragLink => C::Hand,
++        S::ClosedHand => C::Move,
++        S::Crosshair => C::Crosshair,
++        S::ResizeLeft | S::ResizeRight | S::ResizeLeftRight | S::ResizeColumn => C::ResizeEw,
++        S::ResizeUp | S::ResizeDown | S::ResizeUpDown | S::ResizeRow => C::ResizeNs,
++        S::ResizeUpLeftDownRight => C::ResizeNwse,
++        S::ResizeUpRightDownLeft => C::ResizeNesw,
++        S::OperationNotAllowed => C::NotAllowed,
++        _ => C::Default,
 +    }
 +}
 diff --git a/src/linux/ultar/link.rs b/src/linux/ultar/link.rs

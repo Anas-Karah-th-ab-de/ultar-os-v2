@@ -64,6 +64,8 @@ fn start(program: &str, socket: &Path, home: &Path, file: &str) -> Child {
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("DISPLAY")
         .env("ULTAR_COMPOSITOR", socket)
+        // as the launcher of this system tells an app: the compositor takes pointer shapes
+        .env("ULTAR_POINTER_SHAPES", "1")
         .env("ULTAR_APP_ID", "office-suite")
         .env("ULTAR_LANG", "ar")
         .env("LANG", "ar_SY.UTF-8")

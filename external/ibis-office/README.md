@@ -66,6 +66,8 @@ makes no connection, and `tools/release/check-staging.sh` (install and start thr
   build tree), without Wayland, X11 or the bridge of the foreign apps; upstream's Wayland and X11 code is not
   compiled. It is chosen when the launcher's `ULTAR_COMPOSITOR` is set. A frame is drawn into a texture and handed
   over as a pixel buffer.
+- **Pointer:** the shape GPUI asks for (text, hand, resize …) is passed to the compositor (`SetCursorShape`)
+  where the launcher says it knows the request (`ULTAR_POINTER_SHAPES`).
 - **File dialogs:** the fork starts `/app/ultar-office-pick` and takes the path it prints.
 - **Drawing:** Vulkan in software, Mesa built by `tools/ultar-paketbau`.
 - **Linked in from this repository:** `ultar-surface`, `ultar-hal-gfx`, `ultar-hal`, `ultar-profile`. They become part

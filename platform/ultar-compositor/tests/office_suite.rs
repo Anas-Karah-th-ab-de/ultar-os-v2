@@ -69,6 +69,8 @@ fn start(program: &str, socket: &Path, home: &Path, lang: &str, file: Option<&Pa
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("DISPLAY")
         .env("ULTAR_COMPOSITOR", socket)
+        // as the launcher of this system tells an app: the compositor takes pointer shapes
+        .env("ULTAR_POINTER_SHAPES", "1")
         .env("ULTAR_APP_ID", "office-suite")
         .env("HOME", home)
         .env("XDG_CONFIG_HOME", home.join("config"))

@@ -27,6 +27,8 @@ pub const AREAS_ENV: &str = "ULTAR_AREAS";
 pub const CAMERA_ENV: &str = "ULTAR_CAMERA";
 /// The apps' variables naming the compositor's socket (`[paths] compositor_socket`; the
 /// second name is the one the Store and App-Builder read).
+/// Tells an app that the compositor knows pointer shapes (`ultar_surface::proto::Request::SetCursorShape`).
+pub const POINTER_SHAPES_ENV: &str = "ULTAR_POINTER_SHAPES";
 const COMPOSITOR_ENVS: [&str; 2] = ["ULTAR_COMPOSITOR", "ULTAR_COMPOSITOR_SOCKET"];
 /// The apps' variable naming their publish directory (only set for apps that have one).
 pub const PUBLISH_ENV: &str = "ULTAR_PUBLISH";
@@ -117,6 +119,9 @@ fn environment(
         ("HOME".to_owned(), home),
         ("TMPDIR".to_owned(), tmp),
         ("ULTAR_APP_ID".to_owned(), id.to_string()),
+        // this system's compositor takes `SetCursorShape`; an app asks for pointer shapes only where it is told
+        // so (an older compositor ends a client that sends a request it does not know)
+        (POINTER_SHAPES_ENV.to_owned(), "1".to_owned()),
     ];
     if let Some(token) = opening.token.filter(|t| *t != 0 && role == Role::Ui) {
         env.push((ACTIVATION_ENV.to_owned(), token.to_string()));

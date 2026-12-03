@@ -97,6 +97,7 @@ fn office(run: &Run) -> Result<(), String> {
     starter
         .env("ULTAR_COMPOSITOR", SOCKET)
         .env("ULTAR_APP_ID", "office-suite")
+        .env("ULTAR_POINTER_SHAPES", "1")
         .env("ULTAR_LANG", "ar")
         .env("ULTAR_AREAS", &run.areas)
         .env("ULTAR_OFFICE_APP", &run.app)
