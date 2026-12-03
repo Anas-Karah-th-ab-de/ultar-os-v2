@@ -175,10 +175,14 @@ crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ult
 # window is an ultar-surface client. Apps use only its client side (UiWindow, Client).
 # compositor client API for app windows: the browser window (apps/ultar-web), the files and
 # phone apps are such clients.
+# platform/ultar-playback: the one player of sound and video files (decoders, clock, the sound
+# server's stream) – the browser and the media app share it instead of each having its own.
+# platform/ultar-place: a viewer's way to the user's files (files:// below the granted areas,
+# opened without following a link) – the picture viewer and the media app share it.
 [[allow]]
 from = "apps"
 to = "platform"
-crates = ["platform/app-api", "platform/ultar-ui", "platform/ultar-surface", "platform/ultar-textview", "platform/ultar-tor"]
+crates = ["platform/app-api", "platform/ultar-ui", "platform/ultar-surface", "platform/ultar-textview", "platform/ultar-tor", "platform/ultar-playback", "platform/ultar-place"]
 
 [[allow]]
 from = "apps"
@@ -234,6 +238,13 @@ crates = ["system/hal/ultar-hal-system"]
 from = "apps"
 to = "apps"
 crates = ["apps/ultar-office"]
+
+# The app kit makes its standard documents as PDF with the word processor's export (shaped text,
+# Arabic included): one export, in the word processor's library.
+[[allow]]
+from = "apps"
+to = "apps"
+crates = ["apps/ultar-doc"]
 
 # third-party packages use the same API as system apps
 [[allow]]

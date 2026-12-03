@@ -43,6 +43,15 @@ impl Clock {
         }
     }
 
+    /// Jumps to `to`; it keeps running or standing as it was.
+    pub fn set(&self, to: Duration) {
+        let mut s = self.state();
+        s.before = to;
+        if s.since.is_some() {
+            s.since = Some(Instant::now());
+        }
+    }
+
     /// Stands.
     pub fn pause(&self) {
         let mut s = self.state();

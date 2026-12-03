@@ -1,0 +1,112 @@
+//! The drive service as the window sees it; over the bus on a device, a fake in tests.
+
+use std::time::Duration;
+use ultar_bus::messages::volumes::{
+    Eject, EjectOutcome, Format, FormatOutcome, Mounted, Space, Usage, VolumesState,
+};
+use ultar_bus::{Client, TypedSubscription};
+
+/// How long a call may take (unmounting a drive can take a moment).
+const TIMEOUT: Duration = Duration::from_secs(10);
+
+/// What the window asks of the drive service.
+pub trait Drives {
+    /// The mounted drives when they changed since the last call.
+    fn changed(&mut self) -> Option<Vec<Mounted>>;
+    /// How full the device's own storage and the drives are (`None`: no answer).
+    fn usage(&mut self) -> Option<Vec<Space>>;
+    /// Ejects a drive: `Some(true)` done, `Some(false)` busy, `None` refused.
+    fn eject(&mut self, id: &str) -> Option<bool>;
+    /// Erases and formats a removable drive; `true`: started.
+    fn format(&mut self, id: &str, name: &str, wipe: bool) -> bool;
+}
+
+/// The drive service over the bus.
+pub struct BusDrives {
+    bus: Client,
+    state: Option<TypedSubscription<VolumesState>>,
+}
+
+impl BusDrives {
+    /// Follows `volumes.state`.
+    pub fn new(bus: Client) -> BusDrives {
+        let state = bus.subscribe().ok();
+        BusDrives { bus, state }
+    }
+}
+
+impl Drives for BusDrives {
+    fn changed(&mut self) -> Option<Vec<Mounted>> {
+        let sub = self.state.as_ref()?;
+        let mut last = None;
+        while let Ok(Some(state)) = sub.try_recv() {
+            last = Some(state.mounted);
+        }
+        last
+    }
+
+    fn usage(&mut self) -> Option<Vec<Space>> {
+        self.bus.call(&Usage {}, TIMEOUT).ok().map(|r| r.places)
+    }
+
+    fn eject(&mut self, id: &str) -> Option<bool> {
+        let reply = self.bus.call(&Eject { id: id.to_owned() }, TIMEOUT).ok()?;
+        match reply.outcome {
+            EjectOutcome::Done => Some(true),
+            EjectOutcome::Busy => Some(false),
+            EjectOutcome::Unknown | EjectOutcome::Failed => None,
+        }
+    }
+
+    fn format(&mut self, id: &str, name: &str, wipe: bool) -> bool {
+        let ask = Format {
+            id: id.to_owned(),
+            label: name.to_owned(),
+            wipe,
+        };
+        let reply = self.bus.call(&ask, TIMEOUT);
+        reply.is_ok_and(|r| r.outcome == FormatOutcome::Started)
+    }
+}
+
+/// A drive service for tests and for a window without a bus: answers from its fields and
+/// keeps what was asked.
+#[derive(Default)]
+pub struct Fake {
+    /// Drive lists handed out by `changed`, one per call.
+    pub states: std::collections::VecDeque<Vec<Mounted>>,
+    /// The answer of `usage`.
+    pub spaces: Option<Vec<Space>>,
+    /// Drives that answer "busy".
+    pub busy: Vec<String>,
+    /// Ids ejected.
+    pub ejected: Vec<String>,
+    /// `(id, name, wipe)` of every format asked for.
+    pub formatted: Vec<(String, String, bool)>,
+}
+
+impl Drives for Fake {
+    fn changed(&mut self) -> Option<Vec<Mounted>> {
+        self.states.pop_front()
+    }
+
+    fn usage(&mut self) -> Option<Vec<Space>> {
+        self.spaces.clone()
+    }
+
+    fn eject(&mut self, id: &str) -> Option<bool> {
+        if self.busy.iter().any(|b| b == id) {
+            return Some(false);
+        }
+        self.ejected.push(id.to_owned());
+        Some(true)
+    }
+
+    fn format(&mut self, id: &str, name: &str, wipe: bool) -> bool {
+        if self.busy.iter().any(|b| b == id) {
+            return false;
+        }
+        self.formatted.push((id.to_owned(), name.to_owned(), wipe));
+        true
+    }
+}

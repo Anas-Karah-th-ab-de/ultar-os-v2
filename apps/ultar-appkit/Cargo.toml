@@ -1,0 +1,20 @@
+[package]
+name = "ultar-appkit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Ultar OS app kit: apps put together from finished parts (tables, forms, lists, small functions, standard documents) by a description – the helper assembles, nothing is compiled (area 6, apps)"
+
+[lib]
+name = "ultar_appkit"
+path = "src/lib.rs"
+
+[dependencies]
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+# Sheets (.xlsx/.csv) to start an app from, and the document model of the standard documents.
+ultar-office = { path = "../ultar-office" }
+# The word processor's export: a document as a PDF file (shaped text, Arabic included).
+ultar-doc = { path = "../ultar-doc" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

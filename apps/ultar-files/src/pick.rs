@@ -14,6 +14,8 @@ pub struct Pick {
     pub purpose: Purpose,
     /// The requester's ticket.
     pub ticket: String,
+    /// "Save as": the name of the new file (suggested by the request, changed by the person).
+    pub name: String,
 }
 
 /// What "Choose" would hand over right now. A folder request takes the folder shown; a file
@@ -26,6 +28,12 @@ pub fn target(s: &State) -> Option<Loc> {
     }
     match pick.purpose {
         Purpose::Folder => Some(s.folder.clone()),
+        // a new file: a name Files would make itself, and nothing of that name is there
+        Purpose::Save => {
+            let name = pick.name.trim();
+            let free = crate::fs::check_name(name).is_ok() && s.item(name).is_none();
+            free.then(|| s.folder.child(name).ok()).flatten()
+        }
         Purpose::File => match s.selected.as_slice() {
             [name] if s.item(name).is_some_and(|i| i.entry.kind == Kind::File) => {
                 s.folder.child(name).ok()
@@ -84,6 +92,7 @@ pub fn title_key(purpose: Purpose) -> &'static str {
     match purpose {
         Purpose::File => "files.pick.file",
         Purpose::Folder => "files.pick.folder",
+        Purpose::Save => "files.pick.save",
     }
 }
 
@@ -102,6 +111,7 @@ mod tests {
         s.outside.pick = Some(Pick {
             purpose,
             ticket: "0123456789abcdef".into(),
+            name: String::new(),
         });
         for (name, kind) in [
             ("a.pdf", Kind::File),
@@ -170,6 +180,7 @@ mod tests {
             name: "USB".into(),
             uri: "file:///run/ultar/media/u/USB".into(),
             area: AreaId::Drive("USB".into()),
+            internal: false,
         };
         let on = Loc::root(usb.area.clone()).child("m").unwrap();
         assert_eq!(

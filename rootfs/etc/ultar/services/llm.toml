@@ -9,7 +9,7 @@ manual = true
 switch = "system.llmbus"
 exec = "/usr/bin/ultar-llm"
 args = ["serve", "--socket", "/run/ultar/llm/llm.sock"]
-# Identity and rights: its own user (810) without kernel rights. It reads the
+# Identity and rights: its own user (810) with one narrow kernel right. It reads the
 # models (world-readable files below /data/ultar), listens on its socket in
 # its own directory /run/ultar/llm (mode 0755, so clients reach the socket;
 # the socket itself is 0666 like before) and on 127.0.0.1:8080 (no
@@ -17,7 +17,9 @@ args = ["serve", "--socket", "/run/ultar/llm/llm.sock"]
 # no longer used by the service.
 user = 810
 public_dirs = ["/run/ultar/llm"]
-rights = []
+# right compute: the build for the graphics unit (/usr/lib/ultar/llm-gpu, where the package
+# grafik-laufzeit is installed) computes through /dev/dri/renderD128; the right opens that node only
+rights = ["compute"]
 restart = "on-failure"
 [cgroup]
 "cpu.weight" = "60"

@@ -40,11 +40,13 @@ pub enum Right {
     /// Change owner and group inside the own cell only: on the cell's own writable mounts, set-id
     /// bits cleared (the install cell of foreign packages; never `FileAdmin`).
     CellChown,
+    /// Compute on the graphics unit through `/dev/dri/renderD128` and nothing else (model service).
+    Compute,
 }
 
 impl Right {
     /// Every right the kernel knows.
-    pub const ALL: [Right; 15] = [
+    pub const ALL: [Right; 16] = [
         Right::Mount,
         Right::NetAdmin,
         Right::LoadDriver,
@@ -60,6 +62,7 @@ impl Right {
         Right::Sound,
         Right::Camera,
         Right::CellChown,
+        Right::Compute,
     ];
 
     /// The kernel's bit for this right.
@@ -80,6 +83,7 @@ impl Right {
             Self::Sound => 1 << 12,
             Self::Camera => 1 << 13,
             Self::CellChown => 1 << 14,
+            Self::Compute => 1 << 15,
         }
     }
 }
@@ -92,7 +96,7 @@ impl RightSet {
     /// No right at all – what most services need.
     pub const NONE: RightSet = RightSet(0);
     /// Mask of all rights the kernel knows.
-    pub const ALL_BITS: u64 = 0x7fff;
+    pub const ALL_BITS: u64 = 0xffff;
 
     /// The set of the given rights.
     pub fn of(rights: &[Right]) -> Self {
@@ -131,7 +135,7 @@ mod tests {
         assert_eq!(RightSet::NONE.drop_mask(), u64::MAX);
         let driver = RightSet::of(&[Right::LoadDriver, Right::RawDevice]);
         assert!(driver.has(Right::LoadDriver) && !driver.has(Right::Reboot));
-        assert_eq!(driver.drop_mask() & RightSet::ALL_BITS, 0x7fff & !0x24);
+        assert_eq!(driver.drop_mask() & RightSet::ALL_BITS, 0xffff & !0x24);
         // Bits of rights a later kernel may add are dropped too.
         assert_ne!(driver.drop_mask() & (1 << 40), 0);
         assert_eq!(RightSet::default(), RightSet::NONE);

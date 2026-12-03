@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 /// Die Datei, die ultar-llm-bus schreibt.
 pub const PLACE_FILE: &str = "/run/ultar/llmbus/model-place";
 /// Die einzigen Ordner, unter denen der Modellort liegen darf.
-pub const ROOTS: [&str; 3] = [
+pub const ROOTS: [&str; 4] = [
     "/data/ultar/models",
     "/data/ultar/agent",
     "/run/ultar/media",
+    "/media",
 ];
 /// Längster angenommener Pfad.
 pub const MAX_LEN: usize = 256;

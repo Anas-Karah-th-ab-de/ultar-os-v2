@@ -201,7 +201,12 @@ pub fn item_menu(s: &State) -> Menu {
     let at = items.len() - 1;
     items.insert(at, entry(Command::Compress).separated());
     if one_archive {
+        items.insert(at, entry(Command::Peek));
         items.insert(at, entry(Command::Extract).separated());
+    }
+    // in the folder of a removable drive: erase and format it
+    if crate::update_jobs::drive_shown(s).is_some() {
+        items.push(entry(Command::Format).separated());
     }
     Menu::new(items)
 }

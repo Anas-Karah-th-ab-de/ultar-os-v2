@@ -35,6 +35,10 @@ ultar-usb4 = { path = "../../drivers/kernel/usb4" }
 ultar-uac = { path = "../../drivers/kernel/uac" }
 ultar-dl3 = { path = "../../drivers/kernel/dl3" }
 ultar-lvm = { path = "../../drivers/kernel/lvm" }
+# exFAT, read-only (Windows-formatted sticks, cards, data partitions)
+ultar-exfat = { path = "../../drivers/kernel/exfat" }
+# NTFS, read-only (Windows partitions): the `ntfs` crate behind the same small interface
+ultar-ntfs = { path = "../../drivers/kernel/ntfs" }
 # product and company identity: names, brand texts (one no_std source for every program)
 # with the company logo bitmap (boot picture, installer welcome)
 ultar-brand = { path = "../../system/core/ultar-brand", features = ["bitmaps"] }

@@ -123,6 +123,7 @@ fn window_title(tr: &ultar_i18n::Translator, uri: Option<&str>) -> String {
     let key = match uri.and_then(|u| split_request(u).1) {
         Some((Purpose::File, _)) => "files.pick.title.file",
         Some((Purpose::Folder, _)) => "files.pick.title.folder",
+        Some((Purpose::Save, _)) => "files.pick.title.save",
         None => "app.files.name",
     };
     tr.t(key).into_owned()

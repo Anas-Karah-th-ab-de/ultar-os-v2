@@ -190,8 +190,9 @@ fn the_heartbeat_and_the_language_model_run_without_root() {
         (heartbeat.uid, heartbeat.gid, heartbeat.rights),
         (Some(65534), Some(65534), 0)
     );
+    // the model service keeps `compute` alone (bit 15): the GPU's compute node, nothing else
     let llm = find("llm").unwrap_or_default();
-    assert_eq!((llm.uid, llm.rights), (Some(810), 0));
+    assert_eq!((llm.uid, llm.rights), (Some(810), 1 << 15));
 }
 
 /// `ids.toml`: users (own group of the same id), other groups, members.

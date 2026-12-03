@@ -37,6 +37,10 @@ pub struct BusTools<'a> {
     pub id: u64,
     /// What was asked, as the card shows it (empty while incognito).
     pub shown: String,
+    /// What the person closed (a flow run from a request stays inside it).
+    pub limits: tools::Limits,
+    /// Where the flows are kept (`None`: this helper keeps none).
+    pub flows: Option<crate::flows::Store>,
     /// Set when the person stopped the request.
     pub stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
@@ -261,6 +265,9 @@ impl Toolbox for BusTools<'_> {
             );
         }
         if let Some(outcome) = self.run_system(tool.name, call) {
+            return outcome;
+        }
+        if let Some(outcome) = self.run_flows(tool.name, call) {
             return outcome;
         }
         match tool.name {

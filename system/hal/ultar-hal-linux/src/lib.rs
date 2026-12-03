@@ -16,7 +16,8 @@
 //! | Bluetooth controllers: list, raw HCI user channel (Linux only) | `sys/class/bluetooth`, `AF_BLUETOOTH` socket | [`bluetooth`] |
 //! | Virtual keyboards and mice (Linux only) | `dev/uinput` | [`uinput`] |
 //!
-//! `unsafe` is denied everywhere but in `sound/ioctl.rs` (four ALSA control ioctls on
+//! `unsafe` is denied everywhere but in `discard.rs` (two block-device ioctls whose argument
+//! is a pointer to two `u64` on the stack, read only), `sound/ioctl.rs` (four ALSA control ioctls on
 //! fixed-size buffers that hold no pointers), `sound/pcm_ioctl.rs` (four ALSA PCM ioctls, the
 //! samples go through `read` and `write`), `bluetooth.rs` (the `sockaddr_hci` of the
 //! user channel) and `uinput.rs` (five ioctls with integer or no arguments), each block
@@ -29,6 +30,7 @@
 
 pub mod block;
 pub mod bluetooth;
+pub mod discard;
 pub mod net;
 pub mod power;
 pub mod rfkill;

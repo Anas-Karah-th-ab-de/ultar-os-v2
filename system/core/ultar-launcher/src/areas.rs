@@ -24,6 +24,18 @@ pub const KNOWN: [&str; 8] = [
     "trash",
 ];
 
+/// The area of the drives (sticks, cards, the disks of other systems): not one of the person's
+/// own folders but the folder the kernel mounts drives below (`[paths] drives_root`).
+pub const DRIVES: &str = "removable";
+
+/// Whether a manifest declares the drives area (`removable`, with or without `:rw`/`:ro`).
+pub fn wants_drives(files: &[String]) -> bool {
+    files.iter().any(|entry| {
+        let base = entry.strip_suffix(":rw").or(entry.strip_suffix(":ro"));
+        base.unwrap_or(entry) == DRIVES
+    })
+}
+
 /// The known areas a manifest declares: `(name, writable)`, each once.
 pub fn declared(files: &[String]) -> Vec<(String, bool)> {
     let mut out: Vec<(String, bool)> = Vec::new();
@@ -71,6 +83,20 @@ pub fn ensure(root: &Path, group: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_drives_area_is_asked_for_by_name() {
+        let files = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert!(wants_drives(&files(&["home", "removable:rw"])));
+        assert!(wants_drives(&files(&["removable"])));
+        assert!(!wants_drives(&files(&[
+            "home",
+            "removable-x",
+            "media:removable"
+        ])));
+        // it is not one of the person's own folders: `declared` leaves it out
+        assert!(declared(&files(&["removable:rw"])).is_empty());
+    }
 
     #[test]
     fn only_known_areas_with_their_mode() {

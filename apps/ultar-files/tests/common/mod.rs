@@ -139,6 +139,14 @@ impl ultar_files::service::VolumesPort for Shared {
     fn eject(&mut self, id: &str) -> Result<bool, ultar_files::service::PortError> {
         self.0.borrow_mut().eject(id)
     }
+    fn format(
+        &mut self,
+        id: &str,
+        name: &str,
+        wipe: bool,
+    ) -> Result<bool, ultar_files::service::PortError> {
+        self.0.borrow_mut().format(id, name, wipe)
+    }
     fn changed(&mut self) -> Option<Vec<ultar_files::service::Mounted>> {
         self.0.borrow_mut().changed()
     }
@@ -149,6 +157,7 @@ pub fn usb() -> ultar_files::service::Mounted {
         id: "sdb1".into(),
         name: "USB".into(),
         uri: "file:///run/ultar/media/u/USB".into(),
+        internal: false,
     }
 }
 

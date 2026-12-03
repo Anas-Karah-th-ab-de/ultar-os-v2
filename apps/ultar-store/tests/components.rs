@@ -467,7 +467,7 @@ fn a_requirement_is_a_link_only_when_the_catalogue_offers_it() {
     // a catalogue that offers it: the requirement is named and opens its page
     let text = format!(
         "{}\n{}",
-        ultar_store::BUILT_IN_CATALOG,
+        include_str!("fixtures/sample-catalog.toml"),
         component(LINUX, "linux", "Linux programs", here(), "")
     );
     let loaded = LoadedCatalog {

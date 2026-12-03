@@ -182,3 +182,44 @@ fn the_picker_is_drawn_in_arabic_and_english() {
         }
     }
 }
+
+#[test]
+fn save_as_hands_over_a_new_name_in_the_folder_the_person_walked_to() {
+    use ultar_ui::event::ActionKind;
+    let root = root();
+    // the request suggests a name; that last part is not a folder to open
+    let uri = request("files://documents/Bericht.docx", Purpose::Save);
+    let (mut app, fake) = app(&root, Mode::Window, Lang::De, Some(&uri));
+    assert!(app.state.folder.parts.is_empty());
+    let pick = app.state.outside.pick.clone().unwrap();
+    assert_eq!(
+        (pick.purpose, pick.name.as_str()),
+        (Purpose::Save, "Bericht.docx")
+    );
+    let folder = node(&app, &Target::Item("عقود".into()));
+    double_click(&mut app, folder);
+    // a name that is taken, one with a slash, an empty one: the button does nothing
+    let field = node(&app, &Target::PickName);
+    for bad in ["a.pdf", "x/y.docx", "  ", ".."] {
+        app.ui.set_text(field, bad).unwrap();
+        act(&mut app, field, ActionKind::TextChanged);
+        let ok = node(&app, &Target::PickOk);
+        click(&mut app, ok);
+        assert!(fake.borrow().picked.is_empty() && !app.is_done(), "{bad:?}");
+    }
+    let field = node(&app, &Target::PickName);
+    app.ui.set_text(field, "Vertrag neu.docx").unwrap();
+    act(&mut app, field, ActionKind::TextChanged);
+    let ok = node(&app, &Target::PickOk);
+    click(&mut app, ok);
+    assert!(app.is_done());
+    let choice = fake.borrow().picked[0].choice.clone().unwrap();
+    assert_eq!(choice.uri, "files://documents/عقود/Vertrag%20neu.docx");
+    assert_eq!(
+        choice.path,
+        "/data/ultar/areas/documents/عقود/Vertrag neu.docx"
+    );
+    assert_eq!(choice.name, "Vertrag neu.docx");
+    // Files itself wrote nothing: the requester saves
+    assert!(!exists(&root.path("documents/عقود/Vertrag neu.docx")));
+}

@@ -156,7 +156,7 @@ fn playing(e: &ReaderEngine, tab: TabId, want: crate::media::player::Status) -> 
 #[test]
 fn a_video_in_a_page_plays_on_click() {
     use crate::media::player::Status;
-    let mp4 = crate::media::video::tests::mp4_file(12);
+    let mp4 = ultar_playback::fixtures::mp4_file(12);
     let html = b"<h1>\xd9\x81\xd9\x8a\xd8\xaf\xd9\x8a\xd9\x88</h1><video src='/clip.mp4'></video>"
         .to_vec();
     let base = serve(vec![
@@ -206,7 +206,7 @@ fn a_video_in_a_page_plays_on_click() {
 #[test]
 fn a_sound_file_address_plays_at_once() {
     use crate::media::player::Status;
-    let wav = crate::media::audio::tests::wav(16_000, 0.2);
+    let wav = ultar_playback::fixtures::wav(16_000, 0.2);
     let base = serve(vec![("/tone.wav", "audio/wav", wav)]);
     let mut e = engine();
     let tab = e.create_tab(false).unwrap();

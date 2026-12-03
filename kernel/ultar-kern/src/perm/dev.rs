@@ -46,9 +46,9 @@ pub fn rdev(path: &str) -> u64 {
 /// May the caller open device node `path` for `want`?
 pub(super) fn dev_gate(path: &str, want: u32) -> Result<(), i64> {
     // the service nodes: their own right and nothing else (svcdev)
-    if let Some(right) = crate::svcdev::right_for(path) {
+    if crate::svcdev::right_for(path).is_some() {
         let rights = with(|p| p.g.iso.rights).unwrap_or(Rights::ALL);
-        return if rights.has(right) { Ok(()) } else { Err(-EACCES) };
+        return if crate::svcdev::opens(path, rights) == Some(true) { Ok(()) } else { Err(-EACCES) };
     }
     // a terminal's slave: it checks its owner itself when it opens (pty.rs), root included
     if path.starts_with("/dev/pts/") {

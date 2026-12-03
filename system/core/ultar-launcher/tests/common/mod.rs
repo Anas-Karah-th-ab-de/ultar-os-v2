@@ -86,7 +86,7 @@ impl World {
             format!("group_root = \"{}\"\n", g.display())
         });
         format!(
-            "uid_first = 20000\nuid_last = 20009\n\
+            "uid_first = 20000\nuid_last = 20063\n\
              system_view = [\"/usr\", \"/bin\", \"/lib\", \"/lib64\", \"{bin}\"]\nshares = [\"{d}/share\"]\n\
              accept_missing = [{}]\nmax_running = 8\nstop_grace_ms = 500\n\
              [paths]\nstate_dir = \"{d}/state\"\ndata_root = \"{d}/appdata\"\ncell_root = \"{d}/cells\"\n{group}\

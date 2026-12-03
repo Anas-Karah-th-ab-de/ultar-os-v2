@@ -59,3 +59,14 @@ own app for the file type (`ultar_bus::messages::launcher::system_app_of_uri`): 
 A default the person chose and that is installed still wins. Pictures, videos and archives have no
 app in the system yet (`docs/OFFEN-PLAN.md` 9.7, 9.8). Test: `cargo test -p ultar-launcher --test
 defaults` (`files_open_in_the_office_app_of_their_type`). Not run on a device.
+
+## "Save as" (03.12.2026)
+`Purpose::Save` (`?pick=save&ticket=…`): the request's URI names the folder to start in and, as its
+last part, the name to suggest (`files://documents/Bericht.docx`). The picker's bar shows a name
+field and "Save"; the person walks to a folder and may change the name. The answer (`Picked`) names
+a file that **does not exist yet**: a name Files would make itself, in the folder shown. A name that
+is taken, empty or has a `/` does nothing (no replacing through the picker). Files writes nothing –
+the requester saves at the place it was given. Test: `apps/ultar-files/tests/pick.rs`.
+Not there yet: an app that uses it (the office apps still save where they opened), "replace?" for a
+taken name, and – as before – handing over the open file itself instead of a path (D1b: needs file
+descriptors on the bus), which is what apps without file areas need.

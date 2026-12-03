@@ -20,6 +20,8 @@ pub struct Drive {
     pub uri: String,
     /// Its area.
     pub area: AreaId,
+    /// A read-only partition of a disk built into the computer (another system's).
+    pub internal: bool,
 }
 
 /// One shown item.
@@ -98,6 +100,8 @@ pub enum JobKind {
     Undo,
     /// Unpack an archive into a new folder beside it.
     Extract(Loc),
+    /// The same for a locked archive, with its password.
+    Unlock(Loc, String),
     /// Pack items into a new zip of this name in a folder.
     Pack(Vec<Loc>, Loc, String),
 }
@@ -132,6 +136,12 @@ pub enum Dialog {
     Failed(FsError, usize),
     /// Install an app from another system (`.deb`, `.exe`, `.msi`, `.apk`).
     Foreign(Box<crate::foreign::Sheet>),
+    /// Ask for the password of a locked archive.
+    Password(Loc),
+    /// Erase and format the drive (id, name): everything on it is lost.
+    Format(String, String),
+    /// What an archive holds (a look into it, nothing unpacked).
+    Contents(Loc, Box<crate::fs::archive_more::Listing>),
 }
 
 /// A short message at the bottom (toast), optionally with Undo.

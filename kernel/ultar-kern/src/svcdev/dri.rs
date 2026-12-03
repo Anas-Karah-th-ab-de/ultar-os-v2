@@ -8,8 +8,8 @@
 //! Questions (version, capabilities, device queries) are always answered; everything else
 //! needs the GT in operation (`ENODEV` otherwise).
 //!
-//! Gate: [`RIGHT`] (raw device access), default deny. Which programs get the GPU later is a
-//! separate decision; until then only privileged services reach the node.
+//! Gate: [`RIGHT`] (raw device access) or the narrow right `COMPUTE` (perm/dev.rs), default deny:
+//! the model service computes with `COMPUTE` alone.
 
 use super::{EFAULT, ENODEV, ENOTTY};
 use crate::drivers::intel_display::gt_exec::Gpu;

@@ -87,7 +87,7 @@ fn setup() -> Setup {
     let cache = dir.path().join("cache");
     let shared = dir.path().join("shared");
     let fallback: Arc<dyn CatalogSource> =
-        Arc::new(EmbeddedCatalogSource::new("image", crate::BUILT_IN_CATALOG));
+        Arc::new(EmbeddedCatalogSource::new("image", crate::SAMPLE_CATALOG));
     let source = OnlineCatalogSource::new(
         "https://store.example/store/v1/",
         &cache,
@@ -243,7 +243,7 @@ fn only_https_base_urls() {
         assert!(!valid_base_url(bad), "{bad}");
     }
     let fallback: Arc<dyn CatalogSource> =
-        Arc::new(EmbeddedCatalogSource::new("image", crate::BUILT_IN_CATALOG));
+        Arc::new(EmbeddedCatalogSource::new("image", crate::SAMPLE_CATALOG));
     let server = Arc::new(FakeServer::default());
     assert!(OnlineCatalogSource::new(
         "http://plain.example",

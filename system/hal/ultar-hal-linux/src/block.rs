@@ -1,4 +1,5 @@
-//! Removable drives: which partitions of removable disks exist, their file system and
+//! Drives: which partitions of removable disks – and of the fixed disks of other systems in
+//! this computer – exist, their file system and
 //! label (read from the superblock), and mounting them without set-id programs,
 //! device files or execution (`nosuid,nodev,noexec`).
 
@@ -16,6 +17,8 @@ pub enum FsKind {
     Exfat,
     /// ext2/3/4.
     Ext4,
+    /// NTFS (a Windows disk). Mounted only where the kernel can read it (Linux: `ntfs3`).
+    Ntfs,
 }
 
 impl FsKind {
@@ -25,6 +28,7 @@ impl FsKind {
             FsKind::Vfat => "vfat",
             FsKind::Exfat => "exfat",
             FsKind::Ext4 => "ext4",
+            FsKind::Ntfs => "ntfs3",
         }
     }
 }
@@ -38,6 +42,8 @@ pub struct Volume {
     pub fs: FsKind,
     /// Label (data; empty when none).
     pub label: String,
+    /// On a disk built into the computer (another system's partition): mounted read-only.
+    pub fixed: bool,
 }
 
 /// Reads what the first 2 KiB of a partition say: file system and label.
@@ -53,6 +59,9 @@ pub fn identify(head: &[u8]) -> Option<(FsKind, String)> {
     };
     if head.get(3..11) == Some(b"EXFAT   ") {
         return Some((FsKind::Exfat, String::new()));
+    }
+    if head.get(3..11) == Some(b"NTFS    ") {
+        return Some((FsKind::Ntfs, String::new()));
     }
     if head.get(1080..1082) == Some(&[0x53, 0xEF]) {
         return Some((FsKind::Ext4, text(1144..1160)));
@@ -93,14 +102,56 @@ impl Drives {
     /// Partitions (or whole disks without partition table) of removable disks with a
     /// known file system.
     pub fn volumes(&self) -> Vec<Volume> {
+        self.list(false)
+    }
+
+    /// Partitions of the disks built into the computer that carry a known file system and
+    /// are not in use by this system (not a source in `/proc/mounts`): the disks of another
+    /// Linux or of Windows beside it. They are mounted read-only.
+    pub fn fixed_volumes(&self) -> Vec<Volume> {
+        let mounts = std::fs::read_to_string(self.root.join("proc/mounts")).unwrap_or_default();
+        let used: Vec<&str> = mounts
+            .lines()
+            .filter_map(|l| l.split(' ').next()?.strip_prefix("/dev/"))
+            .collect();
+        let mut out = self.list(true);
+        out.retain(|v| !used.contains(&v.device.as_str()));
+        out
+    }
+
+    /// The drives the Ultar kernel mounted itself below `/media` (FAT, ext4, exFAT, NTFS of
+    /// sticks and of other systems' disks): the names of their folders, from the kernel's
+    /// mount table (`ultar /media/<name> <type> …`). Empty on another kernel.
+    pub fn kernel_mounts(&self) -> Vec<String> {
+        let mounts = std::fs::read_to_string(self.root.join("proc/mounts")).unwrap_or_default();
+        let mut names: Vec<String> = mounts
+            .lines()
+            .filter_map(|l| l.strip_prefix("ultar /media/"))
+            .filter_map(|rest| rest.split(' ').next())
+            .filter(|n| !n.is_empty() && !n.contains('/') && *n != "." && *n != "..")
+            .take(64)
+            .map(str::to_owned)
+            .collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    fn list(&self, fixed: bool) -> Vec<Volume> {
         let mut out = Vec::new();
         for disk in entries(&self.root.join("sys/block"), 64) {
-            if number(&disk.join("removable")) != Some(1) {
-                continue;
-            }
             let Some(name) = disk.file_name().and_then(|n| n.to_str()).map(str::to_owned) else {
                 continue;
             };
+            // a disk says whether it can be pulled; memory and loop devices are no disks
+            let wanted = match number(&disk.join("removable")) {
+                Some(1) => !fixed,
+                Some(0) => fixed && !["loop", "ram", "zram"].iter().any(|p| name.starts_with(p)),
+                _ => false,
+            };
+            if !wanted {
+                continue;
+            }
             let mut parts: Vec<String> = entries(&disk, 256)
                 .iter()
                 .filter(|p| p.join("partition").exists())
@@ -112,20 +163,30 @@ impl Drives {
             for device in parts {
                 if let Some((fs, mut label)) = self.head(&device).and_then(|h| identify(&h)) {
                     label.truncate(MAX_LABEL);
-                    out.push(Volume { device, fs, label });
+                    out.push(Volume {
+                        device,
+                        fs,
+                        label,
+                        fixed,
+                    });
                 }
             }
         }
         out
     }
 
-    /// Mounts `volume` at `target` for the person `uid` (FAT and exFAT files belong to
-    /// them; ext4 keeps its owners).
+    /// Mounts `volume` at `target` for the person `uid` (FAT, exFAT and NTFS files belong to
+    /// them; ext4 keeps its owners). A fixed disk's partition is mounted read-only.
     pub fn mount(&self, volume: &Volume, target: &Path, uid: u32) -> HalResult<()> {
         use rustix::mount::{mount, MountFlags};
-        let flags = MountFlags::NOSUID | MountFlags::NODEV | MountFlags::NOEXEC;
+        let mut flags = MountFlags::NOSUID | MountFlags::NODEV | MountFlags::NOEXEC;
+        if volume.fixed {
+            flags |= MountFlags::RDONLY;
+        }
         let data = match volume.fs {
-            FsKind::Vfat | FsKind::Exfat => format!("uid={uid},gid={uid},fmask=0077,dmask=0077"),
+            FsKind::Vfat | FsKind::Exfat | FsKind::Ntfs => {
+                format!("uid={uid},gid={uid},fmask=0077,dmask=0077")
+            }
             FsKind::Ext4 => String::new(),
         };
         let data = std::ffi::CString::new(data).map_err(|_| HalError::InvalidArgument)?;
@@ -211,6 +272,52 @@ mod tests {
             .map(|v| (v.device.as_str(), v.label.as_str()))
             .collect();
         assert_eq!(names, [("sdb1", "STICK"), ("sdc", "CARD")]);
+        assert!(v.iter().all(|v| !v.fixed));
+        // built-in disks: this system's own partitions are in use, the others are not
+        let mut ntfs = vec![0u8; 2048];
+        ntfs[3..11].copy_from_slice(b"NTFS    ");
+        assert_eq!(identify(&ntfs), Some((FsKind::Ntfs, String::new())));
+        let mut ext = vec![0u8; 2048];
+        ext[1080..1082].copy_from_slice(&[0x53, 0xEF]);
+        ext[1144..1148].copy_from_slice(b"home");
+        put("sys/block/sda/sda2/partition", b"2\n");
+        put("sys/block/sda/sda3/partition", b"3\n");
+        put("dev/sda2", &ntfs);
+        put("dev/sda3", &ext);
+        put("sys/block/loop0/removable", b"0\n");
+        put("dev/loop0", &ext);
+        put(
+            "proc/mounts",
+            b"/dev/sda1 /boot/efi vfat rw 0 0\ntmpfs /run tmpfs rw 0 0\n",
+        );
+        put(
+            "proc/mounts",
+            b"/dev/sda1 /boot/efi vfat rw 0 0\ntmpfs /run tmpfs rw 0 0\n",
+        );
+        let fixed = Drives::new(&root).fixed_volumes();
+        let names: Vec<_> = fixed
+            .iter()
+            .map(|v| (v.device.as_str(), v.fs, v.label.as_str(), v.fixed))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("sda2", FsKind::Ntfs, "", true),
+                ("sda3", FsKind::Ext4, "home", true)
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_kernels_own_mounts_are_read_from_its_table() {
+        let root = std::env::temp_dir().join(format!("hal-kmounts-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("proc")).unwrap();
+        let table = "ultar / ext4 ro 0 0\nultar /media/nvme0-2048 ntfs (nur lesen) ro 0 0\n\
+ultar /media/usb0-0 vfat ro 0 0\nultar /media/../etc x ro 0 0\n/dev/sda1 /boot/efi vfat rw 0 0\n";
+        std::fs::write(root.join("proc/mounts"), table).unwrap();
+        assert_eq!(Drives::new(&root).kernel_mounts(), ["nvme0-2048", "usb0-0"]);
+        assert!(Drives::new(root.join("none")).kernel_mounts().is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }
 

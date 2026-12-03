@@ -310,7 +310,7 @@ fn confirmed(s: &Scene) -> u32 {
     let app = listed.iter().find(|a| a.app == MOUSEPAD).unwrap();
     assert_eq!(app.profile, "app.foreign");
     let uid = app.uid;
-    assert!((20000..=20009).contains(&uid));
+    assert!((20000..=20063).contains(&uid));
     let apps = call(&s.settings, &List {}).apps;
     assert_eq!(apps.len(), 1);
     assert!(

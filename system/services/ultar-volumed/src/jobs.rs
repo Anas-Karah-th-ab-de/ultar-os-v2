@@ -73,6 +73,31 @@ pub fn drive_post(name: &str) -> Post {
     }
 }
 
+/// The notification that says how formatting the drive `name` went.
+pub fn format_post(name: &str, ok: bool) -> Post {
+    let (title, body, urgency) = if ok {
+        (
+            "volumed.format.done.title",
+            "volumed.format.done.body",
+            Urgency::Normal,
+        )
+    } else {
+        (
+            "volumed.format.failed.title",
+            "volumed.format.failed.body",
+            Urgency::High,
+        )
+    };
+    Post {
+        urgency,
+        category: Category::System,
+        app_id: APP_ID.to_owned(),
+        title: Text::key(title).with(TextArg::Verbatim(name.to_owned())),
+        body: Body::Localized(Text::key(body)),
+        actions: Vec::new(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

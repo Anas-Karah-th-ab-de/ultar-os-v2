@@ -21,6 +21,8 @@ ultar-svckit = { path = "../../core/ultar-svckit" }
 serde = { version = "1", features = ["derive"] }
 ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }
 ultar-hal = { path = "../../hal/ultar-hal" }
+# Makes the new, empty FAT file system of a formatted drive (MIT, pure Rust).
+fatfs = { version = "0.3", default-features = false, features = ["std", "alloc"] }
 rustix = { version = "1", default-features = false, features = ["std", "mount", "fs", "process"] }
 
 [dev-dependencies]

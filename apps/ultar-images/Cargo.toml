@@ -23,6 +23,7 @@ ultar-bus = { path = "../../system/core/ultar-bus" }
 # The decoders: the `image` crate (MIT/Apache-2.0, pure Rust, already used by the shell), with
 # explicit limits on size and memory (decode.rs) – a picture file is hostile input.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "ico"] }
+ultar-place = { path = "../../platform/ultar-place" }
 # The picture and its folder are opened below the granted areas one name at a time, never
 # following a symbolic link (openat + O_NOFOLLOW), as the Files app does.
 rustix = { version = "1", default-features = false, features = ["std", "fs"] }

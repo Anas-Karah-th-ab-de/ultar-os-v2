@@ -58,7 +58,7 @@ an fremde Apps mit Bestätigung des Verwalters; einzelne Datei über die Systema
 | Stufe | Inhalt | Stand |
 |---|---|---|
 | **D1 Systemauswahl** | Dateien als Auswahlfenster, Ort-Zeilen in den Einstellungen, Format `file`, Bus-Regeln | **auf `main` (03.12.2026)** – `docs/integration/file-picker.md`; nicht am Gerät/in QEMU gelaufen |
-| **D1b** | Deskriptor-Übergabe am Bus, Auswahl im vertrauenswürdigen Rahmen, „Speichern unter“, Büro-Apps und Store-Apps | offen |
+| **D1b** | Deskriptor-Übergabe am Bus, Auswahl im vertrauenswürdigen Rahmen, „Speichern unter“, Büro-Apps und Store-Apps | **„Speichern unter“ in der Systemauswahl auf `main` (03.12.)** (`Purpose::Save`); offen: Büro-Apps nutzen es, Deskriptor-Übergabe (Bus kann keine Deskriptoren), vertrauenswürdiger Rahmen, Store-Apps |
 | **D0 Tafeln** | Entwurfstafeln (weit/mittel/kompakt, ar/en, hell/dunkel) für D2–D4, Einträge im Verzeichnis | offen – Freigabe des Inhabers nötig |
 | **D2 Explorer-Oberfläche** | Navigationsbereich mit „Dieses Gerät“/„Bereiche“, Reiter, Krümel-Adressleiste, Vorschau, Archive, Ziehen zwischen Fenstern | offen |
 | **D3 Bereiche** | `ultar-filesd`, Orte der Zellen/Apps, Übertragungszelle, Kopieren zwischen Bereichen | offen (Kern: Zugriff auf Daten fremder Benutzerkennung klären) |
@@ -72,11 +72,11 @@ an fremde Apps mit Bestätigung des Verwalters; einzelne Datei über die Systema
 |---|---|---|
 | Verknüpfung zu den Büro-Apps | **behoben 03.12.**: `launcher.resolve` gibt die Büro-App des Dateityps (PDF, .docx, .xlsx/.csv, Text/Code); vorher „keine App“ | am Gerät belegen |
 | Bilder öffnen | **auf `main` 03.12.**: App `images` (PNG, JPEG, GIF, WebP, BMP, ICO; Ordner durchblättern, Zoom, Drehen) | Abbild bauen, am Gerät belegen |
-| Videos öffnen | es gibt keine App `media`; der Browser hat ein Abspielwerk (MP4/H.264, MP3, AAC, FLAC, Vorbis) | Abspielwerk des Browsers als eigene Crate + Medien-App (OFFEN 9.7) |
-| zip / tar öffnen | **auf `main` 03.12.**: zip, tar, tar.gz entpacken (Öffnen = neuer Ordner daneben), zip packen | hineinsehen ohne Entpacken, weitere Formate (OFFEN 9.8) |
-| Formatieren zu 100 %, ohne Wiederherstellung | es gibt kein Formatieren | App „Datenträger“ + endgültiges Löschen (OFFEN 9.9) |
-| Laufwerke verwalten | nur Einhängen/Auswerfen von Wechseldatenträgern (`volumed`) | App „Datenträger“ (OFFEN 9.9) |
-| Linux- und Windows-Platten lesen | Linux: ext4 + LVM nur lesend im Kern, in „Dateien“ nicht sichtbar · Windows: kein NTFS, kein exFAT | `volumed` meldet interne Platten; NTFS/exFAT nur lesend (OFFEN 9.10) |
+| Videos / Musik öffnen | **auf `main` 03.12.**: App `media` auf dem gemeinsamen Abspielwerk `platform/ultar-playback` (aus dem Browser herausgezogen, nicht neu geschrieben): MP3, AAC/M4A, FLAC, Vorbis, WAV, Opus; Video MP4/H.264; Untertitel aus `.srt` neben dem Video; Pause, Spulen, Ordner durchblättern; Datei wird beim Abspielen von der Platte gelesen (nicht ganz in den Speicher) | Abbild bauen, am Gerät mit Ton belegen · VP9/AV1/H.265 fehlen: kein geprüfter Entpacker in sicherem Rust bzw. Patentlizenz (OFFEN 9.7) |
+| zip / tar öffnen | **auf `main` 03.12.**: zip, tar, tar.gz, tar.xz, tar.zst, 7z entpacken (Öffnen = neuer Ordner daneben), zip packen, „Inhalt ansehen“ ohne Entpacken | rar (Lizenz), Kennwort-Archive (OFFEN 9.8) |
+| Formatieren zu 100 %, ohne Wiederherstellung | **Teil auf `main` 03.12.**: Wechsellaufwerk in „Dateien“ formatieren oder vollständig überschreiben (`volumes.format`). Auf Flash-Speicher kann Überschreiben „ohne Wiederherstellung“ nicht garantieren (Reserveblöcke) | Löschkommando des Laufwerks (Secure Erase/Sanitize), am Gerät belegen (OFFEN 9.9) |
+| Laufwerke verwalten | Einhängen, Auswerfen, Formatieren von Wechsellaufwerken; fremde eingebaute Platten nur lesend sichtbar | App „Datenträger“ (Partitionen, eingebaute Platten, nur Verwalter) (OFFEN 9.9) |
+| Linux- und Windows-Platten lesen | **Teil auf `main` 03.12.**: `volumed` hängt Partitionen fremder Systeme auf eingebauten Platten (ext4, FAT, exFAT; NTFS wo der Kern es liest) **nur lesend** ein und meldet sie als `internal`; „Dateien“ zeigt sie als „Platte … (nur lesen)“. Der Ultar-Kern liest exFAT und NTFS nur lesend unter `/media` (`drivers/kernel/exfat`, `drivers/kernel/ntfs`; Kern gebaut, nicht gebootet); der Launcher bindet `/media` nur lesend als Laufwerksbereich in die Zellen, `volumed` meldet die Einhängungen des Kerns | am Testrechner mit Windows-Platte belegen; Schreiben/Formatieren von Sticks unter dem Ultar-Kern (Kern hängt nur lesend ein) (OFFEN 9.10) |
 
 ## 6. Entscheidungen (03.12.2026)
 

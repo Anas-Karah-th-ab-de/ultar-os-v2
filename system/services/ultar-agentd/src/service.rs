@@ -2,6 +2,7 @@
 
 use crate::activity::Log;
 use crate::brain;
+use crate::flows::{self, Store};
 use crate::session;
 use crate::toolbox::{BusThinker, BusTools};
 use crate::tools::{self, Limits};
@@ -20,7 +21,7 @@ use ultar_bus::messages::llm_cloud::CloudState;
 use ultar_bus::messages::mesh::MeshState;
 use ultar_bus::messages::mesh_model::{Lender, Models};
 use ultar_bus::messages::settings::{Changed, Get, Set, SettingValue};
-use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Text, Topic};
+use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Text, TextArg, Topic};
 use ultar_svckit::{Bus, Service};
 
 /// How often the helper looks whether a paired device lends a model.
@@ -46,6 +47,12 @@ pub struct AgentService {
     log: Log,
     /// The settings service told what the person allowed.
     settings_known: bool,
+    /// The person's flows (none without a folder).
+    flows: Option<Store>,
+    /// The person's time zone (`datetime.timezone.name`; UTC until known).
+    zone: String,
+    /// A flow started by its trigger is running.
+    flow_running: bool,
 }
 
 /// The words the brain gets: the request, and the marked passage that came along.
@@ -75,6 +82,8 @@ pub const HISTORY_KEY: &str = "assistant.history_days";
 pub const SEE_SCREEN_KEY: &str = "assistant.see_screen";
 /// The setting that warns about suspicious links in the model's answers.
 pub const CHECK_LINKS_KEY: &str = "assistant.check_links";
+/// The setting that names the person's time zone (daily flows run by it).
+pub const ZONE_KEY: &str = "datetime.timezone.name";
 
 fn now() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -86,6 +95,7 @@ impl AgentService {
     pub fn new(dir: Option<&Path>) -> Self {
         Self {
             log: Log::open(dir),
+            flows: dir.map(Store::open),
             // Acting is off until the person switched it on (`assistant.act`); seeing the
             // screen is off until the person allowed it (`assistant.see_screen`).
             limits: Limits {
@@ -130,6 +140,7 @@ impl AgentService {
                 self.limits.check_links = *on;
             }
             (None, SettingValue::Flag(on)) if key == INCOGNITO_KEY => self.incognito = *on,
+            (None, SettingValue::Text(zone)) if key == ZONE_KEY => self.zone.clone_from(zone),
             _ => {}
         }
     }
@@ -148,6 +159,7 @@ impl AgentService {
                 ACT_KEY.to_owned(),
                 SEE_SCREEN_KEY.to_owned(),
                 CHECK_LINKS_KEY.to_owned(),
+                ZONE_KEY.to_owned(),
             ]);
             // incognito is not read at the start: it is switched off (`reset_incognito`)
             let mut answered = false;
@@ -249,6 +261,7 @@ impl AgentService {
         let shown = if quiet { String::new() } else { asked.clone() };
         let stop = Arc::new(AtomicBool::new(false));
         let (card_shown, worker_stop) = (shown.clone(), stop.clone());
+        let kept = self.flows.clone();
         let started = bus.later(move |client| {
             let thinker = BusThinker {
                 client,
@@ -260,6 +273,8 @@ impl AgentService {
                 lately,
                 id,
                 shown,
+                limits: limits.clone(),
+                flows: kept,
                 stop: worker_stop,
             };
             let answer = session::answer(&text, brain, &thinker, &tools, &limits);
@@ -284,6 +299,72 @@ impl AgentService {
             self.asking.insert(id, entry);
         } else {
             let _ = request.fail(ErrorCode::ServiceBusy);
+        }
+    }
+
+    /// Starts the first flow whose time has come – one at a time, and only while the person
+    /// lets the helper act. A step the person must confirm asks in the system dialog, as
+    /// in a request. The run shows as a card and is written down like a request.
+    fn run_due_flow(&mut self, bus: &Bus<'_, Self>) {
+        if self.flow_running || self.limits.read_only || !self.settings_known {
+            return;
+        }
+        let Some(store) = self.flows.clone() else {
+            return;
+        };
+        let at = now();
+        let offset = ultar_i18n::tz::offset(&self.zone, i64::try_from(at).unwrap_or(0));
+        let Some(flow) = store.due(at, offset).into_iter().next() else {
+            return;
+        };
+        // a flow that cannot start now waits for its next time instead of starting late
+        store.ran(&flow.name, at);
+        self.next += 1;
+        let id = self.next;
+        let (reach, lately, limits) = (self.reach_words(), self.lately(), self.limits.clone());
+        let name = flow.name.clone();
+        let started = bus.later(move |client| {
+            let tools = BusTools {
+                client,
+                reach,
+                lately,
+                id,
+                shown: flow.name.clone(),
+                limits: limits.clone(),
+                flows: None,
+                stop: Arc::new(AtomicBool::new(false)),
+            };
+            let report = flows::run(&flow, &tools, &limits);
+            Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
+                service.flow_done(id, &flow.name, &report, bus);
+            })
+        });
+        if started {
+            self.flow_running = true;
+            bus.publish(&Card {
+                id,
+                state: CardState::Working,
+                request: name,
+                text: Text::default(),
+            });
+        }
+    }
+
+    fn flow_done(&mut self, id: u64, name: &str, report: &flows::Report, bus: &Bus<'_, Self>) {
+        self.flow_running = false;
+        let answer = Answer {
+            text: Text::key("agent.says").with(TextArg::Verbatim(report.told.clone())),
+            ..Answer::default()
+        };
+        bus.publish(&Card {
+            id,
+            state: CardState::Done,
+            request: name.to_owned(),
+            text: answer.text.clone(),
+        });
+        if !self.incognito {
+            self.log.note(name, &answer, now(), false);
+            bus.retain(self.log.list());
         }
     }
 
@@ -441,5 +522,6 @@ impl Service for AgentService {
         self.read_settings(bus);
         self.reset_incognito(bus);
         self.look(bus);
+        self.run_due_flow(bus);
     }
 }

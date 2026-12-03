@@ -4,6 +4,7 @@
 pub mod client;
 pub mod config;
 pub mod engine;
+pub mod gpubuild;
 pub mod http;
 #[cfg(feature = "llama")]
 pub mod llama;

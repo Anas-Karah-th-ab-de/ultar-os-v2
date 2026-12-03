@@ -11,6 +11,8 @@ ultar-pdf            ultar-pdf          -         system
 ultar-terminal       ultar-terminal     -         system
 ultar-remote         ultar-remote       -         system
 ultar-images         ultar-images       -         system
+ultar-media          ultar-media        -         system
+ultar-disks          ultar-disks        -         system
 # Ultar Office (desktop): needs ULTAR_OFFICE_BIN=<the ibisOffice built by external/ibis-office/build.sh>, see
 # external/ibis-office/host/prepare-payload.sh. Without it the store is built without this package (a line says so).
 ultar-office-suite   ultar-office-suite -         system  ultar-office-pick

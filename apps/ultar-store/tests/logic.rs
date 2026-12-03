@@ -9,7 +9,7 @@ use ultar_store::state::{Area, OpState, Surface};
 use ultar_store::{search, source::LoadedCatalog, update, Store};
 
 fn loaded() -> LoadedCatalog {
-    let catalog = Catalog::parse(ultar_store::BUILT_IN_CATALOG).unwrap();
+    let catalog = Catalog::parse(include_str!("fixtures/sample-catalog.toml")).unwrap();
     LoadedCatalog {
         catalog,
         verified: true,
@@ -22,7 +22,7 @@ fn loaded() -> LoadedCatalog {
 /// (`tools/release/catalog/foreign.*-runtime.toml` with its values filled in).
 fn release_components() -> Catalog {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/release/catalog");
-    let mut text = String::from(ultar_store::BUILT_IN_CATALOG);
+    let mut text = String::from(include_str!("fixtures/sample-catalog.toml"));
     for name in ["linux", "windows", "android"] {
         text.push('\n');
         text.push_str(
@@ -46,8 +46,19 @@ fn release_components() -> Catalog {
 }
 
 #[test]
-fn built_in_catalog_parses_with_its_nine_components() {
+fn the_shipped_catalogue_lists_nothing_that_cannot_be_installed() {
     let cat = Catalog::parse(ultar_store::BUILT_IN_CATALOG).unwrap();
+    assert_eq!(cat.format_version, ultar_store::catalog::FORMAT_VERSION);
+    assert!(
+        cat.apps.is_empty(),
+        "the image catalogue has no directory: no app entries"
+    );
+    assert!(cat.components.is_empty());
+}
+
+#[test]
+fn sample_catalog_parses_with_its_nine_components() {
+    let cat = Catalog::parse(include_str!("fixtures/sample-catalog.toml")).unwrap();
     assert_eq!(cat.format_version, ultar_store::catalog::FORMAT_VERSION);
     assert_eq!(cat.apps.len(), 9);
     let ids: Vec<&str> = cat.apps.iter().map(|a| a.id.as_str()).collect();
@@ -116,7 +127,7 @@ fn catalog_rejects_bad_input() {
 
 #[test]
 fn search_file_type_finds_the_component() {
-    let cat = Catalog::parse(ultar_store::BUILT_IN_CATALOG).unwrap();
+    let cat = Catalog::parse(include_str!("fixtures/sample-catalog.toml")).unwrap();
     let hits = search::search(&cat, ".xlsx");
     assert!(!hits.is_empty());
     assert!(hits.iter().any(|h| h.app.id == "km-office"));
@@ -144,7 +155,7 @@ fn search_file_type_finds_the_component() {
 
 #[test]
 fn search_is_arabic_tolerant() {
-    let cat = Catalog::parse(ultar_store::BUILT_IN_CATALOG).unwrap();
+    let cat = Catalog::parse(include_str!("fixtures/sample-catalog.toml")).unwrap();
     // "متجر" style Arabic name search; and diacritic-tolerant: strip harakat.
     let hits = search::search(&cat, "مكتبية");
     assert!(hits.iter().any(|h| h.app.id == "km-office"));
@@ -155,7 +166,7 @@ fn search_is_arabic_tolerant() {
 
 #[test]
 fn search_ranks_name_start_first() {
-    let cat = Catalog::parse(ultar_store::BUILT_IN_CATALOG).unwrap();
+    let cat = Catalog::parse(include_str!("fixtures/sample-catalog.toml")).unwrap();
     let hits = search::search(&cat, "coder");
     assert_eq!(hits.first().map(|h| h.app.id.as_str()), Some("coder"));
     assert_eq!(hits.first().unwrap().kind, MatchKind::NameStart);
@@ -187,7 +198,7 @@ fn loading_to_ready_to_installed_flow() {
 #[test]
 fn version_update_detection_when_catalogue_carries_versions() {
     let mut s = Store::new();
-    let mut cat = Catalog::parse(ultar_store::BUILT_IN_CATALOG).unwrap();
+    let mut cat = Catalog::parse(include_str!("fixtures/sample-catalog.toml")).unwrap();
     for a in &mut cat.apps {
         if a.id == "km-office" {
             a.version = Some("2.0.0".into());

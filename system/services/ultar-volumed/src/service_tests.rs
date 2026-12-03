@@ -36,3 +36,72 @@ fn usage_measures_the_own_storage_first() {
     let gone = VolumeService::new("/nonexistent/ultar".into(), "/nonexistent".into());
     assert!(gone.usage().places.is_empty());
 }
+
+#[test]
+fn a_built_in_disk_of_another_system_is_listed_as_internal() {
+    use ultar_hal_linux::block::{FsKind, Volume};
+    let mut s = VolumeService::new("/nonexistent".into(), "/run/ultar/media".into());
+    s.user = Some("amal".into());
+    for (device, label, fixed) in [("sda3", "home", true), ("sdb1", "STICK", false)] {
+        let volume = Volume {
+            device: device.into(),
+            fs: FsKind::Ext4,
+            label: label.into(),
+            fixed,
+        };
+        let mount = Mount {
+            target: s.media.join("amal").join(folder(label, device)),
+            volume,
+            owner: "amal".into(),
+        };
+        s.mounts.insert(device.into(), mount);
+    }
+    let state = s.state();
+    let seen: Vec<_> = state
+        .mounted
+        .iter()
+        .map(|m| (m.id.as_str(), m.uri.as_str(), m.internal))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("sda3", "file:///run/ultar/media/amal/home", true),
+            ("sdb1", "file:///run/ultar/media/amal/STICK", false)
+        ]
+    );
+    // another person's drives are not theirs to see
+    s.user = Some("omar".into());
+    assert!(s.state().mounted.is_empty());
+}
+
+#[test]
+fn the_kernels_own_mounts_are_listed_as_read_only_disks() {
+    let root = std::env::temp_dir().join(format!("volumed-kern-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("proc")).unwrap();
+    let table = "ultar / ext4 ro 0 0\nultar /media/nvme0-2048 ntfs (nur lesen) ro 0 0\n";
+    std::fs::write(root.join("proc/mounts"), table).unwrap();
+    let mut s = VolumeService::new(root.clone(), "/run/ultar/media".into());
+    assert!(
+        s.state().mounted.is_empty(),
+        "nobody in front: nothing is shown"
+    );
+    s.user = Some("amal".into());
+    let state = s.state();
+    let seen: Vec<_> = state
+        .mounted
+        .iter()
+        .map(|m| (m.id.as_str(), m.name.as_str(), m.uri.as_str(), m.internal))
+        .collect();
+    assert_eq!(
+        seen,
+        [(
+            "kern:nvme0-2048",
+            "nvme0-2048",
+            "file:///media/nvme0-2048",
+            true
+        )]
+    );
+    // such a disk is neither ejected nor formatted by this service
+    assert_eq!(s.eject("kern:nvme0-2048"), EjectOutcome::Unknown);
+    std::fs::remove_dir_all(&root).unwrap();
+}

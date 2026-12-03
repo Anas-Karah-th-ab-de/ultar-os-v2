@@ -2,7 +2,7 @@
 //! same session as the service, with a model behind an OpenAI-style HTTP address (the model
 //! service of this system, or `llama-server`) and tools that only note what they were asked.
 //!
-//! `cargo run --release --example modelltest -- 127.0.0.1:8090 [name]`
+//! `cargo run --release --example modelltest -- 127.0.0.1:8090 [name] [json]`
 //!
 //! Per request: did the model keep the answer form (otherwise the session falls back to the
 //! smallest help), did it pick the expected tool with the expected argument, how long it took.
@@ -19,6 +19,8 @@ use ultar_bus::messages::agent::{Brain, StepOutcome};
 /// A model behind `POST /v1/chat/completions`; keeps every raw answer.
 struct Http {
     addr: String,
+    /// Ask for a JSON object, as the model bridge of the system does.
+    json: bool,
     raw: RefCell<Vec<String>>,
 }
 
@@ -45,11 +47,14 @@ fn body_of(reply: &str) -> Option<String> {
 
 impl Thinker for Http {
     fn think(&self, system: &str, prompt: &str) -> Option<String> {
-        let ask = serde_json::json!({
+        let mut ask = serde_json::json!({
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
             "max_tokens": MAX_TOKENS, "temperature": 0, "stream": false,
-        })
-        .to_string();
+        });
+        if self.json {
+            ask["response_format"] = serde_json::json!({"type": "json_object"});
+        }
+        let ask = ask.to_string();
         let mut s = TcpStream::connect(&self.addr).ok()?;
         s.set_read_timeout(Some(Duration::from_secs(110))).ok()?;
         let head = format!(
@@ -98,6 +103,7 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let addr = args.next().unwrap_or_else(|| "127.0.0.1:8090".to_owned());
     let name = args.next().unwrap_or_else(|| "model".to_owned());
+    let json = args.next().as_deref() == Some("json");
     let (mut form, mut right, mut total_ms) = (0, 0, 0u128);
     let cases: Vec<Vec<&str>> = CASES
         .lines()
@@ -108,6 +114,7 @@ fn main() {
         let (request, tool, arg) = (&case[0], &case[1], &case[2]);
         let model = Http {
             addr: addr.clone(),
+            json,
             raw: RefCell::new(Vec::new()),
         };
         let notes = Notes::default();

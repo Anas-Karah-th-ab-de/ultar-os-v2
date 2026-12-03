@@ -15,6 +15,7 @@ agent.action.restart = إعادة تشغيل هذا الجهاز
 agent.action.power_off = إيقاف تشغيل هذا الجهاز
 agent.action.suspend = وضع هذا الجهاز في السكون
 agent.action.setting_set = تغيير إعداد حسّاس في النظام
+agent.action.flow_delete = حذف مهمة تلقائية
 agent.action.close_app = إغلاق تطبيق؛ يضيع ما لم يُحفظ فيه
 agent.action.sign_out = تسجيل الخروج وإغلاق التطبيقات المفتوحة
 agent.action.see_screen = السماح للمساعد برؤية الشاشة (التقاط صورة للشاشة)

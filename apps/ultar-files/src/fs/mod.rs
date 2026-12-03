@@ -6,6 +6,7 @@
 //! [`FsError::key`] is an i18n key.
 
 pub mod archive;
+pub mod archive_more;
 mod area;
 pub mod copy;
 mod name;

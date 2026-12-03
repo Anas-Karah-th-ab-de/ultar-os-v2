@@ -49,6 +49,8 @@ pub enum Target {
     PickOk,
     /// Picker: cancel.
     PickCancel,
+    /// Picker, "Save as": the field with the new file's name.
+    PickName,
     /// Install sheet: the internet switch.
     ForeignInternet,
     /// Install sheet: the local network.
@@ -94,11 +96,15 @@ pub enum Command {
     Extract,
     /// Pack the selected items into a zip.
     Compress,
+    /// Look into the selected archive without unpacking it.
+    Peek,
+    /// Erase and format the removable drive shown.
+    Format,
 }
 
 impl Command {
     /// Every command in menu id order.
-    pub const ALL: [Command; 17] = [
+    pub const ALL: [Command; 19] = [
         Command::Open,
         Command::Copy,
         Command::Cut,
@@ -116,6 +122,8 @@ impl Command {
         Command::Install,
         Command::Extract,
         Command::Compress,
+        Command::Peek,
+        Command::Format,
     ];
 
     /// Menu item id.
@@ -148,6 +156,8 @@ impl Command {
             Command::Install => "files.cmd.install",
             Command::Extract => "files.cmd.extract",
             Command::Compress => "files.cmd.compress",
+            Command::Peek => "files.cmd.peek",
+            Command::Format => "files.cmd.format",
         }
     }
 }
@@ -159,6 +169,12 @@ pub enum Effect {
     Reload,
     /// Start a job in the background.
     Job(JobKind),
+    /// Look into an archive and show what it holds.
+    Peek(crate::fs::Loc),
+    /// Unpack an archive; a locked one asks for its password first.
+    Unpack(crate::fs::Loc),
+    /// Erase and format the drive `id` under `name`; `true`: overwrite all of it first.
+    Format(String, String, bool),
     /// Open `uri` with `app` (`launcher.start` v2); `fallback` is the Store page to offer
     /// when the app is not installed.
     Launch {

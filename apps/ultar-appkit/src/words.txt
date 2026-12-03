@@ -1,0 +1,6 @@
+quantity: bestand, menge, anzahl, stück, stueck, qty, quantity, stock, on hand, الكمية, المخزون, العدد
+minimum: mindest, minimum, min, meldebestand, reorder, الحد الأدنى
+money: preis, price, cost, kosten, betrag, amount, wert, السعر, المبلغ, التكلفة
+code: ean, barcode, sku, artikelnummer, art.-nr, art.nr, seriennummer, serial, code, الباركود
+yes: 1, true, yes, y, ja, j, x, نعم
+no: 0, false, no, n, nein, لا

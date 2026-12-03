@@ -52,8 +52,13 @@ pub mod watch;
 pub use ultar_ui::event;
 
 /// The catalogue that ships with the system image (read-only; a stick or an
-/// update replaces it via `ULTAR_STORE_CATALOG`).
+/// update replaces it via `ULTAR_STORE_CATALOG`). It lists no app: every entry comes from a
+/// signed catalogue that really offers its package.
 pub const BUILT_IN_CATALOG: &str = include_str!("../assets/ultar-catalog.toml");
+
+/// Sample entries for the unit tests (`tests/fixtures/sample-catalog.toml`, not shipped).
+#[cfg(test)]
+pub(crate) const SAMPLE_CATALOG: &str = include_str!("../tests/fixtures/sample-catalog.toml");
 
 pub use state::Store;
 

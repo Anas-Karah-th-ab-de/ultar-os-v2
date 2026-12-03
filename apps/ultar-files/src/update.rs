@@ -393,8 +393,12 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
             Vec::new()
         }
         Command::Undo if !busy && s.edit.undo.can_undo() => vec![Effect::Job(JobKind::Undo)],
-        Command::Extract | Command::Compress if !busy && !s.in_trash() => {
+        Command::Extract | Command::Compress | Command::Peek if !busy && !s.in_trash() => {
             crate::update_jobs::archive_command(s, cmd, sel)
+        }
+        Command::Format => {
+            crate::update_jobs::format_command(s);
+            Vec::new()
         }
         Command::Eject => match &s.folder.area {
             AreaId::Drive(_) => s
@@ -419,12 +423,24 @@ fn dialog_ok(s: &mut State, policy: Policy) -> Vec<Effect> {
             _ => Vec::new(),
         },
         Some(Dialog::DriveBusy(id)) => vec![Effect::Eject(id)],
+        // the danger button overwrites the whole drive, the other one only formats
+        Some(Dialog::Format(id, name)) => {
+            vec![Effect::Format(id, name, policy == Policy::Replace)]
+        }
         _ => Vec::new(),
     }
 }
 
 /// The rename dialog was confirmed with `text`.
 pub fn rename(s: &mut State, text: &str) -> Vec<Effect> {
+    // the same field asks for the password of a locked archive (not trimmed, never empty)
+    if let Some(Dialog::Password(archive)) = s.dialog.clone() {
+        if text.is_empty() {
+            return Vec::new();
+        }
+        s.dialog = None;
+        return vec![Effect::Job(JobKind::Unlock(archive, text.to_owned()))];
+    }
     let Some(Dialog::Rename(loc)) = s.dialog.clone() else {
         return Vec::new();
     };

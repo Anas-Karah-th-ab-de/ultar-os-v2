@@ -10,8 +10,8 @@ use ultar_bus::messages::notify::InvokedHint;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::Changed;
 use ultar_bus::messages::volumes::{
-    Eject, EjectOutcome, EjectReply, Mounted, Space, Usage, UsageReply, VolumesState, INTERNAL,
-    MAX_USAGE, SERVICE,
+    Eject, EjectOutcome, EjectReply, Format, FormatReply, Mounted, Space, Usage, UsageReply,
+    VolumesState, INTERNAL, MAX_USAGE, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_hal::HalError;
@@ -53,6 +53,8 @@ pub struct VolumeService {
     /// The settings service answered (until then the schema defaults are used).
     pub(crate) settings_known: bool,
     pub(crate) jobs: Jobs,
+    /// The drive being erased and formatted (one at a time).
+    pub(crate) formatting: Option<String>,
 }
 
 /// Size and free bytes (for a person without special rights) of the file system at `path`.
@@ -104,26 +106,37 @@ impl VolumeService {
             settings: StorageSettings::default(),
             settings_known: false,
             jobs: Jobs::default(),
+            formatting: None,
         }
     }
 
     pub(crate) fn state(&self) -> VolumesState {
-        VolumesState {
-            mounted: self
-                .mounts
-                .iter()
-                .filter(|(_, m)| Some(&m.owner) == self.user.as_ref())
-                .map(|(id, m)| Mounted {
-                    id: id.clone(),
-                    name: if m.volume.label.is_empty() {
-                        id.clone()
-                    } else {
-                        m.volume.label.clone()
-                    },
-                    uri: format!("file://{}", m.target.display()),
-                })
-                .collect(),
+        let mut mounted: Vec<Mounted> = self
+            .mounts
+            .iter()
+            .filter(|(_, m)| Some(&m.owner) == self.user.as_ref())
+            .map(|(id, m)| Mounted {
+                id: id.clone(),
+                name: if m.volume.label.is_empty() {
+                    id.clone()
+                } else {
+                    m.volume.label.clone()
+                },
+                uri: format!("file://{}", m.target.display()),
+                internal: m.volume.fixed,
+            })
+            .collect();
+        // under the Ultar kernel the drives are the kernel's own read-only mounts below
+        // /media (the launcher binds that folder into the cells as the drives area)
+        if self.user.is_some() {
+            mounted.extend(self.drives.kernel_mounts().into_iter().map(|name| Mounted {
+                id: format!("kern:{name}"),
+                uri: format!("file:///media/{name}"),
+                name,
+                internal: true,
+            }));
         }
+        VolumesState { mounted }
     }
 
     /// Where the person's own files of this device are kept: the data partition when the
@@ -223,7 +236,8 @@ impl VolumeService {
             {
                 continue;
             }
-            if self.settings.automount {
+            // a built-in disk is not "put in": it is mounted (read-only) without asking
+            if self.settings.automount || volume.fixed {
                 self.mount_one(volume, bus);
             } else {
                 self.offer(volume, bus);
@@ -232,7 +246,10 @@ impl VolumeService {
     }
 
     pub(crate) fn scan(&mut self, bus: &Bus<'_, Self>) {
-        let present = self.drives.volumes();
+        // the drives that can be pulled, and the partitions of other systems on the built-in
+        // disks (read-only)
+        let mut present = self.drives.volumes();
+        present.extend(self.drives.fixed_volumes());
         // Pulled out: detach what is left of them, withdraw their offers.
         let gone: Vec<String> = self
             .mounts
@@ -305,6 +322,16 @@ impl Service for VolumeService {
         if request.method() == Usage::METHOD {
             let _ = match request.decode::<Usage>() {
                 Ok(_) => request.reply(&self.usage()),
+                Err(_) => request.fail(ErrorCode::BadPayload),
+            };
+            return;
+        }
+        if request.method() == Format::METHOD {
+            let _ = match request.decode::<Format>() {
+                Ok(f) => {
+                    let outcome = self.format(&f, bus);
+                    request.reply(&FormatReply { outcome })
+                }
                 Err(_) => request.fail(ErrorCode::BadPayload),
             };
             return;

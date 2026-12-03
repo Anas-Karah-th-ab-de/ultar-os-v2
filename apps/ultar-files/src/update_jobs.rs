@@ -18,7 +18,7 @@ fn notice_of_job(kind: &JobKind) -> (&'static str, bool) {
         JobKind::Purge(_) => ("files.notice.purged", false),
         JobKind::Empty => ("files.notice.emptied", false),
         JobKind::Undo => ("files.notice.undone", false),
-        JobKind::Extract(_) => ("files.notice.extracted", true),
+        JobKind::Extract(_) | JobKind::Unlock(..) => ("files.notice.extracted", true),
         JobKind::Pack(..) => ("files.notice.packed", true),
     }
 }
@@ -82,7 +82,10 @@ pub(crate) fn archive_command(s: &mut State, cmd: Command, sel: Vec<Loc>) -> Vec
     use crate::fs::archive::{format_of, zip_name};
     match (cmd, sel.as_slice()) {
         (Command::Extract, [one]) if one.name().is_some_and(|n| format_of(n).is_some()) => {
-            vec![Effect::Job(JobKind::Extract(one.clone()))]
+            vec![Effect::Unpack(one.clone())]
+        }
+        (Command::Peek, [one]) if one.name().is_some_and(|n| format_of(n).is_some()) => {
+            vec![Effect::Peek(one.clone())]
         }
         (Command::Compress, [_, ..]) => {
             let folder = match s.folder.name() {
@@ -92,6 +95,38 @@ pub(crate) fn archive_command(s: &mut State, cmd: Command, sel: Vec<Loc>) -> Vec
             let name = zip_name(&sel, &folder);
             vec![Effect::Job(JobKind::Pack(sel, s.folder.clone(), name))]
         }
+        _ => Vec::new(),
+    }
+}
+
+/// The removable drive whose folder is shown (a built-in disk is never formatted here).
+pub(crate) fn drive_shown(s: &State) -> Option<&crate::model::Drive> {
+    let shown = s.drives.iter().find(|d| d.area == s.folder.area)?;
+    (!shown.internal).then_some(shown)
+}
+
+/// "Format…" asks first: everything on the drive is lost.
+pub(crate) fn format_command(s: &mut State) {
+    if let Some((id, name)) = drive_shown(s).map(|d| (d.id.clone(), d.name.clone())) {
+        s.dialog = Some(Dialog::Format(id, name));
+    }
+}
+
+/// The answer of `volumes.format`: started (the drive leaves the list until it is done and
+/// comes back empty) or refused.
+pub fn format_started(s: &mut State, id: &str, name: &str, started: bool) -> Vec<Effect> {
+    if !started {
+        s.notice = Some(notice("files.notice.format_refused", 1, name, false));
+        return Vec::new();
+    }
+    let leave = s
+        .drives
+        .iter()
+        .any(|d| d.id == id && d.area == s.folder.area);
+    s.drives.retain(|d| d.id != id);
+    s.notice = Some(notice("files.notice.formatting", 1, name, false));
+    match (leave, s.places.first().cloned()) {
+        (true, Some(home)) => go(s, Loc::root(home)),
         _ => Vec::new(),
     }
 }

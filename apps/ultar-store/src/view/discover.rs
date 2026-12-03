@@ -4,11 +4,14 @@
 use super::{chrome, is_compact, rows, HitMap};
 use crate::action::StoreAction;
 use crate::state::Store;
+use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, InfoBar, Label, List, Scroll, Text, Tone, Widget};
+use ultar_ui::widgets::{
+    Button, ButtonVariant, EmptyState, InfoBar, Label, List, Scroll, Text, Tone, Widget,
+};
 
 /// Cards per row on the desktop board (grid: `repeat(4, 1fr)`).
 const GRID_COLUMNS: usize = 4;
@@ -21,6 +24,16 @@ pub(crate) fn discover_page(
 ) -> Result<(), UiError> {
     if store.catalog.data.is_none() {
         return chrome::page_title_only(ui, parent);
+    }
+    if store.apps().is_empty() {
+        // The catalogue offers nothing (the image's own one lists no app): say where apps come
+        // from instead of an empty grid.
+        ui.add(
+            parent,
+            EmptyState::new(IconId::Compass, Label::key("store.discover.empty"))
+                .message(Label::key("store.discover.empty-hint")),
+        )?;
+        return Ok(());
     }
     let scroll = ui.add_sized(parent, Scroll::new(), Sizing::grow(1))?;
     let body = ui.add_sized(scroll, Flex::column().gap(Space::S16), Sizing::grow(1))?;

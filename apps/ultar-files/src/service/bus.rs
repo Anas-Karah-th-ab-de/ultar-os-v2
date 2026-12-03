@@ -21,7 +21,9 @@ pub mod contract {
     pub use ultar_bus::messages::launcher::{
         launcher_id, Resolve, ResolveReply, Role, Start, ERROR_UNKNOWN_APP,
     };
-    pub use ultar_bus::messages::volumes::{Eject, EjectOutcome, VolumesState};
+    pub use ultar_bus::messages::volumes::{
+        Eject, EjectOutcome, Format, FormatOutcome, VolumesState,
+    };
 }
 
 /// Files' name of an app the launcher resolves as `id` (the inverse of [`contract::launcher_id`]).
@@ -192,6 +194,17 @@ impl VolumesPort for BusVolumes {
         }
     }
 
+    fn format(&mut self, id: &str, name: &str, wipe: bool) -> Result<bool, PortError> {
+        let ask = contract::Format {
+            id: id.to_owned(),
+            label: name.to_owned(),
+            wipe,
+        };
+        // unmounting can take a moment; the work itself runs after the answer
+        let reply = self.bus.call(&ask, TIMEOUT).map_err(|e| port_error(&e))?;
+        Ok(reply.outcome == contract::FormatOutcome::Started)
+    }
+
     fn changed(&mut self) -> Option<Vec<Mounted>> {
         let sub = self.state.as_ref()?;
         let mut last = None;
@@ -205,6 +218,7 @@ impl VolumesPort for BusVolumes {
                     id: m.id,
                     name: m.name,
                     uri: m.uri,
+                    internal: m.internal,
                 })
                 .collect()
         })
@@ -235,6 +249,7 @@ mod tests {
                 id: "sdb1".into(),
                 name: "USB".into(),
                 uri: "file:///m/USB".into(),
+                internal: false,
             }],
         };
         assert_eq!(decode::<VolumesState>(&encode(&v).unwrap()).unwrap(), v);

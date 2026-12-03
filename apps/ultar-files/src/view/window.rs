@@ -13,7 +13,7 @@ use ultar_ui::tokens::{typography, ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
     BarEdge, Button, ButtonVariant, Card, IconButton, Label, List, ListItem, Progress, SearchField,
-    Text,
+    Text, TextField,
 };
 
 /// Builds the whole window for `s` (`compact`: phone layout).
@@ -71,16 +71,18 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
         b.mark(id, Target::Place(i));
     }
     for (i, d) in s.drives.iter().enumerate() {
-        let mut item = ListItem::new(Label::key_with("files.place.drive", &[("name", &d.name)]))
-            .icon(IconId::Usb);
+        let mut item = ListItem::new(super::drive_label(d)).icon(super::drive_icon(d));
         if s.folder.area == d.area {
             item = item.selected();
         }
         let id = ui.add(list, item)?;
         b.mark(id, Target::Drive(i));
-        let name = Label::key_with("files.eject", &[("name", &d.name)]);
-        let eject = ui.add(id, IconButton::new(IconId::Eject, name))?;
-        b.mark(eject, Target::Eject(i));
+        // a disk built into the computer is not ejected
+        if !d.internal {
+            let name = Label::key_with("files.eject", &[("name", &d.name)]);
+            let eject = ui.add(id, IconButton::new(IconId::Eject, name))?;
+            b.mark(eject, Target::Eject(i));
+        }
     }
     if s.has_trash {
         let mut item = ListItem::new(Label::key("files.place.trash")).icon(IconId::Bin);
@@ -222,12 +224,28 @@ fn pick_bar(
         (area, None) => ui.translator().t(area.label_key()).into_owned(),
     };
     let ask = Label::key_with(crate::pick::title_key(purpose), &[("place", &place)]);
-    ui.add_sized(row, Text::new(ask), Sizing::grow(1))?;
+    let save = purpose == ultar_bus::messages::filepick::Purpose::Save;
+    if save {
+        // "Save as": the place in words, then the name to type
+        ui.add(row, Text::new(ask))?;
+        let name = s.outside.pick.as_ref().map_or("", |p| p.name.as_str());
+        let field = TextField::new(Label::key("files.pick.name")).text(name);
+        let field = ui.add_sized(row, field, Sizing::grow(1))?;
+        b.mark(field, Target::PickName);
+    } else {
+        ui.add_sized(row, Text::new(ask), Sizing::grow(1))?;
+    }
     let cancel = ui.add(row, Button::new(Label::key("files.pick.cancel")))?;
     b.mark(cancel, Target::PickCancel);
-    let choose = Button::new(Label::key("files.pick.choose")).variant(ButtonVariant::Primary);
+    let key = if save {
+        "files.pick.save_here"
+    } else {
+        "files.pick.choose"
+    };
+    let choose = Button::new(Label::key(key)).variant(ButtonVariant::Primary);
     let ok = ui.add(row, choose)?;
-    ui.set_disabled(ok, crate::pick::target(s).is_none())?;
+    // "Save as": the name is typed without rebuilding; a name that cannot be used does nothing
+    ui.set_disabled(ok, !save && crate::pick::target(s).is_none())?;
     b.pick_ok = Some(b.mark(ok, Target::PickOk));
     Ok(())
 }

@@ -232,7 +232,9 @@ mod tests {
         let src = EmbeddedCatalogSource::new("image", crate::BUILT_IN_CATALOG);
         let loaded = src.load().unwrap();
         assert!(loaded.verified);
-        assert_eq!(loaded.catalog.apps.len(), 9);
+        // the image ships no entry that cannot be installed
+        assert!(loaded.catalog.apps.is_empty());
+        assert!(loaded.catalog.components.is_empty());
     }
 
     #[test]

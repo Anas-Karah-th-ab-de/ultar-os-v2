@@ -192,6 +192,7 @@ fn a_mounted_drive_is_a_bar_tile_that_opens_and_ejects() {
         id: "sdb1".into(),
         name: "USB".into(),
         uri: "file:///media/anas/USB".into(),
+        internal: false,
     }]);
     let mut h = Harness::with(d, Lang::Ar, ThemeKind::Dark);
     assert!(h.bar.node(&Target::Drive(0)).is_some());
