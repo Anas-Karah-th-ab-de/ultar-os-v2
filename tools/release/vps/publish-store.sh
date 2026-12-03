@@ -3,6 +3,9 @@
 # signing service, fills sizes and digests into the catalogue, signs it, and switches
 # https://ultar.code-craft.tech/store/v1/ to the new set atomically (symlink swap).
 # Usage: publish-store.sh <staging-dir>
+# An upload needs only the apps that change: every app of the current set that the staging does not
+# name is carried over (its catalogue table and its signed .uap, hard-linked), so one app can be
+# updated without rebuilding the others. ULTAR_STORE_REPLACE=1 publishes the staging alone instead.
 # The runtime components of the current set (`[[component]]` tables, published by publish-component.sh)
 # are carried over: their tables are appended to the new catalogue and their files hard-linked into the
 # new set, so publishing apps never drops a component.
@@ -36,8 +39,18 @@ while IFS=$'\t' read -r id ver role stem; do
   echo "PUBLISH-STORE: $stem.uap $size $sum ($role)"
 done <"$IN/apps.tsv"
 grep -v '^#' "$NEW/ultar-catalog.toml.in" | grep -q '@SIZE:\|@SHA256:' && fail "unfilled placeholders"
-# the components of the current set stay (their files as hard links: archives are hundreds of MB)
 CUR=$(readlink -f "$WEB/v1" 2>/dev/null || true)
+# the apps of the current set that this upload does not bring stay
+if [ "${ULTAR_STORE_REPLACE:-0}" != 1 ] && [ -n "$CUR" ] && [ -f "$CUR/ultar-catalog.toml" ]; then
+  kept=$(python3 -I "$D/component-catalog.py" carry-apps "$CUR/ultar-catalog.toml" "$NEW/ultar-catalog.toml.in") \
+    || fail "carrying the apps of the current set over"
+  for f in $kept; do
+    [ -f "$CUR/$f" ] && [ ! -e "$NEW/$f" ] || fail "app file $f"
+    ln "$CUR/$f" "$NEW/$f" 2>/dev/null || cp "$CUR/$f" "$NEW/$f"
+    echo "PUBLISH-STORE: kept app $f"
+  done
+fi
+# the components of the current set stay (their files as hard links: archives are hundreds of MB)
 if [ -n "$CUR" ] && [ -f "$CUR/ultar-catalog.toml" ]; then
   carried=$(python3 -I "$D/component-catalog.py" carry "$CUR/ultar-catalog.toml" "$NEW/ultar-catalog.toml.in") \
     || fail "carrying the components of the current set over"
