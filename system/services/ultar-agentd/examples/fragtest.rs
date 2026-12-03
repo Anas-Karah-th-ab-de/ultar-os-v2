@@ -26,6 +26,14 @@ const LOOKS: [&str; 8] = [
     "sound_status",
 ];
 
+/// Requests that keep, list, run and delete a flow (argument `flows`; needs `assistant.act`).
+const FLOWS: [&str; 4] = [
+    "Keep a flow named quiet that sets the volume to 20 percent and then mutes the sound. It runs only when I ask.",
+    "Which flows do I have?",
+    "Run the flow quiet.",
+    "Delete the flow quiet.",
+];
+
 /// One answer as a line: where it thought, the request, what it said, what it did.
 fn line(text: &str, a: &Answer) -> String {
     let said: Vec<String> = a
@@ -57,6 +65,9 @@ fn main() {
     if args.first().map(String::as_str) == Some("--socket") && args.len() >= 2 {
         socket = args.remove(1);
         args.remove(0);
+    }
+    if args.first().map(String::as_str) == Some("flows") {
+        args = FLOWS.iter().map(|t| (*t).to_owned()).collect();
     }
     if args.is_empty() {
         args = CASES
