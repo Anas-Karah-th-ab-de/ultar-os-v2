@@ -20,6 +20,7 @@ The phone keeps `apps/ultar-office` (static, no GPU needed); `udoc` stays the he
 |---|---|
 | `IBIS_DIST_NAME`: product name in menus and texts | TRADEMARK: a derivative bears its own name |
 | `IBIS_DIST_OFFLINE`: no update check, no font download, `IMAGE(address)` shows #BLOCKED! | S1, S2, S4 |
+| `IBIS_DIST_MIRROR` with `patches/forks/gpui-pre` (layout direction) and `gpui-component` (submenu arrow): right-to-left windows while the words are Arabic | Arabic is read from the right |
 | `IBIS_DIST_MENU_SYMBOLS`: a symbol before each name of the menu bar, no access letter in parentheses after Arabic words (`ملف`, not `ملف(F)`); Alt+letter still works | the menus as an Arabic office shows them |
 | offline build: the start page does not show the request for reports with a link to upstream's issues; the logo in the menu row is the mark's letters alone | cannot be opened without network; readable at 22 px |
 | an archive may expand to 2 GiB at most | S3 |
@@ -73,8 +74,11 @@ makes no connection, and `tools/release/check-staging.sh` (install and start thr
 ## Known limits
 
 - Drawing is in software: an app's cell has no graphics device. Large documents scroll slower than with a GPU.
-- Arabic: the words are Arabic (`i18n/ar`, 10 661 lines); the layout of GPUI is left-to-right – menus are not
-  mirrored and long Arabic paragraphs on the start page can leave their box. German words are not done.
+- Arabic: the words are Arabic (`i18n/ar`, 10 661 lines) and the windows run from right to left
+  (`IBIS_DIST_MIRROR`, `patches/forks/gpui-pre`: menus, toolbars, panels, status bar; a document's own view, the
+  rulers, the sheet's tabs and the zoom slider keep their direction). Checked on pictures of the windows and
+  menus (`pruefung/tour.sh`); dialogs and dragging (splitters, panels) were not gone through one by one.
+  German words are not done.
 - Links in a document are not opened and the pointer keeps one shape (the compositor's protocol has neither).
 - The helper's changes are saved at once, without a copy of the file before.
 - On the Ultar kernel it runs in QEMU (`tools/kern-test/office-kern.sh`: the program answers, the window with a
