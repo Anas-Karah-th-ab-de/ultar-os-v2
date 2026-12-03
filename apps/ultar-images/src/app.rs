@@ -4,6 +4,7 @@
 
 use crate::decode::{self, Picture};
 use crate::place::{self, Place, ReadError};
+use crate::text::Reader;
 use crate::view::{self, View, Zoom};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
@@ -11,10 +12,10 @@ use std::sync::Arc;
 use ultar_ui::canvas::Canvas;
 use ultar_ui::event::{Action, ActionKind, Event, Key, PointerButton};
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
-use ultar_ui::tokens::{ColorRole, Space};
+use ultar_ui::layout::{CrossAlign, Flex, Sizing};
+use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::widgets::{Button, EmptyState, Label, PixelArea, Text};
+use ultar_ui::widgets::{EmptyState, Label, PixelArea};
 use ultar_ui::Point;
 
 /// What the window shows.
@@ -47,11 +48,13 @@ pub enum Command {
     Actual,
     /// A quarter turn clockwise.
     Turn,
+    /// Read the text in the picture.
+    Text,
 }
 
 impl Command {
     /// Every command, in the order of the bar.
-    pub const ALL: [Command; 7] = [
+    pub const ALL: [Command; 8] = [
         Command::Prev,
         Command::Next,
         Command::ZoomOut,
@@ -59,9 +62,10 @@ impl Command {
         Command::Fit,
         Command::Actual,
         Command::Turn,
+        Command::Text,
     ];
 
-    fn key(self) -> &'static str {
+    pub(crate) fn key(self) -> &'static str {
         match self {
             Command::Prev => "images.prev",
             Command::Next => "images.next",
@@ -70,28 +74,35 @@ impl Command {
             Command::Fit => "images.fit",
             Command::Actual => "images.actual",
             Command::Turn => "images.turn",
+            Command::Text => "images.text",
         }
     }
 }
 
 type Loaded = (u64, Result<Picture, ReadError>);
 
+/// A window narrower than this cannot hold every command in one bar: it gets the phone's
+/// two bars below the picture.
+pub const WIDE_BAR: f32 = 820.0;
+
 /// The picture viewer's window.
 pub struct ImagesApp {
     /// The widget tree (the binary swaps it into its window).
     pub ui: Ui,
-    areas: PathBuf,
+    pub(crate) areas: PathBuf,
     place: Option<Place>,
     siblings: Vec<String>,
-    shown: Shown,
-    view: View,
-    buttons: Vec<(NodeId, Command)>,
-    picture: Option<NodeId>,
-    drag: Option<Point>,
+    pub(crate) shown: Shown,
+    pub(crate) view: View,
+    pub(crate) buttons: Vec<(NodeId, Command)>,
+    pub(crate) picture: Option<NodeId>,
+    pub(crate) drag: Option<Point>,
     load: Option<Receiver<Loaded>>,
-    serial: u64,
+    pub(crate) serial: u64,
     /// The picture area's size in pixels at the last painting (the zoom shown in the bar).
-    area_seen: Option<(u32, u32)>,
+    pub(crate) area_seen: Option<(u32, u32)>,
+    /// The text of the picture (`app_text`).
+    pub(crate) text: crate::app_text::TextPart,
     /// Read and decode on the calling thread (tests).
     pub inline_work: bool,
 }
@@ -108,6 +119,12 @@ impl ImagesApp {
     /// A window on the picture `uri` names (`files://…`), or an empty one.
     pub fn new(ui: Ui, areas: PathBuf, uri: Option<&str>) -> Result<ImagesApp, UiError> {
         ImagesApp::with(ui, areas, uri, false)
+    }
+
+    /// Lets the window read the text of its picture with `reader` (the bus call).
+    pub fn set_reader(&mut self, reader: Arc<Reader>) -> Result<(), UiError> {
+        self.text.reader = Some(reader);
+        self.rebuild()
     }
 
     /// As [`ImagesApp::new`]; `inline_work` reads on the calling thread (tests).
@@ -130,6 +147,7 @@ impl ImagesApp {
             load: None,
             serial: 0,
             area_seen: None,
+            text: crate::app_text::TextPart::default(),
             inline_work,
         };
         match uri.map(place::place_of) {
@@ -159,6 +177,11 @@ impl ImagesApp {
         Some((place.name.as_str(), index + 1, self.siblings.len()))
     }
 
+    /// The node of the picture area (while a picture is shown).
+    pub fn picture_node(&self) -> Option<NodeId> {
+        self.picture
+    }
+
     /// The node of a command's button.
     pub fn button(&self, command: Command) -> Option<NodeId> {
         self.buttons
@@ -183,6 +206,7 @@ impl ImagesApp {
 
     /// Starts reading the picture at `place`.
     fn start(&mut self, place: Place) {
+        self.text.reset();
         self.serial += 1;
         self.shown = Shown::Loading;
         self.drag = None;
@@ -216,6 +240,10 @@ impl ImagesApp {
 
     /// Takes a picture that was read meanwhile; `true` when the window changed.
     pub fn poll(&mut self) -> Result<bool, UiError> {
+        if self.poll_text() {
+            self.rebuild()?;
+            return Ok(true);
+        }
         let Some(rx) = self.load.take() else {
             return Ok(false);
         };
@@ -237,7 +265,7 @@ impl ImagesApp {
         }
     }
 
-    fn size(&self) -> Option<(u32, u32)> {
+    pub(crate) fn size(&self) -> Option<(u32, u32)> {
         match &self.shown {
             Shown::Picture(p) => Some((p.width, p.height)),
             _ => None,
@@ -250,6 +278,7 @@ impl ImagesApp {
         match command {
             Command::Prev => at.is_some_and(|(index, _)| index > 1),
             Command::Next => at.is_some_and(|(index, count)| index < count),
+            Command::Text => self.size().is_some() && self.text.can_read(),
             _ => self.size().is_some(),
         }
     }
@@ -273,6 +302,10 @@ impl ImagesApp {
             }
             return self.rebuild();
         }
+        if command == Command::Text {
+            self.read_text();
+            return self.rebuild();
+        }
         let (Some(size), Some(area)) = (self.size(), self.area()) else {
             return Ok(());
         };
@@ -282,7 +315,7 @@ impl ImagesApp {
             Command::Fit => self.view.zoom = Zoom::Fit,
             Command::Actual => self.view.zoom = Zoom::Factor(1.0),
             Command::Turn => self.view.turn(size),
-            Command::Prev | Command::Next => {}
+            Command::Prev | Command::Next | Command::Text => {}
         }
         self.view.settle(size, area);
         self.rebuild()
@@ -292,6 +325,9 @@ impl ImagesApp {
     pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
         for action in actions {
             if action.kind != ActionKind::Activated {
+                continue;
+            }
+            if self.text_action(action.node)? {
                 continue;
             }
             let hit = self.buttons.iter().find(|(n, _)| *n == action.node);
@@ -322,6 +358,7 @@ impl ImagesApp {
             Key::Char('0') => Command::Fit,
             Key::Char('1') => Command::Actual,
             Key::Char('r' | 'R') => Command::Turn,
+            Key::Char('t' | 'T') => Command::Text,
             _ => return Ok(()),
         };
         self.command(command)
@@ -338,7 +375,10 @@ impl ImagesApp {
             Event::PointerDown {
                 pos,
                 button: PointerButton::Primary,
-            } if inside(self, pos) => self.drag = Some(pos),
+            } if inside(self, pos) => {
+                self.drag = Some(pos);
+                self.text.pressed = Some(pos);
+            }
             Event::PointerMove { pos } => {
                 let (Some(from), Some(size), Some(area)) = (self.drag, self.size(), self.area())
                 else {
@@ -350,7 +390,12 @@ impl ImagesApp {
                 self.drag = Some(pos);
                 return self.redraw();
             }
-            Event::PointerUp { .. } | Event::PointerLeave => self.drag = None,
+            Event::PointerUp { pos, .. } => {
+                self.drag = None;
+                // a press that did not move is a click: on a line of text it copies the line
+                return self.text_click(pos);
+            }
+            Event::PointerLeave => self.drag = None,
             Event::Scroll { pos, lines } if inside(self, pos) && lines != 0.0 => {
                 let command = if lines < 0.0 {
                     Command::ZoomIn
@@ -365,98 +410,18 @@ impl ImagesApp {
     }
 
     /// The picture area in the window: x, y, width, height (logical points).
-    fn rect(&mut self) -> Option<(f32, f32, f32, f32)> {
+    pub(crate) fn rect(&mut self) -> Option<(f32, f32, f32, f32)> {
         self.ui.layout();
         let r = self.ui.rect(self.picture?)?;
         Some((r.x, r.y, r.w, r.h))
     }
 
     /// The picture area's size in pixels.
-    fn area(&mut self) -> Option<(u32, u32)> {
+    pub(crate) fn area(&mut self) -> Option<(u32, u32)> {
         let (_, _, w, h) = self.rect()?;
         let s = self.ui.env().scale;
         let (w, h) = ((w * s).round(), (h * s).round());
         (w >= 1.0 && h >= 1.0).then_some((w as u32, h as u32))
-    }
-
-    /// One command's button in a bar. A phone's bar (`spread`) shows the zoom steps as signs
-    /// with their name as the hint, and the widest word gets twice the room.
-    fn bar_button(
-        &mut self,
-        bar: NodeId,
-        command: Command,
-        spread: bool,
-    ) -> Result<NodeId, UiError> {
-        let label = match (spread, command) {
-            (true, Command::ZoomOut) => Label::data("−"),
-            (true, Command::ZoomIn) => Label::data("+"),
-            (true, Command::Actual) => Label::data("1:1"),
-            _ => Label::key(command.key()),
-        };
-        let sizing = match (spread, command) {
-            (false, _) => Sizing::AUTO,
-            (true, Command::Fit) => Sizing::grow(2),
-            (true, _) => Sizing::grow(1),
-        };
-        let node = self.ui.add_sized(bar, Button::new(label), sizing)?;
-        if spread {
-            self.ui.set_tooltip(node, Some(Label::key(command.key())))?;
-        }
-        Ok(node)
-    }
-
-    /// A bar of commands. `title`: the name and the count come before the third command (a
-    /// bar without commands shows only them). `spread`: the buttons share the bar's width (the
-    /// phone's bars).
-    fn bar(&mut self, commands: &[Command], title: bool, spread: bool) -> Result<(), UiError> {
-        let flex = Flex::row()
-            .padding(Padding::all(Space::S8))
-            .gap(Space::S8)
-            .cross(CrossAlign::Center);
-        let root = self.ui.root();
-        let bar = self.ui.add_sized(root, flex, Sizing::AUTO)?;
-        let (mut name, mut count, mut percent) = (None, None, None);
-        if let Some((n, index, total)) = self.position() {
-            name = Some(n.to_owned());
-            count = Some((index.to_string(), total.to_string()));
-        }
-        if let (Some(size), Some(area)) = (self.size(), self.area_seen) {
-            percent = Some(format!(
-                "{} %",
-                (self.view.scale(size, area) * 100.0).round()
-            ));
-        }
-        let title_at = commands.len().min(2);
-        for i in 0..=commands.len() {
-            // the name and the count sit between the stepping and the zoom commands
-            if title && i == title_at {
-                if let Some(name) = &name {
-                    self.ui.add(bar, Text::new(Label::data(name)))?;
-                }
-                if let Some((index, total)) = &count {
-                    let label =
-                        Label::key_with("images.count", &[("index", index), ("count", total)]);
-                    self.ui
-                        .add(bar, Text::new(label).color(ColorRole::TextMuted))?;
-                }
-                self.ui.add_sized(bar, Flex::row(), Sizing::grow(1))?;
-            }
-            let Some(command) = commands.get(i) else {
-                break;
-            };
-            if *command == Command::ZoomIn && !spread {
-                if let Some(percent) = &percent {
-                    self.ui.add(
-                        bar,
-                        Text::new(Label::data(percent)).color(ColorRole::TextMuted),
-                    )?;
-                }
-            }
-            let node = self.bar_button(bar, *command, spread)?;
-            self.ui.set_disabled(node, !self.enabled(*command))?;
-            self.buttons.push((node, *command));
-        }
-        Ok(())
     }
 
     /// Builds the tree (also after a size change). The bar names the zoom, which depends on
@@ -477,12 +442,13 @@ impl ImagesApp {
         self.ui.clear();
         self.ui
             .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
-        let compact = self.ui.size().w <= ultar_ui::tokens::layout::COMPACT_MAX;
+        let compact = self.ui.size().w < WIDE_BAR;
         if compact {
-            self.bar(&[], true, false)?;
+            self.phone_top()?;
         } else {
-            self.bar(&Command::ALL, true, false)?;
+            self.wide_bar()?;
         }
+        self.text_bar()?;
         let root = self.ui.root();
         let message = |title: &str, text: &str| {
             EmptyState::new(IconId::KindImage, Label::key(title)).message(Label::key(text))
@@ -506,10 +472,7 @@ impl ImagesApp {
             }
         }
         if compact {
-            // a phone: the commands below the picture, in two bars that fill the width
-            use Command::{Actual, Fit, Next, Prev, Turn, ZoomIn, ZoomOut};
-            self.bar(&[ZoomOut, ZoomIn, Fit, Actual], false, true)?;
-            self.bar(&[Prev, Next, Turn], false, true)?;
+            self.phone_bars()?;
         }
         self.redraw()
     }
@@ -526,7 +489,8 @@ impl ImagesApp {
         self.area_seen = Some(area);
         self.view.settle((picture.width, picture.height), area);
         let ground = self.ui.env().palette().get(ColorRole::Ground);
-        let data = view::render(&picture, area, &self.view, [ground.r, ground.g, ground.b]);
+        let mut data = view::render(&picture, area, &self.view, [ground.r, ground.g, ground.b]);
+        self.outline_text(&mut data, (picture.width, picture.height), area);
         let canvas = Canvas::from_bgrx(area.0, area.1, data).map_err(|_| UiError::InvalidSize)?;
         self.ui.set_picture(node, canvas)
     }

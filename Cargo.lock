@@ -8958,6 +8958,7 @@ version = "0.9.0"
 dependencies = [
  "image",
  "rustix",
+ "ultar-bus",
  "ultar-i18n",
  "ultar-surface",
  "ultar-ui",

@@ -22,7 +22,8 @@ shell) with `png`, `jpeg`, `gif`, `bmp`, `webp`, `ico`. The window is built from
 (`PixelArea`, as the camera and the browser do).
 
 ## Security
-- The app only reads: its manifest asks for the places read-only, without network, without the bus.
+- The app only reads: its manifest asks for the places read-only, without network; on the bus it may
+  only call `ocr.read` (policy rule `app.images`, asserted in `ultar-busd/src/policy_tests.rs`).
 - The picture and its folder are opened below `$ULTAR_AREAS` one name at a time with
   `openat(O_NOFOLLOW)`; a link (to a file, a folder, or as an area) is never followed, a pipe or device
   is not opened. Every URI is hostile input (`..`, encoded `/`, control characters, other schemes).
@@ -30,8 +31,27 @@ shell) with `png`, `jpeg`, `gif`, `bmp`, `webp`, `ico`. The window is built from
   read before anything is decoded; the decoder's memory is bounded; a damaged file gives an error
   (fixed-seed test with 300 damaged PNGs), never a panic.
 
+## Text in the picture (OCR)
+"Text" hands the picture shown to the system's text recognition (`ocr.read`, service `ultar-ocrd`,
+woken by the call) and marks the lines found on the picture. A click on a line copies it; the text
+bar copies everything, or everything as a table (`ReadOutcome::plain()` / `table()`).
+- `src/text.rs`: the picture is scaled to at most `MAX_SIDE` on its longer edge and coded as JPEG
+  below `MAX_PICTURE`; the factor is kept so that the lines land on the picture as it is shown.
+- `src/app_text.rs`: the state (`Off`, `Reading`, `Lines`, `Failed`), the text bar, the outlines
+  (they follow zoom, turn and moving), what is copied. The call runs on its own thread (55 s).
+- The picture leaves the app only towards `ultar-ocrd`; nothing is stored. Without the service or
+  its models the bar says so; without a bus (`--bus` missing) the button is off.
+- **Not run:** against the real `ultar-ocrd` and its models; the tests answer with a stand-in.
+
+## Bars (design review 2026-12-03)
+`src/app_bar.rs`. The picture is the content, so the bars stay quiet: stepping is a normal button,
+zoom and turn have no border, "Text" shows that it is on, and gold is left to "Copy all", the one
+main action of the text bar (DESKTOP-SPEC §3/§4). Groups: 4 inside, 12 between. Phone (< 820
+points): name, turn and text above the picture; below it the zoom as signs and two large stepping
+buttons in thumb reach (before: four buttons in one bar, the German words were cut off).
+
 ## Tests (`cargo test -p ultar-images`)
-14: URIs and names, decoding and hostile files, the view (fit, steps, moving within the picture,
+25 (14 + 4 text + 7 window): URIs and names, decoding and hostile files, the view (fit, steps, moving within the picture,
 turning, mixing when shown smaller, transparency), the window on a real temporary folder (stepping,
 zoom, turn, drag, wheel, keys, what cannot be shown and why, links never followed, the phone layout in
 ar/de and the wide one painted with every button inside the window, reading in the background).

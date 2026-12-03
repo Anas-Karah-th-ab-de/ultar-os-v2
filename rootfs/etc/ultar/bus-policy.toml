@@ -245,6 +245,12 @@ subscribe = ["volumes.state", "foreign.progress"]
 # As a picker (started with a request in its URI) Files says once what the person chose.
 publish   = ["files.picked"]
 
+# The picture viewer: "Text" reads the text in the open picture with the text recognition
+# service (the call wakes it; the picture stays on the device, the service keeps nothing).
+[[rule]]
+identity = "app.images"
+call     = ["ocr.read"]
+
 # The App-Builder (store id km-code-craft.appbuilder): installs the package it built for
 # testing; the launcher verifies the signature and refuses it without launcher.admin.
 [[rule]]

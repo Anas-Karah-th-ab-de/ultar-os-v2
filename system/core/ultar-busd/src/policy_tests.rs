@@ -141,6 +141,10 @@ fn each_app_gets_what_its_pages_need() {
     let stranger = id("app.some-store-app");
     assert!(policy.may_call(&stranger, "notify", "post"));
     assert!(!policy.may_publish(&stranger, "files.picked"));
+    // the picture viewer reads the text of its picture; nobody else among the apps does
+    assert!(policy.may_call(&id("app.images"), "ocr", "read"));
+    assert!(!policy.may_call(&stranger, "ocr", "read"));
+    assert!(!policy.may_call(&files, "ocr", "read"));
     assert!(!policy.may_subscribe(&stranger, &topic("files.picked")));
 }
 

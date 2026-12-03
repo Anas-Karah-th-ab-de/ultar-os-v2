@@ -24,6 +24,8 @@ schemes      = ["files"]
 multi_window = true
 
 [permissions]
+# ocr.read: "Text" reads the text in the open picture (on the device; the service keeps nothing).
+bus         = ["ocr.read"]
 # The user's places, to look only (the cell binds each at /areas/<name>).
 files       = ["home", "documents", "downloads", "media:pictures", "desktop", "removable"]
 network     = "none"

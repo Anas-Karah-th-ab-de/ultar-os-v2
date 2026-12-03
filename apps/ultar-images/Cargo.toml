@@ -18,6 +18,8 @@ path = "src/bin/ultar-images.rs"
 ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
 ultar-surface = { path = "../../platform/ultar-surface" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
+# The text recognition service's contract (`ocr.read`): "Text" reads the text in the picture.
+ultar-bus = { path = "../../system/core/ultar-bus" }
 # The decoders: the `image` crate (MIT/Apache-2.0, pure Rust, already used by the shell), with
 # explicit limits on size and memory (decode.rs) – a picture file is hostile input.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "ico"] }

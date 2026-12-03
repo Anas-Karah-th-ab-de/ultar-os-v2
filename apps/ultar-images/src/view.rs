@@ -129,6 +129,75 @@ impl View {
     }
 }
 
+impl View {
+    /// Where a point of the (unturned) picture lies in the area, in window pixels.
+    pub fn place(&self, size: (u32, u32), area: (u32, u32), point: (f32, f32)) -> (f32, f32) {
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        let (x, y) = point;
+        let (u, v) = match self.turn % 4 {
+            0 => (x, y),
+            1 => (h - y, x),
+            2 => (w - x, h - y),
+            _ => (y, w - x),
+        };
+        let s = self.scale(size, area);
+        let (ox, oy) = self.origin(size, area);
+        ((u - ox) * s, (v - oy) * s)
+    }
+
+    /// The point of the (unturned) picture under a window pixel of the area (it may lie
+    /// outside the picture).
+    pub fn point_at(&self, size: (u32, u32), area: (u32, u32), at: (f32, f32)) -> (f32, f32) {
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        let s = self.scale(size, area);
+        let (ox, oy) = self.origin(size, area);
+        let (u, v) = (ox + at.0 / s, oy + at.1 / s);
+        match self.turn % 4 {
+            0 => (u, v),
+            1 => (v, h - u),
+            2 => (w - u, h - v),
+            _ => (w - v, u),
+        }
+    }
+}
+
+/// Draws the outline of a box (`x0`, `y0`)–(`x1`, `y1`) in window pixels, `thick` wide, into
+/// rendered pixels of an area (blue, green, red, opaque); what lies outside is left out.
+pub fn outline(
+    data: &mut [u8],
+    area: (u32, u32),
+    from: (f32, f32),
+    to: (f32, f32),
+    colour: [u8; 3],
+) {
+    const THICK: i64 = 2;
+    let (aw, ah) = (i64::from(area.0), i64::from(area.1));
+    let (x0, x1) = (
+        from.0.min(to.0).round() as i64,
+        from.0.max(to.0).round() as i64,
+    );
+    let (y0, y1) = (
+        from.1.min(to.1).round() as i64,
+        from.1.max(to.1).round() as i64,
+    );
+    let mut put = |x: i64, y: i64| {
+        if x >= 0 && y >= 0 && x < aw && y < ah {
+            let at = ((y * aw + x) * 4) as usize;
+            data[at..at + 3].copy_from_slice(&[colour[2], colour[1], colour[0]]);
+        }
+    };
+    for t in 0..THICK {
+        for x in x0.max(-THICK)..=x1.min(aw + THICK) {
+            put(x, y0 + t);
+            put(x, y1 - t);
+        }
+        for y in y0.max(-THICK)..=y1.min(ah + THICK) {
+            put(x0 + t, y);
+            put(x1 - t, y);
+        }
+    }
+}
+
 /// The pixel of the unturned picture a point of the turned picture shows.
 fn source(turn: u8, size: (u32, u32), u: u32, v: u32) -> (u32, u32) {
     let (w, h) = size;
@@ -279,6 +348,62 @@ mod tests {
             let v = View::of((4, 2));
             render(&pic, (4, 2), &v, [0, 0, 0])
         });
+    }
+
+    #[test]
+    fn points_map_to_the_window_and_back_in_every_turn() {
+        let size = (400, 200);
+        let area = (300, 300);
+        for (turn, zoom) in [
+            (0, Zoom::Fit),
+            (1, Zoom::Factor(2.0)),
+            (2, Zoom::Factor(0.5)),
+            (3, Zoom::Fit),
+        ] {
+            let mut view = View::of(size);
+            for _ in 0..turn {
+                view.turn(size);
+            }
+            view.zoom = zoom;
+            view.settle(size, area);
+            for point in [(0.0, 0.0), (400.0, 200.0), (123.0, 77.0)] {
+                let at = view.place(size, area, point);
+                let back = view.point_at(size, area, at);
+                assert!(
+                    (back.0 - point.0).abs() < 0.01 && (back.1 - point.1).abs() < 0.01,
+                    "turn {turn} {zoom:?}: {point:?} -> {at:?} -> {back:?}"
+                );
+            }
+        }
+        // fitted and upright: the picture's corner sits where the fitted picture starts
+        let view = View::of(size);
+        assert_eq!(view.place(size, area, (0.0, 0.0)), (0.0, 75.0));
+        assert_eq!(view.place(size, area, (400.0, 200.0)), (300.0, 225.0));
+    }
+
+    #[test]
+    fn outlines_are_drawn_inside_the_area_only() {
+        let mut data = vec![0u8; 10 * 10 * 4];
+        outline(&mut data, (10, 10), (2.0, 2.0), (7.0, 7.0), [255, 0, 0]);
+        assert_eq!(at(&data, 10, 2, 2), [255, 0, 0]);
+        assert_eq!(at(&data, 10, 7, 5), [255, 0, 0]);
+        assert_eq!(at(&data, 10, 5, 5), [0, 0, 0]);
+        // partly and wholly outside: no panic, nothing written beyond the buffer
+        outline(
+            &mut data,
+            (10, 10),
+            (-50.0, -50.0),
+            (5.0, 500.0),
+            [0, 255, 0],
+        );
+        outline(
+            &mut data,
+            (10, 10),
+            (100.0, 100.0),
+            (200.0, 200.0),
+            [0, 255, 0],
+        );
+        assert_eq!(at(&data, 10, 5, 9), [0, 255, 0]);
     }
 
     #[test]
