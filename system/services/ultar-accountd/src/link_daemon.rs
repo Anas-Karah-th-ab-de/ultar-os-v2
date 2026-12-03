@@ -6,6 +6,7 @@ use crate::daemon::Args;
 use crate::link::{Link, LinkCall};
 use crate::link_cloud::CloudServer;
 use crate::link_store::Store;
+use crate::mesh_bind::MeshBind;
 use std::time::Instant;
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
 use ultar_service::BusSession;
@@ -60,8 +61,17 @@ pub(crate) fn serve_link(
         &device_name(),
         &device_kind(),
     );
+    // The mesh key's binding follows the device key: written once both keys exist,
+    // withdrawn when a call ended with the device key reset (removed or replaced device).
+    let bind = MeshBind::new(
+        crate::link_cloud::device_home(&args.dir),
+        args.mesh_key.clone(),
+        args.mesh_binding.clone(),
+        args.relay_group,
+    );
     let _ = session.publish_retained(&link.state(Instant::now()));
     link.refresh();
+    bind.sync();
     let _ = session.publish_retained(&link.state(Instant::now()));
     while let Ok(r) = calls.recv() {
         if crate::link::is_device_method(r.method()) {
@@ -69,6 +79,7 @@ pub(crate) fn serve_link(
                 Some(call) => r.reply(&link.device(call)),
                 None => r.fail(ErrorCode::BadPayload),
             };
+            bind.sync();
             continue;
         }
         let Some(call) = decode_link(&r) else {
@@ -76,6 +87,7 @@ pub(crate) fn serve_link(
             continue;
         };
         let reply = link.call(call, Instant::now());
+        bind.sync();
         let _ = r.reply(&reply);
         let _ = session.publish_retained(&link.state(Instant::now()));
     }

@@ -198,6 +198,8 @@ pub enum Effect {
 
 pub(crate) struct Link {
     pub(crate) key: Vec<u8>,
+    /// The device key the other side proved on this link ([`crate::binding`]).
+    pub(crate) bound: Option<crate::binding::DeviceKey>,
     pub(crate) device: Option<Device>,
     pub(crate) joiner: Option<Joiner>,
     pub(crate) shower: Option<Shower>,
@@ -278,7 +280,7 @@ impl Node {
     pub(crate) fn paired(&self, peer: &str) -> bool {
         self.links
             .get(peer)
-            .is_some_and(|l| self.trust.knows(peer, &l.key))
+            .is_some_and(|l| self.trust.accepts(peer, &l.key, l.bound.as_ref()))
     }
 
     pub(crate) fn allows(&self, peer: &str, right: Right) -> bool {
@@ -310,12 +312,18 @@ impl Node {
             peer.to_owned(),
             Link {
                 key: key.to_owned(),
+                bound: None,
                 device: None,
                 joiner: None,
                 shower: None,
             },
         );
         effects.push(Effect::Send(peer.to_owned(), self.hello()));
+        // The binding goes to devices this one is paired with only: a stranger in the
+        // network does not learn the device key.
+        if self.trust.knows(peer, key) {
+            effects.extend(self.bind_frame(peer));
+        }
         effects.push(Effect::Changed);
         effects
     }
@@ -337,7 +345,7 @@ impl Node {
     pub fn state(&self) -> MeshState {
         let mut peers: Vec<Peer> = Vec::new();
         for (id, link) in &self.links {
-            let paired = self.trust.knows(id, &link.key);
+            let paired = self.trust.accepts(id, &link.key, link.bound.as_ref());
             let known = link.device.as_ref();
             peers.push(Peer {
                 id: id.clone(),
@@ -432,13 +440,15 @@ impl Node {
         }
         match frame {
             Frame::Hello { .. } => return self.on_hello(peer, frame),
+            Frame::Bind { device, proof } => return self.on_bind(peer, &device, &proof),
             Frame::PairStart { .. }
             | Frame::PairReply { .. }
             | Frame::PairConfirm { .. }
             | Frame::PairRefused => return self.on_pairing(peer, frame, now),
             _ => {}
         }
-        // Everything else is for paired devices only.
+        // Everything else is for paired devices only – and of a device whose device key
+        // is kept, only over a link on which it proved that key.
         if !self.paired(peer) {
             return Vec::new();
         }

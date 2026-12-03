@@ -247,6 +247,28 @@ impl DeviceHome {
         ))
     }
 
+    /// `true` when a device key file exists (nothing is read or created).
+    pub fn has_key(&self) -> bool {
+        FileKeyStore::new(self.file("device.key")).exists()
+    }
+
+    /// The device key's statement that `mesh_key` is this device's mesh key, as the line the
+    /// mesh service reads (`identity::mesh_binding_line`). `None` while the device has no key:
+    /// asking never creates one, so a device without an account stays without a binding.
+    pub fn mesh_binding(
+        &self,
+        mesh_key: &[u8; identity::MESH_KEY_BYTES],
+    ) -> Result<Option<String>, CloudError> {
+        if !self.has_key() {
+            return Ok(None);
+        }
+        let store = FileKeyStore::new(self.file("device.key"));
+        let device_key = store.public_key()?;
+        let message = identity::mesh_binding_message(&device_key, mesh_key);
+        let signature = store.sign(&message)?;
+        Ok(Some(identity::mesh_binding_line(&device_key, &signature)))
+    }
+
     /// Deletes key, state and number: the device has no identity until it registers again (new
     /// id, new number). For an explicit reset by the user, e.g. after the device was removed
     /// from its account.
@@ -375,6 +397,34 @@ mod tests {
             id,
             "a reset device is a new device"
         );
+    }
+
+    #[test]
+    fn the_mesh_binding_is_signed_by_the_device_key_and_never_creates_one() {
+        use ed25519_dalek::{Signature, VerifyingKey};
+        let dir = tempfile::tempdir().unwrap();
+        let home = DeviceHome::new(dir.path().join("ultar"));
+        let mesh = [0x42u8; 32];
+        assert_eq!(home.mesh_binding(&mesh).unwrap(), None);
+        assert!(!home.has_key(), "no key made");
+        let device = home.key_store().unwrap().public_key().unwrap();
+        assert!(home.has_key());
+        let line = home.mesh_binding(&mesh).unwrap().unwrap();
+        assert_eq!(home.mesh_binding(&mesh).unwrap().unwrap(), line, "stable");
+        let parts: Vec<&str> = line.trim_end().split(' ').collect();
+        assert_eq!(parts[0], identity::MESH_BINDING_LABEL);
+        assert_eq!(identity::decode_fixed::<32>(parts[1]), Some(device));
+        let signature = identity::decode_fixed::<64>(parts[2]).unwrap();
+        let key = VerifyingKey::from_bytes(&device).unwrap();
+        let verifies = |mesh_key: &[u8; 32]| {
+            let message = identity::mesh_binding_message(&device, mesh_key);
+            key.verify_strict(&message, &Signature::from_bytes(&signature))
+                .is_ok()
+        };
+        assert!(verifies(&mesh));
+        assert!(!verifies(&[0x43u8; 32]), "another mesh key");
+        home.reset().unwrap();
+        assert_eq!(home.mesh_binding(&mesh).unwrap(), None, "gone with the key");
     }
 
     #[test]

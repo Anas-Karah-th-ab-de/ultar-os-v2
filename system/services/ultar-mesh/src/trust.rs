@@ -5,7 +5,12 @@
 //! keys of the encrypted channel. A listener learns nothing about the digits, a device in
 //! the middle gets one guess per attempt, and the device that shows the code allows
 //! [`MAX_TRIES`] attempts within [`CODE_SECONDS`].
+//!
+//! A paired device that proved a device key ([`crate::binding`]) has that key kept beside
+//! the paired devices (`<file>.bound`; the file of the paired devices keeps its layout, so
+//! an older version still reads it). From then on it is accepted only with that key.
 
+use crate::binding::{Binding, DeviceKey};
 use hmac::{Hmac, Mac};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
@@ -38,20 +43,40 @@ pub struct Paired {
     pub rights: Vec<Right>,
 }
 
-/// The paired devices, kept in one file.
+/// The paired devices, kept in one file, and the device keys kept for them.
 #[derive(Debug, Default)]
 pub struct Trust {
     peers: BTreeMap<String, Paired>,
+    /// Device key kept per paired device. An entry that is not a device key (the file was
+    /// damaged) matches nothing: that device is refused until it is paired anew.
+    bound: BTreeMap<String, Vec<u8>>,
     file: Option<PathBuf>,
+    /// The binding this device presents.
+    pub(crate) own: Option<Binding>,
+}
+
+fn bound_file(file: &Path) -> PathBuf {
+    let mut name = file.as_os_str().to_owned();
+    name.push(".bound");
+    PathBuf::from(name)
 }
 
 impl Trust {
     /// The devices in `file` (none when it does not exist or cannot be read).
     pub fn open(file: &Path) -> Self {
-        let peers = ultar_svckit::store::load(file).unwrap_or_default();
+        use ultar_svckit::store::{load, StoreError};
+        let peers: BTreeMap<String, Paired> = load(file).unwrap_or_default();
+        let bound = match load(&bound_file(file)) {
+            Ok(bound) => bound,
+            Err(StoreError::Missing) => BTreeMap::new(),
+            // Which device keys were kept is not known any more: in doubt none passes.
+            Err(_) => peers.keys().map(|id| (id.clone(), Vec::new())).collect(),
+        };
         Self {
             peers,
+            bound,
             file: Some(file.to_owned()),
+            own: None,
         }
     }
 
@@ -65,6 +90,46 @@ impl Trust {
             Some(file) => ultar_svckit::store::save(file, &self.peers).is_ok(),
             None => true,
         }
+    }
+
+    fn save_bound(&self) -> bool {
+        match &self.file {
+            Some(file) => ultar_svckit::store::save(&bound_file(file), &self.bound).is_ok(),
+            None => true,
+        }
+    }
+
+    /// `true` when a device key is kept for `id`.
+    pub fn pinned(&self, id: &str) -> bool {
+        self.bound.contains_key(id)
+    }
+
+    /// `true` when `id` is paired with `key` and, where a device key is kept for it,
+    /// proved exactly that key on this link (`proven`).
+    pub fn accepts(&self, id: &str, key: &[u8], proven: Option<&DeviceKey>) -> bool {
+        self.knows(id, key)
+            && match self.bound.get(id) {
+                None => true,
+                Some(kept) => proven.is_some_and(|p| kept.as_slice() == p.as_slice()),
+            }
+    }
+
+    /// Keeps `device` as the device key of the paired device `id`. A key that is kept
+    /// already stays; `true` when `device` is the kept key afterwards.
+    pub fn pin(&mut self, id: &str, device: &DeviceKey) -> bool {
+        if !self.peers.contains_key(id) {
+            return false;
+        }
+        if let Some(kept) = self.bound.get(id) {
+            return kept.as_slice() == device.as_slice();
+        }
+        self.bound.insert(id.to_owned(), device.to_vec());
+        if self.save_bound() {
+            return true;
+        }
+        // Not kept on disk: not kept at all, so memory and file say the same.
+        self.bound.remove(id);
+        false
     }
 
     /// The paired device `id`.
@@ -89,8 +154,12 @@ impl Trust {
             .is_some_and(|p| p.rights.contains(&right))
     }
 
-    /// Pairs `id` with the default rights.
+    /// Pairs `id` with the default rights. A device key kept for an earlier pairing of
+    /// `id` is forgotten ([`Trust::pin`] keeps the one of this pairing).
     pub fn add(&mut self, id: &str, key: &[u8], name: &str, kind: &str) -> bool {
+        if self.bound.remove(id).is_some() && !self.save_bound() {
+            return false;
+        }
         self.peers.insert(
             id.to_owned(),
             Paired {
@@ -105,7 +174,11 @@ impl Trust {
 
     /// Forgets `id`; `false` when it was not paired.
     pub fn remove(&mut self, id: &str) -> bool {
-        self.peers.remove(id).is_some() && self.save()
+        let was = self.peers.remove(id).is_some() && self.save();
+        if self.bound.remove(id).is_some() {
+            let _ = self.save_bound();
+        }
+        was
     }
 
     /// Sets what `id` may do; `false` when it is not paired.
@@ -302,6 +375,49 @@ mod tests {
         assert_eq!(again.get("abc").unwrap().rights.len(), 2);
         let mut again = again;
         assert!(again.remove("abc") && !again.remove("abc"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_kept_device_key_is_required_and_survives_a_restart() {
+        let dir = std::env::temp_dir().join(format!("mesh-bound-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("peers");
+        let (d1, d2) = ([1u8; 32], [2u8; 32]);
+        let mut trust = Trust::open(&file);
+        assert!(!trust.pin("abc", &d1), "not paired");
+        assert!(trust.add("abc", &[7; 32], "Phone", "phone"));
+        assert!(trust.accepts("abc", &[7; 32], None) && !trust.pinned("abc"));
+        assert!(trust.pin("abc", &d1) && trust.pin("abc", &d1));
+        assert!(!trust.pin("abc", &d2), "a kept key is not replaced");
+        let again = Trust::open(&file);
+        assert!(again.knows("abc", &[7; 32]) && again.pinned("abc"));
+        assert!(again.accepts("abc", &[7; 32], Some(&d1)));
+        assert!(!again.accepts("abc", &[7; 32], Some(&d2)));
+        assert!(!again.accepts("abc", &[7; 32], None));
+        assert!(!again.accepts("abc", &[8; 32], Some(&d1)));
+        // pairing anew forgets the kept key; unpairing too
+        let mut again = again;
+        assert!(again.add("abc", &[7; 32], "Phone", "phone") && !again.pinned("abc"));
+        assert!(again.pin("abc", &d2) && again.remove("abc"));
+        assert!(!Trust::open(&file).pinned("abc"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_file_of_kept_keys_refuses_instead_of_forgetting() {
+        let dir = std::env::temp_dir().join(format!("mesh-bound-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("peers");
+        let mut trust = Trust::open(&file);
+        assert!(trust.add("abc", &[7; 32], "Phone", "phone") && trust.pin("abc", &[1; 32]));
+        std::fs::write(bound_file(&file), b"not a state file").unwrap();
+        let mut again = Trust::open(&file);
+        assert!(again.knows("abc", &[7; 32]) && again.pinned("abc"));
+        assert!(!again.accepts("abc", &[7; 32], Some(&[1; 32])));
+        // pairing anew is the way back
+        assert!(again.add("abc", &[7; 32], "Phone", "phone"));
+        assert!(again.accepts("abc", &[7; 32], None));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

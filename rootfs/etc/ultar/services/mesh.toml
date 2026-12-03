@@ -19,6 +19,12 @@
 # password, never while the session is locked. It is off per device until the person
 # switches "Share the clipboard" on in Settings > Mesh. One short notice per arrival
 # (at most one in ten seconds) goes to the notification service.
+#
+# Device identity (docs/DEVICE-IDENTITY.md §4.1): the mesh key is public in
+# /run/ultar/mesh/key.pub (--public-key-file); the account service signs "this mesh key
+# belongs to this device key" into mesh.binding beside the relay token (--binding-file,
+# read before every link, never written here). A paired device that saw a device key
+# keeps it and refuses this device without it. No device key (no account): as before.
 editions = ["phone", "desktop", "server"]
 exec = "/usr/bin/ultar-mesh"
 args = [
@@ -28,13 +34,17 @@ args = [
     "--log-socket", "/run/ultar/log/mesh.sock",
     "--relay", "wss://ultar.code-craft.tech/v1/verbund/relais",
     "--relay-token-file", "/data/ultar/account-relay/relay.token",
+    "--public-key-file", "/run/ultar/mesh/key.pub",
+    "--binding-file", "/data/ultar/account-relay/mesh.binding",
     "--compositor", "/run/ultar/ui/compositor.sock",
 ]
 # Its own user (833) without kernel rights: ports above 1024 and its own folders; group
-# accountrelay (838) to read the relay token.
+# accountrelay (838) to read the relay token and the binding. /run/ultar/mesh holds the
+# public key only (others may read it; the account service does).
 user = 833
 groups = [838]
 dirs = ["/data/ultar/mesh", "/data/ultar/mesh/state", "/data/ultar/mesh/inbox"]
+public_dirs = ["/run/ultar/mesh"]
 notify = true
 after = ["bus"]
 restart = "always"

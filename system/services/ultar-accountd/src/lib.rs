@@ -10,7 +10,8 @@
 //! * **the Ultar account link** (§12.1) to the account server `ultraos-server`
 //!   ([`link`], server port [`link_cloud`], files [`link_store`]): sign in or create
 //!   an account, this device's number, services, devices, password; the device
-//!   stays fully usable without it.
+//!   stays fully usable without it. The mesh service's key is bound to this device's
+//!   key by a signed file ([`mesh_bind`]).
 //!
 //! **One credential store.** Password hashes (Argon2id) live only in the
 //! authentication service `ultar-authd` (`auth.*`), which the lock screen
@@ -35,6 +36,7 @@ pub mod link;
 pub mod link_cloud;
 pub mod link_daemon;
 pub mod link_store;
+pub mod mesh_bind;
 pub mod msg;
 pub mod names;
 pub mod picture;

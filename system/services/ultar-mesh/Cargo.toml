@@ -27,6 +27,8 @@ sha2 = "0.10"
 hmac = "0.12"
 rand = "0.8"
 base64 = "0.22"
+# Checks the device key's statement about the mesh key (docs/DEVICE-IDENTITY.md §4.1).
+ed25519-dalek = "2"
 tungstenite = { version = "0.23", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
 
 [dev-dependencies]
@@ -34,3 +36,5 @@ ultar-compositor = { path = "../../../platform/ultar-compositor" }
 ultar-hal = { path = "../../hal/ultar-hal" }
 tungstenite = { version = "0.23", default-features = false, features = ["handshake"] }
 ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }
+# The signing side of the binding, to check both sides against each other.
+ultar-cloud = { path = "../ultar-cloud" }

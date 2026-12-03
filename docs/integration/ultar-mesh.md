@@ -37,6 +37,7 @@ it can take. What is missing for them is a *stage*, not a new protocol (see "Not
 | Clipboard: text up to 16 KiB, confidential entries never leave, no echo | `src/node.rs` | in handoff tests |
 | Computing jobs: exactly one result per job, silence 8 s → requeue, 4 strikes → out, stragglers twice, own device as reserve, lending side answers a repeated id from memory | `src/compute.rs`, `src/runtime.rs` | 6 + 1 |
 | Lending the language model: a device announces the class of its model, a paired device with the right `Model` lets it think (`mesh.think`, `mesh.models`); prompt and answer in the encrypted channel | `src/model.rs`, `src/lending.rs` | 3 + 1 |
+| Mesh key bound to the device key: statement checked against the channel's static key, device key kept per paired device, refused without it afterwards (`docs/DEVICE-IDENTITY.md` §4.1) | `src/binding.rs`, `src/trust.rs` | 3 + 2, `tests/binding.rs` 11 |
 | Network: announcements (UDP 47810 broadcast), channels (TCP 47810), `--peer` for networks without broadcast | `src/net.rs` | 1 (two devices find each other) |
 | Relay for devices in other networks: the account server forwards ciphertext, the Noise channel runs end to end inside it (`--relay`, `--relay-token-file`) | `src/relay.rs` | 1 + 1 (stand-in relay) |
 | What may be sent: only regular files inside the shared folders, links followed (`--share`) | `src/transfer.rs` | 1 |
@@ -110,8 +111,8 @@ in `Cargo.toml` and `messages/mod.rs`). To ship the service:
 - **Remote view, sound, calls and notifications across devices.** `RemoteView` is planned for in the
   stage logic and switched off (`Config::remote_view = false`): the compositor has no window sharing yet.
   A speaker or TV is found and paired but has nothing it can be handed (no "continue playing there" stage).
-- **Device identity.** The mesh has its own X25519 key; it is not yet tied to the Ed25519 device identity
-  of `docs/DEVICE-IDENTITY.md`.
+- **Device identity (bound 2026-12-04, see the Nachtrag at the end).** The mesh key is tied to the Ed25519
+  device identity of `docs/DEVICE-IDENTITY.md` §4.1. Open: the relay does not check it, no real device pair.
 - **Files are still opened by the service** (inside the shared folders only). A descriptor from the app
   would be better; the bus cannot pass descriptors yet.
 - **Jobs are not run in a cell** (only the programs of the jobs folder run, with the service's user).
@@ -147,3 +148,45 @@ Everything that is still open, in the order it should be finished: `docs/OFFEN-P
   Der Bus-Name einer App ist dieselbe Kennung; nur unter ihr darf sie melden.
 - Geräteart ohne `--kind`: aus `ULTAR_EDITION` (phone, desktop, server). Name ohne `--name`: `HOSTNAME`, sonst die Art.
 - Die Dienstdatei gilt für Handy, Desktop und Server.
+
+## Nachtrag 04.12.2026: Verbund-Schlüssel an die Geräte-Identität gebunden (OFFEN-PLAN 6.3)
+
+Format, Dateien und Grenzen stehen in `docs/DEVICE-IDENTITY.md` §4.1; hier, was der Verbund tut.
+
+- **Was gebunden ist.** Der Konto-Dienst signiert mit dem Geräteschlüssel (Ed25519)
+  `"ultar-device-mesh-v1" ‖ 0 ‖ Geräteschlüssel ‖ Verbund-Schlüssel` und legt die Beglaubigung als Datei
+  neben die Relais-Marke (`/data/ultar/account-relay/mesh.binding`, Gruppe `accountrelay`). Der Verbund
+  liest sie vor jeder Verbindung (`--binding-file`), schreibt sie nie und zeigt sie nur vor, wenn sie für
+  seinen eigenen Schlüssel gilt. Seinen öffentlichen Schlüssel legt er dem Konto-Dienst nach
+  `/run/ultar/mesh/key.pub` (`--public-key-file`). Kein neuer Busaufruf, keine neue Busregel.
+- **Auf der Leitung.** Neuer Rahmen `bind { device, proof }`, nur im schon aufgebauten Noise-XX-Kanal:
+  nach `hello` an ein gekoppeltes Gerät und direkt nach dem Koppeln. Geprüft wird gegen den statischen
+  Schlüssel, den die Gegenstelle in genau diesem Handshake bewiesen hat – eine in einen anderen Kanal
+  kopierte Beglaubigung gilt dort nicht. Ein Fremder im Netz erfährt den Geräteschlüssel nicht (vor dem
+  Koppeln wird er nicht gesendet). Ältere Fassungen lesen den Rahmen als `Unknown` und übergehen ihn.
+- **Festhalten.** Der erste gültige Geräteschlüssel eines gekoppelten Geräts wird festgehalten
+  (`<state>/peers.bound`). Anker ist das Koppeln mit dem sechsstelligen Code, nicht der Konto-Server.
+- **Pflicht ab dann.** Ist für eine Gegenstelle ein Geräteschlüssel festgehalten, gilt sie auf jeder
+  Verbindung ohne gültige Beglaubigung genau dieses Schlüssels als nicht gekoppelt: nichts wird
+  angenommen, nichts gesendet, laufende Angebote, Abbild und Anrufe enden. Abgewiesen werden: fehlende
+  Beglaubigung, fremder Geräteschlüssel, Beglaubigung für einen anderen Verbund-Schlüssel, abgeschnittene
+  oder veränderte Beglaubigung. Zurück führt nur neues Koppeln mit dem Code (Rechte dann wieder Standard).
+- **Ohne Konto.** Ein Gerät ohne Geräteschlüssel sendet nichts und koppelt und verbindet wie bisher.
+- **Zurückgesetztes, entferntes, ersetztes Gerät.** Der Konto-Dienst löscht mit dem Geräteschlüssel auch
+  die Beglaubigung; Gegenstellen mit festgehaltenem Schlüssel weisen das Gerät ab, bis neu gekoppelt ist.
+  Abmelden allein behält Geräteschlüssel und Beglaubigung.
+- **Übergang.** Die Datei `peers` behält ihr Format (sie ist in der Bus-Kodierung ohne Feldnamen
+  geschrieben, ein neues Feld hätte alte Dateien unlesbar gemacht) – der festgehaltene Schlüssel liegt
+  deshalb in der eigenen Datei `peers.bound`. Kopplungen von vorher gelten weiter; beim ersten Verbinden
+  mit gültiger Beglaubigung wird der Schlüssel festgehalten. Ist `peers.bound` beschädigt, wird keine der
+  gekoppelten Gegenstellen angenommen, bis neu gekoppelt ist (im Zweifel abweisen).
+- **Tests.** `src/binding.rs` 3, `src/trust.rs` +2, `tests/binding.rs` 11 (zehn mit verdrahteten Knoten,
+  einer über echte Sockets und den echten Noise-Kanal mit der Datei des Konto-Dienstes);
+  `ultar-cloud` +2 (Format, Signatur), `ultar-accountd` `mesh_bind` 4 (schreiben, folgen, zurückziehen).
+- **Offen.** (1) Relais und Konto-Server (`server/ultraos-server/src/verbund.rs`) verlangen die
+  Beglaubigung noch nicht – nächster Schritt. (2) Am echten Gerätepaar nicht erprobt; im Abbild sind nur
+  die Dienstdateien vorbereitet (`services/mesh.toml`, `services/accountd.toml`), nicht gebaut und nicht
+  gestartet. (3) Die Beglaubigung ist statisch (keine Frische, kein Ablauf): wer Verbund-Schlüssel **und**
+  Beglaubigungsdatei vom Gerät kopiert, kann sich weiter ausweisen. (4) Wird die Datei zurückgezogen,
+  endet eine schon stehende Verbindung nicht; erst die nächste wird abgewiesen. (5) Die Einstellungen
+  zeigen ein abgewiesenes Gerät als „nicht gekoppelt“, ohne den Grund zu nennen.

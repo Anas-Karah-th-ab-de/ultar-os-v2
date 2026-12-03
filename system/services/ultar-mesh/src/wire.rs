@@ -43,6 +43,14 @@ pub enum Frame {
         /// Ids of installed apps.
         apps: Vec<String>,
     },
+    /// The sender's mesh key belongs to this device key ([`crate::binding`]). Sent after
+    /// [`Frame::Hello`] to a paired device and when pairing ends; older versions ignore it.
+    Bind {
+        /// The device key (Ed25519, public).
+        device: String,
+        /// Its signature over the statement that names the sender's static key.
+        proof: String,
+    },
     /// Pairing, step 1 (the device that typed the code).
     PairStart {
         /// Its key-exchange message.

@@ -143,6 +143,15 @@ impl MeshService {
         })
     }
 
+    /// Ties the mesh key to the device identity (`docs/DEVICE-IDENTITY.md` §4.1): the
+    /// public mesh key is written to `key_out` for the account service, whose signed
+    /// binding is read from `binding` before every link. `false` when the key could not
+    /// be written (the account service then has nothing to sign).
+    pub fn with_identity(&mut self, key_out: Option<&Path>, binding: Option<PathBuf>) -> bool {
+        self.runtime.set_binding_file(binding);
+        key_out.is_none_or(|file| crate::binding::publish_key(file, &self.keys.public).is_ok())
+    }
+
     fn open_net(&mut self, bus: &Bus<'_, Self>) {
         if self.net.is_some() {
             return;

@@ -4,8 +4,13 @@
 //! ultar-mesh --bus PATH --state DIR --inbox DIR [--name TEXT] [--kind WORD] [--port N]
 //!            [--announce N|off] [--peer ADDR,ADDR] [--opener APP] [--share DIR,DIR]
 //!            [--jobs DIR] [--relay URL --relay-token-file PATH] [--compositor PATH]
+//!            [--public-key-file PATH] [--binding-file PATH]
 //!            [--log-socket PATH] [--token-file PATH]
 //! ```
+//!
+//! `--public-key-file`: where the public mesh key is written for the account service;
+//! `--binding-file`: where that service puts the device key's statement about it
+//! (`docs/DEVICE-IDENTITY.md` §4.1). Without them the mesh key is not bound.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -22,7 +27,7 @@ use ultar_service::log::{Level, Record};
 use ultar_svckit::args::CommonArgs;
 use ultar_svckit::msg::Msg;
 
-const OPTIONS: [&str; 13] = [
+const OPTIONS: [&str; 15] = [
     "compositor",
     "state",
     "inbox",
@@ -36,6 +41,8 @@ const OPTIONS: [&str; 13] = [
     "jobs",
     "relay",
     "relay-token-file",
+    "public-key-file",
+    "binding-file",
 ];
 
 /// The kind of this device: the one given, else what the edition of the system says
@@ -120,10 +127,20 @@ fn main() -> ExitCode {
         };
         // The shared clipboard goes through the compositor (right ui.clipboard-bridge).
         let compositor = args.path("compositor").map_err(|_| Msg::BadArguments)?;
+        let key_out = args
+            .path("public-key-file")
+            .map_err(|_| Msg::BadArguments)?;
+        let binding = args.path("binding-file").map_err(|_| Msg::BadArguments)?;
         let started = MeshService::start_in(config, &state, listen(args)?);
-        let started = started.map(|s| match compositor {
-            Some(socket) => s.with_compositor(socket),
-            None => s,
+        let started = started.map(|mut s| {
+            if !s.with_identity(key_out.as_deref(), binding) {
+                // the account service cannot bind the mesh key; pairing works as before
+                log.emit(Record::new(Level::Warn, "mesh.key_publish_failed"));
+            }
+            match compositor {
+                Some(socket) => s.with_compositor(socket),
+                None => s,
+            }
         });
         started.map_err(|e| {
             // why the service does not start (init restarts it; the console has the code only)

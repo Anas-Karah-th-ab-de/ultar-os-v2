@@ -117,6 +117,74 @@ earlier id is unknown (fail closed).
 Verification uses `verify_strict` (rejects small-order keys and non-canonical signatures); weak
 public keys are refused when the challenge is requested.
 
+### 4.1 Mesh key binding (built 2026-12-04)
+
+The device mesh (`ultar-mesh`, `docs/integration/ultar-mesh.md`) has a static X25519 key of its
+own for its Noise XX channel. It is tied to the device key by one more signed statement, outside
+the transcript layout above because no server, account or challenge takes part:
+
+```
+B = "ultar-device-mesh-v1" ‖ 0x00
+  ‖ device_key                          32 bytes, Ed25519 public, the signer
+  ‖ mesh_key                            32 bytes, X25519 public, the mesh's static key
+```
+
+Both keys have a fixed size, so no length field is needed; the label is no prefix of any other
+(checked by `identity::tests::labels_differ_and_encoding_round_trips`). Signing side:
+`ultar_cloud::identity::{mesh_binding_message, mesh_binding_line}` and
+`DeviceHome::mesh_binding` (never creates a device key). Checking side:
+`ultar_mesh::binding` with `verify_strict`, weak device keys refused.
+
+**Who signs, and how it reaches the mesh.** Only the account service holds the device key. The
+mesh service writes its *public* key to `/run/ultar/mesh/key.pub` (`--public-key-file`, one line
+base64url, its own folder); `ultar-accountd` reads it (`--mesh-key`; small regular file, links not
+followed) and writes `label ‖ ' ' ‖ device key ‖ ' ' ‖ signature` to
+`/data/ultar/account-relay/mesh.binding` (`--mesh-binding`, mode 0640, group `accountrelay` –
+the folder and group of the relay token; temporary file, then rename). The mesh service only
+reads that file, before every link. No bus call and no bus rule is involved.
+`mesh_bind::MeshBind::sync` runs at start and after every call of the account link:
+
+| State | Binding file |
+|---|---|
+| no device key (never signed in; or reset because the device was removed/replaced, `DeviceHome::reset`) | **withdrawn** (removed) |
+| device key unusable (damaged, not private) | withdrawn |
+| device key and mesh key known | statement for exactly these two, rewritten only when changed |
+| mesh key not readable (mesh not started yet) | left as it is – the mesh presents a statement only if it verifies for its own key |
+
+Signing out keeps the device key and therefore the binding; only a reset withdraws it.
+
+**Where it is checked.** The anchor is pairing with the six-digit code, not the account server
+(the server is not asked and cannot vouch for a device here):
+
+* The mesh sends `Frame::Bind { device, proof }` **inside** the established Noise channel –
+  after `Hello` to a device it is paired with, and right after a pairing ends. The receiver
+  verifies the statement against the **static key the other side proved in that handshake**, so
+  a statement copied into another channel (another mesh key) does not verify.
+* The first valid device key of a paired device is **kept** (`<state>/peers.bound`, beside
+  `peers`): at pairing, or at the first link of a pairing made before this existed.
+* Once a key is kept, every link of that device without a valid statement of **exactly that
+  key** counts as not paired: nothing is accepted from it, nothing is sent to it, running
+  offers/views/calls end. A kept key is never replaced by a later statement – only pairing
+  anew with the code does that (and resets the rights to the defaults).
+* A device without a device key (no account) sends no statement and pairs and links as before;
+  the binding is required per peer only from the moment a key is kept for it.
+* A removed/replaced/reset device loses its key and with it the statement; devices that kept
+  its key refuse it until it is paired anew. Security before convenience.
+
+**Limits (honest).** The statement is static: it has no challenge and no expiry, and the mesh
+service itself can read it. So it does not help against someone who copies *both* the mesh key
+file and the binding file from the device; it ties the pairing to the device identity (a device
+that lost or changed its device key is refused) and stops a mesh key from being presented under
+another device's identity. At the first link of an older pairing the key is taken on trust once.
+A link that is already up is not ended when the file is withdrawn; the next link is refused.
+
+**Open.** (1) The relay and the account server (`server/ultraos-server/src/verbund.rs`) do not
+ask for the statement yet – next step: the relay refuses a mesh key whose statement does not
+name the device key of the device token. (2) Not tried on a real pair of devices; in the image
+only the service files are prepared (`services/mesh.toml`, `services/accountd.toml`).
+(3) A freshness proof (signature over the handshake hash) would need a signing call into the
+account service and was decided against for now (no new bus call).
+
 ## 5. Protocols
 
 All bodies are JSON; keys, challenges and signatures are base64url without padding.
@@ -384,6 +452,7 @@ otherwise nothing is signed and the file is left as it is. Copies of the private
 | `number` | the number (read by the shell, as before) |
 | `events.seen` | id of the newest security notice the user has seen |
 | `cloud.token` | account token |
+| `/data/ultar/account-relay/mesh.binding` | the device key's statement about the mesh key (§4.1; 0640, group of the mesh service; no secret) |
 
 `KeyStore` is a trait (`public_key`, `sign`); `FileKeyStore` is the implementation for hardware
 without a secure element. A TPM / secure-element store implements the same two calls and needs no

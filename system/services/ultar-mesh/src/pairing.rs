@@ -41,8 +41,22 @@ impl Node {
             || ("device".to_owned(), "other"),
             |d| (d.name.clone(), device::kind_word(d.kind)),
         );
-        let key = link.key.clone();
-        self.trust.add(peer, &key, &name, kind)
+        let (key, bound) = (link.key.clone(), link.bound);
+        // Pairing anew replaces a kept device key: the code is the anchor.
+        let added = self.trust.add(peer, &key, &name, kind);
+        added && bound.is_none_or(|device| self.trust.pin(peer, &device))
+    }
+
+    /// What follows a finished pairing: this device's binding, so the other keeps its
+    /// device key in the channel the code just vouched for.
+    fn paired_now(&self, peer: &str, first: Option<Frame>) -> Vec<Effect> {
+        let mut effects: Vec<Effect> = first
+            .map(|frame| Effect::Send(peer.to_owned(), frame))
+            .into_iter()
+            .collect();
+        effects.extend(self.bind_frame(peer));
+        effects.push(Effect::Changed);
+        effects
     }
 
     fn refused(peer: &str) -> Vec<Effect> {
@@ -83,10 +97,7 @@ impl Node {
         };
         self.remember(peer);
         let proof = device::encode(&mine);
-        vec![
-            Effect::Send(peer.to_owned(), Frame::PairConfirm { proof }),
-            Effect::Changed,
-        ]
+        self.paired_now(peer, Some(Frame::PairConfirm { proof }))
     }
 
     fn pair_confirm(&mut self, peer: &str, proof: &str) -> Vec<Effect> {
@@ -99,7 +110,7 @@ impl Node {
         }
         self.shown = None;
         self.remember(peer);
-        vec![Effect::Changed]
+        self.paired_now(peer, None)
     }
 
     pub(crate) fn on_pairing(&mut self, peer: &str, frame: Frame, now: Instant) -> Vec<Effect> {

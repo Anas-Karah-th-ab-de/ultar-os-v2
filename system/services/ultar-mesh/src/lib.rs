@@ -3,7 +3,8 @@
 //! The person's own devices find each other in the local network, are paired once by a
 //! six-digit code and then hand work over: an activity ("continue this on the other
 //! device"), files and the clipboard. Every connection is end-to-end encrypted and both
-//! sides prove their key. Nothing arrives unasked: the receiving device always asks its
+//! sides prove their key; a device with an account also proves that its mesh key belongs
+//! to its device key ([`binding`]). Nothing arrives unasked: the receiving device always asks its
 //! person, and the sending device asks which device is meant when several can take it.
 //!
 //! The mesh knows devices by what they can do (screen, sound, files, apps …), so a TV or
@@ -15,6 +16,7 @@
 mod acting;
 pub mod arrived;
 pub mod audio_link;
+pub mod binding;
 pub mod calls;
 pub mod clip_bridge;
 pub mod clip_image;

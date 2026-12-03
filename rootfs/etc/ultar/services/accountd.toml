@@ -16,9 +16,14 @@ args = [
     # The Ultar account link: the device token for the Verbund relay, for the mesh service only.
     "--relay-token", "/data/ultar/account-relay/relay.token",
     "--relay-group", "838",
+    # The mesh key bound to this device's key (docs/DEVICE-IDENTITY.md §4.1): the mesh service's
+    # public key is read here, the signed binding goes beside the relay token (same group).
+    "--mesh-key", "/run/ultar/mesh/key.pub",
+    "--mesh-binding", "/data/ultar/account-relay/mesh.binding",
 ]
 # Its own user; its bus and log sockets are open to its group (818). The group accountrelay
-# (838) it shares with the mesh service alone: the relay token, nothing else.
+# (838) it shares with the mesh service alone: the relay token and the binding of the mesh key,
+# nothing else.
 user = 818
 groups = [838]
 dirs = ["/data/ultar/accounts", "/data/ultar/account-relay"]

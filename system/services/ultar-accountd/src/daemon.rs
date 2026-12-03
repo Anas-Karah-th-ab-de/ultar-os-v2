@@ -56,6 +56,10 @@ pub struct Args {
     pub relay_token: Option<PathBuf>,
     /// The group the relay token is readable by (shared only with the mesh service).
     pub relay_group: Option<u32>,
+    /// Where the mesh service publishes its public key (none: its key is not bound).
+    pub mesh_key: Option<PathBuf>,
+    /// Where the mesh service reads the binding of its key to the device key.
+    pub mesh_binding: Option<PathBuf>,
 }
 
 /// Why the command line was refused.
@@ -84,6 +88,8 @@ struct Raw {
     account_server: Option<String>,
     relay_token: Option<PathBuf>,
     relay_group: Option<u32>,
+    mesh_key: Option<PathBuf>,
+    mesh_binding: Option<PathBuf>,
 }
 
 /// Reads the command line (`None`: help).
@@ -111,6 +117,8 @@ pub fn parse(
             "--token-file" => raw.token_file = Some(path()?),
             "--account-server" => raw.account_server = Some(value()?),
             "--relay-token" => raw.relay_token = Some(path()?),
+            "--mesh-key" => raw.mesh_key = Some(path()?),
+            "--mesh-binding" => raw.mesh_binding = Some(path()?),
             "--relay-group" => {
                 raw.relay_group = Some(value()?.parse().map_err(|_| UsageError)?);
             }
@@ -145,6 +153,8 @@ fn finish(raw: Raw) -> Result<Args, UsageError> {
             .unwrap_or_else(|| link::DEFAULT_SERVER.to_owned()),
         relay_token: raw.relay_token,
         relay_group: raw.relay_group,
+        mesh_key: raw.mesh_key,
+        mesh_binding: raw.mesh_binding,
     };
     let paths = [&args.bus, &args.dir, &args.homes, &args.ids, &args.policy];
     let ids_ok = args.uids.0 >= 1000 && args.uids.0 <= args.uids.1 && args.uids.1 < 20_000;
@@ -154,6 +164,8 @@ fn finish(raw: Raw) -> Result<Args, UsageError> {
             .iter()
             .chain(&args.token_file)
             .chain(&args.relay_token)
+            .chain(&args.mesh_key)
+            .chain(&args.mesh_binding)
             .all(|p| p.is_absolute())
         && !args.account_server.is_empty();
     (abs && ids_ok).then_some(args).ok_or(UsageError)
@@ -529,9 +541,12 @@ mod tests {
         assert_eq!(a.uids, (1000, 19_999));
         let mut more = base.to_vec();
         more.extend(["--uids", "2000-2999", "--allow-root"]);
+        more.extend(["--mesh-key", "/m/key.pub", "--mesh-binding", "/r/b"]);
         let a = parse(w(&more), Some("/b".into())).unwrap().unwrap();
         assert_eq!(a.uids, (2000, 2999));
         assert!(a.allow_root);
+        assert_eq!(a.mesh_key, Some(PathBuf::from("/m/key.pub")));
+        assert_eq!(a.mesh_binding, Some(PathBuf::from("/r/b")));
         assert_eq!(parse(w(&["-h"]), None), Ok(None));
         for bad in [
             &["--uids", "5-1"][..],
@@ -539,6 +554,8 @@ mod tests {
             &["--uids", "x"],
             &["--zz"],
             &["--dir", "rel"],
+            &["--mesh-key", "rel"],
+            &["--mesh-binding", "rel"],
         ] {
             let mut v = base.to_vec();
             v.extend_from_slice(bad);

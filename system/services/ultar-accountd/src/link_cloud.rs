@@ -13,11 +13,16 @@ pub struct CloudServer {
     home: PathBuf,
 }
 
+/// The folder of the device key and registration: `<service dir>/link/device`.
+pub fn device_home(service_dir: &Path) -> PathBuf {
+    service_dir.join("link").join("device")
+}
+
 impl CloudServer {
-    /// Device key and registration under `<service dir>/link/device`.
+    /// Device key and registration under [`device_home`].
     pub fn new(service_dir: &Path) -> Self {
         Self {
-            home: service_dir.join("link").join("device"),
+            home: device_home(service_dir),
         }
     }
 

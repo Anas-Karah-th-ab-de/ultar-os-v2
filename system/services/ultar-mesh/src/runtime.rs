@@ -29,6 +29,7 @@ pub struct Runtime {
     running: Arc<AtomicUsize>,
     run: Option<Scheduler>,
     jobs: Option<PathBuf>,
+    binding: Option<PathBuf>,
 }
 
 fn cut(mut text: String) -> String {
@@ -76,12 +77,27 @@ impl Runtime {
             running: Arc::new(AtomicUsize::new(0)),
             run: None,
             jobs: None,
+            binding: None,
         }
+    }
+
+    /// The file the account service puts this device's binding into (`None`: the node
+    /// keeps the binding it was given). Read before every link, so the mesh follows a new
+    /// or a withdrawn device key without a restart.
+    pub fn set_binding_file(&mut self, file: Option<PathBuf>) {
+        self.binding = file;
     }
 
     /// The folder with the programs jobs may run (`None`: no job runs here).
     pub fn set_jobs(&mut self, jobs: Option<PathBuf>) {
         self.jobs = jobs;
+    }
+
+    fn read_binding(&mut self) {
+        if let Some(file) = &self.binding {
+            let binding = crate::binding::Binding::read(file, &self.node.key);
+            self.node.set_binding(binding);
+        }
     }
 
     fn refuse(&mut self, peer: &str, id: String) {
@@ -189,6 +205,7 @@ impl Runtime {
                 if let Some((_, old)) = self.senders.insert(peer.clone(), (link, sender)) {
                     old.close();
                 }
+                self.read_binding();
                 let effects = self.node.link_up(&peer, &key);
                 if effects.is_empty() {
                     if let Some((_, refused)) = self.senders.remove(&peer) {

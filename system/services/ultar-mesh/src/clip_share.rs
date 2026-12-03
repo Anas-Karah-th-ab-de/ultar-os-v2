@@ -43,8 +43,7 @@ impl Node {
         self.links
             .iter()
             .filter(|(id, l)| {
-                self.trust.knows(id, &l.key)
-                    && self.allows(id, Right::Clipboard)
+                self.allows(id, Right::Clipboard)
                     && l.device
                         .as_ref()
                         .is_some_and(|d| d.can(Capability::Clipboard))

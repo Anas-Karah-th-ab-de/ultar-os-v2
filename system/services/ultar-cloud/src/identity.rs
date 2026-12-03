@@ -12,6 +12,12 @@ pub const SIGNATURE_BYTES: usize = 64;
 /// Length of a server challenge in bytes.
 pub const CHALLENGE_BYTES: usize = 32;
 
+/// Length of the mesh's static X25519 public key in bytes.
+pub const MESH_KEY_BYTES: usize = 32;
+/// Label of the statement that binds the mesh key of a device to its device key
+/// (`docs/DEVICE-IDENTITY.md` §4.1). Not a [`Purpose`]: no server, account or challenge enters it.
+pub const MESH_BINDING_LABEL: &str = "ultar-device-mesh-v1";
+
 const ID_LABEL: &[u8] = b"ultar-device-v1";
 const BASE32: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
 
@@ -155,6 +161,34 @@ impl Transcript<'_> {
     }
 }
 
+/// What the device key signs to vouch for the mesh key: `label ‖ 0 ‖ device key ‖ mesh key`.
+/// Both keys have a fixed size, so the layout needs no length fields.
+pub fn mesh_binding_message(
+    device_key: &[u8; PUBLIC_KEY_BYTES],
+    mesh_key: &[u8; MESH_KEY_BYTES],
+) -> Vec<u8> {
+    let label = MESH_BINDING_LABEL.as_bytes();
+    let mut out = Vec::with_capacity(label.len() + 1 + PUBLIC_KEY_BYTES + MESH_KEY_BYTES);
+    out.extend_from_slice(label);
+    out.push(0);
+    out.extend_from_slice(device_key);
+    out.extend_from_slice(mesh_key);
+    out
+}
+
+/// The binding as the account service hands it to the mesh service: one line
+/// `label ‖ ' ' ‖ device key ‖ ' ' ‖ signature` (both base64url without padding).
+pub fn mesh_binding_line(
+    device_key: &[u8; PUBLIC_KEY_BYTES],
+    signature: &[u8; SIGNATURE_BYTES],
+) -> String {
+    format!(
+        "{MESH_BINDING_LABEL} {} {}\n",
+        encode(device_key),
+        encode(signature)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -238,6 +272,21 @@ mod tests {
     }
 
     #[test]
+    fn mesh_binding_layout_is_as_documented() {
+        let mut expected = b"ultar-device-mesh-v1\0".to_vec();
+        expected.extend_from_slice(&[0xD1; 32]);
+        expected.extend_from_slice(&[0xE2; 32]);
+        assert_eq!(mesh_binding_message(&[0xD1; 32], &[0xE2; 32]), expected);
+        let line = mesh_binding_line(&[0xD1; 32], &[0x5A; 64]);
+        let parts: Vec<&str> = line.trim_end().split(' ').collect();
+        assert_eq!(parts.len(), 3);
+        assert_eq!(parts[0], MESH_BINDING_LABEL);
+        assert_eq!(decode_fixed::<32>(parts[1]), Some([0xD1; 32]));
+        assert_eq!(decode_fixed::<64>(parts[2]), Some([0x5A; 64]));
+        assert!(line.ends_with('\n'));
+    }
+
+    #[test]
     fn labels_differ_and_encoding_round_trips() {
         let all = [
             Purpose::Register,
@@ -250,8 +299,13 @@ mod tests {
             Purpose::RecoverFinish,
             Purpose::Approve,
         ];
-        let labels: std::collections::HashSet<_> = all.iter().map(|p| p.label()).collect();
+        let mut labels: std::collections::HashSet<_> = all.iter().map(|p| p.label()).collect();
         assert_eq!(labels.len(), all.len());
+        // the mesh binding has a label of its own, and none is a prefix of another
+        assert!(labels.insert(MESH_BINDING_LABEL));
+        for a in &labels {
+            assert!(labels.iter().all(|b| a == b || !b.starts_with(a)), "{a}");
+        }
         let bytes = [5u8; 32];
         assert_eq!(decode_fixed::<32>(&encode(&bytes)), Some(bytes));
         assert_eq!(decode_fixed::<32>("AAAA"), None);
