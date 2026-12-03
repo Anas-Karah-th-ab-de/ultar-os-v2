@@ -141,7 +141,7 @@ index 33393f7..912b011 100644
      }
  }
 diff --git a/src/linux/platform.rs b/src/linux/platform.rs
-index f2e2d4c..55e9d26 100644
+index f2e2d4c..74299b5 100644
 --- a/src/linux/platform.rs
 +++ b/src/linux/platform.rs
 @@ -4,7 +4,7 @@ use std::{
@@ -276,12 +276,15 @@ index f2e2d4c..55e9d26 100644
      fn prevent_idle_sleep(&self, reason: &str) -> Task<Result<ActivityGuard>> {
          let executor = self.background_executor();
          let (guard_tx, guard_rx) = oneshot::channel();
-@@ -459,13 +459,13 @@ impl<P: LinuxClient + 'static> Platform for LinuxPlatform<P> {
+@@ -459,13 +459,16 @@ impl<P: LinuxClient + 'static> Platform for LinuxPlatform<P> {
      ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
          let (done_tx, done_rx) = oneshot::channel();
  
 -        #[cfg(not(any(feature = "wayland", feature = "x11")))]
-+        #[cfg(not(any(feature = "wl", feature = "xorg")))]
++        // Changed for Ultar Office: the package's own file window (src/linux/ultar/pick.rs).
++        #[cfg(all(feature = "ultar", not(any(feature = "wl", feature = "xorg"))))]
++        crate::linux::ultar::pick::open(options, done_tx);
++        #[cfg(not(any(feature = "wl", feature = "xorg", feature = "ultar")))]
          let _ = (done_tx.send(Ok(None)), options);
  
 -        #[cfg(any(feature = "wayland", feature = "x11"))]
@@ -293,12 +296,14 @@ index f2e2d4c..55e9d26 100644
          self.foreground_executor()
              .spawn(async move {
                  let title = if options.directories {
-@@ -520,13 +520,13 @@ impl<P: LinuxClient + 'static> Platform for LinuxPlatform<P> {
+@@ -520,13 +523,15 @@ impl<P: LinuxClient + 'static> Platform for LinuxPlatform<P> {
      ) -> oneshot::Receiver<Result<Option<PathBuf>>> {
          let (done_tx, done_rx) = oneshot::channel();
  
 -        #[cfg(not(any(feature = "wayland", feature = "x11")))]
-+        #[cfg(not(any(feature = "wl", feature = "xorg")))]
++        #[cfg(all(feature = "ultar", not(any(feature = "wl", feature = "xorg"))))]
++        crate::linux::ultar::pick::save(directory, suggested_name, &[], done_tx);
++        #[cfg(not(any(feature = "wl", feature = "xorg", feature = "ultar")))]
          let _ = (done_tx.send(Ok(None)), directory, suggested_name);
  
 -        #[cfg(any(feature = "wayland", feature = "x11"))]
@@ -310,12 +315,14 @@ index f2e2d4c..55e9d26 100644
          self.foreground_executor()
              .spawn({
                  let directory = directory.to_owned();
-@@ -596,13 +596,13 @@ impl<P: LinuxClient + 'static> Platform for LinuxPlatform<P> {
+@@ -596,13 +601,15 @@ impl<P: LinuxClient + 'static> Platform for LinuxPlatform<P> {
          }
          let (done_tx, done_rx) = oneshot::channel();
  
 -        #[cfg(not(any(feature = "wayland", feature = "x11")))]
-+        #[cfg(not(any(feature = "wl", feature = "xorg")))]
++        #[cfg(all(feature = "ultar", not(any(feature = "wl", feature = "xorg"))))]
++        crate::linux::ultar::pick::save(directory, suggested_name, &formats, done_tx);
++        #[cfg(not(any(feature = "wl", feature = "xorg", feature = "ultar")))]
          let _ = (done_tx.send(Ok(None)), directory, suggested_name, formats);
  
 -        #[cfg(any(feature = "wayland", feature = "x11"))]
@@ -327,7 +334,7 @@ index f2e2d4c..55e9d26 100644
          self.foreground_executor()
              .spawn({
                  let directory = directory.to_owned();
-@@ -923,7 +923,7 @@ impl<P: LinuxClient + 'static> Platform for LinuxPlatform<P> {
+@@ -923,7 +930,7 @@ impl<P: LinuxClient + 'static> Platform for LinuxPlatform<P> {
      fn add_recent_document(&self, _path: &Path) {}
  }
  
@@ -336,7 +343,7 @@ index f2e2d4c..55e9d26 100644
  pub(super) fn open_uri_internal(
      executor: BackgroundExecutor,
      uri: &str,
-@@ -976,7 +976,7 @@ pub(super) fn open_uri_internal(
+@@ -976,7 +983,7 @@ pub(super) fn open_uri_internal(
      }
  }
  
@@ -345,7 +352,7 @@ index f2e2d4c..55e9d26 100644
  pub(super) fn reveal_path_internal(
      executor: BackgroundExecutor,
      path: PathBuf,
-@@ -1003,7 +1003,7 @@ pub(super) fn reveal_path_internal(
+@@ -1003,7 +1010,7 @@ pub(super) fn reveal_path_internal(
          .detach();
  }
  
@@ -354,7 +361,7 @@ index f2e2d4c..55e9d26 100644
  pub(super) fn is_within_click_distance(a: Point<Pixels>, b: Point<Pixels>) -> bool {
      let diff = a - b;
      diff.x.abs() <= DOUBLE_CLICK_DISTANCE && diff.y.abs() <= DOUBLE_CLICK_DISTANCE
-@@ -1013,12 +1013,12 @@ pub(super) fn is_within_click_distance(a: Point<Pixels>, b: Point<Pixels>) -> bo
+@@ -1013,12 +1020,12 @@ pub(super) fn is_within_click_distance(a: Point<Pixels>, b: Point<Pixels>) -> bo
  ///
  /// Server keymaps are already resolved and need no local keyboard definitions.
  /// Loading default include paths can fail on systems without those files.
@@ -369,7 +376,7 @@ index f2e2d4c..55e9d26 100644
  fn validate_xkb_context(context: xkb::Context) -> anyhow::Result<xkb::Context> {
      ensure!(
          !context.get_raw_ptr().is_null(),
-@@ -1027,7 +1027,7 @@ fn validate_xkb_context(context: xkb::Context) -> anyhow::Result<xkb::Context> {
+@@ -1027,7 +1034,7 @@ fn validate_xkb_context(context: xkb::Context) -> anyhow::Result<xkb::Context> {
      Ok(context)
  }
  
@@ -378,7 +385,7 @@ index f2e2d4c..55e9d26 100644
  pub(super) fn get_xkb_compose_state(cx: &xkb::Context) -> Option<xkb::compose::State> {
      let mut locales = Vec::default();
      if let Some(locale) = env::var_os("LC_CTYPE") {
-@@ -1049,10 +1049,10 @@ pub(super) fn get_xkb_compose_state(cx: &xkb::Context) -> Option<xkb::compose::S
+@@ -1049,10 +1056,10 @@ pub(super) fn get_xkb_compose_state(cx: &xkb::Context) -> Option<xkb::compose::S
      state
  }
  
@@ -391,7 +398,7 @@ index f2e2d4c..55e9d26 100644
  pub(super) fn read_fd_with_timeout(
      mut fd: filedescriptor::FileDescriptor,
      timeout: Duration,
-@@ -1089,10 +1089,10 @@ pub(super) fn read_fd_with_timeout(
+@@ -1089,10 +1096,10 @@ pub(super) fn read_fd_with_timeout(
      }
  }
  
@@ -404,7 +411,7 @@ index f2e2d4c..55e9d26 100644
  pub(super) fn cursor_style_to_icon_names(style: CursorStyle) -> &'static [&'static str] {
      // Based on cursor names from chromium:
      // https://github.com/chromium/chromium/blob/d3069cf9c973dc3627fa75f64085c6a86c8f41bf/ui/base/cursor/cursor_factory.cc#L113
-@@ -1121,7 +1121,7 @@ pub(super) fn cursor_style_to_icon_names(style: CursorStyle) -> &'static [&'stat
+@@ -1121,7 +1128,7 @@ pub(super) fn cursor_style_to_icon_names(style: CursorStyle) -> &'static [&'stat
      }
  }
  
@@ -413,7 +420,7 @@ index f2e2d4c..55e9d26 100644
  pub(super) fn log_cursor_icon_warning(message: impl std::fmt::Display) {
      if let Ok(xcursor_path) = env::var("XCURSOR_PATH") {
          log::warn!(
-@@ -1135,7 +1135,7 @@ pub(super) fn log_cursor_icon_warning(message: impl std::fmt::Display) {
+@@ -1135,7 +1142,7 @@ pub(super) fn log_cursor_icon_warning(message: impl std::fmt::Display) {
      }
  }
  
@@ -422,7 +429,7 @@ index f2e2d4c..55e9d26 100644
  fn guess_ascii(keycode: Keycode, shift: bool) -> Option<char> {
      let c = match (keycode.raw(), shift) {
          (24, _) => 'q',
-@@ -1189,7 +1189,7 @@ fn guess_ascii(keycode: Keycode, shift: bool) -> Option<char> {
+@@ -1189,7 +1196,7 @@ fn guess_ascii(keycode: Keycode, shift: bool) -> Option<char> {
      Some(c)
  }
  
@@ -431,7 +438,7 @@ index f2e2d4c..55e9d26 100644
  pub(super) fn keystroke_from_xkb(
      state: &State,
      mut modifiers: gpui::Modifiers,
-@@ -1318,7 +1318,7 @@ pub(super) fn keystroke_from_xkb(
+@@ -1318,7 +1325,7 @@ pub(super) fn keystroke_from_xkb(
   * Returns which symbol the dead key represents
   * <https://developer.mozilla.org/en-US/docs/Web/API/UI_Events/Keyboard_event_key_values#dead_keycodes_for_linux>
   */
@@ -440,7 +447,7 @@ index f2e2d4c..55e9d26 100644
  pub fn keystroke_underlying_dead_key(keysym: Keysym) -> Option<String> {
      match keysym {
          Keysym::dead_grave => Some("`".to_owned()),
-@@ -1373,7 +1373,7 @@ pub fn keystroke_underlying_dead_key(keysym: Keysym) -> Option<String> {
+@@ -1373,7 +1380,7 @@ pub fn keystroke_underlying_dead_key(keysym: Keysym) -> Option<String> {
          _ => None,
      }
  }
@@ -449,7 +456,7 @@ index f2e2d4c..55e9d26 100644
  pub(super) fn modifiers_from_xkb(keymap_state: &State) -> gpui::Modifiers {
      let shift = keymap_state.mod_name_is_active(xkb::MOD_NAME_SHIFT, xkb::STATE_MODS_EFFECTIVE);
      let alt = keymap_state.mod_name_is_active(xkb::MOD_NAME_ALT, xkb::STATE_MODS_EFFECTIVE);
-@@ -1388,7 +1388,7 @@ pub(super) fn modifiers_from_xkb(keymap_state: &State) -> gpui::Modifiers {
+@@ -1388,7 +1395,7 @@ pub(super) fn modifiers_from_xkb(keymap_state: &State) -> gpui::Modifiers {
      }
  }
  
@@ -458,7 +465,7 @@ index f2e2d4c..55e9d26 100644
  pub(super) fn capslock_from_xkb(keymap_state: &State) -> gpui::Capslock {
      let on = keymap_state.mod_name_is_active(xkb::MOD_NAME_CAPS, xkb::STATE_MODS_EFFECTIVE);
      gpui::Capslock { on }
-@@ -1397,7 +1397,7 @@ pub(super) fn capslock_from_xkb(keymap_state: &State) -> gpui::Capslock {
+@@ -1397,7 +1404,7 @@ pub(super) fn capslock_from_xkb(keymap_state: &State) -> gpui::Capslock {
  /// Resolve a Linux `dev_t` to PCI vendor/device IDs via sysfs, returning a
  /// [`CompositorGpuHint`] that the GPU adapter selection code can use to
  /// prioritize the compositor's rendering device.
@@ -467,7 +474,7 @@ index f2e2d4c..55e9d26 100644
  pub(super) fn compositor_gpu_hint_from_dev_t(dev: u64) -> Option<gpui_wgpu::CompositorGpuHint> {
      fn dev_major(dev: u64) -> u32 {
          ((dev >> 8) & 0xfff) as u32 | (((dev >> 32) & !0xfff) as u32)
-@@ -1434,7 +1434,7 @@ pub(super) fn compositor_gpu_hint_from_dev_t(dev: u64) -> Option<gpui_wgpu::Comp
+@@ -1434,7 +1441,7 @@ pub(super) fn compositor_gpu_hint_from_dev_t(dev: u64) -> Option<gpui_wgpu::Comp
      })
  }
  
@@ -476,7 +483,7 @@ index f2e2d4c..55e9d26 100644
  async fn inhibit_idle_sleep(reason: String, executor: BackgroundExecutor) -> Result<ActivityGuard> {
      let proxy = InhibitProxy::new()
          .await
-@@ -1453,7 +1453,7 @@ async fn inhibit_idle_sleep(reason: String, executor: BackgroundExecutor) -> Res
+@@ -1453,7 +1460,7 @@ async fn inhibit_idle_sleep(reason: String, executor: BackgroundExecutor) -> Res
      Ok(release_on_drop(request, executor))
  }
  
@@ -485,7 +492,7 @@ index f2e2d4c..55e9d26 100644
  fn release_on_drop(request: Request<()>, executor: BackgroundExecutor) -> ActivityGuard {
      ActivityGuard::new(move || {
          executor
-@@ -1468,7 +1468,7 @@ fn release_on_drop(request: Request<()>, executor: BackgroundExecutor) -> Activi
+@@ -1468,7 +1475,7 @@ fn release_on_drop(request: Request<()>, executor: BackgroundExecutor) -> Activi
      })
  }
  
@@ -494,7 +501,14 @@ index f2e2d4c..55e9d26 100644
  async fn await_idle_sleep_prevention(
      guard_rx: oneshot::Receiver<Result<ActivityGuard>>,
      executor: &BackgroundExecutor,
-@@ -1489,7 +1489,7 @@ mod tests {
+@@ -1484,12 +1491,13 @@ async fn await_idle_sleep_prevention(
+     }
+ }
+ 
+-#[cfg(test)]
++// Changed for Ultar Office: these tests are of the Wayland and X11 clients' helpers.
++#[cfg(all(test, any(feature = "wl", feature = "xorg")))]
+ mod tests {
      use super::*;
      use gpui::{Point, px};
  
@@ -503,7 +517,7 @@ index f2e2d4c..55e9d26 100644
      #[test]
      fn rejects_null_xkb_context() {
          let context = unsafe {
-@@ -1524,7 +1524,7 @@ mod tests {
+@@ -1524,7 +1532,7 @@ mod tests {
          ),);
      }
  
@@ -512,7 +526,7 @@ index f2e2d4c..55e9d26 100644
      mod idle_sleep_prevention {
          use super::super::await_idle_sleep_prevention;
          use anyhow::{Result, anyhow};
-@@ -1616,7 +1616,7 @@ mod tests {
+@@ -1616,7 +1624,7 @@ mod tests {
          }
      }
  
@@ -523,16 +537,17 @@ index f2e2d4c..55e9d26 100644
          use std::io::Write as _;
 diff --git a/src/linux/ultar.rs b/src/linux/ultar.rs
 new file mode 100644
-index 0000000..09b681f
+index 0000000..cb0651d
 --- /dev/null
 +++ b/src/linux/ultar.rs
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,10 @@
 +// Added for Ultar Office (KM Code Craft, 2026-12-03): the client of the Ultar compositor.
 +//! Ultar OS: windows through the Ultar compositor's own protocol (`ultar-surface`), without Wayland or X11.
 +//! A window is drawn into a texture by the wgpu renderer and its pixels are handed to the compositor as a
 +//! buffer; input, the clipboard and the window's state come from the compositor's events.
 +mod client;
 +mod keys;
++pub(crate) mod pick;
 +mod window;
 +
 +pub(crate) use client::*;
@@ -1214,6 +1229,139 @@ index 0000000..c029f29
 +        assert!(keystroke(240, 0, m(0)).is_none(), "a key without a name or a character");
 +        assert!(!modifiers(m(UltarModifiers::ALT_GR)).alt);
 +        assert!(capslock(m(UltarModifiers::CAPS_LOCK)));
++    }
++}
+diff --git a/src/linux/ultar/pick.rs b/src/linux/ultar/pick.rs
+new file mode 100644
+index 0000000..755feb8
+--- /dev/null
++++ b/src/linux/ultar/pick.rs
+@@ -0,0 +1,127 @@
++// Added for Ultar Office (KM Code Craft, 2026-12-03).
++//! "Open" and "Save as": the package's own file window (`ultar-office-pick`, a program of its own in the app's cell,
++//! drawn with the system's toolkit). It shows only the places the person granted the app and prints what was chosen;
++//! nobody types a path. Exit code 1 is "cancelled".
++use std::path::PathBuf;
++use std::process::{Command, Stdio};
++
++use futures::channel::oneshot;
++use gpui::PathPromptOptions;
++
++/// The file window's program (the starter of the package names it; the default is the package's own).
++fn program() -> PathBuf {
++    std::env::var_os("ULTAR_OFFICE_PICK").filter(|v| !v.is_empty()).map_or_else(|| PathBuf::from("/app/ultar-office-pick"), PathBuf::from)
++}
++
++/// An extension as the file window takes it: letters and digits only (anything else is dropped).
++fn extension(ext: &str) -> Option<String> {
++    let ext = ext.trim_start_matches('.').to_ascii_lowercase();
++    (!ext.is_empty() && ext.len() <= 16 && ext.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(ext)
++}
++
++fn extensions(list: &[String]) -> String {
++    list.iter().filter_map(|e| extension(e)).collect::<Vec<_>>().join(",")
++}
++
++/// The arguments of "open".
++pub(crate) fn open_args(options: &PathPromptOptions) -> Vec<String> {
++    let mut args = vec!["open".to_owned()];
++    if options.multiple {
++        args.push("--multiple".into());
++    }
++    if options.directories && !options.files {
++        args.push("--folders".into());
++    }
++    let ext = extensions(&options.extensions);
++    if !ext.is_empty() {
++        args.extend(["--ext".to_owned(), ext]);
++    }
++    args
++}
++
++/// The arguments of "save as": the folder to start in, the suggested name, the formats to choose from.
++pub(crate) fn save_args(directory: &std::path::Path, name: Option<&str>, formats: &[(String, Vec<String>)]) -> Vec<String> {
++    let mut args = vec!["save".to_owned(), "--start".to_owned(), directory.to_string_lossy().into_owned()];
++    // A name is a name: no folder in it, and never an option of the program.
++    let name = name.map(|n| n.rsplit('/').next().unwrap_or(n).trim_start_matches('-')).filter(|n| !n.is_empty()).unwrap_or("document");
++    args.extend(["--name".to_owned(), name.to_owned()]);
++    for (label, exts) in formats {
++        let exts = extensions(exts);
++        if !exts.is_empty() {
++            // The label is shown only; the colon divides it from the extensions.
++            args.extend(["--format".to_owned(), format!("{}:{exts}", label.replace(':', " "))]);
++        }
++    }
++    args
++}
++
++/// The chosen paths of the program's output: absolute paths, one per line (anything else is not a choice).
++pub(crate) fn chosen(stdout: &[u8], save: bool) -> Vec<PathBuf> {
++    let text = String::from_utf8_lossy(stdout);
++    let lines = text.lines().map(str::trim_end).filter(|l| l.starts_with('/') && !l.contains('\0'));
++    // "save" prints the path, then the format's number.
++    if save { lines.take(1).map(PathBuf::from).collect() } else { lines.map(PathBuf::from).collect() }
++}
++
++fn run(args: Vec<String>, save: bool) -> anyhow::Result<Option<Vec<PathBuf>>> {
++    let output = Command::new(program())
++        .args(args)
++        .stdin(Stdio::null())
++        .stderr(Stdio::inherit())
++        .output()
++        .map_err(|e| anyhow::anyhow!("the file window ({}): {e}", program().display()))?;
++    match output.status.code() {
++        Some(0) => {
++            let paths = chosen(&output.stdout, save);
++            Ok((!paths.is_empty()).then_some(paths))
++        }
++        Some(1) => Ok(None),
++        code => Err(anyhow::anyhow!("the file window ended with {code:?}")),
++    }
++}
++
++/// "Open": answered when the person chose or cancelled (the window runs beside the app; the app is not blocked).
++pub(crate) fn open(options: PathPromptOptions, done: oneshot::Sender<anyhow::Result<Option<Vec<PathBuf>>>>) {
++    let args = open_args(&options);
++    std::thread::spawn(move || {
++        let _ = done.send(run(args, false));
++    });
++}
++
++/// "Save as".
++pub(crate) fn save(directory: &std::path::Path, name: Option<&str>, formats: &[(String, Vec<String>)], done: oneshot::Sender<anyhow::Result<Option<PathBuf>>>) {
++    let args = save_args(directory, name, formats);
++    std::thread::spawn(move || {
++        let _ = done.send(run(args, true).map(|paths| paths.and_then(|p| p.into_iter().next())));
++    });
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn open_asks_for_what_the_app_wants() {
++        let options = PathPromptOptions { files: true, directories: false, extensions: vec!["docx".into(), ".XLSX".into(), "a b".into(), "--x".into()], multiple: true, prompt: None };
++        assert_eq!(open_args(&options), ["open", "--multiple", "--ext", "docx,xlsx"]);
++        let folders = PathPromptOptions { files: false, directories: true, extensions: Vec::new(), multiple: false, prompt: None };
++        assert_eq!(open_args(&folders), ["open", "--folders"]);
++    }
++
++    #[test]
++    fn save_passes_a_plain_name_and_the_formats() {
++        let formats = vec![("Word: document".to_owned(), vec!["docx".to_owned()]), ("PDF".to_owned(), vec!["pdf".to_owned()]), ("bad".to_owned(), vec!["../x".to_owned()])];
++        let args = save_args(std::path::Path::new("/areas/documents"), Some("../--evil/report"), &formats);
++        assert_eq!(args, ["save", "--start", "/areas/documents", "--name", "report", "--format", "Word  document:docx", "--format", "PDF:pdf"]);
++        assert_eq!(save_args(std::path::Path::new("/areas/documents"), Some("--help"), &[])[4], "help");
++        assert_eq!(save_args(std::path::Path::new("/areas/documents"), None, &[])[4], "document");
++    }
++
++    #[test]
++    fn only_absolute_paths_are_a_choice() {
++        assert_eq!(chosen(b"/areas/documents/a.docx\n/areas/documents/b.docx\n", false), [PathBuf::from("/areas/documents/a.docx"), PathBuf::from("/areas/documents/b.docx")]);
++        assert_eq!(chosen(b"/areas/documents/a.docx\n1\n", true), [PathBuf::from("/areas/documents/a.docx")]);
++        assert!(chosen(b"relative.docx\n-\n", true).is_empty());
++        assert!(chosen(b"", false).is_empty());
 +    }
 +}
 diff --git a/src/linux/ultar/window.rs b/src/linux/ultar/window.rs
