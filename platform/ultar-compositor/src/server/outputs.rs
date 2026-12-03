@@ -40,6 +40,30 @@ impl Compositor {
         self.powered_off = Some(now);
     }
 
+    /// Screens dark without input, lit again by input (`state/idle.rs`): every output of the
+    /// arrangement is switched; a lit one gets a full frame.
+    pub(super) fn sync_idle(&mut self) {
+        let Some(on) = self.state.session.idle.due(self.state.now) else {
+            return;
+        };
+        let outputs: Vec<(ultar_surface::proto::OutputId, u32)> =
+            (self.state.layout.enabled().map(|o| (o.id, o.hal))).collect();
+        for (id, hal) in outputs {
+            if let Err(e) = self.backend.set_power(hal, on) {
+                eprintln!(
+                    "compositor: output {hal} {}: {e:?}",
+                    if on { "on" } else { "off" }
+                );
+            }
+            if on {
+                self.last_present.remove(&id);
+            }
+        }
+        if on {
+            self.state.damage_all();
+        }
+    }
+
     /// Runs what the display service asked for since the last turn.
     pub(super) fn run_output_jobs(&mut self) {
         self.state.tick_outputs();

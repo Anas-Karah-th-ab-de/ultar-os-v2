@@ -128,6 +128,9 @@ pub struct Config {
     /// reaches any client until a lock screen client shows its surface and unlocks with the
     /// password. The desktop is never visible before the first unlock.
     pub start_locked: bool,
+    /// A window dragged to an edge of the screen docks there (`windows.edge_snap`,
+    /// `Request::ConfigureWindows`).
+    pub edge_snap: bool,
 }
 
 impl Default for Config {
@@ -141,6 +144,7 @@ impl Default for Config {
             rights: RightsTable::default(),
             cursor: true,
             start_locked: false,
+            edge_snap: true,
         }
     }
 }

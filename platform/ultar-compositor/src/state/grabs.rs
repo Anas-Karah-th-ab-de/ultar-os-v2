@@ -112,12 +112,16 @@ impl State {
         let new_area = w.painted_area();
         self.damage_logical(old_area);
         self.damage_logical(new_area);
-        let preview = wm::snap_target(
-            self.pointer.x as i32,
-            self.pointer.y as i32,
-            work,
-            decor::border_grab(),
-        )
+        let docks = self.config.edge_snap;
+        let preview = (docks.then(|| {
+            wm::snap_target(
+                self.pointer.x as i32,
+                self.pointer.y as i32,
+                work,
+                decor::border_grab(),
+            )
+        }))
+        .flatten()
         .map(|t| match t {
             SnapTarget::Maximize => work,
             SnapTarget::Snap(s) => wm::snap_rect(s, work),

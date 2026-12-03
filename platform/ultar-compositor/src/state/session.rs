@@ -30,6 +30,8 @@ pub const INDICATOR_MS: u64 = 2_000;
 /// Session state of the compositor.
 #[derive(Debug, Default)]
 pub struct Session {
+    /// Screens dark without input (`idle.rs`).
+    pub idle: super::idle::Idle,
     /// The session is locked.
     pub locked: bool,
     /// Outstanding activation tokens.

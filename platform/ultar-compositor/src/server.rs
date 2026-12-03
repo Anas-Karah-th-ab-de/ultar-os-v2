@@ -169,6 +169,7 @@ impl Compositor {
         self.state.tick_slow_keys();
         self.run_output_jobs();
         self.sync_power();
+        self.sync_idle();
         if self.frame_due() {
             self.render_now();
         }

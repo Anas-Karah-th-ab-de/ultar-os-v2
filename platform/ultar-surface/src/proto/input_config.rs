@@ -6,6 +6,8 @@
 use super::Request;
 use crate::wire::{Reader, WireError, Writer};
 
+/// Longest time without input before the screens go dark ([`Request::ConfigureIdle`]), seconds.
+pub const MAX_SCREEN_OFF_S: u32 = 86_400;
 /// Slowest pointer speed of [`Request::ConfigurePointer`].
 pub const MIN_POINTER_SPEED: i8 = -10;
 /// Fastest pointer speed of [`Request::ConfigurePointer`].

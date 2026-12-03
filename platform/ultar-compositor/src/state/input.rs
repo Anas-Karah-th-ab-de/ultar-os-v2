@@ -165,6 +165,15 @@ fn button_code(b: PointerButton) -> u16 {
 impl State {
     /// Routes one input event.
     pub fn input(&mut self, event: &InputEvent) {
+        // input on dark screens only lights them (state/idle.rs); devices coming and going
+        // are no input of a person
+        let person = !matches!(
+            event.kind,
+            InputEventKind::DeviceAdded | InputEventKind::DeviceRemoved
+        );
+        if person && self.session.idle.on_input(self.now) {
+            return;
+        }
         match event.kind {
             InputEventKind::PointerMotion { dx, dy } => {
                 let accel = self.pointer.accel.factor(dx, dy, event.time_us);

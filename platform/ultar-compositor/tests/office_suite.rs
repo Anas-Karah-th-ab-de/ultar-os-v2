@@ -60,7 +60,11 @@ fn shot(comp: &mut Compositor, name: &str) {
         rgba,
     };
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(Path::new(&dir).join(format!("{name}.png")), image.encode_png().unwrap()).unwrap();
+    std::fs::write(
+        Path::new(&dir).join(format!("{name}.png")),
+        image.encode_png().unwrap(),
+    )
+    .unwrap();
 }
 
 fn start(program: &str, socket: &Path, home: &Path, lang: &str, file: Option<&Path>) -> Child {
@@ -93,7 +97,10 @@ fn settle(comp: &mut Compositor, ms: u64) {
 }
 
 fn run(lang: &str, tag: &str, file: Option<PathBuf>) {
-    let Some(program) = std::env::var("ULTAR_OFFICE_BIN").ok().filter(|p| !p.is_empty()) else {
+    let Some(program) = std::env::var("ULTAR_OFFICE_BIN")
+        .ok()
+        .filter(|p| !p.is_empty())
+    else {
         eprintln!("office_suite: ULTAR_OFFICE_BIN is not set – nothing was checked");
         return;
     };
@@ -103,7 +110,10 @@ fn run(lang: &str, tag: &str, file: Option<PathBuf>) {
     let mut app = start(&program, &socket, &dir, lang, file.as_deref());
 
     // The window appears and is drawn.
-    assert!(pump_until(&mut comp, WAIT, |c| mapped(c) == 1), "no window within {WAIT:?}");
+    assert!(
+        pump_until(&mut comp, WAIT, |c| mapped(c) == 1),
+        "no window within {WAIT:?}"
+    );
     let mut drawn = 0;
     for _ in 0..200 {
         settle(&mut comp, 100);
@@ -113,12 +123,28 @@ fn run(lang: &str, tag: &str, file: Option<PathBuf>) {
         }
     }
     shot(&mut comp, &format!("{tag}-1-start"));
-    assert!(drawn >= 8, "the window shows {drawn} colour(s): nothing was drawn");
-    assert!(app.try_wait().unwrap().is_none(), "the program ended by itself");
+    assert!(
+        drawn >= 8,
+        "the window shows {drawn} colour(s): nothing was drawn"
+    );
+    assert!(
+        app.try_wait().unwrap().is_none(),
+        "the program ended by itself"
+    );
 
     // A click and keys reach it and it stays alive and drawn.
-    let c = comp.state.windows.iter().find(|w| w.mapped).unwrap().content();
-    click(&mut comp, f64::from(c.x) + f64::from(c.w) / 2.0, f64::from(c.y) + f64::from(c.h) / 2.0);
+    let c = comp
+        .state
+        .windows
+        .iter()
+        .find(|w| w.mapped)
+        .unwrap()
+        .content();
+    click(
+        &mut comp,
+        f64::from(c.x) + f64::from(c.w) / 2.0,
+        f64::from(c.y) + f64::from(c.h) / 2.0,
+    );
     settle(&mut comp, 300);
     for code in [30u16, 48, 46] {
         key(&mut comp, code, true);
@@ -126,13 +152,22 @@ fn run(lang: &str, tag: &str, file: Option<PathBuf>) {
     }
     settle(&mut comp, 800);
     shot(&mut comp, &format!("{tag}-2-input"));
-    assert!(app.try_wait().unwrap().is_none(), "the program ended after input");
-    assert!(colours(&mut comp) >= 8, "the window lost its content after input");
+    assert!(
+        app.try_wait().unwrap().is_none(),
+        "the program ended after input"
+    );
+    assert!(
+        colours(&mut comp) >= 8,
+        "the window lost its content after input"
+    );
     assert_eq!(mapped(&comp), 1);
 
     let _ = app.kill();
     let _ = app.wait();
-    assert!(pump_until(&mut comp, WAIT, |c| mapped(c) == 0), "the dead program's window stayed");
+    assert!(
+        pump_until(&mut comp, WAIT, |c| mapped(c) == 0),
+        "the dead program's window stayed"
+    );
 }
 
 #[test]

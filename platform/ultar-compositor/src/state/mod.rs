@@ -10,6 +10,7 @@ mod compose;
 mod compose_table;
 mod cursor;
 mod grabs;
+pub mod idle;
 mod input;
 mod key_helpers;
 mod key_repeat;
@@ -481,6 +482,7 @@ impl State {
             self.transfers.next_deadline(),
             indicator,
             self.output_deadline(),
+            self.session.idle.deadline(),
             self.slow_keys_deadline(),
         ]
         .into_iter()

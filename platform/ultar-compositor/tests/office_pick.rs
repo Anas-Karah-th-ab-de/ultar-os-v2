@@ -24,7 +24,9 @@ const KEY_ENTER: u16 = 28;
 const KEY_DOWN: u16 = 108;
 
 fn program() -> Option<String> {
-    let found = std::env::var("ULTAR_OFFICE_PICK_BIN").ok().filter(|p| !p.is_empty());
+    let found = std::env::var("ULTAR_OFFICE_PICK_BIN")
+        .ok()
+        .filter(|p| !p.is_empty());
     if found.is_none() {
         eprintln!("office_pick: ULTAR_OFFICE_PICK_BIN is not set – nothing was checked");
     }
@@ -71,7 +73,11 @@ fn shot(comp: &mut Compositor, name: &str) {
         rgba,
     };
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(Path::new(&dir).join(format!("{name}.png")), image.encode_png().unwrap()).unwrap();
+    std::fs::write(
+        Path::new(&dir).join(format!("{name}.png")),
+        image.encode_png().unwrap(),
+    )
+    .unwrap();
 }
 
 fn settle(comp: &mut Compositor, ms: u64) {
@@ -113,7 +119,10 @@ fn start(program: &str, socket: &Path, areas: &Path, args: &[&str]) -> Child {
 
 /// Waits for the window, checks that it is drawn, and takes a picture.
 fn shown(comp: &mut Compositor, tag: &str) {
-    assert!(pump_until(comp, WAIT, |c| mapped(c) == 1), "no window within {WAIT:?}");
+    assert!(
+        pump_until(comp, WAIT, |c| mapped(c) == 1),
+        "no window within {WAIT:?}"
+    );
     let mut drawn = 0;
     for _ in 0..50 {
         settle(comp, 100);
@@ -123,7 +132,10 @@ fn shown(comp: &mut Compositor, tag: &str) {
         }
     }
     shot(comp, tag);
-    assert!(drawn >= 4, "the dialog shows {drawn} colour(s): nothing was drawn");
+    assert!(
+        drawn >= 4,
+        "the dialog shows {drawn} colour(s): nothing was drawn"
+    );
 }
 
 /// Pumps until the process has ended; its exit code and what it printed.
@@ -143,7 +155,10 @@ fn ended(comp: &mut Compositor, mut app: Child) -> (i32, String) {
     };
     let mut out = String::new();
     app.stdout.take().unwrap().read_to_string(&mut out).unwrap();
-    assert!(pump_until(comp, WAIT, |c| mapped(c) == 0), "the ended dialog's window stayed");
+    assert!(
+        pump_until(comp, WAIT, |c| mapped(c) == 0),
+        "the ended dialog's window stayed"
+    );
     (code, out)
 }
 
@@ -163,7 +178,10 @@ fn the_keyboard_opens_a_document() {
     }
     shot(&mut comp, "pick-2-walked");
     let (code, out) = ended(&mut comp, app);
-    assert_eq!((code, out.as_str()), (0, format!("{}\n", file.display()).as_str()));
+    assert_eq!(
+        (code, out.as_str()),
+        (0, format!("{}\n", file.display()).as_str())
+    );
 }
 
 #[test]
@@ -192,12 +210,26 @@ fn save_answers_with_the_name_in_the_start_folder() {
         &program,
         &socket,
         &areas,
-        &["save", "--start", folder.to_str().unwrap(), "--name", "report.docx", "--format", "Word:docx"],
+        &[
+            "save",
+            "--start",
+            folder.to_str().unwrap(),
+            "--name",
+            "report.docx",
+            "--format",
+            "Word:docx",
+        ],
     );
     shown(&mut comp, "pick-4-save");
     // the name field has the focus in "save": Enter takes the suggested name
     press(&mut comp, KEY_ENTER);
     let (code, out) = ended(&mut comp, app);
     // line 1 the path, line 2 the index of the chosen format
-    assert_eq!((code, out.as_str()), (0, format!("{}\n0\n", folder.join("report.docx").display()).as_str()));
+    assert_eq!(
+        (code, out.as_str()),
+        (
+            0,
+            format!("{}\n0\n", folder.join("report.docx").display()).as_str()
+        )
+    );
 }

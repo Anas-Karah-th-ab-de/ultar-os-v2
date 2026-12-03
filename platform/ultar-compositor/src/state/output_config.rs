@@ -95,6 +95,16 @@ impl State {
                     (enabled, delay_ms, per_second);
                 Ok(())
             }
+            Request::ConfigureIdle { screen_off_s } => {
+                self.require_output_config(client)?;
+                self.session.idle.configure(screen_off_s, self.now);
+                Ok(())
+            }
+            Request::ConfigureWindows { edge_snap } => {
+                self.require_output_config(client)?;
+                self.config.edge_snap = edge_snap;
+                Ok(())
+            }
             Request::ConfigureKeyHelpers { .. } => self.apply_key_helpers(client, r),
             Request::ConfigureKeyboard {
                 switch_shortcut,

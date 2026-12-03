@@ -28,6 +28,7 @@
 pub mod changes;
 pub mod core;
 pub mod daemon;
+pub mod idle;
 pub mod ids;
 pub mod input;
 pub mod key_helpers;

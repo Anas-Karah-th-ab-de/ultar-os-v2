@@ -156,6 +156,8 @@ fn every_request_round_trips_and_truncation_fails() {
             delay_ms: 500,
             per_second: 25,
         },
+        Request::ConfigureIdle { screen_off_s: 300 },
+        Request::ConfigureWindows { edge_snap: false },
         Request::ConfigureVisual {
             zoom: true,
             zoom_percent: 400,

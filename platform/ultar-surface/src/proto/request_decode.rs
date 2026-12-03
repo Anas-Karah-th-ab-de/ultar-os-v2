@@ -161,6 +161,16 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
             Request::IdentifyOutputs { numbers, ms }
         }
         37 => Request::DetectOutputs,
+        62 => {
+            let screen_off_s = r.u32()?;
+            if screen_off_s > super::MAX_SCREEN_OFF_S {
+                return Err(WireError::BadValue);
+            }
+            Request::ConfigureIdle { screen_off_s }
+        }
+        63 => Request::ConfigureWindows {
+            edge_snap: r.bool()?,
+        },
         44..=47 => decode_input(opcode, r)?,
         56 | 57 => super::visual::decode(opcode, r)?,
         58 => Request::ConfigureLook {

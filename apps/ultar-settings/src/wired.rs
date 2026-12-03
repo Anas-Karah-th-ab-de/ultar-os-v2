@@ -89,6 +89,11 @@ pub const WIRED: &[(&str, &str)] = &[
     ("desktop.icons.start_corner", "shell"),
     // The system display on the desktop background (processor, memory, GPU, network).
     ("desktop.metrics.enabled", "shell"),
+    // The screens go dark after this long without input (displayd tells the compositor,
+    // `Request::ConfigureIdle`); the next key or pointer event lights them again.
+    ("power.screen_off_after", "displayd + compositor"),
+    // A window dragged to an edge docks there or not (`Request::ConfigureWindows`).
+    ("windows.edge_snap", "displayd + compositor"),
     // The power mode (quick settings), followed by displayd and the updater as well.
     ("power.mode", "shell + displayd + updated"),
     // Do not disturb: the shell shows no banners.
@@ -399,9 +404,8 @@ mod tests {
             "appearance.wallpaper.custom_path",
             "appearance.icon_size",
             "region.format.date",
-            "power.screen_off_after",
             "power.lid_action",
-            "windows.edge_snap",
+            "windows.snap_suggest",
             "workspaces.count",
             "privacy.camera",
             "notifications.dnd_schedule.enabled",

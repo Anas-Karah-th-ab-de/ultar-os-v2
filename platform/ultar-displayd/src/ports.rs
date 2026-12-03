@@ -134,7 +134,10 @@ impl SettingsPort for BusSettings {
 
     fn input_items(&self) -> Option<Vec<(String, SettingValue)>> {
         let mut items = Vec::new();
-        for panel in crate::input::PANELS.iter().chain(&crate::look::PANELS) {
+        for panel in (crate::input::PANELS.iter())
+            .chain(&crate::look::PANELS)
+            .chain(&crate::idle::PANELS)
+        {
             let call = ListRequest {
                 panel: Some((*panel).to_owned()),
             };

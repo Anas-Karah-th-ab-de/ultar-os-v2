@@ -45,6 +45,8 @@ impl State {
             | Request::DetectOutputs
             | Request::ConfigurePointer { .. }
             | Request::ConfigureKeyRepeat { .. }
+            | Request::ConfigureIdle { .. }
+            | Request::ConfigureWindows { .. }
             | Request::ConfigureKeyHelpers { .. }
             | Request::ConfigureKeyboard { .. }) => self.output_request(client, r),
             r @ (Request::ConfigureVisual { .. }
