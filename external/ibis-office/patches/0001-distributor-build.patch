@@ -2642,7 +2642,7 @@ index a48d437..49cb1ef 100644
          // A newly created file becomes recent as soon as its first save succeeds.
          self.recent_files = crate::recent_files::add(&path);
 diff --git a/crates/ibis-office-shell/src/start_view.rs b/crates/ibis-office-shell/src/start_view.rs
-index 5a0c992..5fce239 100644
+index 5a0c992..e6405fd 100644
 --- a/crates/ibis-office-shell/src/start_view.rs
 +++ b/crates/ibis-office-shell/src/start_view.rs
 @@ -76,7 +76,7 @@ const ISSUES_URL: &str = "https://github.com/ibisjp/ibis-office/issues";
@@ -2654,6 +2654,17 @@ index 5a0c992..5fce239 100644
  }
  
  /// 協力のお願い, right of the column: what ibisOffice aims at, and a link to
+@@ -162,7 +162,9 @@ impl SlideEditor {
+                 .children(Self::update_button())
+                 .child(crate::chrome::brand_logo("start-app-logo",REQUEST_WIDTH / crate::chrome::LOGO_ASPECT,true))
+                 .child(Self::version_line(muted))
+-                .child(request_panel(muted).w_full().mt_0().mr_0()))
++                // The request for reports to the project (a link to its issues) is the project's own: a build that
++                // stays off the network cannot open it and does not show it.
++                .when(!ibis_office_base::dist::OFFLINE, |d| d.child(request_panel(muted).w_full().mt_0().mr_0())))
+     }
+ 
+     /// 「ver.0.8.6」 under the logo, right-aligned, a little smaller than the body text.
 diff --git a/crates/ibis-office-shell/src/update.rs b/crates/ibis-office-shell/src/update.rs
 index 23de91c..c2828c7 100644
 --- a/crates/ibis-office-shell/src/update.rs
