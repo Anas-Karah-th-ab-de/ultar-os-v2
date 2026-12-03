@@ -42,6 +42,7 @@ impl App {
                 Effect::ForeignInspect(path) => self.ports.foreign.inspect(&path),
                 Effect::ForeignInstall => self.foreign_install(),
                 Effect::Picked(loc) => self.picked(loc),
+                Effect::Peek(archive) => self.peek(archive),
                 Effect::StartApp(app) => {
                     if self.ports.launcher.start(&app).is_err() {
                         self.state.notice =
@@ -74,6 +75,20 @@ impl App {
             self.state.selected = vec![name];
         }
         update::command(&mut self.state, cmd)
+    }
+
+    /// Looks into an archive and shows what it holds; nothing is unpacked.
+    fn peek(&mut self, archive: Loc) {
+        match crate::fs::archive_more::list(&self.fs, &archive) {
+            Ok(listing) => {
+                self.state.dialog =
+                    Some(crate::model::Dialog::Contents(archive, Box::new(listing)));
+            }
+            Err(_) => {
+                let name = archive.name().unwrap_or_default();
+                self.state.notice = Some(update::notice_of("files.notice.unreadable", name));
+            }
+        }
     }
 
     /// Answers the picker's request once: the place (or `None`, cancelled), then the window

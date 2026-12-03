@@ -94,11 +94,13 @@ pub enum Command {
     Extract,
     /// Pack the selected items into a zip.
     Compress,
+    /// Look into the selected archive without unpacking it.
+    Peek,
 }
 
 impl Command {
     /// Every command in menu id order.
-    pub const ALL: [Command; 17] = [
+    pub const ALL: [Command; 18] = [
         Command::Open,
         Command::Copy,
         Command::Cut,
@@ -116,6 +118,7 @@ impl Command {
         Command::Install,
         Command::Extract,
         Command::Compress,
+        Command::Peek,
     ];
 
     /// Menu item id.
@@ -148,6 +151,7 @@ impl Command {
             Command::Install => "files.cmd.install",
             Command::Extract => "files.cmd.extract",
             Command::Compress => "files.cmd.compress",
+            Command::Peek => "files.cmd.peek",
         }
     }
 }
@@ -159,6 +163,8 @@ pub enum Effect {
     Reload,
     /// Start a job in the background.
     Job(JobKind),
+    /// Look into an archive and show what it holds.
+    Peek(crate::fs::Loc),
     /// Open `uri` with `app` (`launcher.start` v2); `fallback` is the Store page to offer
     /// when the app is not installed.
     Launch {

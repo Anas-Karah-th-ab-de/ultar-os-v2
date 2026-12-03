@@ -84,6 +84,9 @@ pub(crate) fn archive_command(s: &mut State, cmd: Command, sel: Vec<Loc>) -> Vec
         (Command::Extract, [one]) if one.name().is_some_and(|n| format_of(n).is_some()) => {
             vec![Effect::Job(JobKind::Extract(one.clone()))]
         }
+        (Command::Peek, [one]) if one.name().is_some_and(|n| format_of(n).is_some()) => {
+            vec![Effect::Peek(one.clone())]
+        }
         (Command::Compress, [_, ..]) => {
             let folder = match s.folder.name() {
                 Some(name) => name.to_owned(),

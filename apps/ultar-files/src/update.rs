@@ -393,7 +393,7 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
             Vec::new()
         }
         Command::Undo if !busy && s.edit.undo.can_undo() => vec![Effect::Job(JobKind::Undo)],
-        Command::Extract | Command::Compress if !busy && !s.in_trash() => {
+        Command::Extract | Command::Compress | Command::Peek if !busy && !s.in_trash() => {
             crate::update_jobs::archive_command(s, cmd, sel)
         }
         Command::Eject => match &s.folder.area {

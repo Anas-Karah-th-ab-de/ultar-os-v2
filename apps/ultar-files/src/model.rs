@@ -134,6 +134,8 @@ pub enum Dialog {
     Failed(FsError, usize),
     /// Install an app from another system (`.deb`, `.exe`, `.msi`, `.apk`).
     Foreign(Box<crate::foreign::Sheet>),
+    /// What an archive holds (a look into it, nothing unpacked).
+    Contents(Loc, Box<crate::fs::archive_more::Listing>),
 }
 
 /// A short message at the bottom (toast), optionally with Undo.

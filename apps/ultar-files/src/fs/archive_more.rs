@@ -1,0 +1,160 @@
+//! More of the archives: the packed tar forms (gzip, xz, zstd), 7z, and looking into an
+//! archive without unpacking it. All decoders are pure Rust and bounded: an archive is hostile
+//! input (the same rules as `archive`: checked names, no links, bounded entries and bytes).
+
+use super::archive::{format_of, note, parts_of, Format, Unpack};
+use super::{Fs, FsError, Loc};
+use std::io::{BufReader, Read, Seek};
+
+/// Memory a decoder may take for its dictionary (KiB): 7z and xz archives name their own.
+const DECODER_KB: u32 = 192 * 1024;
+/// Most unpacked bytes a look into a packed tar reads before it stops (its entries are only
+/// known by reading through it).
+const LOOK_BYTES: u64 = 256 << 20;
+/// Most entries a look into an archive lists.
+pub const MAX_LISTED: usize = 2000;
+
+/// The tar stream inside a packed tar file.
+pub(super) fn unpacked<'a>(
+    format: Format,
+    input: impl Read + 'a,
+) -> Result<Box<dyn Read + 'a>, FsError> {
+    Ok(match format {
+        Format::Tar => Box::new(input),
+        Format::TarGz => Box::new(flate2::read::GzDecoder::new(input)),
+        Format::TarXz => {
+            let input = BufReader::new(input);
+            Box::new(lzma_rust2::XzReader::new_mem_limit(input, true, DECODER_KB))
+        }
+        Format::TarZst => Box::new(
+            ruzstd::decoding::StreamingDecoder::new(input).map_err(|_| FsError::BadRecord)?,
+        ),
+        Format::Zip | Format::SevenZ => return Err(FsError::BadRecord),
+    })
+}
+
+fn reader<R: Read + Seek>(input: R) -> Result<sevenz_rust2::ArchiveReader<R>, FsError> {
+    // an archive with a password, or one that is none
+    let password = sevenz_rust2::Password::empty();
+    sevenz_rust2::ArchiveReader::new_with_memory_limit(input, password, DECODER_KB as usize)
+        .map_err(|_| FsError::BadRecord)
+}
+
+/// Unpacks a 7z archive.
+pub(super) fn un7z(
+    unpack: &mut Unpack<'_, '_>,
+    input: impl Read + Seek,
+    failed: &mut Vec<FsError>,
+) -> Result<(), FsError> {
+    let mut archive = reader(input)?;
+    let mut end = Ok(());
+    let walked = archive.for_each_entries(|entry, data| {
+        let one = unpack.entry().and_then(|()| {
+            let parts = parts_of(entry.name().as_bytes());
+            let one = parts.and_then(|parts| {
+                if entry.is_directory() {
+                    unpack.folder(&parts).map(|_| ())
+                } else if entry.is_anti_item() {
+                    Err(FsError::Link)
+                } else {
+                    unpack.file(&parts, data)
+                }
+            });
+            note(one, failed)
+        });
+        // `false` ends the walk: cancelled, full, or a bound reached
+        end = one;
+        Ok(end.is_ok())
+    });
+    end?;
+    walked.map_err(|_| FsError::BadRecord)
+}
+
+/// One entry of an archive, as a look into it shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listed {
+    /// Its path inside the archive, as the archive says (shown, never opened).
+    pub path: String,
+    /// Unpacked size in bytes (0 for a folder).
+    pub size: u64,
+    /// A folder.
+    pub folder: bool,
+}
+
+/// What a look into an archive found.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Listing {
+    /// The first entries, at most [`MAX_LISTED`].
+    pub entries: Vec<Listed>,
+    /// The archive has more entries than listed.
+    pub more: bool,
+}
+
+impl Listing {
+    /// Takes one entry; `false` when the list is full (the walk can end).
+    fn take(&mut self, path: &[u8], size: u64, folder: bool) -> bool {
+        if self.entries.len() >= MAX_LISTED {
+            self.more = true;
+            return false;
+        }
+        // control characters of a hostile name never reach the screen
+        let path: String = String::from_utf8_lossy(path)
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(512)
+            .collect();
+        self.entries.push(Listed { path, size, folder });
+        true
+    }
+}
+
+/// The entries of `archive` without unpacking anything. A packed tar is read from its start
+/// until the list is full; zip and 7z name their entries in a table.
+pub fn list(fs: &Fs, archive: &Loc) -> Result<Listing, FsError> {
+    let (format, _) = archive
+        .name()
+        .and_then(format_of)
+        .ok_or(FsError::BadRecord)?;
+    let file = fs.open_read(archive)?;
+    let mut out = Listing::default();
+    match format {
+        Format::Zip => {
+            let mut zip = zip::ZipArchive::new(file).map_err(|_| FsError::BadRecord)?;
+            for index in 0..zip.len() {
+                let Ok(entry) = zip.by_index_raw(index) else {
+                    continue;
+                };
+                if !out.take(entry.name_raw(), entry.size(), entry.is_dir()) {
+                    break;
+                }
+            }
+        }
+        Format::SevenZ => {
+            let archive = reader(file)?;
+            for entry in &archive.archive().files {
+                if !out.take(entry.name().as_bytes(), entry.size(), entry.is_directory()) {
+                    break;
+                }
+            }
+        }
+        packed => {
+            let mut tar = tar::Archive::new(unpacked(packed, file)?.take(LOOK_BYTES));
+            for entry in tar.entries().map_err(|_| FsError::BadRecord)? {
+                let Ok(entry) = entry else {
+                    // the budget ended inside the archive (or it is damaged from here on):
+                    // what was read so far is shown; an archive with nothing readable is none
+                    out.more = !out.entries.is_empty();
+                    if out.entries.is_empty() {
+                        return Err(FsError::BadRecord);
+                    }
+                    break;
+                };
+                let folder = entry.header().entry_type().is_dir();
+                if !out.take(&entry.path_bytes(), entry.size(), folder) {
+                    break;
+                }
+            }
+        }
+    }
+    Ok(out)
+}

@@ -29,10 +29,21 @@ pub enum Format {
     Tar,
     /// `.tar.gz`, `.tgz`.
     TarGz,
+    /// `.tar.xz`, `.txz`.
+    TarXz,
+    /// `.tar.zst`, `.tzst`.
+    TarZst,
+    /// `.7z`.
+    SevenZ,
 }
 
 /// The endings of [`Format`], longest first.
-const ENDINGS: [(&str, Format); 4] = [
+const ENDINGS: [(&str, Format); 9] = [
+    (".tar.zst", Format::TarZst),
+    (".tar.xz", Format::TarXz),
+    (".tzst", Format::TarZst),
+    (".txz", Format::TarXz),
+    (".7z", Format::SevenZ),
     (".tar.gz", Format::TarGz),
     (".tgz", Format::TarGz),
     (".tar", Format::Tar),
@@ -52,7 +63,7 @@ pub fn format_of(name: &str) -> Option<(Format, &str)> {
 /// The names of an entry's path below the new folder. Empty parts and `.` are dropped (a
 /// leading `/` only makes the path start at the new folder); `..` or a name Files would not
 /// make itself refuses the entry.
-fn parts_of(path: &[u8]) -> Result<Vec<String>, FsError> {
+pub(super) fn parts_of(path: &[u8]) -> Result<Vec<String>, FsError> {
     let text = std::str::from_utf8(path).map_err(|_| FsError::BadName)?;
     let mut parts = Vec::new();
     for part in text.split('/') {
@@ -73,9 +84,9 @@ fn parts_of(path: &[u8]) -> Result<Vec<String>, FsError> {
 }
 
 /// Counts what is read from the archive, for the progress.
-struct Counted<R> {
-    inner: R,
-    read: Rc<Cell<u64>>,
+pub(super) struct Counted<R> {
+    pub(super) inner: R,
+    pub(super) read: Rc<Cell<u64>>,
 }
 
 impl<R: Read> Read for Counted<R> {
@@ -93,7 +104,7 @@ impl<R: Seek> Seek for Counted<R> {
 }
 
 /// One unpacking: where it writes and what it may still use.
-struct Unpack<'a, 'j> {
+pub(super) struct Unpack<'a, 'j> {
     job: &'a mut Job<'j>,
     fs: &'a Fs,
     dest: Loc,
@@ -105,7 +116,7 @@ struct Unpack<'a, 'j> {
 
 impl Unpack<'_, '_> {
     /// One more entry (the bound on their number), and the archive bytes read so far.
-    fn entry(&mut self) -> Result<(), FsError> {
+    pub(super) fn entry(&mut self) -> Result<(), FsError> {
         self.job.check()?;
         self.entries += 1;
         if self.entries > MAX_ENTRIES {
@@ -123,7 +134,7 @@ impl Unpack<'_, '_> {
 
     /// The folder `parts` below the new folder, made where it is missing. Something else of
     /// that name (a file an earlier entry made) refuses the entry.
-    fn folder(&mut self, parts: &[String]) -> Result<Loc, FsError> {
+    pub(super) fn folder(&mut self, parts: &[String]) -> Result<Loc, FsError> {
         let mut loc = self.dest.clone();
         for part in parts {
             loc = loc.child(part)?;
@@ -138,7 +149,7 @@ impl Unpack<'_, '_> {
     }
 
     /// Writes the file `parts` from `input`; a file that fails leaves nothing behind.
-    fn file(&mut self, parts: &[String], input: &mut dyn Read) -> Result<(), FsError> {
+    pub(super) fn file(&mut self, parts: &[String], input: &mut dyn Read) -> Result<(), FsError> {
         let Some((name, folders)) = parts.split_last() else {
             return Err(FsError::BadName);
         };
@@ -230,11 +241,11 @@ pub fn extract(job: &mut Job<'_>, fs: &Fs, archive: &Loc) -> Report {
     let end = match format {
         Format::Zip => unzip(&mut unpack, input, &mut failed),
         Format::Tar => untar(&mut unpack, input, &mut failed),
-        Format::TarGz => untar(
-            &mut unpack,
-            flate2::read::GzDecoder::new(input),
-            &mut failed,
-        ),
+        Format::SevenZ => super::archive_more::un7z(&mut unpack, input, &mut failed),
+        packed => match super::archive_more::unpacked(packed, input) {
+            Ok(mut plain) => untar(&mut unpack, &mut plain, &mut failed),
+            Err(e) => Err(e),
+        },
     };
     // an archive that could not be read at all leaves no empty folder behind
     let nothing = end.is_err() && fs.list(&dest).is_ok_and(|l| l.is_empty());
@@ -255,7 +266,7 @@ pub fn extract(job: &mut Job<'_>, fs: &Fs, archive: &Loc) -> Report {
 }
 
 /// Keeps a failed entry as a failure and goes on, or ends the unpacking.
-fn note(result: Result<(), FsError>, failed: &mut Vec<FsError>) -> Result<(), FsError> {
+pub(super) fn note(result: Result<(), FsError>, failed: &mut Vec<FsError>) -> Result<(), FsError> {
     match result {
         Err(e) if ends_all(e) => Err(e),
         Err(e) => {
@@ -459,7 +470,7 @@ mod tests {
         ] {
             assert_eq!(format_of(name), Some((format, stem)), "{name}");
         }
-        for name in [".zip", "a.gz", "a.7z", "zip", "a.zip.txt", ""] {
+        for name in [".zip", "a.gz", "a.rar", "zip", "a.zip.txt", ""] {
             assert_eq!(format_of(name), None, "{name}");
         }
     }

@@ -201,6 +201,7 @@ pub fn item_menu(s: &State) -> Menu {
     let at = items.len() - 1;
     items.insert(at, entry(Command::Compress).separated());
     if one_archive {
+        items.insert(at, entry(Command::Peek));
         items.insert(at, entry(Command::Extract).separated());
     }
     Menu::new(items)

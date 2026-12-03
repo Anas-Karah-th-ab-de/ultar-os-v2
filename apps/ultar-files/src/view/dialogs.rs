@@ -6,7 +6,7 @@ use super::Built;
 use crate::action::Target;
 use crate::fs::{Fs, Kind, Loc};
 use crate::model::{file_kind, Dialog as D, State};
-use ultar_ui::layout::{Flex, MainAlign};
+use ultar_ui::layout::{Flex, MainAlign, Sizing};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, Row, Text, TextField};
@@ -42,6 +42,10 @@ pub fn build(ui: &mut Ui, b: &mut Built, s: &State, fs: &Fs) -> Result<(), UiErr
         D::DriveBusy(_) => (Label::key("files.busy.title"), true),
         D::Failed(e, n) => (Label::key_count(e.key(), "count", *n as i64), true),
         D::Foreign(sheet) => (super::foreign::title(sheet), false),
+        D::Contents(loc, _) => (
+            Label::key_with("files.contents.title", &[("name", &display_name(loc))]),
+            false,
+        ),
     };
     let mut dialog = Dialog::new(title);
     if alert {
@@ -100,6 +104,7 @@ fn body(ui: &mut Ui, b: &mut Built, id: NodeId, s: &State, d: &D, fs: &Fs) -> Re
         }
         D::Properties(loc) => properties(ui, id, fs, loc, s)?,
         D::Foreign(sheet) => super::foreign::body(ui, b, id, sheet)?,
+        D::Contents(_, listing) => contents(ui, id, listing)?,
     }
     Ok(())
 }
@@ -118,6 +123,49 @@ pub fn hint(e: crate::fs::FsError) -> &'static str {
 }
 
 /// Rows of the properties dialog, read from the file system.
+/// Rows of an archive's entries a dialog shows (the count says how many there are).
+const SHOWN: usize = 14;
+
+/// What an archive holds: how many entries, and the first of them with their sizes.
+fn contents(
+    ui: &mut Ui,
+    dialog: NodeId,
+    listing: &crate::fs::archive_more::Listing,
+) -> Result<(), UiError> {
+    let key = if listing.more {
+        "files.contents.more"
+    } else {
+        "files.contents.count"
+    };
+    text(
+        ui,
+        dialog,
+        Label::key_count(key, "count", listing.entries.len() as i64),
+    )?;
+    for entry in listing.entries.iter().take(SHOWN) {
+        let size = if entry.folder {
+            String::new()
+        } else {
+            ultar_i18n::units::format_size(entry.size, ui.translator())
+        };
+        let row = ui.add(dialog, Flex::row().gap(Space::S12))?;
+        ui.add_sized(row, Text::new(Label::data(&entry.path)), Sizing::grow(1))?;
+        ui.add(
+            row,
+            Text::new(Label::data(&size)).color(ColorRole::TextMuted),
+        )?;
+    }
+    let rest = listing.entries.len().saturating_sub(SHOWN);
+    if rest > 0 {
+        text(
+            ui,
+            dialog,
+            Label::key_count("files.contents.rest", "count", rest as i64),
+        )?;
+    }
+    Ok(())
+}
+
 fn properties(ui: &mut Ui, dialog: NodeId, fs: &Fs, loc: &Loc, s: &State) -> Result<(), UiError> {
     let Ok(e) = fs.stat(loc) else {
         return text(ui, dialog, Label::key("files.error.not_found")).map(|_| ());
@@ -185,7 +233,9 @@ fn buttons(ui: &mut Ui, b: &mut Built, id: NodeId, d: &D) -> Result<Option<NodeI
             true,
         ),
         D::ConfirmPurge(_) => (Some("files.cancel"), None, Some("files.cmd.purge"), true),
-        D::Properties(_) | D::Failed(..) => (Some("files.close"), None, None, false),
+        D::Properties(_) | D::Failed(..) | D::Contents(..) => {
+            (Some("files.close"), None, None, false)
+        }
         D::Conflict(..) => (
             Some("files.conflict.skip"),
             Some("files.conflict.keep_both"),
