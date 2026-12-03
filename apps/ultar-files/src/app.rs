@@ -133,10 +133,17 @@ impl App {
             self.state.outside.pick = Some(crate::pick::Pick {
                 purpose,
                 ticket: ticket.to_owned(),
+                name: String::new(),
             });
         }
         let (uri, action) = crate::uri::split_action(uri);
-        if let Some(loc) = crate::uri::parse(uri, &self.state.drives) {
+        if let Some(mut loc) = crate::uri::parse(uri, &self.state.drives) {
+            // "Save as": the last part of the request is the suggested name, not a folder
+            if let Some(pick) = self.state.outside.pick.as_mut() {
+                if pick.purpose == ultar_bus::messages::filepick::Purpose::Save {
+                    pick.name = loc.parts.pop().unwrap_or_default();
+                }
+            }
             self.state.folder = loc;
         }
         action.filter(|_| pick.is_none())
@@ -329,9 +336,9 @@ impl App {
                 {
                     self.read_selection()
                 }
+                (Some(Target::PickName), ActionKind::TextChanged) => self.pick_name(a.node),
                 (Some(Target::Search), ActionKind::TextChanged) => {
-                    let text = self.ui.text(a.node).unwrap_or_default().to_owned();
-                    effects.extend(update::search(&mut self.state, &text));
+                    effects.extend(self.searched(a.node));
                 }
                 (Some(Target::RenameField), ActionKind::Submitted)
                 | (Some(Target::DialogOk), ActionKind::Activated)
@@ -479,6 +486,19 @@ impl App {
     pub(crate) fn read_selection(&mut self) {
         let names = self.selected_in_tree();
         update::select(&mut self.state, names);
+    }
+
+    /// "Save as": the name typed into the picker's field (kept, nothing is rebuilt).
+    fn pick_name(&mut self, field: ultar_ui::ui::NodeId) {
+        let text = self.ui.text(field).unwrap_or_default().to_owned();
+        if let Some(pick) = self.state.outside.pick.as_mut() {
+            pick.name = text;
+        }
+    }
+
+    fn searched(&mut self, field: ultar_ui::ui::NodeId) -> Vec<Effect> {
+        let text = self.ui.text(field).unwrap_or_default().to_owned();
+        update::search(&mut self.state, &text)
     }
 
     /// A dialog with the one text field is open (a new name, or an archive's password).

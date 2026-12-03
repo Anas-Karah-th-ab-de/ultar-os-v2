@@ -49,6 +49,8 @@ pub enum Target {
     PickOk,
     /// Picker: cancel.
     PickCancel,
+    /// Picker, "Save as": the field with the new file's name.
+    PickName,
     /// Install sheet: the internet switch.
     ForeignInternet,
     /// Install sheet: the local network.

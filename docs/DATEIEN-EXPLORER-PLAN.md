@@ -58,7 +58,7 @@ an fremde Apps mit Bestätigung des Verwalters; einzelne Datei über die Systema
 | Stufe | Inhalt | Stand |
 |---|---|---|
 | **D1 Systemauswahl** | Dateien als Auswahlfenster, Ort-Zeilen in den Einstellungen, Format `file`, Bus-Regeln | **auf `main` (03.12.2026)** – `docs/integration/file-picker.md`; nicht am Gerät/in QEMU gelaufen |
-| **D1b** | Deskriptor-Übergabe am Bus, Auswahl im vertrauenswürdigen Rahmen, „Speichern unter“, Büro-Apps und Store-Apps | offen |
+| **D1b** | Deskriptor-Übergabe am Bus, Auswahl im vertrauenswürdigen Rahmen, „Speichern unter“, Büro-Apps und Store-Apps | **„Speichern unter“ in der Systemauswahl auf `main` (03.12.)** (`Purpose::Save`); offen: Büro-Apps nutzen es, Deskriptor-Übergabe (Bus kann keine Deskriptoren), vertrauenswürdiger Rahmen, Store-Apps |
 | **D0 Tafeln** | Entwurfstafeln (weit/mittel/kompakt, ar/en, hell/dunkel) für D2–D4, Einträge im Verzeichnis | offen – Freigabe des Inhabers nötig |
 | **D2 Explorer-Oberfläche** | Navigationsbereich mit „Dieses Gerät“/„Bereiche“, Reiter, Krümel-Adressleiste, Vorschau, Archive, Ziehen zwischen Fenstern | offen |
 | **D3 Bereiche** | `ultar-filesd`, Orte der Zellen/Apps, Übertragungszelle, Kopieren zwischen Bereichen | offen (Kern: Zugriff auf Daten fremder Benutzerkennung klären) |

@@ -27,6 +27,10 @@ pub enum Purpose {
     File,
     /// One folder.
     Folder,
+    /// A place and a name for a new file ("Save as"): the request's URI names the folder to
+    /// start in and, as its last part, the name to suggest; the answer names a file that does
+    /// not exist yet in a folder the person chose.
+    Save,
 }
 
 impl Purpose {
@@ -35,6 +39,7 @@ impl Purpose {
         match self {
             Purpose::File => "file",
             Purpose::Folder => "folder",
+            Purpose::Save => "save",
         }
     }
 
@@ -43,6 +48,7 @@ impl Purpose {
         match word {
             "file" => Some(Purpose::File),
             "folder" => Some(Purpose::Folder),
+            "save" => Some(Purpose::Save),
             _ => None,
         }
     }
