@@ -27,6 +27,7 @@ fn the_start_is_the_program_itself_with_the_files_as_paths() {
     assert_eq!(env("LANG").as_deref(), Some("ar_SY.UTF-8"));
     assert!(env("WAYLAND_DISPLAY").is_none() && env("DISPLAY").is_none());
     assert_eq!(env("ULTAR_OFFICE_PICK").as_deref(), Some("/app/ultar-office-pick"));
+    assert_eq!(env("FONTCONFIG_FILE").as_deref(), Some("/app/assets/fonts/fonts.conf"));
     assert!(env("VK_DRIVER_FILES").unwrap().split(':').all(|f| f.starts_with("/app/assets/runtime/icd/")));
 }
 

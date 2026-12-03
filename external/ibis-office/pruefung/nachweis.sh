@@ -45,6 +45,12 @@ fenster() { ULTAR_OFFICE_BIN="$W/app/ultar-office-suite" ULTAR_OFFICE_DOC=files:
 dateifenster() { ULTAR_OFFICE_PICK_BIN="$W/app/ultar-office-pick" t -p ultar-compositor --test office_pick; }
 helfer() { ULTAR_OFFICE_BIN="$W/app/assets/libexec/ibisOffice" ULTAR_OFFICE_RUNTIME_LIB="$lib" ULTAR_OFFICE_DOC="$doc" t -p ultar-office-suite --test real_office; }
 step fenster fenster
+# The same on a machine without any font of its own (as a device may be): the package's fonts are enough.
+ohne_schriften() {
+  command -v unshare >/dev/null || { echo "no unshare: not checked"; return 1; }
+  ULTAR_OFFICE_SHOTS="$W/shots-ohne-schriften" unshare -m bash -c "for d in /usr/share/fonts /usr/local/share/fonts; do [ -d \$d ] && mount -t tmpfs none \$d; done; $(declare -f t fenster); W='$W'; fenster"
+}
+step fenster-ohne-systemschriften ohne_schriften
 step dateifenster dateifenster
 step helfer helfer
 step bild-gesperrt python3 external/ibis-office/pruefung/image-gesperrt.py "$W"

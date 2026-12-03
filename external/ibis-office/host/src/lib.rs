@@ -170,6 +170,9 @@ pub fn plan(place: &Place, uris: &[String]) -> Result<Start, Refusal> {
         ("XDG_CACHE_HOME", data("cache")),
         // The package's own Vulkan drivers and no others.
         ("VK_DRIVER_FILES", drivers.into()),
+        // The package's own fonts (Arabic and Latin; the program finds no others on a device without system fonts)
+        // and the system's, when it has some.
+        ("FONTCONFIG_FILE", bundle.join("fonts/fonts.conf").into()),
         // The package's own file window ("Open", "Save as").
         ("ULTAR_OFFICE_PICK", place.app.join("ultar-office-pick").into()),
         // The program shows the Arabic words when the session's language is Arabic.

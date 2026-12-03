@@ -6,6 +6,7 @@
 #   <payload>/assets/libexec/ibisOffice     the office suite, built by external/ibis-office/build.sh
 #   <payload>/assets/runtime/lib/…         its loader, C library, Vulkan loader and Mesa's software Vulkan driver
 #   <payload>/assets/runtime/icd/lvp.json   the driver's description (relative path)
+#   <payload>/assets/fonts/…                Arabic and Latin fonts and fonts.conf
 #   <payload>/assets/NOTICE …               upstream's licence texts and ours (AGPL-3.0: they travel with the binary)
 # Usage: prepare-payload.sh <payload directory> <directory of the static programs>
 set -euo pipefail
@@ -64,6 +65,18 @@ lic="${ULTAR_OFFICE_RUNTIME_LICENSES:-$(dirname "${runtime_dirs%% *}")/lizenzen}
 cp -r "$lic" "$payload/assets/licenses/runtime"
 for r in grafik-laufzeit buero-laufzeit; do cp "$here/../../../tools/ultar-paketbau/pakete/$r/paket.toml" "$payload/assets/licenses/runtime/SOURCE-$r.paket.toml"; done
 echo "prepare-payload: runtime: $(ls "$rt/lib" | wc -l) libraries, $(du -sm "$rt" | cut -f1) MB"
+# The fonts: the system's own Arabic and Latin fonts (assets/fonts, SIL Open Font License) and a list of where
+# fonts are (FONTCONFIG_FILE of the starter): the package first, then the system's when it has some.
+mkdir -p "$payload/assets/fonts"
+cp "$here"/../../../assets/fonts/*.ttf "$here"/../../../assets/fonts/OFL.txt "$here"/../../../assets/fonts/LIZENZ.txt "$here"/../../../assets/fonts/SOURCES.md "$payload/assets/fonts/"
+cat >"$payload/assets/fonts/fonts.conf" <<'CONF'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <dir prefix="relative">.</dir>
+  <dir>/usr/share/fonts</dir>
+</fontconfig>
+CONF
 # Where the source is: the pinned upstream commit and our patch files.
 src="$(dirname "$(dirname "$(dirname "$office")")")"
 for f in LICENSE NOTICE COMMERCIAL-LICENSE.md docs/THIRD-PARTY-NOTICES.md docs/TRADEMARK.md; do
