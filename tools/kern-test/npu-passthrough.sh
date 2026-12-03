@@ -98,6 +98,8 @@ if [ -n "${BINS:-}" ] && [ -d "$BINS" ]; then
 fi
 DONE_RE="NPUTEST: (ALLES OK|FEHLER|no Intel)"
 [ "$ACCEL" = 1 ] && DONE_RE="ACCELTEST: (ALLES OK|FEHLER)|NPUTEST: no Intel|Programm acceltest: nicht"
+# with an extra program the run ends when that program is through (it starts after the other tests)
+[ -n "${EXTRA:-}" ] && [ -e "$EXTRA/ultar/testprogramm" ] && DONE_RE="\[test\] extra program done|NPUTEST: no Intel"
 head -c 262144 /dev/zero | tr '\0' ' ' > "$W/log.txt"; mcopy -i "$W/esp.img" "$W/log.txt" ::/ultar-kern/selbsttest.txt
 cp /usr/share/OVMF/OVMF_VARS_4M.fd "$W/vars.fd"
 
@@ -122,7 +124,7 @@ done
 wait "$qp" 2>/dev/null || true
 echo "--- QEMU: $(head -3 "$W/qemu.err" | tr '\n' ' ')"
 echo "--- kernel (intel-npu, NPUTEST)"
-grep -aE "intel-npu|NPUTEST|ACCELTEST|ZETEST|NPU_LOG|\[accel\]|treiber\] 00:0b|panic|PANIK|Ausnahme" "$W/serial.log" | head -"${ZEILEN:-90}" || true
+grep -aE "intel-npu|NPUTEST|ACCELTEST|ZETEST|NPU_LOG|\[accel\]|\[test\] extra|^  error:|treiber\] 00:0b|panic|PANIK|Ausnahme" "$W/serial.log" | head -"${ZEILEN:-90}" || true
 if [ "${OPTIN:-1}" = 0 ]; then
   if grep -aq "not driven, read only" "$W/serial.log" && grep -aq "NPUTEST: no Intel NPU bound" "$W/serial.log"; then
     echo "VERDICT: NPUTEST: READ-ONLY OK"
