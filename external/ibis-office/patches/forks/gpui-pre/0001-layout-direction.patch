@@ -1,9 +1,9 @@
 diff --git a/src/direction.rs b/src/direction.rs
 new file mode 100644
-index 0000000..dc7e72f
+index 0000000..8fc4144
 --- /dev/null
 +++ b/src/direction.rs
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,102 @@
 +// Modified by KM Code Craft for Ultar Office (2026-12-03): new file.
 +//! The direction a window is laid out in. Mirrored (right to left, for Arabic): rows of a flex layout run from
 +//! the right, the left and right of margins, paddings, borders and corners change sides, the items of a column
@@ -43,6 +43,20 @@ index 0000000..dc7e72f
 +        KEPT.with(|k| k.set(k.get() + 1));
 +    }
 +    Kept(keep)
++}
++
++/// While it lives, what is laid out follows the windows' direction again: something shown over the window (a
++/// menu, a tooltip) from inside an element that keeps its direction belongs to the window, not to the document.
++pub(crate) struct Released(u32);
++
++pub(crate) fn release() -> Released {
++    Released(KEPT.with(|k| k.replace(0)))
++}
++
++impl Drop for Released {
++    fn drop(&mut self) {
++        KEPT.with(|k| k.set(self.0));
++    }
 +}
 +
 +impl Drop for Kept {
@@ -92,6 +106,19 @@ index 0000000..dc7e72f
 +        style
 +    }
 +}
+diff --git a/src/elements/deferred.rs b/src/elements/deferred.rs
+index ddf324a..7a2c17c 100644
+--- a/src/elements/deferred.rs
++++ b/src/elements/deferred.rs
+@@ -47,6 +47,8 @@ impl Element for Deferred {
+         window: &mut Window,
+         cx: &mut App,
+     ) -> (LayoutId, ()) {
++        // Modified by KM Code Craft (2026-12-03): drawn over the window, so laid out in the window's direction.
++        let _released = crate::direction::release();
+         let layout_id = self.child.as_mut().unwrap().request_layout(window, cx);
+         (layout_id, ())
+     }
 diff --git a/src/elements/div.rs b/src/elements/div.rs
 index 22f707d..31daba9 100644
 --- a/src/elements/div.rs
