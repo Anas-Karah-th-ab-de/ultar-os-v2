@@ -18,12 +18,17 @@ STEP = 52
 PINNED_ORDER = ["files", "browser", "terminal", "editor", "store", "settings"]
 # the lock screen's sign-in button (centred, 132 points below the middle) and the phone's tile in the
 # app grid (not pinned: the grid lists it under "all apps", sorted by the Arabic names without "ال", where
-# "هاتف" is the last but one – only "وسائط" (the media app) follows it; the rows 95 points apart from 345 from the top).
+# the order changes with every app that comes in – the tile is found by its icon; the rows 95 points apart from 345 from the top).
 # Which apps stand before it changes with the build (remote view, word processor, spreadsheet, PDF reader
 # came in), so the tile is found on the screenshot of the open grid: per row, the first pixel right of the
 # panel's left edge (388 left of the middle) that is not the panel's ground. Measured at 1280x800.
 def sign_in_button(w, h):
     return (w // 2, h // 2 + 132)
+
+
+# the phone's icon in the app grid: 24x24 pixels around its middle, light = 1, row by row (hex)
+PHONE_ICON = ("0000000000000fc0001fc0001860001860001860000830000cf0000cc0000cc0000663000773e0033ef801"
+              "8e1800e018007018003e18000ff80000f0000000000000000000000000")
 
 
 def phone_tile(w, h, grid=None):
@@ -54,12 +59,27 @@ def phone_tile(w, h, grid=None):
         if not row:
             break
         rows.append((y, row))
-    # in reading order (right to left, top to bottom) the phone is the tile before the last one
+
+    def unlike_phone(cx, cy):
+        """How many of the 24x24 pixels around the icon's middle differ from the phone's icon."""
+        bits = bin(int(PHONE_ICON, 16))[2:].zfill(576)
+        light = [sum(at(x, y)) > 330 for y in range(cy - 12, cy + 12) for x in range(cx - 12, cx + 12)]
+        return sum(a != (b == "1") for a, b in zip(light, bits))
+
+    # the tile that shows the phone's icon (the order of the grid changes with every app that comes
+    # in, the icon does not); a pixel of slack for the tile's edge
+    best = None
+    for y, row in rows:
+        for x in row:
+            for dx, dy in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)):
+                d = unlike_phone(x + 22 + dx, y + dy)
+                if best is None or d < best[0]:
+                    best = (d, x + 22, y)
+    if best and best[0] < 60:
+        return best[1:]
+    # not recognised (another icon size): the last tile in reading order, as before
     order = [(x, y) for y, row in rows for x in reversed(row)]
-    if len(order) < 2:
-        return (order[0][0] + 22, order[0][1]) if order else (w // 2 - 333, 345)
-    x, y = order[-2]
-    return (x + 22, y)
+    return (order[-1][0] + 22, order[-1][1]) if order else (w // 2 - 333, 345)
 
 
 def work(vm):
@@ -1548,7 +1568,7 @@ def run(vm, m):
     ok, grid = m.wait_for(vm, "allapps", lambda x: x.diff(before, work(vm)) > 0.1, 30)
     if not ok:
         failures.append("the app grid did not open")
-    # the phone is the last but one Arabic name of "all apps" (phone_tile)
+    # the phone's tile is found by its icon (phone_tile)
     clicked = time.time()
     vm.click(*phone_tile(*vm.size, grid if ok else None))
     if not app_window(vm, "app-phone", before, unlike=grid):
