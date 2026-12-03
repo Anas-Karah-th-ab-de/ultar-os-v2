@@ -4,11 +4,11 @@
 use super::{chrome, is_compact, rows, HitMap};
 use crate::action::StoreAction;
 use crate::state::Store;
+use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::icon::IconId;
 use ultar_ui::widgets::{
     Button, ButtonVariant, EmptyState, InfoBar, Label, List, Scroll, Text, Tone, Widget,
 };

@@ -49,7 +49,10 @@ fn release_components() -> Catalog {
 fn the_shipped_catalogue_lists_nothing_that_cannot_be_installed() {
     let cat = Catalog::parse(ultar_store::BUILT_IN_CATALOG).unwrap();
     assert_eq!(cat.format_version, ultar_store::catalog::FORMAT_VERSION);
-    assert!(cat.apps.is_empty(), "the image catalogue has no directory: no app entries");
+    assert!(
+        cat.apps.is_empty(),
+        "the image catalogue has no directory: no app entries"
+    );
     assert!(cat.components.is_empty());
 }
 
