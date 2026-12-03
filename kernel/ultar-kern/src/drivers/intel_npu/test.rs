@@ -135,7 +135,7 @@ fn power_down(r: &mut Report) {
     let ok = res.is_ok() && after.as_ref().is_ok_and(|f| !f.ready);
     let detail = match (res, after) {
         (Err(e), _) => e,
-        (_, Ok(f)) => format!("{f}"),
+        (_, Ok(f)) => format!("{f}; {} interrupt(s) so far", super::irq::count()),
         (_, Err(e)) => format!("{e}"),
     };
     r.check(ok, "firmware stopped, NPU powered down", &detail);

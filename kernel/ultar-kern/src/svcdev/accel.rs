@@ -6,8 +6,8 @@
 //! ended when the last descriptor closes.
 //!
 //! The NPU is powered with the first job and powered down again when idle; buffers and
-//! contexts survive that. Completions are polled (the NPU's interrupt is not wired yet): a
-//! waiting thread sleeps one fast timer step and asks again.
+//! contexts survive that. A waiting thread sleeps until the NPU's interrupt (or, without one,
+//! the next fast timer step) and asks again.
 //!
 //! Gate: `RAW_DEVICE` or the narrow right `COMPUTE` (mod.rs `opens`), default deny.
 
@@ -43,10 +43,11 @@ pub fn present() -> bool {
     crate::drivers::intel_npu::bound()
 }
 
-/// Whether threads wait for a job right now (idle cores then wake in fast steps).
+/// Whether threads wait for a job right now and must be woken by the fast timer (idle cores
+/// then wake in fast steps): only while the NPU's interrupt does not arrive.
 pub fn waiting() -> bool {
     let t = LAST_WAIT.load(Ordering::Relaxed);
-    t != 0 && crate::arch::uptime_ns().saturating_sub(t) < WAIT_FRESH_NS
+    t != 0 && crate::arch::uptime_ns().saturating_sub(t) < WAIT_FRESH_NS && !crate::drivers::intel_npu::irq::working()
 }
 
 /// An open NPU node: what the opener created.
@@ -60,6 +61,9 @@ impl Drop for AccelFd {
         let mut g = crate::drivers::intel_npu::DEVICE.lock();
         if let Some(npu) = g.as_mut() {
             self.file.lock().close(&mut Live(npu));
+            if crate::syscall::TRACE.load(Ordering::Relaxed) {
+                crate::kprintln!("[accel] closed; interrupt handler runs, with a source, re-arms: {:?}", crate::drivers::intel_npu::irq::counts());
+            }
             if npu.dev.as_ref().is_some_and(|d| !d.powered() && d.contexts() == 0) {
                 let _ = run::stop(npu); // no context left: the prepared memory goes too
             }
@@ -141,6 +145,7 @@ impl Engine<Arc<MemObj>> for Live<'_> {
         if dev.poll(&mut npu.mmio, &mut KMem).is_err() {
             return None;
         }
+        crate::drivers::intel_npu::irq::rearm(&mut npu.mmio);
         // a fault first: the firmware reports a job whose access faulted as done all the same
         if self.check_faults() {
             return None; // the caller sees the new generation: aborted

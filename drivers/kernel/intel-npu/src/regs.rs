@@ -159,6 +159,12 @@ pub const RT_VEC_RSTVEC: u32 = genmask(31, 4);
 pub const LOADING_ADDRESS_LO: Reg = Reg::ip(0x4_1040);
 /// The address is written.
 pub const LOADING_DONE: u32 = 1 << 0;
+/// Buttress: interrupt status (frequency change, ATS error, UFI error).
+pub const BTRS_INTERRUPT_STAT: Reg = Reg::b(0x04);
+/// Buttress: mask of the buttress' own interrupt sources (1: masked).
+pub const BTRS_LOCAL_INT_MASK: Reg = Reg::b(0x30);
+/// Buttress: mask of the device's interrupt as a whole (bit 0 set: masked).
+pub const BTRS_GLOBAL_INT_MASK: Reg = Reg::b(0x34);
 /// Firewall interrupt enable of the host subsystem.
 pub const FW_SOC_IRQ_EN: Reg = Reg::ip(0x170);
 /// Interrupt status (64 bit: two registers).

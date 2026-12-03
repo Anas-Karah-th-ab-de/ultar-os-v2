@@ -92,6 +92,6 @@ pub fn on_interrupt() {
     COUNTS[2].fetch_add(u64::from(ev.guc), Ordering::Relaxed);
     COUNTS[3].fetch_add(u64::from(ev.lost), Ordering::Relaxed);
     if ev.engines != 0 || ev.guc {
-        crate::apic::wake_waiters();
+        crate::proc::device_wake();
     }
 }

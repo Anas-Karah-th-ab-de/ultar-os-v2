@@ -35,8 +35,14 @@ kernel, without Linux.
    far; a signed `.utr` package `intel-npu-fw` with the licence text comes with N1.
 5. **No driver package yet.** The driver is built into the kernel and binds only with the opt-in; a manifest under
    `drivers/manifests/` follows with N1, so the package plan still lists the NPU as driverless.
-6. **Interrupts.** The NPU's interrupt is not wired; IPC and job completion are polled (a waiting program in
-   250 us steps).
+6. **Interrupts.** The NPU's MSI is wired (03.12.2026, `drivers/intel_npu/irq.rs`, logic `irq.rs` of the crate):
+   sources are the IPC queue and the MMU's three lines; the buttress' own sources (ATS/UFI errors) stay masked.
+   The handler acknowledges and masks what fired and wakes the waiters; the next look at the queues lets the
+   sources through again (an unread queue cannot storm). On hardware: one interrupt per job (58 for 57 jobs).
+   Two things were needed for the gain: the interrupt, and that the scheduler's wake pass runs at once after a
+   device wake-up - it was paced to one pass per millisecond, which alone held every waiter (also the GPU's)
+   for up to 1 ms. Without MSI the waiters are woken by the fast timer (250 us) as before. Requests inside the
+   kernel (boot, doorbell registration, heartbeat) still poll.
 7. **Opt-in.** Without `ultar.intel_npu=on` (boot option) or `\ultar\intel-npu` (`on`) the probe only reads the
    buttress and reports `not driven, read only (…)`. With it the probe enables the device and reads; the power
    cycle runs only in the self test.
@@ -53,9 +59,9 @@ kernel, without Linux.
      Write-combining buffers get the bit too: without it the first run under KVM failed (copy mismatch, the NPU
      read stale data). Assumed cause, not verified: the hypervisor maps "write-combining" guest memory cached.
      Whether the bit costs speed on bare metal is to be measured.
-   * Measured: first job after a boot 73 ms, then 0.3-0.7 ms per job (fill 1 KiB, copy 1 KiB, fence); 50 jobs in a
-     row 1.0 ms each including the wait. The wait polls in fast timer steps (250 us) - the NPU's interrupt is not
-     wired.
+   * Measured: first job after a boot 70-73 ms; then, submit to woken waiter (fill 1 KiB, copy 1 KiB, fence):
+     **116 us mean, 158 us worst over 50 jobs** with the NPU's interrupt (point 6). Before the interrupt was
+     wired the same loop took 1.0 ms per job.
    * A job that writes to an unmapped address: the MMU reports `F_TRANSLATION` (0x10) for the context, **the
      firmware still reports the job as done with status 0**. The driver therefore looks at the MMU's events before
      it believes a completion; on a fault it stops the firmware, every unfinished job ends as `ABORTED` (256), and
@@ -67,6 +73,26 @@ kernel, without Linux.
    * Not there: command queues managed by the program (`CMDQ_*`), buffers from user pointers, PRIME (dma-buf),
      the metric streamer, preemption buffers; priorities are accepted and not used (one queue per context).
      Whether Intel's current user-space driver needs one of them shows in N4.
+
+9. **N4, what is prepared and what it needs** (nothing downloaded yet - downloads need the owner's yes):
+   * Intel's user-space driver asks at start for device id, revision, number of contexts, clock rate, platform
+     type, the firmware's interface versions, tile configuration and preemption buffer size; all are answered.
+     Capabilities it treats as optional (PRIME buffers, metric streamer, command queues managed by the program,
+     buffers from user pointers - which it does not use on NPU 37xx anyway) are reported as absent; the DMA range
+     is reported as present (tested). Read from `umd/vpu_driver/source/device/vpu_device.cpp`,
+     `os_interface/vpu_driver_api.cpp` of `intel/linux-npu-driver` (MIT); not run yet.
+   * Known gap: the user-space driver resolves `/sys/dev/char/261:0` with `readlink`; here it is a directory
+     with `device/` below it (as for the render node). To be made a link when the driver runs.
+   * Pieces of the package `npu-laufzeit` under `/pkg` (as `grafik-laufzeit`): Intel's release for Ubuntu 24.04
+     (`intel-level-zero-npu`, `intel-driver-compiler-npu`; the firmware package only for its licence text - the
+     firmware comes from linux-firmware), the Level Zero loader `libze1`, `libtbb12`, and the OpenVINO runtime
+     with its NPU plugin. Newest release seen 03.12.2026: v1.38.0 (asset
+     `linux-npu-driver-v1.38.0.20260910-34487311128-ubuntu2404.tar.gz`, Level Zero 1.32.0, OpenVINO 2026.3.1,
+     validated on Meteor Lake with firmware of 20.08.2026 - the test machine's firmware is of 30.06.2026; whether
+     the pair fits shows at the first run). The release page was read in part only.
+   * Use in the system once a network runs: a service with the right `compute` (factory list, like `llm`) that
+     serves small models with fixed shapes - text embeddings for the helper's memory, wake word and speech
+     recognition, text recognition in images - while large language models stay on the GPU.
 
 What the NPU brings for local models (to be measured in N4, no numbers promised here): low power draw for small
 and medium models with fixed shapes through OpenVINO; large models belong on the GPU or the processor.

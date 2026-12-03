@@ -11,6 +11,7 @@
 
 pub mod guard;
 pub mod hw;
+pub mod irq;
 pub mod run;
 mod test;
 
@@ -72,7 +73,11 @@ impl Driver for Drv {
         }
         d.enable();
         let facts = state::read(&mut mmio).map_err(|e| format!("{e}"))?;
-        kprintln!("[intel-npu] {}: {facts} ({})", model.name, guard::text());
+        let int = match irq::setup(d, &mmio) {
+            Ok(v) => format!("MSI vector {v:#x}"),
+            Err(e) => format!("no interrupt ({e}), completions are polled"),
+        };
+        kprintln!("[intel-npu] {}: {facts} ({}); {int}", model.name, guard::text());
         let silicon = Silicon {
             bus: d.bus as u32,
             revision: d.r32(0x08) & 0xff,
@@ -99,5 +104,5 @@ pub fn text() -> Option<String> {
     };
     let facts = state::read(&mut npu.mmio).map_or_else(|e| format!("{e}"), |f| format!("{f}"));
     let err = npu.last_error.as_deref().map(|e| format!("; last start failed: {e}")).unwrap_or_default();
-    Some(format!("{}: {facts}; {running}; mode {}{err}", npu.model.name, guard::text()))
+    Some(format!("{}: {facts}; {running}; {} interrupt(s); mode {}{err}", npu.model.name, irq::count(), guard::text()))
 }

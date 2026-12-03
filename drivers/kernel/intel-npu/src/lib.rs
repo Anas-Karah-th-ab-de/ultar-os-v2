@@ -41,6 +41,7 @@ pub mod ctx;
 pub mod device;
 pub mod hw;
 pub mod ipc;
+pub mod irq;
 pub mod job;
 pub mod layout;
 pub mod ident;

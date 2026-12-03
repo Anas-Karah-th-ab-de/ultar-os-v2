@@ -13,6 +13,11 @@ pub struct Mmio {
 }
 
 impl Mmio {
+    /// A second handle on the same registers (for the interrupt handler).
+    pub fn alias(&self) -> Mmio {
+        Mmio { ip: self.ip, buttress: self.buttress }
+    }
+
     /// Address of a register, if it is a 4-byte aligned offset inside its block.
     fn addr(&self, reg: Reg, width: u64) -> Option<u64> {
         let (base, size) = match reg.0 {

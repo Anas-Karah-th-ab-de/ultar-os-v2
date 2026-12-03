@@ -127,6 +127,7 @@ fn start(npu: &mut Npu) -> Result<u64, String> {
     }
     npu.dev = Some(dev);
     npu.fw = Some(file);
+    super::irq::arm(&mut npu.mmio);
     RUNNING.store(true, core::sync::atomic::Ordering::Relaxed);
     Ok((crate::arch::uptime_ns() - t0) / 1000)
 }
@@ -161,6 +162,7 @@ pub fn stop(npu: &mut Npu) -> Result<(), String> {
     };
     let mut r = Ok(());
     if dev.powered() {
+        super::irq::disarm(&mut npu.mmio);
         dev.stop(&mut npu.mmio);
         r = power::down(&mut npu.mmio, &npu.ratios).map_err(|e| format!("power-down: {e}"));
         npu.generation += 1;

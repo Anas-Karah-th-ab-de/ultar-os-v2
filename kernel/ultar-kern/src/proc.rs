@@ -1088,6 +1088,17 @@ pub fn ap_loop() -> ! {
 /// When the last wake pass ran (ns since start) and the socket generation it saw.
 static LAST_WAKE: AtomicU64 = AtomicU64::new(0);
 static LAST_WAKE_GEN: AtomicU64 = AtomicU64::new(u64::MAX);
+/// Counts the wake-ups that came from a device (a GPU or NPU interrupt), and the count the last
+/// wake pass saw: the pass runs at once for those instead of at its usual pace.
+static DEVICE_WAKES: AtomicU64 = AtomicU64::new(0);
+static LAST_WAKE_DEV: AtomicU64 = AtomicU64::new(u64::MAX);
+
+/// A device finished something threads wait for: wakes them now (`apic::wake_waiters`) and lets
+/// the next wake pass run without its pacing.
+pub fn device_wake() {
+    DEVICE_WAKES.fetch_add(1, Ordering::Relaxed);
+    crate::apic::wake_waiters();
+}
 /// Shortest time between two wake passes when no event came in between: every core's scheduler
 /// calls `wake` on every timer tick and IPI, 16 cores made that thousands of passes a second, all
 /// under the process lock.
@@ -1096,11 +1107,15 @@ const WAKE_EVERY_NS: u64 = 1_000_000;
 fn wake(ps: &mut [Box<Proc>]) {
     let now = crate::arch::uptime_ns();
     let gen = crate::socket::gen();
-    if gen == LAST_WAKE_GEN.load(Ordering::Relaxed) && now.saturating_sub(LAST_WAKE.load(Ordering::Relaxed)) < WAKE_EVERY_NS {
+    // a device finished a job (GPU, NPU): its waiters go on now, not at the next paced pass
+    let dev = DEVICE_WAKES.load(Ordering::Relaxed);
+    let quiet = gen == LAST_WAKE_GEN.load(Ordering::Relaxed) && dev == LAST_WAKE_DEV.load(Ordering::Relaxed);
+    if quiet && now.saturating_sub(LAST_WAKE.load(Ordering::Relaxed)) < WAKE_EVERY_NS {
         return;
     }
     LAST_WAKE.store(now, Ordering::Relaxed);
     LAST_WAKE_GEN.store(gen, Ordering::Relaxed);
+    LAST_WAKE_DEV.store(dev, Ordering::Relaxed);
     let t0 = crate::arch::rdtsc();
     crate::paging::reclaim_guards();
     let t1 = crate::arch::rdtsc();
