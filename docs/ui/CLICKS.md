@@ -150,7 +150,7 @@ Total: **1113 clickable elements on 37 boards**, 199 distinct actions, 72 of the
 | 17 | جهاز إخراج الصوت: مكبّرات الصوت | `qs.output` | Opens the choice of the output device. | §5.1 |
 | 18 | السطوع | `qs.brightness` | Sets the brightness of the main display. | §5.1 |
 | 19 | البطارية 87% · متوازن | `qs.battery` | Opens Settings > Power. | §5.1 |
-| 20 | المساعد | `qs.assistant` | Opens the Assistant (Super+H). Present only when the component is installed. | §5.3 |
+| 20 | المساعد | `qs.assistant` | Opens the Assistant (Super+H). Always present; while the helper is off its sheet says so and leads to Settings › Assistant. | §5.3 |
 | 21 | لقطة شاشة | `qs.shot` | Starts the screenshot choice: area, window, screen. | §5.1, §5.3 |
 | 22 | الإعدادات | `qs.settings` | Opens Settings. | §5.1 |
 | 23 | قفل | `qs.lock` | Locks the screen (Super+L). | §5.1 |

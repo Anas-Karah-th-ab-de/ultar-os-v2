@@ -13,11 +13,10 @@ pub const INCOGNITO: &str = "assistant.incognito";
 /// The Settings page of the helper.
 pub const SETTINGS_PAGE: &str = "assistant";
 
-/// Opens or closes the sheet; nothing without the helper service.
+/// Opens or closes the sheet. Without the helper service the sheet says that the helper is
+/// off and leads to Settings › Assistant – a key or button that did nothing left the person
+/// with no sign that a helper exists.
 pub(super) fn toggle(s: &mut Shell) -> Outcome {
-    if !s.d.overview.sources.helper {
-        return Outcome::none();
-    }
     s.toggle(Open::Helper)
 }
 
@@ -32,6 +31,9 @@ pub(super) fn typed(s: &mut Shell, text: &str) -> Outcome {
 }
 
 fn ask(s: &mut Shell, text: &str) -> Outcome {
+    if !s.d.overview.sources.helper {
+        return Outcome::none();
+    }
     let Some(asked) = s.d.overview.helper.ask(text) else {
         return Outcome::none();
     };

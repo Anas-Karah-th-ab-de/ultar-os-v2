@@ -232,16 +232,15 @@ fn footer(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
     Ok(())
 }
 
-/// The conditional footer buttons: the assistant (when the search offers it) and
+/// The further footer buttons: the assistant (always – while the helper is off its sheet
+/// says so and leads to its settings) and
 /// the accessibility button (while `accessibility.show_in_bar` is on). The
 /// accessibility button opens Settings > Accessibility; without the launcher it
 /// is disabled with the reason, like the Settings button beside it.
 fn extra_actions(view: &mut View, actions: NodeId, d: &Desktop) -> Result<(), UiError> {
-    if d.overview.sources.helper {
-        let spark = IconButton::new(IconId::Spark, Label::key("desk.qs.assistant"));
-        let id = view.ui.add(actions, spark)?;
-        view.mark(id, Target::Assistant);
-    }
+    let spark = IconButton::new(IconId::Spark, Label::key("desk.qs.assistant"));
+    let id = view.ui.add(actions, spark)?;
+    view.mark(id, Target::Assistant);
     if d.values.show_in_bar {
         let access = IconButton::new(IconId::Access, Label::key("desk.qs.access"));
         let id = view.ui.add(actions, access)?;

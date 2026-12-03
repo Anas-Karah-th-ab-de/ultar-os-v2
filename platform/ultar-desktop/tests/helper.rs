@@ -42,12 +42,15 @@ fn shown(h: &Harness) -> String {
 
 fn open(lang: Lang) -> Harness {
     let mut h = Harness::new(lang, ThemeKind::Dark);
+    // no helper service: the sheet opens, says that the helper is off and offers its settings
     let out = h.shell.on_shell_key(SUPER_H);
-    assert_eq!(
-        out,
-        ultar_desktop::shell::Outcome::none(),
-        "no helper service"
-    );
+    h.apply(out);
+    assert_eq!(h.shell.d.open, Open::Helper);
+    assert!(shown(&h).contains("desk.helper.off"));
+    assert!(h.popup_target(&Target::HelperSettings) && !h.popup_target(&Target::HelperSend));
+    let out = h.shell.on_shell_key(SUPER_H);
+    h.apply(out);
+    assert_eq!(h.shell.d.open, Open::None);
     h.shell.d.overview.sources.helper = true;
     h.shell.d.overview.helper.brain = Some(Brain::Local);
     let out = h.shell.on_shell_key(SUPER_H);

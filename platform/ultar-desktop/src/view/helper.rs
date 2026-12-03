@@ -168,6 +168,19 @@ fn turn(view: &mut View, card: NodeId, turn: &Turn, tr: &Translator) -> Result<(
     Ok(())
 }
 
+/// The helper's service does not run (switched off in Settings › Assistant, or not part of
+/// this system): the sheet says so and offers the way to its settings instead of a field
+/// nobody would answer.
+fn off(view: &mut View, card: NodeId) -> Result<(), UiError> {
+    let bar = InfoBar::new(Tone::Neutral, Label::key("desk.helper.off"))
+        .message(Label::key("desk.helper.off.text"));
+    view.ui.add(card, bar)?;
+    let open = Button::new(Label::key("desk.helper.off.open")).variant(ButtonVariant::Primary);
+    let open = view.ui.add(card, open)?;
+    view.mark(open, Target::HelperSettings);
+    Ok(())
+}
+
 /// Builds the sheet; returns the view and where its surface goes.
 pub fn build(
     d: &Desktop,
@@ -178,6 +191,9 @@ pub fn build(
     let helper = &d.overview.helper;
     super::card_sheet(look, screen, WIDTH, tr, geometry::sheet, |view, card| {
         head(view, card, helper)?;
+        if !d.overview.sources.helper {
+            return off(view, card);
+        }
         if helper.turns.is_empty() {
             view.ui.add(card, muted(Label::key("desk.helper.empty")))?;
         }
