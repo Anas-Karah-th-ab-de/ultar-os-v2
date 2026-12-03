@@ -24,7 +24,10 @@ impl Fetch for FakeFetch {
         if body.len() as u64 > max {
             return Err(FetchError::TooLarge);
         }
-        sink.write_all(body).map_err(|_| FetchError::Io)?;
+        // in blocks, as a network delivers it (the progress tests count them)
+        for block in body.chunks(5) {
+            sink.write_all(block).map_err(|_| FetchError::Io)?;
+        }
         Ok(body.len() as u64)
     }
 
@@ -129,11 +132,15 @@ fn loads_verifies_caches_and_downloads_a_pinned_package() {
     );
     assert!(s.cache.join(CATALOG_FILE).is_file());
     let pkg = s.cache.join("appbuilder-0.8.0.uap");
-    s.source.ensure_package(&pkg).unwrap();
+    s.source
+        .ensure_package(&pkg, &mut PackageWatch::default())
+        .unwrap();
     assert_eq!(std::fs::read(&pkg).unwrap(), b"signed package bytes");
     // Present and matching: no second download (server down does not matter).
     s.server.down.store(true, Ordering::SeqCst);
-    s.source.ensure_package(&pkg).unwrap();
+    s.source
+        .ensure_package(&pkg, &mut PackageWatch::default())
+        .unwrap();
 }
 
 #[test]
@@ -197,7 +204,7 @@ fn package_must_match_the_pinned_digest_and_size() {
     );
     let pkg = s.cache.join("appbuilder-0.8.0.uap");
     assert_eq!(
-        s.source.ensure_package(&pkg),
+        s.source.ensure_package(&pkg, &mut PackageWatch::default()),
         Err(SourceError::PackageMismatch)
     );
     assert!(!pkg.exists());
@@ -209,17 +216,108 @@ fn package_must_match_the_pinned_digest_and_size() {
         .unwrap()
         .insert("appbuilder-0.8.0.uap".into(), vec![0u8; 4096]);
     assert_eq!(
-        s.source.ensure_package(&pkg),
+        s.source.ensure_package(&pkg, &mut PackageWatch::default()),
         Err(SourceError::PackageMismatch)
     );
     // A package that is not in the verified catalogue is never fetched.
     assert_eq!(
-        s.source.ensure_package(&s.cache.join("other.uap")),
+        s.source
+            .ensure_package(&s.cache.join("other.uap"), &mut PackageWatch::default()),
         Err(SourceError::Unreadable)
     );
     // Offline download: unreachable.
     s.server.down.store(true, Ordering::SeqCst);
-    assert_eq!(s.source.ensure_package(&pkg), Err(SourceError::Unreadable));
+    assert_eq!(
+        s.source.ensure_package(&pkg, &mut PackageWatch::default()),
+        Err(SourceError::Unreadable)
+    );
+}
+
+/// A loaded catalogue naming the 20-byte package, and the package's path.
+fn with_package(s: &Setup, sized: bool) -> PathBuf {
+    let pkg = b"signed package bytes";
+    let mut body = catalog_body(&hex::encode(Sha256::digest(pkg)), pkg.len());
+    if !sized {
+        body = body.replace("size_download = 20\n", "");
+    }
+    publish(&s.server, &s.key, &body);
+    let name = "appbuilder-0.8.0.uap";
+    s.server
+        .files
+        .lock()
+        .unwrap()
+        .insert(name.into(), pkg.to_vec());
+    s.source.load().unwrap();
+    s.cache.join(name)
+}
+
+#[test]
+fn download_reports_the_loaded_share_of_the_signed_size() {
+    let s = setup();
+    let pkg = with_package(&s, true);
+    let mut seen = Vec::new();
+    let mut note = |share: f32| seen.push((share * 100.0).round() as u32);
+    let mut watch = PackageWatch {
+        progress: Some(&mut note),
+        ..PackageWatch::default()
+    };
+    s.source.ensure_package(&pkg, &mut watch).unwrap();
+    assert!(!watch.disk_full);
+    assert_eq!(seen, [25, 50, 75, 100]);
+    // Already there and matching: nothing is loaded, so nothing is reported.
+    let mut again = Vec::new();
+    let mut note = |share: f32| again.push(share);
+    let mut watch = PackageWatch {
+        progress: Some(&mut note),
+        ..PackageWatch::default()
+    };
+    s.source.ensure_package(&pkg, &mut watch).unwrap();
+    assert!(again.is_empty());
+}
+
+#[test]
+fn download_without_a_signed_size_reports_no_number() {
+    let s = setup();
+    let pkg = with_package(&s, false);
+    let mut seen = Vec::new();
+    let mut note = |share: f32| seen.push(share);
+    let mut watch = PackageWatch {
+        progress: Some(&mut note),
+        ..PackageWatch::default()
+    };
+    s.source.ensure_package(&pkg, &mut watch).unwrap();
+    assert!(seen.is_empty(), "a share without a total would be a guess");
+    assert!(pkg.is_file());
+}
+
+#[test]
+fn cancelled_download_leaves_no_file_behind() {
+    let s = setup();
+    let pkg = with_package(&s, true);
+    let cancel = AtomicBool::new(false);
+    let mut seen = Vec::new();
+    let mut note = |share: f32| {
+        seen.push((share * 100.0).round() as u32);
+        if share >= 0.5 {
+            cancel.store(true, Ordering::SeqCst);
+        }
+    };
+    let mut watch = PackageWatch {
+        cancel: Some(&cancel),
+        progress: Some(&mut note),
+        disk_full: false,
+    };
+    assert!(s.source.ensure_package(&pkg, &mut watch).is_err());
+    assert!(watch.cancelled() && !watch.disk_full);
+    assert_eq!(seen, [25, 50], "nothing is loaded after the cancel");
+    assert!(!pkg.exists());
+    assert!(!s.cache.join("appbuilder-0.8.0.uap.part").exists());
+    // The next try starts clean and finishes.
+    cancel.store(false, Ordering::SeqCst);
+    s.source
+        .ensure_package(&pkg, &mut PackageWatch::default())
+        .unwrap();
+    assert_eq!(std::fs::read(&pkg).unwrap(), b"signed package bytes");
 }
 
 #[test]
@@ -230,8 +328,10 @@ fn unpinned_online_package_is_refused() {
     publish(&s.server, &s.key, &body);
     s.source.load().unwrap();
     assert_eq!(
-        s.source
-            .ensure_package(&s.cache.join("appbuilder-0.8.0.uap")),
+        s.source.ensure_package(
+            &s.cache.join("appbuilder-0.8.0.uap"),
+            &mut PackageWatch::default()
+        ),
         Err(SourceError::PackageMismatch)
     );
 }

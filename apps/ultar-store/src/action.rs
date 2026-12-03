@@ -56,6 +56,9 @@ pub enum StoreAction {
     FreeCancel,
     /// A running operation was cancelled by the user.
     Cancel,
+    /// `store.storage.open` – opens Settings › Storage (offered when an installation
+    /// stopped for lack of free space).
+    OpenStorage,
     /// The category tile `store.category` (part of the Categories page).
     Category(String),
     /// `store.file.install` – install from a file picked on the InstallFile page.
@@ -87,6 +90,7 @@ impl StoreAction {
             Self::FreeGo => "store.free.go",
             Self::FreeCancel => "store.free.cancel",
             Self::Cancel => "store.cancel",
+            Self::OpenStorage => "store.storage.open",
             Self::Category(_) => "store.category",
             Self::InstallFile(_) => "store.file.install",
             Self::UseSource(_) => "store.source.use",
@@ -94,7 +98,7 @@ impl StoreAction {
     }
 
     /// Every distinct id, for the click tests (docs/ui/CLICKS.md coverage).
-    pub fn all_ids() -> [&'static str; 21] {
+    pub fn all_ids() -> [&'static str; 22] {
         [
             "store.area",
             "store.search",
@@ -114,6 +118,7 @@ impl StoreAction {
             "store.free.go",
             "store.free.cancel",
             "store.cancel",
+            "store.storage.open",
             "store.category",
             "store.file.install",
             "store.source.use",
@@ -134,6 +139,8 @@ pub enum Command {
     UseSource(String),
     /// Start an installed app (`store.launch`).
     Launch(String),
+    /// Open the storage page of Settings (`store.storage.open`).
+    OpenStorage,
     /// Install (or update) this package file through the launcher.
     Install {
         /// App id (or the picked file on the Install-file page).

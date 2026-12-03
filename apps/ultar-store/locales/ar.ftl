@@ -31,6 +31,7 @@ store.badge.installed = مثبَّت
 store.badge.not-installed = غير مثبَّت
 store.badge.update = تحديث متوفّر
 store.badge.chosen = اختير عند التثبيت
+store.badge.running = جارٍ التثبيت…
 store.chosen.title = { $count } من المكوّنات المختارة عند التثبيت لم تُثبَّت بعد
 store.chosen.message = هي مميَّزة في الأسفل. افتح مكوّنًا لتثبيته مع صلاحياته.
 store.open = فتح
@@ -75,6 +76,7 @@ store.search.results = نتائج البحث عن «{query}»
 # المثبَّتة
 store.installed.on-device = المثبَّتة على هذا الجهاز
 store.installed.size = الحجم: {size}
+store.installed.size.catalog = الحجم: {size} (بحسب الكتالوج، دون بياناتك)
 store.installed.last-used = آخر استخدام: {when}
 store.installed.last-used.never = لم يُفتح بعد
 store.installed.empty = لا شيء مثبَّت من المتجر بعد.
@@ -170,6 +172,8 @@ store.error.shutting-down = الجهاز يغلق؛ المحاولة لاحقا�
 store.error.storage = تعذّر حفظ حالة النظام.
 store.error.invalid = طلب غير صالح.
 store.error.io = تعذّرت قراءة الملف أو كتابته.
+store.error.disk-full = امتلأت مساحة التخزين أثناء التنزيل. لم يُثبَّت شيء. حرِّر مساحة في الإعدادات ← التخزين ثم أعد المحاولة.
+store.storage.open = فتح إعدادات التخزين
 store.error.unreachable = تعذّر الوصول إلى خدمة النظام؛ قد تكون غير مشغَّلة أو الشبكة خارجة.
 store.error.protocol = ردّ غير مفهوم من خدمة النظام.
 

@@ -99,16 +99,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 struct Wires {
     cmd_tx: Sender<Command>,
     event_rx: Receiver<StoreEvent>,
-    /// Stops a running download of a runtime component (the worker is busy with it, so a
-    /// command would wait behind it).
+    /// Stops a running download – an app package or a runtime component (the worker is busy
+    /// with it, so a command would wait behind it).
     cancel: Arc<AtomicBool>,
 }
 
 impl Wires {
-    /// Sends the commands of one action; a new component installation clears the stop flag.
+    /// Sends the commands of one action; a new installation clears the stop flag.
     fn send(&self, cmds: Vec<Command>) {
         for cmd in cmds {
-            if matches!(cmd, Command::InstallComponent { .. }) {
+            if matches!(
+                cmd,
+                Command::Install { .. } | Command::InstallComponent { .. }
+            ) {
                 self.cancel.store(false, Ordering::Relaxed);
             }
             let _ = self.cmd_tx.send(cmd);
@@ -156,7 +159,7 @@ fn spawn_followers() -> AutoUpdate {
 /// follower ticked (a setting or the connection changed) and at least once a minute (the
 /// install window opens with time). The model decides; nothing runs while an operation is
 /// in flight or the setting is off.
-fn run_auto_update(store: &mut Store, cmd_tx: &Sender<Command>, auto: &mut AutoUpdate) -> bool {
+fn run_auto_update(store: &mut Store, wires: &Wires, auto: &mut AutoUpdate) -> bool {
     let mut ticked = false;
     while auto.tick.try_recv().is_ok() {
         ticked = true;
@@ -183,10 +186,10 @@ fn run_auto_update(store: &mut Store, cmd_tx: &Sender<Command>, auto: &mut AutoU
         store.chosen = settings.chosen.clone();
     }
     let cmds = store.auto_update(settings.allowed_now(now, metered));
-    for cmd in &cmds {
-        let _ = cmd_tx.send(cmd.clone());
-    }
-    chosen_changed || !cmds.is_empty()
+    let started = !cmds.is_empty();
+    // through the wires: an earlier cancel must not stop this new installation
+    wires.send(cmds);
+    chosen_changed || started
 }
 
 /// The backend worker: commands in, events out, nothing blocks the UI thread.
@@ -226,7 +229,7 @@ fn event_loop(
             dirty = true;
         }
         // Automatic app updates (updates.auto_apps), gated on the window and the connection.
-        if run_auto_update(store, &wires.cmd_tx, auto) {
+        if run_auto_update(store, wires, auto) {
             dirty = true;
         }
         if dirty {

@@ -26,6 +26,7 @@ store.badge.installed = Installiert
 store.badge.not-installed = Nicht installiert
 store.badge.update = Update verfügbar
 store.badge.chosen = Bei der Installation gewählt
+store.badge.running = Wird installiert…
 store.chosen.title = { $count } bei der Installation gewählte Komponenten sind noch nicht installiert
 store.chosen.message = Sie sind unten markiert. Öffne eine Komponente, um sie mit ihren Rechten zu installieren.
 store.open = Öffnen
@@ -67,6 +68,7 @@ store.search.results = Ergebnisse für „{query}“
 
 store.installed.on-device = Auf diesem Gerät installiert
 store.installed.size = Größe: {size}
+store.installed.size.catalog = Größe: {size} (laut Katalog, ohne deine Daten)
 store.installed.last-used = Zuletzt benutzt: {when}
 store.installed.last-used.never = Nie geöffnet
 store.installed.empty = Aus dem Store ist noch nichts installiert.
@@ -155,6 +157,8 @@ store.error.shutting-down = Das Gerät fährt herunter; später erneut versuchen
 store.error.storage = Der Systemzustand konnte nicht gespeichert werden.
 store.error.invalid = Unzulässige Anfrage.
 store.error.io = Die Datei konnte nicht gelesen oder geschrieben werden.
+store.error.disk-full = Der Speicher ist beim Laden voll geworden. Nichts wurde installiert. Mach in Einstellungen → Speicher Platz frei und versuche es erneut.
+store.storage.open = Speicher-Einstellungen öffnen
 store.error.unreachable = Der Systemdienst war nicht erreichbar; er läuft vielleicht nicht oder die Verbindung ist weg.
 store.error.protocol = Unverständliche Antwort eines Systemdienstes.
 

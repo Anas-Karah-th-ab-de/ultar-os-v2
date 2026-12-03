@@ -15,6 +15,9 @@ use ultar_ui::widgets::{Badge, Button, ButtonVariant, Label, ListItem, Text, Ton
 /// installed`; an available update the accent pill; chosen at the installation and not
 /// installed yet the accent pill `Chosen at installation`).
 pub(crate) fn badge_for(store: &Store, id: &str) -> Badge {
+    if let Some(running) = running_badge(store, id) {
+        return running;
+    }
     if store.is_installed(id) {
         if store.update_available(id) {
             Badge::new(Label::key("store.badge.update")).tone(Tone::Accent)
@@ -28,6 +31,27 @@ pub(crate) fn badge_for(store: &Store, id: &str) -> Badge {
     } else {
         Badge::new(Label::key("store.badge.not-installed")).tone(Tone::Neutral)
     }
+}
+
+/// While this app is installed or updated its pill shows the loaded percent – or, without
+/// a number (no signed size, or the system's part of the work), that it is in progress.
+fn running_badge(store: &Store, id: &str) -> Option<Badge> {
+    let op = store.operation.as_ref()?;
+    if op.kind == crate::state::OpKind::Remove {
+        return None;
+    }
+    let label = match super::running_progress(store, id)? {
+        Some(share) => {
+            let percent = (share.clamp(0.0, 1.0) * 100.0).round();
+            Label::key_count(
+                "store.progress.percent",
+                "percent",
+                i64::from(percent as i32),
+            )
+        }
+        None => Label::key("store.badge.running"),
+    };
+    Some(Badge::new(label).tone(Tone::Accent))
 }
 
 /// The publisher line `{publisher} · verified`: the signature of the

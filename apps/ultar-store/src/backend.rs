@@ -7,7 +7,9 @@ use crate::action::{Command, StoreEvent};
 use crate::error::{BackendError, SourceError, StoreError};
 use crate::source::LoadedCatalog;
 #[cfg(feature = "bus")]
-use crate::source::{find_sources, trusted_dir_from_env, CatalogSource, FileCatalogSource};
+use crate::source::{
+    find_sources, trusted_dir_from_env, CatalogSource, FileCatalogSource, PackageWatch,
+};
 #[cfg(feature = "bus")]
 use crate::state::InstalledApp;
 #[cfg(feature = "bus")]
@@ -47,7 +49,7 @@ pub struct SystemBackend {
     /// The person's Downloads area: where the files of a runtime component go (the service
     /// `foreign` looks for them there).
     downloads: PathBuf,
-    /// Set by the window when the person cancels a running download.
+    /// Set by the window when the person cancels a running download (package or component).
     cancel: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -65,6 +67,11 @@ enum CatalogLocation {
     BuiltIn,
     Dir(PathBuf),
 }
+
+/// App id of Settings (its manifest, `apps/ultar-settings/ultar-app.toml`).
+pub const SETTINGS_APP: &str = "settings";
+/// The storage page of Settings (where space is freed).
+pub const STORAGE_URI: &str = "settings://storage";
 
 #[cfg(feature = "bus")]
 const CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -117,10 +124,16 @@ impl SystemBackend {
         self
     }
 
-    /// The flag that stops a running download of a runtime component: the window sets it
-    /// when the person cancels and clears it before the next installation.
+    /// The flag that stops a running download (an app package or a runtime component): the
+    /// window sets it when the person cancels and clears it before the next installation.
     pub fn cancel_flag(&self) -> Arc<std::sync::atomic::AtomicBool> {
         Arc::clone(&self.cancel)
+    }
+
+    /// Uses this stop flag (tests: a source double "cancels" through it).
+    pub fn with_cancel_flag(mut self, cancel: Arc<std::sync::atomic::AtomicBool>) -> Self {
+        self.cancel = cancel;
+        self
     }
 
     /// Where removable media is looked for (`ULTAR_MEDIA_DIR`).
@@ -235,6 +248,72 @@ impl SystemBackend {
         install::install_component(&run, &app, &files, send);
     }
 
+    /// Installs one package. The online source downloads it first and checks it against the
+    /// digest its signed catalogue pins; the loaded share is reported while it comes. The
+    /// launcher then verifies the package signature (ultar-pkg): a refused package answers
+    /// ERROR_PACKAGE_REFUSED and nothing is written. Its part has no number, so the percent
+    /// is taken back before it starts. After a cancel nothing is installed and nothing is
+    /// reported (the model already took the operation away).
+    fn run_install(&self, app: String, path: String, send: &mut dyn FnMut(StoreEvent)) {
+        use std::sync::atomic::Ordering;
+        let mut loaded = false;
+        let (fetched, disk_full) = {
+            let mut progress = |share: f32| {
+                loaded = true;
+                send(StoreEvent::Progress {
+                    app: app.clone(),
+                    percent: Some(share),
+                });
+            };
+            let mut watch = PackageWatch {
+                cancel: Some(&self.cancel),
+                progress: Some(&mut progress),
+                disk_full: false,
+            };
+            let fetched = self
+                .source_now()
+                .ensure_package(std::path::Path::new(&path), &mut watch);
+            (fetched, watch.disk_full)
+        };
+        if self.cancel.load(Ordering::Relaxed) {
+            return;
+        }
+        let result = match fetched {
+            Ok(()) => {
+                if loaded {
+                    send(StoreEvent::Progress {
+                        app: app.clone(),
+                        percent: None,
+                    });
+                }
+                self.call(&launcher::Install { package: path })
+                    .map(|_| ())
+                    .map_err(StoreError::Backend)
+            }
+            Err(_) if disk_full => Err(StoreError::Backend(BackendError::DiskFull)),
+            Err(e) => Err(StoreError::Source(e)),
+        };
+        send(StoreEvent::OperationDone { app, result });
+    }
+
+    /// Opens Settings on its storage page (`settings://storage`, a scheme Settings
+    /// declares) through the launcher; a failure is reported, not swallowed.
+    fn open_storage(&self, send: &mut dyn FnMut(StoreEvent)) {
+        let start = launcher::Start {
+            app: SETTINGS_APP.to_string(),
+            role: launcher::Role::Ui,
+            activation_token: None,
+            uri: Some(STORAGE_URI.to_string()),
+            new_window: false,
+        };
+        if let Err(e) = self.call(&start) {
+            send(StoreEvent::OperationDone {
+                app: String::new(),
+                result: Err(StoreError::Backend(e)),
+            });
+        }
+    }
+
     fn run_launcher(&self, cmd: Command, send: &mut dyn FnMut(StoreEvent)) {
         match cmd {
             Command::Launch(app) => {
@@ -250,24 +329,8 @@ impl SystemBackend {
                     .map_err(StoreError::Backend);
                 send(StoreEvent::OperationDone { app, result });
             }
-            Command::Install { app, path } => {
-                // The launcher verifies the package signature (ultar-pkg); a
-                // refused package answers ERROR_PACKAGE_REFUSED and nothing
-                // is written.
-                // The online source downloads the package first and checks it against
-                // the digest its signed catalogue pins.
-                let result = match self
-                    .source_now()
-                    .ensure_package(std::path::Path::new(&path))
-                {
-                    Ok(()) => self
-                        .call(&launcher::Install { package: path })
-                        .map(|_| ())
-                        .map_err(StoreError::Backend),
-                    Err(e) => Err(StoreError::Source(e)),
-                };
-                send(StoreEvent::OperationDone { app, result });
-            }
+            Command::Install { app, path } => self.run_install(app, path, send),
+            Command::OpenStorage => self.open_storage(send),
             Command::Uninstall { app, keep_data } => {
                 match self.call(&launcher::Uninstall {
                     app: app.clone(),
@@ -337,6 +400,7 @@ impl Backend for SystemBackend {
                 self.run_catalog(cmd, send)
             }
             Command::Launch(_)
+            | Command::OpenStorage
             | Command::Install { .. }
             | Command::InstallComponent { .. }
             | Command::Uninstall { .. }

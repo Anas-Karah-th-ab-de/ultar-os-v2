@@ -21,8 +21,8 @@ use crate::catalog::Catalog;
 use crate::error::SourceError;
 use crate::signature::verify_signature;
 use crate::source::{
-    CatalogSource, FileCatalogSource, LoadedCatalog, CATALOG_FILE, CATALOG_SIG_SUFFIX,
-    MAX_CATALOG_BYTES,
+    CatalogSource, FileCatalogSource, LoadedCatalog, PackageWatch, CATALOG_FILE,
+    CATALOG_SIG_SUFFIX, MAX_CATALOG_BYTES,
 };
 use sha2::{Digest, Sha256};
 use std::io::Write;
@@ -203,9 +203,9 @@ impl CatalogSource for OnlineCatalogSource {
         }
     }
 
-    fn ensure_package(&self, path: &Path) -> Result<(), SourceError> {
+    fn ensure_package(&self, path: &Path, watch: &mut PackageWatch<'_>) -> Result<(), SourceError> {
         if path.parent() != Some(self.cache.as_path()) {
-            return self.fallback.ensure_package(path);
+            return self.fallback.ensure_package(path, watch);
         }
         let name = path
             .file_name()
@@ -231,7 +231,7 @@ impl CatalogSource for OnlineCatalogSource {
         if file_sha256(path).is_some_and(|have| have == sha) {
             return Ok(());
         }
-        self.download(name, &sha, size)
+        self.download(name, &sha, size, watch)
     }
 
     fn read_file(
@@ -258,12 +258,18 @@ impl CatalogSource for OnlineCatalogSource {
 }
 
 impl OnlineCatalogSource {
-    fn download(&self, name: &str, sha: &str, size: Option<u64>) -> Result<(), SourceError> {
+    fn download(
+        &self,
+        name: &str,
+        sha: &str,
+        size: Option<u64>,
+        watch: &mut PackageWatch<'_>,
+    ) -> Result<(), SourceError> {
         std::fs::create_dir_all(&self.cache).map_err(|_| SourceError::Unreadable)?;
         let part = self.cache.join(format!("{name}.part"));
         let result = (|| {
             let file = std::fs::File::create(&part).map_err(|_| SourceError::Unreadable)?;
-            let mut sink = HashingWriter::new(file);
+            let mut sink = HashingWriter::new(file, size, watch);
             let max = size.unwrap_or(MAX_PACKAGE_BYTES).min(MAX_PACKAGE_BYTES);
             match self
                 .fetch
@@ -287,29 +293,61 @@ impl OnlineCatalogSource {
     }
 }
 
-/// A file writer that hashes what passes through it.
-struct HashingWriter {
+/// A file writer that hashes what passes through it, reports the loaded share (when the
+/// catalogue names the size), stops when the person cancels and notes a full disk.
+struct HashingWriter<'a, 'w> {
     file: std::fs::File,
     hash: Sha256,
+    done: u64,
+    total: Option<u64>,
+    shown: u64,
+    watch: &'a mut PackageWatch<'w>,
 }
 
-impl HashingWriter {
-    fn new(file: std::fs::File) -> Self {
+impl<'a, 'w> HashingWriter<'a, 'w> {
+    fn new(file: std::fs::File, total: Option<u64>, watch: &'a mut PackageWatch<'w>) -> Self {
         Self {
             file,
             hash: Sha256::new(),
+            done: 0,
+            total: total.filter(|t| *t > 0),
+            shown: 0,
+            watch,
         }
     }
 
     fn finish(self) -> (std::fs::File, String) {
         (self.file, hex::encode(self.hash.finalize()))
     }
+
+    /// Reports each new whole percent once.
+    fn report(&mut self) {
+        let (Some(total), Some(progress)) = (self.total, self.watch.progress.as_mut()) else {
+            return;
+        };
+        let percent = (self.done.saturating_mul(100) / total).min(100);
+        if percent != self.shown {
+            self.shown = percent;
+            progress(percent as f32 / 100.0);
+        }
+    }
 }
 
-impl Write for HashingWriter {
+impl Write for HashingWriter<'_, '_> {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        let n = self.file.write(buf)?;
+        if self.watch.cancelled() {
+            return Err(std::io::Error::other("cancelled"));
+        }
+        let n = match self.file.write(buf) {
+            Ok(n) => n,
+            Err(e) => {
+                self.watch.disk_full |= e.kind() == std::io::ErrorKind::StorageFull;
+                return Err(e);
+            }
+        };
         self.hash.update(&buf[..n]);
+        self.done += n as u64;
+        self.report();
         Ok(n)
     }
 

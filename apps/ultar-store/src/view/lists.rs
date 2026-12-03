@@ -123,10 +123,7 @@ pub(crate) fn installed_page(
         let item = ui.add(
             list,
             ListItem::new(app_name(store, &entry.id, ui))
-                .sublabel(Label::key_with(
-                    "store.installed.size",
-                    &[("size", &size_text(entry.size, ui))],
-                ))
+                .sublabel(installed_size_label(store, &entry.id, ui))
                 .icon(rows::catalog_icon(store, &entry.id)),
         )?;
         hits.bind(item, StoreAction::Open(entry.id.clone()));
@@ -212,6 +209,18 @@ fn updates_head(ui: &mut Ui, body: NodeId, count: usize, hits: &mut HitMap) -> R
         hits.bind(all, StoreAction::UpdateAll);
     }
     Ok(())
+}
+
+/// The size line of an installed app: the measured size, else the signed catalogue's figure
+/// for exactly this version (named as such), else the dash.
+fn installed_size_label(store: &Store, id: &str, ui: &Ui) -> Label {
+    use crate::state::InstalledSize;
+    let (key, bytes) = match store.installed_size(id) {
+        Some(InstalledSize::Measured(b)) => ("store.installed.size", Some(b)),
+        Some(InstalledSize::Catalogue(b)) => ("store.installed.size.catalog", Some(b)),
+        None => ("store.installed.size", None),
+    };
+    Label::key_with(key, &[("size", &size_text(bytes, ui))])
 }
 
 /// One updatable app: version change as sublabel, Update button.

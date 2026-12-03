@@ -204,7 +204,10 @@ impl Backend for ScriptedBackend {
                     });
                 }
             }
-            Command::AskRemove(_) | Command::CancelOp { .. } | Command::PackageMissing(_) => {}
+            Command::AskRemove(_)
+            | Command::CancelOp { .. }
+            | Command::PackageMissing(_)
+            | Command::OpenStorage => {}
         }
     }
 }

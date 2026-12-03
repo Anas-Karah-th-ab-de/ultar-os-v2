@@ -131,6 +131,16 @@ pub struct InstalledApp {
     pub last_used_ms: Option<u64>,
 }
 
+/// The size of an installed app with its origin ([`Store::installed_size`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstalledSize {
+    /// What the app takes on this device, as the launcher reports it.
+    Measured(u64),
+    /// The installed size the signed catalogue names for this version (without the
+    /// person's data).
+    Catalogue(u64),
+}
+
 /// One selectable entry of the "what can be freed" list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FreeEntry {
@@ -267,6 +277,21 @@ impl Store {
             .iter()
             .chain(&self.catalog.runtime.installed)
             .find(|a| a.id == id)
+    }
+
+    /// The size of an installed app and where the number comes from: measured by the
+    /// launcher when it reports one, else the signed catalogue's figure – only for exactly
+    /// the installed version (another version's size would be a guess).
+    pub fn installed_size(&self, id: &str) -> Option<InstalledSize> {
+        let installed = self.installed_app(id)?;
+        if let Some(bytes) = installed.size {
+            return Some(InstalledSize::Measured(bytes));
+        }
+        let entry = self.entry(id)?;
+        if entry.version.as_deref() != Some(installed.version.as_str()) {
+            return None;
+        }
+        entry.size_installed.map(InstalledSize::Catalogue)
     }
 
     /// True when the catalogue offers a newer version than the installed one.

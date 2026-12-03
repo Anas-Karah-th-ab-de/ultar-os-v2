@@ -148,6 +148,7 @@ impl Store {
                 }],
                 None => Vec::new(),
             },
+            StoreAction::OpenStorage => vec![Command::OpenStorage],
             StoreAction::Offline => {
                 self.area = Area::OfflineSources;
                 self.open_app = None;

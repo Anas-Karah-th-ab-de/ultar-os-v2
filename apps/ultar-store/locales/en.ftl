@@ -26,6 +26,7 @@ store.badge.installed = Installed
 store.badge.not-installed = Not installed
 store.badge.update = Update available
 store.badge.chosen = Chosen at installation
+store.badge.running = Installing…
 store.chosen.title = { $count } components chosen at installation are not installed yet
 store.chosen.message = They are marked below. Open a component to install it with its rights.
 store.open = Open
@@ -67,6 +68,7 @@ store.search.results = Results for “{query}”
 
 store.installed.on-device = Installed on this device
 store.installed.size = Size: {size}
+store.installed.size.catalog = Size: {size} (catalogue figure, without your data)
 store.installed.last-used = Last used: {when}
 store.installed.last-used.never = Never opened
 store.installed.empty = Nothing is installed from the store yet.
@@ -155,6 +157,8 @@ store.error.shutting-down = The device is shutting down; try again later.
 store.error.storage = The system state could not be stored.
 store.error.invalid = Invalid request.
 store.error.io = The file could not be read or written.
+store.error.disk-full = The storage ran full during the download. Nothing was installed. Free space in Settings → Storage, then try again.
+store.storage.open = Open storage settings
 store.error.unreachable = The system service could not be reached; it may not be running or the link is down.
 store.error.protocol = Ununderstood answer from a system service.
 

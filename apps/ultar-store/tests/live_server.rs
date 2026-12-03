@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 use ultar_store::online::{OnlineCatalogSource, UreqFetch, DEFAULT_URL};
-use ultar_store::source::{CatalogSource, EmbeddedCatalogSource};
+use ultar_store::source::{CatalogSource, EmbeddedCatalogSource, PackageWatch};
 
 #[test]
 #[ignore = "needs the network and ULTAR_LIVE_STORE_KEY"]
@@ -42,7 +42,9 @@ fn published_catalogue_and_packages_verify() {
     assert!(!loaded.catalog.apps.is_empty());
     for app in &loaded.catalog.apps {
         let file = app.pin.package.as_deref().expect("package");
-        source.ensure_package(&cache.join(file)).unwrap();
+        source
+            .ensure_package(&cache.join(file), &mut PackageWatch::default())
+            .unwrap();
         println!(
             "ok {} {} {}",
             app.id,

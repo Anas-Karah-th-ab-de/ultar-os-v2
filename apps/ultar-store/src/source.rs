@@ -13,6 +13,7 @@
 use crate::catalog::Catalog;
 use crate::error::SourceError;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub use crate::signature::{
     catalog_message, key_id, sign_catalog, signature_blob, verify_signature, CATALOG_MAGIC,
@@ -35,7 +36,15 @@ pub trait CatalogSource: Send + Sync {
     /// Makes sure the package file at `path` (built from [`LoadedCatalog::dir`] and the entry's
     /// `package`) is present before it goes to the launcher. Local sources have every file
     /// already; the online source downloads it and checks it against the signed catalogue.
-    fn ensure_package(&self, _path: &Path) -> Result<(), SourceError> {
+    ///
+    /// `watch` follows a download: the loaded share, the person's cancel and whether the
+    /// disk ran full. A cancelled download answers an error; the caller reads the cancel
+    /// flag to tell it from a failure.
+    fn ensure_package(
+        &self,
+        _path: &Path,
+        _watch: &mut PackageWatch<'_>,
+    ) -> Result<(), SourceError> {
         Ok(())
     }
 
@@ -51,6 +60,25 @@ pub trait CatalogSource: Send + Sync {
         _sink: &mut dyn std::io::Write,
     ) -> Result<u64, crate::online::FetchError> {
         Err(crate::online::FetchError::Status(404))
+    }
+}
+
+/// What follows the download of one app package ([`CatalogSource::ensure_package`]).
+#[derive(Default)]
+pub struct PackageWatch<'a> {
+    /// Set by the window when the person cancels: the download stops at the next block.
+    pub cancel: Option<&'a AtomicBool>,
+    /// Told the loaded share (0.0 … 1.0) once per percent – only when the signed catalogue
+    /// names the size (`size_download`); without it nothing is reported, never a guess.
+    pub progress: Option<&'a mut dyn FnMut(f32)>,
+    /// Set by the source when writing the package stopped because the disk is full.
+    pub disk_full: bool,
+}
+
+impl PackageWatch<'_> {
+    /// Did the person cancel?
+    pub fn cancelled(&self) -> bool {
+        self.cancel.is_some_and(|c| c.load(Ordering::Relaxed))
     }
 }
 

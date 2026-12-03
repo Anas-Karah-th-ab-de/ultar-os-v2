@@ -32,6 +32,9 @@ pub enum BackendError {
         /// Bytes free; `None` = computed at run time.
         available: Option<u64>,
     },
+    /// The disk ran full while a package was downloaded: nothing was installed, the partial
+    /// file is gone. The app page names it and offers the way to Settings › Storage.
+    DiskFull,
     /// The call timed out or the transport failed.
     Unreachable,
     /// A file could not be read or written.
@@ -96,6 +99,7 @@ impl StoreError {
             Self::Backend(BackendError::Invalid) => "store.error.invalid",
             // The free-space surface explains itself with its own keys.
             Self::Backend(BackendError::NoSpace { .. }) => "store.nospace.title",
+            Self::Backend(BackendError::DiskFull) => "store.error.disk-full",
             Self::Backend(BackendError::Unreachable) => "store.error.unreachable",
             Self::Backend(BackendError::Io) => "store.error.io",
             Self::Backend(BackendError::Protocol) => "store.error.protocol",
@@ -103,6 +107,18 @@ impl StoreError {
             Self::Backend(BackendError::Busy) => "store.error.app-running",
             Self::Backend(BackendError::Component(e)) => e.key(),
         }
+    }
+
+    /// True when the operation stopped for lack of free space (the app page then offers
+    /// the storage page of Settings).
+    pub fn is_out_of_space(&self) -> bool {
+        matches!(
+            self,
+            Self::Backend(
+                BackendError::DiskFull
+                    | BackendError::Component(crate::component::ComponentError::NoSpace)
+            )
+        )
     }
 
     /// True when the device is offline and the catalogue simply could not be reached;
@@ -138,6 +154,7 @@ mod tests {
             StoreError::Backend(BackendError::ShuttingDown),
             StoreError::Backend(BackendError::Storage),
             StoreError::Backend(BackendError::Invalid),
+            StoreError::Backend(BackendError::DiskFull),
             StoreError::Backend(BackendError::Unreachable),
             StoreError::Backend(BackendError::Io),
             StoreError::Backend(BackendError::Protocol),

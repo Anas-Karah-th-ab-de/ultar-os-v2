@@ -32,18 +32,36 @@ Package sets and system updates are uploaded, approved and signed through the po
 1. **One launcher contract (wave 9 integration).** The Store uses main's
    `system/core/ultar-bus/src/messages/launcher.rs` (launcher v2, documented in
    [ultar-launcher.md](ultar-launcher.md)) unchanged; its own copy of the
-   contract was dropped. `launcher.list` reports no size and no last use, so
-   the Installed rows show "size unknown" instead of a number.
+   contract was dropped. `launcher.list` (`AppStatus`) reports no size and no
+   last use. Since 2026-12-03 an Installed row shows the **signed catalogue's
+   `size_installed`** when the catalogue describes exactly the installed
+   version, worded as such ("catalogue figure, without your data"); otherwise
+   the dash. **Missing for a measured size:** a size field in
+   `launcher.list` (`AppStatus`: bytes of the app and of its data) – the Store
+   has no right to read other apps' folders and gets none.
 2. **No free-space contract.** main's launcher has no `free_items` / `free`
-   and no "not enough space" error code. The Store shows the board's
-   placeholder list (three items, sizes `—`); "Free" answers
-   `store.error.no-launcher` and frees nothing. The `NoSpace` surface is only
-   reachable from the scripted backend until the launcher grows such a code
-   (it must not reuse 12 = `ERROR_NO_OPEN`).
-3. **No install-progress topic.** `launcher.install` is one call; until a
-   `launcher.progress` topic exists the ring is indeterminate and the percent
-   label shows the loading text. The UI supports percents (tested via the
-   scripted backend); nothing is faked on the wire.
+   and no "not enough space" error code, and the Store may not ask for the
+   free bytes (`volumes.*` is not in its policy rule; no file-system query
+   in its layer). The Store shows the board's placeholder list (three items,
+   sizes `—`); "Free" answers `store.error.no-launcher` and frees nothing.
+   The `NoSpace` surface is only reachable from the scripted backend until
+   the launcher grows such a code (it must not reuse 12 = `ERROR_NO_OPEN`).
+   **Built 2026-12-03 without new rights:** when the disk runs full while a
+   package is downloaded, the app page says so (`store.error.disk-full`,
+   nothing installed, the partial file removed) and offers
+   `store.storage.open`, which opens Settings › Storage through
+   `launcher.start` (`settings://storage`); the same button follows a runtime
+   component that failed for lack of space. The Store frees nothing itself and
+   cannot check the space *before* a download.
+3. **Install progress.** Since 2026-12-03 the **download** of a package from
+   the store server reports its percent (bytes written / the signed
+   catalogue's `size_download`; once per percent) on the app page's button and
+   on the status pill of the app's tile and rows. Without `size_download` no
+   number is shown (never a guess). Cancel stops the download at the next
+   block, removes the `.part` file and installs nothing. `launcher.install`
+   itself is still one call: for the launcher's part (and for a package that
+   is already on the device or on a stick) the ring is indeterminate until a
+   `launcher.progress` topic exists.
 4. **Phone chrome is the shell's.** `mobile.status` and `mobile.home` on the
    CompactStore/CompactStoreApp boards belong to the phone shell (like
    `win.*` belongs to the compositor) and stay `missing` in
@@ -118,7 +136,8 @@ Every `store.*` action is implemented and registered `ok` in
 Actions beyond the boards (needed by DESKTOP-SPEC §7.3, documented here):
 `store.update.all`, `store.remove`, `store.remove.confirm`,
 `store.remove.cancel`, `store.cancel`, `store.category`, `store.file.install`,
-`store.source.use`. No click is dead: every clickable node is bound in the
+`store.source.use`, `store.storage.open` (app page, only after an installation
+that stopped for lack of free space). No click is dead: every clickable node is bound in the
 `HitMap`, and `tests/clicks.rs` walks the map.
 
 Behaviour notes:
@@ -127,7 +146,9 @@ Behaviour notes:
 - **`store.back`** returns to the list the page was opened from with its query
   intact (same scroll model: the tree is rebuilt from the same state).
 - **`store.install`**: Install → primary button turns into the progress ring
-  with the percent as its label, Cancel next to it → afterwards Open + Remove.
+  with the percent of the download as its label (the loading text while there
+  is no number), Cancel next to it → afterwards Open + Remove. The app's tile
+  shows the same percent in its status pill.
   Nothing extra is asked when the rights are only those shown on the page.
 - **`store.remove`** asks first (keep data / delete data / cancel); Escape and
   Enter take the safe way out.

@@ -37,6 +37,7 @@ pub(crate) fn build(
     super::component::lines(ui, parent, store, &app.id)?;
     if let Some(err) = failed_reason(store, &app.id) {
         ui.add(parent, Text::new(Label::key(err)).color(ColorRole::Danger))?;
+        storage_button(ui, parent, store, hits)?;
     }
     stats_row(ui, parent, store, &app)?;
     muted(ui, parent, loc_label(&app.description, ui), TypeSize::S14)?;
@@ -100,6 +101,30 @@ fn failed_reason(store: &Store, id: &str) -> Option<&'static str> {
         Some(OpState::Failed) => store.last_error.as_ref().map(|e| e.message_key()),
         _ => None,
     }
+}
+
+/// After an installation that stopped for lack of free space: the way to Settings ›
+/// Storage, where space is freed (`store.storage.open`). The Store itself frees nothing.
+fn storage_button(
+    ui: &mut Ui,
+    parent: NodeId,
+    store: &Store,
+    hits: &mut HitMap,
+) -> Result<(), UiError> {
+    if !store
+        .last_error
+        .as_ref()
+        .is_some_and(|e| e.is_out_of_space())
+    {
+        return Ok(());
+    }
+    let line = ui.add(parent, Flex::row().gap(Space::S8))?;
+    let open = ui.add(
+        line,
+        Button::new(Label::key("store.storage.open")).variant(ButtonVariant::Plain),
+    )?;
+    hits.bind(open, StoreAction::OpenStorage);
+    Ok(())
 }
 
 /// The one main action with its progress ring (CLICKS `store.install`:
