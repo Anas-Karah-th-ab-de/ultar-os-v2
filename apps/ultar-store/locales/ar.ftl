@@ -76,6 +76,7 @@ store.search.results = نتائج البحث عن «{query}»
 # المثبَّتة
 store.installed.on-device = المثبَّتة على هذا الجهاز
 store.installed.size = الحجم: {size}
+store.installed.size.measured = الحجم: {size} (مَقيس، مع بياناتك)
 store.installed.size.catalog = الحجم: {size} (بحسب الكتالوج، دون بياناتك)
 store.installed.last-used = آخر استخدام: {when}
 store.installed.last-used.never = لم يُفتح بعد

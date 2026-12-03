@@ -85,7 +85,7 @@ in `accept_missing` (shipped: empty).
 
 | Call | Who (shipped policy) | Reply |
 |---|---|---|
-| `list {}` | shell, admin | `apps: [{app, uid, profile, version, instances: [{role, state, pid, restarts, last_exit}]}]` (≤ 256) |
+| `list {}` | shell, admin | reply version 2: `apps: [{app, uid, profile, version, instances: [{role, state, pid, restarts, last_exit}], size_bytes}]` (≤ 256); `size_bytes`: see "Size of an app" |
 | `start {app, role: Ui\|Service, activation_token, uri, new_window}` (version 2) | shell, admin | `{state, pid, already, opened}` – single instance per app and role; replies after `READY` (≤ 10 s). Version-1 callers (`StartV1`, no `uri`/`new_window`) get the version-1 reply `{state, pid, already}` |
 | `stop {app, role}` | shell, admin | `{state}` – `SIGTERM`, after `stop_grace_ms` `SIGKILL` (ends the cell) |
 | `permissions {app}` | shell, admin | `{declared: [{name, granted}], bus, files}` |
@@ -94,6 +94,22 @@ in `accept_missing` (shipped: empty).
 | `uninstall {app, keep_data}` | admin (+ `launcher.admin`) | `{stopped}` |
 | `resolve {uri}` | shell, files, admin | `{app: Option<id>}` – the default app for the URI (below); the caller starts it |
 | `candidates {kind}` | settings, shell, admin | `{apps: [id]}` – the installed apps that declare the kind (≤ 256), the choices of `apps.default.*` |
+
+**Size of an app** (`AppStatus::size_bytes`, 2026-12-03, `src/size.rs`; `ListReply` is version 2 –
+every reader in the tree was rebuilt with it, a version-1 reader refuses the answer). The launcher
+measures an installed app itself: the lengths of the regular files below its program directory
+(`<programs_root>/<id>`), its data directory and what it published. Folders are opened relative to
+their parent with "no links" (`O_NOFOLLOW`), links are never followed, the walk stays on the file
+system it began in. Bounds per app: 20 000 entries, 100 ms, 32 levels; a bound that is hit or a
+folder that cannot be read gives `None`, never a part. `None` too where the launcher holds no
+program directory for the app (apps of other systems, no `programs_root`). Kept per app: while it
+does not run until it is installed, removed or its last instance ended; for a running app and for
+a walk without a number 30 s. One `list` measures for at most 150 ms (outside the launcher's lock,
+but on the thread that answers requests); what it did not reach is `None` in that answer and
+measured by a later one. Tests: `src/size_tests.rs`, `tests/size.rs`, contract
+`ultar-bus/src/messages/launcher_tests.rs`. Not covered: the program of a system app in the image
+(read-only, not the app's to free), the version before that a running app still holds (`.old-<id>`),
+disk blocks instead of file lengths; untested on a device and on the Ultar kernel.
 
 **Default apps and autostart** (`apps.default.*`, `apps.autostart`; added for the Settings wiring,
 `docs/integration/settings-wiring.md`). The launcher reads these settings at start (`settings.get`)

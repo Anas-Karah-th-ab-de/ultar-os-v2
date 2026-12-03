@@ -202,9 +202,10 @@ impl SystemBackend {
                     .map(|a| InstalledApp {
                         id: a.app,
                         version: a.version,
-                        // The launcher contract (v2) reports neither; the
-                        // rows show "size unknown" instead of a guess.
-                        size: None,
+                        // Measured by the launcher (program and own data), or
+                        // nothing: the rows then show the catalogue's figure or
+                        // the dash, never a guess. It reports no last use.
+                        size: a.size_bytes,
                         last_used_ms: None,
                     })
                     .collect(),

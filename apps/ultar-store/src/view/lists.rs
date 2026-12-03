@@ -211,12 +211,13 @@ fn updates_head(ui: &mut Ui, body: NodeId, count: usize, hits: &mut HitMap) -> R
     Ok(())
 }
 
-/// The size line of an installed app: the measured size, else the signed catalogue's figure
-/// for exactly this version (named as such), else the dash.
+/// The size line of an installed app: the size the launcher measured (program and the
+/// person's data, named as such), else the signed catalogue's figure for exactly this
+/// version (named as such), else the dash.
 fn installed_size_label(store: &Store, id: &str, ui: &Ui) -> Label {
     use crate::state::InstalledSize;
     let (key, bytes) = match store.installed_size(id) {
-        Some(InstalledSize::Measured(b)) => ("store.installed.size", Some(b)),
+        Some(InstalledSize::Measured(b)) => ("store.installed.size.measured", Some(b)),
         Some(InstalledSize::Catalogue(b)) => ("store.installed.size.catalog", Some(b)),
         None => ("store.installed.size", None),
     };

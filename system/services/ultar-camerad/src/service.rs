@@ -199,6 +199,7 @@ mod tests {
             profile: profile.into(),
             version: "1".into(),
             instances: Vec::new(),
+            size_bytes: None,
         }
     }
 

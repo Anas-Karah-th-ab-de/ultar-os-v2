@@ -104,6 +104,7 @@ fn launcher(world: &World) -> mpsc::Receiver<Start> {
                     profile: String::new(),
                     version: String::new(),
                     instances: Vec::new(),
+                    size_bytes: None,
                 })
                 .collect();
             let _ = request.reply(&ListReply { apps });

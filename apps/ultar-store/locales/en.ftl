@@ -68,6 +68,7 @@ store.search.results = Results for “{query}”
 
 store.installed.on-device = Installed on this device
 store.installed.size = Size: {size}
+store.installed.size.measured = Size: {size} (measured, with your data)
 store.installed.size.catalog = Size: {size} (catalogue figure, without your data)
 store.installed.last-used = Last used: {when}
 store.installed.last-used.never = Never opened

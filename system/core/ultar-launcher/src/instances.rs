@@ -456,6 +456,7 @@ impl Launcher {
         };
         // the version before, kept for an app that was updated while it ran
         if !core.live(&key.0) {
+            core.sizes.forget(&key.0);
             if let Some(root) = &core.config.paths.apps.programs_root {
                 crate::programs::drop_old(root, &key.0);
             }

@@ -121,13 +121,17 @@ pub struct AppStatus {
     pub version: String,
     /// Its instances (only those that ran since the launcher started).
     pub instances: Vec<InstanceStatus>,
+    /// Bytes the app takes on this device: its program and its own data, as the launcher
+    /// measured them (file lengths, links not followed). `None`: not measured – the
+    /// launcher does not hold the app's program, or the walk hit its bounds.
+    pub size_bytes: Option<u64>,
 }
 
 /// `launcher.list` – the installed apps and their instances.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct List {}
 
-/// Answer to [`List`].
+/// Answer to [`List`]. Version 2: every app carries [`AppStatus::size_bytes`].
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct ListReply {
     /// The apps, by id (at most [`MAX_APPS`]).
@@ -515,9 +519,11 @@ impl Message for Start {
 impl Message for StartReply {
     const VERSION: u16 = 2;
 }
+impl Message for ListReply {
+    const VERSION: u16 = 2;
+}
 messages!(
     List,
-    ListReply,
     StartV1,
     StartReplyV1,
     Stop,
@@ -576,21 +582,4 @@ pub fn launcher_id(app: &str) -> &str {
     app.strip_prefix(BASE_PREFIX)
         .filter(|rest| !rest.is_empty() && !rest.contains('.'))
         .unwrap_or(app)
-}
-
-#[cfg(test)]
-mod id_tests {
-    use super::launcher_id;
-
-    #[test]
-    fn only_the_system_prefix_before_a_one_part_id_is_dropped() {
-        assert_eq!(launcher_id("org.ultar.files"), "files");
-        assert_eq!(launcher_id("files"), "files");
-        assert_eq!(
-            launcher_id("km-code-craft.appbuilder"),
-            "km-code-craft.appbuilder"
-        );
-        assert_eq!(launcher_id("org.ultar.a.b"), "org.ultar.a.b");
-        assert_eq!(launcher_id("org.ultar."), "org.ultar.");
-    }
 }

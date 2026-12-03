@@ -85,7 +85,7 @@ pub fn apps_from(list: launcher::ListReply) -> Apps {
         apps.installed.push(InstalledApp {
             id: app.app,
             version: app.version,
-            size: None,
+            size: app.size_bytes,
             last_used_ms: None,
         });
     }
@@ -240,6 +240,7 @@ mod tests {
                     last_exit: None,
                 })
                 .collect(),
+            size_bytes: None,
         }
     }
 
@@ -262,6 +263,17 @@ mod tests {
             apps: vec![status("store", &[(Role::Service, run), (Role::Ui, run)])],
         });
         assert!(open.store_open && open.running.contains("store"));
+    }
+
+    #[test]
+    fn the_measured_size_of_the_launcher_is_passed_on() {
+        let mut sized = status("doc", &[]);
+        sized.size_bytes = Some(4096);
+        let apps = apps_from(ListReply {
+            apps: vec![sized, status("pdf", &[])],
+        });
+        let sizes: Vec<Option<u64>> = apps.installed.iter().map(|a| a.size).collect();
+        assert_eq!(sizes, [Some(4096), None]);
     }
 
     #[test]

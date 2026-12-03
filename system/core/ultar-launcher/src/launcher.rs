@@ -38,6 +38,8 @@ pub(crate) struct Core {
     pub(crate) clean: crate::clean::Clean,
     /// The person's look, handed to every app it starts (`crate::look`).
     pub(crate) look: crate::look::Look,
+    /// The sizes of the apps measured so far (`crate::size`).
+    pub(crate) sizes: crate::size::Sizes,
 }
 
 /// The app launcher.
@@ -241,6 +243,7 @@ impl Launcher {
             autostart: crate::defaults::Autostart::default(),
             clean: crate::clean::Clean::default(),
             look: crate::look::Look::default(),
+            sizes: crate::size::Sizes::default(),
         };
         core.write_rights_or_withdraw()?;
         let record = Record::new(Level::Info, "launcher.platform")
@@ -394,6 +397,7 @@ impl Launcher {
         if let Some(root) = &core.config.paths.apps.publish_root {
             let _ = datadir::remove_app_dir(root, id.as_str());
         }
+        core.sizes.forget(id);
         core.store.remove_manifest(id)?;
         if let Some(root) = &core.config.paths.apps.programs_root {
             crate::programs::remove(root, id);

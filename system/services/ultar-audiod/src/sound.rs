@@ -502,6 +502,7 @@ call = ["audio.play", "audio.ring"]
             profile: "app.standard".into(),
             version: "1".into(),
             instances: Vec::new(),
+            size_bytes: None,
         };
         fill_slots(&slots, &[app("files", 20_001), app("browser", 20_007)]);
         assert_eq!(l[0].uid.load(Ordering::Relaxed), 20_007);
@@ -531,6 +532,7 @@ call = ["audio.play", "audio.ring"]
             profile: profile.into(),
             version: "1".into(),
             instances: Vec::new(),
+            size_bytes: None,
         };
         let slots = vec![(profile, members.clone())];
         fill_members(

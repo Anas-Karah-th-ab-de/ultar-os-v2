@@ -181,6 +181,27 @@ fn the_installed_list_names_where_a_size_comes_from() {
     );
 }
 
+/// What the launcher measured wins over the catalogue's figure and is worded as measured.
+#[test]
+fn a_measured_size_replaces_the_catalogue_figure_in_the_list() {
+    let mut store = sized_store("1.0.0");
+    let coder = store.installed.iter_mut().find(|a| a.id == "coder");
+    coder.expect("installed").size = Some(3 * 1024 * 1024);
+    store.act(StoreAction::Area(Area::Installed));
+    let mut s = Scene::new(store, Lang::En, common::dark(), common::WIDE);
+    let texts = s.a11y_texts();
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.contains('3') && t.contains("measured, with your data")),
+        "measured size missing: {texts:?}"
+    );
+    assert!(
+        !texts.iter().any(|t| t.contains("catalogue figure")),
+        "the catalogue figure must not be shown beside a measured size: {texts:?}"
+    );
+}
+
 #[test]
 fn the_new_texts_exist_in_every_language() {
     for lang in Lang::ALL {
@@ -188,6 +209,7 @@ fn the_new_texts_exist_in_every_language() {
         for key in [
             "store.badge.running",
             "store.installed.size.catalog",
+            "store.installed.size.measured",
             "store.error.disk-full",
             "store.storage.open",
         ] {

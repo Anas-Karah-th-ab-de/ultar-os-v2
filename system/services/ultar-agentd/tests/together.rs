@@ -118,6 +118,7 @@ fn stand_ins(world: &World, seen: &Seen) {
                 profile: String::new(),
                 version: String::new(),
                 instances: Vec::new(),
+                size_bytes: None,
             };
             let apps = vec![app("files"), app("settings")];
             let _ = request.reply(&ListReply { apps });

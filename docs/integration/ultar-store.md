@@ -32,13 +32,18 @@ Package sets and system updates are uploaded, approved and signed through the po
 1. **One launcher contract (wave 9 integration).** The Store uses main's
    `system/core/ultar-bus/src/messages/launcher.rs` (launcher v2, documented in
    [ultar-launcher.md](ultar-launcher.md)) unchanged; its own copy of the
-   contract was dropped. `launcher.list` (`AppStatus`) reports no size and no
-   last use. Since 2026-12-03 an Installed row shows the **signed catalogue's
-   `size_installed`** when the catalogue describes exactly the installed
-   version, worded as such ("catalogue figure, without your data"); otherwise
-   the dash. **Missing for a measured size:** a size field in
-   `launcher.list` (`AppStatus`: bytes of the app and of its data) – the Store
-   has no right to read other apps' folders and gets none.
+   contract was dropped. `launcher.list` (`AppStatus`) reports no last use.
+   **Size of an installed app:** the Store shows what the launcher measured
+   (`AppStatus::size_bytes`, `launcher.list` reply version 2: program and the
+   app's own data; [ultar-launcher.md](ultar-launcher.md), "Size of an app"),
+   worded as such ("measured, with your data"). Only when the launcher gives
+   no number (it does not hold the app's program, or its walk hit a bound) an
+   Installed row falls back to the **signed catalogue's `size_installed`** –
+   when the catalogue describes exactly the installed version, worded as such
+   ("catalogue figure, without your data"); otherwise the dash. The Store
+   reads no folder of another app and has no right to. Tests:
+   `tests/progress.rs` (precedence, wording), `src/service.rs` (the number is
+   passed on). Untested on a device.
 2. **No free-space contract.** main's launcher has no `free_items` / `free`
    and no "not enough space" error code, and the Store may not ask for the
    free bytes (`volumes.*` is not in its policy rule; no file-system query

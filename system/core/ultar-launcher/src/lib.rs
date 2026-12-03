@@ -61,6 +61,7 @@ pub mod profile;
 pub mod programs;
 pub mod rightsfile;
 pub mod service;
+pub mod size;
 pub mod spawn;
 pub mod store;
 mod timer;

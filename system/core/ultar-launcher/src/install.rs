@@ -196,6 +196,7 @@ impl Launcher {
             }
         };
         let recorded = Self::record(&mut core, manifest, signed, profile_name);
+        core.sizes.forget(&manifest.id);
         match (&recorded, swapped) {
             (Ok(_), Some(swapped)) => swapped.keep(),
             (Err(_), Some(swapped)) => swapped.undo(),

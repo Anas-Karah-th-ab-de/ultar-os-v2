@@ -291,6 +291,7 @@ fn services(
                         profile: String::new(),
                         version: String::new(),
                         instances: Vec::new(),
+                        size_bytes: None,
                     })
                     .collect();
                 let _ = request.reply(&ListReply { apps });

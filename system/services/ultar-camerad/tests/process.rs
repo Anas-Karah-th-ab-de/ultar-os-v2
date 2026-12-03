@@ -72,6 +72,7 @@ fn stand_ins(world: &World, allowed: &Arc<Mutex<Vec<String>>>) {
                     profile: "app.foreign".into(),
                     version: "1".into(),
                     instances: Vec::new(),
+                    size_bytes: None,
                 }],
             })
         });

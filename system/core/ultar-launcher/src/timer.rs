@@ -20,13 +20,17 @@ const OUTPUT_RETRY: Duration = Duration::from_millis(500);
 impl Launcher {
     /// The installed apps and their instances.
     pub fn list(&self) -> Vec<AppStatus> {
+        let now = Instant::now();
         let core = lock(&self.core);
-        core.store
+        let mut pending = core.pending_sizes();
+        let mut apps: Vec<AppStatus> = core
+            .store
             .state
             .apps()
             .filter(|(_, e)| e.installed)
             .take(MAX_APPS)
-            .map(|(id, e)| AppStatus {
+            .enumerate()
+            .map(|(index, (id, e))| AppStatus {
                 app: id.to_string(),
                 uid: e.uid,
                 profile: e.profile.word().to_owned(),
@@ -39,8 +43,12 @@ impl Launcher {
                             .map(|i| i.status(role))
                     })
                     .collect(),
+                size_bytes: core.size(id, index, now, &mut pending),
             })
-            .collect()
+            .collect();
+        drop(core);
+        self.fill_sizes(&mut apps, pending, now);
+        apps
     }
 
     /// Waits until `role` of `app` is in one of `states` (or `timeout`
