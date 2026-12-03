@@ -65,6 +65,7 @@ members = [
     "apps/ultar-doc",
     "apps/ultar-pdf",
     "apps/ultar-camera",
+    "apps/ultar-images",
     "system/core/ultar-mjpeg",
     "system/services/ultar-ocr",
     "tools/ocr-e2e",

@@ -17,6 +17,7 @@ fn base_app_manifests_parse() {
         "ultar-terminal",
         "ultar-remote",
         "ultar-camera",
+        "ultar-images",
         "ultar-web",
     ] {
         let file = apps.join(app).join("ultar-app.toml");

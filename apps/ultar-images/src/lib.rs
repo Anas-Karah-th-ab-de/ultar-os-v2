@@ -1,0 +1,19 @@
+//! # ultar-images – the picture viewer of Ultar OS
+//!
+//! Opens the picture Files hands over (`files://<area>/<path>`), steps through the other
+//! pictures of its folder, zooms, moves and turns it. It only looks: nothing is written.
+//!
+//! * [`place`]: the picture and its folder below the granted areas (never through a link).
+//! * [`decode`]: the file as pixels – the `image` crate's decoders with explicit limits.
+//! * [`view`]: how the picture sits in the window (fit, zoom, move, turn) and its pixels.
+//! * [`app`]: the window.
+
+#![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+pub mod app;
+pub mod decode;
+pub mod i18n;
+pub mod place;
+pub mod view;
