@@ -1,5 +1,5 @@
 # Apps that tools/release/build-apps.sh packs and publishes into the store.
-# crate              binary             features  key     (system = app.system profile, store = app.standard)
+# crate              binary             features  key     more crates   (system = app.system profile, store = app.standard)
 ultar-store          ultar-store        gui       system
 ultar-settings       ultar-settings     -         system
 ultar-files          ultar-files        -         system
@@ -11,3 +11,6 @@ ultar-pdf            ultar-pdf          -         system
 ultar-terminal       ultar-terminal     -         system
 ultar-remote         ultar-remote       -         system
 ultar-images         ultar-images       -         system
+# Ultar Office (desktop): needs ULTAR_OFFICE_BIN=<the ibisOffice built by external/ibis-office/build.sh>, see
+# external/ibis-office/host/prepare-payload.sh. Without it the store is built without this package (a line says so).
+ultar-office-suite   ultar-office-suite -         system  ultar-office-pick

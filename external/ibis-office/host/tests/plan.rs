@@ -18,13 +18,15 @@ fn an_address_names_a_file_below_the_areas_only() {
 #[test]
 fn the_start_is_the_program_itself_with_the_files_as_paths() {
     let start = plan(&place(), &["files://documents/a.xlsx".into()]).unwrap();
-    assert_eq!(start.program, PathBuf::from("/app/assets/libexec/ibisOffice"));
+    assert_eq!(start.program, PathBuf::from("/pkg/grafik-laufzeit/lib/ld-linux-x86-64.so.2"));
     let args: Vec<String> = start.args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
-    assert_eq!(args, ["/areas/documents/a.xlsx"]);
+    assert_eq!(args, ["--library-path", "/pkg/buero-laufzeit/lib:/pkg/grafik-laufzeit/lib", "/app/assets/libexec/ibisOffice", "/areas/documents/a.xlsx"]);
     let env = |name: &str| start.env.iter().find(|(n, _)| *n == name).map(|(_, v)| v.to_string_lossy().into_owned());
     assert_eq!(env("HOME").as_deref(), Some("/data"));
     assert_eq!(env("LANG").as_deref(), Some("ar_SY.UTF-8"));
     assert!(env("WAYLAND_DISPLAY").is_none() && env("DISPLAY").is_none());
+    assert_eq!(env("ULTAR_OFFICE_PICK").as_deref(), Some("/app/ultar-office-pick"));
+    assert!(env("VK_DRIVER_FILES").unwrap().split(':').all(|f| f.starts_with("/pkg/buero-laufzeit/")));
 }
 
 #[test]

@@ -31,4 +31,5 @@ background  = false
 
 [limits]
 memory_mb   = 2048
+pids        = 512
 cpu         = "foreground"

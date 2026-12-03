@@ -15,6 +15,10 @@ use std::path::{Path, PathBuf};
 pub const MAX_URI: usize = 4096;
 /// Most files opened by one start.
 pub const MAX_FILES: usize = 16;
+/// The system's graphics package: C library, loader, Vulkan loader (`tools/ultar-paketbau/pakete/grafik-laufzeit`).
+pub const GRAPHICS_RUNTIME: &str = "/pkg/grafik-laufzeit";
+/// What the office suite needs on top: Mesa's Vulkan drivers and libgcc_s (`pakete/buero-laufzeit`).
+pub const OFFICE_RUNTIME: &str = "/pkg/buero-laufzeit";
 /// Where the package keeps ibisOffice, its loader and its libraries below `/app` (the store's packer ships a crate's `assets`).
 pub const BUNDLE: &str = "assets";
 
@@ -108,7 +112,7 @@ pub struct Start {
     pub env: Vec<(&'static str, OsString)>,
 }
 
-/// The start for `uris` (the launcher's arguments): ibisOffice with the files as paths.
+/// The start for `uris` (the launcher's arguments): the graphics package's loader runs ibisOffice with the files as paths.
 pub fn plan(place: &Place, uris: &[String]) -> Result<Start, Refusal> {
     if uris.len() > MAX_FILES {
         return Err(Refusal::TooMany);
@@ -118,14 +122,21 @@ pub fn plan(place: &Place, uris: &[String]) -> Result<Start, Refusal> {
         files.push(path_of(uri, &place.areas).ok_or(Refusal::Address)?);
     }
     let bundle = place.app.join(BUNDLE);
-    let program = bundle.join("libexec/ibisOffice");
-    let args: Vec<OsString> = files.into_iter().map(OsString::from).collect();
+    // The program is linked for the C library of the system's graphics package and is started by that package's
+    // loader; its libraries are those two packages' (`tools/ultar-paketbau/pakete/{grafik,buero}-laufzeit`).
+    let mut args: Vec<OsString> = vec!["--library-path".into(), format!("{OFFICE_RUNTIME}/lib:{GRAPHICS_RUNTIME}/lib").into(), bundle.join("libexec/ibisOffice").into()];
+    args.extend(files.into_iter().map(OsString::from));
+    let program = PathBuf::from(format!("{GRAPHICS_RUNTIME}/lib/ld-linux-x86-64.so.2"));
     let data = |sub: &str| OsString::from(place.data.join(sub));
     let env = vec![
         ("HOME", place.data.clone().into()),
         ("XDG_CONFIG_HOME", data("config")),
         ("XDG_DATA_HOME", data("share")),
         ("XDG_CACHE_HOME", data("cache")),
+        // The Vulkan drivers of the system's own packages and no others: Intel graphics, else the software driver.
+        ("VK_DRIVER_FILES", format!("{OFFICE_RUNTIME}/share/vulkan/icd.d/intel_icd.x86_64.json:{OFFICE_RUNTIME}/share/vulkan/icd.d/lvp_icd.x86_64.json").into()),
+        // The package's own file window ("Open", "Save as").
+        ("ULTAR_OFFICE_PICK", place.app.join("ultar-office-pick").into()),
         // The program shows the Arabic words when the session's language is Arabic.
         ("LANG", locale_of(&place.language).into()),
     ];

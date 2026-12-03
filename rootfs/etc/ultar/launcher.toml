@@ -11,7 +11,9 @@ uid_first = 20000
 uid_last = 49999
 
 # What every cell sees of the system, read-only (missing ones are left out).
-system_view = ["/usr", "/bin", "/lib", "/lib64", "/etc/ultar/locale", "/usr/share/fonts"]
+# /pkg: the packages built from upstream sources (tools/ultar-paketbau), e.g. the C library and the Vulkan
+# drivers Ultar Office is started with (grafik-laufzeit, buero-laufzeit). Read-only like the rest.
+system_view = ["/usr", "/bin", "/lib", "/lib64", "/etc/ultar/locale", "/usr/share/fonts", "/pkg"]
 # Socket directories every cell sees read-only: the compositor. The apps' bus
 # socket is NOT here: see [paths] app_bus.
 shares = ["/run/ultar/ui"]

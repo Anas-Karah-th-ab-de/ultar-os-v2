@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds every app of tools/release/apps.list as an UNSIGNED package pair for the store:
+# Builds every app of tools/release/apps.list as an UNSIGNED package pair for the store
+# (an app whose crate directory has an executable prepare-payload.sh adds to its payload there):
 #   <out>/<id>-<version>.manifest.toml   the app's ultar-app.toml + arch + exec (signed bytes later)
 #   <out>/<id>-<version>.payload.tar.gz  <binary> (+ assets): the app's own directory, which the launcher
 #                                        unpacks below its programs root and the app sees at /app
@@ -22,9 +23,11 @@ W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 
 # 1) one static build of every app binary
 PKGS=(); FEATS=()
-while read -r crate bin feats role; do
+while read -r crate bin feats role more; do
   case "$crate" in ''|'#'*) continue ;; esac
   PKGS+=(-p "$crate")
+  # fifth column: more crates of the same package (their programs are put into the payload by prepare-payload.sh)
+  for extra in ${more//,/ }; do PKGS+=(-p "$extra"); done
   [ "$feats" != - ] && FEATS+=("$crate/$feats")
 done < tools/release/apps.list
 FEATURE_ARG=()
@@ -36,7 +39,7 @@ BIN="${CARGO_TARGET_DIR:-target}/$TARGET/release"
 # 2) per app: manifest + payload + catalogue entry
 cat tools/release/catalog/header.toml | sed "s/@DATE@/$(date -u +%F)/" >"$OUT/ultar-catalog.in.toml"
 : >"$OUT/apps.tsv"
-while read -r crate bin feats role; do
+while read -r crate bin feats role more; do
   case "$crate" in ''|'#'*) continue ;; esac
   dir=$(cargo metadata --format-version 1 --no-deps --locked | python3 -c '
 import json,sys,os
@@ -70,6 +73,15 @@ PY
   P="$W/payload-$id"; mkdir -p "$P"
   install -m 0755 "$BIN/$bin" "$P/$bin"
   [ -d "$dir/assets" ] && cp -r "$dir/assets" "$P/assets"
+  # A package that ships more than its one program and its assets (Ultar Office: the office suite itself, built
+  # elsewhere, and the package's helper programs) fills the payload itself; a failure stops the build.
+  if [ -x "$dir/prepare-payload.sh" ]; then
+    rc=0; "$dir/prepare-payload.sh" "$P" "$BIN" >"$W/payload-$id.log" 2>&1 || rc=$?
+    if [ "$rc" = 77 ]; then   # the package's other part is not on this machine: the store is built without it
+      rm -f "$OUT/$stem.manifest.toml"; echo "BUILD-APPS: $stem NOT PACKED ($(tail -1 "$W/payload-$id.log"))"; continue
+    fi
+    [ "$rc" = 0 ] || { tail -20 "$W/payload-$id.log"; fail "$id: prepare-payload.sh"; }
+  fi
   tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$P" -cf - . | gzip -9n >"$OUT/$stem.payload.tar.gz"
   entry="tools/release/catalog/$id.toml"
   [ -f "$entry" ] || fail "no catalogue entry $entry"
