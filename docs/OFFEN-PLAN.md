@@ -74,10 +74,10 @@ Genauer Stand je Treiber und die Liste für die **Freigabe des Beelink** (B1–B
 ### 7. Vor der Freigabe (Sicherheit)
 | # | Was | Wo | Quelle |
 |---|---|---|---|
-| 7.1 | Fernsteuerung einschränken, `ferntest`-Merkmal entfernen; Entwickler-Schalter `kern-schreiben`/`wlan-start` nur über die Entwickler-Einstellung | Cloud | C |
+| 7.1 | ~~Fernsteuerung, `ferntest`, Entwickler-Schalter~~ – *gebaut 03.12.*: die Fernprüfung gibt es nur noch im Laborbau (`--features ferntest`), der ausgelieferte Kern sieht die Datei nicht an; `kern-schreiben`, `wlan-start`, `wlan-40mhz` wirken nur mit eingeschaltetem Entwicklerzugang (`fs::developer`); die Fernsteuerung über den Entwicklerzugang hängt schon an `sharing.remote_control` (aus). **Offen:** am Gerät belegen; Labor-Skripte (`s3-native.sh`) brauchen den Laborbau | Gerät | C |
 | 7.2 | Dienste als root aufteilen: `net`, `seat`, `drivers`, `netzregeln`, `ril` | Cloud + QEMU | C |
 | 7.3 | Start: Signatur `verity.sig` in `stage0` prüfen; Zähler gegen ältere Fassung | Cloud · Gerät | C |
-| 7.4 | Rolle `ui.call-screen` vergibt niemand (Anruf-Bildschirm) | Cloud | C |
+| 7.4 | Rolle `ui.call-screen` vergibt niemand (Anruf-Bildschirm). **Entscheidung des Inhabers nötig:** die Telefon-App will den Anruf-Bildschirm selbst zeigen, der Compositor nimmt dieses Recht aber bewusst nur aus der festen Rechte-Datei der Systemdienste (Prüfung S-7), nie vom Starter. Entweder zeigt ein Systemdienst den Anruf-Bildschirm, oder S-7 wird für System-Apps gelockert | Inhaber · Cloud | C |
 
 ### 8. Netz und Ton
 | # | Was | Wo | Quelle |
