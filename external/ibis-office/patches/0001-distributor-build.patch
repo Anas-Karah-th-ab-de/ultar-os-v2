@@ -526,6 +526,19 @@ index 03f8f48..64b3573 100644
              }
              rows.push(FlowRow { id: row_id, height, header, cant_split, cells, ..FlowRow::default() });
          }
+diff --git a/crates/ibis-office-app/src/lib.rs b/crates/ibis-office-app/src/lib.rs
+index 5b1cce6..c2e4af7 100644
+--- a/crates/ibis-office-app/src/lib.rs
++++ b/crates/ibis-office-app/src/lib.rs
+@@ -167,6 +167,8 @@ pub fn init(cx: &mut App) {
+     // The window knows the system's fonts; the words (ibis-office-base) ask it for their English names.
+     ibis_office_base::i18n::set_english_font_name(shell::font_list::english_name);
+     gpui_kit::init(cx);
++    // Arabic words: the windows run from right to left (a build that asks for it, `dist::MIRROR`).
++    gpui_kit::set_layout_mirrored(ibis_office_base::dist::MIRROR && ibis_office_base::i18n::arabic_system());
+     shell::dialog::init(cx);
+     // Questions drawn as ibisOffice's dialogs where the system has none (Linux).
+     linux_desktop::install_prompts(cx);
 diff --git a/crates/ibis-office-base/i18n/ar/docx.tsv b/crates/ibis-office-base/i18n/ar/docx.tsv
 new file mode 100644
 index 0000000..2e3ea81
@@ -577,10 +590,10 @@ index 0000000..3061181
 +# Ultar Office UI text (Arabic): xlsx. key<TAB>text, the keys of i18n/en/xlsx.tsv.
 diff --git a/crates/ibis-office-base/src/dist.rs b/crates/ibis-office-base/src/dist.rs
 new file mode 100644
-index 0000000..62871d8
+index 0000000..9565d8f
 --- /dev/null
 +++ b/crates/ibis-office-base/src/dist.rs
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,46 @@
 +// SPDX-License-Identifier: AGPL-3.0-only
 +// Copyright (c) ibis inc.
 +// Additional terms under AGPL-3.0 section 7(b): see NOTICE.
@@ -618,6 +631,10 @@ index 0000000..62871d8
 +        }
 +    }
 +}
++
++/// Whether the windows are laid out from right to left while the words are Arabic (`IBIS_DIST_MIRROR` at build
++/// time): menus, toolbars, panels and dialogs run from the right; a document's own view keeps its direction.
++pub const MIRROR: bool = option_env!("IBIS_DIST_MIRROR").is_some();
 +
 +/// Whether the menus show a symbol before each name of the menu bar and no access letter in parentheses after
 +/// the words (`ملف` instead of `ملف(F)`; `IBIS_DIST_MENU_SYMBOLS` at build time). The keys themselves stay: Alt
@@ -691,6 +708,61 @@ index 99eaf9b..d60f9a1 100644
  pub mod cmyk;
  pub mod i18n;
  pub mod settings;
+diff --git a/crates/ibis-office-docx/src/doc_ui.rs b/crates/ibis-office-docx/src/doc_ui.rs
+index cf242b5..b2cce28 100644
+--- a/crates/ibis-office-docx/src/doc_ui.rs
++++ b/crates/ibis-office-docx/src/doc_ui.rs
+@@ -414,6 +414,8 @@ impl SlideEditor {
+ 
+         div()
+             .id("workspace")
++            // the document has its own direction: its view is not mirrored with the windows
++            .keep_direction()
+             .when(!self.doc_state().is_some_and(|s| s.box_edit.is_some()), |d| d.key_context(ed::TEXT_CONTEXT))
+             .track_focus(&self.focus_handle)
+             .capture_key_down(cx.listener(Self::on_text_key))
+@@ -1266,6 +1268,7 @@ impl SlideEditor {
+ 
+         div()
+             .id("ruler")
++            .keep_direction()
+             .flex_shrink_0()
+             .w_full()
+             .h(px(RULER_HEIGHT))
+diff --git a/crates/ibis-office-docx/src/lib.rs b/crates/ibis-office-docx/src/lib.rs
+index bb6425c..c2caf5a 100644
+--- a/crates/ibis-office-docx/src/lib.rs
++++ b/crates/ibis-office-docx/src/lib.rs
+@@ -1200,6 +1200,7 @@ impl FormatEditor for Document {
+                     .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.cycle_ruler_unit(cx)));
+                 let h_ruler = editor.render_ruler(theme.border, theme.font_family.clone());
+                 let ruler_row = div()
++                    .keep_direction()
+                     .flex()
+                     .flex_row()
+                     .flex_shrink_0()
+@@ -1211,7 +1212,7 @@ impl FormatEditor for Document {
+                 pages = pages.child(editor.render_ruler(theme.border, theme.font_family.clone()));
+             }
+         }
+-        let mut content_row = div().flex().flex_1().min_w_0().min_h_0().relative();
++        let mut content_row = div().keep_direction().flex().flex_1().min_w_0().min_h_0().relative();
+         if show_v_ruler {
+             content_row = content_row.flex_row().child(editor.render_vertical_ruler(theme.border, theme.font_family.clone()));
+         } else {
+diff --git a/crates/ibis-office-pptx/src/slide_view.rs b/crates/ibis-office-pptx/src/slide_view.rs
+index e38b567..935a428 100644
+--- a/crates/ibis-office-pptx/src/slide_view.rs
++++ b/crates/ibis-office-pptx/src/slide_view.rs
+@@ -169,6 +169,8 @@ impl SlideEditor {
+ 
+         div()
+             .id("workspace")
++            // the document has its own direction: its view is not mirrored with the windows
++            .keep_direction()
+             .key_context(CONTEXT)
+             .track_focus(&self.focus_handle)
+             .on_scroll_wheel(cx.listener(Self::on_workspace_scroll))
 diff --git a/crates/ibis-office-render/src/web_image.rs b/crates/ibis-office-render/src/web_image.rs
 index aec4205..73e4344 100644
 --- a/crates/ibis-office-render/src/web_image.rs
@@ -3825,6 +3897,32 @@ index 23de91c..c2828c7 100644
      // No network in the tests.
      #[cfg(any(test, feature = "scenarios"))]
      {
+diff --git a/crates/ibis-office-shell/src/workspace.rs b/crates/ibis-office-shell/src/workspace.rs
+index 7978856..ccb3d5f 100644
+--- a/crates/ibis-office-shell/src/workspace.rs
++++ b/crates/ibis-office-shell/src/workspace.rs
+@@ -43,6 +43,8 @@ impl SlideEditor {
+         // the layout); the inner one scrolls a slide larger than it.
+         div()
+             .id("workspace")
++            // the document has its own direction: its view is not mirrored with the windows
++            .keep_direction()
+             .when(self.editing.is_none(), |d| {
+                 d.key_context(with_format!(self, workspace_key_context()))
+             })
+diff --git a/crates/ibis-office-xlsx/src/lib.rs b/crates/ibis-office-xlsx/src/lib.rs
+index d924ef1..f7ae70a 100644
+--- a/crates/ibis-office-xlsx/src/lib.rs
++++ b/crates/ibis-office-xlsx/src/lib.rs
+@@ -1775,7 +1775,7 @@ impl FormatEditor for Workbook {
+         // The data grid embedded in a chart's pane (its data lives on one sheet) shows no sheet tabs; a workbook
+         // with several sheets (one that was read, whose series point into more than one) shows them, to reach and add sheets.
+         let tabs = editor.shows_sheet_tabs();
+-        let body = body.child(div().flex().flex_row().flex_1().min_h_0().child(editor.render_workspace(window, cx)));
++        let body = body.child(div().keep_direction().flex().flex_row().flex_1().min_h_0().child(editor.render_workspace(window, cx)));
+         if tabs {
+             body.child(editor.render_sheet_tabs(cx)).into_any_element()
+         } else {
 diff --git a/crates/ibis-ooxml/src/zip.rs b/crates/ibis-ooxml/src/zip.rs
 index 4f07e55..40ac90b 100644
 --- a/crates/ibis-ooxml/src/zip.rs
