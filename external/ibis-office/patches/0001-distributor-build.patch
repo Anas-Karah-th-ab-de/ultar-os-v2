@@ -1,27 +1,3 @@
-From ceccc4c39c8b306d8bc1a0cf6f01b6a5eb82f4a7 Mon Sep 17 00:00:00 2001
-From: Claude <noreply@anthropic.com>
-Date: Thu, 3 Dec 2026 07:54:41 +0000
-Subject: [PATCH] Distributor build: own product name, offline switch,
- expansion limit, url 2.5.9
-
-IBIS_DIST_NAME sets the product name of a derivative (docs/TRADEMARK.md);
-'Powered by ibisOffice' in the About screen stays. IBIS_DIST_OFFLINE keeps
-the app off the network: no update check, no font download, no pictures
-fetched for IMAGE(address). An archive may expand to 2 GiB at most.
-url 2.5.9 fixes RUSTSEC-2026-0592.
----
- Cargo.lock                                 |  8 ++---
- crates/ibis-office-base/src/dist.rs        | 37 ++++++++++++++++++++++
- crates/ibis-office-base/src/i18n.rs        | 10 +++++-
- crates/ibis-office-base/src/lib.rs         |  1 +
- crates/ibis-office-render/src/web_image.rs |  4 +++
- crates/ibis-office-shell/src/app.rs        |  2 +-
- crates/ibis-office-shell/src/font_setup.rs |  6 ++++
- crates/ibis-office-shell/src/update.rs     | 11 ++++++-
- crates/ibis-ooxml/src/zip.rs               |  8 +++++
- 9 files changed, 80 insertions(+), 7 deletions(-)
- create mode 100644 crates/ibis-office-base/src/dist.rs
-
 diff --git a/Cargo.lock b/Cargo.lock
 index e306c92..5963869 100644
 --- a/Cargo.lock
@@ -50,6 +26,55 @@ index e306c92..5963869 100644
  dependencies = [
   "form_urlencoded",
   "idna",
+diff --git a/crates/ibis-office-base/i18n/ar/docx.tsv b/crates/ibis-office-base/i18n/ar/docx.tsv
+new file mode 100644
+index 0000000..2e3ea81
+--- /dev/null
++++ b/crates/ibis-office-base/i18n/ar/docx.tsv
+@@ -0,0 +1 @@
++# Ultar Office UI text (Arabic): docx. key<TAB>text, the keys of i18n/en/docx.tsv.
+diff --git a/crates/ibis-office-base/i18n/ar/fix.tsv b/crates/ibis-office-base/i18n/ar/fix.tsv
+new file mode 100644
+index 0000000..d9904d6
+--- /dev/null
++++ b/crates/ibis-office-base/i18n/ar/fix.tsv
+@@ -0,0 +1 @@
++# Ultar Office UI text (Arabic): fix. key<TAB>text, the keys of i18n/en/fix.tsv.
+diff --git a/crates/ibis-office-base/i18n/ar/medical.tsv b/crates/ibis-office-base/i18n/ar/medical.tsv
+new file mode 100644
+index 0000000..ea14aec
+--- /dev/null
++++ b/crates/ibis-office-base/i18n/ar/medical.tsv
+@@ -0,0 +1 @@
++# Ultar Office UI text (Arabic): medical. key<TAB>text, the keys of i18n/en/medical.tsv.
+diff --git a/crates/ibis-office-base/i18n/ar/menu_planned.tsv b/crates/ibis-office-base/i18n/ar/menu_planned.tsv
+new file mode 100644
+index 0000000..d41696d
+--- /dev/null
++++ b/crates/ibis-office-base/i18n/ar/menu_planned.tsv
+@@ -0,0 +1 @@
++# Ultar Office UI text (Arabic): menu_planned. key<TAB>text, the keys of i18n/en/menu_planned.tsv.
+diff --git a/crates/ibis-office-base/i18n/ar/pptx.tsv b/crates/ibis-office-base/i18n/ar/pptx.tsv
+new file mode 100644
+index 0000000..25fefa2
+--- /dev/null
++++ b/crates/ibis-office-base/i18n/ar/pptx.tsv
+@@ -0,0 +1 @@
++# Ultar Office UI text (Arabic): pptx. key<TAB>text, the keys of i18n/en/pptx.tsv.
+diff --git a/crates/ibis-office-base/i18n/ar/shell.tsv b/crates/ibis-office-base/i18n/ar/shell.tsv
+new file mode 100644
+index 0000000..b4f2596
+--- /dev/null
++++ b/crates/ibis-office-base/i18n/ar/shell.tsv
+@@ -0,0 +1 @@
++# Ultar Office UI text (Arabic): shell. key<TAB>text, the keys of i18n/en/shell.tsv.
+diff --git a/crates/ibis-office-base/i18n/ar/xlsx.tsv b/crates/ibis-office-base/i18n/ar/xlsx.tsv
+new file mode 100644
+index 0000000..3061181
+--- /dev/null
++++ b/crates/ibis-office-base/i18n/ar/xlsx.tsv
+@@ -0,0 +1 @@
++# Ultar Office UI text (Arabic): xlsx. key<TAB>text, the keys of i18n/en/xlsx.tsv.
 diff --git a/crates/ibis-office-base/src/dist.rs b/crates/ibis-office-base/src/dist.rs
 new file mode 100644
 index 0000000..21bd0dc
@@ -94,10 +119,31 @@ index 0000000..21bd0dc
 +    }
 +}
 diff --git a/crates/ibis-office-base/src/i18n.rs b/crates/ibis-office-base/src/i18n.rs
-index 27516fc..f0ad81b 100644
+index 27516fc..b2f21e4 100644
 --- a/crates/ibis-office-base/src/i18n.rs
 +++ b/crates/ibis-office-base/src/i18n.rs
-@@ -81,7 +81,15 @@ fn rows(text: &'static str) -> impl Iterator<Item = (&'static str, &'static str)
+@@ -76,17 +76,49 @@ const EN: [&str; 7] = [
+     include_str!("../i18n/en/medical.tsv"),
+ ];
+ 
++/// The Arabic words (`i18n/ar/<owner>.tsv`, the same keys as the English tables; added by the distributor build, see `dist.rs`).
++const AR: [&str; 7] = [
++    include_str!("../i18n/ar/shell.tsv"),
++    include_str!("../i18n/ar/docx.tsv"),
++    include_str!("../i18n/ar/xlsx.tsv"),
++    include_str!("../i18n/ar/pptx.tsv"),
++    include_str!("../i18n/ar/fix.tsv"),
++    include_str!("../i18n/ar/menu_planned.tsv"),
++    include_str!("../i18n/ar/medical.tsv"),
++];
++
++/// Whether the user's first preferred language is Arabic (the language shown is then English with the Arabic words over it).
++pub fn arabic_system() -> bool {
++    preferred_languages().first().is_some_and(|tag| tag.to_ascii_lowercase().starts_with("ar"))
++}
++
+ fn rows(text: &'static str) -> impl Iterator<Item = (&'static str, &'static str)> {
+     text.lines().filter(|line| !line.is_empty() && !line.starts_with('#')).filter_map(|line| line.split_once('\t'))
  }
  
  fn table(files: &[&'static str]) -> HashMap<&'static str, &'static str> {
@@ -114,6 +160,20 @@ index 27516fc..f0ad81b 100644
  }
  
  fn tables() -> &'static (HashMap<&'static str, &'static str>, HashMap<&'static str, &'static str>) {
+     static TABLES: OnceLock<(HashMap<&'static str, &'static str>, HashMap<&'static str, &'static str>)> = OnceLock::new();
+-    TABLES.get_or_init(|| (table(&JA), table(&EN)))
++    TABLES.get_or_init(|| {
++        let mut en = table(&EN);
++        // A system whose language is Arabic: the Arabic words lie over the English ones (a key without Arabic words keeps the
++        // English). Decided once, when the tables are first read.
++        if arabic_system() {
++            en.extend(table(&AR));
++        }
++        (table(&JA), en)
++    })
+ }
+ 
+ /// 0: not set yet (the setting is read at the first use), 1 Japanese, 2 English.
 diff --git a/crates/ibis-office-base/src/lib.rs b/crates/ibis-office-base/src/lib.rs
 index 99eaf9b..d60f9a1 100644
 --- a/crates/ibis-office-base/src/lib.rs
@@ -247,6 +307,3 @@ index 4f07e55..40ac90b 100644
              let name_len = f16(28)? as usize;
              let extra_len = f16(30)? as usize;
              let comment_len = f16(32)? as usize;
--- 
-2.43.0
-

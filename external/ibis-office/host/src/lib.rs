@@ -1,0 +1,155 @@
+//! Starter of Ultar Office: the program a signed store package names as `exec = "/app/ultar-office-suite"`.
+//!
+//! The office suite itself is ibisOffice (AGPL-3.0, ibis inc.; `external/ibis-office/README.md`), a Linux
+//! program linked against the bundle's own C library. This starter runs in the app's cell and only prepares
+//! the start: it turns the `files://<area>/<path>` addresses of the launcher into paths below the cell's
+//! areas, points the program at the bundle (`/app`) and at its data area, and hands over to the Wayland
+//! bridge, which shows the program's windows through the compositor. It opens no socket and reads no file.
+#![forbid(unsafe_code)]
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+/// Longest address taken.
+pub const MAX_URI: usize = 4096;
+/// Most files opened by one start.
+pub const MAX_FILES: usize = 16;
+/// The bridge of the system (`platform/ultar-wayland`), part of every desktop image.
+pub const BRIDGE: &str = "/usr/lib/ultar/foreign/ultar-wayland";
+
+/// Why the start was refused; the number is the exit code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// An argument is not a `files://` address below the areas (exit 64).
+    Address,
+    /// More than [`MAX_FILES`] files (exit 64).
+    TooMany,
+    /// The bundle has no loader or no program (exit 66).
+    Bundle,
+}
+
+impl Refusal {
+    pub const fn exit_code(self) -> u8 {
+        match self {
+            Self::Address | Self::TooMany => 64,
+            Self::Bundle => 66,
+        }
+    }
+
+    /// The i18n key of the message (texts: the desktop shell's catalogue, `desk.office-suite.*`).
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Address => "desk.office-suite.error.address",
+            Self::TooMany => "desk.office-suite.error.too-many",
+            Self::Bundle => "desk.office-suite.error.bundle",
+        }
+    }
+}
+
+/// The path of the file a `files://` address names below `areas`; `None` for anything else
+/// (no `.`/`..`, no empty area, no control characters). The same rule as the system's own apps.
+pub fn path_of(uri: &str, areas: &Path) -> Option<PathBuf> {
+    if uri.len() > MAX_URI || uri.chars().any(char::is_control) {
+        return None;
+    }
+    let rest = uri.strip_prefix("files://")?;
+    let mut path = areas.to_path_buf();
+    let mut parts = 0;
+    for raw in rest.split('/').filter(|p| !p.is_empty()) {
+        let part = decode(raw)?;
+        if part == "." || part == ".." || part.contains('/') || part.contains('\0') {
+            return None;
+        }
+        path.push(part);
+        parts += 1;
+    }
+    (parts >= 2).then_some(path)
+}
+
+/// `%XX` decoded; `None` when the result is not UTF-8 or an escape is cut short.
+fn decode(raw: &str) -> Option<String> {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = raw.get(i + 1..i + 3)?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// What the cell gives the starter.
+#[derive(Debug, Clone)]
+pub struct Place {
+    /// The package's programs, read-only (`/app`).
+    pub app: PathBuf,
+    /// The app's own data, writable (`/data`).
+    pub data: PathBuf,
+    /// The granted areas (`ULTAR_AREAS`).
+    pub areas: PathBuf,
+    /// The app id (`ULTAR_APP_ID`).
+    pub app_id: String,
+    /// The language of the session (`ULTAR_LANG`: `ar`, `en`, `de`).
+    pub language: String,
+}
+
+/// The program to start, its arguments and the variables it gets on top of the cell's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Start {
+    pub program: PathBuf,
+    pub args: Vec<OsString>,
+    pub env: Vec<(&'static str, OsString)>,
+}
+
+/// The start for `uris` (the launcher's arguments): bridge → the bundle's loader → ibisOffice with the files.
+pub fn plan(place: &Place, uris: &[String]) -> Result<Start, Refusal> {
+    if uris.len() > MAX_FILES {
+        return Err(Refusal::TooMany);
+    }
+    let mut files = Vec::with_capacity(uris.len());
+    for uri in uris {
+        files.push(path_of(uri, &place.areas).ok_or(Refusal::Address)?);
+    }
+    let lib = place.app.join("lib");
+    let loader = lib.join("ld-linux-x86-64.so.2");
+    let program = place.app.join("libexec/ibisOffice");
+    let mut args: Vec<OsString> = vec!["--app-id".into(), place.app_id.clone().into(), "--".into(), loader.into(), "--library-path".into(), lib.into(), program.into()];
+    args.extend(files.into_iter().map(OsString::from));
+    let data = |sub: &str| OsString::from(place.data.join(sub));
+    let env = vec![
+        ("HOME", place.data.clone().into()),
+        ("XDG_CONFIG_HOME", data("config")),
+        ("XDG_DATA_HOME", data("share")),
+        ("XDG_CACHE_HOME", data("cache")),
+        // The bridge's socket: the only one in this directory (private /tmp of the cell).
+        ("XDG_RUNTIME_DIR", "/tmp/run".into()),
+        // Drawing in software with the bundle's own driver; nothing of the system's graphics stack is loaded.
+        ("VK_DRIVER_FILES", place.app.join("share/vulkan/icd.d/lvp_icd.x86_64.json").into()),
+        ("VK_ICD_FILENAMES", place.app.join("share/vulkan/icd.d/lvp_icd.x86_64.json").into()),
+        ("LIBGL_DRIVERS_PATH", place.app.join("lib/dri").into()),
+        ("LIBGL_ALWAYS_SOFTWARE", "1".into()),
+        ("XKB_CONFIG_ROOT", place.app.join("share/xkb").into()),
+        ("LANG", locale_of(&place.language).into()),
+    ];
+    Ok(Start { program: PathBuf::from(BRIDGE), args, env })
+}
+
+/// The C locale name of a session language (the bundle ships UTF-8 only).
+pub fn locale_of(language: &str) -> &'static str {
+    match language {
+        "ar" => "ar_SY.UTF-8",
+        "de" => "de_DE.UTF-8",
+        _ => "en_US.UTF-8",
+    }
+}
+
+/// Whether the bundle is complete enough to start (loader and program are plain files).
+pub fn bundle_ok(app: &Path) -> bool {
+    app.join("lib/ld-linux-x86-64.so.2").is_file() && app.join("libexec/ibisOffice").is_file()
+}

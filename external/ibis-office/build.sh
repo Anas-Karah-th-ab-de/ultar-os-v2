@@ -19,6 +19,8 @@ git -C "$src" submodule update --init --depth 1
 for patch in "$here"/patches/*.patch; do
   git -C "$src" apply --index "$patch"
 done
+# The Arabic words (external/ibis-office/i18n: translate.py join writes them; a missing key is shown in English).
+cp "$here"/i18n/ar/*.tsv "$src/crates/ibis-office-base/i18n/ar/"
 cd "$src"
 # The name of the derivative and the offline build (crates/ibis-office-base/src/dist.rs, from our patch).
 export IBIS_DIST_NAME="${IBIS_DIST_NAME:-Ultar Office}"

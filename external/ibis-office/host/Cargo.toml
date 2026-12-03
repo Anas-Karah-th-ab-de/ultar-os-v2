@@ -1,0 +1,15 @@
+[package]
+name = "ultar-office-suite"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Starter of Ultar Office (ibisOffice in an app cell): files:// addresses to paths, the bundle's own loader and libraries, the Wayland bridge (area 7, external)"
+
+[lib]
+name = "ultar_office_suite"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-office-suite"
+path = "src/main.rs"
