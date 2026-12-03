@@ -497,6 +497,7 @@ app.settings.helper.area.screen = الشاشة
 app.settings.helper.area.settings = الإعدادات
 app.settings.helper.area.notifications = الإشعارات
 app.settings.helper.area.storage = التخزين
+app.settings.helper.area.documents = المستندات
 app.settings.helper.area.devices = الأجهزة الأخرى
 app.settings.helper.area.power = الطاقة
 

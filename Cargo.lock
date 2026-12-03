@@ -9247,6 +9247,10 @@ dependencies = [
 [[package]]
 name = "ultar-office-suite"
 version = "0.9.0"
+dependencies = [
+ "serde_json",
+ "ultar-bus",
+]
 
 [[package]]
 name = "ultar-pdf"

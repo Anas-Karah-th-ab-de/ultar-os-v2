@@ -123,6 +123,7 @@ pub const WIRED: &[(&str, &str)] = &[
     ("assistant.reach.screen", "agentd"),
     ("assistant.reach.notifications", "agentd"),
     ("assistant.reach.storage", "agentd"),
+    ("assistant.reach.documents", "agentd"),
     ("assistant.reach.devices", "agentd"),
     ("assistant.reach.power", "agentd"),
     ("assistant.history_days", "agentd"),

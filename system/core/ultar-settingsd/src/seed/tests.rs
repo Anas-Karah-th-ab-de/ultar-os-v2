@@ -41,12 +41,12 @@ fn seed_builds_and_covers_every_area() {
             (Panel::Updates, 8),
             (Panel::Backup, 8),
             (Panel::Mesh, 10),
-            (Panel::Assistant, 20),
+            (Panel::Assistant, 21),
             (Panel::Cells, 6),
             (Panel::Emergency, 8),
         ]
     );
-    assert_eq!(registry.defs().len(), 286);
+    assert_eq!(registry.defs().len(), 287);
 }
 
 #[test]

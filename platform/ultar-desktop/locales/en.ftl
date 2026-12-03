@@ -440,6 +440,7 @@ desk.helper.area.screen = Screen
 desk.helper.area.settings = Settings
 desk.helper.area.notifications = Notifications
 desk.helper.area.storage = Storage
+desk.helper.area.documents = Documents
 desk.helper.area.devices = Other devices
 desk.helper.area.power = Power
 desk.helper.mode = How the question is meant

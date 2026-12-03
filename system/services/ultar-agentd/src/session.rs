@@ -80,7 +80,9 @@ fn smallest(request: &str, toolbox: &dyn Toolbox, limits: &Limits) -> (Text, Vec
     let (outcome, told) = run(&call, toolbox, limits, &mut steps);
     // A tool that only looks has something to tell.
     let reads = tools::find(&call.tool).is_some_and(|t| t.risk == tools::Risk::Reads);
-    let text = if reads && outcome == StepOutcome::Done {
+    let text = if let Some(key) = tools::fixed_answer(&told) {
+        says(key)
+    } else if reads && outcome == StepOutcome::Done {
         says("agent.says").with(TextArg::Verbatim(told))
     } else if limits.read_only && !reads {
         // The person can change that: say where.
@@ -105,7 +107,9 @@ fn checked(words: String, limits: &Limits) -> Text {
 /// What a finished tool call tells the person without further words of a model.
 fn result_text(call: &Call, outcome: StepOutcome, told: String) -> Text {
     let reads = tools::find(&call.tool).is_some_and(|t| t.risk == tools::Risk::Reads);
-    if reads && outcome == StepOutcome::Done {
+    if let Some(key) = tools::fixed_answer(&told) {
+        says(key)
+    } else if reads && outcome == StepOutcome::Done {
         says("agent.says").with(TextArg::Verbatim(told))
     } else {
         says(outcome_key(outcome))
@@ -141,6 +145,11 @@ fn with_model(
                     return Some((result_text(&call, outcome, told), steps));
                 }
                 let (outcome, told) = run(&call, toolbox, limits, &mut steps);
+                // some results are the whole answer, in the person's language (a part of
+                // the system that is not on this device): the model is not asked again
+                if let Some(key) = tools::fixed_answer(&told) {
+                    return Some((says(key), steps));
+                }
                 prompt.push_str(&format!(
                     "\n{} -> {:?}: {}\nNow tell the person the result with {{\"say\":\"text\"}}; \
                      use another tool only if the request needs more.",
@@ -244,6 +253,41 @@ mod tests {
         assert_eq!(a.steps.len(), 2);
         assert_eq!(a.text.key, "agent.says");
         assert_eq!(notes.0.borrow().len(), 2);
+    }
+
+    /// A part of the system that is not on this device: the person gets the catalogue's
+    /// text in their language at once, with and without a model.
+    #[test]
+    fn a_missing_office_suite_is_answered_with_a_translated_text() {
+        struct Away;
+        impl Toolbox for Away {
+            fn run(&self, _: &Call) -> tools::Outcome {
+                (StepOutcome::Failed, tools::OFFICE_AWAY.to_owned())
+            }
+        }
+        let model = script(&[
+            "{\"tool\":\"office_read\",\"args\":{\"tool\":\"docx_get_text\",\"place\":\"files://documents/a.docx\"}}",
+            "{\"say\":\"Something went wrong.\"}",
+        ]);
+        let a = answer("read my letter", Brain::Local, &model, &Away, &open());
+        assert_eq!(a.text.key, "agent.office.unavailable");
+        assert!(a.text.args.is_empty());
+        assert_eq!(a.steps.len(), 1);
+        assert_eq!(a.steps[0].outcome, StepOutcome::Failed);
+        assert_eq!(a.steps[0].area, Area::Documents);
+        assert_eq!(model.0.borrow().len(), 1, "the model is not asked again");
+        // every language has the text
+        for (lang, catalogue) in ultar_bus::messages::agent::LOCALES {
+            for key in [
+                "agent.office.unavailable = ",
+                "agent.action.office_change = ",
+            ] {
+                assert!(
+                    catalogue.lines().any(|l| l.starts_with(key)),
+                    "{lang} {key}"
+                );
+            }
+        }
     }
 
     #[test]

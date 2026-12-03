@@ -25,6 +25,7 @@ pub mod service;
 pub mod session;
 pub mod toolbox;
 mod toolbox_more;
+pub mod toolbox_office;
 pub mod toolbox_system;
 pub mod tools;
 

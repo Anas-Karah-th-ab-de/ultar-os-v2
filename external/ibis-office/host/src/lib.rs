@@ -6,7 +6,15 @@
 //! areas, points the program at its data area and starts it. The program shows its windows itself through the
 //! Ultar compositor (the client in `patches/forks/gpui-pre-linux`) and draws with the system's own graphics
 //! package (`/pkg/grafik-laufzeit`). The starter opens no socket and reads no file.
+//!
+//! The same package holds `ultar-office-agent`, the bus service `office` through which the local helper reads
+//! and changes documents ([`agent`], [`run`]).
 #![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+pub mod agent;
+pub mod run;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

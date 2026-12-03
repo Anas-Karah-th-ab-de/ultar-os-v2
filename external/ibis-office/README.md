@@ -50,3 +50,36 @@ xkbcommon, wayland, fontconfig, freetype, xcb and vulkan.
 - the helper's reach (`office.*` on the bus, area "documents" in `ultar-agentd`)
 - `tools/release/apps.list` and the payload hook of `build-apps.sh`; file associations on the desktop
 - our logo in the menu bar and the start window; the Arabic words (`i18n/`, 10 661 lines) and German
+
+## Helper
+
+The local helper (`ultar-agentd`) reads the person's documents through this app and changes them after the person
+confirmed in the system dialog (`docs/integration/ultar-agentd.md`, Nachtrag 03.12.2026). Nothing has to be set up:
+the app's package brings the door with it.
+
+- `host/src/agent_main.rs` → `ultar-office-agent`, the manifest's `[service]` program. It connects to the bus as
+  `app.office-suite`, offers the service `office` (`ultar_bus::messages::office`: `office.tools`, `office.read`,
+  `office.change`) and handles one call at a time. Only the helper may call it (bus policy).
+- One call is one run of `/app/assets/libexec/ibisOffice --mcp [--read-only] --allow-dir <area>…` (`ULTAR_OFFICE_PROGRAM`
+  names another program; one `--allow-dir` per real sub-folder of `$ULTAR_AREAS`). The arguments are a list, never a
+  shell line; `office.read` always runs with `--read-only`; `--http` is never used. The run ends after at most 60 s
+  (the program is killed), an answer line is read up to 1 MiB, a result is at most 256 KiB.
+- **Not the one-shot `--call`.** ibisOffice 0.8.10 keeps no document between runs, and its document tools take the
+  `document_id` that `app_open_document` gave in the same run (`docs/mcp.md` of the upstream says so). So the door talks
+  to the program's own server on standard input and output, one JSON line per message: open the document at `place`,
+  run the tool, and - for `office.change` - save over the same file (`app_save_document`, `overwrite: true`), then close
+  the input. `place`, and a tool's own `path` argument, are `files://<area>/<path>` addresses (`path_of`); any other
+  path is refused.
+- It does not stay: after 120 s without a call it gives its name back and ends (`restart = "never"`); the helper asks
+  the launcher to start it again (`launcher.start`, role `Service`). The launcher has no start on a bus call for app
+  services yet, so it also starts it once after each sign-in.
+- Texts: `host/locales/{ar,en,de}.ftl`, `app.office-suite.tool.<name>` - one line per tool of the selection that
+  `office.tools` returns.
+
+Tests: `cargo test -p ultar-office-suite` (`tests/agent.rs` with the stand-in `tests/helpers/fake_office.rs`),
+`cargo test -p ultar-agentd --test office` (real bus, real helper, real `ultar-office-agent`, stand-in program).
+
+**Not checked:** anything against the real ibisOffice (it is not built here): the conversation, the tool names and the
+shape of the answers are read from the source of 0.8.10, and whether `ibisOffice --mcp` starts in the cell without a
+display is unknown. Not checked on a device or under the real launcher either. The release packer
+(`tools/release/build-apps.sh`) ships one program per app and must also put `ultar-office-agent` into the package.

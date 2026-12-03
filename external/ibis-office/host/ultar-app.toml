@@ -27,8 +27,23 @@ multi_window = true
 files       = ["home:rw", "documents:rw", "downloads:rw", "desktop:rw", "removable:rw"]
 # No network: the build never reaches it either (IBIS_DIST_OFFLINE), the cell makes sure.
 network     = "none"
-background  = false
+# The bus: only the service program below uses it. It offers the service `office` to the local
+# helper as `app.office-suite`; who may call it is the bus policy's matter
+# (rootfs/etc/ultar/bus-policy.toml: the helper only).
+bus         = ["office"]
+# Needed for the [service] program; it does not stay (see below).
+background  = true
 
 [limits]
 memory_mb   = 2048
 cpu         = "foreground"
+
+# The helper's door (src/agent_main.rs): reads and - after the person confirmed in the system
+# dialog - changes documents through the office program itself. Not a permanent process: it
+# leaves by itself after two minutes without a call and is never restarted by the launcher;
+# the helper asks the launcher to start it (`launcher.start`, role Service) when a call finds
+# nobody. The launcher has no "start on a bus call" for app services, so it still starts this
+# program once after a sign-in (README.md, "Helper").
+[service]
+exec        = "/app/ultar-office-agent"
+restart     = "never"

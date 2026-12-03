@@ -440,6 +440,7 @@ desk.helper.area.screen = الشاشة
 desk.helper.area.settings = الإعدادات
 desk.helper.area.notifications = الإشعارات
 desk.helper.area.storage = التخزين
+desk.helper.area.documents = المستندات
 desk.helper.area.devices = الأجهزة الأخرى
 desk.helper.area.power = الطاقة
 desk.helper.mode = كيف يُفهم السؤال

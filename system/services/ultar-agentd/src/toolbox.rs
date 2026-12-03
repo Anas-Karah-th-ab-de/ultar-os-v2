@@ -15,7 +15,7 @@ use ultar_bus::messages::mesh_remote::Act;
 use ultar_bus::messages::net::{NetOutcome, SetWifi};
 use ultar_bus::messages::power::{ActionOutcome, PowerOff, Restart};
 use ultar_bus::messages::sysdialog::{self, AuthResult, Authenticate};
-use ultar_bus::{Client, Text};
+use ultar_bus::{Client, Text, TextArg};
 
 pub(crate) const CALL_TIME: Duration = Duration::from_secs(5);
 /// How long another device's helper may take.
@@ -188,12 +188,22 @@ impl BusTools<'_> {
     /// The person confirms a dangerous action in the system dialog (an administrator's
     /// password); without that nothing happens.
     pub(crate) fn confirmed(&self, tool: &str) -> bool {
+        self.confirmed_for(tool, &[])
+    }
+
+    /// Like [`Self::confirmed`], and the dialog names what the action is used on
+    /// (`on`: data, the arguments of the action's text).
+    pub(crate) fn confirmed_for(&self, tool: &str, on: &[&str]) -> bool {
         // whoever watches sees that this step waits for the person
         self.note(&Progress::Waiting(tool.to_owned()));
+        let mut action = Text::key(&format!("agent.action.{tool}"));
+        for word in on {
+            action = action.with(TextArg::Verbatim((*word).to_owned()));
+        }
         let ask = Authenticate {
             app_id: APP_ID.to_owned(),
             app_name: "helper".to_owned(),
-            action: Text::key(&format!("agent.action.{tool}")),
+            action,
         };
         let wait = Duration::from_millis(sysdialog::CALL_TIMEOUT_MS);
         let reply = self.client.call(&ask, wait);
@@ -218,8 +228,7 @@ impl Toolbox for BusTools<'_> {
                 id: self.id,
                 state: CardState::NeedsYou,
                 request: self.shown.clone(),
-                text: ultar_bus::Text::key("agent.says")
-                    .with(ultar_bus::TextArg::Verbatim(tool.clone())),
+                text: Text::key("agent.says").with(TextArg::Verbatim(tool.clone())),
             });
         }
     }
@@ -232,8 +241,20 @@ impl Toolbox for BusTools<'_> {
         let Some(tool) = tools::find(&call.tool) else {
             return (StepOutcome::NotAllowed, "no such tool".to_owned());
         };
+        // What the dialog names besides the action. A change of a document is checked
+        // first, and Ultar Office must be there: nobody confirms what cannot happen.
+        let mut on = Vec::new();
+        if tool.name == "office_change" {
+            if let Some(why) = crate::toolbox_office::refused(call) {
+                return done(false, why);
+            }
+            if !self.office_there() {
+                return done(false, tools::OFFICE_AWAY);
+            }
+            on = vec![call.arg("place"), call.arg("tool")];
+        }
         // a confirmation that arrives after the person stopped the request counts for nothing
-        if tool.risk == Risk::Dangerous && (!self.confirmed(tool.name) || self.stopped()) {
+        if tool.risk == Risk::Dangerous && (!self.confirmed_for(tool.name, &on) || self.stopped()) {
             return (
                 StepOutcome::NotConfirmed,
                 "the person did not confirm".to_owned(),
@@ -260,6 +281,9 @@ impl Toolbox for BusTools<'_> {
             "lock" => self.lock(),
             "help" => Self::help(call.arg("topic")),
             "suspend" => self.suspend(),
+            "office_tools" => self.office_tools(call.arg("kind")),
+            "office_read" => self.office_read(call),
+            "office_change" => self.office_change(call),
             _ => self.power(tool.name),
         }
     }
