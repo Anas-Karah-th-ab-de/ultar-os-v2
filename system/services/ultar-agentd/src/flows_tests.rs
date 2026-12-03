@@ -71,6 +71,10 @@ fn steps_are_read_with_their_arguments() {
     assert_eq!(steps[0].args["percent"], "20");
     assert_eq!(steps[2].args["request"], "open the door");
     assert_eq!(parse_steps("mute true"), None);
+    // the same steps as a JSON list, as a model may write them
+    let listed = parse_steps(r#"["set_volume percent=20; mute on=true", "lock"]"#).unwrap();
+    let tools: Vec<&str> = listed.iter().map(|s| s.tool.as_str()).collect();
+    assert_eq!(tools, ["set_volume", "mute", "lock"]);
 }
 
 #[test]

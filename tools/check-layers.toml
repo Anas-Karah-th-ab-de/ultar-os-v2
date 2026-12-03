@@ -239,6 +239,13 @@ from = "apps"
 to = "apps"
 crates = ["apps/ultar-office"]
 
+# The app kit makes its standard documents as PDF with the word processor's export (shaped text,
+# Arabic included): one export, in the word processor's library.
+[[allow]]
+from = "apps"
+to = "apps"
+crates = ["apps/ultar-doc"]
+
 # third-party packages use the same API as system apps
 [[allow]]
 from = "external"

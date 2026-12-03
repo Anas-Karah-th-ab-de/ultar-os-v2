@@ -107,6 +107,14 @@ fn usb_pcm_index(d: &str) -> Option<usize> {
     USB_PCM_NODES.iter().position(|n| *n == d).or_else(|| USB_MIC_NODES.iter().position(|n| *n == d))
 }
 
+/// Whether `rights` open the service node at host path `path` (`None`: it is not one). Each node opens
+/// with its own right; the GPU's node also for a program that may only compute on it (`COMPUTE`).
+pub fn opens(path: &str, rights: Rights) -> Option<bool> {
+    let need = right_for(path)?;
+    let compute = path.strip_prefix("/dev/") == Some(dri::NODE) && rights.has(Rights::COMPUTE);
+    Some(rights.has(need) || compute)
+}
+
 /// Number of controller node `d` (`ultar/hciN`).
 fn hci_index(d: &str) -> Option<u8> {
     HCI_NODES.iter().position(|n| *n == d).map(|i| i as u8)
@@ -114,8 +122,7 @@ fn hci_index(d: &str) -> Option<u8> {
 
 /// Open node `d` (a name from [`node`]) for a caller holding `rights`.
 pub fn open(d: &str, rights: Rights) -> Result<crate::proc::FdKind, i64> {
-    let need = right_for(&alloc::format!("/dev/{d}")).ok_or(-ENOENT)?;
-    if !rights.has(need) {
+    if !opens(&alloc::format!("/dev/{d}"), rights).ok_or(-ENOENT)? {
         return Err(-EACCES);
     }
     if d == dri::NODE {

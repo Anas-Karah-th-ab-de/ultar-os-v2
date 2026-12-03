@@ -52,6 +52,7 @@ members = [
     "tools/calls-e2e",
     "tools/settings-e2e",
     "apps/ultar-office",
+    "apps/ultar-appkit",
     "apps/ultar-settings",
     "apps/ultar-store",
     "apps/ultar-appbuilder",

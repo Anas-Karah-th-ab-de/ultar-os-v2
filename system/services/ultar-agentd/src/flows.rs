@@ -101,6 +101,9 @@ pub fn trigger_words(trigger: Trigger) -> String {
 /// Reads steps written as `tool arg=value arg=value; tool; …` (a value may hold spaces up
 /// to the next `name=`).
 pub fn parse_steps(text: &str) -> Option<Vec<Step>> {
+    // a model may hand the steps over as a JSON list of such texts: read as one text
+    let listed: Option<Vec<String>> = serde_json::from_str(text.trim()).ok();
+    let text = listed.map_or_else(|| text.to_owned(), |l| l.join("; "));
     let mut steps = Vec::new();
     for part in text.split(';').map(str::trim).filter(|p| !p.is_empty()) {
         let mut words = part.split_whitespace();

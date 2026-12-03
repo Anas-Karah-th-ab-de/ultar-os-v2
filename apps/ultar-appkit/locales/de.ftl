@@ -1,0 +1,12 @@
+appkit.screen.overview = Übersicht
+appkit.screen.entry = Erfassen und ändern
+appkit.screen.search = Suchen
+appkit.doc.list = Liste
+appkit.doc.stock = Lagerübersicht
+appkit.doc.made = Erstellt am {date}
+appkit.doc.rows = Einträge: {count}
+appkit.doc.total = Summe {field}: {sum}
+appkit.doc.low = Unter dem Mindestbestand: {count}
+appkit.doc.low_title = Nachbestellen
+appkit.yes = Ja
+appkit.no = Nein
