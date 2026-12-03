@@ -227,6 +227,7 @@ impl Daemon {
             .devices()
             .iter()
             .filter(|view| !served(view, &self.builtin))
+            .filter(|view| !crate::kinds::unneeded(&view.device.primary))
             .map(|view| UnservedDevice {
                 address: view.device.address.clone(),
                 hint: hardware_hint(&view.device.primary),

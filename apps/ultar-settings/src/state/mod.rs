@@ -47,6 +47,16 @@ pub struct DriversState {
     pub testing: bool,
 }
 
+/// `true` for a chipset function without task in the running system: it has no driver and
+/// needs none (the device service says so in its reason).
+pub fn unneeded(d: &DeviceInfo) -> bool {
+    use ultar_bus::messages::device_service::DevicePhase;
+    d.phase == DevicePhase::NoDriver
+        && d.reason
+            .as_ref()
+            .is_some_and(|r| r.key.ends_with(".not-needed"))
+}
+
 impl DriversState {
     /// Devices without a working driver.
     pub fn without_driver(&self) -> Vec<&DeviceInfo> {
@@ -54,6 +64,7 @@ impl DriversState {
         self.devices
             .iter()
             .filter(|d| matches!(d.phase, DevicePhase::NoDriver | DevicePhase::Failed))
+            .filter(|d| !unneeded(d))
             .collect()
     }
 }

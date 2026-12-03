@@ -2,6 +2,7 @@
 
 use super::{k, muted, spec, title, Cx};
 use crate::action::Act;
+use crate::state::unneeded;
 use ultar_bus::messages::device_service::{DeviceInfo, DevicePhase};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
@@ -14,17 +15,18 @@ use ultar_ui::widgets::{
 };
 
 /// Class of a device for its name and icon: the active driver's class, else the first
-/// capability hint, else `device`.
+/// capability hint, else the kind of hardware its class code names, else `device`.
 pub fn class_of(d: &DeviceInfo) -> &str {
     d.active
         .as_ref()
         .map(|a| a.class.as_str())
         .or_else(|| d.capabilities.first().map(String::as_str))
+        .or_else(|| Some(d.kind.as_str()).filter(|kind| !kind.is_empty()))
         .unwrap_or("device")
 }
 
 /// Known classes (catalog keys `app.settings.drivers.class.<class>`).
-pub const CLASSES: [&str; 10] = [
+pub const CLASSES: [&str; 19] = [
     "gpu",
     "wifi",
     "net",
@@ -34,6 +36,15 @@ pub const CLASSES: [&str; 10] = [
     "camera",
     "fingerprint",
     "storage",
+    "bridge",
+    "usb",
+    "usb_hub",
+    "thunderbolt",
+    "npu",
+    "card_reader",
+    "chipset",
+    "serial",
+    "display",
     "device",
 ];
 
@@ -58,7 +69,9 @@ fn class_icon(class: &str) -> IconId {
         "input" => IconId::Mouse,
         "camera" => IconId::Video,
         "fingerprint" => IconId::Lock,
-        "storage" => IconId::Disk,
+        "storage" | "card_reader" => IconId::Disk,
+        "usb" | "usb_hub" | "thunderbolt" | "serial" => IconId::Usb,
+        "display" => IconId::Monitor,
         _ => IconId::Chip,
     }
 }
@@ -81,6 +94,9 @@ pub fn state_badge(d: &DeviceInfo) -> (Tone, &'static str) {
     match d.phase {
         DevicePhase::Active if limited(d) => (Tone::Warning, "app.settings.drivers.state.limited"),
         DevicePhase::Active => (Tone::Success, "app.settings.drivers.state.active"),
+        DevicePhase::NoDriver if unneeded(d) => {
+            (Tone::Neutral, "app.settings.drivers.state.unneeded")
+        }
         DevicePhase::NoDriver => (Tone::Danger, "app.settings.drivers.state.none"),
         DevicePhase::Failed => (Tone::Danger, "app.settings.drivers.state.failed"),
         DevicePhase::Detected | DevicePhase::Probing => {
@@ -272,7 +288,9 @@ fn device_cells(cx: &mut Cx<'_>, row: NodeId, d: &DeviceInfo, narrow: bool) -> R
     let driver = d
         .active
         .as_ref()
-        .map_or_else(|| Label::data("—"), |a| Label::data(&a.id));
+        .map(|a| a.id.as_str())
+        .or(d.kernel_driver.as_deref())
+        .map_or_else(|| Label::data("—"), Label::data);
     let mono = TextSpec::new(TypeSize::S12).role(FontRole::Mono);
     cx.ui
         .add_sized(row, Text::new(driver).spec(mono), cell(narrow, 1))?;
@@ -298,7 +316,7 @@ fn actions_cell(
     index: usize,
     d: &DeviceInfo,
 ) -> Result<(), UiError> {
-    if d.active.is_none() && d.phase == DevicePhase::Active {
+    if d.active.is_none() && (d.phase == DevicePhase::Active || unneeded(d)) {
         return Ok(());
     }
     if d.active.is_none() {

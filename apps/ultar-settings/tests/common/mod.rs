@@ -341,6 +341,8 @@ pub fn devices() -> Vec<DeviceInfo> {
         previous: Some(format!("{id}-legacy")),
         capabilities: vec![class.into()],
         reason,
+        kind: class.into(),
+        kernel_driver: None,
     };
     let mut list = vec![
         dev(
@@ -376,6 +378,8 @@ pub fn devices() -> Vec<DeviceInfo> {
         previous: None,
         capabilities: vec!["fingerprint".into()],
         reason: Some(Text::key("app.settings.drivers.note.no_fp_login")),
+        kind: String::new(),
+        kernel_driver: None,
     });
     list
 }

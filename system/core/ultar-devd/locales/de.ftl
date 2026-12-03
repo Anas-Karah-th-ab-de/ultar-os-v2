@@ -9,6 +9,7 @@ devd.phase.failed = läuft nicht
 devd.phase.removed = entfernt
 
 devd.reason.no-package = Im Depot gibt es keinen Treiber, der zu diesem Gerät passt.
+devd.reason.not-needed = Chipsatz-Funktion ohne Aufgabe im laufenden System; ein Treiber ist nicht nötig.
 devd.reason.kernel-only = Läuft mit dem eingebauten Treiber „{a}“ des Kerns; ein Treiberpaket ist nicht nötig.
 devd.reason.not-loadable = Das Treiberpaket braucht ein ladbares Kernmodul; das unterstützt dieser Kern noch nicht.
 devd.reason.not-bound = Der Kern hat seinen Treiber „{a}“ beim Start nicht an dieses Gerät gebunden; im laufenden Betrieb lässt er sich nicht aktivieren.

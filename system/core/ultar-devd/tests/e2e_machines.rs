@@ -205,12 +205,15 @@ fn thinkpad_devices_without_packages() {
         "lpss-i2c-0",
         "lpss-i2c-1",
         "genesys-card-reader",
-        "thermal",
-        "mei",
         "spi",
         "amt-sol",
     ] {
         assert_eq!(t.state(label), no_package, "{label}");
+    }
+    // Chipset functions without task in the running system need no driver.
+    for label in ["thermal", "mei"] {
+        let not_needed = (NoDriver, s(""), s("devd.reason.not-needed"));
+        assert_eq!(t.state(label), not_needed, "{label}");
     }
     // USB: camera and fingerprint reader have no package.
     assert_eq!(row(&t.list, "usb:1-2").phase, NoDriver);
@@ -236,12 +239,12 @@ fn thinkpad_capabilities_and_driver_states_are_published() {
     );
     let states = last_states(&published);
     // The four devices the kernel's own drivers run (two bridges, the switch, SMBus) are not
-    // reported as missing a driver.
-    assert_eq!(states.len(), 22);
+    // reported as missing a driver, nor are the two chipset functions that need none.
+    assert_eq!(states.len(), 20);
     let count = |phase: DriverPhase| states.values().filter(|(_, p)| *p == phase).count();
     assert_eq!(count(DriverPhase::Active), 6);
     assert_eq!(count(DriverPhase::Failed), 5);
-    assert_eq!(count(DriverPhase::Missing), 11);
+    assert_eq!(count(DriverPhase::Missing), 9);
 }
 
 #[test]

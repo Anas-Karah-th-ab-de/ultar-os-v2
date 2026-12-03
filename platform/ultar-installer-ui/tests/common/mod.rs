@@ -170,6 +170,8 @@ pub fn devices() -> Vec<DeviceInfo> {
         previous: None,
         capabilities: vec![class.into()],
         reason,
+        kind: class.into(),
+        kernel_driver: None,
     };
     let mut l = vec![
         dev(
@@ -202,6 +204,8 @@ pub fn devices() -> Vec<DeviceInfo> {
         previous: None,
         capabilities: vec!["fingerprint".into()],
         reason: Some(Text::key("installer.note.no_fp_login")),
+        kind: String::new(),
+        kernel_driver: None,
     });
     l
 }

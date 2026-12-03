@@ -92,6 +92,9 @@ pub fn reason(view: &DeviceView, builtin: &Builtin) -> Option<Text> {
         Phase::NoDriver => {
             return Some(match kernel_driver(view, builtin) {
                 Some(driver) => verbatim("devd.reason.kernel-only", &driver),
+                None if crate::kinds::unneeded(&view.device.primary) => {
+                    Text::key("devd.reason.not-needed")
+                }
                 None => Text::key("devd.reason.no-package"),
             })
         }
@@ -133,6 +136,8 @@ pub fn device_info(view: &DeviceView, builtin: &Builtin) -> DeviceInfo {
         previous: view.previous.as_ref().map(DriverKey::to_string),
         capabilities: view.capabilities.iter().map(|c| c.name.clone()).collect(),
         reason: reason(view, builtin),
+        kind: crate::kinds::kind(&view.device.primary).to_string(),
+        kernel_driver: kernel_driver(view, builtin),
     }
 }
 

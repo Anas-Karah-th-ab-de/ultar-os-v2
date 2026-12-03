@@ -6,6 +6,7 @@
 //! model and which driver runs each graphics card.
 
 pub mod device_info;
+pub mod ids;
 pub mod sysfs;
 
 use device_info::KernelDeviceInfo;
@@ -149,6 +150,9 @@ impl HardwareReader {
             ..Inventory::default()
         };
         let mut devices: BTreeMap<String, DeviceDescriptor> = BTreeMap::new();
+        let wanted = |list: Vec<(u16, u16)>, file| ids::lookup(&self.root, file, &list);
+        let pci_names = wanted(pci.iter().flatten().map(|d| (d.vendor, d.device)).collect(), "pci.ids");
+        let usb_names = wanted(usb.iter().flatten().map(|d| (d.vendor, d.product)).collect(), "usb.ids");
         for device in pci.iter().flatten() {
             let id = HardwareId::Pci {
                 vendor: device.vendor,
@@ -157,7 +161,9 @@ impl HardwareReader {
                 subsys: device.subsys,
             };
             let address = sysfs::pci_address(&device.name);
-            devices.insert(address.clone(), DeviceDescriptor::new(address, id));
+            let mut descriptor = DeviceDescriptor::new(address.clone(), id);
+            descriptor.label = pci_names.get(&(device.vendor, device.device)).cloned();
+            devices.insert(address, descriptor);
         }
         for device in usb.iter().flatten() {
             let id = HardwareId::Usb {
@@ -166,7 +172,9 @@ impl HardwareReader {
                 class: device.class,
             };
             let address = format!("usb:{}", device.name);
-            devices.insert(address.clone(), DeviceDescriptor::new(address, id));
+            let mut descriptor = DeviceDescriptor::new(address.clone(), id);
+            descriptor.label = usb_names.get(&(device.vendor, device.product)).cloned();
+            devices.insert(address, descriptor);
         }
         inventory.devices = devices
             .into_values()

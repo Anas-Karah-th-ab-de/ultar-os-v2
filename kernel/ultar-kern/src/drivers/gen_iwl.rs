@@ -152,6 +152,7 @@ pub fn after_mount() {
     WIDE.store(crate::fs::stat("/data/ultar/entwickler/wlan-40mhz").is_some(), core::sync::atomic::Ordering::Relaxed);
     let off = crate::fs::stat("/data/ultar/entwickler/wlan-aus").is_some();
     let mut found = FOUND.lock();
+    let mut running = Vec::new();
     for f in found.iter_mut() {
         if off || !(forced || AUTO_START.contains(&f.name)) {
             continue;
@@ -167,8 +168,17 @@ pub fn after_mount() {
             crate::kprintln!("[wlan] {}: wlan0 bereit", f.pci);
             r += "wlan0 ready\n";
             *LIVE.lock() = Some((f.bar, data, pnvm));
+            running.push(f.pci.clone());
         }
         f.boot = Some(r);
+    }
+    drop(found);
+    // The probe only recognises the card (the firmware is on a file system mounted later); now
+    // that it runs, the device table says so: `/sys/bus/pci/devices/<d>/driver` -> gen-iwl.
+    for b in crate::driver::DEVICES.lock().iter_mut().filter(|b| running.contains(&b.dev.id())) {
+        b.driver = Some("gen-iwl");
+        b.error = None;
+        b.tried = None;
     }
 }
 

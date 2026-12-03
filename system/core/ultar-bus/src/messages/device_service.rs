@@ -67,6 +67,12 @@ pub struct DeviceInfo {
     pub capabilities: Vec<String>,
     /// Why the device has no working driver (i18n key), `None` when active.
     pub reason: Option<Text>,
+    /// Kind of hardware from its class code (`usb`, `bridge`, `wifi`, …; empty: unknown).
+    #[serde(default)]
+    pub kind: String,
+    /// The kernel's own driver that runs the device without a package, if any.
+    #[serde(default)]
+    pub kernel_driver: Option<String>,
 }
 
 /// Why the daemon refused an operation.
@@ -253,6 +259,8 @@ mod tests {
             previous: None,
             capabilities: vec!["net".into()],
             reason: None,
+            kind: "net".into(),
+            kernel_driver: None,
         }
     }
 

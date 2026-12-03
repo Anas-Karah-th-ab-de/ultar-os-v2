@@ -40,6 +40,7 @@ pub mod daemon;
 pub mod depot;
 pub mod error;
 pub mod fsm;
+pub mod kinds;
 pub mod manager;
 pub mod msg;
 mod ops;
