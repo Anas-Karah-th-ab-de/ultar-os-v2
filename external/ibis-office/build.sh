@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Builds "Ultar Office": ibisOffice (AGPL-3.0, ibis inc.) at the pinned upstream commit with our patch files applied.
+# Usage: external/ibis-office/build.sh <work-directory>      result: <work>/src/target/release/ibisOffice
+# Nothing of the build reaches the image by itself; the bundle and the package are separate steps (README.md).
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+work="${1:?work directory}"
+# shellcheck disable=SC1091
+. "$here/upstream.env"
+mkdir -p "$work"
+src="$work/src"
+if [ ! -d "$src/.git" ]; then
+  git clone "$UPSTREAM_URL" "$src"
+fi
+git -C "$src" fetch --quiet origin
+git -C "$src" checkout --quiet --force "$UPSTREAM_COMMIT"
+git -C "$src" clean -qfd -e target
+git -C "$src" submodule update --init --depth 1
+for patch in "$here"/patches/*.patch; do
+  git -C "$src" apply --index "$patch"
+done
+cd "$src"
+# The name of the derivative and the offline build (crates/ibis-office-base/src/dist.rs, from our patch).
+export IBIS_DIST_NAME="${IBIS_DIST_NAME:-Ultar Office}"
+export IBIS_DIST_OFFLINE=1
+# As upstream's scripts/dist-profile.sh builds what it distributes.
+export CARGO_PROFILE_RELEASE_INCREMENTAL=false CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_DEBUG=0
+cargo ${RUST_TOOLCHAIN:++$RUST_TOOLCHAIN} build --release --locked -p ibis-office-app -j "$(nproc)"
+ls -l target/release/ibisOffice

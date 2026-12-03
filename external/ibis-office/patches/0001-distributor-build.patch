@@ -1,0 +1,252 @@
+From ceccc4c39c8b306d8bc1a0cf6f01b6a5eb82f4a7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 07:54:41 +0000
+Subject: [PATCH] Distributor build: own product name, offline switch,
+ expansion limit, url 2.5.9
+
+IBIS_DIST_NAME sets the product name of a derivative (docs/TRADEMARK.md);
+'Powered by ibisOffice' in the About screen stays. IBIS_DIST_OFFLINE keeps
+the app off the network: no update check, no font download, no pictures
+fetched for IMAGE(address). An archive may expand to 2 GiB at most.
+url 2.5.9 fixes RUSTSEC-2026-0592.
+---
+ Cargo.lock                                 |  8 ++---
+ crates/ibis-office-base/src/dist.rs        | 37 ++++++++++++++++++++++
+ crates/ibis-office-base/src/i18n.rs        | 10 +++++-
+ crates/ibis-office-base/src/lib.rs         |  1 +
+ crates/ibis-office-render/src/web_image.rs |  4 +++
+ crates/ibis-office-shell/src/app.rs        |  2 +-
+ crates/ibis-office-shell/src/font_setup.rs |  6 ++++
+ crates/ibis-office-shell/src/update.rs     | 11 ++++++-
+ crates/ibis-ooxml/src/zip.rs               |  8 +++++
+ 9 files changed, 80 insertions(+), 7 deletions(-)
+ create mode 100644 crates/ibis-office-base/src/dist.rs
+
+diff --git a/Cargo.lock b/Cargo.lock
+index e306c92..5963869 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2763,9 +2763,9 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
+ 
+ [[package]]
+ name = "form_urlencoded"
+-version = "1.2.2"
++version = "1.2.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
++checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
+ dependencies = [
+  "percent-encoding",
+ ]
+@@ -9876,9 +9876,9 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
+ 
+ [[package]]
+ name = "url"
+-version = "2.5.8"
++version = "2.5.9"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed"
++checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
+ dependencies = [
+  "form_urlencoded",
+  "idna",
+diff --git a/crates/ibis-office-base/src/dist.rs b/crates/ibis-office-base/src/dist.rs
+new file mode 100644
+index 0000000..21bd0dc
+--- /dev/null
++++ b/crates/ibis-office-base/src/dist.rs
+@@ -0,0 +1,37 @@
++// SPDX-License-Identifier: AGPL-3.0-only
++// Copyright (c) ibis inc.
++// Additional terms under AGPL-3.0 section 7(b): see NOTICE.
++//! What a distributor fixes when the app is built (variables of the build, not of the run): a derivative's own name
++//! (docs/TRADEMARK.md: a derivative bears its own product name) and whether the app stays off the network.
++
++/// Built with `IBIS_DIST_OFFLINE` set: the app never reaches the network by itself. No update check, no font download and no
++/// pictures fetched for `IMAGE(address)`; such a system delivers updates and fonts through its own signed packages.
++pub const OFFLINE: bool = option_env!("IBIS_DIST_OFFLINE").is_some();
++
++/// The product name shown in the menus and the texts (`IBIS_DIST_NAME` at build time). "Powered by ibisOffice" in the About
++/// screen is not this name and stays as it is.
++pub const PRODUCT_NAME: &str = match option_env!("IBIS_DIST_NAME") {
++    Some(name) => name,
++    None => "ibisOffice",
++};
++
++/// `text` with the product's name in place of "ibisOffice" (a text of the user interface; nothing changes without `IBIS_DIST_NAME`).
++pub fn named(text: &str) -> std::borrow::Cow<'_, str> {
++    if option_env!("IBIS_DIST_NAME").is_none() || !text.contains("ibisOffice") {
++        return std::borrow::Cow::Borrowed(text);
++    }
++    std::borrow::Cow::Owned(text.replace("ibisOffice", PRODUCT_NAME))
++}
++
++#[cfg(test)]
++mod tests {
++    #[test]
++    fn without_a_distributor_name_the_texts_are_unchanged() {
++        if option_env!("IBIS_DIST_NAME").is_none() {
++            assert_eq!(super::named("Update ibisOffice"), "Update ibisOffice");
++            assert_eq!(super::PRODUCT_NAME, "ibisOffice");
++        } else {
++            assert!(!super::named("Update ibisOffice").contains("ibisOffice"));
++        }
++    }
++}
+diff --git a/crates/ibis-office-base/src/i18n.rs b/crates/ibis-office-base/src/i18n.rs
+index 27516fc..f0ad81b 100644
+--- a/crates/ibis-office-base/src/i18n.rs
++++ b/crates/ibis-office-base/src/i18n.rs
+@@ -81,7 +81,15 @@ fn rows(text: &'static str) -> impl Iterator<Item = (&'static str, &'static str)
+ }
+ 
+ fn table(files: &[&'static str]) -> HashMap<&'static str, &'static str> {
+-    files.iter().flat_map(|text| rows(text)).collect()
++    // A derivative's own name in the texts (`dist::named`; the text is kept for the life of the program, as the tables are).
++    files
++        .iter()
++        .flat_map(|text| rows(text))
++        .map(|(key, text)| match crate::dist::named(text) {
++            std::borrow::Cow::Borrowed(text) => (key, text),
++            std::borrow::Cow::Owned(own) => (key, &*Box::leak(own.into_boxed_str())),
++        })
++        .collect()
+ }
+ 
+ fn tables() -> &'static (HashMap<&'static str, &'static str>, HashMap<&'static str, &'static str>) {
+diff --git a/crates/ibis-office-base/src/lib.rs b/crates/ibis-office-base/src/lib.rs
+index 99eaf9b..d60f9a1 100644
+--- a/crates/ibis-office-base/src/lib.rs
++++ b/crates/ibis-office-base/src/lib.rs
+@@ -9,6 +9,7 @@
+ pub mod app_data;
+ pub mod plain_path;
+ pub mod clock;
++pub mod dist;
+ pub mod cmyk;
+ pub mod i18n;
+ pub mod settings;
+diff --git a/crates/ibis-office-render/src/web_image.rs b/crates/ibis-office-render/src/web_image.rs
+index aec4205..73e4344 100644
+--- a/crates/ibis-office-render/src/web_image.rs
++++ b/crates/ibis-office-render/src/web_image.rs
+@@ -291,6 +291,10 @@ fn fetch(url: &str) -> Result<Vec<u8>, Failure> {
+     if !url.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://")) {
+         return Err(Failure::NotHttps);
+     }
++    // A build that stays off the network (`dist::OFFLINE`): the cell shows #BLOCKED!, as for an address that is not https.
++    if ibis_office_base::dist::OFFLINE {
++        return Err(Failure::NotHttps);
++    }
+     let custom = fetcher().lock().unwrap_or_else(|e| e.into_inner()).clone();
+     if let Some(f) = custom {
+         return f(url);
+diff --git a/crates/ibis-office-shell/src/app.rs b/crates/ibis-office-shell/src/app.rs
+index 8d0f0c0..6d12747 100644
+--- a/crates/ibis-office-shell/src/app.rs
++++ b/crates/ibis-office-shell/src/app.rs
+@@ -106,7 +106,7 @@ pub fn set_app_menus(cx: &mut App) {
+     #[cfg(target_family = "wasm")]
+     let recent: Vec<MenuItem> = vec![MenuItem::action(text("file.recent.none"), OpenStartWindow).disabled(true)];
+     cx.set_menus([
+-        Menu::new("ibisOffice").items([
++        Menu::new(ibis_office_base::dist::PRODUCT_NAME).items([
+             MenuItem::action(text("help.about"), OpenAbout),
+             MenuItem::separator(),
+             MenuItem::action(text("app.settings"), OpenSettings),
+diff --git a/crates/ibis-office-shell/src/font_setup.rs b/crates/ibis-office-shell/src/font_setup.rs
+index d0e7e1a..93ed5f3 100644
+--- a/crates/ibis-office-shell/src/font_setup.rs
++++ b/crates/ibis-office-shell/src/font_setup.rs
+@@ -415,6 +415,9 @@ fn curl_command(url: &str, max_seconds: u32) -> std::process::Command {
+ /// The text at `url`.
+ #[cfg(not(target_family = "wasm"))]
+ pub fn fetch_text_from(url: &str) -> Result<String, String> {
++    if ibis_office_base::dist::OFFLINE {
++        return Err("this build does not reach the network: fonts come with the system's packages".into());
++    }
+     if !safe_url(url) {
+         return Err(format!("{url}: only https addresses are read"));
+     }
+@@ -474,6 +477,9 @@ fn fetch_to_file(url: &str, part: &std::path::Path, max_seconds: u32, progress:
+ pub fn download(entry: &FontEntry, progress: &std::sync::atomic::AtomicU64, cancel: &std::sync::atomic::AtomicBool) -> Result<(), DownloadError> {
+     use std::sync::atomic::Ordering;
+     let failed = |m: String| DownloadError::Failed(m);
++    if ibis_office_base::dist::OFFLINE {
++        return Err(failed("this build does not reach the network: fonts come with the system's packages".into()));
++    }
+     let dir = font_folder(entry).ok_or_else(|| failed("no folder for the fonts".into()))?;
+     std::fs::create_dir_all(&dir).map_err(|e| failed(format!("{}: {e}", dir.display())))?;
+     progress.store(0, Ordering::SeqCst);
+diff --git a/crates/ibis-office-shell/src/update.rs b/crates/ibis-office-shell/src/update.rs
+index 23de91c..c2828c7 100644
+--- a/crates/ibis-office-shell/src/update.rs
++++ b/crates/ibis-office-shell/src/update.rs
+@@ -106,7 +106,7 @@ fn startup_alert(found: &Found) -> Option<ManualKind> {
+ 
+ /// Whether to look for updates at startup (settings; on unless turned off).
+ pub(crate) fn check_enabled() -> bool {
+-    settings::get(CHECK_KEY).as_deref() != Some("0")
++    !ibis_office_base::dist::OFFLINE && settings::get(CHECK_KEY).as_deref() != Some("0")
+ }
+ 
+ pub(crate) fn set_check_enabled(on: bool) {
+@@ -281,6 +281,10 @@ pub(crate) fn offer_again(cx: &mut App) {
+ /// and whether the start-up question was refused. A newer version asks the update question; none says so (「最新です」);
+ /// a check that could not be made says so too. Not in the browser (no updater there; the caller does not show it).
+ pub fn check_now(cx: &mut App) {
++    if ibis_office_base::dist::OFFLINE {
++        let _ = &cx;
++        return;
++    }
+     #[cfg(any(test, feature = "scenarios"))]
+     {
+         let _ = &cx;
+@@ -345,6 +349,11 @@ thread_local! {
+ }
+ 
+ fn background_check(cx: &mut App, ask: bool, delay: Duration) {
++    // A build that stays off the network gets its updates from the system's own packages.
++    if ibis_office_base::dist::OFFLINE {
++        let _ = (&cx, ask, delay);
++        return;
++    }
+     // No network in the tests.
+     #[cfg(any(test, feature = "scenarios"))]
+     {
+diff --git a/crates/ibis-ooxml/src/zip.rs b/crates/ibis-ooxml/src/zip.rs
+index 4f07e55..40ac90b 100644
+--- a/crates/ibis-ooxml/src/zip.rs
++++ b/crates/ibis-ooxml/src/zip.rs
+@@ -22,6 +22,8 @@ pub const STORED: u16 = 0;
+ pub const DEFLATED: u16 = 8;
+ 
+ /// General purpose flag: sizes and CRC follow the data in a descriptor.
++/// The most an archive may expand to, all entries together (2 GiB: no document comes near it, and a file made to exhaust memory is far above).
++const MAX_EXPANDED: u64 = 2 << 30;
+ const FLAG_DATA_DESCRIPTOR: u16 = 1 << 3;
+ /// General purpose flag: the name is UTF-8.
+ const FLAG_UTF8: u16 = 1 << 11;
+@@ -105,6 +107,7 @@ impl Archive {
+             return Err(Error::new("ZIP64 形式には対応していません"));
+         }
+         let mut entries = Vec::with_capacity(count);
++        let mut expanded = 0u64;
+         for _ in 0..count {
+             if u32_at(d, at) != Some(CENTRAL_DIRECTORY_HEADER) {
+                 return Err(bad());
+@@ -124,6 +127,11 @@ impl Archive {
+             let crc = f32(16)?;
+             let compressed_size = f32(20)? as usize;
+             let size = f32(24)? as usize;
++            // What the archive says it expands to, all entries together (a file made to exhaust memory stops here, before anything is expanded).
++            expanded = expanded.saturating_add(size as u64);
++            if expanded > MAX_EXPANDED {
++                return Err(Error::new("展開後のサイズが大きすぎます"));
++            }
+             let name_len = f16(28)? as usize;
+             let extra_len = f16(30)? as usize;
+             let comment_len = f16(32)? as usize;
+-- 
+2.43.0
+
