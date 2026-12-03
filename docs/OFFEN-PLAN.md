@@ -45,7 +45,7 @@ Genauer Stand je Treiber und die Liste für die **Freigabe des Beelink** (B1–B
 | # | Was | Wo | Quelle |
 |---|---|---|---|
 | 4.1 | **USB-Tonkarten**: gebaut 02.12. (Audio-Klasse 1.0, Knoten `pcm-usb<N>`, Tonserver listet Karten, Lautstärke/Stumm per Software auch für die eingebaute Karte); in QEMU spielt der Ton lückenlos. **Offen:** am Gerät mit echten Karten prüfen (Aufnahme!), Mikrofon getrennt von der Ausgabe wählen, Audio-Klasse 2.0, Ton im Kamera-Video | Gerät · Cloud | C / G |
-| 4.2 | **Bluetooth-Firmware** (Intel Secure Send + Reset) wird nicht geladen – BE200 ohne Funk | Code: Cloud · Beleg: Gerät | C |
+| 4.2 | **Bluetooth (BE200)**: laut Inhaber (03.12.) funktioniert die Gerätesuche am Testrechner – der frühere Befund „Firmware wird nicht geladen, kein Funk“ gilt damit nicht mehr. **Offen:** Koppeln und Verbinden (Tastatur/Maus/Ton) am Gerät belegen | Gerät | G (Inhaber) |
 | 4.3 | **WLAN**: Beitritt schlägt in etwa 4 von 48 Versuchen fehl (Ursache unbekannt); dann VHT/HE, A-MPDU, AP-Modus (für den Hotspot) | Gerät (server3) | G / C |
 | 4.4 | **Thunderbolt-Modus der Type-C-Ports** in der Intel-Anzeige (ohne ihn kein Bild über ein USB4-Dock) | Code: Cloud · Beleg: Dock | C |
 | 4.5 | Xe: GPU-Kopie für den Compositor am Gerät messen; iGPU/NPU an den Modell-Dienst binden, NPU-Inferenz belegen | Gerät | D `integration/intel-gt.md`, `intel-npu.md` |
