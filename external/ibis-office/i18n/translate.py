@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Arabic texts of Ultar Office: split the English tables into numbered pieces, check translated pieces, join them.
+"""Arabic (or, with ULTAR_OFFICE_LANG=de, German) texts of Ultar Office: split the English tables into numbered pieces, check translated pieces, join them.
 
   translate.py split <upstream i18n/en> <work>          pieces <work>/<owner>.<nnn>.en.txt  (line: number TAB text)
   translate.py check <work>                             which pieces are missing or have refused lines
@@ -9,7 +9,11 @@ A translated piece is <work>/<owner>.<nnn>.ar.txt with the same numbers. A line 
 ({name}), shortcut marks, table bars or the product name differ from the English line, when it has no Arabic
 letter although the English has letters, or when it uses Arabic-Indic digits (the system shows 0-9 everywhere).
 """
-import re, sys, pathlib
+import os, re, sys, pathlib
+
+# The language worked on: ULTAR_OFFICE_LANG=ar (default) or de. Pieces are <owner>.<nnn>.<lang>.txt.
+LANG = os.environ.get("ULTAR_OFFICE_LANG", "ar")
+LANG_NAME = {"ar": "Arabic", "de": "German"}[LANG]
 
 PIECE = 120
 OWNERS = ["shell", "docx", "xlsx", "pptx", "fix", "menu_planned", "medical"]
@@ -55,9 +59,11 @@ def refusal(en, ar):
         return "bars"
     if en.count("ibisOffice") != ar.count("ibisOffice"):
         return "product name"
+    if LANG != "ar" and ARABIC.search(ar):
+        return "wrong language"
     if INDIC.search(ar):
         return "digits"
-    if LATIN.search(PLACE.sub("", en)) and not ARABIC.search(ar) and len(PLACE.sub("", en).strip()) > 3:
+    if LANG == "ar" and LATIN.search(PLACE.sub("", en)) and not ARABIC.search(ar) and len(PLACE.sub("", en).strip()) > 3:
         return "not translated"
     if len(ar) > 4 * len(en) + 40:
         return "too long"
@@ -97,7 +103,7 @@ def walk(en_dir, work):
     """(owner, key, english, arabic or None, refusal or None) for every row."""
     work = pathlib.Path(work)
     for owner, index, start, part in pieces(en_dir):
-        got = read_piece(work / f"{owner}.{index:03}.ar.txt")
+        got = read_piece(work / f"{owner}.{index:03}.{LANG}.txt")
         for i, (key, en) in enumerate(part):
             ar = None if got is None else got.get(start + i)
             why = "missing" if ar is None else refusal(en, ar)
@@ -130,7 +136,7 @@ def join(en_dir, work, out):
             good += 1
             by_owner[owner].append(f"{key}\t{ar}")
     for owner, lines in by_owner.items():
-        head = f"# Ultar Office UI text (Arabic): {owner}. key<TAB>text, the keys of upstream's i18n/en/{owner}.tsv; a key that is missing here is shown in English.\n"
+        head = f"# Ultar Office UI text ({LANG_NAME}): {owner}. key<TAB>text, the keys of upstream's i18n/en/{owner}.tsv; a key that is missing here is shown in English.\n"
         (out / f"{owner}.tsv").write_text(head + "\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
     print(f"{good} of {total} lines written to {out}")
 

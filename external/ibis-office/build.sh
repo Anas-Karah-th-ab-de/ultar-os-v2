@@ -49,6 +49,8 @@ for crate in platform/ultar-surface platform/ultar-ui system/hal/ultar-hal-gfx s
 done
 # The Arabic words (external/ibis-office/i18n: translate.py join writes them; a missing key is shown in English).
 cp "$here"/i18n/ar/*.tsv "$src/crates/ibis-office-base/i18n/ar/"
+# German the same way (ULTAR_LANG=de).
+mkdir -p "$src/crates/ibis-office-base/i18n/de"; cp "$here"/i18n/de/*.tsv "$src/crates/ibis-office-base/i18n/de/"
 cd "$src"
 # The toolchain upstream asks for (newer than the system's): through rustup when RUST_TOOLCHAIN names one.
 cargo="cargo"; [ -z "${RUST_TOOLCHAIN:-}" ] || cargo="rustup run $RUST_TOOLCHAIN cargo"
