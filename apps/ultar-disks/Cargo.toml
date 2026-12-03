@@ -1,0 +1,25 @@
+[package]
+name = "ultar-disks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Ultar OS drives: the storage of the device and its drives, how full they are, eject, format (area 6, apps)"
+
+[lib]
+name = "ultar_disks"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-disks"
+path = "src/bin/ultar-disks.rs"
+
+[dependencies]
+ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
+ultar-surface = { path = "../../platform/ultar-surface" }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+# The drive service's contract (`volumes.*`): the list, how full, eject, format.
+ultar-bus = { path = "../../system/core/ultar-bus" }
+
+[dev-dependencies]
+ultar-ui = { path = "../../platform/ultar-ui" }
