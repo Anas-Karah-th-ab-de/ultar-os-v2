@@ -22,7 +22,6 @@ ONLY=("$@")
 TARGET=x86_64-unknown-linux-gnu
 ARCH=x86_64
 fail() { echo "BUILD-APPS: ERROR ($*)" >&2; exit 1; }
-rm -rf "$OUT"; mkdir -p "$OUT"
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 # apps.list, or only the lines of the apps named on the command line
 LIST="$W/apps.list"
@@ -36,6 +35,7 @@ else
     grep -qxF "$line" "$LIST" || printf '%s\n' "$line" >>"$LIST"
   done
 fi
+rm -rf "$OUT"; mkdir -p "$OUT"
 
 # 1) one static build of every app binary
 PKGS=(); FEATS=()
