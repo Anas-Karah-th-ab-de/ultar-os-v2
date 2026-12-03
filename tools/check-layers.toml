@@ -241,6 +241,14 @@ from = "external"
 to = "platform"
 crates = ["platform/app-api", "platform/ultar-ui"]
 
+# The file dialog of Ultar Office (external/ibis-office/pick) is a window of its own in the office
+# cell: an ultar-ui tree in a compositor window, as the windows of the system apps are. It uses
+# only the client side of ultar-surface (Client, UiWindow).
+[[allow]]
+from = "external"
+to = "platform"
+crates = ["platform/ultar-surface"]
+
 [[allow]]
 from = "external"
 to = "system-core"

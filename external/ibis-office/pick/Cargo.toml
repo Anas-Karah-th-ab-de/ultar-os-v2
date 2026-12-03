@@ -1,0 +1,24 @@
+[package]
+name = "ultar-office-pick"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "File dialog of Ultar Office (open, save as): a child process in the office cell that shows the granted areas and prints the chosen path (area 7, external)"
+
+[lib]
+name = "ultar_office_pick"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-office-pick"
+path = "src/main.rs"
+
+[dependencies]
+ultar-ui = { path = "../../../platform/ultar-ui", default-features = false }
+ultar-surface = { path = "../../../platform/ultar-surface", features = ["ui"] }
+ultar-i18n = { path = "../../../system/core/ultar-i18n" }
+
+[dev-dependencies]
+# snapshot: headless renders to PNG (tests/screens.rs)
+ultar-ui = { path = "../../../platform/ultar-ui" }

@@ -73,6 +73,7 @@ members = [
     "apps/ultar-remote",
     "external/ultar-telegram",
     "external/ibis-office/host",
+    "external/ibis-office/pick",
     "platform/ultar-ime",
     "platform/ultar-shell",
     "platform/ultar-mobile",

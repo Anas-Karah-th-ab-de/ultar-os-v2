@@ -9245,6 +9245,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-office-pick"
+version = "0.9.0"
+dependencies = [
+ "ultar-i18n",
+ "ultar-surface",
+ "ultar-ui",
+]
+
+[[package]]
 name = "ultar-office-suite"
 version = "0.9.0"
 
