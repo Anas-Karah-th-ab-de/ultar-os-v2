@@ -19,7 +19,7 @@ was das Gerät oder ihn braucht.
 ### 2. Store und Startpakete – ohne sie startet keine App aus dem Store
 | # | Was | Wo | Quelle |
 |---|---|---|---|
-| 2.1 | **Neuen Paketsatz veröffentlichen**: die Pakete auf dem Server (Katalog vom 25.11.) haben das alte Layout und starten nicht. Bauen → `check-staging.sh` → signieren → `live-check.sh` | Bau: .8 · Signieren/Portal: Inhaber | D `claude/STORE-PRUEFUNG-2026-12-02.md` |
+| 2.1 | **Neuen Paketsatz veröffentlichen**: die Pakete auf dem Server (Katalog vom 25.11.) haben das alte Layout und starten nicht. Bauen → `check-staging.sh` → signieren → `live-check.sh`. *Stand 03.12.:* gebaut und geprüft auf .8 (`build-apps` und `check-staging` ohne Fehler, 13 Pakete installiert und gestartet: store 0.8.2, settings 0.7.1, files 0.7.1, appbuilder 0.8.1, editor, sheet, doc 0.8.0, pdf, remote, images, media, disks 0.1.0, terminal 0.8.0). **Offen:** signieren, veröffentlichen, `live-check.sh` | Signieren/Portal: Inhaber | D `claude/STORE-PRUEFUNG-2026-12-02.md` |
 | 2.2 | Installer bietet Komponenten an, die es nicht gibt – an lieferbare Pakete koppeln (wie der Store es schon tut) | Cloud | D ebd. |
 | 2.3 | Browser, Telefon, Kamera fehlen in `apps.list` | Cloud | D ebd. |
 | 2.4 | Große Pakete (Browser): der Starter liest ein Paket ganz in den Speicher (Grenze 64 MiB) → Prüfung im Datenstrom | Cloud | D ebd. |
