@@ -48,6 +48,7 @@
 //! | `media.update` / `release` / `play_pause` / `next` / `previous` | calls | – | media service |
 //! | `capture.screenshot` / `capture.text` | calls | – | screenshot service (`ultar-captured`) |
 //! | `ocr.read` | call | – | text recognition service (`ultar-ocrd`) |
+//! | `office.tools` / `read` / `change` | calls | – | the office suite's service for the helper (`ultar-office-agent` in the cell of the app `office-suite`, see [`office`]) |
 //! | `camera.prepare` | call | – | camera service for apps from other systems (`ultar-camerad`) |
 //! | `net.state` | topic | yes | network service (`ultar-netd`) |
 //! | `net.set_wifi` / `set_airplane` / `scan` / `connect` | calls | – | network service |
@@ -130,6 +131,7 @@ pub mod net;
 pub mod notify;
 pub mod notify_mirror;
 pub mod ocr;
+pub mod office;
 pub mod power;
 pub mod session;
 pub mod settings;
@@ -240,6 +242,9 @@ mod tests {
         check_call::<super::capture::Screenshot>();
         check_call::<super::capture::Text>();
         check_call::<super::ocr::Read>();
+        check_call::<super::office::Tools>();
+        check_call::<super::office::Read>();
+        check_call::<super::office::Change>();
         check_call::<super::camera::Prepare>();
         check_topic::<super::media::MediaState>();
         check_topic::<super::media::Command>();

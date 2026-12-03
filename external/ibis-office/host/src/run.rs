@@ -1,0 +1,211 @@
+//! One call of the helper as one run of the office program: started with a list of
+//! arguments (no shell), talked to line by line, ended when the time is over. Nothing of the
+//! program stays behind a call.
+
+use std::ffi::OsString;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+use ultar_bus::messages::office;
+
+use crate::agent::{
+    answer, arguments, dirs, document_id, open_args, request, result_text, save_args, Failure, Job,
+    OPEN, SAVE,
+};
+
+/// How long the program may take to end by itself after its last answer.
+const END_GRACE: Duration = Duration::from_secs(2);
+/// How often the end of the program is looked for.
+const END_POLL: Duration = Duration::from_millis(5);
+
+/// Where and how the program runs.
+#[derive(Debug, Clone)]
+pub struct Office {
+    /// The program.
+    pub program: PathBuf,
+    /// The person's areas in the cell; each sub-folder is allowed to the program.
+    pub areas: PathBuf,
+    /// Variables the program gets on top of the cell's.
+    pub env: Vec<(&'static str, OsString)>,
+    /// Longest time of one call, from the start of the program to its end.
+    pub time: Duration,
+    /// Longest line the program may answer with (one answer carries its result twice).
+    pub line: usize,
+}
+
+impl Office {
+    /// The limits of the contract.
+    pub fn new(program: PathBuf, areas: PathBuf, env: Vec<(&'static str, OsString)>) -> Self {
+        Self {
+            program,
+            areas,
+            env,
+            time: Duration::from_millis(office::TIME_LIMIT_MS),
+            line: 4 * office::MAX_RESULT,
+        }
+    }
+}
+
+enum Line {
+    Text(Vec<u8>),
+    TooLong,
+    End,
+}
+
+/// Reads the program's lines, never more than `limit` bytes of one.
+fn read_lines(output: impl Read, limit: usize, lines: &Sender<Line>) {
+    let mut reader = BufReader::new(output);
+    loop {
+        let mut line = Vec::new();
+        let read = (&mut reader)
+            .take(limit as u64 + 1)
+            .read_until(b'\n', &mut line);
+        let next = match read {
+            Ok(0) | Err(_) => Line::End,
+            Ok(_) if line.len() > limit && line.last() != Some(&b'\n') => Line::TooLong,
+            Ok(_) => Line::Text(line),
+        };
+        let last = !matches!(next, Line::Text(_));
+        if lines.send(next).is_err() || last {
+            return;
+        }
+    }
+}
+
+/// The running program and the two threads that carry its input and output, so that
+/// neither a program that does not read nor one that does not write holds the call up.
+struct Session {
+    child: Child,
+    input: Option<Sender<String>>,
+    lines: Receiver<Line>,
+    deadline: Instant,
+    next_id: u64,
+}
+
+impl Session {
+    fn start(office: &Office, job: &Job) -> Result<Self, Failure> {
+        let mut command = Command::new(&office.program);
+        command.args(arguments(job.change, &dirs(&office.areas)));
+        command.envs(office.env.iter().map(|(name, value)| (*name, value)));
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        let deadline = Instant::now() + office.time;
+        let mut child = command.spawn().map_err(|_| Failure::Program)?;
+        let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Failure::Program);
+        };
+        let (input, requests) = channel::<String>();
+        let (answers, lines) = channel();
+        let limit = office.line;
+        let writer = std::thread::Builder::new().spawn(move || {
+            for line in requests {
+                if stdin
+                    .write_all(line.as_bytes())
+                    .and_then(|()| stdin.write_all(b"\n"))
+                    .and_then(|()| stdin.flush())
+                    .is_err()
+                {
+                    return;
+                }
+            }
+            // the last request is written: the input closes and the program ends
+        });
+        let reader = std::thread::Builder::new().spawn(move || read_lines(stdout, limit, &answers));
+        let mut session = Self {
+            child,
+            input: Some(input),
+            lines,
+            deadline,
+            next_id: 1,
+        };
+        if writer.is_err() || reader.is_err() {
+            session.kill();
+            return Err(Failure::Program);
+        }
+        Ok(session)
+    }
+
+    fn kill(&mut self) {
+        self.input = None;
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+
+    /// Runs one tool and waits for its answer, at most until the deadline.
+    fn call(
+        &mut self,
+        tool: &str,
+        args: &serde_json::Map<String, Value>,
+    ) -> Result<Value, Failure> {
+        let id = self.next_id;
+        self.next_id += 1;
+        let sent = self
+            .input
+            .as_ref()
+            .is_some_and(|input| input.send(request(id, tool, args)).is_ok());
+        if !sent {
+            return Err(Failure::Program);
+        }
+        let wait = self.deadline.saturating_duration_since(Instant::now());
+        match self.lines.recv_timeout(wait) {
+            Ok(Line::Text(line)) => answer(
+                std::str::from_utf8(&line)
+                    .map_err(|_| Failure::Program)?
+                    .trim_end(),
+                id,
+            ),
+            Ok(Line::TooLong) => Err(Failure::Size),
+            Ok(Line::End) | Err(RecvTimeoutError::Disconnected) => Err(Failure::Program),
+            Err(RecvTimeoutError::Timeout) => Err(Failure::Time),
+        }
+    }
+
+    /// Closes the input and lets the program end; a program that stays is ended.
+    fn end(&mut self) {
+        self.input = None;
+        let until = self.deadline.min(Instant::now() + END_GRACE);
+        while Instant::now() < until {
+            if matches!(self.child.try_wait(), Ok(Some(_)) | Err(_)) {
+                return;
+            }
+            std::thread::sleep(END_POLL);
+        }
+        self.kill();
+    }
+}
+
+fn talk(session: &mut Session, job: &Job) -> Result<String, Failure> {
+    let mut args = job.args.clone();
+    let mut opened = None;
+    if let Some(path) = &job.document {
+        let id = document_id(&session.call(OPEN, &open_args(path))?)?;
+        args.insert("document_id".to_owned(), Value::String(id.clone()));
+        opened = Some((id, path));
+    }
+    let result = result_text(&session.call(&job.tool, &args)?)?;
+    if let Some((id, path)) = opened.filter(|_| job.saves()) {
+        // not saved: the file is as it was, and the caller is told why
+        session.call(SAVE, &save_args(&id, path))?;
+    }
+    Ok(result)
+}
+
+/// Runs `job` in the office program and returns the tool's result as JSON text.
+pub fn run(office: &Office, job: &Job) -> Result<String, Failure> {
+    let mut session = Session::start(office, job)?;
+    let outcome = talk(&mut session, job);
+    match outcome {
+        Ok(_) | Err(Failure::Tool(_)) => session.end(),
+        // too slow, too large or broken: it is ended at once
+        Err(_) => session.kill(),
+    }
+    outcome
+}

@@ -39,6 +39,7 @@ pub fn area_icon(area: Area) -> IconId {
         Area::Storage => IconId::Disk,
         Area::Devices => IconId::Mesh,
         Area::Power => IconId::Power,
+        Area::Documents => IconId::Office,
     }
 }
 

@@ -497,6 +497,7 @@ app.settings.helper.area.screen = Screen
 app.settings.helper.area.settings = Settings
 app.settings.helper.area.notifications = Notifications
 app.settings.helper.area.storage = Storage
+app.settings.helper.area.documents = Documents
 app.settings.helper.area.devices = Other devices
 app.settings.helper.area.power = Power
 

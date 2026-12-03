@@ -32,11 +32,14 @@ pub enum Area {
     Devices,
     /// Sleep, restart, power off, sign out.
     Power,
+    /// The person's documents, through the office suite: read them, and change them
+    /// after the person confirmed. (Added last: the numbers of the others stay.)
+    Documents,
 }
 
 impl Area {
     /// Every area, in the order surfaces show them.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Apps,
         Self::Settings,
         Self::Network,
@@ -44,6 +47,7 @@ impl Area {
         Self::Screen,
         Self::Notifications,
         Self::Storage,
+        Self::Documents,
         Self::Devices,
         Self::Power,
         Self::Help,
@@ -62,6 +66,7 @@ impl Area {
             Self::Storage => "storage",
             Self::Devices => "devices",
             Self::Power => "power",
+            Self::Documents => "documents",
         }
     }
 
@@ -232,5 +237,9 @@ mod tests {
         assert_eq!(keys.len(), Area::ALL.len() - 1);
         assert_eq!(Area::of_setting("assistant.reach.help"), None);
         assert_eq!(Area::of_setting("assistant.enabled"), None);
+        assert_eq!(
+            Area::of_setting("assistant.reach.documents"),
+            Some(Area::Documents)
+        );
     }
 }

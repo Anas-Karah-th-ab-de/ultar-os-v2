@@ -164,6 +164,7 @@ pub(super) fn assistant() -> Vec<SettingDef> {
         SettingDef::flag("assistant.reach.screen", P, true),
         SettingDef::flag("assistant.reach.notifications", P, true),
         SettingDef::flag("assistant.reach.storage", P, true),
+        SettingDef::flag("assistant.reach.documents", P, true),
         SettingDef::flag("assistant.reach.devices", P, true),
         SettingDef::flag("assistant.reach.power", P, true),
         SettingDef::flag("assistant.check_links", P, true),
