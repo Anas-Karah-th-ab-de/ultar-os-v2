@@ -43,11 +43,14 @@ fn bench(tag: &str) -> Option<(PathBuf, Office)> {
     Some((root, office))
 }
 
+/// A piece of the document's text to replace: the start of its first word (any script).
 fn word(text: &str) -> String {
-    text.split(|c: char| !c.is_ascii_alphabetic())
-        .find(|w| w.len() >= 4)
-        .expect("the document has a Latin word of four letters")
-        .to_owned()
+    text.split(|c: char| !c.is_alphabetic())
+        .find(|w| w.chars().count() >= 2)
+        .expect("the document has a word")
+        .chars()
+        .take(4)
+        .collect()
 }
 
 #[test]
@@ -66,7 +69,7 @@ fn the_real_program_reads_changes_after_a_yes_and_refuses_the_rest() {
 
     // a changing tool in a reading call: the program itself says no, the file stays
     let find = word(&text);
-    let replace = format!("{{\"find\":\"{find}\",\"replace\":\"ULTARTEST\"}}");
+    let replace = serde_json::json!({ "find": find, "replace": "ULTARTEST" }).to_string();
     let refused = call(false, "docx_replace_text", &replace, PLACE);
     eprintln!("real_office: read-only answer: {refused:?}");
     assert!(refused.is_err());
