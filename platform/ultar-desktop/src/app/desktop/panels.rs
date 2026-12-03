@@ -27,6 +27,8 @@ pub(super) struct SidePanels {
     pub(super) scanned: Option<u64>,
     /// Reads the system display's values; when it last did (ms since the start).
     pub(super) sampler: Option<(Sampler, u64)>,
+    /// The bar hides itself (`bar.autohide`).
+    pub(super) hide: crate::model::autohide::AutoHide,
 }
 
 impl SidePanels {
@@ -173,6 +175,7 @@ impl DesktopApp {
         self.shell.shape = shape;
         let view = build_bar(&self.shell, self.look, screen(&self.host).w)?;
         self.bar = self.host.open(&bar_config(shape), view, None)?;
+        self.side.hide.reset();
         self.open_side_panels()?;
         self.sync_background()?;
         self.sync_banners()?;

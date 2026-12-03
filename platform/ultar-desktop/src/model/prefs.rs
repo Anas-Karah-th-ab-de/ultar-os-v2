@@ -201,6 +201,8 @@ pub struct Prefs {
     pub week_start: Option<ultar_i18n::calendar::WeekStart>,
     /// `dock.size`: height of the dock in points (shape "top bar and dock").
     pub dock_size: u16,
+    /// `bar.autohide`: the bar hides when the pointer has left it (`model/autohide.rs`).
+    pub autohide: bool,
 }
 
 impl Default for Prefs {
@@ -217,6 +219,7 @@ impl Default for Prefs {
             desk: DeskPrefs::default(),
             week_start: None,
             dock_size: DOCK_RANGE.2,
+            autohide: false,
         }
     }
 }
@@ -256,6 +259,7 @@ mod tests {
         p.font_percent = 500;
         assert_eq!(p.font_factor(), 2.0);
         assert_eq!(p.dock_size, 56, "the board's dock");
+        assert!(!p.autohide, "the bar is always shown until said");
         p.set_dock_size(72);
         assert_eq!(p.dock_size, 72);
         p.set_dock_size(500);

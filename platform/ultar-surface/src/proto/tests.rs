@@ -48,6 +48,7 @@ fn sample_requests() -> Vec<Request> {
         Request::ListWindows,
         Request::ShellFocus { surface: s },
         Request::ShellFocus { surface: SurfaceId(0) },
+        Request::SetPanelHidden { surface: s, hidden: true },
         Request::WindowAction { window: 7, action: WindowAction::Activate },
         Request::WindowAction { window: 7, action: WindowAction::Minimize },
         Request::WindowAction { window: 7, action: WindowAction::ToggleMaximize },
@@ -327,6 +328,14 @@ fn shell_messages_refuse_bad_values() {
     assert!(Request::decode(31, &[1, 0, 0, 0, 5]).is_err());
     assert!(Event::decode(41, &[2, 0]).is_err(), "unknown edge");
     assert!(Request::decode(41, &[2]).is_err(), "not a bool");
+    // SetPanelHidden: surface and a strict bool, nothing less and nothing after it.
+    assert!(Request::decode(63, &[1, 0, 0, 0, 1]).is_ok());
+    assert!(Request::decode(63, &[1, 0, 0, 0, 2]).is_err(), "not a bool");
+    assert!(Request::decode(63, &[1, 0, 0, 0]).is_err(), "cut short");
+    assert!(
+        Request::decode(63, &[1, 0, 0, 0, 1, 0]).is_err(),
+        "too long"
+    );
     assert!(Request::decode(32, &[3, 0, 0, 0, 0]).is_err());
     // 65 shell windows, 9 layouts, active layout out of range.
     assert!(Event::decode(33, &[65]).is_err());

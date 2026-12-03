@@ -165,9 +165,10 @@ pub enum Role {
     /// everything else dimmed, title bar with the compositor's lock mark
     /// that no app can get.
     SystemDialog,
-    /// The screen of a ringing call (phone app): full screen above everything, the lock
-    /// screen included. While locked it gets pointer and touch input only – keys and the
-    /// on-screen keyboard stay with the lock screen, and it can never unlock.
+    /// The screen of a ringing call (system dialog service): a band at the top of the
+    /// screen, above the lock screen while locked and below system dialogs while not. It
+    /// gets pointer and touch input only – keys and the on-screen keyboard stay with the
+    /// lock screen, and it can never unlock.
     CallScreen,
 }
 

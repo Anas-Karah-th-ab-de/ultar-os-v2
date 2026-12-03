@@ -401,6 +401,8 @@ impl DesktopApp {
             self.rebuild_side_panels(screen)?;
             self.sync_background()?;
         }
+        // a hidden bar is shown before its popups are opened (`autohide.rs`)
+        self.sync_autohide()?;
         if outcome.popup {
             self.sync_popup(screen)?;
         }

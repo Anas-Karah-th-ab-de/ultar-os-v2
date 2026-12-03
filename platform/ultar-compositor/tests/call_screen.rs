@@ -9,7 +9,9 @@ mod common;
 use common::*;
 use std::os::unix::net::UnixStream;
 use ultar_compositor::{Config, RightsTable};
-use ultar_surface::proto::{ErrorCode, Event, OutputId, Request, Rights, Role, SurfaceId};
+use ultar_surface::proto::{
+    ErrorCode, Event, OutputId, Request, Rights, Role, SurfaceId, WindowState,
+};
 
 fn my_uid() -> u32 {
     let (a, _b) = UnixStream::pair().unwrap();
@@ -286,6 +288,45 @@ fn an_unlocked_call_screen_stays_below_system_dialogs() {
     let c = w.content();
     let at = pixel(&comp, (c.x + c.w / 2) as u32, (c.y + c.h / 2) as u32);
     assert_eq!(at, 0xffffff, "the dialog is above the call screen");
+}
+
+/// Unlocked the call screen is the same band at the top (the owner's decision): what is
+/// below it stays visible and takes the pointer.
+#[test]
+fn an_unlocked_call_screen_is_a_band_at_the_top() {
+    let mut comp = compositor(config_with(sysdialog_rights()), &[(800, 600)]);
+    let mut app = Peer::hello(&mut comp);
+    let s = app.window(&mut comp, 1, 0x00ff00);
+    let state = WindowState::Maximized;
+    app.send(&Request::SetState { surface: s, state });
+    app.pump(&mut comp);
+    app.draw(&mut comp, s, 0x00ff00);
+    let mut dialogs = Peer::hello(&mut comp);
+    let call = layer(&mut dialogs, &mut comp, 1, Role::CallScreen, 0x0000ff);
+    let band = dialogs.last_configure(call).unwrap();
+    let height = 600 * ultar_compositor::state::CALL_BAND_PERCENT as u32 / 100;
+    assert_eq!((band.width, band.height), (800, height));
+    comp.render_now();
+    assert_eq!(pixel(&comp, 400, 100), 0x0000ff, "the band");
+    assert_eq!(pixel(&comp, 400, 400), 0x00ff00, "the window below it");
+    dialogs.take();
+    app.take();
+    click(&mut comp, 400.0, 400.0);
+    dialogs.pump(&mut comp);
+    app.pump(&mut comp);
+    assert_eq!(pointer_buttons(&mut dialogs), 0);
+    assert_eq!(
+        pointer_buttons(&mut app),
+        2,
+        "a click below the band is the app's"
+    );
+    click(&mut comp, 400.0, 100.0);
+    dialogs.pump(&mut comp);
+    assert_eq!(
+        pointer_buttons(&mut dialogs),
+        2,
+        "a click in the band is the call's"
+    );
 }
 
 /// Security review S-7: the call screen belongs to a system service. In the shipped rights

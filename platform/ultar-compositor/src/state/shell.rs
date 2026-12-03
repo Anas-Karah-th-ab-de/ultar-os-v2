@@ -41,6 +41,8 @@ pub struct ShellSession {
     pub(super) thumbs: std::collections::HashMap<ClientId, (u64, u32)>,
     /// Phone mode and the edge gesture under way.
     pub phone: super::phone::Phone,
+    /// Panels hidden in place and the work area the windows follow (`panel_hide.rs`).
+    pub(super) hide: super::panel_hide::PanelHide,
 }
 
 impl ShellSession {
@@ -118,7 +120,8 @@ impl State {
         if !self.is_shell_surface(key) {
             return Err(ErrorCode::UnknownObject);
         }
-        if !self.locked() {
+        // nothing hidden gets the keys (`panel_hide.rs`)
+        if !self.locked() && !self.hidden_with_panel(key) {
             self.session.shell.focus = Some(key);
             self.update_ime();
         }
@@ -453,6 +456,9 @@ impl State {
     pub(super) fn shell_surface_gone(&mut self, key: SurfaceKey) {
         if self.session.shell.focus == Some(key) {
             self.session.shell.focus = None;
+        }
+        if matches!(self.surface(key).map(|s| s.role), Some(Role::Panel { .. })) {
+            self.panel_gone(key);
         }
     }
 }

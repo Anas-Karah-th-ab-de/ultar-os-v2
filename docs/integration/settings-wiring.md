@@ -26,6 +26,7 @@ displays (displayd) and the account (accountd) follow their panels as a whole an
 | Date and time | `datetime.automatic` | network service, kernel | once the internet is reached and then every six hours `ultar-netd` asks a time server (SNTP: `pool.ntp.org`, then `time.cloudflare.com`) and sets the clock when it is off by more than a second (`clock_settime`, right `set_time`; the Ultar kernel does not write the clock chip) | `ultar-netd` `time.rs` (unit tests; not run against a server or on a device yet) |
 | Date and time | `datetime.timezone.name`, `datetime.clock_format` | shell (bar), lock screen | the zone's offset from the zone file, else a table: the Arab world without summer time, Berlin, Paris, Vienna, Amsterdam, London, Beirut, Nicosia with their summer-time rule (`ultar_i18n::tz`, shared with the phone shell); before, the bar and the lock screen showed UTC | i18n `tz.rs`, desktop `model/prefs.rs` |
 | Desktop bar | `bar.clock.show_seconds`, `.show_weekday`, `.show_date`, `.show_hijri`, `bar.icon_alignment`, `bar.show_trash`, `bar.show_volumes`, `power.show_battery_percent` | shell | the bar's clock lines (`model/time.rs` `bar_lines_with`; with seconds the bar is built every second), the tiles at the start instead of the centre, trash and drives on or off, the battery level beside the status icons | desktop `model/time.rs`, `link.rs` tests |
+| Desktop bar | `bar.autohide` (standard off) | shell, compositor | on: the bar is hidden 400 ms after the pointer has left it, unless a sheet, menu, the overview, a banner or a mesh toast is open or an app tile is dragged; the pointer at the bar's screen edge shows it at once. The compositor hides the panel in place (`SetPanelHidden`): nothing reserved, not drawn, only a line one point thick at the edge takes the pointer; maximised and snapped windows take the freed room and give it back. In the shape "top bar and dock" the top bar hides, the dock stays. Off: always shown. Unit tests only; not seen on a device, and with touch alone there is no pointer to bring the bar back | desktop `model/autohide.rs`, `app/desktop/autohide.rs`, `link.rs`; compositor `state/panel_hide.rs`, `tests/panel_hide.rs` |
 | Desktop bar | `dock.size` (32–96 points, standard 56) | shell | the dock of the shape "top bar and dock" (`bar.layout` = `top_bar_dock`) is that high, its tiles 12 less (their icons grow and shrink with them); its panel reserves the height plus the 12 points below it (a panel keeps the thickness it was created with: the shell closes the dock and opens it again), the overview, the background and the menus of the dock's tiles follow. Without a dock (standard: the one bar at the bottom) it changes nothing | desktop `model/prefs.rs`, `link.rs`, `shell/shapes.rs`, `tests/top.rs` |
 | Desktop bar | `desktop.icons.enabled`, `.size`, `.start_corner` | shell | the app shortcuts on the desktop background: shown or hidden, small/medium/large tiles (32/48/64), the corner of the first one (columns from there); the background's right-click menu sets size and visibility too (written back to the settings) | desktop `model/prefs.rs`, `tests/desk.rs` |
 | Mouse and touchpad | `pointer.speed` (−10…10), `pointer.natural_scroll`, `pointer.primary_button`, `pointer.acceleration`, `pointer.size` | compositor | displayd follows `settings.changed` and sends `Request::ConfigurePointer` (again after every reconnect); relative motion × 2^(speed/5), scroll deltas reversed; primary and secondary clicks swapped; a velocity profile (1…3×, measured between the event times) when acceleration is on; the pointer image drawn at 1 / 1.5 / 2× the token `size.icon` | compositor `tests/input_config.rs`, displayd `tests/process.rs` (real settingsd + displayd + compositor), settings-e2e |
@@ -140,22 +141,15 @@ Of the first panels (since 2026-11-28): wallpaper choice (`appearance.wallpaper.
 is the system picture "ultar-noir" with the company logo), `appearance.icon_size`, the region formats
 (`region.format.*`, `.calendar`, `.month_names` – `region.first_weekday` is followed by the bar's
 calendar since 2026-12-03),
-`datetime.timezone.automatic`, `.hardware_clock`, `bar.displays`, `bar.autohide`, `dock.position`
-(`dock.size` is followed by the dock since 2026-12-03),
+`datetime.timezone.automatic`, `.hardware_clock`, `bar.displays`, `dock.position`
+(`dock.size` and `bar.autohide` are followed since 2026-12-03),
 the other power timeouts and actions (`power.screen_dim_after`, `.suspend_*`, `.lid_action`,
 `.button_action`, `.charge_limit.*`, `.auto_saver.*`), the other `windows.*` and `workspaces.*`, the
 notification schedule, lock-screen and per-app rows, and the privacy switches except the phone's
 location. Each needs its consumer first (a wallpaper picker, a timer in the power service, the
 compositor's window rules, the notification service's per-app policy, …).
 
-`bar.autohide` waits for the compositor: a panel (`Role::Panel`) reserves the thickness it was
-created with for as long as it exists, and there is no request to change that or to keep a panel
-at the edge without room reserved. Hiding the bar would mean closing its surface – and with it the
-banners and sheets, which are its popups – and no window that is already maximised would take the
-freed room (the work area is only read when a window is placed, maximised or snapped). Needed: a
-request that hides a shell panel in place (nothing reserved, only its edge line takes the pointer;
-the existing `PointerEnter` on that line brings it back) and maximised and snapped windows laid out
-again when the work area changes. `dock.position` (start / end) waits for an upright dock: the
+`dock.position` (start / end) waits for an upright dock: the
 dock's view, the place of its menus, the overview and the background are built for the bottom edge.
 
 Nothing in the system follows these yet. Each line says what it waits for.

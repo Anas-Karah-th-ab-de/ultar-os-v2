@@ -1,5 +1,6 @@
 //! The desktop shell program: the bar (panel at the bottom), its one popup, the bus.
 
+mod autohide;
 mod banners;
 mod effects;
 pub mod link;
@@ -227,7 +228,8 @@ impl DesktopApp {
     pub fn turn(&mut self) -> Result<(), AppError> {
         let seconds = self.shell.d.prefs.clock.seconds;
         let wait = time_to_tick(self.shell.clock.as_ref(), seconds);
-        let events = self.host.dispatch(Some(wait.min(BUS_POLL)))?;
+        let wait = self.wait_for_autohide(wait.min(BUS_POLL));
+        let events = self.host.dispatch(Some(wait))?;
         for event in events {
             self.event(event)?;
         }
@@ -237,6 +239,7 @@ impl DesktopApp {
         self.finish_slow()?;
         self.launch_due(None)?;
         self.tick_banners()?;
+        self.sync_autohide()?;
         let tick = clock_tick(self.shell.clock.as_ref(), seconds);
         if tick != self.shell.clock_shown {
             // A new minute (or second, with bar.clock.show_seconds): the clock of the bar.

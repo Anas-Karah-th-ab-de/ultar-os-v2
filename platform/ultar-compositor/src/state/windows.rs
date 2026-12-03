@@ -177,7 +177,8 @@ impl State {
         best.or_else(|| self.layout.primary().map(|o| o.id))
     }
 
-    /// The area windows may use on an output (minus panels).
+    /// The area windows may use on an output (minus the panels that are shown; a panel
+    /// hidden in place reserves nothing, `panel_hide.rs`).
     pub fn work_area(&self, output: OutputId) -> Rect {
         let Some(o) = self.layout.get(output) else {
             return Rect::new(0, 0, 1, 1);
@@ -191,7 +192,9 @@ impl State {
                 Role::Panel { edge, size } if s.image.is_some() => Some((edge, size as i32)),
                 _ => None,
             }) {
-                area = layers::reserve(area, edge, size, self.rtl());
+                if !self.panel_hidden(*key) {
+                    area = layers::reserve(area, edge, size, self.rtl());
+                }
             }
         }
         area

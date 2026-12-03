@@ -23,7 +23,7 @@ pub const BAR_POSITION: &str = "bar.layout";
 pub const DOCK_SIZE: &str = "dock.size";
 
 /// Settings the bar follows.
-pub const FOLLOWED: [&str; 40] = [
+pub const FOLLOWED: [&str; 41] = [
     "region.language",
     "region.first_weekday",
     "appearance.theme",
@@ -39,6 +39,7 @@ pub const FOLLOWED: [&str; 40] = [
     "bar.icon_alignment",
     "bar.show_trash",
     "bar.show_volumes",
+    "bar.autohide",
     "dock.size",
     "power.show_battery_percent",
     "accessibility.high_contrast",
@@ -255,6 +256,7 @@ fn apply_pref(d: &mut Desktop, key: &str, value: &SettingValue) -> bool {
         ("bar.icon_alignment", SettingValue::Text(t)) => p.icons_start = t == "start",
         ("bar.show_trash", SettingValue::Flag(on)) => p.show_trash = *on,
         ("bar.show_volumes", SettingValue::Flag(on)) => p.show_volumes = *on,
+        ("bar.autohide", SettingValue::Flag(on)) => p.autohide = *on,
         ("dock.size", SettingValue::Integer(v)) => p.set_dock_size(*v),
         ("power.show_battery_percent", SettingValue::Flag(on)) => p.battery_percent = *on,
         (k, v) if k.starts_with("desktop.") => return p.desk.apply(k, v),
@@ -284,7 +286,10 @@ mod tests {
         assert_eq!(d.lang, Lang::De);
         apply_setting(&mut d, "region.language", &text("xx"));
         assert_eq!(d.lang, Lang::De, "an unknown language changes nothing");
-        assert_eq!(d.prefs.week_start, None, "the language's week start until said");
+        assert_eq!(
+            d.prefs.week_start, None,
+            "the language's week start until said"
+        );
         apply_setting(&mut d, "region.first_weekday", &text("monday"));
         let monday = Some(ultar_i18n::calendar::WeekStart::Monday);
         assert_eq!(d.prefs.week_start, monday);
@@ -318,6 +323,11 @@ mod tests {
         apply_setting(&mut d, "dock.size", &text("big"));
         assert_eq!(d.prefs.dock_size, 96, "another type changes nothing");
         assert!(FOLLOWED.contains(&"dock.size"));
+        assert!(!d.prefs.autohide, "the bar is always shown until said");
+        apply_setting(&mut d, "bar.autohide", &text("yes"));
+        assert!(!d.prefs.autohide, "another type changes nothing");
+        apply_setting(&mut d, "bar.autohide", &SettingValue::Flag(true));
+        assert!(d.prefs.autohide && FOLLOWED.contains(&"bar.autohide"));
         // every followed key is a key of the schema's shape (area.name…)
         assert!(FOLLOWED.iter().all(|k| k.contains('.')));
     }

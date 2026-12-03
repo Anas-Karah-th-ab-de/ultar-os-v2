@@ -37,7 +37,7 @@ pub fn reserve(area: Rect, edge: Edge, size: i32, rtl: bool) -> Rect {
 }
 
 /// The strip a panel occupies.
-fn panel_strip(area: Rect, edge: Edge, size: i32, rtl: bool) -> Rect {
+pub(super) fn panel_strip(area: Rect, edge: Edge, size: i32, rtl: bool) -> Rect {
     let rest = reserve(area, edge, size, rtl);
     match edge {
         Edge::Top => Rect::new(area.x, area.y, area.w, rest.y - area.y),
@@ -47,14 +47,14 @@ fn panel_strip(area: Rect, edge: Edge, size: i32, rtl: bool) -> Rect {
     }
 }
 
-/// Share of the screen height the call screen gets while locked: a band at
-/// the top. Everything below – the lock screen's entry area (PIN pad,
-/// password) – stays the lock's, for drawing and for pointer and touch, so a
-/// call screen can never draw a copy of the PIN pad and harvest the taps
-/// (security review S-5).
+/// Share of the screen height the call screen gets, locked or not: a band at
+/// the top. While locked everything below – the lock screen's entry area (PIN
+/// pad, password) – stays the lock's, for drawing and for pointer and touch,
+/// so a call screen can never draw a copy of the PIN pad and harvest the taps
+/// (security review S-5). Unlocked the windows below it stay visible and usable.
 pub const CALL_BAND_PERCENT: i32 = 30;
 
-/// The band the call screen gets while locked.
+/// The band the call screen gets.
 fn call_band(screen: Rect) -> Rect {
     Rect::new(
         screen.x,
@@ -91,11 +91,11 @@ impl State {
         let margin = Space::S16.points() as i32;
         let rect = match s.role {
             Role::Toplevel | Role::SystemDialog => return None,
-            Role::CallScreen if self.locked() => {
+            Role::CallScreen => {
                 let band = call_band(screen);
                 Rect::new(band.x, band.y, w.min(band.w), h.min(band.h))
             }
-            Role::Background | Role::Lock | Role::CallScreen => Rect::new(screen.x, screen.y, w, h),
+            Role::Background | Role::Lock => Rect::new(screen.x, screen.y, w, h),
             Role::Panel { edge, size } => {
                 let strip = panel_strip(screen, edge, size as i32, self.rtl());
                 Rect::new(
@@ -170,6 +170,16 @@ impl State {
     /// While locked only the lock screen, the on-screen keyboard and the call
     /// screen (a ringing call is answered without unlocking).
     pub fn scene_parts(&self) -> (Vec<Placed>, Vec<SurfaceKey>) {
+        self.scene_for(false)
+    }
+
+    /// The scene as the pointer and touch see it: the drawn scene, and of every hidden
+    /// panel the line at its screen edge (`panel_hide.rs`).
+    pub(super) fn input_scene(&self) -> Vec<Placed> {
+        self.scene_for(true).0
+    }
+
+    fn scene_for(&self, input: bool) -> (Vec<Placed>, Vec<SurfaceKey>) {
         let locked = self.locked();
         let mut out = Vec::new();
         let mut above: Vec<(u8, Placed)> = Vec::new();
@@ -181,6 +191,13 @@ impl State {
             }
             let Some(content) = self.layer_rect(key) else {
                 continue;
+            };
+            let content = match self.hidden_edge(key) {
+                // A hidden panel is not drawn; its popups are hidden with it.
+                Some(_) if !input => continue,
+                Some(edge) => edge,
+                None if self.hidden_with_panel(key) => continue,
+                None => content,
             };
             let placed = Placed {
                 key,
@@ -200,19 +217,7 @@ impl State {
             }
         }
         if !locked {
-            for (i, w) in self.windows.iter().enumerate().filter(|(_, w)| w.visible()) {
-                let placed = Placed {
-                    key: w.key,
-                    content: w.content(),
-                    window: Some(i),
-                };
-                if w.secure {
-                    above.push((rank(Role::SystemDialog, locked), placed));
-                    continue;
-                }
-                out.push(placed);
-                out.extend(popups.remove(&w.key).unwrap_or_default());
-            }
+            self.place_windows(&mut out, &mut above, &mut popups);
         }
         above.sort_by_key(|(r, _)| *r);
         for (_, placed) in above {
@@ -224,6 +229,28 @@ impl State {
         self.cull(out)
     }
 
+    /// The visible windows, each followed by its popups; system dialogs go above the layers.
+    fn place_windows(
+        &self,
+        out: &mut Vec<Placed>,
+        above: &mut Vec<(u8, Placed)>,
+        popups: &mut std::collections::HashMap<SurfaceKey, Vec<Placed>>,
+    ) {
+        for (i, w) in self.windows.iter().enumerate().filter(|(_, w)| w.visible()) {
+            let placed = Placed {
+                key: w.key,
+                content: w.content(),
+                window: Some(i),
+            };
+            if w.secure {
+                above.push((rank(Role::SystemDialog, false), placed));
+                continue;
+            }
+            out.push(placed);
+            out.extend(popups.remove(&w.key).unwrap_or_default());
+        }
+    }
+
     /// Damages everything when the overdraw budget leaves out other
     /// surfaces than at the last frame.
     pub fn refresh_culled(&mut self) {
@@ -231,20 +258,6 @@ impl State {
         if culled != self.session.culled {
             self.session.culled = culled;
             self.damage_all();
-        }
-    }
-
-    /// Sends every call screen its size again (the session was locked or
-    /// unlocked: band or full screen).
-    pub(super) fn configure_call_screens(&mut self) {
-        let calls: Vec<SurfaceKey> = self
-            .layers
-            .iter()
-            .copied()
-            .filter(|&k| self.surface(k).is_some_and(|s| s.role == Role::CallScreen))
-            .collect();
-        for key in calls {
-            self.configure_layer(key);
         }
     }
 
@@ -259,11 +272,11 @@ impl State {
         let screen = output.logical_rect();
         let scale = output.scale_milli;
         let (w, h) = match role {
-            Role::CallScreen if self.locked() => {
+            Role::CallScreen => {
                 let band = call_band(screen);
                 (band.w, band.h)
             }
-            Role::Background | Role::Lock | Role::CallScreen => (screen.w, screen.h),
+            Role::Background | Role::Lock => (screen.w, screen.h),
             Role::Panel { edge, size } => {
                 let strip = panel_strip(screen, edge, size as i32, self.rtl());
                 (strip.w, strip.h)

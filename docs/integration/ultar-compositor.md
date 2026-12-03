@@ -276,8 +276,11 @@ docs/integration/desktop-shell.md.
 ## 10. Right `ui.call-screen` (phone app, 2026-11-24)
 
 New role `Role::CallScreen` (wire 8) and right `Rights::CALL_SCREEN` (128 since the wave-8 integration – 64 is `OUTPUT_CONFIG` of the display service), manifest
-name `ui.call-screen`. The incoming-call screen is laid out full screen and stacked above the lock
-screen (rank 7); while locked it is shown with the lock screen and the on-screen keyboard. It gets
+name `ui.call-screen`. The incoming-call screen is a band at the top of the screen
+(`CALL_BAND_PERCENT`, 30 % of its height) – locked and, since 2026-12-03 by the owner's decision,
+unlocked too (it filled the screen then; its size no longer changes with the lock). Locked it is
+stacked above the lock screen (rank 7) and shown with the lock screen and the on-screen keyboard;
+unlocked it stays below system dialogs and the windows under the band stay usable. It gets
 pointer and touch input only: keys and IME commits keep going to the lock screen (`text_target`),
 and `Unlock` is refused (it needs a lock surface of the same client). Without the right the role
 is refused with `Permission`. Tests: `tests/call_screen.rs` (2). Details:
@@ -292,3 +295,35 @@ manifest name `ui.client-header`: the toplevel draws its own header; the composi
 bar (`Window::client_header`, `decorated()` false) and sends a configure for the larger content.
 Refused (`Permission`) without the right and for system dialogs. Move/resize/snap, Alt+F4 and the
 "not responding" handling stay with the compositor. Tests: `tests/call_screen.rs`.
+
+## 12. A panel hidden in place (`bar.autohide`, 2026-12-03)
+
+Request `SetPanelHidden { surface, hidden }` (opcode 63; body: surface `u32`, a strict bool) with
+`Rights::SHELL`, for a surface of the sender with the role `Panel` only: `Permission` without the
+right, `UnknownObject` for any other surface (a window, a popup, another client's panel). Asking
+for the state the panel has changes nothing. Code: `state/panel_hide.rs`, tests
+`tests/panel_hide.rs`.
+
+- A hidden panel keeps its surface, its size and its place, but is **not drawn** and **reserves
+  nothing**: `State::work_area` leaves it out, so windows get the whole edge.
+- A line one logical point thick (`HIDDEN_EDGE`) at the panel's screen edge still takes the
+  pointer, at the panel's place in the stack – below overlays, system dialogs (modal as ever), the
+  on-screen keyboard, the lock screen and the call screen, and not at all while the session is
+  locked. The pointer on it gives the panel the usual `PointerEnter` (coordinates of the whole
+  panel); the shell answers with `SetPanelHidden { hidden: false }`. During a pointer grab (a
+  window being moved or resized, a drag) no surface is entered, so the line does nothing then.
+- **Popups of a hidden panel** (sheets, menus, banners) are hidden with it: not drawn, no pointer,
+  and the shell's keyboard focus is taken back from them (`ShellFocusLost`); `ShellFocus` on a
+  hidden panel or its popup is not granted. They are shown again with the panel. The shell is
+  expected not to hide the bar while one is open, and to show the bar before it opens one; the
+  compositor chose the side on which nothing invisible holds the pointer or the keys.
+- **Windows follow the work area.** Whenever the primary output's work area is not the one the
+  windows were last laid out for – a panel hidden or shown, a panel that got its first content,
+  lost it or went (the shell died) – every maximised and snapped window whose place differs gets
+  a configure for its new place, as when it was maximised or snapped (`sync_work_area`). Free
+  windows stay, minimised ones are placed when they come back, fullscreen ones never depended on
+  it. This runs on those events only, never per frame; changes of the outputs were already
+  handled by `outputs_changed`.
+
+No new right and nothing for apps: a panel still needs `ui.shell` to exist, and a hidden one
+takes less room and less input than a shown one. Not seen on a device or in QEMU.

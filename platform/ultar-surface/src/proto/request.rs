@@ -312,6 +312,17 @@ pub enum Request {
         /// On.
         on: bool,
     },
+    /// Hides one of the shell's own panels in place, or shows it again (needs
+    /// [`Rights::SHELL`]; `bar.autohide`). A hidden panel is not drawn and reserves no room
+    /// (windows get the whole edge), its popups are not shown and take no input; only a line
+    /// one point thick at its screen edge still takes the pointer, so `PointerEnter` on the
+    /// panel tells the shell to show it again.
+    SetPanelHidden {
+        /// The panel (role `Panel` of the sender).
+        surface: SurfaceId,
+        /// Hidden.
+        hidden: bool,
+    },
     /// Sets the whole output arrangement (needs [`Rights::OUTPUT_CONFIG`]);
     /// answered by `OutputSetupDone`.
     ConfigureOutputs {
@@ -519,6 +530,7 @@ impl Request {
             Request::SetCursorShape { .. } => 61,
             Request::ConfigureIdle { .. } => 62,
             Request::ConfigureWindows { .. } => 63,
+            Request::SetPanelHidden { .. } => 64,
         }
     }
 
@@ -687,6 +699,9 @@ impl Request {
             }
             Request::SetPhoneMode { on } => {
                 w.bool(*on);
+            }
+            Request::SetPanelHidden { surface, hidden } => {
+                w.u32(surface.0).bool(*hidden);
             }
             Request::ConfigureOutputs { setup } => setup.encode(w),
             Request::ConfirmOutputs { serial } => {

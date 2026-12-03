@@ -8,7 +8,8 @@ use crate::pixels::Image;
 use crate::surface::{Buffer, Storage, Surface};
 use ultar_hal_gfx::shm::SealedMapping;
 use ultar_surface::proto::{
-    BufferId, ErrorCode, Event, PixelFormat, Request, Rights, Role, SurfaceId, MAX_DAMAGE, MAX_SIDE,
+    BufferId, ErrorCode, Event, OutputId, PixelFormat, Request, Rights, Role, SurfaceId,
+    MAX_DAMAGE, MAX_SIDE,
 };
 
 type Outcome = Result<(), ErrorCode>;
@@ -247,27 +248,30 @@ impl State {
             Request::SetKeyboardLayout { index } => self.set_keyboard_layout(client, index),
             Request::SetKeyboardLayouts { names } => self.set_keyboard_layouts(client, &names),
             Request::SetPhoneMode { on } => self.set_phone_mode(client, on),
+            Request::SetPanelHidden { surface, hidden } => {
+                self.set_panel_hidden(client, surface, hidden)
+            }
             Request::WindowThumbnail { .. }
             | Request::SwitchWorkspace { .. }
             | Request::MoveToWorkspace { .. } => self.apply_overview(client, request),
-            Request::Capture { output } => {
-                let c = self
-                    .clients
-                    .get_mut(&client)
-                    .ok_or(ErrorCode::UnknownObject)?;
-                if !c.rights.contains(Rights::CAPTURE) {
-                    return Err(ErrorCode::Permission);
-                }
-                if self.layout.get(output).is_none() {
-                    return Err(ErrorCode::UnknownObject);
-                }
-                if let Some(c) = self.clients.get_mut(&client) {
-                    c.capture = Some((output, 0));
-                }
-                Ok(())
-            }
+            Request::Capture { output } => self.capture(client, output),
             other => self.apply_transfer(client, other),
         }
+    }
+
+    /// `Capture`: the client gets the frames of `output` (needs the capture right).
+    fn capture(&mut self, client: ClientId, output: OutputId) -> Outcome {
+        let c = self.clients.get(&client).ok_or(ErrorCode::UnknownObject)?;
+        if !c.rights.contains(Rights::CAPTURE) {
+            return Err(ErrorCode::Permission);
+        }
+        if self.layout.get(output).is_none() {
+            return Err(ErrorCode::UnknownObject);
+        }
+        if let Some(c) = self.clients.get_mut(&client) {
+            c.capture = Some((output, 0));
+        }
+        Ok(())
     }
 
     /// The client answered a ping: it is responsive again.
@@ -474,6 +478,10 @@ impl State {
             if let Some(r) = old {
                 // Layers can change size with every commit: damage all.
                 self.damage_logical(r);
+            }
+            if matches!(self.surface(key).map(|s| s.role), Some(Role::Panel { .. })) {
+                // a panel that got or lost its content reserves or frees its edge
+                self.sync_work_area();
             }
             if self.surface(key).is_some_and(|s| s.image.is_none()) {
                 return;

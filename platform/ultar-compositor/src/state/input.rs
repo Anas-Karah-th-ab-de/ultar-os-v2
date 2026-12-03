@@ -237,7 +237,7 @@ impl State {
     pub fn hit_test(&self, x: f64, y: f64) -> Option<(SurfaceKey, Part, Rect)> {
         let (px, py) = (x.floor() as i32, y.floor() as i32);
         let rtl = self.rtl();
-        for placed in self.scene().iter().rev() {
+        for placed in self.input_scene().iter().rev() {
             if let Some(i) = placed.window {
                 let w = &self.windows[i];
                 let f = w.frame;
@@ -256,7 +256,11 @@ impl State {
                     return None;
                 }
             } else if placed.content.contains(px, py) && self.solid_at(placed, x, y) {
-                return Some((placed.key, Part::Content, placed.content));
+                // the edge line of a hidden panel stands for the whole panel
+                let whole = self
+                    .hidden_edge(placed.key)
+                    .and(self.layer_rect(placed.key));
+                return Some((placed.key, Part::Content, whole.unwrap_or(placed.content)));
             }
         }
         None
@@ -268,7 +272,7 @@ impl State {
         let Some(s) = self.surface(placed.key) else {
             return false;
         };
-        if s.opaque {
+        if s.opaque || self.panel_hidden(placed.key) {
             return true;
         }
         let Some(img) = s.image.as_ref() else {

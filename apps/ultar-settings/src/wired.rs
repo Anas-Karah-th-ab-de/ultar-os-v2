@@ -84,6 +84,8 @@ pub const WIRED: &[(&str, &str)] = &[
     ("bar.icon_alignment", "shell"),
     ("bar.show_trash", "shell"),
     ("bar.show_volumes", "shell"),
+    // the bar hides when the pointer has left it (the compositor hides the panel in place)
+    ("bar.autohide", "shell"),
     ("dock.size", "shell"),
     ("power.show_battery_percent", "shell"),
     // The app shortcuts on the desktop background: shown, their size, their corner.
@@ -396,6 +398,7 @@ mod tests {
             "datetime.clock_format",
             "bar.clock.show_hijri",
             "bar.icon_alignment",
+            "bar.autohide",
             "dock.size",
             "power.show_battery_percent",
             "notifications.do_not_disturb",
@@ -416,7 +419,6 @@ mod tests {
             "workspaces.count",
             "privacy.camera",
             "notifications.dnd_schedule.enabled",
-            "bar.autohide",
             "dock.position",
             "datetime.timezone.automatic",
         ] {

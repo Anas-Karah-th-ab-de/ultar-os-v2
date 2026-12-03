@@ -181,6 +181,10 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
             key: super::ImeKey::decode(r)?,
         },
         41 => Request::SetPhoneMode { on: r.bool()? },
+        64 => Request::SetPanelHidden {
+            surface: surface(r)?,
+            hidden: r.bool()?,
+        },
         42 => Request::ClientHeader {
             surface: surface(r)?,
             on: match r.u8()? {

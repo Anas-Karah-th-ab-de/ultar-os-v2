@@ -3,6 +3,7 @@
 //! that the views and the click handling can be tested without a compositor.
 
 pub mod apps;
+pub mod autohide;
 pub mod calc;
 pub mod calendar;
 pub mod calls;
