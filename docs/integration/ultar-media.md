@@ -30,6 +30,17 @@ The player was the browser's (`apps/ultar-web/src/media`). It now lives in
 - `frame.rs`: the video picture fitted into the window (letterbox, nearest pixel).
 - `files.rs`: which endings the app takes (what the launcher sends as music/video).
 
+## Opus and subtitles (03.12.2026)
+- **Opus** (Ogg Opus `.opus`/`.ogg`, mono and stereo): the container is symphonia's, the decoder
+  the `opus-decoder` crate (pure Rust, no unsafe, MIT/Apache-2.0); pre-skip honoured. Test: an Ogg
+  Opus file built in the test decodes to the exact number of samples. Not heard on a device; the
+  crate is young (0.1) – listen to real files before relying on it.
+- **Subtitles**: `<video name>.srt` beside the video is read (at most 2 MiB, 20 000 lines, 300
+  characters a line; markup taken out; a link is not followed) and its line shown below the picture
+  (`subtitles.rs`). Not there: subtitles inside the file, `.ass`/`.vtt`, choosing among several.
+- **Playlist**: the media files of the folder in name order are the list (previous/next, a song is
+  followed by the next file). Not there: a saved list, shuffle, repeat.
+
 ## Security
 - Reads only: manifest without bus and network, places read-only.
 - Every URI and every file is hostile input: `..`, encoded `/`, control characters, other schemes
@@ -51,8 +62,18 @@ heard), on the Ultar kernel or a device, the image build with the app, real-worl
 variable frame rate, B-frames in bulk), A/V sync by ear.
 
 ## Not there
-WebM/VP8/VP9/AV1 video (candidate: `rav1d`), H.265, Opus, MP4 with fragmented (`moof`) layout,
+WebM/VP8/VP9/AV1 video and H.265 (see below), MP4 with fragmented (`moof`) layout,
 subtitles, several sound tracks, playlists, volume in the app (the system's volume applies), cover
 art, background playing with the window closed, hardware decoding, a slider without its value text
 (the toolkit's slider always writes one). In Arabic the bar follows the line (previous at the
 right); whether media controls should rather stay left-to-right is the owner's call.
+
+## Why VP9, AV1 and H.265 are still missing
+- **AV1**: `rav1d` (the Rust port of dav1d) is the candidate, but it offers a C interface (unsafe
+  calls, which this workspace forbids in apps and platform crates); the forks with a safe interface
+  are young and unreviewed. Needs: a reviewed safe wrapper, a WebM demuxer (`matroska-demuxer`), a
+  build with its assembly (nasm) in the image builders.
+- **VP9**: no established decoder in Rust; the ones on crates.io are new and unreviewed.
+- **H.265**: no permissively licensed decoder in Rust, and the codec carries patent licences – the
+  owner's decision.
+A decoder parses hostile input inside the app's cell; an unreviewed one is not put into the system.

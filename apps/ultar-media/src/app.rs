@@ -52,6 +52,7 @@ pub(crate) struct Nodes {
     pub(crate) picture: Option<NodeId>,
     pub(crate) slider: Option<NodeId>,
     pub(crate) time: Option<NodeId>,
+    pub(crate) subtitle: Option<NodeId>,
 }
 
 /// What the window last showed of the player (a difference is a reason to paint).
@@ -61,6 +62,8 @@ struct Seen {
     serial: u64,
     has_picture: bool,
     second: Option<u64>,
+    /// Start of the subtitle line shown (`None`: none).
+    cue: Option<Duration>,
 }
 
 /// The media player's window.
@@ -72,6 +75,8 @@ pub struct MediaApp {
     siblings: Vec<String>,
     player: Option<Player>,
     failed: Option<OpenError>,
+    /// The lines of the video's subtitle file.
+    pub(crate) cues: Vec<crate::subtitles::Cue>,
     pub(crate) nodes: Nodes,
     seen: Seen,
     /// Another sound card node than the system's (tests).
@@ -108,6 +113,7 @@ impl MediaApp {
             siblings: Vec::new(),
             player: None,
             failed: None,
+            cues: Vec::new(),
             nodes: Nodes::default(),
             seen: Seen::default(),
             pcm: pcm.map(str::to_owned),
@@ -125,11 +131,16 @@ impl MediaApp {
     fn open(&mut self, place: Place) {
         // the old player's threads stop when it is dropped
         (self.player, self.failed) = (None, None);
+        self.cues.clear();
         self.seen = Seen::default();
         match files::open(&self.areas, &place) {
-            Ok((source, siblings)) => {
+            Ok(files::Opened {
+                source,
+                siblings,
+                cues,
+            }) => {
                 let mime = files::mime_of(&place.name);
-                self.siblings = siblings;
+                (self.siblings, self.cues) = (siblings, cues);
                 self.player = Some(match &self.pcm {
                     Some(pcm) => Player::open_with(source, mime, None, pcm),
                     None => Player::open(source, mime, None),
@@ -312,7 +323,31 @@ impl MediaApp {
             self.redraw()?;
             changed = true;
         }
-        Ok(self.tick()? || changed)
+        let spoken = self.speak()?;
+        Ok(self.tick()? || changed || spoken)
+    }
+
+    /// The subtitle line for the time played, as text (`None`: none is shown now).
+    pub fn subtitle(&self) -> Option<&str> {
+        let (now, _) = self.time()?;
+        crate::subtitles::at(&self.cues, now).map(|c| c.text.as_str())
+    }
+
+    /// Puts the subtitle line of this moment below the picture when it changed.
+    fn speak(&mut self) -> Result<bool, UiError> {
+        let Some(node) = self.nodes.subtitle else {
+            return Ok(false);
+        };
+        let now = self.time().map_or(Duration::ZERO, |t| t.0);
+        let cue = crate::subtitles::at(&self.cues, now);
+        let start = cue.map(|c| c.from);
+        if start == self.seen.cue {
+            return Ok(false);
+        }
+        self.seen.cue = start;
+        let text = cue.map_or("", |c| c.text.as_str()).to_owned();
+        self.ui.set_label(node, Label::data(&text))?;
+        Ok(true)
     }
 
     /// Whether pictures are coming (the window then asks more often).
@@ -386,7 +421,7 @@ impl MediaApp {
     /// Builds the tree (also after a size change, and when the player's state changed).
     pub fn rebuild(&mut self) -> Result<(), UiError> {
         self.nodes = Nodes::default();
-        self.seen.second = None;
+        (self.seen.second, self.seen.cue) = (None, None);
         self.ui.clear();
         self.ui
             .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
@@ -402,6 +437,7 @@ impl MediaApp {
             }
         }
         if self.player.is_some() {
+            self.subtitle_bar()?;
             self.seek_bar()?;
             self.command_bar()?;
         }

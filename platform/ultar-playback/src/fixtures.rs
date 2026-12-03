@@ -131,3 +131,52 @@ fn write(frames: u32) -> Fallible<Vec<u8>> {
 pub fn mp4_file(frames: u32) -> Vec<u8> {
     write(frames).unwrap_or_default()
 }
+
+/// One Ogg page: `kind` 2 starts the stream, 4 ends it; every packet is shorter than 255 bytes.
+fn ogg_page(kind: u8, granule: u64, sequence: u32, packets: &[&[u8]]) -> Vec<u8> {
+    let mut page = b"OggS\0".to_vec();
+    page.push(kind);
+    page.extend_from_slice(&granule.to_le_bytes());
+    page.extend_from_slice(&0x5545_u32.to_le_bytes());
+    page.extend_from_slice(&sequence.to_le_bytes());
+    page.extend_from_slice(&[0; 4]);
+    page.push(packets.len() as u8);
+    page.extend(packets.iter().map(|p| p.len() as u8));
+    for packet in packets {
+        page.extend_from_slice(packet);
+    }
+    let mut crc = 0u32;
+    for &byte in &page {
+        crc ^= u32::from(byte) << 24;
+        for _ in 0..8 {
+            crc = if crc & 0x8000_0000 != 0 {
+                (crc << 1) ^ 0x04C1_1DB7
+            } else {
+                crc << 1
+            };
+        }
+    }
+    page[22..26].copy_from_slice(&crc.to_le_bytes());
+    page
+}
+
+/// An Ogg Opus file of `frames` silent mono frames of 20 ms (pre-skip 312).
+pub fn opus_silence(frames: u32) -> Vec<u8> {
+    let mut head = b"OpusHead\x01\x01".to_vec();
+    head.extend_from_slice(&312u16.to_le_bytes());
+    head.extend_from_slice(&48_000u32.to_le_bytes());
+    head.extend_from_slice(&[0, 0, 0]);
+    let mut tags = b"OpusTags".to_vec();
+    tags.extend_from_slice(&5u32.to_le_bytes());
+    tags.extend_from_slice(b"ultar");
+    tags.extend_from_slice(&0u32.to_le_bytes());
+    let mut out = ogg_page(2, 0, 0, &[&head]);
+    out.extend(ogg_page(0, 0, 1, &[&tags]));
+    // the frame every Opus decoder knows as silence: CELT, full band, 20 ms, mono
+    let silence: &[u8] = &[0xF8, 0xFF, 0xFE];
+    for i in 0..frames {
+        let kind = if i + 1 == frames { 4 } else { 0 };
+        out.extend(ogg_page(kind, u64::from(i + 1) * 960, i + 2, &[silence]));
+    }
+    out
+}

@@ -234,3 +234,31 @@ fn every_button_is_inside_the_window_on_a_phone_and_wide() {
     assert_eq!(clock_text(Duration::from_secs(75)), "1:15");
     assert_eq!(clock_text(Duration::from_secs(3725)), "1:02:05");
 }
+
+#[test]
+fn a_video_shows_the_lines_of_the_srt_file_beside_it() {
+    let root = Root::new();
+    let folder = root.0.join("media-music/أغاني");
+    let srt = "1\n00:00:00,000 --> 00:00:00,900\n<i>first</i> line\n\n2\n00:00:01,200 --> 00:00:01,900\nالسطر الثاني\n";
+    std::fs::write(folder.join("c.srt"), srt).unwrap();
+    // a subtitle file that is a link is not read
+    std::fs::write(root.0.join("other.srt"), srt).unwrap();
+    std::fs::copy(folder.join("c.mp4"), folder.join("d.mp4")).unwrap();
+    std::os::unix::fs::symlink(root.0.join("other.srt"), folder.join("d.srt")).unwrap();
+    let mut app = open(&root, Some("c.mp4"), Lang::En, WIDE);
+    until(&mut app, |a| a.status() == Some(Status::Playing));
+    press(&mut app, Command::Toggle);
+    let node = app.slider().unwrap();
+    let seek = |app: &mut MediaApp, seconds: f32| {
+        let kind = ActionKind::ValueChanged(seconds);
+        app.actions(vec![Action { node, kind }]).unwrap();
+        app.poll().unwrap();
+        app.subtitle().map(str::to_owned)
+    };
+    assert_eq!(seek(&mut app, 0.5).as_deref(), Some("first line"));
+    assert_eq!(seek(&mut app, 1.0), None, "between two lines");
+    assert_eq!(seek(&mut app, 1.5).as_deref(), Some("السطر الثاني"));
+    let mut other = open(&root, Some("d.mp4"), Lang::En, WIDE);
+    until(&mut other, |a| a.status() == Some(Status::Playing));
+    assert_eq!(other.subtitle(), None);
+}

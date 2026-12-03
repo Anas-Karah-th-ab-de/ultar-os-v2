@@ -13,3 +13,4 @@ mod app_bar;
 pub mod files;
 pub mod frame;
 pub mod i18n;
+pub mod subtitles;

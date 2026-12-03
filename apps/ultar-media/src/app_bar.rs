@@ -35,6 +35,18 @@ impl MediaApp {
         Ok(())
     }
 
+    /// The line of the subtitles, centred below the picture. The bar is there whenever the
+    /// video has subtitles (also between two lines), so that the picture does not jump.
+    pub(crate) fn subtitle_bar(&mut self) -> Result<(), UiError> {
+        if self.cues.is_empty() {
+            return Ok(());
+        }
+        let text = self.subtitle().unwrap_or("").to_owned();
+        let bar = self.bar(Flex::row().main(MainAlign::Center), Space::S8)?;
+        self.nodes.subtitle = Some(self.ui.add(bar, Text::new(Label::data(&text)))?);
+        Ok(())
+    }
+
     /// The time played and, when the length is known, the slider to move in the file.
     pub(crate) fn seek_bar(&mut self) -> Result<(), UiError> {
         let (Some(text), Some((now, length))) = (self.time_text(), self.time()) else {

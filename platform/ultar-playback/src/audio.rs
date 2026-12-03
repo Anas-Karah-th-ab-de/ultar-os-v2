@@ -6,7 +6,7 @@ use crate::source::Source;
 use crate::RATE;
 use std::time::Duration;
 use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{Decoder, DecoderOptions, CODEC_TYPE_NULL};
+use symphonia::core::codecs::{Decoder, DecoderOptions, CODEC_TYPE_NULL, CODEC_TYPE_OPUS};
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
@@ -20,10 +20,22 @@ pub enum AudioError {
     Unsupported,
 }
 
+/// Longest Opus frame: 120 ms at 48 kHz.
+const OPUS_FRAME: usize = 5760;
+
+/// What decodes the track's packets.
+enum Codec {
+    /// One of symphonia's decoders.
+    Symphonia(Box<dyn Decoder>),
+    /// Opus (always 48 kHz): the decoder, its channels, and the frames still to drop at the
+    /// start (the stream's pre-skip).
+    Opus(Box<opus_decoder::OpusDecoder>, usize, usize),
+}
+
 /// The decoded sound, chunk by chunk.
 pub struct AudioStream {
     format: Box<dyn FormatReader>,
-    decoder: Box<dyn Decoder>,
+    decoder: Codec,
     track: u32,
     duration: Option<Duration>,
     time_base: Option<TimeBase>,
@@ -48,17 +60,11 @@ impl AudioStream {
             )
             .map_err(|_| AudioError::Unsupported)?;
         let format = probed.format;
-        let codecs = symphonia::default::get_codecs();
         let (track, decoder, params) = format
             .tracks()
             .iter()
             .filter(|t| t.codec_params.codec != CODEC_TYPE_NULL)
-            .find_map(|t| {
-                let d = codecs
-                    .make(&t.codec_params, &DecoderOptions::default())
-                    .ok()?;
-                Some((t.id, d, t.codec_params.clone()))
-            })
+            .find_map(|t| Some((t.id, codec_of(&t.codec_params)?, t.codec_params.clone())))
             .ok_or(AudioError::Unsupported)?;
         let duration = params.n_frames.zip(params.time_base).map(|(n, tb)| {
             let t = tb.calc_time(n);
@@ -88,7 +94,13 @@ impl AudioStream {
             track_id: Some(self.track),
         };
         let seeked = self.format.seek(SeekMode::Accurate, target).ok()?;
-        self.decoder.reset();
+        match &mut self.decoder {
+            Codec::Symphonia(decoder) => decoder.reset(),
+            Codec::Opus(decoder, _, skip) => {
+                decoder.reset();
+                *skip = 0;
+            }
+        }
         self.resampler = Resampler::default();
         let at = self.time_base.map(|tb| tb.calc_time(seeked.actual_ts));
         Some(at.map_or(to, |t| {
@@ -104,20 +116,59 @@ impl AudioStream {
             if packet.track_id() != self.track {
                 continue;
             }
-            let Ok(decoded) = self.decoder.decode(&packet) else {
-                continue;
+            let out = match &mut self.decoder {
+                Codec::Symphonia(decoder) => {
+                    let Ok(decoded) = decoder.decode(&packet) else {
+                        continue;
+                    };
+                    let spec = *decoded.spec();
+                    let channels = spec.channels.count().max(1);
+                    let mut buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
+                    buf.copy_interleaved_ref(decoded);
+                    let stereo = to_stereo(buf.samples(), channels);
+                    self.resampler.run(&stereo, spec.rate)
+                }
+                Codec::Opus(decoder, channels, skip) => {
+                    let mut pcm = vec![0i16; OPUS_FRAME * *channels];
+                    let Ok(frames) = decoder.decode(&packet.data, &mut pcm, false) else {
+                        continue;
+                    };
+                    let frames = frames.min(OPUS_FRAME);
+                    let drop = (*skip).min(frames);
+                    *skip -= drop;
+                    opus_stereo(&pcm[drop * *channels..frames * *channels], *channels)
+                }
             };
-            let spec = *decoded.spec();
-            let channels = spec.channels.count().max(1);
-            let mut buf = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
-            buf.copy_interleaved_ref(decoded);
-            let stereo = to_stereo(buf.samples(), channels);
-            let out = self.resampler.run(&stereo, spec.rate);
             if !out.is_empty() {
                 return Some(out);
             }
         }
     }
+}
+
+/// The decoder for a track; `None`: none of ours decodes it.
+fn codec_of(params: &symphonia::core::codecs::CodecParameters) -> Option<Codec> {
+    if params.codec == CODEC_TYPE_OPUS {
+        // mono or stereo (channel mapping family 0); more channels are not decoded
+        let channels = params.channels.map_or(2, |c| c.count());
+        if !(1..=2).contains(&channels) {
+            return None;
+        }
+        let decoder = opus_decoder::OpusDecoder::new(RATE, channels).ok()?;
+        let skip = params.delay.unwrap_or(0) as usize;
+        return Some(Codec::Opus(Box::new(decoder), channels, skip));
+    }
+    let codecs = symphonia::default::get_codecs();
+    let decoder = codecs.make(params, &DecoderOptions::default()).ok()?;
+    Some(Codec::Symphonia(decoder))
+}
+
+/// Opus samples (mono or stereo, 48 kHz) as interleaved stereo.
+fn opus_stereo(pcm: &[i16], channels: usize) -> Vec<i16> {
+    if channels == 2 {
+        return pcm.to_vec();
+    }
+    pcm.iter().flat_map(|&v| [v, v]).collect()
 }
 
 /// Interleaved samples of `channels` channels as interleaved stereo.
@@ -227,6 +278,19 @@ mod tests {
         }
         let rest = (Duration::from_secs(1) - at).as_secs_f64() * 96_000.0;
         assert!((samples as f64 - rest).abs() < 200.0, "{samples} {rest}");
+    }
+
+    #[test]
+    fn an_ogg_opus_file_is_decoded() {
+        let file = crate::fixtures::opus_silence(50);
+        let mut s = AudioStream::open(Bytes(Arc::new(file)), "audio/ogg").unwrap();
+        let mut samples = 0;
+        while let Some(chunk) = s.next_chunk() {
+            assert!(chunk.iter().all(|v| v.abs() < 64), "silence");
+            samples += chunk.len();
+        }
+        // 50 frames of 20 ms, stereo, less the pre-skip of 312 frames
+        assert_eq!(samples, (50 * 960 - 312) * 2);
     }
 
     #[test]
