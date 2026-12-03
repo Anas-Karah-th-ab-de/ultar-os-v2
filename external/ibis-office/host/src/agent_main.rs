@@ -76,10 +76,12 @@ fn office() -> Option<Office> {
         language: var("ULTAR_LANG", "ar"),
     };
     let start = plan(&place, &[]).ok()?;
-    let program = std::env::var_os(PROGRAM_ENV)
-        .filter(|p| !p.is_empty())
-        .map_or(start.program, PathBuf::from);
+    // Another program (tests, development) is started as it is, the package's through its loader.
+    let other = std::env::var_os(PROGRAM_ENV).filter(|p| !p.is_empty());
+    let lead = if other.is_some() { Vec::new() } else { start.args[..start.lead].to_vec() };
+    let program = other.map_or(start.program, PathBuf::from);
     let mut office = Office::new(program, place.areas, start.env);
+    office.lead = lead;
     // the limit of the contract can be shortened, never raised
     office.time = Duration::from_millis(number(
         TIME_ENV,

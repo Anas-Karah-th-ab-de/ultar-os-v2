@@ -25,8 +25,10 @@ const END_POLL: Duration = Duration::from_millis(5);
 /// Where and how the program runs.
 #[derive(Debug, Clone)]
 pub struct Office {
-    /// The program.
+    /// The program (in the cell: the package's loader).
     pub program: PathBuf,
+    /// Arguments before the server's own (in the cell: the loader's and the office program).
+    pub lead: Vec<OsString>,
     /// The person's areas in the cell; each sub-folder is allowed to the program.
     pub areas: PathBuf,
     /// Variables the program gets on top of the cell's.
@@ -42,6 +44,7 @@ impl Office {
     pub fn new(program: PathBuf, areas: PathBuf, env: Vec<(&'static str, OsString)>) -> Self {
         Self {
             program,
+            lead: Vec::new(),
             areas,
             env,
             time: Duration::from_millis(office::TIME_LIMIT_MS),
@@ -89,6 +92,7 @@ struct Session {
 impl Session {
     fn start(office: &Office, job: &Job) -> Result<Self, Failure> {
         let mut command = Command::new(&office.program);
+        command.args(&office.lead);
         command.args(arguments(job.change, &dirs(&office.areas)));
         command.envs(office.env.iter().map(|(name, value)| (*name, value)));
         command

@@ -4,8 +4,8 @@
 //! program linked against the bundle's own C library. This starter runs in the app's cell and only prepares
 //! the start: it turns the `files://<area>/<path>` addresses of the launcher into paths below the cell's
 //! areas, points the program at its data area and starts it. The program shows its windows itself through the
-//! Ultar compositor (the client in `patches/forks/gpui-pre-linux`) and draws with the system's own graphics
-//! package (`/pkg/grafik-laufzeit`). The starter opens no socket and reads no file.
+//! Ultar compositor (the client in `patches/forks/gpui-pre-linux`) and draws with the Vulkan drivers of the
+//! system's own graphics packages, shipped in the package ([`RUNTIME`]). The starter opens no socket and reads no file.
 //!
 //! The same package holds `ultar-office-agent`, the bus service `office` through which the local helper reads
 //! and changes documents ([`agent`], [`run`]).
@@ -23,10 +23,15 @@ use std::path::{Path, PathBuf};
 pub const MAX_URI: usize = 4096;
 /// Most files opened by one start.
 pub const MAX_FILES: usize = 16;
-/// The system's graphics package: C library, loader, Vulkan loader (`tools/ultar-paketbau/pakete/grafik-laufzeit`).
-pub const GRAPHICS_RUNTIME: &str = "/pkg/grafik-laufzeit";
-/// What the office suite needs on top: Mesa's Vulkan drivers and libgcc_s (`pakete/buero-laufzeit`).
-pub const OFFICE_RUNTIME: &str = "/pkg/buero-laufzeit";
+/// The program's own runtime below the bundle: loader, C library, Vulkan loader and Mesa's Vulkan drivers, taken
+/// from the system's packages when the store package is built (`prepare-payload.sh`; built by
+/// `tools/ultar-paketbau/pakete/{grafik,buero}-laufzeit`). Nothing outside `/app` is needed to start.
+pub const RUNTIME: &str = "runtime";
+/// The loader in the runtime's `lib`.
+pub const LOADER: &str = "ld-linux-x86-64.so.2";
+/// The Vulkan driver's description file in the runtime's `icd`: Mesa's software driver. An app's cell holds no
+/// graphics device, so the program draws on the processor and hands the finished picture to the compositor.
+pub const DRIVERS: [&str; 1] = ["lvp.json"];
 /// Where the package keeps ibisOffice, its loader and its libraries below `/app` (the store's packer ships a crate's `assets`).
 pub const BUNDLE: &str = "assets";
 
@@ -132,7 +137,9 @@ pub struct Place {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Start {
     pub program: PathBuf,
+    /// The loader's own arguments and the office program (`args[..lead]`), then the files.
     pub args: Vec<OsString>,
+    pub lead: usize,
     pub env: Vec<(&'static str, OsString)>,
 }
 
@@ -146,25 +153,29 @@ pub fn plan(place: &Place, uris: &[String]) -> Result<Start, Refusal> {
         files.push(path_of(uri, &place.areas).ok_or(Refusal::Address)?);
     }
     let bundle = place.app.join(BUNDLE);
-    // The program is linked for the C library of the system's graphics package and is started by that package's
-    // loader; its libraries are those two packages' (`tools/ultar-paketbau/pakete/{grafik,buero}-laufzeit`).
-    let mut args: Vec<OsString> = vec!["--library-path".into(), format!("{OFFICE_RUNTIME}/lib:{GRAPHICS_RUNTIME}/lib").into(), bundle.join("libexec/ibisOffice").into()];
+    // The program is linked for the C library of the system's graphics package and is started by that
+    // library's loader, both shipped in the package: no library of the device is used.
+    let runtime = bundle.join(RUNTIME);
+    let lib = runtime.join("lib");
+    let mut args: Vec<OsString> = vec!["--library-path".into(), lib.clone().into(), bundle.join("libexec/ibisOffice").into()];
+    let lead = args.len();
     args.extend(files.into_iter().map(OsString::from));
-    let program = PathBuf::from(format!("{GRAPHICS_RUNTIME}/lib/ld-linux-x86-64.so.2"));
+    let program = lib.join(LOADER);
+    let drivers = DRIVERS.map(|d| runtime.join("icd").join(d).to_string_lossy().into_owned()).join(":");
     let data = |sub: &str| OsString::from(place.data.join(sub));
     let env = vec![
         ("HOME", place.data.clone().into()),
         ("XDG_CONFIG_HOME", data("config")),
         ("XDG_DATA_HOME", data("share")),
         ("XDG_CACHE_HOME", data("cache")),
-        // The Vulkan drivers of the system's own packages and no others: Intel graphics, else the software driver.
-        ("VK_DRIVER_FILES", format!("{OFFICE_RUNTIME}/share/vulkan/icd.d/intel_icd.x86_64.json:{OFFICE_RUNTIME}/share/vulkan/icd.d/lvp_icd.x86_64.json").into()),
+        // The package's own Vulkan drivers and no others.
+        ("VK_DRIVER_FILES", drivers.into()),
         // The package's own file window ("Open", "Save as").
         ("ULTAR_OFFICE_PICK", place.app.join("ultar-office-pick").into()),
         // The program shows the Arabic words when the session's language is Arabic.
         ("LANG", locale_of(&place.language).into()),
     ];
-    Ok(Start { program, args, env })
+    Ok(Start { program, args, lead, env })
 }
 
 /// The C locale name of a session language (the bundle ships UTF-8 only).
@@ -176,7 +187,8 @@ pub fn locale_of(language: &str) -> &'static str {
     }
 }
 
-/// Whether the package holds the program.
+/// Whether the package holds the program and its loader.
 pub fn bundle_ok(app: &Path) -> bool {
-    app.join(BUNDLE).join("libexec/ibisOffice").is_file()
+    let bundle = app.join(BUNDLE);
+    bundle.join("libexec/ibisOffice").is_file() && bundle.join(RUNTIME).join("lib").join(LOADER).is_file()
 }
