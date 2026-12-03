@@ -240,7 +240,7 @@ subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved"
 # buttons, "the drive may be removed" (notify.post, also in app.*).
 [[rule]]
 identity  = "app.files"
-call      = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "foreign.inspect", "foreign.install"]
+call      = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format", "foreign.inspect", "foreign.install"]
 subscribe = ["volumes.state", "foreign.progress"]
 # As a picker (started with a request in its URI) Files says once what the person chose.
 publish   = ["files.picked"]

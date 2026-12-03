@@ -204,6 +204,10 @@ pub fn item_menu(s: &State) -> Menu {
         items.insert(at, entry(Command::Peek));
         items.insert(at, entry(Command::Extract).separated());
     }
+    // in the folder of a removable drive: erase and format it
+    if crate::update_jobs::drive_shown(s).is_some() {
+        items.push(entry(Command::Format).separated());
+    }
     Menu::new(items)
 }
 

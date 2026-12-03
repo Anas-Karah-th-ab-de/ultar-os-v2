@@ -96,11 +96,13 @@ pub enum Command {
     Compress,
     /// Look into the selected archive without unpacking it.
     Peek,
+    /// Erase and format the removable drive shown.
+    Format,
 }
 
 impl Command {
     /// Every command in menu id order.
-    pub const ALL: [Command; 18] = [
+    pub const ALL: [Command; 19] = [
         Command::Open,
         Command::Copy,
         Command::Cut,
@@ -119,6 +121,7 @@ impl Command {
         Command::Extract,
         Command::Compress,
         Command::Peek,
+        Command::Format,
     ];
 
     /// Menu item id.
@@ -152,6 +155,7 @@ impl Command {
             Command::Extract => "files.cmd.extract",
             Command::Compress => "files.cmd.compress",
             Command::Peek => "files.cmd.peek",
+            Command::Format => "files.cmd.format",
         }
     }
 }
@@ -165,6 +169,8 @@ pub enum Effect {
     Job(JobKind),
     /// Look into an archive and show what it holds.
     Peek(crate::fs::Loc),
+    /// Erase and format the drive `id` under `name`; `true`: overwrite all of it first.
+    Format(String, String, bool),
     /// Open `uri` with `app` (`launcher.start` v2); `fallback` is the Store page to offer
     /// when the app is not installed.
     Launch {

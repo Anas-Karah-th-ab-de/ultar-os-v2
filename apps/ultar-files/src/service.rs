@@ -98,6 +98,9 @@ pub trait PickPort {
 pub trait VolumesPort {
     /// Ejects a drive: `Ok(true)` done, `Ok(false)` busy (files are open on it).
     fn eject(&mut self, id: &str) -> Result<bool, PortError>;
+    /// Erases and formats a removable drive under `name` (`wipe`: overwrite all of it
+    /// first): `Ok(true)` started, `Ok(false)` refused (busy, or not a removable drive).
+    fn format(&mut self, id: &str, name: &str, wipe: bool) -> Result<bool, PortError>;
     /// The mounted drives when they changed since the last call.
     fn changed(&mut self) -> Option<Vec<Mounted>>;
 }
@@ -109,6 +112,8 @@ pub struct Fake {
     pub opened: Vec<(String, String)>,
     /// Apps that are installed (others answer `NotInstalled`); empty = all.
     pub installed: Vec<String>,
+    /// `(id, name, wipe)` of every format asked for.
+    pub formatted: Vec<(String, String, bool)>,
     /// Ids ejected.
     pub ejected: Vec<String>,
     /// Ids that answer busy.
@@ -140,6 +145,7 @@ impl Default for Fake {
             opened: Vec::new(),
             installed: Vec::new(),
             ejected: Vec::new(),
+            formatted: Vec::new(),
             busy: Vec::new(),
             drive_states: VecDeque::new(),
             defaults: vec![
@@ -218,6 +224,14 @@ impl VolumesPort for Fake {
             return Ok(false);
         }
         self.ejected.push(id.to_owned());
+        Ok(true)
+    }
+
+    fn format(&mut self, id: &str, name: &str, wipe: bool) -> Result<bool, PortError> {
+        if self.busy.iter().any(|b| b == id) {
+            return Ok(false);
+        }
+        self.formatted.push((id.to_owned(), name.to_owned(), wipe));
         Ok(true)
     }
 

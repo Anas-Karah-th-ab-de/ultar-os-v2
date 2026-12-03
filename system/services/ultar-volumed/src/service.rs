@@ -10,8 +10,8 @@ use ultar_bus::messages::notify::InvokedHint;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::Changed;
 use ultar_bus::messages::volumes::{
-    Eject, EjectOutcome, EjectReply, Mounted, Space, Usage, UsageReply, VolumesState, INTERNAL,
-    MAX_USAGE, SERVICE,
+    Eject, EjectOutcome, EjectReply, Format, FormatReply, Mounted, Space, Usage, UsageReply,
+    VolumesState, INTERNAL, MAX_USAGE, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_hal::HalError;
@@ -53,6 +53,8 @@ pub struct VolumeService {
     /// The settings service answered (until then the schema defaults are used).
     pub(crate) settings_known: bool,
     pub(crate) jobs: Jobs,
+    /// The drive being erased and formatted (one at a time).
+    pub(crate) formatting: Option<String>,
 }
 
 /// Size and free bytes (for a person without special rights) of the file system at `path`.
@@ -104,6 +106,7 @@ impl VolumeService {
             settings: StorageSettings::default(),
             settings_known: false,
             jobs: Jobs::default(),
+            formatting: None,
         }
     }
 
@@ -310,6 +313,16 @@ impl Service for VolumeService {
         if request.method() == Usage::METHOD {
             let _ = match request.decode::<Usage>() {
                 Ok(_) => request.reply(&self.usage()),
+                Err(_) => request.fail(ErrorCode::BadPayload),
+            };
+            return;
+        }
+        if request.method() == Format::METHOD {
+            let _ = match request.decode::<Format>() {
+                Ok(f) => {
+                    let outcome = self.format(&f, bus);
+                    request.reply(&FormatReply { outcome })
+                }
                 Err(_) => request.fail(ErrorCode::BadPayload),
             };
             return;

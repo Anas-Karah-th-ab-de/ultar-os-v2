@@ -43,6 +43,14 @@ impl App {
                 Effect::ForeignInstall => self.foreign_install(),
                 Effect::Picked(loc) => self.picked(loc),
                 Effect::Peek(archive) => self.peek(archive),
+                Effect::Format(id, name, wipe) => {
+                    let started = self.ports.volumes.format(&id, &name, wipe).unwrap_or(false);
+                    let more =
+                        crate::update_jobs::format_started(&mut self.state, &id, &name, started);
+                    if !more.is_empty() {
+                        self.apply(more);
+                    }
+                }
                 Effect::StartApp(app) => {
                     if self.ports.launcher.start(&app).is_err() {
                         self.state.notice =

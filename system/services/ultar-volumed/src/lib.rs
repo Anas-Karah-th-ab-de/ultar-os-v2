@@ -26,6 +26,8 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod follow;
+pub mod format;
+mod format_job;
 pub mod jobs;
 mod offer;
 pub mod service;

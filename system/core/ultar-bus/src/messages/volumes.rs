@@ -56,6 +56,41 @@ pub struct EjectReply {
     pub outcome: EjectOutcome,
 }
 
+/// `volumes.format` – erase a removable drive and give it a new, empty file system (FAT).
+/// Everything on it is lost. Only a drive that can be pulled, mounted for the person in front;
+/// never a disk built into the computer.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Format {
+    /// Id of the drive ([`Mounted::id`]).
+    pub id: String,
+    /// The new name (at most 11 characters are kept; letters outside ASCII are left out).
+    pub label: String,
+    /// Overwrite every block of the drive first (slow: the whole size is written once).
+    pub wipe: bool,
+}
+
+/// How a [`Format`] request was taken.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FormatOutcome {
+    /// Started; a notification says when it is done (the drive is mounted again then).
+    Started,
+    /// No such mounted drive of the person in front.
+    Unknown,
+    /// A disk built into the computer: never formatted by this call.
+    Fixed,
+    /// Files on it are still open, or another format is running.
+    Busy,
+    /// The kernel refused to unmount it.
+    Failed,
+}
+
+/// Answer to [`Format`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FormatReply {
+    /// The result.
+    pub outcome: FormatOutcome,
+}
+
 /// Id of the device's own storage in [`UsageReply`].
 pub const INTERNAL: &str = "internal";
 
@@ -97,7 +132,9 @@ version_one!(
     EjectReply,
     Usage,
     Space,
-    UsageReply
+    UsageReply,
+    Format,
+    FormatReply
 );
 
 impl Topic for VolumesState {
@@ -109,6 +146,12 @@ impl Call for Eject {
     const SERVICE: &'static str = SERVICE;
     const METHOD: &'static str = "eject";
     type Reply = EjectReply;
+}
+
+impl Call for Format {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "format";
+    type Reply = FormatReply;
 }
 
 impl Call for Usage {

@@ -99,6 +99,38 @@ pub(crate) fn archive_command(s: &mut State, cmd: Command, sel: Vec<Loc>) -> Vec
     }
 }
 
+/// The removable drive whose folder is shown (a built-in disk is never formatted here).
+pub(crate) fn drive_shown(s: &State) -> Option<&crate::model::Drive> {
+    let shown = s.drives.iter().find(|d| d.area == s.folder.area)?;
+    (!shown.internal).then_some(shown)
+}
+
+/// "Format…" asks first: everything on the drive is lost.
+pub(crate) fn format_command(s: &mut State) {
+    if let Some((id, name)) = drive_shown(s).map(|d| (d.id.clone(), d.name.clone())) {
+        s.dialog = Some(Dialog::Format(id, name));
+    }
+}
+
+/// The answer of `volumes.format`: started (the drive leaves the list until it is done and
+/// comes back empty) or refused.
+pub fn format_started(s: &mut State, id: &str, name: &str, started: bool) -> Vec<Effect> {
+    if !started {
+        s.notice = Some(notice("files.notice.format_refused", 1, name, false));
+        return Vec::new();
+    }
+    let leave = s
+        .drives
+        .iter()
+        .any(|d| d.id == id && d.area == s.folder.area);
+    s.drives.retain(|d| d.id != id);
+    s.notice = Some(notice("files.notice.formatting", 1, name, false));
+    match (leave, s.places.first().cloned()) {
+        (true, Some(home)) => go(s, Loc::root(home)),
+        _ => Vec::new(),
+    }
+}
+
 /// The answer of `volumes.eject` for the drive `id`.
 pub fn ejected(s: &mut State, id: &str, done: Result<bool, FsError>) -> Vec<Effect> {
     match done {

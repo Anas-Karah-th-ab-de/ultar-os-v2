@@ -223,3 +223,60 @@ fn the_menu_command_shows_what_an_archive_holds() {
     assert_eq!(listing.entries.len(), 4);
     assert!(!exists(&root.path("documents/s")), "nothing was unpacked");
 }
+
+#[test]
+fn a_removable_drive_is_formatted_only_after_the_question() {
+    use ultar_files::action::{Command, Target};
+    use ultar_files::model::Dialog;
+    use ultar_ui::event::ActionKind;
+    let root = Root::new();
+    root.write("removable/USB/old.txt", b"old");
+    let mode = ultar_files::Mode::Window;
+    let (mut app, fake) = app(
+        &root,
+        mode,
+        ultar_i18n::Lang::En,
+        Some("files://documents/"),
+    );
+    // not in a drive's folder: no such command, and choosing it does nothing
+    let menu = ultar_files::view::item_menu(&app.state);
+    assert!(!menu.items.iter().any(|i| i.id == Command::Format.id()));
+    let drive = node(&app, &Target::Drive(0));
+    click(&mut app, drive);
+    let menu = ultar_files::view::item_menu(&app.state);
+    assert!(menu.items.iter().any(|i| i.id == Command::Format.id()));
+    let items = app.built().items.expect("items");
+    act(
+        &mut app,
+        items,
+        ActionKind::MenuChosen(Command::Format.id()),
+    );
+    assert!(matches!(app.state.dialog, Some(Dialog::Format(..))));
+    assert!(
+        fake.borrow().formatted.is_empty(),
+        "nothing happens before the answer"
+    );
+    // cancel: nothing; then "Format only"; the drive leaves the list
+    let cancel = node(&app, &Target::DialogCancel);
+    click(&mut app, cancel);
+    assert!(app.state.dialog.is_none() && fake.borrow().formatted.is_empty());
+    let items = app.built().items.expect("items");
+    act(
+        &mut app,
+        items,
+        ActionKind::MenuChosen(Command::Format.id()),
+    );
+    let quick = node(&app, &Target::DialogAlt);
+    click(&mut app, quick);
+    let asked = fake.borrow().formatted.clone();
+    assert_eq!(asked.len(), 1);
+    assert!(
+        !asked[0].2,
+        "the plain button does not overwrite everything"
+    );
+    assert!(app.state.drives.is_empty());
+    assert_eq!(
+        app.state.notice.as_ref().map(|n| n.key),
+        Some("files.notice.formatting")
+    );
+}

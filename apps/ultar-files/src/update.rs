@@ -396,6 +396,10 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
         Command::Extract | Command::Compress | Command::Peek if !busy && !s.in_trash() => {
             crate::update_jobs::archive_command(s, cmd, sel)
         }
+        Command::Format => {
+            crate::update_jobs::format_command(s);
+            Vec::new()
+        }
         Command::Eject => match &s.folder.area {
             AreaId::Drive(_) => s
                 .drives
@@ -419,6 +423,10 @@ fn dialog_ok(s: &mut State, policy: Policy) -> Vec<Effect> {
             _ => Vec::new(),
         },
         Some(Dialog::DriveBusy(id)) => vec![Effect::Eject(id)],
+        // the danger button overwrites the whole drive, the other one only formats
+        Some(Dialog::Format(id, name)) => {
+            vec![Effect::Format(id, name, policy == Policy::Replace)]
+        }
         _ => Vec::new(),
     }
 }
