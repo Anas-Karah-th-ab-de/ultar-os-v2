@@ -44,6 +44,9 @@ pub const RIGHT_NAMES: [&str; 16] = [
     "cell_chown",
     "compute",
 ];
+/// The services that may keep the internal right `compute` (the GPU's compute node): fixed here,
+/// at the factory – a service file of any other name that asks for it is refused.
+pub const COMPUTE_SERVICES: [&str; 1] = ["llm"];
 /// Mask of every right the kernel knows.
 pub const ALL_RIGHTS: u64 = 0xffff;
 /// Default deadline for `READY`.
@@ -435,6 +438,10 @@ impl ServiceSpec {
         }
         check_lists(&file)?;
         check_switch(&file)?;
+        let computes = file.confine.rights.iter().any(|r| r == "compute");
+        if computes && !COMPUTE_SERVICES.contains(&name.as_str()) {
+            return Err(SpecError::Right("compute".to_owned()));
+        }
         let wake = crate::wake::check(
             &file.life.wake,
             file.life.idle_stop,

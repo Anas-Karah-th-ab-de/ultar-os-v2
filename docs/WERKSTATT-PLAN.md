@@ -134,7 +134,7 @@ Die erste Anfrage dauert rund 60 s (Modell laden).
   entfällt der Handgriff mit eigenem Namensraum und Bind.
 - **Recht `compute`** (Bit 15, 16. Kernrecht): öffnet nur `/dev/dri/renderD128`. Der Modell-Dienst (Benutzer 810)
   behält genau dieses Recht; die Regel „ein schaltbarer Dienst hält kein Kernrecht“ lässt nur diese Ausnahme zu.
-  **Sicherheitsänderung – bitte ansehen.**
+  Vom Inhaber bestätigt als internes Recht (Abschnitt 9).
 - **Modellort:** `assistant.model_place` darf jetzt auch unter `/media` liegen (Modelle auf einer zweiten Platte).
 - **Abläufe (W1)** sind im Helfer (`docs/integration/ultar-agentd.md`). Am Gerät gesehen: Mit „nur schauen“
   bleibt `flow_save` geschlossen – das 35B-Modell behauptete trotzdem, den Ablauf angelegt zu haben. Ein Lauf mit
@@ -148,10 +148,25 @@ Die erste Anfrage dauert rund 60 s (Modell laden).
 3. L4, L6 (Leistung), L7 (Werkzeugkette) → W3.
 4. W4 mit unseren Anleitungen; erstes Ziel ein USB-Klassengerät (ungefährlich, gut prüfbar).
 
-## 9. Entscheidungen des Inhabers
+## 9. Entscheidungen des Inhabers (03.12.2026)
 
-1. Reihenfolge wie in Abschnitt 8 (Abläufe und Baukasten vor programmierten Apps)?
-2. Abrechnung des Schlüssels: Guthaben in Token oder Pauschale je Zeitraum? (bestimmt Zähler und Anzeige)
-3. Dürfen vom Kunden erstellte Apps weitergegeben werden (Store), oder bleiben sie auf seinem Gerät?
-4. Erledigt: `glslc` 2026.4 wurde auf .8 gebaut (`/root/vksdk`). Offen dafür: das Recht `compute` und die
-   Ausnahme in der Schalt-Regel bestätigen (Abschnitt 7).
+1. **Bausteine statt Neubau:** Der Helfer baut nichts von null. Er setzt fertige Teile zusammen – Tabellen,
+   Felder, Knöpfe, Menüs, Listen, kleine Funktionen, Standard-Dokumente –, wie sie `universal-pos-erp` als
+   Anwendung zeigt (Lager, Belege, Berichte). Umsetzung: `apps/ultar-appkit` (Abschnitt 10).
+2. **Recht `compute` ist intern:** Kein Benutzer und keine App bekommt es. Wer es halten darf, steht fest im
+   Werk: `ultar-init` lässt es nur dem Dienst `llm` (`COMPUTE_SERVICES`), der Starter lehnt jedes Paket ab, das
+   es nennt (`INTERNAL_RIGHTS`).
+3. **Schlüssel:** Pauschale je Zeitraum (kein Token-Guthaben). Der Zähler zeigt deshalb Laufzeit und Gültigkeit,
+   keine Kosten je Auftrag.
+4. **Store:** Vom Kunden erstellte Apps kommen vorerst nicht in den Store; sie bleiben auf seinem Gerät.
+
+## 10. Baukasten `ultar-appkit` – Stand 03.12.
+
+| Teil | Stand |
+|---|---|
+| Katalog | 28 Bausteine: 13 Ansichten (Tabelle, Liste, Formular, Suche, Filter, Kacheln, Diagramm, Kalender, Reiter, Menü, Scannen …), 11 Funktionen (Anzahl, Summe, Durchschnitt, Mindestbestand, Zugang, Abgang, Lagerwert, laufende Nummer, Import, Export, Löschen), 4 Dokumente (PDF-Liste, PDF-Lagerübersicht, PDF-Einzelblatt, Tabelle) |
+| Plan | `app.uapp` (JSON): Tabellen mit Feldarten, Bildschirme mit Bausteinen, Dokumente. Die Prüfung lehnt unbekannte Bausteine, fehlende Felder und unpassende Feldarten mit dem Grund in Worten ab – das ist die Rückmeldung an das Modell |
+| Aus Excel | `.xlsx`/`.csv` → Feldarten aus Namen und Werten (Text, Zahl, Geld, Datum, Ja/Nein, Auswahl, Kennung), Lager-Felder (Bestand, Mindestbestand) in Deutsch, Englisch, Arabisch, dazu die üblichen Bildschirme und Dokumente |
+| Dokumente | PDF über den Export der Textverarbeitung (geformter Text, Arabisch geprüft) und `.xlsx` |
+| Geprüft | 6 Tests; `appkit_make` macht aus einer Lagerliste Plan, Daten, zwei PDF und eine Tabelle |
+| **Fehlt** | das Fenster, das die Bildschirme zeigt (Laufzeit mit `ultar-ui`), Werkzeuge des Helfers (`app_plan`, `app_from_sheet`), Installation als App im Profil `app.standard`, Spaltenbreiten der PDF-Tabelle nach Inhalt, Excel-Datumszahlen, Bausteine aus `universal-pos-erp` über Lager hinaus (Belege, Kasse, Termine) |

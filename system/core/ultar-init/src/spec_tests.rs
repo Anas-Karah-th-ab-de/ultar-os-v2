@@ -179,6 +179,18 @@ fn faulty_profile_tables_are_refused() {
 }
 
 #[test]
+fn the_internal_right_compute_is_kept_only_by_the_services_fixed_at_the_factory() {
+    let file = "exec = \"/usr/bin/a\"\nuser = 810\nmanual = true\nrights = [\"compute\"]\n";
+    // the model service: it may keep it, and may still be switched by the model bridge
+    let llm = ServiceSpec::parse(&format!("{file}switch = \"system.llmbus\""), "llm").unwrap();
+    assert_eq!(llm.confinement.rights, 1 << 15);
+    // any other service file that asks for it is refused, switched or not
+    assert!(ServiceSpec::parse(file, "a").is_err());
+    assert!(ServiceSpec::parse(&format!("{file}switch = \"system.llmbus\""), "helper").is_err());
+    assert_eq!(COMPUTE_SERVICES, ["llm"]);
+}
+
+#[test]
 fn only_a_harmless_service_can_be_given_to_another_service_to_switch() {
     let file = |more: &str| format!("exec = \"/usr/bin/a\"\n{more}");
     let good = file("user = 810\nmanual = true\nswitch = \"system.llmbus\"");
