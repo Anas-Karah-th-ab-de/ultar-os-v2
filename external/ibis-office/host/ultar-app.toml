@@ -1,0 +1,34 @@
+# Ultar Office – the office suite of the desktop (ibisOffice in an app cell, external/ibis-office/README.md).
+id          = "office-suite"
+version     = "0.8.10"
+publisher   = "km-code-craft"
+kind        = "native"
+min_os      = "2.0"
+category    = "office"
+name        = "app.office-suite.name"
+description = "app.office-suite.desc"
+icon        = "office"
+
+[form]
+# Desktop only: it draws with the bundle's software renderer and needs a keyboard and a pointer.
+factors     = ["laptop", "desktop"]
+modes       = ["desktop"]
+
+[needs]
+required    = []
+optional    = []
+
+[open]
+# files://<area>/<path> – a .docx, .xlsx or .pptx document of the user.
+schemes      = ["files"]
+multi_window = true
+
+[permissions]
+files       = ["home:rw", "documents:rw", "downloads:rw", "desktop:rw", "removable:rw"]
+# No network: the build never reaches it either (IBIS_DIST_OFFLINE), the cell makes sure.
+network     = "none"
+background  = false
+
+[limits]
+memory_mb   = 2048
+cpu         = "foreground"

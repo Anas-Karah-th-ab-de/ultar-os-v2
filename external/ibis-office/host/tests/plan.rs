@@ -20,12 +20,12 @@ fn the_start_goes_through_the_bridge_and_the_bundles_own_loader() {
     let start = plan(&place(), &["files://documents/a.xlsx".into()]).unwrap();
     assert_eq!(start.program, PathBuf::from(BRIDGE));
     let args: Vec<String> = start.args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
-    assert_eq!(args, ["--app-id", "office-suite", "--", "/app/lib/ld-linux-x86-64.so.2", "--library-path", "/app/lib", "/app/libexec/ibisOffice", "/areas/documents/a.xlsx"]);
+    assert_eq!(args, ["--app-id", "office-suite", "--", "/app/assets/lib/ld-linux-x86-64.so.2", "--library-path", "/app/assets/lib", "/app/assets/libexec/ibisOffice", "/areas/documents/a.xlsx"]);
     let env = |name: &str| start.env.iter().find(|(n, _)| *n == name).map(|(_, v)| v.to_string_lossy().into_owned());
     assert_eq!(env("HOME").as_deref(), Some("/data"));
     assert_eq!(env("XDG_RUNTIME_DIR").as_deref(), Some("/tmp/run"));
     assert_eq!(env("LANG").as_deref(), Some("ar_SY.UTF-8"));
-    assert!(env("VK_DRIVER_FILES").unwrap().starts_with("/app/"));
+    assert!(env("VK_DRIVER_FILES").unwrap().starts_with("/app/assets/"));
 }
 
 #[test]
