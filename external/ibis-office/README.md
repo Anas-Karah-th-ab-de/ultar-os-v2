@@ -27,29 +27,55 @@ The phone keeps `apps/ultar-office` (static, no GPU needed); `udoc` stays the he
 
     external/ibis-office/build.sh /var/tmp/ultar-office      # on a build server, never on the VPS
 
-Needs the stable Rust upstream asks for (newer than 1.97.0: `RUST_TOOLCHAIN=1.98.1`), clang, pkg-config and the headers of
-xkbcommon, wayland, fontconfig, freetype, xcb and vulkan.
+Needs a stable Rust newer than 1.97.0 (`RUST_TOOLCHAIN=1.98.1`), clang and pkg-config. The result,
+`src/target/release/ibisOffice`, needs four libraries only: the C library, its maths library, its loader and
+`libgcc_s`.
+
+The runtime it is started with is built from upstream sources by `tools/ultar-paketbau`
+(`pakete/grafik-laufzeit`: C library, loader, Vulkan loader; `pakete/buero-laufzeit`: Mesa's software Vulkan
+driver). `libgcc_s` is the compiler's own runtime library and comes, like the compiler, from the build machine.
+
+## The store package (`host/`, `pick/`)
+
+`tools/release/build-apps.sh` packs it when `ULTAR_OFFICE_BIN` names the built program (`host/prepare-payload.sh`;
+`ULTAR_OFFICE_RUNTIME` names the two runtime packages, their licence texts lie next to them in `lizenzen`):
+
+| In the package | What |
+|---|---|
+| `/app/ultar-office-suite` | the starter (`exec`): turns the launcher's `files://` address (`ULTAR_OPEN_URI`) into a path below the areas, starts the program through the package's loader; refuses anything that is not such an address |
+| `/app/ultar-office-pick` | the file window ("Open", "Save as"), an `ultar-ui` program limited to the granted areas |
+| `/app/ultar-office-agent` | the helper's door (`office.*` on the bus, see "Helper") |
+| `/app/assets/libexec/ibisOffice` | the office suite |
+| `/app/assets/runtime/lib`, `icd/lvp.json` | loader, C library, Vulkan loader, Mesa's software driver – everything the program loads; nothing outside `/app` is used |
+| `/app/assets/licenses` | upstream's licence texts, the runtime's, and where the source is |
+
+The cell: no network (`network = "none"`, and the build never asks for it), the person's areas, no graphics device –
+the program draws on the processor (lavapipe) and hands the finished picture to the compositor.
+
+`pruefung/nachweis.sh <work dir>` proves a built package on a builder: every library comes from the package, the
+windows at a compositor through the starter, the file window, the helper's door with the real program, `IMAGE()`
+makes no connection, and `tools/release/check-staging.sh` (install and start through the launcher's code).
 
 ## How it is shown and drawn
 
 - **Windows:** `patches/forks/gpui-pre-linux` adds a client of the Ultar compositor to upstream's GPUI fork
   (`src/linux/ultar`): it speaks the compositor's own protocol through `platform/ultar-surface` (copied into the
-  build tree), without Wayland, X11 or the bridge of the foreign apps. It is chosen when the launcher's
-  `ULTAR_COMPOSITOR` is set. A frame is drawn into a texture and handed over as a pixel buffer.
-- **Drawing:** Vulkan of the system's own graphics package (`/pkg/grafik-laufzeit`, `tools/ultar-paketbau`).
+  build tree), without Wayland, X11 or the bridge of the foreign apps; upstream's Wayland and X11 code is not
+  compiled. It is chosen when the launcher's `ULTAR_COMPOSITOR` is set. A frame is drawn into a texture and handed
+  over as a pixel buffer.
+- **File dialogs:** the fork starts `/app/ultar-office-pick` and takes the path it prints.
+- **Drawing:** Vulkan in software, Mesa built by `tools/ultar-paketbau`.
 - **Linked in from this repository:** `ultar-surface`, `ultar-hal-gfx`, `ultar-hal`, `ultar-profile`. They become part
   of an AGPL-3.0 program: wherever the binary is offered, their source is offered under terms the AGPL accepts.
 
-## Open (not done yet)
+## Known limits
 
-- link against `/pkg/grafik-laufzeit` (a `tools/ultar-paketbau` recipe with `uses`), `/pkg/grafik-laufzeit` in the
-  launcher's `system_view`; the first test of drawing through our Vulkan on the Ultar-Kern
-- Wayland/X11 code of the fork is still compiled in (upstream's UI crate turns both on): the libraries it links
-  (xkbcommon …) must go or come with the package
-- file dialogs through the system's file picker (`filepick` on the bus) instead of the desktop portal; opening links
-- the helper's reach (`office.*` on the bus, area "documents" in `ultar-agentd`)
-- `tools/release/apps.list` and the payload hook of `build-apps.sh`; file associations on the desktop
-- our logo in the menu bar and the start window; the Arabic words (`i18n/`, 10 661 lines) and German
+- Drawing is in software: an app's cell has no graphics device. Large documents scroll slower than with a GPU.
+- Arabic: the words are Arabic (`i18n/ar`, 10 661 lines); the layout of GPUI is left-to-right – menus are not
+  mirrored and long Arabic paragraphs on the start page can leave their box. German words are not done.
+- Links in a document are not opened and the pointer keeps one shape (the compositor's protocol has neither).
+- The helper's changes are saved at once, without a copy of the file before.
+- Not yet run on a device with the Ultar kernel; proven on a builder with the package's own runtime.
 
 ## Helper
 
