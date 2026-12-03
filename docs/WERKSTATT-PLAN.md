@@ -128,17 +128,24 @@ Die erste Anfrage dauert rund 60 s (Modell laden).
   `small` steht (Vorgabe). Mit dem 0,5B-Modell waren die Antworten schnell und unbrauchbar. Das ist die
   Einstellung der Person, kein Fehler – für ein Gerät mit 35B-Modell muss sie auf `large` stehen.
 
-**Gebaut, am Gerät noch nicht geprüft** (server3 schaltete sich im Testmodus ab):
+**Am Gerät geprüft (server3, Kern von `main`, 03.12. 09:15–09:24 UTC):**
 - **Pakete im System:** Der Kern zeigt unter `/pkg` den Ordner `pkg` der Datenpartition (`/data/pkg`); mit
-  Entwicklerzugang auch `pkg` einer anderen eingehängten Platte (`fs::packages`, `isolation/mount.rs`). Damit
-  entfällt der Handgriff mit eigenem Namensraum und Bind.
-- **Recht `compute`** (Bit 15, 16. Kernrecht): öffnet nur `/dev/dri/renderD128`. Der Modell-Dienst (Benutzer 810)
-  behält genau dieses Recht; die Regel „ein schaltbarer Dienst hält kein Kernrecht“ lässt nur diese Ausnahme zu.
-  Vom Inhaber bestätigt als internes Recht (Abschnitt 9).
-- **Modellort:** `assistant.model_place` darf jetzt auch unter `/media` liegen (Modelle auf einer zweiten Platte).
-- **Abläufe (W1)** sind im Helfer (`docs/integration/ultar-agentd.md`). Am Gerät gesehen: Mit „nur schauen“
-  bleibt `flow_save` geschlossen – das 35B-Modell behauptete trotzdem, den Ablauf angelegt zu haben. Ein Lauf mit
-  erlaubtem Handeln und großem Modell steht aus.
+  Entwicklerzugang auch `pkg` einer anderen eingehängten Platte (`fs::packages`, `isolation/mount.rs`).
+  Protokoll: `[fs] packages: /pkg shows /media/ubuntu-vg-ubuntu-lv/pkg`; `ultar-llm` (Vulkan) startet ohne
+  eigenen Namensraum und rechnet das 35B-Modell.
+- **Recht `compute`** (Bit 15, 16. Kernrecht): öffnet nur `/dev/dri/renderD128`. `DRITEST: ALLES OK`, darunter
+  „ohne beide Rechte: EACCES“, „nur mit COMPUTE: öffnet“, „nur mit RAW_DEVICE: öffnet“. Der erste Versuch
+  scheiterte an einem zweiten Zugangstest beim Öffnen (`svcdev::opens` behebt es).
+- **Abläufe (W1)** mit dem 35B-Modell und erlaubtem Handeln: festgehalten (`flow_save`), aufgelistet,
+  ausgeführt – der Lauf endete ehrlich am ersten Schritt, weil server3 keine Tonausgabe hat –, Löschen wartet
+  auf die Bestätigung im Systemdialog. Das Modell gab die Schritte als JSON-Liste; die wird jetzt gelesen.
+  Während das Modell lädt (erste Anfrage, über 100 s), fällt die Anfrage auf die festen Befehle zurück und
+  griff dabei einmal nach „Ton aus“ – **offen**: beim Laden warten statt zurückfallen.
+- **Baukasten:** `appkit_make` lief auf Ultar: Lagerliste (CSV) → Plan, Daten, zwei PDF, Tabelle
+  (`APPKIT: ALLES OK`).
+
+**Gebaut, am Gerät nicht prüfbar ohne neues Abbild:** der Dienst `llm` mit `compute` unter `ultar-init`
+(das laufende System hat noch den alten `ultar-init` und die alte Dienstdatei), Modellort unter `/media`.
 
 ## 8. Reihenfolge
 
