@@ -51,6 +51,8 @@ struct Q {
     sq_tail: u16,
     cq_head: u16,
     phase: bool,
+    /// Completions of this queue raise the controller's interrupt.
+    irq: bool,
     sq_db: u64,
     cq_db: u64,
 }
@@ -65,6 +67,30 @@ struct Nvme {
     data: u64,
     prp: u64,
     cid: u16,
+}
+
+/// The interrupt of the I/O completion queues (all NVMe controllers share the line's counters).
+static LINE: crate::irqwait::Line = crate::irqwait::Line::new();
+
+fn on_interrupt(_vector: u8) {
+    LINE.fired();
+}
+
+/// Interrupts taken and completions found without one (for reports).
+pub fn irq_counts() -> (u64, u64) {
+    (LINE.count.load(Ordering::Relaxed), LINE.missed.load(Ordering::Relaxed))
+}
+
+fn poll(end_ms: u64, mut there: impl FnMut() -> bool) -> bool {
+    loop {
+        if there() {
+            return true;
+        }
+        if crate::arch::uptime_ms() > end_ms {
+            return false;
+        }
+        crate::arch::pause();
+    }
 }
 
 unsafe fn r32(a: u64) -> u32 {
@@ -89,6 +115,7 @@ impl Q {
             sq_tail: 0,
             cq_head: 0,
             phase: true,
+            irq: false,
             sq_db: bar + 0x1000 + (2 * qid as u64) * stride,
             cq_db: bar + 0x1000 + (2 * qid as u64 + 1) * stride,
         })
@@ -104,24 +131,24 @@ impl Q {
             core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
             w32(self.sq_db, self.sq_tail as u32);
             let end = crate::arch::uptime_ms() + 3000;
-            loop {
-                let c = self.cq + self.cq_head as u64 * 16;
-                let st = read_volatile((c + 14) as *const u16);
-                if (st & 1 == 1) == self.phase {
-                    let dw0 = r32(c);
-                    self.cq_head = (self.cq_head + 1) % QN;
-                    if self.cq_head == 0 {
-                        self.phase = !self.phase;
-                    }
-                    w32(self.cq_db, self.cq_head as u32);
-                    let code = st >> 1;
-                    return if code == 0 { Ok(dw0) } else { Err(format!("NVMe-Fehler {:#x}", code)) };
-                }
-                if crate::arch::uptime_ms() > end {
-                    return Err("NVMe: Zeitüberschreitung".into());
-                }
-                crate::arch::pause();
+            let c = self.cq + self.cq_head as u64 * 16;
+            let (phase, irq) = (self.phase, self.irq);
+            let there = || (read_volatile((c + 14) as *const u16) & 1 == 1) == phase;
+            // the I/O queue interrupts (when the controller's interrupt proved itself, the core
+            // halts between looks); the admin queue is read in a loop
+            let done = if irq { LINE.wait(end, there) } else { poll(end, there) };
+            if !done {
+                return Err("NVMe: Zeitüberschreitung".into());
             }
+            let st = read_volatile((c + 14) as *const u16);
+            let dw0 = r32(c);
+            self.cq_head = (self.cq_head + 1) % QN;
+            if self.cq_head == 0 {
+                self.phase = !self.phase;
+            }
+            w32(self.cq_db, self.cq_head as u32);
+            let code = st >> 1;
+            if code == 0 { Ok(dw0) } else { Err(format!("NVMe-Fehler {:#x}", code)) }
         }
     }
 }
@@ -187,13 +214,23 @@ impl Driver for Drv {
             let lbaf = r32(ident + 128 + flbas as u64 * 4);
             let lba_size = 1usize << ((lbaf >> 16) & 0xff);
             // E/A-Warteschlange 1: erst Abschluss-, dann Übergabe-Schlange
-            let io = Q::new(bar, 1, stride).ok_or("kein Speicher")?;
+            let mut io = Q::new(bar, 1, stride).ok_or("kein Speicher")?;
+            io.irq = match LINE.bind(d, on_interrupt) {
+                Ok(v) => {
+                    crate::kprintln!("[nvme] interrupt vector {v:#x}");
+                    true
+                }
+                Err(e) => {
+                    crate::kprintln!("[nvme] no interrupt ({e}), completions are polled");
+                    false
+                }
+            };
             c = [0u32; 16];
             c[0] = 0x05 | (3 << 16);
             c[6] = io.cq as u32;
             c[7] = (io.cq >> 32) as u32;
             c[10] = ((QN as u32 - 1) << 16) | 1;
-            c[11] = 1; // physisch zusammenhängend, keine Interrupts
+            c[11] = 1 | if io.irq { 2 } else { 0 }; // physisch zusammenhängend; Interrupt (Vektor 0), wenn eingerichtet
             admin.run(&c)?;
             c = [0u32; 16];
             c[0] = 0x01 | (4 << 16);

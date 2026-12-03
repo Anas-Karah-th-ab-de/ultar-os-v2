@@ -52,12 +52,14 @@ impl Ring {
         wait(|| r8(sd) & 1 != 0, 20);
         w8(sd, 0);
         wait(|| r8(sd) & 1 == 0, 20);
-        let part = (RING / ENTRIES) as u64;
+        // with an interrupt each finished part of the ring reports (bit 32 of the length word)
+        let irq = super::irq::enable(sd);
+        let part = (RING / ENTRIES) as u64 | if irq { 1 << 32 } else { 0 };
         for i in 0..ENTRIES {
             // SAFETY: the buffer list is one page of this driver, ENTRIES · 16 bytes fit in it.
             unsafe {
                 let e = (self.bdl as *mut u64).add(i * 2);
-                e.write_volatile(self.buf + i as u64 * part);
+                e.write_volatile(self.buf + (i * (RING / ENTRIES)) as u64);
                 e.add(1).write_volatile(part);
             }
         }
@@ -70,7 +72,7 @@ impl Ring {
         w16(sd + 0x12, FORMAT);
         w8(sd + 2, tag << 4);
         w8(sd + 3, 0x1c);
-        w8(sd, 2);
+        w8(sd, 2 | if irq { super::irq::IOCE } else { 0 });
         self.last = 0;
         self.hw = 0;
         self.sw = 0;

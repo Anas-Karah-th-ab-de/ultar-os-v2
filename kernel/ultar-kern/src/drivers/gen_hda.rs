@@ -15,6 +15,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use spin::Mutex;
 
+pub mod irq;
 mod strom;
 use strom::Ring;
 
@@ -327,6 +328,10 @@ impl Driver for Drv {
         }
         crate::arch::sleep_us(2000);
         w32(m + INTCTL, 0);
+        match irq::setup(d, m) {
+            Ok(v) => crate::kprintln!("[hda] interrupt vector {v:#x}"),
+            Err(e) => crate::kprintln!("[hda] no interrupt ({e})"),
+        }
         let gcap = r16(m + GCAP);
         let ringe = alloc_pages(1).ok_or("kein Speicher")?;
         let bdl = alloc_pages(1).ok_or("kein Speicher")?;

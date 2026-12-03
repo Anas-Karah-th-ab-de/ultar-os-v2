@@ -64,7 +64,15 @@ pub(super) struct Join {
     pub mgmt: KeyMgmt,
     /// SAE failed with this network for another reason than the password: WPA2 is tried.
     pub no_sae: bool,
+    /// Scans this join may still ask for when the network was not seen or the driver refused
+    /// (right after a disconnect a scan can fail, and one scan can miss an access point).
+    pub scans_left: u8,
+    /// When the next of those scans starts.
+    pub rescan_at: Option<u64>,
 }
+
+/// Pause before a join's second scan (the driver finishes leaving the old network).
+const RESCAN_MS: u64 = 400;
 
 /// How a network is joined.
 pub(super) enum Plan {
@@ -88,6 +96,8 @@ impl Join {
             deadline: now + SCAN_WAIT_MS + 1_000,
             mgmt: KeyMgmt::Psk,
             no_sae: false,
+            scans_left: 1,
+            rescan_at: None,
         }
     }
 
@@ -146,6 +156,8 @@ impl WifiCore {
             deadline: now + SCAN_WAIT_MS + 1_000,
             mgmt: KeyMgmt::Psk,
             no_sae: false,
+            scans_left: 1,
+            rescan_at: None,
         });
         if self.fresh(now) {
             self.select(now);
@@ -170,7 +182,35 @@ impl WifiCore {
         if self.fresh(now) {
             self.select(now);
         } else if let Some(j) = self.join.take() {
-            j.finish(JoinOutcome::Failed);
+            self.scan_again_or(j, JoinOutcome::Failed, now);
+        }
+    }
+
+    /// The join could not start (network not seen, scan or connect refused): one more scan a
+    /// moment later, or the answer `outcome` when that was used up.
+    fn scan_again_or(&mut self, mut j: Join, outcome: JoinOutcome, now: u64) {
+        if j.scans_left == 0 {
+            return j.finish(outcome);
+        }
+        j.scans_left -= 1;
+        j.stage = Stage::WaitScan;
+        j.rescan_at = Some(now + RESCAN_MS);
+        j.deadline = now + RESCAN_MS + SCAN_WAIT_MS + 1_000;
+        self.join = Some(j);
+    }
+
+    /// The pause before a join's second scan is over.
+    pub(super) fn rescan_due(&mut self, now: u64) {
+        let due = self.join.as_mut().is_some_and(|j| j.rescan_at.is_some_and(|t| now >= t));
+        if due {
+            if let Some(j) = self.join.as_mut() {
+                j.rescan_at = None;
+            }
+            self.start_scan(now);
+            // a scan the driver refused again ended at once: the join goes on (and fails)
+            if !self.scanning() {
+                self.join_after_scan(now);
+            }
         }
     }
 
@@ -246,7 +286,7 @@ impl WifiCore {
             .into_iter()
             .find(|s| s.ssid == j.ssid && !(secured && s.security == Security::Open))
         else {
-            return j.finish(JoinOutcome::NotFound);
+            return self.scan_again_or(j, JoinOutcome::NotFound, now);
         };
         let plan = match self.plan_for(&j, best.security) {
             Ok(p) => p,
@@ -272,7 +312,7 @@ impl WifiCore {
             return j.finish(JoinOutcome::NoDevice);
         };
         if d.connect(i.index, &params).is_err() {
-            return j.finish(JoinOutcome::Failed);
+            return self.scan_again_or(j, JoinOutcome::Failed, now);
         }
         j.stage = Stage::Associating { bss: best.bss, pmk };
         j.deadline = now + ASSOCIATE_MS;

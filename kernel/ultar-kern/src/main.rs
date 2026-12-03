@@ -51,6 +51,7 @@ mod lvm;
 mod kstack;
 mod mem;
 mod msg;
+mod irqwait;
 mod msi;
 mod dhcp;
 mod net;

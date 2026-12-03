@@ -1070,6 +1070,7 @@ fn idle() {
     if crate::svcdev::accel::waiting() || crate::svcdev::dri::waiting() && !crate::drivers::intel_display::gt_irq::working() {
         crate::apic::fast_timer(true);
     }
+    crate::irqwait::replay();
     crate::apic::set_idle(true);
     unsafe { core::arch::asm!("sti; hlt") };
     crate::apic::set_idle(false);

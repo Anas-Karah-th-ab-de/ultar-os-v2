@@ -177,6 +177,7 @@ impl WifiCore {
         [
             self.scan.since.map(|s| s + SCAN_WAIT_MS),
             self.join.as_ref().map(|j| j.deadline),
+            self.join.as_ref().and_then(|j| j.rescan_at),
             self.link.as_ref().map(|l| l.deadline()),
             self.reconnect_at.filter(|_| self.may_reconnect()),
         ]
@@ -272,6 +273,11 @@ impl WifiCore {
         }
     }
 
+    /// Whether a scan runs.
+    pub(super) fn scanning(&self) -> bool {
+        self.scan.since.is_some()
+    }
+
     fn scan_done(&mut self, now: u64) {
         let (Some(d), Some(i)) = (self.driver.as_mut(), self.iface.as_ref()) else {
             return;
@@ -358,6 +364,7 @@ impl WifiCore {
             self.end_scan(Err(NetOutcome::Failed));
             self.join_after_scan(now);
         }
+        self.rescan_due(now);
         if self.join.as_ref().is_some_and(|j| now >= j.deadline) {
             self.join_timed_out(now);
         }

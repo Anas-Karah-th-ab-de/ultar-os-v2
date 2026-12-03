@@ -61,9 +61,45 @@ fn wait(cond: impl Fn() -> bool, ms: u64) -> bool {
     true
 }
 
+/// The controllers' interrupt (a command's completion; all AHCI controllers share the counters).
+static LINE: crate::irqwait::Line = crate::irqwait::Line::new();
+
+fn on_interrupt(_vector: u8) {
+    LINE.fired();
+}
+
+/// Interrupts taken and completions found without one (for reports).
+pub fn irq_counts() -> (u64, u64) {
+    (LINE.count.load(core::sync::atomic::Ordering::Relaxed), LINE.missed.load(core::sync::atomic::Ordering::Relaxed))
+}
+
+/// Port interrupts used: a FIS from the device arrived (register, PIO setup, DMA setup, set
+/// device bits) or the task file reports an error.
+const PORT_IE: u32 = 0b1111 | IS_TFES;
+/// Controller register: interrupt status, one bit per port (write 1 to clear).
+const HBA_IS: u64 = 0x08;
+
+/// Gives the controller at `abar` its interrupt; `false`: completions are polled.
+fn bind_irq(d: &PciDev, abar: u64) -> bool {
+    match LINE.bind(d, on_interrupt) {
+        Ok(v) => {
+            // SAFETY: `abar` is the controller's mapped register block (BAR5); GHC.IE is set.
+            unsafe { w(abar + GHC, r(abar + GHC) | (1 << 1)) };
+            crate::kprintln!("[ahci] interrupt vector {v:#x}");
+            true
+        }
+        Err(e) => {
+            crate::kprintln!("[ahci] no interrupt ({e}), completions are polled");
+            false
+        }
+    }
+}
+
 struct Disk {
     name: String,
     port: u64,
+    /// With an interrupt: the controller's interrupt status register and this port's bit in it.
+    irq: Option<(u64, u32)>,
     /// Befehlsliste (1 KB), FIS-Empfang (256 B), Befehlstabelle (Slot 0), Datenpuffer
     clb: u64,
     ctba: u64,
@@ -72,6 +108,25 @@ struct Disk {
 }
 
 impl Disk {
+    /// Waits for the command in slot 0 (with the interrupt when the controller has one).
+    fn finished(&self) -> bool {
+        let p = self.port;
+        // SAFETY: `p` is this disk's port register block inside the controller's mapped ABAR.
+        let over = || unsafe { r(p + P_CI) & 1 == 0 || r(p + P_IS) & IS_TFES != 0 };
+        let Some((hba_is, bit)) = self.irq else {
+            return wait(over, 5000);
+        };
+        let done = LINE.wait(crate::arch::uptime_ms() + 5000, over);
+        // acknowledged here, not in the handler: port first, then the controller's bit, so
+        // that the next completion raises the interrupt again
+        // SAFETY: as above; `hba_is` is the interrupt status register of the same ABAR.
+        unsafe {
+            w(p + P_IS, r(p + P_IS));
+            w(hba_is, bit);
+        }
+        done
+    }
+
     /// ATA-Befehl über Slot 0 ausführen; `bytes` Daten vom Gerät nach `self.data`
     fn ata(&mut self, cmd: u8, lba: u64, count: u16, bytes: usize) -> Result<()> {
         let p = self.port;
@@ -112,7 +167,7 @@ impl Disk {
             w(p + P_IS, 0xffff_ffff);
             core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
             w(p + P_CI, 1);
-            let done = wait(|| r(p + P_CI) & 1 == 0 || r(p + P_IS) & IS_TFES != 0, 5000);
+            let done = self.finished();
             let tfd = r(p + P_TFD);
             if !done {
                 return Err("Zeitüberschreitung".into());
@@ -172,6 +227,7 @@ impl Driver for Drv {
                 return Err("Controller-Reset hängt".into());
             }
             w(abar + GHC, r(abar + GHC) | (1 << 31));
+            let irq = bind_irq(d, abar);
             let pi = r(abar + PI);
             let nports = (r(abar + CAP) & 0x1f) + 1;
             let mut found = 0;
@@ -198,7 +254,11 @@ impl Driver for Drv {
                     crate::kprintln!("[ahci] Port {i}: {what} (Signatur {sig:#x})");
                     continue;
                 }
-                let mut disk = Disk { name: String::new(), port: p, clb, ctba, data, sectors: 0 };
+                let irq = irq.then(|| {
+                    w(p + P_IE, PORT_IE);
+                    (abar + HBA_IS, 1u32 << i)
+                });
+                let mut disk = Disk { name: String::new(), port: p, irq, clb, ctba, data, sectors: 0 };
                 if let Err(e) = disk.ata(ATA_IDENTIFY, 0, 0, 512) {
                     crate::kprintln!("[ahci] Port {i}: IDENTIFY {e}");
                     continue;
