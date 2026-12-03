@@ -215,3 +215,34 @@ fn a_sign_in_makes_the_background_services_due_once() {
         .unwrap();
     assert!(launcher.service_due("store.asks"));
 }
+
+/// Where the office suite of the desktop is installed, it opens the office formats; the small
+/// apps keep them where it is not (the phone), and a PDF stays with the PDF app.
+#[test]
+fn the_office_suite_takes_the_office_formats_where_it_is_installed() {
+    const FILES: &str = "[open]\nschemes = [\"files\"]\n";
+    let mut world = World::new("defaults-office-suite");
+    let launcher = world.open_default();
+    for id in ["pdf", "doc", "sheet"] {
+        launcher
+            .install(&world.package_args(id, &["info"], FILES, true))
+            .unwrap();
+    }
+    assert_eq!(
+        launcher.resolve("files://documents/b.docx").as_deref(),
+        Some("doc")
+    );
+    assert_eq!(launcher.resolve("files://documents/s.pptx"), None);
+    launcher
+        .install(&world.package_args("office-suite", &["info"], FILES, true))
+        .unwrap();
+    for (uri, app) in [
+        ("files://documents/b.docx", "office-suite"),
+        ("files://documents/c.xlsx#sheet=S&cell=B2", "office-suite"),
+        ("files://documents/s.pptx", "office-suite"),
+        ("files://documents/o.odt", "office-suite"),
+        ("files://documents/a.pdf", "pdf"),
+    ] {
+        assert_eq!(launcher.resolve(uri).as_deref(), Some(app), "{uri}");
+    }
+}

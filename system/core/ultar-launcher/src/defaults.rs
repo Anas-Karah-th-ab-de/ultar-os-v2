@@ -19,7 +19,7 @@ pub const MAX_AUTOSTART: usize = 64;
 const PREFIX: &str = "apps.default.";
 
 /// The kind of thing a URI names (shared with the openers, `ultar_bus::messages::launcher`).
-pub use ultar_bus::messages::launcher::{kind_of_uri, system_app_of_uri};
+pub use ultar_bus::messages::launcher::{kind_of_uri, office_suite_of_uri, system_app_of_uri};
 
 /// The kind of a default-app settings key, if it is one.
 pub fn kind_of_key(key: &str) -> Option<Kind> {
@@ -216,7 +216,11 @@ impl Launcher {
         let core = lock(&self.core);
         // the system's own app for the file type (PDF, document, workbook, text): used when
         // the person's default for the kind is not an installed app that opens files
-        let own = system_app_of_uri(uri).filter(|app| declares(&core, app, scheme));
+        // (the office suite of the desktop first, where it is installed: it takes the office
+        // formats from the small apps, which stay the apps of devices without it)
+        let own = office_suite_of_uri(uri)
+            .filter(|app| declares(&core, app, scheme))
+            .or_else(|| system_app_of_uri(uri).filter(|app| declares(&core, app, scheme)));
         let Some(kind) = kind_of_uri(uri) else {
             return own.map(str::to_owned);
         };
