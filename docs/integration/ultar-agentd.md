@@ -258,6 +258,12 @@ Zwei Prüfprogramme (`system/services/ultar-agentd/examples/`):
 | Qwen2.5 0,5B Q4_K_M | .8, Prozessor | vor der Änderung: nach 5 Anfragen 1 richtig (Wiederholungen bis zur Grenze, erfundene Antworten wie „10 %“ ohne Werkzeug); danach 17/18 | 9/18 (falsches Werkzeug, z. B. Lautstärke statt Flugmodus) | im Mittel 19 s |
 | Qwen2.5 0,5B Q4_K_M | **server3 (Ultar-Kern)**, `ultar-llm`, ein Faden | 8 von 9 Anfragen vom Modell beantwortet | Werkzeuge wirklich benutzt (`storage`: „198 of 213 GB free“, `network_status`, `list_apps`, `battery`, `notifications`), Inhalt teils falsch („0 %“ zum Akku, Lautstärke über `battery`) | 1,4–8,8 s |
 
+| **Qwen3.6-35B-A3B Q4_K_XL** | **server3 (Ultar-Kern), Grafikeinheit** (`llama-server` aus dem Paket `llama` an der Buchse des Modell-Dienstes, 03.12.) | 9 von 9 Anfragen vom Modell beantwortet | richtiges Werkzeug und richtige Antwort in allen 9 (Akku, Hauptstadt, Apps, Speicher, 12×12, Netz, Benachrichtigungen, Koppeln, Lautstärke); die Hilfe zum Koppeln kam auf Englisch auf eine deutsche Frage | 1,4–5,2 s, die erste 13 s |
+
+Das große Modell denkt vor der Antwort nach: ohne `--reasoning-budget 0` verbrauchte es die 256 Token der
+Antwort fürs Nachdenken, und 7 von 9 Anfragen fielen auf die kleinste Hilfe zurück. Der Modell-Dienst muss für
+den Helfer das Nachdenken abschalten oder begrenzen.
+
 Folgerung: Die Antwortform ist für ein Modell ab mittlerer Größe kein Problem; das kleinste Modell reicht für den
 Helfer nicht. Ein Modell mit 1,5–3 Mrd. Parametern ist nicht geprüft (auf .8 lag keines).
 
@@ -271,3 +277,7 @@ Helfer nicht. Ein Modell mit 1,5–3 Mrd. Parametern ist nicht geprüft (auf .8 
 - Mit mehreren Rechen-Fäden rechnet ein Modell auf dem Ultar-Kern nicht schneller, sondern fast gar nicht
   (`OFFEN-PLAN` 3.8); `ultar-llm` wählt dort einen Faden.
 - `assistant.enabled` und `assistant.act` waren für die Prüfung an und sind danach wieder aus.
+- Für die Grafikeinheit (03.12.): Pakete `grafik-laufzeit` und `llama` und das Modell lagen auf der Ubuntu-Platte
+  des Geräts; der Kern zeigt sie seit dem 03.12. nur lesend (`/media/ubuntu-vg-ubuntu-lv`, LVM). `/pkg` wurde
+  in einem eigenen Namensraum per Bind eingehängt (`unshare -m`), weil der Kern im ersten Namensraum weder
+  Bind noch symbolische Verweise anlegt. Laden des Modells: 2 min 20 s.
