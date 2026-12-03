@@ -271,6 +271,8 @@ if command -v mke2fs >/dev/null && command -v debugfs >/dev/null && command -v e
   EXT4_BLOCK=4096 bash tools/kern-test/ext4-durable.sh
   # a file beyond the kernel's memory limit goes to the disk piece by piece
   bash tools/kern-test/ext4-gross.sh
+  # threads of one program run on several cores at once
+  bash tools/kern-test/mehrkern.sh
   # a data file system grown by ultar-ext4grow: inodes and blocks of the new groups
   bash tools/kern-test/ext4-grow.sh
 else

@@ -68,6 +68,8 @@ impl AddrSpace {
                 a += 4096;
             }
         }
+        // no other core may still reach the pages of an object that is let go here
+        self.settle();
         l.retain(|r| !(r.0 >= va && r.1 <= end));
     }
 
@@ -83,6 +85,7 @@ impl AddrSpace {
             self.unmap(a);
             a += 4096;
         }
+        self.settle();
         Some(what)
     }
 
@@ -95,6 +98,7 @@ impl AddrSpace {
         let Some(t) = self.leaf(to) else { return false };
         *t = *e;
         *e = 0;
+        self.went_stale();
         // SAFETY: invalidates the translation of one user address; no memory is touched.
         unsafe { core::arch::asm!("invlpg [{}]", in(reg) from) };
         true

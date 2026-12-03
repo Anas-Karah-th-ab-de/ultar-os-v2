@@ -11,6 +11,8 @@
 
 extern crate alloc;
 
+mod acct;
+mod prio;
 mod apic;
 mod bootslot;
 mod buddy;

@@ -77,7 +77,7 @@ fn place_fixed(p: &mut Proc, addr: u64, len: u64) -> Result<u64, i64> {
 pub fn usable(p: &Proc, va: u64, len: u64) -> bool {
     let end = va.saturating_add(len);
     let stack = (proc::STACK_TOP - proc::STACK_MAX, proc::STACK_TOP);
-    let brk = (p.g.brk_start, p.g.brk_limit);
+    let brk = (p.g.brk.start, p.g.brk.limit);
     paging::user_range(va, len) && !overlaps((va, end), stack) && !overlaps((va, end), brk) && p.space().range_free(va, len)
 }
 

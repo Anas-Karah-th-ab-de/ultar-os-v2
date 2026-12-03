@@ -234,9 +234,6 @@ impl<T> Shared<T> {
     pub fn new(t: T) -> Shared<T> {
         Shared(Arc::new(core::cell::UnsafeCell::new(t)))
     }
-    pub fn refs(&self) -> usize {
-        Arc::strong_count(&self.0)
-    }
     pub fn same(&self, o: &Shared<T>) -> bool {
         Arc::ptr_eq(&self.0, &o.0)
     }
@@ -274,6 +271,14 @@ pub struct SigAct {
     pub mask: u64,
 }
 
+/// The program break: where the heap of `brk` starts, where it ends now, how far it may grow.
+#[derive(Clone, Copy)]
+pub struct Brk {
+    pub start: u64,
+    pub end: u64,
+    pub limit: u64,
+}
+
 /// Zustand einer Fadengruppe (= ein Linux-„Prozess“)
 pub struct Group {
     /// Address space; shared (`Arc`) with a `vfork` child (`CLONE_VM|CLONE_VFORK`) until that child
@@ -281,9 +286,8 @@ pub struct Group {
     pub space: Option<Arc<AddrSpace>>,
     pub fds: Vec<Option<Fd>>,
     pub cwd: String,
-    pub brk_start: u64,
-    pub brk: u64,
-    pub brk_limit: u64,
+    /// the program break (`brk`)
+    pub brk: Brk,
     pub mmap_next: u64,
     pub umask: u32,
     pub exe: String,
@@ -297,6 +301,8 @@ pub struct Group {
     pub exe_host: String,
     /// Resource group (see groups.rs) the threads of this process belong to
     pub res: u16,
+    /// processor time and wake-ups of this group, and of its children that ended and were waited for
+    pub acct: (crate::acct::Acct, crate::acct::Acct),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -338,6 +344,10 @@ pub struct Proc {
     pub sus_mask: Option<u64>,
     /// von einem anderen Kern beendet, während der Faden lief (Status)
     pub killed: Option<i32>,
+    /// this thread alone ends at its next entry into the kernel (a sibling's `execve`)
+    pub quit: bool,
+    /// processor time, scheduling class and niceness of this thread
+    pub tune: crate::prio::Tune,
     /// Kernstapel noch in Benutzung (erst danach freigeben)
     pub on_cpu: bool,
     /// Frist eines wiederholten poll/select/epoll_wait: (Aufrufstelle, Frist in ms)
@@ -836,12 +846,11 @@ fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
             let c = SHELL_CWD.lock().clone();
             if c.is_empty() { String::from("/") } else { c }
         },
-        brk_start: img.brk,
-        brk: img.brk,
-        brk_limit: img.brk_limit,
+        brk: Brk { start: img.brk, end: img.brk, limit: img.brk_limit },
         mmap_next: MMAP_BASE,
         umask: 0o22,
         exe: String::from(path),
+        acct: Default::default(),
         cmdline: argv.clone(),
         sigact: [SigAct::default(); 65],
         auxv: img.auxv.clone(),
@@ -867,6 +876,8 @@ fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
         pending: 0,
         sus_mask: None,
         killed: None,
+        quit: false,
+        tune: Default::default(),
         on_cpu: false,
         poll_dl: None,
         g: Shared::new(g),
@@ -897,9 +908,11 @@ fn kstack_top(p: &Proc) -> u64 {
 }
 
 static LAST: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(0) }; crate::arch::MAXCPU];
+static PICKS: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(0) }; crate::arch::MAXCPU];
 
 /// Einen bereiten Faden auf diesem Kern laufen lassen. None: es gibt keine Prozesse; Some(false): nichts bereit.
-/// Fäden einer Gruppe laufen immer nur auf einem Kern zugleich (gemeinsamer Adressraum ohne TLB-Abgleich).
+/// Threads of one group run on several cores at once; inside the kernel only one of them works at
+/// a time (the address space's mark, `paging/mark.rs`).
 fn run_one() -> Option<bool> {
     crate::oom::watch();
     let cpu = crate::percpu::id();
@@ -909,9 +922,9 @@ fn run_one() -> Option<bool> {
             return None;
         }
         wake(&mut ps);
-        // what runs on other cores: thread groups, and address spaces – a `vfork` child (CLONE_VM) is a
-        // group of its own inside its parent's address space, and the page tables of one address
-        // space are changed by one core at a time only (no lock per table, no TLB shootdown)
+        // what runs on other cores in which address space: a `vfork` child (CLONE_VM) is a group of
+        // its own inside its parent's address space and runs instead of the parent's threads,
+        // never beside them (it stands on the parent's stack)
         let space_of = |p: &Proc| p.g.space.as_ref().map(|s| Arc::as_ptr(s) as usize).unwrap_or(0);
         let mut busy: [(u64, usize); crate::arch::MAXCPU] = [(0, 0); crate::arch::MAXCPU];
         let mut busy_n = 0;
@@ -926,28 +939,45 @@ fn run_one() -> Option<bool> {
         let busy = &busy[..busy_n];
         let is_busy = |p: &Proc| {
             let sp = space_of(p);
-            busy.iter().any(|b| b.0 == p.tgid || (sp != 0 && b.1 == sp))
+            busy.iter().any(|b| b.0 != p.tgid && sp != 0 && b.1 == sp)
         };
         let n = ps.len();
         let last = LAST[cpu].load(Ordering::Relaxed) as usize;
-        let mut found = None;
+        // the first ready thread of each class in turn order (prio.rs); every 16th pick takes the
+        // first of any class, so a background thread never waits for ever
+        let fair = PICKS[cpu].fetch_add(1, Ordering::Relaxed) % 16 == 0;
+        let mut first: [Option<usize>; 3] = [None; 3];
         for k in 1..=n {
             let i = (last + k) % n;
             if ps[i].state == State::Ready && !ps[i].on_cpu && !is_busy(&ps[i]) {
-                found = Some(i);
-                break;
+                let class = if fair { 0 } else { ps[i].tune.class() as usize };
+                first[class] = first[class].or(Some(i));
+                if class == 0 {
+                    break;
+                }
             }
         }
-        let Some(i) = found else { return Some(false) };
+        // taking the address space's mark: from here on this core must give it back. A sibling
+        // thread inside the kernel on another core holds it for a moment – look again at once.
+        let take = |i: &usize| ps[*i].g.space.as_ref().map(crate::paging::mark::try_take).unwrap_or(true);
+        let Some(i) = first.iter().flatten().copied().find(take) else {
+            let held = first.iter().any(|c| c.is_some());
+            drop(ps);
+            // (a short breath without the process lock: the sibling needs it to finish its call)
+            (0..if held { 2000 } else { 0 }).for_each(|_| crate::arch::pause());
+            return Some(held);
+        };
         LAST[cpu].store(i as u64, Ordering::Relaxed);
         if let Some(st) = ps[i].killed {
             let t = ps[i].tgid;
             end_group(&mut ps, t, st);
+            crate::paging::mark::clear();
             return Some(true);
         }
-        if ps[i].g.space.is_none() {
+        if ps[i].g.space.is_none() || ps[i].quit {
             // Gruppe bereits beendet (Adressraum freigegeben) – Faden nicht mehr fortsetzen
-            ps[i].state = State::Dead;
+            ps[i].state = if ps[i].quit && ps[i].pid == ps[i].tgid { State::Exiting } else { State::Dead };
+            crate::paging::mark::clear();
             return Some(true);
         }
         // offene Signale vor dem Fortsetzen zustellen
@@ -958,6 +988,7 @@ fn run_one() -> Option<bool> {
             Err(sig) => {
                 let t = p.tgid;
                 end_group(&mut ps, t, sig);
+                crate::paging::mark::clear();
                 return Some(true);
             }
         }
@@ -978,12 +1009,16 @@ fn run_one() -> Option<bool> {
         p.space().activate();
         crate::percpu::me().current = p.pid;
         crate::heap::set_context(p.g.res);
+        p.g.acct.0.runs += 1;
+        crate::acct::on();
         fp
     };
     let _ = unsafe { ultar_resume(fp as *mut TrapFrame, sched_ctx()) };
     unsafe {
         core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4());
     }
+    let (ran, in_kernel) = crate::acct::off();
+    crate::paging::mark::clear();
     let me = core::mem::replace(&mut crate::percpu::me().current, 0);
     crate::heap::set_context(crate::groups::ROOT);
     crate::heap::clear_refused();
@@ -993,8 +1028,14 @@ fn run_one() -> Option<bool> {
         let mut ended = None;
         if let Some(p) = ps.iter_mut().find(|p| p.pid == me) {
             p.on_cpu = false;
+            p.tune.run += ran;
+            p.g.acct.0.run += ran;
+            p.g.acct.0.sys += in_kernel;
             if p.state == State::Running(cpu) {
                 p.state = State::Ready;
+            }
+            if p.quit && !matches!(p.state, State::Zombie(_) | State::Dead | State::Exiting) {
+                p.state = if p.pid == p.tgid { State::Exiting } else { State::Dead };
             }
             // its group was ended from elsewhere while this thread was leaving the processor
             if !matches!(p.state, State::Zombie(_) | State::Dead) {
@@ -1262,6 +1303,7 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
             // SAFETY: reads this core's FS/GS base MSRs – the leaving thread's own values; no memory is touched.
             p.fs_base = unsafe { crate::paging::rdmsr(0xC000_0100) };
             p.gs_base = unsafe { crate::paging::rdmsr(0xC000_0102) };
+            p.g.acct.0.waits += state.is_some() as u64;
             p.state = state.unwrap_or(State::Ready);
         }
     }
@@ -1457,6 +1499,49 @@ pub fn on_timer(f: &mut TrapFrame) {
     }
 }
 
+/// A parent took the end of its child `c` (`wait4`, `waitid`): the child's processor time and
+/// that of the child's own waited-for children now count as the caller's children's.
+pub fn took_child(ps: &mut [Box<Proc>], c: &Proc) {
+    let me = current();
+    if let Some(p) = ps.iter_mut().find(|p| p.pid == me) {
+        let (own, kids) = c.g.acct;
+        p.g.acct.1.add(&own);
+        p.g.acct.1.add(&kids);
+    }
+}
+
+/// Entry into the kernel of a thread whose address space was left by an `execve`: a thread told
+/// to end does so before it touches anything (its group already lives in the new address space).
+pub fn quit_if_asked() {
+    let me = current();
+    if PROCS.lock().iter().any(|p| p.pid == me && p.quit) {
+        exit_thread(0, false);
+    }
+}
+
+/// `execve` in a group with threads: the others end. Those that stand still end here; one that
+/// runs on another core (or is just leaving it) ends at its next entry into the kernel – until
+/// then it runs on in the old address space, which stays alive as long as a core uses it.
+pub fn end_siblings() {
+    let cpu = crate::percpu::id();
+    let me = current();
+    let mut ps = PROCS.lock();
+    let Some((tgid, space)) = ps.iter().find(|p| p.pid == me).map(|p| (p.tgid, p.g.space.clone())) else { return };
+    let mut running = false;
+    for t in ps.iter_mut().filter(|t| t.tgid == tgid && t.pid != me && !matches!(t.state, State::Dead | State::Exiting | State::Zombie(_))) {
+        t.clear_tid = 0;
+        if matches!(t.state, State::Running(c) if c != cpu) || t.on_cpu {
+            t.quit = true;
+            running = true;
+        } else {
+            t.state = if t.pid == tgid { State::Exiting } else { State::Dead };
+        }
+    }
+    if let (true, Some(sp)) = (running, space) {
+        sp.set_gone();
+    }
+}
+
 /// Ausnahme in einem Benutzerprogramm: Stapel wachsen lassen oder Prozess beenden
 pub fn on_fault(f: &mut TrapFrame, v: u64) {
     let cr2: u64;
@@ -1518,9 +1603,10 @@ pub fn on_fault(f: &mut TrapFrame, v: u64) {
 /// no user bit) – an absent page of the window; `None` when the page already allows the access (another
 /// core's stale translation, now flushed: nothing more to do); else `Some(false)`.
 fn window_fault(v: u64, f: &TrapFrame, cr2: u64) -> Option<bool> {
-    if !(v == 14 && f.err & 1 != 0 && f.err & 4 != 0 && crate::paging::low_window(cr2, cr2 + 1).is_some()) {
+    if !(v == 14 && f.err & 0xd == 5) {
         return Some(false);
     }
+    // a thread on another core may just have widened the rights of any page (`mprotect`)
     let (kernel_page, stale) = {
         let ps = PROCS.lock();
         let me = current();
@@ -1631,6 +1717,10 @@ pub struct Info {
     pub auxv: Vec<u8>,
     /// Resource group of the process
     pub res: u16,
+    /// Processor time and wake-ups: the group's own, and its waited-for children's
+    pub acct: (crate::acct::Acct, crate::acct::Acct),
+    /// Threads alive
+    pub threads: usize,
 }
 
 /// Prozesse, wie der lesende Prozess sie sieht: only those visible in the reader's pid namespace, with the
@@ -1645,7 +1735,8 @@ pub fn infos() -> Vec<Info> {
             let pid = ns.local(p.pid)?;
             let pages = p.g.space.as_ref().map(|s| s.resident.load(Ordering::Relaxed)).unwrap_or(0);
             let (ppid, pgid) = (ns.local(p.ppid).unwrap_or(0), ns.local(p.pgid).unwrap_or(0));
-            Some(Info { global: p.pid, pid, ppid, pgid, name: p.name.clone(), cmdline: p.g.cmdline.clone(), exe: p.g.exe_host.clone(), state: p.state, pages, auxv: p.g.auxv.clone(), res: p.g.res })
+            let threads = ps.iter().filter(|t| t.tgid == p.tgid && !matches!(t.state, State::Dead | State::Exiting | State::Zombie(_))).count().max(1);
+            Some(Info { global: p.pid, pid, ppid, pgid, name: p.name.clone(), cmdline: p.g.cmdline.clone(), exe: p.g.exe_host.clone(), state: p.state, pages, auxv: p.g.auxv.clone(), res: p.g.res, acct: p.g.acct, threads })
         })
         .collect()
 }

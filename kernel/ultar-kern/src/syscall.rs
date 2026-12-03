@@ -198,6 +198,11 @@ pub fn epoch_secs() -> u64 {
 }
 
 fn now_ns(clk: u64) -> u64 {
+    // CLOCK_PROCESS_CPUTIME_ID, CLOCK_THREAD_CPUTIME_ID: time on a processor, not time passed
+    if clk == 2 || clk == 3 {
+        let ticks = with(|p| if clk == 2 { p.g.acct.0.run } else { p.tune.run }).unwrap_or(0);
+        return crate::acct::ns(ticks + crate::acct::so_far());
+    }
     let up = crate::arch::uptime_ns();
     if clk == 0 || clk == 8 {
         EPOCH.load(Ordering::Relaxed) * 1_000_000_000 + up
@@ -375,17 +380,8 @@ pub fn dispatch(f: &mut TrapFrame) {
                 -EFAULT
             }
         }),
-        // getrusage(who, usage): the kernel keeps no per-process counters yet – zeros, as a fresh process
-        98 => Res::Val(match a[0] as i64 {
-            0 | -1 | 1 => {
-                if put(a[1], &[0u8; 144]) {
-                    0
-                } else {
-                    -EFAULT
-                }
-            }
-            _ => -EINVAL,
-        }),
+        // processor time and scheduling class (prio.rs)
+        98 | 100 | 140..=148 => Res::Val(crate::prio::call(nr, a).unwrap_or(-ENOSYS)),
         // creat(path, mode) = open(path, O_CREAT | O_WRONLY | O_TRUNC, mode) – the Wine server uses it
         85 => Res::Val(sys_open(-100, a[0], 0o1101, a[1])),
         3 => Res::Val(sys_close(a[0])),
@@ -3589,15 +3585,15 @@ fn sys_getsockopt(fd: u64, level: u64, opt: u64, val: u64, lenp: u64) -> i64 {
 
 fn sys_brk(addr: u64) -> i64 {
     with(|p| {
-        if addr <= p.g.brk_start || addr > p.g.brk_limit {
-            return p.g.brk as i64;
+        if addr <= p.g.brk.start || addr > p.g.brk.limit {
+            return p.g.brk.end as i64;
         }
         let new = (addr + 4095) & !4095;
-        let mut a = p.g.brk;
+        let mut a = p.g.brk.end;
         while a < new {
             if p.space_mut().map(a, true, false).is_none() {
                 // no memory: like Linux the break stays where it was
-                let old = p.g.brk;
+                let old = p.g.brk.end;
                 while a > old {
                     a -= 4096;
                     p.space_mut().unmap(a);
@@ -3607,11 +3603,11 @@ fn sys_brk(addr: u64) -> i64 {
             a += 4096;
         }
         let mut a = new;
-        while a < p.g.brk {
+        while a < p.g.brk.end {
             p.space_mut().unmap(a);
             a += 4096;
         }
-        p.g.brk = new;
+        p.g.brk.end = new;
         addr as i64
     })
     .unwrap_or(-ENOMEM)
@@ -3782,10 +3778,7 @@ fn sys_mprotect(addr: u64, len: u64, prot: u64) -> i64 {
             sp.protect(a, w, x);
             a += 4096;
         }
-        // other threads of this process may run on other cores with the old rights cached
-        if p.g.refs() > 1 {
-            crate::apic::flush_tlb_others();
-        }
+        // threads on other cores drop the old rights before this call returns (paging/mark.rs)
         0
     })
     .unwrap_or(-ENOMEM)
@@ -3803,10 +3796,7 @@ fn sys_munmap(addr: u64, len: u64) -> i64 {
         crate::filemap::sync_range(p, addr, (len + 4095) & !4095);
         p.space().unmap_shared(addr, (len + 4095) & !4095);
         p.space().unmap_range(addr, addr + ((len + 4095) & !4095));
-        // the freed pages must not stay reachable through another core's TLB
-        if p.g.refs() > 1 {
-            crate::apic::flush_tlb_others();
-        }
+        // the pages are freed once no other core can reach them any more (paging/mark.rs)
         0
     })
     .unwrap_or(-EINVAL)
@@ -3877,6 +3867,10 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             return Err(-EAGAIN);
         };
         crate::heap::scope(res, || {
+        if thread || flags & VM != 0 {
+            // several tasks in one address space from now on: pages leave it with care (paging/mark.rs)
+            p.space().set_multi();
+        }
         let g = if thread {
             // Faden: Adressraum, Dateien, Signale gemeinsam
             p.g.clone()
@@ -3904,12 +3898,11 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
                 space: Some(if flags & VM != 0 { p.g.space.clone().ok_or(-ENOMEM)? } else { Arc::new(p.space().fork().ok_or(-ENOMEM)?) }),
                 fds,
                 cwd: p.g.cwd.clone(),
-                brk_start: p.g.brk_start,
                 brk: p.g.brk,
-                brk_limit: p.g.brk_limit,
                 mmap_next: p.g.mmap_next,
                 umask: p.g.umask,
                 exe: p.g.exe.clone(),
+                acct: Default::default(),
                 cmdline: p.g.cmdline.clone(),
                 sigact: p.g.sigact,
                 auxv: p.g.auxv.clone(),
@@ -3956,6 +3949,8 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             pending: 0,
             sus_mask: None,
             killed: None,
+            quit: false,
+            tune: p.tune.inherit(),
             on_cpu: false,
             poll_dl: None,
             g,
@@ -4098,14 +4093,13 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
     };
     // resolved before the process table is taken (the lookup reads it)
     let exe_behind = if loc.host.starts_with("/proc/") { crate::procfs::exe_file(&loc.host) } else { None };
+    proc::end_siblings();
     // SAFETY: the kernel's own tables map everything the kernel needs while the old space goes away.
     unsafe { core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4()) };
     with(|p| {
         p.g.auxv = img.auxv.clone();
         p.g.space = Some(Arc::new(img.space));
-        p.g.brk_start = img.brk;
-        p.g.brk = img.brk;
-        p.g.brk_limit = img.brk_limit;
+        p.g.brk = proc::Brk { start: img.brk, end: img.brk, limit: img.brk_limit };
         p.g.mmap_next = proc::MMAP_BASE;
         p.fs_base = 0;
         p.gs_base = 0;
@@ -4121,6 +4115,10 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         reset_at_exec(p);
         p.space().activate();
     });
+    // this core works in the new address space from here on; the old one goes when no core uses it
+    if let Some(sp) = with(|p| p.g.space.clone()).flatten() {
+        crate::paging::mark::exec(sp);
+    }
     // SAFETY: a fresh program starts with FS and GS base 0; writing these MSRs touches no memory.
     unsafe {
         crate::paging::wrmsr(0xC000_0100, 0);
@@ -4183,6 +4181,7 @@ fn sys_wait4(pid: i64, status: u64, opts: u64) -> Res {
     if let Some(i) = ps.iter().position(|c| mine(&c) && matches!(c.state, State::Zombie(_)) && !c.on_cpu) {
         let c = ps.remove(i);
         let State::Zombie(st) = c.state else { unreachable!() };
+        proc::took_child(&mut ps, &c);
         drop(ps);
         if status != 0 {
             put(status, &st.to_le_bytes());

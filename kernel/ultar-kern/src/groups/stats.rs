@@ -20,6 +20,19 @@ pub fn usage(g: u16) -> Usage {
     Usage { mem: (l(&s.mem), l(&s.mem_peak)), pids: (l(&s.pids), l(&s.pids_peak)), events: [l(&s.events[0]), l(&s.events[1]), l(&s.events[2])] }
 }
 
+/// Memory as a process of group `g` may count on it (`/proc/meminfo` inside a cell): the tightest
+/// `memory.max` on the way up bounds the total, what that group may still take bounds what is free.
+pub fn view(g: u16, total: u64, free: u64) -> (u64, u64) {
+    let mut out = (total, free);
+    for x in chain(g) {
+        let (max, used) = (slot(x).mem_max.load(Ordering::Relaxed), slot(x).mem.load(Ordering::Relaxed));
+        if max != super::NO_LIMIT {
+            out = (out.0.min(max), out.1.min(max.saturating_sub(used)));
+        }
+    }
+    out
+}
+
 /// Note that the kernel ended processes of `g` for lack of memory.
 pub fn count_kill(g: u16) {
     for x in chain(g) {

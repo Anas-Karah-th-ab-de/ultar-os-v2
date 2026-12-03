@@ -1,0 +1,86 @@
+//! Time on the processor and wake-ups per process (`/proc/<pid>/stat`, `/proc/<pid>/schedstat`,
+//! `/proc/ultar/rechenzeit`, `getrusage`, the CPU clocks): what tells which program keeps the
+//! machine busy. Counted in ticks of the time stamp counter, turned into time when read.
+
+use core::sync::atomic::{AtomicU64, Ordering};
+
+/// Counters of one thread group.
+#[derive(Default, Clone, Copy)]
+pub struct Acct {
+    /// time stamp ticks on a processor (user and kernel code)
+    pub run: u64,
+    /// the part of it inside the kernel
+    pub sys: u64,
+    /// times a thread was put on a processor
+    pub runs: u64,
+    /// times a thread gave the processor up to wait for something (and was woken later)
+    pub waits: u64,
+}
+
+impl Acct {
+    /// Adds the counters of an ended child (its own and what it took over from its children).
+    pub fn add(&mut self, o: &Acct) {
+        self.run += o.run;
+        self.sys += o.sys;
+        self.runs += o.runs;
+        self.waits += o.waits;
+    }
+    /// Nanoseconds in user code, in the kernel.
+    pub fn times(&self) -> (u64, u64) {
+        (ns(self.run.saturating_sub(self.sys)), ns(self.sys))
+    }
+}
+
+/// Time stamp ticks as nanoseconds.
+pub fn ns(ticks: u64) -> u64 {
+    (ticks as u128 * 1_000_000 / crate::arch::tsc_khz() as u128) as u64
+}
+
+struct Core {
+    /// when the thread got this processor
+    start: AtomicU64,
+    /// when it last entered the kernel (0: it is in user code)
+    entered: AtomicU64,
+    /// kernel ticks since `start`
+    sys: AtomicU64,
+}
+
+static CORES: [Core; crate::arch::MAXCPU] = [const { Core { start: AtomicU64::new(0), entered: AtomicU64::new(0), sys: AtomicU64::new(0) } }; crate::arch::MAXCPU];
+
+fn core() -> &'static Core {
+    &CORES[crate::percpu::id() % CORES.len()]
+}
+
+/// A thread gets this processor (it starts inside the kernel, on the way back to its code).
+pub fn on() {
+    let (c, now) = (core(), crate::arch::rdtsc());
+    c.start.store(now, Ordering::Relaxed);
+    c.entered.store(now, Ordering::Relaxed);
+    c.sys.store(0, Ordering::Relaxed);
+}
+
+/// Entry into the kernel from user code.
+pub fn enter() {
+    core().entered.store(crate::arch::rdtsc(), Ordering::Relaxed);
+}
+
+/// Right before user code runs again.
+pub fn leave() {
+    let c = core();
+    let t = c.entered.swap(0, Ordering::Relaxed);
+    if t != 0 {
+        c.sys.fetch_add(crate::arch::rdtsc().wrapping_sub(t), Ordering::Relaxed);
+    }
+}
+
+/// The thread is off this processor: ticks it had it, and the part inside the kernel.
+pub fn off() -> (u64, u64) {
+    leave();
+    let c = core();
+    (crate::arch::rdtsc().wrapping_sub(c.start.load(Ordering::Relaxed)), c.sys.load(Ordering::Relaxed))
+}
+
+/// The running thread's ticks on this processor since it got it (for the CPU clocks).
+pub fn so_far() -> u64 {
+    crate::arch::rdtsc().wrapping_sub(core().start.load(Ordering::Relaxed))
+}

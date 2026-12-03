@@ -227,12 +227,15 @@ pub struct AddrSpace {
     /// shared mappings (`MAP_SHARED` of a memory object, the framebuffer): (start, end, what). Their
     /// pages carry no ownership bit – nothing here frees them; the entry keeps the object alive.
     pub shared: spin::Mutex<alloc::vec::Vec<(u64, u64, crate::memfd::Backing)>>,
+    /// several cores in one address space (`mark.rs`)
+    smp: mark::Smp,
 }
 
 /// Most reserved ranges (anonymous mappings) of one address space, like Linux' `max_map_count`.
 pub const MAX_RANGES: usize = 65530;
 
 mod guard;
+pub mod mark;
 mod ranges;
 mod shared;
 pub use guard::{is_guard, reclaim as reclaim_guards, set_guard};
@@ -258,7 +261,7 @@ impl AddrSpace {
     pub fn new() -> Option<AddrSpace> {
         let p = crate::mem::alloc_page()?;
         tab(p).copy_from_slice(tab(kernel_pml4()));
-        Some(AddrSpace { pml4: p, lazy: spin::Mutex::new(alloc::vec::Vec::new()), resident: AtomicU64::new(0), lazy_end: AtomicU64::new(0), shared: spin::Mutex::new(alloc::vec::Vec::new()) })
+        Some(AddrSpace { pml4: p, lazy: spin::Mutex::new(alloc::vec::Vec::new()), resident: AtomicU64::new(0), lazy_end: AtomicU64::new(0), shared: spin::Mutex::new(alloc::vec::Vec::new()), smp: mark::Smp::default() })
     }
 
     /// Eintrag der nächsten Ebene holen; geteilte Kern-Tabellen/2-MB-Seiten werden für den Prozess ersetzt
@@ -377,7 +380,11 @@ impl AddrSpace {
     pub fn protect(&self, va: u64, w: bool, x: bool) {
         if let Some(e) = self.walk(va) {
             if *e & P != 0 && *e & U != 0 {
-                *e = (*e & !(W | NX)) | if w { W } else { 0 } | if x { 0 } else { nx() };
+                let old = *e;
+                *e = (old & !(W | NX)) | if w { W } else { 0 } | if x { 0 } else { nx() };
+                if (old & W != 0 && !w) || (old & NX == 0 && !x) {
+                    self.went_stale();
+                }
                 // SAFETY: invalidates the translation of one user address; no memory is touched.
                 unsafe { core::arch::asm!("invlpg [{}]", in(reg) va) };
             }
@@ -412,19 +419,19 @@ impl AddrSpace {
         if let Some(e) = self.walk(va) {
             if *e & P != 0 && *e & U != 0 {
                 // an own page is freed; a shared one (no ownership bit) only leaves this address space
-                if *e & OWN != 0 {
-                    crate::mem::free_page(*e & ADDR);
-                    self.resident.fetch_sub(1, Ordering::Relaxed);
-                }
-                *e = 0;
+                // (with threads on other cores it waits for their flush, `mark.rs`)
+                let old = core::mem::take(e);
                 // SAFETY: invalidates the translation of one user address; no memory is touched.
                 unsafe { core::arch::asm!("invlpg [{}]", in(reg) va) };
+                if old & OWN != 0 {
+                    self.resident.fetch_sub(1, Ordering::Relaxed);
+                    self.retire(old & ADDR);
+                } else {
+                    self.went_stale();
+                }
             }
         }
     }
-
-
-
 
     fn walk(&self, va: u64) -> Option<&'static mut u64> {
         let mut t = self.pml4;
@@ -584,5 +591,6 @@ impl Drop for AddrSpace {
         }
         rec(self.pml4, 3);
         crate::mem::free_page(self.pml4);
+        self.free_late();
     }
 }

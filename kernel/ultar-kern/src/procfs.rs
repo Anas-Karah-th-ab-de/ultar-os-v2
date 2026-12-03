@@ -43,13 +43,14 @@ pub fn open(path: &str) -> Option<Node> {
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "geraet", "anzeige", "protokoll", "gruppen", "boot_slot", "gpu_busy_ns", "zeitplan", "wlan", "usb4"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
+            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "geraet", "anzeige", "protokoll", "gruppen", "rechenzeit", "boot_slot", "gpu_busy_ns", "zeitplan", "wlan", "usb4"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
             "verbund" => file(crate::verbund::text()),
             "geraet" => file(crate::geraet::text()),
             "anzeige" => file(crate::grafik::text()),
             "firewall" => file(crate::firewall::text()),
             // resource groups: the tree with use and limits, the dynamic rules, leak counters
             "gruppen" => file(crate::groups::files::table()),
+            "rechenzeit" => file(rechenzeit()),
             // the start as a timeline: kernel stages and the first program starts (ms since the kernel started)
             "zeitplan" => file(crate::kernspeed::timeline_text()),
             "wlan" => file(crate::drivers::gen_iwl::text()),
@@ -75,12 +76,16 @@ pub fn open(path: &str) -> Option<Node> {
             "fs/pipe-max-size" => file(format!("{}\n", crate::pipe::max_size())),
             _ => None,
         },
-        "meminfo" => file(format!(
+        "meminfo" => {
+            // a process in a group with a memory limit sees that limit, not the machine
+            let (total, free) = crate::groups::memory_view(crate::syscall::with(|p| p.g.res).unwrap_or(crate::groups::ROOT), total, free);
+            file(format!(
             "MemTotal:       {:>8} kB\nMemFree:        {:>8} kB\nMemAvailable:   {:>8} kB\nBuffers:               0 kB\nCached:                0 kB\nSwapCached:            0 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\nShmem:                 0 kB\n",
             total >> 10,
             free >> 10,
             free >> 10
-        )),
+            ))
+        }
         // kernel arguments for user space: the installer session names its profile (ultar-init)
         "cmdline" if sub.is_empty() => file(format!("{}\n", if crate::install::sitzung_aktiv() { "ultar.profile=installer" } else { "" })),
         "uptime" => file(format!("{}.{:02} {}.{:02}\n", up / 1000, up % 1000 / 10, up / 1000, up % 1000 / 10)),
@@ -146,7 +151,7 @@ pub fn open(path: &str) -> Option<Node> {
                 // resource group in the Linux form; a reader inside a pid namespace (a cell) only learns
                 // that it is in "its" group, not where that lies in the machine's tree
                 "cgroup" => file(if host_reader { format!("0::{}\n", crate::groups::files::path_of(p.res)) } else { String::from("0::/\n") }),
-                "" => Some(Node::Dir(["stat", "cmdline", "status", "comm", "exe", "auxv", "cgroup", "ns", "fd", "cwd", "root", "maps"].iter().map(|n| DirEnt { name: String::from(*n), dir: matches!(*n, "ns" | "fd"), size: 0 }).collect())),
+                "" => Some(Node::Dir(["stat", "schedstat", "cmdline", "status", "comm", "exe", "auxv", "cgroup", "ns", "fd", "cwd", "root", "maps"].iter().map(|n| DirEnt { name: String::from(*n), dir: matches!(*n, "ns" | "fd"), size: 0 }).collect())),
                 // the own group's descriptors and address space; other processes keep theirs
                 "fd" if p.global == proc::current_group() => {
                     let n = crate::syscall::with(|q| q.g.fds.iter().enumerate().filter(|(_, d)| d.is_some()).map(|(i, _)| i).collect::<Vec<_>>()).unwrap_or_default();
@@ -154,17 +159,25 @@ pub fn open(path: &str) -> Option<Node> {
                 }
                 "maps" if p.global == proc::current_group() => file(maps()?),
                 "maps" => file(String::new()),
+                // utime stime cutime cstime in 1/100 s (fields 14–17), threads (20)
                 "stat" => file(format!(
-                    "{} ({}) {} {} {} {} 0 0 0 0 0 0 0 0 0 0 0 20 0 1 0 0 {} {} 0\n",
+                    "{} ({}) {} {} {} {} 0 0 0 0 0 0 0 {} {} {} {} 20 0 {} 0 0 {} {} 0\n",
                     p.pid,
                     p.name.rsplit('/').next().unwrap_or(""),
                     state_char(p.state),
                     p.ppid,
                     p.pgid,
                     p.pgid,
+                    p.acct.0.times().0 / 10_000_000,
+                    p.acct.0.times().1 / 10_000_000,
+                    p.acct.1.times().0 / 10_000_000,
+                    p.acct.1.times().1 / 10_000_000,
+                    p.threads,
                     p.pages * 4096,
                     p.pages
                 )),
+                // time on a processor (ns), time waiting for one (not measured: 0), times put on one
+                "schedstat" => file(format!("{} 0 {}\n", crate::acct::ns(p.acct.0.run), p.acct.0.runs)),
                 "cmdline" => {
                     let mut s = String::new();
                     for a in &p.cmdline {
@@ -179,17 +192,35 @@ pub fn open(path: &str) -> Option<Node> {
                 // without end – the kernel stack ran over by megabytes into whatever lay below it
                 "exe" => exe_file(&p.exe).and_then(|f| crate::fs::open(&f)),
                 "status" => file(format!(
-                    "Name:\t{}\nState:\t{}\nPid:\t{}\nPPid:\t{}\nUid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\nVmRSS:\t{} kB\n",
+                    "Name:\t{}\nState:\t{}\nPid:\t{}\nPPid:\t{}\nUid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\nVmRSS:\t{} kB\nThreads:\t{}\nvoluntary_ctxt_switches:\t{}\nnonvoluntary_ctxt_switches:\t{}\n",
                     p.name.rsplit('/').next().unwrap_or(""),
                     state_char(p.state),
                     p.pid,
                     p.ppid,
-                    p.pages * 4
+                    p.pages * 4,
+                    p.threads,
+                    p.acct.0.waits,
+                    p.acct.0.runs.saturating_sub(p.acct.0.waits)
                 )),
                 _ => None,
             }
         }
     }
+}
+
+/// `/proc/ultar/rechenzeit`: every process the reader sees, the busiest first – time on a
+/// processor since it started (the part inside the kernel apart), how often it was put on one
+/// and how often it went to sleep and was woken: what tells which program keeps the machine busy.
+fn rechenzeit() -> String {
+    let mut all = proc::infos();
+    all.sort_by(|a, b| b.acct.0.run.cmp(&a.acct.0.run));
+    let ms = |t: u64| crate::acct::ns(t) / 1_000_000;
+    let mut s = format!("laufzeit {} ms\n     pid  rechnen_ms    kern_ms     laeufe    wecken faeden gruppe name\n", crate::arch::uptime_ms());
+    for p in all.iter() {
+        let a = p.acct.0;
+        s += &format!("{:>8} {:>11} {:>10} {:>10} {:>9} {:>6} {:>6} {}\n", p.pid, ms(a.run), ms(a.sys), a.runs, a.waits, p.threads, p.res, p.name.rsplit('/').next().unwrap_or(""));
+    }
+    s
 }
 
 /// Number of a kernel object as `pipe:[N]`/`socket:[N]` show it (no kernel address leaves the kernel).
@@ -232,7 +263,7 @@ fn maps() -> Option<String> {
         let sp = p.g.space.as_ref()?;
         let mut v = sp.ranges();
         let stack_lo = proc::STACK_TOP - proc::STACK_MAX;
-        let (brk0, brk) = (p.g.brk_start, p.g.brk);
+        let (brk0, brk) = (p.g.brk.start, p.g.brk.end);
         v.sort_by_key(|r| r.0);
         let mut s = String::new();
         for (a, b, w, x, shared) in v {

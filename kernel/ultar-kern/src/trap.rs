@@ -362,6 +362,8 @@ pub fn name(v: u64) -> &'static str {
 /// Called by the return path right before user code runs again (see `apic::to_user`).
 #[no_mangle]
 extern "sysv64" fn ultar_to_user() {
+    crate::paging::mark::leave();
+    crate::acct::leave();
     crate::apic::to_user();
 }
 
@@ -369,6 +371,11 @@ extern "sysv64" fn ultar_to_user() {
 extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
     if f.from_user() {
         crate::apic::enter_kernel();
+        crate::acct::enter();
+        // one thread of an address space works in the kernel at a time (paging/mark.rs)
+        if crate::paging::mark::enter() {
+            crate::proc::quit_if_asked();
+        }
     }
     if f.vector != VEC_SYSCALL {
         crate::kernspeed::count(f.vector);

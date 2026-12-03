@@ -89,7 +89,8 @@ pub fn waitid(idtype: u64, id: u64, info: u64, options: u64) -> Outcome {
         let State::Zombie(st) = ps[i].state else { unreachable!() };
         let local = ns.local(ps[i].pid).unwrap_or(0);
         if options & WNOWAIT == 0 {
-            ps.remove(i);
+            let c = ps.remove(i);
+            crate::proc::took_child(&mut ps, &c);
         }
         drop(ps);
         return Outcome::Val(report(info, local, st));
