@@ -72,7 +72,7 @@ an fremde Apps mit Bestätigung des Verwalters; einzelne Datei über die Systema
 |---|---|---|
 | Verknüpfung zu den Büro-Apps | **behoben 03.12.**: `launcher.resolve` gibt die Büro-App des Dateityps (PDF, .docx, .xlsx/.csv, Text/Code); vorher „keine App“ | am Gerät belegen |
 | Bilder öffnen | **auf `main` 03.12.**: App `images` (PNG, JPEG, GIF, WebP, BMP, ICO; Ordner durchblättern, Zoom, Drehen) | Abbild bauen, am Gerät belegen |
-| Videos öffnen | es gibt keine App `media`; der Browser hat ein Abspielwerk (MP4/H.264, MP3, AAC, FLAC, Vorbis) | Abspielwerk des Browsers als eigene Crate + Medien-App (OFFEN 9.7) |
+| Videos / Musik öffnen | **auf `main` 03.12.**: App `media` auf dem gemeinsamen Abspielwerk `platform/ultar-playback` (aus dem Browser herausgezogen, nicht neu geschrieben): MP3, AAC/M4A, FLAC, Vorbis, WAV; Video MP4/H.264; Pause, Spulen, Ordner durchblättern; Datei wird beim Abspielen von der Platte gelesen (nicht ganz in den Speicher) | Abbild bauen, am Gerät mit Ton belegen · WebM/VP9/AV1 (`rav1d`), H.265, Opus fehlen (OFFEN 9.7) |
 | zip / tar öffnen | **auf `main` 03.12.**: zip, tar, tar.gz entpacken (Öffnen = neuer Ordner daneben), zip packen | hineinsehen ohne Entpacken, weitere Formate (OFFEN 9.8) |
 | Formatieren zu 100 %, ohne Wiederherstellung | es gibt kein Formatieren | App „Datenträger“ + endgültiges Löschen (OFFEN 9.9) |
 | Laufwerke verwalten | nur Einhängen/Auswerfen von Wechseldatenträgern (`volumed`) | App „Datenträger“ (OFFEN 9.9) |

@@ -1,26 +1,17 @@
 //! The sound of a file, decoded in pure Rust (symphonia) and converted to the sound card's
 //! format: 48 kHz, stereo, 16 bit (linear resampling, mono doubled, more channels mixed down).
 
-use super::RATE;
-use std::io::Cursor;
-use std::sync::Arc;
+pub use crate::source::Bytes;
+use crate::source::Source;
+use crate::RATE;
 use std::time::Duration;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{Decoder, DecoderOptions, CODEC_TYPE_NULL};
-use symphonia::core::formats::{FormatOptions, FormatReader};
+use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
-
-/// The file's bytes, shared by the sound and the picture threads.
-#[derive(Clone)]
-pub struct Bytes(pub Arc<Vec<u8>>);
-
-impl AsRef<[u8]> for Bytes {
-    fn as_ref(&self) -> &[u8] {
-        &self.0
-    }
-}
+use symphonia::core::units::{Time, TimeBase};
 
 /// Why the sound cannot be played.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,13 +26,15 @@ pub struct AudioStream {
     decoder: Box<dyn Decoder>,
     track: u32,
     duration: Option<Duration>,
+    time_base: Option<TimeBase>,
     resampler: Resampler,
 }
 
 impl AudioStream {
-    /// The first sound track of `bytes` that can be decoded; `mime` helps to find the format.
-    pub fn open(bytes: Bytes, mime: &str) -> Result<AudioStream, AudioError> {
-        let source = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
+    /// The first sound track of `source` that can be decoded; `mime` helps to find the format.
+    pub fn open(source: impl Into<Source>, mime: &str) -> Result<AudioStream, AudioError> {
+        let reader = Box::new(source.into().reader());
+        let source = MediaSourceStream::new(reader, Default::default());
         let mut hint = Hint::new();
         if !mime.is_empty() {
             hint.mime_type(mime);
@@ -76,6 +69,7 @@ impl AudioStream {
             decoder,
             track,
             duration,
+            time_base: params.time_base,
             resampler: Resampler::default(),
         })
     }
@@ -83,6 +77,23 @@ impl AudioStream {
     /// Length of the sound, when the file says.
     pub fn duration(&self) -> Option<Duration> {
         self.duration
+    }
+
+    /// Goes on at `to`; gives the time the next chunk really starts at (a packet's start at or
+    /// before `to`). `None`: this file cannot be moved in (the sound then plays on unmoved).
+    pub fn seek(&mut self, to: Duration) -> Option<Duration> {
+        let time = Time::new(to.as_secs(), f64::from(to.subsec_nanos()) / 1e9);
+        let target = SeekTo::Time {
+            time,
+            track_id: Some(self.track),
+        };
+        let seeked = self.format.seek(SeekMode::Accurate, target).ok()?;
+        self.decoder.reset();
+        self.resampler = Resampler::default();
+        let at = self.time_base.map(|tb| tb.calc_time(seeked.actual_ts));
+        Some(at.map_or(to, |t| {
+            Duration::from_secs(t.seconds) + Duration::from_secs_f64(t.frac)
+        }))
     }
 
     /// The next chunk in the card's format (interleaved stereo samples); `None` at the end.
@@ -179,32 +190,11 @@ fn sample(v: f32) -> i16 {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
+    #![allow(clippy::unwrap_used)]
     use super::*;
-
-    /// A WAV file of `seconds` of a 440 Hz tone at `rate`, mono.
-    pub(crate) fn wav(rate: u32, seconds: f32) -> Vec<u8> {
-        let n = (rate as f32 * seconds) as u32;
-        let mut out = Vec::new();
-        let data = n * 2;
-        out.extend_from_slice(b"RIFF");
-        out.extend_from_slice(&(36 + data).to_le_bytes());
-        out.extend_from_slice(b"WAVEfmt ");
-        out.extend_from_slice(&16u32.to_le_bytes());
-        out.extend_from_slice(&1u16.to_le_bytes());
-        out.extend_from_slice(&1u16.to_le_bytes());
-        out.extend_from_slice(&rate.to_le_bytes());
-        out.extend_from_slice(&(rate * 2).to_le_bytes());
-        out.extend_from_slice(&2u16.to_le_bytes());
-        out.extend_from_slice(&16u16.to_le_bytes());
-        out.extend_from_slice(b"data");
-        out.extend_from_slice(&data.to_le_bytes());
-        for i in 0..n {
-            let v = (i as f32 / rate as f32 * 440.0 * std::f32::consts::TAU).sin() * 8000.0;
-            out.extend_from_slice(&(v as i16).to_le_bytes());
-        }
-        out
-    }
+    use crate::fixtures::wav;
+    use std::sync::Arc;
 
     #[test]
     fn a_wav_file_becomes_48k_stereo() {
@@ -221,6 +211,22 @@ pub(crate) mod tests {
         }
         // half a second at 48 kHz, two channels (within one frame of rounding)
         assert!((47_990..=48_010).contains(&samples), "{samples}");
+    }
+
+    #[test]
+    fn the_sound_goes_on_where_it_is_moved_to() {
+        let mut s = AudioStream::open(Bytes(Arc::new(wav(48_000, 1.0))), "audio/wav").unwrap();
+        let at = s.seek(Duration::from_millis(750)).unwrap();
+        assert!(
+            at <= Duration::from_millis(750) && at >= Duration::from_millis(600),
+            "{at:?}"
+        );
+        let mut samples = 0;
+        while let Some(chunk) = s.next_chunk() {
+            samples += chunk.len();
+        }
+        let rest = (Duration::from_secs(1) - at).as_secs_f64() * 96_000.0;
+        assert!((samples as f64 - rest).abs() < 200.0, "{samples} {rest}");
     }
 
     #[test]

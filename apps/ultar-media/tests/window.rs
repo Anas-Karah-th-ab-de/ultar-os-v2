@@ -1,0 +1,236 @@
+//! The media player's window on a real temporary folder: playing the file Files hands over,
+//! pause, moving in the file, stepping through the folder, the keys, what cannot be played
+//! and why, and that nothing outside the granted places is reachable.
+#![allow(clippy::unwrap_used)]
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+use ultar_i18n::Lang;
+use ultar_media::app::{clock_text, Command, MediaApp};
+use ultar_place::OpenError;
+use ultar_playback::fixtures::{mp4_file, wav};
+use ultar_playback::player::Status;
+use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers};
+use ultar_ui::paint::PaintEnv;
+use ultar_ui::tokens::{InputMode, ThemeKind};
+use ultar_ui::ui::Ui;
+use ultar_ui::Size;
+
+static N: AtomicU32 = AtomicU32::new(0);
+
+struct Root(PathBuf);
+
+impl Root {
+    /// A music folder with two songs, a video and a text between them.
+    fn new() -> Root {
+        let dir = std::env::temp_dir().join(format!(
+            "ultar-media-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let folder = dir.join("media-music/أغاني");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("a.wav"), wav(48_000, 30.0)).unwrap();
+        std::fs::write(folder.join("b.wav"), wav(48_000, 0.3)).unwrap();
+        std::fs::write(folder.join("c.mp4"), mp4_file(50)).unwrap();
+        std::fs::write(folder.join("notes.txt"), b"not media").unwrap();
+        Root(dir)
+    }
+}
+
+impl Drop for Root {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+const FOLDER: &str = "files://media-music/%D8%A3%D8%BA%D8%A7%D9%86%D9%8A";
+
+fn open(root: &Root, name: Option<&str>, lang: Lang, size: Size) -> MediaApp {
+    let ui = Ui::new(
+        PaintEnv::new(lang, ThemeKind::Dark),
+        InputMode::Pointer,
+        size,
+        ultar_media::i18n::translator(lang),
+    )
+    .unwrap();
+    let uri = name.map(|n| format!("{FOLDER}/{n}"));
+    let mut app = MediaApp::with(ui, root.0.clone(), uri.as_deref(), Some("/nonexistent")).unwrap();
+    app.ui.layout();
+    app
+}
+
+/// Polls until `done` (at most 20 seconds).
+fn until(app: &mut MediaApp, done: impl Fn(&MediaApp) -> bool) {
+    let start = Instant::now();
+    loop {
+        app.poll().unwrap();
+        if done(app) || start.elapsed() > Duration::from_secs(20) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn press(app: &mut MediaApp, command: Command) {
+    let node = app.button(command).unwrap();
+    let kind = ActionKind::Activated;
+    app.actions(vec![Action { node, kind }]).unwrap();
+}
+
+fn key(app: &mut MediaApp, key: Key) {
+    let modifiers = Modifiers::default();
+    app.key(Event::Key { key, modifiers }).unwrap();
+}
+
+const WIDE: Size = Size::new(900.0, 600.0);
+
+#[test]
+fn a_song_plays_pauses_and_is_moved_in() {
+    let root = Root::new();
+    let mut app = open(&root, Some("a.wav"), Lang::En, WIDE);
+    assert_eq!(
+        app.position(),
+        Some(("a.wav", 1, 3)),
+        "the text file is no media file"
+    );
+    until(&mut app, |a| a.status() == Some(Status::Playing));
+    assert_eq!(app.time().unwrap().1, Some(Duration::from_secs(30)));
+    assert!(app.slider().is_some() && app.picture_node().is_none());
+    assert!(!app.enabled(Command::Prev) && app.enabled(Command::Next));
+    press(&mut app, Command::Toggle);
+    assert_eq!(app.status(), Some(Status::Paused));
+    // the slider moves in the file; the clock stands there while paused
+    let node = app.slider().unwrap();
+    let kind = ActionKind::ValueChanged(12.0);
+    app.actions(vec![Action { node, kind }]).unwrap();
+    assert_eq!(app.time().unwrap().0, Duration::from_secs(12));
+    press(&mut app, Command::Forward);
+    assert_eq!(app.time().unwrap().0, Duration::from_secs(22));
+    key(&mut app, Key::ArrowLeft); // physical
+    assert_eq!(app.time().unwrap().0, Duration::from_secs(12));
+    press(&mut app, Command::Back);
+    press(&mut app, Command::Back);
+    assert_eq!(
+        app.time().unwrap().0,
+        Duration::ZERO,
+        "not before the start"
+    );
+    app.poll().unwrap();
+    assert_eq!(app.ui.value(node_of(&app)).unwrap(), 0.0);
+    key(&mut app, Key::Char(' '));
+    assert_eq!(app.status(), Some(Status::Playing));
+}
+
+fn node_of(app: &MediaApp) -> ultar_ui::ui::NodeId {
+    app.slider().unwrap()
+}
+
+#[test]
+fn in_arabic_the_arrows_follow_the_line() {
+    let root = Root::new();
+    let mut app = open(&root, Some("a.wav"), Lang::Ar, WIDE);
+    until(&mut app, |a| a.status() == Some(Status::Playing));
+    press(&mut app, Command::Toggle);
+    let start = app.time().unwrap().0;
+    key(&mut app, Key::ArrowLeft); // physical
+    assert_eq!(app.time().unwrap().0, start + Duration::from_secs(10));
+    key(&mut app, Key::ArrowRight); // physical
+    assert_eq!(app.time().unwrap().0, start);
+}
+
+#[test]
+fn a_song_that_ended_is_followed_by_the_next_file_and_a_video_shows_its_pictures() {
+    let root = Root::new();
+    let mut app = open(&root, Some("b.wav"), Lang::En, WIDE);
+    assert_eq!(app.position(), Some(("b.wav", 2, 3)));
+    // 0.3 seconds of sound, then the video after it in the folder
+    until(&mut app, |a| a.position().map(|p| p.0) == Some("c.mp4"));
+    assert_eq!(app.position(), Some(("c.mp4", 3, 3)));
+    until(&mut app, |a| a.picture_node().is_some());
+    assert!(app.moving() || app.status() == Some(Status::Ended));
+    until(&mut app, |a| a.status() == Some(Status::Ended));
+    // a video is not followed by anything; it can be played again
+    assert_eq!(app.position().unwrap().0, "c.mp4");
+    assert!(!app.enabled(Command::Next) && app.enabled(Command::Toggle));
+    press(&mut app, Command::Toggle);
+    assert_eq!(app.status(), Some(Status::Playing));
+    key(&mut app, Key::PageUp);
+    assert_eq!(app.position().unwrap().0, "b.wav");
+}
+
+#[test]
+fn what_cannot_be_played_says_why_and_links_are_never_followed() {
+    let root = Root::new();
+    let folder = root.0.join("media-music/أغاني");
+    std::fs::write(folder.join("d.mp3"), b"<html>not a song</html>").unwrap();
+    std::fs::write(root.0.join("secret.wav"), wav(8000, 0.1)).unwrap();
+    std::os::unix::fs::symlink(root.0.join("secret.wav"), folder.join("e.wav")).unwrap();
+    let mut app = open(&root, Some("d.mp3"), Lang::En, WIDE);
+    until(&mut app, |a| {
+        matches!(a.status(), Some(Status::Unsupported(_)))
+    });
+    assert_eq!(app.status(), Some(Status::Unsupported("audio/mpeg".into())));
+    assert!(!app.enabled(Command::Toggle) && app.slider().is_none());
+    // the link is neither played nor listed; the next file is the next real one
+    assert_eq!(app.position(), Some(("d.mp3", 4, 4)));
+    for (name, why) in [
+        ("e.wav", OpenError::Missing),
+        ("gone.mp3", OpenError::Missing),
+    ] {
+        let app = open(&root, Some(name), Lang::En, WIDE);
+        assert_eq!((app.failed(), app.status()), (Some(why), None), "{name}");
+    }
+    let ui = || open(&root, None, Lang::En, WIDE).ui;
+    for uri in ["files://media-music/../secret.wav", "file:///etc/passwd"] {
+        let app = MediaApp::with(ui(), root.0.clone(), Some(uri), Some("/x")).unwrap();
+        assert_eq!(app.failed(), Some(OpenError::Missing), "{uri}");
+    }
+    assert_eq!(open(&root, None, Lang::En, WIDE).status(), None);
+}
+
+#[test]
+fn every_button_is_inside_the_window_on_a_phone_and_wide() {
+    let root = Root::new();
+    for (lang, size, name) in [
+        (Lang::Ar, Size::new(360.0, 640.0), "c.mp4"),
+        (Lang::De, Size::new(360.0, 640.0), "a.wav"),
+        (Lang::En, WIDE, "c.mp4"),
+    ] {
+        let mut app = open(&root, Some(name), lang, size);
+        until(&mut app, |a| a.status() == Some(Status::Playing));
+        if name == "c.mp4" {
+            until(&mut app, |a| a.picture_node().is_some());
+        }
+        press(&mut app, Command::Toggle);
+        app.ui.layout();
+        for command in Command::ALL {
+            let r = app.ui.rect(app.button(command).unwrap()).unwrap();
+            assert!(
+                r.x >= 0.0 && r.x + r.w <= size.w + 0.5 && r.y + r.h <= size.h + 0.5,
+                "{lang:?} {command:?} {r:?}"
+            );
+        }
+        let img = ultar_ui::snapshot::Image::from_canvas(
+            &ultar_ui::snapshot::render(&mut app.ui).unwrap(),
+        );
+        if name == "c.mp4" {
+            // the red of the video's first pictures is on the screen
+            let red = img
+                .rgba
+                .chunks(4)
+                .filter(|p| p[0] > 120 && p[1] < 70)
+                .count();
+            assert!(red > 2000, "{lang:?}: {red} red pixels");
+        }
+        if let Ok(dir) = std::env::var("ULTAR_MEDIA_SHOTS") {
+            let file = format!("media-{}-{}.png", lang.code(), size.w as u32);
+            let png = img.encode_png().unwrap();
+            ultar_ui::snapshot::write_atomic(&std::path::Path::new(&dir).join(file), &png).unwrap();
+        }
+    }
+    assert_eq!(clock_text(Duration::from_secs(75)), "1:15");
+    assert_eq!(clock_text(Duration::from_secs(3725)), "1:02:05");
+}

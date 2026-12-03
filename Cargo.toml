@@ -66,6 +66,7 @@ members = [
     "apps/ultar-pdf",
     "apps/ultar-camera",
     "apps/ultar-images",
+    "apps/ultar-media",
     "system/core/ultar-mjpeg",
     "system/services/ultar-ocr",
     "tools/ocr-e2e",
@@ -114,6 +115,8 @@ members = [
     "platform/ultar-desktop",
     "platform/ultar-wayland",
     "platform/ultar-sound",
+    "platform/ultar-playback",
+    "platform/ultar-place",
 ]
 # own workspaces: kernel (no std), server (x86 only), legacy window manager
 # external/servo-host: the browser's Servo engine host, its own workspace and lock file (Servo

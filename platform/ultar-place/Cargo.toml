@@ -1,0 +1,10 @@
+[package]
+name = "ultar-place"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "A viewer's way to the user's files: files:// URIs below the granted areas, opened without following a link"
+
+[dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "fs"] }

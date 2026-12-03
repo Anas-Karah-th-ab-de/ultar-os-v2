@@ -8960,6 +8960,7 @@ dependencies = [
  "rustix",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-place",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -9095,6 +9096,17 @@ dependencies = [
  "ultar-hal-system",
  "xts-mode",
  "zeroize",
+]
+
+[[package]]
+name = "ultar-media"
+version = "0.9.0"
+dependencies = [
+ "ultar-i18n",
+ "ultar-place",
+ "ultar-playback",
+ "ultar-surface",
+ "ultar-ui",
 ]
 
 [[package]]
@@ -9282,6 +9294,24 @@ dependencies = [
  "tempfile",
  "toml 0.8.23",
  "ultar-sprache",
+]
+
+[[package]]
+name = "ultar-place"
+version = "0.9.0"
+dependencies = [
+ "rustix",
+]
+
+[[package]]
+name = "ultar-playback"
+version = "0.9.0"
+dependencies = [
+ "mp4",
+ "openh264",
+ "rustix",
+ "symphonia",
+ "ultar-audio-stream",
 ]
 
 [[package]]
@@ -9692,16 +9722,13 @@ name = "ultar-web"
 version = "0.9.0"
 dependencies = [
  "encoding_rs",
- "mp4",
- "openh264",
  "rustix",
  "rustls-graviola",
  "rustls-rustcrypto",
- "symphonia",
- "ultar-audio-stream",
  "ultar-brand",
  "ultar-hal-system",
  "ultar-i18n",
+ "ultar-playback",
  "ultar-surface",
  "ultar-tor",
  "ultar-ui",

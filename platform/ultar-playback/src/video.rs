@@ -2,12 +2,12 @@
 //! Rust), turned into an Annex B stream (start codes, SPS/PPS in front) and decoded by
 //! OpenH264; each picture as `0xXXRRGGBB` rows, larger ones reduced to [`MAX_WIDTH`].
 
-use super::audio::Bytes;
-use super::Picture;
+use crate::source::{Reader, Source};
+use crate::Picture;
 use mp4::{MediaType, Mp4Reader, TrackType};
 use openh264::decoder::Decoder;
 use openh264::formats::YUVSource;
-use std::io::Cursor;
+use std::io::BufReader;
 use std::time::Duration;
 
 /// Widest picture kept (a wider video is reduced; the page shows it smaller anyway).
@@ -28,11 +28,18 @@ pub enum VideoError {
 
 /// The pictures of a video track.
 pub struct VideoStream {
-    reader: Mp4Reader<Cursor<Bytes>>,
+    reader: Mp4Reader<BufReader<Reader>>,
     track: u32,
     next: u32,
     count: u32,
     timescale: u32,
+    /// Runs of samples of one length (`stts`): how many, and how long each.
+    runs: Vec<(u32, u32)>,
+    /// The key pictures (`stss`), ascending; `None`: every sample is one.
+    keys: Option<Vec<u32>>,
+    /// `false` until the decoder got the parameter sets.
+    primed: bool,
+    duration: Duration,
     length: usize,
     header: Vec<u8>,
     decoder: Decoder,
@@ -41,11 +48,12 @@ pub struct VideoStream {
 }
 
 impl VideoStream {
-    /// The H.264 track of the MP4 file in `bytes`.
-    pub fn open(bytes: Bytes) -> Result<VideoStream, VideoError> {
-        let len = bytes.0.len() as u64;
+    /// The H.264 track of the MP4 file in `source`.
+    pub fn open(source: impl Into<Source>) -> Result<VideoStream, VideoError> {
+        let source = source.into();
+        let reader = BufReader::new(source.reader());
         let reader =
-            Mp4Reader::read_header(Cursor::new(bytes), len).map_err(|_| VideoError::NoVideo)?;
+            Mp4Reader::read_header(reader, source.len()).map_err(|_| VideoError::NoVideo)?;
         let track = reader
             .tracks()
             .values()
@@ -80,6 +88,8 @@ impl VideoStream {
             track.timescale().max(1),
         );
         let size = (u32::from(track.width()), u32::from(track.height()));
+        let (runs, keys) = tables(track);
+        let duration = track.duration();
         let decoder = Decoder::new().map_err(|_| VideoError::Decoder)?;
         Ok(VideoStream {
             reader,
@@ -87,11 +97,50 @@ impl VideoStream {
             next: 1,
             count,
             timescale,
+            runs,
+            keys,
+            primed: false,
+            duration,
             length,
             header,
             decoder,
             size,
         })
+    }
+
+    /// Length of the track, when the file says.
+    pub fn duration(&self) -> Option<Duration> {
+        (!self.duration.is_zero()).then_some(self.duration)
+    }
+
+    /// Number (from 1) of the sample shown at `at`; the last one for a time behind the end.
+    pub(crate) fn sample_at(&self, at: Duration) -> u32 {
+        let target = (at.as_secs_f64() * f64::from(self.timescale)) as u64;
+        let (mut id, mut start) = (1u64, 0u64);
+        for &(count, delta) in &self.runs {
+            let span = u64::from(count) * u64::from(delta);
+            if delta > 0 && target < start + span {
+                id += (target - start) / u64::from(delta);
+                return (id as u32).min(self.count.max(1));
+            }
+            id += u64::from(count);
+            start += span;
+        }
+        self.count.max(1)
+    }
+
+    /// Goes on at `to`: decoding starts again at the key picture at or before it (a picture
+    /// can only be decoded from there); the player skips the pictures before `to`.
+    pub fn seek(&mut self, to: Duration) {
+        let wanted = self.sample_at(to);
+        let key = match &self.keys {
+            None => wanted,
+            Some(keys) => {
+                let after = keys.partition_point(|&k| k <= wanted);
+                after.checked_sub(1).map_or(1, |i| keys[i])
+            }
+        };
+        self.next = key.max(1);
     }
 
     /// The next picture and when it is shown; `None` at the end. Samples the decoder cannot
@@ -105,11 +154,12 @@ impl VideoStream {
             };
             let shown = sample.start_time as i64 + i64::from(sample.rendering_offset);
             let at = Duration::from_secs_f64(shown.max(0) as f64 / f64::from(self.timescale));
-            let mut annex_b = if id == 1 {
-                self.header.clone()
-            } else {
+            let mut annex_b = if self.primed {
                 Vec::new()
+            } else {
+                self.header.clone()
             };
+            self.primed = true;
             annex_b.extend(to_annex_b(&sample.bytes, self.length));
             if let Ok(Some(yuv)) = self.decoder.decode(&annex_b) {
                 return Some((at, picture(&yuv)));
@@ -117,6 +167,18 @@ impl VideoStream {
         }
         None
     }
+}
+
+/// The track's runs of samples of one length (`stts`) and its key pictures (`stss`).
+fn tables(track: &mp4::Mp4Track) -> (Vec<(u32, u32)>, Option<Vec<u32>>) {
+    let table = &track.trak.mdia.minf.stbl;
+    let runs = table
+        .stts
+        .entries
+        .iter()
+        .map(|e| (e.sample_count, e.sample_delta))
+        .collect();
+    (runs, table.stss.as_ref().map(|s| s.entries.clone()))
 }
 
 /// Length-prefixed NAL units (MP4) as an Annex B stream.

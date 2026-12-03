@@ -1,0 +1,15 @@
+//! The Ultar media player: plays the sound or video file Files hands over, steps through the
+//! music and videos of its folder, pauses and moves in the file.
+//!
+//! The player itself is `ultar-playback` (shared with the browser): this crate is its window.
+//! [`files`] knows which files the app takes and opens them below the granted areas without
+//! following a link; [`frame`] fits a video picture into the window; [`app`] is the window.
+
+#![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
+
+pub mod app;
+mod app_bar;
+pub mod files;
+pub mod frame;
+pub mod i18n;

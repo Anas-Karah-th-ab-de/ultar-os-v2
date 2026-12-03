@@ -1,0 +1,424 @@
+//! The player's window: the file Files handed over, the other music and videos of its folder,
+//! play and pause, moving in the file. The playing itself runs on the threads of
+//! `ultar-playback`; the window asks it where it stands ([`MediaApp::poll`]).
+
+use crate::files;
+use crate::frame;
+use std::path::PathBuf;
+use std::time::Duration;
+use ultar_place::{place_of, OpenError, Place};
+use ultar_playback::player::{Player, Status};
+use ultar_ui::canvas::Canvas;
+use ultar_ui::event::{Action, ActionKind, Event, Key};
+use ultar_ui::icon::IconId;
+use ultar_ui::layout::{CrossAlign, Flex, Sizing};
+use ultar_ui::tokens::ColorRole;
+use ultar_ui::ui::{NodeId, Ui, UiError};
+use ultar_ui::widgets::{EmptyState, Label, PixelArea};
+
+/// The step of the two jump commands and of the arrow keys.
+pub const JUMP: Duration = Duration::from_secs(10);
+
+/// What the bar's buttons do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    /// The file before this one in the folder.
+    Prev,
+    /// Ten seconds back.
+    Back,
+    /// Play, pause, or play again after the end.
+    Toggle,
+    /// Ten seconds forward.
+    Forward,
+    /// The file after this one in the folder.
+    Next,
+}
+
+impl Command {
+    /// Every command, in the order of the bar.
+    pub const ALL: [Command; 5] = [
+        Command::Prev,
+        Command::Back,
+        Command::Toggle,
+        Command::Forward,
+        Command::Next,
+    ];
+}
+
+/// The nodes the window updates between two builds.
+#[derive(Default)]
+pub(crate) struct Nodes {
+    pub(crate) buttons: Vec<(NodeId, Command)>,
+    pub(crate) picture: Option<NodeId>,
+    pub(crate) slider: Option<NodeId>,
+    pub(crate) time: Option<NodeId>,
+}
+
+/// What the window last showed of the player (a difference is a reason to paint).
+#[derive(Default)]
+struct Seen {
+    status: Option<Status>,
+    serial: u64,
+    has_picture: bool,
+    second: Option<u64>,
+}
+
+/// The media player's window.
+pub struct MediaApp {
+    /// The widget tree (the binary swaps it into its window).
+    pub ui: Ui,
+    areas: PathBuf,
+    place: Option<Place>,
+    siblings: Vec<String>,
+    player: Option<Player>,
+    failed: Option<OpenError>,
+    pub(crate) nodes: Nodes,
+    seen: Seen,
+    /// Another sound card node than the system's (tests).
+    pub pcm: Option<String>,
+}
+
+/// `m:ss`, or `h:mm:ss` from an hour on.
+pub fn clock_text(at: Duration) -> String {
+    let s = at.as_secs();
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
+    }
+}
+
+impl MediaApp {
+    /// A window playing the file `uri` names (`files://…`), or an empty one.
+    pub fn new(ui: Ui, areas: PathBuf, uri: Option<&str>) -> Result<MediaApp, UiError> {
+        MediaApp::with(ui, areas, uri, None)
+    }
+
+    /// As [`MediaApp::new`], with another sound card node (tests).
+    pub fn with(
+        ui: Ui,
+        areas: PathBuf,
+        uri: Option<&str>,
+        pcm: Option<&str>,
+    ) -> Result<MediaApp, UiError> {
+        let mut app = MediaApp {
+            ui,
+            areas,
+            place: None,
+            siblings: Vec::new(),
+            player: None,
+            failed: None,
+            nodes: Nodes::default(),
+            seen: Seen::default(),
+            pcm: pcm.map(str::to_owned),
+        };
+        match uri.map(place_of) {
+            Some(Some(place)) => app.open(place),
+            // a URI that names no file below the areas
+            Some(None) => app.failed = Some(OpenError::Missing),
+            None => {}
+        }
+        app.rebuild()?;
+        Ok(app)
+    }
+
+    fn open(&mut self, place: Place) {
+        // the old player's threads stop when it is dropped
+        (self.player, self.failed) = (None, None);
+        self.seen = Seen::default();
+        match files::open(&self.areas, &place) {
+            Ok((source, siblings)) => {
+                let mime = files::mime_of(&place.name);
+                self.siblings = siblings;
+                self.player = Some(match &self.pcm {
+                    Some(pcm) => Player::open_with(source, mime, None, pcm),
+                    None => Player::open(source, mime, None),
+                });
+            }
+            Err(e) => self.failed = Some(e),
+        }
+        self.place = Some(place);
+    }
+
+    /// The file's name, its number among the media files of its folder, and how many.
+    pub fn position(&self) -> Option<(&str, usize, usize)> {
+        let place = self.place.as_ref()?;
+        let index = self.siblings.iter().position(|n| *n == place.name);
+        Some((
+            &place.name,
+            index.map_or(1, |i| i + 1),
+            self.siblings.len().max(1),
+        ))
+    }
+
+    /// Where the player stands (`None`: no file is open).
+    pub fn status(&self) -> Option<Status> {
+        self.player.as_ref().map(Player::status)
+    }
+
+    /// Why the file could not be opened.
+    pub fn failed(&self) -> Option<OpenError> {
+        self.failed
+    }
+
+    /// Time played and the length, when a file plays.
+    pub fn time(&self) -> Option<(Duration, Option<Duration>)> {
+        self.player.as_ref().map(Player::position)
+    }
+
+    /// The picture area's node (a video with pictures).
+    pub fn picture_node(&self) -> Option<NodeId> {
+        self.nodes.picture
+    }
+
+    /// The node of a command's button.
+    pub fn button(&self, command: Command) -> Option<NodeId> {
+        let hit = self.nodes.buttons.iter().find(|(_, c)| *c == command);
+        hit.map(|(n, _)| *n)
+    }
+
+    /// The slider of the place in the file (when the length is known).
+    pub fn slider(&self) -> Option<NodeId> {
+        self.nodes.slider
+    }
+
+    fn sibling(&self, step: isize) -> Option<Place> {
+        let place = self.place.as_ref()?;
+        let index = self.siblings.iter().position(|n| *n == place.name)?;
+        let name = self.siblings.get(index.checked_add_signed(step)?)?;
+        Some(Place {
+            folder: place.folder.clone(),
+            name: name.clone(),
+        })
+    }
+
+    fn playable(&self) -> bool {
+        matches!(
+            self.status(),
+            Some(Status::Playing | Status::Paused | Status::Ended)
+        )
+    }
+
+    /// Whether a command can be used now.
+    pub fn enabled(&self, command: Command) -> bool {
+        match command {
+            Command::Prev => self.sibling(-1).is_some(),
+            Command::Next => self.sibling(1).is_some(),
+            Command::Back | Command::Toggle | Command::Forward => self.playable(),
+        }
+    }
+
+    /// Carries a command out.
+    pub fn command(&mut self, command: Command) -> Result<(), UiError> {
+        if !self.enabled(command) {
+            return Ok(());
+        }
+        let step = match command {
+            Command::Prev => Some(-1),
+            Command::Next => Some(1),
+            _ => None,
+        };
+        if let Some(place) = step.and_then(|s| self.sibling(s)) {
+            self.open(place);
+            return self.rebuild();
+        }
+        if let Some(player) = &self.player {
+            let (now, _) = player.position();
+            match command {
+                Command::Back => player.seek(now.saturating_sub(JUMP)),
+                Command::Forward => player.seek(now + JUMP),
+                _ => player.toggle(),
+            }
+        }
+        self.poll().map(|_| ())
+    }
+
+    /// Handles the actions of one input event.
+    pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
+        for action in actions {
+            match action.kind {
+                ActionKind::Activated => {
+                    let hit = self.nodes.buttons.iter().find(|(n, _)| *n == action.node);
+                    if let Some((_, command)) = hit.copied() {
+                        self.command(command)?;
+                    }
+                }
+                ActionKind::ValueChanged(seconds) if Some(action.node) == self.nodes.slider => {
+                    if let Some(player) = &self.player {
+                        player.seek(Duration::from_secs_f32(seconds.max(0.0)));
+                    }
+                    self.seen.second = None;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// A key the widgets did not use.
+    pub fn key(&mut self, event: Event) -> Result<(), UiError> {
+        let Event::Key { key, modifiers } = event else {
+            return Ok(());
+        };
+        if modifiers.ctrl || modifiers.alt {
+            return Ok(());
+        }
+        // the arrow towards the end of the line is "forward": right in English, left in Arabic
+        let rtl = self.ui.env().direction == ultar_ui::Direction::Rtl;
+        let command = match key {
+            Key::Char(' ' | 'k' | 'K') => Command::Toggle,
+            Key::ArrowRight if rtl => Command::Back, // physical
+            Key::ArrowLeft if rtl => Command::Forward, // physical
+            Key::ArrowRight => Command::Forward,     // physical
+            Key::ArrowLeft => Command::Back,         // physical
+            Key::PageDown => Command::Next,
+            Key::PageUp => Command::Prev,
+            _ => return Ok(()),
+        };
+        self.command(command)
+    }
+
+    /// A sound file that ended is followed by the next file of its folder.
+    fn follows(&self) -> bool {
+        let sound = self
+            .place
+            .as_ref()
+            .is_some_and(|p| !files::is_video_name(&p.name));
+        sound && self.sibling(1).is_some()
+    }
+
+    /// Takes what the player did since the last call; `true`: the window has to be painted.
+    pub fn poll(&mut self) -> Result<bool, UiError> {
+        let Some(player) = &self.player else {
+            return Ok(false);
+        };
+        let status = player.status();
+        let (serial, picture) = player.picture();
+        if Some(&status) != self.seen.status.as_ref() || picture.is_some() != self.seen.has_picture
+        {
+            let ended = status == Status::Ended && self.seen.status.is_some();
+            if ended && self.follows() {
+                return self.command(Command::Next).map(|()| true);
+            }
+            self.seen.status = Some(status);
+            self.seen.has_picture = picture.is_some();
+            self.seen.serial = serial;
+            self.rebuild()?;
+            return Ok(true);
+        }
+        let mut changed = false;
+        if serial != self.seen.serial {
+            self.seen.serial = serial;
+            self.redraw()?;
+            changed = true;
+        }
+        Ok(self.tick()? || changed)
+    }
+
+    /// Whether pictures are coming (the window then asks more often).
+    pub fn moving(&self) -> bool {
+        self.seen.has_picture && self.seen.status == Some(Status::Playing)
+    }
+
+    /// The time behind the slider, as text.
+    pub(crate) fn time_text(&self) -> Option<String> {
+        let (now, length) = self.time()?;
+        Some(match length {
+            Some(length) => format!("{} / {}", clock_text(now.min(length)), clock_text(length)),
+            None => clock_text(now),
+        })
+    }
+
+    /// Moves the time and the slider on when another second has begun.
+    fn tick(&mut self) -> Result<bool, UiError> {
+        let Some((now, _)) = self.time() else {
+            return Ok(false);
+        };
+        if self.seen.second == Some(now.as_secs()) {
+            return Ok(false);
+        }
+        self.seen.second = Some(now.as_secs());
+        if let (Some(node), Some(text)) = (self.nodes.time, self.time_text()) {
+            self.ui.set_label(node, Label::data(&text))?;
+        }
+        if let Some(node) = self.nodes.slider {
+            self.ui.set_value(node, now.as_secs_f32())?;
+        }
+        Ok(true)
+    }
+
+    /// The picture area's size in pixels.
+    fn area(&mut self) -> Option<(u32, u32)> {
+        self.ui.layout();
+        let r = self.ui.rect(self.nodes.picture?)?;
+        let s = self.ui.env().scale;
+        let (w, h) = ((r.w * s).round(), (r.h * s).round());
+        (w >= 1.0 && h >= 1.0).then_some((w as u32, h as u32))
+    }
+
+    /// What stands where the pictures of a video would: nothing open, a reason, or the name.
+    fn middle(&self) -> Option<EmptyState> {
+        let state = |title: Label| EmptyState::new(IconId::Media, title);
+        let failed = |message: Label| state(Label::key("media.error.title")).message(message);
+        if let Some(e) = self.failed {
+            return Some(failed(Label::key(match e {
+                OpenError::Denied => "media.error.denied",
+                OpenError::Missing => "media.error.missing",
+            })));
+        }
+        let name = self.place.as_ref().map_or("", |p| p.name.as_str());
+        match self.status() {
+            None => Some(
+                state(Label::key("media.empty.title")).message(Label::key("media.empty.message")),
+            ),
+            Some(Status::Loading(_)) => Some(state(Label::key("media.loading"))),
+            Some(Status::Unsupported(format) | Status::FetchFailed(format)) => Some(failed(
+                Label::key_with("media.error.unsupported", &[("format", &format)]),
+            )),
+            Some(_) if self.seen.has_picture => None,
+            Some(_) if files::is_video_name(name) => {
+                Some(state(Label::data(name)).message(Label::key("media.error.video")))
+            }
+            Some(_) => Some(state(Label::data(name))),
+        }
+    }
+
+    /// Builds the tree (also after a size change, and when the player's state changed).
+    pub fn rebuild(&mut self) -> Result<(), UiError> {
+        self.nodes = Nodes::default();
+        self.seen.second = None;
+        self.ui.clear();
+        self.ui
+            .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
+        self.title_bar()?;
+        let root = self.ui.root();
+        match self.middle() {
+            Some(state) => {
+                self.ui.add_sized(root, state, Sizing::grow(1))?;
+            }
+            None => {
+                let area = PixelArea::new(Label::key("media.video"));
+                self.nodes.picture = Some(self.ui.add_sized(root, area, Sizing::grow(1))?);
+            }
+        }
+        if self.player.is_some() {
+            self.seek_bar()?;
+            self.command_bar()?;
+        }
+        self.redraw()
+    }
+
+    /// Paints the newest picture of the video into its area.
+    pub fn redraw(&mut self) -> Result<(), UiError> {
+        let (Some(node), Some(area)) = (self.nodes.picture, self.area()) else {
+            return Ok(());
+        };
+        let Some(picture) = self.player.as_ref().and_then(|p| p.picture().1) else {
+            return Ok(());
+        };
+        let ground = self.ui.env().palette().get(ColorRole::Ground);
+        let data = frame::render(&picture, area, [ground.r, ground.g, ground.b]);
+        let canvas = Canvas::from_bgrx(area.0, area.1, data).map_err(|_| UiError::InvalidSize)?;
+        self.ui.set_picture(node, canvas)
+    }
+}
