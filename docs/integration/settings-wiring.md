@@ -137,7 +137,8 @@ Limits that are part of the truth:
 
 Of the first panels (since 2026-11-28): wallpaper choice (`appearance.wallpaper.*` – the background
 is the system picture "ultar-noir" with the company logo), `appearance.icon_size`, the region formats
-(`region.format.*`, `.first_weekday`, `.calendar`, `.month_names`),
+(`region.format.*`, `.calendar`, `.month_names` – `region.first_weekday` is followed by the bar's
+calendar since 2026-12-03),
 `datetime.timezone.automatic`, `.hardware_clock`, `bar.displays`, `bar.autohide`, `dock.*`,
 the other power timeouts and actions (`power.screen_dim_after`, `.suspend_*`, `.lid_action`,
 `.button_action`, `.charge_limit.*`, `.auto_saver.*`), the other `windows.*` and `workspaces.*`, the

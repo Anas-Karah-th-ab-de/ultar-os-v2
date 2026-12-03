@@ -193,6 +193,8 @@ pub struct Prefs {
     pub battery_percent: bool,
     /// The desktop's shortcuts (`desktop.icons.*`).
     pub desk: DeskPrefs,
+    /// `region.first_weekday`; `None` until the service said (the language's own week start).
+    pub week_start: Option<ultar_i18n::calendar::WeekStart>,
 }
 
 impl Default for Prefs {
@@ -207,6 +209,7 @@ impl Default for Prefs {
             show_volumes: true,
             battery_percent: false,
             desk: DeskPrefs::default(),
+            week_start: None,
         }
     }
 }

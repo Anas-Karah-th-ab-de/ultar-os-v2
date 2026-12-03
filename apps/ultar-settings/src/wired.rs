@@ -73,6 +73,8 @@ pub const WIRED: &[(&str, &str)] = &[
     ("datetime.timezone.name", "shell + lock"),
     ("datetime.clock_format", "shell + lock"),
     ("bar.clock.show_seconds", "shell"),
+    // the calendar sheet of the bar starts its weeks on this day
+    ("region.first_weekday", "shell"),
     ("bar.clock.show_weekday", "shell"),
     ("bar.clock.show_date", "shell"),
     ("bar.clock.show_hijri", "shell"),

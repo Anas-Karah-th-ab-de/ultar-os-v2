@@ -157,7 +157,7 @@ pub fn shown_day(d: &Desktop, today: Date) -> Date {
     let Some((month, selected)) = d.notes.calendar else {
         return today;
     };
-    let start = WeekStart::default_for(d.lang);
+    let start = d.prefs.week_start.unwrap_or(WeekStart::default_for(d.lang));
     calendar::grid(month, today, start)
         .get(selected)
         .map_or(today, |day| day.date)
@@ -195,7 +195,7 @@ fn day_grid(d: &Desktop, today: Today, look: Look, tr: &Translator) -> (DayGrid,
         .notes
         .calendar
         .unwrap_or((Month::of(today.date), usize::MAX));
-    let start = WeekStart::default_for(look.lang);
+    let start = d.prefs.week_start.unwrap_or(WeekStart::default_for(look.lang));
     let days = calendar::grid(month, today.date, start);
     let headers = start
         .days()

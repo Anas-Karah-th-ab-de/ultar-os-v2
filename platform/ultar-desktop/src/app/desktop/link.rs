@@ -20,8 +20,9 @@ use ultar_ui::ui::{MAX_DOUBLE_CLICK_MS, MIN_DOUBLE_CLICK_MS};
 pub const BAR_POSITION: &str = "bar.layout";
 
 /// Settings the bar follows.
-pub const FOLLOWED: [&str; 38] = [
+pub const FOLLOWED: [&str; 39] = [
     "region.language",
+    "region.first_weekday",
     "appearance.theme",
     "appearance.theme_pack",
     "appearance.accent_color",
@@ -240,6 +241,9 @@ fn apply_pref(d: &mut Desktop, key: &str, value: &SettingValue) -> bool {
         ("datetime.timezone.name", SettingValue::Text(t)) => {
             p.zone = ultar_i18n::tz::valid(t).then(|| t.clone());
         }
+        ("region.first_weekday", SettingValue::Text(t)) => {
+            p.week_start = ultar_i18n::calendar::WeekStart::parse(t);
+        }
         ("bar.clock.show_seconds", SettingValue::Flag(on)) => p.clock.seconds = *on,
         ("bar.clock.show_weekday", SettingValue::Flag(on)) => p.clock.weekday = *on,
         ("bar.clock.show_date", SettingValue::Flag(on)) => p.clock.date = *on,
@@ -275,6 +279,10 @@ mod tests {
         assert_eq!(d.lang, Lang::De);
         apply_setting(&mut d, "region.language", &text("xx"));
         assert_eq!(d.lang, Lang::De, "an unknown language changes nothing");
+        assert_eq!(d.prefs.week_start, None, "the language's week start until said");
+        apply_setting(&mut d, "region.first_weekday", &text("monday"));
+        let monday = Some(ultar_i18n::calendar::WeekStart::Monday);
+        assert_eq!(d.prefs.week_start, monday);
         apply_setting(&mut d, "appearance.accent_color", &text("teal"));
         assert_eq!(d.prefs.accent, ultar_ui::tokens::Accent::Teal);
         apply_setting(&mut d, "appearance.font_size", &SettingValue::Integer(150));
