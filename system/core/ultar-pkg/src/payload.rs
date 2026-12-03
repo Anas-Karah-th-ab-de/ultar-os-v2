@@ -100,6 +100,76 @@ fn make_dirs(dest: &Path, rel: &Path) -> Result<(), PayloadError> {
     Ok(())
 }
 
+/// Longest body of an entry that only names the next one (a GNU long name, a pax header).
+const MAX_NAME_BODY: u64 = 8192;
+
+/// The path a GNU long-name entry or a pax header gives the entry after it. Read with a
+/// bound: the archive reader itself would take such a body into memory whatever its size.
+fn named_path<R: Read>(
+    entry: &mut tar::Entry<'_, R>,
+    kind: tar::EntryType,
+) -> Result<Option<PathBuf>, PayloadError> {
+    use std::os::unix::ffi::OsStrExt;
+    if entry.size() > MAX_NAME_BODY {
+        return Err(PayloadError::Path);
+    }
+    let mut body = Vec::new();
+    entry
+        .read_to_end(&mut body)
+        .map_err(|_| PayloadError::Archive)?;
+    let mut path: Option<&[u8]> = None;
+    if kind.is_gnu_longname() {
+        let end = body.iter().position(|b| *b == 0).unwrap_or(body.len());
+        path = Some(&body[..end]);
+    } else {
+        for field in tar::PaxExtensions::new(&body) {
+            let field = field.map_err(|_| PayloadError::Archive)?;
+            match field.key_bytes() {
+                b"path" => path = Some(field.value_bytes()),
+                // another size or a link target: not what an app's file is
+                b"size" | b"linkpath" => return Err(PayloadError::Kind),
+                _ => {}
+            }
+        }
+    }
+    Ok(path.map(|bytes| PathBuf::from(std::ffi::OsStr::from_bytes(bytes))))
+}
+
+/// Writes the regular file `entry` as `rel` below `dest`; returns what is left of `left`.
+fn write_file<R: Read>(
+    entry: &mut tar::Entry<'_, R>,
+    dest: &Path,
+    rel: &Path,
+    left: u64,
+) -> Result<u64, PayloadError> {
+    let Some(parent) = rel.parent() else {
+        return Err(PayloadError::Path);
+    };
+    if rel.file_name().is_none() {
+        return Err(PayloadError::Path);
+    }
+    make_dirs(dest, parent)?;
+    let executable = entry.header().mode().is_ok_and(|m| m & 0o111 != 0);
+    let mode = if executable { 0o755 } else { 0o644 };
+    let target = dest.join(rel);
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(&target)
+        .map_err(|_| PayloadError::Io)?;
+    // one byte more than allowed is read at most: a compressed bomb ends here
+    let written = std::io::copy(&mut entry.take(left.saturating_add(1)), &mut file)
+        .map_err(|_| PayloadError::Archive)?;
+    if written > left {
+        return Err(PayloadError::TooLarge);
+    }
+    file.sync_all().map_err(|_| PayloadError::Io)?;
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode))
+        .map_err(|_| PayloadError::Io)?;
+    Ok(left - written)
+}
+
 /// Unpacks the gzip-compressed tar `payload` into the existing, empty directory `dest`.
 ///
 /// Directories become `0755`, files `0644` – `0755` when the archive marks them executable;
@@ -110,51 +180,52 @@ pub fn unpack_app_payload(
     dest: &Path,
     limits: PayloadLimits,
 ) -> Result<(), PayloadError> {
-    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(payload));
+    unpack_tar(flate2::read::GzDecoder::new(payload), dest, limits)
+}
+
+/// Unpacks the tar archive `reader` yields (see [`unpack_app_payload`]) entry by entry: no
+/// part of the archive is held in memory beyond one bounded name and the copy buffer.
+pub(crate) fn unpack_tar<R: Read>(
+    reader: R,
+    dest: &Path,
+    limits: PayloadLimits,
+) -> Result<(), PayloadError> {
+    let mut archive = tar::Archive::new(reader);
     let mut left = limits.max_bytes;
-    let mut count = 0usize;
-    for entry in archive.entries().map_err(|_| PayloadError::Archive)? {
+    let (mut count, mut headers) = (0usize, 0usize);
+    let mut named: Option<PathBuf> = None;
+    // raw: long names and pax headers come as entries of their own, read here with a bound
+    let entries = archive.entries().map_err(|_| PayloadError::Archive)?;
+    for entry in entries.raw(true) {
         let mut entry = entry.map_err(|_| PayloadError::Archive)?;
+        let kind = entry.header().entry_type();
+        headers += 1;
+        if headers / 4 > limits.max_entries {
+            return Err(PayloadError::TooMany);
+        }
+        if kind.is_pax_global_extensions() {
+            continue;
+        }
+        if kind.is_gnu_longname() || kind.is_pax_local_extensions() {
+            named = named_path(&mut entry, kind)?.or(named);
+            continue;
+        }
         count += 1;
         if count > limits.max_entries {
             return Err(PayloadError::TooMany);
         }
-        let path = entry.path().map_err(|_| PayloadError::Path)?;
+        let path = match named.take() {
+            Some(path) => path,
+            None => entry.path().map_err(|_| PayloadError::Path)?.into_owned(),
+        };
         let rel = relative(&path).ok_or(PayloadError::Path)?;
-        let kind = entry.header().entry_type();
         if kind.is_dir() {
             make_dirs(dest, &rel)?;
-            continue;
-        }
-        if !kind.is_file() {
+        } else if kind.is_file() {
+            left = write_file(&mut entry, dest, &rel, left)?;
+        } else {
             return Err(PayloadError::Kind);
         }
-        let Some(parent) = rel.parent() else {
-            return Err(PayloadError::Path);
-        };
-        if rel.file_name().is_none() {
-            return Err(PayloadError::Path);
-        }
-        make_dirs(dest, parent)?;
-        let executable = entry.header().mode().is_ok_and(|m| m & 0o111 != 0);
-        let mode = if executable { 0o755 } else { 0o644 };
-        let target = dest.join(&rel);
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(mode)
-            .open(&target)
-            .map_err(|_| PayloadError::Io)?;
-        // one byte more than allowed is read at most: a compressed bomb ends here
-        let written = std::io::copy(&mut (&mut entry).take(left.saturating_add(1)), &mut file)
-            .map_err(|_| PayloadError::Archive)?;
-        if written > left {
-            return Err(PayloadError::TooLarge);
-        }
-        left -= written;
-        file.sync_all().map_err(|_| PayloadError::Io)?;
-        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode))
-            .map_err(|_| PayloadError::Io)?;
     }
     Ok(())
 }
@@ -291,6 +362,46 @@ mod tests {
     fn a_file_where_a_directory_is_needed_is_refused() {
         let dir = tempfile::tempdir().unwrap();
         let data = archive(&[("a", FILE, 0o644, b"1"), ("a/b", FILE, 0o644, b"2")]);
+        assert_eq!(
+            unpack_app_payload(&data, dir.path(), PayloadLimits::APP),
+            Err(PayloadError::Path)
+        );
+    }
+
+    #[test]
+    fn long_paths_are_taken_and_their_names_are_bounded() {
+        let long = format!("{}/{}", "d".repeat(90), "f".repeat(90));
+        let mut tb = tar::Builder::new(Vec::new());
+        let mut h = tar::Header::new_gnu();
+        h.set_size(2);
+        h.set_mode(0o644);
+        // longer than a header's name field: the builder writes a long-name entry first
+        tb.append_data(&mut h, &long, &b"ok"[..]).unwrap();
+        let plain = tb.into_inner().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        unpack_tar(&plain[..], dir.path(), PayloadLimits::APP).unwrap();
+        assert_eq!(std::fs::read(dir.path().join(&long)).unwrap(), b"ok");
+        // a "name" of a megabyte is refused before it is read into memory
+        let huge = vec![b'n'; 1 << 20];
+        let data = archive(&[
+            ("././@LongLink", tar::EntryType::GNULongName, 0o644, &huge),
+            ("x", FILE, 0o644, b"1"),
+        ]);
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            unpack_app_payload(&data, dir.path(), PayloadLimits::APP),
+            Err(PayloadError::Path)
+        );
+        // a long name cannot smuggle a path out either
+        let data = archive(&[
+            (
+                "././@LongLink",
+                tar::EntryType::GNULongName,
+                0o644,
+                b"../evil\0",
+            ),
+            ("x", FILE, 0o644, b"1"),
+        ]);
         assert_eq!(
             unpack_app_payload(&data, dir.path(), PayloadLimits::APP),
             Err(PayloadError::Path)

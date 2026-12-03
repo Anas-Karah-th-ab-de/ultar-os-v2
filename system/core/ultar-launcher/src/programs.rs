@@ -24,9 +24,10 @@ use crate::appid::AppId;
 use crate::datadir;
 use crate::error::PackageError;
 use crate::manifest::Manifest;
+use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use ultar_pkg::PayloadLimits;
+use ultar_pkg::{PayloadError, PayloadLimits};
 
 /// Where an app's program directory appears in its cell.
 pub const IN_CELL: &str = "/app";
@@ -123,6 +124,19 @@ fn move_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// Unpacks `payload` (verified by the caller) for `id` below `root`.
 pub fn stage(root: &Path, id: &AppId, payload: &[u8]) -> Result<Staged, PackageError> {
+    stage_with(root, id, |dest| {
+        ultar_pkg::unpack_app_payload(payload, dest, PayloadLimits::APP)
+    })
+}
+
+/// Lets `unpack` fill the staging directory of `id` below `root` (a verified payload, from
+/// memory or straight from its file). The directory is the launcher's alone (`0700`) until
+/// `unpack` said that all of it is good; if it fails, nothing stays.
+pub fn stage_with(
+    root: &Path,
+    id: &AppId,
+    unpack: impl FnOnce(&Path) -> Result<(), PayloadError>,
+) -> Result<Staged, PackageError> {
     datadir::ensure_public_dir(root).map_err(|_| PackageError::Payload)?;
     let staged = Staged {
         staging: root.join(format!("{NEW}{id}")),
@@ -130,16 +144,20 @@ pub fn stage(root: &Path, id: &AppId, payload: &[u8]) -> Result<Staged, PackageE
         old: root.join(format!("{OLD}{id}")),
         live: false,
     };
+    let mode = |bits| std::fs::set_permissions(&staged.staging, Permissions::from_mode(bits));
     remove_tree(&staged.staging);
-    let made = std::fs::create_dir(&staged.staging).and_then(|()| {
-        std::fs::set_permissions(&staged.staging, std::fs::Permissions::from_mode(0o755))
-    });
-    if made.is_err() {
+    if std::fs::create_dir(&staged.staging)
+        .and_then(|()| mode(0o700))
+        .is_err()
+    {
         return Err(PackageError::Payload);
     }
-    match ultar_pkg::unpack_app_payload(payload, &staged.staging, PayloadLimits::APP) {
+    match unpack(&staged.staging)
+        .map_err(|_| ())
+        .and_then(|()| mode(0o755).map_err(|_| ()))
+    {
         Ok(()) => Ok(staged),
-        Err(_) => {
+        Err(()) => {
             staged.discard();
             Err(PackageError::Payload)
         }

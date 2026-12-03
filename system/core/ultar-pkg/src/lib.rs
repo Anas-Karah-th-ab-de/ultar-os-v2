@@ -24,7 +24,9 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 mod payload;
+mod stream;
 pub use payload::{unpack_app_payload, PayloadError, PayloadLimits};
+pub use stream::{open_stream, StreamLimits, StreamedPackage};
 
 pub const MAGIC: &str = "ultar-pkg-v1";
 pub const M_MANIFEST: &str = "ultar-manifest.toml";
@@ -84,11 +86,12 @@ fn sha256_hex(data: &[u8]) -> String {
 }
 
 fn sign_message(manifest: &[u8], payload: &[u8]) -> String {
-    format!(
-        "{MAGIC}\n{}\n{}\n",
-        sha256_hex(manifest),
-        sha256_hex(payload)
-    )
+    message_of(&sha256_hex(manifest), &sha256_hex(payload))
+}
+
+/// The signed message from the two digests (lower-case hex).
+fn message_of(manifest_sha: &str, payload_sha: &str) -> String {
+    format!("{MAGIC}\n{manifest_sha}\n{payload_sha}\n")
 }
 
 // ---------- Schlüssel ----------
@@ -304,9 +307,22 @@ pub struct SignedPackage {
 pub fn open_signed(uap: &Path, trusted_dir: &Path) -> Result<SignedPackage, String> {
     let p = read_parts(uap)?;
     let msg = sign_message(&p.manifest, &p.payload);
+    Ok(SignedPackage {
+        manifest: signed_manifest(p.manifest, &msg, &p.sig_blob, trusted_dir)?,
+        payload: p.payload,
+    })
+}
 
+/// The manifest `bytes` as signed, if a key of `trusted_dir` signed the message `msg` with
+/// the signature in `sig_blob`.
+fn signed_manifest(
+    bytes: Vec<u8>,
+    msg: &str,
+    sig_blob: &str,
+    trusted_dir: &Path,
+) -> Result<SignedManifest, String> {
     // Signatur-Blob: "<keyid>\n<base64 sig>"
-    let sig_b64 = p.sig_blob.lines().nth(1).unwrap_or("").trim();
+    let sig_b64 = sig_blob.lines().nth(1).unwrap_or("").trim();
     let sig_bytes = B64
         .decode(sig_b64)
         .map_err(|_| "Signatur nicht lesbar".to_string())?;
@@ -328,14 +344,11 @@ pub fn open_signed(uap: &Path, trusted_dir: &Path) -> Result<SignedPackage, Stri
             "Signatur ungültig oder unbekannter Herausgeber — Installation abgelehnt".into(),
         );
     };
-    Ok(SignedPackage {
-        manifest: SignedManifest {
-            bytes: p.manifest,
-            key_id: key_id(key),
-            key_fingerprint: key_fingerprint(key),
-            key_name: name.clone(),
-        },
-        payload: p.payload,
+    Ok(SignedManifest {
+        bytes,
+        key_id: key_id(key),
+        key_fingerprint: key_fingerprint(key),
+        key_name: name.clone(),
     })
 }
 

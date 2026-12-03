@@ -23,23 +23,27 @@ use crate::store::Entry;
 use crate::version::order as version_order;
 use std::path::Path;
 use ultar_bus::messages::launcher::InstallReply;
-use ultar_pkg::{SignedManifest, SignedPackage};
+use ultar_pkg::{PayloadLimits, SignedManifest, StreamLimits, StreamedPackage};
 
-/// Largest package the launcher reads (its signature covers all of it).
-pub const MAX_PACKAGE: u64 = 256 << 20;
+/// Largest package file the launcher takes: 1 GiB, the most the store downloads and the
+/// most a payload may hold unpacked ([`ultar_pkg::PayloadLimits::APP`]). The package is read
+/// in pieces ([`ultar_pkg::open_stream`]), so this bounds time and disk, not memory.
+pub const MAX_PACKAGE: u64 = 1 << 30;
 
-/// Verifies `package` against the system keys, then the store keys.
-fn verify(config: &Config, package: &Path) -> Result<(SignedPackage, ProfileName), PackageError> {
+/// Verifies `package` against the system keys, then the store keys: one pass over the
+/// file, which hashes the payload piece by piece. Nothing is unpacked here.
+fn verify(config: &Config, package: &Path) -> Result<(StreamedPackage, ProfileName), PackageError> {
     let meta = std::fs::symlink_metadata(package).map_err(|_| PackageError::Read)?;
     if !meta.file_type().is_file() || meta.len() > MAX_PACKAGE {
         return Err(PackageError::Read);
     }
     let paths = &config.paths;
-    if let Ok(signed) = ultar_pkg::open_signed(package, &paths.system_keys) {
-        return Ok((signed, ProfileName::System));
-    }
-    ultar_pkg::open_signed(package, &paths.store_keys)
-        .map(|signed| (signed, ProfileName::Standard))
+    let keys = [paths.system_keys.as_path(), paths.store_keys.as_path()];
+    ultar_pkg::open_stream(package, &keys, StreamLimits::up_to(MAX_PACKAGE))
+        .map(|(index, signed)| match index {
+            0 => (signed, ProfileName::System),
+            _ => (signed, ProfileName::Standard),
+        })
         .map_err(|_| PackageError::Signature)
 }
 
@@ -100,13 +104,9 @@ impl Launcher {
             return Err(LaunchError::Invalid);
         }
         let config = lock(&self.core).config.clone();
-        let (
-            SignedPackage {
-                manifest: signed,
-                payload,
-            },
-            profile_name,
-        ) = verify(&config, Path::new(package)).map_err(LaunchError::Package)?;
+        let (mut streamed, profile_name) =
+            verify(&config, Path::new(package)).map_err(LaunchError::Package)?;
+        let signed = streamed.manifest.clone();
         let manifest = Manifest::parse(&signed.bytes)
             .map_err(|e| LaunchError::Package(PackageError::Manifest(e)))?;
         if !id_fits_signer(
@@ -122,9 +122,14 @@ impl Launcher {
             .admit(&manifest)
             .map_err(|e| LaunchError::Package(PackageError::Profile(e)))?;
         let staged = match &config.paths.apps.programs_root {
-            Some(root) => {
-                Some(programs::stage(root, &manifest.id, &payload).map_err(LaunchError::Package)?)
-            }
+            // the second pass: unpacked from the file, and only kept if these were the
+            // bytes the signature covers
+            Some(root) => Some(
+                programs::stage_with(root, &manifest.id, |dest| {
+                    streamed.unpack_payload(dest, PayloadLimits::APP)
+                })
+                .map_err(LaunchError::Package)?,
+            ),
             None => None,
         };
         if !programs::programs_present(&manifest, staged.as_ref()) {
