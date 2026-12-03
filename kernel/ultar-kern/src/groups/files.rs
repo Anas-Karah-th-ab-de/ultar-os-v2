@@ -8,6 +8,7 @@
 //! | `cgroup.procs` | process ids in the group (as the reader's pid namespace numbers them) | a pid (`0` = the writer) moves that process here |
 //! | `cgroup.kill` | – | `1` ends every process of the group and of the groups below it at once (not the root or the fixed branches) |
 //! | `cgroup.controllers`, `cgroup.events` | `memory pids`, `populated 0/1` | – |
+//! | `cpu.stat` | `usage_usec`, `user_usec`, `system_usec`: processor time of the group and the groups below it, ended processes included | – |
 //! | `memory.current`, `memory.peak` | bytes charged now / highest value | – |
 //! | `memory.max` | explicit limit or `max` | bytes (suffix `K`/`M`/`G`) or `max` |
 //! | `memory.min` | protected minimum of the dynamic rules (`system`, `session`) | – |
@@ -35,12 +36,13 @@ use alloc::vec::Vec;
 
 /// Where the tree is found in the host's file tree.
 pub const ROOT_PATH: &str = "/sys/fs/cgroup";
-const FILES: [&str; 17] = [
+const FILES: [&str; 18] = [
     "cgroup.controllers",
     "cgroup.events",
     "cgroup.freeze",
     "cgroup.kill",
     "cgroup.procs",
+    "cpu.stat",
     "memory.current",
     "memory.events",
     "memory.max",
@@ -130,6 +132,10 @@ fn file_text(g: u16, file: &str) -> Option<String> {
                 s.push_str(&format!("{pid}\n"));
             }
             s
+        }
+        "cpu.stat" => {
+            let (all, sys) = super::cpu(g);
+            format!("usage_usec {all}\nuser_usec {}\nsystem_usec {sys}\n", all - sys)
         }
         "memory.current" => format!("{}\n", u.mem.0),
         "memory.peak" => format!("{}\n", u.mem.1),

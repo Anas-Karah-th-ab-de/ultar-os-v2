@@ -53,3 +53,22 @@ pub fn lingering() -> (u64, u64) {
     }
     out
 }
+
+/// A thread of group `g` had a processor for `ran` time stamp ticks, `sys` of them inside the
+/// kernel: counted in the group and every ancestor. Called by the scheduler under the process
+/// table's lock; takes no lock itself.
+pub fn cpu_ran(g: u16, ran: u64, sys: u64) {
+    for x in chain(g) {
+        slot(x).cpu[0].fetch_add(ran, Ordering::Relaxed);
+        slot(x).cpu[1].fetch_add(sys, Ordering::Relaxed);
+    }
+}
+
+/// Processor time of `g` with its descendants since the group exists, in microseconds: all of
+/// it, and the part inside the kernel (never more than all of it). A process counts from the
+/// moment it is in the group, as under Linux; what it used before stays with its old group.
+pub fn cpu(g: u16) -> (u64, u64) {
+    let s = slot(g);
+    let all = crate::acct::ns(s.cpu[0].load(Ordering::Relaxed)) / 1000;
+    (all, (crate::acct::ns(s.cpu[1].load(Ordering::Relaxed)) / 1000).min(all))
+}

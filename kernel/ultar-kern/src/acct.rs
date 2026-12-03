@@ -31,6 +31,14 @@ impl Acct {
     }
 }
 
+/// A thread of process `g` was on a processor for `ran` ticks, `sys` of them inside the kernel:
+/// booked to the process and to its resource group (`cpu.stat`).
+pub fn book(g: &mut crate::proc::Group, ran: u64, sys: u64) {
+    g.acct.0.run += ran;
+    g.acct.0.sys += sys;
+    crate::groups::cpu_ran(g.res, ran, sys);
+}
+
 /// Time stamp ticks as nanoseconds.
 pub fn ns(ticks: u64) -> u64 {
     (ticks as u128 * 1_000_000 / crate::arch::tsc_khz() as u128) as u64

@@ -1,6 +1,7 @@
 // Light sleep of a group (OFFEN-PLAN 3.2, groups/freeze.rs): a held group gets no processor, the
 // kernel tells when data arrived on one of its connections, it goes on where it stood, and it
-// can be ended while held. Prints "SCHLAFTEST: ALLES OK".
+// can be ended while held. Also the group's processor time (3.3, `cpu.stat`): it counts what the
+// child computed and does not fall when the child has ended. Prints "SCHLAFTEST: ALLES OK".
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <signal.h>
@@ -33,6 +34,16 @@ static long zeit(pid_t pid) {
   FILE *f = fopen(p, "r"); if (!f) return -1;
   if (fscanf(f, "%*d %*s %*c %*d %*d %*d %*d %*d %*d %*d %*d %*d %*d %ld %ld", &u, &s) != 2) u = s = -1;
   fclose(f); return u + s;
+}
+
+// usage_usec of a `cpu.stat` (-1 if it cannot be read); `us`: user_usec, system_usec
+static long cpu(const char *path, long us[2]) {
+  char b[256] = {0}; long v = -1, t[2];
+  int fd = open(path, O_RDONLY); if (fd < 0) return -1;
+  if (read(fd, b, sizeof b - 1) < 0) b[0] = 0;
+  close(fd);
+  if (sscanf(b, "usage_usec %ld user_usec %ld system_usec %ld", &v, us ? &us[0] : &t[0], us ? &us[1] : &t[1]) != 3) return -1;
+  return v;
 }
 
 int main(void) {
@@ -78,12 +89,22 @@ int main(void) {
   usleep(100000);
   CHECK(zeit(kid) > c, "nach dem Fortsetzen rechnet das Kind nicht");
 
+  // processor time of the group: the child computed about 200 ms in it by now
+  usleep(100000);
+  long us[2] = {-1, -1}, use = cpu(G "/cpu.stat", us);
+  CHECK(use > 100000, "cpu.stat: usage_usec %ld nach 200 ms Rechnen", use);
+  CHECK(us[0] >= 0 && us[1] >= 0 && labs(us[0] + us[1] - use) <= 1000, "cpu.stat: user %ld + system %ld passt nicht zu usage %ld", us[0], us[1], use);
+  CHECK(cpu("/sys/fs/cgroup/apps/cpu.stat", 0) >= use, "cpu.stat: apps zaehlt die Untergruppe nicht mit");
+  CHECK(put("cpu.stat", "1") != 0, "cpu.stat liess sich beschreiben");
+
   // a held group can be ended; nobody holds a fixed group
   CHECK(put("cgroup.freeze", "1") == 0, "zweites Anhalten");
   usleep(50000);
   CHECK(put("cgroup.kill", "1") == 0, "cgroup.kill");
   int st = 0; alarm(5); pid_t w = waitpid(kid, &st, 0); alarm(0);
   CHECK(w == kid && WIFSIGNALED(st), "angehaltenes Kind nicht beendet");
+  long after = cpu(G "/cpu.stat", 0);
+  CHECK(after >= use && use >= 0, "cpu.stat: usage_usec faellt nach dem Ende des Kindes (%ld -> %ld)", use, after);
   CHECK(rmdir(G) == 0, "Gruppe nicht entfernt");
   int fd = open("/sys/fs/cgroup/system/cgroup.freeze", O_WRONLY);
   CHECK(fd < 0 || write(fd, "1", 1) < 0, "die Gruppe system liess sich anhalten");

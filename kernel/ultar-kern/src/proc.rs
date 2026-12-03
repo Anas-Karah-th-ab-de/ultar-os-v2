@@ -1035,8 +1035,7 @@ fn run_one() -> Option<bool> {
             // a leader that ended itself has left its stack: now its parent can take it
             left = Some(p.ppid).filter(|pp| *pp != 0 && p.pid == p.tgid && matches!(p.state, State::Zombie(_)));
             p.tune.run += ran;
-            p.g.acct.0.run += ran;
-            p.g.acct.0.sys += in_kernel;
+            crate::acct::book(&mut p.g, ran, in_kernel);
             if p.state == State::Running(cpu) {
                 p.state = State::Ready;
             }
@@ -1488,8 +1487,7 @@ pub fn on_timer(f: &mut TrapFrame) {
         .find(|p| p.pid == me)
         .map(|p| {
             p.tune.run += ran;
-            p.g.acct.0.run += ran;
-            p.g.acct.0.sys += in_kernel;
+            crate::acct::book(&mut p.g, ran, in_kernel);
             (p.killed, crate::groups::freeze::held(p.g.res))
         })
         .unwrap_or((None, false));
