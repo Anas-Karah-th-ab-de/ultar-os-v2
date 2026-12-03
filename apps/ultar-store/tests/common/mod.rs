@@ -25,7 +25,7 @@ pub const THEMES: [ThemeKind; 2] = [ThemeKind::Dark, ThemeKind::Light];
 /// The built-in catalogue as a loaded, verified stick catalogue.
 pub fn loaded_from_asset() -> LoadedCatalog {
     LoadedCatalog {
-        catalog: Catalog::parse(ultar_store::BUILT_IN_CATALOG).expect("built-in catalog parses"),
+        catalog: Catalog::parse(include_str!("../fixtures/sample-catalog.toml")).expect("sample catalog parses"),
         verified: true,
         signer: Some("test-key".into()),
         dir: Some("/stick".into()),

@@ -234,7 +234,7 @@ mod source_mark {
     fn store(verified: bool) -> Store {
         let mut s = Store::new();
         let _ = s.event(StoreEvent::CatalogLoaded(Ok(LoadedCatalog {
-            catalog: Catalog::parse(crate::BUILT_IN_CATALOG).unwrap(),
+            catalog: Catalog::parse(crate::SAMPLE_CATALOG).unwrap(),
             verified,
             signer: Some("test".into()),
             dir: None,

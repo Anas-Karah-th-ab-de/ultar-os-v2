@@ -10,7 +10,7 @@ use ultar_store::action::{StoreAction, StoreEvent};
 #[test]
 fn an_entry_without_a_package_offers_no_install_button() {
     use ultar_store::source::{CatalogSource, EmbeddedCatalogSource};
-    let image = EmbeddedCatalogSource::new("image", ultar_store::BUILT_IN_CATALOG)
+    let image = EmbeddedCatalogSource::new("image", include_str!("fixtures/sample-catalog.toml"))
         .load()
         .unwrap();
     assert!(image.dir.is_none());
@@ -39,4 +39,31 @@ fn an_entry_without_a_package_offers_no_install_button() {
         .hits
         .node_for(&StoreAction::Install("media".into()))
         .is_some());
+}
+
+/// The catalogue the image ships lists no app: Discover says where apps come from instead of
+/// showing entries that cannot be installed (no card, no Install button), wide and compact.
+#[test]
+fn the_image_catalogue_alone_shows_where_apps_come_from() {
+    use ultar_store::source::{CatalogSource, EmbeddedCatalogSource};
+    let image = EmbeddedCatalogSource::new("image", ultar_store::BUILT_IN_CATALOG)
+        .load()
+        .unwrap();
+    assert!(image.catalog.apps.is_empty());
+    for lang in common::LANGS {
+        for size in [common::WIDE, common::COMPACT] {
+            let mut store = ultar_store::state::Store::new();
+            store.event(StoreEvent::CatalogLoaded(Ok(image.clone())));
+            let mut s = Scene::new(store, lang, common::dark(), size);
+            let tr = ultar_store::i18n::full_translator(lang).unwrap();
+            let texts = s.a11y_texts();
+            for key in ["store.discover.empty", "store.discover.empty-hint"] {
+                let want = tr.t(key).into_owned();
+                assert!(
+                    texts.iter().any(|t| t.contains(&want)),
+                    "{lang:?} {size:?}: {key} is not shown"
+                );
+            }
+        }
+    }
 }

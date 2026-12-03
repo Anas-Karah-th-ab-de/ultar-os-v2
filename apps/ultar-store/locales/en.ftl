@@ -71,6 +71,8 @@ store.installed.last-used = Last used: {when}
 store.installed.last-used.never = Never opened
 store.installed.empty = Nothing is installed from the store yet.
 store.installed.empty-hint = Open Discover and install your first component.
+store.discover.empty = No apps from this source yet.
+store.discover.empty-hint = Connect to the internet or insert a Store stick: the apps come from the signed Ultar Store catalogue.
 store.installed.remove = Remove
 store.installed.permissions = Permissions
 

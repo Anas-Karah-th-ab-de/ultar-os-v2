@@ -79,6 +79,8 @@ store.installed.last-used = آخر استخدام: {when}
 store.installed.last-used.never = لم يُفتح بعد
 store.installed.empty = لا شيء مثبَّت من المتجر بعد.
 store.installed.empty-hint = افتح «استكشاف» وثبّت أول مكوّن.
+store.discover.empty = لا توجد تطبيقات من هذا المصدر بعد.
+store.discover.empty-hint = اتصل بالإنترنت أو أدخل وحدة تخزين المتجر: التطبيقات تأتي من فهرس متجر Ultar الموقَّع.
 store.installed.remove = إزالة
 store.installed.permissions = الصلاحيات
 

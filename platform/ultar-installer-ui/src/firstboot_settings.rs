@@ -98,11 +98,18 @@ pub fn settings_from(a: &Answers) -> Vec<(&'static str, Value)> {
 /// each once, in the installer's order.
 pub fn catalog_ids(list: &str) -> Vec<String> {
     use crate::components::Component;
-    Component::ALL
+    let mut out: Vec<String> = Vec::new();
+    for c in Component::ALL
         .iter()
         .filter(|c| list.split(',').any(|id| id == c.id()))
-        .map(|c| c.catalog_id().to_owned())
-        .collect()
+    {
+        for id in c.catalog_ids() {
+            if !out.iter().any(|o| o == id) {
+                out.push((*id).to_owned());
+            }
+        }
+    }
+    out
 }
 
 /// The installer's keyboard id as (switch list, active layout) of the settings schema.
@@ -340,8 +347,10 @@ mod tests {
         assert_eq!(
             user.values.get("apps.install_selection"),
             Some(&Value::list(&[
-                "km-office",
-                "assistant",
+                "doc",
+                "sheet",
+                "pdf",
+                "editor",
                 "foreign.linux-programs"
             ]))
         );
@@ -464,52 +473,37 @@ mod tests {
 
     #[test]
     fn every_component_has_its_entry_in_the_store_catalogue() {
-        let catalogue: toml::Table =
+        // the entries the release publishes to the store server (apps and runtime components)
+        let release =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/release/catalog");
+        let mut ids = Vec::new();
+        for entry in std::fs::read_dir(&release).unwrap() {
+            let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+            ids.extend(
+                text.lines()
+                    .filter_map(|l| l.strip_prefix("id = \""))
+                    .filter_map(|l| l.strip_suffix('"'))
+                    .map(str::to_owned),
+            );
+        }
+        for c in crate::components::Component::ALL {
+            for id in c.catalog_ids() {
+                assert!(ids.iter().any(|i| i == id), "{:?}: {id}", c);
+            }
+        }
+        // the image catalogue lists no app: nothing is chosen from it
+        let image: toml::Table =
             include_str!("../../../apps/ultar-store/assets/ultar-catalog.toml")
                 .parse()
                 .unwrap();
-        let mut ids: Vec<String> = catalogue["app"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|a| a["id"].as_str().unwrap().to_owned())
-            .collect();
-        // programs from other systems are no entries of the image catalogue: their runtime
-        // components are what the release offers in a signed catalogue
-        let release =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/release/catalog");
-        let mut components = Vec::new();
-        for name in ["linux", "windows", "android"] {
-            let file = release.join(format!("foreign.{name}-runtime.toml"));
-            let text = std::fs::read_to_string(file).unwrap();
-            let id = text
-                .lines()
-                .find_map(|l| l.strip_prefix("id = \""))
-                .and_then(|l| l.strip_suffix('"'))
-                .unwrap()
-                .to_owned();
-            assert!(!ids.contains(&id), "{id} is a component, not an app");
-            components.push(id);
-        }
+        assert!(image.get("app").is_none());
         assert_eq!(
-            components,
-            [
-                "foreign.linux-programs",
-                "foreign.windows-programs",
-                "foreign.android-apps"
-            ]
+            catalog_ids("linux,bogus,office,office,mesh"),
+            ["doc", "sheet", "pdf", "editor", "foreign.linux-programs"]
         );
-        ids.extend(components);
-        for c in crate::components::Component::ALL {
-            assert!(
-                ids.iter().any(|i| i == c.catalog_id()),
-                "{}",
-                c.catalog_id()
-            );
-        }
         assert_eq!(
-            catalog_ids("linux,bogus,office,office"),
-            ["km-office", "foreign.linux-programs"]
+            catalog_ids("media,developer"),
+            ["km-code-craft.appbuilder", "terminal", "media", "images"]
         );
     }
 

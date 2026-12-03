@@ -68,23 +68,24 @@ impl Component {
         }
     }
 
-    /// The id of the component's entry in the Store catalogue: an app of the image catalogue
-    /// (`apps/ultar-store/assets`), or – programs from other systems – the runtime component a
-    /// signed catalogue offers (`tools/release/catalog/foreign.*-runtime.toml`).
-    pub fn catalog_id(self) -> &'static str {
+    /// The ids of the Store entries this component installs: apps of the release catalogue
+    /// (`tools/release/catalog`, published to the store server) or – programs from other systems –
+    /// the runtime component a signed catalogue offers (`foreign.*-runtime.toml`). Empty where
+    /// the store offers no package for it yet: the selection then asks the Store for nothing.
+    pub fn catalog_ids(self) -> &'static [&'static str] {
         match self {
-            Component::Office => "km-office",
-            Component::Developer => "coder",
-            Component::Media => "media",
-            Component::Communication => "communication",
-            Component::Mesh => "mesh",
-            Component::Assistant => "assistant",
-            Component::Linux => "foreign.linux-programs",
-            Component::Firefox => "firefox",
-            Component::Windows => "foreign.windows-programs",
-            Component::Android => "foreign.android-apps",
-            Component::Containers => "containers-server",
-            Component::Remote => "remote-access",
+            Component::Office => &["doc", "sheet", "pdf", "editor"],
+            Component::Developer => &["km-code-craft.appbuilder", "terminal"],
+            Component::Media => &["media", "images"],
+            Component::Linux => &["foreign.linux-programs"],
+            Component::Windows => &["foreign.windows-programs"],
+            Component::Android => &["foreign.android-apps"],
+            Component::Remote => &["remote"],
+            Component::Communication
+            | Component::Mesh
+            | Component::Assistant
+            | Component::Firefox
+            | Component::Containers => &[],
         }
     }
 
