@@ -14,6 +14,7 @@ cp -L "$L/libze_intel_npu.so.1" "$L/libze_loader.so.1" "$OUT/npu/"
 S=/lib/x86_64-linux-gnu
 cp -L /lib64/ld-linux-x86-64.so.2 $S/libc.so.6 $S/libm.so.6 $S/libstdc++.so.6 $S/libgcc_s.so.1 "$OUT/npu/"
 gcc -O2 -Wall -o "$OUT/npu/zetest" "$HERE/zetest.c" -L"$OUT/npu" -l:libze_loader.so.1 -Wl,-rpath-link,"$OUT/npu"
-D=/boot/efi/npu
+# the test medium is the root of the kernel's file tree (no other root there)
+D=/npu
 printf '%s\n' "$D/ld-linux-x86-64.so.2 --library-path $D $D/zetest" "ZE_ENABLE_ALT_DRIVERS=$D/libze_intel_npu.so.1" "ZE_INTEL_NPU_LOGLEVEL=INFO" "HOME=/tmp" > "$OUT/ultar/testprogramm"
 du -sh "$OUT" | cut -f1; ls "$OUT/npu"
