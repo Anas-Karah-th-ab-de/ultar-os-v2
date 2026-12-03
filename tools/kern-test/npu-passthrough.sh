@@ -60,7 +60,7 @@ give_back() {
 }
 trap give_back EXIT INT TERM
 
-truncate -s 64M "$W/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$W/esp.img" >/dev/null
+truncate -s "${ESP_SIZE:-64M}" "$W/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$W/esp.img" >/dev/null
 mmd -i "$W/esp.img" ::/EFI ::/EFI/BOOT ::/bin ::/ultar-kern ::/ultar
 mcopy -i "$W/esp.img" "$EFI" ::/EFI/BOOT/BOOTX64.EFI
 if [ "${OPTIN:-1}" != 0 ]; then
@@ -82,6 +82,14 @@ if [ -n "$FW" ]; then
   echo "firmware: $FW ($(stat -c %s "$W/vpu.bin") bytes)"
 else
   echo "firmware: none found (N1/N2 will report it)"
+fi
+# EXTRA=<dir>: its content goes to the root of the medium as it is (e.g. npu/ with a user-space
+# NPU runtime and ultar/testprogramm, the extra program the self test starts)
+if [ -n "${EXTRA:-}" ] && [ -d "$EXTRA" ]; then
+  for e in "$EXTRA"/*; do
+    n=$(basename "$e")
+    if [ -d "$e" ] && [ "$n" = ultar ]; then mcopy -i "$W/esp.img" "$e"/* ::/ultar/; else mcopy -s -i "$W/esp.img" "$e" "::/$n"; fi
+  done
 fi
 ACCEL=0
 if [ -n "${BINS:-}" ] && [ -d "$BINS" ]; then
@@ -114,7 +122,7 @@ done
 wait "$qp" 2>/dev/null || true
 echo "--- QEMU: $(head -3 "$W/qemu.err" | tr '\n' ' ')"
 echo "--- kernel (intel-npu, NPUTEST)"
-grep -aE "intel-npu|NPUTEST|ACCELTEST|\[accel\]|treiber\] 00:0b|panic|PANIK|Ausnahme" "$W/serial.log" | head -"${ZEILEN:-90}" || true
+grep -aE "intel-npu|NPUTEST|ACCELTEST|ZETEST|NPU_LOG|\[accel\]|treiber\] 00:0b|panic|PANIK|Ausnahme" "$W/serial.log" | head -"${ZEILEN:-90}" || true
 if [ "${OPTIN:-1}" = 0 ]; then
   if grep -aq "not driven, read only" "$W/serial.log" && grep -aq "NPUTEST: no Intel NPU bound" "$W/serial.log"; then
     echo "VERDICT: NPUTEST: READ-ONLY OK"
