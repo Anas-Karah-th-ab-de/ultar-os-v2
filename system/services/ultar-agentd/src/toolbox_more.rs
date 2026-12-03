@@ -22,7 +22,44 @@ fn cut(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
 }
 
+/// Most hardware lines given to the model.
+const DRIVER_LINES: usize = 60;
+
+/// One line of the hardware list: kind, name, and the driver or why there is none.
+pub fn driver_line(d: &ultar_bus::messages::device_service::DeviceInfo) -> String {
+    use ultar_bus::messages::device_service::DevicePhase;
+    let name = d.label.as_deref().unwrap_or(&d.hardware_id);
+    let kind = if d.kind.is_empty() { "device" } else { &d.kind };
+    let driver = d.active.as_ref().map(|a| a.id.as_str()).or(d.kernel_driver.as_deref());
+    let unneeded = d.reason.as_ref().is_some_and(|r| r.key.ends_with(".not-needed"));
+    let state = match (d.phase, driver) {
+        (DevicePhase::Active, Some(driver)) => format!("works with {driver}"),
+        (DevicePhase::Failed, _) => "driver failed".to_string(),
+        (DevicePhase::NoDriver, _) if unneeded => "needs no driver".to_string(),
+        (DevicePhase::NoDriver, _) => "NO DRIVER".to_string(),
+        _ => "being checked".to_string(),
+    };
+    format!("{kind}: {name} - {state}")
+}
+
 impl BusTools<'_> {
+    /// The hardware of this device and its drivers (`devices.list`), the parts without driver first.
+    pub(crate) fn drivers(&self) -> Outcome {
+        use ultar_bus::messages::device_service::{DevicePhase, List};
+        let Ok(reply) = self.client.call(&List {}, CALL_TIME) else {
+            return done(false, "the device service is not reachable");
+        };
+        let mut devices: Vec<_> = reply.devices.iter().collect();
+        let missing = |d: &ultar_bus::messages::device_service::DeviceInfo| {
+            matches!(d.phase, DevicePhase::NoDriver | DevicePhase::Failed)
+                && !d.reason.as_ref().is_some_and(|r| r.key.ends_with(".not-needed"))
+        };
+        devices.sort_by_key(|d| !missing(d));
+        let without = devices.iter().filter(|d| missing(d)).count();
+        let lines: Vec<String> = devices.iter().take(DRIVER_LINES).map(|d| driver_line(d)).collect();
+        done(true, &format!("{} parts, {without} without a working driver; {}", devices.len(), lines.join("; ")))
+    }
+
     pub(crate) fn bluetooth(&self, on: &str) -> Outcome {
         let Some(on) = flag(on) else {
             return done(false, BAD);
@@ -98,5 +135,38 @@ impl BusTools<'_> {
             Some(text) => done(true, text),
             None => done(false, &format!("topics: {}", help::TOPICS.join(", "))),
         }
+    }
+}
+
+#[cfg(test)]
+mod driver_tests {
+    use super::driver_line;
+    use ultar_bus::messages::device_service::{DeviceInfo, DevicePhase};
+    use ultar_bus::Text;
+
+    fn part(phase: DevicePhase, kernel: Option<&str>, reason: Option<&str>) -> DeviceInfo {
+        DeviceInfo {
+            address: "pci:00:14.0".into(),
+            hardware_id: "pci:8086:777d".into(),
+            label: Some("Intel USB Controller".into()),
+            phase,
+            active: None,
+            alternatives: Vec::new(),
+            previous: None,
+            capabilities: Vec::new(),
+            reason: reason.map(Text::key),
+            kind: "usb".into(),
+            kernel_driver: kernel.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn a_line_names_the_part_and_what_runs_it() {
+        let works = part(DevicePhase::Active, Some("gen-xhci"), None);
+        assert_eq!(driver_line(&works), "usb: Intel USB Controller - works with gen-xhci");
+        let none = part(DevicePhase::NoDriver, None, Some("devd.reason.no-package"));
+        assert!(driver_line(&none).ends_with("NO DRIVER"));
+        let idle = part(DevicePhase::NoDriver, None, Some("devd.reason.not-needed"));
+        assert!(driver_line(&idle).ends_with("needs no driver"));
     }
 }

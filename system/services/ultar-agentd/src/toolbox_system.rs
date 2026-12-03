@@ -309,6 +309,7 @@ impl BusTools<'_> {
             "notifications" => self.notifications(),
             "dismiss_notification" => self.dismiss_notification(call.arg("id")),
             "storage" => self.storage(),
+            "drivers" => self.drivers(),
             "eject" => self.eject(call.arg("drive")),
             "close_app" => self.close_app(call.arg("app")),
             "sign_out" => self.sign_out(),
