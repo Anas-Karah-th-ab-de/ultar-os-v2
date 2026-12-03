@@ -30,10 +30,23 @@ The phone keeps `apps/ultar-office` (static, no GPU needed); `udoc` stays the he
 Needs the stable Rust upstream asks for (newer than 1.97.0: `RUST_TOOLCHAIN=1.98.1`), clang, pkg-config and the headers of
 xkbcommon, wayland, fontconfig, freetype, xcb and vulkan.
 
+## How it is shown and drawn
+
+- **Windows:** `patches/forks/gpui-pre-linux` adds a client of the Ultar compositor to upstream's GPUI fork
+  (`src/linux/ultar`): it speaks the compositor's own protocol through `platform/ultar-surface` (copied into the
+  build tree), without Wayland, X11 or the bridge of the foreign apps. It is chosen when the launcher's
+  `ULTAR_COMPOSITOR` is set. A frame is drawn into a texture and handed over as a pixel buffer.
+- **Drawing:** Vulkan of the system's own graphics package (`/pkg/grafik-laufzeit`, `tools/ultar-paketbau`).
+- **Linked in from this repository:** `ultar-surface`, `ultar-hal-gfx`, `ultar-hal`, `ultar-profile`. They become part
+  of an AGPL-3.0 program: wherever the binary is offered, their source is offered under terms the AGPL accepts.
+
 ## Open (not done yet)
 
-- run-time bundle `/usr/lib/ultar/office` (own loader, glibc, xkbcommon, Vulkan loader, Mesa lavapipe) as a
-  `tools/ultar-paketbau` recipe derived from `servo-laufzeit`
-- cell profile (no network, documents only, memory limit), launcher entry, file associations on the desktop
-- start on the Ultar-Kern through `platform/ultar-wayland` (`wl_shm`, software drawing first)
-- our logo in the menu bar and the start window, Arabic and German texts (upstream has `en` and `ja`)
+- link against `/pkg/grafik-laufzeit` (a `tools/ultar-paketbau` recipe with `uses`), `/pkg/grafik-laufzeit` in the
+  launcher's `system_view`; the first test of drawing through our Vulkan on the Ultar-Kern
+- Wayland/X11 code of the fork is still compiled in (upstream's UI crate turns both on): the libraries it links
+  (xkbcommon …) must go or come with the package
+- file dialogs through the system's file picker (`filepick` on the bus) instead of the desktop portal; opening links
+- the helper's reach (`office.*` on the bus, area "documents" in `ultar-agentd`)
+- `tools/release/apps.list` and the payload hook of `build-apps.sh`; file associations on the desktop
+- our logo in the menu bar and the start window; the Arabic words (`i18n/`, 10 661 lines) and German

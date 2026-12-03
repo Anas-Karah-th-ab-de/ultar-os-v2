@@ -25,11 +25,27 @@ retry() { # a build server on a slow line: name resolution and transfers fail no
 # A source tree that already holds the commit (copied over from a machine with a better line) is used as it is.
 git -C "$src" cat-file -e "$UPSTREAM_COMMIT^{commit}" 2>/dev/null || retry git -C "$src" fetch --quiet --depth 1 origin "$UPSTREAM_COMMIT"
 git -C "$src" checkout --quiet --force "$UPSTREAM_COMMIT"
-git -C "$src" clean -qfd -e target
+git -C "$src" clean -qfd -e target -e ultar
 retry git -C "$src" submodule update --init --depth 1
 git -C "$src" reset --quiet --hard "$UPSTREAM_COMMIT"
 for patch in "$here"/patches/*.patch; do
   git -C "$src" apply --index "$patch"
+done
+# Our changes to upstream's GPUI forks (git submodules of their own): patches/forks/<fork>/*.patch.
+for dir in "$here"/patches/forks/*/; do
+  fork="$src/forks/$(basename "$dir")"
+  git -C "$fork" checkout --quiet --force HEAD
+  git -C "$fork" clean -qfd
+  for patch in "$dir"*.patch; do
+    git -C "$fork" apply "$patch"
+  done
+done
+# The client of the Ultar compositor is linked in from this repository (forks/gpui-pre-linux depends on ../../ultar/…).
+repo="$(cd "$here/../.." && pwd)"
+rm -rf "$src/ultar"
+for crate in platform/ultar-surface platform/ultar-ui system/hal/ultar-hal-gfx system/hal/ultar-hal system/core/ultar-profile system/core/ultar-i18n system/core/ultar-brand; do
+  mkdir -p "$src/ultar/$(dirname "$crate")"
+  cp -r "$repo/$crate" "$src/ultar/$crate"
 done
 # The Arabic words (external/ibis-office/i18n: translate.py join writes them; a missing key is shown in English).
 cp "$here"/i18n/ar/*.tsv "$src/crates/ibis-office-base/i18n/ar/"

@@ -32,20 +32,12 @@ fn main() -> ExitCode {
         Ok(start) => start,
         Err(refusal) => return refuse(refusal),
     };
-    // The runtime directory of the bridge: private to this user.
-    if let Err(e) = std::fs::create_dir_all("/tmp/run").and_then(|()| {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions("/tmp/run", std::fs::Permissions::from_mode(0o700))
-    }) {
-        eprintln!("ultar-office-suite: /tmp/run: {e}");
-        return ExitCode::from(73);
-    }
     let mut command = Command::new(&start.program);
     command.args(&start.args);
     for (name, value) in &start.env {
         command.env(name, value);
     }
-    // Only returns when the bridge could not be started.
+    // Only returns when the program could not be started.
     let error = command.exec();
     eprintln!("ultar-office-suite: {}: {error}", start.program.display());
     ExitCode::from(127)

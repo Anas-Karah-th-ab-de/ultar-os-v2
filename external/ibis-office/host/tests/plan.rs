@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use ultar_office_suite::{locale_of, path_of, plan, Place, Refusal, BRIDGE, MAX_FILES};
+use ultar_office_suite::{locale_of, path_of, plan, Place, Refusal, MAX_FILES};
 
 fn place() -> Place {
     Place { app: "/app".into(), data: "/data".into(), areas: "/areas".into(), app_id: "office-suite".into(), language: "ar".into() }
@@ -16,16 +16,15 @@ fn an_address_names_a_file_below_the_areas_only() {
 }
 
 #[test]
-fn the_start_goes_through_the_bridge_and_the_bundles_own_loader() {
+fn the_start_is_the_program_itself_with_the_files_as_paths() {
     let start = plan(&place(), &["files://documents/a.xlsx".into()]).unwrap();
-    assert_eq!(start.program, PathBuf::from(BRIDGE));
+    assert_eq!(start.program, PathBuf::from("/app/assets/libexec/ibisOffice"));
     let args: Vec<String> = start.args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
-    assert_eq!(args, ["--app-id", "office-suite", "--", "/app/assets/lib/ld-linux-x86-64.so.2", "--library-path", "/app/assets/lib", "/app/assets/libexec/ibisOffice", "/areas/documents/a.xlsx"]);
+    assert_eq!(args, ["/areas/documents/a.xlsx"]);
     let env = |name: &str| start.env.iter().find(|(n, _)| *n == name).map(|(_, v)| v.to_string_lossy().into_owned());
     assert_eq!(env("HOME").as_deref(), Some("/data"));
-    assert_eq!(env("XDG_RUNTIME_DIR").as_deref(), Some("/tmp/run"));
     assert_eq!(env("LANG").as_deref(), Some("ar_SY.UTF-8"));
-    assert!(env("VK_DRIVER_FILES").unwrap().starts_with("/app/assets/"));
+    assert!(env("WAYLAND_DISPLAY").is_none() && env("DISPLAY").is_none());
 }
 
 #[test]

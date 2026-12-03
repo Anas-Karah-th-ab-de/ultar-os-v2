@@ -228,7 +228,7 @@ impl Client {
 
     /// Puts an event back at the front (used while waiting for a specific
     /// event).
-    pub(crate) fn requeue(&mut self, events: Vec<Event>) {
+    pub fn requeue(&mut self, events: Vec<Event>) {
         for event in events.into_iter().rev() {
             if self.queue.len() < MAX_QUEUED {
                 self.queue.push_front(event);

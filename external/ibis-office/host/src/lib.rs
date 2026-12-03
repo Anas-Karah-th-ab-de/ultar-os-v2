@@ -3,8 +3,9 @@
 //! The office suite itself is ibisOffice (AGPL-3.0, ibis inc.; `external/ibis-office/README.md`), a Linux
 //! program linked against the bundle's own C library. This starter runs in the app's cell and only prepares
 //! the start: it turns the `files://<area>/<path>` addresses of the launcher into paths below the cell's
-//! areas, points the program at the bundle (`/app`) and at its data area, and hands over to the Wayland
-//! bridge, which shows the program's windows through the compositor. It opens no socket and reads no file.
+//! areas, points the program at its data area and starts it. The program shows its windows itself through the
+//! Ultar compositor (the client in `patches/forks/gpui-pre-linux`) and draws with the system's own graphics
+//! package (`/pkg/grafik-laufzeit`). The starter opens no socket and reads no file.
 #![forbid(unsafe_code)]
 
 use std::ffi::OsString;
@@ -16,8 +17,6 @@ pub const MAX_URI: usize = 4096;
 pub const MAX_FILES: usize = 16;
 /// Where the package keeps ibisOffice, its loader and its libraries below `/app` (the store's packer ships a crate's `assets`).
 pub const BUNDLE: &str = "assets";
-/// The bridge of the system (`platform/ultar-wayland`), part of every desktop image.
-pub const BRIDGE: &str = "/usr/lib/ultar/foreign/ultar-wayland";
 
 /// Why the start was refused; the number is the exit code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,7 +25,7 @@ pub enum Refusal {
     Address,
     /// More than [`MAX_FILES`] files (exit 64).
     TooMany,
-    /// The bundle has no loader or no program (exit 66).
+    /// The package has no program (exit 66).
     Bundle,
 }
 
@@ -109,7 +108,7 @@ pub struct Start {
     pub env: Vec<(&'static str, OsString)>,
 }
 
-/// The start for `uris` (the launcher's arguments): bridge → the bundle's loader → ibisOffice with the files.
+/// The start for `uris` (the launcher's arguments): ibisOffice with the files as paths.
 pub fn plan(place: &Place, uris: &[String]) -> Result<Start, Refusal> {
     if uris.len() > MAX_FILES {
         return Err(Refusal::TooMany);
@@ -119,28 +118,18 @@ pub fn plan(place: &Place, uris: &[String]) -> Result<Start, Refusal> {
         files.push(path_of(uri, &place.areas).ok_or(Refusal::Address)?);
     }
     let bundle = place.app.join(BUNDLE);
-    let lib = bundle.join("lib");
-    let loader = lib.join("ld-linux-x86-64.so.2");
     let program = bundle.join("libexec/ibisOffice");
-    let mut args: Vec<OsString> = vec!["--app-id".into(), place.app_id.clone().into(), "--".into(), loader.into(), "--library-path".into(), lib.into(), program.into()];
-    args.extend(files.into_iter().map(OsString::from));
+    let args: Vec<OsString> = files.into_iter().map(OsString::from).collect();
     let data = |sub: &str| OsString::from(place.data.join(sub));
     let env = vec![
         ("HOME", place.data.clone().into()),
         ("XDG_CONFIG_HOME", data("config")),
         ("XDG_DATA_HOME", data("share")),
         ("XDG_CACHE_HOME", data("cache")),
-        // The bridge's socket: the only one in this directory (private /tmp of the cell).
-        ("XDG_RUNTIME_DIR", "/tmp/run".into()),
-        // Drawing in software with the bundle's own driver; nothing of the system's graphics stack is loaded.
-        ("VK_DRIVER_FILES", bundle.join("share/vulkan/icd.d/lvp_icd.x86_64.json").into()),
-        ("VK_ICD_FILENAMES", bundle.join("share/vulkan/icd.d/lvp_icd.x86_64.json").into()),
-        ("LIBGL_DRIVERS_PATH", bundle.join("lib/dri").into()),
-        ("LIBGL_ALWAYS_SOFTWARE", "1".into()),
-        ("XKB_CONFIG_ROOT", bundle.join("share/xkb").into()),
+        // The program shows the Arabic words when the session's language is Arabic.
         ("LANG", locale_of(&place.language).into()),
     ];
-    Ok(Start { program: PathBuf::from(BRIDGE), args, env })
+    Ok(Start { program, args, env })
 }
 
 /// The C locale name of a session language (the bundle ships UTF-8 only).
@@ -152,8 +141,7 @@ pub fn locale_of(language: &str) -> &'static str {
     }
 }
 
-/// Whether the bundle is complete enough to start (loader and program are plain files).
+/// Whether the package holds the program.
 pub fn bundle_ok(app: &Path) -> bool {
-    let bundle = app.join(BUNDLE);
-    bundle.join("lib/ld-linux-x86-64.so.2").is_file() && bundle.join("libexec/ibisOffice").is_file()
+    app.join(BUNDLE).join("libexec/ibisOffice").is_file()
 }
