@@ -3524,7 +3524,7 @@ index 8d0f0c0..6d12747 100644
              MenuItem::separator(),
              MenuItem::action(text("app.settings"), OpenSettings),
 diff --git a/crates/ibis-office-shell/src/chrome.rs b/crates/ibis-office-shell/src/chrome.rs
-index e3afe18..a4317c7 100644
+index e3afe18..8936e73 100644
 --- a/crates/ibis-office-shell/src/chrome.rs
 +++ b/crates/ibis-office-shell/src/chrome.rs
 @@ -1398,6 +1398,12 @@ pub(crate) fn app_logo_for_height(height:f32)->std::sync::Arc<Image>{
@@ -3540,7 +3540,29 @@ index e3afe18..a4317c7 100644
          let mut svg=include_str!("../logo/ibisOffice_logo.svg").replacen("width=\"99.25\" height=\"22\"",&format!("width=\"{}\" height=\"{height}\"",height as f32*LOGO_ASPECT),1);
          if dark {svg=svg.replace("rgb(0,40,76)","rgb(232,238,246)").replace("rgb(0,40,77)","rgb(232,238,246)");}
          std::sync::Arc::new(Image::from_bytes(ImageFormat::Svg,svg.into_bytes()))
-@@ -1524,7 +1530,7 @@ pub(crate) fn apply_title_drag(div: Div, window: &Window) -> Div {
+@@ -1483,21 +1489,16 @@ pub(crate) fn apply_title_drag(div: Div, window: &Window) -> Div {
+     {
+         if matches!(window.window_decorations(), Decorations::Client { .. }) {
+             div.on_mouse_down(MouseButton::Left, |e, window, _| {
+-                eprintln!("[DEBUG-WAYLAND] titlebar mouse down! click_count={}", e.click_count);
+                 if e.click_count == 2 {
+-                    eprintln!("[DEBUG-WAYLAND] titlebar double-click -> zoom_window()");
+                     window.zoom_window();
+                 } else {
+-                    eprintln!("[DEBUG-WAYLAND] titlebar single-click -> start_window_move()");
+                     window.start_window_move();
+                 }
+             })
+             .on_mouse_down(MouseButton::Right, |e, window, _| {
+-                eprintln!("[DEBUG-WAYLAND] titlebar right-click -> show_window_menu()");
+                 window.show_window_menu(e.position);
+             })
+         } else {
+-            eprintln!("[DEBUG-WAYLAND] apply_title_drag: NOT client decorations! {:?}", window.window_decorations());
+             div
+         }
+     }
+@@ -1524,7 +1525,7 @@ pub(crate) fn apply_title_drag(div: Div, window: &Window) -> Div {
  #[cfg(target_os = "windows")]
  fn system_menu_icon() -> AnyElement {
      static ICON: std::sync::OnceLock<std::sync::Arc<Image>> = std::sync::OnceLock::new();
@@ -3549,6 +3571,22 @@ index e3afe18..a4317c7 100644
      div()
          .id("system-menu")
          .w(px(28.))
+@@ -1630,7 +1631,6 @@ pub(crate) fn render_window_controls(window: &Window, editor: &WeakEntity<SlideE
+         .hover(|s| s.bg(crate::palette::shade(0.0, 0.08)))
+         .child(Icon::new(Material("remove")).size(px(18.)))
+         .on_click(|_, window, _| {
+-            eprintln!("[DEBUG-WAYLAND] minimize button clicked! calling window.minimize_window()");
+             window.minimize_window();
+         })
+         .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(crate::i18n::text("_shell.minimize")).build(window, cx));
+@@ -1652,7 +1652,6 @@ pub(crate) fn render_window_controls(window: &Window, editor: &WeakEntity<SlideE
+         .hover(|s| s.bg(crate::palette::shade(0.0, 0.08)))
+         .child(Icon::new(Material(max_icon)).size(px(16.)))
+         .on_click(|_, window, _| {
+-            eprintln!("[DEBUG-WAYLAND] maximize button clicked! calling window.zoom_window()");
+             window.zoom_window();
+         })
+         .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(crate::i18n::text(max_tip)).build(window, cx));
 diff --git a/crates/ibis-office-shell/src/editor.rs b/crates/ibis-office-shell/src/editor.rs
 index ceac2e7..c0c2790 100644
 --- a/crates/ibis-office-shell/src/editor.rs

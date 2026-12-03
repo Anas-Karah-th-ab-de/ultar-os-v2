@@ -77,7 +77,9 @@ makes no connection, and `tools/release/check-staging.sh` (install and start thr
   mirrored and long Arabic paragraphs on the start page can leave their box. German words are not done.
 - Links in a document are not opened and the pointer keeps one shape (the compositor's protocol has neither).
 - The helper's changes are saved at once, without a copy of the file before.
-- Not yet run on a device with the Ultar kernel; proven on a builder with the package's own runtime.
+- On the Ultar kernel it runs in QEMU (`tools/kern-test/office-kern.sh`: the program answers, the window with a
+  document is on the screen); not yet run on a device (Beelink).
+- The package ships Arabic and Latin fonts; other scripts (e.g. Japanese) need fonts of the system.
 
 ## Helper
 
