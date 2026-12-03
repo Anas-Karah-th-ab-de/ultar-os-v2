@@ -578,6 +578,10 @@ pub(crate) fn platten() -> Vec<Platte> {
     let n = BLOCK.lock().len();
     let mut v = Vec::new();
     for idx in 0..n {
+        // a logical volume shown read only (lvm.rs) is no disk to install on
+        if BLOCK.lock()[idx].runs().is_some() {
+            continue;
+        }
         let (name, sectors, ss) = {
             let b = BLOCK.lock();
             let d = &b[idx];

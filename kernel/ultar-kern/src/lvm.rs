@@ -4,11 +4,14 @@
 //! lie in *logical volumes* inside it. The reading of the label and of the volume group's text
 //! is in `drivers/kernel/lvm`; this module reads the sectors and names the volumes that are one
 //! run of sectors on this disk, so `fs.rs` can mount their ext4 read only under
-//! `/media/<group>-<volume>`. A volume in several runs, on several disks or of another kind
-//! (mirror, RAID, thin) is named in the log and left alone. Nothing is ever written.
+//! `/media/<group>-<volume>`. A volume that lies in several runs becomes a read-only device of
+//! its own ([`Runs`]); one on several disks or of another kind (mirror, RAID, thin) is named in
+//! the log and left alone. Nothing is ever written.
 
-use crate::driver::BLOCK;
+use crate::driver::{BlockDev, Result, BLOCK};
+use alloc::boxed::Box;
 use alloc::string::String;
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use ultar_lvm::{disk, Group};
 
@@ -46,17 +49,71 @@ pub fn ext4_volumes(dev: usize, part: u64) -> Vec<(String, crate::ext4::Ext4)> {
     };
     for volume in &group.volumes {
         let name = alloc::format!("{}-{}", plain(&group.name), plain(&volume.name));
-        let Some((first, sectors)) = group.run_on(volume, &label.id) else {
-            crate::kprintln!("[lvm] {name}: not one plain run on this disk – not shown");
+        let Some(runs) = group.runs_on(volume, &label.id) else {
+            crate::kprintln!("[lvm] {name}: not in plain pieces on this disk alone – not shown");
             continue;
         };
-        match crate::ext4::Ext4::probe(dev, part + first) {
+        let sectors: u64 = runs.iter().map(|r| r.1).sum();
+        // one run: the file system simply starts there; several: a device that joins them
+        let (on, first) = match runs[..] {
+            [(_, _, first)] => (dev, part + first),
+            _ => (join(&name, dev, part, runs.clone(), sectors), 0),
+        };
+        match crate::ext4::Ext4::probe(on, first) {
             Some(x) => {
-                crate::kprintln!("[lvm] {name}: {} MiB from sector {}, ext4", sectors / 2048, part + first);
+                crate::kprintln!("[lvm] {name}: {} MiB in {} run(s), ext4", sectors / 2048, runs.len());
                 found.push((alloc::format!("/media/{name}"), x));
             }
-            None => crate::kprintln!("[lvm] {name}: {} MiB from sector {}, no ext4 – not shown", sectors / 2048, part + first),
+            None => crate::kprintln!("[lvm] {name}: {} MiB in {} run(s), no ext4 – not shown", sectors / 2048, runs.len()),
         }
     }
     found
+}
+
+/// A logical volume in several runs on device `disk`: (first sector in the volume, sectors,
+/// first sector on the device), in the order of the volume and without gaps.
+pub struct Runs {
+    disk: usize,
+    runs: Vec<(u64, u64, u64)>,
+}
+
+impl Runs {
+    /// Reads sectors of the volume from the device beneath, run by run.
+    pub fn read(&self, bl: &mut [Box<dyn BlockDev>], mut lba: u64, mut buf: &mut [u8]) -> Result<()> {
+        while !buf.is_empty() {
+            let &(from, len, at) = self.runs.iter().find(|r| lba >= r.0 && lba < r.0 + r.1).ok_or_else(|| String::from("beyond the volume"))?;
+            let sectors = ((from + len - lba) as usize).min(buf.len() / 512);
+            let (now, later) = buf.split_at_mut(sectors * 512);
+            crate::driver::read_dev(bl, self.disk, at + (lba - from), now)?;
+            lba += sectors as u64;
+            buf = later;
+        }
+        Ok(())
+    }
+}
+
+/// The volume in the list of block devices.
+struct VolumeDev(String, u64, Arc<Runs>);
+
+impl BlockDev for VolumeDev {
+    fn name(&self) -> String {
+        self.0.clone()
+    }
+    fn sectors(&self) -> u64 {
+        self.1
+    }
+    fn read(&mut self, _lba: u64, _buf: &mut [u8]) -> Result<()> {
+        Err(String::from("joined volume: read through driver::read_dev"))
+    }
+    fn runs(&self) -> Option<Arc<Runs>> {
+        Some(self.2.clone())
+    }
+}
+
+/// Puts the joined volume into the list of block devices and returns its number there.
+fn join(name: &str, disk: usize, part: u64, runs: Vec<(u64, u64, u64)>, sectors: u64) -> usize {
+    let runs = runs.into_iter().map(|(from, len, at)| (from, len, part + at)).collect();
+    let mut list = BLOCK.lock();
+    list.push(Box::new(VolumeDev(String::from(name), sectors, Arc::new(Runs { disk, runs }))));
+    list.len() - 1
 }

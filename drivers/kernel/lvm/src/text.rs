@@ -197,27 +197,29 @@ impl Group {
         Some(Group { name: group.name.clone(), extent_sectors: group.number("extent_size")?, physical, volumes })
     }
 
-    /// Where `volume` lies if it is one run of sectors on the physical volume with identifier
-    /// `pv_id`: first sector from the start of that physical volume, and number of sectors.
-    /// `None`: it lies elsewhere, in several runs, or in pieces that are not mapped.
-    pub fn run_on(&self, volume: &Volume, pv_id: &str) -> Option<(u64, u64)> {
+    /// The runs of sectors `volume` consists of, if all of it lies in plain pieces on the
+    /// physical volume with identifier `pv_id`: for each run the first sector inside the
+    /// volume, the number of sectors, and the first sector from the start of that physical
+    /// volume. Pieces that follow each other on the disk are one run. `None`: part of it lies
+    /// elsewhere or in pieces that are not mapped, or the pieces leave a gap.
+    pub fn runs_on(&self, volume: &Volume, pv_id: &str) -> Option<Vec<(u64, u64, u64)>> {
         let (pv, _, first_sector) = self.physical.iter().find(|(_, id, _)| id == pv_id)?;
-        let mut next: Option<(u64, u64)> = None; // extent of the volume, extent of the disk
-        let mut first = 0;
+        let sectors = |extents: u64| extents.checked_mul(self.extent_sectors);
+        let mut runs: Vec<(u64, u64, u64)> = Vec::new();
+        let mut next = 0; // extent of the volume the next piece must start at
         for p in &volume.pieces {
             let (on, at) = p.place.as_ref()?;
-            match next {
-                None => first = *at,
-                Some(expected) if expected == (p.start, *at) => {}
-                Some(_) => return None,
-            }
-            if on != pv {
+            if on != pv || p.start != next || p.count == 0 {
                 return None;
             }
-            next = Some((p.start + p.count, at + p.count));
+            next = p.start.checked_add(p.count)?;
+            let (from, len, to) = (sectors(p.start)?, sectors(p.count)?, first_sector.checked_add(sectors(*at)?)?);
+            match runs.last_mut() {
+                Some(last) if last.0 + last.1 == from && last.2 + last.1 == to => last.1 += len,
+                _ => runs.push((from, len, to)),
+            }
         }
-        let (extents, _) = next?;
-        Some((first_sector + first.checked_mul(self.extent_sectors)?, extents.checked_mul(self.extent_sectors)?))
+        (!runs.is_empty()).then_some(runs)
     }
 }
 
@@ -334,16 +336,27 @@ creation_time = 1757000000	# Thu Sep  4 10:00:00 2025
         assert_eq!(g.physical, [("pv0".to_string(), PV.to_string(), 2048)]);
         let lv = &g.volumes[0];
         assert_eq!((lv.name.as_str(), lv.pieces.len()), ("ubuntu-lv", 2));
-        assert_eq!(g.run_on(lv, PV), Some((2048, 243_687 * 8192)));
+        assert_eq!(g.runs_on(lv, PV), Some(vec![(0, 243_687 * 8192, 2048)]));
     }
 
     #[test]
-    fn what_lies_in_several_runs_elsewhere_or_is_no_plain_volume_is_not_mapped() {
+    fn a_volume_in_several_runs_names_each_run() {
         let g = Group::parse(UBUNTU).unwrap();
         let by = |name: &str| g.volumes.iter().find(|v| v.name == name).unwrap();
-        assert_eq!(g.run_on(by("swap"), PV), None);
-        assert_eq!(g.run_on(by("fast"), PV), None);
-        assert_eq!(g.run_on(by("ubuntu-lv"), "000000-0000-0000-0000-0000-0000-000000"), None);
+        let e = 8192;
+        assert_eq!(g.runs_on(by("swap"), PV), Some(vec![(0, 10 * e, 2048 + 243_000 * e), (10 * e, 10 * e, 2048 + 243_500 * e)]));
+    }
+
+    #[test]
+    fn what_lies_elsewhere_or_is_no_plain_volume_is_not_mapped() {
+        let g = Group::parse(UBUNTU).unwrap();
+        let by = |name: &str| g.volumes.iter().find(|v| v.name == name).unwrap();
+        assert_eq!(g.runs_on(by("fast"), PV), None);
+        assert_eq!(g.runs_on(by("ubuntu-lv"), "000000-0000-0000-0000-0000-0000-000000"), None);
+        // a piece is missing: the volume has a gap
+        let mut holed = by("swap").clone();
+        holed.pieces.remove(0);
+        assert_eq!(g.runs_on(&holed, PV), None);
     }
 
     #[test]

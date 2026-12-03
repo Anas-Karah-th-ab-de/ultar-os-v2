@@ -54,11 +54,19 @@ pub trait BlockDev: Send {
     fn mapping(&self) -> Option<alloc::sync::Arc<crate::crypt::Mapping>> {
         None
     }
+    /// A logical volume that lies in several runs on another device (`lvm.rs`): its sectors
+    /// are read only through [`read_dev`]; it is never written.
+    fn runs(&self) -> Option<alloc::sync::Arc<crate::lvm::Runs>> {
+        None
+    }
 }
 
 /// Reads sectors of device `disk` (a mapped device decrypts from the device beneath).
 pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [u8]) -> Result<()> {
     let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
+    if let Some(runs) = dev.runs() {
+        return runs.read(bl, lba, buf);
+    }
     match dev.mapping() {
         None => dev.read(lba, buf),
         Some(m) => m.read(bl, lba, buf),
