@@ -1,0 +1,131 @@
+//! Pictures of Ultar Office for looking at its layout (is every word, symbol and control where it belongs?):
+//! each document of the tour is opened in a maximized window, then every menu of the menu bar and the context
+//! menu are opened and photographed. The test itself only checks that the program stays alive and drawn.
+//!
+//! `ULTAR_OFFICE_BIN=<program or the package's starter> ULTAR_OFFICE_TOUR=<file or address>[;<…>]
+//!  ULTAR_OFFICE_SHOTS=<dir> [ULTAR_OFFICE_TOUR_MENUS=<x,x,…>] cargo test -p ultar-compositor --test office_tour`.
+//! An empty entry in the tour is the start window. `ULTAR_OFFICE_TOUR_MENUS`: where the menus' titles are,
+//! pixels from the window's left edge. Without `ULTAR_OFFICE_BIN` it says so and passes (nothing was checked).
+
+mod common;
+
+use common::*;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+use ultar_compositor::Compositor;
+use ultar_hal::{InputEventKind, PointerButton};
+use ultar_surface::proto::OutputId;
+
+const WAIT: Duration = Duration::from_secs(60);
+const KEY_ESC: u16 = 1;
+/// The menu bar's row, pixels below the top of the window's content.
+const MENU_Y: f64 = 50.0;
+/// The menus' titles in a document window (Arabic words), pixels from the left.
+const MENUS: [f64; 11] = [34.0, 89.0, 145.0, 211.0, 285.0, 354.0, 429.0, 504.0, 569.0, 627.0, 693.0];
+
+fn mapped(comp: &Compositor) -> usize {
+    comp.state.windows.iter().filter(|w| w.mapped).count()
+}
+
+fn shot(comp: &mut Compositor, name: &str) {
+    let Some(dir) = std::env::var_os("ULTAR_OFFICE_SHOTS") else { return };
+    comp.render_now();
+    let frame = comp.frame(OutputId(0)).unwrap();
+    let rgba: Vec<u8> = frame.data().iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8, 255]).collect();
+    let image = ultar_ui::snapshot::Image { width: frame.width(), height: frame.height(), rgba };
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(Path::new(&dir).join(format!("{name}.png")), image.encode_png().unwrap()).unwrap();
+}
+
+fn settle(comp: &mut Compositor, ms: u64) {
+    for _ in 0..ms / 5 {
+        comp.dispatch(Some(Duration::from_millis(5))).unwrap();
+    }
+}
+
+fn start(program: &str, socket: &Path, home: &Path, file: &str) -> Child {
+    let mut command = Command::new(program);
+    command
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("DISPLAY")
+        .env("ULTAR_COMPOSITOR", socket)
+        .env("ULTAR_APP_ID", "office-suite")
+        .env("ULTAR_LANG", "ar")
+        .env("LANG", "ar_SY.UTF-8")
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .env("XDG_DATA_HOME", home.join("share"))
+        .env("XDG_CACHE_HOME", home.join("cache"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::inherit());
+    if !file.is_empty() {
+        command.arg(file);
+    }
+    command.spawn().unwrap()
+}
+
+fn content(comp: &Compositor) -> (f64, f64, f64, f64) {
+    let c = comp.state.windows.iter().rev().find(|w| w.mapped).unwrap().content();
+    (f64::from(c.x), f64::from(c.y), f64::from(c.w), f64::from(c.h))
+}
+
+fn secondary(comp: &mut Compositor, x: f64, y: f64) {
+    move_to(comp, x, y);
+    for pressed in [true, false] {
+        comp.inject(&[ev(InputEventKind::PointerButton { button: PointerButton::Secondary, pressed })]);
+    }
+}
+
+fn escape(comp: &mut Compositor) {
+    key(comp, KEY_ESC, true);
+    key(comp, KEY_ESC, false);
+    settle(comp, 400);
+}
+
+#[test]
+fn the_tour_of_the_windows() {
+    let Some(program) = std::env::var("ULTAR_OFFICE_BIN").ok().filter(|p| !p.is_empty()) else {
+        eprintln!("office_tour: ULTAR_OFFICE_BIN is not set – nothing was checked");
+        return;
+    };
+    let tour = std::env::var("ULTAR_OFFICE_TOUR").unwrap_or_default();
+    let menus: Vec<f64> = match std::env::var("ULTAR_OFFICE_TOUR_MENUS") {
+        Ok(list) => list.split(',').filter_map(|x| x.trim().parse().ok()).collect(),
+        Err(_) => MENUS.to_vec(),
+    };
+    for (n, file) in tour.split(';').enumerate() {
+        let tag = format!("tour-{n}");
+        let mut comp = compositor(test_config(), &[(1280, 800)]);
+        let dir = temp_dir(&format!("office-{tag}"));
+        let socket = listen(&mut comp, &dir);
+        let mut app = start(&program, &socket, &dir, file);
+        assert!(pump_until(&mut comp, WAIT, |c| mapped(c) >= 1), "{file}: no window within {WAIT:?}");
+        settle(&mut comp, 4000);
+        shot(&mut comp, &format!("{tag}-0-window"));
+        // maximized: a double click on the title bar
+        let (x, y, w, _) = content(&comp);
+        click(&mut comp, x + w / 2.0, y - 18.0);
+        click(&mut comp, x + w / 2.0, y - 18.0);
+        settle(&mut comp, 2500);
+        shot(&mut comp, &format!("{tag}-1-maximized"));
+        let (x, y, w, h) = content(&comp);
+        if !file.is_empty() {
+            for (m, left) in menus.iter().enumerate() {
+                click(&mut comp, x + left, y + MENU_Y);
+                settle(&mut comp, 900);
+                shot(&mut comp, &format!("{tag}-2-menu-{m:02}"));
+                escape(&mut comp);
+            }
+            secondary(&mut comp, x + w / 2.0, y + h / 2.0);
+            settle(&mut comp, 900);
+            shot(&mut comp, &format!("{tag}-3-context"));
+            escape(&mut comp);
+        }
+        assert!(app.try_wait().unwrap().is_none(), "{file}: the program ended during the tour");
+        let _ = app.kill();
+        let _ = app.wait();
+        assert!(pump_until(&mut comp, WAIT, |c| mapped(c) == 0), "the dead program's window stayed");
+    }
+}
