@@ -351,8 +351,10 @@ Namen zurück, beantwortet, was unterwegs war, endet mit 0). Findet ein Aufruf d
 `launcher.start {office-suite, Service}` (das darf er schon) und versucht es bis zu 5 s erneut.
 
 Nachtrag 04.12.2026: Das Manifest kennt `[service] start = "on-call"` – der Starter startet einen solchen Dienst
-nicht mit der Anmeldung, nur auf `launcher.start` (Rolle Dienst). Das Büro nutzt es; sein Dienst läuft also nur,
-wenn der Helfer ihn braucht. Vor einer gespeicherten Änderung legt der Dienst eine Kopie des Dokuments in die
+nicht mit der Anmeldung, nur auf `launcher.start` (Rolle Dienst). Das Büro-Paket setzt den Schlüssel noch nicht:
+ein Starter von vor diesem Tag lehnt ein Manifest mit unbekanntem Schlüssel ab, das Paket soll sich aber auch auf
+einem älteren System installieren lassen. Dort startet der Dienst einmal nach der Anmeldung und geht nach zwei
+Minuten. Sobald alle Geräte den neuen Starter haben, wird die Zeile im Manifest ergänzt. Vor einer gespeicherten Änderung legt der Dienst eine Kopie des Dokuments in die
 Daten der App (`backups`, die 20 neuesten bleiben).
 
 ### Tests (03.12.2026, Linux, Ersatzprogramm)

@@ -43,8 +43,10 @@ cpu         = "foreground"
 # dialog - changes documents through the office program itself. Not a permanent process: it
 # leaves by itself after two minutes without a call and is never restarted by the launcher;
 # the helper asks the launcher to start it (`launcher.start`, role Service) when a call finds
-# nobody. `start = "on-call"`: it does not start with the session.
+# nobody. A launcher that knows `[service] start = "on-call"` (since 04.12.2026) would not start it with the
+# session at all; the key is left out here so that a system from before that day still installs this package
+# (its launcher refuses a manifest with a key it does not know). There the program starts once after a sign-in
+# and leaves after two minutes.
 [service]
 exec        = "/app/ultar-office-agent"
 restart     = "never"
-start       = "on-call"

@@ -106,8 +106,9 @@ the app's package brings the door with it.
   run the tool, and - for `office.change` - save over the same file (`app_save_document`, `overwrite: true`), then close
   the input. `place`, and a tool's own `path` argument, are `files://<area>/<path>` addresses (`path_of`); any other
   path is refused.
-- It does not stay and does not start with the session (`start = "on-call"`, `restart = "never"`): the helper asks
-  the launcher to start it when a call finds nobody; after 120 s without a call it gives its name back and ends.
+- It does not stay (`restart = "never"`): the helper asks the launcher to start it when a call finds nobody; after
+  120 s without a call it gives its name back and ends. The launcher knows `[service] start = "on-call"` (no start
+  with the session); the package does not set it yet, so that a system from before 04.12.2026 still installs it.
 - Before a change is saved over a document, a copy of the document goes to the app's data (`backups`, the newest
   20 are kept).
 
