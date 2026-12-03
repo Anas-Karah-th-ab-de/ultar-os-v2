@@ -49,10 +49,13 @@ impl Rights {
     /// kernel's trees, and the set-id bits are always cleared. The install cell of foreign packages
     /// needs it (`dpkg`/`apt` hand files to `_apt` and other system users).
     pub const CELL_CHOWN: Rights = Rights(1 << 14);
+    /// Compute on the graphics unit through `/dev/dri/renderD128` (the model service). It opens that
+    /// node and nothing else: no frame buffer, no input device, none of the other raw devices.
+    pub const COMPUTE: Rights = Rights(1 << 15);
     /// No right at all.
     pub const NONE: Rights = Rights(0);
     /// Every right: the set of programs started by the kernel.
-    pub const ALL: Rights = Rights(0x7fff);
+    pub const ALL: Rights = Rights(0xffff);
 
     /// Raw bit mask (for `prctl`).
     pub fn bits(self) -> u64 {

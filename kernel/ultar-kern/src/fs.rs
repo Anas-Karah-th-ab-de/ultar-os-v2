@@ -692,6 +692,21 @@ pub fn open(path: &str) -> Option<Node> {
     }
 }
 
+/// Chooses where packages come from and shows that folder at `/pkg` (isolation/mount.rs): `pkg` on the
+/// data partition; with developer access on, also `pkg` of another mounted disk (a build machine's).
+pub fn packages() {
+    let developer = stat("/etc/ultar/entwickler").is_some() || stat("/data/ultar/entwickler/an").is_some();
+    let mut places = alloc::vec![String::from("/data/pkg")];
+    if developer {
+        let media = MOUNTS.lock().iter().filter(|(p, _)| p.starts_with("/media/")).map(|(p, _)| alloc::format!("{p}/pkg")).collect::<Vec<_>>();
+        places.extend(media);
+    }
+    if let Some(dir) = places.into_iter().find(|d| matches!(stat(d), Some((1, _)))) {
+        crate::isolation::mount::set_packages(&dir);
+        crate::kprintln!("[fs] packages: /pkg shows {dir}");
+    }
+}
+
 /// Art und Größe ohne den Inhalt zu lesen: (0 Datei, 1 Verzeichnis, 2 Gerät), Größe
 pub fn stat(path: &str) -> Option<(u8, u64)> {
     // the program of a process: the file behind it, looked up without reading it (opened, the whole

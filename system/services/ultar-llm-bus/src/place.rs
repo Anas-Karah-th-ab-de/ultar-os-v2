@@ -13,10 +13,11 @@ pub const PLACE_KEY: &str = "assistant.model_place";
 /// The file the model service reads (the service file gives it with `--place-file`).
 pub const PLACE_FILE: &str = "/run/ultar/llmbus/model-place";
 /// The only folders a place may lie below: the model folders and removable media.
-pub const ROOTS: [&str; 3] = [
+pub const ROOTS: [&str; 4] = [
     "/data/ultar/models",
     "/data/ultar/agent",
     "/run/ultar/media",
+    "/media",
 ];
 /// The longest path accepted.
 pub const MAX_LEN: usize = 256;

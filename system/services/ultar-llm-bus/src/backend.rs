@@ -157,7 +157,10 @@ impl Backend {
             body["model"] = json!(m);
         }
         if wants_json(system) {
+            // a decision in a fixed form (which tool, which argument): the likeliest answer,
+            // not a sampled one – the same request gives the same step
             body["response_format"] = json!({"type": "json_object"});
+            body["temperature"] = json!(0);
         }
         let reply = self.request("POST", "/v1/chat/completions", &body.to_string(), wait)?;
         let text = reply["choices"][0]["message"]["content"].as_str()?;

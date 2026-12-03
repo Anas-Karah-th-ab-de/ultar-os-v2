@@ -105,19 +105,40 @@ Einordnung NPU (Einschätzung, noch nicht gemessen): Für das 35B-Sprachmodell t
 ihr Gewinn liegt bei kleinen Dauerläufern. Das Maximum des Geräts ist also: großes Modell ganz auf der
 Grafikeinheit, kleine Modelle auf der NPU, Prozessor frei für Bau und Oberfläche.
 
-## 7. Befund vom 03.12.: `ultar-llm` mit Vulkan
+## 7. Stand vom 03.12. abends: `ultar-llm` mit Vulkan, Pakete, Recht, Abläufe
 
-- Bau gegen den Lader des Pakets läuft; mit dem 0,5B-Modell auf der Grafikeinheit **78 Tok/s** (Prozessor: 36).
-- Mit dem 35B-Modell (MoE) bleibt in jedem von vier Läufen derselbe Rechenauftrag stehen (zweiter Aufruf eines
-  Stapels, 16 bzw. 64 × 1 × 256 Gruppen zu 32); der Kern stoppt die Warteschlange nach 5 s, das Programm endet mit
-  `ErrorDeviceLost`. Fusion und Graph-Umbau abschalten ändert nichts. `llama-bench` aus dem Paket rechnet dasselbe
-  Modell auf demselben Gerät fehlerfrei, auch ohne Ganzzahl-Skalarprodukt (36,6 / 13,6 Tok/s).
-- Unterschiede der beiden Bauten: Shader-Übersetzer (`glslc` 2023.8 statt 2026.4 – der alte kennt
-  `GL_EXT_integer_dot_product` und `GL_EXT_bfloat16` nicht, das kostet zusätzlich mehr als die Hälfte der
-  Einlesegeschwindigkeit) und der Stand von llama.cpp im Crate `llama-cpp-2`.
-- Nächster Schritt: `ultar-llm` mit den Werkzeugen des Paketbaus (`glslc` 2026.4) bauen; bleibt der Fehler,
-  den hängenden Shader mit `test-backend-ops` eingrenzen. Bis dahin rechnet der Helfer das 35B-Modell über
-  `llama-server` aus dem Paket (belegt: 9/9).
+**Gelöst – der Hänger am 35B-Modell kam vom Shader-Übersetzer.** Mit `glslc` 2023.8 gebaut blieb in vier von
+vier Läufen derselbe Rechenauftrag stehen (`ErrorDeviceLost`); mit `glslc` 2026.4 (Quellen und Prüfsummen aus dem
+Rezept `llama`, gebaut auf .8) läuft dasselbe Programm fehlerfrei. Gemessen auf server3, Qwen3.6-35B-A3B Q4_K_XL
+ganz auf der Grafikeinheit:
+
+| | Einlesen | Erzeugen |
+|---|---|---|
+| `ultar-llm bench` (Vulkan, 64 Token) | 64–72 Tok/s | 16,5–16,9 Tok/s |
+| `llama-bench` aus dem Paket (zum Vergleich) | 92 (64 Token) / 204 (512 Token) | 17,3 Tok/s |
+
+Der Helfer mit diesem Dienst (`assistant.model = large`): 6 von 6 gesehenen Anfragen richtig beantwortet, in drei
+Sprachen, 3,4–15 s je Anfrage (über `llama-server`: 1,4–5,2 s – das langsamere Einlesen ist nicht untersucht).
+Die erste Anfrage dauert rund 60 s (Modell laden).
+
+**Zwei Lehren aus dem Gerätetest:**
+- `ultar-llm-bus` fragte mit der Vorgabe-Temperatur 0,7: dieselbe Frage gab verschiedene Schritte. Für die feste
+  Antwortform wird jetzt Temperatur 0 mitgeschickt.
+- Liegt ein kleines Modell neben dem großen, nimmt der Helfer das **kleine**, solange `assistant.model` auf
+  `small` steht (Vorgabe). Mit dem 0,5B-Modell waren die Antworten schnell und unbrauchbar. Das ist die
+  Einstellung der Person, kein Fehler – für ein Gerät mit 35B-Modell muss sie auf `large` stehen.
+
+**Gebaut, am Gerät noch nicht geprüft** (server3 schaltete sich im Testmodus ab):
+- **Pakete im System:** Der Kern zeigt unter `/pkg` den Ordner `pkg` der Datenpartition (`/data/pkg`); mit
+  Entwicklerzugang auch `pkg` einer anderen eingehängten Platte (`fs::packages`, `isolation/mount.rs`). Damit
+  entfällt der Handgriff mit eigenem Namensraum und Bind.
+- **Recht `compute`** (Bit 15, 16. Kernrecht): öffnet nur `/dev/dri/renderD128`. Der Modell-Dienst (Benutzer 810)
+  behält genau dieses Recht; die Regel „ein schaltbarer Dienst hält kein Kernrecht“ lässt nur diese Ausnahme zu.
+  **Sicherheitsänderung – bitte ansehen.**
+- **Modellort:** `assistant.model_place` darf jetzt auch unter `/media` liegen (Modelle auf einer zweiten Platte).
+- **Abläufe (W1)** sind im Helfer (`docs/integration/ultar-agentd.md`). Am Gerät gesehen: Mit „nur schauen“
+  bleibt `flow_save` geschlossen – das 35B-Modell behauptete trotzdem, den Ablauf angelegt zu haben. Ein Lauf mit
+  erlaubtem Handeln und großem Modell steht aus.
 
 ## 8. Reihenfolge
 
@@ -132,5 +153,5 @@ Grafikeinheit, kleine Modelle auf der NPU, Prozessor frei für Bau und Oberfläc
 1. Reihenfolge wie in Abschnitt 8 (Abläufe und Baukasten vor programmierten Apps)?
 2. Abrechnung des Schlüssels: Guthaben in Token oder Pauschale je Zeitraum? (bestimmt Zähler und Anzeige)
 3. Dürfen vom Kunden erstellte Apps weitergegeben werden (Store), oder bleiben sie auf seinem Gerät?
-4. Bau von `glslc` 2026.4 in der Cloud braucht vier fremde Quellen (SPIRV-Headers, SPIRV-Tools, glslang,
-   shaderc) – freigeben oder auf .8 über den Paketbau bauen, sobald die CI fertig ist?
+4. Erledigt: `glslc` 2026.4 wurde auf .8 gebaut (`/root/vksdk`). Offen dafür: das Recht `compute` und die
+   Ausnahme in der Schalt-Regel bestätigen (Abschnitt 7).

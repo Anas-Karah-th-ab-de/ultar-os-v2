@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 
 /// Names of the kernel rights a service file may keep, in bit order
 /// (`kernel/ultar-kern/src/isolation/rights.rs`).
-pub const RIGHT_NAMES: [&str; 15] = [
+pub const RIGHT_NAMES: [&str; 16] = [
     "mount",
     "net_admin",
     "load_driver",
@@ -42,9 +42,10 @@ pub const RIGHT_NAMES: [&str; 15] = [
     "sound",
     "camera",
     "cell_chown",
+    "compute",
 ];
 /// Mask of every right the kernel knows.
-pub const ALL_RIGHTS: u64 = 0x7fff;
+pub const ALL_RIGHTS: u64 = 0xffff;
 /// Default deadline for `READY`.
 pub const DEFAULT_START_TIMEOUT_MS: u64 = 10_000;
 /// Longest accepted deadline (start or stop).
@@ -365,7 +366,7 @@ fn timeout(value: Option<u64>, what: &'static str) -> Result<Option<u64>, SpecEr
 
 /// `switch` names the one bus identity that may switch the service: a system service,
 /// never an app. Only a service that is started on request, runs as a user of its own
-/// and holds no kernel right can be given away like that – so the call can never start,
+/// and holds no kernel right (but `compute`) can be given away like that – so the call can never start,
 /// stop or bring back anything that matters to the safety of the system.
 fn check_switch(file: &ServiceFile) -> Result<(), SpecError> {
     let Some(owner) = &file.life.switch else {
@@ -375,7 +376,10 @@ fn check_switch(file: &ServiceFile) -> Result<(), SpecError> {
     let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
     let named = !name.is_empty() && name.len() <= 48 && name.chars().all(plain);
     let confine = &file.confine;
-    let harmless = file.life.manual && confine.rights.is_empty() && confine.user.is_some();
+    // `compute` opens the GPU's compute node and nothing else: switching such a service decides
+    // where a model is computed, not what the system is protected by
+    let rightless = confine.rights.iter().all(|r| r == "compute");
+    let harmless = file.life.manual && rightless && confine.user.is_some();
     if named && harmless {
         Ok(())
     } else {

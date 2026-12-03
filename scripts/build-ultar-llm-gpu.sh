@@ -8,7 +8,10 @@
 # installed (system/services/ultar-llm/src/gpubuild.rs).
 #
 # The build machine needs: cmake, a C++ compiler, the Vulkan headers and loader (libvulkan-dev),
-# spirv-headers and glslc. Its C library must not be newer than the package's (glibc 2.44).
+# spirv-headers and glslc 2026.4 or newer (the recipe `llama` names the sources). An older glslc knows
+# neither GL_EXT_integer_dot_product nor GL_EXT_bfloat16: the build then reads prompts at half the speed
+# and a 35B MoE model hangs on the Arc 140T (docs/WERKSTATT-PLAN.md, section 7).
+# Its C library must not be newer than the package's (glibc 2.44).
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:-$ROOT/out/llm-gpu}; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)

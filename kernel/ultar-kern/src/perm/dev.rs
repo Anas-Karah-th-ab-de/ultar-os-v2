@@ -48,7 +48,9 @@ pub(super) fn dev_gate(path: &str, want: u32) -> Result<(), i64> {
     // the service nodes: their own right and nothing else (svcdev)
     if let Some(right) = crate::svcdev::right_for(path) {
         let rights = with(|p| p.g.iso.rights).unwrap_or(Rights::ALL);
-        return if rights.has(right) { Ok(()) } else { Err(-EACCES) };
+        // the GPU's node also opens for a program that may only compute on it (`COMPUTE`)
+        let compute = path.strip_prefix("/dev/") == Some(crate::svcdev::dri::NODE) && rights.has(Rights::COMPUTE);
+        return if rights.has(right) || compute { Ok(()) } else { Err(-EACCES) };
     }
     // a terminal's slave: it checks its owner itself when it opens (pty.rs), root included
     if path.starts_with("/dev/pts/") {

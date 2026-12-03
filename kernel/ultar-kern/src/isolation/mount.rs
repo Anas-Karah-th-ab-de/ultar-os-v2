@@ -19,6 +19,25 @@ static INITIAL_PROC: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// At most this many such directories.
 const INITIAL_PROC_MAX: usize = 64;
 
+/// Where packages show ([`set_packages`]).
+pub const PACKAGES_AT: &str = "/pkg";
+/// The host directory that shows at [`PACKAGES_AT`]: packages lie on a disk, the start tree in memory
+/// holds no links, and their programs name their loader and libraries by the fixed path.
+static PACKAGES: Mutex<Option<String>> = Mutex::new(None);
+
+/// From now on the host directory `dir` shows at [`PACKAGES_AT`] (set once at start, fs.rs).
+pub fn set_packages(dir: &str) {
+    if dir != PACKAGES_AT && below(dir, PACKAGES_AT).is_none() {
+        *PACKAGES.lock() = Some(dir.to_string());
+    }
+}
+
+/// The host path behind a host path at or below [`PACKAGES_AT`].
+fn packages_path(host: &str) -> Option<String> {
+    let rest = below(host, PACKAGES_AT)?;
+    PACKAGES.lock().as_ref().map(|dir| join(dir, rest))
+}
+
 /// proc mounted on (`on`) or unmounted from the directory `at` of the initial namespace.
 pub fn initial_proc(at: &str, on: bool) {
     if at == "/proc" || below(at, "/proc").is_some() {
@@ -209,7 +228,9 @@ impl MountNs {
         match best {
             Some((m, rest)) => {
                 let root = m.source.host_root();
-                Target { host: join(&root, rest), opts: m.opts, mount_point: rest.is_empty(), whole_host: root == "/" }
+                let host = join(&root, rest);
+                let host = packages_path(&host).unwrap_or(host);
+                Target { host, opts: m.opts, mount_point: rest.is_empty(), whole_host: root == "/" }
             }
             // unreachable: every table holds "/", kept as a closed door rather than a panic
             None => Target { host: String::from("/\0tmpfs"), opts: Opts { read_only: true, no_exec: true }, mount_point: false, whole_host: false },

@@ -29,6 +29,7 @@
 
 #define PR_ULTAR_RIGHTS_DROP 0x554c5201
 #define R_RAW_DEVICE 0x20UL
+#define R_COMPUTE 0x8000UL
 #define NODE "/dev/dri/renderD128"
 
 /* include/uapi/drm/drm.h and xe_drm.h, written out: the test must not depend on the build host's headers */
@@ -487,16 +488,23 @@ static void hung_job(int fd) {
     }
 }
 
-static void without_right(void) {
+/* opens the node after giving up `drop`; exit 0 when the result is as `opens` says */
+static int open_without(unsigned long drop, int opens) {
     pid_t c = fork();
     if (c == 0) {
-        prctl(PR_ULTAR_RIGHTS_DROP, R_RAW_DEVICE, 0, 0, 0);
+        prctl(PR_ULTAR_RIGHTS_DROP, drop, 0, 0, 0);
         int fd = open(NODE, O_RDWR | O_CLOEXEC);
-        _exit(fd < 0 && errno == EACCES ? 0 : 1);
+        _exit(opens ? (fd >= 0 ? 0 : 1) : (fd < 0 && errno == EACCES ? 0 : 1));
     }
     int st = -1;
     waitpid(c, &st, 0);
-    check("ohne das Recht RAW_DEVICE: EACCES", WIFEXITED(st) && WEXITSTATUS(st) == 0);
+    return WIFEXITED(st) && WEXITSTATUS(st) == 0;
+}
+
+static void without_right(void) {
+    check("ohne die Rechte RAW_DEVICE und COMPUTE: EACCES", open_without(R_RAW_DEVICE | R_COMPUTE, 0));
+    check("nur mit COMPUTE (ohne RAW_DEVICE): der Knoten oeffnet", open_without(R_RAW_DEVICE, 1));
+    check("nur mit RAW_DEVICE (ohne COMPUTE): der Knoten oeffnet", open_without(R_COMPUTE, 1));
 }
 
 int main(void) {

@@ -188,7 +188,7 @@ impl PermissionSet {
 
 /// Names of the kernel rights in bit order (the Ultar kernel's
 /// `PR_ULTAR_RIGHTS_*` bits, the same as `ultar_service::Right`).
-pub const KERNEL_RIGHT_NAMES: [&str; 15] = [
+pub const KERNEL_RIGHT_NAMES: [&str; 16] = [
     "mount",
     "net_admin",
     "load_driver",
@@ -204,6 +204,7 @@ pub const KERNEL_RIGHT_NAMES: [&str; 15] = [
     "sound",
     "camera",
     "cell_chown",
+    "compute",
 ];
 
 /// The kernel right `sound`: the sound card's running streams `/dev/ultar/pcm`.
