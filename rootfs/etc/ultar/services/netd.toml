@@ -20,8 +20,9 @@ groups = [831]
 dirs = ["/data/ultar/net"]
 public_dirs = ["/run/ultar/net"]
 # right net_admin: addresses and routes of a joined network, Wi-Fi keys,
-# the VPN tunnel interface. Right set_time: the clock from the network
-# (setting datetime.automatic, src/time.rs).
+# the VPN tunnel interface.
+# right set_time: the clock from the network (setting datetime.automatic,
+# src/time.rs).
 rights = ["net_admin", "set_time"]
 notify = true
 after = ["bus"]
