@@ -267,6 +267,9 @@ impl Toolbox for BusTools<'_> {
         if let Some(outcome) = self.run_system(tool.name, call) {
             return outcome;
         }
+        if let Some(outcome) = self.run_update(tool.name) {
+            return outcome;
+        }
         if let Some(outcome) = self.run_flows(tool.name, call) {
             return outcome;
         }

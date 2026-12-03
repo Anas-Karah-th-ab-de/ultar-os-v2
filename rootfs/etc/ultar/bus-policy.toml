@@ -504,6 +504,8 @@ call      = ["capture.text", "launcher.list", "launcher.start", "launcher.stop",
              "notify.list", "notify.dismiss", "volumes.usage", "volumes.eject", "session.sign_out",
              # the hardware list (read only: never devices.switch, .rollback or .rescan)
              "devices.list",
+             # system updates: the state, and looking for a release (never download, apply or offline)
+             "update.status", "update.check",
              "sysdialog.authenticate", "power.restart", "power.off",
              # These four services answer only callers they know as part of the system;
              # the methods the helper may call stay exactly the ones listed above.

@@ -32,6 +32,7 @@ mod toolbox_flows;
 mod toolbox_more;
 pub mod toolbox_office;
 pub mod toolbox_system;
+pub mod toolbox_update;
 pub mod tools;
 
 pub use service::AgentService;

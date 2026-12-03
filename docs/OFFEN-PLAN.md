@@ -60,7 +60,7 @@ Genauer Stand je Treiber und die Liste für die **Freigabe des Beelink** (B1–B
 | 5.2 | **P2 Sicht**: Reiter „Bildschirm“/„Markierung“; dazu die Oberfläche der Texterkennung („Text scannen“: auswählen, alles kopieren, als Tabelle, maskieren; Textauswahl am Bildschirm) | Cloud | C / D `HELFER-AYO-PLAN.md` |
 | 5.3 | P3 Gedächtnis und Aufgaben · P5 Vorschläge · P6 Dateien und Web | Cloud | D ebd. |
 | 5.4 | Gestalt der Karten (Ecke, Randleuchten, Figur), Handy-Blatt | Cloud | D ebd. |
-| 5.5 | Werkzeuge für Store und Aktualisierungen (kein Vertrag am Bus). **Treiber: gebaut 03.12.** – Werkzeug `drivers` (nur lesen, `devices.list`): Art, Name, Treiber je Teil, Teile ohne Treiber zuerst; am Gerät noch nicht gefragt | Cloud | C |
+| 5.5 | Werkzeuge für den Store (kein Vertrag am Bus). **Aktualisierungen: gebaut 03.12.** – `updates` (Stand, `update.status`) und `update_check` (nach einer neuen Fassung sehen); Laden und Einspielen bleiben bei der Person in den Einstellungen. **Treiber: gebaut 03.12.** – Werkzeug `drivers` (nur lesen, `devices.list`): Art, Name, Treiber je Teil, Teile ohne Treiber zuerst; am Gerät noch nicht gefragt | Cloud | C |
 
 ### 6. Verbund
 | # | Was | Wo | Quelle |

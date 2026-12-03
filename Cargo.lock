@@ -8533,6 +8533,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-service",
  "ultar-svckit",
+ "ultar-update",
 ]
 
 [[package]]
