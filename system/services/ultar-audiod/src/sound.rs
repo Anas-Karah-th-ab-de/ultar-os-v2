@@ -45,6 +45,8 @@ pub enum Cmd {
     Mono(bool),
     /// The sound goes to another output.
     Output(Option<String>),
+    /// Another microphone was chosen: open the card anew.
+    Reopen,
     /// Volume and mute as a gain in per mille.
     Master(u16),
     /// Play a clip.
@@ -313,6 +315,11 @@ impl Sound {
         let _ = self.tx.send(Cmd::Output(id));
     }
 
+    /// The microphone choice changed: the card is opened anew.
+    pub fn reopen(&mut self) {
+        let _ = self.tx.send(Cmd::Reopen);
+    }
+
     /// Volume and mute of the output as a gain in per mille (cards without a control).
     pub fn set_master(&mut self, per_mille: u16) {
         let _ = self.tx.send(Cmd::Master(per_mille));
@@ -401,6 +408,7 @@ fn apply(eng: &mut Engine, cmd: Cmd) {
         Cmd::Capture(users) => eng.set_bus_capture(users),
         Cmd::Mono(on) => eng.set_mono(on),
         Cmd::Output(id) => eng.set_output(id),
+        Cmd::Reopen => eng.reopen(),
         Cmd::Master(gain) => eng.set_master(gain),
         Cmd::Clip {
             request,

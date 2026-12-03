@@ -34,6 +34,9 @@ pub const H4_COMMAND: u8 = 1;
 pub const H4_ACL: u8 = 2;
 /// Event.
 pub const H4_EVENT: u8 = 4;
+/// Intel's vendor command that carries one piece of firmware, and the HCI reset command.
+const INTEL_SECURE_SEND: u16 = 0xfc09;
+const HCI_RESET: u16 = 0x0c03;
 /// Most controllers at once (nodes `hci0`..`hci3`).
 pub const MAX_CONTROLLERS: usize = 4;
 /// Records kept for the reader at most.
@@ -114,6 +117,10 @@ struct Bt {
     open: bool,
     /// IN endpoints that stopped with an error and wait for a reset (bit 0 events, bit 1 ACL).
     halted: u8,
+    /// An Intel controller in its bootloader (between the first firmware piece and the HCI
+    /// reset after the firmware started): it takes the firmware pieces on bulk OUT and may send
+    /// its events on bulk IN.
+    loader: bool,
 }
 
 static BTS: Mutex<Vec<Bt>> = Mutex::new(Vec::new());
@@ -264,6 +271,7 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc, vid
         dropped: 0,
         open: false,
         halted: 0,
+        loader: false,
     };
     if !crate::heap::kernel(|| BTS.lock().try_reserve(1).is_ok()) {
         [ev_buf, in_buf, out_buf].into_iter().for_each(crate::mem::free_page);
@@ -337,6 +345,7 @@ impl Bt {
             return;
         }
         asm.extend_from_slice(data);
+        let ev = ev || self.loader;
         let pkts = if ev { cut(asm, 2, 1, false, 255) } else { cut(asm, 4, 2, true, MAX_ACL_DATA) };
         for p in pkts {
             self.keep(if ev { H4_EVENT } else { H4_ACL }, p);
@@ -519,16 +528,29 @@ pub fn send(id: u64, rec: &[u8]) -> Result<(), BtError> {
         return Err(BtError::Invalid);
     }
     let mut g = super::HC.lock();
+    let opcode = if rec[0] == H4_COMMAND { u16::from_le_bytes([rec[1], rec[2]]) } else { 0 };
     let (hci, slot, out_dci, buf) = {
-        let list = BTS.lock();
-        let b = list.iter().find(|b| b.id == id).ok_or(BtError::Gone)?;
+        let mut list = BTS.lock();
+        let b = list.iter_mut().find(|b| b.id == id).ok_or(BtError::Gone)?;
+        match opcode {
+            INTEL_SECURE_SEND if !b.loader => {
+                b.loader = true;
+                b.acl_asm.clear();
+            }
+            HCI_RESET if b.loader => {
+                b.loader = false;
+                b.acl_asm.clear();
+            }
+            _ => {}
+        }
         (b.hc, b.slot, b.out.0, b.out.1)
     };
     let hc = g.iter_mut().find(|h| h.index == hci).ok_or(BtError::Gone)?;
     let pkt = &rec[1..];
     // SAFETY: `buf` is this controller's DMA page; `pkt` is at most 4 + MAX_ACL_DATA < 4096 octets.
     unsafe { core::ptr::copy_nonoverlapping(pkt.as_ptr(), buf as *mut u8, pkt.len()) };
-    let done = if rec[0] == H4_COMMAND {
+    // firmware pieces for an Intel bootloader go out on bulk, like data
+    let done = if rec[0] == H4_COMMAND && opcode != INTEL_SECURE_SEND {
         hc.control(slot, 0x20, 0, 0, 0, pkt.len() as u16, buf)
     } else {
         hc.transfer(slot, out_dci, buf, pkt.len(), 2000)

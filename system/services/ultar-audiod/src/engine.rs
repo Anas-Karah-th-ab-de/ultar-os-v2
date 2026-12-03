@@ -356,13 +356,16 @@ impl Engine {
         frames
     }
 
-    /// Sends the sound to another output: the card in use is let go and the one of `id` is
-    /// opened at the next step. The streams of the programs go on – they play there.
+    /// Sends the sound to the output `id`, opened at the next step; the streams go on there.
     pub fn set_output(&mut self, id: Option<String>) {
-        if self.output == id {
-            return;
+        if self.output != id {
+            self.output = id;
+            self.reopen();
         }
-        self.output = id;
+    }
+
+    /// The card is opened anew at the next step (another microphone was chosen).
+    pub fn reopen(&mut self) {
         if self.card.device.take().is_some() {
             self.events.push(Event::Card(false));
         }

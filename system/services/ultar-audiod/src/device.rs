@@ -109,6 +109,33 @@ impl NodeDevice {
     }
 }
 
+impl NodeDevice {
+    /// Opens a node only to record from it (a microphone beside the card that plays).
+    pub fn open_mic(path: &Path) -> io::Result<Self> {
+        let file = OpenOptions::new().read(true).custom_flags(NONBLOCK).open(path)?;
+        Ok(Self { file, rcarry: Vec::new() })
+    }
+}
+
+/// One card plays, another records (the camera's microphone with the built-in speakers).
+pub struct SplitDevice {
+    /// The card that plays.
+    pub play: Box<dyn Device>,
+    /// The card that records.
+    pub mic: Box<dyn Device>,
+}
+
+impl Device for SplitDevice {
+    fn write(&mut self, samples: &[i16]) -> io::Result<usize> {
+        self.play.write(samples)
+    }
+
+    fn read(&mut self, out: &mut [i16]) -> io::Result<usize> {
+        // a microphone that was pulled out records silence; the sound goes on
+        Ok(self.mic.read(out).unwrap_or(0))
+    }
+}
+
 impl Device for NodeDevice {
     fn write(&mut self, samples: &[i16]) -> io::Result<usize> {
         write_frames(&mut self.file, samples)

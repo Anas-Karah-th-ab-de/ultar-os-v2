@@ -6,7 +6,8 @@ use crate::sound::{is_sound_call, Sound};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::audio::{
-    AudioReply, AudioState, Outputs, OutputsReply, SetMute, SetOutput, SetVolume, SERVICE,
+    AudioReply, AudioState, Inputs, InputsReply, Outputs, OutputsReply, SetInput, SetMute, SetOutput,
+    SetVolume, SERVICE,
 };
 use ultar_bus::messages::foreign::Microphones;
 use ultar_bus::messages::launcher::List;
@@ -39,6 +40,8 @@ pub struct AudioService {
     sound: Option<Sound>,
     /// Volume and mute are applied by the sound server, not by the card.
     software_volume: bool,
+    /// The default sound node and the chosen microphone (the Ultar kernel's nodes only).
+    inputs: Option<(PathBuf, crate::inputs::Choice)>,
 }
 
 impl AudioService {
@@ -54,7 +57,43 @@ impl AudioService {
             last: None,
             sound: None,
             software_volume: false,
+            inputs: None,
         }
+    }
+
+    /// The microphone can be chosen apart from the output: `node` is the default sound node,
+    /// `choice` is shared with the card opener.
+    pub fn with_inputs(mut self, node: PathBuf, choice: crate::inputs::Choice) -> Self {
+        self.inputs = Some((node, choice));
+        self
+    }
+
+    /// The id of the output in use if it is not the default card.
+    fn other_output(&self) -> Option<String> {
+        let active = self.mixer.outputs().into_iter().find(|o| o.active)?;
+        (active.id != crate::nodecards::BUILT_IN).then_some(active.id)
+    }
+
+    fn input_list(&self) -> Vec<ultar_bus::messages::audio::Output> {
+        match &self.inputs {
+            Some((node, choice)) => crate::inputs::list(node, choice, self.other_output().as_deref()),
+            None => Vec::new(),
+        }
+    }
+
+    fn set_input(&mut self, id: &str) -> ultar_bus::messages::audio::AudioOutcome {
+        use ultar_bus::messages::audio::AudioOutcome;
+        let Some((node, choice)) = &self.inputs else {
+            return AudioOutcome::NoDevice;
+        };
+        if !id.is_empty() && !crate::inputs::ids(node).iter().any(|i| i == id) {
+            return AudioOutcome::Invalid;
+        }
+        choice.set((!id.is_empty()).then(|| id.to_owned()));
+        if let Some(s) = self.sound.as_mut() {
+            s.reopen();
+        }
+        AudioOutcome::Done
     }
 
     /// The cards have no volume control of their own (the Ultar kernel's sound nodes): the
@@ -162,6 +201,12 @@ impl Service for AudioService {
                 let _ = request.respond::<Outputs>(|_| Ok(OutputsReply { outputs }));
                 return;
             }
+            m if m == Inputs::METHOD => {
+                let inputs = self.input_list();
+                let _ = request.respond::<Inputs>(|_| Ok(InputsReply { inputs }));
+                return;
+            }
+            m if m == SetInput::METHOD => request.decode::<SetInput>().map(|c| self.set_input(&c.id)),
             m if m == SetVolume::METHOD => request
                 .decode::<SetVolume>()
                 .map(|c| self.mixer.set_volume(c.percent)),

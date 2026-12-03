@@ -14,6 +14,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod intel;
 pub mod runner;
 pub mod service;
 pub mod stack;

@@ -70,6 +70,25 @@ pub struct SetOutput {
     pub id: String,
 }
 
+/// `audio.inputs` – the microphones of the device (cards that record).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Inputs {}
+
+/// Answer to [`Inputs`]: `active` marks the one recorded from now.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct InputsReply {
+    /// The microphones.
+    pub inputs: Vec<Output>,
+}
+
+/// `audio.set_input` – record from another microphone, whatever the output is.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct SetInput {
+    /// Id from [`Inputs`]; empty: the service chooses (a microphone-only device if there is
+    /// one, else the card that plays).
+    pub id: String,
+}
+
 /// How a change went.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AudioOutcome {
@@ -116,6 +135,9 @@ version_one!(
     Outputs,
     OutputsReply,
     SetOutput,
+    Inputs,
+    InputsReply,
+    SetInput,
     AudioReply
 );
 
@@ -142,6 +164,8 @@ call!(SetVolume, "set_volume", AudioReply);
 call!(SetMute, "set_mute", AudioReply);
 call!(Outputs, "outputs", OutputsReply);
 call!(SetOutput, "set_output", AudioReply);
+call!(Inputs, "inputs", InputsReply);
+call!(SetInput, "set_input", AudioReply);
 
 #[cfg(test)]
 mod tests {

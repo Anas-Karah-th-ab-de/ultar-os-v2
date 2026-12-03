@@ -24,6 +24,7 @@ pub mod dl3;
 mod hid;
 mod hotplug;
 mod hub;
+pub mod irq;
 mod net_common;
 mod pointer;
 mod rndis;
@@ -963,6 +964,10 @@ impl Driver for Drv {
         }
         crate::kprintln!("[xhci] Controller {:04x}:{:04x}: {} Port(s), {} Slots, Kontext {} Byte", d.vendor, d.device, ports, max_slots, ctx);
         let index = NEXT_HC.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        match irq::setup(d, op, rt) {
+            Ok(v) => crate::kprintln!("[xhci] controller {index}: interrupt vector {v:#x}"),
+            Err(e) => crate::kprintln!("[xhci] controller {index}: no interrupt ({e}), events are polled"),
+        }
         let mut hc = Hc { index, ports, op, rt, db, ctx, dcbaa, cmd, ev_base: ev, ev_idx: 0, ev_cycle: 1, rings: Vec::new(), pending: VecDeque::new(), kbds: Vec::new(), hubs: Vec::new(), next_hub: 0, keys: VecDeque::new() };
         // Anschlüsse mit Strom versorgen (falls der Controller das verlangt, HCCPARAMS1.PPC)
         if hcc1 & 8 != 0 {

@@ -444,7 +444,13 @@ pub fn touched() {
 /// a tick, with the surface woken a tick later, moves in jerks.
 pub fn hot() -> bool {
     let t = LAST_REPORT.load(core::sync::atomic::Ordering::Relaxed);
-    t != 0 && crate::arch::uptime_ms().saturating_sub(t) < 500
+    // reports that come by interrupt (xHCI) need no fast polling
+    t != 0 && crate::arch::uptime_ms().saturating_sub(t) < 500 && !crate::drivers::gen_xhci::irq::delivers()
+}
+
+/// When a keyboard or pointer last reported (uptime ms; 0: never).
+pub fn last_report() -> u64 {
+    LAST_REPORT.load(core::sync::atomic::Ordering::Relaxed)
 }
 
 pub fn usb_pointer(hc: usize, slot: u32, buttons: u8, x: i32, y: i32, wheel: i32) {

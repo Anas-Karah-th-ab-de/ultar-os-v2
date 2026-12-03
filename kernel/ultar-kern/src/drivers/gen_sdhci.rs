@@ -40,10 +40,17 @@ const R_VERSION: u64 = 0xfe; // 16 Bit
 const PS_CMD_INHIBIT: u32 = 1 << 0;
 const PS_DAT_INHIBIT: u32 = 1 << 1;
 const PS_CARD_INSERTED: u32 = 1 << 16;
+/// Write-protect switch: set = writing allowed.
+const PS_WRITE_ENABLED: u32 = 1 << 19;
+/// Level of data line 0: low while the card is busy programming.
+const PS_DAT0: u32 = 1 << 20;
+/// Blocks per write command (the card programs them in one go; small enough for the 1 s limits).
+const WRITE_CHUNK: usize = 128;
 
 // Normal Interrupt Status
 const NI_CMD_DONE: u16 = 1 << 0;
 const NI_XFER_DONE: u16 = 1 << 1;
+const NI_BUF_WRITE: u16 = 1 << 4;
 const NI_BUF_READ: u16 = 1 << 5;
 const NI_ERROR: u16 = 1 << 15;
 
@@ -336,5 +343,72 @@ impl BlockDev for Sd {
         }
         self.m.w16(R_NORMINT, NI_XFER_DONE);
         Ok(())
+    }
+
+    fn write(&mut self, lba: u64, buf: &[u8]) -> Result<()> {
+        if buf.len() % 512 != 0 {
+            return Err("length not a multiple of 512".into());
+        }
+        if lba + (buf.len() / 512) as u64 > self.sectors {
+            return Err("SD: write beyond the card".into());
+        }
+        if self.m.r32(R_PRESENT) & PS_WRITE_ENABLED == 0 {
+            return Err("SD: the card is write-protected".into());
+        }
+        for (i, chunk) in buf.chunks(WRITE_CHUNK * 512).enumerate() {
+            self.write_chunk(lba + (i * WRITE_CHUNK) as u64, chunk)?;
+        }
+        Ok(())
+    }
+
+    /// The card has no volatile cache of its own: a write is durable once the card stopped
+    /// signalling busy, which `write_chunk` waits for.
+    fn flush(&mut self) -> Result<()> {
+        match self.ready(2000) {
+            true => Ok(()),
+            false => Err("SD: the card stays busy".into()),
+        }
+    }
+}
+
+impl Sd {
+    /// Data line 0 high and the data path free: the card finished programming.
+    fn ready(&self, ms: u64) -> bool {
+        wait(|| self.m.r32(R_PRESENT) & (PS_DAT0 | PS_DAT_INHIBIT) == PS_DAT0, ms)
+    }
+
+    /// One write command (CMD24, or CMD25 with automatic stop) over at most `WRITE_CHUNK` blocks.
+    fn write_chunk(&mut self, lba: u64, buf: &[u8]) -> Result<()> {
+        let count = buf.len() / 512;
+        let addr = if self.sdhc { lba as u32 } else { (lba * 512) as u32 };
+        self.m.w16(R_BLKSIZE, 512);
+        self.m.w16(R_BLKCNT, count as u16);
+        let (index, mode) = if count > 1 { (25, XFER_MULTI | XFER_BLKCNT_EN | XFER_AUTOCMD12) } else { (24, 0) };
+        self.m.w16(R_XFERMODE, mode);
+        self.cmd(index, addr, RESP_48, true)?;
+        for blk in 0..count {
+            if !wait(|| self.m.r16(R_NORMINT) & (NI_BUF_WRITE | NI_ERROR) != 0, 1000) {
+                return Err("SD: write buffer not ready".into());
+            }
+            if self.m.r16(R_NORMINT) & NI_ERROR != 0 {
+                return Err(format!("SD: write error {:#06x}", self.m.r16(R_ERRINT)));
+            }
+            self.m.w16(R_NORMINT, NI_BUF_WRITE);
+            for w in buf[blk * 512..(blk + 1) * 512].chunks_exact(4) {
+                self.m.w32(R_BUFDATA, u32::from_le_bytes([w[0], w[1], w[2], w[3]]));
+            }
+        }
+        if !wait(|| self.m.r16(R_NORMINT) & (NI_XFER_DONE | NI_ERROR) != 0, 4000) {
+            return Err("SD: write not completed".into());
+        }
+        if self.m.r16(R_NORMINT) & NI_ERROR != 0 {
+            return Err(format!("SD: write error {:#06x}", self.m.r16(R_ERRINT)));
+        }
+        self.m.w16(R_NORMINT, NI_XFER_DONE);
+        // programming goes on after the transfer: busy on data line 0
+        match self.ready(4000) {
+            true => Ok(()),
+            false => Err("SD: the card stays busy after the write".into()),
+        }
     }
 }
