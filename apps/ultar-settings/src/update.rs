@@ -164,6 +164,12 @@ pub fn poll_foreign(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
     foreign::poll(state, ports)
 }
 
+/// The answer of the picker for the setting that waits for one; `Some` when the page must
+/// be redrawn.
+pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
+    panel::picked(state, ports)
+}
+
 /// Reads every settingsd panel (generic pages, search, Displays).
 pub fn load_panels(state: &mut State, ports: &mut Ports) {
     match ports.settings.list(None) {
@@ -203,7 +209,8 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
                 ..Outcome::default()
             }
         }
-        Act::PanelItem(i) => panel::item(c, i, node, kind),
+        Act::PanelItem(i) => panel::row(c, i, node, kind),
+        Act::PanelItemClear(i) if kind == ActionKind::Activated => panel::clear(c, i),
         Act::DialogOk | Act::DialogCancel | Act::DialogField(_) => dialog(c, act, kind),
         a if display::owns(a) => display::handle(c, a, node, kind),
         a if drivers::owns(a) => drivers::handle(c, a, kind),

@@ -157,11 +157,14 @@ fn closing_a_running_installation_lets_it_finish_and_says_so() {
     let close = node(&app, &Target::DialogCancel);
     click(&mut app, close);
     assert!(app.state.dialog.is_none());
-    assert_eq!(app.state.foreign_job, Some((1, "mousepad.deb".into())));
+    assert_eq!(
+        app.state.outside.foreign_job,
+        Some((1, "mousepad.deb".into()))
+    );
     step(&mut app, &fake, Step::Failed(Failure::Refused), &[]);
     let notice = app.state.notice.clone().expect("a notice");
     assert_eq!(notice.key, "files.notice.install_failed");
-    assert!(app.state.foreign_job.is_none());
+    assert!(app.state.outside.foreign_job.is_none());
 }
 
 #[test]

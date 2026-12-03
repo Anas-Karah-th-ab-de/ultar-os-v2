@@ -88,8 +88,11 @@ pub enum TextFormat {
     TimeZone,
     /// Host name with optional port.
     Host,
-    /// Empty, or an absolute file path.
+    /// Empty, or the absolute path of a folder. Never typed: the person chooses the folder in
+    /// Files (`docs/integration/file-picker.md`).
     Path,
+    /// Empty, or the absolute path of a file, chosen in Files like [`TextFormat::Path`].
+    File,
 }
 
 fn digits(text: &str, len: usize) -> Option<u32> {
@@ -179,6 +182,7 @@ impl TextFormat {
             TextFormat::TimeZone => "time_zone",
             TextFormat::Host => "host",
             TextFormat::Path => "path",
+            TextFormat::File => "file",
         }
     }
 
@@ -197,7 +201,7 @@ impl TextFormat {
             }
             TextFormat::TimeZone => is_time_zone(text),
             TextFormat::Host => is_host(text),
-            TextFormat::Path => {
+            TextFormat::Path | TextFormat::File => {
                 text.is_empty() || (text.starts_with('/') && text.len() <= 4096 && clean())
             }
         }

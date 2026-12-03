@@ -3,7 +3,7 @@
 //! Uses the launcher's `launcher.start` (version 2) and the drive service's `volumes.*`
 //! contracts of `ultar_bus::messages` (the mirrored copy of the files branch is gone).
 
-use super::{ForeignEvent, ForeignPort, LauncherPort, Mounted, PortError, VolumesPort};
+use super::{ForeignEvent, ForeignPort, LauncherPort, Mounted, PickPort, PortError, VolumesPort};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 use ultar_bus::{BusError, Client, ErrorCode, TypedSubscription};
@@ -40,6 +40,15 @@ fn port_error(e: &BusError) -> PortError {
         }
         BusError::Remote(ErrorCode::Service(_)) => PortError::Refused,
         _ => PortError::Unavailable,
+    }
+}
+
+/// The picker's answer over the bus (`files.picked`).
+pub struct BusPick(pub Client);
+
+impl PickPort for BusPick {
+    fn picked(&mut self, answer: ultar_bus::messages::filepick::Picked) -> Result<(), PortError> {
+        self.0.publish(&answer).map_err(|e| port_error(&e))
     }
 }
 

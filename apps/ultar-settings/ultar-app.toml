@@ -31,5 +31,6 @@ schemes      = ["settings"]
 # net.*, vpn.*, bluetooth.*, audio.*, power.*: the Network, Bluetooth, Sound pages and the energy state.
 # launcher.*: the Apps page (installed apps, their permissions, taking one back).
 # volumes.*: how full the storage and the mounted drives are (Storage page).
-bus         = ["settings.*", "devices.*", "display.*", "update.*", "account.*", "net.*", "vpn.*", "bluetooth.*", "audio.*", "power.*", "launcher.*", "volumes.*"]
+# files.picked: the place the person chose in Files for a setting (never typed).
+bus         = ["settings.*", "devices.*", "display.*", "update.*", "account.*", "net.*", "vpn.*", "bluetooth.*", "audio.*", "power.*", "launcher.*", "volumes.*", "files.picked"]
 files       = ["documents"]

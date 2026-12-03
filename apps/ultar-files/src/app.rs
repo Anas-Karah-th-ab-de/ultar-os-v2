@@ -7,7 +7,7 @@ use crate::fs::copy::Cancel;
 use crate::fs::{trash, AreaId, Fs, FsError, Loc};
 use crate::jobs::{self, JobMsg, ThumbMsg};
 use crate::model::{Dialog, Drive, Item, Running, State};
-use crate::service::{ForeignPort, LauncherPort, Mounted, VolumesPort};
+use crate::service::{ForeignPort, LauncherPort, Mounted, PickPort, VolumesPort};
 use crate::update;
 use crate::view::{self, Built};
 use std::sync::mpsc::Receiver;
@@ -36,6 +36,8 @@ pub struct Ports {
     pub volumes: Box<dyn VolumesPort>,
     /// The service for apps from other systems.
     pub foreign: Box<dyn ForeignPort>,
+    /// Where a picker says what was chosen.
+    pub pick: Box<dyn PickPort>,
 }
 
 /// One Files surface.
@@ -58,6 +60,8 @@ pub struct App {
     pub(crate) builds: u64,
     /// The folder and view the tree shows, with the scroll offset of its items.
     pub(crate) shown: Option<(Loc, crate::model::ViewMode)>,
+    /// A picker gave its answer: the window closes.
+    pub(crate) done: bool,
 }
 
 /// Seconds since 1970 from the system clock.
@@ -106,15 +110,10 @@ impl App {
             inline_work: false,
             builds: 0,
             shown: None,
+            done: false,
         };
         app.poll_drives();
-        let (uri, action) = uri.map_or((None, None), |u| {
-            let (u, a) = crate::uri::split_action(u);
-            (Some(u), a)
-        });
-        if let Some(loc) = uri.and_then(|u| crate::uri::parse(u, &app.state.drives)) {
-            app.state.folder = loc;
-        }
+        let action = uri.and_then(|u| app.take_uri(u));
         app.reload();
         if let Some(action) = action {
             let effects = app.uri_action(action);
@@ -124,10 +123,41 @@ impl App {
         Ok(app)
     }
 
+    /// Reads the URI the window was started with: the place to show, a picker request
+    /// (`?pick=…&ticket=…`: a window becomes the picker, without trash) or an action of the
+    /// desktop's menus (returned; never together with a request).
+    fn take_uri(&mut self, uri: &str) -> Option<crate::uri::UriAction> {
+        let (uri, pick) = ultar_bus::messages::filepick::split_request(uri);
+        if let (Mode::Window, Some((purpose, ticket))) = (self.mode, pick) {
+            self.state.has_trash = false;
+            self.state.outside.pick = Some(crate::pick::Pick {
+                purpose,
+                ticket: ticket.to_owned(),
+            });
+        }
+        let (uri, action) = crate::uri::split_action(uri);
+        if let Some(loc) = crate::uri::parse(uri, &self.state.drives) {
+            self.state.folder = loc;
+        }
+        action.filter(|_| pick.is_none())
+    }
+
     /// Uses `clock` instead of the system clock (tests).
     pub fn with_clock(mut self, clock: fn() -> i64) -> App {
         self.clock = clock;
         self
+    }
+
+    /// A picker that gave its answer (the binary closes the window).
+    pub fn is_done(&self) -> bool {
+        self.done
+    }
+
+    /// The window is closed: a picker that has not answered says "cancelled".
+    pub fn closed(&mut self) {
+        if self.state.outside.pick.is_some() && !self.done {
+            self.apply(vec![Effect::Picked(None)]);
+        }
     }
 
     /// The file system view.
@@ -361,7 +391,17 @@ impl App {
         if let Some(n) = target {
             let _ = self.ui.focus(n);
         }
+        self.sync_pick();
         Ok(())
+    }
+
+    /// A picker's "Choose" is usable exactly while there is something to hand over (the
+    /// selection changes without a new tree).
+    fn sync_pick(&mut self) {
+        if let Some(ok) = self.built.pick_ok {
+            let nothing = crate::pick::target(&self.state).is_none();
+            let _ = self.ui.set_disabled(ok, nothing);
+        }
     }
 
     /// Key presses the widgets did not use (shortcuts). Without keys nothing happens: the

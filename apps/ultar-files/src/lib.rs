@@ -24,6 +24,7 @@ pub mod fs;
 pub mod i18n;
 pub mod jobs;
 pub mod model;
+pub mod pick;
 pub mod service;
 pub mod update;
 pub mod uri;

@@ -18,6 +18,7 @@ pub mod mesh;
 pub mod metrics;
 mod more;
 pub(crate) mod panel;
+pub use panel::{control_of, is_place_format, place_text, Control};
 mod shell;
 pub mod status;
 mod voice;

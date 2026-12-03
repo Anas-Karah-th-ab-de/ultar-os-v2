@@ -1,0 +1,186 @@
+//! Files as the picker of a file or a folder (`ultar_bus::messages::filepick`,
+//! `docs/integration/file-picker.md`): another app started this window with a request in
+//! its URI; the person walks to the place and confirms or cancels. No input/output here.
+
+use crate::action::Effect;
+use crate::fs::{AreaId, Kind, Loc};
+use crate::model::{Drive, State};
+use ultar_bus::messages::filepick::{Choice, Purpose};
+
+/// The request this window answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pick {
+    /// A file or a folder.
+    pub purpose: Purpose,
+    /// The requester's ticket.
+    pub ticket: String,
+}
+
+/// What "Choose" would hand over right now. A folder request takes the folder shown; a file
+/// request the one selected file. Nothing in the trash, in a folder that cannot be shown,
+/// and never a link (it could point anywhere).
+pub fn target(s: &State) -> Option<Loc> {
+    let pick = s.outside.pick.as_ref()?;
+    if s.in_trash() || s.error.is_some() {
+        return None;
+    }
+    match pick.purpose {
+        Purpose::Folder => Some(s.folder.clone()),
+        Purpose::File => match s.selected.as_slice() {
+            [name] if s.item(name).is_some_and(|i| i.entry.kind == Kind::File) => {
+                s.folder.child(name).ok()
+            }
+            _ => None,
+        },
+    }
+}
+
+/// A file was opened (double click, Enter) in a picker: a file request takes it, a folder
+/// request only selects it.
+pub fn open(s: &mut State, name: &str) -> Vec<Effect> {
+    s.selected = vec![name.to_owned()];
+    let file = matches!(&s.outside.pick, Some(p) if p.purpose == Purpose::File);
+    match target(s).filter(|_| file) {
+        Some(loc) => vec![Effect::Picked(Some(loc))],
+        None => Vec::new(),
+    }
+}
+
+/// The path of `loc` as the device's services see it; unlike the install sheet's
+/// [`crate::foreign::host_path`] a whole area or drive is a place too.
+pub fn host_path(loc: &Loc, drives: &[Drive]) -> Option<String> {
+    let base = match &loc.area {
+        AreaId::Trash => return None,
+        AreaId::Drive(_) => {
+            let d = drives.iter().find(|d| d.area == loc.area)?;
+            d.uri
+                .strip_prefix("file://")?
+                .trim_end_matches('/')
+                .to_owned()
+        }
+        area => format!("{}/{}", crate::foreign::HOST_AREAS, area.dir_name()),
+    };
+    if !base.starts_with('/') {
+        return None;
+    }
+    Some(
+        loc.parts
+            .iter()
+            .fold(base, |path, part| format!("{path}/{part}")),
+    )
+}
+
+/// The answer for `loc`; `shown` is the name of a whole area or drive (its sidebar label).
+pub fn choice(loc: &Loc, drives: &[Drive], shown: &str) -> Option<Choice> {
+    Some(Choice {
+        uri: crate::uri::of_loc(loc),
+        path: host_path(loc, drives)?,
+        name: loc.name().unwrap_or(shown).to_owned(),
+    })
+}
+
+/// i18n key of the window's title and of the bar's sentence.
+pub fn title_key(purpose: Purpose) -> &'static str {
+    match purpose {
+        Purpose::File => "files.pick.file",
+        Purpose::Folder => "files.pick.folder",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fs::Entry;
+    use crate::model::Item;
+
+    fn state(purpose: Purpose) -> State {
+        let mut s = State::new(
+            vec![AreaId::Documents],
+            false,
+            Loc::root(AreaId::Documents).child("عقود").unwrap(),
+        );
+        s.outside.pick = Some(Pick {
+            purpose,
+            ticket: "0123456789abcdef".into(),
+        });
+        for (name, kind) in [
+            ("a.pdf", Kind::File),
+            ("sub", Kind::Folder),
+            ("l", Kind::Link),
+        ] {
+            s.items.push(Item {
+                entry: Entry {
+                    name: name.into(),
+                    kind,
+                    size: 1,
+                    modified: 0,
+                    mode: 0o644,
+                },
+                trashed: None,
+                thumb: None,
+            });
+        }
+        s
+    }
+
+    #[test]
+    fn a_folder_request_takes_the_folder_shown() {
+        let mut s = state(Purpose::Folder);
+        assert_eq!(target(&s), Some(s.folder.clone()));
+        s.selected = vec!["a.pdf".into()];
+        assert_eq!(target(&s), Some(s.folder.clone()));
+        s.folder = Loc::root(AreaId::Trash);
+        assert_eq!(target(&s), None);
+    }
+
+    #[test]
+    fn a_file_request_takes_exactly_one_plain_file() {
+        let mut s = state(Purpose::File);
+        assert_eq!(target(&s), None);
+        for (selected, picked) in [
+            (vec!["a.pdf"], true),
+            (vec!["sub"], false),
+            (vec!["l"], false),
+            (vec!["a.pdf", "sub"], false),
+            (vec!["gone"], false),
+        ] {
+            s.selected = selected.iter().map(|n| (*n).to_owned()).collect();
+            assert_eq!(target(&s).is_some(), picked, "{selected:?}");
+        }
+        s.selected = vec!["a.pdf".into()];
+        s.error = Some(crate::fs::FsError::Permission);
+        assert_eq!(target(&s), None);
+        s.error = None;
+        s.outside.pick = None;
+        assert_eq!(target(&s), None);
+    }
+
+    #[test]
+    fn answers_name_the_place_for_apps_and_for_services() {
+        let loc = Loc::root(AreaId::Documents).child("عقود 1").unwrap();
+        let c = choice(&loc, &[], "Documents").unwrap();
+        assert_eq!(c.uri, "files://documents/عقود%201");
+        assert_eq!(c.path, "/data/ultar/areas/documents/عقود 1");
+        assert_eq!(c.name, "عقود 1");
+        let area = choice(&Loc::root(AreaId::Pictures), &[], "Pictures").unwrap();
+        assert_eq!(area.path, "/data/ultar/areas/media-pictures");
+        assert_eq!(area.name, "Pictures");
+        let usb = Drive {
+            id: "sdb1".into(),
+            name: "USB".into(),
+            uri: "file:///run/ultar/media/u/USB".into(),
+            area: AreaId::Drive("USB".into()),
+        };
+        let on = Loc::root(usb.area.clone()).child("m").unwrap();
+        assert_eq!(
+            host_path(&on, std::slice::from_ref(&usb)).as_deref(),
+            Some("/run/ultar/media/u/USB/m")
+        );
+        assert_eq!(
+            host_path(&Loc::root(usb.area.clone()), &[usb]).as_deref(),
+            Some("/run/ultar/media/u/USB")
+        );
+        assert_eq!(host_path(&on, &[]), None);
+        assert_eq!(choice(&Loc::root(AreaId::Trash), &[], "Trash"), None);
+    }
+}

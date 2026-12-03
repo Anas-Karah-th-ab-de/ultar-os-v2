@@ -126,6 +126,15 @@ impl ultar_files::service::ForeignPort for Shared {
     }
 }
 
+impl ultar_files::service::PickPort for Shared {
+    fn picked(
+        &mut self,
+        answer: ultar_bus::messages::filepick::Picked,
+    ) -> Result<(), ultar_files::service::PortError> {
+        ultar_files::service::PickPort::picked(&mut *self.0.borrow_mut(), answer)
+    }
+}
+
 impl ultar_files::service::VolumesPort for Shared {
     fn eject(&mut self, id: &str) -> Result<bool, ultar_files::service::PortError> {
         self.0.borrow_mut().eject(id)
@@ -156,6 +165,7 @@ pub fn app(
         launcher: Box::new(Shared(fake.clone())),
         volumes: Box::new(Shared(fake.clone())),
         foreign: Box::new(Shared(fake.clone())),
+        pick: Box::new(Shared(fake.clone())),
     };
     let size = if mode == Mode::Desk {
         Size::new(1440.0, 844.0)

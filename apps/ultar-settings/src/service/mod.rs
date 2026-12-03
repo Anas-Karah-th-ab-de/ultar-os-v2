@@ -6,6 +6,7 @@ pub mod cloud;
 pub mod fake;
 pub mod foreign;
 pub mod mesh;
+pub mod picker;
 pub mod system;
 pub mod update_contract;
 pub mod voice;
@@ -215,6 +216,8 @@ pub struct Ports {
     pub system: Box<dyn system::SystemPort>,
     /// Documents.
     pub files: Box<dyn FilesPort>,
+    /// Files as the picker of a file or folder (no setting asks for a typed path).
+    pub picker: Box<dyn picker::PickerPort>,
     /// Clipboard.
     pub clipboard: Box<dyn ClipboardPort>,
     /// The installed release's os-release file (About: version and build), `None` when the

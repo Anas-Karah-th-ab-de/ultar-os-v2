@@ -47,6 +47,15 @@ fn text_formats_of_values_people_type() {
         &["", "/home/a/صور/b.png"],
         &["relative", "/a\u{0}b"],
     );
+    check_format(
+        TextFormat::File,
+        &["", "/data/ultar/areas/media-pictures/خلفية.png"],
+        &["b.png", "/a\u{0}b"],
+    );
+    assert_eq!(
+        (TextFormat::Path.name(), TextFormat::File.name()),
+        ("path", "file")
+    );
 }
 
 #[test]

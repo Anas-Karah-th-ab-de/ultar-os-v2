@@ -41,6 +41,7 @@ impl App {
                 Effect::FocusItems | Effect::FocusSearch => {}
                 Effect::ForeignInspect(path) => self.ports.foreign.inspect(&path),
                 Effect::ForeignInstall => self.foreign_install(),
+                Effect::Picked(loc) => self.picked(loc),
                 Effect::StartApp(app) => {
                     if self.ports.launcher.start(&app).is_err() {
                         self.state.notice =
@@ -73,6 +74,43 @@ impl App {
             self.state.selected = vec![name];
         }
         update::command(&mut self.state, cmd)
+    }
+
+    /// Answers the picker's request once: the place (or `None`, cancelled), then the window
+    /// is done. A place the device's services could not see is not handed over.
+    fn picked(&mut self, loc: Option<Loc>) {
+        let Some(pick) = self.state.outside.pick.clone() else {
+            return;
+        };
+        if self.done {
+            return;
+        }
+        let choice = match &loc {
+            Some(loc) => {
+                let shown = match &loc.area {
+                    AreaId::Drive(d) => d.clone(),
+                    area => self.ui.translator().t(area.label_key()).into_owned(),
+                };
+                match crate::pick::choice(loc, &self.state.drives, &shown) {
+                    Some(choice) => Some(choice),
+                    None => {
+                        self.state.dialog = Some(Dialog::Failed(FsError::NotFound, 1));
+                        return;
+                    }
+                }
+            }
+            None => None,
+        };
+        let answer = ultar_bus::messages::filepick::Picked {
+            ticket: pick.ticket,
+            choice,
+        };
+        match self.ports.pick.picked(answer) {
+            Ok(()) => self.done = true,
+            // cancelling always closes; a choice nobody heard stays on the screen
+            Err(_) if loc.is_none() => self.done = true,
+            Err(e) => self.state.dialog = Some(port_failed(e)),
+        }
     }
 
     /// Hands the open sheet's file and choices to the service.

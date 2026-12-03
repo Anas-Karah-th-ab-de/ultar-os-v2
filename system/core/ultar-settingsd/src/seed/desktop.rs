@@ -28,7 +28,7 @@ pub(super) fn appearance() -> Vec<SettingDef> {
             TextFormat::Name,
             "ultar-noir",
         ),
-        SettingDef::text("appearance.wallpaper.custom_path", P, TextFormat::Path, ""),
+        SettingDef::text("appearance.wallpaper.custom_path", P, TextFormat::File, ""),
         SettingDef::text(
             "appearance.wallpaper.slideshow_folder",
             P,

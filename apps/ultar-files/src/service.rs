@@ -86,6 +86,12 @@ pub trait ForeignPort {
     fn poll(&mut self) -> Vec<ForeignEvent>;
 }
 
+/// Where a picker says what the person chose (`files.picked`).
+pub trait PickPort {
+    /// Publishes the answer of this window's request.
+    fn picked(&mut self, answer: ultar_bus::messages::filepick::Picked) -> Result<(), PortError>;
+}
+
 /// The drive service (`volumes`).
 pub trait VolumesPort {
     /// Ejects a drive: `Ok(true)` done, `Ok(false)` busy (files are open on it).
@@ -120,6 +126,8 @@ pub struct Fake {
     pub install_answer: ultar_bus::messages::foreign::InstallOutcome,
     /// Events still to deliver, oldest first (a test adds job steps here).
     pub foreign_events: VecDeque<ForeignEvent>,
+    /// The answers a picker gave.
+    pub picked: Vec<ultar_bus::messages::filepick::Picked>,
 }
 
 impl Default for Fake {
@@ -146,6 +154,7 @@ impl Default for Fake {
             inspect_answer: None,
             install_answer: ultar_bus::messages::foreign::InstallOutcome::Started(1),
             foreign_events: VecDeque::new(),
+            picked: Vec::new(),
         }
     }
 }
@@ -191,6 +200,13 @@ impl LauncherPort for Fake {
 
     fn start(&mut self, app: &str) -> Result<(), PortError> {
         self.open(app, "", None)
+    }
+}
+
+impl PickPort for Fake {
+    fn picked(&mut self, answer: ultar_bus::messages::filepick::Picked) -> Result<(), PortError> {
+        self.picked.push(answer);
+        Ok(())
     }
 }
 

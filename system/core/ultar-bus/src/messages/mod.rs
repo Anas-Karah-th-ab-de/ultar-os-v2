@@ -59,6 +59,7 @@
 //! | `bluetooth.set` / `devices` / `connect` / `disconnect` | calls | – | Bluetooth service |
 //! | `volumes.state` | topic | yes | removable-drive service (`ultar-volumed`) |
 //! | `volumes.eject` | call | – | removable-drive service |
+//! | `files.picked` | topic | no | Files as the picker of a file or folder (see [`filepick`]) |
 //! | `call.state` | topic | yes | call service (`ultar-call`, see [`call`]) |
 //! | `call.dial` / `answer` / `hangup` / … | calls | – | call service |
 //! | `modem.state` | topic | yes | modem service (`ultar-ril`, see [`modem`]) |
@@ -105,6 +106,7 @@ pub mod contacts;
 pub mod device_service;
 pub mod devices;
 pub mod display_service;
+pub mod filepick;
 pub mod foreign;
 pub mod foreign_android;
 pub mod init;
@@ -218,6 +220,7 @@ mod tests {
     #[test]
     fn device_service_contract_names_are_valid() {
         check_topic::<super::volumes::VolumesState>();
+        check_topic::<super::filepick::Picked>();
         check_call::<super::volumes::Eject>();
         check_topic::<super::bluetooth::BluetoothState>();
         check_call::<super::bluetooth::Set>();

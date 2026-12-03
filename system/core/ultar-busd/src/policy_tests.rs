@@ -132,8 +132,16 @@ fn each_app_gets_what_its_pages_need() {
     let files = id("app.files");
     assert!(policy.may_call(&files, "launcher", "start"));
     assert!(policy.may_subscribe(&files, &topic("volumes.state")));
+    // a place is chosen in Files, never typed: Settings starts the picker and hears the
+    // answer, which only Files may give (docs/integration/file-picker.md)
+    assert!(policy.may_call(&settings, "launcher", "start"));
+    assert!(policy.may_subscribe(&settings, &topic("files.picked")));
+    assert!(policy.may_publish(&files, "files.picked"));
+    assert!(!policy.may_publish(&settings, "files.picked"));
     let stranger = id("app.some-store-app");
     assert!(policy.may_call(&stranger, "notify", "post"));
+    assert!(!policy.may_publish(&stranger, "files.picked"));
+    assert!(!policy.may_subscribe(&stranger, &topic("files.picked")));
 }
 
 #[test]

@@ -174,9 +174,18 @@ pub struct State {
     pub notice: Option<Notice>,
     /// Clipboard and undo steps.
     pub edit: Edit,
+    /// What the window follows or answers outside itself.
+    pub outside: Outside,
+}
+
+/// What the window follows or answers outside itself.
+#[derive(Debug, Default)]
+pub struct Outside {
     /// An installation that goes on after its sheet was closed: the job and the file's name
     /// (its end is said in a notice).
     pub foreign_job: Option<(u64, String)>,
+    /// This window is a picker: the request it answers (`None`: an ordinary window).
+    pub pick: Option<crate::pick::Pick>,
 }
 
 /// The search in the folder: the text and what matches it.
@@ -227,7 +236,7 @@ impl State {
             job: None,
             notice: None,
             edit: Edit::default(),
-            foreign_job: None,
+            outside: Outside::default(),
         }
     }
 

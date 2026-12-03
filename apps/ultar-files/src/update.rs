@@ -96,6 +96,11 @@ pub fn action(s: &mut State, target: &Target, kind: &ActionKind, key_input: bool
         (Target::TrashPlace, ActionKind::Activated) if s.has_trash => {
             go(s, Loc::root(AreaId::Trash))
         }
+        (Target::PickOk, ActionKind::Activated) => match crate::pick::target(s) {
+            Some(loc) => vec![Effect::Picked(Some(loc))],
+            None => Vec::new(),
+        },
+        (Target::PickCancel, ActionKind::Activated) => vec![Effect::Picked(None)],
         (Target::NewFolder, ActionKind::Activated) => command(s, Command::NewFolder),
         (Target::EmptyTrash, ActionKind::Activated) => command(s, Command::EmptyTrash),
         (Target::ViewMode, ActionKind::Activated) => {
@@ -191,6 +196,8 @@ pub fn open_item(s: &mut State, name: &str) -> Vec<Effect> {
             s.dialog = Some(Dialog::Failed(FsError::Link, 1));
             Vec::new()
         }
+        // A picker never opens or installs a file (a file request takes it).
+        _ if s.outside.pick.is_some() => crate::pick::open(s, name),
         // A package of another system goes to the install sheet (the service reads it).
         _ if crate::foreign::is_installable_name(name) => install_sheet(s, name, &loc),
         // A file opens with its default app: the launcher resolves the URI through
@@ -227,7 +234,7 @@ fn foreign_action(s: &mut State, target: &Target, kind: &ActionKind) -> Option<V
             // closing a running installation hides the sheet; the job goes on and its end
             // is said in a notice
             if let Some(job) = sheet.job() {
-                s.foreign_job = Some((job, sheet.file.clone()));
+                s.outside.foreign_job = Some((job, sheet.file.clone()));
             }
             s.dialog = None;
         }
@@ -274,7 +281,7 @@ pub fn foreign_event(s: &mut State, event: crate::service::ForeignEvent) -> bool
 /// A step of an installation whose sheet was closed: its end is said in a notice.
 fn background_job(s: &mut State, p: &ultar_bus::messages::foreign::Progress) -> bool {
     use ultar_bus::messages::foreign::Step;
-    let Some((job, name)) = s.foreign_job.clone() else {
+    let Some((job, name)) = s.outside.foreign_job.clone() else {
         return false;
     };
     let key = match p.step {
@@ -284,7 +291,7 @@ fn background_job(s: &mut State, p: &ultar_bus::messages::foreign::Progress) -> 
         Step::Failed(_) => "files.notice.install_failed",
         _ => return false,
     };
-    s.foreign_job = None;
+    s.outside.foreign_job = None;
     s.notice = Some(notice_of(key, &name));
     true
 }
@@ -313,7 +320,7 @@ pub fn command(s: &mut State, cmd: Command) -> Vec<Effect> {
             .and_then(|l| l.name().map(str::to_owned))
             .map(|n| open_item(s, &n))
             .unwrap_or_default(),
-        Command::Install if !s.in_trash() => match sel.first() {
+        Command::Install if !s.in_trash() && s.outside.pick.is_none() => match sel.first() {
             Some(l) if l.name().is_some_and(crate::foreign::is_installable_name) => {
                 let name = l.name().unwrap_or_default().to_owned();
                 install_sheet(s, &name, l)

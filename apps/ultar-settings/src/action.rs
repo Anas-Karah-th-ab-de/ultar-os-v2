@@ -171,6 +171,8 @@ pub enum Act {
     ForeignUpdate,
     /// A row of a generic settingsd panel (index into the shown items).
     PanelItem(usize),
+    /// A place row of a generic panel: forget the chosen file or folder(s).
+    PanelItemClear(usize),
     /// Users: "Add user".
     UserAdd,
     /// Users: remove user `n`.

@@ -27,7 +27,8 @@ multi_window = true
 # launcher.start: open a file with its default app (v2, uri); launcher.list: is that app installed.
 # volumes.eject: the eject buttons; volumes.state: the drives in the sidebar.
 # notify.post: "the drive may be removed".
-bus         = ["launcher.start", "launcher.list", "volumes.eject", "volumes.state", "notify.post"]
+# files.picked: as a picker, the answer of what the person chose.
+bus         = ["launcher.start", "launcher.list", "volumes.eject", "volumes.state", "notify.post", "files.picked"]
 # The user's places; the cell binds each granted area at /areas/<name> (':' becomes '-').
 files       = ["home:rw", "documents:rw", "downloads:rw", "media:pictures:rw", "media:music:rw", "media:videos:rw", "desktop:rw", "trash:rw", "removable:rw"]
 network     = "none"

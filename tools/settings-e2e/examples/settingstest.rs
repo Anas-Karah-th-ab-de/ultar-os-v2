@@ -90,6 +90,7 @@ fn ports(bus: &Client, run: &Run) -> Ports {
         files: Box::new(DocumentsFiles {
             dir: run.at("documents"),
         }),
+        picker: Box::new(ultar_settings::service::picker::BusPicker::new(bus)),
         clipboard: Box::new(ClipboardQueue::default()),
     }
 }

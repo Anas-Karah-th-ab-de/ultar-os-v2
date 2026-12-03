@@ -55,6 +55,8 @@ pub struct Built {
     /// The scrolling list of the install sheet (its offset is kept across rebuilds, so a
     /// choice far down stays in view after it is clicked).
     pub sheet: Option<NodeId>,
+    /// A picker's "Choose" button.
+    pub pick_ok: Option<NodeId>,
 }
 
 impl Built {

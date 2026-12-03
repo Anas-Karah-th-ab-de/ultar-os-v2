@@ -45,6 +45,10 @@ pub enum Target {
     Sort,
     /// Compact layout: the button that opens the places menu.
     PlacesMenu,
+    /// Picker: hand over what is chosen.
+    PickOk,
+    /// Picker: cancel.
+    PickCancel,
     /// Install sheet: the internet switch.
     ForeignInternet,
     /// Install sheet: the local network.
@@ -179,4 +183,6 @@ pub enum Effect {
     ForeignInstall,
     /// Start an app (just installed).
     StartApp(String),
+    /// Picker: answer the request with this place (`None`: cancelled) and close.
+    Picked(Option<Loc>),
 }

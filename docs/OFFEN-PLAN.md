@@ -1,6 +1,6 @@
 # Ultar OS v2 – was abzuarbeiten ist, nach Wichtigkeit
 
-Stand 02.12.2026 · `main` 43c1864 · KM Code Craft
+Stand 03.12.2026 · `main` 43c1864 (Abschnitt 9: 03.12.) · KM Code Craft
 
 Die **einzige** Arbeitsliste. Geordnet nach Wichtigkeit; Schwerpunkte laut Inhaber: Kern, Treiber, Store mit den
 Startpaketen, Helfer, Verbund. Was gerade unwichtig ist, steht nur noch als Stichwort ganz unten.
@@ -84,6 +84,19 @@ Genauer Stand je Treiber und die Liste für die **Freigabe des Beelink** (B1–B
 |---|---|---|---|
 | 8.1 | Hotspot (NAT, DHCP-Server; braucht 4.3 AP-Modus) | Cloud · Gerät | D `integration/netz-ton-mehrfach.md` |
 | 8.2 | Netz N3-Rest/N4–N6 (getaktet, Limit, Roaming) · Ton T2–T6 | Cloud | D ebd. |
+
+### 9. Dateien (Explorer, Systemauswahl, Teilen zwischen Bereichen)
+Plan: `docs/DATEIEN-EXPLORER-PLAN.md`. Auf `main` seit 03.12.2026: D1 – Dateien als Auswahlfenster, Ort-Zeilen in den
+Einstellungen statt Pfad-Textfeld (`docs/integration/file-picker.md`).
+
+| # | Was | Wo | Quelle |
+|---|---|---|---|
+| 9.1 | **D1 am Gerät/in QEMU belegen**: Einstellungen startet Dateien als Auswahl, Antwort über den echten Vermittler | QEMU auf .8 · Gerät | C |
+| 9.2 | D1b: Deskriptor-Übergabe am Bus (auch 6.1), Auswahl im vertrauenswürdigen Rahmen, „Speichern unter“, Büro-Apps | Cloud + QEMU | C |
+| 9.3 | D0: Tafeln für D2–D4 → Freigabe | Cloud · Inhaber | D |
+| 9.4 | D2 Explorer-Oberfläche (Dieses Gerät, Bereiche, Reiter, Krümel, Vorschau) | Cloud | D |
+| 9.5 | D3/D4 `ultar-filesd`, Bereiche der Zellen, Teilen und Freigeben | Cloud + QEMU | D |
+| 9.6 | D5/D6 interne Partitionen, Netzlaufwerke, Verbund-Orte; Auswahl aus fremden Apps | Cloud · Gerät | D |
 
 ## B. Braucht den Inhaber oder Hardware
 

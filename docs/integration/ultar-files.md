@@ -15,6 +15,11 @@ Base: `main` 7744e78. Crate `apps/ultar-files` (lib `ultar_files` + bin `ultar-f
   (+ Eject on a drive).
 - **Compact** (logical width ≤ `layout.compact_max`): no sidebar; a places button opens a menu.
 
+## Files as the picker
+Started with a request in its URI (`files://…?pick=file|folder&ticket=…`) the window is the
+system's picker of a file or folder: bar with Cancel and Choose, no trash, nothing is opened or
+installed, one answer on `files.picked`. See `docs/integration/file-picker.md`.
+
 ## Security (cell)
 - The app sees only `/areas/<name>` (`ULTAR_AREAS`): `home`, `documents`, `downloads`,
   `media-pictures`, `media-music`, `media-videos`, `desktop`, `trash`, `removable/<drive>`.

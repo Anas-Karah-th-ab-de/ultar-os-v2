@@ -16,7 +16,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_files::fs::Fs;
-use ultar_files::service::bus::{BusForeign, BusLauncher, BusVolumes};
+use ultar_files::service::bus::{BusForeign, BusLauncher, BusPick, BusVolumes};
 use ultar_files::{App, Mode, Ports};
 use ultar_i18n::Lang;
 use ultar_surface::client::{Client, WindowConfig};
@@ -117,11 +117,23 @@ fn report_folder(bus: &Bus, app: &App, title: &str, reported: &mut Option<String
     *reported = Some(uri);
 }
 
+/// The window's title: the app's name, or what a picker asks for (a request in `uri`).
+fn window_title(tr: &ultar_i18n::Translator, uri: Option<&str>) -> String {
+    use ultar_bus::messages::filepick::{split_request, Purpose};
+    let key = match uri.and_then(|u| split_request(u).1) {
+        Some((Purpose::File, _)) => "files.pick.title.file",
+        Some((Purpose::Folder, _)) => "files.pick.title.folder",
+        None => "app.files.name",
+    };
+    tr.t(key).into_owned()
+}
+
 /// The app's services on the bus.
 fn bus_ports(bus: Bus) -> Ports {
     Ports {
         launcher: Box::new(BusLauncher(bus.clone())),
         foreign: Box::new(BusForeign::new(bus.clone())),
+        pick: Box::new(BusPick(bus.clone())),
         volumes: Box::new(BusVolumes::new(bus)),
     }
 }
@@ -138,7 +150,7 @@ fn run(o: Options) -> Result<(), String> {
     // the person's theme, accent and text size, handed over by the app launcher
     let env = PaintEnv::new(o.lang, theme).with_session(o.light);
     let tr = ultar_files::i18n::translator(o.lang);
-    let title = tr.t("app.files.name").into_owned();
+    let title = window_title(&tr, o.uri.as_deref().filter(|_| !o.desktop));
     let ui =
         Ui::new(env, InputMode::Pointer, Size::new(1.0, 1.0), tr).map_err(|e| e.to_string())?;
     let mut window = open_window(&socket, o.desktop, &title, ui)?;
@@ -164,7 +176,9 @@ fn run(o: Options) -> Result<(), String> {
         }
         let size = window.ui_mut().size();
         let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
-        if window.window().close_requested() {
+        if window.window().close_requested() || app.is_done() {
+            // a picker closed without a choice answers "cancelled"; one that answered is done
+            app.closed();
             return Ok(());
         }
         let keys = window.take_unhandled_keys();

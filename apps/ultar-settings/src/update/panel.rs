@@ -3,14 +3,38 @@
 
 use super::{load_panels, set, Ctl, Outcome};
 use crate::areas::PageKind;
-use crate::view::panel::LIST_SEPARATOR;
+use crate::service::Ports;
+use crate::state::{PendingPick, State};
+use crate::view::panel::{is_place_format, LIST_SEPARATOR};
+use ultar_bus::messages::filepick::Purpose;
 use ultar_bus::messages::settings::{ItemKind, SettingValue};
 use ultar_ui::event::ActionKind;
 use ultar_ui::ui::NodeId;
 use ultar_ui::widgets::Tone;
 
-/// Row `index` of the open panel reported `kind`.
-pub(super) fn item(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind) -> Outcome {
+/// Row `index` of the open panel reported `kind`. A place is chosen in Files, never typed:
+/// its button opens the picker and the answer is stored when it arrives ([`picked`]); every
+/// other row stores its value ([`item`]).
+pub(super) fn row(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind) -> Outcome {
+    let PageKind::Panel(id) = c.state.page() else {
+        return Outcome::default();
+    };
+    let place = c
+        .state
+        .panel(id)
+        .and_then(|p| p.items.get(index))
+        .and_then(|i| Some((i.key.clone(), place_request(&i.kind)?)));
+    match place {
+        Some((key, (purpose, list))) if kind == ActionKind::Activated => {
+            start_pick(c, &key, purpose, list)
+        }
+        Some(_) => Outcome::default(),
+        None => item(c, index, node, kind),
+    }
+}
+
+/// Row `index` of the open panel reported `kind`: its value is stored.
+fn item(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind) -> Outcome {
     let PageKind::Panel(id) = c.state.page() else {
         return Outcome::default();
     };
@@ -67,6 +91,106 @@ pub(super) fn item(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind
     if out.toast.is_none() {
         load_panels(c.state, c.ports);
     }
+    out
+}
+
+/// What a place row asks of the picker: a file or a folder, and whether the setting is a
+/// list that gets the folder added. `None`: not a place.
+fn place_request(kind: &ItemKind) -> Option<(Purpose, bool)> {
+    match kind {
+        ItemKind::Text { format } if format == "file" => Some((Purpose::File, false)),
+        ItemKind::Text { format } if is_place_format(format) => Some((Purpose::Folder, false)),
+        ItemKind::List { format, .. } if is_place_format(format) => Some((Purpose::Folder, true)),
+        _ => None,
+    }
+}
+
+/// Opens Files as the picker for the setting `key`.
+fn start_pick(c: &mut Ctl<'_>, key: &str, purpose: Purpose, list: bool) -> Outcome {
+    let ticket = new_ticket();
+    match c.ports.picker.open(purpose, &ticket) {
+        Ok(()) => {
+            c.state.pick = Some(PendingPick {
+                ticket,
+                key: key.to_owned(),
+                list,
+            });
+            Outcome::default()
+        }
+        Err(_) => Outcome::toast(Tone::Danger, "app.settings.place.unavailable"),
+    }
+}
+
+/// A ticket nobody else uses: 32 hex digits from the process's random hash keys.
+fn new_ticket() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let part = || {
+        let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+        hasher.write_u32(std::process::id());
+        hasher.finish()
+    };
+    format!("{:016x}{:016x}", part(), part())
+}
+
+/// Takes the picker's answers: the one with the waiting ticket is stored in its setting
+/// (a list gets the folder added once); every other answer is not ours. "Cancelled" changes
+/// nothing.
+pub(super) fn picked(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
+    let mut out = None;
+    for answer in ports.picker.picked() {
+        if state.pick.as_ref().map(|p| p.ticket.as_str()) != Some(answer.ticket.as_str()) {
+            continue;
+        }
+        let Some(pending) = state.pick.take() else {
+            continue;
+        };
+        let Some(choice) = answer.choice else {
+            continue;
+        };
+        let value = if pending.list {
+            let mut list = match state
+                .panels
+                .iter()
+                .flat_map(|p| &p.items)
+                .find(|i| i.key == pending.key)
+                .map(|i| &i.value)
+            {
+                Some(SettingValue::List(l)) => l.clone(),
+                _ => Vec::new(),
+            };
+            if !list.contains(&choice.path) {
+                list.push(choice.path);
+            }
+            SettingValue::List(list)
+        } else {
+            SettingValue::Text(choice.path)
+        };
+        let mut done = Outcome::rebuild();
+        if let Err(e) = ports.settings.set(&pending.key, value) {
+            done.toast = Some((Tone::Danger, e.text()));
+        }
+        load_panels(state, ports);
+        out = Some(done);
+    }
+    out
+}
+
+/// "Remove" of a place row: the setting names no place any more.
+pub(super) fn clear(c: &mut Ctl<'_>, index: usize) -> Outcome {
+    let PageKind::Panel(id) = c.state.page() else {
+        return Outcome::default();
+    };
+    let Some(item) = c.state.panel(id).and_then(|p| p.items.get(index)).cloned() else {
+        return Outcome::default();
+    };
+    let value = match &item.kind {
+        ItemKind::Text { format } if is_place_format(format) => SettingValue::Text(String::new()),
+        ItemKind::List { format, .. } if is_place_format(format) => SettingValue::List(Vec::new()),
+        _ => return Outcome::default(),
+    };
+    let mut out = set(c, &item.key, value);
+    load_panels(c.state, c.ports);
+    out.rebuild = true;
     out
 }
 

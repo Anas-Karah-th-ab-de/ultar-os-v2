@@ -315,6 +315,8 @@ pub struct SystemWorld {
     pub activity: Option<ultar_bus::messages::agent::Activity>,
     /// Voice control (`None`: no such service).
     pub voice: Option<ultar_bus::messages::voice::VoiceState>,
+    /// The picker of files and folders (Files started for a setting).
+    pub picker: super::picker::PickerWorld,
 }
 
 fn local_user(name: &str, uid: u32) -> LocalUser {
@@ -416,6 +418,7 @@ pub fn ports(world: &Shared) -> Ports {
         voice: Box::new(super::voice::FakeVoice(world.clone())),
         system: f(),
         files: f(),
+        picker: Box::new(super::picker::FakePicker(world.clone())),
         clipboard: f(),
     }
 }

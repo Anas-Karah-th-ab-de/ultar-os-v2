@@ -11,8 +11,8 @@ use ultar_ui::layout::{Flex, Sizing};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Card, EmptyState, IconButton, InfoBar, Label, Row, Select, Slider, Switch, Text, TextDirection,
-    TextField, Tone,
+    Button, ButtonVariant, Card, EmptyState, IconButton, InfoBar, Label, Row, Select, Slider,
+    Switch, Text, TextDirection, TextField, Tone,
 };
 
 /// Most steps a whole-number setting may have to be shown as a slider.
@@ -32,6 +32,51 @@ pub enum Control {
     Edit(String),
     /// Shown, not editable here (fractional numbers).
     Value(String),
+    /// A file or folder, chosen in Files – never typed (formats `path` and `file`).
+    Place(String),
+    /// Folders, each chosen in Files (a list of format `path`).
+    Places(Vec<String>),
+}
+
+/// Whether a text format names a place: the person chooses it in Files instead of typing
+/// a path (`docs/integration/file-picker.md`).
+pub fn is_place_format(format: &str) -> bool {
+    matches!(format, "path" | "file")
+}
+
+/// Where the person's areas and the mounted drives are on the device.
+const AREAS_ROOT: &str = "/data/ultar/areas/";
+const DRIVES_ROOT: &str = "/run/ultar/media/";
+
+/// A stored place as the person reads it: the name of the area or drive and the folders
+/// below it ("Documents › Contracts"), not a path. A value from elsewhere is shown as it is.
+pub fn place_text(path: &str, tr: &ultar_i18n::Translator) -> String {
+    let parts = |rest: &str| -> Vec<String> {
+        rest.split('/')
+            .filter(|p| !p.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let named = if let Some(rest) = path.strip_prefix(AREAS_ROOT) {
+        let mut names = parts(rest);
+        if let Some(area) = names.first_mut() {
+            let key = format!("app.settings.place.{area}");
+            if tr.has(&key) {
+                *area = tr.t(&key).into_owned();
+            }
+        }
+        names
+    } else if let Some(rest) = path.strip_prefix(DRIVES_ROOT) {
+        // below the drives' root comes the person, then the drive
+        parts(rest).into_iter().skip(1).collect()
+    } else {
+        Vec::new()
+    };
+    if named.is_empty() {
+        path.to_owned()
+    } else {
+        named.join(" › ")
+    }
 }
 
 /// Longest text typed into a generic row (bytes; settingsd checks the real limits).
@@ -55,6 +100,12 @@ pub fn control_of(item: &ItemInfo) -> Control {
             Control::Slider(*min as f32, *max as f32, *step as f32, *v as f32)
         }
         (ItemKind::Integer { .. }, SettingValue::Integer(v)) => Control::Edit(v.to_string()),
+        (ItemKind::Text { format }, SettingValue::Text(v)) if is_place_format(format) => {
+            Control::Place(v.clone())
+        }
+        (ItemKind::List { format, .. }, SettingValue::List(l)) if is_place_format(format) => {
+            Control::Places(l.clone())
+        }
         (ItemKind::Text { .. }, SettingValue::Text(v)) => Control::Edit(v.clone()),
         (ItemKind::List { .. }, SettingValue::List(l)) => Control::Edit(l.join(", ")),
         (_, v) => Control::Value(value_text(v)),
@@ -110,7 +161,7 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
             row = row.last();
         }
         let row = cx.ui.add(card, row)?;
-        let shown_control = control(cx, row, index, item)?;
+        let shown_control = control(cx, row, index, item, wired && item.writable)?;
         let note = match (wired, item.writable) {
             (false, _) => "app.settings.panel.not_yet",
             (true, false) => "app.settings.panel.read_only",
@@ -197,28 +248,38 @@ fn pack_select(
     cx.act(row, select, Act::PanelItem(index))
 }
 
+/// A default app is chosen from the installed apps that declare the kind (the launcher's
+/// candidates), not typed as free text.
+fn default_app_select(
+    cx: &mut Cx<'_>,
+    row: NodeId,
+    index: usize,
+    item: &ItemInfo,
+) -> Result<NodeId, UiError> {
+    let current = match &item.value {
+        SettingValue::Text(t) => t.as_str(),
+        _ => "",
+    };
+    let options = default_options(&cx.state.more, &item.key, current);
+    let selected = options.iter().position(|o| o == current).unwrap_or(0);
+    let labels = options.iter().map(|o| Label::data(o)).collect();
+    let select = Select::new(label(&item.label, cx.tr), labels).selected(selected);
+    cx.act(row, select, Act::PanelItem(index))
+}
+
 /// The control at the end of a generic row (`None`: a value shown as text).
 fn control(
     cx: &mut Cx<'_>,
     row: NodeId,
     index: usize,
     item: &ItemInfo,
+    usable: bool,
 ) -> Result<Option<NodeId>, UiError> {
     let name = label(&item.label, cx.tr);
     let act = Act::PanelItem(index);
     let wide = Sizing::width(super::metrics::brightness_width());
-    // A default app is chosen from the installed apps that declare the kind (the launcher's
-    // candidates), not typed as free text.
     if item.key.starts_with("apps.default.") {
-        let current = match &item.value {
-            SettingValue::Text(t) => t.as_str(),
-            _ => "",
-        };
-        let options = default_options(&cx.state.more, &item.key, current);
-        let selected = options.iter().position(|o| o == current).unwrap_or(0);
-        let labels = options.iter().map(|o| Label::data(o)).collect();
-        let select = Select::new(name, labels).selected(selected);
-        return Ok(Some(cx.act(row, select, act)?));
+        return Ok(Some(default_app_select(cx, row, index, item)?));
     }
     if item.key == THEME_PACK {
         return Ok(Some(pack_select(cx, row, index, item)?));
@@ -255,8 +316,48 @@ fn control(
             cx.ui.add(row, Text::new(Label::data(&text)))?;
             return Ok(None);
         }
+        Control::Place(path) => place(cx, row, index, &[path], usable, "choose")?,
+        Control::Places(paths) => place(cx, row, index, &paths, usable, "add")?,
     };
     Ok(Some(id))
+}
+
+/// The end of a place row: what is chosen, "Remove" (only with something chosen) and the
+/// button that opens Files as the picker – its node is the row's control.
+fn place(
+    cx: &mut Cx<'_>,
+    row: NodeId,
+    index: usize,
+    paths: &[String],
+    usable: bool,
+    verb: &str,
+) -> Result<NodeId, UiError> {
+    let names: Vec<String> = paths
+        .iter()
+        .filter(|p| !p.is_empty())
+        .map(|p| place_text(p, cx.tr))
+        .collect();
+    let chosen = !names.is_empty();
+    let shown = match chosen {
+        true => Label::data(&names.join(" · ")),
+        false => k("app.settings.place.none"),
+    };
+    // a row holds one control: the three parts share a line
+    let line = Flex::row()
+        .gap(Space::S8)
+        .cross(ultar_ui::layout::CrossAlign::Center);
+    let row = cx.ui.add(row, line)?;
+    cx.ui.add(
+        row,
+        Text::new(shown).color(ultar_ui::tokens::ColorRole::TextMuted),
+    )?;
+    if chosen {
+        let clear = Button::new(k("app.settings.place.clear")).variant(ButtonVariant::Quiet);
+        let clear = cx.act(row, clear, Act::PanelItemClear(index))?;
+        cx.ui.set_disabled(clear, !usable)?;
+    }
+    let pick = Button::new(k(&format!("app.settings.place.{verb}")));
+    cx.act(row, pick, Act::PanelItem(index))
 }
 
 /// An area no service offers settings for in this version.

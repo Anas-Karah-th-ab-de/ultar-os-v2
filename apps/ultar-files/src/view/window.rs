@@ -37,6 +37,9 @@ pub fn build(ui: &mut Ui, s: &State, compact: bool, fs: &crate::fs::Fs) -> Resul
     if let Some(job) = &s.job {
         job_bar(ui, &mut b, main, job.progress.fraction())?;
     }
+    if let Some(pick) = &s.outside.pick {
+        pick_bar(ui, &mut b, main, s, pick.purpose)?;
+    }
     dialogs::build(ui, &mut b, s, fs)?;
     Ok(b)
 }
@@ -198,6 +201,35 @@ fn tools(
 
 fn title_key(s: &State) -> &'static str {
     s.folder.area.label_key()
+}
+
+/// The picker's bar: what is asked for and where the person is, Cancel, Choose.
+fn pick_bar(
+    ui: &mut Ui,
+    b: &mut Built,
+    main: NodeId,
+    s: &State,
+    purpose: ultar_bus::messages::filepick::Purpose,
+) -> Result<(), UiError> {
+    let flex = Flex::row()
+        .padding(Padding::all(Space::S12))
+        .gap(Space::S12)
+        .cross(CrossAlign::Center);
+    let row = ui.add_sized(main, Card::bar(BarEdge::Top).flex(flex), Sizing::AUTO)?;
+    let place = match (&s.folder.area, s.folder.name()) {
+        (_, Some(name)) => name.to_owned(),
+        (AreaId::Drive(d), None) => d.clone(),
+        (area, None) => ui.translator().t(area.label_key()).into_owned(),
+    };
+    let ask = Label::key_with(crate::pick::title_key(purpose), &[("place", &place)]);
+    ui.add_sized(row, Text::new(ask), Sizing::grow(1))?;
+    let cancel = ui.add(row, Button::new(Label::key("files.pick.cancel")))?;
+    b.mark(cancel, Target::PickCancel);
+    let choose = Button::new(Label::key("files.pick.choose")).variant(ButtonVariant::Primary);
+    let ok = ui.add(row, choose)?;
+    ui.set_disabled(ok, crate::pick::target(s).is_none())?;
+    b.pick_ok = Some(b.mark(ok, Target::PickOk));
+    Ok(())
 }
 
 fn job_bar(ui: &mut Ui, b: &mut Built, main: NodeId, fraction: f32) -> Result<(), UiError> {

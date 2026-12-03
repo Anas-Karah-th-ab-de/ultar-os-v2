@@ -190,6 +190,19 @@ pub struct State {
     pub compact_list: bool,
     /// A rebuild of the content pane is needed.
     pub dirty: bool,
+    /// A file or folder is being chosen in Files for this setting.
+    pub pick: Option<PendingPick>,
+}
+
+/// A place the person is choosing in Files right now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingPick {
+    /// The ticket of the request (the answer carries it).
+    pub ticket: String,
+    /// The setting it is for.
+    pub key: String,
+    /// The setting is a list: the place is added to it.
+    pub list: bool,
 }
 
 impl State {
