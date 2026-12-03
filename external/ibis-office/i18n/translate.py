@@ -29,7 +29,22 @@ def rows(path):
     return out
 
 
+PROTECTED = [
+    re.compile(r"[\d.,]+ ?(pt|cm|mm|px|s|ppi|%)|N pt"),   # a measure
+    re.compile(r"[A-Z0-9_.{}]+"),                         # a formula name, an abbreviation, a code
+    re.compile(r"\S*_"),                                  # the beginning of a generated name
+    re.compile(r"\S*\{\S*\.(png|jpg|pdf|docx|xlsx|pptx)"),  # a file name made from placeholders
+]
+
+
+def protected(en):
+    """A text that is data rather than words (a measure, a formula's name, a name's pattern): it stays as it is."""
+    return any(p.fullmatch(en.strip()) for p in PROTECTED)
+
+
 def refusal(en, ar):
+    if protected(en):
+        return None if ar == en else "protected"
     if "\t" in ar or not ar.strip():
         return "empty or tab"
     if sorted(PLACE.findall(en)) != sorted(PLACE.findall(ar)):
