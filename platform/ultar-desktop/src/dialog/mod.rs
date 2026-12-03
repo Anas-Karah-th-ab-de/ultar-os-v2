@@ -1,6 +1,7 @@
 //! The system dialogs (DESKTOP-SPEC §5.3 "Systemdialoge"): the UI-free state lives in
 //! `ultar-dialog-core` (shared with the phone), the desktop views here.
 
+pub mod call;
 pub mod handoff;
 pub mod view;
 

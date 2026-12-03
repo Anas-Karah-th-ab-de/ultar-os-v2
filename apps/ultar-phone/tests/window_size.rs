@@ -144,7 +144,7 @@ fn the_window_opens_with_the_whole_dial_pad() {
 }
 
 #[test]
-fn a_call_screen_has_no_opening_size() {
+fn a_call_has_no_opening_size() {
     let state = with_calls(vec![call(
         7,
         ultar_bus::messages::call::Phase::Active,

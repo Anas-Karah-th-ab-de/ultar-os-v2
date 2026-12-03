@@ -1,8 +1,9 @@
 //! The phone in a compositor window (`ultar-surface`): a toplevel whose header the app draws
-//! itself (`ClientHeader`, right `ui.client-header`), the incoming-call screen above the lock
-//! screen while a call rings (`Role::CallScreen`, right `ui.call-screen`), input translated
-//! for the toolkit, painting with damage, and the platform requests of [`Host`]
-//! (clipboard, window operations) carried out on the connection.
+//! itself (`ClientHeader`, right `ui.client-header`), input translated for the toolkit,
+//! painting with damage, and the platform requests of [`Host`] (clipboard, window
+//! operations) carried out on the connection. The incoming-call screen above the lock
+//! screen (`Role::CallScreen`) is not the app's: the system dialog service shows it
+//! (security rule S-7), the app shows the call in its own window only.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 use crate::app::PhoneApp;
@@ -12,7 +13,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_surface::client::{Client, ClientError, Window, WindowConfig};
-use ultar_surface::proto::{Configure, Event, Request, Role, WindowState};
+use ultar_surface::proto::{Configure, Event, Request, WindowState};
 use ultar_surface::ui::{device_size, translate};
 use ultar_ui::canvas::{Canvas, PixelFormat};
 use ultar_ui::Point;
@@ -89,7 +90,6 @@ pub enum Step {
 pub struct PhoneWindow<P: CallPort> {
     client: Client,
     window: Window,
-    call_screen: Option<Window>,
     canvas: Option<Canvas>,
     app: PhoneApp<P, QueuedHost>,
     host: QueuedHost,
@@ -156,7 +156,6 @@ impl<P: CallPort> PhoneWindow<P> {
         Ok(PhoneWindow {
             client,
             window,
-            call_screen: None,
             canvas: None,
             app,
             host,
@@ -212,7 +211,6 @@ impl<P: CallPort> PhoneWindow<P> {
         let _ = self.app.tick(now, wall_s);
         let closed = self.carry_out()?;
         self.launch_answer();
-        self.sync_call_screen()?;
         self.draw()?;
         Ok(closed.unwrap_or(Step::Running))
     }
@@ -239,8 +237,7 @@ impl<P: CallPort> PhoneWindow<P> {
             })?;
             return Ok(None);
         }
-        let screen = self.call_screen.as_mut().is_some_and(|w| w.handle(event));
-        if !screen && self.window.handle(event) {
+        if self.window.handle(event) {
             if self.window.close_requested() {
                 return Ok(Some(Step::Closed));
             }
@@ -351,26 +348,7 @@ impl<P: CallPort> PhoneWindow<P> {
         }
     }
 
-    /// While a call rings the app is shown on a call-screen surface too (above the lock
-    /// screen); it goes when the call stops ringing. Without the right the compositor
-    /// refuses the role and the ordinary window stays the only one.
-    fn sync_call_screen(&mut self) -> Result<(), ClientError> {
-        let wanted = self.app.wants_call_screen();
-        match (wanted, self.call_screen.take()) {
-            (true, None) => {
-                let config = WindowConfig {
-                    role: Role::CallScreen,
-                    ..WindowConfig::toplevel("")
-                };
-                self.call_screen = Window::create(&mut self.client, &config).ok();
-            }
-            (false, Some(w)) => w.destroy(&mut self.client)?,
-            (_, keep) => self.call_screen = keep,
-        }
-        Ok(())
-    }
-
-    /// Paints and presents when needed. Nothing is painted while every surface still waits
+    /// Paints and presents when needed. Nothing is painted while the window still waits
     /// for its last frame (`FrameDone`): a paint then would clear `needs_paint` without
     /// reaching the screen, and the window would keep showing an old picture (it looked
     /// frozen) until the next change.
@@ -378,28 +356,21 @@ impl<P: CallPort> PhoneWindow<P> {
         let Some(canvas) = self.canvas.as_mut() else {
             return Ok(());
         };
-        let main = self.window.can_draw();
-        let screen = self.call_screen.as_ref().is_some_and(|w| w.can_draw());
         let ui = self.app.ui();
-        if !ui.needs_paint() || !(main || screen) {
+        if !ui.needs_paint() || !self.window.can_draw() {
             return Ok(());
         }
         ui.paint_all(canvas);
         let size = (canvas.width(), canvas.height());
-        if main {
-            self.window
-                .present(&mut self.client, canvas.data(), size, &[])?;
-            if std::mem::take(&mut self.opening) {
-                // Shown at its opening size; from now on it may be made as small as MIN_SIZE.
-                self.client.send(&Request::SetSizeLimits {
-                    surface: self.window.surface(),
-                    min: MIN_SIZE,
-                    max: (0, 0),
-                })?;
-            }
-        }
-        if let Some(screen) = self.call_screen.as_mut().filter(|w| w.can_draw()) {
-            screen.present(&mut self.client, canvas.data(), size, &[])?;
+        self.window
+            .present(&mut self.client, canvas.data(), size, &[])?;
+        if std::mem::take(&mut self.opening) {
+            // Shown at its opening size; from now on it may be made as small as MIN_SIZE.
+            self.client.send(&Request::SetSizeLimits {
+                surface: self.window.surface(),
+                min: MIN_SIZE,
+                max: (0, 0),
+            })?;
         }
         Ok(())
     }

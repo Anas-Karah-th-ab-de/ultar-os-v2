@@ -142,12 +142,6 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
         &self.model
     }
 
-    /// True while a call rings: the platform then shows the app as the incoming-call screen
-    /// (compositor role `CallScreen`, right `ui.call-screen`), above the lock screen.
-    pub fn wants_call_screen(&self) -> bool {
-        matches!(self.model.screen(), crate::model::Screen::Incoming(_))
-    }
-
     /// The clickable nodes of the current tree.
     pub fn clicks(&self) -> &[(NodeId, Click)] {
         &self.built.clicks

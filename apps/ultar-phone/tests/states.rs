@@ -187,12 +187,21 @@ fn incoming_cellular_call_is_not_called_encrypted() {
     assert!(!shown(&mut a, "مشفّرة من طرف إلى طرف"));
 }
 
+/// The incoming-call screen above the lock screen is the system dialog service's
+/// (`Role::CallScreen`, security rule S-7): the app shows a ringing call in its own window
+/// only and has no surface role but its window.
 #[test]
-fn ringing_asks_for_the_call_screen() {
+fn a_ringing_call_is_shown_in_the_window_only() {
     let a = app(with_calls(vec![call(1, Phase::Ringing, false)]));
-    assert!(a.wants_call_screen());
+    assert_eq!(a.model().screen(), Screen::Incoming(1));
     let a = app(with_calls(vec![call(1, Phase::Active, false)]));
-    assert!(!a.wants_call_screen());
+    assert_eq!(a.model().screen(), Screen::InCall(1));
+    let window = include_str!("../src/window.rs");
+    let code = window.split("#[cfg(test)]").next().unwrap_or_default();
+    assert!(
+        !code.contains("Role::CallScreen,") && !code.contains("Role::CallScreen)"),
+        "the app asks for no call screen"
+    );
 }
 
 /// Regression (real-input gate, "phone: no answer to Tab 1 … window frozen"): a rebuild of the

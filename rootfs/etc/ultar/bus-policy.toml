@@ -101,12 +101,14 @@ subscribe = ["settings.changed", "devices.capabilities"]
 # System dialogs (815): offers `sysdialog` (permission and administrator
 # prompts) and asks to keep new display settings. Reads the language and the look
 # of the settings (settings.get, settings.changed) so every dialog speaks the
-# person's language.
+# person's language. It also shows the incoming-call screen: it follows the calls
+# (call.state) and may answer or decline a ringing call - nothing else of the call
+# service (no dialling, no hanging up of a running call).
 [[rule]]
 identity  = "system.sysdialog"
 register  = ["sysdialog"]
-call      = ["auth.users", "auth.verify", "settings.confirm", "settings.revert", "settings.get"]
-subscribe = ["settings.pending", "settings.pending_resolved", "bluetooth.state", "settings.changed"]
+call      = ["auth.users", "auth.verify", "settings.confirm", "settings.revert", "settings.get", "call.answer", "call.decline"]
+subscribe = ["settings.pending", "settings.pending_resolved", "bluetooth.state", "settings.changed", "call.state"]
 
 
 # Network service: reports whether the connection is metered (nothing else of

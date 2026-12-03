@@ -1,6 +1,7 @@
 //! The phone in a real compositor (headless, in a thread): the app draws its own header
-//! (`ClientHeader`, no compositor title bar), and a ringing call adds the call screen above
-//! the windows (`Role::CallScreen`), which goes when the call is answered.
+//! (`ClientHeader`, no compositor title bar), and a ringing call adds no call screen
+//! (`Role::CallScreen`) even where the app's user holds the right: the incoming-call screen
+//! is the system dialog service's (security rule S-7).
 
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc;
@@ -126,7 +127,7 @@ fn run(
 }
 
 #[test]
-fn client_header_and_call_screen() {
+fn client_header_and_no_call_screen() {
     let (a, b) = UnixStream::pair().unwrap();
     let (probe, probes) = mpsc::channel();
     let worker = compositor(a, probes);
@@ -149,10 +150,14 @@ fn client_header_and_call_screen() {
         (false, 0),
         "own header, no compositor title bar, no call screen"
     );
-    win.app().set_state(ringing(Phase::Ringing), 0).unwrap();
-    run(&mut win, &probe, |(_, screens)| screens == 1);
-    win.app().set_state(ringing(Phase::Active), 0).unwrap();
-    run(&mut win, &probe, |(_, screens)| screens == 0);
+    // The app draws the ringing call in its window; the compositor never sees a call screen.
+    for phase in [Phase::Ringing, Phase::Active] {
+        win.app().set_state(ringing(phase), 0).unwrap();
+        for _ in 0..40 {
+            let p = run(&mut win, &probe, |_| true);
+            assert_eq!(p, (false, 0), "{phase:?}: no call screen of the app");
+        }
+    }
     drop(probe);
     worker.join().unwrap();
 }

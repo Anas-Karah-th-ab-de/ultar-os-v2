@@ -37,9 +37,13 @@ Base f675fcc · 2026-11-24 · role "Bau Oberfläche". Boards PhoneDial, PhoneInc
    `app.set_utc_offset(s)`; paint `app.ui()`. `Host` = clipboard (`account.copy`), window
    operations (`win.*` – the app draws its own header like the board; the compositor must not
    decorate this window, see §6), open the phone settings, create a contact.
-4. **Call screen:** while `PhoneApp::wants_call_screen()` the glue shows the app on a
-   `Role::CallScreen` surface (right `ui.call-screen`; the installer writes the phone's uid line
-   `<uid> = "ui.call-screen"` into the compositor rights file).
+4. **Call screen:** not the app's (since 2026-12-04, OFFEN-PLAN 7.4, security rule S-7). The
+   system dialog service `ultar-sysdialog` (user 815, `ui.call-screen` in the fixed compositor
+   rights file) follows `call.state` and shows the band on a `Role::CallScreen` surface while a
+   call rings or waits: name or number, "Answer" (`call.answer`), "Decline" (`call.decline`);
+   it goes as soon as the call no longer rings. The app shows a ringing call in its own window
+   only and asks for no call screen. Code: `platform/ultar-desktop/src/dialog/call.rs`,
+   `src/app/sysdialog_call.rs`; tests `platform/ultar-desktop/tests/call_band.rs`.
 
 ## 3. Behaviour (CLICKS.md → implementation)
 

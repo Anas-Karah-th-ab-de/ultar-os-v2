@@ -11,6 +11,7 @@ mod lock_power;
 pub mod look_follow;
 pub mod osk;
 pub mod sysdialog;
+mod sysdialog_call;
 
 use crate::model::BarPlace;
 use std::fmt;

@@ -544,3 +544,9 @@ desk.apps.source.linux = {name} · Linux
 desk.apps.source.windows = {name} · Windows
 desk.apps.source.android = {name} · Android
 desk.apps.source.other = {name} · anderes System
+## The incoming-call band of the system dialogs (above the lock screen)
+dialog.call.incoming = Eingehender Anruf
+dialog.call.waiting = Weiterer Anruf
+dialog.call.unknown = Unbekannter Anrufer
+dialog.call.answer = Annehmen
+dialog.call.decline = Ablehnen

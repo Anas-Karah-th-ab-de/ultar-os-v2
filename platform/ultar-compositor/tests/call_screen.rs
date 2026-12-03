@@ -1,7 +1,8 @@
 //! The incoming-call screen (`Role::CallScreen`, right `ui.call-screen`): shown above the lock
 //! screen as a band at the top, answerable there by pointer or touch while locked, but never
 //! given keys, never the lock's entry area below the band and never able to unlock. Without the
-//! right the role is refused.
+//! right the role is refused. Its holder is the system dialog service (user 815 in the shipped
+//! rights file), which shows the band next to its dialogs; no app gets the right (S-7).
 
 mod common;
 
@@ -22,6 +23,18 @@ fn config_with(rights: Rights) -> Config {
         rights: table,
         ..test_config()
     }
+}
+
+/// The user of the system dialog service (`ultar-sysdialog`).
+const SYSDIALOG_UID: u32 = 815;
+
+/// The rights the shipped file gives the system dialog service: the tests' clients run
+/// with them, as the service does.
+fn sysdialog_rights() -> Rights {
+    let shipped = include_str!("../../../rootfs/etc/ultar/compositor-rights.toml");
+    RightsTable::parse(shipped)
+        .expect("the shipped rights file parses")
+        .rights_of(SYSDIALOG_UID)
 }
 
 fn layer(
@@ -59,17 +72,18 @@ fn call_screen_needs_its_right() {
         .any(|(name, r)| *name == "ui.call-screen" && *r == Rights::CALL_SCREEN));
 }
 
-/// A locked desktop (app window, lock screen) with a call screen on top.
+/// A locked desktop (app window, lock screen) with the call screen of the system dialog
+/// service on top.
 struct Locked {
     comp: ultar_compositor::Compositor,
     lock: Peer,
-    phone: Peer,
+    dialogs: Peer,
     call: SurfaceId,
     _app: Peer,
 }
 
 fn locked_with_call() -> Locked {
-    let rights = Rights::LOCK_SCREEN.union(Rights::CALL_SCREEN);
+    let rights = Rights::LOCK_SCREEN.union(sysdialog_rights());
     let mut comp = compositor(config_with(rights), &[(800, 600)]);
     let mut app = Peer::hello(&mut comp);
     app.window(&mut comp, 1, 0xff0000);
@@ -82,12 +96,12 @@ fn locked_with_call() -> Locked {
         0x00ff00,
         "lock screen covers the app"
     );
-    let mut phone = Peer::hello(&mut comp);
-    let call = layer(&mut phone, &mut comp, 1, Role::CallScreen, 0x0000ff);
+    let mut dialogs = Peer::hello(&mut comp);
+    let call = layer(&mut dialogs, &mut comp, 1, Role::CallScreen, 0x0000ff);
     Locked {
         comp,
         lock,
-        phone,
+        dialogs,
         call,
         _app: app,
     }
@@ -104,11 +118,11 @@ fn pointer_buttons(p: &mut Peer) -> usize {
 fn call_screen_is_a_band_above_the_lock() {
     let Locked {
         mut comp,
-        phone,
+        dialogs,
         call,
         ..
     } = locked_with_call();
-    let band = phone.last_configure(call).unwrap();
+    let band = dialogs.last_configure(call).unwrap();
     assert_eq!(
         (band.width, band.height),
         (
@@ -135,25 +149,25 @@ fn locked_call_screen_takes_pointer_in_the_band_only_and_no_keys() {
     let Locked {
         mut comp,
         mut lock,
-        mut phone,
+        mut dialogs,
         ..
     } = locked_with_call();
-    phone.take();
+    dialogs.take();
     lock.take();
     click(&mut comp, 400.0, 60.0);
-    phone.pump(&mut comp);
+    dialogs.pump(&mut comp);
     assert_eq!(
-        pointer_buttons(&mut phone),
+        pointer_buttons(&mut dialogs),
         2,
         "press and release in the band reach the call screen"
     );
 
     // below the band the lock screen gets the taps, the call screen nothing (S-5: no PIN harvest)
     click(&mut comp, 400.0, 400.0);
-    phone.pump(&mut comp);
+    dialogs.pump(&mut comp);
     lock.pump(&mut comp);
     assert_eq!(
-        pointer_buttons(&mut phone),
+        pointer_buttons(&mut dialogs),
         0,
         "no tap of the entry area reaches the call screen"
     );
@@ -161,10 +175,13 @@ fn locked_call_screen_takes_pointer_in_the_band_only_and_no_keys() {
 
     key(&mut comp, 30, true);
     key(&mut comp, 30, false);
-    phone.pump(&mut comp);
+    dialogs.pump(&mut comp);
     lock.pump(&mut comp);
     assert!(
-        !phone.take().iter().any(|e| matches!(e, Event::Key { .. })),
+        !dialogs
+            .take()
+            .iter()
+            .any(|e| matches!(e, Event::Key { .. })),
         "no keys to the call screen"
     );
     assert!(
@@ -178,19 +195,19 @@ fn call_screen_cannot_unlock_and_the_lock_returns_when_it_goes() {
     let Locked {
         mut comp,
         mut lock,
-        mut phone,
+        mut dialogs,
         call,
         ..
     } = locked_with_call();
     lock.pump(&mut comp);
-    phone.send(&Request::Unlock { surface: call });
-    phone.pump(&mut comp);
-    assert_eq!(phone.error(), Some(ErrorCode::Permission));
+    dialogs.send(&Request::Unlock { surface: call });
+    dialogs.pump(&mut comp);
+    assert_eq!(dialogs.error(), Some(ErrorCode::Permission));
     assert!(comp.state.locked(), "a call screen never unlocks");
 
     // When the call screen goes, the lock screen shows again.
-    phone.send(&Request::DestroySurface { surface: call });
-    phone.pump(&mut comp);
+    dialogs.send(&Request::DestroySurface { surface: call });
+    dialogs.pump(&mut comp);
     lock.pump(&mut comp);
     comp.render_now();
     assert_eq!(pixel(&comp, 400, 300), 0x00ff00);
@@ -258,17 +275,36 @@ fn client_header_round_trips_and_refuses_bad_values() {
 /// or password prompt stays visible above it).
 #[test]
 fn an_unlocked_call_screen_stays_below_system_dialogs() {
-    let mut comp = compositor(
-        config_with(Rights(Rights::CALL_SCREEN.0 | Rights::SYSTEM_DIALOG.0)),
-        &[(800, 600)],
-    );
-    let mut phone = Peer::hello(&mut comp);
-    layer(&mut phone, &mut comp, 1, Role::CallScreen, 0xff0000);
-    let mut dialog = Peer::hello(&mut comp);
-    dialog.window_role(&mut comp, 1, Role::SystemDialog, 0xffffff);
+    let mut comp = compositor(config_with(sysdialog_rights()), &[(800, 600)]);
+    // One client, as the system dialog service: the call band and a question together.
+    let mut dialogs = Peer::hello(&mut comp);
+    layer(&mut dialogs, &mut comp, 1, Role::CallScreen, 0xff0000);
+    dialogs.window_role(&mut comp, 2, Role::SystemDialog, 0xffffff);
+    assert!(dialogs.error().is_none(), "both roles are the service's");
     comp.render_now();
     let w = comp.state.windows.iter().find(|w| w.secure).unwrap();
     let c = w.content();
     let at = pixel(&comp, (c.x + c.w / 2) as u32, (c.y + c.h / 2) as u32);
     assert_eq!(at, 0xffffff, "the dialog is above the call screen");
+}
+
+/// Security review S-7: the call screen belongs to a system service. In the shipped rights
+/// file only the system dialog service holds it (next to its dialogs), and the launcher's
+/// file can never hand it to an app.
+#[test]
+fn only_the_system_dialog_service_holds_the_call_screen() {
+    let shipped = include_str!("../../../rootfs/etc/ultar/compositor-rights.toml");
+    let table = RightsTable::parse(shipped).unwrap();
+    let holders: Vec<u32> = table
+        .uids()
+        .filter(|uid| table.rights_of(*uid).contains(Rights::CALL_SCREEN))
+        .collect();
+    assert_eq!(holders, [SYSDIALOG_UID]);
+    assert_eq!(
+        sysdialog_rights(),
+        Rights::SYSTEM_DIALOG.union(Rights::CALL_SCREEN),
+        "its dialogs and the call screen, nothing else"
+    );
+    let grantable = ultar_compositor::app_rights::APP_GRANTABLE;
+    assert!(!grantable.contains(Rights::CALL_SCREEN));
 }

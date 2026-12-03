@@ -1,8 +1,10 @@
 //! The system dialog program: answers `sysdialog.permission` / `sysdialog.authenticate`
 //! after the user decided, and asks "keep these display settings?" for every pending
 //! display change of the settings service – each in a `SystemDialog` surface, which the
-//! compositor frames with its lock mark and the requester's name.
+//! compositor frames with its lock mark and the requester's name. Next to them, on a
+//! surface of its own, the incoming-call band (`sysdialog_call`).
 
+use super::sysdialog_call::CallSurface;
 use super::{AppError, Options};
 use crate::dialog::{view, Answer, DialogEffect, Dialogs, Question};
 use crate::host::{Host, HostEvent};
@@ -40,17 +42,35 @@ pub struct DialogApp {
     shown: Option<(SurfaceId, u64)>,
     ports: Option<BusPorts>,
     endpoint: Option<ServiceEndpoint>,
+    topics: Topics,
+    /// The incoming-call band (its own surface, independent of the questions).
+    call_band: CallSurface,
+    calls: BTreeMap<u64, IncomingRequest>,
+    next_id: u64,
+    verify: Option<Receiver<Option<AuthOutcome>>>,
+    clock: Arc<dyn Clock>,
+    shown_as: Option<(u64, u64, bool, u64)>,
+}
+
+/// What the dialog service follows on the bus.
+struct Topics {
     pending: Option<TypedSubscription<PendingConfirmation>>,
     resolved: Option<TypedSubscription<PendingResolved>>,
     /// `bluetooth.state`: a pairing that ends closes its "type this number" dialog.
     bluetooth: Option<TypedSubscription<BluetoothState>>,
     /// `settings.changed`: the dialogs follow the language and the look of the settings.
     settings: Option<TypedSubscription<Changed>>,
-    calls: BTreeMap<u64, IncomingRequest>,
-    next_id: u64,
-    verify: Option<Receiver<Option<AuthOutcome>>>,
-    clock: Arc<dyn Clock>,
-    shown_as: Option<(u64, u64, bool, u64)>,
+}
+
+impl Topics {
+    fn new(client: Option<&Client>) -> Topics {
+        Topics {
+            pending: client.and_then(|c| c.subscribe().ok()),
+            resolved: client.and_then(|c| c.subscribe().ok()),
+            bluetooth: client.and_then(|c| c.subscribe().ok()),
+            settings: client.and_then(|c| c.subscribe().ok()),
+        }
+    }
 }
 
 impl std::fmt::Debug for DialogApp {
@@ -82,18 +102,10 @@ impl DialogApp {
             host,
             dialogs: Dialogs::default(),
             look,
-            settings: client.as_ref().and_then(|c| c.subscribe::<Changed>().ok()),
             shown: None,
             endpoint: client.as_ref().and_then(|c| c.register(SERVICE).ok()),
-            pending: client
-                .as_ref()
-                .and_then(|c| c.subscribe::<PendingConfirmation>().ok()),
-            bluetooth: client
-                .as_ref()
-                .and_then(|c| c.subscribe::<BluetoothState>().ok()),
-            resolved: client
-                .as_ref()
-                .and_then(|c| c.subscribe::<PendingResolved>().ok()),
+            topics: Topics::new(client.as_ref()),
+            call_band: CallSurface::new(client.as_ref()),
             ports: client.map(BusPorts::new),
             calls: BTreeMap::new(),
             next_id: 1,
@@ -127,6 +139,7 @@ impl DialogApp {
         let late = self.dialogs.tick(self.clock.now_ms());
         self.run_effects(late);
         self.show()?;
+        self.call_band.show(&mut self.host, self.look)?;
         self.host.draw()?;
         Ok(())
     }
@@ -142,12 +155,14 @@ impl DialogApp {
     }
 
     fn bus(&mut self) {
-        while let Some(Ok(Some(c))) = self.settings.as_ref().map(|s| s.try_recv()) {
+        while let Some(Ok(Some(c))) = self.topics.settings.as_ref().map(|s| s.try_recv()) {
             if super::look_follow::apply(&mut self.look, &c.key, &c.value) {
                 // the open dialog is built again in the new language and look
                 self.shown_as = None;
+                self.call_band.restyle();
             }
         }
+        self.call_band.read();
         while let Some(Ok(Some(request))) = self.endpoint.as_ref().map(|e| e.try_recv()) {
             if let Ok(p) = request.decode::<AskPermission>() {
                 self.ask(Question::Permission(p), Some(request));
@@ -162,7 +177,7 @@ impl DialogApp {
                 let _ = request.fail(ultar_bus::ErrorCode::UnknownMethod);
             }
         }
-        while let Some(Ok(Some(p))) = self.pending.as_ref().map(|s| s.try_recv()) {
+        while let Some(Ok(Some(p))) = self.topics.pending.as_ref().map(|s| s.try_recv()) {
             if p.key.starts_with("display.") {
                 self.ask(
                     Question::Keep {
@@ -173,10 +188,10 @@ impl DialogApp {
                 );
             }
         }
-        while let Some(Ok(Some(r))) = self.resolved.as_ref().map(|s| s.try_recv()) {
+        while let Some(Ok(Some(r))) = self.topics.resolved.as_ref().map(|s| s.try_recv()) {
             self.dialogs.resolved(&r.key);
         }
-        while let Some(Ok(Some(b))) = self.bluetooth.as_ref().map(|s| s.try_recv()) {
+        while let Some(Ok(Some(b))) = self.topics.bluetooth.as_ref().map(|s| s.try_recv()) {
             let running = b
                 .pairing
                 .is_some_and(|p| p.phase == ultar_bus::messages::bluetooth::PairPhase::Running);
@@ -237,6 +252,12 @@ impl DialogApp {
     }
 
     fn event(&mut self, event: HostEvent) -> Result<(), AppError> {
+        if self
+            .call_band
+            .event(&self.host, self.ports.as_ref(), &event)
+        {
+            return Ok(());
+        }
         let effects = match event {
             HostEvent::Action(id, action) => self.action(id, action.node, &action.kind),
             HostEvent::Key(_, Key::Escape, _) => self.dialogs.dismiss(),

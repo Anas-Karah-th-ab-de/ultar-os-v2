@@ -544,3 +544,9 @@ desk.apps.source.linux = {name} · لينكس
 desk.apps.source.windows = {name} · ويندوز
 desk.apps.source.android = {name} · أندرويد
 desk.apps.source.other = {name} · نظام آخر
+## The incoming-call band of the system dialogs (above the lock screen)
+dialog.call.incoming = مكالمة واردة
+dialog.call.waiting = مكالمة واردة أخرى
+dialog.call.unknown = متصل مجهول
+dialog.call.answer = ردّ
+dialog.call.decline = رفض

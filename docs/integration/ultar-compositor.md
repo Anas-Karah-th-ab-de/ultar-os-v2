@@ -281,7 +281,9 @@ screen (rank 7); while locked it is shown with the lock screen and the on-screen
 pointer and touch input only: keys and IME commits keep going to the lock screen (`text_target`),
 and `Unlock` is refused (it needs a lock surface of the same client). Without the right the role
 is refused with `Permission`. Tests: `tests/call_screen.rs` (2). Details:
-[ultar-phone.md](ultar-phone.md) §4.
+[ultar-phone.md](ultar-phone.md) §4. Holder since 2026-12-04: the system dialog service (user 815
+in `compositor-rights.toml`), not the phone app; the right never comes from the launcher's file
+(S-7, `APP_GRANTABLE` unchanged).
 
 ## 11. Right `ui.client-header` (phone app round 2)
 

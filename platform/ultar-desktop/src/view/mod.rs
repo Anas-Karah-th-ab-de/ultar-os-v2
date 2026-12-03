@@ -199,6 +199,10 @@ pub enum Target {
     Confirm,
     /// Dialogs: more time for "keep?".
     MoreTime,
+    /// Incoming-call band: answer the call.
+    CallAnswer,
+    /// Incoming-call band: decline the call.
+    CallDecline,
     /// Top bar: the menu of the active app.
     AppMenu,
     /// On-screen keyboard: a key (row, index in the row of `ultar_ime::rows`).
