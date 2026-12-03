@@ -15,6 +15,7 @@ agent.action.restart = Dieses Gerät neu starten
 agent.action.power_off = Dieses Gerät ausschalten
 agent.action.suspend = Dieses Gerät schlafen legen
 agent.action.setting_set = Eine heikle Systemeinstellung ändern
+agent.action.flow_delete = Einen Ablauf löschen
 agent.action.close_app = Eine App schließen; Ungespeichertes darin geht verloren
 agent.action.sign_out = Abmelden und die offenen Apps schließen
 agent.action.see_screen = Dem Helfer erlauben, den Bildschirm zu sehen (Bildschirmfoto)

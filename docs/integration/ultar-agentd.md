@@ -281,3 +281,24 @@ Helfer nicht. Ein Modell mit 1,5–3 Mrd. Parametern ist nicht geprüft (auf .8 
   des Geräts; der Kern zeigt sie seit dem 03.12. nur lesend (`/media/ubuntu-vg-ubuntu-lv`, LVM). `/pkg` wurde
   in einem eigenen Namensraum per Bind eingehängt (`unshare -m`), weil der Kern im ersten Namensraum weder
   Bind noch symbolische Verweise anlegt. Laden des Modells: 2 min 20 s.
+
+## Abläufe (Werkstatt W1, seit 03.12.2026)
+
+Was die Person immer wieder getan haben will, hält der Helfer als **Ablauf** fest (`src/flows.rs`): eine
+Beschreibung, wann welche seiner eigenen Werkzeuge in welcher Reihenfolge benutzt werden. Nichts wird übersetzt,
+nichts Neues wird erreichbar – ein Ablauf kann genau das, was der Helfer kann. Plan: `docs/WERKSTATT-PLAN.md`.
+
+| Teil | Wie |
+|---|---|
+| Datei | je Ablauf `<state>/flows/<name>.uflow` (JSON: Name, Auslöser, Schritte), daneben `<name>.last` (letzter Lauf); übersteht Neustarts |
+| Auslöser | `manual` · `every 15m` / `every 2h` (mindestens 5 min) · `daily 07:30` in der Zeitzone der Person (`datetime.timezone.name`; UTC, solange die Einstellung nicht gelesen werden kann) |
+| Werkzeuge | `flows` (liest) · `flow_save name when steps` · `flow_run name` · `flow_delete name` (die Person bestätigt im Systemdialog) |
+| Schritte | `werkzeug arg=wert; werkzeug arg=wert`, höchstens 20; unbekannte Werkzeuge oder Argumente werden beim Speichern abgelehnt; ein Ablauf kann keine Abläufe starten oder ändern |
+| Grenzen | Jeder Schritt wird vor dem Benutzen gegen die Grenzen der Person geprüft (Bereich aus, „nur schauen“, Sperrbildschirm). Gefährliche Werkzeuge fragen bei **jedem** Lauf im Systemdialog |
+| Zeitplan | der Dienst prüft alle 5 s; es läuft immer nur ein Ablauf; nur wenn „Handeln“ erlaubt ist. Ein Ablauf, der gerade nicht starten kann, wartet auf seinen nächsten Zeitpunkt |
+| Sichtbar | jeder Lauf zeigt eine Karte (Arbeitet → Fertig) und steht in „Was der Helfer getan hat“ |
+
+Geprüft: 7 Einheitstests (`flows_tests.rs`: Auslöser, Schritte, Ablehnen, Abbruch beim ersten Fehler, Grenzen der
+Person, Fälligkeit mit Zeitzone, Dateien über einen Neustart). **Nicht geprüft:** ein Lauf mit echtem Modell am
+Gerät, der geplante Start im laufenden System. **Fehlt noch:** Auslöser Datei/Nachricht/Gerät, Wachsperre bei
+`ultar-powerd` (der Vertrag hat dafür noch keinen Aufruf), Seite in den Einstellungen.

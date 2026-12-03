@@ -15,6 +15,7 @@ agent.action.restart = Restart this device
 agent.action.power_off = Switch this device off
 agent.action.suspend = Put this device to sleep
 agent.action.setting_set = Change a sensitive system setting
+agent.action.flow_delete = Delete a flow
 agent.action.close_app = Close an app; unsaved work in it is lost
 agent.action.sign_out = Sign out and close the open apps
 agent.action.see_screen = Let the helper see the screen (takes a screenshot)

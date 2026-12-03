@@ -8520,6 +8520,7 @@ dependencies = [
  "serde",
  "serde_json",
  "ultar-bus",
+ "ultar-i18n",
  "ultar-service",
  "ultar-svckit",
 ]

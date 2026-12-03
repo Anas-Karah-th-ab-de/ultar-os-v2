@@ -36,10 +36,14 @@ use Area::{Apps, Devices, Help, Network, Notifications, Power, Screen, Settings,
 use Risk::{Changes, Dangerous, Reads};
 
 /// Every tool of the helper.
-pub const TOOLS: [Tool; 34] = [
+pub const TOOLS: [Tool; 38] = [
     tool("list_apps", Apps, Reads, &[], "lists the ids of the installed apps"),
     tool("open_app", Apps, Changes, &["app"], "opens the app with this id"),
     tool("close_app", Apps, Dangerous, &["app"], "closes the app with this id; unsaved work in it is lost"),
+    tool("flows", Apps, Reads, &[], "lists the flows (automations) the person has, with when each runs and its steps"),
+    tool("flow_save", Apps, Changes, &["name", "when", "steps"], "keeps an automation: when is manual, every 15m, every 2h or daily 07:30; steps are your own tools in order, written as: tool arg=value; tool arg=value"),
+    tool("flow_run", Apps, Changes, &["name"], "runs the flow with this name now"),
+    tool("flow_delete", Apps, Dangerous, &["name"], "deletes the flow with this name"),
     tool("settings_panels", Settings, Reads, &[], "lists the panels of the system settings"),
     tool("settings_list", Settings, Reads, &["panel"], "lists every setting of one panel with its key, value and accepted values"),
     tool("setting_get", Settings, Reads, &["key"], "reads one setting by its key"),
@@ -274,7 +278,14 @@ mod tests {
             .collect();
         assert_eq!(
             dangerous,
-            ["close_app", "suspend", "sign_out", "restart", "power_off"]
+            [
+                "close_app",
+                "flow_delete",
+                "suspend",
+                "sign_out",
+                "restart",
+                "power_off"
+            ]
         );
         // every area holds a tool, and a switched-off area is shown as such
         let limits = Limits {

@@ -10,12 +10,16 @@
 //! Where it thinks follows the device ([`brain`]): with the device's own model, with the
 //! model of a paired device that lends it (the mesh), or – when there is neither – with
 //! the smallest help ([`minimal`]): fixed commands understood without any model.
+//!
+//! What the person wants done again and again is kept as a flow ([`flows`]): a description of
+//! when to use which of the helper's tools – nothing is compiled, nothing new is reached.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod activity;
 pub mod brain;
+pub mod flows;
 pub mod help;
 pub mod links;
 pub mod minimal;
@@ -24,6 +28,7 @@ mod msg;
 pub mod service;
 pub mod session;
 pub mod toolbox;
+mod toolbox_flows;
 mod toolbox_more;
 pub mod toolbox_system;
 pub mod tools;
