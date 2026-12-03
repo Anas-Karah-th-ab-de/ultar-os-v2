@@ -22,11 +22,12 @@ retry() { # a build server on a slow line: name resolution and transfers fail no
   done
   return 1
 }
-retry git -C "$src" fetch --quiet --depth 1 origin "$UPSTREAM_COMMIT"
-git -C "$src" checkout --quiet --force FETCH_HEAD
+# A source tree that already holds the commit (copied over from a machine with a better line) is used as it is.
+git -C "$src" cat-file -e "$UPSTREAM_COMMIT^{commit}" 2>/dev/null || retry git -C "$src" fetch --quiet --depth 1 origin "$UPSTREAM_COMMIT"
+git -C "$src" checkout --quiet --force "$UPSTREAM_COMMIT"
 git -C "$src" clean -qfd -e target
 retry git -C "$src" submodule update --init --depth 1
-git -C "$src" reset --quiet --hard FETCH_HEAD
+git -C "$src" reset --quiet --hard "$UPSTREAM_COMMIT"
 for patch in "$here"/patches/*.patch; do
   git -C "$src" apply --index "$patch"
 done
