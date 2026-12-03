@@ -5,6 +5,7 @@
 //! components. Nothing here formats text for people: errors are [`FsError`] values whose
 //! [`FsError::key`] is an i18n key.
 
+pub mod archive;
 mod area;
 pub mod copy;
 mod name;

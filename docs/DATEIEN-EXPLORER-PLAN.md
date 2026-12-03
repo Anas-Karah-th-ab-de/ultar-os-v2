@@ -72,7 +72,7 @@ an fremde Apps mit Bestätigung des Verwalters; einzelne Datei über die Systema
 |---|---|---|
 | Verknüpfung zu den Büro-Apps | **behoben 03.12.**: `launcher.resolve` gibt die Büro-App des Dateityps (PDF, .docx, .xlsx/.csv, Text/Code); vorher „keine App“ | am Gerät belegen |
 | Bilder und Videos öffnen | es gibt keine App `images` und keine App `media` | Bildbetrachter-App, Medien-App (OFFEN 9.7) |
-| zip / tar öffnen | fehlt ganz | Ansehen, Entpacken, Packen in „Dateien“ (OFFEN 9.8) |
+| zip / tar öffnen | **auf `main` 03.12.**: zip, tar, tar.gz entpacken (Öffnen = neuer Ordner daneben), zip packen | hineinsehen ohne Entpacken, weitere Formate (OFFEN 9.8) |
 | Formatieren zu 100 %, ohne Wiederherstellung | es gibt kein Formatieren | App „Datenträger“ + endgültiges Löschen (OFFEN 9.9) |
 | Laufwerke verwalten | nur Einhängen/Auswerfen von Wechseldatenträgern (`volumed`) | App „Datenträger“ (OFFEN 9.9) |
 | Linux- und Windows-Platten lesen | Linux: ext4 + LVM nur lesend im Kern, in „Dateien“ nicht sichtbar · Windows: kein NTFS, kein exFAT | `volumed` meldet interne Platten; NTFS/exFAT nur lesend (OFFEN 9.10) |

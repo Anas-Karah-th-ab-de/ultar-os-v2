@@ -96,6 +96,10 @@ pub enum JobKind {
     Empty,
     /// Undo the newest step.
     Undo,
+    /// Unpack an archive into a new folder beside it.
+    Extract(Loc),
+    /// Pack items into a new zip of this name in a folder.
+    Pack(Vec<Loc>, Loc, String),
 }
 
 /// A running job as the window shows it.

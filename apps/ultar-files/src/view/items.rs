@@ -195,6 +195,14 @@ pub fn item_menu(s: &State) -> Menu {
     if one_package {
         items.insert(1, entry(Command::Install));
     }
+    // an archive is unpacked into a new folder; anything can be packed into a zip
+    let one_archive =
+        matches!(s.selected.as_slice(), [n] if crate::fs::archive::format_of(n).is_some());
+    let at = items.len() - 1;
+    items.insert(at, entry(Command::Compress).separated());
+    if one_archive {
+        items.insert(at, entry(Command::Extract).separated());
+    }
     Menu::new(items)
 }
 

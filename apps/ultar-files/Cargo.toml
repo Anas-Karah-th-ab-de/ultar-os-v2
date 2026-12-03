@@ -25,6 +25,12 @@ rustix = { version = "1", default-features = false, features = ["std", "fs"] }
 # Thumbnails: reviewed pure-Rust decoders, with explicit size limits (fs/thumb.rs).
 png = "0.17"
 zune-jpeg = "0.5"
+# Archives (fs/archive.rs): the same reviewed crates the office apps and the service for apps
+# from other systems use; every entry is hostile input and is written by Files' own checked
+# walk, never by the crates' own unpackers.
+zip = { version = "2", default-features = false, features = ["deflate"] }
+tar = { version = "0.4", default-features = false }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
 [dev-dependencies]
 ultar-ui = { path = "../../platform/ultar-ui" }

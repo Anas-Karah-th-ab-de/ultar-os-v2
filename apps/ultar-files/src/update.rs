@@ -2,11 +2,13 @@
 //! app executes the returned [`Effect`]s.
 
 use crate::action::{Command, Effect, Target};
-use crate::fs::copy::{Policy, Report};
+use crate::fs::copy::Policy;
 use crate::fs::{AreaId, FsError, Kind, Loc};
 use crate::model::{file_kind, Dialog, FileKind, JobKind, Notice, SortKey, State, ViewMode};
 use ultar_i18n::collation::collation_key;
 use ultar_ui::event::{ActionKind, Key, Modifiers};
+
+pub use crate::update_jobs::{ejected, job_done};
 
 /// Shows `loc`: remembered in the history, selection and search reset.
 pub fn go(s: &mut State, loc: Loc) -> Vec<Effect> {
@@ -198,6 +200,11 @@ pub fn open_item(s: &mut State, name: &str) -> Vec<Effect> {
         }
         // A picker never opens or installs a file (a file request takes it).
         _ if s.outside.pick.is_some() => crate::pick::open(s, name),
+        // An archive opens as a new folder beside it with what it holds.
+        _ if crate::fs::archive::format_of(name).is_some() => {
+            s.selected = vec![name.to_owned()];
+            command(s, Command::Extract)
+        }
         // A package of another system goes to the install sheet (the service reads it).
         _ if crate::foreign::is_installable_name(name) => install_sheet(s, name, &loc),
         // A file opens with its default app: the launcher resolves the URI through
@@ -301,7 +308,7 @@ pub fn notice_of(key: &'static str, name: &str) -> Notice {
     notice(key, 1, name, false)
 }
 
-fn notice(key: &'static str, count: usize, name: &str, undo: bool) -> Notice {
+pub(crate) fn notice(key: &'static str, count: usize, name: &str, undo: bool) -> Notice {
     Notice {
         key,
         count: count as i64,
@@ -386,6 +393,9 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
             Vec::new()
         }
         Command::Undo if !busy && s.edit.undo.can_undo() => vec![Effect::Job(JobKind::Undo)],
+        Command::Extract | Command::Compress if !busy && !s.in_trash() => {
+            crate::update_jobs::archive_command(s, cmd, sel)
+        }
         Command::Eject => match &s.folder.area {
             AreaId::Drive(_) => s
                 .drives
@@ -492,98 +502,5 @@ fn up(s: &mut State) -> Vec<Effect> {
     match s.folder.parent() {
         Some(parent) => go(s, parent),
         None => Vec::new(),
-    }
-}
-
-/// A job ended: notice with Undo, conflicts asked, failures shown, undo step kept.
-pub fn job_done(
-    s: &mut State,
-    kind: JobKind,
-    report: &Report,
-    undo: Option<crate::fs::undo::Undo>,
-) -> Vec<Effect> {
-    s.job = None;
-    if let Some(step) = undo {
-        s.edit.undo.push(step);
-    }
-    let n = report.done.len();
-    let first = report
-        .done
-        .first()
-        .and_then(|(f, _)| f.name())
-        .unwrap_or_default()
-        .to_owned();
-    let (key, offers_undo) = match &kind {
-        JobKind::Copy(..) => ("files.notice.copied", true),
-        JobKind::Move(..) => ("files.notice.moved", true),
-        JobKind::Trash(_) => ("files.notice.trashed", true),
-        JobKind::Restore(_) => ("files.notice.restored", false),
-        JobKind::Purge(_) => ("files.notice.purged", false),
-        JobKind::Empty => ("files.notice.emptied", false),
-        JobKind::Undo => ("files.notice.undone", false),
-    };
-    if n > 0 || matches!(kind, JobKind::Empty) {
-        s.notice = Some(notice(key, n, &first, offers_undo));
-    }
-    if report.cancelled {
-        s.notice = Some(notice(
-            "files.notice.cancelled",
-            n,
-            &first,
-            offers_undo && n > 0,
-        ));
-    }
-    s.dialog = if let Some((_, to)) = report.conflicts.first() {
-        let sources = report.conflicts.iter().map(|(f, _)| f.clone()).collect();
-        let job = match kind {
-            JobKind::Copy(_, dest, _) => JobKind::Copy(sources, dest, Policy::Ask),
-            JobKind::Move(_, dest, _) => JobKind::Move(sources, dest, Policy::Ask),
-            other => other,
-        };
-        Some(Dialog::Conflict(Box::new(job), to.clone()))
-    } else {
-        report
-            .failed
-            .first()
-            .map(|(_, e)| Dialog::Failed(*e, report.failed.len()))
-    };
-    s.selected = report
-        .done
-        .iter()
-        .filter(|(_, to)| to.parent().as_ref() == Some(&s.folder))
-        .filter_map(|(_, to)| to.name().map(str::to_owned))
-        .collect();
-    vec![Effect::Reload]
-}
-
-/// The answer of `volumes.eject` for the drive `id`.
-pub fn ejected(s: &mut State, id: &str, done: Result<bool, FsError>) -> Vec<Effect> {
-    match done {
-        Ok(true) => {
-            let name = s
-                .drives
-                .iter()
-                .find(|d| d.id == id)
-                .map(|d| d.name.clone())
-                .unwrap_or_default();
-            s.notice = Some(notice("files.notice.ejected", 1, &name, false));
-            let leave = s
-                .drives
-                .iter()
-                .any(|d| d.id == id && d.area == s.folder.area);
-            s.drives.retain(|d| d.id != id);
-            match (leave, s.places.first().cloned()) {
-                (true, Some(home)) => go(s, Loc::root(home)),
-                _ => Vec::new(),
-            }
-        }
-        Ok(false) => {
-            s.dialog = Some(Dialog::DriveBusy(id.to_owned()));
-            Vec::new()
-        }
-        Err(e) => {
-            s.dialog = Some(Dialog::Failed(e, 1));
-            Vec::new()
-        }
     }
 }

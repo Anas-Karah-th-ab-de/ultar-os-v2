@@ -27,6 +27,7 @@ pub mod model;
 pub mod pick;
 pub mod service;
 pub mod update;
+mod update_jobs;
 pub mod uri;
 pub mod view;
 

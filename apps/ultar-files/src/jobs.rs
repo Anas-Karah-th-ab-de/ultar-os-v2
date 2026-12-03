@@ -23,6 +23,10 @@ pub fn undo_of(kind: &JobKind, report: &Report) -> Option<Undo> {
     let to = || report.done.iter().map(|(_, t)| t.clone());
     match kind {
         JobKind::Copy(..) => Some(Undo::Copied(to().collect())),
+        // the new folder or the new zip, when one was made
+        JobKind::Extract(_) | JobKind::Pack(..) => {
+            (!report.done.is_empty()).then(|| Undo::Copied(to().collect()))
+        }
         JobKind::Move(..) => Some(Undo::Moved(report.done.clone())),
         JobKind::Trash(_) => Some(Undo::Trashed(
             to().filter_map(|t| t.name().map(str::to_owned)).collect(),
@@ -51,6 +55,10 @@ pub fn run(
         JobKind::Restore(ids) => trash::restore(&mut job, fs, ids),
         JobKind::Purge(ids) => trash::delete(&mut job, ids),
         JobKind::Empty => trash::empty(&mut job, fs),
+        JobKind::Extract(archive) => crate::fs::archive::extract(&mut job, fs, archive),
+        JobKind::Pack(items, folder, name) => {
+            crate::fs::archive::pack(&mut job, fs, items, folder, name)
+        }
         JobKind::Undo => match step {
             Some(step) => undo::apply(&mut job, fs, step, now),
             None => Report::default(),

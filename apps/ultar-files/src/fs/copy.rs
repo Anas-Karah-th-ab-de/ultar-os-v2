@@ -98,7 +98,7 @@ impl<'a> Job<'a> {
         }
     }
 
-    fn check(&self) -> Result<(), FsError> {
+    pub(crate) fn check(&self) -> Result<(), FsError> {
         if self.cancel.is_cancelled() {
             Err(FsError::Cancelled)
         } else {
@@ -106,7 +106,17 @@ impl<'a> Job<'a> {
         }
     }
 
-    fn tick(&mut self, bytes: u64, items: u64) {
+    /// Starts the progress of a job that knows its size without walking sources (an archive).
+    pub(crate) fn start(&mut self, total_bytes: u64, total_items: u64) {
+        self.progress = Progress {
+            total_bytes,
+            total_items,
+            ..Progress::default()
+        };
+        (self.sink)(self.progress);
+    }
+
+    pub(crate) fn tick(&mut self, bytes: u64, items: u64) {
         self.progress.done_bytes = self.progress.done_bytes.saturating_add(bytes);
         self.progress.done_items = self.progress.done_items.saturating_add(items);
         (self.sink)(self.progress);

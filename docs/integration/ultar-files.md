@@ -20,6 +20,28 @@ Started with a request in its URI (`files://…?pick=file|folder&ticket=…`) th
 system's picker of a file or folder: bar with Cancel and Choose, no trash, nothing is opened or
 installed, one answer on `files.picked`. See `docs/integration/file-picker.md`.
 
+## Archives (03.12.2026, `fs/archive.rs`)
+Opening a `.zip`, `.tar`, `.tar.gz` or `.tgz` (double click, Enter, menu "Extract here") unpacks it
+into a new folder beside it, named like the archive (a taken name gets a number); the folder is
+selected and the toast offers Undo (the folder goes to the trash, the archive stays). "Compress to
+zip" in the item menu packs the selection into `<item>.zip` or `<folder>.zip` (part file, fsync,
+rename). Both are jobs with progress and Stop.
+
+The readers are the crates the office apps and `ultar-foreign` already use (`zip` 2, `tar` 0.4,
+`flate2` with the Rust backend); **what is written is written by Files' own checked walk**, never by
+the crates' unpackers. An archive is hostile input: every entry path is split and walked one checked
+name at a time below the new folder (`..`, control characters, names Files would not make and paths
+deeper than 32 refuse the entry; a leading `/` only roots it in the new folder); symbolic and hard
+links, devices and pipes are never created; files are made `0644`, never executable; at most 200 000
+entries and 64 GiB unpacked; a file that fails or a cancel leaves no half file; an archive that cannot
+be read at all leaves no folder. Entries left out are counted in the failure dialog. Packing leaves
+links out (they could point anywhere).
+
+Tests: `cargo test -p ultar-files --test archive` (9: hostile zip and tar, tar.gz, damaged and cut
+archives, taken names, pack and unpack again, cancel, the window and the menu) and the unit tests of
+`fs::archive`. **Not there:** looking into an archive without unpacking it, 7z/xz/zst/rar, zips with
+a password (their entries are left out), packing as tar. Not run on a device.
+
 ## Security (cell)
 - The app sees only `/areas/<name>` (`ULTAR_AREAS`): `home`, `documents`, `downloads`,
   `media-pictures`, `media-music`, `media-videos`, `desktop`, `trash`, `removable/<drive>`.

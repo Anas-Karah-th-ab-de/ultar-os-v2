@@ -218,3 +218,7 @@ files.pick.file = اختر ملفًا من «{place}»
 files.pick.folder = اختيار المجلد «{place}»
 files.pick.choose = اختيار
 files.pick.cancel = إلغاء
+files.cmd.extract = فكّ الضغط هنا
+files.cmd.compress = ضغط في ملف zip
+files.notice.extracted = تم فكّ «{name}» في مجلد جديد
+files.notice.packed = تم إنشاء الأرشيف

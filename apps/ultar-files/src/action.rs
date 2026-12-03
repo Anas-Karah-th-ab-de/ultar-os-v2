@@ -90,11 +90,15 @@ pub enum Command {
     Eject,
     /// Install an app from another system (`.deb`, `.exe`, `.msi`, `.apk`).
     Install,
+    /// Unpack the selected archive into a new folder.
+    Extract,
+    /// Pack the selected items into a zip.
+    Compress,
 }
 
 impl Command {
     /// Every command in menu id order.
-    pub const ALL: [Command; 15] = [
+    pub const ALL: [Command; 17] = [
         Command::Open,
         Command::Copy,
         Command::Cut,
@@ -110,6 +114,8 @@ impl Command {
         Command::Undo,
         Command::Eject,
         Command::Install,
+        Command::Extract,
+        Command::Compress,
     ];
 
     /// Menu item id.
@@ -140,6 +146,8 @@ impl Command {
             Command::Undo => "files.cmd.undo",
             Command::Eject => "files.cmd.eject",
             Command::Install => "files.cmd.install",
+            Command::Extract => "files.cmd.extract",
+            Command::Compress => "files.cmd.compress",
         }
     }
 }

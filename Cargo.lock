@@ -8832,12 +8832,15 @@ dependencies = [
 name = "ultar-files"
 version = "0.9.0"
 dependencies = [
+ "flate2",
  "png 0.17.16",
  "rustix",
+ "tar",
  "ultar-bus",
  "ultar-i18n",
  "ultar-surface",
  "ultar-ui",
+ "zip",
  "zune-jpeg",
 ]
 

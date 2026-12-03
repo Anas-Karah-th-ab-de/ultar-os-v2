@@ -206,3 +206,7 @@ files.pick.file = Datei in „{place}“ auswählen
 files.pick.folder = Ordner „{place}“ auswählen
 files.pick.choose = Auswählen
 files.pick.cancel = Abbrechen
+files.cmd.extract = Hier entpacken
+files.cmd.compress = Als zip packen
+files.notice.extracted = „{name}“ wurde in einen neuen Ordner entpackt
+files.notice.packed = Das Archiv wurde erstellt
