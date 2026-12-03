@@ -64,6 +64,23 @@ mcopy -i "$W/esp.img" "$EFI" ::/EFI/BOOT/BOOTX64.EFI
 if [ "${OPTIN:-1}" != 0 ]; then
   printf 'on\n' > "$W/intel-npu"; mcopy -i "$W/esp.img" "$W/intel-npu" ::/ultar/intel-npu
 fi
+# the NPU's firmware (linux-firmware, intel/vpu) for the stages N1/N2: from this machine, unpacked
+FW=""
+for f in "${NPU_FW:-}" /lib/firmware/intel/vpu/vpu_37xx_v1.bin /lib/firmware/intel/vpu/vpu_37xx_v1.bin.zst /lib/firmware/intel/vpu/vpu_37xx_v1.bin.xz; do
+  [ -n "$f" ] && [ -r "$f" ] && { FW=$f; break; }
+done
+if [ -n "$FW" ]; then
+  case "$FW" in
+    *.zst) zstd -dcq "$FW" > "$W/vpu.bin" ;;
+    *.xz) xz -dc "$FW" > "$W/vpu.bin" ;;
+    *) cp "$FW" "$W/vpu.bin" ;;
+  esac
+  mmd -i "$W/esp.img" ::/firmware
+  mcopy -i "$W/esp.img" "$W/vpu.bin" ::/firmware/vpu_37xx_v1.bin
+  echo "firmware: $FW ($(stat -c %s "$W/vpu.bin") bytes)"
+else
+  echo "firmware: none found (N1/N2 will report it)"
+fi
 head -c 262144 /dev/zero | tr '\0' ' ' > "$W/log.txt"; mcopy -i "$W/esp.img" "$W/log.txt" ::/ultar-kern/selbsttest.txt
 cp /usr/share/OVMF/OVMF_VARS_4M.fd "$W/vars.fd"
 

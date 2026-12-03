@@ -96,6 +96,7 @@ fn start(npu: &mut Npu) -> Result<u64, String> {
     }
     if let Err(e) = dev.boot(&mut npu.mmio, &mut KMem, &file, system_time_us()) {
         let d = dev.diagnose(&mut npu.mmio, &mut KMem);
+        crate::kprintln!("[intel-npu] MMU: {}", d.mmu_state);
         dev.stop(&mut npu.mmio);
         let _ = power::down(&mut npu.mmio, &npu.ratios);
         dev.release(&mut KMem);

@@ -213,6 +213,8 @@ pub struct Diagnosis {
     pub icb_status: u32,
     /// Readable text of the firmware's critical log.
     pub log: String,
+    /// The MMU's identification and what it was given ([`Mmu::state`]).
+    pub mmu_state: String,
 }
 
 impl Device {
@@ -310,6 +312,7 @@ impl Device {
             mmu_gerror: Mmu::global_errors(hw),
             icb_status: hw.read(ICB_STATUS_0),
             log: log_text(mem, self.logs.0, 2048),
+            mmu_state: self.mmu.state(hw, mem),
         }
     }
 

@@ -12,6 +12,7 @@ use crate::mem::{Block, Mem, PAGE};
 use crate::regs::*;
 use crate::{Error, Result};
 use alloc::collections::BTreeMap;
+use alloc::string::String;
 use alloc::vec::Vec;
 
 /// Global context (firmware).
@@ -23,6 +24,8 @@ pub const SSID_USER: u32 = 2;
 
 const CDTAB_LOG2: u64 = 8;
 const CD_SIZE: u64 = 64;
+/// Pages of the context descriptor table (256 descriptors).
+const CDTAB_PAGES: usize = ((CD_SIZE << CDTAB_LOG2) / PAGE) as usize;
 const STE_SIZE: u64 = 64;
 const STREAMS: [u64; 2] = [0, 3];
 const Q_LOG2: u32 = 4;
@@ -162,8 +165,9 @@ const fn at(v: u64, shift: u32) -> u64 {
 impl Mmu {
     /// Allocates the stream table, the context descriptor table and both queues.
     pub fn new(mem: &mut impl Mem) -> Result<Mmu> {
+        let cdtab = mem.alloc(CDTAB_PAGES).ok_or(Error::NoMemory)?;
         let mut page = || mem.alloc(1).ok_or(Error::NoMemory);
-        let (strtab, cdtab, cmdq, evtq) = (page()?, page()?, page()?, page()?);
+        let (strtab, cmdq, evtq) = (page()?, page()?, page()?);
         Ok(Mmu {
             strtab,
             cdtab,
@@ -176,9 +180,10 @@ impl Mmu {
 
     /// Gives the structures back (the MMU must be off).
     pub fn free(self, mem: &mut impl Mem) {
-        for p in [self.strtab, self.cdtab, self.cmdq, self.evtq] {
+        for p in [self.strtab, self.cmdq, self.evtq] {
             mem.free(p, 1);
         }
+        mem.free(self.cdtab, CDTAB_PAGES);
     }
 
     /// Stream table entries of streams 0 and 3: stage-1 translation through the context table.
@@ -215,7 +220,7 @@ impl Mmu {
                 | (1 << 45) // R
                 | (1 << 47) // ASET
                 | (1 << 31); // valid
-            if ssid == SSID_GLOBAL {
+            if ssid == SSID_GLOBAL || ssid == SSID_RESERVED {
                 cd[0] |= 1 << 46; // a fault of the firmware aborts the access
             }
             cd[1] = pgd & 0x000f_ffff_ffff_fff0;
@@ -333,6 +338,25 @@ impl Mmu {
         }
         hw.write(MMU_EVTQ_CONS_SEC, self.evt_cons);
         out
+    }
+
+    /// What the MMU is and what it was given, for a failed start: the identification registers,
+    /// the control register as taken over, and the first words of stream 3's entry and of the
+    /// global context's descriptor as they stand in memory.
+    pub fn state(&self, hw: &mut impl Hw, mem: &mut impl Mem) -> String {
+        let ids = [MMU_IDR0, MMU_IDR1, MMU_IDR3, MMU_IDR5].map(|r| hw.read(r));
+        let ste = self.strtab + 3 * STE_SIZE;
+        let words = |mem: &mut dyn FnMut(u64) -> u64, at: u64| [0, 8, 16, 24].map(|o| mem(at + o));
+        let mut read = |a: u64| mem.read_u64(a);
+        let (ste, cd) = (words(&mut read, ste), words(&mut read, self.cdtab));
+        alloc::format!(
+            "IDR0/1/3/5 {ids:x?}, substream ids valid {:#x}, walker {:#x}, CR0ACK {:#x}, strtab {:#x} STE3 {ste:x?}, cdtab {:#x} CD0 {cd:x?}",
+            hw.read(TBU_MMUSSIDV),
+            hw.read(TCU_PTW_OVERRIDES),
+            hw.read(MMU_CR0ACK),
+            self.strtab,
+            self.cdtab
+        )
     }
 
     /// The global error register (0: none).
