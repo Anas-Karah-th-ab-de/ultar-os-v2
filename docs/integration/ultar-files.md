@@ -129,3 +129,11 @@ from the board HTML of Main and DesktopTop, board labels = accessible names).
 anything: zip and 7z from their table, a packed tar by reading at most 256 MiB of it; control
 characters of a name never reach the screen. Tests: `tests/archive_more.rs` (5). Not there: rar (its
 decoder's licence), archives with a password, taking one file out of an archive.
+
+### Archives with a password (03.12.2026)
+"Extract" on a zip (AES or the old ZipCrypto) or 7z (AES) archive that is locked
+(`archive_more::locked`) opens a password dialog first (`Dialog::Password`, masked field), then
+`JobKind::Unlock`. A wrong password unpacks nothing and leaves no folder behind. The password lives
+in the job only; it is not stored. Tests: `tests/archive_more.rs` (locked zip and 7z, wrong and right
+password, the dialog). Not there: a message that says "wrong password" rather than "could not be
+unpacked"; locked archives in "Show contents" when the list itself is locked.

@@ -169,6 +169,8 @@ pub enum Effect {
     Job(JobKind),
     /// Look into an archive and show what it holds.
     Peek(crate::fs::Loc),
+    /// Unpack an archive; a locked one asks for its password first.
+    Unpack(crate::fs::Loc),
     /// Erase and format the drive `id` under `name`; `true`: overwrite all of it first.
     Format(String, String, bool),
     /// Open `uri` with `app` (`launcher.start` v2); `fallback` is the Store page to offer

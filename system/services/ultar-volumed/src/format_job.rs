@@ -21,6 +21,11 @@ fn run(node: &Path, label: &str, wipe: bool) -> Result<(), FormatError> {
         .open(node)
         .map_err(|_| FormatError::Io)?;
     let size = drive.seek(SeekFrom::End(0)).map_err(|_| FormatError::Io)?;
+    if wipe {
+        // first the drive's own erase, where it has one: only that reaches the spare blocks
+        // of a flash drive. The overwrite below follows in every case.
+        let _ = ultar_hal_linux::discard::discard_all(&drive, size);
+    }
     erase_and_format(&mut drive, size, label, wipe, &mut |_| {})?;
     drive.sync_all().map_err(|_| FormatError::Io)
 }

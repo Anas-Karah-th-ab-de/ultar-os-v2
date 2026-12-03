@@ -433,6 +433,14 @@ fn dialog_ok(s: &mut State, policy: Policy) -> Vec<Effect> {
 
 /// The rename dialog was confirmed with `text`.
 pub fn rename(s: &mut State, text: &str) -> Vec<Effect> {
+    // the same field asks for the password of a locked archive (not trimmed, never empty)
+    if let Some(Dialog::Password(archive)) = s.dialog.clone() {
+        if text.is_empty() {
+            return Vec::new();
+        }
+        s.dialog = None;
+        return vec![Effect::Job(JobKind::Unlock(archive, text.to_owned()))];
+    }
     let Some(Dialog::Rename(loc)) = s.dialog.clone() else {
         return Vec::new();
     };

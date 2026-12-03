@@ -214,6 +214,12 @@ fn new_folder(fs: &Fs, archive: &Loc) -> Result<(Format, Loc, std::fs::File, u64
 /// ending. `done` names the archive and the new folder (undo moves that folder to the
 /// trash); `failed` lists the archive once per entry that was left out, with the reason.
 pub fn extract(job: &mut Job<'_>, fs: &Fs, archive: &Loc) -> Report {
+    extract_with(job, fs, archive, None)
+}
+
+/// As [`extract`], with the password of a locked zip or 7z archive. A wrong password leaves
+/// its entries out (they cannot be read) and, when nothing could be read, no folder behind.
+pub fn extract_with(job: &mut Job<'_>, fs: &Fs, archive: &Loc, password: Option<&str>) -> Report {
     let mut report = Report::default();
     let (format, dest, file, size) = match new_folder(fs, archive) {
         Ok(made) => made,
@@ -239,16 +245,18 @@ pub fn extract(job: &mut Job<'_>, fs: &Fs, archive: &Loc) -> Report {
     };
     let mut failed = Vec::new();
     let end = match format {
-        Format::Zip => unzip(&mut unpack, input, &mut failed),
+        Format::Zip => unzip(&mut unpack, input, password, &mut failed),
         Format::Tar => untar(&mut unpack, input, &mut failed),
-        Format::SevenZ => super::archive_more::un7z(&mut unpack, input, &mut failed),
+        Format::SevenZ => super::archive_more::un7z(&mut unpack, input, password, &mut failed),
         packed => match super::archive_more::unpacked(packed, input) {
             Ok(mut plain) => untar(&mut unpack, &mut plain, &mut failed),
             Err(e) => Err(e),
         },
     };
-    // an archive that could not be read at all leaves no empty folder behind
-    let nothing = end.is_err() && fs.list(&dest).is_ok_and(|l| l.is_empty());
+    // an archive of which nothing could be read (damaged, or locked without the right
+    // password) leaves no empty folder behind
+    let unread = end.is_err() || !failed.is_empty();
+    let nothing = unread && fs.list(&dest).is_ok_and(|l| l.is_empty());
     if nothing {
         let _ = fs.remove_one(&dest, true);
     } else {
@@ -280,6 +288,7 @@ pub(super) fn note(result: Result<(), FsError>, failed: &mut Vec<FsError>) -> Re
 fn unzip(
     unpack: &mut Unpack<'_, '_>,
     input: impl Read + Seek,
+    password: Option<&str>,
     failed: &mut Vec<FsError>,
 ) -> Result<(), FsError> {
     let mut zip = zip::ZipArchive::new(input).map_err(|_| FsError::BadRecord)?;
@@ -287,7 +296,11 @@ fn unzip(
         unpack.entry()?;
         let one = (|| {
             // an encrypted or damaged entry
-            let mut entry = zip.by_index(index).map_err(|_| FsError::BadRecord)?;
+            let entry = match password {
+                Some(p) => zip.by_index_decrypt(index, p.as_bytes()),
+                None => zip.by_index(index),
+            };
+            let mut entry = entry.map_err(|_| FsError::BadRecord)?;
             let parts = parts_of(entry.name_raw())?;
             if entry.is_dir() {
                 return unpack.folder(&parts).map(|_| ());

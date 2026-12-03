@@ -43,6 +43,13 @@ impl App {
                 Effect::ForeignInstall => self.foreign_install(),
                 Effect::Picked(loc) => self.picked(loc),
                 Effect::Peek(archive) => self.peek(archive),
+                Effect::Unpack(archive) => {
+                    if crate::fs::archive_more::locked(&self.fs, &archive) {
+                        self.state.dialog = Some(crate::model::Dialog::Password(archive));
+                    } else {
+                        self.apply(vec![Effect::Job(JobKind::Extract(archive))]);
+                    }
+                }
                 Effect::Format(id, name, wipe) => {
                     let started = self.ports.volumes.format(&id, &name, wipe).unwrap_or(false);
                     let more =

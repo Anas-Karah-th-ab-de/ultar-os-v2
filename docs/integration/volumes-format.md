@@ -13,7 +13,13 @@ notification says how it went. Two ways:
 (wear levelling) and keep spare blocks no operating system can address. Overwriting therefore cannot
 *guarantee* that nothing is left. What can: the drive's own erase command (ATA Secure Erase, NVMe
 Sanitize/Format, SD ERASE) – or never writing plain data at all (encrypt the drive, then destroy the
-key). Neither is built yet; the dialog says so in plain words instead of promising more.
+key). **Built since (03.12.2026):** before the overwrite, "Erase completely" asks the drive itself to drop
+all of its blocks (`ultar-hal-linux/src/discard.rs`): `BLKSECDISCARD` (the drive's secure erase: SD
+and eMMC cards; few USB sticks pass it on), otherwise `BLKDISCARD` (TRIM/UNMAP). Where the drive
+honours it, the spare blocks go too; where it does not, nothing is lost – the overwrite follows in
+every case. Still not built: ATA Secure Erase and NVMe Sanitize (commands for built-in disks, which
+this call refuses anyway) and encryption with a destroyed key. The dialog keeps saying that flash
+drives may retain remains, because a drive's discard is its promise, not a proof.
 
 **Rules.**
 - Only a drive that can be pulled and is mounted for the person in front. A disk built into the

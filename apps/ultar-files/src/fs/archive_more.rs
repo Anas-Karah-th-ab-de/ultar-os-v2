@@ -33,9 +33,15 @@ pub(super) fn unpacked<'a>(
     })
 }
 
-fn reader<R: Read + Seek>(input: R) -> Result<sevenz_rust2::ArchiveReader<R>, FsError> {
-    // an archive with a password, or one that is none
-    let password = sevenz_rust2::Password::empty();
+fn reader<R: Read + Seek>(
+    input: R,
+    password: Option<&str>,
+) -> Result<sevenz_rust2::ArchiveReader<R>, FsError> {
+    // without the right password: an archive whose list is locked too, or one that is none
+    let password = password.map_or(
+        sevenz_rust2::Password::empty(),
+        sevenz_rust2::Password::from,
+    );
     sevenz_rust2::ArchiveReader::new_with_memory_limit(input, password, DECODER_KB as usize)
         .map_err(|_| FsError::BadRecord)
 }
@@ -44,9 +50,10 @@ fn reader<R: Read + Seek>(input: R) -> Result<sevenz_rust2::ArchiveReader<R>, Fs
 pub(super) fn un7z(
     unpack: &mut Unpack<'_, '_>,
     input: impl Read + Seek,
+    password: Option<&str>,
     failed: &mut Vec<FsError>,
 ) -> Result<(), FsError> {
-    let mut archive = reader(input)?;
+    let mut archive = reader(input, password)?;
     let mut end = Ok(());
     let walked = archive.for_each_entries(|entry, data| {
         let one = unpack.entry().and_then(|()| {
@@ -68,6 +75,44 @@ pub(super) fn un7z(
     });
     end?;
     walked.map_err(|_| FsError::BadRecord)
+}
+
+/// Whether `archive` needs a password to be unpacked: a zip with a locked entry, or a 7z
+/// archive whose list or first file cannot be read without one. Other formats have none.
+pub fn locked(fs: &Fs, archive: &Loc) -> bool {
+    let Some((format, _)) = archive.name().and_then(format_of) else {
+        return false;
+    };
+    let Ok(file) = fs.open_read(archive) else {
+        return false;
+    };
+    match format {
+        Format::Zip => zip::ZipArchive::new(file).is_ok_and(|mut zip| {
+            (0..zip.len().min(MAX_LISTED))
+                .any(|i| zip.by_index_raw(i).is_ok_and(|entry| entry.encrypted()))
+        }),
+        Format::SevenZ => {
+            use sevenz_rust2::Error::{MaybeBadPassword, PasswordRequired};
+            let needs =
+                |e: &sevenz_rust2::Error| matches!(e, PasswordRequired | MaybeBadPassword(_));
+            let password = sevenz_rust2::Password::empty();
+            match sevenz_rust2::ArchiveReader::new_with_memory_limit(
+                file,
+                password,
+                DECODER_KB as usize,
+            ) {
+                Err(e) => needs(&e),
+                // reading the first file's start shows whether the content is locked
+                Ok(mut archive) => archive
+                    .for_each_entries(|_, data| {
+                        let mut byte = [0u8; 1];
+                        data.read(&mut byte).map(|_| false).map_err(Into::into)
+                    })
+                    .is_err_and(|e| needs(&e)),
+            }
+        }
+        _ => false,
+    }
 }
 
 /// One entry of an archive, as a look into it shows it.
@@ -130,7 +175,7 @@ pub fn list(fs: &Fs, archive: &Loc) -> Result<Listing, FsError> {
             }
         }
         Format::SevenZ => {
-            let archive = reader(file)?;
+            let archive = reader(file, None)?;
             for entry in &archive.archive().files {
                 if !out.take(entry.name().as_bytes(), entry.size(), entry.is_directory()) {
                     break;

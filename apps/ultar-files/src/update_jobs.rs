@@ -18,7 +18,7 @@ fn notice_of_job(kind: &JobKind) -> (&'static str, bool) {
         JobKind::Purge(_) => ("files.notice.purged", false),
         JobKind::Empty => ("files.notice.emptied", false),
         JobKind::Undo => ("files.notice.undone", false),
-        JobKind::Extract(_) => ("files.notice.extracted", true),
+        JobKind::Extract(_) | JobKind::Unlock(..) => ("files.notice.extracted", true),
         JobKind::Pack(..) => ("files.notice.packed", true),
     }
 }
@@ -82,7 +82,7 @@ pub(crate) fn archive_command(s: &mut State, cmd: Command, sel: Vec<Loc>) -> Vec
     use crate::fs::archive::{format_of, zip_name};
     match (cmd, sel.as_slice()) {
         (Command::Extract, [one]) if one.name().is_some_and(|n| format_of(n).is_some()) => {
-            vec![Effect::Job(JobKind::Extract(one.clone()))]
+            vec![Effect::Unpack(one.clone())]
         }
         (Command::Peek, [one]) if one.name().is_some_and(|n| format_of(n).is_some()) => {
             vec![Effect::Peek(one.clone())]

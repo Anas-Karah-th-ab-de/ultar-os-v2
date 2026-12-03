@@ -42,6 +42,10 @@ pub fn build(ui: &mut Ui, b: &mut Built, s: &State, fs: &Fs) -> Result<(), UiErr
         D::DriveBusy(_) => (Label::key("files.busy.title"), true),
         D::Failed(e, n) => (Label::key_count(e.key(), "count", *n as i64), true),
         D::Foreign(sheet) => (super::foreign::title(sheet), false),
+        D::Password(loc) => (
+            Label::key_with("files.password.title", &[("name", &display_name(loc))]),
+            false,
+        ),
         D::Format(_, name) => (
             Label::key_with("files.format.title", &[("name", name)]),
             true,
@@ -109,6 +113,11 @@ fn body(ui: &mut Ui, b: &mut Built, id: NodeId, s: &State, d: &D, fs: &Fs) -> Re
         D::Properties(loc) => properties(ui, id, fs, loc, s)?,
         D::Foreign(sheet) => super::foreign::body(ui, b, id, sheet)?,
         D::Contents(_, listing) => contents(ui, id, listing)?,
+        D::Password(_) => {
+            let field = TextField::password(Label::key("files.password.field")).labelled();
+            let field = ui.add(id, field)?;
+            b.rename = Some(b.mark(field, Target::RenameField));
+        }
         D::Format(..) => {
             text(ui, id, Label::key("files.format.message"))?;
             text(ui, id, Label::key("files.format.flash"))?;
@@ -234,6 +243,7 @@ fn buttons(ui: &mut Ui, b: &mut Built, id: NodeId, d: &D) -> Result<Option<NodeI
     let row = ui.add(id, Flex::row().gap(Space::S8).main(MainAlign::End))?;
     let (cancel, alt, ok, danger) = match d {
         D::Rename(_) => (Some("files.cancel"), None, Some("files.cmd.rename"), false),
+        D::Password(_) => (Some("files.cancel"), None, Some("files.cmd.extract"), false),
         D::ConfirmEmpty => (
             Some("files.cancel"),
             None,

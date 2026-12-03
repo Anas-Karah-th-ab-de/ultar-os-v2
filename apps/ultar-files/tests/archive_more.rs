@@ -280,3 +280,96 @@ fn a_removable_drive_is_formatted_only_after_the_question() {
         Some("files.notice.formatting")
     );
 }
+
+fn locked_zip() -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let o = zip::write::SimpleFileOptions::default()
+        .with_aes_encryption(zip::AesMode::Aes256, "sesam öffne");
+    zip.start_file("geheim.txt", o).unwrap();
+    zip.write_all(b"top secret").unwrap();
+    zip.finish().unwrap().into_inner()
+}
+
+fn locked_seven() -> Vec<u8> {
+    use sevenz_rust2::encoder_options::AesEncoderOptions;
+    use sevenz_rust2::{ArchiveEntry, ArchiveWriter, EncoderMethod, Password};
+    let mut writer = ArchiveWriter::new(std::io::Cursor::new(Vec::new())).unwrap();
+    writer.set_content_methods(vec![
+        AesEncoderOptions::new(Password::from("sesam öffne")).into(),
+        EncoderMethod::LZMA2.into(),
+    ]);
+    let entry = ArchiveEntry::new_file("geheim.txt");
+    writer
+        .push_archive_entry(entry, Some(&b"top secret"[..]))
+        .unwrap();
+    writer.finish().unwrap().into_inner()
+}
+
+#[test]
+fn a_locked_archive_asks_for_its_password_and_opens_only_with_the_right_one() {
+    use ultar_files::fs::archive::extract_with;
+    use ultar_files::fs::archive_more::locked;
+    for (name, data) in [("z.zip", locked_zip()), ("s.7z", locked_seven())] {
+        let root = Root::new();
+        root.write(&format!("documents/{name}"), &data);
+        root.write("documents/open.7z", &seven());
+        let fs = root.fs();
+        let archive = loc(AreaId::Documents, &[name]);
+        assert!(locked(&fs, &archive), "{name}");
+        assert!(!locked(&fs, &loc(AreaId::Documents, &["open.7z"])));
+        let with = |password: Option<&str>| {
+            let mut sink = |_: Progress| {};
+            let mut job = Job::new(&fs, Cancel::default(), &mut sink);
+            extract_with(&mut job, &fs, &archive, password)
+        };
+        let folder = format!("documents/{}", &name[..1]);
+        // no password, and a wrong one: nothing readable, no folder left behind
+        for wrong in [None, Some("falsch")] {
+            let report = with(wrong);
+            assert!(
+                report.done.is_empty() && !report.failed.is_empty(),
+                "{name} {wrong:?}"
+            );
+            assert!(!exists(&root.path(&folder)), "{name} {wrong:?}");
+        }
+        let report = with(Some("sesam öffne"));
+        assert!(report.failed.is_empty(), "{name}: {:?}", report.failed);
+        assert_eq!(
+            read(&root, &format!("{folder}/geheim.txt")),
+            "top secret",
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn extract_on_a_locked_archive_opens_the_password_dialog() {
+    use ultar_files::action::Command;
+    use ultar_files::model::Dialog;
+    use ultar_ui::event::ActionKind;
+    let root = Root::new();
+    root.write("documents/z.zip", &locked_zip());
+    let mode = ultar_files::Mode::Window;
+    let (mut app, _) = app(
+        &root,
+        mode,
+        ultar_i18n::Lang::En,
+        Some("files://documents/"),
+    );
+    let items = app.built().items.expect("items");
+    app.state.selected = vec!["z.zip".into()];
+    act(
+        &mut app,
+        items,
+        ActionKind::MenuChosen(Command::Extract.id()),
+    );
+    assert!(
+        matches!(app.state.dialog, Some(Dialog::Password(_))),
+        "{:?}",
+        app.state.dialog
+    );
+    assert!(
+        !exists(&root.path("documents/z")),
+        "nothing is unpacked before the password"
+    );
+}

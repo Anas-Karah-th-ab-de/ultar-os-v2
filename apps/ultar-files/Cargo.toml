@@ -28,19 +28,19 @@ zune-jpeg = "0.5"
 # Archives (fs/archive.rs): the same reviewed crates the office apps and the service for apps
 # from other systems use; every entry is hostile input and is written by Files' own checked
 # walk, never by the crates' own unpackers.
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "2", default-features = false, features = ["deflate", "aes-crypto"] }
 tar = { version = "0.4", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 # More archive formats, all decoders in pure Rust: xz (lzma-rust2, Apache-2.0), zstd (ruzstd, MIT),
 # 7z (sevenz-rust2, Apache-2.0). rar is left out: its decoder's licence forbids free reuse.
 lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz"] }
 ruzstd = { version = "0.9", default-features = false, features = ["std"] }
-sevenz-rust2 = { version = "0.27", default-features = false }
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["aes256"] }
 
 [dev-dependencies]
 # encoders, to make the archives the tests unpack
 lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz", "encoder"] }
-sevenz-rust2 = { version = "0.27", default-features = false, features = ["compress"] }
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["compress", "aes256"] }
 ultar-ui = { path = "../../platform/ultar-ui" }
 png = "0.17"
 rustix = { version = "1", default-features = false, features = ["std", "fs", "process"] }

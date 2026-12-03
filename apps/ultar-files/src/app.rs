@@ -335,7 +335,7 @@ impl App {
                 }
                 (Some(Target::RenameField), ActionKind::Submitted)
                 | (Some(Target::DialogOk), ActionKind::Activated)
-                    if matches!(self.state.dialog, Some(Dialog::Rename(_))) =>
+                    if self.asks_text() =>
                 {
                     effects.extend(self.confirm_rename());
                     rebuild = true;
@@ -479,6 +479,12 @@ impl App {
     pub(crate) fn read_selection(&mut self) {
         let names = self.selected_in_tree();
         update::select(&mut self.state, names);
+    }
+
+    /// A dialog with the one text field is open (a new name, or an archive's password).
+    fn asks_text(&self) -> bool {
+        let dialog = &self.state.dialog;
+        matches!(dialog, Some(Dialog::Rename(_) | Dialog::Password(_)))
     }
 
     fn confirm_rename(&mut self) -> Vec<Effect> {
