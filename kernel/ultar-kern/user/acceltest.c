@@ -219,7 +219,7 @@ static void idle(int fd) {
   struct bo cmd, data;
   int64_t ns;
   if (create(fd, 4096, BO_MAPPABLE, &cmd) || create(fd, 0x4000, BO_MAPPABLE, &data)) {
-    check(0, "buffers for the idle test", "");
+    check(0, "buffers for the idle test", "%s", "");
     return;
   }
   int r = job(fd, &cmd, &data, 0, 7, &ns);
