@@ -24,7 +24,7 @@ was das Gerät oder ihn braucht.
 | 2.3 | Browser, Telefon, Kamera fehlen in `apps.list` | Cloud | D ebd. |
 | 2.4 | Große Pakete (Browser): der Starter liest ein Paket ganz in den Speicher (Grenze 64 MiB) → Prüfung im Datenstrom | Cloud | D ebd. |
 | 2.5 | Browser-Bündel (Servo): unsigniert, Paketart `runtime` im Store ungeprüft, Start der Engine durch den Browser auf dem Kern ungeprüft | Cloud + QEMU | D `integration/servo-*.md` |
-| 2.6 | Store: Fortschritt in Prozent, „Platz frei machen“, Größe installierter Apps; Klick im Store am Gerät prüfen | Cloud · Gerät | D `integration/ultar-store.md` |
+| 2.6 | Store – **gebaut 04.12.** (`9c0d833`): Fortschritt in Prozent beim Laden (Kachel, Zeile, App-Seite), Abbrechen stoppt wirklich; Größe installierter Apps aus dem signierten Katalog („laut Katalog, ohne deine Daten“); bei vollem Speicher eigener Fehlertext und Sprung zu Einstellungen › Speicher. **Offen (braucht neuen Vertrag am Starter):** gemessene Größe in `launcher.list`, Fortschritt des Installationsteils, echtes „Platz frei machen“ (`launcher.free*`, Kein-Platz-Fehlercode). **Am Gerät:** Laden mit Prozent, Sprung zu den Einstellungen, Klick im Store | Cloud · Gerät | C |
 
 ### 3. Kern
 | # | Was | Wo | Quelle |
