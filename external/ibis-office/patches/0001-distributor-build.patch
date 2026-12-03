@@ -3727,6 +3727,38 @@ index e3afe18..8936e73 100644
              window.zoom_window();
          })
          .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(crate::i18n::text(max_tip)).build(window, cx));
+diff --git a/crates/ibis-office-shell/src/chrome_defaults.rs b/crates/ibis-office-shell/src/chrome_defaults.rs
+index 572b0ca..e9d2593 100644
+--- a/crates/ibis-office-shell/src/chrome_defaults.rs
++++ b/crates/ibis-office-shell/src/chrome_defaults.rs
+@@ -79,19 +79,24 @@ pub(crate) fn menus(editor: &SlideEditor) -> Menus {
+                 ];
+                 // The update's check and log (no update in the browser).
+                 // No check on iOS and Android (K0087: the stores update the app); the log stays.
++                // A build that stays off the network (`dist::OFFLINE`) has neither: its updates come from its distributor.
++                let offline = ibis_office_base::dist::OFFLINE;
+                 #[cfg(not(target_family = "wasm"))]
+-                if !crate::mobile_os::is_mobile_os() {
++                if !crate::mobile_os::is_mobile_os() && !offline {
+                     entries.push(item("help.check-update", "download").on(|_, _, cx| crate::update::check_now(cx)).into());
+                 }
+                 #[cfg(not(target_family = "wasm"))]
+-                entries.push(item("help.update-log", "description").on(|_, _, cx| crate::update::reveal_log(cx)).into());
++                if !offline {
++                    entries.push(item("help.update-log", "description").on(|_, _, cx| crate::update::reveal_log(cx)).into());
++                }
+                 // Linux's AppImage: ask again about the list of apps (without its entry the dock shows no icon).
+                 if crate::linux_desktop::is_appimage() {
+                     entries.push(item("help.register-desktop", "download").on(|_, _, cx| crate::linux_desktop::register_again(cx)).into());
+                 }
+                 // セットアップ (K0001): the fonts that can be downloaded (every platform; the browser keeps them in IndexedDB).
+                 // Not with `?fd=0` (the playground: no guidance to the downloads).
+-                if crate::embed::font_prompt() {
++                // Not in a build off the network either: there is nothing it could download.
++                if crate::embed::font_prompt() && !offline {
+                     entries.push(item("help.setup", "download").on(|this, window, cx| this.open_font_setup(window, cx)).into());
+                 }
+                 // ソースコード (AGPL)… (K0036): the project's page on GitHub, so that the users of a fork's build also learn of ibis-office.
 diff --git a/crates/ibis-office-shell/src/editor.rs b/crates/ibis-office-shell/src/editor.rs
 index ceac2e7..c0c2790 100644
 --- a/crates/ibis-office-shell/src/editor.rs
@@ -3931,6 +3963,22 @@ index a48d437..49cb1ef 100644
          self.file_name = Some(name);
          // A newly created file becomes recent as soon as its first save succeeds.
          self.recent_files = crate::recent_files::add(&path);
+diff --git a/crates/ibis-office-shell/src/settings_dialog.rs b/crates/ibis-office-shell/src/settings_dialog.rs
+index c167a23..668ff56 100644
+--- a/crates/ibis-office-shell/src/settings_dialog.rs
++++ b/crates/ibis-office-shell/src/settings_dialog.rs
+@@ -399,6 +399,11 @@ impl SlideEditor {
+                 cx.notify();
+             })));
+         // 起動時に更新を確かめる (no update in the browser).
++        // A build that stays off the network has no updates of its own to check for.
++        #[cfg(not(target_family = "wasm"))]
++        if ibis_office_base::dist::OFFLINE {
++            return body;
++        }
+         #[cfg(not(target_family = "wasm"))]
+         let body = body
+             .child(checkbox_button("settings-check-updates", text("fix.update.setting"), crate::update::check_enabled(), false, cx.listener(|_, _, _, cx| {
 diff --git a/crates/ibis-office-shell/src/start_view.rs b/crates/ibis-office-shell/src/start_view.rs
 index 5a0c992..e6405fd 100644
 --- a/crates/ibis-office-shell/src/start_view.rs

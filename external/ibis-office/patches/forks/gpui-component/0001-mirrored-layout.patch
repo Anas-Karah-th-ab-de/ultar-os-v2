@@ -1,3 +1,17 @@
+diff --git a/src/input/input.rs b/src/input/input.rs
+index bbf9073..9e26e48 100644
+--- a/src/input/input.rs
++++ b/src/input/input.rs
+@@ -700,6 +700,9 @@ impl RenderOnce for Input {
+                     Self::handle_accessibility_set_value(&accessibility_state, data, window, cx);
+                 })
+             })
++            // Modified by KM Code Craft (2026-12-04): a field's text, caret and placeholder start at the same side whatever
++            // the window's direction (the caret's place is computed from the left).
++            .keep_direction()
+             .flex()
+             .size_full()
+             .line_height(LINE_HEIGHT)
 diff --git a/src/menu/popup_menu.rs b/src/menu/popup_menu.rs
 index ed67a4b..846acb2 100644
 --- a/src/menu/popup_menu.rs

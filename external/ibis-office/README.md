@@ -22,7 +22,7 @@ The phone keeps `apps/ultar-office` (static, no GPU needed); `udoc` stays the he
 | `IBIS_DIST_OFFLINE`: no update check, no font download, `IMAGE(address)` shows #BLOCKED! | S1, S2, S4 |
 | `IBIS_DIST_MIRROR` with `patches/forks/gpui-pre` (layout direction) and `gpui-component` (submenu arrow): right-to-left windows while the words are Arabic | Arabic is read from the right |
 | `IBIS_DIST_MENU_SYMBOLS`: a symbol before each name of the menu bar, no access letter in parentheses after Arabic words (`ملف`, not `ملف(F)`); Alt+letter still works | the menus as an Arabic office shows them |
-| offline build: the start page does not show the request for reports with a link to upstream's issues; the logo in the menu row is the mark's letters alone | cannot be opened without network; readable at 22 px |
+| offline build: Help and Settings have no update, update-log or font-download entries; the start page does not show the request for reports with a link to upstream's issues; the logo in the menu row is the mark's letters alone | cannot be opened without network; readable at 22 px |
 | an archive may expand to 2 GiB at most | S3 |
 | `url` 2.5.9 | S6 (RUSTSEC-2026-0592) |
 
@@ -78,8 +78,8 @@ makes no connection, and `tools/release/check-staging.sh` (install and start thr
 - Drawing is in software: an app's cell has no graphics device. Large documents scroll slower than with a GPU.
 - Arabic: the words are Arabic (`i18n/ar`, 10 661 lines) and the windows run from right to left
   (`IBIS_DIST_MIRROR`, `patches/forks/gpui-pre`: menus, toolbars, panels, status bar; a document's own view, the
-  rulers, the sheet's tabs and the zoom slider keep their direction). Checked on pictures of the windows and
-  menus (`pruefung/tour.sh`); dialogs and dragging (splitters, panels) were not gone through one by one.
+  rulers, the sheet's tabs, the zoom slider and text fields keep their direction). Checked on pictures of the windows and
+  menus, the settings dialog and the side panes (`pruefung/tour.sh`); dragging (splitters) was not tried.
   German words (`i18n/de`) the same way, laid out from the left.
 - Links in a document are not opened (the app has no network and starts no other app): the address is put on the
   clipboard and a notification says so.
