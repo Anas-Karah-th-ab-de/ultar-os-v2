@@ -2,8 +2,12 @@
 # program itself and the graphics package it stands on:
 #
 #   Mesa's Vulkan drivers for Intel graphics and in software (lavapipe: a machine without Intel
-#   graphics still shows the office suite), and libgcc_s (the unwinding library a Rust program
-#   built for the C library loads).
+#   graphics still shows the office suite; an app's cell has no graphics device, so the store
+#   package of Ultar Office ships only this one).
+#
+# libgcc_s (the unwinding library a Rust program built for the C library loads) is the compiler's
+# own runtime library and is taken, like the compiler, from the build machine when the store
+# package is put together (external/ibis-office/host/prepare-payload.sh).
 #
 # The C library, its loader, zlib, libdrm and the Vulkan loader are those of
 # `/pkg/grafik-laufzeit` (`uses`): this package is built against them and started by that loader.
@@ -294,31 +298,6 @@ build = [
   "meson setup build --prefix={prefix} --libdir=lib --buildtype=release -Dplatforms= -Dgallium-drivers=llvmpipe -Dvulkan-drivers=intel,swrast -Dvulkan-layers= -Dtools= -Dvideo-codecs= -Dllvm=enabled -Dshared-llvm=disabled -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Degl=disabled -Dglx=disabled -Dgbm=disabled -Dglvnd=disabled -Dxmlconfig=disabled -Dexpat=disabled -Dzstd=disabled -Dintel-rt=disabled -Dvalgrind=disabled -Dlibunwind=disabled -Dlmsensors=disabled -Dbuild-tests=false",
   "ninja -C build -j{jobs}",
   "ninja -C build install",
-]
-
-[[part]]
-name = "gcc-runtime"
-kind = "runtime"
-version = "15.2.0"
-source = "https://mirrors.dotsrc.org/gnu/gcc/gcc-{version}/gcc-{version}.tar.xz"
-mirror = "https://ftp.gnu.org/gnu/gcc/gcc-{version}/gcc-{version}.tar.xz"
-sha256 = "438fd996826b0c82485a29da03a72d71d6e3541a83ec702df4271f6fe025d24e"
-upstream = "https://gcc.gnu.org/git/gcc.git"
-tag = "releases/gcc-{version}"
-license = "GPL-3.0-or-later WITH GCC-exception-3.1 (libstdc++, libgcc_s: GCC Runtime Library Exception)"
-why = "libgcc_s: the unwinding library every Rust program built for the C library loads (Ultar Office). Only this one shared library is taken from the build (the compiler is built to get it, not shipped); the licence allows shipping it, the source is the pinned release named here"
-# The target libraries are compiled by the compiler built in this part against the build
-# machine's glibc headers (symbol versions glibc 2.44 offers as well). Only the shared libraries
-# are copied into the package: no headers, no static libraries (the C++ headers would otherwise
-# reach the include path of the parts after this one).
-build = [
-  "mkdir build",
-  "cd build && env -u CC -u CXX -u LDFLAGS ../configure --prefix={build}/gcc-install --disable-multilib --enable-languages=c,c++ --disable-bootstrap --disable-nls --disable-libsanitizer --disable-libgomp --disable-libquadmath --disable-libatomic --disable-libssp --disable-libvtv --disable-libitm --disable-libstdcxx-pch --with-gmp={tools} --with-mpfr={tools} --with-mpc={tools}",
-  "cd build && env -u CC -u CXX -u LDFLAGS make -j{jobs} all-target-libgcc all-target-libstdc++-v3",
-  "cd build && env -u CC -u CXX -u LDFLAGS make install-target-libgcc install-target-libstdc++-v3",
-  "mkdir -p {prefix}/lib {prefix}/share/ultar/licenses",
-  "for f in $(find {build}/gcc-install -name 'libgcc_s.so.1'); do cp -a $f {prefix}/lib/; done",
-  "cp COPYING3 COPYING.RUNTIME {prefix}/share/ultar/licenses/",
 ]
 
 # ---- proof that the package works alone ---------------------------------------------------

@@ -36,7 +36,15 @@ strip --strip-unneeded "$payload/assets/libexec/ibisOffice"
 # the first one that holds a library wins). Everything the program and the driver name as NEEDED, nothing else.
 runtime_dirs="${ULTAR_OFFICE_RUNTIME:-/pkg/buero-laufzeit /pkg/grafik-laufzeit}"
 rt="$payload/assets/runtime"; mkdir -p "$rt/lib" "$rt/icd"
-find_lib() { local d f; for d in $runtime_dirs; do for f in "$d/lib/$1" "$d/lib64/$1" "$d/lib/x86_64-linux-gnu/$1"; do [ -e "$f" ] && { echo "$f"; return 0; }; done; done; return 1; }
+# libgcc_s (unwinding, needed by every Rust program linked to a C library) is the compiler's own runtime library
+# and comes, like the compiler, from the build machine (tools/ultar-paketbau/README.md, "Still taken from the
+# build machine"); GCC's Runtime Library Exception allows shipping it.
+find_lib() {
+  local d f
+  for d in $runtime_dirs; do for f in "$d/lib/$1" "$d/lib64/$1" "$d/lib/x86_64-linux-gnu/$1"; do [ -e "$f" ] && { echo "$f"; return 0; }; done; done
+  if [ "$1" = libgcc_s.so.1 ]; then f="$("${CC:-gcc}" -print-file-name=libgcc_s.so.1)"; [ -e "$f" ] && { echo "$f"; return 0; }; fi
+  return 1
+}
 queue="ld-linux-x86-64.so.2 libvulkan.so.1 libvulkan_lvp.so $needed"; seen=" "
 while [ -n "$queue" ]; do
   set -- $queue; lib="$1"; shift; queue="$*"
