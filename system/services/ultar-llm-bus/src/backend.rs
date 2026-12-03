@@ -156,6 +156,9 @@ impl Backend {
         if let Some(m) = model {
             body["model"] = json!(m);
         }
+        if wants_json(system) {
+            body["response_format"] = json!({"type": "json_object"});
+        }
         let reply = self.request("POST", "/v1/chat/completions", &body.to_string(), wait)?;
         let text = reply["choices"][0]["message"]["content"].as_str()?;
         let mut end = text.len().min(MAX_ANSWER);
@@ -173,9 +176,25 @@ impl Backend {
     }
 }
 
+/// Do the caller's rules demand one JSON object as the answer (the helper's do)? Then the model
+/// service is asked for exactly that: it answers under its JSON grammar, and a model that thinks
+/// before it answers skips that phase – found with a 35B model that spent the whole answer on
+/// thinking and never reached the object.
+pub fn wants_json(system: &str) -> bool {
+    system.contains("one JSON object")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rules_that_demand_one_json_object_ask_the_model_service_for_it() {
+        assert!(wants_json(
+            "Answer with exactly one JSON object and nothing else: {\"say\":\"text\"}"
+        ));
+        assert!(!wants_json("Summarise the text in two sentences."));
+    }
 
     #[test]
     fn model_sizes_become_classes() {

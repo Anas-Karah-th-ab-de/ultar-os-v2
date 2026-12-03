@@ -88,6 +88,11 @@ PROGRAMS="$PROGRAMS ultar-launcher ulaunch ultar-sessiond ultar-powerd ultar-not
 # and the camera service for them (docs/integration/ultar-foreign.md, Camera): started only when an
 # Android app the person allowed is about to use the camera
 PROGRAMS="$PROGRAMS ultar-foreign ultar-camerad"
+# the model service of the helper (docs/LLM-DIENST.md): static, computes on the processor; started by
+# ultar-llm-bus when the person switches the helper on and a model lies in /data/ultar/models. With
+# LLM_GPU_DIR=<dir from scripts/build-ultar-llm-gpu.sh> the build for the graphics unit comes along too
+# (/usr/lib/ultar/llm-gpu); the service hands over to it where the package grafik-laufzeit is installed.
+PROGRAMS="$PROGRAMS ultar-llm"
 # developer access (SSH, docs/integration/ssh.md): the kernel starts it at boot only when switched on
 # (/data/ultar/entwickler/an) and it opens the port only with an allowed key (the installer's account step)
 PROGRAMS="$PROGRAMS ultar-sshd"
@@ -95,7 +100,7 @@ PROGRAMS="$PROGRAMS ultar-sshd"
 PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf ultar-doc ultar-sheet ultar-terminal ultar-remote ultar-camera ultar-images ultar-media"
 INSTALLER_IMG=${INSTALLER_IMG:-}
 [ -n "$INSTALLER_IMG" ] && PROGRAMS="$PROGRAMS ultar-installer-ui ultar-firstboot"
-SERVICES_UP="logd bus settingsd devd seat authd launcher sessiond powerd notifyd calendard contactsd audiod mediad captured ocrd netd btd volumed displayd accountd call mesh screend agentd voiced llmbus llmcloud foreign camerad"
+SERVICES_UP="logd bus settingsd devd seat authd launcher sessiond powerd notifyd calendard contactsd audiod mediad captured ocrd netd btd volumed displayd accountd call mesh screend agentd voiced llmbus llmcloud llm foreign camerad"
 # The system updater (A/B slots of the Ultar kernel, docs/SYSTEM-UPDATE.md): not in a TREE_ONLY tree (the Galaxy A30
 # on its Linux kernel has no A/B layout).
 if [ -z "$TREE_ONLY" ]; then
@@ -111,7 +116,7 @@ if [ -z "${BIN:-}" ]; then
   RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target x86_64-unknown-linux-gnu \
     -p ultar-init -p ultar-luks -p ultar-unlock -p ultar-busd -p ultar-logd -p ultar-settingsd -p ultar-devd -p ultar-compositor -p ultar-auth -p "$SESSION_CRATE" \
     -p ultar-launcher -p ultar-sessiond -p ultar-powerd -p ultar-notifyd -p ultar-calendard -p ultar-contactsd -p ultar-audiod -p ultar-mediad \
-    -p ultar-captured -p ultar-ocr -p ultar-netd -p ultar-btd -p ultar-volumed -p ultar-mesh -p ultar-agentd -p ultar-voiced -p ultar-llm-bus -p ultar-llm-cloud -p ultar-displayd -p ultar-accountd -p ultar-call -p ultar-screend -p ultar-pkg -p ultar-foreign -p ultar-camerad -p ultar-wayland -p ultar-sound -p ultar-sshd \
+    -p ultar-captured -p ultar-ocr -p ultar-netd -p ultar-btd -p ultar-volumed -p ultar-mesh -p ultar-agentd -p ultar-voiced -p ultar-llm-bus -p ultar-llm-cloud -p ultar-llm -p ultar-displayd -p ultar-accountd -p ultar-call -p ultar-screend -p ultar-pkg -p ultar-foreign -p ultar-camerad -p ultar-wayland -p ultar-sound -p ultar-sshd \
     -p ultar-settings -p ultar-files -p ultar-store -p ultar-phone -p ultar-web -p ultar-editor -p ultar-pdf -p ultar-doc -p ultar-sheet -p ultar-terminal -p ultar-remote -p ultar-camera -p ultar-images -p ultar-media -p ultar-update ${INSTALLER_IMG:+-p ultar-installer-ui} --features ultar-store/gui --bins \
     >"$W/build-programs.log" 2>&1 || { tail -20 "$W/build-programs.log"; fail "program build"; }
   BIN="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release"
@@ -124,7 +129,11 @@ for p in upkg-keygen upkg-sign; do [ -x "$TOOL_BIN/$p" ] || fail "program missin
 # 2) System tree: the shipped configuration of rootfs/etc/ultar, the services this image has programs for
 echo "== 2/5 system tree and installation medium"
 R=$W/root
-mkdir -p "$R"/{bin,sbin,usr/bin,usr/lib/ultar/drivers,usr/lib/ultar/apps,etc/ultar/services,data,tmp,run,root,home,var,proc,sys,dev,media}
+mkdir -p "$R"/{bin,sbin,usr/bin,usr/lib/ultar/drivers,usr/lib/ultar/apps,etc/ultar/services,data,tmp,run,root,home,var,proc,sys,dev,media,pkg}
+if [ -n "${LLM_GPU_DIR:-}" ]; then
+  [ -x "$LLM_GPU_DIR/ultar-llm" ] || fail "LLM_GPU_DIR: no ultar-llm in $LLM_GPU_DIR"
+  mkdir -p "$R/usr/lib/ultar/llm-gpu" && cp "$LLM_GPU_DIR"/* "$R/usr/lib/ultar/llm-gpu/"
+fi
 cp "$BIN/ultar-init" "$R/sbin/"
 for p in $PROGRAMS; do [ "$p" = ultar-init ] || cp "$BIN/$p" "$R/usr/bin/"; done
 # The Wayland bridge of apps from other systems: alone in its directory, which the launcher binds read-only

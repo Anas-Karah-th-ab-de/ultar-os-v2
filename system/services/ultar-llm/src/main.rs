@@ -130,6 +130,12 @@ fn main() {
 }
 
 fn serve(args: &[String]) -> Result<(), String> {
+    // mit der Laufzeit der Grafikeinheit im System rechnet der Bau mit Vulkan (gpubuild.rs)
+    #[cfg(all(unix, not(any(feature = "gpu-vulkan", feature = "gpu-cuda"))))]
+    if let Some(why) = ultar_llm::gpubuild::hand_over(&std::env::args().skip(1).collect::<Vec<_>>())
+    {
+        eprintln!("ultar-llm: {why} – rechne auf dem Prozessor");
+    }
     let (c, p) = load_cfg(args)?;
     eprintln!(
         "ultar-llm {}: {:?}, {} CPUs ({} schnelle), {} MB RAM, SIMD {}, Threads {}/{}, Kontext {}",
