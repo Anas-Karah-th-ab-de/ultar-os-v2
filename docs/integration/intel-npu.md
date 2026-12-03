@@ -74,7 +74,17 @@ kernel, without Linux.
      the metric streamer, preemption buffers; priorities are accepted and not used (one queue per context).
      Whether Intel's current user-space driver needs one of them shows in N4.
 
-9. **N4, what is prepared and what it needs** (nothing downloaded yet - downloads need the owner's yes):
+9. **N4, what is prepared and what ran** (three downloads with the owner's yes, 03.12.2026):
+   * Downloaded to the test server (`/root/npu-n4`, size in bytes, SHA-256):
+     `npu-driver.tar.gz` (linux-npu-driver v1.38.0; 55645588; `1efcd4b6…fdc1d2`), in it
+     `intel-level-zero-npu` (489390; `e53f2563…b98955`), `intel-driver-compiler-npu` (46546394;
+     `472cdce7…f41a88`), `intel-fw-npu` (1238024; `b40adb70…deefa5`); `libze1.deb` (Level Zero loader 1.32.0;
+     631040; `d4001dc4…dfce1`); `openvino.tgz` (OpenVINO 2026.3.1; 110961409; `cb84d1cc…eb21b`).
+   * **Level Zero runs on the kernel (ZETEST, NPU of the test server through VFIO, 03.12.):** `zeInit`, the
+     loader finds Intel's driver, the driver finds the NPU, device properties (`8086:7d1d`, 62 contexts,
+     "Intel(R) AI Boost"), a context, 1 MiB of host memory as a buffer of the NPU - six steps ok. The log ends
+     while the driver closes its buffer; a closing "all ok" line is not in it. Not run yet: a network
+     (compiler library, OpenVINO) - N4b.
    * Intel's user-space driver asks at start for device id, revision, number of contexts, clock rate, platform
      type, the firmware's interface versions, tile configuration and preemption buffer size; all are answered.
      Capabilities it treats as optional (PRIME buffers, metric streamer, command queues managed by the program,
