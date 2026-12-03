@@ -186,6 +186,10 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
         60 => Request::BridgeReadSelection {
             mime: r.str(MAX_MIME)?,
         },
+        61 => Request::SetCursorShape {
+            surface: surface(r)?,
+            shape: super::CursorShape::decode(r)?,
+        },
         _ => return Err(WireError::BadValue),
     })
 }

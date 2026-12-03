@@ -35,8 +35,8 @@ fn colours(comp: &mut Compositor) -> usize {
     };
     let mut seen = std::collections::HashSet::new();
     let (w, h) = (frame.width() as i32, frame.height() as i32);
-    for y in (c.y.max(0)..(c.y + c.h as i32).min(h)).step_by(7) {
-        for x in (c.x.max(0)..(c.x + c.w as i32).min(w)).step_by(7) {
+    for y in (c.y.max(0)..(c.y + c.h).min(h)).step_by(7) {
+        for x in (c.x.max(0)..(c.x + c.w).min(w)).step_by(7) {
             seen.insert(frame.data()[(y * w + x) as usize] & 0x00ff_ffff);
         }
     }

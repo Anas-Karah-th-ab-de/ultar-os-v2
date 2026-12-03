@@ -23,6 +23,7 @@ pub mod clock;
 pub mod config;
 pub mod conn;
 pub mod cursor;
+mod cursor_shapes;
 pub mod decor;
 pub mod effects;
 pub mod geom;

@@ -173,8 +173,10 @@ fn every_request_round_trips_and_truncation_fails() {
             mime: "image/png".into(),
         },
     ];
+    let s = SurfaceId(3);
+    let shapes = CursorShape::ALL.map(|shape| Request::SetCursorShape { surface: s, shape });
     let all = sample_requests().into_iter().chain(phone).chain(input);
-    for request in all.chain(bridge) {
+    for request in all.chain(bridge).chain(shapes) {
         let frame = request.encode().unwrap();
         let (op, body) = split(&frame);
         assert_eq!(Request::decode(op, body).unwrap(), request);
@@ -190,6 +192,20 @@ fn every_request_round_trips_and_truncation_fails() {
     }
     assert!(Request::decode(0, &[]).is_err());
     assert!(Request::decode(999, &[]).is_err());
+}
+
+#[test]
+fn an_unknown_cursor_shape_is_refused() {
+    let request = Request::SetCursorShape {
+        surface: SurfaceId(3),
+        shape: CursorShape::NotAllowed,
+    };
+    let frame = request.encode().unwrap();
+    let (op, body) = split(&frame);
+    assert_eq!((op, body), (61, &[3, 0, 0, 0, 9][..]));
+    assert!(Request::decode(61, &[3, 0, 0, 0, 10]).is_err());
+    assert!(Request::decode(61, &[3, 0, 0, 0, 255]).is_err());
+    assert_eq!(CursorShape::default(), CursorShape::Default);
 }
 
 #[test]

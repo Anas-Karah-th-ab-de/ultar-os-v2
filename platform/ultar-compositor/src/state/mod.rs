@@ -8,6 +8,7 @@ mod budget;
 mod clipboard_bridge;
 mod compose;
 mod compose_table;
+mod cursor;
 mod grabs;
 mod input;
 mod key_helpers;
@@ -31,6 +32,7 @@ mod windows;
 mod workspaces;
 
 pub use accel::Acceleration;
+pub use cursor::CursorShapes;
 pub use input::PointerGrab;
 pub use key_helpers::KeyHelpers;
 pub use key_repeat::KeyRepeat;
