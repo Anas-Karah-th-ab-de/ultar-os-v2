@@ -6,6 +6,14 @@ use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
+/// A file that is being written piece by piece ([`Ext4::spool_begin`]): its inode and the
+/// block runs written so far, in file order.
+pub struct Spool {
+    ino: u64,
+    runs: Vec<(u64, u64)>,
+    blocks: u64,
+}
+
 pub struct Ext4 {
     pub disk: usize,
     pub part: u64,
@@ -1074,6 +1082,90 @@ impl Ext4 {
             self.free_runs(&old)?;
         }
         Ok(())
+    }
+
+    /// Starts writing the file at `path` piece by piece (it is created when missing; its old
+    /// content stays until [`Ext4::spool_finish`]).
+    pub fn spool_begin(&self, path: &str) -> WResult<Spool> {
+        let (parent, name) = Self::split(path);
+        if name.is_empty() || name.len() > 255 {
+            return Err(crate::msg::EXT4_BAD_NAME);
+        }
+        let (dino, d) = self.lookup(parent).ok_or(NO_DIR)?;
+        if !d.is_dir() {
+            return Err(NOT_DIR);
+        }
+        let ino = match self.list(&d).into_iter().find(|e| e.0 == name).map(|e| e.1) {
+            Some(i) if self.inode(i).map(|n| n.is_dir()).unwrap_or(false) => return Err("ist ein Verzeichnis"),
+            Some(i) => i,
+            None => {
+                self.can_add(dino)?;
+                let i = self.new_inode(0o100644, false)?;
+                if let Err(e) = self.dir_add(dino, name, i, 1) {
+                    let _ = self.free_inode(i, false);
+                    return Err(e);
+                }
+                i
+            }
+        };
+        if le32(&self.get_raw(ino)?, 32) & 0x1000_0000 != 0 {
+            return Err(crate::msg::EXT4_INLINE);
+        }
+        Ok(Spool { ino, runs: Vec::new(), blocks: 0 })
+    }
+
+    /// Writes the next whole blocks of the file (`data.len()` is a multiple of the block size,
+    /// except for the last piece).
+    pub fn spool_append(&self, sp: &mut Spool, data: &[u8]) -> WResult<()> {
+        for (start, len) in self.write_runs(data)? {
+            sp.blocks += len;
+            // neighbours become one extent (an extent holds at most 32768 blocks)
+            match sp.runs.last_mut() {
+                Some(last) if last.0 + last.1 == start && last.1 + len <= 32768 => last.1 += len,
+                _ => sp.runs.push((start, len)),
+            }
+        }
+        Ok(())
+    }
+
+    /// Makes the pieces the file's content of `len` bytes: extent tree, inode, then the old
+    /// blocks go. On an error the pieces are given back and the old content stays.
+    pub fn spool_finish(&self, sp: Spool, len: u64) -> WResult<()> {
+        let done = (|| {
+            let mut raw = self.get_raw(sp.ino)?;
+            let old = self.inode_blocks(&raw);
+            let (root, leaves) = self.extent_tree(sp.ino, &raw, &sp.runs)?;
+            raw[40..100].copy_from_slice(&root);
+            let flags = (le32(&raw, 32) | 0x80000) & !0x1000;
+            put32(&mut raw, 32, flags);
+            put32(&mut raw, 4, len);
+            put32(&mut raw, 108, len >> 32);
+            let sectors = (sp.blocks + leaves.len() as u64) * self.bs / 512;
+            put32(&mut raw, 0x1C, sectors);
+            put16(&mut raw, 0x74, sectors >> 32);
+            let now = now_secs();
+            put32(&mut raw, 0x0C, now);
+            put32(&mut raw, 0x10, now);
+            self.put_inode(sp.ino, &mut raw)?;
+            if !old.is_empty() {
+                self.free_runs(&old)?;
+            }
+            Ok(())
+        })();
+        if done.is_err() {
+            let _ = self.free_runs(&sp.runs);
+        }
+        done
+    }
+
+    /// Gives the pieces of an unfinished spool back.
+    pub fn spool_abort(&self, sp: Spool) {
+        let _ = self.free_runs(&sp.runs);
+    }
+
+    /// The file system's block size.
+    pub fn block_size(&self) -> u64 {
+        self.bs
     }
 
     fn put_block_n(&self, b: u64, data: &[u8]) -> WResult<()> {

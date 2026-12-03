@@ -24,6 +24,57 @@ pub struct Content {
     /// Where the content is stored: the path it was opened at, the new one after a rename, `None`
     /// after the file was removed (what is written then is not stored, as on Linux).
     pub path: Option<String>,
+    /// The file is written to its disk piece by piece (it grew beyond what is held in memory):
+    /// `data` is then only the part after the pieces.
+    spool: Option<Spooled>,
+}
+
+/// A file too large to be held in memory while it is written: whole blocks go to the disk as
+/// they fill; only writing at the end is possible, and the content is read again after the
+/// last descriptor closed.
+struct Spooled {
+    mount: usize,
+    disk: Option<crate::ext4::Spool>,
+    /// Bytes on the disk already.
+    base: u64,
+    block: u64,
+}
+
+impl Drop for Spooled {
+    fn drop(&mut self) {
+        if let Some(sp) = self.disk.take() {
+            crate::fs::spool_abort(self.mount, sp);
+        }
+    }
+}
+
+/// Bytes kept in memory before whole blocks of a spooled file go to the disk.
+const SPOOL_CHUNK: usize = 32 << 20;
+const ESPIPE: i64 = 29;
+const ENOSPC: i64 = 28;
+const ENOMEM: i64 = 12;
+
+impl Content {
+    fn size(&self) -> u64 {
+        self.spool.as_ref().map_or(0, |s| s.base) + self.data.len() as u64
+    }
+
+    /// Moves the whole blocks of the tail (`all`: every byte) to the disk.
+    fn spool_out(&mut self, all: bool) -> bool {
+        let Some(sp) = self.spool.as_mut() else { return true };
+        let n = if all { self.data.len() } else { self.data.len() / sp.block as usize * sp.block as usize };
+        let Some(disk) = sp.disk.as_mut() else { return false };
+        if n == 0 {
+            return true;
+        }
+        if !crate::fs::spool_append(sp.mount, disk, &self.data[..n]) {
+            return false;
+        }
+        sp.base += n as u64;
+        let rest = self.data[n..].to_vec();
+        self.data = Arc::new(rest);
+        true
+    }
 }
 
 /// One open file description: the shared content and this description's position.
@@ -55,14 +106,79 @@ impl OpenFile {
         Some(f)
     }
 
-    /// The bytes now (a cheap handle; a later write makes its own copy).
+    /// The bytes now (a cheap handle; a later write makes its own copy). Nothing while the file
+    /// is spooled to its disk.
     pub fn data(&self) -> Arc<Vec<u8>> {
-        self.content.lock().data.clone()
+        let c = self.content.lock();
+        match c.spool {
+            Some(_) => Arc::new(Vec::new()),
+            None => c.data.clone(),
+        }
+    }
+
+    /// Whether the file is written to its disk piece by piece right now.
+    pub fn spooled(&self) -> bool {
+        self.content.lock().spool.is_some()
     }
 
     /// The size now.
     pub fn len(&self) -> u64 {
-        self.content.lock().data.len() as u64
+        self.content.lock().size()
+    }
+
+    /// A write of `data` (`append`: at the end, else at this description's position) that the
+    /// memory limit `limit` does not allow, or into a file that is spooled already: the bytes
+    /// go to the disk piece by piece. `None`: an ordinary write (the caller does it).
+    /// `Some(Ok((at, end)))`: written from `at` to `end`.
+    pub fn spool_write(&self, append: bool, data: &[u8], limit: u64) -> Option<Result<(u64, u64), i64>> {
+        let mut c = self.content.lock();
+        let total = c.size();
+        let pos = if append { total } else { self.pos() };
+        let end = pos.checked_add(data.len() as u64)?;
+        if c.spool.is_none() {
+            if end <= limit || pos != total {
+                return None;
+            }
+            let (mount, disk, block) = crate::fs::spool_begin(c.path.as_deref()?)?;
+            c.spool = Some(Spooled { mount, disk: Some(disk), base: 0, block });
+        }
+        if pos != total {
+            return Some(Err(-ESPIPE));
+        }
+        // the tail grows in place; a copy only when a reader still holds the old bytes
+        if Arc::get_mut(&mut c.data).is_none() {
+            let Some(mut own) = crate::mem::try_with_capacity::<u8>(c.data.len() + data.len()) else {
+                return Some(Err(-ENOMEM));
+            };
+            own.extend_from_slice(&c.data);
+            c.data = Arc::new(own);
+        }
+        let Some(tail) = Arc::get_mut(&mut c.data) else { return Some(Err(-ENOMEM)) };
+        if !crate::mem::try_reserve(tail, data.len()) {
+            return Some(Err(-ENOMEM));
+        }
+        tail.extend_from_slice(data);
+        c.dirty = true;
+        if c.data.len() >= SPOOL_CHUNK && !c.spool_out(false) {
+            return Some(Err(-ENOSPC));
+        }
+        Some(Ok((pos, end)))
+    }
+
+    /// The last description of a spooled file closes: the rest goes to the disk and the pieces
+    /// become the file. `false`: that failed (the file keeps its old content).
+    pub fn finish_spool(&self) -> bool {
+        let mut c = self.content.lock();
+        if c.spool.is_none() {
+            return true;
+        }
+        let flushed = c.spool_out(true);
+        let Some(mut sp) = c.spool.take() else { return true };
+        c.dirty = false;
+        match (flushed, sp.disk.take(), c.path.is_some()) {
+            (true, Some(disk), true) => crate::fs::spool_finish(sp.mount, disk, sp.base),
+            _ => false,
+        }
     }
 
     /// The position of this description.
@@ -87,7 +203,8 @@ impl OpenFile {
     /// stored now). Nothing for a removed file.
     pub fn take_written(&self) -> Option<(String, Arc<Vec<u8>>)> {
         let mut c = self.content.lock();
-        if !c.dirty {
+        // a spooled file is stored by `finish_spool`, not as a whole
+        if !c.dirty || c.spool.is_some() {
             return None;
         }
         c.dirty = false;
@@ -120,7 +237,7 @@ fn shared(path: &str, stored: Arc<Vec<u8>>) -> Option<Arc<Mutex<Content>>> {
     if let Some(c) = open.iter().find(|(p, _)| p == path).and_then(|(_, w)| w.upgrade()) {
         return Some(c);
     }
-    let content = crate::heap::kernel(|| Arc::new(Mutex::new(Content { data: stored, dirty: false, path: Some(String::from(path)) })));
+    let content = crate::heap::kernel(|| Arc::new(Mutex::new(Content { data: stored, dirty: false, path: Some(String::from(path)), spool: None })));
     if !crate::mem::try_reserve(&mut open, 1) {
         return None;
     }

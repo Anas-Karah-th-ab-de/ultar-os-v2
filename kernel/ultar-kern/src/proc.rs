@@ -194,6 +194,9 @@ impl Drop for Fd {
             // a writer closes, or the last description of the path: what was written is stored
             // (the content is shared, so no older copy can be put back)
             FdKind::File { of, write, .. } if *write || of.last() => {
+                if of.last() && !of.finish_spool() {
+                    crate::kprintln!("[fs] a large file could not be finished on its disk (no room, or the file system refused)");
+                }
                 if let Some((path, bytes)) = of.take_written() {
                     fs::store_file(&path, bytes);
                 }

@@ -776,6 +776,33 @@ pub(crate) fn ext4_at(path: &str) -> Option<(usize, String)> {
     matches!(mnt, Mnt::Ext4(..)).then(|| (i, String::from(&path[p.len().min(path.len())..])))
 }
 
+/// Starts writing the file at host path `path` to its disk piece by piece (a writable ext4
+/// only): the mount, the spool and the block size.
+pub(crate) fn spool_begin(path: &str) -> Option<(usize, crate::ext4::Spool, u64)> {
+    let (i, rel) = ext4_target(path)?;
+    let sp = with_ext4(i, |x| x.spool_begin(&rel).map(|s| (s, x.block_size())))?.ok()?;
+    tmpfs::discard(path);
+    Some((i, sp.0, sp.1))
+}
+
+/// The next whole blocks of a spooled file.
+pub(crate) fn spool_append(mount: usize, sp: &mut crate::ext4::Spool, data: &[u8]) -> bool {
+    matches!(with_ext4(mount, |x| x.spool_append(sp, data)), Some(Ok(())))
+}
+
+/// Ends a spooled file with `len` bytes and empties the disk's write cache.
+pub(crate) fn spool_finish(mount: usize, sp: crate::ext4::Spool, len: u64) -> bool {
+    match with_ext4(mount, |x| x.spool_finish(sp, len).map(|()| x.disk)) {
+        Some(Ok(disk)) => crate::driver::flush_dev(&mut BLOCK.lock(), disk).is_ok(),
+        _ => false,
+    }
+}
+
+/// Drops a spooled file that was not finished.
+pub(crate) fn spool_abort(mount: usize, sp: crate::ext4::Spool) {
+    with_ext4(mount, |x| x.spool_abort(sp));
+}
+
 pub(crate) fn with_ext4<R>(i: usize, f: impl FnOnce(&crate::ext4::Ext4) -> R) -> Option<R> {
     let m = MOUNTS.lock();
     match &m.get(i)?.1 {

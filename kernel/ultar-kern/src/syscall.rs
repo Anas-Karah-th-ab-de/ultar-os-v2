@@ -1097,10 +1097,13 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                 }
                 // the end is taken under the content's lock: two appenders add up
                 let append = *append;
-                let written = of.change(|bytes| {
-                    let mut pos = if append { bytes.len() as u64 } else { of.pos() };
-                    let at = pos;
-                    file_write(bytes, &mut pos, path, &data).map(|()| (at, pos))
+                // a file beyond what memory holds goes to its disk piece by piece (ofile.rs)
+                let written = of.spool_write(append, &data, max_file_bytes()).unwrap_or_else(|| {
+                    of.change(|bytes| {
+                        let mut pos = if append { bytes.len() as u64 } else { of.pos() };
+                        let at = pos;
+                        file_write(bytes, &mut pos, path, &data).map(|()| (at, pos))
+                    })
                 });
                 match written {
                     Ok((at, end)) => {
@@ -1815,9 +1818,11 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
             FdKind::Null => Ok(Some(data.len())),
             FdKind::File { of, write: true, append, path, .. } => {
                 let append = *append;
-                let written = of.change(|bytes| {
-                    let mut pos = if append { bytes.len() as u64 } else { of.pos() };
-                    file_write(bytes, &mut pos, path, data).map(|()| pos)
+                let written = of.spool_write(append, data, max_file_bytes()).map(|r| r.map(|x| x.1)).unwrap_or_else(|| {
+                    of.change(|bytes| {
+                        let mut pos = if append { bytes.len() as u64 } else { of.pos() };
+                        file_write(bytes, &mut pos, path, data).map(|()| pos)
+                    })
                 });
                 match written {
                     Ok(end) => {
@@ -2106,6 +2111,8 @@ fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     }
     with(|p| match p.fd(fd).map(|d| &mut d.kind) {
         Some(FdKind::File { write: true, .. }) if len > max_file_bytes() => -EFBIG,
+        // a file on its way to the disk piece by piece only grows at its end
+        Some(FdKind::File { of, write: true, .. }) if of.spooled() => -EINVAL,
         Some(FdKind::File { of, write: true, path, .. }) => {
             let changed = of.change(|data| {
                 if len as usize > data.len() && !fs::grow(path, len) {

@@ -2,7 +2,7 @@
 //! The handler acknowledges the stream and wakes the programs that wait to write or read sound
 //! (they looked at the position only when the scheduler's paced pass let them).
 
-use super::{r32, r8, w32, w8};
+use super::{r32, w32, w8};
 use crate::pci::PciDev;
 use core::sync::atomic::{AtomicU64, Ordering};
 
