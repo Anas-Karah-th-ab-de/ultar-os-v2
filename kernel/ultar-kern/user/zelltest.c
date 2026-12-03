@@ -265,7 +265,7 @@ int main(int argc, char **argv) {
     check("Wirt: Rechte = alle, Namensraum lesbar", rights() == R_ALL && ns_name("/proc/self/ns/mnt", mnt_before, sizeof mnt_before) == 0 && !strncmp(mnt_before, "mnt:[", 5));
     check("Wirt: Vorbereitung (Datei, Verzeichnis-fd, Namensraum-fd)", put_file(SECRET, "GEHEIM") == 0 && (outside_dir = open(bin_dir, O_RDONLY | O_DIRECTORY)) >= 0 && (outside_file = open(outside_path, O_RDONLY)) >= 0 && (host_mnt_ns = open("/proc/self/ns/mnt", O_RDONLY)) >= 0);
     check("Wirt: symlink ausserhalb von tmpfs wie bisher verweigert", symlink(outside_path, "/tmp/zell-link") == -1 && errno == EPERM);
-    check("Wirt: Uhr stellen mit Recht: wie bisher nicht umgesetzt", settimeofday(&(struct timeval){1000, 0}, NULL) == -1 && errno == ENOSYS);
+    check("Wirt: Uhr stellen mit Recht: eine unsinnige Zeit (1970) wird abgelehnt", settimeofday(&(struct timeval){1000, 0}, NULL) == -1 && errno == EINVAL);
     host_bystander = fork();
     if (host_bystander == 0) _exit(idle());
     sub(host_rights);
