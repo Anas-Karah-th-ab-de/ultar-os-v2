@@ -66,6 +66,8 @@ pub struct Supervisor {
     shutdown: Option<Shutdown>,
     /// When each switchable service was last switched (`init.switch`).
     pub(crate) switched: BTreeMap<String, Instant>,
+    /// What the `path:` and `timer:` triggers remember.
+    pub(crate) triggers: wake::Triggers,
 }
 
 /// Signals the process group of the service whose (unreaped) process is
@@ -107,6 +109,7 @@ impl Supervisor {
             journal,
             shutdown: None,
             switched: BTreeMap::new(),
+            triggers: Default::default(),
         };
         supervisor.add(specs);
         supervisor
@@ -201,6 +204,7 @@ impl Supervisor {
     /// forwards output.
     pub fn tick(&mut self, now: Instant) {
         if self.shutdown.is_none() {
+            self.fire_triggers(now);
             let due: Vec<String> = self
                 .units
                 .iter()

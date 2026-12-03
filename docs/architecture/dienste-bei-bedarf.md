@@ -113,7 +113,9 @@ vorn“). Einstellungen sind kein behaltenes Thema: ein Dienst, der sie braucht,
 2. **Messen** (Speicher und Aufwachen je Dienst im gestarteten System), dann nach Ertrag umstellen: zuerst reine
    Aufruf-Dienste, dabei regelmäßiges Nachsehen durch Ereignisse ersetzen. Halter (`in_use`) dort füllen, wo ein Dienst
    etwas für jemanden hält (`mediad`, `foreign`, `netd`).
-3. **Weitere Auslöser:** `topic:` (z. B. gekoppeltes Gerät meldet sich), `path:` (Gerät gesteckt), `timer:` (`updated`).
+3. **Gebaut (03.12.):** die Auslöser `topic:` (z. B. gekoppeltes Gerät meldet sich), `path:` (Gerät gesteckt), `timer:` (`updated`) –
+   [adr-wecken-und-ruhe.md](adr-wecken-und-ruhe.md) Abschnitt 1. Offen: die Dienste selbst umstellen (`btd`, `volumed`, `mesh`,
+   `updated`, `screend`, `mediad`, `sysdialog`) – je Dienst nach Messung, mit Halter (`in_use`).
 4. **Leichtschlaf für Programme** (fremdes Nachrichten-Programm meldet Anruf): braucht Anhalten/Fortsetzen einer Zelle
    und „Daten angekommen“ im Kern – siehe ADR, Stufe 3.
 5. **Sichtbar machen:** `init.status` mit Bündeln; Einstellungen › System zeigt, was gerade warum läuft.

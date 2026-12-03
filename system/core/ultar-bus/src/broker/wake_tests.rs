@@ -249,3 +249,41 @@ fn without_a_service_manager_or_with_waiting_switched_off_nothing_changes() {
     );
     assert_eq!(bench.state.wake.waiting(), 0);
 }
+
+#[test]
+fn a_publication_asks_the_service_manager_about_its_topic_once_in_a_while() {
+    let mut bench = Bench::new(Policy::allow_all());
+    let publish = |bench: &mut Bench| {
+        let event = Envelope::new(Kind::Event, 0)
+            .with_target("mesh.peer")
+            .with_payload(1, vec![1; 4]);
+        bench.feed(APP, event).unwrap();
+    };
+    publish(&mut bench);
+    let asked = bench.question();
+    let wake: Wake = decode(&asked.payload).unwrap();
+    assert_eq!(
+        (wake.service.as_str(), wake.caller.as_str()),
+        ("topic:mesh.peer", "system.captured")
+    );
+    bench.answer(&asked, WakeOutcome::Nobody);
+    // the answer changes nothing for anybody; the next publications of the topic ask nothing
+    publish(&mut bench);
+    publish(&mut bench);
+    assert!(bench.init.next().is_none());
+    assert!(bench.app.next().is_none());
+    // "nobody" for the topic is not "nobody" for a service of that name
+    bench.call(21, "mesh.peer");
+    let asked = bench.question();
+    let wake: Wake = decode(&asked.payload).unwrap();
+    assert_eq!(wake.service, "mesh.peer");
+}
+
+#[test]
+fn a_publication_that_was_refused_asks_nothing() {
+    let init = Rule::new("system.init").unwrap().register("init").unwrap();
+    let mut bench = Bench::new(Policy::deny_all().with_rule(init));
+    let event = Envelope::new(Kind::Event, 0).with_target("mesh.peer");
+    bench.feed(APP, event).unwrap();
+    assert!(bench.init.next().is_none());
+}

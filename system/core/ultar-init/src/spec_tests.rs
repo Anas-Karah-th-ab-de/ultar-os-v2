@@ -231,6 +231,17 @@ fn only_a_service_that_may_sleep_has_triggers_and_only_known_ones() {
     // starts with the system and sleeps after its first quiet
     let boot = file("restart = \"on-failure\"\nwake = [\"call:ocr\"]\nidle_stop = 60");
     assert!(!ServiceSpec::parse(&boot, "a").unwrap().life.manual);
+    let more = file(
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"topic:net.state\", \"path:/dev/video0\", \"timer:6h\"]",
+    );
+    assert_eq!(
+        ServiceSpec::parse(&more, "a").unwrap().life.wake,
+        vec![
+            Trigger::Topic("net.state".into()),
+            Trigger::Path("/dev/video0".into()),
+            Trigger::Timer(std::time::Duration::from_secs(6 * 3600)),
+        ]
+    );
     let plain = ServiceSpec::parse(&file(""), "a").unwrap();
     assert!(plain.life.wake.is_empty() && plain.life.idle_stop.is_none());
     let refused = [
@@ -238,8 +249,15 @@ fn only_a_service_that_may_sleep_has_triggers_and_only_known_ones() {
         "wake = [\"call:ocr\"]",
         "manual = true\nrestart = \"always\"\nwake = [\"call:ocr\"]",
         "idle_stop = 120",
-        // kinds that do not exist (yet), the service manager itself, bad names, silly times
-        "manual = true\nrestart = \"on-failure\"\nwake = [\"topic:net.state\"]",
+        // kinds that do not exist, the service manager itself, bad names, silly times
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"signal:usr1\"]",
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"topic:Net State\"]",
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"path:dev/x\"]",
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"path:/dev/../etc\"]",
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"timer:5s\"]",
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"timer:10\"]",
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"timer:+1h\"]",
+        "manual = true\nrestart = \"on-failure\"\nwake = [\"timer:400h\"]",
         "manual = true\nrestart = \"on-failure\"\nwake = [\"ocr\"]",
         "manual = true\nrestart = \"on-failure\"\nwake = [\"call:init\"]",
         "manual = true\nrestart = \"on-failure\"\nwake = [\"call:Ocr *\"]",

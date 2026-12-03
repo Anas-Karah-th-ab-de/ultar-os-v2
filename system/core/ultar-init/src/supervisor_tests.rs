@@ -342,3 +342,63 @@ fn a_call_wakes_the_one_service_that_names_it_and_a_leaving_one_comes_back() {
     );
     assert!(drive(&mut sup, Supervisor::shutdown_done));
 }
+
+/// Three services that sleep: one woken by a topic, one by `device` appearing, one by a timer.
+fn sleepers(dir: &std::path::Path, device: &std::path::Path) -> Supervisor {
+    let life = "manual = true\nrestart = \"on-failure\"\nidle_stop = 60";
+    let run = "exec = \"/bin/sleep\"\nargs = [\"30\"]";
+    let file = |wake: &str| format!("{run}\n{life}\nwake = [\"{wake}\"]");
+    let specs = vec![
+        spec("hears", &file("topic:mesh.peer")),
+        spec("sees", &file(&format!("path:{}", device.display()))),
+        spec("ticks", &file("timer:10s")),
+    ];
+    supervisor(dir, specs)
+}
+
+#[test]
+fn a_topic_wakes_its_service_once() {
+    use ultar_bus::messages::init::WakeOutcome;
+    let dir = temp("topic");
+    let mut sup = sleepers(&dir, &dir.join("device"));
+    let now = Instant::now();
+    sup.tick(now);
+    assert_eq!(sup.state_of("hears"), Some(ServiceState::Stopped));
+    // a topic nobody is woken by; a call of that name is not the topic
+    let wake = |sup: &mut Supervisor, name: &str| sup.wake(name, "system.meshd", now);
+    assert_eq!(wake(&mut sup, "topic:net.state"), WakeOutcome::Nobody);
+    assert_eq!(wake(&mut sup, "mesh.peer"), WakeOutcome::Nobody);
+    assert_eq!(wake(&mut sup, "topic:mesh.peer"), WakeOutcome::Coming);
+    assert_eq!(sup.state_of("hears"), Some(ServiceState::Running));
+    // published again while it runs: it hears that itself, nothing is started twice
+    assert_eq!(wake(&mut sup, "topic:mesh.peer"), WakeOutcome::Coming);
+    let status = sup.status();
+    assert_eq!(
+        status.iter().find(|u| u.name == "hears").unwrap().restarts,
+        0
+    );
+    sup.begin_shutdown(Instant::now());
+    assert!(drive(&mut sup, Supervisor::shutdown_done));
+}
+
+#[test]
+fn a_path_that_appears_and_a_timer_wake_their_services() {
+    let dir = temp("pathtimer");
+    let device = dir.join("device");
+    let mut sup = sleepers(&dir, &device);
+    let start = Instant::now();
+    let after = |s: u64| start + Duration::from_secs(s);
+    sup.tick(start);
+    // the path is looked at every 2 s; it wakes when it appears
+    sup.tick(after(3));
+    assert_eq!(sup.state_of("sees"), Some(ServiceState::Stopped));
+    std::fs::write(&device, b"").unwrap();
+    sup.tick(after(6));
+    assert_eq!(sup.state_of("sees"), Some(ServiceState::Running));
+    // the timer fires one interval after the start of the system
+    assert_eq!(sup.state_of("ticks"), Some(ServiceState::Stopped));
+    sup.tick(after(11));
+    assert_eq!(sup.state_of("ticks"), Some(ServiceState::Running));
+    sup.begin_shutdown(Instant::now());
+    assert!(drive(&mut sup, Supervisor::shutdown_done));
+}

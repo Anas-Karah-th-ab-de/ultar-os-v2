@@ -4,6 +4,11 @@
 //! manager knows nobody for the name, or the service does not come in time, callers are told
 //! "unknown service" as before.
 //!
+//! "A topic wakes the service": after a permitted publication the service manager is asked
+//! the same way whether a service is woken by that topic (`topic:<name>` in the place of the
+//! service name) – at most once per [`TOPIC_PAUSE`] and topic, whatever the answer. Nothing
+//! is kept for it: the woken service gets the value of a retained topic when it subscribes.
+//!
 //! * Only permitted calls wake: the right to call is checked before anything is kept.
 //! * The broker asks with its own identity ([`BROKER_IDENTITY`]) – no connection has it.
 //! * Bounded: at most `max_held` calls and `max_held_bytes` wait; the service manager is
@@ -15,7 +20,7 @@ use super::state::{ConnId, Pending, Queued, State};
 use crate::error::ErrorCode;
 use crate::message::{decode, encode, Message};
 use crate::messages::init::{
-    Wake, WakeOutcome, WakeReply, BROKER_IDENTITY, SERVICE as INIT, WAKE_METHOD,
+    Wake, WakeOutcome, WakeReply, BROKER_IDENTITY, SERVICE as INIT, WAKE_METHOD, WAKE_TOPIC_PREFIX,
 };
 use crate::wire::{Envelope, Kind};
 use std::collections::HashMap;
@@ -28,6 +33,11 @@ pub(crate) const BROKER: ConnId = ConnId::MAX;
 const ASK_PAUSE: Duration = Duration::from_secs(2);
 /// How long "nobody is woken by this name" is remembered.
 const NOBODY_FOR: Duration = Duration::from_secs(30);
+
+/// The service manager is asked about one topic at most this often.
+const TOPIC_PAUSE: Duration = Duration::from_secs(30);
+/// Topics remembered at most (beyond it the ones whose pause is over are forgotten).
+const MAX_TOPICS: usize = 1024;
 
 /// A call that waits for its service.
 struct Held {
@@ -48,6 +58,8 @@ pub(crate) struct Waking {
     questions: HashMap<u64, String>,
     /// Names nobody is woken by, and since when that is known.
     nobody: HashMap<String, Instant>,
+    /// Topics the service manager was asked about, and when.
+    topics: HashMap<String, Instant>,
 }
 
 impl Waking {
@@ -173,11 +185,38 @@ pub(super) fn hold(
     Ok(())
 }
 
+/// `origin` published on `topic` (it was allowed to): the service manager learns of it, in
+/// case a sleeping service is woken by that topic.
+pub(super) fn published(state: &mut State, rules: &Rules<'_>, topic: &str, origin: &str) {
+    if rules.config.wake_wait.is_zero() || !state.services.contains_key(INIT) {
+        return;
+    }
+    let now = Instant::now();
+    if (state.wake.topics.get(topic)).is_some_and(|at| now.duration_since(*at) < TOPIC_PAUSE) {
+        return;
+    }
+    if state.wake.topics.len() >= MAX_TOPICS {
+        (state.wake.topics).retain(|_, at| now.duration_since(*at) < TOPIC_PAUSE);
+        if state.wake.topics.len() >= MAX_TOPICS {
+            return;
+        }
+    }
+    let open = &state.pending;
+    state.wake.questions.retain(|id, _| open.contains_key(id));
+    if ask(state, rules, &format!("{WAKE_TOPIC_PREFIX}{topic}"), origin) {
+        state.wake.topics.insert(topic.to_owned(), now);
+    }
+}
+
 /// The service manager answered the broker's question `envelope.id`.
 pub(super) fn answered(state: &mut State, envelope: Envelope) {
     let Some(service) = state.wake.questions.remove(&envelope.id) else {
         return;
     };
+    // a question about a topic: nobody waits for the answer
+    if service.starts_with(WAKE_TOPIC_PREFIX) {
+        return;
+    }
     let outcome = match envelope.kind {
         Kind::Response => decode::<WakeReply>(&envelope.payload)
             .map(|r| r.outcome)

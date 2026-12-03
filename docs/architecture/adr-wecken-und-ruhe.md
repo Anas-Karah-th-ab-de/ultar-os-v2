@@ -30,9 +30,19 @@ wake = ["call:ocr"]      # ein Aufruf des Bus-Dienstes `ocr` weckt ihn
 idle_stop = 120          # nach 120 s, in denen ihn niemand brauchte, geht er
 ```
 
-Heute gibt es **eine** Art: `call:<Bus-Dienst>`. Die Arten `topic:` (ein Thema wird veröffentlicht), `path:` (ein
-Gerät erscheint) und `timer:` (Zeit) sind für denselben Weg vorgesehen und werden bis dahin **abgelehnt** – eine
-Dienstdatei kann keinen Auslöser nennen, der dann still nie feuert. Schlafen darf nur, wer `manual` ist und nicht
+Vier Arten (03.12.2026):
+
+| Auslöser | Weckt, wenn | Wer bemerkt es |
+|---|---|---|
+| `call:<Bus-Dienst>` | jemand den Dienst ruft und niemand ihn anbietet | Vermittler (Abschnitt 2) |
+| `topic:<Thema>` | auf dem Thema etwas veröffentlicht wird | Vermittler: fragt den Dienstverwalter je Thema höchstens alle 30 s (`init.wake` mit `topic:<Thema>`) |
+| `path:<absoluter Pfad>` | der Pfad erscheint (Gerät gesteckt); beim Systemstart vorhanden zählt als erschienen | Dienstverwalter, sieht alle 2 s nach |
+| `timer:<n>s\|m\|h` | die Zeit um ist (10 s bis 7 Tage; zählt ab Systemstart, dann ab jedem Auslösen) | Dienstverwalter |
+
+Ein Thema weckt, ohne dass etwas aufbewahrt wird: der geweckte Dienst bekommt den Wert eines **behaltenen** Themas beim
+Abonnieren; ein Ereignis eines nicht behaltenen Themas ist vorbei, bevor er zuhört. Ein laufender Dienst wird von
+Thema, Pfad und Zeit nicht noch einmal gestartet. Jede andere Art wird **abgelehnt** – eine Dienstdatei kann keinen
+Auslöser nennen, der dann still nie feuert. Schlafen darf nur, wer `manual` ist und nicht
 dauernd gehalten wird (`restart` nicht `always`/`essential`).
 
 ### 2. Aufruf weckt (Vermittler + Dienstverwalter)

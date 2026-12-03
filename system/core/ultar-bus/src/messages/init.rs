@@ -22,6 +22,9 @@ pub const MAX_SERVICES: usize = 256;
 pub const SWITCH_METHOD: &str = "switch";
 /// Method of [`Wake`].
 pub const WAKE_METHOD: &str = "wake";
+/// What stands before a topic in [`Wake::service`] when something published on that topic
+/// may wake a service (no service name has a colon).
+pub const WAKE_TOPIC_PREFIX: &str = "topic:";
 /// The identity the broker itself calls with. No connection can have it: the broker
 /// refuses a peer that would be given this identity, so a request that carries it comes
 /// from the broker.

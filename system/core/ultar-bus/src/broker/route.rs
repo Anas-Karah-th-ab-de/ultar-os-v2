@@ -215,7 +215,7 @@ fn publish(
         })
         .map(|(id, _)| *id)
         .collect();
-    let id = envelope.id;
+    let (id, topic) = (envelope.id, envelope.target.clone());
     let retain = envelope.flags & FLAG_RETAIN != 0;
     let owner = state
         .conns
@@ -239,13 +239,14 @@ fn publish(
         let retained = Retained {
             version: event.version,
             payload: event.payload,
-            owner,
+            owner: owner.clone(),
         };
         state.retained.insert(event.target, retained);
     }
     if wants_ack {
         state.ack(conn, id);
     }
+    super::wake::published(state, rules, &topic, &owner);
     Ok(())
 }
 
