@@ -273,8 +273,7 @@ mod tests {
             .collect();
         assert_eq!(names, [("sdb1", "STICK"), ("sdc", "CARD")]);
         assert!(v.iter().all(|v| !v.fixed));
-        // the built-in disks: this system's own partitions are in use, the Windows and the
-        // other Linux beside it are not
+        // built-in disks: this system's own partitions are in use, the others are not
         let mut ntfs = vec![0u8; 2048];
         ntfs[3..11].copy_from_slice(b"NTFS    ");
         assert_eq!(identify(&ntfs), Some((FsKind::Ntfs, String::new())));
