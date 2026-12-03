@@ -29,6 +29,7 @@ pub mod dns;
 pub mod internet;
 pub mod metric;
 pub mod service;
+pub mod time;
 pub mod wifi;
 pub mod wired;
 

@@ -374,14 +374,24 @@ impl Service for NetService {
         self.wifi.start(bus);
         self.keep_fixed();
         self.prober = Some(Prober::start(self.target.clone()));
+        crate::time::read_setting(bus);
         self.publish(bus);
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![ultar_bus::messages::vpn::VpnState::TOPIC]
+        vec![
+            ultar_bus::messages::vpn::VpnState::TOPIC,
+            ultar_bus::messages::settings::Changed::TOPIC,
+        ]
     }
 
     fn event(&mut self, event: ultar_bus::RawEvent, bus: &Bus<'_, Self>) {
+        if event.topic == ultar_bus::messages::settings::Changed::TOPIC {
+            if let Ok(c) = event.decode::<ultar_bus::messages::settings::Changed>() {
+                crate::time::on_setting(&c.key, &c.value);
+            }
+            return;
+        }
         if let Ok(v) = event.decode::<ultar_bus::messages::vpn::VpnState>() {
             self.wifi.vpn_dns(v.dns, bus);
         }
@@ -421,6 +431,8 @@ impl Service for NetService {
     }
 
     fn tick(&mut self, bus: &Bus<'_, Self>) {
+        // the settings service may have come after this one
+        crate::time::read_setting(bus);
         self.keep_fixed();
         self.publish(bus);
     }

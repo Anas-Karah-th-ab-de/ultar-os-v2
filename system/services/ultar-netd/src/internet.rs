@@ -110,6 +110,7 @@ impl Drop for Prober {
 
 fn run(shared: &(Mutex<Shared>, Condvar), target: &Target) {
     let (lock, cv) = shared;
+    let mut synced = None;
     loop {
         let wanted = {
             let Ok(mut s) = lock.lock() else { return };
@@ -131,6 +132,16 @@ fn run(shared: &(Mutex<Shared>, Condvar), target: &Target) {
         } else {
             Internet::LocalOnly
         };
+        // the clock from the network, while the person wants that (time.rs)
+        let due = synced.is_none_or(|at: std::time::Instant| at.elapsed() >= crate::time::EVERY);
+        if result == Internet::Connected && due && crate::time::automatic() {
+            let servers: Vec<Ipv4Addr> = net.dns.iter().filter_map(|s| s.parse().ok()).collect();
+            let resolve = |name: &str| servers.iter().find_map(|s| resolve(*s, name));
+            if let Some(line) = crate::time::sync(&resolve) {
+                eprintln!("netd: {line}");
+                synced = Some(std::time::Instant::now());
+            }
+        }
         let Ok(mut s) = lock.lock() else { return };
         // a change while checking: that network is checked next, this answer is old
         if !s.changed && s.wanted.as_ref() == Some(&net) {

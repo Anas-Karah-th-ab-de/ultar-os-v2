@@ -383,7 +383,8 @@ register  = ["ocr"]
 identity  = "system.netd"
 register  = ["net", "vpn"]
 publish   = ["net.state", "net.wifi", "vpn.state"]
-subscribe = ["vpn.state"]
+subscribe = ["vpn.state", "settings.changed"]
+call      = ["settings.get"]
 
 # Bluetooth service (827): offers `bluetooth`, publishes its state, asks the
 # person through the system dialog before pairing (`sysdialog.bt_pair`).

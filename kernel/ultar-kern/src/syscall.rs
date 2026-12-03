@@ -197,6 +197,25 @@ pub fn epoch_secs() -> u64 {
     now_ns(0) / 1_000_000_000
 }
 
+/// Sets the wall clock from the seconds of a `timeval`/`timespec` at `at`; `other`: a clock
+/// that cannot be set was named.
+fn set_clock(at: u64, other: bool) -> i64 {
+    if other {
+        return -EINVAL;
+    }
+    let Some(b) = get(at, 16) else { return -EFAULT };
+    let seconds = u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]);
+    let sub = u64::from_le_bytes([b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]]);
+    // between 2020 and 2200: a caller's garbage must not move every time stamp
+    if !(1_577_836_800..7_258_118_400).contains(&seconds) || sub >= 1_000_000_000 {
+        return -EINVAL;
+    }
+    let up = crate::arch::uptime_ns() / 1_000_000_000;
+    EPOCH.store(seconds - up, Ordering::Relaxed);
+    crate::kprintln!("[zeit] clock set to {seconds} s since 1970 by {}", proc::current());
+    0
+}
+
 fn now_ns(clk: u64) -> u64 {
     // CLOCK_PROCESS_CPUTIME_ID, CLOCK_THREAD_CPUTIME_ID: time on a processor, not time passed
     if clk == 2 || clk == 3 {
@@ -571,6 +590,9 @@ pub fn dispatch(f: &mut TrapFrame) {
             Res::Val(0)
         }
         97 => Res::Val(sys_prlimit(a[0], a[1])),
+        // settimeofday(tv, tz), clock_settime(CLOCK_REALTIME, ts): the wall clock; the caller's
+        // right `set_time` was checked before (isolation/calls.rs). The clock chip is not written.
+        164 | 227 => Res::Val(set_clock(if nr == 164 { a[0] } else { a[1] }, nr == 227 && a[0] != 0)),
         99 => Res::Val(sys_sysinfo(a[0])),
 
         110 => Res::Val(with(|p| shown(p, p.ppid)).unwrap_or(0)),

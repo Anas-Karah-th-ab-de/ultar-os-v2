@@ -94,6 +94,9 @@ pub const WIRED: &[(&str, &str)] = &[
     ("power.screen_off_after", "displayd + compositor"),
     // A window dragged to an edge docks there or not (`Request::ConfigureWindows`).
     ("windows.edge_snap", "displayd + compositor"),
+    // The clock from the network: the network service asks a time server once the internet
+    // is reached and every six hours, and sets the clock when it is off.
+    ("datetime.automatic", "netd"),
     // The power mode (quick settings), followed by displayd and the updater as well.
     ("power.mode", "shell + displayd + updated"),
     // Do not disturb: the shell shows no banners.
@@ -411,7 +414,7 @@ mod tests {
             "notifications.dnd_schedule.enabled",
             "bar.autohide",
             "dock.size",
-            "datetime.automatic",
+            "datetime.timezone.automatic",
         ] {
             assert!(!takes_effect(panel(key), key), "{key}");
         }

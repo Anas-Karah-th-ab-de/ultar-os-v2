@@ -24,7 +24,7 @@ ultar-hal = { path = "../../hal/ultar-hal" }
 ultar-hal-netlink = { path = "../../hal/ultar-hal-netlink" }
 ultar-netproto = { path = "../../core/ultar-netproto" }
 ultar-vpnd = { path = "../ultar-vpnd" }
-rustix = { version = "1", default-features = false, features = ["std", "event"] }
+rustix = { version = "1", default-features = false, features = ["std", "event", "time"] }
 getrandom = "0.2"
 zeroize = "1"
 

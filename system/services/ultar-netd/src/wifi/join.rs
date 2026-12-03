@@ -201,7 +201,10 @@ impl WifiCore {
 
     /// The pause before a join's second scan is over.
     pub(super) fn rescan_due(&mut self, now: u64) {
-        let due = self.join.as_mut().is_some_and(|j| j.rescan_at.is_some_and(|t| now >= t));
+        let due = self
+            .join
+            .as_mut()
+            .is_some_and(|j| j.rescan_at.is_some_and(|t| now >= t));
         if due {
             if let Some(j) = self.join.as_mut() {
                 j.rescan_at = None;

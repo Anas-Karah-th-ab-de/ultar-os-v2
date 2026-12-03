@@ -16,7 +16,8 @@ const POLICY: &str = r#"
 identity = "system.netd"
 register = ["net", "vpn"]
 publish = ["net.state", "net.wifi", "vpn.state"]
-subscribe = ["vpn.state"]
+subscribe = ["vpn.state", "settings.changed"]
+call = ["settings.get"]
 
 [[rule]]
 identity = "system.shell"

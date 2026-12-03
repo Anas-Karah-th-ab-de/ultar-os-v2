@@ -23,6 +23,7 @@ displays (displayd) and the account (accountd) follow their panels as a whole an
 | Assistant | `assistant.incognito` (also Super+Shift+P and the switch of the helper's sheet) | the same | agentd keeps nothing of the requests and does not see the screen while it is on; the sheet says so | agentd `tests/process.rs`, desktop `tests/helper.rs` |
 | Power | `power.screen_off_after` (seconds, 0 = never) | display service, compositor | `Request::ConfigureIdle`: without key, pointer or touch input for that long every screen is switched off; the next input lights them and reaches no program | `ultar-compositor` `state/idle.rs`, `ultar-displayd` `idle.rs` (unit tests; not seen on a device yet) |
 | Windows | `windows.edge_snap` | display service, compositor | `Request::ConfigureWindows`: off, a window dragged to an edge stays where it is dropped | `ultar-displayd` `idle.rs` (unit test; not seen on a device yet) |
+| Date and time | `datetime.automatic` | network service, kernel | once the internet is reached and then every six hours `ultar-netd` asks a time server (SNTP: `pool.ntp.org`, then `time.cloudflare.com`) and sets the clock when it is off by more than a second (`clock_settime`, right `set_time`; the Ultar kernel does not write the clock chip) | `ultar-netd` `time.rs` (unit tests; not run against a server or on a device yet) |
 | Date and time | `datetime.timezone.name`, `datetime.clock_format` | shell (bar), lock screen | the zone's offset from the zone file, else a table: the Arab world without summer time, Berlin, Paris, Vienna, Amsterdam, London, Beirut, Nicosia with their summer-time rule (`ultar_i18n::tz`, shared with the phone shell); before, the bar and the lock screen showed UTC | i18n `tz.rs`, desktop `model/prefs.rs` |
 | Desktop bar | `bar.clock.show_seconds`, `.show_weekday`, `.show_date`, `.show_hijri`, `bar.icon_alignment`, `bar.show_trash`, `bar.show_volumes`, `power.show_battery_percent` | shell | the bar's clock lines (`model/time.rs` `bar_lines_with`; with seconds the bar is built every second), the tiles at the start instead of the centre, trash and drives on or off, the battery level beside the status icons | desktop `model/time.rs`, `link.rs` tests |
 | Desktop bar | `desktop.icons.enabled`, `.size`, `.start_corner` | shell | the app shortcuts on the desktop background: shown or hidden, small/medium/large tiles (32/48/64), the corner of the first one (columns from there); the background's right-click menu sets size and visibility too (written back to the settings) | desktop `model/prefs.rs`, `tests/desk.rs` |
@@ -136,8 +137,8 @@ Limits that are part of the truth:
 
 Of the first panels (since 2026-11-28): wallpaper choice (`appearance.wallpaper.*` – the background
 is the system picture "ultar-noir" with the company logo), `appearance.icon_size`, the region formats
-(`region.format.*`, `.first_weekday`, `.calendar`, `.month_names`), `datetime.automatic`,
-`.timezone.automatic`, `.hardware_clock`, `bar.displays`, `bar.autohide`, `dock.*`,
+(`region.format.*`, `.first_weekday`, `.calendar`, `.month_names`),
+`datetime.timezone.automatic`, `.hardware_clock`, `bar.displays`, `bar.autohide`, `dock.*`,
 the other power timeouts and actions (`power.screen_dim_after`, `.suspend_*`, `.lid_action`,
 `.button_action`, `.charge_limit.*`, `.auto_saver.*`), the other `windows.*` and `workspaces.*`, the
 notification schedule, lock-screen and per-app rows, and the privacy switches except the phone's
