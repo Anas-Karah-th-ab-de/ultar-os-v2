@@ -2,10 +2,10 @@
 //! each document of the tour is opened in a maximized window, then every menu of the menu bar and the context
 //! menu are opened and photographed. The test itself only checks that the program stays alive and drawn.
 //!
-//! `ULTAR_OFFICE_BIN=<program or the package's starter> ULTAR_OFFICE_TOUR=<file or address>[;<…>]
-//!  ULTAR_OFFICE_SHOTS=<dir> [ULTAR_OFFICE_TOUR_MENUS=<x,x,…>] cargo test -p ultar-compositor --test office_tour`.
-//! An empty entry in the tour is the start window. `ULTAR_OFFICE_TOUR_MENUS`: where the menus' titles are,
-//! pixels from the window's left edge. Without `ULTAR_OFFICE_BIN` it says so and passes (nothing was checked).
+//! `ULTAR_OFFICE_BIN=<program or the package's starter> ULTAR_OFFICE_TOUR=<entry>[;<entry>…]
+//!  ULTAR_OFFICE_SHOTS=<dir> cargo test -p ultar-compositor --test office_tour`.
+//! An entry is `<file or address>[|<x>,<x>,…]`: the document and where its menus' titles are in the maximized
+//! window, pixels from the left edge (default: those of a text document). An empty entry is the start window. Without `ULTAR_OFFICE_BIN` it says so and passes (nothing was checked).
 
 mod common;
 
@@ -22,7 +22,7 @@ const KEY_ESC: u16 = 1;
 /// The menu bar's row, pixels below the top of the window's content.
 const MENU_Y: f64 = 50.0;
 /// The menus' titles in a document window (Arabic words), pixels from the left.
-const MENUS: [f64; 11] = [34.0, 89.0, 145.0, 211.0, 285.0, 354.0, 429.0, 504.0, 569.0, 627.0, 693.0];
+const MENUS: [f64; 11] = [128.0, 183.0, 239.0, 305.0, 379.0, 448.0, 523.0, 598.0, 663.0, 721.0, 787.0];
 
 fn mapped(comp: &Compositor) -> usize {
     comp.state.windows.iter().filter(|w| w.mapped).count()
@@ -91,11 +91,12 @@ fn the_tour_of_the_windows() {
         return;
     };
     let tour = std::env::var("ULTAR_OFFICE_TOUR").unwrap_or_default();
-    let menus: Vec<f64> = match std::env::var("ULTAR_OFFICE_TOUR_MENUS") {
-        Ok(list) => list.split(',').filter_map(|x| x.trim().parse().ok()).collect(),
-        Err(_) => MENUS.to_vec(),
-    };
-    for (n, file) in tour.split(';').enumerate() {
+    for (n, entry) in tour.split(';').enumerate() {
+        let (file, places) = entry.split_once('|').unwrap_or((entry, ""));
+        let menus: Vec<f64> = match places {
+            "" => MENUS.to_vec(),
+            list => list.split(',').filter_map(|x| x.trim().parse().ok()).collect(),
+        };
         let tag = format!("tour-{n}");
         let mut comp = compositor(test_config(), &[(1280, 800)]);
         let dir = temp_dir(&format!("office-{tag}"));

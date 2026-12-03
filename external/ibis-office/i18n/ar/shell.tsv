@@ -713,7 +713,7 @@ _shell.saved-without-a-password	تم الحفظ بدون كلمة مرور
 _shell.not-available-in-the-browser-version-yet	غير متاح في إصدار المتصفح بعد
 shell.read-stopped	توقف التحميل
 start.new	جديد
-start.select	تحديد
+start.select	فتح ملف
 start.open	فتح…
 start.recent	الملفات الحديثة
 start.recent-none	لا توجد ملفات حديثة
