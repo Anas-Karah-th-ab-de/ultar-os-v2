@@ -19,7 +19,7 @@ pub const MAX_AUTOSTART: usize = 64;
 const PREFIX: &str = "apps.default.";
 
 /// The kind of thing a URI names (shared with the openers, `ultar_bus::messages::launcher`).
-pub use ultar_bus::messages::launcher::kind_of_uri;
+pub use ultar_bus::messages::launcher::{kind_of_uri, system_app_of_uri};
 
 /// The kind of a default-app settings key, if it is one.
 pub fn kind_of_key(key: &str) -> Option<Kind> {
@@ -204,18 +204,28 @@ impl Launcher {
     }
 
     /// The default app for `uri`: the app of its kind from the settings, kept only when it
-    /// is installed and declares the URI's scheme; else the system default; `None` when no
+    /// is installed and declares the URI's scheme; else the system's own app for the file
+    /// type (`system_app_of_uri`: a PDF, a document, a workbook, a text or code file – also
+    /// for types that have no kind); else the system default of the kind; `None` when no
     /// installed app declares it. The caller starts the app; the launcher only resolves.
     pub fn resolve(&self, uri: &str) -> Option<String> {
         if uri.is_empty() || uri.len() > MAX_URI || uri.chars().any(char::is_control) {
             return None;
         }
-        let kind = kind_of_uri(uri)?;
         let scheme = uri.split_once(':').map(|(s, _)| s)?;
         let core = lock(&self.core);
+        // the system's own app for the file type (PDF, document, workbook, text): used when
+        // the person's default for the kind is not an installed app that opens files
+        let own = system_app_of_uri(uri).filter(|app| declares(&core, app, scheme));
+        let Some(kind) = kind_of_uri(uri) else {
+            return own.map(str::to_owned);
+        };
         let chosen = core.defaults.app(kind).to_owned();
         if declares(&core, &chosen, scheme) {
             return Some(chosen);
+        }
+        if let Some(app) = own {
+            return Some(app.to_owned());
         }
         let fallback = kind.default_app();
         declares(&core, fallback, scheme).then(|| fallback.to_owned())

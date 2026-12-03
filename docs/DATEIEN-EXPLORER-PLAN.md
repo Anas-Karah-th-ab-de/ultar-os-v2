@@ -66,6 +66,17 @@ an fremde Apps mit Bestätigung des Verwalters; einzelne Datei über die Systema
 | **D5 Datenträger und Netz** | interne Partitionen (fremde nur lesend, E4), SD, verschlüsselt; SMB/SFTP/WebDAV; Verbund-Geräte | offen |
 | **D6 Ausbau** | fremde Apps rufen die Systemauswahl (Android über `@ultar`-Zeile, Linux über Portal in der Brücke); Helfer-Werkzeuge | offen |
 
+## 5b. Nachtrag des Inhabers (03.12.2026): das muss funktionieren
+
+| Auftrag | Stand auf `main` (im Code nachgesehen) | Schritt |
+|---|---|---|
+| Verknüpfung zu den Büro-Apps | **behoben 03.12.**: `launcher.resolve` gibt die Büro-App des Dateityps (PDF, .docx, .xlsx/.csv, Text/Code); vorher „keine App“ | am Gerät belegen |
+| Bilder und Videos öffnen | es gibt keine App `images` und keine App `media` | Bildbetrachter-App, Medien-App (OFFEN 9.7) |
+| zip / tar öffnen | fehlt ganz | Ansehen, Entpacken, Packen in „Dateien“ (OFFEN 9.8) |
+| Formatieren zu 100 %, ohne Wiederherstellung | es gibt kein Formatieren | App „Datenträger“ + endgültiges Löschen (OFFEN 9.9) |
+| Laufwerke verwalten | nur Einhängen/Auswerfen von Wechseldatenträgern (`volumed`) | App „Datenträger“ (OFFEN 9.9) |
+| Linux- und Windows-Platten lesen | Linux: ext4 + LVM nur lesend im Kern, in „Dateien“ nicht sichtbar · Windows: kein NTFS, kein exFAT | `volumed` meldet interne Platten; NTFS/exFAT nur lesend (OFFEN 9.10) |
+
 ## 6. Entscheidungen (03.12.2026)
 
 E1 Standard „Dateien der App“, Schalter „Alle Daten zeigen“ · E2 einzelne Datei über die Systemauswahl ohne

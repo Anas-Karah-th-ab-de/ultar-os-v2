@@ -47,3 +47,15 @@ needs a file or a folder opens the Files window; the person walks to the place a
 
 **Not run:** the two apps together on a device or in QEMU on the Ultar kernel (launcher starts Files
 with the request, the answer crosses the real broker), and the phone layout of the bar.
+
+## Opening a file with the office app of its type (03.12.2026)
+
+`launcher.resolve` took the default app of the URI's kind from `apps.default.*`. All office
+formats are one kind ("documents") whose default `documents` is no installed app, so a PDF, a
+`.docx` or a `.xlsx` opened from Files ended at "no app can open it". Now, when the person's
+default for the kind is not an installed app that opens files, the launcher answers the system's
+own app for the file type (`ultar_bus::messages::launcher::system_app_of_uri`): `.pdf` → `pdf`,
+`.docx` → `doc`, `.xlsx`/`.csv` → `sheet`, text and code → `editor` (these have no kind at all).
+A default the person chose and that is installed still wins. Pictures, videos and archives have no
+app in the system yet (`docs/OFFEN-PLAN.md` 9.7, 9.8). Test: `cargo test -p ultar-launcher --test
+defaults` (`files_open_in_the_office_app_of_their_type`). Not run on a device.

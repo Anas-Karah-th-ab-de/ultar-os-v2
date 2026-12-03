@@ -87,7 +87,9 @@ Genauer Stand je Treiber und die Liste für die **Freigabe des Beelink** (B1–B
 
 ### 9. Dateien (Explorer, Systemauswahl, Teilen zwischen Bereichen)
 Plan: `docs/DATEIEN-EXPLORER-PLAN.md`. Auf `main` seit 03.12.2026: D1 – Dateien als Auswahlfenster, Ort-Zeilen in den
-Einstellungen statt Pfad-Textfeld (`docs/integration/file-picker.md`).
+Einstellungen statt Pfad-Textfeld (`docs/integration/file-picker.md`); Dateien öffnen in der Büro-App ihres Typs
+(PDF → `pdf`, .docx → `doc`, .xlsx/.csv → `sheet`, Text/Code → `editor`; vorher „keine App“, weil der Standard
+`documents` keine installierte App ist – `launcher.resolve`, Test `ultar-launcher/tests/defaults.rs`).
 
 | # | Was | Wo | Quelle |
 |---|---|---|---|
@@ -97,6 +99,10 @@ Einstellungen statt Pfad-Textfeld (`docs/integration/file-picker.md`).
 | 9.4 | D2 Explorer-Oberfläche (Dieses Gerät, Bereiche, Reiter, Krümel, Vorschau) | Cloud | D |
 | 9.5 | D3/D4 `ultar-filesd`, Bereiche der Zellen, Teilen und Freigeben | Cloud + QEMU | D |
 | 9.6 | D5/D6 interne Partitionen, Netzlaufwerke, Verbund-Orte; Auswahl aus fremden Apps | Cloud · Gerät | D |
+| 9.7 | **Bilder und Videos öffnen**: die Standard-Apps `images` und `media` (Einstellungen, `Kind::default_app`) gibt es nicht – ein Bild oder Video aus „Dateien“ endet bei „keine App“. Bildbetrachter-App und Medien-App bauen (Video braucht Dekodierung) | Cloud | C |
+| 9.8 | **Archive** (`.zip`, `.tar`, `.tar.gz`) in „Dateien“ ansehen, entpacken, packen – fehlt ganz (feindliche Eingabe: Pfade nach außen, Entpack-Bomben) | Cloud | C |
+| 9.9 | **App „Datenträger“** fehlt ganz: Liste aller Platten/Partitionen, einhängen, umbenennen, formatieren. **Endgültig löschen** (Auftrag 03.12.: ohne Möglichkeit der Wiederherstellung): ganzen Datenträger überschreiben bzw. Löschbefehl des Geräts (NVMe/SATA), danach neues Dateisystem – braucht im Kern Schreiben auf den ganzen Datenträger für einen Dienst, die Löschbefehle und das Anlegen von FAT/exFAT/ext4; Bestätigung im Systemdialog mit Verwalter-Kennwort | Cloud + QEMU · Gerät | C |
+| 9.10 | **Platten anderer Systeme lesen**: Linux – ext4 und LVM liest der Kern nur lesend unter `/media/<gruppe>-<volume>` (TREIBER-STAND B13), „Dateien“ zeigt sie aber nicht (`volumed` meldet nur Wechseldatenträger). Windows – **kein NTFS im Kern**, auch kein exFAT (im Code nachgesehen): Treiber nur lesend bauen | Cloud + QEMU · Gerät | C |
 
 ## B. Braucht den Inhaber oder Hardware
 

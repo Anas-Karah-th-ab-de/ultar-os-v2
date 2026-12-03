@@ -81,6 +81,68 @@ fn resolve_follows_the_default_apps_and_falls_back() {
     world.close();
 }
 
+/// The office apps as the release ships them: each declares `files` and opens its own
+/// formats. The schema's default for documents (`documents`) is no installed app, so a file
+/// goes to the system's own app for its type – a PDF to the PDF app, not to "no app".
+#[test]
+fn files_open_in_the_office_app_of_their_type() {
+    const FILES: &str = "[open]\nschemes = [\"files\"]\n";
+    let mut world = World::new("defaults-office");
+    let launcher = world.open_default();
+    for id in ["pdf", "doc", "sheet"] {
+        launcher
+            .install(&world.package_args(id, &["info"], FILES, true))
+            .unwrap();
+    }
+    for (uri, app) in [
+        ("files://documents/a.pdf", Some("pdf")),
+        (
+            "files://documents/%D8%B9%D9%82%D8%AF.PDF#page=3",
+            Some("pdf"),
+        ),
+        ("files://documents/b.docx", Some("doc")),
+        ("files://documents/c.xlsx#sheet=S&cell=B2", Some("sheet")),
+        ("files://documents/d.csv", Some("sheet")),
+        ("file:///run/ultar/media/u/USB/e.pdf", Some("pdf")),
+        // the editor is not installed here; an archive and a picture have no app yet
+        ("files://documents/notes.txt", None),
+        ("files://documents/code.rs", None),
+        ("files://downloads/a.zip", None),
+        ("files://media-pictures/p.png", None),
+        // not a file with an extension
+        ("files://documents/folder.d/", None),
+        ("files://documents/.pdf", None),
+        ("https://example.org/a.pdf", None),
+    ] {
+        assert_eq!(launcher.resolve(uri).as_deref(), app, "{uri}");
+    }
+    // text and code (no kind of their own) open in the editor once it is installed
+    launcher
+        .install(&world.package_args("editor", &["info"], FILES, true))
+        .unwrap();
+    assert_eq!(
+        launcher.resolve("files://documents/notes.txt").as_deref(),
+        Some("editor")
+    );
+    assert_eq!(
+        launcher.resolve("files://documents/code.rs").as_deref(),
+        Some("editor")
+    );
+    // the person's own choice for documents wins while that app is installed …
+    launcher.follow_setting("apps.default.documents", &text("doc"));
+    assert_eq!(
+        launcher.resolve("files://documents/a.pdf").as_deref(),
+        Some("doc")
+    );
+    // … and the type's own app is back when it is not
+    launcher.follow_setting("apps.default.documents", &text("ghost"));
+    assert_eq!(
+        launcher.resolve("files://documents/a.pdf").as_deref(),
+        Some("pdf")
+    );
+    world.close();
+}
+
 #[test]
 fn candidates_are_the_installed_apps_that_declare_the_kind() {
     let mut world = World::new("defaults-candidates");

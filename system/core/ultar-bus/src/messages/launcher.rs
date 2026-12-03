@@ -467,6 +467,8 @@ fn kind_of_extension(rest: &str) -> Option<Kind> {
     Some(kind)
 }
 
+pub use super::launcher_own::system_app_of_uri;
+
 /// Most apps [`CandidatesReply`] lists for one kind.
 pub const MAX_CANDIDATES: usize = 256;
 
