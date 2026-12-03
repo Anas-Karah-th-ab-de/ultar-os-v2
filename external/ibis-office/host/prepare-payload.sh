@@ -55,7 +55,14 @@ while [ -n "$queue" ]; do
   queue="$queue $(readelf -d "$rt/lib/$lib" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')"
 done
 printf '{"file_format_version":"1.0.0","ICD":{"library_path":"../lib/libvulkan_lvp.so","api_version":"%s"}}\n' "${ULTAR_OFFICE_VK_API:-1.4.0}" >"$rt/icd/lvp.json"
-for d in $runtime_dirs; do [ -d "$d/share/licenses" ] && cp -r "$d/share/licenses" "$payload/assets/licenses/runtime-$(basename "$d")"; done
+# The licence texts of what the runtime is built from travel with it (glibc: LGPL, Mesa, LLVM, the Vulkan loader,
+# zlib, libdrm, GCC's runtime library). ULTAR_OFFICE_RUNTIME_LICENSES: one directory per part, collected from the
+# parts' source trees on the machine that ran ultar-paketbau (default: `lizenzen` next to the packages). The
+# recipes name every source, its checksum and its licence.
+lic="${ULTAR_OFFICE_RUNTIME_LICENSES:-$(dirname "${runtime_dirs%% *}")/lizenzen}"
+[ -d "$lic/glibc" ] && [ -d "$lic/mesa" ] || { echo "prepare-payload: no licence texts of the runtime in $lic" >&2; exit 1; }
+cp -r "$lic" "$payload/assets/licenses/runtime"
+for r in grafik-laufzeit buero-laufzeit; do cp "$here/../../../tools/ultar-paketbau/pakete/$r/paket.toml" "$payload/assets/licenses/runtime/SOURCE-$r.paket.toml"; done
 echo "prepare-payload: runtime: $(ls "$rt/lib" | wc -l) libraries, $(du -sm "$rt" | cut -f1) MB"
 # Where the source is: the pinned upstream commit and our patch files.
 src="$(dirname "$(dirname "$(dirname "$office")")")"

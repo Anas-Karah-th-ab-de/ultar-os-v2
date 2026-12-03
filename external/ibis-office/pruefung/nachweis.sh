@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Proof on a builder that the store package of Ultar Office works by itself:
 #   bash external/ibis-office/pruefung/nachweis.sh <work dir>
-# <work dir> holds: src/target/release/ibisOffice (build.sh), pkg/{grafik,buero}-laufzeit (ultar-paketbau).
+# <work dir> holds: src/target/release/ibisOffice (build.sh), pkg/{grafik,buero}-laufzeit (ultar-paketbau) and
+# pkg/lizenzen (the licence texts of the runtime's parts).
 # It builds the store staging (tools/release/build-apps.sh), unpacks the package and runs, with nothing but the
 # package's own loader and libraries: the window tests at a compositor (through the starter), the file window,
 # the helper's door, the check that IMAGE() fetches nothing, then tools/release/check-staging.sh.
