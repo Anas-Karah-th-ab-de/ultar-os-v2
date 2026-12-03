@@ -10,10 +10,12 @@ work="${1:?work directory}"
 mkdir -p "$work"
 src="$work/src"
 if [ ! -d "$src/.git" ]; then
-  git clone "$UPSTREAM_URL" "$src"
+  git init --quiet "$src"
+  git -C "$src" remote add origin "$UPSTREAM_URL"
 fi
-git -C "$src" fetch --quiet origin
-git -C "$src" checkout --quiet --force "$UPSTREAM_COMMIT"
+# Only the pinned commit, without history (the full history is large and the transfer breaks on slow lines).
+git -C "$src" fetch --quiet --depth 1 origin "$UPSTREAM_COMMIT"
+git -C "$src" checkout --quiet --force FETCH_HEAD
 git -C "$src" clean -qfd -e target
 git -C "$src" submodule update --init --depth 1
 for patch in "$here"/patches/*.patch; do
