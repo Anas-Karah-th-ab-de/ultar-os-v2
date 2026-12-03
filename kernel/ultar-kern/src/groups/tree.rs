@@ -67,6 +67,7 @@ pub fn create(parent_group: u16, name: &str, auto: bool) -> Result<u16, GroupErr
         n.0[..name.len()].copy_from_slice(name.as_bytes());
         n.1 = name.len();
     }
+    let _ = super::freeze::set(g, false);
     s.state.store(LIVE, Ordering::Relaxed);
     Ok(g)
 }
@@ -89,6 +90,7 @@ pub fn remove(g: u16) -> Result<(), GroupError> {
     if slot(g).mem_max.swap(NO_LIMIT, Ordering::Relaxed) != NO_LIMIT {
         LIMITS.fetch_sub(1, Ordering::Relaxed);
     }
+    let _ = super::freeze::set(g, false);
     slot(g).state.store(DYING, Ordering::Relaxed);
     release_if_done(g);
     Ok(())

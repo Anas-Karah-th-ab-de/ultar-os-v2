@@ -35,9 +35,10 @@ use alloc::vec::Vec;
 
 /// Where the tree is found in the host's file tree.
 pub const ROOT_PATH: &str = "/sys/fs/cgroup";
-const FILES: [&str; 15] = [
+const FILES: [&str; 17] = [
     "cgroup.controllers",
     "cgroup.events",
+    "cgroup.freeze",
     "cgroup.kill",
     "cgroup.procs",
     "memory.current",
@@ -51,6 +52,7 @@ const FILES: [&str; 15] = [
     "pids.peak",
     "ultar.pids.effective",
     "ultar.memory.pressure",
+    "ultar.wake",
 ];
 const EPERM: i64 = 1;
 const EACCES: i64 = 13;
@@ -116,7 +118,10 @@ fn file_text(g: u16, file: &str) -> Option<String> {
     let u = super::usage(g);
     Some(match file {
         "cgroup.controllers" => String::from("memory pids\n"),
-        "cgroup.events" => format!("populated {}\n", (u.pids.0 > 0) as u8),
+        "cgroup.events" => format!("populated {}\nfrozen {}\n", (u.pids.0 > 0) as u8, super::freeze::held(g) as u8),
+        // light sleep (freeze.rs): the group is held; data waits on a connection of a held process
+        "cgroup.freeze" => format!("{}\n", super::freeze::own(g) as u8),
+        "ultar.wake" => format!("{}\n", super::freeze::waits(g) as u8),
         // write-only, as Linux (reading it gives nothing)
         "cgroup.kill" => String::new(),
         "cgroup.procs" => {
@@ -239,6 +244,12 @@ pub fn write(path: &str, text: &str, pid_of: &dyn Fn(u64) -> Option<u64>) -> Res
     match file {
         "memory.max" => done(super::set_memory_max(g, parse_limit(text, true).ok_or(-EINVAL)?)),
         "pids.max" => done(super::set_pids_max(g, parse_limit(text, false).ok_or(-EINVAL)?)),
+        // nobody puts itself (or a group it lives below) to sleep: it could never wake again
+        "cgroup.freeze" if text == "1" && super::within(crate::syscall::with(|p| p.g.res).unwrap_or(ROOT), g) => Err(-EINVAL),
+        "cgroup.freeze" => match text {
+            "0" | "1" => done(super::freeze::set(g, text == "1")),
+            _ => Err(-EINVAL),
+        },
         "cgroup.kill" => {
             // the whole machine or a whole branch is never ended through a file
             if g < super::FIXED {

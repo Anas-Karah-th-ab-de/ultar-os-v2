@@ -87,17 +87,23 @@ Verwalter ihn gleich danach wieder (`wake_again`).
 
 Anfragen fremder Programme (über `foreign`/Zelle) sind gewöhnliche Aufrufe: sie wecken und halten wie jede andere.
 
-### 5. Leichtschlaf für Programme (Stufe 3, noch nicht gebaut)
+### 5. Leichtschlaf für Programme (Stufe 3: Kern gebaut 03.12.2026, Starter noch nicht)
 
 Ziel: ein fremdes Nachrichten-Programm meldet einen Anruf, ohne dauernd zu laufen.
 
 - Der **Starter** (`launcher`) hält die Zelle eines Programms an, wenn es kein Fenster zeigt und nichts hält (kein Ton,
   keine Aufnahme, kein Ladevorgang); er weckt sie bei: Fenster wird gezeigt · Antippen seiner Benachrichtigung ·
   **Daten auf seiner Netzverbindung** · sein gestellter Wecker.
-- Die Verbindung des Programms bleibt im Kern offen; „Daten angekommen“ ist der Auslöser. Dafür fehlt im Ultar-Kern:
-  Anhalten/Fortsetzen einer Zelle als Ganzes und die Meldung „Verbindung einer angehaltenen Zelle wurde lesbar“ an den
-  Starter. Bis das gebaut und am Gerät gemessen ist, bleibt ein fremdes Programm mit Hintergrund-Recht **wach** – es
-  wird nicht behauptet, dass Anrufe im Schlaf ankommen.
+- Die Verbindung des Programms bleibt im Kern offen; „Daten angekommen“ ist der Auslöser. **Im Kern gebaut**
+  (`groups/freeze.rs`): `cgroup.freeze` (`1` hält die Gruppe und alles darunter an, `0` setzt fort; ein laufender
+  Faden hält beim nächsten Zeitgeber-Takt, ein Aufruf wird erst beendet), `cgroup.events` nennt `frozen`,
+  `ultar.wake` wird `1`, sobald ein Netz-Socket oder ein verbundener Unix-Socket eines angehaltenen Prozesses etwas
+  zu lesen hat; im selben Moment geht ein Geräteereignis `change` (Subsystem `ultar-group`, `GROUP=<Pfad>`) hinaus –
+  einmal je Schlaf. Eine angehaltene Gruppe lässt sich beenden (`cgroup.kill`); die festen Gruppen und die eigene
+  Gruppe lassen sich nicht anhalten. Prüfung `user/schlaftest.c`.
+- **Offen:** der Starter nutzt es noch nicht (wann anhalten, auf das Ereignis hören, drosseln), Wecken durch den
+  gestellten Wecker des Programms, Messung am Gerät. Bis dahin bleibt ein fremdes Programm mit Hintergrund-Recht
+  **wach** – es wird nicht behauptet, dass Anrufe im Schlaf ankommen.
 - Grenze, damit nichts das System bremst: Hintergrund ist ein Recht im Manifest, sichtbar und abschaltbar in
   Einstellungen › Programme; wer zu oft weckt, wird gedrosselt und gemeldet.
 

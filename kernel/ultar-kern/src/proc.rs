@@ -915,6 +915,7 @@ static PICKS: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(0) }; c
 /// a time (the address space's mark, `paging/mark.rs`).
 fn run_one() -> Option<bool> {
     crate::oom::watch();
+    crate::groups::freeze::look();
     let cpu = crate::percpu::id();
     let fp = {
         let mut ps = PROCS.lock();
@@ -949,7 +950,7 @@ fn run_one() -> Option<bool> {
         let mut first: [Option<usize>; 3] = [None; 3];
         for k in 1..=n {
             let i = (last + k) % n;
-            if ps[i].state == State::Ready && !ps[i].on_cpu && !is_busy(&ps[i]) {
+            if ps[i].state == State::Ready && !ps[i].on_cpu && !is_busy(&ps[i]) && !crate::groups::freeze::held(ps[i].g.res) {
                 let class = if fair { 0 } else { ps[i].tune.class() as usize };
                 first[class] = first[class].or(Some(i));
                 if class == 0 {
@@ -1463,9 +1464,13 @@ static SLICE: [core::sync::atomic::AtomicU64; crate::arch::MAXCPU] = [const { co
 
 pub fn on_timer(f: &mut TrapFrame) {
     let me = current();
-    let killed = PROCS.lock().iter().find(|p| p.pid == me).and_then(|p| p.killed);
+    let (killed, held) = PROCS.lock().iter().find(|p| p.pid == me).map(|p| (p.killed, crate::groups::freeze::held(p.g.res))).unwrap_or((None, false));
     if let Some(st) = killed {
         exit_thread(st, true);
+    }
+    // its group was put to sleep (groups/freeze.rs): off the processor until it goes on
+    if held {
+        switch_out(f, None);
     }
     let cpu = crate::percpu::id();
     if cpu == 0 {
@@ -1853,6 +1858,23 @@ pub fn group_members(g: u16) -> Vec<u64> {
     let me = current();
     let ns = ps.iter().find(|p| p.pid == me).map(|p| p.link.ns().clone()).unwrap_or_else(crate::isolation::pid::PidNs::initial);
     ps.iter().filter(|p| p.pid == p.tgid && p.g.res == g && !matches!(p.state, State::Dead)).filter_map(|p| ns.local(p.pid)).collect()
+}
+
+/// The network sockets and the reading ends of the connected Unix sockets that processes in
+/// resource group `g` or below hold (for `groups::freeze::look`, which asks them outside the lock).
+pub fn connections_in(g: u16) -> (Vec<Arc<crate::socket::Handle>>, Vec<Arc<Pipe>>) {
+    let (mut socks, mut pipes) = (Vec::new(), Vec::new());
+    let ps = PROCS.lock();
+    for p in ps.iter().filter(|p| p.pid == p.tgid && crate::groups::within(p.g.res, g)) {
+        for fd in p.g.fds.iter().flatten() {
+            match &fd.kind {
+                FdKind::Sock(s) => socks.push(s.clone()),
+                FdKind::UnixConn(rx, _) => pipes.push(rx.clone()),
+                _ => {}
+            }
+        }
+    }
+    (socks, pipes)
 }
 
 /// Move the thread group `tgid` (kernel-wide number) into resource group `to`: its threads are

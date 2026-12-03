@@ -20,6 +20,7 @@
 pub mod files;
 mod pids;
 pub mod policy;
+pub mod freeze;
 mod stats;
 mod tree;
 
