@@ -2,7 +2,8 @@
 # Disks of other systems (OFFEN 9.10): boots the kernel with two more disks, one with an NTFS partition
 # (made by mkntfs, filled through ntfs-3g) and one with an exFAT partition (mkfs.exfat, filled through the
 # Linux exfat driver), and checks that the kernel mounts both read-only below /media and that folders
-# (also with an Arabic name), a small file and a file of several MiB read back byte for byte.
+# (also with an Arabic name), a small file and a file of several MiB read back byte for byte. The two
+# disks are named by their place (vdb, vdc): a root without a /media folder of its own does not list it.
 # Needs: root (loop mounts), mkntfs + ntfs-3g, mkfs.exfat, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -41,7 +42,7 @@ with open(disk, "wb") as f:
 PY
 }
 gpt "$T/ntfs.img" "$T/ntfs.disk" windaten; gpt "$T/exfat.img" "$T/exfat.disk" stick
-SH='for d in /media/*; do echo "ORT $d"; ls "$d"; echo "TEXT $(cat "$d/hallo.txt")"; echo "TIEF $(cat "$d/صور/tief/datei.txt")"; echo "GROSS $(wc -c < "$d/gross.bin") $(md5sum < "$d/gross.bin")"; done; echo FERTIG'
+SH='for d in /media/vdb-2048 /media/vdc-2048; do echo "ORT $d"; ls "$d"; echo "TEXT $(cat "$d/hallo.txt")"; echo "TIEF $(cat "$d/صور/tief/datei.txt")"; echo "GROSS $(wc -c < "$d/gross.bin") $(md5sum < "$d/gross.bin")"; done; echo FERTIG'
 QARGS="-drive file=$T/ntfs.disk,if=none,id=c,format=raw -device virtio-blk-pci,drive=c -drive file=$T/exfat.disk,if=none,id=e,format=raw -device virtio-blk-pci,drive=e" \
   SMP="${SMP:-2}" WAIT="${WAIT:-60}" timeout 300 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img \
   "cat /proc/mounts" "/bin/busybox sh -c '$SH'" > "$LOG" 2>&1 || true
