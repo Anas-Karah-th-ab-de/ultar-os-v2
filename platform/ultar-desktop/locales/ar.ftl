@@ -106,6 +106,7 @@ desk.note.app.volumed = التخزين
 desk.note.app.session = الجلسة
 desk.note.apps.available = تحديثات متاحة للتطبيقات: {arg0}
 desk.note.apps.keep-data = بياناتك في التطبيقات تبقى كما هي.
+desk.note.office.link-copied = تم نسخ عنوان الارتباط. الصقه في المتصفح.
 desk.note.apps.show = عرض
 desk.note.apps.updated = تطبيقات تم تحديثها: {arg0}
 desk.note.important = مهم

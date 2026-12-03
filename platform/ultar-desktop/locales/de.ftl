@@ -106,6 +106,7 @@ desk.note.app.volumed = Speicher
 desk.note.app.session = Sitzung
 desk.note.apps.available = App-Updates verfügbar: {arg0}
 desk.note.apps.keep-data = Deine Daten in den Apps bleiben erhalten.
+desk.note.office.link-copied = Adresse des Links kopiert. Im Browser einfügen.
 desk.note.apps.show = Anzeigen
 desk.note.apps.updated = Apps aktualisiert: {arg0}
 desk.note.important = Wichtig

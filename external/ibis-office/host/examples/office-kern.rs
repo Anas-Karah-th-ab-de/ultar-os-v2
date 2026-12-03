@@ -21,44 +21,52 @@ fn command(program: &Path) -> Command {
     command
 }
 
-fn main() {
-    let mut bin = PathBuf::from("/bin");
-    let mut app = PathBuf::from("/data/app");
-    let mut data = PathBuf::from("/data/office");
-    let mut areas = PathBuf::from("/data/areas");
-    let mut uri = None;
-    let mut draw = 60u64;
+struct Run {
+    bin: PathBuf,
+    app: PathBuf,
+    data: PathBuf,
+    areas: PathBuf,
+    uri: Option<String>,
+    draw: u64,
+}
+
+fn arguments() -> Result<Run, String> {
+    let mut run = Run {
+        bin: "/bin".into(),
+        app: "/data/app".into(),
+        data: "/data/office".into(),
+        areas: "/data/areas".into(),
+        uri: None,
+        draw: 60,
+    };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let value = args.next().unwrap_or_default();
         match arg.as_str() {
-            "--bin" => bin = value.into(),
-            "--app" => app = value.into(),
-            "--data" => data = value.into(),
-            "--areas" => areas = value.into(),
-            "--uri" => uri = Some(value),
-            "--draw" => draw = value.parse().unwrap_or(draw),
-            other => {
-                println!("OFFICE-KERN: FEHLER unknown argument {other}");
-                return;
-            }
+            "--bin" => run.bin = value.into(),
+            "--app" => run.app = value.into(),
+            "--data" => run.data = value.into(),
+            "--areas" => run.areas = value.into(),
+            "--uri" => run.uri = Some(value),
+            "--draw" => run.draw = value.parse().unwrap_or(run.draw),
+            other => return Err(format!("unknown argument {other}")),
         }
     }
-    let _ = std::fs::create_dir_all("/tmp/office-kern");
-    let _ = std::fs::create_dir_all(&data);
-    println!("OFFICE-KERN: start");
+    Ok(run)
+}
 
-    // 1) Without a window: the program itself answers through the package's loader and libraries.
-    let lib = app.join("assets/runtime/lib");
-    let version = command(&lib.join("ld-linux-x86-64.so.2"))
+/// Without a window: the program itself answers through the package's loader and libraries.
+fn version(run: &Run) {
+    let lib = run.app.join("assets/runtime/lib");
+    let answer = command(&lib.join("ld-linux-x86-64.so.2"))
         .arg("--library-path")
         .arg(&lib)
-        .arg(app.join("assets/libexec/ibisOffice"))
+        .arg(run.app.join("assets/libexec/ibisOffice"))
         .args(["--mcp", "--call", "app_get_version", "--args", "{}"])
-        .env("HOME", &data)
+        .env("HOME", &run.data)
         .stdin(Stdio::null())
         .output();
-    match version {
+    match answer {
         Ok(out) => println!(
             "OFFICE-KERN: version {} {}",
             String::from_utf8_lossy(&out.stdout).trim(),
@@ -66,59 +74,65 @@ fn main() {
         ),
         Err(e) => println!("OFFICE-KERN: version did not run: {e}"),
     }
+}
 
-    // 2) The compositor on the screen.
-    let compositor = command(&bin.join("ultar-compositor"))
+/// The compositor on the screen, until its socket is there.
+fn compositor(run: &Run) -> Result<(), String> {
+    command(&run.bin.join("ultar-compositor"))
         .args(["--socket", SOCKET, "--allow-root", "--lang", "ar", "--no-cursor"])
-        .spawn();
-    if let Err(e) = compositor {
-        println!("OFFICE-KERN: FEHLER compositor did not start: {e}");
-        return;
-    }
+        .spawn()
+        .map_err(|e| format!("compositor did not start: {e}"))?;
     for _ in 0..300 {
         if Path::new(SOCKET).exists() {
-            break;
+            return Ok(());
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    if !Path::new(SOCKET).exists() {
-        println!("OFFICE-KERN: FEHLER no compositor socket");
-        return;
-    }
+    Err("no compositor socket".to_owned())
+}
 
-    // 3) The package's starter, with what the launcher gives a cell.
-    let mut starter = command(&app.join("ultar-office-suite"));
+/// The package's starter, with what the launcher gives a cell; `SHOT` once it has run for the drawing time.
+fn office(run: &Run) -> Result<(), String> {
+    let mut starter = command(&run.app.join("ultar-office-suite"));
     starter
         .env("ULTAR_COMPOSITOR", SOCKET)
         .env("ULTAR_APP_ID", "office-suite")
         .env("ULTAR_LANG", "ar")
-        .env("ULTAR_AREAS", &areas)
-        .env("ULTAR_OFFICE_APP", &app)
-        .env("ULTAR_OFFICE_DATA", &data)
+        .env("ULTAR_AREAS", &run.areas)
+        .env("ULTAR_OFFICE_APP", &run.app)
+        .env("ULTAR_OFFICE_DATA", &run.data)
         .stdin(Stdio::null());
-    if let Some(uri) = &uri {
+    if let Some(uri) = &run.uri {
         starter.env("ULTAR_OPEN_URI", uri);
     }
-    let mut office = match starter.spawn() {
-        Ok(office) => office,
-        Err(e) => {
-            println!("OFFICE-KERN: FEHLER starter did not start: {e}");
-            return;
-        }
-    };
-    for second in 0..draw {
+    let mut office = starter.spawn().map_err(|e| format!("starter did not start: {e}"))?;
+    for second in 0..run.draw {
         std::thread::sleep(Duration::from_secs(1));
         if let Ok(Some(status)) = office.try_wait() {
-            println!("OFFICE-KERN: FEHLER the office ended after {second} s: {status}");
-            return;
+            return Err(format!("the office ended after {second} s: {status}"));
         }
     }
     println!("OFFICE-KERN: SHOT");
     std::thread::sleep(Duration::from_secs(60));
     match office.try_wait() {
-        Ok(None) => println!("OFFICE-KERN: ALLES OK"),
-        Ok(Some(status)) => println!("OFFICE-KERN: FEHLER the office ended: {status}"),
-        Err(e) => println!("OFFICE-KERN: FEHLER {e}"),
+        Ok(None) => Ok(()),
+        Ok(Some(status)) => Err(format!("the office ended: {status}")),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn main() {
+    let outcome = arguments().and_then(|run| {
+        let _ = std::fs::create_dir_all("/tmp/office-kern");
+        let _ = std::fs::create_dir_all(&run.data);
+        println!("OFFICE-KERN: start");
+        version(&run);
+        compositor(&run)?;
+        office(&run)
+    });
+    match outcome {
+        Ok(()) => println!("OFFICE-KERN: ALLES OK"),
+        Err(why) => println!("OFFICE-KERN: FEHLER {why}"),
     }
     loop {
         std::thread::sleep(Duration::from_secs(60));

@@ -75,6 +75,7 @@ fn office() -> Option<Office> {
         app_id: var("ULTAR_APP_ID", office::APP),
         language: var("ULTAR_LANG", "ar"),
     };
+    let backups = place.data.join("backups");
     let start = plan(&place, &[]).ok()?;
     // Another program (tests, development) is started as it is, the package's through its loader.
     let other = std::env::var_os(PROGRAM_ENV).filter(|p| !p.is_empty());
@@ -82,6 +83,7 @@ fn office() -> Option<Office> {
     let program = other.map_or(start.program, PathBuf::from);
     let mut office = Office::new(program, place.areas, start.env);
     office.lead = lead;
+    office.backups = Some(backups);
     // the limit of the contract can be shortened, never raised
     office.time = Duration::from_millis(number(
         TIME_ENV,
@@ -129,8 +131,38 @@ fn serve(office: &Office, request: IncomingRequest) {
     };
 }
 
+/// `ultar-office-agent link <address>`: tells the person, through the system's notifications, that the address of
+/// a link was copied (the app has no network and starts no other app; the window's client put it on the clipboard).
+fn link(mut args: impl Iterator<Item = String>) -> ExitCode {
+    let (Some(address), Some(options)) = (args.next(), options(args)) else {
+        eprintln!("ultar-office-agent link ADDRESS [--bus PATH] [--token-file FILE]");
+        return ExitCode::from(64);
+    };
+    let Some(post) = ultar_office_suite::link_notice(&address) else {
+        return ExitCode::from(65);
+    };
+    let client_options = ClientOptions {
+        token: options.token,
+        reconnect: false,
+        connect_retry_for: Duration::from_secs(2),
+        ..ClientOptions::named("ultar-office-link")
+    };
+    match Client::connect(&options.bus, client_options).and_then(|client| client.call(&post, Duration::from_secs(5))) {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("ultar-office-agent: link: {error}");
+            ExitCode::from(69)
+        }
+    }
+}
+
 fn main() -> ExitCode {
-    let Some(options) = options(std::env::args().skip(1)) else {
+    let mut args = std::env::args().skip(1).peekable();
+    if args.peek().is_some_and(|first| first == "link") {
+        args.next();
+        return link(args);
+    }
+    let Some(options) = options(args) else {
         eprintln!("ultar-office-agent [--bus PATH] [--token-file FILE]");
         return ExitCode::from(64);
     };

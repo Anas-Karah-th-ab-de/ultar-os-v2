@@ -33,6 +33,8 @@ pub struct Office {
     pub areas: PathBuf,
     /// Variables the program gets on top of the cell's.
     pub env: Vec<(&'static str, OsString)>,
+    /// Where a copy of the document is kept before a change is saved over it (the app's own data); `None`: no copy.
+    pub backups: Option<PathBuf>,
     /// Longest time of one call, from the start of the program to its end.
     pub time: Duration,
     /// Longest line the program may answer with (one answer carries its result twice).
@@ -45,6 +47,7 @@ impl Office {
         Self {
             program,
             lead: Vec::new(),
+            backups: None,
             areas,
             env,
             time: Duration::from_millis(office::TIME_LIMIT_MS),
@@ -202,8 +205,41 @@ fn talk(session: &mut Session, job: &Job) -> Result<String, Failure> {
     Ok(result)
 }
 
+/// How many copies are kept; the oldest go first.
+pub const BACKUPS: usize = 20;
+
+/// Copies `document` into `dir` as `<nanoseconds since 1970>-<name>` and removes the oldest copies beyond
+/// [`BACKUPS`]. A document that does not exist yet needs no copy.
+pub fn keep_copy(dir: &std::path::Path, document: &std::path::Path) -> std::io::Result<()> {
+    if !document.is_file() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dir)?;
+    let name = document.file_name().and_then(|n| n.to_str()).unwrap_or("document");
+    // the time down to the nanosecond: the names sort by age, and a name that was freed is not taken again
+    let target = loop {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let target = dir.join(format!("{now:021}-{name}"));
+        if !target.exists() {
+            break target;
+        }
+    };
+    std::fs::copy(document, target)?;
+    let mut copies: Vec<PathBuf> = std::fs::read_dir(dir)?.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
+    copies.sort();
+    let extra = copies.len().saturating_sub(BACKUPS);
+    for old in copies.into_iter().take(extra) {
+        let _ = std::fs::remove_file(old);
+    }
+    Ok(())
+}
+
 /// Runs `job` in the office program and returns the tool's result as JSON text.
 pub fn run(office: &Office, job: &Job) -> Result<String, Failure> {
+    // No change is saved over a document of which no copy could be kept.
+    if let (Some(dir), Some(document), true) = (&office.backups, &job.document, job.saves()) {
+        keep_copy(dir, document).map_err(|_| Failure::Program)?;
+    }
     let mut session = Session::start(office, job)?;
     let outcome = talk(&mut session, job);
     match outcome {
