@@ -215,7 +215,7 @@ fn rechenzeit() -> String {
     let mut all = proc::infos();
     all.sort_by(|a, b| b.acct.0.run.cmp(&a.acct.0.run));
     let ms = |t: u64| crate::acct::ns(t) / 1_000_000;
-    let mut s = format!("laufzeit {} ms\n     pid  rechnen_ms    kern_ms     laeufe    wecken faeden gruppe name\n", crate::arch::uptime_ms());
+    let mut s = format!("laufzeit {} ms, aufgegebene Seiten {}\n     pid  rechnen_ms    kern_ms     laeufe    wecken faeden gruppe name\n", crate::arch::uptime_ms(), crate::paging::mark::lost());
     for p in all.iter() {
         let a = p.acct.0;
         s += &format!("{:>8} {:>11} {:>10} {:>10} {:>9} {:>6} {:>6} {}\n", p.pid, ms(a.run), ms(a.sys), a.runs, a.waits, p.threads, p.res, p.name.rsplit('/').next().unwrap_or(""));

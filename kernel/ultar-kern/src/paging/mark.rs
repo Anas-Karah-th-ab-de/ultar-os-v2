@@ -19,6 +19,13 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 /// Pages waiting for the other cores' flush at most; beyond it the flush is done on the spot.
 const LATE_MAX: usize = 4096;
+/// Pages given up because no core could be asked and nothing could remember them (`lost`).
+static LOST: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Pages of shared address spaces that were never freed (see [`AddrSpace::retire`]); 0 is normal.
+pub fn lost() -> u64 {
+    LOST.load(Ordering::Relaxed)
+}
 
 /// The part of an address space that deals with several cores.
 #[derive(Default)]
@@ -62,24 +69,34 @@ impl AddrSpace {
             return;
         }
         self.smp.stale.store(true, Ordering::Relaxed);
+        if self.smp.late.lock().len() >= LATE_MAX {
+            self.settle();
+        }
         let mut late = self.smp.late.lock();
-        if late.len() < LATE_MAX && crate::heap::kernel(|| late.try_reserve(1)).is_ok() {
+        if crate::heap::kernel(|| late.try_reserve(1)).is_ok() {
             late.push(pa);
             return;
         }
         drop(late);
-        self.settle();
-        crate::mem::free_page(pa);
+        // no memory to remember the page: the other cores flush now. A page a core may still
+        // reach is never handed out again – better lost than shared with a stranger.
+        if crate::apic::flush_tlb_others() {
+            crate::mem::free_page(pa);
+        } else {
+            LOST.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     /// Lets the other cores drop what they cached of this address space, then frees the pages that
-    /// waited for it. Also before an object behind a shared mapping is let go.
+    /// waited for it. Also before an object behind a shared mapping is let go. When a core did not
+    /// answer in time (it stood still, as a virtual processor can), the pages wait for the next try.
     pub fn settle(&self) {
         if !self.smp.multi.load(Ordering::Relaxed) {
             return;
         }
-        if self.smp.stale.swap(false, Ordering::Relaxed) {
-            crate::apic::flush_tlb_others();
+        if self.smp.stale.swap(false, Ordering::Relaxed) && !crate::apic::flush_tlb_others() {
+            self.smp.stale.store(true, Ordering::Relaxed);
+            return;
         }
         let pages = core::mem::take(&mut *self.smp.late.lock());
         for pa in pages.iter() {

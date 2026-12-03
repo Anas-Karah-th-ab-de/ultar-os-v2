@@ -124,16 +124,15 @@ pub fn tlb_text() -> alloc::string::String {
 /// Rights to user pages were taken away (`mprotect`, `munmap`): every other core drops its cached
 /// translations and this core waits until each one did (bounded, [`TLB_WAIT`]). Before, a thread
 /// on another core could go on writing or running a page for as long as its TLB held it.
-pub fn flush_tlb_others() {
-    let online = ONLINE.load(Ordering::Relaxed) as usize;
+/// `false`: a wait ran out – some core may still hold old translations.
+pub fn flush_tlb_others() -> bool {
+    let (online, before) = (ONLINE.load(Ordering::Relaxed) as usize, TLB_TIMEOUTS.load(Ordering::Relaxed));
     if online <= 1 {
-        return;
+        return true;
     }
     let gen = TLB_GEN.fetch_add(1, Ordering::SeqCst) + 1;
-    // fixed delivery, assert, to all cores but this one
     icr(0, crate::trap::VEC_TLB as u32 | 1 << 14 | 0b11 << 18);
-    let me = crate::percpu::id();
-    for core in (0..online.min(64)).filter(|&c| c != me) {
+    for core in (0..online.min(64)).filter(|&c| c != crate::percpu::id()) {
         let mut rounds = 0;
         while TLB_SEEN[core].load(Ordering::Acquire) < gen && IN_USER[core].load(Ordering::SeqCst) && rounds < TLB_WAIT {
             arch::pause();
@@ -143,6 +142,7 @@ pub fn flush_tlb_others() {
             TLB_TIMEOUTS.fetch_add(1, Ordering::Relaxed);
         }
     }
+    TLB_TIMEOUTS.load(Ordering::Relaxed) == before
 }
 
 /// Drops this core's cached translations and asks every other core to do the same, without
