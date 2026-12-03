@@ -11,7 +11,8 @@ cd "$(dirname "$0")/../.."
 APP="${APP:?the unpacked package}"; DOC="${DOC:?a .docx}"
 [ -x "$APP/ultar-office-suite" ] && [ -f "$APP/assets/libexec/ibisOffice" ] || { echo "FAIL  OFFICE-KERN ($APP is not the package)"; exit 2; }
 IMG="${IMG:-}"
-if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
+# the kernel is built in its own target directory (build-kern.sh looks for it there)
+if [ -z "$IMG" ]; then env -u CARGO_TARGET_DIR IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
 if [ -z "${KERN_BIN:-}" ]; then
   RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked --target x86_64-unknown-linux-gnu \
     -p ultar-compositor --bin ultar-compositor -p ultar-office-suite --example office-kern

@@ -55,6 +55,8 @@ cargo="cargo"; [ -z "${RUST_TOOLCHAIN:-}" ] || cargo="rustup run $RUST_TOOLCHAIN
 # The name of the derivative and the offline build (crates/ibis-office-base/src/dist.rs, from our patch).
 export IBIS_DIST_NAME="${IBIS_DIST_NAME:-Ultar Office}"
 export IBIS_DIST_OFFLINE=1
+# Symbols before the names of the menu bar, no access letters in parentheses ("ملف" instead of "ملف(F)").
+export IBIS_DIST_MENU_SYMBOLS=1
 # As upstream's scripts/dist-profile.sh builds what it distributes.
 export CARGO_PROFILE_RELEASE_INCREMENTAL=false CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_DEBUG=0
 retry $cargo fetch --locked

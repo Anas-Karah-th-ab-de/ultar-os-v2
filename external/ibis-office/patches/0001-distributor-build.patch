@@ -577,10 +577,10 @@ index 0000000..3061181
 +# Ultar Office UI text (Arabic): xlsx. key<TAB>text, the keys of i18n/en/xlsx.tsv.
 diff --git a/crates/ibis-office-base/src/dist.rs b/crates/ibis-office-base/src/dist.rs
 new file mode 100644
-index 0000000..21bd0dc
+index 0000000..62871d8
 --- /dev/null
 +++ b/crates/ibis-office-base/src/dist.rs
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,42 @@
 +// SPDX-License-Identifier: AGPL-3.0-only
 +// Copyright (c) ibis inc.
 +// Additional terms under AGPL-3.0 section 7(b): see NOTICE.
@@ -618,6 +618,11 @@ index 0000000..21bd0dc
 +        }
 +    }
 +}
++
++/// Whether the menus show a symbol before each name of the menu bar and no access letter in parentheses after
++/// the words (`ملف` instead of `ملف(F)`; `IBIS_DIST_MENU_SYMBOLS` at build time). The keys themselves stay: Alt
++/// and the letter still open the menu.
++pub const MENU_SYMBOLS: bool = option_env!("IBIS_DIST_MENU_SYMBOLS").is_some();
 diff --git a/crates/ibis-office-base/src/i18n.rs b/crates/ibis-office-base/src/i18n.rs
 index 27516fc..b2f21e4 100644
 --- a/crates/ibis-office-base/src/i18n.rs
@@ -3483,6 +3488,28 @@ vyxD)xt6$J>e*d)l<ET5+!QLO{;KH{5{A^35YR?)%#yUJ*{an^LB{Ts51H9VF
 literal 0
 HcmV?d00001
 
+diff --git a/crates/ibis-office-shell/src/access_key.rs b/crates/ibis-office-shell/src/access_key.rs
+index f7ecba5..edea5b2 100644
+--- a/crates/ibis-office-shell/src/access_key.rs
++++ b/crates/ibis-office-shell/src/access_key.rs
+@@ -224,6 +224,8 @@ pub(crate) fn menu_label(label: &str, letter: char) -> Resolved {
+     let key = letter.to_ascii_lowercase();
+     match label.char_indices().find(|(_, c)| c.is_ascii_alphabetic() && c.to_ascii_lowercase() == key) {
+         Some((at, c)) => Resolved { text: label.to_string(), underline: Some(at..at + c.len_utf8()), key: Some(key) },
++        // A build with symbols in its menus shows no letter after the words; the key stays.
++        None if ibis_office_base::dist::MENU_SYMBOLS => Resolved { text: label.to_string(), underline: None, key: Some(key) },
+         None => {
+             let start = label.len() + 1;
+             Resolved { text: format!("{label}({})", key.to_ascii_uppercase()), underline: Some(start..start + 1), key: Some(key) }
+@@ -284,6 +286,8 @@ fn mark_in(label: &str, key: char) -> Resolved {
+     };
+     match at {
+         Some(at) => Resolved { text: label.to_string(), underline: Some(at..at + 1), key: Some(key) },
++        // A build with symbols in its menus shows no letter after the words; the key stays.
++        None if ibis_office_base::dist::MENU_SYMBOLS => Resolved { text: label.to_string(), underline: None, key: Some(key) },
+         None => {
+             let start = label.len() + 1;
+             Resolved { text: format!("{label}({})", key.to_ascii_uppercase()), underline: Some(start..start + 1), key: Some(key) }
 diff --git a/crates/ibis-office-shell/src/app.rs b/crates/ibis-office-shell/src/app.rs
 index 8d0f0c0..6d12747 100644
 --- a/crates/ibis-office-shell/src/app.rs
@@ -3590,6 +3617,81 @@ index 1793685..0897ce0 100644
                              this.document.mark_clean();
                              this.cleanup_active_autorecover_file();
                              this.opened_from_legacy = false;
+diff --git a/crates/ibis-office-shell/src/menu_bar.rs b/crates/ibis-office-shell/src/menu_bar.rs
+index 90a738f..d670c36 100644
+--- a/crates/ibis-office-shell/src/menu_bar.rs
++++ b/crates/ibis-office-shell/src/menu_bar.rs
+@@ -454,6 +454,35 @@ impl BarMenu {
+         crate::i18n::text(self.key())
+     }
+ 
++    /// The symbol before the name in the bar of a build that shows symbols (`dist::MENU_SYMBOLS`): one per static menu.
++    pub(crate) fn symbol(self) -> Option<&'static str> {
++        if !ibis_office_base::dist::MENU_SYMBOLS { return None; }
++        let BarMenu::Static(id) = self else { return None };
++        Some(match id {
++            MenuId::File => "folder_open",
++            MenuId::Edit => "edit",
++            MenuId::View => "visibility",
++            MenuId::Insert => "add_box",
++            MenuId::Format => "format_paint",
++            MenuId::Data => "table_chart",
++            MenuId::Slide => "slideshow",
++            MenuId::Arrange => "view_quilt",
++            MenuId::Tools => "edit_note",
++            MenuId::Window => "dashboard",
++            MenuId::Help => "help",
++            MenuId::Design => "palette",
++            MenuId::Layout => "view_quilt",
++            MenuId::References => "menu_book",
++            MenuId::Mailings => "mail",
++            MenuId::Review => "rate_review",
++            MenuId::PageLayout => "description",
++            MenuId::Formulas => "functions",
++            MenuId::Transitions => "transition_slide",
++            MenuId::Animations => "animation",
++            MenuId::SlideShow => "play_circle",
++        })
++    }
++
+     /// The name as the bar draws it: with its access key (`ファイル(F)`, the letter to be underlined while Alt is held) on Windows and Linux for a
+     /// static menu; plain for a context menu (Alt+J goes round them) and on the other systems.
+     pub fn display(self) -> crate::access_key::Resolved {
+@@ -468,6 +497,9 @@ impl BarMenu {
+     }
+ }
+ 
++/// The room a menu's symbol takes in the bar (the symbol and the gap to the name), and that gap.
++const MENU_BAR_SYMBOL: f32 = 22.0;
++const MENU_BAR_SYMBOL_GAP: f32 = 4.0;
+ /// The index of the ▾ (the menus that do not fit) among the bar's menus, for `open_menu_at`.
+ pub const OVERFLOW_IX: usize = usize::MAX;
+ /// The index of the title row's Draw button's menu, for `open_menu_at` (it is not a menu of the bar).
+@@ -534,7 +566,7 @@ fn bar_slots(menus: &[BarMenu], kind: ibis_formats::Kind, window: &Window) -> Ve
+         .map(|menu| {
+             match menu {
+                 BarMenu::Static(id) => BarSlot {
+-                    width: cached_bar_label_width(window, &menu.display().text, false) + 2. * MENU_BAR_BUTTON_PADDING,
++                    width: cached_bar_label_width(window, &menu.display().text, false) + 2. * MENU_BAR_BUTTON_PADDING + if menu.symbol().is_some() { MENU_BAR_SYMBOL } else { 0. },
+                     fold: static_fold_rank(kind, *id),
+                 },
+                 BarMenu::Context(_) => {
+@@ -845,6 +877,15 @@ impl SlideEditor {
+             let focused = self.bar_keys.focus == Some(ix);
+             let shown_keys = display.key.is_some() && (self.bar_keys.alt_held || self.bar_keys.focus.is_some());
+             let button = match tone {
++                // A symbol before the name (the words follow it in the row's own order).
++                None if menu.symbol().is_some() => {
++                    let resolved = if shown_keys { display.clone() } else { crate::access_key::Resolved { underline: None, ..display.clone() } };
++                    button.child(
++                        div().flex().flex_row().items_center().gap(px(MENU_BAR_SYMBOL_GAP)).text_size(px(14.))
++                            .child(Icon::new(crate::icons::Material(menu.symbol().unwrap_or("help"))).size(px(MENU_BAR_SYMBOL - MENU_BAR_SYMBOL_GAP)))
++                            .child(crate::access_key::label_element(&resolved)),
++                    )
++                }
+                 None if display.key.is_some() => {
+                     // The key's letter is underlined only while Alt is held or the bar has the focus (F10).
+                     let resolved = if shown_keys { display.clone() } else { crate::access_key::Resolved { underline: None, ..display.clone() } };
 diff --git a/crates/ibis-office-shell/src/rename_file.rs b/crates/ibis-office-shell/src/rename_file.rs
 index 60b076b..5f7f342 100644
 --- a/crates/ibis-office-shell/src/rename_file.rs

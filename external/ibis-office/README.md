@@ -20,6 +20,8 @@ The phone keeps `apps/ultar-office` (static, no GPU needed); `udoc` stays the he
 |---|---|
 | `IBIS_DIST_NAME`: product name in menus and texts | TRADEMARK: a derivative bears its own name |
 | `IBIS_DIST_OFFLINE`: no update check, no font download, `IMAGE(address)` shows #BLOCKED! | S1, S2, S4 |
+| `IBIS_DIST_MENU_SYMBOLS`: a symbol before each name of the menu bar, no access letter in parentheses after Arabic words (`ملف`, not `ملف(F)`); Alt+letter still works | the menus as an Arabic office shows them |
+| offline build: the start page does not show the request for reports with a link to upstream's issues; the logo in the menu row is the mark's letters alone | cannot be opened without network; readable at 22 px |
 | an archive may expand to 2 GiB at most | S3 |
 | `url` 2.5.9 | S6 (RUSTSEC-2026-0592) |
 
