@@ -250,9 +250,26 @@ pub fn detect() -> Profile {
     }
 }
 
-/// Läuft dieses Programm auf dem Ultar-Kern (nicht unter Linux)?
-fn ultar_kern() -> bool {
-    std::path::Path::new("/proc/ultar/protokoll").exists()
+/// Zählt 30 ms lang und gibt zurück, wie weit es kam.
+fn count_30ms() -> u64 {
+    let start = std::time::Instant::now();
+    let mut n = 0u64;
+    while start.elapsed() < std::time::Duration::from_millis(30) {
+        n = std::hint::black_box(n.wrapping_add(1));
+    }
+    n
+}
+
+/// Rechnen zwei Fäden dieses Programms wirklich zugleich? Einmal gemessen (60 ms): Zwei Fäden
+/// zählen je 30 ms; teilen sie sich einen Kern, schaffen sie zusammen nur so viel wie einer allein.
+fn threads_run_together() -> bool {
+    static MEASURED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *MEASURED.get_or_init(|| {
+        let alone = count_30ms();
+        let other = std::thread::spawn(count_30ms);
+        let together = count_30ms() + other.join().unwrap_or(0);
+        together as f64 > alone as f64 * 1.4
+    })
 }
 
 impl Profile {
@@ -260,8 +277,9 @@ impl Profile {
     pub fn auto_threads(&self) -> (i32, i32) {
         // Der Ultar-Kern lässt die Fäden eines Programms noch nicht zugleich auf mehreren Kernen
         // rechnen: mehrere Rechen-Fäden warten dann nur aufeinander (Beelink, 16 Fäden: 0,3 Token/s
-        // beim Einlesen, mit einem Faden 36 Token/s beim Erzeugen). Bis der Kern das kann: ein Faden.
-        if ultar_kern() {
+        // beim Einlesen, mit einem Faden 36 Token/s beim Erzeugen). Gemessen statt angenommen –
+        // sobald der Kern es kann, gilt wieder die Wahl nach dem Gerät.
+        if !threads_run_together() {
             return (1, 1);
         }
         match self.kind {

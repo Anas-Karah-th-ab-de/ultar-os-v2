@@ -131,6 +131,7 @@ pub fn mount() {
     let mut installer_platten: Vec<String> = Vec::new();
     let mut fats: Vec<(Fat, String, String)> = Vec::new();
     let mut lukss: Vec<(usize, u64, u64)> = Vec::new();
+    let mut volumes: Vec<(String, crate::ext4::Ext4)> = Vec::new();
     // installer mode: only the medium's file systems; the target disks stay unmounted (they are
     // written as a whole through /dev/ultar/disk, rawpart.rs)
     let medium = crate::rawpart::installer_medium();
@@ -166,6 +167,9 @@ pub fn mount() {
                 fats.push((f, alloc::format!("{dname}:{p}"), name));
             } else if name == ultar_slots::layout::DATA_PART && rd(disk, p, 1).is_some_and(|h| crate::crypt::is_luks2(&h)) {
                 lukss.push((disk, p, sectors));
+            } else if p != 0 {
+                // an LVM physical volume (Ubuntu's installation): its plain volumes, read only
+                volumes.extend(crate::lvm::ext4_volumes(disk, p));
             }
         }
     }
@@ -221,6 +225,10 @@ pub fn mount() {
         let at = alloc::format!("/media/{}", w.replace(':', "-"));
         crate::kprintln!("[fs] ext4 auf {w} als {at} (nur lesen)");
         let _ = name;
+        m.push((at, Mnt::Ext4(x, false)));
+    }
+    for (at, x) in volumes {
+        crate::kprintln!("[fs] ext4 in a logical volume as {at} (read only)");
         m.push((at, Mnt::Ext4(x, false)));
     }
     // FAT: die Partition mit dem Ultar-Kern (Ordner ultar-kern oder bin/kerntest) wird /boot/efi bzw. /

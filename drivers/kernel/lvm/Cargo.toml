@@ -1,0 +1,16 @@
+[package]
+name = "ultar-lvm"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "LVM2 volumes for the Ultar kernel as pure logic: the label and metadata area of a physical volume and the text description of a volume group, enough to find where a logical volume lies on the disk - no_std, no hardware access"
+
+[lib]
+name = "ultar_lvm"
+path = "src/lib.rs"
+
+[dependencies]
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]

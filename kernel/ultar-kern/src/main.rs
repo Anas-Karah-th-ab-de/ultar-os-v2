@@ -47,6 +47,7 @@ mod ferntest;
 mod filemap;
 mod kernspeed;
 mod klog;
+mod lvm;
 mod kstack;
 mod mem;
 mod msg;

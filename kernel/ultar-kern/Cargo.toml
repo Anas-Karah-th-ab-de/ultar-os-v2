@@ -34,6 +34,7 @@ ultar-iwl = { path = "../../drivers/kernel/iwl" }
 ultar-usb4 = { path = "../../drivers/kernel/usb4" }
 ultar-uac = { path = "../../drivers/kernel/uac" }
 ultar-dl3 = { path = "../../drivers/kernel/dl3" }
+ultar-lvm = { path = "../../drivers/kernel/lvm" }
 # product and company identity: names, brand texts (one no_std source for every program)
 # with the company logo bitmap (boot picture, installer welcome)
 ultar-brand = { path = "../../system/core/ultar-brand", features = ["bitmaps"] }

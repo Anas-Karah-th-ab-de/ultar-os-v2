@@ -222,11 +222,16 @@ dependencies = [
  "ultar-intel-gt",
  "ultar-intel-npu",
  "ultar-iwl",
+ "ultar-lvm",
  "ultar-slots",
  "ultar-uac",
  "ultar-usb4",
  "xts-mode",
 ]
+
+[[package]]
+name = "ultar-lvm"
+version = "0.9.0"
 
 [[package]]
 name = "ultar-slots"
