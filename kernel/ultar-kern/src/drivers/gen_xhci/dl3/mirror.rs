@@ -22,7 +22,17 @@ const TARGETS: usize = 4;
 /// Frames a changed strip is sent in.
 const DEBT: u8 = 4;
 /// Milliseconds between two looks.
-const PERIOD_MS: u64 = 25;
+const PERIOD_MS: u64 = 16;
+/// After a frame went out the pictures count as moving for this long (ms): idle cores look often.
+const HOT_MS: u64 = 300;
+static HOT_UNTIL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// A dock screen's picture changed a moment ago (a pointer moves, a window is dragged): an idle
+/// core wakes every 250 µs instead of every 10 ms, so the next frame leaves on time – with the slow
+/// tick a frame left every 20–30 ms and the pointer moved in visible steps.
+pub fn hot() -> bool {
+    crate::arch::uptime_ms() < HOT_UNTIL.load(core::sync::atomic::Ordering::Relaxed)
+}
 
 struct State {
     hashes: Vec<u64>,
@@ -320,6 +330,7 @@ fn pictures(now: u64) {
         let Some(stream) = dock.streams[usize::from(connector)].as_mut() else { continue };
         match crate::heap::kernel(|| video::present_then(hc, &mut dock.link, &mut dock.channel, connector, stream, &header, &records, 0)) {
             Ok(()) => {
+                HOT_UNTIL.store(now + HOT_MS, core::sync::atomic::Ordering::Relaxed);
                 why(4);
                 state.paid(t)
             }

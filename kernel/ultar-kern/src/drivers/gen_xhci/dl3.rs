@@ -63,6 +63,7 @@ mod control;
 mod head;
 mod mirror;
 mod video;
+pub use mirror::hot as pictures_move;
 pub use mirror::tick as mirror;
 
 fn hex(bytes: &[u8]) -> String {

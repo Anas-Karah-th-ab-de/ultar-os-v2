@@ -1114,7 +1114,8 @@ fn idle() {
         // an NPU without jobs for a while is powered down (cheap check while it is off)
         crate::drivers::intel_npu::run::idle_tick();
     }
-    if crate::svcdev::accel::waiting() || crate::svcdev::dri::waiting() && !crate::drivers::intel_display::gt_irq::working() {
+    let pictures = crate::percpu::id() != 0 && crate::drivers::gen_xhci::dl3::pictures_move();
+    if pictures || crate::svcdev::accel::waiting() || crate::svcdev::dri::waiting() && !crate::drivers::intel_display::gt_irq::working() {
         crate::apic::fast_timer(true);
     }
     // the pictures of a USB dock's screens are the work of a core with nothing else to do (no

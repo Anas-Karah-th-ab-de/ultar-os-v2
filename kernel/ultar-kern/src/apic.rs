@@ -223,7 +223,7 @@ pub fn tick() {
     }
     if crate::percpu::id() == 0 && crate::input::hot() { // core 0 reads the input devices: fast while in use
         fast_timer(true);
-    } else if fast && !crate::svcdev::dri::waiting() && !crate::svcdev::accel::waiting() {
+    } else if fast && !crate::svcdev::dri::waiting() && !crate::svcdev::accel::waiting() && !crate::drivers::gen_xhci::dl3::pictures_move() {
         fast_timer(false);
     }
     // core 0 counts ticks of the normal rate also while its timer runs fast
