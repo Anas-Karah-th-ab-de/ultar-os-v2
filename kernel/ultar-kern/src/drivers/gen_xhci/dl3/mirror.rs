@@ -263,14 +263,31 @@ fn look_all(guard: &mut Shown, plan: &[((u32, u8), u8)]) {
     }
 }
 
-/// From the kernel's regular poll: one look at each picture memory, one frame for every dock
-/// screen that is owed one.
-pub fn tick() {
-    let now = crate::arch::uptime_ms();
-    if now < NEXT.load(core::sync::atomic::Ordering::Relaxed) {
+/// One core at a time does the pictures.
+static RUNNING: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+/// A core that is not idle takes the pictures over when no idle core did for this long (ms).
+const LATE_MS: u64 = 75;
+
+/// From the kernel's regular poll and from the idle loop of every core (`idle`): one look at
+/// each picture memory, one frame for every dock screen that is owed one.
+///
+/// Comparing and encoding a picture takes milliseconds, a changed one much longer. The first core
+/// takes what keyboards and pointers report; while it did the pictures too, the pointer stood
+/// still whenever much of a picture changed. So with more than one core the first never does
+/// them, an idle core does them at once and a busy one only when they are overdue.
+pub fn tick(idle: bool) {
+    use core::sync::atomic::Ordering::{AcqRel, Relaxed, Release};
+    let (now, more) = (crate::arch::uptime_ms(), crate::apic::ONLINE.load(Relaxed) > 1);
+    let due = NEXT.load(Relaxed) + if more && !idle { LATE_MS } else { 0 };
+    if now < due || more && crate::percpu::id() == 0 || RUNNING.swap(true, AcqRel) {
         return;
     }
-    NEXT.store(now + PERIOD_MS, core::sync::atomic::Ordering::Relaxed);
+    NEXT.store(now + PERIOD_MS, Relaxed);
+    pictures(now);
+    RUNNING.store(false, Release);
+}
+
+fn pictures(now: u64) {
     if now > SAID.load(core::sync::atomic::Ordering::Relaxed) + 10_000 {
         SAID.store(now, core::sync::atomic::Ordering::Relaxed);
         let n = |i: usize| WHY[i].swap(0, core::sync::atomic::Ordering::Relaxed);
@@ -284,7 +301,6 @@ pub fn tick() {
         look_all(&mut STATE.lock(), &[]);
         return why(1);
     }
-    let Some(mut hcs) = super::super::HC.try_lock() else { return why(3) };
     let keys: Vec<(u32, u8)> = targets.iter().map(|&(d, c)| (docks[d].slot, c)).collect();
     let plan: Vec<((u32, u8), u8)> = crate::heap::kernel(|| keys.iter().enumerate().map(|(t, k)| (*k, source(*k, t))).collect());
     let mut guard = STATE.lock();
@@ -294,6 +310,12 @@ pub fn tick() {
         let Some(state) = guard.states.iter_mut().find(|x| x.0 == plan[t].1).map(|x| &mut x.1) else { continue };
         let Some(records) = crate::heap::kernel(|| state.owed(t, connector)) else { continue };
         let dock = &mut docks[d];
+        // the controller only while a frame goes out: between two frames the first core takes
+        // what the input devices reported (a frame that finds it busy stays owed)
+        let Some(mut hcs) = super::super::HC.try_lock() else {
+            why(3);
+            continue;
+        };
         let Some(hc) = hcs.iter_mut().find(|h| h.index == dock.hc) else { continue };
         let Some(stream) = dock.streams[usize::from(connector)].as_mut() else { continue };
         match crate::heap::kernel(|| video::present_then(hc, &mut dock.link, &mut dock.channel, connector, stream, &header, &records, 0)) {

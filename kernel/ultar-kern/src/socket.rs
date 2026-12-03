@@ -456,8 +456,8 @@ pub fn poll() {
     crate::drivers::gen_xhci::pump_input();
     // a running USB sound card is pumped the same way
     crate::drivers::gen_xhci::uac::poll();
-    // the screens of a DisplayLink dock show what the first screen shows (test branch)
-    crate::drivers::gen_xhci::dl3::mirror();
+    // the screens of a DisplayLink dock (with several cores an idle one does them, `proc::idle`)
+    crate::drivers::gen_xhci::dl3::mirror(false);
     // Wi-Fi: notifications, EAPOL and scan results come in without interrupts as well
     crate::drivers::iwl_dev::poll();
     crate::genl::poll();

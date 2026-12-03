@@ -1117,6 +1117,11 @@ fn idle() {
     if crate::svcdev::accel::waiting() || crate::svcdev::dri::waiting() && !crate::drivers::intel_display::gt_irq::working() {
         crate::apic::fast_timer(true);
     }
+    // the pictures of a USB dock's screens are the work of a core with nothing else to do (no
+    // interrupt in between: its handlers want the same locks; `hlt` below lets them in again)
+    // SAFETY: masks interrupts on this core until the `sti` below; no memory is touched.
+    unsafe { core::arch::asm!("cli") };
+    crate::drivers::gen_xhci::dl3::mirror(true);
     crate::irqwait::replay();
     crate::apic::set_idle(true);
     unsafe { core::arch::asm!("sti; hlt") };
@@ -1475,6 +1480,10 @@ pub fn on_timer(f: &mut TrapFrame) {
         switch_out(f, None);
     }
     let cpu = crate::percpu::id();
+    if cpu != 0 {
+        // every core is busy: the dock's pictures still go out, late (dl3/mirror.rs)
+        crate::drivers::gen_xhci::dl3::mirror(false);
+    }
     if cpu == 0 {
         // keyboards and pointers at every tick, also while a program runs on this core
         crate::drivers::gen_xhci::irq::timer_pump();
