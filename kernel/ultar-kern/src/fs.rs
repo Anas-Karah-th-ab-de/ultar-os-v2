@@ -700,10 +700,18 @@ pub fn open(path: &str) -> Option<Node> {
     }
 }
 
+/// Developer access is on: switched on (`/etc/ultar/entwickler` of a developer image, or
+/// `/data/ultar/entwickler/an` from the developer setting) and not switched off (`…/aus`). Every
+/// developer switch (`kern-schreiben`, `wlan-start`, `wlan-40mhz`, packages from another disk)
+/// counts only with it - a stray file alone opens nothing.
+pub fn developer() -> bool {
+    stat("/data/ultar/entwickler/aus").is_none() && (stat("/etc/ultar/entwickler").is_some() || stat("/data/ultar/entwickler/an").is_some())
+}
+
 /// Chooses where packages come from and shows that folder at `/pkg` (isolation/mount.rs): `pkg` on the
 /// data partition; with developer access on, also `pkg` of another mounted disk (a build machine's).
 pub fn packages() {
-    let developer = stat("/etc/ultar/entwickler").is_some() || stat("/data/ultar/entwickler/an").is_some();
+    let developer = developer();
     let mut places = alloc::vec![String::from("/data/pkg")];
     if developer {
         let media = MOUNTS.lock().iter().filter(|(p, _)| p.starts_with("/media/")).map(|(p, _)| alloc::format!("{p}/pkg")).collect::<Vec<_>>();

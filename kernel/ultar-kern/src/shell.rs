@@ -74,8 +74,7 @@ pub fn leerlauf() {
 /// Entwickler-Zugang (SSH) starten, wenn eingeschaltet und vorhanden: `/etc/ultar/entwickler` oder
 /// `/data/ultar/entwickler/an` (`…/aus` schaltet ab); Port aus `/data/ultar/entwickler/port` (Standard 2222). Öffnet nur diesen Port.
 pub fn entwickler_starten() {
-    let an = crate::fs::stat("/data/ultar/entwickler/aus").is_none()
-        && (crate::fs::stat("/etc/ultar/entwickler").is_some() || crate::fs::stat("/data/ultar/entwickler/an").is_some());
+    let an = crate::fs::developer();
     let Some(prog) = ["/usr/bin/ultar-sshd", "/boot/efi/bin/ultar-sshd"].iter().find(|p| matches!(crate::fs::stat(p), Some((0, _)))) else { return };
     if !an {
         return;

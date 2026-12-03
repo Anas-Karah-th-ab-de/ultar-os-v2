@@ -148,8 +148,10 @@ pub static WIDE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool
 /// starten von selbst (außer mit `/data/ultar/entwickler/wlan-aus`), andere nur mit
 /// `/data/ultar/entwickler/wlan-start`.
 pub fn after_mount() {
-    let forced = crate::fs::stat("/data/ultar/entwickler/wlan-start").is_some();
-    WIDE.store(crate::fs::stat("/data/ultar/entwickler/wlan-40mhz").is_some(), core::sync::atomic::Ordering::Relaxed);
+    // the two switches that do more than the tested path count only with developer access on
+    let developer = crate::fs::developer();
+    let forced = developer && crate::fs::stat("/data/ultar/entwickler/wlan-start").is_some();
+    WIDE.store(developer && crate::fs::stat("/data/ultar/entwickler/wlan-40mhz").is_some(), core::sync::atomic::Ordering::Relaxed);
     let off = crate::fs::stat("/data/ultar/entwickler/wlan-aus").is_some();
     let mut found = FOUND.lock();
     let mut running = Vec::new();

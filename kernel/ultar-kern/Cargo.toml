@@ -50,3 +50,7 @@ xts-mode = { version = "0.5", default-features = false }
 # Remote hardware test without anyone at the machine: a deadline restarts the computer if the
 # kernel has not finished in time, and the self test restarts instead of waiting for input.
 remote-test = []
+# The remote hardware test of the laboratory (`ultar/ferntest` on a start partition, src/ferntest.rs):
+# deadline restart, kernel log on the start partition, DMA protection off on request. Never in a
+# shipped kernel: without this feature the flag file is not even looked at.
+ferntest = []
