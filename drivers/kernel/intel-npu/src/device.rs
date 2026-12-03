@@ -262,9 +262,14 @@ impl Device {
         if self.jobq.is_some() {
             return Ok(());
         }
-        let buf = self.user_buffer(mem, 1)?;
+        // the queue itself lies in the firmware's own (global) context – the firmware reads it there;
+        // the context named in the request is the one the queued jobs run in
+        let c = &mut self.ctx;
+        let buf = c.global_region.buffer(mem, &mut c.global, 1)?;
+        self.user_bufs.push(buf);
         let mut req = Msg::new(jsm::REGISTER_DB);
         req.put32(0, DOORBELL).put64(8, buf.va).put32(16, buf.size() as u32).put32(20, SSID_USER);
+        self.mmu.invalidate_context(hw, mem, SSID_GLOBAL)?;
         self.mmu.invalidate_context(hw, mem, SSID_USER)?;
         self.request(hw, mem, ipc::CHAN_ASYNC, &req, jsm::REGISTER_DB_DONE)?;
         self.jobq = Some(JobQueue::new(buf)?);

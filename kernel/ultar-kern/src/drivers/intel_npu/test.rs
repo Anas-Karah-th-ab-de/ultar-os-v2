@@ -79,7 +79,13 @@ fn job(r: &mut Report) {
         c.fill(dst + 2048, 1024, FILL).copy(misc + 64, 1).fence_signal(misc, FENCE);
         dev.flush_user(hw, m).map_err(e)?;
         let t0 = crate::arch::uptime_ns();
-        let id = dev.submit(hw, m, ultar_intel_npu::layout::Buffer { va: cmd, phys: buf.phys, pages: 1 }, &mut c).map_err(e)?;
+        let id = match dev.submit(hw, m, ultar_intel_npu::layout::Buffer { va: cmd, phys: buf.phys, pages: 1 }, &mut c) {
+            Ok(id) => id,
+            Err(x) => {
+                let d = dev.diagnose(hw, &mut super::hw::KMem);
+                return Err(format!("submit: {x}; MMU {:?}, GERROR {:#x}, log: {}", d.mmu_events, d.mmu_gerror, d.log.trim()));
+            }
+        };
         let status = dev.wait_job(hw, m, id, 2_000_000).map_err(|x| {
             let d = dev.diagnose(hw, &mut super::hw::KMem);
             format!("{x}; MMU {:?}, log: {}", d.mmu_events, d.log.trim())
