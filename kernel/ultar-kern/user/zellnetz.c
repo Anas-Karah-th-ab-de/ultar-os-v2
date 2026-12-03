@@ -260,14 +260,16 @@ static void cell_internet_only(void) {
     unsigned char q[] = {0x5a, 0x4e, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 6, 'g', 'i', 't', 'h', 'u', 'b', 3, 'c', 'o', 'm', 0, 0, 1, 0, 1};
     struct sockaddr_in d = in4(dns_ip, 53);
     unsigned char ans[512];
-    int got = 0;
-    for (int i = 0; i < 3 && !got; i++) {
+    // The DNS server forwards to the build host's resolver, which can be slow on a busy host or a
+    // slow uplink: up to 6 questions, 5 s each (the barrier is not what is slow – the question left).
+    int got = 0, tries = 0;
+    for (; tries < 6 && !got; tries++) {
         sendto(u, q, sizeof q, 0, (void *)&d, sizeof d);
         struct pollfd p = {.fd = u, .events = POLLIN};
-        if (poll(&p, 1, 3000) > 0 && recv(u, ans, sizeof ans, 0) > 12 && ans[0] == 0x5a && ans[1] == 0x4e) got = 1;
+        if (poll(&p, 1, 5000) > 0 && recv(u, ans, sizeof ans, 0) > 12 && ans[0] == 0x5a && ans[1] == 0x4e) got = 1;
     }
     close(u);
-    CHECK(got, "a DNS answer reaches the cell");
+    CHECK(got, "a DNS answer reaches the cell (question %d of 6)", tries);
 }
 
 // a service inside a cell (with the barrier, listening on every address) is reachable neither through the
