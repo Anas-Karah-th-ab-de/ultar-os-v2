@@ -32,7 +32,6 @@ impl Host for NoHost {
     }
     fn window(&mut self, _op: WindowOp) {}
     fn open_settings(&mut self) {}
-    fn create_contact(&mut self, _n: &str) {}
 }
 
 type App = PhoneApp<BusPort, NoHost>;

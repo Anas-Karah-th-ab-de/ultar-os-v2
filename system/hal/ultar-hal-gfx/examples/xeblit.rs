@@ -113,7 +113,7 @@ fn map_screen(path: &str) -> (FbGeometry, &'static mut [u8]) {
     let file = OpenOptions::new()
         .read(true)
         .write(true)
-        .open(&path)
+        .open(path)
         .unwrap_or_else(|_| fail("open rw"));
     let len = (g.origin + u64::from(g.line_bytes) * u64::from(g.height)) as usize;
     // SAFETY: a fresh shared mapping of the framebuffer, `len` bytes, unmapped at exit.
