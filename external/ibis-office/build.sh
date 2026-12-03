@@ -34,11 +34,13 @@ done
 # The Arabic words (external/ibis-office/i18n: translate.py join writes them; a missing key is shown in English).
 cp "$here"/i18n/ar/*.tsv "$src/crates/ibis-office-base/i18n/ar/"
 cd "$src"
+# The toolchain upstream asks for (newer than the system's): through rustup when RUST_TOOLCHAIN names one.
+cargo="cargo"; [ -z "${RUST_TOOLCHAIN:-}" ] || cargo="rustup run $RUST_TOOLCHAIN cargo"
 # The name of the derivative and the offline build (crates/ibis-office-base/src/dist.rs, from our patch).
 export IBIS_DIST_NAME="${IBIS_DIST_NAME:-Ultar Office}"
 export IBIS_DIST_OFFLINE=1
 # As upstream's scripts/dist-profile.sh builds what it distributes.
 export CARGO_PROFILE_RELEASE_INCREMENTAL=false CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_DEBUG=0
-retry cargo ${RUST_TOOLCHAIN:++$RUST_TOOLCHAIN} fetch --locked
-cargo ${RUST_TOOLCHAIN:++$RUST_TOOLCHAIN} build --release --locked -p ibis-office-app -j "$(nproc)"
+retry $cargo fetch --locked
+$cargo build --release --locked -p ibis-office-app -j "$(nproc)"
 ls -l target/release/ibisOffice
