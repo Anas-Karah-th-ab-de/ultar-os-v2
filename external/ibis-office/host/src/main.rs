@@ -5,7 +5,7 @@ use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 
-use ultar_office_suite::{bundle_ok, plan, Place, Refusal};
+use ultar_office_suite::{bundle_ok, plan, requests, Place, Refusal, OPEN_ENV};
 
 fn var(name: &str, default: &str) -> String {
     std::env::var(name).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| default.to_owned())
@@ -27,13 +27,13 @@ fn main() -> ExitCode {
     if !bundle_ok(&place.app) {
         return refuse(Refusal::Bundle);
     }
-    let uris: Vec<String> = std::env::args().skip(1).collect();
+    let uris = requests(std::env::var(OPEN_ENV).ok(), std::env::args().skip(1));
     let start = match plan(&place, &uris) {
         Ok(start) => start,
         Err(refusal) => return refuse(refusal),
     };
     let mut command = Command::new(&start.program);
-    command.args(&start.args);
+    command.args(&start.args).env_remove(OPEN_ENV);
     for (name, value) in &start.env {
         command.env(name, value);
     }

@@ -39,3 +39,19 @@ fn an_argument_that_is_no_address_never_reaches_the_program() {
     assert_eq!(Refusal::Address.exit_code(), 64);
     assert_eq!(locale_of("xx"), "en_US.UTF-8");
 }
+
+#[test]
+fn the_launchers_address_is_opened_and_a_place_in_the_document_is_dropped() {
+    use ultar_office_suite::{path_of, requests};
+    let asked = requests(
+        Some("files://documents/a.docx#b12".to_owned()),
+        ["files://documents/a.docx#b12".to_owned(), String::new(), "files://documents/b.xlsx".to_owned()],
+    );
+    assert_eq!(asked, ["files://documents/a.docx#b12", "files://documents/b.xlsx"]);
+    let start = plan(&place(), &asked).unwrap();
+    let n = start.args.len();
+    assert_eq!(start.args[n - 2].to_str(), Some("/areas/documents/a.docx"));
+    assert_eq!(start.args[n - 1].to_str(), Some("/areas/documents/b.xlsx"));
+    assert_eq!(path_of("files://documents/a%23b.docx", "/areas".as_ref()).unwrap().to_str(), Some("/areas/documents/a#b.docx"));
+    assert!(requests(None, Vec::<String>::new()).is_empty());
+}

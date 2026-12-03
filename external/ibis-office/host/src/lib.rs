@@ -51,12 +51,28 @@ impl Refusal {
     }
 }
 
+/// The launcher's variable with the address a fresh start shall open (not the command line).
+pub const OPEN_ENV: &str = "ULTAR_OPEN_URI";
+
+/// What a start asks to open: the launcher's address first, then the arguments, each once.
+pub fn requests(open: Option<String>, args: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut all: Vec<String> = Vec::new();
+    for uri in open.into_iter().chain(args) {
+        if !uri.is_empty() && !all.contains(&uri) {
+            all.push(uri);
+        }
+    }
+    all
+}
+
 /// The path of the file a `files://` address names below `areas`; `None` for anything else
 /// (no `.`/`..`, no empty area, no control characters). The same rule as the system's own apps.
 pub fn path_of(uri: &str, areas: &Path) -> Option<PathBuf> {
     if uri.len() > MAX_URI || uri.chars().any(char::is_control) {
         return None;
     }
+    // a place inside the document (`#…`, as the system's own apps take it) is not part of the file
+    let uri = uri.split_once('#').map_or(uri, |(file, _)| file);
     let rest = uri.strip_prefix("files://")?;
     let mut path = areas.to_path_buf();
     let mut parts = 0;
