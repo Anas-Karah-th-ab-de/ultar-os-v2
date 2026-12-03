@@ -81,6 +81,14 @@ pub fn off() -> (u64, u64) {
 }
 
 /// The running thread's ticks on this processor since it got it (for the CPU clocks).
+/// At a timer tick of a running thread: the time since the last tick (or since it got the
+/// processor), to be booked now – a thread that computes without ever leaving its core would
+/// otherwise show no processor time to others (`/proc/<pid>/stat`) until it stops.
+pub fn lap() -> (u64, u64) {
+    let (c, now) = (core(), crate::arch::rdtsc());
+    (now.wrapping_sub(c.start.swap(now, Ordering::Relaxed)), c.sys.swap(0, Ordering::Relaxed))
+}
+
 pub fn so_far() -> u64 {
     crate::arch::rdtsc().wrapping_sub(core().start.load(Ordering::Relaxed))
 }

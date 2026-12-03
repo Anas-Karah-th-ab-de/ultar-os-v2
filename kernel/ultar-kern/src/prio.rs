@@ -119,20 +119,28 @@ pub fn call(nr: u64, a: [u64; 6]) -> Option<i64> {
             target(&mut PROCS.lock(), a[1], |p| p.tune.nice = nice).map(|_| 0).unwrap_or(-ESRCH)
         }
         // sched_setparam / sched_setscheduler: the priority comes in a `struct sched_param`
-        142 => match (param(a[1]), target(&mut PROCS.lock(), a[0], |p| p.tune.policy)) {
-            (None, _) => -EFAULT,
-            (_, None) => -ESRCH,
-            (Some(rt), Some(policy)) => set_policy(a[0], policy as u64, rt),
-        },
+        // (the process table is let go before the next step takes it again: a lock taken in the
+        // head of a `match` is held through its arms)
+        142 => {
+            let policy = target(&mut PROCS.lock(), a[0], |p| p.tune.policy);
+            match (param(a[1]), policy) {
+                (None, _) => -EFAULT,
+                (_, None) => -ESRCH,
+                (Some(rt), Some(policy)) => set_policy(a[0], policy as u64, rt),
+            }
+        }
         144 => match param(a[2]) {
             Some(rt) => set_policy(a[0], a[1], rt),
             None => -EFAULT,
         },
-        143 => match target(&mut PROCS.lock(), a[0], |p| p.tune.rt) {
-            Some(rt) if crate::syscall::put(a[1], &(rt as u32).to_le_bytes()) => 0,
-            Some(_) => -EFAULT,
-            None => -ESRCH,
-        },
+        143 => {
+            let rt = target(&mut PROCS.lock(), a[0], |p| p.tune.rt);
+            match rt {
+                Some(rt) if crate::syscall::put(a[1], &(rt as u32).to_le_bytes()) => 0,
+                Some(_) => -EFAULT,
+                None => -ESRCH,
+            }
+        }
         145 => target(&mut PROCS.lock(), a[0], |p| p.tune.policy as i64).unwrap_or(-ESRCH),
         146 | 147 => match a[0] {
             1 | 2 => if nr == 146 { 99 } else { 1 },

@@ -1481,7 +1481,18 @@ static SLICE: [core::sync::atomic::AtomicU64; crate::arch::MAXCPU] = [const { co
 
 pub fn on_timer(f: &mut TrapFrame) {
     let me = current();
-    let (killed, held) = PROCS.lock().iter().find(|p| p.pid == me).map(|p| (p.killed, crate::groups::freeze::held(p.g.res))).unwrap_or((None, false));
+    let (ran, in_kernel) = crate::acct::lap();
+    let (killed, held) = PROCS
+        .lock()
+        .iter_mut()
+        .find(|p| p.pid == me)
+        .map(|p| {
+            p.tune.run += ran;
+            p.g.acct.0.run += ran;
+            p.g.acct.0.sys += in_kernel;
+            (p.killed, crate::groups::freeze::held(p.g.res))
+        })
+        .unwrap_or((None, false));
     if let Some(st) = killed {
         exit_thread(st, true);
     }
