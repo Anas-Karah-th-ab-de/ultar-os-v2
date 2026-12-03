@@ -68,7 +68,8 @@ fn the_real_program_reads_changes_after_a_yes_and_refuses_the_rest() {
     assert_eq!(std::fs::read(&file).unwrap(), before, "reading changed the file");
 
     // a changing tool in a reading call: the program itself says no, the file stays
-    let find = word(&text);
+    let body: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let find = word(body["text"].as_str().expect("the answer carries the text"));
     let replace = serde_json::json!({ "find": find, "replace": "ULTARTEST" }).to_string();
     let refused = call(false, "docx_replace_text", &replace, PLACE);
     eprintln!("real_office: read-only answer: {refused:?}");
@@ -78,6 +79,8 @@ fn the_real_program_reads_changes_after_a_yes_and_refuses_the_rest() {
     // the change: saved to the same file, read back
     let changed = call(true, "docx_replace_text", &replace, PLACE).unwrap();
     eprintln!("real_office: change answer: {changed}");
+    let answer: serde_json::Value = serde_json::from_str(&changed).unwrap();
+    assert!(answer["replaced"].as_u64().unwrap_or(0) >= 1, "nothing was replaced");
     assert_ne!(std::fs::read(&file).unwrap(), before, "the change was not saved");
     let after = call(false, "docx_get_text", "{}", PLACE).unwrap();
     assert!(after.contains("ULTARTEST"), "the new text is not in the document");
