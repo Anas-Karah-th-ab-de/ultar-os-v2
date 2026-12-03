@@ -18,6 +18,9 @@
 //! * `/dev/dri/renderD128` – the GPU for programs (`dri.rs`, Linux `xe` uAPI); for now right
 //!   [`Rights::RAW_DEVICE`], and only present once the GT driver published its device record.
 //!
+//! * `/dev/accel/accel0` – the NPU for programs (`accel.rs`, Linux `ivpu` uAPI); right
+//!   [`Rights::RAW_DEVICE`] or `COMPUTE`, present once the NPU driver bound a device.
+//!
 //! The gate of these nodes is their right alone (default deny): `RAW_DEVICE`, `FILE_ADMIN`, the
 //! node's owner and mode open nothing here. The nodes report root-owned `0600`.
 
@@ -25,6 +28,7 @@ use crate::isolation::rights::Rights;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+pub mod accel;
 pub mod dri;
 pub mod hci;
 pub mod kamera;
@@ -59,6 +63,9 @@ pub fn node(d: &str) -> Option<&'static str> {
     }
     if d == dri::NODE {
         return dri::present().then_some(dri::NODE);
+    }
+    if d == accel::NODE {
+        return accel::present().then_some(accel::NODE);
     }
     if let Some(i) = usb_pcm_index(d) {
         let plays = USB_PCM_NODES[i] == d;
@@ -95,6 +102,8 @@ pub fn right_for(path: &str) -> Option<Rights> {
         Some(Rights::CAMERA)
     } else if d == dri::NODE {
         Some(dri::RIGHT)
+    } else if d == accel::NODE {
+        Some(accel::RIGHT)
     } else if HCI_NODES.contains(&d) {
         Some(Rights::BLUETOOTH)
     } else {
@@ -108,10 +117,11 @@ fn usb_pcm_index(d: &str) -> Option<usize> {
 }
 
 /// Whether `rights` open the service node at host path `path` (`None`: it is not one). Each node opens
-/// with its own right; the GPU's node also for a program that may only compute on it (`COMPUTE`).
+/// with its own right; the GPU's and the NPU's node also for a program that may only compute on
+/// them (`COMPUTE`).
 pub fn opens(path: &str, rights: Rights) -> Option<bool> {
     let need = right_for(path)?;
-    let compute = path.strip_prefix("/dev/") == Some(dri::NODE) && rights.has(Rights::COMPUTE);
+    let compute = matches!(path.strip_prefix("/dev/"), Some(dri::NODE | accel::NODE)) && rights.has(Rights::COMPUTE);
     Some(rights.has(need) || compute)
 }
 
@@ -127,6 +137,9 @@ pub fn open(d: &str, rights: Rights) -> Result<crate::proc::FdKind, i64> {
     }
     if d == dri::NODE {
         return dri::open();
+    }
+    if d == accel::NODE {
+        return accel::open();
     }
     if d == pcm::NODE {
         return pcm::open();
@@ -158,6 +171,10 @@ pub fn rdev(d: &str) -> Option<u64> {
     if d == dri::NODE {
         // DRM major 226, render nodes start at minor 128
         return Some(226 << 8 | 128);
+    }
+    if d == accel::NODE {
+        // compute accelerators: major 261
+        return Some(261 << 8);
     }
     if d == pcm::NODE {
         // sound major 116 like Linux ALSA

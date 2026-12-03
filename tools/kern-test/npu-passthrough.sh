@@ -7,6 +7,8 @@
 # Usage (on the target, as root):  npu-passthrough.sh <ultar-kern.efi>
 #   LIMIT=<seconds>  hard time limit of the VM (default 180)
 #   OPTIN=0          boot without the driver's opt-in: it must only read (verdict READ-ONLY OK)
+#   BINS=<dir>       programs for ::/bin of the test medium; with `acceltest` in it the run also
+#                    waits for the program on /dev/accel/accel0 (ACCELTEST: ALLES OK)
 # Needs: qemu-system-x86_64 (KVM), OVMF 4M, mtools, dosfstools.
 #
 # What it does NOT do: stop any service, change the boot, or touch other PCI devices. It refuses to
@@ -81,6 +83,13 @@ if [ -n "$FW" ]; then
 else
   echo "firmware: none found (N1/N2 will report it)"
 fi
+ACCEL=0
+if [ -n "${BINS:-}" ] && [ -d "$BINS" ]; then
+  for b in "$BINS"/*; do [ -f "$b" ] && mcopy -i "$W/esp.img" "$b" "::/bin/$(basename "$b")"; done
+  [ -e "$BINS/acceltest" ] && ACCEL=1
+fi
+DONE_RE="NPUTEST: (ALLES OK|FEHLER|no Intel)"
+[ "$ACCEL" = 1 ] && DONE_RE="ACCELTEST: (ALLES OK|FEHLER)|NPUTEST: no Intel|Programm acceltest: nicht"
 head -c 262144 /dev/zero | tr '\0' ' ' > "$W/log.txt"; mcopy -i "$W/esp.img" "$W/log.txt" ::/ultar-kern/selbsttest.txt
 cp /usr/share/OVMF/OVMF_VARS_4M.fd "$W/vars.fd"
 
@@ -99,22 +108,22 @@ timeout "${LIMIT:-180}" qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -s
   -serial "file:$W/serial.log" -monitor none 2> "$W/qemu.err" &
 qp=$!
 while kill -0 "$qp" 2>/dev/null; do
-  if grep -aqE "NPUTEST: (ALLES OK|FEHLER|no Intel)|AUSNAHME|PANIK" "$W/serial.log" 2>/dev/null; then sleep 2; kill "$qp" 2>/dev/null; break; fi
+  if grep -aqE "$DONE_RE|AUSNAHME|PANIK" "$W/serial.log" 2>/dev/null; then sleep 2; kill "$qp" 2>/dev/null; break; fi
   sleep 1
 done
 wait "$qp" 2>/dev/null || true
 echo "--- QEMU: $(head -3 "$W/qemu.err" | tr '\n' ' ')"
 echo "--- kernel (intel-npu, NPUTEST)"
-grep -aE "intel-npu|NPUTEST|treiber\] 00:0b|panic|PANIK|Ausnahme" "$W/serial.log" | head -60 || true
+grep -aE "intel-npu|NPUTEST|ACCELTEST|\[accel\]|treiber\] 00:0b|panic|PANIK|Ausnahme" "$W/serial.log" | head -"${ZEILEN:-90}" || true
 if [ "${OPTIN:-1}" = 0 ]; then
   if grep -aq "not driven, read only" "$W/serial.log" && grep -aq "NPUTEST: no Intel NPU bound" "$W/serial.log"; then
     echo "VERDICT: NPUTEST: READ-ONLY OK"
   else
     echo "VERDICT: read-only boot not confirmed"; tail -30 "$W/serial.log"
   fi
-elif grep -aq "NPUTEST: ALLES OK" "$W/serial.log"; then
-  echo "VERDICT: NPUTEST: ALLES OK"
+elif grep -aq "NPUTEST: ALLES OK" "$W/serial.log" && { [ "$ACCEL" = 0 ] || grep -aq "ACCELTEST: ALLES OK" "$W/serial.log"; }; then
+  echo "VERDICT: NPUTEST: ALLES OK$([ "$ACCEL" = 1 ] && echo ', ACCELTEST: ALLES OK')"
 else
-  echo "VERDICT: $(grep -aE 'NPUTEST: (FEHLER|no Intel)' "$W/serial.log" | tail -1 || echo 'no verdict (see serial tail below)')"
+  echo "VERDICT: $(grep -aE '(NPUTEST|ACCELTEST): (FEHLER|no Intel)' "$W/serial.log" | tail -1 || echo 'no verdict (see serial tail below)')"
   echo "--- serial tail"; tail -30 "$W/serial.log"
 fi

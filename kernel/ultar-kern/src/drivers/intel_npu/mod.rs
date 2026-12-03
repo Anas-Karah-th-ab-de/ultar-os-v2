@@ -34,6 +34,14 @@ pub static DRV: Drv = Drv;
 /// The bound device (one NPU per machine).
 pub(crate) static DEVICE: Mutex<Option<run::Npu>> = Mutex::new(None);
 
+/// Set once an NPU is bound (asked without the device lock, e.g. by directory listings).
+static BOUND: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Whether an NPU is bound and driven.
+pub fn bound() -> bool {
+    BOUND.load(core::sync::atomic::Ordering::Relaxed)
+}
+
 impl Driver for Drv {
     fn name(&self) -> &'static str {
         "intel-npu"
@@ -75,6 +83,7 @@ impl Driver for Drv {
             telemetry: run::telemetry(&mut mmio),
         };
         *DEVICE.lock() = Some(run::Npu::new(mmio, model, facts.ratios, silicon));
+        BOUND.store(true, core::sync::atomic::Ordering::Relaxed);
         Ok(())
     }
 }
@@ -84,6 +93,7 @@ pub fn text() -> Option<String> {
     let mut g = DEVICE.lock();
     let npu = g.as_mut()?;
     let running = match &npu.dev {
+        Some(d) if !d.powered() => format!("powered down, {} job context(s) kept", d.contexts()),
         Some(d) => format!("firmware running ({})", d.firmware_version().split('*').next().unwrap_or("")),
         None => String::from("powered down until used"),
     };

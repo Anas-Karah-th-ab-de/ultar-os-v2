@@ -57,6 +57,9 @@ nettest: nettest.c
 # GPU render node /dev/dri/renderD128: version, capabilities, device queries, refusals, right
 dritest: dritest.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
+# NPU node /dev/accel/accel0: version, parameters, buffers, jobs on the NPU, fault and recovery
+acceltest: acceltest.c
+	gcc -O2 -Wall -Wextra -static -o $@ $<
 # AVX state: CPUID/XCR0, YMM registers across preemption, signal handlers and fork
 avxtest: avxtest.c
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ $<

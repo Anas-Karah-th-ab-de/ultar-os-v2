@@ -816,7 +816,7 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             FdKind::Console => Src::Console,
             FdKind::Null => Src::Data(Vec::new()),
             // handled above (copied straight into the caller's memory)
-            FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::RawPart(_) | FdKind::Mem(..) | FdKind::Hci(_) | FdKind::Uinput(_) | FdKind::Dri(_) | FdKind::Pcm(_) | FdKind::Kamera(_) => Src::Err(-EBADF),
+            FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::RawPart(_) | FdKind::Mem(..) | FdKind::Hci(_) | FdKind::Uinput(_) | FdKind::Dri(_) | FdKind::Accel(_) | FdKind::Pcm(_) | FdKind::Kamera(_) => Src::Err(-EBADF),
             FdKind::Dir { .. } => Src::Err(-EISDIR),
             FdKind::Ns(_) => Src::Err(-EINVAL),
             FdKind::Fb(f) => match at {
@@ -1622,6 +1622,7 @@ fn sys_fstat(fd: u64, buf: u64) -> i64 {
             FdKind::Pcm(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::pcm::NODE).unwrap_or(0))),
             FdKind::Kamera(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::kamera::NODE).unwrap_or(0))),
             FdKind::Dri(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::dri::NODE).unwrap_or(0))),
+            FdKind::Accel(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::accel::NODE).unwrap_or(0))),
         })
     })
     .flatten();
@@ -2457,6 +2458,9 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
         return r;
     }
     if let Some(r) = crate::svcdev::dri::sys_ioctl(fd, req, arg) {
+        return r;
+    }
+    if let Some(r) = crate::svcdev::accel::sys_ioctl(fd, req, arg) {
         return r;
     }
     let geraet = with(|p| match p.fd(fd).map(|d| &d.kind) {

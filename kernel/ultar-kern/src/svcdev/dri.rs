@@ -65,8 +65,15 @@ pub fn waiting() -> bool {
     !w.is_empty()
 }
 
+/// A request begins on this core: a wait counts from the wake-ups seen until now (also for
+/// the NPU's node, which waits the same way).
+pub(super) fn begin_request() {
+    let core = crate::percpu::id() % 64;
+    ENTRY_EPOCH[core].store(crate::apic::epoch(), core::sync::atomic::Ordering::Relaxed);
+}
+
 /// The calling thread's wait is over (its request was answered).
-fn wait_over() {
+pub(super) fn wait_over() {
     let me = proc::current();
     let mut w = WAITING.lock();
     if !w.is_empty() {
@@ -163,8 +170,7 @@ pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
             None => return Some(-EFAULT),
         },
     };
-    let core = crate::percpu::id() % 64;
-    ENTRY_EPOCH[core].store(crate::apic::epoch(), core::sync::atomic::Ordering::Relaxed);
+    begin_request();
     let ret = request(&node, req as u32, &mut buf, &mut user);
     if ret != RETRY {
         wait_over();

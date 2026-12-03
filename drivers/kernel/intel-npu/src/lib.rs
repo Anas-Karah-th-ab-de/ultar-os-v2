@@ -37,6 +37,7 @@ extern crate alloc;
 pub mod error;
 pub mod fw;
 pub mod bootparams;
+pub mod ctx;
 pub mod device;
 pub mod hw;
 pub mod ipc;
@@ -49,7 +50,9 @@ pub mod optin;
 pub mod pll;
 pub mod power;
 pub mod regs;
+pub mod space;
 pub mod state;
+pub mod uapi;
 
 #[cfg(test)]
 pub mod sim;

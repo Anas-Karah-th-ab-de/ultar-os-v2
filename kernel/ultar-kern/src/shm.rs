@@ -34,6 +34,8 @@ enum Source {
     Fb(bool, u8),
     /// The GPU render node: `off` names one of the opener's buffers (svcdev/dri.rs).
     Gpu(Arc<crate::svcdev::dri::DriFd>),
+    /// The NPU node: `off` names one of the opener's buffers (svcdev/accel.rs).
+    Npu(Arc<crate::svcdev::accel::AccelFd>),
 }
 
 /// `mmap` of a memory object or the framebuffer; `None`: the descriptor is neither (or not open).
@@ -42,6 +44,7 @@ pub fn mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Op
         Some((FdKind::Mem(m, _), _)) => Some(Source::Obj(m.clone())),
         Some((FdKind::Fb(f), mode)) => Some(Source::Fb(mode != 0, f.1)),
         Some((FdKind::Dri(d), _)) => Some(Source::Gpu(d.clone())),
+        Some((FdKind::Accel(d), _)) => Some(Source::Npu(d.clone())),
         _ => None,
     })
     .flatten()?;
@@ -61,6 +64,10 @@ pub fn mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Op
             Backing::of(m, write, off)
         }
         Source::Gpu(d) => match crate::svcdev::dri::mmap_object(&d, off, len) {
+            Some(m) if shared => Backing::of(m, write, 0),
+            _ => return Some(-EINVAL),
+        },
+        Source::Npu(d) => match crate::svcdev::accel::mmap_object(&d, off, len) {
             Some(m) if shared => Backing::of(m, write, 0),
             _ => return Some(-EINVAL),
         },

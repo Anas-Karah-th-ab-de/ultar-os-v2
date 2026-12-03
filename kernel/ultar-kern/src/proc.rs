@@ -77,6 +77,8 @@ pub enum FdKind {
     Uinput(Arc<crate::svcdev::uinput::UinputFd>),
     /// GPU render node `/dev/dri/renderD128` (svcdev/dri.rs)
     Dri(Arc<crate::svcdev::dri::DriFd>),
+    /// NPU node `/dev/accel/accel0` (svcdev/accel.rs)
+    Accel(Arc<crate::svcdev::accel::AccelFd>),
     /// Sound streams `/dev/ultar/pcm` (svcdev/pcm.rs)
     Pcm(Arc<crate::svcdev::pcm::PcmFd>),
     /// Camera pictures `/dev/ultar/kamera` (svcdev/kamera.rs)
@@ -160,6 +162,7 @@ impl Fd {
             FdKind::Hci(h) => FdKind::Hci(h.clone()),
             FdKind::Uinput(u) => FdKind::Uinput(u.clone()),
             FdKind::Dri(d) => FdKind::Dri(d.clone()),
+            FdKind::Accel(d) => FdKind::Accel(d.clone()),
             FdKind::Pcm(p) => FdKind::Pcm(p.clone()),
             FdKind::Kamera(k) => FdKind::Kamera(k.clone()),
         };
@@ -1064,7 +1067,7 @@ fn idle() {
         // an NPU without jobs for a while is powered down (cheap check while it is off)
         crate::drivers::intel_npu::run::idle_tick();
     }
-    if crate::svcdev::dri::waiting() && !crate::drivers::intel_display::gt_irq::working() {
+    if crate::svcdev::accel::waiting() || crate::svcdev::dri::waiting() && !crate::drivers::intel_display::gt_irq::working() {
         crate::apic::fast_timer(true);
     }
     crate::apic::set_idle(true);

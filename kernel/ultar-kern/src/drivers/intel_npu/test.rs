@@ -9,6 +9,7 @@ use crate::kprintln;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use ultar_intel_npu::ctx::Kind;
 use ultar_intel_npu::job::{copy_desc, CmdBuf};
 use ultar_intel_npu::mem::Mem;
 use ultar_intel_npu::{power, state};
@@ -68,7 +69,8 @@ const FENCE: u64 = 0x0123_4567_89ab_cdef;
 fn job(r: &mut Report) {
     let res = run::with_running(|dev, hw| -> Result<String, String> {
         let e = |e: ultar_intel_npu::Error| format!("{e}");
-        let buf = dev.user_buffer(&mut super::hw::KMem, 4).map_err(e)?;
+        let ssid = dev.context_open(hw, &mut super::hw::KMem).map_err(e)?;
+        let buf = dev.buffer(&mut super::hw::KMem, ssid, Kind::User, 4).map_err(e)?;
         let (cmd, src, dst, misc) = (buf.va, buf.va + 0x1000, buf.va + 0x2000, buf.va + 0x3000);
         let p = |va: u64| buf.phys + (va - buf.va);
         let words: Vec<u8> = (0..256u32).flat_map(|i| (SRC_WORD + i).to_le_bytes()).collect();
@@ -77,9 +79,8 @@ fn job(r: &mut Report) {
         m.write(p(misc + 64), &copy_desc(src, dst, 1024).0);
         let mut c = CmdBuf::new();
         c.fill(dst + 2048, 1024, FILL).copy(misc + 64, 1).fence_signal(misc, FENCE);
-        dev.flush_user(hw, m).map_err(e)?;
         let t0 = crate::arch::uptime_ns();
-        let id = match dev.submit(hw, m, ultar_intel_npu::layout::Buffer { va: cmd, phys: buf.phys, pages: 1 }, &mut c) {
+        let id = match dev.submit(hw, m, ssid, ultar_intel_npu::layout::Buffer { va: cmd, phys: buf.phys, pages: 1 }, &mut c) {
             Ok(id) => id,
             Err(x) => {
                 let d = dev.diagnose(hw, &mut super::hw::KMem);
@@ -97,6 +98,7 @@ fn job(r: &mut Report) {
         m.read(p(dst + 2048), &mut back);
         let filled = back.chunks(4).all(|w| w == FILL.to_le_bytes());
         let fence = m.read_u64(p(misc));
+        dev.context_close(hw, m, ssid);
         if status != 0 || !copied || !filled || fence != FENCE {
             return Err(format!("status {status:#x}, copy {copied}, fill {filled}, fence {fence:#x}"));
         }
