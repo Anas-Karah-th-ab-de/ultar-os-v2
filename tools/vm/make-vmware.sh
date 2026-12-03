@@ -150,6 +150,8 @@ cp -r rootfs/etc/ultar/trusted-keys "$R/etc/ultar/"
 mkdir -p "$R/usr/lib/ultar/ocr" "$R/usr/share/ultar"
 cp ocr/*.onnx ocr/*.txt "$R/usr/lib/ultar/ocr/"
 cp -r rootfs/usr/share/ultar/themes "$R/usr/share/ultar/"
+# names of hardware for the device list (ultar-devd reads usr/share/misc/pci.ids and usb.ids)
+mkdir -p "$R/usr/share/misc"; cp rootfs/usr/share/misc/pci.ids rootfs/usr/share/misc/usb.ids "$R/usr/share/misc/"
 for s in $SERVICES_UP; do cp "rootfs/etc/ultar/services/$s.toml" "$R/etc/ultar/services/"; done
 # The launcher as shipped, but accepting a missing network namespace. The Ultar kernel has them now
 # (docs/integration/zell-netz.md) – the probe finds them and apps without `network` get their own
