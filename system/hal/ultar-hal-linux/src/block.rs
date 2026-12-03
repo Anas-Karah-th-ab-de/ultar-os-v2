@@ -119,6 +119,24 @@ impl Drives {
         out
     }
 
+    /// The drives the Ultar kernel mounted itself below `/media` (FAT, ext4, exFAT, NTFS of
+    /// sticks and of other systems' disks): the names of their folders, from the kernel's
+    /// mount table (`ultar /media/<name> <type> …`). Empty on another kernel.
+    pub fn kernel_mounts(&self) -> Vec<String> {
+        let mounts = std::fs::read_to_string(self.root.join("proc/mounts")).unwrap_or_default();
+        let mut names: Vec<String> = mounts
+            .lines()
+            .filter_map(|l| l.strip_prefix("ultar /media/"))
+            .filter_map(|rest| rest.split(' ').next())
+            .filter(|n| !n.is_empty() && !n.contains('/') && *n != "." && *n != "..")
+            .take(64)
+            .map(str::to_owned)
+            .collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
     fn list(&self, fixed: bool) -> Vec<Volume> {
         let mut out = Vec::new();
         for disk in entries(&self.root.join("sys/block"), 64) {
@@ -273,6 +291,10 @@ mod tests {
             "proc/mounts",
             b"/dev/sda1 /boot/efi vfat rw 0 0\ntmpfs /run tmpfs rw 0 0\n",
         );
+        put(
+            "proc/mounts",
+            b"/dev/sda1 /boot/efi vfat rw 0 0\ntmpfs /run tmpfs rw 0 0\n",
+        );
         let fixed = Drives::new(&root).fixed_volumes();
         let names: Vec<_> = fixed
             .iter()
@@ -285,6 +307,18 @@ mod tests {
                 ("sda3", FsKind::Ext4, "home", true)
             ]
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_kernels_own_mounts_are_read_from_its_table() {
+        let root = std::env::temp_dir().join(format!("hal-kmounts-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("proc")).unwrap();
+        let table = "ultar / ext4 ro 0 0\nultar /media/nvme0-2048 ntfs (nur lesen) ro 0 0\n\
+ultar /media/usb0-0 vfat ro 0 0\nultar /media/../etc x ro 0 0\n/dev/sda1 /boot/efi vfat rw 0 0\n";
+        std::fs::write(root.join("proc/mounts"), table).unwrap();
+        assert_eq!(Drives::new(&root).kernel_mounts(), ["nvme0-2048", "usb0-0"]);
+        assert!(Drives::new(root.join("none")).kernel_mounts().is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }
 

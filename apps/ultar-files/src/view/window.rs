@@ -77,9 +77,12 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
         }
         let id = ui.add(list, item)?;
         b.mark(id, Target::Drive(i));
-        let name = Label::key_with("files.eject", &[("name", &d.name)]);
-        let eject = ui.add(id, IconButton::new(IconId::Eject, name))?;
-        b.mark(eject, Target::Eject(i));
+        // a disk built into the computer is not ejected
+        if !d.internal {
+            let name = Label::key_with("files.eject", &[("name", &d.name)]);
+            let eject = ui.add(id, IconButton::new(IconId::Eject, name))?;
+            b.mark(eject, Target::Eject(i));
+        }
     }
     if s.has_trash {
         let mut item = ListItem::new(Label::key("files.place.trash")).icon(IconId::Bin);

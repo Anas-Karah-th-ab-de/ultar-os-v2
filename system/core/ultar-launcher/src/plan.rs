@@ -356,6 +356,14 @@ pub(crate) fn prepare(
         for (name, rw) in crate::areas::declared(&manifest.files) {
             areas.push((crate::areas::host(root, &name), name, rw));
         }
+        // the drives: the folder the kernel mounts them below, always read-only (what the
+        // manifest asks beyond that is not granted here)
+        if let (true, Some(drives)) = (
+            crate::areas::wants_drives(&manifest.files),
+            &core.config.paths.apps.drives_root,
+        ) {
+            areas.push((drives.clone(), crate::areas::DRIVES.to_owned(), false));
+        }
         if !areas.is_empty() {
             groups.push(group);
         }

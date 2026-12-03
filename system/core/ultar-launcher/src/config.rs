@@ -99,6 +99,7 @@ struct RawAppPaths {
     publish_root: Option<String>,
     programs_root: Option<String>,
     compositor_socket: Option<String>,
+    drives_root: Option<String>,
 }
 
 /// The keys of `[paths]` for apps from other systems.
@@ -131,6 +132,7 @@ impl RawPaths {
                 publish_root: optional("publish_root", self.apps.publish_root)?,
                 programs_root: optional("programs_root", self.apps.programs_root)?,
                 compositor_socket: optional("compositor_socket", self.apps.compositor_socket)?,
+                drives_root: optional("drives_root", self.apps.drives_root)?,
             },
             foreign: ForeignPaths {
                 runtime: optional("foreign_runtime", self.foreign.foreign_runtime)?,
@@ -193,6 +195,9 @@ pub struct AppPaths {
     /// The compositor's socket (in a directory of `shares`): handed to every native app as
     /// `ULTAR_COMPOSITOR`, so a package needs no arguments to find its window server.
     pub compositor_socket: Option<PathBuf>,
+    /// Where the drives of the device appear, one folder each (the kernel's `/media`): bound
+    /// read-only at `/areas/removable` for a system app that declares `removable`.
+    pub drives_root: Option<PathBuf>,
 }
 
 /// Directories for apps from other systems (`foreign.rs`).

@@ -111,23 +111,32 @@ impl VolumeService {
     }
 
     pub(crate) fn state(&self) -> VolumesState {
-        VolumesState {
-            mounted: self
-                .mounts
-                .iter()
-                .filter(|(_, m)| Some(&m.owner) == self.user.as_ref())
-                .map(|(id, m)| Mounted {
-                    id: id.clone(),
-                    name: if m.volume.label.is_empty() {
-                        id.clone()
-                    } else {
-                        m.volume.label.clone()
-                    },
-                    uri: format!("file://{}", m.target.display()),
-                    internal: m.volume.fixed,
-                })
-                .collect(),
+        let mut mounted: Vec<Mounted> = self
+            .mounts
+            .iter()
+            .filter(|(_, m)| Some(&m.owner) == self.user.as_ref())
+            .map(|(id, m)| Mounted {
+                id: id.clone(),
+                name: if m.volume.label.is_empty() {
+                    id.clone()
+                } else {
+                    m.volume.label.clone()
+                },
+                uri: format!("file://{}", m.target.display()),
+                internal: m.volume.fixed,
+            })
+            .collect();
+        // under the Ultar kernel the drives are the kernel's own read-only mounts below
+        // /media (the launcher binds that folder into the cells as the drives area)
+        if self.user.is_some() {
+            mounted.extend(self.drives.kernel_mounts().into_iter().map(|name| Mounted {
+                id: format!("kern:{name}"),
+                uri: format!("file:///media/{name}"),
+                name,
+                internal: true,
+            }));
         }
+        VolumesState { mounted }
     }
 
     /// Where the person's own files of this device are kept: the data partition when the

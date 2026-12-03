@@ -56,6 +56,9 @@ policy = "/etc/ultar/bus-policy.toml"
 app_bus = "/run/ultar/appbus"
 bus_apps = "/run/ultar/launcher/bus-apps.toml"
 areas_root = "/data/ultar/areas"
+# The drives the kernel mounts (sticks, cards, the read-only disks of other systems), one
+# folder each: bound read-only at /areas/removable for a system app that declares `removable`.
+drives_root = "/media"
 publish_root = "/data/ultar/publish"
 # The payload of every installed package is unpacked here (<programs_root>/<id>, owned by the
 # launcher, read-only for everyone else) – never into the system. The app's cell sees its
