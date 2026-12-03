@@ -537,26 +537,27 @@ index f2e2d4c..74299b5 100644
          use std::io::Write as _;
 diff --git a/src/linux/ultar.rs b/src/linux/ultar.rs
 new file mode 100644
-index 0000000..cb0651d
+index 0000000..6b104e0
 --- /dev/null
 +++ b/src/linux/ultar.rs
-@@ -0,0 +1,10 @@
+@@ -0,0 +1,11 @@
 +// Added for Ultar Office (KM Code Craft, 2026-12-03): the client of the Ultar compositor.
 +//! Ultar OS: windows through the Ultar compositor's own protocol (`ultar-surface`), without Wayland or X11.
 +//! A window is drawn into a texture by the wgpu renderer and its pixels are handed to the compositor as a
 +//! buffer; input, the clipboard and the window's state come from the compositor's events.
 +mod client;
 +mod keys;
++mod link;
 +pub(crate) mod pick;
 +mod window;
 +
 +pub(crate) use client::*;
 diff --git a/src/linux/ultar/client.rs b/src/linux/ultar/client.rs
 new file mode 100644
-index 0000000..7e3129d
+index 0000000..1488a58
 --- /dev/null
 +++ b/src/linux/ultar/client.rs
-@@ -0,0 +1,537 @@
+@@ -0,0 +1,541 @@
 +// Added for Ultar Office (KM Code Craft, 2026-12-03).
 +//! The connection to the Ultar compositor and what all windows share: the event loop, the pointer and the keyboard,
 +//! the clipboard.
@@ -1063,8 +1064,12 @@ index 0000000..7e3129d
 +    // The compositor draws the pointer; its protocol has no pointer shapes for apps.
 +    fn set_cursor_style(&self, _style: CursorStyle) {}
 +
-+    // Links and folders are opened by the system's own apps through the launcher, which this client does not reach.
-+    fn open_uri(&self, _uri: &str) {}
++    // The app starts no other app: a web or mail address goes to the clipboard and the person is told (link.rs).
++    fn open_uri(&self, uri: &str) {
++        let Some(address) = super::link::address(uri) else { return };
++        self.write_to_clipboard(ClipboardItem::new_string(address.to_owned()));
++        super::link::notify(address);
++    }
 +
 +    fn reveal_path(&self, _path: PathBuf) {}
 +
@@ -1229,6 +1234,60 @@ index 0000000..c029f29
 +        assert!(keystroke(240, 0, m(0)).is_none(), "a key without a name or a character");
 +        assert!(!modifiers(m(UltarModifiers::ALT_GR)).alt);
 +        assert!(capslock(m(UltarModifiers::CAPS_LOCK)));
++    }
++}
+diff --git a/src/linux/ultar/link.rs b/src/linux/ultar/link.rs
+new file mode 100644
+index 0000000..3c25e9d
+--- /dev/null
++++ b/src/linux/ultar/link.rs
+@@ -0,0 +1,48 @@
++// Added for Ultar Office (KM Code Craft, 2026-12-04).
++//! A link in a document: the app has no network and may start no other app, so the address goes to the clipboard and
++//! the package's own program tells the person through the system's notifications (`ultar-office-agent link <address>`).
++//! Only web and mail addresses are taken; anything else is dropped.
++use std::path::PathBuf;
++use std::process::{Command, Stdio};
++
++/// Longest address handed on.
++pub(crate) const MAX: usize = 2048;
++
++/// The address as it may be shown and copied: `https:`, `http:` or `mailto:`, no control characters, not too long.
++pub(crate) fn address(uri: &str) -> Option<&str> {
++    let uri = uri.trim();
++    let lower = uri.get(..8).unwrap_or(uri).to_ascii_lowercase();
++    let known = ["https://", "http://", "mailto:"].iter().any(|scheme| lower.starts_with(scheme));
++    (known && uri.len() <= MAX && !uri.chars().any(char::is_control)).then_some(uri)
++}
++
++fn program() -> PathBuf {
++    std::env::var_os("ULTAR_OFFICE_AGENT").filter(|v| !v.is_empty()).map_or_else(|| PathBuf::from("/app/ultar-office-agent"), PathBuf::from)
++}
++
++/// Tells the person that `address` was copied. Nothing waits for the program; it ends by itself.
++pub(crate) fn notify(address: &str) {
++    let child = Command::new(program()).arg("link").arg(address).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
++    if let Ok(mut child) = child {
++        // reaped off the main thread, so no dead process stays behind
++        let _ = std::thread::Builder::new().name("link-notice".into()).spawn(move || {
++            let _ = child.wait();
++        });
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::address;
++
++    #[test]
++    fn only_web_and_mail_addresses_pass() {
++        assert_eq!(address(" https://example.org/a?b=1 "), Some("https://example.org/a?b=1"));
++        assert_eq!(address("HTTP://example.org"), Some("HTTP://example.org"));
++        assert_eq!(address("mailto:a@example.org"), Some("mailto:a@example.org"));
++        for refused in ["file:///etc/passwd", "files://documents/a.docx", "javascript:alert(1)", "/bin/sh", "https://a\nb", ""] {
++            assert_eq!(address(refused), None, "{refused}");
++        }
++        assert_eq!(address(&format!("https://{}", "a".repeat(super::MAX))), None);
 +    }
 +}
 diff --git a/src/linux/ultar/pick.rs b/src/linux/ultar/pick.rs
