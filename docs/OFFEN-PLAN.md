@@ -13,7 +13,7 @@ was das Gerät oder ihn braucht.
 ### 1. Grundlage – zuerst, sonst ist alles andere ungeprüft
 | # | Was | Wo | Quelle |
 |---|---|---|---|
-| 1.1 | **CI ganz grün** auf dem aktuellen `main`: Lauf mit der SETTINGS-Korrektur abwarten, alles nach SETTINGS erstmals sehen, Fehlschläge beheben | .8, läuft | G |
+| 1.1 | **CI ganz grün** auf dem aktuellen `main`: *Stand 03.12. abends (Lauf m17, `main` + lokale Commits der Kern-Sitzung, noch nicht gepusht):* 86 Prüfungen grün, darunter erstmals MEHRKERN und SCHLAFTEST, VMWARE-INPUT in allen fünf Varianten, ZELLTEST. **Rot nur INSTALLER-E2E** (`installer.reason.ssh_key`: der Konto-Schritt bleibt gesperrt – Arbeit der Installer-Sitzung) | .8 | G |
 | 1.2 | **Neues Abbild für server3** bauen; darauf prüfen: Dienste wecken/schlafen, Kamera-App, Texterkennung, Helfer-Blatt, Themenpaket, zwei Netze, Ton-Ausgabe | Bau: .8 · Start: Inhaber | G |
 
 ### 2. Store und Startpakete – ohne sie startet keine App aus dem Store
