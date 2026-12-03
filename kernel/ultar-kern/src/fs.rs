@@ -14,6 +14,11 @@ use alloc::vec;
 use alloc::vec::Vec;
 use spin::Mutex;
 
+#[path = "fs_exfat.rs"]
+mod fs_exfat;
+#[path = "fs_ntfs.rs"]
+mod fs_ntfs;
+
 #[derive(Clone)]
 pub struct DirEnt {
     pub name: String,
@@ -43,6 +48,10 @@ struct Fat {
 
 enum Mnt {
     Fat(Fat),
+    /// exFAT, read-only (`fs_exfat`)
+    Exfat(fs_exfat::Exfat),
+    /// NTFS, read-only (`fs_ntfs`)
+    Ntfs(fs_ntfs::Ntfs),
     /// ext4; beschreibbar nur bei Ultar-eigenen Partitionen (ultar-compat, ultar-data)
     Ext4(crate::ext4::Ext4, bool),
 }
@@ -130,6 +139,8 @@ pub fn mount() {
     let mut exts: Vec<(String, crate::ext4::Ext4, String)> = Vec::new();
     let mut installer_platten: Vec<String> = Vec::new();
     let mut fats: Vec<(Fat, String, String)> = Vec::new();
+    let mut exfats: Vec<(fs_exfat::Exfat, String)> = Vec::new();
+    let mut ntfss: Vec<(fs_ntfs::Ntfs, String)> = Vec::new();
     let mut lukss: Vec<(usize, u64, u64)> = Vec::new();
     let mut volumes: Vec<(String, crate::ext4::Ext4)> = Vec::new();
     // installer mode: only the medium's file systems; the target disks stay unmounted (they are
@@ -165,6 +176,10 @@ pub fn mount() {
                 exts.push((name, x, alloc::format!("{dname}:{p}")));
             } else if let Some(f) = try_fat(disk, p) {
                 fats.push((f, alloc::format!("{dname}:{p}"), name));
+            } else if let Some(x) = fs_exfat::Exfat::probe(disk, p) {
+                exfats.push((x, alloc::format!("{dname}:{p}")));
+            } else if let Some(x) = fs_ntfs::Ntfs::probe(disk, p, sectors) {
+                ntfss.push((x, alloc::format!("{dname}:{p}")));
             } else if name == ultar_slots::layout::DATA_PART && rd(disk, p, 1).is_some_and(|h| crate::crypt::is_luks2(&h)) {
                 lukss.push((disk, p, sectors));
             } else if p != 0 {
@@ -230,6 +245,16 @@ pub fn mount() {
     for (at, x) in volumes {
         crate::kprintln!("[fs] ext4 in a logical volume as {at} (read only)");
         m.push((at, Mnt::Ext4(x, false)));
+    }
+    for (x, w) in exfats {
+        let at = alloc::format!("/media/{}", w.replace(':', "-"));
+        crate::kprintln!("[fs] exFAT \"{}\" on {w} as {at} (read only)", x.label);
+        m.push((at, Mnt::Exfat(x)));
+    }
+    for (x, w) in ntfss {
+        let at = alloc::format!("/media/{}", w.replace(':', "-"));
+        crate::kprintln!("[fs] NTFS \"{}\" on {w} as {at} (read only)", x.label);
+        m.push((at, Mnt::Ntfs(x)));
     }
     // FAT: die Partition mit dem Ultar-Kern (Ordner ultar-kern oder bin/kerntest) wird /boot/efi bzw. /
     let hat_kern = |f: &Fat| f.lookup("ultar-kern").is_some() || f.lookup("bin/kerntest").is_some();
@@ -486,6 +511,14 @@ fn mnt_open(m: &Mnt, rel: &str) -> Option<Node> {
             (false, size, c) => Some(Node::File(Arc::new(f.chain(c, size)))),
             (true, _, c) => Some(Node::Dir(f.list(c).into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
         },
+        Mnt::Exfat(x) => match x.lookup(rel)? {
+            (false, _) => Some(Node::File(Arc::new(x.read(rel)?))),
+            (true, _) => Some(Node::Dir(x.list(rel)?.into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
+        },
+        Mnt::Ntfs(x) => match x.lookup(rel)? {
+            (false, _) => Some(Node::File(Arc::new(x.read(rel)?))),
+            (true, _) => Some(Node::Dir(x.list(rel)?.into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
+        },
         Mnt::Ext4(x, _) => {
             let (_, ino) = x.lookup(rel)?;
             if ino.is_dir() {
@@ -678,6 +711,8 @@ pub fn stat(path: &str) -> Option<(u8, u64)> {
             let rel = &path[best.0.len().min(path.len())..];
             let r = match &best.1 {
                 Mnt::Fat(f) => f.lookup(rel).map(|(d, s, _)| (d as u8, s)),
+                Mnt::Exfat(x) => x.lookup(rel).map(|(d, s)| (d as u8, s)),
+                Mnt::Ntfs(x) => x.lookup(rel).map(|(d, s)| (d as u8, s)),
                 Mnt::Ext4(x, _) => x.lookup(rel).map(|(_, i)| (i.is_dir() as u8, i.size)),
             };
             if r.is_some() {
@@ -746,7 +781,7 @@ pub fn disk_attr(path: &str) -> Option<(u32, u32, u32)> {
     let (p, mnt) = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
     match mnt {
         Mnt::Ext4(x, _) => x.lookup(&path[p.len().min(path.len())..]).map(|(_, i)| (i.mode as u32, i.uid, i.gid)),
-        Mnt::Fat(_) => None,
+        Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) => None,
     }
 }
 
@@ -892,6 +927,8 @@ pub fn fat_has(rel: &str) -> bool {
 pub fn mounts() -> Vec<(String, &'static str)> {
     MOUNTS.lock().iter().map(|(p, m)| (p.clone(), match m {
         Mnt::Fat(_) => "vfat",
+        Mnt::Exfat(_) => "exfat (nur lesen)",
+        Mnt::Ntfs(_) => "ntfs (nur lesen)",
         Mnt::Ext4(_, true) => "ext4",
         Mnt::Ext4(_, false) => "ext4 (nur lesen)",
     })).collect()
@@ -1044,6 +1081,6 @@ pub fn disk_link(path: &str) -> Option<String> {
     let best = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
     match &best.1 {
         Mnt::Ext4(x, _) => x.link_at(&path[best.0.len().min(path.len())..]),
-        Mnt::Fat(_) => None,
+        Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) => None,
     }
 }
