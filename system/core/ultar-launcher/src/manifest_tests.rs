@@ -49,7 +49,7 @@ fn the_example_of_the_app_rules_is_read() {
     assert_eq!(m.version, "1.4.0");
     assert_eq!(m.ui.exec, "/usr/lib/ultar/apps/camera/camera");
     assert_eq!(m.ui.args, ["--mode", "photo"]);
-    let (service, restart) = m.service.clone().unwrap();
+    let (service, restart, _) = m.service.clone().unwrap();
     assert_eq!(service.exec, "/usr/lib/ultar/apps/camera/camerad");
     assert_eq!(restart, Restart::Always);
     assert_eq!(m.declared.names(), "network,background,ui.capture");
@@ -270,10 +270,10 @@ fn the_publisher_and_the_open_section_are_read() {
 fn a_service_may_wait_for_a_call_instead_of_the_sign_in() {
     let on_call = GOOD.replace("restart = \"always\"", "restart = \"never\"\nstart = \"on-call\"");
     assert_ne!(on_call, GOOD);
-    assert!(Manifest::parse(on_call.as_bytes()).unwrap().service_on_call);
-    assert!(!Manifest::parse(GOOD.as_bytes()).unwrap().service_on_call);
+    assert!(Manifest::parse(on_call.as_bytes()).unwrap().service.unwrap().2);
+    assert!(!Manifest::parse(GOOD.as_bytes()).unwrap().service.unwrap().2);
     let sign_in = GOOD.replace("restart = \"always\"", "restart = \"always\"\nstart = \"sign-in\"");
-    assert!(!Manifest::parse(sign_in.as_bytes()).unwrap().service_on_call);
+    assert!(!Manifest::parse(sign_in.as_bytes()).unwrap().service.unwrap().2);
     let unknown = GOOD.replace("restart = \"always\"", "restart = \"always\"\nstart = \"sometimes\"");
     assert_eq!(Manifest::parse(unknown.as_bytes()).err(), Some(ManifestError::Restart));
 }

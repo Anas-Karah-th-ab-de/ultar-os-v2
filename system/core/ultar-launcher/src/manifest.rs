@@ -227,7 +227,9 @@ pub struct Manifest {
     /// The app's window program.
     pub ui: Program,
     /// The app's background service, if it has one.
-    pub service: Option<(Program, Restart)>,
+    /// … and whether it waits for a call (`start = "on-call"`: not started at sign-in, only when someone asks
+    /// for it – a service that others call and that ends by itself when idle).
+    pub service: Option<(Program, Restart, bool)>,
     /// Permissions the launcher enforces that the app declares.
     pub declared: PermissionSet,
     /// `network = "allowed"` (for system apps granted at installation).
@@ -242,9 +244,6 @@ pub struct Manifest {
     pub limits: Requested,
     /// The `publisher` the manifest names, if any.
     pub publisher: Option<String>,
-    /// The background service is not started at sign-in, only when it is asked for (`[service] start = "on-call"`:
-    /// a service that others call and that ends by itself when idle).
-    pub service_on_call: bool,
     /// URI schemes the app opens (`[open] schemes`).
     pub open_schemes: Vec<String>,
     /// The app opens more than one window (`[open] multi_window`).
@@ -379,7 +378,7 @@ impl Manifest {
             Some(_) => return Err(ManifestError::Restart),
         };
         let service = match raw.service {
-            Some(s) => Some((program(s.exec, s.args)?, restart(s.restart.as_deref())?)),
+            Some(s) => Some((program(s.exec, s.args)?, restart(s.restart.as_deref())?, service_on_call)),
             None => None,
         };
         Ok(Self {
@@ -387,7 +386,6 @@ impl Manifest {
             version: raw.version,
             ui: program(raw.exec, raw.args)?,
             service,
-            service_on_call,
             declared,
             network_allowed,
             bus: name_list(raw.permissions.bus)?,

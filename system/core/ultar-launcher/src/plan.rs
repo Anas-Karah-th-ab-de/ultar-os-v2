@@ -90,7 +90,7 @@ fn program(
     match role {
         Role::Ui => Ok((manifest.ui.clone(), None)),
         Role::Service => {
-            let (program, restart) = manifest.service.clone().ok_or(LaunchError::NotDeclared)?;
+            let (program, restart, _) = manifest.service.clone().ok_or(LaunchError::NotDeclared)?;
             if !entry.granted.has(Permission::Background) {
                 return Err(LaunchError::NotGranted(Permission::Background));
             }

@@ -102,6 +102,30 @@ fn escape(comp: &mut Compositor) {
     settle(comp, 400);
 }
 
+/// The dialogs behind the usual key chords, and the panes behind the first buttons of the title row.
+fn dialogs_and_panes(comp: &mut Compositor, tag: &str, x: f64, y: f64) {
+    // the dialogs behind the usual key chords, and the panes behind the first buttons of the title row
+    for (name, chord) in CHORDS {
+        for code in chord.iter() {
+            key(comp, *code, true);
+        }
+        for code in chord.iter().rev() {
+            key(comp, *code, false);
+        }
+        settle(comp, 1800);
+        shot(comp, &format!("{tag}-4-dialog-{name}"));
+        escape(comp);
+        escape(comp);
+    }
+    for (name, left) in PANES {
+        click(comp, x + left, y + PANE_Y);
+        settle(comp, 1500);
+        shot(comp, &format!("{tag}-5-pane-{name}"));
+        click(comp, x + left, y + PANE_Y);
+        settle(comp, 600);
+    }
+}
+
 #[test]
 fn the_tour_of_the_windows() {
     let Some(program) = std::env::var("ULTAR_OFFICE_BIN").ok().filter(|p| !p.is_empty()) else {
@@ -141,26 +165,7 @@ fn the_tour_of_the_windows() {
             settle(&mut comp, 900);
             shot(&mut comp, &format!("{tag}-3-context"));
             escape(&mut comp);
-            // the dialogs behind the usual key chords, and the panes behind the first buttons of the title row
-            for (name, chord) in CHORDS {
-                for code in chord.iter() {
-                    key(&mut comp, *code, true);
-                }
-                for code in chord.iter().rev() {
-                    key(&mut comp, *code, false);
-                }
-                settle(&mut comp, 1800);
-                shot(&mut comp, &format!("{tag}-4-dialog-{name}"));
-                escape(&mut comp);
-                escape(&mut comp);
-            }
-            for (name, left) in PANES {
-                click(&mut comp, x + left, y + PANE_Y);
-                settle(&mut comp, 1500);
-                shot(&mut comp, &format!("{tag}-5-pane-{name}"));
-                click(&mut comp, x + left, y + PANE_Y);
-                settle(&mut comp, 600);
-            }
+            dialogs_and_panes(&mut comp, &tag, x, y);
         }
         assert!(app.try_wait().unwrap().is_none(), "{file}: the program ended during the tour");
         let _ = app.kill();
