@@ -14,6 +14,6 @@ cp "$(find "$W/src/test" -name '*.pptx' | sort | head -1)" "$W/areas/documents/c
 rm -rf "$W/shots-tour"
 export ULTAR_OFFICE_APP="$W/app" ULTAR_OFFICE_DATA="$W/data" ULTAR_AREAS="$W/areas" ULTAR_OFFICE_SHOTS="$W/shots-tour"
 export ULTAR_OFFICE_BIN="$W/app/ultar-office-suite"
-export ULTAR_OFFICE_TOUR=';files://documents/a.docx;files://documents/b.xlsx|135,200,265,355,455,530,605,680,750,830;files://documents/c.pptx|135,200,265,340,430,515,610,700,775,845,920'
+export ULTAR_OFFICE_TOUR=';files://documents/a.docx;files://documents/b.xlsx|1147,1083,1017,917,818,752,675,605,537,457;files://documents/c.pptx|1147,1083,1017,940,850,765,665,572,497,430,353'
 cargo test -q --locked -p ultar-compositor --test office_tour 2>&1 | grep -E "test result|panicked|assert"
 echo "TOUR: $(ls "$W/shots-tour" | wc -l) pictures in $W/shots-tour"

@@ -3861,6 +3861,20 @@ index 5a0c992..e6405fd 100644
      }
  
      /// 「ver.0.8.6」 under the logo, right-aligned, a little smaller than the body text.
+diff --git a/crates/ibis-office-shell/src/status_bar.rs b/crates/ibis-office-shell/src/status_bar.rs
+index ac819c4..d109bd6 100644
+--- a/crates/ibis-office-shell/src/status_bar.rs
++++ b/crates/ibis-office-shell/src/status_bar.rs
+@@ -159,7 +159,9 @@ impl SlideEditor {
+             self.zoom_controls_bounds.set(None);
+             self.zoom_trigger_bounds.set(None);
+         }
++        // The zoom's slider grows to the right whatever the windows' direction: its group is not mirrored.
+         let group = h_flex()
++            .keep_direction()
+             .relative()
+             .when(!narrow_touch, |d| d.child(crate::editor::bounds_observer(move |b, _, _| bounds.set(Some(b)))))
+             .gap_1()
 diff --git a/crates/ibis-office-shell/src/update.rs b/crates/ibis-office-shell/src/update.rs
 index 23de91c..c2828c7 100644
 --- a/crates/ibis-office-shell/src/update.rs

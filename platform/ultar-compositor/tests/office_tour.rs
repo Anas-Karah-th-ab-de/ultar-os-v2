@@ -21,8 +21,8 @@ const WAIT: Duration = Duration::from_secs(60);
 const KEY_ESC: u16 = 1;
 /// The menu bar's row, pixels below the top of the window's content.
 const MENU_Y: f64 = 50.0;
-/// The menus' titles in a text document's window (Arabic words, a symbol before each), pixels from the left.
-const MENUS: [f64; 11] = [135.0, 200.0, 265.0, 340.0, 427.0, 508.0, 594.0, 680.0, 753.0, 822.0, 897.0];
+/// The menus' titles in a text document's window 1280 wide (Arabic words, laid out from the right), pixels from the left.
+const MENUS: [f64; 11] = [1147.0, 1083.0, 1017.0, 940.0, 853.0, 772.0, 686.0, 600.0, 530.0, 463.0, 380.0];
 
 fn mapped(comp: &Compositor) -> usize {
     comp.state.windows.iter().filter(|w| w.mapped).count()
