@@ -14,10 +14,19 @@ if [ ! -d "$src/.git" ]; then
   git -C "$src" remote add origin "$UPSTREAM_URL"
 fi
 # Only the pinned commit, without history (the full history is large and the transfer breaks on slow lines).
-git -C "$src" fetch --quiet --depth 1 origin "$UPSTREAM_COMMIT"
+retry() { # a build server on a slow line: name resolution and transfers fail now and then
+  for attempt in 1 2 3 4 5 6 7 8; do
+    "$@" && return 0
+    echo "build.sh: attempt $attempt failed: $*" >&2
+    sleep 10
+  done
+  return 1
+}
+retry git -C "$src" fetch --quiet --depth 1 origin "$UPSTREAM_COMMIT"
 git -C "$src" checkout --quiet --force FETCH_HEAD
 git -C "$src" clean -qfd -e target
-git -C "$src" submodule update --init --depth 1
+retry git -C "$src" submodule update --init --depth 1
+git -C "$src" reset --quiet --hard FETCH_HEAD
 for patch in "$here"/patches/*.patch; do
   git -C "$src" apply --index "$patch"
 done
@@ -29,5 +38,6 @@ export IBIS_DIST_NAME="${IBIS_DIST_NAME:-Ultar Office}"
 export IBIS_DIST_OFFLINE=1
 # As upstream's scripts/dist-profile.sh builds what it distributes.
 export CARGO_PROFILE_RELEASE_INCREMENTAL=false CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_DEBUG=0
+retry cargo ${RUST_TOOLCHAIN:++$RUST_TOOLCHAIN} fetch --locked
 cargo ${RUST_TOOLCHAIN:++$RUST_TOOLCHAIN} build --release --locked -p ibis-office-app -j "$(nproc)"
 ls -l target/release/ibisOffice
