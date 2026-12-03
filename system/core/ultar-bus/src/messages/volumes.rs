@@ -125,9 +125,15 @@ pub struct UsageReply {
 macro_rules! version_one {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
 }
+// Version 2 since `Mounted::internal` (03.12.2026): the layout on the wire changed, so a program
+// built before that refuses the message instead of misreading it (message.rs).
+impl Message for Mounted {
+    const VERSION: u16 = 2;
+}
+impl Message for VolumesState {
+    const VERSION: u16 = 2;
+}
 version_one!(
-    Mounted,
-    VolumesState,
     Eject,
     EjectReply,
     Usage,
