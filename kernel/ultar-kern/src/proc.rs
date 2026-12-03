@@ -1029,8 +1029,11 @@ fn run_one() -> Option<bool> {
     {
         let mut ps = PROCS.lock();
         let mut ended = None;
+        let mut left = None;
         if let Some(p) = ps.iter_mut().find(|p| p.pid == me) {
             p.on_cpu = false;
+            // a leader that ended itself has left its stack: now its parent can take it
+            left = Some(p.ppid).filter(|pp| *pp != 0 && p.pid == p.tgid && matches!(p.state, State::Zombie(_)));
             p.tune.run += ran;
             p.g.acct.0.run += ran;
             p.g.acct.0.sys += in_kernel;
@@ -1057,6 +1060,9 @@ fn run_one() -> Option<bool> {
         }
         if let Some((tgid, st)) = ended {
             end_group(&mut ps, tgid, st);
+        }
+        if let Some(pp) = left {
+            crate::signal::send_locked(&mut ps, pp, 0, crate::signal::SIGCHLD);
         }
     }
     if crate::percpu::id() == 0 {
@@ -1356,9 +1362,12 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
     }
     end_pid_namespace(ps, tgid);
     vfork_parent_gone(tgid);
-    // Elternprozess benachrichtigen (SIGCHLD); vfork-Eltern und wait4-Wartende weckt der Planer
-    if let Some(pp) = ps.iter().find(|t| t.pid == tgid).map(|t| t.ppid) {
-        if pp != 0 {
+    // Elternprozess benachrichtigen (SIGCHLD); vfork-Eltern und wait4-Wartende weckt der Planer.
+    // A leader that ends itself still stands on its kernel stack (`on_cpu`): `wait4` does not take
+    // it yet. Told now, a parent on another core could look, find nothing to take and wait for a
+    // signal that never comes again – the parent is told when the stack is left (`run_one`).
+    if let Some((pp, on_cpu)) = ps.iter().find(|t| t.pid == tgid).map(|t| (t.ppid, t.on_cpu)) {
+        if pp != 0 && !on_cpu {
             crate::signal::send_locked(ps, pp, 0, crate::signal::SIGCHLD);
         }
     }
