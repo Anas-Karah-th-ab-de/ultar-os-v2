@@ -1,6 +1,7 @@
 //! The grouped sidebar (headings, search across every area, keyboard, right-to-left) and every
 //! area page: none may show "not available in this version", every settingsd page shows its rows,
-//! and text rows store what is typed.
+//! and text rows store what is typed. Rows nothing follows yet are hidden (UI-UMBAU B4, R2)
+//! until the developer option "show planned settings" is on.
 
 mod common;
 
@@ -105,7 +106,20 @@ fn sharing_rows() -> Vec<ItemInfo> {
         ),
         flag("sharing.screen"),
         flag("sharing.ssh"),
+        flag("sharing.remote_control"),
+        flag(ultar_settings::wired::SHOW_PLANNED),
     ]
+}
+
+/// Turns the developer option "show planned settings" on or off in the world.
+fn planned(world: &Shared, on: bool) {
+    let mut w = world.borrow_mut();
+    let panels = w.panels.as_mut().expect("panels");
+    for item in panels.iter_mut().flat_map(|p| p.items.iter_mut()) {
+        if item.key == ultar_settings::wired::SHOW_PLANNED {
+            item.value = SettingValue::Flag(on);
+        }
+    }
 }
 
 fn panel(id: &str, items: Vec<ItemInfo>) -> PanelInfo {
@@ -222,6 +236,8 @@ fn every_page_opens_and_none_is_unavailable() {
                 tr.t("app.settings.no_service").into_owned(),
                 tr.t("app.settings.no_service.sub").into_owned(),
                 tr.t("app.settings.panel.unavailable").into_owned(),
+                // R2: no visible row without effect in the normal view
+                tr.t("app.settings.panel.not_yet").into_owned(),
             ];
             let shown = texts(&mut app);
             for text in &shown {
@@ -236,12 +252,19 @@ fn every_page_opens_and_none_is_unavailable() {
                     area.id
                 );
             }
-            if let PageKind::Panel(_) = area.page {
-                assert!(
-                    app.view.node(Act::PanelItem(0)).is_some(),
-                    "{lang:?} {}: no rows",
-                    area.id
-                );
+            if let PageKind::Panel(id) = area.page {
+                let rows = app.state.shown_rows(id);
+                if let Some((first, _)) = rows.first() {
+                    assert!(
+                        app.view.node(Act::PanelItem(*first)).is_some(),
+                        "{lang:?} {}: no rows",
+                        area.id
+                    );
+                } else if !ultar_settings::view::has_top(id) {
+                    // Only planned rows (reached by a link): a meaningful empty state.
+                    let empty = tr.t("app.settings.panel.planned_only").into_owned();
+                    assert!(shown.contains(&empty), "{lang:?} {}: {shown:?}", area.id);
+                }
             }
         }
     }
@@ -314,8 +337,14 @@ fn search_finds_areas_rows_and_groups_and_keeps_the_headings() {
     let mut app = wide(&world, Lang::En, "displays");
     let search = app.view.search.expect("search");
     click(&mut app, search);
-    // A row of a page: "Remote login (SSH)" is on Sharing.
+    // A planned row is not found in the normal view: "Remote login (SSH)".
     type_text(&mut app, "ssh");
+    assert!(app.view.nav_areas.is_empty(), "{:?}", app.view.nav_areas);
+    for _ in 0..3 {
+        key(&mut app, Key::Backspace);
+    }
+    // A row of a page: "Remote control for the developer" is on Sharing.
+    type_text(&mut app, "remote control");
     assert_eq!(app.view.nav_areas, vec![index_of("sharing").unwrap()]);
     let heads = headings(&mut app);
     assert_eq!(heads.len(), 1);
@@ -329,7 +358,8 @@ fn search_finds_areas_rows_and_groups_and_keeps_the_headings() {
     click(&mut app, search);
     type_text(&mut app, "الأمان والحماية");
     let ids: Vec<&str> = app.view.nav_areas.iter().map(|&i| AREAS[i].id).collect();
-    assert_eq!(ids, ["privacy", "cells", "emergency"]);
+    // (Cells has only planned settings: not listed in the normal view.)
+    assert_eq!(ids, ["privacy", "emergency"]);
     // Nothing: no heading either.
     for _ in 0.."الأمان والحماية".chars().count() {
         key(&mut app, Key::Backspace);
@@ -374,15 +404,34 @@ fn a_text_row_stores_what_is_typed_on_enter() {
 }
 
 #[test]
-fn settings_nothing_follows_are_disabled_with_a_note() {
+fn settings_nothing_follows_are_hidden_until_the_developer_option_shows_them() {
     let world = world();
     for lang in [Lang::Ar, Lang::En, Lang::De] {
+        planned(&world, false);
         let mut app = wide(&world, lang, "sharing");
         let note = app
             .ui
             .translator()
             .t("app.settings.panel.not_yet")
             .into_owned();
+        // Normal view: only the rows that take effect, no note anywhere (R2).
+        assert!(!texts(&mut app).contains(&note), "{lang:?}");
+        for index in 0..7 {
+            assert!(
+                app.view.node(Act::PanelItem(index)).is_none(),
+                "{lang:?}: planned row {index} is shown"
+            );
+        }
+        let developer = app.view.node(Act::PanelItem(8)).expect("developer option");
+        assert!(app.view.node(Act::PanelItem(7)).is_some(), "remote control");
+        // The developer option shows them, at once: disabled, each with its note.
+        click(&mut app, developer);
+        assert_eq!(
+            log(&world).last().map(String::as_str),
+            Some("settings.set developer.show_planned_settings=Flag(true)")
+        );
+        planned(&world, true);
+        let mut app = wide(&world, lang, "sharing");
         let shown = texts(&mut app);
         let notes = shown.iter().filter(|t| **t == note).count();
         assert!(notes >= 7, "{lang:?}: a note on every row, found {notes}");
@@ -394,21 +443,47 @@ fn settings_nothing_follows_are_disabled_with_a_note() {
             );
         }
         // A click on the screen sharing switch stores nothing.
+        world.borrow_mut().log.clear();
         let screen = app.view.node(Act::PanelItem(5)).expect("screen switch");
         click(&mut app, screen);
         assert!(log(&world).is_empty(), "{:?}", log(&world));
     }
-    // Mouse: scrolling direction reaches the compositor, touchpad gestures nothing yet.
+    // Mouse: scrolling direction reaches the compositor; touchpad gestures (nothing follows
+    // them yet) are hidden in the normal view.
+    planned(&world, false);
     let mut app = wide(&world, Lang::En, "mouse");
     let natural = app.view.node(Act::PanelItem(0)).expect("natural scrolling");
-    let gestures = app.view.node(Act::PanelItem(1)).expect("gestures");
+    assert!(
+        app.view.node(Act::PanelItem(1)).is_none(),
+        "gestures hidden"
+    );
     assert!(!app.ui.is_disabled(natural));
-    assert!(app.ui.is_disabled(gestures));
     click(&mut app, natural);
     assert_eq!(
-        log(&world),
-        ["settings.set pointer.natural_scroll=Flag(true)"]
+        log(&world).last().map(String::as_str),
+        Some("settings.set pointer.natural_scroll=Flag(true)")
     );
+}
+
+#[test]
+fn areas_made_only_of_planned_settings_leave_the_sidebar() {
+    let world = world();
+    let app = wide(&world, Lang::En, "displays");
+    let ids: Vec<&str> = app.view.nav_areas.iter().map(|&i| AREAS[i].id).collect();
+    for gone in ["printers", "colour", "backup", "cells"] {
+        assert!(!ids.contains(&gone), "{gone} listed: {ids:?}");
+    }
+    assert!(
+        ids.contains(&"sharing") && ids.contains(&"storage"),
+        "{ids:?}"
+    );
+    // The developer option lists them again.
+    planned(&world, true);
+    let app = wide(&world, Lang::En, "displays");
+    let ids: Vec<&str> = app.view.nav_areas.iter().map(|&i| AREAS[i].id).collect();
+    for back in ["printers", "colour", "backup", "cells"] {
+        assert!(ids.contains(&back), "{back} missing: {ids:?}");
+    }
 }
 
 #[test]
@@ -426,7 +501,12 @@ fn areas_without_their_hardware_are_hidden() {
         "{ids:?}"
     );
     assert!(ids.contains(&"keyboard") && ids.contains(&"sharing"));
-    assert_eq!(ids.len(), AREAS.len() - 2);
+    let all = wide(&world(), Lang::En, "displays").view.nav_areas.len();
+    assert_eq!(
+        ids.len(),
+        all - 1,
+        "the mouse (cellular: planned only anyway)"
+    );
     // While settingsd cannot be read nothing is hidden: the pages say why.
     world.borrow_mut().panels = None;
     let app = wide(&world, Lang::En, "displays");

@@ -102,10 +102,17 @@ fn search_row(
 /// `false` for an area whose page is a settingsd panel the service does not offer on this
 /// device (its hardware is absent: no modem, no pointer, no display). While the service
 /// cannot be read every area stays, so its page can say why.
+///
+/// An area made only of settings nothing follows yet is not listed either (UI-UMBAU B4): it
+/// appears with the developer option "show planned settings".
 pub fn offered(state: &State, area: usize) -> bool {
     match AREAS.get(area).map(|a| a.page) {
         Some(crate::areas::PageKind::Panel(id)) => {
-            state.panels_error.is_some() || state.panels.is_empty() || state.panel(id).is_some()
+            if state.panels_error.is_some() || state.panels.is_empty() {
+                return true;
+            }
+            state.panel(id).is_some()
+                && (super::more::has_top(id) || !state.shown_rows(id).is_empty())
         }
         _ => true,
     }
@@ -135,11 +142,11 @@ pub fn matching_areas(ui: &Ui, state: &State) -> Vec<usize> {
                 tr.t(&heading).to_lowercase().contains(&query)
             });
             let rows = match area.page {
-                crate::areas::PageKind::Panel(id) => state.panel(id).is_some_and(|p| {
-                    p.items
-                        .iter()
-                        .any(|item| tr.t(&item.label.key).to_lowercase().contains(&query))
-                }),
+                // only the rows the page shows (no planned ones in the normal view)
+                crate::areas::PageKind::Panel(id) => state
+                    .shown_rows(id)
+                    .iter()
+                    .any(|(_, item)| tr.t(&item.label.key).to_lowercase().contains(&query)),
                 _ => false,
             };
             own || group || rows

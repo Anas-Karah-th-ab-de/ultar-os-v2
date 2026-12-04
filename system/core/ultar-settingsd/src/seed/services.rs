@@ -26,6 +26,9 @@ pub(super) fn sharing() -> Vec<SettingDef> {
         // Remote control through the developer access (screen picture, pointer, keys): only with
         // the developer access on, and only when an administrator switches this on as well.
         SettingDef::flag("sharing.remote_control", P, false).risk(Risk::AdminOnly),
+        // Developer option beside the developer access: the Settings app also lists the
+        // settings nothing follows yet (greyed, "planned"); off, they are hidden (UI-UMBAU B4).
+        SettingDef::flag("developer.show_planned_settings", P, false),
     ])
 }
 

@@ -227,6 +227,18 @@ impl State {
         self.panels.iter().find(|p| p.id == id)
     }
 
+    /// The developer option "show planned settings" is on (UI-UMBAU B4).
+    pub fn show_planned(&self) -> bool {
+        crate::wired::show_planned(&self.panels)
+    }
+
+    /// The rows of panel `id` its page shows (see [`crate::wired::shown_rows`]).
+    pub fn shown_rows(&self, id: &str) -> Vec<(usize, &ultar_bus::messages::settings::ItemInfo)> {
+        self.panel(id).map_or_else(Vec::new, |p| {
+            crate::wired::shown_rows(p, self.show_planned())
+        })
+    }
+
     /// The kind the Users page proposes for a new user (`users.new_kind`); an invalid
     /// or missing value means the schema default, standard.
     pub fn new_user_kind(&self) -> ultar_bus::messages::account_local::UserKind {

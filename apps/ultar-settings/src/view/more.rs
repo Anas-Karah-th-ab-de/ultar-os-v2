@@ -12,6 +12,12 @@ use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, InfoBar, Label, Progress, Row, Switch, Text, Tone};
 
+/// Whether a panel's page has a part of its own above its rows (users, apps, drives,
+/// updates): it stays useful even when none of its rows is shown.
+pub fn has_top(panel: &str) -> bool {
+    matches!(panel, "users" | "apps" | "storage" | "updates")
+}
+
 /// Builds the service part of the page of settingsd panel `panel` (nothing for the others).
 pub fn top(cx: &mut Cx<'_>, content: NodeId, panel: &str) -> Result<(), UiError> {
     match panel {

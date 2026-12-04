@@ -90,6 +90,14 @@ fn item(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind) -> Outcom
     let out = set(c, &item.key, value);
     if out.toast.is_none() {
         load_panels(c.state, c.ports);
+        if item.key == crate::wired::SHOW_PLANNED {
+            // The planned rows and the areas made of them appear or go at once.
+            return Outcome {
+                rebuild: true,
+                nav: true,
+                ..out
+            };
+        }
     }
     out
 }

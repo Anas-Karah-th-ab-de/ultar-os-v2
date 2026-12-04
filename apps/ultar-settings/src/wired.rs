@@ -1,7 +1,14 @@
 //! Which settings of the panels added for DESKTOP-SPEC §8/§12.3 a service puts into effect
-//! today. A row whose setting nothing follows yet is shown disabled with the note "not yet
-//! available in this version" instead of a switch that only stores a value
-//! (docs/integration/settings-wiring.md lists every one and what it waits for).
+//! today. A row whose setting nothing follows yet is not shown (UI-UMBAU B4, rule R2): only
+//! with the developer option [`SHOW_PLANNED`] on does it appear, disabled with the note "not
+//! yet available in this version" (docs/integration/settings-wiring.md lists every one and
+//! what it waits for).
+
+use ultar_bus::messages::settings::{ItemInfo, PanelInfo, SettingValue};
+
+/// The developer option (Sharing, beside the developer access) that also lists the planned
+/// settings nothing follows yet.
+pub const SHOW_PLANNED: &str = "developer.show_planned_settings";
 
 /// The panels this rule applies to. Of the ten panels of the first seed, the displays and
 /// the account are followed by the display service and the account service as a whole; the
@@ -257,11 +264,33 @@ pub const WIRED: &[(&str, &str)] = &[
     ("emergency.sos_light", "lock"),
     // The Users page of this app proposes the configured kind when adding a user.
     ("users.new_kind", "settings"),
+    // This app lists the planned settings too while it is on.
+    (SHOW_PLANNED, "settings"),
 ];
 
 /// `true` when changing `key` of `panel` has an effect in this version.
 pub fn takes_effect(panel: &str, key: &str) -> bool {
     !CHECKED_PANELS.contains(&panel) || WIRED.iter().any(|(wired, _)| *wired == key)
+}
+
+/// Whether the developer option [`SHOW_PLANNED`] is on in the listed `panels`.
+pub fn show_planned(panels: &[PanelInfo]) -> bool {
+    panels
+        .iter()
+        .flat_map(|p| p.items.iter())
+        .any(|i| i.key == SHOW_PLANNED && i.value == SettingValue::Flag(true))
+}
+
+/// The rows of `panel` a page shows, with their index in the panel: every row that takes
+/// effect, and with `planned` also those nothing follows yet (never templates).
+pub fn shown_rows(panel: &PanelInfo, planned: bool) -> Vec<(usize, &ItemInfo)> {
+    panel
+        .items
+        .iter()
+        .enumerate()
+        .filter(|(_, i)| !i.template)
+        .filter(|(_, i)| planned || takes_effect(&panel.id, &i.key))
+        .collect()
 }
 
 #[cfg(test)]
@@ -275,6 +304,7 @@ mod tests {
             "datetime" => "date_time",
             "bar" | "dock" | "desktop" => "desktop_bar",
             "workspaces" => "windows",
+            "developer" => "sharing",
             word => word,
         }
     }

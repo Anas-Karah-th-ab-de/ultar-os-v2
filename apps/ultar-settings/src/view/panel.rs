@@ -139,17 +139,24 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
         return Ok(());
     };
     super::more::top(cx, content, id)?;
-    let card = cx.ui.add(content, Card::new())?;
-    let shown: Vec<(usize, &ItemInfo)> = panel
-        .items
-        .iter()
-        .enumerate()
-        .filter(|(_, i)| !i.template)
+    let shown: Vec<(usize, ItemInfo)> = cx
+        .state
+        .shown_rows(id)
+        .into_iter()
+        .map(|(i, item)| (i, item.clone()))
         .collect();
+    if shown.is_empty() {
+        if !super::more::has_top(id) {
+            nothing_yet(cx, content)?;
+        }
+        return Ok(());
+    }
+    let card = cx.ui.add(content, Card::new())?;
     let count = shown.len();
-    for (n, (index, item)) in shown.into_iter().enumerate() {
-        // A setting nothing follows yet says so instead of offering a switch that only
-        // stores a value.
+    for (n, (index, item)) in shown.iter().enumerate() {
+        // Without the developer option only rows that take effect are listed; with it, a
+        // setting nothing follows yet says so instead of offering a switch that only stores
+        // a value.
         let wired = crate::wired::takes_effect(id, &item.key);
         let sub = if wired {
             label(&item.description, cx.tr)
@@ -161,7 +168,7 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
             row = row.last();
         }
         let row = cx.ui.add(card, row)?;
-        let shown_control = control(cx, row, index, item, wired && item.writable)?;
+        let shown_control = control(cx, row, *index, item, wired && item.writable)?;
         let note = match (wired, item.writable) {
             (false, _) => "app.settings.panel.not_yet",
             (true, false) => "app.settings.panel.read_only",
@@ -172,6 +179,17 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
             cx.ui.set_tooltip(node, Some(k(note)))?;
         }
     }
+    Ok(())
+}
+
+/// A panel none of whose rows takes effect yet (reached by a link; the sidebar does not list
+/// it): what it is for and where the planned settings can be seen.
+fn nothing_yet(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+    let area = AREAS.get(cx.state.area).copied().unwrap_or(AREAS[0]);
+    let card = cx.ui.add(content, Card::padded())?;
+    let empty = EmptyState::new(area.icon, k("app.settings.panel.planned_only"))
+        .message(k("app.settings.panel.planned_only.sub"));
+    cx.ui.add(card, empty)?;
     Ok(())
 }
 
