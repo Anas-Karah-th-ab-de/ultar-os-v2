@@ -1,7 +1,9 @@
 //! The quick settings sheet (board QuickSettings): tiles in two columns, volume and
 //! brightness, and a footer with the battery and the actions (screenshot, settings, lock,
-//! power). A second page lists the three power modes. Unusable things are disabled with
-//! their reason as text and tooltip.
+//! power). A second page lists the three power modes. Only what the device can do is shown
+//! (UI-UMBAU B10): a tile whose hardware is there but whose service is not running says so
+//! in short on its state line and in full as its tooltip; a slider appears with its device
+//! and writes its value; every footer button has its name as tooltip.
 
 use super::geometry::{self, Placement, QUICK_WIDTH};
 use super::{Look, Target, View};
@@ -68,7 +70,7 @@ fn add_tile(view: &mut View, row: NodeId, tile: &Tile, svc: &Services) -> Result
         BrickKind::QuickTile {
             icon: tile.id.icon(),
             state: match (tile.avail, quick::tile_data(tile, svc)) {
-                (Avail::Disabled(_), _) => Label::key("desk.reason.short"),
+                (Avail::Disabled(reason), _) => Label::key(quick::short_reason(reason)),
                 (Avail::Ready, Some(data)) => Label::data(&data),
                 (Avail::Ready, None) => Label::key(tile.detail),
             },
@@ -116,11 +118,41 @@ fn slider_row(
 }
 
 fn sliders(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
-    // The real level, or "—" without a device (never a 0 % that is no value).
+    // Only with a sound device: its real level (a device without a volume of its own: no
+    // value claimed, the reason as tooltip; never a 0 % that is no value).
+    if let Some(audio) = d.svc.audio.as_ref().filter(|a| a.present) {
+        volume_row(view, card, audio, d)?;
+    }
+    // Only with a display the settings know: its brightness (settings not answering: shown
+    // with its value, disabled with the reason).
+    if let Some(level) = d.values.brightness {
+        let brightness = Slider::new(Label::key("desk.qs.brightness"), 0.0, 100.0, 5.0)
+            .value(f32::from(level.min(100)));
+        let id = slider_row(view, card, IconId::Sun, brightness)?;
+        view.mark(id, Target::Brightness);
+        if !d.presence.settings {
+            view.ui.set_disabled(id, true)?;
+            view.ui
+                .set_tooltip(id, Some(Label::key("desk.reason.no_settings")))?;
+        }
+        if let Some(row) = view.ui.parent(id) {
+            let pad = Sizing::width(size::TARGET_POINTER_MIN).with_height(size::TARGET_POINTER_MIN);
+            view.ui.add_sized(row, Flex::row(), pad)?;
+        }
+    }
+    Ok(())
+}
+
+fn volume_row(
+    view: &mut View,
+    card: NodeId,
+    audio: &ultar_bus::messages::audio::AudioState,
+    d: &Desktop,
+) -> Result<(), UiError> {
     let volume = Slider::new(Label::key("desk.qs.volume"), 0.0, 100.0, 5.0);
-    let volume = match (&d.svc.audio, volume_reason(d)) {
-        (Some(a), None) => volume.value(f32::from(a.volume_percent.min(100))),
-        _ => volume.unknown(),
+    let volume = match volume_reason(d) {
+        None => volume.value(f32::from(audio.volume_percent.min(100))),
+        Some(_) => volume.unknown(),
     };
     let id = slider_row(view, card, IconId::Volume, volume)?;
     view.mark(id, Target::Volume);
@@ -129,29 +161,15 @@ fn sliders(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
         view.ui.set_tooltip(id, Some(Label::key(reason)))?;
     }
     if let Some(row) = view.ui.parent(id) {
-        let out = IconButton::new(IconId::Speaker, Label::key("desk.qs.output"));
+        let name = Label::key("desk.qs.output");
+        let out = IconButton::new(IconId::Speaker, name.clone());
         let out = view.ui.add(row, out)?;
         view.mark(out, Target::Output);
-        if let Some(reason) = output_reason(d) {
+        let tip = output_reason(d).map_or(name, Label::key);
+        if output_reason(d).is_some() {
             view.ui.set_disabled(out, true)?;
-            view.ui.set_tooltip(out, Some(Label::key(reason)))?;
         }
-    }
-    let brightness = Slider::new(Label::key("desk.qs.brightness"), 0.0, 100.0, 5.0);
-    let brightness = match d.values.brightness.filter(|_| d.presence.settings) {
-        Some(level) => brightness.value(f32::from(level.min(100))),
-        None => brightness.unknown(),
-    };
-    let id = slider_row(view, card, IconId::Sun, brightness)?;
-    view.mark(id, Target::Brightness);
-    if d.values.brightness.is_none() || !d.presence.settings {
-        view.ui.set_disabled(id, true)?;
-        view.ui
-            .set_tooltip(id, Some(Label::key("desk.reason.no_display_setting")))?;
-    }
-    if let Some(row) = view.ui.parent(id) {
-        let pad = Sizing::width(size::TARGET_POINTER_MIN).with_height(size::TARGET_POINTER_MIN);
-        view.ui.add_sized(row, Flex::row(), pad)?;
+        view.ui.set_tooltip(out, Some(tip))?;
     }
     Ok(())
 }
@@ -224,12 +242,23 @@ fn footer(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
             .ui
             .add(actions, IconButton::new(icon, Label::key(key)))?;
         view.mark(id, target);
-        if let Some(reason) = reason {
-            view.ui.set_disabled(id, true)?;
-            view.ui.set_tooltip(id, Some(Label::key(reason)))?;
-        }
+        named_button(view, id, key, reason)?;
     }
     Ok(())
+}
+
+/// A footer button's tooltip: its name, or why it cannot be used (then disabled).
+fn named_button(
+    view: &mut View,
+    id: NodeId,
+    key: &'static str,
+    reason: Option<&'static str>,
+) -> Result<(), UiError> {
+    if reason.is_some() {
+        view.ui.set_disabled(id, true)?;
+    }
+    view.ui
+        .set_tooltip(id, Some(Label::key(reason.unwrap_or(key))))
 }
 
 /// The further footer buttons: the assistant (always – while the helper is off its sheet
@@ -241,15 +270,13 @@ fn extra_actions(view: &mut View, actions: NodeId, d: &Desktop) -> Result<(), Ui
     let spark = IconButton::new(IconId::Spark, Label::key("desk.qs.assistant"));
     let id = view.ui.add(actions, spark)?;
     view.mark(id, Target::Assistant);
+    named_button(view, id, "desk.qs.assistant", None)?;
     if d.values.show_in_bar {
         let access = IconButton::new(IconId::Access, Label::key("desk.qs.access"));
         let id = view.ui.add(actions, access)?;
         view.mark(id, Target::AccessSettings);
-        if !d.presence.launcher {
-            view.ui.set_disabled(id, true)?;
-            view.ui
-                .set_tooltip(id, Some(Label::key("desk.reason.no_launcher")))?;
-        }
+        let reason = (!d.presence.launcher).then_some("desk.reason.no_launcher");
+        named_button(view, id, "desk.qs.access", reason)?;
     }
     Ok(())
 }
@@ -317,5 +344,31 @@ mod tests {
         let view = tiles(&d);
         let node = view.node(&Target::AccessSettings).expect("button");
         assert!(view.ui.is_disabled(node));
+    }
+
+    #[test]
+    fn footer_buttons_are_named_and_sliders_need_their_device() {
+        let mut d = Desktop::new(Lang::En);
+        d.presence.settings = true;
+        d.presence.launcher = true;
+        d.presence.bus = true;
+        let view = tiles(&d);
+        for t in [
+            Target::Screenshot,
+            Target::Settings,
+            Target::Lock,
+            Target::Power,
+            Target::Assistant,
+        ] {
+            let node = view.node(&t).expect("footer button");
+            assert!(view.ui.tooltip(node).is_some(), "{t:?} has no tooltip");
+        }
+        // No sound device, no display setting: no slider at all (B10).
+        assert!(view.node(&Target::Volume).is_none());
+        assert!(view.node(&Target::Output).is_none());
+        assert!(view.node(&Target::Brightness).is_none());
+        d.values.brightness = Some(60);
+        let view = tiles(&d);
+        assert!(view.node(&Target::Brightness).is_some());
     }
 }

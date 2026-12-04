@@ -87,6 +87,7 @@ mod tests {
         let tr = crate::i18n::translator(Lang::En).expect("catalogs");
         let look = Look::new(Lang::En, ThemeKind::Dark);
         let mut d = Desktop::new(Lang::En);
+        d.prefs.desk.metrics = true;
         let screen = Size::new(1280.0, 800.0);
         use crate::model::metrics::Gauge;
         use crate::model::places::DeskItem;

@@ -155,15 +155,13 @@ fn hidden_notes(view: &mut View, middle: NodeId, s: &LockState) -> Result<(), Ui
         };
         let width = fitting(view, CARD_WIDTH);
         let card = view.ui.add_sized(middle, card, Sizing::width(width))?;
-        let known = crate::model::apps::base_apps()
-            .into_iter()
-            .find(|a| &a.id == app);
-        let icon = known.as_ref().map_or(IconId::Bell, |a| a.icon);
+        // The lock screen has no launcher catalog: the system and base apps keep their
+        // name and icon, any other app reads "App" – never its id (R5).
+        let (icon, label) = crate::model::apps::named(&[], app);
         view.ui
             .add(card, Icon::new(icon).color(ColorRole::TextMuted))?;
         let texts = view.ui.add_sized(card, Flex::column(), Sizing::grow(1))?;
         let name = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
-        let label = known.map_or_else(|| Label::data(app), |a| a.label());
         view.ui.add(texts, Text::new(label).spec(name))?;
         let hidden = Label::key_with("lock.notes_hidden", &[("count", &count.to_string())]);
         let hidden = Text::new(hidden).spec(TextSpec::new(TypeSize::S12));

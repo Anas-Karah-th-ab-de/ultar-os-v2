@@ -286,6 +286,37 @@ pub fn bar_apps(pinned: &[String], catalog: &[AppInfo], windows: &[ShellWindow])
     out
 }
 
+/// Catalog key of the neutral name of an app nothing else names ("App").
+pub const UNKNOWN_APP_KEY: &str = "desk.app.unknown";
+
+/// Senders of the system that are not apps: id, name, icon.
+const SYSTEM_SENDERS: [(&str, &str, IconId); 5] = [
+    ("org.ultar.power", "desk.note.app.power", IconId::Battery),
+    ("org.ultar.shell", "brand.product", IconId::Mark),
+    ("org.ultar.update", "desk.note.app.update", IconId::Download),
+    ("org.ultar.volumed", "desk.note.app.volumed", IconId::Usb),
+    ("org.ultar.session", "desk.note.app.session", IconId::Lock),
+];
+
+/// Icon and name of the app `id` wherever the shell names one (notifications, the lock
+/// screen, search hits): the launcher's `catalog`, the parts of the system, the base
+/// system; anything else reads the neutral "App" – the id itself is never shown.
+pub fn named(catalog: &[AppInfo], id: &str) -> (IconId, Label) {
+    if let Some(a) = catalog.iter().find(|a| a.id == id) {
+        return (a.icon, a.label());
+    }
+    if let Some((_, key, icon)) = SYSTEM_SENDERS.iter().find(|(s, ..)| *s == id) {
+        return (*icon, Label::key(*key));
+    }
+    base_apps()
+        .into_iter()
+        .chain(more_base_apps())
+        .find(|a| a.id == id)
+        .map_or((IconId::Apps, Label::key(UNKNOWN_APP_KEY)), |a| {
+            (a.icon, a.label())
+        })
+}
+
 /// An Arabic name without its article "ال" (the grid ignores it when sorting, §5.1).
 pub fn without_article(name: &str) -> &str {
     // Alef + lam: the article is a rule of the language, not a text to translate.
@@ -327,6 +358,17 @@ mod tests {
             output: OutputId(0),
             workspace: 0,
         }
+    }
+
+    #[test]
+    fn named_never_shows_the_id() {
+        let tr = crate::i18n::translator(ultar_i18n::Lang::Ar).unwrap();
+        let name = |id: &str| named(&[], id).1.resolve(&tr).into_owned();
+        assert_eq!(name("org.ultar.phone"), tr.t("desk.app.phone"));
+        assert_eq!(name("org.ultar.update"), tr.t("desk.note.app.update"));
+        let unknown = name("com.example.thing");
+        assert!(!unknown.contains("com.example"), "{unknown}");
+        assert_eq!(unknown, tr.t(UNKNOWN_APP_KEY));
     }
 
     #[test]

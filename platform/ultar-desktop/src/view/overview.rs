@@ -220,10 +220,9 @@ fn window_card(
 fn hit_item(hit: &Hit, d: &Desktop, tr: &Translator) -> ListItem {
     match hit {
         Hit::App(id) => {
-            let app = d.catalog.iter().find(|a| &a.id == id);
-            let name = app.map_or(id.clone(), |a| a.display_name(tr));
-            ListItem::new(Label::data(&name))
-                .icon(app.map_or(IconId::Apps, |a| a.icon))
+            let (icon, name) = crate::model::apps::named(&d.catalog, id);
+            ListItem::new(name)
+                .icon(icon)
                 .sublabel(Label::key("desk.ov.group.apps"))
         }
         Hit::Store(id) => {

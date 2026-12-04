@@ -5,7 +5,8 @@
 //! program on its own thread, a stand-in launcher and lock service on a real bus; every
 //! click is an absolute pointer position and a button press injected into the compositor's
 //! input, as VMware's absolute mouse delivers them. No service for Wi-Fi, VPN, audio or the
-//! settings exists here – exactly the situation of the owner's virtual machine.
+//! settings exists here – exactly the situation of the owner's virtual machine: the tiles
+//! and sliders without a capability are not shown (UI-UMBAU B10).
 
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
@@ -331,42 +332,29 @@ fn every_part_of_the_quick_settings_answers_a_real_click() {
     w.until("Wi-Fi page from the bar icon", |w| {
         w.open() == Open::Quick(QuickPage::Wifi)
     });
-    // Its back button leads to the tiles.
-    w.click(&Target::QuickBack);
-    w.until("tiles", |w| w.open() == Open::Quick(QuickPage::Tiles));
-    // The Wi-Fi tile (no network service here) opens its page, which says why.
-    w.click(&Target::Tile(TileId::Wifi));
-    w.until("Wi-Fi page from the tile", |w| {
-        w.open() == Open::Quick(QuickPage::Wifi)
-    });
     // "Wi-Fi settings": the Settings app on its page.
     w.click(&Target::WifiSettings);
     w.expect_start(Some("settings://wifi"));
-    // The Wi-Fi arrow.
     w.open_tiles();
-    w.click(&Target::TileMore(TileId::Wifi));
-    w.until("Wi-Fi page from the arrow", |w| {
-        w.open() == Open::Quick(QuickPage::Wifi)
+    // No network or VPN service and no capability report here: the Wi-Fi, airplane and
+    // VPN tiles are not shown at all – nothing to click without effect (UI-UMBAU B10).
+    w.until("Dark tile", |w| {
+        w.find(&Target::Tile(TileId::Dark)).is_some()
     });
+    for gone in [
+        Target::Tile(TileId::Wifi),
+        Target::TileMore(TileId::Wifi),
+        Target::Tile(TileId::Vpn),
+        Target::TileMore(TileId::Vpn),
+        Target::Volume,
+        Target::Brightness,
+    ] {
+        assert!(w.find(&gone).is_none(), "{gone:?} without its capability");
+    }
     // Wired network: Settings > Network.
-    w.open_tiles();
     w.click(&Target::Tile(TileId::Wired));
     w.expect_start(Some("settings://network"));
-    // VPN: arrow and tile open the VPN page; its settings button opens Settings.
-    w.open_tiles();
-    w.click(&Target::TileMore(TileId::Vpn));
-    w.until("VPN page from the arrow", |w| {
-        w.open() == Open::Quick(QuickPage::Vpn)
-    });
-    w.click(&Target::QuickBack);
-    w.until("tiles", |w| w.open() == Open::Quick(QuickPage::Tiles));
-    w.click(&Target::Tile(TileId::Vpn));
-    w.until("VPN page from the tile", |w| {
-        w.open() == Open::Quick(QuickPage::Vpn)
-    });
-    w.click(&Target::VpnSettings);
-    w.expect_start(Some("settings://network/vpn"));
-    // Power mode: the arrow shows the three modes.
+    // Power mode: the arrow shows the three modes; its back button leads to the tiles.
     w.open_tiles();
     w.click(&Target::TileMore(TileId::PowerMode));
     w.until("power modes", |w| {

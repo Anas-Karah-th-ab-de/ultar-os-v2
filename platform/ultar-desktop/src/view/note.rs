@@ -19,15 +19,6 @@ use ultar_ui::widgets::{
     Badge, Button, ButtonVariant, Card, CardTone, Icon, IconButton, Label, Text, Tone,
 };
 
-/// Senders of the system that are not apps: id, name, icon.
-const SYSTEM_SENDERS: [(&str, &str, IconId); 5] = [
-    ("org.ultar.power", "desk.note.app.power", IconId::Battery),
-    ("org.ultar.shell", "brand.product", IconId::Mark),
-    ("org.ultar.update", "desk.note.app.update", IconId::Download),
-    ("org.ultar.volumed", "desk.note.app.volumed", IconId::Usb),
-    ("org.ultar.session", "desk.note.app.session", IconId::Lock),
-];
-
 /// Minutes below which the time reads "now".
 const NOW_MS: u64 = 60_000;
 
@@ -58,17 +49,6 @@ fn when(note: &Note, (now_ms, offset_s): (u64, i64)) -> Label {
     Label::data(&format!("{:02}:{:02}", minutes / 60, minutes % 60))
 }
 
-/// Icon and name of the sender: an app of the catalog, a part of the system, or its id.
-fn sender(d: &Desktop, app_id: &str) -> (IconId, Label) {
-    if let Some(a) = d.catalog.iter().find(|a| a.id == app_id) {
-        return (a.icon, a.label());
-    }
-    match SYSTEM_SENDERS.iter().find(|(id, ..)| *id == app_id) {
-        Some((_, key, icon)) => (*icon, Label::key(*key)),
-        None => (IconId::Bell, Label::data(app_id)),
-    }
-}
-
 /// Adds the card of `note` to `parent`; `now` is the time and the zone offset.
 pub fn card(
     view: &mut View,
@@ -93,7 +73,7 @@ pub fn card(
         tone: CardTone::Plain,
     };
     let card = view.ui.add_sized(parent, card, Sizing::AUTO)?;
-    let (icon, name) = sender(d, &note.app_id);
+    let (icon, name) = crate::model::apps::named(&d.catalog, &note.app_id);
     view.ui
         .add(card, Icon::new(icon).color(ColorRole::TextMuted))?;
     let body = view

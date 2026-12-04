@@ -140,7 +140,8 @@ impl Default for DeskPrefs {
             shown: true,
             size: IconSize::Medium,
             corner: Corner::TopStart,
-            metrics: true,
+            // Off until the person turns it on (UI-UMBAU B8; seed of ultar-settingsd).
+            metrics: false,
         }
     }
 }

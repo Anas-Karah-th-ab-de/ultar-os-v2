@@ -1,7 +1,8 @@
 //! Regression (owner, VMware, Arabic): the volume and brightness sliders of the quick
 //! settings said "0%" with the knob at the far end although no audio device and no display
-//! setting exist. A slider without a device claims no value ("—", no knob); with a device it
-//! shows the real level. REAL-INPUT: the sheet is opened by a pointer click on the bar.
+//! setting exist. A slider without a device is not shown (UI-UMBAU B10); a device without a
+//! volume of its own claims no value ("—", no knob); with a device it shows the real level.
+//! REAL-INPUT: the sheet is opened by a pointer click on the bar.
 
 mod common;
 
@@ -73,11 +74,13 @@ fn sliders_without_a_device_claim_no_value() {
     let mut d = board_desktop(Lang::Ar, ThemeKind::Dark);
     d.svc.audio = None;
     d.values.brightness = None;
-    let mut none = sheet(d);
-    for t in [Target::Volume, Target::Brightness] {
-        let (value, disabled) = said(&mut none, &t);
-        assert_eq!(value, None, "{t:?} claims no value");
-        assert!(disabled, "{t:?} cannot be moved");
+    let none = sheet(d);
+    for t in [Target::Volume, Target::Output, Target::Brightness] {
+        let view = &none.popup.as_ref().expect("the sheet").view;
+        assert!(
+            view.node(&t).is_none(),
+            "{t:?} is not shown without a device"
+        );
     }
     // a device that is there but has no volume of its own
     let mut d = board_desktop(Lang::Ar, ThemeKind::Dark);
@@ -89,7 +92,7 @@ fn sliders_without_a_device_claim_no_value() {
     let mut fixed = sheet(d);
     assert_eq!(said(&mut fixed, &Target::Volume), (None, true));
     // no knob: the picture is neither the one of 0 % nor the one of 100 %
-    let unknown = painted(&mut none, &Target::Volume);
+    let unknown = painted(&mut fixed, &Target::Volume);
     for level in [0, 100] {
         let mut d = board_desktop(Lang::Ar, ThemeKind::Dark);
         d.svc.audio = Some(audio(level));
@@ -99,7 +102,7 @@ fn sliders_without_a_device_claim_no_value() {
         assert_ne!(
             unknown,
             painted(&mut with, &Target::Volume),
-            "no device looks like {level} %"
+            "no volume of its own looks like {level} %"
         );
     }
 }

@@ -289,6 +289,16 @@ fn the_menu_hides_and_shows_the_system_display() {
         choose(h, id);
         h.take()
     };
+    // Off by default (B8): the first choice turns it on, the second off again.
+    let on = menu(&mut h, desk_item::METRICS);
+    assert!(on.contains(&Effect::Setting(
+        "desktop.metrics.enabled".into(),
+        SettingValue::Flag(true)
+    )));
+    assert!(h
+        .background()
+        .node(&Target::MetricValue(Gauge::Cpu))
+        .is_some());
     let off = menu(&mut h, desk_item::METRICS);
     assert!(off.contains(&Effect::Setting(
         "desktop.metrics.enabled".into(),
@@ -298,11 +308,6 @@ fn the_menu_hides_and_shows_the_system_display() {
         .background()
         .node(&Target::MetricValue(Gauge::Cpu))
         .is_none());
-    menu(&mut h, desk_item::METRICS);
-    assert!(h
-        .background()
-        .node(&Target::MetricValue(Gauge::Cpu))
-        .is_some());
 }
 
 #[test]
