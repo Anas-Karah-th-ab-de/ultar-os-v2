@@ -44,7 +44,7 @@ administrator's sockets and init's sockets stay `0600` (root with `file_admin`).
 
 ## Identities and rights of the shipped services
 
-Users and groups: `rootfs/etc/ultar/ids.toml` (fixed ids; `scripts/build-initramfs.sh` writes `/etc/passwd` and
+Users and groups: `rootfs/etc/ultar/ids.toml` (fixed ids; `tools/vm/make-vmware.sh` writes `/etc/passwd` and
 `/etc/group` from it; the shipped-file test requires every id a service file names to be listed there, and the
 group `seat` (812) to hold the compositor and nobody else).
 
@@ -64,10 +64,7 @@ chroot, pivot_root, unshare/clone of namespaces), `load_driver` (modules, `/sys`
 | verbund | root | none | reads/writes the surface's root-only files in `/run/ultar` (`shell.fern`, `bildschirm.raw`) |
 | tontest | root | none | root-only control socket (power off) |
 | compat-bind, llm-compat, selftest, webtest | root | mount | bind mount / the compat runner (unshare, mounts, chroot; it does not drop to a user yet) |
-| drivers | root | load_driver | finit_module, `/sys/module/firmware_class/parameters/path` |
-| netzregeln | root | net_admin | firewall rules |
-| ril | root | net_admin | modem IPC devices, mobile data address and routes |
-| net, wifitest | root | net_admin, mount | addresses, routes, DHCP port 68; wpa_supplicant/hostapd via the compat runner |
+| wifitest | root | net_admin, mount | access point, interface address; hostapd via the compat runner |
 | modem | root | mount, load_driver | EFS mount, driver files in `/sys`, `/dev/umts_boot0` |
 | fingerabdruck, gnss | root | mount, file_admin | vendor HALs in a chroot with bind mounts, chmod of vendor device nodes |
 | shell, entwickler | root | all ten, listed | administrator shells (console rescue, developer access) |
@@ -176,7 +173,7 @@ are unmounted, power off or restart.
   (needs `init.control` over the bus for `system.admin`), the vendor HALs (the Android daemons expect root).
 * On Linux the rights list is not enforced (no capability drop); a root service keeps root's capabilities there.
   A service with a user keeps none of them: the launcher only switches the ids. A root service that needs a
-  capability on Linux (`seat`, and `net`, `drivers`, `netzregeln`, `ril` of the Linux initramfs image) cannot get
+  capability on Linux (`seat` in the Galaxy A30 tree) cannot get
   a user until the launcher keeps the declared rights as capabilities (`docs/ROADMAP-SECURITY.md`, "Stand 7.2").
 * Exit codes 120–127 of a service itself are read as launcher failures in the journal word (only the word).
 * `cpu.weight` has no controller on the Ultar kernel (skipped, reported); on Linux hybrid cgroup v1 machines

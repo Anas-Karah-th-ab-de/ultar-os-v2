@@ -11,4 +11,3 @@ exec = "/system/bin/sh"
 # right file_admin: chmod of /dev/gnss_ipc, files of the Android tree owned by other ids
 rights = ["mount", "file_admin"]
 args = ["/data/android/gnss-dienst.sh"]
-after = ["drivers"]

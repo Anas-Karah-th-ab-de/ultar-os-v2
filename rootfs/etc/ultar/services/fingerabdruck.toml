@@ -12,4 +12,3 @@ exec = "/system/bin/sh"
 # right file_admin: chmod of the vendor device node, files of the Android tree owned by other ids
 rights = ["mount", "file_admin"]
 args = ["/data/android/fp-dienst.sh"]
-after = ["drivers"]

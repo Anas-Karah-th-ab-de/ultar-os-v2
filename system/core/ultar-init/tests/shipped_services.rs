@@ -9,18 +9,14 @@ use ultar_init::spec::{ServiceSpec, ALL_RIGHTS, RIGHT_NAMES};
 
 /// Services that still run as root, with the exact reason (the file
 /// repeats it in a `# root:` comment).
-const ROOT_ALLOWED: [(&str, &str); 20] = [
+const ROOT_ALLOWED: [(&str, &str); 16] = [
     ("compat-bind", "bind mount of the compat tree"),
-    ("drivers", "module loading (finit_module) and /sys driver files"),
     ("entwickler", "remote administrator shell (developer access)"),
     ("fingerabdruck", "vendor HAL in a chroot with bind mounts and chmod of device nodes"),
     ("gnss", "vendor HAL in a chroot with bind mounts and chmod of /dev/gnss_ipc"),
     ("llm-compat", "the compat runner unshares, mounts and chroots as root"),
     ("modem", "firmware into /dev/umts_boot0, module parameters, EFS mount"),
-    ("net", "addresses and routes, DHCP on port 68, wpa_supplicant via the compat runner"),
     ("firstboot", "the raw A/B node ULTAR-BOOTCTL opens for root only (the installer's answers record)"),
-    ("netzregeln", "firewall rules"),
-    ("ril", "modem IPC devices, address and routes of the mobile data interface"),
     ("seat", "owner and mode of root's device nodes below /dev (ultar-devd-seat, no bus)"),
     ("selftest", "root-only control socket, dpkg and programs in the compat tree"),
     ("shell", "emergency administrator shell at the console"),
@@ -177,10 +173,10 @@ fn the_allow_lists_name_only_shipped_services() {
 }
 
 /// Root services the release images start (`SERVICES_UP` in tools/vm/make-vmware.sh, one list
-/// for the PC image and the Galaxy A30 tree): the seat's device nodes and the updater. `net`,
-/// `drivers`, `netzregeln` and `ril` are on the allow-list above for the Linux initramfs image
-/// only (scripts/build-initramfs.sh); none of them may come into a release image as root
-/// (docs/ROADMAP-SECURITY.md, S1).
+/// for the PC image and the Galaxy A30 tree): the seat's device nodes and the updater. The
+/// other names on the allow-list above have a file but no image that starts them; none of them
+/// may come into a release image as root (docs/ROADMAP-SECURITY.md, S1). The Linux initramfs
+/// image and its root services `net`, `drivers`, `netzregeln` and `ril` are gone.
 const IMAGE_ROOT_ALLOWED: [&str; 2] = ["seat", "updated"];
 
 fn image_services() -> Vec<String> {

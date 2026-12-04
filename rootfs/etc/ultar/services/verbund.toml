@@ -10,7 +10,7 @@ exec = "/usr/bin/ultar-verbund"
 # No kernel right.
 args = ["dienst"]
 restart = "always"
-after = ["net"]
+after = ["netd"]
 
 [env]
 ULTAR_VERBUND_DIR = "/data/ultar/verbund"
