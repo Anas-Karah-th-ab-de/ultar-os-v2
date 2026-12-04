@@ -34,7 +34,7 @@ pub fn target(s: &State) -> Option<Loc> {
             let free = crate::fs::check_name(name).is_ok() && s.item(name).is_none();
             free.then(|| s.folder.child(name).ok()).flatten()
         }
-        Purpose::File => match s.selected.as_slice() {
+        Purpose::File | Purpose::Edit => match s.selected.as_slice() {
             [name] if s.item(name).is_some_and(|i| i.entry.kind == Kind::File) => {
                 s.folder.child(name).ok()
             }
@@ -47,7 +47,8 @@ pub fn target(s: &State) -> Option<Loc> {
 /// request only selects it.
 pub fn open(s: &mut State, name: &str) -> Vec<Effect> {
     s.selected = vec![name.to_owned()];
-    let file = matches!(&s.outside.pick, Some(p) if p.purpose == Purpose::File);
+    let file =
+        matches!(&s.outside.pick, Some(p) if matches!(p.purpose, Purpose::File | Purpose::Edit));
     match target(s).filter(|_| file) {
         Some(loc) => vec![Effect::Picked(Some(loc))],
         None => Vec::new(),
@@ -90,7 +91,7 @@ pub fn choice(loc: &Loc, drives: &[Drive], shown: &str) -> Option<Choice> {
 /// i18n key of the window's title and of the bar's sentence.
 pub fn title_key(purpose: Purpose) -> &'static str {
     match purpose {
-        Purpose::File => "files.pick.file",
+        Purpose::File | Purpose::Edit => "files.pick.file",
         Purpose::Folder => "files.pick.folder",
         Purpose::Save => "files.pick.save",
     }
