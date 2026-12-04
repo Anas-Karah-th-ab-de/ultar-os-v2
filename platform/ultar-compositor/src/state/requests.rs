@@ -57,11 +57,7 @@ impl State {
             | Request::MarkWindow { .. }
             | Request::SensorMarks { .. }) => self.visual_request(client, r),
             Request::Hello { app_id, .. } => {
-                if let Some(c) = self.clients.get_mut(&client) {
-                    c.hello = true;
-                    c.app_id = app_id;
-                }
-                self.welcome(client);
+                self.hello(client, app_id);
                 Ok(())
             }
             Request::CreateSurface { surface, role } => self.create_surface(client, surface, role),
@@ -98,6 +94,15 @@ impl State {
             }
             other => self.apply_buffers(client, other),
         }
+    }
+
+    /// A client said who it is: it is welcomed with the state it needs.
+    fn hello(&mut self, client: ClientId, app_id: String) {
+        if let Some(c) = self.clients.get_mut(&client) {
+            c.hello = true;
+            c.app_id = app_id;
+        }
+        self.welcome(client);
     }
 
     fn apply_buffers(&mut self, client: ClientId, request: Request) -> Outcome {
