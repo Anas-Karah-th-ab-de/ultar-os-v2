@@ -121,3 +121,15 @@ fn only_the_helper_names_the_app_it_operates() {
         );
     }
 }
+
+/// S23: the camera app and a video call wake the camera service before they read its
+/// pictures (`camera.prepare`); neither learns whom the person allowed the camera.
+#[test]
+fn the_camera_app_and_a_call_wake_the_camera_service() {
+    let policy = policy();
+    for who in ["app.camera", "system.calld"] {
+        assert!(policy.may_call(&id(who), "camera", "prepare"), "{who}");
+        assert!(!policy.may_call(&id(who), "foreign", "cameras"), "{who}");
+        assert!(!policy.may_register(&id(who), "camera"), "{who}");
+    }
+}

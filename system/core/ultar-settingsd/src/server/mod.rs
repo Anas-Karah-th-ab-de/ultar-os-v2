@@ -343,6 +343,21 @@ fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> Result<JoinHandle<
         .map_err(BusError::Io)
 }
 
+/// Hands the requests to `history.record` to the service thread (only `record` is served
+/// under that name).
+fn serve_records(recorder: ServiceEndpoint, records: SyncSender<Input>) -> Result<(), BusError> {
+    spawn("settingsd-history", move || {
+        recorder.run(|request| {
+            if request.method() == Record::METHOD {
+                let _ = records.send(Input::Record(Box::new(request)));
+            } else {
+                let _ = request.fail(ErrorCode::UnknownMethod);
+            }
+        });
+    })
+    .map(|_| ())
+}
+
 impl Server {
     /// Registers the `settings` service and starts serving.
     pub fn start(parts: ServerParts) -> Result<Server, BusError> {
@@ -375,17 +390,7 @@ impl Server {
             });
         })?;
         if let Some(recorder) = recorder {
-            let records = input.clone();
-            spawn("settingsd-history", move || {
-                recorder.run(|request| {
-                    // only `record` is served under this name
-                    if request.method() == Record::METHOD {
-                        let _ = records.send(Input::Record(Box::new(request)));
-                    } else {
-                        let _ = request.fail(ErrorCode::UnknownMethod);
-                    }
-                });
-            })?;
+            serve_records(recorder, input.clone())?;
         }
         // The device service may not be allowed for this identity, or may
         // start later: the capabilities given at start hold until then.

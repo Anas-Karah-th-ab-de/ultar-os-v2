@@ -146,7 +146,7 @@ fn s17_a_right_is_taken_back_and_an_installation_only_named() {
         entry(
             9,
             "network",
-            Subject::Right {
+            Subject::Permission {
                 app: "notes".into(),
             },
         ),

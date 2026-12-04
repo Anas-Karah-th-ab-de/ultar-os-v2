@@ -99,7 +99,7 @@ fn history_card(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     for (n, entry) in view.history.iter().take(shown).enumerate() {
         let line = match &entry.subject {
             Subject::Setting => change_line(entry, &setting_name(cx, &entry.key)),
-            Subject::Right { app } => right_line(entry, app),
+            Subject::Permission { app } => permission_line(entry, app),
             Subject::App => app_line(entry),
         };
         let mut row = Row::new(line).sublabel(who_line(entry));
@@ -120,19 +120,19 @@ fn history_card(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
 pub fn can_undo(entry: &HistoryEntry) -> bool {
     match entry.subject {
         Subject::Setting => true,
-        Subject::Right { .. } => entry.new == SettingValue::Flag(true),
+        Subject::Permission { .. } => entry.new == SettingValue::Flag(true),
         Subject::App => false,
     }
 }
 
 /// "Camera may use: network" / "… may no longer use …".
-fn right_line(entry: &HistoryEntry, app: &str) -> Label {
+fn permission_line(entry: &HistoryEntry, app: &str) -> Label {
     let key = if entry.new == SettingValue::Flag(true) {
-        "app.settings.history.right_granted"
+        "app.settings.history.permission_granted"
     } else {
-        "app.settings.history.right_revoked"
+        "app.settings.history.permission_revoked"
     };
-    Label::key_with(key, &[("app", app), ("right", &entry.key)])
+    Label::key_with(key, &[("app", app), ("permission", &entry.key)])
 }
 
 /// "Notes installed – remove it under Apps if you do not want it" / "Notes removed".

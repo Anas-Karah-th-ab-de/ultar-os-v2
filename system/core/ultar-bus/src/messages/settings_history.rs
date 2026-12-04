@@ -47,8 +47,8 @@ impl Cause {
 pub enum Subject {
     /// A setting: `key` is its key.
     Setting,
-    /// A right of an app: `key` is the right's name, `old`/`new` whether it was granted.
-    Right {
+    /// A permission of an app: `key` is its name, `old`/`new` whether it was granted.
+    Permission {
         /// The app's launcher id.
         app: String,
     },
@@ -78,12 +78,12 @@ pub struct HistoryEntry {
 /// What a system service reports to the history.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub enum Recorded {
-    /// A right of an app was granted (`granted`) or taken back.
-    Right {
+    /// A permission of an app was granted (`granted`) or taken back.
+    Permission {
         /// The app's launcher id.
         app: String,
-        /// The right's name.
-        right: String,
+        /// The permission's name.
+        permission: String,
         /// Granted now.
         granted: bool,
     },
@@ -220,9 +220,9 @@ mod tests {
         assert_eq!(Cause::of("system.displayd"), Cause::System);
         assert_eq!(<Undo as Call>::METHOD, "undo");
         let record = Record {
-            what: Recorded::Right {
+            what: Recorded::Permission {
                 app: "camera".into(),
-                right: "network".into(),
+                permission: "network".into(),
                 granted: true,
             },
             by: "system.shell".into(),

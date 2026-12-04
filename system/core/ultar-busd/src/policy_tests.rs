@@ -322,10 +322,6 @@ fn the_camera_service_gets_exactly_its_part() {
     assert!(!policy.may_publish(&camerad, "foreign.changed"));
     assert!(!policy.may_subscribe(&camerad, &topic("foreign.progress")));
     assert!(policy.may_call(&id("system.foreign"), "camera", "prepare"));
-    // the camera app and a video call wake it before they read its pictures (S23)
-    assert!(policy.may_call(&id("app.camera"), "camera", "prepare"));
-    assert!(policy.may_call(&id("system.calld"), "camera", "prepare"));
-    assert!(!policy.may_call(&id("system.calld"), "foreign", "cameras"));
     for other in [
         "system.shell",
         "system.audiod",

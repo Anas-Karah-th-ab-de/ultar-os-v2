@@ -37,11 +37,11 @@ pub(crate) fn permission(
 ) -> Result<(), BusError> {
     let by = request.caller().to_owned();
     let mut done = None;
-    let mut set = |app: String, right: String| -> Result<PermissionReply, ErrorCode> {
-        let reply = launcher.set_permission(&app, &right, grant).map_err(code)?;
-        done = Some(Recorded::Right {
+    let mut set = |app: String, permission: String| -> Result<PermissionReply, ErrorCode> {
+        let reply = launcher.set_permission(&app, &permission, grant).map_err(code)?;
+        done = Some(Recorded::Permission {
             app,
-            right,
+            permission,
             granted: reply.granted,
         });
         Ok(reply)

@@ -90,7 +90,7 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
             if !crate::view::security::can_undo(&entry) {
                 return Outcome::default();
             }
-            if let Subject::Right { app } = &entry.subject {
+            if let Subject::Permission { app } = &entry.subject {
                 // a right is taken back where it is managed, with Settings' own right
                 let error = c.ports.system.app_revoke(app, &entry.key).err();
                 return reload(c, error.map(|e| e.text()));

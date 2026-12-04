@@ -90,11 +90,11 @@ impl History {
     /// Keeps what a system service reported.
     pub fn record_event(&mut self, at: u64, what: Recorded, by: &str) -> u64 {
         let (key, now, subject) = match what {
-            Recorded::Right {
+            Recorded::Permission {
                 app,
-                right,
+                permission,
                 granted,
-            } => (right, granted, Subject::Right { app }),
+            } => (permission, granted, Subject::Permission { app }),
             Recorded::App { app, installed } => (app, installed, Subject::App),
         };
         self.keep(Change {
@@ -249,16 +249,16 @@ mod tests {
     #[test]
     fn rights_and_apps_are_kept_with_what_they_are_about() {
         let mut h = History::default();
-        let right = Recorded::Right {
+        let grant = Recorded::Permission {
             app: "camera".into(),
-            right: "network".into(),
+            permission: "network".into(),
             granted: true,
         };
-        let id = h.record_event(5, right, "system.shell");
+        let id = h.record_event(5, grant, "system.shell");
         let change = h.get(id).unwrap();
         assert_eq!(
             change.subject,
-            Subject::Right {
+            Subject::Permission {
                 app: "camera".into()
             }
         );

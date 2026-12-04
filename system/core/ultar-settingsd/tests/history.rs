@@ -116,15 +116,15 @@ fn rights_and_installations_are_recorded_only_by_system_services() {
     let rig = Rig::new("svc-history-record");
     let _server = rig.start();
     let launcher = rig.client("system.launcher");
-    let right = Record {
-        what: Recorded::Right {
+    let grant = Record {
+        what: Recorded::Permission {
             app: "camera".into(),
-            right: "network".into(),
+            permission: "network".into(),
             granted: true,
         },
         by: "system.shell".into(),
     };
-    let id = launcher.call(&right, WAIT).unwrap().id;
+    let id = launcher.call(&grant, WAIT).unwrap().id;
     let installed = Record {
         what: Recorded::App {
             app: "notes".into(),
@@ -138,7 +138,7 @@ fn rights_and_installations_are_recorded_only_by_system_services() {
     assert_eq!(entries[1].id, id);
     assert_eq!(
         entries[1].subject,
-        Subject::Right {
+        Subject::Permission {
             app: "camera".into()
         }
     );
@@ -152,7 +152,7 @@ fn rights_and_installations_are_recorded_only_by_system_services() {
     let undo = person.call(&Undo { id }, WAIT).unwrap();
     assert_eq!(undo.outcome, UndoOutcome::Unknown);
     // an app may not report (bus policy)
-    match rig.client("app.game").call(&right, WAIT) {
+    match rig.client("app.game").call(&grant, WAIT) {
         Err(BusError::Remote(code)) => assert_eq!(code, ErrorCode::PermissionDenied),
         other => panic!("{other:?}"),
     }
