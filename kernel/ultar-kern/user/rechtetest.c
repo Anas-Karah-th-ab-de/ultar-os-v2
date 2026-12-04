@@ -429,7 +429,7 @@ static void sync_tests(void) {
     int p[2];
     say("== fsync\n");
     int fd = open(D "/sync", O_WRONLY | O_CREAT, 0644);
-    check("fsync: geschriebene Daten liegen bis dahin nur im Deskriptor (andere sehen Länge 0)", fd >= 0 && write(fd, "abc", 3) == 3 && stat(D "/sync", &sb) == 0 && sb.st_size == 0);
+    check("fsync: geschriebene Daten zeigt stat über den Namen schon vorher (Länge 3, wie Linux)", fd >= 0 && write(fd, "abc", 3) == 3 && stat(D "/sync", &sb) == 0 && sb.st_size == 3);
     check("fsync: danach sehen andere die Daten", fsync(fd) == 0 && file_is(D "/sync", "abc"));
     check("fdatasync: ebenso nach weiterem Schreiben", write(fd, "def", 3) == 3 && fdatasync(fd) == 0 && file_is(D "/sync", "abcdef"));
     check("fsync: ohne Änderung und auf ein Verzeichnis -> 0", fsync(fd) == 0 && close(fd) == 0 && (fd = open(D, O_RDONLY | O_DIRECTORY)) >= 0 && fsync(fd) == 0);

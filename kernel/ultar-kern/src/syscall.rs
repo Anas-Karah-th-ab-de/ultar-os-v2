@@ -1630,7 +1630,8 @@ fn sys_stat_path(dirfd: i64, path: u64, buf: u64, flags: u64) -> i64 {
         }
     }
     let b = match fs::stat(&path) {
-        Some((0, size)) => stat_entry(&path, 0o100755, size),
+        // an open file has the size its descriptors see, not the one last stored
+        Some((0, size)) => stat_entry(&path, 0o100755, crate::ofile::open_size(&path).unwrap_or(size)),
         Some((1, _)) => stat_entry(&path, 0o040755, 4096),
         Some(_) => stat_entry(&path, 0o020666, 0),
         None => return -ENOENT,

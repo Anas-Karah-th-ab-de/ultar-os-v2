@@ -258,6 +258,15 @@ impl OpenFile {
     }
 }
 
+/// The size of the file at `path` as its open descriptions see it – bytes that are written but not
+/// stored yet count – or `None` when no description of it is open. `stat` by name answers with
+/// it, so it agrees with `fstat` and with what a reader gets, as on Linux.
+pub fn open_size(path: &str) -> Option<u64> {
+    let content = OPEN.lock().iter().find(|(p, _)| p == path).and_then(|(_, w)| w.upgrade())?;
+    let size = content.lock().size();
+    Some(size)
+}
+
 /// The access mode bits of the flags of `open` (`O_ACCMODE`) and the write-only mode among them.
 const O_ACCMODE: u32 = 3;
 const O_WRONLY: u32 = 1;
