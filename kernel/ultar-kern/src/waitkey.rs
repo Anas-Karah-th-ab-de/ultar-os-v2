@@ -31,8 +31,15 @@
 //! (`proc::RECHECK_MS`, counted as `nachschau` in `/proc/ultar/gruppen`): a change that no source
 //! reported costs a second then, not the program.
 //!
-//! Locks: none are taken here. [`Key::changed`] is two atomic additions and may be called under
-//! any lock and from interrupt handlers; the wake pass reads under `PROCS`.
+//! The wake pass runs when a core comes through the scheduler. So that this does not wait for a
+//! timer tick while the other cores sleep, a core that reported an event and returns to user
+//! code without a pass of its own wakes one sleeping core (`proc::nap::event`, `to_user`).
+//!
+//! Locks: none are taken here. [`Key::changed`] is two atomic additions and one flag of the
+//! reporting core; it may be called under any lock and from interrupt handlers. The wake pass
+//! reads under `PROCS`; an object's own lock (a pipe's buffer, an eventfd's counter) is taken
+//! inside `PROCS` where both are needed, as before, and a generation may be read or moved under
+//! either.
 
 use crate::kernspeed::Src;
 use crate::proc::FdKind;
@@ -101,6 +108,9 @@ impl Key {
         // (the key first: a wake pass that runs because `ANY` moved finds the key moved too)
         GENS[self.0 as usize % SLOTS].fetch_add(1, Ordering::SeqCst);
         GENS[Key::ANY.0 as usize].fetch_add(1, Ordering::SeqCst);
+        // (after the generations moved: a wake pass is due – this core's next, or a sleeping
+        // core's when this one returns to user code first, `proc/nap.rs`)
+        crate::proc::nap::event();
     }
 }
 

@@ -56,7 +56,7 @@ for a, b in zip(sys.argv[2::2], sys.argv[3::2]):
     print("  poll-grund/s " + " ".join(f"{n} {r(u, v):.0f}" for n, u, v in zip(why, x["why"], y["why"])))
     print(f"  systemaufrufe/s {r(x['sys'], y['sys']):.0f}  weckdurchlaeufe/s {r(x['passes'], y['passes']):.0f}  ereignisse(gesamt)/s {r(x['gen'], y['gen']):.0f}")
     p, q = x.get("planer", {}), y.get("planer", {})
-    print("  planer/s " + " ".join(f"{k} {r(p[k], q[k]):.0f}" for k in ("marke_vergeblich", "marke_schlaf", "marke_geweckt", "schlaf") if k in p and k in q))
+    print("  planer/s " + " ".join(f"{k} {r(p[k], q[k]):.0f}" for k in ("marke_vergeblich", "marke_schlaf", "marke_geweckt", "ereignis_geweckt", "bereit_geweckt", "schlaf") if k in p and k in q))
     ev = sorted(((r(x["ev"].get(k, 0), v), k) for k, v in y["ev"].items()), reverse=True)
     print("  ereignisse/s " + " ".join(f"{k} {v:.0f}" for v, k in ev if v >= 0.5))
     progs = sorted(((r(x["prog"].get(k, (0, 0, 0))[0], v[0]), r(x["prog"].get(k, (0, 0, 0))[1], v[1]), r(x["prog"].get(k, (0, 0, 0))[2], v[2]), k) for k, v in y["prog"].items()), reverse=True)

@@ -10,7 +10,9 @@
 // (and then to all at once); checked is that the thread gets its data in time, that nobody else gets
 // any, that close/shutdown, epoll_ctl and timerfd_settime from another thread end a wait, that a
 // writer blocked on a full pipe goes on when the reader makes room - and, from the kernel's own
-// counters in /proc/ultar/gruppen, that the wake-ups are about as many as the messages.
+// counters in /proc/ultar/gruppen, that the wake-ups are about as many as the messages. A last
+// round tells how long a thread waits for its wake-up while the writer goes on computing (no
+// call of the writer lets its processor look for the woken thread).
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -47,6 +49,12 @@ static uint64_t now_ms(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static uint64_t now_us(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000 + t.tv_nsec / 1000;
 }
 
 static void nap_us(long us) {
@@ -269,6 +277,24 @@ int main(int argc, char **argv) {
             else if (ms > worst) worst = ms;
         }
     }
+    // 2b. the writer goes on computing after each message: how long until the thread has it
+    uint64_t busy_sum = 0, busy_max = 0;
+    int busy_rounds = 100;
+    for (int r = 0; r < busy_rounds && !failures; r++) {
+        int i = r % n;
+        uint64_t v = 2000000 + (uint64_t)r, t0 = now_us(), dt = 0;
+        if (write(W[i].wr, &v, 8) != 8) fail("write (rechnend)", i);
+        sent[i]++, sums[i] += v;
+        // (no system call while it waits: one would hold the address space's place in the kernel
+        // that the woken thread of this very process needs to be resumed)
+        for (uint64_t spins = 0; atomic_load(&W[i].got) < sent[i] && spins < 4000000000ull; spins++) __builtin_ia32_pause();
+        dt = now_us() - t0;
+        if (atomic_load(&W[i].got) < sent[i]) fail("haengt (Schreiber rechnet weiter)", i);
+        busy_sum += dt;
+        if (dt > busy_max) busy_max = dt;
+        nap_us(2000);
+    }
+    printf("weckziel: Schreiber rechnet weiter: Nachricht beim Faden nach %lu us im Mittel, laengstens %lu us\n", (unsigned long)(busy_sum / busy_rounds), (unsigned long)busy_max);
     for (int i = 0; i < n; i++) {
         if (atomic_load(&W[i].got) != sent[i] || atomic_load(&W[i].sum) != sums[i]) fail("falsche Daten oder Anzahl", i);
     }
