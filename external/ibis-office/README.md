@@ -22,7 +22,7 @@ The phone keeps `apps/ultar-office` (static, no GPU needed); `udoc` stays the he
 | `IBIS_DIST_OFFLINE`: no update check, no font download, `IMAGE(address)` shows #BLOCKED! | S1, S2, S4 |
 | `IBIS_DIST_MIRROR` with `patches/forks/gpui-pre` (layout direction) and `gpui-component` (submenu arrow): right-to-left windows while the words are Arabic | Arabic is read from the right |
 | `IBIS_DIST_MENU_SYMBOLS`: a symbol before each name of the menu bar, no access letter in parentheses after Arabic words (`ملف`, not `ملف(F)`); Alt+letter still works | the menus as an Arabic office shows them |
-| offline build: the start page does not show the request for reports with a link to upstream's issues; the logo in the menu row is the mark's letters alone | cannot be opened without network; readable at 22 px |
+| offline build: Help and Settings have no update, update-log or font-download entries; the start page does not show the request for reports with a link to upstream's issues; the logo in the menu row is the mark's letters alone | cannot be opened without network; readable at 22 px |
 | an archive may expand to 2 GiB at most | S3 |
 | `url` 2.5.9 | S6 (RUSTSEC-2026-0592) |
 
@@ -66,6 +66,8 @@ makes no connection, and `tools/release/check-staging.sh` (install and start thr
   build tree), without Wayland, X11 or the bridge of the foreign apps; upstream's Wayland and X11 code is not
   compiled. It is chosen when the launcher's `ULTAR_COMPOSITOR` is set. A frame is drawn into a texture and handed
   over as a pixel buffer.
+- **Pointer:** the shape GPUI asks for (text, hand, resize …) is passed to the compositor (`SetCursorShape`)
+  where the launcher says it knows the request (`ULTAR_POINTER_SHAPES`).
 - **File dialogs:** the fork starts `/app/ultar-office-pick` and takes the path it prints.
 - **Drawing:** Vulkan in software, Mesa built by `tools/ultar-paketbau`.
 - **Linked in from this repository:** `ultar-surface`, `ultar-hal-gfx`, `ultar-hal`, `ultar-profile`. They become part
@@ -76,11 +78,11 @@ makes no connection, and `tools/release/check-staging.sh` (install and start thr
 - Drawing is in software: an app's cell has no graphics device. Large documents scroll slower than with a GPU.
 - Arabic: the words are Arabic (`i18n/ar`, 10 661 lines) and the windows run from right to left
   (`IBIS_DIST_MIRROR`, `patches/forks/gpui-pre`: menus, toolbars, panels, status bar; a document's own view, the
-  rulers, the sheet's tabs and the zoom slider keep their direction). Checked on pictures of the windows and
-  menus (`pruefung/tour.sh`); dialogs and dragging (splitters, panels) were not gone through one by one.
-  German words are not done.
-- Links in a document are not opened and the pointer keeps one shape (the compositor's protocol has neither).
-- The helper's changes are saved at once, without a copy of the file before.
+  rulers, the sheet's tabs, the zoom slider and text fields keep their direction). Checked on pictures of the windows and
+  menus, the settings dialog and the side panes (`pruefung/tour.sh`); dragging (splitters) was not tried.
+  German words (`i18n/de`) the same way, laid out from the left.
+- Links in a document are not opened (the app has no network and starts no other app): the address is put on the
+  clipboard and a notification says so.
 - On the Ultar kernel it runs in QEMU (`tools/kern-test/office-kern.sh`: the program answers, the window with a
   document is on the screen); not yet run on a device (Beelink).
 - The package ships Arabic and Latin fonts; other scripts (e.g. Japanese) need fonts of the system.
@@ -104,11 +106,11 @@ the app's package brings the door with it.
   run the tool, and - for `office.change` - save over the same file (`app_save_document`, `overwrite: true`), then close
   the input. `place`, and a tool's own `path` argument, are `files://<area>/<path>` addresses (`path_of`); any other
   path is refused.
-- It does not stay: after 120 s without a call it gives its name back and ends (`restart = "never"`); the helper asks
-  the launcher to start it again (`launcher.start`, role `Service`). The launcher has no start on a bus call for app
-  services yet, so it also starts it once after each sign-in.
-- Texts: `host/locales/{ar,en,de}.ftl`, `app.office-suite.tool.<name>` - one line per tool of the selection that
-  `office.tools` returns.
+- It does not stay (`restart = "never"`): the helper asks the launcher to start it when a call finds nobody; after
+  120 s without a call it gives its name back and ends. The launcher knows `[service] start = "on-call"` (no start
+  with the session); the package does not set it yet, so that a system from before 04.12.2026 still installs it.
+- Before a change is saved over a document, a copy of the document goes to the app's data (`backups`, the newest
+  20 are kept).
 
 Tests: `cargo test -p ultar-office-suite` (`tests/agent.rs` with the stand-in `tests/helpers/fake_office.rs`),
 `cargo test -p ultar-agentd --test office` (real bus, real helper, real `ultar-office-agent`, stand-in program).

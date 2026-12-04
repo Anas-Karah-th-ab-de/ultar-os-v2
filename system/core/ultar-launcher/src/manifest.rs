@@ -173,6 +173,8 @@ struct RawService {
     #[serde(default)]
     args: Vec<String>,
     restart: Option<String>,
+    /// `"sign-in"` (default): started when a person signs in; `"on-call"`: only when someone asks for it.
+    start: Option<String>,
 }
 
 /// When a background service is started again after it ended.
@@ -225,7 +227,9 @@ pub struct Manifest {
     /// The app's window program.
     pub ui: Program,
     /// The app's background service, if it has one.
-    pub service: Option<(Program, Restart)>,
+    /// … and whether it waits for a call (`start = "on-call"`: not started at sign-in, only when someone asks
+    /// for it – a service that others call and that ends by itself when idle).
+    pub service: Option<(Program, Restart, bool)>,
     /// Permissions the launcher enforces that the app declares.
     pub declared: PermissionSet,
     /// `network = "allowed"` (for system apps granted at installation).
@@ -368,8 +372,13 @@ impl Manifest {
             return Err(ManifestError::Version);
         }
         let (declared, network_allowed) = declared(&raw.permissions)?;
+        let service_on_call = match raw.service.as_ref().and_then(|s| s.start.as_deref()) {
+            None | Some("sign-in") => false,
+            Some("on-call") => true,
+            Some(_) => return Err(ManifestError::Restart),
+        };
         let service = match raw.service {
-            Some(s) => Some((program(s.exec, s.args)?, restart(s.restart.as_deref())?)),
+            Some(s) => Some((program(s.exec, s.args)?, restart(s.restart.as_deref())?, service_on_call)),
             None => None,
         };
         Ok(Self {

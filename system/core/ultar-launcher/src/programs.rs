@@ -268,7 +268,7 @@ impl Swapped {
 /// Whether every program the manifest names below [`IN_CELL`] is in the staged payload
 /// (`None`: nothing was unpacked – then no program of a package can be named).
 pub fn programs_present(manifest: &Manifest, staged: Option<&Staged>) -> bool {
-    let service = manifest.service.as_ref().map(|(program, _)| program);
+    let service = manifest.service.as_ref().map(|(program, ..)| program);
     std::iter::once(&manifest.ui)
         .chain(service)
         .filter_map(|program| in_package(&program.exec))

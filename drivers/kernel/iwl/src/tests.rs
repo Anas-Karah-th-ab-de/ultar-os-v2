@@ -268,3 +268,87 @@ fn own_ht_capabilities_and_declined_block_ack() {
     assert_eq!(frame::sa_query_answer(&[8, 1, 0x12, 0x34]), Some([0x12, 0x34]));
     assert_eq!(frame::sa_query_answer(&[8, 0, 0x12, 0x34]), None);
 }
+
+/// A receive packet payload as the firmware writes it for a data frame the access point sent to
+/// the group address, encrypted with TKIP: descriptor (`status`), header (`qos`: with the QoS field
+/// and the two padding bytes behind the TKIP header), TKIP header `iv`, LLC/SNAP and an ARP type.
+fn tkip_group_mpdu(status: u32, qos: bool, iv: [u8; 8]) -> Vec<u8> {
+    let mut f = vec![if qos { 0x88 } else { 0x08 }, 0x42, 0, 0];
+    f.extend_from_slice(&[0xff; 6]);
+    f.extend_from_slice(&AP);
+    f.extend_from_slice(&[2, 0, 0, 0, 0, 0x77]);
+    f.extend_from_slice(&[0x10, 0]);
+    if qos {
+        f.extend_from_slice(&[0, 0]);
+    }
+    f.extend_from_slice(&iv);
+    if qos {
+        f.extend_from_slice(&[0, 0]);
+    }
+    f.extend_from_slice(&[0xaa, 0xaa, 3, 0, 0, 0, 0x08, 0x06, 1, 2, 3, 4]);
+    let mut p = vec![0u8; rx::MPDU_DESC_LEN];
+    p[0..2].copy_from_slice(&(f.len() as u16).to_le_bytes());
+    p[3] = if qos { 0x20 } else { 0 };
+    p[12..16].copy_from_slice(&status.to_le_bytes());
+    (p[40], p[42]) = (50, 6);
+    p.extend(f);
+    p
+}
+
+#[test]
+fn a_tkip_group_frame_the_firmware_decrypted() {
+    // CRC and overrun fine, checksum fine, Michael MIC fine, cipher TKIP
+    const GOOD: u32 = 0x3 | 1 << 5 | 1 << 6 | 0x300;
+    // TSC 0x0605_0403_0201 with key id 1: TSC1, WEP seed, TSC0, key id and extended IV, TSC2..5
+    let iv = [0x02, 0x22, 0x01, 0x60, 0x03, 0x04, 0x05, 0x06];
+    assert_eq!(rx::tkip_header(&iv), Some((1, 0x0605_0403_0201)));
+    assert_eq!(rx::tkip_header(&[0x02, 0x22, 0x01, 0x40, 3, 4, 5, 6]), None, "no extended IV: WEP");
+    assert_eq!(rx::tkip_header(&iv[..7]), None);
+    for qos in [false, true] {
+        let p = tkip_group_mpdu(GOOD, qos, iv);
+        let m = rx::mpdu(&p).unwrap();
+        assert!(m.ok && m.decrypted);
+        assert_eq!(m.tkip, Some(rx::Tkip { key_id: 1, tsc: 0x0605_0403_0201, mic_ok: true }));
+        assert_eq!(m.header.len(), if qos { 26 } else { 24 });
+        // the body starts behind the TKIP header (and the padding)
+        assert_eq!(frame::ethertype(m.body), Some(0x0806));
+        let eth = frame::from_80211(m.header, m.body).unwrap();
+        assert_eq!((&eth[0..6], &eth[12..14], &eth[14..]), (&[0xff; 6][..], &[0x08, 0x06][..], &[1, 2, 3, 4][..]));
+    }
+    // a wrong Michael MIC: decrypted, not fine, and said so
+    let m = rx::mpdu(&tkip_group_mpdu(GOOD & !(1 << 6), false, iv)).map(|m| (m.ok, m.decrypted, m.tkip.map(|t| t.mic_ok)));
+    assert_eq!(m, Some((false, true, Some(false))));
+    // a wrong checksum (no key, another key): not decrypted at all
+    let m = rx::mpdu(&tkip_group_mpdu(GOOD & !(1 << 5), false, iv)).map(|m| (m.decrypted, m.tkip));
+    assert_eq!(m, Some((false, None)));
+    // a CCMP frame carries no TKIP header
+    let m = rx::mpdu(&tkip_group_mpdu(0x3 | 1 << 6 | 0x200 | 1 << 11, false, iv)).map(|m| (m.ok, m.decrypted, m.tkip));
+    assert_eq!(m, Some((true, true, None)));
+}
+
+#[test]
+fn replayed_sequence_counters_are_refused() {
+    let mut r = rx::Replay::after(5);
+    assert!(!r.admit(5) && !r.admit(4) && !r.admit(0));
+    assert!(r.fresh(6) && r.fresh(6), "looking does not move the counter");
+    assert!(r.admit(6) && !r.admit(6) && !r.fresh(6));
+    assert!(r.admit(1 << 40) && !r.admit(7));
+    // only 48 bits of the handshake's counter count
+    assert!(rx::Replay::after(0xffff_0000_0000_0001).admit(2));
+}
+
+#[test]
+fn the_tkip_group_key_command_has_the_linux_layout() {
+    // nl80211 order: temporal key, Michael transmit key, Michael receive key
+    let key: [u8; 32] = core::array::from_fn(|i| i as u8);
+    let b = cmd::sec_key_add_tkip_group(2, &key, 0x0102);
+    assert_eq!(b.len(), 80);
+    assert_eq!(b[0..16], [1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0x4b, 0, 0, 0]); // add, station 0, key 2, TKIP | no tx | multicast
+    assert_eq!(b[16..48], key);
+    assert_eq!(b[48..56], key[24..], "tkip_mic_rx_key");
+    assert_eq!(b[56..64], key[16..24], "tkip_mic_tx_key");
+    assert_eq!(b[64..80], [2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    let r = cmd::sec_key_remove(2, KeyKind::GroupTkip);
+    assert_eq!((r[0], r[8], r[12]), (3, 2, 0x4b));
+    assert!(r[16..].iter().all(|x| *x == 0), "no key material in a removal");
+}

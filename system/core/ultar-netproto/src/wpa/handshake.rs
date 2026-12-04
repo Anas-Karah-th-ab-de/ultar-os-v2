@@ -1,5 +1,6 @@
 //! The supplicant's side of the 4-way handshake (12.7.6) and the group-key
-//! handshake (12.7.7) for WPA2-Personal with CCMP.
+//! handshake (12.7.7) for WPA2-Personal with CCMP. In a WPA/WPA2 mixed
+//! network the group key is a TKIP key (the pairwise one stays CCMP).
 //!
 //! Protections: the replay counter must grow on every MIC-checked frame;
 //! message 3 must carry the ANonce of message 1 and the network's own RSN
@@ -9,6 +10,7 @@
 
 use super::eapol::{info, KeyFrame};
 use super::keys::{Pmk, Ptk};
+use super::rsn::{Cipher, RsnInfo};
 use super::{KeyMgmt, WpaError};
 use crate::ie;
 use crate::Mac;
@@ -17,13 +19,17 @@ use zeroize::{Zeroize, Zeroizing};
 
 /// Length of the CCMP group key.
 pub const GTK_LEN: usize = 16;
+/// Length of the TKIP group key of a WPA/WPA2 mixed network.
+pub const TKIP_GTK_LEN: usize = 32;
 
 /// A group key to install.
 #[derive(Clone, PartialEq, Eq)]
 pub struct GroupKey {
     /// Key index (1–3).
     pub index: u8,
-    /// The key.
+    /// The key: 16 bytes (CCMP, BIP), or the 32 bytes of a TKIP group key as the standard
+    /// orders them (12.7.1.3: temporal key 16, Michael key of what the access point sends 8,
+    /// Michael key of what a station would send 8).
     pub key: Zeroizing<Vec<u8>>,
     /// Receive sequence counter to start from.
     pub rsc: [u8; 8],
@@ -84,6 +90,8 @@ pub struct Supplicant {
     replay: Option<u64>,
     gtk: Zeroizing<Vec<u8>>,
     igtk: Zeroizing<Vec<u8>>,
+    /// Length of the group key of the group cipher asked for in `own_rsn`.
+    gtk_len: usize,
     mgmt: KeyMgmt,
     phase: Phase,
 }
@@ -103,7 +111,8 @@ impl std::fmt::Debug for Supplicant {
 impl Supplicant {
     /// A handshake of `spa` (own address) with `aa`, whose RSN element (from
     /// its beacon or probe response) is `ap_rsn`; `own_rsn` is the element
-    /// sent in the association request, `snonce` 32 fresh random bytes.
+    /// sent in the association request (its group cipher decides the length
+    /// of the group key taken), `snonce` 32 fresh random bytes.
     pub fn new(
         pmk: Pmk,
         aa: Mac,
@@ -112,6 +121,10 @@ impl Supplicant {
         own_rsn: Vec<u8>,
         snonce: [u8; 32],
     ) -> Self {
+        let gtk_len = match RsnInfo::parse(&own_rsn).map(|r| r.group) {
+            Ok(Cipher::Tkip) => TKIP_GTK_LEN,
+            _ => GTK_LEN,
+        };
         Supplicant {
             pmk,
             aa,
@@ -124,6 +137,7 @@ impl Supplicant {
             replay: None,
             gtk: Zeroizing::new(Vec::new()),
             igtk: Zeroizing::new(Vec::new()),
+            gtk_len,
             mgmt: KeyMgmt::Psk,
             phase: Phase::WaitMsg1,
         }
@@ -227,7 +241,7 @@ impl Supplicant {
         if ap_rsn != self.ap_rsn {
             return Err(WpaError::RsnMismatch);
         }
-        let (index, key) = gtk_kde(&plain)?;
+        let (index, key) = gtk_kde(&plain, self.gtk_len)?;
         let tk = Zeroizing::new(ptk.tk().to_vec());
         let reply = KeyFrame {
             version: f.version,
@@ -266,7 +280,7 @@ impl Supplicant {
         }
         let ptk = self.check(f)?;
         let plain = unwrap(ptk.kek(), &f.data)?;
-        let (index, key) = gtk_kde(&plain)?;
+        let (index, key) = gtk_kde(&plain, self.gtk_len)?;
         let reply = KeyFrame {
             version: f.version,
             info: info::MIC | info::SECURE | self.version(),
@@ -308,15 +322,16 @@ fn unwrap(kek: &[u8], data: &[u8]) -> Result<Zeroizing<Vec<u8>>, WpaError> {
     Ok(out)
 }
 
-/// The GTK KDE (00-0F-AC:1) of decrypted key data.
-fn gtk_kde(plain: &[u8]) -> Result<(u8, Zeroizing<Vec<u8>>), WpaError> {
+/// The GTK KDE (00-0F-AC:1) of decrypted key data; the key must be `len` bytes long (the
+/// group cipher negotiated: a key of another length is never taken).
+fn gtk_kde(plain: &[u8], len: usize) -> Result<(u8, Zeroizing<Vec<u8>>), WpaError> {
     let body = ie::elements(plain)
         .find(|(id, body)| {
             *id == ie::VENDOR && body.len() >= 4 && body[..4] == [0x00, 0x0f, 0xac, 0x01]
         })
         .map(|(_, body)| &body[4..])
         .ok_or(WpaError::BadKeyData)?;
-    if body.len() != 2 + GTK_LEN {
+    if body.len() != 2 + len {
         return Err(WpaError::BadKeyData);
     }
     let index = body[0] & 0x03;

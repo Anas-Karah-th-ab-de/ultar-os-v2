@@ -203,6 +203,9 @@ impl State {
                 Ok(())
             }
             Request::ClientHeader { surface, on } => self.client_header(client, surface, on),
+            Request::SetCursorShape { surface, shape } => {
+                self.set_cursor_shape(client, surface, shape)
+            }
             other => self.apply_input(client, other),
         }
     }
@@ -284,7 +287,11 @@ impl State {
         Ok(())
     }
 
-    fn own_surface(&self, client: ClientId, surface: SurfaceId) -> Result<SurfaceKey, ErrorCode> {
+    pub(super) fn own_surface(
+        &self,
+        client: ClientId,
+        surface: SurfaceId,
+    ) -> Result<SurfaceKey, ErrorCode> {
         let c = self.clients.get(&client).ok_or(ErrorCode::UnknownObject)?;
         if c.surfaces.contains_key(&surface) {
             Ok(SurfaceKey { client, surface })

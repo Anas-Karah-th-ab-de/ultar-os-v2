@@ -15,6 +15,8 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
+pub mod nap;
+
 pub const KSTACK: usize = 128 * 1024;
 /// Depth of the kernel stack (bytes from its top) beyond which [`run_one`] reports the thread: the
 /// size the stack had before. A thread that got deeper wrote, with the old size, into the memory in
@@ -917,6 +919,7 @@ fn run_one() -> Option<bool> {
     crate::oom::watch();
     crate::groups::freeze::look();
     let cpu = crate::percpu::id();
+    nap::look();
     let fp = {
         let mut ps = PROCS.lock();
         if ps.is_empty() {
@@ -952,7 +955,8 @@ fn run_one() -> Option<bool> {
             let i = (last + k) % n;
             // (a thread of a held group runs only to end, groups/freeze.rs)
             let held = ps[i].killed.is_none() && crate::groups::freeze::held(ps[i].g.res);
-            if ps[i].state == State::Ready && !ps[i].on_cpu && !is_busy(&ps[i]) && !held {
+            // (a thread whose sibling works in the kernel on another core is passed: `nap`)
+            if ps[i].state == State::Ready && !ps[i].on_cpu && !is_busy(&ps[i]) && !held && !nap::blocked(&ps[i]) {
                 let class = if fair { 0 } else { ps[i].tune.class() as usize };
                 first[class] = first[class].or(Some(i));
                 if class == 0 {
@@ -960,15 +964,14 @@ fn run_one() -> Option<bool> {
                 }
             }
         }
-        // taking the address space's mark: from here on this core must give it back. A sibling
-        // thread inside the kernel on another core holds it for a moment – look again at once.
+        // taking the address space's mark: from here on this core must give it back. Only threads
+        // behind a mark that a sibling holds inside the kernel on another core: a few short looks
+        // without the process lock (the sibling needs it to finish its call), then this core sleeps.
         let take = |i: &usize| ps[*i].g.space.as_ref().map(crate::paging::mark::try_take).unwrap_or(true);
         let Some(i) = first.iter().flatten().copied().find(take) else {
-            let taken = first.iter().any(|c| c.is_some());
+            let raced = first.iter().any(|c| c.is_some());
             drop(ps);
-            // (a short breath without the process lock: the sibling needs it to finish its call)
-            (0..if taken { 2000 } else { 0 }).for_each(|_| crate::arch::pause());
-            return Some(taken);
+            return Some(nap::vain(raced));
         };
         LAST[cpu].store(i as u64, Ordering::Relaxed);
         if let Some(st) = ps[i].killed {
@@ -1014,6 +1017,7 @@ fn run_one() -> Option<bool> {
         crate::heap::set_context(p.g.res);
         p.g.acct.0.runs += 1;
         crate::acct::on();
+        nap::picked(&ps, i);
         fp
     };
     let _ = unsafe { ultar_resume(fp as *mut TrapFrame, sched_ctx()) };
@@ -1130,7 +1134,7 @@ fn idle() {
     crate::drivers::gen_xhci::dl3::mirror(true);
     crate::irqwait::replay();
     crate::apic::set_idle(true);
-    unsafe { core::arch::asm!("sti; hlt") };
+    nap::halt();
     crate::apic::set_idle(false);
 }
 
@@ -1175,6 +1179,7 @@ fn wake(ps: &mut [Box<Proc>]) {
     LAST_WAKE.store(now, Ordering::Relaxed);
     LAST_WAKE_GEN.store(gen, Ordering::Relaxed);
     LAST_WAKE_DEV.store(dev, Ordering::Relaxed);
+    nap::pass();
     let t0 = crate::arch::rdtsc();
     crate::paging::reclaim_guards();
     let t1 = crate::arch::rdtsc();

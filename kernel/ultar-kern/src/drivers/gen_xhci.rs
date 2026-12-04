@@ -25,6 +25,9 @@ mod hid;
 mod hotplug;
 mod hub;
 pub mod irq;
+
+/// Whether a started controller gets its interrupt (see the note in `Drv::probe`).
+const USE_INTERRUPT: bool = false;
 mod net_common;
 mod pointer;
 mod rndis;
@@ -982,13 +985,17 @@ impl Driver for Drv {
             hotplug::attach_port(&mut hc, p);
         }
         HC.lock().push(hc);
-        // The interrupt only now: while the ports are attached above, the controller is not in
-        // `HC` yet - its handler could acknowledge but not take the events, and the attach reads
-        // the ring itself. (Beelink, 04.12.: the start stood still after the keyboard's hub,
-        // with the interrupt switched on before the ports.)
-        match irq::setup(d, op, rt) {
-            Ok(v) => crate::kprintln!("[xhci] controller {index}: interrupt vector {v:#x}"),
-            Err(e) => crate::kprintln!("[xhci] controller {index}: no interrupt ({e}), events are polled"),
+        // Events are polled (timer tick, `irq::timer_pump`), as before 03.12. With the controller's
+        // interrupt the Beelink stood still: once while the ports were attached (interrupt on
+        // before the controller was in `HC`), and - with that moved here - the whole system froze
+        // seconds after the start, as soon as the pointer moved (04.12., three starts; with
+        // `USE_INTERRUPT` off the same image runs). The handler takes input reports in interrupt
+        // context (`pump_input`): that path needs its own design before it comes back.
+        if USE_INTERRUPT {
+            match irq::setup(d, op, rt) {
+                Ok(v) => crate::kprintln!("[xhci] controller {index}: interrupt vector {v:#x}"),
+                Err(e) => crate::kprintln!("[xhci] controller {index}: no interrupt ({e}), events are polled"),
+            }
         }
         Ok(())
     }

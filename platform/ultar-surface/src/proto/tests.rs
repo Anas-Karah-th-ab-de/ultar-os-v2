@@ -134,16 +134,8 @@ fn split(frame: &[u8]) -> (u16, &[u8]) {
     (u16::from_le_bytes([frame[4], frame[5]]), &frame[HEADER..])
 }
 
-#[test]
-fn every_request_round_trips_and_truncation_fails() {
-    let phone = [
-        Request::SetPhoneMode { on: true },
-        Request::WindowAction {
-            window: 3,
-            action: WindowAction::Back,
-        },
-    ];
-    let input = [
+fn input_requests() -> Vec<Request> {
+    vec![
         Request::ConfigurePointer {
             speed: -4,
             natural_scroll: true,
@@ -169,15 +161,29 @@ fn every_request_round_trips_and_truncation_fails() {
             switch_shortcut: SwitchShortcut::CtrlShift,
             per_window: true,
         },
+    ]
+}
+
+#[test]
+fn every_request_round_trips_and_truncation_fails() {
+    let phone = [
+        Request::SetPhoneMode { on: true },
+        Request::WindowAction {
+            window: 3,
+            action: WindowAction::Back,
+        },
     ];
+    let input = input_requests();
     let bridge = [
         Request::BridgeSetSelection { mimes: mimes() },
         Request::BridgeReadSelection {
             mime: "image/png".into(),
         },
     ];
+    let s = SurfaceId(3);
+    let shapes = CursorShape::ALL.map(|shape| Request::SetCursorShape { surface: s, shape });
     let all = sample_requests().into_iter().chain(phone).chain(input);
-    for request in all.chain(bridge) {
+    for request in all.chain(bridge).chain(shapes) {
         let frame = request.encode().unwrap();
         let (op, body) = split(&frame);
         assert_eq!(Request::decode(op, body).unwrap(), request);
@@ -193,6 +199,20 @@ fn every_request_round_trips_and_truncation_fails() {
     }
     assert!(Request::decode(0, &[]).is_err());
     assert!(Request::decode(999, &[]).is_err());
+}
+
+#[test]
+fn an_unknown_cursor_shape_is_refused() {
+    let request = Request::SetCursorShape {
+        surface: SurfaceId(3),
+        shape: CursorShape::NotAllowed,
+    };
+    let frame = request.encode().unwrap();
+    let (op, body) = split(&frame);
+    assert_eq!((op, body), (61, &[3, 0, 0, 0, 9][..]));
+    assert!(Request::decode(61, &[3, 0, 0, 0, 10]).is_err());
+    assert!(Request::decode(61, &[3, 0, 0, 0, 255]).is_err());
+    assert_eq!(CursorShape::default(), CursorShape::Default);
 }
 
 #[test]
@@ -313,11 +333,11 @@ fn shell_messages_refuse_bad_values() {
     assert!(Event::decode(41, &[2, 0]).is_err(), "unknown edge");
     assert!(Request::decode(41, &[2]).is_err(), "not a bool");
     // SetPanelHidden: surface and a strict bool, nothing less and nothing after it.
-    assert!(Request::decode(63, &[1, 0, 0, 0, 1]).is_ok());
-    assert!(Request::decode(63, &[1, 0, 0, 0, 2]).is_err(), "not a bool");
-    assert!(Request::decode(63, &[1, 0, 0, 0]).is_err(), "cut short");
+    assert!(Request::decode(64, &[1, 0, 0, 0, 1]).is_ok());
+    assert!(Request::decode(64, &[1, 0, 0, 0, 2]).is_err(), "not a bool");
+    assert!(Request::decode(64, &[1, 0, 0, 0]).is_err(), "cut short");
     assert!(
-        Request::decode(63, &[1, 0, 0, 0, 1, 0]).is_err(),
+        Request::decode(64, &[1, 0, 0, 0, 1, 0]).is_err(),
         "too long"
     );
     assert!(Request::decode(32, &[3, 0, 0, 0, 0]).is_err());

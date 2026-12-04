@@ -119,6 +119,8 @@ pub const MGMT_TID: u8 = 15;
 pub mod key_flag {
     /// CCMP cipher
     pub const CCMP: u32 = 0x02;
+    /// TKIP cipher (here only ever the group key of a WPA/WPA2 mixed network)
+    pub const TKIP: u32 = 0x03;
     /// receive only
     pub const NO_TX: u32 = 0x08;
     /// used for protected management frames
@@ -137,6 +139,9 @@ pub enum KeyKind {
     },
     /// Group CCMP key (receive only).
     Group,
+    /// Group TKIP key of a WPA/WPA2 mixed network (receive only): the firmware decrypts what the
+    /// access point broadcasts and checks the Michael MIC.
+    GroupTkip,
     /// Integrity group key for protected broadcast management frames (BIP-CMAC-128, ids 4 and 5).
     Igtk,
 }
@@ -147,6 +152,7 @@ impl KeyKind {
             KeyKind::Pairwise { mfp: false } => key_flag::CCMP,
             KeyKind::Pairwise { mfp: true } => key_flag::CCMP | key_flag::MFP,
             KeyKind::Group => key_flag::CCMP | key_flag::NO_TX | key_flag::MCAST,
+            KeyKind::GroupTkip => key_flag::TKIP | key_flag::NO_TX | key_flag::MCAST,
             KeyKind::Igtk => key_flag::CCMP | key_flag::NO_TX | key_flag::MCAST | key_flag::MFP,
         }
     }
@@ -435,7 +441,24 @@ pub fn sec_key_add(key_id: u32, kind: KeyKind, key: &[u8; 16], rx_seq: u64) -> V
     b
 }
 
-/// `SEC_KEY_CMD` (remove) for a key added with [`sec_key_add`].
+/// `SEC_KEY_CMD` (add) for the TKIP group key of a WPA/WPA2 mixed network. `key` is the key as
+/// nl80211 orders it (temporal key 16, Michael transmit key 8, Michael receive key 8); as in
+/// the Linux driver the whole key goes into the key field and the two Michael keys again into
+/// their own fields (`tkip_mic_rx_key` at 48, `tkip_mic_tx_key` at 56).
+pub fn sec_key_add_tkip_group(key_id: u32, key: &[u8; 32], rx_seq: u64) -> Vec<u8> {
+    let mut b = vec![0u8; 80];
+    put32(&mut b, 0, ADD);
+    put32(&mut b, 4, 1 << AP_STA_ID);
+    put32(&mut b, 8, key_id);
+    put32(&mut b, 12, KeyKind::GroupTkip.flags());
+    b[16..48].copy_from_slice(key);
+    b[48..56].copy_from_slice(&key[24..]);
+    b[56..64].copy_from_slice(&key[16..24]);
+    put64(&mut b, 64, rx_seq);
+    b
+}
+
+/// `SEC_KEY_CMD` (remove) for a key added with [`sec_key_add`] or [`sec_key_add_tkip_group`].
 pub fn sec_key_remove(key_id: u32, kind: KeyKind) -> Vec<u8> {
     let mut b = vec![0u8; 80];
     put32(&mut b, 0, REMOVE);

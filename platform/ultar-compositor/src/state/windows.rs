@@ -535,6 +535,7 @@ impl State {
     pub(super) fn destroy_surface(&mut self, key: SurfaceKey) {
         if let Some(i) = self.window_index(key) {
             let w = self.windows.remove(i);
+            self.session.cursor.forget(key);
             if w.visible() {
                 self.damage_logical(w.painted_area());
             }

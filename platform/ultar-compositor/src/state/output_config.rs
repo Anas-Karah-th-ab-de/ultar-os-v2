@@ -48,6 +48,8 @@ pub struct OutputManagement {
     pub(crate) detect: Vec<ClientId>,
     /// The provisional setup must go back (and why).
     pub(crate) revert_due: Option<SetupOutcome>,
+    /// Screens dark without input (`idle.rs`).
+    pub idle: super::idle::Idle,
 }
 
 impl State {
@@ -97,7 +99,7 @@ impl State {
             }
             Request::ConfigureIdle { screen_off_s } => {
                 self.require_output_config(client)?;
-                self.session.idle.configure(screen_off_s, self.now);
+                self.session.manage.idle.configure(screen_off_s, self.now);
                 Ok(())
             }
             Request::ConfigureWindows { edge_snap } => {

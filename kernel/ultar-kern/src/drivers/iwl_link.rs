@@ -4,6 +4,7 @@
 //! `iwl_dev.rs`.
 
 use super::iwl_dev::{Ap, Event, Wlan};
+use super::iwl_keys::GroupKey;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -343,40 +344,43 @@ impl Wlan {
 
     /// Einen Schlüssel in die Karte: paarweise (`group == false`), für die Gruppe (Index 1–3) oder
     /// den Integritäts-Gruppenschlüssel der geschützten Verwaltungsrahmen (Index 4/5).
+    /// A 32-byte key is the TKIP group key of a WPA/WPA2 mixed network (nl80211 order, receive
+    /// only); a pairwise key is never TKIP.
     pub(super) fn install_key(&mut self, group: bool, idx: u8, key: &[u8], rsc: u64) -> Result<(), String> {
-        let k: &[u8; 16] = key.try_into().map_err(|_| String::from("only 128-bit keys"))?;
         let pmf = self.ap.as_ref().map(|a| a.mfp.on).ok_or("not connected")?;
-        let (id, kind, name) = match (group, idx) {
-            (false, _) => (0, KeyKind::Pairwise { mfp: pmf }, "pairwise"),
-            (true, 4 | 5) => (idx as u32, KeyKind::Igtk, "integrity group"),
-            (true, _) => (idx as u32, KeyKind::Group, "group"),
+        let (id, kind, name) = match (group, idx, key.len()) {
+            (false, _, 16) => (0, KeyKind::Pairwise { mfp: pmf }, "pairwise"),
+            (true, 4 | 5, 16) => (idx as u32, KeyKind::Igtk, "integrity group"),
+            (true, 1..=3, 32) => (idx as u32, KeyKind::GroupTkip, "tkip group"),
+            (true, _, 16) => (idx as u32, KeyKind::Group, "group"),
+            _ => return Err(String::from("only 128-bit keys, or a 256-bit TKIP group key")),
+        };
+        let add = match kind {
+            KeyKind::GroupTkip => cmd::sec_key_add_tkip_group(id, key.try_into().map_err(|_| "key length")?, rsc),
+            _ => cmd::sec_key_add(id, kind, key.try_into().map_err(|_| "key length")?, rsc),
         };
         // wie Linux beim Schlüsselwechsel: die Karte hält nur einen Integritäts-Gruppenschlüssel, und
         // ein Gruppenschlüssel mit schon belegtem Index wird erst entfernt (ein zweites Entfernen
         // beim Abbau stürzte die Firmware ab, UMAC 0x20101f54)
-        let stale: Vec<u8> = self.ap.as_mut().map_or(Vec::new(), |a| match kind {
-            KeyKind::Igtk => core::mem::take(&mut a.mfp.igtks),
-            KeyKind::Group if a.group_keys.contains(&idx) => {
-                a.group_keys.retain(|i| *i != idx);
-                alloc::vec![idx]
+        let stale: Vec<(u8, KeyKind)> = self.ap.as_mut().map_or(Vec::new(), |a| match kind {
+            KeyKind::Igtk => core::mem::take(&mut a.mfp.igtks).into_iter().map(|i| (i, kind)).collect(),
+            KeyKind::Group | KeyKind::GroupTkip => {
+                let old = a.group_keys.iter().filter(|k| k.idx == idx).map(|k| (idx, k.kind())).collect();
+                a.group_keys.retain(|k| k.idx != idx);
+                old
             }
-            _ => Vec::new(),
+            KeyKind::Pairwise { .. } => Vec::new(),
         });
-        for old in stale {
-            self.send(cmd::SEC_KEY, &cmd::sec_key_remove(old as u32, kind))?;
+        for (old, as_kind) in stale {
+            self.send(cmd::SEC_KEY, &cmd::sec_key_remove(old as u32, as_kind))?;
         }
-        self.send(cmd::SEC_KEY, &cmd::sec_key_add(id, kind, k, rsc))?;
+        self.send(cmd::SEC_KEY, &add)?;
         if let Some(a) = self.ap.as_mut() {
-            let list = match kind {
-                KeyKind::Pairwise { .. } => {
-                    a.pairwise = true;
-                    None
-                }
-                KeyKind::Group => Some(&mut a.group_keys),
-                KeyKind::Igtk => Some(&mut a.mfp.igtks),
-            };
-            if let Some(l) = list.filter(|l| !l.contains(&idx)) {
-                l.push(idx);
+            match kind {
+                KeyKind::Pairwise { .. } => a.pairwise = true,
+                KeyKind::Group | KeyKind::GroupTkip => a.group_keys.push(GroupKey::new(idx, kind, rsc)),
+                KeyKind::Igtk if !a.mfp.igtks.contains(&idx) => a.mfp.igtks.push(idx),
+                KeyKind::Igtk => {}
             }
         }
         let s = format!("{name} key {idx} installed");
@@ -437,8 +441,8 @@ fn teardown_steps(ap: &Ap, mac: Mac) -> Vec<(cmd::Id, Vec<u8>)> {
         steps.push((cmd::TX_FLUSH, cmd::tx_flush()));
         steps.push((cmd::SCD_QUEUE_CONFIG, cmd::scd_queue_remove(mask, 0)));
         steps.push((cmd::SCD_QUEUE_CONFIG, cmd::scd_queue_remove(mask, cmd::MGMT_TID)));
-        for idx in &ap.group_keys {
-            steps.push((cmd::SEC_KEY, cmd::sec_key_remove(*idx as u32, KeyKind::Group)));
+        for k in &ap.group_keys {
+            steps.push((cmd::SEC_KEY, cmd::sec_key_remove(k.idx as u32, k.kind())));
         }
         for idx in &ap.mfp.igtks {
             steps.push((cmd::SEC_KEY, cmd::sec_key_remove(*idx as u32, KeyKind::Igtk)));

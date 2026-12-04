@@ -588,6 +588,55 @@ index 0000000..3061181
 +++ b/crates/ibis-office-base/i18n/ar/xlsx.tsv
 @@ -0,0 +1 @@
 +# Ultar Office UI text (Arabic): xlsx. key<TAB>text, the keys of i18n/en/xlsx.tsv.
+diff --git a/crates/ibis-office-base/i18n/de/docx.tsv b/crates/ibis-office-base/i18n/de/docx.tsv
+new file mode 100644
+index 0000000..bd846c5
+--- /dev/null
++++ b/crates/ibis-office-base/i18n/de/docx.tsv
+@@ -0,0 +1 @@
++# Ultar Office UI text (German): docx. Filled by the distributor build.
+diff --git a/crates/ibis-office-base/i18n/de/fix.tsv b/crates/ibis-office-base/i18n/de/fix.tsv
+new file mode 100644
+index 0000000..1c790ec
+--- /dev/null
++++ b/crates/ibis-office-base/i18n/de/fix.tsv
+@@ -0,0 +1 @@
++# Ultar Office UI text (German): fix. Filled by the distributor build.
+diff --git a/crates/ibis-office-base/i18n/de/medical.tsv b/crates/ibis-office-base/i18n/de/medical.tsv
+new file mode 100644
+index 0000000..e8cf25a
+--- /dev/null
++++ b/crates/ibis-office-base/i18n/de/medical.tsv
+@@ -0,0 +1 @@
++# Ultar Office UI text (German): medical. Filled by the distributor build.
+diff --git a/crates/ibis-office-base/i18n/de/menu_planned.tsv b/crates/ibis-office-base/i18n/de/menu_planned.tsv
+new file mode 100644
+index 0000000..80c75ac
+--- /dev/null
++++ b/crates/ibis-office-base/i18n/de/menu_planned.tsv
+@@ -0,0 +1 @@
++# Ultar Office UI text (German): menu_planned. Filled by the distributor build.
+diff --git a/crates/ibis-office-base/i18n/de/pptx.tsv b/crates/ibis-office-base/i18n/de/pptx.tsv
+new file mode 100644
+index 0000000..f396890
+--- /dev/null
++++ b/crates/ibis-office-base/i18n/de/pptx.tsv
+@@ -0,0 +1 @@
++# Ultar Office UI text (German): pptx. Filled by the distributor build.
+diff --git a/crates/ibis-office-base/i18n/de/shell.tsv b/crates/ibis-office-base/i18n/de/shell.tsv
+new file mode 100644
+index 0000000..a7c282c
+--- /dev/null
++++ b/crates/ibis-office-base/i18n/de/shell.tsv
+@@ -0,0 +1 @@
++# Ultar Office UI text (German): shell. Filled by the distributor build.
+diff --git a/crates/ibis-office-base/i18n/de/xlsx.tsv b/crates/ibis-office-base/i18n/de/xlsx.tsv
+new file mode 100644
+index 0000000..b6f7a2e
+--- /dev/null
++++ b/crates/ibis-office-base/i18n/de/xlsx.tsv
+@@ -0,0 +1 @@
++# Ultar Office UI text (German): xlsx. Filled by the distributor build.
 diff --git a/crates/ibis-office-base/src/dist.rs b/crates/ibis-office-base/src/dist.rs
 new file mode 100644
 index 0000000..9565d8f
@@ -641,10 +690,10 @@ index 0000000..9565d8f
 +/// and the letter still open the menu.
 +pub const MENU_SYMBOLS: bool = option_env!("IBIS_DIST_MENU_SYMBOLS").is_some();
 diff --git a/crates/ibis-office-base/src/i18n.rs b/crates/ibis-office-base/src/i18n.rs
-index 27516fc..b2f21e4 100644
+index 27516fc..d5c056a 100644
 --- a/crates/ibis-office-base/src/i18n.rs
 +++ b/crates/ibis-office-base/src/i18n.rs
-@@ -76,17 +76,49 @@ const EN: [&str; 7] = [
+@@ -76,17 +76,68 @@ const EN: [&str; 7] = [
      include_str!("../i18n/en/medical.tsv"),
  ];
  
@@ -658,6 +707,22 @@ index 27516fc..b2f21e4 100644
 +    include_str!("../i18n/ar/menu_planned.tsv"),
 +    include_str!("../i18n/ar/medical.tsv"),
 +];
++
++/// The German words (`i18n/de/<owner>.tsv`), as the Arabic ones.
++const DE: [&str; 7] = [
++    include_str!("../i18n/de/shell.tsv"),
++    include_str!("../i18n/de/docx.tsv"),
++    include_str!("../i18n/de/xlsx.tsv"),
++    include_str!("../i18n/de/pptx.tsv"),
++    include_str!("../i18n/de/fix.tsv"),
++    include_str!("../i18n/de/menu_planned.tsv"),
++    include_str!("../i18n/de/medical.tsv"),
++];
++
++/// Whether the user's first preferred language is German.
++pub fn german_system() -> bool {
++    preferred_languages().first().is_some_and(|tag| tag.to_ascii_lowercase().starts_with("de"))
++}
 +
 +/// Whether the user's first preferred language is Arabic (the language shown is then English with the Arabic words over it).
 +pub fn arabic_system() -> bool {
@@ -690,6 +755,9 @@ index 27516fc..b2f21e4 100644
 +        // English). Decided once, when the tables are first read.
 +        if arabic_system() {
 +            en.extend(table(&AR));
++        }
++        if german_system() {
++            en.extend(table(&DE));
 +        }
 +        (table(&JA), en)
 +    })
@@ -3659,6 +3727,38 @@ index e3afe18..8936e73 100644
              window.zoom_window();
          })
          .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(crate::i18n::text(max_tip)).build(window, cx));
+diff --git a/crates/ibis-office-shell/src/chrome_defaults.rs b/crates/ibis-office-shell/src/chrome_defaults.rs
+index 572b0ca..e9d2593 100644
+--- a/crates/ibis-office-shell/src/chrome_defaults.rs
++++ b/crates/ibis-office-shell/src/chrome_defaults.rs
+@@ -79,19 +79,24 @@ pub(crate) fn menus(editor: &SlideEditor) -> Menus {
+                 ];
+                 // The update's check and log (no update in the browser).
+                 // No check on iOS and Android (K0087: the stores update the app); the log stays.
++                // A build that stays off the network (`dist::OFFLINE`) has neither: its updates come from its distributor.
++                let offline = ibis_office_base::dist::OFFLINE;
+                 #[cfg(not(target_family = "wasm"))]
+-                if !crate::mobile_os::is_mobile_os() {
++                if !crate::mobile_os::is_mobile_os() && !offline {
+                     entries.push(item("help.check-update", "download").on(|_, _, cx| crate::update::check_now(cx)).into());
+                 }
+                 #[cfg(not(target_family = "wasm"))]
+-                entries.push(item("help.update-log", "description").on(|_, _, cx| crate::update::reveal_log(cx)).into());
++                if !offline {
++                    entries.push(item("help.update-log", "description").on(|_, _, cx| crate::update::reveal_log(cx)).into());
++                }
+                 // Linux's AppImage: ask again about the list of apps (without its entry the dock shows no icon).
+                 if crate::linux_desktop::is_appimage() {
+                     entries.push(item("help.register-desktop", "download").on(|_, _, cx| crate::linux_desktop::register_again(cx)).into());
+                 }
+                 // セットアップ (K0001): the fonts that can be downloaded (every platform; the browser keeps them in IndexedDB).
+                 // Not with `?fd=0` (the playground: no guidance to the downloads).
+-                if crate::embed::font_prompt() {
++                // Not in a build off the network either: there is nothing it could download.
++                if crate::embed::font_prompt() && !offline {
+                     entries.push(item("help.setup", "download").on(|this, window, cx| this.open_font_setup(window, cx)).into());
+                 }
+                 // ソースコード (AGPL)… (K0036): the project's page on GitHub, so that the users of a fork's build also learn of ibis-office.
 diff --git a/crates/ibis-office-shell/src/editor.rs b/crates/ibis-office-shell/src/editor.rs
 index ceac2e7..c0c2790 100644
 --- a/crates/ibis-office-shell/src/editor.rs
@@ -3728,7 +3828,7 @@ index 1793685..0897ce0 100644
                              this.cleanup_active_autorecover_file();
                              this.opened_from_legacy = false;
 diff --git a/crates/ibis-office-shell/src/menu_bar.rs b/crates/ibis-office-shell/src/menu_bar.rs
-index 90a738f..d670c36 100644
+index 90a738f..b56c6cf 100644
 --- a/crates/ibis-office-shell/src/menu_bar.rs
 +++ b/crates/ibis-office-shell/src/menu_bar.rs
 @@ -454,6 +454,35 @@ impl BarMenu {
@@ -3786,7 +3886,19 @@ index 90a738f..d670c36 100644
                      fold: static_fold_rank(kind, *id),
                  },
                  BarMenu::Context(_) => {
-@@ -845,6 +877,15 @@ impl SlideEditor {
+@@ -697,7 +729,10 @@ impl SlideEditor {
+             self.draw_button_bounds.get().map_or(Anchor::TopRight, |b| crate::chrome::dropdown_list::below_button(b, px(width), window.viewport_size()).1)
+         } else if crate::narrow_layout::bars_at_bottom(self, window) {
+             // The bar is at the window's bottom (a narrow window of a touch device, K0061, K0077): the menu rises from its name.
+-            Anchor::BottomLeft
++            if gpui_kit::layout_mirrored() { Anchor::BottomRight } else { Anchor::BottomLeft }
++        } else if gpui_kit::layout_mirrored() {
++            // Windows laid out from the right: the menu hangs from the right of its name.
++            Anchor::TopRight
+         } else {
+             Anchor::TopLeft
+         };
+@@ -845,6 +880,15 @@ impl SlideEditor {
              let focused = self.bar_keys.focus == Some(ix);
              let shown_keys = display.key.is_some() && (self.bar_keys.alt_held || self.bar_keys.focus.is_some());
              let button = match tone {
@@ -3802,6 +3914,20 @@ index 90a738f..d670c36 100644
                  None if display.key.is_some() => {
                      // The key's letter is underlined only while Alt is held or the bar has the focus (F10).
                      let resolved = if shown_keys { display.clone() } else { crate::access_key::Resolved { underline: None, ..display.clone() } };
+@@ -888,7 +932,12 @@ impl SlideEditor {
+                         this.open_menu_at(ix, window, cx);
+                     }
+                 }))
+-                .when(selected, |d| d.child(self.render_open_menu()));
++                .when(selected, |d| match self.open_menu.as_ref().map(|o| o.anchor) {
++                    // hung from the right of the name: a point at that corner carries the menu
++                    Some(Anchor::TopRight) => d.child(div().absolute().bottom_0().right_0().child(self.render_open_menu())),
++                    Some(Anchor::BottomRight) => d.child(div().absolute().top_0().right_0().child(self.render_open_menu())),
++                    _ => d.child(self.render_open_menu()),
++                });
+             // A context menu that appears fades in (not with the system's reduced motion).
+             match tone {
+                 Some(_) if !cx.reduce_motion() => name
 diff --git a/crates/ibis-office-shell/src/rename_file.rs b/crates/ibis-office-shell/src/rename_file.rs
 index 60b076b..5f7f342 100644
 --- a/crates/ibis-office-shell/src/rename_file.rs
@@ -3837,6 +3963,22 @@ index a48d437..49cb1ef 100644
          self.file_name = Some(name);
          // A newly created file becomes recent as soon as its first save succeeds.
          self.recent_files = crate::recent_files::add(&path);
+diff --git a/crates/ibis-office-shell/src/settings_dialog.rs b/crates/ibis-office-shell/src/settings_dialog.rs
+index c167a23..668ff56 100644
+--- a/crates/ibis-office-shell/src/settings_dialog.rs
++++ b/crates/ibis-office-shell/src/settings_dialog.rs
+@@ -399,6 +399,11 @@ impl SlideEditor {
+                 cx.notify();
+             })));
+         // 起動時に更新を確かめる (no update in the browser).
++        // A build that stays off the network has no updates of its own to check for.
++        #[cfg(not(target_family = "wasm"))]
++        if ibis_office_base::dist::OFFLINE {
++            return body;
++        }
+         #[cfg(not(target_family = "wasm"))]
+         let body = body
+             .child(checkbox_button("settings-check-updates", text("fix.update.setting"), crate::update::check_enabled(), false, cx.listener(|_, _, _, cx| {
 diff --git a/crates/ibis-office-shell/src/start_view.rs b/crates/ibis-office-shell/src/start_view.rs
 index 5a0c992..e6405fd 100644
 --- a/crates/ibis-office-shell/src/start_view.rs
@@ -3937,6 +4079,19 @@ index d924ef1..f7ae70a 100644
          if tabs {
              body.child(editor.render_sheet_tabs(cx)).into_any_element()
          } else {
+diff --git a/crates/ibis-office-xlsx/src/sheet_ui.rs b/crates/ibis-office-xlsx/src/sheet_ui.rs
+index a1c1588..b9ad2da 100644
+--- a/crates/ibis-office-xlsx/src/sheet_ui.rs
++++ b/crates/ibis-office-xlsx/src/sheet_ui.rs
+@@ -512,6 +512,8 @@ impl SlideEditor {
+             .child({
+                 let arrow_color = theme.muted_foreground;
+                 div()
++                    // a cell's name is Latin and its arrow sits at the right: the box keeps its direction
++                    .keep_direction()
+                     .relative()
+                     .w(px(110.))
+                     .flex_shrink_0()
 diff --git a/crates/ibis-ooxml/src/zip.rs b/crates/ibis-ooxml/src/zip.rs
 index 4f07e55..40ac90b 100644
 --- a/crates/ibis-ooxml/src/zip.rs

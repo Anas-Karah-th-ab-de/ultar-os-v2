@@ -161,14 +161,14 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
             Request::IdentifyOutputs { numbers, ms }
         }
         37 => Request::DetectOutputs,
-        61 => {
+        62 => {
             let screen_off_s = r.u32()?;
             if screen_off_s > super::MAX_SCREEN_OFF_S {
                 return Err(WireError::BadValue);
             }
             Request::ConfigureIdle { screen_off_s }
         }
-        62 => Request::ConfigureWindows {
+        63 => Request::ConfigureWindows {
             edge_snap: r.bool()?,
         },
         44..=47 => decode_input(opcode, r)?,
@@ -181,7 +181,7 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
             key: super::ImeKey::decode(r)?,
         },
         41 => Request::SetPhoneMode { on: r.bool()? },
-        63 => Request::SetPanelHidden {
+        64 => Request::SetPanelHidden {
             surface: surface(r)?,
             hidden: r.bool()?,
         },
@@ -199,6 +199,10 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
         },
         60 => Request::BridgeReadSelection {
             mime: r.str(MAX_MIME)?,
+        },
+        61 => Request::SetCursorShape {
+            surface: surface(r)?,
+            shape: super::CursorShape::decode(r)?,
         },
         _ => return Err(WireError::BadValue),
     })

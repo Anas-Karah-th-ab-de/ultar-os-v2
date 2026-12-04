@@ -47,10 +47,65 @@ pub const MPDU_DESC_LEN: usize = 64;
 const STATUS_OK: u32 = 0x3;
 /// `IWL_RX_MPDU_STATUS_DECRYPTED`.
 const STATUS_DECRYPTED: u32 = 1 << 11;
-/// `IWL_RX_MPDU_STATUS_MIC_OK`.
+/// `IWL_RX_MPDU_STATUS_ICV_OK` (TKIP: the frame decrypted to a valid checksum).
+const STATUS_ICV_OK: u32 = 1 << 5;
+/// `IWL_RX_MPDU_STATUS_MIC_OK` (CCMP: the MIC; TKIP: the Michael MIC).
 const STATUS_MIC_OK: u32 = 1 << 6;
 /// `IWL_RX_MPDU_STATUS_SEC_MASK`.
 const STATUS_SEC_MASK: u32 = 0x7 << 8;
+/// `IWL_RX_MPDU_STATUS_SEC_CCM`.
+const STATUS_SEC_CCM: u32 = 0x2 << 8;
+/// `IWL_RX_MPDU_STATUS_SEC_TKIP`.
+const STATUS_SEC_TKIP: u32 = 0x3 << 8;
+
+/// What the TKIP header of a frame the firmware decrypted with a TKIP key says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tkip {
+    /// Key id (0-3).
+    pub key_id: u8,
+    /// The 48-bit sequence counter (TSC) of the frame.
+    pub tsc: u64,
+    /// The firmware found the Michael MIC right.
+    pub mic_ok: bool,
+}
+
+/// Key id and sequence counter of the 8-byte TKIP header `iv` (IEEE 802.11-2016 12.5.2.2: TSC1,
+/// WEP seed, TSC0, key id with the extended-IV bit, TSC2 to TSC5); `None` without that bit.
+pub fn tkip_header(iv: &[u8]) -> Option<(u8, u64)> {
+    let iv: &[u8; 8] = iv.get(..8)?.try_into().ok()?;
+    if iv[3] & 0x20 == 0 {
+        return None;
+    }
+    let tsc = u64::from_le_bytes([iv[2], iv[0], iv[4], iv[5], iv[6], iv[7], 0, 0]);
+    Some((iv[3] >> 6, tsc))
+}
+
+/// Replay protection of one receive key: a frame counts only when its sequence counter is above
+/// every one taken before (and above the counter the handshake named for the key).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Replay(u64);
+
+impl Replay {
+    /// Starts after `last`, the counter of the last frame sent with the key so far.
+    pub fn after(last: u64) -> Replay {
+        Replay(last & 0xffff_ffff_ffff)
+    }
+
+    /// Whether a frame with `counter` would be new (nothing is noted: a frame whose integrity
+    /// check fails must not move the counter).
+    pub fn fresh(&self, counter: u64) -> bool {
+        counter > self.0
+    }
+
+    /// Whether the frame with `counter` is new; it then is the last one taken.
+    pub fn admit(&mut self, counter: u64) -> bool {
+        let new = self.fresh(counter);
+        if new {
+            self.0 = counter;
+        }
+        new
+    }
+}
 
 /// A received frame, split into its 802.11 header and its body (padding, security header, MIC and
 /// FCS removed).
@@ -64,10 +119,13 @@ pub struct Mpdu<'a> {
     pub signal_dbm: i8,
     /// Channel number.
     pub channel: u8,
-    /// The hardware checked it (CRC, and the MIC of an encrypted frame).
+    /// The hardware checked it (CRC, and the MIC of an encrypted frame; with TKIP the checksum
+    /// and the Michael MIC).
     pub ok: bool,
     /// Encrypted on the air and decrypted by the hardware.
     pub decrypted: bool,
+    /// Decrypted with a TKIP key: its header (the caller checks the sequence counter).
+    pub tkip: Option<Tkip>,
 }
 
 impl Mpdu<'_> {
@@ -104,14 +162,21 @@ pub fn mpdu(p: &[u8]) -> Option<Mpdu<'_>> {
     if len > mic_crc + hl + pad {
         len -= mic_crc;
     }
-    let decrypted = fc & 0x4000 != 0 && status & STATUS_DECRYPTED != 0;
-    let crypt = if decrypted && status & STATUS_SEC_MASK == 0x200 { 8 } else { 0 };
+    let sec = status & STATUS_SEC_MASK;
+    // TKIP as the Linux driver reads it: a valid checksum says the firmware decrypted the frame;
+    // the 8-byte TKIP header stays right behind the 802.11 header (the padding follows it)
+    let tkip = (fc & 0x4000 != 0 && sec == STATUS_SEC_TKIP && status & STATUS_ICV_OK != 0)
+        .then(|| raw.get(hl..hl + 8).and_then(tkip_header))
+        .flatten()
+        .map(|(key_id, tsc)| Tkip { key_id, tsc, mic_ok: status & STATUS_MIC_OK != 0 });
+    let decrypted = fc & 0x4000 != 0 && (tkip.is_some() || (sec != STATUS_SEC_TKIP && status & STATUS_DECRYPTED != 0));
+    let crypt = if decrypted && (sec == STATUS_SEC_CCM || tkip.is_some()) { 8 } else { 0 };
     let start = (hl + pad + crypt).min(len);
     let ok = status & STATUS_OK == STATUS_OK && (!decrypted || status & STATUS_MIC_OK != 0);
     // energy of both chains as positive dB below 0 dBm; 0 and 255 mean "no reading": take the stronger
     let energy = [p[40], p[41]].into_iter().filter(|e| (1..=127).contains(e)).min().unwrap_or(127);
     let signal_dbm = -(energy as i16) as i8;
-    Some(Mpdu { header: &raw[..hl], body: &raw[start..len], signal_dbm, channel: p[42], ok, decrypted })
+    Some(Mpdu { header: &raw[..hl], body: &raw[start..len], signal_dbm, channel: p[42], ok, decrypted, tkip })
 }
 
 /// Result of one transmitted frame (`TX_RSP`): the status byte (1: acknowledged) and the TFD

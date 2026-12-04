@@ -175,6 +175,8 @@ pub fn plan(place: &Place, uris: &[String]) -> Result<Start, Refusal> {
         ("FONTCONFIG_FILE", bundle.join("fonts/fonts.conf").into()),
         // The package's own file window ("Open", "Save as").
         ("ULTAR_OFFICE_PICK", place.app.join("ultar-office-pick").into()),
+        // The program that tells the person a link's address was copied (the window's client starts it).
+        ("ULTAR_OFFICE_AGENT", place.app.join("ultar-office-agent").into()),
         // The program shows the Arabic words when the session's language is Arabic.
         ("LANG", locale_of(&place.language).into()),
     ];
@@ -194,4 +196,27 @@ pub fn locale_of(language: &str) -> &'static str {
 pub fn bundle_ok(app: &Path) -> bool {
     let bundle = app.join(BUNDLE);
     bundle.join("libexec/ibisOffice").is_file() && bundle.join(RUNTIME).join("lib").join(LOADER).is_file()
+}
+
+/// The title of the notice that a link's address was copied (the desktop shell's catalogue).
+pub const LINK_COPIED_KEY: &str = "desk.note.office.link-copied";
+
+/// The notification for a link of a document whose address was put on the clipboard: `None` for anything that is
+/// not a web or mail address. The address itself is data and shown as it is.
+pub fn link_notice(address: &str) -> Option<ultar_bus::messages::notify::Post> {
+    use ultar_bus::messages::notify::{Body, Category, Post, Urgency};
+    let address = address.trim();
+    let lower = address.get(..8).unwrap_or(address).to_ascii_lowercase();
+    let known = ["https://", "http://", "mailto:"].iter().any(|scheme| lower.starts_with(scheme));
+    if !known || address.len() > 2048 || address.chars().any(char::is_control) {
+        return None;
+    }
+    Some(Post {
+        urgency: Urgency::Normal,
+        category: Category::App,
+        app_id: "office-suite".to_owned(),
+        title: ultar_bus::Text::key(LINK_COPIED_KEY),
+        body: Body::Verbatim(address.to_owned()),
+        actions: Vec::new(),
+    })
 }

@@ -27,6 +27,7 @@ pub mod iwl_boot;
 pub mod iwl_ctl;
 pub mod iwl_dev;
 pub mod iwl_ht;
+mod iwl_keys;
 pub mod iwl_link;
 pub mod iwl_net;
 pub mod iwl_fw;

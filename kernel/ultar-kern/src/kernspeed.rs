@@ -132,7 +132,8 @@ pub fn mark(what: &str) {
 
 /// The timeline as text, one `ms what` per line.
 pub fn timeline_text() -> alloc::string::String {
-    let mut s = alloc::string::String::new();
+    // first the scheduler's counters (wake passes, looks at held marks, sleep), then the start
+    let mut s = crate::proc::nap::text();
     for (ms, w) in TIMELINE.lock().iter() {
         s.push_str(&alloc::format!("{ms} {w}\n"));
     }

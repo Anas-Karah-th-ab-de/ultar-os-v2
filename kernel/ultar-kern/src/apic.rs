@@ -522,7 +522,7 @@ extern "sysv64" fn ap_main() -> ! {
     crate::proc::ap_loop()
 }
 
-fn icr(dest: u32, low: u32) {
+pub fn icr(dest: u32, low: u32) {
     if X2.load(Ordering::Relaxed) {
         unsafe { wrmsr(0x830, ((dest as u64) << 32) | low as u64) };
     } else {

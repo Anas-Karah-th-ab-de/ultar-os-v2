@@ -91,7 +91,7 @@ fn wpa2_handshake_installs_the_right_keys_and_opens_the_port() {
     assert!(!stored.windows(5).any(|w| w == b"horse"));
     // A new group key from the access point is installed; the same frame
     // again is a replay and installs nothing.
-    r.air.lock().unwrap().rekey([0x99; 16]);
+    r.air.lock().unwrap().rekey(&[0x99; 16]);
     r.run(200);
     assert_eq!(
         r.air.lock().unwrap().keys.last().unwrap(),
@@ -100,7 +100,7 @@ fn wpa2_handshake_installs_the_right_keys_and_opens_the_port() {
     let n = r.air.lock().unwrap().keys.len();
     let replay = {
         let mut a = r.air.lock().unwrap();
-        a.rekey([0x99; 16]);
+        a.rekey(&[0x99; 16]);
         a.events.back().cloned().unwrap()
     };
     r.air.lock().unwrap().events.push_back(replay);

@@ -76,6 +76,7 @@ mod attr {
     pub const MAC: u16 = 6;
     pub const KEY_DATA: u16 = 7;
     pub const KEY_IDX: u16 = 8;
+    pub const KEY_CIPHER: u16 = 9;
     pub const KEY_SEQ: u16 = 10;
     pub const STA_INFO: u16 = 21;
     pub const IE: u16 = 42;
@@ -398,10 +399,22 @@ fn associate(a: &[u8], index: u32) -> Result<Reply, i32> {
     Ok(Reply::Ack)
 }
 
+/// Cipher suites of a key (`NL80211_ATTR_KEY_CIPHER`): CCMP-128, BIP-CMAC-128, TKIP.
+const CIPHER_CCMP: u32 = 0x000f_ac04;
+const CIPHER_AES_CMAC: u32 = 0x000f_ac06;
+const CIPHER_TKIP: u32 = 0x000f_ac02;
+
+/// A key from the supplicant. TKIP is taken only as the 32-byte group key of a WPA/WPA2 mixed
+/// network (index 1-3), never as a pairwise key; WEP and every other cipher are refused.
 fn new_key(a: &[u8]) -> Result<Reply, i32> {
     let key = find(a, attr::KEY_DATA).ok_or(EINVAL)?;
     let idx = find(a, attr::KEY_IDX).and_then(|v| v.first().copied()).unwrap_or(0);
     let group = find(a, attr::KEY_TYPE).and_then(le_u32) == Some(0) || find(a, attr::MAC).is_none();
+    match (find(a, attr::KEY_CIPHER).and_then(le_u32), key.len()) {
+        (None | Some(CIPHER_CCMP | CIPHER_AES_CMAC), 16) => {}
+        (Some(CIPHER_TKIP), 32) if group && (1..=3).contains(&idx) => {}
+        _ => return Err(EINVAL),
+    }
     let mut rsc = [0u8; 8];
     if let Some(s) = find(a, attr::KEY_SEQ) {
         let n = s.len().min(8);

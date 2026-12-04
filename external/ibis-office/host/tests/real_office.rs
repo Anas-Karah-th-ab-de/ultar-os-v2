@@ -40,6 +40,8 @@ fn bench(tag: &str) -> Option<(PathBuf, Office)> {
         }
         None => Office::new(PathBuf::from(bin), root.join("areas"), env),
     };
+    let mut office = office;
+    office.backups = Some(root.join("data/backups"));
     Some((root, office))
 }
 
@@ -82,6 +84,10 @@ fn the_real_program_reads_changes_after_a_yes_and_refuses_the_rest() {
     let answer: serde_json::Value = serde_json::from_str(&changed).unwrap();
     assert!(answer["replaced"].as_u64().unwrap_or(0) >= 1, "nothing was replaced");
     assert_ne!(std::fs::read(&file).unwrap(), before, "the change was not saved");
+    // the document as it was before the change lies in the app's data
+    let copies: Vec<_> = std::fs::read_dir(root.join("data/backups")).unwrap().flatten().collect();
+    assert_eq!(copies.len(), 1, "one copy for one saved change");
+    assert_eq!(std::fs::read(copies[0].path()).unwrap(), before, "the copy is the document before the change");
     let after = call(false, "docx_get_text", "{}", PLACE).unwrap();
     assert!(after.contains("ULTARTEST"), "the new text is not in the document");
 

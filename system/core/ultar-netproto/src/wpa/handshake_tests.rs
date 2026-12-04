@@ -5,7 +5,11 @@ use crate::wpa::rsn::supplicant_element;
 /// independent reference: Python hashlib/hmac and `cryptography`'s AES key
 /// wrap, see `gen_handshake.py`).
 fn vector(name: &str) -> Vec<u8> {
-    let text = include_str!("../../tests/vectors/handshake.txt");
+    named(include_str!("../../tests/vectors/handshake.txt"), name)
+}
+
+/// The bytes of the line `name` of a vector file.
+fn named(text: &str, name: &str) -> Vec<u8> {
     let line = text
         .lines()
         .find(|l| l.split(' ').next() == Some(name))
@@ -158,15 +162,15 @@ fn key_data_checks() {
     assert_eq!(unwrap(&[0; 16], &[0; 16]), Err(WpaError::BadKeyData));
     assert_eq!(unwrap(&[0; 16], &[0; 25]), Err(WpaError::BadKeyData));
     assert_eq!(unwrap(&[0; 16], &[0; 24]), Err(WpaError::BadKeyData));
-    assert_eq!(gtk_kde(&[48, 0]), Err(WpaError::BadKeyData));
+    assert_eq!(gtk_kde(&[48, 0], GTK_LEN), Err(WpaError::BadKeyData));
     let mut kde = vec![0xdd, 22, 0x00, 0x0f, 0xac, 0x01, 0x00, 0x00];
     kde.extend_from_slice(&[7; 16]);
-    assert_eq!(gtk_kde(&kde), Err(WpaError::BadKeyData), "index 0");
+    assert_eq!(gtk_kde(&kde, GTK_LEN), Err(WpaError::BadKeyData), "index 0");
     kde[6] = 0x06; // index 2, Tx bit
-    assert_eq!(gtk_kde(&kde).unwrap().0, 2);
+    assert_eq!(gtk_kde(&kde, GTK_LEN).unwrap().0, 2);
     kde[1] = 21;
     kde.pop();
-    assert_eq!(gtk_kde(&kde), Err(WpaError::BadKeyData), "short key");
+    assert_eq!(gtk_kde(&kde, GTK_LEN), Err(WpaError::BadKeyData), "short key");
     for e in [
         WpaError::BadPassphrase,
         WpaError::BadSsid,
@@ -205,16 +209,7 @@ fn fuzzed_frames_never_panic() {
 /// The recorded WPA3-Personal handshake of `tests/vectors/handshake_sae.txt` (independent
 /// reference: `gen_handshake_sae.py`).
 fn sae_vector(name: &str) -> Vec<u8> {
-    let text = include_str!("../../tests/vectors/handshake_sae.txt");
-    let line = text
-        .lines()
-        .find(|l| l.split(' ').next() == Some(name))
-        .unwrap();
-    let hex = line.split(' ').nth(1).unwrap();
-    (0..hex.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
-        .collect()
+    named(include_str!("../../tests/vectors/handshake_sae.txt"), name)
 }
 
 #[test]
@@ -274,4 +269,82 @@ fn the_recorded_sae_handshake_gives_the_same_answers_and_keys() {
         }
         other => panic!("{other:?}"),
     }
+}
+
+/// The recorded handshake with a WPA/WPA2 mixed network of
+/// `tests/vectors/handshake_mixed.txt` (independent reference: `gen_handshake_mixed.py`).
+fn mixed_vector(name: &str) -> Vec<u8> {
+    named(include_str!("../../tests/vectors/handshake_mixed.txt"), name)
+}
+
+fn mixed_supplicant(own_rsn: Vec<u8>) -> Supplicant {
+    Supplicant::new(
+        Pmk::from_bytes(mixed_vector("pmk").try_into().unwrap()),
+        mixed_vector("aa").try_into().unwrap(),
+        mixed_vector("spa").try_into().unwrap(),
+        mixed_vector("rsn_ap"),
+        own_rsn,
+        mixed_vector("snonce").try_into().unwrap(),
+    )
+}
+
+#[test]
+fn a_mixed_network_gives_a_ccmp_pairwise_key_and_a_tkip_group_key() {
+    use crate::wpa::rsn::supplicant_element_matching;
+    let own = supplicant_element_matching(&mixed_vector("rsn_ap"));
+    // group TKIP as the network has it, pairwise CCMP: the element of message 2
+    assert_eq!(own, mixed_vector("rsn_sta"));
+    let mut s = mixed_supplicant(own);
+    assert_eq!(
+        s.receive(&mixed_vector("m1")),
+        Ok(Step::Send(mixed_vector("m2")))
+    );
+    match s.receive(&mixed_vector("m3")).unwrap() {
+        Step::Complete {
+            reply,
+            tk,
+            group,
+            igtk,
+        } => {
+            assert_eq!(reply, mixed_vector("m4"));
+            assert_eq!(tk.to_vec(), mixed_vector("tk"));
+            assert_eq!(tk.len(), 16, "the pairwise key is a CCMP key");
+            // the 32 bytes in the order of the standard, nothing swapped or cut here
+            assert_eq!((group.index, group.key.len()), (1, TKIP_GTK_LEN));
+            assert_eq!(group.key.to_vec(), mixed_vector("gtk"));
+            assert_eq!(group.rsc, [5, 0, 0, 0, 0, 0, 0, 0]);
+            assert!(igtk.is_none());
+            assert!(!format!("{group:?}").contains("a0a1"));
+        }
+        other => panic!("{other:?}"),
+    }
+    match s.receive(&mixed_vector("g1")).unwrap() {
+        Step::Rekey { reply, group, .. } => {
+            assert_eq!(reply, mixed_vector("g2"));
+            assert_eq!((group.index, group.key.to_vec()), (2, mixed_vector("gtk2")));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_group_key_must_have_the_length_of_the_cipher_asked_for() {
+    // asked for group CCMP (the plain element): the 32-byte key of message 3 is not taken;
+    // the element of message 2 then differs from the recorded one, the keys do not
+    let mut s = mixed_supplicant(supplicant_element());
+    s.receive(&mixed_vector("m1")).unwrap();
+    assert_eq!(
+        s.receive(&mixed_vector("m3")),
+        Err(WpaError::BadKeyData)
+    );
+    assert!(!s.complete());
+    // asked for group TKIP: a 16-byte group key is not taken either
+    let mut kde = vec![0xdd, 22, 0x00, 0x0f, 0xac, 0x01, 0x01, 0x00];
+    kde.extend_from_slice(&[7; 16]);
+    assert_eq!(gtk_kde(&kde, TKIP_GTK_LEN), Err(WpaError::BadKeyData));
+    kde[1] = 38;
+    kde.extend_from_slice(&[8; 16]);
+    let (index, key) = gtk_kde(&kde, TKIP_GTK_LEN).unwrap();
+    assert_eq!((index, key.len()), (1, 32));
+    assert_eq!(gtk_kde(&kde, GTK_LEN), Err(WpaError::BadKeyData));
 }
