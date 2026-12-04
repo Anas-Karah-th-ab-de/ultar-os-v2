@@ -1,6 +1,6 @@
 use super::*;
 use ultar_bus::messages::update::Phase;
-use ultar_bus::{encode, Message};
+use ultar_bus::encode;
 
 fn event<T: Topic>(message: &T) -> RawEvent {
     RawEvent {

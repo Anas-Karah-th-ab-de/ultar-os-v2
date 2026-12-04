@@ -62,6 +62,7 @@ pub mod policy;
 pub mod profile;
 pub mod programs;
 mod progress;
+mod record;
 pub mod rightsfile;
 pub mod service;
 pub mod size;

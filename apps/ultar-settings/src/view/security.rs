@@ -9,7 +9,7 @@ use crate::i18n::label;
 use crate::update::security::inputs;
 use ultar_bus::messages::security::{overview, Check, Task, Verdict};
 use ultar_bus::messages::settings::SettingValue;
-use ultar_bus::messages::settings_history::{Cause, HistoryEntry};
+use ultar_bus::messages::settings_history::{Cause, HistoryEntry, Subject};
 use ultar_ui::layout::Sizing;
 use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, UiError};
@@ -97,16 +97,52 @@ fn history_card(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     }
     let shown = view.history.len().min(SHOWN_CHANGES);
     for (n, entry) in view.history.iter().take(shown).enumerate() {
-        let name = setting_name(cx, &entry.key);
-        let mut row = Row::new(change_line(entry, &name)).sublabel(who_line(entry));
+        let line = match &entry.subject {
+            Subject::Setting => change_line(entry, &setting_name(cx, &entry.key)),
+            Subject::Right { app } => right_line(entry, app),
+            Subject::App => app_line(entry),
+        };
+        let mut row = Row::new(line).sublabel(who_line(entry));
         if n + 1 == shown {
             row = row.last();
         }
         let row = cx.ui.add(card, row)?;
-        let undo = Button::new(k("app.settings.history.undo"));
-        cx.act(row, undo, Act::HistoryUndo(n))?;
+        if can_undo(entry) {
+            let undo = Button::new(k("app.settings.history.undo"));
+            cx.act(row, undo, Act::HistoryUndo(n))?;
+        }
     }
     Ok(())
+}
+
+/// A setting can be taken back, and a right that was granted (taken back where it is
+/// managed); an installation never here – removing an app asks the person under Apps.
+pub fn can_undo(entry: &HistoryEntry) -> bool {
+    match entry.subject {
+        Subject::Setting => true,
+        Subject::Right { .. } => entry.new == SettingValue::Flag(true),
+        Subject::App => false,
+    }
+}
+
+/// "Camera may use: network" / "… may no longer use …".
+fn right_line(entry: &HistoryEntry, app: &str) -> Label {
+    let key = if entry.new == SettingValue::Flag(true) {
+        "app.settings.history.right_granted"
+    } else {
+        "app.settings.history.right_revoked"
+    };
+    Label::key_with(key, &[("app", app), ("right", &entry.key)])
+}
+
+/// "Notes installed – remove it under Apps if you do not want it" / "Notes removed".
+fn app_line(entry: &HistoryEntry) -> Label {
+    let key = if entry.new == SettingValue::Flag(true) {
+        "app.settings.history.app_installed"
+    } else {
+        "app.settings.history.app_removed"
+    };
+    Label::key_with(key, &[("app", &entry.key)])
 }
 
 /// The name of a setting as its row shows it (never the raw key while settingsd lists it).

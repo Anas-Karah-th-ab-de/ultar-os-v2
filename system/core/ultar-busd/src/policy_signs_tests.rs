@@ -73,3 +73,15 @@ fn the_facts_come_only_from_those_that_know() {
     assert!(!policy.may_call(&id("system.init"), "settings", "set"));
     assert!(!policy.may_publish(&id("system.netd"), "security.state"));
 }
+
+/// The change history: only system services report to it (the launcher), settingsd offers
+/// it, no app reports.
+#[test]
+fn only_system_services_report_to_the_history() {
+    let policy = policy();
+    assert!(policy.may_register(&id("system.settingsd"), "history"));
+    assert!(policy.may_call(&id("system.launcher"), "history", "record"));
+    for other in ["app.settings", "app.store", "app.foreign", "system.agentd", "app.files"] {
+        assert!(!policy.may_call(&id(other), "history", "record"), "{other}");
+    }
+}

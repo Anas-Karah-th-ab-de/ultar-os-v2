@@ -1,0 +1,107 @@
+//! What the launcher reports to the change history (`history.record` of settingsd, UI plan
+//! §3.3 "What changed?"): a right granted or taken back, an app installed or removed, with
+//! the identity of who asked. Reported after the answer is on its way, on a thread of its
+//! own: a slow or missing settingsd never holds up the launcher.
+
+use crate::launcher::{lock, Launcher};
+use crate::service::code;
+use std::time::Duration;
+use ultar_bus::messages::launcher::{
+    Grant, Install, InstallForeign, PermissionReply, Revoke, Uninstall, UninstallReply,
+};
+use ultar_bus::messages::settings_history::{Record, Recorded};
+use ultar_bus::{BusError, ErrorCode, IncomingRequest};
+
+/// How long settingsd may take to take the report.
+const WAIT: Duration = Duration::from_secs(2);
+
+/// Reports `what`, asked for by `by`, without waiting for it.
+pub(crate) fn note(launcher: &Launcher, by: String, what: Recorded) {
+    let Some(client) = lock(&launcher.bus).clone() else {
+        return;
+    };
+    let _ = std::thread::Builder::new()
+        .name("launcher-history".into())
+        .stack_size(64 * 1024)
+        .spawn(move || {
+            let _ = client.call(&Record { what, by }, WAIT);
+        });
+}
+
+/// `launcher.grant` / `launcher.revoke`, reported when done.
+pub(crate) fn permission(
+    request: IncomingRequest,
+    launcher: &Launcher,
+    grant: bool,
+) -> Result<(), BusError> {
+    let by = request.caller().to_owned();
+    let mut done = None;
+    let mut set = |app: String, right: String| -> Result<PermissionReply, ErrorCode> {
+        let reply = launcher.set_permission(&app, &right, grant).map_err(code)?;
+        done = Some(Recorded::Right {
+            app,
+            right,
+            granted: reply.granted,
+        });
+        Ok(reply)
+    };
+    let sent = if grant {
+        request.respond::<Grant>(|g| set(g.app, g.permission))
+    } else {
+        request.respond::<Revoke>(|r| set(r.app, r.permission))
+    };
+    if let Some(what) = done {
+        note(launcher, by, what);
+    }
+    sent
+}
+
+fn installed(app: &str, installed: bool) -> Recorded {
+    Recorded::App {
+        app: app.to_owned(),
+        installed,
+    }
+}
+
+/// `launcher.install` (a background service that came with the package starts without a
+/// new sign-in) and `launcher.install_foreign`, reported when done.
+pub(crate) fn install(request: IncomingRequest, launcher: &Launcher) -> Result<(), BusError> {
+    let by = request.caller().to_owned();
+    let mut done = None;
+    let sent = if request.method() == "install_foreign" {
+        request.respond::<InstallForeign>(|i| {
+            let reply = launcher.install_foreign(&i.manifest).map_err(code)?;
+            done = Some(installed(&reply.app, true));
+            Ok(reply)
+        })
+    } else {
+        request.respond::<Install>(|i| {
+            let reply = launcher.install(&i.package).map_err(code)?;
+            if launcher.service_due(&reply.app) {
+                let role = ultar_bus::messages::launcher::Role::Service;
+                let _ = launcher.start(&reply.app, role, None);
+            }
+            done = Some(installed(&reply.app, true));
+            Ok(reply)
+        })
+    };
+    if let Some(what) = done {
+        note(launcher, by, what);
+    }
+    sent
+}
+
+/// `launcher.uninstall`, reported when done.
+pub(crate) fn uninstall(request: IncomingRequest, launcher: &Launcher) -> Result<(), BusError> {
+    let by = request.caller().to_owned();
+    let mut done = None;
+    let sent = request.respond::<Uninstall>(|u| {
+        let stopped = launcher.uninstall(&u.app, u.keep_data).map_err(code)?;
+        done = Some(installed(&u.app, false));
+        Ok(UninstallReply { stopped })
+    });
+    if let Some(what) = done {
+        note(launcher, by, what);
+    }
+    sent
+}

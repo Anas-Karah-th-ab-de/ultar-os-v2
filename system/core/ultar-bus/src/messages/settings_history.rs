@@ -1,6 +1,14 @@
 //! Contract of the change history of `settingsd` (UI plan L6a, §3.3 "What changed?"): every
 //! change of a setting with its time, who made it (the caller's bus identity) and the value
-//! before, at most [`MAX_HISTORY`] entries; [`Undo`] sets the value from before again.
+//! before, every right granted or taken back and every app installed or removed, at most
+//! [`MAX_HISTORY`] entries (kept on disk, the oldest go first); [`Undo`] sets the value of a
+//! setting from before again. A right is taken back where it is managed (`launcher.revoke`);
+//! an installation is never undone without the person's confirmation.
+//!
+//! | Name | Kind | Owner |
+//! |---|---|---|
+//! | `settings.history` / `settings.undo` | calls | `settingsd` |
+//! | `history.record` | call (system services only: the launcher) | `settingsd` |
 
 use super::settings::SettingValue;
 use crate::message::{Call, Message};
@@ -34,6 +42,20 @@ impl Cause {
     }
 }
 
+/// What an entry is about.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub enum Subject {
+    /// A setting: `key` is its key.
+    Setting,
+    /// A right of an app: `key` is the right's name, `old`/`new` whether it was granted.
+    Right {
+        /// The app's launcher id.
+        app: String,
+    },
+    /// An app: `key` is its launcher id, `old`/`new` whether it was installed.
+    App,
+}
+
 /// One change.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct HistoryEntry {
@@ -49,6 +71,46 @@ pub struct HistoryEntry {
     pub new: SettingValue,
     /// Who: the caller's bus identity ([`Cause::of`]).
     pub by: String,
+    /// What it is about.
+    pub subject: Subject,
+}
+
+/// What a system service reports to the history.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub enum Recorded {
+    /// A right of an app was granted (`granted`) or taken back.
+    Right {
+        /// The app's launcher id.
+        app: String,
+        /// The right's name.
+        right: String,
+        /// Granted now.
+        granted: bool,
+    },
+    /// An app was installed (`installed`) or removed.
+    App {
+        /// The app's launcher id.
+        app: String,
+        /// Installed now.
+        installed: bool,
+    },
+}
+
+/// `history.record` – a system service reports a change it made (only system services may
+/// call it: bus policy, and settingsd refuses any other identity).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Record {
+    /// What changed.
+    pub what: Recorded,
+    /// Who asked the service for it (the bus identity of its caller).
+    pub by: String,
+}
+
+/// Answer to [`Record`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RecordReply {
+    /// Number of the entry.
+    pub id: u64,
 }
 
 /// `settings.history` – the changes, newest first.
@@ -91,8 +153,21 @@ pub struct UndoReply {
 impl Message for History {
     const VERSION: u16 = 1;
 }
+/// Version 2: every entry names its [`Subject`].
 impl Message for HistoryReply {
+    const VERSION: u16 = 2;
+}
+impl Message for Record {
     const VERSION: u16 = 1;
+}
+impl Message for RecordReply {
+    const VERSION: u16 = 1;
+}
+
+impl Call for Record {
+    const SERVICE: &'static str = "history";
+    const METHOD: &'static str = "record";
+    type Reply = RecordReply;
 }
 impl Message for Undo {
     const VERSION: u16 = 1;
@@ -128,6 +203,7 @@ mod tests {
                 old: SettingValue::Text("dark".into()),
                 new: SettingValue::Text("light".into()),
                 by: "system.agentd".into(),
+                subject: Subject::Setting,
             }],
         };
         assert_eq!(
@@ -143,5 +219,18 @@ mod tests {
         assert_eq!(Cause::of("app.files"), Cause::App);
         assert_eq!(Cause::of("system.displayd"), Cause::System);
         assert_eq!(<Undo as Call>::METHOD, "undo");
+        let record = Record {
+            what: Recorded::Right {
+                app: "camera".into(),
+                right: "network".into(),
+                granted: true,
+            },
+            by: "system.shell".into(),
+        };
+        assert_eq!(decode::<Record>(&encode(&record).unwrap()).unwrap(), record);
+        assert_eq!(
+            (<Record as Call>::SERVICE, <Record as Call>::METHOD),
+            ("history", "record")
+        );
     }
 }

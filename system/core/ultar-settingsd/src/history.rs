@@ -1,11 +1,34 @@
 //! The change history (UI plan L6a, "What changed?"): every change of a setting made through
 //! `settings.set`, `settings.reset` or `settings.undo`, with its time, the caller's bus
-//! identity and the value before; at most [`MAX_HISTORY`] entries, the oldest go first.
-//! Kept in memory while the service runs.
+//! identity and the value before; every right granted or taken back and every app installed
+//! or removed (`history.record`, from the launcher). At most [`MAX_HISTORY`] entries, the
+//! oldest go first; kept on disk ([`crate::history_store`]) so it survives a restart. The
+//! value of a secret never enters it ([`is_secret`]).
 
 use crate::value::Value;
 use std::collections::VecDeque;
-use ultar_bus::messages::settings_history::{HistoryEntry, MAX_HISTORY};
+use ultar_bus::messages::settings_history::{HistoryEntry, Recorded, Subject, MAX_HISTORY};
+
+/// Words of a key that name a secret: a text under such a key is never kept.
+pub const SECRET_WORDS: [&str; 7] = [
+    "password",
+    "passphrase",
+    "secret",
+    "token",
+    "psk",
+    "private_key",
+    "pin_code",
+];
+
+/// Whether `value` of `key` is a secret: a text or list under a key with a word of
+/// [`SECRET_WORDS`] (a switch such as `sharing.files.password` – "ask for a password" – is
+/// not one).
+pub fn is_secret(key: &str, value: &Value) -> bool {
+    matches!(value, Value::Str(_) | Value::List(_))
+        && key
+            .split('.')
+            .any(|word| SECRET_WORDS.iter().any(|s| word.contains(s)))
+}
 
 /// One kept change.
 #[derive(Clone, Debug, PartialEq)]
@@ -14,7 +37,7 @@ pub struct Change {
     pub id: u64,
     /// Seconds since 1970.
     pub at: u64,
-    /// The setting.
+    /// The setting, the right or the app.
     pub key: String,
     /// The value before.
     pub old: Value,
@@ -22,6 +45,8 @@ pub struct Change {
     pub new: Value,
     /// The caller's bus identity.
     pub by: String,
+    /// What it is about.
+    pub subject: Subject,
 }
 
 /// The kept changes.
@@ -29,24 +54,58 @@ pub struct Change {
 pub struct History {
     changes: VecDeque<Change>,
     next: u64,
+    /// Changed since it was last written to disk.
+    dirty: bool,
 }
 
 impl History {
-    /// Keeps a change (the oldest goes when [`MAX_HISTORY`] are kept).
-    pub fn record(&mut self, at: u64, key: &str, old: Value, new: Value, by: &str) -> u64 {
+    fn keep(&mut self, mut change: Change) -> u64 {
         self.next += 1;
+        change.id = self.next;
         if self.changes.len() >= MAX_HISTORY {
             self.changes.pop_front();
         }
-        self.changes.push_back(Change {
-            id: self.next,
+        self.changes.push_back(change);
+        self.dirty = true;
+        self.next
+    }
+
+    /// Keeps a change of a setting (the oldest goes when [`MAX_HISTORY`] are kept); a
+    /// secret is not kept at all (`None`).
+    pub fn record(&mut self, at: u64, key: &str, old: Value, new: Value, by: &str) -> Option<u64> {
+        if is_secret(key, &old) || is_secret(key, &new) {
+            return None;
+        }
+        Some(self.keep(Change {
+            id: 0,
             at,
             key: key.to_owned(),
             old,
             new,
             by: by.to_owned(),
-        });
-        self.next
+            subject: Subject::Setting,
+        }))
+    }
+
+    /// Keeps what a system service reported.
+    pub fn record_event(&mut self, at: u64, what: Recorded, by: &str) -> u64 {
+        let (key, now, subject) = match what {
+            Recorded::Right {
+                app,
+                right,
+                granted,
+            } => (right, granted, Subject::Right { app }),
+            Recorded::App { app, installed } => (app, installed, Subject::App),
+        };
+        self.keep(Change {
+            id: 0,
+            at,
+            key,
+            old: Value::Bool(!now),
+            new: Value::Bool(now),
+            by: by.to_owned(),
+            subject,
+        })
     }
 
     /// The change `id`, if still kept.
@@ -64,6 +123,16 @@ impl History {
         self.changes.is_empty()
     }
 
+    /// Whether it changed since [`History::saved`].
+    pub fn is_dirty(&self) -> bool {
+        self.dirty
+    }
+
+    /// It was written to disk.
+    pub fn saved(&mut self) {
+        self.dirty = false;
+    }
+
     /// The changes as the bus carries them, newest first.
     pub fn entries(&self) -> Vec<HistoryEntry> {
         self.changes
@@ -76,8 +145,37 @@ impl History {
                 old: (&c.old).into(),
                 new: (&c.new).into(),
                 by: c.by.clone(),
+                subject: c.subject.clone(),
             })
             .collect()
+    }
+
+    /// The history of `entries` (newest first, as [`History::entries`] gives them); numbers
+    /// go on after the highest one. Secrets that an older file may hold are dropped.
+    pub fn from_entries(entries: Vec<HistoryEntry>) -> History {
+        let mut changes: VecDeque<Change> = entries
+            .into_iter()
+            .rev()
+            .map(|e| Change {
+                id: e.id,
+                at: e.at,
+                key: e.key,
+                old: e.old.into(),
+                new: e.new.into(),
+                by: e.by,
+                subject: e.subject,
+            })
+            .filter(|c| !(is_secret(&c.key, &c.old) || is_secret(&c.key, &c.new)))
+            .collect();
+        while changes.len() > MAX_HISTORY {
+            changes.pop_front();
+        }
+        let next = changes.iter().map(|c| c.id).max().unwrap_or(0);
+        History {
+            changes,
+            next,
+            dirty: false,
+        }
     }
 }
 
@@ -109,5 +207,45 @@ mod tests {
             Some("app.settings")
         );
         assert!(wall_seconds() > 1_700_000_000);
+        let again = History::from_entries(entries.clone());
+        assert_eq!(again.entries(), entries, "the same after a restart");
+    }
+
+    #[test]
+    fn a_secret_never_enters_the_history() {
+        let mut h = History::default();
+        let typed = Value::text("hunter2");
+        assert_eq!(
+            h.record(1, "vpn.office.password", Value::text(""), typed, "app.settings"),
+            None
+        );
+        assert_eq!(
+            h.record(1, "cloud.api_token", Value::text("a"), Value::text("b"), "system.x"),
+            None
+        );
+        let ask = h.record(1, "sharing.files.password", Value::Bool(false), Value::Bool(true), "app.settings");
+        assert!(ask.is_some(), "a switch is no secret");
+        assert_eq!(h.len(), 1);
+    }
+
+    #[test]
+    fn rights_and_apps_are_kept_with_what_they_are_about() {
+        let mut h = History::default();
+        let right = Recorded::Right {
+            app: "camera".into(),
+            right: "network".into(),
+            granted: true,
+        };
+        let id = h.record_event(5, right, "system.shell");
+        let change = h.get(id).unwrap();
+        assert_eq!(change.subject, Subject::Right { app: "camera".into() });
+        assert_eq!((change.old.clone(), change.new.clone()), (Value::Bool(false), Value::Bool(true)));
+        let app = Recorded::App {
+            app: "notes".into(),
+            installed: true,
+        };
+        let id = h.record_event(6, app, "app.store");
+        assert_eq!(h.get(id).unwrap().key, "notes");
+        assert!(h.is_dirty());
     }
 }

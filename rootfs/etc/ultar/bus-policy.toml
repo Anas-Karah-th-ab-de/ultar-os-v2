@@ -18,7 +18,7 @@ register = ["log"]
 # to the device service's capability set.
 [[rule]]
 identity  = "system.settingsd"
-register  = ["settings"]
+register  = ["settings", "history"]
 publish   = ["settings.changed", "settings.pending", "settings.pending_resolved", "settings.store_report"]
 subscribe = ["devices.capabilities"]
 
@@ -635,3 +635,10 @@ subscribe = ["security.state"]
 identity  = "app.settings"
 call      = ["settings.history", "settings.undo"]
 subscribe = ["security.state"]
+
+# The change history also keeps every right granted or taken back and every app installed or
+# removed: the launcher (which does both, for the shell, the store, pkg and the service for
+# apps from other systems) reports them to settingsd (history.record). No app may report.
+[[rule]]
+identity  = "system.launcher"
+call      = ["history.record"]
