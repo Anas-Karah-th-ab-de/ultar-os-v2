@@ -134,6 +134,21 @@ class Ablaeufe(unittest.TestCase):
         self.assertIsNone(aktion_zeile({"warte": 1}))
 
 
+class Zurueckstellen(unittest.TestCase):
+    def test_umschalter_mit_drei_stellungen_braucht_mehr_runden(self):
+        """dark → light → auto cycle: from auto one round of the tile gives light, not dark."""
+        g = FakeGeraet(BASIS | {"zustand_ersatz"})
+        reihe = {"auto": "light", "light": "dark", "dark": "light"}
+        g.befehl = lambda z: (g.befehle.append(z), setattr(g, "theme", reihe[g.theme]))[0]
+        g.theme = "auto"
+        sz = dict(SZ, schritt=[], aufraeumen=[])
+        with tempfile.TemporaryDirectory() as d:
+            e = Ablauf(g, d, d, pause=0).lauf(sz)
+        self.assertEqual(g.theme, "dark")
+        self.assertEqual(len(g.befehle), 2, "two rounds")
+        self.assertEqual(e.zeilen[-1][2], OK)
+
+
 class Pruefungen(unittest.TestCase):
     def test_text_hell_gleich_und_referenz(self):
         g = FakeGeraet(BASIS | NEU)

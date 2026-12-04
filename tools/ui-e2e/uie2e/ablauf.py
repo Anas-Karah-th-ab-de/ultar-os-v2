@@ -131,20 +131,28 @@ class Ablauf:
         for nr, s in enumerate(schritte, 1):
             self._schritt(e, sz["id"], 900 + nr, s)
         for s in sz.get("sicherstellen", []):
-            try:
+            self._sicherstellen(e, sz["id"], s, f)
+
+    def _sicherstellen(self, e, sid, s, f):
+        """Brings one setting back: its `sonst` steps until the state is right (`versuche`
+        rounds, default 3: a switch that cycles, like dark/light/auto, may need more)."""
+        soll = str(s["ist"])
+        try:
+            ist = self.geraet.zustand(s["zustand"])
+            for runde in range(int(s.get("versuche", 3))):
+                if ist == soll:
+                    break
+                sonst, _ = plan(s["sonst"], f)
+                for nr, x in enumerate(sonst, 1):
+                    self._schritt(e, sid, 950 + 10 * runde + nr, x)
                 ist = self.geraet.zustand(s["zustand"])
-                if ist != str(s["ist"]):
-                    sonst, _ = plan(s["sonst"], f)
-                    for nr, x in enumerate(sonst, 1):
-                        self._schritt(e, sz["id"], 950 + nr, x)
-                    ist = self.geraet.zustand(s["zustand"])
-                ok = ist == str(s["ist"])
-                e.zeile(990, f"zurückgestellt {s['zustand']}", OK if ok else FEHLER, f"= {ist}")
-                if not ok:
-                    e.status = "rot"
-            except GeraetFehler as err:
-                e.zeile(990, f"zurückgestellt {s['zustand']}", FEHLER, str(err))
-                e.status = "rot"
+            ok = ist == soll
+            e.zeile(990, f"zurückgestellt {s['zustand']}", OK if ok else FEHLER, f"= {ist}")
+        except GeraetFehler as err:
+            ok = False
+            e.zeile(990, f"zurückgestellt {s['zustand']}", FEHLER, str(err))
+        if not ok:
+            e.status = "rot"
 
 
 def _kurz(x):
