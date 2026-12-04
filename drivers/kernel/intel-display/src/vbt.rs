@@ -7,6 +7,7 @@
 
 use crate::error::{Error, Result};
 use crate::regs::port::PORT_TC1;
+use crate::tc::Wiring;
 use alloc::vec::Vec;
 
 /// One wired output.
@@ -20,6 +21,29 @@ pub struct Output {
     pub hdmi: bool,
     /// GMBUS pin for DDC (0 = none).
     pub ddc_pin: u8,
+    /// Fixed socket or USB-C socket (Type-C ports).
+    pub wiring: Wiring,
+}
+
+/// Offset of the child-device byte with `dp_usb_type_c` (bit 0, BDB 195+) and `tbt` (bit 1,
+/// BDB 209+); read in Linux 5.10's `intel_vbt_defs.h`.
+const CHILD_TYPEC_FLAGS: usize = 33;
+
+/// How a child device's port is wired, as Linux derives its "legacy port": neither USB-C nor
+/// Thunderbolt. A table too old or a child too short to say gives `Unknown`.
+fn wiring_of(child: &[u8], bdb_version: u16) -> Wiring {
+    match child.get(CHILD_TYPEC_FLAGS) {
+        Some(flags) if bdb_version >= 195 => {
+            let usb_c = flags & 1 != 0;
+            let tbt = bdb_version >= 209 && flags & 2 != 0;
+            if usb_c || tbt {
+                Wiring::TypeC
+            } else {
+                Wiring::Legacy
+            }
+        }
+        _ => Wiring::Unknown,
+    }
 }
 
 const DEVICE_TYPE_DISPLAYPORT_OUTPUT: u16 = 1 << 2;
@@ -51,8 +75,8 @@ pub fn dvo_port_to_port(dvo: u8) -> Option<u8> {
     }
 }
 
-/// The general-definitions block (id 2) of a VBT image.
-fn general_definitions(vbt: &[u8]) -> Result<&[u8]> {
+/// The BDB version and the general-definitions block (id 2) of a VBT image.
+fn general_definitions(vbt: &[u8]) -> Result<(u16, &[u8])> {
     if vbt.get(0..4) != Some(b"$VBT") {
         return Err(Error::Invalid("VBT signature"));
     }
@@ -61,6 +85,7 @@ fn general_definitions(vbt: &[u8]) -> Result<&[u8]> {
     if bdb.get(0..16) != Some(b"BIOS_DATA_BLOCK ") {
         return Err(Error::Invalid("BDB signature"));
     }
+    let version = u16_at(bdb, 16)?;
     let header = u16_at(bdb, 18)? as usize;
     let size = (u16_at(bdb, 20)? as usize).min(bdb.len());
     let mut p = header;
@@ -71,7 +96,7 @@ fn general_definitions(vbt: &[u8]) -> Result<&[u8]> {
             .get(p + 3..p + 3 + len)
             .ok_or(Error::Invalid("VBT block truncated"))?;
         if id == 2 {
-            return Ok(data);
+            return Ok((version, data));
         }
         p += 3 + len;
     }
@@ -80,7 +105,7 @@ fn general_definitions(vbt: &[u8]) -> Result<&[u8]> {
 
 /// The wired outputs of a VBT image (display 13+ port mapping).
 pub fn outputs(vbt: &[u8]) -> Result<Vec<Output>> {
-    let gd = general_definitions(vbt)?;
+    let (version, gd) = general_definitions(vbt)?;
     let child_size = *gd.get(4).ok_or(Error::Invalid("VBT truncated"))? as usize;
     if child_size < 28 {
         return Err(Error::Invalid("VBT child size"));
@@ -105,6 +130,7 @@ pub fn outputs(vbt: &[u8]) -> Result<Vec<Output>> {
             dp,
             hdmi,
             ddc_pin: child[19],
+            wiring: wiring_of(child, version),
         });
     }
     Ok(out)
@@ -144,12 +170,17 @@ mod tests {
 
     /// A VBT image with the Beelink GTi15 Ultra's four children (as captured under Linux).
     pub(crate) fn beelink_vbt() -> Vec<u8> {
-        let children: [[u8; 40]; 4] = [
+        let mut children: [[u8; 40]; 4] = [
             child(0x40, 0x68c6, 13, 3, 0x60),
             child(0x20, 0x68c6, 15, 4, 0x70),
             child(0x10, 0x60d2, 18, 5, 0x00),
             child(0x02, 0x60d6, 19, 6, 0x90),
         ];
+        // ASSUMPTION: the capture this image was written from kept only the fields above; the
+        // USB-C/Thunderbolt flags of the two USB4 sockets are set here as such a board would
+        // have them, not as read from the machine
+        children[0][CHILD_TYPEC_FLAGS] = 0b11;
+        children[1][CHILD_TYPEC_FLAGS] = 0b11;
         let mut gd = vec![0x02, 0x04, 0x00, 0x00, 40];
         gd.extend_from_slice(&[0u8; 120]); // three empty children first, as on the machine
         for c in children {
@@ -185,6 +216,21 @@ mod tests {
     }
 
     #[test]
+    fn wiring_needs_a_table_that_says_it() {
+        let mut c = child(0x40, 0x68c6, 13, 3, 0x60);
+        assert_eq!(wiring_of(&c, 258), Wiring::Legacy);
+        c[CHILD_TYPEC_FLAGS] = 0b01;
+        assert_eq!(wiring_of(&c, 195), Wiring::TypeC);
+        assert_eq!(wiring_of(&c, 194), Wiring::Unknown);
+        // the Thunderbolt bit exists from BDB 209 on
+        c[CHILD_TYPEC_FLAGS] = 0b10;
+        assert_eq!(wiring_of(&c, 208), Wiring::Legacy);
+        assert_eq!(wiring_of(&c, 209), Wiring::TypeC);
+        // a short (old) child record does not have the byte
+        assert_eq!(wiring_of(&c[..33], 258), Wiring::Unknown);
+    }
+
+    #[test]
     fn beelink_outputs() {
         let o = outputs(&beelink_vbt()).unwrap();
         assert_eq!(
@@ -194,25 +240,29 @@ mod tests {
                     port: 3,
                     dp: true,
                     hdmi: false,
-                    ddc_pin: 3
+                    ddc_pin: 3,
+                    wiring: Wiring::TypeC
                 },
                 Output {
                     port: 4,
                     dp: true,
                     hdmi: false,
-                    ddc_pin: 4
+                    ddc_pin: 4,
+                    wiring: Wiring::TypeC
                 },
                 Output {
                     port: 5,
                     dp: false,
                     hdmi: true,
-                    ddc_pin: 5
+                    ddc_pin: 5,
+                    wiring: Wiring::Legacy
                 },
                 Output {
                     port: 6,
                     dp: true,
                     hdmi: true,
-                    ddc_pin: 6
+                    ddc_pin: 6,
+                    wiring: Wiring::Legacy
                 },
             ]
         );

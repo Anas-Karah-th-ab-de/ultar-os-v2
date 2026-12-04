@@ -5,8 +5,8 @@ use super::device::{Device, Output};
 use super::mmio::Mmio;
 use alloc::vec::Vec;
 use ultar_intel_display::dp::{aux, dpcd};
-use ultar_intel_display::regs::port;
-use ultar_intel_display::{edid, gmbus, hotplug, modeset, Error, Hw};
+use ultar_intel_display::phy::tbt;
+use ultar_intel_display::{edid, gmbus, hotplug, modeset, tc, Error};
 
 /// What probing a connector found.
 #[derive(Clone, Debug, Default)]
@@ -20,6 +20,19 @@ pub struct Probe {
 }
 
 impl Device {
+    /// The wired ports with their wiring.
+    pub(super) fn tc_ports(&self) -> Vec<(u8, tc::Wiring)> {
+        self.outputs.iter().map(|o| (o.port, o.wiring)).collect()
+    }
+
+    /// How the board wires `port` (unknown for a port without an output).
+    pub fn wiring_of(&self, port: u8) -> tc::Wiring {
+        self.outputs
+            .iter()
+            .find(|o| o.port == port)
+            .map_or(tc::Wiring::Unknown, |o| o.wiring)
+    }
+
     /// Ports whose connection changed since the last call (bit = port index).
     pub fn poll_hotplug(&mut self) -> u32 {
         if !self.plat.is_xelpdp() {
@@ -28,7 +41,11 @@ impl Device {
         hotplug::ack(&mut self.mmio);
         let ports: Vec<u8> = self.outputs.iter().map(|o| o.port).collect();
         let mask = hotplug::live_mask(&mut self.mmio, &ports);
-        self.hotplug.update(mask)
+        // a dock taking the place of a monitor on a socket (or the reverse) leaves the mask as
+        // it is: the change of the port's mode to or from Thunderbolt is a change too
+        let wired = self.tc_ports();
+        let modes = tc::live_modes(&mut self.mmio, &wired);
+        self.hotplug.update(mask, modes)
     }
 
     /// Reads connection, DPCD and EDID of output `o`.
@@ -46,17 +63,21 @@ impl Device {
             ..Default::default()
         };
         if o.dp {
-            let owned = self.mmio.read(port::buf_ctl1(o.port)) & port::BUF1_TC_PHY_OWNERSHIP != 0;
-            if !owned && port::is_tc(o.port) && modeset::tc_connect(&mut self.mmio, o.port).is_err()
-            {
+            // a Thunderbolt partner (dock) is reached through its tunnel; everything else
+            // through the port's PHY, taken as before unless it is held already
+            let Ok(route) = tc::connect_for_probe(&mut self.mmio, o.port, o.wiring) else {
                 return pr;
-            }
+            };
             aux::power_on(&mut self.mmio, o.port);
             pr.caps = modeset::read_caps(&mut self.mmio, o.port, ver).ok();
             if pr.caps.is_some() {
                 pr.edid = self.read_edid(|hw, seg, off, buf| {
                     aux::i2c_read(hw, o.port, ver, 0x50, seg, off, buf)
                 });
+            } else if route == tc::Route::Tunnel && !tbt::selected(&mut self.mmio, o.port) {
+                // nothing answers behind the dock and nothing is lit there: the tunnel's AUX
+                // side is given back
+                tc::release_tunnel(&mut self.mmio, o.port);
             }
         }
         if pr.edid.is_none() && o.hdmi && o.ddc_pin != 0 {

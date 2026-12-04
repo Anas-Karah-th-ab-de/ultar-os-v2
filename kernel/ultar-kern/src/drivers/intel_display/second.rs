@@ -21,6 +21,7 @@ use ultar_intel_display::hotplug;
 use ultar_intel_display::mode::Timing;
 use ultar_intel_display::modelist;
 use ultar_intel_display::plane::{self, PlaneConfig};
+use ultar_intel_display::tc;
 
 /// The lit second monitor.
 #[derive(Clone)]
@@ -237,15 +238,27 @@ pub fn hotplug_poll() {
         return;
     }
     // a second monitor switched off is not looked at (its port is disconnected on purpose)
-    let gone = dev
+    let lit = dev
         .second
         .as_ref()
         .map(|s| s.port)
-        .filter(|_| !super::sleep::is_asleep(1))
-        .is_some_and(|p| !hotplug::connected(&mut dev.mmio, p));
-    if gone {
-        pulled(dev);
-        return;
+        .filter(|_| !super::sleep::is_asleep(1));
+    if let Some(p) = lit {
+        let wiring = dev.wiring_of(p);
+        match tc::lit_fate(&mut dev.mmio, p, wiring) {
+            tc::Fate::Keep => {}
+            tc::Fate::Gone => {
+                pulled(dev);
+                return;
+            }
+            tc::Fate::Rerouted => {
+                // a dock took the place of the monitor on this socket (or the reverse): the link
+                // is taken down and built again on the other route
+                pulled(dev);
+                replugged(dev);
+                return;
+            }
+        }
     }
     if PULLED.load(Ordering::Relaxed) {
         replugged(dev);

@@ -14,7 +14,7 @@ USB4 specification and register read-outs of the real router; Linux served only 
 | U1 | Ring 0 (transmit/receive, polled), control packets with CRC32C, read/write of router, adapter and path spaces, retries | done, host tests through simulated rings; hardware: see §3 |
 | U2 | Connection manager: host router configuration, lane states, unlock, enumeration of device routers (topology id, tunneling on, configuration valid/ready, USB4 port configured), hot plug and unplug with acknowledgement, daisy chains | done in the simulation; **hardware with a device: open (no USB4 device at server3)** |
 | U3 | Tunnels: USB3 (n-th USB3 down per USB4 port ↔ USB3 up), PCIe (same, off by default), DisplayPort (DP IN of the host ↔ DP OUT with a monitor: DP resource from the router, capability exchange, hop ids, video + AUX both ways) | done in the simulation; hardware open |
-| U4 | Display side of DP tunnels: the Intel display driver must drive the Type-C port in Thunderbolt mode (DDI without PHY lanes, AUX through the tunnel) | **open – P5b** (intel-display) |
+| U4 | Display side of DP tunnels: the Intel display driver must drive the Type-C port in Thunderbolt mode (DDI without PHY lanes, AUX through the tunnel) | **built 04.12.2026** (`intel-display.md` §3a: mode choice, AUX and clock through the Thunderbolt controller, hot-plug, turn-off; host tests) – **never run with a dock** |
 | U5 | PCI hot plug below the Type-C root ports (`00:07.0-3`) after a PCIe tunnel: rescan, resources, IOMMU | open |
 | U6 | Lane bonding (x2), TMU / time sync, low-power link states, bandwidth allocation for USB3 and DP (USB4 v1 handshakes), router buffer allocation instead of fixed credits, MSI-X instead of polling, security levels (device approval) | open |
 
@@ -81,5 +81,6 @@ These values are the simulation's host router (`drivers/kernel/usb4/src/sim/buil
 ## 4. Next
 
 1. A USB4/Thunderbolt dock or monitor at server3 (or .8): enumeration, USB3 tunnel, then DP and PCIe.
-2. P5b: Thunderbolt mode of the Type-C ports in the Intel display driver (DP tunnels give a picture).
+2. P5b: Thunderbolt mode of the Type-C ports in the Intel display driver – built (`intel-display.md` §3a); to be
+   proven together with step 1 (the steps are listed there).
 3. PCI rescan below the Type-C root ports for PCIe tunnels.

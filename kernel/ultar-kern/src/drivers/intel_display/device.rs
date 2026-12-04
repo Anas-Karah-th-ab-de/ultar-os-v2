@@ -5,13 +5,13 @@
 use super::buffer::ScanBuf;
 use super::mmio::Mmio;
 use alloc::vec::Vec;
-use ultar_intel_display::hotplug::{self, Tracker};
+use ultar_intel_display::hotplug;
 use ultar_intel_display::mode::Timing;
 use ultar_intel_display::plane::{self, PlaneConfig};
 use ultar_intel_display::readout::{self, ActivePipe};
 use ultar_intel_display::regs::{irq, port};
 use ultar_intel_display::vblank::{self, Counter, Stamp};
-use ultar_intel_display::{cdclk, ggtt, power, vbt, Error, Hw, Platform};
+use ultar_intel_display::{cdclk, ggtt, power, tc, vbt, Error, Hw, Platform};
 
 /// A connector the board wires (from the VBT, or every Type-C port when there is none).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +24,9 @@ pub struct Output {
     pub hdmi: bool,
     /// GMBUS pin for HDMI DDC.
     pub ddc_pin: u8,
+    /// Fixed socket or USB-C socket (from the VBT; whether the PCH pin counts for the mode of
+    /// a Type-C port).
+    pub wiring: tc::Wiring,
 }
 
 /// Runtime state of one pipe.
@@ -99,8 +102,9 @@ pub struct Device {
     pub scratch: u64,
     /// Aperture (BAR2): CPU address and size; GGTT addresses below the size are reachable through it.
     pub aperture: Option<(u64, u64)>,
-    /// Hot-plug change detection.
-    pub hotplug: Tracker,
+    /// Hot-plug change detection: connections, and Type-C ports going into or out of
+    /// Thunderbolt mode (a dock's DisplayPort tunnel).
+    pub hotplug: tc::PortWatch,
     /// What the firmware left (for the report and the boot display decision).
     pub boot: BootFacts,
     /// Kernel buffers that stay on a plane (released when the plane gets another one).
@@ -140,6 +144,7 @@ fn fallback_outputs(plat: &Platform) -> Vec<Output> {
             dp: true,
             hdmi: false,
             ddc_pin: 0,
+            wiring: tc::Wiring::Unknown,
         })
         .collect()
 }
@@ -171,6 +176,7 @@ fn outputs_of(vbt_img: Option<&[u8]>, plat: &Platform) -> (Vec<Output>, bool) {
                 dp: v.dp,
                 hdmi: v.hdmi,
                 ddc_pin: v.ddc_pin,
+                wiring: v.wiring,
             });
             (v.collect(), true)
         }
@@ -294,7 +300,7 @@ impl Device {
             pte_attrs: t.pte_attrs,
             scratch: t.scratch,
             aperture,
-            hotplug: Tracker::default(),
+            hotplug: tc::PortWatch::default(),
             boot,
             kept: Vec::new(),
             sink: Sink::default(),
@@ -309,7 +315,9 @@ impl Device {
             let ports: Vec<u8> = dev.outputs.iter().map(|o| o.port).collect();
             hotplug::enable(&mut dev.mmio, &ports);
             let mask = hotplug::live_mask(&mut dev.mmio, &ports);
-            dev.hotplug.update(mask);
+            let wired = dev.tc_ports();
+            let modes = tc::live_modes(&mut dev.mmio, &wired);
+            dev.hotplug.update(mask, modes);
         }
         dev
     }

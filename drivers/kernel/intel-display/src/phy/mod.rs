@@ -4,6 +4,7 @@ pub mod c20;
 pub mod c20_hdmi;
 pub mod cx0;
 pub mod pll;
+pub mod tbt;
 
 #[cfg(test)]
 pub(crate) mod sim_phy;

@@ -57,6 +57,7 @@ impl Device {
             plane: cfg,
             caps,
             bpc: 8,
+            wiring: o.wiring,
         };
         let old = self.running_mode(p, rt, o.port, caps);
         if rt.active && old.is_none() {
@@ -134,6 +135,7 @@ impl Device {
             plane,
             caps,
             bpc: 8,
+            wiring: self.wiring_of(rt.port),
         })
     }
 

@@ -164,6 +164,19 @@ pub const fn clk_refclk_ack(lane: u8) -> u32 {
 pub const CLK_DDI_SELECT_MASK: u32 = genmask(15, 12);
 /// CLOCK_CTL: DDI clock select "MAXPCLK" (the PHY PLL).
 pub const CLK_DDI_SELECT_MAXPCLK: u32 = 0x8 << 12;
+/// CLOCK_CTL: DDI clock select "Thunderbolt PLL" for a 1.62 GHz link (see `phy::tbt` for where
+/// the Thunderbolt values come from).
+pub const CLK_DDI_SELECT_TBT_162: u32 = 0xc << 12;
+/// CLOCK_CTL: DDI clock select "Thunderbolt PLL" for a 2.7 GHz link.
+pub const CLK_DDI_SELECT_TBT_270: u32 = 0xd << 12;
+/// CLOCK_CTL: DDI clock select "Thunderbolt PLL" for a 5.4 GHz link.
+pub const CLK_DDI_SELECT_TBT_540: u32 = 0xe << 12;
+/// CLOCK_CTL: DDI clock select "Thunderbolt PLL" for an 8.1 GHz link.
+pub const CLK_DDI_SELECT_TBT_810: u32 = 0xf << 12;
+/// CLOCK_CTL: Thunderbolt clock request.
+pub const CLK_TBT_REQUEST: u32 = 1 << 19;
+/// CLOCK_CTL: Thunderbolt clock acknowledge.
+pub const CLK_TBT_ACK: u32 = 1 << 18;
 /// CLOCK_CTL: forward clock ungate.
 pub const CLK_FORWARD_UNGATE: u32 = 1 << 10;
 /// CLOCK_CTL: lane 1 PHY clock select (lane reversal).

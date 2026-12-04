@@ -50,6 +50,7 @@ pub mod platform;
 pub mod power;
 pub mod readout;
 pub mod regs;
+pub mod tc;
 pub mod vblank;
 pub mod vbt;
 pub mod wm;
