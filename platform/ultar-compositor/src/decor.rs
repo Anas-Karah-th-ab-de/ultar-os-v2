@@ -463,10 +463,12 @@ mod tests {
             })
             .unwrap();
         // Arabic: the start is on the physical right, the buttons left.
-        let protected = r.protected();
+        // (anti-aliased ink: green clearly above red, as the protected colour is)
+        let green = |p: &u32| (p >> 8 & 0xff) > (p >> 16 & 0xff) + 0x30 && (p >> 8 & 0xff) > (p & 0xff);
+        assert!(green(&r.protected()));
         let mark = changed(&secure, &plain, 300..400);
         assert!(
-            mark.iter().filter(|&&p| p == protected).count() > 10,
+            mark.iter().filter(|p| green(p)).count() > 10,
             "shield and words in the protected colour"
         );
         // Minimise and maximise are not drawn (only close).
