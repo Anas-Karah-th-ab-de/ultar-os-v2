@@ -95,6 +95,8 @@ impl SettingsPort for Fake {
         let mut w = self.0.borrow_mut();
         let panels = w.panels.as_mut().ok_or(PortError::Unavailable)?;
         if set_in(panels, key, value) {
+            // settingsd announces every change (`settings.changed`)
+            w.changed = true;
             Ok(())
         } else {
             Err(PortError::Refused(Text::key("app.settings.error.code.1")))
