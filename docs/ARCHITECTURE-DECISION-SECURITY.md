@@ -45,7 +45,8 @@ Fahrplan: [`ROADMAP-SECURITY.md`](ROADMAP-SECURITY.md) · Bedrohungsmodell: [`SE
 
 1. **Root-Dienste mit Netzkontakt.** `net` (DHCP auf Port 68) und `verbund` (Ports 47800/47801, sobald
    eingeschaltet) laufen als uid 0; `entwickler` (SSH) hält fast alle Rechte. Ein Fehler in diesen Diensten ist ein
-   Fehler mit root-Rechten, erreichbar von außen.
+   Fehler mit root-Rechten, erreichbar von außen. Stand 04.12.2026: `net` startet nur noch das alte Linux-Abbild;
+   in den Release-Abbildern macht `netd` (uid 826) DHCP und WLAN (`ROADMAP-SECURITY.md`, „Stand 7.2“).
 2. **Die Oberfläche `ui` (`ultar-shell`) ist root mit 10 Rechten** (u. a. `file_admin`, `set_id`, `load_driver`),
    weil sie Verwaltung selbst erledigt. Jede dieser Aufgaben muss hinter einen Bus-Aufruf zum zuständigen Dienst.
 3. **Rechte sind global, keine Objekt-Capabilities.** Ein Prozess hat ein Recht für alle Objekte seiner Art; einzelne

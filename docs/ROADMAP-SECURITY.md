@@ -26,7 +26,7 @@ Root-Dienste nach Risiko (aus `rootfs/etc/ultar/services/*.toml` und `ROOT_ALLOW
 
 | Gruppe | Dienste | Grund laut Datei | Weg zur eigenen uid |
 |---|---|---|---|
-| **A – Netzkontakt** | `net` | Adressen/Routen setzen, DHCP auf Port 68, wpa_supplicant über den Compat-Läufer | Adress-/Routen-Teil als kleiner Helfer mit `net_admin`; DHCP und WLAN als eigene uid; Port 68 über Recht statt uid 0 |
+| **A – Netzkontakt** | `net` | Adressen/Routen setzen, DHCP auf Port 68, wpa_supplicant über den Compat-Läufer | Adress-/Routen-Teil als kleiner Helfer mit `net_admin`; DHCP und WLAN als eigene uid; Port 68 über Recht statt uid 0. Stand 04.12.: nicht in den Release-Abbildern, dort `netd` (uid 826) – siehe „Stand 7.2“ |
 | | `verbund` | tauscht Bildschirm und Dateien über root-eigene Dateien der Oberfläche in `/run/ultar` | Oberfläche legt die Dateien für eine Gruppe an; danach eigene uid ohne Recht |
 | | `entwickler` | Verwaltungs-Shell über SSH (fast alle Rechte) | nur in Entwicklungsabbildern; im Release nicht enthalten |
 | **B – Oberfläche** | `ui` | lädt Treiber, WLAN, Zellen, Pakete, Uhr, Neustart, Apps beenden, fb0 | jede Aufgabe zum zuständigen Dienst über den Bus (`drivers`, `netd`, `launcher`, `foreign`, `settingsd`, `powerd`, `compositor`) |
@@ -38,3 +38,37 @@ Erste Umsetzungsschritte: (1) `verbund` – Gruppe für `/run/ultar/shell.fern` 
 uid; (2) `net` aufteilen; (3) Release-Abbild ohne Gruppe E und `entwickler`; (4) `ui` Aufgabe für Aufgabe abbauen.
 Offen zu klären: ob `ui` in der Desktop-Ausgabe neben `ultar-desktop` überhaupt noch gestartet wird (beide Dateien
 nennen `desktop` in `editions`).
+
+### Stand 7.2 (04.12.2026): `net`, `seat`, `drivers`, `netzregeln`, `ril`
+
+Am Code geprüft, **keiner der fünf hat eine eigene uid bekommen**. Gelaufen sind nur die Tests von `ultar-init`;
+kein Lauf in QEMU oder am Gerät. Zwei Befunde gelten für alle fünf:
+
+- **Release-Abbilder starten vier der fünf gar nicht.** `tools/vm/make-vmware.sh` (`SERVICES_UP`, eine Liste für das
+  PC-Abbild und den Galaxy-A30-Baum) nimmt nur `seat` auf. Als root laufen dort `seat` und `updated` (im
+  Installationsabbild dazu einmalig `firstboot`); das hält der Test
+  `the_release_image_starts_only_the_seat_and_the_updater_as_root` (`ultar-init/tests/shipped_services.rs`) fest.
+  `net`, `drivers`, `netzregeln`, `ril` startet nur noch das alte Linux-Abbild (`scripts/build-initramfs.sh`).
+- **Auf dem Linux-Kern überlebt kein Recht den Wechsel der uid.** Auf dem Ultar-Kern hängen Rechte nicht an der uid
+  (`isolation/rights.rs`), der Starter lässt genau die erklärten übrig. Auf Linux setzt der Starter nur die uid
+  (`ultar-init/src/launch.rs`): ein Dienst mit eigener uid hat dort keine Capability mehr. Jeder der fünf braucht
+  auf Linux eine, und Linux ist der Kern des alten Abbilds und des A30-Baums.
+
+| Dienst | Stand | Braucht als root | Was fehlt |
+|---|---|---|---|
+| `net` | offen (nur altes Linux-Abbild) | `SIOCSIF*`/`SIOCADDRT`, Port 68, schreibt `/run/ultar/resolv.conf` und `/data/ultar/wifi.conf`, startet `wpa_supplicant` über den Compat-Läufer (unshare, mount, chroot), beendet fremde `wpa_supplicant` | In den Release-Abbildern ersetzt durch `netd` (uid 826, `net_admin`, `set_time`). Im alten Abbild erst mit Capability-Weitergabe in `ultar-init` |
+| `seat` | bleibt root, kleinster Teil schon abgetrennt | `chown`/`chmod` der Sitz-Noden unter `/dev` (root:seat 0660, `uinput` 0600), Gruppe der Lampen-Datei in `/sys` | Kern: kein Recht nur für Gerätenoden; `file_admin` besteht jede Dateiprüfung, eine eigene uid nähme dem Dienst damit nichts. Linux (A30): `CAP_CHOWN`/`CAP_FOWNER` gingen mit der uid verloren, der Compositor käme nicht an Bildschirm und Eingabe |
+| `drivers` | offen (nur altes Linux-Abbild) | `finit_module` über `modprobe` im Ubuntu-Bereich (unshare, mount, chroot), `/sys/module/firmware_class/parameters/path` | Einmal-Dienst, auf Linux ganz root-Arbeit. Die Datei nennt nur `load_driver`; auf dem Ultar-Kern bräuchte derselbe Weg auch `mount` |
+| `netzregeln` | offen (nur altes Linux-Abbild) | `nft` (`CAP_NET_ADMIN`), liest `/data/ultar/zellen/netz.toml` | Mit eigener uid würden die Regeln auf Linux nicht gesetzt, „Gerät aus“ gälte nicht. Der Ultar-Kern hat seine eigene Brandmauer und kein nftables |
+| `ril` | offen (nur altes Linux-Abbild) | IPC-Noden des Samsung-Modems, Adresse und Routen der Mobilfunk-Schnittstelle | Gruppe für die Modem-Noden und `CAP_NET_ADMIN` über den uid-Wechsel. Nicht im A30-Baum der Release |
+
+Was daraus folgt, in dieser Reihenfolge:
+
+1. **Entscheidung des Inhabers:** bleibt das alte Linux-Abbild (`scripts/build-initramfs.sh`, `build-pc-image.sh`,
+   `make-release.sh`)? Fällt es weg, fallen `net`, `drivers`, `netzregeln`, `ril` samt ihren Zeilen in
+   `ROOT_ALLOWED` mit weg und Gruppe A ist für `net` erledigt.
+2. **`ultar-init` auf Linux:** erklärte Rechte als Capabilities über den uid-Wechsel behalten (`PR_SET_KEEPCAPS`,
+   `capset`, Ambient-Satz). Das gibt auf dem A30 auch den rund 30 Diensten mit eigener uid ihre erklärten Rechte,
+   die sie dort heute nicht haben – deshalb eine eigene Entscheidung und kein Beifang von 7.2.
+3. **Kern:** ein Recht nur für Besitzer und Modus von Gerätenoden unter `/dev`. Erst damit lohnt eine eigene uid
+   für `seat`.

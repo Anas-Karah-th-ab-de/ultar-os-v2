@@ -175,6 +175,9 @@ are unmounted, power off or restart.
   (needs the surface to create its exchange files for a group), the tests on the root-only control socket
   (needs `init.control` over the bus for `system.admin`), the vendor HALs (the Android daemons expect root).
 * On Linux the rights list is not enforced (no capability drop); a root service keeps root's capabilities there.
+  A service with a user keeps none of them: the launcher only switches the ids. A root service that needs a
+  capability on Linux (`seat`, and `net`, `drivers`, `netzregeln`, `ril` of the Linux initramfs image) cannot get
+  a user until the launcher keeps the declared rights as capabilities (`docs/ROADMAP-SECURITY.md`, "Stand 7.2").
 * Exit codes 120–127 of a service itself are read as launcher failures in the journal word (only the word).
 * `cpu.weight` has no controller on the Ultar kernel (skipped, reported); on Linux hybrid cgroup v1 machines
   the tree is "not there" (only cgroup2 at the group root is used).
