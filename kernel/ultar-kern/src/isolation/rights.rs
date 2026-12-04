@@ -52,10 +52,17 @@ impl Rights {
     /// Compute on the graphics unit through `/dev/dri/renderD128` (the model service). It opens that
     /// node and nothing else: no frame buffer, no input device, none of the other raw devices.
     pub const COMPUTE: Rights = Rights(1 << 15);
+    /// Set group and mode of device nodes below `/dev` and announce an input node again – far
+    /// narrower than `FILE_ADMIN` (`perm/dev.rs`): only device nodes, never an ordinary file or
+    /// another tree; never a node the kernel gates itself (`/dev/ultar/…`: service nodes, raw
+    /// partitions) or a terminal; the owner stays root, the group is never one of the holder's own
+    /// and the bits for everybody never grow – so nothing the holder sets opens a device to itself.
+    /// The seat service needs it (`ultar-devd-seat`: input and display nodes for the group `seat`).
+    pub const DEVICE_NODES: Rights = Rights(1 << 16);
     /// No right at all.
     pub const NONE: Rights = Rights(0);
     /// Every right: the set of programs started by the kernel.
-    pub const ALL: Rights = Rights(0xffff);
+    pub const ALL: Rights = Rights(0x1ffff);
 
     /// Raw bit mask (for `prctl`).
     pub fn bits(self) -> u64 {
