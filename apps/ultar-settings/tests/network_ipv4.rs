@@ -174,3 +174,17 @@ fn airplane_mode_is_a_switch_when_the_device_has_radios() {
     let app = open(&world);
     assert!(app.view.node(Act::NetAirplane).is_none(), "no dead switch");
 }
+
+#[test]
+fn zz_diagnose() {
+    use ultar_ui::event::{Event, Modifiers};
+    let world = wired();
+    let mut app = open(&world);
+    let n = node(&app, Act::NetIpv4(0));
+    app.ui.focus(n).expect("focus");
+    let r = app.handle(Event::Key { key: Key::Space, modifiers: Modifiers::NONE });
+    eprintln!("step1 {:?} dialog={:?}", r.as_ref().err(), app.state.dialog);
+    eprintln!("fields {:?} content {:?}", app.view.dialog_fields, app.view.content);
+    for i in 65585..65600u32 { let _ = i; }
+    panic!("diag");
+}
