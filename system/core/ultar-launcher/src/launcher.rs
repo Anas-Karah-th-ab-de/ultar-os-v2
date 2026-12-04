@@ -127,6 +127,7 @@ impl Core {
         if written.is_err() {
             if let Some(path) = &self.config.paths.compositor_rights {
                 rightsfile::withdraw(path);
+                rightsfile::withdraw(&path.with_file_name(rightsfile::ORIGINS_FILE));
             }
             if let Some(path) = &self.config.paths.bus_apps {
                 rightsfile::withdraw(path);
@@ -148,7 +149,22 @@ impl Core {
             .filter(|(_, e)| e.installed)
             .map(|(_, e)| (e.uid, e.granted))
             .collect();
+        rightsfile::write_origins(path, &self.origins()).map_err(|e| LaunchError::Storage(e.into()))?;
         rightsfile::write(path, &apps).map_err(|e| LaunchError::Storage(e.into()))
+    }
+
+    /// Where the installed apps of other systems come from, by uid (the compositor's
+    /// origin badges): from their checked manifest, never from the app.
+    fn origins(&self) -> Vec<(u32, &'static str)> {
+        self.store
+            .state
+            .apps()
+            .filter(|(_, e)| e.installed && e.profile == crate::profile::ProfileName::Foreign)
+            .filter_map(|(id, e)| {
+                let bytes = self.store.load_manifest(id).ok()?;
+                Some((e.uid, crate::foreign::origin(&bytes)?))
+            })
+            .collect()
     }
 }
 

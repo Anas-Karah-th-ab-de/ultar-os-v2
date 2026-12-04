@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::camera::{Prepare, PrepareReply, SERVICE};
 use ultar_bus::messages::foreign::{Cameras, Changed};
 use ultar_bus::messages::launcher::{AppStatus, List};
+use ultar_bus::messages::sensor::CameraUse;
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Service};
@@ -48,6 +49,8 @@ pub struct CameraService {
     asking: bool,
     /// When the list last arrived.
     listed: Option<Instant>,
+    /// The apps that get pictures now, with their number of streams (`sensor.camera`).
+    watching: std::collections::BTreeMap<String, usize>,
 }
 
 impl CameraService {
@@ -60,7 +63,43 @@ impl CameraService {
             present,
             asking: false,
             listed: None,
+            watching: std::collections::BTreeMap::new(),
         }
+    }
+
+    /// Keeps who watches and reports it when that changed (`sensor.camera`, the green
+    /// recording mark of the shell): the service that hands out the camera is the one that
+    /// knows.
+    fn on_event(&mut self, event: &Event, bus: &Bus<'_, Self>) {
+        Self::log_event(event, bus);
+        if self.watch(event) {
+            bus.retain(&CameraUse::of(self.watching.keys()));
+        }
+    }
+
+    /// Follows one event; `true` when the set of watching apps changed.
+    pub fn watch(&mut self, event: &Event) -> bool {
+        match event {
+            Event::Started { app, .. } => {
+                let streams = self.watching.entry(app.clone()).or_default();
+                *streams += 1;
+                *streams == 1
+            }
+            Event::Ended { app, .. } => match self.watching.get_mut(app) {
+                Some(streams) if *streams > 1 => {
+                    *streams -= 1;
+                    false
+                }
+                Some(_) => self.watching.remove(app).is_some(),
+                None => false,
+            },
+            Event::Refused { .. } => false,
+        }
+    }
+
+    /// The apps that get pictures now.
+    pub fn watching(&self) -> CameraUse {
+        CameraUse::of(self.watching.keys())
     }
 
     fn log_event(event: &Event, bus: &Bus<'_, Self>) {
@@ -123,13 +162,15 @@ impl Service for CameraService {
     }
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
+        // nobody watches yet: a mark left from an earlier run goes
+        bus.retain(&self.watching());
         let Some(engine) = self.engine.take() else {
             return;
         };
         let poster = bus.poster();
         let post = move |event: Event| {
-            poster.post(Box::new(move |_: &mut CameraService, bus| {
-                CameraService::log_event(&event, bus);
+            poster.post(Box::new(move |s: &mut CameraService, bus| {
+                s.on_event(&event, bus);
             }))
         };
         let started = std::thread::Builder::new()
@@ -201,6 +242,35 @@ mod tests {
             instances: Vec::new(),
             size_bytes: None,
         }
+    }
+
+    #[test]
+    fn who_watches_is_followed_per_stream() {
+        use crate::proto::{Mode, Status};
+        let engine_free = CameraService {
+            shared: Arc::new(Shared::default()),
+            engine: None,
+            present: Box::new(|| true),
+            asking: false,
+            listed: None,
+            watching: std::collections::BTreeMap::new(),
+        };
+        let mut s = engine_free;
+        let started = |app: &str| Event::Started {
+            app: app.into(),
+            mode: Mode::Full,
+        };
+        let ended = |app: &str| Event::Ended {
+            app: app.into(),
+            why: Status::Ok,
+        };
+        assert!(s.watch(&started("foreign.apk-scan")));
+        assert!(!s.watch(&started("foreign.apk-scan")), "a second stream");
+        assert_eq!(s.watching().apps, ["foreign.apk-scan"]);
+        assert!(!s.watch(&ended("foreign.apk-scan")), "one stream still runs");
+        assert!(s.watch(&ended("foreign.apk-scan")));
+        assert!(!s.watching().in_use());
+        assert!(!s.watch(&ended("foreign.apk-chat")));
     }
 
     #[test]

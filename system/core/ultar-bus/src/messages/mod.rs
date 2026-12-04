@@ -91,6 +91,9 @@
 //! | `voice.set_enabled` / `set_language` / `set_model` / `enroll` / `forget` / `test` / `set_locked` / `owner_confirmed` | calls | - | voice control service |
 //! | `audio.mic` | topic | no | microphone chunks of the audio service, only while `audio.capture` is on |
 //! | `audio.capture` / `audio.play` | calls | - | the voice service asks the audio service for the microphone stream and plays clips |
+//! | `sensor.camera` | topic | yes | camera service: who gets the camera's pictures (see [`sensor`]) |
+//! | `security.state` | topic | yes | `ultar-init`: what the start proved (see [`security`]) |
+//! | `settings.history` / `undo` | calls | – | `settingsd`: what changed, and back (see [`settings_history`]) |
 //!
 //! Every user-visible string is a [`crate::Text`] (i18n key + arguments).
 
@@ -139,9 +142,12 @@ pub mod notify_mirror;
 pub mod ocr;
 pub mod office;
 pub mod power;
+pub mod security;
+pub mod sensor;
 pub mod session;
 pub mod settings;
 mod settings_access;
+pub mod settings_history;
 mod settings_ext;
 pub mod shell;
 pub mod sysdialog;

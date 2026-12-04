@@ -21,6 +21,9 @@ use ultar_bus::messages::settings::{
     PendingReply, PendingResolved, Reset, ResetReply, Revert, Set, SetAccessibility, SetDisplays,
     SetReply, Shutdown, StoreReport,
 };
+use ultar_bus::messages::settings_history::{
+    History as HistoryCall, HistoryReply, Undo, UndoOutcome, UndoReply,
+};
 use ultar_bus::{BusError, Call, Client, ErrorCode, IncomingRequest, ServiceEndpoint};
 
 mod accessibility;
@@ -114,6 +117,7 @@ fn decode<C: Call>(request: &IncomingRequest) -> Result<C, ErrorCode> {
 struct Worker {
     bus: Client,
     core: Core,
+    history: crate::history::History,
     access: Box<dyn Access>,
     clock: Arc<dyn Clock>,
     on_error: ErrorSink,
@@ -173,6 +177,33 @@ impl Worker {
         };
     }
 
+    /// `set`, `reset`, `undo` (each kept in the history) and `history`.
+    fn change(&mut self, request: IncomingRequest) {
+        let mut history = std::mem::take(&mut self.history);
+        match request.method() {
+            "set" => self.serve::<Set>(request, |core, caller, call| {
+                let old = core.get(&call.key).ok();
+                let changed = core.set(caller, &call.key, call.value.into())?;
+                remember(&mut history, core, caller, &call.key, old.filter(|_| changed));
+                Ok(SetReply { changed })
+            }),
+            "reset" => self.serve::<Reset>(request, |core, caller, call| {
+                let old = core.get(&call.key).ok();
+                let changed = core.reset(caller, &call.key)?;
+                remember(&mut history, core, caller, &call.key, old.filter(|_| changed));
+                Ok(ResetReply { changed })
+            }),
+            "undo" => self.serve::<Undo>(request, |core, caller, call| {
+                undo(&mut history, core, caller, call.id)
+            }),
+            _ => {
+                let entries = history.entries();
+                self.serve::<HistoryCall>(request, |_, _, _| Ok(HistoryReply { entries }));
+            }
+        }
+        self.history = history;
+    }
+
     /// Handles one request; returns `false` when the service has to end.
     fn handle(&mut self, request: IncomingRequest) -> bool {
         self.stats.requests.fetch_add(1, Ordering::Relaxed);
@@ -183,10 +214,7 @@ impl Worker {
                     value: Some(value.into()),
                 })
             }),
-            "set" => self.serve::<Set>(request, |core, caller, call| {
-                let changed = core.set(caller, &call.key, call.value.into())?;
-                Ok(SetReply { changed })
-            }),
+            "set" | "history" | "undo" | "reset" => self.change(request),
             // login.access: only `accessibility.*` (server/accessibility.rs).
             "set_accessibility" => {
                 self.serve::<SetAccessibility>(request, accessibility::set);
@@ -194,10 +222,6 @@ impl Worker {
             "accessibility" => {
                 self.serve::<Accessibility>(request, |core, _, _| Ok(accessibility::values(core)));
             }
-            "reset" => self.serve::<Reset>(request, |core, caller, call| {
-                let changed = core.reset(caller, &call.key)?;
-                Ok(ResetReply { changed })
-            }),
             "list" => self.serve::<ListRequest>(request, |core, caller, call| {
                 let panels = core.list(caller, call.panel.as_deref())?;
                 Ok(ListReply { panels })
@@ -285,6 +309,46 @@ impl Worker {
     }
 }
 
+/// Keeps a change that happened (`old`: the value before, `None` when nothing changed).
+fn remember(
+    history: &mut crate::history::History,
+    core: &Core,
+    caller: &Caller,
+    key: &str,
+    old: Option<crate::value::Value>,
+) {
+    let (Some(old), Ok(new)) = (old, core.get(key)) else {
+        return;
+    };
+    let at = crate::history::wall_seconds();
+    history.record(at, key, old, new, &caller.identity);
+}
+
+/// Sets the value from before change `id` again, with the caller's rights – only while the
+/// setting still has the value that change gave it (else a newer change would be lost).
+fn undo(
+    history: &mut crate::history::History,
+    core: &mut Core,
+    caller: &Caller,
+    id: u64,
+) -> Result<UndoReply, crate::error::SettingsError> {
+    let Some(change) = history.get(id).cloned() else {
+        return Ok(UndoReply {
+            outcome: UndoOutcome::Unknown,
+        });
+    };
+    if core.get(&change.key)? != change.new {
+        return Ok(UndoReply {
+            outcome: UndoOutcome::Stale,
+        });
+    }
+    let changed = core.set(caller, &change.key, change.old.clone())?;
+    remember(history, core, caller, &change.key, Some(change.new).filter(|_| changed));
+    Ok(UndoReply {
+        outcome: UndoOutcome::Done,
+    })
+}
+
 fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> Result<JoinHandle<()>, BusError> {
     thread::Builder::new()
         .name(name.to_owned())
@@ -341,6 +405,7 @@ impl Server {
         let worker = Worker {
             bus: bus.clone(),
             core,
+            history: crate::history::History::default(),
             access,
             clock,
             on_error,
