@@ -221,7 +221,10 @@ pub(crate) fn ev_wischen(a: (f32, f32), b: (f32, f32), ms: u64) -> Result<(), St
     for i in 1..=n {
         let t = i as f32 / n as f32;
         std::thread::sleep(Duration::from_millis(ms / n));
-        schreibe(MAUS, &maus_pos(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)?)?;
+        schreibe(
+            MAUS,
+            &maus_pos(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)?,
+        )?;
     }
     schreibe(MAUS, &[ev(1, 0x110, 0), SYN])
 }
@@ -390,7 +393,10 @@ pub(crate) fn ev_tasten(codes: &[(u16, Mod)]) -> Result<(), String> {
 
 /// Key events (code, 1 = down / 0 = up) into the keyboard device, each with its report.
 pub(crate) fn ev_folge(folge: &[(u16, i32)]) -> Result<(), String> {
-    let e: Vec<[u8; 24]> = folge.iter().flat_map(|&(c, v)| [ev(1, c, v), SYN]).collect();
+    let e: Vec<[u8; 24]> = folge
+        .iter()
+        .flat_map(|&(c, v)| [ev(1, c, v), SYN])
+        .collect();
     schreibe(TASTATUR, &e)
 }
 
@@ -456,13 +462,22 @@ mod tests {
         let mut png = Vec::new();
         let mut enc = png::Encoder::new(&mut png, 3, 2);
         enc.set_color(png::ColorType::Rgb);
-        enc.write_header().unwrap().write_image_data(&[0; 18]).unwrap();
+        enc.write_header()
+            .unwrap()
+            .write_image_data(&[0; 18])
+            .unwrap();
         std::fs::write(&quelle, &png).unwrap();
         let ziel = d.join("bildschirm.png");
         let ziel = ziel.to_str().unwrap();
         let antwort = format!("{} 3x2\n", quelle.display());
-        assert_eq!(fest_ablegen(&antwort, ziel).unwrap(), format!("{ziel} 3x2\n"));
-        assert_eq!(fest_ablegen(&format!("{ziel} 3x2"), ziel).unwrap(), format!("{ziel} 3x2\n"));
+        assert_eq!(
+            fest_ablegen(&antwort, ziel).unwrap(),
+            format!("{ziel} 3x2\n")
+        );
+        assert_eq!(
+            fest_ablegen(&format!("{ziel} 3x2"), ziel).unwrap(),
+            format!("{ziel} 3x2\n")
+        );
         assert!(fest_ablegen("/nirgends.png 1x1", ziel).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }

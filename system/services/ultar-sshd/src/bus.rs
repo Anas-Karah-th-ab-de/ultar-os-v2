@@ -138,7 +138,11 @@ pub fn zeile(l: &TextLine) -> String {
 /// `lesen`: the lines of text on the primary screen, from the top down.
 pub fn lesen(sock: &Path) -> Result<String, String> {
     let c = verbinden(sock)?;
-    match c.call(&Text { output: None }, WARTEN).map_err(fehler)?.outcome {
+    match c
+        .call(&Text { output: None }, WARTEN)
+        .map_err(fehler)?
+        .outcome
+    {
         TextOutcome::Lines(l) => Ok(l.iter().map(zeile).collect()),
         anders => Err(format!("Texterkennung: {anders:?}")),
     }
@@ -277,7 +281,10 @@ mod tests {
             einstellung(&w.sock, "appearance.theme").unwrap(),
             "appearance.theme = dark\n"
         );
-        assert_eq!(einstellung(&w.sock, "gibt.es.nicht").unwrap(), "gibt.es.nicht = \n");
+        assert_eq!(
+            einstellung(&w.sock, "gibt.es.nicht").unwrap(),
+            "gibt.es.nicht = \n"
+        );
         assert_eq!(
             tastatur(&w.sock),
             Some((vec![Belegung::Ar, Belegung::En], Belegung::En))
@@ -289,7 +296,10 @@ mod tests {
     fn oeffne_startet_die_seite_ueber_den_launcher() {
         let w = welt("start");
         let t = oeffne(&w.sock, "appearance").unwrap();
-        assert!(t.starts_with("geoeffnet: settings settings://appearance"), "{t}");
+        assert!(
+            t.starts_with("geoeffnet: settings settings://appearance"),
+            "{t}"
+        );
         oeffne(&w.sock, "app:editor").unwrap();
         let s = w.gestartet.lock().unwrap().clone();
         assert_eq!(s[0].app, "settings");
@@ -314,7 +324,10 @@ mod tests {
             ziel("wifi"),
             ("settings".into(), Some("settings://wifi".into()))
         );
-        assert_eq!(ziel("trash:///"), ("trash".into(), Some("trash:///".into())));
+        assert_eq!(
+            ziel("trash:///"),
+            ("trash".into(), Some("trash:///".into()))
+        );
         assert_eq!(wert_text(Some(&SettingValue::Flag(true))), "true");
         assert_eq!(
             wert_text(Some(&SettingValue::List(vec!["a".into(), "b".into()]))),

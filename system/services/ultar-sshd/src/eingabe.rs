@@ -198,11 +198,9 @@ pub fn abschnitte(text: &str, aktiv: Belegung, liste: &[Belegung]) -> Result<Vec
     let mut out: Vec<Abschnitt> = Vec::new();
     let mut jetzt = aktiv;
     for c in text.chars() {
-        let treffer = code_in(c, jetzt).map(|k| (jetzt, k)).or_else(|| {
-            liste
-                .iter()
-                .find_map(|&b| code_in(c, b).map(|k| (b, k)))
-        });
+        let treffer = code_in(c, jetzt)
+            .map(|k| (jetzt, k))
+            .or_else(|| liste.iter().find_map(|&b| code_in(c, b).map(|k| (b, k))));
         let (b, k) = treffer.ok_or(c)?;
         jetzt = b;
         match out.last_mut() {
@@ -305,7 +303,10 @@ mod tests {
         let b: Vec<Belegung> = a.iter().map(|x| x.belegung).collect();
         assert_eq!(b, vec![Belegung::En, Belegung::Ar]);
         assert_eq!(a[0].tasten[0], (22, Mod::Umschalt), "U");
-        assert_eq!(abschnitte("a\u{1F600}", Belegung::En, &[Belegung::En]), Err('\u{1F600}'));
+        assert_eq!(
+            abschnitte("a\u{1F600}", Belegung::En, &[Belegung::En]),
+            Err('\u{1F600}')
+        );
         assert_eq!(
             abschnitte("\u{645}", Belegung::En, &[Belegung::En]),
             Err('\u{645}'),
@@ -329,7 +330,11 @@ mod tests {
 
     #[test]
     fn rad() {
-        assert_eq!(rad_schritte(2, 0), vec![(8, -1), (8, -1)], "down = negative REL_WHEEL");
+        assert_eq!(
+            rad_schritte(2, 0),
+            vec![(8, -1), (8, -1)],
+            "down = negative REL_WHEEL"
+        );
         assert_eq!(rad_schritte(-1, 0), vec![(8, 1)]);
         assert_eq!(rad_schritte(0, -2), vec![(6, -1), (6, -1)]);
         assert!(rad_schritte(0, 0).is_empty());

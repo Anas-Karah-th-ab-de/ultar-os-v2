@@ -4,7 +4,9 @@
 //! (desktop shell: pages, state, text on the screen).
 
 use crate::bus;
-use crate::eingabe::{abschnitte, druck_folge, kombination, rad_schritte, wechsel, Belegung, Druck};
+use crate::eingabe::{
+    abschnitte, druck_folge, kombination, rad_schritte, wechsel, Belegung, Druck,
+};
 use crate::eingabe::{LEER, SUPER};
 use crate::msg::{
     EINGABEGERAET, GEOEFFNET, HELFER_FEHLT, KEIN_WEG, OBERFLAECHE_FEHLT, OEFFNE, TASTATUR_HINWEIS,
@@ -41,7 +43,11 @@ pub fn ausfuehren(w: &[&str], roh: &str) -> Option<Result<String, String>> {
 
 /// The rest of the raw line after its first word, without surrounding quotes.
 fn nach_wort<'a>(roh: &'a str, wort: &str) -> &'a str {
-    let t = roh.trim_start().strip_prefix(wort).unwrap_or("").trim_start();
+    let t = roh
+        .trim_start()
+        .strip_prefix(wort)
+        .unwrap_or("")
+        .trim_start();
     t.strip_prefix('"')
         .and_then(|x| x.strip_suffix('"'))
         .unwrap_or(t)
@@ -57,13 +63,20 @@ fn tippen(x: &str, y: &str) -> Result<String, String> {
 }
 
 fn wischen(a: (&str, &str), b: (&str, &str), ms: Option<&str>) -> Result<String, String> {
-    let ms: u64 = ms.and_then(|m| m.parse().ok()).unwrap_or(300).clamp(50, 5000);
+    let ms: u64 = ms
+        .and_then(|m| m.parse().ok())
+        .unwrap_or(300)
+        .clamp(50, 5000);
     let (a, b) = (koord(a.0, a.1)?, koord(b.0, b.1)?);
     let n = 12;
     let mut z = vec![format!("ab {} {}", a.0, a.1)];
     for i in 1..=n {
         let t = i as f32 / n as f32;
-        z.push(format!("zieh {} {}", a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t));
+        z.push(format!(
+            "zieh {} {}",
+            a.0 + (b.0 - a.0) * t,
+            a.1 + (b.1 - a.1) * t
+        ));
     }
     z.push("auf".into());
     // surface remote: steps with a pause, so the surface sees the drag
@@ -97,7 +110,9 @@ fn rollen(x: &str, y: &str, rest: &[&str]) -> Result<String, String> {
     }
     let (u, v) = koord(x, y)?;
     ev_rollen(u, v, &rad_schritte(dy, dx))?;
-    Ok(format!("gerollt {dy} {dx} bei {u:.3} {v:.3}{EINGABEGERAET}\n"))
+    Ok(format!(
+        "gerollt {dy} {dx} bei {u:.3} {v:.3}{EINGABEGERAET}\n"
+    ))
 }
 
 /// `taste NAME` or a combination (`strg+alt+t`, `super`, `alt+links`).
@@ -165,7 +180,9 @@ fn text_in_belegungen(t: &str, liste: &[Belegung], aktiv: Belegung) -> Result<St
 }
 
 fn oeffne(s: &str, sprache: Option<&str>) -> Result<String, String> {
-    let z = format!("oeffne {s} {}", sprache.unwrap_or("")).trim().to_string();
+    let z = format!("oeffne {s} {}", sprache.unwrap_or(""))
+        .trim()
+        .to_string();
     if fern(&[z]) {
         std::thread::sleep(Duration::from_millis(400));
         return Ok(format!("{GEOEFFNET} {s}\n"));
