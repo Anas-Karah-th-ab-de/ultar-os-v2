@@ -381,3 +381,10 @@ Not proven / open:
   the launcher's next start or 24 hours.
 * The administrator's rule (`launcher.*`) includes `launcher.files`.
 * Large files are still hashed on the service loop.
+
+## Nachtrag 04.12.2026 (4): the kernel lists a namespace's own interfaces (OFFEN-PLAN 6.5 a)
+
+Branch `offen/kern-fd`. In a network namespace of its own `/proc/net/dev` now shows `lo` only (before:
+every card of the device with its counters, never `lo`); see `docs/integration/zell-netz.md`. `tests/jobs.rs`,
+built static, on the kernel in QEMU with `ULTAR_TEST_HELPER` and `ULTAR_JOBS_TREE=/sys/fs/cgroup`: 10 of 10
+(before 9; `a_job_reaches_nothing_outside_its_cell` failed at "only `lo`"). Not run on a device.
