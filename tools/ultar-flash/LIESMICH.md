@@ -86,3 +86,9 @@ prüft sie gegen `SHA256SUMS` und startet die Installation. Solange das Projekt 
 
 ## Kommandozeile
 `UltarFlash.exe --cli detect | drivers <ordner> | full <ordner> [--large] | check <paket> <sicherung> | flash <paket> <sicherung> --yes <modell> | restore <sicherung> --yes <modell> | update [--download]`
+
+## Stand 04.12.2026
+
+Das Start-Ramdisk `ultar-initramfs-aarch64.cpio.gz` wird nicht mehr gebaut (das alte Linux-Abbild ist
+gestrichen, Updates alter A30-Installationen entfallen). Ultar Flash kann damit nur noch ein vorhandenes,
+altes Ramdisk einspielen; der A30-Baum kommt aus `tools/release/build-a30.sh`.

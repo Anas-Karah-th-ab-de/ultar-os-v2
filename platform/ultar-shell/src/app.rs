@@ -3677,7 +3677,8 @@ impl App {
         self.focus_reset = true;
         match sys::save("net.toml", &self.net) {
             Ok(()) => {
-                sys::ctl("restart net");
+                // kein `restart net` mehr: den Dienst gibt es seit 04.12.2026 nicht (ultar-netd
+                // liest net.toml nicht); die Datei bleibt für ultar-net von Hand
                 self.toast(self.t("Saved").into());
             }
             Err(e) => self.toast(format!("{}: {e}", self.t("Could not save"))),
