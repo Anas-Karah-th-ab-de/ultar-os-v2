@@ -41,7 +41,9 @@ pub(crate) fn permission(
     let by = request.caller().to_owned();
     let mut done = None;
     let mut set = |app: String, permission: String| -> Answer {
-        let reply = launcher.set_permission(&app, &permission, grant).map_err(code)?;
+        let reply = launcher
+            .set_permission(&app, &permission, grant)
+            .map_err(code)?;
         done = Some(Recorded::Permission {
             app,
             permission,
