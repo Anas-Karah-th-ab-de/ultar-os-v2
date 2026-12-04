@@ -7,6 +7,7 @@ use std::time::Duration;
 use ultar_bus::messages::agent::{Brain, Card, CardState, Progress, StepOutcome};
 use ultar_bus::messages::audio::{AudioOutcome, SetMute, SetVolume};
 use ultar_bus::messages::launcher::{launcher_id, List, Role, Start};
+use ultar_bus::messages::launcher::{PickTicket, PICK_CALL_SECONDS};
 use ultar_bus::messages::llm::Complete;
 use ultar_bus::messages::llm_cloud::CloudComplete;
 use ultar_bus::messages::mesh::{HandoffSend, MeshState, SendFile, SendOutcome};
@@ -20,6 +21,8 @@ use ultar_bus::{Client, Text, TextArg};
 pub(crate) const CALL_TIME: Duration = Duration::from_secs(5);
 /// How long another device's helper may take.
 const REMOTE_TIME: Duration = Duration::from_secs(155);
+/// The bus identity of the service that sends files to the person's devices.
+const MESH_IDENTITY: &str = "system.mesh";
 /// How long a model may take for one answer.
 pub const THINK_TIME: Duration = Duration::from_secs(125);
 /// The helper's app id in the trusted dialog.
@@ -163,10 +166,24 @@ impl BusTools<'_> {
         Self::offered(self.client.call(&HandoffSend { target }, CALL_TIME))
     }
 
-    fn send_file(&self, device: &str, path: &str) -> Outcome {
+    /// The helper names no file: the person chooses it in the Files window, and the
+    /// launcher's ticket for that choice is all the mesh gets.
+    fn send_file(&self, device: &str) -> Outcome {
+        let pick = PickTicket {
+            service: MESH_IDENTITY.to_owned(),
+            start: String::new(),
+        };
+        let wait = Duration::from_secs(PICK_CALL_SECONDS);
+        let chosen = match self.client.call(&pick, wait) {
+            Ok(reply) => reply.chosen,
+            Err(_) => return done(false, "the Files window could not be opened"),
+        };
+        let Some(chosen) = chosen else {
+            return done(false, "the person chose no file");
+        };
         let send = SendFile {
             device: device.to_owned(),
-            path: path.to_owned(),
+            ticket: chosen.ticket,
         };
         Self::offered(self.client.call(&send, CALL_TIME))
     }
@@ -285,7 +302,7 @@ impl Toolbox for BusTools<'_> {
             "wifi" => self.wifi(call.arg("on")),
             "devices" => self.devices(),
             "continue_on" => self.continue_on(call.arg("device")),
-            "send_file" => self.send_file(call.arg("device"), call.arg("path")),
+            "send_file" => self.send_file(call.arg("device")),
             "ask_device" => self.ask_device(call.arg("device"), call.arg("request")),
             "bluetooth" => self.bluetooth(call.arg("on")),
             "airplane" => self.airplane(call.arg("on")),

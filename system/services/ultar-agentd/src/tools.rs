@@ -73,7 +73,7 @@ pub const TOOLS: [Tool; 51] = [
     tool("office_change", Documents, Dangerous, &["tool", "place", "args"], "changes a document with one changing tool of Ultar Office (docx_replace_text, xlsx_set_cells, ...) and saves it; place and args as for office_read; the person confirms it first"),
     tool("devices", Devices, Reads, &[], "lists the person's paired devices and whether they are connected"),
     tool("continue_on", Devices, Changes, &["device"], "offers what is open here to another paired device (device id, or empty for the only one); that device asks its person"),
-    tool("send_file", Devices, Changes, &["device", "path"], "offers a file to a paired device; that device asks its person"),
+    tool("send_file", Devices, Changes, &["device"], "opens the Files window for the person to choose a file and offers the chosen file to a paired device; that device asks its person"),
     tool("ask_device", Devices, Changes, &["device", "request"], "asks the helper of a paired device (device id) to do the request there; works only when that device allows control"),
     tool("battery", Power, Reads, &[], "says the battery charge and whether the device is charging"),
     tool("suspend", Power, Dangerous, &[], "puts this device to sleep"),

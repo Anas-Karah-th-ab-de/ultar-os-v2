@@ -1,5 +1,6 @@
 //! Open files instead of paths, end to end through a real broker: the device mesh gets
-//! exactly the one file it named (read-only) or a new file in the downloads (write-only,
+//! exactly the one file the person chose to send (read-only, against a ticket that is
+//! good once, for it alone, for a short time) or a new file in the downloads (write-only,
 //! never replacing), an app gets exactly what the person chose in the picker – and
 //! nobody gets anything without the bus right `pass_fd`, through a link, or of a folder.
 
@@ -12,11 +13,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::filepick::{split_request, Choice, Picked, Purpose};
 use ultar_bus::messages::launcher::{
-    FileKeep, FileReceive, FileSend, Pick, PickReply, ERROR_INVALID, ERROR_LIMIT,
-    ERROR_START_FAILED, MAX_FILE_BYTES, MAX_RECEIVING,
+    FileKeep, FileReceive, FileSend, FileTicket, Pick, PickReply, PickTicket, Ticket,
+    ERROR_INVALID, ERROR_LIMIT, ERROR_START_FAILED, MAX_FILE_BYTES, MAX_RECEIVING, MAX_TICKETS,
 };
 use ultar_bus::{
-    Broker, BusError, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy,
+    Broker, BusError, Call, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy,
 };
 use ultar_launcher::handover::{Handover, PART_PREFIX};
 
@@ -40,10 +41,11 @@ call     = ["launcher.file_send", "launcher.file_receive", "launcher.file_keep"]
 
 [[rule]]
 identity = "app.editor"
-call     = ["launcher.pick"]
+call     = ["launcher.pick", "launcher.pick_ticket"]
 
 [[rule]]
 identity = "app.files"
+call     = ["launcher.file_ticket"]
 publish  = ["files.picked"]
 "#
     )
@@ -64,6 +66,11 @@ struct World {
 }
 
 fn world(tag: &str, pass: &str) -> World {
+    world_with(tag, pass, None)
+}
+
+/// A world whose tickets are good for `life` (`None`: as shipped).
+fn world_with(tag: &str, pass: &str, life: Option<Duration>) -> World {
     let dir = std::env::temp_dir().join(format!("ultar-handover-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let areas = dir.join("areas");
@@ -81,7 +88,11 @@ fn world(tag: &str, pass: &str) -> World {
     let connect = |socket: &str| {
         Client::connect(&dir.join(socket), ClientOptions::named("handover-test")).unwrap()
     };
-    let handover = Arc::new(Handover::new(Some(areas.clone()), None));
+    let handover = Handover::new(Some(areas.clone()), None);
+    let handover = Arc::new(match life {
+        Some(life) => handover.with_ticket_life(life),
+        None => handover,
+    });
     let service = connect("launcher.sock");
     let picks = service.subscribe::<Picked>().unwrap();
     let follower = Arc::clone(&handover);
@@ -123,12 +134,28 @@ impl World {
         path
     }
 
-    fn send(&self, place: &str) -> Result<(String, u64, Vec<OwnedFd>), BusError> {
-        let call = FileSend {
+    /// The Files window says: the person chose `place` to be sent by `service`.
+    fn ticket(&self, place: &str, service: &str) -> Result<Ticket, BusError> {
+        let call = FileTicket {
             place: place.to_owned(),
+            service: service.to_owned(),
+        };
+        self.files.call(&call, WAIT)
+    }
+
+    /// The mesh redeems `ticket`.
+    fn redeem(&self, ticket: &str) -> Result<(String, u64, Vec<OwnedFd>), BusError> {
+        let call = FileSend {
+            ticket: ticket.to_owned(),
         };
         let (reply, fds) = self.mesh.call_with_fds(&call, &[], WAIT)?;
         Ok((reply.name, reply.size, fds))
+    }
+
+    /// The whole way of a file the person chose in Files: ticket, then the mesh's call.
+    fn send(&self, place: &str) -> Result<(String, u64, Vec<OwnedFd>), BusError> {
+        let ticket = self.ticket(place, "system.mesh")?;
+        self.redeem(&ticket.ticket)
     }
 
     fn receive(&self, name: &str, size: u64) -> Result<(u64, File), BusError> {
@@ -163,14 +190,27 @@ impl World {
         start: &str,
         choose: impl FnOnce(&str) -> Vec<Picked>,
     ) -> Result<(PickReply, Vec<OwnedFd>), BusError> {
+        let call = Pick {
+            purpose,
+            start: start.to_owned(),
+        };
+        self.ask(call, purpose, choose)
+    }
+
+    /// The editor makes `call` (`pick` or `pick_ticket`); this test is the Files window,
+    /// which must have been asked for `purpose`.
+    fn ask<C>(
+        &self,
+        call: C,
+        purpose: Purpose,
+        choose: impl FnOnce(&str) -> Vec<Picked>,
+    ) -> Result<(C::Reply, Vec<OwnedFd>), BusError>
+    where
+        C: Call + Send + 'static,
+        C::Reply: Send + 'static,
+    {
         let before = self.started.lock().unwrap().len();
-        let (editor, call) = (
-            self.editor.clone(),
-            Pick {
-                purpose,
-                start: start.to_owned(),
-            },
-        );
+        let editor = self.editor.clone();
         let asking = std::thread::spawn(move || editor.call_with_fds(&call, &[], WAIT));
         let deadline = Instant::now() + WAIT;
         let uri = loop {
@@ -227,7 +267,7 @@ fn read(file: &mut File) -> std::io::Result<Vec<u8>> {
 }
 
 #[test]
-fn the_mesh_gets_the_one_file_it_named_for_reading_only() {
+fn the_mesh_gets_the_one_file_the_person_chose_for_reading_only() {
     let w = world("send", PASS);
     let content: Vec<u8> = (0..70_000u32).map(|i| (i % 251) as u8).collect();
     let host = w.write("documents/sub/notes.txt", &content);
@@ -302,13 +342,21 @@ fn without_the_bus_right_no_file_is_handed_over() {
     assert!(denied(
         w.pick(Purpose::File, "", |t| vec![World::chose(t, &a)])
     ));
-    // with it, an app still cannot ask for a file by its place: that is the mesh's call
+    // with it, an app still cannot redeem a ticket (that is the mesh's call), and neither
+    // an app nor the mesh can make one (that is the Files window's)
     let w = world("no-call", PASS);
     w.write("documents/a.txt", b"a");
+    let made = w.ticket("/areas/documents/a.txt", "system.mesh").unwrap();
     let call = FileSend {
-        place: "/areas/documents/a.txt".into(),
+        ticket: made.ticket,
     };
     assert!(denied(w.editor.call_with_fds(&call, &[], WAIT)));
+    let call = FileTicket {
+        place: "/areas/documents/a.txt".into(),
+        service: "system.mesh".into(),
+    };
+    assert!(denied(w.editor.call(&call, WAIT)));
+    assert!(denied(w.mesh.call(&call, WAIT)));
     assert!(denied(w.mesh.call_with_fds(
         &Pick {
             purpose: Purpose::File,
@@ -453,4 +501,141 @@ fn a_choice_that_is_no_file_of_the_areas_gives_nothing() {
     w.picker_starts.store(false, Ordering::SeqCst);
     let unstarted = w.pick(Purpose::File, "", nothing);
     assert!(refused(unstarted, ERROR_START_FAILED));
+}
+
+#[test]
+fn a_file_is_sent_only_against_the_ticket_of_the_persons_choice() {
+    let w = world("ticket", PASS);
+    let a = w.write("documents/a.txt", b"chosen");
+    w.write("documents/b.txt", b"not chosen");
+    // without a ticket nothing: no place can be named any more
+    for no_ticket in [
+        "",
+        "0123456789abcdef0123456789abcdef",
+        "/areas/documents/b.txt",
+        "files://documents/b.txt",
+        &a.display().to_string(),
+    ] {
+        assert!(refused(w.redeem(no_ticket), ERROR_INVALID), "{no_ticket}");
+    }
+    // a ticket made for another service is not the mesh's
+    let other = w.ticket("/areas/documents/a.txt", "app.editor").unwrap();
+    assert!(refused(w.redeem(&other.ticket), ERROR_INVALID));
+    // the ticket is bound to the file that was chosen, not to its name: what is put
+    // under the name afterwards is not sent
+    let made = w.ticket("/areas/documents/a.txt", "system.mesh").unwrap();
+    assert_eq!(made.name, "a.txt");
+    assert!(ultar_bus::messages::filepick::is_ticket(&made.ticket));
+    std::fs::rename(w.areas.join("documents/b.txt"), &a).unwrap();
+    let (name, size, mut fds) = w.redeem(&made.ticket).unwrap();
+    assert_eq!((name.as_str(), size, fds.len()), ("a.txt", 6, 1));
+    let mut file = File::from(fds.remove(0));
+    assert_eq!(read(&mut file).unwrap(), b"chosen");
+    assert!(file.write_all(b"x").is_err(), "read-only");
+    // once
+    assert!(refused(w.redeem(&made.ticket), ERROR_INVALID));
+    // what is no file of the person gets no ticket
+    for place in ["/areas/documents", "/areas/trash/a.txt", "/etc/passwd"] {
+        assert!(refused(w.ticket(place, "system.mesh"), ERROR_INVALID));
+    }
+    // a bounded number waits at once (one, made for the editor, still does)
+    let waiting: Vec<_> = (1..MAX_TICKETS)
+        .map(|_| w.ticket("/areas/documents/a.txt", "system.mesh").unwrap())
+        .collect();
+    assert!(refused(
+        w.ticket("/areas/documents/a.txt", "system.mesh"),
+        ERROR_LIMIT
+    ));
+    assert!(w.redeem(&waiting[0].ticket).is_ok());
+    assert!(w.ticket("/areas/documents/a.txt", "system.mesh").is_ok());
+}
+
+#[test]
+fn a_ticket_whose_time_is_over_gives_nothing() {
+    let w = world_with("ticket-old", PASS, Some(Duration::from_millis(60)));
+    w.write("documents/a.txt", b"chosen");
+    let fresh = w.ticket("/areas/documents/a.txt", "system.mesh").unwrap();
+    assert!(w.redeem(&fresh.ticket).is_ok());
+    let old = w.ticket("/areas/documents/a.txt", "system.mesh").unwrap();
+    std::thread::sleep(Duration::from_millis(150));
+    assert!(refused(w.redeem(&old.ticket), ERROR_INVALID));
+}
+
+#[test]
+fn a_choice_in_the_picker_gives_a_ticket_for_the_sender_and_no_file_to_the_asker() {
+    let w = world("pick-ticket", PASS);
+    let chosen = w.write("documents/photo.jpg", b"picture");
+    let call = || PickTicket {
+        service: "system.mesh".into(),
+        start: String::new(),
+    };
+    let (reply, fds) = w
+        .ask(call(), Purpose::File, |t| vec![World::chose(t, &chosen)])
+        .unwrap();
+    assert!(fds.is_empty(), "the asker holds no file");
+    let ticket = reply.chosen.unwrap();
+    assert_eq!(ticket.name, "photo.jpg");
+    let (name, _, mut fds) = w.redeem(&ticket.ticket).unwrap();
+    assert_eq!(name, "photo.jpg");
+    let mut file = File::from(fds.remove(0));
+    assert_eq!(read(&mut file).unwrap(), b"picture");
+    assert!(refused(w.redeem(&ticket.ticket), ERROR_INVALID), "once");
+    // cancelled, or not a file of the person: no ticket
+    let cancelled = |ticket: &str| {
+        vec![Picked {
+            ticket: ticket.to_owned(),
+            choice: None,
+        }]
+    };
+    let (reply, _) = w.ask(call(), Purpose::File, cancelled).unwrap();
+    assert_eq!(reply.chosen, None);
+    let folder = w.areas.join("documents");
+    let asked = w.ask(call(), Purpose::File, |t| vec![World::chose(t, &folder)]);
+    assert!(refused(asked, ERROR_INVALID));
+}
+
+#[test]
+fn to_edit_an_app_gets_exactly_the_chosen_existing_file_for_reading_and_writing() {
+    use std::io::{Seek, SeekFrom};
+    let w = world("edit", PASS);
+    let chosen = w.write("documents/sub/draft.txt", b"first text");
+    let beside = w.write("documents/sub/other.txt", b"untouched");
+    let (reply, mut fds) = w
+        .pick(Purpose::Edit, "", |t| vec![World::chose(t, &chosen)])
+        .unwrap();
+    let uri = w.started.lock().unwrap()[0].clone();
+    assert!(
+        uri.starts_with("files://documents/?pick=edit&ticket="),
+        "{uri}"
+    );
+    assert_eq!(reply.name.as_deref(), Some("draft.txt"));
+    assert_eq!(fds.len(), 1);
+    let fd = fds.remove(0);
+    // the file and nothing else: not its folder, not its neighbour
+    let flags = rustix::fs::OFlags::RDONLY;
+    for name in ["..", ".", "other.txt", "../other.txt"] {
+        let reached = rustix::fs::openat(&fd, name, flags, rustix::fs::Mode::empty());
+        assert!(reached.is_err(), "{name}");
+    }
+    let mut file = File::from(fd);
+    assert_eq!(read(&mut file).unwrap(), b"first text");
+    file.set_len(0).unwrap();
+    file.seek(SeekFrom::Start(0)).unwrap();
+    file.write_all(b"second").unwrap();
+    assert_eq!(std::fs::read(&chosen).unwrap(), b"second");
+    assert_eq!(std::fs::read(&beside).unwrap(), b"untouched");
+    // never a link, a folder, a place outside the areas - and nothing is made
+    let secret = w.dir.join("secret.txt");
+    std::fs::write(&secret, b"secret").unwrap();
+    let link = w.areas.join("documents/link.txt");
+    std::os::unix::fs::symlink(&secret, &link).unwrap();
+    let missing = w.areas.join("documents/missing.txt");
+    let folder = w.areas.join("documents/sub");
+    let gone = w.write("trash/gone.txt", b"g");
+    for bad in [&link, &folder, &secret, &missing, &gone] {
+        let asked = w.pick(Purpose::Edit, "", |t| vec![World::chose(t, bad)]);
+        assert!(refused(asked, ERROR_INVALID), "{}", bad.display());
+    }
+    assert!(!missing.exists());
+    assert_eq!(std::fs::read(&secret).unwrap(), b"secret");
 }

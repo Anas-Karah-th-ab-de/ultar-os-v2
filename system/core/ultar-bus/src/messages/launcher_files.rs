@@ -7,11 +7,16 @@
 //!   [`FileKeep`]). These three need the pseudo method [`FILES_METHOD`] as well, so a
 //!   policy line that names a call by mistake does not make its caller one who reads the
 //!   person's files.
+//! * A file is sent only when the person chose it: the choice is made in the Files
+//!   window ([`FileTicket`], Files' own call) or in the picker ([`PickTicket`]), and the
+//!   launcher answers it with a **ticket** – short-lived, usable once, bound to that one
+//!   file and to the service that may send it. [`FileSend`] takes nothing but a ticket.
 //! * An app asks the person for a file ([`Pick`]): the launcher starts the Files window
 //!   as the picker, waits for its answer (`files.picked`, which only Files may publish)
-//!   and hands the chosen file over – read-only, or for "save as" a file it just made.
+//!   and hands the chosen file over – read-only, for "save as" a file it just made, or,
+//!   to edit, the chosen existing file for reading and writing.
 //!
-//! Never a folder, never a link, never an existing file for writing.
+//! Never a folder, never a link, never a file the person did not choose.
 
 use super::filepick::Purpose;
 use super::launcher::SERVICE;
@@ -21,6 +26,13 @@ use serde::{Deserialize, Serialize};
 /// Pseudo method a caller of `file_send`, `file_receive` and `file_keep` must hold
 /// besides the call itself.
 pub const FILES_METHOD: &str = "files";
+/// Pseudo method a caller of `file_ticket` must hold besides the call itself: it speaks
+/// for the person's choice (the Files window).
+pub const CHOICE_METHOD: &str = "choice";
+/// How long a ticket for sending a file is good (seconds).
+pub const TICKET_SECONDS: u64 = 60;
+/// Most tickets that may be waiting to be used at once.
+pub const MAX_TICKETS: usize = 16;
 /// Longest place a caller may name (bytes).
 pub const MAX_PLACE: usize = 2048;
 /// Longest name of a file that is made (characters).
@@ -50,14 +62,56 @@ pub fn file_name_ok(name: &str) -> bool {
         && !name.chars().any(char::is_control)
 }
 
-/// `launcher.file_send`: opens the file at `place` for reading only. The answer carries
-/// one descriptor (`O_RDONLY`). `place` is a `files://<area>/<path>` URI or the file's
-/// path below the areas (`/areas/<area>/…` as an app sees it, or the device's own path);
-/// it must name a regular file of one of the person's areas, reached without any link.
+/// `launcher.file_ticket`: the person chose the file at `place` to be sent by `service`
+/// ("Send to device" in the Files window). The launcher opens it for reading only and
+/// keeps it open under a ticket that `service` alone can redeem, once, within
+/// [`TICKET_SECONDS`] ([`FileSend`]). `place` is a `files://<area>/<path>` URI or the
+/// file's path below the areas (`/areas/<area>/…` as an app sees it, or the device's own
+/// path); it must name a regular file of one of the person's areas, reached without any
+/// link. `service` must hold [`FILES_METHOD`] and is never the caller itself.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
-pub struct FileSend {
+pub struct FileTicket {
     /// The file.
     pub place: String,
+    /// The bus identity of the service that will send it (`system.mesh`).
+    pub service: String,
+}
+
+/// A ticket for one chosen file (reply to [`FileTicket`], part of [`PickTicketReply`]).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Ticket {
+    /// What the sending service hands to [`FileSend`] (32 hex digits).
+    pub ticket: String,
+    /// The file's name (data).
+    pub name: String,
+}
+
+/// `launcher.pick_ticket`: asks the person to choose a file in the Files window (as
+/// [`Pick`] does) and answers with a ticket for `service` instead of a descriptor: the
+/// caller never holds the file, it can only have it sent. Bounds as for [`Pick`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PickTicket {
+    /// The bus identity of the service that will send the file (`system.mesh`).
+    pub service: String,
+    /// Where the window starts (as [`Pick::start`]).
+    pub start: String,
+}
+
+/// Reply to [`PickTicket`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PickTicketReply {
+    /// The ticket of what was chosen; `None`: cancelled.
+    pub chosen: Option<Ticket>,
+}
+
+/// `launcher.file_send`: redeems a ticket. The answer carries the one descriptor
+/// (`O_RDONLY`) of the file the person chose when the ticket was made. A ticket is good
+/// once, for the service it was made for, until its time is over; anything else – no
+/// ticket, another service's, a used or an old one – gives nothing. No place can be named.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FileSend {
+    /// The ticket ([`Ticket::ticket`]).
+    pub ticket: String,
 }
 
 /// Reply to [`FileSend`], beside the open descriptor.
@@ -108,7 +162,9 @@ pub struct FileKeepReply {
 
 /// `launcher.pick`: asks the person to choose a file in the Files window and hands the
 /// chosen file over as one open descriptor – [`Purpose::File`]: for reading only;
-/// [`Purpose::Save`]: a file the launcher just made (it did not exist), for writing only.
+/// [`Purpose::Save`]: a file the launcher just made (it did not exist), for writing only;
+/// [`Purpose::Edit`]: exactly the chosen, existing regular file, for reading and writing
+/// (no other file, no folder, no link is followed).
 /// [`Purpose::Folder`] is refused: no folder is ever handed over. The call is answered
 /// when the person chose, cancelled or closed the window, at the latest after
 /// [`PICK_SECONDS`]. One app waits for one choice at a time.
@@ -148,6 +204,8 @@ launcher_call!(FileSend, "file_send", FileSendReply);
 launcher_call!(FileReceive, "file_receive", FileReceiveReply);
 launcher_call!(FileKeep, "file_keep", FileKeepReply);
 launcher_call!(Pick, "pick", PickReply);
+launcher_call!(FileTicket, "file_ticket", Ticket);
+launcher_call!(PickTicket, "pick_ticket", PickTicketReply);
 
 #[cfg(test)]
 mod tests {
@@ -173,6 +231,9 @@ mod tests {
         assert_eq!(FileReceive::METHOD, "file_receive");
         assert_eq!(FileKeep::METHOD, "file_keep");
         assert_eq!(Pick::METHOD, "pick");
+        assert_eq!(FileTicket::METHOD, "file_ticket");
+        assert_eq!(PickTicket::METHOD, "pick_ticket");
+        const { assert!(TICKET_SECONDS < PICK_SECONDS) };
         const { assert!(PICK_CALL_SECONDS > PICK_SECONDS) };
     }
 }

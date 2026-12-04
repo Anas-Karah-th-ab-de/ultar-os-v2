@@ -610,7 +610,16 @@ fn open_files_come_from_the_launcher_alone_and_only_with_three_answers() {
             "{answer}"
         );
     }
-    for answer in ["file_keep", "start", "list", "job_run", "files"] {
+    for answer in [
+        "file_keep",
+        "file_ticket",
+        "pick_ticket",
+        "choice",
+        "start",
+        "list",
+        "job_run",
+        "files",
+    ] {
         assert!(
             !policy.may_pass_fd(&launcher, "launcher", answer),
             "{answer}"
@@ -639,7 +648,7 @@ fn open_files_come_from_the_launcher_alone_and_only_with_three_answers() {
             );
         }
     }
-    // a file by its place: the mesh; a file the person chooses: the editor
+    // redeeming a ticket and receiving: the mesh; a file the person chooses: the apps below
     for call in ["file_send", "file_receive", "file_keep", "files"] {
         assert!(
             policy.may_call(&id("system.mesh"), "launcher", call),
@@ -652,8 +661,68 @@ fn open_files_come_from_the_launcher_alone_and_only_with_three_answers() {
             );
         }
     }
-    assert!(policy.may_call(&id("app.editor"), "launcher", "pick"));
-    for other in ["system.mesh", "app.settings", "app.stranger"] {
+    for app in ["app.editor", "app.doc", "app.sheet", "app.pdf"] {
+        assert!(policy.may_call(&id(app), "launcher", "pick"), "{app}");
+    }
+    for other in [
+        "system.mesh",
+        "system.agentd",
+        "app.settings",
+        "app.files",
+        "app.images",
+        "app.media",
+        "app.stranger",
+    ] {
         assert!(!policy.may_call(&id(other), "launcher", "pick"), "{other}");
     }
+}
+
+#[test]
+fn a_ticket_for_sending_a_file_is_made_for_the_persons_choice_and_redeemed_by_the_mesh() {
+    let policy = policy();
+    let topic = |name: &str| Pattern::parse(name).unwrap();
+    let everyone = [
+        "system.mesh",
+        "system.shell",
+        "system.agentd",
+        "app.files",
+        "app.editor",
+        "app.doc",
+        "app.sheet",
+        "app.pdf",
+        "app.settings",
+        "app.stranger",
+    ];
+    let only = |service: &str, call: &str, holders: &[&str]| {
+        for who in everyone {
+            assert_eq!(
+                policy.may_call(&id(who), service, call),
+                holders.contains(&who),
+                "{who} {service}.{call}"
+            );
+        }
+    };
+    // the Files window says what the person chose there, and nobody else does
+    only("launcher", "file_ticket", &["app.files"]);
+    only("launcher", "choice", &["app.files"]);
+    // the helper has the person choose in the picker; it never holds the file
+    only("launcher", "pick_ticket", &["system.agentd"]);
+    assert!(!policy.may_call(&id("system.agentd"), "launcher", "pick"));
+    // the mesh redeems and can make no ticket for itself
+    only("launcher", "file_send", &["system.mesh"]);
+    only("launcher", "files", &["system.mesh"]);
+    // who may hand a ticket to the mesh
+    assert!(policy.may_call(&id("app.files"), "mesh", "send_file"));
+    assert!(policy.may_call(&id("system.agentd"), "mesh", "send_file"));
+    for app in [
+        "app.editor",
+        "app.doc",
+        "app.sheet",
+        "app.pdf",
+        "app.stranger",
+    ] {
+        assert!(!policy.may_call(&id(app), "mesh", "send_file"), "{app}");
+    }
+    assert!(policy.may_subscribe(&id("app.files"), &topic("mesh.state")));
+    assert!(!policy.may_subscribe(&id("app.editor"), &topic("mesh.state")));
 }

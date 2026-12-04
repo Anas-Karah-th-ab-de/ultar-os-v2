@@ -6,6 +6,10 @@
 //! downloads, write-only) and hands the open descriptor over the bus
 //! (`launcher.file_send`, `file_receive`, `file_keep`). The mesh reads and writes through
 //! it and never sees a folder.
+//!
+//! The mesh cannot name a file to send. It passes on a **ticket** the launcher made when
+//! the person chose the file (in the Files window or the picker); the ticket is good
+//! once, for this service, for a short time.
 
 use std::fs::File;
 use std::os::fd::OwnedFd;
@@ -18,9 +22,10 @@ const GATE_TIME: Duration = Duration::from_secs(5);
 
 /// Whoever opens the person's files for the mesh.
 pub trait FileGate: Send + Sync + std::fmt::Debug {
-    /// Opens the file at `place` (a path or a `files://` URI) for reading: the open file
-    /// and its name. `None`: it is not handed over.
-    fn open(&self, place: &str) -> Option<(File, String)>;
+    /// Redeems `ticket` (made by the launcher for the file the person chose to send): the
+    /// file, open for reading, and its name. `None`: nothing is handed over – no ticket,
+    /// not this service's, used or too old.
+    fn open(&self, ticket: &str) -> Option<(File, String)>;
 
     /// Makes a new file for `size` bytes that shall be called `name`: the open file (for
     /// writing) and its ticket for [`FileGate::keep`]. It has no name of its own yet.
@@ -61,9 +66,9 @@ impl LauncherGate {
 }
 
 impl FileGate for LauncherGate {
-    fn open(&self, place: &str) -> Option<(File, String)> {
+    fn open(&self, ticket: &str) -> Option<(File, String)> {
         let call = FileSend {
-            place: place.to_owned(),
+            ticket: ticket.to_owned(),
         };
         self.file(&call).map(|(file, reply)| (file, reply.name))
     }

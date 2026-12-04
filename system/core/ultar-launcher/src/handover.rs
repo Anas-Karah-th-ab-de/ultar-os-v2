@@ -7,6 +7,10 @@
 //!
 //! * a file to read: `O_RDONLY`, a regular file of one of the person's areas, every
 //!   folder on the way opened one name at a time without following a link;
+//! * a file to edit: the same, `O_RDWR` – only for the file the person chose to edit;
+//! * a file to send: opened the moment the person chose it and kept under a ticket that
+//!   the sending service redeems once ([`Handover::ticket`], [`Handover::send`]) – no
+//!   service names a place;
 //! * a file to write: always one this module just made (`O_CREAT | O_EXCL`), write-only.
 //!   A received file is a hidden part file in the downloads until its sender says it is
 //!   whole; then it gets a free name – nothing is ever replaced.
@@ -31,8 +35,9 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::filepick::{self, Picked, Purpose};
 use ultar_bus::messages::launcher::{
     file_name_ok, FileKeep, FileKeepReply, FileReceive, FileReceiveReply, FileSend, FileSendReply,
-    Pick, PickReply, ERROR_INVALID, ERROR_LIMIT, ERROR_START_FAILED, ERROR_STORAGE, MAX_FILE_BYTES,
-    MAX_PICKS, MAX_PLACE, MAX_RECEIVING, PICK_SECONDS, RECEIVE_AREA,
+    FileTicket, Pick, PickReply, PickTicket, PickTicketReply, Ticket, ERROR_INVALID, ERROR_LIMIT,
+    ERROR_START_FAILED, ERROR_STORAGE, MAX_FILE_BYTES, MAX_PICKS, MAX_PLACE, MAX_RECEIVING,
+    MAX_TICKETS, PICK_SECONDS, RECEIVE_AREA, TICKET_SECONDS,
 };
 use ultar_bus::{BusError, Call, ErrorCode, IncomingRequest};
 
@@ -174,12 +179,50 @@ struct Receiving {
     open: Vec<Part>,
 }
 
-/// An app that waits for the person's choice.
+/// What a waiting caller gets for the person's choice.
+enum Want {
+    /// The chosen file itself, open ([`Pick`]).
+    Descriptor(Purpose),
+    /// A ticket with which the named service sends it ([`PickTicket`]).
+    Ticket(String),
+}
+
+impl Want {
+    /// What the Files window is asked to let the person choose.
+    fn shown(&self) -> Purpose {
+        match self {
+            Self::Descriptor(purpose) => *purpose,
+            Self::Ticket(_) => Purpose::File,
+        }
+    }
+}
+
+/// A caller that waits for the person's choice.
 struct Waiting {
     caller: String,
     ticket: String,
-    purpose: Purpose,
+    want: Want,
     request: IncomingRequest,
+    until: Instant,
+}
+
+impl Waiting {
+    /// Tells the caller that nothing was chosen.
+    fn cancel(self) {
+        let _ = match self.want {
+            Want::Descriptor(_) => self.request.reply(&PickReply { name: None }),
+            Want::Ticket(_) => self.request.reply(&PickTicketReply { chosen: None }),
+        };
+    }
+}
+
+/// A file the person chose to be sent: open, until its sender takes it.
+struct Issued {
+    ticket: String,
+    service: String,
+    file: File,
+    name: String,
+    size: u64,
     until: Instant,
 }
 
@@ -189,6 +232,8 @@ pub struct Handover {
     group: Option<u32>,
     receiving: Mutex<Receiving>,
     picks: Mutex<Vec<Waiting>>,
+    tickets: Mutex<Vec<Issued>>,
+    ticket_life: Duration,
 }
 
 fn folder_flags() -> OFlags {
@@ -239,9 +284,17 @@ impl Handover {
             group,
             receiving: Mutex::default(),
             picks: Mutex::default(),
+            tickets: Mutex::default(),
+            ticket_life: Duration::from_secs(TICKET_SECONDS),
         };
         handover.remove_old_parts();
         handover
+    }
+
+    /// The same with tickets that are good for `life` instead of [`TICKET_SECONDS`].
+    pub fn with_ticket_life(mut self, life: Duration) -> Self {
+        self.ticket_life = life;
+        self
     }
 
     /// The folder `folders` below `area`, each name opened without following a link.
@@ -272,19 +325,55 @@ impl Handover {
         }
     }
 
-    /// Opens the file at `place` for reading only.
-    pub fn send(&self, place: &str) -> Result<(File, FileSendReply), Refusal> {
+    /// The person chose the file at `place` to be sent by `service`: it is opened for
+    /// reading only, now, and kept under a fresh ticket.
+    pub fn ticket(&self, service: &str, place: &str) -> Result<Ticket, Refusal> {
         let root = self.areas.as_ref().ok_or(Refusal::Invalid)?;
         let place = Place::parse(place, root).ok_or(Refusal::Invalid)?;
-        let (file, size) = self.read(&place)?;
-        let name = place.name;
-        Ok((file, FileSendReply { name, size }))
+        self.issue(service, &place)
     }
 
-    fn read(&self, place: &Place) -> Result<(File, u64), Refusal> {
+    fn issue(&self, service: &str, place: &Place) -> Result<Ticket, Refusal> {
+        let (file, size) = self.existing(place, OFlags::RDONLY)?;
+        let ticket = random_ticket().ok_or(Refusal::Storage)?;
+        let now = Instant::now();
+        let mut tickets = lock(&self.tickets);
+        tickets.retain(|issued| issued.until > now);
+        if tickets.len() >= MAX_TICKETS {
+            return Err(Refusal::Limit);
+        }
+        let name = place.name.clone();
+        tickets.push(Issued {
+            ticket: ticket.clone(),
+            service: service.to_owned(),
+            file,
+            name: name.clone(),
+            size,
+            until: now + self.ticket_life,
+        });
+        Ok(Ticket { ticket, name })
+    }
+
+    /// Redeems `ticket` for `caller`: the file the person chose, open for reading only.
+    /// A ticket is good once, for the service it was made for, until its time is over.
+    pub fn send(&self, caller: &str, ticket: &str) -> Result<(File, FileSendReply), Refusal> {
+        let now = Instant::now();
+        let mut tickets = lock(&self.tickets);
+        tickets.retain(|issued| issued.until > now);
+        let found = tickets
+            .iter()
+            .position(|issued| issued.ticket == ticket && issued.service == caller);
+        let issued = tickets.swap_remove(found.ok_or(Refusal::Invalid)?);
+        let (name, size) = (issued.name, issued.size);
+        Ok((issued.file, FileSendReply { name, size }))
+    }
+
+    /// Opens the regular file at `place` – it must exist – with `access`: `RDONLY`, or
+    /// `RDWR` for the file the person chose to edit. No link is followed.
+    fn existing(&self, place: &Place, access: OFlags) -> Result<(File, u64), Refusal> {
         let dir = self.folder(&place.area, &place.folders)?;
         // non-blocking: a pipe planted under the name must not hold the launcher
-        let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+        let flags = access | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
         let fd = openat(&dir, place.name.as_str(), flags, Mode::empty())
             .map_err(|_| Refusal::Invalid)?;
         let stat = fstat(&fd).map_err(|_| Refusal::Storage)?;
@@ -412,15 +501,22 @@ impl Handover {
         Err(Refusal::Limit)
     }
 
+    /// What the person's choice at `place` gives an app that asked with `purpose`.
+    fn open_for(&self, purpose: Purpose, place: &Place) -> Result<File, Refusal> {
+        match purpose {
+            Purpose::File => self.existing(place, OFlags::RDONLY).map(|(file, _)| file),
+            Purpose::Edit => self.existing(place, OFlags::RDWR).map(|(file, _)| file),
+            Purpose::Save => self.create(place),
+            Purpose::Folder => Err(Refusal::Invalid),
+        }
+    }
+
     /// Answers every waiting app whose time is over: nothing was chosen.
     fn expire(picks: &mut Vec<Waiting>, now: Instant) {
         let mut i = 0;
         while i < picks.len() {
             if picks[i].until <= now {
-                let _ = picks
-                    .swap_remove(i)
-                    .request
-                    .reply(&PickReply { name: None });
+                picks.swap_remove(i).cancel();
             } else {
                 i += 1;
             }
@@ -434,33 +530,39 @@ impl Handover {
         Some(picks.swap_remove(found))
     }
 
-    /// The picker request for `call`: its ticket and the URI that starts Files with it.
-    fn pick_request(call: &Pick) -> Result<(String, String), Refusal> {
-        if call.purpose == Purpose::Folder {
+    /// What `request` (`pick` or `pick_ticket`) wants, and where the window starts.
+    fn asked(request: &IncomingRequest) -> Result<(Want, String), ErrorCode> {
+        if request.method() == PickTicket::METHOD {
+            decoded::<PickTicket>(request).map(|call| (Want::Ticket(call.service), call.start))
+        } else {
+            decoded::<Pick>(request).map(|call| (Want::Descriptor(call.purpose), call.start))
+        }
+    }
+
+    /// The picker request for `purpose` at `start`: its ticket and the URI that starts
+    /// Files with it.
+    fn pick_request(purpose: Purpose, start: &str) -> Result<(String, String), Refusal> {
+        if purpose == Purpose::Folder {
             return Err(Refusal::Invalid);
         }
-        let start = if call.start.is_empty() {
-            PICK_START
-        } else {
-            &call.start
-        };
+        let start = if start.is_empty() { PICK_START } else { start };
         if start.len() > MAX_PLACE || start.chars().any(char::is_control) {
             return Err(Refusal::Invalid);
         }
         let ticket = random_ticket().ok_or(Refusal::Storage)?;
-        let uri = filepick::request_uri(start, call.purpose, &ticket).ok_or(Refusal::Invalid)?;
+        let uri = filepick::request_uri(start, purpose, &ticket).ok_or(Refusal::Invalid)?;
         Ok((ticket, uri))
     }
 
-    /// `launcher.pick`: starts the Files window as the picker (`start_picker` gets the
+    /// `launcher.pick` and `launcher.pick_ticket`: starts the Files window as the picker (`start_picker` gets the
     /// URI and says whether it started) and keeps `request` until [`Self::picked`].
     pub fn pick(&self, request: IncomingRequest, start_picker: &dyn Fn(&str) -> bool) {
-        let asked = decoded::<Pick>(&request).and_then(|call| {
-            Self::pick_request(&call)
-                .map(|r| (call.purpose, r))
+        let asked = Self::asked(&request).and_then(|(want, start)| {
+            Self::pick_request(want.shown(), &start)
+                .map(|r| (want, r))
                 .map_err(Refusal::code)
         });
-        let (purpose, (ticket, uri)) = match asked {
+        let (want, (ticket, uri)) = match asked {
             Ok(asked) => asked,
             Err(code) => {
                 let _ = request.fail(code);
@@ -474,10 +576,7 @@ impl Handover {
             Self::expire(&mut picks, now);
             // an app waits for one choice: its older request ends as cancelled
             if let Some(old) = picks.iter().position(|w| w.caller == caller) {
-                let _ = picks
-                    .swap_remove(old)
-                    .request
-                    .reply(&PickReply { name: None });
+                picks.swap_remove(old).cancel();
             }
             if picks.len() >= MAX_PICKS {
                 let _ = request.fail(Refusal::Limit.code());
@@ -486,7 +585,7 @@ impl Handover {
             picks.push(Waiting {
                 caller,
                 ticket: ticket.clone(),
-                purpose,
+                want,
                 request,
                 until: now + Duration::from_secs(PICK_SECONDS),
             });
@@ -498,35 +597,36 @@ impl Handover {
         }
     }
 
-    /// What Files said (`files.picked`): the app that waits with this ticket gets the
-    /// chosen file as an open descriptor, or "cancelled". Any other ticket is ignored.
+    /// What Files said (`files.picked`): the caller that waits with this ticket gets the
+    /// chosen file as an open descriptor (or a ticket for its sender), or "cancelled".
+    /// Any other ticket is ignored.
     pub fn picked(&self, picked: &Picked) {
         let Some(waiting) = self.take_pick(&picked.ticket) else {
             return;
         };
         let Some(choice) = &picked.choice else {
-            let _ = waiting.request.reply(&PickReply { name: None });
+            return waiting.cancel();
+        };
+        let Waiting { want, request, .. } = waiting;
+        let root = self.areas.as_ref();
+        let Some(place) = root.and_then(|root| Place::parse(&choice.path, root)) else {
+            let _ = request.fail(Refusal::Invalid.code());
             return;
         };
-        let opened = self
-            .areas
-            .as_ref()
-            .and_then(|root| Place::parse(&choice.path, root))
-            .ok_or(Refusal::Invalid)
-            .and_then(|place| {
-                let file = match waiting.purpose {
-                    Purpose::File => self.read(&place).map(|(file, _)| file),
-                    Purpose::Save => self.create(&place),
-                    Purpose::Folder => Err(Refusal::Invalid),
-                };
-                file.map(|file| (file, place.name))
-            });
-        let _ = match opened {
-            Ok((file, name)) => {
-                let reply = PickReply { name: Some(name) };
-                waiting.request.reply_with_fds(&reply, &[file.as_fd()])
-            }
-            Err(refusal) => waiting.request.fail(refusal.code()),
+        let _ = match want {
+            Want::Descriptor(purpose) => match self.open_for(purpose, &place) {
+                Ok(file) => {
+                    let name = Some(place.name);
+                    request.reply_with_fds(&PickReply { name }, &[file.as_fd()])
+                }
+                Err(refusal) => request.fail(refusal.code()),
+            },
+            Want::Ticket(service) => match self.issue(&service, &place) {
+                Ok(ticket) => request.reply(&PickTicketReply {
+                    chosen: Some(ticket),
+                }),
+                Err(refusal) => request.fail(refusal.code()),
+            },
         };
     }
 
@@ -548,14 +648,24 @@ impl Handover {
         }
     }
 
-    /// Answers `file_send`, `file_receive`, `file_keep` and `pick`.
+    fn answer_send(&self, request: IncomingRequest) -> Result<(), BusError> {
+        let caller = request.caller().to_owned();
+        match decoded::<FileSend>(&request).map(|call| self.send(&caller, &call.ticket)) {
+            Ok(Ok((file, reply))) => request.reply_with_fds(&reply, &[file.as_fd()]),
+            Ok(Err(refusal)) => request.fail(refusal.code()),
+            Err(code) => request.fail(code),
+        }
+    }
+
+    /// Answers `file_ticket`, `file_send`, `file_receive`, `file_keep`, `pick` and
+    /// `pick_ticket`.
     pub fn answer(&self, request: IncomingRequest, start_picker: &dyn Fn(&str) -> bool) {
         let _ = match request.method() {
-            "file_send" => match decoded::<FileSend>(&request).map(|c| self.send(&c.place)) {
-                Ok(Ok((file, reply))) => request.reply_with_fds(&reply, &[file.as_fd()]),
-                Ok(Err(refusal)) => request.fail(refusal.code()),
-                Err(code) => request.fail(code),
-            },
+            "file_send" => self.answer_send(request),
+            "file_ticket" => request.respond::<FileTicket>(|call| {
+                self.ticket(&call.service, &call.place)
+                    .map_err(Refusal::code)
+            }),
             "file_receive" => self.answer_receive(request),
             "file_keep" => {
                 let caller = request.caller().to_owned();
@@ -564,7 +674,7 @@ impl Handover {
                         .map_err(Refusal::code)
                 })
             }
-            "pick" => return self.pick(request, start_picker),
+            "pick" | "pick_ticket" => return self.pick(request, start_picker),
             _ => request.fail(ErrorCode::UnknownMethod),
         };
     }
@@ -620,7 +730,7 @@ mod tests {
     }
 
     #[test]
-    fn by_the_shipped_policy_only_the_mesh_asks_for_a_file_by_its_place() {
+    fn by_the_shipped_policy_only_the_mesh_sends_and_only_files_speaks_for_the_choice() {
         let policy = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../../rootfs/etc/ultar/bus-policy.toml"
@@ -630,6 +740,14 @@ mod tests {
         for other in ["system.shell", "app.files", "app.editor", "app.store"] {
             assert!(!admins.allows_files(other), "{other}");
         }
+        assert!(admins.allows_choice("app.files"));
+        for other in ["system.mesh", "system.shell", "system.agentd", "app.editor"] {
+            assert!(!admins.allows_choice(other), "{other}");
+        }
+        // a ticket is made for a service that may send, never for the one who asks
+        assert!(admins.sends_for("app.files", "system.mesh"));
+        assert!(!admins.sends_for("system.mesh", "system.mesh"));
+        assert!(!admins.sends_for("app.files", "app.editor"));
     }
 
     #[test]

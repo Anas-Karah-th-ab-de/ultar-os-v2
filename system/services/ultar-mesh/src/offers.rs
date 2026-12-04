@@ -154,11 +154,13 @@ impl Node {
         self.offer(chosen, &activity, now)
     }
 
-    /// Sends the file at `path` to `peer` (asked there like any offer).
+    /// Sends a file to `peer` (asked there like any offer). `file` is the launcher's
+    /// ticket for the file the person chose; without a file gate, a path inside the
+    /// shared folders.
     pub fn send_file(
         &mut self,
         peer: &str,
-        path: &str,
+        file: &str,
         now: Instant,
     ) -> (SendOutcome, Vec<Effect>) {
         let linked = self
@@ -170,12 +172,15 @@ impl Node {
         let Some(device) = takes else {
             return (SendOutcome::NoTarget, Vec::new());
         };
-        let name = Path::new(path).file_name().and_then(|n| n.to_str());
+        // a ticket is good once: the file is opened here, and its name comes with it
+        let Some(file) = self.outgoing(file) else {
+            return (SendOutcome::NoActivity, Vec::new());
+        };
         let activity = Activity {
             app: String::new(),
-            title: name.unwrap_or("file").to_owned(),
+            title: file.meta.name.clone(),
             uri: None,
-            file: Some(path.to_owned()),
+            file: None,
         };
         let target = Target {
             device: peer.to_owned(),
@@ -183,12 +188,12 @@ impl Node {
             kind: device.kind,
             stage: Stage::File,
         };
-        self.offer(target, &activity, now)
+        self.offer_with(target, &activity, Some(file), now)
     }
 
-    /// The file at `path`, open for sending: opened by the file gate when there is one
-    /// (this service then reaches no folder of the person), else by this service inside
-    /// its shared folders.
+    /// The file to send, open: handed over by the file gate against the ticket `path`
+    /// when there is a gate (this service then reaches no folder of the person and can
+    /// name no file), else opened by this service at `path` inside its shared folders.
     fn outgoing(&self, path: &str) -> Option<transfer::Outgoing> {
         match &self.gate {
             Some(gate) => {
@@ -209,6 +214,8 @@ impl Node {
         now: Instant,
     ) -> (SendOutcome, Vec<Effect>) {
         let carries = target.stage != Stage::RemoteView;
+        // with a file gate only a ticket opens a file: an activity whose app names a
+        // plain place is not handed over
         let file = match activity.file.as_deref().filter(|_| carries) {
             Some(path) => match self.outgoing(path) {
                 Some(file) => Some(file),
@@ -216,6 +223,16 @@ impl Node {
             },
             None => None,
         };
+        self.offer_with(target, activity, file, now)
+    }
+
+    fn offer_with(
+        &mut self,
+        target: Target,
+        activity: &Activity,
+        file: Option<transfer::Outgoing>,
+        now: Instant,
+    ) -> (SendOutcome, Vec<Effect>) {
         self.offers.next += 1;
         let id = self.offers.next;
         let frame = Frame::Offer {

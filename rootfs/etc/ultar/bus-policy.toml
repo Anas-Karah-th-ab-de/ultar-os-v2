@@ -65,9 +65,11 @@ call      = ["settings.get", "foreign.android_line"]
 subscribe = ["settings.changed", "session.state", "account.users", "shell.windows", "audio.streams", "files.picked"]
 # Open files instead of paths (docs/integration/ultar-bus.md, file-picker.md, ultar-mesh.md):
 # the launcher alone reaches the person's areas. With exactly these three answers it hands
-# one open descriptor back: the file the mesh sends (read-only), the new file the mesh
-# receives into the downloads (write-only), and the file the person chose in the Files
-# window for the app that asked (files.picked says what was chosen; only Files publishes it).
+# one open descriptor back: the file the mesh sends (read-only; only against the ticket of
+# a file the person chose), the new file the mesh receives into the downloads (write-only),
+# and the file the person chose in the Files window for the app that asked (files.picked
+# says what was chosen; only Files publishes it). Tickets (launcher.file_ticket,
+# launcher.pick_ticket) carry no descriptor.
 pass_fd   = ["launcher.file_send", "launcher.file_receive", "launcher.pick"]
 
 # The surface (shell): starts, stops and lists apps and asks the user for
@@ -260,6 +262,15 @@ subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved"
 identity  = "app.files"
 call      = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format", "foreign.inspect", "foreign.install"]
 subscribe = ["volumes.state", "foreign.progress"]
+
+# "Send to device" in Files: the paired devices (mesh.state), and the one file the person
+# chose there. Files tells the launcher the choice (launcher.file_ticket; launcher.choice
+# marks the one identity that speaks for the person's choice) and passes the ticket it
+# gets to the mesh (mesh.send_file). Files cannot redeem a ticket, the mesh cannot make one.
+[[rule]]
+identity  = "app.files"
+call      = ["launcher.file_ticket", "launcher.choice", "mesh.send_file"]
+subscribe = ["mesh.state"]
 # As a picker (started with a request in its URI) Files says once what the person chose.
 publish   = ["files.picked"]
 
@@ -478,10 +489,12 @@ publish   = ["mesh.state", "mesh.handoff_incoming", "mesh.handoff_progress", "me
 # A computing job of a paired device runs in a cell the launcher builds for it and nowhere
 # else (launcher.job_run, ended with launcher.job_stop; launcher.jobs marks the one
 # identity that may ask).
-# Files between devices: the mesh reaches no folder of the person. The launcher opens the
-# one file that is sent and makes the one that is received (launcher.file_send,
-# file_receive, file_keep; launcher.files marks the one identity that may ask) and hands
-# the open descriptor over – the right to pass it is the launcher's, not the mesh's.
+# Files between devices: the mesh reaches no folder of the person and names no file. The
+# launcher hands over the one file that is sent – against a ticket it made when the person
+# chose that file (in Files, or in the picker for the helper), good once – and makes the
+# one that is received (launcher.file_send, file_receive, file_keep; launcher.files marks
+# the one identity that may ask). The right to pass the descriptor is the launcher's, not
+# the mesh's; the mesh has neither launcher.file_ticket nor launcher.pick_ticket.
 call      = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post"]
 subscribe = ["llm.state"]
 
@@ -522,7 +535,7 @@ publish   = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "
 subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed",
              "net.state", "bluetooth.state", "audio.state", "power.state"]
 call      = ["capture.text", "launcher.list", "launcher.start", "launcher.stop", "audio.set_volume", "audio.set_mute", "net.set_wifi",
-             "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "mesh.act", "llm.complete", "llmcloud.complete",
+             "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "launcher.pick_ticket", "mesh.act", "llm.complete", "llmcloud.complete",
              "bluetooth.set", "net.set_airplane", "media.play_pause", "media.next", "media.previous",
              "capture.screenshot", "lock.lock", "power.suspend",
              "settings.list", "settings.get", "settings.set",
@@ -616,6 +629,21 @@ call     = ["mesh.set_activity"]
 # file over open (launcher.pick). The editor gets no path and passes no descriptor itself.
 [[rule]]
 identity = "app.editor"
+call     = ["launcher.pick"]
+
+# The same for the document app ("Open", "Save as", "Export as PDF"), the spreadsheet app
+# ("Open", "Save as") and the PDF reader ("Open", read-only). One rule each, nothing else
+# in it; the picture viewer and the media player have no "Open" and get no rule.
+[[rule]]
+identity = "app.doc"
+call     = ["launcher.pick"]
+
+[[rule]]
+identity = "app.sheet"
+call     = ["launcher.pick"]
+
+[[rule]]
+identity = "app.pdf"
 call     = ["launcher.pick"]
 
 # The broker itself needs no rule: it is not a client of the bus.

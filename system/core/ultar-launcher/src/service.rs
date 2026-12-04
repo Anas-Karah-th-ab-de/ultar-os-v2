@@ -11,8 +11,11 @@
 //! other systems – never any other app. `job_run` and `job_stop` need the pseudo method
 //! `launcher.jobs` (the device mesh: computing jobs in a cell, [`crate::jobs`]);
 //! `file_send`, `file_receive` and `file_keep` need `launcher.files` (the device mesh:
-//! one open file of the person's areas, [`crate::handover`]). `pick` needs no pseudo
-//! method: the person chooses in the Files window what the caller gets.
+//! one open file of the person's areas, [`crate::handover`]). `file_ticket` – "the person
+//! chose this file to be sent" – needs `launcher.choice` (the Files window), and like
+//! `pick_ticket` it is only answered for a service that holds `launcher.files` and is
+//! not the caller. `pick` and `pick_ticket` need no pseudo method: the person chooses in
+//! the Files window what the caller gets.
 
 use crate::error::LaunchError;
 use crate::launcher::{lock, Launcher};
@@ -25,7 +28,7 @@ use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
     Candidates, CandidatesReply, Free, FreeItems, Grant, Install, InstallForeign, JobRun, JobStop,
     JobStopReply, List, ListReply, Permissions, Resolve, ResolveReply, Revoke, Start, StartReplyV1,
-    StartV1, Stop, Uninstall, UninstallReply, ADMIN_METHOD, FILES_METHOD, FOREIGN_METHOD,
+    StartV1, Stop, Uninstall, UninstallReply, ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD, FOREIGN_METHOD,
     JOBS_METHOD, SERVICE,
 };
 use ultar_bus::Message;
@@ -127,6 +130,18 @@ impl Admins {
         self.holds(identity, FILES_METHOD)
     }
 
+    /// Whether `identity` holds `launcher.choice` (it speaks for what the person chose
+    /// to send: the Files window).
+    pub fn allows_choice(&self, identity: &str) -> bool {
+        self.holds(identity, CHOICE_METHOD)
+    }
+
+    /// Whether `caller` may have a ticket made for `service`: a service that may send
+    /// files, and never the caller itself (nobody makes its own ticket).
+    pub fn sends_for(&self, caller: &str, service: &str) -> bool {
+        service != caller && self.allows_files(service)
+    }
+
     fn holds(&self, identity: &str, pseudo: &str) -> bool {
         let Some(policy) = &self.policy else {
             return false;
@@ -145,6 +160,15 @@ fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
         "install_foreign" => admins.allows_foreign(caller),
         "job_run" | "job_stop" => admins.allows_jobs(caller),
         "file_send" | "file_receive" | "file_keep" => admins.allows_files(caller),
+        "file_ticket" => {
+            admins.allows_choice(caller)
+                && request
+                    .decode::<ultar_bus::messages::launcher::FileTicket>()
+                    .is_ok_and(|t| admins.sends_for(caller, &t.service))
+        }
+        "pick_ticket" => request
+            .decode::<ultar_bus::messages::launcher::PickTicket>()
+            .is_ok_and(|t| admins.sends_for(caller, &t.service)),
         "uninstall" => {
             admins.allows(caller)
                 || (admins.allows_foreign(caller)
@@ -291,7 +315,7 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         }),
         "start" => start(request, launcher),
         "job_run" => return job_run(request, launcher),
-        "file_send" | "file_receive" | "file_keep" | "pick" => {
+        "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket" => {
             return launcher
                 .handover
                 .answer(request, &|uri| start_picker(launcher, uri));
