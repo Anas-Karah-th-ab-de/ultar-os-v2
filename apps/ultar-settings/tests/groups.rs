@@ -498,13 +498,7 @@ fn areas_without_their_hardware_are_hidden() {
         "{ids:?}"
     );
     assert!(ids.contains(&"keyboard") && ids.contains(&"sharing"));
-    let every = self::world();
-    let all = wide(&every, Lang::En, "displays").view.nav_areas.len();
-    assert_eq!(
-        ids.len(),
-        all - 1,
-        "the mouse (cellular: planned only anyway)"
-    );
+    assert_eq!(ids.len(), AREAS.len() - 2);
     // While settingsd cannot be read nothing is hidden: the pages say why.
     world.borrow_mut().panels = None;
     let app = wide(&world, Lang::En, "displays");
