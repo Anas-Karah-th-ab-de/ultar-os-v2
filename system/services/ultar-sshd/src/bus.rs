@@ -203,7 +203,19 @@ mod tests {
             .unwrap();
         let dienste = Client::connect(&sock, ClientOptions::named("fakes")).unwrap();
         let gestartet = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let settings = dienste.register("settings").unwrap();
+        fake_settings(&dienste);
+        fake_launcher(&dienste, gestartet.clone());
+        fake_capture(&dienste);
+        Welt {
+            sock,
+            _broker: broker,
+            _dienste: dienste,
+            gestartet,
+        }
+    }
+
+    fn fake_settings(c: &Client) {
+        let settings = c.register("settings").unwrap();
         std::thread::spawn(move || {
             while let Ok(req) = settings.recv() {
                 let _ = req.respond::<Get>(|g| {
@@ -218,8 +230,10 @@ mod tests {
                 });
             }
         });
-        let launcher = dienste.register("launcher").unwrap();
-        let log = gestartet.clone();
+    }
+
+    fn fake_launcher(c: &Client, log: Arc<std::sync::Mutex<Vec<Start>>>) {
+        let launcher = c.register("launcher").unwrap();
         std::thread::spawn(move || {
             while let Ok(req) = launcher.recv() {
                 let _ = req.respond::<Start>(|s| {
@@ -233,7 +247,10 @@ mod tests {
                 });
             }
         });
-        let capture = dienste.register("capture").unwrap();
+    }
+
+    fn fake_capture(c: &Client) {
+        let capture = c.register("capture").unwrap();
         std::thread::spawn(move || {
             while let Ok(req) = capture.recv() {
                 let _ = req.respond::<Text>(|_| {
@@ -251,12 +268,6 @@ mod tests {
                 });
             }
         });
-        Welt {
-            sock,
-            _broker: broker,
-            _dienste: dienste,
-            gestartet,
-        }
     }
 
     #[test]
