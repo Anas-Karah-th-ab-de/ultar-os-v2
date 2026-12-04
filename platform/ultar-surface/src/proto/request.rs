@@ -746,6 +746,9 @@ impl Request {
                     w.str(name, super::MAX_LAYOUT_NAME);
                 }
             }
+            r @ (Request::MarkWindow { .. } | Request::SensorMarks { .. }) => {
+                super::marks::encode(r, w)
+            }
             other => other.encode_input(w),
         }
     }
@@ -783,9 +786,6 @@ impl Request {
             r @ (Request::ConfigureVisual { .. }
             | Request::VisualAlert { .. }
             | Request::ConfigureLook { .. }) => super::visual::encode(r, w),
-            r @ (Request::MarkWindow { .. } | Request::SensorMarks { .. }) => {
-                super::marks::encode(r, w)
-            }
             Request::ConfigureKeyHelpers {
                 sticky_keys,
                 slow_keys,

@@ -399,6 +399,10 @@ impl Shell {
 
     /// A command of the open menu.
     pub fn on_menu(&mut self, id: u32) -> Outcome {
+        if self.d.open == Open::SignsMenu {
+            self.d.open = Open::None;
+            return signs_menu::chosen(self, id);
+        }
         menus::chosen(self, id)
     }
 

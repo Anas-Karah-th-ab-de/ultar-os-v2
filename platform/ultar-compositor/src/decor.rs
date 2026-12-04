@@ -235,16 +235,7 @@ impl DecorRenderer {
         } else {
             ColorRole::TextMuted
         };
-        // The marks at the start: the security header of a system dialog, else the badge.
-        let mark = if key.secure {
-            let asks = self.labels.text(Label::SecureAsks);
-            decor_marks::draw_secure_header(&mut painter, &asks, width, rtl)
-        } else if let Some(badge) = key.badge {
-            let label = self.labels.text(Label::Badge(badge));
-            decor_marks::draw_badge(&mut painter, badge, &label, width, rtl)
-        } else {
-            0.0
-        };
+        let mark = start_marks(&mut painter, &self.labels, key, (width, rtl));
         // A system dialog has only the close button at the end.
         let end = if key.secure {
             (BUTTON + 2 * BUTTON_GAP) as f32
@@ -273,6 +264,25 @@ impl DecorRenderer {
             }
         }
         Image::from_bytes(canvas.width(), canvas.height(), canvas.data(), true)
+    }
+}
+
+/// Draws the marks at the start of a title bar – the security header of a system dialog,
+/// else the origin badge – and returns the points they take.
+fn start_marks(
+    painter: &mut Painter<'_>,
+    labels: &Labels,
+    key: &TitleKey,
+    (width, rtl): (f32, bool),
+) -> f32 {
+    if key.secure {
+        let asks = labels.text(Label::SecureAsks);
+        decor_marks::draw_secure_header(painter, &asks, width, rtl)
+    } else if let Some(badge) = key.badge {
+        let label = labels.text(Label::Badge(badge));
+        decor_marks::draw_badge(painter, badge, &label, width, rtl)
+    } else {
+        0.0
     }
 }
 

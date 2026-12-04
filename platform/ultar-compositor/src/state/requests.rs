@@ -52,7 +52,9 @@ impl State {
             | Request::ConfigureKeyboard { .. }) => self.output_request(client, r),
             r @ (Request::ConfigureVisual { .. }
             | Request::VisualAlert { .. }
-            | Request::ConfigureLook { .. }) => self.visual_request(client, r),
+            | Request::ConfigureLook { .. }
+            | Request::MarkWindow { .. }
+            | Request::SensorMarks { .. }) => self.visual_request(client, r),
             Request::Hello { app_id, .. } => {
                 if let Some(c) = self.clients.get_mut(&client) {
                     c.hello = true;
@@ -60,9 +62,6 @@ impl State {
                 }
                 self.welcome(client);
                 Ok(())
-            }
-            r @ (Request::MarkWindow { .. } | Request::SensorMarks { .. }) => {
-                self.marks_request(client, r)
             }
             Request::CreateSurface { surface, role } => self.create_surface(client, surface, role),
             Request::DestroySurface { surface } => {

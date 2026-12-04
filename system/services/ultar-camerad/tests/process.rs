@@ -93,6 +93,36 @@ fn stand_ins(world: &World, allowed: &Arc<Mutex<Vec<String>>>) {
     });
 }
 
+/// What the shell hears on `sensor.camera`.
+struct Marks {
+    _shell: ultar_bus::Client,
+    sub: ultar_bus::TypedSubscription<CameraUse>,
+    latest: Option<CameraUse>,
+}
+
+impl Marks {
+    fn new(world: &World) -> Marks {
+        let shell = world.client("system.shell");
+        let sub = shell.subscribe::<CameraUse>().unwrap();
+        Marks {
+            _shell: shell,
+            sub,
+            latest: None,
+        }
+    }
+
+    /// Waits until the last report names exactly `expected`.
+    fn wait(&mut self, expected: &[&str]) {
+        let seen = wait_until(WAIT, || {
+            while let Ok(Some(m)) = self.sub.try_recv() {
+                self.latest = Some(m);
+            }
+            self.latest.as_ref().is_some_and(|m| m.apps == expected)
+        });
+        assert!(seen, "{expected:?}");
+    }
+}
+
 fn connect(socket: &Path) -> (UnixStream, Status) {
     let mut stream = UnixStream::connect(socket).unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
@@ -122,18 +152,7 @@ fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
     assert!(foreign.call(&Prepare {}, WAIT).unwrap().present);
     // the shell's green mark (S23): who gets the pictures, from the service that hands
     // them out
-    let shell = world.client("system.shell");
-    let marks = shell.subscribe::<CameraUse>().unwrap();
-    let mut latest: Option<CameraUse> = None;
-    let mut mark = |expected: &[&str]| {
-        let seen = wait_until(WAIT, || {
-            while let Ok(Some(m)) = marks.try_recv() {
-                latest = Some(m);
-            }
-            latest.as_ref().is_some_and(|m| m.apps == expected)
-        });
-        assert!(seen, "{expected:?}");
-    };
+    let mut mark = Marks::new(&world);
 
     // not allowed: no pictures
     let (_, status) = connect(&socket);
@@ -149,7 +168,7 @@ fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
         proto::next(&mut stream).unwrap(),
         Item::Picture(PICTURE.to_vec())
     );
-    mark(&[APP]);
+    mark.wait(&[APP]);
 
     // longer than its quiet time: it stays while somebody watches
     std::thread::sleep(Duration::from_secs(7));
@@ -167,7 +186,7 @@ fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
     allowed.lock().unwrap().clear();
     foreign.publish(&Changed {}).unwrap();
     assert_eq!(proto::next(&mut stream).unwrap(), Item::End(Status::Denied));
-    mark(&[]);
+    mark.wait(&[]);
     let (_, status) = connect(&socket);
     assert_eq!(status, Status::Denied);
 

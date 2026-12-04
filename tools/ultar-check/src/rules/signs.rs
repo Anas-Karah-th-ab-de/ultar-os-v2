@@ -10,12 +10,14 @@ use crate::msg::Key;
 use crate::scan::{ident_at, path_sep_at, SourceFile};
 
 /// Where the protected colour may be named: the compositor, the desktop and phone shells
-/// with their lock screen, the toolkit's own tokens and the security page of Settings.
-pub const ALLOWED_PREFIXES: [&str; 6] = [
+/// with their lock screen, the toolkit's own tokens and its theme packs (which refuse it),
+/// and the security page of Settings.
+pub const ALLOWED_PREFIXES: [&str; 7] = [
     "platform/ultar-compositor/",
     "platform/ultar-desktop/",
     "platform/ultar-mobile/",
     "platform/ultar-ui/src/tokens.rs",
+    "platform/ultar-ui/src/pack.rs",
     "apps/ultar-settings/src/view/security",
     "tools/",
 ];

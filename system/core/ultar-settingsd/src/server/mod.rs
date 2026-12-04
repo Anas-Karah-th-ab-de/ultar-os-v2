@@ -395,7 +395,6 @@ impl Server {
         }
         let (input, inputs) = sync_channel(QUEUE);
         let stats = Arc::new(ServerStats::default());
-
         let requests = input.clone();
         spawn("settingsd-inbox", move || {
             endpoint.run(|request| {

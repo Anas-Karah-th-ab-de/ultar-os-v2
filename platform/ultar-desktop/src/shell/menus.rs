@@ -269,7 +269,6 @@ pub(super) fn chosen(s: &mut Shell, id: u32) -> Outcome {
             Outcome::effect(Effect::Layout(i as u8))
         }
         (Open::PowerMenu, id) => power_chosen(s, id),
-        (Open::SignsMenu, id) => super::signs_menu::chosen(s, id),
         (Open::SystemMenu, id) => super::system_menu::chosen(s, id),
         (Open::DriveMenu(i), id) => match s.d.svc.drives.as_ref().and_then(|d| d.get(i)) {
             Some(drive) if id == EJECT => {
