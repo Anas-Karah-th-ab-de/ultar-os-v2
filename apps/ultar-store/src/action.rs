@@ -205,7 +205,8 @@ pub enum StoreEvent {
     Installed(Vec<InstalledApp>),
     /// What the service `foreign` says about the Linux area (`None`: not reached).
     Runtime(Option<crate::component::RuntimeArea>),
-    /// The installation of a runtime component reached a new phase.
+    /// An installation reached a new part (an app: download, then the launcher's part;
+    /// a runtime component: each of its phases). The number of the part before is gone.
     Phase {
         /// The entry id.
         app: String,

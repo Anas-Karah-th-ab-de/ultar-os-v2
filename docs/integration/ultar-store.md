@@ -54,28 +54,71 @@ Package sets and system updates are uploaded, approved and signed through the po
    `size_installed` plus the launcher's reserve (the dash without a catalogue figure), "Available"
    the launcher's number. "Free the space and continue" asks the launcher again, has exactly its
    items of the chosen kinds freed (`launcher.free`) and tries the installation again. When the
-   launcher lists nothing – the usual case: it keeps no caches and no package files – the surface
+   launcher lists nothing and the Store holds no loaded package – the surface
    says so (`store.free.none`) and offers `store.storage.open` (Settings › Storage) instead of a
    button that frees nothing. Code: `src/space.rs`, `src/backend.rs` (`run_free_space`),
    `src/view/states.rs`; tests `tests/no_space.rs`, `tests/space_bus.rs` (real bus, shipped
    policy, launcher double). **Still open:** the board's three placeholder lines (trash, temporary
    files, old updates) are the model's state until the launcher's answer replaces them (a moment);
-   nobody frees the trash or temporary files from here. The Store's own downloaded package files
-   (`<data>/catalog-cache/*.uap`) stay after an installation and are not offered. When the disk
-   runs full while a package is **downloaded**, the app page says so (`store.error.disk-full`) and
-   offers `store.storage.open`, as before. The Store still cannot ask for the free bytes before a
-   download. Untested on a device.
+   nobody frees the trash or temporary files from here. When the disk runs full while a package is
+   **downloaded**, the app page says so (`store.error.disk-full`) and offers `store.storage.open`,
+   as before. The Store still cannot ask for the free bytes before a download. Untested on a
+   device.
+
+   **The Store's own loaded package files (2026-12-04; `src/pkgcache.rs`,
+   `src/backend/{install,free}.rs`).** The online source loads a package into
+   `<data>/catalog-cache/` before the launcher installs it.
+   * After a **successful** installation the package file is removed – only when it lies in that
+     folder (a package on a stick or in a folder of the person is not the Store's). After a failure
+     it stays for the next try.
+   * At the **start of the window** (on the worker, before the first command) `.uap` and `.part`
+     files nobody touched for more than a day are removed.
+   * **Not enough space** lists them as a line of their own after the launcher's
+     (`store.free.item.store-packages`, with the sum of their bytes): every finished package
+     except the one the blocked installation waits with, and unfinished downloads only when they
+     are older than a day (a fresh `.part` may be a download of the background service that still
+     runs). The line needs no launcher; when only it is chosen the launcher is not asked to free.
+     The launcher comes first when both are chosen: if it fails, the folder is not touched.
+   * Bounds: only regular files directly in the folder with the ending `.uap`/`.part`; a link or a
+     sub-folder is neither followed nor removed; the cached catalogue stays; one pass looks at no
+     more than 4096 names and takes no longer than 2 s (the rest stays for the next pass).
+   * Tests: `src/pkgcache.rs` (age, links, bounds, the waiting package), `tests/install_backend.rs`
+     (failure keeps the file, the start sweeps, the line without a launcher), `tests/space_bus.rs`
+     (real bus: the line next to the launcher's, freeing, the file goes after the installation),
+     `tests/parts.rs` (the line's text ar/en/de). **Open:** the package of an installation the
+     person cancelled in the no-space surface stays until another installation takes its place as
+     "waiting" or it is a day old; the background service does not sweep at its start. Untested on
+     a device.
 3. **Install progress.** The **download** of a package from the store server reports its percent
    (bytes written / the signed catalogue's `size_download`; once per percent) on the app page's
    button and on the status pill of the app's tile and rows. Without `size_download` no number is
    shown (never a guess). Cancel stops the download at the next block, removes the `.part` file
-   and installs nothing. The download's number is taken back when it ends; then the **launcher's
-   part** shows its own percent from the topic `launcher.progress` (check of the signature 0–50,
-   unpacking 50–100; `src/space.rs::install_followed`, steps of other packages are ignored) – also
-   for a package that is already on the device or on a stick. So the number runs twice, once per
-   part; there is no label that names the part. `launcher.install` is still one call with the
-   Store's 30-second limit: a package whose check and unpacking take longer is reported as
-   "unreachable" although the launcher finishes it (not changed here).
+   and installs nothing. Then the **launcher's part** shows its own percent from the topic
+   `launcher.progress` (check of the signature 0–50, unpacking 50–100;
+   `src/space.rs::install_followed`, steps of other packages are ignored) – also for a package
+   that is already on the device or on a stick. So the number runs twice, and **each part names
+   itself** (2026-12-04): the backend sends `StoreEvent::Phase` before a part's first number
+   (`OpPhase::Download` with the first loaded share, `OpPhase::Unpack` before the launcher's
+   part – which also takes the download's number back), and the label is
+   `store.progress.loading` ("Downloading… N%") or `store.progress.installing`
+   ("Installing… N%") on the app page's button and the pill of tile and row
+   (`view::percent_label`; ar/en/de). A part without a number keeps the earlier texts; a runtime
+   component's download and unpacking use the same two labels. Tests: `tests/parts.rs`,
+   `tests/install_backend.rs`.
+
+   **How long `launcher.install` may take (2026-12-04).** The wait follows the work instead of a
+   fixed 30 seconds (`space::InstallLimits`): every step of this package on `launcher.progress`
+   starts the quiet time (30 s) again, so a large package takes as long as it reports, up to the
+   hard limit (30 min). Without the answer and without a step for 30 s – or at the hard limit –
+   the Store reports "unreachable" as before. The bus client knows one fixed time per call, so
+   the call waits on a thread of its own (`store-install`, ends with the answer or at the hard
+   limit) while the Store's worker follows the steps; the window never waits. `ultar-bus` is
+   unchanged. Tests on a real bus: `tests/space_bus.rs` (progress outlasts the quiet time,
+   silence ends it, endless steps stop at the hard limit). **Open:** a Store that may not follow
+   the topic, or a launcher that publishes no steps, keeps the 30 s; the launcher publishes
+   nothing between its last step and its answer (moving the program into place, writing the
+   state) – a device that needs more than 30 s for that is still reported as unreachable although
+   the launcher finishes; the launcher's part cannot be cancelled. Untested on a device.
 4. **Phone chrome is the shell's.** `mobile.status` and `mobile.home` on the
    CompactStore/CompactStoreApp boards belong to the phone shell (like
    `win.*` belongs to the compositor) and stay `missing` in
@@ -129,8 +172,9 @@ Package sets and system updates are uploaded, approved and signed through the po
 | **Signed local catalogue**: `ultar-catalog-v1` = Ed25519 over `sha256(body)`, detached `.sig`, verified against `/etc/ultar/trusted-keys` (same key files as `.uap`); `CatalogSource` trait + file implementation + embedded image catalogue + stick discovery | `src/signature.rs` (strict Ed25519, owner-only key files, signer = verifying key), `src/source.rs` (single capped read: verified bytes = parsed bytes) |
 | Search: name/description/file type, Arabic tolerant (`ultar_i18n::normalize_for_search`), ranked; `.xlsx` finds the office component | `src/search.rs` |
 | Pure model: areas, app page, back-stack, operations (install/update/remove with progress), no-space flow, offline/error/loading surfaces | `src/state.rs`, `src/action.rs`, `src/update.rs` |
-| System backend (bus `launcher.*`, files) + scripted backend for tests | `src/backend.rs`, `src/scripted.rs` |
-| Not enough space: the launcher's list as lines per kind, freeing, the launcher's percent of an installation | `src/space.rs` (feature `bus`), `src/view/states.rs` |
+| System backend (bus `launcher.*`, files) + scripted backend for tests | `src/backend.rs`, `src/backend/{install,free}.rs`, `src/scripted.rs` |
+| Not enough space: the launcher's list as lines per kind, freeing, the launcher's percent of an installation and how long it may take | `src/space.rs` (feature `bus`), `src/view/states.rs` |
+| The Store's own loaded package files: removed after installing, swept at the start, offered when space is short | `src/pkgcache.rs` |
 | **Runtime components** („Linux programs“, „Windows programs“, „Android apps“ as add-ons): catalogue `[[component]]` entries shown only when offered for this device; both files fetched into the person's Downloads area (resume, cancel), size and SHA-256 checked against the signed catalogue and the signed small file, then handed to the service `foreign` (`foreign.runtime_update`), which asks the administrator itself; state from `foreign.runtime_state`. Details, tests and what is untested: [ultar-foreign.md](ultar-foreign.md), „The components in the Ultar Store“ | `src/component.rs`, `src/component/{fetch,install,port}.rs`, `src/view/component.rs`; tests `tests/components.rs`, `component_install.rs`, `component_resume.rs`, `component_bus.rs` (feature `bus`) |
 | Screens: desktop (Store board), phone (CompactStore/CompactStoreApp), all five SurfaceStates panels, every area page | `src/view/*` |
 | Texts: `locales/{ar,en,de}.ftl` (Arabic first; the boards' strings verbatim), brand texts come from `ultar-brand` via `ultar-i18n` | `src/i18n.rs` |
@@ -161,9 +205,10 @@ Behaviour notes:
 - **`store.back`** returns to the list the page was opened from with its query
   intact (same scroll model: the tree is rebuilt from the same state).
 - **`store.install`**: Install → primary button turns into the progress ring
-  with the percent of the download as its label (the loading text while there
-  is no number), Cancel next to it → afterwards Open + Remove. The app's tile
-  shows the same percent in its status pill.
+  with the running part and its percent as the label ("Downloading… N%", then
+  "Installing… N%"; the loading text while there is no number), Cancel next to
+  it → afterwards Open + Remove. The app's tile and row show the same label in
+  the status pill.
   Nothing extra is asked when the rights are only those shown on the page.
 - **`store.remove`** asks first (keep data / delete data / cancel); Escape and
   Enter take the safe way out.

@@ -204,6 +204,9 @@ fn spawn_worker() -> Result<Worker, Box<dyn std::error::Error>> {
     let (event_tx, event_rx) = mpsc::channel::<StoreEvent>();
     let (cmd_tx, cmd_rx) = mpsc::channel::<Command>();
     std::thread::spawn(move || {
+        // loaded package files left behind for more than a day go first (bounded, and on
+        // this thread: the window never waits for it)
+        backend.sweep_package_cache();
         while let Ok(cmd) = cmd_rx.recv() {
             let tx = &event_tx;
             backend.run(cmd, &mut |ev| {

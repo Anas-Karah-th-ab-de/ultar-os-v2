@@ -16,6 +16,7 @@
 //! | [`state`], [`action`], [`update`] | the UI-independent model: every page, every state, every click |
 //! | [`component`] | runtime components („Linux programs“, „Windows programs“, „Android apps“): download, check, hand-over |
 //! | [`backend`] | the one place that talks to the rest of the system (bus `launcher.*`, files) |
+//! | [`pkgcache`] | the Store's own loaded package files: removed after installing, swept at the start, offered when space is short |
 //! | [`view`] | the screens: desktop and compact, built with `ultar-ui` widgets only |
 //! | [`i18n`] | the catalogs (Arabic first) |
 
@@ -35,6 +36,7 @@ pub mod i18n;
 pub mod online;
 #[cfg(feature = "online")]
 pub mod online_https;
+pub mod pkgcache;
 pub mod scripted;
 pub mod search;
 #[cfg(all(feature = "bus", feature = "online"))]

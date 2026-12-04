@@ -7,9 +7,7 @@ use crate::action::{Command, StoreEvent};
 use crate::error::{BackendError, SourceError, StoreError};
 use crate::source::LoadedCatalog;
 #[cfg(feature = "bus")]
-use crate::source::{
-    find_sources, trusted_dir_from_env, CatalogSource, FileCatalogSource, PackageWatch,
-};
+use crate::source::{find_sources, trusted_dir_from_env, CatalogSource, FileCatalogSource};
 #[cfg(feature = "bus")]
 use crate::state::InstalledApp;
 #[cfg(feature = "bus")]
@@ -51,7 +49,20 @@ pub struct SystemBackend {
     downloads: PathBuf,
     /// Set by the window when the person cancels a running download (package or component).
     cancel: Arc<std::sync::atomic::AtomicBool>,
+    /// The Store's own folder of loaded package files ([`crate::pkgcache`]); `None`
+    /// without a data area.
+    package_cache: Option<PathBuf>,
+    /// The package of the installation that stopped for lack of space: it stays while
+    /// the Store frees its folder for exactly that installation.
+    blocked: Mutex<Option<PathBuf>>,
+    /// How long `launcher.install` may take ([`crate::space::InstallLimits`]).
+    install_limits: crate::space::InstallLimits,
 }
+
+#[cfg(feature = "bus")]
+mod free;
+#[cfg(feature = "bus")]
+mod install;
 
 /// The person's Downloads area as the Store's cell sees it (`ULTAR_AREAS`, default
 /// `/areas`; manifest permission `downloads:rw`).
@@ -85,23 +96,14 @@ impl SystemBackend {
         source: Arc<dyn CatalogSource>,
         socket: Option<PathBuf>,
     ) -> Result<SystemBackend, BusError> {
-        let bus = match &socket {
-            Some(path) => Some(ultar_bus::Client::connect(
+        let mut backend = Self::offline(source);
+        if let Some(path) = &socket {
+            backend.bus = Some(ultar_bus::Client::connect(
                 path.as_path(),
                 ultar_bus::ClientOptions::named("app.store"),
-            )?),
-            None => None,
-        };
-        Ok(SystemBackend {
-            default_source: source,
-            location: Mutex::new(CatalogLocation::BuiltIn),
-            bus,
-            media_dir: PathBuf::from("/media"),
-            log_dir: crate::data_dir(),
-            trusted_dir: trusted_dir_from_env(),
-            downloads: downloads_dir(),
-            cancel: Arc::default(),
-        })
+            )?);
+        }
+        Ok(backend)
     }
 
     /// A backend without any bus connection: catalogue browsing only.
@@ -115,6 +117,9 @@ impl SystemBackend {
             trusted_dir: trusted_dir_from_env(),
             downloads: downloads_dir(),
             cancel: Arc::default(),
+            package_cache: crate::pkgcache::dir(),
+            blocked: Mutex::new(None),
+            install_limits: crate::space::InstallLimits::default(),
         }
     }
 
@@ -141,6 +146,18 @@ impl SystemBackend {
     /// Uses this stop flag (tests: a source double "cancels" through it).
     pub fn with_cancel_flag(mut self, cancel: Arc<std::sync::atomic::AtomicBool>) -> Self {
         self.cancel = cancel;
+        self
+    }
+
+    /// The folder of loaded package files this backend tidies (tests).
+    pub fn with_package_cache(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.package_cache = Some(dir.into());
+        self
+    }
+
+    /// How long `launcher.install` may take (tests: short times).
+    pub fn with_install_limits(mut self, limits: crate::space::InstallLimits) -> Self {
+        self.install_limits = limits;
         self
     }
 
@@ -257,72 +274,6 @@ impl SystemBackend {
         install::install_component(&run, &app, &files, send);
     }
 
-    /// Installs one package. The online source downloads it first and checks it against the
-    /// digest its signed catalogue pins; the loaded share is reported while it comes. The
-    /// launcher then verifies the package signature (ultar-pkg): a refused package answers
-    /// ERROR_PACKAGE_REFUSED and nothing is written; a device without room for it answers
-    /// ERROR_NO_SPACE. The percent of the download is taken back before the launcher's part,
-    /// which reports its own (`launcher.progress`: check and unpacking). After a cancel
-    /// nothing is installed and nothing is reported (the model already took the operation
-    /// away).
-    fn run_install(&self, app: String, path: String, send: &mut dyn FnMut(StoreEvent)) {
-        use std::sync::atomic::Ordering;
-        let mut loaded = false;
-        let (fetched, disk_full) = {
-            let mut progress = |share: f32| {
-                loaded = true;
-                send(StoreEvent::Progress {
-                    app: app.clone(),
-                    percent: Some(share),
-                });
-            };
-            let mut watch = PackageWatch {
-                cancel: Some(&self.cancel),
-                progress: Some(&mut progress),
-                disk_full: false,
-            };
-            let fetched = self
-                .source_now()
-                .ensure_package(std::path::Path::new(&path), &mut watch);
-            (fetched, watch.disk_full)
-        };
-        if self.cancel.load(Ordering::Relaxed) {
-            return;
-        }
-        let result = match fetched {
-            Ok(()) => {
-                if loaded {
-                    send(StoreEvent::Progress {
-                        app: app.clone(),
-                        percent: None,
-                    });
-                }
-                self.install_package(&app, &path, send)
-                    .map_err(StoreError::Backend)
-            }
-            Err(_) if disk_full => Err(StoreError::Backend(BackendError::DiskFull)),
-            Err(e) => Err(StoreError::Source(e)),
-        };
-        send(StoreEvent::OperationDone { app, result });
-    }
-
-    /// The launcher's part of an installation, with its share of the work as the percent.
-    fn install_package(
-        &self,
-        app: &str,
-        package: &str,
-        send: &mut dyn FnMut(StoreEvent),
-    ) -> Result<(), BackendError> {
-        let bus = self.bus.as_ref().ok_or(BackendError::NoLauncher)?;
-        let mut step = |share: f32| {
-            send(StoreEvent::Progress {
-                app: app.to_owned(),
-                percent: Some(share),
-            });
-        };
-        crate::space::install_followed(bus, package, CALL_TIMEOUT, &mut step).map_err(bus_error)
-    }
-
     /// Opens Settings on its storage page (`settings://storage`, a scheme Settings
     /// declares) through the launcher; a failure is reported, not swallowed.
     fn open_storage(&self, send: &mut dyn FnMut(StoreEvent)) {
@@ -373,43 +324,6 @@ impl SystemBackend {
             Command::InstallComponent { app, files } => self.run_component(app, files, send),
             cmd @ (Command::Free { .. } | Command::FreeItems { .. }) => {
                 self.run_free_space(cmd, send)
-            }
-            _ => {}
-        }
-    }
-
-    /// "Not enough space": what the launcher can free itself (`launcher.free_items` –
-    /// leftovers of installations, one line per kind; an unreachable launcher lists
-    /// nothing, so no placeholder stays on the surface), and freeing the chosen kinds
-    /// (`launcher.free` with exactly the launcher's items of those kinds). After freeing,
-    /// the blocked installation is tried again; a failure is reported as it is and nothing
-    /// is claimed as freed.
-    fn run_free_space(&self, cmd: Command, send: &mut dyn FnMut(StoreEvent)) {
-        use crate::space;
-        match cmd {
-            Command::FreeItems { needs, .. } => match self.call(&launcher::FreeItems {}) {
-                Ok(reply) => send(StoreEvent::FreeItems(
-                    space::entries(&reply.items),
-                    space::required(needs, reply.reserve),
-                    reply.available,
-                )),
-                Err(_) => send(StoreEvent::FreeItems(Vec::new(), None, None)),
-            },
-            Command::Free { ids, resume } => {
-                let freed = self.call(&launcher::FreeItems {}).and_then(|listed| {
-                    let items = space::chosen(listed.items, &ids);
-                    self.call(&launcher::Free { items })
-                });
-                match freed {
-                    Ok(reply) => send(StoreEvent::Freed {
-                        freed: reply.freed,
-                        resumed: resume,
-                    }),
-                    Err(e) => send(StoreEvent::OperationDone {
-                        app: resume.unwrap_or_default(),
-                        result: Err(StoreError::Backend(e)),
-                    }),
-                }
             }
             _ => {}
         }

@@ -225,7 +225,7 @@ pub fn from_env() -> std::sync::Arc<dyn CatalogSource> {
     let url = std::env::var("ULTAR_STORE_URL").unwrap_or_else(|_| online::DEFAULT_URL.to_string());
     match OnlineCatalogSource::new(
         &url,
-        data.join("catalog-cache"),
+        data.join(crate::pkgcache::CACHE_DIR),
         trusted,
         Box::new(fetch),
         Arc::clone(&image),

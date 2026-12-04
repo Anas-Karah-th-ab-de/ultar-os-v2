@@ -142,7 +142,7 @@ fn main_button_row(
     match (action, running_progress(store, &app.id)) {
         (MainAction::Install | MainAction::Update, Some(percent)) => {
             let cancellable = super::component::cancellable(store, &app.id);
-            progress_buttons(ui, line, percent, cancellable, hits)
+            progress_buttons(ui, line, store, percent, cancellable, hits)
         }
         (MainAction::Install, None) => install_button(ui, line, hits, "store.app.install", &app.id),
         (MainAction::Update, None) => install_button(ui, line, hits, "store.app.update", &app.id),
@@ -164,21 +164,19 @@ fn main_button_row(
     }
 }
 
-/// The running operation: primary button with the ring and the percent as its
-/// label (without a percent the loading text stands in), Cancel next to it – as long as
+/// The running operation: primary button with the ring and the running part with its
+/// percent as the label (without a percent the loading text stands in), Cancel next to it – as long as
 /// the Store can still stop it.
 fn progress_buttons(
     ui: &mut Ui,
     line: NodeId,
+    store: &Store,
     percent: Option<f32>,
     cancellable: bool,
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
     let label = match percent {
-        Some(fraction) => {
-            let pct = (fraction.clamp(0.0, 1.0) * 100.0).round();
-            Label::key_count("store.progress.percent", "percent", i64::from(pct as i32))
-        }
+        Some(share) => super::percent_label(store, share),
         None => Label::key("store.state.loading"),
     };
     let button = ui.add_sized(

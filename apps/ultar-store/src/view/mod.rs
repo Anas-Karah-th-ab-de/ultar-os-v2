@@ -312,6 +312,20 @@ pub(crate) fn running_progress(store: &Store, app: &str) -> Option<Option<f32>> 
     }
 }
 
+/// The percent of a running operation as its label, naming the part that runs: the
+/// number runs once while the package is loaded and once more while the system checks and
+/// unpacks it. A part that did not name itself shows the bare number.
+pub(crate) fn percent_label(store: &Store, share: f32) -> Label {
+    use crate::component::OpPhase;
+    let percent = (share.clamp(0.0, 1.0) * 100.0).round();
+    let key = match store.operation.as_ref().and_then(|o| o.phase) {
+        Some(OpPhase::Download) => "store.progress.loading",
+        Some(OpPhase::Unpack) => "store.progress.installing",
+        _ => "store.progress.percent",
+    };
+    Label::key_count(key, "percent", i64::from(percent as i32))
+}
+
 /// True when the no-space surface is open (it replaces the app page content).
 pub(crate) fn no_space_open(store: &Store) -> bool {
     store

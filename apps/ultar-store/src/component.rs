@@ -67,7 +67,8 @@ pub struct ComponentFiles {
     pub sha256_archive: String,
 }
 
-/// Where the installation of a component is (shown under its progress).
+/// Where an installation is. A component runs through all of them (shown under its
+/// progress); an app package only names `Download` and `Unpack` (the label of its percent).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpPhase {
     /// The files are downloaded (or copied from the stick).

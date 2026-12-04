@@ -66,6 +66,8 @@ store.app.changes.empty = لا سجلّ تغييرات في هذا الكتال�
 store.note.app-page = — = الحجم والإصدار من الكتالوج عند التشغيل؛ لا قيمة لهما في المواصفة.
 store.app.free-space = مساحة حرة مطلوبة عند التشغيل
 store.progress.percent = {percent}٪
+store.progress.loading = جارٍ التنزيل… {percent}٪
+store.progress.installing = جارٍ التثبيت… {percent}٪
 
 # البحث
 store.search.no-results = لا نتائج لـ «{query}»
@@ -153,6 +155,7 @@ store.free.item.trash = سلة المحذوفات
 store.free.item.temp = الملفات المؤقتة
 store.free.item.old-updates = تحديثات قديمة
 store.free.item.staging = بقايا تثبيتات لم تكتمل
+store.free.item.store-packages = ملفات الحزم التي نزّلها المتجر
 store.free.note = تُزال بقايا التثبيتات فقط. ملفاتك وبيانات تطبيقاتك تبقى كما هي. — = لم يُقَس الحجم.
 store.free.none = لا يوجد ما يستطيع النظام تحريره بنفسه. حرِّر مساحة في الإعدادات ← التخزين ثم أعد المحاولة.
 store.free.cancel = إلغاء

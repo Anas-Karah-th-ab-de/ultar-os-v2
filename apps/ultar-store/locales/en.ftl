@@ -60,6 +60,8 @@ store.app.changes.empty = This catalogue carries no change log.
 store.note.app-page = — = size and version come from the catalogue at run time; the specification defines no value.
 store.app.free-space = Free space required at run time
 store.progress.percent = {percent}%
+store.progress.loading = Downloading… {percent}%
+store.progress.installing = Installing… {percent}%
 
 store.search.no-results = No results for “{query}”
 store.search.no-results-hint = Try another name or a file type like {ext}.
@@ -139,6 +141,7 @@ store.free.item.trash = Trash
 store.free.item.temp = Temporary files
 store.free.item.old-updates = Old updates
 store.free.item.staging = Leftovers of unfinished installations
+store.free.item.store-packages = Package files the Store downloaded
 store.free.note = Only leftovers of installations are removed. Your files and the data of your apps stay. — = size not measured.
 store.free.none = There is nothing the system can free by itself. Free space in Settings → Storage, then try again.
 store.free.cancel = Cancel

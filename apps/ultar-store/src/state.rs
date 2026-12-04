@@ -72,7 +72,8 @@ pub struct Operation {
     /// When the store ran out of space: the app that needs it (drives
     /// `store.free.*`).
     pub no_space_for: Option<String>,
-    /// A runtime component: where its installation is.
+    /// The part of the installation that runs, once it named itself: an app's download
+    /// and then the launcher's check and unpacking, a runtime component's every phase.
     pub phase: Option<crate::component::OpPhase>,
 }
 
@@ -144,7 +145,7 @@ pub enum InstalledSize {
 /// One selectable entry of the "what can be freed" list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FreeEntry {
-    /// Stable id (`trash`, `temp`, `old-updates`).
+    /// Stable id (`trash`, `temp`, `old-updates`, `staging`, `store-packages`).
     pub id: String,
     /// Bytes it would free, when known (the board shows `—` for unknown).
     pub size: Option<u64>,

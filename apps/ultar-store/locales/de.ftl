@@ -60,6 +60,8 @@ store.app.changes.empty = Dieser Katalog enthält kein Änderungsprotokoll.
 store.note.app-page = — = Größe und Version kommen zur Laufzeit aus dem Katalog; die Spezifikation nennt keine Werte.
 store.app.free-space = Freier Platz wird zur Laufzeit geprüft
 store.progress.percent = {percent} %
+store.progress.loading = Wird geladen… {percent} %
+store.progress.installing = Wird installiert… {percent} %
 
 store.search.no-results = Keine Treffer für „{query}“
 store.search.no-results-hint = Versuch einen anderen Namen oder einen Dateityp wie {ext}.
@@ -139,6 +141,7 @@ store.free.item.trash = Papierkorb
 store.free.item.temp = Temporäre Dateien
 store.free.item.old-updates = Alte Aktualisierungen
 store.free.item.staging = Reste nicht beendeter Installationen
+store.free.item.store-packages = Geladene Paketdateien des Stores
 store.free.note = Entfernt werden nur Reste von Installationen. Deine Dateien und die Daten deiner Apps bleiben. — = Größe nicht gemessen.
 store.free.none = Das System kann von sich aus nichts freigeben. Mach in Einstellungen → Speicher Platz frei und versuche es erneut.
 store.free.cancel = Abbrechen
