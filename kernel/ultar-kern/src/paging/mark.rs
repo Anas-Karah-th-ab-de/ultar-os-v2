@@ -40,12 +40,19 @@ pub struct Smp {
     gone: AtomicBool,
     /// pages that left the page table and wait for the other cores' flush
     late: spin::Mutex<Vec<u64>>,
+    /// a core found a ready thread of this address space while the mark was held (`proc/nap.rs`)
+    wanted: AtomicBool,
 }
 
 impl AddrSpace {
     /// From now on several tasks run in this address space.
     pub fn set_multi(&self) {
         self.smp.multi.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether several tasks run in this address space.
+    pub fn is_multi(&self) -> bool {
+        self.smp.multi.load(Ordering::Relaxed)
     }
 
     /// Threads of this address space on other cores must end at their next entry into the kernel.
@@ -155,24 +162,57 @@ pub fn enter() -> bool {
     sp.smp.gone.load(Ordering::Relaxed)
 }
 
-/// Right before user code runs again, or when the thread left the processor inside the kernel:
-/// the other cores flush if they must, the pages that waited are freed, the mark is free again.
-pub fn leave() {
+/// A ready thread of `sp` waits for the mark: the core that gives it back wakes a sleeping core.
+pub fn want(sp: &Arc<AddrSpace>) {
+    if !sp.smp.wanted.load(Ordering::Relaxed) {
+        sp.smp.wanted.swap(true, Ordering::SeqCst);
+    }
+}
+
+/// The scheduler looks at a ready thread of `sp`: whether another core holds the mark. If so the
+/// address space remembers that it is wanted – noted before the second look at the mark, so the
+/// holder either sees the note when it gives the mark back or this core sees the mark free.
+pub fn wait_for(sp: &Arc<AddrSpace>) -> bool {
+    if !sp.smp.busy.load(Ordering::SeqCst) {
+        return false;
+    }
+    want(sp);
+    sp.smp.busy.load(Ordering::SeqCst)
+}
+
+/// Gives the mark back if this core holds it. `user`: the thread goes on in user code – a core
+/// that wanted the address space is woken now; else this core is back in the scheduler and
+/// settles that with its next pick (`proc::nap`).
+fn release(user: bool) {
     let s = slot();
     if !s.held.swap(false, Ordering::Relaxed) {
         return;
     }
     // SAFETY: this core's own slot (see `Slot`).
-    if let Some(sp) = unsafe { (*s.space.get()).as_ref() } {
-        sp.settle();
-        sp.smp.busy.store(false, Ordering::Release);
+    let Some(sp) = (unsafe { (*s.space.get()).as_ref() }) else { return };
+    sp.settle();
+    // (an exchange, not a plain store: a full barrier before the look at `wanted`, see `wait_for`)
+    sp.smp.busy.swap(false, Ordering::SeqCst);
+    if !sp.smp.wanted.load(Ordering::SeqCst) {
+        return;
     }
+    if !user {
+        crate::proc::nap::owe(Arc::as_ptr(sp) as usize);
+    } else if sp.smp.wanted.swap(false, Ordering::SeqCst) {
+        crate::proc::nap::released();
+    }
+}
+
+/// Right before user code runs again (interrupts are off): the other cores flush if they must,
+/// the pages that waited are freed, the mark is free again.
+pub fn leave() {
+    release(true);
 }
 
 /// The thread is off this core: the mark is given back and the address space is no longer kept
 /// (it is freed here if its group ended meanwhile – call with the kernel's own tables loaded).
 pub fn clear() {
-    leave();
+    release(false);
     // SAFETY: this core's own slot (see `Slot`).
     let old = unsafe { (*slot().space.get()).take() };
     drop(old);

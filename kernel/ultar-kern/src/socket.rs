@@ -1159,6 +1159,28 @@ pub fn bump() {
     GEN.fetch_add(1, Ordering::Relaxed);
 }
 
+/// Events of streaming devices passed on and held back by [`bump_paced`].
+static PACED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+/// A streaming device (sound card, camera) finished a packet. Every [`bump`] makes every waiting
+/// thread of the system look again, and a stream brings a packet each millisecond or more: passed
+/// on at most once in `ms` (`last`: the device class's time of the last one, in ms since start).
+/// The stream goes on, so what is held back is seen with the next packet after that time.
+pub fn bump_paced(last: &AtomicU64, ms: u64) {
+    let now = crate::arch::uptime_ms();
+    let was = last.load(Ordering::Relaxed);
+    let pass = now.saturating_sub(was) >= ms && last.compare_exchange(was, now, Ordering::Relaxed, Ordering::Relaxed).is_ok();
+    PACED[!pass as usize].fetch_add(1, Ordering::Relaxed);
+    if pass {
+        bump();
+    }
+}
+
+/// Stream events passed on and held back since the start (`/proc/ultar/zeitplan`).
+pub fn paced() -> (u64, u64) {
+    (PACED[0].load(Ordering::Relaxed), PACED[1].load(Ordering::Relaxed))
+}
+
 pub fn gen() -> u64 {
     GEN.load(Ordering::Relaxed)
 }
