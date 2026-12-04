@@ -148,6 +148,7 @@ fn work(args: &Args, runtime: &Runtime, lang: Lang) -> i32 {
     let Ok(timer) = timer else {
         return exit::FAILURE;
     };
+    launcher.listen_for_wakes();
     if let Some(socket) = config.paths.bus_socket {
         let follow = {
             let (launcher, life) = (Arc::clone(&launcher), runtime.lifecycle().clone());

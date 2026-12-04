@@ -40,6 +40,8 @@ pub(crate) struct Core {
     pub(crate) look: crate::look::Look,
     /// The sizes of the apps measured so far (`crate::size`).
     pub(crate) sizes: crate::size::Sizes,
+    /// Light sleep for apps: its bounds and which reports were heard (`crate::sleep`).
+    pub(crate) sleep: crate::sleep::SleepState,
 }
 
 /// The app launcher.
@@ -236,6 +238,7 @@ impl Launcher {
         }
         let output = Forwarder::new(config.paths.output_socket.clone());
         let core = Core {
+            sleep: crate::sleep::SleepState::new(config.sleep),
             config,
             platform,
             store,

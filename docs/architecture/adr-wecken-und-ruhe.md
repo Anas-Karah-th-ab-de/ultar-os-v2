@@ -87,7 +87,7 @@ Verwalter ihn gleich danach wieder (`wake_again`).
 
 Anfragen fremder Programme (über `foreign`/Zelle) sind gewöhnliche Aufrufe: sie wecken und halten wie jede andere.
 
-### 5. Leichtschlaf für Programme (Stufe 3: Kern gebaut 03.12.2026, Starter noch nicht)
+### 5. Leichtschlaf für Programme (Stufe 3: Kern gebaut 03.12.2026, Starter-Teil gebaut 04.12.2026 – ausgeschaltet ausgeliefert)
 
 Ziel: ein fremdes Nachrichten-Programm meldet einen Anruf, ohne dauernd zu laufen.
 
@@ -101,9 +101,44 @@ Ziel: ein fremdes Nachrichten-Programm meldet einen Anruf, ohne dauernd zu laufe
   zu lesen hat; im selben Moment geht ein Geräteereignis `change` (Subsystem `ultar-group`, `GROUP=<Pfad>`) hinaus –
   einmal je Schlaf. Eine angehaltene Gruppe lässt sich beenden (`cgroup.kill`); die festen Gruppen und die eigene
   Gruppe lassen sich nicht anhalten. Prüfung `user/schlaftest.c`.
-- **Offen:** der Starter nutzt es noch nicht (wann anhalten, auf das Ereignis hören, drosseln), Wecken durch den
-  gestellten Wecker des Programms, Messung am Gerät. Bis dahin bleibt ein fremdes Programm mit Hintergrund-Recht
-  **wach** – es wird nicht behauptet, dass Anrufe im Schlaf ankommen.
+- **Im Starter gebaut (04.12.2026, `system/core/ultar-launcher/src/sleep/`, Einzelheiten
+  `docs/integration/ultar-launcher.md` „Light sleep“):**
+  - *Schalter:* `[sleep] enabled = false` in `/etc/ultar/launcher.toml` ist der ausgelieferte Stand
+    (`grace_s = 30`, `max_wakes_per_minute = 6`); eingeschaltet wird nach dem Gerätetest.
+  - *Wer:* nur das Fenster (`ui`) eines fremden Programms (Profil `app.foreign`). System-Apps, Store-Apps und
+    **jeder Hintergrunddienst** (`[service]`, Recht `background`) werden nie angehalten – diese Entscheidung nennt
+    für sie keinen Leichtschlaf.
+  - *Wann:* das Programm hat ein Fenster gezeigt, das Fenster ist weg, 30 s vergehen ohne Fenster und ohne Halter
+    (Tonstrom, Übertragung). Ein Programm, das noch nie ein Fenster gezeigt hat (startet noch, für den Hintergrund
+    gestartet), bleibt wach.
+  - *Wecken:* Fenster wird gezeigt · ein Halter beginnt · Anfrage an das Programm (Start/Öffnen des laufenden
+    Programms, Stop, hartes Ende, Entfernen, Recht entziehen, Herunterfahren – **immer vor** der Anfrage, ein
+    angehaltenes Programm verschluckt keine) · Daten auf einer Verbindung (Ereignis `ultar-group`, gegengeprüft an
+    `ultar.wake` der eigenen Gruppe; ohne Ereignis-Socket sieht der Zeitgeber einmal je Sekunde nach).
+  - *Drossel:* mehr als 6 Weckrufe durch Daten in 60 s → das Programm bleibt **wach**, bis sein Fenster wieder
+    gezeigt und weggelegt wurde, und steht im Journal (`launcher.sleep.throttled`). Wach kostet Strom; angehalten
+    ginge der Anruf oder die Nachricht verloren, die die Daten ankündigen.
+  - *Ohne die Kern-Dateien* (Linux: kein `ultar.wake`) oder wenn das Anhalten scheitert, bleibt die Zelle wach; das
+    Programm sieht davon nichts. Eine von einem früheren Lauf angehalten hinterlassene Gruppe wird bei jedem Start
+    freigegeben, auch bei ausgeschaltetem Schalter.
+- **Offen:**
+  - **Zwei Meldungen fehlen – bis beide da sind, schläft auch bei eingeschaltetem Schalter nichts:**
+    (1) welche Programme ein Fenster zeigen, das nicht verkleinert ist – die Shell (`system.shell`) kennt die
+    Fenster, der Compositor hat keinen Bus (Vorschlag: behaltenes Thema `shell.windows { apps }`);
+    (2) welche Programme einen Tonstrom halten, Wiedergabe oder Aufnahme – `audio.mic_state` nennt nur Aufnehmende
+    und alle fremden Programme als die eine Kennung `app.foreign` (Vorschlag: behaltenes Thema
+    `audio.streams { apps }` von `audiod`). Der Starter nimmt beide über `Launcher::sleep_report` entgegen.
+  - Halter „Ladevorgang“ (Netz-Zusage von `netd`, Abschnitt 4): der Eingang ist da (`Seen::Transfer`), niemand
+    liefert ihn. Bis dahin steht ein **Hochladen** eines angehaltenen Programms still, bis etwas für es ankommt
+    (ein Herunterladen weckt selbst und endet über die Drossel in „wach“).
+  - Antippen der Benachrichtigung: kein eigener Weg im Starter. Erreicht das Antippen das Programm als
+    Start-Anfrage oder als Daten auf seiner Verbindung, weckt es; ob der Dienst für fremde Programme es heute
+    überhaupt weiterreicht, ist nicht geprüft.
+  - Wecken durch den gestellten Wecker des Programms; Meldung eines gedrosselten Programms in den Einstellungen
+    (heute nur Journal); Messung am Gerät (auch: Signale an Stufe 1 in der angehaltenen Gruppe, Event-Socket als
+    Nutzer 805, Verhalten von Wayland-Brücke und Compositor bei angehaltenem Programm).
+  - Bis zum Einschalten bleibt ein fremdes Programm mit Hintergrund-Recht **wach** – es wird nicht behauptet,
+    dass Anrufe im Schlaf ankommen.
 - Grenze, damit nichts das System bremst: Hintergrund ist ein Recht im Manifest, sichtbar und abschaltbar in
   Einstellungen › Programme; wer zu oft weckt, wird gedrosselt und gemeldet.
 

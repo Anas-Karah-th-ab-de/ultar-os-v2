@@ -44,10 +44,12 @@ pub(crate) struct Instance {
     pub(crate) requested: bool,
     pub(crate) deadline: Option<Instant>,
     pub(crate) restart: Option<Restart>,
+    /// The light sleep of this run (`crate::sleep`).
+    pub(crate) nap: crate::sleep::Nap,
 }
 
 impl Instance {
-    fn new(generation: u64, restart: Option<Restart>) -> Self {
+    pub(crate) fn new(generation: u64, restart: Option<Restart>) -> Self {
         Self {
             state: InstanceState::Starting,
             pid: 0,
@@ -62,6 +64,7 @@ impl Instance {
             requested: false,
             deadline: None,
             restart,
+            nap: crate::sleep::Nap::off(),
         }
     }
 
@@ -80,6 +83,8 @@ impl Instance {
     pub(crate) fn stop(&mut self, hard: bool, grace: Duration, now: Instant) -> bool {
         match self.state {
             InstanceState::Starting | InstanceState::Running | InstanceState::Stopping => {
+                // a held cell takes no signal: it goes on first
+                self.nap.rouse(now);
                 self.requested = true;
                 if self.helper != 0 {
                     let signal = if hard {
@@ -112,6 +117,7 @@ impl Instance {
     /// which the caller empties once it let go of the launcher's lock
     /// ([`crate::cleanup::end_group`] waits; review R2-3).
     pub(crate) fn escalate(&mut self, grace: Duration, now: Instant) -> Option<std::path::PathBuf> {
+        self.nap.rouse(now);
         if self.escalated == 0 {
             self.escalated = 1;
             self.deadline = Some(now + grace);
@@ -251,7 +257,10 @@ impl Core {
             return Err(Err(LaunchError::Busy));
         }
         let to_open = self.check_opening(key, opening).map_err(Err)?;
-        if let Some(i) = self.instances.get(key).filter(|i| i.state.is_active()) {
+        let may_sleep = self.may_sleep(key);
+        if let Some(i) = self.instances.get_mut(key).filter(|i| i.state.is_active()) {
+            // the app is asked for: it goes on before anything is answered
+            i.nap.rouse(Instant::now());
             // a URI or a second window would have to reach the running app:
             // apps have no bus endpoint yet
             if opening.uri.is_some() || (opening.new_window && to_open) {
@@ -289,6 +298,8 @@ impl Core {
         instance.escalated = 0;
         instance.group = prepared.plan.group_dir.clone();
         instance.started = Instant::now();
+        instance.nap =
+            crate::sleep::Nap::for_cell(instance.group.as_deref(), may_sleep, instance.started);
         Ok((prepared, generation))
     }
 }
@@ -446,6 +457,7 @@ impl Launcher {
             .history
             .after_end(key.1, i.restart, exit, i.requested || stopping, ran, now);
         i.last_exit = Some(exit);
+        i.nap.ended();
         i.pid = 0;
         // reported before stage 1 is reaped: no signal goes to its number later
         i.helper = 0;

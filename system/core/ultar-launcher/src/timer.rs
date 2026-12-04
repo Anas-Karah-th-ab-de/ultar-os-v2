@@ -85,7 +85,7 @@ impl Launcher {
     /// slow start never holds up the steps of other instances). Returns when
     /// to look again and whether the launcher stopped and nothing runs any
     /// more.
-    fn tick(&self, now: Instant, restarts: &Sender<Key>) -> (Option<Instant>, bool) {
+    pub(crate) fn tick(&self, now: Instant, restarts: &Sender<Key>) -> (Option<Instant>, bool) {
         let mut core = lock(&self.core);
         let stopping = core.stopping;
         let grace = core.config.stop_grace;
@@ -111,9 +111,14 @@ impl Launcher {
                 next = Some(next.map_or(at, |n| n.min(at)));
             }
         }
+        let (notes, sleep_look) = Self::sleep_tick(&mut core, now);
+        if let Some(at) = sleep_look {
+            next = Some(next.map_or(at, |n| n.min(at)));
+        }
         let done = stopping && core.active() == 0;
         // emptying a group waits for the kernel: never while holding the core lock
         drop(core);
+        self.sleep_notes(notes);
         for group in hard_ends {
             crate::cleanup::end_group(&group);
         }

@@ -23,7 +23,8 @@
 //! Starts are single-instance per app and role, activation tokens of the
 //! compositor are handed to the app, background services are restarted
 //! after their policy ([`policy`]), output goes to the log service under
-//! the app's name ([`appid::AppId::log_name`]).
+//! the app's name ([`appid::AppId::log_name`]). The window of an app from another system
+//! that is not looked at can be held and woken by its data ([`sleep`]; off as shipped).
 //!
 //! Works on Linux (development) and on the Ultar kernel: what the kernel
 //! lacks is detected ([`platform`]) and stops a start unless the operator
@@ -64,6 +65,7 @@ mod progress;
 pub mod rightsfile;
 pub mod service;
 pub mod size;
+pub mod sleep;
 pub mod space;
 pub mod spawn;
 pub mod store;

@@ -68,6 +68,7 @@ struct Raw {
     #[serde(default)]
     publishers: Vec<String>,
     install_reserve_mb: Option<u64>,
+    sleep: Option<crate::sleep::RawSleep>,
 }
 
 #[derive(Deserialize)]
@@ -252,6 +253,8 @@ pub struct Config {
     /// Bytes that stay free beyond what an installation takes (`install_reserve_mb`): a
     /// package whose program would leave less is refused as "no space" before unpacking.
     pub install_reserve: u64,
+    /// Light sleep for apps (`[sleep]`, [`crate::sleep`]); without the table: off.
+    pub sleep: crate::sleep::Rules,
 }
 
 /// `install_reserve_mb` when the file names none: room for the launcher's state, the logs
@@ -322,6 +325,7 @@ impl Config {
             areas_group: raw.areas_group,
             publishers: publishers(raw.publishers)?,
             install_reserve: reserve_mb << 20,
+            sleep: crate::sleep::Rules::check(raw.sleep)?,
         })
     }
 

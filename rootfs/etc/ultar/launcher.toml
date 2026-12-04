@@ -34,6 +34,18 @@ stop_grace_ms = 3000
 # catalogue, the shell's search reads it and checks the signature again (fail closed).
 publishers = ["store"]
 
+# Light sleep for apps (docs/architecture/adr-wecken-und-ruhe.md, section 5): the window of an
+# app from another system that shows no window and holds nothing is held (its group's
+# cgroup.freeze) grace_s seconds after its last window went away, and goes on with a window, a
+# request to it or data on one of its connections (ultar.wake). An app that data wakes more
+# than max_wakes_per_minute times stays awake until it is used again. OFF as shipped: switched
+# on by the owner after the test on the device. System apps, store apps and background
+# services never sleep; neither does anything on a kernel without these files.
+[sleep]
+enabled = false
+grace_s = 30
+max_wakes_per_minute = 6
+
 [paths]
 state_dir = "/data/ultar/launcher"
 data_root = "/data/ultar/appdata"

@@ -333,7 +333,9 @@ them; stage 2 relays to the app (section 2a). 6 gate rounds since without a fail
   error `12`.
 * Bus requests are answered one at a time (a start waits ≤ 10 s for its cell).
 * Only `kind = "native"`; compat kinds (deb/exe/apk) keep their own runners (`cell.*` profiles not done).
-* No per-app CPU weight, IO, GPU limits; no freezing of background apps; `[limits] cpu` is accepted, not applied.
+* No per-app CPU weight, IO, GPU limits; `[limits] cpu` is accepted, not applied. Holding apps that are not
+  looked at: built for the windows of apps from other systems, off as shipped and still without its two
+  reports – see "Light sleep" below.
 * `ultar-pkg::install_at` (used by `uapp` and `ultar-cloud`, not by the launcher or the Store) still extracts
   native payloads to `/` (legacy). The Store's way is `launcher.install` only, which never writes outside
   `programs_root`.
@@ -360,3 +362,56 @@ them; stage 2 relays to the app (section 2a). 6 gate rounds since without a fail
   (13): a running app never loses its files.
 - **Update and data:** `install` over an installed app keeps its data directory, its user
   id and its grants as far as still declared (`granted_after`).
+
+## Light sleep (`src/sleep/`, decision record `architecture/adr-wecken-und-ruhe.md` §5)
+
+The launcher can hold the cell of a program that is not looked at and let it go on when it is needed
+(kernel: `cgroup.freeze`, `cgroup.events`, `ultar.wake`, event `ultar-group` – `kernel/ultar-kern/src/groups/freeze.rs`).
+
+- **Switch:** `[sleep] enabled = false` in `/etc/ultar/launcher.toml` is what is shipped; `grace_s` (30, 5–3600)
+  and `max_wakes_per_minute` (6, 1–60) are checked, unknown keys refuse the file, no table means off. Switched
+  on by the owner after the test on the device.
+- **Who:** only the window (role `ui`) of an app of profile `app.foreign` – the program the decision record
+  names. System apps, store apps and every background service (`[service]`, permission `background`) are never
+  held. Only an instance in state `Running` whose app is not being removed.
+- **When (`sleep/decide.rs`, no files, no clock):** the cell must be *armed* – it showed a window and that window
+  went away; a program that never showed one (still starting, started for the background) is left alone. Then
+  `grace_s` without a window and without a hold (sound stream, transfer), and it is held. It goes on at once
+  with: a window shown · a hold that begins · a request to the app (`launcher.start`/open of the running app,
+  `stop`, the hard end, uninstall, revoke, shutdown – always **before** the request is passed on) · data on one
+  of its connections. A request and a shown window disarm it again.
+- **Throttle:** more than `max_wakes_per_minute` wake-ups by data within 60 s and the cell stays **awake** until
+  its window was shown and went away again (`launcher.sleep.throttled` in the log). Awake costs power; held it
+  would lose the call or message the data announces. A download therefore ends in "awake", never in a stall.
+- **Files (`sleep/group.rs`):** only `<group of the instance>/cgroup.freeze|cgroup.events|ultar.wake` – the
+  directory the launcher made for the start (`apps/<app>/ui`), never a path from a request or an event; files
+  are opened, never created. A group without all three (Linux: no `ultar.wake`) is never held. A write that
+  fails switches the sleep of that cell off for the run (`launcher.sleep.off`), the app sees nothing. A group
+  a run before left held is let go at **every** start, also with the switch off; an instance that ends while
+  held leaves its group free.
+- **Wake by data:** a thread reads the kernel's device events (`ultar_sys::uevent`; `change`, subsystem
+  `ultar-group`, `GROUP=<path>`) and sleeps until one arrives; the path only finds the instance among the
+  launcher's own, and its own `ultar.wake` must say `1`. Where the event socket cannot be opened the timer
+  looks at `ultar.wake` of the cells that sleep once a second. The grace time ends on the launcher's timer
+  (`timer.rs`), nothing waits in a short loop.
+- **What is still missing – with the switch on nothing sleeps until both arrive** (`Launcher::sleep_report`,
+  whole lists; `Launcher::sleep_forget` when a reporter is gone):
+  1. `Seen::Windows` – which apps show at least one window that is not minimised. Nobody publishes this: the
+     compositor has no bus connection, the shell (`system.shell`) knows the windows. Needed: a retained topic
+     of the shell (proposal `shell.windows { apps: Vec<String> }`, app ids of the launcher), subscribed in
+     `follow.rs`, one `subscribe` entry for `system.launcher` in the bus policy.
+  2. `Seen::Sound` – which apps hold a sound stream (playing or recording). `audio.state` names no programs,
+     `audio.mic_state` only recorders and every app from another system as the one identity `app.foreign`,
+     `media.state` only the one media session. Needed: the sound server names the apps behind its streams
+     (it checks each connection's user id already; proposal retained `audio.streams { apps: Vec<String> }`).
+  3. `Seen::Transfer` (not required for sleeping): a promise of the network service that a transfer may finish
+     (decision record §4). Until then an **upload** of a held app stands still until something arrives for it.
+- **Not built:** a path of its own for a tapped notification (it wakes the app where it arrives as a start
+  request or as data on a connection; whether the service for apps from other systems passes a tap on at all
+  was not looked at); waking by an alarm the program set; telling the person about a throttled app in Settings;
+  apps of the store (a held client of the broker and of the compositor was never tried).
+- **Tested:** `src/sleep/tests.rs` (decision, files against a directory that looks like a group, configuration,
+  the event's form) and `src/sleep/wired_tests.rs` (a launcher without processes: reports, timer turn, event,
+  start/stop/hard end/shutdown/end of a held cell, who may sleep). **Not tested:** on the Ultar kernel with a
+  real cell (does stage 1 in the held group pass a signal on after the release, may user 805 open the event
+  socket, how the Wayland bridge and the compositor take a held client), battery effect.
