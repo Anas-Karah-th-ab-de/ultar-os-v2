@@ -110,7 +110,7 @@ pass_fd   = ["files.import"]          # calls that may carry open descriptors (s
 A request and its answer may each carry up to 4 open descriptors (`wire::MAX_FDS`). The owner of a file opens
 it and hands the open file over; the receiver needs no access to the path. This is what apps without file
 areas need from the file picker (`docs/OFFEN-PLAN.md` 9.2) and what the device group needs for files (6.1) –
-**neither uses it yet**.
+both use it since 04.12. through the launcher ("Who uses it" below).
 
 - **API:** `Client::request_with_fds` / `call_with_fds` (send `&[BorrowedFd]`, get the reply and a
   `Vec<OwnedFd>` back); in a service `IncomingRequest::fds` / `take_fds` and `reply_with_fds` /
@@ -147,8 +147,7 @@ Open:
   is a `recvmsg` (before: `read`), in broker and client. The kernel has `recvmsg`/`sendmsg` with `SCM_RIGHTS`,
   `MSG_CMSG_CLOEXEC`, `SO_RCVTIMEO` and the wake-up on `shutdown` on the same path as `recv`
   (`kernel/ultar-kern/src/scm.rs`, read only for this work) – but nobody has started the new broker on it.
-- No shipped policy grants `pass_fd` and nothing calls the new API: file picker (9.2), device group and
-  Files (6.1), "save as".
+- The users (below) ran on Linux only; the shipped rule was never loaded by a broker on the Ultar kernel.
 - Events cannot carry descriptors (each subscriber would need its own).
 - The descriptor budget of `ultar-busd` (`budget.rs`, reserve 32) does not count descriptors on their way
   (at most 16 per connection that is being sent some). At the limit the kernel cuts the surplus and the
@@ -156,6 +155,28 @@ Open:
 - A kernel may refuse to send a descriptor (the Ultar kernel: listening sockets and some connected ones). The
   client then reports the I/O error and keeps its connection; untested, Linux refuses nothing of the kind.
 - A receiver cannot turn down descriptors it did not ask for other than by dropping them (which closes them).
+
+### Who uses it (04.12., branch `offen/fd-nutzen`)
+
+One service passes descriptors, and only with answers: the launcher, the one service that reaches the
+person's file areas (`ultar-launcher/src/handover.rs`, contract `messages/launcher_files.rs`).
+
+| Answer | Who may call | What the descriptor is |
+|---|---|---|
+| `launcher.file_send` | `system.mesh` (also needs the pseudo method `launcher.files`) | one regular file of an area, `O_RDONLY` |
+| `launcher.file_receive` (ended by `file_keep`, no descriptor) | `system.mesh` (same) | a new hidden part file in the downloads, `O_WRONLY`; named only when whole, never replacing |
+| `launcher.pick` | `app.editor` | the file the person chose in the Files window: `O_RDONLY`, or for "save as" a file just made (`O_CREAT \| O_EXCL`), `O_WRONLY` |
+
+Shipped rule: `system.launcher` has `pass_fd = ["launcher.file_send", "launcher.file_receive",
+"launcher.pick"]` and nobody else has any `pass_fd` (test `ultar-busd` `policy_tests.rs`,
+`open_files_come_from_the_launcher_alone_and_only_with_three_answers`). No caller passes a descriptor in.
+Never a folder, never through a link (`O_NOFOLLOW` for every name below the area), never an existing file
+for writing. Details: [ultar-mesh.md](ultar-mesh.md) ("Files through the launcher"),
+[file-picker.md](file-picker.md) ("The chosen file as an open descriptor").
+
+A service is not told when the broker drops its answer for want of `pass_fd`: with a wrong policy a part
+file or an empty "save as" file can stay behind (part files are removed at the launcher's next start and
+after 24 hours).
 
 ## Authentication
 
