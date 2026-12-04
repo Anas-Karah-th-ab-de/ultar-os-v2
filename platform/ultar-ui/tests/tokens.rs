@@ -336,7 +336,7 @@ fn no_colour_or_spacing_literal_outside_the_tokens() {
 }
 
 /// Text role on background role pairs the toolkit paints.
-const TEXT_PAIRS: [(ColorRole, ColorRole); 26] = [
+const TEXT_PAIRS: [(ColorRole, ColorRole); 30] = [
     // Wave 3: badge and info-bar tones on the raised background; muted text (tabs, menu
     // shortcuts, sublabels of list items) on the hover and pressed backgrounds.
     (ColorRole::Info, ColorRole::Raised),
