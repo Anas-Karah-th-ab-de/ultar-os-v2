@@ -10,10 +10,12 @@
 //! - [`widgets`], [`ui`], [`event`]: widget tree, state machine, keyboard/pointer/touch input,
 //!   accessibility nodes, emitted [`event::Action`]s.
 //! - [`snapshot`]: render a tree to PNG and compare with reference images.
+//! - [`audit`]: the text layout audit (cut or overlapping text) over what a frame draws.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod audit;
 pub mod canvas;
 pub mod color;
 pub mod event;

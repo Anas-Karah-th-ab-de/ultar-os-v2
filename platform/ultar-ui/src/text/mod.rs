@@ -4,6 +4,7 @@
 //! All sizes here are device pixels; the painter converts from logical points.
 
 mod cache;
+pub mod font_packs;
 mod fonts;
 mod layout;
 mod raster;
@@ -159,6 +160,16 @@ impl TextEngine {
             glyphs: TwoGen::new(glyph_bytes),
             layouts: TwoGen::new(layout_bytes),
         })
+    }
+
+    /// Makes the fonts of `script` (ISO 15924, from the language's `lang.toml`) available:
+    /// built-in scripts need nothing, others load their font pack once
+    /// ([`font_packs`]). Laid-out text and glyphs are dropped when new faces came.
+    pub fn ensure_script(&mut self, script: &str) {
+        if self.fonts.ensure_script(script) {
+            self.layouts.clear();
+            self.glyphs.clear();
+        }
     }
 
     /// Shapes and lays out `text`. `max_width` (pixels) is used by the wrap and ellipsis

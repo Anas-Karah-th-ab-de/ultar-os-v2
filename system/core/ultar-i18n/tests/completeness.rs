@@ -4,8 +4,8 @@
 use ultar_i18n::check::{compare_catalogs, incomplete_plurals};
 use ultar_i18n::{embedded, missing_keys, placeholder_mismatches, Catalog, Lang, Translator};
 
-/// The base catalog of a language: built in for Arabic and English, the source of the German
-/// pack (`locales/de.ftl`) for German.
+/// The base catalog of a language: built in for Arabic and English, the sources of the German
+/// pack for German (`locales/de.ftl`, and the brand texts of `ultar-brand/locales/de.ftl`).
 mod embedded_or_pack {
     use super::*;
 
@@ -18,6 +18,9 @@ mod embedded_or_pack {
             return embedded::catalog(lang);
         }
         let mut catalog = Catalog::parse(source(lang))?;
+        catalog.merge(Catalog::parse(include_str!(
+            "../../ultar-brand/locales/de.ftl"
+        ))?);
         catalog.merge(embedded::catalog(lang)?);
         Ok(catalog)
     }

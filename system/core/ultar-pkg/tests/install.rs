@@ -79,6 +79,20 @@ fn a_language_pack_is_unpacked_into_its_locale_folder() {
 }
 
 #[test]
+fn a_font_pack_is_unpacked_into_the_folder_of_its_script() {
+    let e = env();
+    let uap = build_kind(&e, "Hebr", &e.private_key, "font");
+    let root = e.dir.path().join("root");
+    ultar_pkg::install_at(&uap, &trusted(&e), &root).unwrap();
+    let file = root.join(ultar_pkg::FONT_DIR).join("Hebr/hello.txt");
+    assert_eq!(std::fs::read(file).unwrap(), b"hello app");
+    // an id that is not a script code never becomes a folder
+    let odd = build_kind(&e, "hebrew", &e.private_key, "font");
+    assert!(ultar_pkg::install_at(&odd, &trusted(&e), &root).is_err());
+    assert!(!root.join(ultar_pkg::FONT_DIR).join("hebrew").exists());
+}
+
+#[test]
 fn package_signed_with_an_unknown_key_is_rejected_and_nothing_is_written() {
     let e = env();
     let (other_private, _) = ultar_pkg::keygen();

@@ -35,6 +35,9 @@ pub const M_SIG: &str = "ultar-sig.ed25519";
 pub const TRUSTED_DIR: &str = "/etc/ultar/trusted-keys";
 /// Where packages of kind `locale` (language packs) are unpacked, below the root.
 pub const LOCALE_DIR: &str = "data/ultar/locales";
+/// Where packages of kind `font` (font packs of one script, id = ISO 15924 code such as `Hebr`)
+/// are unpacked, below the root.
+pub const FONT_DIR: &str = "data/ultar/fonts";
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Manifest {
@@ -44,7 +47,8 @@ pub struct Manifest {
     #[serde(default = "arch_any")]
     pub arch: String,
     /// "native" (Dateien nach /), "compat-deb" (.deb im Ubuntu-Bereich), "locale" (Sprachpaket nach
-    /// /data/ultar/locales/<id>) oder "data" (nur /data/ultar/apps/<id>)
+    /// /data/ultar/locales/<id>), "font" (Schriftpaket nach /data/ultar/fonts/<id>) oder "data"
+    /// (nur /data/ultar/apps/<id>)
     pub kind: String,
     #[serde(default)]
     pub exec: String,
@@ -399,6 +403,12 @@ pub fn install_at(uap: &Path, trusted_dir: &Path, root: &Path) -> Result<Manifes
             extract_payload_targz(&p.payload, root)?;
         }
         "locale" => install_locale(&p.payload, &root.join(LOCALE_DIR).join(&m.id))?,
+        "font" => {
+            if !valid_script(&m.id) {
+                return Err("font pack id is not a script code (ISO 15924)".into());
+            }
+            install_locale(&p.payload, &root.join(FONT_DIR).join(&m.id))?
+        }
         "compat-deb" => {
             if !live {
                 return Err("compat-deb nur auf dem laufenden System installierbar".into());
@@ -437,8 +447,15 @@ pub fn install_at(uap: &Path, trusted_dir: &Path, root: &Path) -> Result<Manifes
     Ok(m)
 }
 
-/// A language pack (docs/integration/sprachpakete.md): only data, in its own folder `<tag>/`
-/// (lang.toml, <part>.ftl), replacing an older version; `ultar-i18n` reads it at run time.
+/// `true` for an ISO 15924 script code: four ASCII letters, the first upper case (`Hebr`).
+fn valid_script(id: &str) -> bool {
+    let b = id.as_bytes();
+    b.len() == 4 && b[0].is_ascii_uppercase() && b[1..].iter().all(u8::is_ascii_lowercase)
+}
+
+/// A language pack or a font pack (docs/integration/sprachpakete.md): only data, in its own
+/// folder `<tag>/` (lang.toml, <part>.ftl) or `<Script>/` (font files, licence), replacing an
+/// older version; `ultar-i18n` and the text engine of `ultar-ui` read it at run time.
 fn install_locale(payload: &[u8], dir: &Path) -> Result<(), String> {
     if dir.exists() {
         std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;

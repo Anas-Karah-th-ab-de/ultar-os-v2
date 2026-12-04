@@ -146,7 +146,7 @@ mod tests {
 
     #[test]
     fn malformed_and_too_long_tags_are_refused() {
-        let long = "abcdefgh-".repeat(4) + "abc";
+        let long = ["abcdefgh"; 4].join("-");
         assert!(long.len() == MAX_LOOK_LANG);
         assert!(LookLang::parse(&long).is_some());
         let longer = format!("{long}d");
