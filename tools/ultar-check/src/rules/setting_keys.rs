@@ -30,9 +30,7 @@ pub fn check(files: &[SourceFile]) -> Vec<Finding> {
             if token.kind != TokenKind::Str || token.in_test {
                 continue;
             }
-            let owner = OWNERS
-                .iter()
-                .find(|(area, _)| token.text.starts_with(area));
+            let owner = OWNERS.iter().find(|(area, _)| token.text.starts_with(area));
             let Some((_, model)) = owner.filter(|(_, model)| !file.is_under(&[model])) else {
                 continue;
             };

@@ -125,7 +125,10 @@ mod tests {
         );
         assert!(!p.on_changed(LANGUAGE, &SettingValue::Text("xx".into())));
         assert!(!p.on_changed(LANGUAGE, &SettingValue::Flag(true)));
-        assert!(!p.on_changed(THEME, &SettingValue::Text("auto".into())), "never a theme");
+        assert!(
+            !p.on_changed(THEME, &SettingValue::Text("auto".into())),
+            "never a theme"
+        );
         assert!(p.light);
         assert!(p.on_changed(THEME, &SettingValue::Text("dark".into())));
         assert!(!p.light);

@@ -72,11 +72,18 @@ mod tests {
         assert_eq!(look.lang, Lang::En);
         assert!(apply(&mut look, keys::THEME_EFFECTIVE, &text("light")));
         assert_eq!(look.theme, ThemeKind::Light);
-        assert!(!apply(&mut look, keys::THEME, &text("dark")), "the choice is not followed");
+        assert!(
+            !apply(&mut look, keys::THEME, &text("dark")),
+            "the choice is not followed"
+        );
         assert_eq!(look.theme, ThemeKind::Light);
         assert!(apply(&mut look, keys::ACCENT, &text("green")));
         assert_eq!(look.accent, Accent::Green);
-        assert!(apply(&mut look, keys::FONT_SIZE, &SettingValue::Integer(120)));
+        assert!(apply(
+            &mut look,
+            keys::FONT_SIZE,
+            &SettingValue::Integer(120)
+        ));
         assert!((look.text_scale - 1.2).abs() < 0.001);
         assert!(
             !apply(&mut look, "region.language", &text("en")),

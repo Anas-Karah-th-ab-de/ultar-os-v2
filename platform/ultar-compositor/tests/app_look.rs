@@ -46,7 +46,10 @@ fn every_open_app_gets_the_look_at_once_and_a_new_one_with_its_welcome() {
     let mut comp = rig();
     let mut app = Peer::hello_as(&mut comp, UID_APP);
     app.pump(&mut comp);
-    assert!(looks(&mut app).is_empty(), "nothing before the display service tells");
+    assert!(
+        looks(&mut app).is_empty(),
+        "nothing before the display service tells"
+    );
     let mut displayd = Peer::hello_as(&mut comp, UID_DISPLAYD);
     // dark -> light -> dark: each change reaches the open app, in order
     for light in [true, false] {

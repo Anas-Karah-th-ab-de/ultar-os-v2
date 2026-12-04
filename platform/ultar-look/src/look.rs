@@ -135,7 +135,10 @@ mod tests {
     fn the_choice_and_other_keys_are_not_followed() {
         let mut look = Look::default();
         assert!(!look.apply(keys::THEME, &text("light")), "only the effect");
-        assert!(!look.apply(keys::THEME_EFFECTIVE, &text("auto")), "never a theme");
+        assert!(
+            !look.apply(keys::THEME_EFFECTIVE, &text("auto")),
+            "never a theme"
+        );
         assert!(!look.apply("region.language", &text("en")));
         assert!(!look.apply(keys::ICON_SIZE, &text("large")));
         assert_eq!(look, Look::default());

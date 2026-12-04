@@ -127,19 +127,23 @@ mod tests {
         look.on_changed(keys::THEME_EFFECTIVE, &text("light\nLD_PRELOAD=/x"));
         let env = look.env();
         assert!(!env.iter().any(|(k, _)| k == "ULTAR_LANG"));
-        assert!(env.contains(&("ULTAR_THEME".into(), "light".into())), "kept");
+        assert!(
+            env.contains(&("ULTAR_THEME".into(), "light".into())),
+            "kept"
+        );
     }
 
     #[test]
     fn the_theme_in_effect_is_handed_over_never_the_choice() {
         let mut look = Look::default();
         let text = |t: &str| SettingValue::Text(t.into());
-        assert!(!look.on_changed(keys::THEME, &text("auto")), "the choice is not followed");
+        assert!(
+            !look.on_changed(keys::THEME, &text("auto")),
+            "the choice is not followed"
+        );
         assert!(look.env().is_empty());
         look.on_changed(keys::THEME_EFFECTIVE, &text("dark"));
-        assert!(look
-            .env()
-            .contains(&("ULTAR_THEME".into(), "dark".into())));
+        assert!(look.env().contains(&("ULTAR_THEME".into(), "dark".into())));
     }
 
     #[test]

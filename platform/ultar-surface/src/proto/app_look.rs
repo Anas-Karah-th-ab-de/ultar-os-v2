@@ -86,7 +86,10 @@ mod tests {
         let request = Request::ConfigureAppLook(look());
         assert_eq!(request.opcode(), REQUEST_OPCODE);
         let frame = request.encode().unwrap();
-        assert_eq!(Request::decode(REQUEST_OPCODE, &frame[8..]).unwrap(), request);
+        assert_eq!(
+            Request::decode(REQUEST_OPCODE, &frame[8..]).unwrap(),
+            request
+        );
         let event = Event::AppLook(look());
         assert_eq!(event.opcode(), EVENT_OPCODE);
         let frame = event.encode().unwrap();

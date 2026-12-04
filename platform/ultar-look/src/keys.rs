@@ -55,7 +55,10 @@ mod tests {
         ];
         assert!(all.iter().all(|k| k.starts_with("appearance.")));
         assert!(FOLLOWED.iter().all(|k| is_followed(k)));
-        assert!(!is_followed(THEME), "the choice is never followed, only the effect");
+        assert!(
+            !is_followed(THEME),
+            "the choice is never followed, only the effect"
+        );
         assert!(!is_followed("region.language"));
     }
 }

@@ -69,9 +69,18 @@ fn the_four_changes(world: &Shared, app: &mut App) -> Vec<ThemeKind> {
 #[test]
 fn s07_the_window_follows_the_theme_in_effect() {
     let world = board_world(3, true);
-    let mut app = app(&world, Lang::Ar, ThemeKind::Dark, content_size(1440.0, 900.0), "about");
+    let mut app = app(
+        &world,
+        Lang::Ar,
+        ThemeKind::Dark,
+        content_size(1440.0, 900.0),
+        "about",
+    );
     use ThemeKind::{Dark, Light};
-    assert_eq!(the_four_changes(&world, &mut app), [Dark, Light, Dark, Dark]);
+    assert_eq!(
+        the_four_changes(&world, &mut app),
+        [Dark, Light, Dark, Dark]
+    );
     // auto by day is light: the window takes the effect, never the word `auto`
     world.borrow_mut().minute = 12 * 60;
     choose_theme(&world, "auto");
@@ -79,7 +88,11 @@ fn s07_the_window_follows_the_theme_in_effect() {
     assert_eq!(app.ui.env().theme, Light);
     assert!(app.look().is_light());
     // the accent and the text size of the panels come through the same model
-    assert_eq!(app.look().font_percent, 80, "the fixture's 14 % is held at 80 %");
+    assert_eq!(
+        app.look().font_percent,
+        80,
+        "the fixture's 14 % is held at 80 %"
+    );
 }
 
 /// S08 / B3a: on a sub-page (Displays › Night light) the theme changes four times; the window
@@ -87,7 +100,13 @@ fn s07_the_window_follows_the_theme_in_effect() {
 #[test]
 fn s08_a_sub_page_survives_theme_changes_and_back_goes_one_level_up() {
     let world = board_world(3, true);
-    let mut app = app(&world, Lang::Ar, ThemeKind::Dark, content_size(1440.0, 900.0), "displays");
+    let mut app = app(
+        &world,
+        Lang::Ar,
+        ThemeKind::Dark,
+        content_size(1440.0, 900.0),
+        "displays",
+    );
     let more = node(&app, Act::DisplayNightlightMore);
     click(&mut app, more);
     assert_eq!(app.state.sub, SubPage::NightLight);
@@ -96,11 +115,27 @@ fn s08_a_sub_page_survives_theme_changes_and_back_goes_one_level_up() {
     let before = place(&mut app);
     assert_eq!(before.3, Some(Act::NightBack));
     let seen = the_four_changes(&world, &mut app);
-    assert_eq!(seen, [ThemeKind::Dark, ThemeKind::Light, ThemeKind::Dark, ThemeKind::Dark]);
-    assert_eq!(place(&mut app), before, "same area, sub-page, focus and scroll");
+    assert_eq!(
+        seen,
+        [
+            ThemeKind::Dark,
+            ThemeKind::Light,
+            ThemeKind::Dark,
+            ThemeKind::Dark
+        ]
+    );
+    assert_eq!(
+        place(&mut app),
+        before,
+        "same area, sub-page, focus and scroll"
+    );
     key(&mut app, Key::Enter);
     assert_eq!(app.state.sub, SubPage::None, "Back: one level up");
-    assert_eq!(app.state.area, index_of("displays").unwrap(), "still Displays");
+    assert_eq!(
+        app.state.area,
+        index_of("displays").unwrap(),
+        "still Displays"
+    );
 }
 
 /// S08 in the compact window: the open page stays open through the changes and Back returns
@@ -108,7 +143,13 @@ fn s08_a_sub_page_survives_theme_changes_and_back_goes_one_level_up() {
 #[test]
 fn s08_the_compact_page_survives_theme_changes() {
     let world = board_world(1, true);
-    let mut app = app(&world, Lang::En, ThemeKind::Dark, Size::new(360.0, 712.0), "appearance");
+    let mut app = app(
+        &world,
+        Lang::En,
+        ThemeKind::Dark,
+        Size::new(360.0, 712.0),
+        "appearance",
+    );
     assert!(!app.state.compact_list, "the page is open");
     let before = place(&mut app);
     the_four_changes(&world, &mut app);
@@ -124,7 +165,13 @@ fn s08_the_compact_page_survives_theme_changes() {
 #[test]
 fn s08_changing_the_theme_on_its_page_keeps_the_page_and_the_focus() {
     let world = board_world(3, true);
-    let mut app = app(&world, Lang::Ar, ThemeKind::Dark, content_size(1440.0, 900.0), "appearance");
+    let mut app = app(
+        &world,
+        Lang::Ar,
+        ThemeKind::Dark,
+        content_size(1440.0, 900.0),
+        "appearance",
+    );
     let theme = node(&app, Act::PanelItem(0));
     click(&mut app, theme);
     key(&mut app, Key::ArrowDown);
@@ -139,7 +186,11 @@ fn s08_changing_the_theme_on_its_page_keeps_the_page_and_the_focus() {
     assert_eq!(app.ui.env().theme, ThemeKind::Light);
     let after = place(&mut app);
     assert_eq!((after.0, after.1, after.2), (before.0, before.1, before.2));
-    assert_eq!(after.3, Some(Act::PanelItem(0)), "the focus stays on the theme choice");
+    assert_eq!(
+        after.3,
+        Some(Act::PanelItem(0)),
+        "the focus stays on the theme choice"
+    );
     assert_eq!(app.state.area, index_of("appearance").unwrap());
 }
 
@@ -156,14 +207,24 @@ fn shown_theme(app: &App) -> usize {
 #[test]
 fn n14_a_row_shows_a_value_changed_elsewhere() {
     let world = board_world(3, true);
-    let mut app = app(&world, Lang::Ar, ThemeKind::Dark, content_size(1440.0, 900.0), "appearance");
+    let mut app = app(
+        &world,
+        Lang::Ar,
+        ThemeKind::Dark,
+        content_size(1440.0, 900.0),
+        "appearance",
+    );
     assert_eq!(shown_theme(&app), 0, "dark");
     let row = node(&app, Act::PanelItem(0));
     app.ui.focus(row).expect("focus");
     choose_theme(&world, "light");
     app.poll().expect("poll");
     assert_eq!(shown_theme(&app), 1, "the row shows light");
-    assert_eq!(place(&mut app).3, Some(Act::PanelItem(0)), "the focus stays");
+    assert_eq!(
+        place(&mut app).3,
+        Some(Act::PanelItem(0)),
+        "the focus stays"
+    );
     choose_theme(&world, "dark");
     app.poll().expect("poll");
     assert_eq!(shown_theme(&app), 0, "and dark again");

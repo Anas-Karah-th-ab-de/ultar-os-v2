@@ -388,7 +388,10 @@ mod tests {
             ]
         );
         assert!(FOLLOWED.contains(&keys::THEME_EFFECTIVE));
-        assert!(!FOLLOWED.contains(&keys::THEME), "the choice is not followed");
+        assert!(
+            !FOLLOWED.contains(&keys::THEME),
+            "the choice is not followed"
+        );
     }
 
     #[test]

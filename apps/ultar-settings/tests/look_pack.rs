@@ -55,7 +55,13 @@ fn active() -> Option<String> {
 fn s09_pack_a_then_b_then_the_system_look() {
     let root = pack_dir();
     let world = board_world(3, true);
-    let mut app = app(&world, Lang::Ar, ThemeKind::Dark, content_size(1440.0, 900.0), "appearance");
+    let mut app = app(
+        &world,
+        Lang::Ar,
+        ThemeKind::Dark,
+        content_size(1440.0, 900.0),
+        "appearance",
+    );
     let dirs = [root.to_str().expect("utf-8")];
     app.set_pack_dirs(&dirs);
     let area = app.state.area;
@@ -70,6 +76,10 @@ fn s09_pack_a_then_b_then_the_system_look() {
         assert_eq!(app.look().pack, id);
         assert_eq!(app.state.area, area, "the page stays");
     }
-    assert_eq!(app.ui.env().theme, ThemeKind::Dark, "the system's look, the theme unchanged");
+    assert_eq!(
+        app.ui.env().theme,
+        ThemeKind::Dark,
+        "the system's look, the theme unchanged"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }

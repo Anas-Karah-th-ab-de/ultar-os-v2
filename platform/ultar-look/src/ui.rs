@@ -95,7 +95,10 @@ mod tests {
         let mut look = Look::default();
         look.apply(keys::THEME_EFFECTIVE, &text("light"));
         look.apply(keys::ACCENT, &text("blue"));
-        assert!(!look.apply_to(&mut ui, &[]), "no pack installed: the system's look");
+        assert!(
+            !look.apply_to(&mut ui, &[]),
+            "no pack installed: the system's look"
+        );
         assert_eq!(ui.env().theme, ThemeKind::Light);
         assert_eq!(ui.env().accent, Accent::Blue);
         look.apply(keys::THEME_EFFECTIVE, &text("dark"));

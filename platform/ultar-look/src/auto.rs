@@ -115,7 +115,11 @@ mod tests {
         for t in [Theme::Dark, Theme::Light] {
             assert_eq!(Theme::parse(t.word()), Some(t));
         }
-        assert_eq!(Theme::parse("auto"), None, "auto is a choice, never a theme");
+        assert_eq!(
+            Theme::parse("auto"),
+            None,
+            "auto is a choice, never a theme"
+        );
         assert_eq!(Choice::parse(" auto "), Some(Choice::Auto));
         assert_eq!(Choice::parse("noir"), None);
     }

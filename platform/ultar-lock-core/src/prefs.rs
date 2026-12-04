@@ -275,7 +275,9 @@ impl LookPrefs {
                 }
             }
             (ACCENT, SettingValue::Text(t)) => self.accent = ultar_look::accent_word(t).to_owned(),
-            (FONT_SIZE, SettingValue::Integer(v)) => self.font_percent = ultar_look::font_percent(*v),
+            (FONT_SIZE, SettingValue::Integer(v)) => {
+                self.font_percent = ultar_look::font_percent(*v)
+            }
             (ZONE, SettingValue::Text(t)) => {
                 self.zone = ultar_i18n::tz::valid(t).then(|| t.clone());
             }

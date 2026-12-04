@@ -61,6 +61,10 @@ mod tests {
         };
         apply(&mut ui, &dark, &[]);
         assert_eq!(ui.env().theme, ThemeKind::Dark);
-        assert_eq!(ui.env().accent, Accent::Gold, "an unknown accent: the standard");
+        assert_eq!(
+            ui.env().accent,
+            Accent::Gold,
+            "an unknown accent: the standard"
+        );
     }
 }

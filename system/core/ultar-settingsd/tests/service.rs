@@ -67,7 +67,10 @@ fn get_set_reset_and_change_events() {
     let effect = changes.recv_timeout(WAIT).unwrap();
     assert_eq!(effect.key, "appearance.theme.effective");
     assert_eq!(effect.value, text("light"));
-    assert_eq!(get(&watcher, "appearance.theme.effective").unwrap(), text("light"));
+    assert_eq!(
+        get(&watcher, "appearance.theme.effective").unwrap(),
+        text("light")
+    );
     // The same value again is no change and causes no event: the next
     // event the watcher sees is the reset below.
     assert!(!set(&app, "appearance.theme", text("light")).unwrap());
