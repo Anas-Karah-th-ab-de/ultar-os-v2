@@ -1,9 +1,11 @@
-//! Settings › Wi-Fi, Network, Bluetooth, Sound: what the network, Bluetooth and sound services report
-//! (Wi-Fi shows the Wi-Fi interface or that there is no adapter, Network the wired interfaces)
-//! (their retained topics `net.state`, `bluetooth.state`, `audio.state`), read-only. Changes are
-//! made from the desktop's quick settings; a service that cannot be read shows why.
+//! Settings › Network, Bluetooth, Sound: what the network, Bluetooth and sound services report
+//! (their retained topics `net.state`, `bluetooth.state`, `audio.state`) and what can be done
+//! there (Network: ask for an address again; Bluetooth: search and pair, [`super::bluetooth`];
+//! Sound: [`super::sound`]); Wi-Fi is its own page ([`super::wifi`]). A service that cannot be
+//! read shows why.
 
 use super::{k, title, Cx};
+use crate::action::Act;
 use crate::areas::{StatusKind, AREAS};
 use crate::i18n::label;
 use ultar_bus::messages::audio::AudioState;
@@ -12,7 +14,7 @@ use ultar_bus::messages::net::{AddressMethod, Internet, LinkKind, LinkState, Net
 use ultar_ui::layout::Sizing;
 use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Card, InfoBar, Label, Row, Text, Tone};
+use ultar_ui::widgets::{Button, Card, InfoBar, Label, Row, Text, Tone};
 
 fn yes_no(on: bool) -> Label {
     k(if on {
@@ -42,7 +44,7 @@ fn link_state(l: &NetLink) -> Label {
 
 /// The rows of one interface: name, state, MAC, address (with how it was set), router, DNS,
 /// speed.
-fn link_rows(l: &NetLink, rows: &mut Vec<(&'static str, Label)>) {
+pub(crate) fn link_rows(l: &NetLink, rows: &mut Vec<(&'static str, Label)>) {
     let name = match &l.driver {
         Some(d) if !l.name.is_empty() => Label::data(&format!("{} ({d})", l.name)),
         _ => data_or_none(Some(l.name.as_str()).filter(|n| !n.is_empty())),
@@ -172,19 +174,12 @@ pub fn sound_rows(s: &AudioState) -> Vec<(&'static str, Label)> {
 pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, kind: StatusKind) -> Result<(), UiError> {
     let area = AREAS.get(cx.state.area).copied().unwrap_or(AREAS[0]);
     title(cx, content, k(&area.label_key()))?;
-    let st = &cx.state.status;
-    // Wi-Fi and Network read the same service, each page its own interface
-    if let (StatusKind::Network, "wifi", Some(net), None) = (kind, area.id, &st.net, &st.error) {
-        if wifi_rows(net).is_none() {
-            let bar = InfoBar::new(Tone::Info, k("app.settings.status.net.no_wifi_adapter"))
-                .message(k("app.settings.status.net.no_wifi_adapter.detail"));
-            cx.ui.add(content, bar)?;
-            return Ok(());
-        }
+    if kind == StatusKind::Wifi {
+        return super::wifi::build(cx, content);
     }
+    let st = &cx.state.status;
     let rows = match kind {
-        StatusKind::Network if area.id == "wifi" => st.net.as_ref().and_then(wifi_rows),
-        StatusKind::Network => st.net.as_ref().map(net_rows),
+        StatusKind::Wifi | StatusKind::Network => st.net.as_ref().map(net_rows),
         StatusKind::Bluetooth => st.bluetooth.as_ref().map(bluetooth_rows),
         StatusKind::Sound => st.audio.as_ref().map(sound_rows),
     };
@@ -198,14 +193,35 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, kind: StatusKind) -> Resul
         cx.ui.add(content, bar)?;
         return Ok(());
     };
+    if kind == StatusKind::Sound {
+        return super::sound::build(cx, content);
+    }
     let card = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
     for (key, value) in rows {
         let row = cx.ui.add(card, Row::new(k(key)))?;
         cx.ui
             .add(row, Text::new(value).color(ColorRole::TextMuted))?;
     }
-    if kind == StatusKind::Bluetooth {
-        super::bluetooth::build(cx, content)?;
+    match kind {
+        StatusKind::Bluetooth => super::bluetooth::build(cx, content),
+        StatusKind::Network => renew(cx, card),
+        _ => Ok(()),
+    }
+}
+
+/// "Ask for an address again" for every wired interface whose address comes from DHCP and
+/// whose cable is in (what the network service offers for a cable besides a fixed address).
+fn renew(cx: &mut Cx<'_>, card: NodeId) -> Result<(), UiError> {
+    let links = cx.state.status.net.as_ref().map(|n| n.ethernet.clone());
+    for (i, l) in links.unwrap_or_default().iter().enumerate() {
+        let up = matches!(l.state, LinkState::Connected | LinkState::Connecting);
+        if !up || l.method != AddressMethod::Dhcp {
+            continue;
+        }
+        let row = Row::new(k("app.settings.net.renew")).sublabel(Label::data(&l.name));
+        let row = cx.ui.add(card, row)?;
+        let button = Button::new(k("app.settings.net.renew.button"));
+        cx.act(row, button, Act::NetRenew(i))?;
     }
     Ok(())
 }

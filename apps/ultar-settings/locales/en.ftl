@@ -651,3 +651,90 @@ app.settings.place.media-pictures = Pictures
 app.settings.place.media-music = Music
 app.settings.place.media-videos = Videos
 app.settings.place.desktop = Desktop
+
+# Wi-Fi (a full page, the model shared with the quick settings)
+app.settings.wifi.radio = Wi-Fi
+app.settings.wifi.on = On
+app.settings.wifi.off = Wi-Fi is off. Turn it on to see the networks nearby.
+app.settings.wifi.blocked = A switch on the device turns Wi-Fi off. Move it to turn Wi-Fi on.
+app.settings.wifi.connected = Connected network
+app.settings.wifi.connected.signal = Connected · signal {signal} %
+app.settings.wifi.disconnect = Disconnect
+app.settings.wifi.security = Security
+app.settings.wifi.available = Available networks
+app.settings.wifi.searching = Searching for networks…
+app.settings.wifi.none = No networks in range.
+app.settings.wifi.no_list = This system cannot list networks yet.
+app.settings.wifi.rescan = Search again
+app.settings.wifi.connect = Connect
+app.settings.wifi.saved = Saved networks
+app.settings.wifi.saved.sub = The device joins them automatically when they are in range.
+app.settings.wifi.forget = Forget
+app.settings.wifi.cable = Connect with a cable
+app.settings.wifi.cable.sub = Plug in a network cable and use the wired connection.
+app.settings.wifi.cable.open = Open network settings
+app.settings.wifi.line.connected = Connected · {signal} %
+app.settings.wifi.line.unsupported = Cannot be joined in this release · {signal} %
+app.settings.wifi.line.saved_open = Saved · open · {signal} %
+app.settings.wifi.line.open = Open · {signal} %
+app.settings.wifi.line.saved = Saved · {signal} %
+app.settings.wifi.line.secured = Password protected · {signal} %
+app.settings.wifi.sec.open = No password
+app.settings.wifi.sec.wpa2 = WPA2 Personal
+app.settings.wifi.sec.wpa2_wpa3 = WPA2/WPA3 Personal
+app.settings.wifi.sec.wpa3 = WPA3 Personal
+app.settings.wifi.sec.enterprise = Enterprise (802.1X)
+app.settings.wifi.sec.legacy = WEP or old WPA (not secure)
+app.settings.wifi.sec.other = Other
+app.settings.wifi.error.switch_off = A switch on the device turns Wi-Fi off.
+app.settings.wifi.join.title = Join a network
+app.settings.wifi.join.text = Enter the password of “{name}”.
+app.settings.wifi.join.password = Password
+app.settings.wifi.join.remember = Save the network and connect automatically
+app.settings.wifi.join.remember.sub = The device joins it by itself whenever it is in range.
+app.settings.wifi.join.again = Type again
+app.settings.wifi.join.empty = Enter the password first.
+app.settings.wifi.join.no_device = There is no Wi-Fi adapter.
+app.settings.wifi.join.radio_off = Wi-Fi is off. Turn it on and try again.
+app.settings.wifi.join.not_found = The network is not in range. Move closer and search again.
+app.settings.wifi.join.password_needed = This network needs a password.
+app.settings.wifi.join.bad_password = The password is not valid: 8 to 63 characters. Type it again.
+app.settings.wifi.join.wrong_password = The password is wrong. Type it again.
+app.settings.wifi.join.unsupported = The security of this network is not supported in this release.
+app.settings.wifi.join.refused = The access point refused the connection. Try again later.
+app.settings.wifi.join.timeout = The network did not answer in time. Try again.
+app.settings.wifi.join.busy = Another connection is being made. Wait a moment and try again.
+app.settings.wifi.join.failed = Could not join the network. Try again.
+
+# Wired network
+app.settings.net.renew = Ask for a new address
+app.settings.net.renew.button = Ask again
+app.settings.net.renew.done = A new address was asked for.
+
+# Sound
+app.settings.sound.none = No sound device
+app.settings.sound.none.detail = The system found no sound card it can use.
+app.settings.sound.output = Output
+app.settings.sound.device = Output device
+app.settings.sound.mute = Mute
+app.settings.sound.input = Input
+app.settings.sound.input.sub = The microphone apps record from.
+app.settings.sound.mic = Microphone
+app.settings.sound.mic.auto = Automatic
+
+# State in the list of areas
+app.settings.summary.wifi.none = No Wi-Fi adapter
+app.settings.summary.wifi.off = Off
+app.settings.summary.wifi.not_connected = Not connected
+app.settings.summary.bluetooth.none = No Bluetooth adapter
+app.settings.summary.bluetooth.off = Off
+app.settings.summary.bluetooth.on = On
+app.settings.summary.bluetooth.connected = {count ->
+    [one] On · 1 device connected
+   *[other] On · {count} devices connected
+}
+app.settings.summary.power.battery = Battery {percent} %
+app.settings.summary.power.charging = Charging · {percent} %
+app.settings.summary.power.mains = On mains power
+app.settings.summary.cellular.data_on = Mobile data on
+app.settings.summary.cellular.data_off = Mobile data off
