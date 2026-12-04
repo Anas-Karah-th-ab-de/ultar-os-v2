@@ -15,13 +15,18 @@ use ultar_ui::widgets::{Button, ButtonVariant, Card, Checkbox, Icon, Label, Row,
 /// Summary lines: label key, the step "Edit" opens, the value.
 fn lang_line(cx: &Cx<'_>) -> String {
     let p = &cx.model.wizard.prefs;
-    let lang = ["ar", "en", "de"].get(p.lang).copied().unwrap_or("ar");
+    let lang = crate::i18n::languages()
+        .get(p.lang)
+        .copied()
+        .unwrap_or_default();
     let kb = KEYBOARDS
         .get(p.keyboard)
         .copied()
         .unwrap_or("us")
         .replace('+', "_");
-    let lang = cx.tr.t(&format!("installer.lang.{lang}")).into_owned();
+    let lang = crate::i18n::language_label(lang, cx.tr)
+        .resolve(cx.tr)
+        .into_owned();
     let kb = cx.tr.t(&format!("installer.keyboard.{kb}")).into_owned();
     format!("{lang} · {kb}")
 }

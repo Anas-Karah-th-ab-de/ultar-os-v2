@@ -82,11 +82,12 @@ impl TextStyle {
             role: FontRole::Text,
             direction: lang.direction(),
             overflow: Overflow::Clip,
-            line_height: match lang {
-                Lang::Ar => typography::LINE_HEIGHT_ARABIC,
-                _ => typography::LINE_HEIGHT_LATIN,
+            line_height: if lang.is_arabic_script() {
+                typography::LINE_HEIGHT_ARABIC
+            } else {
+                typography::LINE_HEIGHT_LATIN
             },
-            arabic_metrics: lang == Lang::Ar,
+            arabic_metrics: lang.is_arabic_script(),
         }
     }
 

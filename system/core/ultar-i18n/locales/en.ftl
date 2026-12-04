@@ -411,3 +411,20 @@ i18n.date.invalid_day = the day is not valid
 i18n.date.before_hijri_epoch = the date is before the start of the Hijri calendar
 i18n.date.year_out_of_range = the year is outside the supported range
 i18n.error.unknown_lang = unsupported language
+i18n.pack.too_large = lang.toml is too large
+i18n.pack.syntax = a line of lang.toml is not key = "value"
+i18n.pack.unknown_key = unknown key in lang.toml
+i18n.pack.duplicate = a key is given twice in lang.toml
+i18n.pack.missing = a required key is missing in lang.toml
+i18n.pack.bad_value = invalid value in lang.toml
+i18n.pack.io = lang.toml could not be read
+i18n.pack.name_mismatch = the pack folder is not named after the language tag
+i18n.pack.full = too many languages
+i18n.tool.usage = Usage: ultar-i18n new <tag> [--name NAME] [--rtl] [--script SCRIPT] [--root REPO] [--out DIR]
+    ultar-i18n check [--root REPO] [PACK-DIR …]
+    ultar-i18n test-langs [--root REPO] [--out DIR]
+i18n.tool.created = Pack created: {dir}
+i18n.tool.coverage = {tag}: {percent} % ({present} of {total})
+i18n.tool.coverage_part = {part}: {present} of {total}
+i18n.tool.no_parts = No parts (locales/ar.ftl) below {dir}
+i18n.tool.failed = Failed: {reason}

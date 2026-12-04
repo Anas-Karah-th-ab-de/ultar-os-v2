@@ -1,8 +1,12 @@
 //! The browser's texts (`locales/{ar,en,de}.ftl`, Arabic first) on top of the system catalogs.
 
-use ultar_i18n::{Lang, ParseError, Translator};
+use ultar_i18n::{Lang, ParseError, Part, Translator};
 
-/// The catalogs of the browser.
+/// The part's catalogs for the translator: Arabic and English built in, every other language
+/// from the part of the same name in its language pack.
+pub const PART: Part = ultar_i18n::part!();
+
+/// The catalog sources of the browser (compared by the tests; German is read from its pack).
 pub const SOURCES: [(Lang, &str); 3] = [
     (Lang::Ar, include_str!("../locales/ar.ftl")),
     (Lang::En, include_str!("../locales/en.ftl")),
@@ -12,9 +16,7 @@ pub const SOURCES: [(Lang, &str); 3] = [
 /// A translator for `lang` with the system and browser catalogs.
 pub fn translator(lang: Lang) -> Result<Translator, ParseError> {
     let mut tr = Translator::new(lang);
-    for (l, source) in SOURCES {
-        tr.add_source(l, source)?;
-    }
+    tr.add_part(&PART)?;
     Ok(tr)
 }
 

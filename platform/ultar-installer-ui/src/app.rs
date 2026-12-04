@@ -49,8 +49,6 @@ impl std::fmt::Debug for InstallerApp {
     }
 }
 
-const LANGS: [Lang; 3] = [Lang::Ar, Lang::En, Lang::De];
-
 impl InstallerApp {
     /// Builds the first step.
     pub fn new(
@@ -72,7 +70,7 @@ impl InstallerApp {
             exit: None,
             toast: 0,
         };
-        app.model.wizard.prefs.lang = LANGS
+        app.model.wizard.prefs.lang = crate::i18n::languages()
             .iter()
             .position(|l| *l == app.ui.env().lang)
             .unwrap_or(0);
@@ -423,7 +421,10 @@ impl InstallerApp {
     }
 
     fn language(&mut self, i: usize) -> Result<(), UiError> {
-        let lang = LANGS.get(i).copied().unwrap_or(Lang::Ar);
+        let lang = crate::i18n::languages()
+            .get(i)
+            .copied()
+            .unwrap_or(Lang::Ar);
         self.model.wizard.prefs.lang = i;
         self.ui.set_lang(lang);
         self.ui.set_direction(lang.direction());

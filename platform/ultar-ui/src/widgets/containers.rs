@@ -214,7 +214,7 @@ impl Row {
         // the separator is inside the row's minimum height (border-box).
         let exact = |h: f32, size: TypeSize| {
             let line = super::list::line_box(cx.env, size);
-            let factor = if cx.env.lang == ultar_i18n::Lang::Ar {
+            let factor = if cx.env.lang.is_arabic_script() {
                 typography::LINE_HEIGHT_ARABIC
             } else {
                 typography::LINE_HEIGHT_LATIN

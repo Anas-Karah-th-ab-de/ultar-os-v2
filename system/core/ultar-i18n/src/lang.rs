@@ -1,19 +1,22 @@
 //! Languages, text direction and logical layout sides.
 
+use alloc::vec::Vec;
 use core::fmt;
 use core::str::FromStr;
 
-/// A language supported by Ultar OS. Arabic is the reference language and the default.
+use crate::langinfo::LangInfo;
+use crate::registry;
+
+/// A language of Ultar OS: a small copyable handle into the language registry ([`crate::registry`]).
+///
+/// What a language *is* – tag, own name, direction, script, plural rule, separators, first weekday –
+/// is data from its `lang.toml` ([`crate::langinfo::LangInfo`]), never decided by matching on the
+/// handle. Arabic and English are built in; every other language (German too) comes as a language
+/// pack (`docs/integration/sprachpakete.md`). The constants [`Lang::Ar`], [`Lang::En`] and
+/// [`Lang::De`] stay for existing callers; outside this crate they must not be used to branch
+/// (rule R10 of `ultar-check`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Lang {
-    /// Arabic (Modern Standard Arabic) – reference language.
-    #[default]
-    Ar,
-    /// English.
-    En,
-    /// German.
-    De,
-}
+pub struct Lang(u16);
 
 /// Base direction of text and layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -61,79 +64,122 @@ impl UnknownLangError {
     }
 }
 
+#[allow(non_upper_case_globals)]
 impl Lang {
-    /// All languages, reference language first.
-    pub const ALL: [Lang; 3] = [Lang::Ar, Lang::En, Lang::De];
+    /// Arabic (Modern Standard Arabic) – reference language, built in.
+    pub const Ar: Lang = Lang(0);
+    /// English – built in, first fallback of every other language.
+    pub const En: Lang = Lang(1);
+    /// German – shipped as a language pack; the constant stays for existing callers.
+    pub const De: Lang = Lang(2);
 
-    /// Parses a language tag or POSIX locale name such as `ar`, `ar_SY.UTF-8`, `en-US` or `de_DE@euro`.
-    ///
-    /// Returns `None` for anything else (including `C` and `POSIX`).
-    pub fn parse(text: &str) -> Option<Lang> {
-        let cleaned = text.trim().trim_matches(|c| c == '"' || c == '\'');
-        let end = cleaned
-            .find(|c: char| !c.is_ascii_alphabetic())
-            .unwrap_or(cleaned.len());
-        let code = &cleaned[..end];
-        const NAMES: [(&str, Lang); 7] = [
-            ("ar", Lang::Ar),
-            ("ara", Lang::Ar),
-            ("en", Lang::En),
-            ("eng", Lang::En),
-            ("de", Lang::De),
-            ("deu", Lang::De),
-            ("ger", Lang::De),
-        ];
-        NAMES
-            .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(code))
-            .map(|(_, lang)| *lang)
+    /// The languages that have a constant, reference language first. Pickers list
+    /// [`Lang::available`] instead.
+    pub const ALL: [Lang; 3] = [Lang::Ar, Lang::En, Lang::De];
+    /// The languages whose catalogs are part of every program (the last-resort fallback).
+    pub const BUILT_IN: [Lang; 2] = [Lang::Ar, Lang::En];
+
+    /// The handle of registry slot `index` (only the registry hands out new slots).
+    #[cfg_attr(not(feature = "std"), allow(dead_code))]
+    pub(crate) const fn from_index(index: u16) -> Lang {
+        Lang(index)
     }
 
-    /// Two-letter ISO 639-1 code (`ar`, `en`, `de`).
-    pub const fn code(self) -> &'static str {
-        match self {
-            Lang::Ar => "ar",
-            Lang::En => "en",
-            Lang::De => "de",
-        }
+    /// Parses a language tag or POSIX locale name such as `ar`, `ar_SY.UTF-8`, `en-US`, `de_DE@euro`
+    /// or `fa-IR` against the languages that are available now (built in or installed as a pack).
+    ///
+    /// Returns `None` for anything else (including `C`, `POSIX` and removed packs).
+    pub fn parse(text: &str) -> Option<Lang> {
+        registry::find(text)
+    }
+
+    /// The data of the language (from its `lang.toml`, or built in).
+    pub fn info(self) -> &'static LangInfo {
+        registry::info(self)
+    }
+
+    /// BCP-47 tag (`ar`, `en`, `de`, `fa`, `ku-Arab` …).
+    pub fn code(self) -> &'static str {
+        self.info().tag
     }
 
     /// Default POSIX locale name handed to child processes and compatibility layers.
-    pub const fn locale(self) -> &'static str {
-        match self {
-            Lang::Ar => "ar_SY.UTF-8",
-            Lang::En => "en_US.UTF-8",
-            Lang::De => "de_DE.UTF-8",
-        }
+    pub fn locale(self) -> &'static str {
+        self.info().locale
     }
 
     /// The language's own name, for language pickers.
-    pub const fn native_name(self) -> &'static str {
-        match self {
-            Lang::Ar => "العربية",
-            Lang::En => "English",
-            Lang::De => "Deutsch",
-        }
+    pub fn native_name(self) -> &'static str {
+        self.info().name
     }
 
     /// Base direction of the language.
-    pub const fn direction(self) -> Direction {
-        match self {
-            Lang::Ar => Direction::Rtl,
-            Lang::En | Lang::De => Direction::Ltr,
-        }
+    pub fn direction(self) -> Direction {
+        self.info().direction
     }
 
-    /// Stable index (0 = Arabic, 1 = English, 2 = German) for per-language arrays.
+    /// `true` for right-to-left languages (layout is mirrored).
+    pub fn is_rtl(self) -> bool {
+        self.direction().is_rtl()
+    }
+
+    /// The script the language is written in (ISO 15924, `Arab`, `Latn`, `Cyrl` …).
+    pub fn script(self) -> &'static str {
+        self.info().script
+    }
+
+    /// `true` if the language is written in the Arabic script (Arabic, Persian, Urdu, Kurdish
+    /// Sorani …): text metrics, line height and weights follow the script, not the language.
+    pub fn is_arabic_script(self) -> bool {
+        self.script() == "Arab"
+    }
+
+    /// Picks the value for this language from per-language data given as `(tag, value)` pairs,
+    /// along the fallback chain: the language, English, Arabic, then the first pair.
+    pub fn pick<T: Copy>(self, options: &[(&str, T)]) -> Option<T> {
+        let by_tag = |tag: &str| {
+            options
+                .iter()
+                .find(|(t, _)| t.eq_ignore_ascii_case(tag))
+                .map(|(_, value)| *value)
+        };
+        by_tag(self.code())
+            .or_else(|| by_tag(Lang::En.code()))
+            .or_else(|| by_tag(Lang::Ar.code()))
+            .or_else(|| options.first().map(|(_, value)| *value))
+    }
+
+    /// `true` if the catalogs of the language are part of every program.
+    pub fn is_built_in(self) -> bool {
+        self.0 < 2
+    }
+
+    /// `true` if the language can be chosen now (built in, or its pack is installed).
+    pub fn is_available(self) -> bool {
+        registry::is_available(self)
+    }
+
+    /// Every language that can be chosen now, Arabic first, then English, then packs by tag.
+    pub fn available() -> Vec<Lang> {
+        registry::available()
+    }
+
+    /// Stable index into per-language tables (0 = Arabic, 1 = English, 2 = German, then packs in
+    /// the order they were registered in this process).
     pub const fn index(self) -> usize {
-        match self {
-            Lang::Ar => 0,
-            Lang::En => 1,
-            Lang::De => 2,
+        self.0 as usize
+    }
+
+    /// The language itself if it is available, otherwise English (the fallback chain's next step).
+    pub fn or_fallback(self) -> Lang {
+        if self.is_available() {
+            self
+        } else {
+            Lang::En
         }
     }
 
-    /// Returns the first value that names a supported language.
+    /// Returns the first value that names an available language.
     ///
     /// Callers pass candidate settings in priority order (for example `ULTAR_LANG`, `LC_ALL`,
     /// `LC_MESSAGES`, `LANG`, then the stored system setting).
@@ -172,7 +218,7 @@ impl fmt::Display for Lang {
 }
 
 /// Base direction of a language (free-function form of [`Lang::direction`]).
-pub const fn direction(lang: Lang) -> Direction {
+pub fn direction(lang: Lang) -> Direction {
     lang.direction()
 }
 
@@ -209,7 +255,7 @@ impl Side {
     }
 
     /// Resolves the logical side for the base direction of a language.
-    pub const fn resolve_for(self, lang: Lang) -> PhysicalSide {
+    pub fn resolve_for(self, lang: Lang) -> PhysicalSide {
         self.resolve(lang.direction())
     }
 
@@ -285,6 +331,19 @@ mod tests {
         );
         assert_eq!(Lang::from_candidates(["C", "POSIX"]), None);
         assert_eq!(Lang::from_candidates([]), None);
+    }
+
+    #[test]
+    fn data_is_picked_along_the_fallback_chain() {
+        let names = [("ar", "عربي"), ("en", "English"), ("de", "Deutsch")];
+        assert_eq!(Lang::Ar.pick(&names), Some("عربي"));
+        assert_eq!(Lang::De.pick(&names), Some("Deutsch"));
+        assert_eq!(Lang::De.pick(&names[..2]), Some("English"));
+        assert_eq!(Lang::En.pick(&[("ar", 1)]), Some(1));
+        assert_eq!(Lang::En.pick::<u8>(&[]), None);
+        assert!(Lang::Ar.is_arabic_script());
+        assert!(!Lang::En.is_arabic_script());
+        assert!(Lang::Ar.is_rtl() && !Lang::De.is_rtl());
     }
 
     #[test]

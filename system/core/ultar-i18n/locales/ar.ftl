@@ -456,3 +456,20 @@ i18n.date.invalid_day = اليوم غير صحيح
 i18n.date.before_hijri_epoch = التاريخ قبل بداية التقويم الهجري
 i18n.date.year_out_of_range = السنة خارج النطاق المدعوم
 i18n.error.unknown_lang = لغة غير مدعومة
+i18n.pack.too_large = ملف lang.toml أكبر من المسموح
+i18n.pack.syntax = سطر في lang.toml ليس على صيغة مفتاح = "قيمة"
+i18n.pack.unknown_key = مفتاح غير معروف في lang.toml
+i18n.pack.duplicate = مفتاح مكرر في lang.toml
+i18n.pack.missing = مفتاح مطلوب مفقود في lang.toml
+i18n.pack.bad_value = قيمة غير صالحة في lang.toml
+i18n.pack.io = تعذّرت قراءة lang.toml
+i18n.pack.name_mismatch = اسم مجلد الحزمة لا يطابق رمز اللغة
+i18n.pack.full = عدد اللغات أكبر من المسموح
+i18n.tool.usage = الاستخدام: ultar-i18n new <الرمز> [--name الاسم] [--rtl] [--script رمز-الخط] [--root المستودع] [--out المجلد]
+    ultar-i18n check [--root المستودع] [مجلد-حزمة …]
+    ultar-i18n test-langs [--root المستودع] [--out المجلد]
+i18n.tool.created = أُنشئت الحزمة: {dir}
+i18n.tool.coverage = {tag}: {percent}٪ ({present} من {total})
+i18n.tool.coverage_part = {part}: {present} من {total}
+i18n.tool.no_parts = لا توجد أجزاء (locales/ar.ftl) تحت {dir}
+i18n.tool.failed = فشل: {reason}

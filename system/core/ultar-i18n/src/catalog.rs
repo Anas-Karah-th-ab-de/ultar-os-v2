@@ -16,8 +16,10 @@ pub struct Catalog {
 
 impl Catalog {
     /// Creates an empty catalog.
-    pub fn new() -> Catalog {
-        Catalog::default()
+    pub const fn new() -> Catalog {
+        Catalog {
+            messages: BTreeMap::new(),
+        }
     }
 
     /// Parses a catalog from text in the Fluent-like format (see the crate's `INTEGRATION.md`).

@@ -3,10 +3,21 @@
 
 use std::path::Path;
 use ultar_bus::{Text, TextArg};
-use ultar_i18n::{Lang, Translator};
+use ultar_i18n::{Lang, Part, Translator};
 use ultar_ui::widgets::Label;
 
-/// The app's own catalogs.
+/// The parts whose texts the app shows: its own and those of the services (settingsd, devd,
+/// accountd, update). Arabic and English are built in (an app's cell sees no service catalog
+/// folder, and a page must never show a raw key); other languages come from their packs.
+pub const PARTS: [Part; 5] = [
+    ultar_i18n::part!(),
+    ultar_i18n::part!("ultar-settingsd", "../../system/core/ultar-settingsd/locales"),
+    ultar_i18n::part!("ultar-devd", "../../system/core/ultar-devd/locales"),
+    ultar_i18n::part!("ultar-accountd", "../../system/services/ultar-accountd/locales"),
+    ultar_i18n::part!("ultar-update", "../../system/core/ultar-update/locales"),
+];
+
+/// The app's own catalog sources (compared by the tests; German comes from its pack).
 pub const CATALOGS: [(Lang, &str); 3] = [
     (Lang::Ar, include_str!("../locales/ar.ftl")),
     (Lang::En, include_str!("../locales/en.ftl")),
@@ -98,14 +109,9 @@ const MAX_EXTRA_BYTES: u64 = 1 << 20;
 /// (`<dir>/<service>/<lang>.ftl` – settingsd, devd, updater) installed on the system.
 pub fn translator(lang: Lang, services: Option<&Path>) -> Translator {
     let mut tr = Translator::new(lang);
-    for (l, source) in CATALOGS {
+    for part in &PARTS {
         // The embedded catalogs are checked by the tests; a broken one leaves keys visible.
-        let _ = tr.add_source(l, source);
-    }
-    for (_, catalogs) in SERVICE_CATALOGS {
-        for (l, source) in catalogs {
-            let _ = tr.add_source(l, source);
-        }
+        let _ = tr.add_part(part);
     }
     if let Some(dir) = services {
         add_service_catalogs(&mut tr, dir);
@@ -121,7 +127,7 @@ pub fn add_service_catalogs(tr: &mut Translator, dir: &Path) {
         return;
     };
     for entry in entries.flatten().take(MAX_EXTRA_FILES) {
-        for lang in Lang::ALL {
+        for lang in Lang::available() {
             let file = entry.path().join(format!("{}.ftl", lang.code()));
             let small = std::fs::metadata(&file).is_ok_and(|m| m.len() <= MAX_EXTRA_BYTES);
             if !small {

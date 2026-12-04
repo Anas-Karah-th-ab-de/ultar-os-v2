@@ -4,7 +4,7 @@ version = "0.9.0"
 edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
-description = "The one translation and locale system of Ultar OS (Arabic first, then English and German)"
+description = "The one translation and locale system of Ultar OS (Arabic first; every language beyond Arabic and English is a data pack)"
 
 
 [features]
@@ -18,6 +18,11 @@ path = "src/lib.rs"
 [[bin]]
 name = "ultar-i18n-check"
 path = "src/bin/ultar-i18n-check.rs"
+required-features = ["std"]
+
+[[bin]]
+name = "ultar-i18n"
+path = "src/bin/ultar-i18n.rs"
 required-features = ["std"]
 
 [dependencies]

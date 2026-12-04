@@ -64,7 +64,8 @@ fn every_state_in_arabic_and_english_dark_and_light() {
 #[test]
 fn the_three_catalogs_have_the_same_keys() {
     fn keys(lang: Lang) -> Vec<String> {
-        let mut k: Vec<String> = ultar_remote::i18n::source(lang)
+        let source = ultar_remote::i18n::source(lang).unwrap_or(include_str!("../locales/de.ftl"));
+        let mut k: Vec<String> = source
             .lines()
             .filter(|l| !l.starts_with('#'))
             .filter_map(|l| l.split_once(" = ").map(|(k, _)| k.to_owned()))

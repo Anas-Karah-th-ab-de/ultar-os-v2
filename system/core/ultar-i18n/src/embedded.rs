@@ -1,42 +1,43 @@
-//! The base catalogs that ship inside the crate (`locales/ar.ftl`, `en.ftl`, `de.ftl`), together
-//! with the brand texts of `ultar-brand` (`brand.*`): every program with a translator reads the
-//! product name, the company and the brand texts from that one source.
+//! The base catalogs that ship inside the crate (`locales/ar.ftl`, `en.ftl`; every other language
+//! – German too – comes as the part `ultar-i18n` of its language pack), together with the brand
+//! texts of `ultar-brand` (`brand.*`): every program with a translator reads the product name, the
+//! company and the brand texts from that one source.
 
 use crate::catalog::Catalog;
 use crate::error::ParseError;
 use crate::lang::Lang;
+use crate::packs::Part;
 use alloc::string::String;
 
-const AR: &str = include_str!("../locales/ar.ftl");
-const EN: &str = include_str!("../locales/en.ftl");
-const DE: &str = include_str!("../locales/de.ftl");
+/// The crate's own part: base catalogs of every program.
+pub const PART: Part = crate::part!("ultar-i18n", "locales");
 
-/// Source text of the embedded base catalog of a language.
-pub const fn source(lang: Lang) -> &'static str {
-    match lang {
-        Lang::Ar => AR,
-        Lang::En => EN,
-        Lang::De => DE,
-    }
+/// Source text of the embedded base catalog of a language (`None` for pack languages).
+pub fn source(lang: Lang) -> Option<&'static str> {
+    PART.built_in(lang)
 }
 
-/// Parses the embedded base catalog of a language.
+/// Parses the embedded base catalog of a language with the brand texts; for a pack language
+/// only the brand texts (the base texts come from its pack).
 ///
 /// The embedded sources are verified by the crate's tests, so an error here means a broken build.
 pub fn catalog(lang: Lang) -> Result<Catalog, ParseError> {
-    let mut catalog = Catalog::parse(source(lang))?;
-    catalog.merge(Catalog::parse(brand_source(lang))?);
+    let mut catalog = match source(lang) {
+        Some(source) => Catalog::parse(source)?,
+        None => Catalog::new(),
+    };
+    if let Some(brand) = brand_source(lang) {
+        catalog.merge(Catalog::parse(brand)?);
+    }
     catalog.merge(Catalog::parse(&brand_facts())?);
     Ok(catalog)
 }
 
-/// Source text of the brand catalog of a language (from `ultar-brand`).
-pub const fn brand_source(lang: Lang) -> &'static str {
-    ultar_brand::text::source(match lang {
-        Lang::Ar => ultar_brand::text::Lang::Ar,
-        Lang::En => ultar_brand::text::Lang::En,
-        Lang::De => ultar_brand::text::Lang::De,
-    })
+/// Source text of the brand catalog of a language (from `ultar-brand`), if it has one.
+pub fn brand_source(lang: Lang) -> Option<&'static str> {
+    ultar_brand::text::Lang::from_code(lang.code())
+        .filter(|brand| brand.code().eq_ignore_ascii_case(lang.code()))
+        .map(ultar_brand::text::source)
 }
 
 /// The language-independent brand facts (`brand.product`, `brand.vendor`, `brand.website`,
@@ -58,16 +59,17 @@ mod tests {
 
     #[test]
     fn embedded_catalogs_parse_and_are_seeded() {
-        for lang in Lang::ALL {
+        for lang in Lang::BUILT_IN {
             let parsed = catalog(lang).unwrap();
             assert!(parsed.len() >= 150, "{lang}: {} keys", parsed.len());
-            assert!(source(lang).starts_with("# Ultar OS"));
+            assert!(source(lang).unwrap().starts_with("# Ultar OS"));
         }
+        assert_eq!(source(Lang::De), None);
     }
 
     #[test]
     fn brand_texts_and_facts_are_served_in_every_language() {
-        for lang in Lang::ALL {
+        for lang in Lang::BUILT_IN {
             let parsed = catalog(lang).unwrap();
             let text = |key: &str| parsed.get(key).and_then(|m| m.as_static_text());
             for fact in ultar_brand::FACTS {
@@ -89,8 +91,8 @@ mod tests {
 
     #[test]
     fn brand_keys_do_not_collide_with_the_base_catalog() {
-        for lang in Lang::ALL {
-            let base = Catalog::parse(source(lang)).unwrap();
+        for lang in Lang::BUILT_IN {
+            let base = Catalog::parse(source(lang).unwrap()).unwrap();
             assert_eq!(base.keys_with_prefix("brand.").count(), 0, "{lang}");
         }
     }

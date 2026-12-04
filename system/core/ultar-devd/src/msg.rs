@@ -2,8 +2,14 @@
 //! format, Arabic first) and rendering of bus texts.
 
 use ultar_bus::{Text, TextArg};
-use ultar_i18n::{Arg, Lang, ParseError, Translator};
+use ultar_i18n::{Arg, Lang, ParseError, Part, Translator};
 
+/// The part's catalogs for the translator: Arabic and English built in, every other language
+/// from the part of the same name in its language pack.
+pub const PART: Part = ultar_i18n::part!();
+
+/// The catalogue sources (compared by the tests; German comes from its pack).
+#[cfg(test)]
 const SOURCES: [(Lang, &str); 3] = [
     (Lang::Ar, include_str!("../locales/ar.ftl")),
     (Lang::En, include_str!("../locales/en.ftl")),
@@ -23,9 +29,7 @@ impl Messages {
     /// Loads the embedded catalogues.
     pub fn load(lang: Lang) -> Result<Self, ParseError> {
         let mut translator = Translator::empty(lang);
-        for (source_lang, source) in SOURCES {
-            translator.add_source(source_lang, source)?;
-        }
+        translator.add_part(&PART)?;
         Ok(Self { translator, lang })
     }
 

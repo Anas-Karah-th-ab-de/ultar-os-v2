@@ -270,6 +270,7 @@ settings.region.language.desc = اللغة التي تظهر بها الواجه
 settings.region.language.choice.ar = العربية
 settings.region.language.choice.en = الإنجليزية
 settings.region.language.choice.de = الألمانية
+settings.region.language.choice.pack = {a}
 settings.region.format.date.label = صيغة التاريخ
 settings.region.format.date.desc = ترتيب اليوم والشهر والسنة
 settings.region.format.date.choice.dmy = يوم/شهر/سنة

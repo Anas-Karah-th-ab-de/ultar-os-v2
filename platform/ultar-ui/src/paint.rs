@@ -124,7 +124,7 @@ impl PaintEnv {
     /// Arabic smaller than the body size is drawn one weight step heavier (token
     /// `type.small_weight_arabic`): Naskh at 12 points has 30 % less ink than Latin.
     pub fn text_style(&self, spec: TextSpec) -> TextStyle {
-        let small_arabic = self.lang == Lang::Ar && spec.size < typography::BODY;
+        let small_arabic = self.lang.is_arabic_script() && spec.size < typography::BODY;
         let weight = if small_arabic && spec.weight == Weight::Regular {
             Weight::from_value(typography::SMALL_WEIGHT_ARABIC)
         } else {

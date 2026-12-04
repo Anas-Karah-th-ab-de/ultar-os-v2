@@ -51,18 +51,10 @@ pub struct Separators {
     pub decimal: char,
 }
 
-/// Separators of a language. Arabic with Western digits uses `1,234.5` like English (CLDR `ar`, `latn`).
-pub const fn separators(lang: Lang) -> Separators {
-    match lang {
-        Lang::Ar | Lang::En => Separators {
-            group: ',',
-            decimal: '.',
-        },
-        Lang::De => Separators {
-            group: '.',
-            decimal: ',',
-        },
-    }
+/// Separators of a language (`group` / `decimal` in its `lang.toml`). Arabic with Western digits
+/// uses `1,234.5` like English (CLDR `ar`, `latn`).
+pub fn separators(lang: Lang) -> Separators {
+    lang.info().separators
 }
 
 /// Maps an Arabic-Indic or Persian digit to its Western digit; other characters are returned as `None`.

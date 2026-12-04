@@ -400,7 +400,7 @@ impl ListItem {
 /// Height of one line of `size` text in logical points, from the type tokens alone (the
 /// language decides the line height).
 pub(crate) fn line_box(env: &PaintEnv, size: TypeSize) -> f32 {
-    let height = if env.lang == ultar_i18n::Lang::Ar {
+    let height = if env.lang.is_arabic_script() {
         typography::LINE_HEIGHT_ARABIC
     } else {
         typography::LINE_HEIGHT_LATIN

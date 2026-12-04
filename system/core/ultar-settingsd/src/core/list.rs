@@ -9,7 +9,7 @@ use crate::schema::{
 use ultar_bus::messages::settings::{
     ChoiceInfo, ItemInfo, ItemKind, PanelInfo, RiskInfo, ScopeInfo,
 };
-use ultar_bus::Text;
+use ultar_bus::{Text, TextArg};
 use ultar_profile::{visible_panels, Capabilities};
 
 /// Most apps listed per app-keyed setting, so that an answer always fits
@@ -36,7 +36,7 @@ fn item_kind(def: &SettingDef) -> ItemKind {
                 .iter()
                 .map(|choice| ChoiceInfo {
                     id: (*choice).to_owned(),
-                    label: Text::key(&def.choice_key(choice)),
+                    label: choice_label(def, choice),
                 })
                 .collect(),
         },
@@ -47,6 +47,17 @@ fn item_kind(def: &SettingDef) -> ItemKind {
             format: item.name().to_owned(),
             max_len: u32::try_from(max_len).unwrap_or(u32::MAX),
         },
+    }
+}
+
+/// The label of a choice: its catalog key; a language installed as a pack has none and is
+/// named in its own language.
+fn choice_label(def: &SettingDef, choice: &str) -> Text {
+    let key = def.choice_key(choice);
+    match ultar_i18n::Lang::parse(choice) {
+        Some(lang) if !crate::i18n::has_key(&key) => Text::key(crate::i18n::LANGUAGE_NAME_KEY)
+            .with(TextArg::Verbatim(lang.native_name().to_owned())),
+        _ => Text::key(&key),
     }
 }
 

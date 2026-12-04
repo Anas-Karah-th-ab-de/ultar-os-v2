@@ -4,14 +4,18 @@
 
 use crate::model::Model;
 use ultar_bus::messages::call::{CallInfo, Cellular, End, Failure, Output, Phase, Ultar, Way};
-use ultar_i18n::{Lang, ParseError, Translator};
+use ultar_i18n::{Lang, ParseError, Part, Translator};
 use ultar_ui::widgets::{Label, Tone};
+
+/// The part's catalogs for the translator: Arabic and English built in, every other language
+/// from the part of the same name in its language pack.
+pub const PART: Part = ultar_i18n::part!();
 
 /// Arabic catalog of the phone.
 pub const AR: &str = include_str!("../locales/ar.ftl");
 /// English catalog.
 pub const EN: &str = include_str!("../locales/en.ftl");
-/// German catalog.
+/// German catalog (compared by the tests; at run time German comes from its pack).
 pub const DE: &str = include_str!("../locales/de.ftl");
 
 /// Keys of the ready messages of "decline with message".
@@ -19,10 +23,7 @@ pub const TEXTS: [&str; 3] = ["phone.text.1", "phone.text.2", "phone.text.3"];
 
 /// Adds the phone catalogs to `tr`.
 pub fn catalogs(tr: &mut Translator) -> Result<(), ParseError> {
-    for (lang, source) in [(Lang::Ar, AR), (Lang::En, EN), (Lang::De, DE)] {
-        tr.add_source(lang, source)?;
-    }
-    Ok(())
+    tr.add_part(&PART)
 }
 
 /// A translator for `lang` with the system and phone catalogs.

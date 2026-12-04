@@ -3,6 +3,7 @@
 pub mod brand;
 pub mod budget;
 pub mod edition;
+pub mod lang_branch;
 pub mod layers;
 pub mod linux_calls;
 pub mod logical_layout;
@@ -42,11 +43,13 @@ pub enum Rule {
     Budget,
     /// Product and company identity only from the brand source.
     Brand,
+    /// No branching on a concrete language outside `ultar-i18n` (R10).
+    LangBranch,
 }
 
 impl Rule {
     /// Every rule in the order `all` runs them.
-    pub const ALL: [Rule; 11] = [
+    pub const ALL: [Rule; 12] = [
         Rule::Layers,
         Rule::Paths,
         Rule::Edition,
@@ -58,6 +61,7 @@ impl Rule {
         Rule::LinuxCalls,
         Rule::Budget,
         Rule::Brand,
+        Rule::LangBranch,
     ];
 
     /// Name used on the command line, in output and in the baseline.
@@ -74,6 +78,7 @@ impl Rule {
             Rule::LinuxCalls => "linux-calls",
             Rule::Budget => "budget",
             Rule::Brand => "brand",
+            Rule::LangBranch => "lang-branch",
         }
     }
 
@@ -94,6 +99,7 @@ impl Rule {
             Rule::Layers => layers::check(context.root)?,
             Rule::Budget => return budget::check(context.root, context.target_dir),
             Rule::Brand => brand::check(context)?,
+            Rule::LangBranch => return lang_branch::check(context),
             Rule::Paths => paths::check(files),
             Rule::Edition => edition::check(files),
             Rule::Text => text::check(files),
