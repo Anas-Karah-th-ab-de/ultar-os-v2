@@ -17,6 +17,7 @@
 
 use std::path::Path;
 use std::process::Command;
+use ultar_service::log::{Level, Record};
 
 /// An isolation feature.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -77,6 +78,36 @@ pub const PROBE_IPC: i32 = 8;
 /// Probe bit: the "internet only" barrier (in a network namespace of its own).
 pub const PROBE_NET_GUARD: i32 = 16;
 
+/// Why the probe helper gave no answer. The kernel was not asked then: everything the probe
+/// detects reads as missing (`Platform(cell)` at a start), for a reason that is not the kernel's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ProbeFailure {
+    /// The helper could not be started: the `errno` of the start (0: not told).
+    NotStarted(i32),
+    /// The helper ended with something that is no probe answer: its exit code (`None`: a signal).
+    NoAnswer(Option<i32>),
+}
+
+impl ProbeFailure {
+    /// The step that failed, as a stable word for records.
+    pub const fn step(self) -> &'static str {
+        match self {
+            Self::NotStarted(_) => "probe_start",
+            Self::NoAnswer(_) => "probe_answer",
+        }
+    }
+
+    /// The record of the failure: the step and its `errno` or the helper's exit code.
+    pub fn record(self) -> Record {
+        let record = Record::new(Level::Error, "launcher.probe_failed").word("step", self.step());
+        match self {
+            Self::NotStarted(errno) => record.signed("errno", i64::from(errno)),
+            Self::NoAnswer(Some(code)) => record.signed("code", i64::from(code)),
+            Self::NoAnswer(None) => record,
+        }
+    }
+}
+
 /// What the kernel offers.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Platform {
@@ -119,24 +150,38 @@ impl Platform {
         }
     }
 
-    /// Detects the platform: runs `helper --probe <scratch>` (a fresh
-    /// process, so this one keeps its namespaces) and looks for the group
-    /// tree at `group_root`.
-    pub fn detect(helper: &Path, scratch: &Path, group_root: Option<&Path>) -> Self {
-        let code = Command::new(helper)
+    /// Asks the kernel: runs `helper --probe <scratch>` (a fresh process, so this one keeps its
+    /// namespaces). `Ok`: the probe's answer; `Err`: there is none, and why.
+    pub fn probe(helper: &Path, scratch: &Path) -> Result<i32, ProbeFailure> {
+        let status = Command::new(helper)
             .arg(crate::cell::PROBE_ARG)
             .arg(scratch)
             .env_clear()
             .status()
-            .ok()
-            .and_then(|s| s.code());
+            .map_err(|e| ProbeFailure::NotStarted(e.raw_os_error().unwrap_or(0)))?;
+        let answer = |code: &i32| (PROBE_BASE..PROBE_BASE + 32).contains(code);
+        status
+            .code()
+            .filter(answer)
+            .ok_or(ProbeFailure::NoAnswer(status.code()))
+    }
+
+    /// The platform after the probe's `answer` (`None`: it gave none – nothing it detects is
+    /// there), with what this process sees itself and the group tree at `group_root`.
+    pub fn seen(answer: Option<i32>, group_root: Option<&Path>) -> Self {
         let groups = group_root.is_some_and(|root| root.join("cgroup.procs").is_file());
         Self::from_probe(
-            code,
+            answer,
             ultar_sys::ultar_rights().ok(),
             ultar_sys::euid(),
             groups,
         )
+    }
+
+    /// Detects the platform: [`Platform::probe`] and [`Platform::seen`] in one, for a caller
+    /// that has nowhere to tell why a probe gave no answer.
+    pub fn detect(helper: &Path, scratch: &Path, group_root: Option<&Path>) -> Self {
+        Self::seen(Self::probe(helper, scratch).ok(), group_root)
     }
 
     /// Whether `feature` is there.
@@ -226,5 +271,17 @@ mod tests {
     fn a_helper_that_cannot_run_offers_nothing() {
         let p = Platform::detect(Path::new("/nonexistent/helper"), Path::new("/tmp"), None);
         assert!(!p.cell && !p.net && !p.groups);
+    }
+
+    #[test]
+    fn a_probe_without_an_answer_says_why() {
+        const ENOENT: i32 = 2;
+        let missing = Platform::probe(Path::new("/nonexistent/helper"), Path::new("/tmp"));
+        assert_eq!(missing, Err(ProbeFailure::NotStarted(ENOENT)));
+        // a program that is no helper: it ends, but not with a probe answer
+        let other = Platform::probe(Path::new("/bin/sh"), Path::new("/tmp"));
+        assert!(matches!(other, Err(ProbeFailure::NoAnswer(Some(_)))), "{other:?}");
+        assert_eq!(missing.unwrap_err().step(), "probe_start");
+        assert_eq!(other.unwrap_err().step(), "probe_answer");
     }
 }

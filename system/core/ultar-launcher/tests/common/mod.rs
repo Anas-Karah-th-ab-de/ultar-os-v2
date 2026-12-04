@@ -19,6 +19,13 @@ use ultar_service::log::Logger;
 
 /// The launcher binary (cell stages, probe).
 pub const HELPER: &str = env!("CARGO_BIN_EXE_ultar-launcher");
+/// The launcher binary the tests start: the built one, or `ULTAR_TEST_HELPER=<path>` where the
+/// test program runs on another machine than the one it was built on (the device with the Ultar
+/// kernel), where the built path does not exist.
+pub fn helper() -> PathBuf {
+    std::env::var_os("ULTAR_TEST_HELPER").map_or_else(|| PathBuf::from(HELPER), PathBuf::from)
+}
+
 /// The test app.
 pub const TESTAPP: &str = env!("CARGO_BIN_EXE_ultar-launcher-testapp");
 /// `ulaunch`.
@@ -107,13 +114,13 @@ impl World {
             std::fs::Permissions::from_mode(0o700),
         )
         .unwrap();
-        let platform = Platform::detect(
-            Path::new(HELPER),
-            &config.paths.cell_root,
-            config.paths.group_root.as_deref(),
-        );
-        let launcher =
-            Launcher::open(config, platform, PathBuf::from(HELPER), Logger::discard()).unwrap();
+        let helper = helper();
+        let probe = Platform::probe(&helper, &config.paths.cell_root);
+        if let Err(failure) = probe {
+            eprintln!("probe by {}: {failure:?} – no cell here", helper.display());
+        }
+        let platform = Platform::seen(probe.ok(), config.paths.group_root.as_deref());
+        let launcher = Launcher::open(config, platform, helper, Logger::discard()).unwrap();
         let timer = {
             let launcher = Arc::clone(&launcher);
             std::thread::spawn(move || launcher.run_timer())

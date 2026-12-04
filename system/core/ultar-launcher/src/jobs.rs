@@ -22,7 +22,7 @@
 //! emptied, whatever the program left running went with it. A group that does not empty
 //! keeps its place, so no second cell is ever started beside a leftover.
 
-use crate::cell::{view, CellLimits, CellPlan, ForeignBinds, OwnDirs};
+use crate::cell::{view, CellFailure, CellLimits, CellPlan, ForeignBinds, OwnDirs};
 use crate::config::Config;
 use crate::error::LaunchError;
 use crate::launcher::{lock, Launcher};
@@ -119,6 +119,51 @@ impl Events for Collector {
         // stage 1 is reaped after this: its number is nobody's to signal from here on
         lock(&self.watch.0).helper = None;
         let _ = lock(&self.ended).send(exit);
+    }
+}
+
+/// Where the start of a job's cell stopped – for the record (`step`, `errno`); the caller
+/// hears `StartFailed` whatever the step.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum NotStarted {
+    /// Stage 1 could not be started: the `errno`.
+    Helper(i32),
+    /// A stage stopped before the program ran.
+    Stage(CellFailure),
+    /// Stage 1 ended or did not answer in time.
+    Lost,
+    /// No thread to watch the cell: the `errno`.
+    Watcher(i32),
+}
+
+impl NotStarted {
+    fn of(error: &std::io::Error, step: fn(i32) -> Self) -> Self {
+        step(error.raw_os_error().unwrap_or(0))
+    }
+
+    const fn step(self) -> &'static str {
+        match self {
+            Self::Helper(_) => "helper_start",
+            Self::Stage(failure) => failure.word(),
+            Self::Lost => "helper_lost",
+            Self::Watcher(_) => "watcher_start",
+        }
+    }
+
+    const fn errno(self) -> Option<i32> {
+        match self {
+            Self::Helper(errno) | Self::Watcher(errno) => Some(errno),
+            Self::Stage(_) | Self::Lost => None,
+        }
+    }
+}
+
+/// The step a job did not get past: its start, or a stage that failed after it.
+fn not_started(ran: &Result<(Option<Exit>, bool), NotStarted>) -> Option<NotStarted> {
+    match ran {
+        Err(step) => Some(*step),
+        Ok((Some(Exit::Setup(code)), _)) => CellFailure::from_code(*code).map(NotStarted::Stage),
+        Ok(_) => None,
     }
 }
 
@@ -280,21 +325,29 @@ impl Reserved {
             self.hold = true;
         }
         let watched = std::mem::take(&mut *lock(&self.watch.0));
-        let reply = ran.and_then(|(exit, timed_out)| answer(exit, timed_out, watched));
+        let stopped_at = not_started(&ran);
+        let reply = ran
+            .map_err(|_| LaunchError::StartFailed)
+            .and_then(|(exit, timed_out)| answer(exit, timed_out, watched));
         let end = reply.as_ref().map_or("not-run", |r| r.end.word());
         let level = if self.hold { Level::Error } else { Level::Info };
-        self.launcher.logger.emit(
-            Record::new(level, "launcher.job_ended")
-                .count("place", u64::from(self.place))
-                .word("end", end)
-                .flag("cell_left", self.hold),
-        );
+        let mut record = Record::new(level, "launcher.job_ended")
+            .count("place", u64::from(self.place))
+            .word("end", end)
+            .flag("cell_left", self.hold);
+        if let Some(stopped_at) = stopped_at {
+            record = record.word("step", stopped_at.step());
+            if let Some(errno) = stopped_at.errno() {
+                record = record.signed("errno", i64::from(errno));
+            }
+        }
+        self.launcher.logger.emit(record);
         reply
     }
 
     /// Starts the cell and waits for its end: how the program ended (`None`: no word of
     /// it) and whether the time limit ended it.
-    fn in_cell(&self) -> Result<(Option<Exit>, bool), LaunchError> {
+    fn in_cell(&self) -> Result<(Option<Exit>, bool), NotStarted> {
         let env: Vec<(String, String)> = [
             ("PATH", crate::plan::PATH),
             ("HOME", view::TMP),
@@ -304,9 +357,12 @@ impl Reserved {
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
         let mut spawned = spawn::spawn(&self.launcher.helper, &self.plan, &env, false)
-            .map_err(|_| LaunchError::StartFailed)?;
-        let handshake = spawned.handshake(Instant::now() + START_DEADLINE);
-        let running = matches!(handshake, Handshake::Running(_));
+            .map_err(|e| NotStarted::of(&e, NotStarted::Helper))?;
+        let failed = match spawned.handshake(Instant::now() + START_DEADLINE) {
+            Handshake::Running(_) => None,
+            Handshake::Failed(failure) => Some(NotStarted::Stage(failure)),
+            Handshake::Lost => Some(NotStarted::Lost),
+        };
         let (ended, end) = mpsc::channel();
         let stopped = {
             let mut watched = lock(&self.watch.0);
@@ -317,20 +373,16 @@ impl Reserved {
             watch: Arc::clone(&self.watch),
             ended: Mutex::new(ended),
         });
-        if spawned.watch(events).is_err() {
+        if let Err(error) = spawned.watch(events) {
             // nobody reaps stage 1 now: its number is not signalled; its group ends it
             lock(&self.watch.0).helper = None;
-            return Err(LaunchError::StartFailed);
+            return Err(NotStarted::of(&error, NotStarted::Watcher));
         }
-        if stopped || !running {
+        if stopped || failed.is_some() {
             self.watch.end_cell();
         }
         let outcome = self.wait(&end);
-        if running {
-            Ok(outcome)
-        } else {
-            Err(LaunchError::StartFailed)
-        }
+        failed.map_or(Ok(outcome), Err)
     }
 
     fn wait(&self, end: &mpsc::Receiver<Exit>) -> (Option<Exit>, bool) {

@@ -361,8 +361,21 @@ output is dropped. A request is checked and given its place on the bus thread an
 its own (`ultar-launcher-job`; at most `max_running` ≤ 16). `shutdown` ends every job's cell; `open`
 ends the cells of a previous run by their groups. Errors: 2 no `[jobs]` / not a program of the folder,
 5 platform, 6 no free place, 7 cell not built, 8 shutting down, 11 invalid name or arguments, 13 the
-group of the place does not empty. What the mesh does with it and what is not proven (the Ultar
-kernel): `ultar-mesh.md`, "Jobs in a cell". Tests: `tests/jobs.rs`, `src/jobs_tests.rs`.
+group of the place does not empty. What the mesh does with it and what is not proven:
+`ultar-mesh.md`, "Jobs in a cell". Tests: `tests/jobs.rs`, `src/jobs_tests.rs`.
+
+Why a job did not start is in the records, not in the answer: `launcher.probe_failed` (`step`
+`probe_start` with `errno`, or `probe_answer` with the helper's exit `code`) when the probe helper gave
+no answer at the launcher's start – the kernel was not asked then, and every start that needs a cell
+is refused with 5 (`Platform(cell)`); `launcher.job_ended` with `end = not-run` carries `step`
+(`helper_start`/`watcher_start` with `errno`, `helper_lost`, or the stage's word: `cell_group`,
+`cell_namespaces`, `cell_mounts`, `cell_root`, `cell_identity`, `cell_rights`, …). The stages do not
+pass their `errno` on yet (the status line carries the step only).
+
+On the Ultar kernel (device, 2026-12-04): 9 of the 10 tests of `tests/jobs.rs` pass with
+`ULTAR_TEST_HELPER` (the launcher copied beside the test program) and
+`ULTAR_JOBS_TREE=/sys/fs/cgroup`; the one failure is the kernel's `/proc/net/dev`, which is not per
+network namespace (`ultar-mesh.md`, "Jobs in a cell").
 
 ## Background services and updates of running apps
 
