@@ -47,7 +47,9 @@ impl State {
         let rects: Vec<_> = self
             .layout
             .enabled()
-            .flat_map(|o| crate::cursor::MARK_SLOTS.map(|slot| crate::cursor::mark_rect(o, rtl, slot)))
+            .flat_map(|o| {
+                crate::cursor::MARK_SLOTS.map(|slot| crate::cursor::mark_rect(o, rtl, slot))
+            })
             .collect();
         for r in rects {
             self.damage_logical(r);

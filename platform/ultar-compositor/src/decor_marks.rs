@@ -66,7 +66,13 @@ pub fn draw_secure_header(painter: &mut Painter<'_>, asks: &str, width: f32, rtl
     let edge = (BUTTON + 2 * BUTTON_GAP) as f32;
     let color = painter.color(ColorRole::Protected);
     let shield = ultar_ui::Rect::new(at_start(0.0, edge, width, rtl), 0.0, edge, bar);
-    painter.icon(IconId::Shield, shield, size::ICON_SMALL, QuarterTurns::None, color);
+    painter.icon(
+        IconId::Shield,
+        shield,
+        size::ICON_SMALL,
+        QuarterTurns::None,
+        color,
+    );
     let spec = TextSpec::new(TypeSize::S14).overflow(Overflow::Ellipsis);
     let room = (width / 3.0).max(0.0);
     let layout = painter.layout(asks, spec, Some(room));
@@ -102,7 +108,13 @@ pub fn draw_badge(
         size::ICON_SMALL,
         height,
     );
-    painter.icon(badge.icon(), icon_at, size::ICON_SMALL, QuarterTurns::None, ink);
+    painter.icon(
+        badge.icon(),
+        icon_at,
+        size::ICON_SMALL,
+        QuarterTurns::None,
+        ink,
+    );
     let text_from = s8 + s8 + size::ICON_SMALL + s4;
     let text = ultar_ui::Rect::new(at_start(text_from, text_w, width, rtl), y, text_w, height);
     painter.text(&layout, text, TextAlign::Center, ink);

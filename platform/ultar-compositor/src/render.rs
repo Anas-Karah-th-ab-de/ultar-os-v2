@@ -353,7 +353,13 @@ fn paint_marks(state: &State, o: &Output, frame: &mut Image, clip: &Rect) {
 /// Draws the frame of a system dialog: a ring of the protected colour just outside its
 /// frame (UI plan §3.3). Drawn by the compositor after the dialog's pixels; no app can
 /// draw it, and no app's window gets it.
-fn paint_secure_frame(state: &State, o: &Output, w: &crate::state::Window, frame: &mut Image, clip: &Rect) {
+fn paint_secure_frame(
+    state: &State,
+    o: &Output,
+    w: &crate::state::Window,
+    frame: &mut Image,
+    clip: &Rect,
+) {
     let Some(color) = state.decor.as_ref().map(|d| d.protected()) else {
         return;
     };

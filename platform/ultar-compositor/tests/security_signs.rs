@@ -71,7 +71,11 @@ fn s21_only_the_real_system_dialog_gets_the_security_frame() {
         role: Role::SystemDialog,
     });
     app.pump(&mut comp);
-    assert_eq!(app.error(), Some(ErrorCode::Permission), "the role needs the right");
+    assert_eq!(
+        app.error(),
+        Some(ErrorCode::Permission),
+        "the role needs the right"
+    );
 
     let mut app = Peer::hello_as(&mut comp, APP);
     titled(&mut app, &mut comp, 1, "Ultar asks: password");
@@ -83,7 +87,11 @@ fn s21_only_the_real_system_dialog_gets_the_security_frame() {
     dialog.window_role(&mut comp, 1, Role::SystemDialog, 0xffffff);
     comp.render_now();
     let w = comp.state.windows.iter().find(|w| w.secure).unwrap();
-    assert!(w.title.cache.as_ref().is_some_and(|(k, _)| k.secure && k.badge.is_none()));
+    assert!(w
+        .title
+        .cache
+        .as_ref()
+        .is_some_and(|(k, _)| k.secure && k.badge.is_none()));
     let o = comp.state.layout.primary().unwrap().clone();
     let f = to_device(&o, w.frame);
     let green = color(ColorRole::Protected);
@@ -160,13 +168,7 @@ fn badge(comp: &Compositor, index: usize) -> Option<Badge> {
 #[test]
 fn s22_badges_come_from_the_launcher_and_the_shell() {
     let rights = launcher_files("signs-origin", &format!("{APP} = \"android\"\n"));
-    let mut comp = compositor(
-        Config {
-            rights,
-            ..config()
-        },
-        &[(1000, 700)],
-    );
+    let mut comp = compositor(Config { rights, ..config() }, &[(1000, 700)]);
     let mut whatsapp = Peer::hello_as(&mut comp, APP);
     titled(&mut whatsapp, &mut comp, 1, "WhatsApp");
     let mut native = Peer::hello_as(&mut comp, OTHER_APP);

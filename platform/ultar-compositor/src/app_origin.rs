@@ -41,7 +41,9 @@ impl AppOrigins {
         match self.file.look() {
             Look::Unchanged => {}
             Look::Absent | Look::Refused => self.by_uid.clear(),
-            Look::Text(text) => self.by_uid = parse(&text, self.first, self.last).unwrap_or_default(),
+            Look::Text(text) => {
+                self.by_uid = parse(&text, self.first, self.last).unwrap_or_default()
+            }
         }
     }
 
@@ -77,7 +79,11 @@ mod tests {
 
     #[test]
     fn lines_are_checked() {
-        let ok = parse("# launcher\n20003 = \"android\"\n20004 = \"windows\"\n", 20000, 20009);
+        let ok = parse(
+            "# launcher\n20003 = \"android\"\n20004 = \"windows\"\n",
+            20000,
+            20009,
+        );
         let ok = ok.unwrap();
         assert_eq!(ok.get(&20003), Some(&Badge::Android));
         assert_eq!(ok.get(&20004), Some(&Badge::Windows));

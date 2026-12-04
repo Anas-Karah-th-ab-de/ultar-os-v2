@@ -492,7 +492,12 @@ mod tests {
                 badge: Some(Badge::Android),
             };
             let badged = r.render(&key).unwrap();
-            let plain = r.render(&TitleKey { badge: None, ..key.clone() }).unwrap();
+            let plain = r
+                .render(&TitleKey {
+                    badge: None,
+                    ..key.clone()
+                })
+                .unwrap();
             let start = if rtl { 300..400 } else { 0..100 };
             let pill = changed(&badged, &plain, start);
             assert!(pill.len() > 50, "{lang:?}: badge drawn");
