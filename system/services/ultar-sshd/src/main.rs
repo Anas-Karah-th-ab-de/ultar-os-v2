@@ -7,6 +7,9 @@
 //! Sicherheit: nur Schlüssel (kein Kennwort), nur wenn eingeschaltet (`/data/ultar/entwickler/an`,
 //! `/etc/ultar/entwickler` oder Startparameter `ultar.entwickler=1`), Weiterleitung nur zu 127.0.0.1.
 
+mod befehle;
+mod bus;
+mod eingabe;
 mod fernbild;
 mod msg;
 mod sftp;
@@ -253,20 +256,25 @@ fn hilfe() -> String {
      \x20 kernlog          Kernprotokoll (Ultar-Kern: /proc/ultar/protokoll, Linux: /dev/kmsg)\n\
      \x20 info             Gerät: Kern, Speicher, Laufzeit, Brandmauer, Sicherheit\n\
      \x20 ultar-hilfe      diese Hilfe\n\
-     Gerät steuern:\n\
-     \x20 bildschirm       Bildschirmfoto → /data/ultar/screen.png (danach: scp ultar:/data/ultar/screen.png .)\n\
+     Gerät steuern (nur mit Einstellungen › Freigabe › Fernsteuerung, sharing.remote_control):\n\
+     \x20 bildschirm       Bildschirmfoto → immer /tmp/bildschirm.png, Antwort „PFAD BREITExHÖHE“\n\
      \x20 tippen X Y       tippen (Bildpunkte des Fotos oder Anteile 0.0–1.0)\n\
      \x20 wischen X1 Y1 X2 Y2 [ms]\n\
-     \x20 text \"…\"         Text eingeben\n\
-     \x20 taste NAME       enter, zurueck, loeschen, lauter, leiser, tab, hoch, runter, links, rechts, home, ein\n\
-     \x20 oeffne SEITE [sprache]  Seite der Oberfläche öffnen (home, settings, office, agent …)\n\
+     \x20 rollen X Y N [W]  Mausrad bei X Y: N Schritte nach unten (negativ: oben), W waagerecht\n\
+     \x20 text \"…\"         Text eingeben, auch Arabisch (Belegungen der Oberfläche)\n\
+     \x20 taste NAME       enter, zurueck, loeschen, tab, hoch, runter, links, rechts, home, f1–f12 …\n\
+     \x20                  oder Kombination: strg+alt+t, alt+links, super\n\
+     \x20 oeffne SEITE [sprache]  Seite öffnen (Handy: home, settings …; PC: Einstellungsseite wie wifi, appearance, app:ID)\n\
+     \x20 zustand SCHLÜSSEL   Einstellung über den Bus lesen (z. B. appearance.theme)\n\
+     \x20 zustand dienst NAME Zustand eines Dienstes (Dienstverwaltung)\n\
+     \x20 lesen            Text auf dem Bildschirm (eigene Texterkennung): x y b h sicher text\n\
      \x20 helfer \"…\"       Frage an den Helfer/System-Assistenten\n\
      sonst: jeder Befehl über /bin/sh (z. B. ultar-ctl status, ultar-ctl log ui, cat /proc/ultar/sicherheit)\n\
      Dateien: scp/sftp; Dienste weiterleiten: ssh -L 8080:127.0.0.1:8080 ultar\n"
         .into()
 }
 
-const WERKZEUGE: [&str; 12] = [
+const WERKZEUGE: [&str; 16] = [
     "kernlog",
     "info",
     "ultar-hilfe",
@@ -279,6 +287,10 @@ const WERKZEUGE: [&str; 12] = [
     "helfer",
     "tap",
     "swipe",
+    "rollen",
+    "scroll",
+    "zustand",
+    "lesen",
 ];
 
 /// einfacher Befehl ohne Shell-Zeichen (sonst übernimmt /bin/sh mit den Werkzeug-Skripten)

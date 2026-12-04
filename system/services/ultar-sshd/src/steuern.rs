@@ -1,19 +1,26 @@
 //! Gerät fernsteuern (eingebaute Befehle des Entwickler-Zugangs): Bildschirmfoto, Tippen, Wischen, Text, Tasten,
 //! Bildschirm öffnen. Weg 1: Fernbedienung der Oberfläche (`/run/ultar/shell.fern`, Handy und PC unter Linux).
 //! Weg 2 (Ultar-Kern ohne Unix-Datagramme): Ereignisse direkt in `/dev/input/event0/1` schreiben wie unter Linux.
+//! Weg 3 (Desktop-Oberfläche): Seiten öffnen, Zustand und Bildtext über den Bus (`bus.rs`), Text in jeder
+//! Belegung der Oberfläche (`eingabe.rs`).
 
 use std::io::Write;
 use std::os::unix::fs::FileExt;
 use std::time::{Duration, Instant, SystemTime};
 
-const FOTO: &str = "/data/ultar/screen.png";
+use crate::msg::{FOTO_FEST, GEOEFFNET};
 
-fn run_dir() -> String {
+const FOTO: &str = "/data/ultar/screen.png";
+/// Pointer (absolute position, buttons, wheel) and keyboard of the Ultar kernel.
+const MAUS: &str = "/dev/input/event0";
+const TASTATUR: &str = "/dev/input/event1";
+
+pub(crate) fn run_dir() -> String {
     std::env::var("ULTAR_RUN").unwrap_or_else(|_| "/run/ultar".into())
 }
 
 /// PID der Oberfläche (ultar-shell)
-fn shell_pid() -> Option<i32> {
+pub(crate) fn shell_pid() -> Option<i32> {
     for e in std::fs::read_dir("/proc").ok()?.flatten() {
         let n = e.file_name().to_string_lossy().into_owned();
         let Ok(pid) = n.parse::<i32>() else { continue };
@@ -25,7 +32,7 @@ fn shell_pid() -> Option<i32> {
     None
 }
 
-fn mtime(p: &str) -> Option<SystemTime> {
+pub(crate) fn mtime(p: &str) -> Option<SystemTime> {
     std::fs::metadata(p).and_then(|m| m.modified()).ok()
 }
 
@@ -42,8 +49,23 @@ fn png_groesse(p: &str) -> Option<(u32, u32)> {
     })
 }
 
-/// Bildschirmfoto: Oberfläche (SIGUSR1 → /data/ultar/screen.png), sonst Bildspeicher /dev/fb0
+/// Bildschirmfoto, immer nach [`FOTO_FEST`]; Antwort „PFAD BREITExHÖHE“.
 pub fn bildschirm() -> Result<String, String> {
+    fest_ablegen(&bildschirm_roh()?, FOTO_FEST)
+}
+
+/// The photo named by the first word of `antwort` at `ziel`, answered as „ziel BxH“.
+fn fest_ablegen(antwort: &str, ziel: &str) -> Result<String, String> {
+    let quelle = antwort.split_whitespace().next().unwrap_or_default();
+    if quelle != ziel {
+        std::fs::copy(quelle, ziel).map_err(|e| format!("{ziel}: {e}"))?;
+    }
+    let (w, h) = png_groesse(ziel).ok_or_else(|| format!("{ziel}: kein PNG"))?;
+    Ok(format!("{ziel} {w}x{h}\n"))
+}
+
+/// Oberfläche (SIGUSR1 → /data/ultar/screen.png), sonst Bildspeicher /dev/fb0
+fn bildschirm_roh() -> Result<String, String> {
     if let Some(pid) = shell_pid() {
         let vorher = mtime(FOTO);
         unsafe { libc::kill(pid, libc::SIGUSR1) };
@@ -105,14 +127,13 @@ pub fn fb_png() -> Result<(Vec<u8>, u32, u32), String> {
 
 fn fb_foto() -> Result<String, String> {
     let (b, w, h) = fb_png()?;
-    let ziel = "/tmp/bildschirm.png";
-    std::fs::write(ziel, b).map_err(|e| e.to_string())?;
-    Ok(format!("{ziel} {w}x{h}\n"))
+    std::fs::write(FOTO_FEST, b).map_err(|e| e.to_string())?;
+    Ok(format!("{FOTO_FEST} {w}x{h}\n"))
 }
 
 /// Größe des Bildschirms (für Bildpunkt → 0..1): letztes Foto, sonst Bildspeicher
 fn groesse() -> Option<(f32, f32)> {
-    if let Some((w, h)) = png_groesse(FOTO).filter(|g| g.0 > 0) {
+    if let Some((w, h)) = png_groesse(FOTO_FEST).filter(|g| g.0 > 0) {
         return Some((w as f32, h as f32));
     }
     let f = std::fs::File::open("/dev/fb0").ok()?;
@@ -123,7 +144,7 @@ fn groesse() -> Option<(f32, f32)> {
 }
 
 /// Koordinate: „0.5“ = Anteil, „640“ = Bildpunkt des Fotos
-fn koord(x: &str, y: &str) -> Result<(f32, f32), String> {
+pub(crate) fn koord(x: &str, y: &str) -> Result<(f32, f32), String> {
     let (a, b): (f32, f32) = (
         x.parse().map_err(|_| format!("Zahl? {x}"))?,
         y.parse().map_err(|_| format!("Zahl? {y}"))?,
@@ -141,7 +162,7 @@ fn koord(x: &str, y: &str) -> Result<(f32, f32), String> {
 }
 
 /// Zeile an die Fernbedienung der Oberfläche; false = nicht erreichbar
-fn fern(zeilen: &[String]) -> bool {
+pub(crate) fn fern(zeilen: &[String]) -> bool {
     let pfad = format!("{}/shell.fern", run_dir());
     let Ok(s) = std::os::unix::net::UnixDatagram::unbound() else {
         return false;
@@ -184,32 +205,29 @@ fn maus_pos(u: f32, v: f32) -> Result<Vec<[u8; 24]>, String> {
     ])
 }
 
-fn ev_tippen(u: f32, v: f32) -> Result<(), String> {
+pub(crate) fn ev_tippen(u: f32, v: f32) -> Result<(), String> {
     let mut e = maus_pos(u, v)?;
     e.extend([ev(1, 0x110, 1), SYN]);
-    schreibe("/dev/input/event0", &e)?;
+    schreibe(MAUS, &e)?;
     std::thread::sleep(Duration::from_millis(60));
-    schreibe("/dev/input/event0", &[ev(1, 0x110, 0), SYN])
+    schreibe(MAUS, &[ev(1, 0x110, 0), SYN])
 }
 
-fn ev_wischen(a: (f32, f32), b: (f32, f32), ms: u64) -> Result<(), String> {
+pub(crate) fn ev_wischen(a: (f32, f32), b: (f32, f32), ms: u64) -> Result<(), String> {
     let mut e = maus_pos(a.0, a.1)?;
     e.extend([ev(1, 0x110, 1), SYN]);
-    schreibe("/dev/input/event0", &e)?;
+    schreibe(MAUS, &e)?;
     let n = 12;
     for i in 1..=n {
         let t = i as f32 / n as f32;
         std::thread::sleep(Duration::from_millis(ms / n));
-        schreibe(
-            "/dev/input/event0",
-            &maus_pos(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)?,
-        )?;
+        schreibe(MAUS, &maus_pos(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)?)?;
     }
-    schreibe("/dev/input/event0", &[ev(1, 0x110, 0), SYN])
+    schreibe(MAUS, &[ev(1, 0x110, 0), SYN])
 }
 
 /// Belegung der Hardware-Tastatur wie die Oberfläche sie gemerkt hat (/data/ultar/tastatur), sonst nach Systemsprache
-fn deutsch() -> bool {
+pub(crate) fn deutsch() -> bool {
     match std::fs::read_to_string("/data/ultar/tastatur")
         .ok()
         .as_deref()
@@ -224,15 +242,15 @@ fn deutsch() -> bool {
 }
 
 /// Umschalter einer Taste
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Mod {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Mod {
     Keine,
     Umschalt,
     AltGr,
 }
 
 /// Zeichen → Linux-Tastencode + Umschalter (US- oder deutsche Belegung, wie die Oberfläche sie auswertet)
-fn zeichen_code(c: char, de: bool) -> Option<(u16, Mod)> {
+pub(crate) fn zeichen_code(c: char, de: bool) -> Option<(u16, Mod)> {
     const US: [(u16, &str, &str); 4] = [
         (2, "1234567890-=", "!@#$%^&*()_+"),
         (16, "qwertyuiop[]", "QWERTYUIOP{}"),
@@ -289,26 +307,7 @@ fn zeichen_code(c: char, de: bool) -> Option<(u16, Mod)> {
     None
 }
 
-fn ev_tasten(codes: &[(u16, Mod)]) -> Result<(), String> {
-    let mut e = Vec::new();
-    for &(c, m) in codes {
-        let umschalter = match m {
-            Mod::Keine => None,
-            Mod::Umschalt => Some(42),
-            Mod::AltGr => Some(100),
-        };
-        if let Some(u) = umschalter {
-            e.extend([ev(1, u, 1), SYN]);
-        }
-        e.extend([ev(1, c, 1), SYN, ev(1, c, 0), SYN]);
-        if let Some(u) = umschalter {
-            e.extend([ev(1, u, 0), SYN]);
-        }
-    }
-    schreibe("/dev/input/event1", &e)
-}
-
-fn tasten_name(n: &str) -> Option<(u16, &'static str)> {
+pub(crate) fn tasten_name(n: &str) -> Option<(u16, &'static str)> {
     Some(match n {
         "enter" | "eingabe" => (28, "enter"),
         "zurueck" | "zurück" | "back" | "esc" => (1, "zurueck"),
@@ -347,98 +346,62 @@ fn fernsteuerung_an(datei: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// A remote-control command (`None`: not one of them, the line goes to the shell). Every
+/// command that sees or steers the screen needs the switch `sharing.remote_control`.
 pub fn befehl(w: &[&str], roh: &str) -> Option<Result<String, String>> {
     let steuer = w.first().is_some_and(|c| STEUER_BEFEHLE.contains(c));
     if steuer && !fernsteuerung_an(EINSTELLUNGEN) {
         return Some(Err(FERN_AUS.into()));
     }
-    let r = match w {
-        ["bildschirm"] | ["foto"] | ["screenshot"] => bildschirm(),
-        ["tippen", x, y] | ["tap", x, y] => koord(x, y).and_then(|(u, v)| {
-            if fern(&[format!("ab {u} {v}"), "auf".into()]) {
-                Ok(format!("getippt {u:.3} {v:.3}\n"))
-            } else {
-                ev_tippen(u, v).map(|_| format!("getippt {u:.3} {v:.3} (Eingabegerät)\n"))
-            }
-        }),
-        ["wischen", x1, y1, x2, y2, rest @ ..] | ["swipe", x1, y1, x2, y2, rest @ ..] => {
-            let ms: u64 = rest.first().and_then(|m| m.parse().ok()).unwrap_or(300).clamp(50, 5000);
-            koord(x1, y1).and_then(|a| koord(x2, y2).map(|b| (a, b))).and_then(|(a, b)| {
-                let n = 12;
-                let mut z = vec![format!("ab {} {}", a.0, a.1)];
-                for i in 1..=n {
-                    let t = i as f32 / n as f32;
-                    z.push(format!("zieh {} {}", a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t));
-                }
-                z.push("auf".into());
-                // Fernbedienung: Schritte mit Pause, damit die Oberfläche den Zug sieht
-                let pfad = format!("{}/shell.fern", run_dir());
-                let s = std::os::unix::net::UnixDatagram::unbound().ok();
-                let ok = s.as_ref().is_some_and(|s| {
-                    z.iter().all(|l| {
-                        std::thread::sleep(Duration::from_millis(ms / (n as u64 + 1)));
-                        s.send_to(l.as_bytes(), &pfad).is_ok()
-                    })
-                });
-                if ok {
-                    Ok("gewischt\n".into())
-                } else {
-                    ev_wischen(a, b, ms).map(|_| "gewischt (Eingabegerät)\n".into())
-                }
-            })
-        }
-        ["text", ..] => {
-            let t = roh.trim_start().strip_prefix("text").unwrap_or("").trim_start();
-            let t = t.strip_prefix('"').and_then(|x| x.strip_suffix('"')).unwrap_or(t);
-            if fern(&[format!("zeichen {t}")]) {
-                Ok(format!("getippt: {t}\n"))
-            } else {
-                let de = deutsch();
-                let codes: Vec<(u16, Mod)> = t.chars().filter_map(|c| zeichen_code(c, de)).collect();
-                ev_tasten(&codes).map(|_| format!("getippt: {t} (Tastatur)\n"))
-            }
-        }
-        ["taste", n] | ["key", n] => match tasten_name(n) {
-            None => Err(format!("unbekannte Taste {n} (enter, zurueck, loeschen, lauter, leiser, tab, hoch, runter, links, rechts, home, ein)")),
-            Some((code, fern_name)) => {
-                if !fern_name.is_empty() && fern(&[fern_name.into()]) {
-                    Ok(format!("taste {n}\n"))
-                } else {
-                    ev_tasten(&[(code, Mod::Keine)]).map(|_| format!("taste {n} (Tastatur)\n"))
-                }
-            }
-        },
-        ["oeffne", s, rest @ ..] | ["öffne", s, rest @ ..] | ["open", s, rest @ ..] => {
-            let z = format!("oeffne {s} {}", rest.first().copied().unwrap_or("")).trim().to_string();
-            if fern(&[z]) {
-                std::thread::sleep(Duration::from_millis(400));
-                Ok(format!("geöffnet: {s}\n"))
-            } else if let Some(pid) = shell_pid() {
-                // Ultar-Kern: über die Tür der Oberfläche (shell.goto + Foto)
-                let _ = std::fs::create_dir_all(run_dir());
-                let _ = std::fs::write("/run/ultar/shell.goto", format!("{s} {}", rest.first().copied().unwrap_or("")));
-                let vorher = mtime(FOTO);
-                unsafe { libc::kill(pid, libc::SIGUSR1) };
-                let t = Instant::now();
-                while t.elapsed() < Duration::from_secs(8) && mtime(FOTO) == vorher {
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-                Ok(format!("geöffnet: {s} (Foto: {FOTO})\n"))
-            } else {
-                Err("Oberfläche läuft nicht".into())
-            }
-        }
-        ["helfer", ..] => {
-            let t = roh.trim_start().strip_prefix("helfer").unwrap_or("").trim();
-            if fern(&[format!("helfer {t}")]) {
-                Ok("an den Helfer geschickt\n".into())
-            } else {
-                Err("Fernbedienung der Oberfläche nicht erreichbar".into())
-            }
-        }
-        _ => return None,
-    };
-    Some(r)
+    crate::befehle::ausfuehren(w, roh)
+}
+
+/// Phone surface on the Ultar kernel: the page through its door (`shell.goto`), then a photo
+/// as the sign that the surface took it.
+pub(crate) fn oeffne_ueber_tuer(pid: i32, s: &str, sprache: &str) -> String {
+    let _ = std::fs::create_dir_all(run_dir());
+    let _ = std::fs::write("/run/ultar/shell.goto", format!("{s} {sprache}"));
+    let vorher = mtime(FOTO);
+    unsafe { libc::kill(pid, libc::SIGUSR1) };
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_secs(8) && mtime(FOTO) == vorher {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    format!("{GEOEFFNET} {s} (Foto: {FOTO})\n")
+}
+
+// --- Eingaben schreiben (Weg 2) -------------------------------------------------------------------
+
+/// Keys with their modifier (Shift, AltGr) into the keyboard device.
+pub(crate) fn ev_tasten(codes: &[(u16, Mod)]) -> Result<(), String> {
+    let mut folge = Vec::new();
+    for &(c, m) in codes {
+        let umschalter = match m {
+            Mod::Keine => None,
+            Mod::Umschalt => Some(crate::eingabe::UMSCHALT),
+            Mod::AltGr => Some(crate::eingabe::ALT_GR),
+        };
+        folge.extend(umschalter.map(|u| (u, 1)));
+        folge.extend([(c, 1), (c, 0)]);
+        folge.extend(umschalter.map(|u| (u, 0)));
+    }
+    ev_folge(&folge)
+}
+
+/// Key events (code, 1 = down / 0 = up) into the keyboard device, each with its report.
+pub(crate) fn ev_folge(folge: &[(u16, i32)]) -> Result<(), String> {
+    let e: Vec<[u8; 24]> = folge.iter().flat_map(|&(c, v)| [ev(1, c, v), SYN]).collect();
+    schreibe(TASTATUR, &e)
+}
+
+/// Pointer to (u, v), then the wheel steps (`EV_REL` code, value) one report each.
+pub(crate) fn ev_rollen(u: f32, v: f32, schritte: &[(u16, i32)]) -> Result<(), String> {
+    schreibe(MAUS, &maus_pos(u, v)?)?;
+    for &(code, wert) in schritte {
+        std::thread::sleep(Duration::from_millis(30));
+        schreibe(MAUS, &[ev(2, code, wert), SYN])?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -460,6 +423,47 @@ mod tests {
             .unwrap();
             assert_eq!(fernsteuerung_an(f), an);
         }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn neue_befehle_nur_mit_schalter() {
+        // the test machine has no /data/ultar/settings/system.toml: the switch is off
+        if fern_erlaubt() {
+            return;
+        }
+        for zeile in [
+            "rollen 0.5 0.5 3",
+            "scroll 0.5 0.5 -1 2",
+            "zustand appearance.theme",
+            "zustand dienst netd",
+            "lesen",
+            "taste strg+alt+t",
+            "text \u{645}\u{631}\u{62D}\u{628}\u{627}",
+            "oeffne appearance",
+            "bildschirm",
+        ] {
+            let w: Vec<&str> = zeile.split_whitespace().collect();
+            assert_eq!(befehl(&w, zeile), Some(Err(FERN_AUS.into())), "{zeile}");
+        }
+    }
+
+    #[test]
+    fn foto_immer_am_festen_ort() {
+        let d = std::env::temp_dir().join(format!("ussh-foto-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let quelle = d.join("screen.png");
+        let mut png = Vec::new();
+        let mut enc = png::Encoder::new(&mut png, 3, 2);
+        enc.set_color(png::ColorType::Rgb);
+        enc.write_header().unwrap().write_image_data(&[0; 18]).unwrap();
+        std::fs::write(&quelle, &png).unwrap();
+        let ziel = d.join("bildschirm.png");
+        let ziel = ziel.to_str().unwrap();
+        let antwort = format!("{} 3x2\n", quelle.display());
+        assert_eq!(fest_ablegen(&antwort, ziel).unwrap(), format!("{ziel} 3x2\n"));
+        assert_eq!(fest_ablegen(&format!("{ziel} 3x2"), ziel).unwrap(), format!("{ziel} 3x2\n"));
+        assert!(fest_ablegen("/nirgends.png 1x1", ziel).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 

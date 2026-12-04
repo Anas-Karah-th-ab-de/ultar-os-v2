@@ -15,3 +15,5 @@ getrandom = "0.2"
 anyhow = "1"
 # Bildschirmfoto direkt aus /dev/fb0 (ohne Oberfläche)
 png = "0.17"
+# Remote control on the desktop: settings, launcher and text recognition over the bus (std only)
+ultar-bus = { path = "../../core/ultar-bus" }
