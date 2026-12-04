@@ -1,6 +1,6 @@
 # Ultar OS v2 – was abzuarbeiten ist, nach Wichtigkeit
 
-Stand 03.12.2026 · `main` 43c1864 (Abschnitt 9: 03.12.) · KM Code Craft
+Stand 04.12.2026 · `main` 8cf8fee + 71 lokale Commits bis `fd464d0` (nicht gepusht) · KM Code Craft
 
 Die **einzige** Arbeitsliste. Geordnet nach Wichtigkeit; Schwerpunkte laut Inhaber: Kern, Treiber, Store mit den
 Startpaketen, Helfer, Verbund. Was gerade unwichtig ist, steht nur noch als Stichwort ganz unten.
@@ -13,8 +13,8 @@ was das Gerät oder ihn braucht.
 ### 1. Grundlage – zuerst, sonst ist alles andere ungeprüft
 | # | Was | Wo | Quelle |
 |---|---|---|---|
-| 1.1 | **CI ganz grün** – *Lauf m18 (03.12. nachts, `main` + lokale Commits bis `42c0e39`): 89 Prüfungen, kein Fehler, auch INSTALLER-E2E.* Lauf m19 mit dem ganzen Stand vom 04.12. läuft. **Befund:** die CI fährt nicht alle Unit-Tests des Repos (zwei rote Tests blieben unbemerkt und sind behoben) – einmal `cargo test --workspace` auf .8 fahren und in die CI aufnehmen | .8 | G |
-| 1.2 | **Neues Abbild für server3** bauen; darauf prüfen: Dienste wecken/schlafen, Kamera-App, Texterkennung, Helfer-Blatt, Themenpaket, zwei Netze, Ton-Ausgabe | Bau: .8 · Start: Inhaber | G |
+| 1.1 | **CI ganz grün** – *Lauf m18 (03.12. nachts, `main` + lokale Commits bis `42c0e39`): 89 Prüfungen, kein Fehler, auch INSTALLER-E2E.* *Lauf m19:* 89, kein Fehler. *Lauf m21 (04.12. früh, Stand `c7f9dea`):* 87 bestanden, einzig INSTALLER-E2E rot – Ursache war der Test selbst (schickte unter KVM die letzten Tasten überlappend, prüfte zu früh, las halbe Zeilen); korrigiert (`fd464d0`) und einzeln mit KVM 2 von 2 grün. **Ein ganzer CI-Lauf mit dem korrigierten Test steht aus.** *Alle Unit-Tests des Repos* (`cargo test --workspace`, .8, 04.12.): grün, Server-Tests grün; dabei vier rote Tests gefunden, drei behoben (`c7f9dea`: zwei Weck-Tests, Zellen-Test), der vierte (`ultar-voiced` „geschlossener Port“) war im zweiten Lauf grün (Wettlauf um den Port). **Offen:** `cargo test --workspace` in die CI aufnehmen | .8 | G |
+| 1.2 | **Neues Abbild für server3** – *gebaut 04.12.:* `/root/rel21/out/release/update-desktop/` auf .8 (Stand `c7f9dea`; `kernel.efi`, `system.ext4.xz`, `SHA256SUMS`). **Nicht eingespielt** (server3 war nach dem letzten Einspielen nicht erreichbar – erst am Gerät nachsehen). Darauf prüfen: Dienste wecken/schlafen, Kamera-App, Texterkennung, Helfer-Blatt, Themenpaket, zwei Netze, Ton-Ausgabe | Bau: .8 · Start: Inhaber | G |
 
 ### 2. Store und Startpakete – ohne sie startet keine App aus dem Store
 | # | Was | Wo | Quelle |
@@ -36,7 +36,7 @@ was das Gerät oder ihn braucht.
 | 3.5 | ~~`busd` an der Grenze von 32 Gruppen~~ – Kern-Grenze steht seit 02.12. bei 48 (`cred.rs`, `ultar-sys`), belegt 34 | – | C |
 | 3.6 | Auslöser `topic:`, `path:`, `timer:` – *gebaut 03.12.* (Vermittler, Dienstverwalter, Prüfungen). **Offen:** die Dienste selbst umstellen (`screend`, `mediad`, `mesh`, `updated`, `btd`, `volumed`, `sysdialog`) – je Dienst nach Messung | Cloud | C `architecture/dienste-bei-bedarf.md` |
 | 3.8 | **Fäden eines Programms auf mehreren Kernen** – *gebaut 03.12.* (`paging/mark.rs`: im Benutzercode nebeneinander, im Kern je Adressraum ein Kern zur Zeit; Seiten werden erst frei, wenn die anderen Kerne ihre Übersetzungen verworfen haben). Prüfung `mehrkern` in der CI. **Offen:** `ultar-llm` wieder mit mehreren Fäden und am Gerät messen; Aufrufe eines Programms laufen weiter nacheinander (eine Sperre je Adressraum) | Gerät | G |
-| 3.9 | **Dateien größer als 256 MiB** – *gebaut 03.12.*: neue Dateien gehen ab der Speichergrenze stückweise auf die Platte (ext4; Prüfung `grossdatei`, 300 MiB mit hartem Stopp). *04.12. (`23c5ef4`)*: vorhandene große Datei zum Schreiben öffnen (vorher Datenverlust: kam als leer zurück), anhängen, lesen während des Schreibens; reine Logik `drivers/kernel/ext4` mit Host-Tests. **Wartet auf Test:** `tools/kern-test/ext4-gross.sh` in QEMU (sechs Starts) ist nicht gelaufen. **Offen:** Überschreiben mitten in der Datei (`ESPIPE`); `fsync` einer stückweise geschriebenen Datei ist erst mit `close` dauerhaft; `bigfile` liest bei Speichermangel den Rest still als Nullen; Platten-E/A unter `PROCS` beim stückweisen Schreiben | Cloud + QEMU | G |
+| 3.9 | **Dateien größer als 256 MiB** – *gebaut 03.12.*: neue Dateien gehen ab der Speichergrenze stückweise auf die Platte (ext4; Prüfung `grossdatei`, 300 MiB mit hartem Stopp). *04.12. (`23c5ef4`)*: vorhandene große Datei zum Schreiben öffnen (vorher Datenverlust: kam als leer zurück), anhängen, lesen während des Schreibens; reine Logik `drivers/kernel/ext4` mit Host-Tests. **Belegt 04.12. (CI m21):** `GROSSDATEI: ALLES OK` mit allen sechs Starts (schreiben, lesen, anhängen, harte Stopps, `e2fsck` sauber). **Offen:** Überschreiben mitten in der Datei (`ESPIPE`); `fsync` einer stückweise geschriebenen Datei ist erst mit `close` dauerhaft; `bigfile` liest bei Speichermangel den Rest still als Nullen; Platten-E/A unter `PROCS` beim stückweisen Schreiben | Cloud + QEMU | G |
 | 3.7 | Altlast: Installer, Startseite und Konsole (`install.rs`, `startseite.rs`, `shell.rs`) stecken noch im Kern | Cloud + QEMU | C |
 
 ### 4. Treiber
