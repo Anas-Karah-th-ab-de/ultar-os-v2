@@ -174,22 +174,3 @@ fn airplane_mode_is_a_switch_when_the_device_has_radios() {
     let app = open(&world);
     assert!(app.view.node(Act::NetAirplane).is_none(), "no dead switch");
 }
-
-#[test]
-fn zz_diagnose() {
-    use ultar_bus::messages::net::Ipv4Trial;
-    let net = ultar_settings::areas::index_of("network").unwrap();
-    let world = wired();
-    world.borrow_mut().system.connect.trial = Some(Ipv4Trial { interface: Some("eth0".into()), reverted: false });
-    let r = App::new(
-        ultar_ui::ui::Ui::new(ultar_ui::paint::PaintEnv::new(Lang::En, ThemeKind::Dark), ultar_ui::tokens::InputMode::Pointer, content_size(1024.0, 768.0), translator(Lang::En)).unwrap(),
-        ultar_settings::service::fake::ports(&world), net).err();
-    eprintln!("trial only: {r:?}");
-    let world = wired();
-    world.borrow_mut().net.as_mut().unwrap().ethernet[0].method = AddressMethod::Static;
-    let r = App::new(
-        ultar_ui::ui::Ui::new(ultar_ui::paint::PaintEnv::new(Lang::En, ThemeKind::Dark), ultar_ui::tokens::InputMode::Pointer, content_size(1024.0, 768.0), translator(Lang::En)).unwrap(),
-        ultar_settings::service::fake::ports(&world), net).err();
-    eprintln!("static only: {r:?}");
-    panic!("diag");
-}

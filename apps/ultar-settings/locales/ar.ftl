@@ -775,7 +775,6 @@ app.settings.net.ipv4.not_usable = لا يمكن أن يكون هذا العنو
 app.settings.net.ipv4.other_network = يجب أن يكون الموجّه في شبكة العنوان نفسها.
 app.settings.net.trial = هل تُبقي العنوان الجديد؟
 app.settings.net.trial.text = يستخدم «{name}» عنوانًا جديدًا. إن لم تُجب يعود العنوان السابق بعد 15 ثانية.
-app.settings.net.trial.ask = هل ما زال الاتصال يعمل؟
 app.settings.net.trial.keep = إبقاء
 app.settings.net.trial.revert = التراجع الآن
 app.settings.net.trial.reverted = لم يُبقَ العنوان الجديد: عاد العنوان السابق.

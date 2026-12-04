@@ -135,20 +135,18 @@ fn address(cx: &mut Cx<'_>, card: NodeId, l: &NetLink, i: usize) -> Result<(), U
     cx.act(row, edit, Act::NetIpv4(i)).map(|_| ())
 }
 
-/// The bar of an address that waits for "Keep" (the service takes it back after 15 s).
+/// The bar of an address that waits for "Keep" (the service takes it back after 15 s): the
+/// question and its two answers.
 fn trial(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let Some(name) = cx.state.status.lines.trial_of().map(str::to_owned) else {
         return Ok(());
     };
     let message = Label::key_with("app.settings.net.trial.text", &[("name", &name)]);
     let bar = InfoBar::new(Tone::Warning, k("app.settings.net.trial")).message(message);
-    cx.ui.add(content, bar)?;
-    let card = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
-    let row = cx
-        .ui
-        .add(card, Row::new(k("app.settings.net.trial.ask")).last())?;
+    let bar = cx.ui.add(content, bar)?;
+    let answers = super::controls(cx, bar)?;
     let back = Button::new(k("app.settings.net.trial.revert"));
-    cx.act(row, back, Act::NetRevert)?;
+    cx.act(answers, back, Act::NetRevert)?;
     let keep = Button::new(k("app.settings.net.trial.keep")).variant(ButtonVariant::Primary);
-    cx.act(row, keep, Act::NetKeep).map(|_| ())
+    cx.act(answers, keep, Act::NetKeep).map(|_| ())
 }

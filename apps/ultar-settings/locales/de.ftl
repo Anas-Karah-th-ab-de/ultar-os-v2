@@ -771,7 +771,6 @@ app.settings.net.ipv4.not_usable = Diese Adresse kann nicht zu einem Gerät geh�
 app.settings.net.ipv4.other_network = Der Router muss im selben Netz wie die Adresse liegen.
 app.settings.net.trial = Neue Adresse behalten?
 app.settings.net.trial.text = „{name}“ nutzt eine neue Adresse. Ohne Antwort kommt nach 15 Sekunden die vorherige zurück.
-app.settings.net.trial.ask = Funktioniert die Verbindung noch?
 app.settings.net.trial.keep = Behalten
 app.settings.net.trial.revert = Jetzt zurück
 app.settings.net.trial.reverted = Die neue Adresse wurde nicht behalten: die vorherige gilt wieder.

@@ -771,7 +771,6 @@ app.settings.net.ipv4.not_usable = This address cannot belong to one device.
 app.settings.net.ipv4.other_network = The router must be in the same network as the address.
 app.settings.net.trial = Keep the new address?
 app.settings.net.trial.text = “{name}” uses a new address. Without an answer the previous one comes back after 15 seconds.
-app.settings.net.trial.ask = Does the connection still work?
 app.settings.net.trial.keep = Keep
 app.settings.net.trial.revert = Go back now
 app.settings.net.trial.reverted = The new address was not kept: the previous one is back.
