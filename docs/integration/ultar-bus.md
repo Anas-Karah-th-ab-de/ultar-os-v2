@@ -100,9 +100,62 @@ register  = ["settings"]
 publish   = ["settings.changed"]
 subscribe = ["devices.*"]
 call      = ["notify.post"]           # service.method, "service.*", "*"
+pass_fd   = ["files.import"]          # calls that may carry open descriptors (see below)
 ```
 `Policy::from_toml_str` / `Policy::load` use a built-in reader for exactly this subset (no `toml` runtime dependency).
 `Policy`/`Rule` also derive serde, so `toml::from_str::<Policy>` works too; a test proves both agree.
+
+## Open descriptors with a call or its answer (04.12., `0a6e768`)
+
+A request and its answer may each carry up to 4 open descriptors (`wire::MAX_FDS`). The owner of a file opens
+it and hands the open file over; the receiver needs no access to the path. This is what apps without file
+areas need from the file picker (`docs/OFFEN-PLAN.md` 9.2) and what the device group needs for files (6.1) –
+**neither uses it yet**.
+
+- **API:** `Client::request_with_fds` / `call_with_fds` (send `&[BorrowedFd]`, get the reply and a
+  `Vec<OwnedFd>` back); in a service `IncomingRequest::fds` / `take_fds` and `reply_with_fds` /
+  `reply_raw_with_fds`. Sent descriptors stay open in the sender. Received ones are close-on-exec and owned:
+  what nobody takes is closed (the descriptors of an answer to a plain `call`/`request`, of a request that is
+  dropped).
+- **Wire:** the descriptors travel beside the first byte of the frame (`SCM_RIGHTS`); the envelope announces
+  their number in three bits of `flags` (`FLAG_FD_COUNT`). The protocol version stays 1, and a frame without
+  descriptors is byte for byte what it was. A peer that reads with plain `read` still gets every frame; the
+  kernel drops the descriptors (tested).
+- **Right:** rule key `pass_fd = ["service.method", …]`, default deny, separate from `call`. The *sender of
+  the descriptors* needs it: the caller for the request, the service for the answer. Without it the caller
+  gets `PermissionDenied`, the other side sees nothing, and the broker closes the descriptors.
+  `Policy::allow_all()` (development only) includes it.
+- **Broker:** passes descriptors on only with a permitted request or answer and closes its own copies after
+  sending. Closed without being passed on: no right, unknown service, receiver's queue full or gone, an answer
+  nobody waits for, a call that waited for a service that did not come. More than 4, an announcement that does
+  not match what arrived, or a descriptor on anything but a request or answer (events) ends that connection
+  (`LimitExceeded`, `Malformed`, `ProtocolViolation`).
+- **Bounds:** 4 per message; at most 16 wait in the queue of one connection (beyond: `ServiceBusy` for a
+  request, and an answer drops its caller as a slow consumer, as a full queue does); at most 32 are held by
+  calls that wait for a service being woken.
+- **Where:** `src/fds.rs` (frames with descriptors), `ultar-sys::fdpass` (`sendmsg`/`recvmsg` through
+  `rustix`, no `unsafe`), `broker/route.rs`, `broker/state.rs`.
+- **Tests (Linux x86_64, all green 04.12.):** `tests/fd_pass.rs` (5: the service reads the caller's file, the
+  caller reads the service's file, refusal without the right in both directions and for an absent service,
+  the limit in the client and in the broker, a plainly reading peer), `tests/fd_leak.rs` (number of open
+  descriptors of the process before and after 50 rounds of all those cases; a leak planted on purpose made
+  it fail), unit tests in `fds.rs`, `policy.rs`, `wire.rs` and `ultar-sys/src/fdpass.rs`.
+
+Open:
+
+- **Not run on the Ultar kernel, not booted in an image.** Since this change every read after the handshake
+  is a `recvmsg` (before: `read`), in broker and client. The kernel has `recvmsg`/`sendmsg` with `SCM_RIGHTS`,
+  `MSG_CMSG_CLOEXEC`, `SO_RCVTIMEO` and the wake-up on `shutdown` on the same path as `recv`
+  (`kernel/ultar-kern/src/scm.rs`, read only for this work) – but nobody has started the new broker on it.
+- No shipped policy grants `pass_fd` and nothing calls the new API: file picker (9.2), device group and
+  Files (6.1), "save as".
+- Events cannot carry descriptors (each subscriber would need its own).
+- The descriptor budget of `ultar-busd` (`budget.rs`, reserve 32) does not count descriptors on their way
+  (at most 16 per connection that is being sent some). At the limit the kernel cuts the surplus and the
+  sender's connection ends – closed, not leaked.
+- A kernel may refuse to send a descriptor (the Ultar kernel: listening sockets and some connected ones). The
+  client then reports the I/O error and keeps its connection; untested, Linux refuses nothing of the kind.
+- A receiver cannot turn down descriptors it did not ask for other than by dropping them (which closes them).
 
 ## Authentication
 

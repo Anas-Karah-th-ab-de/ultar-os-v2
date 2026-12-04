@@ -65,7 +65,7 @@ Genauer Stand je Treiber und die Liste für die **Freigabe des Beelink** (B1–B
 ### 6. Verbund
 | # | Was | Wo | Quelle |
 |---|---|---|---|
-| 6.1 | **Dateien zwischen Geräten gehen im Abbild nicht** (Bereiche der Person erreicht nur der Starter) – Übergabe per Deskriptor über den Bus | Cloud | D (Liste vom 25.11.) |
+| 6.1 | **Dateien zwischen Geräten gehen im Abbild nicht** (Bereiche der Person erreicht nur der Starter) – Übergabe per Deskriptor über den Bus. *Grundlage gebaut 04.12. (`0a6e768`)*: der Bus übergibt offene Deskriptoren mit Aufruf und Antwort (höchstens 4, nur mit der Regel `pass_fd`, Standard verboten; der Vermittler schließt sie bei Ablehnung, Fehler, unbekanntem Empfänger; Tests Ende-zu-Ende, Ablehnung, Obergrenze, kein Leck – auf Linux grün), siehe `docs/integration/ultar-bus.md`. **Offen:** Verbund und Dateien nutzen es noch nicht – der Fehler im Abbild besteht also weiter; keine ausgelieferte Regel erlaubt `pass_fd`; nicht auf dem Ultar-Kern und nicht im Abbild gelaufen | Cloud + QEMU | D (Liste vom 25.11.) |
 | 6.2 | **Zwei echte Geräte koppeln**, gegen den echten Konto-Server, Rundruf im echten Netz – nie gelaufen | Geräte + Server | D |
 | 6.3 | ~~Verbund-Schlüssel an die Geräte-Identität binden~~ – **gebaut 04.12.** (`5e76984`): der Konto-Dienst beglaubigt den Verbund-Schlüssel mit dem Geräteschlüssel (Etikett `ultar-device-mesh-v1`, Datei neben der Relais-Marke), der Verbund sendet die Beglaubigung nur im aufgebauten Noise-Kanal an gekoppelte Geräte; der erste gültige Geräteschlüssel einer Gegenstelle wird festgehalten (`peers.bound`), danach ohne passende Beglaubigung abgewiesen bis neu gekoppelt; Geräte ohne Konto und alte Kopplungen gehen weiter. **Server-Teil gebaut 04.12.** (`68385dc`): das Relais verlangt die Beglaubigung und nimmt sie nur von einem aktiven Gerät des Kontos an; ein entferntes Gerät fliegt beim nächsten Anmelden raus; der Client meldet sich ohne Beglaubigung nicht an (Schema des Servers 3 → 4). **Offen:** Ausrollen auf den echten Server (Inhaber; erst Geräte, dann Server); der alte Dienst `ultar-verbund` (v1) sendet keine Beglaubigung; Beglaubigung ist statisch (keine Frische); Relais-Zustand nicht in den Einstellungen; am echten Gerätepaar belegen | Inhaber · Geräte | C |
 | 6.4 | „Dort weitermachen“: Dialog nach Tafel, Büro-Apps und Browser melden, was offen ist | Cloud | D |
@@ -94,7 +94,7 @@ Einstellungen statt Pfad-Textfeld (`docs/integration/file-picker.md`); Dateien �
 | # | Was | Wo | Quelle |
 |---|---|---|---|
 | 9.1 | **D1 am Gerät/in QEMU belegen**: Einstellungen startet Dateien als Auswahl, Antwort über den echten Vermittler | QEMU auf .8 · Gerät | C |
-| 9.2 | D1b: Deskriptor-Übergabe am Bus (auch 6.1), Auswahl im vertrauenswürdigen Rahmen, „Speichern unter“, Büro-Apps | Cloud + QEMU | C |
+| 9.2 | D1b: Deskriptor-Übergabe am Bus (auch 6.1) – *am Bus gebaut 04.12. (`0a6e768`), die Dateiauswahl antwortet noch mit Pfaden* –, Auswahl im vertrauenswürdigen Rahmen, „Speichern unter“, Büro-Apps | Cloud + QEMU | C |
 | 9.3 | D0: Tafeln für D2–D4 → Freigabe | Cloud · Inhaber | D |
 | 9.4 | D2 Explorer-Oberfläche (Dieses Gerät, Bereiche, Reiter, Krümel, Vorschau) | Cloud | D |
 | 9.5 | D3/D4 `ultar-filesd`, Bereiche der Zellen, Teilen und Freigeben | Cloud + QEMU | D |

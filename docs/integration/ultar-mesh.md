@@ -115,7 +115,8 @@ in `Cargo.toml` and `messages/mod.rs`). To ship the service:
   device identity of `docs/DEVICE-IDENTITY.md` §4.1. The relay asks for the binding since 2026-12-04
   (second Nachtrag at the end). Open: no real device pair, not rolled out to the release server.
 - **Files are still opened by the service** (inside the shared folders only). A descriptor from the app
-  would be better; the bus cannot pass descriptors yet.
+  would be better; the bus passes descriptors since 04.12. (rule `pass_fd`, `docs/integration/ultar-bus.md`),
+  the service does not use it yet.
 - **Jobs are not run in a cell** (only the programs of the jobs folder run, with the service's user).
 - Large files are hashed on the service loop (a 4 GiB file blocks it while hashing).
 - **Real hardware**: the service runs in the image on the Beelink (seen 02.12.2026); pairing two real devices, the real account server and ARM64 are untested.
