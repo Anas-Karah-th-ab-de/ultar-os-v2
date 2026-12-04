@@ -178,15 +178,13 @@ impl Row {
         self
     }
 
-    /// The control goes under the texts when a row with an explanation would keep less than
-    /// [`ROW_STACK_BELOW`] points for it beside the control (a choice list in a narrow window:
-    /// its description stood one word per line). A label alone stays beside it.
+    /// The control goes under the texts when the row would keep less than [`ROW_STACK_BELOW`]
+    /// points for them beside the control (a choice list in a narrow window: its description
+    /// stood one word per line; a long value in a long language: the label shrank to "…" and
+    /// the value ran over it).
     fn stacked(&self, width: f32, control: f32) -> bool {
         let beside = width - 2.0 * ROW_PAD_INLINE.points() - control - ROW_GAP.points();
-        self.sublabel.is_some()
-            && control > 0.0
-            && beside < ROW_STACK_BELOW
-            && control <= width - 2.0 * ROW_PAD_INLINE.points()
+        control > 0.0 && beside < ROW_STACK_BELOW
     }
 
     /// Width left for the texts when the control takes `control` points.

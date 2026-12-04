@@ -9,8 +9,12 @@ use crate::paint::{Painter, TextSpec};
 use crate::text::{TextAlign, Weight};
 use crate::tokens::{size, ColorRole, Radius, Space, TypeSize};
 
-const SMALL: TextSpec = TextSpec::new(TypeSize::S12);
-const STRONG: TextSpec = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+/// A tile's two lines are cut with "…" when the language's words are long (fixed tile size;
+/// the full text is the tile's accessible name and state).
+const SMALL: TextSpec = TextSpec::new(TypeSize::S12).overflow(crate::text::Overflow::Ellipsis);
+const STRONG: TextSpec = TextSpec::new(TypeSize::S14)
+    .weight(Weight::Semibold)
+    .overflow(crate::text::Overflow::Ellipsis);
 
 /// Fill and edge of a quick tile (the shape of the whole tile).
 pub(super) fn quick_shape(p: &mut Painter<'_>, shape: Rect, v: &Visual, on: bool) {

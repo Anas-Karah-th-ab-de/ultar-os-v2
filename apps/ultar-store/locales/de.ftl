@@ -204,6 +204,7 @@ store.category.server = Container und Server
 store.category.remote = Fernzugriff
 store.category.mesh = Geräte-Verbund
 store.category.system = System
+store.category.languages = Sprachen
 
 store.tab.discover = Entdecken
 store.tab.installed = Installiert

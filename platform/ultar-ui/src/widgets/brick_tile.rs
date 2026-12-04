@@ -10,7 +10,9 @@ use crate::text::TextAlign;
 use crate::tokens::{size, ColorRole, Radius, Space, TypeSize};
 
 const DOT: f32 = Space::S4.points();
-const NAME: TextSpec = TextSpec::new(TypeSize::S12);
+/// App names under their tiles: one line, cut with "…" (the full name is the cell's
+/// accessible name).
+const NAME: TextSpec = TextSpec::new(TypeSize::S12).overflow(crate::text::Overflow::Ellipsis);
 const STRONG: TextSpec = TextSpec::new(TypeSize::S14).weight(crate::text::Weight::Semibold);
 
 /// The bar's app tile: fill, edge, icon and one dot per window.

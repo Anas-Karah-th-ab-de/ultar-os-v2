@@ -12,7 +12,7 @@ use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
+use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -44,7 +44,7 @@ pub enum Style {
 
 fn small(label: Label) -> Text {
     Text::new(label)
-        .spec(TextSpec::new(TypeSize::S12))
+        .spec(TextSpec::new(TypeSize::S12).overflow(Overflow::Wrap))
         .color(ColorRole::TextMuted)
 }
 
@@ -100,8 +100,11 @@ pub fn card(
         .ui
         .add_sized(card, Flex::column().gap(Space::S4), Sizing::grow(1))?;
     header(view, body, (name, note), now, style)?;
-    let title = Text::new(label_of(&note.title, tr))
-        .spec(TextSpec::new(TypeSize::S14).weight(Weight::Semibold));
+    let title = Text::new(label_of(&note.title, tr)).spec(
+        TextSpec::new(TypeSize::S14)
+            .weight(Weight::Semibold)
+            .overflow(Overflow::Wrap),
+    );
     view.ui.add(body, title)?;
     match &note.body {
         Body::Empty => {}

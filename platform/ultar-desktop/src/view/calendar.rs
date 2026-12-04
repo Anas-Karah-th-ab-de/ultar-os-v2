@@ -13,7 +13,7 @@ use ultar_ui::geom::Size;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
+use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -83,12 +83,16 @@ pub fn build(
 }
 
 fn heading(label: Label, size: TypeSize) -> Text {
-    Text::new(label).spec(TextSpec::new(size).weight(Weight::Semibold))
+    Text::new(label).spec(
+        TextSpec::new(size)
+            .weight(Weight::Semibold)
+            .overflow(Overflow::Wrap),
+    )
 }
 
 fn small(label: Label) -> Text {
     Text::new(label)
-        .spec(TextSpec::new(TypeSize::S12))
+        .spec(TextSpec::new(TypeSize::S12).overflow(Overflow::Wrap))
         .color(ColorRole::TextMuted)
 }
 
@@ -195,7 +199,10 @@ fn day_grid(d: &Desktop, today: Today, look: Look, tr: &Translator) -> (DayGrid,
         .notes
         .calendar
         .unwrap_or((Month::of(today.date), usize::MAX));
-    let start = d.prefs.week_start.unwrap_or(WeekStart::default_for(look.lang));
+    let start = d
+        .prefs
+        .week_start
+        .unwrap_or(WeekStart::default_for(look.lang));
     let days = calendar::grid(month, today.date, start);
     let headers = start
         .days()

@@ -74,18 +74,40 @@ pub fn build(
     let row = ui.add_sized(root, row_flex, Sizing::grow(1))?;
     let mut view = View::new(ui);
     let tiles = d.bar_apps();
-    let side = ((width - 2.0 * Space::S12.points() - centre_width(tiles.len())) / 2.0).max(0.0);
+    let free = (width - 2.0 * Space::S12.points() - centre_width(tiles.len())).max(0.0);
+    // the end group (clock, status) keeps its natural width – its texts grow with the
+    // language – and the centre gives way only when the half of the free room is too small
+    let end = (free / 2.0)
+        .max(end_width(d, text, look, width, tr)?)
+        .min(free);
     if d.prefs.icons_start {
         // bar.icon_alignment = start: the tiles follow the start group, the rest is free.
         start_group(&mut view, row, d, None)?;
         centre_group(&mut view, row, d, &tiles, tr)?;
         view.ui.add_sized(row, Flex::row(), Sizing::grow(1))?;
     } else {
-        start_group(&mut view, row, d, Some(side))?;
+        start_group(&mut view, row, d, Some(free - end))?;
         centre_group(&mut view, row, d, &tiles, tr)?;
     }
-    end_group(&mut view, row, d, text, side)?;
+    end_group(&mut view, row, d, text, Sizing::width(end))?;
     Ok(view)
+}
+
+/// The natural width of the end group: laid out alone on a bar of the same width.
+fn end_width(
+    d: &Desktop,
+    text: &BarText,
+    look: Look,
+    width: f32,
+    tr: &Translator,
+) -> Result<f32, UiError> {
+    let ui = new_ui(look, Size::new(width, size::BAR_HEIGHT), tr)?;
+    let root = ui.root();
+    let mut probe = View::new(ui);
+    let row = probe.ui.add_sized(root, Flex::row(), Sizing::grow(1))?;
+    let group = end_group(&mut probe, row, d, text, Sizing::AUTO)?;
+    probe.ui.layout();
+    Ok(probe.ui.logical_rect(group).map_or(0.0, |r| r.width))
 }
 
 /// The trash and the drives (each only while Settings shows it: `bar.show_trash`,
@@ -222,10 +244,10 @@ fn end_group(
     row: NodeId,
     d: &Desktop,
     text: &BarText,
-    side: f32,
-) -> Result<(), UiError> {
+    sizing: Sizing,
+) -> Result<NodeId, UiError> {
     let flex = Flex::row().gap(END_GAP).main(MainAlign::End);
-    let group = view.ui.add_sized(row, flex, Sizing::width(side))?;
+    let group = view.ui.add_sized(row, flex, sizing)?;
     if d.shows_keyboard() {
         let active = d
             .layouts
@@ -272,5 +294,5 @@ fn end_group(
     ));
     let id = view.ui.add(group, clock)?;
     view.mark(id, Target::Clock);
-    Ok(())
+    Ok(group)
 }
