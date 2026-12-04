@@ -71,12 +71,18 @@ pub fn traffic(n: usize) -> (u64, u64) {
     (t.rx_bytes.load(Ordering::Relaxed), t.tx_bytes.load(Ordering::Relaxed))
 }
 
-/// `/proc/net/dev`: the traffic in the Linux layout, one line per interface.
-pub fn dev_text() -> String {
-    let names: Vec<String> = NET.lock().iter().map(|d| d.name()).collect();
+/// `/proc/net/dev`: the traffic in the Linux layout, one line per interface of the network
+/// namespace `ns`. The network cards belong to the host's namespace; every other one has only its
+/// own loopback (isolation/net.rs), whose traffic is not counted.
+pub fn dev_text(ns: u64) -> String {
     let mut out = String::from(
         "Inter-|   Receive                                                |  Transmit\n face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n",
     );
+    if ns != crate::isolation::net::HOST {
+        out += "    lo: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n";
+        return out;
+    }
+    let names: Vec<String> = NET.lock().iter().map(|d| d.name()).collect();
     for (n, name) in names.iter().enumerate().take(COUNTED) {
         let t = &TRAFFIC[n];
         let (rb, rf) = (t.rx_bytes.load(Ordering::Relaxed), t.rx_frames.load(Ordering::Relaxed));

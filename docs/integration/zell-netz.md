@@ -73,3 +73,23 @@ generation before the attempt, and a refusal seen inside the call is returned at
 * A namespace cannot be entered by another process (`setns` knows only mount and pid namespaces).
 * LAN access for an app that needs it (printer, NAS) is a later, explicit per-app switch (`docs/FREMD-APPS.md`
   §5); system apps keep the host network until then.
+
+## 5. What a namespace sees of the interfaces (2026-12-04, branch `offen/kern-fd`)
+
+The network cards, their addresses and the routes belong to the host's namespace. A reader in another
+namespace gets:
+
+| Source | Answer |
+|---|---|
+| `/proc/net/dev` | the header and the line `lo` (counters 0: a namespace's loopback traffic is not counted) |
+| `/proc/net/ultar_routes` | not there |
+| `/sys/class/net` | empty; `/sys/class/net/<if>/…` not there |
+| route socket: `RTM_GETLINK`, `RTM_GETADDR`, `RTM_GETROUTE` dumps | the loopback link, `127.0.0.1`, no route |
+
+The host's answers are unchanged (its `/proc/net/dev` still has no `lo` line). Checked by `/bin/fdtest`
+in a namespace made with `unshare(CLONE_NEWNET)` – the same answers as Linux for `/proc/net/dev` and the
+route socket.
+
+Still open: `/proc/ultar/*` (firewall, mesh, kernel log) is hidden by the pid namespace, not by the
+network namespace; the socket ioctls answer the same in every namespace (`SIOCGIFTXQLEN` is a constant);
+a namespace's loopback has no traffic counters.

@@ -121,3 +121,24 @@ from an open file and saves into one). `cargo test -p ultar-busd` (shipped polic
 * "Save as" leaves the new, empty file behind when the app never writes.
 * Settings still gets paths (`files.picked`), as its services need them; every subscriber of the topic
   (Settings, the launcher) hears every answer.
+
+## Kernel (2026-12-04, branch `offen/kern-fd`)
+
+The hand-over relies on what a descriptor allows. On the Ultar kernel (measured on the device) four
+answers differed from Linux; all are closed and checked by `/bin/fdtest` (`kernel/ultar-kern/user/fdtest.c`,
+the same answers on Linux and on the kernel, part of the first boot of `tools/kern-test/ci.sh`):
+
+* A file opened write-only could be read. Now `read`, `pread`, `readv` and `sendfile` as the source
+  answer `EBADF` and `mmap` `EACCES`; `dup`, `fork`, `SCM_RIGHTS` and `F_SETFL` keep the mode
+  (`ofile::write_only`). Opening `/proc/self/fd/N` of a file again asks the file's permissions, and a file
+  made with `O_RDONLY|O_CREAT` is not writable through that descriptor.
+* A relative path against a descriptor that is no directory was resolved against the working directory
+  (`openat(file, "..")` opened its parent). Now `ENOTDIR`, and `EBADF` for a number that is not open, for
+  every `*at` call (`syscall::locate`).
+* `stat` by name showed the size last stored, not what an open descriptor had written; `file_keep` refused
+  every received file. Now the open content's size (`ofile::open_size`).
+* `O_CREAT|O_EXCL|O_NOFOLLOW` on a symbolic link answered `ELOOP`; now `EEXIST`.
+
+`tests/handover.rs`, built static, on the kernel in QEMU: 7 of 7 with `TMPDIR` in a tmpfs. In `/tmp` (no
+tmpfs) 4 of 7: the other three make symbolic links for their own setup, which the kernel allows in a tmpfs
+only (`EPERM`). Not run: in an image, on a device, with the real Files window.
