@@ -148,8 +148,7 @@ impl BusDisplay {
 impl DisplayPort for BusDisplay {
     fn outputs(&mut self) -> PortResult<Vec<disp::Output>> {
         let sub = self.outputs.as_ref().ok_or(PortError::Unavailable)?;
-        if self.last.is_none() && !self.waited {
-            self.waited = true;
+        if self.last.is_none() {
             if let Ok(first) = sub.recv_timeout(RETAINED_WAIT) {
                 self.last = Some(first.outputs);
             }
@@ -416,7 +415,8 @@ impl<T: ultar_bus::Topic + Clone> Retained<T> {
 
     pub(crate) fn get(&mut self) -> PortResult<T> {
         let sub = self.sub.as_ref().ok_or(PortError::Unavailable)?;
-        if self.last.is_none() {
+        if self.last.is_none() && !self.waited {
+            self.waited = true;
             if let Ok(first) = sub.recv_timeout(RETAINED_WAIT) {
                 self.last = Some(first);
             }
