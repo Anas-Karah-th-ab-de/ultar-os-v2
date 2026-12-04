@@ -42,6 +42,7 @@ it can take. What is missing for them is a *stage*, not a new protocol (see "Not
 | Relay for devices in other networks: the account server forwards ciphertext, the Noise channel runs end to end inside it (`--relay`, `--relay-token-file`); the login carries the mesh key binding (`--binding-file`), without one the device does not sign in | `src/relay.rs` | 2 + 3 (stand-in relay) |
 | What may be sent: only regular files inside the shared folders, links followed (`--share`) | `src/transfer.rs` | 1 |
 | What a job may run: only a program by bare name inside the jobs folder (`--jobs`); without the folder no job runs | `src/runtime.rs` | 1 |
+| Where a job of another device runs: in a cell the launcher builds, or not at all; its cell is ended when the asking device leaves; a job that runs is not started twice ("Jobs in a cell" below) | `src/job_cell.rs`, `src/runtime.rs` | 1 + `tests/job_cell.rs` 2 |
 | Service on the bus (`ultar-svckit`), binary `ultar-mesh` | `src/service.rs`, `src/bin/ultar-mesh.rs` | 1 (two real services) |
 
 58 tests. `tests/network.rs` runs two runtimes over real sockets (pairing, a 1.5 MB document, restart
@@ -116,7 +117,9 @@ in `Cargo.toml` and `messages/mod.rs`). To ship the service:
   (second Nachtrag at the end). Open: no real device pair, not rolled out to the release server.
 - **Files are still opened by the service** (inside the shared folders only). A descriptor from the app
   would be better; the bus cannot pass descriptors yet.
-- **Jobs are not run in a cell** (only the programs of the jobs folder run, with the service's user).
+- **Jobs of other devices run in a cell (built 2026-12-04, "Jobs in a cell" at the end)** – never on
+  the Ultar kernel so far. What this device computes itself of a run its own person asked for
+  still runs with the service's user.
 - Large files are hashed on the service loop (a 4 GiB file blocks it while hashing).
 - **Real hardware**: the service runs in the image on the Beelink (seen 02.12.2026); pairing two real devices, the real account server and ARM64 are untested.
 - The clipboard owner (compositor) does not call `mesh.clipboard_set` yet; computing jobs have no bus call.
@@ -251,3 +254,57 @@ Marke erbeutet hatte, konnte einen beliebigen eigenen Schlüssel unter dem Konto
   echten Server) sendet die Beglaubigung, ist aber nicht gelaufen. (5) Die Beglaubigung bleibt statisch
   (siehe oben): wer Marke, Verbund-Schlüssel **und** Beglaubigungsdatei vom Gerät kopiert, kommt weiter
   hinein.
+
+## Nachtrag 04.12.2026 (3): Jobs in a cell (OFFEN-PLAN 6.5)
+
+A computing job of a paired device used to run with the rights of the mesh service. Now the mesh
+never executes a program for another device: it asks the launcher, which builds a short-lived
+cell for each job – the way an app's cell is built, with less in it.
+
+| | |
+|---|---|
+| Who builds the cell | `ultar-launcher` (`src/jobs.rs`), over the bus: `launcher.job_run {job, program, args}` → `{end, code, output}`, `launcher.job_stop {job}`. Contract: `ultar_bus::messages::launcher` (`launcher_jobs.rs`). Only `system.mesh` may call (bus policy, and the pseudo method `launcher.jobs`) |
+| What the mesh sends | a number of its own for the job, the program's bare name, the arguments. No path, no limit, no wish for a network – there is no field for one |
+| Network | none: a network namespace of its own (its loopback only). A job cannot ask for more; there is no "network for jobs" yet |
+| Files | read-only: the system view every app sees and the jobs folder at `/app`. No file area of the person, no data directory (an empty directory of the launcher the job cannot enter), no socket directory (no bus, no compositor, no sound). Writable: the private `/tmp` of the cell, in memory, bounded (`tmp_mb`), gone with the cell |
+| Identity | a user of its own per place (`uid_first` + place; `ids.toml` `[ranges] jobs = 50000-50015`), no supplementary group, every kernel right dropped, no new privileges |
+| Limits | memory group `cells/job-<place>` with `memory.max` and `pids.max`; time limit `seconds` (at most 600) – then the cell is ended; at most `max_running` cells at once (more are refused, the asking device tries elsewhere) |
+| End | the answer goes out when the group is empty; what the program left running went with its cell. A group that does not empty keeps its place: nothing is started beside a leftover. A launcher that starts again ends the cells of its previous run by their groups |
+| No cell | every isolation feature is required strictly (`accept_missing` does not count): without ids, cell, groups or the network namespace – and without `[jobs]`, without the program in the folder, with a folder or program others may write – the call fails and the mesh answers `JobRefused`. A job is never run without a cell instead |
+| The asking device leaves | link down, or the mesh switched off: the mesh calls `job_stop`, the cell is ended, the result is neither sent nor remembered (a job of the same id asked later runs anew) |
+| Result | as before: `JobDone {id, code, output}` – `code` only from a program that ended by itself; ended by a limit, a signal or a stop: `None`. Output: standard output, line by line, at most 16 KiB |
+
+Configuration: `launcher.toml` `[jobs]` (`programs`, `uid_first`, `max_running`, `memory_mb`, `pids`,
+`tmp_mb`, `seconds`) and `--jobs DIR` of the mesh service, which must name the same folder (the mesh
+looks there before it asks; the launcher runs only what is in its own). **Shipped: nothing is lent.**
+The launcher's table is there, but the mesh service starts without `--jobs` and nobody makes
+`/data/ultar/jobs`; lending needs the owner's decision, the folder (root's, not writable by others)
+and the right "compute" for the paired device.
+
+Tests – what ran, and where:
+
+* `ultar-launcher/tests/jobs.rs` (10; **Linux, as root, with a group tree of the kernel** – elsewhere
+  each test says "NOT CHECKED" and checks nothing): result comes back; a file of the host every user
+  may read is not there, nothing is writable but `/tmp`, user 50000, second process of its own
+  process space, only `lo`, no `/areas`, no `/run`; the time limit ends the cell; a job over its
+  memory limit is ended; what a job leaves running ends with its cell; stop by its caller only, and
+  by the shutdown; places are bounded; what is not a closed regular file of the folder is refused;
+  over a real broker only an identity with `launcher.jobs` runs and stops jobs; and – everywhere –
+  without a cell the job is refused and does not run bare.
+* `ultar-launcher/src/jobs_tests.rs` (6): the table's bounds, the answer per kind of end, the folder
+  rule, the output bound, the isolation features, the shipped files (ids range, policy).
+* `ultar-mesh/tests/job_cell.rs` (2; two runtimes on real sockets, a stand-in for the launcher's
+  cells): no cell and "cannot build one" → refused, the asking device computes itself; with cells
+  the result comes from the lending device; the asking device leaves → its cell is stopped, nothing
+  remembered.
+
+Not proven:
+
+* **The Ultar kernel.** Nothing of this ran in QEMU or on a device: building the cell there, the
+  group below `cells/` (the kernel puts a new cell into `cells/cell-<pid>` by itself – how that meets
+  the group the launcher moves stage 1 into is unseen), the end at the memory limit, `cgroup.kill`.
+* **Mesh and launcher together** as two real services on the real bus (each side is tested against
+  the contract, not against the other).
+* Linux only: a job over its memory limit may swap instead of being ended (no swap limit is set;
+  the test switches swap off for its own group tree; the Ultar kernel has no swap).
+* A job's processor time is not bounded apart from the time limit (no `cpu.max`).
