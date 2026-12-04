@@ -1,7 +1,7 @@
 //! Keys, pointer and touch on the reader: the shortcuts, wheel and drag scrolling, selecting
 //! text, pinch zoom, and the clicks of the widgets.
 
-use crate::app::{App, Ask, Drag, Out, PanelMode, Selection};
+use crate::app::{App, Drag, Out, PanelMode, Selection};
 use crate::keys::{self, Context, Effect};
 use crate::layout::Located;
 use crate::state::{pinch_percent, px_to_page, Fit};
@@ -46,10 +46,7 @@ impl App {
         let line = LINE * self.ui.env().scale;
         let (_, vh) = self.view_px();
         match effect {
-            Effect::Open => {
-                self.ask = Some(Ask::Open);
-                return self.rebuild();
-            }
+            Effect::Open => return self.ask_open(),
             _ if !open => {}
             Effect::None => {}
             Effect::ZoomIn => self.zoom_by(1)?,
@@ -305,8 +302,7 @@ impl App {
             return self.rebuild();
         }
         if clicked && (node == n.bar.open || node == n.dialogs.empty_open) {
-            self.ask = Some(Ask::Open);
-            return self.rebuild();
+            return self.ask_open();
         }
         if clicked && node == n.bar.find {
             return self.open_search();

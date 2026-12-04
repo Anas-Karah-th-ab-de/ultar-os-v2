@@ -20,6 +20,7 @@ use ultar_i18n::Lang;
 use ultar_pdf::app::{App, Out};
 use ultar_pdf::keys::{self, Context};
 use ultar_pdf::service;
+use ultar_pick::{Picked, Picker, Purpose};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
@@ -114,9 +115,11 @@ fn open(o: &Options) -> Result<(UiWindow, App, Option<Bus>), String> {
 }
 
 /// Does what the reader asked of the window; `false` for closing.
-fn follow(window: &mut UiWindow, o: Out) -> Result<bool, String> {
+fn follow(window: &mut UiWindow, o: Out, picker: &Picker) -> Result<bool, String> {
     match o {
         Out::Close => return Ok(false),
+        // the reader only reads: the chosen file comes read-only
+        Out::PickOpen => picker.ask(Purpose::File, String::new()),
         Out::Copy(text) => window.offer_text(text).map_err(|e| e.to_string())?,
         Out::Title(title) => {
             let surface = window.window().surface();
@@ -130,7 +133,12 @@ fn follow(window: &mut UiWindow, o: Out) -> Result<bool, String> {
 }
 
 /// One turn: wait for an event, hand it to the reader, do what it asks.
-fn turn(window: &mut UiWindow, app: &mut App, size: &mut Size) -> Result<bool, String> {
+fn turn(
+    window: &mut UiWindow,
+    app: &mut App,
+    size: &mut Size,
+    picker: &Picker,
+) -> Result<bool, String> {
     let poll = if app.busy() { POLL_BUSY } else { POLL_IDLE };
     let actions = window.dispatch(Some(poll)).map_err(|e| e.to_string())?;
     let closing = window.window().close_requested();
@@ -142,6 +150,13 @@ fn turn(window: &mut UiWindow, app: &mut App, size: &mut Size) -> Result<bool, S
         if app.ui.size() != *size {
             *size = app.ui.size();
             app.rebuild()?;
+        }
+        // what the picker brought (`launcher.pick`): the chosen file, open – no path
+        while let Some(picked) = picker.take() {
+            match picked {
+                Picked::Open(file, name) => app.picked_open(file, &name)?,
+                Picked::Save(..) | Picked::Failed => app.pick_failed()?,
+            }
         }
         app.actions(actions)?;
         for event in pointer {
@@ -167,7 +182,7 @@ fn turn(window: &mut UiWindow, app: &mut App, size: &mut Size) -> Result<bool, S
     std::mem::swap(window.ui_mut(), &mut app.ui);
     result.map_err(|e| format!("{e:?}"))?;
     for o in out {
-        if !follow(window, o)? {
+        if !follow(window, o, picker)? {
             return Ok(false);
         }
     }
@@ -179,13 +194,15 @@ fn turn(window: &mut UiWindow, app: &mut App, size: &mut Size) -> Result<bool, S
 
 fn run(o: Options) -> Result<(), String> {
     let (mut window, mut app, bus) = open(&o)?;
+    let picker = Picker::new(bus.clone());
+    app.set_picker(picker.available());
     let mut reported = None;
     let mut size = Size::new(0.0, 0.0);
     loop {
         if let (Some(bus), Some(uri)) = (&bus, app.activity_uri()) {
             service::report(bus, &uri, &app.title(), &mut reported);
         }
-        if !turn(&mut window, &mut app, &mut size)? {
+        if !turn(&mut window, &mut app, &mut size, &picker)? {
             return Ok(());
         }
         window.draw().map_err(|e| e.to_string())?;
