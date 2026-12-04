@@ -51,8 +51,6 @@ pub struct World {
     pub clipboard: Option<String>,
     /// settings changed elsewhere since the last poll.
     pub changed: bool,
-    /// Minute of the local day the theme `auto` is resolved at (0: midnight, dark).
-    pub minute: u16,
 }
 
 /// Shared handle of the world.
@@ -122,7 +120,7 @@ impl SettingsPort for Fake {
             Some(SettingValue::Text(t)) => ultar_look::Choice::parse(&t).unwrap_or_default(),
             _ => ultar_look::Choice::default(),
         };
-        let theme = ultar_look::auto::resolve(choice, w.minute);
+        let theme = ultar_look::auto::resolve(choice, w.system.minute);
         Ok(Some(SettingValue::Text(theme.word().to_owned())))
     }
 }
@@ -338,6 +336,8 @@ pub struct SystemWorld {
     pub voice: Option<ultar_bus::messages::voice::VoiceState>,
     /// The picker of files and folders (Files started for a setting).
     pub picker: super::picker::PickerWorld,
+    /// Minute of the local day settingsd resolves the theme `auto` at (0: midnight, dark).
+    pub minute: u16,
 }
 
 fn local_user(name: &str, uid: u32) -> LocalUser {

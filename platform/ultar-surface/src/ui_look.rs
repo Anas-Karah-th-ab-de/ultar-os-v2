@@ -4,8 +4,29 @@
 //! without a right on the bus. An app that follows the settings itself (Settings) switches it
 //! off ([`super::UiWindow::set_follow_look`]).
 
-use crate::proto::AppLook;
+use crate::proto::{AppLook, Event};
+use ultar_ui::event::Action;
 use ultar_ui::ui::Ui;
+
+impl super::UiWindow {
+    /// Whether the window takes the person's look the compositor tells at once (standard:
+    /// yes). An app that follows the settings itself and combines them (Settings: text size
+    /// with `accessibility.large_text`) switches it off.
+    pub fn set_follow_look(&mut self, on: bool) {
+        self.app.own_look = !on;
+    }
+
+    /// The look of `event` taken into the tree (`None`: another event).
+    pub(super) fn looked(&mut self, event: &Event) -> Option<Vec<Action>> {
+        let Event::AppLook(look) = event else {
+            return None;
+        };
+        if !self.app.own_look {
+            apply(&mut self.ui, look, &ultar_ui::pack::DIRS);
+        }
+        Some(Vec::new())
+    }
+}
 
 /// The model look of the compositor's event (the words checked by `ultar-look`).
 pub fn model(look: &AppLook) -> ultar_look::Look {

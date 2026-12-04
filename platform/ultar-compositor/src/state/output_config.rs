@@ -50,6 +50,8 @@ pub struct OutputManagement {
     pub(crate) revert_due: Option<SetupOutcome>,
     /// Screens dark without input (`idle.rs`).
     pub idle: super::idle::Idle,
+    /// The person's look for every app window, once the display service told it (`visual.rs`).
+    pub app_look: Option<ultar_surface::proto::AppLook>,
 }
 
 impl State {

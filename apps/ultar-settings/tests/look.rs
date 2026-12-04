@@ -82,7 +82,7 @@ fn s07_the_window_follows_the_theme_in_effect() {
         [Dark, Light, Dark, Dark]
     );
     // auto by day is light: the window takes the effect, never the word `auto`
-    world.borrow_mut().minute = 12 * 60;
+    world.borrow_mut().system.minute = 12 * 60;
     choose_theme(&world, "auto");
     app.poll().expect("poll");
     assert_eq!(app.ui.env().theme, Light);

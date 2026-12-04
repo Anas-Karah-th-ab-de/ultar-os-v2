@@ -394,7 +394,9 @@ impl ShellProgram {
 
     /// The person's look (`ultar-look`) for every surface built from now on.
     fn follow_look(&mut self) {
-        let look = &self.model.look;
+        let Some(look) = self.link.as_ref().map(Link::look) else {
+            return;
+        };
         if !self.forced_light {
             self.env.theme = look.theme_kind();
         }

@@ -134,8 +134,6 @@ pub struct Mobile {
     pub windows: Vec<Window>,
     /// Now in milliseconds since the epoch (notices end by it).
     pub now_ms: u64,
-    /// The person's look (`ultar-look`: theme in effect, accent, text size, theme pack).
-    pub look: ultar_look::Look,
 }
 
 impl Default for Mobile {
@@ -160,7 +158,6 @@ impl Default for Mobile {
             mesh: mesh::Mesh::default(),
             windows: Vec::new(),
             now_ms: 0,
-            look: ultar_look::Look::default(),
         }
     }
 }

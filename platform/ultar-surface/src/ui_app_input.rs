@@ -19,6 +19,8 @@ pub(super) struct AppInput {
     pub(super) held: bool,
     /// Touch contacts (down, move, up, cancel), oldest first.
     pub(super) touch_events: Vec<UiEvent>,
+    /// The app follows the person's look itself (`UiWindow::set_follow_look`).
+    pub(super) own_look: bool,
 }
 
 impl UiWindow {

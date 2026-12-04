@@ -186,12 +186,14 @@ crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ult
 # phone apps are such clients.
 # platform/ultar-playback: the one player of sound and video files (decoders, clock, the sound
 # server's stream) – the browser and the media app share it instead of each having its own.
+# platform/ultar-look: the one model of the person's look (appearance.*, rule R1) – an app that
+# follows the settings itself (Settings) reads them with it.
 # platform/ultar-place: a viewer's way to the user's files (files:// below the granted areas,
 # opened without following a link) – the picture viewer and the media app share it.
 [[allow]]
 from = "apps"
 to = "platform"
-crates = ["platform/app-api", "platform/ultar-ui", "platform/ultar-surface", "platform/ultar-textview", "platform/ultar-tor", "platform/ultar-playback", "platform/ultar-place"]
+crates = ["platform/app-api", "platform/ultar-ui", "platform/ultar-look", "platform/ultar-surface", "platform/ultar-textview", "platform/ultar-tor", "platform/ultar-playback", "platform/ultar-place"]
 
 [[allow]]
 from = "apps"

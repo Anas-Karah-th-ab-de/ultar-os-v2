@@ -115,7 +115,7 @@ impl State {
     /// takes it without a new start, `ultar_surface::ui::UiWindow`), a client that comes later
     /// with its welcome. Nothing is sent when nothing changed.
     pub(super) fn set_app_look(&mut self, look: AppLook) {
-        if self.session.app_look.as_ref() == Some(&look) {
+        if self.session.manage.app_look.as_ref() == Some(&look) {
             return;
         }
         let clients: Vec<ClientId> = self
@@ -127,12 +127,12 @@ impl State {
         for client in clients {
             self.send(client, Event::AppLook(look.clone()));
         }
-        self.session.app_look = Some(look);
+        self.session.manage.app_look = Some(look);
     }
 
     /// Tells a new client the look of the app windows, if the display service told one.
     pub(super) fn welcome_app_look(&mut self, client: ClientId) {
-        if let Some(look) = self.session.app_look.clone() {
+        if let Some(look) = self.session.manage.app_look.clone() {
             self.send(client, Event::AppLook(look));
         }
     }

@@ -76,5 +76,5 @@ fn an_app_may_not_set_the_look() {
     app.send(&Request::ConfigureAppLook(look(true)));
     app.pump(&mut comp);
     assert_eq!(app.error(), Some(ErrorCode::Permission));
-    assert_eq!(comp.state.session.app_look, None);
+    assert_eq!(comp.state.session.manage.app_look, None);
 }
