@@ -13,7 +13,6 @@ use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::areas::{index_of, PageKind, AREAS, GROUPS};
 use ultar_settings::service::fake::Shared;
-use ultar_settings::service::system::AppEntry;
 use ultar_settings::state::DialogPurpose;
 use ultar_ui::event::Key;
 use ultar_ui::tokens::ThemeKind;
