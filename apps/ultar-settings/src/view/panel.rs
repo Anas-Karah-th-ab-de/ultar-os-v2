@@ -127,7 +127,7 @@ pub fn value_text(v: &SettingValue) -> String {
 pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError> {
     let area = AREAS.get(cx.state.area).map_or("", |a| a.id);
     title(cx, content, k(&format!("app.settings.area.{area}")))?;
-    let Some(panel) = cx.state.panel(id).cloned() else {
+    if cx.state.panel(id).is_none() {
         let error = cx
             .state
             .panels_error
@@ -137,7 +137,7 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
             .message(label(&error, cx.tr));
         cx.ui.add(content, bar)?;
         return Ok(());
-    };
+    }
     super::more::top(cx, content, id)?;
     let shown: Vec<(usize, ItemInfo)> = cx
         .state

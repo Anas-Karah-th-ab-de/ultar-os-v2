@@ -501,7 +501,8 @@ fn areas_without_their_hardware_are_hidden() {
         "{ids:?}"
     );
     assert!(ids.contains(&"keyboard") && ids.contains(&"sharing"));
-    let all = wide(&world(), Lang::En, "displays").view.nav_areas.len();
+    let every = self::world();
+    let all = wide(&every, Lang::En, "displays").view.nav_areas.len();
     assert_eq!(
         ids.len(),
         all - 1,
