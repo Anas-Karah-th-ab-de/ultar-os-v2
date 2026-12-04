@@ -165,6 +165,10 @@ pub trait StatusPort: connect::ConnectPort {
     fn power(&mut self) -> PortResult<ultar_bus::messages::power::PowerState> {
         Err(PortError::Unavailable)
     }
+    /// `modem.summary`: SIM, network, signal and mobile data (never call data).
+    fn modem(&mut self) -> PortResult<ultar_bus::messages::modem::ModemSummary> {
+        Err(PortError::Unavailable)
+    }
     /// `bluetooth.devices`: paired and found devices (Bluetooth page).
     fn bt_devices(&mut self) -> PortResult<Vec<ultar_bus::messages::bluetooth::Device>> {
         Err(PortError::Unavailable)

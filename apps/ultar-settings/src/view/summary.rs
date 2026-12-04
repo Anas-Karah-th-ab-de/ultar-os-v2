@@ -1,10 +1,14 @@
 //! The one-line state of Wi-Fi, Bluetooth, energy and the mobile network in the compact list
 //! of areas (plan UI-UMBAU B2), from what the services report: the network name or "off",
 //! Bluetooth on or off with the number of connected devices, the battery or mains power,
-//! mobile data on or off (settingsd). "Not available" only when the service is missing.
+//! the mobile line (`modem.summary`: no SIM, airplane, no network, or the network with its
+//! signal and data; without the topic, mobile data on or off from settingsd). "Not
+//! available" only when the service is missing.
 
 use super::k;
 use crate::state::State;
+use ultar_bus::messages::call::Cellular;
+use ultar_bus::messages::modem::ModemSummary;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_netui::WifiSummary;
 use ultar_ui::widgets::Label;
@@ -47,7 +51,7 @@ fn bluetooth(state: &State) -> Label {
 }
 
 fn power(state: &State) -> Label {
-    let Some(p) = state.status.power else {
+    let Some(p) = state.status.lines.power else {
         return k(MISSING);
     };
     match p.battery_percent {
@@ -63,9 +67,12 @@ fn power(state: &State) -> Label {
     }
 }
 
-/// Mobile data on or off (`mobile.data` of settingsd; the SIM and the network are only
-/// known to the call service, whose state the app may not read).
+/// The mobile line from `modem.summary` (never call data); without it, mobile data on or
+/// off (`mobile.data` of settingsd).
 fn cellular(state: &State) -> Option<Label> {
+    if let Some(m) = &state.status.lines.modem {
+        return Some(line(m));
+    }
     if state.panels_error.is_some() {
         return Some(k(MISSING));
     }
@@ -79,4 +86,28 @@ fn cellular(state: &State) -> Option<Label> {
         SettingValue::Flag(false) => k("app.settings.summary.cellular.data_off"),
         _ => return None,
     })
+}
+
+/// The line of `modem.summary`.
+fn line(m: &ModemSummary) -> Label {
+    let key = match m.cellular {
+        Cellular::NoModem => "app.settings.summary.cellular.no_modem",
+        Cellular::NoSim => "app.settings.summary.cellular.no_sim",
+        Cellular::Airplane => "app.settings.summary.cellular.airplane",
+        Cellular::NoNetwork => "app.settings.summary.cellular.no_network",
+        Cellular::EmergencyOnly => "app.settings.summary.cellular.emergency",
+        Cellular::Ready => {
+            let network = m.network.clone().unwrap_or_default();
+            let bars = m
+                .signal_bars
+                .map_or_else(|| "–".to_owned(), |b| b.min(4).to_string());
+            let key = if m.data_on {
+                "app.settings.summary.cellular.ready_data"
+            } else {
+                "app.settings.summary.cellular.ready"
+            };
+            return Label::key_with(key, &[("network", &network), ("bars", &bars)]);
+        }
+    };
+    k(key)
 }

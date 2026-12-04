@@ -1,10 +1,11 @@
 //! Settings › Wi-Fi (plan UI-UMBAU B1, DESKTOP-ENTWURF §8): the radio switch, the connected
 //! network on top with "Disconnect" and its details (security, address), the networks
 //! around with "Connect", the saved networks with "Forget"; every state says what it is and
-//! the way out (searching, none around, radio off, no adapter → the cable, no service). The
-//! decisions come from the Wi-Fi model shared with the desktop (`ultar-netui`); network
-//! names are data from the air. Only what the network service can do is offered: joining a
-//! hidden network is not (the service has no directed scan yet).
+//! the way out (searching, none around, radio off, no adapter → the cable, no service), a
+//! hidden network added by name, and for each saved network whether it connects by itself.
+//! A join that runs shows it on its button; the page stays usable. The decisions come from
+//! the Wi-Fi model shared with the desktop (`ultar-netui`); network names are data from the
+//! air.
 
 use super::{k, section, Cx};
 use crate::action::Act;
@@ -80,7 +81,19 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     }
     connected(cx, content, &net)?;
     around(cx, content, page)?;
+    if page != WifiPage::NoList {
+        hidden(cx, content)?;
+    }
     saved(cx, content)
+}
+
+/// "Add a hidden network": a network that does not send its name, typed by name.
+fn hidden(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+    let card = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
+    let row = Row::new(k("app.settings.wifi.hidden")).sublabel(k("app.settings.wifi.hidden.sub"));
+    let row = cx.ui.add(card, row.last())?;
+    let add = Button::new(k("app.settings.wifi.hidden.add"));
+    cx.act(row, add, Act::WifiHidden).map(|_| ())
 }
 
 fn no_service(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
@@ -210,17 +223,17 @@ fn around(cx: &mut Cx<'_>, content: NodeId, page: WifiPage) -> Result<(), UiErro
         }
         let row = cx.ui.add(card, row)?;
         if n.joinable {
-            cx.act(
-                row,
-                Button::new(k("app.settings.wifi.connect")),
-                Act::WifiJoin(i),
-            )?;
+            let connect = Button::new(k("app.settings.wifi.connect"));
+            let button = cx.act(row, connect, Act::WifiJoin(i))?;
+            if cx.state.status.wifi.connecting.as_deref() == Some(n.ssid.as_str()) {
+                cx.ui.set_loading(button, true)?;
+            }
         }
     }
     Ok(())
 }
 
-/// The saved networks (joined again automatically when in range) with "Forget".
+/// The saved networks with "connect automatically" (when in range) and "Forget".
 fn saved(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let known = cx.state.status.wifi.known.clone();
     if known.is_empty() {
@@ -240,6 +253,11 @@ fn saved(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
             row = row.last();
         }
         let row = cx.ui.add(card, row)?;
+        let on = cx.state.status.wifi.auto_connect(ssid);
+        let name = shown_name(ssid);
+        let label = Label::key_with("app.settings.wifi.auto", &[("name", &name)]);
+        let auto = Switch::new(label, on);
+        cx.act(row, auto, Act::WifiAuto(i))?;
         let forget = Button::new(k("app.settings.wifi.forget")).variant(ButtonVariant::Danger);
         cx.act(row, forget, Act::WifiForget(i))?;
     }

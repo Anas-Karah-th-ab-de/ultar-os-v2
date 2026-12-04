@@ -9,6 +9,7 @@ mod drivers;
 mod foreign;
 mod mesh;
 mod more;
+mod network;
 mod panel;
 mod sound;
 pub(crate) mod voice;
@@ -104,6 +105,7 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
             match kind {
                 crate::areas::StatusKind::Wifi => wifi::load_known(state, ports),
                 crate::areas::StatusKind::Sound => sound::load(state, ports),
+                crate::areas::StatusKind::Network => network::load_trial(state, ports),
                 _ => {}
             }
         }
@@ -145,7 +147,8 @@ pub fn load_summary(state: &mut State, ports: &mut Ports) {
     let s = &mut state.status;
     s.net = ports.status.net().ok();
     s.bluetooth = ports.status.bluetooth().ok();
-    s.power = ports.status.power().ok();
+    s.lines.power = ports.status.power().ok();
+    s.lines.modem = ports.status.modem().ok();
 }
 
 /// The compact list of areas follows the services; `Some` when its lines changed.
@@ -200,6 +203,23 @@ pub fn poll_foreign(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
         return None;
     }
     foreign::poll(state, ports)
+}
+
+/// What the Network page waits for: an address taken back by the service; `Some` when the
+/// page must be redrawn.
+pub fn poll_trial(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
+    network::poll_trial(state, ports)
+}
+
+/// The answer of a running Wi-Fi join, once it is there.
+pub fn poll_join(c: &mut Ctl<'_>) -> Option<Outcome> {
+    wifi::poll_join(c)
+}
+
+/// The microphone's level on the Sound page, drawn in place (no rebuild); the watch ends
+/// when another page is open.
+pub fn poll_level(c: &mut Ctl<'_>) {
+    sound::poll_level(c);
 }
 
 /// The answer of the picker for the setting that waits for one; `Some` when the page must
@@ -257,6 +277,7 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if account::owns(a) => account::handle(c, a, node, kind),
         a if bluetooth::owns(a) => bluetooth::handle(c, a, kind),
         a if wifi::owns(a) => wifi::handle(c, a, kind),
+        a if network::owns(a) => network::handle(c, a, kind),
         a if sound::owns(a) => sound::handle(c, a, kind),
         a if mesh::owns(a) => mesh::handle(c, a, kind),
         a if foreign::owns(a) => foreign::handle(c, a, kind),
@@ -352,8 +373,11 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     let Some(purpose) = c.state.dialog.as_ref().map(|d| d.purpose) else {
         return Outcome::default();
     };
-    if purpose == DialogPurpose::WifiJoin {
-        return wifi::dialog(c, act, kind);
+    match purpose {
+        DialogPurpose::WifiJoin => return wifi::dialog(c, act, kind),
+        DialogPurpose::WifiHidden => return wifi::hidden_dialog(c, act, kind),
+        DialogPurpose::NetIpv4(n) => return network::ipv4_dialog(c, n, act, kind),
+        _ => {}
     }
     if act == Act::DialogCancel || kind == ActionKind::Closed {
         if let DialogPurpose::DriverSwitch { .. } = purpose {
@@ -387,6 +411,8 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         | DialogPurpose::RemoveDevice(_) => account::dialog_ok(c, purpose),
         DialogPurpose::ForeignRemove => foreign::dialog_ok(c),
         DialogPurpose::WifiJoin => wifi::dialog(c, act, kind),
+        DialogPurpose::WifiHidden => wifi::hidden_dialog(c, act, kind),
+        DialogPurpose::NetIpv4(n) => network::ipv4_dialog(c, n, act, kind),
     }
 }
 

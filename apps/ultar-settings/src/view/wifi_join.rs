@@ -54,6 +54,8 @@ pub(super) fn open(
     };
     let ok = ui.add(row, Button::new(k(ok)).variant(ButtonVariant::Primary))?;
     view.page.add(ok, Act::DialogOk);
+    // a join that runs (it takes seconds) shows on the button; the dialog stays usable
+    ui.set_loading(ok, j.busy)?;
     ui.set_default_action(id, Some(ok))?;
     ui.set_cancel_action(id, Some(cancel))?;
     ui.open_dialog(id)?;

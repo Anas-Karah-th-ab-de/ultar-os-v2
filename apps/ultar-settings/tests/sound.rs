@@ -1,11 +1,12 @@
 //! Settings › Sound can be used (plan UI-UMBAU B11, scenario S13 part): choose the output
 //! (two sound cards), volume and mute, choose the microphone - each sends the message of the
-//! sound service's contract; a device without sound card shows no control.
+//! sound service's contract; the microphone's level is watched and drawn while the page is
+//! open; each app that plays has its own volume; a device without sound card shows no control.
 
 mod common;
 
 use common::*;
-use ultar_bus::messages::audio::{AudioState, Output};
+use ultar_bus::messages::audio::{AppVolume, AudioState, Output};
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::service::fake::Shared;
@@ -104,4 +105,54 @@ fn without_a_sound_card_no_control_is_shown() {
     ] {
         assert!(app.view.node(act).is_none(), "{act:?} without sound card");
     }
+}
+
+/// S13: the level of the microphone moves while the page is open (watched, drawn in place)
+/// and the watch ends on another page; each app that plays has its own volume.
+#[test]
+fn s13_the_level_moves_and_each_app_has_its_volume() {
+    let world = world();
+    {
+        let mut w = world.borrow_mut();
+        let app = |id: &str, percent| AppVolume {
+            app: id.into(),
+            percent,
+        };
+        w.system.connect.app_streams = Some(vec![app("browser", 100), app("media", 40)]);
+        w.system.connect.level.0 = Some(63);
+    }
+    let mut app = open(&world);
+    let meter = app.view.node(Act::SoundLevel).expect("the level is shown");
+    app.poll().expect("poll");
+    assert!(world.borrow().system.connect.level.1, "watched while open");
+    let shown = app.ui.progress(meter).expect("meter").unwrap_or(0.0);
+    assert!((shown - 0.63).abs() < 0.01, "{shown}");
+    world.borrow_mut().system.connect.level.0 = Some(10);
+    app.poll().expect("poll");
+    let shown = app.ui.progress(meter).expect("meter").unwrap_or(0.0);
+    assert!((shown - 0.10).abs() < 0.01, "drawn in place: {shown}");
+    // the second app at 40 %: one step up is 41 %, sent for that app only
+    let media = app.view.node(Act::SoundApp(1)).expect("a slider per app");
+    assert!(app.view.node(Act::SoundApp(2)).is_none());
+    app.ui.focus(media).expect("focus");
+    key(&mut app, Key::ArrowUp);
+    assert_eq!(last(&world), "audio.set_app_volume media 41");
+    let apps = world.borrow().system.connect.app_streams.clone().unwrap();
+    assert_eq!((apps[0].percent, apps[1].percent), (100, 41));
+    // another page: the watch ends
+    app.open_area(ultar_settings::areas::index_of("network").unwrap())
+        .expect("open");
+    app.poll().expect("poll");
+    assert!(
+        !world.borrow().system.connect.level.1,
+        "not watched elsewhere"
+    );
+}
+
+#[test]
+fn no_app_plays_says_so() {
+    let world = world();
+    world.borrow_mut().system.connect.app_streams = Some(Vec::new());
+    let app = open(&world);
+    assert!(app.view.node(Act::SoundApp(0)).is_none());
 }

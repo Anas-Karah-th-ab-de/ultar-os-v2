@@ -215,6 +215,22 @@ impl App {
         if let Some(out) = update::poll_picker(&mut self.state, &mut self.ports) {
             self.apply(out)?;
         }
+        if let Some(out) = update::poll_trial(&mut self.state, &mut self.ports) {
+            self.apply(out)?;
+        }
+        let joined = {
+            let mut c = Ctl {
+                state: &mut self.state,
+                ports: &mut self.ports,
+                ui: &mut self.ui,
+                view: &self.view,
+            };
+            update::poll_level(&mut c);
+            update::poll_join(&mut c)
+        };
+        if let Some(out) = joined {
+            self.apply(out)?;
+        }
         if let Some(out) = update::poll_summary(&mut self.state, &mut self.ports) {
             self.apply(out)?;
         }

@@ -4,14 +4,26 @@
 //! A Wi-Fi password goes from the dialog's field into the one `net.join` call as a
 //! [`Secret`]; the fake records that it was given, never its text in the call log.
 
-use super::bus::{call, CALL_TIMEOUT, SLOW_TIMEOUT};
-use super::fake::Shared;
+use super::bus::{call, Retained, CALL_TIMEOUT, SLOW_TIMEOUT};
 use super::{PortError, PortResult};
 use std::sync::mpsc::{Receiver, TryRecvError};
-use ultar_bus::messages::audio::{self, AudioOutcome, AudioReply, Output};
+use std::time::{Duration, Instant};
+use ultar_bus::messages::audio::{self, AppVolume, AudioOutcome, AudioReply, InputLevel, Output};
 use ultar_bus::messages::auth::Secret;
-use ultar_bus::messages::net::{self, Ipv4Config, JoinOutcome, NetOutcome, NetReply, NetworkInfo};
-use ultar_bus::{Client, Text};
+use ultar_bus::messages::net::{
+    self, Ipv4Config, Ipv4Trial, JoinOutcome, NetOutcome, NetReply, NetworkInfo, SavedNetwork,
+    WifiSecurity,
+};
+use ultar_bus::{Client, Text, TypedSubscription};
+
+#[path = "connect_world.rs"]
+mod world;
+pub use world::{ConnectWorld, FakeConnect};
+#[path = "connect_fake.rs"]
+mod fake_impl;
+
+/// How often a watch of the microphone's level is renewed (the service's lease is longer).
+const LEVEL_RENEW: Duration = Duration::from_secs(3);
 
 /// A change of the network service.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +36,29 @@ pub enum NetCall {
     Forget(String),
     /// `net.set_ipv4 … Renew`: ask the DHCP server of a wired interface again.
     Renew(String),
+    /// `net.set_auto_connect`: join a saved network automatically, or not.
+    AutoConnect(String, bool),
+    /// `net.set_airplane`: every radio off, or back.
+    Airplane(bool),
+    /// `net.try_ipv4`: a configuration on trial (taken back after 15 s unless kept).
+    TryIpv4(String, Ipv4Config),
+    /// `net.keep_ipv4`: keep the configuration on trial.
+    KeepIpv4(String),
+    /// `net.revert_ipv4`: take it back now.
+    RevertIpv4(String),
+}
+
+/// A join asked of the network service (`net.join`, or `net.join_hidden` for a hidden one).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JoinCall {
+    /// The network.
+    pub ssid: String,
+    /// Its password, if any (only in this call).
+    pub secret: Option<Secret>,
+    /// Save it.
+    pub remember: bool,
+    /// A hidden network of this security (probed for by name).
+    pub hidden: Option<WifiSecurity>,
 }
 
 /// A change of the sound service.
@@ -37,6 +72,8 @@ pub enum AudioCall {
     Output(String),
     /// `audio.set_input` (id; empty: the service chooses).
     Input(String),
+    /// `audio.set_app_volume` (app id, percent).
+    AppVolume(String, u8),
 }
 
 /// What the Wi-Fi, Network and Sound pages ask of their services.
@@ -47,13 +84,35 @@ pub trait ConnectPort {
     fn networks(&mut self) -> PortResult<Option<Vec<NetworkInfo>>>;
     /// `net.known`: the saved networks.
     fn known(&mut self) -> PortResult<Vec<String>>;
-    /// `net.join`: joins a network (the password, if any, only in this call).
-    fn join(
-        &mut self,
-        ssid: &str,
-        secret: Option<Secret>,
-        remember: bool,
-    ) -> PortResult<JoinOutcome>;
+    /// `net.saved`: the saved networks with their choices (a service without the call:
+    /// every name of `net.known`, connecting automatically).
+    fn saved(&mut self) -> PortResult<Vec<SavedNetwork>> {
+        let names = self.known()?;
+        let all = names.into_iter().map(|ssid| SavedNetwork {
+            ssid,
+            auto_connect: true,
+            hidden: false,
+        });
+        Ok(all.collect())
+    }
+    /// Starts a join (it takes up to half a minute): the answer comes from
+    /// [`ConnectPort::join_answer`], the window stays usable meanwhile.
+    fn begin_join(&mut self, join: JoinCall) -> PortResult<()>;
+    /// The answer of the running join (`None`: still running, or none runs).
+    fn join_answer(&mut self) -> Option<PortResult<JoinOutcome>>;
+    /// `net.ipv4_trial`: which interface's address waits for "keep".
+    fn ipv4_trial(&mut self) -> PortResult<Ipv4Trial> {
+        Err(PortError::Unavailable)
+    }
+    /// `audio.app_streams`: the apps that play now, with their volume.
+    fn app_streams(&mut self) -> PortResult<Vec<AppVolume>> {
+        Err(PortError::Unavailable)
+    }
+    /// The microphone's level while `watch` (`audio.watch_level`, renewed now and then;
+    /// `false` stops it): the latest `audio.level`, `None` before the first.
+    fn level(&mut self, _watch: bool) -> Option<u8> {
+        None
+    }
     /// A change of the network service.
     fn change_net(&mut self, call: NetCall) -> PortResult<()>;
     /// `audio.outputs` (`inputs`: `audio.inputs`).
@@ -67,16 +126,60 @@ pub struct BusConnect {
     client: Client,
     /// The answer of the running search (its own thread: the window keeps drawing).
     search: Option<Receiver<PortResult<Vec<NetworkInfo>>>>,
+    /// The answer of the running join (its own thread as well).
+    join: Option<Receiver<PortResult<JoinOutcome>>>,
+    trial: Retained<Ipv4Trial>,
+    level: Option<TypedSubscription<InputLevel>>,
+    /// The last level and when the watch was renewed.
+    seen_level: (Option<u8>, Option<Instant>),
 }
 
 impl BusConnect {
     /// Calls the services over `client`.
     pub fn new(client: Client) -> BusConnect {
         BusConnect {
+            trial: Retained::new(&client),
+            level: client.subscribe::<InputLevel>().ok(),
             client,
             search: None,
+            join: None,
+            seen_level: (None, None),
         }
     }
+}
+
+fn join_now(client: &Client, j: JoinCall) -> PortResult<JoinOutcome> {
+    let reply = match j.hidden {
+        Some(security) => {
+            let hidden = net::JoinHidden {
+                ssid: j.ssid,
+                security,
+                secret: j.secret,
+                remember: j.remember,
+            };
+            call(client, &hidden, SLOW_TIMEOUT)?
+        }
+        None => {
+            let join = net::Join {
+                ssid: j.ssid,
+                secret: j.secret,
+                remember: j.remember,
+            };
+            call(client, &join, SLOW_TIMEOUT)?
+        }
+    };
+    Ok(reply.outcome)
+}
+
+/// Takes the answer of a call running on its own thread (`None`: still running).
+fn answer_of<T>(slot: &mut Option<Receiver<PortResult<T>>>) -> Option<PortResult<T>> {
+    let answer = match slot.as_ref()?.try_recv() {
+        Ok(answer) => answer,
+        Err(TryRecvError::Empty) => return None,
+        Err(TryRecvError::Disconnected) => Err(PortError::Failed),
+    };
+    *slot = None;
+    Some(answer)
 }
 
 fn search(client: &Client) -> PortResult<Vec<NetworkInfo>> {
@@ -114,18 +217,8 @@ fn audio_done(reply: AudioReply) -> PortResult<()> {
 
 impl ConnectPort for BusConnect {
     fn networks(&mut self) -> PortResult<Option<Vec<NetworkInfo>>> {
-        if let Some(rx) = &self.search {
-            return match rx.try_recv() {
-                Ok(answer) => {
-                    self.search = None;
-                    answer.map(Some)
-                }
-                Err(TryRecvError::Empty) => Ok(None),
-                Err(TryRecvError::Disconnected) => {
-                    self.search = None;
-                    Err(PortError::Failed)
-                }
-            };
+        if self.search.is_some() {
+            return answer_of(&mut self.search).map_or(Ok(None), |a| a.map(Some));
         }
         let (tx, rx) = std::sync::mpsc::channel();
         let client = self.client.clone();
@@ -143,21 +236,65 @@ impl ConnectPort for BusConnect {
         Ok(call(&self.client, &net::Known {}, CALL_TIMEOUT)?.ssids)
     }
 
-    fn join(
-        &mut self,
-        ssid: &str,
-        secret: Option<Secret>,
-        remember: bool,
-    ) -> PortResult<JoinOutcome> {
-        let join = net::Join {
-            ssid: ssid.to_owned(),
-            secret,
-            remember,
-        };
-        Ok(call(&self.client, &join, SLOW_TIMEOUT)?.outcome)
+    fn saved(&mut self) -> PortResult<Vec<SavedNetwork>> {
+        match call(&self.client, &net::Saved {}, CALL_TIMEOUT) {
+            Ok(r) => Ok(r.networks),
+            // a service of the release before: the names only
+            Err(_) => Ok(self.known()?.into_iter().map(saved_name).collect()),
+        }
+    }
+
+    fn begin_join(&mut self, j: JoinCall) -> PortResult<()> {
+        if self.join.is_some() {
+            return Err(PortError::Refused(Text::key("app.settings.wifi.join.busy")));
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let client = self.client.clone();
+        std::thread::Builder::new()
+            .name("wifi-join".into())
+            .spawn(move || {
+                let _ = tx.send(join_now(&client, j));
+            })
+            .map_err(|_| PortError::Failed)?;
+        self.join = Some(rx);
+        Ok(())
+    }
+
+    fn join_answer(&mut self) -> Option<PortResult<JoinOutcome>> {
+        answer_of(&mut self.join)
+    }
+
+    fn ipv4_trial(&mut self) -> PortResult<Ipv4Trial> {
+        self.trial.get()
+    }
+
+    fn app_streams(&mut self) -> PortResult<Vec<AppVolume>> {
+        Ok(call(&self.client, &audio::AppStreams {}, CALL_TIMEOUT)?.streams)
+    }
+
+    fn level(&mut self, watch: bool) -> Option<u8> {
+        let renew = self
+            .seen_level
+            .1
+            .is_none_or(|at| at.elapsed() >= LEVEL_RENEW);
+        if !watch || renew {
+            let on = audio::WatchLevel { on: watch };
+            let _ = call(&self.client, &on, CALL_TIMEOUT);
+            self.seen_level.1 = watch.then(Instant::now);
+        }
+        if let Some(sub) = &self.level {
+            while let Ok(Some(l)) = sub.try_recv() {
+                self.seen_level.0 = Some(l.percent);
+            }
+        }
+        self.seen_level.0.filter(|_| watch)
     }
 
     fn change_net(&mut self, c: NetCall) -> PortResult<()> {
+        let c = match more_net(&self.client, c) {
+            Ok(reply) => return net_done(reply?),
+            Err(c) => c,
+        };
         let reply = match c {
             NetCall::SetWifi(on) => call(&self.client, &net::SetWifi { on }, CALL_TIMEOUT)?,
             NetCall::Disconnect => call(&self.client, &net::Disconnect {}, CALL_TIMEOUT)?,
@@ -169,6 +306,8 @@ impl ConnectPort for BusConnect {
                 };
                 call(&self.client, &set, SLOW_TIMEOUT)?
             }
+            // the others went to `more_net` above
+            _ => return Err(PortError::Failed),
         };
         net_done(reply)
     }
@@ -189,36 +328,37 @@ impl ConnectPort for BusConnect {
             AudioCall::Mute(on) => call(&self.client, &audio::SetMute { on }, CALL_TIMEOUT)?,
             AudioCall::Output(id) => call(&self.client, &audio::SetOutput { id }, CALL_TIMEOUT)?,
             AudioCall::Input(id) => call(&self.client, &audio::SetInput { id }, CALL_TIMEOUT)?,
+            AudioCall::AppVolume(app, percent) => {
+                let set = audio::SetAppVolume { app, percent };
+                call(&self.client, &set, CALL_TIMEOUT)?
+            }
         };
         audio_done(reply)
     }
 }
 
-/// The network and sound services of the tests: their data in the shared world.
-#[derive(Debug, Clone)]
-pub struct FakeConnect(pub Shared);
-
-/// What the fake network and sound services hold.
-#[derive(Debug, Clone, Default)]
-pub struct ConnectWorld {
-    /// Access points (`None`: the call fails).
-    pub networks: Option<Vec<NetworkInfo>>,
-    /// The search is still running (the list is not there yet).
-    pub searching: bool,
-    /// Saved networks (`None`: the call fails).
-    pub known: Option<Vec<String>>,
-    /// The answer of the next joins (`None`: connected).
-    pub join_answer: Option<JoinOutcome>,
-    /// Every join: network, password, save.
-    pub joins: Vec<(String, Option<Secret>, bool)>,
-    /// Outputs (`None`: the call fails).
-    pub outputs: Option<Vec<Output>>,
-    /// Microphones (`None`: the call fails).
-    pub inputs: Option<Vec<Output>>,
+fn saved_name(ssid: String) -> SavedNetwork {
+    SavedNetwork {
+        ssid,
+        auto_connect: true,
+        hidden: false,
+    }
 }
 
-#[path = "connect_fake.rs"]
-mod fake_impl;
+/// The changes added for Settings (`Err`: another change, given back).
+fn more_net(client: &Client, c: NetCall) -> Result<PortResult<NetReply>, NetCall> {
+    let t = CALL_TIMEOUT;
+    Ok(match c {
+        NetCall::AutoConnect(ssid, on) => call(client, &net::SetAutoConnect { ssid, on }, t),
+        NetCall::Airplane(on) => call(client, &net::SetAirplane { on }, t),
+        NetCall::TryIpv4(interface, config) => {
+            call(client, &net::TryIpv4 { interface, config }, SLOW_TIMEOUT)
+        }
+        NetCall::KeepIpv4(interface) => call(client, &net::KeepIpv4 { interface }, t),
+        NetCall::RevertIpv4(interface) => call(client, &net::RevertIpv4 { interface }, t),
+        other => return Err(other),
+    })
+}
 
 impl ConnectPort for super::bus::BusStatus {
     fn networks(&mut self) -> PortResult<Option<Vec<NetworkInfo>>> {
@@ -229,13 +369,28 @@ impl ConnectPort for super::bus::BusStatus {
         self.connect.known()
     }
 
-    fn join(
-        &mut self,
-        ssid: &str,
-        secret: Option<Secret>,
-        remember: bool,
-    ) -> PortResult<JoinOutcome> {
-        self.connect.join(ssid, secret, remember)
+    fn saved(&mut self) -> PortResult<Vec<SavedNetwork>> {
+        self.connect.saved()
+    }
+
+    fn begin_join(&mut self, join: JoinCall) -> PortResult<()> {
+        self.connect.begin_join(join)
+    }
+
+    fn join_answer(&mut self) -> Option<PortResult<JoinOutcome>> {
+        self.connect.join_answer()
+    }
+
+    fn ipv4_trial(&mut self) -> PortResult<Ipv4Trial> {
+        self.connect.ipv4_trial()
+    }
+
+    fn app_streams(&mut self) -> PortResult<Vec<AppVolume>> {
+        self.connect.app_streams()
+    }
+
+    fn level(&mut self, watch: bool) -> Option<u8> {
+        self.connect.level(watch)
     }
 
     fn change_net(&mut self, call: NetCall) -> PortResult<()> {

@@ -1,26 +1,35 @@
-//! Clicks of the Wi-Fi page and its password dialog, and "ask for an address again" of the
-//! Network page. What a click on a network does, the password step and what the answer of
-//! `net.join` means come from the Wi-Fi model shared with the desktop (`ultar-netui`); the
-//! typed password goes from the dialog's field into the one `net.join` call and is never
-//! kept in the state or written to the log.
+//! Clicks of the Wi-Fi page and its password dialog. What a click on a network does, the
+//! password step and what the answer of `net.join` means come from the Wi-Fi model shared
+//! with the desktop (`ultar-netui`); the typed password goes from the dialog's field into the
+//! one join call and is never kept in the state or written to the log. A join takes up to
+//! half a minute: it runs on its own ([`ConnectPort::begin_join`]), the window stays usable,
+//! the Connect button shows that it works, and the answer is taken at the next look
+//! ([`poll_join`]).
+//!
+//! [`ConnectPort::begin_join`]: crate::service::connect::ConnectPort::begin_join
 
 use super::{ask, close, Ctl, Outcome};
 use crate::action::Act;
 use crate::areas::StatusKind;
-use crate::service::connect::NetCall;
+use crate::service::connect::{JoinCall, NetCall};
 use crate::service::{PortError, PortResult, Ports};
 use crate::state::{DialogPurpose, State};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::JoinOutcome;
 use ultar_bus::Text;
-use ultar_netui::{Joined, NetworkClick, WifiPage};
+use ultar_netui::{Joined, NetworkClick, WifiPage, HIDDEN_SECURITY};
 use ultar_ui::event::ActionKind;
 use ultar_ui::widgets::{Label, Tone};
 
-/// Reads the saved networks (they stay as they were when the service does not answer).
+#[path = "wifi_hidden.rs"]
+mod hidden;
+pub use hidden::hidden_dialog;
+
+/// Reads the saved networks with their choices (they stay as they were when the service does
+/// not answer).
 pub fn load_known(state: &mut State, ports: &mut Ports) {
-    if let Ok(known) = ports.status.known() {
-        state.status.wifi.set_known(known);
+    if let Ok(saved) = ports.status.saved() {
+        state.status.wifi.set_saved(saved);
     }
 }
 
@@ -59,7 +68,9 @@ pub fn owns(act: Act) -> bool {
             | Act::WifiRescan
             | Act::WifiWired
             | Act::WifiRemember
-            | Act::NetRenew(_)
+            | Act::WifiHidden
+            | Act::WifiHiddenSecurity
+            | Act::WifiAuto(_)
     )
 }
 
@@ -74,7 +85,7 @@ fn changed(c: &mut Ctl<'_>, result: PortResult<()>) -> Outcome {
 
 /// Handles a click.
 pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
-    use ActionKind::{Activated, Toggled};
+    use ActionKind::{Activated, Selected, Toggled};
     match (act, kind) {
         (Act::WifiRadio, Toggled(on)) => {
             let result = c.ports.status.change_net(NetCall::SetWifi(on));
@@ -91,6 +102,13 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
             }
             None => Outcome::default(),
         },
+        (Act::WifiAuto(n), Toggled(on)) => match c.state.status.wifi.known.get(n).cloned() {
+            Some(ssid) => {
+                let result = c.ports.status.change_net(NetCall::AutoConnect(ssid, on));
+                changed(c, result)
+            }
+            None => Outcome::default(),
+        },
         (Act::WifiRescan, Activated) => changed(c, Ok(())),
         (Act::WifiJoin(n), Activated) => network(c, n),
         (Act::WifiWired, Activated) => match crate::areas::index_of("network") {
@@ -101,7 +119,16 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
             c.state.status.wifi.set_remember(on);
             Outcome::default()
         }
-        (Act::NetRenew(n), Activated) => renew(c, n),
+        (Act::WifiHidden, Activated) => {
+            c.state.status.wifi.ask_hidden();
+            ask(c.state, DialogPurpose::WifiHidden)
+        }
+        (Act::WifiHiddenSecurity, Selected(i)) => {
+            if let Some(&security) = HIDDEN_SECURITY.get(i) {
+                c.state.status.wifi.set_hidden_security(security);
+            }
+            Outcome::default()
+        }
         _ => Outcome::default(),
     }
 }
@@ -115,8 +142,16 @@ fn network(c: &mut Ctl<'_>, n: usize) -> Outcome {
     };
     match wifi.click(&ssid) {
         NetworkClick::Join(ssid) => {
-            let answer = c.ports.status.join(&ssid, None, true);
-            joined(c, &ssid, answer)
+            if !c.state.status.wifi.begin_direct(&ssid) {
+                return Outcome::toast(Tone::Info, "app.settings.wifi.join.busy");
+            }
+            let join = JoinCall {
+                ssid,
+                secret: None,
+                remember: true,
+                hidden: None,
+            };
+            start(c, join)
         }
         NetworkClick::AskPassword(ssid, security) => {
             c.state.status.wifi.ask_password(&ssid, security);
@@ -128,6 +163,39 @@ fn network(c: &mut Ctl<'_>, n: usize) -> Outcome {
         }
         NetworkClick::Nothing => Outcome::default(),
     }
+}
+
+/// Sends a join; a fast answer is taken at once, a slow one at a later look ([`poll_join`]).
+/// Meanwhile the page says that it connects and stays usable.
+fn start(c: &mut Ctl<'_>, join: JoinCall) -> Outcome {
+    let ssid = join.ssid.clone();
+    if let Err(e) = c.ports.status.begin_join(join) {
+        return joined(c, &ssid, Err(e));
+    }
+    match c.ports.status.join_answer() {
+        Some(answer) => joined(c, &ssid, answer),
+        None => {
+            busy(c, true);
+            Outcome {
+                rebuild: c.state.dialog.is_none(),
+                ..Outcome::default()
+            }
+        }
+    }
+}
+
+/// The Connect button of an open dialog shows that the join runs (or no more).
+fn busy(c: &mut Ctl<'_>, on: bool) {
+    if let Some(ok) = c.view.node(Act::DialogOk) {
+        let _ = c.ui.set_loading(ok, on);
+    }
+}
+
+/// The answer of a running join, once it is there (`None`: none runs, or not yet).
+pub fn poll_join(c: &mut Ctl<'_>) -> Option<Outcome> {
+    let ssid = c.state.status.wifi.join_running()?.to_owned();
+    let answer = c.ports.status.join_answer()?;
+    Some(joined(c, &ssid, answer))
 }
 
 /// The password dialog: Cancel closes it; Connect (or Enter in the field) joins with the
@@ -144,22 +212,28 @@ pub fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         .unwrap_or_default();
     let secret = Secret::new(typed);
     let Some((ssid, remember)) = c.state.status.wifi.begin_join(!secret.is_empty()) else {
-        if let Some(f) = field {
+        if let (Some(f), false) = (field, c.state.status.wifi.join_running().is_some()) {
             let _ =
                 c.ui.set_error(f, Some(Label::key("app.settings.wifi.join.empty")));
         }
         return Outcome::default();
     };
-    let answer = c.ports.status.join(&ssid, Some(secret), remember);
-    joined(c, &ssid, answer)
+    let join = JoinCall {
+        ssid,
+        secret: Some(secret),
+        remember,
+        hidden: None,
+    };
+    start(c, join)
 }
 
-/// What the answer of `net.join` changes: connected - the dialog closes and the page shows
-/// the network on top; failed - the reason at the field, the typed text stays, the button
-/// says "type again" when the password was the cause; a saved network whose password no
-/// longer fits - the dialog opens.
+/// What the answer of a join changes: connected - the dialog closes and the page shows the
+/// network on top; failed - the reason at the field, the typed text stays, the button says
+/// "type again" when the password was the cause; a saved network whose password no longer
+/// fits - the dialog opens.
 fn joined(c: &mut Ctl<'_>, ssid: &str, answer: PortResult<JoinOutcome>) -> Outcome {
     let port_error = answer.as_ref().err().map(PortError::text);
+    busy(c, false);
     match c.state.status.wifi.joined(ssid, answer.ok()) {
         Joined::Connected => {
             reload(c.state, c.ports);
@@ -179,6 +253,7 @@ fn joined(c: &mut Ctl<'_>, ssid: &str, answer: PortResult<JoinOutcome>) -> Outco
         Joined::Unexpected => {
             let text = port_error.unwrap_or_else(|| Text::key("app.settings.wifi.join.failed"));
             Outcome {
+                rebuild: true,
                 toast: Some((Tone::Danger, text)),
                 ..Outcome::default()
             }
@@ -186,7 +261,8 @@ fn joined(c: &mut Ctl<'_>, ssid: &str, answer: PortResult<JoinOutcome>) -> Outco
     }
 }
 
-/// The reason at the password field (in place: the typed text stays) and the button's words.
+/// The reason at the field it is about (in place: the typed text stays) and the button's
+/// words: the password field, or for a hidden network that was not found its name.
 fn show_failure(c: &mut Ctl<'_>, port_error: Option<Text>) {
     let Some(j) = c.state.status.wifi.joining.clone() else {
         return;
@@ -196,30 +272,13 @@ fn show_failure(c: &mut Ctl<'_>, port_error: Option<Text>) {
         (None, Some(outcome)) => Label::key(crate::view::wifi::join_error_key(outcome)),
         (None, None) => return,
     };
-    if let Some(f) = c.view.dialog_fields.first().copied() {
+    let at = usize::from(j.hidden && j.type_again());
+    if let Some(f) = c.view.dialog_fields.get(at).copied() {
         let _ = c.ui.set_error(f, Some(reason));
         let _ = c.ui.focus(f);
     }
     if let (true, Some(ok)) = (j.type_again(), c.view.node(Act::DialogOk)) {
         let _ =
             c.ui.set_label(ok, Label::key("app.settings.wifi.join.again"));
-    }
-}
-
-/// "Ask for an address again" of wired interface `n`.
-fn renew(c: &mut Ctl<'_>, n: usize) -> Outcome {
-    let net = c.state.status.net.as_ref();
-    let Some(name) = net.and_then(|s| s.ethernet.get(n)).map(|l| l.name.clone()) else {
-        return Outcome::default();
-    };
-    let result = c.ports.status.change_net(NetCall::Renew(name));
-    super::load_status(c.state, c.ports, StatusKind::Network);
-    Outcome {
-        rebuild: true,
-        toast: Some(match result {
-            Ok(()) => (Tone::Success, Text::key("app.settings.net.renew.done")),
-            Err(e) => (Tone::Danger, e.text()),
-        }),
-        ..Outcome::default()
     }
 }

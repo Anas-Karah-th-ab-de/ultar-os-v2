@@ -1,5 +1,7 @@
-//! Clicks of the Sound page: the output, the volume, mute and the microphone - each one call
-//! of the sound service (`audio.set_output`, `set_volume`, `set_mute`, `set_input`).
+//! Clicks of the Sound page: the output, the volume, mute, the microphone and the volume of
+//! each app that plays - each one call of the sound service (`audio.set_output`,
+//! `set_volume`, `set_mute`, `set_input`, `set_app_volume`). While the page is open it
+//! watches the microphone's level (`audio.watch_level`) and draws it in place.
 
 use super::{Ctl, Outcome};
 use crate::action::Act;
@@ -10,33 +12,44 @@ use crate::state::State;
 use ultar_ui::event::ActionKind;
 use ultar_ui::widgets::Tone;
 
-/// Reads the outputs and the microphones (`None` each: the service does not list them).
+/// Reads the outputs, the microphones and the apps that play (`None` each: the service does
+/// not list them).
 pub fn load(state: &mut State, ports: &mut Ports) {
-    state.status.sound_devices = (
-        ports.status.devices(false).ok(),
-        ports.status.devices(true).ok(),
-    );
+    let sound = &mut state.status.sound;
+    sound.outputs = ports.status.devices(false).ok();
+    sound.inputs = ports.status.devices(true).ok();
+    sound.apps = ports.status.app_streams().ok();
+}
+
+/// The level on the Sound page (watched while it is open, in place); elsewhere the watch ends.
+pub fn poll_level(c: &mut Ctl<'_>) {
+    let open = c.state.page() == crate::areas::PageKind::Status(StatusKind::Sound);
+    let level = c.ports.status.level(open);
+    if let (Some(meter), true) = (c.view.node(Act::SoundLevel), open) {
+        let _ =
+            c.ui.set_progress(meter, Some(f32::from(level.unwrap_or(0)) / 100.0));
+    }
 }
 
 /// `true` for the actions of this page.
 pub fn owns(act: Act) -> bool {
     matches!(
         act,
-        Act::SoundOutput | Act::SoundVolume | Act::SoundMute | Act::SoundInput
+        Act::SoundOutput | Act::SoundVolume | Act::SoundMute | Act::SoundInput | Act::SoundApp(_)
     )
 }
 
 /// Handles a click.
 pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     use ActionKind::{Selected, Toggled, ValueChanged};
-    let devices = &c.state.status.sound_devices;
+    let sound = &c.state.status.sound;
     let call = match (act, kind) {
-        (Act::SoundOutput, Selected(i)) => match devices.0.as_ref().and_then(|o| o.get(i)) {
+        (Act::SoundOutput, Selected(i)) => match sound.outputs.as_ref().and_then(|o| o.get(i)) {
             Some(o) => AudioCall::Output(o.id.clone()),
             None => return Outcome::default(),
         },
         (Act::SoundInput, Selected(0)) => AudioCall::Input(String::new()),
-        (Act::SoundInput, Selected(i)) => match devices.1.as_ref().and_then(|o| o.get(i - 1)) {
+        (Act::SoundInput, Selected(i)) => match sound.inputs.as_ref().and_then(|o| o.get(i - 1)) {
             Some(o) => AudioCall::Input(o.id.clone()),
             None => return Outcome::default(),
         },
@@ -45,6 +58,13 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
             return in_place(c, AudioCall::Volume(percent));
         }
         (Act::SoundMute, Toggled(on)) => return in_place(c, AudioCall::Mute(on)),
+        (Act::SoundApp(n), ValueChanged(v)) => match sound.apps.as_ref().and_then(|a| a.get(n)) {
+            Some(a) => {
+                let (app, percent) = (a.app.clone(), v.round().clamp(0.0, 100.0) as u8);
+                return in_place(c, AudioCall::AppVolume(app, percent));
+            }
+            None => return Outcome::default(),
+        },
         _ => return Outcome::default(),
     };
     let result = c.ports.status.change_audio(call);
@@ -57,11 +77,18 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
 /// the state follows so the next look at the service finds nothing new.
 fn in_place(c: &mut Ctl<'_>, call: AudioCall) -> Outcome {
     let result = c.ports.status.change_audio(call.clone());
+    if let (Ok(()), AudioCall::AppVolume(app, p)) = (&result, &call) {
+        for a in c.state.status.sound.apps.iter_mut().flatten() {
+            if a.app == *app {
+                a.percent = *p;
+            }
+        }
+    }
     if result.is_ok() {
         if let Some(a) = c.state.status.audio.as_mut() {
-            match call {
-                AudioCall::Volume(p) => a.volume_percent = p,
-                AudioCall::Mute(on) => a.muted = on,
+            match &call {
+                AudioCall::Volume(p) => a.volume_percent = *p,
+                AudioCall::Mute(on) => a.muted = *on,
                 _ => {}
             }
         }

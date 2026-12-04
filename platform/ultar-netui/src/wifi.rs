@@ -2,7 +2,7 @@
 //! name (the strongest access point, the connected one first), joining without asking
 //! (open or saved), asking for the password first, leaving the connected one.
 
-use ultar_bus::messages::net::{NetworkInfo, WifiLink, WifiPhase, WifiSecurity};
+use ultar_bus::messages::net::{NetworkInfo, SavedNetwork, WifiLink, WifiPhase, WifiSecurity};
 
 /// Most networks listed (one row per name).
 pub const MAX_NETWORKS: usize = 12;
@@ -20,8 +20,13 @@ pub struct Wifi {
     pub networks: Option<Vec<NetworkInfo>>,
     /// The saved networks (`net.known`), at most [`MAX_KNOWN`].
     pub known: Vec<String>,
+    /// The saved networks with their choices (`net.saved`; empty: not asked, or a service
+    /// that does not offer it – then every saved network connects automatically).
+    pub saved: Vec<SavedNetwork>,
     /// The join of a network that needs a password, while it is asked for.
     pub joining: Option<crate::join::Joining>,
+    /// A join without password step that runs now (an open or saved network).
+    pub connecting: Option<String>,
 }
 
 impl Wifi {
@@ -35,6 +40,20 @@ impl Wifi {
     pub fn set_known(&mut self, mut ssids: Vec<String>) {
         ssids.truncate(MAX_KNOWN);
         self.known = ssids;
+    }
+
+    /// Keeps the saved networks with their choices (also their names, as `known`).
+    pub fn set_saved(&mut self, mut saved: Vec<SavedNetwork>) {
+        saved.truncate(MAX_KNOWN);
+        self.known = saved.iter().map(|s| s.ssid.clone()).collect();
+        self.saved = saved;
+    }
+
+    /// Whether saved network `ssid` is joined automatically (`true` when not known).
+    pub fn auto_connect(&self, ssid: &str) -> bool {
+        (self.saved.iter())
+            .find(|s| s.ssid == ssid)
+            .is_none_or(|s| s.auto_connect)
     }
 
     /// The networks as listed (see [`listed`]); empty before the first answer.

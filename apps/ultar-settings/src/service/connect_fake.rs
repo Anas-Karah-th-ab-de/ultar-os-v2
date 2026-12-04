@@ -1,11 +1,12 @@
 //! The fake network and sound services: every change is logged (`service.method args`,
 //! never a password) and changes the shared world the way the real service would report it.
 
-use super::{AudioCall, ConnectPort, FakeConnect, NetCall};
+use super::{AudioCall, ConnectPort, FakeConnect, JoinCall, NetCall};
 use crate::service::{PortError, PortResult};
-use ultar_bus::messages::audio::Output;
-use ultar_bus::messages::auth::Secret;
-use ultar_bus::messages::net::{JoinOutcome, LinkState, NetworkInfo};
+use ultar_bus::messages::audio::{AppVolume, Output};
+use ultar_bus::messages::net::{
+    AddressMethod, Ipv4Config, Ipv4Trial, JoinOutcome, LinkState, NetworkInfo, SavedNetwork,
+};
 
 impl FakeConnect {
     /// Logs a change; refused when the world says so.
@@ -42,6 +43,95 @@ impl FakeConnect {
     }
 }
 
+impl FakeConnect {
+    /// The changes added for Settings, as the network service would report them.
+    fn more_net(&self, c: NetCall) -> PortResult<()> {
+        match c {
+            NetCall::AutoConnect(ssid, on) => {
+                self.change(format!("net.set_auto_connect {ssid} {on}"))?;
+                let manual = &mut self.0.borrow_mut().system.connect.manual;
+                manual.retain(|s| *s != ssid);
+                if !on {
+                    manual.push(ssid);
+                }
+            }
+            NetCall::Airplane(on) => {
+                self.change(format!("net.set_airplane {on}"))?;
+                if let Some(n) = self.0.borrow_mut().net.as_mut() {
+                    n.airplane = on;
+                    n.wifi_on = !on;
+                }
+            }
+            NetCall::TryIpv4(interface, config) => self.try_ipv4(interface, config)?,
+            NetCall::KeepIpv4(interface) => {
+                self.change(format!("net.keep_ipv4 {interface}"))?;
+                self.0.borrow_mut().system.connect.trial = Some(Ipv4Trial::default());
+            }
+            NetCall::RevertIpv4(interface) => {
+                self.change(format!("net.revert_ipv4 {interface}"))?;
+                self.end_trial(&interface);
+            }
+            _ => return Err(PortError::Failed),
+        }
+        Ok(())
+    }
+
+    fn try_ipv4(&self, interface: String, config: Ipv4Config) -> PortResult<()> {
+        let what = match &config {
+            Ipv4Config::Static {
+                address,
+                gateway,
+                dns,
+            } => {
+                let router = gateway.as_deref().unwrap_or("-");
+                format!("static {address} {router} {}", dns.join(","))
+            }
+            other => format!("{other:?}").to_lowercase(),
+        };
+        self.change(format!("net.try_ipv4 {interface} {what}"))?;
+        let mut w = self.0.borrow_mut();
+        let link = w
+            .net
+            .as_mut()
+            .and_then(|n| n.ethernet.iter_mut().find(|l| l.name == interface));
+        if let (
+            Some(l),
+            Ipv4Config::Static {
+                address,
+                gateway,
+                dns,
+            },
+        ) = (link, config)
+        {
+            l.method = AddressMethod::Static;
+            l.address = Some(address);
+            l.gateway = gateway;
+            l.dns = dns;
+        }
+        w.system.connect.trial = Some(Ipv4Trial {
+            interface: Some(interface),
+            reverted: false,
+        });
+        Ok(())
+    }
+
+    /// The trial of `interface` taken back: DHCP again (the fake's previous setting).
+    pub fn end_trial(&self, interface: &str) {
+        let mut w = self.0.borrow_mut();
+        let link = w
+            .net
+            .as_mut()
+            .and_then(|n| n.ethernet.iter_mut().find(|l| l.name == interface));
+        if let Some(l) = link {
+            l.method = AddressMethod::Dhcp;
+        }
+        w.system.connect.trial = Some(Ipv4Trial {
+            interface: None,
+            reverted: true,
+        });
+    }
+}
+
 impl ConnectPort for FakeConnect {
     fn networks(&mut self) -> PortResult<Option<Vec<NetworkInfo>>> {
         let w = self.0.borrow();
@@ -61,36 +151,68 @@ impl ConnectPort for FakeConnect {
         w.system.connect.known.clone().ok_or(PortError::Unavailable)
     }
 
-    fn join(
-        &mut self,
-        ssid: &str,
-        secret: Option<Secret>,
-        remember: bool,
-    ) -> PortResult<JoinOutcome> {
-        let given = if secret.is_some() { "yes" } else { "no" };
-        self.change(format!(
-            "net.join {ssid} password={given} remember={remember}"
-        ))?;
-        let answer = {
-            let mut w = self.0.borrow_mut();
-            w.system
-                .connect
-                .joins
-                .push((ssid.to_owned(), secret, remember));
-            w.system
-                .connect
-                .join_answer
-                .unwrap_or(JoinOutcome::Connected)
+    fn saved(&mut self) -> PortResult<Vec<SavedNetwork>> {
+        let w = self.0.borrow();
+        let c = &w.system.connect;
+        let known = c.known.clone().ok_or(PortError::Unavailable)?;
+        let saved = known.into_iter().map(|ssid| SavedNetwork {
+            auto_connect: !c.manual.contains(&ssid),
+            hidden: false,
+            ssid,
+        });
+        Ok(saved.collect())
+    }
+
+    fn begin_join(&mut self, j: JoinCall) -> PortResult<()> {
+        let given = if j.secret.is_some() { "yes" } else { "no" };
+        let (ssid, remember) = (&j.ssid, j.remember);
+        let call = match j.hidden {
+            Some(sec) => {
+                format!("net.join_hidden {ssid} {sec:?} password={given} remember={remember}")
+            }
+            None => format!("net.join {ssid} password={given} remember={remember}"),
         };
+        self.change(call)?;
+        let entry = (j.ssid, j.secret, j.remember, j.hidden);
+        let mut w = self.0.borrow_mut();
+        w.system.connect.joins.push(entry.clone());
+        w.system.connect.join_waiting = Some(entry);
+        Ok(())
+    }
+
+    fn join_answer(&mut self) -> Option<PortResult<JoinOutcome>> {
+        let (ssid, remember) = {
+            let mut w = self.0.borrow_mut();
+            if w.system.connect.join_running {
+                return None;
+            }
+            let (ssid, _, remember, _) = w.system.connect.join_waiting.take()?;
+            (ssid, remember)
+        };
+        let answer = (self.0.borrow().system.connect.join_answer).unwrap_or(JoinOutcome::Connected);
         if answer == JoinOutcome::Connected {
-            self.connect_to(Some(ssid));
+            self.connect_to(Some(&ssid));
             let mut w = self.0.borrow_mut();
             let known = w.system.connect.known.get_or_insert_with(Vec::new);
-            if remember && !known.iter().any(|k| k == ssid) {
-                known.insert(0, ssid.to_owned());
+            if remember && !known.iter().any(|k| *k == ssid) {
+                known.insert(0, ssid);
             }
         }
-        Ok(answer)
+        Some(Ok(answer))
+    }
+
+    fn ipv4_trial(&mut self) -> PortResult<Ipv4Trial> {
+        (self.0.borrow().system.connect.trial.clone()).ok_or(PortError::Unavailable)
+    }
+
+    fn app_streams(&mut self) -> PortResult<Vec<AppVolume>> {
+        (self.0.borrow().system.connect.app_streams.clone()).ok_or(PortError::Unavailable)
+    }
+
+    fn level(&mut self, watch: bool) -> Option<u8> {
+        let mut w = self.0.borrow_mut();
+        w.system.connect.level.1 = watch;
+        w.system.connect.level.0.filter(|_| watch)
     }
 
     fn change_net(&mut self, c: NetCall) -> PortResult<()> {
@@ -118,6 +240,7 @@ impl ConnectPort for FakeConnect {
                 }
             }
             NetCall::Renew(interface) => self.change(format!("net.set_ipv4 {interface} renew"))?,
+            other => self.more_net(other)?,
         }
         Ok(())
     }
@@ -166,6 +289,15 @@ impl ConnectPort for FakeConnect {
             AudioCall::Input(id) => {
                 self.change(format!("audio.set_input {id}"))?;
                 Self::pick(&mut self.0.borrow_mut().system.connect.inputs, &id);
+            }
+            AudioCall::AppVolume(app, percent) => {
+                self.change(format!("audio.set_app_volume {app} {percent}"))?;
+                let mut w = self.0.borrow_mut();
+                for a in w.system.connect.app_streams.iter_mut().flatten() {
+                    if a.app == app {
+                        a.percent = percent;
+                    }
+                }
             }
         }
         Ok(())

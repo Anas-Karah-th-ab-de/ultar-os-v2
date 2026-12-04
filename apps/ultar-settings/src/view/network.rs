@@ -10,7 +10,7 @@ use ultar_bus::messages::net::{AddressMethod, LinkState, NetLink, NetState};
 use ultar_ui::layout::Sizing;
 use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Button, Card, Label, Row, Text};
+use ultar_ui::widgets::{Button, ButtonVariant, Card, InfoBar, Label, Row, Switch, Text, Tone};
 
 /// The order of the cards: connected, getting an address, without cable, off.
 fn rank(l: &NetLink) -> u8 {
@@ -35,7 +35,15 @@ fn name(l: &NetLink) -> Label {
 
 /// Builds the page below its title (`net.state` was read).
 pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, net: &NetState) -> Result<(), UiError> {
+    trial(cx, content)?;
     let card = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
+    if net.airplane_possible {
+        let row =
+            Row::new(k("app.settings.net.airplane")).sublabel(k("app.settings.net.airplane.sub"));
+        let row = cx.ui.add(card, row)?;
+        let switch = Switch::new(k("app.settings.net.airplane"), net.airplane);
+        cx.act(row, switch, Act::NetAirplane)?;
+    }
     let mut rows = vec![
         ("app.settings.status.net.internet", status::internet(net)),
         (
@@ -99,11 +107,47 @@ fn connected(cx: &mut Cx<'_>, content: NodeId, l: &NetLink, i: usize) -> Result<
     }
     if l.method == AddressMethod::Dhcp {
         let row = Row::new(k("app.settings.net.renew")).sublabel(k("app.settings.net.renew.sub"));
-        let row = cx.ui.add(card, row.last())?;
+        let row = cx.ui.add(card, row)?;
         let button = Button::new(k("app.settings.net.renew.button"));
         cx.act(row, button, Act::NetRenew(i))?;
     } else {
         muted(cx.ui, card, k("app.settings.net.fixed"))?;
     }
-    Ok(())
+    address(cx, card, l, i)
+}
+
+/// A fixed address for the interface, or back to DHCP – both on trial.
+fn address(cx: &mut Cx<'_>, card: NodeId, l: &NetLink, i: usize) -> Result<(), UiError> {
+    let fixed = l.method == AddressMethod::Static;
+    let sub = if fixed {
+        "app.settings.net.ipv4.sub.fixed"
+    } else {
+        "app.settings.net.ipv4.sub"
+    };
+    let row = Row::new(k("app.settings.net.ipv4")).sublabel(k(sub));
+    let row = cx.ui.add(card, row.last())?;
+    if fixed {
+        let dhcp = Button::new(k("app.settings.net.ipv4.dhcp")).variant(ButtonVariant::Quiet);
+        cx.act(row, dhcp, Act::NetDhcp(i))?;
+    }
+    let edit = Button::new(k("app.settings.net.ipv4.edit"));
+    cx.act(row, edit, Act::NetIpv4(i)).map(|_| ())
+}
+
+/// The bar of an address that waits for "Keep" (the service takes it back after 15 s).
+fn trial(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+    let Some(name) = cx.state.status.lines.trial_of().map(str::to_owned) else {
+        return Ok(());
+    };
+    let message = Label::key_with("app.settings.net.trial.text", &[("name", &name)]);
+    let bar = InfoBar::new(Tone::Warning, k("app.settings.net.trial")).message(message);
+    cx.ui.add(content, bar)?;
+    let card = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
+    let row = cx
+        .ui
+        .add(card, Row::new(k("app.settings.net.trial.ask")).last())?;
+    let back = Button::new(k("app.settings.net.trial.revert"));
+    cx.act(row, back, Act::NetRevert)?;
+    let keep = Button::new(k("app.settings.net.trial.keep")).variant(ButtonVariant::Primary);
+    cx.act(row, keep, Act::NetKeep).map(|_| ())
 }

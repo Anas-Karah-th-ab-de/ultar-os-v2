@@ -126,8 +126,24 @@ pub enum Act {
     WifiWired,
     /// Wi-Fi password dialog: save the network and connect to it automatically.
     WifiRemember,
+    /// Wi-Fi page: "Add a hidden network" (name, security, password).
+    WifiHidden,
+    /// Hidden-network dialog: the security.
+    WifiHiddenSecurity,
+    /// Wi-Fi page: "connect automatically" of saved network `n` (in the order shown).
+    WifiAuto(usize),
     /// Network page: ask the DHCP server of wired interface `n` again.
     NetRenew(usize),
+    /// Network page: airplane mode.
+    NetAirplane,
+    /// Network page: "Fixed address…" of wired interface `n`.
+    NetIpv4(usize),
+    /// Network page: back to an automatic address (DHCP) for wired interface `n`.
+    NetDhcp(usize),
+    /// Network page: keep the changed address (before it is taken back).
+    NetKeep,
+    /// Network page: take the changed address back now.
+    NetRevert,
     /// Sound page: the output.
     SoundOutput,
     /// Sound page: the volume of the output.
@@ -136,6 +152,10 @@ pub enum Act {
     SoundMute,
     /// Sound page: the microphone.
     SoundInput,
+    /// Sound page: the volume of app `n` (in the order shown).
+    SoundApp(usize),
+    /// Sound page: the microphone's level (shown, not clicked).
+    SoundLevel,
     /// Enter (or replace) the key of the cloud model.
     CloudKey,
     /// Forget the key of the cloud model.

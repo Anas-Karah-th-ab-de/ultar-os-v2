@@ -17,6 +17,7 @@ pub mod helper;
 pub mod mesh;
 pub mod metrics;
 mod more;
+mod net_ipv4;
 mod network;
 pub(crate) mod panel;
 pub use panel::{control_of, is_place_format, place_text, Control};
@@ -26,6 +27,7 @@ pub mod status;
 mod summary;
 mod voice;
 pub mod wifi;
+mod wifi_hidden;
 mod wifi_join;
 
 use crate::action::{Act, Registry};
