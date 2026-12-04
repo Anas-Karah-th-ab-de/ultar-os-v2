@@ -186,6 +186,22 @@ impl Node {
         self.offer(target, &activity, now)
     }
 
+    /// The file at `path`, open for sending: opened by the file gate when there is one
+    /// (this service then reaches no folder of the person), else by this service inside
+    /// its shared folders.
+    fn outgoing(&self, path: &str) -> Option<transfer::Outgoing> {
+        match &self.gate {
+            Some(gate) => {
+                let (file, name) = gate.open(path)?;
+                transfer::Outgoing::from_file(file, &name).ok()
+            }
+            None => {
+                let real = transfer::shareable(Path::new(path), &self.config.share)?;
+                transfer::Outgoing::open(&real).ok()
+            }
+        }
+    }
+
     fn offer(
         &mut self,
         target: Target,
@@ -194,13 +210,10 @@ impl Node {
     ) -> (SendOutcome, Vec<Effect>) {
         let carries = target.stage != Stage::RemoteView;
         let file = match activity.file.as_deref().filter(|_| carries) {
-            Some(path) => {
-                let real = transfer::shareable(Path::new(path), &self.config.share);
-                match real.map(|p| transfer::Outgoing::open(&p)) {
-                    Some(Ok(file)) => Some(file),
-                    _ => return (SendOutcome::NoActivity, Vec::new()),
-                }
-            }
+            Some(path) => match self.outgoing(path) {
+                Some(file) => Some(file),
+                None => return (SendOutcome::NoActivity, Vec::new()),
+            },
             None => None,
         };
         self.offers.next += 1;

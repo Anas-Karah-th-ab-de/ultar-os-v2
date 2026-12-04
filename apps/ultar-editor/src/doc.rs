@@ -59,6 +59,11 @@ pub struct Doc {
     /// The file; `None` for a new document not saved yet.
     pub path: Option<PathBuf>,
     starts: Vec<usize>,
+    /// The name of a document that was handed over open (it has no path here).
+    label: Option<String>,
+    /// The open file such a document is saved into: made by the launcher where the
+    /// person chose ("save as" through the picker).
+    kept: Option<std::sync::Arc<std::fs::File>>,
 }
 
 impl Source for Doc {
@@ -88,6 +93,8 @@ impl Doc {
             buffer,
             path,
             starts: Vec::new(),
+            label: None,
+            kept: None,
         };
         d.reindex();
         d
@@ -112,6 +119,7 @@ impl Doc {
             .as_ref()
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
+            .or_else(|| self.label.clone())
     }
 
     /// `true` when there are unsaved changes.
@@ -169,6 +177,11 @@ impl Doc {
 
     /// Saves to its file: a temporary file next to it, synced, then renamed over it.
     pub fn save(&mut self) -> Result<(), DocError> {
+        if let Some(file) = self.kept.clone() {
+            rewrite(&file, &self.buffer.to_bytes())?;
+            self.buffer.dirty = false;
+            return Ok(());
+        }
         let path = self.path.clone().ok_or(DocError::BadName)?;
         write_replacing(&path, &self.buffer.to_bytes())?;
         self.buffer.dirty = false;
@@ -182,9 +195,54 @@ impl Doc {
         }
         write_replacing(path, &self.buffer.to_bytes())?;
         self.path = Some(path.to_path_buf());
+        self.kept = None;
         self.buffer.dirty = false;
         Ok(())
     }
+}
+
+impl Doc {
+    /// `true` when saving needs no question: the document has a file.
+    pub fn has_place(&self) -> bool {
+        self.path.is_some() || self.kept.is_some()
+    }
+
+    /// Reads a document from the open `file` the person chose in the picker. The editor
+    /// gets no path, only `name` to show; saving it asks for a place.
+    pub fn read_from(file: &mut impl std::io::Read, name: &str) -> Result<Doc, DocError> {
+        use std::io::Read as _;
+        let mut bytes = Vec::new();
+        let read = file.take(MAX_BYTES + 1).read_to_end(&mut bytes);
+        read.map_err(|e| DocError::of(&e))?;
+        if bytes.len() as u64 > MAX_BYTES {
+            return Err(DocError::TooBig);
+        }
+        let mut doc = Doc::from_buffer(Buffer::from_bytes(&bytes), None);
+        doc.label = Some(name.to_owned());
+        Ok(doc)
+    }
+
+    /// Saves into the open, new `file` the launcher made where the person chose ("save
+    /// as" through the picker) and keeps it: later saves go into the same file.
+    pub fn save_into(&mut self, file: std::fs::File, name: &str) -> Result<(), DocError> {
+        rewrite(&file, &self.buffer.to_bytes())?;
+        self.path = None;
+        self.label = Some(name.to_owned());
+        self.kept = Some(std::sync::Arc::new(file));
+        self.buffer.dirty = false;
+        Ok(())
+    }
+}
+
+/// Replaces what the open `file` holds by `bytes`. Not atomic: there is no path to
+/// rename a finished copy over.
+fn rewrite(mut file: &std::fs::File, bytes: &[u8]) -> Result<(), DocError> {
+    use std::io::Seek as _;
+    file.set_len(0)
+        .and_then(|()| file.seek(std::io::SeekFrom::Start(0)).map(|_| ()))
+        .and_then(|()| file.write_all(bytes))
+        .and_then(|()| file.sync_all())
+        .map_err(|e| DocError::of(&e))
 }
 
 impl Default for Doc {
@@ -270,5 +328,57 @@ mod tests {
             Doc::open(Path::new("/nonexistent/x.txt")).err(),
             Some(DocError::Missing)
         );
+    }
+}
+
+#[cfg(test)]
+mod handed_over_tests {
+    use super::*;
+
+    fn file_in(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("ultar-editor-fd-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap_or_default();
+        d.join("doc.txt")
+    }
+
+    #[test]
+    fn a_document_opens_from_an_open_file_and_has_only_its_name() {
+        let path = file_in("open");
+        std::fs::write(&path, "one\ntwo\n").unwrap_or_default();
+        let Ok(mut file) = std::fs::File::open(&path) else {
+            panic!("open");
+        };
+        let Ok(doc) = Doc::read_from(&mut file, "doc.txt") else {
+            panic!("read");
+        };
+        assert_eq!(doc.name().as_deref(), Some("doc.txt"));
+        assert!(doc.path.is_none() && !doc.has_place() && !doc.dirty());
+        assert_eq!(doc.lines(), 3);
+        assert_eq!(doc.line(1), "two");
+    }
+
+    #[test]
+    fn save_as_goes_through_a_write_only_file_and_later_saves_into_it_again() {
+        let path = file_in("save");
+        let made = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path);
+        let Ok(file) = made else {
+            panic!("create");
+        };
+        let mut doc = Doc::from_buffer(Buffer::new("a long first text\n"), None);
+        assert!(doc.save_into(file, "doc.txt").is_ok());
+        assert_eq!(
+            std::fs::read(&path).unwrap_or_default(),
+            b"a long first text\n"
+        );
+        assert!(doc.has_place() && doc.path.is_none());
+        assert_eq!(doc.name().as_deref(), Some("doc.txt"));
+        doc.buffer = Buffer::new("short\n");
+        doc.reindex();
+        assert!(doc.save().is_ok());
+        assert_eq!(std::fs::read(&path).unwrap_or_default(), b"short\n");
     }
 }

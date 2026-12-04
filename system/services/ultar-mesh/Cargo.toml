@@ -32,6 +32,8 @@ ed25519-dalek = "2"
 tungstenite = { version = "0.23", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
 
 [dev-dependencies]
+# The launcher's real hand-over code behind a real broker (tests/files_gate.rs).
+ultar-launcher = { path = "../../core/ultar-launcher" }
 ultar-compositor = { path = "../../../platform/ultar-compositor" }
 ultar-hal = { path = "../../hal/ultar-hal" }
 tungstenite = { version = "0.23", default-features = false, features = ["handshake"] }

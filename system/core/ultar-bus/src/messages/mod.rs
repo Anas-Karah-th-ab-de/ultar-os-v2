@@ -118,6 +118,7 @@ pub mod foreign;
 pub mod foreign_android;
 pub mod init;
 pub mod launcher;
+mod launcher_files;
 mod launcher_jobs;
 mod launcher_own;
 mod launcher_space;

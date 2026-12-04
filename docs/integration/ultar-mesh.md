@@ -115,9 +115,8 @@ in `Cargo.toml` and `messages/mod.rs`). To ship the service:
 - **Device identity (bound 2026-12-04, see the Nachtrag at the end).** The mesh key is tied to the Ed25519
   device identity of `docs/DEVICE-IDENTITY.md` §4.1. The relay asks for the binding since 2026-12-04
   (second Nachtrag at the end). Open: no real device pair, not rolled out to the release server.
-- **Files are still opened by the service** (inside the shared folders only). A descriptor from the app
-  would be better; the bus passes descriptors since 04.12. (rule `pass_fd`, `docs/integration/ultar-bus.md`),
-  the service does not use it yet.
+- **Files go through the launcher since 04.12.** (`--files launcher`, as shipped; "Files through the
+  launcher" at the end). Without the flag the service opens files itself inside `--share` as before.
 - **Jobs of other devices run in a cell (built 2026-12-04, "Jobs in a cell" at the end)** – never on
   the Ultar kernel so far. What this device computes itself of a run its own person asked for
   still runs with the service's user.
@@ -331,3 +330,54 @@ Not proven:
 * Linux only: a job over its memory limit may swap instead of being ended (no swap limit is set;
   the test switches swap off for its own group tree; the Ultar kernel has no swap).
 * A job's processor time is not bounded apart from the time limit (no `cpu.max`).
+
+## Nachtrag 04.12.2026 (4): Files through the launcher (OFFEN-PLAN 6.1)
+
+In the image the person's file areas (`/data/ultar/areas`) are reachable for the launcher only, so the mesh
+could neither read a file to send nor put a received one where Files shows it. Now, with `--files launcher`
+(shipped in `services/mesh.toml`), the mesh still reaches no folder – it gets **open descriptors** over the
+bus (`src/file_gate.rs`; launcher side `ultar-launcher/src/handover.rs`; bus rule `pass_fd`,
+`docs/integration/ultar-bus.md`).
+
+| | |
+|---|---|
+| Sending | `mesh.send_file` or an activity's file names a place: `files://<area>/…`, `/areas/<area>/…` (what an app sees) or the device's own path below the areas. The mesh passes it to `launcher.file_send`; the launcher opens it `O_RDONLY` – a regular file of one of the person's areas (not the trash), every folder on the way opened one name at a time with `O_NOFOLLOW`, at most 4 GiB – and answers with the descriptor and the name. Anything else: no file, the send ends as "nothing to send" |
+| Receiving | Only after the person accepted (unchanged): `launcher.file_receive { name, size }` makes a hidden part file in the **downloads** (`.ultar-part-<n>`, `O_CREAT \| O_EXCL`, mode 0660, the person's files group) and answers with a write-only descriptor and a ticket. The mesh writes the pieces and checks size and SHA-256 as before, then `launcher.file_keep { ticket, keep: true }`: the launcher checks the size again and gives the file a free name (`name`, `name (2).ext`, …) – it takes the name by making it (`O_EXCL`) and moves the part file onto its own empty file, so nothing is ever replaced and a link under that name is not followed. The answer is the `files://downloads/…` URI, which is what is opened |
+| Ended early | Declined: nothing is made. Wrong hash, cancelled, silence, link down, the transfer dropped for any other reason: `file_keep { keep: false }` removes the part file. A launcher that starts removes part files of its previous run; one nobody ended is removed after 24 hours |
+| Names | checked twice: `transfer::safe_name` in the mesh, `file_name_ok` in the launcher (one path part, not hidden, no control character, at most 120 characters) |
+| Bounds | 4 GiB per file, 8 files being received at once (more: refused) |
+| Who may | `launcher.file_send`, `file_receive`, `file_keep` and the pseudo method `launcher.files`: `system.mesh` only. The descriptor is passed by the launcher (`pass_fd` in its rule); the mesh has no `pass_fd` |
+
+What the mesh can do with it: read the one file it named, or write the one new file. It cannot list, cannot
+open a neighbour, cannot write to a file that exists. What it still can: **name any file of the person's
+areas for reading** – the launcher cannot know which file the person meant, it only refuses what is no file
+of the areas. That is as much as `--share` gave over the shared folders and less than access to the areas;
+closing it needs the choice itself to arrive as a descriptor (Files, or the picker, passing the open file to
+`mesh.send_file`) – open.
+
+Tests (04.12., Linux x86-64, green):
+
+* `ultar-mesh/tests/files_gate.rs` (4): two paired nodes; on each device a real broker with the launcher's
+  real hand-over code behind it and its own areas. A 100 000-byte file goes from one person's documents into
+  the other's downloads, under a free name beside an older file of the same name, nothing before the yes;
+  a link, a folder, `..`, a path outside the areas (even inside the old shared folder) is not sent; without
+  `pass_fd` on the sending side nothing is offered, on the receiving side the accepted offer fails and no
+  file shows; declined or broken off: the downloads are empty again.
+* `ultar-launcher/tests/handover.rs` (7): the descriptor is read-only (writing fails) or write-only (reading
+  fails), is no folder (`openat` through it fails), the refusals, the bounds, the free name.
+* `cargo test -p ultar-mesh` whole: 137 tests, 0 failed.
+
+Not proven / open:
+
+* **Not on the Ultar kernel, not in an image, not on a device.** There: `openat` with `O_NOFOLLOW`,
+  `O_EXCL`, `fchown` to the files group, `renameat` in the areas, and `SCM_RIGHTS` between launcher and mesh
+  through the real broker.
+* **The real two services together.** The launcher's code and the mesh's code met in the tests on real
+  brokers, but not `ultar-launcher` and `ultar-mesh` as processes; `--files launcher` itself (the flag and
+  `MeshService::start`) is covered by no test.
+* Nobody offers "send to device" for a file in a surface yet: `mesh.send_file` is called by the helper only.
+* The place in a file (`#line=…`) is not carried into the `files://` URI of a received file.
+* If the broker drops the launcher's answer (a policy without `pass_fd`) or the mesh dies while receiving, the hidden part file stays until
+  the launcher's next start or 24 hours.
+* The administrator's rule (`launcher.*`) includes `launcher.files`.
+* Large files are still hashed on the service loop.

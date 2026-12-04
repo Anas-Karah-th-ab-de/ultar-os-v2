@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! ultar-mesh --bus PATH --state DIR --inbox DIR [--name TEXT] [--kind WORD] [--port N]
-//!            [--announce N|off] [--peer ADDR,ADDR] [--opener APP] [--share DIR,DIR]
+//!            [--announce N|off] [--peer ADDR,ADDR] [--opener APP] [--share DIR,DIR] [--files own|launcher]
 //!            [--jobs DIR] [--relay URL --relay-token-file PATH] [--compositor PATH]
 //!            [--public-key-file PATH] [--binding-file PATH]
 //!            [--log-socket PATH] [--token-file PATH]
@@ -28,7 +28,8 @@ use ultar_service::log::{Level, Record};
 use ultar_svckit::args::CommonArgs;
 use ultar_svckit::msg::Msg;
 
-const OPTIONS: [&str; 15] = [
+const OPTIONS: [&str; 16] = [
+    "files",
     "compositor",
     "state",
     "inbox",
@@ -135,12 +136,23 @@ fn main() -> ExitCode {
             .path("public-key-file")
             .map_err(|_| Msg::BadArguments)?;
         let binding = args.path("binding-file").map_err(|_| Msg::BadArguments)?;
+        // `--files launcher`: the launcher opens the person's files and hands them over open.
+        let by_launcher = match args.option("files") {
+            None | Some("own") => false,
+            Some("launcher") => true,
+            Some(_) => return Err(Msg::BadArguments),
+        };
         let started = MeshService::start_in(config, &state, listen(args)?);
         let started = started.map(|mut s| {
             if !s.with_identity(key_out.as_deref(), binding) {
                 // the account service cannot bind the mesh key; pairing works as before
                 log.emit(Record::new(Level::Warn, "mesh.key_publish_failed"));
             }
+            let s = if by_launcher {
+                s.with_launcher_files()
+            } else {
+                s
+            };
             match compositor {
                 Some(socket) => s.with_compositor(socket),
                 None => s,

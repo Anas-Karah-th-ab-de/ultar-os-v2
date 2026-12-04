@@ -62,7 +62,13 @@ publish   = ["launcher.progress"]
 call      = ["settings.get", "foreign.android_line"]
 # shell.windows, audio.streams: which apps show a window and which hold a sound stream – what
 # the light sleep of apps needs. Only the launcher takes them: no app learns what another does.
-subscribe = ["settings.changed", "session.state", "account.users", "shell.windows", "audio.streams"]
+subscribe = ["settings.changed", "session.state", "account.users", "shell.windows", "audio.streams", "files.picked"]
+# Open files instead of paths (docs/integration/ultar-bus.md, file-picker.md, ultar-mesh.md):
+# the launcher alone reaches the person's areas. With exactly these three answers it hands
+# one open descriptor back: the file the mesh sends (read-only), the new file the mesh
+# receives into the downloads (write-only), and the file the person chose in the Files
+# window for the app that asked (files.picked says what was chosen; only Files publishes it).
+pass_fd   = ["launcher.file_send", "launcher.file_receive", "launcher.pick"]
 
 # The surface (shell): starts, stops and lists apps and asks the user for
 # permissions (system dialogs). Not install/uninstall: those need
@@ -472,7 +478,11 @@ publish   = ["mesh.state", "mesh.handoff_incoming", "mesh.handoff_progress", "me
 # A computing job of a paired device runs in a cell the launcher builds for it and nowhere
 # else (launcher.job_run, ended with launcher.job_stop; launcher.jobs marks the one
 # identity that may ask).
-call      = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post"]
+# Files between devices: the mesh reaches no folder of the person. The launcher opens the
+# one file that is sent and makes the one that is received (launcher.file_send,
+# file_receive, file_keep; launcher.files marks the one identity that may ask) and hands
+# the open descriptor over – the right to pass it is the launcher's, not the mesh's.
+call      = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post"]
 subscribe = ["llm.state"]
 
 # The language model's bus face (835): offers `llm` (state and one answer per call).
@@ -600,5 +610,12 @@ call      = ["audio.play"]
 [[rule]]
 identity = "app.*"
 call     = ["mesh.set_activity"]
+
+# The text editor asks the person for a file to open (Ctrl+O) or a place to save
+# (Ctrl+Shift+S): the launcher starts the Files window as the picker and hands the chosen
+# file over open (launcher.pick). The editor gets no path and passes no descriptor itself.
+[[rule]]
+identity = "app.editor"
+call     = ["launcher.pick"]
 
 # The broker itself needs no rule: it is not a client of the bus.

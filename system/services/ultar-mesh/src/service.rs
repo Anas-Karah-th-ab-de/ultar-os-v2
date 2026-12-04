@@ -60,6 +60,8 @@ pub struct MeshService {
     net: Option<Net>,
     /// The relay state that was logged last.
     relay_seen: Option<crate::relay::State>,
+    /// The person's files go through the launcher ([`MeshService::with_launcher_files`]).
+    launcher_files: bool,
     last: Option<MeshState>,
     pub(crate) view: crate::viewbus::ViewHost,
     pub(crate) clip: crate::clip_service::ClipHost,
@@ -140,6 +142,7 @@ impl MeshService {
             listen,
             net: None,
             relay_seen: None,
+            launcher_files: false,
             last: None,
             view: crate::viewbus::ViewHost::default(),
             clip: crate::clip_service::ClipHost::default(),
@@ -485,6 +488,10 @@ impl Service for MeshService {
         // A job of another device runs in a cell of the launcher, or not at all.
         let cell = crate::job_cell::LauncherCell::new(bus.client().clone());
         self.runtime.set_job_cell(Some(Arc::new(cell)));
+        if self.launcher_files {
+            let gate = crate::file_gate::LauncherGate::new(bus.client().clone());
+            self.runtime.node.set_file_gate(Some(Arc::new(gate)));
+        }
         // What the network reports comes back to this loop.
         if let Some(inbox) = self.inbox.take() {
             let poster = bus.poster();
@@ -560,6 +567,17 @@ pub fn list(text: &str) -> Vec<String> {
         .filter(|p| !p.is_empty())
         .map(str::to_owned)
         .collect()
+}
+
+impl MeshService {
+    /// Sends and receives files through the launcher (`--files launcher`): the launcher
+    /// opens the one file in the person's areas and hands the open descriptor over the
+    /// bus; this service needs no folder of the person ([`crate::file_gate`]).
+    #[must_use]
+    pub fn with_launcher_files(mut self) -> Self {
+        self.launcher_files = true;
+        self
+    }
 }
 
 /// The inbox below `home` when none is given.

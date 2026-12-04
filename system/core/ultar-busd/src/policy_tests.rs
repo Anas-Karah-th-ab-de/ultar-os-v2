@@ -598,3 +598,62 @@ fn the_helper_and_nobody_else_calls_the_office_service() {
         }
     }
 }
+
+#[test]
+fn open_files_come_from_the_launcher_alone_and_only_with_three_answers() {
+    let policy = policy();
+    let topic = |name: &str| Pattern::parse(name).unwrap();
+    let launcher = id("system.launcher");
+    for answer in ["file_send", "file_receive", "pick"] {
+        assert!(
+            policy.may_pass_fd(&launcher, "launcher", answer),
+            "{answer}"
+        );
+    }
+    for answer in ["file_keep", "start", "list", "job_run", "files"] {
+        assert!(
+            !policy.may_pass_fd(&launcher, "launcher", answer),
+            "{answer}"
+        );
+    }
+    assert!(policy.may_subscribe(&launcher, &topic("files.picked")));
+    // nobody else hands a descriptor to anybody
+    let others = [
+        "system.mesh",
+        "system.shell",
+        "system.agentd",
+        "app.files",
+        "app.editor",
+        "app.settings",
+        "app.stranger",
+    ];
+    for other in others {
+        for (service, call) in [
+            ("launcher", "file_send"),
+            ("launcher", "pick"),
+            ("mesh", "send_file"),
+        ] {
+            assert!(
+                !policy.may_pass_fd(&id(other), service, call),
+                "{other} {call}"
+            );
+        }
+    }
+    // a file by its place: the mesh; a file the person chooses: the editor
+    for call in ["file_send", "file_receive", "file_keep", "files"] {
+        assert!(
+            policy.may_call(&id("system.mesh"), "launcher", call),
+            "{call}"
+        );
+        for other in &others[1..] {
+            assert!(
+                !policy.may_call(&id(other), "launcher", call),
+                "{other} {call}"
+            );
+        }
+    }
+    assert!(policy.may_call(&id("app.editor"), "launcher", "pick"));
+    for other in ["system.mesh", "app.settings", "app.stranger"] {
+        assert!(!policy.may_call(&id(other), "launcher", "pick"), "{other}");
+    }
+}

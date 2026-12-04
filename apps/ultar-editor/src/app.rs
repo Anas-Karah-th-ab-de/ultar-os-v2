@@ -25,6 +25,11 @@ pub enum Out {
     Title(String),
     /// The window may close now.
     Close,
+    /// Ask the person for a file to open (the picker; answered by [`Editor::picked_open`]).
+    PickOpen,
+    /// Ask the person where to save, suggesting this name (answered by
+    /// [`Editor::picked_save`]).
+    PickSave(String),
 }
 
 /// An open question.
@@ -323,6 +328,11 @@ impl Editor {
             Effect::Paste => self.out.push(Out::Paste),
             Effect::Save => return self.save(false),
             Effect::New => return self.new_doc(),
+            Effect::Open => return self.ask_open(),
+            Effect::SaveAs => {
+                let name = self.doc.name().unwrap_or_default();
+                self.out.push(Out::PickSave(name));
+            }
             Effect::Page(down) => {
                 let rows = self.rows() as isize;
                 let step = if down { rows - 1 } else { 1 - rows };
@@ -436,6 +446,50 @@ impl Editor {
         Ok(())
     }
 
+    /// Ctrl+O: unsaved changes are asked about first (as for a new document); otherwise
+    /// the window asks the person for a file.
+    fn ask_open(&mut self) -> Result<(), UiError> {
+        if self.doc.dirty() {
+            self.ask = Some(Ask::Unsaved { then_close: false });
+            return self.rebuild();
+        }
+        self.out.push(Out::PickOpen);
+        Ok(())
+    }
+
+    /// The file the person chose in the picker, handed over open for reading.
+    pub fn picked_open(&mut self, file: &mut std::fs::File, name: &str) -> Result<(), UiError> {
+        match Doc::read_from(file, name) {
+            Ok(doc) => {
+                self.doc = doc;
+                self.view.first = 0;
+                self.message = None;
+                let title = self.title();
+                self.out.push(Out::Title(title));
+                self.rebuild()
+            }
+            Err(e) => self.open_failed(e),
+        }
+    }
+
+    /// The new file the launcher made where the person chose to save.
+    pub fn picked_save(&mut self, file: std::fs::File, name: &str) -> Result<(), UiError> {
+        match self.doc.save_into(file, name) {
+            Ok(()) => {
+                self.message = Some(Label::key_with("editor.saved", &[("name", name)]));
+                let title = self.title();
+                self.out.push(Out::Title(title));
+            }
+            Err(e) => self.message = Some(self.reason("editor.save_failed", name, e)),
+        }
+        self.rebuild()
+    }
+
+    /// The picker handed nothing over though it was asked (no bus, no right).
+    pub fn pick_failed(&mut self) -> Result<(), UiError> {
+        self.open_failed(DocError::Denied)
+    }
+
     fn new_doc(&mut self) -> Result<(), UiError> {
         if self.doc.dirty() {
             self.ask = Some(Ask::Unsaved { then_close: false });
@@ -454,7 +508,7 @@ impl Editor {
     }
 
     fn save(&mut self, then_close: bool) -> Result<(), UiError> {
-        if self.doc.path.is_none() {
+        if !self.doc.has_place() {
             self.ask = Some(Ask::Name { then_close });
             return self.rebuild();
         }

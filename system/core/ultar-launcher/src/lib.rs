@@ -48,6 +48,7 @@ pub mod error;
 pub mod follow;
 pub mod foreign;
 pub mod free;
+pub mod handover;
 pub mod install;
 mod instances;
 pub mod jobs;
