@@ -103,16 +103,12 @@ fn search_row(
 /// device (its hardware is absent: no modem, no pointer, no display). While the service
 /// cannot be read every area stays, so its page can say why.
 ///
-/// An area made only of settings nothing follows yet is not listed either (UI-UMBAU B4): it
-/// appears with the developer option "show planned settings".
+/// An area made only of settings nothing follows yet stays listed (the boards' sidebar): its
+/// page says that nothing can be set there yet (UI-UMBAU B4).
 pub fn offered(state: &State, area: usize) -> bool {
     match AREAS.get(area).map(|a| a.page) {
         Some(crate::areas::PageKind::Panel(id)) => {
-            if state.panels_error.is_some() || state.panels.is_empty() {
-                return true;
-            }
-            state.panel(id).is_some()
-                && (super::more::has_top(id) || !state.shown_rows(id).is_empty())
+            state.panels_error.is_some() || state.panels.is_empty() || state.panel(id).is_some()
         }
         _ => true,
     }

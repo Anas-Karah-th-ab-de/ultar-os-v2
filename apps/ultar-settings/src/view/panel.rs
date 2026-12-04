@@ -182,8 +182,8 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
     Ok(())
 }
 
-/// A panel none of whose rows takes effect yet (reached by a link; the sidebar does not list
-/// it): what it is for and where the planned settings can be seen.
+/// A panel none of whose rows takes effect yet: an empty state that says so and where the
+/// planned settings can be seen – instead of greyed rows without effect (R2).
 fn nothing_yet(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let area = AREAS.get(cx.state.area).copied().unwrap_or(AREAS[0]);
     let card = cx.ui.add(content, Card::padded())?;

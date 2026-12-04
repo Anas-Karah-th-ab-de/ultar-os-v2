@@ -261,7 +261,7 @@ fn every_page_opens_and_none_is_unavailable() {
                         area.id
                     );
                 } else if !ultar_settings::view::has_top(id) {
-                    // Only planned rows (reached by a link): a meaningful empty state.
+                    // Only planned rows: a meaningful empty state.
                     let empty = tr.t("app.settings.panel.planned_only").into_owned();
                     assert!(shown.contains(&empty), "{lang:?} {}: {shown:?}", area.id);
                 }
@@ -358,8 +358,7 @@ fn search_finds_areas_rows_and_groups_and_keeps_the_headings() {
     click(&mut app, search);
     type_text(&mut app, "الأمان والحماية");
     let ids: Vec<&str> = app.view.nav_areas.iter().map(|&i| AREAS[i].id).collect();
-    // (Cells has only planned settings: not listed in the normal view.)
-    assert_eq!(ids, ["privacy", "emergency"]);
+    assert_eq!(ids, ["privacy", "cells", "emergency"]);
     // Nothing: no heading either.
     for _ in 0.."الأمان والحماية".chars().count() {
         key(&mut app, Key::Backspace);
@@ -466,23 +465,21 @@ fn settings_nothing_follows_are_hidden_until_the_developer_option_shows_them() {
 }
 
 #[test]
-fn areas_made_only_of_planned_settings_leave_the_sidebar() {
+fn areas_made_only_of_planned_settings_say_so_until_the_developer_option_shows_them() {
     let world = world();
-    let app = wide(&world, Lang::En, "displays");
-    let ids: Vec<&str> = app.view.nav_areas.iter().map(|&i| AREAS[i].id).collect();
-    for gone in ["printers", "colour", "backup", "cells"] {
-        assert!(!ids.contains(&gone), "{gone} listed: {ids:?}");
-    }
-    assert!(
-        ids.contains(&"sharing") && ids.contains(&"storage"),
-        "{ids:?}"
-    );
-    // The developer option lists them again.
-    planned(&world, true);
-    let app = wide(&world, Lang::En, "displays");
-    let ids: Vec<&str> = app.view.nav_areas.iter().map(|&i| AREAS[i].id).collect();
-    for back in ["printers", "colour", "backup", "cells"] {
-        assert!(ids.contains(&back), "{back} missing: {ids:?}");
+    for area in ["printers", "colour", "backup", "cells"] {
+        planned(&world, false);
+        let mut app = wide(&world, Lang::En, area);
+        let tr = app.ui.translator().clone();
+        let shown = texts(&mut app);
+        let empty = tr.t("app.settings.panel.planned_only").into_owned();
+        assert!(shown.contains(&empty), "{area}: {shown:?}");
+        assert!(app.view.node(Act::PanelItem(0)).is_none(), "{area}");
+        // The developer option lists the rows, disabled with their note.
+        planned(&world, true);
+        let app = wide(&world, Lang::En, area);
+        let row = app.view.node(Act::PanelItem(0)).expect("planned row");
+        assert!(app.ui.is_disabled(row), "{area}");
     }
 }
 
