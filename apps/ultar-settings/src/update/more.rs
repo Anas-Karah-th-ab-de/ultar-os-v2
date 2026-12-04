@@ -27,10 +27,14 @@ pub fn load(state: &mut State, ports: &mut Ports, panel: &str) {
                 Err(e) => more.apps_error = Some(e.text()),
             }
             // the default-app rows offer the installed apps that declare each kind
-            more.candidates = ultar_bus::messages::launcher::Kind::ALL
-                .into_iter()
-                .map(|k| (k.key(), ports.system.candidates(k).unwrap_or_default()))
-                .collect();
+            // the first kind the launcher cannot answer ends the asking (no timeout per kind)
+            more.candidates.clear();
+            for kind in ultar_bus::messages::launcher::Kind::ALL {
+                match ports.system.candidates(kind) {
+                    Ok(apps) => more.candidates.push((kind.key(), apps)),
+                    Err(_) => break,
+                }
+            }
         }
         "storage" => match ports.system.drives() {
             Ok(drives) => (more.drives, more.drives_error) = (drives, None),

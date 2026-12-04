@@ -141,6 +141,26 @@ fn more_base_apps() -> Vec<AppInfo> {
             IconId::PlaceDocuments,
             Category::Tools,
         ),
+        // Named in the language like every base app – not "Media", "Images", "Disks" from
+        // their ids (UI-UMBAU N3).
+        base(
+            "org.ultar.media",
+            "desk.app.media",
+            IconId::Media,
+            Category::Tools,
+        ),
+        base(
+            "org.ultar.images",
+            "desk.app.images",
+            IconId::KindImage,
+            Category::Tools,
+        ),
+        base(
+            "org.ultar.disks",
+            "desk.app.disks",
+            IconId::Disk,
+            Category::System,
+        ),
     ]
 }
 
@@ -357,6 +377,18 @@ mod tests {
             unresponsive: false,
             output: OutputId(0),
             workspace: 0,
+        }
+    }
+
+    #[test]
+    fn the_systems_own_apps_are_named_in_the_language() {
+        let tr = crate::i18n::translator(ultar_i18n::Lang::Ar).unwrap();
+        for id in ["org.ultar.media", "org.ultar.images", "org.ultar.disks"] {
+            let name = installed(id).display_name(&tr);
+            assert!(
+                !name.chars().any(|c| c.is_ascii_alphabetic()),
+                "{id}: {name}"
+            );
         }
     }
 

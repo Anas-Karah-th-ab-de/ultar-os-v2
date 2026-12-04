@@ -291,7 +291,9 @@ health_service=settings
 health_service=devices
 CONF
 fi
-printf 'NAME="Ultar OS"\nPRETTY_NAME="Ultar OS %s"\nID=ultar\nVERSION_ID="%s"\nHOME_URL="https://code-craft.tech"\n' "$ULTAR_VERSION" "$ULTAR_VERSION" >"$R/etc/os-release"
+# BUILD_ID: the build the About page shows (Settings › About read "—" without it, UI-UMBAU N12)
+ULTAR_BUILD_ID="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+printf 'NAME="Ultar OS"\nPRETTY_NAME="Ultar OS %s"\nID=ultar\nVERSION_ID="%s"\nBUILD_ID=%s\nHOME_URL="https://code-craft.tech"\n' "$ULTAR_VERSION" "$ULTAR_VERSION" "$ULTAR_BUILD_ID" >"$R/etc/os-release"
 mkdir -p "$R/usr/lib" && cp "$R/etc/os-release" "$R/usr/lib/os-release"
 printf '%s %s\n' "$(sed -n 's/^version = "\(.*\)"/\1/p' kernel/ultar-kern/Cargo.toml | head -1)" "$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" >"$R/etc/ultar/release"
 # users and groups from the fixed ids (as scripts/build-initramfs.sh writes them)

@@ -319,6 +319,7 @@ fn control(
             cx.act_sized(row, slider, wide, act)?
         }
         Control::Edit(text) => {
+            let text = in_effect(cx.state, &item.key, text);
             let field = TextField::new(name).text(&text).max_len(MAX_EDIT);
             // Free text may be Arabic; times, paths, hosts, names and numbers read left to
             // right.
@@ -338,6 +339,31 @@ fn control(
         Control::Places(paths) => place(cx, row, index, &paths, usable, "add")?,
     };
     Ok(Some(id))
+}
+
+/// The input languages of the Keyboard page.
+pub const INPUT_LANGUAGES: &str = "keyboard.input_languages";
+
+/// What an editable row shows: its value, or for an empty list of input languages the ones
+/// in effect – the region's layouts (`ar_en` → "ar, en"), as the shell uses them (UI-UMBAU N8:
+/// the field stood empty while Arabic and English were active).
+pub fn in_effect(state: &crate::state::State, key: &str, text: String) -> String {
+    if key != INPUT_LANGUAGES || !text.trim().is_empty() {
+        return text;
+    }
+    let layouts = state
+        .panels
+        .iter()
+        .flat_map(|p| p.items.iter())
+        .find(|i| i.key == "region.keyboard.layouts")
+        .map(|i| &i.value);
+    match layouts {
+        Some(SettingValue::Text(t)) if !t.is_empty() => {
+            let sep = format!("{LIST_SEPARATOR} ");
+            t.split('_').collect::<Vec<_>>().join(&sep)
+        }
+        _ => text,
+    }
 }
 
 /// The end of a place row: what is chosen, "Remove" (only with something chosen) and the

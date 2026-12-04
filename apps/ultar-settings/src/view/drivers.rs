@@ -7,7 +7,7 @@ use ultar_bus::messages::device_service::{DeviceInfo, DevicePhase};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::FontRole;
+use ultar_ui::text::{FontRole, Overflow};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -182,9 +182,17 @@ fn table(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let card = cx.ui.add(content, Card::new())?;
     let narrow = super::content_width(cx.ui) < TABLE_MIN;
     let devices = cx.state.drivers.devices.clone();
+    // No device with something to do: no "Actions" column (UI-UMBAU N9).
+    let actions = devices.iter().any(has_actions);
     if narrow {
         for (index, d) in devices.iter().enumerate() {
-            device_row(cx, card, index, d, index + 1 == devices.len(), true)?;
+            device_row(
+                cx,
+                card,
+                (index, d),
+                index + 1 == devices.len(),
+                (true, actions),
+            )?;
         }
         return Ok(());
     }
@@ -200,16 +208,33 @@ fn table(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         ),
         Sizing::AUTO.with_height(head_h),
     )?;
-    for (i, key) in ["device", "driver", "state", "actions"].iter().enumerate() {
+    let columns = if actions { 4 } else { 3 };
+    for (i, key) in ["device", "driver", "state", "actions"]
+        .iter()
+        .take(columns)
+        .enumerate()
+    {
         let text = Text::new(k(&format!("app.settings.drivers.col.{key}")))
             .spec(spec::small())
             .color(ColorRole::TextMuted);
         cx.ui.add_sized(head, text, Sizing::grow(SHARES[i]))?;
     }
     for (index, d) in devices.iter().enumerate() {
-        device_row(cx, card, index, d, index + 1 == devices.len(), false)?;
+        device_row(
+            cx,
+            card,
+            (index, d),
+            index + 1 == devices.len(),
+            (false, actions),
+        )?;
     }
     Ok(())
+}
+
+/// Whether a device row offers anything: a driver choice and rollback, or the hardware plan.
+/// A device the kernel's own driver runs (working, no package) has nothing to choose.
+pub fn has_actions(d: &DeviceInfo) -> bool {
+    !(d.active.is_none() && (d.phase == DevicePhase::Active || unneeded(d)))
 }
 
 /// Height of a device row (boards: 4 / 16 padded, at least 48, a hairline under it unless
@@ -231,10 +256,9 @@ fn row_height(cx: &Cx<'_>, d: &DeviceInfo, last: bool) -> f32 {
 fn device_row(
     cx: &mut Cx<'_>,
     card: NodeId,
-    index: usize,
-    d: &DeviceInfo,
+    (index, d): (usize, &DeviceInfo),
     last: bool,
-    narrow: bool,
+    (narrow, with_actions): (bool, bool),
 ) -> Result<(), UiError> {
     let flex = if narrow {
         Flex::column()
@@ -259,6 +283,9 @@ fn device_row(
         cx.ui.add_sized(card, r, sizing)?
     };
     device_cells(cx, row, d, narrow)?;
+    if !with_actions {
+        return Ok(());
+    }
     // stacked: the controls from the start edge, on further lines when they do not fit
     let controls = Flex::row().gap(Space::S8).cross(CrossAlign::Center);
     let controls = if narrow {
@@ -281,10 +308,10 @@ fn device_cells(cx: &mut Cx<'_>, row: NodeId, d: &DeviceInfo, narrow: bool) -> R
         first,
         Icon::new(class_icon(class_of(d))).color(ColorRole::TextMuted),
     )?;
-    let names = cx.ui.add(first, Flex::column())?;
+    let names = cx.ui.add_sized(first, Flex::column(), Sizing::grow(1))?;
     cx.ui
         .add(names, Text::new(k(&class_key(d))).spec(spec::label()))?;
-    muted(cx.ui, names, model(d))?;
+    one_line(cx, names, model(d), narrow)?;
     let driver = d
         .active
         .as_ref()
@@ -294,17 +321,32 @@ fn device_cells(cx: &mut Cx<'_>, row: NodeId, d: &DeviceInfo, narrow: bool) -> R
     let mono = TextSpec::new(TypeSize::S12).role(FontRole::Mono);
     cx.ui
         .add_sized(row, Text::new(driver).spec(mono), cell(narrow, 1))?;
-    let state = cx.ui.add_sized(
-        row,
-        Flex::column().cross(CrossAlign::Start),
-        cell(narrow, 2),
-    )?;
+    // The column spans its cell (a cut reason line knows its width); the badge keeps its own
+    // size in a row of its own.
+    let state = cx.ui.add_sized(row, Flex::column(), cell(narrow, 2))?;
+    let badge_row = cx.ui.add(state, Flex::row())?;
     let (tone, key) = state_badge(d);
     cx.ui
-        .add(state, Badge::new(k(key)).tone(tone).with_icon())?;
+        .add(badge_row, Badge::new(k(key)).tone(tone).with_icon())?;
     if let Some(reason) = &d.reason {
-        muted(cx.ui, state, crate::i18n::label(reason, cx.tr))?;
+        one_line(cx, state, crate::i18n::label(reason, cx.tr), narrow)?;
     }
+    Ok(())
+}
+
+/// A muted second line of a table cell: one line cut with "…" and the whole text as its
+/// tooltip, so a row keeps the height it was given and never runs under the next one (UI-UMBAU
+/// N9); stacked rows (narrow) wrap it instead.
+fn one_line(cx: &mut Cx<'_>, parent: NodeId, label: Label, narrow: bool) -> Result<(), UiError> {
+    if narrow {
+        muted(cx.ui, parent, label)?;
+        return Ok(());
+    }
+    let text = Text::new(label.clone())
+        .spec(TextSpec::new(TypeSize::S12).overflow(Overflow::Ellipsis))
+        .color(ColorRole::TextMuted);
+    let id = cx.ui.add(parent, text)?;
+    cx.ui.set_tooltip(id, Some(label))?;
     Ok(())
 }
 
@@ -316,7 +358,7 @@ fn actions_cell(
     index: usize,
     d: &DeviceInfo,
 ) -> Result<(), UiError> {
-    if d.active.is_none() && (d.phase == DevicePhase::Active || unneeded(d)) {
+    if !has_actions(d) {
         return Ok(());
     }
     if d.active.is_none() {

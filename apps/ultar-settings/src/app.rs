@@ -147,32 +147,37 @@ impl App {
         }
     }
 
-    /// Feeds one input event; returns the toolkit's response. Back by keyboard (S15): Alt
-    /// with the arrow to the start edge before the toolkit moves the focus with the arrow,
-    /// Escape when nothing of the toolkit (menu, dialog, search text) took it.
+    /// Feeds one input event like the window does (`UiWindow::dispatch`): the app's shortcuts
+    /// ([`update::back::is_shortcut`]) go straight to [`App::key`], other keys the widget tree
+    /// does not use go there after it; returns the toolkit's response.
     pub fn handle(&mut self, event: Event) -> Result<Response, AppError> {
-        if let Event::Key { key, modifiers } = event {
-            let rtl = self.ui.env().lang.direction().is_rtl();
-            if update::back::is_alt_back(key, modifiers, rtl) && self.back()? {
-                return Ok(Response {
-                    consumed: true,
-                    ..Response::default()
-                });
-            }
+        if update::back::is_shortcut(&event) {
+            self.key(event)?;
+            return Ok(Response {
+                consumed: true,
+                ..Response::default()
+            });
         }
         let response = self.ui.handle(event);
         self.actions(response.actions.clone())?;
-        let escape = matches!(
-            event,
-            Event::Key {
-                key: ultar_ui::event::Key::Escape,
-                ..
-            }
-        );
-        if escape && !response.consumed {
-            self.back()?;
+        if !response.consumed && matches!(event, Event::Key { .. }) {
+            self.key(event)?;
         }
         Ok(response)
+    }
+
+    /// A key the widget tree did not use (or an app shortcut): back by keyboard (S15) –
+    /// Escape, or Alt with the arrow to the start edge of the reading direction.
+    pub fn key(&mut self, event: Event) -> Result<(), AppError> {
+        let Event::Key { key, modifiers } = event else {
+            return Ok(());
+        };
+        let rtl = self.ui.env().lang.direction().is_rtl();
+        let escape = key == ultar_ui::event::Key::Escape && modifiers == Default::default();
+        if escape || update::back::is_alt_back(key, modifiers, rtl) {
+            self.back()?;
+        }
+        Ok(())
     }
 
     /// One level up like the page's back button; `false` when the page has none.
@@ -312,7 +317,15 @@ impl App {
         if outcome.rebuild_all || lang_changed {
             view::build(&mut self.ui, &self.state, &mut self.view)?;
         } else if outcome.rebuild {
-            view::rebuild_content(&mut self.ui, &self.state, &mut self.view)?;
+            if let Err(e) = view::rebuild_content(&mut self.ui, &self.state, &mut self.view) {
+                // A page that cannot be built says so; the window stays (UI-UMBAU N10: the
+                // content froze on the previous page and the program ended without a word).
+                let area = crate::areas::AREAS
+                    .get(self.state.area)
+                    .map_or("?", |a| a.id);
+                eprintln!("ultar-settings: page {area} not built: {e:?}");
+                view::page_failed(&mut self.ui, &mut self.view)?;
+            }
         }
         if outcome.nav {
             view::refresh_nav(&mut self.ui, &self.state, &mut self.view)?;

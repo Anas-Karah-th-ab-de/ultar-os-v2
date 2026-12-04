@@ -5,7 +5,7 @@
 
 use super::{Ctl, Outcome};
 use crate::action::Act;
-use ultar_ui::event::{ActionKind, Key, Modifiers};
+use ultar_ui::event::{ActionKind, Event, Key, Modifiers};
 
 /// The back buttons, the one of a page below an area first.
 const BACK_BUTTONS: [Act; 5] = [
@@ -15,6 +15,18 @@ const BACK_BUTTONS: [Act; 5] = [
     Act::AccountBack,
     Act::Back,
 ];
+
+/// The keys the window hands to the app before the widget tree moves the focus with them
+/// (`UiWindow::set_shortcuts`): Alt with a left or right arrow.
+pub fn is_shortcut(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Key {
+            key: Key::ArrowLeft | Key::ArrowRight,
+            modifiers,
+        } if modifiers.alt && !modifiers.ctrl && !modifiers.shift && !modifiers.meta
+    )
+}
 
 /// `true` for Alt with the arrow pointing to the start edge of the reading direction.
 pub fn is_alt_back(key: Key, modifiers: Modifiers, rtl: bool) -> bool {

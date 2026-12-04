@@ -150,6 +150,27 @@ pub fn rebuild_content(ui: &mut Ui, state: &State, view: &mut View) -> Result<()
     }
 }
 
+/// The content pane after its page could not be built: a warning instead of the page (the
+/// sidebar stays usable).
+pub fn page_failed(ui: &mut Ui, view: &mut View) -> Result<(), UiError> {
+    if let Some(old) = view.content.take() {
+        ui.remove(old)?;
+    }
+    view.page = Registry::default();
+    let Some(main) = view.main else {
+        return Ok(());
+    };
+    let content = ui.add(main, Flex::column().padding(Padding::all(Space::S24)))?;
+    view.content = Some(content);
+    let bar = ultar_ui::widgets::InfoBar::new(
+        ultar_ui::widgets::Tone::Danger,
+        k("app.settings.page.failed"),
+    )
+    .message(k("app.settings.page.failed.sub"));
+    ui.add(content, bar)?;
+    Ok(())
+}
+
 /// Rebuilds the navigation list after the search text changed.
 pub fn refresh_nav(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> {
     shell::refresh_nav(ui, state, view)

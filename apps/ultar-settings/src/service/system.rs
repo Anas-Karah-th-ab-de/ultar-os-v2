@@ -134,15 +134,20 @@ impl SystemPort for BusSystem {
             .call(&launcher::List {}, CALL_TIMEOUT)
             .map_err(port_error)?;
         let mut apps = Vec::new();
+        // A launcher that does not answer for one app is not asked for the others: the page
+        // opens at once instead of waiting a timeout per app (UI-UMBAU N10).
+        let mut answers = true;
         for app in list.apps.into_iter().take(MAX_APPS_SHOWN) {
             let ask = launcher::Permissions {
                 app: app.app.clone(),
             };
-            let declared = self
-                .client
-                .call(&ask, CALL_TIMEOUT)
-                .map(|r| r.declared)
-                .unwrap_or_default();
+            let declared = if answers {
+                let reply = self.client.call(&ask, CALL_TIMEOUT);
+                answers = reply.is_ok();
+                reply.map(|r| r.declared).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
             apps.push(AppEntry {
                 id: app.app,
                 version: app.version,

@@ -91,3 +91,24 @@ fn about_without_a_release_file_says_so() {
         );
     }
 }
+
+#[test]
+fn a_release_without_a_build_says_not_known_never_a_dash() {
+    let dir = std::env::temp_dir().join(format!("ultar-about-nb-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let release = dir.join("os-release");
+    std::fs::write(&release, "NAME=\"Ultar OS\"\nVERSION_ID=\"0.9.0\"\n").unwrap();
+    let world = board_world(1, false);
+    world.borrow_mut().os_release = Some(release);
+    let size = Size::new(1440.0, 860.0);
+    let mut app = app(&world, Lang::Ar, ThemeKind::Dark, size, "about");
+    let shown = texts(&mut app);
+    assert!(!shown.iter().any(|t| t == "—"), "{shown:?}");
+    let unknown = app
+        .ui
+        .translator()
+        .t("app.settings.about.unknown")
+        .into_owned();
+    assert!(shown.contains(&unknown), "{shown:?}");
+    std::fs::remove_dir_all(dir).unwrap();
+}

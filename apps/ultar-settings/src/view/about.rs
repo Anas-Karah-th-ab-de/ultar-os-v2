@@ -18,6 +18,7 @@ pub const LOGO: u16 = 220;
 pub fn rows(cx: &Cx<'_>) -> Vec<(&'static str, Label)> {
     let unknown = || k("app.settings.about.unknown");
     let (version, build) = match &cx.state.more.release {
+        Some((v, b)) if b.is_empty() => (Label::data(v), unknown()),
         Some((v, b)) => (Label::data(v), Label::data(b)),
         None => (unknown(), unknown()),
     };
