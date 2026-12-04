@@ -294,7 +294,7 @@ fi
 printf 'NAME="Ultar OS"\nPRETTY_NAME="Ultar OS %s"\nID=ultar\nVERSION_ID="%s"\nHOME_URL="https://code-craft.tech"\n' "$ULTAR_VERSION" "$ULTAR_VERSION" >"$R/etc/os-release"
 mkdir -p "$R/usr/lib" && cp "$R/etc/os-release" "$R/usr/lib/os-release"
 printf '%s %s\n' "$(sed -n 's/^version = "\(.*\)"/\1/p' kernel/ultar-kern/Cargo.toml | head -1)" "$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" >"$R/etc/ultar/release"
-# users and groups from the fixed ids (as scripts/build-initramfs.sh writes them)
+# users and groups from the fixed ids (rootfs/etc/ultar/ids.toml)
 awk -v P="$R/etc/passwd" -v G="$R/etc/group" '
   /^\[/ { sec = $0; next }
   /^[a-z][a-z0-9_-]* *= */ {

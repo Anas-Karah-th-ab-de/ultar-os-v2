@@ -3,7 +3,7 @@
 #   scripts/package-ultar-llm.sh [out/]          x86_64 (Grundlage x86-64-v3 = AVX2, alle PCs ab ~2015)
 #   ARCH=aarch64 scripts/package-ultar-llm.sh     ARM (Querübersetzer g++-aarch64-linux-gnu nötig)
 #   X86_LEVEL=x86-64-v2 …                         für alte PCs ohne AVX2
-# Auf Ultar OS selbst gehört ultar-llm ins Kernsystem (scripts/build-initramfs.sh) – dieses Paket ist für
+# Auf Ultar OS selbst gehört ultar-llm ins Kernsystem (tools/vm/make-vmware.sh) – dieses Paket ist für
 # fremde Linux-Systeme und den Ubuntu-Bereich gedacht.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
