@@ -123,7 +123,7 @@ fn s06_the_mobile_line_says_sim_network_signal_and_data() {
     let (_, texts) = list(&world);
     let line = texts
         .iter()
-        .any(|t| t.contains("41701") && t.contains("3/4"));
+        .any(|t| t.contains("41701") && t.contains("3\u{2069}/4"));
     assert!(line, "network and signal: {texts:?}");
     let without_sim = ModemSummary {
         cellular: Cellular::NoSim,
