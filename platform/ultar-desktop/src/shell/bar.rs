@@ -52,6 +52,9 @@ fn activated(s: &mut Shell, target: &Target) -> Outcome {
         Target::AppMenu => s.toggle(Open::AppMenu),
         Target::Status => s.toggle(Open::Quick(QuickPage::Tiles)),
         Target::Clock => calendar(s),
+        // The shield: Settings › Privacy & security, where every line says what it is.
+        Target::Shield => launch(s, SETTINGS, Opening::settings_page("privacy")),
+        Target::Recording => s.toggle(Open::SignsMenu),
         _ => Outcome::none(),
     }
 }

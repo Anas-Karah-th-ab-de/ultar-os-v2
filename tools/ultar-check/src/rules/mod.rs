@@ -7,6 +7,7 @@ pub mod layers;
 pub mod linux_calls;
 pub mod logical_layout;
 pub mod paths;
+pub mod signs;
 pub mod size;
 pub mod text;
 pub mod unsafe_code;
@@ -42,11 +43,13 @@ pub enum Rule {
     Budget,
     /// Product and company identity only from the brand source.
     Brand,
+    /// The protected colour only in the compositor, the shells and the security page (R8).
+    Signs,
 }
 
 impl Rule {
     /// Every rule in the order `all` runs them.
-    pub const ALL: [Rule; 11] = [
+    pub const ALL: [Rule; 12] = [
         Rule::Layers,
         Rule::Paths,
         Rule::Edition,
@@ -58,6 +61,7 @@ impl Rule {
         Rule::LinuxCalls,
         Rule::Budget,
         Rule::Brand,
+        Rule::Signs,
     ];
 
     /// Name used on the command line, in output and in the baseline.
@@ -74,6 +78,7 @@ impl Rule {
             Rule::LinuxCalls => "linux-calls",
             Rule::Budget => "budget",
             Rule::Brand => "brand",
+            Rule::Signs => "signs",
         }
     }
 
@@ -102,6 +107,7 @@ impl Rule {
             Rule::Unwrap => unwrap::check(files),
             Rule::LogicalLayout => logical_layout::check(files),
             Rule::LinuxCalls => linux_calls::check(files),
+            Rule::Signs => signs::check(files),
         };
         Ok(Outcome {
             findings,

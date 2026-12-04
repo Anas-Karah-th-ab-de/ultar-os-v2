@@ -558,3 +558,14 @@ dialog.call.waiting = مكالمة واردة أخرى
 dialog.call.unknown = متصل مجهول
 dialog.call.answer = ردّ
 dialog.call.decline = رفض
+
+# علامات النظام في الشريط (إطار الأمان، نقاط التسجيل، الدرع)
+desk.signs.recording = من يسجّل الآن
+desk.signs.shield = الخصوصية والأمان
+desk.signs.shield_attention = الخصوصية والأمان: أمر يحتاج انتباهك
+desk.signs.camera = الكاميرا: { $who }
+desk.signs.microphone = الميكروفون: { $who }
+desk.signs.screen = الشاشة يراها: { $who }
+desk.signs.stop = إيقاف
+desk.signs.privacy = الخصوصية والأمان…
+desk.lock.secured = مشفّر · سلسلة الإقلاع مُتحقَّق منها

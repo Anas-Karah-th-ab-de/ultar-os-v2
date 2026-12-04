@@ -88,6 +88,7 @@ pub(super) fn for_top_bar(open: Open, popup: &mut Popup, screen: Size, dock: u16
         | Open::Calendar
         | Open::Helper
         | Open::KeyboardMenu
+        | Open::SignsMenu
         | Open::PowerMenu
         | Open::OutputMenu
         | Open::AppMenu

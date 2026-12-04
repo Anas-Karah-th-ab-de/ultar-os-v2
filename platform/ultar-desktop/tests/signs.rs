@@ -1,0 +1,109 @@
+//! Security made visible in the shell (UI plan §3.3, rule R8; scenarios S23–S25): the
+//! recording marks come from the services that hand out camera, microphone and screen and
+//! go to the compositor; the shield shows a dot only when a line needs the person; the lock
+//! screen says "encrypted" only when the system proved it.
+
+mod common;
+
+use common::*;
+use ultar_bus::messages::audio::MicState;
+use ultar_bus::messages::security::SecurityFacts;
+use ultar_bus::messages::sensor::CameraUse;
+use ultar_desktop::model::Open;
+use ultar_desktop::shell::{Effect, Opening};
+use ultar_desktop::view::Target;
+use ultar_i18n::Lang;
+use ultar_surface::proto::{Sensors, WindowAction};
+use ultar_ui::tokens::ThemeKind;
+
+/// S23 (shell part): the camera service's report shows a recording tile; its list names
+/// the app with "Stop", which asks the app's windows to close; the marks go to the
+/// compositor once per change.
+#[test]
+fn s23_who_records_is_listed_and_stopped() {
+    let mut d = board_desktop(Lang::Ar, ThemeKind::Dark);
+    d.windows.push(window(77, "foreign.apk-scan", "Scanner", false));
+    d.svc.signs.set_camera(CameraUse::of(["foreign.apk-scan"]));
+    d.svc.signs.mic = MicState {
+        in_use: true,
+        users: vec!["system.voiced".into()],
+    };
+    assert_eq!(
+        d.svc.signs.take_change(),
+        Some(Sensors {
+            camera: true,
+            microphone: true,
+            screen: false,
+        })
+    );
+    assert_eq!(d.svc.signs.take_change(), None, "told once");
+    let mut h = Harness::with(d, Lang::Ar, ThemeKind::Dark);
+    assert!(h.bar.node(&Target::Recording).is_some());
+    h.click_bar(Target::Recording);
+    assert_eq!(h.shell.d.open, Open::SignsMenu);
+    let out = h.shell.on_menu(600);
+    h.apply(out);
+    assert_eq!(h.take(), vec![Effect::Window(77, WindowAction::Close)]);
+    // nobody records: no tile
+    h.shell.d.svc.signs.set_camera(CameraUse::default());
+    h.shell.d.svc.signs.mic = MicState::default();
+    h.apply(ultar_desktop::shell::Outcome::surfaces());
+    assert!(h.bar.node(&Target::Recording).is_none());
+}
+
+/// S24: unsigned packages allowed – the shield gets its dot; a click opens Privacy &
+/// security in Settings. Without any known state there is no shield at all.
+#[test]
+fn s24_the_shield_asks_only_for_what_needs_the_person() {
+    let h = Harness::new(Lang::Ar, ThemeKind::Dark);
+    assert!(h.bar.node(&Target::Shield).is_none(), "nothing known, nothing claimed");
+    let mut d = board_desktop(Lang::Ar, ThemeKind::Dark);
+    ultar_desktop::app::desktop::link::apply_setting(
+        &mut d,
+        "privacy.allow_unsigned_packages",
+        &ultar_bus::messages::settings::SettingValue::Flag(true),
+    );
+    assert!(d.svc.signs.attention());
+    let mut h = Harness::with(d, Lang::Ar, ThemeKind::Dark);
+    assert!(h.bar.node(&Target::Shield).is_some());
+    h.click_bar(Target::Shield);
+    assert_eq!(
+        h.take(),
+        vec![Effect::Launch {
+            app: "org.ultar.settings".into(),
+            open: Opening::settings_page("privacy"),
+        }]
+    );
+    ultar_desktop::app::desktop::link::apply_setting(
+        &mut h.shell.d,
+        "privacy.allow_unsigned_packages",
+        &ultar_bus::messages::settings::SettingValue::Flag(false),
+    );
+    assert!(!h.shell.d.svc.signs.attention());
+}
+
+/// S25: the lock screen's line shows only when encryption and the start chain are proven.
+#[test]
+fn s25_the_lock_screen_says_encrypted_only_when_proven() {
+    use ultar_desktop::lock::{view, LockState};
+    let tr = ultar_desktop::i18n::translator(Lang::Ar).unwrap();
+    let look = ultar_desktop::view::Look::new(Lang::Ar, ThemeKind::Dark);
+    let shown = |facts: Option<SecurityFacts>| {
+        let mut s = LockState::default();
+        s.locked();
+        s.svc.secured = ultar_bus::messages::security::lock_line(facts.as_ref());
+        let v = view::build(&s, (0, None), look, SCREEN, &tr).unwrap().unwrap();
+        v.node(&Target::LockSecured).is_some()
+    };
+    assert!(!shown(None), "no report: no line");
+    let unencrypted = SecurityFacts {
+        encrypted: Some(false),
+        boot_verified: Some(true),
+        firewall: Some(true),
+    };
+    assert!(!shown(Some(unencrypted)), "counter-test: unencrypted image");
+    assert!(shown(Some(SecurityFacts {
+        encrypted: Some(true),
+        ..unencrypted
+    })));
+}

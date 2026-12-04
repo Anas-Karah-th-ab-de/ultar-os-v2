@@ -558,3 +558,14 @@ dialog.call.waiting = Another incoming call
 dialog.call.unknown = Unknown caller
 dialog.call.answer = Answer
 dialog.call.decline = Decline
+
+# Signs of the system in the bar (recording marks, shield)
+desk.signs.recording = Who is recording now
+desk.signs.shield = Privacy & security
+desk.signs.shield_attention = Privacy & security: something needs you
+desk.signs.camera = Camera: { $who }
+desk.signs.microphone = Microphone: { $who }
+desk.signs.screen = Screen seen by: { $who }
+desk.signs.stop = Stop
+desk.signs.privacy = Privacy & security…
+desk.lock.secured = Encrypted · start chain checked

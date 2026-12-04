@@ -82,6 +82,8 @@ pub(super) struct Feeds {
     pub(super) next_settings_ms: u64,
     /// `net.state` (the status icon).
     pub(super) net: Option<TypedSubscription<NetState>>,
+    /// `security.state` (the line "Encrypted · start chain checked").
+    pub(super) security: Option<TypedSubscription<ultar_bus::messages::security::SecurityFacts>>,
     /// The emergency call's answer (worker thread).
     pub(super) emergency: Option<Receiver<Option<u32>>>,
 }

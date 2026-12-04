@@ -153,6 +153,9 @@ pub struct LockServices {
     pub network: Network,
     /// What plays (lock.media): title, artist, playing, can go back, can go on.
     pub media: Option<(String, String, bool, bool, bool)>,
+    /// The data is encrypted and the start chain was checked – both proven by the system
+    /// (`security.state`); only then the lock screen says so (rule R8, S25).
+    pub secured: bool,
 }
 
 impl LockState {

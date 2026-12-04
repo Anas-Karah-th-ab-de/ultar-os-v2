@@ -6,6 +6,7 @@ mod effects;
 pub mod link;
 mod mesh_toasts;
 mod panels;
+mod signs;
 mod slow;
 mod topics;
 
@@ -253,6 +254,7 @@ impl DesktopApp {
             })?;
         }
         self.send_visual_alert();
+        self.send_signs();
         self.host.draw()?;
         Ok(())
     }

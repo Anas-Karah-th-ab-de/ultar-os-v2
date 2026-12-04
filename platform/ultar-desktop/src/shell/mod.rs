@@ -16,6 +16,7 @@ mod network;
 mod render;
 mod shapes;
 mod sheets;
+mod signs_menu;
 mod system_menu;
 
 pub use desk::{item as desk_item, shortcut as shortcut_item};

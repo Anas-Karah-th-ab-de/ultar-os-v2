@@ -118,10 +118,8 @@ impl Call {
 /// The latest report of each service.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Services {
-    /// `power.actions`.
-    pub power: Option<PowerActions>,
-    /// `session.state`.
-    pub session: Option<SessionState>,
+    /// `power.actions` and `session.state`: what the power menu offers.
+    pub power: PowerReports,
     /// `audio.state`.
     pub audio: Option<AudioState>,
     /// `net.state`.
@@ -150,6 +148,17 @@ pub struct Services {
     pub vpn: Option<VpnState>,
     /// The device mesh.
     pub mesh: super::mesh::Mesh,
+    /// The recording marks and the shield (`signs.rs`).
+    pub signs: super::signs::Signs,
+}
+
+/// What the power menu is built from.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PowerReports {
+    /// `power.actions`.
+    pub actions: Option<PowerActions>,
+    /// `session.state`.
+    pub session: Option<SessionState>,
 }
 
 impl Services {
@@ -180,12 +189,12 @@ impl Services {
 
     /// The power menu's entries that work now: (suspend, restart, power off, sign out).
     pub fn power_entries(&self) -> (bool, bool, bool, bool) {
-        let p = self.power.as_ref();
+        let p = self.power.actions.as_ref();
         (
             p.is_some_and(|p| p.suspend),
             p.is_some_and(|p| p.restart),
             p.is_some_and(|p| p.power_off),
-            self.session.is_some(),
+            self.power.session.is_some(),
         )
     }
 }
@@ -224,13 +233,13 @@ mod tests {
         };
         s.set_drives((0..9).map(drive).collect());
         assert_eq!(s.drives.as_ref().map(Vec::len), Some(MAX_DRIVES));
-        s.power = Some(PowerActions {
+        s.power.actions = Some(PowerActions {
             suspend: false,
             restart: true,
             power_off: true,
             needs_admin: false,
         });
-        s.session = Some(SessionState {
+        s.power.session = Some(SessionState {
             user: Some("anas".into()),
             signed_in: vec!["anas".into()],
         });

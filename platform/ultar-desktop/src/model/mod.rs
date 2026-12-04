@@ -20,6 +20,7 @@ pub mod prefs;
 pub mod quick;
 pub mod search;
 pub mod services;
+pub mod signs;
 pub mod state;
 pub mod store;
 pub mod time;

@@ -3,13 +3,16 @@
 //! the presence flags of the quick settings follow from them.
 
 use crate::model::Desktop;
-use ultar_bus::messages::audio::AudioState;
+use ultar_bus::messages::audio::{AudioState, MicState};
 use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::calendar::Changed as CalendarChanged;
 use ultar_bus::messages::media::MediaState;
 use ultar_bus::messages::mesh::{HandoffProgress, MeshState};
 use ultar_bus::messages::mesh_calls::{CallIncoming, CallProgress, MeshCallState};
 use ultar_bus::messages::mesh_received::FileReceived;
+use ultar_bus::messages::mesh_view::ViewState;
+use ultar_bus::messages::security::SecurityFacts;
+use ultar_bus::messages::sensor::CameraUse;
 use ultar_bus::messages::net::{NetState, WifiLink};
 use ultar_bus::messages::notify::Dismissed;
 use ultar_bus::messages::power::PowerActions;
@@ -18,8 +21,9 @@ use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::{Client, Topic, TypedSubscription};
 
-/// What the mesh reports besides its state: how offers go and what arrived.
+/// What the mesh reports: its state, how offers go and what arrived.
 struct MeshFlow {
+    state: Option<TypedSubscription<MeshState>>,
     progress: Option<TypedSubscription<HandoffProgress>>,
     arrived: Option<TypedSubscription<FileReceived>>,
 }
@@ -37,10 +41,28 @@ pub struct ServiceTopics {
     calendar: Option<TypedSubscription<CalendarChanged>>,
     wifi: Option<TypedSubscription<WifiLink>>,
     vpn: Option<TypedSubscription<VpnState>>,
-    mesh: Option<TypedSubscription<MeshState>>,
     handoff: MeshFlow,
+    signs: SignTopics,
     agent: AgentTopics,
     phone: CallTopics,
+}
+
+/// What the signs of the bar are built from (`model/signs.rs`).
+struct SignTopics {
+    mic: Option<TypedSubscription<MicState>>,
+    camera: Option<TypedSubscription<CameraUse>>,
+    view: Option<TypedSubscription<ViewState>>,
+    facts: Option<TypedSubscription<SecurityFacts>>,
+}
+
+impl SignTopics {
+    fn poll(&self, signs: &mut crate::model::signs::Signs) -> bool {
+        let mut any = drain(&self.mic, |m| signs.mic = m);
+        any |= drain(&self.camera, |m| signs.set_camera(m));
+        any |= drain(&self.view, |m| signs.view = m);
+        any |= drain(&self.facts, |m| signs.facts = Some(m));
+        any
+    }
 }
 
 /// The helper's reports.
@@ -82,10 +104,16 @@ impl ServiceTopics {
             calendar: client.subscribe().ok(),
             wifi: client.subscribe().ok(),
             vpn: client.subscribe().ok(),
-            mesh: client.subscribe().ok(),
             handoff: MeshFlow {
+                state: client.subscribe().ok(),
                 progress: client.subscribe().ok(),
                 arrived: client.subscribe().ok(),
+            },
+            signs: SignTopics {
+                mic: client.subscribe().ok(),
+                camera: client.subscribe().ok(),
+                view: client.subscribe().ok(),
+                facts: client.subscribe().ok(),
             },
             agent: AgentTopics {
                 helper: client.subscribe().ok(),
@@ -104,8 +132,8 @@ impl ServiceTopics {
     /// day must be asked for again (`calendar.changed`).
     pub fn poll(&self, d: &mut Desktop, now: u64) -> (bool, bool) {
         let svc = &mut d.svc;
-        let mut any = drain(&self.power, |m| svc.power = Some(m));
-        any |= drain(&self.session, |m| svc.session = Some(m));
+        let mut any = drain(&self.power, |m| svc.power.actions = Some(m));
+        any |= drain(&self.session, |m| svc.power.session = Some(m));
         any |= drain(&self.audio, |m| svc.audio = Some(m));
         any |= drain(&self.net, |m| svc.net = Some(m));
         any |= drain(&self.bluetooth, |m| {
@@ -117,7 +145,8 @@ impl ServiceTopics {
         any |= drain(&self.media, |m| svc.media = m.now);
         any |= drain(&self.wifi, |m| svc.wifi.link = Some(m));
         any |= drain(&self.vpn, |m| svc.vpn = Some(m));
-        any |= drain(&self.mesh, |m| svc.mesh.state = Some(m));
+        any |= drain(&self.handoff.state, |m| svc.mesh.state = Some(m));
+        any |= self.signs.poll(&mut svc.signs);
         let mut progress = Vec::new();
         any |= drain(&self.handoff.progress, |m| progress.push(m));
         crate::model::mesh::report(d, &progress);

@@ -319,3 +319,21 @@ fn linux_calls_reduction_list_ratchet() {
         ["linux-calls", "system/services/net/src/lib.rs", "2", "1"]
     );
 }
+
+/// R8: the protected colour only in the compositor, the shells and the security page.
+#[test]
+fn the_protected_colour_stays_with_the_system() {
+    let f = Fixture::new();
+    let uses = "fn f() { let _ = ColorRole::Protected; }\n";
+    f.write("apps/notes/src/view.rs", uses);
+    f.write("platform/ultar-ui/src/widgets/badge.rs", uses);
+    f.write("platform/ultar-compositor/src/decor.rs", uses);
+    f.write("platform/ultar-desktop/src/view/bar.rs", uses);
+    f.write("apps/ultar-settings/src/view/security.rs", uses);
+    f.write("apps/notes/src/other.rs", "fn f() { let _ = ColorRole::Success; }\n");
+    let report = f.check(&[Rule::Signs]);
+    let paths: Vec<&str> = report.violations.iter().map(|v| v.path.as_str()).collect();
+    assert_eq!(paths, ["apps/notes/src/view.rs", "platform/ultar-ui/src/widgets/badge.rs"]);
+    assert_eq!(report.violations[0].message.key, Key::ProtectedColour);
+    assert!(!report.passed());
+}

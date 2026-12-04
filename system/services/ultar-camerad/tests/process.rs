@@ -14,6 +14,7 @@ use std::time::Duration;
 use ultar_bus::messages::camera::Prepare;
 use ultar_bus::messages::foreign::{Cameras, CamerasReply, Changed};
 use ultar_bus::messages::launcher::{AppStatus, List, ListReply};
+use ultar_bus::messages::sensor::CameraUse;
 use ultar_camerad::proto::{self, Item, Mode, Status};
 use ultar_svckit::testkit::{is_root, wait_until, World, WAIT};
 
@@ -23,6 +24,11 @@ identity = "system.camerad"
 register = ["camera"]
 subscribe = ["foreign.changed"]
 call = ["launcher.list", "foreign.cameras"]
+publish = ["sensor.camera"]
+
+[[rule]]
+identity = "system.shell"
+subscribe = ["sensor.camera"]
 
 [[rule]]
 identity = "system.launcher"
@@ -96,7 +102,7 @@ fn connect(socket: &Path) -> (UnixStream, Status) {
 
 #[test]
 fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
-    let ids = ["system.camerad", "system.launcher", "system.foreign"];
+    let ids = ["system.camerad", "system.launcher", "system.foreign", "system.shell"];
     let world = World::new("camerad", POLICY, &ids);
     let dir = world.subdir("camera");
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -109,6 +115,20 @@ fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
     assert!(wait_until(WAIT, || socket.exists()));
     let foreign = world.client("system.foreign");
     assert!(foreign.call(&Prepare {}, WAIT).unwrap().present);
+    // the shell's green mark (S23): who gets the pictures, from the service that hands
+    // them out
+    let shell = world.client("system.shell");
+    let marks = shell.subscribe::<CameraUse>().unwrap();
+    let mut latest: Option<CameraUse> = None;
+    let mut mark = |expected: &[&str]| {
+        let seen = wait_until(WAIT, || {
+            while let Ok(Some(m)) = marks.try_recv() {
+                latest = Some(m);
+            }
+            latest.as_ref().is_some_and(|m| m.apps == expected)
+        });
+        assert!(seen, "{expected:?}");
+    };
 
     // not allowed: no pictures
     let (_, status) = connect(&socket);
@@ -124,6 +144,7 @@ fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
         proto::next(&mut stream).unwrap(),
         Item::Picture(PICTURE.to_vec())
     );
+    mark(&[APP]);
 
     // longer than its quiet time: it stays while somebody watches
     std::thread::sleep(Duration::from_secs(7));
@@ -141,6 +162,7 @@ fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
     allowed.lock().unwrap().clear();
     foreign.publish(&Changed {}).unwrap();
     assert_eq!(proto::next(&mut stream).unwrap(), Item::End(Status::Denied));
+    mark(&[]);
     let (_, status) = connect(&socket);
     assert_eq!(status, Status::Denied);
 
