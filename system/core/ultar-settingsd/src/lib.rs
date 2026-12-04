@@ -19,6 +19,7 @@ pub mod core;
 pub mod daemon;
 pub mod displays;
 pub mod error;
+pub mod history;
 pub mod i18n;
 pub mod schema;
 pub mod seed;

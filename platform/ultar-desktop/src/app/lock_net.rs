@@ -1,4 +1,5 @@
-//! The lock screen's status icon from `net.state`, and how the app shows in debug output.
+//! The lock screen's status icon from `net.state`, its line "Encrypted · start chain checked"
+//! from `security.state` (only when proven, rule R8), and how the app shows in debug output.
 
 use super::lock::{Feeds, LockApp};
 use crate::lock::Network;
@@ -6,6 +7,7 @@ use ultar_bus::messages::call::CallState;
 use ultar_bus::messages::media::MediaState;
 use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::power::PowerActions;
+use ultar_bus::messages::security::{lock_line, SecurityFacts};
 use ultar_bus::messages::settings::Changed;
 use ultar_bus::Client;
 
@@ -18,6 +20,7 @@ impl Feeds {
             settings: client.and_then(|c| c.subscribe::<Changed>().ok()),
             call: client.and_then(|c| c.subscribe::<CallState>().ok()),
             net: client.and_then(|c| c.subscribe::<NetState>().ok()),
+            security: client.and_then(|c| c.subscribe::<SecurityFacts>().ok()),
             settings_known: false,
             next_settings_ms: 0,
             emergency: None,
@@ -43,6 +46,11 @@ impl LockApp {
             };
             changed |= self.state.svc.network != now;
             self.state.svc.network = now;
+        }
+        while let Some(Ok(Some(f))) = self.feeds.security.as_ref().map(|s| s.try_recv()) {
+            let secured = lock_line(Some(&f));
+            changed |= self.state.svc.secured != secured;
+            self.state.svc.secured = secured;
         }
         changed
     }

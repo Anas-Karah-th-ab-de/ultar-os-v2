@@ -131,3 +131,24 @@ fn the_pack_of_the_system_image_is_a_good_one() {
     let p = ThemePack::parse(text).unwrap();
     assert_eq!((p.id.as_str(), p.name("ar")), ("sand", "رمل"));
 }
+
+/// R8: the security colour is the system's alone; a pack that names it is refused and every
+/// pack keeps the system's value.
+#[test]
+fn a_pack_cannot_name_the_security_colour() {
+    let text = format!(
+        "id = \"fake\"\nversion = \"1\"\n\n[dark]\n{}",
+        col("protected", "3DBE8B")
+    );
+    assert_eq!(
+        ThemePack::parse(&text).map(|p| p.id),
+        Err(PackError::UnknownKey("protected".into()))
+    );
+    let p = ThemePack::parse(&sand()).unwrap();
+    for kind in [ThemeKind::Dark, ThemeKind::Light] {
+        assert_eq!(
+            p.palette(kind).get(ColorRole::Protected),
+            THEME.palette(kind).get(ColorRole::Protected)
+        );
+    }
+}

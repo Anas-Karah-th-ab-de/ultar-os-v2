@@ -16,6 +16,7 @@ mod network;
 mod render;
 mod shapes;
 mod sheets;
+mod signs_menu;
 mod system_menu;
 
 pub use desk::{item as desk_item, shortcut as shortcut_item};
@@ -398,6 +399,10 @@ impl Shell {
 
     /// A command of the open menu.
     pub fn on_menu(&mut self, id: u32) -> Outcome {
+        if self.d.open == Open::SignsMenu {
+            self.d.open = Open::None;
+            return signs_menu::chosen(self, id);
+        }
         menus::chosen(self, id)
     }
 

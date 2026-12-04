@@ -577,3 +577,14 @@ dialog.call.waiting = Weiterer Anruf
 dialog.call.unknown = Unbekannter Anrufer
 dialog.call.answer = Annehmen
 dialog.call.decline = Ablehnen
+
+# Zeichen des Systems in der Leiste (Aufnahme-Punkte, Schild)
+desk.signs.recording = Wer gerade aufnimmt
+desk.signs.shield = Datenschutz & Sicherheit
+desk.signs.shield_attention = Datenschutz & Sicherheit: etwas braucht dich
+desk.signs.camera = Kamera: { $who }
+desk.signs.microphone = Mikrofon: { $who }
+desk.signs.screen = Bildschirm gesehen von: { $who }
+desk.signs.stop = Beenden
+desk.signs.privacy = Datenschutz & Sicherheit …
+desk.lock.secured = Verschlüsselt · Startkette geprüft

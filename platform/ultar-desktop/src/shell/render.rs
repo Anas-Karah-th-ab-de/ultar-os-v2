@@ -124,6 +124,7 @@ pub fn build_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>,
     if !matches!(
         s.d.open,
         Open::KeyboardMenu
+            | Open::SignsMenu
             | Open::PowerMenu
             | Open::OutputMenu
             | Open::DriveMenu(_)
@@ -198,6 +199,7 @@ fn desktop_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>, U
             }
         }
         Open::KeyboardMenu
+        | Open::SignsMenu
         | Open::PowerMenu
         | Open::OutputMenu
         | Open::DriveMenu(_)

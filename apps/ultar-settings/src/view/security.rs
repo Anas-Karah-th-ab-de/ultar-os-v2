@@ -1,0 +1,193 @@
+//! Privacy & security above its rows (UI plan §3.3, rule R8): every line of the overview is
+//! either ✓ in the protected colour – only when the system proved it – or a task with its
+//! button, or "not checked"; below, "What changed?" with "Take back" (UI plan L6a, S17).
+//! The only page of Settings that names the protected colour (`ultar-check` rule `signs`).
+
+use super::{k, section, Cx};
+use crate::action::Act;
+use crate::i18n::label;
+use crate::update::security::inputs;
+use ultar_bus::messages::security::{overview, Check, Task, Verdict};
+use ultar_bus::messages::settings::SettingValue;
+use ultar_bus::messages::settings_history::{Cause, HistoryEntry};
+use ultar_ui::layout::Sizing;
+use ultar_ui::tokens::ColorRole;
+use ultar_ui::ui::{NodeId, UiError};
+use ultar_ui::widgets::{Button, InfoBar, Label, Row, Text, Tone};
+
+/// Most changes the page lists (settingsd keeps up to 500).
+pub const SHOWN_CHANGES: usize = 50;
+
+/// Builds the overview and the history.
+pub fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+    overview_card(cx, content)?;
+    history_card(cx, content)
+}
+
+fn check_key(check: Check) -> &'static str {
+    match check {
+        Check::Updates => "app.settings.security.updates",
+        Check::BootChain => "app.settings.security.boot_chain",
+        Check::Encryption => "app.settings.security.encryption",
+        Check::Firewall => "app.settings.security.firewall",
+        Check::UnsignedPackages => "app.settings.security.unsigned",
+    }
+}
+
+fn overview_card(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+    let lines = overview(&inputs(cx.state));
+    let (card, _) = section(
+        cx.ui,
+        content,
+        Sizing::AUTO,
+        k("app.settings.security.title"),
+        Some(k("app.settings.security.sub")),
+    )?;
+    let count = lines.len();
+    for (n, (check, verdict)) in lines.into_iter().enumerate() {
+        let state = match verdict {
+            Verdict::Proven => "proven",
+            Verdict::Task(_) => "task",
+            Verdict::Unknown => "unknown",
+        };
+        let sub = k(&format!("{}.{state}", check_key(check)));
+        let mut row = Row::new(k(check_key(check))).sublabel(sub);
+        if n + 1 == count {
+            row = row.last();
+        }
+        let row = cx.ui.add(card, row)?;
+        match verdict {
+            Verdict::Proven => {
+                let mark = Text::new(k("app.settings.security.proven")).color(ColorRole::Protected);
+                cx.ui.add(row, mark)?;
+            }
+            Verdict::Task(Task::ForbidUnsigned) => {
+                let b = Button::new(k("app.settings.security.forbid"));
+                cx.act(row, b, Act::ForbidUnsigned)?;
+            }
+            Verdict::Task(Task::OpenUpdates) => {
+                let b = Button::new(k("app.settings.security.open_updates"));
+                cx.act(row, b, Act::OpenUpdates)?;
+            }
+            Verdict::Task(Task::Explain) | Verdict::Unknown => {}
+        }
+    }
+    Ok(())
+}
+
+fn history_card(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+    let view = cx.state.more.security.clone();
+    if let Some(error) = &view.history_error {
+        let bar = InfoBar::new(Tone::Warning, k("app.settings.history.unavailable"))
+            .message(label(error, cx.tr));
+        cx.ui.add(content, bar)?;
+        return Ok(());
+    }
+    let (card, _) = section(
+        cx.ui,
+        content,
+        Sizing::AUTO,
+        k("app.settings.history.title"),
+        Some(k("app.settings.history.sub")),
+    )?;
+    if view.history.is_empty() {
+        cx.ui
+            .add(card, Row::new(k("app.settings.history.none")).last())?;
+        return Ok(());
+    }
+    let shown = view.history.len().min(SHOWN_CHANGES);
+    for (n, entry) in view.history.iter().take(shown).enumerate() {
+        let name = setting_name(cx, &entry.key);
+        let mut row = Row::new(change_line(entry, &name)).sublabel(who_line(entry));
+        if n + 1 == shown {
+            row = row.last();
+        }
+        let row = cx.ui.add(card, row)?;
+        let undo = Button::new(k("app.settings.history.undo"));
+        cx.act(row, undo, Act::HistoryUndo(n))?;
+    }
+    Ok(())
+}
+
+/// The name of a setting as its row shows it (never the raw key while settingsd lists it).
+fn setting_name(cx: &Cx<'_>, key: &str) -> String {
+    let item = cx
+        .state
+        .panels
+        .iter()
+        .flat_map(|p| p.items.iter())
+        .find(|i| i.key == key);
+    item.map_or_else(|| key.to_owned(), |i| cx.tr.t(&i.label.key).into_owned())
+}
+
+/// "Theme: dark → light".
+fn change_line(entry: &HistoryEntry, name: &str) -> Label {
+    Label::key_with(
+        "app.settings.history.change",
+        &[
+            ("key", name),
+            ("old", &value_text(&entry.old)),
+            ("new", &value_text(&entry.new)),
+        ],
+    )
+}
+
+/// "Helper · 2026-12-04 21:14 UTC".
+fn who_line(entry: &HistoryEntry) -> Label {
+    let cause = match Cause::of(&entry.by) {
+        Cause::Person => "person",
+        Cause::Helper => "helper",
+        Cause::App => "app",
+        Cause::System => "system",
+    };
+    let app = entry.by.strip_prefix("app.").unwrap_or(&entry.by);
+    Label::key_with(
+        format!("app.settings.history.by.{cause}"),
+        &[("app", app), ("when", &when_text(entry.at))],
+    )
+}
+
+/// A value as data (switches as 1/0 are not words: on and off are shown as ✓ and –).
+fn value_text(value: &SettingValue) -> String {
+    match value {
+        SettingValue::Flag(true) => "✓".into(),
+        SettingValue::Flag(false) => "–".into(),
+        SettingValue::Integer(v) => v.to_string(),
+        SettingValue::Decimal(v) => format!("{v}"),
+        SettingValue::Text(t) => t.clone(),
+        SettingValue::List(l) => l.join(", "),
+    }
+}
+
+/// `YYYY-MM-DD HH:MM` (UTC) of seconds since 1970.
+fn when_text(at: u64) -> String {
+    let secs = i64::try_from(at).unwrap_or(0);
+    let Ok(date) = ultar_i18n::Date::from_unix_seconds(secs, 0) else {
+        return String::new();
+    };
+    let minutes = secs.rem_euclid(86_400) / 60;
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}",
+        date.year(),
+        date.month(),
+        date.day(),
+        minutes / 60,
+        minutes % 60
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_and_values_are_data() {
+        assert_eq!(when_text(0), "1970-01-01 00:00");
+        assert_eq!(when_text(1_796_000_000), "2026-11-30 00:53");
+        assert_eq!(value_text(&SettingValue::Flag(true)), "✓");
+        assert_eq!(
+            value_text(&SettingValue::List(vec!["a".into(), "b".into()])),
+            "a, b"
+        );
+    }
+}

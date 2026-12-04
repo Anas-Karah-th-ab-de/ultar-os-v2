@@ -25,7 +25,7 @@ pub const BAR_POSITION: &str = "bar.layout";
 pub const DOCK_SIZE: &str = "dock.size";
 
 /// Settings the bar follows.
-pub const FOLLOWED: [&str; 41] = [
+pub const FOLLOWED: [&str; 42] = [
     "region.language",
     "region.first_weekday",
     keys::THEME_EFFECTIVE,
@@ -67,6 +67,7 @@ pub const FOLLOWED: [&str; 41] = [
     "desktop.icons.start_corner",
     "desktop.metrics.enabled",
     "assistant.incognito",
+    crate::model::signs::UNSIGNED,
 ];
 
 /// The setting of the theme pack in use.
@@ -191,6 +192,7 @@ pub fn apply_setting(d: &mut Desktop, key: &str, value: &SettingValue) {
     match (key, value) {
         ("notifications.do_not_disturb", SettingValue::Flag(on)) => d.values.dnd = *on,
         ("assistant.incognito", SettingValue::Flag(on)) => d.overview.helper.incognito = *on,
+        (crate::model::signs::UNSIGNED, SettingValue::Flag(on)) => d.svc.signs.unsigned = Some(*on),
         ("accessibility.high_contrast", SettingValue::Flag(on)) => d.values.high_contrast = *on,
         ("accessibility.large_text", SettingValue::Flag(on)) => d.values.large_text = *on,
         ("accessibility.reduce_motion", SettingValue::Flag(on)) => d.values.reduce_motion = *on,

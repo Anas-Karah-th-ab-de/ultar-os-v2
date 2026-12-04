@@ -128,14 +128,37 @@ fn scaled(color: u32, amount: u32) -> u32 {
 const INDICATOR: i32 = Space::S12.points() as i32;
 
 /// Where the recording indicator is drawn on an output (logical): its top
-/// end corner (top left in right-to-left languages).
+/// end corner (top left in right-to-left languages). It is the screen's mark
+/// ([`MarkSlot::Screen`]).
 pub fn indicator_rect(o: &Output, rtl: bool) -> Rect {
+    mark_rect(o, rtl, MarkSlot::Screen)
+}
+
+/// The recording marks in their fixed order from the end edge (a mark never moves when
+/// another one comes or goes).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkSlot {
+    /// Screen shared, seen from another device or recorded, location read (blue).
+    Screen,
+    /// Microphone (orange).
+    Microphone,
+    /// Camera (green).
+    Camera,
+}
+
+/// Every slot.
+pub const MARK_SLOTS: [MarkSlot; 3] = [MarkSlot::Screen, MarkSlot::Microphone, MarkSlot::Camera];
+
+/// Where a recording mark is drawn on an output (logical): in a row along the top edge,
+/// starting at the end corner (top left in right-to-left languages).
+pub fn mark_rect(o: &Output, rtl: bool, slot: MarkSlot) -> Rect {
     let r = o.logical_rect();
     let margin = Space::S8.points() as i32;
+    let step = (INDICATOR + Space::S4.points() as i32) * slot as i32;
     let x = if rtl {
-        r.x + margin
+        r.x + margin + step
     } else {
-        r.max_x() - margin - INDICATOR
+        r.max_x() - margin - INDICATOR - step
     };
     Rect::new(x, r.y + margin, INDICATOR, INDICATOR)
 }

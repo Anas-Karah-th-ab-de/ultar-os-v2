@@ -12,6 +12,7 @@ mod mesh;
 mod more;
 mod panel;
 mod sound;
+pub mod security;
 pub(crate) mod voice;
 mod wifi;
 
@@ -255,6 +256,7 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if display::owns(a) => display::handle(c, a, node, kind),
         a if drivers::owns(a) => drivers::handle(c, a, kind),
         a if more::owns(a) => more::handle(c, a, kind),
+        a if security::owns(a) => security::handle(c, a, kind),
         a if account::owns(a) => account::handle(c, a, node, kind),
         a if bluetooth::owns(a) => bluetooth::handle(c, a, kind),
         a if wifi::owns(a) => wifi::handle(c, a, kind),

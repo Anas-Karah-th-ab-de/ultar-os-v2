@@ -81,7 +81,8 @@ impl State {
                 self.set_app_look(look);
                 Ok(())
             }
-            _ => Ok(()),
+            // the signs of the system (`marks.rs`): the shell's alone
+            r => self.marks_request(client, r),
         }
     }
 

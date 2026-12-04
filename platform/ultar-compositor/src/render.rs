@@ -197,9 +197,7 @@ impl Renderer {
             }
             paint(state, o, placed, frame, clip, (&mask, shadow.as_ref()));
         }
-        if state.session.indicator_shown {
-            paint_indicator(state, o, frame, clip);
-        }
+        paint_marks(state, o, frame, clip);
         self.paint_number(state, o, frame, clip);
         if let Some(preview) = state.pointer.snap_preview {
             let env = PaintEnv::new(state.config.lang, state.config.theme);
@@ -325,16 +323,60 @@ fn number_of(state: &State, o: &Output) -> Option<u8> {
         .map(|(_, n)| *n)
 }
 
-/// Draws the recording indicator (a dot in the danger colour).
-fn paint_indicator(state: &State, o: &Output, frame: &mut Image, clip: &Rect) {
-    let at = to_device(o, crate::cursor::indicator_rect(o, state.rtl()));
-    if at.intersect(clip).is_none() {
-        return;
-    }
+/// Draws the recording marks over everything (fullscreen windows too): the screen in blue
+/// (a capture of this compositor, or what the shell reports), the microphone in orange,
+/// the camera in green (UI plan §3.3).
+fn paint_marks(state: &State, o: &Output, frame: &mut Image, clip: &Rect) {
+    use crate::cursor::MarkSlot;
+    let sensors = state.sensors();
     let env = PaintEnv::new(state.config.lang, state.config.theme);
-    let color = crate::decor::to_pixel(env.palette().get(ColorRole::Danger));
-    if let Some(dot) = crate::cursor::dot_image(at.w.max(1) as u32, color) {
-        pixels::blend(frame, at.x, at.y, &dot, dot.bounds(), clip);
+    for (slot, on, role) in [
+        (
+            MarkSlot::Screen,
+            state.session.indicator_shown || sensors.screen,
+            ColorRole::Info,
+        ),
+        (MarkSlot::Microphone, sensors.microphone, ColorRole::Warning),
+        (MarkSlot::Camera, sensors.camera, ColorRole::Success),
+    ] {
+        let at = to_device(o, crate::cursor::mark_rect(o, state.rtl(), slot));
+        if !on || at.intersect(clip).is_none() {
+            continue;
+        }
+        let color = crate::decor::to_pixel(env.palette().get(role));
+        if let Some(dot) = crate::cursor::dot_image(at.w.max(1) as u32, color) {
+            pixels::blend(frame, at.x, at.y, &dot, dot.bounds(), clip);
+        }
+    }
+}
+
+/// Draws the frame of a system dialog: a ring of the protected colour just outside its
+/// frame (UI plan §3.3). Drawn by the compositor after the dialog's pixels; no app can
+/// draw it, and no app's window gets it.
+fn paint_secure_frame(
+    state: &State,
+    o: &Output,
+    w: &crate::state::Window,
+    frame: &mut Image,
+    clip: &Rect,
+) {
+    let Some(color) = state.decor.as_ref().map(|d| d.protected()) else {
+        return;
+    };
+    let f = to_device(o, w.frame);
+    let t = ((f64::from(crate::decor_marks::FRAME) * o.scale()).round() as i32).max(1);
+    let Some(tile) = Image::new(1, 1, color) else {
+        return;
+    };
+    for edge in [
+        Rect::new(f.x - t, f.y - t, f.w + 2 * t, t),
+        Rect::new(f.x - t, f.max_y(), f.w + 2 * t, t),
+        Rect::new(f.x - t, f.y, t, f.h),
+        Rect::new(f.max_x(), f.y, t, f.h),
+    ] {
+        if let Some(r) = edge.intersect(clip) {
+            pixels::scale(frame, r, clip, &tile, true);
+        }
     }
 }
 
@@ -383,6 +425,9 @@ fn paint(
         paint_part(frame, clip, &piece, corners.map(|m| (m, true)));
     } else {
         pixels::scale(frame, content, clip, image, surface.opaque);
+    }
+    if let Some(w) = window.filter(|w| w.secure && w.decorated()) {
+        paint_secure_frame(state, o, w, frame, clip);
     }
 }
 
@@ -482,6 +527,18 @@ fn covers(state: &State, o: &Output, placed: &Placed, clip: &Rect) -> bool {
     !scaled && solid.contains_rect(clip)
 }
 
+/// The origin badge of a window: none on a system dialog; "Helper" while the shell marks
+/// it; else the origin of its client's uid from the launcher's file.
+fn badge_of(state: &State, w: &crate::state::Window) -> Option<crate::decor_marks::Badge> {
+    if w.secure {
+        return None;
+    }
+    if w.title.helper {
+        return Some(crate::decor_marks::Badge::Helper);
+    }
+    state.clients.get(&w.key.client).and_then(|c| c.origin)
+}
+
 /// Renders the title bars of visible windows on `o` whose look changed.
 fn refresh_titles(state: &mut State, o: &Output) {
     let focus = state.focus;
@@ -505,6 +562,7 @@ fn refresh_titles(state: &mut State, o: &Output) {
             maximized: w.state == ultar_surface::proto::WindowState::Maximized,
             unresponsive: w.unresponsive,
             secure: w.secure,
+            badge: badge_of(state, w),
         };
         if w.title.cache.as_ref().is_none_or(|(k, _)| *k != key) {
             work.push((i, key));

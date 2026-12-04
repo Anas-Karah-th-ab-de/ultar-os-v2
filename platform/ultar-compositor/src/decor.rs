@@ -3,7 +3,9 @@
 //! maximise/restore, close – mirrored in Arabic (buttons on the left).
 //! Every colour, size and icon comes from the toolkit's tokens.
 
+use crate::decor_marks::{self, Badge};
 use crate::geom::Rect;
+use crate::labels::{Label, Labels};
 use crate::pixels::Image;
 use ultar_ui::canvas::{Canvas, PixelFormat};
 use ultar_ui::icon::{IconCache, IconId, QuarterTurns};
@@ -135,8 +137,11 @@ pub struct TitleKey {
     pub maximized: bool,
     /// The app does not answer pings.
     pub unresponsive: bool,
-    /// A system dialog: lock icon at the start, close button only.
+    /// A system dialog: the security header ("Ultar asks" with the shield) at the start,
+    /// close button only.
     pub secure: bool,
+    /// The origin badge (from the launcher's file or the shell, never from the app).
+    pub badge: Option<Badge>,
 }
 
 /// Draws title bars with the toolkit.
@@ -144,6 +149,7 @@ pub struct DecorRenderer {
     resources: Resources,
     lang: Lang,
     theme: ThemeKind,
+    labels: Labels,
 }
 
 impl std::fmt::Debug for DecorRenderer {
@@ -165,6 +171,7 @@ impl DecorRenderer {
             },
             lang,
             theme,
+            labels: Labels::new(lang),
         })
     }
 
@@ -187,6 +194,12 @@ impl DecorRenderer {
             ThemeKind::Light => ultar_ui::tokens::state::SCRIM_LIGHT,
         };
         to_pixel(env.palette().get(ColorRole::Ground).with_alpha(alpha))
+    }
+
+    /// The protected colour: the frame and header of a system dialog (R8, nothing else).
+    pub fn protected(&self) -> u32 {
+        let env = PaintEnv::new(self.lang, self.theme);
+        to_pixel(env.palette().get(ColorRole::Protected))
     }
 
     /// Shadow opacity of the theme.
@@ -222,10 +235,23 @@ impl DecorRenderer {
         } else {
             ColorRole::TextMuted
         };
-        let room = (width - 2.0 * BUTTON_ROW as f32).max(0.0);
+        let mark = start_marks(&mut painter, &self.labels, key, (width, rtl));
+        // A system dialog has only the close button at the end.
+        let end = if key.secure {
+            (BUTTON + 2 * BUTTON_GAP) as f32
+        } else {
+            BUTTON_ROW as f32
+        };
+        let start = if key.secure {
+            mark
+        } else {
+            mark.max(BUTTON_ROW as f32)
+        };
+        let room = (width - start - end).max(0.0);
         let spec = TextSpec::new(TypeSize::S14).overflow(Overflow::Ellipsis);
         let layout = painter.layout(&key.title, spec, Some(room));
-        let text_rect = ultar_ui::Rect::new(BUTTON_ROW as f32, 0.0, room, TITLEBAR as f32);
+        let x = if rtl { end } else { start };
+        let text_rect = ultar_ui::Rect::new(x, 0.0, room, TITLEBAR as f32);
         painter.text(
             &layout,
             text_rect,
@@ -237,22 +263,26 @@ impl DecorRenderer {
                 draw_button(&mut painter, key, button, r, text_role, rtl);
             }
         }
-        if key.secure {
-            // The trusted-path mark: only the compositor draws title bars,
-            // and system dialogs sit above everything apps can show.
-            let edge = (BUTTON + 2 * BUTTON_GAP) as f32;
-            let x = if rtl { width - edge } else { 0.0 };
-            let at = ultar_ui::Rect::new(x, 0.0, edge, TITLEBAR as f32 - size::BORDER);
-            let accent = painter.color(ColorRole::Accent);
-            painter.icon(
-                IconId::Lock,
-                at,
-                size::ICON_SMALL,
-                QuarterTurns::None,
-                accent,
-            );
-        }
         Image::from_bytes(canvas.width(), canvas.height(), canvas.data(), true)
+    }
+}
+
+/// Draws the marks at the start of a title bar – the security header of a system dialog,
+/// else the origin badge – and returns the points they take.
+fn start_marks(
+    painter: &mut Painter<'_>,
+    labels: &Labels,
+    key: &TitleKey,
+    (width, rtl): (f32, bool),
+) -> f32 {
+    if key.secure {
+        let asks = labels.text(Label::SecureAsks);
+        decor_marks::draw_secure_header(painter, &asks, width, rtl)
+    } else if let Some(badge) = key.badge {
+        let label = labels.text(Label::Badge(badge));
+        decor_marks::draw_badge(painter, badge, &label, width, rtl)
+    } else {
+        0.0
     }
 }
 
@@ -389,6 +419,7 @@ mod tests {
             maximized: true,
             unresponsive: false,
             secure: false,
+            badge: None,
         };
         let img = r.render(&key).unwrap();
         assert_eq!((img.width(), img.height()), (400, 40));
@@ -418,8 +449,19 @@ mod tests {
         assert_eq!(r.ground() >> 24, 0xff);
     }
 
+    /// Every pixel of `a` in the box that differs from `b`.
+    fn changed(a: &Image, b: &Image, xs: std::ops::Range<i32>) -> Vec<u32> {
+        (0..40)
+            .flat_map(|y| xs.clone().map(move |x| (x, y)))
+            .filter(|&(x, y)| a.pixel(x, y) != b.pixel(x, y))
+            .filter_map(|(x, y)| a.pixel(x, y))
+            .collect()
+    }
+
+    /// The security header (S21): shield and "Ultar asks" at the start, in the protected
+    /// colour; only close is drawn.
     #[test]
-    fn system_dialogs_carry_the_lock_mark() {
+    fn system_dialogs_carry_the_security_header() {
         let mut r = DecorRenderer::new(Lang::Ar, ThemeKind::Dark).unwrap();
         let key = TitleKey {
             width: 400,
@@ -431,6 +473,7 @@ mod tests {
             maximized: false,
             unresponsive: false,
             secure: true,
+            badge: None,
         };
         let secure = r.render(&key).unwrap();
         let plain = r
@@ -439,20 +482,49 @@ mod tests {
                 ..key.clone()
             })
             .unwrap();
-        // Arabic: the start is on the physical right, the buttons left. The
-        // lock is drawn in the accent colour (warm: red over blue).
-        let lock: Vec<u32> = (0..40)
-            .flat_map(|y| (360..400).map(move |x| (x, y)))
-            .filter(|&(x, y)| secure.pixel(x, y) != plain.pixel(x, y))
-            .filter_map(|(x, y)| secure.pixel(x, y))
-            .collect();
-        assert!(lock.len() > 10, "lock icon drawn");
-        assert!(lock.iter().any(|p| (p >> 16) & 0xff > (p & 0xff) + 0x40));
+        // Arabic: the start is on the physical right, the buttons left.
+        // (anti-aliased ink: green clearly above red, as the protected colour is)
+        let green =
+            |p: &u32| (p >> 8 & 0xff) > (p >> 16 & 0xff) + 0x30 && (p >> 8 & 0xff) > (p & 0xff);
+        assert!(green(&r.protected()));
+        let mark = changed(&secure, &plain, 300..400);
+        assert!(
+            mark.iter().filter(|p| green(p)).count() > 10,
+            "shield and words in the protected colour"
+        );
         // Minimise and maximise are not drawn (only close).
-        let differs = (0..40)
-            .flat_map(|y| (40..120).map(move |x| (x, y)))
-            .filter(|&(x, y)| secure.pixel(x, y) != plain.pixel(x, y))
-            .count();
-        assert!(differs > 0);
+        assert!(!changed(&secure, &plain, 40..120).is_empty());
+    }
+
+    /// The origin badge (S22) is drawn at the start, never in the protected colour; a
+    /// window without one keeps the plain bar.
+    #[test]
+    fn origin_badges_sit_at_the_start() {
+        for (lang, rtl) in [(Lang::Ar, true), (Lang::En, false)] {
+            let mut r = DecorRenderer::new(lang, ThemeKind::Dark).unwrap();
+            let key = TitleKey {
+                width: 400,
+                scale_milli: 1000,
+                title: "WhatsApp".into(),
+                focused: true,
+                hover: None,
+                pressed: None,
+                maximized: false,
+                unresponsive: false,
+                secure: false,
+                badge: Some(Badge::Android),
+            };
+            let badged = r.render(&key).unwrap();
+            let plain = r
+                .render(&TitleKey {
+                    badge: None,
+                    ..key.clone()
+                })
+                .unwrap();
+            let start = if rtl { 300..400 } else { 0..100 };
+            let pill = changed(&badged, &plain, start);
+            assert!(pill.len() > 50, "{lang:?}: badge drawn");
+            assert!(!pill.contains(&r.protected()), "{lang:?}: not green");
+        }
     }
 }

@@ -56,6 +56,32 @@ pub fn withdraw(path: &Path) {
     }
 }
 
+/// First line of the compositor's origins file.
+const ORIGINS_HEADER: &str =
+    "# Written by ultar-launcher: where the apps of app user ids come from (origin badges). Do not edit.\n";
+
+/// Name of the origins file, beside the compositor's rights file (the compositor reads it
+/// from there, `app_origin.rs`).
+pub const ORIGINS_FILE: &str = "app-origins.toml";
+
+/// The compositor's origins file for `(uid, origin)` pairs (`android`, `windows`,
+/// `linux`): `uid = "android"`, sorted by uid. Apps of the system have no line.
+pub fn render_origins(apps: &[(u32, &str)]) -> String {
+    let mut lines: Vec<&(u32, &str)> = apps.iter().collect();
+    lines.sort_unstable();
+    let mut text = ORIGINS_HEADER.to_owned();
+    for (uid, origin) in lines {
+        text.push_str(&format!("{uid} = \"{origin}\"\n"));
+    }
+    text
+}
+
+/// Writes the origins file beside the rights file `rights` (mode `0644`).
+pub fn write_origins(rights: &Path, apps: &[(u32, &str)]) -> std::io::Result<()> {
+    let path = rights.with_file_name(ORIGINS_FILE);
+    crate::atomic::write(&path, render_origins(apps).as_bytes(), 0o644)
+}
+
 /// First line of the broker's app map.
 const BUS_HEADER: &str =
     "# Written by ultar-launcher: bus identities of app user ids (apps that declare bus access). Do not edit.\n";
@@ -87,6 +113,22 @@ pub fn write_bus(path: &Path, apps: &[(u32, String)]) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use crate::perm::Permission;
+
+    #[test]
+    fn origins_are_written_beside_the_rights() {
+        let text = render_origins(&[(20005, "windows"), (20003, "android")]);
+        assert_eq!(
+            text,
+            format!("{ORIGINS_HEADER}20003 = \"android\"\n20005 = \"windows\"\n")
+        );
+        let dir = std::env::temp_dir().join(format!("origins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        write_origins(&dir.join("apps.toml"), &[(20003, "linux")]).unwrap();
+        let written = std::fs::read_to_string(dir.join(ORIGINS_FILE)).unwrap();
+        assert!(written.ends_with("20003 = \"linux\"\n"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn only_ui_permissions_of_app_ids_are_written() {

@@ -17,6 +17,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 #![warn(missing_docs)]
 
+pub mod app_origin;
 pub mod app_rights;
 pub mod backend;
 pub mod clock;
@@ -25,9 +26,11 @@ pub mod conn;
 pub mod cursor;
 mod cursor_shapes;
 pub mod decor;
+pub mod decor_marks;
 pub mod effects;
 pub mod geom;
 pub mod keymap;
+mod labels;
 pub mod msg;
 pub mod output;
 pub mod output_setup;
@@ -36,6 +39,7 @@ pub mod render;
 pub mod server;
 pub mod state;
 pub mod surface;
+mod trusted_file;
 pub mod wm;
 
 pub use config::{Config, Limits, RightsTable};

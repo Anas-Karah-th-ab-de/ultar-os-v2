@@ -53,7 +53,9 @@ impl State {
             r @ (Request::ConfigureVisual { .. }
             | Request::VisualAlert { .. }
             | Request::ConfigureLook { .. }
-            | Request::ConfigureAppLook(_)) => self.visual_request(client, r),
+            | Request::ConfigureAppLook(_)
+            | Request::MarkWindow { .. }
+            | Request::SensorMarks { .. }) => self.visual_request(client, r),
             Request::Hello { app_id, .. } => {
                 if let Some(c) = self.clients.get_mut(&client) {
                     c.hello = true;

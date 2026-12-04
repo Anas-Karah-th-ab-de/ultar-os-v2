@@ -235,8 +235,11 @@ impl ThemePack {
                 .names
                 .push((k[5..].to_owned(), value.chars().take(48).collect())),
             ("dark" | "light", k) => {
+                // The security colour is the system's alone (R8): a pack cannot name it, so
+                // nothing it draws can look like a sign of the system.
                 let role = ColorRole::ALL
                     .into_iter()
+                    .filter(|r| *r != ColorRole::Protected)
                     .find(|r| r.name() == k)
                     .ok_or_else(|| PackError::UnknownKey(k.to_owned()))?;
                 let colour = hex(value).ok_or_else(|| PackError::BadValue(k.to_owned()))?;

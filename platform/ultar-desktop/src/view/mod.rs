@@ -66,6 +66,13 @@ pub enum Target {
     Status,
     /// Bar: clock (calendar and notifications).
     Clock,
+    /// Bar: the shield (Settings › Privacy & security; a dot when a line needs the person).
+    Shield,
+    /// Bar: who records (camera, microphone, screen); opens the list with "Stop".
+    Recording,
+    /// Lock screen: the line "Encrypted · start chain checked" (not clickable; shown only
+    /// when proven).
+    LockSecured,
     /// Quick settings: the switch part of a tile.
     Tile(TileId),
     /// Quick settings: the "choose" part of a tile.

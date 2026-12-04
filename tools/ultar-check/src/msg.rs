@@ -205,6 +205,11 @@ messages! {
         "identifier `{0}` uses left/right; use start/end or mark the line `// physical`",
         "Bezeichner `{0}` nutzt left/right; start/end verwenden oder Zeile mit `// physical` markieren",
     ],
+    ProtectedColour => [
+        "اللون المحمي (ColorRole::Protected) مستخدم في {0}: علامات الأمان يرسمها المركّب والواجهة وصفحة الأمان فقط",
+        "the protected colour (ColorRole::Protected) is used in {0}: security signs are drawn only by the compositor, the shells and the security page",
+        "die Schutzfarbe (ColorRole::Protected) wird in {0} benutzt: Sicherheitszeichen zeichnen nur Compositor, Hülle und Sicherheitsseite",
+    ],
     LinuxCall => [
         "استدعاء برنامج خارجي «{0}»",
         "call of external program `{0}`",
@@ -313,9 +318,9 @@ messages! {
         "ungültiger Wert `{1}` für Option `{0}`",
     ],
     Help => [
-        "الاستخدام: ultar-check [خيارات] <أمر>\n\nالأوامر:\n  all            تشغيل كل القواعد\n  layers paths edition text size unsafe unwrap logical-layout linux-calls budget brand setting-keys\n  baseline       طباعة خط الأساس للحالة الحالية (TOML)\n\nالخيارات:\n  --root <مجلد>        جذر المستودع (الافتراضي: المجلد الحالي)\n  --format text|json   صيغة الإخراج\n  --baseline <ملف>     ملف خط الأساس (الافتراضي: tools/check-baseline.toml)\n  --no-baseline        تجاهل خط الأساس\n  --target-dir <مجلد>  مجلد البناء لفحص الميزانية (الافتراضي: target)\n  --lang ar|en|de      لغة الإخراج (أو المتغير ULTAR_LANG)\n  --help               هذه المساعدة",
-        "usage: ultar-check [options] <command>\n\ncommands:\n  all            run every rule\n  layers paths edition text size unsafe unwrap logical-layout linux-calls budget brand setting-keys\n  baseline       print a baseline for the current state (TOML)\n\noptions:\n  --root <dir>         repository root (default: current directory)\n  --format text|json   output format\n  --baseline <file>    baseline file (default: tools/check-baseline.toml)\n  --no-baseline        ignore the baseline\n  --target-dir <dir>   build directory for the budget check (default: target)\n  --lang ar|en|de      output language (or ULTAR_LANG)\n  --help               this help",
-        "Aufruf: ultar-check [Optionen] <Befehl>\n\nBefehle:\n  all            alle Regeln\n  layers paths edition text size unsafe unwrap logical-layout linux-calls budget brand setting-keys\n  baseline       Baseline des aktuellen Stands ausgeben (TOML)\n\nOptionen:\n  --root <Ordner>      Repository-Wurzel (Standard: aktueller Ordner)\n  --format text|json   Ausgabeformat\n  --baseline <Datei>   Baseline-Datei (Standard: tools/check-baseline.toml)\n  --no-baseline        Baseline ignorieren\n  --target-dir <Ordner> Bauordner für die Budgetprüfung (Standard: target)\n  --lang ar|en|de      Ausgabesprache (oder ULTAR_LANG)\n  --help               diese Hilfe",
+        "الاستخدام: ultar-check [خيارات] <أمر>\n\nالأوامر:\n  all            تشغيل كل القواعد\n  layers paths edition text size unsafe unwrap logical-layout linux-calls budget brand setting-keys signs\n  baseline       طباعة خط الأساس للحالة الحالية (TOML)\n\nالخيارات:\n  --root <مجلد>        جذر المستودع (الافتراضي: المجلد الحالي)\n  --format text|json   صيغة الإخراج\n  --baseline <ملف>     ملف خط الأساس (الافتراضي: tools/check-baseline.toml)\n  --no-baseline        تجاهل خط الأساس\n  --target-dir <مجلد>  مجلد البناء لفحص الميزانية (الافتراضي: target)\n  --lang ar|en|de      لغة الإخراج (أو المتغير ULTAR_LANG)\n  --help               هذه المساعدة",
+        "usage: ultar-check [options] <command>\n\ncommands:\n  all            run every rule\n  layers paths edition text size unsafe unwrap logical-layout linux-calls budget brand setting-keys signs\n  baseline       print a baseline for the current state (TOML)\n\noptions:\n  --root <dir>         repository root (default: current directory)\n  --format text|json   output format\n  --baseline <file>    baseline file (default: tools/check-baseline.toml)\n  --no-baseline        ignore the baseline\n  --target-dir <dir>   build directory for the budget check (default: target)\n  --lang ar|en|de      output language (or ULTAR_LANG)\n  --help               this help",
+        "Aufruf: ultar-check [Optionen] <Befehl>\n\nBefehle:\n  all            alle Regeln\n  layers paths edition text size unsafe unwrap logical-layout linux-calls budget brand setting-keys signs\n  baseline       Baseline des aktuellen Stands ausgeben (TOML)\n\nOptionen:\n  --root <Ordner>      Repository-Wurzel (Standard: aktueller Ordner)\n  --format text|json   Ausgabeformat\n  --baseline <Datei>   Baseline-Datei (Standard: tools/check-baseline.toml)\n  --no-baseline        Baseline ignorieren\n  --target-dir <Ordner> Bauordner für die Budgetprüfung (Standard: target)\n  --lang ar|en|de      Ausgabesprache (oder ULTAR_LANG)\n  --help               diese Hilfe",
     ],
 }
 

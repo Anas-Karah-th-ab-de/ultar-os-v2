@@ -61,6 +61,7 @@ pub struct BusSettings {
     client: Client,
     changed: Option<TypedSubscription<Changed>>,
     resolved: Option<TypedSubscription<PendingResolved>>,
+    security: Retained<ultar_bus::messages::security::SecurityFacts>,
 }
 
 impl std::fmt::Debug for BusSettings {
@@ -75,6 +76,7 @@ impl BusSettings {
         BusSettings {
             changed: client.subscribe::<Changed>().ok(),
             resolved: client.subscribe::<PendingResolved>().ok(),
+            security: Retained::new(&client),
             client,
         }
     }
@@ -124,6 +126,20 @@ impl SettingsPort for BusSettings {
         };
         eprintln!("ultar-settings: set {key} {verdict}");
         result
+    }
+
+    fn history(&mut self) -> PortResult<Vec<ultar_bus::messages::settings_history::HistoryEntry>> {
+        use ultar_bus::messages::settings_history::History;
+        Ok(call(&self.client, &History {}, CALL_TIMEOUT)?.entries)
+    }
+
+    fn undo(&mut self, id: u64) -> PortResult<ultar_bus::messages::settings_history::UndoOutcome> {
+        use ultar_bus::messages::settings_history::Undo;
+        Ok(call(&self.client, &Undo { id }, CALL_TIMEOUT)?.outcome)
+    }
+
+    fn security(&mut self) -> PortResult<ultar_bus::messages::security::SecurityFacts> {
+        self.security.get()
     }
 }
 

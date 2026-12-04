@@ -19,34 +19,18 @@
 //! belong to system services and stay with the static file, whatever the
 //! launcher's file says (review S-7, defence in depth).
 
+use crate::app_origin::AppOrigins;
 use crate::config::RightsTable;
-use std::os::unix::fs::MetadataExt;
+use crate::decor_marks::Badge;
+use crate::trusted_file::{Look, TrustedFile};
 use std::path::PathBuf;
 use ultar_surface::proto::Rights;
 
-/// Largest file read.
-pub const MAX_BYTES: u64 = 256 * 1024;
+pub use crate::trusted_file::MAX_BYTES;
 /// The only rights an app can get through the launcher's file.
 pub const APP_GRANTABLE: Rights = Rights::CAPTURE
     .union(Rights::OVERLAY)
     .union(Rights::CLIENT_HEADER);
-/// `O_NOFOLLOW` (the generic Linux value on x86_64; aarch64 has its own).
-#[cfg(target_arch = "aarch64")]
-const O_NOFOLLOW: i32 = 0o100_000;
-#[cfg(not(target_arch = "aarch64"))]
-const O_NOFOLLOW: i32 = 0o400_000;
-/// `O_NONBLOCK`: a FIFO in place of the file must not hold the compositor.
-const O_NONBLOCK: i32 = 0o4000;
-
-/// Identity of the file's content as the kernel reports it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Stamp {
-    dev: u64,
-    ino: u64,
-    len: u64,
-    mtime: i64,
-    mtime_nsec: i64,
-}
 
 /// What became of the last look at the file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,29 +44,29 @@ pub enum AppRightsState {
     Refused,
 }
 
-/// The app rights file.
+/// The app rights file, and beside it the launcher's file of app origins.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppRights {
-    path: PathBuf,
+    file: TrustedFile,
     first: u32,
     last: u32,
-    owner: u32,
-    stamp: Option<Stamp>,
     table: RightsTable,
     state: AppRightsState,
+    origins: AppOrigins,
 }
 
 impl AppRights {
-    /// The file at `path` for the ids `first..=last`, written by `owner`.
+    /// The file at `path` for the ids `first..=last`, written by `owner`; the origins are
+    /// read from [`crate::app_origin::FILE_NAME`] in the same directory.
     pub fn new(path: PathBuf, first: u32, last: u32, owner: u32) -> Self {
+        let origins = AppOrigins::beside(&path, first, last, owner);
         Self {
-            path,
+            file: TrustedFile::new(path, owner),
             first,
             last,
-            owner,
-            stamp: None,
             table: RightsTable::default(),
             state: AppRightsState::Absent,
+            origins,
         }
     }
 
@@ -91,61 +75,24 @@ impl AppRights {
         self.state
     }
 
-    /// Reads the file again if it changed since the last look. The file is
-    /// opened once without following a link; owner, mode, size and stamp
-    /// are taken from that open descriptor, and the text is read from it
-    /// (review L-8: no check of one file and read of another).
+    /// Reads the files again if they changed since the last look.
     pub fn refresh(&mut self) {
-        use std::io::Read;
-        use std::os::unix::fs::OpenOptionsExt;
-        let opened = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(O_NOFOLLOW | O_NONBLOCK)
-            .open(&self.path);
-        let Ok(file) = opened else {
-            let state = if self.path.exists() {
-                AppRightsState::Refused
-            } else {
-                AppRightsState::Absent
-            };
-            self.set(None, RightsTable::default(), state);
-            return;
+        self.origins.refresh();
+        let (table, state) = match self.file.look() {
+            Look::Unchanged => return,
+            Look::Absent => (RightsTable::default(), AppRightsState::Absent),
+            Look::Refused => (RightsTable::default(), AppRightsState::Refused),
+            Look::Text(text) => {
+                match RightsTable::parse(&text).ok().filter(|table| {
+                    table
+                        .uids()
+                        .all(|uid| (self.first..=self.last).contains(&uid))
+                }) {
+                    Some(table) => (table, AppRightsState::Loaded),
+                    None => (RightsTable::default(), AppRightsState::Refused),
+                }
+            }
         };
-        let Ok(meta) = file.metadata() else {
-            self.set(None, RightsTable::default(), AppRightsState::Refused);
-            return;
-        };
-        let stamp = Stamp {
-            dev: meta.dev(),
-            ino: meta.ino(),
-            len: meta.len(),
-            mtime: meta.mtime(),
-            mtime_nsec: meta.mtime_nsec(),
-        };
-        if self.stamp == Some(stamp) {
-            return;
-        }
-        let trusted = meta.file_type().is_file()
-            && meta.uid() == self.owner
-            && meta.mode() & 0o022 == 0
-            && meta.len() <= MAX_BYTES;
-        let mut text = String::new();
-        let table = (trusted && file.take(MAX_BYTES + 1).read_to_string(&mut text).is_ok())
-            .then(|| RightsTable::parse(&text).ok())
-            .flatten()
-            .filter(|table| {
-                table
-                    .uids()
-                    .all(|uid| (self.first..=self.last).contains(&uid))
-            });
-        match table {
-            Some(table) => self.set(Some(stamp), table, AppRightsState::Loaded),
-            None => self.set(Some(stamp), RightsTable::default(), AppRightsState::Refused),
-        }
-    }
-
-    fn set(&mut self, stamp: Option<Stamp>, table: RightsTable, state: AppRightsState) {
-        self.stamp = stamp;
         self.table = table;
         self.state = state;
     }
@@ -158,12 +105,17 @@ impl AppRights {
             Rights::NONE
         }
     }
+
+    /// The origin of the app `uid` as the launcher wrote it (none outside the app range).
+    pub fn origin_of(&self, uid: u32) -> Option<Badge> {
+        self.origins.origin_of(uid)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
     #[test]
     fn the_launchers_file_is_followed_and_checked() {

@@ -6,6 +6,7 @@
 use super::{new_ui, Look, Target, View};
 use crate::model::apps::BarApp;
 use crate::model::drive_name::drive_name;
+use crate::model::signs::Sensor;
 use crate::model::Desktop;
 use crate::model::Open;
 use ultar_i18n::Translator;
@@ -244,6 +245,7 @@ fn end_group(
         let id = view.ui.add(group, chip)?;
         view.mark(id, Target::Keyboard);
     }
+    signs(view, group, d)?;
     let status = Brick::new(
         BrickKind::Status {
             icons: text.status.clone(),
@@ -275,5 +277,49 @@ fn end_group(
     ));
     let id = view.ui.add(group, clock)?;
     view.mark(id, Target::Clock);
+    Ok(())
+}
+
+/// The signs of the system (rule R8): who records (only while somebody does) and the
+/// shield (only once something about the security state is known; its dot when a line
+/// needs the person). Their colours over everything are the compositor's.
+fn signs(view: &mut View, group: NodeId, d: &Desktop) -> Result<(), UiError> {
+    let signs = &d.svc.signs;
+    let users = signs.users();
+    if let Some(first) = users.first() {
+        let icon = match first.sensor {
+            Sensor::Camera => IconId::Video,
+            Sensor::Microphone => IconId::Mic,
+            Sensor::Screen => IconId::ScreenShare,
+        };
+        let tile = Brick::new(
+            BrickKind::Tile {
+                icon,
+                running: users.len().min(usize::from(u8::MAX)) as u8,
+                active: d.open == Open::SignsMenu,
+            },
+            Label::key("desk.signs.recording"),
+        );
+        let id = view.ui.add(group, tile)?;
+        view.mark(id, Target::Recording);
+    }
+    if signs.facts.is_some() || signs.unsigned.is_some() {
+        let attention = signs.attention();
+        let label = if attention {
+            "desk.signs.shield_attention"
+        } else {
+            "desk.signs.shield"
+        };
+        let tile = Brick::new(
+            BrickKind::Tile {
+                icon: IconId::Shield,
+                running: u8::from(attention),
+                active: false,
+            },
+            Label::key(label),
+        );
+        let id = view.ui.add(group, tile)?;
+        view.mark(id, Target::Shield);
+    }
     Ok(())
 }

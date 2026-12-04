@@ -18,6 +18,8 @@ use ultar_ui::widgets::{Label, Menu, MenuItem};
 pub enum MenuKind {
     /// Input languages.
     Keyboard,
+    /// Who records now.
+    Signs,
     /// Power.
     Power,
     /// Audio outputs.
@@ -71,6 +73,7 @@ const POWER: [&str; 5] = [
 pub fn open_menu(s: &Shell) -> Option<(MenuKind, Menu)> {
     let kind = match s.d.open {
         Open::KeyboardMenu => MenuKind::Keyboard,
+        Open::SignsMenu => MenuKind::Signs,
         Open::PowerMenu => MenuKind::Power,
         Open::OutputMenu => MenuKind::Outputs,
         Open::DriveMenu(i) => MenuKind::Drive(i),
@@ -108,6 +111,7 @@ fn build(s: &Shell, kind: MenuKind) -> Menu {
             Menu::new(items)
         }
         MenuKind::Power => power_menu(s),
+        MenuKind::Signs => super::signs_menu::build(s),
         MenuKind::Outputs => {
             let mut items: Vec<MenuItem> =
                 s.d.svc

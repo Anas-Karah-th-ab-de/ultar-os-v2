@@ -21,6 +21,7 @@
 //! | `budget` | size budgets of built binaries |
 //! | `brand` | product and company identity only from `system/core/ultar-brand` (docs/BRAND.md) |
 //! | `setting-keys` | a settings key area (`appearance.`) only in its model crate (`ultar-look`), UI plan R1 |
+//! | `signs` | the protected colour role only in the compositor, the shells and the security page, UI plan R8 |
 //!
 //! Legacy violations are listed with a count in `tools/check-baseline.toml`;
 //! a rule + path group passes while its count does not grow (ratchet).

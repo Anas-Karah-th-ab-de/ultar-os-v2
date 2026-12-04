@@ -601,3 +601,30 @@ identity = "app.*"
 call     = ["mesh.set_activity"]
 
 # The broker itself needs no rule: it is not a client of the bus.
+
+# Security made visible (UI plan §3.3, rule R8). Only the service that hands out the camera
+# reports who uses it (sensor.camera); only ultar-init reports what the start proved
+# (security.state). The shell draws the recording marks and the shield from them and from
+# audio.mic_state / mesh.view_state; the lock screen shows "encrypted" only from
+# security.state. Settings shows the overview and the change history of settingsd and takes
+# a change back (settings.history, settings.undo – with the caller's own rights).
+[[rule]]
+identity  = "system.camerad"
+publish   = ["sensor.camera"]
+
+[[rule]]
+identity  = "system.init"
+publish   = ["security.state"]
+
+[[rule]]
+identity  = "system.shell"
+subscribe = ["sensor.camera", "security.state"]
+
+[[rule]]
+identity  = "system.lock"
+subscribe = ["security.state"]
+
+[[rule]]
+identity  = "app.settings"
+call      = ["settings.history", "settings.undo"]
+subscribe = ["security.state"]

@@ -14,6 +14,7 @@ use std::time::Duration;
 use ultar_bus::messages::camera::Prepare;
 use ultar_bus::messages::foreign::{Cameras, CamerasReply, Changed};
 use ultar_bus::messages::launcher::{AppStatus, List, ListReply};
+use ultar_bus::messages::sensor::CameraUse;
 use ultar_camerad::proto::{self, Item, Mode, Status};
 use ultar_svckit::testkit::{is_root, wait_until, World, WAIT};
 
@@ -23,6 +24,11 @@ identity = "system.camerad"
 register = ["camera"]
 subscribe = ["foreign.changed"]
 call = ["launcher.list", "foreign.cameras"]
+publish = ["sensor.camera"]
+
+[[rule]]
+identity = "system.shell"
+subscribe = ["sensor.camera"]
 
 [[rule]]
 identity = "system.launcher"
@@ -87,6 +93,36 @@ fn stand_ins(world: &World, allowed: &Arc<Mutex<Vec<String>>>) {
     });
 }
 
+/// What the shell hears on `sensor.camera`.
+struct Marks {
+    _shell: ultar_bus::Client,
+    sub: ultar_bus::TypedSubscription<CameraUse>,
+    latest: Option<CameraUse>,
+}
+
+impl Marks {
+    fn new(world: &World) -> Marks {
+        let shell = world.client("system.shell");
+        let sub = shell.subscribe::<CameraUse>().unwrap();
+        Marks {
+            _shell: shell,
+            sub,
+            latest: None,
+        }
+    }
+
+    /// Waits until the last report names exactly `expected`.
+    fn wait(&mut self, expected: &[&str]) {
+        let seen = wait_until(WAIT, || {
+            while let Ok(Some(m)) = self.sub.try_recv() {
+                self.latest = Some(m);
+            }
+            self.latest.as_ref().is_some_and(|m| m.apps == expected)
+        });
+        assert!(seen, "{expected:?}");
+    }
+}
+
 fn connect(socket: &Path) -> (UnixStream, Status) {
     let mut stream = UnixStream::connect(socket).unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
@@ -94,21 +130,37 @@ fn connect(socket: &Path) -> (UnixStream, Status) {
     (stream, status)
 }
 
-#[test]
-fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
-    let ids = ["system.camerad", "system.launcher", "system.foreign"];
-    let world = World::new("camerad", POLICY, &ids);
+/// The identities of the test's world.
+const IDS: [&str; 4] = [
+    "system.camerad",
+    "system.launcher",
+    "system.foreign",
+    "system.shell",
+];
+
+/// The service's socket path and the camera (a pipe the test writes pictures into).
+fn camera_files(world: &World) -> (std::path::PathBuf, std::path::PathBuf) {
     let dir = world.subdir("camera");
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
     let (socket, node) = (dir.join(proto::SOCKET), world.dir.join("node"));
     let made = Command::new("mkfifo").arg(&node).status().unwrap();
     assert!(made.success());
+    (socket, node)
+}
+
+#[test]
+fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
+    let world = World::new("camerad", POLICY, &IDS);
+    let (socket, node) = camera_files(&world);
     let allowed: Arc<Mutex<Vec<String>>> = Arc::default();
     stand_ins(&world, &allowed);
     let mut service = start(&world, &socket, &node);
     assert!(wait_until(WAIT, || socket.exists()));
     let foreign = world.client("system.foreign");
     assert!(foreign.call(&Prepare {}, WAIT).unwrap().present);
+    // the shell's green mark (S23): who gets the pictures, from the service that hands
+    // them out
+    let mut mark = Marks::new(&world);
 
     // not allowed: no pictures
     let (_, status) = connect(&socket);
@@ -124,6 +176,7 @@ fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
         proto::next(&mut stream).unwrap(),
         Item::Picture(PICTURE.to_vec())
     );
+    mark.wait(&[APP]);
 
     // longer than its quiet time: it stays while somebody watches
     std::thread::sleep(Duration::from_secs(7));
@@ -141,6 +194,7 @@ fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
     allowed.lock().unwrap().clear();
     foreign.publish(&Changed {}).unwrap();
     assert_eq!(proto::next(&mut stream).unwrap(), Item::End(Status::Denied));
+    mark.wait(&[]);
     let (_, status) = connect(&socket);
     assert_eq!(status, Status::Denied);
 

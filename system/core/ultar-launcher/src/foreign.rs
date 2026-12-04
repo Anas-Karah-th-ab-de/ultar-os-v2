@@ -179,6 +179,19 @@ fn program(exec: String, args: Vec<String>) -> Result<Program, ManifestError> {
     Ok(Program { exec, args })
 }
 
+/// Where the app of a checked foreign manifest comes from, as the compositor's origin badge
+/// names it (`android`, `windows`, `linux`; UI plan §3.3). `None` for anything else.
+pub fn origin(bytes: &[u8]) -> Option<&'static str> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let raw: Raw = toml::from_str(text).ok()?;
+    match raw.kind.as_str() {
+        "compat-apk" => Some("android"),
+        "compat-exe" => Some("windows"),
+        "compat-deb" => Some("linux"),
+        _ => None,
+    }
+}
+
 /// Reads and checks the manifest of an app from another system.
 pub fn parse(bytes: &[u8]) -> Result<Manifest, ManifestError> {
     if bytes.len() > ultar_bus::messages::launcher::MAX_FOREIGN_MANIFEST {

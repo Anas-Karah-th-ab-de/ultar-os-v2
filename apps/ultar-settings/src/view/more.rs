@@ -25,6 +25,7 @@ pub fn top(cx: &mut Cx<'_>, content: NodeId, panel: &str) -> Result<(), UiError>
         "apps" => apps(cx, content),
         "storage" => drives(cx, content),
         "updates" => updates(cx, content),
+        "privacy" => super::security::build(cx, content),
         _ => Ok(()),
     }
 }

@@ -97,6 +97,8 @@ pub enum Open {
     ItemMenu(super::places::DeskItem, i32, i32),
     /// The rename dialog of a desktop shortcut.
     Rename(usize),
+    /// Who records now, each with "Stop" (the recording marks of the bar).
+    SignsMenu,
 }
 
 /// Pages of the quick settings sheet.

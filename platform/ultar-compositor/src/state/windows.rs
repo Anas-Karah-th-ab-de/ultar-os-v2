@@ -56,6 +56,9 @@ pub struct TitleBar {
     pub cache: Option<(TitleKey, Image)>,
     /// The app draws its own header (`ClientHeader`, right `ui.client-header`).
     pub client_drawn: bool,
+    /// The helper operates the window now: the bar shows the badge "Helper" (only the
+    /// shell sets it, `Request::MarkWindow`).
+    pub helper: bool,
 }
 
 /// The title bar buttons a window shows as hovered or held.

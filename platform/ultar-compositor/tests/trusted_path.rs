@@ -307,8 +307,12 @@ fn capture_shows_the_indicator_and_pauses_while_locked() {
         .events
         .iter()
         .any(|e| matches!(e, Event::CaptureData { last: true, .. })));
-    let red = pixel(&comp, x, y);
-    assert!(red >> 16 > (red >> 8 & 0xff) + 0x40, "indicator: {red:06x}");
+    // The screen's mark is blue (UI plan §3.3): screen, remote view, location.
+    let blue = pixel(&comp, x, y);
+    assert!(
+        blue & 0xff > (blue >> 16 & 0xff) + 0x40,
+        "indicator: {blue:06x}"
+    );
     time.fetch_add(2_001, Ordering::SeqCst);
     comp.dispatch(Some(std::time::Duration::ZERO)).unwrap();
     assert_eq!(pixel(&comp, x, y), ground, "indicator gone 2 s after");

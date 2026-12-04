@@ -58,13 +58,13 @@ fn served() -> Harness {
         output_id: Some("hw0".into()),
         has_volume: true,
     });
-    d.svc.power = Some(PowerActions {
+    d.svc.power.actions = Some(PowerActions {
         suspend: false,
         restart: true,
         power_off: true,
         needs_admin: false,
     });
-    d.svc.session = Some(SessionState {
+    d.svc.power.session = Some(SessionState {
         user: Some("anas".into()),
         signed_in: vec!["anas".into()],
     });

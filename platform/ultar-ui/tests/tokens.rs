@@ -336,7 +336,7 @@ fn no_colour_or_spacing_literal_outside_the_tokens() {
 }
 
 /// Text role on background role pairs the toolkit paints.
-const TEXT_PAIRS: [(ColorRole, ColorRole); 26] = [
+const TEXT_PAIRS: [(ColorRole, ColorRole); 30] = [
     // Wave 3: badge and info-bar tones on the raised background; muted text (tabs, menu
     // shortcuts, sublabels of list items) on the hover and pressed backgrounds.
     (ColorRole::Info, ColorRole::Raised),
@@ -365,6 +365,11 @@ const TEXT_PAIRS: [(ColorRole, ColorRole); 26] = [
     (ColorRole::Info, ColorRole::Surface),
     (ColorRole::Success, ColorRole::Surface),
     (ColorRole::Warning, ColorRole::Surface),
+    // The security colour (R8): the frame's "Ultar asks", the shield and the security page.
+    (ColorRole::Protected, ColorRole::Ground),
+    (ColorRole::Protected, ColorRole::Bar),
+    (ColorRole::Protected, ColorRole::Surface),
+    (ColorRole::Protected, ColorRole::Raised),
 ];
 
 fn failing_pairs(palette: &Palette, pairs: &[(ColorRole, ColorRole)], minimum: f32) -> Vec<String> {
@@ -459,4 +464,17 @@ fn interactive_widgets_reach_the_minimum_target_size() {
     }
     assert_eq!(InputMode::Pointer.min_target(), size::TARGET_POINTER_MIN);
     assert_eq!(InputMode::Touch.min_target(), size::TARGET_TOUCH_MIN);
+}
+
+/// The security colour stays readable in high contrast too (>= 7:1 on every ground).
+#[test]
+fn the_security_colour_reaches_7_to_1_in_high_contrast() {
+    let pairs = [
+        (ColorRole::Protected, ColorRole::Ground),
+        (ColorRole::Protected, ColorRole::Bar),
+        (ColorRole::Protected, ColorRole::Surface),
+        (ColorRole::Protected, ColorRole::Raised),
+    ];
+    let failing = failing_pairs(&tokens::HIGH_CONTRAST, &pairs, 7.0);
+    assert!(failing.is_empty(), "high contrast: {failing:?}");
 }
