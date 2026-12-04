@@ -12,7 +12,9 @@ args = [
     "--log-socket", "/run/ultar/log/updated.sock",
 ]
 # Identity and rights (checked by ultar-init's shipped-file test):
-# root: writes the inactive A/B slot and the boot control (the kernel opens these raw nodes for root only)
+# root: writes the inactive A/B slot and the boot control: the raw partitions ULTAR-BOOTCTL, ultar-kernel-a/b and ultar-system-a/b
+# root-why: the Ultar kernel opens these raw nodes for root only; the right raw_device is needed on top and does not replace root there
+# root-until: the kernel gates the A/B partition nodes by a group or a right of their own instead of root only; then a user of its own (its group 841 exists) with that right
 # right raw_device: the partitions ULTAR-BOOTCTL, ultar-kernel-a/b, ultar-system-a/b
 rights = ["raw_device"]
 # Its group (841): the bus and log sockets are open to it (root without file_admin passes no

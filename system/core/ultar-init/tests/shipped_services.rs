@@ -1,36 +1,62 @@
 //! Every shipped service file runs with the least it needs: its own user
 //! unless an explicit, justified allow-list says why it needs root, never
-//! `all` rights, every kept right justified in the file, and every right
-//! at once only for the administrator shells.
+//! `all` rights, every kept right justified in the file, and no service
+//! with every right at once.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use ultar_init::spec::{ServiceSpec, ALL_RIGHTS, RIGHT_NAMES};
 
-/// Services that still run as root, with the exact reason (the file
-/// repeats it in a `# root:` comment).
-const ROOT_ALLOWED: [(&str, &str); 16] = [
-    ("compat-bind", "bind mount of the compat tree"),
-    ("entwickler", "remote administrator shell (developer access)"),
-    ("fingerabdruck", "vendor HAL in a chroot with bind mounts and chmod of device nodes"),
-    ("gnss", "vendor HAL in a chroot with bind mounts and chmod of /dev/gnss_ipc"),
-    ("llm-compat", "the compat runner unshares, mounts and chroots as root"),
-    ("modem", "firmware into /dev/umts_boot0, module parameters, EFS mount"),
-    ("firstboot", "the raw A/B node ULTAR-BOOTCTL opens for root only (the installer's answers record)"),
-    ("seat", "owner and mode of root's device nodes below /dev (ultar-devd-seat, no bus)"),
-    ("selftest", "root-only control socket, dpkg and programs in the compat tree"),
-    ("shell", "emergency administrator shell at the console"),
-    ("tontest", "root-only control socket (power off after the tone)"),
-    ("updated", "writes the inactive A/B slot and the boot control (raw nodes open for root only)"),
-    ("ui", "the surface still administers the system itself (drivers, Wi-Fi, cells, packages, clock, reboot)"),
-    ("verbund", "screen and file exchange through root-only files of the surface in /run/ultar"),
-    ("webtest", "root-only control socket and the compat runner"),
-    ("wifitest", "access point, interface address, /proc/sys switches via the compat runner"),
-];
+/// A service that still runs as root, and why. The three texts stand word for word in the
+/// service file, one line each: `# root: …`, `# root-why: …`, `# root-until: …`; the test
+/// below compares them. A service without a user and without an entry fails the test, and so
+/// does an entry without a root service.
+struct Root {
+    name: &'static str,
+    /// The concrete privilege the service uses as root.
+    privilege: &'static str,
+    /// Why no single kernel right (or group) is enough for it today.
+    why_no_right: &'static str,
+    /// What has to exist before root can go, and what the service runs as then.
+    until: &'static str,
+}
 
-/// Services that keep every right: administrator shells and the surface
-/// (until its administration moves behind the bus).
-const FULL_RIGHTS_ALLOWED: [&str; 3] = ["entwickler", "shell", "ui"];
+impl Root {
+    fn lines(&self) -> [(&'static str, &'static str); 3] {
+        [
+            ("root", self.privilege),
+            ("root-why", self.why_no_right),
+            ("root-until", self.until),
+        ]
+    }
+}
+
+const ROOT_ALLOWED: [Root; 4] = [
+    Root {
+        name: "firstboot",
+        privilege: "reads and wipes the installer's answers record in the raw partition ULTAR-BOOTCTL and hands the first account file to authd (owner 813), once at the first start of an installed system",
+        why_no_right: "the Ultar kernel opens the raw A/B nodes for root only (raw_device does not replace root there), and giving a file to another user needs file_admin, which passes every file check",
+        until: "the kernel gates ULTAR-BOOTCTL by a group or a right of its own and authd adopts its account file from a hand-over directory; then a user of its own without file_admin",
+    },
+    Root {
+        name: "seat",
+        privilege: "changes owner and mode of root's device nodes below /dev (input events, dri/card*, fb*: root:seat 0660, uinput 0600) and the group of the lamp file below /sys",
+        why_no_right: "the Ultar kernel has no right for owner and mode of device nodes alone, and file_admin passes every file check, so a user holding it would be no less than root; on Linux (Galaxy A30) CAP_CHOWN and CAP_FOWNER do not survive the change of user in ultar-init",
+        until: "a kernel right for owner and mode of device nodes below /dev only (and, for the A30, declared rights kept as capabilities across the change of user); then a user of its own with that one right",
+    },
+    Root {
+        name: "updated",
+        privilege: "writes the inactive A/B slot and the boot control: the raw partitions ULTAR-BOOTCTL, ultar-kernel-a/b and ultar-system-a/b",
+        why_no_right: "the Ultar kernel opens these raw nodes for root only; the right raw_device is needed on top and does not replace root there",
+        until: "the kernel gates the A/B partition nodes by a group or a right of their own instead of root only; then a user of its own (its group 841 exists) with that right",
+    },
+    Root {
+        name: "verbund",
+        privilege: "reads and writes the exchange files of the legacy surface in /run/ultar (shell.fern, bildschirm.raw), which ultar-shell creates as root without group access, and writes received files to /data/Empfangen",
+        why_no_right: "it keeps no kernel right; what it needs is root's identity as the owner of those files, and no kernel right stands for the files of one other program (file_admin would open every file)",
+        until: "ultar-shell creates the two files for a group of the service (or the exchange moves to bus calls of the compositor); then a user and group verbund with dirs for /data/ultar/verbund and /data/Empfangen",
+    },
+];
 
 fn shipped() -> Vec<(PathBuf, String, ServiceSpec)> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../rootfs/etc/ultar/services");
@@ -73,28 +99,36 @@ fn no_shipped_file_grants_all_rights() {
 #[test]
 fn every_shipped_service_has_its_own_user_unless_justified() {
     for (path, text, spec) in shipped() {
-        let allowed = ROOT_ALLOWED.iter().any(|(name, _)| *name == spec.name);
-        if is_root(&spec) {
+        let entry = ROOT_ALLOWED.iter().find(|root| root.name == spec.name);
+        if !is_root(&spec) {
             assert!(
-                allowed,
-                "{path:?} runs as root but is not on the allow-list"
-            );
-            assert!(
-                text.contains("# root: "),
-                "{path:?} lacks its `# root:` reason"
-            );
-        } else {
-            assert!(
-                !allowed,
-                "{} is allow-listed for root but has a user",
+                entry.is_none(),
+                "{} is listed for root but has a user",
                 spec.name
+            );
+            continue;
+        }
+        assert!(
+            entry.is_some(),
+            "{path:?} runs as root but is not on the allow-list"
+        );
+        for (key, reason) in entry.map(Root::lines).into_iter().flatten() {
+            assert!(
+                reason.trim().len() >= 40 && !reason.contains('\n'),
+                "{}: `{key}` is no reason",
+                spec.name
+            );
+            let line = format!("# {key}: {reason}");
+            assert!(
+                text.lines().any(|l| l == line),
+                "{path:?} lacks the line `{line}`"
             );
         }
     }
 }
 
 #[test]
-fn every_kept_right_is_justified_and_every_right_only_for_admin_shells() {
+fn every_kept_right_is_justified_and_no_service_keeps_every_right() {
     for (path, text, spec) in shipped() {
         let mask = spec.confinement.rights;
         for (bit, name) in RIGHT_NAMES.iter().enumerate() {
@@ -106,12 +140,7 @@ fn every_kept_right_is_justified_and_every_right_only_for_admin_shells() {
                 );
             }
         }
-        if mask == ALL_RIGHTS {
-            assert!(
-                FULL_RIGHTS_ALLOWED.contains(&spec.name.as_str()),
-                "{path:?}"
-            );
-        }
+        assert_ne!(mask, ALL_RIGHTS, "{path:?} keeps every right");
     }
 }
 
@@ -124,7 +153,6 @@ fn only_the_sound_server_keeps_the_sound_right() {
         .into_iter()
         .filter(|(_, _, spec)| spec.confinement.rights & (1 << bit) != 0)
         .map(|(_, _, spec)| spec.name)
-        .filter(|name| !FULL_RIGHTS_ALLOWED.contains(&name.as_str()))
         .collect();
     assert_eq!(holders, ["audiod"], "who keeps the right sound");
 }
@@ -155,28 +183,32 @@ fn the_sound_server_knows_its_clients_by_user_id_and_shares_no_group_with_them()
 }
 
 #[test]
-fn the_allow_lists_name_only_shipped_services() {
-    let names: Vec<String> = shipped()
-        .into_iter()
-        .map(|(_, _, spec)| spec.name)
-        .collect();
-    for (name, reason) in ROOT_ALLOWED {
-        assert!(names.iter().any(|n| n == name), "stale root entry {name}");
-        assert!(!reason.is_empty());
-    }
-    for name in FULL_RIGHTS_ALLOWED {
+fn the_allow_list_names_only_shipped_root_services_once() {
+    let shipped = shipped();
+    for (i, root) in ROOT_ALLOWED.iter().enumerate() {
+        let spec = shipped.iter().find(|(_, _, spec)| spec.name == root.name);
+        assert!(spec.is_some(), "stale root entry {}", root.name);
         assert!(
-            names.iter().any(|n| n == name),
-            "stale full-rights entry {name}"
+            spec.is_some_and(|(_, _, spec)| is_root(spec)),
+            "{} has a user",
+            root.name
+        );
+        assert!(
+            ROOT_ALLOWED[..i]
+                .iter()
+                .all(|other| other.name != root.name),
+            "{} twice",
+            root.name
         );
     }
 }
 
 /// Root services the release images start (`SERVICES_UP` in tools/vm/make-vmware.sh, one list
-/// for the PC image and the Galaxy A30 tree): the seat's device nodes and the updater. The
-/// other names on the allow-list above have a file but no image that starts them; none of them
-/// may come into a release image as root (docs/ROADMAP-SECURITY.md, S1). The Linux initramfs
-/// image and its root services `net`, `drivers`, `netzregeln` and `ril` are gone.
+/// for the PC image and the Galaxy A30 tree): the seat's device nodes and the updater. Of
+/// the other two on the allow-list, `firstboot` comes into the installation image only (once,
+/// before the first login) and `verbund` onto the kernel test disk
+/// (tools/kern-test/make-test-disk.sh); neither may come into a release image as root
+/// (docs/ROADMAP-SECURITY.md, S1).
 const IMAGE_ROOT_ALLOWED: [&str; 2] = ["seat", "updated"];
 
 fn image_services() -> Vec<String> {

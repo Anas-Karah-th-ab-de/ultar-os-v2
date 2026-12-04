@@ -61,14 +61,10 @@ chroot, pivot_root, unshare/clone of namespaces), `load_driver` (modules, `/sys`
 | seat | root | file_admin | `ultar-devd-seat`: owner and mode of root's device nodes in `/dev` (Linux: CAP_CHOWN/CAP_FOWNER) |
 | heartbeat | 65534 (nobody) | none | prints and sleeps |
 | llm | 810 | none | socket moved to its own `/run/ultar/llm/llm.sock` (`public_dirs`, `--socket`); clients try it first, the old root socket stays a fallback; images in `/run/ultar/llm/img` |
-| verbund | root | none | reads/writes the surface's root-only files in `/run/ultar` (`shell.fern`, `bildschirm.raw`) |
-| tontest | root | none | root-only control socket (power off) |
-| compat-bind, llm-compat, selftest, webtest | root | mount | bind mount / the compat runner (unshare, mounts, chroot; it does not drop to a user yet) |
-| wifitest | root | net_admin, mount | access point, interface address; hostapd via the compat runner |
-| modem | root | mount, load_driver | EFS mount, driver files in `/sys`, `/dev/umts_boot0` |
-| fingerabdruck, gnss | root | mount, file_admin | vendor HALs in a chroot with bind mounts, chmod of vendor device nodes |
-| shell, entwickler | root | all ten, listed | administrator shells (console rescue, developer access) |
-| ui | root | all ten, listed | the surface still administers the system itself (modprobe, iw, cells, dpkg, clock, reboot, kill, fb0/input) |
+| verbund | root | none | owner of the legacy surface's exchange files in `/run/ultar` (`shell.fern`, `bildschirm.raw`); kernel test disk only |
+| updated | root, group 841 | raw_device | the raw A/B partitions, which the kernel opens for root only |
+| firstboot | root | raw_device, file_admin | `ULTAR-BOOTCTL` (root only) and the hand-over of the account file to authd; installation image, once |
+| (gone 04.12.2026) | | | `compat-bind`, `entwickler`, `fingerabdruck`, `gnss`, `llm-compat`, `modem`, `selftest`, `shell`, `tontest`, `ui`, `webtest`, `wifitest`: no image started them; root reasons per service in `tests/shipped_services.rs` (`ROOT_ALLOWED`) and as `# root:`, `# root-why:`, `# root-until:` in the file |
 
 ## How a service starts
 
