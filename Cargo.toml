@@ -83,6 +83,7 @@ members = [
     "platform/ultar-shell-host",
     "platform/ultar-lock-core",
     "platform/ultar-dialog-core",
+    "platform/ultar-netui",
     "platform/ultar-installer-ui",
     "platform/ultar-unlock",
     "system/core/ultar-apps",

@@ -342,6 +342,7 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         | DialogPurpose::DeleteAccount
         | DialogPurpose::RemoveDevice(_) => account::dialog_ok(c, purpose),
         DialogPurpose::ForeignRemove => foreign::dialog_ok(c),
+        DialogPurpose::WifiJoin => close(c.state),
     }
 }
 

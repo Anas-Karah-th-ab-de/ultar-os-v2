@@ -1,0 +1,152 @@
+//! The fake network and sound services: every change is logged (`service.method args`,
+//! never a password) and changes the shared world the way the real service would report it.
+
+use super::{AudioCall, ConnectPort, FakeConnect, NetCall};
+use crate::service::{PortError, PortResult};
+use ultar_bus::messages::audio::Output;
+use ultar_bus::messages::auth::Secret;
+use ultar_bus::messages::net::{JoinOutcome, LinkState, NetworkInfo};
+
+impl FakeConnect {
+    /// Logs a change; refused when the world says so.
+    fn change(&self, what: String) -> PortResult<()> {
+        let mut w = self.0.borrow_mut();
+        w.log.push(what);
+        match w.refuse.take() {
+            Some(reason) => Err(PortError::Refused(reason)),
+            None => Ok(()),
+        }
+    }
+
+    /// The network `ssid` is the connected one now (`None`: none).
+    fn connect_to(&self, ssid: Option<&str>) {
+        let mut w = self.0.borrow_mut();
+        if let Some(n) = w.net.as_mut() {
+            n.ssid = ssid.map(str::to_owned);
+            if let Some(l) = n.wifi_link.as_mut() {
+                l.state = match ssid {
+                    Some(_) => LinkState::Connected,
+                    None => LinkState::NoCarrier,
+                };
+            }
+        }
+        for n in w.connect.networks.iter_mut().flatten() {
+            n.connected = Some(n.ssid.as_str()) == ssid;
+        }
+    }
+
+    fn pick(list: &mut Option<Vec<Output>>, id: &str) {
+        for o in list.iter_mut().flatten() {
+            o.active = o.id == id;
+        }
+    }
+}
+
+impl ConnectPort for FakeConnect {
+    fn networks(&mut self) -> PortResult<Vec<NetworkInfo>> {
+        let w = self.0.borrow();
+        w.connect.networks.clone().ok_or(PortError::Unavailable)
+    }
+
+    fn known(&mut self) -> PortResult<Vec<String>> {
+        let w = self.0.borrow();
+        w.connect.known.clone().ok_or(PortError::Unavailable)
+    }
+
+    fn join(
+        &mut self,
+        ssid: &str,
+        secret: Option<Secret>,
+        remember: bool,
+    ) -> PortResult<JoinOutcome> {
+        let given = if secret.is_some() { "yes" } else { "no" };
+        self.change(format!(
+            "net.join {ssid} password={given} remember={remember}"
+        ))?;
+        let answer = {
+            let mut w = self.0.borrow_mut();
+            w.connect.joins.push((ssid.to_owned(), secret, remember));
+            w.connect.join_answer.unwrap_or(JoinOutcome::Connected)
+        };
+        if answer == JoinOutcome::Connected {
+            self.connect_to(Some(ssid));
+            let mut w = self.0.borrow_mut();
+            let known = w.connect.known.get_or_insert_with(Vec::new);
+            if remember && !known.iter().any(|k| k == ssid) {
+                known.insert(0, ssid.to_owned());
+            }
+        }
+        Ok(answer)
+    }
+
+    fn net(&mut self, c: NetCall) -> PortResult<()> {
+        match c {
+            NetCall::SetWifi(on) => {
+                self.change(format!("net.set_wifi {on}"))?;
+                if let Some(n) = self.0.borrow_mut().net.as_mut() {
+                    n.wifi_on = on;
+                }
+            }
+            NetCall::Disconnect => {
+                self.change("net.disconnect".into())?;
+                self.connect_to(None);
+            }
+            NetCall::Forget(ssid) => {
+                self.change(format!("net.forget {ssid}"))?;
+                let mut w = self.0.borrow_mut();
+                w.connect
+                    .known
+                    .iter_mut()
+                    .for_each(|k| k.retain(|s| *s != ssid));
+                for n in w.connect.networks.iter_mut().flatten() {
+                    n.known &= n.ssid != ssid;
+                }
+            }
+            NetCall::Renew(interface) => self.change(format!("net.set_ipv4 {interface} renew"))?,
+        }
+        Ok(())
+    }
+
+    fn devices(&mut self, inputs: bool) -> PortResult<Vec<Output>> {
+        let w = self.0.borrow();
+        let list = if inputs {
+            &w.connect.inputs
+        } else {
+            &w.connect.outputs
+        };
+        list.clone().ok_or(PortError::Unavailable)
+    }
+
+    fn audio(&mut self, c: AudioCall) -> PortResult<()> {
+        match c {
+            AudioCall::Volume(p) => {
+                self.change(format!("audio.set_volume {p}"))?;
+                if let Some(a) = self.0.borrow_mut().audio.as_mut() {
+                    a.volume_percent = p;
+                }
+            }
+            AudioCall::Mute(on) => {
+                self.change(format!("audio.set_mute {on}"))?;
+                if let Some(a) = self.0.borrow_mut().audio.as_mut() {
+                    a.muted = on;
+                }
+            }
+            AudioCall::Output(id) => {
+                self.change(format!("audio.set_output {id}"))?;
+                let mut w = self.0.borrow_mut();
+                Self::pick(&mut w.connect.outputs, &id);
+                let name = w.connect.outputs.iter().flatten().find(|o| o.id == id);
+                let name = name.map(|o| o.name.clone()).unwrap_or_default();
+                if let Some(a) = w.audio.as_mut() {
+                    a.output_id = Some(id);
+                    a.output_name = name;
+                }
+            }
+            AudioCall::Input(id) => {
+                self.change(format!("audio.set_input {id}"))?;
+                Self::pick(&mut self.0.borrow_mut().connect.inputs, &id);
+            }
+        }
+        Ok(())
+    }
+}

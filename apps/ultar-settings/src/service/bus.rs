@@ -384,6 +384,7 @@ pub struct BusStatus {
     net: Retained<NetState>,
     bluetooth: Retained<BluetoothState>,
     audio: Retained<AudioState>,
+    power: Retained<ultar_bus::messages::power::PowerState>,
 }
 
 impl std::fmt::Debug for BusStatus {
@@ -421,13 +422,14 @@ impl<T: ultar_bus::Topic + Clone> Retained<T> {
 }
 
 impl BusStatus {
-    /// Subscribes to `net.state`, `bluetooth.state` and `audio.state`.
+    /// Subscribes to `net.state`, `bluetooth.state`, `audio.state` and `power.state`.
     pub fn new(client: &Client) -> BusStatus {
         BusStatus {
             client: client.clone(),
             net: Retained::new(client),
             bluetooth: Retained::new(client),
             audio: Retained::new(client),
+            power: Retained::new(client),
         }
     }
 }
@@ -443,6 +445,10 @@ impl StatusPort for BusStatus {
 
     fn audio(&mut self) -> PortResult<AudioState> {
         self.audio.get()
+    }
+
+    fn power(&mut self) -> PortResult<ultar_bus::messages::power::PowerState> {
+        self.power.get()
     }
 
     fn bt_devices(&mut self) -> PortResult<Vec<ultar_bus::messages::bluetooth::Device>> {

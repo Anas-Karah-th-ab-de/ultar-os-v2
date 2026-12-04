@@ -1,129 +1,28 @@
 //! Wi-Fi networks and VPN connections in the quick settings (qs.wifi.list, qs.vpn,
 //! qs.vpn.list; contracts `net.networks/join/disconnect/forget/known`, topic `net.wifi`,
-//! `vpn.state/set`, docs/integration/system-services.md §3). The shell keeps what the network
-//! service reported and decides what a click does; it never holds a password – the typed
-//! one goes straight from the password field into the `net.join` call.
+//! `vpn.state/set`, docs/integration/system-services.md §3). What the network service
+//! reported and what a click does is the shared Wi-Fi model of `ultar-netui` (the Settings
+//! app decides alike); here only the shell's words for it and the VPN. The shell never holds
+//! a password – the typed one goes straight from the password field into the `net.join`
+//! call.
 
-use ultar_bus::messages::net::{JoinOutcome, NetworkInfo, WifiLink, WifiPhase, WifiSecurity};
+use ultar_bus::messages::net::{JoinOutcome, NetworkInfo, WifiPhase};
 use ultar_bus::messages::vpn::{VpnState, VpnStatus, VpnUnavailable};
-
-/// Most networks listed (one row per name).
-pub const MAX_NETWORKS: usize = 12;
-/// Most saved networks kept.
-pub const MAX_KNOWN: usize = 64;
-/// Longest network name shown (characters; names are at most 32 octets).
-pub const MAX_SSID: usize = 32;
-
-/// What the shell knows of Wi-Fi.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Wifi {
-    /// `net.wifi`: the connection (`None`: the service never reported).
-    pub link: Option<WifiLink>,
-    /// The access points of the last `net.networks` (`None`: not asked yet or no answer).
-    pub networks: Option<Vec<NetworkInfo>>,
-    /// The saved networks (`net.known`), at most [`MAX_KNOWN`].
-    pub known: Vec<String>,
-    /// The join dialog, while it is open.
-    pub joining: Option<Joining>,
-}
-
-impl Wifi {
-    /// Keeps the access points, at most four per listed network.
-    pub fn set_networks(&mut self, mut networks: Vec<NetworkInfo>) {
-        networks.truncate(MAX_NETWORKS * 4);
-        self.networks = Some(networks);
-    }
-
-    /// Keeps the saved networks, at most [`MAX_KNOWN`].
-    pub fn set_known(&mut self, mut ssids: Vec<String>) {
-        ssids.truncate(MAX_KNOWN);
-        self.known = ssids;
-    }
-}
-
-/// The join dialog of a network that needs a password.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Joining {
-    /// The network's name.
-    pub ssid: String,
-    /// Its security.
-    pub security: WifiSecurity,
-    /// Save it (reconnect automatically).
-    pub remember: bool,
-    /// The join call is running.
-    pub busy: bool,
-    /// How the last try ended (shown under the field).
-    pub failed: Option<JoinOutcome>,
-}
-
-/// What a click on a network row does.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum NetworkClick {
-    /// Join without asking (open, or saved).
-    Join(String),
-    /// Ask for the password first.
-    AskPassword(String, WifiSecurity),
-    /// Leave it (it is the connected one).
-    Disconnect,
-    /// Nothing: the network cannot be joined (the row says why).
-    Nothing,
-}
-
-/// One network as listed (the strongest access point of its name).
-pub fn listed(networks: &[NetworkInfo]) -> Vec<&NetworkInfo> {
-    let mut out: Vec<&NetworkInfo> = Vec::new();
-    for n in networks.iter().filter(|n| !n.ssid.is_empty()) {
-        match out.iter_mut().find(|o| o.ssid == n.ssid) {
-            Some(o) if n.connected || (!o.connected && o.signal_percent < n.signal_percent) => {
-                *o = n
-            }
-            Some(_) => {}
-            None => out.push(n),
-        }
-    }
-    out.sort_by_key(|n| (!n.connected, !n.known, std::cmp::Reverse(n.signal_percent)));
-    out.truncate(MAX_NETWORKS);
-    out
-}
-
-/// What a click on `ssid` does.
-pub fn click(networks: &[NetworkInfo], ssid: &str) -> NetworkClick {
-    let Some(n) = listed(networks).into_iter().find(|n| n.ssid == ssid) else {
-        return NetworkClick::Nothing;
-    };
-    if n.connected {
-        NetworkClick::Disconnect
-    } else if !n.joinable {
-        NetworkClick::Nothing
-    } else if n.known || n.security == WifiSecurity::Open {
-        NetworkClick::Join(n.ssid.clone())
-    } else {
-        NetworkClick::AskPassword(n.ssid.clone(), n.security)
-    }
-}
+pub use ultar_netui::join::Joining;
+pub use ultar_netui::wifi::{
+    bars, click, connected_ssid, listed, NetworkClick, Wifi, MAX_KNOWN, MAX_NETWORKS, MAX_SSID,
+};
+use ultar_netui::wifi::{network_line, tile_phase, NetworkLine, TilePhase};
 
 /// Catalog key of a network's security line.
 pub fn security_key(n: &NetworkInfo) -> &'static str {
-    if n.connected {
-        return "desk.wifi.connected";
-    }
-    match (n.security, n.joinable) {
-        (_, false) => "desk.wifi.unsupported",
-        (WifiSecurity::Open, _) if n.known => "desk.wifi.saved_open",
-        (WifiSecurity::Open, _) => "desk.wifi.open",
-        (_, _) if n.known => "desk.wifi.saved",
-        _ => "desk.wifi.secured",
-    }
-}
-
-/// The signal as 0–4 bars (DESKTOP-SPEC §4.1 icons: the fan in four steps).
-pub fn bars(signal_percent: u8) -> u8 {
-    match signal_percent {
-        0..=19 => 0,
-        20..=39 => 1,
-        40..=59 => 2,
-        60..=79 => 3,
-        _ => 4,
+    match network_line(n) {
+        NetworkLine::Connected => "desk.wifi.connected",
+        NetworkLine::Unsupported => "desk.wifi.unsupported",
+        NetworkLine::SavedOpen => "desk.wifi.saved_open",
+        NetworkLine::Open => "desk.wifi.open",
+        NetworkLine::Saved => "desk.wifi.saved",
+        NetworkLine::Secured => "desk.wifi.secured",
     }
 }
 
@@ -145,28 +44,14 @@ pub fn join_error_key(outcome: JoinOutcome) -> &'static str {
     }
 }
 
-/// The connected network's name for the Wi-Fi tile (board: "KM-Office").
-pub fn connected_ssid(link: Option<&WifiLink>) -> Option<String> {
-    let link = link?;
-    let shown = matches!(
-        link.phase,
-        WifiPhase::Connected | WifiPhase::ObtainingAddress
-    );
-    shown
-        .then_some(link.ssid.as_ref())
-        .flatten()
-        .map(|s| s.chars().take(MAX_SSID).collect())
-}
-
 /// Catalog key of the Wi-Fi tile's line while it is on but not connected.
 pub fn phase_key(phase: WifiPhase) -> Option<&'static str> {
-    match phase {
-        WifiPhase::Scanning => Some("desk.wifi.phase.scanning"),
-        WifiPhase::Associating | WifiPhase::Authenticating => Some("desk.wifi.phase.joining"),
-        WifiPhase::ObtainingAddress => Some("desk.wifi.phase.address"),
-        WifiPhase::Disconnected => Some("desk.wifi.phase.disconnected"),
-        _ => None,
-    }
+    Some(match tile_phase(phase)? {
+        TilePhase::Scanning => "desk.wifi.phase.scanning",
+        TilePhase::Joining => "desk.wifi.phase.joining",
+        TilePhase::Address => "desk.wifi.phase.address",
+        TilePhase::Disconnected => "desk.wifi.phase.disconnected",
+    })
 }
 
 /// The VPN is on (up or connecting).

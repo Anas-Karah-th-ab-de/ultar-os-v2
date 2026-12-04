@@ -17,6 +17,8 @@ path = "src/bin/ultar-settings.rs"
 [dependencies]
 ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
 ultar-surface = { path = "../../platform/ultar-surface" }
+# The Wi-Fi model shared with the desktop's quick settings (network list, clicks, joining).
+ultar-netui = { path = "../../platform/ultar-netui" }
 ultar-bus = { path = "../../system/core/ultar-bus" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-brand = { path = "../../system/core/ultar-brand" }

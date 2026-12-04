@@ -3,6 +3,7 @@
 
 pub mod bus;
 pub mod cloud;
+pub mod connect;
 pub mod fake;
 pub mod foreign;
 pub mod mesh;
@@ -150,8 +151,9 @@ pub trait AccountPort {
     fn request(&mut self, request: AccountRequest) -> PortResult<AccountState>;
 }
 
-/// Read-only state of the network, Bluetooth and sound services (their retained topics
-/// `net.state`, `bluetooth.state`, `audio.state`): the Network, Bluetooth and Sound pages.
+/// State of the network, Bluetooth, sound and power services (their retained topics
+/// `net.state`, `bluetooth.state`, `audio.state`, `power.state`): the Wi-Fi, Network,
+/// Bluetooth and Sound pages and the one-line states of the list of areas.
 pub trait StatusPort {
     /// The network service's state.
     fn net(&mut self) -> PortResult<NetState>;
@@ -159,6 +161,10 @@ pub trait StatusPort {
     fn bluetooth(&mut self) -> PortResult<BluetoothState>;
     /// The sound service's state.
     fn audio(&mut self) -> PortResult<AudioState>;
+    /// The power service's state (`power.state`: battery or mains; the list of areas).
+    fn power(&mut self) -> PortResult<ultar_bus::messages::power::PowerState> {
+        Err(PortError::Unavailable)
+    }
     /// `bluetooth.devices`: paired and found devices (Bluetooth page).
     fn bt_devices(&mut self) -> PortResult<Vec<ultar_bus::messages::bluetooth::Device>> {
         Err(PortError::Unavailable)
@@ -202,8 +208,10 @@ pub struct Ports {
     pub update: Box<dyn UpdatePort>,
     /// Account service.
     pub account: Box<dyn AccountPort>,
-    /// Network, Bluetooth and sound state (read-only pages).
+    /// Network, Bluetooth, sound and power state.
     pub status: Box<dyn StatusPort>,
+    /// Changes of the network and sound services (Wi-Fi, Network and Sound pages).
+    pub connect: Box<dyn connect::ConnectPort>,
     /// The device mesh.
     pub mesh: Box<dyn mesh::MeshPort>,
     /// Apps from other systems.

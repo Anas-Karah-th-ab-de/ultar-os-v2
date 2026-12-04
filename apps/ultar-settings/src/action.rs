@@ -109,6 +109,30 @@ pub enum Act {
     BtScan,
     /// Bluetooth page: pair with found device `n` (in the order shown).
     BtPair(usize),
+    /// Wi-Fi page: the radio switch.
+    WifiRadio,
+    /// Wi-Fi page: leave the connected network.
+    WifiDisconnect,
+    /// Wi-Fi page: join network `n` (in the order shown below the connected one).
+    WifiJoin(usize),
+    /// Wi-Fi page: forget saved network `n` (in the order shown).
+    WifiForget(usize),
+    /// Wi-Fi page: search for networks again.
+    WifiRescan,
+    /// Wi-Fi page without adapter: the way out to Settings › Network (the cable).
+    WifiWired,
+    /// Wi-Fi password dialog: save the network and connect to it automatically.
+    WifiRemember,
+    /// Network page: ask the DHCP server of wired interface `n` again.
+    NetRenew(usize),
+    /// Sound page: the output.
+    SoundOutput,
+    /// Sound page: the volume of the output.
+    SoundVolume,
+    /// Sound page: mute.
+    SoundMute,
+    /// Sound page: the microphone.
+    SoundInput,
     /// Enter (or replace) the key of the cloud model.
     CloudKey,
     /// Forget the key of the cloud model.

@@ -39,6 +39,10 @@ pub struct World {
     pub audio: Option<AudioState>,
     /// Bluetooth devices (`None`: service down).
     pub bt_devices: Option<Vec<ultar_bus::messages::bluetooth::Device>>,
+    /// Energy state (`None`: service down).
+    pub power: Option<ultar_bus::messages::power::PowerState>,
+    /// Wi-Fi networks, outputs and microphones, and what was asked of them.
+    pub connect: super::connect::ConnectWorld,
     /// Users, apps and drives (`None` each: service down).
     pub system: SystemWorld,
     /// Refuse the next call with this reason.
@@ -278,6 +282,10 @@ impl StatusPort for Fake {
         self.0.borrow().audio.clone().ok_or(PortError::Unavailable)
     }
 
+    fn power(&mut self) -> PortResult<ultar_bus::messages::power::PowerState> {
+        self.0.borrow().power.ok_or(PortError::Unavailable)
+    }
+
     fn bt_devices(&mut self) -> PortResult<Vec<ultar_bus::messages::bluetooth::Device>> {
         self.0
             .borrow()
@@ -412,6 +420,7 @@ pub fn ports(world: &Shared) -> Ports {
         update: f(),
         account: f(),
         status: f(),
+        connect: Box::new(super::connect::FakeConnect(world.clone())),
         mesh: Box::new(super::mesh::FakeMesh(world.clone())),
         foreign: Box::new(super::foreign::FakeForeign(world.clone())),
         cloud: Box::new(super::cloud::FakeCloud(world.clone())),

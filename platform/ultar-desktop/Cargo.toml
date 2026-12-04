@@ -44,6 +44,8 @@ ultar-service = { path = "../../system/core/ultar-service" }
 ultar-shell-host = { path = "../ultar-shell-host" }
 ultar-lock-core = { path = "../ultar-lock-core" }
 ultar-dialog-core = { path = "../ultar-dialog-core" }
+# The Wi-Fi model shared with the Settings app (network list, clicks, joining).
+ultar-netui = { path = "../ultar-netui" }
 serde = { version = "1", default-features = false, features = ["derive", "alloc", "std"] }
 # The search history is kept as JSON beside the shell (model/history.rs); already in the
 # workspace (the helper keeps its activity list the same way).

@@ -8838,6 +8838,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-ime",
  "ultar-lock-core",
+ "ultar-netui",
  "ultar-service",
  "ultar-settings",
  "ultar-shell-host",
@@ -9301,6 +9302,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-netui"
+version = "0.9.0"
+dependencies = [
+ "ultar-bus",
+]
+
+[[package]]
 name = "ultar-notify"
 version = "0.9.0"
 
@@ -9509,6 +9517,7 @@ dependencies = [
  "ultar-brand",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-netui",
  "ultar-surface",
  "ultar-ui",
 ]
