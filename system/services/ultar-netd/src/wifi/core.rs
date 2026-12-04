@@ -3,7 +3,7 @@
 use super::driver::{IpLayer, WifiDriver};
 use super::join::{Join, Stage};
 use super::link::Link;
-use super::saved::Saved;
+use super::saved::{Choice, Saved};
 use ultar_bus::messages::net::{JoinOutcome, NetOutcome, WifiLink, WifiPhase};
 use ultar_hal_netlink::nl80211::{signal_percent, Bss, WifiEvent, WifiInterface};
 use ultar_netproto::ie::{self, Security};
@@ -20,6 +20,8 @@ pub const RECONNECT_FIRST_MS: u64 = 5_000;
 pub const RECONNECT_MAX_MS: u64 = 300_000;
 /// Calls waiting for one scan.
 const MAX_WAITING: usize = 8;
+/// Names one scan probes for (hidden networks; drivers take at least four).
+pub const MAX_PROBED: usize = 4;
 
 /// One network of a scan, as the service reports it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,6 +70,23 @@ pub enum Command {
     Known(Reply<Vec<String>>),
     /// The radio switch changed.
     Radio(bool),
+    /// Join a hidden network (probed for by name) of the security the person chose.
+    JoinHidden {
+        /// SSID.
+        ssid: Vec<u8>,
+        /// The security chosen.
+        security: Security,
+        /// Password (wiped when dropped).
+        secret: Option<Zeroizing<String>>,
+        /// Save it.
+        remember: bool,
+        /// Where the outcome goes.
+        reply: Reply<JoinOutcome>,
+    },
+    /// The saved networks with their choices.
+    Saved(Reply<Vec<(Vec<u8>, Choice)>>),
+    /// "Connect automatically" of a saved network.
+    SetAuto(Vec<u8>, bool, Reply<NetOutcome>),
 }
 
 impl Command {
@@ -75,7 +94,11 @@ impl Command {
     pub fn refuse(self) {
         match self {
             Command::Scan(r) => r(Err(NetOutcome::NoDevice)),
-            Command::Join { reply, .. } => reply(JoinOutcome::NoDevice),
+            Command::Join { reply, .. } | Command::JoinHidden { reply, .. } => {
+                reply(JoinOutcome::NoDevice)
+            }
+            Command::Saved(r) => r(Vec::new()),
+            Command::SetAuto(_, _, r) => r(NetOutcome::NoDevice),
             Command::Disconnect(r) | Command::Forget(_, r) => r(NetOutcome::NoDevice),
             Command::Known(r) => r(Vec::new()),
             Command::Radio(_) => {}
@@ -192,7 +215,11 @@ impl WifiCore {
             && !self.paused
             && self.join.is_none()
             && self.link.is_none()
-            && !self.saved.is_empty()
+            && self
+                .saved
+                .with_choices()
+                .iter()
+                .any(|(_, c)| c.auto_connect)
     }
 
     /// One command.
@@ -226,6 +253,15 @@ impl WifiCore {
                 reply(outcome);
             }
             Command::Known(reply) => reply(self.saved.names()),
+            Command::JoinHidden {
+                ssid,
+                security,
+                secret,
+                remember,
+                reply,
+            } => self.begin_join(ssid, secret, remember, Some(reply), Some(security), now),
+            Command::Saved(reply) => reply(self.saved.with_choices()),
+            Command::SetAuto(ssid, on, reply) => reply(self.set_auto(&ssid, on, now)),
             Command::Radio(on) => {
                 self.radio_on = on;
                 if !on {
@@ -235,6 +271,24 @@ impl WifiCore {
                     self.reconnect_at = Some(now);
                 }
             }
+        }
+    }
+
+    /// "Connect automatically" of a saved network; switched on while nothing is connected,
+    /// the network is looked for at once.
+    fn set_auto(&mut self, ssid: &[u8], on: bool, now: u64) -> NetOutcome {
+        let choice = Choice {
+            auto_connect: on,
+            ..self.saved.choice(ssid)
+        };
+        match self.saved.set_choice(ssid, choice) {
+            Ok(true) => {
+                if on {
+                    self.reconnect_at = Some(now);
+                }
+                NetOutcome::Done
+            }
+            Ok(false) | Err(_) => NetOutcome::Failed,
         }
     }
 
@@ -267,7 +321,17 @@ impl WifiCore {
         let (Some(d), Some(i)) = (self.driver.as_mut(), self.iface.as_ref()) else {
             return;
         };
-        match d.trigger_scan(i.index) {
+        let mut names: Vec<Vec<u8>> = (self.join.as_ref())
+            .filter(|j| j.hidden.is_some())
+            .map(|j| j.ssid.clone())
+            .into_iter()
+            .collect();
+        for s in self.saved.hidden_auto() {
+            if names.len() < MAX_PROBED && !names.contains(&s) {
+                names.push(s);
+            }
+        }
+        match d.trigger_scan_for(i.index, &names) {
             Ok(()) => self.scan.since = Some(now),
             Err(_) => self.end_scan(Err(NetOutcome::Failed)),
         }
@@ -385,7 +449,7 @@ impl WifiCore {
         let best = self
             .seen()
             .into_iter()
-            .filter(|s| s.known && s.security.joinable())
+            .filter(|s| s.known && s.security.joinable() && self.saved.choice(&s.ssid).auto_connect)
             .min_by_key(|s| (self.saved.rank(&s.ssid), -s.bss.signal_mbm));
         if let Some(s) = best {
             self.join_for(s.ssid, None, false, None, now);
@@ -422,8 +486,11 @@ impl WifiCore {
 #[path = "core_fakes.rs"]
 mod fakes;
 #[cfg(test)]
-#[path = "core_tests.rs"]
-mod tests;
+#[path = "hidden_tests.rs"]
+mod hidden_tests;
 #[cfg(test)]
 #[path = "mixed_tests.rs"]
 mod mixed_tests;
+#[cfg(test)]
+#[path = "core_tests.rs"]
+mod tests;

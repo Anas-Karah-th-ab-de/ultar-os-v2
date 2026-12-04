@@ -103,6 +103,17 @@ impl WifiCore {
             if let Some(p) = password {
                 let _ = self.saved.remember_password(&j.ssid, &p);
             }
+            if j.hidden.is_some() {
+                // probed for by name when it is looked for again
+                let choice = self.saved.choice(&j.ssid);
+                let _ = (self.saved).set_choice(
+                    &j.ssid,
+                    super::saved::Choice {
+                        hidden: true,
+                        ..choice
+                    },
+                );
+            }
         }
         let _ = self.ip.open(&iface.name);
         let mut xid = [0u8; 4];

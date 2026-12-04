@@ -46,6 +46,8 @@ struct Voice {
     id: u64,
     class: Class,
     gain: f32,
+    /// The volume the person gave the app of this stream (Settings › Sound).
+    app: f32,
     buf: VecDeque<Frame>,
     state: State,
     last: Frame,
@@ -96,6 +98,7 @@ impl Mix {
             id,
             class,
             gain: f32::from(volume) / 1000.0,
+            app: 1.0,
             buf: VecDeque::new(),
             state: State::Starved,
             last: (0.0, 0.0),
@@ -109,6 +112,13 @@ impl Mix {
 
     fn voice(&mut self, id: u64) -> Option<&mut Voice> {
         self.voices.iter_mut().find(|v| v.id == id)
+    }
+
+    /// The volume of the app a stream belongs to (per mille, on top of the stream's own).
+    pub fn set_app_gain(&mut self, id: u64, per_mille: u16) {
+        if let Some(v) = self.voice(id) {
+            v.app = f32::from(per_mille.min(1000)) / 1000.0;
+        }
     }
 
     /// Changes the volume of a stream (per mille).
@@ -255,8 +265,8 @@ impl Mix {
                 if v.buf.is_empty() && v.quiet < usize::MAX - 1 {
                     v.quiet += 1;
                 }
-                l += a * v.gain * class_gain;
-                r += b * v.gain * class_gain;
+                l += a * v.gain * v.app * class_gain;
+                r += b * v.gain * v.app * class_gain;
             }
             out[2 * i] = limit(l);
             out[2 * i + 1] = limit(r);
@@ -319,6 +329,10 @@ mod tests {
         m.set_volume(2, 0);
         let out = run(&mut m, 100);
         assert!((out[0] - 0.2).abs() < 1e-4);
+        // the app of stream 1 at half: its own volume stays, the app's halves it
+        m.set_app_gain(1, 500);
+        let out = run(&mut m, 100);
+        assert!((out[0] - 0.1).abs() < 1e-4, "{}", out[0]);
     }
 
     #[test]

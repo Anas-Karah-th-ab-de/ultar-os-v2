@@ -9,6 +9,7 @@
 
 pub mod core;
 pub mod driver;
+mod flags;
 mod join;
 mod link;
 mod sae_join;

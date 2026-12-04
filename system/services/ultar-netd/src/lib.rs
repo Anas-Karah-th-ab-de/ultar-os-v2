@@ -19,12 +19,18 @@
 //! Wired interfaces: on the Ultar kernel the kernel holds the DHCP lease (renewed at T1,
 //! asked again after the cable comes back) and takes fixed addresses (`net.set_ipv4`, kept
 //! below `--state` and given back after a restart); their name servers go to `resolv.conf`
-//! after the VPN's and Wi-Fi's.
+//! after the VPN's and Wi-Fi's. A change from Settings comes on trial (`net.try_ipv4`): it is
+//! taken back after 15 s unless kept (`net.keep_ipv4`), see `net.ipv4_trial`.
+//!
+//! Hidden networks are joined by name (`net.join_hidden`: the scan probes for the name) and
+//! each saved network can be left out of the automatic reconnection (`net.set_auto_connect`,
+//! `net.saved`).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod calls;
+mod calls_saved;
 pub mod dns;
 pub mod internet;
 pub mod metric;

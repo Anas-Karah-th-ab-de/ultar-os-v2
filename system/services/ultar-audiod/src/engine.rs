@@ -18,10 +18,13 @@ use ultar_audio_stream::{Class, Status, CARD_RATE};
 use ultar_service::peercred::peer_credentials;
 use ultar_service::socket::{bind_listener_for, ensure_parent};
 
+mod apps;
 mod holders;
+mod level;
 mod listen;
 mod record;
 pub use holders::Holder;
+pub use level::{percent as level_percent, LEVEL_FRAMES};
 use listen::Lis;
 
 /// Frames mixed at once (5 ms).
@@ -99,6 +102,8 @@ pub enum Event {
     },
     /// The card appeared (`true`) or went.
     Card(bool),
+    /// The level of the microphone of the last 100 ms, 0–100 (only while watched).
+    Level(u8),
 }
 
 /// Counters for the log and the tests.
@@ -169,6 +174,10 @@ struct EchoState {
     mic_now: Vec<String>,
     /// The apps with an open stream as last told ([`Event::Streams`]).
     streams_now: Vec<Holder>,
+    /// The microphone's level for whoever watches it.
+    level: level::Level,
+    /// The volume of apps the person turned down (per mille; the others play at 1000).
+    app_gain: Vec<(Holder, u16)>,
 }
 
 impl Engine {
@@ -219,6 +228,8 @@ impl Engine {
                 bus_acc: Vec::new(),
                 mic_now: Vec::new(),
                 streams_now: Vec::new(),
+                level: level::Level::default(),
+                app_gain: Vec::new(),
             },
             mono: false,
             master: 1000,
@@ -282,7 +293,10 @@ impl Engine {
 
     /// Nothing connected and nothing playing: the loop may sleep longer.
     pub fn idle(&self) -> bool {
-        self.conns.is_empty() && self.mix.is_empty() && self.echo.bus_users.is_empty()
+        self.conns.is_empty()
+            && self.mix.is_empty()
+            && self.echo.bus_users.is_empty()
+            && !self.level_watched()
     }
 
     /// What happened since the last call.
@@ -469,11 +483,13 @@ impl Engine {
                         let sent = self.conns[i].reply(status);
                         if status == Status::Ok && sent {
                             self.stats.opened += 1;
+                            let gain = self.app_gain_of(self.conns[i].holder.as_ref());
                             let c = &mut self.conns[i];
                             c.open(h);
                             if h.direction.plays() {
                                 c.voice = true;
                                 self.mix.add(c.id, h.class, h.volume);
+                                self.mix.set_app_gain(c.id, gain);
                             }
                         } else {
                             if status == Status::Denied {

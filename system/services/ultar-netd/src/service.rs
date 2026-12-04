@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::net::{
-    Internet, LinkState, NetOutcome, NetReply, NetState, SetAirplane, SetIpv4, SetWifi, Wired,
-    SERVICE,
+    Internet, KeepIpv4, LinkState, NetOutcome, NetReply, NetState, RevertIpv4, SetAirplane,
+    SetIpv4, SetWifi, TryIpv4, Wired, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, Topic};
 use ultar_hal::HalError;
@@ -66,6 +66,8 @@ pub struct NetService {
     /// Interfaces whose router had no internet at the last check, and when that was seen.
     no_internet: Vec<(String, Instant)>,
     started: Instant,
+    /// A configuration on trial (`net.try_ipv4`).
+    trial: trial::Trials,
 }
 
 /// How long a failed internet check counts against an interface before it gets another chance.
@@ -102,6 +104,7 @@ impl NetService {
             chooser: Chooser::default(),
             no_internet: Vec::new(),
             started: Instant::now(),
+            trial: trial::Trials::default(),
         }
     }
 
@@ -373,6 +376,7 @@ impl Service for NetService {
         }
         self.wifi.start(bus);
         self.keep_fixed();
+        self.store_fixed(bus);
         self.prober = Some(Prober::start(self.target.clone()));
         crate::time::read_setting(bus);
         self.publish(bus);
@@ -404,12 +408,29 @@ impl Service for NetService {
                 .decode::<SetAirplane>()
                 .map(|c| self.set_airplane(c.on)),
             m if m == SetIpv4::METHOD => request.decode::<SetIpv4>().map(|c| {
+                // a plain change of the interface on trial ends the trial: the new wish wins
+                let _ = self.keep_ipv4(&c.interface);
                 let outcome = self.set_ipv4(&c);
-                if outcome == NetOutcome::Done
-                    && store::save(&self.fixed_file, &self.fixed).is_err()
-                {
-                    bus.log(Record::new(Level::Warn, "netd.not_saved"));
-                }
+                self.store_fixed(bus);
+                outcome
+            }),
+            m if m == TryIpv4::METHOD => request.decode::<TryIpv4>().map(|c| {
+                let set = SetIpv4 {
+                    interface: c.interface,
+                    config: c.config,
+                };
+                let outcome = self.try_ipv4(&set, Instant::now());
+                self.store_fixed(bus);
+                outcome
+            }),
+            m if m == KeepIpv4::METHOD => request.decode::<KeepIpv4>().map(|c| {
+                let outcome = self.keep_ipv4(&c.interface);
+                self.store_fixed(bus);
+                outcome
+            }),
+            m if m == RevertIpv4::METHOD => request.decode::<RevertIpv4>().map(|c| {
+                let outcome = self.revert_ipv4(&c.interface);
+                self.store_fixed(bus);
                 outcome
             }),
             _ => {
@@ -433,10 +454,17 @@ impl Service for NetService {
     fn tick(&mut self, bus: &Bus<'_, Self>) {
         // the settings service may have come after this one
         crate::time::read_setting(bus);
+        if self.trial_due(Instant::now()) {
+            bus.log(Record::new(Level::Info, "netd.ipv4_taken_back"));
+            self.store_fixed(bus);
+        }
         self.keep_fixed();
         self.publish(bus);
     }
 }
+
+#[path = "trial.rs"]
+mod trial;
 
 #[cfg(test)]
 mod tests {

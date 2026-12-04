@@ -8,6 +8,9 @@ use ultar_netproto::wpa::Pmk;
 use ultar_svckit::store::{self, StoreError};
 use zeroize::Zeroize;
 
+pub use super::flags::Choice;
+use super::flags::Flags;
+
 /// Most networks kept.
 pub const MAX_SAVED: usize = 64;
 
@@ -56,6 +59,7 @@ pub struct Saved {
     path: PathBuf,
     list: Vec<Entry>,
     passwords: Vec<(Vec<u8>, zeroize::Zeroizing<String>)>,
+    flags: Flags,
 }
 
 impl Saved {
@@ -82,10 +86,12 @@ impl Saved {
                     .collect()
             })
             .unwrap_or_default();
+        let flags = Flags::load(&path, MAX_SAVED);
         Saved {
             path,
             list,
             passwords,
+            flags,
         }
     }
 
@@ -175,6 +181,37 @@ impl Saved {
         self.save()
     }
 
+    /// The choices of `ssid` ("connect automatically", hidden).
+    pub fn choice(&self, ssid: &[u8]) -> Choice {
+        self.flags.of(ssid)
+    }
+
+    /// Sets the choices of a saved network; `Ok(false)` when it is not saved.
+    pub fn set_choice(&mut self, ssid: &[u8], choice: Choice) -> Result<bool, StoreError> {
+        if self.get(ssid).is_none() {
+            return Ok(false);
+        }
+        let known: Vec<&[u8]> = self.list.iter().map(|e| e.ssid.as_slice()).collect();
+        self.flags.set(ssid, choice, &known).map(|()| true)
+    }
+
+    /// Every saved network with its choices, most recently used first.
+    pub fn with_choices(&self) -> Vec<(Vec<u8>, Choice)> {
+        self.list
+            .iter()
+            .map(|e| (e.ssid.clone(), self.flags.of(&e.ssid)))
+            .collect()
+    }
+
+    /// Hidden saved networks that are joined automatically (probed for by name).
+    pub fn hidden_auto(&self) -> Vec<Vec<u8>> {
+        self.with_choices()
+            .into_iter()
+            .filter(|(_, c)| c.hidden && c.auto_connect)
+            .map(|(s, _)| s)
+            .collect()
+    }
+
     /// Removes a network; `false` when it was not saved.
     pub fn forget(&mut self, ssid: &[u8]) -> Result<bool, StoreError> {
         let before = self.list.len();
@@ -184,6 +221,10 @@ impl Saved {
         }
         if self.password(ssid).is_some() {
             self.save_passwords()?;
+        }
+        if self.flags.has(ssid) {
+            let known: Vec<&[u8]> = self.list.iter().map(|e| e.ssid.as_slice()).collect();
+            self.flags.set(ssid, Choice::default(), &known)?;
         }
         self.save().map(|()| true)
     }
@@ -248,6 +289,44 @@ mod tests {
         let mut again = again;
         assert!(again.forget(b"home").unwrap());
         assert_eq!(Saved::load(path).password(b"home"), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn choices_are_kept_beside_the_list_and_go_with_the_network() {
+        let dir = std::env::temp_dir().join(format!("netd-saved-flags-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("wifi");
+        let mut s = Saved::load(path.clone());
+        let manual = Choice {
+            auto_connect: false,
+            hidden: true,
+        };
+        assert!(!s.set_choice(b"home", manual).unwrap(), "not saved");
+        s.remember(b"home", None).unwrap();
+        s.remember(b"cafe", None).unwrap();
+        assert_eq!(s.choice(b"home"), Choice::default(), "automatic by default");
+        assert!(s.set_choice(b"home", manual).unwrap());
+        let again = Saved::load(path.clone());
+        assert_eq!(again.choice(b"home"), manual);
+        assert_eq!(again.choice(b"cafe"), Choice::default());
+        assert!(again.hidden_auto().is_empty(), "manual: not probed for");
+        let mode = std::fs::metadata(dir.join("wifi-flags"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+        let mut again = again;
+        again.remember(b"home", None).unwrap();
+        assert_eq!(
+            again.choice(b"home"),
+            manual,
+            "joining again keeps the choice"
+        );
+        assert!(again.forget(b"home").unwrap());
+        again.remember(b"home", None).unwrap();
+        assert_eq!(Saved::load(path).choice(b"home"), Choice::default());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

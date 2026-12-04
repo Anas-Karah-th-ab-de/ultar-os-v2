@@ -53,3 +53,82 @@ fn the_apps_with_an_open_stream_are_told_when_the_set_changes() {
     assert_eq!(told(&mut r), [Vec::<Holder>::new()]);
     drop(call);
 }
+
+#[test]
+fn an_app_turned_down_plays_softer_and_streams_it_opens_later_too() {
+    let mut r = Rig::build(
+        "appvol",
+        &[("app.browser", play_rights())],
+        known_uid(my_uid()),
+        Some("browser"),
+    );
+    r.plug();
+    let browser = [Holder::App("browser".into())];
+    let mut a = r.connect("app.browser", media()).unwrap();
+    let play = |r: &mut Rig, s: &mut Stream| {
+        for _ in 0..100 {
+            s.push(&level(240, 0.4)).unwrap();
+            r.step();
+        }
+    };
+    play(&mut r, &mut a);
+    assert!((tail_level(&r.played(), 400) - 0.4).abs() < 0.003);
+    r.eng.set_app_volume(&browser, 500);
+    play(&mut r, &mut a);
+    let half = tail_level(&r.played(), 400);
+    assert!((half - 0.2).abs() < 0.003, "{half}");
+    // a new stream of the same app starts at the app's volume
+    drop(a);
+    r.run(200);
+    let mut b = r.connect("app.browser", media()).unwrap();
+    play(&mut r, &mut b);
+    assert!((tail_level(&r.played(), 400) - 0.2).abs() < 0.003);
+    // back to full
+    r.eng.set_app_volume(&browser, 1000);
+    play(&mut r, &mut b);
+    assert!((tail_level(&r.played(), 400) - 0.4).abs() < 0.003);
+}
+
+#[test]
+fn the_level_is_told_every_100_ms_only_while_watched_and_names_the_watcher() {
+    let mut r = Rig::new("level", &[("app.browser", play_rights())]);
+    r.eng.set_level_watch(vec!["app.settings".into()]);
+    for _ in 0..200 {
+        r.mic(&level(240, 0.5));
+        r.step();
+    }
+    let levels: Vec<u8> = (r.events.iter())
+        .filter_map(|e| match e {
+            Event::Level(p) => Some(*p),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        (levels.len() as i64 - 10).abs() <= 1,
+        "{} levels in 1 s",
+        levels.len()
+    );
+    assert!(
+        levels.iter().skip(1).all(|p| (90..=96).contains(p)),
+        "{levels:?}"
+    );
+    let users = (r.events.iter()).find_map(|e| match e {
+        Event::Mic(u) => Some(u.clone()),
+        _ => None,
+    });
+    assert_eq!(
+        users,
+        Some(vec!["app.settings".to_string()]),
+        "the mark says who listens"
+    );
+    r.events.clear();
+    r.eng.set_level_watch(Vec::new());
+    for _ in 0..100 {
+        r.mic(&level(240, 0.5));
+        r.step();
+    }
+    assert!(
+        !r.events.iter().any(|e| matches!(e, Event::Level(_))),
+        "nobody watches"
+    );
+}

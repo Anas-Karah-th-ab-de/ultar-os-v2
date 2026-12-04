@@ -105,7 +105,7 @@ impl WifiSide {
         self.send(Command::Radio(on));
     }
 
-    fn send(&self, command: Command) {
+    pub(crate) fn send(&self, command: Command) {
         match &self.handle {
             Some(h) => h.send(command),
             None => command.refuse(),
@@ -345,6 +345,11 @@ fn saved_command(request: IncomingRequest, method: &str) -> Option<Command> {
 
 /// One Wi-Fi call; the answer comes from the worker.
 pub fn wifi_request(svc: &mut NetService, request: IncomingRequest, _bus: &Bus<'_, NetService>) {
+    let request = match crate::calls_saved::command(request) {
+        Ok(Some(c)) => return svc.wifi.send(c),
+        Ok(None) => return,
+        Err(request) => request,
+    };
     let method = request.method().to_owned();
     let command = match method.as_str() {
         m if m == Scan::METHOD => scan_command(request, false),

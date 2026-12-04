@@ -15,6 +15,8 @@ pub struct Told {
     names: Vec<(u32, String)>,
     holders: Vec<Holder>,
     told: Option<AudioStreams>,
+    /// The volume of each app the person turned down (Settings › Sound), 0–99.
+    volumes: Vec<(String, u8)>,
 }
 
 impl Told {
@@ -36,6 +38,39 @@ impl Told {
                 .find(|(of, _)| of == uid)
                 .map(|(_, id)| id.as_str()),
         }
+    }
+
+    /// The apps with an open stream now (launcher ids, sorted, each once).
+    pub fn apps_now(&self) -> Vec<String> {
+        AudioStreams::of(self.holders.iter().filter_map(|h| self.name(h))).apps
+    }
+
+    /// Everything that is the app `app` at the sound server: its own socket and its user id.
+    pub fn holders_of(&self, app: &str) -> Vec<Holder> {
+        let uids = (self.names.iter()).filter(|(_, id)| id == app);
+        std::iter::once(Holder::App(app.to_owned()))
+            .chain(uids.map(|(uid, _)| Holder::Uid(*uid)))
+            .collect()
+    }
+
+    /// The volume of `app` in percent (100: as it plays).
+    pub fn volume_of(&self, app: &str) -> u8 {
+        (self.volumes.iter())
+            .find(|(a, _)| a == app)
+            .map_or(100, |(_, v)| *v)
+    }
+
+    /// Notes the volume of `app` (100 drops the entry).
+    pub fn set_volume(&mut self, app: &str, percent: u8) {
+        self.volumes.retain(|(a, _)| a != app);
+        if percent < 100 {
+            self.volumes.push((app.to_owned(), percent));
+        }
+    }
+
+    /// The apps turned down, and how far.
+    pub fn volumes(&self) -> &[(String, u8)] {
+        &self.volumes
     }
 
     /// The report to publish now: the first one, and then every one that differs from the
@@ -95,5 +130,23 @@ mod tests {
         // closed
         told.held(Vec::new());
         assert!(told.due().is_none());
+    }
+
+    #[test]
+    fn an_app_is_its_socket_and_its_user_id_and_keeps_its_volume() {
+        let mut told = Told::default();
+        told.listed(&[app("foreign.apk-chat", 20_007), app("browser", 20_001)]);
+        told.held(vec![Holder::Uid(20_007), Holder::App("browser".into())]);
+        assert_eq!(told.apps_now(), ["browser", "foreign.apk-chat"]);
+        let chat = told.holders_of("foreign.apk-chat");
+        assert_eq!(
+            chat,
+            [Holder::App("foreign.apk-chat".into()), Holder::Uid(20_007)]
+        );
+        assert_eq!(told.volume_of("browser"), 100);
+        told.set_volume("browser", 30);
+        assert_eq!(told.volume_of("browser"), 30);
+        told.set_volume("browser", 100);
+        assert!(told.volumes().is_empty());
     }
 }

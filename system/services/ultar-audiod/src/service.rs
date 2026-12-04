@@ -6,8 +6,9 @@ use crate::sound::{is_sound_call, Sound};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::audio::{
-    AudioReply, AudioState, Inputs, InputsReply, Outputs, OutputsReply, SetInput, SetMute, SetOutput,
-    SetVolume, SERVICE,
+    AppStreams, AppStreamsReply, AudioOutcome, AudioReply, AudioState, Inputs, InputsReply,
+    Outputs, OutputsReply, SetAppVolume, SetInput, SetMute, SetOutput, SetVolume, WatchLevel,
+    SERVICE,
 };
 use ultar_bus::messages::foreign::Microphones;
 use ultar_bus::messages::launcher::List;
@@ -42,6 +43,8 @@ pub struct AudioService {
     software_volume: bool,
     /// The default sound node and the chosen microphone (the Ultar kernel's nodes only).
     inputs: Option<(PathBuf, crate::inputs::Choice)>,
+    /// Where the volume of each app is kept.
+    apps_file: PathBuf,
 }
 
 impl AudioService {
@@ -49,6 +52,7 @@ impl AudioService {
     /// ignored: the driver defaults stay).
     pub fn new(hal: Box<dyn CardControls>, state_dir: PathBuf) -> Self {
         let state_file = state_dir.join("audio");
+        let apps_file = state_dir.join("audio-apps");
         let saved = store::load::<Saved>(&state_file).unwrap_or_default();
         Self {
             mono_known: false,
@@ -58,6 +62,7 @@ impl AudioService {
             sound: None,
             software_volume: false,
             inputs: None,
+            apps_file,
         }
     }
 
@@ -76,7 +81,9 @@ impl AudioService {
 
     fn input_list(&self) -> Vec<ultar_bus::messages::audio::Output> {
         match &self.inputs {
-            Some((node, choice)) => crate::inputs::list(node, choice, self.other_output().as_deref()),
+            Some((node, choice)) => {
+                crate::inputs::list(node, choice, self.other_output().as_deref())
+            }
             None => Vec::new(),
         }
     }
@@ -109,6 +116,11 @@ impl AudioService {
         // the output chosen before the restart
         if let Some(id) = self.mixer.saved().output.clone() {
             sound.set_output(Some(id));
+        }
+        // the volume of each app as the person left it
+        for (app, percent) in store::load::<Vec<(String, u8)>>(&self.apps_file).unwrap_or_default()
+        {
+            let _ = sound.set_app_volume(&app, percent);
         }
         self.sound = Some(sound);
         self
@@ -146,6 +158,61 @@ impl AudioService {
                 }
             }
         }
+    }
+
+    /// The calls of Settings › Sound: the apps' volumes and the level; `None`: not one.
+    fn settings_call(
+        &mut self,
+        request: &IncomingRequest,
+        bus: &Bus<'_, Self>,
+    ) -> Option<AudioOutcome> {
+        let method = request.method();
+        if method == WatchLevel::METHOD {
+            let on = request.decode::<WatchLevel>().ok()?.on;
+            let caller = request.caller().to_owned();
+            let sound = self.sound.as_mut();
+            let ok = sound.is_some_and(|s| s.watch_level(&caller, on, Instant::now()));
+            return Some(if ok {
+                AudioOutcome::Done
+            } else {
+                AudioOutcome::NoDevice
+            });
+        }
+        if method != SetAppVolume::METHOD {
+            return None;
+        }
+        let c = request.decode::<SetAppVolume>().ok()?;
+        let Some(sound) = self.sound.as_mut() else {
+            return Some(AudioOutcome::NoDevice);
+        };
+        let outcome = sound.set_app_volume(&c.app, c.percent);
+        if store::save(&self.apps_file, &sound.app_volumes()).is_err() {
+            bus.log(Record::new(Level::Warn, "audiod.not_saved"));
+        }
+        Some(outcome)
+    }
+
+    /// Answers the calls of Settings › Sound; any other request comes back.
+    fn settings_request(
+        &mut self,
+        request: IncomingRequest,
+        bus: &Bus<'_, Self>,
+    ) -> Option<IncomingRequest> {
+        let method = request.method().to_owned();
+        if method == AppStreams::METHOD {
+            let streams = self.sound.as_ref().map(Sound::app_streams);
+            let streams = streams.unwrap_or_default();
+            let _ = request.respond::<AppStreams>(|_| Ok(AppStreamsReply { streams }));
+            return None;
+        }
+        if method != WatchLevel::METHOD && method != SetAppVolume::METHOD {
+            return Some(request);
+        }
+        let _ = match self.settings_call(&request, bus) {
+            Some(outcome) => request.reply(&AudioReply { outcome }),
+            None => request.fail(ErrorCode::BadPayload),
+        };
+        None
     }
 
     fn publish(&mut self, bus: &Bus<'_, Self>) {
@@ -195,6 +262,9 @@ impl Service for AudioService {
             self.sound_call(request);
             return;
         }
+        let Some(request) = self.settings_request(request, bus) else {
+            return;
+        };
         let outcome = match request.method() {
             m if m == Outputs::METHOD => {
                 let outputs = self.mixer.outputs();
@@ -206,7 +276,9 @@ impl Service for AudioService {
                 let _ = request.respond::<Inputs>(|_| Ok(InputsReply { inputs }));
                 return;
             }
-            m if m == SetInput::METHOD => request.decode::<SetInput>().map(|c| self.set_input(&c.id)),
+            m if m == SetInput::METHOD => {
+                request.decode::<SetInput>().map(|c| self.set_input(&c.id))
+            }
             m if m == SetVolume::METHOD => request
                 .decode::<SetVolume>()
                 .map(|c| self.mixer.set_volume(c.percent)),

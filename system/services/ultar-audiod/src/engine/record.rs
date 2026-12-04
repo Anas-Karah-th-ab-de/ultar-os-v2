@@ -17,6 +17,7 @@ impl Engine {
             .recorders()
             .map(|c| c.identity.clone())
             .chain(self.echo.bus_users.iter().cloned())
+            .chain(self.echo.level.users.iter().cloned())
             .collect();
         users.sort();
         users.dedup();
@@ -28,7 +29,9 @@ impl Engine {
 
     pub(super) fn record(&mut self, far: Vec<f32>) {
         self.end_revoked();
-        let any = self.recorders().next().is_some() || !self.echo.bus_users.is_empty();
+        let any = self.recorders().next().is_some()
+            || !self.echo.bus_users.is_empty()
+            || self.level_watched();
         if !any {
             self.card.fresh = true;
             return;
@@ -61,6 +64,7 @@ impl Engine {
             self.lose_card(self.card.last.unwrap_or_else(Instant::now));
             return;
         }
+        self.measure(&mic48);
         let echo = self.recorders().any(|c| {
             matches!(&c.phase, Phase::Open(o) if o.rec.as_ref().is_some_and(|r| r.wants_echo_path()))
         });

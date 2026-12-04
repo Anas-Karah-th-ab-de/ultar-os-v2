@@ -15,7 +15,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 use ultar_audio_stream::{MAX_RATE, MIN_RATE};
-use ultar_bus::messages::audio::MicState;
+use ultar_bus::messages::audio::{InputLevel, MicState};
 use ultar_bus::messages::launcher::AppStatus;
 use ultar_bus::messages::voice::{
     AudioDone, Capture, MicChunk, Play, MAX_CHUNK_SAMPLES, SAMPLE_RATE,
@@ -49,6 +49,10 @@ pub enum Cmd {
     Reopen,
     /// Volume and mute as a gain in per mille.
     Master(u16),
+    /// Who watches the microphone's level now.
+    Level(Vec<String>),
+    /// The volume of an app (its holders) in per mille.
+    AppVolume(Vec<crate::engine::Holder>, u16),
     /// Play a clip.
     Clip {
         /// The number the answer carries.
@@ -165,8 +169,10 @@ pub struct Sound {
     /// Profiles whose apps record only with the person's word, and who has it.
     mics: Vec<(String, Members)>,
     apps_asked: Option<Instant>,
-    /// `audio.streams`: which apps hold a stream, as last told.
+    /// `audio.streams`: which apps hold a stream, as last told, and the apps' volumes.
     streams: crate::streams::Told,
+    /// Who watches the microphone's level (`audio.watch_level`), and until when.
+    level: BTreeMap<String, Instant>,
 }
 
 /// Puts the user ids the launcher listed into the slots of the apps that wait for one; an
@@ -225,6 +231,7 @@ impl Sound {
             leases: BTreeMap::new(),
             card: false,
             mic: MicState::default(),
+            level: BTreeMap::new(),
         }
     }
 
@@ -254,6 +261,8 @@ impl Sound {
     pub fn apps_listed(&mut self, now: Instant, apps: &[AppStatus], recorders: &[String]) {
         self.apps_asked = Some(now);
         self.streams.listed(apps);
+        // an app's user id may be new: its volume goes to it as well
+        self.send_volumes();
         fill_slots(&self.apps, apps);
         fill_members(&self.profiles, apps);
         fill_mics(&self.mics, apps, recorders);
@@ -313,6 +322,7 @@ impl Sound {
         if self.leases.len() != before {
             self.send_users();
         }
+        self.expire_level(now);
     }
 
     /// The sound goes to the output `id` (`None`: the default card).
@@ -380,6 +390,7 @@ impl Sound {
                         .word("in_use", if self.mic.in_use { "yes" } else { "no" }),
                 );
             }
+            Event::Level(percent) => bus.publish(&InputLevel { percent }),
             Event::Chunk(samples) => bus.publish(&MicChunk {
                 rate: SAMPLE_RATE,
                 samples,
@@ -393,6 +404,7 @@ impl Sound {
                 self.card = present;
                 if !present {
                     self.leases.clear();
+                    self.level.clear();
                 }
                 bus.log(Record::new(
                     Level::Info,
@@ -419,6 +431,8 @@ fn apply(eng: &mut Engine, cmd: Cmd) {
         Cmd::Output(id) => eng.set_output(id),
         Cmd::Reopen => eng.reopen(),
         Cmd::Master(gain) => eng.set_master(gain),
+        Cmd::Level(users) => eng.set_level_watch(users),
+        Cmd::AppVolume(holders, gain) => eng.set_app_volume(&holders, gain),
         Cmd::Clip {
             request,
             rate,
@@ -451,145 +465,8 @@ fn engine_loop(mut eng: Engine, rx: &Receiver<Cmd>, poster: &Poster<AudioService
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+#[path = "sound_tests.rs"]
+mod tests;
 
-    const POLICY: &str = r#"
-[[rule]]
-identity = "system.calld"
-call = ["audio.call", "audio.capture"]
-
-[[rule]]
-identity = "system.voiced"
-call = ["audio.capture", "audio.play"]
-
-[[rule]]
-identity = "system.mediad"
-call = ["audio.play"]
-
-[[rule]]
-identity = "app.foreign.mic"
-call = ["audio.capture"]
-
-[[rule]]
-identity = "app.web"
-call = ["audio.play"]
-
-[[rule]]
-identity = "app.mesh"
-call = ["audio.play", "audio.ring"]
-"#;
-
-    #[test]
-    fn rights_come_from_the_bus_policy_and_nobody_records_by_default() {
-        let p = Policy::from_toml_str(POLICY).unwrap();
-        let calld = rights_of(&p, "system.calld");
-        assert!(calld.call && calld.capture && !calld.play && !calld.ring);
-        let voiced = rights_of(&p, "system.voiced");
-        assert!(voiced.capture && voiced.play && !voiced.call);
-        let web = rights_of(&p, "app.web");
-        assert!(web.play && !web.capture && !web.call && !web.ring);
-        assert!(rights_of(&p, "app.mesh").ring);
-        assert_eq!(rights_of(&p, "app.unknown"), Rights::default());
-        assert_eq!(rights_of(&p, "not an identity"), Rights::default());
-    }
-
-    #[test]
-    fn an_app_gets_its_user_id_from_the_launcher_and_loses_it_when_removed() {
-        use ultar_bus::messages::launcher::AppStatus;
-        let p = Policy::from_toml_str(POLICY).unwrap();
-        let dir = std::path::Path::new("/run/ultar/audio");
-        let l = listeners(dir, "app.browser:launcher,system.calld:829", &p).unwrap();
-        assert_eq!(l[0].app.as_deref(), Some("browser"));
-        assert_eq!(l[0].uid.load(Ordering::Relaxed), NO_UID);
-        assert_eq!(l[1].app, None);
-        assert!(listeners(dir, "system.calld:launcher", &p).is_err());
-        let slots = vec![("browser".to_owned(), l[0].uid.clone())];
-        let app = |id: &str, uid: u32| AppStatus {
-            app: id.into(),
-            uid,
-            profile: "app.standard".into(),
-            version: "1".into(),
-            instances: Vec::new(),
-            size_bytes: None,
-        };
-        fill_slots(&slots, &[app("files", 20_001), app("browser", 20_007)]);
-        assert_eq!(l[0].uid.load(Ordering::Relaxed), 20_007);
-        fill_slots(&slots, &[app("files", 20_001)]);
-        assert_eq!(l[0].uid.load(Ordering::Relaxed), NO_UID);
-    }
-
-    #[test]
-    fn the_apps_of_a_profile_are_its_members_and_only_while_installed() {
-        use ultar_bus::messages::launcher::AppStatus;
-        let p = Policy::from_toml_str(POLICY).unwrap();
-        let dir = std::path::Path::new("/run/ultar/audio");
-        let l = listeners(dir, "app.foreign:profile,system.calld:829", &p).unwrap();
-        assert_eq!(l[0].path, dir.join("app.foreign/sound.sock"));
-        assert_eq!(l[0].uid.load(Ordering::Relaxed), NO_UID);
-        let (profile, members) = l[0].profile.clone().unwrap();
-        assert_eq!(profile, "app.foreign");
-        assert!(
-            members.lock().unwrap().is_empty(),
-            "nobody before the launcher answered"
-        );
-        assert!(l[1].profile.is_none());
-        assert!(listeners(dir, "system.calld:profile", &p).is_err());
-        let app = |id: &str, uid: u32, profile: &str| AppStatus {
-            app: id.into(),
-            uid,
-            profile: profile.into(),
-            version: "1".into(),
-            instances: Vec::new(),
-            size_bytes: None,
-        };
-        let slots = vec![(profile, members.clone())];
-        fill_members(
-            &slots,
-            &[
-                app("files", 20_001, "app.standard"),
-                app("foreign.apk-chat", 20_007, "app.foreign"),
-                app("foreign.deb-player", 20_009, "app.foreign"),
-            ],
-        );
-        assert_eq!(*members.lock().unwrap(), vec![20_007, 20_009]);
-        fill_members(&slots, &[app("files", 20_001, "app.standard")]);
-        assert!(
-            members.lock().unwrap().is_empty(),
-            "removed apps are no members"
-        );
-        // the microphone: possible by the policy, and then only for the apps the person allowed
-        assert!(!l[0].rights.capture && l[1].mic.is_none());
-        let mics = vec![("app.foreign".to_owned(), l[0].mic.clone().unwrap())];
-        let all = [
-            app("chat", 20_001, "app.standard"),
-            app("foreign.apk-chat", 20_007, "app.foreign"),
-            app("foreign.deb-player", 20_009, "app.foreign"),
-        ];
-        fill_mics(&mics, &all, &["foreign.apk-chat".into(), "chat".into()]);
-        assert_eq!(*mics[0].1.lock().unwrap(), vec![20_007], "only its profile");
-        fill_mics(&mics, &all, &[]);
-        assert!(mics[0].1.lock().unwrap().is_empty(), "taken back");
-    }
-
-    #[test]
-    fn the_stream_list_is_checked() {
-        let p = Policy::from_toml_str(POLICY).unwrap();
-        let dir = std::path::Path::new("/run/ultar/audio");
-        let l = listeners(dir, "system.calld:829,app.web", &p).unwrap();
-        assert_eq!(l.len(), 2);
-        assert_eq!(l[0].uid.load(Ordering::Relaxed), 829);
-        assert_ne!(
-            l[1].uid.load(Ordering::Relaxed),
-            829,
-            "without one it is the service's own"
-        );
-        assert_eq!(l[0].mode, Some(0o666));
-        assert_eq!(l[0].path, dir.join("system.calld.sock"));
-        assert!(l[0].rights.call && !l[1].rights.call);
-        assert!(listeners(dir, "system.calld,system.calld", &p).is_err());
-        assert!(listeners(dir, "system.calld:x", &p).is_err());
-        assert!(listeners(dir, "bad identity", &p).is_err());
-        assert!(listeners(dir, "", &p).unwrap().is_empty());
-    }
-}
+#[path = "sound_apps.rs"]
+mod apps;
