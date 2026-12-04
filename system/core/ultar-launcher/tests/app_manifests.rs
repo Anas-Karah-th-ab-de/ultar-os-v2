@@ -54,7 +54,9 @@ fn the_office_suite_declares_its_service_for_the_helper() {
     );
     let manifest = Manifest::parse(with.as_bytes()).unwrap();
     assert_eq!(manifest.id.as_str(), "office-suite");
-    let (program, restart) = manifest.service.unwrap();
+    let (program, restart, on_call) = manifest.service.unwrap();
+    // not yet "on-call": a launcher from before that key refuses the manifest (ultar-app.toml says so)
+    assert!(!on_call);
     assert_eq!(program.exec, "/app/ultar-office-agent");
     assert!(program.args.is_empty());
     assert_eq!(restart, Restart::Never);

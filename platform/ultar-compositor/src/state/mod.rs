@@ -8,6 +8,7 @@ mod budget;
 mod clipboard_bridge;
 mod compose;
 mod compose_table;
+mod cursor;
 mod grabs;
 pub mod idle;
 mod input;
@@ -34,6 +35,7 @@ mod windows;
 mod workspaces;
 
 pub use accel::Acceleration;
+pub use cursor::CursorShapes;
 pub use input::PointerGrab;
 pub use key_helpers::KeyHelpers;
 pub use key_repeat::KeyRepeat;
@@ -482,7 +484,7 @@ impl State {
             self.transfers.next_deadline(),
             indicator,
             self.output_deadline(),
-            self.session.idle.deadline(),
+            self.session.manage.idle.deadline(),
             self.slow_keys_deadline(),
         ]
         .into_iter()

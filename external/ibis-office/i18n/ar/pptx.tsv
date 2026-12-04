@@ -1136,7 +1136,7 @@ pptx.export-ppsx	عرض شرائح PowerPoint (.ppsx)
 pptx.export-potx	قالب PowerPoint (.potx)
 pptx.export-thmx	نسق Office (.thmx)
 pptx.new-from-template	جديد من قالب...
-pptx.outline-view	عرض المخطط التفصيلي
+pptx.outline-view	المخطط التفصيلي
 pptx.notes-page-view	صفحة الملاحظات
 pptx.thumbnails-view	صور مصغرة
 pptx.outline.untitled	(شريحة بلا عنوان)

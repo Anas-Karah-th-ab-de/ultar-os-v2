@@ -30,8 +30,6 @@ pub const INDICATOR_MS: u64 = 2_000;
 /// Session state of the compositor.
 #[derive(Debug, Default)]
 pub struct Session {
-    /// Screens dark without input (`idle.rs`).
-    pub idle: super::idle::Idle,
     /// The session is locked.
     pub locked: bool,
     /// Outstanding activation tokens.
@@ -62,6 +60,8 @@ pub struct Session {
     pub manage: super::output_config::OutputManagement,
     /// The accessibility view: magnifier, colour filter and the alert flash.
     pub visual: super::visual::Visual,
+    /// The pointer shapes the windows asked for and the one drawn now.
+    pub cursor: super::cursor::CursorShapes,
 }
 
 /// What an activation token allows: focus until `expiry`, as long as the

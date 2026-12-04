@@ -3,8 +3,8 @@
 
 use super::{Client, ClientError};
 use crate::proto::{
-    BufferId, Configure, Event, PixelFormat, Rect, Request, Role, SurfaceId, Transport, MAX_CHUNK,
-    MAX_DAMAGE, MAX_SIDE,
+    BufferId, Configure, CursorShape, Event, PixelFormat, Rect, Request, Role, SurfaceId,
+    Transport, MAX_CHUNK, MAX_DAMAGE, MAX_SIDE,
 };
 use std::time::{Duration, Instant};
 use ultar_hal_gfx::shm::SharedBuffer;
@@ -70,6 +70,9 @@ pub struct Window {
     buffer: Option<Buffer>,
     frame_pending: bool,
     close_requested: bool,
+    /// A toplevel or system dialog: the roles the compositor keeps a pointer shape for.
+    pub(super) has_frame: bool,
+    pub(super) cursor: CursorShape,
 }
 
 impl std::fmt::Debug for Window {
@@ -118,6 +121,8 @@ impl Window {
             buffer: None,
             frame_pending: false,
             close_requested: false,
+            has_frame: matches!(config.role, Role::Toplevel | Role::SystemDialog),
+            cursor: CursorShape::Default,
         })
     }
 

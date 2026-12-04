@@ -1,5 +1,6 @@
 //! A connection to the compositor.
 
+mod cursor;
 mod error;
 mod window;
 

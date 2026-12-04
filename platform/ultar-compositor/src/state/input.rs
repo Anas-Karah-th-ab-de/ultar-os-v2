@@ -171,7 +171,7 @@ impl State {
             event.kind,
             InputEventKind::DeviceAdded | InputEventKind::DeviceRemoved
         );
-        if person && self.session.idle.on_input(self.now) {
+        if person && self.session.manage.idle.on_input(self.now) {
             return;
         }
         match event.kind {
@@ -310,7 +310,8 @@ impl State {
             return;
         }
         if self.config.cursor && !self.pointer.hidden {
-            let r = crate::render::cursor_rect(self.pointer.x, self.pointer.y, size);
+            let (x, y) = (self.pointer.x, self.pointer.y);
+            let r = crate::cursor::cursor_rect_of(self.session.cursor.shown(), x, y, size);
             self.damage_logical(r);
         }
     }

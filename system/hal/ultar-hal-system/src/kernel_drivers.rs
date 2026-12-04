@@ -243,10 +243,18 @@ impl KernelDrivers {
 
     /// The bind state of the device at `address`.
     pub fn binding(&self, address: &str) -> BindState {
+        let own = self.bindings.get(address).cloned().unwrap_or(BindState::Unknown);
+        if matches!(own, BindState::Bound { .. }) || !address.starts_with("usb:") {
+            return own;
+        }
+        // a USB device is served through its interfaces (`<device>:<config>.<interface>`): the
+        // driver of the first bound one runs the device (a sound card, a keyboard behind a hub)
+        let interfaces = format!("{address}:");
         self.bindings
-            .get(address)
-            .cloned()
-            .unwrap_or(BindState::Unknown)
+            .iter()
+            .filter(|(name, _)| name.starts_with(&interfaces))
+            .find_map(|(_, state)| matches!(state, BindState::Bound { .. }).then(|| state.clone()))
+            .unwrap_or(own)
     }
 
     /// The kernel's health lines of the device (`probe=ok`, `link=up`, …), if reported.

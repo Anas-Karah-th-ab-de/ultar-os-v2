@@ -8,6 +8,7 @@ use crate::output::Output;
 use crate::pixels::{self, CornerMask, Image, Shadow};
 use crate::state::{Placed, State};
 use std::collections::HashMap;
+use ultar_surface::proto::{CursorShape, PointerSize};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{self, ColorRole, Radius};
 
@@ -20,13 +21,16 @@ pub struct Renderer {
     /// The frame to present with the accessibility view effects applied (only
     /// while an effect is active; the clean `frames` keep the incremental composition).
     shown: HashMap<u32, Image>,
-    /// Pointer images by output scale and pointer size.
-    cursors: HashMap<(u32, ultar_surface::proto::PointerSize), Image>,
+    /// Pointer images by output scale, pointer size and shape.
+    cursors: HashMap<CursorKey, Image>,
     masks: HashMap<u32, pixels::CornerMask>,
     shadow_cache: HashMap<u32, HashMap<ShadowKey, Shadow>>,
     /// Display number cards by (number, scale) while numbers are shown.
     numbers: HashMap<(u8, u32), Image>,
 }
+
+/// What a pointer image depends on: output scale, pointer size, shape.
+type CursorKey = (u32, PointerSize, CursorShape);
 
 /// What a shadow depends on: device frame, blur, offset, opacity bits.
 type ShadowKey = (Rect, i32, i32, u32);
@@ -76,6 +80,7 @@ impl Renderer {
     /// rectangles (empty: nothing to present).
     pub fn render(&mut self, state: &mut State, output: &Output) -> Vec<Rect> {
         state.refresh_culled();
+        state.sync_cursor_shape();
         let mut damage = state.damage.remove(&output.id).unwrap_or_default();
         let screen = Rect::new(0, 0, output.width as i32, output.height as i32);
         let fresh = !self
@@ -139,6 +144,7 @@ impl Renderer {
     /// incremental composition must give the same pixels).
     pub fn render_full(&mut self, state: &mut State, output: &Output) -> Option<Image> {
         let mut frame = Image::new(output.width, output.height, 0)?;
+        state.sync_cursor_shape();
         refresh_titles(state, output);
         self.refresh_numbers(state, output);
         let scene = state.scene();
@@ -291,17 +297,20 @@ impl Renderer {
             return;
         }
         let env = PaintEnv::new(state.config.lang, state.config.theme);
-        let size = state.pointer.size;
-        let key = (o.scale_milli, size);
+        let (size, shape) = (state.pointer.size, state.session.cursor.shown());
+        let key = (o.scale_milli, size, shape);
         if let std::collections::hash_map::Entry::Vacant(slot) = self.cursors.entry(key) {
             let fill = crate::decor::to_pixel(env.palette().get(ColorRole::Text));
             let outline = crate::decor::to_pixel(env.palette().get(ColorRole::Ground));
-            if let Some(img) = cursor_image(o.scale() * size.factor(), fill, outline) {
+            let scale = o.scale() * size.factor();
+            if let Some(img) = crate::cursor::cursor_image_of(shape, scale, fill, outline) {
                 slot.insert(img);
             }
         }
         if let Some(img) = self.cursors.get(&key) {
-            pixels::blend(frame, at.x, at.y, img, img.bounds(), clip);
+            // The image stands with its hot spot on the pointer position.
+            let (hx, hy) = crate::cursor::hot_spot_px(shape, img.width());
+            pixels::blend(frame, at.x - hx, at.y - hy, img, img.bounds(), clip);
         }
     }
 }

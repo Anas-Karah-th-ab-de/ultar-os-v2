@@ -160,7 +160,8 @@ impl Core {
             .state
             .apps()
             .filter(|(_, e)| e.installed && e.granted.has(crate::perm::Permission::Background))
-            .filter(|(id, _)| self.manifest(id).is_ok_and(|m| m.service.is_some()))
+            // a service that is only started when asked for does not start with the session
+            .filter(|(id, _)| self.manifest(id).is_ok_and(|m| m.service.as_ref().is_some_and(|(_, _, on_call)| !on_call)))
             .map(|(id, _)| id.to_string())
             .collect()
     }

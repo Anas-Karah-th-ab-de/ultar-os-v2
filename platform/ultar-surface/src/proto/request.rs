@@ -459,6 +459,15 @@ pub enum Request {
         /// Draws its own header.
         on: bool,
     },
+    /// The pointer image over the content of this window (toplevel or system dialog); the
+    /// arrow until asked. Over the title bar, the borders and the shell's panels, and while
+    /// the compositor moves or resizes the window, the pointer stays the compositor's own.
+    SetCursorShape {
+        /// The window's surface.
+        surface: SurfaceId,
+        /// The shape.
+        shape: super::CursorShape,
+    },
 }
 
 impl Request {
@@ -509,6 +518,16 @@ impl Request {
             Request::DetectOutputs => 37,
             Request::ClientHeader { .. } => 42,
             Request::SetKeyboardLayouts { .. } => 43,
+            Request::BridgeSetSelection { .. } => 59,
+            Request::BridgeReadSelection { .. } => 60,
+            Request::SetCursorShape { .. } => 61,
+            other => other.settings_opcode(),
+        }
+    }
+
+    /// Opcodes of the requests that carry a setting of the device.
+    fn settings_opcode(&self) -> u16 {
+        match self {
             Request::ConfigurePointer { .. } => 44,
             Request::ConfigureKeyRepeat { .. } => 45,
             Request::ConfigureKeyHelpers { .. } => 46,
@@ -516,11 +535,10 @@ impl Request {
             Request::ConfigureVisual { .. } => 56,
             Request::VisualAlert { .. } => 57,
             Request::ConfigureLook { .. } => 58,
-            Request::BridgeSetSelection { .. } => 59,
-            Request::BridgeReadSelection { .. } => 60,
-            Request::ConfigureIdle { .. } => 61,
-            Request::ConfigureWindows { .. } => 62,
-            Request::SetPanelHidden { .. } => 63,
+            Request::ConfigureIdle { .. } => 62,
+            Request::ConfigureWindows { .. } => 63,
+            Request::SetPanelHidden { .. } => 64,
+            _ => 0,
         }
     }
 
@@ -767,6 +785,10 @@ impl Request {
             } => {
                 switch_shortcut.encode(w);
                 w.bool(*per_window);
+            }
+            Request::SetCursorShape { surface, shape } => {
+                w.u32(surface.0);
+                shape.encode(w);
             }
             _ => {}
         }

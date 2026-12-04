@@ -43,7 +43,7 @@ impl Compositor {
     /// Screens dark without input, lit again by input (`state/idle.rs`): every output of the
     /// arrangement is switched; a lit one gets a full frame.
     pub(super) fn sync_idle(&mut self) {
-        let Some(on) = self.state.session.idle.due(self.state.now) else {
+        let Some(on) = self.state.session.manage.idle.due(self.state.now) else {
             return;
         };
         let outputs: Vec<(ultar_surface::proto::OutputId, u32)> =

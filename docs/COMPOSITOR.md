@@ -59,6 +59,13 @@ SendData{transfer,chunk,last} · StartDrag{serial,mimes} · ReadDrop{mime} ·
 TextInput{surface,enabled,purpose} · ImeCommit{text} · Capture{output} · Unlock{surface} ·
 RequestActivation{serial} · Activate{surface,token} · ListWindows`
 
+`SetCursorShape{surface, shape}` (opcode 61): the pointer image over the **content** of an own
+window – `Default` (arrow), `Text`, `Hand`, `ResizeEw/Ns/Nwse/Nesw`, `Move`, `Crosshair`,
+`NotAllowed`. The compositor draws it (hot spot: arrow tip, finger tip, else the middle); over title
+bars, borders, panels and the ground, and while it moves or resizes a window, the pointer stays the
+arrow. A surface without a window is `UnknownObject`. Client: `Window::set_cursor_shape`
+(test `ultar-compositor/tests/cursor_shape.rs`).
+
 ### Events (compositor → client)
 `Welcome · Output · OutputRemoved · Configure{serial,w,h,scale,state,activated,rtl} ·
 BufferReleased · FrameDone · PointerEnter/Leave/Motion/Button/Axis · KeyboardFocus · Key{code,

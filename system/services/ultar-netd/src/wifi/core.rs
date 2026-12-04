@@ -424,3 +424,6 @@ mod fakes;
 #[cfg(test)]
 #[path = "core_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "mixed_tests.rs"]
+mod mixed_tests;

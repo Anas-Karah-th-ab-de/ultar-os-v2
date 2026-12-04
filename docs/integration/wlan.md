@@ -1,6 +1,6 @@
 # WLAN (Intel BE200) auf dem Ultar-Kern
 
-Stand 01.12.2026. Am Beelink server3 geprüft: mit dem WLAN „Ak“ (5 GHz, Kanal 149) und mit einem eigenen
+Stand 04.12.2026 (WPA/WPA2 gemischt: gebaut, am Gerät noch offen). Am Beelink server3 geprüft: mit dem WLAN „Ak“ (5 GHz, Kanal 149) und mit einem eigenen
 Test-Zugangspunkt (hostapd auf dem zweiten Beelink, 2,4 GHz) in den Betriebsarten WPA2, WPA3 und WPA2/WPA3 gemischt.
 
 ## Was läuft
@@ -13,6 +13,7 @@ Test-Zugangspunkt (hostapd auf dem zweiten Beelink, 2,4 GHz) in den Betriebsarte
 | Netzsuche | alle Kanäle 2,4 GHz 1–13 und 5 GHz 36–165, DFS-Kanäle nur hörend; bei bestehender Verbindung in Abschnitten (rund 8 s statt 3,5 s), Ping währenddessen 12/12 |
 | Verbinden | Authentisierung, Assoziation, Link nach den WMM-Werten des Zugangspunkts; „später erneut“ (Status 30) wird abgewartet; Anmeldung in 50–80 ms |
 | WPA2-Personal | Handschlag in `ultar-netd` über den nl80211-Kontroll-Port; CCMP-Schlüssel (paarweise und Gruppe) in der Karte |
+| WPA/WPA2 gemischt | Router-Betriebsart „WPA/WPA2-Personal“ (RSN-Element und WPA-Element): Beitritt immer über die WPA2-Hälfte – RSN, AKM PSK, paarweise nur CCMP; das Netz zählt als WPA2-Personal, Kennwort und gespeicherter Schlüssel sind dieselben. Sendet der Zugangspunkt seine Rundsendungen mit TKIP (Gruppen-Chiffre TKIP), entschlüsselt die Firmware sie mit dem TKIP-Gruppenschlüssel (nur Empfang). **Gebaut und in Tests geprüft, am Gerät noch nicht** (siehe „WPA/WPA2 gemischt“ unten) |
 | WPA3-Personal | SAE (Gruppe 19) in `ultar-netd`, Authentisierungsrahmen über nl80211 AUTHENTICATE/ASSOCIATE; AKM 8 (KDF-SHA256, AES-CMAC); geschützte Verwaltungsrahmen (BIP-CMAC-128, geschütztes Abmelden, SA Query in beide Richtungen). Mischnetze: WPA3 zuerst, sonst WPA2. Ein falsches Kennwort wird als solches gemeldet |
 | 802.11n (Wi-Fi 4) | HT-Raten mit zwei Strömen, kurzem Schutzintervall, LDPC/STBC auf 20 MHz: bis 144 Mbit/s (vom Zugangspunkt in beide Richtungen als MCS 15 gemessen). Ohne HT-Zugangspunkt bleibt es bei 802.11a/g (54 Mbit/s) |
 | Adresse | DHCP-Client des Kerns auf `wlan0`, sobald der Port offen ist |
@@ -29,6 +30,7 @@ Einstellungen ──bus net.join──▶ ultar-netd ──nl80211 (Generic Netl
                                   gespeicherte Netze)                     ▼
                                                      drivers/iwl_dev.rs  (Zustand, Rahmenweg, Ereignisse)
                                                      drivers/iwl_link.rs (Verbinden, Schlüssel, Abbau)
+                                                     drivers/iwl_keys.rs (Gruppenschlüssel, TKIP-Empfang: Wiederholschutz, Zähler)
                                                      drivers/iwl_ht.rs   (802.11n nach der Assoziation)
                                                      drivers/iwl_trans.rs (Ringe, DMA, Befehle)
                                                      drivers/iwl_boot.rs  (Firmware-Start)
@@ -96,3 +98,59 @@ mit je 12 Beitritten direkt nach Trennen am Dienst vorbei bzw. direkt nach einer
 Firmwarefehler, der Zugangspunkt meldet kein einziges „did not acknowledge authentication response“ mehr, im Kern kein
 abgebrochener Versuch. Die 4 fehlgeschlagenen Beitritte scheitern im Dienst, bevor der Kern einen Versuch beginnt
 (Ursache noch nicht eingegrenzt; der Test greift am Dienst vorbei in den Kern, was im Betrieb nicht vorkommt).
+
+## WPA/WPA2 gemischt (04.12.2026)
+
+Anlass: das WLAN eines D-Link-Routers in der Betriebsart „WPA/WPA2-Personal“ stand als „nicht unterstützt“ in der
+Liste. Ursache: sein RSN-Element nennt als Gruppen-Chiffre TKIP (die alten WPA-Geräte müssen die Rundsendungen
+lesen können), und `ultar-netproto` ließ als WPA2-Personal nur die Gruppen-Chiffre CCMP gelten.
+
+Was jetzt gilt:
+
+| Netz sendet | Einstufung | Beitritt |
+|---|---|---|
+| RSN (PSK, paarweise CCMP [+TKIP], Gruppe TKIP) + WPA-Element | WPA2-Personal | RSN-Element der Station: Gruppe TKIP, paarweise CCMP, PSK |
+| RSN (PSK, paarweise CCMP, Gruppe CCMP) + WPA-Element | WPA2-Personal | wie reines WPA2 |
+| nur WPA-Element (kein RSN) | veraltet | nicht unterstützt |
+| RSN mit paarweise nur TKIP, Gruppe WEP | anderes | nicht unterstützt |
+| WEP, Unternehmen (802.1X) | veraltet / Unternehmen | nicht unterstützt |
+
+* Nie WPA (Version 1) als Protokoll, nie TKIP als paarweise Chiffre, nie WEP; AKM nur 00-0F-AC:2 (SHA-256-PSK
+  00-0F-AC:6 kann der Handschlag nicht).
+* **Handschlag** (`ultar-netproto`): das RSN-Element der Station nennt die Gruppen-Chiffre des Netzes
+  (`supplicant_element_matching`), dasselbe Element in der Assoziation und in Nachricht 2. Der Gruppenschlüssel
+  muss die Länge der verlangten Chiffre haben: 32 Byte bei TKIP (Schlüssel 16, Michael-Schlüssel für das, was der
+  Zugangspunkt sendet 8, Michael-Schlüssel der Gegenrichtung 8 – Reihenfolge der Norm), 16 bei CCMP; anderes wird
+  nicht genommen.
+* **Schlüsselübergabe**: `ultar-hal-netlink` gibt den TKIP-Gruppenschlüssel mit `KEY_CIPHER` 00-0F-AC:2 in der
+  Reihenfolge von nl80211 weiter (die beiden Michael-Schlüssel tauschen den Platz: Senden bei 16, Empfang bei 24).
+  Der Kern (`genl.rs`) nimmt TKIP nur als Gruppenschlüssel mit 32 Byte und Index 1–3 an, nie paarweise; WEP und
+  alles andere wird abgelehnt.
+* **Karte**: `SEC_KEY_CMD` v1 mit Chiffre TKIP (0x03), „nur Empfang“ und „Gruppe“ (Flags 0x4b); der ganze Schlüssel
+  im Schlüsselfeld, die Michael-Schlüssel zusätzlich in `tkip_mic_rx_key` (48) und `tkip_mic_tx_key` (56) – so
+  wie der Linux-Treiber `iwlmld` ihn übergibt. Die Firmware entschlüsselt (RC4) und prüft Prüfsumme und Michael.
+* **Empfang** (`ultar-iwl` `rx.rs`, Kern `iwl_keys.rs`): ein mit TKIP entschlüsselter Rahmen gilt nur, wenn er ein
+  Datenrahmen des verbundenen Zugangspunkts an eine Gruppenadresse ist, unter einem TKIP-Gruppenschlüssel in der
+  Karte, mit richtigem Michael und einem Zähler (TSC) über allen bisher genommenen (Start: der Zähler aus dem
+  Handschlag). Sonst wird er verworfen und gezählt. Gesendet wird mit TKIP nie (Rundsendungen der Station gehen
+  paarweise mit CCMP an den Zugangspunkt).
+* **Nicht gebaut**: die TKIP-Gegenmaßnahmen der Norm (Michael-Fehler an den Zugangspunkt melden, nach zwei
+  Fehlern in 60 s abmelden). Ein Rahmen mit falschem Michael wird nur verworfen und gezählt; es geht keine
+  Meldung hinaus, an der ein Angreifer ablesen könnte, ob sein Rahmen die Prüfsumme bestanden hat.
+* **Anzeige**: kein eigener Wert im Bus-Vertrag – die Oberfläche zeigt die Art der Sicherheit nicht an (nur
+  „Geschützt“, „Gespeichert“, „Nicht unterstützt“); das Netz erscheint wie jedes WPA2-Netz als „Geschützt“.
+
+Prüfen am Gerät (steht aus – hier lief weder die Karte noch ein Funk-Test):
+
+1. Einstellungen: „Code-Craft-tech“ steht als „Geschützt“ in der Liste, nicht mehr als „Nicht unterstützt“.
+2. Beitreten; in `/sys/kernel/ultar/wlan` müssen im Verlauf stehen: `pairwise key 0 installed`,
+   `tkip group key <1–3> installed`, `port open`; die Zustandszeile `state connected …`, darunter
+   `group cipher tkip key <n> frames … michael failures 0 replays … refused 0`.
+3. `frames` muss steigen, sobald der Router Rundsendungen schickt (ARP-Anfrage eines anderen Geräts nach der
+   Adresse des Ultar-Rechners, z. B. `ping` von einem anderen Rechner im Netz nach `arp -d`). Bleibt `frames` bei 0
+   und steigt `michael failures` oder `refused`, liest der Treiber den Empfangsdeskriptor für TKIP falsch – dann
+   den Verlauf sichern. Ping zum Router und ins Internet muss in jedem Fall gehen (paarweise CCMP).
+4. Verbindung über den Schlüsselwechsel des Routers halten (Gruppenschlüssel-Intervall, oft 3600 s): im Verlauf
+   erscheint erneut `tkip group key <n> installed`, die Verbindung bleibt.
+5. Trennen und neu verbinden, zum Repeater (reines WPA2) und zurück wechseln: kein Firmwarefehler beim Abbau
+   (das Entfernen nennt dieselbe Chiffre wie das Anlegen).

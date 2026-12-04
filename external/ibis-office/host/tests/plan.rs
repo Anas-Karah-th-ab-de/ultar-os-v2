@@ -27,6 +27,7 @@ fn the_start_is_the_program_itself_with_the_files_as_paths() {
     assert_eq!(env("LANG").as_deref(), Some("ar_SY.UTF-8"));
     assert!(env("WAYLAND_DISPLAY").is_none() && env("DISPLAY").is_none());
     assert_eq!(env("ULTAR_OFFICE_PICK").as_deref(), Some("/app/ultar-office-pick"));
+    assert_eq!(env("ULTAR_OFFICE_AGENT").as_deref(), Some("/app/ultar-office-agent"));
     assert_eq!(env("FONTCONFIG_FILE").as_deref(), Some("/app/assets/fonts/fonts.conf"));
     assert!(env("VK_DRIVER_FILES").unwrap().split(':').all(|f| f.starts_with("/app/assets/runtime/icd/")));
 }
@@ -56,4 +57,40 @@ fn the_launchers_address_is_opened_and_a_place_in_the_document_is_dropped() {
     assert_eq!(start.args[n - 1].to_str(), Some("/areas/documents/b.xlsx"));
     assert_eq!(path_of("files://documents/a%23b.docx", "/areas".as_ref()).unwrap().to_str(), Some("/areas/documents/a#b.docx"));
     assert!(requests(None, Vec::<String>::new()).is_empty());
+}
+
+#[test]
+fn a_copy_is_kept_before_a_change_and_old_copies_go() {
+    use ultar_office_suite::run::{keep_copy, BACKUPS};
+    let root = std::env::temp_dir().join(format!("ultar-office-copy-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let (document, dir) = (root.join("a.docx"), root.join("backups"));
+    // a document that is not there yet needs no copy
+    keep_copy(&dir, &document).unwrap();
+    assert!(!dir.exists());
+    for round in 0..BACKUPS + 3 {
+        std::fs::write(&document, format!("version {round}")).unwrap();
+        keep_copy(&dir, &document).unwrap();
+    }
+    let mut copies: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).collect();
+    copies.sort();
+    assert_eq!(copies.len(), BACKUPS);
+    assert_eq!(std::fs::read_to_string(&copies[0]).unwrap(), "version 3", "the three oldest are gone");
+    assert_eq!(std::fs::read_to_string(copies.last().unwrap()).unwrap(), format!("version {}", BACKUPS + 2));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_links_notice_carries_only_a_web_or_mail_address() {
+    use ultar_bus::messages::notify::Body;
+    use ultar_office_suite::{link_notice, LINK_COPIED_KEY};
+    let post = link_notice(" https://example.org/a ").unwrap();
+    assert_eq!(post.body, Body::Verbatim("https://example.org/a".to_owned()));
+    assert_eq!(post.title, ultar_bus::Text::key(LINK_COPIED_KEY));
+    assert_eq!(post.app_id, "office-suite");
+    assert!(post.actions.is_empty());
+    for refused in ["file:///etc/passwd", "files://documents/a.docx", "javascript:1", "https://a\nb", ""] {
+        assert!(link_notice(refused).is_none(), "{refused}");
+    }
 }

@@ -45,7 +45,8 @@ pub fn find_raw(data: &[u8], id: u8) -> Option<Vec<u8>> {
 pub enum Security {
     /// No password.
     Open,
-    /// WPA2-Personal (pre-shared key, CCMP).
+    /// WPA2-Personal (pre-shared key, CCMP pairwise). A WPA/WPA2 mixed network is this too:
+    /// it is joined by its WPA2 half, only its group cipher may be TKIP.
     Wpa2Personal,
     /// WPA3-Personal transition mode: WPA2-Personal is offered too.
     Wpa2Wpa3Personal,
@@ -53,7 +54,7 @@ pub enum Security {
     Wpa3Personal,
     /// WPA2/WPA3-Enterprise (802.1X).
     Enterprise,
-    /// WEP or WPA (version 1): broken, never joined.
+    /// WEP or WPA (version 1) alone, without an RSN element: broken, never joined.
     Legacy,
     /// An RSN element this release cannot use (other ciphers, required
     /// management frame protection with WPA2-Personal only, …).
@@ -148,7 +149,11 @@ mod tests {
     }
 
     fn rsn(pairwise: &[u8], akms: &[u8], caps: u16) -> Vec<u8> {
-        let mut b = vec![1, 0, 0x00, 0x0f, 0xac, 4, pairwise.len() as u8, 0];
+        rsn_group(4, pairwise, akms, caps)
+    }
+
+    fn rsn_group(group: u8, pairwise: &[u8], akms: &[u8], caps: u16) -> Vec<u8> {
+        let mut b = vec![1, 0, 0x00, 0x0f, 0xac, group, pairwise.len() as u8, 0];
         for p in pairwise {
             b.extend_from_slice(&[0x00, 0x0f, 0xac, *p]);
         }
@@ -160,6 +165,41 @@ mod tests {
         let mut e = vec![48, b.len() as u8];
         e.extend(b);
         e
+    }
+
+    /// The WPA (version 1) element of a mixed network: group TKIP, pairwise TKIP, PSK.
+    const WPA1: [u8; 24] = [
+        221, 22, 0x00, 0x50, 0xf2, 0x01, 1, 0, 0x00, 0x50, 0xf2, 2, 1, 0, 0x00, 0x50, 0xf2, 2, 1,
+        0, 0x00, 0x50, 0xf2, 2,
+    ];
+
+    #[test]
+    fn a_wpa_wpa2_mixed_network_counts_by_its_rsn_element() {
+        let with_wpa1 = |mut rsn: Vec<u8>| {
+            rsn.extend_from_slice(&WPA1);
+            rsn
+        };
+        // RSN (group TKIP, pairwise TKIP and CCMP, PSK) and the WPA element: the WPA2 half
+        let tkip_group = with_wpa1(rsn_group(2, &[2, 4], &[2], 0));
+        assert_eq!(security(&tkip_group, true), Security::Wpa2Personal);
+        // the same with the group cipher CCMP, and with the WPA element first
+        let ccmp_group = with_wpa1(rsn_group(4, &[4], &[2], 0));
+        assert_eq!(security(&ccmp_group, true), Security::Wpa2Personal);
+        let wpa_first = [&WPA1[..], &rsn_group(2, &[2, 4], &[2], 0)].concat();
+        assert_eq!(security(&wpa_first, true), Security::Wpa2Personal);
+        // WPA alone: never joined
+        assert_eq!(security(&WPA1, true), Security::Legacy);
+        assert!(!Security::Legacy.joinable());
+        // RSN whose only pairwise cipher is TKIP: not joined, with or without the WPA element
+        let tkip_only = with_wpa1(rsn_group(2, &[2], &[2], 0));
+        assert_eq!(security(&tkip_only, true), Security::Other);
+        // a WEP group cipher, 802.1X, SAE with a TKIP group: not joined as WPA2-Personal
+        assert_eq!(security(&rsn_group(1, &[4], &[2], 0), true), Security::Other);
+        assert_eq!(
+            security(&with_wpa1(rsn_group(2, &[2, 4], &[1], 0)), true),
+            Security::Enterprise
+        );
+        assert_eq!(security(&rsn_group(2, &[4], &[8], 0xc0), true), Security::Other);
     }
 
     #[test]
