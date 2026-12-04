@@ -5,10 +5,11 @@
 #
 # The kind of device follows the edition (ULTAR_EDITION: phone, desktop, server).
 #
-# Open (docs/OFFEN-PLAN.md): files. The person's file areas (/data/ultar/areas)
-# are reachable for the launcher only, so this service can neither read a file to send
-# (no --share) nor put a received one where the Files app shows it (the inbox is its
-# own folder). Handing over what is open in an app works without files. Without --jobs
+# Files (docs/integration/ultar-mesh.md "Files through the launcher"): the person's file
+# areas (/data/ultar/areas) are reachable for the launcher only. With --files launcher
+# the launcher opens the one file that is sent and makes the one that is received (in
+# the downloads) and hands this service the open descriptor over the bus; the service
+# itself reads no folder of the person (no --share; --inbox stays unused). Without --jobs
 # no job of another device runs; with it (the folder of launcher.toml [jobs]) such a job
 # runs in a cell the launcher builds for it and never in this service
 # (docs/integration/ultar-mesh.md "Jobs in a cell"). Over the internet it goes through the relay of the Ultar
@@ -33,6 +34,7 @@ args = [
     "--bus", "/run/ultar/bus/mesh.sock",
     "--state", "/data/ultar/mesh/state",
     "--inbox", "/data/ultar/mesh/inbox",
+    "--files", "launcher",
     "--log-socket", "/run/ultar/log/mesh.sock",
     "--relay", "wss://ultar.code-craft.tech/v1/verbund/relais",
     "--relay-token-file", "/data/ultar/account-relay/relay.token",

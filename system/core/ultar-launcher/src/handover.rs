@@ -620,6 +620,19 @@ mod tests {
     }
 
     #[test]
+    fn by_the_shipped_policy_only_the_mesh_asks_for_a_file_by_its_place() {
+        let policy = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../rootfs/etc/ultar/bus-policy.toml"
+        );
+        let admins = crate::service::Admins::load(Some(Path::new(policy)));
+        assert!(admins.allows_files("system.mesh"));
+        for other in ["system.shell", "app.files", "app.editor", "app.store"] {
+            assert!(!admins.allows_files(other), "{other}");
+        }
+    }
+
+    #[test]
     fn a_taken_name_gets_a_number() {
         assert_eq!(numbered("a.txt", 1), "a.txt");
         assert_eq!(numbered("a.txt", 2), "a (2).txt");
