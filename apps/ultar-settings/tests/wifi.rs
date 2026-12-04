@@ -76,7 +76,7 @@ fn open(world: &Shared, area: &str) -> App {
 }
 
 /// Every name and value (a row's second line) of the screen-reader tree, translated.
-fn texts(app: &App) -> Vec<String> {
+fn texts(app: &mut App) -> Vec<String> {
     app.ui
         .a11y_tree()
         .iter()
@@ -86,7 +86,7 @@ fn texts(app: &App) -> Vec<String> {
         .collect()
 }
 
-fn shows(app: &App, part: &str) -> bool {
+fn shows(app: &mut App, part: &str) -> bool {
     texts(app).iter().any(|t| t.contains(part))
 }
 
@@ -140,9 +140,9 @@ fn s01_choose_a_network_type_the_password_and_be_connected() {
     let world = laptop();
     let mut app = open(&world, "wifi");
     assert!(
-        shows(&app, "home") && shows(&app, "cafe"),
+        shows(&mut app, "home") && shows(&mut app, "cafe"),
         "{:?}",
-        texts(&app)
+        texts(&mut app)
     );
     choose(&mut app, "home", "geheim-123");
     ok(&mut app);
@@ -159,7 +159,7 @@ fn s01_choose_a_network_type_the_password_and_be_connected() {
         app.view.node(Act::WifiDisconnect).is_some(),
         "connected on top"
     );
-    assert!(shows(&app, "home"));
+    assert!(shows(&mut app, "home"));
     // the bar takes its name from the same model and service state
     let net = world.borrow().net.clone();
     assert_eq!(
@@ -199,7 +199,7 @@ fn s02_a_wrong_password_keeps_the_text_and_says_so_at_the_field() {
         Some(tr("app.settings.wifi.join.wrong_password").as_str())
     );
     assert!(
-        texts(&app).contains(&tr("app.settings.wifi.join.again")),
+        texts(&mut app).contains(&tr("app.settings.wifi.join.again")),
         "the way out is named"
     );
     world.borrow_mut().connect.join_answer = None;
@@ -224,7 +224,7 @@ fn s03_disconnect_forget_radio_and_automatic_connection() {
     }
     let mut app = open(&world, "wifi");
     assert!(
-        shows(&app, &tr("app.settings.wifi.saved")),
+        shows(&mut app, &tr("app.settings.wifi.saved")),
         "saved networks"
     );
     let disconnect = node(&app, Act::WifiDisconnect);
@@ -257,9 +257,9 @@ fn s03_disconnect_forget_radio_and_automatic_connection() {
     click(&mut app, radio);
     assert_eq!(last(&world), "net.set_wifi false");
     assert!(
-        shows(&app, &tr("app.settings.wifi.off")),
+        shows(&mut app, &tr("app.settings.wifi.off")),
         "{:?}",
-        texts(&app)
+        texts(&mut app)
     );
     assert!(
         app.view.node(Act::WifiJoin(0)).is_none(),
@@ -284,7 +284,10 @@ fn s05_no_adapter_leads_to_the_cable_and_shows_no_dead_control() {
         n.networks_supported = false;
     }
     let mut app = open(&world, "wifi");
-    assert!(shows(&app, &tr("app.settings.status.net.no_wifi_adapter")));
+    assert!(shows(
+        &mut app,
+        &tr("app.settings.status.net.no_wifi_adapter")
+    ));
     for dead in [Act::WifiRadio, Act::WifiRescan, Act::WifiJoin(0)] {
         assert!(app.view.node(dead).is_none(), "{dead:?} without adapter");
     }
@@ -293,8 +296,8 @@ fn s05_no_adapter_leads_to_the_cable_and_shows_no_dead_control() {
     assert_eq!(app.state.area, index_of("network").unwrap(), "to the cable");
     // the service is not running
     world.borrow_mut().net = None;
-    let app = open(&world, "wifi");
-    assert!(shows(&app, &tr("app.settings.status.unavailable")));
+    let mut app = open(&world, "wifi");
+    assert!(shows(&mut app, &tr("app.settings.status.unavailable")));
     for dead in [Act::WifiRadio, Act::WifiRescan, Act::WifiWired] {
         assert!(app.view.node(dead).is_none(), "{dead:?} without service");
     }
@@ -302,7 +305,7 @@ fn s05_no_adapter_leads_to_the_cable_and_shows_no_dead_control() {
     let world = laptop();
     world.borrow_mut().connect.networks = Some(Vec::new());
     let mut app = open(&world, "wifi");
-    assert!(shows(&app, &tr("app.settings.wifi.none")));
+    assert!(shows(&mut app, &tr("app.settings.wifi.none")));
     let again = node(&app, Act::WifiRescan);
     world.borrow_mut().connect.networks = Some(vec![net("late", 50, WifiSecurity::Open)]);
     click(&mut app, again);
