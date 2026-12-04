@@ -3,7 +3,11 @@
 # Läuft vor dem Netz, damit beim Start nichts durchrutscht.
 exec = "/usr/bin/zelle"
 # Identity and rights (checked by ultar-init's shipped-file test):
-# root: applies the firewall rules (writes /proc/ultar/firewall, nftables on Linux); one-shot.
+# root: applies the device's internet rules with nftables (`nft`, CAP_NET_ADMIN on Linux);
+#   one-shot. Not in the release images (tools/vm/make-vmware.sh): the Ultar kernel has its own
+#   firewall (/proc/ultar/firewall) and no nftables. Only the Linux initramfs image starts it,
+#   and on Linux ultar-init keeps no right across the change of user: with a user the rules
+#   would not be set and "device offline" would not hold (docs/ROADMAP-SECURITY.md, S1).
 # right net_admin: the firewall rules
 rights = ["net_admin"]
 args = ["netz", "anwenden"]
