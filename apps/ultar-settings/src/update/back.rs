@@ -1,0 +1,33 @@
+//! Back by keyboard (UI-UMBAU S15): Escape, or Alt with the arrow towards the start edge
+//! (DESKTOP-SPEC §2 "Pfeil-Anfang → zurück": Alt+Left in English, Alt+Right in Arabic),
+//! does what the page's back button does – one level up: a page below an area to that area,
+//! a compact page to the list of areas.
+
+use super::{Ctl, Outcome};
+use crate::action::Act;
+use ultar_ui::event::{ActionKind, Key, Modifiers};
+
+/// The back buttons, the one of a page below an area first.
+const BACK_BUTTONS: [Act; 5] = [
+    Act::NightBack,
+    Act::MeshBack,
+    Act::ForeignBack,
+    Act::AccountBack,
+    Act::Back,
+];
+
+/// `true` for Alt with the arrow pointing to the start edge of the reading direction.
+pub fn is_alt_back(key: Key, modifiers: Modifiers, rtl: bool) -> bool {
+    let start = if rtl { Key::ArrowRight } else { Key::ArrowLeft };
+    modifiers.alt && !modifiers.ctrl && !modifiers.shift && !modifiers.meta && key == start
+}
+
+/// Goes one level up like the page's back button (`None`: the page has none – a wide area
+/// page is the top level).
+pub fn back(c: &mut Ctl<'_>) -> Option<Outcome> {
+    if c.state.dialog.is_some() {
+        return None;
+    }
+    let node = BACK_BUTTONS.iter().find_map(|act| c.view.node(*act))?;
+    Some(super::handle(c, node, ActionKind::Activated))
+}

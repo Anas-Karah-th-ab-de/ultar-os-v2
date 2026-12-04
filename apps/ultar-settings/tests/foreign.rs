@@ -270,3 +270,15 @@ fn an_android_apps_permissions_are_switches_and_what_is_unavailable_cannot_be_gr
     press(&mut app, Act::ForeignApp(0));
     assert!(app.view.node(Act::ForeignAndroid(0)).is_none());
 }
+
+#[test]
+fn an_apps_page_goes_back_by_escape_and_alt_arrow() {
+    let (_, mut app) = open(Lang::En, ThemeKind::Dark, Some(world_with(true)));
+    press(&mut app, Act::ForeignApp(0));
+    assert_eq!(app.state.sub, SubPage::ForeignApp);
+    key(&mut app, ultar_ui::event::Key::Escape);
+    assert_eq!(app.state.sub, SubPage::None, "Escape");
+    press(&mut app, Act::ForeignApp(0));
+    alt_key(&mut app, ultar_ui::event::Key::ArrowLeft);
+    assert_eq!(app.state.sub, SubPage::None, "Alt+Left");
+}

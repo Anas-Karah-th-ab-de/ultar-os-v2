@@ -147,11 +147,49 @@ impl App {
         }
     }
 
-    /// Feeds one input event; returns the toolkit's response.
+    /// Feeds one input event; returns the toolkit's response. Back by keyboard (S15): Alt
+    /// with the arrow to the start edge before the toolkit moves the focus with the arrow,
+    /// Escape when nothing of the toolkit (menu, dialog, search text) took it.
     pub fn handle(&mut self, event: Event) -> Result<Response, AppError> {
+        if let Event::Key { key, modifiers } = event {
+            let rtl = self.ui.env().lang.direction().is_rtl();
+            if update::back::is_alt_back(key, modifiers, rtl) && self.back()? {
+                return Ok(Response {
+                    consumed: true,
+                    ..Response::default()
+                });
+            }
+        }
         let response = self.ui.handle(event);
         self.actions(response.actions.clone())?;
+        let escape = matches!(
+            event,
+            Event::Key {
+                key: ultar_ui::event::Key::Escape,
+                ..
+            }
+        );
+        if escape && !response.consumed {
+            self.back()?;
+        }
         Ok(response)
+    }
+
+    /// One level up like the page's back button; `false` when the page has none.
+    fn back(&mut self) -> Result<bool, AppError> {
+        let outcome = {
+            let mut c = Ctl {
+                state: &mut self.state,
+                ports: &mut self.ports,
+                ui: &mut self.ui,
+                view: &self.view,
+            };
+            update::back::back(&mut c)
+        };
+        match outcome {
+            Some(outcome) => self.apply(outcome).map(|()| true),
+            None => Ok(false),
+        }
     }
 
     /// Handles actions the toolkit emitted (also clock actions from `Ui::take_actions`).

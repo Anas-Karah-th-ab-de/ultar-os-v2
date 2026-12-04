@@ -506,6 +506,18 @@ pub fn key(app: &mut App, key: Key) {
     .expect("key");
 }
 
+/// Alt with `key` (back: the arrow to the start edge, S15).
+pub fn alt_key(app: &mut App, key: Key) {
+    app.handle(Event::Key {
+        key,
+        modifiers: Modifiers {
+            alt: true,
+            ..Modifiers::NONE
+        },
+    })
+    .expect("key");
+}
+
 pub fn type_text(app: &mut App, text: &str) {
     for c in text.chars() {
         key(app, Key::Char(c));
