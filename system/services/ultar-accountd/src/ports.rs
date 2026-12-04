@@ -38,10 +38,22 @@ pub enum CredError {
     Unavailable,
 }
 
+/// An account of the credential store as anybody may see it: never a hash.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Known {
+    /// Account name.
+    pub name: String,
+    /// Display name.
+    pub display: String,
+    /// Administrator.
+    pub admin: bool,
+}
+
 /// The credential store.
 pub trait Credentials {
-    /// It answers and its accounts are usable.
-    fn available(&self) -> bool;
+    /// The accounts that can sign in (`None`: the store does not answer or is damaged).
+    /// The installer, the lock screen and the sign-in screen use the same list.
+    fn users(&self) -> Option<Vec<Known>>;
     /// Checks a password.
     fn verify(&self, user: &str, password: &Secret) -> Check;
     /// Sets a password (creates the account there with `display` if new).
@@ -86,8 +98,14 @@ fn manage(outcome: ManageOutcome) -> Result<(), CredError> {
 }
 
 impl Credentials for BusCredentials {
-    fn available(&self) -> bool {
-        self.0.call(&Users {}, AUTH_TIMEOUT).is_ok()
+    fn users(&self) -> Option<Vec<Known>> {
+        let reply = self.0.call(&Users {}, AUTH_TIMEOUT).ok()?;
+        let known = reply.users.into_iter().map(|u| Known {
+            name: u.name,
+            display: u.display_name,
+            admin: u.admin,
+        });
+        Some(known.collect())
     }
 
     fn verify(&self, user: &str, password: &Secret) -> Check {

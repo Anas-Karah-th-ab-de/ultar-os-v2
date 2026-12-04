@@ -331,12 +331,7 @@ impl Accounts {
     }
 
     fn free_uid(&self) -> Option<u32> {
-        let s = self.stored.as_ref().ok()?;
-        (self.config.uids.0..=self.config.uids.1).find(|id| {
-            !s.users.iter().any(|u| u.uid == *id)
-                && !s.retired.contains(id)
-                && !self.config.system.ids.contains(id)
-        })
+        self.free_uid_in(self.stored.as_ref().ok()?)
     }
 
     fn create(
@@ -493,6 +488,10 @@ impl Accounts {
         std::mem::take(&mut self.warnings)
     }
 }
+
+#[path = "adopt.rs"]
+mod adopt;
+pub use adopt::Adopted;
 
 #[cfg(test)]
 #[path = "core_tests.rs"]

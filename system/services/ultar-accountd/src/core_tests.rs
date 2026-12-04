@@ -14,8 +14,15 @@ struct FakeCreds {
 }
 
 impl Credentials for FakeCreds {
-    fn available(&self) -> bool {
-        !*self.down.borrow()
+    fn users(&self) -> Option<Vec<crate::ports::Known>> {
+        let known = self.users.borrow().iter().map(|(name, (_, display, admin))| {
+            crate::ports::Known {
+                name: name.clone(),
+                display: display.clone(),
+                admin: *admin,
+            }
+        });
+        (!*self.down.borrow()).then(|| known.collect())
     }
     fn verify(&self, user: &str, password: &Secret) -> Check {
         if *self.down.borrow() {
