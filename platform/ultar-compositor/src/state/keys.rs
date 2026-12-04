@@ -1,10 +1,10 @@
-//! Keyboard (layouts, shortcuts of DESKTOP-SPEC §5.4) and touch routing.
+//! Keyboard (layouts; the shortcuts of DESKTOP-SPEC §5.4 are in `shortcuts.rs`) and touch
+//! routing.
 
 use super::input::{fixed, BTN_PRIMARY};
 use super::{State, SurfaceKey};
 use crate::decor::Part;
 use crate::keymap::{self, Output as KeyOutput};
-use crate::wm::{self, Arrow};
 use ultar_hal::KeyState;
 use ultar_surface::proto::{Event, Modifiers, SwitchShortcut};
 
@@ -120,12 +120,12 @@ impl State {
     }
 
     /// Layout switching (COMPOSITOR.md §7, DESKTOP-SPEC `shell.kbd`), also on the lock
-    /// screen: Super+Space at once (the key is used); Ctrl+Shift and Alt+Shift (as on Windows
-    /// and Ubuntu) when the second modifier of the pair is released and no other key was
-    /// pressed meanwhile, so Ctrl+Shift+N and Alt+Shift+Tab stay shortcuts. The modifier keys
-    /// themselves still reach the client. `keyboard.switch_shortcut`
-    /// (`Request::ConfigureKeyboard`) leaves only the chosen combination; unconfigured, all
-    /// three switch. True if the key was used.
+    /// screen and at the sign-in: Super+Space at once (the key is used), always, as Win+Space
+    /// on Windows; Ctrl+Shift or Alt+Shift when the second modifier of the pair is released
+    /// and no other key was pressed meanwhile, so Ctrl+Shift+N and Alt+Shift+Tab stay
+    /// shortcuts. The modifier keys themselves still reach the client.
+    /// `keyboard.switch_shortcut` (`Request::ConfigureKeyboard`) chooses which pair switches
+    /// (`super_space`: neither); unconfigured, both do. True if the key was used.
     fn layout_keys(&mut self, code: u16, state: KeyState) -> bool {
         let held = self.keyboard.modifiers & !Modifiers::ALT_GR;
         let wants = |s| self.keyboard.switch.is_none_or(|w| w == s);
@@ -154,11 +154,7 @@ impl State {
             None => {
                 self.keyboard.layout_chord = false;
                 let only_super = held == Modifiers::SUPER;
-                if code == 57
-                    && only_super
-                    && wants(SwitchShortcut::SuperSpace)
-                    && state != KeyState::Released
-                {
+                if code == 57 && only_super && state != KeyState::Released {
                     if state == KeyState::Pressed {
                         self.next_layout();
                     }
@@ -175,57 +171,6 @@ impl State {
             self.keyboard.layout_index =
                 (self.keyboard.layout_index + 1) % self.config.layouts.len();
         }
-    }
-
-    /// Compositor shortcuts (DESKTOP-SPEC §5.4), with the modifiers in effect (sticky keys
-    /// included). True if the key was used.
-    fn shortcut(&mut self, code: u16, m: Modifiers) -> bool {
-        if self.locked() {
-            return false;
-        }
-        let focused = self.focus.and_then(|k| self.window_index(k));
-        if m.has(Modifiers::SUPER) {
-            let arrow = match code {
-                103 => Some(Arrow::Up),
-                108 => Some(Arrow::Down),
-                105 => Some(Arrow::Left),  // physical
-                106 => Some(Arrow::Right), // physical
-                _ => None,
-            };
-            if let (Some(arrow), Some(i)) = (arrow, focused) {
-                let (state, snap) =
-                    wm::keyboard_snap(self.windows[i].state, self.windows[i].snap, arrow);
-                self.set_window_state(i, state, snap);
-                return true;
-            }
-        }
-        if m.has(Modifiers::ALT) && code == 62 {
-            if let Some(k) = self.focus.filter(|k| self.window_index(*k).is_some()) {
-                self.request_close(k);
-            }
-            return true;
-        }
-        if m.has(Modifiers::ALT) && code == 15 {
-            self.cycle_windows();
-            return true;
-        }
-        false
-    }
-
-    /// Alt+Tab: brings the window below the top one forward (restoring it
-    /// if minimised).
-    fn cycle_windows(&mut self) {
-        let focus = self.focus;
-        let Some(index) = self
-            .windows
-            .iter()
-            .rposition(|w| Some(w.key) != focus && w.mapped && w.place.shown)
-        else {
-            return;
-        };
-        let key = self.windows[index].key;
-        self.unminimize(index);
-        self.user_focus(key);
     }
 
     pub(super) fn touch_down(&mut self, id: u32, x: u16, y: u16) {

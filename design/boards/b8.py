@@ -42,7 +42,7 @@ def sbox(label, a):
 def section(title, inner, label=None):
     return f'<section aria-label="{plain(label or title)}" style="display: flex; flex-direction: column; gap: {s2}">{h2(title, f14)}{inner}</section>'
 
-# ================= desktop: app grid (shell.apps, Super+A) =================
+# ================= desktop: app grid (shell.apps) =================
 begin('AppGrid.dc.html')
 grid_pinned = f'<div style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: {s2}">' + ''.join(app_tile(i, n) for k, _ in APPS for i, n, _ in APPS9 if i == k) + '</div>'
 def all_grid():
@@ -59,7 +59,7 @@ grid_sheet = (f'<section role="dialog" aria-label="{S()["apps"]}" style="positio
               + section(T('shell.apps.pinned', 'في الشريط', 'In the bar'), grid_pinned)
               + section(S()['apps'], all_grid())
               + f'<div style="flex: 1"></div><div style="display: flex; align-items: center; justify-content: space-between; gap: {s4}">{note(T("shell.apps.note", "مرتّبة أبجدياً دون «ال». اسحب تطبيقاً فوق آخر لإنشاء مجلّد؛ تظهر الصفحات حين لا تتّسع الشبكة.", "Alphabetical, the article is not counted. Drop an app on another to make a folder; pages appear when the grid does not fit."))}{keys}</div></section>')
-out('Ultar OS – كل التطبيقات', W, H, desk_icons(6) + grid_sheet + bottombar(open_='apps'), 'Hülle · Alle Apps (Super+A): Suche, Kategorien, angeheftet, Rechtsklick-Menü (§5.1)', 6)
+out('Ultar OS – كل التطبيقات', W, H, desk_icons(6) + grid_sheet + bottombar(open_='apps'), 'Hülle · Alle Apps: Suche, Kategorien, angeheftet, Rechtsklick-Menü (§5.1)', 6)
 
 # ================= desktop: window menu (Alt+Space, right click on the title bar) =================
 begin('WindowMenu.dc.html')

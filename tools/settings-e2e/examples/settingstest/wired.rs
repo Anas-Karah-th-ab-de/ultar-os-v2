@@ -264,7 +264,7 @@ fn input(bus: &Client, admin: &Client, run: &Run, displayd: &Follower) -> Result
             compose_key: ComposeKey::None,
         },
         Request::ConfigureKeyboard {
-            switch_shortcut: SwitchShortcut::SuperSpace,
+            switch_shortcut: SwitchShortcut::CtrlShift,
             per_window: false,
         },
     ];

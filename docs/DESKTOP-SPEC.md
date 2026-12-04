@@ -226,10 +226,43 @@ Die Zeichnung zeigt die Latein-Richtung; in Arabisch ist alles gespiegelt (Über
 | Helfer | kleiner Knopf in den Schnelleinstellungen und Super+Leertaste; nur wenn Komponente „Helfer“ installiert ist. |
 
 ### 5.4 Tastenkürzel (Standard, alle änderbar)
-Super: Übersicht · Super+A: App-Raster · Super+L: Sperren · Super+D: Arbeitsfläche zeigen · Super+E: Dateien · Super+T/Strg+Alt+T: Terminal ·
-Super+I: Einstellungen · Super+V: Zwischenablage · Super+Leertaste: Eingabesprache wechseln (Helfer dann Super+H) · Druck: Bildschirmfoto ·
-Alt+F4: Fenster schließen · Super+Pfeile: Andocken · Super+Bild↑/↓: Arbeitsfläche · Alt+Tab · Super+1…9: Dock-App n · Super+P: Bildschirm-Modus · Strg+Alt+Entf: Ein/Aus-Menü.
-Super+Leertaste wechselt die Sprache (wie Ubuntu); der Helfer liegt auf Super+H.
+Die Kürzel verhalten sich wie unter Windows, soweit es die Funktion dahinter gibt („Super" ist die Windows-Taste).
+Keines wirkt bei gesperrter Sitzung – außer dem Wechsel der Eingabesprache, den auch der Sperrbildschirm braucht.
+Ein Kürzel erreicht nie eine App: weder die Taste noch ihr Loslassen.
+
+| Kürzel | Wirkung | Wo |
+|---|---|---|
+| Super · Super+Tab | Übersicht (ein zweites Mal schließt) | Hülle |
+| Super+A | Schnelleinstellungen (das Blatt der Leiste; ein zweites Mal schließt). Das App-Raster bleibt auf seinem Knopf der Leiste und über die Suche | Hülle |
+| Super+S · Super+R | Suche: Übersicht mit der Schreibmarke im Suchfeld (kein „Ausführen"-Dialog; die Suche startet Apps und Befehle) | Hülle |
+| Super+X | Schnellmenü am Start-Knopf (auch Rechtsklick auf den Start-Knopf); ein zweites Super+X oder Esc schließt, Pfeile und Enter bedienen es | Hülle |
+| Super+D | Arbeitsfläche zeigen: alle Fenster der gezeigten Arbeitsfläche minimieren; noch einmal holt genau diese zurück | Hülle |
+| Super+M | alle Fenster minimieren | Hülle |
+| Super+Umschalt+M | die so minimierten Fenster wiederherstellen (auch Super+D) | Hülle |
+| Super+K | auf anderem Gerät weitermachen (unter Windows „Übertragen"; früher Super+Umschalt+M) | Hülle |
+| Super+N | Kalender und Benachrichtigungen | Hülle |
+| Super+E · Super+I | Dateien · Einstellungen | Hülle |
+| Super+P | Bildschirm-Modus (schrittweise; Enter bestätigt, Esc bricht ab) | Hülle |
+| Super+1…9 | App n der Leiste | Hülle |
+| Super+H | Helfer | Hülle |
+| Druck · Super+Umschalt+S | Bildschirmfoto des ganzen Bildschirms über den Bildschirmfoto-Dienst (Auswahl eines Bereichs: offen) | Hülle |
+| Super+L · Strg+Alt+Entf | Sperren (sichere Aufmerksamkeit, nur der Compositor sieht sie) | Compositor |
+| Super+Pfeile | Fenster andocken (halb → viertel → zurück → minimieren) | Compositor |
+| Super+Umschalt+Links/Rechts | Fenster auf den Bildschirm daneben (am Ende ringsum), Zustand bleibt | Compositor |
+| Super+Strg+Links/Rechts · Super+Bild↑/↓ | Arbeitsfläche davor/danach (an den Enden nichts) | Compositor |
+| Super+Strg+D | neue Arbeitsfläche, sofort gezeigt (eine leere verschwindet beim Verlassen) | Compositor |
+| Super+Strg+F4 | gezeigte Arbeitsfläche schließen; ihre Fenster gehen auf die davor | Compositor |
+| Alt+Tab · Alt+Umschalt+Tab | Fenster wechseln, vorwärts · rückwärts (holt Minimierte zurück) | Compositor |
+| Alt+F4 | Fenster schließen | Compositor |
+| Super+Leertaste · Strg+Umschalt (oder Alt+Umschalt) | Eingabesprache wechseln. Super+Leertaste wechselt immer (wie Win+Leertaste); `keyboard.switch_shortcut` wählt das Tastenpaar, das zusätzlich wechselt: Strg+Umschalt (Standard), Alt+Umschalt oder keines. Das Paar wechselt beim Loslassen und nur, wenn im Griff keine andere Taste gedrückt wurde – Strg+Umschalt+N, Strg+Umschalt+Esc und Alt+Umschalt+Tab bleiben Kürzel. Auch auf dem Sperrbildschirm und bei der Anmeldung. | Compositor |
+
+Schnellmenü (Super+X), in dieser Reihenfolge; ein Eintrag fehlt, solange sein Ziel fehlt (App nicht installiert, Starter
+antwortet nicht) – keine toten Zeilen: Installierte Apps · Energieoptionen · System · Treiber und Hardware ·
+Netzwerkverbindungen (je die Seite der Einstellungen) · Datenträger · Terminal ‖ Einstellungen · Dateien · Suchen ‖
+Schreibtisch anzeigen · Sperren · Ausschalten oder abmelden (öffnet das Ein/Aus-Menü der Schnelleinstellungen).
+
+Noch ohne Funktion dahinter und deshalb nicht belegt: Super+V (Zwischenablage-Verlauf, kein Dienst), Super+T/Strg+Alt+T
+(Terminal), Strg+Umschalt+Esc (keine Aufgaben-Übersicht).
 
 ### 5.5 Dieselbe Hülle auf Handy und Tablet
 `shell-mobile` nutzt dieselben Dienste und Bausteine: Leiste → Statusleiste; Schnelleinstellungen → Wisch von oben;

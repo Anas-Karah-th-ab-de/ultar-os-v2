@@ -32,7 +32,7 @@ pub(super) fn keyboard_layouts(
         service: InputSettings::default(),
     };
     let mut app = page(bus, run, "keyboard")?;
-    // super_space -> alt_shift -> ctrl_shift (the list starts at the selected option).
+    // ctrl_shift -> alt_shift -> super_space (the list starts at the selected option).
     let shortcut = choose(
         (&mut app, admin),
         ("keyboard", "keyboard.switch_shortcut"),
@@ -51,7 +51,7 @@ pub(super) fn keyboard_layouts(
     else {
         return Err("no keyboard configuration".into());
     };
-    if switch_shortcut != SwitchShortcut::CtrlShift || !per_window {
+    if switch_shortcut != SwitchShortcut::SuperSpace || !per_window {
         return Err(format!(
             "keyboard configuration {switch_shortcut:?}, {per_window}"
         ));

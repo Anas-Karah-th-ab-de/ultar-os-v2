@@ -49,8 +49,8 @@ pub(super) fn overview_area(shape: Shape, screen: Size, dock: u16) -> (Size, (i3
 }
 
 /// Where a menu of the bar opens (screen points from the left): at the control that was
-/// clicked; opened by a key, the active app's menu at the start of the top bar, the others
-/// in the middle.
+/// clicked; opened by a key, the active app's menu at the start of the top bar, the quick
+/// menu of Super+X at the start button (as on Windows), the others in the middle.
 pub(super) fn menu_anchor(s: &Shell, look: Look, screen: Size) -> f32 {
     if let Some((_, x)) = s.anchor.filter(|(open, _)| *open == s.d.open) {
         return x;
@@ -59,8 +59,19 @@ pub(super) fn menu_anchor(s: &Shell, look: Look, screen: Size) -> f32 {
     match (s.d.open, look.lang.direction().is_rtl()) {
         (Open::AppMenu, true) => screen.w - start,
         (Open::AppMenu, false) => start,
+        (Open::SystemMenu, _) => start_button(s, look, screen.w).unwrap_or(screen.w / 2.0),
         _ => screen.w / 2.0,
     }
+}
+
+/// The middle of the start button (the overview button of the first panel) in screen
+/// points from the left, in either shape and direction. The panel is laid out once for it,
+/// only while the quick menu opens by its key.
+fn start_button(s: &Shell, look: Look, width: f32) -> Option<f32> {
+    let mut bar = super::render::build_bar(s, look, width).ok()?;
+    let _ = bar.ui.content_size();
+    let node = bar.node(&view::Target::Overview)?;
+    bar.ui.rect(node).map(|r| r.x + r.w / 2.0)
 }
 
 /// Moves a popup laid out for the bottom bar to where it belongs with the top bar (whose
@@ -79,7 +90,8 @@ pub(super) fn for_top_bar(open: Open, popup: &mut Popup, screen: Size, dock: u16
         | Open::KeyboardMenu
         | Open::PowerMenu
         | Open::OutputMenu
-        | Open::AppMenu => {
+        | Open::AppMenu
+        | Open::SystemMenu => {
             popup.offset.1 = (TOP_HEIGHT + gap - popup.inset_top).round() as i32;
         }
         Open::TileMenu(_) | Open::DriveMenu(_) => {

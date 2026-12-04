@@ -62,7 +62,7 @@ fn calls(effects: &[Effect]) -> Vec<Call> {
 #[test]
 fn mesh_send_hands_over_what_is_in_front() {
     let mut h = harness();
-    let out = h.shell.on_shell_key_with(50, true);
+    let out = h.shell.on_shell_key(37);
     assert!(matches!(
         calls(&out.effects).as_slice(),
         [Call::MeshSend(None, Some(_))]

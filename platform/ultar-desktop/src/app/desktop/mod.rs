@@ -371,10 +371,8 @@ impl DesktopApp {
         };
         let outcome = match event {
             HostEvent::Action(id, action) => self.action(id, &action.kind, action.node),
-            HostEvent::Key(id, key, m) if Some(id) == self.popup.map(|p| p.id) => {
-                if m.meta && matches!(key, Key::Char('p' | 'P')) {
-                    self.shell.on_shell_key(25)
-                } else if key == Key::Escape && self.shell.d.notes.hide_newest_banner() {
+            HostEvent::Key(id, key, _) if Some(id) == self.popup.map(|p| p.id) => {
+                if key == Key::Escape && self.shell.d.notes.hide_newest_banner() {
                     // Esc closes the newest banner first, then what is open (the shell
                     // has the keyboard only while one of its popups is open).
                     Outcome::none()

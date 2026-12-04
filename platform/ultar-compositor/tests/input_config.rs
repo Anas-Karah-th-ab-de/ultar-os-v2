@@ -398,7 +398,7 @@ fn the_display_service_sets_how_a_held_key_repeats() {
 }
 
 #[test]
-fn the_switch_shortcut_setting_leaves_only_the_chosen_combination() {
+fn the_switch_shortcut_setting_chooses_the_pair_and_super_space_always_switches() {
     let mut comp = rig();
     let mut w = Peer::hello(&mut comp);
     w.window(&mut comp, 1, 0x00ff00);
@@ -415,6 +415,12 @@ fn the_switch_shortcut_setting_leaves_only_the_chosen_combination() {
         common::key(c, 57, false);
         common::key(c, 125, false);
     };
+    let alt_shift = |c: &mut Compositor| {
+        common::key(c, 56, true);
+        common::key(c, 42, true);
+        common::key(c, 42, false);
+        common::key(c, 56, false);
+    };
     // Unconfigured: every combination switches, as before.
     ctrl_shift(&mut comp);
     assert_eq!(comp.state.keyboard.layout_index, 1);
@@ -427,26 +433,30 @@ fn the_switch_shortcut_setting_leaves_only_the_chosen_combination() {
     app.pump(&mut comp);
     assert_eq!(app.error(), Some(ErrorCode::Permission));
     let mut s = Peer::hello_as(&mut comp, UID_DISPLAYD);
-    // Super+Space only: the chord does nothing, the space switches.
+    // Super+Space only: neither pair does anything, the space switches.
     s.send(&Request::ConfigureKeyboard {
         switch_shortcut: SwitchShortcut::SuperSpace,
         per_window: false,
     });
     s.pump(&mut comp);
     ctrl_shift(&mut comp);
+    alt_shift(&mut comp);
     assert_eq!(comp.state.keyboard.layout_index, 1);
     super_space(&mut comp);
     assert_eq!(comp.state.keyboard.layout_index, 0);
-    // Ctrl+Shift only: the space passes through, the chord switches.
+    // Ctrl+Shift (the settings' default): that pair switches, Alt+Shift does not – and
+    // Super+Space still does, as Win+Space on Windows.
     s.send(&Request::ConfigureKeyboard {
         switch_shortcut: SwitchShortcut::CtrlShift,
         per_window: false,
     });
     s.pump(&mut comp);
-    super_space(&mut comp);
+    alt_shift(&mut comp);
     assert_eq!(comp.state.keyboard.layout_index, 0);
     ctrl_shift(&mut comp);
     assert_eq!(comp.state.keyboard.layout_index, 1);
+    super_space(&mut comp);
+    assert_eq!(comp.state.keyboard.layout_index, 0);
 }
 
 #[test]

@@ -16,6 +16,7 @@ mod network;
 mod render;
 mod shapes;
 mod sheets;
+mod system_menu;
 
 pub use desk::{item as desk_item, shortcut as shortcut_item};
 pub use desk_items::{item as icon_item, HOME_URI};
@@ -185,6 +186,8 @@ pub struct Shell {
     /// The minute (or second) the bar's clock shows: a different one builds the bar again,
     /// whenever in a turn it is noticed.
     pub clock_shown: u64,
+    /// The windows "show desktop" minimised (Super+D, Super+M): Super+D brings them back.
+    pub desk_peek: Vec<u32>,
 }
 
 impl std::fmt::Debug for Shell {
@@ -209,6 +212,7 @@ impl Shell {
             media_seen: None,
             anchor: None,
             clock_shown: 0,
+            desk_peek: Vec::new(),
         }
     }
 
@@ -377,7 +381,7 @@ impl Shell {
         keys::on_shell_key(self, code, false)
     }
 
-    /// A shell shortcut with the state of Shift (Super+Shift+M: continue on another device).
+    /// A shell shortcut with the state of Shift (Super+Shift+S: the screenshot).
     pub fn on_shell_key_with(&mut self, code: u16, shift: bool) -> Outcome {
         keys::on_shell_key(self, code, shift)
     }

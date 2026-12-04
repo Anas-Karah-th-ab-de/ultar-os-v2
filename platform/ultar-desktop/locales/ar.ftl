@@ -526,6 +526,14 @@ desk.metrics.rate = {value}/ث
 desk.metrics.rates = ↓ {down}  ↑ {up}
 desk.metrics.none = –
 
+# The quick menu of Super+X (places of Settings, show desktop, the power menu)
+desk.sys.apps = التطبيقات المثبّتة
+desk.sys.power = خيارات الطاقة
+desk.sys.about = النظام
+desk.sys.drivers = العتاد والتعريفات
+desk.sys.network = اتصالات الشبكة
+desk.sys.desktop = إظهار سطح المكتب
+desk.sys.shutdown = إيقاف التشغيل أو تسجيل الخروج
 # The device mesh: an entry of the shared clipboard arrived from another device.
 mesh.clip.title = تم النسخ على {arg0}
 mesh.clip.body = للصق اضغط Ctrl+V

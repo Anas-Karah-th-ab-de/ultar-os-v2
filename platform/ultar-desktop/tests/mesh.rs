@@ -1,5 +1,5 @@
 //! The mesh in the shell: the tile follows `mesh.state` and switches it, and "continue on
-//! another device" is in the active app's menu and on Super+Shift+M.
+//! another device" is in the active app's menu and on Super+K.
 
 mod common;
 
@@ -35,26 +35,22 @@ fn calls(effects: &[Effect]) -> Vec<Call> {
 }
 
 #[test]
-fn super_shift_m_offers_what_is_in_front_when_a_paired_device_is_connected() {
+fn super_k_offers_what_is_in_front_when_a_paired_device_is_connected() {
     let mut h = Harness::new(ultar_i18n::Lang::En, ultar_ui::tokens::ThemeKind::Dark);
     let s = &mut h.shell;
-    assert!(
-        s.on_shell_key_with(50, true).effects.is_empty(),
-        "no mesh service"
-    );
+    assert!(s.on_shell_key(37).effects.is_empty(), "no mesh service");
     s.d.svc.mesh.state = Some(mesh(true, false));
-    assert!(
-        s.on_shell_key_with(50, true).effects.is_empty(),
-        "nobody connected"
-    );
+    assert!(s.on_shell_key(37).effects.is_empty(), "nobody connected");
     s.d.svc.mesh.state = Some(mesh(false, true));
-    assert!(s.on_shell_key_with(50, true).effects.is_empty(), "mesh off");
+    assert!(s.on_shell_key(37).effects.is_empty(), "mesh off");
     s.d.svc.mesh.state = Some(mesh(true, true));
+    // Super+Shift+M was the shortcut: it now brings minimised windows back (as on Windows)
+    // and hands nothing over.
     assert!(
-        s.on_shell_key(50).effects.is_empty(),
-        "Super+M alone is not the shortcut"
+        calls(&s.on_shell_key_with(50, true).effects).is_empty(),
+        "Super+Shift+M is not the shortcut any more"
     );
-    let sent = calls(&s.on_shell_key_with(50, true).effects);
+    let sent = calls(&s.on_shell_key(37).effects);
     assert!(
         matches!(sent.as_slice(), [Call::MeshSend(None, _)]),
         "{sent:?}"

@@ -87,7 +87,7 @@ impl Default for InputSettings {
             repeat_delay_ms: 500,
             repeats_per_second: 30,
             helpers: crate::key_helpers::HelperSettings::default(),
-            switch_shortcut: SwitchShortcut::SuperSpace,
+            switch_shortcut: SwitchShortcut::CtrlShift,
             per_window: false,
         }
     }
@@ -110,8 +110,8 @@ fn size_word(t: &str) -> PointerSize {
 fn shortcut_word(t: &str) -> SwitchShortcut {
     match t {
         "alt_shift" => SwitchShortcut::AltShift,
-        "ctrl_shift" => SwitchShortcut::CtrlShift,
-        _ => SwitchShortcut::SuperSpace,
+        "super_space" => SwitchShortcut::SuperSpace,
+        _ => SwitchShortcut::CtrlShift,
     }
 }
 
@@ -347,11 +347,11 @@ mod tests {
         assert_eq!(
             keyboard(&p),
             Request::ConfigureKeyboard {
-                switch_shortcut: SwitchShortcut::SuperSpace,
+                switch_shortcut: SwitchShortcut::CtrlShift,
                 per_window: false,
             }
         );
-        assert!(!p.on_changed(SWITCH_SHORTCUT, &SettingValue::Text("super_space".into())));
+        assert!(!p.on_changed(SWITCH_SHORTCUT, &SettingValue::Text("ctrl_shift".into())));
         assert!(p.on_changed(SWITCH_SHORTCUT, &SettingValue::Text("alt_shift".into())));
         assert!(p.on_changed(PER_WINDOW, &SettingValue::Flag(true)));
         assert_eq!(
@@ -361,11 +361,11 @@ mod tests {
                 per_window: true,
             }
         );
-        assert!(p.on_changed(SWITCH_SHORTCUT, &SettingValue::Text("ctrl_shift".into())));
-        assert_eq!(p.switch_shortcut, SwitchShortcut::CtrlShift);
+        assert!(p.on_changed(SWITCH_SHORTCUT, &SettingValue::Text("super_space".into())));
+        assert_eq!(p.switch_shortcut, SwitchShortcut::SuperSpace);
         // An unknown word falls back to the default; a wrong type changes nothing.
         assert!(p.on_changed(SWITCH_SHORTCUT, &SettingValue::Text("super_l".into())));
-        assert_eq!(p.switch_shortcut, SwitchShortcut::SuperSpace);
+        assert_eq!(p.switch_shortcut, SwitchShortcut::CtrlShift);
         assert!(!p.on_changed(SWITCH_SHORTCUT, &SettingValue::Flag(true)));
         assert!(!p.on_changed(PER_WINDOW, &SettingValue::Integer(1)));
         assert!(p.on_changed(PER_WINDOW, &SettingValue::Flag(false)));

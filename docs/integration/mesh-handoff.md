@@ -25,7 +25,7 @@ Shell  <-- mesh.handoff_progress (Asked, Accepted, Opened | Declined | Expired |
 
 | Oberfläche | Tafel | Wo | Eintritt |
 |---|---|---|---|
-| Auswahl am Rechner | `MeshSend` | `platform/ultar-desktop/src/view/mesh_send.rs`, `shell/handoff.rs` | Eintrag „Auf anderem Gerät weitermachen“ im Menü der aktiven App, **Super+Umschalt+M** (Super+M allein tut nichts); der Pfeil der Kachel öffnet die Geräteliste (`qs.mesh.list`) |
+| Auswahl am Rechner | `MeshSend` | `platform/ultar-desktop/src/view/mesh_send.rs`, `shell/handoff.rs` | Eintrag „Auf anderem Gerät weitermachen“ im Menü der aktiven App, **Super+K** (bis 2026-12-04 Super+Umschalt+M; das stellt jetzt wie unter Windows minimierte Fenster wieder her); der Pfeil der Kachel öffnet die Geräteliste (`qs.mesh.list`) |
 | Frage am Rechner | `MeshIncoming` | `platform/ultar-desktop/src/dialog/handoff.rs` | Systemdialog |
 | Hinweise am Rechner | `MeshStates` | `view/mesh_toasts.rs`, `app/desktop/mesh_toasts.rs`, `model/mesh.rs` | Toolkit-Toasts mit Abbrechen / Erneut versuchen / Öffnen |
 | Geräteliste (Kachel-Pfeil) | – | `view/mesh_list.rs` | Seite `QuickPage::Mesh` im Schnellmenü |
@@ -71,7 +71,7 @@ Das Wartehinweis-Fenster am Telefon dauert 65 s (die Frage dort endet nach 60 s)
 
 | Test | Was er beweist |
 |---|---|
-| `platform/ultar-desktop/tests/mesh.rs` | Kachel, Super+Umschalt+M, Auswahl, Geräteliste |
+| `platform/ultar-desktop/tests/mesh.rs` | Kachel, Super+K, Auswahl, Geräteliste |
 | `platform/ultar-desktop/tests/mesh_conformance.rs` | Tafeln `MeshSend`, `MeshIncoming`, `MeshStates` (Name, Kasten ±2 px, Farbe ±6, Zustand), Arabisch/Englisch, dunkel/hell |
 | `platform/ultar-desktop/src/model/mesh.rs` (Unit) | Hinweise, Knöpfe, Ablauf |
 | `platform/ultar-mobile/tests/clicks.rs` | Kachel, Karte, Halten + Wischen, Auswahl, Zurück, jeder Hinweis-Knopf |

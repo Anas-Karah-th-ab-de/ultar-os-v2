@@ -129,6 +129,7 @@ pub fn build_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>,
             | Open::DriveMenu(_)
             | Open::TileMenu(_)
             | Open::AppMenu
+            | Open::SystemMenu
             | Open::DeskMenu(..)
             | Open::ItemMenu(..)
     ) {
@@ -146,6 +147,16 @@ fn menu_popup(s: &Shell, look: Look, screen: Size, anchor: f32) -> Result<Option
     Ok(Some(sheet(v, p)))
 }
 
+/// Today for the calendar sheet (`None` while the clock is off the calendar).
+fn today(s: &Shell) -> Option<Today> {
+    let t = s.local_time()?;
+    Some(Today {
+        date: t.date,
+        now_ms: s.clock.now_ms(),
+        offset_s: i64::from(s.offset_s()),
+    })
+}
+
 fn desktop_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>, UiError> {
     let popup = match s.d.open {
         Open::None => return Ok(None),
@@ -154,13 +165,8 @@ fn desktop_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>, U
             sheet(v, p)
         }
         Open::Calendar => {
-            let Some(t) = s.local_time() else {
+            let Some(today) = today(s) else {
                 return Ok(None);
-            };
-            let today = Today {
-                date: t.date,
-                now_ms: s.clock.now_ms(),
-                offset_s: i64::from(s.offset_s()),
             };
             let (v, p) = view::calendar::build(&s.d, today, look, screen, &s.tr)?;
             sheet(v, p)
@@ -196,7 +202,8 @@ fn desktop_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>, U
         | Open::OutputMenu
         | Open::DriveMenu(_)
         | Open::TileMenu(_)
-        | Open::AppMenu => {
+        | Open::AppMenu
+        | Open::SystemMenu => {
             let anchor = super::shapes::menu_anchor(s, look, screen);
             return menu_popup(s, look, screen, anchor);
         }

@@ -85,6 +85,26 @@ impl State {
         Ok(())
     }
 
+    /// Closes the shown workspace (Super+Ctrl+F4, as on Windows): its windows join the one
+    /// before it (those of the first stay and the next one's join them), the later
+    /// workspaces move up. The only workspace stays.
+    pub(super) fn close_workspace(&mut self) {
+        let ws = &mut self.session.shell.workspaces;
+        if ws.count < 2 {
+            return;
+        }
+        let closed = ws.current;
+        ws.count -= 1;
+        ws.current = closed.saturating_sub(1);
+        for w in &mut self.windows {
+            let at = w.place.workspace;
+            if at != ALL_WORKSPACES && at >= closed.max(1) {
+                w.place.workspace = at - 1;
+            }
+        }
+        self.apply_workspaces();
+    }
+
     /// `MoveToWorkspace`: puts a window on `index` (one past the last adds one) or on all.
     pub(super) fn move_to_workspace(
         &mut self,

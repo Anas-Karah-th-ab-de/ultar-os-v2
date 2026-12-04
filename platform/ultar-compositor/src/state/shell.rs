@@ -191,19 +191,25 @@ impl State {
             }
             KeyState::Pressed => {
                 self.session.shell.super_tap = false;
-                let m = Modifiers(self.keyboard.modifiers);
-                if !m.has(Modifiers::SUPER) || self.session.shell.focus.is_some() {
-                    return false;
-                }
-                if self.send_shell_key(code) {
-                    // Its release is not forwarded either.
-                    self.session.swallowed.push(code);
-                    return true;
-                }
-                false
+                // Also while a sheet or menu of the shell has the keyboard: a second Super+X
+                // closes its menu, Super+P steps on in its panel. A further modifier (the
+                // Shift of Super+Shift+S) is no shortcut of its own.
+                Modifiers(self.keyboard.modifiers).has(Modifiers::SUPER)
+                    && crate::keymap::modifier_bit(code).is_none()
+                    && self.shell_shortcut(code)
             }
             _ => false,
         }
+    }
+
+    /// A key that is the shell's (Super+key; Print without Super): it goes to the shell as
+    /// `ShellKey`, and neither it nor its release reaches an app. False without a shell.
+    pub(super) fn shell_shortcut(&mut self, code: u16) -> bool {
+        let sent = self.send_shell_key(code);
+        if sent {
+            self.session.swallowed.push(code);
+        }
+        sent
     }
 
     fn send_shell_key(&mut self, code: u16) -> bool {

@@ -467,13 +467,13 @@ def phone_small_window(vm, desktop):
     return problems
 
 
-# the keys that switch the input language with the settings' default (keyboard.switch_shortcut)
+# keys that switch the input language whatever keyboard.switch_shortcut says
 SWITCH_KEYS = "meta_l+spc"
 
 
 def layout_switch(vm, m, pos):
     """Super+Space switches the keyboard layout (the compositor's keymap; the settings schema's default
-    shortcut, which the display service imposes – Ctrl+Shift and Alt+Shift only when chosen in Settings):
+    shortcut is Ctrl+Shift, which switches too; Super+Space always does, Alt+Shift when chosen in Settings):
     the same key typed into Settings' search field gives a different character after it (Arabic sh ->
     Latin a), the bar's language indicator changes with it, and Super+Space again switches back."""
     w, h = vm.size

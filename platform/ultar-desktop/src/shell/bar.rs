@@ -45,26 +45,31 @@ fn activated(s: &mut Shell, target: &Target) -> Outcome {
         Target::Overview => s.toggle(Open::Overview),
         // shell.apps: the app grid.
         Target::AllApps => s.toggle(Open::Apps(None)),
-        // shell.search: the overview with the caret in its field (never closes it).
-        Target::Search => {
-            s.d.open = Open::Overview;
-            Outcome {
-                effects: s.overview_thumbnails().into_iter().collect(),
-                ..Outcome::surfaces()
-            }
-        }
+        Target::Search => search(s),
         Target::App(i) => app_clicked(s, *i),
         Target::Keyboard => s.toggle(Open::KeyboardMenu),
         // shell.appmenu: the menu of the active app.
         Target::AppMenu => s.toggle(Open::AppMenu),
         Target::Status => s.toggle(Open::Quick(QuickPage::Tiles)),
-        Target::Clock => {
-            // The sheet lists every notification: the banners go.
-            s.d.notes.hide_banners();
-            s.toggle(Open::Calendar)
-        }
+        Target::Clock => calendar(s),
         _ => Outcome::none(),
     }
+}
+
+/// shell.search (and Super+S): the overview with the caret in its field (never closes it).
+pub(super) fn search(s: &mut Shell) -> Outcome {
+    s.d.open = Open::Overview;
+    Outcome {
+        effects: s.overview_thumbnails().into_iter().collect(),
+        ..Outcome::surfaces()
+    }
+}
+
+/// shell.clock (and Super+N): the calendar and notifications; a second time closes.
+pub(super) fn calendar(s: &mut Shell) -> Outcome {
+    // The sheet lists every notification: the banners go.
+    s.d.notes.hide_banners();
+    s.toggle(Open::Calendar)
 }
 
 /// Starts an app (the click's token goes with it); closes what is open.

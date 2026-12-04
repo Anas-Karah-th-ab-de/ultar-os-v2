@@ -25,6 +25,7 @@ pub mod phone;
 mod requests;
 mod session;
 mod shell;
+mod shortcuts;
 mod slow_keys;
 mod sticky_keys;
 mod text;

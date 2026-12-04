@@ -10,7 +10,7 @@ use ultar_desktop::model::apps::{AppInfo, AppName, Category};
 use ultar_desktop::model::quick::Presence;
 use ultar_desktop::model::state::Layouts;
 use ultar_desktop::model::time::Clock;
-use ultar_desktop::model::{Desktop, Shape};
+use ultar_desktop::model::{Desktop, Open, Shape};
 use ultar_desktop::shell::{build_bar, build_popup, build_second, Effect, Outcome, Popup, Shell};
 use ultar_desktop::view::{Look, Target, View};
 use ultar_i18n::Lang;
@@ -296,7 +296,17 @@ impl Harness {
     }
 
     pub fn dispatch_popup(&mut self, actions: Vec<Action>) {
+        let shown = self.shell.d.open;
         for a in actions {
+            // Another popup is another surface (the host's `same_surface`): what is left
+            // of the old tree's actions finds no tree there, so it ends here too.
+            let stepped = matches!(
+                (shown, self.shell.d.open),
+                (Open::Projection(_), Open::Projection(_))
+            );
+            if self.shell.d.open != shown && !stepped {
+                return;
+            }
             let Some(p) = &self.popup else { return };
             let t = p.view.target(a.node).cloned();
             let before = self.shell.d.open;

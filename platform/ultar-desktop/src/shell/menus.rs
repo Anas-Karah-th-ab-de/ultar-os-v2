@@ -1,7 +1,8 @@
 //! Menus of the bar: the input languages (shell.kbd), the power menu (qs.power), the menu
 //! of an app tile (shell.app right click: its windows, new window, pin/unpin, quit) and of
 //! the trash (open, empty – the files service does not exist yet); the menus of the desktop
-//! background and its shortcuts are built in `desk`.
+//! background and its shortcuts are built in `desk`, the quick menu of Super+X in
+//! `system_menu`.
 
 use super::bar::{launch, FILES, SETTINGS, STORE, TRASH_URI};
 use super::{Effect, Opening, Outcome, Shell};
@@ -29,6 +30,8 @@ pub enum MenuKind {
     Trash,
     /// The active app (top bar).
     App,
+    /// The quick menu of Super+X.
+    System,
     /// The desktop background.
     Desk,
     /// An icon on the desktop.
@@ -74,6 +77,7 @@ pub fn open_menu(s: &Shell) -> Option<(MenuKind, Menu)> {
         Open::TileMenu(usize::MAX) => MenuKind::Trash,
         Open::TileMenu(i) => MenuKind::Tile(i),
         Open::AppMenu => MenuKind::App,
+        Open::SystemMenu => MenuKind::System,
         Open::DeskMenu(..) => MenuKind::Desk,
         Open::ItemMenu(item, ..) => MenuKind::Item(item),
         _ => return None,
@@ -134,6 +138,7 @@ fn build(s: &Shell, kind: MenuKind) -> Menu {
             MenuItem::new(EJECT, Label::key("desk.menu.eject")).separated(),
         ]),
         MenuKind::App => app_menu(s),
+        MenuKind::System => super::system_menu::menu(s),
         MenuKind::Desk => super::desk::desk_menu(s),
         MenuKind::Item(item) => super::desk::item_menu(s, item),
     }
@@ -241,6 +246,8 @@ pub(super) fn open_for(s: &mut Shell, target: &Target) -> Outcome {
         Target::Trash => Open::TileMenu(usize::MAX),
         Target::Drive(i) => Open::DriveMenu(*i),
         Target::Keyboard => Open::KeyboardMenu,
+        // As on Windows: the secondary button on the start button.
+        Target::Overview => Open::SystemMenu,
         _ => return Outcome::none(),
     };
     Outcome::surfaces()
@@ -258,6 +265,7 @@ pub(super) fn chosen(s: &mut Shell, id: u32) -> Outcome {
             Outcome::effect(Effect::Layout(i as u8))
         }
         (Open::PowerMenu, id) => power_chosen(s, id),
+        (Open::SystemMenu, id) => super::system_menu::chosen(s, id),
         (Open::DriveMenu(i), id) => match s.d.svc.drives.as_ref().and_then(|d| d.get(i)) {
             Some(drive) if id == EJECT => {
                 Outcome::effect(Effect::Service(Call::Eject(drive.id.clone())))

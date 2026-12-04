@@ -201,9 +201,11 @@ damage, no waiting callbacks, no ping or transfer deadline → `poll` without ti
   coordinates. A press starts an **implicit grab**: until all buttons are up, events go to that
   surface even outside it. Click focuses and raises. Super+drag moves from anywhere.
 * Keyboard: modifiers tracked by the compositor; secure attention keys first (§8a), then compositor
-  shortcuts (Super+arrows, Alt+F4, Alt+Tab; layout switch – also on the lock screen – with Super+Space,
-  and with Ctrl+Shift or Alt+Shift when the pair is released without another key, so Ctrl+Shift+N stays a
-  shortcut; the shell sets the list from the settings `region.keyboard.layouts`/`.active` with
+  shortcuts (`state/shortcuts.rs`, DESKTOP-SPEC §5.4: Super+arrows, Super+Shift+Left/Right to the next
+  display, Super+Ctrl+Left/Right/D/F4 and Super+PageUp/PageDown for the workspaces, Alt+F4, Alt+Tab and
+  Alt+Shift+Tab, Print to the shell; layout switch – also on the lock screen – with Super+Space
+  always, and with Ctrl+Shift or Alt+Shift (the pair `keyboard.switch_shortcut` chooses, Ctrl+Shift by
+  default) when the pair is released without another key, so Ctrl+Shift+N stays a shortcut; the shell sets the list from the settings `region.keyboard.layouts`/`.active` with
   `SetKeyboardLayouts` and stores the active one), else the key goes **only to
   the text target**: the lock surface while locked (nowhere if there is none), else a system dialog,
   else the focused surface. Repeats and the release go to the surface that got the press with the character of the active layout: **Arabic (PC 101) first**, English second, German (QWERTZ, AltGr `@ € { [ ] } \ ~ |`) on request,

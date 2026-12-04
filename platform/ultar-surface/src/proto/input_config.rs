@@ -77,11 +77,11 @@ impl PointerSize {
     }
 }
 
-/// The keys that switch the input language (`keyboard.switch_shortcut`,
-/// [`Request::ConfigureKeyboard`]).
+/// The keys that switch the input language besides Super+Space, which always does
+/// (`keyboard.switch_shortcut`, [`Request::ConfigureKeyboard`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SwitchShortcut {
-    /// Super+Space, at once.
+    /// Super+Space only.
     #[default]
     SuperSpace,
     /// Alt+Shift, released with no other key pressed meanwhile.

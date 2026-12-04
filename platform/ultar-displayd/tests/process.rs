@@ -332,7 +332,7 @@ fn the_keyboard_switch_and_per_window_reach_the_compositor() {
     ready(&rig, &app);
     // The schema's defaults arrive with the connection.
     rig.wait_for("defaults", |s| {
-        s.keyboard == (Some(SwitchShortcut::SuperSpace), false)
+        s.keyboard == (Some(SwitchShortcut::CtrlShift), false)
     });
     set(&app, "keyboard.switch_shortcut", text("alt_shift"));
     set(&app, "keyboard.per_window", SettingValue::Flag(true));
@@ -341,10 +341,10 @@ fn the_keyboard_switch_and_per_window_reach_the_compositor() {
     });
     // Changed while the display service is away: read again when it is back.
     drop(d);
-    set(&app, "keyboard.switch_shortcut", text("ctrl_shift"));
+    set(&app, "keyboard.switch_shortcut", text("super_space"));
     let _d = rig.start_displayd();
     rig.wait_for("after the restart", |s| {
-        s.keyboard == (Some(SwitchShortcut::CtrlShift), true)
+        s.keyboard == (Some(SwitchShortcut::SuperSpace), true)
     });
 }
 

@@ -69,7 +69,7 @@ shown; the content appears after unlocking.
 Opens only when two or more devices can take the activity; with exactly one the offer goes there directly.
 A radio group of devices: name, what will happen there ("opens in ‹app› at the same place" · "the file
 only" · "not connected" = cannot be chosen). Actions: **Send** (primary) · Cancel.
-How it is reached – desktop: window menu "Continue on another device…" and Super+Shift+M; phone: long press,
+How it is reached – desktop: window menu "Continue on another device…" and Super+K; phone: long press,
 then swipe up (the gesture of v1), or the share sheet.
 
 ### 2.6 Toasts and states
@@ -119,7 +119,7 @@ Named deviations (2026-11-28), to be settled with the owner:
   opened") belong to `apps/ultar-settings`; the conformance test of this package leaves them out.
 - **Skeleton lines** behind the phone's sheet (the board's grey bars standing for the page) are not drawn;
   the page behind the scrim is the title and the back arrow only.
-- **Reached by**: the entry "Continue on another device" in the active app's menu and **Super+Shift+M**
+- **Reached by**: the entry "Continue on another device" in the active app's menu and **Super+K**
   (plain Super+M does nothing; the key handler sees Shift now). On the phone: the recents card held and
   swiped up, the mesh button of the card, and the arrow of the tile (the app in front). The phone has no
   app menu on the home screen yet (CLICKS `mobile.app`: long press).

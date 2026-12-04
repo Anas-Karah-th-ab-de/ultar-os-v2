@@ -110,8 +110,10 @@ pub(super) fn keyboard() -> Vec<SettingDef> {
         SettingDef::choice(
             "keyboard.switch_shortcut",
             P,
-            &["super_space", "alt_shift", "ctrl_shift"],
-            "super_space",
+            // As on Windows: Super+Space always switches; this chooses the modifier pair
+            // that switches too (`super_space`: none). Ctrl+Shift unless chosen otherwise.
+            &["ctrl_shift", "alt_shift", "super_space"],
+            "ctrl_shift",
         ),
         SettingDef::flag("keyboard.per_window", P, false),
         SettingDef::choice(

@@ -1,12 +1,19 @@
-//! Keys of the shell (DESKTOP-SPEC §5.4): Super = overview, Super+A = all apps,
-//! Super+P = display modes (steps; Enter confirms, Esc cancels), Super+1…9 = app n of the
-//! bar, Super+I = Settings, Super+E = Files, Super+Shift+M = continue on another device, Super+H = the helper, Super+V clipboard history (no service yet),
-//! Esc closes what is open.
+//! Keys of the shell (DESKTOP-SPEC §5.4, as on Windows where the function exists): Super or
+//! Super+Tab = overview, Super+A = quick settings, Super+S / Super+R = search, Super+X = the
+//! quick menu, Super+D = show desktop and back, Super+M = minimise all, Super+Shift+M =
+//! bring them back, Super+N = calendar and notifications, Super+K = continue on another
+//! device, Super+P = display modes (steps; Enter confirms, Esc cancels), Super+1…9 = app n
+//! of the bar, Super+I = Settings, Super+E = Files, Print or Super+Shift+S = screenshot,
+//! Super+H = the helper; Super+V (clipboard history) has no service yet. Esc closes what is
+//! open. The compositor sends none of them while the session is locked, and keeps
+//! Super+Space for the input language.
 
-use super::bar::{launch, FILES, SETTINGS};
+use super::bar::{calendar, launch, search, FILES, SETTINGS};
+use super::system_menu::{restore_desktop, show_desktop};
 use super::Opening;
 use super::{Effect, Outcome, Shell};
-use crate::model::Open;
+use crate::model::services::Call;
+use crate::model::{Open, QuickPage};
 use crate::view::projection::MODES;
 use ultar_ui::event::Key;
 
@@ -14,30 +21,47 @@ use ultar_ui::event::Key;
 mod code {
     pub const SUPER_L: u16 = 125;
     pub const SUPER_R: u16 = 126;
+    pub const TAB: u16 = 15;
     pub const A: u16 = 30;
+    pub const S: u16 = 31;
+    pub const D: u16 = 32;
+    pub const X: u16 = 45;
+    pub const N: u16 = 49;
+    pub const R: u16 = 19;
     pub const P: u16 = 25;
     pub const I: u16 = 23;
     pub const E: u16 = 18;
     pub const M: u16 = 50;
     pub const H: u16 = 35;
-    pub const SPACE: u16 = 57;
+    pub const K: u16 = 37;
+    pub const PRINT: u16 = 99;
     pub const ONE: u16 = 2;
     pub const NINE: u16 = 10;
 }
 
 pub(super) fn on_shell_key(s: &mut Shell, key: u16, shift: bool) -> Outcome {
     match key {
-        code::SUPER_L | code::SUPER_R => s.toggle(Open::Overview),
-        code::A => s.toggle(Open::Apps(None)),
+        code::SUPER_L | code::SUPER_R | code::TAB => s.toggle(Open::Overview),
+        code::A => s.toggle(Open::Quick(QuickPage::Tiles)),
+        code::X => s.toggle(Open::SystemMenu),
+        // The screenshot: Print, and Super+Shift+S (the whole screen, no region yet).
+        code::PRINT => screenshot(s),
+        code::S if shift => screenshot(s),
+        // No "Run" dialog: Super+R opens the search too (it starts apps and commands).
+        code::S | code::R => search(s),
+        code::D => show_desktop(s, true),
+        code::N => calendar(s),
         // Incognito of the helper: Super+Shift+P.
         code::P if shift => super::helper::incognito(s),
         code::P => step_projection(s),
         code::I => launch(s, SETTINGS, Opening::start()),
         code::E => launch(s, FILES, Opening::start()),
-        // Board MeshSend: Super+Shift+M.
-        code::M if shift => super::handoff::send(s, None),
-        // The quick question: Super+H, and Super+Space where that is not the layout switch.
-        code::H | code::SPACE => super::helper::toggle(s),
+        // Board MeshSend: Super+K (Windows' "cast": on to another device).
+        code::K => super::handoff::send(s, None),
+        code::M if shift => restore_desktop(s),
+        code::M => show_desktop(s, false),
+        // The quick question.
+        code::H => super::helper::toggle(s),
         n @ code::ONE..=code::NINE => {
             let index = usize::from(n - code::ONE);
             match s.d.bar_apps().get(index) {
@@ -58,6 +82,16 @@ pub(super) fn on_shell_key(s: &mut Shell, key: u16, shift: bool) -> Outcome {
             }
         }
         _ => Outcome::none(),
+    }
+}
+
+/// The screenshot service saves it into the person's Pictures (the call of `qs.shot`);
+/// nothing while the shell is not on the bus.
+fn screenshot(s: &Shell) -> Outcome {
+    if s.d.presence.bus {
+        Outcome::effect(Effect::Service(Call::Screenshot))
+    } else {
+        Outcome::none()
     }
 }
 

@@ -28,9 +28,12 @@ compositor keeps the lock, §8a). The UI services are `manual = true` like the c
 
 Requests 30–33 (`ShellFocus`, `WindowAction`, `SetDisplayMode`, `SetKeyboardLayout`), events
 32–35 (`ShellKey`, `WindowsChanged`, `KeyboardLayouts`, `ShellFocusLost`); popups of the shell's
-panel; Super alone / Super+key go to the shell (never while locked); Caps Lock in modifiers. A
+panel; Super alone / Super+key go to the shell (never while locked, also while one of its popups
+has the keyboard – a second Super+X closes the quick menu; a further modifier is no key of its
+own), Print too; Caps Lock in modifiers. A
 lock screen that attaches to an already locked session now gets `SessionLocked{true}` at once
-(`shell_welcome`), so a restarted lock screen shows itself. Tests: `tests/shell_protocol.rs`.
+(`shell_welcome`), so a restarted lock screen shows itself. Tests: `tests/shell_protocol.rs`,
+`tests/shortcuts.rs`, `tests/layout_switch.rs`.
 
 Round 2 (overview, board Overview): requests 34 `WindowThumbnail {window, max_width, max_height}`,
 35 `SwitchWorkspace {index}`, 36 `MoveToWorkspace {window, index}`; events 36 `WindowThumbnail
