@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Speicher {
     /// Höchstgrenze des eigenen Ordners in GB (0 = dynamisch: wächst, solange die Platte Platz hat)
@@ -14,15 +14,6 @@ pub struct Speicher {
     pub ram_garantiert_mb: u64,
 }
 
-impl Default for Speicher {
-    fn default() -> Self {
-        Speicher {
-            max_gb: 0,
-            ram_mb: 0,
-            ram_garantiert_mb: 0,
-        }
-    }
-}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]

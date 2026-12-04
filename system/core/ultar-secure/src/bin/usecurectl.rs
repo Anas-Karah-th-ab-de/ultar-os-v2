@@ -35,7 +35,7 @@ fn main() {
     }
 }
 
-fn arg<'a>(a: &'a [String], i: usize) -> &'a str {
+fn arg(a: &[String], i: usize) -> &str {
     a.get(i).map(|s| s.as_str()).unwrap_or("")
 }
 

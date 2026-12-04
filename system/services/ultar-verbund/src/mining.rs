@@ -127,7 +127,7 @@ pub fn lage() -> Lage {
     }
     let temp_c = std::fs::read_dir("/sys/class/thermal")
         .ok()
-        .map(|d| {
+        .and_then(|d| {
             d.flatten()
                 .filter_map(|e| {
                     std::fs::read_to_string(e.path().join("temp"))
@@ -138,7 +138,6 @@ pub fn lage() -> Lage {
                 })
                 .fold(None, |m: Option<f32>, v| Some(m.map_or(v, |m| m.max(v))))
         })
-        .flatten()
         .map(|t| if t > 1000.0 { t / 1000.0 } else { t });
     Lage {
         sekunden_ohne_bedienung: jetzt.saturating_sub(zuletzt),
@@ -316,7 +315,7 @@ fn befehl(dir: &Path, k: &Konfig, name: &str) -> Vec<String> {
         return k.eigener_befehl.clone();
     }
     let kerne = crate::ressourcen::kerne();
-    let n = ((kerne as u32 * k.kerne_prozent.clamp(1, 100) + 99) / 100).clamp(1, kerne as u32);
+    let n = (kerne as u32 * k.kerne_prozent.clamp(1, 100)).div_ceil(100).clamp(1, kerne as u32);
     let mut v = vec![
         miner_pfad(dir).display().to_string(),
         "-o".into(),

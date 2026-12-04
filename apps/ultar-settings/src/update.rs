@@ -11,8 +11,8 @@ mod foreign;
 mod mesh;
 mod more;
 mod panel;
-mod sound;
 pub mod security;
+mod sound;
 pub(crate) mod voice;
 mod wifi;
 

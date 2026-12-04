@@ -6,6 +6,7 @@
 //!   (Killswitch), kein Umweg über das normale Netz.
 //! * **wireguard**: eigener Tunnel in der Zelle; am Tunnel vorbei darf nur der Endpunkt erreicht werden.
 //! * **aus**: nur Loopback.
+//!
 //! Zellen erreichen keine Dienste des Geräts selbst (Eingang gesperrt).
 
 use crate::befehl;
@@ -58,7 +59,7 @@ fn veth(name: &str) -> String {
 }
 
 fn in_ns(name: &str, args: &[&str]) -> Result<String, String> {
-    let mut a = vec!["netns", "exec", &ns_s(name)]
+    let mut a = ["netns", "exec", &ns_s(name)]
         .iter()
         .map(|s| s.to_string())
         .collect::<Vec<_>>();

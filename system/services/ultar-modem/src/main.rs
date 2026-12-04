@@ -8,7 +8,7 @@
 //!   1. IOCTL_MODEM_ON            – CP mit Strom versorgen (pmu power on, 300 ms warten)
 //!   2. IOCTL_MODEM_XMIT_BOOT     – BOOT-Stufe(n) in den Boot-Speicher laden (struct modem_firmware, mode=0)
 //!   3. IOCTL_SECURITY_REQ        – exynos_smc: lädt die Signatur, authentifiziert das Boot-Image
-//!                                  (struct modem_sec_req{mode=0,size_boot,size_main})
+//!      (struct modem_sec_req{mode=0,size_boot,size_main})
 //!   4. IOCTL_MODEM_DL_START      – setzt MEM_BOOT_MAGIC + ap_status=1 (boot_confirm) → CP startet PBL
 //!   5. IOCTL_MODEM_BOOT_ON       – wartet auf cp_status != 0 (CP läuft jetzt); vorher kam hier -EACCES!
 //!   6. IOCTL_MODEM_XMIT_BOOT     – MAIN/VSS/NV in den Hauptspeicher laden

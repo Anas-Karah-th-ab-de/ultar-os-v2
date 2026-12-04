@@ -40,11 +40,11 @@ fn exec_real_init() -> ! {
         "/init.real"
     };
     let c = CString::new(path).unwrap();
-    let _ = execv(&c, &[c.clone()]);
+    let _ = execv(&c, std::slice::from_ref(&c));
     klog("exec echter Init fehlgeschlagen — Notfall-Shell");
     // Letzter Ausweg
     let sh = CString::new("/bin/sh").unwrap();
-    let _ = execv(&sh, &[sh.clone()]);
+    let _ = execv(&sh, std::slice::from_ref(&sh));
     loop {
         std::thread::sleep(std::time::Duration::from_secs(3600));
     }

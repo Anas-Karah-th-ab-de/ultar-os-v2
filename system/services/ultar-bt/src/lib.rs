@@ -50,7 +50,8 @@ impl Framer {
         self.buf.extend_from_slice(bytes);
     }
 
-    pub fn next(&mut self) -> Option<Packet> {
+    /// Nächstes vollständiges Paket im Puffer, falls schon eins da ist.
+    pub fn next_packet(&mut self) -> Option<Packet> {
         loop {
             let b = &self.buf;
             let (hdr, len) = match *b.first()? {
@@ -254,7 +255,7 @@ impl Hci {
         use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
         let end = Instant::now() + timeout;
         loop {
-            if let Some(p) = self.fr.next() {
+            if let Some(p) = self.fr.next_packet() {
                 return Ok(Some(p));
             }
             let left = end.saturating_duration_since(Instant::now());
@@ -409,23 +410,23 @@ mod tests {
         let mut f = Framer::default();
         // Command Complete für Reset, in zwei Teilen, direkt gefolgt von einem zweiten Ereignis
         f.push(&[0x04, 0x0E, 0x04, 0x01]);
-        assert!(f.next().is_none());
+        assert!(f.next_packet().is_none());
         f.push(&[0x03, 0x0C, 0x00, 0x04, 0x01, 0x01, 0x00]);
         assert_eq!(
-            f.next(),
+            f.next_packet(),
             Some(Packet::Event {
                 code: 0x0E,
                 data: vec![1, 3, 0x0C, 0]
             })
         );
         assert_eq!(
-            f.next(),
+            f.next_packet(),
             Some(Packet::Event {
                 code: 0x01,
                 data: vec![0]
             })
         );
-        assert!(f.next().is_none());
+        assert!(f.next_packet().is_none());
     }
 
     #[test]
@@ -433,7 +434,7 @@ mod tests {
         let mut f = Framer::default();
         f.push(&[0xEE, 0x02, 0x01, 0x20, 0x02, 0x00, 0xAA, 0xBB]);
         assert_eq!(
-            f.next(),
+            f.next_packet(),
             Some(Packet::Acl(vec![0x01, 0x20, 0x02, 0x00, 0xAA, 0xBB]))
         );
     }

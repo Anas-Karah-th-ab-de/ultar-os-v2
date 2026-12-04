@@ -260,7 +260,7 @@ pub fn bmp(w: usize, h: usize, rgba: &[u8]) -> Vec<u8> {
             let i = (y * w + x) * 4;
             b.extend_from_slice(&[rgba[i + 2], rgba[i + 1], rgba[i]]);
         }
-        b.extend(std::iter::repeat(0).take(zeile - w * 3));
+        b.extend(std::iter::repeat_n(0, zeile - w * 3));
     }
     b
 }

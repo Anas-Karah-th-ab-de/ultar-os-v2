@@ -136,16 +136,13 @@ const WPA_HDR: &str = "ctrl_interface=DIR=/run/wpa_supplicant\nupdate_config=1\n
 
 /// Native statische wpa_supplicant-Binary von Ultar, sonst Ubuntu-Bereich.
 fn wpa_native() -> Option<&'static str> {
-    for p in [
+    [
         "/usr/lib/ultar/wpa_supplicant",
         "/sbin/wpa_supplicant",
         "/usr/sbin/wpa_supplicant",
-    ] {
-        if std::path::Path::new(p).exists() {
-            return Some(p);
-        }
-    }
-    None
+    ]
+    .into_iter()
+    .find(|p| std::path::Path::new(p).exists())
 }
 const WPA_COMPAT: &str = "/compat/usr/sbin/wpa_supplicant";
 

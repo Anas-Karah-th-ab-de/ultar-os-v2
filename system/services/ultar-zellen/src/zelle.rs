@@ -72,8 +72,11 @@ fn unter(wurzel: &Path, p: &str) -> PathBuf {
     wurzel.join(p.trim_start_matches('/'))
 }
 
+/// Befehl, Umgebung und Wurzel einer Zelle.
+pub type Programm = (Vec<String>, Vec<(String, String)>, String);
+
 /// Befehl und Umgebung der Zelle (eigener Befehl oder installierte App aus uapp)
-pub fn programm(p: &Profil) -> Result<(Vec<String>, Vec<(String, String)>, String), String> {
+pub fn programm(p: &Profil) -> Result<Programm, String> {
     if !p.befehl.is_empty() {
         return Ok((p.befehl.clone(), p.umgebung.clone(), p.wurzel.clone()));
     }

@@ -130,7 +130,7 @@ impl Kanal {
         let mut p = k;
         while p < daten.len() {
             let e = (p + STUECK).min(daten.len());
-            self.rahmen_senden(&daten[p..e].to_vec())?;
+            self.rahmen_senden(&daten[p..e])?;
             p = e;
         }
         Ok(())
