@@ -123,6 +123,8 @@ pub mod attr {
 pub const IFTYPE_STATION: u32 = 2;
 /// CCMP-128 cipher suite.
 pub const CIPHER_CCMP: u32 = 0x000f_ac04;
+/// TKIP cipher suite: only ever the group cipher of a WPA/WPA2 mixed network.
+pub const CIPHER_TKIP: u32 = 0x000f_ac02;
 /// PSK key management suite.
 pub const AKM_PSK: u32 = 0x000f_ac02;
 /// BIP-CMAC-128, the cipher of the integrity group key.
@@ -289,7 +291,7 @@ impl Nl80211 {
                 .flag(attr::PRIVACY)
                 .u32(attr::WPA_VERSIONS, 2)
                 .u32(attr::CIPHER_SUITES_PAIRWISE, CIPHER_CCMP)
-                .u32(attr::CIPHER_SUITE_GROUP, CIPHER_CCMP)
+                .u32(attr::CIPHER_SUITE_GROUP, group_cipher(rsn))
                 .u32(attr::AKM_SUITES, AKM_PSK)
                 .attr(attr::IE, rsn)
                 .flag(attr::CONTROL_PORT)
@@ -369,7 +371,9 @@ impl Nl80211 {
         self.socket.change(m)
     }
 
-    /// Installs a CCMP key: pairwise (`peer` given, index 0) or group.
+    /// Installs a key: pairwise (`peer` given, index 0, CCMP) or group (CCMP, the 32-byte
+    /// TKIP group key of a mixed network as the standard orders it, or the integrity group
+    /// key at index 4 or 5).
     pub fn install_key(
         &mut self,
         ifindex: u32,
@@ -378,19 +382,23 @@ impl Nl80211 {
         key: &[u8],
         rsc: &[u8; 8],
     ) -> Result<(), NetError> {
+        // a key this system never installs is refused here like an invalid argument (EINVAL)
+        let cipher = key_cipher(peer.is_some(), index, key.len()).ok_or(NetError::Kernel(22))?;
+        let mut tkip = [0u8; 32];
+        let data = if cipher == CIPHER_TKIP {
+            tkip = tkip_key_for_nl80211(key);
+            &tkip[..]
+        } else {
+            key
+        };
         let mut m = self
             .msg(cmd::NEW_KEY, CHANGE)
             .u32(attr::IFINDEX, ifindex)
-            .attr(attr::KEY_DATA, key)
+            .attr(attr::KEY_DATA, data)
             .u8(attr::KEY_IDX, index)
-            .u32(
-                attr::KEY_CIPHER,
-                if index >= 4 {
-                    CIPHER_AES_CMAC
-                } else {
-                    CIPHER_CCMP
-                },
-            );
+            .u32(attr::KEY_CIPHER, cipher);
+        tkip.fill(0);
+        std::hint::black_box(&tkip);
         m = match peer {
             Some(mac) => m
                 .attr(attr::MAC, &mac)
@@ -439,6 +447,42 @@ impl Nl80211 {
     }
 }
 
+/// The group cipher suite named in the RSN element `rsn` this station sends (TKIP in a
+/// WPA/WPA2 mixed network, CCMP otherwise).
+fn group_cipher(rsn: &[u8]) -> u32 {
+    match rsn.get(4..8) {
+        Some([0x00, 0x0f, 0xac, 2]) => CIPHER_TKIP,
+        _ => CIPHER_CCMP,
+    }
+}
+
+/// The cipher of a key by its place and length (`None`: not a key this system installs):
+/// a pairwise key is CCMP and nothing else, a group key CCMP (16 bytes) or TKIP (32), the
+/// key at index 4 or 5 the integrity group key.
+fn key_cipher(pairwise: bool, index: u8, len: usize) -> Option<u32> {
+    match (pairwise, index, len) {
+        (true, 0, 16) => Some(CIPHER_CCMP),
+        (false, 4 | 5, 16) => Some(CIPHER_AES_CMAC),
+        (false, 0..=3, 16) => Some(CIPHER_CCMP),
+        (false, 1..=3, 32) => Some(CIPHER_TKIP),
+        _ => None,
+    }
+}
+
+/// A TKIP group key in the order nl80211 wants (temporal key, Michael transmit key, Michael
+/// receive key) from the order of the standard (12.7.1.3: temporal key, Michael key of the
+/// authenticator's transmissions - what this station receives -, Michael key of the
+/// supplicant's transmissions): the two Michael keys change places.
+fn tkip_key_for_nl80211(key: &[u8]) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    if key.len() == 32 {
+        out[..16].copy_from_slice(&key[..16]);
+        out[16..24].copy_from_slice(&key[24..]);
+        out[24..].copy_from_slice(&key[16..24]);
+    }
+    out
+}
+
 /// Signal in 1/100 dBm as 0–100 % (−90 dBm and below 0, −30 dBm and above 100).
 pub fn signal_percent(mbm: i32) -> u8 {
     let dbm = mbm / 100;
@@ -455,6 +499,30 @@ mod tests {
         assert_eq!(signal_percent(-12000), 0);
         assert_eq!(signal_percent(-3000), 100);
         assert_eq!(signal_percent(-6000), 50);
+    }
+
+    #[test]
+    fn key_ciphers_and_the_order_of_a_tkip_group_key() {
+        assert_eq!(key_cipher(true, 0, 16), Some(CIPHER_CCMP));
+        assert_eq!(key_cipher(false, 1, 16), Some(CIPHER_CCMP));
+        assert_eq!(key_cipher(false, 2, 32), Some(CIPHER_TKIP));
+        assert_eq!(key_cipher(false, 4, 16), Some(CIPHER_AES_CMAC));
+        // never a TKIP pairwise key, no TKIP key at the integrity index, no other length
+        assert_eq!(key_cipher(true, 0, 32), None);
+        assert_eq!(key_cipher(false, 4, 32), None);
+        assert_eq!(key_cipher(false, 1, 13), None);
+        assert_eq!(key_cipher(false, 1, 5), None);
+        let gtk: Vec<u8> = (0u8..32).collect();
+        let k = tkip_key_for_nl80211(&gtk);
+        assert_eq!(k[..16], gtk[..16]);
+        assert_eq!(k[24..], gtk[16..24], "receive Michael key at offset 24");
+        assert_eq!(k[16..24], gtk[24..], "transmit Michael key at offset 16");
+        let ccmp = [48, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4];
+        let mut tkip = ccmp;
+        tkip[7] = 2;
+        assert_eq!(group_cipher(&ccmp), CIPHER_CCMP);
+        assert_eq!(group_cipher(&tkip), CIPHER_TKIP);
+        assert_eq!(group_cipher(&[48, 1]), CIPHER_CCMP);
     }
 
     #[test]

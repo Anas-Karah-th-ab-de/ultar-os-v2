@@ -6,12 +6,12 @@ use super::driver::WifiDriver;
 use ultar_bus::messages::net::{JoinOutcome, WifiPhase};
 use ultar_hal_netlink::nl80211::{Bss, ConnectParams};
 use ultar_netproto::ie::{self, Security};
-use ultar_netproto::wpa::rsn::{supplicant_element, supplicant_element_sae};
+use ultar_netproto::wpa::rsn::{supplicant_element_matching, supplicant_element_sae};
 use ultar_netproto::wpa::{GroupKey, KeyMgmt, Pmk, Sae, Step, Supplicant};
 use zeroize::Zeroizing;
 
-/// After message 4: the keys into the card (pairwise, group, integrity group), then the port
-/// opens.
+/// After message 4: the keys into the card (pairwise CCMP; group CCMP, or the TKIP group key
+/// of a WPA/WPA2 mixed network; integrity group), then the port opens.
 fn open_port(
     d: &mut dyn WifiDriver,
     index: u32,
@@ -73,6 +73,14 @@ pub(super) struct Join {
 
 /// Pause before a join's second scan (the driver finishes leaving the old network).
 const RESCAN_MS: u64 = 400;
+
+/// The RSN element this station sends to the WPA2-Personal network `bss`, in the association
+/// request and again in message 2 (both must agree): CCMP pairwise, PSK, and the group cipher
+/// the network uses (TKIP in a WPA/WPA2 mixed network - never the WPA element, never TKIP
+/// pairwise).
+fn own_rsn(bss: &Bss) -> Vec<u8> {
+    supplicant_element_matching(&ie::find_raw(&bss.ies, ie::RSN).unwrap_or_default())
+}
 
 /// How a network is joined.
 pub(super) enum Plan {
@@ -257,7 +265,8 @@ impl WifiCore {
     }
 
     /// How `j` joins a network of `security`: WPA3 (SAE) where the network offers it and the
-    /// password is known, WPA2 otherwise.
+    /// password is known, WPA2 otherwise (a WPA/WPA2 mixed network is WPA2-Personal here: the
+    /// same password, the same key).
     fn plan_for(&self, j: &Join, security: Security) -> Result<Plan, JoinOutcome> {
         match security {
             Security::Open if self.secured(j) => Err(JoinOutcome::NotFound),
@@ -309,7 +318,7 @@ impl WifiCore {
             ssid: j.ssid.clone(),
             bssid: best.bss.bssid,
             freq_mhz: best.bss.freq_mhz,
-            rsn: pmk.as_ref().map(|_| supplicant_element()),
+            rsn: pmk.as_ref().map(|_| own_rsn(&best.bss)),
         };
         let (Some(d), Some(i)) = (self.driver.as_mut(), self.iface.as_ref()) else {
             return j.finish(JoinOutcome::NoDevice);
@@ -388,7 +397,7 @@ impl WifiCore {
             mac,
             ap_rsn,
             match j.mgmt {
-                KeyMgmt::Psk => supplicant_element(),
+                KeyMgmt::Psk => own_rsn(&bss),
                 KeyMgmt::Sae => supplicant_element_sae(),
             },
             snonce,

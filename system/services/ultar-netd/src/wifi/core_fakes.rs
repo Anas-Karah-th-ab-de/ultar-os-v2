@@ -23,6 +23,12 @@ pub const IGTK: [u8; 16] = [0x66; 16];
 pub const STA: [u8; 6] = [2, 0, 0, 0, 0, 0x10];
 pub const ANONCE: [u8; 32] = [0x42; 32];
 pub const GTK: [u8; 16] = [0x77; 16];
+/// The group key of an access point whose group cipher is TKIP (a WPA/WPA2 mixed network):
+/// temporal key, then the two Michael keys, in the order of the standard.
+pub const TKIP_GTK: [u8; 32] = [
+    0x71, 0x71, 0x71, 0x71, 0x71, 0x71, 0x71, 0x71, 0x71, 0x71, 0x71, 0x71, 0x71, 0x71, 0x71, 0x71,
+    0xa1, 0xa1, 0xa1, 0xa1, 0xa1, 0xa1, 0xa1, 0xa1, 0xb2, 0xb2, 0xb2, 0xb2, 0xb2, 0xb2, 0xb2, 0xb2,
+];
 
 pub fn rsn_psk() -> Vec<u8> {
     vec![
@@ -49,6 +55,15 @@ pub struct Ap {
 }
 
 impl Ap {
+    /// The group key this access point hands out: of the group cipher its RSN element names.
+    fn gtk(&self) -> &'static [u8] {
+        let rsn = ultar_netproto::ie::find_raw(&self.bss.ies, 48).unwrap_or_default();
+        match rsn.get(4..8) {
+            Some([0x00, 0x0f, 0xac, 2]) => &TKIP_GTK,
+            _ => &GTK,
+        }
+    }
+
     fn mgmt(&self) -> KeyMgmt {
         if self.pmk.is_some() {
             KeyMgmt::Sae
@@ -73,6 +88,8 @@ pub struct Air {
     pub sae_silent: bool,
     /// The access point's side of a running SAE exchange and its confirm.
     pub sae_ap: Option<(Sae, Vec<u8>)>,
+    /// Every RSN element the station sent: in an association request, in message 2.
+    pub rsn_sent: Vec<Vec<u8>>,
 }
 
 pub struct FakeAir(pub Arc<Mutex<Air>>);
@@ -183,6 +200,7 @@ impl Air {
             .find(|a| a.bss.bssid == p.bssid)
             .unwrap();
         assert_eq!(p.rsn.is_some(), ap.pass.is_some());
+        self.rsn_sent.extend(p.rsn.clone());
         let bssid = p.bssid;
         let mut events = vec![WifiEvent::Connected {
             ifindex: 3,
@@ -213,6 +231,7 @@ impl Air {
             None => Pmk::from_passphrase(pass, &ssid).unwrap(),
         };
         if !f.has(info::SECURE) {
+            self.rsn_sent.push(f.data.clone());
             let ptk = Ptk::derive_for(mgmt, &pmk, &to, &STA, &ANONCE, &f.nonce);
             if !f.mic_ok_for(mgmt, ptk.kck()) {
                 // Wrong password: the access point gives up.
@@ -224,7 +243,7 @@ impl Air {
             }
             ap.replay += 1;
             let mut data = ultar_netproto::ie::find_raw(&ap.bss.ies, 48).unwrap();
-            data.extend(gtk_kde(1, &GTK));
+            data.extend(gtk_kde(1, ap.gtk()));
             if mgmt == KeyMgmt::Sae {
                 data.extend(igtk_kde(4, &IGTK));
             }
@@ -253,7 +272,7 @@ impl Air {
         }
     }
 
-    pub fn rekey(&mut self, key: [u8; 16]) {
+    pub fn rekey(&mut self, key: &[u8]) {
         let ap = &mut self.aps[0];
         let ptk = ap.ptk.as_ref().unwrap();
         ap.replay += 1;
@@ -261,7 +280,7 @@ impl Air {
             info::ACK | info::MIC | info::SECURE | info::ENCRYPTED,
             ap.replay,
             [0; 32],
-            wrap(ptk.kek(), gtk_kde(2, &key)),
+            wrap(ptk.kek(), gtk_kde(2, key)),
         )
         .sign(ptk.kck());
         let from = ap.bss.bssid;

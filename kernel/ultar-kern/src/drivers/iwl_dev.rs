@@ -56,7 +56,7 @@ pub(super) struct Ap {
     /// Schlüssel für Unicast liegt in der Karte: Datenrahmen gehen verschlüsselt.
     pub(super) pairwise: bool,
     /// Gruppenschlüssel in der Karte (Index).
-    pub(super) group_keys: Vec<u8>,
+    pub(super) group_keys: Vec<super::iwl_keys::GroupKey>,
     /// Station und Warteschlangen des Zugangspunkts sind in der Firmware angelegt.
     pub(super) station: bool,
     /// Der Sitzungsschutz (Funk bleibt auf dem Kanal) läuft; ein zweites Entfernen lässt die
@@ -210,7 +210,7 @@ impl Wlan {
         let Some(p) = rx::packet(raw) else { return };
         if p.is(cmd::notif::RX_MPDU) {
             if let Some(m) = rx::mpdu(p.payload) {
-                if m.ok {
+                if super::iwl_keys::admit(self.ap.as_mut(), &m) {
                     self.frame_in(&m);
                 }
             }
@@ -411,6 +411,7 @@ impl Wlan {
                     a.channel,
                     a.signal_dbm
                 );
+                t += &super::iwl_keys::text(a);
             }
             None => t += if self.scanning { "state scanning\n" } else { "state idle\n" },
         }

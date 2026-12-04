@@ -1,5 +1,6 @@
 //! The RSN element (IEEE 802.11-2016 9.4.2.25): what the network offers and
-//! what this supplicant asks for (WPA2-Personal: CCMP pairwise and group,
+//! what this supplicant asks for (WPA2-Personal: CCMP pairwise, the group
+//! cipher of the network - CCMP, or TKIP in a WPA/WPA2 mixed network -,
 //! AKM 00-0F-AC:2, no management frame protection).
 
 use super::WpaError;
@@ -148,9 +149,11 @@ impl RsnInfo {
     }
 
     /// WPA2-Personal as this supplicant does it is possible with this
-    /// network.
+    /// network: pairwise CCMP always; the group cipher is CCMP, or TKIP as a
+    /// WPA/WPA2 mixed network has it (its WPA2 half is joined, the group key
+    /// only decrypts what the access point broadcasts).
     pub fn wpa2_personal(&self) -> bool {
-        self.group == Cipher::Ccmp
+        matches!(self.group, Cipher::Ccmp | Cipher::Tkip)
             && self.pairwise.contains(&Cipher::Ccmp)
             && self.akms.contains(&Akm::Psk)
             && !self.mfp_required()
@@ -191,9 +194,26 @@ pub fn supplicant_element_sae() -> Vec<u8> {
 /// The RSN element this supplicant sends: CCMP group and pairwise, PSK, no
 /// capabilities.
 pub fn supplicant_element() -> Vec<u8> {
+    supplicant_element_for(Cipher::Ccmp)
+}
+
+/// The RSN element this supplicant sends to the WPA2-Personal network whose own RSN element
+/// is `ap_rsn` (whole, id and length first): the group cipher the network uses (an
+/// association that names another one is refused), CCMP pairwise, PSK. A network with the
+/// group cipher TKIP is a WPA/WPA2 mixed one.
+pub fn supplicant_element_matching(ap_rsn: &[u8]) -> Vec<u8> {
+    match RsnInfo::parse(ap_rsn).map(|r| r.group) {
+        Ok(Cipher::Tkip) => supplicant_element_for(Cipher::Tkip),
+        _ => supplicant_element(),
+    }
+}
+
+/// [`supplicant_element`] with the group cipher `group` (TKIP, else CCMP); pairwise is CCMP
+/// in every case, never TKIP.
+fn supplicant_element_for(group: Cipher) -> Vec<u8> {
     let mut e = vec![48, 20, 1, 0];
     e.extend_from_slice(&OUI);
-    e.push(4);
+    e.push(if group == Cipher::Tkip { 2 } else { 4 });
     e.extend_from_slice(&[1, 0]);
     e.extend_from_slice(&OUI);
     e.push(4);
@@ -229,6 +249,42 @@ mod tests {
             ]
         );
         assert!(RsnInfo::parse(&own).unwrap().wpa2_personal());
+    }
+
+    #[test]
+    fn a_mixed_network_is_joined_by_its_wpa2_half_with_its_group_cipher() {
+        // WPA/WPA2 mixed as a home router sends it: group TKIP, pairwise TKIP and CCMP, PSK
+        let ap = [
+            0x30, 0x18, 1, 0, 0, 0x0f, 0xac, 2, 2, 0, 0, 0x0f, 0xac, 2, 0, 0x0f, 0xac, 4, 1, 0, 0,
+            0x0f, 0xac, 2, 0, 0,
+        ];
+        let info = RsnInfo::parse(&ap).unwrap();
+        assert_eq!(info.group, Cipher::Tkip);
+        assert!(info.wpa2_personal() && !info.wpa3_personal());
+        let own = supplicant_element_matching(&ap);
+        assert_eq!(
+            own,
+            [
+                0x30, 0x14, 1, 0, 0, 0x0f, 0xac, 2, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 2,
+                0, 0
+            ]
+        );
+        let parsed = RsnInfo::parse(&own).unwrap();
+        assert_eq!(parsed.pairwise, vec![Cipher::Ccmp], "never TKIP pairwise");
+        assert_eq!(parsed.akms, vec![Akm::Psk]);
+        // group CCMP, a broken element: the plain WPA2 element
+        let mut ccmp = ap;
+        ccmp[7] = 4;
+        assert_eq!(supplicant_element_matching(&ccmp), supplicant_element());
+        assert_eq!(supplicant_element_matching(&[48, 1, 1]), supplicant_element());
+        // pairwise TKIP only, or a group cipher that is neither (WEP-40): not joined
+        let mut tkip_only = ap;
+        tkip_only[8] = 1;
+        let tkip_only = [&[0x30, 0x14][..], &tkip_only[2..14], &ap[18..]].concat();
+        assert!(!RsnInfo::parse(&tkip_only).unwrap().wpa2_personal());
+        let mut wep = ap;
+        wep[7] = 1;
+        assert!(!RsnInfo::parse(&wep).unwrap().wpa2_personal());
     }
 
     #[test]
