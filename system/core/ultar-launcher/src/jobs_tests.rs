@@ -83,6 +83,21 @@ fn the_answer_tells_how_the_cell_ended() {
 }
 
 #[test]
+fn a_job_that_did_not_start_names_the_step() {
+    let helper = NotStarted::Helper(2);
+    assert_eq!((helper.step(), helper.errno()), ("helper_start", Some(2)));
+    assert_eq!(not_started(&Err(helper)), Some(helper));
+    let stage = NotStarted::Stage(CellFailure::Group);
+    assert_eq!((stage.step(), stage.errno()), ("cell_group", None));
+    // a stage that failed after the handshake is named as well
+    assert_eq!(not_started(&Ok((Some(Exit::Setup(111)), false))), Some(stage));
+    assert_eq!(NotStarted::Lost.step(), "helper_lost");
+    for ran in [Some(Exit::Code(1)), Some(Exit::Signal(9)), None] {
+        assert_eq!(not_started(&Ok((ran, false))), None);
+    }
+}
+
+#[test]
 fn only_a_closed_regular_file_of_a_closed_folder_is_a_program() {
     let dir = std::env::temp_dir().join(format!("ulaunch-jobs-folder-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

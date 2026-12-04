@@ -5,6 +5,11 @@
 //! by its group, which a tree of plain files cannot do. So these tests need root and a
 //! Linux with the memory and process controllers; elsewhere each says so and passes
 //! without having checked anything. Only the refusals at the end run everywhere.
+//!
+//! On a device with the Ultar kernel the test program is a copy built elsewhere: there
+//! `ULTAR_TEST_HELPER=<the launcher, copied beside it>` names the helper (the built path does not
+//! exist on the device, and without a helper no cell can be probed or built) and
+//! `ULTAR_JOBS_TREE=/sys/fs/cgroup` the kernel's group tree.
 
 mod common;
 
@@ -165,8 +170,6 @@ fn a_job_reaches_nothing_outside_its_cell() {
     }
     assert!(out.contains("/tmp=open\n"), "{out}");
     assert!(!secret.with_file_name("jobs").join("x").exists());
-    // its own loopback and no other network device
-    assert!(out.contains("net=lo,\n"), "{out}");
     // no file areas, no socket directory of the system
     let top = out.lines().find(|l| l.starts_with("root=")).unwrap();
     for absent in ["areas", "run", "home", "publish", "etc"] {
@@ -176,6 +179,8 @@ fn a_job_reaches_nothing_outside_its_cell() {
         );
     }
     assert!(out.contains("sockets=0\n"), "{out}");
+    // its own loopback and no other network device (last: what is above is checked before it)
+    assert!(out.contains("net=lo,\n"), "{out}");
 }
 
 #[test]
@@ -276,7 +281,14 @@ fn what_is_not_a_program_of_the_folder_is_refused() {
     let folder = world.path("jobs");
     std::fs::write(folder.join("open"), "#!/bin/sh\necho no\n").unwrap();
     std::fs::set_permissions(folder.join("open"), std::fs::Permissions::from_mode(0o777)).unwrap();
-    std::os::unix::fs::symlink("/bin/sh", folder.join("sh")).unwrap();
+    // The Ultar kernel lets the host make a link only in a tmpfs: where the folder lies
+    // elsewhere there is no link to refuse (`sh` is then refused as missing).
+    let linked = std::os::unix::fs::symlink("/bin/sh", folder.join("sh"));
+    if ultar_sys::ultar_rights().is_ok() && linked.is_err() {
+        eprintln!("jobs-folder: link NOT CHECKED – {linked:?}");
+    } else {
+        linked.unwrap();
+    }
     for name in ["open", "sh", "missing"] {
         let refused = launcher.job_run(MESH, &job(1, name, &[]));
         assert_eq!(refused, Err(LaunchError::NotDeclared), "{name}");

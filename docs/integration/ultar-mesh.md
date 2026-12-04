@@ -292,6 +292,28 @@ Tests – what ran, and where:
   by the shutdown; places are bounded; what is not a closed regular file of the folder is refused;
   over a real broker only an identity with `launcher.jobs` runs and stops jobs; and – everywhere –
   without a cell the job is refused and does not run bare.
+* The same 10 **on the Ultar kernel** (device .70, 2026-12-04; the test program and the launcher
+  built static, copied to `/tmp`, run as root with `ULTAR_TEST_HELPER=<the copied launcher>
+  ULTAR_JOBS_TREE=/sys/fs/cgroup`): **9 pass, 1 fails on one line.** Real there: the probe answers
+  cell + net + device binds + barrier (87), the group `cells/job-<place>` is made and removed, user
+  50000, second process of its own process space, nothing writable but `/tmp`, the host's file not
+  readable, no `/areas`, `/run`, `/home`, `/etc`; time limit, memory limit, leftover processes,
+  stop, shutdown, places, the bus rule. Not there:
+  * `a_job_reaches_nothing_outside_its_cell` fails at "only `lo`": the kernel's `/proc/net/dev`
+    lists the host's interfaces to every process (`kernel/ultar-kern/src/net.rs` `dev_text`,
+    `procfs.rs` `"dev"`), whatever its network namespace, and never `lo`. The isolation itself
+    holds – a process after `unshare(CLONE_NEWNET)` on the device: `127.0.0.1:<host port>`
+    `ECONNREFUSED`, a LAN address `ENETUNREACH`, both reachable before. What the kernel lacks: the
+    list per namespace (`lo` alone in a namespace of its own). The assertion stays as it is.
+  * the link in the jobs folder is not checked there (the test says so): the kernel lets the host
+    make a link only in a tmpfs (`isolation/calls.rs` `sys_symlink`), `/tmp` of the device is none.
+    The rule itself is checked on Linux (here and in `src/jobs_tests.rs`).
+  The first run on the device had failed in 9 of 10 with `Platform(Cell)`: the test program asked
+  the launcher binary at the path of the machine that built it, which the device does not have –
+  no probe, so "no cell", and the job was refused as it must be. Not a fault of the cell or the
+  kernel. Since then a probe without an answer says why (`launcher.probe_failed` with `step` and
+  `errno`), and `launcher.job_ended` names the step a cell did not get past (`step`, `errno`).
+  Still not run on the device: the launcher and the mesh as the real services on the real bus.
 * `ultar-launcher/src/jobs_tests.rs` (6): the table's bounds, the answer per kind of end, the folder
   rule, the output bound, the isolation features, the shipped files (ids range, policy).
 * `ultar-mesh/tests/job_cell.rs` (2; two runtimes on real sockets, a stand-in for the launcher's
