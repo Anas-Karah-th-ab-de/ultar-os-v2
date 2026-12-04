@@ -142,7 +142,7 @@ fn who_line(entry: &HistoryEntry) -> Label {
     };
     let app = entry.by.strip_prefix("app.").unwrap_or(&entry.by);
     Label::key_with(
-        &format!("app.settings.history.by.{cause}"),
+        format!("app.settings.history.by.{cause}"),
         &[("app", app), ("when", &when_text(entry.at))],
     )
 }

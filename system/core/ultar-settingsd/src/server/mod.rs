@@ -343,7 +343,7 @@ fn undo(
         });
     }
     let changed = core.set(caller, &change.key, change.old.clone())?;
-    remember(history, core, caller, &change.key, Some(change.new).filter(|_| changed));
+    remember(history, core, caller, &change.key, changed.then_some(change.new));
     Ok(UndoReply {
         outcome: UndoOutcome::Done,
     })
