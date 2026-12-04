@@ -174,11 +174,54 @@ impl App {
         &self.look
     }
 
-    /// Feeds one input event; returns the toolkit's response.
+    /// Feeds one input event like the window does (`UiWindow::dispatch`): the app's shortcuts
+    /// ([`update::back::is_shortcut`]) go straight to [`App::key`], other keys the widget tree
+    /// does not use go there after it; returns the toolkit's response.
     pub fn handle(&mut self, event: Event) -> Result<Response, AppError> {
+        if update::back::is_shortcut(&event) {
+            self.key(event)?;
+            return Ok(Response {
+                consumed: true,
+                ..Response::default()
+            });
+        }
         let response = self.ui.handle(event);
         self.actions(response.actions.clone())?;
+        if !response.consumed && matches!(event, Event::Key { .. }) {
+            self.key(event)?;
+        }
         Ok(response)
+    }
+
+    /// A key the widget tree did not use (or an app shortcut): back by keyboard (S15) –
+    /// Escape, or Alt with the arrow to the start edge of the reading direction.
+    pub fn key(&mut self, event: Event) -> Result<(), AppError> {
+        let Event::Key { key, modifiers } = event else {
+            return Ok(());
+        };
+        let rtl = self.ui.env().lang.direction().is_rtl();
+        let escape = key == ultar_ui::event::Key::Escape && modifiers == Default::default();
+        if escape || update::back::is_alt_back(key, modifiers, rtl) {
+            self.back()?;
+        }
+        Ok(())
+    }
+
+    /// One level up like the page's back button; `false` when the page has none.
+    fn back(&mut self) -> Result<bool, AppError> {
+        let outcome = {
+            let mut c = Ctl {
+                state: &mut self.state,
+                ports: &mut self.ports,
+                ui: &mut self.ui,
+                view: &self.view,
+            };
+            update::back::back(&mut c)
+        };
+        match outcome {
+            Some(outcome) => self.apply(outcome).map(|()| true),
+            None => Ok(false),
+        }
     }
 
     /// Handles actions the toolkit emitted (also clock actions from `Ui::take_actions`).
@@ -328,7 +371,15 @@ impl App {
         if outcome.rebuild_all || lang_changed {
             view::build(&mut self.ui, &self.state, &mut self.view)?;
         } else if outcome.rebuild {
-            view::rebuild_content(&mut self.ui, &self.state, &mut self.view)?;
+            if let Err(e) = view::rebuild_content(&mut self.ui, &self.state, &mut self.view) {
+                // A page that cannot be built says so; the window stays (UI-UMBAU N10: the
+                // content froze on the previous page and the program ended without a word).
+                let area = crate::areas::AREAS
+                    .get(self.state.area)
+                    .map_or("?", |a| a.id);
+                eprintln!("ultar-settings: page {area} not built: {e:?}");
+                view::page_failed(&mut self.ui, &mut self.view)?;
+            }
         }
         if outcome.nav {
             view::refresh_nav(&mut self.ui, &self.state, &mut self.view)?;

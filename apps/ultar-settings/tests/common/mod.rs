@@ -167,14 +167,17 @@ fn display_items() -> Vec<ItemInfo> {
 
 /// One switch for every other panel settingsd lists on a laptop (an area whose panel the
 /// service does not offer is hidden); the mobile network only on the phone (one display).
+/// Where the seed has one, the switch is a setting that takes effect: areas made only of
+/// planned settings are not listed (UI-UMBAU B4) – here printers, colour, backup, cells and
+/// the mobile network.
 fn more_panels(displays: usize) -> Vec<PanelInfo> {
     let mut first = vec![
-        ("power", "power.charge_limit.enabled"),
+        ("power", "power.show_battery_percent"),
         ("windows", "windows.edge_snap"),
         ("notifications", "notifications.do_not_disturb"),
         ("region", "region.language"),
         ("date_time", "datetime.automatic"),
-        ("privacy", "privacy.camera"),
+        ("privacy", "privacy.location"),
         ("search", "search.history"),
         ("apps", "apps.autostart"),
         ("pointer", "pointer.natural_scroll"),
@@ -182,7 +185,7 @@ fn more_panels(displays: usize) -> Vec<PanelInfo> {
         ("printers", "printers.discover"),
         ("colour", "colour.management"),
         ("accessibility", "accessibility.high_contrast"),
-        ("sharing", "sharing.screen"),
+        ("sharing", "sharing.remote_control"),
         ("users", "users.list_on_login"),
         ("storage", "storage.trim"),
         ("updates", "updates.auto_system"),
@@ -237,11 +240,14 @@ pub fn panels(displays: usize) -> Vec<PanelInfo> {
         items.extend(per_display(DELL_A, 0, "1920x1080", 100, 80));
         items.extend(per_display(DELL_B, 3840, "1920x1080", 100, 80));
     }
-    let bar = vec![item(
-        "bar.displays",
-        choice(&["primary", "all"], "bar.displays"),
-        text("all"),
-    )];
+    let bar = vec![
+        item(
+            "bar.displays",
+            choice(&["primary", "all"], "bar.displays"),
+            text("all"),
+        ),
+        item("bar.show_trash", ItemKind::Toggle, SettingValue::Flag(true)),
+    ];
     let appearance = vec![
         item(
             "appearance.theme",
@@ -496,6 +502,18 @@ pub fn key(app: &mut App, key: Key) {
     app.handle(Event::Key {
         key,
         modifiers: Modifiers::NONE,
+    })
+    .expect("key");
+}
+
+/// Alt with `key` (back: the arrow to the start edge, S15).
+pub fn alt_key(app: &mut App, key: Key) {
+    app.handle(Event::Key {
+        key,
+        modifiers: Modifiers {
+            alt: true,
+            ..Modifiers::NONE
+        },
     })
     .expect("key");
 }

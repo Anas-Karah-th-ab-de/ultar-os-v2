@@ -3,206 +3,20 @@
 //! and text rows store what is typed.
 
 mod common;
+mod groups_world;
 
 use common::*;
-use ultar_bus::messages::account_local::{PictureInfo, UserKind};
-use ultar_bus::messages::settings::{
-    ChoiceInfo, ItemInfo, ItemKind, PanelInfo, RiskInfo, ScopeInfo, SettingValue,
-};
-use ultar_bus::Text;
+use groups_world::*;
+use ultar_bus::messages::account_local::UserKind;
+use ultar_bus::messages::settings::{ItemKind, SettingValue};
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::areas::{index_of, PageKind, AREAS, GROUPS};
 use ultar_settings::service::fake::Shared;
-use ultar_settings::service::system::{AppEntry, Drive, LocalUser};
 use ultar_settings::state::DialogPurpose;
-use ultar_settings::App;
 use ultar_ui::event::Key;
 use ultar_ui::tokens::ThemeKind;
-use ultar_ui::ui::NodeId;
 use ultar_ui::Size;
-
-fn row(key: &str, kind: ItemKind, value: SettingValue) -> ItemInfo {
-    let stem: Vec<&str> = key.split('.').filter(|s| *s != "<id>").collect();
-    let stem = stem.join(".");
-    ItemInfo {
-        key: key.into(),
-        label: Text::key(&format!("settings.{stem}.label")),
-        description: Text::key(&format!("settings.{stem}.desc")),
-        kind,
-        value: value.clone(),
-        default: value,
-        risk: RiskInfo::Safe,
-        scope: ScopeInfo::System,
-        writable: true,
-        pending: false,
-        template: false,
-    }
-}
-
-fn flag(key: &str) -> ItemInfo {
-    row(key, ItemKind::Toggle, SettingValue::Flag(false))
-}
-
-/// settingsd as on a phone-capable laptop: the panels of the boards, the mobile network, a
-/// text row on Date and time, the two wired rows and one waiting row on Mouse, and Sharing in full.
-fn all_panels() -> Vec<PanelInfo> {
-    let board = board_world(3, true).borrow().panels.clone();
-    let mut panels = board.unwrap_or_default();
-    panels.retain(|p| !["sharing", "date_time", "pointer"].contains(&p.id.as_str()));
-    panels.push(panel("mobile", vec![flag("mobile.data")]));
-    let zone = ItemKind::Text {
-        format: "timezone".into(),
-    };
-    let zone = row(
-        "datetime.timezone.name",
-        zone,
-        SettingValue::Text(String::new()),
-    );
-    panels.push(panel("date_time", vec![zone]));
-    let pointer = vec![
-        flag("pointer.natural_scroll"),
-        flag("pointer.touchpad.gestures"),
-    ];
-    panels.push(panel("pointer", pointer));
-    panels.push(panel("sharing", sharing_rows()));
-    panels
-}
-
-/// Sharing as settingsd lists it: a host name, switches, a choice and a list of folders.
-fn sharing_rows() -> Vec<ItemInfo> {
-    let networks = ItemKind::Choice {
-        choices: ["private", "all"]
-            .iter()
-            .map(|c| ChoiceInfo {
-                id: (*c).into(),
-                label: Text::key(&format!("settings.sharing.networks.choice.{c}")),
-            })
-            .collect(),
-    };
-    vec![
-        row(
-            "sharing.device_name",
-            ItemKind::Text {
-                format: "host".into(),
-            },
-            SettingValue::Text("ultar".into()),
-        ),
-        flag("sharing.visible"),
-        row(
-            "sharing.networks",
-            networks,
-            SettingValue::Text("private".into()),
-        ),
-        flag("sharing.files"),
-        row(
-            "sharing.files.folders",
-            ItemKind::List {
-                format: "path".into(),
-                max_len: 16,
-            },
-            SettingValue::List(Vec::new()),
-        ),
-        flag("sharing.screen"),
-        flag("sharing.ssh"),
-    ]
-}
-
-fn panel(id: &str, items: Vec<ItemInfo>) -> PanelInfo {
-    PanelInfo {
-        id: id.into(),
-        title: Text::key(&format!("settings.panel.{id}")),
-        items,
-    }
-}
-
-fn world() -> Shared {
-    let world = board_world(3, true);
-    {
-        let mut w = world.borrow_mut();
-        w.panels = Some(all_panels());
-        w.system.users = Some(vec![user("anas", true), user("leila", false)]);
-        w.system.apps = Some(vec![AppEntry {
-            id: "org.ultar.files".into(),
-            version: "0.8.0".into(),
-            permissions: vec![("network".into(), true), ("background".into(), false)],
-        }]);
-        let gib = 1u64 << 30;
-        w.system.drives = Some(vec![
-            Drive {
-                name: String::new(),
-                total_bytes: 64 * gib,
-                free_bytes: 16 * gib,
-            },
-            Drive {
-                name: "KM-USB".into(),
-                total_bytes: 8 * gib,
-                free_bytes: 6 * gib,
-            },
-        ]);
-    }
-    world
-}
-
-fn user(name: &str, current: bool) -> LocalUser {
-    LocalUser {
-        name: name.into(),
-        uid: 1000,
-        display_name: name.into(),
-        kind: if current {
-            UserKind::Administrator
-        } else {
-            UserKind::Standard
-        },
-        picture: PictureInfo::Initials,
-        auto_login: false,
-        current,
-    }
-}
-
-fn wide(world: &Shared, lang: Lang, area: &str) -> App {
-    app(
-        world,
-        lang,
-        ThemeKind::Dark,
-        content_size(1440.0, 900.0),
-        area,
-    )
-}
-
-/// Every name, value and description of the screen-reader tree, translated.
-fn texts(app: &mut App) -> Vec<String> {
-    let tree = app.ui.a11y_tree();
-    let tr = app.ui.translator().clone();
-    tree.iter()
-        .flat_map(|n| [n.name.clone(), n.value.clone(), n.description.clone()])
-        .flatten()
-        // Names of users, apps and drives are shown isolated from the text direction.
-        .map(|l| l.resolve(&tr).replace(['\u{2068}', '\u{2069}'], ""))
-        .collect()
-}
-
-/// The headings of the navigation list (its children that are not areas), translated.
-fn headings(app: &mut App) -> Vec<(String, NodeId)> {
-    let nav = app.view.nav.expect("nav");
-    let tr = app.ui.translator().clone();
-    let children = app.ui.children(nav).to_vec();
-    let mut out = Vec::new();
-    for child in children {
-        if app.view.shell.act(child).is_some() {
-            continue;
-        }
-        let text = app
-            .ui
-            .children(child)
-            .first()
-            .copied()
-            .expect("heading text");
-        let name = app.ui.a11y_node(text).and_then(|n| n.name).expect("name");
-        out.push((name.resolve(&tr).into_owned(), text));
-    }
-    out
-}
 
 #[test]
 fn every_page_opens_and_none_is_unavailable() {
@@ -222,6 +36,8 @@ fn every_page_opens_and_none_is_unavailable() {
                 tr.t("app.settings.no_service").into_owned(),
                 tr.t("app.settings.no_service.sub").into_owned(),
                 tr.t("app.settings.panel.unavailable").into_owned(),
+                // R2: no visible row without effect in the normal view
+                tr.t("app.settings.panel.not_yet").into_owned(),
             ];
             let shown = texts(&mut app);
             for text in &shown {
@@ -236,12 +52,19 @@ fn every_page_opens_and_none_is_unavailable() {
                     area.id
                 );
             }
-            if let PageKind::Panel(_) = area.page {
-                assert!(
-                    app.view.node(Act::PanelItem(0)).is_some(),
-                    "{lang:?} {}: no rows",
-                    area.id
-                );
+            if let PageKind::Panel(id) = area.page {
+                let rows = app.state.shown_rows(id);
+                if let Some((first, _)) = rows.first() {
+                    assert!(
+                        app.view.node(Act::PanelItem(*first)).is_some(),
+                        "{lang:?} {}: no rows",
+                        area.id
+                    );
+                } else if !ultar_settings::view::has_top(id) {
+                    // Only planned rows: a meaningful empty state.
+                    let empty = tr.t("app.settings.panel.planned_only").into_owned();
+                    assert!(shown.contains(&empty), "{lang:?} {}: {shown:?}", area.id);
+                }
             }
         }
     }
@@ -314,8 +137,14 @@ fn search_finds_areas_rows_and_groups_and_keeps_the_headings() {
     let mut app = wide(&world, Lang::En, "displays");
     let search = app.view.search.expect("search");
     click(&mut app, search);
-    // A row of a page: "Remote login (SSH)" is on Sharing.
+    // A planned row is not found in the normal view: "Remote login (SSH)".
     type_text(&mut app, "ssh");
+    assert!(app.view.nav_areas.is_empty(), "{:?}", app.view.nav_areas);
+    for _ in 0..3 {
+        key(&mut app, Key::Backspace);
+    }
+    // A row of a page: "Remote control for the developer" is on Sharing.
+    type_text(&mut app, "remote control");
     assert_eq!(app.view.nav_areas, vec![index_of("sharing").unwrap()]);
     let heads = headings(&mut app);
     assert_eq!(heads.len(), 1);
@@ -370,44 +199,6 @@ fn a_text_row_stores_what_is_typed_on_enter() {
     assert_eq!(
         log(&world),
         ["settings.set datetime.timezone.name=Text(\"Asia/Damascus\")"]
-    );
-}
-
-#[test]
-fn settings_nothing_follows_are_disabled_with_a_note() {
-    let world = world();
-    for lang in [Lang::Ar, Lang::En, Lang::De] {
-        let mut app = wide(&world, lang, "sharing");
-        let note = app
-            .ui
-            .translator()
-            .t("app.settings.panel.not_yet")
-            .into_owned();
-        let shown = texts(&mut app);
-        let notes = shown.iter().filter(|t| **t == note).count();
-        assert!(notes >= 7, "{lang:?}: a note on every row, found {notes}");
-        for index in 0..7 {
-            let control = app.view.node(Act::PanelItem(index)).expect("control");
-            assert!(
-                app.ui.is_disabled(control),
-                "{lang:?}: row {index} is enabled"
-            );
-        }
-        // A click on the screen sharing switch stores nothing.
-        let screen = app.view.node(Act::PanelItem(5)).expect("screen switch");
-        click(&mut app, screen);
-        assert!(log(&world).is_empty(), "{:?}", log(&world));
-    }
-    // Mouse: scrolling direction reaches the compositor, touchpad gestures nothing yet.
-    let mut app = wide(&world, Lang::En, "mouse");
-    let natural = app.view.node(Act::PanelItem(0)).expect("natural scrolling");
-    let gestures = app.view.node(Act::PanelItem(1)).expect("gestures");
-    assert!(!app.ui.is_disabled(natural));
-    assert!(app.ui.is_disabled(gestures));
-    click(&mut app, natural);
-    assert_eq!(
-        log(&world),
-        ["settings.set pointer.natural_scroll=Flag(true)"]
     );
 }
 

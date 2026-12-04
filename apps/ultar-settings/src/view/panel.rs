@@ -127,7 +127,7 @@ pub fn value_text(v: &SettingValue) -> String {
 pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError> {
     let area = AREAS.get(cx.state.area).map_or("", |a| a.id);
     title(cx, content, k(&format!("app.settings.area.{area}")))?;
-    let Some(panel) = cx.state.panel(id).cloned() else {
+    if cx.state.panel(id).is_none() {
         let error = cx
             .state
             .panels_error
@@ -137,19 +137,26 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
             .message(label(&error, cx.tr));
         cx.ui.add(content, bar)?;
         return Ok(());
-    };
+    }
     super::more::top(cx, content, id)?;
-    let card = cx.ui.add(content, Card::new())?;
-    let shown: Vec<(usize, &ItemInfo)> = panel
-        .items
-        .iter()
-        .enumerate()
-        .filter(|(_, i)| !i.template)
+    let shown: Vec<(usize, ItemInfo)> = cx
+        .state
+        .shown_rows(id)
+        .into_iter()
+        .map(|(i, item)| (i, item.clone()))
         .collect();
+    if shown.is_empty() {
+        if !super::more::has_top(id) {
+            nothing_yet(cx, content)?;
+        }
+        return Ok(());
+    }
+    let card = cx.ui.add(content, Card::new())?;
     let count = shown.len();
-    for (n, (index, item)) in shown.into_iter().enumerate() {
-        // A setting nothing follows yet says so instead of offering a switch that only
-        // stores a value.
+    for (n, (index, item)) in shown.iter().enumerate() {
+        // Without the developer option only rows that take effect are listed; with it, a
+        // setting nothing follows yet says so instead of offering a switch that only stores
+        // a value.
         let wired = crate::wired::takes_effect(id, &item.key);
         let sub = if wired {
             label(&item.description, cx.tr)
@@ -161,7 +168,7 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
             row = row.last();
         }
         let row = cx.ui.add(card, row)?;
-        let shown_control = control(cx, row, index, item, wired && item.writable)?;
+        let shown_control = control(cx, row, *index, item, wired && item.writable)?;
         let note = match (wired, item.writable) {
             (false, _) => "app.settings.panel.not_yet",
             (true, false) => "app.settings.panel.read_only",
@@ -172,6 +179,17 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
             cx.ui.set_tooltip(node, Some(k(note)))?;
         }
     }
+    Ok(())
+}
+
+/// A panel none of whose rows takes effect yet: an empty state that says so and where the
+/// planned settings can be seen – instead of greyed rows without effect (R2).
+fn nothing_yet(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+    let area = AREAS.get(cx.state.area).copied().unwrap_or(AREAS[0]);
+    let card = cx.ui.add(content, Card::padded())?;
+    let empty = EmptyState::new(area.icon, k("app.settings.panel.planned_only"))
+        .message(k("app.settings.panel.planned_only.sub"));
+    cx.ui.add(card, empty)?;
     Ok(())
 }
 
@@ -301,6 +319,7 @@ fn control(
             cx.act_sized(row, slider, wide, act)?
         }
         Control::Edit(text) => {
+            let text = in_effect(cx.state, &item.key, text);
             let field = TextField::new(name).text(&text).max_len(MAX_EDIT);
             // Free text may be Arabic; times, paths, hosts, names and numbers read left to
             // right.
@@ -320,6 +339,31 @@ fn control(
         Control::Places(paths) => place(cx, row, index, &paths, usable, "add")?,
     };
     Ok(Some(id))
+}
+
+/// The input languages of the Keyboard page.
+pub const INPUT_LANGUAGES: &str = "keyboard.input_languages";
+
+/// What an editable row shows: its value, or for an empty list of input languages the ones
+/// in effect – the region's layouts (`ar_en` → "ar, en"), as the shell uses them (UI-UMBAU N8:
+/// the field stood empty while Arabic and English were active).
+pub fn in_effect(state: &crate::state::State, key: &str, text: String) -> String {
+    if key != INPUT_LANGUAGES || !text.trim().is_empty() {
+        return text;
+    }
+    let layouts = state
+        .panels
+        .iter()
+        .flat_map(|p| p.items.iter())
+        .find(|i| i.key == "region.keyboard.layouts")
+        .map(|i| &i.value);
+    match layouts {
+        Some(SettingValue::Text(t)) if !t.is_empty() => {
+            let sep = format!("{LIST_SEPARATOR} ");
+            t.split('_').collect::<Vec<_>>().join(&sep)
+        }
+        _ => text,
+    }
 }
 
 /// The end of a place row: what is chosen, "Remove" (only with something chosen) and the

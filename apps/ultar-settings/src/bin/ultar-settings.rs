@@ -150,9 +150,12 @@ fn run(o: Options) -> Result<(), AppError> {
         app.apply_stored_theme();
     }
     std::mem::swap(window.ui_mut(), &mut app.ui);
+    // Alt+arrow (back, S15) reaches the app before the widget tree moves the focus with it.
+    window.set_shortcuts(Some(ultar_settings::update::back::is_shortcut));
     loop {
         let size = window.ui_mut().size();
         let actions = window.dispatch(Some(POLL)).map_err(surface_err)?;
+        let mut window_keys = window.take_unhandled_keys();
         if window.window().close_requested() {
             return Ok(());
         }
@@ -162,6 +165,10 @@ fn run(o: Options) -> Result<(), AppError> {
                 app.resized()?;
             }
             app.actions(actions)?;
+            // Escape the widget tree did not use, and the shortcuts: back (S15).
+            for key in window_keys.drain(..) {
+                app.key(key)?;
+            }
             app.poll()
         })();
         std::mem::swap(window.ui_mut(), &mut app.ui);
@@ -177,7 +184,11 @@ fn main() -> ExitCode {
     match parse(std::env::args().skip(1)).and_then(run) {
         Ok(()) => ExitCode::SUCCESS,
         Err(AppError::Usage) => ExitCode::from(2),
-        Err(_) => ExitCode::FAILURE,
+        Err(e) => {
+            // One line in the launcher's log: why the window went (never a value).
+            eprintln!("ultar-settings: stopped: {e}");
+            ExitCode::FAILURE
+        }
     }
 }
 

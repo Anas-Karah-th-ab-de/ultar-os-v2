@@ -1,12 +1,12 @@
 //! The system display on the desktop background: the card in the top corner opposite the
-//! icons, the values in the language's form, a dash where the device does not measure, and
-//! the picture in both themes and both languages.
+//! icons, off by default, the values in the language's form, "measuring…" or the reason
+//! where there is no value, and the picture in both themes and both languages.
 
 mod common;
 
 use common::shots::*;
 use common::*;
-use ultar_desktop::model::metrics::{Gauge, Metrics};
+use ultar_desktop::model::metrics::{Gauge, Metrics, Status};
 use ultar_desktop::model::prefs::Corner;
 use ultar_desktop::shell::Outcome;
 use ultar_desktop::view::{metrics, Target};
@@ -28,11 +28,19 @@ fn busy() -> Metrics {
         net: Some((1_258_291, 87_040)),
         history: [wave(8, 30), wave(30, 6), Vec::new(), wave(10, 90)],
         upload: wave(2, 12),
+        status: [
+            Status::Ready,
+            Status::Ready,
+            Status::NotOffered,
+            Status::Ready,
+        ],
     }
 }
 
 fn harness(lang: Lang, theme: ThemeKind) -> Harness {
     let mut h = Harness::new(lang, theme);
+    // Off by default (B8): the person turned it on.
+    h.shell.d.prefs.desk.metrics = true;
     h.shell.d.places.metrics = busy();
     h.apply(Outcome::surfaces());
     h
@@ -46,7 +54,7 @@ fn text(v: &ultar_desktop::view::View, gauge: Gauge) -> String {
 }
 
 #[test]
-fn the_values_read_in_the_language_and_a_dash_stands_for_what_is_not_measured() {
+fn the_values_read_in_the_language_and_a_missing_one_says_why() {
     let h = harness(Lang::En, ThemeKind::Dark);
     let tr = &h.shell.tr;
     let m = busy();
@@ -55,7 +63,23 @@ fn the_values_read_in_the_language_and_a_dash_stands_for_what_is_not_measured() 
     assert_eq!(shown(Gauge::Cpu), "23%");
     assert_eq!(shown(Gauge::Ram), "5.1 GB of 15.5 GB");
     assert_eq!(shown(Gauge::Net), "↓ 1.1 MB/s  ↑ 85.0 KB/s");
-    assert_eq!(shown(Gauge::Gpu), "–", "no GPU load on this device");
+    assert_eq!(
+        shown(Gauge::Gpu),
+        "Not offered by this device",
+        "no GPU load on this device"
+    );
+    let mut waiting = Metrics::default();
+    let say = |m: &Metrics, g| plain(metrics::value(m, g, tr).resolve(tr).into_owned());
+    assert_eq!(
+        say(&waiting, Gauge::Cpu),
+        "Measuring…",
+        "before the first reading"
+    );
+    waiting.status[0] = Status::Unreadable;
+    assert_eq!(say(&waiting, Gauge::Cpu), "Could not be read");
+    for g in Gauge::ALL {
+        assert_ne!(say(&Metrics::default(), g), "–", "never a bare dash");
+    }
     let de = harness(Lang::De, ThemeKind::Dark);
     let tr = &de.shell.tr;
     assert_eq!(
@@ -64,6 +88,16 @@ fn the_values_read_in_the_language_and_a_dash_stands_for_what_is_not_measured() 
     );
     let v = h.background();
     assert!(!text(&v, Gauge::Cpu).is_empty() || v.node(&Target::MetricGraph(Gauge::Cpu)).is_some());
+}
+
+#[test]
+fn the_display_is_off_until_turned_on() {
+    let h = Harness::new(Lang::En, ThemeKind::Dark);
+    assert!(!h.shell.d.prefs.desk.metrics);
+    assert!(h
+        .background()
+        .node(&Target::MetricValue(Gauge::Cpu))
+        .is_none());
 }
 
 #[test]

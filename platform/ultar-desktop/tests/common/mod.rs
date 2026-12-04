@@ -73,9 +73,13 @@ pub fn board_desktop(lang: Lang, theme: ThemeKind) -> Desktop {
         names: vec!["ar".into(), "en".into()],
         active: if lang == Lang::Ar { 0 } else { 1 },
     };
+    // The board's machine has Wi-Fi and Bluetooth (the capabilities name them); their
+    // services do not run, so their tiles carry that hint (B10).
     d.presence = Presence {
         settings: true,
         launcher: true,
+        wifi: Some(true),
+        bluetooth: Some(true),
         ..Presence::default()
     };
     // The installed apps of the AppGrid board: the base system plus Firefox from the Store.

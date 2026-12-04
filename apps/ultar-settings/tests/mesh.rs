@@ -384,3 +384,22 @@ fn the_person_chooses_the_model_and_a_server_of_their_own() {
         "claude"
     );
 }
+
+#[test]
+fn a_devices_page_goes_back_by_escape_and_alt_arrow() {
+    let (_, mut app) = open(Lang::Ar, Some(mesh(true)));
+    press(&mut app, Act::MeshDevice(0));
+    assert_eq!(app.state.sub, SubPage::MeshDevice);
+    key(&mut app, ultar_ui::event::Key::Escape);
+    assert_eq!(app.state.sub, SubPage::None, "Escape");
+    press(&mut app, Act::MeshDevice(0));
+    // Arabic: the start edge is on the right.
+    alt_key(&mut app, ultar_ui::event::Key::ArrowLeft);
+    assert_eq!(
+        app.state.sub,
+        SubPage::MeshDevice,
+        "Alt+Left is the end edge"
+    );
+    alt_key(&mut app, ultar_ui::event::Key::ArrowRight);
+    assert_eq!(app.state.sub, SubPage::None, "Alt+Right");
+}

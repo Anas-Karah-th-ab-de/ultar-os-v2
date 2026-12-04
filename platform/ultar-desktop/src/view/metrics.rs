@@ -5,7 +5,7 @@
 //! ([`value`], [`meter`]); the card is built again only when it appears or moves.
 
 use super::{Target, View};
-use crate::model::metrics::{Gauge, Metrics};
+use crate::model::metrics::{Gauge, Metrics, Status};
 use crate::model::Desktop;
 use ultar_i18n::units::{format_percent, format_size};
 use ultar_i18n::{Arg, Translator};
@@ -32,8 +32,8 @@ fn look(gauge: Gauge) -> (IconId, &'static str) {
     }
 }
 
-/// The text of a gauge's value: `23%`, `5.2 GB of 15.6 GB`, `↓ 1.2 MB/s ↑ 85 KB/s`, or a dash
-/// where the device does not offer it.
+/// The text of a gauge's value: `23%`, `5.2 GB of 15.6 GB`, `↓ 1.2 MB/s ↑ 85 KB/s`; without
+/// one, what stands instead: "measuring…" or the reason (not offered, could not be read).
 pub fn value(m: &Metrics, gauge: Gauge, tr: &Translator) -> Label {
     let text = match gauge {
         Gauge::Cpu => m.cpu.map(|v| format_percent(i64::from(v), tr)),
@@ -57,7 +57,19 @@ pub fn value(m: &Metrics, gauge: Gauge, tr: &Translator) -> Label {
             )
         }),
     };
-    text.map_or_else(|| Label::key("desk.metrics.none"), |t| Label::data(&t))
+    text.map_or_else(
+        || Label::key(missing_key(m.status[gauge.index()])),
+        |t| Label::data(&t),
+    )
+}
+
+/// What a gauge without a value shows.
+const fn missing_key(status: Status) -> &'static str {
+    match status {
+        Status::Measuring | Status::Ready => "desk.metrics.measuring",
+        Status::NotOffered => "desk.metrics.not_offered",
+        Status::Unreadable => "desk.metrics.unreadable",
+    }
 }
 
 /// The history chart of a gauge.

@@ -2,6 +2,7 @@
 //! drawing here; the [`Outcome`] tells the app what to rebuild.
 
 mod account;
+pub mod back;
 mod bluetooth;
 mod cloud;
 mod display;
@@ -408,8 +409,9 @@ pub fn read_release(path: &std::path::Path) -> Option<(String, String)> {
         .read_to_string(&mut text)
         .ok()?;
     let version = ultar_brand::release::field(&text, "VERSION_ID")?.to_owned();
+    // Without BUILD_ID the page says "not known" (never a bare dash, rule R5).
     let build = ultar_brand::release::field(&text, "BUILD_ID")
-        .unwrap_or("—")
+        .unwrap_or_default()
         .to_owned();
     Some((version, build))
 }

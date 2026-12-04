@@ -1,0 +1,79 @@
+//! Reference pictures of the Settings app (UI-UMBAU B5): every area the wide sidebar lists,
+//! at the boards' wide size, and the compact list plus one compact page – each in Arabic and
+//! English, dark and light. Stable names: `area-<id>`, `compact-list`, `compact-displays`
+//! (`tests/snapshots/<name>-<lang>-<theme>.png`). `ULTAR_UPDATE_SNAPSHOTS=1` writes them.
+
+mod common;
+
+use common::*;
+use std::path::PathBuf;
+use ultar_i18n::Lang;
+use ultar_settings::areas::AREAS;
+use ultar_ui::snapshot::Snapshots;
+use ultar_ui::tokens::ThemeKind;
+use ultar_ui::Size;
+
+const VARIANTS: [(Lang, ThemeKind); 4] = [
+    (Lang::Ar, ThemeKind::Dark),
+    (Lang::Ar, ThemeKind::Light),
+    (Lang::En, ThemeKind::Dark),
+    (Lang::En, ThemeKind::Light),
+];
+
+/// The phone's size (boards *CompactSettings*).
+const COMPACT: Size = Size::new(360.0, 712.0);
+
+fn set() -> Snapshots {
+    Snapshots::new(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots"))
+}
+
+/// The app opened on `area` (the stored theme of the fake world is not applied: the picture
+/// shows the variant asked for).
+fn opened(
+    world: &ultar_settings::service::fake::Shared,
+    v: (Lang, ThemeKind),
+    size: Size,
+    area: &str,
+) -> ultar_settings::App {
+    app(world, v.0, v.1, size, area)
+}
+
+#[test]
+fn every_area_matches_its_reference() {
+    let set = set();
+    let mut problems = Vec::new();
+    for v in VARIANTS {
+        let world = board_world(3, true);
+        let listed = opened(&world, v, content_size(1440.0, 900.0), "displays")
+            .view
+            .nav_areas
+            .clone();
+        for index in listed {
+            let id = AREAS[index].id;
+            let mut app = opened(&world, v, content_size(1440.0, 900.0), id);
+            if let Err(e) = set.assert_ui(&format!("area-{id}"), &mut app.ui) {
+                problems.push(format!("{id} {v:?}: {e}"));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+}
+
+#[test]
+fn the_compact_list_and_a_compact_page_match_their_references() {
+    let set = set();
+    let mut problems = Vec::new();
+    for v in VARIANTS {
+        let world = board_world(1, true);
+        let mut list = opened(&world, v, COMPACT, "displays");
+        list.state.compact_list = true;
+        ultar_settings::view::build(&mut list.ui, &list.state, &mut list.view).expect("build");
+        let mut page = opened(&world, v, COMPACT, "displays");
+        for (name, app) in [("compact-list", &mut list), ("compact-displays", &mut page)] {
+            if let Err(e) = set.assert_ui(name, &mut app.ui) {
+                problems.push(format!("{name} {v:?}: {e}"));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+}

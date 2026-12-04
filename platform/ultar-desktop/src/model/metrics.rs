@@ -3,7 +3,9 @@
 //! history. Read straight from the kernel's files every [`SAMPLE_MS`] – `/proc/stat`,
 //! `/proc/meminfo`, `/proc/net/dev`, the GPU's busy time (`/proc/ultar/gpu_busy_ns` on the
 //! Ultar kernel, `gpu_busy_percent` of the DRM card or the Adreno's busy share on Linux).
-//! What a device does not offer stays `None` and is shown as not measurable.
+//! Each value carries its [`Status`]: measuring until the first (for a rate: the second)
+//! reading, then ready – or why there is none (the device does not offer it, the file could
+//! not be read), so the card never shows a bare dash (UI-UMBAU B8, rule R3).
 
 use std::path::PathBuf;
 
@@ -40,6 +42,33 @@ impl Gauge {
     }
 }
 
+/// Where a value stands.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Status {
+    /// Not read yet, or a rate waiting for its second reading.
+    #[default]
+    Measuring,
+    /// The value is there.
+    Ready,
+    /// The device does not offer it (no such file).
+    NotOffered,
+    /// The file is there but could not be read or understood.
+    Unreadable,
+}
+
+impl Status {
+    /// The status of a value read from a file: `text` is the file (`None`: missing),
+    /// `parsed` whether it was understood, `value` whether a value came out of it.
+    fn of(text: Option<&str>, parsed: bool, value: bool) -> Status {
+        match (text, parsed, value) {
+            (None, ..) => Status::NotOffered,
+            (Some(_), false, _) => Status::Unreadable,
+            (Some(_), true, false) => Status::Measuring,
+            (Some(_), true, true) => Status::Ready,
+        }
+    }
+}
+
 /// The values as last read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Metrics {
@@ -56,6 +85,8 @@ pub struct Metrics {
     pub history: [Vec<u8>; 4],
     /// The upload's history (same scale as the network's).
     pub upload: Vec<u8>,
+    /// Where each value stands, by [`Gauge::index`].
+    pub status: [Status; 4],
 }
 
 impl Metrics {
@@ -179,7 +210,8 @@ impl Sampler {
     /// Reads every value at `now_ms` into `m` (a rate needs two readings: the first one
     /// leaves it unknown).
     pub fn sample(&mut self, now_ms: u64, m: &mut Metrics) {
-        let times = self.read("proc/stat").as_deref().and_then(cpu_times);
+        let stat = self.read("proc/stat");
+        let times = stat.as_deref().and_then(cpu_times);
         m.cpu = match (self.cpu, times) {
             (Some(a), Some(b)) if b.1 > a.1 => {
                 Some(((b.0.saturating_sub(a.0)) * 100 / (b.1 - a.1)).min(100) as u8)
@@ -187,9 +219,12 @@ impl Sampler {
             _ => None,
         };
         self.cpu = times;
-        m.ram = self.read("proc/meminfo").as_deref().and_then(memory);
-        m.gpu = self.gpu(now_ms);
-        m.net = self.net(now_ms);
+        m.status[0] = Status::of(stat.as_deref(), times.is_some(), m.cpu.is_some());
+        let meminfo = self.read("proc/meminfo");
+        m.ram = meminfo.as_deref().and_then(memory);
+        m.status[1] = Status::of(meminfo.as_deref(), m.ram.is_some(), m.ram.is_some());
+        m.gpu = self.gpu(now_ms, &mut m.status[2]);
+        m.net = self.net(now_ms, &mut m.status[3]);
         push(&mut m.history[0], m.cpu);
         let ram = m.percent(Gauge::Ram);
         push(&mut m.history[1], ram);
@@ -197,12 +232,14 @@ impl Sampler {
         self.net_history(m);
     }
 
-    fn gpu(&mut self, now_ms: u64) -> Option<u8> {
+    fn gpu(&mut self, now_ms: u64, status: &mut Status) -> Option<u8> {
+        *status = Status::NotOffered;
         let (rel, source) = GPU_FILES
             .iter()
             .find(|(rel, _)| self.root.join(rel).exists())?;
-        let value: u64 = self.read(rel)?.trim().parse().ok()?;
-        match source {
+        let text = self.read(rel);
+        let parsed: Option<u64> = text.as_deref().and_then(|t| t.trim().parse().ok());
+        let value = parsed.and_then(|value| match source {
             GpuSource::Percent => Some(value.min(100) as u8),
             GpuSource::BusyNs => {
                 let last = self.gpu.replace((value, now_ms));
@@ -210,14 +247,25 @@ impl Sampler {
                 let wall_ns = now_ms.checked_sub(at).filter(|d| *d > 0)? * 1_000_000;
                 Some((value.saturating_sub(before) * 100 / wall_ns).min(100) as u8)
             }
-        }
+        });
+        // A file that exists but cannot be read is unreadable, not missing.
+        *status = Status::of(
+            Some(text.as_deref().unwrap_or("")),
+            parsed.is_some(),
+            value.is_some(),
+        );
+        value
     }
 
-    fn net(&mut self, now_ms: u64) -> Option<(u64, u64)> {
-        let (rx, tx) = self.read("proc/net/dev").as_deref().and_then(traffic)?;
+    fn net(&mut self, now_ms: u64, status: &mut Status) -> Option<(u64, u64)> {
+        let text = self.read("proc/net/dev");
+        let counted = text.as_deref().and_then(traffic);
+        *status = Status::of(text.as_deref(), counted.is_some(), false);
+        let (rx, tx) = counted?;
         let last = self.net.replace((rx, tx, now_ms));
         let (rx0, tx0, at) = last?;
         let ms = now_ms.checked_sub(at).filter(|d| *d > 0)?;
+        *status = Status::Ready;
         Some((
             rx.saturating_sub(rx0) * 1000 / ms,
             tx.saturating_sub(tx0) * 1000 / ms,
@@ -304,6 +352,8 @@ mod tests {
             (None, None, None),
             "rates need two readings"
         );
+        let measuring = Status::Measuring;
+        assert_eq!(m.status, [measuring, Status::Ready, measuring, measuring]);
         assert_eq!(m.percent(Gauge::Ram), Some(75));
         write("proc/stat", "cpu  150 0 0 950 0 0 0 0 0 0\n");
         write(
@@ -319,10 +369,22 @@ mod tests {
         assert_eq!(m.history[1], vec![75, 75]);
         assert_eq!(m.history[3], vec![100]);
         assert_eq!(m.upload, vec![25]);
+        assert_eq!(m.status, [Status::Ready; 4]);
+        write("proc/stat", "garbage\n");
+        s.sample(4000, &mut m);
+        assert_eq!(
+            m.status[0],
+            Status::Unreadable,
+            "a file that is not understood"
+        );
         // A device without the files: nothing measurable.
         let mut none = Metrics::default();
         Sampler::new(dir.join("missing")).sample(0, &mut none);
-        assert_eq!(none, Metrics::default());
+        assert_eq!(
+            (none.cpu, none.ram, none.gpu, none.net),
+            (None, None, None, None)
+        );
+        assert_eq!(none.status, [Status::NotOffered; 4], "the reason is kept");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

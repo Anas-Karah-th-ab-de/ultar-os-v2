@@ -1,8 +1,9 @@
 //! The quick settings: which tiles exist, their state and whether they can be used now.
 //!
-//! A tile appears only with its hardware (DESKTOP-SPEC §5.1); hardware the shell does not
-//! know about yet counts as present. A tile whose service is missing is shown disabled with
-//! the reason as its state line – never a click without effect.
+//! A tile appears only with its capability (DESKTOP-SPEC §5.1, UI-UMBAU B10): its service
+//! reports it, or the device's capabilities name its hardware. Hardware that is there while
+//! its service is not running keeps its tile with that clear hint as the state line; a tile
+//! without either is not shown – never a tile without effect.
 
 pub use super::media::RemovableMedia;
 use super::services::Services;
@@ -254,7 +255,7 @@ fn service_tile(id: TileId, presence: &Presence, svc: &Services) -> Option<Tile>
         }
         TileId::Vpn => {
             if let Some(vpn) = &svc.vpn {
-                return Some(vpn_tile(vpn));
+                return vpn_tile(vpn);
             }
         }
         TileId::Bluetooth => {
@@ -269,12 +270,13 @@ fn service_tile(id: TileId, presence: &Presence, svc: &Services) -> Option<Tile>
         }
         _ => {}
     }
-    // No service on the bus (VPN, mobile data, or one that never reported).
-    Some(Tile {
+    // No service on the bus: only hardware the device's capabilities name keeps its tile,
+    // with the clear hint that its service is not running (VPN, airplane mode: none).
+    (hardware == Some(true)).then_some(Tile {
         id,
         on: false,
-        detail: "desk.reason.no_service",
-        avail: Avail::Disabled("desk.reason.no_service"),
+        detail: "desk.reason.service_down",
+        avail: Avail::Disabled("desk.reason.service_down"),
     })
 }
 
@@ -313,14 +315,32 @@ fn wifi_line(mut tile: Tile, svc: &Services) -> Tile {
     tile
 }
 
-/// The VPN from `vpn.state`: on while up or connecting; disabled without TUN or right.
-fn vpn_tile(vpn: &ultar_bus::messages::vpn::VpnState) -> Tile {
+/// The VPN from `vpn.state`: on while up or connecting; disabled without the right; not
+/// shown without TUN in the kernel (no capability).
+fn vpn_tile(vpn: &ultar_bus::messages::vpn::VpnState) -> Option<Tile> {
+    use ultar_bus::messages::vpn::VpnUnavailable;
+    if !vpn.available && vpn.unavailable == Some(VpnUnavailable::NoTun) {
+        return None;
+    }
     let reason = super::wifi::vpn_reason(vpn);
-    Tile {
+    Some(Tile {
         id: TileId::Vpn,
         on: super::wifi::vpn_on(vpn),
         detail: reason.unwrap_or_else(|| super::wifi::vpn_key(vpn)),
         avail: reason.map_or(Avail::Ready, Avail::Disabled),
+    })
+}
+
+/// The short form of a tile's reason for its state line (the full one is its tooltip).
+pub fn short_reason(reason: &str) -> &'static str {
+    match reason {
+        "desk.reason.service_down" => "desk.reason.short.service_down",
+        "desk.reason.no_settings" => "desk.reason.short.no_settings",
+        "desk.reason.no_launcher" => "desk.reason.short.no_launcher",
+        "desk.reason.radio_switch" => "desk.reason.short.radio_switch",
+        "desk.reason.airplane" => "desk.reason.short.airplane",
+        "desk.reason.vpn_no_right" => "desk.reason.short.no_right",
+        _ => "desk.reason.short",
     }
 }
 
@@ -482,11 +502,33 @@ mod tests {
         };
         let none = Services::default();
         let all = tiles(&p, &v, &none);
-        assert_eq!(all.len(), 9, "no mesh component");
+        let ids: Vec<TileId> = all.iter().map(|t| t.id).collect();
+        // No service and no known hardware: Wi-Fi, Bluetooth, airplane mode, VPN and Mesh
+        // have no capability here and are not shown (B10).
+        assert_eq!(
+            ids,
+            [
+                TileId::Wired,
+                TileId::NightLight,
+                TileId::Dark,
+                TileId::Dnd,
+                TileId::PowerMode
+            ]
+        );
         let dark = all.iter().find(|t| t.id == TileId::Dark).unwrap();
         assert!(dark.on && dark.avail == Avail::Ready);
+        // Wi-Fi hardware the capabilities name, its service not running: a clear hint.
+        let radio = Presence {
+            wifi: Some(true),
+            ..p
+        };
+        let all = tiles(&radio, &v, &none);
         let wifi = all.iter().find(|t| t.id == TileId::Wifi).unwrap();
-        assert_eq!(wifi.avail, Avail::Disabled("desk.reason.no_service"));
+        assert_eq!(wifi.avail, Avail::Disabled("desk.reason.service_down"));
+        assert_eq!(
+            short_reason("desk.reason.service_down"),
+            "desk.reason.short.service_down"
+        );
         let no_wifi = Presence {
             wifi: Some(false),
             ..p

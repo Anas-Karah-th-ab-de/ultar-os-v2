@@ -124,9 +124,13 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, node: NodeId, kind: ActionKind) -> Outc
     }
 }
 
-/// Back: compact – to the list of areas; wide – to the area the user came from.
+/// Back one level: from "create account" to the account page (S15); from the account
+/// page, compact – to the list of areas; wide – to the area the user came from.
 fn back(state: &mut State) -> Outcome {
-    state.sub = SubPage::None;
+    if state.sub != SubPage::None {
+        state.sub = SubPage::None;
+        return Outcome::rebuild();
+    }
     if state.compact {
         state.compact_list = true;
         return Outcome {

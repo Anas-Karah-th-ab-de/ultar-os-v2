@@ -22,6 +22,22 @@ pub fn inches(tenths: u16) -> String {
     }
 }
 
+/// A resolution as written: width × height, kept left to right inside Arabic text (without
+/// the isolate the right-to-left paragraph shows "1080 × 1920" – UI-UMBAU N7).
+pub fn resolution_text(w: u32, h: u32) -> String {
+    ultar_ui::text::isolate(&format!("{w} × {h}"))
+}
+
+/// Largest panel still called "built-in" (tenths of an inch): a framebuffer without a
+/// connector reports every screen as internal, and a 31.5″ desk monitor is no built-in panel
+/// (UI-UMBAU N7). Larger ones are named plainly "Display 31.5″".
+pub const MAX_BUILT_IN_TENTHS: u16 = 190;
+
+/// `true` when the display is named as the built-in one.
+pub fn named_built_in(d: &DisplayEntry) -> bool {
+    d.internal && d.diagonal_tenths <= MAX_BUILT_IN_TENTHS
+}
+
 /// Short name of a display (tiles, choices): "Built-in 15.6″" / "Dell 24″".
 pub fn short_name(d: &DisplayEntry) -> Label {
     let size = if d.diagonal_tenths > 0 {
@@ -29,8 +45,11 @@ pub fn short_name(d: &DisplayEntry) -> Label {
     } else {
         String::new()
     };
-    if d.internal {
+    if named_built_in(d) {
         return Label::key_with("app.settings.display.builtin_short", &[("size", &size)]);
+    }
+    if d.internal {
+        return Label::key_with("app.settings.display.screen", &[("size", &size)]);
     }
     let name = if d.name.is_empty() { &d.id } else { &d.name };
     Label::data(format!("{name} {size}").trim())
@@ -38,7 +57,7 @@ pub fn short_name(d: &DisplayEntry) -> Label {
 
 /// Long name (card title): "Built-in display 15.6″" / "Dell 24″".
 pub fn long_name(d: &DisplayEntry) -> Label {
-    if d.internal {
+    if named_built_in(d) {
         let size = inches(d.diagonal_tenths);
         return Label::key_with("app.settings.display.builtin_long", &[("size", &size)]);
     }
@@ -489,7 +508,7 @@ fn card_header(cx: &mut Cx<'_>, card: NodeId, d: &DisplayEntry) -> Result<(), Ui
         .add(texts, Text::new(long_name(d)).spec(spec::card_title()))?;
     let res = d
         .resolution_px()
-        .map_or_else(String::new, |(w, h)| format!("{w} × {h}"));
+        .map_or_else(String::new, |(w, h)| resolution_text(w, h));
     let kind = if d.internal { "internal" } else { "external" };
     let sub = Label::key_with(
         format!("app.settings.display.summary.{kind}"),
@@ -532,7 +551,7 @@ pub fn resolution_choices(d: &DisplayEntry) -> Choices {
     let labels = list
         .iter()
         .map(|&(w, h)| {
-            let text = format!("{w} × {h}");
+            let text = resolution_text(w, h);
             if Some((w, h)) == preferred {
                 Label::key_with("app.settings.display.recommended_f", &[("value", &text)])
             } else {

@@ -153,11 +153,12 @@ fn volume_output_and_screenshot() {
     h.apply(Outcome::surfaces());
     h.click_popup(Target::Screenshot);
     assert_eq!(h.take(), vec![Effect::Service(Call::Screenshot)]);
-    // Without a sound device the controls say why.
+    // Without a sound device the controls are not there (B10).
     h.shell.d.svc.audio.as_mut().unwrap().present = false;
     h.shell.d.open = Open::Quick(QuickPage::Tiles);
     h.apply(Outcome::surfaces());
-    assert!(!enabled(&h, &Target::Volume) && !enabled(&h, &Target::Output));
+    let p = h.popup.as_ref().unwrap();
+    assert!(p.view.node(&Target::Volume).is_none() && p.view.node(&Target::Output).is_none());
 }
 
 #[test]

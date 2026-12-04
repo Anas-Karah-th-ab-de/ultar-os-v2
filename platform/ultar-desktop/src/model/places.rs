@@ -121,16 +121,16 @@ impl Places {
     }
 }
 
-/// The name a shortcut shows: its own, or its app's in the current language (the app id
-/// when the app is not installed).
+/// The name a shortcut shows: its own, or its app's in the current language (the neutral
+/// "App" when the app is not known – never its id).
 pub fn shown_name(s: &Shortcut, catalog: &[super::apps::AppInfo], tr: &Translator) -> String {
     if let Some(name) = &s.name {
         return name.clone();
     }
-    catalog
-        .iter()
-        .find(|a| a.id == s.app)
-        .map_or_else(|| s.app.clone(), |a| a.display_name(tr))
+    super::apps::named(catalog, &s.app)
+        .1
+        .resolve(tr)
+        .into_owned()
 }
 
 /// Reads the person's shortcuts (an unreadable or damaged file leaves none; unknown or

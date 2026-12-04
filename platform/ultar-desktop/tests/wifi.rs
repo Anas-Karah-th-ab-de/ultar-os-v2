@@ -270,26 +270,24 @@ fn the_wifi_tile_names_the_network_and_the_list_needs_a_device() {
 #[test]
 fn the_vpn_tile_and_its_connections() {
     let mut h = harness();
-    // No VPN service: the reason as tooltip, and a click opens the VPN page saying it.
-    let p = h.popup.as_ref().unwrap();
-    let tile = p.view.node(&Target::Tile(TileId::Vpn)).unwrap();
-    assert!(!p.view.ui.is_disabled(tile) && p.view.ui.tooltip(tile).is_some());
-    h.click_popup(Target::Tile(TileId::Vpn));
-    assert_eq!(h.shell.d.open, Open::Quick(QuickPage::Vpn));
-    assert!(h
-        .popup
-        .as_ref()
-        .unwrap()
-        .view
-        .node(&Target::VpnSwitch)
-        .is_some_and(|n| { h.popup.as_ref().unwrap().view.ui.is_disabled(n) }));
-    h.click_popup(Target::QuickBack);
-    assert_eq!(h.shell.d.open, Open::Quick(QuickPage::Tiles));
-    // No TUN in the kernel: disabled with that reason.
+    // No VPN service, or no TUN in the kernel: no VPN capability, no tile (B10).
+    let gone = |h: &Harness| {
+        let p = h.popup.as_ref().unwrap();
+        p.view.node(&Target::Tile(TileId::Vpn)).is_none()
+            && p.view.node(&Target::TileMore(TileId::Vpn)).is_none()
+    };
+    assert!(gone(&h), "no VPN service");
     let mut no_tun = vpn(&[], VpnStatus::Off);
     no_tun.available = false;
     no_tun.unavailable = Some(VpnUnavailable::NoTun);
     h.shell.d.svc.vpn = Some(no_tun);
+    h.apply(Outcome::surfaces());
+    assert!(gone(&h), "no TUN");
+    // No right to change it: shown, with that reason.
+    let mut no_right = vpn(&[], VpnStatus::Off);
+    no_right.available = false;
+    no_right.unavailable = Some(VpnUnavailable::NoRight);
+    h.shell.d.svc.vpn = Some(no_right);
     h.apply(Outcome::surfaces());
     let p = h.popup.as_ref().unwrap();
     let tile = p.view.node(&Target::Tile(TileId::Vpn)).unwrap();
@@ -298,7 +296,7 @@ fn the_vpn_tile_and_its_connections() {
             .ui
             .tooltip(tile)
             .and_then(|l| l.key_name().map(str::to_owned)),
-        Some("desk.reason.vpn_no_tun".to_owned())
+        Some("desk.reason.vpn_no_right".to_owned())
     );
     // Nothing set up: the tile opens Settings > Network > VPN.
     h.shell.d.svc.vpn = Some(vpn(&[], VpnStatus::Off));

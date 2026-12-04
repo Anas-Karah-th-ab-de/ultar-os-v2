@@ -124,7 +124,7 @@ fn the_menu_lists_only_what_works_in_windows_order() {
     h.apply(ultar_desktop::shell::Outcome::surfaces());
     assert_eq!(
         names(&h)[4..7],
-        ["Network connections", "Disks", "Terminal"]
+        ["Network connections", "Drives", "Terminal"]
     );
     // The terminal removed: its line goes, the group's line stays where it was.
     h.shell.d.catalog.retain(|a| a.id != "org.ultar.terminal");
@@ -146,7 +146,7 @@ fn every_entry_leads_to_its_place() {
     assert_eq!(choose(&mut h, "System"), page("about"));
     assert_eq!(choose(&mut h, "Drivers and hardware"), page("drivers"));
     assert_eq!(choose(&mut h, "Network connections"), page("network"));
-    assert_eq!(choose(&mut h, "Disks"), app(DISKS, Opening::start()));
+    assert_eq!(choose(&mut h, "Drives"), app(DISKS, Opening::start()));
     let terminal = app("org.ultar.terminal", Opening::start());
     assert_eq!(choose(&mut h, "Terminal"), terminal);
     let settings = app("org.ultar.settings", Opening::start());

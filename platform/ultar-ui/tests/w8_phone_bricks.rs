@@ -2,7 +2,8 @@
 //! (`RadioLayout::Choices`), the action button inside a text field (`TextField::end_action`),
 //! pill tabs (`Tabs::pills`) and tile / toggle buttons (`Button::tile`, `Button::toggled`).
 //! Behaviour, sizes and colours against the boards, plus snapshots (ar/en × dark/light) in
-//! `tests/snapshots/phone-bricks/`.
+//! `tests/snapshots/phone-bricks/`. Every visible text comes from the demo catalog, so the
+//! Arabic pictures show no English (UI-UMBAU B7, L5).
 
 mod common;
 
@@ -45,18 +46,18 @@ fn sheet(ui: &mut Ui) -> Result<Nodes, UiError> {
     let root = ui.root();
     ui.set_root_flex(Flex::column().gap(Space::S12).cross(CrossAlign::Start));
     let way = RadioGroup::new(
-        Label::data("way"),
-        vec![Label::data("Ultar"), Label::data("SIM")],
+        Label::key("demo.call.way"),
+        vec![Label::data("Ultar"), Label::key("demo.call.sim")],
     )
     .layout(RadioLayout::Choices)
-    .detail(0, Label::data("encrypted"))
-    .detail(1, Label::data("SIM 1"))
+    .detail(0, Label::key("demo.call.encrypted"))
+    .detail(1, Label::key("demo.call.sim1"))
     .selected(0);
     let way = ui.add_sized(root, way, Sizing::width(351.0))?;
-    let field = TextField::new(Label::data("number"))
+    let field = TextField::new(Label::key("demo.call.number"))
         .direction(TextDirection::Ltr)
         .text("UOS-4821-77")
-        .end_action(IconId::Backspace, Label::data("delete"))
+        .end_action(IconId::Backspace, Label::key("demo.delete"))
         .fill_height();
     let field = ui.add_sized(
         root,
@@ -64,25 +65,25 @@ fn sheet(ui: &mut Ui) -> Result<Nodes, UiError> {
         Sizing::width(351.0).with_height(Space::S48.points()),
     )?;
     let tabs = Tabs::new(
-        Label::data("filter"),
-        vec![Label::data("All"), Label::data("Missed")],
+        Label::key("demo.call.filter"),
+        vec![Label::key("demo.call.all"), Label::key("demo.call.missed")],
     )
     .pills();
     let row = ui.add(root, Flex::row())?;
     let tabs = ui.add(row, tabs)?;
     let bar = ui.add(root, Flex::row().gap(Space::S8))?;
-    let tile = |label: &str, icon: IconId| Button::new(Label::data(label)).icon(icon).tile();
+    let tile = |key: &'static str, icon: IconId| Button::new(Label::key(key)).icon(icon).tile();
     let mute = ui.add_sized(
         bar,
-        tile("Mute", IconId::Mic).toggled(false),
+        tile("demo.call.mute", IconId::Mic).toggled(false),
         Sizing::width(104.0),
     )?;
     let video = ui.add_sized(
         bar,
-        tile("Video", IconId::Video).toggled(true),
+        tile("demo.call.video", IconId::Video).toggled(true),
         Sizing::width(104.0),
     )?;
-    let end = tile("End", IconId::Hangup).variant(ButtonVariant::Danger);
+    let end = tile("demo.call.end", IconId::Hangup).variant(ButtonVariant::Danger);
     let hangup = ui.add_sized(bar, end, Sizing::width(104.0))?;
     Ok(Nodes {
         way,
@@ -169,10 +170,11 @@ fn end_action_sits_inside_the_field_and_activates_it() {
         "the field itself does not edit"
     );
     let tr = ui.translator().clone();
-    let named = ui
-        .a11y_tree()
-        .into_iter()
-        .any(|a| a.id == n.field && a.part == Some(2) && a.describe(&tr).contains("delete"));
+    let named = ui.a11y_tree().into_iter().any(|a| {
+        a.id == n.field
+            && a.part == Some(2)
+            && a.describe(&tr).contains(tr.t("demo.delete").as_ref())
+    });
     assert!(named, "the button is announced with its name");
     let plain = TextField::new(Label::data("x"));
     let id = ui.add(ui.root(), plain).unwrap();
@@ -251,6 +253,25 @@ fn tiles_are_even_and_toggles_announce_pressed() {
         .actions
         .iter()
         .any(|a| a.node == n.mute && a.kind == ActionKind::Activated));
+}
+
+#[test]
+fn the_arabic_sheet_shows_no_english() {
+    let mut ui = ui(Lang::Ar);
+    sheet(&mut ui).unwrap();
+    ui.layout();
+    let tr = ui.translator().clone();
+    for node in ui.a11y_tree() {
+        for label in [&node.name, &node.value].into_iter().flatten() {
+            let text = label.resolve(&tr);
+            // Data keeps its letters: the brand and the number in the field.
+            let rest = text.replace("Ultar", "").replace("UOS", "");
+            assert!(
+                !rest.chars().any(|c| c.is_ascii_alphabetic()),
+                "English in the Arabic sheet: {text}"
+            );
+        }
+    }
 }
 
 #[test]
