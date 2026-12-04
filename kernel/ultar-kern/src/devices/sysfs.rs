@@ -107,8 +107,10 @@ pub fn open(path: &str) -> Option<Node> {
         ["bus", bus @ ("usb" | "platform"), "drivers", d, rest @ ..] => function_driver(bus, d, rest),
         ["bus", "platform", "devices", n, rest @ ..] => platform_device(n, rest),
         ["class"] => dir(names(&["input", "net"]), true),
-        ["class", "net"] => dir(net_names(), true),
-        ["class", "net", n, rest @ ..] => net_class(n, rest),
+        // the network cards belong to the host's network namespace (isolation/net.rs)
+        ["class", "net"] => dir(if host_network() { net_names() } else { Vec::new() }, true),
+        ["class", "net", n, rest @ ..] if host_network() => net_class(n, rest),
+        ["class", "net", ..] => None,
         ["class", "input"] => dir(crate::input::all().into_iter().map(|n| format!("event{n}")), true),
         ["class", "input", n, rest @ ..] => input_class(n, rest),
         ["dev", rest @ ..] => super::sysfs_char::open(rest),
@@ -133,6 +135,11 @@ const NET_FILES: [&str; 13] = [
 ];
 
 /// Interfaces with a driver (placeholders of unbound devices are left out, as Linux removes them).
+/// Whether the reader lives in the host's network namespace.
+fn host_network() -> bool {
+    crate::isolation::net::NetView::current().ns == crate::isolation::net::HOST
+}
+
 fn net_names() -> Vec<String> {
     crate::driver::NET.lock().iter().filter(|d| !d.detached()).map(|d| d.name()).collect()
 }
