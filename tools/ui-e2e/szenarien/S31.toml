@@ -1,0 +1,21 @@
+# S31 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S31"
+titel = "Helfer: Aufgabe mit 5 Schritten, Anhalten"
+gegeben = "der Helfer ist eingeschaltet"
+wenn = "ich eine Aufgabe mit 5 Schritten gebe und dann „Anhalten“ drücke"
+dann = "erscheint jeder Schritt mit Zustand und nach Anhalten läuft nichts weiter"
+nur_anlegen = true
+grund = "Helfer am .70 aus (assistant.enabled = false), Modell nötig; Schritt-Anzeige kommt mit P3"
+quelle = "UI-UMBAU-PLAN §6b S31"
+
+[[schritt]]
+befehl = "helfer Öffne den Editor, schreibe Hallo, speichere als test.txt, öffne Dateien und zeige test.txt"
+warte = 5.0
+foto = "schritte"
+erwarte = [{ zustand = "assistant.enabled", ist = "true" }]
+
+[[schritt]]
+notiz = "Anhalten (Lage nach P3 eintragen)"
+taste = "zurueck"
+warte = 3.0
+foto = "angehalten"

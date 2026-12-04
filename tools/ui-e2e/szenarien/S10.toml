@@ -1,0 +1,53 @@
+# S10 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S10"
+titel = "Sprache ar → en → ar"
+gegeben = "Systemsprache Arabisch"
+wenn = "ich in Region & Sprache auf Englisch und zurück auf Arabisch stelle"
+dann = "bleibt die Navigation, die Spiegelung stimmt, kein lateinischer Rest"
+gefahr = ["sprache"]
+nur_anlegen = true
+grund = "Sprachwechsel kann die Oberfläche neu starten und zur Anmeldung führen; Entsperren für Tests fehlt (P0 §1.7, §3.5 Nr. 6)"
+quelle = "UI-UMBAU-PLAN §6 S10"
+
+[[schritt]]
+oeffne = "region"
+warte = 2.5
+
+[[schritt]]
+notiz = "Sprache-Liste: Lage nach dem ersten Lauf mit neuem Abbild eintragen"
+tippen = [0.08, 0.17]
+warte = 1.0
+
+[[schritt]]
+text = "English"
+
+[[schritt]]
+taste = "enter"
+warte = 5.0
+foto = "en"
+erwarte = [
+  { zustand = "region.language", ist = "en" },
+  { text = "Region", bereich = [0.0, 0.05, 0.5, 0.16] },
+]
+
+[[schritt]]
+tippen = [0.92, 0.17]
+warte = 1.0
+
+[[schritt]]
+text = "العربية"
+
+[[schritt]]
+taste = "enter"
+warte = 5.0
+foto = "ar"
+erwarte = [
+  { zustand = "region.language", ist = "ar" },
+  { text = "المنطقة", bereich = [0.5, 0.05, 0.85, 0.16] },
+]
+
+[[aufraeumen]]
+notiz = "Einstellungen schließen"
+taste = "alt+f4"
+warte = 1.0
+oder = [{ tippen = [0.0047, 0.0463], warte = 1.0 }]

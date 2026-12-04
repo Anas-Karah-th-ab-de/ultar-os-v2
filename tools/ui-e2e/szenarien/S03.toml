@@ -1,0 +1,37 @@
+# S03 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S03"
+titel = "WLAN trennen, vergessen, verstecktes Netz, automatisch verbinden"
+gegeben = "ein verbundenes Netz ${WLAN_NAME}"
+wenn = "ich trenne, vergesse, ein verstecktes Netz anlege und „automatisch verbinden“ umschalte – aus Einstellungen und Schnelleinstellungen"
+dann = "ist das Ergebnis überall gleich (Leiste, Seite, Schnelleinstellungen)"
+gefahr = ["wlan"]
+nur_anlegen = true
+grund = "Bedienelemente der WLAN-Seite entstehen erst mit P1 (ultar-netui, B1); Schritte dann nach S01 eintragen"
+quelle = "UI-UMBAU-PLAN §6 S03"
+
+[[schritt]]
+notiz = "Einstellungen › wifi; altes Abbild: Dock › Einstellungen, maximieren, Seitenleiste (P0 §3.4)"
+oeffne = "wifi"
+warte = 2.5
+oder = [
+  { tippen = [0.4856, 0.961], warte = 3.0 },
+  { tippen = [0.2289, 0.2074], warte = 1.5 },
+  { tippen = [0.955, 0.156], warte = 1.5 },
+]
+
+[[schritt]]
+notiz = "maximieren wie in P0 §3.4 (nur neues Abbild; der alte Weg hat schon maximiert)"
+taste = "super+hoch"
+warte = 1.0
+oder = []
+
+[[schritt]]
+notiz = "Trennen auf der Seite; danach Leiste ohne Netznamen"
+taste = "tab"
+erwarte = [{ text = "${WLAN_NAME}", bereich = [0.0, 0.0, 1.0, 0.03], fehlt = true }]
+
+[[aufraeumen]]
+notiz = "Einstellungen schließen"
+taste = "alt+f4"
+warte = 1.0
+oder = [{ tippen = [0.0047, 0.0463], warte = 1.0 }]

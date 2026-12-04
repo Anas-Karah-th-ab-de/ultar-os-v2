@@ -1,0 +1,19 @@
+# S04 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S04"
+titel = "Nach Neustart wieder verbunden"
+gegeben = "ein bekanntes Netz ${WLAN_NAME}"
+wenn = "das Gerät neu startet"
+dann = "ist das Netz ohne Zutun wieder verbunden"
+gefahr = ["wlan", "neustart"]
+nur_anlegen = true
+grund = "Neustarts am .70 sind in diesem Auftrag ausgeschlossen; die Fernsteuerung hat bewusst keinen Neustart-Befehl"
+quelle = "UI-UMBAU-PLAN §6 S04"
+
+[[schritt]]
+notiz = "nach dem Neustart (von außen, z. B. Einspiel-Werkzeug) warten, bis der Entwicklerzugang antwortet"
+warte = 5.0
+foto = "nach-start"
+erwarte = [
+  { dienst = "netd", ist = "running" },
+  { text = "${WLAN_NAME}", bereich = [0.0, 0.0, 1.0, 0.03] },
+]

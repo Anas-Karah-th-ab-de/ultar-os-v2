@@ -1,0 +1,29 @@
+# S24 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S24"
+titel = "Unsignierte Pakete erlauben → Schild mit Punkt"
+gegeben = "unsignierte Pakete sind verboten"
+wenn = "ich sie erlaube"
+dann = "bekommt das Schild einen Punkt und die Sicherheitsseite nennt die Ursache mit „Wieder verbieten“"
+gefahr = ["konto"]
+nur_anlegen = true
+grund = "Sicherheitsseite und Schild-Punkt kommen mit P2b; Schalter ist sicherheitsrelevant und braucht Administrator-Bestätigung"
+quelle = "UI-UMBAU-PLAN §6b S24"
+
+[[schritt]]
+notiz = "Einstellungen › privacy (untere Seitenleiste: nur über oeffne erreichbar)"
+oeffne = "privacy"
+warte = 2.5
+
+[[schritt]]
+taste = "super+hoch"
+warte = 1.0
+
+[[schritt]]
+foto = "sicherheit"
+erwarte = [{ text = "${WIEDER_VERBIETEN}" }]
+
+[[aufraeumen]]
+notiz = "Einstellungen schließen"
+taste = "alt+f4"
+warte = 1.0
+oder = [{ tippen = [0.0047, 0.0463], warte = 1.0 }]

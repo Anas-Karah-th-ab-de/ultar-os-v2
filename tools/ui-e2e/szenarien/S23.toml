@@ -1,0 +1,28 @@
+# S23 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S23"
+titel = "Kamera an → grüner Punkt in der Leiste"
+gegeben = "die Kamera-App und eine Kamera"
+wenn = "ich die Kamera einschalte, den Punkt antippe und die App schließe"
+dann = "erscheint der grüne Punkt in ≤ 200 ms (auch im Vollbild), zeigt „Kamera: الكاميرا“ und „Beenden“, und verschwindet nach dem Schließen"
+nur_anlegen = true
+grund = "Punkt in der Leiste kommt mit P2b; ob .70 eine Kamera hat, ist offen. 200 ms lassen sich über die Fernsteuerung nicht messen (Stufe 3)"
+quelle = "UI-UMBAU-PLAN §6b S23"
+
+[[schritt]]
+oeffne = "app:camera"
+warte = 3.0
+foto = "kamera"
+erwarte = [{ bild = "S23-punkt.png", bereich = [0.0, 0.0, 0.1, 0.03], toleranz = 0.05 }]
+
+[[schritt]]
+notiz = "Punkt antippen"
+tippen = [0.06, 0.013]
+warte = 1.0
+foto = "punkt-info"
+erwarte = [{ text = "الكاميرا" }]
+
+[[schritt]]
+taste = "alt+f4"
+warte = 2.0
+foto = "zu"
+erwarte = [{ bild = "S23-kein-punkt.png", bereich = [0.0, 0.0, 0.1, 0.03], toleranz = 0.05 }]

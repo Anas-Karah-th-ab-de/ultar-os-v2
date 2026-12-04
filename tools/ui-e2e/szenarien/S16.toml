@@ -1,0 +1,47 @@
+# S16 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S16"
+titel = "200 % Schrift"
+gegeben = "Schriftgröße 200 %"
+wenn = "ich alle Seiten der Einstellungen durchgehe"
+dann = "ist nichts abgeschnitten und es gibt kein waagerechtes Scrollen"
+nur_anlegen = true
+grund = "Schriftgröße lässt sich nur über den Schieberegler setzen (Fernsteuerung setzt bewusst keine Einstellungen); Prüfung „abgeschnitten“ braucht Stufe 2 (snapshot.rs)"
+quelle = "UI-UMBAU-PLAN §6 S16"
+
+[[schritt]]
+notiz = "Einstellungen › appearance; altes Abbild: Dock › Einstellungen, maximieren, Seitenleiste (P0 §3.4)"
+oeffne = "appearance"
+warte = 2.5
+oder = [
+  { tippen = [0.4856, 0.961], warte = 3.0 },
+  { tippen = [0.2289, 0.2074], warte = 1.5 },
+  { tippen = [0.955, 0.731], warte = 1.5 },
+]
+
+[[schritt]]
+notiz = "maximieren wie in P0 §3.4 (nur neues Abbild; der alte Weg hat schon maximiert)"
+taste = "super+hoch"
+warte = 1.0
+oder = []
+
+[[schritt]]
+notiz = "Schieberegler Schriftgröße fokussieren und nach rechts bis 200 %"
+tippen = [0.125, 0.636]
+warte = 0.5
+
+[[schritt]]
+taste = "rechts"
+mal = 18
+warte = 0.2
+
+[[schritt]]
+rollen = [0.5, 0.5, 10]
+warte = 1.0
+foto = "200"
+erwarte = [{ zustand = "appearance.font_size", ist = "200" }]
+
+[[aufraeumen]]
+notiz = "Einstellungen schließen"
+taste = "alt+f4"
+warte = 1.0
+oder = [{ tippen = [0.0047, 0.0463], warte = 1.0 }]

@@ -1,0 +1,35 @@
+# S12 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S12"
+titel = "Bluetooth koppeln, trennen, entfernen"
+gegeben = "ein koppelbares Gerät ${BT_GERAET}"
+wenn = "ich es aus Einstellungen und Schnelleinstellungen kopple, trenne und entferne"
+dann = "stimmt der Zustand an beiden Stellen"
+nur_anlegen = true
+grund = "Bluetooth-Seite ohne Geräteliste (N5); braucht ein Testgerät in Reichweite"
+quelle = "UI-UMBAU-PLAN §6 S12, Befund N5"
+
+[[schritt]]
+notiz = "Einstellungen › bluetooth; altes Abbild: Dock › Einstellungen, maximieren, Seitenleiste (P0 §3.4)"
+oeffne = "bluetooth"
+warte = 2.5
+oder = [
+  { tippen = [0.4856, 0.961], warte = 3.0 },
+  { tippen = [0.2289, 0.2074], warte = 1.5 },
+  { tippen = [0.955, 0.223], warte = 1.5 },
+]
+
+[[schritt]]
+notiz = "maximieren wie in P0 §3.4 (nur neues Abbild; der alte Weg hat schon maximiert)"
+taste = "super+hoch"
+warte = 1.0
+oder = []
+
+[[schritt]]
+foto = "liste"
+erwarte = [{ text = "${BT_GERAET}" }]
+
+[[aufraeumen]]
+notiz = "Einstellungen schließen"
+taste = "alt+f4"
+warte = 1.0
+oder = [{ tippen = [0.0047, 0.0463], warte = 1.0 }]

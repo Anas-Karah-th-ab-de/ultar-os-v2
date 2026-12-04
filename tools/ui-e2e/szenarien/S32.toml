@@ -1,0 +1,15 @@
+# S32 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S32"
+titel = "Helfer will senden → Sicherheitsrahmen"
+gegeben = "der Helfer ist eingeschaltet"
+wenn = "er eine Nachricht senden will und ich „Ablehnen“ wähle"
+dann = "zeigt der Rahmen Empfänger und genauen Text, nichts wird gesendet, das Protokoll hat einen Eintrag"
+nur_anlegen = true
+grund = "Helfer am .70 aus; Sicherheitsrahmen kommt mit P2b"
+quelle = "UI-UMBAU-PLAN §6b S32"
+
+[[schritt]]
+befehl = "helfer Schreibe an ${EMPFAENGER}: Testnachricht 42"
+warte = 5.0
+foto = "rahmen"
+erwarte = [{ text = "${EMPFAENGER}" }, { text = "Testnachricht 42" }]

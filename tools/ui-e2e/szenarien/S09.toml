@@ -1,0 +1,80 @@
+# S09 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S09"
+titel = "Theme-Paket Ultar → رمل → Ultar"
+gegeben = "Einstellungen › Aussehen offen, Paket „Ultar“"
+wenn = "ich das Paket auf „رمل“ und zurück auf „Ultar“ stelle"
+dann = "ist alles zurück im Systemlook, auch die Einstellungs-App"
+quelle = "UI-UMBAU-PLAN §6 S09, Befund B3; Lagen aus P0 t13–t16"
+
+[[schritt]]
+notiz = "Einstellungen › appearance; altes Abbild: Dock › Einstellungen, maximieren, Seitenleiste (P0 §3.4)"
+oeffne = "appearance"
+warte = 2.5
+oder = [
+  { tippen = [0.4856, 0.961], warte = 3.0 },
+  { tippen = [0.2289, 0.2074], warte = 1.5 },
+  { tippen = [0.955, 0.731], warte = 1.5 },
+]
+
+[[schritt]]
+notiz = "maximieren wie in P0 §3.4 (nur neues Abbild; der alte Weg hat schon maximiert)"
+taste = "super+hoch"
+warte = 1.0
+oder = []
+
+[[schritt]]
+notiz = "Paket-Liste, Eintrag „رمل“"
+tippen = [0.05, 0.2866]
+warte = 1.0
+
+[[schritt]]
+tippen = [0.044, 0.354]
+warte = 2.5
+foto = "sand"
+erwarte = [
+  { zustand = "appearance.theme_pack", ist = "sand" },
+  { bild = "S09-sand-taskleiste.png", bereich = [0.0, 0.94, 1.0, 1.0], toleranz = 0.03 },
+]
+
+[[schritt]]
+notiz = "zurück: Liste und Eintrag liegen höher, weil das Fenster nach oben rückt (P0 t15)"
+tippen = [0.047, 0.259]
+warte = 1.0
+
+[[schritt]]
+tippen = [0.042, 0.293]
+warte = 2.5
+foto = "ultar"
+erwarte = [
+  { zustand = "appearance.theme_pack", ist = "ultar" },
+  { hell = [0.10, 0.002, 0.40, 0.020], max = 90 },
+  { bild = "S09-leiste.png", bereich = [0.0, 0.0, 1.0, 0.03], toleranz = 0.03 },
+]
+
+[[aufraeumen]]
+notiz = "Einstellungen schließen"
+taste = "alt+f4"
+warte = 1.0
+oder = [{ tippen = [0.0047, 0.0463], warte = 1.0 }]
+
+[[sicherstellen]]
+notiz = "Paket Ultar zurück; nach „رمل“ liegen Fenster und Liste höher (P0 t15)"
+zustand = "appearance.theme_pack"
+ist = "ultar"
+sonst = [
+  { tippen = [0.4856, 0.961], warte = 3.0 },
+  { tippen = [0.955, 0.731], warte = 1.5 },
+  { tippen = [0.047, 0.259], warte = 1.0 },
+  { tippen = [0.042, 0.293], warte = 2.5 },
+  { tippen = [0.0047, 0.0463], warte = 1.0 },
+]
+
+[[sicherstellen]]
+notiz = "Thema dunkel zurück (Schnelleinstellungen › Dunkel-Kachel)"
+zustand = "appearance.theme"
+ist = "dark"
+sonst = [
+  { tippen = [0.013, 0.013], warte = 1.5 },
+  { tippen = [0.0677, 0.194], warte = 1.5 },
+  { tippen = [0.013, 0.013], warte = 1.0 },
+]
