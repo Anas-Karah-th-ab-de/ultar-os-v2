@@ -245,11 +245,17 @@ impl DecorRenderer {
         } else {
             0.0
         };
-        let start = mark.max(BUTTON_ROW as f32);
-        let room = (width - start - BUTTON_ROW as f32).max(0.0);
+        // A system dialog has only the close button at the end.
+        let end = if key.secure {
+            (BUTTON + 2 * BUTTON_GAP) as f32
+        } else {
+            BUTTON_ROW as f32
+        };
+        let start = if key.secure { mark } else { mark.max(BUTTON_ROW as f32) };
+        let room = (width - start - end).max(0.0);
         let spec = TextSpec::new(TypeSize::S14).overflow(Overflow::Ellipsis);
         let layout = painter.layout(&key.title, spec, Some(room));
-        let x = if rtl { BUTTON_ROW as f32 } else { start };
+        let x = if rtl { end } else { start };
         let text_rect = ultar_ui::Rect::new(x, 0.0, room, TITLEBAR as f32);
         painter.text(
             &layout,

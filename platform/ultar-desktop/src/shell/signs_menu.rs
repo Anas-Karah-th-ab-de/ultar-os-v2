@@ -14,13 +14,23 @@ const STOP_BASE: u32 = 600;
 /// Privacy & security in Settings.
 const PRIVACY: u32 = 700;
 
-/// The name the person knows: the app's name from the catalog, else what was reported.
+/// The name the person knows (never a raw id while one is known): the app's name from the
+/// catalog, else the title of its window, else what was reported (a device's name).
 fn name_of(s: &Shell, user: &User) -> String {
-    let known = user
-        .app
-        .then(|| s.d.catalog.iter().find(|a| a.id == user.name))
-        .flatten();
-    known.map_or_else(|| user.name.clone(), |a| a.display_name(&s.tr))
+    if !user.app {
+        return user.name.clone();
+    }
+    let suffix = format!(".{}", user.name);
+    let listed = s
+        .d
+        .catalog
+        .iter()
+        .find(|a| a.id == user.name || a.id.ends_with(&suffix));
+    if let Some(app) = listed {
+        return app.display_name(&s.tr);
+    }
+    let window = s.d.windows.iter().find(|w| w.app_id == user.name);
+    window.map_or_else(|| user.name.clone(), |w| w.title.clone())
 }
 
 /// The menu.

@@ -20,10 +20,11 @@ fn the_signs_look_as_designed() {
     let mut problems = Vec::new();
     for (lang, theme) in VARIANTS {
         let mut d = board_desktop(lang, theme);
+        d.windows.push(window(77, "foreign.apk-scan", "WhatsApp", false));
         d.svc.signs.set_camera(CameraUse::of(["foreign.apk-scan"]));
         d.svc.signs.mic = MicState {
             in_use: true,
-            users: vec!["app.recorder".into()],
+            users: vec!["app.files".into()],
         };
         d.svc.signs.unsigned = Some(true);
         let mut h = Harness::with(d, lang, theme);
