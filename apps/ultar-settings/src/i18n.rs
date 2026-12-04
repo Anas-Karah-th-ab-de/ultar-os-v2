@@ -11,9 +11,15 @@ use ultar_ui::widgets::Label;
 /// folder, and a page must never show a raw key); other languages come from their packs.
 pub const PARTS: [Part; 5] = [
     ultar_i18n::part!(),
-    ultar_i18n::part!("ultar-settingsd", "../../system/core/ultar-settingsd/locales"),
+    ultar_i18n::part!(
+        "ultar-settingsd",
+        "../../system/core/ultar-settingsd/locales"
+    ),
     ultar_i18n::part!("ultar-devd", "../../system/core/ultar-devd/locales"),
-    ultar_i18n::part!("ultar-accountd", "../../system/services/ultar-accountd/locales"),
+    ultar_i18n::part!(
+        "ultar-accountd",
+        "../../system/services/ultar-accountd/locales"
+    ),
     ultar_i18n::part!("ultar-update", "../../system/core/ultar-update/locales"),
 ];
 
