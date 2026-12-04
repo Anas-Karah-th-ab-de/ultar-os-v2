@@ -177,36 +177,19 @@ fn airplane_mode_is_a_switch_when_the_device_has_radios() {
 
 #[test]
 fn zz_diagnose() {
-    use ultar_ui::event::{Event, Modifiers};
+    use ultar_bus::messages::net::Ipv4Trial;
+    let net = ultar_settings::areas::index_of("network").unwrap();
     let world = wired();
-    let mut app = open(&world);
-    let n = node(&app, Act::NetIpv4(0));
-    app.ui.focus(n).expect("focus");
-    let r = app.handle(Event::Key { key: Key::Space, modifiers: Modifiers::NONE });
-    eprintln!("step1 {:?} dialog={:?}", r.as_ref().err(), app.state.dialog);
-    eprintln!("fields {:?} content {:?}", app.view.dialog_fields, app.view.content);
-    let f = app.view.dialog_fields[0];
-    app.ui.set_text(f, "").expect("clear");
-    let pos = center(&mut app, f);
-    eprintln!("pos {pos:?}");
-    for (i, e) in [
-        Event::PointerMove { pos },
-        Event::PointerDown { pos, button: ultar_ui::event::PointerButton::Primary },
-        Event::PointerUp { pos, button: ultar_ui::event::PointerButton::Primary },
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let r = app.handle(e);
-        eprintln!("click {i} {:?} focused {:?}", r.as_ref().err(), app.ui.focused());
-    }
-    for c in "10.0".chars() {
-        let r = app.handle(Event::Key { key: Key::Char(c), modifiers: Modifiers::NONE });
-        eprintln!("char {c} {:?} acts {:?}", r.as_ref().err(), r.as_ref().map(|r| r.actions.clone()).ok());
-    }
-    let ok = node(&app, Act::DialogOk);
-    app.ui.focus(ok).expect("focus");
-    let r = app.handle(Event::Key { key: Key::Space, modifiers: Modifiers::NONE });
-    eprintln!("ok {:?}", r.as_ref().err());
+    world.borrow_mut().system.connect.trial = Some(Ipv4Trial { interface: Some("eth0".into()), reverted: false });
+    let r = App::new(
+        ultar_ui::ui::Ui::new(ultar_ui::paint::PaintEnv::new(Lang::En, ThemeKind::Dark), ultar_ui::tokens::InputMode::Pointer, content_size(1024.0, 768.0), translator(Lang::En)).unwrap(),
+        ultar_settings::service::fake::ports(&world), net).err();
+    eprintln!("trial only: {r:?}");
+    let world = wired();
+    world.borrow_mut().net.as_mut().unwrap().ethernet[0].method = AddressMethod::Static;
+    let r = App::new(
+        ultar_ui::ui::Ui::new(ultar_ui::paint::PaintEnv::new(Lang::En, ThemeKind::Dark), ultar_ui::tokens::InputMode::Pointer, content_size(1024.0, 768.0), translator(Lang::En)).unwrap(),
+        ultar_settings::service::fake::ports(&world), net).err();
+    eprintln!("static only: {r:?}");
     panic!("diag");
 }
