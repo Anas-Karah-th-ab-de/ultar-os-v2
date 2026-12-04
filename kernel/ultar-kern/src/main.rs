@@ -122,6 +122,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     let n = drivers::intel_display::take_boot_option(&mut options, n);
     let n = drivers::nvidia_display::take_boot_option(&mut options, n);
     let n = drivers::intel_npu::take_boot_option(&mut options, n);
+    let n = drivers::disk_irq::take_boot_option(&mut options, n);
     bootslot::init(&options[..n]);
     let mut schalter = [0u8; 8];
     // SAFETY: still in the firmware phase; `image`/`st` are what the firmware passed.
@@ -134,6 +135,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     }
     // SAFETY: firmware phase; `image`/`st` are what the firmware passed.
     unsafe { drivers::intel_npu::firmware_phase(image, st) };
+    // SAFETY: as above.
+    unsafe { drivers::disk_irq::firmware_phase(image, st) };
     // remote hardware test: its flag as the firmware reads it (the test works without Ultar's disk drivers)
     let mut fern = [0u8; 64];
     // SAFETY: firmware image, system table and file buffer remain valid in the boot phase.
@@ -241,6 +244,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     fs::mount();
     fs::packages();
     drivers::intel_display::guard::confirm_start();
+    drivers::disk_irq::confirm_start();
     drivers::gen_iwl::after_mount();
     kernspeed::mark("dateisysteme");
     perm::standard_dirs();

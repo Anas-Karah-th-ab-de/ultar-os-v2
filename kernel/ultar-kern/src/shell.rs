@@ -239,7 +239,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprintln!("treiber       eingebaute Treiber");
             kprintln!("werkstatt     Geräte ohne Treiber als Bauplan (für tools/treiber-werkstatt)");
             kprintln!("anzeige [BxH]  Auflösung zeigen/umstellen (auch: bildschirm);  ton [hz] [ms]  Prüfton;  smbus [adr reg];  zufall");
-            kprintln!("platten       Datenträger;  partitionen <n>;  lesen <n> <sektor>");
+            kprintln!("platten       Datenträger (platten irq [nvme|ahci=auto|on|off]);  partitionen <n>;  lesen <n> <sektor>");
             kprintln!("netz          Netzwerk-Zustand;  dhcp;  ping <ip>;  ipfest <a.b.c.d/nn> [router]");
             kprintln!("firewall [offen|zu [tcp|udp] <port> | ping an|aus]  Brandmauer (Standard: alles zu);  sicherheit");
             kprintln!("gruppen       Gruppen: Speicher und Prozesse je Gruppe, Grenzen, Schutzregeln");
@@ -379,6 +379,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         "geraet" | "geraeteart" => crate::kprint!("{}", crate::geraet::text()),
         "anzeige" | "aufloesung" | "bildschirm" => crate::grafik::befehl(args.first().copied()),
         "usb4" | "thunderbolt" => crate::drivers::usb4_cmd::befehl(&args),
+        "platten" if args.first() == Some(&"irq") => crate::drivers::disk_irq::command(args.get(1).copied()),
         "platten" => {
             for (i, b) in BLOCK.lock().iter().enumerate() {
                 kprintln!("{i}: {}  {} MB  Sektor {} B", b.name(), b.sectors() * b.sector_size() as u64 >> 20, b.sector_size());

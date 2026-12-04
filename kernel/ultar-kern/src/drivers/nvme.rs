@@ -76,9 +76,28 @@ fn on_interrupt(_vector: u8) {
     LINE.fired();
 }
 
-/// Interrupts taken and completions found without one (for reports).
-pub fn irq_counts() -> (u64, u64) {
-    (LINE.count.load(Ordering::Relaxed), LINE.missed.load(Ordering::Relaxed))
+/// The interrupt's numbers (for reports).
+pub fn irq_stats() -> crate::irqwait::Stats {
+    LINE.stats()
+}
+
+/// Gives the controller its interrupt (MSI-X entry 0, else MSI) unless the switch
+/// (`disk_irq`) says no; `false`: completions are polled.
+fn bind_irq(d: &PciDev) -> bool {
+    if let Err(why) = super::disk_irq::allowed(super::disk_irq::Disk::Nvme) {
+        crate::kprintln!("[nvme] interrupt not used ({why}), completions are polled");
+        return false;
+    }
+    match LINE.bind(d, on_interrupt) {
+        Ok((v, kind)) => {
+            crate::kprintln!("[nvme] {} vector {v:#x} for the admin and the I/O completion queue", kind.name());
+            true
+        }
+        Err(e) => {
+            crate::kprintln!("[nvme] no interrupt ({e}), completions are polled");
+            false
+        }
+    }
 }
 
 fn poll(end_ms: u64, mut there: impl FnMut() -> bool) -> bool {
@@ -134,8 +153,10 @@ impl Q {
             let c = self.cq + self.cq_head as u64 * 16;
             let (phase, irq) = (self.phase, self.irq);
             let there = || (read_volatile((c + 14) as *const u16) & 1 == 1) == phase;
-            // the I/O queue interrupts (when the controller's interrupt proved itself, the core
-            // halts between looks); the admin queue is read in a loop
+            // with the interrupt: once it proved itself the core halts between looks, never
+            // longer than to its next timer tick, and reads the queue itself after every wake-up
+            // (a lost interrupt costs time, the time limit below still ends the wait); the
+            // completion is acknowledged by the head doorbell below, MSI/MSI-X need no more
             let done = if irq { LINE.wait(end, there) } else { poll(end, there) };
             if !done {
                 return Err("NVMe: Zeitüberschreitung".into());
@@ -215,16 +236,10 @@ impl Driver for Drv {
             let lba_size = 1usize << ((lbaf >> 16) & 0xff);
             // E/A-Warteschlange 1: erst Abschluss-, dann Übergabe-Schlange
             let mut io = Q::new(bar, 1, stride).ok_or("kein Speicher")?;
-            io.irq = match LINE.bind(d, on_interrupt) {
-                Ok(v) => {
-                    crate::kprintln!("[nvme] interrupt vector {v:#x}");
-                    true
-                }
-                Err(e) => {
-                    crate::kprintln!("[nvme] no interrupt ({e}), completions are polled");
-                    false
-                }
-            };
+            io.irq = bind_irq(d);
+            // the admin completion queue always uses vector 0 (NVMe 2.0 §3.1.3.7), the one the
+            // I/O completion queue is given below; the commands before this were polled
+            admin.irq = io.irq;
             c = [0u32; 16];
             c[0] = 0x05 | (3 << 16);
             c[6] = io.cq as u32;

@@ -5,6 +5,7 @@ pub mod intel_display;
 pub mod intel_npu;
 pub mod nvidia;
 pub mod nvme;
+pub mod disk_irq;
 pub mod usb4;
 pub mod usb4_cmd;
 pub mod ps2kbd;
