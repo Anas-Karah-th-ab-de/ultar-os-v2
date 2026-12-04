@@ -1330,7 +1330,9 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
         Err(e) => return e,
     };
     if nofollow && link_at(&loc).is_some() {
-        return -ELOOP;
+        // a name that is taken is `EEXIST` for `O_CREAT|O_EXCL`, by a link too, as on Linux
+        const O_CREAT_EXCL: u64 = 0x40 | 0x80;
+        return if flags & O_CREAT_EXCL == O_CREAT_EXCL { -EEXIST } else { -ELOOP };
     }
     let mut path = loc.host.clone();
     let acc = flags & 3;
