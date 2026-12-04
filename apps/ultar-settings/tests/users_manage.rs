@@ -289,3 +289,32 @@ fn a_user_that_cannot_sign_in_is_marked_and_can_only_be_removed() {
     press(&mut app, Act::DialogOk);
     assert_eq!(last_call(&world), "account.user_remove leila keep");
 }
+
+#[test]
+fn automatic_sign_in_is_one_switch_per_user_and_needs_the_encrypted_disk() {
+    let world = world();
+    world.borrow_mut().system.auto_login_possible = true;
+    let mut app = page(&world, Lang::En);
+    assert!(!disabled(&mut app, Act::UserAutoLogin(1)));
+    press(&mut app, Act::UserAutoLogin(1));
+    assert_eq!(last_call(&world), "account.user_auto_login leila");
+    press(&mut app, Act::UserAutoLogin(0));
+    assert_eq!(last_call(&world), "account.user_auto_login anas");
+    let flags: Vec<bool> = app.state.more.users.iter().map(|u| u.auto_login).collect();
+    assert_eq!(flags, vec![true, false], "one user at a time");
+    press(&mut app, Act::UserAutoLogin(0));
+    assert_eq!(last_call(&world), "account.user_auto_login -");
+    // The system dialog was cancelled: the reason stands at the row.
+    world.borrow_mut().refuse = Some(Text::key("accountd.refused.not_authorized"));
+    press(&mut app, Act::UserAutoLogin(1));
+    assert!(app.state.more.users.iter().all(|u| !u.auto_login));
+    assert_eq!(
+        app.state.more.user_error.as_ref().map(|e| e.0.as_str()),
+        Some("leila")
+    );
+    // Without an encrypted, unlocked data partition the switch is off-limits and says why.
+    world.borrow_mut().system.auto_login_possible = false;
+    let mut app = page(&world, Lang::En);
+    assert!(disabled(&mut app, Act::UserAutoLogin(1)));
+    assert!(shows(&mut app, "encrypted"));
+}

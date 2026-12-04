@@ -314,6 +314,8 @@ impl World {
             "[users]\nroot = 0\nbusd = 801\naccountd = 818\n",
         )
         .unwrap();
+        // An encrypted data partition, unlocked at start (the kernel's control file).
+        std::fs::write(dir.join("crypt"), "open\n").unwrap();
         let token = dir.join("token");
         std::fs::write(&token, "system.accountd").unwrap();
         std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o600)).unwrap();
@@ -371,7 +373,9 @@ impl World {
             .arg("--account-server")
             .arg("127.0.0.1:9")
             .arg("--relay-token")
-            .arg(self.dir.join("relay/relay.token"));
+            .arg(self.dir.join("relay/relay.token"))
+            .arg("--crypt-state")
+            .arg(self.dir.join("crypt"));
         if me() == 0 {
             cmd.arg("--allow-root");
         }

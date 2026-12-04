@@ -19,6 +19,7 @@ fn reopen(dir: &Dir, uids: (u32, u32)) -> Accounts {
         dir: dir.0.clone(),
         uids,
         system,
+        crypt: None,
     })
 }
 
