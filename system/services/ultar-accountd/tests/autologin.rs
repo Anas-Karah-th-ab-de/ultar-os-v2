@@ -70,7 +70,11 @@ fn the_old_setting_is_taken_once_and_then_ignored() {
     assert_eq!(marked(&app), ["leila"]);
     // The switch: through the system dialog, one user at a time.
     w.answer(Answer::Yes);
-    let after = app.call(&auto(Some("anas")), WAIT).unwrap().outcome.unwrap();
+    let after = app
+        .call(&auto(Some("anas")), WAIT)
+        .unwrap()
+        .outcome
+        .unwrap();
     let names: Vec<_> = after.users.iter().filter(|u| u.auto_login).collect();
     assert_eq!(names.len(), 1);
     assert_eq!(names[0].name, "anas");

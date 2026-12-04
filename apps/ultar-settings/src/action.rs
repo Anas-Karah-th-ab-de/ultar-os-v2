@@ -185,6 +185,8 @@ pub enum Act {
     UserRename(usize),
     /// Users: choose a picture for user `n` (in Files).
     UserPicture(usize),
+    /// Users: the "Sign in automatically" switch of user `n`.
+    UserAutoLogin(usize),
     /// Apps: the switch of permission `1` of app `0` (off takes it back).
     AppRevoke(usize, usize),
     /// A field of an open dialog (index).

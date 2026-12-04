@@ -28,6 +28,7 @@ pub fn owns(act: Act) -> bool {
             | Act::UserAdmin(_)
             | Act::UserRename(_)
             | Act::UserPicture(_)
+            | Act::UserAutoLogin(_)
     )
 }
 
@@ -42,6 +43,7 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         (Act::UserRename(n), ActionKind::Activated) => ask(c.state, DialogPurpose::UserRename(n)),
         (Act::UserAdmin(n), ActionKind::Toggled(on)) => admin(c, n, on),
         (Act::UserPicture(n), ActionKind::Activated) => choose_picture(c, n),
+        (Act::UserAutoLogin(n), ActionKind::Toggled(on)) => auto_login(c, n, on),
         _ => Outcome::default(),
     }
 }
@@ -74,6 +76,16 @@ fn admin(c: &mut Ctl<'_>, n: usize, on: bool) -> Outcome {
         UserKind::Standard
     };
     let result = c.ports.system.user_kind(&name, kind);
+    at_row(c.state, &name, result)
+}
+
+/// "Sign in automatically": one user at most; the account service asks for an administrator
+/// and refuses it on a device without an encrypted, unlocked data partition.
+fn auto_login(c: &mut Ctl<'_>, n: usize, on: bool) -> Outcome {
+    let Some(name) = user_name(c.state, n) else {
+        return Outcome::default();
+    };
+    let result = c.ports.system.user_auto_login(on.then_some(name.as_str()));
     at_row(c.state, &name, result)
 }
 

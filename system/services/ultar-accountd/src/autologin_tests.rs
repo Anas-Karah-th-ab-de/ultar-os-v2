@@ -52,7 +52,10 @@ fn automatic_sign_in_needs_the_encrypted_data_partition_unlocked() {
     }
     std::fs::write(rig.dir.join("crypt"), "open\n").unwrap();
     assert!(acc.view(true).auto_login_possible);
-    assert!(acc.needs_admin(&auto(Some("leila"))), "an administrator action");
+    assert!(
+        acc.needs_admin(&auto(Some("leila"))),
+        "an administrator action"
+    );
     acc.perform(auto(Some("leila")), &rig.ports(), 0).unwrap();
     acc.perform(auto(Some("anas")), &rig.ports(), 0).unwrap();
     assert_eq!(flags(&acc), vec![true, false], "one user at a time");

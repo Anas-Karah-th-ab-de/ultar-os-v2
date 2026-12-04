@@ -299,9 +299,16 @@ users, no new right and nothing for an app. A record only accountd's file still 
 `LocalUser::can_sign_in = false`, does not count as an administrator (the last-administrator rule counts only
 administrators that can sign in) and accepts only `user_remove` (everything else: `accountd.refused.cannot_sign_in`
 before any dialog); removing it does not need the credential store to know it.
-**Automatic sign-in** is not offered in Settings › Users: the sign-in screen follows the device setting
-`users.auto_login` (settingsd, administrator-only key that `app.settings` may not change), not accountd's
-per-user flag of `user_auto_login`; showing a switch that the sign-in screen does not follow would lie.
+**Automatic sign-in (05.12.2026).** The sign-in screen signs in, at a fresh start, the user accountd marks
+(`account.users_list` → `ultar_lock_core::auto_login::auto_login_user`, read only): one user at most, set with
+`user_auto_login` after the system dialog (Settings › Users: one switch per user). It takes effect only when
+`LocalUsers::auto_login_possible` – the kernel's control file of the data partition (`--crypt-state`, default
+`/sys/kernel/ultar/crypt`) says `open`: encrypted and unlocked at start; otherwise accountd refuses the switch
+(`accountd.refused.auto_login_needs_encryption`) and the sign-in screen ignores any marking. The credential store
+has no account without a password, so there is no second case. The old device setting `users.auto_login` is read
+once at start and taken over once (only when nobody is marked, when its user is known; a line
+`legacy_auto_login taken` in the account file), then ignored; the sign-in screen no longer reads it. The
+sign-in screen still waits for the settings (parental window), never signs into a running session.
 
 ### Wiring
 

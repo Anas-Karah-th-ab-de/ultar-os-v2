@@ -319,6 +319,8 @@ pub struct SystemWorld {
     pub picker: super::picker::PickerWorld,
     /// The pictures sent for users: (user, bytes).
     pub pictures: Vec<(String, Vec<u8>)>,
+    /// Automatic sign-in can take effect (encrypted data partition, unlocked at start).
+    pub auto_login_possible: bool,
 }
 
 #[path = "fake_system.rs"]

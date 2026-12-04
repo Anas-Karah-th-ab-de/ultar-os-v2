@@ -24,7 +24,10 @@ fn list(users: Vec<LocalUser>, possible: bool) -> LocalUsers {
 
 #[test]
 fn the_account_service_names_the_user_that_signs_in_by_itself() {
-    let one = list(vec![user("anas", false, true), user("leila", true, true)], true);
+    let one = list(
+        vec![user("anas", false, true), user("leila", true, true)],
+        true,
+    );
     assert_eq!(auto_login_user(&one).as_deref(), Some("leila"));
     // Nobody marked.
     let none = list(vec![user("anas", false, true)], true);
@@ -40,6 +43,9 @@ fn anything_doubtful_means_nobody() {
     let forgotten = list(vec![user("leila", true, false)], true);
     assert_eq!(auto_login_user(&forgotten), None);
     // Two marked (a damaged answer): nobody.
-    let two = list(vec![user("anas", true, true), user("leila", true, true)], true);
+    let two = list(
+        vec![user("anas", true, true), user("leila", true, true)],
+        true,
+    );
     assert_eq!(auto_login_user(&two), None);
 }

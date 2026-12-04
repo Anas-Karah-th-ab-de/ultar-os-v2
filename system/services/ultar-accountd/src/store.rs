@@ -21,6 +21,8 @@ pub const PICTURES: &str = "pictures";
 /// Largest account file accepted (bytes).
 pub const MAX_FILE: u64 = 64 * 1024;
 const HEADER: &str = "#ultar-accounts crc32=";
+/// The line that says the old device setting `users.auto_login` was taken over.
+const LEGACY_LINE: &str = "legacy_auto_login taken";
 
 /// One local account as stored.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,6 +50,8 @@ pub struct Stored {
     pub retired: BTreeSet<u32>,
     /// Number of the last own picture.
     pub pictures: u32,
+    /// The old device setting `users.auto_login` was taken over (it is ignored from then on).
+    pub legacy_taken: bool,
 }
 
 /// Why reading or writing failed.
@@ -139,6 +143,10 @@ pub fn encode(s: &Stored) -> String {
         out.push_str(&format!("retired {uid}\n"));
     }
     out.push_str(&format!("pictures {}\n", s.pictures));
+    if s.legacy_taken {
+        out.push_str(LEGACY_LINE);
+        out.push('\n');
+    }
     out
 }
 
@@ -192,6 +200,8 @@ pub fn decode(body: &str) -> Result<Stored, StoreError> {
                 .insert(uid.parse().map_err(|_| StoreError::Damaged)?);
         } else if let Some(n) = line.strip_prefix("pictures ") {
             s.pictures = n.parse().map_err(|_| StoreError::Damaged)?;
+        } else if line == LEGACY_LINE {
+            s.legacy_taken = true;
         } else {
             return Err(StoreError::Damaged);
         }

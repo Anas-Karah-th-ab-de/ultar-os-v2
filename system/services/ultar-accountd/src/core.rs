@@ -33,6 +33,9 @@ pub struct Config {
     pub uids: (u32, u32),
     /// Names and ids of the system.
     pub system: SystemIds,
+    /// The kernel's state of the encrypted data partition (`none`, `locked`, `open`); automatic
+    /// sign-in only with `open`. `None` or unreadable: never (fail closed).
+    pub crypt: Option<PathBuf>,
 }
 
 /// A change of local users.
@@ -98,6 +101,8 @@ pub struct Accounts {
     session: Option<String>,
     /// The accounts of the credential store at its last answer (`None`: not answered yet).
     known: Option<Vec<String>>,
+    /// The old device setting `users.auto_login`, waiting for its user to be known.
+    legacy: Option<Option<String>>,
     failures: Failures,
     warnings: Vec<&'static str>,
 }
@@ -142,6 +147,7 @@ impl Accounts {
             stored,
             session: None,
             known: None,
+            legacy: None,
             failures: Failures::default(),
             warnings: Vec::new(),
         }
@@ -202,6 +208,7 @@ impl Accounts {
                 })
                 .collect(),
             credentials_available,
+            auto_login_possible: self.auto_login_possible(),
         }
     }
 
@@ -268,10 +275,14 @@ impl Accounts {
                 .user(&p.user)
                 .and_then(|_| check_new_password(&p.new, &p.confirm)),
             Op::Kind(k) => self.precheck_kind(&k.user, k.kind),
-            Op::AutoLogin(a) => a
-                .user
-                .as_deref()
-                .map_or(Ok(()), |u| self.user(u).map(|_| ())),
+            Op::AutoLogin(a) => match a.user.as_deref() {
+                Some(u) => self.user(u).and_then(|_| {
+                    self.auto_login_possible()
+                        .then_some(())
+                        .ok_or_else(|| refuse(Key::AutoLoginNeedsEncryption))
+                }),
+                None => Ok(()),
+            },
             Op::Remove(r) => self.precheck_remove(&r.user),
         }
     }
@@ -335,18 +346,6 @@ impl Accounts {
             }),
             Op::Remove(r) => self.remove(&r.user, r.data, ports),
         }
-    }
-
-    /// `users.auto_login` from the settings service: the named user signs in at start
-    /// (the per-user flag `account.user_auto_login`); an unknown or empty name means
-    /// nobody. The setting is administrator-only in settingsd, so no dialog here.
-    pub fn apply_auto_login(&mut self, user: Option<String>) -> Result<(), Refusal> {
-        let user = user.filter(|u| self.user(u).is_ok());
-        self.edit(|s| {
-            for u in &mut s.users {
-                u.auto_login = user.as_deref() == Some(u.name.as_str());
-            }
-        })
     }
 
     /// Applies an edit to a copy, stores it, and only then takes it.
@@ -523,6 +522,8 @@ impl Accounts {
 
 #[path = "adopt.rs"]
 mod adopt;
+#[path = "legacy.rs"]
+mod legacy;
 pub use adopt::Adopted;
 
 #[cfg(test)]

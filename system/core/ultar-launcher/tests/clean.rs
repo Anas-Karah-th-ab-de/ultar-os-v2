@@ -93,6 +93,7 @@ fn sign_in(stand_in: &Client) {
                 can_sign_in: true,
             }],
             credentials_available: true,
+            auto_login_possible: false,
         })
         .unwrap();
 }

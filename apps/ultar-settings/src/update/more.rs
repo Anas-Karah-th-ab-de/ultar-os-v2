@@ -12,10 +12,13 @@ use ultar_ui::event::ActionKind;
 pub fn load(state: &mut State, ports: &mut Ports, panel: &str) {
     let more = &mut state.more;
     match panel {
-        "users" => match ports.system.users() {
-            Ok(users) => (more.users, more.users_error) = (users, None),
-            Err(e) => more.users_error = Some(e.text()),
-        },
+        "users" => {
+            match ports.system.users() {
+                Ok(users) => (more.users, more.users_error) = (users, None),
+                Err(e) => more.users_error = Some(e.text()),
+            }
+            more.auto_login_possible = ports.system.auto_login_possible();
+        }
         "apps" => {
             match ports.system.apps() {
                 Ok(apps) => (more.apps, more.apps_error) = (apps, None),

@@ -99,6 +99,19 @@ impl SystemPort for Fake {
         })
     }
 
+    fn user_auto_login(&mut self, name: Option<&str>) -> PortResult<Vec<LocalUser>> {
+        self.call(format!("account.user_auto_login {}", name.unwrap_or("-")))?;
+        self.edit(|users| {
+            for u in users.iter_mut() {
+                u.auto_login = Some(u.name.as_str()) == name;
+            }
+        })
+    }
+
+    fn auto_login_possible(&mut self) -> bool {
+        self.0.borrow().system.auto_login_possible
+    }
+
     fn apps(&mut self) -> PortResult<Vec<AppEntry>> {
         let apps = self.0.borrow().system.apps.clone();
         apps.ok_or(PortError::Unavailable)

@@ -29,12 +29,14 @@ pub struct Adopted {
     pub aligned: usize,
     /// Accounts left out: a name that is invalid or the system's, no free id, too many.
     pub skipped: usize,
+    /// The old automatic sign-in setting marked its user, who arrived now.
+    pub legacy: bool,
 }
 
 impl Adopted {
     /// The file changed.
     pub fn changed(&self) -> bool {
-        self.added + self.aligned > 0
+        self.added + self.aligned > 0 || self.legacy
     }
 }
 
@@ -94,6 +96,7 @@ impl Accounts {
             };
         }
         self.stored = Ok(next);
+        out.legacy = self.retry_legacy();
         out
     }
 

@@ -48,11 +48,16 @@ impl LockApp {
             self.read_settings();
             // only an answer changes the screen (no answer: nothing to draw again)
             changed |= self.feeds.settings_known;
-            // The settings came late (settingsd starts after the lock screen): the
-            // automatic sign-in of a fresh start still happens.
-            if self.feeds.settings_known && self.state.owner.is_none() {
-                self.try_auto_login();
-            }
+        }
+        // The account service or the settings came late: the automatic sign-in of a fresh
+        // start still happens (asked again every little while until decided).
+        let now = self.clock.now_ms();
+        if !self.pending.auto_decided
+            && self.state.owner.is_none()
+            && now >= self.pending.auto_next_ms
+        {
+            self.pending.auto_next_ms = now.saturating_add(SETTINGS_RETRY_MS);
+            self.try_auto_login();
         }
         if changed {
             self.after_prefs();
@@ -70,21 +75,33 @@ impl LockApp {
         self.apply_look();
     }
 
-    /// `users.auto_login`: at a fresh start (nobody signed in) the chosen user signs in
-    /// without a password – never into a locked session of somebody else, never outside
-    /// the parental window. The first frame is drawn, then lifted like a checked sign-in.
+    /// At a fresh start (nobody signed in) the user the account service marks signs in
+    /// without a password (`ultar_lock_core::auto_login`: only on an encrypted, unlocked
+    /// data partition) – never into a locked session of somebody else, never outside the
+    /// parental window, never before the settings (that window) are known. The first frame
+    /// is drawn, then lifted like a checked sign-in.
     pub(super) fn try_auto_login(&mut self) {
-        let name = self.state.prefs.auto_login.clone();
-        if name.is_empty() || self.user.is_some() || self.pending.auto {
+        if self.pending.auto_decided || self.user.is_some() || self.pending.auto {
             return;
         }
         let Some(ports) = self.ports.clone() else {
             return;
         };
-        // A running session (also a restarted lock screen) keeps its owner.
-        if !ports.session_users().is_ok_and(|users| users.is_empty()) {
+        if !self.feeds.settings_known {
             return;
         }
+        // The account service has not answered yet: asked again later.
+        let Ok(marked) = ports.auto_login_user() else {
+            return;
+        };
+        // A running session (also a restarted lock screen) keeps its owner.
+        let Ok(sessions) = ports.session_users() else {
+            return;
+        };
+        self.pending.auto_decided = true;
+        let Some(name) = marked.filter(|_| sessions.is_empty()) else {
+            return;
+        };
         let Ok(users) = ports.users() else {
             return;
         };

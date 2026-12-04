@@ -3,8 +3,9 @@
 //! for the only administrator), "Change name", "Picture", "Change password" and "Remove"
 //! (not for the signed-in user); a user the credential store forgot is marked "cannot sign
 //! in" and offers only "Remove". The reason a change of a user was refused stands under its
-//! row. Automatic sign-in is not offered here: the sign-in screen follows only the device
-//! setting `users.auto_login`, which this app may not change (an administrator-only key).
+//! row. "Sign in automatically" (one user at most; the sign-in screen follows the account
+//! service's marking) is off-limits, with the reason, on a device without an encrypted data
+//! partition unlocked at start.
 
 use super::dialog::{plain, Spec};
 use super::more::{list_card, unread};
@@ -85,6 +86,15 @@ fn changes(
         cx.ui.set_disabled(switch, true)?;
         cx.ui
             .set_tooltip(switch, Some(k("app.settings.users.admin.last")))?;
+    }
+    let auto = Switch::new(k("app.settings.users.auto"), user.auto_login);
+    let auto = cx.act(end, auto, Act::UserAutoLogin(n))?;
+    let name = Label::key_with("app.settings.users.auto.name", &who);
+    cx.ui.set_accessible_name(auto, Some(name))?;
+    if !cx.state.more.auto_login_possible {
+        cx.ui.set_disabled(auto, true)?;
+        let why = k("app.settings.users.auto.needs_encryption");
+        cx.ui.set_tooltip(auto, Some(why))?;
     }
     for (text, named, act) in [
         (

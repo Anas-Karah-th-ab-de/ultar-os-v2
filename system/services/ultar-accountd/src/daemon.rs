@@ -29,9 +29,11 @@ pub const SOCKET_ENV: &str = "ULTAR_BUS_SOCKET";
 /// Pseudo method whose call right lets an identity create the first
 /// administrator without a dialog (installer, first start).
 pub const SETUP_METHOD: &str = "setup";
-/// While the credential store has not answered, how often it is asked again (it may
-/// start after this service); its accounts are then taken in and published.
+/// How often the credential store is asked again while it has not answered (it may start
+/// later); its accounts are then taken in and published.
 pub const RESYNC: Duration = Duration::from_secs(2);
+/// The kernel's control file of the encrypted data partition (`none`, `locked`, `open`).
+pub const CRYPT_STATE: &str = "/sys/kernel/ultar/crypt";
 
 /// Command line of `ultar-accountd`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,6 +66,8 @@ pub struct Args {
     pub mesh_key: Option<PathBuf>,
     /// Where the mesh service reads the binding of its key to the device key.
     pub mesh_binding: Option<PathBuf>,
+    /// The kernel's state of the encrypted data partition (automatic sign-in only with `open`).
+    pub crypt_state: PathBuf,
 }
 
 /// Why the command line was refused.
@@ -94,6 +98,7 @@ struct Raw {
     relay_group: Option<u32>,
     mesh_key: Option<PathBuf>,
     mesh_binding: Option<PathBuf>,
+    crypt_state: Option<PathBuf>,
 }
 
 /// Reads the command line (`None`: help).
@@ -123,6 +128,7 @@ pub fn parse(
             "--relay-token" => raw.relay_token = Some(path()?),
             "--mesh-key" => raw.mesh_key = Some(path()?),
             "--mesh-binding" => raw.mesh_binding = Some(path()?),
+            "--crypt-state" => raw.crypt_state = Some(path()?),
             "--relay-group" => {
                 raw.relay_group = Some(value()?.parse().map_err(|_| UsageError)?);
             }
@@ -159,6 +165,7 @@ fn finish(raw: Raw) -> Result<Args, UsageError> {
         relay_group: raw.relay_group,
         mesh_key: raw.mesh_key,
         mesh_binding: raw.mesh_binding,
+        crypt_state: raw.crypt_state.unwrap_or_else(|| CRYPT_STATE.into()),
     };
     let paths = [&args.bus, &args.dir, &args.homes, &args.ids, &args.policy];
     let ids_ok = args.uids.0 >= 1000 && args.uids.0 <= args.uids.1 && args.uids.1 < 20_000;
@@ -170,6 +177,7 @@ fn finish(raw: Raw) -> Result<Args, UsageError> {
             .chain(&args.relay_token)
             .chain(&args.mesh_key)
             .chain(&args.mesh_binding)
+            .chain(Some(&args.crypt_state))
             .all(|p| p.is_absolute())
         && !args.account_server.is_empty();
     (abs && ids_ok).then_some(args).ok_or(UsageError)
@@ -198,7 +206,7 @@ impl std::error::Error for StartError {}
 enum Input {
     Request(Box<IncomingRequest>),
     Authorized(Box<IncomingRequest>, Op, AuthResult),
-    /// A setting the service follows (`users.auto_login`).
+    /// The old setting `users.auto_login`, read once at start.
     Setting(String, ultar_bus::messages::settings::SettingValue),
     Stop,
 }
@@ -210,7 +218,7 @@ fn load_files(args: &Args) -> Result<(SystemIds, Policy), StartError> {
     Ok((ids, policy))
 }
 
-/// The settings follower thread (`users.auto_login`).
+/// Reads the old setting `users.auto_login` once (its one-time takeover).
 fn spawn_settings(session: &BusSession, tx: Sender<Input>, logger: &Logger) {
     let feed = crate::settings::feed(session.client().clone(), move |key, value| {
         tx.send(Input::Setting(key, value)).is_ok()
@@ -267,6 +275,7 @@ pub fn run(
         dir: args.dir.clone(),
         uids: args.uids,
         system,
+        crypt: Some(args.crypt_state.clone()),
     };
     let (link_tx, link_rx) = channel::<Box<IncomingRequest>>();
     let mut service = Service {
@@ -489,8 +498,7 @@ impl Service<'_> {
         }
     }
 
-    /// A setting arrived: `users.auto_login` marks the user that signs in at start
-    /// (settingsd already asked the administrator; no dialog here).
+    /// The old setting `users.auto_login` arrived: taken over once (it was administrator-only).
     fn setting(&mut self, key: &str, value: &ultar_bus::messages::settings::SettingValue) {
         if crate::settings::apply(&mut self.accounts, self.logger, key, value) {
             self.publish();

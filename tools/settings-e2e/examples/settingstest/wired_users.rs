@@ -195,25 +195,19 @@ fn parental_window(
     Ok(())
 }
 
-/// users.auto_login: the account service's own parser marks the named user, the lock
-/// screen carries the name for the fresh start; an empty name means nobody.
-fn auto_login(
-    admin: &Client,
-    lock: &Follower,
-    accountd: &Follower,
-    prefs: &mut LockPrefs,
-) -> Result<(), String> {
+/// users.auto_login (old): the account service's own parser reads the value it takes over
+/// once at start; the lock screen no longer follows it (it signs in the user the account
+/// service marks, `ultar_lock_core::auto_login`).
+fn auto_login(admin: &Client, lock: &Follower, prefs: &mut LockPrefs) -> Result<(), String> {
     let value = set_text(admin, "users.auto_login", "anas")?;
-    accountd.told("users.auto_login", &value)?;
-    follow_lock(lock, prefs, "users.auto_login", &value)?;
-    if ultar_accountd::settings::auto_login_user(&value).as_deref() != Some("anas")
-        || prefs.auto_login != "anas"
-    {
-        return Err("users.auto_login did not reach the account service and the lock".into());
+    lock.told("users.auto_login", &value)?;
+    if prefs.on_changed("users.auto_login", &value) {
+        return Err("the lock screen still follows users.auto_login".into());
+    }
+    if ultar_accountd::settings::auto_login_user(&value).as_deref() != Some("anas") {
+        return Err("the account service cannot take users.auto_login over".into());
     }
     let value = set_text(admin, "users.auto_login", "")?;
-    accountd.told("users.auto_login", &value)?;
-    follow_lock(lock, prefs, "users.auto_login", &value)?;
     if ultar_accountd::settings::auto_login_user(&value).is_some() {
         return Err("an empty users.auto_login still names a user".into());
     }
@@ -335,6 +329,7 @@ fn account_stand_in(run: &Run) -> Result<Client, String> {
             let users = LocalUsers {
                 users: Vec::new(),
                 credentials_available: true,
+                auto_login_possible: false,
             };
             let _ = match request.method() {
                 "users_list" => request.reply(&UsersReply { outcome: Ok(users) }),
@@ -348,13 +343,12 @@ fn account_stand_in(run: &Run) -> Result<Client, String> {
 /// Everything above, with the followers of the four services.
 pub fn users_emergency(bus: &Client, admin: &Client, run: &Run) -> Result<(), String> {
     let lock = Follower::connect(run, "the lock screen", "lock")?;
-    let accountd = Follower::connect(run, "the account service", "accountd")?;
     let sessiond = Follower::connect(run, "the session service", "sessiond")?;
     let _accounts = account_stand_in(run)?;
     let mut prefs = LockPrefs::default();
     user_list(bus, admin, run, &lock, &mut prefs)?;
     parental_window(bus, admin, run, &lock, &sessiond, &mut prefs)?;
-    auto_login(admin, &lock, &accountd, &mut prefs)?;
+    auto_login(admin, &lock, &mut prefs)?;
     new_kind(bus, admin, run)?;
     emergency_panel(bus, admin, run, &lock, &mut prefs)?;
     println!(
