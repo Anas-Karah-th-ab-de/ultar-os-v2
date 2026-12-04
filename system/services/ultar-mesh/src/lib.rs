@@ -26,6 +26,7 @@ pub mod clipboard;
 mod codec;
 pub mod compute;
 pub mod device;
+pub mod file_gate;
 pub mod handoff;
 pub mod job_cell;
 mod lending;

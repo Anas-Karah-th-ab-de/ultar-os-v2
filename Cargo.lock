@@ -9238,6 +9238,7 @@ dependencies = [
  "ultar-cloud",
  "ultar-compositor",
  "ultar-hal",
+ "ultar-launcher",
  "ultar-service",
  "ultar-surface",
  "ultar-svckit",
