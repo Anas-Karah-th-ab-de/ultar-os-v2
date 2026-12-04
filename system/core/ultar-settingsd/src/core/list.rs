@@ -54,10 +54,13 @@ fn item_kind(def: &SettingDef) -> ItemKind {
 /// named in its own language.
 fn choice_label(def: &SettingDef, choice: &str) -> Text {
     let key = def.choice_key(choice);
+    if def.key != crate::schema::LANGUAGE_SETTING || crate::i18n::has_key(&key) {
+        return Text::key(&key);
+    }
     match ultar_i18n::Lang::parse(choice) {
-        Some(lang) if !crate::i18n::has_key(&key) => Text::key(crate::i18n::LANGUAGE_NAME_KEY)
+        Some(lang) => Text::key(crate::i18n::LANGUAGE_NAME_KEY)
             .with(TextArg::Verbatim(lang.native_name().to_owned())),
-        _ => Text::key(&key),
+        None => Text::key(&key),
     }
 }
 

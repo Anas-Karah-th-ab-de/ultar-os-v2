@@ -216,12 +216,17 @@ impl SettingDef {
         let mut keys = vec![self.label_key(), self.description_key()];
         if let ValueType::Enum(choices) = self.value_type {
             // a language installed as a pack is named in its own language, not by a key
-            let own_key = |choice: &&str| {
-                ultar_i18n::Lang::parse(choice).is_none_or(|lang| {
-                    crate::i18n::has_key(&self.choice_key(choice)) || lang.is_built_in()
-                })
+            let own_key = |choice: &str| {
+                self.key != LANGUAGE_SETTING
+                    || crate::i18n::has_key(&self.choice_key(choice))
+                    || ultar_i18n::Lang::parse(choice).is_none_or(ultar_i18n::Lang::is_built_in)
             };
-            keys.extend(choices.iter().filter(own_key).map(|c| self.choice_key(c)));
+            keys.extend(
+                choices
+                    .iter()
+                    .filter(|c| own_key(c))
+                    .map(|c| self.choice_key(c)),
+            );
         }
         if self.key == LANGUAGE_SETTING {
             keys.push(crate::i18n::LANGUAGE_NAME_KEY.to_owned());
