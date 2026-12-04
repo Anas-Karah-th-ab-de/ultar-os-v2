@@ -77,8 +77,13 @@ pub fn open(path: &str) -> Option<Node> {
             _ => None,
         },
         "meminfo" => {
-            // a process in a group with a memory limit sees that limit, not the machine
-            let (total, free) = crate::groups::memory_view(crate::syscall::with(|p| p.g.res).unwrap_or(crate::groups::ROOT), total, free);
+            // an app in its cell sees its group's memory limit, not the machine; a system
+            // service keeps the machine's view although its own group is bounded (the desktop's
+            // load display showed "128 MB" on a 96 GB machine)
+            let g = crate::syscall::with(|p| p.g.res).unwrap_or(crate::groups::ROOT);
+            let path = crate::groups::files::path_of(g);
+            let cell = ["/apps", "/cells"].iter().any(|r| path == *r || path.strip_prefix(r).is_some_and(|x| x.starts_with('/')));
+            let (total, free) = if cell { crate::groups::memory_view(g, total, free) } else { (total, free) };
             file(format!(
             "MemTotal:       {:>8} kB\nMemFree:        {:>8} kB\nMemAvailable:   {:>8} kB\nBuffers:               0 kB\nCached:                0 kB\nSwapCached:            0 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\nShmem:                 0 kB\n",
             total >> 10,
