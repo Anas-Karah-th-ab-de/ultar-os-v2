@@ -52,13 +52,10 @@ fn a_large_internal_display_is_not_called_built_in() {
     }
     let size = content_size(1440.0, 900.0);
     let mut app = app(&world, Lang::Ar, ThemeKind::Dark, size, "displays");
-    let built_in = app
-        .ui
-        .translator()
-        .t_args(
-            "app.settings.display.builtin_long",
-            &[("size", ultar_i18n::Arg::Str("31.5″"))],
-        );
+    let built_in = app.ui.translator().t_args(
+        "app.settings.display.builtin_long",
+        &[("size", ultar_i18n::Arg::Str("31.5″"))],
+    );
     let shown = texts(&mut app);
     assert!(!shown.contains(&built_in), "{shown:?}");
 }
