@@ -17,6 +17,7 @@ use ultar_settings::areas::index_of;
 use ultar_settings::service::fake::Shared;
 use ultar_settings::state::DialogPurpose;
 use ultar_settings::App;
+use ultar_ui::event::Key;
 use ultar_ui::tokens::ThemeKind;
 
 fn net(ssid: &str, signal: u8, security: WifiSecurity) -> NetworkInfo {
@@ -100,6 +101,13 @@ fn node(app: &App, act: Act) -> ultar_ui::ui::NodeId {
         .unwrap_or_else(|| panic!("{act:?} not shown"))
 }
 
+/// Activates a control with the keyboard (focus + Space): also one below the fold.
+fn press(app: &mut App, act: Act) {
+    let n = node(app, act);
+    app.ui.focus(n).expect("focus");
+    key(app, Key::Space);
+}
+
 fn last(world: &Shared) -> String {
     log(world).last().cloned().unwrap_or_default()
 }
@@ -115,8 +123,8 @@ fn row_of(app: &App, ssid: &str) -> usize {
 
 /// Clicks "Connect" of `ssid` and types `password` into the dialog.
 fn choose(app: &mut App, ssid: &str, password: &str) {
-    let connect = node(app, Act::WifiJoin(row_of(app, ssid)));
-    click(app, connect);
+    let row = row_of(app, ssid);
+    press(app, Act::WifiJoin(row));
     let dialog = app.state.dialog.as_ref().map(|d| d.purpose);
     assert_eq!(
         dialog,
@@ -129,8 +137,7 @@ fn choose(app: &mut App, ssid: &str, password: &str) {
 }
 
 fn ok(app: &mut App) {
-    let ok = node(app, Act::DialogOk);
-    click(app, ok);
+    press(app, Act::DialogOk);
 }
 
 /// S01: choose a network, type the password, the right message goes out, the page shows it
@@ -167,8 +174,8 @@ fn s01_choose_a_network_type_the_password_and_be_connected() {
         ultar_netui::WifiSummary::Connected("home".into())
     );
     // an open network joins without asking
-    let cafe = node(&app, Act::WifiJoin(row_of(&app, "cafe")));
-    click(&mut app, cafe);
+    let row = row_of(&app, "cafe");
+    press(&mut app, Act::WifiJoin(row));
     assert_eq!(app.state.dialog, None, "no password asked");
     assert_eq!(last(&world), "net.join cafe password=no remember=true");
     // a network this release cannot join has no Connect (the row says why)
@@ -227,34 +234,30 @@ fn s03_disconnect_forget_radio_and_automatic_connection() {
         shows(&mut app, &tr("app.settings.wifi.saved")),
         "saved networks"
     );
-    let disconnect = node(&app, Act::WifiDisconnect);
-    click(&mut app, disconnect);
+    press(&mut app, Act::WifiDisconnect);
     assert_eq!(last(&world), "net.disconnect");
     assert!(
         app.view.node(Act::WifiDisconnect).is_none(),
         "nothing connected"
     );
     // the second saved network
-    let forget = node(&app, Act::WifiForget(1));
-    click(&mut app, forget);
+    press(&mut app, Act::WifiForget(1));
     assert_eq!(last(&world), "net.forget office");
     assert!(
         app.view.node(Act::WifiForget(1)).is_none(),
         "one saved left"
     );
     // a saved network joins without asking
-    let home = node(&app, Act::WifiJoin(row_of(&app, "home")));
-    click(&mut app, home);
+    let row = row_of(&app, "home");
+    press(&mut app, Act::WifiJoin(row));
     assert_eq!(last(&world), "net.join home password=no remember=true");
     // automatic connection: "save" off in the password step
     choose(&mut app, "guest", "geheim-123");
-    let remember = node(&app, Act::WifiRemember);
-    click(&mut app, remember);
+    press(&mut app, Act::WifiRemember);
     ok(&mut app);
     assert_eq!(last(&world), "net.join guest password=yes remember=false");
     // the radio
-    let radio = node(&app, Act::WifiRadio);
-    click(&mut app, radio);
+    press(&mut app, Act::WifiRadio);
     assert_eq!(last(&world), "net.set_wifi false");
     assert!(
         shows(&mut app, &tr("app.settings.wifi.off")),
@@ -265,8 +268,7 @@ fn s03_disconnect_forget_radio_and_automatic_connection() {
         app.view.node(Act::WifiJoin(0)).is_none(),
         "no list while off"
     );
-    let radio = node(&app, Act::WifiRadio);
-    click(&mut app, radio);
+    press(&mut app, Act::WifiRadio);
     assert_eq!(last(&world), "net.set_wifi true");
     assert!(app.view.node(Act::WifiJoin(0)).is_some(), "the list again");
 }
@@ -291,8 +293,7 @@ fn s05_no_adapter_leads_to_the_cable_and_shows_no_dead_control() {
     for dead in [Act::WifiRadio, Act::WifiRescan, Act::WifiJoin(0)] {
         assert!(app.view.node(dead).is_none(), "{dead:?} without adapter");
     }
-    let wired = node(&app, Act::WifiWired);
-    click(&mut app, wired);
+    press(&mut app, Act::WifiWired);
     assert_eq!(app.state.area, index_of("network").unwrap(), "to the cable");
     // the service is not running
     world.borrow_mut().net = None;
@@ -308,7 +309,8 @@ fn s05_no_adapter_leads_to_the_cable_and_shows_no_dead_control() {
     assert!(shows(&mut app, &tr("app.settings.wifi.none")));
     let again = node(&app, Act::WifiRescan);
     world.borrow_mut().connect.networks = Some(vec![net("late", 50, WifiSecurity::Open)]);
-    click(&mut app, again);
+    app.ui.focus(again).expect("focus");
+    key(&mut app, Key::Space);
     assert!(
         app.view.node(Act::WifiJoin(0)).is_some(),
         "found on the second search"
@@ -326,7 +328,6 @@ fn the_network_page_renews_the_address_of_a_cable() {
         ..NetLink::default()
     }];
     let mut app = open(&world, "network");
-    let renew = node(&app, Act::NetRenew(0));
-    click(&mut app, renew);
+    press(&mut app, Act::NetRenew(0));
     assert_eq!(last(&world), "net.set_ipv4 eth0 renew");
 }
