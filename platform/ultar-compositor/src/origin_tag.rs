@@ -15,12 +15,12 @@ use ultar_surface::proto::WindowState;
 use ultar_ui::tokens::Space;
 
 /// Height of the tag (logical points).
-pub const HEIGHT: f32 = Space::S20.points();
+pub const HEIGHT: f32 = Space::S24.points();
 /// How far it hangs above the window's top edge (logical points; the window's painted area
 /// grows by it).
-pub const ABOVE: i32 = 10;
+pub const ABOVE: i32 = Space::S12.points() as i32;
 /// Longest name in the tag (logical points).
-pub const MAX_TEXT: f32 = 120.0;
+pub const MAX_TEXT: f32 = 4.0 * Space::S32.points();
 /// How long a fullscreen window shows its tag after it got the focus (ms).
 pub const FLASH_MS: u64 = 3000;
 
@@ -116,12 +116,12 @@ mod tests {
     fn the_tag_hangs_over_the_top_edge_at_the_reading_start() {
         let screen = Rect::new(0, 0, 800, 600);
         let f = Rect::new(100, 100, 400, 300);
-        let ltr = place(f, (60, 20), screen, (10, 8), false);
-        assert_eq!((ltr.x, ltr.y), (108, 90), "over the edge, at the start");
-        let rtl = place(f, (60, 20), screen, (10, 8), true);
+        let ltr = place(f, (60, 24), screen, (12, 8), false);
+        assert_eq!((ltr.x, ltr.y), (108, 88), "over the edge, at the start");
+        let rtl = place(f, (60, 24), screen, (12, 8), true);
         assert_eq!(rtl.max_x(), 492);
         // a window at the top of the screen: the tag stays on the screen
-        let top = place(Rect::new(0, 0, 800, 600), (60, 20), screen, (10, 8), false);
+        let top = place(Rect::new(0, 0, 800, 600), (60, 24), screen, (12, 8), false);
         assert!(top.y >= 0);
     }
 }

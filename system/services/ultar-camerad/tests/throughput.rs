@@ -15,21 +15,22 @@ use ultar_camstream::client::Stream;
 /// A full picture as a USB camera sends it at 1280×720.
 const PICTURE: usize = 180 * 1024;
 
-/// A camera that makes a picture every `every` (zero: as fast as it is asked), each
-/// carrying the time it was made.
+/// A camera that makes a picture every `every` on its own clock, as a real camera does
+/// (zero: as fast as it is asked), each carrying the time it was made.
 struct Stand {
     every: Duration,
-    last: Option<Instant>,
+    next: Option<Instant>,
     epoch: Instant,
 }
 
 impl Source for Stand {
     fn take(&mut self) -> Taken {
         let now = Instant::now();
-        if self.last.is_some_and(|l| now.duration_since(l) < self.every) {
+        if self.next.is_some_and(|n| now < n) {
             return Taken::Nothing;
         }
-        self.last = Some(now);
+        // the next picture is due one period after this one was due (no drift)
+        self.next = Some(self.next.unwrap_or(now) + self.every);
         let mut p = vec![0x5A; PICTURE];
         p[..2].copy_from_slice(&[0xFF, 0xD8]);
         let made = now.duration_since(self.epoch).as_nanos() as u64;
@@ -53,7 +54,7 @@ fn measure(tag: &str, every: Duration, run: Duration) -> (usize, usize, Vec<u64>
     let opener: Opener = Box::new(move |_| {
         Ok::<Box<dyn Source>, Fault>(Box::new(Stand {
             every,
-            last: None,
+            next: None,
             epoch,
         }))
     });

@@ -292,6 +292,7 @@ impl DecorRenderer {
     /// premultiplied, transparent around the pill). See [`crate::origin_tag`].
     pub fn render_tag(&mut self, badge: Badge, scale_milli: u32) -> Option<Image> {
         let scale = scale_milli as f32 / 1000.0;
+        let rtl = self.rtl();
         let label = self.labels.text(Label::Badge(badge));
         let (s4, s8) = (Space::S4.points(), Space::S8.points());
         let spec = TextSpec::new(TypeSize::S12).overflow(Overflow::Ellipsis);
@@ -312,7 +313,6 @@ impl DecorRenderer {
         let inner = ultar_ui::Rect::new(size::BORDER, size::BORDER, w - 2.0 * size::BORDER, h - 2.0 * size::BORDER);
         painter.fill(inner, Some(Radius::Round), painter.color(ColorRole::Raised));
         let ink = painter.color(ColorRole::TextMuted);
-        let rtl = self.rtl();
         let icon_x = if rtl { w - s8 - size::ICON_SMALL } else { s8 };
         let icon = ultar_ui::Rect::new(icon_x, 0.0, size::ICON_SMALL, h);
         painter.icon(badge.icon(), icon, size::ICON_SMALL, QuarterTurns::None, ink);
