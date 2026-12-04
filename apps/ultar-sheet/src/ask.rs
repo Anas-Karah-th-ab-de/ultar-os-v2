@@ -23,6 +23,17 @@ pub enum Then {
     New,
     /// Another workbook is read.
     Load(PathBuf),
+    /// The person is asked for another workbook in the system picker.
+    Pick,
+}
+
+/// What the system picker was asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Picking {
+    /// A workbook to open.
+    Open,
+    /// A place to save; afterwards this happens.
+    Save(Then),
 }
 
 /// An open question.
@@ -149,13 +160,31 @@ impl SheetApp {
         Ok(())
     }
 
+    /// Asks where to save: in the system picker when the window has one (the person
+    /// chooses the place, the app gets the new file open), else for a name in Documents.
     pub(crate) fn ask_name(&mut self, then: Then) -> Result<(), UiError> {
-        self.ask = Some(Ask::Name(then));
+        if !self.waiting.picker {
+            self.ask = Some(Ask::Name(then));
+            return self.rebuild();
+        }
+        let untitled = || format!("{}.xlsx", self.t("sheet.untitled"));
+        let name = self.core.book.name().unwrap_or_else(untitled);
+        self.waiting.picking = Some(Picking::Save(then));
+        self.ask = None;
+        self.out.push(Out::PickSave(name));
         self.rebuild()
     }
 
+    /// Asks for a workbook to open: in the system picker when the window has one (unsaved
+    /// changes are asked about first), else for its name in Documents.
     pub(crate) fn ask_open(&mut self) -> Result<(), UiError> {
-        self.ask = Some(Ask::Open);
+        if !self.waiting.picker {
+            self.ask = Some(Ask::Open);
+        } else if self.core.book.dirty() && self.state == State::Ready {
+            self.ask = Some(Ask::Unsaved(Then::Pick));
+        } else {
+            self.after(Then::Pick)?;
+        }
         self.rebuild()
     }
 
@@ -193,10 +222,62 @@ impl SheetApp {
     /// Saves to the workbook's file (asks for a name when it has none), then does `then`.
     pub(crate) fn save(&mut self, then: Then) -> Result<(), UiError> {
         self.finish_edit();
+        if let Some(file) = self.core.book.kept() {
+            return self.save_kept(&file, then);
+        }
         let Some(path) = self.core.book.path.clone() else {
             return self.ask_name(then);
         };
         self.save_to(path, then)
+    }
+
+    /// How the workbook is stored under `name`: by its ending; delimited text keeps the
+    /// encoding, separator and line ends it was read with.
+    fn format_for(&self, name: &std::path::Path) -> Format {
+        match (Format::of_name(name), self.core.book.format) {
+            (Format::Csv { .. }, kept @ Format::Csv { .. }) => kept,
+            (format, _) => format,
+        }
+    }
+
+    /// Saves into the open file the workbook lives in (it was handed over by the picker).
+    fn save_kept(&mut self, file: &std::fs::File, then: Then) -> Result<(), UiError> {
+        let name = self.core.book.name().unwrap_or_default();
+        let format = self.format_for(std::path::Path::new(&name));
+        match file::save_into(file, &self.core.book.wb, format, self.core.book.active) {
+            Ok(saved) => self.was_saved(&name, format, &saved, None, then)?,
+            Err(e) => self.say_failed(&name, e),
+        }
+        self.rebuild()
+    }
+
+    /// The workbook was written as `format`: its state, the recovery copy (of the file at
+    /// `path`, if it has one) and the message follow, then `then`.
+    fn was_saved(
+        &mut self,
+        name: &str,
+        format: Format,
+        saved: &file::Saved,
+        path: Option<&std::path::Path>,
+        then: Then,
+    ) -> Result<(), UiError> {
+        self.core.book.format = match (format, saved.encoding_changed) {
+            (Format::Csv { sep, eol, .. }, Some(enc)) => Format::Csv { enc, sep, eol },
+            (f, _) => f,
+        };
+        self.core.book.mark_saved();
+        self.upkeep.recovery.clear();
+        self.upkeep.recovery = Recovery::new(&self.recovery_path(), path);
+        let key = if saved.values_only {
+            "sheet.saved_values"
+        } else if saved.encoding_changed.is_some() {
+            "sheet.saved_utf8"
+        } else {
+            "sheet.saved"
+        };
+        self.core.message = Some(Label::key_with(key, &[("name", name)]));
+        self.upkeep.title_version = u64::MAX;
+        self.after(then)
     }
 
     fn save_to(&mut self, path: PathBuf, then: Then) -> Result<(), UiError> {
@@ -204,30 +285,11 @@ impl SheetApp {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let mut format = Format::of_name(&path);
-        if let (Format::Csv { .. }, Format::Csv { .. }) = (format, self.core.book.format) {
-            format = self.core.book.format;
-        }
+        let format = self.format_for(&path);
         match file::save(&path, &self.core.book.wb, format, self.core.book.active) {
             Ok(saved) => {
-                self.core.book.path = Some(path.clone());
-                self.core.book.format = match (format, saved.encoding_changed) {
-                    (Format::Csv { sep, eol, .. }, Some(enc)) => Format::Csv { enc, sep, eol },
-                    (f, _) => f,
-                };
-                self.core.book.mark_saved();
-                self.upkeep.recovery.clear();
-                self.upkeep.recovery = Recovery::new(&self.recovery_path(), Some(&path));
-                let key = if saved.values_only {
-                    "sheet.saved_values"
-                } else if saved.encoding_changed.is_some() {
-                    "sheet.saved_utf8"
-                } else {
-                    "sheet.saved"
-                };
-                self.core.message = Some(Label::key_with(key, &[("name", &name)]));
-                self.upkeep.title_version = u64::MAX;
-                self.after(then)?;
+                self.core.book.set_path(path.clone());
+                self.was_saved(&name, format, &saved, Some(&path), then)?;
             }
             Err(e) => self.say_failed(&name, e),
         }
@@ -247,8 +309,74 @@ impl SheetApp {
                 self.reset()?;
             }
             Then::Load(path) => self.start_load(path)?,
+            Then::Pick => {
+                self.ask = None;
+                self.waiting.picking = Some(Picking::Open);
+                self.out.push(Out::PickOpen);
+            }
         }
         Ok(())
+    }
+
+    // ---------------------------------------------------------------- the system picker
+
+    /// Says whether the window has a system picker: with one, "open" and "save as" ask the
+    /// person in the Files window and the app gets the file open, without a path.
+    pub fn set_picker(&mut self, available: bool) {
+        self.waiting.picker = available;
+    }
+
+    /// The picker handed over the workbook the person chose to edit, open: it is read
+    /// here, and saving goes into this same file.
+    pub fn picked_open(&mut self, mut file: std::fs::File, name: &str) -> Result<(), UiError> {
+        if self.waiting.picking.take() != Some(Picking::Open) {
+            return Ok(());
+        }
+        match file::read_from(&mut file, name) {
+            Ok(opened) => {
+                let mut book = crate::book::Book::of(opened.book, None, opened.format);
+                book.keep(file, name);
+                self.core = crate::core::Core::new(book);
+                self.upkeep.recovery = Recovery::new(&self.recovery_path(), None);
+                self.state = State::Ready;
+                self.ask = None;
+            }
+            Err(DocError::TooBig) => self.state = State::TooBig,
+            Err(e) => self.state = State::Damaged(e),
+        }
+        self.upkeep.title_version = u64::MAX;
+        self.rebuild()
+    }
+
+    /// The picker handed over the new file the launcher made where the person chose: the
+    /// workbook is saved into it and lives there from now on.
+    pub fn picked_save(&mut self, file: std::fs::File, name: &str) -> Result<(), UiError> {
+        let Some(Picking::Save(then)) = self.waiting.picking.take() else {
+            return Ok(());
+        };
+        self.finish_edit();
+        let format = self.format_for(std::path::Path::new(name));
+        let written = if file::storable(name) {
+            file::save_into(&file, &self.core.book.wb, format, self.core.book.active)
+        } else {
+            Err(DocError::BadName)
+        };
+        match written {
+            Ok(saved) => {
+                self.core.book.keep(file, name);
+                self.was_saved(name, format, &saved, None, then)?;
+            }
+            Err(e) => self.say_failed(name, e),
+        }
+        self.rebuild()
+    }
+
+    /// The picker handed nothing over though it was asked (no bus, no right).
+    pub fn pick_failed(&mut self) -> Result<(), UiError> {
+        if self.waiting.picking.take().is_some() {
+            self.core.say("sheet.reason.denied");
+        }
+        self.refresh()
     }
 
     /// Reads another workbook in the background.

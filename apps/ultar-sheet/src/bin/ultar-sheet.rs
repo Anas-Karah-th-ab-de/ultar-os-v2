@@ -19,6 +19,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
+use ultar_pick::{Picked, Picker, Purpose};
 use ultar_sheet::app::{Out, Report, SheetApp, State};
 use ultar_sheet::book::Book;
 use ultar_sheet::file::{self, DocError, Opened};
@@ -104,6 +105,8 @@ struct Session {
     loaded: Receiver<Loaded>,
     reader: Sender<Loaded>,
     bus: Option<Bus>,
+    /// "Open" and "save as" ask the person in the Files window (`launcher.pick`).
+    picker: Picker,
     reported: Option<Option<Report>>,
 }
 
@@ -134,6 +137,8 @@ fn open(o: &Options) -> Result<Session, String> {
         .bus
         .as_ref()
         .and_then(|p| Bus::connect(p, ClientOptions::named(APP_ID)).ok());
+    let picker = Picker::new(bus.clone());
+    app.set_picker(picker.available());
     match o.uri.as_deref() {
         Some(uri) => app.open_uri(uri).map_err(|e| format!("{e:?}"))?,
         None => app.offer_recovery_new().map_err(|e| format!("{e:?}"))?,
@@ -145,6 +150,7 @@ fn open(o: &Options) -> Result<Session, String> {
         loaded,
         reader,
         bus,
+        picker,
         reported: None,
     })
 }
@@ -203,6 +209,13 @@ fn turn(s: &mut Session, size: &mut Size) -> Result<bool, String> {
         while let Ok((path, result)) = s.loaded.try_recv() {
             app.loaded(path, result)?;
         }
+        while let Some(picked) = s.picker.take() {
+            match picked {
+                Picked::Open(file, name) => app.picked_open(file, &name)?,
+                Picked::Save(file, name) => app.picked_save(file, &name)?,
+                Picked::Failed => app.pick_failed()?,
+            }
+        }
         app.actions(actions)?;
         for event in pointer {
             app.pointer(event)?;
@@ -243,6 +256,9 @@ fn follow(s: &mut Session, o: Out) -> Result<bool, String> {
         Out::Copy(text) => s.window.offer_text(text).map_err(|e| e.to_string())?,
         Out::Paste => s.window.request_paste().map_err(|e| e.to_string())?,
         Out::Load(path) => load(s.reader.clone(), path),
+        // to edit: Ctrl+S then saves into the workbook the person chose
+        Out::PickOpen => s.picker.ask(Purpose::Edit, String::new()),
+        Out::PickSave(name) => s.picker.ask(Purpose::Save, ultar_pick::save_start(&name)),
         Out::Title(title) => {
             let surface = s.window.window().surface();
             s.window

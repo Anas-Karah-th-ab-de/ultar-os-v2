@@ -30,6 +30,12 @@ pub enum Out {
     Close,
     /// Read this file in the background (answer with [`SheetApp::loaded`]).
     Load(PathBuf),
+    /// Ask the person for a workbook in the system picker (answered by
+    /// [`SheetApp::picked_open`]).
+    PickOpen,
+    /// Ask the person in the system picker where to save, suggesting this name (answered
+    /// by [`SheetApp::picked_save`]).
+    PickSave(String),
 }
 
 /// Whether a workbook is shown.
@@ -123,6 +129,10 @@ pub(crate) struct Waiting {
     pub spot: Option<crate::place::Spot>,
     /// The find field gets the focus when the tree is built.
     pub focus_find: bool,
+    /// The window has a system picker ([`SheetApp::set_picker`]).
+    pub picker: bool,
+    /// What the picker was asked for and has not answered yet.
+    pub picking: Option<crate::ask::Picking>,
 }
 
 /// Seconds between two copies for crash recovery.

@@ -84,8 +84,11 @@ pub struct Book {
     pub wb: Workbook,
     /// The shown sheet.
     pub active: usize,
-    /// The file (none for a new workbook).
+    /// The file (none for a new workbook, and for one that was handed over open).
     pub path: Option<PathBuf>,
+    /// The name of a workbook that was handed over open by the system picker (it has no
+    /// path here) and the open file it is saved into.
+    kept: Option<(String, std::sync::Arc<std::fs::File>)>,
     /// How the file is stored.
     pub format: Format,
     calc: Calc,
@@ -112,6 +115,7 @@ impl Book {
             wb,
             active: 0,
             path,
+            kept: None,
             format,
             calc: Calc::new(excel_now()),
             undo: Vec::new(),
@@ -139,6 +143,25 @@ impl Book {
             .as_ref()
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
+            .or_else(|| self.kept.as_ref().map(|(name, _)| name.clone()))
+    }
+
+    /// The workbook lives in the open `file` called `name` from now on: the one the person
+    /// chose to edit, or the new one "save as" was handed. It has no path here.
+    pub fn keep(&mut self, file: std::fs::File, name: &str) {
+        self.path = None;
+        self.kept = Some((name.to_owned(), std::sync::Arc::new(file)));
+    }
+
+    /// The open file the workbook is saved into, when it was handed over.
+    pub fn kept(&self) -> Option<std::sync::Arc<std::fs::File>> {
+        self.kept.as_ref().map(|(_, file)| file.clone())
+    }
+
+    /// The workbook lives at `path` from now on.
+    pub fn set_path(&mut self, path: PathBuf) {
+        self.path = Some(path);
+        self.kept = None;
     }
 
     /// The shown sheet.

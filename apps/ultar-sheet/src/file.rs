@@ -44,7 +44,7 @@ impl DocError {
         }
     }
 
-    fn of(e: &std::io::Error) -> DocError {
+    pub(crate) fn of(e: &std::io::Error) -> DocError {
         match e.kind() {
             std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem => {
                 DocError::Denied
@@ -163,6 +163,34 @@ pub fn read_bytes(name: &Path, bytes: &[u8]) -> Result<Opened, DocError> {
             eol,
         },
     })
+}
+
+/// Whether a workbook can be stored under `name`: an `.xlsx`, or delimited text.
+pub fn storable(name: &str) -> bool {
+    let ending = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+    matches!(ending.as_deref(), Some("xlsx" | "csv" | "txt" | "tsv"))
+}
+
+/// Reads a workbook from the open `file` called `name` (a file that was handed over by
+/// the system picker: there is no path to it).
+pub fn read_from(file: &mut impl std::io::Read, name: &str) -> Result<Opened, DocError> {
+    let bytes = ultar_pick::read_bounded(file, MAX_BYTES)
+        .map_err(|e| DocError::of(&e))?
+        .ok_or(DocError::TooBig)?;
+    read_bytes(Path::new(name), &bytes)
+}
+
+/// Saves `wb` into the open `file` that was handed over. Not atomic: there is no path to
+/// rename a finished copy over.
+pub fn save_into(
+    file: &std::fs::File,
+    wb: &Workbook,
+    format: Format,
+    active: usize,
+) -> Result<Saved, DocError> {
+    let (bytes, saved) = write_bytes(wb, format, active)?;
+    ultar_pick::rewrite(file, &bytes).map_err(|e| DocError::of(&e))?;
+    Ok(saved)
 }
 
 /// Opens `path`.

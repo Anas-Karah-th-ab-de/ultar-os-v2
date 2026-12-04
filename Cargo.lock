@@ -9561,6 +9561,7 @@ dependencies = [
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
+ "ultar-pick",
  "ultar-surface",
  "ultar-ui",
 ]
