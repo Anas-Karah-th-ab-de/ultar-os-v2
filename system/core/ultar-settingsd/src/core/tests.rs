@@ -81,9 +81,13 @@ fn set_applies_announces_and_persists() {
         Ok(true)
     );
     assert_eq!(core.get("appearance.theme"), Ok(Value::text("light")));
+    // the theme in effect follows the choice (derived, see tests/derived.rs)
     assert_eq!(
         core.take_events(),
-        [changed("appearance.theme", Value::text("light"))]
+        [
+            changed("appearance.theme", Value::text("light")),
+            changed("appearance.theme.effective", Value::text("light")),
+        ]
     );
     assert_eq!(
         kit.applier.last("appearance.theme"),
@@ -148,7 +152,10 @@ fn reset_returns_to_the_default_and_unpins_it() {
     assert_eq!(core.get("appearance.theme"), Ok(Value::text("dark")));
     assert_eq!(
         core.take_events(),
-        [changed("appearance.theme", Value::text("dark"))]
+        [
+            changed("appearance.theme", Value::text("dark")),
+            changed("appearance.theme.effective", Value::text("dark")),
+        ]
     );
     assert_eq!(core.reset(&user(), "appearance.theme"), Ok(false));
     // A stored value equal to the default is unpinned without an event.

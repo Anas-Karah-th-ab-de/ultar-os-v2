@@ -360,6 +360,37 @@ mod tests {
         assert_eq!(pack_bar(layout), Some(crate::model::BarPlace::Top));
     }
 
+    /// S07 (shell side): dark -> light -> auto (settingsd resolves it, here: night) -> dark;
+    /// every announcement of the theme in effect reaches the shell's state, the bar's tile
+    /// follows, the choice itself is never read.
+    #[test]
+    fn s07_the_shell_follows_the_theme_in_effect() {
+        let mut d = Desktop::new(Lang::Ar);
+        let text = |t: &str| SettingValue::Text(t.into());
+        let mut seen = Vec::new();
+        for (choice, effect) in [
+            ("dark", "dark"),
+            ("light", "light"),
+            ("auto", "dark"),
+            ("dark", "dark"),
+        ] {
+            apply_setting(&mut d, keys::THEME, &text(choice));
+            apply_setting(&mut d, keys::THEME_EFFECTIVE, &text(effect));
+            seen.push((d.theme, d.values.dark));
+        }
+        assert_eq!(
+            seen,
+            [
+                (ThemeKind::Dark, true),
+                (ThemeKind::Light, false),
+                (ThemeKind::Dark, true),
+                (ThemeKind::Dark, true),
+            ]
+        );
+        assert!(FOLLOWED.contains(&keys::THEME_EFFECTIVE));
+        assert!(!FOLLOWED.contains(&keys::THEME), "the choice is not followed");
+    }
+
     #[test]
     fn settings_reach_the_state() {
         let mut d = Desktop::new(Lang::Ar);

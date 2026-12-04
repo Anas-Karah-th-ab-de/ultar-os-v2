@@ -9,9 +9,14 @@ description = "Client side of the Ultar compositor: wire protocol, surfaces, sha
 [features]
 default = ["ui"]
 # Runs an ultar-ui widget tree in a window (UiWindow).
-ui = ["dep:ultar-ui"]
+ui = ["dep:ultar-ui", "dep:ultar-look"]
 
 [dependencies]
 ultar-hal-gfx = { path = "../../system/hal/ultar-hal-gfx" }
 ultar-ui = { path = "../ultar-ui", default-features = false, optional = true }
+# the person's look in an app window (Event::AppLook), read by its one model
+ultar-look = { path = "../ultar-look", optional = true }
 rustix = { version = "1", default-features = false, features = ["std", "event"] }
+
+[dev-dependencies]
+ultar-i18n = { path = "../../system/core/ultar-i18n" }

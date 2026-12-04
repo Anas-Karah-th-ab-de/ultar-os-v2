@@ -410,6 +410,8 @@ pub enum Event {
         /// Outputs connected now.
         count: u32,
     },
+    /// The person's look changed (every client): an app window takes it at once.
+    AppLook(super::AppLook),
 }
 
 impl Event {
@@ -458,6 +460,7 @@ impl Event {
             Event::OutputDetails(_) => 36,
             Event::OutputSetupDone { .. } => 37,
             Event::OutputsDetected { .. } => 38,
+            Event::AppLook(_) => super::app_look::EVENT_OPCODE,
         }
     }
 

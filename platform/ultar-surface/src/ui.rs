@@ -40,10 +40,14 @@ pub struct UiWindow {
     app: app_input::AppInput,
     /// The kind of the focused text field last told to the compositor.
     text_input: Option<u8>,
+    /// The window takes the person's look the compositor tells (`Event::AppLook`).
+    follow_look: bool,
 }
 
 #[path = "ui_app_input.rs"]
 mod app_input;
+#[path = "ui_look.rs"]
+pub mod look;
 #[path = "ui_text_input.rs"]
 pub mod text_input;
 
@@ -190,6 +194,7 @@ impl UiWindow {
             pasting: None,
             app: app_input::AppInput::default(),
             text_input: None,
+            follow_look: true,
         };
         while this.window.configure().is_none() {
             this.dispatch(Some(super::client::WELCOME_TIMEOUT))?;
@@ -228,6 +233,13 @@ impl UiWindow {
     /// (Alt+arrows for back and forward).
     pub fn set_shortcuts(&mut self, filter: Option<fn(&UiEvent) -> bool>) {
         self.shortcuts = filter;
+    }
+
+    /// Whether the window takes the person's look the compositor tells at once (standard:
+    /// yes). An app that follows the settings itself and combines them (Settings: text size
+    /// with `accessibility.large_text`) switches it off.
+    pub fn set_follow_look(&mut self, on: bool) {
+        self.follow_look = on;
     }
 
     /// `true` when the last input event was a key press: an app tells "Enter on an item"
@@ -364,6 +376,12 @@ impl UiWindow {
         }
         if let Some(actions) = self.pasted(event) {
             return Ok(actions);
+        }
+        if let Event::AppLook(l) = event {
+            if self.follow_look {
+                look::apply(&mut self.ui, l, &ultar_ui::pack::DIRS);
+            }
+            return Ok(Vec::new());
         }
         // Text typed on the on-screen keyboard (or a layout's composed text) goes into the
         // focused field like a paste.

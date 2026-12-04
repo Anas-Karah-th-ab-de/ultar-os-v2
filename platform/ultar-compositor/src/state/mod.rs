@@ -360,6 +360,7 @@ impl State {
         }
         self.shell_welcome(client);
         self.send_output_details(client);
+        self.welcome_app_look(client);
     }
 
     /// Removes a client and everything it owned. Safe at any time (a client

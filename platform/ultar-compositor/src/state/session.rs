@@ -62,6 +62,8 @@ pub struct Session {
     pub visual: super::visual::Visual,
     /// The pointer shapes the windows asked for and the one drawn now.
     pub cursor: super::cursor::CursorShapes,
+    /// The person's look for every app window, once the display service told it.
+    pub app_look: Option<ultar_surface::proto::AppLook>,
 }
 
 /// What an activation token allows: focus until `expiry`, as long as the
