@@ -280,6 +280,7 @@ pub fn run(
         limiter: Limiter::default(),
         asking: false,
         available: false,
+        homes_checked: false,
         started: Instant::now(),
         logger,
         session: &session,
@@ -351,6 +352,8 @@ struct Service<'a> {
     asking: bool,
     /// The credential store answered at the last [`Service::sync`].
     available: bool,
+    /// The home folders of the users that can sign in were made where missing.
+    homes_checked: bool,
     started: Instant,
     logger: &'a Logger,
     session: &'a BusSession,
@@ -388,6 +391,15 @@ impl Service<'_> {
         let was = self.available;
         self.available = known.is_some();
         let adopted = known.map(|k| self.accounts.adopt(&k)).unwrap_or_default();
+        if self.available && (!self.homes_checked || adopted.added > 0) {
+            self.homes_checked = true;
+            let made = self.accounts.ensure_homes(&self.homes);
+            if made > 0 {
+                self.logger.emit(
+                    Record::new(Level::Notice, "accountd.homes_made").count("made", made as u64),
+                );
+            }
+        }
         if adopted.changed() {
             self.logger.emit(
                 Record::new(Level::Notice, "accountd.adopted")

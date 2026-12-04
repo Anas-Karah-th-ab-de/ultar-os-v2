@@ -90,6 +90,7 @@ fn sign_in(stand_in: &Client) {
                 picture: PictureInfo::Initials,
                 auto_login: false,
                 current: true,
+                can_sign_in: true,
             }],
             credentials_available: true,
         })

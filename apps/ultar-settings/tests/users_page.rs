@@ -23,6 +23,7 @@ fn user(name: &str, uid: u32, kind: UserKind, current: bool) -> LocalUser {
         picture: PictureInfo::Initials,
         auto_login: false,
         current,
+        can_sign_in: true,
     }
 }
 
@@ -95,7 +96,7 @@ fn the_installers_user_is_listed_and_managed_through_the_account_service() {
     click(&mut app, ok);
     assert_eq!(
         log(&world).last().expect("call"),
-        "account.user_remove leila"
+        "account.user_remove leila keep"
     );
     assert!(!shows(&mut app, "leila display"));
     assert_eq!(app.state.more.users.len(), 1);

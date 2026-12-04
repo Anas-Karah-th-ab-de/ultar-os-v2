@@ -96,6 +96,8 @@ pub struct Accounts {
     config: Config,
     stored: Result<Stored, StoreError>,
     session: Option<String>,
+    /// The accounts of the credential store at its last answer (`None`: not answered yet).
+    known: Option<Vec<String>>,
     failures: Failures,
     warnings: Vec<&'static str>,
 }
@@ -126,6 +128,7 @@ fn check_picture(p: &Picture) -> Result<(), Refusal> {
 fn cred(e: CredError) -> Refusal {
     match e {
         CredError::Rejected => refuse(Key::PasswordRejected),
+        CredError::Unknown => refuse(Key::CannotSignIn),
         CredError::Unavailable => refuse(Key::CredentialsUnavailable),
     }
 }
@@ -138,6 +141,7 @@ impl Accounts {
             config,
             stored,
             session: None,
+            known: None,
             failures: Failures::default(),
             warnings: Vec::new(),
         }
@@ -188,6 +192,7 @@ impl Accounts {
                 .into_iter()
                 .map(|u| LocalUser {
                     current: self.session.as_deref() == Some(&u.name),
+                    can_sign_in: self.can_sign_in(&u.name),
                     name: u.name,
                     uid: u.uid,
                     display_name: u.display,
@@ -198,6 +203,13 @@ impl Accounts {
                 .collect(),
             credentials_available,
         }
+    }
+
+    /// The credential store has the account (or has not answered yet: nobody is marked).
+    pub fn can_sign_in(&self, name: &str) -> bool {
+        self.known
+            .as_ref()
+            .is_none_or(|k| k.iter().any(|n| n == name))
     }
 
     /// `account.session` from the sign-in screen.
@@ -225,6 +237,7 @@ impl Accounts {
     /// would be refused anyway).
     pub fn precheck(&self, op: &Op) -> Result<(), Refusal> {
         let s = self.stored()?;
+        self.precheck_signs_in(op)?;
         match op {
             Op::Create(c) => {
                 if !valid_name(&c.name) {
@@ -263,18 +276,33 @@ impl Accounts {
         }
     }
 
+    /// A user the credential store forgot can only be removed (no dialog for anything else).
+    fn precheck_signs_in(&self, op: &Op) -> Result<(), Refusal> {
+        if matches!(op, Op::Create(_) | Op::Remove(_)) {
+            return Ok(());
+        }
+        match op.target() {
+            Some(u) if self.user(u).is_ok() && !self.can_sign_in(u) => {
+                Err(refuse(Key::CannotSignIn))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// An administrator that can sign in (one the credential store forgot manages nothing).
+    fn manages(&self, u: &UserRecord) -> bool {
+        u.kind == UserKind::Administrator && self.can_sign_in(&u.name)
+    }
+
     fn admins(&self) -> usize {
-        self.stored.as_ref().map_or(0, |s| {
-            s.users
-                .iter()
-                .filter(|u| u.kind == UserKind::Administrator)
-                .count()
-        })
+        self.stored
+            .as_ref()
+            .map_or(0, |s| s.users.iter().filter(|u| self.manages(u)).count())
     }
 
     fn precheck_kind(&self, user: &str, kind: UserKind) -> Result<(), Refusal> {
         let u = self.user(user)?;
-        if u.kind == UserKind::Administrator && kind == UserKind::Standard && self.admins() <= 1 {
+        if self.manages(u) && kind == UserKind::Standard && self.admins() <= 1 {
             return Err(refuse(Key::LastAdmin));
         }
         Ok(())
@@ -285,7 +313,7 @@ impl Accounts {
         if self.session.as_deref() == Some(user) {
             return Err(refuse(Key::CurrentUser));
         }
-        if u.kind == UserKind::Administrator && self.admins() <= 1 {
+        if self.manages(u) && self.admins() <= 1 {
             return Err(refuse(Key::LastAdmin));
         }
         Ok(())
@@ -464,7 +492,11 @@ impl Accounts {
 
     fn remove(&mut self, user: &str, data: RemoveData, ports: &Ports<'_>) -> Result<(), Refusal> {
         let uid = self.user(user)?.uid;
-        ports.credentials.remove(user).map_err(cred)?;
+        match ports.credentials.remove(user) {
+            // A user the credential store forgot: only this file still names it.
+            Ok(()) | Err(CredError::Unknown) => {}
+            Err(e) => return Err(cred(e)),
+        }
         let home = match data {
             RemoveData::Keep => ports.homes.retire(user, uid),
             RemoveData::Delete => ports.homes.delete(user),

@@ -37,6 +37,8 @@ pub enum Key {
     LastAdmin,
     /// The signed-in user.
     CurrentUser,
+    /// The credential store does not know the user: it can only be removed.
+    CannotSignIn,
     /// Too many accounts.
     TooManyUsers,
     /// No free user id.
@@ -79,7 +81,7 @@ pub enum Key {
 
 impl Key {
     /// Every key (catalog completeness test).
-    pub const ALL: [Key; 34] = [
+    pub const ALL: [Key; 35] = [
         Key::NotAuthorized,
         Key::DialogUnavailable,
         Key::Busy,
@@ -95,6 +97,7 @@ impl Key {
         Key::UnknownUser,
         Key::LastAdmin,
         Key::CurrentUser,
+        Key::CannotSignIn,
         Key::TooManyUsers,
         Key::NoFreeId,
         Key::PictureInvalid,
@@ -134,6 +137,7 @@ impl Key {
             Key::UnknownUser => "accountd.refused.unknown_user",
             Key::LastAdmin => "accountd.refused.last_admin",
             Key::CurrentUser => "accountd.refused.current_user",
+            Key::CannotSignIn => "accountd.refused.cannot_sign_in",
             Key::TooManyUsers => "accountd.refused.too_many_users",
             Key::NoFreeId => "accountd.refused.no_free_id",
             Key::PictureInvalid => "accountd.refused.picture_invalid",

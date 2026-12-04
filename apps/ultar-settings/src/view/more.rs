@@ -1,11 +1,10 @@
 //! What the Users, Apps, Storage and Updates pages show above their settingsd rows: the
-//! local users of the account service, the installed apps with their permissions, the
+//! local users of the account service ([`super::users`]), the installed apps with their permissions, the
 //! storage and the mounted drives with how full they are, and the updater's state with "Check now" and "Update from a drive".
 
 use super::{k, section, Cx};
 use crate::action::Act;
 use crate::i18n::label;
-use ultar_bus::messages::account_local::UserKind;
 use ultar_bus::Text as BusText;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::tokens::Space;
@@ -15,7 +14,7 @@ use ultar_ui::widgets::{Button, ButtonVariant, InfoBar, Label, Progress, Row, Sw
 /// Builds the service part of the page of settingsd panel `panel` (nothing for the others).
 pub fn top(cx: &mut Cx<'_>, content: NodeId, panel: &str) -> Result<(), UiError> {
     match panel {
-        "users" => users(cx, content),
+        "users" => super::users::build(cx, content),
         "apps" => apps(cx, content),
         "storage" => drives(cx, content),
         "updates" => updates(cx, content),
@@ -24,7 +23,7 @@ pub fn top(cx: &mut Cx<'_>, content: NodeId, panel: &str) -> Result<(), UiError>
 }
 
 /// A warning that a service could not be read.
-fn unread(cx: &mut Cx<'_>, content: NodeId, error: &BusText) -> Result<(), UiError> {
+pub(super) fn unread(cx: &mut Cx<'_>, content: NodeId, error: &BusText) -> Result<(), UiError> {
     let bar = InfoBar::new(Tone::Warning, k("app.settings.status.unavailable"))
         .message(label(error, cx.tr));
     cx.ui.add(content, bar)?;
@@ -32,7 +31,7 @@ fn unread(cx: &mut Cx<'_>, content: NodeId, error: &BusText) -> Result<(), UiErr
 }
 
 /// A card with a title; a row saying `empty` when `count` is 0.
-fn list_card(
+pub(super) fn list_card(
     cx: &mut Cx<'_>,
     content: NodeId,
     title: &str,
@@ -49,50 +48,6 @@ fn list_card(
 fn buttons(cx: &mut Cx<'_>, row: NodeId) -> Result<NodeId, UiError> {
     cx.ui
         .add(row, Flex::row().gap(Space::S8).cross(CrossAlign::Center))
-}
-
-fn users(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
-    let more = cx.state.more.clone();
-    if let Some(error) = &more.users_error {
-        return unread(cx, content, error);
-    }
-    let (card, header) = list_card(
-        cx,
-        content,
-        "app.settings.users.title",
-        "app.settings.users.sub",
-        (more.users.len(), "app.settings.users.none"),
-    )?;
-    let add = Button::new(k("app.settings.users.add")).variant(ButtonVariant::Primary);
-    cx.act(header, add, Act::UserAdd)?;
-    let count = more.users.len();
-    for (n, user) in more.users.iter().enumerate() {
-        let kind = match user.kind {
-            UserKind::Administrator => "app.settings.users.kind.admin",
-            UserKind::Standard => "app.settings.users.kind.standard",
-        };
-        let mut row = Row::new(Label::data(&user.display_name)).sublabel(k(kind));
-        if n + 1 == count {
-            row = row.last();
-        }
-        let row = cx.ui.add(card, row)?;
-        let end = buttons(cx, row)?;
-        let who = [("name", user.display_name.as_str())];
-        let password = Button::new(k("app.settings.users.password"));
-        let password = cx.act(end, password, Act::UserPassword(n))?;
-        let name = Label::key_with("app.settings.users.password.name", &who);
-        cx.ui.set_accessible_name(password, Some(name))?;
-        let remove = Button::new(k("app.settings.users.remove")).variant(ButtonVariant::Danger);
-        let remove = cx.act(end, remove, Act::UserRemove(n))?;
-        let name = Label::key_with("app.settings.users.remove.name", &who);
-        cx.ui.set_accessible_name(remove, Some(name))?;
-        if user.current {
-            cx.ui.set_disabled(remove, true)?;
-            cx.ui
-                .set_tooltip(remove, Some(k("app.settings.users.remove.current")))?;
-        }
-    }
-    Ok(())
 }
 
 fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {

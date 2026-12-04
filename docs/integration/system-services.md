@@ -207,7 +207,7 @@ memory-shortage runs …) was not run in this round; its new step 7b is `dienste
 | Part | Where |
 |---|---|
 | Display service (lib + bin `ultar-displayd`) | `platform/ultar-displayd/` – `ids.rs` (EDID → settings descriptor, `display.outputs` entry), `values.rs` (display settings followed), `plan.rs` (settings → arrangement), `changes.rs` (`display.apply` → settings), `core.rs` (state machine, the three revert layers), `service.rs` (calls), `link.rs` (compositor thread, `poll` on socket + wake-up, reconnect), `ports.rs`, `daemon.rs`, `msg.rs` (ar/en/de) |
-| Account service (lib + bin `ultar-accountd`) | `system/services/ultar-accountd/` – `core.rs` (rules, checks, all-or-nothing changes), `store.rs` (account file + pictures, CRC, atomic), `ports.rs` (auth.*, sysdialog, homes), `names.rs` (names, `ids.toml`), `picture.rs` (PNG/JPEG check), `throttle.rs`, `refusal.rs` + `locales/{ar,en,de}.ftl` (30 keys), `link.rs` (Ultar account, offline), `daemon.rs`, `msg.rs` |
+| Account service (lib + bin `ultar-accountd`) | `system/services/ultar-accountd/` – `core.rs` (rules, checks, all-or-nothing changes), `store.rs` (account file + pictures, CRC, atomic), `ports.rs` (auth.*, sysdialog, homes), `names.rs` (names, `ids.toml`), `picture.rs` (PNG/JPEG check), `throttle.rs`, `refusal.rs` + `locales/{ar,en,de}.ftl` (35 refusals + 7 actions), `link.rs` (Ultar account, offline), `daemon.rs`, `msg.rs` |
 | Compositor output management | `ultar-surface/src/proto/outputs.rs` (types, codec), requests `ConfigureOutputs`/`ConfirmOutputs`/`IdentifyOutputs`/`DetectOutputs`, events `OutputDetails`/`OutputSetupDone`/`OutputsDetected`, right `ui.output-config`; `ultar-compositor/src/{output_setup.rs, state/output_config.rs, server/outputs.rs}`, `output.rs` (placement, details), `backend/*` (modes, identity, `set_mode`), `decor.rs`/`render.rs` (display numbers) |
 | HAL | `ultar-hal-gfx/src/edid.rs` (parser, fuzzed), `kms.rs` (EDID blob, mode list, mode switch), `ultar-hal` `Display::identification` (default `None`) |
 | Bus contracts | `display_service.rs` (+ `Apply{Change}`, `Keep{more}`, `Revert`, `Projection`, error `code`), `account_local.rs` (new: local users), `auth_admin.rs` (new), `auth.rs` + `sysdialog.rs` (copies, see open point 1), `mod.rs` table |
@@ -289,6 +289,19 @@ stored; log records carry fixed words only (`accountd.changed op=create`). Limit
 overwritten. Creation is all or nothing: home (0700, chown to the new id) → password in authd → admin flag →
 account file; any failure undoes the earlier steps. Removal: authd first, then the home is moved to
 `/home/.removed/<name>-<uid>` (0700) or deleted (links not followed, `remove_dir_all`).
+
+**One list, home folders, users that cannot sign in (05.12.2026).** The credential store of `ultar-authd` is
+where an account exists (installer, lock and sign-in screen); accountd takes its accounts into its file
+(`adopt.rs`). Every user the credential store has gets a missing `/home/<name>` from accountd itself
+(`Homes::ensure`: made 0700 and handed to the user's id, anything already there – folder, file, link – left
+as it is; once at start and for every newly taken account) – the right `file_admin` it already holds for new
+users, no new right and nothing for an app. A record only accountd's file still names is published with
+`LocalUser::can_sign_in = false`, does not count as an administrator (the last-administrator rule counts only
+administrators that can sign in) and accepts only `user_remove` (everything else: `accountd.refused.cannot_sign_in`
+before any dialog); removing it does not need the credential store to know it.
+**Automatic sign-in** is not offered in Settings › Users: the sign-in screen follows the device setting
+`users.auto_login` (settingsd, administrator-only key that `app.settings` may not change), not accountd's
+per-user flag of `user_auto_login`; showing a switch that the sign-in screen does not follow would lie.
 
 ### Wiring
 

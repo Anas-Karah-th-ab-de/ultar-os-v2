@@ -32,8 +32,10 @@ pub enum Check {
 /// Why a credential change failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CredError {
-    /// The store refused (bad password, unknown account, last administrator).
+    /// The store refused (bad password, last administrator).
     Rejected,
+    /// The store does not know the account.
+    Unknown,
     /// The store is not there or damaged.
     Unavailable,
 }
@@ -83,6 +85,9 @@ pub trait Homes {
     fn retire(&self, name: &str, uid: u32) -> io::Result<()>;
     /// Deletes a removed user's home (links are not followed).
     fn delete(&self, name: &str) -> io::Result<()>;
+    /// Makes the home of a user that has none (as [`Homes::create`]); anything already at
+    /// its place – a folder, a file, a link – is left as it is. True when it was made.
+    fn ensure(&self, name: &str, uid: u32) -> io::Result<bool>;
 }
 
 /// The credential store on the bus.
@@ -92,7 +97,8 @@ pub struct BusCredentials(pub Client);
 fn manage(outcome: ManageOutcome) -> Result<(), CredError> {
     match outcome {
         ManageOutcome::Done => Ok(()),
-        ManageOutcome::Unknown | ManageOutcome::Rejected => Err(CredError::Rejected),
+        ManageOutcome::Unknown => Err(CredError::Unknown),
+        ManageOutcome::Rejected => Err(CredError::Rejected),
         ManageOutcome::Unavailable => Err(CredError::Unavailable),
     }
 }
@@ -231,6 +237,14 @@ impl Homes for FsHomes {
             Err(e) => Err(e),
         }
     }
+
+    fn ensure(&self, name: &str, uid: u32) -> io::Result<bool> {
+        match fs::symlink_metadata(self.root.join(name)) {
+            Ok(_) => Ok(false),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => self.create(name, uid).map(|()| true),
+            Err(e) => Err(e),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -272,6 +286,12 @@ mod tests {
         homes.delete("omar").unwrap();
         assert!(!root.join("omar").exists());
         homes.delete("omar").unwrap();
+        // Made once when missing; whatever is there stays (a link is not followed).
+        assert!(homes.ensure("omar", me).unwrap());
+        assert!(!homes.ensure("omar", me).unwrap());
+        std::os::unix::fs::symlink(&outside, root.join("sami")).unwrap();
+        assert!(!homes.ensure("sami", me).unwrap());
+        assert!(fs::symlink_metadata(root.join("sami")).unwrap().file_type().is_symlink());
         let _ = fs::remove_dir_all(&root);
     }
 }

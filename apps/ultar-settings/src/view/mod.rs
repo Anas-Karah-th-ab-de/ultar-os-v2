@@ -21,6 +21,7 @@ pub(crate) mod panel;
 pub use panel::{control_of, is_place_format, place_text, Control};
 mod shell;
 pub mod status;
+mod users;
 mod voice;
 
 use crate::action::{Act, Registry};

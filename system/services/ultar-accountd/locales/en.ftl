@@ -14,6 +14,7 @@ accountd.refused.invalid_display_name = Enter a name without control characters.
 accountd.refused.unknown_user = This user does not exist.
 accountd.refused.last_admin = The device needs at least one administrator.
 accountd.refused.current_user = The signed-in user cannot be removed.
+accountd.refused.cannot_sign_in = This user cannot sign in. It can only be removed.
 accountd.refused.too_many_users = No more users can be added.
 accountd.refused.no_free_id = No free user number is left.
 accountd.refused.picture_invalid = Choose a PNG or JPEG picture up to 256 KB.

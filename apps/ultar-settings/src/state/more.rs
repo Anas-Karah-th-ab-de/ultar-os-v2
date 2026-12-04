@@ -13,6 +13,10 @@ pub struct MoreState {
     pub users: Vec<LocalUser>,
     /// Why the users could not be read.
     pub users_error: Option<Text>,
+    /// Why the last change of one user (by name) was not made: shown at its row.
+    pub user_error: Option<(String, Text)>,
+    /// A picture is being chosen in Files: (ticket, user).
+    pub picture_pick: Option<(String, String)>,
     /// Installed apps with their permissions (launcher).
     pub apps: Vec<AppEntry>,
     /// Why the apps could not be read.

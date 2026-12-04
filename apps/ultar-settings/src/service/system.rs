@@ -45,10 +45,16 @@ pub trait SystemPort {
         password: &str,
         kind: users::UserKind,
     ) -> PortResult<Vec<LocalUser>>;
-    /// Removes a user (the files stay); the users afterwards.
-    fn user_remove(&mut self, name: &str) -> PortResult<Vec<LocalUser>>;
+    /// Removes a user, its files kept or deleted; the users afterwards.
+    fn user_remove(&mut self, name: &str, data: users::RemoveData) -> PortResult<Vec<LocalUser>>;
     /// Sets a new password; the users afterwards.
     fn user_password(&mut self, name: &str, password: &str) -> PortResult<Vec<LocalUser>>;
+    /// Makes a user an administrator or a standard user; the users afterwards.
+    fn user_kind(&mut self, name: &str, kind: users::UserKind) -> PortResult<Vec<LocalUser>>;
+    /// Changes the name shown for a user; the users afterwards.
+    fn user_rename(&mut self, name: &str, display: &str) -> PortResult<Vec<LocalUser>>;
+    /// Sets a user's own picture (PNG or JPEG bytes); the users afterwards.
+    fn user_picture(&mut self, name: &str, png: Vec<u8>) -> PortResult<Vec<LocalUser>>;
     /// The installed apps with their permissions.
     fn apps(&mut self) -> PortResult<Vec<AppEntry>>;
     /// The installed apps that declare `kind` (the choices of `apps.default.<kind>`).
@@ -110,10 +116,34 @@ impl SystemPort for BusSystem {
         Self::users_of(self.client.call(&call, SLOW_TIMEOUT).map_err(port_error))
     }
 
-    fn user_remove(&mut self, name: &str) -> PortResult<Vec<LocalUser>> {
+    fn user_remove(&mut self, name: &str, data: users::RemoveData) -> PortResult<Vec<LocalUser>> {
         let call = users::RemoveUser {
             user: name.to_owned(),
-            data: users::RemoveData::Keep,
+            data,
+        };
+        Self::users_of(self.client.call(&call, SLOW_TIMEOUT).map_err(port_error))
+    }
+
+    fn user_kind(&mut self, name: &str, kind: users::UserKind) -> PortResult<Vec<LocalUser>> {
+        let call = users::SetKind {
+            user: name.to_owned(),
+            kind,
+        };
+        Self::users_of(self.client.call(&call, SLOW_TIMEOUT).map_err(port_error))
+    }
+
+    fn user_rename(&mut self, name: &str, display: &str) -> PortResult<Vec<LocalUser>> {
+        let call = users::RenameUser {
+            user: name.to_owned(),
+            display_name: display.to_owned(),
+        };
+        Self::users_of(self.client.call(&call, SLOW_TIMEOUT).map_err(port_error))
+    }
+
+    fn user_picture(&mut self, name: &str, png: Vec<u8>) -> PortResult<Vec<LocalUser>> {
+        let call = users::SetPicture {
+            user: name.to_owned(),
+            picture: users::Picture::Image(png),
         };
         Self::users_of(self.client.call(&call, SLOW_TIMEOUT).map_err(port_error))
     }

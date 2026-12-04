@@ -23,6 +23,7 @@ fn world() -> Shared {
         picture: PictureInfo::Initials,
         auto_login: false,
         current: true,
+        can_sign_in: true,
     }]);
     world
 }

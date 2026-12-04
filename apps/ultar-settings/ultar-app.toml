@@ -32,5 +32,8 @@ schemes      = ["settings"]
 # launcher.*: the Apps page (installed apps, their permissions, taking one back).
 # volumes.*: how full the storage and the mounted drives are (Storage page).
 # files.picked: the place the person chose in Files for a setting (never typed).
+# files: documents; read-only the person's pictures, downloads, desktop and home folder, where a
+# user's picture is chosen in Files (Users page: opened without following a link, checked and
+# made small before it goes to the account service).
 bus         = ["settings.*", "devices.*", "display.*", "update.*", "account.*", "net.*", "vpn.*", "bluetooth.*", "audio.*", "power.*", "launcher.*", "volumes.*", "files.picked"]
-files       = ["documents"]
+files       = ["documents", "home", "downloads", "media:pictures", "desktop"]

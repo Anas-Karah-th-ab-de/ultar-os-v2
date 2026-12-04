@@ -80,6 +80,10 @@ pub struct LocalUser {
     pub auto_login: bool,
     /// The user signed in on this seat now.
     pub current: bool,
+    /// The credential store (`auth`) has the account: it can sign in. A user only this
+    /// service's file still names cannot sign in, and an administrator can only remove it.
+    #[serde(default)]
+    pub can_sign_in: bool,
 }
 
 /// `account.users` – the local users (retained).
@@ -293,6 +297,7 @@ mod tests {
                 picture: PictureInfo::Custom(3),
                 auto_login: false,
                 current: true,
+                can_sign_in: true,
             }],
             credentials_available: true,
         };

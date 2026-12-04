@@ -8,11 +8,15 @@
 //! Adopting never writes to the credential store and never sees a hash (`auth.users` names
 //! no secret). Name, display name and administrator come from the store: they are what the
 //! lock screen shows and what the system dialog checks. A record of this file that the store
-//! does not know stays as it is (nothing is removed without an administrator).
+//! does not know stays as it is (nothing is removed without an administrator): it is listed as
+//! unable to sign in, does not count as an administrator and can only be removed.
+//!
+//! Every user that can sign in has a home folder: this service (right `file_admin`, which it
+//! holds for new users already) makes a missing one, owned by the user, mode 0700.
 
 use super::Accounts;
 use crate::names::{valid_display, valid_name};
-use crate::ports::Known;
+use crate::ports::{Homes, Known};
 use crate::store::{Stored, UserRecord};
 use ultar_bus::messages::account_local::{PictureInfo, UserKind, MAX_LOCAL_USERS};
 
@@ -55,6 +59,7 @@ impl Accounts {
     /// Takes the credential store's accounts into the file (see the module text).
     /// A damaged file is never touched (fail closed); a failed write changes nothing.
     pub fn adopt(&mut self, known: &[Known]) -> Adopted {
+        self.known = Some(known.iter().map(|k| k.name.clone()).collect());
         let Ok(stored) = &self.stored else {
             return Adopted::default();
         };
@@ -90,6 +95,28 @@ impl Accounts {
         }
         self.stored = Ok(next);
         out
+    }
+
+    /// Makes the missing home folder of every user that can sign in (the installer writes
+    /// its account into the credential store only); a folder already there is left as it is.
+    /// Nothing before the credential store answered. Returns how many were made.
+    pub fn ensure_homes(&mut self, homes: &dyn Homes) -> usize {
+        let (Some(_), Ok(stored)) = (&self.known, &self.stored) else {
+            return 0;
+        };
+        let mut made = 0;
+        let mut failed = false;
+        for u in stored.users.iter().filter(|u| self.can_sign_in(&u.name)) {
+            match homes.ensure(&u.name, u.uid) {
+                Ok(true) => made += 1,
+                Ok(false) => {}
+                Err(_) => failed = true,
+            }
+        }
+        if failed {
+            self.warnings.push("home_not_made");
+        }
+        made
     }
 
     /// A name a person's account may carry here (not the system's).
