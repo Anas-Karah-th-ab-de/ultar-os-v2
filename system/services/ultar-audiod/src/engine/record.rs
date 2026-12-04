@@ -12,6 +12,20 @@ impl Engine {
         self.conns.iter().filter(|c| c.records())
     }
 
+    pub(super) fn publish_mic(&mut self) {
+        let mut users: Vec<String> = self
+            .recorders()
+            .map(|c| c.identity.clone())
+            .chain(self.echo.bus_users.iter().cloned())
+            .collect();
+        users.sort();
+        users.dedup();
+        if users != self.echo.mic_now {
+            self.echo.mic_now.clone_from(&users);
+            self.events.push(Event::Mic(users));
+        }
+    }
+
     pub(super) fn record(&mut self, far: Vec<f32>) {
         self.end_revoked();
         let any = self.recorders().next().is_some() || !self.echo.bus_users.is_empty();

@@ -193,6 +193,7 @@ impl ShellProgram {
             }
             HostEvent::Resized(..) => true,
             HostEvent::Compositor(Event::WindowsChanged { windows }) => {
+                self.link.iter_mut().for_each(|l| l.show(&windows));
                 let list = windows
                     .into_iter()
                     .map(|w| Window {

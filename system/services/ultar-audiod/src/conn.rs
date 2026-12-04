@@ -140,6 +140,8 @@ pub struct Conn {
     /// An app of a profile: its user id and the apps that may record now (taking the
     /// microphone back ends a running recording).
     pub mic: Option<(u32, crate::engine::Members)>,
+    /// The app it belongs to (`None`: a program that is no app), for `audio.streams`.
+    pub holder: Option<crate::engine::Holder>,
 }
 
 /// How a hello went.
@@ -164,6 +166,7 @@ impl Conn {
             phase: Phase::Hello(Vec::new()),
             voice: false,
             mic: None,
+            holder: None,
         }
     }
 

@@ -23,6 +23,7 @@ pub mod nodecards;
 pub mod resample;
 pub mod service;
 pub mod sound;
+pub mod streams;
 
 pub use mixer::Mixer;
 pub use service::AudioService;

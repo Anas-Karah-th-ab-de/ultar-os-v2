@@ -13,11 +13,11 @@ use std::sync::Arc;
 use ultar_bus::messages::launcher::InstanceState;
 use ultar_service::log::Logger;
 
-const CHAT: &str = "foreign.apk-chat";
+pub(super) const CHAT: &str = "foreign.apk-chat";
 
 /// A launcher (no processes) whose light sleep is `enabled`, with its group tree at `fake`
 /// and one running window of [`CHAT`] put in by hand.
-fn open_launcher(fake: &FakeGroup, enabled: bool) -> Arc<Launcher> {
+pub(super) fn open_launcher(fake: &FakeGroup, enabled: bool) -> Arc<Launcher> {
     let d = fake.root().display();
     let text = format!(
         "uid_first = 20000\nuid_last = 20063\n[sleep]\nenabled = {enabled}\ngrace_s = 30\n\
@@ -41,7 +41,7 @@ fn open_launcher(fake: &FakeGroup, enabled: bool) -> Arc<Launcher> {
     launcher
 }
 
-fn tick(launcher: &Launcher, after: u64) {
+pub(super) fn tick(launcher: &Launcher, after: u64) {
     let (restarts, _due) = std::sync::mpsc::channel();
     launcher.tick(Instant::now() + secs(after), &restarts);
 }

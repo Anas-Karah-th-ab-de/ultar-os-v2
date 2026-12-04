@@ -123,10 +123,35 @@ pub struct MicState {
     pub users: Vec<String>,
 }
 
+/// `audio.streams` – the apps with an open stream at the sound server, playing or recording
+/// (retained). Only `ultar-audiod` publishes it (every stream goes through it, and it knows
+/// the app behind each connection from the connection's user id) and only the launcher
+/// takes it, for the light sleep of apps: an app that plays or records is not held. Always
+/// the whole set; sent when the set changes.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct AudioStreams {
+    /// The launcher's ids of those apps ([`super::app_set::app_set`]).
+    pub apps: Vec<String>,
+}
+
+impl AudioStreams {
+    /// The report for the apps `ids` name.
+    pub fn of<I: IntoIterator<Item = S>, S: AsRef<str>>(ids: I) -> Self {
+        let apps = super::app_set::app_set(ids);
+        Self { apps }
+    }
+
+    /// Whether this is a report the sound server makes; the launcher takes no other.
+    pub fn is_valid(&self) -> bool {
+        super::app_set::is_app_set(&self.apps)
+    }
+}
+
 macro_rules! version_one {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
 }
 version_one!(
+    AudioStreams,
     MicState,
     AudioState,
     Output,
@@ -143,6 +168,11 @@ version_one!(
 
 impl Topic for AudioState {
     const TOPIC: &'static str = "audio.state";
+    const RETAINED: bool = true;
+}
+
+impl Topic for AudioStreams {
+    const TOPIC: &'static str = "audio.streams";
     const RETAINED: bool = true;
 }
 
@@ -202,5 +232,19 @@ mod tests {
         assert_eq!(decode::<MicState>(&encode(&m).unwrap()).unwrap(), m);
         assert_eq!(MicState::TOPIC, "audio.mic_state");
         assert!(!MicState::default().in_use);
+    }
+
+    #[test]
+    fn audio_streams_round_trip_as_a_checked_set() {
+        let s = AudioStreams::of(["foreign.deb-player", "browser", "browser"]);
+        assert_eq!(s.apps, ["browser", "foreign.deb-player"]);
+        assert_eq!(decode::<AudioStreams>(&encode(&s).unwrap()).unwrap(), s);
+        assert!(s.is_valid() && AudioStreams::default().is_valid());
+        let twice = AudioStreams {
+            apps: vec!["a".into(), "a".into()],
+        };
+        assert!(!twice.is_valid());
+        assert_eq!(AudioStreams::TOPIC, "audio.streams");
+        assert_eq!(AudioStreams::VERSION, 1);
     }
 }

@@ -9,7 +9,9 @@ use ultar_bus::messages::lock::Lock;
 use ultar_bus::messages::settings::{
     Confirm, DisplayDescriptor, Get, Revert, Set, SetDisplays, SettingValue,
 };
+use ultar_bus::messages::shell::ShellWindows;
 use ultar_bus::{BusError, Client, ErrorCode};
+use ultar_surface::proto::{ShellWindow, WindowState};
 
 /// How long a call may take (settings, launcher, lock).
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(3);
@@ -129,6 +131,14 @@ pub fn shell_id(id: &str) -> String {
     }
 }
 
+/// The report `shell.windows` for the compositor's window list: the launcher's ids of the
+/// apps with at least one window that is not minimised (a window on another workspace
+/// counts as shown). The launcher holds no app that is named here.
+pub fn shown_apps(windows: &[ShellWindow]) -> ShellWindows {
+    let shown = |w: &&ShellWindow| w.state != WindowState::Minimized;
+    ShellWindows::of(windows.iter().filter(shown).map(|w| launcher_id(&w.app_id)))
+}
+
 impl LauncherPort for BusPorts {
     fn start(&self, app: &str, open: &Opening, token: Option<u64>) -> Result<(), PortError> {
         let request = Start {
@@ -200,7 +210,55 @@ impl AuthPort for BusPorts {
 
 #[cfg(test)]
 mod launcher_ids {
-    use super::{launcher_id, shell_id};
+    use super::{launcher_id, shell_id, shown_apps};
+    use ultar_surface::proto::{OutputId, ShellWindow, WindowState};
+
+    fn window(id: u32, app: &str, state: WindowState, focused: bool) -> ShellWindow {
+        ShellWindow {
+            id,
+            app_id: app.into(),
+            title: format!("window {id}"),
+            state,
+            focused,
+            unresponsive: false,
+            output: OutputId::default(),
+            workspace: 0,
+        }
+    }
+
+    #[test]
+    fn the_report_names_the_apps_with_a_window_that_is_not_minimised() {
+        use WindowState::{Maximized, Minimized, Normal};
+        assert!(shown_apps(&[]).apps.is_empty());
+        // opened: the launcher's ids, sorted, each app once
+        let mut list = vec![
+            window(1, "org.ultar.files", Normal, false),
+            window(2, "foreign.apk-chat", Maximized, true),
+            window(3, "org.ultar.files", Normal, false),
+        ];
+        let both = shown_apps(&list);
+        assert_eq!(both.apps, ["files", "foreign.apk-chat"]);
+        // focus, title and order change with every click: the report stays the same
+        list.swap(0, 1);
+        list[0].focused = false;
+        list[2].focused = true;
+        list[2].title = "other".into();
+        assert_eq!(shown_apps(&list), both);
+        // one of two windows minimised: the app still shows one
+        list[1].state = Minimized;
+        assert_eq!(shown_apps(&list), both);
+        // minimised: the app is named no more; shown again: it is back
+        list[0].state = Minimized;
+        assert_eq!(shown_apps(&list).apps, ["files"]);
+        list[0].state = Normal;
+        assert_eq!(shown_apps(&list), both);
+        // closed
+        list.remove(0);
+        list[0].state = Minimized;
+        assert_eq!(shown_apps(&list).apps, ["files"]);
+        list.clear();
+        assert!(shown_apps(&list).apps.is_empty());
+    }
 
     #[test]
     fn base_apps_map_to_the_launchers_one_part_ids_and_back() {

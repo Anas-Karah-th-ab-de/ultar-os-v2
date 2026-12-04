@@ -13,11 +13,13 @@ use crate::model::quick::Toggle;
 use crate::model::Mobile;
 use std::path::Path;
 use std::time::Duration;
+use ultar_bus::messages::shell::ShellWindows;
 use ultar_bus::messages::{
     audio, bluetooth, calendar, launcher, lock, mesh, modem, net, notify, power, settings,
 };
-use ultar_bus::{Client, ClientOptions, TypedSubscription};
+use ultar_bus::{Client, ClientOptions, Kept, TypedSubscription};
 use ultar_i18n::Translator;
+use ultar_surface::proto::ShellWindow;
 
 /// How long one call may take.
 pub const CALL: Duration = Duration::from_secs(3);
@@ -59,6 +61,8 @@ pub struct Link {
     brightness: Option<String>,
     /// The time zone's name (`datetime.timezone.name`).
     zone: String,
+    /// `shell.windows` as last told: the apps that show a window (the launcher's light sleep).
+    shown: Kept<ShellWindows>,
 }
 
 impl std::fmt::Debug for Link {
@@ -90,7 +94,15 @@ impl Link {
             topics,
             brightness: None,
             zone: super::tz::DEFAULT.into(),
+            shown: Kept::default(),
         })
+    }
+
+    /// The compositor's window list changed: tells the launcher which apps show a window
+    /// (`shell.windows`), only when that set changed.
+    pub fn show(&mut self, windows: &[ShellWindow]) {
+        self.shown
+            .set(&self.client, super::bus_map::shown_apps(windows));
     }
 
     /// What is there at the start: apps, notifications, settings, today's next appointment.
@@ -189,6 +201,8 @@ impl Link {
 
     /// Takes what the services reported since the last call; `true` when the model changed.
     pub fn poll(&mut self, m: &mut Mobile, tr: &Translator) -> bool {
+        // told again where a restarted broker does not have it (one comparison otherwise)
+        self.shown.flush(&self.client);
         let t = &self.topics;
         let mut changed = false;
         while let Some(n) = next(&t.net) {

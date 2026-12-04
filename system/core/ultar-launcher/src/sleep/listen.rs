@@ -53,9 +53,9 @@ impl Launcher {
     /// A report: `apps` are **all** apps that `seen` holds for right now – every other app
     /// does not. Reports are whole lists, so a lost one is healed by the next.
     ///
-    /// Nobody calls this yet: the shell has to say which apps show a window, the sound
-    /// server which hold a stream (docs/integration/ultar-launcher.md, "Light sleep"). Until
-    /// both were heard once, no cell sleeps.
+    /// The shell says which apps show a window (`shell.windows`), the sound server which
+    /// hold a stream (`audio.streams`); both come in through [`super::reports`]. Until both
+    /// were heard, no cell sleeps.
     pub fn sleep_report(&self, seen: Seen, apps: &[String]) {
         let now = Instant::now();
         let mut core = lock(&self.core);

@@ -6,13 +6,14 @@
 //! * [`group`] – the kernel's files of the cell's group (`cgroup.freeze`, `cgroup.events`,
 //!   `ultar.wake`).
 //! * [`Nap`] – both together for one instance; [`listen`] – the launcher's side: who reports
-//!   what, the kernel's wake event, the timer's turn.
+//!   what, the kernel's wake event, the timer's turn; [`reports`] – the reports from the bus.
 //!
 //! **Who sleeps:** only the window (role `ui`) of an app from another system (profile
 //! `app.foreign`) – the program the decision record names. System apps, apps of the store and
-//! every background service stay awake. **Off as shipped** (`[sleep] enabled = false`), and
-//! with the switch on still without effect until someone reports which apps show a window and
-//! which hold a sound stream ([`Seen`]): nothing sleeps on a guess.
+//! every background service stay awake. **Off as shipped** (`[sleep] enabled = false`). With
+//! the switch on, a cell sleeps only while the shell says which apps show a window and the
+//! sound server which hold a stream ([`Seen`], taken from the bus in [`reports`]): nothing
+//! sleeps on a guess, and while either is not heard nothing sleeps at all.
 //!
 //! On a kernel without the files, or when holding fails, the cell simply stays awake – the
 //! app never sees an error from here.
@@ -20,6 +21,9 @@
 pub(crate) mod decide;
 pub(crate) mod group;
 mod listen;
+mod reports;
+#[cfg(test)]
+mod reports_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -30,6 +34,7 @@ use crate::instances::Key;
 use crate::launcher::Core;
 pub use decide::{Hold, Rules};
 use decide::{Mind, Signal, Step};
+pub(crate) use reports::Reports;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};

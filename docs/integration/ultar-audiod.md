@@ -124,6 +124,10 @@ Genau wie `voice.rs` es festlegt:
   das Thema.
 * `audio.play {samples, rate}`: ein Klang als Hinweis; die Antwort kommt, wenn er gespielt ist.
 
+`audio.streams` (`AudioStreams {apps}`, gehalten, nur bei Änderung): die Starter-Kennungen der Programme mit
+offenem Strom (Wiedergabe oder Aufnahme) – ein fremdes Programm mit seiner eigenen Kennung, nicht als
+`app.foreign`; nur der Starter abonniert es (Leichtschlaf, `docs/integration/ultar-launcher.md` „Light sleep“).
+
 ## Echo-Unterdrückung (`src/aec.rs`)
 
 Reines Rust, ohne neue Bibliothek: partitionierter Block-Frequenzbereich-Filter (PBFDAF) bei 16 kHz,

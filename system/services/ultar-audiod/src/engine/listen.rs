@@ -1,6 +1,6 @@
 //! One socket of the engine and who it lets in.
 
-use super::{Engine, Members, Rights, Uid, NO_UID};
+use super::{Engine, Holder, Members, Rights, Uid, NO_UID};
 use crate::conn::{Conn, Phase};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::atomic::Ordering;
@@ -46,6 +46,12 @@ impl Lis {
         }
         let mut conn = Conn::new(id, self.identity.clone(), rights, sock, now);
         conn.mic = mic;
+        // the app behind it: the socket's own app, or on a profile's socket the peer's user
+        conn.holder = match (&self.app, &self.profile) {
+            (Some(app), _) => Some(Holder::App(app.clone())),
+            (None, Some(_)) => Some(Holder::Uid(peer)),
+            (None, None) => None,
+        };
         conn
     }
 }

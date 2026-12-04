@@ -87,7 +87,7 @@ Verwalter ihn gleich danach wieder (`wake_again`).
 
 Anfragen fremder Programme (über `foreign`/Zelle) sind gewöhnliche Aufrufe: sie wecken und halten wie jede andere.
 
-### 5. Leichtschlaf für Programme (Stufe 3: Kern gebaut 03.12.2026, Starter-Teil gebaut 04.12.2026 – ausgeschaltet ausgeliefert)
+### 5. Leichtschlaf für Programme (Stufe 3: Kern gebaut 03.12.2026, Starter-Teil und Meldungen gebaut 04.12.2026 – ausgeschaltet ausgeliefert)
 
 Ziel: ein fremdes Nachrichten-Programm meldet einen Anruf, ohne dauernd zu laufen.
 
@@ -121,13 +121,21 @@ Ziel: ein fremdes Nachrichten-Programm meldet einen Anruf, ohne dauernd zu laufe
   - *Ohne die Kern-Dateien* (Linux: kein `ultar.wake`) oder wenn das Anhalten scheitert, bleibt die Zelle wach; das
     Programm sieht davon nichts. Eine von einem früheren Lauf angehalten hinterlassene Gruppe wird bei jedem Start
     freigegeben, auch bei ausgeschaltetem Schalter.
+- **Die zwei Meldungen (gebaut 04.12.2026):** beide sind behaltene Themen mit der **ganzen** Menge der
+  Starter-Kennungen (sortiert, jede einmal, höchstens 64), gesendet nur bei Änderung der Menge; nur der Starter darf
+  sie abonnieren (welches Programm gerade ein Fenster zeigt oder Ton spielt, geht kein anderes Programm etwas an).
+  - `shell.windows { apps }` – Programme mit mindestens einem nicht verkleinerten Fenster; Sender ist die
+    Oberfläche (`system.shell`, Rechner und Telefon) aus der Fensterliste des Compositors.
+  - `audio.streams { apps }` – Programme mit offenem Tonstrom (Wiedergabe oder Aufnahme); Sender ist `audiod`. Ein
+    fremdes Programm wird mit seiner **eigenen** Kennung genannt (Nutzerkennung der Verbindung, nachgeschlagen in
+    `launcher.list`), nicht als `app.foreign`.
+  - *Sichere Seite:* ohne gültige Fenster-Meldung schläft nichts; ohne gültige Ton-Meldung gilt jedes Programm als
+    „hält Ton“. Verbindung zum Bus weg oder neu, unlesbare oder ungültige Meldung, verlorene Nachrichten: der
+    Starter vergisst alles, weckt alle Zellen und wartet, bis beide Meldungen neu da sind.
+  - *Nicht gedeckt:* stirbt die Oberfläche, während der Bus weiterläuft, bleibt ihre letzte Meldung behalten; der
+    Starter sieht den Wegfall nicht (der Bus kennt kein „Sender weg“ für behaltene Themen). Die neue Oberfläche
+    meldet beim Start neu; die Lücke ist die Dauer ihres Neustarts. Ein toter Tonserver ist unschädlich.
 - **Offen:**
-  - **Zwei Meldungen fehlen – bis beide da sind, schläft auch bei eingeschaltetem Schalter nichts:**
-    (1) welche Programme ein Fenster zeigen, das nicht verkleinert ist – die Shell (`system.shell`) kennt die
-    Fenster, der Compositor hat keinen Bus (Vorschlag: behaltenes Thema `shell.windows { apps }`);
-    (2) welche Programme einen Tonstrom halten, Wiedergabe oder Aufnahme – `audio.mic_state` nennt nur Aufnehmende
-    und alle fremden Programme als die eine Kennung `app.foreign` (Vorschlag: behaltenes Thema
-    `audio.streams { apps }` von `audiod`). Der Starter nimmt beide über `Launcher::sleep_report` entgegen.
   - Halter „Ladevorgang“ (Netz-Zusage von `netd`, Abschnitt 4): der Eingang ist da (`Seen::Transfer`), niemand
     liefert ihn. Bis dahin steht ein **Hochladen** eines angehaltenen Programms still, bis etwas für es ankommt
     (ein Herunterladen weckt selbst und endet über die Drossel in „wach“).

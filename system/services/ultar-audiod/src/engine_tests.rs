@@ -445,6 +445,8 @@ fn there_are_at_most_sixteen_streams() {
 
 #[path = "engine_mic_tests.rs"]
 mod mic;
+#[path = "engine_streams_tests.rs"]
+mod streams_tests;
 
 #[test]
 fn another_output_takes_the_running_stream() {

@@ -1,10 +1,12 @@
 //! The client: what every service, the platform and every app links to
 //! reach the bus. One connection, any number of handles and threads.
 
+mod kept;
 mod link;
 mod service;
 mod subscription;
 
+pub use kept::Kept;
 pub use service::{IncomingRequest, ServiceEndpoint};
 pub use subscription::{RawEvent, Subscription, TypedSubscription};
 

@@ -60,13 +60,16 @@ identity  = "system.launcher"
 register  = ["launcher"]
 publish   = ["launcher.progress"]
 call      = ["settings.get", "foreign.android_line"]
-subscribe = ["settings.changed", "session.state", "account.users"]
+# shell.windows, audio.streams: which apps show a window and which hold a sound stream – what
+# the light sleep of apps needs. Only the launcher takes them: no app learns what another does.
+subscribe = ["settings.changed", "session.state", "account.users", "shell.windows", "audio.streams"]
 
 # The surface (shell): starts, stops and lists apps and asks the user for
 # permissions (system dialogs). Not install/uninstall: those need
 # launcher.admin as well, which only the administrator has.
 [[rule]]
 identity  = "system.shell"
+publish   = ["shell.windows"]
 call      = ["net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.set", "launcher.start", "launcher.stop", "launcher.list", "launcher.resolve", "launcher.permissions", "launcher.grant", "launcher.revoke", "settings.get", "settings.set", "settings.set_displays", "lock.lock", "sysdialog.permission", "display.apply", "display.keep", "display.revert", "display.identify", "account.users_list", "account.user_picture_get", "power.suspend", "power.restart", "power.off", "power.system", "session.switch_user", "session.sign_out", "session.users", "session.system", "notify.invoke", "notify.dismiss", "notify.list", "notify.system", "calendar.day", "modem.set_data", "power.torch", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "media.play_pause", "media.next", "media.previous", "media.system", "capture.screenshot", "capture.text", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "volumes.eject", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget"]
 subscribe = ["net.wifi", "vpn.state", "settings.changed", "notify.posted", "power.state", "devices.capabilities", "display.outputs", "account.users", "power.actions", "session.state", "notify.dismissed", "calendar.changed", "audio.state", "audio.mic_state", "media.state", "net.state", "bluetooth.state", "volumes.state"]
 
@@ -349,7 +352,7 @@ subscribe = ["calendar.changed"]
 [[rule]]
 identity = "system.audiod"
 register = ["audio"]
-publish  = ["audio.state", "audio.mic", "audio.mic_state"]
+publish  = ["audio.state", "audio.mic", "audio.mic_state", "audio.streams"]
 # accessibility.mono_audio: both channels in every speaker (the sound server mixes them)
 subscribe = ["settings.changed"]
 # foreign.microphones: which apps from other systems the person allowed the microphone

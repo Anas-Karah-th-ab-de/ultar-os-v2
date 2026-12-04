@@ -18,8 +18,10 @@ use ultar_audio_stream::{Class, Status, CARD_RATE};
 use ultar_service::peercred::peer_credentials;
 use ultar_service::socket::{bind_listener_for, ensure_parent};
 
+mod holders;
 mod listen;
 mod record;
+pub use holders::Holder;
 use listen::Lis;
 
 /// Frames mixed at once (5 ms).
@@ -84,6 +86,8 @@ pub fn known_uid(uid: u32) -> Uid {
 pub enum Event {
     /// The identities that record now (sorted, each once).
     Mic(Vec<String>),
+    /// The apps with an open stream now, playing or recording (sorted, each once).
+    Streams(Vec<Holder>),
     /// 20 ms of microphone at 16 kHz for the bus topic `audio.mic`.
     Chunk(Vec<i16>),
     /// A clip of the bus is played out (`ok`) or could not be played.
@@ -163,6 +167,8 @@ struct EchoState {
     bus_users: Vec<String>,
     bus_acc: Vec<i16>,
     mic_now: Vec<String>,
+    /// The apps with an open stream as last told ([`Event::Streams`]).
+    streams_now: Vec<Holder>,
 }
 
 impl Engine {
@@ -212,6 +218,7 @@ impl Engine {
                 bus_users: Vec::new(),
                 bus_acc: Vec::new(),
                 mic_now: Vec::new(),
+                streams_now: Vec::new(),
             },
             mono: false,
             master: 1000,
@@ -343,6 +350,7 @@ impl Engine {
         self.record(far);
         self.finish();
         self.publish_mic();
+        self.publish_streams();
     }
 
     fn advance(&mut self, now: Instant) -> u64 {
@@ -578,20 +586,6 @@ impl Engine {
         self.conns.retain(|c| {
             !(matches!(c.phase, Phase::Closing) && (!c.voice || gone.binary_search(&c.id).is_ok()))
         });
-    }
-
-    fn publish_mic(&mut self) {
-        let mut users: Vec<String> = self
-            .recorders()
-            .map(|c| c.identity.clone())
-            .chain(self.echo.bus_users.iter().cloned())
-            .collect();
-        users.sort();
-        users.dedup();
-        if users != self.echo.mic_now {
-            self.echo.mic_now.clone_from(&users);
-            self.events.push(Event::Mic(users));
-        }
     }
 }
 

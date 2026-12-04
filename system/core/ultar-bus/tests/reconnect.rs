@@ -102,6 +102,44 @@ fn retained_state_is_delivered_again_after_reconnecting() {
 }
 
 #[test]
+fn a_kept_topic_is_sent_on_change_and_again_to_a_new_broker() {
+    use ultar_bus::messages::shell::ShellWindows;
+    let path = socket_path("kept");
+    let broker = start_at(&path, Policy::allow_all(), BrokerConfig::default());
+    let shell = Client::connect(&path, fast_reconnect("shell")).unwrap();
+    let watcher = Client::connect(&path, fast_reconnect("watcher")).unwrap();
+    let seen = watcher.subscribe::<ShellWindows>().unwrap();
+    let mut kept = ultar_bus::Kept::default();
+    assert!(
+        !kept.flush(&shell),
+        "nothing to send before the first value"
+    );
+    assert!(kept.set(&shell, ShellWindows::of(["files"])));
+    assert_eq!(seen.recv_timeout(WAIT).unwrap().apps, ["files"]);
+    // the same set again, and a turn of the loop: nothing goes out
+    assert!(!kept.set(&shell, ShellWindows::of(["files"])));
+    assert!(!kept.flush(&shell));
+    assert!(kept.set(&shell, ShellWindows::of(["files", "notes"])));
+    assert_eq!(seen.recv_timeout(WAIT).unwrap().apps, ["files", "notes"]);
+    assert!(matches!(seen.recv_timeout(QUIET), Err(BusError::Timeout)));
+
+    broker.shutdown();
+    eventually("loss noticed", || {
+        !shell.is_connected() && !watcher.is_connected()
+    });
+    // a change without a broker is kept and sent once there is one again
+    assert!(!kept.set(&shell, ShellWindows::of(["notes"])));
+    let _broker = start_at(&path, Policy::allow_all(), BrokerConfig::default());
+    assert!(shell.wait_connected(WAIT) && watcher.wait_connected(WAIT));
+    eventually("the watcher subscribed again", || {
+        _broker.stats().subscriptions == 1
+    });
+    assert!(kept.flush(&shell), "the new broker has not got it");
+    assert_eq!(seen.recv_timeout(WAIT).unwrap().apps, ["notes"]);
+    assert!(!kept.flush(&shell));
+}
+
+#[test]
 fn pending_call_fails_when_the_broker_goes_away() {
     let (broker, path) = open_broker("pending-loss");
     let service = Client::connect(&path, fast_reconnect("service")).unwrap();

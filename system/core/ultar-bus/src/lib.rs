@@ -75,7 +75,7 @@ pub use broker::{
     Operation, SocketAccess,
 };
 pub use client::{
-    Client, ClientOptions, IncomingRequest, RawEvent, ServiceEndpoint, Subscription,
+    Client, ClientOptions, IncomingRequest, Kept, RawEvent, ServiceEndpoint, Subscription,
     TypedSubscription,
 };
 pub use error::{BusError, ErrorCode};

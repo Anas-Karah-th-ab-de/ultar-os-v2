@@ -334,8 +334,8 @@ them; stage 2 relays to the app (section 2a). 6 gate rounds since without a fail
 * Bus requests are answered one at a time (a start waits ≤ 10 s for its cell).
 * Only `kind = "native"`; compat kinds (deb/exe/apk) keep their own runners (`cell.*` profiles not done).
 * No per-app CPU weight, IO, GPU limits; `[limits] cpu` is accepted, not applied. Holding apps that are not
-  looked at: built for the windows of apps from other systems, off as shipped and still without its two
-  reports – see "Light sleep" below.
+  looked at: built for the windows of apps from other systems, off as shipped (its two reports are
+  delivered) – see "Light sleep" below.
 * `ultar-pkg::install_at` (used by `uapp` and `ultar-cloud`, not by the launcher or the Store) still extracts
   native payloads to `/` (legacy). The Store's way is `launcher.install` only, which never writes outside
   `programs_root`.
@@ -394,24 +394,50 @@ The launcher can hold the cell of a program that is not looked at and let it go 
   launcher's own, and its own `ultar.wake` must say `1`. Where the event socket cannot be opened the timer
   looks at `ultar.wake` of the cells that sleep once a second. The grace time ends on the launcher's timer
   (`timer.rs`), nothing waits in a short loop.
-- **What is still missing – with the switch on nothing sleeps until both arrive** (`Launcher::sleep_report`,
-  whole lists; `Launcher::sleep_forget` when a reporter is gone):
-  1. `Seen::Windows` – which apps show at least one window that is not minimised. Nobody publishes this: the
-     compositor has no bus connection, the shell (`system.shell`) knows the windows. Needed: a retained topic
-     of the shell (proposal `shell.windows { apps: Vec<String> }`, app ids of the launcher), subscribed in
-     `follow.rs`, one `subscribe` entry for `system.launcher` in the bus policy.
-  2. `Seen::Sound` – which apps hold a sound stream (playing or recording). `audio.state` names no programs,
-     `audio.mic_state` only recorders and every app from another system as the one identity `app.foreign`,
-     `media.state` only the one media session. Needed: the sound server names the apps behind its streams
-     (it checks each connection's user id already; proposal retained `audio.streams { apps: Vec<String> }`).
-  3. `Seen::Transfer` (not required for sleeping): a promise of the network service that a transfer may finish
-     (decision record §4). Until then an **upload** of a held app stands still until something arrives for it.
+- **The two reports (delivered 04.12.2026; `src/sleep/reports.rs`, taken in `follow.rs`):** both are retained
+  topics that carry the **whole** set of launcher app ids (`ultar_bus::messages::app_set`: sorted, each once,
+  at most 64 ids of at most 64 bytes), sent only when the set changes. Only `system.launcher` may subscribe
+  (`bus-policy.toml`, `ultar-busd` `policy_tests`): which app is looked at or plays is no other program's
+  business. With the switch off (as shipped) the launcher does not even subscribe.
+  1. `shell.windows { apps }` (`Seen::Windows`) – the apps with at least one window that is not minimised.
+     Sender: the shell (`system.shell`; desktop `ports/bus.rs::shown_apps` + `app/desktop/link.rs`, phone
+     `program/bus_map.rs::shown_apps`), from the compositor's window list (`WindowsChanged`), the window's app
+     id mapped to the launcher's (`org.ultar.files` → `files`; an app from another system has its launcher id
+     as app id – the Wayland bridge takes it from `ULTAR_APP_ID`). A window on another workspace counts as
+     shown. The shell keeps the topic by hand (`ultar_bus::Kept`): sent on change and again to a restarted broker.
+  2. `audio.streams { apps }` (`Seen::Sound`) – the apps with an open stream at the sound server, playing or
+     recording. Sender: `ultar-audiod` (`engine/holders.rs`, `streams.rs`). An app with a socket of its own is
+     named by that socket's app; an app from another system shares the socket `app.foreign`, and is named by its
+     **own** launcher id: the kernel's peer user id of the connection, looked up in `launcher.list` (which the
+     sound server asks for anyway). A system service is not named; a user id the launcher does not list names
+     nobody.
+  3. **The safe side:** no cell sleeps unless **both** reports were heard on the present broker connection.
+     Without a valid `shell.windows` nothing sleeps; without a valid `audio.streams` every app counts as
+     holding sound. `Launcher::sleep_forget` (every cell wakes, both must be heard again) runs when: the
+     connection to the broker is lost or a new one (a restarted broker forgot what it retained), a report is no
+     checked set or cannot be read, messages were lost, the follow loop ends. After a forget an app sleeps again
+     only once its window was shown and went away again.
+  4. **Not covered:** a shell that dies while the broker lives leaves its last `shell.windows` retained – the
+     launcher cannot see that the sender is gone (the broker has no "owner left" for retained topics). The new
+     shell says the set again at its start (the compositor sends it the list right after `Welcome`), so the gap
+     is the restart time; in it an app that is asleep and gets a window shown by the compositor alone would stay
+     held until data arrives or the shell is back. A dead sound server is harmless (no stream exists without
+     it; the stale set only keeps apps awake). On the phone only "home" minimises: an app left by opening
+     another one still counts as shown and stays awake.
+  5. `Seen::Transfer` (not required for sleeping): a promise of the network service that a transfer may finish
+     (decision record §4) – nobody delivers it. Until then an **upload** of a held app stands still until
+     something arrives for it.
 - **Not built:** a path of its own for a tapped notification (it wakes the app where it arrives as a start
   request or as data on a connection; whether the service for apps from other systems passes a tap on at all
   was not looked at); waking by an alarm the program set; telling the person about a throttled app in Settings;
   apps of the store (a held client of the broker and of the compositor was never tried).
 - **Tested:** `src/sleep/tests.rs` (decision, files against a directory that looks like a group, configuration,
   the event's form) and `src/sleep/wired_tests.rs` (a launcher without processes: reports, timer turn, event,
-  start/stop/hard end/shutdown/end of a held cell, who may sleep). **Not tested:** on the Ultar kernel with a
+  start/stop/hard end/shutdown/end of a held cell, who may sleep). The reports: `src/sleep/reports_tests.rs`
+  (real broker, stand-ins for shell and sound server, the follow loop: reports reach the decision; nothing sleeps
+  without `shell.windows`, nothing without `audio.streams`; lost broker and a list that is no set forget
+  everything), `ultar-bus` (`app_set`, both messages, `Kept` in `tests/reconnect.rs`), `ultar-desktop`
+  `tests/e2e_windows.rs` (real compositor and shell: open, focus, minimise, show, close), `ultar-audiod`
+  `engine_streams_tests.rs` and `tests/streams_process.rs` (real process and bus). **Not tested:** on the Ultar kernel with a
   real cell (does stage 1 in the held group pass a signal on after the release, may user 805 open the event
   socket, how the Wayland bridge and the compositor take a held client), battery effect.

@@ -233,6 +233,7 @@ impl DesktopApp {
         for event in events {
             self.event(event)?;
         }
+        self.link.iter_mut().for_each(Link::keep_told);
         self.poll_bus()?;
         self.scan_desk_folder()?;
         self.sample_metrics();
@@ -489,7 +490,10 @@ impl DesktopApp {
                 let shift = modifiers.has(ultar_surface::proto::Modifiers::SHIFT);
                 self.shell.on_shell_key_with(code, shift)
             }
-            Event::WindowsChanged { windows } => self.shell.on_windows(windows),
+            Event::WindowsChanged { windows } => {
+                self.link.iter_mut().for_each(|l| l.show(&windows));
+                self.shell.on_windows(windows)
+            }
             Event::Workspaces { current, count } => {
                 d.overview.workspaces = Some((current, count));
                 Outcome::surfaces()

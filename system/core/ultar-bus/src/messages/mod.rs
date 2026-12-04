@@ -15,6 +15,7 @@
 //! | `settings.set_accessibility` / `settings.accessibility` | calls (only `accessibility.*`) | – | `settingsd` |
 //! | `power.state` | topic | yes | power service |
 //! | `shell.mode` | topic | yes | shell |
+//! | `shell.windows` | topic | yes | shell; only the launcher takes it (light sleep of apps) |
 //! | `log.query` / `log.stats` | calls | – | log service |
 //! | `init.status` / `init.control` | calls | – | `ultar-init` |
 //! | `launcher.list` / `start` / `stop` / `permissions` / `grant` / `revoke` / `install` / `uninstall` / `install_foreign` | calls | – | `ultar-launcher` |
@@ -44,6 +45,7 @@
 //! | `contacts.list` / `get` / `add` / `update` / `remove` | calls | – | contacts service (`ultar-contactsd`) |
 //! | `contacts.changed` | topic | no | contacts service |
 //! | `audio.state` | topic | yes | audio service (`ultar-audiod`) |
+//! | `audio.streams` | topic | yes | audio service; only the launcher takes it (light sleep of apps) |
 //! | `audio.set_volume` / `set_mute` / `outputs` / `set_output` | calls | – | audio service |
 //! | `media.state` | topic | yes | media service (`ultar-mediad`) |
 //! | `media.command` | topic | no | media service |
@@ -97,6 +99,7 @@ pub mod account_local;
 pub mod account_service;
 pub mod agent;
 pub mod agent_reach;
+pub mod app_set;
 pub mod audio;
 pub mod auth;
 pub mod auth_admin;
@@ -160,6 +163,12 @@ mod tests {
         assert!(is_valid_name(C::SERVICE), "{}", C::SERVICE);
         assert!(is_valid_segment_name(C::METHOD), "{}", C::METHOD);
         assert!(C::VERSION >= 1);
+    }
+
+    #[test]
+    fn the_reports_for_the_light_sleep_have_valid_names() {
+        check_topic::<super::shell::ShellWindows>();
+        check_topic::<super::audio::AudioStreams>();
     }
 
     #[test]
@@ -367,6 +376,8 @@ mod tests {
             retained::<super::settings::Changed>(),
             retained::<super::voice::VoiceState>(),
             retained::<super::voice::MicChunk>(),
+            retained::<super::shell::ShellWindows>(),
+            retained::<super::audio::AudioStreams>(),
         ];
         let expected = [
             ("devices.capabilities", true),
@@ -378,6 +389,9 @@ mod tests {
             ("voice.state", true),
             // the microphone is a stream, not a state: nothing is kept for late subscribers
             ("audio.mic", false),
+            // whole sets for the launcher: it must hear them when it starts later
+            ("shell.windows", true),
+            ("audio.streams", true),
         ];
         assert_eq!(table, expected);
     }

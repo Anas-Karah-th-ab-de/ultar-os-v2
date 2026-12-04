@@ -10,8 +10,10 @@ use ultar_bus::messages::devices::{Availability, Capabilities};
 use ultar_bus::messages::notify::Posted;
 use ultar_bus::messages::power::PowerState;
 use ultar_bus::messages::settings::{Changed, SettingValue};
-use ultar_bus::{Client, ClientOptions, TypedSubscription};
+use ultar_bus::messages::shell::ShellWindows;
+use ultar_bus::{Client, ClientOptions, Kept, TypedSubscription};
 use ultar_i18n::datefmt::ClockStyle;
+use ultar_surface::proto::ShellWindow;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::ui::{MAX_DOUBLE_CLICK_MS, MIN_DOUBLE_CLICK_MS};
 
@@ -88,6 +90,8 @@ pub struct Link {
     power: Option<TypedSubscription<PowerState>>,
     caps: Option<TypedSubscription<Capabilities>>,
     services: super::topics::ServiceTopics,
+    /// `shell.windows` as last told: the apps that show a window (the launcher's light sleep).
+    shown: Kept<ShellWindows>,
 }
 
 impl Link {
@@ -101,7 +105,21 @@ impl Link {
             caps: client.subscribe::<Capabilities>().ok(),
             services: super::topics::ServiceTopics::subscribe(&client),
             ports: BusPorts::new(client),
+            shown: Kept::default(),
         })
+    }
+
+    /// The compositor's window list changed: tells the launcher which apps show a window
+    /// (`shell.windows`), only when that set changed – a focus or a title changes nothing.
+    pub fn show(&mut self, windows: &[ShellWindow]) {
+        let apps = crate::ports::bus::shown_apps(windows);
+        self.shown.set(self.ports.client(), apps);
+    }
+
+    /// Tells the set again where the broker does not have it (it was restarted, or there
+    /// was no connection when the set changed). One comparison while nothing is due.
+    pub fn keep_told(&mut self) {
+        self.shown.flush(self.ports.client());
     }
 
     /// Reads the followed settings once (and learns whether the service answers).

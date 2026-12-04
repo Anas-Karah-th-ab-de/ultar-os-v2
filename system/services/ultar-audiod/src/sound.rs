@@ -165,6 +165,8 @@ pub struct Sound {
     /// Profiles whose apps record only with the person's word, and who has it.
     mics: Vec<(String, Members)>,
     apps_asked: Option<Instant>,
+    /// `audio.streams`: which apps hold a stream, as last told.
+    streams: crate::streams::Told,
 }
 
 /// Puts the user ids the launcher listed into the slots of the apps that wait for one; an
@@ -214,6 +216,7 @@ impl Sound {
             mics: engine.mic_slots(),
             profiles,
             apps_asked: None,
+            streams: crate::streams::Told::default(),
             tx,
             rx: Some(rx),
             engine: Some(engine),
@@ -250,6 +253,7 @@ impl Sound {
     /// `recorders`: the apps from other systems the person allowed the microphone.
     pub fn apps_listed(&mut self, now: Instant, apps: &[AppStatus], recorders: &[String]) {
         self.apps_asked = Some(now);
+        self.streams.listed(apps);
         fill_slots(&self.apps, apps);
         fill_members(&self.profiles, apps);
         fill_mics(&self.mics, apps, recorders);
@@ -263,6 +267,7 @@ impl Sound {
     /// Starts the engine thread.
     pub fn start(&mut self, bus: &Bus<'_, AudioService>) {
         bus.retain(&self.mic);
+        self.streams.tell(bus);
         let (Some(engine), Some(rx)) = (self.engine.take(), self.rx.take()) else {
             return;
         };
@@ -360,6 +365,10 @@ impl Sound {
     /// Handles what the engine reports.
     pub fn event(&mut self, ev: Event, bus: &Bus<'_, AudioService>) {
         match ev {
+            Event::Streams(holders) => {
+                self.streams.held(holders);
+                self.streams.tell(bus);
+            }
             Event::Mic(users) => {
                 self.mic = MicState {
                     in_use: !users.is_empty(),

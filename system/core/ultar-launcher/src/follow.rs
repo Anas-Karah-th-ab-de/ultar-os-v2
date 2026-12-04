@@ -5,12 +5,15 @@
 //! services once after a sign-in (`session.state`) and cleans the person in front's downloads folder once a day (their
 //! id from `account.users`). The launcher owns the file areas, so this work is its own –
 //! the volume service handles untrusted USB file systems and must not reach the areas.
+//! Where cells are put to sleep it also takes the two reports the light sleep needs
+//! (`shell.windows`, `audio.streams`: [`crate::sleep`]).
 //! Without the bus the launcher still starts apps on request; only the defaults stay at
 //! the schema's, no autostart happens and nothing is cleaned.
 
 use crate::clean::{CLEAN_DAYS, CLEAN_DOWNLOADS};
 use crate::defaults::AUTOSTART;
 use crate::launcher::Launcher;
+use crate::sleep::Reports;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -112,6 +115,7 @@ pub fn serve(socket: PathBuf, launcher: Arc<Launcher>, lifecycle: Lifecycle) {
         let changed = client.subscribe::<Changed>().ok();
         let sessions = client.subscribe::<SessionState>().ok();
         let users = client.subscribe::<LocalUsers>().ok();
+        let mut reports = Reports::follow(&client, &launcher);
         let mut user: Option<String> = None;
         let mut uids: BTreeMap<String, u32> = BTreeMap::new();
         while !lifecycle.is_stopping() {
@@ -123,11 +127,16 @@ pub fn serve(socket: PathBuf, launcher: Arc<Launcher>, lifecycle: Lifecycle) {
             let alive = drain(&users, |u| {
                 uids = u.users.into_iter().map(|u| (u.name, u.uid)).collect();
             }) && alive;
+            let alive = reports.as_mut().is_none_or(|r| r.take(&client, &launcher)) && alive;
             if !alive {
                 break;
             }
             clean(&launcher, user.as_deref(), &uids);
             lifecycle.wait_for_timeout(State::Stopping, POLL);
+        }
+        if reports.is_some() {
+            // nobody listens any more: nothing is known, nothing sleeps
+            launcher.sleep_forget();
         }
         session.close();
     }

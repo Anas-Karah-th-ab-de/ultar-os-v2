@@ -358,6 +358,27 @@ fn only_the_store_frees_through_the_launcher_and_follows_an_installation() {
     assert!(!policy.may_subscribe(&id("system.shell"), &progress));
 }
 
+#[test]
+fn only_the_launcher_hears_which_apps_show_a_window_or_hold_a_stream() {
+    let policy = policy();
+    let text = std::fs::read_to_string(etc().join("bus-policy.toml")).unwrap();
+    let named = |line: &str| Identity::new(line.strip_prefix("identity")?.split('"').nth(1)?).ok();
+    let mut all: Vec<Identity> = text.lines().filter_map(named).collect();
+    all.extend(["app.acme.notes", "app.foreign.x", "nobody"].map(id));
+    assert!(all.len() > 50, "the identities of the file were found");
+    let only = |topic: &str, sender: &str| {
+        let pattern = Pattern::parse(topic).unwrap();
+        for who in &all {
+            let (launcher, sends) = (who.as_str() == "system.launcher", who.as_str() == sender);
+            let hears = policy.may_subscribe(who, &pattern);
+            assert_eq!(hears, launcher, "{who} {topic}");
+            assert_eq!(policy.may_publish(who, topic), sends, "{who} {topic}");
+        }
+    };
+    only("shell.windows", "system.shell");
+    only("audio.streams", "system.audiod");
+}
+
 /// The Files app may only inspect and start an installation, Settings may manage the apps;
 /// no other app reaches the foreign service.
 #[test]

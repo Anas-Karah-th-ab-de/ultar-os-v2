@@ -5,9 +5,11 @@
 use crate::model::apps::{self, App};
 use crate::model::quick::Toggle;
 use crate::model::{Mobile, Note};
+use ultar_bus::messages::shell::ShellWindows;
 use ultar_bus::messages::{calendar, net, notify};
 use ultar_bus::{Text, TextArg};
 use ultar_i18n::Translator;
+use ultar_surface::proto::{ShellWindow, WindowState};
 use ultar_ui::icon::IconId;
 
 /// Prefix of the shell's names of base-system apps (`org.ultar.files`).
@@ -27,6 +29,14 @@ pub fn shell_id(id: &str) -> String {
     } else {
         format!("{BASE}{id}")
     }
+}
+
+/// The report `shell.windows` for the compositor's window list: the launcher's ids of the
+/// apps with at least one window that is not minimised (the launcher holds none of them;
+/// on the phone "home" minimises, so an app left with "home" is named no more).
+pub fn shown_apps(windows: &[ShellWindow]) -> ShellWindows {
+    let shown = |w: &&ShellWindow| w.state != WindowState::Minimized;
+    ShellWindows::of(windows.iter().filter(shown).map(|w| launcher_id(&w.app_id)))
 }
 
 /// The installed apps in home screen order: the system apps first (in their order), then
@@ -140,6 +150,33 @@ mod tests {
         );
         assert_eq!(shell_id("files"), "org.ultar.files");
         assert_eq!(shell_id("a.b"), "a.b");
+    }
+
+    #[test]
+    fn the_report_names_the_apps_with_a_window_that_is_not_minimised() {
+        let window = |id, app: &str, state| ShellWindow {
+            id,
+            app_id: app.into(),
+            title: String::new(),
+            state,
+            focused: false,
+            unresponsive: false,
+            output: ultar_surface::proto::OutputId::default(),
+            workspace: 0,
+        };
+        let mut list = vec![
+            window(1, "org.ultar.files", WindowState::Maximized),
+            window(2, "foreign.apk-chat", WindowState::Maximized),
+        ];
+        assert_eq!(shown_apps(&list).apps, ["files", "foreign.apk-chat"]);
+        // "home": every window is minimised
+        list[0].state = WindowState::Minimized;
+        list[1].state = WindowState::Minimized;
+        assert!(shown_apps(&list).apps.is_empty());
+        // opened again from the recent apps, the other one closed
+        list[1].state = WindowState::Maximized;
+        list.remove(0);
+        assert_eq!(shown_apps(&list).apps, ["foreign.apk-chat"]);
     }
 
     #[test]

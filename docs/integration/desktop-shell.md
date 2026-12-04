@@ -68,6 +68,10 @@ instance) shows the shell's own banner `desk.launch.refused` and keeps the launc
 unreachable launcher disables the app controls with their reason. The apps must declare their
 schemes (`[open] schemes`): Files `trash`, Settings `settings`, Store `store` – owners of those apps.
 
+The shell also tells the launcher which apps show a window that is not minimised (`shell.windows`, retained,
+only when the set changes; `ports/bus.rs::shown_apps`, `tests/e2e_windows.rs`) – what the light sleep of apps
+needs (`ultar-launcher.md` "Light sleep"); the phone shell does the same.
+
 ## System services (round 3: wired to docs/integration/system-services.md)
 
 The shell follows the retained topics `power.actions`, `session.state`, `audio.state`, `net.state`,
