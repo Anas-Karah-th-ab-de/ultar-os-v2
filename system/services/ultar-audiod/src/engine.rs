@@ -14,11 +14,12 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_audio_stream::{Class, Status, CARD_RATE};
+use ultar_audio_stream::{Status, CARD_RATE};
 use ultar_service::peercred::peer_credentials;
 use ultar_service::socket::{bind_listener_for, ensure_parent};
 
 mod apps;
+mod clips;
 mod holders;
 mod level;
 mod listen;
@@ -321,36 +322,6 @@ impl Engine {
             self.echo.bus_acc.clear();
         }
         self.echo.bus_users = users;
-    }
-
-    /// Plays a clip of the bus (mono, `rate`) as a prompt; `ClipDone` follows.
-    pub fn play_clip(&mut self, request: u64, rate: u32, samples: &[i16]) {
-        let ok_rate = (ultar_audio_stream::MIN_RATE..=ultar_audio_stream::MAX_RATE).contains(&rate);
-        if self.card.device.is_none() || !ok_rate || samples.is_empty() {
-            self.events.push(Event::ClipDone { request, ok: false });
-            return;
-        }
-        let id = self.next_id;
-        self.next_id += 1;
-        let mut res = Resampler::new(rate, CARD_RATE);
-        let mut out = Vec::new();
-        res.process(&crate::resample::to_f32(samples), &mut out);
-        let frames: Vec<(f32, f32)> = out.into_iter().map(|s| (s, s)).collect();
-        self.mix.add(id, Class::Prompt, ultar_audio_stream::UNITY);
-        let rest: VecDeque<(f32, f32)> = frames.into();
-        self.clips.insert(id, Clip { request, rest });
-    }
-
-    /// Hands the mixer what of the clips it has room for; a clip that is all given ends.
-    fn feed_clips(&mut self) {
-        for (id, clip) in &mut self.clips {
-            let n = self.mix.room(*id).min(clip.rest.len());
-            let chunk: Vec<(f32, f32)> = clip.rest.drain(..n).collect();
-            self.mix.push(*id, &chunk);
-            if clip.rest.is_empty() {
-                self.mix.end(*id);
-            }
-        }
     }
 
     /// One round: time passes, programs connect, sound is mixed and the microphone fanned

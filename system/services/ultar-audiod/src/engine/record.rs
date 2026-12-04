@@ -82,12 +82,18 @@ impl Engine {
                 }
             }
         }
-        if !self.echo.bus_users.is_empty() {
-            self.echo.bus_acc.extend(to_i16(&m16));
-            while self.echo.bus_acc.len() >= CHUNK {
-                let chunk: Vec<i16> = self.echo.bus_acc.drain(..CHUNK).collect();
-                self.events.push(Event::Chunk(chunk));
-            }
+        self.to_bus(&m16);
+    }
+
+    /// The microphone (16 kHz) in chunks for the bus topic, while somebody asked for it.
+    fn to_bus(&mut self, m16: &[f32]) {
+        if self.echo.bus_users.is_empty() {
+            return;
+        }
+        self.echo.bus_acc.extend(to_i16(m16));
+        while self.echo.bus_acc.len() >= CHUNK {
+            let chunk: Vec<i16> = self.echo.bus_acc.drain(..CHUNK).collect();
+            self.events.push(Event::Chunk(chunk));
         }
     }
 }
