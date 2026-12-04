@@ -61,7 +61,7 @@ Format und Logik liegen in `crates/ultar-radio` (nur std, 7 Tests): Zustand/Vorg
 `level`, `est_mbps`, `strongest`, `fastest`, `target` und die Hysterese `SmartGate` (Wechsel erst bei ≥ 20 % mehr
 Tempo, 30 s stabil).
 
-Dienst: `rootfs/etc/ultar/services/ril.toml` startet `ultar-ril --daemon` (16 MB). Ist das Modem nicht online,
+Dienst (bis 04.12.2026; die Datei `ril.toml` ist mit dem alten Linux-Abbild gestrichen): `ultar-ril --daemon` (16 MB). Ist das Modem nicht online,
 schreibt der Dienst `modem=offline` mit Grund; die Oberfläche zeigt dann „Kein Netz“ bzw. „Modem nicht bereit“.
 
 ## Stand / offen (ehrlich)

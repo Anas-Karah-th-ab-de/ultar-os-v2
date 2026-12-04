@@ -25,7 +25,7 @@ Das Layout folgt dem Handy des ersten Ultar OS („Ultar Noir“, Repo `ultar-os
 | `ultar-mobile-dialog` | `ui.system-dialog`, 815 | `mobile-dialog.toml` | Systemdialoge als Blatt vom unteren Rand: Berechtigung, Verwalter-Kennwort, Bluetooth-Kopplung, Angebot eines anderen Geräts, „Anzeige behalten?“; bietet `sysdialog` wie `ultar-sysdialog` |
 
 Alle drei gehören zur Ausgabe `phone` (`editions = ["phone"]`); `desktop.toml`, `lock.toml` und
-`sysdialog.toml` nur noch zur Ausgabe `desktop`. `scripts/build-initramfs.sh` legt je Ausgabe nur deren Programme ins Abbild.
+`sysdialog.toml` nur noch zur Ausgabe `desktop`. `tools/vm/make-vmware.sh` legt je Ausgabe (`EDITION`) nur deren Programme ins Abbild.
 
 ## Bildschirme
 

@@ -33,7 +33,7 @@ Fahrplan: [`ROADMAP-SECURITY.md`](ROADMAP-SECURITY.md) · Bedrohungsmodell: [`SE
 | Kern-Rechte | 15 Rechte je Prozess als Bitmenge (`isolation/rights.rs`), vererbt, nur verkleinerbar; „root für Dateien“ ist `FILE_ADMIN`, nicht uid 0 | `rights.rs` |
 | Zellen | Mount-, PID-, Netz-Namensräume, Speichergruppen, Ausbruchstests | [`kernel-isolation.md`](integration/kernel-isolation.md) (129), [`zell-netz.md`](integration/zell-netz.md), [`kernel-memory-groups.md`](integration/kernel-memory-groups.md) |
 | Dienste | `ultar-init` startet jeden Dienst mit eigener uid und legt nicht erklärte Rechte ab; `rights = ["all"]` wird ohne Eintrag in `init.toml` abgewiesen | `ultar-init/src/start.rs`, `launch.rs` |
-| Root-Dienste | 20 Dienste laufen noch als uid 0, jeder mit Begründung (`# root:`) in einer Liste, die ein Test erzwingt | `ultar-init/tests/shipped_services.rs` |
+| Root-Dienste | 16 Dienstdateien sind noch als uid 0 beschrieben (im Release-Abbild laufen davon nur `seat` und `updated`), jede mit Begründung (`# root:`) in einer Liste, die ein Test erzwingt | `ultar-init/tests/shipped_services.rs` |
 | Apps | eigene uid je App, **keine** Kern-Rechte, nur die Berechtigungen aus dem signierten Manifest und der Freigabe der Person | `ultar-launcher` (`plan.rs`, `rightsfile.rs`) |
 | Helfer | `ultar-agentd` als uid 834 ohne Kern-Rechte, handelt über den Bus | `services/agentd.toml` |
 | CPU | SMEP, SMAP, UMIP, NX | Kern-Konsole `sicherheit` |
@@ -45,7 +45,7 @@ Fahrplan: [`ROADMAP-SECURITY.md`](ROADMAP-SECURITY.md) · Bedrohungsmodell: [`SE
 
 1. **Root-Dienste mit Netzkontakt.** `net` (DHCP auf Port 68) und `verbund` (Ports 47800/47801, sobald
    eingeschaltet) laufen als uid 0; `entwickler` (SSH) hält fast alle Rechte. Ein Fehler in diesen Diensten ist ein
-   Fehler mit root-Rechten, erreichbar von außen. Stand 04.12.2026: `net` startet nur noch das alte Linux-Abbild;
+   Fehler mit root-Rechten, erreichbar von außen. Stand 04.12.2026: `net` ist mit dem alten Linux-Abbild gestrichen;
    in den Release-Abbildern macht `netd` (uid 826) DHCP und WLAN (`ROADMAP-SECURITY.md`, „Stand 7.2“).
 2. **Die Oberfläche `ui` (`ultar-shell`) ist root mit 10 Rechten** (u. a. `file_admin`, `set_id`, `load_driver`),
    weil sie Verwaltung selbst erledigt. Jede dieser Aufgaben muss hinter einen Bus-Aufruf zum zuständigen Dienst.

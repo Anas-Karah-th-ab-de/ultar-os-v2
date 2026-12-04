@@ -26,49 +26,69 @@ Root-Dienste nach Risiko (aus `rootfs/etc/ultar/services/*.toml` und `ROOT_ALLOW
 
 | Gruppe | Dienste | Grund laut Datei | Weg zur eigenen uid |
 |---|---|---|---|
-| **A – Netzkontakt** | `net` | Adressen/Routen setzen, DHCP auf Port 68, wpa_supplicant über den Compat-Läufer | Adress-/Routen-Teil als kleiner Helfer mit `net_admin`; DHCP und WLAN als eigene uid; Port 68 über Recht statt uid 0. Stand 04.12.: nicht in den Release-Abbildern, dort `netd` (uid 826) – siehe „Stand 7.2“ |
+| **A – Netzkontakt** | `net` | Adressen/Routen setzen, DHCP auf Port 68, wpa_supplicant über den Compat-Läufer | Adress-/Routen-Teil als kleiner Helfer mit `net_admin`; DHCP und WLAN als eigene uid; Port 68 über Recht statt uid 0. Erledigt 04.12.: Dienst mit dem alten Linux-Abbild gestrichen; `netd` (uid 826) macht DHCP und WLAN – siehe „Stand 7.2“ |
 | | `verbund` | tauscht Bildschirm und Dateien über root-eigene Dateien der Oberfläche in `/run/ultar` | Oberfläche legt die Dateien für eine Gruppe an; danach eigene uid ohne Recht |
 | | `entwickler` | Verwaltungs-Shell über SSH (fast alle Rechte) | nur in Entwicklungsabbildern; im Release nicht enthalten |
 | **B – Oberfläche** | `ui` | lädt Treiber, WLAN, Zellen, Pakete, Uhr, Neustart, Apps beenden, fb0 | jede Aufgabe zum zuständigen Dienst über den Bus (`drivers`, `netd`, `launcher`, `foreign`, `settingsd`, `powerd`, `compositor`) |
-| **C – System, dauerhaft** | `seat`, `updated`, `drivers`, `compat-bind`, `netzregeln`, `modem`, `ril` | Gerätenoden, A/B-Rohpartitionen, Module, Bind-Mount, Brandmauer, Modem | Kern: Rohpartitionen und Noden mit eigener Gruppe/Recht statt „nur root“; dann eigene uid |
+| **C – System, dauerhaft** | `seat`, `updated`, `compat-bind`, `modem` (`drivers`, `netzregeln`, `ril` am 04.12. gestrichen) | Gerätenoden, A/B-Rohpartitionen, Module, Bind-Mount, Brandmauer, Modem | Kern: Rohpartitionen und Noden mit eigener Gruppe/Recht statt „nur root“; dann eigene uid |
 | **D – Handy-Hersteller-HAL** | `fingerabdruck`, `gnss` | Hersteller-HAL in chroot | bleiben vorerst (nur `phone`), abgeschottet in Zelle |
 | **E – manuell/Test** | `selftest`, `tontest`, `webtest`, `wifitest`, `shell`, `llm-compat`, `firstboot` | Testläufe, Einmal-Einrichtung | nicht im Release-Abbild oder einmalig vor dem ersten Login |
 
 Erste Umsetzungsschritte: (1) `verbund` – Gruppe für `/run/ultar/shell.fern` und `bildschirm.raw`, Dienst auf eigene
-uid; (2) `net` aufteilen; (3) Release-Abbild ohne Gruppe E und `entwickler`; (4) `ui` Aufgabe für Aufgabe abbauen.
+uid; (2) `net` aufteilen – entfallen, Dienst gestrichen (04.12.); (3) Release-Abbild ohne Gruppe E und `entwickler`; (4) `ui` Aufgabe für Aufgabe abbauen.
 Offen zu klären: ob `ui` in der Desktop-Ausgabe neben `ultar-desktop` überhaupt noch gestartet wird (beide Dateien
 nennen `desktop` in `editions`).
 
 ### Stand 7.2 (04.12.2026): `net`, `seat`, `drivers`, `netzregeln`, `ril`
 
-Am Code geprüft, **keiner der fünf hat eine eigene uid bekommen**. Gelaufen sind nur die Tests von `ultar-init`;
-kein Lauf in QEMU oder am Gerät. Zwei Befunde gelten für alle fünf:
+**Entschieden und umgesetzt (04.12.):** Das alte Linux-Abbild ist gestrichen (Inhaber: „nur noch Ultar-Kern“,
+22.11., bestätigt 04.12.). Damit sind `net`, `drivers`, `netzregeln` und `ril` als Dienste weg; **keiner der fünf
+hat eine eigene uid bekommen**, `seat` bleibt root. Gelaufen sind die Tests von `ultar-init`, `ultar-busd`,
+`ultar-logd` und `ultar-check`; kein Abbild-Bau, kein Lauf in QEMU oder am Gerät.
 
-- **Release-Abbilder starten vier der fünf gar nicht.** `tools/vm/make-vmware.sh` (`SERVICES_UP`, eine Liste für das
-  PC-Abbild und den Galaxy-A30-Baum) nimmt nur `seat` auf. Als root laufen dort `seat` und `updated` (im
-  Installationsabbild dazu einmalig `firstboot`); das hält der Test
-  `the_release_image_starts_only_the_seat_and_the_updater_as_root` (`ultar-init/tests/shipped_services.rs`) fest.
-  `net`, `drivers`, `netzregeln`, `ril` startet nur noch das alte Linux-Abbild (`scripts/build-initramfs.sh`).
-- **Auf dem Linux-Kern überlebt kein Recht den Wechsel der uid.** Auf dem Ultar-Kern hängen Rechte nicht an der uid
-  (`isolation/rights.rs`), der Starter lässt genau die erklärten übrig. Auf Linux setzt der Starter nur die uid
-  (`ultar-init/src/launch.rs`): ein Dienst mit eigener uid hat dort keine Capability mehr. Jeder der fünf braucht
-  auf Linux eine, und Linux ist der Kern des alten Abbilds und des A30-Baums.
+Gestrichen:
 
-| Dienst | Stand | Braucht als root | Was fehlt |
-|---|---|---|---|
-| `net` | offen (nur altes Linux-Abbild) | `SIOCSIF*`/`SIOCADDRT`, Port 68, schreibt `/run/ultar/resolv.conf` und `/data/ultar/wifi.conf`, startet `wpa_supplicant` über den Compat-Läufer (unshare, mount, chroot), beendet fremde `wpa_supplicant` | In den Release-Abbildern ersetzt durch `netd` (uid 826, `net_admin`, `set_time`). Im alten Abbild erst mit Capability-Weitergabe in `ultar-init` |
-| `seat` | bleibt root, kleinster Teil schon abgetrennt | `chown`/`chmod` der Sitz-Noden unter `/dev` (root:seat 0660, `uinput` 0600), Gruppe der Lampen-Datei in `/sys` | Kern: kein Recht nur für Gerätenoden; `file_admin` besteht jede Dateiprüfung, eine eigene uid nähme dem Dienst damit nichts. Linux (A30): `CAP_CHOWN`/`CAP_FOWNER` gingen mit der uid verloren, der Compositor käme nicht an Bildschirm und Eingabe |
-| `drivers` | offen (nur altes Linux-Abbild) | `finit_module` über `modprobe` im Ubuntu-Bereich (unshare, mount, chroot), `/sys/module/firmware_class/parameters/path` | Einmal-Dienst, auf Linux ganz root-Arbeit. Die Datei nennt nur `load_driver`; auf dem Ultar-Kern bräuchte derselbe Weg auch `mount` |
-| `netzregeln` | offen (nur altes Linux-Abbild) | `nft` (`CAP_NET_ADMIN`), liest `/data/ultar/zellen/netz.toml` | Mit eigener uid würden die Regeln auf Linux nicht gesetzt, „Gerät aus“ gälte nicht. Der Ultar-Kern hat seine eigene Brandmauer und kein nftables |
-| `ril` | offen (nur altes Linux-Abbild) | IPC-Noden des Samsung-Modems, Adresse und Routen der Mobilfunk-Schnittstelle | Gruppe für die Modem-Noden und `CAP_NET_ADMIN` über den uid-Wechsel. Nicht im A30-Baum der Release |
+- Bau des alten Abbilds: `scripts/build-initramfs.sh`, `build-pc-image.sh`, `make-release.sh`, dazu
+  `run-qemu.sh` und `ui-test.py` (starteten nur dieses Abbild), der Ordner `editions/` (nur von
+  `build-initramfs.sh` ins Abbild gelegt, 5 root-Dienste), der Zweig `DESKTOP_IMG` in
+  `tools/kern-test/make-install-medium.sh`, die initramfs-Schritte und der Lauf `pc-images` in
+  `.github/workflows/release.yml`.
+- Dienstdateien `net`, `drivers`, `netzregeln`, `ril` und ihre Zeilen in `ROOT_ALLOWED` (20 → 16,
+  `ultar-init/tests/shipped_services.rs`).
 
-Was daraus folgt, in dieser Reihenfolge:
+Geblieben sind die Programme `ultar-net`, `ultar-ril`, `ultar-compat` und `zelle` (andere Crates, die
+Kern-Tests und die A30-Unterlagen nutzen sie) sowie der Bus-Zugang `system.ril` (`bus.toml`, `bus-policy.toml`).
 
-1. **Entscheidung des Inhabers:** bleibt das alte Linux-Abbild (`scripts/build-initramfs.sh`, `build-pc-image.sh`,
-   `make-release.sh`)? Fällt es weg, fallen `net`, `drivers`, `netzregeln`, `ril` samt ihren Zeilen in
-   `ROOT_ALLOWED` mit weg und Gruppe A ist für `net` erledigt.
-2. **`ultar-init` auf Linux:** erklärte Rechte als Capabilities über den uid-Wechsel behalten (`PR_SET_KEEPCAPS`,
-   `capset`, Ambient-Satz). Das gibt auf dem A30 auch den rund 30 Diensten mit eigener uid ihre erklärten Rechte,
-   die sie dort heute nicht haben – deshalb eine eigene Entscheidung und kein Beifang von 7.2.
-3. **Kern:** ein Recht nur für Besitzer und Modus von Gerätenoden unter `/dev`. Erst damit lohnt eine eigene uid
+| Dienst | Stand | Was gilt |
+|---|---|---|
+| `net` | gestrichen | `netd` (uid 826, `net_admin`, `set_time`) macht DHCP, WLAN und Adressen |
+| `seat` | bleibt root, kleinster Teil schon abgetrennt | `chown`/`chmod` der Sitz-Noden unter `/dev` (root:seat 0660, `uinput` 0600), Gruppe der Lampen-Datei in `/sys`. Kern: kein Recht nur für Gerätenoden; `file_admin` besteht jede Dateiprüfung, eine eigene uid nähme dem Dienst damit nichts. Linux (A30): `CAP_CHOWN`/`CAP_FOWNER` gingen mit der uid verloren, der Compositor käme nicht an Bildschirm und Eingabe |
+| `drivers` | gestrichen | kein Nachfolger als Dienst; das Programm `ultar-compat` bleibt |
+| `netzregeln` | gestrichen | der Ultar-Kern hat seine eigene Brandmauer (`/proc/ultar/firewall`) und kein nftables; `zelle` bleibt |
+| `ril` | gestrichen | das Programm `ultar-ril` bleibt. Mobilfunk am A30 braucht eine neue Dienstdatei mit eigener uid: Gruppe für die Modem-Noden und `net_admin` über den uid-Wechsel |
+| `updated` | bleibt root | schreibt den inaktiven A/B-Bereich und die Startsteuerung (Rohnoden nur für root) |
+
+Als root laufen in den Release-Abbildern (`tools/vm/make-vmware.sh`, `SERVICES_UP`, eine Liste für das PC-Abbild
+und den Galaxy-A30-Baum) nur `seat` und `updated`, im Installationsabbild dazu einmalig `firstboot`; das hält der
+Test `the_release_image_starts_only_the_seat_and_the_updater_as_root` fest.
+
+**Auf dem Linux-Kern überlebt kein Recht den Wechsel der uid.** Auf dem Ultar-Kern hängen Rechte nicht an der uid
+(`isolation/rights.rs`), der Starter lässt genau die erklärten übrig. Auf Linux setzt der Starter nur die uid
+(`ultar-init/src/launch.rs`): ein Dienst mit eigener uid hat dort keine Capability mehr. Linux ist nur noch der
+Kern des A30-Baums.
+
+Offen, in dieser Reihenfolge:
+
+1. **Kern:** ein Recht nur für Besitzer und Modus von Gerätenoden unter `/dev`. Erst damit lohnt eine eigene uid
    für `seat`.
+2. **`ultar-init` auf Linux (nur noch A30):** erklärte Rechte als Capabilities über den uid-Wechsel behalten
+   (`PR_SET_KEEPCAPS`, `capset`, Ambient-Satz). Das gibt auf dem A30 auch den rund 30 Diensten mit eigener uid
+   ihre erklärten Rechte, die sie dort heute nicht haben – eine eigene Entscheidung, kein Beifang von 7.2.
+3. **13 weitere Dienstdateien ohne eigene uid** stehen noch im Baum und in `ROOT_ALLOWED`, kein Abbild startet
+   sie: `compat-bind`, `entwickler`, `fingerabdruck`, `gnss`, `llm-compat`, `modem`, `selftest`, `shell`,
+   `tontest`, `ui`, `verbund`, `webtest`, `wifitest`. Je Datei entscheiden: streichen oder eigene uid.
+4. **Folgen des Streichens, nicht behoben:** Ultar Flash erwartet `ultar-initramfs-aarch64.cpio.gz`, die alte
+   Oberfläche (`ultar-shell/src/update.rs`, `rootfs/etc/ultar/update.toml`) sucht `ultar-initramfs-<arch>.cpio.zst`
+   in den GitHub-Releases – beides baut niemand mehr. `scripts/make-compat.sh` (Ubuntu-Bereich) hat keinen
+   Aufrufer mehr. Das Entpacken der Intel-BT-Firmware stand nur im gestrichenen PC-Abbild-Skript. `ultar-shell`
+   ruft weiter `restart net`, `tools/pc/sim-test.sh` weiter `start ril`.
