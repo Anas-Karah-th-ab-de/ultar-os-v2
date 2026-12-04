@@ -4,7 +4,7 @@
 use super::{Ctl, Outcome};
 use crate::action::Act;
 use crate::areas::StatusKind;
-use crate::service::connect::{AudioCall, ConnectPort};
+use crate::service::connect::AudioCall;
 use crate::service::{PortResult, Ports};
 use crate::state::State;
 use ultar_ui::event::ActionKind;

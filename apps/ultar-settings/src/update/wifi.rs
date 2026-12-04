@@ -7,7 +7,7 @@
 use super::{ask, close, Ctl, Outcome};
 use crate::action::Act;
 use crate::areas::StatusKind;
-use crate::service::connect::{ConnectPort, NetCall};
+use crate::service::connect::NetCall;
 use crate::service::{PortError, PortResult, Ports};
 use crate::state::{DialogPurpose, State};
 use ultar_bus::messages::auth::Secret;

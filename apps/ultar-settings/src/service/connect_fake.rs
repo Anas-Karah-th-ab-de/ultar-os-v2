@@ -48,7 +48,8 @@ impl ConnectPort for FakeConnect {
         if w.system.connect.searching {
             return Ok(None);
         }
-        w.connect
+        w.system
+            .connect
             .networks
             .clone()
             .map(Some)
@@ -107,7 +108,8 @@ impl ConnectPort for FakeConnect {
             NetCall::Forget(ssid) => {
                 self.change(format!("net.forget {ssid}"))?;
                 let mut w = self.0.borrow_mut();
-                w.connect
+                w.system
+                    .connect
                     .known
                     .iter_mut()
                     .for_each(|k| k.retain(|s| *s != ssid));
