@@ -3,7 +3,7 @@
 use super::{client_with_token, token_broker};
 use std::fs::File;
 use std::io::{Read, Seek, Write};
-use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::fd::{AsFd, OwnedFd};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
@@ -98,9 +98,8 @@ pub fn read_all(fd: OwnedFd) -> String {
 
 /// Whether the descriptor is closed when the process starts another program.
 pub fn is_cloexec(fd: &OwnedFd) -> bool {
-    let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", fd.as_raw_fd())).unwrap();
-    let flags = info.lines().find_map(|line| line.strip_prefix("flags:"));
-    u32::from_str_radix(flags.unwrap().trim(), 8).unwrap() & 0o2_000_000 != 0
+    // (asked of the descriptor itself: the Ultar kernel has no `/proc/self/fdinfo`)
+    !ultar_sys::is_inherited(fd).unwrap()
 }
 
 /// Descriptors this process has open right now.

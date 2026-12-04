@@ -23,13 +23,19 @@ use ultar_service::{Lifecycle, StopCause};
 
 const MESH: &str = "system.mesh";
 
-/// A group tree of the kernel for one test.
-struct Tree(PathBuf);
+/// A group tree of the kernel for one test. `ULTAR_JOBS_TREE=<root of the tree>` uses a tree that
+/// exists (its `cells` group as it is) instead of building one: the Ultar kernel has one fixed
+/// tree and lets nobody add a branch next to `cells`.
+struct Tree(PathBuf, bool);
 
 impl Tree {
     fn make(tag: &str) -> Option<Self> {
         let name = format!("ultar-jobs-{tag}-{}", std::process::id());
-        let tree = Tree(Path::new("/sys/fs/cgroup").join(name));
+        if let Some(given) = std::env::var_os("ULTAR_JOBS_TREE") {
+            let tree = Tree(PathBuf::from(given), true);
+            return tree.0.join("cells").is_dir().then_some(tree);
+        }
+        let tree = Tree(Path::new("/sys/fs/cgroup").join(name), false);
         std::fs::create_dir(&tree.0).ok()?;
         for controller in ["+memory", "+pids"] {
             std::fs::write(tree.0.join("cgroup.subtree_control"), controller).ok()?;
@@ -50,6 +56,9 @@ impl Drop for Tree {
     fn drop(&mut self) {
         for place in 0..4 {
             let _ = std::fs::remove_dir(self.group(place));
+        }
+        if self.1 {
+            return;
         }
         let _ = std::fs::remove_dir(self.0.join("cells"));
         let _ = std::fs::remove_dir(&self.0);
