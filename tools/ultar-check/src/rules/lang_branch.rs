@@ -66,7 +66,9 @@ pub fn check(context: &Context<'_>) -> Result<Outcome, CheckError> {
             }
         } else if found < allowed {
             let args = [path.to_string(), found.to_string()];
-            outcome.notes.push(Message::new(Key::LangBranchLower, &args));
+            outcome
+                .notes
+                .push(Message::new(Key::LangBranchLower, &args));
         }
     }
     Ok(outcome)
@@ -193,7 +195,9 @@ fn compared(tokens: &[Token], start: usize, after: usize) -> bool {
 /// through pattern tokens only, by `=>`.
 fn in_pattern(tokens: &[Token], start: usize, after: usize) -> bool {
     let opens = start > 0
-        && ['{', ',', '|', '('].iter().any(|c| punct_at(tokens, start - 1, *c));
+        && ['{', ',', '|', '(']
+            .iter()
+            .any(|c| punct_at(tokens, start - 1, *c));
     if !opens {
         return false;
     }
@@ -202,8 +206,8 @@ fn in_pattern(tokens: &[Token], start: usize, after: usize) -> bool {
         if punct_at(tokens, i, '=') && punct_at(tokens, i + 1, '>') {
             return true;
         }
-        let pattern_token = any_ident_at(tokens, i)
-            || PATTERN_PUNCT.iter().any(|c| punct_at(tokens, i, *c));
+        let pattern_token =
+            any_ident_at(tokens, i) || PATTERN_PUNCT.iter().any(|c| punct_at(tokens, i, *c));
         if !pattern_token {
             return false;
         }
@@ -222,7 +226,9 @@ fn in_matches(tokens: &[Token], start: usize) -> bool {
             depth += 1;
         } else if punct_at(tokens, i, '(') {
             if depth == 0 {
-                return i >= 2 && punct_at(tokens, i - 1, '!') && ident_at(tokens, i - 2, "matches");
+                return i >= 2
+                    && punct_at(tokens, i - 1, '!')
+                    && ident_at(tokens, i - 2, "matches");
             }
             depth -= 1;
         }
@@ -241,10 +247,16 @@ mod tests {
 
     #[test]
     fn branches_are_found() {
-        assert_eq!(lines("fn f(l: Lang) { match l {\n Lang::Ar => 1,\n _ => 2 } }"), [2]);
+        assert_eq!(
+            lines("fn f(l: Lang) { match l {\n Lang::Ar => 1,\n _ => 2 } }"),
+            [2]
+        );
         assert_eq!(lines("fn f(l: Lang) -> bool {\n l == Lang::Ar }"), [2]);
         assert_eq!(lines("fn f(l: Lang) -> bool {\n Lang::De != l }"), [2]);
-        assert_eq!(lines("fn f(l: Lang) -> bool {\n matches!(l, Lang::En | Lang::De) }"), [2]);
+        assert_eq!(
+            lines("fn f(l: Lang) -> bool {\n matches!(l, Lang::En | Lang::De) }"),
+            [2]
+        );
         assert_eq!(lines("fn f(l: Lang) {\n if let Lang::Ar = l {} }"), [2]);
         assert_eq!(
             lines("fn f(k: K, l: Lang) { match (k, l) {\n (K::A, Lang::Ar) => 1,\n _ => 2 } }"),
@@ -260,11 +272,15 @@ mod tests {
     fn values_are_not_branches() {
         assert!(lines("const S: [(Lang, &str); 2] = [(Lang::Ar, A), (Lang::En, B)];").is_empty());
         assert!(lines("fn f() { let t = Translator::new(Lang::En); }").is_empty());
-        assert!(lines("fn f(w: &str) -> Lang { match w { \"en\" => Lang::En, _ => Lang::Ar } }")
-            .is_empty());
+        assert!(
+            lines("fn f(w: &str) -> Lang { match w { \"en\" => Lang::En, _ => Lang::Ar } }")
+                .is_empty()
+        );
         assert!(lines("fn f(l: L) -> Lang { match l { L::Ar => ultar_i18n::Lang::Ar, L::En => ultar_i18n::Lang::En } }")
             .is_empty());
-        assert!(lines("#[cfg(test)]\nmod tests { fn f(l: Lang) -> bool { l == Lang::Ar } }").is_empty());
+        assert!(
+            lines("#[cfg(test)]\nmod tests { fn f(l: Lang) -> bool { l == Lang::Ar } }").is_empty()
+        );
     }
 
     #[test]
@@ -273,7 +289,10 @@ mod tests {
         assert!(lines(ime).is_empty());
         let both = "use ultar_ime::Lang;\nfn f(l: ultar_i18n::Lang) -> bool {\n l == ultar_i18n::Lang::Ar }";
         assert_eq!(lines(both), [3]);
-        assert_eq!(lines("use ultar_i18n::Lang;\nfn f(l: Lang) -> bool {\n l == Lang::Ar }"), [3]);
+        assert_eq!(
+            lines("use ultar_i18n::Lang;\nfn f(l: Lang) -> bool {\n l == Lang::Ar }"),
+            [3]
+        );
     }
 
     #[test]
@@ -287,7 +306,10 @@ mod tests {
     #[test]
     fn exceptions_give_reasons() {
         for (path, count, reason) in EXCEPTIONS {
-            assert!(path.ends_with(".rs") && count > 0 && reason.len() > 20, "{path}");
+            assert!(
+                path.ends_with(".rs") && count > 0 && reason.len() > 20,
+                "{path}"
+            );
         }
     }
 }

@@ -2,6 +2,9 @@
 
 use super::area::{Domain, Panel};
 use super::key::KeyTemplate;
+
+/// The setting that picks the language of the system (its choices come from the language registry).
+pub const LANGUAGE_SETTING: &str = "region.language";
 use super::types::{TextFormat, ValueType};
 use crate::value::Value;
 use ultar_profile::{Capability, CapabilitySet};
@@ -212,7 +215,16 @@ impl SettingDef {
     pub fn i18n_keys(&self) -> Vec<String> {
         let mut keys = vec![self.label_key(), self.description_key()];
         if let ValueType::Enum(choices) = self.value_type {
-            keys.extend(choices.iter().map(|choice| self.choice_key(choice)));
+            // a language installed as a pack is named in its own language, not by a key
+            let own_key = |choice: &&str| {
+                ultar_i18n::Lang::parse(choice).is_none_or(|lang| {
+                    crate::i18n::has_key(&self.choice_key(choice)) || lang.is_built_in()
+                })
+            };
+            keys.extend(choices.iter().filter(own_key).map(|c| self.choice_key(c)));
+        }
+        if self.key == LANGUAGE_SETTING {
+            keys.push(crate::i18n::LANGUAGE_NAME_KEY.to_owned());
         }
         keys
     }

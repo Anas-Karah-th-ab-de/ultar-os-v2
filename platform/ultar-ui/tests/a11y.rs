@@ -247,11 +247,14 @@ fn catalogs_are_complete_in_arabic_english_and_german() {
             .count();
         assert!(arabic_letters > 100, "{dir}/ar.ftl is written in Arabic");
     }
-    // Every role and state key the toolkit can speak exists.
-    let ui = common::ui(Lang::Ar, ThemeKind::Dark, SURFACE);
+    // Every role and state key the toolkit can speak exists (German is read from its pack when
+    // the toolkit runs in German, so each language has its own UI here).
+    let uis = [Lang::Ar, Lang::En, Lang::De]
+        .map(|lang| (lang, common::ui(lang, ThemeKind::Dark, SURFACE)));
     let roles = Role::ALL;
     for role in roles {
-        for lang in [Lang::Ar, Lang::En, Lang::De] {
+        for (lang, ui) in &uis {
+            let lang = *lang;
             assert!(
                 ui.translator().catalog(lang).contains(role.name_key()),
                 "{role:?} {lang:?}"
@@ -262,7 +265,8 @@ fn catalogs_are_complete_in_arabic_english_and_german() {
     let tones = ultar_ui::widgets::Tone::ALL;
     let tone_keys = tones.iter().filter_map(|tone| tone.name_key());
     for key in spoken.into_iter().chain(tone_keys) {
-        for lang in [Lang::Ar, Lang::En, Lang::De] {
+        for (lang, ui) in &uis {
+            let lang = *lang;
             assert!(
                 ui.translator().catalog(lang).contains(key),
                 "{key} {lang:?}"

@@ -421,10 +421,7 @@ impl InstallerApp {
     }
 
     fn language(&mut self, i: usize) -> Result<(), UiError> {
-        let lang = crate::i18n::languages()
-            .get(i)
-            .copied()
-            .unwrap_or(Lang::Ar);
+        let lang = crate::i18n::languages().get(i).copied().unwrap_or(Lang::Ar);
         self.model.wizard.prefs.lang = i;
         self.ui.set_lang(lang);
         self.ui.set_direction(lang.direction());

@@ -24,8 +24,12 @@ impl Loc {
     /// The text for one language; missing German falls back to English.
     pub fn text(&self, lang: Lang) -> &str {
         let de = self.de.as_deref().unwrap_or(&self.en);
-        lang.pick(&[("ar", self.ar.as_str()), ("en", self.en.as_str()), ("de", de)])
-            .unwrap_or(&self.en)
+        lang.pick(&[
+            ("ar", self.ar.as_str()),
+            ("en", self.en.as_str()),
+            ("de", de),
+        ])
+        .unwrap_or(&self.en)
     }
 
     /// All three texts; search matches every language, not only the shown one.
