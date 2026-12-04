@@ -374,7 +374,9 @@ app.settings.bt.hint = شغّل البحث وضع الجهاز في وضع ال�
 app.settings.bt.devices = أجهزة بلوتوث
 app.settings.bt.pairing = جارٍ الإقران…
 app.settings.bt.failed = تعذّر الإقران
-app.settings.bt.paired = مقترن
+app.settings.bt.paired = مقترن – اضغط للاتصال
+app.settings.bt.connected = متصل – اضغط لقطع الاتصال
+app.settings.bt.forget = أزِل {name}
 app.settings.bt.found = جديد – اضغط للإقران
 app.settings.status.sound.present = جهاز الصوت
 app.settings.status.sound.output = المخرج
@@ -709,6 +711,9 @@ app.settings.wifi.join.failed = تعذّر الاتصال بالشبكة. حاو
 # الشبكة السلكية
 app.settings.net.renew = اطلب عنوانًا جديدًا
 app.settings.net.renew.button = اطلب العنوان
+app.settings.net.others = منافذ أخرى بلا اتصال
+app.settings.net.renew.sub = يطلب عنوانًا جديدًا من الموجِّه (DHCP).
+app.settings.net.fixed = العنوان ثابت ومضبوط يدويًا.
 app.settings.net.renew.done = طُلب عنوان جديد.
 
 # الصوت

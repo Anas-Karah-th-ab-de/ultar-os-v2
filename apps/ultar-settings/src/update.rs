@@ -97,8 +97,9 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
         PageKind::Mesh => mesh::load(state, ports),
         PageKind::Foreign => foreign::load(state, ports),
         PageKind::Status(kind) => {
-            // a page opened asks for a fresh list of networks and the saved ones
+            // a page opened asks for fresh lists (networks, Bluetooth devices)
             state.status.wifi.networks = None;
+            state.status.bt_devices.1 = None;
             load_status(state, ports, kind);
             match kind {
                 crate::areas::StatusKind::Wifi => wifi::load_known(state, ports),

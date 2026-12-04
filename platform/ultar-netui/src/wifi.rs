@@ -61,7 +61,7 @@ impl Wifi {
 
     /// Whether `n` is saved (the access point says so, or `net.known` lists its name).
     pub fn is_saved(&self, n: &NetworkInfo) -> bool {
-        n.known || self.known.iter().any(|k| *k == n.ssid)
+        n.known || self.known.contains(&n.ssid)
     }
 }
 

@@ -374,7 +374,9 @@ app.settings.bt.hint = Schalte die Suche ein und versetze das Gerät in den Kopp
 app.settings.bt.devices = Bluetooth-Geräte
 app.settings.bt.pairing = Wird gekoppelt…
 app.settings.bt.failed = Kopplung fehlgeschlagen
-app.settings.bt.paired = Gekoppelt
+app.settings.bt.paired = Gekoppelt – zum Verbinden klicken
+app.settings.bt.connected = Verbunden – zum Trennen klicken
+app.settings.bt.forget = {name} entfernen
 app.settings.bt.found = Neu – zum Koppeln klicken
 app.settings.status.sound.present = Audiogerät
 app.settings.status.sound.output = Ausgabe
@@ -709,6 +711,9 @@ app.settings.wifi.join.failed = Verbinden mit dem Netz fehlgeschlagen. Versuche 
 # Kabelnetz
 app.settings.net.renew = Neue Adresse anfordern
 app.settings.net.renew.button = Erneut anfordern
+app.settings.net.others = Weitere Anschlüsse, nicht verbunden
+app.settings.net.renew.sub = Fragt den Router (DHCP) nach einer neuen Adresse.
+app.settings.net.fixed = Die Adresse ist fest eingestellt.
 app.settings.net.renew.done = Eine neue Adresse wurde angefordert.
 
 # Ton

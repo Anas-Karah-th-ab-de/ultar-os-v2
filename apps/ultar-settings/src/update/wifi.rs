@@ -24,14 +24,19 @@ pub fn load_known(state: &mut State, ports: &mut Ports) {
     }
 }
 
-/// After `net.state` was read: asks for the networks while the page has none and the radio
-/// can list them (a failed answer counts as "none around": the page offers to search again).
+/// After `net.state` was read: while the page has no list and the radio can list, starts
+/// the search or takes its answer (the page shows that it searches until then; a failed
+/// answer counts as "none around": the page offers to search again).
 pub fn follow(state: &mut State, ports: &mut Ports) {
     let st = &mut state.status;
     if ultar_netui::wifi_page(st.net.as_ref(), &st.wifi) != WifiPage::Loading {
         return;
     }
-    let networks = ports.connect.networks().unwrap_or_default();
+    let networks = match ports.connect.networks() {
+        Ok(None) => return,
+        Ok(Some(list)) => list,
+        Err(_) => Vec::new(),
+    };
     st.wifi.set_networks(networks);
     load_known(state, ports);
 }

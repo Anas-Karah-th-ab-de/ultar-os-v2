@@ -43,9 +43,16 @@ impl FakeConnect {
 }
 
 impl ConnectPort for FakeConnect {
-    fn networks(&mut self) -> PortResult<Vec<NetworkInfo>> {
+    fn networks(&mut self) -> PortResult<Option<Vec<NetworkInfo>>> {
         let w = self.0.borrow();
-        w.connect.networks.clone().ok_or(PortError::Unavailable)
+        if w.connect.searching {
+            return Ok(None);
+        }
+        w.connect
+            .networks
+            .clone()
+            .map(Some)
+            .ok_or(PortError::Unavailable)
     }
 
     fn known(&mut self) -> PortResult<Vec<String>> {

@@ -374,7 +374,9 @@ app.settings.bt.hint = Turn on the search and put the device into pairing mode.
 app.settings.bt.devices = Bluetooth devices
 app.settings.bt.pairing = Pairing…
 app.settings.bt.failed = Pairing failed
-app.settings.bt.paired = Paired
+app.settings.bt.paired = Paired – click to connect
+app.settings.bt.connected = Connected – click to disconnect
+app.settings.bt.forget = Remove {name}
 app.settings.bt.found = New – click to pair
 app.settings.status.sound.present = Sound device
 app.settings.status.sound.output = Output
@@ -709,6 +711,9 @@ app.settings.wifi.join.failed = Could not join the network. Try again.
 # Wired network
 app.settings.net.renew = Ask for a new address
 app.settings.net.renew.button = Ask again
+app.settings.net.others = Other ports, not connected
+app.settings.net.renew.sub = Asks the router (DHCP) for a new address.
+app.settings.net.fixed = The address is fixed and set by hand.
 app.settings.net.renew.done = A new address was asked for.
 
 # Sound

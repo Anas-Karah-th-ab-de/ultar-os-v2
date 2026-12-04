@@ -182,6 +182,10 @@ pub enum BtCall {
     Scan(bool),
     /// Pair with a found device (by id).
     Pair(String),
+    /// Connect (`true`) or disconnect a paired device (by id).
+    Connect(String, bool),
+    /// Remove a paired device (by id).
+    Forget(String),
 }
 
 /// Saving a file the user asked for (hardware plan) into the documents area.

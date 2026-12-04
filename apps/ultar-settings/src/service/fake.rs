@@ -298,6 +298,9 @@ impl StatusPort for Fake {
         self.call(match c {
             super::BtCall::Scan(on) => format!("bluetooth.scan {on}"),
             super::BtCall::Pair(id) => format!("bluetooth.pair {id}"),
+            super::BtCall::Connect(id, true) => format!("bluetooth.connect {id}"),
+            super::BtCall::Connect(id, false) => format!("bluetooth.disconnect {id}"),
+            super::BtCall::Forget(id) => format!("bluetooth.forget {id}"),
         })
     }
 }

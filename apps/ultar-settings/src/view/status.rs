@@ -5,7 +5,6 @@
 //! read shows why.
 
 use super::{k, title, Cx};
-use crate::action::Act;
 use crate::areas::{StatusKind, AREAS};
 use crate::i18n::label;
 use ultar_bus::messages::audio::AudioState;
@@ -14,9 +13,9 @@ use ultar_bus::messages::net::{AddressMethod, Internet, LinkKind, LinkState, Net
 use ultar_ui::layout::Sizing;
 use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Button, Card, InfoBar, Label, Row, Text, Tone};
+use ultar_ui::widgets::{Card, InfoBar, Label, Row, Text, Tone};
 
-fn yes_no(on: bool) -> Label {
+pub(crate) fn yes_no(on: bool) -> Label {
     k(if on {
         "app.settings.status.yes"
     } else {
@@ -32,7 +31,7 @@ fn data_or_none(v: Option<&str>) -> Label {
     v.map_or_else(|| k("app.settings.status.none"), Label::data)
 }
 
-fn link_state(l: &NetLink) -> Label {
+pub(crate) fn link_state(l: &NetLink) -> Label {
     k(match l.state {
         LinkState::Connected => "app.settings.status.connected",
         LinkState::Connecting => "app.settings.status.net.connecting",
@@ -82,7 +81,7 @@ pub(crate) fn link_rows(l: &NetLink, rows: &mut Vec<(&'static str, Label)>) {
     ));
 }
 
-fn internet(s: &NetState) -> Label {
+pub(crate) fn internet(s: &NetState) -> Label {
     k(match s.internet {
         Internet::Connected => "app.settings.status.net.internet.connected",
         Internet::LocalOnly => "app.settings.status.net.internet.local",
@@ -196,6 +195,9 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, kind: StatusKind) -> Resul
     if kind == StatusKind::Sound {
         return super::sound::build(cx, content);
     }
+    if let (StatusKind::Network, Some(net)) = (kind, st.net.clone()) {
+        return super::network::build(cx, content, &net);
+    }
     let card = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
     for (key, value) in rows {
         let row = cx.ui.add(card, Row::new(k(key)))?;
@@ -204,24 +206,6 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, kind: StatusKind) -> Resul
     }
     match kind {
         StatusKind::Bluetooth => super::bluetooth::build(cx, content),
-        StatusKind::Network => renew(cx, card),
         _ => Ok(()),
     }
-}
-
-/// "Ask for an address again" for every wired interface whose address comes from DHCP and
-/// whose cable is in (what the network service offers for a cable besides a fixed address).
-fn renew(cx: &mut Cx<'_>, card: NodeId) -> Result<(), UiError> {
-    let links = cx.state.status.net.as_ref().map(|n| n.ethernet.clone());
-    for (i, l) in links.unwrap_or_default().iter().enumerate() {
-        let up = matches!(l.state, LinkState::Connected | LinkState::Connecting);
-        if !up || l.method != AddressMethod::Dhcp {
-            continue;
-        }
-        let row = Row::new(k("app.settings.net.renew")).sublabel(Label::data(&l.name));
-        let row = cx.ui.add(card, row)?;
-        let button = Button::new(k("app.settings.net.renew.button"));
-        cx.act(row, button, Act::NetRenew(i))?;
-    }
-    Ok(())
 }

@@ -331,3 +331,64 @@ fn the_network_page_renews_the_address_of_a_cable() {
     press(&mut app, Act::NetRenew(0));
     assert_eq!(last(&world), "net.set_ipv4 eth0 renew");
 }
+
+/// The search for networks takes seconds on a real card (~7 s at the device test): the page
+/// shows that it searches and stays usable; the list comes with a later look.
+#[test]
+fn the_page_shows_the_search_and_the_list_follows() {
+    let world = laptop();
+    world.borrow_mut().connect.searching = true;
+    let mut app = open(&world, "wifi");
+    assert!(shows(&mut app, &tr("app.settings.wifi.searching")));
+    assert!(app.view.node(Act::WifiJoin(0)).is_none());
+    assert!(
+        app.view.node(Act::WifiRadio).is_some(),
+        "the switch works meanwhile"
+    );
+    world.borrow_mut().connect.searching = false;
+    app.poll().expect("poll");
+    assert!(
+        app.view.node(Act::WifiJoin(0)).is_some(),
+        "the list is there"
+    );
+}
+
+/// N4 (device test .70): two cable ports, eth0 without cable and eth1 connected - the
+/// connected one first in its own card (name, speed, address), the other quietly below.
+#[test]
+fn several_cable_ports_are_shown_apart_connected_first() {
+    let world = laptop();
+    world.borrow_mut().net.as_mut().unwrap().ethernet = vec![
+        NetLink {
+            name: "eth0".into(),
+            mac: "00:11:22:33:44:00".into(),
+            state: LinkState::NoCarrier,
+            ..NetLink::default()
+        },
+        NetLink {
+            name: "eth1".into(),
+            mac: "00:11:22:33:44:01".into(),
+            state: LinkState::Connected,
+            speed_mbit: Some(100),
+            address: Some("192.168.100.70/24".into()),
+            ..NetLink::default()
+        },
+    ];
+    let mut app = open(&world, "network");
+    let t = texts(&mut app);
+    let at = |s: &str| {
+        t.iter()
+            .position(|x| x.contains(s))
+            .unwrap_or_else(|| panic!("{s} not shown: {t:?}"))
+    };
+    assert!(at("eth1") < at("eth0"), "the connected port first: {t:?}");
+    assert!(at("100 Mbit/s") < at("eth0"));
+    assert!(at("192.168.100.70/24") < at(&tr("app.settings.net.others")));
+    assert!(at(&tr("app.settings.net.others")) < at("eth0"));
+    assert!(t.contains(&tr("app.settings.status.net.no_cable")));
+    assert!(app.view.node(Act::NetRenew(1)).is_some(), "renew of eth1");
+    assert!(
+        app.view.node(Act::NetRenew(0)).is_none(),
+        "none without cable"
+    );
+}

@@ -107,8 +107,11 @@ pub enum Act {
     AccountDeviceRemove(usize),
     /// Bluetooth page: the search switch.
     BtScan,
-    /// Bluetooth page: pair with found device `n` (in the order shown).
+    /// Bluetooth page: device `n` (in the order shown): pair a found one, connect a paired
+    /// one, disconnect a connected one.
     BtPair(usize),
+    /// Bluetooth page: remove paired device `n` (in the order shown).
+    BtForget(usize),
     /// Wi-Fi page: the radio switch.
     WifiRadio,
     /// Wi-Fi page: leave the connected network.
