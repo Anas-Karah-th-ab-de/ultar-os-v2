@@ -12,7 +12,8 @@ use crate::geom::Rect;
 use crate::wm::{self, Arrow};
 use ultar_surface::proto::{Modifiers, WindowState};
 
-/// Linux key codes of the shortcuts.
+/// Linux key codes of the shortcuts. The arrow keys are physical keys: what they mean in a
+/// right-to-left session is decided where they are used.
 mod code {
     pub const TAB: u16 = 15;
     pub const D: u16 = 32;
@@ -20,8 +21,8 @@ mod code {
     pub const PRINT: u16 = 99;
     pub const UP: u16 = 103;
     pub const PAGE_UP: u16 = 104;
-    pub const LEFT: u16 = 105;
-    pub const RIGHT: u16 = 106;
+    pub const LEFT: u16 = 105; // physical: key code
+    pub const RIGHT: u16 = 106; // physical: key code
     pub const DOWN: u16 = 108;
     pub const PAGE_DOWN: u16 = 109;
 }
@@ -53,17 +54,19 @@ impl State {
     /// The shortcuts with Super that the compositor keeps for itself.
     fn super_shortcut(&mut self, code: u16, m: Modifiers) -> bool {
         let (ctrl, shift) = (m.has(Modifiers::CTRL), m.has(Modifiers::SHIFT));
+        let pressed_right = code == code::RIGHT; // physical: arrow key
         // Towards the end of the row of workspaces (the overview lays it out by the language).
-        let forward = (code == code::RIGHT) != self.rtl();
+        let forward = pressed_right != self.rtl();
         match code {
-            code::LEFT | code::RIGHT if ctrl => self.step_workspace(forward),
+            code::LEFT | code::RIGHT if ctrl => self.step_workspace(forward), // physical: keys
             code::PAGE_UP | code::PAGE_DOWN => self.step_workspace(code == code::PAGE_DOWN),
             code::D if ctrl => {
                 // One past the last adds a workspace; at the limit nothing happens.
                 let _ = self.show_workspace(self.workspaces().count);
             }
             code::F4 if ctrl => self.close_workspace(),
-            code::LEFT | code::RIGHT if shift => self.move_to_display(code == code::RIGHT),
+            // The displays stand side by side on the desk, whatever the language.
+            code::LEFT | code::RIGHT if shift => self.move_to_display(pressed_right), // physical
             _ => return self.snap_by_arrow(code),
         }
         true
@@ -100,8 +103,9 @@ impl State {
     }
 
     /// Super+Shift+Left/Right: the focused window goes to the display on that side (around
-    /// the ends, as on Windows) and keeps its place and its state there.
-    fn move_to_display(&mut self, right: bool) {
+    /// the ends, as on Windows) and keeps its place and its state there. `next`: the display
+    /// after this one in the row ordered by position on the desk, else the one before.
+    fn move_to_display(&mut self, next: bool) {
         let Some(i) = self.focus.and_then(|k| self.window_index(k)) else {
             return;
         };
@@ -120,7 +124,7 @@ impl State {
         let Some(at) = displays.iter().position(|(_, id)| Some(*id) == here) else {
             return;
         };
-        let step = if right { 1 } else { displays.len() - 1 };
+        let step = if next { 1 } else { displays.len() - 1 };
         let ((from, _), (to, target)) = (displays[at], displays[(at + step) % displays.len()]);
         if from == to {
             return;
