@@ -35,18 +35,20 @@ fn node(app: &App, act: Act) -> ultar_ui::ui::NodeId {
         .unwrap_or_else(|| panic!("{act:?} not shown"))
 }
 
-/// Where the person is: area, sub-page, the list of the compact window, focus and scroll.
-fn place(app: &mut App) -> (usize, SubPage, bool, Option<ultar_ui::ui::NodeId>, f32) {
+/// Where the person is: area, sub-page, the list of the compact window, the focused control
+/// (by its action) and the page's scroll.
+fn place(app: &mut App) -> (usize, SubPage, bool, Option<Act>, f32) {
     let scroll = app
         .view
-        .content
-        .and_then(|c| app.ui.scroll_offset(c).ok())
+        .main
+        .and_then(|m| app.ui.scroll_offset(m).ok())
         .unwrap_or(0.0);
+    let focus = app.ui.focused().and_then(|n| app.view.act(n));
     (
         app.state.area,
         app.state.sub,
         app.state.compact_list,
-        app.ui.focused(),
+        focus,
         scroll,
     )
 }
@@ -92,11 +94,10 @@ fn s08_a_sub_page_survives_theme_changes_and_back_goes_one_level_up() {
     let back = node(&app, Act::NightBack);
     app.ui.focus(back).expect("focus");
     let before = place(&mut app);
-    assert_eq!(before.3, Some(back));
+    assert_eq!(before.3, Some(Act::NightBack));
     let seen = the_four_changes(&world, &mut app);
     assert_eq!(seen, [ThemeKind::Dark, ThemeKind::Light, ThemeKind::Dark, ThemeKind::Dark]);
     assert_eq!(place(&mut app), before, "same area, sub-page, focus and scroll");
-    assert_eq!(node(&app, Act::NightBack), back, "the tree was not built again");
     key(&mut app, Key::Enter);
     assert_eq!(app.state.sub, SubPage::None, "Back: one level up");
     assert_eq!(app.state.area, index_of("displays").unwrap(), "still Displays");
@@ -138,7 +139,32 @@ fn s08_changing_the_theme_on_its_page_keeps_the_page_and_the_focus() {
     assert_eq!(app.ui.env().theme, ThemeKind::Light);
     let after = place(&mut app);
     assert_eq!((after.0, after.1, after.2), (before.0, before.1, before.2));
-    let focused = app.ui.focused().and_then(|n| app.view.act(n));
-    assert_eq!(focused, Some(Act::PanelItem(0)), "the focus stays on the theme choice");
+    assert_eq!(after.3, Some(Act::PanelItem(0)), "the focus stays on the theme choice");
     assert_eq!(app.state.area, index_of("appearance").unwrap());
+}
+
+/// The selected entry of the theme row as the page shows it.
+fn shown_theme(app: &App) -> usize {
+    match app.ui.widget(node(app, Act::PanelItem(0))) {
+        Some(ultar_ui::widgets::Widget::Select(s)) => s.selected,
+        other => panic!("the theme row is a choice: {other:?}"),
+    }
+}
+
+/// N14 (device test .70): a value changed elsewhere (quick settings over the bus) shows in its
+/// row at once – the page reads settingsd again and keeps the focus and the scroll (R4).
+#[test]
+fn n14_a_row_shows_a_value_changed_elsewhere() {
+    let world = board_world(3, true);
+    let mut app = app(&world, Lang::Ar, ThemeKind::Dark, content_size(1440.0, 900.0), "appearance");
+    assert_eq!(shown_theme(&app), 0, "dark");
+    let row = node(&app, Act::PanelItem(0));
+    app.ui.focus(row).expect("focus");
+    choose_theme(&world, "light");
+    app.poll().expect("poll");
+    assert_eq!(shown_theme(&app), 1, "the row shows light");
+    assert_eq!(place(&mut app).3, Some(Act::PanelItem(0)), "the focus stays");
+    choose_theme(&world, "dark");
+    app.poll().expect("poll");
+    assert_eq!(shown_theme(&app), 0, "and dark again");
 }

@@ -235,9 +235,14 @@ impl App {
             self.state.status.clone(),
         );
         if self.ports.settings.changed() {
+            let rows = self.state.panels.clone();
             update::load_panels(&mut self.state, &mut self.ports);
             self.read_effective();
             self.follow_access();
+            // a value changed elsewhere (quick settings, helper, a revert): the rows show it
+            if self.state.panels != rows && self.state.dialog.is_none() {
+                self.refresh_rows()?;
+            }
         }
         update::load_page_light(&mut self.state, &mut self.ports);
         if let Some(out) = update::poll_picker(&mut self.state, &mut self.ports) {
@@ -260,6 +265,24 @@ impl App {
             })?;
         }
         self.follow_appearance(false);
+        Ok(())
+    }
+
+    /// Builds the page again with the values of settingsd and keeps where the person is: the
+    /// focused control (by its action) and the page's scroll (rule R4).
+    fn refresh_rows(&mut self) -> Result<(), AppError> {
+        let focus = self.ui.focused().and_then(|n| self.view.act(n));
+        let scroll = self.view.main.and_then(|m| self.ui.scroll_offset(m).ok());
+        self.apply(Outcome {
+            rebuild: true,
+            ..Outcome::default()
+        })?;
+        if let Some(node) = focus.and_then(|act| self.view.node(act)) {
+            let _ = self.ui.focus(node);
+        }
+        if let (Some(main), Some(offset)) = (self.view.main, scroll) {
+            let _ = self.ui.set_scroll_offset(main, offset);
+        }
         Ok(())
     }
 
