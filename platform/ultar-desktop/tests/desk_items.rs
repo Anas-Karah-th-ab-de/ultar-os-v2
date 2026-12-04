@@ -8,7 +8,7 @@ mod common;
 
 use common::shots::*;
 use common::*;
-use ultar_bus::messages::volumes::Mounted;
+use ultar_bus::messages::volumes::{DriveKind, Mounted};
 use ultar_desktop::model::desk_files::DeskFile;
 use ultar_desktop::model::places::DeskItem;
 use ultar_desktop::model::services::Call;
@@ -67,6 +67,9 @@ fn with_files_in(lang: Lang, theme: ThemeKind) -> Harness {
         name: "USB".into(),
         uri: "file:///run/ultar/media/u/USB".into(),
         internal: false,
+        kind: DriveKind::Usb,
+        label: "USB".into(),
+        ..Mounted::default()
     }]);
     h.shell.d.places.files = vec![
         DeskFile {

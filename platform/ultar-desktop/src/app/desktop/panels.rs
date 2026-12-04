@@ -64,7 +64,14 @@ fn desk_mark(d: &crate::model::Desktop) -> u64 {
     d.places.files.hash(&mut h);
     d.places.dragging.hash(&mut h);
     for drive in d.svc.drives.iter().flatten() {
-        (&drive.id, &drive.name).hash(&mut h);
+        (
+            &drive.id,
+            &drive.name,
+            &drive.label,
+            drive.size_bytes,
+            drive.kind,
+        )
+            .hash(&mut h);
     }
     d.prefs.desk.hash(&mut h);
     // the room the background leaves for the dock

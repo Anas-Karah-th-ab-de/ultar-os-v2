@@ -250,6 +250,7 @@ mod tests {
                 name: "USB".into(),
                 uri: "file:///m/USB".into(),
                 internal: false,
+                ..Mounted::default()
             }],
         };
         assert_eq!(decode::<VolumesState>(&encode(&v).unwrap()).unwrap(), v);

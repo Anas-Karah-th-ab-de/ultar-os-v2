@@ -5,6 +5,7 @@
 
 use super::{new_ui, Look, Target, View};
 use crate::model::apps::BarApp;
+use crate::model::drive_name::drive_name;
 use crate::model::Desktop;
 use crate::model::Open;
 use ultar_i18n::Translator;
@@ -77,11 +78,11 @@ pub fn build(
     let side = ((width - 2.0 * Space::S12.points() - centre_width(tiles.len())) / 2.0).max(0.0);
     if d.prefs.icons_start {
         // bar.icon_alignment = start: the tiles follow the start group, the rest is free.
-        start_group(&mut view, row, d, None)?;
+        start_group(&mut view, row, d, None, tr)?;
         centre_group(&mut view, row, d, &tiles, tr)?;
         view.ui.add_sized(row, Flex::row(), Sizing::grow(1))?;
     } else {
-        start_group(&mut view, row, d, Some(side))?;
+        start_group(&mut view, row, d, Some(side), tr)?;
         centre_group(&mut view, row, d, &tiles, tr)?;
     }
     end_group(&mut view, row, d, text, side)?;
@@ -95,6 +96,7 @@ fn start_group(
     row: NodeId,
     d: &Desktop,
     side: Option<f32>,
+    tr: &Translator,
 ) -> Result<(), UiError> {
     let sizing = side.map_or(Sizing::AUTO, Sizing::width);
     let group = view.ui.add_sized(row, Flex::row().gap(GAP), sizing)?;
@@ -104,7 +106,7 @@ fn start_group(
     }
     if !d.prefs.show_trash {
         return if d.prefs.show_volumes {
-            drives(view, (group, Sizing::AUTO), d)
+            drives(view, (group, Sizing::AUTO), d, tr)
         } else {
             Ok(())
         };
@@ -120,7 +122,7 @@ fn start_group(
     let id = view.ui.add(group, trash)?;
     view.mark(id, Target::Trash);
     if d.prefs.show_volumes {
-        drives(view, (group, Sizing::AUTO), d)?;
+        drives(view, (group, Sizing::AUTO), d, tr)?;
     }
     Ok(())
 }
@@ -133,6 +135,7 @@ pub(crate) fn drives(
     view: &mut View,
     (group, sizing): (NodeId, Sizing),
     d: &Desktop,
+    tr: &Translator,
 ) -> Result<(), UiError> {
     for (i, drive) in d.svc.drives.iter().flatten().enumerate() {
         let tile = Brick::new(
@@ -141,7 +144,7 @@ pub(crate) fn drives(
                 running: 0,
                 active: false,
             },
-            Label::data(&drive.name),
+            Label::data(&drive_name(drive, tr)),
         );
         let id = view.ui.add_sized(group, tile, sizing)?;
         view.mark(id, Target::Drive(i));

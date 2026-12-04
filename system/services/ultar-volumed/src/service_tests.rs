@@ -1,6 +1,7 @@
 //! Unit tests of the drive service itself (included as `service::tests`).
 
 use super::*;
+use ultar_bus::messages::volumes::DriveKind;
 
 #[test]
 fn labels_become_safe_folder_names() {
@@ -60,13 +61,23 @@ fn a_built_in_disk_of_another_system_is_listed_as_internal() {
     let seen: Vec<_> = state
         .mounted
         .iter()
-        .map(|m| (m.id.as_str(), m.uri.as_str(), m.internal))
+        .map(|m| (m.id.as_str(), m.uri.as_str(), m.internal, m.kind))
         .collect();
     assert_eq!(
         seen,
         [
-            ("sda3", "file:///run/ultar/media/amal/home", true),
-            ("sdb1", "file:///run/ultar/media/amal/STICK", false)
+            (
+                "sda3",
+                "file:///run/ultar/media/amal/home",
+                true,
+                DriveKind::Disk
+            ),
+            (
+                "sdb1",
+                "file:///run/ultar/media/amal/STICK",
+                false,
+                DriveKind::Usb
+            )
         ]
     );
     // another person's drives are not theirs to see
@@ -101,6 +112,11 @@ fn the_kernels_own_mounts_are_listed_as_read_only_disks() {
             true
         )]
     );
+    // a built-in NVMe partition is a disk, not something to pull out; before the first
+    // look nothing counts as put in while running
+    let disk = &state.mounted[0];
+    assert_eq!((disk.kind, disk.plugged), (DriveKind::Disk, false));
+    assert!(disk.label.is_empty());
     // such a disk is neither ejected nor formatted by this service
     assert_eq!(s.eject("kern:nvme0-2048"), EjectOutcome::Unknown);
     std::fs::remove_dir_all(&root).unwrap();

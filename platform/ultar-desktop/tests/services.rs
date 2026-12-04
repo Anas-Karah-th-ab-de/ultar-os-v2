@@ -10,7 +10,7 @@ use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::power::PowerActions;
 use ultar_bus::messages::session::SessionState;
-use ultar_bus::messages::volumes::Mounted;
+use ultar_bus::messages::volumes::{DriveKind, Mounted};
 use ultar_desktop::model::quick::TileId;
 use ultar_desktop::model::services::Call;
 use ultar_desktop::model::{Open, QuickPage};
@@ -193,6 +193,9 @@ fn a_mounted_drive_is_a_bar_tile_that_opens_and_ejects() {
         name: "USB".into(),
         uri: "file:///media/anas/USB".into(),
         internal: false,
+        kind: DriveKind::Usb,
+        label: "USB".into(),
+        ..Mounted::default()
     }]);
     let mut h = Harness::with(d, Lang::Ar, ThemeKind::Dark);
     assert!(h.bar.node(&Target::Drive(0)).is_some());

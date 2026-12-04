@@ -38,7 +38,7 @@ power call of the service manager (`init.power`), accessibility settings and the
      `wifi_switch_off`, `airplane_possible`, `networks_supported`; `bluetooth.state` has `present`, `switch_off`,
      `devices_supported`; `calendar.day{date: Date}` → `{events: [{id,start_minute,duration_minutes,title}],
      more}`; `capture.screenshot` → `ShotOutcome::Saved(path)|NoUser|NoDisplay|Busy|Failed`; `media.state.now:
-     Option<NowPlaying>` (None = no card); `volumes.state.mounted: [{id,name,uri}]`.
+     Option<NowPlaying>` (None = no card); `volumes.state.mounted: [{id,name,uri,internal,kind,label,size_bytes,plugged}]` (v3: `kind` usb/card/disk from the bus – under the Ultar kernel from the `/media/<disk>-<start>` name; `plugged` = put in while running).
    * `lock.rs` is a byte-identical copy of the shell work's file; `auth.rs` / `sysdialog.rs` too (keep one copy
      when merging; merge the `messages/mod.rs` hunks).
 6. **Credential store:** `system/services/ultar-auth` (authd, from `wip/desktop-shell`) is **in this patch** with

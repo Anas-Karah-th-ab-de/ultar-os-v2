@@ -7,8 +7,27 @@ use serde::{Deserialize, Serialize};
 /// Name of the service on the bus.
 pub const SERVICE: &str = "volumes";
 
+/// What kind of drive a mounted one is (the shell shows only those that can be pulled out).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+pub enum DriveKind {
+    /// A drive on USB.
+    Usb,
+    /// A memory card (SD).
+    Card,
+    /// A disk built into the computer (another system's partition).
+    #[default]
+    Disk,
+}
+
+impl DriveKind {
+    /// Can be pulled out: USB drives and memory cards.
+    pub fn removable(self) -> bool {
+        self != DriveKind::Disk
+    }
+}
+
 /// One mounted drive.
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct Mounted {
     /// Id (kernel name of the partition, e.g. `sdb1`).
     pub id: String,
@@ -16,10 +35,22 @@ pub struct Mounted {
     pub name: String,
     /// Where the files are (`file:///…`).
     pub uri: String,
-    /// A partition of a disk built into the computer (another system's): read-only, and
-    /// "eject" only takes it out of the list until the service starts again.
+    /// A partition of a disk built into the computer (another system's), or a drive the Ultar
+    /// kernel mounted itself: read-only, and "eject" only takes it out of the list until the
+    /// service starts again.
     #[serde(default)]
     pub internal: bool,
+    /// USB drive, memory card or built-in disk – from the bus it is attached to, never from
+    /// whether this service can eject it (the Ultar kernel's own mounts of a USB drive are
+    /// `internal` but still a [`DriveKind::Usb`]).
+    pub kind: DriveKind,
+    /// The file system's label (data); empty when it has none or it is not known.
+    pub label: String,
+    /// Size of the file system in bytes; 0 when it cannot be measured.
+    pub size_bytes: u64,
+    /// Put in while the system was running (not there at the service's start): only such a
+    /// drive is announced with a notice.
+    pub plugged: bool,
 }
 
 /// `volumes.state` – the drives mounted for the person in front (retained).
@@ -125,13 +156,14 @@ pub struct UsageReply {
 macro_rules! version_one {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
 }
-// Version 2 since `Mounted::internal` (03.12.2026): the layout on the wire changed, so a program
-// built before that refuses the message instead of misreading it (message.rs).
+// Version 2 since `Mounted::internal` (03.12.2026), version 3 since `kind`, `label`,
+// `size_bytes` and `plugged` (04.12.2026): the layout on the wire changed, so a program built
+// before that refuses the message instead of misreading it (message.rs).
 impl Message for Mounted {
-    const VERSION: u16 = 2;
+    const VERSION: u16 = 3;
 }
 impl Message for VolumesState {
-    const VERSION: u16 = 2;
+    const VERSION: u16 = 3;
 }
 version_one!(
     Eject,
@@ -179,9 +211,15 @@ mod tests {
                 name: "STICK".into(),
                 uri: "file:///run/ultar/media/amal/STICK".into(),
                 internal: false,
+                kind: DriveKind::Usb,
+                label: "STICK".into(),
+                size_bytes: 32 << 30,
+                plugged: true,
             }],
         };
         assert_eq!(decode::<VolumesState>(&encode(&s).unwrap()).unwrap(), s);
+        assert!(DriveKind::Usb.removable() && DriveKind::Card.removable());
+        assert!(!DriveKind::Disk.removable());
         let r = EjectReply {
             outcome: EjectOutcome::Busy,
         };

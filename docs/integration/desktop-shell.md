@@ -96,7 +96,7 @@ disabled with its reason; an answer other than done becomes the shell's banner
 | `qs.power` | `power.suspend/restart/off` (from `power.actions`), `session.sign_out`; switch user = lock screen | works |
 | `note.action`, `note.dismiss` | `notify.posted` v2 `actions` → `notify.invoke`; `notify.dismiss`, topic `notify.dismissed` | works |
 | `cal.event` | `calendar.day` (on open, day change, `calendar.changed`) → opens `calendar://event/<id>` in `org.ultar.calendar` | works |
-| `shell.drive` | `volumes.state` tiles → opens the uri in Files; menu `volumes.eject` | works |
+| `shell.drive` | `volumes.state` tiles, only `kind` usb/card (built-in disks stay in Files › Other places), named by label or kind + size; a notice only for `plugged` drives → opens the uri in Files; menu `volumes.eject` | works |
 | `lock.media`, `lock.power` | `media.previous/play_pause/next`, `power.off` (when `power.actions` allows it without an administrator) | works |
 | `login.user` | every account; after the password check `session.signed_in {user}` (not `account.session`) | works |
 | `login.access` | `settings.accessibility`, `settings.set_accessibility` (round 3, lead decision) | works: menu of four switches (`lock/access.rs`); the narrow right accepts only `accessibility.*` with the schema's types, every other key `PermissionDenied` (settingsd `server/accessibility.rs`, test `tests/accessibility.rs`); `system.lock` has no `settings.set`/`get` |

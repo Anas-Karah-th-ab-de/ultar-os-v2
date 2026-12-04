@@ -10,8 +10,8 @@ use ultar_bus::messages::notify::InvokedHint;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::Changed;
 use ultar_bus::messages::volumes::{
-    Eject, EjectOutcome, EjectReply, Format, FormatReply, Mounted, Space, Usage, UsageReply,
-    VolumesState, INTERNAL, MAX_USAGE, SERVICE,
+    Eject, EjectOutcome, EjectReply, Format, FormatReply, Space, Usage, UsageReply, VolumesState,
+    INTERNAL, MAX_USAGE, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_hal::HalError;
@@ -21,7 +21,9 @@ use ultar_svckit::{Bus, Service};
 
 use crate::jobs::Jobs;
 use crate::offer::Offer;
+use crate::present::Present;
 use crate::settings::StorageSettings;
+use crate::state::kern_id;
 
 /// How often the drives are looked at.
 pub const TICK: Duration = Duration::from_secs(2);
@@ -49,6 +51,8 @@ pub struct VolumeService {
     /// Drives offered with a "Mount" button while automount is off.
     pub(crate) offered: BTreeMap<String, Offer>,
     pub(crate) last: Option<VolumesState>,
+    /// The drives that were already there at the first look (no notice for them).
+    pub(crate) present: Present,
     pub(crate) settings: StorageSettings,
     /// The settings service answered (until then the schema defaults are used).
     pub(crate) settings_known: bool,
@@ -103,40 +107,12 @@ impl VolumeService {
             failed: Vec::new(),
             offered: BTreeMap::new(),
             last: None,
+            present: Present::default(),
             settings: StorageSettings::default(),
             settings_known: false,
             jobs: Jobs::default(),
             formatting: None,
         }
-    }
-
-    pub(crate) fn state(&self) -> VolumesState {
-        let mut mounted: Vec<Mounted> = self
-            .mounts
-            .iter()
-            .filter(|(_, m)| Some(&m.owner) == self.user.as_ref())
-            .map(|(id, m)| Mounted {
-                id: id.clone(),
-                name: if m.volume.label.is_empty() {
-                    id.clone()
-                } else {
-                    m.volume.label.clone()
-                },
-                uri: format!("file://{}", m.target.display()),
-                internal: m.volume.fixed,
-            })
-            .collect();
-        // under the Ultar kernel the drives are the kernel's own read-only mounts below
-        // /media (the launcher binds that folder into the cells as the drives area)
-        if self.user.is_some() {
-            mounted.extend(self.drives.kernel_mounts().into_iter().map(|name| Mounted {
-                id: format!("kern:{name}"),
-                uri: format!("file:///media/{name}"),
-                name,
-                internal: true,
-            }));
-        }
-        VolumesState { mounted }
     }
 
     /// Where the person's own files of this device are kept: the data partition when the
@@ -250,6 +226,10 @@ impl VolumeService {
         // disks (read-only)
         let mut present = self.drives.volumes();
         present.extend(self.drives.fixed_volumes());
+        let kernel = self.drives.kernel_mounts();
+        let ids = present.iter().map(|v| v.device.clone());
+        self.present
+            .look(ids.chain(kernel.iter().map(|name| kern_id(name))));
         // Pulled out: detach what is left of them, withdraw their offers.
         let gone: Vec<String> = self
             .mounts
