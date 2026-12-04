@@ -7,6 +7,7 @@
 use super::geometry::{self, Placement};
 use super::{card_sheet, new_ui, Look, Target, View};
 use crate::model::desk_files;
+use crate::model::drive_name::drive_name;
 use crate::model::places::{self, DeskItem, MAX_NAME};
 use crate::model::Desktop;
 use ultar_i18n::Translator;
@@ -54,7 +55,7 @@ pub fn look_of(d: &Desktop, item: DeskItem, tr: &Translator) -> Option<(IconId, 
         DeskItem::Home => (IconId::Home, Label::key("desk.desk.home")),
         DeskItem::Drive(i) => {
             let drive = d.svc.drives.as_ref()?.get(i)?;
-            (IconId::Usb, Label::data(&drive.name))
+            (IconId::Usb, Label::data(&drive_name(drive, tr)))
         }
         DeskItem::Shortcut(i) => {
             let shortcut = d.places.shortcuts.get(i)?;

@@ -30,8 +30,10 @@ pub mod format;
 mod format_job;
 pub mod jobs;
 mod offer;
+mod present;
 pub mod service;
 pub mod settings;
+mod state;
 
 pub use service::{space_of, VolumeService};
 pub use settings::StorageSettings;

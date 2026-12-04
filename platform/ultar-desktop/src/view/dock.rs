@@ -216,6 +216,6 @@ pub fn dock(d: &Desktop, look: Look, width: f32, tr: &Translator) -> Result<View
     );
     let id = view.ui.add_sized(card, trash, tile)?;
     view.mark(id, Target::Trash);
-    super::bar::drives(&mut view, (card, tile), d)?;
+    super::bar::drives(&mut view, (card, tile), d, tr)?;
     Ok(view)
 }

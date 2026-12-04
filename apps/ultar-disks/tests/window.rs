@@ -38,6 +38,7 @@ fn drive(id: &str, name: &str, internal: bool) -> Mounted {
         name: name.into(),
         uri: format!("file:///media/{name}"),
         internal,
+        ..Mounted::default()
     }
 }
 

@@ -369,6 +369,7 @@ fn offers_an_update_from_a_plugged_in_drive() {
             name: "STICK".into(),
             uri: format!("file://{}", stick.display()),
             internal: false,
+            ..Mounted::default()
         }],
     };
     volumed.publish(&mounted).unwrap();
@@ -394,6 +395,7 @@ fn offers_an_update_from_a_plugged_in_drive() {
             name: "OTHER".into(),
             uri: format!("file://{}", stick.display()),
             internal: false,
+            ..Mounted::default()
         }],
     };
     volumed.publish(&other).unwrap();

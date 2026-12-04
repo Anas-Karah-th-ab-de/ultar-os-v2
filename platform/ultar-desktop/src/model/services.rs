@@ -128,7 +128,9 @@ pub struct Services {
     pub net: Option<NetState>,
     /// `bluetooth.state`.
     pub bluetooth: Option<BluetoothState>,
-    /// `volumes.state`: mounted drives (at most [`MAX_DRIVES`]); `None`: no service.
+    /// `volumes.state`: the mounted drives that can be pulled out (USB, memory cards; at most
+    /// [`MAX_DRIVES`]); the built-in disks belong in Files › Other places, not on the
+    /// desktop. `None`: no service.
     pub drives: Option<Vec<Mounted>>,
     /// `media.state` (`None`: nothing plays or no service).
     pub media: Option<NowPlaying>,
@@ -153,8 +155,9 @@ pub struct Services {
 }
 
 impl Services {
-    /// Keeps `drives`, at most [`MAX_DRIVES`].
+    /// Keeps the drives of `drives` that can be pulled out, at most [`MAX_DRIVES`].
     pub fn set_drives(&mut self, mut drives: Vec<Mounted>) {
+        drives.retain(|d| d.kind.removable());
         drives.truncate(MAX_DRIVES);
         self.drives = Some(drives);
     }
@@ -193,6 +196,29 @@ impl Services {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ultar_bus::messages::volumes::DriveKind;
+
+    #[test]
+    fn only_drives_that_can_be_pulled_out_are_kept() {
+        // befund N1: the Ultar kernel's own mounts of the built-in NVMe disks
+        let drive = |name: &str, kind| Mounted {
+            id: format!("kern:{name}"),
+            name: name.into(),
+            uri: format!("file:///media/{name}"),
+            internal: true,
+            kind,
+            ..Mounted::default()
+        };
+        let mut s = Services::default();
+        s.set_drives(vec![
+            drive("nvme0n1-2048", DriveKind::Disk),
+            drive("nvme1n1-233676800", DriveKind::Disk),
+            drive("usb0-0", DriveKind::Usb),
+            drive("sd0-8192", DriveKind::Card),
+        ]);
+        let kept: Vec<_> = s.drives.iter().flatten().map(|d| d.name.as_str()).collect();
+        assert_eq!(kept, ["usb0-0", "sd0-8192"]);
+    }
 
     fn event(id: u64, start: u16) -> DayEvent {
         DayEvent {
@@ -221,6 +247,8 @@ mod tests {
             name: "USB".into(),
             uri: format!("file:///media/{i}"),
             internal: false,
+            kind: DriveKind::Usb,
+            ..Mounted::default()
         };
         s.set_drives((0..9).map(drive).collect());
         assert_eq!(s.drives.as_ref().map(Vec::len), Some(MAX_DRIVES));
