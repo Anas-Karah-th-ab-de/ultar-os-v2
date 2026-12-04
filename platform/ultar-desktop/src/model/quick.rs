@@ -109,7 +109,7 @@ impl TileId {
     pub fn setting(self) -> Option<&'static str> {
         match self {
             TileId::NightLight => Some("display.night_light.enabled"),
-            TileId::Dark => Some("appearance.theme"),
+            TileId::Dark => Some(ultar_look::keys::THEME),
             TileId::Dnd => Some("notifications.do_not_disturb"),
             TileId::PowerMode => Some("power.mode"),
             _ => None,

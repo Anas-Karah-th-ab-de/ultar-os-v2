@@ -13,8 +13,8 @@ use ultar_bus::messages::settings::{Changed, SettingValue};
 use ultar_bus::messages::shell::ShellWindows;
 use ultar_bus::{Client, ClientOptions, Kept, TypedSubscription};
 use ultar_i18n::datefmt::ClockStyle;
+use ultar_look::keys;
 use ultar_surface::proto::ShellWindow;
-use ultar_ui::tokens::ThemeKind;
 use ultar_ui::ui::{MAX_DOUBLE_CLICK_MS, MIN_DOUBLE_CLICK_MS};
 
 /// The setting that puts the bar at the bottom (standard) or at the top with a dock.
@@ -28,10 +28,10 @@ pub const DOCK_SIZE: &str = "dock.size";
 pub const FOLLOWED: [&str; 41] = [
     "region.language",
     "region.first_weekday",
-    "appearance.theme",
-    "appearance.theme_pack",
-    "appearance.accent_color",
-    "appearance.font_size",
+    keys::THEME_EFFECTIVE,
+    keys::THEME_PACK,
+    keys::ACCENT,
+    keys::FONT_SIZE,
     "datetime.clock_format",
     "datetime.timezone.name",
     "bar.clock.show_seconds",
@@ -70,7 +70,7 @@ pub const FOLLOWED: [&str; 41] = [
 ];
 
 /// The setting of the theme pack in use.
-pub const THEME_PACK: &str = "appearance.theme_pack";
+pub const THEME_PACK: &str = keys::THEME_PACK;
 
 /// The bar's place a pack's arrangement asks for (`None`: it leaves that to the setting).
 pub fn pack_bar(layout: ultar_ui::pack::Layout) -> Option<crate::model::BarPlace> {
@@ -185,18 +185,10 @@ impl Link {
 
 /// Puts a setting's value into the state.
 pub fn apply_setting(d: &mut Desktop, key: &str, value: &SettingValue) {
-    if apply_pref(d, key, value) {
+    if apply_look(d, key, value) || apply_pref(d, key, value) {
         return;
     }
     match (key, value) {
-        ("appearance.theme", SettingValue::Text(t)) => {
-            d.values.dark = t != "light";
-            d.theme = if d.values.dark {
-                ThemeKind::Dark
-            } else {
-                ThemeKind::Light
-            };
-        }
         ("notifications.do_not_disturb", SettingValue::Flag(on)) => d.values.dnd = *on,
         ("assistant.incognito", SettingValue::Flag(on)) => d.overview.helper.incognito = *on,
         ("accessibility.high_contrast", SettingValue::Flag(on)) => d.values.high_contrast = *on,
@@ -233,6 +225,25 @@ pub fn apply_setting(d: &mut Desktop, key: &str, value: &SettingValue) {
     }
 }
 
+/// The look (`ultar-look`: theme in effect, accent, text size, theme pack); `true` when the key
+/// was one of them. A new theme pack holds from the next frame on.
+fn apply_look(d: &mut Desktop, key: &str, value: &SettingValue) -> bool {
+    if !keys::is_followed(key) {
+        return false;
+    }
+    let mut look = ultar_look::Look::from_kinds(d.theme, d.prefs.accent, d.prefs.font_percent);
+    if look.apply(key, value) {
+        if key == keys::THEME_PACK {
+            look.switch_pack(&ultar_ui::pack::DIRS);
+        }
+        d.theme = look.theme_kind();
+        d.values.dark = !look.is_light();
+        d.prefs.accent = look.accent_kind();
+        d.prefs.font_percent = look.font_percent;
+    }
+    true
+}
+
 /// The language, the look and the bar's clock and icons (`model::prefs`); `true` when the
 /// key was one of them.
 fn apply_pref(d: &mut Desktop, key: &str, value: &SettingValue) -> bool {
@@ -242,17 +253,6 @@ fn apply_pref(d: &mut Desktop, key: &str, value: &SettingValue) -> bool {
             if let Some(lang) = ultar_i18n::Lang::parse(t) {
                 d.lang = lang;
             }
-        }
-        ("appearance.accent_color", SettingValue::Text(t)) => {
-            p.accent = ultar_ui::tokens::Accent::parse(t).unwrap_or_default();
-        }
-        // the theme pack: its colours hold from the next frame on (apps take it at their start)
-        ("appearance.theme_pack", SettingValue::Text(t)) => {
-            crate::app::look_follow::use_pack(t.trim(), &ultar_ui::pack::DIRS);
-        }
-        ("appearance.font_size", SettingValue::Integer(v)) => {
-            let (lo, hi) = crate::model::prefs::FONT_RANGE;
-            p.font_percent = (*v).clamp(i64::from(lo), i64::from(hi)) as u16;
         }
         ("datetime.clock_format", SettingValue::Text(t)) => {
             p.clock.style = if t == "h12" {
@@ -295,6 +295,7 @@ pub fn brightness_key(d: &Desktop) -> Option<String> {
 mod tests {
     use super::*;
     use ultar_i18n::Lang;
+    use ultar_ui::tokens::ThemeKind;
 
     #[test]
     fn language_look_and_clock_reach_the_state() {
@@ -311,9 +312,9 @@ mod tests {
         apply_setting(&mut d, "region.first_weekday", &text("monday"));
         let monday = Some(ultar_i18n::calendar::WeekStart::Monday);
         assert_eq!(d.prefs.week_start, monday);
-        apply_setting(&mut d, "appearance.accent_color", &text("teal"));
+        apply_setting(&mut d, keys::ACCENT, &text("teal"));
         assert_eq!(d.prefs.accent, ultar_ui::tokens::Accent::Teal);
-        apply_setting(&mut d, "appearance.font_size", &SettingValue::Integer(150));
+        apply_setting(&mut d, keys::FONT_SIZE, &SettingValue::Integer(150));
         assert_eq!(d.prefs.font_percent, 150);
         apply_setting(&mut d, "datetime.clock_format", &text("h12"));
         assert_eq!(d.prefs.clock.style, ClockStyle::H12);
@@ -359,14 +360,52 @@ mod tests {
         assert_eq!(pack_bar(layout), Some(crate::model::BarPlace::Top));
     }
 
+    /// S07 (shell side): dark -> light -> auto (settingsd resolves it, here: night) -> dark;
+    /// every announcement of the theme in effect reaches the shell's state, the bar's tile
+    /// follows, the choice itself is never read.
+    #[test]
+    fn s07_the_shell_follows_the_theme_in_effect() {
+        let mut d = Desktop::new(Lang::Ar);
+        let text = |t: &str| SettingValue::Text(t.into());
+        let mut seen = Vec::new();
+        for (choice, effect) in [
+            ("dark", "dark"),
+            ("light", "light"),
+            ("auto", "dark"),
+            ("dark", "dark"),
+        ] {
+            apply_setting(&mut d, keys::THEME, &text(choice));
+            apply_setting(&mut d, keys::THEME_EFFECTIVE, &text(effect));
+            seen.push((d.theme, d.values.dark));
+        }
+        assert_eq!(
+            seen,
+            [
+                (ThemeKind::Dark, true),
+                (ThemeKind::Light, false),
+                (ThemeKind::Dark, true),
+                (ThemeKind::Dark, true),
+            ]
+        );
+        assert!(FOLLOWED.contains(&keys::THEME_EFFECTIVE));
+        assert!(
+            !FOLLOWED.contains(&keys::THEME),
+            "the choice is not followed"
+        );
+    }
+
     #[test]
     fn settings_reach_the_state() {
         let mut d = Desktop::new(Lang::Ar);
         apply_setting(
             &mut d,
-            "appearance.theme",
+            keys::THEME_EFFECTIVE,
             &SettingValue::Text("light".into()),
         );
+        assert_eq!(d.theme, ThemeKind::Light);
+        assert!(!d.values.dark, "the quick tile shows the theme in effect");
+        // the choice alone changes nothing: settingsd announces the effect
+        apply_setting(&mut d, keys::THEME, &SettingValue::Text("dark".into()));
         assert_eq!(d.theme, ThemeKind::Light);
         apply_setting(
             &mut d,

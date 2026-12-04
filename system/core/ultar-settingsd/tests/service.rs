@@ -63,6 +63,14 @@ fn get_set_reset_and_change_events() {
     let change = changes.recv_timeout(WAIT).unwrap();
     assert_eq!(change.key, "appearance.theme");
     assert_eq!(change.value, text("light"));
+    // the theme in effect follows and is announced right after the choice (UI plan B3)
+    let effect = changes.recv_timeout(WAIT).unwrap();
+    assert_eq!(effect.key, "appearance.theme.effective");
+    assert_eq!(effect.value, text("light"));
+    assert_eq!(
+        get(&watcher, "appearance.theme.effective").unwrap(),
+        text("light")
+    );
     // The same value again is no change and causes no event: the next
     // event the watcher sees is the reset below.
     assert!(!set(&app, "appearance.theme", text("light")).unwrap());
@@ -73,6 +81,11 @@ fn get_set_reset_and_change_events() {
     };
     assert!(app.call(&reset, WAIT).unwrap().changed);
     assert_eq!(changes.recv_timeout(WAIT).unwrap().value, text("dark"));
+    let effect = changes.recv_timeout(WAIT).unwrap();
+    assert_eq!(
+        (effect.key.as_str(), effect.value),
+        ("appearance.theme.effective", text("dark"))
+    );
     assert!(!app.call(&reset, WAIT).unwrap().changed);
     assert_eq!(
         rig.applier.last("appearance.theme"),

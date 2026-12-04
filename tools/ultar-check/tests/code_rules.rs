@@ -319,3 +319,25 @@ fn linux_calls_reduction_list_ratchet() {
         ["linux-calls", "system/services/net/src/lib.rs", "2", "1"]
     );
 }
+
+#[test]
+fn appearance_keys_are_read_only_in_their_model() {
+    let f = Fixture::new();
+    let reader = "pub fn f(k: &str) -> bool {\n    k == \"appearance.theme\"\n}\n\
+        pub const PACK: &str = \"appearance.theme_pack\";\n\
+        pub fn g() -> String { format!(\"settings.appearance.theme.choice.{}\", 1) }\n\
+        #[cfg(test)]\nmod tests {\n    const T: &str = \"appearance.font_size\";\n}\n";
+    // the model, the settings service and tests may name the keys
+    f.write("platform/ultar-look/src/keys.rs", reader);
+    f.write("system/core/ultar-settingsd/src/seed/desktop.rs", reader);
+    f.write("apps/settings/tests/look.rs", reader);
+    // a program may not
+    f.write("platform/shell/src/link.rs", reader);
+    assert_eq!(
+        f.lines(Rule::SettingKeys),
+        [
+            "platform/shell/src/link.rs:2: setting-keys: settings key `appearance.theme` read outside its model platform/ultar-look/; use its constants",
+            "platform/shell/src/link.rs:4: setting-keys: settings key `appearance.theme_pack` read outside its model platform/ultar-look/; use its constants",
+        ]
+    );
+}

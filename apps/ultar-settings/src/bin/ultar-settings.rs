@@ -132,6 +132,8 @@ fn run(o: Options) -> Result<(), AppError> {
     let title = ui.translator().t("app.settings.name").into_owned();
     let mut window =
         UiWindow::new(client, &WindowConfig::toplevel(&title), ui).map_err(surface_err)?;
+    // this window follows the look from settingsd itself (with large text and high contrast)
+    window.set_follow_look(false);
     let placeholder = Ui::new(
         PaintEnv::new(o.lang, theme).with_session(o.light),
         InputMode::Pointer,

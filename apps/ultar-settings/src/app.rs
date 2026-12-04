@@ -7,19 +7,14 @@ use crate::state::State;
 use crate::update::{self, Ctl, Outcome};
 use crate::view::{self, View};
 use ultar_bus::messages::settings::SettingValue;
+use ultar_look::keys;
 use ultar_ui::event::{Action, Event, Response};
-use ultar_ui::tokens::{SizeClass, ThemeKind};
+use ultar_ui::tokens::SizeClass;
 use ultar_ui::ui::Ui;
 use ultar_ui::widgets::Toast;
 
-/// The setting the window's own theme follows.
-const THEME_KEY: &str = "appearance.theme";
 /// The window speaks the system language (`region.language`) and changes it at once.
 const LANG_KEY: &str = "region.language";
-/// The window's accent colour.
-const ACCENT_KEY: &str = "appearance.accent_color";
-/// The window's text size in percent.
-const FONT_KEY: &str = "appearance.font_size";
 /// Text factor of `accessibility.large_text` (the shell's).
 pub const LARGE_TEXT: f32 = 1.25;
 
@@ -36,13 +31,17 @@ pub struct App {
     toasts: u32,
     /// The width the page was built for.
     built_width: f32,
-    /// The value of `appearance.theme` the window last followed.
-    seen_theme: Option<String>,
+    /// The look the window shows (`ultar-look`: theme in effect, accent, text size, pack).
+    look: ultar_look::Look,
+    /// The theme in effect as settingsd last told (read again when settings changed).
+    effective: Option<SettingValue>,
+    /// Where theme packs are found (`ultar_ui::pack::DIRS`; tests use their own).
+    pack_dirs: Vec<String>,
     /// The value of `region.language` the window last followed (at start the one stored then:
     /// the window keeps the language it was started in, `--lang` or the session's, until the
     /// setting changes - not at the first click or key, which rebuilt it and lost the focus).
     seen_lang: Option<String>,
-    /// `appearance.font_size` as a factor (with `large_text` it sets the text size).
+    /// The look's text size as a factor (with `large_text` it sets the text size).
     font: f32,
     /// `accessibility.large_text` as last read.
     large: bool,
@@ -57,8 +56,11 @@ impl std::fmt::Debug for App {
 impl App {
     /// Loads the first page (area `area`) and builds the window.
     pub fn new(ui: Ui, ports: Ports, area: usize) -> Result<App, AppError> {
-        // The text size the launcher handed over (ULTAR_FONT_SIZE), until a page tells.
+        // The look the launcher handed over (ULTAR_THEME, _ACCENT, _FONT_SIZE), until settingsd tells.
         let font = ui.env().text_scale;
+        let env = ui.env();
+        let percent = (font * 100.0).round() as u16;
+        let look = ultar_look::Look::from_kinds(env.theme, env.accent, percent);
         let mut app = App {
             ui,
             view: View::default(),
@@ -67,7 +69,9 @@ impl App {
             toast_id: 0,
             toasts: 0,
             built_width: 0.0,
-            seen_theme: None,
+            look,
+            effective: None,
+            pack_dirs: ultar_ui::pack::DIRS.map(str::to_owned).to_vec(),
             seen_lang: None,
             font,
             large: false,
@@ -78,14 +82,31 @@ impl App {
         update::load_page(&mut app.state, &mut app.ports);
         app.follow_access();
         view::build(&mut app.ui, &app.state, &mut app.view)?;
-        app.seen_theme = app.stored_theme();
+        app.read_effective();
         app.seen_lang = app.stored_text(LANG_KEY);
         Ok(app)
     }
 
-    /// The stored value of the setting `appearance.theme`, if settingsd was read.
-    fn stored_theme(&self) -> Option<String> {
-        self.stored_text(THEME_KEY)
+    /// Asks settingsd for the theme in effect (derived there, listed in no panel).
+    fn read_effective(&mut self) {
+        if let Ok(Some(value)) = self.ports.settings.get(keys::THEME_EFFECTIVE) {
+            self.effective = Some(value);
+        }
+    }
+
+    /// The look stored in settingsd: the theme in effect and the accent, text size and theme
+    /// pack of the loaded panels, read by `ultar-look`.
+    fn stored_look(&self) -> ultar_look::Look {
+        let mut look = self.look.clone();
+        if let Some(value) = &self.effective {
+            look.apply(keys::THEME_EFFECTIVE, value);
+        }
+        for key in [keys::ACCENT, keys::FONT_SIZE, keys::THEME_PACK] {
+            if let Some(value) = self.stored(key) {
+                look.apply(key, value);
+            }
+        }
+        look
     }
 
     /// The stored text of a setting, if settingsd was read.
@@ -102,17 +123,12 @@ impl App {
         items.find(|i| i.key == key).map(|i| &i.value)
     }
 
-    /// The window follows the language, the accent colour and the text size of the
-    /// settings at once (changed on its own pages or elsewhere); `true` when the language
-    /// changed (every text and the reading direction: the whole window is built again).
+    /// The window follows the language and the look of the settings at once (changed on its
+    /// own pages or elsewhere); `true` when the language changed (every text and the reading
+    /// direction: the whole window is built again). A new theme, accent or pack is drawn on
+    /// the tree as it is: the page, the sub-page, the focus and the scroll stay (rule R4).
     fn follow_look(&mut self) -> bool {
-        if let Some(SettingValue::Text(t)) = self.stored(ACCENT_KEY) {
-            let accent = ultar_ui::tokens::Accent::parse(t).unwrap_or_default();
-            self.ui.set_accent(accent);
-        }
-        if let Some(SettingValue::Integer(v)) = self.stored(FONT_KEY) {
-            self.font = (*v).clamp(80, 200) as f32 / 100.0;
-        }
+        self.follow_appearance(false);
         let stored = self.stored_text(LANG_KEY);
         if stored == self.seen_lang {
             return false;
@@ -128,23 +144,34 @@ impl App {
         }
     }
 
-    /// Takes the window's theme from the setting `appearance.theme` (`light`, `dark`; `auto`
-    /// keeps what it has): the app's start calls it once, so the window opens in the stored
-    /// theme.
+    /// Takes the window's look from settingsd (the theme in effect – `auto` is resolved there
+    /// –, accent, text size, theme pack): the app's start calls it once, so the window opens
+    /// in the stored look.
     pub fn apply_stored_theme(&mut self) {
-        self.seen_theme = self.stored_theme();
-        match self.seen_theme.as_deref() {
-            Some("light") => self.ui.set_theme(ThemeKind::Light),
-            Some("dark") => self.ui.set_theme(ThemeKind::Dark),
-            _ => {}
+        self.follow_appearance(true);
+    }
+
+    /// The look stored in settingsd takes effect in this window (always, or only when it
+    /// differs from what the window shows).
+    fn follow_appearance(&mut self, always: bool) {
+        let look = self.stored_look();
+        if always || look != self.look {
+            let dirs: Vec<&str> = self.pack_dirs.iter().map(String::as_str).collect();
+            look.apply_to(&mut self.ui, &dirs);
+            self.font = look.text_factor();
+            self.look = look;
+            self.follow_access();
         }
     }
 
-    /// A changed theme setting (here or elsewhere) takes effect in this window at once.
-    fn follow_theme(&mut self) {
-        if self.stored_theme() != self.seen_theme {
-            self.apply_stored_theme();
-        }
+    /// Looks for theme packs below `dirs` from now on (tests).
+    pub fn set_pack_dirs(&mut self, dirs: &[&str]) {
+        self.pack_dirs = dirs.iter().map(|d| (*d).to_owned()).collect();
+    }
+
+    /// The look the window shows (tests, diagnosis).
+    pub fn look(&self) -> &ultar_look::Look {
+        &self.look
     }
 
     /// Feeds one input event; returns the toolkit's response.
@@ -208,8 +235,14 @@ impl App {
             self.state.status.clone(),
         );
         if self.ports.settings.changed() {
+            let rows = self.state.panels.clone();
             update::load_panels(&mut self.state, &mut self.ports);
+            self.read_effective();
             self.follow_access();
+            // a value changed elsewhere (quick settings, helper, a revert): the rows show it
+            if self.state.panels != rows && self.state.dialog.is_none() {
+                self.refresh_rows()?;
+            }
         }
         update::load_page_light(&mut self.state, &mut self.ports);
         if let Some(out) = update::poll_picker(&mut self.state, &mut self.ports) {
@@ -231,7 +264,25 @@ impl App {
                 ..Outcome::default()
             })?;
         }
-        self.follow_theme();
+        self.follow_appearance(false);
+        Ok(())
+    }
+
+    /// Builds the page again with the values of settingsd and keeps where the person is: the
+    /// focused control (by its action) and the page's scroll (rule R4).
+    fn refresh_rows(&mut self) -> Result<(), AppError> {
+        let focus = self.ui.focused().and_then(|n| self.view.act(n));
+        let scroll = self.view.main.and_then(|m| self.ui.scroll_offset(m).ok());
+        self.apply(Outcome {
+            rebuild: true,
+            ..Outcome::default()
+        })?;
+        if let Some(node) = focus.and_then(|act| self.view.node(act)) {
+            let _ = self.ui.focus(node);
+        }
+        if let (Some(main), Some(offset)) = (self.view.main, scroll) {
+            let _ = self.ui.set_scroll_offset(main, offset);
+        }
         Ok(())
     }
 

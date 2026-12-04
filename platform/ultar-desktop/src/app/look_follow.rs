@@ -7,55 +7,42 @@ use crate::view::Look;
 use std::time::Duration;
 use ultar_bus::messages::settings::{Get, SettingValue};
 use ultar_bus::Client;
-use ultar_ui::tokens::{Accent, ThemeKind};
+use ultar_look::keys;
 
 /// The settings that change the look.
 pub const KEYS: [&str; 5] = [
     "region.language",
-    "appearance.theme",
-    "appearance.accent_color",
-    "appearance.font_size",
-    "appearance.theme_pack",
+    keys::THEME_EFFECTIVE,
+    keys::ACCENT,
+    keys::FONT_SIZE,
+    keys::THEME_PACK,
 ];
-
-/// Switches this program to the theme pack `id` (`ultar`, an unknown or a refused pack: the
-/// system's own look); `true` when the pack in use changed.
-pub fn use_pack(id: &str, dirs: &[&str]) -> bool {
-    ultar_ui::pack::switch_to(id, dirs)
-}
 
 /// How long one read at start may take.
 const WAIT: Duration = Duration::from_millis(500);
 
-/// Puts one setting into `look`; `true` when it was one of [`KEYS`] and changed the look.
+/// Puts one setting into `look`; `true` when it was one of [`KEYS`] and changed the look (a
+/// new theme pack: from the next frame on). The look's keys are read by `ultar-look` alone.
 pub fn apply(look: &mut Look, key: &str, value: &SettingValue) -> bool {
-    let before = *look;
-    match (key, value) {
-        ("region.language", SettingValue::Text(t)) => {
-            if let Some(lang) = ultar_i18n::Lang::parse(t) {
-                look.lang = lang;
-            }
+    if let ("region.language", SettingValue::Text(t)) = (key, value) {
+        let before = look.lang;
+        if let Some(lang) = ultar_i18n::Lang::parse(t) {
+            look.lang = lang;
         }
-        ("appearance.theme", SettingValue::Text(t)) => {
-            look.theme = if t == "light" {
-                ThemeKind::Light
-            } else {
-                ThemeKind::Dark
-            };
-        }
-        ("appearance.accent_color", SettingValue::Text(t)) => {
-            look.accent = Accent::parse(t).unwrap_or_default();
-        }
-        ("appearance.theme_pack", SettingValue::Text(t)) => {
-            return use_pack(t.trim(), &ultar_ui::pack::DIRS);
-        }
-        ("appearance.font_size", SettingValue::Integer(v)) => {
-            let (lo, hi) = crate::model::prefs::FONT_RANGE;
-            look.text_scale = (*v).clamp(i64::from(lo), i64::from(hi)) as f32 / 100.0;
-        }
-        _ => return false,
+        return look.lang != before;
     }
-    *look != before
+    let percent = (look.text_scale * 100.0).round() as u16;
+    let mut model = ultar_look::Look::from_kinds(look.theme, look.accent, percent);
+    if !model.apply(key, value) {
+        return false;
+    }
+    if key == keys::THEME_PACK {
+        return model.switch_pack(&ultar_ui::pack::DIRS);
+    }
+    look.theme = model.theme_kind();
+    look.accent = model.accent_kind();
+    look.text_scale = model.text_factor();
+    true
 }
 
 /// Reads [`KEYS`] once (best effort: without an answer the look stays).
@@ -75,6 +62,7 @@ pub fn read(client: &Client, look: &mut Look) {
 mod tests {
     use super::*;
     use ultar_i18n::Lang;
+    use ultar_ui::tokens::{Accent, ThemeKind};
 
     #[test]
     fn the_four_settings_reach_the_look() {
@@ -82,13 +70,18 @@ mod tests {
         let text = |t: &str| SettingValue::Text(t.into());
         assert!(apply(&mut look, "region.language", &text("en")));
         assert_eq!(look.lang, Lang::En);
-        assert!(apply(&mut look, "appearance.theme", &text("light")));
+        assert!(apply(&mut look, keys::THEME_EFFECTIVE, &text("light")));
         assert_eq!(look.theme, ThemeKind::Light);
-        assert!(apply(&mut look, "appearance.accent_color", &text("green")));
+        assert!(
+            !apply(&mut look, keys::THEME, &text("dark")),
+            "the choice is not followed"
+        );
+        assert_eq!(look.theme, ThemeKind::Light);
+        assert!(apply(&mut look, keys::ACCENT, &text("green")));
         assert_eq!(look.accent, Accent::Green);
         assert!(apply(
             &mut look,
-            "appearance.font_size",
+            keys::FONT_SIZE,
             &SettingValue::Integer(120)
         ));
         assert!((look.text_scale - 1.2).abs() < 0.001);

@@ -23,4 +23,6 @@ ultar-bus = { path = "../ultar-bus" }
 ultar-service = { path = "../ultar-service" }
 ultar-i18n = { path = "../ultar-i18n" }
 ultar-profile = { path = "../ultar-profile" }
+# the look's keys and what the theme `auto` means (appearance.theme.effective); without its `ui`
+ultar-look = { path = "../../../platform/ultar-look", default-features = false }
 toml = { version = "0.8", default-features = false, features = ["parse", "display"] }

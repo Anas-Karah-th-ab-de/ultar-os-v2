@@ -75,6 +75,51 @@ impl Clock for ManualClock {
     }
 }
 
+/// The time of the calendar (seconds since 1970, UTC): what the theme `auto` asks for the
+/// time of day. Injected like [`Clock`], so the day and the night are testable.
+pub trait WallClock: Send + Sync {
+    /// Seconds since 1970-01-01 00:00 UTC.
+    fn unix(&self) -> i64;
+}
+
+/// The machine's calendar time.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemWallClock;
+
+impl WallClock for SystemWallClock {
+    fn unix(&self) -> i64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+    }
+}
+
+/// A calendar time that only moves when told to (tests).
+#[derive(Debug, Clone, Default)]
+pub struct ManualWallClock {
+    unix: Arc<Mutex<i64>>,
+}
+
+impl ManualWallClock {
+    /// A calendar time standing at `unix`.
+    pub fn at(unix: i64) -> Self {
+        Self {
+            unix: Arc::new(Mutex::new(unix)),
+        }
+    }
+
+    /// Sets the time.
+    pub fn set(&self, unix: i64) {
+        *self.unix.lock().unwrap_or_else(PoisonError::into_inner) = unix;
+    }
+}
+
+impl WallClock for ManualWallClock {
+    fn unix(&self) -> i64 {
+        *self.unix.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,6 +134,14 @@ mod tests {
         assert_eq!(clock.real_wait(Duration::from_secs(9)), None);
         clock.advance(Duration::MAX);
         assert_eq!(clock.now(), Duration::MAX);
+    }
+
+    #[test]
+    fn wall_clocks_tell_the_calendar_time() {
+        let manual = ManualWallClock::at(100);
+        manual.clone().set(200);
+        assert_eq!(manual.unix(), 200);
+        assert!(SystemWallClock.unix() > 1_700_000_000);
     }
 
     #[test]

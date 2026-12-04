@@ -12,6 +12,8 @@ path = "src/lib.rs"
 
 [dependencies]
 ultar-ui = { path = "../ultar-ui", default-features = false }
+# the one model of the person's look (appearance.*, rule R1)
+ultar-look = { path = "../ultar-look" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-bus = { path = "../../system/core/ultar-bus" }
 ultar-lock-core = { path = "../ultar-lock-core" }

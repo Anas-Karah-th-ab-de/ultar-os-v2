@@ -46,6 +46,8 @@ serde = { version = "1", features = ["derive"] }
 toml = { version = "0.8", default-features = false, features = ["parse"] }
 sha2 = "0.10"
 ultar-bus = { path = "../ultar-bus" }
+# the person's look handed to every app (theme in effect, accent, text size, theme pack)
+ultar-look = { path = "../../../platform/ultar-look", default-features = false }
 ultar-init = { path = "../ultar-init" }
 ultar-pkg = { path = "../ultar-pkg" }
 ultar-service = { path = "../ultar-service" }

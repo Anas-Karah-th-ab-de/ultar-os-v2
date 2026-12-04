@@ -202,13 +202,15 @@ subscribe = ["settings.*", "devices.*", "update.progress"]
 
 # Display service: offers `display`, publishes the connected displays,
 # follows and sets the display settings (risky ones wait for "Keep?") and
-# reports the connected displays (settings.set_displays needs settings.admin).
+# reports the connected displays (settings.set_displays needs settings.admin); it reads
+# the theme in effect (appearance.theme.effective, derived and listed in no panel) with
+# settings.get for the compositor's title bars.
 [[rule]]
 identity  = "system.displayd"
 register  = ["display"]
 publish   = ["display.outputs"]
 subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved"]
-call      = ["settings.set_displays", "settings.admin", "settings.list", "settings.set", "settings.confirm", "settings.revert"]
+call      = ["settings.set_displays", "settings.admin", "settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert"]
 
 # Account service: offers `account`, publishes the users and the Ultar account
 # state, stores passwords in the authentication service (auth.admin: it is

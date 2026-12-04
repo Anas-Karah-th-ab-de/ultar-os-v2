@@ -44,6 +44,8 @@ pub struct UiWindow {
 
 #[path = "ui_app_input.rs"]
 mod app_input;
+#[path = "ui_look.rs"]
+pub mod look;
 #[path = "ui_text_input.rs"]
 pub mod text_input;
 
@@ -362,7 +364,7 @@ impl UiWindow {
         if self.send_offered(event)? {
             return Ok(Vec::new());
         }
-        if let Some(actions) = self.pasted(event) {
+        if let Some(actions) = self.pasted(event).or_else(|| self.looked(event)) {
             return Ok(actions);
         }
         // Text typed on the on-screen keyboard (or a layout's composed text) goes into the

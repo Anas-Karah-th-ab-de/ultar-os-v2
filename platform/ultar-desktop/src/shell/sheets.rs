@@ -228,7 +228,7 @@ fn tile(s: &mut Shell, id: TileId) -> Outcome {
         ),
         TileId::Dark => {
             let theme = if v.dark { "light" } else { "dark" };
-            setting(s, "appearance.theme", SettingValue::Text(theme.into()))
+            setting(s, ultar_look::keys::THEME, SettingValue::Text(theme.into()))
         }
         TileId::Dnd => setting(
             s,

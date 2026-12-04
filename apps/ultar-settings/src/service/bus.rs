@@ -18,7 +18,7 @@ use ultar_bus::messages::device_service as dev;
 use ultar_bus::messages::display_service as disp;
 use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::settings::{
-    Changed, ListRequest, PanelInfo, PendingResolved, Set, SettingValue,
+    Changed, Get, ListRequest, PanelInfo, PendingResolved, Set, SettingValue,
 };
 use ultar_bus::{BusError, Call, Client, ErrorCode, Text, TypedSubscription};
 
@@ -101,6 +101,13 @@ impl SettingsPort for BusSettings {
             panel: panel.map(str::to_owned),
         };
         Ok(call(&self.client, &request, CALL_TIMEOUT)?.panels)
+    }
+
+    fn get(&mut self, key: &str) -> PortResult<Option<SettingValue>> {
+        let get = Get {
+            key: key.to_owned(),
+        };
+        Ok(call(&self.client, &get, CALL_TIMEOUT)?.value)
     }
 
     fn set(&mut self, key: &str, value: SettingValue) -> PortResult<()> {

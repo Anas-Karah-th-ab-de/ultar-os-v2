@@ -1,13 +1,14 @@
 //! The core of the service: one state machine without threads, sockets or
 //! real time. The bus server and the tests drive it.
 
+mod derived;
 mod displays;
 mod list;
 mod pending;
 mod write;
 
 use crate::apply::{Appliers, Change};
-use crate::clock::Clock;
+use crate::clock::{Clock, SystemWallClock, WallClock};
 use crate::displays::{combination_id, DisplayDefaults, DisplayInfo};
 use crate::error::SettingsError;
 use crate::schema::{
@@ -108,6 +109,10 @@ pub struct Core {
     pending: BTreeMap<String, Pending>,
     events: Vec<Event>,
     stats: CoreStats,
+    /// The calendar time for the theme `auto`.
+    wall: Arc<dyn WallClock>,
+    /// The values the service derives itself (`appearance.theme.effective`).
+    derived: derived::Derived,
 }
 
 impl fmt::Debug for Core {
@@ -160,8 +165,11 @@ impl Core {
             pending: BTreeMap::new(),
             events: Vec::new(),
             stats: CoreStats::default(),
+            wall: Arc::new(SystemWallClock),
+            derived: derived::Derived::default(),
         };
         core.revert_interrupted()?;
+        core.derive_quietly();
         Ok((core, notices))
     }
 
@@ -226,6 +234,9 @@ impl Core {
     /// The value of a setting that is in effect right now: a provisional
     /// value, else the stored one, else the default.
     pub fn get(&self, key: &str) -> Result<Value, SettingsError> {
+        if let Some(value) = self.derived_value(key) {
+            return Ok(value);
+        }
         let found = self.registry.resolve(key)?;
         self.check_instance(&found)?;
         Ok(self.effective(&found))

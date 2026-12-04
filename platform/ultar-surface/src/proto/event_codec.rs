@@ -215,6 +215,7 @@ fn encode_shell(event: &Event, w: &mut Writer) {
         Event::EdgeSwipe { edge, held } => {
             w.u8(edge.to_u8()).bool(*held);
         }
+        Event::AppLook(look) => look.encode(w),
         _ => {}
     }
 }
@@ -255,6 +256,7 @@ fn decode_overview(opcode: u16, r: &mut Reader<'_>) -> Result<Event, WireError> 
             edge: super::shell::SwipeEdge::from_u8(r.u8()?)?,
             held: r.bool()?,
         }),
+        super::app_look::EVENT_OPCODE => super::app_look::decode_event(r),
         _ => Err(WireError::BadValue),
     }
 }

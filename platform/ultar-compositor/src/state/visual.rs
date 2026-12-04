@@ -8,7 +8,7 @@
 use super::{ClientId, State};
 use ultar_i18n::Lang;
 use ultar_surface::proto::{
-    ColourFilter, ErrorCode, LookLang, Request, Rights, DEFAULT_ZOOM_PERCENT,
+    AppLook, ColourFilter, ErrorCode, Event, LookLang, Request, Rights, DEFAULT_ZOOM_PERCENT,
 };
 use ultar_ui::tokens::ThemeKind;
 
@@ -76,6 +76,11 @@ impl State {
                 self.set_look(lang, light);
                 Ok(())
             }
+            Request::ConfigureAppLook(look) => {
+                self.require_visual_permission(client, Rights::OUTPUT_CONFIG)?;
+                self.set_app_look(look);
+                Ok(())
+            }
             _ => Ok(()),
         }
     }
@@ -104,6 +109,32 @@ impl State {
             w.title.cache = None;
         }
         self.damage_all();
+    }
+
+    /// The person's look for every app window: every client is told at once (an app window
+    /// takes it without a new start, `ultar_surface::ui::UiWindow`), a client that comes later
+    /// with its welcome. Nothing is sent when nothing changed.
+    pub(super) fn set_app_look(&mut self, look: AppLook) {
+        if self.session.manage.app_look.as_ref() == Some(&look) {
+            return;
+        }
+        let clients: Vec<ClientId> = self
+            .clients
+            .iter()
+            .filter(|(_, c)| c.hello)
+            .map(|(&id, _)| id)
+            .collect();
+        for client in clients {
+            self.send(client, Event::AppLook(look.clone()));
+        }
+        self.session.manage.app_look = Some(look);
+    }
+
+    /// Tells a new client the look of the app windows, if the display service told one.
+    pub(super) fn welcome_app_look(&mut self, client: ClientId) {
+        if let Some(look) = self.session.manage.app_look.clone() {
+            self.send(client, Event::AppLook(look));
+        }
     }
 
     fn require_visual_permission(&self, client: ClientId, needed: Rights) -> Result<(), ErrorCode> {

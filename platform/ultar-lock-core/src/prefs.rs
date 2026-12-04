@@ -30,21 +30,21 @@ pub const SOS_LIGHT: &str = "emergency.sos_light";
 
 /// The system language (the lock screen speaks it from its first frame on).
 pub const LANGUAGE: &str = "region.language";
-/// Dark or light.
-pub const THEME: &str = "appearance.theme";
+/// Dark or light: the theme in effect (`auto` is resolved by the settings service).
+pub const THEME: &str = ultar_look::keys::THEME_EFFECTIVE;
 /// The accent colour.
-pub const ACCENT: &str = "appearance.accent_color";
+pub const ACCENT: &str = ultar_look::keys::ACCENT;
 /// The text size in percent.
-pub const FONT_SIZE: &str = "appearance.font_size";
+pub const FONT_SIZE: &str = ultar_look::keys::FONT_SIZE;
 /// The time zone of the clock.
 pub const ZONE: &str = "datetime.timezone.name";
 /// 12 or 24 hours.
 pub const CLOCK_FORMAT: &str = "datetime.clock_format";
 
 /// The accent colours of the schema (gold first: the standard).
-pub const ACCENTS: [&str; 6] = ["gold", "blue", "green", "red", "purple", "teal"];
+pub const ACCENTS: [&str; 6] = ultar_look::ACCENTS;
 /// Smallest and largest text size in percent.
-pub const FONT_RANGE: (u16, u16) = (80, 200);
+pub const FONT_RANGE: (u16, u16) = ultar_look::FONT_RANGE;
 
 /// Every key the lock screen reads.
 pub const KEYS: [&str; 17] = [
@@ -143,7 +143,7 @@ pub struct LockPrefs {
 pub struct LookPrefs {
     /// `region.language` (`None` until the service said: the session's language).
     pub lang: Option<ultar_i18n::Lang>,
-    /// `appearance.theme` = light (`None` until the service said: the start option).
+    /// The theme in effect is light (`None` until the service said: the start option).
     pub light: Option<bool>,
     /// `appearance.accent_color` (one of [`ACCENTS`]).
     pub accent: String,
@@ -268,20 +268,15 @@ impl LookPrefs {
                     self.lang = Some(lang);
                 }
             }
-            // "auto" follows the dark standard until the time of day is known here.
-            (THEME, SettingValue::Text(t)) => self.light = Some(t == "light"),
-            (ACCENT, SettingValue::Text(t)) => {
-                let word = t.trim();
-                self.accent = if ACCENTS.contains(&word) {
-                    word.to_owned()
-                } else {
-                    ACCENTS[0].to_owned()
-                };
+            // the look's values are read by ultar-look alone (rule R1)
+            (THEME, SettingValue::Text(t)) => {
+                if let Some(theme) = ultar_look::Theme::parse(t) {
+                    self.light = Some(theme == ultar_look::Theme::Light);
+                }
             }
+            (ACCENT, SettingValue::Text(t)) => self.accent = ultar_look::accent_word(t).to_owned(),
             (FONT_SIZE, SettingValue::Integer(v)) => {
-                let (lo, hi) = FONT_RANGE;
-                self.font_percent =
-                    u16::try_from((*v).clamp(i64::from(lo), i64::from(hi))).unwrap_or(100);
+                self.font_percent = ultar_look::font_percent(*v)
             }
             (ZONE, SettingValue::Text(t)) => {
                 self.zone = ultar_i18n::tz::valid(t).then(|| t.clone());

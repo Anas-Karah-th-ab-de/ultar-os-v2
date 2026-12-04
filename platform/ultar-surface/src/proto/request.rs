@@ -425,6 +425,10 @@ pub enum Request {
         /// The light theme instead of the dark one.
         light: bool,
     },
+    /// The person's look for every app window (needs [`Rights::OUTPUT_CONFIG`]: the display
+    /// service passes the theme in effect, the accent, the text size and the theme pack of
+    /// `ultar-look` on); the compositor tells every client ([`super::Event::AppLook`]).
+    ConfigureAppLook(super::AppLook),
     /// The keyboard helpers of the accessibility page and the compose key (needs
     /// [`Rights::OUTPUT_CONFIG`]: the display service passes the settings
     /// `accessibility.{sticky,slow,bounce,mouse}_keys` and `keyboard.compose_key` on).
@@ -538,6 +542,7 @@ impl Request {
             Request::ConfigureIdle { .. } => 62,
             Request::ConfigureWindows { .. } => 63,
             Request::SetPanelHidden { .. } => 64,
+            Request::ConfigureAppLook(_) => super::app_look::REQUEST_OPCODE,
             _ => 0,
         }
     }
@@ -662,6 +667,7 @@ impl Request {
             } => {
                 w.u32(surface.0).bool(*enabled).u8(*purpose);
             }
+            Request::ConfigureAppLook(look) => look.encode(w),
             other => other.encode_session(w),
         }
     }

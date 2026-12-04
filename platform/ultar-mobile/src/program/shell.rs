@@ -55,6 +55,8 @@ pub struct ShellProgram {
     sampled: Instant,
     /// Seconds east of UTC of the time zone (read again every minute).
     offset: i32,
+    /// `--light`: the light theme whatever the settings say.
+    forced_light: bool,
 }
 
 impl std::fmt::Debug for ShellProgram {
@@ -120,6 +122,7 @@ impl ShellProgram {
             sampler: Sampler::default(),
             sampled: Instant::now(),
             offset,
+            forced_light: options.light,
         };
         shell.sample();
         shell.show()?;
@@ -389,8 +392,20 @@ impl ShellProgram {
         Ok((ui, built))
     }
 
+    /// The person's look (`ultar-look`) for every surface built from now on.
+    fn follow_look(&mut self) {
+        let Some(look) = self.link.as_ref().map(Link::look) else {
+            return;
+        };
+        if !self.forced_light {
+            self.env.theme = look.theme_kind();
+        }
+        self.env.accent = look.accent_kind();
+    }
+
     /// Builds every surface again; opens or closes the sheet.
     fn show(&mut self) -> Result<(), ProgramError> {
+        self.follow_look();
         let w = self.screen.w;
         let mut home = self.model.clone();
         home.screen = Screen::Home;

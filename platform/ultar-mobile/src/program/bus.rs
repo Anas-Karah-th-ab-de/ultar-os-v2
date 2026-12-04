@@ -34,8 +34,6 @@ const NIGHT: &str = "display.night_light.enabled";
 const LOCATION: &str = "privacy.location";
 const POWER_MODE: &str = "power.mode";
 const ZONE: &str = "datetime.timezone.name";
-/// The theme pack in use (colours; docs/integration/themen.md).
-const THEME_PACK: &str = "appearance.theme_pack";
 
 /// The topics the shell follows.
 struct Topics {
@@ -63,6 +61,8 @@ pub struct Link {
     zone: String,
     /// `shell.windows` as last told: the apps that show a window (the launcher's light sleep).
     shown: Kept<ShellWindows>,
+    /// The person's look (`ultar-look`: theme in effect, accent, text size, theme pack).
+    look: ultar_look::Look,
 }
 
 impl std::fmt::Debug for Link {
@@ -95,6 +95,7 @@ impl Link {
             brightness: None,
             zone: super::tz::DEFAULT.into(),
             shown: Kept::default(),
+            look: ultar_look::Look::default(),
         })
     }
 
@@ -134,8 +135,10 @@ impl Link {
         if let Some(settings::SettingValue::Text(zone)) = self.get(ZONE) {
             self.zone = zone;
         }
-        if let Some(settings::SettingValue::Text(pack)) = self.get(THEME_PACK) {
-            ultar_ui::pack::switch_to(pack.trim(), &ultar_ui::pack::DIRS);
+        for key in ultar_look::keys::FOLLOWED {
+            if let Some(value) = self.get(key) {
+                self.follow_look(key, &value);
+            }
         }
         if let Ok(d) = self.client.call(&modem::ModemSetData { on: None }, CALL) {
             m.quick.set(Toggle::MobileData, d.on);
@@ -277,10 +280,8 @@ impl Link {
                 (POWER_MODE, settings::SettingValue::Text(v)) => {
                     m.quick.set(Toggle::Saver, v == "saver");
                 }
-                // the colours of another pack: everything is drawn again
-                (THEME_PACK, settings::SettingValue::Text(v)) => {
-                    ultar_ui::pack::switch_to(v.trim(), &ultar_ui::pack::DIRS);
-                }
+                // theme, accent, text size, pack: everything is drawn again
+                (k, v) if ultar_look::keys::is_followed(k) => changed = self.follow_look(k, v),
                 (k, settings::SettingValue::Integer(v))
                     if Some(k) == self.brightness.as_deref() =>
                 {
@@ -288,6 +289,21 @@ impl Link {
                 }
                 _ => changed = false,
             }
+        }
+        changed
+    }
+
+    /// The person's look as last told.
+    pub fn look(&self) -> &ultar_look::Look {
+        &self.look
+    }
+
+    /// Takes one setting of the look (`ultar-look`); a new theme pack holds for this program
+    /// from the next frame on. `true` when the look changed.
+    fn follow_look(&mut self, key: &str, value: &settings::SettingValue) -> bool {
+        let changed = self.look.apply(key, value);
+        if changed && key == ultar_look::keys::THEME_PACK {
+            self.look.switch_pack(&ultar_ui::pack::DIRS);
         }
         changed
     }
