@@ -45,6 +45,11 @@ mod efi;
 mod eingabe;
 mod ext4;
 mod fdcalls;
+#[cfg(feature = "ferntest")]
+mod ferntest;
+// shipped kernel: the laboratory's remote test is not compiled at all
+#[cfg(not(feature = "ferntest"))]
+#[path = "ferntest_off.rs"]
 mod ferntest;
 mod filemap;
 mod kernspeed;
@@ -138,10 +143,13 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     // SAFETY: as above.
     unsafe { drivers::disk_irq::firmware_phase(image, st) };
     // remote hardware test: its flag as the firmware reads it (the test works without Ultar's disk drivers)
-    let mut fern = [0u8; 64];
-    // SAFETY: firmware image, system table and file buffer remain valid in the boot phase.
-    if let Some(k) = unsafe { efi::datei_lesen(image, st, ferntest::EFI_PATH, &mut fern) } {
-        ferntest::frueh(&fern[..k]);
+    #[cfg(feature = "ferntest")]
+    {
+        let mut fern = [0u8; 64];
+        // SAFETY: firmware image, system table and file buffer remain valid in the boot phase.
+        if let Some(k) = unsafe { efi::datei_lesen(image, st, ferntest::EFI_PATH, &mut fern) } {
+            ferntest::frueh(&fern[..k]);
+        }
     }
     // Systemsprache von der Startpartition (installiertes System): gilt ab dem ersten Bild
     if let Some(l) = unsafe { efi::sprache_lesen(image, st) } {
@@ -262,6 +270,11 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         werkstatt::report();
     }
     kprintln!("{}", sprache::t("bereit").replace("{}", &alloc::format!("{}", arch::uptime_ms())));
+    // an installed system (quiet start, started by the A/B loader, or with a system language) offers the
+    // kernel console only with developer access; a test image or an installation medium keeps it
+    shell::set_installed(
+        !install::startmedium_ist_installer() && (ruhig || bootslot::slot().is_some() || fs::stat("/etc/ultar/sprache").is_some()),
+    );
     // Installationsmedium (Startpartition ULTAR-INSTALL): grafische Installation direkt starten
     if install::startmedium_ist_installer() {
         if !install::sitzung_starten() {

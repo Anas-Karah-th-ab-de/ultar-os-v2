@@ -301,7 +301,9 @@ impl Seite {
             (s("neustart"), String::new(), Aktion::Neustart, false),
             (s("aus"), String::new(), Aktion::Aus, false),
         ];
-        for (i, (titel, unter, a, primaer)) in kacheln.iter().enumerate() {
+        // the console tile only where the console is open (installed system: developer access)
+        let terminal = crate::shell::console_open();
+        for (i, (titel, unter, a, primaer)) in kacheln.iter().filter(|k| terminal || k.2 != Aktion::Terminal).enumerate() {
             let (sp, ze) = ((i as i32) % spalten, (i as i32) / spalten);
             let sp_vis = if self.rtl() { spalten - 1 - sp } else { sp };
             let x = kx + sp_vis * (tw + gap);
@@ -373,7 +375,8 @@ impl Seite {
     /// Aktion ausführen; true = Startseite verlassen (Terminal)
     fn ausfuehren(&mut self, a: Aktion) -> bool {
         match a {
-            Aktion::Terminal => return true,
+            Aktion::Terminal if crate::shell::console_open() => return true,
+            Aktion::Terminal => {}
             Aktion::Geraete => {
                 self.geraete = Some(0);
                 self.fokus = 0;

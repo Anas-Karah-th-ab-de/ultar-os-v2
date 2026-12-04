@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Ultar-Kern in QEMU starten und Befehle über die serielle Konsole schicken.
-   qtest.py <esp.img> "befehl1" "befehl2" ...   (Umgebung: PREARGS=Geräte vor dem NIC (z. B. ein USB-Controller), SMP=4, MEM=1024, MACHINE=q35, DEV=…, NETDEV=tap,id=n,…, NIC=e1000, WAIT=s)
+   qtest.py <esp.img> "befehl1" "befehl2" ...   (Umgebung: PREARGS=Geräte vor dem NIC (z. B. ein USB-Controller), SMP=4, MEM=1024, MACHINE=q35, DEV=…, NETDEV=tap,id=n,…, NIC=e1000, WAIT=s,
+   QTEST_VARS=<Datei> eigene Kopie der Firmware-Variablen: nötig, wenn mehrere Läufe gleichzeitig laufen)
    UNTIL=<Text>: nicht auf die Eingabeaufforderung warten, sondern auf diesen Text in der Ausgabe - danach wird QEMU
    hart beendet, während das Programm noch läuft (harter Stopp mitten in der Arbeit, tools/kern-test/ext4-gross.sh).
    "!befehl" geht an den QEMU-Monitor (MONITOR=<unix-socket>, z. B. "!set_link nic0 off"); QARGS braucht dann
@@ -10,7 +11,7 @@ import codecs, os, re, socket, subprocess, sys, time, select
 img = sys.argv[1]
 cmds = sys.argv[2:]
 code = "/usr/share/OVMF/OVMF_CODE_4M.fd"
-vars_ = "/tmp/qtest-vars.fd"
+vars_ = os.environ.get("QTEST_VARS", "/tmp/qtest-vars.fd")
 subprocess.run(["cp", "/usr/share/OVMF/OVMF_VARS_4M.fd", vars_], check=True)
 args = ["qemu-system-x86_64", "-machine", os.environ.get("MACHINE", "q35"), "-m", os.environ.get("MEM", "1024"), "-smp", os.environ.get("SMP", "4"),
         "-cpu", os.environ.get("CPU", "max"), "-display", "none", "-no-reboot",
