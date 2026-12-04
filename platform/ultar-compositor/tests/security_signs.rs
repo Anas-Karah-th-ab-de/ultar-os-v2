@@ -243,3 +243,67 @@ fn s23_recording_marks_show_over_a_fullscreen_window() {
     let (x, y) = centre(MarkSlot::Camera);
     assert_eq!(pixel(&comp, x, y), 0x203040, "gone with the report");
 }
+
+/// S22 for an app with its own header (`ui.client-header`, GTK): the compositor still shows
+/// its origin – a tag over the window's top edge, drawn after the app's pixels, which the
+/// app cannot paint over; fullscreen, the tag shows for a moment when the window gets the
+/// focus and goes again.
+#[test]
+fn s22_a_window_with_its_own_header_keeps_its_origin_tag() {
+    use ultar_compositor::origin_tag::{self, FLASH_MS};
+    let dir = temp_dir("signs-client-header");
+    let rights = dir.join("apps.toml");
+    std::fs::write(&rights, format!("{APP} = \"ui.client-header\"\n")).unwrap();
+    let origins = dir.join(ultar_compositor::app_origin::FILE_NAME);
+    std::fs::write(&origins, format!("{APP} = \"linux\"\n")).unwrap();
+    for p in [&rights, &origins] {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    let me = std::fs::metadata(&rights).unwrap().uid();
+    let mut table = config().rights;
+    table.set_apps(AppRights::new(rights, 20000, 20009, me));
+    let mut comp = compositor(Config { rights: table, ..config() }, &[(1000, 700)]);
+    let mut gtk = Peer::hello_as(&mut comp, APP);
+    let red = 0xff_00_00;
+    let s = gtk.window(&mut comp, 1, red);
+    gtk.send(&Request::ClientHeader { surface: s, on: true });
+    gtk.pump(&mut comp);
+    assert_eq!(gtk.error(), None);
+    if let Some(c) = gtk.last_configure(s) {
+        gtk.fill(&mut comp, s, c.serial, (c.width, c.height), red);
+    }
+    comp.render_now();
+    let w = &comp.state.windows[0];
+    assert!(!w.decorated(), "no compositor title bar");
+    assert!(origin_tag::shown(w, Some(Badge::Linux), comp.state.now));
+    let tag = w.title.tag.as_ref().map(|(k, _)| k.badge);
+    assert_eq!(tag, Some(Badge::Linux), "the tag is rendered");
+    // the tag's middle, over the top edge at the reading start: the compositor's, not red
+    let o = comp.state.layout.primary().unwrap().clone();
+    let f = to_device(&o, w.frame);
+    let (x, y) = (f.x + 24, f.y + 2);
+    assert_ne!(pixel(&comp, x, y), red, "the app's pixels are under the tag");
+    // the app draws again: the tag stays on top
+    if let Some(c) = gtk.last_configure(s) {
+        gtk.fill(&mut comp, s, c.serial, (c.width, c.height), red);
+    }
+    comp.render_now();
+    assert_ne!(pixel(&comp, x, y), red, "never painted over");
+
+    // fullscreen: shown for a moment after the focus, then gone
+    comp.state.now = 10_000;
+    gtk.send(&Request::SetState {
+        surface: s,
+        state: WindowState::Fullscreen,
+    });
+    gtk.pump(&mut comp);
+    let w = &comp.state.windows[0];
+    assert!(origin_tag::shown(w, Some(Badge::Linux), comp.state.now), "on entering fullscreen");
+    comp.state.now = 10_000 + FLASH_MS;
+    comp.state.tick_tags();
+    let w = &comp.state.windows[0];
+    assert!(!origin_tag::shown(w, Some(Badge::Linux), comp.state.now), "gone after the moment");
+    // an Ultar app with its own header shows nothing
+    let none = &comp.state.windows[0];
+    assert!(!origin_tag::shown(none, None, comp.state.now));
+}

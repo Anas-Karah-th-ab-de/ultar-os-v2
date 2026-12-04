@@ -100,6 +100,7 @@ impl Renderer {
             return Vec::new();
         }
         refresh_titles(state, output);
+        crate::origin_tag::refresh(state, output);
         self.refresh_numbers(state, output);
         let rects = damage.rects().to_vec();
         let Some(mut frame) = self.frames.remove(&output.id.0) else {
@@ -146,6 +147,7 @@ impl Renderer {
         let mut frame = Image::new(output.width, output.height, 0)?;
         state.sync_cursor_shape();
         refresh_titles(state, output);
+        crate::origin_tag::refresh(state, output);
         self.refresh_numbers(state, output);
         let scene = state.scene();
         let shadows = self.shadows(state, output, &scene);
@@ -415,6 +417,9 @@ fn paint(
     } else {
         pixels::scale(frame, content, clip, image, surface.opaque);
     }
+    if let Some(w) = window {
+        crate::origin_tag::paint(state, o, w, frame, clip);
+    }
     if let Some(w) = window.filter(|w| w.secure && w.decorated()) {
         paint_secure_frame(state, o, (w, mask.radius()), frame, clip);
     }
@@ -518,7 +523,7 @@ fn covers(state: &State, o: &Output, placed: &Placed, clip: &Rect) -> bool {
 
 /// The origin badge of a window: none on a system dialog; "Helper" while the shell marks
 /// it; else the origin of its client's uid from the launcher's file.
-fn badge_of(state: &State, w: &crate::state::Window) -> Option<crate::decor_marks::Badge> {
+pub(crate) fn badge_of(state: &State, w: &crate::state::Window) -> Option<crate::decor_marks::Badge> {
     if w.secure {
         return None;
     }

@@ -70,6 +70,7 @@ members = [
     "apps/ultar-media",
     "apps/ultar-disks",
     "system/core/ultar-mjpeg",
+    "system/core/ultar-camstream",
     "system/services/ultar-ocr",
     "tools/ocr-e2e",
     "apps/ultar-terminal",

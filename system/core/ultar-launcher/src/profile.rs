@@ -104,8 +104,9 @@ const SYSTEM: Profile = Profile {
     tmp_mb: 128,
     // Apps of the system may play sound themselves (the browser's videos, the phone): the
     // sound card's streams, nothing else. A sound service that mixes several apps and keeps
-    // recording apart will take this over. The camera app reads the camera's pictures itself
-    // (one program at a time; a camera service with the "in use" light will take that over).
+    // recording apart will take this over. `camera` may be declared (the camera app) but is
+    // never kept: such an app gets the camera service's socket (`plan.rs`), and the service
+    // alone opens the camera, decides and shows the green mark.
     kernel_rights: crate::perm::KERNEL_SOUND | crate::perm::KERNEL_CAMERA,
 };
 

@@ -436,8 +436,9 @@ publish   = ["foreign.progress", "foreign.changed"]
 # camera service, which runs only while it is needed)
 call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign", "sysdialog.authenticate", "sysdialog.permission", "notify.post", "notify.dismiss", "camera.prepare", "contacts.list"]
 
-# Camera service for apps from other systems (846, docs/integration/ultar-foreign.md § Camera):
-# offers `camera` (one call, camera.prepare, for the service above). The pictures never travel
+# Camera service (846, docs/integration/ultar-foreign.md § Camera), the one holder of the
+# camera: offers `camera` (one call, camera.prepare: for the service above, the camera app and
+# the call service – it wakes the service before they connect). The pictures never travel
 # over the bus: an allowed app reads them from the service's stream socket in its cell. Who is
 # allowed: the user ids of the installed apps (launcher.list) that the person allowed the
 # camera (foreign.cameras); foreign.changed tells it when the person changed something.
@@ -648,3 +649,13 @@ subscribe = ["security.state"]
 [[rule]]
 identity  = "system.launcher"
 call      = ["history.record"]
+
+# The camera has one way in (S23): the camera app and a video call wake the camera service
+# before they read its pictures from its socket (camera.prepare); neither opens the camera.
+[[rule]]
+identity  = "app.camera"
+call      = ["camera.prepare"]
+
+[[rule]]
+identity  = "system.calld"
+call      = ["camera.prepare"]

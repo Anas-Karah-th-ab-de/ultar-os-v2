@@ -20,9 +20,9 @@ args = [
 ]
 # Identity: its own user (829); it talks to the bus, the account server, the TURN relay and the
 # other device (UDP), and to the sound server (stream socket, no kernel sound right).
-# right camera: the pictures of /dev/ultar/kamera while a video call runs; no other device.
+# No kernel right: a video call reads the camera's pictures from the camera service
+# (ultar-camerad, --allow-service 829:phone), which alone holds the camera.
 user = 829
-rights = ["camera"]
 dirs = ["/data/ultar/calls"]
 after = ["bus"]
 restart = "on-failure"

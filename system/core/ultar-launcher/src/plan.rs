@@ -23,8 +23,10 @@ pub const PATH: &str = "/usr/bin:/bin";
 pub const BUS_ENV: &str = "ULTAR_BUS_SOCKET";
 /// The apps' variable naming where the file areas are (only set for apps that have some).
 pub const AREAS_ENV: &str = "ULTAR_AREAS";
-/// Tells an app that keeps the kernel right `camera` where its camera is.
+/// Tells an app that declares the camera where the camera service's socket is.
 pub const CAMERA_ENV: &str = "ULTAR_CAMERA";
+/// Name of the camera service's socket in its directory.
+pub const CAMERA_SOCKET: &str = "camera.sock";
 /// The apps' variables naming the compositor's socket (`[paths] compositor_socket`; the
 /// second name is the one the Store and App-Builder read).
 /// Tells an app that the compositor knows pointer shapes (`ultar_surface::proto::Request::SetCursorShape`).
@@ -283,6 +285,29 @@ fn foreign_cell(
     Ok(())
 }
 
+/// The kernel rights an app keeps (`declared` in its manifest, `allowed` by its profile),
+/// and whether it declares the camera. The camera is never kept: the camera service alone
+/// opens it; an app that declares it gets the service's socket ([`camera_socket`]).
+pub fn kept_rights(declared: u64, allowed: u64) -> (u64, bool) {
+    let rights = declared & allowed;
+    let camera = rights & crate::perm::KERNEL_CAMERA != 0;
+    (rights & !crate::perm::KERNEL_CAMERA, camera)
+}
+
+/// The camera service's directory `dir` as an app sees it: bound into its cell (the bind)
+/// or where it is without a cell; and the socket it is told in `ULTAR_CAMERA`.
+pub fn camera_socket(
+    dir: &std::path::Path,
+    cell: bool,
+) -> (Option<std::path::PathBuf>, std::path::PathBuf) {
+    if cell {
+        let seen = std::path::Path::new(crate::foreign::CAMERA_IN_CELL);
+        (Some(dir.to_path_buf()), seen.join(CAMERA_SOCKET))
+    } else {
+        (None, dir.join(CAMERA_SOCKET))
+    }
+}
+
 /// The plan for `role` of the installed app `id`.
 pub(crate) fn prepare(
     core: &Core,
@@ -334,7 +359,7 @@ pub(crate) fn prepare(
     datadir::ensure_private_dir(&root).map_err(|_| LaunchError::StartFailed)?;
     let group_dir = group(core, id, role, limits.memory_bytes, limits.pids)?;
     let dev = dev_mode(cell, platform);
-    let keep = manifest.kernel_rights & profile.kernel_rights;
+    let (keep, camera) = kept_rights(manifest.kernel_rights, profile.kernel_rights);
     // the apps' bus socket only for an app whose signed manifest declares bus access (the broker
     // knows it by its user id from the launcher's app map; nobody else is let in there)
     let mut shares = core.config.shares.clone();
@@ -432,16 +457,10 @@ pub(crate) fn prepare(
     if !areas.is_empty() {
         env.push((AREAS_ENV.to_owned(), view::AREAS.to_owned()));
     }
-    if platform.ultar && keep & crate::perm::KERNEL_CAMERA != 0 {
-        // the full picture where the kernel offers it, else the small one of calls
-        let dev = std::path::Path::new(ultar_sys::cell::DEV);
-        let full = dev.join(ultar_sys::cell::CAMERA_FULL_NODE);
-        let node = if full.exists() {
-            full
-        } else {
-            dev.join(ultar_sys::cell::CAMERA_NODE)
-        };
-        env.push((CAMERA_ENV.to_owned(), node.to_string_lossy().into_owned()));
+    if let Some(dir) = core.config.paths.apps.camera.as_ref().filter(|_| camera && !foreign) {
+        let (bind, socket) = camera_socket(dir, cell);
+        plan.foreign.camera = bind;
+        env.push((CAMERA_ENV.to_owned(), socket.to_string_lossy().into_owned()));
     }
     if publish.is_some() {
         env.push((PUBLISH_ENV.to_owned(), view::PUBLISH.to_owned()));

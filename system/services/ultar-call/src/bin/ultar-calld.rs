@@ -1,7 +1,7 @@
 //! `ultar-calld` – the call service daemon.
 //!
 //! `ultar-calld --bus SOCKET [--log FILE] [--modem] [--fake-modem] [--ultar OWN_NUMBER]
-//!              [--account] [--audio SOCKET] [--camera NODE] [--lang ar|en|de]
+//!              [--account] [--audio SOCKET] [--camera SOCKET] [--lang ar|en|de]
 //!              [--mesh-calls] [--mesh-guest] [--mesh-modem-pcm NODE]`
 //! * `--modem`: the mobile network through the modem service (`modem.*`, ultar-ril);
 //! * `--fake-modem`: the test double of the modem in this process (tests on the Ultar kernel);
@@ -9,7 +9,8 @@
 //! * `--account`: the Ultar-number way end to end with the person's account (`account.*`):
 //!   signalling at the account server, the device key in the account service, sound through
 //!   the sound server's stream socket `--audio` (default `/run/ultar/audio/system.calld.sock`; the
-//!   service holds no kernel sound right), pictures from `--camera` (default `/dev/ultar/kamera`);
+//!   service holds no kernel sound right), pictures from the camera service's socket `--camera` (default
+//!   `/run/ultar/camera/app.system/camera.sock`; the node itself is the camera service's alone);
 //!   the pinned keys of other numbers lie beside `--log`;
 //! * `--mesh-calls`: a ringing call is offered to the person's paired devices that may carry it
 //!   (the first that answers takes it; the voice goes over the end-to-end encrypted mesh);
@@ -174,7 +175,7 @@ fn run(a: &Args) -> Result<(), Msg> {
         let camera = a
             .camera
             .clone()
-            .unwrap_or_else(|| ultar_hal_system::seat_nodes::camera_node(Path::new("/")));
+            .unwrap_or_else(|| PathBuf::from(CAMERA_SOCKET));
         let device = BusDevice::start_with(account, dir, pcm, camera, bridge.clone());
         let backend = E2eCall::new(device);
         muted = Some(backend.muted.clone());
@@ -213,6 +214,9 @@ impl ultar_call::line::AudioRoute for BothRoute {
         self.modem.outputs()
     }
 }
+
+/// The camera service's socket for the system (`ultar-camerad --native-socket`).
+const CAMERA_SOCKET: &str = "/run/ultar/camera/app.system/camera.sock";
 
 fn main() {
     let list: Vec<String> = std::env::args().skip(1).collect();

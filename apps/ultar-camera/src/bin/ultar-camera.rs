@@ -3,7 +3,9 @@
 //! ```text
 //! ultar-camera [--compositor PATH] [--bus PATH] [--node PATH] [--lang ar|en|de] [--light]
 //! ```
-//! `--compositor` defaults to `$ULTAR_COMPOSITOR`, `--node` to `$ULTAR_CAMERA` (the launcher names the camera there).
+//! `--compositor` defaults to `$ULTAR_COMPOSITOR`, `--node` (the camera service's socket) to
+//! `$ULTAR_CAMERA` (the launcher names it there). With `--bus` the app asks the camera
+//! service to be there (`camera.prepare`) before it connects.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
@@ -11,7 +13,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ultar_camera::app::{CameraApp, Opener, Wish};
-use ultar_camera::source::{NodeCamera, Source, NODE_ENV};
+use ultar_camera::source::{ServiceCamera, Source, NODE_ENV};
 use ultar_camera::store::Places;
 use ultar_i18n::Lang;
 use ultar_surface::client::{Client, WindowConfig};
@@ -28,6 +30,7 @@ const POLL: Duration = Duration::from_millis(33);
 
 struct Options {
     compositor: Option<PathBuf>,
+    bus: Option<PathBuf>,
     node: Option<PathBuf>,
     lang: Lang,
     light: bool,
@@ -36,6 +39,7 @@ struct Options {
 fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
     let mut o = Options {
         compositor: std::env::var_os("ULTAR_COMPOSITOR").map(PathBuf::from),
+        bus: None,
         node: std::env::var_os(NODE_ENV).map(PathBuf::from),
         lang: Lang::from_env(),
         light: false,
@@ -45,8 +49,7 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
         match arg.as_str() {
             "--compositor" => o.compositor = Some(args.next()?.into()),
             "--node" => o.node = Some(args.next()?.into()),
-            // every app is started with the bus socket; the camera needs none
-            "--bus" => drop(args.next()?),
+            "--bus" => o.bus = Some(args.next()?.into()),
             "--lang" => o.lang = Lang::parse(&args.next()?)?,
             "--light" => o.light = true,
             _ => return None,
@@ -60,6 +63,18 @@ fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
+}
+
+/// Asks the camera service to be there (it runs only while it is needed); without a bus,
+/// or when the call fails, the socket's answer tells what is wrong.
+fn prepare(bus: Option<&std::path::Path>) {
+    use ultar_bus::messages::camera::Prepare;
+    use ultar_bus::{Client, ClientOptions};
+    let Some(bus) = bus else { return };
+    if let Ok(client) = Client::connect(bus, ClientOptions::named(APP_ID)) {
+        let _ = client.call(&Prepare {}, Duration::from_secs(5));
+        client.close();
+    }
 }
 
 /// The window and the app in it (their trees are swapped in and out around every turn).
@@ -80,9 +95,10 @@ fn open(o: &Options) -> Result<(UiWindow, CameraApp), String> {
     let mut window =
         UiWindow::new(client, &WindowConfig::toplevel(&title), ui()?).map_err(|e| e.to_string())?;
     let tree = std::mem::replace(window.ui_mut(), ui()?);
-    let node = o.node.clone();
+    let (node, bus) = (o.node.clone(), o.bus.clone());
     let opener: Opener = Box::new(move || {
-        NodeCamera::open_named(node.as_deref()).map(|c| Box::new(c) as Box<dyn Source>)
+        prepare(bus.as_deref());
+        ServiceCamera::open_named(node.as_deref()).map(|c| Box::new(c) as Box<dyn Source>)
     });
     let mut app = CameraApp::new(tree, opener, Places::from_env()).map_err(|e| format!("{e:?}"))?;
     std::mem::swap(window.ui_mut(), &mut app.ui);

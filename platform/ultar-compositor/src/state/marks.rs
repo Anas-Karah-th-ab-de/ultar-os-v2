@@ -19,8 +19,8 @@ impl State {
                 if let Some(w) = found {
                     if w.title.helper != helper {
                         w.title.helper = helper;
-                        let f = w.frame;
-                        self.damage_logical(f);
+                        let area = w.painted_area();
+                        self.damage_logical(area);
                     }
                 }
                 Ok(())

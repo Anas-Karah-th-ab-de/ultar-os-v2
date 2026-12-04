@@ -166,6 +166,7 @@ impl Compositor {
         self.state.check_pings();
         self.state.tick_transfers();
         self.state.tick_indicator();
+        self.state.tick_tags();
         self.state.tick_slow_keys();
         self.run_output_jobs();
         self.sync_power();

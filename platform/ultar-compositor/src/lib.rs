@@ -32,6 +32,7 @@ pub mod geom;
 pub mod keymap;
 mod labels;
 pub mod msg;
+pub mod origin_tag;
 pub mod output;
 pub mod output_setup;
 pub mod pixels;

@@ -39,13 +39,18 @@ Speicher). **Am Bildschirm noch von niemandem angesehen** (Livebild, Knöpfe, Sc
 
 ## Rechte
 
-Die App liest die Kamera selbst: Manifest `kernel = ["camera"]`, Profil „System“ darf dieses Kernrecht behalten. Der
-Starter hält `camera` nur, um es an die Zelle dieser App weiterzugeben (jede andere Zelle legt es ab), bindet den Knoten
-in die Zelle und nennt ihn in `ULTAR_CAMERA`. Der Knoten hat einen Öffner: läuft ein Videoanruf, meldet die App „belegt“.
-Dateien: `media:pictures:rw`, `documents:rw`. Kein Netz, kein Bus.
+Die Kamera hat einen einzigen Zugang: den Kameradienst `ultar-camerad`, der als Einziger das Kernrecht `camera` hält.
+Das Manifest erklärt `kernel = ["camera"]`; der Starter behält das Recht aber nie für die Zelle, sondern bindet das
+Verzeichnis des Dienst-Sockets (`apps_camera`, `/run/ultar/camera/app.system`) nach `/.ultar-camera` und nennt den
+Socket in `ULTAR_CAMERA`. Die App weckt den Dienst (`camera.prepare`, Bus) und liest die vollen Bilder über
+`ultar-camstream` (ein Lesefaden behält das neueste Bild, keine weitere Kopie). Der Dienst entscheidet zentral (Profil
+`app.system`, Benutzerkennung laut Kern) und meldet `sensor.camera` – der grüne Punkt erscheint automatisch.
+Videoanrufe (`ultar-calld`, `--allow-service 829:phone`) und Android-Apps gehen denselben Weg. Eine Größe zur Zeit:
+liest jemand das kleine Bild (Anruf), meldet die App „belegt“.
+Dateien: `media:pictures:rw`, `documents:rw`. Kein Netz; Bus nur `camera.prepare`.
 
-Das ist eine Zwischenlösung wie beim Ton: ein Kameradienst mit „Kamera läuft“-Anzeige und Nachfrage je App soll das
-übernehmen; dann fällt das Kernrecht der App weg.
+Durchsatz (Messung auf dem Bauserver, `cargo test -p ultar-camerad --test throughput -- --nocapture`): siehe
+Abschlussbericht des Zweigs `ui-umbau/sicher2`.
 
 Seit 02.12. gibt es `ultar-camerad` für Android-Apps (`docs/integration/ultar-foreign.md` § Camera). Diese App liest
 weiter selbst. Regel zum einen Öffner: wer zuerst kommt, hat die Kamera – sieht eine Android-App zu, meldet diese App

@@ -24,8 +24,11 @@ multi_window = false
 # Photos go to the person's pictures and videos to the videos (folder "Kamera"), scans to the
 # documents (folder "Scans").
 files       = ["media:pictures:rw", "media:videos:rw", "documents:rw"]
-# The camera's pictures (/dev/ultar/kamera): one program at a time; a call that runs keeps it.
+# The camera: the launcher gives the app the camera service's socket (never the node, never the
+# kernel right – ultar-camerad alone holds it, decides and shows the green mark).
 kernel      = ["camera"]
+# camera.prepare: wakes the camera service before the app connects.
+bus         = ["camera.prepare"]
 network     = "none"
 background  = false
 

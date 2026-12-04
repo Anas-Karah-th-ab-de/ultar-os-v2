@@ -22,14 +22,34 @@ pub const STALE: Duration = Duration::from_secs(10);
 /// Longest wait for the launcher and for the service for apps from other systems.
 const CALL_WAIT: Duration = Duration::from_secs(2);
 
-/// The user ids of the installed apps from other systems the person allowed the camera
-/// (`cameras`: their launcher ids, from the service that asked the person), each with its
-/// launcher id. An app of another profile is never in it, whatever `cameras` names.
+/// The launcher profile of the system's own apps (the camera app): installed with the
+/// system, signed by it; the launcher gives the socket's directory only to those that
+/// declare the camera.
+pub const NATIVE: &str = "app.system";
+
+/// The user ids of the apps that may have pictures, each with its launcher id: the system's
+/// own apps, and the installed apps from other systems the person allowed the camera
+/// (`cameras`: their launcher ids, from the service that asked the person). An app of
+/// another profile is never in it, whatever `cameras` names.
 pub fn allowed(apps: &[AppStatus], cameras: &[String]) -> Vec<(u32, String)> {
-    let of = |a: &&AppStatus| a.profile == PROFILE && cameras.contains(&a.app);
+    let of = |a: &&AppStatus| {
+        (a.profile == PROFILE && cameras.contains(&a.app)) || a.profile == NATIVE
+    };
     apps.iter()
         .filter(of)
         .map(|a| (a.uid, a.app.clone()))
+        .collect()
+}
+
+/// The services of `--allow-service`: `UID:NAME` entries, comma separated (`None`: not
+/// that form – the service refuses to start rather than guess).
+pub fn services(text: &str) -> Option<Vec<(u32, String)>> {
+    text.split(',')
+        .map(|entry| {
+            let (uid, name) = entry.trim().split_once(':')?;
+            let valid = !name.is_empty() && name.len() <= 64 && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
+            valid.then_some((uid.parse().ok()?, name.to_owned()))
+        })
         .collect()
 }
 
@@ -245,6 +265,18 @@ mod tests {
     }
 
     #[test]
+    fn allowed_services_are_read_strictly() {
+        assert_eq!(services("829:phone"), Some(vec![(829, "phone".to_owned())]));
+        assert_eq!(
+            services("829:phone, 830:video-call"),
+            Some(vec![(829, "phone".to_owned()), (830, "video-call".to_owned())])
+        );
+        for bad in ["phone", "x:phone", "829:", "829:Phone", "829:a b"] {
+            assert_eq!(services(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
     fn who_watches_is_followed_per_stream() {
         use crate::proto::{Mode, Status};
         let engine_free = CameraService {
@@ -277,7 +309,7 @@ mod tests {
     }
 
     #[test]
-    fn only_allowed_apps_from_other_systems_are_in_the_list() {
+    fn only_the_system_apps_and_allowed_apps_from_other_systems_are_in_the_list() {
         let apps = [
             app("camera", 20_001, "app.system"),
             app("foreign.apk-scan", 20_007, PROFILE),
@@ -285,12 +317,15 @@ mod tests {
             app("foreign.deb-cheese", 20_009, PROFILE),
         ];
         let named = ["foreign.apk-scan".to_owned(), "camera".to_owned()];
+        let camera_app = (20_001, "camera".to_owned());
         assert_eq!(
             allowed(&apps, &named),
-            vec![(20_007, "foreign.apk-scan".to_owned())],
-            "never an app of another profile, never one that is not named"
+            vec![camera_app.clone(), (20_007, "foreign.apk-scan".to_owned())],
+            "the system's camera app, and only the named app of another system"
         );
-        assert!(allowed(&apps, &[]).is_empty(), "taken back");
+        assert_eq!(allowed(&apps, &[]), vec![camera_app], "taken back");
+        let standard = [app("game", 20_002, "app.standard")];
+        assert!(allowed(&standard, &["game".to_owned()]).is_empty(), "never another profile");
         assert!(allowed(&[], &named).is_empty(), "not installed");
     }
 }

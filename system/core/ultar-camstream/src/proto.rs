@@ -1,4 +1,4 @@
-//! The stream protocol between the camera service and an app's runtime.
+//! The stream protocol between the camera service and whoever reads its pictures.
 //!
 //! ```text
 //! app     → service   "UCAM" 1 <mode> 0 0             hello (8 bytes); mode 0: small, 1: full

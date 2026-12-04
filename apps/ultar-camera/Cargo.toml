@@ -19,6 +19,10 @@ ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
 ultar-surface = { path = "../../platform/ultar-surface" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-mjpeg = { path = "../../system/core/ultar-mjpeg" }
+# the camera's pictures come from the camera service (ultar-camerad), never from the node
+ultar-camstream = { path = "../../system/core/ultar-camstream" }
+# camera.prepare wakes the camera service
+ultar-bus = { path = "../../system/core/ultar-bus" }
 # The camera's pictures are JPEG; scanned pages are stored as JPEG inside a PDF.
 zune-jpeg = "0.5"
 jpeg-encoder = "0.6"

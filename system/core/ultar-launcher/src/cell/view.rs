@@ -104,8 +104,8 @@ fn bind_node(dev: &Path, target: &Path, node: &str) -> Result<(), CellFailure> {
 }
 
 /// The device nodes of the cell. `kept`: the kernel rights the cell keeps - with `sound` the node
-/// of the sound card's streams is bound as well, with `camera` the camera's (each opens with
-/// that right alone). A node the machine does not have (no camera) is left out.
+/// of the sound card's streams is bound as well. The camera's nodes never: only the camera
+/// service opens them (an app declaring the camera gets the service's socket, `plan.rs`).
 fn devices(root: &Path, mode: DevMode, kept: u64) -> Result<(), CellFailure> {
     let dev = Path::new(sys_cell::DEV);
     match mode {
@@ -124,13 +124,6 @@ fn devices(root: &Path, mode: DevMode, kept: u64) -> Result<(), CellFailure> {
             if kept & crate::perm::KERNEL_SOUND != 0 {
                 bind_node(dev, &target, sys_cell::SOUND_NODE)?;
             }
-            if kept & crate::perm::KERNEL_CAMERA != 0 {
-                for node in [sys_cell::CAMERA_NODE, sys_cell::CAMERA_FULL_NODE] {
-                    if dev.join(node).exists() {
-                        bind_node(dev, &target, node)?;
-                    }
-                }
-            }
             // terminals (a terminal app, apt's log): the cell's own only, see mount_ptys
             let _ = sys_cell::mount_ptys(&target);
             Ok(())
@@ -139,8 +132,8 @@ fn devices(root: &Path, mode: DevMode, kept: u64) -> Result<(), CellFailure> {
 }
 
 /// The directories an app from another system sees besides the Linux area, each read-only:
-/// the bridge, the sockets of the sound server and (Android apps) of the camera service,
-/// and a Windows program's own installer.
+/// the bridge, the sockets of the sound server and (Android apps, and the system's own apps
+/// that declare the camera) of the camera service, and a Windows program's own installer.
 fn bind_foreign(root: &Path, plan: &CellPlan) -> Result<(), CellFailure> {
     let f = &plan.foreign;
     let binds = [

@@ -3,10 +3,15 @@
 //!
 //! ```text
 //! ultar-camerad --bus PATH --socket PATH --device NODE [--device-full NODE]
+//!               [--native-socket PATH] [--allow-service UID:NAME[,UID:NAME]]
 //!               [--log-socket PATH] [--token-file PATH]
 //! ```
 //! * `--socket` is the stream socket; its directory (made by the service manager) is what
 //!   the launcher binds into the cells of apps from other systems.
+//! * `--native-socket` is the socket for the system's own apps (the camera app); its
+//!   directory is bound into the cells of the apps that declare the camera.
+//! * `--allow-service` names system services allowed for good by user id, with the name the
+//!   green mark shows (a video call: `829:phone`).
 //! * `--device` is the kernel's camera node with the small picture, `--device-full` the
 //!   node with the full picture. With `--device` the service keeps the kernel right
 //!   `camera` and nothing else.
@@ -25,17 +30,25 @@ use ultar_svckit::msg::Msg;
 fn main() -> ExitCode {
     ultar_svckit::main(
         "ultar-camerad",
-        &["socket", "device", "device-full"],
+        &["socket", "device", "device-full", "native-socket", "allow-service"],
         Some(RightSet::of(&[Right::Camera])),
         |args, _| {
             let bad = |_| Msg::BadArguments;
             let socket = args.required_path("socket").map_err(bad)?;
             let small = args.required_path("device").map_err(bad)?;
             let full = args.path("device-full").map_err(bad)?;
-            let shared = Arc::new(Shared::default());
+            let services = args
+                .option("allow-service")
+                .map(ultar_camerad::service::services)
+                .unwrap_or(Some(Vec::new()))
+                .ok_or(Msg::BadArguments)?;
+            let shared = Arc::new(Shared::with_services(services));
             let node = small.clone();
-            let engine =
+            let mut engine =
                 Engine::new(&socket, nodes(small, full), shared.clone()).map_err(|_| Msg::State)?;
+            if let Some(native) = args.path("native-socket").map_err(bad)? {
+                engine.listen(&native).map_err(|_| Msg::State)?;
+            }
             // the Ultar kernel has the node only while a camera is connected
             Ok(CameraService::new(
                 engine,

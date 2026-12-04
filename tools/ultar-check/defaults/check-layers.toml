@@ -118,7 +118,7 @@ crates = ["platform/app-api", "platform/ultar-ui"]
 from = "apps"
 to = "system-core"
 # ultar-mjpeg: a picture format helper without any access (camera pictures as complete JPEG)
-crates = ["system/core/ultar-bus", "system/core/ultar-i18n", "system/core/ultar-profile", "system/core/ultar-brand", "system/core/ultar-mjpeg"]
+crates = ["system/core/ultar-bus", "system/core/ultar-i18n", "system/core/ultar-profile", "system/core/ultar-brand", "system/core/ultar-mjpeg", "system/core/ultar-camstream"]
 
 # third-party packages use the same API as system apps
 [[allow]]

@@ -31,6 +31,8 @@ const MAX_TAKES: usize = 4;
 pub struct Shared {
     /// The allowed apps: user id and launcher id.
     allowed: Mutex<Vec<(u32, String)>>,
+    /// System services allowed for good (`--allow-service`: a video call), by user id.
+    services: Vec<(u32, String)>,
     /// Whether the newest question for the list was answered (no answer: nobody new).
     fresh: AtomicBool,
     /// How often a fresh list was asked for.
@@ -46,6 +48,20 @@ pub struct Shared {
 impl Shared {
     fn list(&self) -> std::sync::MutexGuard<'_, Vec<(u32, String)>> {
         self.allowed.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Shared state with the system services `services` allowed for good.
+    pub fn with_services(services: Vec<(u32, String)>) -> Shared {
+        Shared {
+            services,
+            ..Shared::default()
+        }
+    }
+
+    /// The system service that runs as `uid`, if it is allowed for good.
+    fn service_of(&self, uid: u32) -> Option<String> {
+        let found = self.services.iter().find(|(u, _)| *u == uid);
+        found.map(|(_, name)| name.clone())
     }
 
     /// Asks for a fresh list; the number an answer must cover.
@@ -83,8 +99,11 @@ impl Shared {
         self.fresh.store(false, Ordering::SeqCst);
     }
 
-    /// The allowed app that runs as `uid`.
+    /// The allowed app (or system service) that runs as `uid`.
     pub fn app_of(&self, uid: u32) -> Option<String> {
+        if let Some(service) = self.service_of(uid) {
+            return Some(service);
+        }
         let list = self.list();
         list.iter().find(|(u, _)| *u == uid).map(|(_, a)| a.clone())
     }
@@ -166,17 +185,17 @@ impl Conn {
         self.since = now;
     }
 
-    /// Writes what is queued, as far as the socket takes it.
+    /// Writes what is queued, as far as the socket takes it now (a whole picture in one
+    /// step when the reader keeps up: no picture waits for the next round).
     fn flush(&mut self) {
-        while self.sent < self.out.len() {
+        while self.sent < self.out.len() && !self.gone {
             match self.sock.write(&self.out[self.sent..]) {
                 Ok(0) => self.gone = true,
                 Ok(n) => self.sent += n,
                 Err(e) if e.kind() == ErrorKind::Interrupted => continue,
-                Err(e) if e.kind() == ErrorKind::WouldBlock => {}
+                Err(e) if e.kind() == ErrorKind::WouldBlock => break,
                 Err(_) => self.gone = true,
             }
-            break;
         }
     }
 
@@ -196,7 +215,7 @@ impl Conn {
 
 /// The socket side of the service.
 pub struct Engine {
-    listener: UnixListener,
+    listeners: Vec<UnixListener>,
     conns: Vec<Conn>,
     camera: Option<(Mode, Box<dyn Source>)>,
     opener: Opener,
@@ -212,13 +231,23 @@ impl Engine {
         let listener = bind_listener(path, Some(0o666)).map_err(io::Error::other)?;
         listener.set_nonblocking(true)?;
         Ok(Engine {
-            listener,
+            listeners: vec![listener],
             conns: Vec::new(),
             camera: None,
             opener,
             shared,
             events: Vec::new(),
         })
+    }
+
+    /// Serves the same pictures on a second socket `path` (the system's own apps have a
+    /// directory of their own, apart from the one bound into the cells of other systems'
+    /// apps); who gets pictures is decided the same way.
+    pub fn listen(&mut self, path: &Path) -> io::Result<()> {
+        let listener = bind_listener(path, Some(0o666)).map_err(io::Error::other)?;
+        listener.set_nonblocking(true)?;
+        self.listeners.push(listener);
+        Ok(())
     }
 
     /// Whether the camera is open right now.
@@ -243,7 +272,12 @@ impl Engine {
     }
 
     fn accept(&mut self, now: Instant) {
-        while let Ok((sock, _)) = self.listener.accept() {
+        let waiting: Vec<UnixStream> = self
+            .listeners
+            .iter()
+            .flat_map(|l| std::iter::from_fn(move || l.accept().ok().map(|(s, _)| s)))
+            .collect();
+        for sock in waiting {
             // who is on the other end is what the kernel recorded at connect; a kernel
             // that does not say is nobody (fail closed)
             let Some(uid) = peer_credentials(&sock).ok().map(|c| c.uid) else {
@@ -322,14 +356,16 @@ impl Engine {
         let Phase::Listed { mode, ask } = c.phase else {
             return;
         };
-        if self.shared.answered.load(Ordering::SeqCst) < ask {
+        let service = self.shared.service_of(c.uid);
+        if service.is_none() && self.shared.answered.load(Ordering::SeqCst) < ask {
             if now.duration_since(c.since) >= LIST_WAIT {
                 self.refuse(at, Status::Denied, now);
             }
             return;
         }
         let app = self.shared.app_of(c.uid);
-        let Some(app) = app.filter(|_| self.shared.fresh.load(Ordering::SeqCst)) else {
+        let fresh = service.is_some() || self.shared.fresh.load(Ordering::SeqCst);
+        let Some(app) = app.filter(|_| fresh) else {
             return self.refuse(at, Status::Denied, now);
         };
         match &self.camera {

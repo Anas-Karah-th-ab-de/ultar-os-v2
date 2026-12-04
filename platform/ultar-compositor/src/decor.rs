@@ -286,6 +286,53 @@ fn start_marks(
     }
 }
 
+impl DecorRenderer {
+    /// Renders the origin tag of a window without the compositor's title bar (its own
+    /// header, or fullscreen): a pill with the badge's icon and name (device pixels,
+    /// premultiplied, transparent around the pill). See [`crate::origin_tag`].
+    pub fn render_tag(&mut self, badge: Badge, scale_milli: u32) -> Option<Image> {
+        let scale = scale_milli as f32 / 1000.0;
+        let label = self.labels.text(Label::Badge(badge));
+        let (s4, s8) = (Space::S4.points(), Space::S8.points());
+        let spec = TextSpec::new(TypeSize::S12).overflow(Overflow::Ellipsis);
+        let mut env = PaintEnv::new(self.lang, self.theme);
+        env.scale = scale;
+        let room = crate::origin_tag::MAX_TEXT;
+        let text_w = {
+            let mut probe = Canvas::new(1, 1, PixelFormat::Rgba8).ok()?;
+            let mut painter = Painter::new(&mut probe, &mut self.resources, env);
+            painter.layout(&label, spec, Some(room)).width.min(room)
+        };
+        let (w, h) = (s8 + size::ICON_SMALL + s4 + text_w + s8, crate::origin_tag::HEIGHT);
+        let px = |v: f32| ((v * scale).round() as u32).max(1);
+        let mut canvas = Canvas::new(px(w), px(h), PixelFormat::Rgba8).ok()?;
+        let mut painter = Painter::new(&mut canvas, &mut self.resources, env);
+        let pill = ultar_ui::Rect::new(0.0, 0.0, w, h);
+        painter.fill(pill, Some(Radius::Round), painter.color(ColorRole::Line));
+        let inner = ultar_ui::Rect::new(size::BORDER, size::BORDER, w - 2.0 * size::BORDER, h - 2.0 * size::BORDER);
+        painter.fill(inner, Some(Radius::Round), painter.color(ColorRole::Raised));
+        let ink = painter.color(ColorRole::TextMuted);
+        let rtl = self.rtl();
+        let icon_x = if rtl { w - s8 - size::ICON_SMALL } else { s8 };
+        let icon = ultar_ui::Rect::new(icon_x, 0.0, size::ICON_SMALL, h);
+        painter.icon(badge.icon(), icon, size::ICON_SMALL, QuarterTurns::None, ink);
+        let text_x = if rtl { s8 } else { s8 + size::ICON_SMALL + s4 };
+        let layout = painter.layout(&label, spec, Some(room));
+        painter.text(&layout, ultar_ui::Rect::new(text_x, 0.0, text_w, h), TextAlign::Center, ink);
+        let bgra: Vec<u8> = canvas
+            .data()
+            .chunks_exact(4)
+            .flat_map(|p| {
+                // straight RGBA to premultiplied BGRA
+                let a = u16::from(p[3]);
+                let m = |c: u8| ((u16::from(c) * a + 127) / 255) as u8;
+                [m(p[2]), m(p[1]), m(p[0]), p[3]]
+            })
+            .collect();
+        Image::from_bytes(canvas.width(), canvas.height(), &bgra, false)
+    }
+}
+
 /// Logical edge of a display number card (drawn 2.5 times enlarged).
 pub const NUMBER_CARD: f32 = 64.0;
 /// Enlargement of the display number card.
