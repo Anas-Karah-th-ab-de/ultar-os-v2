@@ -24,6 +24,8 @@
 #       comes and goes gets its own event node (geraete-hotplug.py),
 #   5e2. power off and restart from a process end the machine (ausschalten.sh, AUSSCHALTEN: ALLES OK),
 #   5f. the same programs on VMware-like hardware without virtio (vmware-like.sh),
+#   5f2. virtio-gpu, the kernel's own display driver in VMs: bound, picture, mode change, display-changed event
+#       (virtio-gpu.sh, VIRTIO-GPU: ALLES OK; VIRTIO_GPU=0 skips it),
 #   5g. the wired network with e1000, virtio-net, e1000e and vmxnet3: /sys/class/net, DHCP lease, DNS, TCP
 #       to the host, renew, static address, cable out and in (netz-e2e.sh, NETZ: ALLES OK), and the VMware machine's
 #       disk driven only through emulated USB/PS/2 input: locked at start, unlock, start menu, five apps open
@@ -141,6 +143,13 @@ if [ "${VMWARE_LIKE:-1}" = 0 ]; then
   echo "skip  VMWARE-LIKE (VMWARE_LIKE=0)"
 else
   IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/vmware-like.sh
+fi
+# The kernel's own display driver in VMs (virtio-gpu.sh): virtio-gpu-pci and virtio-vga, a mode change and the
+# host's display-changed event, each judged by a screenshot. VIRTIO_GPU=0 skips it.
+if [ "${VIRTIO_GPU:-1}" = 0 ]; then
+  echo "skip  VIRTIO-GPU (VIRTIO_GPU=0)"
+else
+  IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/virtio-gpu.sh
 fi
 # The wired network on every card the kernel drives in VMs (netz-e2e.sh). NETZ=0 skips it.
 if [ "${NETZ:-1}" = 0 ]; then
