@@ -255,8 +255,8 @@ pub(super) fn desk_chosen(s: &mut Shell, id: u32) -> Outcome {
         }
         item::NEW_FOLDER => super::desk_items::new_folder(s),
         item::WALLPAPER => launch(s, SETTINGS, Opening::settings_page("appearance")),
-        item::DISPLAY => launch(s, SETTINGS, Opening::settings_page("display")),
-        item::SETTINGS => launch(s, SETTINGS, Opening::settings_page("desktop_bar")),
+        item::DISPLAY => launch(s, SETTINGS, Opening::settings_page("displays")),
+        item::SETTINGS => launch(s, SETTINGS, Opening::settings_page("desktop")),
         item::TERMINAL => launch(s, TERMINAL, Opening::start()),
         _ => Outcome::none(),
     }

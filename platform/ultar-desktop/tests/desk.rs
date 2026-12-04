@@ -315,8 +315,8 @@ fn the_menu_leads_to_settings_and_the_terminal() {
     };
     for (id, page) in [
         (desk_item::WALLPAPER, "appearance"),
-        (desk_item::DISPLAY, "display"),
-        (desk_item::SETTINGS, "desktop_bar"),
+        (desk_item::DISPLAY, "displays"),
+        (desk_item::SETTINGS, "desktop"),
     ] {
         assert_eq!(
             menu(&mut h, id),

@@ -56,6 +56,12 @@ fn start(world: &World) -> Child {
     cmd.spawn().unwrap()
 }
 
+/// The broker also asks about published topics ("topic:<name>"): this service is woken by
+/// its call only, like the shipped one.
+fn by_call(service: &str) -> bool {
+    !service.starts_with("topic:")
+}
+
 #[test]
 fn the_call_that_wakes_it_is_answered_for_the_person_in_front() {
     let ids = [
@@ -69,17 +75,13 @@ fn the_call_that_wakes_it_is_answered_for_the_person_in_front() {
     let (w, r) = (world.clone(), runs.clone());
     world.serve("system.init", "init", move |request| {
         let _ = request.respond::<Wake>(|wake| {
-            // the broker also asks about published topics ("topic:<name>"): this service
-            // is woken by its call only, like the shipped one
-            if wake.service.starts_with("topic:") {
-                return Ok(WakeReply {
-                    outcome: WakeOutcome::Nobody,
-                });
-            }
-            r.lock().unwrap().push(start(&w));
-            Ok(WakeReply {
-                outcome: WakeOutcome::Coming,
-            })
+            let outcome = if by_call(&wake.service) {
+                r.lock().unwrap().push(start(&w));
+                WakeOutcome::Coming
+            } else {
+                WakeOutcome::Nobody
+            };
+            Ok(WakeReply { outcome })
         });
     });
     // said before the service ever ran: it must know it when the first call arrives
