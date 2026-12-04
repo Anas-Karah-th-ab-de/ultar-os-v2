@@ -209,6 +209,16 @@ Der Server sieht nur Chiffretext (Noise_XX zwischen den Geräten, Ende-zu-Ende).
 Kontos weiter, begrenzt Puffer (512 Rahmen je Verbindung, 70 KB je Rahmen, 64 Verbindungen je Konto) und meldet
 „unerreichbar“, statt zu stauen. Ein Neustart des Servers trennt nur – die Geräte verbinden sich selbst neu.
 
+**Beglaubigung Pflicht (seit Schema 4).** Ein Verbund-Schlüssel wird nur mit der Beglaubigung durch den
+Geräteschlüssel eines aktiven Geräts desselben Kontos eingetragen und am Relais angenommen (`API.md` §4,
+`docs/DEVICE-IDENTITY.md` §4.1) – eine erbeutete Relais-Marke allein trägt nichts mehr ein. Beim Ausrollen:
+- **Erst die Geräte, dann der Server.** Ein neuer Verbund läuft auch am alten Server; ein alter Verbund
+  (und der v1-Dienst `ultar-verbund`) wird vom neuen Server mit `binding_required` abgewiesen, bis er
+  aktualisiert ist – er fragt dann höchstens alle 30 s erneut.
+- Die Migration auf Schema 4 ergänzt nur die Spalte `verbund_geraete.geraet`. Einträge von vorher bleiben
+  zunächst in der Liste und verschwinden, sobald sich ein Gerät ihres Kontos mit Beglaubigung anmeldet.
+- Zurück auf das alte Binary geht danach nicht (§8: vorher sichern).
+
 ## 11. Schutz der öffentlichen Endpunkte (eingebaut)
 - Anfragegrenzen je Client (Token-Bucket im Speicher, höchstens 50 000 Einträge; IPv6 je /64). Adressen stehen
   nur im Arbeitsspeicher und werden gelöscht, sobald das Kontingent wieder voll ist (spätestens Fenster + 10 s).

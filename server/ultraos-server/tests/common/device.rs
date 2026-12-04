@@ -124,6 +124,16 @@ impl TestDevice {
         B64.encode(self.key.sign(&t).to_bytes())
     }
 
+    /// The statement of this device's key about the mesh key `mesh_key_hex`
+    /// (`docs/DEVICE-IDENTITY.md` §4.1), built by hand: `label device-key signature`.
+    pub fn mesh_binding(&self, mesh_key_hex: &str) -> String {
+        let mut message = b"ultar-device-mesh-v1\0".to_vec();
+        message.extend_from_slice(&self.public());
+        message.extend_from_slice(&hex::decode(mesh_key_hex).unwrap());
+        let proof = B64.encode(self.key.sign(&message).to_bytes());
+        format!("ultar-device-mesh-v1 {} {proof}", self.public_b64())
+    }
+
     /// Full registration; returns the reply.
     pub fn register_reply(&self, s: &TestServer, token: &str, name: &str) -> Reply {
         let c = self.challenge(s, "register", Some(token));

@@ -85,10 +85,10 @@ async fn signal(home: &DeviceHome, number: &str) {
     println!("ok signalling socket: ready as {number}");
 }
 
-/// The Verbund relay as the mesh service uses it: two devices of the account sign in (role
-/// "dienst"), see each other in the list and a frame reaches the other one with the sender's
+/// The Verbund relay as the mesh service uses it: two mesh keys the device key vouches for sign
+/// in (role "dienst"), see each other in the list and a frame reaches the other one with the sender's
 /// key in place of the target's.
-async fn relay(token: &str) {
+async fn relay(token: &str, home: &DeviceHome) {
     let keys = [[0x11_u8; 32], [0x22_u8; 32]];
     let hex = |k: &[u8; 32]| k.iter().map(|b| format!("{b:02x}")).collect::<String>();
     let mut socks = Vec::new();
@@ -97,8 +97,13 @@ async fn relay(token: &str) {
             tokio_tungstenite::connect_async(format!("{}/v1/verbund/relais", ws_base()))
                 .await
                 .expect("relay socket");
+        // The relay enters a mesh key only with the device key's binding for it.
+        let binding = home
+            .mesh_binding(key)
+            .expect("binding")
+            .expect("device key");
         let hello = json!({"token":token,"pk":hex(key),"name":name,"ausgabe":"desktop",
-            "rolle":"dienst","kerne":0,"frei":0});
+            "rolle":"dienst","kerne":0,"frei":0,"beglaubigung":binding});
         ws.send(Message::Text(hello.to_string())).await.unwrap();
         assert_eq!(text(&mut ws).await["typ"], "bereit");
         socks.push(ws);
@@ -187,7 +192,7 @@ fn a_device_works_with_the_live_server() {
         .unwrap();
     rt.block_on(async {
         signal(&home, &number).await;
-        relay(&token).await;
+        relay(&token, &home).await;
     });
     turn(&token);
 }

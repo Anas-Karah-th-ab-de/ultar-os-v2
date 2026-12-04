@@ -168,19 +168,20 @@ fn turn_credentials_follow_the_coturn_scheme() {
 fn verbund_device_list() {
     let s = TestServer::start();
     let anna = s.register("anna");
+    let laptop = TestDevice::new(7);
+    laptop.register(&s, &anna);
     let pk = "ab".repeat(32);
-    let r = s.post(
-        "/v1/verbund/geraet",
-        Some(&anna),
-        &json!({"pk": pk, "name": "laptop", "ausgabe": "laptop"}),
-    );
-    assert_eq!(r.json()["ok"], true);
+    let entry = json!({"pk": pk, "name": "laptop", "ausgabe": "laptop",
+        "beglaubigung": laptop.mesh_binding(&pk)});
+    let r = s.post("/v1/verbund/geraet", Some(&anna), &entry);
+    assert_eq!(r.json()["ok"], true, "{}", r.text());
     let list = s.get_as("/v1/verbund/geraete", &anna).json();
     assert_eq!(list["geraete"][0]["name"], "laptop");
     assert_eq!(list["geraete"][0]["online"], false);
+    // A key belongs to one account: the device that vouches for it is active there.
     let bert = s.register("bert");
-    let foreign = s.post("/v1/verbund/geraet", Some(&bert), &json!({"pk": pk}));
-    assert_eq!(foreign.status, 409, "a key belongs to one account");
+    let foreign = s.post("/v1/verbund/geraet", Some(&bert), &entry);
+    assert_eq!(foreign.status, 403);
     let invalid = s.post("/v1/verbund/geraet", Some(&anna), &json!({"pk": "xyz"}));
     assert_eq!(invalid.status, 400);
     let removed = s
@@ -262,10 +263,16 @@ fn signalling_relays_between_numbers_and_sets_the_sender() {
     });
 }
 
-async fn relay_connect(s: &TestServer, token: &str, pk: &str, role: &str) -> Socket {
+async fn relay_connect(
+    s: &TestServer,
+    (token, device): (&str, &TestDevice),
+    pk: &str,
+    role: &str,
+) -> Socket {
     let url = format!("ws://{}/v1/verbund/relais", s.addr);
     let (mut ws, _) = tokio_tungstenite::connect_async(url).await.unwrap();
-    let hello = json!({"token": token, "pk": pk, "name": role, "ausgabe": "laptop", "rolle": role});
+    let hello = json!({"token": token, "pk": pk, "name": role, "ausgabe": "laptop", "rolle": role,
+        "beglaubigung": device.mesh_binding(pk)});
     ws.send(Message::Text(hello.to_string())).await.unwrap();
     assert_eq!(next_json(&mut ws).await["typ"], "bereit");
     ws
@@ -291,15 +298,19 @@ fn frame(kind: u8, pk_hex: &str, session: u8, payload: &[u8]) -> Vec<u8> {
 fn verbund_relay_forwards_only_within_one_account() {
     let s = TestServer::start();
     let (anna, bert) = (s.register("anna"), s.register("bert"));
+    let (dev_a, dev_b) = (TestDevice::new(1), TestDevice::new(2));
+    dev_a.register(&s, &anna);
+    dev_b.register(&s, &bert);
+    let (anna, bert) = ((anna.as_str(), &dev_a), (bert.as_str(), &dev_b));
     let (service_pk, client_pk, foreign_pk) = ("aa".repeat(32), "bb".repeat(32), "cc".repeat(32));
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap();
     rt.block_on(async {
-        let mut service = relay_connect(&s, &anna, &service_pk, "dienst").await;
-        let mut client = relay_connect(&s, &anna, &client_pk, "client").await;
-        let mut foreign = relay_connect(&s, &bert, &foreign_pk, "dienst").await;
+        let mut service = relay_connect(&s, anna, &service_pk, "dienst").await;
+        let mut client = relay_connect(&s, anna, &client_pk, "client").await;
+        let mut foreign = relay_connect(&s, bert, &foreign_pk, "dienst").await;
 
         // open: the service sees the SENDER key in place of the target key.
         client

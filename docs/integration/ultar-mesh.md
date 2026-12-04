@@ -39,7 +39,7 @@ it can take. What is missing for them is a *stage*, not a new protocol (see "Not
 | Lending the language model: a device announces the class of its model, a paired device with the right `Model` lets it think (`mesh.think`, `mesh.models`); prompt and answer in the encrypted channel | `src/model.rs`, `src/lending.rs` | 3 + 1 |
 | Mesh key bound to the device key: statement checked against the channel's static key, device key kept per paired device, refused without it afterwards (`docs/DEVICE-IDENTITY.md` §4.1) | `src/binding.rs`, `src/trust.rs` | 3 + 2, `tests/binding.rs` 11 |
 | Network: announcements (UDP 47810 broadcast), channels (TCP 47810), `--peer` for networks without broadcast | `src/net.rs` | 1 (two devices find each other) |
-| Relay for devices in other networks: the account server forwards ciphertext, the Noise channel runs end to end inside it (`--relay`, `--relay-token-file`) | `src/relay.rs` | 1 + 1 (stand-in relay) |
+| Relay for devices in other networks: the account server forwards ciphertext, the Noise channel runs end to end inside it (`--relay`, `--relay-token-file`); the login carries the mesh key binding (`--binding-file`), without one the device does not sign in | `src/relay.rs` | 2 + 3 (stand-in relay) |
 | What may be sent: only regular files inside the shared folders, links followed (`--share`) | `src/transfer.rs` | 1 |
 | What a job may run: only a program by bare name inside the jobs folder (`--jobs`); without the folder no job runs | `src/runtime.rs` | 1 |
 | Service on the bus (`ultar-svckit`), binary `ultar-mesh` | `src/service.rs`, `src/bin/ultar-mesh.rs` | 1 (two real services) |
@@ -112,7 +112,8 @@ in `Cargo.toml` and `messages/mod.rs`). To ship the service:
   stage logic and switched off (`Config::remote_view = false`): the compositor has no window sharing yet.
   A speaker or TV is found and paired but has nothing it can be handed (no "continue playing there" stage).
 - **Device identity (bound 2026-12-04, see the Nachtrag at the end).** The mesh key is tied to the Ed25519
-  device identity of `docs/DEVICE-IDENTITY.md` §4.1. Open: the relay does not check it, no real device pair.
+  device identity of `docs/DEVICE-IDENTITY.md` §4.1. The relay asks for the binding since 2026-12-04
+  (second Nachtrag at the end). Open: no real device pair, not rolled out to the release server.
 - **Files are still opened by the service** (inside the shared folders only). A descriptor from the app
   would be better; the bus cannot pass descriptors yet.
 - **Jobs are not run in a cell** (only the programs of the jobs folder run, with the service's user).
@@ -183,10 +184,70 @@ Format, Dateien und Grenzen stehen in `docs/DEVICE-IDENTITY.md` §4.1; hier, was
 - **Tests.** `src/binding.rs` 3, `src/trust.rs` +2, `tests/binding.rs` 11 (zehn mit verdrahteten Knoten,
   einer über echte Sockets und den echten Noise-Kanal mit der Datei des Konto-Dienstes);
   `ultar-cloud` +2 (Format, Signatur), `ultar-accountd` `mesh_bind` 4 (schreiben, folgen, zurückziehen).
-- **Offen.** (1) Relais und Konto-Server (`server/ultraos-server/src/verbund.rs`) verlangen die
-  Beglaubigung noch nicht – nächster Schritt. (2) Am echten Gerätepaar nicht erprobt; im Abbild sind nur
+- **Offen.** (1) ~~Relais und Konto-Server verlangen die Beglaubigung noch nicht~~ – gebaut, siehe
+  den folgenden Nachtrag. (2) Am echten Gerätepaar nicht erprobt; im Abbild sind nur
   die Dienstdateien vorbereitet (`services/mesh.toml`, `services/accountd.toml`), nicht gebaut und nicht
   gestartet. (3) Die Beglaubigung ist statisch (keine Frische, kein Ablauf): wer Verbund-Schlüssel **und**
   Beglaubigungsdatei vom Gerät kopiert, kann sich weiter ausweisen. (4) Wird die Datei zurückgezogen,
   endet eine schon stehende Verbindung nicht; erst die nächste wird abgewiesen. (5) Die Einstellungen
   zeigen ein abgewiesenes Gerät als „nicht gekoppelt“, ohne den Grund zu nennen.
+
+## Nachtrag 04.12.2026 (2): Das Relais verlangt die Beglaubigung (OFFEN-PLAN 6.3, Server-Teil)
+
+Bisher ordnete das Relais einen Verbund-Schlüssel dem Konto allein über die Relais-Marke zu: wer die
+Marke erbeutet hatte, konnte einen beliebigen eigenen Schlüssel unter dem Konto eintragen. Jetzt:
+
+- **Server** (`server/ultraos-server/src/mesh_binding.rs`, `verbund.rs`). Eintragen
+  (`POST /v1/verbund/geraet`) und Anmelden am Relais (`/v1/verbund/relais`) verlangen im neuen Feld
+  `beglaubigung` die Zeile der Beglaubigungsdatei (`ultar-device-mesh-v1 <Geräteschlüssel> <Signatur>`).
+  Angenommen wird sie nur, wenn sie für genau den gesendeten Verbund-Schlüssel gilt (`verify_strict`,
+  schwache Schlüssel und alles mit falscher Länge abgewiesen, höchstens 160 Byte) **und** ihr
+  Geräteschlüssel ein aktives Gerät **dieses** Kontos ist – bei einer Geräte-Marke genau das Gerät der
+  Marke. Sonst wird nichts eingetragen und keine Verbindung angenommen:
+  `binding_required` (keine Beglaubigung gesendet) oder `binding_invalid` (alles andere); HTTP 403 mit
+  `{"error":"<code>"}`, am Relais `{"typ":"fehler","text":"beglaubigung","code":"<code>"}`.
+- **Kein Vertrauensanker.** Der Server bürgt weiterhin für nichts zwischen Geräten: ein über das Relais
+  getroffenes Gerät ist nicht gekoppelt, der Code bleibt der Anker. Die Prüfung verhindert nur das
+  Eintragen eines fremden Schlüssels mit einer erbeuteten Marke.
+- **Entferntes oder ersetztes Gerät.** Seine Beglaubigung zählt nicht mehr (abgewiesen), sein Eintrag
+  steht ab dem Entfernen nicht mehr in der Geräteliste und wird beim nächsten Eintragen/Anmelden
+  irgendeines Geräts des Kontos gelöscht. Dasselbe gilt für Einträge von vor der Beglaubigung (niemand
+  bürgt für sie); ein solcher Eintrag in einem fremden Konto hält den Schlüssel auch nicht mehr fest.
+  Dafür merkt sich der Server je Eintrag das bürgende Gerät (`verbund_geraete.geraet`, Schema 4).
+- **Verbund** (`src/relay.rs`). `Login::binding_file` (aus `--binding-file`): die Datei wird wie die Marke
+  vor jeder Verbindung gelesen und im Anmelde-Text mitgesendet. Fehlt sie oder gilt sie nicht für den
+  eigenen Schlüssel, meldet sich das Gerät **nicht** an (es wird nichts gesendet). Warum das Relais nicht
+  steht, sagt `Relay::state()` / `Net::relay_state()`: `Offline`, `Online`, `NoToken`, `NoBinding`,
+  `TokenRefused`, `BindingRefused`; der Dienst schreibt jeden Wechsel ins Protokoll
+  (`mesh.relay_no_binding`, `mesh.relay_binding_refused`, …).
+- **Kein Wiederholungssturm.** Netzfehler und abgewiesene Marke: wachsende Pausen wie bisher (1 s bis
+  30 s). Abgewiesene Beglaubigung: kein neuer Versuch, bis sich Marke oder Beglaubigungsdatei ändern
+  (einmal je Sekunde lokal gelesen), spätestens nach 10 Minuten.
+- **Übergang.** Das Relais ist ohne Konto nicht nutzbar (die Marke kommt vom Konto), und wer angemeldet
+  ist, hat einen Geräteschlüssel – deshalb ist die Beglaubigung Pflicht, ohne Schonfrist. Das Protokoll
+  zwischen Verbund und Relais hat keine Versionsnummer; die Fassungen unterscheiden sich am Feld:
+  ein alter Verbund sendet es nicht, bekommt `binding_required` und versucht es mit seinen bisherigen
+  Pausen weiter (höchstens alle 30 s), bis er aktualisiert ist. Ein neuer Verbund an einem alten Server
+  wird angenommen (der Server übergeht das Feld). Der alte Dienst `ultar-verbund` (v1) sendet keine
+  Beglaubigung und wird vom neuen Server abgewiesen.
+- **Eine Prüfung, drei Orte.** Signiert wird in `ultar-cloud`, geprüft im Verbund und im Server. Der
+  Server ist ein eigener Arbeitsbereich ohne gemeinsamen Code mit den Geräte-Crates (wie schon bei den
+  Transkripten in `identity.rs`), die Anordnung der Bytes steht deshalb dort noch einmal. Zusammen hält
+  sie ein Referenzwert in den Tests aller drei Crates (Geräteschlüssel-Saat `[1; 32]`,
+  Verbund-Schlüssel `[7; 32]`) und `server/cloud-e2e/tests/mesh_binding.rs` (der Geräte-Client signiert,
+  der echte Server prüft).
+- **Tests.** Server: `src/mesh_binding.rs` 3, `src/migrate.rs` +1, `tests/verbund_binding.rs` 5
+  (gültig → eingetragen; fehlend, leer, fremdes Konto, unbekannter Geräteschlüssel, anderer
+  Verbund-Schlüssel, abgeschnitten, verändert, zu lang, anderes Gerät als das der Marke → abgewiesen ohne
+  Eintrag, je über HTTP und Relais; entferntes Gerät; Eintrag ohne Bürgen), `tests/accounts.rs`
+  angepasst. Verbund: `src/relay.rs` +1, `tests/relay.rs` 3 (sendet mit und trifft sich; ohne Datei keine
+  Anmeldung; Abweisung wird nicht wiederholt, neue Datei sofort). `cloud-e2e` `mesh_binding` 1.
+- **Offen.** (1) Nicht auf den echten Server ausgerollt; dort gilt bis dahin die alte Regel. Reihenfolge:
+  zuerst die Geräte (neuer Verbund läuft auch am alten Server), dann der Server – Schema 4 lässt kein
+  Zurück auf das alte Binary zu (vorher sichern, `DEPLOY.md` §8). (2) Eine schon stehende
+  Relais-Verbindung endet nicht, wenn ihr Gerät entfernt wird; erst die nächste Anmeldung wird
+  abgewiesen. (3) Der Zustand des Relais steht im Protokoll und in `Relay::state()`, noch nicht in
+  `MeshState` auf dem Bus – die Einstellungen zeigen ihn nicht. (4) `live_server.rs` (Prüfung gegen den
+  echten Server) sendet die Beglaubigung, ist aber nicht gelaufen. (5) Die Beglaubigung bleibt statisch
+  (siehe oben): wer Marke, Verbund-Schlüssel **und** Beglaubigungsdatei vom Gerät kopiert, kommt weiter
+  hinein.

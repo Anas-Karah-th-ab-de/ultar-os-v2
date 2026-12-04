@@ -1,6 +1,6 @@
 # Device identity (finding S15)
 
-Status: implemented in `server/ultraos-server` (schema 3) and `system/services/ultar-cloud`;
+Status: implemented in `server/ultraos-server` (schema 4) and `system/services/ultar-cloud`;
 revised after security review round 3 (`docs/review/identity-runde-3.md`). §10 says in one place
 what the account password alone can and cannot do.
 Wire reference: `server/ultraos-server/API.md` §3. This document is the design: threat model,
@@ -178,9 +178,25 @@ that lost or changed its device key is refused) and stops a mesh key from being 
 another device's identity. At the first link of an older pairing the key is taken on trust once.
 A link that is already up is not ended when the file is withdrawn; the next link is refused.
 
-**Open.** (1) The relay and the account server (`server/ultraos-server/src/verbund.rs`) do not
-ask for the statement yet – next step: the relay refuses a mesh key whose statement does not
-name the device key of the device token. (2) Not tried on a real pair of devices; in the image
+**The relay asks for it (built 2026-12-04).** `server/ultraos-server/src/mesh_binding.rs`: a mesh
+key is entered (`POST /v1/verbund/geraet`) and admitted at the relay (`/v1/verbund/relais`) only
+with the statement in the field `beglaubigung` (the line of the binding file, at most 160 bytes).
+It must verify for exactly the mesh key sent (`verify_strict`, weak keys refused) and its device
+key must be an **active** device of the account the token stands for – for a device token, the
+token's own device. Otherwise nothing is stored: `binding_required` (none sent) or
+`binding_invalid` (HTTP 403 / relay `{"typ":"fehler","code":…}`). The id of the vouching device
+is stored with the mesh key (`verbund_geraete.geraet`, schema 4); entries whose vouching device
+is no longer active – or that were made before bindings – are not listed for a removed device and
+are deleted at the next entry of the account, and do not keep the key from another account. The
+server still vouches for nothing between devices; this only stops a stolen relay token from
+entering a key of the thief's choosing. The mesh does not sign in without a binding
+(`ultar_mesh::relay::State`); clients from before are refused with `binding_required`.
+The layout is repeated in the server (a workspace of its own) and held to the signing side by one
+reference vector in the tests of `ultar-cloud`, `ultar-mesh` and the server, and by
+`server/cloud-e2e/tests/mesh_binding.rs`.
+
+**Open.** (1) The relay check is not rolled out to the release server; a relay connection that is
+already up is not closed when its device is removed. (2) Not tried on a real pair of devices; in the image
 only the service files are prepared (`services/mesh.toml`, `services/accountd.toml`).
 (3) A freshness proof (signature over the handshake hash) would need a signing call into the
 account service and was decided against for now (no new bus call).
@@ -417,7 +433,8 @@ create a new key and gets a new number.
 
 ## 7. What each side stores
 
-**Server** (SQLite, schema 3):
+**Server** (SQLite, schema 4; `verbund_geraete` – the mesh keys entered at the relay with the id of
+the device that vouched for each – is described in §4.1):
 
 | Table | Content |
 |---|---|
@@ -538,6 +555,10 @@ Tested against a database written by the server code of schema 1 (fixture
 **Schema 3** (review round 3) adds `devices.approved` (default 1) and `devices.key_since`
 (default 0): devices that exist when it runs keep their management rights. Legacy rows that are
 upgraded afterwards follow §5.5.
+
+**Schema 4** (mesh key binding at the relay, §4.1) adds `verbund_geraete.geraet` (default empty):
+the id of the device that vouched for a mesh key. Rows from before have none and are dropped when
+a device of their account next enters a mesh key.
 
 ## 10. What the account password alone can do
 

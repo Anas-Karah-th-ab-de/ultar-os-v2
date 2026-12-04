@@ -13,6 +13,7 @@
 //! The identifiers of this module are German because devices in the field speak this protocol
 //! (JSON field names, routes); they are kept unchanged.
 
+use crate::mesh_binding::{self, Caller, Refusal};
 use crate::{db, AppState};
 use axum::extract::ws::{Message, WebSocket};
 use axum::{
@@ -43,7 +44,8 @@ const PUFFER: usize = 512;
 const MAX_RAHMEN: usize = 70 * 1024;
 const MAX_JE_KONTO: usize = 64;
 
-/// Table of the devices that belong to an account's Verbund.
+/// Table of the devices that belong to an account's Verbund. Schema 4 adds the column
+/// `geraet`: the id of the device whose key vouched for `pk` (`crate::migrate`).
 pub const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS verbund_geraete (
     pk         TEXT PRIMARY KEY,       -- Noise-X25519-Schlüssel (hex) des Geräts
@@ -105,38 +107,114 @@ fn bearer(h: &HeaderMap) -> Option<&str> {
         .strip_prefix("Bearer ")
 }
 
-/// Gerät dem Konto zuordnen. Gehört der Schlüssel schon einem anderen Konto → Fehler.
-fn eintragen(
-    st: &AppState,
-    acc: i64,
-    pk: &str,
-    name: &str,
-    ausgabe: &str,
-) -> Result<(), StatusCode> {
-    if !gueltiger_pk(pk) {
-        return Err(StatusCode::BAD_REQUEST);
+/// Whom the token stands for: a device (device token) or the account alone (account token).
+fn caller(st: &AppState, token: &str) -> Option<Caller> {
+    if let Some(device) = crate::entitlements::device_of_token(st, token) {
+        return Some(Caller {
+            account_id: device.account_id,
+            device_row: Some(device.device_row),
+        });
     }
-    let conn = st.db.lock();
-    let besitzer: Option<i64> = conn
-        .query_row(
-            "SELECT account_id FROM verbund_geraete WHERE pk=?1",
-            rusqlite::params![pk],
-            |r| r.get(0),
-        )
-        .ok();
-    if let Some(b) = besitzer {
-        if b != acc {
-            return Err(StatusCode::CONFLICT);
+    let (account_id, _) = crate::entitlements::account_token_of(st, token)?;
+    Some(Caller {
+        account_id,
+        device_row: None,
+    })
+}
+
+/// Why a mesh key was not entered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Abgewiesen {
+    /// The mesh key is not 64 lower-case hex digits.
+    Schluessel,
+    /// The binding is missing or does not hold for this key and account.
+    Beglaubigung(Refusal),
+    /// The key is entered for another account by a device that is still active there.
+    Fremd,
+    /// The database failed.
+    Intern,
+}
+
+impl Abgewiesen {
+    fn status(self) -> StatusCode {
+        match self {
+            Abgewiesen::Schluessel => StatusCode::BAD_REQUEST,
+            Abgewiesen::Beglaubigung(_) => StatusCode::FORBIDDEN,
+            Abgewiesen::Fremd => StatusCode::CONFLICT,
+            Abgewiesen::Intern => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
-    let name: String = name.chars().take(64).collect();
-    let ausgabe: String = ausgabe.chars().take(16).collect();
-    conn.execute(
-        "INSERT INTO verbund_geraete(pk,account_id,name,ausgabe,zuletzt) VALUES(?1,?2,?3,?4,?5)
-         ON CONFLICT(pk) DO UPDATE SET name=excluded.name, ausgabe=excluded.ausgabe, zuletzt=excluded.zuletzt",
-        rusqlite::params![pk, acc, name, ausgabe, db::now()],
-    )
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    /// The refusal as the relay sends it before closing. `code` is what clients act on.
+    fn meldung(self) -> String {
+        match self {
+            Abgewiesen::Beglaubigung(r) => {
+                json!({"typ":"fehler","text":"beglaubigung","code":r.code()}).to_string()
+            }
+            other => {
+                json!({"typ":"fehler","text":format!("gerät: {}", other.status())}).to_string()
+            }
+        }
+    }
+}
+
+impl From<rusqlite::Error> for Abgewiesen {
+    fn from(_: rusqlite::Error) -> Self {
+        Abgewiesen::Intern
+    }
+}
+
+/// What a device says about itself when its mesh key is entered.
+struct Angaben<'a> {
+    pk: &'a str,
+    name: &'a str,
+    ausgabe: &'a str,
+    /// The mesh key binding (`docs/DEVICE-IDENTITY.md` §4.1), if one was sent.
+    beglaubigung: Option<&'a str>,
+}
+
+/// Mesh keys count only while the device that vouched for them is active in their account.
+const BUERGE_AKTIV: &str =
+    "EXISTS (SELECT 1 FROM devices d WHERE d.device_id = verbund_geraete.geraet
+     AND d.account_id = verbund_geraete.account_id AND d.state = 1)";
+
+/// Enters the mesh key for the caller's account. The key must come with a binding by an
+/// active device of that account ([`mesh_binding::vouching_device`]); nothing is written
+/// otherwise. Entries of the account whose vouching device is gone (removed, replaced, or
+/// entered before bindings existed) are dropped on the way. A key entered for another account
+/// is refused only while a device that is still active there vouches for it.
+fn eintragen(st: &AppState, wer: Caller, g: &Angaben<'_>) -> Result<(), Abgewiesen> {
+    if !gueltiger_pk(g.pk) {
+        return Err(Abgewiesen::Schluessel);
+    }
+    let mut conn = st.db.lock();
+    let buerge = mesh_binding::vouching_device(&conn, wer, g.pk, g.beglaubigung)
+        .map_err(Abgewiesen::Beglaubigung)?;
+    let tx = conn.transaction()?;
+    tx.execute(
+        &format!("DELETE FROM verbund_geraete WHERE account_id=?1 AND NOT {BUERGE_AKTIV}"),
+        [wer.account_id],
+    )?;
+    let fremd: i64 = tx.query_row(
+        &format!(
+            "SELECT COUNT(*) FROM verbund_geraete WHERE pk=?1 AND account_id<>?2 AND {BUERGE_AKTIV}"
+        ),
+        rusqlite::params![g.pk, wer.account_id],
+        |r| r.get(0),
+    )?;
+    if fremd > 0 {
+        return Err(Abgewiesen::Fremd);
+    }
+    let name: String = g.name.chars().take(64).collect();
+    let ausgabe: String = g.ausgabe.chars().take(16).collect();
+    tx.execute(
+        "INSERT INTO verbund_geraete(pk,account_id,name,ausgabe,zuletzt,geraet)
+         VALUES(?1,?2,?3,?4,?5,?6)
+         ON CONFLICT(pk) DO UPDATE SET account_id=excluded.account_id, name=excluded.name,
+             ausgabe=excluded.ausgabe, zuletzt=excluded.zuletzt, geraet=excluded.geraet",
+        rusqlite::params![g.pk, wer.account_id, name, ausgabe, db::now(), buerge],
+    )?;
+    tx.commit()?;
     Ok(())
 }
 
@@ -148,20 +226,35 @@ pub struct GeraetReg {
     name: String,
     #[serde(default)]
     ausgabe: String,
+    #[serde(default)]
+    beglaubigung: Option<String>,
 }
 
-/// `POST /v1/verbund/geraet` — assigns a device key to the account.
+/// `POST /v1/verbund/geraet` — assigns a mesh key to the account; needs the key's binding.
 pub async fn geraet(
     State(st): State<Arc<AppState>>,
     h: HeaderMap,
     Json(g): Json<GeraetReg>,
 ) -> impl IntoResponse {
-    let Some(acc) = bearer(&h).and_then(|t| crate::entitlements::account_of_token(&st, t)) else {
+    let Some(wer) = bearer(&h).and_then(|t| caller(&st, t)) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    match eintragen(&st, acc, &g.pk, &g.name, &g.ausgabe) {
+    let angaben = Angaben {
+        pk: &g.pk,
+        name: &g.name,
+        ausgabe: &g.ausgabe,
+        beglaubigung: g.beglaubigung.as_deref(),
+    };
+    match eintragen(&st, wer, &angaben) {
         Ok(()) => Json(json!({"ok":true})).into_response(),
-        Err(e) => (e, Json(json!({"error":"schlüssel ungültig oder fremd"}))).into_response(),
+        Err(Abgewiesen::Beglaubigung(r)) => {
+            (StatusCode::FORBIDDEN, Json(json!({"error":r.code()}))).into_response()
+        }
+        Err(e) => (
+            e.status(),
+            Json(json!({"error":"schlüssel ungültig oder fremd"})),
+        )
+            .into_response(),
     }
 }
 
@@ -205,7 +298,10 @@ pub async fn geraete(State(st): State<Arc<AppState>>, h: HeaderMap) -> impl Into
         .unwrap_or_default();
     let conn = st.db.lock();
     let liste: rusqlite::Result<Vec<serde_json::Value>> = conn
-        .prepare("SELECT pk,name,ausgabe,zuletzt FROM verbund_geraete WHERE account_id=?1 ORDER BY name")
+        .prepare(&format!(
+            "SELECT pk,name,ausgabe,zuletzt FROM verbund_geraete
+             WHERE account_id=?1 AND (geraet='' OR {BUERGE_AKTIV}) ORDER BY name"
+        ))
         .and_then(|mut s| {
             let rows = s.query_map(rusqlite::params![acc], |r| {
                 let pk: String = r.get(0)?;
@@ -270,14 +366,16 @@ struct RelaySession {
     out_tx: mpsc::Sender<Message>,
 }
 
-/// Checks the login message, assigns the device to the account and registers the connection.
-/// On refusal returns the protocol message to send before closing.
+/// Checks the login message, enters the mesh key for the account (which needs its binding)
+/// and registers the connection. On refusal returns the protocol message to send before
+/// closing.
 fn admit(
     st: &AppState,
     anm: &serde_json::Value,
 ) -> Result<(RelaySession, mpsc::Receiver<Message>), String> {
-    let acc = crate::entitlements::account_of_token(st, anm["token"].as_str().unwrap_or(""))
+    let wer = caller(st, anm["token"].as_str().unwrap_or(""))
         .ok_or_else(|| r#"{"typ":"fehler","text":"anmeldung"}"#.to_string())?;
+    let acc = wer.account_id;
     let pk = anm["pk"].as_str().unwrap_or("").to_string();
     let name = anm["name"].as_str().unwrap_or("").to_string();
     let ausgabe = anm["ausgabe"].as_str().unwrap_or("").to_string();
@@ -287,8 +385,13 @@ fn admit(
         "client"
     }
     .to_string();
-    eintragen(st, acc, &pk, &name, &ausgabe)
-        .map_err(|e| json!({"typ":"fehler","text":format!("gerät: {e}")}).to_string())?;
+    let angaben = Angaben {
+        pk: &pk,
+        name: &name,
+        ausgabe: &ausgabe,
+        beglaubigung: anm["beglaubigung"].as_str(),
+    };
+    eintragen(st, wer, &angaben).map_err(Abgewiesen::meldung)?;
     let (out_tx, out_rx) = mpsc::channel::<Message>(PUFFER);
     let id = st.verbund.1.fetch_add(1, Ordering::SeqCst) + 1;
     let mut i = st.verbund.lock_inner();

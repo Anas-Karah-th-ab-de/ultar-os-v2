@@ -288,6 +288,11 @@ impl Net {
         self.relay = Some(relay);
     }
 
+    /// Where the connection to the relay stands (`None`: no relay is used).
+    pub fn relay_state(&self) -> Option<crate::relay::State> {
+        self.relay.as_ref().map(|relay| relay.state())
+    }
+
     /// Closes the sockets (the open channels are closed by their owner).
     pub fn stop(&self) {
         if let Some(relay) = &self.relay {

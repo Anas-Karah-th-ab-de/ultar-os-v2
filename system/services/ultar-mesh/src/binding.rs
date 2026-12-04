@@ -93,6 +93,15 @@ impl Binding {
         (label == LABEL && parts.next().is_none()).then_some(Self { device, proof })
     }
 
+    /// The line [`Binding::parse`] reads, without the line feed: what the relay is shown.
+    pub fn line(&self) -> String {
+        let (device, proof) = (
+            URL_SAFE_NO_PAD.encode(self.device),
+            URL_SAFE_NO_PAD.encode(self.proof),
+        );
+        format!("{LABEL} {device} {proof}")
+    }
+
     /// The binding in `file` when it is valid for `mesh_key` (`None`: no file, not a
     /// binding, or one for another mesh key – then none is presented).
     pub fn read(file: &Path, mesh_key: &[u8]) -> Option<Self> {
@@ -199,9 +208,16 @@ mod tests {
         }
     }
 
+    /// The reference vector of `ultar_cloud::identity::tests` and of the relay
+    /// (`ultraos-server/src/mesh_binding.rs`): device key seed `[1; 32]`, mesh key `[7; 32]`.
+    const REFERENCE_PROOF: &str = "db4d138e55085f7ac4d207f45c991d90570e4c4fff265cf1016ece8c034aaacb\
+                                   bfcf52c8fb6833d5ddc00eee9378a019456cbda83a9ff1af6cd4bef47a026a0d";
+
     #[test]
     fn a_binding_holds_for_its_mesh_key_only() {
         let binding = signed(1, &[7; 32]);
+        let proof: String = binding.proof.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(proof, REFERENCE_PROOF);
         assert!(binding.valid_for(&[7; 32]));
         assert!(!binding.valid_for(&[8; 32]), "another mesh key");
         assert!(!binding.valid_for(&[7; 31]), "a cut mesh key");
@@ -248,11 +264,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("mesh.binding");
         let binding = signed(3, &[7; 32]);
-        let line = format!(
-            "{LABEL} {} {}\n",
-            URL_SAFE_NO_PAD.encode(binding.device),
-            URL_SAFE_NO_PAD.encode(binding.proof)
-        );
+        let line = format!("{}\n", binding.line());
         assert_eq!(Binding::read(&file, &[7; 32]), None, "no file");
         std::fs::write(&file, &line).unwrap();
         assert_eq!(Binding::read(&file, &[7; 32]), Some(binding));

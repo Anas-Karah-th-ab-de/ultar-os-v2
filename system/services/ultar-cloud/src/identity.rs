@@ -284,6 +284,16 @@ mod tests {
         assert_eq!(decode_fixed::<32>(parts[1]), Some([0xD1; 32]));
         assert_eq!(decode_fixed::<64>(parts[2]), Some([0x5A; 64]));
         assert!(line.ends_with('\n'));
+        // The reference vector the checking sides carry in their tests (`ultar_mesh::binding`,
+        // `ultraos-server/src/mesh_binding.rs`): device key seed `[1; 32]`, mesh key `[7; 32]`.
+        use ed25519_dalek::Signer;
+        let key = ed25519_dalek::SigningKey::from_bytes(&[1; 32]);
+        let message = mesh_binding_message(&key.verifying_key().to_bytes(), &[7; 32]);
+        assert_eq!(
+            hex::encode(key.sign(&message).to_bytes()),
+            "db4d138e55085f7ac4d207f45c991d90570e4c4fff265cf1016ece8c034aaacb\
+             bfcf52c8fb6833d5ddc00eee9378a019456cbda83a9ff1af6cd4bef47a026a0d"
+        );
     }
 
     #[test]

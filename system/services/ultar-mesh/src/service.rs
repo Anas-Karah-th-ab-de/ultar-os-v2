@@ -58,6 +58,8 @@ pub struct MeshService {
     keys: Keys,
     listen: Listen,
     net: Option<Net>,
+    /// The relay state that was logged last.
+    relay_seen: Option<crate::relay::State>,
     last: Option<MeshState>,
     pub(crate) view: crate::viewbus::ViewHost,
     pub(crate) clip: crate::clip_service::ClipHost,
@@ -137,6 +139,7 @@ impl MeshService {
             keys,
             listen,
             net: None,
+            relay_seen: None,
             last: None,
             view: crate::viewbus::ViewHost::default(),
             clip: crate::clip_service::ClipHost::default(),
@@ -173,6 +176,23 @@ impl MeshService {
                 self.net = Some(net);
             }
             Err(_) => bus.log(Record::new(Level::Warn, "mesh.listen_failed")),
+        }
+    }
+
+    /// Says in the log when the relay connection changes, and why it is not up (no token,
+    /// no binding, refused): a device that is not at the relay does not fail silently.
+    fn note_relay(&mut self, bus: &Bus<'_, Self>) {
+        let now = self.net.as_ref().and_then(Net::relay_state);
+        if now == self.relay_seen {
+            return;
+        }
+        self.relay_seen = now;
+        if let Some(state) = now {
+            let level = match state {
+                crate::relay::State::Online | crate::relay::State::Offline => Level::Info,
+                _ => Level::Warn,
+            };
+            bus.log(Record::new(level, state.log_key()));
         }
     }
 
@@ -524,6 +544,7 @@ impl Service for MeshService {
         self.expire_thinking(now);
         self.expire_acting(now);
         self.expire_view(now, bus);
+        self.note_relay(bus);
         let left = self.runtime.tick(now);
         self.host(left, bus);
     }

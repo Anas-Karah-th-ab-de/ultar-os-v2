@@ -7,7 +7,12 @@
 //! Frame (binary): `[type:1][key:32][session:8][payload]`, type 1 = open, 2 = data,
 //! 3 = close, 4 = unreachable. The sender writes the target into `key`; the relay replaces
 //! it with the sender. The login is one JSON text; its field names are those of the server.
+//!
+//! The relay enters a mesh key only with the device key's binding for it
+//! (`docs/DEVICE-IDENTITY.md` §4.1), so the login carries the binding the account service
+//! wrote. Without one this device does not sign in at all, and [`Relay::state`] says why.
 
+use crate::binding::Binding;
 use crate::secure::{Rx, Tx};
 use rand::Rng;
 use std::collections::HashMap;
@@ -26,6 +31,9 @@ const UNREACHABLE: u8 = 4;
 const HEAD: usize = 41;
 const POLL: Duration = Duration::from_millis(50);
 const MAX_WAIT: u64 = 30;
+/// Seconds a refused binding is held back when neither token nor binding change. The relay
+/// refuses the same statement again, so asking sooner only loads it.
+const REFUSED_WAIT: u64 = 600;
 
 /// How this device signs in at the relay.
 #[derive(Clone, Debug)]
@@ -38,10 +46,86 @@ pub struct Login {
     /// it after sign-in and removes it on sign-out, so the relay follows without a restart.
     /// When set, it is used instead of `token`; while it is missing the relay waits.
     pub token_file: Option<std::path::PathBuf>,
+    /// The file with the device key's binding of this device's mesh key, read again before
+    /// every connection like the token. While it is missing or not valid for the mesh key
+    /// (`None` as well) this device does not sign in.
+    pub binding_file: Option<std::path::PathBuf>,
     /// This device's name (data).
     pub name: String,
     /// Its kind as a word.
     pub kind: String,
+}
+
+/// Where the connection to the relay stands and, when it is not up, why.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum State {
+    /// Not signed in: not tried yet, or the relay cannot be reached (tried again with
+    /// growing pauses).
+    Offline,
+    /// Signed in.
+    Online,
+    /// No device token: nobody is signed in to the account on this device.
+    NoToken,
+    /// No valid binding of the mesh key: this device has no device key (not signed in, or
+    /// it was removed from the account). Nothing is sent to the relay.
+    NoBinding,
+    /// The relay refused the token.
+    TokenRefused,
+    /// The relay refused the binding: the device key is not an active device of the account,
+    /// or relay and device do not agree on the binding (one of them needs an update). Not
+    /// tried again until token or binding change (or [`REFUSED_WAIT`] passed).
+    BindingRefused,
+}
+
+impl State {
+    /// The log message for this state.
+    pub fn log_key(self) -> &'static str {
+        match self {
+            State::Offline => "mesh.relay_offline",
+            State::Online => "mesh.relay_online",
+            State::NoToken => "mesh.relay_no_token",
+            State::NoBinding => "mesh.relay_no_binding",
+            State::TokenRefused => "mesh.relay_token_refused",
+            State::BindingRefused => "mesh.relay_binding_refused",
+        }
+    }
+}
+
+/// What this device signs in with.
+#[derive(PartialEq, Eq)]
+struct Entry {
+    token: String,
+    binding: String,
+}
+
+fn entry(login: &Login, own: &[u8]) -> Result<Entry, State> {
+    let token = match &login.token_file {
+        Some(file) => std::fs::read_to_string(file)
+            .ok()
+            .map(|t| t.trim().to_owned())
+            .filter(|t| !t.is_empty() && t.len() <= 4096)
+            .ok_or(State::NoToken)?,
+        None => login.token.clone(),
+    };
+    let file = login.binding_file.as_deref().ok_or(State::NoBinding)?;
+    let binding = Binding::read(file, own).ok_or(State::NoBinding)?;
+    Ok(Entry {
+        token,
+        binding: binding.line(),
+    })
+}
+
+/// What the relay's first answer means.
+fn answer(text: &str) -> Result<(), State> {
+    let value = serde_json::from_str::<serde_json::Value>(text).unwrap_or_default();
+    match (value["typ"].as_str(), value["code"].as_str()) {
+        (Some("bereit"), _) => Ok(()),
+        (Some("fehler"), Some("binding_required" | "binding_invalid")) => {
+            Err(State::BindingRefused)
+        }
+        (Some("fehler"), _) if value["text"] == "anmeldung" => Err(State::TokenRefused),
+        _ => Err(State::Offline),
+    }
 }
 
 type Session = (Vec<u8>, [u8; 8]);
@@ -54,6 +138,7 @@ pub struct Relay {
     out: Mutex<Option<mpsc::Sender<Vec<u8>>>>,
     sessions: Mutex<HashMap<Session, Inbox>>,
     devices: Mutex<Vec<Vec<u8>>>,
+    state: Mutex<State>,
     stop: AtomicBool,
 }
 
@@ -235,32 +320,48 @@ impl Relay {
         }
     }
 
+    fn sign_in(login: &Login, own: &[u8], entry: &Entry) -> Result<Socket, State> {
+        let (mut socket, _) =
+            tungstenite::connect(login.url.as_str()).map_err(|_| State::Offline)?;
+        let hello = serde_json::json!({
+            "token": entry.token, "pk": hex(own), "name": login.name,
+            "ausgabe": login.kind, "rolle": "dienst", "kerne": 0, "frei": 0,
+            "beglaubigung": entry.binding,
+        });
+        socket
+            .send(Message::Text(hello.to_string()))
+            .map_err(|_| State::Offline)?;
+        match socket.read() {
+            Ok(Message::Text(text)) => answer(&text).map(|()| socket),
+            _ => Err(State::Offline),
+        }
+    }
+
+    /// One connection, from sign-in to its end. `Err`: it never came up, and why.
     fn session(
         self: &Arc<Self>,
         login: &Login,
         own: &[u8],
+        entry: &Entry,
         incoming: &mpsc::Sender<Halves>,
-    ) -> Option<()> {
-        let token = match &login.token_file {
-            Some(file) => std::fs::read_to_string(file)
-                .ok()
-                .map(|t| t.trim().to_owned())
-                .filter(|t| !t.is_empty() && t.len() <= 4096)?,
-            None => login.token.clone(),
-        };
-        let (mut socket, _) = tungstenite::connect(login.url.as_str()).ok()?;
-        let hello = serde_json::json!({
-            "token": token, "pk": hex(own), "name": login.name,
-            "ausgabe": login.kind, "rolle": "dienst", "kerne": 0, "frei": 0,
-        });
-        socket.send(Message::Text(hello.to_string())).ok()?;
-        match socket.read().ok()? {
-            Message::Text(text) if text.contains("\"bereit\"") => {}
-            _ => return None,
-        }
+    ) -> Result<(), State> {
+        let mut socket = Self::sign_in(login, own, entry)?;
         poll(&mut socket);
         let (out, queued) = mpsc::channel::<Vec<u8>>();
-        *self.out.lock().ok()? = Some(out);
+        *self.out.lock().map_err(|_| State::Offline)? = Some(out);
+        self.set(State::Online);
+        let _ = self.serve(&mut socket, own, &queued, incoming);
+        Ok(())
+    }
+
+    /// Carries frames until the connection ends (`None`) or the relay is left (`Some`).
+    fn serve(
+        self: &Arc<Self>,
+        socket: &mut Socket,
+        own: &[u8],
+        queued: &mpsc::Receiver<Vec<u8>>,
+        incoming: &mpsc::Sender<Halves>,
+    ) -> Option<()> {
         while !self.stop.load(Ordering::SeqCst) {
             for bytes in queued.try_iter().take(256) {
                 socket.write(Message::Binary(bytes)).ok()?;
@@ -279,6 +380,61 @@ impl Relay {
         }
         let _ = socket.close(None);
         Some(())
+    }
+
+    /// Where the connection stands and, when it is not up, why.
+    pub fn state(&self) -> State {
+        self.state.lock().map_or(State::Offline, |s| *s)
+    }
+
+    fn set(&self, state: State) {
+        if let Ok(mut now) = self.state.lock() {
+            *now = state;
+        }
+    }
+
+    /// Waits `wait` seconds before the next try. After a refused binding (`held`: what was
+    /// refused) it waits until token or binding differ from that, at most [`REFUSED_WAIT`].
+    fn pause(&self, wait: u64, login: &Login, own: &[u8], held: Option<&Entry>) {
+        let seconds = if held.is_some() { REFUSED_WAIT } else { wait };
+        for _ in 0..seconds {
+            for _ in 0..10 {
+                if self.stop.load(Ordering::SeqCst) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            if held.is_some_and(|held| entry(login, own).ok().as_ref() != Some(held)) {
+                return;
+            }
+        }
+    }
+
+    /// Signs in and stays there until the relay is left.
+    fn run(self: &Arc<Self>, login: &Login, own: &[u8], incoming: &mpsc::Sender<Halves>) {
+        let mut wait = 1;
+        while !self.stop.load(Ordering::SeqCst) {
+            let entry = entry(login, own);
+            let ended = match &entry {
+                Ok(entry) => self.session(login, own, entry, incoming),
+                Err(state) => Err(*state),
+            };
+            self.forget();
+            let state = ended.err().unwrap_or(State::Offline);
+            self.set(state);
+            wait = if ended.is_ok() {
+                1
+            } else {
+                (wait * 2).min(MAX_WAIT)
+            };
+            let held = entry.as_ref().ok();
+            self.pause(
+                wait,
+                login,
+                own,
+                held.filter(|_| state == State::BindingRefused),
+            );
+        }
     }
 
     fn forget(&self) {
@@ -302,27 +458,11 @@ impl Relay {
             out: Mutex::new(None),
             sessions: Mutex::new(HashMap::new()),
             devices: Mutex::new(Vec::new()),
+            state: Mutex::new(State::Offline),
             stop: AtomicBool::new(false),
         });
         let worker = relay.clone();
-        let _ = std::thread::Builder::new().spawn(move || {
-            let mut wait = 1;
-            while !worker.stop.load(Ordering::SeqCst) {
-                let connected = worker.session(&login, &own, &incoming).is_some();
-                worker.forget();
-                wait = if connected {
-                    1
-                } else {
-                    (wait * 2).min(MAX_WAIT)
-                };
-                for _ in 0..wait * 10 {
-                    if worker.stop.load(Ordering::SeqCst) {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-            }
-        });
+        let _ = std::thread::Builder::new().spawn(move || worker.run(&login, &own, &incoming));
         relay
     }
 }
@@ -339,5 +479,24 @@ mod tests {
         assert_eq!(unhex(&"g".repeat(64)), None);
         let f = frame(DATA, &[7; 32], &[1; 8], b"xy");
         assert_eq!((f.len(), f[0], f[HEAD]), (HEAD + 2, DATA, b'x'));
+    }
+
+    #[test]
+    fn the_relays_first_answer_says_how_to_go_on() {
+        assert_eq!(answer(r#"{"typ":"bereit"}"#), Ok(()));
+        for code in ["binding_required", "binding_invalid"] {
+            let text = format!(r#"{{"typ":"fehler","text":"beglaubigung","code":"{code}"}}"#);
+            assert_eq!(answer(&text), Err(State::BindingRefused));
+        }
+        let token = r#"{"typ":"fehler","text":"anmeldung"}"#;
+        assert_eq!(answer(token), Err(State::TokenRefused));
+        for other in [
+            r#"{"typ":"fehler","text":"zu viele Verbindungen"}"#,
+            "",
+            "bereit",
+            "[]",
+        ] {
+            assert_eq!(answer(other), Err(State::Offline), "{other}");
+        }
     }
 }

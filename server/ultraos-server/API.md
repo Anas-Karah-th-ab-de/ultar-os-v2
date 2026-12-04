@@ -345,18 +345,29 @@ the current one of its number relays nothing. To managing devices the server sen
 
 ---
 
-## 4. Ultar-Verbund (unchanged protocol, German field names)
+## 4. Ultar-Verbund (German field names; mesh key binding required since schema 4)
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/v1/verbund/geraet` | Bearer | Body `{"pk":"<64 hex>","name":"…","ausgabe":"…"}` → `{"ok":true}`. `400` invalid key, `409` key belongs to another account (body `{"error":"…"}` with the text of the first release). |
+| POST | `/v1/verbund/geraet` | Bearer | Body `{"pk":"<64 hex>","name":"…","ausgabe":"…","beglaubigung":"…"}` → `{"ok":true}`. `400` invalid key, `409` key belongs to another account whose vouching device is still active (body `{"error":"…"}` with the text of the first release), `403` `{"error":"binding_required"}` / `{"error":"binding_invalid"}` (see below). |
 | POST | `/v1/verbund/geraet/entfernen` | Bearer | Body `{"pk":"…"}` → `{"entfernt":0|1}`. |
-| GET | `/v1/verbund/geraete` | Bearer | `{"geraete":[{"pk","name","ausgabe","zuletzt","online"}]}`. |
-| GET (WS) | `/v1/verbund/relais` | first frame `{"token","pk","name","ausgabe","rolle","kerne","frei"}` | Relay of binary frames `[type:1][pk:32][session:8][payload]` between devices of one account; content is Noise-encrypted end to end. Frames ≤ 70 KiB, 512 frames buffered per connection, 64 connections per account. |
+| GET | `/v1/verbund/geraete` | Bearer | `{"geraete":[{"pk","name","ausgabe","zuletzt","online"}]}`. Keys whose vouching device was removed or replaced are not listed. |
+| GET (WS) | `/v1/verbund/relais` | first frame `{"token","pk","name","ausgabe","rolle","kerne","frei","beglaubigung"}` | Answer `{"typ":"bereit"}`, or `{"typ":"fehler","text":"…"}` and close (`text` `anmeldung`: token; `beglaubigung` with `"code":"binding_required"` or `"binding_invalid"`). Relay of binary frames `[type:1][pk:32][session:8][payload]` between devices of one account; content is Noise-encrypted end to end. Frames ≤ 70 KiB, 512 frames buffered per connection, 64 connections per account. |
 | GET | `/v1/verbund/statistik` | none | `{"verbindungen":n,"rahmen":n,"verworfen":n}`. |
 
 Missing/invalid token on the three HTTP endpoints: `401` with an empty body (as in the first
 release).
+
+**Mesh key binding** (`docs/DEVICE-IDENTITY.md` §4.1, `src/mesh_binding.rs`). `beglaubigung` is the
+line `ultar-device-mesh-v1 <device key> <signature>` (base64url without padding, at most 160
+bytes): the Ed25519 device key's signature over `"ultar-device-mesh-v1" ‖ 0x00 ‖ device key ‖ pk`.
+The key `pk` is entered and admitted only if the signature verifies (strict; weak keys refused)
+and the device key belongs to an **active** device of the token's account – with a device token,
+to the token's own device. `binding_required`: the field is missing or empty (a client from
+before; it must be updated). `binding_invalid`: anything else. A refusal stores nothing. Each
+entry keeps the id of the vouching device; entries without an active one are deleted when a
+device of the account next enters a key. The server is no trust anchor between devices: devices
+that meet through the relay still pair with their code.
 
 ---
 

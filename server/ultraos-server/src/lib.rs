@@ -46,6 +46,7 @@ pub mod error;
 pub mod files;
 pub mod guard;
 pub mod identity;
+pub mod mesh_binding;
 pub mod migrate;
 mod migrate_v2;
 pub mod msg;

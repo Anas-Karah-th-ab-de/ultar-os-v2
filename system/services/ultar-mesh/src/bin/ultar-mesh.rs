@@ -10,7 +10,8 @@
 //!
 //! `--public-key-file`: where the public mesh key is written for the account service;
 //! `--binding-file`: where that service puts the device key's statement about it
-//! (`docs/DEVICE-IDENTITY.md` §4.1). Without them the mesh key is not bound.
+//! (`docs/DEVICE-IDENTITY.md` §4.1). Without them the mesh key is not bound, and without a
+//! binding this device does not sign in at the relay (the relay asks for it).
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -85,6 +86,8 @@ fn listen(args: &CommonArgs) -> Result<Listen, Msg> {
     let token_file = args
         .path("relay-token-file")
         .map_err(|_| Msg::BadArguments)?;
+    // It enters this device's mesh key only with the device key's binding for it.
+    let binding_file = args.path("binding-file").map_err(|_| Msg::BadArguments)?;
     let relay = args
         .option("relay")
         .zip(token_file)
@@ -92,6 +95,7 @@ fn listen(args: &CommonArgs) -> Result<Listen, Msg> {
             url: url.to_owned(),
             token: String::new(),
             token_file: Some(file),
+            binding_file,
             name: name(args),
             kind: kind_word(args),
         });

@@ -14,13 +14,15 @@
 //!
 //! Version 2 (device identity, see `docs/DEVICE-IDENTITY.md` §9): [`crate::migrate_v2`].
 //! Version 3 (approval of added devices): `devices.approved`, `devices.key_since`.
+//! Version 4 (mesh key binding, `docs/DEVICE-IDENTITY.md` §4.1): `verbund_geraete.geraet`, the id
+//! of the device that vouched for the mesh key (empty for rows from before).
 
 use crate::db::DbError;
 use crate::search;
 use rusqlite::{Connection, Transaction};
 
 /// The schema version this build reads and writes.
-pub const LATEST: i64 = 3;
+pub const LATEST: i64 = 4;
 
 /// Brings the database to [`LATEST`]. Idempotent.
 pub fn run(conn: &mut Connection) -> Result<(), DbError> {
@@ -42,6 +44,9 @@ pub fn run(conn: &mut Connection) -> Result<(), DbError> {
     }
     if found < 3 {
         crate::migrate_v2::apply_v3(&tx)?;
+    }
+    if found < 4 {
+        add_column(&tx, "verbund_geraete", "geraet", "TEXT NOT NULL DEFAULT ''")?;
     }
     if found < LATEST {
         tx.pragma_update(None, "user_version", LATEST)?;
@@ -262,6 +267,24 @@ mod tests {
             )
             .unwrap();
         assert_eq!(nightly, 0, "a channel that already had releases stays open");
+    }
+
+    #[test]
+    fn mesh_keys_from_before_bindings_survive_without_a_vouching_device() {
+        let mut c = old_db();
+        c.execute_batch(
+            "INSERT INTO accounts VALUES(1,'anna','h',1);
+             INSERT INTO verbund_geraete VALUES('ab',1,'laptop','laptop',5);",
+        )
+        .unwrap();
+        run(&mut c).unwrap();
+        run(&mut c).unwrap();
+        let row: (String, String) = c
+            .query_row("SELECT name, geraet FROM verbund_geraete", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(row, ("laptop".to_string(), String::new()));
     }
 
     #[test]
