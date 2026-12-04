@@ -667,6 +667,7 @@ impl Request {
             } => {
                 w.u32(surface.0).bool(*enabled).u8(*purpose);
             }
+            Request::ConfigureAppLook(look) => look.encode(w),
             other => other.encode_session(w),
         }
     }
@@ -795,7 +796,6 @@ impl Request {
                 w.u32(surface.0);
                 shape.encode(w);
             }
-            Request::ConfigureAppLook(look) => look.encode(w),
             _ => {}
         }
     }
