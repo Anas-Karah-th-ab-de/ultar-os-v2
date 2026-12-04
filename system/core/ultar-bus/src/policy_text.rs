@@ -249,7 +249,7 @@ fn pattern(line: usize, text: &str) -> Result<Pattern, PolicyError> {
 
 fn build_rule(draft: Draft) -> Result<Rule, PolicyError> {
     let mut identity = None;
-    let mut lists: [Vec<Pattern>; 4] = Default::default();
+    let mut lists: [Vec<Pattern>; 5] = Default::default();
     for (line, key, value) in draft.entries {
         let slot = match key.as_str() {
             "identity" => None,
@@ -257,6 +257,7 @@ fn build_rule(draft: Draft) -> Result<Rule, PolicyError> {
             "call" => Some(1),
             "publish" => Some(2),
             "subscribe" => Some(3),
+            "pass_fd" => Some(4),
             _ => return fail(line, PolicyErrorKind::UnknownKey),
         };
         match (slot, value) {
@@ -272,13 +273,14 @@ fn build_rule(draft: Draft) -> Result<Rule, PolicyError> {
     let Some(identity) = identity else {
         return fail(draft.line, PolicyErrorKind::MissingIdentity);
     };
-    let [register, call, publish, subscribe] = lists;
+    let [register, call, publish, subscribe, pass_fd] = lists;
     Ok(Rule {
         identity,
         register,
         call,
         publish,
         subscribe,
+        pass_fd,
     })
 }
 

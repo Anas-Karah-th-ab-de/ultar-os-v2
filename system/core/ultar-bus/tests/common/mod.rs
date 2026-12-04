@@ -1,5 +1,6 @@
 //! Helpers shared by the integration tests.
 #![allow(dead_code)]
+pub mod files;
 
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};

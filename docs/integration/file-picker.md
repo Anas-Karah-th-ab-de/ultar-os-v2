@@ -29,7 +29,8 @@ needs a file or a folder opens the Files window; the person walks to the place a
 * The picker is an ordinary Files window, not a dialog tied to the asking window, and not yet drawn in
   the compositor's trusted frame. Apps without file areas (Store apps, apps from other systems) get
   nothing from a path: for them the answer must carry the open file itself (a descriptor over the bus,
-  `docs/OFFEN-PLAN.md` 6.1) – stage D1b.
+  `docs/OFFEN-PLAN.md` 6.1) – stage D1b. The bus can do that since 04.12. (rule `pass_fd`,
+  `docs/integration/ultar-bus.md`); the picker's answer does not carry a descriptor yet.
 * "Save as" (a new name) is not part of this stage; the office apps still open what they are started
   with.
 * Every subscriber of `files.picked` hears every answer (today: Settings alone).
@@ -68,5 +69,5 @@ a file that **does not exist yet**: a name Files would make itself, in the folde
 is taken, empty or has a `/` does nothing (no replacing through the picker). Files writes nothing –
 the requester saves at the place it was given. Test: `apps/ultar-files/tests/pick.rs`.
 Not there yet: an app that uses it (the office apps still save where they opened), "replace?" for a
-taken name, and – as before – handing over the open file itself instead of a path (D1b: needs file
-descriptors on the bus), which is what apps without file areas need.
+taken name, and – as before – handing over the open file itself instead of a path (D1b: the bus
+passes descriptors since 04.12., the picker does not use it yet), which is what apps without file areas need.

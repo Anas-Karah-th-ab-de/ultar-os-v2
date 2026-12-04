@@ -3,15 +3,15 @@
 //! handshake before it runs in the listener's gate (`gate.rs`).
 
 use super::observe::BrokerEvent;
-use super::route::{handle, Rules};
-use super::state::{ConnEntry, ConnId, Frame, LinkControl};
+use super::route::{handle_fds, Rules};
+use super::state::{ConnEntry, ConnId, LinkControl, Outgoing};
 use super::{LiveGuard, Shared};
 use crate::error::{BusError, ErrorCode};
+use crate::fds::{borrowed, read_envelope_fds, write_frame_fds};
 use crate::identity::Identity;
 use crate::message::encode;
 use crate::sync::{lock, read};
-use crate::wire::{read_envelope, write_envelope, Envelope, Kind, Welcome, PROTOCOL_VERSION};
-use std::io::Write;
+use crate::wire::{write_envelope, Envelope, Kind, Welcome, PROTOCOL_VERSION};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -41,7 +41,12 @@ pub(crate) fn reject(mut stream: &UnixStream, err: &BusError) {
 }
 
 /// What a session needs after admission: id, control, outbox, queued bytes.
-pub(crate) type Admitted = (ConnId, Arc<LinkControl>, Receiver<Frame>, Arc<AtomicUsize>);
+pub(crate) type Admitted = (
+    ConnId,
+    Arc<LinkControl>,
+    Receiver<Outgoing>,
+    Arc<AtomicUsize>,
+);
 
 /// Adds the connection to the routing state and queues its `Welcome`;
 /// `limit` is the most connections of `listener`.
@@ -154,11 +159,15 @@ fn run_session(
 }
 
 /// Reads envelopes and routes them until the connection ends.
-fn read_loop(shared: &Shared, mut stream: &UnixStream, conn: ConnId, control: &LinkControl) {
+fn read_loop(shared: &Shared, stream: &UnixStream, conn: ConnId, control: &LinkControl) {
     loop {
-        let envelope = match read_envelope(&mut stream, shared.config.max_frame) {
-            Ok(envelope) => envelope,
-            Err(err @ (BusError::FrameTooLarge { .. } | BusError::Malformed)) => {
+        let (envelope, fds) = match read_envelope_fds(stream, shared.config.max_frame) {
+            Ok(received) => received,
+            Err(
+                err @ (BusError::FrameTooLarge { .. }
+                | BusError::Malformed
+                | BusError::TooManyDescriptors),
+            ) => {
                 control.set_reason(err.code());
                 protocol_error(shared, conn, err.code());
                 return;
@@ -171,7 +180,7 @@ fn read_loop(shared: &Shared, mut stream: &UnixStream, conn: ConnId, control: &L
             config: &shared.config,
         };
         let mut state = lock(&shared.state);
-        if let Err(code) = handle(&mut state, &rules, conn, envelope) {
+        if let Err(code) = handle_fds(&mut state, &rules, conn, envelope, fds) {
             control.set_reason(code);
             drop(state);
             protocol_error(shared, conn, code);
@@ -196,17 +205,20 @@ fn protocol_error(shared: &Shared, conn: ConnId, code: ErrorCode) {
 /// closing is sent as last frame when the peer can still take it.
 fn write_loop(
     mut stream: &UnixStream,
-    outbox: &Receiver<Frame>,
+    outbox: &Receiver<Outgoing>,
     control: &LinkControl,
     queued: &AtomicUsize,
 ) {
     let mut writable = true;
-    while let Ok(frame) = outbox.recv() {
+    while let Ok(out) = outbox.recv() {
         if control.is_closing() {
             break;
         }
-        let written = stream.write_all(&frame);
-        queued.fetch_sub(frame.len(), Ordering::SeqCst);
+        // the descriptors leave with the frame; the broker's copies are
+        // closed when `out` is dropped
+        let written = write_frame_fds(stream, &out.frame, &borrowed(&out.fds));
+        queued.fetch_sub(out.frame.len(), Ordering::SeqCst);
+        control.release_fds(out.fds.len());
         if written.is_err() {
             writable = false;
             break;
