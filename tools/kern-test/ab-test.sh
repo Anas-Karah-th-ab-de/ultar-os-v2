@@ -97,6 +97,9 @@ offline_root=/media
 reserve_mib=1
 health_service=none
 CONF
+  # the gate drives the installed system through the kernel console; an installed system offers it only
+  # with developer access (shell::console_open, tools/kern-test/konsole-zu.sh)
+  printf '# developer access on (test system)\n' > "$R/etc/ultar/entwickler"
   mke2fs -q -t ext4 -L "system-$1" -d "$R" "$W/sys-$1.ext4" "${4:-16M}"
   root_owned "$W/sys-$1.ext4" "$R"
   rm -rf "$R"

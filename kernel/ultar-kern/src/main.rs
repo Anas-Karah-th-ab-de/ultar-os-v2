@@ -270,6 +270,11 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         werkstatt::report();
     }
     kprintln!("{}", sprache::t("bereit").replace("{}", &alloc::format!("{}", arch::uptime_ms())));
+    // an installed system (quiet start, started by the A/B loader, or with a system language) offers the
+    // kernel console only with developer access; a test image or an installation medium keeps it
+    shell::set_installed(
+        !install::startmedium_ist_installer() && (ruhig || bootslot::slot().is_some() || fs::stat("/etc/ultar/sprache").is_some()),
+    );
     // Installationsmedium (Startpartition ULTAR-INSTALL): grafische Installation direkt starten
     if install::startmedium_ist_installer() {
         if !install::sitzung_starten() {

@@ -23,6 +23,8 @@
 #       owner/group/mode of device nodes, evdev capability ioctls, /sys/class/input; a USB keyboard that
 #       comes and goes gets its own event node (geraete-hotplug.py),
 #   5e2. power off and restart from a process end the machine (ausschalten.sh, AUSSCHALTEN: ALLES OK),
+#   5e3. the kernel console of an installed system takes commands only with developer access
+#       (konsole-zu.sh, KONSOLE-ZU: ALLES OK),
 #   5f. the same programs on VMware-like hardware without virtio (vmware-like.sh),
 #   5f2. virtio-gpu, the kernel's own display driver in VMs: bound, picture, mode change, display-changed event
 #       (virtio-gpu.sh, VIRTIO-GPU: ALLES OK; VIRTIO_GPU=0 skips it),
@@ -136,6 +138,13 @@ if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-/tmp/ausschalten.log}" 2>&1
   echo "ok    AUSSCHALTEN: ALLES OK"
 else
   echo "FAIL  AUSSCHALTEN"; tail -30 "${AUS_LOG:-/tmp/ausschalten.log}"; exit 1
+fi
+# The kernel console runs every command with the kernel's rights and without a login: an installed system
+# offers it (and the start page's terminal tile) only with developer access (konsole-zu.sh).
+if bash tools/kern-test/konsole-zu.sh > "${KONSOLE_ZU_LOG:-/tmp/konsole-zu.log}" 2>&1; then
+  echo "ok    $(tail -1 "${KONSOLE_ZU_LOG:-/tmp/konsole-zu.log}")"
+else
+  echo "FAIL  KONSOLE-ZU"; tail -30 "${KONSOLE_ZU_LOG:-/tmp/konsole-zu.log}"; exit 1
 fi
 # The same image on VMware-like hardware without any virtio device (AHCI/NVMe, e1000/e1000e, xHCI or PS/2,
 # VMware SVGA II): tools/kern-test/vmware-like.sh. VMWARE_LIKE=0 skips it.
