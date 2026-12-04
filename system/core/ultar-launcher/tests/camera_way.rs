@@ -17,7 +17,10 @@ fn an_app_declaring_the_camera_keeps_no_camera_right() {
     let (_, none) = kept_rights(kernel_rights(&["sound".into()]).unwrap(), allowed);
     assert!(!none);
     let (_, refused) = kept_rights(declared, KERNEL_SOUND);
-    assert!(!refused, "a profile without the camera gives no socket either");
+    assert!(
+        !refused,
+        "a profile without the camera gives no socket either"
+    );
 }
 
 #[test]

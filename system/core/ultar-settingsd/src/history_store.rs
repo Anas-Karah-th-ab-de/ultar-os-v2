@@ -74,7 +74,13 @@ mod tests {
         let dir = dir("save");
         assert!(load(&dir).is_empty(), "no file: empty");
         let mut history = History::default();
-        history.record(7, "appearance.theme", Value::text("dark"), Value::text("light"), "app.settings");
+        history.record(
+            7,
+            "appearance.theme",
+            Value::text("dark"),
+            Value::text("light"),
+            "app.settings",
+        );
         save(&dir, &history).unwrap();
         let again = load(&dir);
         assert_eq!(again.entries(), history.entries());
@@ -83,7 +89,10 @@ mod tests {
         bytes[last] ^= 0xFF;
         std::fs::write(dir.join(FILE), &bytes).unwrap();
         assert!(load(&dir).is_empty(), "damaged: starts empty");
-        assert!(dir.join(format!("{FILE}.damaged")).exists(), "and is kept aside");
+        assert!(
+            dir.join(format!("{FILE}.damaged")).exists(),
+            "and is kept aside"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

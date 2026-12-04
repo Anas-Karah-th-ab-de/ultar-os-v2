@@ -47,9 +47,19 @@ pub fn shown(w: &Window, badge: Option<Badge>, now: u64) -> bool {
 /// Where the tag of size `size` (device pixels) goes for the window frame `f` (device) on
 /// the output `screen` (device): at the reading start, hanging `above` pixels over the top
 /// edge – inside the screen, where the top edge is the screen's.
-pub fn place(f: Rect, size: (i32, i32), screen: Rect, (above, inset): (i32, i32), rtl: bool) -> Rect {
+pub fn place(
+    f: Rect,
+    size: (i32, i32),
+    screen: Rect,
+    (above, inset): (i32, i32),
+    rtl: bool,
+) -> Rect {
     let (w, h) = size;
-    let x = if rtl { f.max_x() - inset - w } else { f.x + inset };
+    let x = if rtl {
+        f.max_x() - inset - w
+    } else {
+        f.x + inset
+    };
     let y = (f.y - above).max(screen.y + inset.min(above));
     Rect::new(x, y, w, h)
 }

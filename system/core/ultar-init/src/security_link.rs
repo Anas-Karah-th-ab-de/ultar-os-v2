@@ -58,7 +58,10 @@ fn follow(client: &Client, topic: &str, tx: Sender<Option<RawEvent>>) -> bool {
 /// One connection: follows, publishes, until the connection or the thread ends.
 fn serve_once(session: &BusSession, gather: &mut Gather, lifecycle: &Lifecycle) {
     let (tx, rx) = channel();
-    if !FOLLOWED.iter().all(|t| follow(session.client(), t, tx.clone())) {
+    if !FOLLOWED
+        .iter()
+        .all(|t| follow(session.client(), t, tx.clone()))
+    {
         return;
     }
     drop(tx);

@@ -457,7 +457,14 @@ pub(crate) fn prepare(
     if !areas.is_empty() {
         env.push((AREAS_ENV.to_owned(), view::AREAS.to_owned()));
     }
-    if let Some(dir) = core.config.paths.apps.camera.as_ref().filter(|_| camera && !foreign) {
+    if let Some(dir) = core
+        .config
+        .paths
+        .apps
+        .camera
+        .as_ref()
+        .filter(|_| camera && !foreign)
+    {
         let (bind, socket) = camera_socket(dir, cell);
         plan.foreign.camera = bind;
         env.push((CAMERA_ENV.to_owned(), socket.to_string_lossy().into_owned()));

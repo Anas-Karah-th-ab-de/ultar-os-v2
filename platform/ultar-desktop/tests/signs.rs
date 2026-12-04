@@ -121,15 +121,26 @@ fn s25_the_lock_screen_says_encrypted_only_when_proven() {
 fn the_helper_badge_follows_the_step() {
     use ultar_bus::messages::agent_marks::Operating;
     let mut d = board_desktop(Lang::En, ThemeKind::Dark);
-    d.windows.push(window(5, "org.ultar.office-suite", "Letter", true));
+    d.windows
+        .push(window(5, "org.ultar.office-suite", "Letter", true));
     d.windows.push(window(6, "org.ultar.notes", "Notes", false));
     let signs = &mut d.svc.signs;
-    assert!(signs.helper_changes(&d.windows).is_empty(), "no step: no badge");
+    assert!(
+        signs.helper_changes(&d.windows).is_empty(),
+        "no step: no badge"
+    );
     signs.set_operating(&Operating::of("office-suite"));
     assert_eq!(signs.helper_changes(&d.windows), vec![(5, true)]);
     assert!(signs.helper_changes(&d.windows).is_empty(), "told once");
     signs.set_operating(&Operating::default());
-    assert_eq!(signs.helper_changes(&d.windows), vec![(5, false)], "the step ended");
+    assert_eq!(
+        signs.helper_changes(&d.windows),
+        vec![(5, false)],
+        "the step ended"
+    );
     signs.set_operating(&Operating::of(""));
-    assert!(signs.helper_changes(&d.windows).is_empty(), "an invalid report marks nothing");
+    assert!(
+        signs.helper_changes(&d.windows).is_empty(),
+        "an invalid report marks nothing"
+    );
 }

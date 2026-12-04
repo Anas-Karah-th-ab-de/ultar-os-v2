@@ -262,11 +262,20 @@ fn s22_a_window_with_its_own_header_keeps_its_origin_tag() {
     let me = std::fs::metadata(&rights).unwrap().uid();
     let mut table = config().rights;
     table.set_apps(AppRights::new(rights, 20000, 20009, me));
-    let mut comp = compositor(Config { rights: table, ..config() }, &[(1000, 700)]);
+    let mut comp = compositor(
+        Config {
+            rights: table,
+            ..config()
+        },
+        &[(1000, 700)],
+    );
     let mut gtk = Peer::hello_as(&mut comp, APP);
     let red = 0xff_00_00;
     let s = gtk.window(&mut comp, 1, red);
-    gtk.send(&Request::ClientHeader { surface: s, on: true });
+    gtk.send(&Request::ClientHeader {
+        surface: s,
+        on: true,
+    });
     gtk.pump(&mut comp);
     assert_eq!(gtk.error(), None);
     if let Some(c) = gtk.last_configure(s) {
@@ -282,7 +291,11 @@ fn s22_a_window_with_its_own_header_keeps_its_origin_tag() {
     let o = comp.state.layout.primary().unwrap().clone();
     let f = to_device(&o, w.frame);
     let (x, y) = (f.x + 24, f.y + 2);
-    assert_ne!(pixel(&comp, x, y), red, "the app's pixels are under the tag");
+    assert_ne!(
+        pixel(&comp, x, y),
+        red,
+        "the app's pixels are under the tag"
+    );
     // the app draws again: the tag stays on top
     if let Some(c) = gtk.last_configure(s) {
         gtk.fill(&mut comp, s, c.serial, (c.width, c.height), red);
@@ -298,11 +311,17 @@ fn s22_a_window_with_its_own_header_keeps_its_origin_tag() {
     });
     gtk.pump(&mut comp);
     let w = &comp.state.windows[0];
-    assert!(origin_tag::shown(w, Some(Badge::Linux), comp.state.now), "on entering fullscreen");
+    assert!(
+        origin_tag::shown(w, Some(Badge::Linux), comp.state.now),
+        "on entering fullscreen"
+    );
     comp.state.now = 10_000 + FLASH_MS;
     comp.state.tick_tags();
     let w = &comp.state.windows[0];
-    assert!(!origin_tag::shown(w, Some(Badge::Linux), comp.state.now), "gone after the moment");
+    assert!(
+        !origin_tag::shown(w, Some(Badge::Linux), comp.state.now),
+        "gone after the moment"
+    );
     // an Ultar app with its own header shows nothing
     let none = &comp.state.windows[0];
     assert!(!origin_tag::shown(none, None, comp.state.now));

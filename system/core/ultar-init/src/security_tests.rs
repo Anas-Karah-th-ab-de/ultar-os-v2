@@ -1,6 +1,6 @@
 use super::*;
-use ultar_bus::messages::update::Phase;
 use ultar_bus::encode;
+use ultar_bus::messages::update::Phase;
 
 fn event<T: Topic>(message: &T) -> RawEvent {
     RawEvent {
@@ -15,16 +15,25 @@ fn event<T: Topic>(message: &T) -> RawEvent {
 fn encryption_is_what_the_kernel_says_and_nothing_else() {
     assert_eq!(encryption(Some("open\n")), Some(true));
     assert_eq!(encryption(Some("none")), Some(false));
-    assert_eq!(encryption(Some("locked")), Some(false), "not opened at start");
+    assert_eq!(
+        encryption(Some("locked")),
+        Some(false),
+        "not opened at start"
+    );
     assert_eq!(encryption(None), None, "another kernel: unknown");
     assert_eq!(encryption(Some("maybe")), None);
 }
 
 #[test]
 fn the_start_chain_is_checked_only_with_a_signed_verified_root() {
-    let verified = "/dev/mapper/ultar-root is active.\n  type:        VERITY\n  status:      verified\n";
+    let verified =
+        "/dev/mapper/ultar-root is active.\n  type:        VERITY\n  status:      verified\n";
     let corrupted = "  type:        VERITY\n  status:      corrupted\n";
-    assert_eq!(boot_chain(false, Some(verified), true), None, "unprotected start");
+    assert_eq!(
+        boot_chain(false, Some(verified), true),
+        None,
+        "unprotected start"
+    );
     assert_eq!(boot_chain(true, Some(verified), true), Some(true));
     assert_eq!(
         boot_chain(true, Some(verified), false),
@@ -32,7 +41,11 @@ fn the_start_chain_is_checked_only_with_a_signed_verified_root() {
         "a hash nobody signed proves nothing"
     );
     assert_eq!(boot_chain(true, Some(corrupted), true), Some(false));
-    assert_eq!(boot_chain(true, None, true), Some(false), "described, not active");
+    assert_eq!(
+        boot_chain(true, None, true),
+        Some(false),
+        "described, not active"
+    );
 }
 
 #[test]
@@ -42,7 +55,10 @@ fn the_reports_of_the_services_fill_the_facts() {
     let closed = FirewallState { up: true, open: 0 };
     assert!(gather.event(&event(&closed)));
     assert_eq!(gather.facts().firewall, Some(true));
-    assert!(!gather.event(&event(&closed)), "unchanged: nothing to publish");
+    assert!(
+        !gather.event(&event(&closed)),
+        "unchanged: nothing to publish"
+    );
     assert!(gather.event(&event(&FirewallState { up: true, open: 2 })));
     assert_eq!(gather.facts().firewall, Some(false));
     let idle = Progress {
@@ -69,7 +85,11 @@ fn the_reports_of_the_services_fill_the_facts() {
     assert!(!gather.event(&event(&other)));
     assert!(gather.unsigned(None), "not set: the default forbids them");
     assert_eq!(gather.facts().unsigned_allowed, Some(false));
-    assert_eq!(gather.facts().encrypted, Some(true), "the start's facts stay");
+    assert_eq!(
+        gather.facts().encrypted,
+        Some(true),
+        "the start's facts stay"
+    );
 }
 
 #[test]

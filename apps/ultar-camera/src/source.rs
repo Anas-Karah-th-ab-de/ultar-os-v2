@@ -117,8 +117,10 @@ mod tests {
             let mut hello = [0u8; ultar_camstream::proto::HEAD];
             s.read_exact(&mut hello).unwrap();
             let full = ultar_camstream::proto::parse_hello(&hello);
-            s.write_all(&ultar_camstream::proto::answer(Status::Ok)).unwrap();
-            s.write_all(&ultar_camstream::proto::frame_head(3).unwrap()).unwrap();
+            s.write_all(&ultar_camstream::proto::answer(Status::Ok))
+                .unwrap();
+            s.write_all(&ultar_camstream::proto::frame_head(3).unwrap())
+                .unwrap();
             s.write_all(b"jpg").unwrap();
             std::thread::sleep(std::time::Duration::from_millis(300));
             full
@@ -133,7 +135,11 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert_eq!(got, Some(b"jpg".to_vec()));
-        assert_eq!(service.join().unwrap(), Some(Mode::Full), "the full picture is asked for");
+        assert_eq!(
+            service.join().unwrap(),
+            Some(Mode::Full),
+            "the full picture is asked for"
+        );
         let _ = std::fs::remove_file(path);
     }
 }

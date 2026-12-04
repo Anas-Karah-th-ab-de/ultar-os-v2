@@ -89,7 +89,8 @@ fn camera_service(socket: &Path, picture: Vec<u8>) -> std::thread::JoinHandle<Op
         let mut hello = [0u8; proto::HEAD];
         s.read_exact(&mut hello).unwrap();
         s.write_all(&proto::answer(Status::Ok)).unwrap();
-        s.write_all(&proto::frame_head(picture.len()).unwrap()).unwrap();
+        s.write_all(&proto::frame_head(picture.len()).unwrap())
+            .unwrap();
         s.write_all(&picture).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(500));
         proto::parse_hello(&hello)
@@ -129,5 +130,9 @@ fn a_call_reads_the_camera_and_hands_on_the_other_side() {
     };
     assert!(none.capture().is_none());
     assert!(Camera::open(&d.path().join("missing")).is_err());
-    assert_eq!(service.join().unwrap(), Some(Mode::Small), "the small picture of calls");
+    assert_eq!(
+        service.join().unwrap(),
+        Some(Mode::Small),
+        "the small picture of calls"
+    );
 }

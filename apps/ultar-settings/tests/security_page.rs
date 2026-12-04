@@ -143,14 +143,29 @@ fn s17_a_right_is_taken_back_and_an_installation_only_named() {
         subject,
     };
     world.borrow_mut().system.security.0 = vec![
-        entry(9, "network", Subject::Right { app: "notes".into() }),
+        entry(
+            9,
+            "network",
+            Subject::Right {
+                app: "notes".into(),
+            },
+        ),
         entry(8, "notes", Subject::App),
     ];
     let mut app = page(&world);
-    assert!(app.view.node(Act::HistoryUndo(1)).is_none(), "no take back for an app");
-    let undo = app.view.node(Act::HistoryUndo(0)).expect("take back the right");
+    assert!(
+        app.view.node(Act::HistoryUndo(1)).is_none(),
+        "no take back for an app"
+    );
+    let undo = app
+        .view
+        .node(Act::HistoryUndo(0))
+        .expect("take back the right");
     click(&mut app, undo);
     let log = log(&world);
-    assert!(log.iter().any(|l| l == "launcher.revoke notes network"), "{log:?}");
+    assert!(
+        log.iter().any(|l| l == "launcher.revoke notes network"),
+        "{log:?}"
+    );
     assert!(!log.iter().any(|l| l.starts_with("settings.undo")));
 }

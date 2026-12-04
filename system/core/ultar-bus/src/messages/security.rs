@@ -231,7 +231,10 @@ mod tests {
             ..SecurityInputs::default()
         };
         assert_eq!(overview(&only_facts)[0].1, Verdict::Task(Task::OpenUpdates));
-        assert_eq!(overview(&only_facts)[4].1, Verdict::Task(Task::ForbidUnsigned));
+        assert_eq!(
+            overview(&only_facts)[4].1,
+            Verdict::Task(Task::ForbidUnsigned)
+        );
         let first_hand = SecurityInputs {
             unsigned_allowed: Some(false),
             update: Some(UpdateHint::Current),
@@ -251,7 +254,10 @@ mod tests {
             notes_key: None,
             error_key: error.map(str::to_owned),
         };
-        assert_eq!(UpdateHint::of(&at(Phase::Idle, None)), Some(UpdateHint::Current));
+        assert_eq!(
+            UpdateHint::of(&at(Phase::Idle, None)),
+            Some(UpdateHint::Current)
+        );
         assert_eq!(
             UpdateHint::of(&at(Phase::Idle, Some("update.error.network"))),
             Some(UpdateHint::Failed)
@@ -261,6 +267,9 @@ mod tests {
             UpdateHint::of(&at(Phase::RebootRequired, None)),
             Some(UpdateHint::RestartNeeded)
         );
-        assert_eq!(UpdateHint::of(&at(Phase::Staged, None)), Some(UpdateHint::Available));
+        assert_eq!(
+            UpdateHint::of(&at(Phase::Staged, None)),
+            Some(UpdateHint::Available)
+        );
     }
 }

@@ -142,7 +142,10 @@ fn rights_and_installations_are_recorded_only_by_system_services() {
             app: "camera".into()
         }
     );
-    assert_eq!((entries[1].key.as_str(), entries[1].by.as_str()), ("network", "system.shell"));
+    assert_eq!(
+        (entries[1].key.as_str(), entries[1].by.as_str()),
+        ("network", "system.shell")
+    );
     assert_eq!(entries[0].subject, Subject::App);
     assert_eq!(entries[0].new, SettingValue::Flag(true));
     // a right or an app is not taken back by settingsd

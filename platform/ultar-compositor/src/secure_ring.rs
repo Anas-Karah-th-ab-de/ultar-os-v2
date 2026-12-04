@@ -81,7 +81,11 @@ mod tests {
     fn a_rounded_window_gets_a_rounded_ring() {
         let img = ring(8);
         // the square corner outside the arc stays empty
-        assert_eq!(img.pixel(8, 8), Some(0), "no square corner around a round one");
+        assert_eq!(
+            img.pixel(8, 8),
+            Some(0),
+            "no square corner around a round one"
+        );
         // the straight edges are the colour
         assert_eq!(img.pixel(30, 8), Some(GREEN));
         assert_eq!(img.pixel(8, 30), Some(GREEN));

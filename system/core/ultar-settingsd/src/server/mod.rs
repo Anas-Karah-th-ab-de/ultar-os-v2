@@ -276,7 +276,8 @@ impl Worker {
             (self.on_error)(&error);
         }
         self.publish_events();
-        self.saver.save_due(&mut self.history, self.core.dir(), Instant::now());
+        self.saver
+            .save_due(&mut self.history, self.core.dir(), Instant::now());
     }
 
     fn next_input(&mut self, inputs: &Receiver<Input>) -> Option<Input> {

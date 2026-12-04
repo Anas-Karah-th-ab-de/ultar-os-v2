@@ -64,8 +64,16 @@ fn the_facts_come_only_from_those_that_know() {
         ("system.settingsd", "settings.changed"),
     ] {
         assert!(policy.may_publish(&id(owner), what), "{owner} {what}");
-        assert!(policy.may_subscribe(&id("system.init"), &topic(what)), "{what}");
-        for other in ["system.shell", "system.agentd", "app.settings", "app.foreign"] {
+        assert!(
+            policy.may_subscribe(&id("system.init"), &topic(what)),
+            "{what}"
+        );
+        for other in [
+            "system.shell",
+            "system.agentd",
+            "app.settings",
+            "app.foreign",
+        ] {
             assert!(!policy.may_publish(&id(other), what), "{other} {what}");
         }
     }
@@ -81,7 +89,13 @@ fn only_system_services_report_to_the_history() {
     let policy = policy();
     assert!(policy.may_register(&id("system.settingsd"), "history"));
     assert!(policy.may_call(&id("system.launcher"), "history", "record"));
-    for other in ["app.settings", "app.store", "app.foreign", "system.agentd", "app.files"] {
+    for other in [
+        "app.settings",
+        "app.store",
+        "app.foreign",
+        "system.agentd",
+        "app.files",
+    ] {
         assert!(!policy.may_call(&id(other), "history", "record"), "{other}");
     }
 }
@@ -91,8 +105,19 @@ fn only_system_services_report_to_the_history() {
 fn only_the_helper_names_the_app_it_operates() {
     let policy = policy();
     assert!(policy.may_publish(&id("system.agentd"), "agent.operating"));
-    assert!(policy.may_subscribe(&id("system.shell"), &Pattern::parse("agent.operating").unwrap()));
-    for other in ["system.shell", "app.office-suite", "app.foreign", "app.settings"] {
-        assert!(!policy.may_publish(&id(other), "agent.operating"), "{other}");
+    assert!(policy.may_subscribe(
+        &id("system.shell"),
+        &Pattern::parse("agent.operating").unwrap()
+    ));
+    for other in [
+        "system.shell",
+        "app.office-suite",
+        "app.foreign",
+        "app.settings",
+    ] {
+        assert!(
+            !policy.may_publish(&id(other), "agent.operating"),
+            "{other}"
+        );
     }
 }

@@ -30,7 +30,13 @@ use ultar_svckit::msg::Msg;
 fn main() -> ExitCode {
     ultar_svckit::main(
         "ultar-camerad",
-        &["socket", "device", "device-full", "native-socket", "allow-service"],
+        &[
+            "socket",
+            "device",
+            "device-full",
+            "native-socket",
+            "allow-service",
+        ],
         Some(RightSet::of(&[Right::Camera])),
         |args, _| {
             let bad = |_| Msg::BadArguments;

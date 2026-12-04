@@ -123,7 +123,10 @@ impl Gather {
                 self.set(|f| f.firewall = closed)
             }
             Progress::TOPIC => {
-                let hint = event.decode::<Progress>().ok().and_then(|p| UpdateHint::of(&p));
+                let hint = event
+                    .decode::<Progress>()
+                    .ok()
+                    .and_then(|p| UpdateHint::of(&p));
                 self.set(|f| f.update = hint)
             }
             Changed::TOPIC => match event.decode::<Changed>() {

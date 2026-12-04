@@ -205,5 +205,8 @@ fn the_helper_names_the_app_it_operates_only_during_the_step() {
         }
     ));
     let named = seen.iter().position(|a| a.is_some()).unwrap();
-    assert!(seen[named..].ends_with(&[None]), "named, then taken back: {seen:?}");
+    assert!(
+        seen[named..].ends_with(&[None]),
+        "named, then taken back: {seen:?}"
+    );
 }

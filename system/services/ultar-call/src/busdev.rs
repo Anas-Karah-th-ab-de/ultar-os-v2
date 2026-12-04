@@ -180,7 +180,9 @@ impl Device for BusDevice {
     fn video(&self) -> Option<Box<dyn VideoIo>> {
         // the camera service runs only while it is needed: asked to be there first; without a
         // camera the call still shows the other side
-        let _ = self.client.call(&ultar_bus::messages::camera::Prepare {}, PREPARE_WAIT);
+        let _ = self
+            .client
+            .call(&ultar_bus::messages::camera::Prepare {}, PREPARE_WAIT);
         Some(Box::new(CallVideo {
             camera: Camera::open(&self.camera).ok(),
             sink: Box::new(BusPictures(self.client.clone())),

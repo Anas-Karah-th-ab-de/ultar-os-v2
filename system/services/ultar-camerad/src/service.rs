@@ -32,9 +32,8 @@ pub const NATIVE: &str = "app.system";
 /// (`cameras`: their launcher ids, from the service that asked the person). An app of
 /// another profile is never in it, whatever `cameras` names.
 pub fn allowed(apps: &[AppStatus], cameras: &[String]) -> Vec<(u32, String)> {
-    let of = |a: &&AppStatus| {
-        (a.profile == PROFILE && cameras.contains(&a.app)) || a.profile == NATIVE
-    };
+    let of =
+        |a: &&AppStatus| (a.profile == PROFILE && cameras.contains(&a.app)) || a.profile == NATIVE;
     apps.iter()
         .filter(of)
         .map(|a| (a.uid, a.app.clone()))
@@ -47,7 +46,9 @@ pub fn services(text: &str) -> Option<Vec<(u32, String)>> {
     text.split(',')
         .map(|entry| {
             let (uid, name) = entry.trim().split_once(':')?;
-            let valid = !name.is_empty() && name.len() <= 64 && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
+            let valid = !name.is_empty()
+                && name.len() <= 64
+                && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
             valid.then_some((uid.parse().ok()?, name.to_owned()))
         })
         .collect()
@@ -269,7 +270,10 @@ mod tests {
         assert_eq!(services("829:phone"), Some(vec![(829, "phone".to_owned())]));
         assert_eq!(
             services("829:phone, 830:video-call"),
-            Some(vec![(829, "phone".to_owned()), (830, "video-call".to_owned())])
+            Some(vec![
+                (829, "phone".to_owned()),
+                (830, "video-call".to_owned())
+            ])
         );
         for bad in ["phone", "x:phone", "829:", "829:Phone", "829:a b"] {
             assert_eq!(services(bad), None, "{bad}");
@@ -325,7 +329,10 @@ mod tests {
         );
         assert_eq!(allowed(&apps, &[]), vec![camera_app], "taken back");
         let standard = [app("game", 20_002, "app.standard")];
-        assert!(allowed(&standard, &["game".to_owned()]).is_empty(), "never another profile");
+        assert!(
+            allowed(&standard, &["game".to_owned()]).is_empty(),
+            "never another profile"
+        );
         assert!(allowed(&[], &named).is_empty(), "not installed");
     }
 }

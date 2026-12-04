@@ -216,14 +216,32 @@ mod tests {
         let mut h = History::default();
         let typed = Value::text("hunter2");
         assert_eq!(
-            h.record(1, "vpn.office.password", Value::text(""), typed, "app.settings"),
+            h.record(
+                1,
+                "vpn.office.password",
+                Value::text(""),
+                typed,
+                "app.settings"
+            ),
             None
         );
         assert_eq!(
-            h.record(1, "cloud.api_token", Value::text("a"), Value::text("b"), "system.x"),
+            h.record(
+                1,
+                "cloud.api_token",
+                Value::text("a"),
+                Value::text("b"),
+                "system.x"
+            ),
             None
         );
-        let ask = h.record(1, "sharing.files.password", Value::Bool(false), Value::Bool(true), "app.settings");
+        let ask = h.record(
+            1,
+            "sharing.files.password",
+            Value::Bool(false),
+            Value::Bool(true),
+            "app.settings",
+        );
         assert!(ask.is_some(), "a switch is no secret");
         assert_eq!(h.len(), 1);
     }
@@ -238,8 +256,16 @@ mod tests {
         };
         let id = h.record_event(5, right, "system.shell");
         let change = h.get(id).unwrap();
-        assert_eq!(change.subject, Subject::Right { app: "camera".into() });
-        assert_eq!((change.old.clone(), change.new.clone()), (Value::Bool(false), Value::Bool(true)));
+        assert_eq!(
+            change.subject,
+            Subject::Right {
+                app: "camera".into()
+            }
+        );
+        assert_eq!(
+            (change.old.clone(), change.new.clone()),
+            (Value::Bool(false), Value::Bool(true))
+        );
         let app = Recorded::App {
             app: "notes".into(),
             installed: true,

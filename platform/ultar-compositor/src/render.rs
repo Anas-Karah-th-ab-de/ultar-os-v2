@@ -523,7 +523,10 @@ fn covers(state: &State, o: &Output, placed: &Placed, clip: &Rect) -> bool {
 
 /// The origin badge of a window: none on a system dialog; "Helper" while the shell marks
 /// it; else the origin of its client's uid from the launcher's file.
-pub(crate) fn badge_of(state: &State, w: &crate::state::Window) -> Option<crate::decor_marks::Badge> {
+pub(crate) fn badge_of(
+    state: &State,
+    w: &crate::state::Window,
+) -> Option<crate::decor_marks::Badge> {
     if w.secure {
         return None;
     }

@@ -30,7 +30,11 @@ impl FirewallState {
         let mut open: u16 = 0;
         for line in lines.filter(|l| l.starts_with("offen ")) {
             // the mesh's line names two ports
-            let ports = if line.starts_with("offen verbund ") { 2 } else { 1 };
+            let ports = if line.starts_with("offen verbund ") {
+                2
+            } else {
+                1
+            };
             open = open.saturating_add(ports).min(MAX_OPEN);
         }
         Some(FirewallState { up, open })
@@ -65,6 +69,8 @@ mod tests {
         assert_eq!(state, FirewallState { up: true, open: 3 });
         assert!(!state.closed());
         assert_eq!(FirewallState::parse(""), None);
-        assert!(!FirewallState::parse("standard: alles offen\n").unwrap().closed());
+        assert!(!FirewallState::parse("standard: alles offen\n")
+            .unwrap()
+            .closed());
     }
 }

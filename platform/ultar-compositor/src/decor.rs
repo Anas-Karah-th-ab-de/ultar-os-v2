@@ -304,21 +304,40 @@ impl DecorRenderer {
             let mut painter = Painter::new(&mut probe, &mut self.resources, env);
             painter.layout(&label, spec, Some(room)).width.min(room)
         };
-        let (w, h) = (s8 + size::ICON_SMALL + s4 + text_w + s8, crate::origin_tag::HEIGHT);
+        let (w, h) = (
+            s8 + size::ICON_SMALL + s4 + text_w + s8,
+            crate::origin_tag::HEIGHT,
+        );
         let px = |v: f32| ((v * scale).round() as u32).max(1);
         let mut canvas = Canvas::new(px(w), px(h), PixelFormat::Rgba8).ok()?;
         let mut painter = Painter::new(&mut canvas, &mut self.resources, env);
         let pill = ultar_ui::Rect::new(0.0, 0.0, w, h);
         painter.fill(pill, Some(Radius::Round), painter.color(ColorRole::Line));
-        let inner = ultar_ui::Rect::new(size::BORDER, size::BORDER, w - 2.0 * size::BORDER, h - 2.0 * size::BORDER);
+        let inner = ultar_ui::Rect::new(
+            size::BORDER,
+            size::BORDER,
+            w - 2.0 * size::BORDER,
+            h - 2.0 * size::BORDER,
+        );
         painter.fill(inner, Some(Radius::Round), painter.color(ColorRole::Raised));
         let ink = painter.color(ColorRole::TextMuted);
         let icon_x = if rtl { w - s8 - size::ICON_SMALL } else { s8 };
         let icon = ultar_ui::Rect::new(icon_x, 0.0, size::ICON_SMALL, h);
-        painter.icon(badge.icon(), icon, size::ICON_SMALL, QuarterTurns::None, ink);
+        painter.icon(
+            badge.icon(),
+            icon,
+            size::ICON_SMALL,
+            QuarterTurns::None,
+            ink,
+        );
         let text_x = if rtl { s8 } else { s8 + size::ICON_SMALL + s4 };
         let layout = painter.layout(&label, spec, Some(room));
-        painter.text(&layout, ultar_ui::Rect::new(text_x, 0.0, text_w, h), TextAlign::Center, ink);
+        painter.text(
+            &layout,
+            ultar_ui::Rect::new(text_x, 0.0, text_w, h),
+            TextAlign::Center,
+            ink,
+        );
         let bgra: Vec<u8> = canvas
             .data()
             .chunks_exact(4)

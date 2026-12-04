@@ -71,13 +71,15 @@ pub fn undo(
 
 /// `history.record`: only a system service may report (the bus policy names them; this is
 /// the second lock). Who asked it is kept when it names a valid identity, else the service.
-pub fn record(history: &mut History, caller: &Caller, call: Record) -> Result<RecordReply, SettingsError> {
+pub fn record(
+    history: &mut History,
+    caller: &Caller,
+    call: Record,
+) -> Result<RecordReply, SettingsError> {
     if !caller.identity.starts_with("system.") {
         return Err(SettingsError::NotPermitted);
     }
-    let valid = |by: &str| {
-        by.len() <= MAX_BY && ultar_bus::Identity::new(by).is_ok()
-    };
+    let valid = |by: &str| by.len() <= MAX_BY && ultar_bus::Identity::new(by).is_ok();
     let by = if valid(&call.by) {
         call.by
     } else {
