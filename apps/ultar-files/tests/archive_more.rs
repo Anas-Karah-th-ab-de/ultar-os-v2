@@ -50,6 +50,12 @@ fn zst(data: &[u8]) -> Vec<u8> {
     ruzstd::encoding::compress_to_vec(data, ruzstd::encoding::CompressionLevel::Fastest)
 }
 
+fn bz(data: &[u8]) -> Vec<u8> {
+    let mut writer = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::fast());
+    writer.write_all(data).unwrap();
+    writer.finish().unwrap()
+}
+
 fn seven() -> Vec<u8> {
     use sevenz_rust2::{ArchiveEntry, ArchiveWriter};
     let mut writer = ArchiveWriter::new(std::io::Cursor::new(Vec::new())).unwrap();
@@ -76,6 +82,9 @@ fn the_new_endings_are_known() {
         ("a.TXZ", Format::TarXz, "a"),
         ("b.tar.zst", Format::TarZst, "b"),
         ("b.tzst", Format::TarZst, "b"),
+        ("c.tar.bz2", Format::TarBz2, "c"),
+        ("c.TBZ2", Format::TarBz2, "c"),
+        ("c.tbz", Format::TarBz2, "c"),
         ("صور.7z", Format::SevenZ, "صور"),
     ] {
         assert_eq!(format_of(name), Some((format, stem)), "{name}");
@@ -86,7 +95,18 @@ fn the_new_endings_are_known() {
 
 #[test]
 fn packed_tars_unpack_and_stay_below_the_new_folder() {
-    for (name, data) in [("x.tar.xz", xz(&tar())), ("z.tar.zst", zst(&tar()))] {
+    for (name, data) in [
+        ("x.tar.xz", xz(&tar())),
+        ("z.tar.zst", zst(&tar())),
+        ("y.tar.bz2", bz(&tar())),
+        // two streams in a row, as a parallel packer writes them
+        ("w.tbz2", {
+            let (t, mut two) = (tar(), Vec::new());
+            two.extend(bz(&t[..512]));
+            two.extend(bz(&t[512..]));
+            two
+        }),
+    ] {
         let root = Root::new();
         root.write(&format!("documents/{name}"), &data);
         let report = unpack(&root, name);
@@ -125,7 +145,7 @@ fn a_7z_archive_unpacks_and_stays_below_the_new_folder() {
     );
     assert!(!exists(&root.path("evil.txt")) && !exists(&root.path("documents/evil.txt")));
     // what is no archive leaves no folder behind
-    for name in ["bad.7z", "bad.tar.xz", "bad.tar.zst"] {
+    for name in ["bad.7z", "bad.tar.xz", "bad.tar.zst", "bad.tar.bz2"] {
         root.write(
             &format!("documents/{name}"),
             b"this is not an archive at all",
