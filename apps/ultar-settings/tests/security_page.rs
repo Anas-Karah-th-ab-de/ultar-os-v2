@@ -109,7 +109,7 @@ fn s17_a_change_is_listed_and_taken_back() {
     world.borrow_mut().system.security.0 = vec![HistoryEntry {
         id: 7,
         at: 1_796_000_000,
-        key: "privacy.camera".into(),
+        key: "privacy.location".into(),
         old: SettingValue::Flag(true),
         new: SettingValue::Flag(false),
         by: "system.agentd".into(),
@@ -118,10 +118,11 @@ fn s17_a_change_is_listed_and_taken_back() {
     let undo = app.view.node(Act::HistoryUndo(0)).expect("take back");
     click(&mut app, undo);
     assert!(log(&world).iter().any(|l| l == "settings.undo 7"));
-    let camera = app
+    // the board world lists location on this page (a setting that takes effect, UI-UMBAU B4)
+    let location = app
         .state
         .panel("privacy")
-        .and_then(|p| p.items.iter().find(|i| i.key == "privacy.camera"))
+        .and_then(|p| p.items.iter().find(|i| i.key == "privacy.location"))
         .map(|i| i.value.clone());
-    assert_eq!(camera, Some(SettingValue::Flag(true)));
+    assert_eq!(location, Some(SettingValue::Flag(true)));
 }
