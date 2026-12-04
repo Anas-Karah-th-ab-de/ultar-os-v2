@@ -54,8 +54,8 @@ impl State {
     /// The shortcuts with Super that the compositor keeps for itself.
     fn super_shortcut(&mut self, code: u16, m: Modifiers) -> bool {
         let (ctrl, shift) = (m.has(Modifiers::CTRL), m.has(Modifiers::SHIFT));
-        let pressed_right = code == code::RIGHT; // physical: arrow key
         // Towards the end of the row of workspaces (the overview lays it out by the language).
+        let pressed_right = code == code::RIGHT; // physical: arrow key
         let forward = pressed_right != self.rtl(); // physical: mirrored by the language
         match code {
             code::LEFT | code::RIGHT if ctrl => self.step_workspace(forward), // physical: keys

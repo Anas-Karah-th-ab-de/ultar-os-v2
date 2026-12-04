@@ -8838,6 +8838,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-ime",
  "ultar-lock-core",
+ "ultar-look",
  "ultar-netui",
  "ultar-service",
  "ultar-settings",
@@ -8887,6 +8888,7 @@ dependencies = [
  "ultar-bus",
  "ultar-compositor",
  "ultar-hal",
+ "ultar-look",
  "ultar-profile",
  "ultar-service",
  "ultar-settingsd",
@@ -9101,6 +9103,7 @@ dependencies = [
  "ultar-brand",
  "ultar-bus",
  "ultar-init",
+ "ultar-look",
  "ultar-pkg",
  "ultar-service",
  "ultar-sys",
@@ -9152,6 +9155,7 @@ version = "0.9.0"
 dependencies = [
  "ultar-bus",
  "ultar-i18n",
+ "ultar-look",
 ]
 
 [[package]]
@@ -9162,6 +9166,15 @@ dependencies = [
  "toml 0.8.23",
  "ultar-bus",
  "ultar-service",
+]
+
+[[package]]
+name = "ultar-look"
+version = "0.9.0"
+dependencies = [
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-ui",
 ]
 
 [[package]]
@@ -9244,6 +9257,7 @@ dependencies = [
  "ultar-hal-system",
  "ultar-i18n",
  "ultar-lock-core",
+ "ultar-look",
  "ultar-service",
  "ultar-shell-host",
  "ultar-surface",
@@ -9517,6 +9531,7 @@ dependencies = [
  "ultar-brand",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-look",
  "ultar-netui",
  "ultar-surface",
  "ultar-ui",
@@ -9529,6 +9544,7 @@ dependencies = [
  "toml 0.8.23",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-look",
  "ultar-profile",
  "ultar-service",
 ]
@@ -9607,6 +9623,7 @@ dependencies = [
  "russh",
  "russh-sftp",
  "tokio",
+ "ultar-bus",
 ]
 
 [[package]]
@@ -9637,6 +9654,8 @@ version = "0.9.0"
 dependencies = [
  "rustix",
  "ultar-hal-gfx",
+ "ultar-i18n",
+ "ultar-look",
  "ultar-ui",
 ]
 
