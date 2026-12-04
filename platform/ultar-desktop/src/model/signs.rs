@@ -196,12 +196,14 @@ mod tests {
             encrypted: Some(true),
             boot_verified: None,
             firewall: None,
+            ..SecurityFacts::default()
         });
         assert!(!s.lock_line(), "S25: the start chain is not proven");
         s.facts = Some(SecurityFacts {
             encrypted: Some(true),
             boot_verified: Some(true),
             firewall: None,
+            ..SecurityFacts::default()
         });
         assert!(s.lock_line());
     }

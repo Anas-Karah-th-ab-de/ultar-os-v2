@@ -88,6 +88,7 @@ pub struct Daemon {
     pub supervisor: Supervisor,
     signals: SignalFd,
     bus: Option<BusLink>,
+    facts: Option<crate::security_link::SecurityLink>,
     admins: Admins,
     ctl: Option<Ctl>,
     paths: Paths,
@@ -112,6 +113,12 @@ impl Daemon {
                 .map_err(|e| supervisor.note(&format!("bus unavailable detail={e}")))
                 .ok()
         });
+        // what the start proved, published only by the machine's init
+        let facts = paths.bus_socket.clone().filter(|_| pid1).and_then(|socket| {
+            crate::security_link::SecurityLink::start(socket, crate::security::probe())
+                .map_err(|e| supervisor.note(&format!("security state unavailable detail={e}")))
+                .ok()
+        });
         let ctl = paths.control_socket.as_ref().and_then(|path| {
             Ctl::bind(path)
                 .map_err(|e| supervisor.note(&format!("control socket unavailable detail={e}")))
@@ -122,6 +129,7 @@ impl Daemon {
             supervisor,
             signals,
             bus,
+            facts,
             ctl,
             paths,
             pid1,
@@ -260,6 +268,9 @@ impl Daemon {
     }
 
     fn finish(&mut self) {
+        if let Some(facts) = self.facts.take() {
+            facts.stop();
+        }
         if let Some(bus) = self.bus.take() {
             bus.stop();
         }

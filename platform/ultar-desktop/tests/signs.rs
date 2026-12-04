@@ -106,6 +106,7 @@ fn s25_the_lock_screen_says_encrypted_only_when_proven() {
         encrypted: Some(false),
         boot_verified: Some(true),
         firewall: Some(true),
+        ..SecurityFacts::default()
     };
     assert!(!shown(Some(unencrypted)), "counter-test: unencrypted image");
     assert!(shown(Some(SecurityFacts {

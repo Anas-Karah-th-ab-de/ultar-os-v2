@@ -50,3 +50,26 @@ fn only_the_system_reports_what_the_signs_show() {
         assert!(!policy.may_call(&id(other), "settings", "undo"), "{other}");
     }
 }
+
+/// `security.state` is made of reports only their owners can make: the barrier (netd), the
+/// updater's state (updated), the settings (settingsd); ultar-init follows them and is the
+/// one that publishes the facts.
+#[test]
+fn the_facts_come_only_from_those_that_know() {
+    let policy = policy();
+    let topic = |name: &str| Pattern::parse(name).unwrap();
+    for (owner, what) in [
+        ("system.netd", "net.firewall"),
+        ("system.updated", "update.progress"),
+        ("system.settingsd", "settings.changed"),
+    ] {
+        assert!(policy.may_publish(&id(owner), what), "{owner} {what}");
+        assert!(policy.may_subscribe(&id("system.init"), &topic(what)), "{what}");
+        for other in ["system.shell", "system.agentd", "app.settings", "app.foreign"] {
+            assert!(!policy.may_publish(&id(other), what), "{other} {what}");
+        }
+    }
+    assert!(policy.may_call(&id("system.init"), "settings", "get"));
+    assert!(!policy.may_call(&id("system.init"), "settings", "set"));
+    assert!(!policy.may_publish(&id("system.netd"), "security.state"));
+}

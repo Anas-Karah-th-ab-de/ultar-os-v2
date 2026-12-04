@@ -16,6 +16,9 @@
 //! but not joined. Where the kernel has no Wi-Fi (the Ultar kernel today) the service
 //! says so: `wifi_present: false`, calls answer `NoDevice`.
 //!
+//! The kernel's barrier ([`firewall`]): `net.firewall` (retained), read from the kernel's
+//! report, for ultar-init's `security.state`.
+//!
 //! Wired interfaces: on the Ultar kernel the kernel holds the DHCP lease (renewed at T1,
 //! asked again after the cable comes back) and takes fixed addresses (`net.set_ipv4`, kept
 //! below `--state` and given back after a restart); their name servers go to `resolv.conf`
@@ -26,6 +29,7 @@
 
 pub mod calls;
 pub mod dns;
+pub mod firewall;
 pub mod internet;
 pub mod metric;
 pub mod service;

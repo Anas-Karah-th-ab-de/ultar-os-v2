@@ -610,9 +610,18 @@ call     = ["mesh.set_activity"]
 identity  = "system.camerad"
 publish   = ["sensor.camera"]
 
+# ultar-init folds in what the services that know report: the kernel's barrier (the
+# network service, the one that may read it), the updater's state, the setting for unsigned
+# packages (settings.get, settings.changed).
 [[rule]]
 identity  = "system.init"
 publish   = ["security.state"]
+subscribe = ["net.firewall", "update.progress", "settings.changed"]
+call      = ["settings.get"]
+
+[[rule]]
+identity  = "system.netd"
+publish   = ["net.firewall"]
 
 [[rule]]
 identity  = "system.shell"

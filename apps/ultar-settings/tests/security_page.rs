@@ -90,6 +90,7 @@ fn reported_facts_are_proven_and_only_those() {
         encrypted: Some(true),
         boot_verified: None,
         firewall: None,
+        ..SecurityFacts::default()
     });
     let app = page(&world);
     let lines = ultar_bus::messages::security::overview(&ultar_settings::update::security::inputs(

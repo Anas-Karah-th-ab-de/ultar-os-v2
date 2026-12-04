@@ -7,23 +7,30 @@
 //! |---|---|---|---|
 //! | `security.state` | topic | yes | `ultar-init` (what the start of this boot proved) |
 
+use super::update::{Phase, Progress};
 use crate::message::{Message, Topic};
 use serde::{Deserialize, Serialize};
 
-/// `security.state` – what the start of this boot proved (retained). `None`: not proven
-/// (the check did not run or is not built yet); `Some(false)`: proven absent or failed.
+/// `security.state` – what the system proved (retained). `None`: not proven (the check did
+/// not run, is not built yet, or its service did not report); `Some(false)`: proven absent
+/// or failed. Version 2: ultar-init also folds in the updater's state and the setting for
+/// unsigned packages, so the lock screen and the shield need this one topic.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct SecurityFacts {
     /// The data partition is a LUKS2 volume and was opened at start.
     pub encrypted: Option<bool>,
     /// The start chain (stage 0, verity root of the system slot) was checked.
     pub boot_verified: Option<bool>,
-    /// The kernel's barrier is up with every port closed.
+    /// The kernel's barrier is up with every port closed (`net.firewall`).
     pub firewall: Option<bool>,
+    /// The updater's state (`update.progress`).
+    pub update: Option<UpdateHint>,
+    /// `privacy.allow_unsigned_packages` as settingsd reports it.
+    pub unsigned_allowed: Option<bool>,
 }
 
 impl Message for SecurityFacts {
-    const VERSION: u16 = 1;
+    const VERSION: u16 = 2;
 }
 
 impl Topic for SecurityFacts {
@@ -31,9 +38,8 @@ impl Topic for SecurityFacts {
     const RETAINED: bool = true;
 }
 
-/// What the updater reports, as the overview needs it (the shell and Settings map the
-/// updater's phase onto it).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// What the updater reports, as the overview needs it ([`UpdateHint::of`]).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum UpdateHint {
     /// Up to date as far as the updater knows, no failure.
     Current,
@@ -43,6 +49,22 @@ pub enum UpdateHint {
     RestartNeeded,
     /// The last update failed.
     Failed,
+}
+
+impl UpdateHint {
+    /// The hint of the updater's progress; `None` while it works (checking, downloading,
+    /// installing, verifying): nothing is proven then.
+    pub fn of(progress: &Progress) -> Option<UpdateHint> {
+        if progress.error_key.is_some() {
+            return Some(UpdateHint::Failed);
+        }
+        match progress.phase {
+            Phase::Idle => Some(UpdateHint::Current),
+            Phase::RebootRequired => Some(UpdateHint::RestartNeeded),
+            Phase::Available | Phase::Staged | Phase::Paused => Some(UpdateHint::Available),
+            Phase::Checking | Phase::Downloading | Phase::Applying | Phase::Verifying => None,
+        }
+    }
 }
 
 /// One line of the security overview.
@@ -82,14 +104,15 @@ pub enum Task {
     Explain,
 }
 
-/// Everything the overview is built from.
+/// Everything the overview is built from. A consumer that follows the updater or the
+/// setting itself passes what it knows; what it does not know comes from the facts.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct SecurityInputs {
     /// `security.state`, if reported.
     pub facts: Option<SecurityFacts>,
-    /// `privacy.allow_unsigned_packages`, if known.
+    /// `privacy.allow_unsigned_packages`, if known first hand.
     pub unsigned_allowed: Option<bool>,
-    /// The updater's state, if reported.
+    /// The updater's state, if known first hand.
     pub update: Option<UpdateHint>,
 }
 
@@ -101,12 +124,12 @@ pub fn overview(inputs: &SecurityInputs) -> [(Check, Verdict); 5] {
         None => Verdict::Unknown,
     };
     let facts = inputs.facts.unwrap_or_default();
-    let updates = match inputs.update {
+    let updates = match inputs.update.or(facts.update) {
         Some(UpdateHint::Current) => Verdict::Proven,
         Some(_) => Verdict::Task(Task::OpenUpdates),
         None => Verdict::Unknown,
     };
-    let unsigned = match inputs.unsigned_allowed {
+    let unsigned = match inputs.unsigned_allowed.or(facts.unsigned_allowed) {
         Some(false) => Verdict::Proven,
         Some(true) => Verdict::Task(Task::ForbidUnsigned),
         None => Verdict::Unknown,
@@ -147,8 +170,8 @@ mod tests {
         assert!(!lock_line(None));
         let half = SecurityFacts {
             encrypted: Some(true),
-            boot_verified: None,
             firewall: Some(true),
+            ..SecurityFacts::default()
         };
         assert!(!lock_line(Some(&half)), "the boot chain is not proven");
         let both = SecurityFacts {
@@ -194,5 +217,50 @@ mod tests {
             ..fine
         };
         assert_eq!(overview(&off)[3].1, Verdict::Task(Task::Explain));
+    }
+
+    #[test]
+    fn the_facts_fill_what_a_consumer_does_not_know_itself() {
+        let facts = SecurityFacts {
+            update: Some(UpdateHint::Failed),
+            unsigned_allowed: Some(true),
+            ..SecurityFacts::default()
+        };
+        let only_facts = SecurityInputs {
+            facts: Some(facts),
+            ..SecurityInputs::default()
+        };
+        assert_eq!(overview(&only_facts)[0].1, Verdict::Task(Task::OpenUpdates));
+        assert_eq!(overview(&only_facts)[4].1, Verdict::Task(Task::ForbidUnsigned));
+        let first_hand = SecurityInputs {
+            unsigned_allowed: Some(false),
+            update: Some(UpdateHint::Current),
+            ..only_facts
+        };
+        assert!(!needs_attention(&first_hand), "first hand wins");
+    }
+
+    #[test]
+    fn only_a_quiet_updater_proves_anything() {
+        let at = |phase, error: Option<&str>| Progress {
+            phase,
+            done: 0,
+            total: 0,
+            version: None,
+            critical: false,
+            notes_key: None,
+            error_key: error.map(str::to_owned),
+        };
+        assert_eq!(UpdateHint::of(&at(Phase::Idle, None)), Some(UpdateHint::Current));
+        assert_eq!(
+            UpdateHint::of(&at(Phase::Idle, Some("update.error.network"))),
+            Some(UpdateHint::Failed)
+        );
+        assert_eq!(UpdateHint::of(&at(Phase::Downloading, None)), None);
+        assert_eq!(
+            UpdateHint::of(&at(Phase::RebootRequired, None)),
+            Some(UpdateHint::RestartNeeded)
+        );
+        assert_eq!(UpdateHint::of(&at(Phase::Staged, None)), Some(UpdateHint::Available));
     }
 }
