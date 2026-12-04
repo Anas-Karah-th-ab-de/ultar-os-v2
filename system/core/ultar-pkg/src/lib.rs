@@ -398,16 +398,7 @@ pub fn install_at(uap: &Path, trusted_dir: &Path, root: &Path) -> Result<Manifes
             // Dateien direkt ins Wurzeldateisystem (Payload-Pfade sind unter usr/, etc/ … gewurzelt)
             extract_payload_targz(&p.payload, root)?;
         }
-        "locale" => {
-            // A language pack (docs/integration/sprachpakete.md): only data, in its own folder
-            // `<tag>/` (lang.toml, <part>.ftl); `ultar-i18n` reads it from there at run time.
-            let dir = root.join(LOCALE_DIR).join(&m.id);
-            if dir.exists() {
-                std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
-            }
-            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-            extract_payload_targz(&p.payload, &dir)?;
-        }
+        "locale" => install_locale(&p.payload, &root.join(LOCALE_DIR).join(&m.id))?,
         "compat-deb" => {
             if !live {
                 return Err("compat-deb nur auf dem laufenden System installierbar".into());
@@ -444,6 +435,16 @@ pub fn install_at(uap: &Path, trusted_dir: &Path, root: &Path) -> Result<Manifes
         toml::to_string(&m).unwrap_or_default(),
     );
     Ok(m)
+}
+
+/// A language pack (docs/integration/sprachpakete.md): only data, in its own folder `<tag>/`
+/// (lang.toml, <part>.ftl), replacing an older version; `ultar-i18n` reads it at run time.
+fn install_locale(payload: &[u8], dir: &Path) -> Result<(), String> {
+    if dir.exists() {
+        std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    extract_payload_targz(payload, dir)
 }
 
 fn find_first_deb(dir: &Path) -> Option<String> {
