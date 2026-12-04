@@ -1347,6 +1347,16 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                     Same(Fd),
                     NoMemory,
                 }
+                // opening a file again asks its permissions for the new access mode, as on Linux: a
+                // descriptor received write-only is no way to read a file its holder may not read
+                let reopened = with(|p| p.fd(n).and_then(|d| match &d.kind {
+                    FdKind::File { path, .. } => Some(path.clone()),
+                    _ => None,
+                }))
+                .flatten();
+                if let Some(Err(e)) = reopened.map(|file| crate::perm::open_gate(&file, acc, trunc, false)) {
+                    return e;
+                }
                 // a file opens as a new description of the same content (written but not yet stored
                 // bytes too)
                 let again = with(|p| {
@@ -1483,7 +1493,8 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             }
             crate::perm::created(&path, crate::perm::S_IFREG, _mode as u32);
             let Some(of) = crate::ofile::OpenFile::open_empty(&path) else { return -ENOMEM };
-            FdKind::File { of, path: path.clone(), append, write: true, no_exec: loc.no_exec }
+            // a new file too is written only through a descriptor opened for writing
+            FdKind::File { of, path: path.clone(), append, write: acc != 0, no_exec: loc.no_exec }
         }
         None => return -ENOENT,
     };
@@ -1811,13 +1822,18 @@ fn sys_readlink(dirfd: i64, path: u64, buf: u64, n: u64) -> i64 {
 
 fn sys_sendfile(out: u64, inp: u64, offp: u64, count: u64) -> Res {
     // the input file's buffer is shared, not copied
-    let src = with(|p| match p.fd(inp).map(|d| &d.kind) {
+    let src = with(|p| match p.fd(inp) {
+        // a file opened write-only is no source, as it cannot be read
+        Some(d) if crate::ofile::write_only(d) => Err(-EBADF),
         // a file that is not held in memory is no source (`EINVAL`: the caller reads and writes)
-        Some(FdKind::File { of, .. }) if !of.spooled() => Some((of.data(), of.pos())),
-        _ => None,
+        Some(Fd { kind: FdKind::File { of, .. }, .. }) if !of.spooled() => Ok((of.data(), of.pos())),
+        _ => Err(-EINVAL),
     })
-    .flatten();
-    let Some((data, pos)) = src else { return Res::Val(-EINVAL) };
+    .unwrap_or(Err(-EINVAL));
+    let (data, pos) = match src {
+        Ok(s) => s,
+        Err(e) => return Res::Val(e),
+    };
     let s = (pos as usize).min(data.len());
     let e = s.saturating_add(count.min(1 << 24) as usize).min(data.len());
     if s == e {
@@ -3697,6 +3713,10 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
         return -EINVAL;
     }
     let len = (len + 4095) & !4095;
+    // nothing is mapped from a file opened write-only, whatever the protection (Linux: `EACCES`)
+    if flags & 0x20 == 0 && with(|p| p.fd(fd as u64).is_some_and(|d| crate::ofile::write_only(d))).unwrap_or(false) {
+        return -EACCES;
+    }
     // a file that is not held in memory cannot be mapped (ofile/large.rs)
     if flags & 0x20 == 0 && crate::ofile::spooled_fd(fd as u64) {
         return -ENOMEM;

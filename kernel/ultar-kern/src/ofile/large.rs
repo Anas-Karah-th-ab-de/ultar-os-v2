@@ -19,6 +19,7 @@ use spin::Mutex;
 
 /// Bytes read from the disk and copied to the caller in one step.
 const STEP: usize = 4 << 20;
+const EBADF: i64 = 9;
 const EIO: i64 = 5;
 const ENOMEM: i64 = 12;
 const EFAULT: i64 = 14;
@@ -134,6 +135,17 @@ fn spooled_of(fd: u64) -> Option<Arc<OpenFile>> {
     .flatten()
 }
 
+/// What a read through `fd` of the calling process takes its bytes from: the spooled file, or
+/// `None` (a file held in memory, or no file at all). `EBADF`: a file opened write-only – every
+/// read of a file comes through here first, so the access mode is checked in this one place.
+fn read_source(fd: u64) -> Result<Option<Arc<OpenFile>>, i64> {
+    let write_only = crate::syscall::with(|p| p.fd(fd).is_some_and(|d| super::write_only(d))).unwrap_or(false);
+    if write_only {
+        return Err(-EBADF);
+    }
+    Ok(spooled_of(fd))
+}
+
 /// Whether `fd` of the calling process is a file that is not held in memory (it cannot be
 /// mapped, and `sendfile` does not take it as its source).
 pub fn spooled_fd(fd: u64) -> bool {
@@ -143,7 +155,10 @@ pub fn spooled_fd(fd: u64) -> bool {
 /// `read`/`pread` of a file that is not held in memory: disk and tail, in steps, without the
 /// process table being held while the disk is read. `None`: `fd` is no such file.
 pub fn read_fd(fd: u64, buf: u64, n: usize, at: Option<u64>) -> Option<i64> {
-    let of = spooled_of(fd)?;
+    let of = match read_source(fd) {
+        Ok(of) => of?,
+        Err(e) => return Some(e),
+    };
     let start = at.unwrap_or_else(|| of.pos());
     let mut done = 0usize;
     while done < n {
