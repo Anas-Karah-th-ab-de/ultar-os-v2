@@ -33,6 +33,8 @@ pub const M_MANIFEST: &str = "ultar-manifest.toml";
 pub const M_PAYLOAD: &str = "ultar-payload.tar.gz";
 pub const M_SIG: &str = "ultar-sig.ed25519";
 pub const TRUSTED_DIR: &str = "/etc/ultar/trusted-keys";
+/// Where packages of kind `locale` (language packs) are unpacked, below the root.
+pub const LOCALE_DIR: &str = "data/ultar/locales";
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Manifest {
@@ -41,7 +43,8 @@ pub struct Manifest {
     pub version: String,
     #[serde(default = "arch_any")]
     pub arch: String,
-    /// "native" (Dateien nach /), "compat-deb" (.deb im Ubuntu-Bereich) oder "data" (nur /data/ultar/apps/<id>)
+    /// "native" (Dateien nach /), "compat-deb" (.deb im Ubuntu-Bereich), "locale" (Sprachpaket nach
+    /// /data/ultar/locales/<id>) oder "data" (nur /data/ultar/apps/<id>)
     pub kind: String,
     #[serde(default)]
     pub exec: String,
@@ -394,6 +397,16 @@ pub fn install_at(uap: &Path, trusted_dir: &Path, root: &Path) -> Result<Manifes
         "native" => {
             // Dateien direkt ins Wurzeldateisystem (Payload-Pfade sind unter usr/, etc/ … gewurzelt)
             extract_payload_targz(&p.payload, root)?;
+        }
+        "locale" => {
+            // A language pack (docs/integration/sprachpakete.md): only data, in its own folder
+            // `<tag>/` (lang.toml, <part>.ftl); `ultar-i18n` reads it from there at run time.
+            let dir = root.join(LOCALE_DIR).join(&m.id);
+            if dir.exists() {
+                std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+            }
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            extract_payload_targz(&p.payload, &dir)?;
         }
         "compat-deb" => {
             if !live {

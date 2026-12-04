@@ -16,11 +16,15 @@ fn env() -> Env {
 }
 
 fn build(e: &Env, id: &str, key: &str) -> PathBuf {
+    build_kind(e, id, key, "data")
+}
+
+fn build_kind(e: &Env, id: &str, key: &str, kind: &str) -> PathBuf {
     let src = e.dir.path().join("src");
     std::fs::create_dir_all(&src).unwrap();
     std::fs::write(src.join("hello.txt"), b"hello app").unwrap();
     let manifest = e.dir.path().join("manifest.toml");
-    let text = format!("id = \"{id}\"\nname = \"Test\"\nversion = \"1.0.0\"\nkind = \"data\"\npermissions = [\"network\"]\n");
+    let text = format!("id = \"{id}\"\nname = \"Test\"\nversion = \"1.0.0\"\nkind = \"{kind}\"\npermissions = [\"network\"]\n");
     std::fs::write(&manifest, text).unwrap();
     let out = e.dir.path().join("out.uap");
     ultar_pkg::pack_and_sign(&manifest, &src, &out, key).unwrap();
@@ -58,6 +62,20 @@ fn trusted_package_installs_under_the_given_root() {
         "com.example.app"
     );
     assert_eq!(ultar_pkg::info(&uap).unwrap().name, "Test");
+}
+
+#[test]
+fn a_language_pack_is_unpacked_into_its_locale_folder() {
+    let e = env();
+    let uap = build_kind(&e, "fa", &e.private_key, "locale");
+    let root = e.dir.path().join("root");
+    ultar_pkg::install_at(&uap, &trusted(&e), &root).unwrap();
+    let file = root.join(ultar_pkg::LOCALE_DIR).join("fa/hello.txt");
+    assert_eq!(std::fs::read(file).unwrap(), b"hello app");
+    let (other_private, _) = ultar_pkg::keygen();
+    let unsigned = build_kind(&e, "tr", &other_private, "locale");
+    assert!(ultar_pkg::install_at(&unsigned, &trusted(&e), &root).is_err());
+    assert!(!root.join(ultar_pkg::LOCALE_DIR).join("tr").exists());
 }
 
 #[test]

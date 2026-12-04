@@ -1,0 +1,97 @@
+# Sprachpakete (neue Sprache ohne Neubau)
+
+Stand 04.12.2026 (UI-Plan §3.6, Leitsatz L8, Regel R10). Arabisch und Englisch sind in jedes Programm
+eingebaut (Rückfall). **Jede weitere Sprache – auch Deutsch – ist ein Datenpaket**, das zur Laufzeit gelesen wird.
+
+## Format
+
+Ein Paket ist ein Ordner `<tag>/` (BCP-47, z. B. `fa`, `tr`, `ku-Arab`; Ordnername = `tag`):
+
+| Datei | Inhalt |
+|---|---|
+| `lang.toml` | Beschreibung der Sprache (siehe unten) |
+| `<teil>.ftl` | Texte eines Programmteils; `<teil>` = Paketname des Crates (`ultar-i18n`, `ultar-desktop`, `ultar-settings`, …), gleiche Schlüssel wie `ar.ftl` |
+
+```toml
+tag = "fa"               # Pflicht
+name = "فارسی"           # Pflicht: eigener Name (Sprachauswahl)
+direction = "rtl"        # Pflicht: rtl | ltr – Oberfläche wird bei rtl gespiegelt
+script = "Arab"          # Pflicht: ISO 15924 (Arab, Latn, Cyrl, Hebr …) – Zeilenhöhe/Strichstärke folgen der Schrift
+plural = "fa"            # Pflicht: Regel der CLDR-Tabelle: ar, en, fa, fr, ru, he, none
+digits = "latn"          # Ultar zeigt immer 0–9
+calendar = "persian"     # gregorian | hijri | persian
+date = "yyyy/MM/dd"
+group = ","              # Tausendertrennzeichen
+decimal = "."
+first_weekday = "sat"    # sat | sun | mon
+locale = "fa_IR.UTF-8"   # für Kindprozesse
+keyboard = "fa"
+version = "1"
+```
+
+Unbekannte Schlüssel, falsche Werte oder eine unbekannte Pluralregel → ganzes Paket abgelehnt. Neue Pluralregel:
+Eintrag in `plural::RULES` (Bedingungen als Daten, kein Code je Sprache).
+
+## Wo Pakete liegen
+
+| Ort | Herkunft |
+|---|---|
+| `/data/ultar/locales/<tag>/` | Store oder USB (gewinnt bei gleichem Tag) |
+| `/usr/share/ultar/locales/<tag>/` | mit dem Abbild geliefert (Deutsch) |
+
+Ein Programm erkennt ein neu installiertes Paket ohne Neustart: ein unbekannter Tag (z. B. neuer Wert von
+`region.language`) löst ein erneutes Lesen der Ordner aus (höchstens alle 2 s). Entfernt man das aktive Paket, fällt
+die Oberfläche auf Englisch, dann Arabisch zurück (`Translator::reload`, `Lang::or_fallback`).
+
+## Rückfallkette
+
+gewählte Sprache → Englisch → Arabisch. Ein fehlender Text zeigt nie den Schlüssel; nur ein Schlüssel, der selbst im
+arabischen Referenzkatalog fehlt (Programmierfehler, von den Tests abgefangen), erscheint als Schlüssel.
+
+## Signatur
+
+Wie Themen- und App-Pakete: ein `.uap` mit `kind = "locale"`, `id = "<tag>"`, signiert mit `upkg`
+(`ultar-pkg`, ed25519 gegen `/etc/ultar/trusted-keys`). `ultar_pkg::install_at` prüft die Signatur und entpackt erst
+danach nach `/data/ultar/locales/<tag>/`. Keine eigene Kryptografie; ohne gültige Signatur keine Installation. Das
+deutsche Paket kommt mit dem signierten Systemabbild.
+
+## Eine Sprache hinzufügen – Schritte
+
+1. Gerüst anlegen: `ultar-i18n new fa --name فارسی --rtl --script Arab --root . --out /tmp/packs`
+   (Pluralregel nach CLDR wird gewählt; jede Datei listet alle Schlüssel aus `ar.ftl` als Kommentar mit dem arabischen Text).
+2. `lang.toml` prüfen (Kalender, Datumsformat, Trennzeichen, erster Wochentag), Texte übersetzen.
+3. Abdeckung prüfen: `ultar-i18n check --root . /tmp/packs` → `fa: 60 % (… von …)` je Sprache und je Teil.
+   Fehlendes erscheint englisch.
+4. Paket bauen und signieren: Ordnerinhalt als Payload, Manifest `kind = "locale"`, `upkg` wie bei Apps; über Store oder USB
+   installieren. Sofort wählbar in *Einstellungen › Region & Sprache* und im Installer (Liste aus der Registry, nicht fest).
+5. Soll die Sprache mit dem Abbild kommen: `rootfs/usr/share/ultar/locales/<tag>/lang.toml` anlegen und die Texte als
+   `<crate>/locales/<tag>.ftl` neben `ar.ftl` ablegen; `scripts/locale-packs.sh` (aus `tools/vm/make-vmware.sh`) setzt
+   das Paket zusammen.
+
+## Werkzeuge (`ultar-i18n`)
+
+| Befehl | Wirkung |
+|---|---|
+| `new <tag> [--name N] [--rtl] [--script S] [--root REPO] [--out DIR]` | Gerüst `lang.toml` + leere `<teil>.ftl` je Teil |
+| `check [--root REPO] [PAKETORDNER …]` | Abdeckung je Sprache in % (Sprachen im Quellbaum, z. B. `de`, und angegebene Pakete) |
+| `test-langs [--root REPO] [--out DIR]` | Testsprachen `xx-long` (alle Texte +40 %, aus Englisch) und `xx-rtl` (gespiegelt, lateinisch) |
+
+`ultar-i18n-check <ordner>` (CI, gleiche Schlüssel wie `ar.ftl`) bleibt unverändert.
+
+## Für Programmcode
+
+* Kataloge eines Crates: `pub const PART: Part = ultar_i18n::part!();` und `tr.add_part(&PART)` – eingebaut werden nur
+  `ar.ftl` und `en.ftl`; Debug-Bauten lesen fehlende Paketdateien aus `<crate>/locales/<tag>.ftl` (Tests, Entwicklung).
+* Nie nach Sprache verzweigen (R10, `ultar-check lang-branch`): `lang.direction()`, `lang.is_rtl()`,
+  `lang.is_arabic_script()`, `lang.native_name()`, `numbers::separators(lang)`, `WeekStart::default_for(lang)`,
+  `plural::category(lang, n)`, Datenspalten mit `lang.pick(&[("ar", …), ("en", …)])`.
+* Sprachauswahl: `Lang::available()` (nie `Lang::ALL`).
+
+## Offen
+
+* Das Sichtprotokoll Hülle → Compositor (`LookLang`, ein Byte: ar/en/de) kennt keine Paketsprachen; Titelleisten
+  bleiben bei einer Paketsprache in der vorigen Sprache.
+* Schriftpakete (Kyrillisch, Hebräisch …) fehlen noch; Persisch/Urdu/Kurdisch nutzen die arabische Schrift.
+* `region.language` liest die Liste beim Start von `ultar-settingsd`; ein danach installiertes Paket erscheint dort nach
+  dessen Neustart.
+* Store-Eintrag „Sprachen“ (Katalogart) fehlt; die Installation über `ultar-pkg` (`kind = "locale"`) ist da.

@@ -35,7 +35,7 @@ use crate::text::TextEngine;
 use crate::tokens::{ColorRole, InputMode, SizeClass, Space};
 use crate::widgets::{Label, Menu, Widget};
 use std::cell::RefCell;
-use ultar_i18n::{Lang, Translator};
+use ultar_i18n::Translator;
 
 /// Most nodes one tree may hold.
 pub const MAX_NODES: usize = 4096;
