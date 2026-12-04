@@ -27,7 +27,7 @@ def parse(body):
         elif w[0] == "weckungen":
             n = [int(x) for x in w[1:] if x.isdigit()]
             d["woke"] = n[:6]
-            d["why"] = n[6:-5] if len(n) > 16 else n[6:11]
+            d["why"] = n[6:11] + n[16:18]
             slash = w.index("/")
             d["passes"], d["gen"] = int(w[slash + 1]), int(w[slash + 3])
         elif w[0] == "ereignisse":

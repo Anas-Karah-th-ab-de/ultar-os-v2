@@ -177,7 +177,7 @@ pub fn virtual_events(index: u8, events: &[(u16, u16, i32)]) -> bool {
     for (t, c, v) in ok {
         push(n, t, c, v);
     }
-    crate::socket::bump_from(crate::kernspeed::Src::Input);
+    crate::waitkey::Key::INPUT_NODES.changed(crate::kernspeed::Src::Input);
     true
 }
 
@@ -227,7 +227,7 @@ pub fn usb_report(hc: usize, slot: u32, rep: &[u8; 8], raw: bool) -> bool {
         push(n, 1, code, down as i32);
         push(n, 0, 0, 0);
     }
-    crate::socket::bump_from(crate::kernspeed::Src::Input);
+    crate::waitkey::Key::INPUT_NODES.changed(crate::kernspeed::Src::Input);
     true
 }
 
@@ -337,7 +337,7 @@ pub fn inject(index: u8, data: &[u8]) {
         let (typ, code) = (u16::from_le_bytes([e[16], e[17]]), u16::from_le_bytes([e[18], e[19]]));
         push(n, typ, code, i32::from_le_bytes([e[20], e[21], e[22], e[23]]));
     }
-    crate::socket::bump_from(crate::kernspeed::Src::Input);
+    crate::waitkey::Key::INPUT_NODES.changed(crate::kernspeed::Src::Input);
 }
 
 /// Name of node `index` (`EVIOCGNAME`, sysfs `name`).
@@ -485,7 +485,7 @@ pub fn usb_pointer(hc: usize, slot: u32, buttons: u8, x: i32, y: i32, wheel: i32
         push(n, 2, 8, wheel);
     }
     push(n, 0, 0, 0);
-    crate::socket::bump_from(crate::kernspeed::Src::Input);
+    crate::waitkey::Key::INPUT_NODES.changed(crate::kernspeed::Src::Input);
     // a sleeping core takes the surface that waits for this now, not at its next tick
     crate::apic::wake_waiters();
 }

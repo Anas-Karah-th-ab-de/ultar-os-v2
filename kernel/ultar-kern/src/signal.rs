@@ -34,7 +34,7 @@ pub fn send_locked(ps: &mut Vec<Box<Proc>>, tgid: u64, tid: u64, sig: u64) -> bo
     }
     let Some(lead) = ps.iter().find(|p| p.tgid == tgid && !matches!(p.state, State::Zombie(_) | State::Dead)) else { return false };
     let act = lead.g.sigact[sig as usize];
-    crate::socket::bump_from(crate::kernspeed::Src::Signal);
+    crate::waitkey::Key::SIGNAL.changed(crate::kernspeed::Src::Signal);
     // von allen Fäden gesperrt: nur vormerken (z. B. für signalfd), keine Standardaktion. A signal for one
     // thread waits at that thread: glibc's raise()/abort() block every signal around tgkill and
     // unblock afterwards – the signal must then reach the caller, not the group's first thread

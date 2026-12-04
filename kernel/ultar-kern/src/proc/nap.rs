@@ -176,7 +176,7 @@ pub fn text() -> alloc::string::String {
         s(WOKEN),
         s(HALTS),
         crate::acct::ns(s(SLEPT)) / 1_000_000,
-        crate::socket::gen(),
+        crate::waitkey::any(),
         crate::socket::paced().0,
         crate::socket::paced().1
     )

@@ -94,8 +94,10 @@ pub fn report(online: usize) {
 }
 
 /// Blocked threads made ready, by what they waited for (poll, net, futex, sleep, child, other),
+/// why the poll-like ones (6: an event, 7: terminal input, 8: deadline, 9: signal, 10: signalfd,
+/// 11: looked at again after `proc::RECHECK_MS`; 12: the same for a blocking wait),
 /// and the scheduler's time in `wake` (TSC ticks, passes).
-static WOKE: [AtomicU64; 11] = [const { AtomicU64::new(0) }; 11];
+static WOKE: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
 static WAKE_TSC: AtomicU64 = AtomicU64::new(0);
 static WAKE_PASSES: AtomicU64 = AtomicU64::new(0);
 
@@ -152,7 +154,7 @@ pub fn events_text() -> alloc::string::String {
 
 /// One blocked thread of kind `k` was made ready.
 pub fn woke(k: usize) {
-    WOKE[k.min(10)].fetch_add(1, Ordering::Relaxed);
+    WOKE[k.min(12)].fetch_add(1, Ordering::Relaxed);
 }
 
 static WAKE_PARTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
@@ -345,18 +347,21 @@ pub fn syscall_text() -> alloc::string::String {
     alloc::format!("{} {} {}", SYS_N.load(Ordering::Relaxed), SYS_LOCK.load(Ordering::Relaxed) / mhz / 1000, SYS_RUN.load(Ordering::Relaxed) / mhz / 1000)
 }
 
-/// `woke poll net futex sleep child other / passes, ms in wake, socket generation`.
+/// `woke poll net futex sleep child other poll-grund <5 reasons> / passes, ms in wake, events of all
+/// keys, teile <2 parts> nachschau <poll-like, blocking>` (see [`WOKE`]).
 pub fn wake_text() -> alloc::string::String {
     let w: alloc::vec::Vec<u64> = WOKE.iter().map(|x| x.load(Ordering::Relaxed)).collect();
     let mhz = (crate::arch::tsc_khz() / 1000).max(1);
     alloc::format!(
-        "{} {} {} {} {} {} poll-grund {} {} {} {} {} / {} {} {} teile {} {}",
+        "{} {} {} {} {} {} poll-grund {} {} {} {} {} / {} {} {} teile {} {} nachschau {} {}",
         w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10],
         WAKE_PASSES.load(Ordering::Relaxed),
         WAKE_TSC.load(Ordering::Relaxed) / mhz / 1000,
-        crate::socket::gen(),
+        crate::waitkey::any(),
         WAKE_PARTS[0].load(Ordering::Relaxed) / mhz / 1000,
-        WAKE_PARTS[1].load(Ordering::Relaxed) / mhz / 1000
+        WAKE_PARTS[1].load(Ordering::Relaxed) / mhz / 1000,
+        w[11],
+        w[12]
     )
 }
 

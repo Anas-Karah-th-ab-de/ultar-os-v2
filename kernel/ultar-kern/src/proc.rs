@@ -218,12 +218,12 @@ pub enum Wait {
     Vfork(u64),
     /// Futex: physische Adresse, Frist in ms (0 = keine)
     Futex(u64, u64),
-    /// Netz: auf ein Netzereignis warten (Stand des Ereigniszählers beim Warten)
-    Net(u64),
+    /// A blocking read, write, accept or connect: until what it saw before it looked moves (`waitkey`)
+    Net(crate::waitkey::Seen),
     /// sigsuspend/pause: bis ein Signal kommt
     Signal,
-    /// poll/select: Ereigniszähler und Frist (0 = keine)
-    Poll(u64, u64),
+    /// poll/select/epoll_wait: what it saw before it looked (`waitkey`) and the deadline (0 = none)
+    Poll(crate::waitkey::Seen, u64),
     /// Warten auf die Grafik: bis zur nächsten Zeitgeber-Unterbrechung (Stand von `apic::epoch`)
     Tick(u64),
 }
@@ -361,6 +361,11 @@ pub struct Proc {
     pub pids: crate::groups::PidCharge,
     /// Bytes a blocking `write` to a full pipe has delivered so far (the call continues later)
     pub io_done: u64,
+    /// The keys a wait of this thread for several descriptors watches (`waitkey`): written by the
+    /// thread before it blocks, read by the wake pass
+    pub watch: Vec<u16>,
+    /// When this thread blocked last (ms since start): a long wait is looked at again (`RECHECK_MS`)
+    pub blocked_at: u64,
     /// `PR_SET_PDEATHSIG`: signal for this thread when its parent process ends (0 = none; a child
     /// starts without one)
     pub pdeathsig: u8,
@@ -886,6 +891,8 @@ fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
         link: crate::isolation::pid::PidLink::new(crate::isolation::pid::PidNs::initial(), pid),
         pids,
         io_done: 0,
+        watch: Vec::new(),
+        blocked_at: 0,
         pdeathsig: 0,
     };
     Ok(Box::new(p))
@@ -1169,7 +1176,7 @@ const WAKE_EVERY_NS: u64 = 1_000_000;
 
 fn wake(ps: &mut [Box<Proc>]) {
     let now = crate::arch::uptime_ns();
-    let gen = crate::socket::gen();
+    let gen = crate::waitkey::any();
     // a device finished a job (GPU, NPU): its waiters go on now, not at the next paced pass
     let dev = DEVICE_WAKES.load(Ordering::Relaxed);
     let quiet = gen == LAST_WAKE_GEN.load(Ordering::Relaxed) && dev == LAST_WAKE_DEV.load(Ordering::Relaxed);
@@ -1226,7 +1233,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
                         false
                     }
                 }
-                Wait::Net(g) => crate::socket::gen() != g,
+                Wait::Net(s) => net_wakes(p, s, now),
                 Wait::Poll(g, t) => poll_wakes(p, g, t, now, input),
                 Wait::Child(pid) => {
                     let mine = |x: &&(u64, u64, bool)| x.1 == p.tgid && (pid <= 0 || x.0 == pid as u64);
@@ -1283,9 +1290,26 @@ fn vfork_done(c: u64, alive: bool) -> bool {
     done
 }
 
+/// A wait that an event ends is looked at again after this time (ms) even without one: a change
+/// that no source reported costs a second then, not the program (`waitkey`).
+const RECHECK_MS: u64 = 1000;
+
+/// Whether a thread in a blocking read, write, accept or connect goes on.
+fn net_wakes(p: &Proc, seen: crate::waitkey::Seen, now: u64) -> bool {
+    if seen.moved(&p.watch) {
+        return true;
+    }
+    let late = now.saturating_sub(p.blocked_at) >= RECHECK_MS;
+    if late {
+        crate::kernspeed::woke(12);
+    }
+    late
+}
+
 /// Whether a thread waiting in poll/select/epoll goes on, and why (counted, see `kernspeed`).
-fn poll_wakes(p: &Proc, g: u64, t: u64, now: u64, input: bool) -> bool {
-    let why = [crate::socket::gen() != g, input, t != 0 && now >= t, p.pending & !p.sigmask != 0, p.pending & p.sigmask != 0 && has_sigfd(p)];
+fn poll_wakes(p: &Proc, seen: crate::waitkey::Seen, t: u64, now: u64, input: bool) -> bool {
+    let late = now.saturating_sub(p.blocked_at) >= RECHECK_MS;
+    let why = [seen.moved(&p.watch), input, t != 0 && now >= t, p.pending & !p.sigmask != 0, p.pending & p.sigmask != 0 && has_sigfd(p), late];
     let Some(i) = why.iter().position(|w| *w) else { return false };
     crate::kernspeed::woke(6 + i);
     crate::kernspeed::poll_waker(p.tgid, &p.name);
@@ -1323,6 +1347,9 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
             p.fs_base = unsafe { crate::paging::rdmsr(0xC000_0100) };
             p.gs_base = unsafe { crate::paging::rdmsr(0xC000_0102) };
             p.g.acct.0.waits += state.is_some() as u64;
+            if state.is_some() {
+                p.blocked_at = crate::arch::uptime_ms();
+            }
             p.state = state.unwrap_or(State::Ready);
         }
     }

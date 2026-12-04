@@ -38,7 +38,7 @@ const MAX_BYTES: usize = 1 << 20;
 /// Outcome of a call: a result, or wait for the event counter to move past the value.
 pub enum Step {
     Val(i64),
-    Wait(u64),
+    Wait(crate::waitkey::Seen),
 }
 
 /// Whether `fd` is a connected Unix socket (the calls here are for those only).

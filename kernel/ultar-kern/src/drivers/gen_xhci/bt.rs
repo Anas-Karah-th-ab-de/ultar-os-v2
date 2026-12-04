@@ -378,7 +378,7 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
         ep.arm(hc, slot, part);
     }
     w32(hc.db + slot as u64 * 4, dci);
-    crate::socket::bump_from(crate::kernspeed::Src::Bluetooth);
+    crate::waitkey::Key::BLUETOOTH.changed(crate::kernspeed::Src::Bluetooth);
     true
 }
 
