@@ -50,7 +50,7 @@ Genauer Stand je Treiber und die Liste für die **Freigabe des Beelink** (B1–B
 | 4.4 | **Thunderbolt-Modus der Type-C-Ports** in der Intel-Anzeige (ohne ihn kein Bild über ein USB4-Dock) | Code: Cloud · Beleg: Dock | C |
 | 4.5 | Xe: GPU-Kopie für den Compositor am Gerät messen; iGPU/NPU an den Modell-Dienst binden, NPU-Inferenz belegen | Gerät | D `integration/intel-gt.md`, `intel-npu.md` |
 | 4.6 | virtio-gpu (VMware/QEMU laufen über Firmware-Bild bzw. Bochs) | Cloud + QEMU | C |
-| 4.7 | **Unterbrechungen statt Abfragen** für NVMe, xHCI, AHCI, HDA (MSI/MSI-X nutzt heute nur die 10-GbE-Karte) – kostet sonst Rechenzeit und Strom im Leerlauf | Cloud + QEMU · Gerät | C |
+| 4.7 | **Unterbrechungen statt Abfragen** für NVMe, xHCI, AHCI, HDA – kostet sonst Rechenzeit und Strom im Leerlauf. Stand 04.12.: alle vier gebaut (dazu 10 GbE und NPU). **NVMe und AHCI in QEMU belegt** (MSI-X bzw. MSI, 300 MiB schreiben und zurücklesen, je 5 Starts ohne Hänger, Schalter und Startwächter `\ultar\disk-irq`, Kern-Gate). **Offen: Beleg am echten Gerät** – dort blieb ein Kern mit den neuen Unterbrechungen für USB/Ton/NVMe zeitweise in der Geräteerkennung stehen, die Ursache ist nicht geklärt; für NVMe/AHCI fällt ein nicht beendeter Start jetzt beim nächsten Start von selbst auf Abfragen zurück | QEMU erledigt · Gerät offen | C |
 | 4.8 | Am Gerät belegen, was gebaut ist: HDMI/zweiter Bildschirm/Hotplug, NVMe-Schreiben, 10 GbE mit Gegenstelle, SD mit Karte (SD-Schreiben fehlt noch) | Gerät | C / D |
 
 ### 5. Helfer (Ayo)
