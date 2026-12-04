@@ -18,6 +18,7 @@
 use super::route::{forward, Rules};
 use super::state::{ConnId, Pending, Queued, State};
 use crate::error::ErrorCode;
+use crate::fds::Fds;
 use crate::message::{decode, encode, Message};
 use crate::messages::init::{
     Wake, WakeOutcome, WakeReply, BROKER_IDENTITY, SERVICE as INIT, WAKE_METHOD, WAKE_TOPIC_PREFIX,
@@ -38,12 +39,16 @@ const NOBODY_FOR: Duration = Duration::from_secs(30);
 const TOPIC_PAUSE: Duration = Duration::from_secs(30);
 /// Topics remembered at most (beyond it the ones whose pause is over are forgotten).
 const MAX_TOPICS: usize = 1024;
+/// Open descriptors all waiting calls together may hold.
+const MAX_HELD_FDS: usize = 32;
 
 /// A call that waits for its service.
 struct Held {
     caller: ConnId,
     origin: String,
     envelope: Envelope,
+    /// Descriptors that came with the call; closed with it when it is dropped.
+    fds: Fds,
     expires: Instant,
 }
 
@@ -136,6 +141,7 @@ fn ask(state: &mut State, rules: &Rules<'_>, service: &str, caller: &str) -> boo
             caller_id: 0,
             service: init,
             expires,
+            returns_fds: false,
         },
     );
     state.wake.questions.insert(id, service.to_owned());
@@ -150,6 +156,7 @@ pub(super) fn hold(
     conn: ConnId,
     origin: String,
     envelope: Envelope,
+    fds: Fds,
 ) -> Result<(), ErrorCode> {
     let now = Instant::now();
     let expired = state.wake.take(None, now);
@@ -162,7 +169,8 @@ pub(super) fn hold(
     let known_absent = (state.wake.nobody.get(&service))
         .is_some_and(|since| now.duration_since(*since) < NOBODY_FOR);
     let room = state.wake.held.len() < config.max_held
-        && state.wake.bytes.saturating_add(envelope.payload.len()) <= config.max_held_bytes;
+        && state.wake.bytes.saturating_add(envelope.payload.len()) <= config.max_held_bytes
+        && state.wake.held.iter().map(|h| h.fds.len()).sum::<usize>() + fds.len() <= MAX_HELD_FDS;
     if config.wake_wait.is_zero() || service == INIT || known_absent || !room {
         return Err(ErrorCode::UnknownService);
     }
@@ -180,6 +188,7 @@ pub(super) fn hold(
         caller: conn,
         origin,
         envelope,
+        fds,
         expires: now + config.wake_wait,
     });
     Ok(())
@@ -246,7 +255,7 @@ pub(super) fn arrived(state: &mut State, rules: &Rules<'_>, service: &str) {
         let sent = if h.expires <= now {
             Err(ErrorCode::UnknownService)
         } else {
-            forward(state, rules, caller, owner, h.origin, h.envelope)
+            forward(state, rules, caller, owner, h.origin, h.envelope, h.fds)
         };
         if let Err(code) = sent {
             state.reply_error(caller, id, code);

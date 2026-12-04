@@ -21,6 +21,7 @@
 //! | kernel device events ([`uevent::UeventSocket`]) | `rustix::net::{socket_with, bind, recv}` (`AF_NETLINK`, `NETLINK_KOBJECT_UEVENT`) |
 //! | ids of a launched service ([`switch_identity`]), session ([`new_session`]), inherited descriptors ([`set_inherited`]) | `rustix::thread::set_thread_*`, `rustix::process::setsid`, `rustix::io::fcntl_setfd` |
 //! | an app's cell ([`cell`]): mounts, root switch, signals | `rustix::mount::*`, `rustix::process::{pivot_root, kill_process}` |
+//! | open descriptors over a Unix socket ([`fdpass`]) | `rustix::net::{sendmsg, recvmsg}` (`SCM_RIGHTS`, close-on-exec on arrival) |
 //!
 //! What `rustix` 1.1 cannot do safely is in the module `raw` – the only
 //! file with `unsafe`, every block with a `SAFETY` comment:
@@ -46,6 +47,7 @@ mod tests;
 
 pub mod cell;
 pub mod cellnet;
+pub mod fdpass;
 mod identity;
 pub mod inherit;
 pub mod machine;
