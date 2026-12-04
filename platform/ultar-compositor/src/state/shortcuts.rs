@@ -56,7 +56,7 @@ impl State {
         let (ctrl, shift) = (m.has(Modifiers::CTRL), m.has(Modifiers::SHIFT));
         let pressed_right = code == code::RIGHT; // physical: arrow key
         // Towards the end of the row of workspaces (the overview lays it out by the language).
-        let forward = pressed_right != self.rtl();
+        let forward = pressed_right != self.rtl(); // physical: mirrored by the language
         match code {
             code::LEFT | code::RIGHT if ctrl => self.step_workspace(forward), // physical: keys
             code::PAGE_UP | code::PAGE_DOWN => self.step_workspace(code == code::PAGE_DOWN),
