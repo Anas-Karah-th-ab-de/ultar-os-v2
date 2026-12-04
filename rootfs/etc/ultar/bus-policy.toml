@@ -625,7 +625,13 @@ publish   = ["net.firewall"]
 
 [[rule]]
 identity  = "system.shell"
-subscribe = ["sensor.camera", "security.state"]
+subscribe = ["sensor.camera", "security.state", "agent.operating"]
+
+# The badge "Helper": only the helper says which app it operates in a step; the shell marks
+# that app's windows (the compositor draws the badge).
+[[rule]]
+identity  = "system.agentd"
+publish   = ["agent.operating"]
 
 [[rule]]
 identity  = "system.lock"

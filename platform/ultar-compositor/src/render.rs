@@ -351,12 +351,12 @@ fn paint_marks(state: &State, o: &Output, frame: &mut Image, clip: &Rect) {
 }
 
 /// Draws the frame of a system dialog: a ring of the protected colour just outside its
-/// frame (UI plan §3.3). Drawn by the compositor after the dialog's pixels; no app can
-/// draw it, and no app's window gets it.
+/// frame, following its corners (UI plan §3.3). Drawn by the compositor after the dialog's
+/// pixels; no app can draw it, and no app's window gets it.
 fn paint_secure_frame(
     state: &State,
     o: &Output,
-    w: &crate::state::Window,
+    (w, radius): (&crate::state::Window, u32),
     frame: &mut Image,
     clip: &Rect,
 ) {
@@ -365,19 +365,8 @@ fn paint_secure_frame(
     };
     let f = to_device(o, w.frame);
     let t = ((f64::from(crate::decor_marks::FRAME) * o.scale()).round() as i32).max(1);
-    let Some(tile) = Image::new(1, 1, color) else {
-        return;
-    };
-    for edge in [
-        Rect::new(f.x - t, f.y - t, f.w + 2 * t, t),
-        Rect::new(f.x - t, f.max_y(), f.w + 2 * t, t),
-        Rect::new(f.x - t, f.y, t, f.h),
-        Rect::new(f.max_x(), f.y, t, f.h),
-    ] {
-        if let Some(r) = edge.intersect(clip) {
-            pixels::scale(frame, r, clip, &tile, true);
-        }
-    }
+    let r = if w.floating() { radius as i32 } else { 0 };
+    crate::secure_ring::paint(frame, clip, f, t, r, color);
 }
 
 /// Paints one placed surface (with shadow and title bar for windows).
@@ -427,7 +416,7 @@ fn paint(
         pixels::scale(frame, content, clip, image, surface.opaque);
     }
     if let Some(w) = window.filter(|w| w.secure && w.decorated()) {
-        paint_secure_frame(state, o, w, frame, clip);
+        paint_secure_frame(state, o, (w, mask.radius()), frame, clip);
     }
 }
 

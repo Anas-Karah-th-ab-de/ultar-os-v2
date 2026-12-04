@@ -3,6 +3,7 @@
 //! the presence flags of the quick settings follow from them.
 
 use crate::model::Desktop;
+use ultar_bus::messages::agent_marks::Operating;
 use ultar_bus::messages::audio::{AudioState, MicState};
 use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::calendar::Changed as CalendarChanged;
@@ -53,6 +54,7 @@ struct SignTopics {
     camera: Option<TypedSubscription<CameraUse>>,
     view: Option<TypedSubscription<ViewState>>,
     facts: Option<TypedSubscription<SecurityFacts>>,
+    operating: Option<TypedSubscription<Operating>>,
 }
 
 impl SignTopics {
@@ -61,6 +63,7 @@ impl SignTopics {
         any |= drain(&self.camera, |m| signs.set_camera(m));
         any |= drain(&self.view, |m| signs.view = m);
         any |= drain(&self.facts, |m| signs.facts = Some(m));
+        any |= drain(&self.operating, |m| signs.set_operating(&m));
         any
     }
 }
@@ -114,6 +117,7 @@ impl ServiceTopics {
                 camera: client.subscribe().ok(),
                 view: client.subscribe().ok(),
                 facts: client.subscribe().ok(),
+                operating: client.subscribe().ok(),
             },
             agent: AgentTopics {
                 helper: client.subscribe().ok(),

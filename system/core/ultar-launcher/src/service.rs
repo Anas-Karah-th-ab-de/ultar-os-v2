@@ -18,7 +18,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::launcher::{
     Candidates, CandidatesReply, Free, FreeItems, List, ListReply, Permissions, Resolve,
-    ResolveReply, Start, StartReplyV1, StartV1, Stop, ADMIN_METHOD, FOREIGN_METHOD, SERVICE,
+    ResolveReply, Start, StartReplyV1, StartV1, Stop, Uninstall, ADMIN_METHOD, FOREIGN_METHOD,
+    SERVICE,
 };
 use ultar_bus::Message;
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};

@@ -184,3 +184,26 @@ fn the_office_service_checks_every_call_itself() {
         .iter()
         .all(|run| run.contains(&"--read-only".to_owned())));
 }
+
+/// The badge "Helper": while a step works in the office suite the helper names the app
+/// (`agent.operating`), and takes it back when the step ended.
+#[test]
+fn the_helper_names_the_app_it_operates_only_during_the_step() {
+    use ultar_bus::messages::agent_marks::Operating;
+    let b = bench("agent-office-badge", true, 120, 60_000);
+    let marks = b.shell.subscribe::<Operating>().unwrap();
+    let read = ask(&b, &use_tool("office_read", "docx_get_text", PLACE, "{}"));
+    assert_eq!(read.steps[0].outcome, StepOutcome::Done);
+    let mut seen = Vec::new();
+    assert!(ultar_svckit::testkit::wait_until(
+        ultar_svckit::testkit::WAIT,
+        || {
+            while let Ok(Some(m)) = marks.try_recv() {
+                seen.push(m.app);
+            }
+            seen.last() == Some(&None) && seen.contains(&Some("office-suite".to_owned()))
+        }
+    ));
+    let named = seen.iter().position(|a| a.is_some()).unwrap();
+    assert!(seen[named..].ends_with(&[None]), "named, then taken back: {seen:?}");
+}

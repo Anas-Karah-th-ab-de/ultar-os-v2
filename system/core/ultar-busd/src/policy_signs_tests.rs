@@ -85,3 +85,14 @@ fn only_system_services_report_to_the_history() {
         assert!(!policy.may_call(&id(other), "history", "record"), "{other}");
     }
 }
+
+/// The badge "Helper": only the helper names the app it operates; the shell follows.
+#[test]
+fn only_the_helper_names_the_app_it_operates() {
+    let policy = policy();
+    assert!(policy.may_publish(&id("system.agentd"), "agent.operating"));
+    assert!(policy.may_subscribe(&id("system.shell"), &Pattern::parse("agent.operating").unwrap()));
+    for other in ["system.shell", "app.office-suite", "app.foreign", "app.settings"] {
+        assert!(!policy.may_publish(&id(other), "agent.operating"), "{other}");
+    }
+}

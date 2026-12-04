@@ -36,6 +36,7 @@ pub mod output;
 pub mod output_setup;
 pub mod pixels;
 pub mod render;
+pub mod secure_ring;
 pub mod server;
 pub mod state;
 pub mod surface;

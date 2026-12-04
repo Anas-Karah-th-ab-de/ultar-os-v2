@@ -82,6 +82,7 @@
 //! | `llmcloud.state` | topic | yes | cloud model, the helper's last way to think (see [`llm_cloud`]) |
 //! | `llmcloud.set_key`, `llmcloud.clear_key`, `llmcloud.complete` | call | – | cloud model |
 //! | `agent.state` | topic | yes | local helper (`ultar-agentd`, see [`agent`]) |
+//! | `agent.operating` | topic | yes | local helper: the app it operates in a step (see [`agent_marks`]) |
 //! | `agent.ask` | call | – | local helper |
 //! | `agent.reach` | topic | yes | what the helper reaches (see [`agent_reach`]) |
 //! | `agent.activity` | topic | yes | what the helper did lately |
@@ -103,6 +104,7 @@ pub mod account_device;
 pub mod account_local;
 pub mod account_service;
 pub mod agent;
+pub mod agent_marks;
 pub mod agent_reach;
 pub mod app_set;
 pub mod audio;

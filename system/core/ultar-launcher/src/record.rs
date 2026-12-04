@@ -5,6 +5,7 @@
 
 use crate::launcher::{lock, Launcher};
 use crate::service::code;
+use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::launcher::{
     Grant, Install, InstallForeign, PermissionReply, Revoke, Uninstall, UninstallReply,
@@ -65,7 +66,7 @@ fn installed(app: &str, installed: bool) -> Recorded {
 
 /// `launcher.install` (a background service that came with the package starts without a
 /// new sign-in) and `launcher.install_foreign`, reported when done.
-pub(crate) fn install(request: IncomingRequest, launcher: &Launcher) -> Result<(), BusError> {
+pub(crate) fn install(request: IncomingRequest, launcher: &Arc<Launcher>) -> Result<(), BusError> {
     let by = request.caller().to_owned();
     let mut done = None;
     let sent = if request.method() == "install_foreign" {
