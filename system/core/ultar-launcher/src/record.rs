@@ -13,6 +13,9 @@ use ultar_bus::messages::launcher::{
 use ultar_bus::messages::settings_history::{Record, Recorded};
 use ultar_bus::{BusError, ErrorCode, IncomingRequest};
 
+/// The answer to a grant or a revoke.
+type Answer = Result<PermissionReply, ErrorCode>;
+
 /// How long settingsd may take to take the report.
 const WAIT: Duration = Duration::from_secs(2);
 
@@ -37,7 +40,7 @@ pub(crate) fn permission(
 ) -> Result<(), BusError> {
     let by = request.caller().to_owned();
     let mut done = None;
-    let mut set = |app: String, permission: String| -> Result<PermissionReply, ErrorCode> {
+    let mut set = |app: String, permission: String| -> Answer {
         let reply = launcher.set_permission(&app, &permission, grant).map_err(code)?;
         done = Some(Recorded::Permission {
             app,

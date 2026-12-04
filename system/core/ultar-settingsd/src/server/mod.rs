@@ -358,6 +358,27 @@ fn serve_records(recorder: ServiceEndpoint, records: SyncSender<Input>) -> Resul
     .map(|_| ())
 }
 
+/// Hands the device service's capability reports to the service thread. The device
+/// service may not be allowed for this identity, or may start later: the capabilities
+/// given at start hold until then.
+fn follow_capabilities(bus: &Client, forward: SyncSender<Input>) -> Result<(), BusError> {
+    let Ok(reports) = bus.subscribe::<devices::Capabilities>() else {
+        return Ok(());
+    };
+    spawn("settingsd-caps", move || loop {
+        match reports.recv() {
+            Ok(report) => {
+                if forward.send(Input::Capabilities(report)).is_err() {
+                    break;
+                }
+            }
+            Err(BusError::Lagged(_) | BusError::Malformed | BusError::MessageVersion { .. }) => {}
+            Err(_) => break,
+        }
+    })
+    .map(|_| ())
+}
+
 impl Server {
     /// Registers the `settings` service and starts serving.
     pub fn start(parts: ServerParts) -> Result<Server, BusError> {
@@ -392,24 +413,7 @@ impl Server {
         if let Some(recorder) = recorder {
             serve_records(recorder, input.clone())?;
         }
-        // The device service may not be allowed for this identity, or may
-        // start later: the capabilities given at start hold until then.
-        if let Ok(reports) = bus.subscribe::<devices::Capabilities>() {
-            let forward = input.clone();
-            spawn("settingsd-caps", move || loop {
-                match reports.recv() {
-                    Ok(report) => {
-                        if forward.send(Input::Capabilities(report)).is_err() {
-                            break;
-                        }
-                    }
-                    Err(
-                        BusError::Lagged(_) | BusError::Malformed | BusError::MessageVersion { .. },
-                    ) => {}
-                    Err(_) => break,
-                }
-            })?;
-        }
+        follow_capabilities(&bus, input.clone())?;
         let worker = Worker {
             bus: bus.clone(),
             history: crate::history_store::load(core.dir()),
