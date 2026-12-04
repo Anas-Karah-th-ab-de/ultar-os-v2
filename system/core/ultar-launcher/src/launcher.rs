@@ -149,7 +149,8 @@ impl Core {
             .filter(|(_, e)| e.installed)
             .map(|(_, e)| (e.uid, e.granted))
             .collect();
-        rightsfile::write_origins(path, &self.origins()).map_err(|e| LaunchError::Storage(e.into()))?;
+        rightsfile::write_origins(path, &self.origins())
+            .map_err(|e| LaunchError::Storage(e.into()))?;
         rightsfile::write(path, &apps).map_err(|e| LaunchError::Storage(e.into()))
     }
 
@@ -177,7 +178,10 @@ impl Core {
             .apps()
             .filter(|(_, e)| e.installed && e.granted.has(crate::perm::Permission::Background))
             // a service that is only started when asked for does not start with the session
-            .filter(|(id, _)| self.manifest(id).is_ok_and(|m| m.service.as_ref().is_some_and(|(_, _, on_call)| !on_call)))
+            .filter(|(id, _)| {
+                self.manifest(id)
+                    .is_ok_and(|m| m.service.as_ref().is_some_and(|(_, _, on_call)| !on_call))
+            })
             .map(|(id, _)| id.to_string())
             .collect()
     }

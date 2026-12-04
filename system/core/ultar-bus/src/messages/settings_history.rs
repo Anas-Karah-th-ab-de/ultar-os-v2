@@ -130,7 +130,10 @@ mod tests {
                 by: "system.agentd".into(),
             }],
         };
-        assert_eq!(decode::<HistoryReply>(&encode(&reply).unwrap()).unwrap(), reply);
+        assert_eq!(
+            decode::<HistoryReply>(&encode(&reply).unwrap()).unwrap(),
+            reply
+        );
         let undo = UndoReply {
             outcome: UndoOutcome::Stale,
         };

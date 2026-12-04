@@ -140,7 +140,9 @@ mod tests {
     #[test]
     fn nothing_unproven_is_green() {
         let nothing = SecurityInputs::default();
-        assert!(overview(&nothing).iter().all(|(_, v)| *v == Verdict::Unknown));
+        assert!(overview(&nothing)
+            .iter()
+            .all(|(_, v)| *v == Verdict::Unknown));
         assert!(!needs_attention(&nothing));
         assert!(!lock_line(None));
         let half = SecurityFacts {
@@ -154,7 +156,10 @@ mod tests {
             ..half
         };
         assert!(lock_line(Some(&both)));
-        assert_eq!(decode::<SecurityFacts>(&encode(&both).unwrap()).unwrap(), both);
+        assert_eq!(
+            decode::<SecurityFacts>(&encode(&both).unwrap()).unwrap(),
+            both
+        );
         assert_eq!(SecurityFacts::TOPIC, "security.state");
     }
 

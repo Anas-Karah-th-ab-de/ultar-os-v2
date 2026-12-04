@@ -184,13 +184,25 @@ impl Worker {
             "set" => self.serve::<Set>(request, |core, caller, call| {
                 let old = core.get(&call.key).ok();
                 let changed = core.set(caller, &call.key, call.value.into())?;
-                remember(&mut history, core, caller, &call.key, old.filter(|_| changed));
+                remember(
+                    &mut history,
+                    core,
+                    caller,
+                    &call.key,
+                    old.filter(|_| changed),
+                );
                 Ok(SetReply { changed })
             }),
             "reset" => self.serve::<Reset>(request, |core, caller, call| {
                 let old = core.get(&call.key).ok();
                 let changed = core.reset(caller, &call.key)?;
-                remember(&mut history, core, caller, &call.key, old.filter(|_| changed));
+                remember(
+                    &mut history,
+                    core,
+                    caller,
+                    &call.key,
+                    old.filter(|_| changed),
+                );
                 Ok(ResetReply { changed })
             }),
             "undo" => self.serve::<Undo>(request, |core, caller, call| {
@@ -343,7 +355,13 @@ fn undo(
         });
     }
     let changed = core.set(caller, &change.key, change.old.clone())?;
-    remember(history, core, caller, &change.key, changed.then_some(change.new));
+    remember(
+        history,
+        core,
+        caller,
+        &change.key,
+        changed.then_some(change.new),
+    );
     Ok(UndoReply {
         outcome: UndoOutcome::Done,
     })

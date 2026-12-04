@@ -102,7 +102,12 @@ fn connect(socket: &Path) -> (UnixStream, Status) {
 
 #[test]
 fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
-    let ids = ["system.camerad", "system.launcher", "system.foreign", "system.shell"];
+    let ids = [
+        "system.camerad",
+        "system.launcher",
+        "system.foreign",
+        "system.shell",
+    ];
     let world = World::new("camerad", POLICY, &ids);
     let dir = world.subdir("camera");
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();

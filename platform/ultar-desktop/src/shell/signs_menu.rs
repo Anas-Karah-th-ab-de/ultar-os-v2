@@ -21,11 +21,10 @@ fn name_of(s: &Shell, user: &User) -> String {
         return user.name.clone();
     }
     let suffix = format!(".{}", user.name);
-    let listed = s
-        .d
-        .catalog
-        .iter()
-        .find(|a| a.id == user.name || a.id.ends_with(&suffix));
+    let listed =
+        s.d.catalog
+            .iter()
+            .find(|a| a.id == user.name || a.id.ends_with(&suffix));
     if let Some(app) = listed {
         return app.display_name(&s.tr);
     }
@@ -41,7 +40,10 @@ pub(super) fn build(s: &Shell) -> Menu {
         let line = Label::key_with(user.sensor.key(), &[("who", &who)]);
         items.push(MenuItem::new(WHO_BASE + i as u32, line).disabled());
         if user.app {
-            items.push(MenuItem::new(STOP_BASE + i as u32, Label::key("desk.signs.stop")));
+            items.push(MenuItem::new(
+                STOP_BASE + i as u32,
+                Label::key("desk.signs.stop"),
+            ));
         }
     }
     items.push(MenuItem::new(PRIVACY, Label::key("desk.signs.privacy")).separated());

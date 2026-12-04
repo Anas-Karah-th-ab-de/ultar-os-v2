@@ -38,19 +38,34 @@ fn s17_changes_are_kept_and_one_is_taken_back() {
     assert!(person.call(&History {}, WAIT).unwrap().entries.is_empty());
 
     assert!(set(&person, "appearance.theme", text("light")));
-    assert!(!set(&person, "appearance.theme", text("light")), "no change, no entry");
+    assert!(
+        !set(&person, "appearance.theme", text("light")),
+        "no change, no entry"
+    );
     assert!(set(&game, "appearance.theme", text("dark")));
     let reset = Reset {
         key: "appearance.theme".into(),
     };
-    assert!(!game.call(&reset, WAIT).unwrap().changed, "dark is the default");
+    assert!(
+        !game.call(&reset, WAIT).unwrap().changed,
+        "dark is the default"
+    );
 
     let entries = person.call(&History {}, WAIT).unwrap().entries;
     assert_eq!(entries.len(), 2);
     let (newest, first) = (&entries[0], &entries[1]);
-    assert_eq!((newest.by.as_str(), Cause::of(&newest.by)), ("app.game", Cause::App));
-    assert_eq!((first.by.as_str(), Cause::of(&first.by)), ("app.settings", Cause::Person));
-    assert_eq!((first.old.clone(), first.new.clone()), (text("dark"), text("light")));
+    assert_eq!(
+        (newest.by.as_str(), Cause::of(&newest.by)),
+        ("app.game", Cause::App)
+    );
+    assert_eq!(
+        (first.by.as_str(), Cause::of(&first.by)),
+        ("app.settings", Cause::Person)
+    );
+    assert_eq!(
+        (first.old.clone(), first.new.clone()),
+        (text("dark"), text("light"))
+    );
     assert!(first.at > 1_700_000_000 && newest.id > first.id);
 
     // The first change was overtaken by the game's: undoing it would lose that one.

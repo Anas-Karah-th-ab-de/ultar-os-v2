@@ -267,7 +267,10 @@ mod tests {
         assert!(s.watch(&started("foreign.apk-scan")));
         assert!(!s.watch(&started("foreign.apk-scan")), "a second stream");
         assert_eq!(s.watching().apps, ["foreign.apk-scan"]);
-        assert!(!s.watch(&ended("foreign.apk-scan")), "one stream still runs");
+        assert!(
+            !s.watch(&ended("foreign.apk-scan")),
+            "one stream still runs"
+        );
         assert!(s.watch(&ended("foreign.apk-scan")));
         assert!(!s.watching().in_use());
         assert!(!s.watch(&ended("foreign.apk-chat")));

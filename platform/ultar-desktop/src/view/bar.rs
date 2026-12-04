@@ -5,8 +5,8 @@
 
 use super::{new_ui, Look, Target, View};
 use crate::model::apps::BarApp;
-use crate::model::Desktop;
 use crate::model::signs::Sensor;
+use crate::model::Desktop;
 use crate::model::Open;
 use ultar_i18n::Translator;
 use ultar_ui::geom::Size;

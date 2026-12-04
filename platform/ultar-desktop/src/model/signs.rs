@@ -171,7 +171,10 @@ mod tests {
         assert_eq!(s.take_change(), Some(all));
         let users = s.users();
         assert_eq!(users.len(), 4);
-        assert_eq!((users[0].sensor, users[0].name.as_str()), (Sensor::Camera, "foreign.apk-scan"));
+        assert_eq!(
+            (users[0].sensor, users[0].name.as_str()),
+            (Sensor::Camera, "foreign.apk-scan")
+        );
         assert!(users[1].app && users[1].name == "recorder");
         assert!(!users[2].app && users[3].sensor == Sensor::Screen);
         // a report the camera service never makes is nothing known

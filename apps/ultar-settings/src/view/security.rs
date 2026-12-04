@@ -58,8 +58,7 @@ fn overview_card(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         let row = cx.ui.add(card, row)?;
         match verdict {
             Verdict::Proven => {
-                let mark = Text::new(k("app.settings.security.proven"))
-                    .color(ColorRole::Protected);
+                let mark = Text::new(k("app.settings.security.proven")).color(ColorRole::Protected);
                 cx.ui.add(row, mark)?;
             }
             Verdict::Task(Task::ForbidUnsigned) => {
@@ -92,7 +91,8 @@ fn history_card(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         Some(k("app.settings.history.sub")),
     )?;
     if view.history.is_empty() {
-        cx.ui.add(card, Row::new(k("app.settings.history.none")).last())?;
+        cx.ui
+            .add(card, Row::new(k("app.settings.history.none")).last())?;
         return Ok(());
     }
     let shown = view.history.len().min(SHOWN_CHANGES);
@@ -185,6 +185,9 @@ mod tests {
         assert_eq!(when_text(0), "1970-01-01 00:00");
         assert_eq!(when_text(1_796_000_000), "2026-11-30 00:53");
         assert_eq!(value_text(&SettingValue::Flag(true)), "✓");
-        assert_eq!(value_text(&SettingValue::List(vec!["a".into(), "b".into()])), "a, b");
+        assert_eq!(
+            value_text(&SettingValue::List(vec!["a".into(), "b".into()])),
+            "a, b"
+        );
     }
 }

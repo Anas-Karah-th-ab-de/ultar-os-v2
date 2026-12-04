@@ -112,7 +112,15 @@ impl SettingsPort for Fake {
     fn undo(&mut self, id: u64) -> PortResult<ultar_bus::messages::settings_history::UndoOutcome> {
         use ultar_bus::messages::settings_history::UndoOutcome;
         self.call(format!("settings.undo {id}"))?;
-        let entry = self.0.borrow().system.security.0.iter().find(|e| e.id == id).cloned();
+        let entry = self
+            .0
+            .borrow()
+            .system
+            .security
+            .0
+            .iter()
+            .find(|e| e.id == id)
+            .cloned();
         let Some(entry) = entry else {
             return Ok(UndoOutcome::Unknown);
         };
@@ -124,7 +132,12 @@ impl SettingsPort for Fake {
     }
 
     fn security(&mut self) -> PortResult<ultar_bus::messages::security::SecurityFacts> {
-        self.0.borrow().system.security.1.ok_or(PortError::Unavailable)
+        self.0
+            .borrow()
+            .system
+            .security
+            .1
+            .ok_or(PortError::Unavailable)
     }
 }
 

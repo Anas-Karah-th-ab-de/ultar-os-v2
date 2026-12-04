@@ -251,7 +251,11 @@ impl DecorRenderer {
         } else {
             BUTTON_ROW as f32
         };
-        let start = if key.secure { mark } else { mark.max(BUTTON_ROW as f32) };
+        let start = if key.secure {
+            mark
+        } else {
+            mark.max(BUTTON_ROW as f32)
+        };
         let room = (width - start - end).max(0.0);
         let spec = TextSpec::new(TypeSize::S14).overflow(Overflow::Ellipsis);
         let layout = painter.layout(&key.title, spec, Some(room));
@@ -470,7 +474,8 @@ mod tests {
             .unwrap();
         // Arabic: the start is on the physical right, the buttons left.
         // (anti-aliased ink: green clearly above red, as the protected colour is)
-        let green = |p: &u32| (p >> 8 & 0xff) > (p >> 16 & 0xff) + 0x30 && (p >> 8 & 0xff) > (p & 0xff);
+        let green =
+            |p: &u32| (p >> 8 & 0xff) > (p >> 16 & 0xff) + 0x30 && (p >> 8 & 0xff) > (p & 0xff);
         assert!(green(&r.protected()));
         let mark = changed(&secure, &plain, 300..400);
         assert!(

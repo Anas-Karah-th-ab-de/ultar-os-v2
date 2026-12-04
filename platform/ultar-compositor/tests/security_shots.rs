@@ -50,9 +50,16 @@ fn the_signs_look_as_designed() {
         let suffix = format!(
             "{}_{}",
             if lang == Lang::Ar { "ar" } else { "en" },
-            if theme == ThemeKind::Dark { "dark" } else { "light" }
+            if theme == ThemeKind::Dark {
+                "dark"
+            } else {
+                "light"
+            }
         );
-        let mut comp = compositor(config(lang, theme, &format!("shots-{suffix}")), &[(800, 500)]);
+        let mut comp = compositor(
+            config(lang, theme, &format!("shots-{suffix}")),
+            &[(800, 500)],
+        );
         let mut app = Peer::hello_as(&mut comp, ANDROID);
         let s = app.window(&mut comp, 1, 0x00_3a_4a_5a);
         app.send(&Request::SetTitle {

@@ -35,7 +35,12 @@ pub fn check(files: &[SourceFile]) -> Vec<Finding> {
                 && ident_at(tokens, i + 3, "Protected");
             if named {
                 let message = Message::new(Key::ProtectedColour, std::slice::from_ref(&file.path));
-                findings.push(Finding::error(Rule::Signs, &file.path, tokens[i].line, message));
+                findings.push(Finding::error(
+                    Rule::Signs,
+                    &file.path,
+                    tokens[i].line,
+                    message,
+                ));
             }
         }
     }

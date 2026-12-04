@@ -104,7 +104,10 @@ mod tests {
         let entries = h.entries();
         assert_eq!(entries.len(), MAX_HISTORY);
         assert!(entries[0].id > entries[1].id);
-        assert_eq!(h.get(entries[0].id).map(|c| c.by.as_str()), Some("app.settings"));
+        assert_eq!(
+            h.get(entries[0].id).map(|c| c.by.as_str()),
+            Some("app.settings")
+        );
         assert!(wall_seconds() > 1_700_000_000);
     }
 }

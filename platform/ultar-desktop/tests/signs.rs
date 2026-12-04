@@ -22,7 +22,8 @@ use ultar_ui::tokens::ThemeKind;
 #[test]
 fn s23_who_records_is_listed_and_stopped() {
     let mut d = board_desktop(Lang::Ar, ThemeKind::Dark);
-    d.windows.push(window(77, "foreign.apk-scan", "Scanner", false));
+    d.windows
+        .push(window(77, "foreign.apk-scan", "Scanner", false));
     d.svc.signs.set_camera(CameraUse::of(["foreign.apk-scan"]));
     d.svc.signs.mic = MicState {
         in_use: true,
@@ -56,7 +57,10 @@ fn s23_who_records_is_listed_and_stopped() {
 #[test]
 fn s24_the_shield_asks_only_for_what_needs_the_person() {
     let h = Harness::new(Lang::Ar, ThemeKind::Dark);
-    assert!(h.bar.node(&Target::Shield).is_none(), "nothing known, nothing claimed");
+    assert!(
+        h.bar.node(&Target::Shield).is_none(),
+        "nothing known, nothing claimed"
+    );
     let mut d = board_desktop(Lang::Ar, ThemeKind::Dark);
     ultar_desktop::app::desktop::link::apply_setting(
         &mut d,
@@ -92,7 +96,9 @@ fn s25_the_lock_screen_says_encrypted_only_when_proven() {
         let mut s = LockState::default();
         s.locked();
         s.svc.secured = ultar_bus::messages::security::lock_line(facts.as_ref());
-        let v = view::build(&s, (0, None), look, SCREEN, &tr).unwrap().unwrap();
+        let v = view::build(&s, (0, None), look, SCREEN, &tr)
+            .unwrap()
+            .unwrap();
         v.node(&Target::LockSecured).is_some()
     };
     assert!(!shown(None), "no report: no line");

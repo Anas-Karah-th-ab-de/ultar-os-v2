@@ -36,7 +36,10 @@ fn world(unsigned: bool) -> Shared {
     {
         let mut w = world.borrow_mut();
         let panels = w.panels.as_mut().expect("panels");
-        let privacy = panels.iter_mut().find(|p| p.id == "privacy").expect("privacy");
+        let privacy = panels
+            .iter_mut()
+            .find(|p| p.id == "privacy")
+            .expect("privacy");
         privacy.items.push(unsigned_row(unsigned));
     }
     world
@@ -58,13 +61,22 @@ fn page(world: &Shared) -> App {
 fn s24_unsigned_packages_are_a_task_with_its_button() {
     let world = world(true);
     let mut app = page(&world);
-    let forbid = app.view.node(Act::ForbidUnsigned).expect("the task's button");
-    assert!(app.view.node(Act::OpenUpdates).is_none(), "the updater said nothing");
+    let forbid = app
+        .view
+        .node(Act::ForbidUnsigned)
+        .expect("the task's button");
+    assert!(
+        app.view.node(Act::OpenUpdates).is_none(),
+        "the updater said nothing"
+    );
     click(&mut app, forbid);
     assert!(log(&world)
         .iter()
         .any(|l| l == "settings.set privacy.allow_unsigned_packages=Flag(false)"));
-    assert!(app.view.node(Act::ForbidUnsigned).is_none(), "done: no task any more");
+    assert!(
+        app.view.node(Act::ForbidUnsigned).is_none(),
+        "done: no task any more"
+    );
     let inputs = ultar_settings::update::security::inputs(&app.state);
     assert_eq!(inputs.unsigned_allowed, Some(false));
     assert_eq!(inputs.facts, None, "no report: encryption stays unknown");
