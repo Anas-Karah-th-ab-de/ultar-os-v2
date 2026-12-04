@@ -156,6 +156,15 @@ from = "system-services"
 to = "system-services"
 crates = ["system/services/ultar-cloud"]
 
+# ultar-look: the one model of the person's look (appearance.*, rule R1 of the UI plan). The
+# settings service derives the theme in effect with its rule for `auto` and the app launcher
+# hands the look to every app it starts; both use it without its `ui` feature, where it needs
+# nothing but the bus' value type (system core).
+[[allow]]
+from = "system-core"
+to = "platform"
+crates = ["platform/ultar-look"]
+
 # platform -> system core + HAL traits
 [[allow]]
 from = "platform"

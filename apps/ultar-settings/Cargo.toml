@@ -16,6 +16,8 @@ path = "src/bin/ultar-settings.rs"
 
 [dependencies]
 ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
+# the one model of the person's look (appearance.*, rule R1): the window follows it at once
+ultar-look = { path = "../../platform/ultar-look" }
 ultar-surface = { path = "../../platform/ultar-surface" }
 ultar-bus = { path = "../../system/core/ultar-bus" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }

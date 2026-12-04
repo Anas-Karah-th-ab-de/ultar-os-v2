@@ -16,6 +16,8 @@ path = "src/bin/ultar-displayd.rs"
 
 [dependencies]
 ultar-bus = { path = "../../system/core/ultar-bus" }
+# the theme in effect (appearance.theme.effective) is read by ultar-look alone (rule R1)
+ultar-look = { path = "../ultar-look", default-features = false }
 ultar-service = { path = "../../system/core/ultar-service" }
 ultar-surface = { path = "../ultar-surface", default-features = false }
 rustix = { version = "1", default-features = false, features = ["std", "event"] }

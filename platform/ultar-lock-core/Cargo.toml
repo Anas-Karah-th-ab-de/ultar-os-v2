@@ -12,5 +12,7 @@ path = "src/lib.rs"
 
 [dependencies]
 ultar-bus = { path = "../../system/core/ultar-bus" }
+# the look's keys and values (theme in effect, accent, text size): ultar-look reads them (R1)
+ultar-look = { path = "../ultar-look", default-features = false }
 # Language of region.language and the time zone of datetime.timezone.name.
 ultar-i18n = { path = "../../system/core/ultar-i18n" }

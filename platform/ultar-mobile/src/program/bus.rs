@@ -34,8 +34,6 @@ const NIGHT: &str = "display.night_light.enabled";
 const LOCATION: &str = "privacy.location";
 const POWER_MODE: &str = "power.mode";
 const ZONE: &str = "datetime.timezone.name";
-/// The theme pack in use (colours; docs/integration/themen.md).
-const THEME_PACK: &str = "appearance.theme_pack";
 
 /// The topics the shell follows.
 struct Topics {
@@ -134,8 +132,10 @@ impl Link {
         if let Some(settings::SettingValue::Text(zone)) = self.get(ZONE) {
             self.zone = zone;
         }
-        if let Some(settings::SettingValue::Text(pack)) = self.get(THEME_PACK) {
-            ultar_ui::pack::switch_to(pack.trim(), &ultar_ui::pack::DIRS);
+        for key in ultar_look::keys::FOLLOWED {
+            if let Some(value) = self.get(key) {
+                follow_look(m, key, &value);
+            }
         }
         if let Ok(d) = self.client.call(&modem::ModemSetData { on: None }, CALL) {
             m.quick.set(Toggle::MobileData, d.on);
@@ -277,10 +277,8 @@ impl Link {
                 (POWER_MODE, settings::SettingValue::Text(v)) => {
                     m.quick.set(Toggle::Saver, v == "saver");
                 }
-                // the colours of another pack: everything is drawn again
-                (THEME_PACK, settings::SettingValue::Text(v)) => {
-                    ultar_ui::pack::switch_to(v.trim(), &ultar_ui::pack::DIRS);
-                }
+                // theme, accent, text size, pack: everything is drawn again
+                (k, v) if ultar_look::keys::is_followed(k) => changed = follow_look(m, k, v),
                 (k, settings::SettingValue::Integer(v))
                     if Some(k) == self.brightness.as_deref() =>
                 {
@@ -411,4 +409,14 @@ pub const MAX_NOTES: usize = 50;
 
 fn next<T: ultar_bus::Topic>(sub: &Option<TypedSubscription<T>>) -> Option<T> {
     sub.as_ref().and_then(|s| s.try_recv().ok().flatten())
+}
+
+/// Takes one setting of the look into the model (`ultar-look`); a new theme pack holds for
+/// this program from the next frame on. `true` when the look changed.
+pub fn follow_look(m: &mut Mobile, key: &str, value: &settings::SettingValue) -> bool {
+    let changed = m.look.apply(key, value);
+    if changed && key == ultar_look::keys::THEME_PACK {
+        m.look.switch_pack(&ultar_ui::pack::DIRS);
+    }
+    changed
 }

@@ -51,6 +51,8 @@ pub struct World {
     pub clipboard: Option<String>,
     /// settings changed elsewhere since the last poll.
     pub changed: bool,
+    /// Minute of the local day the theme `auto` is resolved at (0: midnight, dark).
+    pub minute: u16,
 }
 
 /// Shared handle of the world.
@@ -103,6 +105,25 @@ impl SettingsPort for Fake {
 
     fn changed(&mut self) -> bool {
         std::mem::take(&mut self.0.borrow_mut().changed)
+    }
+
+    /// As settingsd: a listed value, or the theme in effect derived from the listed choice.
+    fn get(&mut self, key: &str) -> PortResult<Option<SettingValue>> {
+        let w = self.0.borrow();
+        let panels = w.panels.as_ref().ok_or(PortError::Unavailable)?;
+        let listed = |k: &str| {
+            let mut items = panels.iter().flat_map(|p| p.items.iter());
+            items.find(|i| i.key == k).map(|i| i.value.clone())
+        };
+        if key != ultar_look::keys::THEME_EFFECTIVE {
+            return Ok(listed(key));
+        }
+        let choice = match listed(ultar_look::keys::THEME) {
+            Some(SettingValue::Text(t)) => ultar_look::Choice::parse(&t).unwrap_or_default(),
+            _ => ultar_look::Choice::default(),
+        };
+        let theme = ultar_look::auto::resolve(choice, w.minute);
+        Ok(Some(SettingValue::Text(theme.word().to_owned())))
     }
 }
 

@@ -196,9 +196,9 @@ pub fn default_options(
 }
 
 /// The setting of the theme pack in use.
-pub const THEME_PACK: &str = "appearance.theme_pack";
+pub const THEME_PACK: &str = ultar_look::keys::THEME_PACK;
 /// The system's own look.
-pub const SYSTEM_PACK: &str = "ultar";
+pub const SYSTEM_PACK: &str = ultar_look::SYSTEM_PACK;
 
 /// The theme packs to choose from as (id, name in `lang`): the system's own look first, then
 /// every good pack installed below `dirs`; the one in use stays listed even when its pack is gone.

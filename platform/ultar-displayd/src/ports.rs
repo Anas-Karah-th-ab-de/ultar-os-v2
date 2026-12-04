@@ -5,7 +5,7 @@
 use std::time::Duration;
 use ultar_bus::messages::display_service::Outputs;
 use ultar_bus::messages::settings::{
-    Confirm, DisplayDescriptor, ListRequest, Revert, Set, SetDisplays, SettingValue,
+    Confirm, DisplayDescriptor, Get, ListRequest, Revert, Set, SetDisplays, SettingValue,
 };
 use ultar_bus::{BusError, Client, ErrorCode};
 use ultar_surface::proto::Request;
@@ -144,6 +144,13 @@ impl SettingsPort for BusSettings {
             let reply = self.client.call(&call, SETTINGS_TIMEOUT).ok()?;
             let listed = reply.panels.into_iter().flat_map(|p| p.items);
             items.extend(listed.map(|i| (i.key, i.value)));
+        }
+        // the theme in effect is derived by the service and listed in no panel
+        let get = Get {
+            key: crate::look::THEME.to_owned(),
+        };
+        if let Ok(Some(value)) = self.client.call(&get, SETTINGS_TIMEOUT).map(|r| r.value) {
+            items.push((crate::look::THEME.to_owned(), value));
         }
         Some(items)
     }

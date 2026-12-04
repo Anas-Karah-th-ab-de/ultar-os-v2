@@ -34,6 +34,8 @@ path = "src/bin/ultar-osk.rs"
 
 [dependencies]
 ultar-ui = { path = "../ultar-ui", default-features = false }
+# the one model of the person's look (appearance.*, rule R1)
+ultar-look = { path = "../ultar-look" }
 ultar-ime = { path = "../ultar-ime" }
 ultar-surface = { path = "../ultar-surface" }
 ultar-bus = { path = "../../system/core/ultar-bus" }

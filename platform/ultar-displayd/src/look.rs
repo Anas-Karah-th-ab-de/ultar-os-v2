@@ -1,6 +1,6 @@
 //! The language and the theme of the compositor's own drawing (title bars and their
-//! buttons, system dialog frames, the ground): `region.language` and `appearance.theme`
-//! become `Request::ConfigureLook`, so a change in Settings shows at once on every window –
+//! buttons, system dialog frames, the ground): `region.language` and the theme in effect
+//! (`ultar-look`; `auto` is resolved by the settings service) become `Request::ConfigureLook`, so a change in Settings shows at once on every window –
 //! the buttons of a title bar move to the side the new language reads from.
 
 use ultar_bus::messages::settings::SettingValue;
@@ -8,10 +8,11 @@ use ultar_surface::proto::{LookLang, Request};
 
 /// Setting: the system language (`ar`, `en`, `de`).
 pub const LANGUAGE: &str = "region.language";
-/// Setting: the theme (`dark`, `light`, `auto`).
-pub const THEME: &str = "appearance.theme";
-/// The settings panels that hold them (read when the compositor comes).
-pub const PANELS: [&str; 2] = ["region", "appearance"];
+/// Setting: the theme in effect (`dark`, `light`), derived by the settings service.
+pub const THEME: &str = ultar_look::keys::THEME_EFFECTIVE;
+/// The settings panels that hold the language (read when the compositor comes; the theme in
+/// effect is listed in no panel and read on its own, [`THEME`]).
+pub const PANELS: [&str; 1] = ["region"];
 
 /// What the compositor was last told about its look (or should be).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -27,7 +28,7 @@ pub struct LookSettings {
 
 impl LookSettings {
     /// Takes a setting that changed; `true` when it was one of these and differs from what
-    /// is known. An unknown language changes nothing; `auto` is the dark standard.
+    /// is known. An unknown language or theme word changes nothing.
     pub fn on_changed(&mut self, key: &str, value: &SettingValue) -> bool {
         let before = *self;
         match (key, value) {
@@ -38,8 +39,10 @@ impl LookSettings {
                 }
             }
             (THEME, SettingValue::Text(t)) => {
-                self.light = t == "light";
-                self.known = true;
+                if let Some(theme) = ultar_look::Theme::parse(t) {
+                    self.light = theme == ultar_look::Theme::Light;
+                    self.known = true;
+                }
             }
             _ => {}
         }
@@ -78,7 +81,9 @@ mod tests {
         );
         assert!(!p.on_changed(LANGUAGE, &SettingValue::Text("xx".into())));
         assert!(!p.on_changed(LANGUAGE, &SettingValue::Flag(true)));
-        assert!(p.on_changed(THEME, &SettingValue::Text("auto".into())));
+        assert!(!p.on_changed(THEME, &SettingValue::Text("auto".into())), "never a theme");
+        assert!(p.light);
+        assert!(p.on_changed(THEME, &SettingValue::Text("dark".into())));
         assert!(!p.light);
     }
 }

@@ -237,7 +237,7 @@ fn summary(ui: &Ui, state: &State, id: &str) -> Option<ultar_ui::widgets::Label>
                 .panels
                 .iter()
                 .flat_map(|p| p.items.iter())
-                .find(|i| i.key == "appearance.theme")?;
+                .find(|i| i.key == ultar_look::keys::THEME)?;
             let value = match &item.value {
                 ultar_bus::messages::settings::SettingValue::Text(t) => t.clone(),
                 _ => return None,

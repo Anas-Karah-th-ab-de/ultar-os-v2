@@ -122,6 +122,7 @@ impl Core {
     pub fn tick(&mut self) -> Result<(), SettingsError> {
         let reverted = self.revert_due();
         let written = self.store.tick();
+        self.refresh_derived();
         reverted?;
         written?;
         Ok(())
@@ -148,6 +149,7 @@ impl Core {
             .values()
             .map(|pending| pending.deadline)
             .chain(self.store.next_deadline())
+            .chain(self.derived_due())
             .min()
     }
 

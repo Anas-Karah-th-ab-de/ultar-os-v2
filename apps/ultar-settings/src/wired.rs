@@ -48,21 +48,27 @@ pub const WIRED: &[(&str, &str)] = &[
         "region.language",
         "shell + lock + dialogs + launcher + compositor + settings",
     ),
+    // The theme: settingsd resolves `auto` and announces the theme in effect
+    // (`appearance.theme.effective`), which every program follows through `ultar-look`.
     (
-        "appearance.theme",
-        "shell + lock + dialogs + launcher + compositor + settings",
+        ultar_look::keys::THEME,
+        "settingsd + shell + lock + dialogs + launcher + compositor + settings + apps",
     ),
     (
-        "appearance.accent_color",
-        "shell + lock + dialogs + launcher + settings",
+        ultar_look::keys::ACCENT,
+        "shell + lock + dialogs + launcher + settings + apps",
     ),
     (
-        "appearance.font_size",
-        "shell + lock + dialogs + launcher + settings",
+        ultar_look::keys::FONT_SIZE,
+        "shell + lock + dialogs + launcher + settings + apps",
     ),
-    // The colours and the arrangement of an installed theme pack: the shell and the small
-    // system programs follow at once, the launcher hands the pack to every app it starts.
-    ("appearance.theme_pack", "shell + dialogs + launcher"),
+    // The colours and the arrangement of an installed theme pack: the shell, the small
+    // system programs, this window and the open apps follow at once, the launcher hands the
+    // pack to every app it starts.
+    (
+        ultar_look::keys::THEME_PACK,
+        "shell + dialogs + launcher + settings + apps",
+    ),
     // Incognito of the helper: nothing of the requests is kept, the screen is not seen.
     ("assistant.incognito", "ultar-agentd + shell"),
     // The input languages of the sign-in and the bar (the compositor's layouts).

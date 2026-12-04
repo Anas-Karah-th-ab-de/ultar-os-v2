@@ -1,0 +1,25 @@
+[package]
+name = "ultar-look"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "The one model of the person's look (appearance.*): keys, the resolution of the theme `auto`, one function that takes a setting into the look and – with `ui` – puts the look into an ultar-ui tree (platform, rule R1)"
+
+[lib]
+name = "ultar_look"
+path = "src/lib.rs"
+
+[features]
+default = ["ui"]
+# Puts a look into an ultar-ui tree (theme kind, accent, theme pack, text size). Without it the
+# crate needs only the bus' value type: the settings service and the app launcher use it so.
+ui = ["dep:ultar-ui"]
+
+[dependencies]
+ultar-bus = { path = "../../system/core/ultar-bus" }
+ultar-ui = { path = "../ultar-ui", default-features = false, optional = true }
+
+[dev-dependencies]
+ultar-ui = { path = "../ultar-ui", default-features = false }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }

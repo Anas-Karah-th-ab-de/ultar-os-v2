@@ -61,7 +61,9 @@ impl Core {
         let registry = Arc::clone(&self.registry);
         let found = registry.resolve(key)?;
         let target = self.admit(caller, &found, Some(value))?;
-        self.change(&found, target)
+        let changed = self.change(&found, target)?;
+        self.refresh_derived();
+        Ok(changed)
     }
 
     /// Returns one setting to its default. Returns `false` when the default
@@ -70,7 +72,9 @@ impl Core {
         let registry = Arc::clone(&self.registry);
         let found = registry.resolve(key)?;
         self.admit(caller, &found, None)?;
-        self.change(&found, None)
+        let changed = self.change(&found, None)?;
+        self.refresh_derived();
+        Ok(changed)
     }
 
     fn change(

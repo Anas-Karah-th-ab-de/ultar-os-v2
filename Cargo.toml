@@ -16,6 +16,7 @@ members = [
     "system/core/ultar-profile",
     "system/hal/ultar-hal",
     "platform/ultar-ui",
+    "platform/ultar-look",
     "system/hal/ultar-hal-gfx",
     "platform/ultar-surface",
     "platform/ultar-compositor",

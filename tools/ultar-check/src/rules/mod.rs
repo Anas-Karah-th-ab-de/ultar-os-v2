@@ -7,6 +7,7 @@ pub mod layers;
 pub mod linux_calls;
 pub mod logical_layout;
 pub mod paths;
+pub mod setting_keys;
 pub mod size;
 pub mod text;
 pub mod unsafe_code;
@@ -42,11 +43,13 @@ pub enum Rule {
     Budget,
     /// Product and company identity only from the brand source.
     Brand,
+    /// A settings key area is read only in its model crate (UI plan rule R1).
+    SettingKeys,
 }
 
 impl Rule {
     /// Every rule in the order `all` runs them.
-    pub const ALL: [Rule; 11] = [
+    pub const ALL: [Rule; 12] = [
         Rule::Layers,
         Rule::Paths,
         Rule::Edition,
@@ -58,6 +61,7 @@ impl Rule {
         Rule::LinuxCalls,
         Rule::Budget,
         Rule::Brand,
+        Rule::SettingKeys,
     ];
 
     /// Name used on the command line, in output and in the baseline.
@@ -74,6 +78,7 @@ impl Rule {
             Rule::LinuxCalls => "linux-calls",
             Rule::Budget => "budget",
             Rule::Brand => "brand",
+            Rule::SettingKeys => "setting-keys",
         }
     }
 
@@ -102,6 +107,7 @@ impl Rule {
             Rule::Unwrap => unwrap::check(files),
             Rule::LogicalLayout => logical_layout::check(files),
             Rule::LinuxCalls => linux_calls::check(files),
+            Rule::SettingKeys => setting_keys::check(files),
         };
         Ok(Outcome {
             findings,
