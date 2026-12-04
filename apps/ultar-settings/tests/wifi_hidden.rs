@@ -91,7 +91,7 @@ fn error_at(app: &App, field: usize) -> Option<String> {
 fn busy(app: &mut App, node: ultar_ui::ui::NodeId) -> bool {
     let tree = app.ui.a11y_tree();
     tree.iter()
-        .any(|n| n.id == node && n.part.is_none() && n.busy)
+        .any(|n| n.id == node && n.part.is_none() && n.state.busy)
 }
 
 fn tr(key: &str) -> String {
