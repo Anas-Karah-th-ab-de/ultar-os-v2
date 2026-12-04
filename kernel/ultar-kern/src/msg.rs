@@ -13,6 +13,12 @@ pub const EXT4_FRAGMENTED: &str = "Datei zu zerstückelt";
 pub const EXT4_INLINE: &str = "Inline-Daten nicht unterstützt";
 /// An empty name, one over 255 bytes or a symbolic link target that does not fit.
 pub const EXT4_BAD_NAME: &str = "ungültiger Name";
+/// A large file that cannot grow piece by piece: no extents, a hole, blocks not written yet.
+pub const EXT4_NOT_DENSE: &str = "große Datei mit Lücken oder ohne Extents: wird nicht stückweise geschrieben";
+/// A large file was changed on the disk by another writer while it was open piece by piece.
+pub const EXT4_CHANGED: &str = "Datei wurde inzwischen ersetzt";
+/// A block of a file could not be read.
+pub const EXT4_READ: &str = "Lesefehler";
 /// Boot line: the second low window belongs to processes.
 pub const WINDOW_OPEN: &str = "[speicher] Fenster 0x7c000000-0x80000000 für feste Adressen (Wine, Windows-Programme): frei";
 /// Boot line: firmware data, the framebuffer or device memory keeps the window closed.

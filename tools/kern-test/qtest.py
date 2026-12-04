@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Ultar-Kern in QEMU starten und Befehle über die serielle Konsole schicken.
    qtest.py <esp.img> "befehl1" "befehl2" ...   (Umgebung: PREARGS=Geräte vor dem NIC (z. B. ein USB-Controller), SMP=4, MEM=1024, MACHINE=q35, DEV=…, NETDEV=tap,id=n,…, NIC=e1000, WAIT=s)
+   UNTIL=<Text>: nicht auf die Eingabeaufforderung warten, sondern auf diesen Text in der Ausgabe - danach wird QEMU
+   hart beendet, während das Programm noch läuft (harter Stopp mitten in der Arbeit, tools/kern-test/ext4-gross.sh).
    "!befehl" geht an den QEMU-Monitor (MONITOR=<unix-socket>, z. B. "!set_link nic0 off"); QARGS braucht dann
    "-monitor unix:<socket>,server,nowait"."""
 import codecs, os, re, socket, subprocess, sys, time, select
@@ -53,7 +55,7 @@ for c in cmds:
         read_until("PROMPT", 5)  # Bereitschaft abholen, sonst gilt sie für den nächsten Befehl
         continue
     p.stdin.write(c.encode() + b"\r"); p.stdin.flush()
-    read_until("PROMPT", float(os.environ.get("WAIT", "40")))
+    read_until(os.environ.get("UNTIL", "PROMPT"), float(os.environ.get("WAIT", "40")))
 # QEMU ended by itself (power off, or reset with -no-reboot): report it for tools/kern-test/ausschalten.sh
 rc = p.poll()
 if rc is None:

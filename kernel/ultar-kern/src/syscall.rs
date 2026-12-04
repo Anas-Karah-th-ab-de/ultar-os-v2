@@ -737,6 +737,9 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
         None => {}
     }
     let n = n.min(1 << 24) as usize;
+    if let Some(r) = crate::ofile::read_fd(fd, buf, n, at) {
+        return Res::Val(r);
+    }
     enum Src {
         Data(Vec<u8>),
         /// already copied to the caller (or failed): the result
@@ -1387,6 +1390,14 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     if let Err(e) = crate::perm::open_gate(&path, acc, trunc, creat) {
         return e;
     }
+    // a file beyond what memory holds, written piece by piece or opened to grow (ofile/large.rs)
+    if !dironly && !(creat && excl) && !(acc != 0 && (trunc || loc.read_only)) {
+        match crate::ofile::OpenFile::open_large(&path, acc != 0, max_file_bytes()) {
+            Some(Ok(of)) => return with(|p| p.add_fd(Fd { kind: FdKind::File { of, path: path.clone(), append, write: acc != 0, no_exec: loc.no_exec }, cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF),
+            Some(Err(e)) => return e,
+            None => {}
+        }
+    }
     // a large file of a disk, read only: not read as a whole (bigfile.rs)
     let big = if acc == 0 && !creat && !trunc && !dironly { crate::bigfile::open(&path) } else { None };
     if let Some(obj) = big {
@@ -1440,9 +1451,6 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             if acc != 0 && loc.read_only {
                 return -EROFS;
             }
-            // O_TRUNC empties the stored file at once. It used to be left to the descriptor's close:
-            // a shell that opened `> file` for a child (`ps > file`) then wrote its own, still empty
-            // copy over what the child had written, when it closed its descriptor after the child
             // O_TRUNC empties the file for every description of it, and the stored file at once (a
             // shell that opened `> file` for a child must not find the old bytes there later)
             let of = if trunc && acc != 0 {
@@ -1570,12 +1578,15 @@ pub(crate) fn sys_close(fd: u64) -> i64 {
     let Some(mut f) = taken else { return -EBADF };
     // a writer, or the last description of the path: stored here (not again when the descriptor
     // is dropped)
+    // a file written piece by piece becomes the file now; a failure is the result (`EIO`)
+    let lost = matches!(&f.kind, FdKind::File { of, .. } if of.last() && !of.finish_spool());
     let job = match &mut f.kind {
         FdKind::File { of, write, .. } if *write || of.last() => of.take_written(),
         _ => None,
     };
     drop(f);
     match job {
+        _ if lost => -EIO,
         Some((path, data)) => fs::store_file_res(&path, data).err().unwrap_or(0),
         None => 0,
     }
@@ -1801,7 +1812,8 @@ fn sys_readlink(dirfd: i64, path: u64, buf: u64, n: u64) -> i64 {
 fn sys_sendfile(out: u64, inp: u64, offp: u64, count: u64) -> Res {
     // the input file's buffer is shared, not copied
     let src = with(|p| match p.fd(inp).map(|d| &d.kind) {
-        Some(FdKind::File { of, .. }) => Some((of.data(), of.pos())),
+        // a file that is not held in memory is no source (`EINVAL`: the caller reads and writes)
+        Some(FdKind::File { of, .. }) if !of.spooled() => Some((of.data(), of.pos())),
         _ => None,
     })
     .flatten();
@@ -3685,6 +3697,10 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
         return -EINVAL;
     }
     let len = (len + 4095) & !4095;
+    // a file that is not held in memory cannot be mapped (ofile/large.rs)
+    if flags & 0x20 == 0 && crate::ofile::spooled_fd(fd as u64) {
+        return -ENOMEM;
+    }
     if flags & 0x20 == 0 {
         // a memory object or the framebuffer: shared pages or a copy
         if let Some(r) = crate::shm::mmap(addr, len, prot, flags, fd, off) {

@@ -1,27 +1,119 @@
-// GROSSDATEI - a file larger than the kernel holds in memory while it is written (the limit is
-// 64 MiB on a small machine): 300 MiB written in a row go to the disk piece by piece.
-//   grossdatei write <dir>   writes <dir>/gross, ends with "GROSSDATEI: GESCHRIEBEN"
-//   grossdatei verify <dir>  reads it back byte for byte, ends with "GROSSDATEI: ALLES OK"
-// Also checked: the size while writing, and that writing in the middle of such a file is refused
-// instead of damaging it.
+// GROSSDATEI - a file larger than the kernel holds in memory (the limit is 64 MiB on a small
+// machine): it goes to the disk piece by piece and is read from there piece by piece.
+//   grossdatei write <dir>    writes <dir>/gross (300 MiB) and reads it through a second
+//                             descriptor while it is written; ends with "GROSSDATEI: GESCHRIEBEN"
+//   grossdatei verify <dir>   reads it back byte for byte, ends with "GROSSDATEI: ALLES OK"
+//   grossdatei append <dir>   opens the existing file for writing, reads it through that
+//                             descriptor, appends twice (the second time onto a partly filled
+//                             last block); ends with "GROSSDATEI: ANGEHAENGT"
+//   grossdatei verify-append <dir>  reads the grown file back, ends with "GROSSDATEI: ALLES OK"
+//   grossdatei offen <dir>    appends without closing, prints "GROSSDATEI: OFFEN" and waits: the
+//                             machine is stopped hard, and the file must be what it was before
+// Also checked: the size while writing, and that writing into the middle, cutting and mapping
+// such a file are refused (ESPIPE, EINVAL, ENOMEM) instead of damaging it.
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #define MB (1 << 20)
 #define SIZE_MB 300
+#define BASE ((uint64_t)SIZE_MB * MB)
+// odd sizes on purpose: the first leaves a partly filled last block, the second fills it up
+#define ADD1 ((uint64_t)40 * MB + 1234)
+#define ADD2 ((uint64_t)3 * MB + 777)
+#define GROWN (BASE + ADD1 + ADD2)
+#define ADD_OPEN ((uint64_t)50 * MB + 55)
 static uint64_t buf[MB / 8];
+static unsigned char want[MB], got[MB];
 
 static void fill(uint64_t mb) {
   for (uint64_t i = 0; i < MB / 8; i++) buf[i] = (mb << 32 | i) * 0x9e3779b97f4a7c15ull;
 }
 
+// the bytes of the file from `off` on (the same content as `fill`, at any offset)
+static void gen(uint64_t off, unsigned char *out, size_t len) {
+  for (size_t k = 0; k < len;) {
+    uint64_t o = off + k, w = ((o / MB) << 32 | (o % MB) / 8) * 0x9e3779b97f4a7c15ull;
+    size_t b = o % 8, n = 8 - b < len - k ? 8 - b : len - k;
+    memcpy(out + k, (char *)&w + b, n);
+    k += n;
+  }
+}
+
+static int line(int ok, const char *what) {
+  printf("GROSSDATEI: %s %s\n", ok ? "ok  " : "FAIL", what);
+  return ok;
+}
+
+// `len` bytes at `off` are what was written there (pread, or read from the position if `seq`)
+static int same(int fd, uint64_t off, uint64_t len, int seq) {
+  for (uint64_t done = 0; done < len;) {
+    size_t n = len - done < MB ? len - done : MB, have = 0;
+    while (have < n) {
+      size_t room = n - have > MB ? MB : n - have;
+      ssize_t r = seq ? read(fd, got + have, room) : pread(fd, got + have, room, off + done + have);
+      if (r <= 0) return printf("GROSSDATEI: FEHLER read at %llu: %zd (%s)\n", (unsigned long long)(off + done + have), r, strerror(errno)), 0;
+      have += r;
+    }
+    gen(off + done, want, n);
+    if (memcmp(got, want, n)) return printf("GROSSDATEI: FEHLER content differs in MiB %llu\n", (unsigned long long)((off + done) / MB)), 0;
+    done += n;
+  }
+  return 1;
+}
+
+// writes `len` bytes of the file's content from `off` on at the descriptor's position
+static int put(int fd, uint64_t off, uint64_t len) {
+  // odd pieces on purpose: the kernel must cut them into blocks itself
+  for (uint64_t done = 0; done < len;) {
+    size_t n = len - done < 65536 + 12345 ? len - done : 65536 + 12345;
+    gen(off + done, want, n);
+    ssize_t w = write(fd, want, n);
+    if (w != (ssize_t)n) return printf("GROSSDATEI: FEHLER write at %llu: %zd (%s)\n", (unsigned long long)(off + done), w, strerror(errno)), 0;
+    done += n;
+  }
+  return 1;
+}
+
+static uint64_t size_of(int fd, const char *path) {
+  struct stat st;
+  if ((path ? stat(path, &st) : fstat(fd, &st)) < 0) return (uint64_t)-1;
+  return st.st_size;
+}
+
+// what such a file refuses: a write into the middle, cutting it, a mapping
+static int refusals(int fd) {
+  int ok = 1;
+  errno = 0;
+  int w = pwrite(fd, "x", 1, 5) < 0 && errno == ESPIPE;
+  printf("GROSSDATEI: %s writing into the middle is refused (errno %d, expected %d)\n", w ? "ok  " : "FAIL", errno, ESPIPE);
+  errno = 0;
+  int t = ftruncate(fd, 10) < 0 && errno == EINVAL;
+  printf("GROSSDATEI: %s cutting the file is refused (errno %d, expected %d)\n", t ? "ok  " : "FAIL", errno, EINVAL);
+  errno = 0;
+  int m = mmap(0, 4096, PROT_READ, MAP_PRIVATE, fd, 0) == MAP_FAILED && errno == ENOMEM;
+  printf("GROSSDATEI: %s mapping the file is refused (errno %d, expected %d)\n", m ? "ok  " : "FAIL", errno, ENOMEM);
+  return ok && w && t && m;
+}
+
+// a second descriptor reads what was written so far (on the disk already, and still in memory)
+static int read_while_written(const char *path, uint64_t written) {
+  int rd = open(path, O_RDONLY);
+  if (rd < 0) return printf("GROSSDATEI: FEHLER open for reading while written: %s\n", strerror(errno)), 0;
+  int ok = size_of(rd, 0) == written && same(rd, 0, written, 1);
+  char one;
+  ok = ok && read(rd, &one, 1) == 0 && same(rd, written / 2 - 12345, 300000, 0) && same(rd, written - 70001, 70001, 0);
+  close(rd);
+  return line(ok, "a second descriptor reads the file while it is written");
+}
+
 static int do_write(const char *path) {
-  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644), ok = 1;
   if (fd < 0) return printf("GROSSDATEI: FEHLER open: %s\n", strerror(errno)), 1;
   for (uint64_t mb = 0; mb < SIZE_MB; mb++) {
     fill(mb);
@@ -33,43 +125,72 @@ static int do_write(const char *path) {
       if (w != (ssize_t)n) return printf("GROSSDATEI: FEHLER write at %llu MiB: %zd (%s)\n", (unsigned long long)mb, w, strerror(errno)), 1;
       done += n;
     }
+    if (mb + 1 == 100) ok = read_while_written(path, (mb + 1) * MB) && ok;
   }
-  struct stat st;
-  fstat(fd, &st);
-  printf("GROSSDATEI: %s size while open: %lld\n", st.st_size == (off_t)SIZE_MB * MB ? "ok  " : "FAIL", (long long)st.st_size);
-  int back = pwrite(fd, "x", 1, 5) < 0;
-  printf("GROSSDATEI: %s writing into the middle is refused (errno %d)\n", back ? "ok  " : "FAIL", back ? errno : 0);
+  ok = line(size_of(fd, 0) == BASE, "size while open") && ok;
+  ok = refusals(fd) && ok;
   if (close(fd) < 0) return printf("GROSSDATEI: FEHLER close: %s\n", strerror(errno)), 1;
-  if (stat(path, &st) < 0 || st.st_size != (off_t)SIZE_MB * MB) return printf("GROSSDATEI: FEHLER size after close: %lld\n", (long long)st.st_size), 1;
-  if (!back) return 1;
+  if (size_of(-1, path) != BASE) return printf("GROSSDATEI: FEHLER size after close: %lld\n", (long long)size_of(-1, path)), 1;
+  if (!ok) return 1;
   sync();
   printf("GROSSDATEI: GESCHRIEBEN\n");
   return 0;
 }
 
-static int do_verify(const char *path) {
-  static uint64_t got[MB / 8];
+static int do_verify(const char *path, uint64_t size) {
   int fd = open(path, O_RDONLY);
   if (fd < 0) return printf("GROSSDATEI: FEHLER open: %s\n", strerror(errno)), 1;
-  for (uint64_t mb = 0; mb < SIZE_MB; mb++) {
-    fill(mb);
-    size_t done = 0;
-    while (done < MB) {
-      ssize_t r = read(fd, (char *)got + done, MB - done);
-      if (r <= 0) return printf("GROSSDATEI: FEHLER read at %llu MiB: %zd\n", (unsigned long long)mb, r), 1;
-      done += r;
-    }
-    if (memcmp(got, buf, MB)) return printf("GROSSDATEI: FEHLER content differs in MiB %llu\n", (unsigned long long)mb), 1;
-  }
+  if (size_of(fd, 0) != size) return printf("GROSSDATEI: FEHLER size %lld, expected %llu\n", (long long)size_of(fd, 0), (unsigned long long)size), 1;
+  if (!same(fd, 0, size, 1)) return 1;
   char one;
   if (read(fd, &one, 1) != 0) return printf("GROSSDATEI: FEHLER the file is longer than written\n"), 1;
   printf("GROSSDATEI: ALLES OK\n");
   return 0;
 }
 
+static int do_append(const char *path) {
+  int fd = open(path, O_RDWR), ok = 1;
+  if (fd < 0) return printf("GROSSDATEI: FEHLER open of the existing file for writing: %s\n", strerror(errno)), 1;
+  ok = line(size_of(fd, 0) == BASE, "the existing file opens for writing with its size") && ok;
+  ok = line(same(fd, 0, BASE, 1), "the existing file is read through the writing descriptor") && ok;
+  ok = line(same(fd, BASE / 2 - 4097, 3 * 4096 + 5, 0), "pread across block boundaries") && ok;
+  ok = refusals(fd) && ok;
+  // the position is at the end now: the next bytes are appended
+  ok = line(lseek(fd, 0, SEEK_END) == (off_t)BASE && put(fd, BASE, ADD1) && size_of(fd, 0) == BASE + ADD1, "appended at the end") && ok;
+  ok = line(same(fd, BASE - 5000, 3 * MB, 0) && same(fd, BASE + ADD1 - 70001, 70001, 0), "old and new bytes read while the file is open") && ok;
+  if (close(fd) < 0) return printf("GROSSDATEI: FEHLER close: %s\n", strerror(errno)), 1;
+  ok = line(size_of(-1, path) == BASE + ADD1, "size after the first append") && ok;
+  // once more with O_APPEND: the last block is partly filled now and is filled up in place
+  fd = open(path, O_WRONLY | O_APPEND);
+  if (fd < 0) return printf("GROSSDATEI: FEHLER open with O_APPEND: %s\n", strerror(errno)), 1;
+  ok = line(put(fd, BASE + ADD1, ADD2), "appended with O_APPEND onto a partly filled block") && ok;
+  int rd = open(path, O_RDONLY);
+  ok = line(rd >= 0 && size_of(rd, 0) == GROWN && same(rd, BASE + ADD1 - 70000, 200000, 0), "a reader sees the append before it is closed") && ok;
+  if (rd >= 0) close(rd);
+  if (close(fd) < 0) return printf("GROSSDATEI: FEHLER close: %s\n", strerror(errno)), 1;
+  ok = line(size_of(-1, path) == GROWN, "size after the second append") && ok;
+  if (!ok) return 1;
+  sync();
+  printf("GROSSDATEI: ANGEHAENGT\n");
+  return 0;
+}
+
+// an append that is never finished: the machine is stopped while the descriptor is open
+static int do_open(const char *path) {
+  int fd = open(path, O_WRONLY | O_APPEND);
+  if (fd < 0) return printf("GROSSDATEI: FEHLER open with O_APPEND: %s\n", strerror(errno)), 1;
+  if (!put(fd, GROWN, ADD_OPEN) || size_of(fd, 0) != GROWN + ADD_OPEN) return 1;
+  printf("GROSSDATEI: OFFEN\n");
+  fflush(stdout);
+  for (;;) sleep(1000);
+}
+
 int main(int argc, char **argv) {
-  if (argc < 3) return printf("usage: grossdatei write|verify <dir>\n"), 2;
+  if (argc < 3) return printf("usage: grossdatei write|verify|append|verify-append|offen <dir>\n"), 2;
   char path[512];
   snprintf(path, sizeof path, "%s/gross", argv[2]);
-  return strcmp(argv[1], "write") == 0 ? do_write(path) : do_verify(path);
+  if (strcmp(argv[1], "write") == 0) return do_write(path);
+  if (strcmp(argv[1], "append") == 0) return do_append(path);
+  if (strcmp(argv[1], "offen") == 0) return do_open(path);
+  return do_verify(path, strcmp(argv[1], "verify-append") == 0 ? GROWN : BASE);
 }

@@ -51,3 +51,9 @@ pub fn open(path: &str) -> Option<Arc<MemObj>> {
     open.insert(String::from(path), Arc::downgrade(&obj));
     Some(obj)
 }
+
+/// The file at host path `path` got new content on its disk: the next `open` reads its layout
+/// anew (who has it open keeps reading the blocks it had, which stay in place when a file grows).
+pub fn forget(path: &str) {
+    OPEN.lock().remove(path);
+}

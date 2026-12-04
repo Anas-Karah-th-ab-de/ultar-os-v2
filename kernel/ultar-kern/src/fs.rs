@@ -763,7 +763,7 @@ pub fn stat(path: &str) -> Option<(u8, u64)> {
 }
 
 /// ext4-Einhängepunkt für einen Pfad, wenn dort geschrieben werden kann: (Mount-Index, relativer Pfad)
-fn ext4_target(path: &str) -> Option<(usize, String)> {
+pub(crate) fn ext4_target(path: &str) -> Option<(usize, String)> {
     if tmpfs::is_private(path) {
         return None;
     }

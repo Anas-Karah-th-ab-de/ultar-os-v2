@@ -1,0 +1,165 @@
+//! Files beyond what memory holds (docs/OFFEN-PLAN.md 3.9): an existing large file of a
+//! writable ext4 opened for writing, and reading a file that is on its way to the disk piece
+//! by piece.
+//!
+//! Such a file is never read as a whole. Its content is the blocks on the disk (the existing
+//! file, then the pieces written since) and a tail in memory; `read` takes both, a write is
+//! possible at the end only (`O_APPEND`, or a position at the end) and goes the way of
+//! [`OpenFile::spool_write`]. Every open of the path while it is open like this shares the
+//! content, so a reader sees what a writer has written so far. A write into the middle is
+//! refused (`ESPIPE`), `ftruncate` too (`EINVAL`), a mapping too (`ENOMEM`).
+
+use super::{Content, OpenFile, Spooled, OPEN};
+use crate::proc::FdKind;
+use alloc::string::String;
+use alloc::sync::Arc;
+use alloc::vec::Vec;
+use core::sync::atomic::AtomicU64;
+use spin::Mutex;
+
+/// Bytes read from the disk and copied to the caller in one step.
+const STEP: usize = 4 << 20;
+const EIO: i64 = 5;
+const ENOMEM: i64 = 12;
+const EFAULT: i64 = 14;
+const EFBIG: i64 = 27;
+
+impl Content {
+    /// Up to `n` bytes from `pos` of a spooled file: from the disk below the tail, then from
+    /// the tail. `None`: the file is not spooled.
+    fn read_at(&self, pos: u64, n: usize) -> Option<Result<Vec<u8>, i64>> {
+        let sp = self.spool.as_ref()?;
+        let end = self.size().min(pos.saturating_add(n as u64));
+        if pos >= end {
+            return Some(Ok(Vec::new()));
+        }
+        let Some(mut out) = crate::mem::try_vec((end - pos) as usize) else { return Some(Err(-ENOMEM)) };
+        let on_disk = (sp.base.min(end).saturating_sub(pos)) as usize;
+        if on_disk > 0 {
+            let Some(disk) = sp.disk.as_ref() else { return Some(Err(-EIO)) };
+            if !matches!(crate::fs::with_ext4(sp.mount, |x| x.spool_read(disk, pos, &mut out[..on_disk])), Some(Ok(()))) {
+                return Some(Err(-EIO));
+            }
+        }
+        let from = (pos.max(sp.base) - sp.base) as usize;
+        let rest = out.len() - on_disk;
+        match self.data.get(from..from + rest) {
+            Some(tail) => out[on_disk..].copy_from_slice(tail),
+            None => return Some(Err(-EIO)),
+        }
+        Some(Ok(out))
+    }
+}
+
+/// The content `path` is open with: `Some(Some(_))` a spooled one (to be shared), `Some(None)`
+/// an ordinary one, `None` the path is not open.
+fn open_content(path: &str) -> Option<Option<Arc<Mutex<Content>>>> {
+    let found = {
+        let mut open = OPEN.lock();
+        open.retain(|(_, w)| w.strong_count() > 0);
+        open.iter().find(|(p, _)| p == path).and_then(|(_, w)| w.upgrade())
+    }?;
+    let spooled = found.lock().spool.is_some();
+    Some(spooled.then_some(found))
+}
+
+/// The existing file at `path` when it lies on a writable ext4, is not covered by the RAM
+/// layer and has more than `limit` bytes: opened on its disk (`Err`: it cannot grow piece by
+/// piece – `EFBIG` – or could not be read – `EIO`). `None`: not such a file.
+fn existing(path: &str, limit: u64) -> Option<Result<Content, i64>> {
+    if crate::fs::ram_has(path) {
+        return None;
+    }
+    let (mount, rel) = crate::fs::ext4_target(path)?;
+    let size = crate::fs::with_ext4(mount, |x| x.lookup(&rel).filter(|(_, i)| i.mode & 0xF000 == 0x8000).map(|(_, i)| i.size))??;
+    if size <= limit {
+        return None;
+    }
+    match crate::fs::with_ext4(mount, |x| x.spool_open(&rel).map(|g| (g, x.block_size())))? {
+        Ok((grown, block)) => {
+            let base = grown.size - grown.tail.len() as u64;
+            let spool = Some(Spooled { mount, disk: Some(grown.spool), base, block });
+            Some(Ok(crate::heap::kernel(|| Content { data: Arc::new(grown.tail), dirty: false, path: Some(String::from(path)), spool })))
+        }
+        Err(e) if e == crate::msg::EXT4_READ => Some(Err(-EIO)),
+        Err(_) => Some(Err(-EFBIG)),
+    }
+}
+
+impl OpenFile {
+    /// A description of `path` when the file is not held in memory as a whole: it is being
+    /// written piece by piece right now (any access), or it is an existing file beyond `limit`
+    /// bytes opened for writing (`write`). `None`: the caller opens it the ordinary way.
+    pub fn open_large(path: &str, write: bool, limit: u64) -> Option<Result<Arc<OpenFile>, i64>> {
+        let describe = |content| Some(Ok(Arc::new(OpenFile { content, pos: AtomicU64::new(0) })));
+        match open_content(path) {
+            Some(Some(content)) => return describe(content),
+            Some(None) => return None,
+            None if !write => return None,
+            None => {}
+        }
+        // the disk is read before the table is locked
+        let fresh = match existing(path, limit)? {
+            Ok(c) => crate::heap::kernel(|| Arc::new(Mutex::new(c))),
+            Err(e) => return Some(Err(e)),
+        };
+        let mut open = OPEN.lock();
+        if let Some(other) = open.iter().find(|(p, _)| p == path).and_then(|(_, w)| w.upgrade()) {
+            // another open of the path came first: its content counts
+            drop(open);
+            let spooled = other.lock().spool.is_some();
+            return if spooled { describe(other) } else { None };
+        }
+        if !crate::mem::try_reserve(&mut open, 1) {
+            return Some(Err(-ENOMEM));
+        }
+        crate::heap::kernel(|| open.push((String::from(path), Arc::downgrade(&fresh))));
+        drop(open);
+        describe(fresh)
+    }
+
+    /// Up to `n` bytes from `pos` of a spooled file (`None`: the file is held in memory).
+    fn read_large(&self, pos: u64, n: usize) -> Option<Result<Vec<u8>, i64>> {
+        self.content.lock().read_at(pos, n)
+    }
+}
+
+/// The spooled file behind `fd` of the calling process, unless it is mapped shared somewhere
+/// (then the mapping's object holds the bytes).
+fn spooled_of(fd: u64) -> Option<Arc<OpenFile>> {
+    crate::syscall::with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::File { of, path, .. }) if of.spooled() && crate::filemap::live(path).is_none() => Some(of.clone()),
+        _ => None,
+    })
+    .flatten()
+}
+
+/// Whether `fd` of the calling process is a file that is not held in memory (it cannot be
+/// mapped, and `sendfile` does not take it as its source).
+pub fn spooled_fd(fd: u64) -> bool {
+    spooled_of(fd).is_some()
+}
+
+/// `read`/`pread` of a file that is not held in memory: disk and tail, in steps, without the
+/// process table being held while the disk is read. `None`: `fd` is no such file.
+pub fn read_fd(fd: u64, buf: u64, n: usize, at: Option<u64>) -> Option<i64> {
+    let of = spooled_of(fd)?;
+    let start = at.unwrap_or_else(|| of.pos());
+    let mut done = 0usize;
+    while done < n {
+        let bytes = match of.read_large(start + done as u64, (n - done).min(STEP)) {
+            Some(Ok(b)) if !b.is_empty() => b,
+            Some(Err(e)) if done == 0 => return Some(e),
+            _ => break,
+        };
+        let copied = crate::syscall::with(|p| crate::proc::write_user(p.space(), buf + done as u64, &bytes)).unwrap_or(false);
+        if !copied {
+            return Some(-EFAULT);
+        }
+        done += bytes.len();
+    }
+    if at.is_none() {
+        of.set_pos(start + done as u64);
+    }
+    Some(done as i64)
+}

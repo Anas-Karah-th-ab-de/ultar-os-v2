@@ -87,7 +87,8 @@ echo "ok    intel-display unit tests ($(echo "$idout" | grep -oE '[0-9]+ passed'
 # pure GT logic (Intel render/compute side: identification, forcewake, GuC container, WOPCM, upload) and
 # pure NPU logic (Intel AI Boost: work point, power sequences, firmware container) and
 # pure USB4 logic (control packets, NHI rings, connection manager against a simulated fabric)
-for crate in intel-gt intel-npu usb4 uac dl3 lvm; do
+# and the block runs of ext4 files read and written piece by piece (drivers/kernel/ext4)
+for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; exit 1
   fi

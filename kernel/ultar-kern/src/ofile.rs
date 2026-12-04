@@ -9,6 +9,9 @@
 //! Before, each descriptor held its own copy and the last close won (`ps > file` over an existing
 //! file came out empty: the shell's empty copy replaced what its child had written).
 
+mod large;
+pub use large::{read_fd, spooled_fd};
+
 use alloc::string::String;
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
@@ -29,9 +32,9 @@ pub struct Content {
     spool: Option<Spooled>,
 }
 
-/// A file too large to be held in memory while it is written: whole blocks go to the disk as
-/// they fill; only writing at the end is possible, and the content is read again after the
-/// last descriptor closed.
+/// A file too large to be held in memory: whole blocks go to the disk as they fill, and what
+/// is there already is read from the disk (large.rs). Only writing at the end is possible. An
+/// existing large file opened for writing starts like this, with its bytes as the base.
 struct Spooled {
     mount: usize,
     disk: Option<crate::ext4::Spool>,
@@ -75,6 +78,37 @@ impl Content {
         self.data = Arc::new(rest);
         true
     }
+
+    /// Ends a spooled file: the rest goes to the disk and the pieces become the file. `false`:
+    /// that failed (the file keeps its old content). Nothing written, or the file was removed:
+    /// nothing is stored.
+    fn finish(&mut self) -> bool {
+        let Some(path) = self.path.clone().filter(|_| self.spool.is_some() && self.dirty) else {
+            self.spool = None;
+            return true;
+        };
+        let flushed = self.spool_out(true);
+        let Some(mut sp) = self.spool.take() else { return true };
+        self.dirty = false;
+        let done = match (flushed, sp.disk.take()) {
+            (true, Some(disk)) => crate::fs::spool_finish(sp.mount, disk, sp.base),
+            _ => false,
+        };
+        if done {
+            crate::bigfile::forget(&path);
+        }
+        done
+    }
+}
+
+impl Drop for Content {
+    /// The descriptions went without the last close finishing the file (one was in use by
+    /// another thread at that moment): what was written is not thrown away.
+    fn drop(&mut self) {
+        if self.spool.is_some() && !self.finish() {
+            crate::kprintln!("[fs] a large file could not be finished on its disk (no room, or the file system refused)");
+        }
+    }
 }
 
 /// One open file description: the shared content and this description's position.
@@ -100,6 +134,9 @@ impl OpenFile {
         let f = OpenFile::open(path, Arc::new(Vec::new()))?;
         {
             let mut c = f.content.lock();
+            // pieces of a spooled file are given back; an existing large file keeps its blocks
+            // until the caller's store of the empty file frees them
+            c.spool = None;
             c.data = Arc::new(Vec::new());
             c.dirty = false;
         }
@@ -107,7 +144,7 @@ impl OpenFile {
     }
 
     /// The bytes now (a cheap handle; a later write makes its own copy). Nothing while the file
-    /// is spooled to its disk.
+    /// is spooled to its disk: such a file is read with [`read_fd`].
     pub fn data(&self) -> Arc<Vec<u8>> {
         let c = self.content.lock();
         match c.spool {
@@ -168,17 +205,7 @@ impl OpenFile {
     /// The last description of a spooled file closes: the rest goes to the disk and the pieces
     /// become the file. `false`: that failed (the file keeps its old content).
     pub fn finish_spool(&self) -> bool {
-        let mut c = self.content.lock();
-        if c.spool.is_none() {
-            return true;
-        }
-        let flushed = c.spool_out(true);
-        let Some(mut sp) = c.spool.take() else { return true };
-        c.dirty = false;
-        match (flushed, sp.disk.take(), c.path.is_some()) {
-            (true, Some(disk), true) => crate::fs::spool_finish(sp.mount, disk, sp.base),
-            _ => false,
-        }
+        self.content.lock().finish()
     }
 
     /// The position of this description.

@@ -1,0 +1,16 @@
+[package]
+name = "ultar-ext4"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "ext4 block runs for the Ultar kernel as pure logic: where the bytes of a large file lie on the disk, and how such a file grows at its end piece by piece - no_std, no hardware access"
+
+[lib]
+name = "ultar_ext4"
+path = "src/lib.rs"
+
+[dependencies]
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]
