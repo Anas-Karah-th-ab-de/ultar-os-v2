@@ -126,6 +126,7 @@ fn address(cx: &mut Cx<'_>, card: NodeId, l: &NetLink, i: usize) -> Result<(), U
     };
     let row = Row::new(k("app.settings.net.ipv4")).sublabel(k(sub));
     let row = cx.ui.add(card, row.last())?;
+    let row = super::controls(cx, row)?;
     if fixed {
         let dhcp = Button::new(k("app.settings.net.ipv4.dhcp")).variant(ButtonVariant::Quiet);
         cx.act(row, dhcp, Act::NetDhcp(i))?;

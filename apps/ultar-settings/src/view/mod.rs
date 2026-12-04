@@ -226,6 +226,12 @@ pub(crate) mod spec {
     }
 }
 
+/// The place for several controls at the end of a row (a row holds one child).
+pub(crate) fn controls(cx: &mut Cx<'_>, row: NodeId) -> Result<NodeId, UiError> {
+    let flex = Flex::row().gap(Space::S8).cross(CrossAlign::Center);
+    cx.ui.add(row, flex)
+}
+
 /// A page title; on compact surfaces with the back button before it (`settings.back`).
 pub(crate) fn title(cx: &mut Cx<'_>, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
     if !shell::compact(cx.ui) {

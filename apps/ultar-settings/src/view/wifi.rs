@@ -253,6 +253,7 @@ fn saved(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
             row = row.last();
         }
         let row = cx.ui.add(card, row)?;
+        let row = super::controls(cx, row)?;
         let on = cx.state.status.wifi.auto_connect(ssid);
         let name = shown_name(ssid);
         let label = Label::key_with("app.settings.wifi.auto", &[("name", &name)]);
