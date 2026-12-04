@@ -243,11 +243,16 @@ pub(crate) fn ustr(path: u64) -> Option<String> {
 /// Resolve a path of the calling process inside its view (mount namespace + root, see isolation::path).
 /// A relative path starts at the working directory or, with a directory descriptor, at the view path that
 /// descriptor was opened with – but only if it was opened in the caller's current view (else `EXDEV`).
+/// A descriptor that is no directory is `ENOTDIR`, a number that is not open `EBADF`, as on Linux.
 /// `follow`: follow a symbolic link in the last component. `Err` carries the negative error number.
 pub(crate) fn locate(dirfd: i64, path: &str, follow: bool) -> Result<Loc, i64> {
+    /// "Relative to the working directory" as the directory descriptor of an `*at` call.
+    const AT_FDCWD: i64 = -100;
     let snap = with(|p| {
         let view = View::of(&p.g.iso);
-        let base = if dirfd >= 0 && !path.starts_with('/') {
+        // an absolute path needs no base; an empty one keeps the working directory (the callers
+        // with `AT_EMPTY_PATH` take the descriptor itself before they come here)
+        let base = if dirfd != AT_FDCWD && !path.starts_with('/') && !path.is_empty() {
             match p.fd(dirfd as u64).map(|f| &f.kind) {
                 Some(FdKind::Dir { view: at, tag, .. }) => {
                     if *tag != view.tag() {
@@ -255,7 +260,9 @@ pub(crate) fn locate(dirfd: i64, path: &str, follow: bool) -> Result<Loc, i64> {
                     }
                     at.clone()
                 }
-                _ => p.g.cwd.clone(),
+                // a relative path starts at a directory, never at the working directory instead
+                Some(_) => return Err(-ENOTDIR),
+                None => return Err(-EBADF),
             }
         } else {
             p.g.cwd.clone()
