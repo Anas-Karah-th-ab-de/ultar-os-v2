@@ -9,7 +9,10 @@
 //! `install_foreign` needs the pseudo method `launcher.foreign` the same way (the
 //! service for apps from other systems); with it a caller may also uninstall apps from
 //! other systems – never any other app. `job_run` and `job_stop` need the pseudo method
-//! `launcher.jobs` (the device mesh: computing jobs in a cell, [`crate::jobs`]).
+//! `launcher.jobs` (the device mesh: computing jobs in a cell, [`crate::jobs`]);
+//! `file_send`, `file_receive` and `file_keep` need `launcher.files` (the device mesh:
+//! one open file of the person's areas, [`crate::handover`]). `pick` needs no pseudo
+//! method: the person chooses in the Files window what the caller gets.
 
 use crate::error::LaunchError;
 use crate::launcher::{lock, Launcher};
@@ -17,10 +20,13 @@ use crate::open::Opening;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use ultar_bus::messages::filepick::Picked;
+use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
     Candidates, CandidatesReply, Free, FreeItems, Grant, Install, InstallForeign, JobRun, JobStop,
     JobStopReply, List, ListReply, Permissions, Resolve, ResolveReply, Revoke, Start, StartReplyV1,
-    StartV1, Stop, Uninstall, UninstallReply, ADMIN_METHOD, FOREIGN_METHOD, JOBS_METHOD, SERVICE,
+    StartV1, Stop, Uninstall, UninstallReply, ADMIN_METHOD, FILES_METHOD, FOREIGN_METHOD,
+    JOBS_METHOD, SERVICE,
 };
 use ultar_bus::Message;
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};
@@ -33,6 +39,8 @@ const RETRY: Duration = Duration::from_secs(1);
 const START_THREADS: usize = 4;
 /// Starts that may wait for a free start thread.
 const START_QUEUE: usize = 16;
+/// The app whose window is the picker of files (`launcher.pick`).
+const PICKER_APP: &str = "files";
 
 /// Answers `launcher.start` on threads of their own, so a slow cell start
 /// never holds up `stop`, `list` or `revoke` on the bus thread (review
@@ -114,6 +122,11 @@ impl Admins {
         self.holds(identity, JOBS_METHOD)
     }
 
+    /// Whether `identity` holds `launcher.files` (open files for the device mesh).
+    pub fn allows_files(&self, identity: &str) -> bool {
+        self.holds(identity, FILES_METHOD)
+    }
+
     fn holds(&self, identity: &str, pseudo: &str) -> bool {
         let Some(policy) = &self.policy else {
             return false;
@@ -131,6 +144,7 @@ fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
         "install" | "free_items" | "free" => admins.allows(caller),
         "install_foreign" => admins.allows_foreign(caller),
         "job_run" | "job_stop" => admins.allows_jobs(caller),
+        "file_send" | "file_receive" | "file_keep" => admins.allows_files(caller),
         "uninstall" => {
             admins.allows(caller)
                 || (admins.allows_foreign(caller)
@@ -221,6 +235,37 @@ fn job_run(request: IncomingRequest, launcher: &Arc<Launcher>) {
         .spawn(work);
 }
 
+/// Starts the Files window as the picker for the request in `uri` (`launcher.pick`).
+fn start_picker(launcher: &Arc<Launcher>, uri: &str) -> bool {
+    let opening = Opening {
+        token: None,
+        uri: Some(uri.to_owned()),
+        new_window: true,
+    };
+    let started = launcher.start_opening(PICKER_APP, Role::Ui, &opening);
+    started.is_ok_and(|reply| reply.opened)
+}
+
+/// Passes what Files says was chosen (`files.picked`) to the apps that wait for it, on a
+/// thread of its own that ends with the connection. Without the right to subscribe no
+/// choice arrives and every `launcher.pick` ends as cancelled when its time is over.
+fn follow_picks(client: &Client, launcher: &Arc<Launcher>) {
+    let Ok(picks) = client.subscribe::<Picked>() else {
+        return;
+    };
+    let launcher = Arc::clone(launcher);
+    let work = move || loop {
+        match picks.recv() {
+            Ok(picked) => launcher.handover.picked(&picked),
+            Err(ultar_bus::BusError::Lagged(_) | ultar_bus::BusError::Malformed) => {}
+            Err(_) => return,
+        }
+    };
+    let _ = std::thread::Builder::new()
+        .name("ultar-launcher-picks".into())
+        .spawn(work);
+}
+
 /// Answers one request.
 pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex<Admins>) {
     if !permitted(&request, &lock(admins)) {
@@ -246,6 +291,11 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         }),
         "start" => start(request, launcher),
         "job_run" => return job_run(request, launcher),
+        "file_send" | "file_receive" | "file_keep" | "pick" => {
+            return launcher
+                .handover
+                .answer(request, &|uri| start_picker(launcher, uri));
+        }
         "job_stop" => {
             let caller = request.caller().to_owned();
             request.respond::<JobStop>(|stop| {
@@ -312,6 +362,7 @@ pub fn serve(
         if lifecycle.is_stopping() {
             session.close();
         }
+        follow_picks(session.client(), &launcher);
         match session.register(SERVICE) {
             Ok(endpoint) => endpoint.run(|request| {
                 let request = if request.method() == "start" {
@@ -358,6 +409,10 @@ call = ["launcher.start", "launcher.install"]
         assert!(admins.allows_jobs("system.admin"));
         assert!(!admins.allows_jobs("system.shell"));
         assert!(!Admins::default().allows_jobs("system.mesh"));
+        // and so does it include launcher.files; naming file_send alone does not
+        assert!(admins.allows_files("system.admin"));
+        assert!(!admins.allows_files("system.shell"));
+        assert!(!Admins::default().allows_files("system.mesh"));
         assert!(!admins.allows("Not A Name"));
         assert!(!Admins::default().allows("system.admin"));
         assert!(!Admins::load(Some(Path::new("/nonexistent/policy.toml"))).allows("system.admin"));

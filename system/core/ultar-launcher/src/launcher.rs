@@ -60,6 +60,9 @@ pub struct Launcher {
     pub(crate) programs: Mutex<()>,
     /// The cells of the device mesh's computing jobs ([`crate::jobs`]).
     pub(crate) jobs: Mutex<crate::jobs::Table>,
+    /// The open files handed to the device mesh and to apps that ask the person for a
+    /// file ([`crate::handover`]).
+    pub(crate) handover: crate::handover::Handover,
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -163,7 +166,10 @@ impl Core {
             .apps()
             .filter(|(_, e)| e.installed && e.granted.has(crate::perm::Permission::Background))
             // a service that is only started when asked for does not start with the session
-            .filter(|(id, _)| self.manifest(id).is_ok_and(|m| m.service.as_ref().is_some_and(|(_, _, on_call)| !on_call)))
+            .filter(|(id, _)| {
+                self.manifest(id)
+                    .is_ok_and(|m| m.service.as_ref().is_some_and(|(_, _, on_call)| !on_call))
+            })
             .map(|(id, _)| id.to_string())
             .collect()
     }
@@ -242,6 +248,8 @@ impl Launcher {
             crate::areas::ensure(root, group);
         }
         public_roots(&config);
+        let handover =
+            crate::handover::Handover::new(config.paths.areas_root.clone(), config.areas_group);
         let store = Store::open(&config.paths.state_dir, config.uids)?;
         end_old_cells(&config, &platform, &store, &logger);
         let output = Forwarder::new(config.paths.output_socket.clone());
@@ -279,6 +287,7 @@ impl Launcher {
             bus: Mutex::new(None),
             programs: Mutex::new(()),
             jobs: Mutex::default(),
+            handover,
         }))
     }
 
