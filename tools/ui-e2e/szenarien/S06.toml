@@ -13,8 +13,8 @@ notiz = "Einstellungen › wifi; altes Abbild: Dock › Einstellungen, maximiere
 oeffne = "wifi"
 warte = 2.5
 oder = [
-  { tippen = [0.4856, 0.961], warte = 3.0 },
-  { tippen = [0.2289, 0.2074], warte = 1.5 },
+  { tippen = [0.4856, 0.961], warte = 5.0 },
+  { tippen = [0.2289, 0.2074], warte = 2.0 },
   { tippen = [0.955, 0.156], warte = 1.5 },
 ]
 
@@ -23,6 +23,9 @@ notiz = "maximieren wie in P0 §3.4 (nur neues Abbild; der alte Weg hat schon ma
 taste = "super+hoch"
 warte = 1.0
 oder = []
+erwarte = [
+  { notiz = "Einstellungen offen und maximiert: Suchfeld oben in der Seitenleiste", bild = "einstellungen-suche-dunkel.png", bereich = [0.855, 0.075, 0.995, 0.1], toleranz = 0.04 },
+]
 
 [[schritt]]
 notiz = "auf die linke Hälfte einrasten (Super+links), dann Liste ansehen"

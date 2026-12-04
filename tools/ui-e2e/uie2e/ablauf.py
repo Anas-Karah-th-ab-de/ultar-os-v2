@@ -99,7 +99,8 @@ class Ablauf:
                     self.geraet.befehl(zeile)
                 time.sleep(s.get("warte", self.pause if zeile else 0))
             if zeile:
-                e.zeile(nr, zeile + (f" ×{mal}" if mal > 1 else ""), OK)
+                notiz = s.get("notiz", "")
+                e.zeile(nr, zeile + (f" ×{mal}" if mal > 1 else ""), OK, notiz)
             foto = self._foto(e, sid, nr, s)
             gut = True
             for x in s.get("erwarte", []):
@@ -147,4 +148,4 @@ class Ablauf:
 
 
 def _kurz(x):
-    return ", ".join(f"{k}={v}" for k, v in x.items())
+    return ", ".join(f"{k}={v}" for k, v in x.items() if k != "notiz")

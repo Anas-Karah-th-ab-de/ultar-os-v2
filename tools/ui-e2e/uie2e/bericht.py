@@ -27,7 +27,7 @@ def bericht(ergebnisse, geraet, faehig, titel="Stufe 4 – Gerät"):
               "| # | Schritt | Status | Befund |", "|---|---|---|---|"]
         bilder = []
         for nr, aktion, status, detail, bild in e.zeilen:
-            nr_t = f"Aufr. {nr - 900}" if nr >= 900 else str(nr)
+            nr_t = "zurück" if nr >= 990 else f"Aufr. {nr - 900}" if nr >= 900 else str(nr)
             z.append(f"| {nr_t} | {_zelle(aktion)} | {status} | {_zelle(detail)} |")
             if bild:
                 bilder.append(bild)
