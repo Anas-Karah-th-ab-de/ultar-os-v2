@@ -140,7 +140,17 @@ pub struct PackagePin {
     pub sha256: Option<String>,
 }
 
+/// The category of language packs (packages of kind `locale`): an entry in it is a language,
+/// its id the language's BCP-47 tag; installing it makes the language selectable at once
+/// (Settings › Region & Language, the shell), removing it falls back to English, then Arabic.
+pub const LANGUAGES: &str = "languages";
+
 impl CatalogApp {
+    /// True for a language pack ([`LANGUAGES`]).
+    pub fn is_language(&self) -> bool {
+        self.category == LANGUAGES
+    }
+
     /// True when the version string is higher than `current` (numeric SemVer parts;
     /// unequal length compares element-wise, missing = 0).
     pub fn is_update_for(&self, current: &str) -> bool {
@@ -202,6 +212,7 @@ impl Catalog {
         }
         if catalog.apps.iter().any(|a| {
             !valid_catalog_id(&a.id)
+                || (a.is_language() && !ultar_i18n::langinfo::valid_tag(&a.id))
                 || a.name.ar.is_empty()
                 || a.name.en.is_empty()
                 || a.pin
@@ -336,6 +347,30 @@ mod tests {
         let text = "format_version = 1\n\n[[app]]\nid = \"bad/../id\"\n";
         assert_eq!(
             Catalog::parse(text),
+            Err(crate::source::SourceError::Damaged)
+        );
+    }
+
+    fn language_entry(id: &str) -> String {
+        format!(
+            "format_version = 1\n\n[[app]]\nid = \"{id}\"\nname = {{ ar = \"فارسی\", en = \"Persian\" }}\n\
+             summary = {{ ar = \"أ\", en = \"S\" }}\ndescription = {{ ar = \"أ\", en = \"S\" }}\n\
+             publisher = \"KM Code Craft\"\ncategory = \"languages\"\nicon = \"globe\"\n\
+             source = \"ultar\"\nversion = \"1.0.0\"\n"
+        )
+    }
+
+    #[test]
+    fn language_packs_are_entries_of_the_category_languages_named_by_their_tag() {
+        let catalog = Catalog::parse(&language_entry("fa")).unwrap();
+        let fa = catalog.app("fa").unwrap();
+        assert!(fa.is_language());
+        assert_eq!(catalog.categories(), [LANGUAGES]);
+        assert_eq!(catalog.in_category(LANGUAGES).len(), 1);
+        assert!(!app("office", "1").is_language());
+        // an id that is no language tag is no language pack
+        assert_eq!(
+            Catalog::parse(&language_entry("store.persian")),
             Err(crate::source::SourceError::Damaged)
         );
     }

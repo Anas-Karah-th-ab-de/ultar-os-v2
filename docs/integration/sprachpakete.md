@@ -40,7 +40,10 @@ Eintrag in `plural::RULES` (Bedingungen als Daten, kein Code je Sprache).
 | `/usr/share/ultar/locales/<tag>/` | mit dem Abbild geliefert (Deutsch) |
 
 Ein Programm erkennt ein neu installiertes Paket ohne Neustart: ein unbekannter Tag (z. B. neuer Wert von
-`region.language`) löst ein erneutes Lesen der Ordner aus (höchstens alle 2 s). Entfernt man das aktive Paket, fällt
+`region.language`), dessen Ordner unter einem der Wurzelordner liegt, löst sofort ein erneutes Lesen aus.
+Programme mit einer Sprachliste rufen `registry::refresh()` (liest höchstens alle 2 s neu, erkennt auch
+entfernte Pakete): `ultar-settingsd` bietet `region.language` (Typ `ValueType::Language`) so immer mit den
+gerade installierten Sprachen an und prüft geschriebene Werte dagegen. Entfernt man das aktive Paket, fällt
 die Oberfläche auf Englisch, dann Arabisch zurück (`Translator::reload`, `Lang::or_fallback`).
 
 ## Rückfallkette
@@ -86,12 +89,45 @@ deutsche Paket kommt mit dem signierten Systemabbild.
   `lang.is_arabic_script()`, `lang.native_name()`, `numbers::separators(lang)`, `WeekStart::default_for(lang)`,
   `plural::category(lang, n)`, Datenspalten mit `lang.pick(&[("ar", …), ("en", …)])`.
 * Sprachauswahl: `Lang::available()` (nie `Lang::ALL`).
+* Texte, die mit einem Vertrag kommen, sind eigene Teile: `ultar_bus::messages::agent::PART`
+  (`ultar-bus-agent.ftl`), `…::foreign::PART` (`ultar-bus-foreign.ftl`); Ordner `<crate>/locales/<unter>/`
+  werden als Teil `<paket>-<unter>` gepackt. Markentexte kommen für Paketsprachen aus `ultar-brand.ftl`
+  (nur der Kern baut Deutsch mit dem Feature `de` ein).
+* Hülle → Compositor: `Request::ConfigureLook` trägt einen geprüften BCP-47-Tag (`LookLang`, höchstens 35
+  Zeichen); der Compositor nimmt die installierte Sprache oder Englisch. Seine Bedienzeilen stehen in
+  `platform/ultar-compositor/locales`.
+
+## Layout-Schutz (S29)
+
+`ultar_ui::audit::record` zeichnet beim Malen jeden Text mit Feld, Zeilen und Ausschnitt auf;
+`audit::problems` meldet abgeschnittene Texte (ohne „…“) und überlappende Texte. Die Tests
+`apps/ultar-settings/tests/test_langs.rs` (alle Bereiche, 640×480 und 1280×800) und
+`platform/ultar-desktop/tests/test_langs.rs` (Leiste, Schnelleinstellungen, App-Raster, Übersicht, Kalender,
+Menüs, Sperr-/Anmeldebildschirm, Systemdialoge; 1024×640 und 1440×900) laufen mit `xx-long` und `xx-rtl`.
+
+## Schriftpakete
+
+Die eingebauten Schriften decken Arabisch (Noto Naskh/Kufi/Sans Arabic) sowie – über Noto Sans und Noto Sans
+Mono – Latein, Griechisch und Kyrillisch ab (`font_packs::BUILT_IN_SCRIPTS`). Jede andere Schrift kommt als
+Schriftpaket: Ordner `<Wurzel>/<Schrift>/` (ISO 15924, z. B. `Hebr`) mit bis zu 8 Schriftdateien (`.ttf`/`.otf`,
+statisch) und der Lizenz. Wurzeln: `/data/ultar/fonts` (Store/USB, Paketart `font`, `ultar_pkg::FONT_DIR`),
+`/usr/share/ultar/fonts` (Abbild), in Debug-Bauten `assets/fonts/packs`. Die Sprache nennt nur ihre Schrift
+(`script` in `lang.toml`); das Toolkit lädt beim ersten Text dieser Sprache das Paket
+(`TextEngine::ensure_script`) und hängt seine Schnitte hinten an die Rückfallkette (nächstes Gewicht).
+Mitgeliefert im Quellbaum: `assets/fonts/packs/Hebr` (Noto Sans Hebrew 3.001, OFL 1.1, Herkunft in `SOURCES.md`).
+
+## Store
+
+Ein Sprachpaket ist im Katalog ein Eintrag der Kategorie `languages` („اللغات“/„Languages“), seine Kennung
+ist der Sprach-Tag (`ultar_catalog::model::LANGUAGES`, `CatalogApp::is_language`). Installiert wird es wie
+jedes Paket über `launcher.install`: der Launcher erkennt `kind = "locale"`, nimmt nur Pakete mit
+**System**schlüssel (ein Sprachpaket ändert auch die Texte der Systemdialoge), prüft `lang.toml` gegen den Tag,
+weist Herabstufungen ab und entpackt nach `[paths] locales_root`. Die Sprache steht danach mit Profil
+`locale` in `launcher.list` und wird mit `launcher.uninstall <tag>` entfernt.
 
 ## Offen
 
-* Das Sichtprotokoll Hülle → Compositor (`LookLang`, ein Byte: ar/en/de) kennt keine Paketsprachen; Titelleisten
-  bleiben bei einer Paketsprache in der vorigen Sprache.
-* Schriftpakete (Kyrillisch, Hebräisch …) fehlen noch; Persisch/Urdu/Kurdisch nutzen die arabische Schrift.
-* `region.language` liest die Liste beim Start von `ultar-settingsd`; ein danach installiertes Paket erscheint dort nach
-  dessen Neustart.
-* Store-Eintrag „Sprachen“ (Katalogart) fehlt; die Installation über `ultar-pkg` (`kind = "locale"`) ist da.
+* Wird das **aktive** Paket entfernt, fällt ein laufendes Programm erst beim nächsten Lesen der Sprache
+  (Einstellungsänderung, `registry::refresh`) auf Englisch/Arabisch zurück; ein Ereignis „Sprachpakete geändert“
+  an Hülle und Einstellungen fehlt noch.
+* `ultar_bus::msg` (Bedienzeilen von busd, init, launcher, logd) führt weiter eigene Tabellen mit Deutsch.

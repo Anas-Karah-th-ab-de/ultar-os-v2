@@ -47,7 +47,13 @@ fn the_script_of_the_language_loads_its_font_pack() {
         .iter()
         .filter(|(font, _)| font.pack_slot().is_some())
         .collect();
-    assert_eq!(letters.len(), 8, "every letter from the pack: {glyphs:?}");
+    // eight letters and the space between them (a space takes the font of its neighbour)
+    assert_eq!(
+        letters.len(),
+        glyphs.len(),
+        "every glyph from the pack: {glyphs:?}"
+    );
+    assert!(glyphs.len() >= 8);
     assert!(glyphs.iter().all(|(_, id)| *id != 0), "{glyphs:?}");
     let (font, _) = letters[0];
     assert_eq!(font.family(), "Hebr");

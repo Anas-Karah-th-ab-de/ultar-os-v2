@@ -161,7 +161,10 @@ impl Core {
             .apps()
             .filter(|(_, e)| e.installed && e.granted.has(crate::perm::Permission::Background))
             // a service that is only started when asked for does not start with the session
-            .filter(|(id, _)| self.manifest(id).is_ok_and(|m| m.service.as_ref().is_some_and(|(_, _, on_call)| !on_call)))
+            .filter(|(id, _)| {
+                self.manifest(id)
+                    .is_ok_and(|m| m.service.as_ref().is_some_and(|(_, _, on_call)| !on_call))
+            })
             .map(|(id, _)| id.to_string())
             .collect()
     }
@@ -369,6 +372,10 @@ impl Launcher {
     /// then removes its data (unless `keep_data`); its user id stays
     /// reserved for it and its signer. Returns the instances ended.
     pub fn uninstall(&self, app: &str, keep_data: bool) -> Result<u32, LaunchError> {
+        let config = lock(&self.core).config.clone();
+        if let Some(ended) = self.uninstall_locale(&config, app) {
+            return Ok(ended);
+        }
         let id = app_id(app)?;
         let mut core = lock(&self.core);
         core.installed(&id)?;

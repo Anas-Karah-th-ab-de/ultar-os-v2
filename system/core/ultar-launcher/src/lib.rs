@@ -51,6 +51,7 @@ pub mod free;
 pub mod install;
 mod instances;
 pub mod launcher;
+pub mod locale;
 pub mod look;
 pub mod manifest;
 pub mod msg;

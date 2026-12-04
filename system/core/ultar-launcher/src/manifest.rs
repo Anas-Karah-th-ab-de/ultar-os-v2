@@ -378,7 +378,11 @@ impl Manifest {
             Some(_) => return Err(ManifestError::Restart),
         };
         let service = match raw.service {
-            Some(s) => Some((program(s.exec, s.args)?, restart(s.restart.as_deref())?, service_on_call)),
+            Some(s) => Some((
+                program(s.exec, s.args)?,
+                restart(s.restart.as_deref())?,
+                service_on_call,
+            )),
             None => None,
         };
         Ok(Self {
