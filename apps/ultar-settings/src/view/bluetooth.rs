@@ -7,7 +7,7 @@
 
 use super::{k, Cx};
 use crate::action::Act;
-use ultar_bus::messages::bluetooth::{Device, PairPhase};
+use ultar_bus::messages::bluetooth::{BluetoothState, Device, PairPhase};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::Sizing;
 use ultar_ui::ui::{NodeId, UiError};
@@ -41,6 +41,22 @@ fn name(d: &Device) -> String {
         d.id.clone()
     } else {
         n.chars().take(MAX_NAME).collect()
+    }
+}
+
+/// The line under a device: pairing, failed, connected, paired or found.
+fn state_key(bt: &BluetoothState, d: &Device) -> &'static str {
+    let pairing = bt
+        .pairing
+        .as_ref()
+        .filter(|p| p.id == d.id)
+        .map(|p| p.phase);
+    match (pairing, d.connected, d.paired) {
+        (Some(PairPhase::Running), ..) => "app.settings.bt.pairing",
+        (Some(PairPhase::Failed), ..) => "app.settings.bt.failed",
+        (_, true, _) => "app.settings.bt.connected",
+        (_, false, true) => "app.settings.bt.paired",
+        _ => "app.settings.bt.found",
     }
 }
 
@@ -87,19 +103,7 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         .ui
         .add(card, List::new().name(k("app.settings.bt.devices")))?;
     for (i, d) in devices.iter().enumerate() {
-        let pairing = bt
-            .pairing
-            .as_ref()
-            .filter(|p| p.id == d.id)
-            .map(|p| p.phase);
-        let state = match (pairing, d.connected, d.paired) {
-            (Some(PairPhase::Running), ..) => "app.settings.bt.pairing",
-            (Some(PairPhase::Failed), ..) => "app.settings.bt.failed",
-            (_, true, _) => "app.settings.bt.connected",
-            (_, false, true) => "app.settings.bt.paired",
-            _ => "app.settings.bt.found",
-        };
-        let item = ListItem::new(Label::data(&name(d))).sublabel(k(state));
+        let item = ListItem::new(Label::data(&name(d))).sublabel(k(state_key(&bt, d)));
         let item = cx.act(list, item, Act::BtPair(i))?;
         if d.paired {
             let what = Label::key_with("app.settings.bt.forget", &[("name", &name(d))]);

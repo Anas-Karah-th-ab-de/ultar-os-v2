@@ -2,6 +2,7 @@
 //! keep their data in a shared [`World`] and record every call, so a test can check that a
 //! click did what CLICKS.md says.
 
+use super::connect::ConnectPort;
 use super::system::{AppEntry, Drive, LocalUser, SystemPort};
 use super::{
     AccountPort, AccountRequest, ClipboardPort, DevicesPort, DisplayPort, FilesPort, PortError,
@@ -39,10 +40,6 @@ pub struct World {
     pub audio: Option<AudioState>,
     /// Bluetooth devices (`None`: service down).
     pub bt_devices: Option<Vec<ultar_bus::messages::bluetooth::Device>>,
-    /// Energy state (`None`: service down).
-    pub power: Option<ultar_bus::messages::power::PowerState>,
-    /// Wi-Fi networks, outputs and microphones, and what was asked of them.
-    pub connect: super::connect::ConnectWorld,
     /// Users, apps and drives (`None` each: service down).
     pub system: SystemWorld,
     /// Refuse the next call with this reason.
@@ -265,6 +262,37 @@ impl ClipboardPort for Fake {
     }
 }
 
+impl ConnectPort for Fake {
+    fn networks(&mut self) -> PortResult<Option<Vec<ultar_bus::messages::net::NetworkInfo>>> {
+        super::connect::FakeConnect(self.0.clone()).networks()
+    }
+
+    fn known(&mut self) -> PortResult<Vec<String>> {
+        super::connect::FakeConnect(self.0.clone()).known()
+    }
+
+    fn join(
+        &mut self,
+        ssid: &str,
+        secret: Option<ultar_bus::messages::auth::Secret>,
+        remember: bool,
+    ) -> PortResult<ultar_bus::messages::net::JoinOutcome> {
+        super::connect::FakeConnect(self.0.clone()).join(ssid, secret, remember)
+    }
+
+    fn change_net(&mut self, call: super::connect::NetCall) -> PortResult<()> {
+        super::connect::FakeConnect(self.0.clone()).change_net(call)
+    }
+
+    fn devices(&mut self, inputs: bool) -> PortResult<Vec<ultar_bus::messages::audio::Output>> {
+        super::connect::FakeConnect(self.0.clone()).devices(inputs)
+    }
+
+    fn change_audio(&mut self, call: super::connect::AudioCall) -> PortResult<()> {
+        super::connect::FakeConnect(self.0.clone()).change_audio(call)
+    }
+}
+
 impl StatusPort for Fake {
     fn net(&mut self) -> PortResult<NetState> {
         self.0.borrow().net.clone().ok_or(PortError::Unavailable)
@@ -283,7 +311,7 @@ impl StatusPort for Fake {
     }
 
     fn power(&mut self) -> PortResult<ultar_bus::messages::power::PowerState> {
-        self.0.borrow().power.ok_or(PortError::Unavailable)
+        self.0.borrow().system.power.ok_or(PortError::Unavailable)
     }
 
     fn bt_devices(&mut self) -> PortResult<Vec<ultar_bus::messages::bluetooth::Device>> {
@@ -328,6 +356,10 @@ pub struct SystemWorld {
     pub voice: Option<ultar_bus::messages::voice::VoiceState>,
     /// The picker of files and folders (Files started for a setting).
     pub picker: super::picker::PickerWorld,
+    /// Energy state (`None`: service down).
+    pub power: Option<ultar_bus::messages::power::PowerState>,
+    /// Wi-Fi networks, outputs and microphones, and what was asked of them.
+    pub connect: super::connect::ConnectWorld,
 }
 
 fn local_user(name: &str, uid: u32) -> LocalUser {
@@ -423,7 +455,6 @@ pub fn ports(world: &Shared) -> Ports {
         update: f(),
         account: f(),
         status: f(),
-        connect: Box::new(super::connect::FakeConnect(world.clone())),
         mesh: Box::new(super::mesh::FakeMesh(world.clone())),
         foreign: Box::new(super::foreign::FakeForeign(world.clone())),
         cloud: Box::new(super::cloud::FakeCloud(world.clone())),

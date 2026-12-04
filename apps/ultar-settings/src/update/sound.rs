@@ -4,7 +4,7 @@
 use super::{Ctl, Outcome};
 use crate::action::Act;
 use crate::areas::StatusKind;
-use crate::service::connect::AudioCall;
+use crate::service::connect::{AudioCall, ConnectPort};
 use crate::service::{PortResult, Ports};
 use crate::state::State;
 use ultar_ui::event::ActionKind;
@@ -13,8 +13,8 @@ use ultar_ui::widgets::Tone;
 /// Reads the outputs and the microphones (`None` each: the service does not list them).
 pub fn load(state: &mut State, ports: &mut Ports) {
     state.status.sound_devices = (
-        ports.connect.devices(false).ok(),
-        ports.connect.devices(true).ok(),
+        ports.status.devices(false).ok(),
+        ports.status.devices(true).ok(),
     );
 }
 
@@ -47,7 +47,7 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         (Act::SoundMute, Toggled(on)) => return in_place(c, AudioCall::Mute(on)),
         _ => return Outcome::default(),
     };
-    let result = c.ports.connect.audio(call);
+    let result = c.ports.status.change_audio(call);
     super::load_status(c.state, c.ports, StatusKind::Sound);
     load(c.state, c.ports);
     done(result, true)
@@ -56,7 +56,7 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
 /// Volume and mute change in place (the slider keeps the pointer, the switch its focus);
 /// the state follows so the next look at the service finds nothing new.
 fn in_place(c: &mut Ctl<'_>, call: AudioCall) -> Outcome {
-    let result = c.ports.connect.audio(call.clone());
+    let result = c.ports.status.change_audio(call.clone());
     if result.is_ok() {
         if let Some(a) = c.state.status.audio.as_mut() {
             match call {

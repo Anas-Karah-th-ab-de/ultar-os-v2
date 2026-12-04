@@ -55,13 +55,13 @@ fn laptop() -> Shared {
     {
         let mut w = world.borrow_mut();
         w.net = Some(radio_on());
-        w.connect.networks = Some(vec![
+        w.system.connect.networks = Some(vec![
             net("cafe", 40, WifiSecurity::Open),
             net("home", 70, WifiSecurity::Wpa2Personal),
             net("guest", 55, WifiSecurity::Wpa2Personal),
             net("lab", 20, WifiSecurity::Wpa3Personal),
         ]);
-        w.connect.known = Some(Vec::new());
+        w.system.connect.known = Some(Vec::new());
     }
     world
 }
@@ -154,7 +154,7 @@ fn s01_choose_a_network_type_the_password_and_be_connected() {
     choose(&mut app, "home", "geheim-123");
     ok(&mut app);
     assert_eq!(last(&world), "net.join home password=yes remember=true");
-    let joins = world.borrow().connect.joins.clone();
+    let joins = world.borrow().system.connect.joins.clone();
     let secret = joins[0].1.as_ref().map(|s| s.expose().to_owned());
     assert_eq!(secret.as_deref(), Some("geheim-123"), "the typed password");
     assert!(
@@ -188,7 +188,7 @@ fn s01_choose_a_network_type_the_password_and_be_connected() {
 #[test]
 fn s02_a_wrong_password_keeps_the_text_and_says_so_at_the_field() {
     let world = laptop();
-    world.borrow_mut().connect.join_answer = Some(JoinOutcome::WrongPassword);
+    world.borrow_mut().system.connect.join_answer = Some(JoinOutcome::WrongPassword);
     let mut app = open(&world, "wifi");
     choose(&mut app, "home", "falsch-1");
     ok(&mut app);
@@ -209,9 +209,9 @@ fn s02_a_wrong_password_keeps_the_text_and_says_so_at_the_field() {
         texts(&mut app).contains(&tr("app.settings.wifi.join.again")),
         "the way out is named"
     );
-    world.borrow_mut().connect.join_answer = None;
+    world.borrow_mut().system.connect.join_answer = None;
     ok(&mut app);
-    let joins = world.borrow().connect.joins.clone();
+    let joins = world.borrow().system.connect.joins.clone();
     assert_eq!(joins.len(), 2);
     assert_eq!(joins[1].1.as_ref().map(|s| s.expose()), Some("falsch-1"));
     assert_eq!(app.state.dialog, None);
@@ -224,9 +224,9 @@ fn s03_disconnect_forget_radio_and_automatic_connection() {
     let world = laptop();
     {
         let mut w = world.borrow_mut();
-        w.connect.known = Some(vec!["home".into(), "office".into()]);
-        w.connect.networks.as_mut().unwrap()[1].known = true;
-        w.connect.networks.as_mut().unwrap()[1].connected = true;
+        w.system.connect.known = Some(vec!["home".into(), "office".into()]);
+        w.system.connect.networks.as_mut().unwrap()[1].known = true;
+        w.system.connect.networks.as_mut().unwrap()[1].connected = true;
         w.net.as_mut().unwrap().ssid = Some("home".into());
     }
     let mut app = open(&world, "wifi");
@@ -304,11 +304,11 @@ fn s05_no_adapter_leads_to_the_cable_and_shows_no_dead_control() {
     }
     // no network around: said so, with "search again"
     let world = laptop();
-    world.borrow_mut().connect.networks = Some(Vec::new());
+    world.borrow_mut().system.connect.networks = Some(Vec::new());
     let mut app = open(&world, "wifi");
     assert!(shows(&mut app, &tr("app.settings.wifi.none")));
     let again = node(&app, Act::WifiRescan);
-    world.borrow_mut().connect.networks = Some(vec![net("late", 50, WifiSecurity::Open)]);
+    world.borrow_mut().system.connect.networks = Some(vec![net("late", 50, WifiSecurity::Open)]);
     app.ui.focus(again).expect("focus");
     key(&mut app, Key::Space);
     assert!(
@@ -337,7 +337,7 @@ fn the_network_page_renews_the_address_of_a_cable() {
 #[test]
 fn the_page_shows_the_search_and_the_list_follows() {
     let world = laptop();
-    world.borrow_mut().connect.searching = true;
+    world.borrow_mut().system.connect.searching = true;
     let mut app = open(&world, "wifi");
     assert!(shows(&mut app, &tr("app.settings.wifi.searching")));
     assert!(app.view.node(Act::WifiJoin(0)).is_none());
@@ -345,7 +345,7 @@ fn the_page_shows_the_search_and_the_list_follows() {
         app.view.node(Act::WifiRadio).is_some(),
         "the switch works meanwhile"
     );
-    world.borrow_mut().connect.searching = false;
+    world.borrow_mut().system.connect.searching = false;
     app.poll().expect("poll");
     assert!(
         app.view.node(Act::WifiJoin(0)).is_some(),

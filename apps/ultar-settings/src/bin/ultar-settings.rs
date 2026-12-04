@@ -101,9 +101,6 @@ fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue) -> Ports {
         cloud: Box::new(ultar_settings::service::cloud::BusCloud::new(bus)),
         voice: Box::new(ultar_settings::service::voice::BusVoice::new(bus)),
         status: Box::new(BusStatus::new(bus)),
-        connect: Box::new(ultar_settings::service::connect::BusConnect::new(
-            bus.clone(),
-        )),
         system: Box::new(ultar_settings::service::system::BusSystem::new(bus.clone())),
         files: Box::new(DocumentsFiles { dir: documents }),
         picker: Box::new(ultar_settings::service::picker::BusPicker::new(bus)),

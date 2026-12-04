@@ -30,7 +30,7 @@ impl FakeConnect {
                 };
             }
         }
-        for n in w.connect.networks.iter_mut().flatten() {
+        for n in w.system.connect.networks.iter_mut().flatten() {
             n.connected = Some(n.ssid.as_str()) == ssid;
         }
     }
@@ -45,7 +45,7 @@ impl FakeConnect {
 impl ConnectPort for FakeConnect {
     fn networks(&mut self) -> PortResult<Option<Vec<NetworkInfo>>> {
         let w = self.0.borrow();
-        if w.connect.searching {
+        if w.system.connect.searching {
             return Ok(None);
         }
         w.connect
@@ -57,7 +57,7 @@ impl ConnectPort for FakeConnect {
 
     fn known(&mut self) -> PortResult<Vec<String>> {
         let w = self.0.borrow();
-        w.connect.known.clone().ok_or(PortError::Unavailable)
+        w.system.connect.known.clone().ok_or(PortError::Unavailable)
     }
 
     fn join(
@@ -72,13 +72,19 @@ impl ConnectPort for FakeConnect {
         ))?;
         let answer = {
             let mut w = self.0.borrow_mut();
-            w.connect.joins.push((ssid.to_owned(), secret, remember));
-            w.connect.join_answer.unwrap_or(JoinOutcome::Connected)
+            w.system
+                .connect
+                .joins
+                .push((ssid.to_owned(), secret, remember));
+            w.system
+                .connect
+                .join_answer
+                .unwrap_or(JoinOutcome::Connected)
         };
         if answer == JoinOutcome::Connected {
             self.connect_to(Some(ssid));
             let mut w = self.0.borrow_mut();
-            let known = w.connect.known.get_or_insert_with(Vec::new);
+            let known = w.system.connect.known.get_or_insert_with(Vec::new);
             if remember && !known.iter().any(|k| k == ssid) {
                 known.insert(0, ssid.to_owned());
             }
@@ -86,7 +92,7 @@ impl ConnectPort for FakeConnect {
         Ok(answer)
     }
 
-    fn net(&mut self, c: NetCall) -> PortResult<()> {
+    fn change_net(&mut self, c: NetCall) -> PortResult<()> {
         match c {
             NetCall::SetWifi(on) => {
                 self.change(format!("net.set_wifi {on}"))?;
@@ -105,7 +111,7 @@ impl ConnectPort for FakeConnect {
                     .known
                     .iter_mut()
                     .for_each(|k| k.retain(|s| *s != ssid));
-                for n in w.connect.networks.iter_mut().flatten() {
+                for n in w.system.connect.networks.iter_mut().flatten() {
                     n.known &= n.ssid != ssid;
                 }
             }
@@ -117,14 +123,14 @@ impl ConnectPort for FakeConnect {
     fn devices(&mut self, inputs: bool) -> PortResult<Vec<Output>> {
         let w = self.0.borrow();
         let list = if inputs {
-            &w.connect.inputs
+            &w.system.connect.inputs
         } else {
-            &w.connect.outputs
+            &w.system.connect.outputs
         };
         list.clone().ok_or(PortError::Unavailable)
     }
 
-    fn audio(&mut self, c: AudioCall) -> PortResult<()> {
+    fn change_audio(&mut self, c: AudioCall) -> PortResult<()> {
         match c {
             AudioCall::Volume(p) => {
                 self.change(format!("audio.set_volume {p}"))?;
@@ -141,8 +147,14 @@ impl ConnectPort for FakeConnect {
             AudioCall::Output(id) => {
                 self.change(format!("audio.set_output {id}"))?;
                 let mut w = self.0.borrow_mut();
-                Self::pick(&mut w.connect.outputs, &id);
-                let name = w.connect.outputs.iter().flatten().find(|o| o.id == id);
+                Self::pick(&mut w.system.connect.outputs, &id);
+                let name = w
+                    .system
+                    .connect
+                    .outputs
+                    .iter()
+                    .flatten()
+                    .find(|o| o.id == id);
                 let name = name.map(|o| o.name.clone()).unwrap_or_default();
                 if let Some(a) = w.audio.as_mut() {
                     a.output_id = Some(id);
@@ -151,7 +163,7 @@ impl ConnectPort for FakeConnect {
             }
             AudioCall::Input(id) => {
                 self.change(format!("audio.set_input {id}"))?;
-                Self::pick(&mut self.0.borrow_mut().connect.inputs, &id);
+                Self::pick(&mut self.0.borrow_mut().system.connect.inputs, &id);
             }
         }
         Ok(())

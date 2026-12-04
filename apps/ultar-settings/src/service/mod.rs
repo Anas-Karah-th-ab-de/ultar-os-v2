@@ -154,7 +154,7 @@ pub trait AccountPort {
 /// State of the network, Bluetooth, sound and power services (their retained topics
 /// `net.state`, `bluetooth.state`, `audio.state`, `power.state`): the Wi-Fi, Network,
 /// Bluetooth and Sound pages and the one-line states of the list of areas.
-pub trait StatusPort {
+pub trait StatusPort: connect::ConnectPort {
     /// The network service's state.
     fn net(&mut self) -> PortResult<NetState>;
     /// The Bluetooth service's state.
@@ -212,10 +212,9 @@ pub struct Ports {
     pub update: Box<dyn UpdatePort>,
     /// Account service.
     pub account: Box<dyn AccountPort>,
-    /// Network, Bluetooth, sound and power state.
+    /// Network, Bluetooth, sound and power state, and the changes of the Wi-Fi, Network
+    /// and Sound pages.
     pub status: Box<dyn StatusPort>,
-    /// Changes of the network and sound services (Wi-Fi, Network and Sound pages).
-    pub connect: Box<dyn connect::ConnectPort>,
     /// The device mesh.
     pub mesh: Box<dyn mesh::MeshPort>,
     /// Apps from other systems.

@@ -67,7 +67,7 @@ fn s06_the_compact_list_says_the_real_state() {
             connected: 2,
             ..BluetoothState::default()
         });
-        w.power = Some(power(PowerSource::Battery, Some(76)));
+        w.system.power = Some(power(PowerSource::Battery, Some(76)));
     }
     let (_, texts) = list(&world);
     let has = |part: &str| texts.iter().any(|t| t.contains(part));
@@ -83,7 +83,7 @@ fn s06_the_compact_list_says_the_real_state() {
         let mut w = world.borrow_mut();
         w.net.as_mut().unwrap().wifi_on = false;
         w.bluetooth.as_mut().unwrap().on = false;
-        w.power = Some(power(PowerSource::External, None));
+        w.system.power = Some(power(PowerSource::External, None));
     }
     let (_, texts) = list(&world);
     for key in [

@@ -385,6 +385,8 @@ pub struct BusStatus {
     bluetooth: Retained<BluetoothState>,
     audio: Retained<AudioState>,
     power: Retained<ultar_bus::messages::power::PowerState>,
+    /// The changes of the Wi-Fi, Network and Sound pages.
+    pub(crate) connect: super::connect::BusConnect,
 }
 
 impl std::fmt::Debug for BusStatus {
@@ -430,6 +432,7 @@ impl BusStatus {
             bluetooth: Retained::new(client),
             audio: Retained::new(client),
             power: Retained::new(client),
+            connect: super::connect::BusConnect::new(client.clone()),
         }
     }
 }

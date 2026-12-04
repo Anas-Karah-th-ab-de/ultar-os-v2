@@ -7,7 +7,7 @@
 use super::{ask, close, Ctl, Outcome};
 use crate::action::Act;
 use crate::areas::StatusKind;
-use crate::service::connect::NetCall;
+use crate::service::connect::{ConnectPort, NetCall};
 use crate::service::{PortError, PortResult, Ports};
 use crate::state::{DialogPurpose, State};
 use ultar_bus::messages::auth::Secret;
@@ -19,7 +19,7 @@ use ultar_ui::widgets::{Label, Tone};
 
 /// Reads the saved networks (they stay as they were when the service does not answer).
 pub fn load_known(state: &mut State, ports: &mut Ports) {
-    if let Ok(known) = ports.connect.known() {
+    if let Ok(known) = ports.status.known() {
         state.status.wifi.set_known(known);
     }
 }
@@ -32,7 +32,7 @@ pub fn follow(state: &mut State, ports: &mut Ports) {
     if ultar_netui::wifi_page(st.net.as_ref(), &st.wifi) != WifiPage::Loading {
         return;
     }
-    let networks = match ports.connect.networks() {
+    let networks = match ports.status.networks() {
         Ok(None) => return,
         Ok(Some(list)) => list,
         Err(_) => Vec::new(),
@@ -77,16 +77,16 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     use ActionKind::{Activated, Toggled};
     match (act, kind) {
         (Act::WifiRadio, Toggled(on)) => {
-            let result = c.ports.connect.net(NetCall::SetWifi(on));
+            let result = c.ports.status.change_net(NetCall::SetWifi(on));
             changed(c, result)
         }
         (Act::WifiDisconnect, Activated) => {
-            let result = c.ports.connect.net(NetCall::Disconnect);
+            let result = c.ports.status.change_net(NetCall::Disconnect);
             changed(c, result)
         }
         (Act::WifiForget(n), Activated) => match c.state.status.wifi.known.get(n).cloned() {
             Some(ssid) => {
-                let result = c.ports.connect.net(NetCall::Forget(ssid));
+                let result = c.ports.status.change_net(NetCall::Forget(ssid));
                 changed(c, result)
             }
             None => Outcome::default(),
@@ -115,7 +115,7 @@ fn network(c: &mut Ctl<'_>, n: usize) -> Outcome {
     };
     match wifi.click(&ssid) {
         NetworkClick::Join(ssid) => {
-            let answer = c.ports.connect.join(&ssid, None, true);
+            let answer = c.ports.status.join(&ssid, None, true);
             joined(c, &ssid, answer)
         }
         NetworkClick::AskPassword(ssid, security) => {
@@ -123,7 +123,7 @@ fn network(c: &mut Ctl<'_>, n: usize) -> Outcome {
             ask(c.state, DialogPurpose::WifiJoin)
         }
         NetworkClick::Disconnect => {
-            let result = c.ports.connect.net(NetCall::Disconnect);
+            let result = c.ports.status.change_net(NetCall::Disconnect);
             changed(c, result)
         }
         NetworkClick::Nothing => Outcome::default(),
@@ -150,7 +150,7 @@ pub fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         }
         return Outcome::default();
     };
-    let answer = c.ports.connect.join(&ssid, Some(secret), remember);
+    let answer = c.ports.status.join(&ssid, Some(secret), remember);
     joined(c, &ssid, answer)
 }
 
@@ -212,7 +212,7 @@ fn renew(c: &mut Ctl<'_>, n: usize) -> Outcome {
     let Some(name) = net.and_then(|s| s.ethernet.get(n)).map(|l| l.name.clone()) else {
         return Outcome::default();
     };
-    let result = c.ports.connect.net(NetCall::Renew(name));
+    let result = c.ports.status.change_net(NetCall::Renew(name));
     super::load_status(c.state, c.ports, StatusKind::Network);
     Outcome {
         rebuild: true,

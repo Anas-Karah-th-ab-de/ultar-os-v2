@@ -1,5 +1,6 @@
 //! The changes asked of the network and sound services from their pages (Settings › Wi-Fi,
-//! Network, Sound), as a port: over the bus ([`BusConnect`]) and for tests ([`FakeConnect`]).
+//! Network, Sound): part of the status port ([`super::StatusPort`] requires it), over the
+//! bus ([`BusConnect`], held by the bus status port) and for tests ([`FakeConnect`]).
 //! A Wi-Fi password goes from the dialog's field into the one `net.join` call as a
 //! [`Secret`]; the fake records that it was given, never its text in the call log.
 
@@ -54,11 +55,11 @@ pub trait ConnectPort {
         remember: bool,
     ) -> PortResult<JoinOutcome>;
     /// A change of the network service.
-    fn net(&mut self, call: NetCall) -> PortResult<()>;
+    fn change_net(&mut self, call: NetCall) -> PortResult<()>;
     /// `audio.outputs` (`inputs`: `audio.inputs`).
     fn devices(&mut self, inputs: bool) -> PortResult<Vec<Output>>;
     /// A change of the sound service.
-    fn audio(&mut self, call: AudioCall) -> PortResult<()>;
+    fn change_audio(&mut self, call: AudioCall) -> PortResult<()>;
 }
 
 /// The network and sound services over the bus.
@@ -156,7 +157,7 @@ impl ConnectPort for BusConnect {
         Ok(call(&self.client, &join, SLOW_TIMEOUT)?.outcome)
     }
 
-    fn net(&mut self, c: NetCall) -> PortResult<()> {
+    fn change_net(&mut self, c: NetCall) -> PortResult<()> {
         let reply = match c {
             NetCall::SetWifi(on) => call(&self.client, &net::SetWifi { on }, CALL_TIMEOUT)?,
             NetCall::Disconnect => call(&self.client, &net::Disconnect {}, CALL_TIMEOUT)?,
@@ -180,7 +181,7 @@ impl ConnectPort for BusConnect {
         }
     }
 
-    fn audio(&mut self, c: AudioCall) -> PortResult<()> {
+    fn change_audio(&mut self, c: AudioCall) -> PortResult<()> {
         let reply = match c {
             AudioCall::Volume(percent) => {
                 call(&self.client, &audio::SetVolume { percent }, CALL_TIMEOUT)?
@@ -218,3 +219,34 @@ pub struct ConnectWorld {
 
 #[path = "connect_fake.rs"]
 mod fake_impl;
+
+impl ConnectPort for super::bus::BusStatus {
+    fn networks(&mut self) -> PortResult<Option<Vec<NetworkInfo>>> {
+        self.connect.networks()
+    }
+
+    fn known(&mut self) -> PortResult<Vec<String>> {
+        self.connect.known()
+    }
+
+    fn join(
+        &mut self,
+        ssid: &str,
+        secret: Option<Secret>,
+        remember: bool,
+    ) -> PortResult<JoinOutcome> {
+        self.connect.join(ssid, secret, remember)
+    }
+
+    fn change_net(&mut self, call: NetCall) -> PortResult<()> {
+        self.connect.change_net(call)
+    }
+
+    fn devices(&mut self, inputs: bool) -> PortResult<Vec<Output>> {
+        self.connect.devices(inputs)
+    }
+
+    fn change_audio(&mut self, call: AudioCall) -> PortResult<()> {
+        self.connect.change_audio(call)
+    }
+}

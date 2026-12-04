@@ -33,11 +33,11 @@ fn world() -> Shared {
             output_id: Some("card0".into()),
             has_volume: true,
         });
-        w.connect.outputs = Some(vec![
+        w.system.connect.outputs = Some(vec![
             out("card0", "HDA Intel PCH", true),
             out("card1", "USB Audio", false),
         ]);
-        w.connect.inputs = Some(vec![
+        w.system.connect.inputs = Some(vec![
             out("mic0", "HDA Intel PCH", true),
             out("mic1", "USB Audio", false),
         ]);
