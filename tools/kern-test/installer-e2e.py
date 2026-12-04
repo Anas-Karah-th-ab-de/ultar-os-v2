@@ -35,7 +35,8 @@ HOLD_MS = int(os.environ.get("HOLD_MS", "300"))
 # Pause after each typed character: under TCG one frame of the installer takes long, and the kernel polls the
 # keyboard (no interrupts) - characters typed faster than the frames are lost (open point, installer-boot.md).
 TYPE_GAP = float(os.environ.get("TYPE_GAP", "2.5"))
-REPORT = re.compile(rb"\[installer-ui\] step=(\w+) focus=(\S+) next=(\S+)")
+# whole lines only: a line read half ("next=of") is not a report yet
+REPORT = re.compile(rb"\[installer-ui\] step=(\w+) focus=(\S+) next=(\S+)\r?\n")
 
 
 class Vm:
@@ -72,6 +73,13 @@ class Vm:
             self.log.write(data)
             self.log.flush()
         return self.p.poll() is None or bool(ready)
+
+    def rest(self, seconds):
+        """Reads output for the whole time (`pump` returns with the first output: keys sent after
+        it would overlap the one still held)."""
+        end = time.time() + seconds
+        while time.time() < end and self.pump(max(0.01, end - time.time())):
+            pass
 
     def wait_for(self, pattern, timeout, start=0):
         end = time.time() + timeout
@@ -163,8 +171,8 @@ class Driver:
     def type(self, text):
         for c in text:
             self.vm.monitor(f"sendkey {keyname(c)} {HOLD_MS}")
-            self.vm.pump(TYPE_GAP)
-        self.vm.pump(1.0)
+            self.vm.rest(TYPE_GAP)
+        self.vm.rest(1.0)
 
 
 def install(medium, target, prefix):
@@ -188,6 +196,10 @@ def install(medium, target, prefix):
                         return f"Tab does not reach {field}"
                     d.type(text)
                 d.press("tab")
+                # the last keys may still be on their way through the session
+                end = time.time() + 15
+                while last_report(vm)[2] != "on" and time.time() < end:
+                    vm.pump(0.2)
                 if last_report(vm)[2] != "on":
                     vm.monitor(f"screendump {prefix}-account.ppm")
                     vm.pump(2)
