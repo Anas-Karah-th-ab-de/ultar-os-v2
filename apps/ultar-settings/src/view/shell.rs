@@ -227,11 +227,12 @@ pub fn refresh_nav(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), Ui
 }
 
 /// The one-line state of an area in the compact list (boards *CompactSettings*): the theme
-/// from settingsd; for areas whose service reports the state (network name, SIM, Bluetooth,
-/// battery) "not available" while that service is missing.
+/// from settingsd; for areas whose service reports the state (network name, mobile data,
+/// Bluetooth, battery) what it reports ([`super::summary`]), "not available" only while
+/// that service is missing.
 fn summary(ui: &Ui, state: &State, id: &str) -> Option<ultar_ui::widgets::Label> {
     match id {
-        "wifi" | "cellular" | "bluetooth" | "power" => Some(k("app.settings.summary.no_service")),
+        "wifi" | "cellular" | "bluetooth" | "power" => super::summary::of(state, id),
         "appearance" => {
             let item = state
                 .panels

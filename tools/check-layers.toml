@@ -190,10 +190,12 @@ crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ult
 # follows the settings itself (Settings) reads them with it.
 # platform/ultar-place: a viewer's way to the user's files (files:// below the granted areas,
 # opened without following a link) – the picture viewer and the media app share it.
+# platform/ultar-netui: the Wi-Fi model (network list, clicks, joining) – the shell's quick
+# settings and the Settings app decide alike (plan UI-UMBAU B1).
 [[allow]]
 from = "apps"
 to = "platform"
-crates = ["platform/app-api", "platform/ultar-ui", "platform/ultar-look", "platform/ultar-surface", "platform/ultar-textview", "platform/ultar-tor", "platform/ultar-playback", "platform/ultar-place"]
+crates = ["platform/app-api", "platform/ultar-ui", "platform/ultar-look", "platform/ultar-surface", "platform/ultar-textview", "platform/ultar-tor", "platform/ultar-playback", "platform/ultar-place", "platform/ultar-netui"]
 
 [[allow]]
 from = "apps"

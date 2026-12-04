@@ -104,3 +104,60 @@ fn the_list_follows_a_search_and_pairs_a_found_device() {
         Some("bluetooth.scan true")
     );
 }
+
+/// N5 (device test .70): the page lists the devices and works with them - a paired device
+/// connects and disconnects on click and can be removed; while a search runs the list is
+/// read on every look, also when the stack does not raise the revision.
+#[test]
+fn paired_devices_connect_disconnect_and_are_removed() {
+    let world = board_world(1, true);
+    let mut paired = found("11:22:33:44:55:B2", "BT-Tastatur", -70);
+    paired.paired = true;
+    let mut head = found("11:22:33:44:55:C3", "Kopfhoerer", -60);
+    head.paired = true;
+    head.connected = true;
+    world.borrow_mut().bluetooth = Some(state(false, 4, 0));
+    world.borrow_mut().bt_devices = Some(vec![paired, head]);
+    let mut app = app(
+        &world,
+        Lang::En,
+        ThemeKind::Dark,
+        content_size(1440.0, 900.0),
+        "bluetooth",
+    );
+    let text = shown(&app);
+    assert!(
+        text.contains("BT-Tastatur") && text.contains("Kopfhoerer"),
+        "{text}"
+    );
+    // paired and connected first: the headphones, then the keyboard
+    let n = app.view.node(Act::BtPair(0)).expect("row");
+    click(&mut app, n);
+    assert_eq!(
+        log(&world).last().map(String::as_str),
+        Some("bluetooth.disconnect 11:22:33:44:55:C3")
+    );
+    let n = app.view.node(Act::BtPair(1)).expect("row");
+    click(&mut app, n);
+    assert_eq!(
+        log(&world).last().map(String::as_str),
+        Some("bluetooth.connect 11:22:33:44:55:B2")
+    );
+    let n = app.view.node(Act::BtForget(1)).expect("remove");
+    click(&mut app, n);
+    assert_eq!(
+        log(&world).last().map(String::as_str),
+        Some("bluetooth.forget 11:22:33:44:55:B2")
+    );
+
+    // a search whose stack keeps the revision: the found device still appears
+    world.borrow_mut().bluetooth = Some(state(true, 4, 1));
+    app.poll().unwrap();
+    world.borrow_mut().bt_devices.as_mut().unwrap().push(found(
+        "C0:BB:AA:00:00:01/r",
+        "BT-Maus",
+        -40,
+    ));
+    app.poll().unwrap();
+    assert!(shown(&app).contains("BT-Maus"), "found while searching");
+}

@@ -248,6 +248,9 @@ impl App {
         if let Some(out) = update::poll_picker(&mut self.state, &mut self.ports) {
             self.apply(out)?;
         }
+        if let Some(out) = update::poll_summary(&mut self.state, &mut self.ports) {
+            self.apply(out)?;
+        }
         if let Some(out) = update::poll_foreign(&mut self.state, &mut self.ports) {
             if self.state.dialog.is_none() {
                 self.apply(out)?;

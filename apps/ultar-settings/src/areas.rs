@@ -14,7 +14,8 @@ pub enum PageKind {
     Account,
     /// The rows of one `settingsd` panel (generic editor).
     Panel(&'static str),
-    /// Read-only state of a service (network, Bluetooth, sound).
+    /// The state of a service and what can be done with it (Wi-Fi, network, Bluetooth,
+    /// sound).
     Status(StatusKind),
     /// Boards *SettingsMesh* and *MeshDevice*.
     Mesh,
@@ -30,7 +31,9 @@ pub enum PageKind {
 /// The service a status page shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StatusKind {
-    /// `net.state`: Wi-Fi and the wired connection.
+    /// `net.state` and the network list: the Wi-Fi page (join, leave, forget, the radio).
+    Wifi,
+    /// `net.state`: the wired connection.
     Network,
     /// `bluetooth.state`.
     Bluetooth,
@@ -64,7 +67,7 @@ use PageKind::Panel as P;
 
 /// Every area in board order.
 pub const AREAS: [Area; 34] = [
-    a("wifi", IconId::Wifi, PageKind::Status(StatusKind::Network)),
+    a("wifi", IconId::Wifi, PageKind::Status(StatusKind::Wifi)),
     a("cellular", IconId::Cell, P("mobile")),
     a(
         "network",

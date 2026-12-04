@@ -2,6 +2,7 @@
 //! keep their data in a shared [`World`] and record every call, so a test can check that a
 //! click did what CLICKS.md says.
 
+use super::connect::ConnectPort;
 use super::system::{AppEntry, Drive, LocalUser, SystemPort};
 use super::{
     AccountPort, AccountRequest, ClipboardPort, DevicesPort, DisplayPort, FilesPort, PortError,
@@ -282,6 +283,37 @@ impl ClipboardPort for Fake {
     }
 }
 
+impl ConnectPort for Fake {
+    fn networks(&mut self) -> PortResult<Option<Vec<ultar_bus::messages::net::NetworkInfo>>> {
+        super::connect::FakeConnect(self.0.clone()).networks()
+    }
+
+    fn known(&mut self) -> PortResult<Vec<String>> {
+        super::connect::FakeConnect(self.0.clone()).known()
+    }
+
+    fn join(
+        &mut self,
+        ssid: &str,
+        secret: Option<ultar_bus::messages::auth::Secret>,
+        remember: bool,
+    ) -> PortResult<ultar_bus::messages::net::JoinOutcome> {
+        super::connect::FakeConnect(self.0.clone()).join(ssid, secret, remember)
+    }
+
+    fn change_net(&mut self, call: super::connect::NetCall) -> PortResult<()> {
+        super::connect::FakeConnect(self.0.clone()).change_net(call)
+    }
+
+    fn devices(&mut self, inputs: bool) -> PortResult<Vec<ultar_bus::messages::audio::Output>> {
+        super::connect::FakeConnect(self.0.clone()).devices(inputs)
+    }
+
+    fn change_audio(&mut self, call: super::connect::AudioCall) -> PortResult<()> {
+        super::connect::FakeConnect(self.0.clone()).change_audio(call)
+    }
+}
+
 impl StatusPort for Fake {
     fn net(&mut self) -> PortResult<NetState> {
         self.0.borrow().net.clone().ok_or(PortError::Unavailable)
@@ -299,6 +331,10 @@ impl StatusPort for Fake {
         self.0.borrow().audio.clone().ok_or(PortError::Unavailable)
     }
 
+    fn power(&mut self) -> PortResult<ultar_bus::messages::power::PowerState> {
+        self.0.borrow().system.power.ok_or(PortError::Unavailable)
+    }
+
     fn bt_devices(&mut self) -> PortResult<Vec<ultar_bus::messages::bluetooth::Device>> {
         self.0
             .borrow()
@@ -311,6 +347,9 @@ impl StatusPort for Fake {
         self.call(match c {
             super::BtCall::Scan(on) => format!("bluetooth.scan {on}"),
             super::BtCall::Pair(id) => format!("bluetooth.pair {id}"),
+            super::BtCall::Connect(id, true) => format!("bluetooth.connect {id}"),
+            super::BtCall::Connect(id, false) => format!("bluetooth.disconnect {id}"),
+            super::BtCall::Forget(id) => format!("bluetooth.forget {id}"),
         })
     }
 }
@@ -340,6 +379,10 @@ pub struct SystemWorld {
     pub picker: super::picker::PickerWorld,
     /// Minute of the local day settingsd resolves the theme `auto` at (0: midnight, dark).
     pub minute: u16,
+    /// Energy state (`None`: service down).
+    pub power: Option<ultar_bus::messages::power::PowerState>,
+    /// Wi-Fi networks, outputs and microphones, and what was asked of them.
+    pub connect: super::connect::ConnectWorld,
 }
 
 fn local_user(name: &str, uid: u32) -> LocalUser {

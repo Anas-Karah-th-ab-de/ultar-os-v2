@@ -10,7 +10,9 @@ mod foreign;
 mod mesh;
 mod more;
 mod panel;
+mod sound;
 pub(crate) mod voice;
+mod wifi;
 
 pub use drivers::offered as offered_drivers;
 
@@ -94,7 +96,17 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
         PageKind::Account => account::load(state, ports),
         PageKind::Mesh => mesh::load(state, ports),
         PageKind::Foreign => foreign::load(state, ports),
-        PageKind::Status(kind) => load_status(state, ports, kind),
+        PageKind::Status(kind) => {
+            // a page opened asks for fresh lists (networks, Bluetooth devices)
+            state.status.wifi.networks = None;
+            state.status.bt_devices.1 = None;
+            load_status(state, ports, kind);
+            match kind {
+                crate::areas::StatusKind::Wifi => wifi::load_known(state, ports),
+                crate::areas::StatusKind::Sound => sound::load(state, ports),
+                _ => {}
+            }
+        }
         PageKind::Panel(id) => {
             more::load(state, ports, id);
             if id == cloud::PANEL {
@@ -107,12 +119,13 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
     report_page(state);
 }
 
-/// Reads the state of the service a status page shows (its retained topic).
+/// Reads the state of the service a status page shows (its retained topic); the Wi-Fi page
+/// also its list of networks while it has none and the radio can list.
 pub fn load_status(state: &mut State, ports: &mut Ports, kind: crate::areas::StatusKind) {
     use crate::areas::StatusKind;
     let s = &mut state.status;
     let result = match kind {
-        StatusKind::Network => ports.status.net().map(|v| s.net = Some(v)),
+        StatusKind::Wifi | StatusKind::Network => ports.status.net().map(|v| s.net = Some(v)),
         StatusKind::Bluetooth => ports.status.bluetooth().map(|v| {
             s.bt_searched |= v.scanning;
             bluetooth::load_devices(&mut s.bt_devices, &v, ports);
@@ -121,6 +134,31 @@ pub fn load_status(state: &mut State, ports: &mut Ports, kind: crate::areas::Sta
         StatusKind::Sound => ports.status.audio().map(|v| s.audio = Some(v)),
     };
     s.error = result.err().map(|e| e.text());
+    if kind == StatusKind::Wifi && s.error.is_none() {
+        wifi::follow(state, ports);
+    }
+}
+
+/// Reads what the compact list of areas says of Wi-Fi, Bluetooth and energy (a service that
+/// cannot be read: `None`, the list says it is missing).
+pub fn load_summary(state: &mut State, ports: &mut Ports) {
+    let s = &mut state.status;
+    s.net = ports.status.net().ok();
+    s.bluetooth = ports.status.bluetooth().ok();
+    s.power = ports.status.power().ok();
+}
+
+/// The compact list of areas follows the services; `Some` when its lines changed.
+pub fn poll_summary(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
+    if !state.compact_list {
+        return None;
+    }
+    let before = state.status.clone();
+    load_summary(state, ports);
+    (before != state.status).then(|| Outcome {
+        nav: true,
+        ..Outcome::default()
+    })
 }
 
 /// One line on standard error (the launcher stores it in the log as `app-settings`) for every page
@@ -204,6 +242,7 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         Act::Area(area) if kind == ActionKind::Activated => open_area(c.state, c.ports, area),
         Act::Back => {
             c.state.compact_list = true;
+            load_summary(c.state, c.ports);
             Outcome {
                 rebuild_all: true,
                 ..Outcome::default()
@@ -217,6 +256,8 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if more::owns(a) => more::handle(c, a, kind),
         a if account::owns(a) => account::handle(c, a, node, kind),
         a if bluetooth::owns(a) => bluetooth::handle(c, a, kind),
+        a if wifi::owns(a) => wifi::handle(c, a, kind),
+        a if sound::owns(a) => sound::handle(c, a, kind),
         a if mesh::owns(a) => mesh::handle(c, a, kind),
         a if foreign::owns(a) => foreign::handle(c, a, kind),
         a if cloud::owns(a) => cloud::handle(c, a, kind),
@@ -311,6 +352,9 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     let Some(purpose) = c.state.dialog.as_ref().map(|d| d.purpose) else {
         return Outcome::default();
     };
+    if purpose == DialogPurpose::WifiJoin {
+        return wifi::dialog(c, act, kind);
+    }
     if act == Act::DialogCancel || kind == ActionKind::Closed {
         if let DialogPurpose::DriverSwitch { .. } = purpose {
             let out = close(c.state);
@@ -342,6 +386,7 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         | DialogPurpose::DeleteAccount
         | DialogPurpose::RemoveDevice(_) => account::dialog_ok(c, purpose),
         DialogPurpose::ForeignRemove => foreign::dialog_ok(c),
+        DialogPurpose::WifiJoin => wifi::dialog(c, act, kind),
     }
 }
 

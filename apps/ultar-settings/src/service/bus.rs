@@ -391,6 +391,9 @@ pub struct BusStatus {
     net: Retained<NetState>,
     bluetooth: Retained<BluetoothState>,
     audio: Retained<AudioState>,
+    power: Retained<ultar_bus::messages::power::PowerState>,
+    /// The changes of the Wi-Fi, Network and Sound pages.
+    pub(crate) connect: super::connect::BusConnect,
 }
 
 impl std::fmt::Debug for BusStatus {
@@ -428,13 +431,15 @@ impl<T: ultar_bus::Topic + Clone> Retained<T> {
 }
 
 impl BusStatus {
-    /// Subscribes to `net.state`, `bluetooth.state` and `audio.state`.
+    /// Subscribes to `net.state`, `bluetooth.state`, `audio.state` and `power.state`.
     pub fn new(client: &Client) -> BusStatus {
         BusStatus {
             client: client.clone(),
             net: Retained::new(client),
             bluetooth: Retained::new(client),
             audio: Retained::new(client),
+            power: Retained::new(client),
+            connect: super::connect::BusConnect::new(client.clone()),
         }
     }
 }
@@ -452,6 +457,10 @@ impl StatusPort for BusStatus {
         self.audio.get()
     }
 
+    fn power(&mut self) -> PortResult<ultar_bus::messages::power::PowerState> {
+        self.power.get()
+    }
+
     fn bt_devices(&mut self) -> PortResult<Vec<ultar_bus::messages::bluetooth::Device>> {
         use ultar_bus::messages::bluetooth::{BtOutcome, Devices};
         let r = call(&self.client, &Devices {}, CALL_TIMEOUT)?;
@@ -462,10 +471,13 @@ impl StatusPort for BusStatus {
     }
 
     fn bt_call(&mut self, c: BtCall) -> PortResult<()> {
-        use ultar_bus::messages::bluetooth::{BtOutcome, Pair, Scan};
+        use ultar_bus::messages::bluetooth::{BtOutcome, Connect, Disconnect, Forget, Pair, Scan};
         let r = match c {
             BtCall::Scan(on) => call(&self.client, &Scan { on }, CALL_TIMEOUT)?,
             BtCall::Pair(id) => call(&self.client, &Pair { id }, CALL_TIMEOUT)?,
+            BtCall::Connect(id, true) => call(&self.client, &Connect { id }, SLOW_TIMEOUT)?,
+            BtCall::Connect(id, false) => call(&self.client, &Disconnect { id }, CALL_TIMEOUT)?,
+            BtCall::Forget(id) => call(&self.client, &Forget { id }, CALL_TIMEOUT)?,
         };
         match r.outcome {
             BtOutcome::Done => Ok(()),

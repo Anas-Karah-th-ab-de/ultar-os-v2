@@ -374,7 +374,9 @@ app.settings.bt.hint = شغّل البحث وضع الجهاز في وضع ال�
 app.settings.bt.devices = أجهزة بلوتوث
 app.settings.bt.pairing = جارٍ الإقران…
 app.settings.bt.failed = تعذّر الإقران
-app.settings.bt.paired = مقترن
+app.settings.bt.paired = مقترن – اضغط للاتصال
+app.settings.bt.connected = متصل – اضغط لقطع الاتصال
+app.settings.bt.forget = أزِل {name}
 app.settings.bt.found = جديد – اضغط للإقران
 app.settings.status.sound.present = جهاز الصوت
 app.settings.status.sound.output = المخرج
@@ -651,3 +653,97 @@ app.settings.place.media-pictures = الصور
 app.settings.place.media-music = الموسيقى
 app.settings.place.media-videos = الفيديو
 app.settings.place.desktop = سطح المكتب
+
+# Wi-Fi (صفحة كاملة، النموذج المشترك مع الإعدادات السريعة)
+app.settings.wifi.radio = الواي فاي
+app.settings.wifi.on = مُشغَّل
+app.settings.wifi.off = الواي فاي مُطفأ. شغِّله لترى الشبكات القريبة.
+app.settings.wifi.blocked = مفتاح في الجهاز يُطفئ الواي فاي. حرِّكه لتشغيله.
+app.settings.wifi.connected = الشبكة المتصلة
+app.settings.wifi.connected.signal = متصل · قوة الإشارة {signal} %
+app.settings.wifi.disconnect = قطع الاتصال
+app.settings.wifi.security = الحماية
+app.settings.wifi.available = الشبكات المتاحة
+app.settings.wifi.searching = جارٍ البحث عن الشبكات…
+app.settings.wifi.none = لا توجد شبكات في النطاق.
+app.settings.wifi.no_list = لا يستطيع هذا النظام عرض الشبكات بعد.
+app.settings.wifi.rescan = ابحث مجددًا
+app.settings.wifi.connect = اتصل
+app.settings.wifi.saved = الشبكات المحفوظة
+app.settings.wifi.saved.sub = يتصل الجهاز بها تلقائيًا عندما تكون في النطاق.
+app.settings.wifi.forget = انسَ الشبكة
+app.settings.wifi.cable = الاتصال بالكابل
+app.settings.wifi.cable.sub = صِل كابل شبكة واستخدم الاتصال السلكي.
+app.settings.wifi.cable.open = افتح إعدادات الشبكة
+app.settings.wifi.line.connected = متصل · {signal} %
+app.settings.wifi.line.unsupported = لا يمكن الاتصال بها في هذا الإصدار · {signal} %
+app.settings.wifi.line.saved_open = محفوظة · مفتوحة · {signal} %
+app.settings.wifi.line.open = مفتوحة · {signal} %
+app.settings.wifi.line.saved = محفوظة · {signal} %
+app.settings.wifi.line.secured = محمية بكلمة مرور · {signal} %
+app.settings.wifi.sec.open = بلا كلمة مرور
+app.settings.wifi.sec.wpa2 = WPA2 الشخصي
+app.settings.wifi.sec.wpa2_wpa3 = WPA2/WPA3 الشخصي
+app.settings.wifi.sec.wpa3 = WPA3 الشخصي
+app.settings.wifi.sec.enterprise = مؤسسية (802.1X)
+app.settings.wifi.sec.legacy = WEP أو WPA القديم (غير آمن)
+app.settings.wifi.sec.other = نوع آخر
+app.settings.wifi.error.switch_off = مفتاح في الجهاز يُطفئ الواي فاي.
+app.settings.wifi.join.title = الاتصال بشبكة
+app.settings.wifi.join.text = أدخل كلمة مرور الشبكة «{name}».
+app.settings.wifi.join.password = كلمة المرور
+app.settings.wifi.join.remember = احفظ الشبكة واتصل بها تلقائيًا
+app.settings.wifi.join.remember.sub = يتصل الجهاز بها من تلقاء نفسه كلما كانت في النطاق.
+app.settings.wifi.join.again = أعد الإدخال
+app.settings.wifi.join.empty = أدخل كلمة المرور أولًا.
+app.settings.wifi.join.no_device = لا يوجد محوّل واي فاي.
+app.settings.wifi.join.radio_off = الواي فاي مُطفأ. شغِّله ثم حاول مجددًا.
+app.settings.wifi.join.not_found = الشبكة ليست في النطاق. اقترب منها ثم ابحث مجددًا.
+app.settings.wifi.join.password_needed = هذه الشبكة تحتاج إلى كلمة مرور.
+app.settings.wifi.join.bad_password = كلمة المرور غير صالحة: من 8 إلى 63 حرفًا. أعد إدخالها.
+app.settings.wifi.join.wrong_password = كلمة المرور غير صحيحة. أعد إدخالها.
+app.settings.wifi.join.unsupported = نوع حماية هذه الشبكة غير مدعوم في هذا الإصدار.
+app.settings.wifi.join.refused = رفضت نقطة الوصول الاتصال. حاول لاحقًا.
+app.settings.wifi.join.timeout = لم تُجب الشبكة في الوقت المحدد. حاول مجددًا.
+app.settings.wifi.join.busy = يجري اتصال آخر الآن. انتظر قليلًا ثم حاول مجددًا.
+app.settings.wifi.join.failed = تعذّر الاتصال بالشبكة. حاول مجددًا.
+
+# الشبكة السلكية
+app.settings.net.renew = اطلب عنوانًا جديدًا
+app.settings.net.renew.button = اطلب العنوان
+app.settings.net.others = منافذ أخرى بلا اتصال
+app.settings.net.renew.sub = يطلب عنوانًا جديدًا من الموجِّه (DHCP).
+app.settings.net.fixed = العنوان ثابت ومضبوط يدويًا.
+app.settings.net.renew.done = طُلب عنوان جديد.
+
+# الصوت
+app.settings.sound.none = لا يوجد جهاز صوت
+app.settings.sound.none.detail = لم يجد النظام بطاقة صوت يمكنه استخدامها.
+app.settings.sound.output = الإخراج
+app.settings.sound.device = جهاز الإخراج
+app.settings.sound.mute = كتم الصوت
+app.settings.sound.input = الإدخال
+app.settings.sound.input.sub = الميكروفون الذي تسجّل منه التطبيقات.
+app.settings.sound.mic = الميكروفون
+app.settings.sound.mic.auto = تلقائي
+
+# الحالة في قائمة الأقسام
+app.settings.summary.wifi.none = لا يوجد محوّل واي فاي
+app.settings.summary.wifi.off = مُطفأ
+app.settings.summary.wifi.not_connected = غير متصل
+app.settings.summary.bluetooth.none = لا يوجد محوّل بلوتوث
+app.settings.summary.bluetooth.off = مُطفأ
+app.settings.summary.bluetooth.on = مُشغَّل
+app.settings.summary.bluetooth.connected = {count ->
+    [zero] مُشغَّل
+    [one] مُشغَّل · جهاز واحد متصل
+    [two] مُشغَّل · جهازان متصلان
+    [few] مُشغَّل · {count} أجهزة متصلة
+    [many] مُشغَّل · {count} جهازًا متصلًا
+   *[other] مُشغَّل · {count} جهاز متصل
+}
+app.settings.summary.power.battery = البطارية {percent} %
+app.settings.summary.power.charging = يشحن · {percent} %
+app.settings.summary.power.mains = موصول بالكهرباء
+app.settings.summary.cellular.data_on = بيانات الجوّال مُشغَّلة
+app.settings.summary.cellular.data_off = بيانات الجوّال مُطفأة

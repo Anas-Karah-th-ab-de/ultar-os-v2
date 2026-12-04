@@ -1,6 +1,8 @@
-//! Clicks of the Bluetooth page: the search switch and pairing a found device. The list
-//! follows the service while a scan runs: it is read again whenever `bluetooth.state`
-//! changes its `devices_revision`.
+//! Clicks of the Bluetooth page: the search switch; a device row pairs a found device,
+//! connects a paired one and disconnects a connected one; "Remove" forgets a paired one.
+//! The list follows the service: it is read when the page opens, whenever
+//! `bluetooth.state` changes its `devices_revision`, and on every look while a search runs
+//! (found devices must appear even when a stack reports them without a new revision).
 
 use super::{Ctl, Outcome};
 use crate::action::Act;
@@ -19,7 +21,7 @@ pub fn load_devices(
         *devices = (Vec::new(), None);
         return;
     }
-    if devices.1 == Some(state.devices_revision) {
+    if devices.1 == Some(state.devices_revision) && !state.scanning {
         return;
     }
     if let Ok(list) = ports.status.bt_devices() {
@@ -29,7 +31,7 @@ pub fn load_devices(
 
 /// `true` for the actions of this page.
 pub fn owns(act: Act) -> bool {
-    matches!(act, Act::BtScan | Act::BtPair(_))
+    matches!(act, Act::BtScan | Act::BtPair(_) | Act::BtForget(_))
 }
 
 /// Handles a click.
@@ -38,14 +40,24 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         (Act::BtScan, ActionKind::Toggled(on)) => BtCall::Scan(on),
         (Act::BtPair(n), ActionKind::Activated) => {
             let shown = crate::view::bluetooth::order(&c.state.status.bt_devices.0);
-            match shown.get(n).filter(|d| !d.paired) {
-                Some(d) => BtCall::Pair(d.id.clone()),
+            match shown.get(n) {
+                Some(d) if !d.paired => BtCall::Pair(d.id.clone()),
+                Some(d) => BtCall::Connect(d.id.clone(), !d.connected),
+                None => return Outcome::default(),
+            }
+        }
+        (Act::BtForget(n), ActionKind::Activated) => {
+            let shown = crate::view::bluetooth::order(&c.state.status.bt_devices.0);
+            match shown.get(n).filter(|d| d.paired) {
+                Some(d) => BtCall::Forget(d.id.clone()),
                 None => return Outcome::default(),
             }
         }
         _ => return Outcome::default(),
     };
     let result = c.ports.status.bt_call(call);
+    // a changed device list is read even if the revision was already seen
+    c.state.status.bt_devices.1 = None;
     // the state follows at once (scanning, pairing), the list with the next revision
     super::load_status(c.state, c.ports, crate::areas::StatusKind::Bluetooth);
     Outcome {

@@ -17,11 +17,16 @@ pub mod helper;
 pub mod mesh;
 pub mod metrics;
 mod more;
+mod network;
 pub(crate) mod panel;
 pub use panel::{control_of, is_place_format, place_text, Control};
 mod shell;
+mod sound;
 pub mod status;
+mod summary;
 mod voice;
+pub mod wifi;
+mod wifi_join;
 
 use crate::action::{Act, Registry};
 use crate::areas::PageKind;

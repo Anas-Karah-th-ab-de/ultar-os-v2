@@ -1,14 +1,17 @@
 //! Settings › Bluetooth, below the service's state: the search switch in a row with its
-//! label (under it what the search is doing), a busy bar while the service searches, the devices it found (named and nearer ones first, a nameless one
-//! by its address) – a found one pairs on click (the system dialog asks) – and, after a
-//! search without result, "no devices found". Device names are data from the air.
+//! label (under it what the search is doing), a busy bar while the service searches, the
+//! paired and found devices (named and nearer ones first, a nameless one by its address) –
+//! a click pairs a found one (the system dialog asks), connects a paired one, disconnects a
+//! connected one; a paired one has "Remove" – and, after a search without result, "no
+//! devices found". Device names are data from the air.
 
 use super::{k, Cx};
 use crate::action::Act;
-use ultar_bus::messages::bluetooth::{Device, PairPhase};
+use ultar_bus::messages::bluetooth::{BluetoothState, Device, PairPhase};
+use ultar_ui::icon::IconId;
 use ultar_ui::layout::Sizing;
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Card, Label, List, ListItem, Progress, Row, Switch};
+use ultar_ui::widgets::{Card, IconButton, Label, List, ListItem, Progress, Row, Switch};
 
 /// Most devices shown.
 pub const MAX_SHOWN: usize = 24;
@@ -38,6 +41,22 @@ fn name(d: &Device) -> String {
         d.id.clone()
     } else {
         n.chars().take(MAX_NAME).collect()
+    }
+}
+
+/// The line under a device: pairing, failed, connected, paired or found.
+fn state_key(bt: &BluetoothState, d: &Device) -> &'static str {
+    let pairing = bt
+        .pairing
+        .as_ref()
+        .filter(|p| p.id == d.id)
+        .map(|p| p.phase);
+    match (pairing, d.connected, d.paired) {
+        (Some(PairPhase::Running), ..) => "app.settings.bt.pairing",
+        (Some(PairPhase::Failed), ..) => "app.settings.bt.failed",
+        (_, true, _) => "app.settings.bt.connected",
+        (_, false, true) => "app.settings.bt.paired",
+        _ => "app.settings.bt.found",
     }
 }
 
@@ -84,20 +103,12 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         .ui
         .add(card, List::new().name(k("app.settings.bt.devices")))?;
     for (i, d) in devices.iter().enumerate() {
-        let pairing = bt
-            .pairing
-            .as_ref()
-            .filter(|p| p.id == d.id)
-            .map(|p| p.phase);
-        let state = match (pairing, d.connected, d.paired) {
-            (Some(PairPhase::Running), ..) => "app.settings.bt.pairing",
-            (Some(PairPhase::Failed), ..) => "app.settings.bt.failed",
-            (_, true, _) => "app.settings.status.connected",
-            (_, false, true) => "app.settings.bt.paired",
-            _ => "app.settings.bt.found",
-        };
-        let item = ListItem::new(Label::data(&name(d))).sublabel(k(state));
-        cx.act(list, item, Act::BtPair(i))?;
+        let item = ListItem::new(Label::data(&name(d))).sublabel(k(state_key(&bt, d)));
+        let item = cx.act(list, item, Act::BtPair(i))?;
+        if d.paired {
+            let what = Label::key_with("app.settings.bt.forget", &[("name", &name(d))]);
+            cx.act(item, IconButton::new(IconId::Bin, what), Act::BtForget(i))?;
+        }
     }
     Ok(())
 }

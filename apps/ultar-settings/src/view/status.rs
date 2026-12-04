@@ -1,7 +1,8 @@
-//! Settings › Wi-Fi, Network, Bluetooth, Sound: what the network, Bluetooth and sound services report
-//! (Wi-Fi shows the Wi-Fi interface or that there is no adapter, Network the wired interfaces)
-//! (their retained topics `net.state`, `bluetooth.state`, `audio.state`), read-only. Changes are
-//! made from the desktop's quick settings; a service that cannot be read shows why.
+//! Settings › Network, Bluetooth, Sound: what the network, Bluetooth and sound services report
+//! (their retained topics `net.state`, `bluetooth.state`, `audio.state`) and what can be done
+//! there (Network: ask for an address again; Bluetooth: search and pair, [`super::bluetooth`];
+//! Sound: [`super::sound`]); Wi-Fi is its own page ([`super::wifi`]). A service that cannot be
+//! read shows why.
 
 use super::{k, title, Cx};
 use crate::areas::{StatusKind, AREAS};
@@ -14,7 +15,7 @@ use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Card, InfoBar, Label, Row, Text, Tone};
 
-fn yes_no(on: bool) -> Label {
+pub(crate) fn yes_no(on: bool) -> Label {
     k(if on {
         "app.settings.status.yes"
     } else {
@@ -30,7 +31,7 @@ fn data_or_none(v: Option<&str>) -> Label {
     v.map_or_else(|| k("app.settings.status.none"), Label::data)
 }
 
-fn link_state(l: &NetLink) -> Label {
+pub(crate) fn link_state(l: &NetLink) -> Label {
     k(match l.state {
         LinkState::Connected => "app.settings.status.connected",
         LinkState::Connecting => "app.settings.status.net.connecting",
@@ -42,7 +43,7 @@ fn link_state(l: &NetLink) -> Label {
 
 /// The rows of one interface: name, state, MAC, address (with how it was set), router, DNS,
 /// speed.
-fn link_rows(l: &NetLink, rows: &mut Vec<(&'static str, Label)>) {
+pub(crate) fn link_rows(l: &NetLink, rows: &mut Vec<(&'static str, Label)>) {
     let name = match &l.driver {
         Some(d) if !l.name.is_empty() => Label::data(&format!("{} ({d})", l.name)),
         _ => data_or_none(Some(l.name.as_str()).filter(|n| !n.is_empty())),
@@ -80,7 +81,7 @@ fn link_rows(l: &NetLink, rows: &mut Vec<(&'static str, Label)>) {
     ));
 }
 
-fn internet(s: &NetState) -> Label {
+pub(crate) fn internet(s: &NetState) -> Label {
     k(match s.internet {
         Internet::Connected => "app.settings.status.net.internet.connected",
         Internet::LocalOnly => "app.settings.status.net.internet.local",
@@ -172,19 +173,12 @@ pub fn sound_rows(s: &AudioState) -> Vec<(&'static str, Label)> {
 pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, kind: StatusKind) -> Result<(), UiError> {
     let area = AREAS.get(cx.state.area).copied().unwrap_or(AREAS[0]);
     title(cx, content, k(&area.label_key()))?;
-    let st = &cx.state.status;
-    // Wi-Fi and Network read the same service, each page its own interface
-    if let (StatusKind::Network, "wifi", Some(net), None) = (kind, area.id, &st.net, &st.error) {
-        if wifi_rows(net).is_none() {
-            let bar = InfoBar::new(Tone::Info, k("app.settings.status.net.no_wifi_adapter"))
-                .message(k("app.settings.status.net.no_wifi_adapter.detail"));
-            cx.ui.add(content, bar)?;
-            return Ok(());
-        }
+    if kind == StatusKind::Wifi {
+        return super::wifi::build(cx, content);
     }
+    let st = &cx.state.status;
     let rows = match kind {
-        StatusKind::Network if area.id == "wifi" => st.net.as_ref().and_then(wifi_rows),
-        StatusKind::Network => st.net.as_ref().map(net_rows),
+        StatusKind::Wifi | StatusKind::Network => st.net.as_ref().map(net_rows),
         StatusKind::Bluetooth => st.bluetooth.as_ref().map(bluetooth_rows),
         StatusKind::Sound => st.audio.as_ref().map(sound_rows),
     };
@@ -198,14 +192,20 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, kind: StatusKind) -> Resul
         cx.ui.add(content, bar)?;
         return Ok(());
     };
+    if kind == StatusKind::Sound {
+        return super::sound::build(cx, content);
+    }
+    if let (StatusKind::Network, Some(net)) = (kind, st.net.clone()) {
+        return super::network::build(cx, content, &net);
+    }
     let card = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
     for (key, value) in rows {
         let row = cx.ui.add(card, Row::new(k(key)))?;
         cx.ui
             .add(row, Text::new(value).color(ColorRole::TextMuted))?;
     }
-    if kind == StatusKind::Bluetooth {
-        super::bluetooth::build(cx, content)?;
+    match kind {
+        StatusKind::Bluetooth => super::bluetooth::build(cx, content),
+        _ => Ok(()),
     }
-    Ok(())
 }

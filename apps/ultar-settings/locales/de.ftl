@@ -374,7 +374,9 @@ app.settings.bt.hint = Schalte die Suche ein und versetze das Gerät in den Kopp
 app.settings.bt.devices = Bluetooth-Geräte
 app.settings.bt.pairing = Wird gekoppelt…
 app.settings.bt.failed = Kopplung fehlgeschlagen
-app.settings.bt.paired = Gekoppelt
+app.settings.bt.paired = Gekoppelt – zum Verbinden klicken
+app.settings.bt.connected = Verbunden – zum Trennen klicken
+app.settings.bt.forget = {name} entfernen
 app.settings.bt.found = Neu – zum Koppeln klicken
 app.settings.status.sound.present = Audiogerät
 app.settings.status.sound.output = Ausgabe
@@ -651,3 +653,93 @@ app.settings.place.media-pictures = Bilder
 app.settings.place.media-music = Musik
 app.settings.place.media-videos = Videos
 app.settings.place.desktop = Schreibtisch
+
+# WLAN (vollständige Seite, gemeinsames Modell mit den Schnelleinstellungen)
+app.settings.wifi.radio = WLAN
+app.settings.wifi.on = An
+app.settings.wifi.off = WLAN ist aus. Schalte es ein, um Netze in der Nähe zu sehen.
+app.settings.wifi.blocked = Ein Schalter am Gerät schaltet WLAN aus. Lege ihn um, um WLAN einzuschalten.
+app.settings.wifi.connected = Verbundenes Netz
+app.settings.wifi.connected.signal = Verbunden · Signal {signal} %
+app.settings.wifi.disconnect = Trennen
+app.settings.wifi.security = Sicherheit
+app.settings.wifi.available = Verfügbare Netze
+app.settings.wifi.searching = Netze werden gesucht …
+app.settings.wifi.none = Keine Netze in Reichweite.
+app.settings.wifi.no_list = Dieses System kann noch keine Netze auflisten.
+app.settings.wifi.rescan = Erneut suchen
+app.settings.wifi.connect = Verbinden
+app.settings.wifi.saved = Gespeicherte Netze
+app.settings.wifi.saved.sub = Das Gerät verbindet sich automatisch, wenn sie in Reichweite sind.
+app.settings.wifi.forget = Vergessen
+app.settings.wifi.cable = Mit Kabel verbinden
+app.settings.wifi.cable.sub = Stecke ein Netzwerkkabel ein und nutze die Kabelverbindung.
+app.settings.wifi.cable.open = Netzwerk-Einstellungen öffnen
+app.settings.wifi.line.connected = Verbunden · {signal} %
+app.settings.wifi.line.unsupported = In dieser Version nicht verbindbar · {signal} %
+app.settings.wifi.line.saved_open = Gespeichert · offen · {signal} %
+app.settings.wifi.line.open = Offen · {signal} %
+app.settings.wifi.line.saved = Gespeichert · {signal} %
+app.settings.wifi.line.secured = Kennwortgeschützt · {signal} %
+app.settings.wifi.sec.open = Ohne Kennwort
+app.settings.wifi.sec.wpa2 = WPA2 Personal
+app.settings.wifi.sec.wpa2_wpa3 = WPA2/WPA3 Personal
+app.settings.wifi.sec.wpa3 = WPA3 Personal
+app.settings.wifi.sec.enterprise = Enterprise (802.1X)
+app.settings.wifi.sec.legacy = WEP oder altes WPA (unsicher)
+app.settings.wifi.sec.other = Andere
+app.settings.wifi.error.switch_off = Ein Schalter am Gerät schaltet WLAN aus.
+app.settings.wifi.join.title = Mit Netz verbinden
+app.settings.wifi.join.text = Gib das Kennwort von „{name}“ ein.
+app.settings.wifi.join.password = Kennwort
+app.settings.wifi.join.remember = Netz speichern und automatisch verbinden
+app.settings.wifi.join.remember.sub = Das Gerät verbindet sich von selbst, sobald es in Reichweite ist.
+app.settings.wifi.join.again = Erneut eingeben
+app.settings.wifi.join.empty = Gib zuerst das Kennwort ein.
+app.settings.wifi.join.no_device = Es gibt keinen WLAN-Adapter.
+app.settings.wifi.join.radio_off = WLAN ist aus. Schalte es ein und versuche es erneut.
+app.settings.wifi.join.not_found = Das Netz ist nicht in Reichweite. Geh näher heran und suche erneut.
+app.settings.wifi.join.password_needed = Dieses Netz braucht ein Kennwort.
+app.settings.wifi.join.bad_password = Das Kennwort ist ungültig: 8 bis 63 Zeichen. Gib es erneut ein.
+app.settings.wifi.join.wrong_password = Das Kennwort ist falsch. Gib es erneut ein.
+app.settings.wifi.join.unsupported = Die Sicherheit dieses Netzes wird in dieser Version nicht unterstützt.
+app.settings.wifi.join.refused = Der Zugangspunkt hat die Verbindung abgelehnt. Versuche es später erneut.
+app.settings.wifi.join.timeout = Das Netz hat nicht rechtzeitig geantwortet. Versuche es erneut.
+app.settings.wifi.join.busy = Gerade läuft eine andere Verbindung. Warte kurz und versuche es erneut.
+app.settings.wifi.join.failed = Verbinden mit dem Netz fehlgeschlagen. Versuche es erneut.
+
+# Kabelnetz
+app.settings.net.renew = Neue Adresse anfordern
+app.settings.net.renew.button = Erneut anfordern
+app.settings.net.others = Weitere Anschlüsse, nicht verbunden
+app.settings.net.renew.sub = Fragt den Router (DHCP) nach einer neuen Adresse.
+app.settings.net.fixed = Die Adresse ist fest eingestellt.
+app.settings.net.renew.done = Eine neue Adresse wurde angefordert.
+
+# Ton
+app.settings.sound.none = Kein Tongerät
+app.settings.sound.none.detail = Das System hat keine nutzbare Soundkarte gefunden.
+app.settings.sound.output = Ausgabe
+app.settings.sound.device = Ausgabegerät
+app.settings.sound.mute = Stumm
+app.settings.sound.input = Eingabe
+app.settings.sound.input.sub = Das Mikrofon, von dem Apps aufnehmen.
+app.settings.sound.mic = Mikrofon
+app.settings.sound.mic.auto = Automatisch
+
+# Zustand in der Bereichsliste
+app.settings.summary.wifi.none = Kein WLAN-Adapter
+app.settings.summary.wifi.off = Aus
+app.settings.summary.wifi.not_connected = Nicht verbunden
+app.settings.summary.bluetooth.none = Kein Bluetooth-Adapter
+app.settings.summary.bluetooth.off = Aus
+app.settings.summary.bluetooth.on = An
+app.settings.summary.bluetooth.connected = {count ->
+    [one] An · 1 Gerät verbunden
+   *[other] An · {count} Geräte verbunden
+}
+app.settings.summary.power.battery = Akku {percent} %
+app.settings.summary.power.charging = Lädt · {percent} %
+app.settings.summary.power.mains = Netzbetrieb
+app.settings.summary.cellular.data_on = Mobile Daten an
+app.settings.summary.cellular.data_off = Mobile Daten aus

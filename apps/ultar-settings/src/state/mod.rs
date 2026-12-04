@@ -126,6 +126,8 @@ pub enum DialogPurpose {
     CloudAddress,
     /// "Remove this app from another system?".
     ForeignRemove,
+    /// The password of a Wi-Fi network (the network is `status.wifi.joining`).
+    WifiJoin,
 }
 
 /// An open dialog.
@@ -150,6 +152,15 @@ pub struct StatusView {
     pub bt_devices: (Vec<ultar_bus::messages::bluetooth::Device>, Option<u32>),
     /// A Bluetooth search ran while the page was open (an empty list after it: "none found").
     pub bt_searched: bool,
+    /// The Wi-Fi model shared with the desktop's quick settings (list, saved, password step).
+    pub wifi: ultar_netui::Wifi,
+    /// `power.state` (the list of areas).
+    pub power: Option<ultar_bus::messages::power::PowerState>,
+    /// `audio.outputs` and `audio.inputs` (Sound page; `None`: not read).
+    pub sound_devices: (
+        Option<Vec<ultar_bus::messages::audio::Output>>,
+        Option<Vec<ultar_bus::messages::audio::Output>>,
+    ),
     /// The device mesh (Settings › Mesh).
     pub mesh: mesh::MeshView,
     /// Apps from other systems (Settings › Apps from other systems).

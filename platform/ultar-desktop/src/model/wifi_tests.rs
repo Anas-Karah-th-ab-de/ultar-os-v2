@@ -1,4 +1,5 @@
 use super::*;
+use ultar_bus::messages::net::{WifiLink, WifiSecurity};
 
 pub(crate) fn net(ssid: &str, signal: u8, security: WifiSecurity) -> NetworkInfo {
     NetworkInfo {
@@ -14,28 +15,6 @@ pub(crate) fn net(ssid: &str, signal: u8, security: WifiSecurity) -> NetworkInfo
         ),
         connected: false,
     }
-}
-
-#[test]
-fn one_row_per_name_connected_then_saved_then_strongest() {
-    let mut nets = vec![
-        net("cafe", 40, WifiSecurity::Open),
-        net("home", 30, WifiSecurity::Wpa2Personal),
-        net("home", 70, WifiSecurity::Wpa2Personal),
-        net("", 99, WifiSecurity::Open),
-        net("office", 90, WifiSecurity::Wpa2Personal),
-        net("lab", 10, WifiSecurity::Wpa3Personal),
-    ];
-    nets[4].known = true;
-    nets[1].connected = true;
-    let l = listed(&nets);
-    let names: Vec<&str> = l.iter().map(|n| n.ssid.as_str()).collect();
-    assert_eq!(names, ["home", "office", "cafe", "lab"], "hidden left out");
-    assert!(l[0].connected, "the connected access point wins its name");
-    let many: Vec<NetworkInfo> = (0..40)
-        .map(|i| net(&format!("n{i}"), i, WifiSecurity::Open))
-        .collect();
-    assert_eq!(listed(&many).len(), MAX_NETWORKS);
 }
 
 #[test]
@@ -71,7 +50,6 @@ fn a_click_joins_asks_leaves_or_does_nothing() {
 
 #[test]
 fn bars_errors_tile_lines_and_vpn() {
-    assert_eq!([0, 19, 20, 59, 60, 100].map(bars), [0, 0, 1, 2, 3, 4]);
     assert_eq!(
         join_error_key(JoinOutcome::WrongPassword),
         "desk.wifi.join.wrong_password"

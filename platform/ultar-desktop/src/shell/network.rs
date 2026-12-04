@@ -8,11 +8,12 @@ use super::sheets::service;
 use super::{Effect, Opening, Outcome, Shell};
 use crate::model::quick::TileId;
 use crate::model::services::Call;
-use crate::model::wifi::{self, Joining, NetworkClick};
+use crate::model::wifi::{self, NetworkClick};
 use crate::model::{Open, QuickPage};
 use crate::view::Target;
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::JoinOutcome;
+use ultar_netui::join::Joined;
 use ultar_ui::event::ActionKind;
 
 /// Settings > Network > VPN (where `.conf` files are imported).
@@ -89,9 +90,7 @@ pub(super) fn on_popup(s: &mut Shell, target: &Target, kind: &ActionKind) -> Opt
             launch(s, SETTINGS, Opening::settings_page("wifi"))
         }
         (Target::JoinRemember, ActionKind::Toggled(on)) => {
-            if let Some(j) = s.d.svc.wifi.joining.as_mut() {
-                j.remember = *on;
-            }
+            s.d.svc.wifi.set_remember(*on);
             service(None)
         }
         (Target::JoinCancel, ActionKind::Activated) => cancel(s),
@@ -108,17 +107,10 @@ pub(super) fn on_popup(s: &mut Shell, target: &Target, kind: &ActionKind) -> Opt
 
 /// A network row: join (open or saved), ask for the password, or leave the connected one.
 fn network(s: &mut Shell, ssid: &str) -> Outcome {
-    let networks = s.d.svc.wifi.networks.as_deref().unwrap_or_default();
-    match wifi::click(networks, ssid) {
+    match s.d.svc.wifi.click(ssid) {
         NetworkClick::Join(ssid) => service(Some(Call::Join(ssid, None, true))),
         NetworkClick::AskPassword(ssid, security) => {
-            s.d.svc.wifi.joining = Some(Joining {
-                ssid,
-                security,
-                remember: true,
-                busy: false,
-                failed: None,
-            });
+            s.d.svc.wifi.ask_password(&ssid, security);
             show(s, QuickPage::WifiJoin, Vec::new())
         }
         NetworkClick::Disconnect => service(Some(Call::Disconnect)),
@@ -128,7 +120,7 @@ fn network(s: &mut Shell, ssid: &str) -> Outcome {
 
 /// The join dialog closes without joining (Cancel, Back, Esc).
 pub(super) fn cancel(s: &mut Shell) -> Outcome {
-    s.d.svc.wifi.joining = None;
+    s.d.svc.wifi.cancel_join();
     show(s, QuickPage::Wifi, Vec::new())
 }
 
@@ -136,16 +128,10 @@ impl Shell {
     /// Join dialog: Connect or Enter with the typed password (taken out of the field by
     /// the app; an empty one is not sent). Nothing while a try runs.
     pub fn join_with(&mut self, secret: Secret) -> Outcome {
-        let Some(j) = self.d.svc.wifi.joining.as_mut() else {
+        let Some((ssid, remember)) = self.d.svc.wifi.begin_join(!secret.is_empty()) else {
             return Outcome::none();
         };
-        if j.busy || secret.is_empty() {
-            return Outcome::none();
-        }
-        j.busy = true;
-        j.failed = None;
-        let call = Call::Join(j.ssid.clone(), Some(secret), j.remember);
-        service(Some(call))
+        service(Some(Call::Join(ssid, Some(secret), remember)))
     }
 
     /// The answer of `net.join` (`None`: the service did not answer). Connected: back to
@@ -159,50 +145,17 @@ impl Shell {
     }
 
     fn joined_outcome(&mut self, ssid: &str, outcome: Option<JoinOutcome>) -> Option<Outcome> {
-        let outcome = outcome.unwrap_or(JoinOutcome::Failed);
-        if outcome == JoinOutcome::Connected {
-            let shown = self.d.open == Open::Quick(QuickPage::WifiJoin);
-            self.d.svc.wifi.joining = None;
-            if shown {
-                return Some(show(
-                    self,
-                    QuickPage::Wifi,
-                    vec![Call::Networks, Call::Known],
-                ));
-            }
-            return Some(service(Some(Call::Networks)));
-        }
-        match self.d.svc.wifi.joining.as_mut() {
-            Some(j) if j.ssid == ssid => {
-                j.busy = false;
-                j.failed = Some(outcome);
-                Some(service(None))
-            }
-            _ if matches!(
-                outcome,
-                JoinOutcome::PasswordNeeded | JoinOutcome::WrongPassword
-            ) =>
-            {
-                let security = self
-                    .d
-                    .svc
-                    .wifi
-                    .networks
-                    .as_deref()
-                    .and_then(|n| n.iter().find(|n| n.ssid == ssid))
-                    .map_or(ultar_bus::messages::net::WifiSecurity::Wpa2Personal, |n| {
-                        n.security
-                    });
-                self.d.svc.wifi.joining = Some(Joining {
-                    ssid: ssid.to_owned(),
-                    security,
-                    remember: true,
-                    busy: false,
-                    failed: Some(outcome),
-                });
-                Some(show(self, QuickPage::WifiJoin, Vec::new()))
-            }
-            _ => None,
+        let shown = self.d.open == Open::Quick(QuickPage::WifiJoin);
+        match self.d.svc.wifi.joined(ssid, outcome) {
+            Joined::Connected if shown => Some(show(
+                self,
+                QuickPage::Wifi,
+                vec![Call::Networks, Call::Known],
+            )),
+            Joined::Connected => Some(service(Some(Call::Networks))),
+            Joined::Failed => Some(service(None)),
+            Joined::AskPassword => Some(show(self, QuickPage::WifiJoin, Vec::new())),
+            Joined::Unexpected => None,
         }
     }
 }
