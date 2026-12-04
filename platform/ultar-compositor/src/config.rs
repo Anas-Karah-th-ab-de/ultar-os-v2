@@ -259,6 +259,15 @@ impl RightsTable {
         }
     }
 
+    /// Where the app behind a user id comes from (the launcher's origins file): none for
+    /// the ids of this table – the system's own clients never carry a badge.
+    pub fn origin_of(&self, uid: u32) -> Option<crate::decor_marks::Badge> {
+        match (self.by_uid.contains_key(&uid), &self.apps) {
+            (false, Some(apps)) => apps.origin_of(uid),
+            _ => None,
+        }
+    }
+
     /// The user ids this table names.
     pub fn uids(&self) -> impl Iterator<Item = u32> + '_ {
         self.by_uid.keys().copied()

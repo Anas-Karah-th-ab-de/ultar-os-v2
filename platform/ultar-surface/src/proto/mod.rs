@@ -11,6 +11,7 @@ mod event_codec;
 mod ime;
 mod input_config;
 mod key_helpers;
+mod marks;
 mod outputs;
 mod request;
 mod request_decode;
@@ -30,6 +31,7 @@ pub use input_config::{
     MIN_DOUBLE_CLICK_MS, MIN_POINTER_SPEED,
 };
 pub use key_helpers::ComposeKey;
+pub use marks::Sensors;
 pub use outputs::{
     Arrangement, OutputDetails, OutputIdentity, OutputMode, OutputSetup, Setup, SetupOutcome,
     SetupRefusal, Transform, MAX_CONNECTOR, MAX_IDENTIFY_MS, MAX_OUTPUT_MODES, MAX_PRODUCT_NAME,

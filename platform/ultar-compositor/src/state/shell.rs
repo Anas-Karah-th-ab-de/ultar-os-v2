@@ -43,6 +43,8 @@ pub struct ShellSession {
     pub phone: super::phone::Phone,
     /// Panels hidden in place and the work area the windows follow (`panel_hide.rs`).
     pub(super) hide: super::panel_hide::PanelHide,
+    /// The recording marks the shell reported (`Request::SensorMarks`, `marks.rs`).
+    pub(super) sensors: ultar_surface::proto::Sensors,
 }
 
 impl ShellSession {
@@ -349,7 +351,7 @@ impl State {
         Ok(())
     }
 
-    fn require(&self, client: ClientId, needed: Rights) -> Result<(), ErrorCode> {
+    pub(super) fn require(&self, client: ClientId, needed: Rights) -> Result<(), ErrorCode> {
         match self.clients.get(&client) {
             Some(c) if c.rights.contains(needed) => Ok(()),
             Some(_) => Err(ErrorCode::Permission),

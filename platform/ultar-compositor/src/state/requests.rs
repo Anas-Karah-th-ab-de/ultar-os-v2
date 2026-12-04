@@ -61,6 +61,9 @@ impl State {
                 self.welcome(client);
                 Ok(())
             }
+            r @ (Request::MarkWindow { .. } | Request::SensorMarks { .. }) => {
+                self.marks_request(client, r)
+            }
             Request::CreateSurface { surface, role } => self.create_surface(client, surface, role),
             Request::DestroySurface { surface } => {
                 let key = self.own_surface(client, surface)?;

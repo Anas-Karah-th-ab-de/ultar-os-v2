@@ -16,6 +16,7 @@ mod key_helpers;
 mod key_repeat;
 mod keys;
 mod layers;
+mod marks;
 mod memory;
 mod mouse_keys;
 mod output_config;
@@ -111,6 +112,8 @@ pub struct Client {
     pub doomed: Option<Option<ErrorCode>>,
     /// A capture in progress (output, next row).
     pub capture: Option<(OutputId, u32)>,
+    /// Where its app comes from (the launcher's file by uid, at connect; never the client).
+    pub origin: Option<crate::decor_marks::Badge>,
 }
 
 impl Client {
@@ -127,6 +130,7 @@ impl Client {
             ping: None,
             doomed: None,
             capture: None,
+            origin: None,
         }
     }
 
@@ -304,7 +308,9 @@ impl State {
         }
         let id = self.counters.client;
         self.counters.client = self.counters.client.wrapping_add(1).max(1);
-        self.clients.insert(id, Client::new(conn, rights));
+        let mut client = Client::new(conn, rights);
+        client.origin = self.config.rights.origin_of(uid);
+        self.clients.insert(id, client);
         Some(id)
     }
 

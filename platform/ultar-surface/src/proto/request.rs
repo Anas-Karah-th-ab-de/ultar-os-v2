@@ -459,6 +459,21 @@ pub enum Request {
         /// Draws its own header.
         on: bool,
     },
+    /// Marks a window the helper operates now: its title bar shows the badge "Helper"
+    /// (needs [`Rights::SHELL`]; no app can set or clear it, rule R8).
+    MarkWindow {
+        /// The window's id from the shell's window list.
+        window: u32,
+        /// The helper operates it.
+        helper: bool,
+    },
+    /// The recording marks the compositor draws over everything, fullscreen windows too
+    /// (needs [`Rights::SHELL`]: the shell passes on what the services that hand out the
+    /// camera, the microphone and the screen report; rule R8).
+    SensorMarks {
+        /// Which marks show.
+        sensors: super::Sensors,
+    },
     /// The pointer image over the content of this window (toplevel or system dialog); the
     /// arrow until asked. Over the title bar, the borders and the shell's panels, and while
     /// the compositor moves or resizes the window, the pointer stays the compositor's own.
@@ -538,6 +553,8 @@ impl Request {
             Request::ConfigureIdle { .. } => 62,
             Request::ConfigureWindows { .. } => 63,
             Request::SetPanelHidden { .. } => 64,
+            Request::MarkWindow { .. } => super::marks::MARK_WINDOW,
+            Request::SensorMarks { .. } => super::marks::SENSOR_MARKS,
             _ => 0,
         }
     }
@@ -766,6 +783,9 @@ impl Request {
             r @ (Request::ConfigureVisual { .. }
             | Request::VisualAlert { .. }
             | Request::ConfigureLook { .. }) => super::visual::encode(r, w),
+            r @ (Request::MarkWindow { .. } | Request::SensorMarks { .. }) => {
+                super::marks::encode(r, w)
+            }
             Request::ConfigureKeyHelpers {
                 sticky_keys,
                 slow_keys,
