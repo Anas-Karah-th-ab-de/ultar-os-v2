@@ -27,6 +27,7 @@ mod codec;
 pub mod compute;
 pub mod device;
 pub mod handoff;
+pub mod job_cell;
 mod lending;
 pub mod media_link;
 mod media_service;

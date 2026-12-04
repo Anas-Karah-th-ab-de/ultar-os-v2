@@ -1,8 +1,10 @@
-//! A node on the network: applies what the node wants sent, runs the jobs it lends its
-//! computing power to, and drives a run of jobs this device asked for. What is left for
+//! A node on the network: applies what the node wants sent, has the jobs it lends its
+//! computing power to run in a cell ([`crate::job_cell`]: a job of another device runs
+//! there or not at all), and drives a run of jobs this device asked for. What is left for
 //! the host – asking the person, opening an app, the clipboard – comes back as effects.
 
 use crate::compute::{Job, Memory, Outcome, Scheduler, LOCAL};
+use crate::job_cell::{JobCell, NoCell, Ran};
 use crate::net::NetEvent;
 use crate::node::{Effect, Node};
 use crate::secure::Sender;
@@ -30,6 +32,23 @@ pub struct Runtime {
     run: Option<Scheduler>,
     jobs: Option<PathBuf>,
     binding: Option<PathBuf>,
+    cell: Option<Arc<dyn JobCell>>,
+    /// The jobs of other devices that run in a cell, by device and job id.
+    lent: BTreeMap<(String, String), Lent>,
+    tokens: u64,
+}
+
+/// A job by the device that asked for it ([`LOCAL`]: this one) and its id.
+type JobKey = (String, String);
+/// What runs a job: its result, or no cell.
+type Work = Box<dyn FnOnce() -> Result<Ran, NoCell> + Send>;
+
+/// A job of another device in its cell.
+struct Lent {
+    /// Its name for the cells ([`JobCell::stop`]).
+    token: u64,
+    /// Its cell is being ended because its device left: its result is nobody's.
+    stopped: bool,
 }
 
 fn cut(mut text: String) -> String {
@@ -47,11 +66,7 @@ fn cut(mut text: String) -> String {
 /// A device lends its computing power to the programs its owner put into that folder and
 /// to nothing else.
 pub fn job_program(jobs: Option<&Path>, program: &str) -> Option<PathBuf> {
-    let plain = !program.is_empty()
-        && !program.starts_with('.')
-        && program
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.');
+    let plain = ultar_bus::messages::launcher::job_program_ok(program);
     let path = jobs.filter(|_| plain)?.join(program);
     path.is_file().then_some(path)
 }
@@ -78,6 +93,9 @@ impl Runtime {
             run: None,
             jobs: None,
             binding: None,
+            cell: None,
+            lent: BTreeMap::new(),
+            tokens: 0,
         }
     }
 
@@ -91,6 +109,11 @@ impl Runtime {
     /// The folder with the programs jobs may run (`None`: no job runs here).
     pub fn set_jobs(&mut self, jobs: Option<PathBuf>) {
         self.jobs = jobs;
+    }
+
+    /// Where the jobs of other devices run (`None`: nowhere – each one is refused).
+    pub fn set_job_cell(&mut self, cell: Option<Arc<dyn JobCell>>) {
+        self.cell = cell;
     }
 
     fn read_binding(&mut self) {
@@ -119,20 +142,56 @@ impl Runtime {
             let _ = self.send(peer, &Frame::JobDone { id, code, output });
             return;
         }
-        let Some(program) = job_program(self.jobs.as_deref(), &program) else {
-            self.refuse(peer, id);
+        let key = (peer.to_owned(), id.clone());
+        if self.lent.get(&key).is_some_and(|lent| !lent.stopped) {
+            // it runs in its cell: its result answers
             return;
+        }
+        let started = match self.job_work(&key, program, args) {
+            Some(work) => self.run_job(&key, work),
+            None => false,
         };
+        if !started {
+            // a cell that was named for it and never started
+            if self.lent.get(&key).is_some_and(|lent| !lent.stopped) {
+                self.lent.remove(&key);
+            }
+            self.refuse(peer, id);
+        }
+    }
+
+    /// What runs the job `key` (device, job id); `None`: it is refused. A job of another
+    /// device runs in a cell or not at all. What this device does itself of a run its own
+    /// person asked for runs as before.
+    fn job_work(&mut self, key: &JobKey, program: String, args: Vec<String>) -> Option<Work> {
+        let file = job_program(self.jobs.as_deref(), &program)?;
+        if key.0 == LOCAL {
+            return Some(Box::new(move || Ok(execute(&file, &args))));
+        }
+        // one whose cell is still being ended is not waited for
+        let cell = self.cell.clone().filter(|_| !self.lent.contains_key(key))?;
+        self.tokens += 1;
+        let token = self.tokens;
+        let lent = Lent {
+            token,
+            stopped: false,
+        };
+        self.lent.insert(key.clone(), lent);
+        Some(Box::new(move || cell.run(token, &program, &args)))
+    }
+
+    /// Starts `work` for the job `key` on a thread of its own, with a sign of life to its
+    /// device while it runs. `false`: every core is busy.
+    fn run_job(&mut self, key: &JobKey, work: Work) -> bool {
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         if self.running.fetch_add(1, Ordering::SeqCst) >= cores {
             self.running.fetch_sub(1, Ordering::SeqCst);
-            self.refuse(peer, id);
-            return;
+            return false;
         }
         let (events, running) = (self.events.clone(), self.running.clone());
-        let sender = self.senders.get(peer).map(|(_, s)| s.clone());
-        let peer = peer.to_owned();
-        let _ = std::thread::Builder::new().spawn(move || {
+        let sender = self.senders.get(&key.0).map(|(_, s)| s.clone());
+        let (peer, id) = key.clone();
+        let started = std::thread::Builder::new().spawn(move || {
             let (done_tx, done_rx) = mpsc::channel::<()>();
             let alive = sender.map(|sender| {
                 let id = id.clone();
@@ -145,19 +204,68 @@ impl Runtime {
                     }
                 })
             });
-            let (code, output) = execute(&program, &args);
+            let ran = work();
             drop(done_tx);
             if let Some(alive) = alive {
                 let _ = alive.join();
             }
             running.fetch_sub(1, Ordering::SeqCst);
-            let _ = events.send(NetEvent::Ran {
-                peer,
-                id,
-                code,
-                output,
+            let _ = events.send(match ran {
+                Ok((code, output)) => NetEvent::Ran {
+                    peer,
+                    id,
+                    code,
+                    output: cut(output),
+                },
+                Err(NoCell) => NetEvent::Unrun { peer, id },
             });
         });
+        if started.is_err() {
+            self.running.fetch_sub(1, Ordering::SeqCst);
+        }
+        started.is_ok()
+    }
+
+    /// A job this device ran for `peer` ended.
+    fn job_ran(&mut self, peer: &str, id: String, code: Option<i32>, output: String) {
+        if peer == LOCAL {
+            if let Some(run) = self.run.as_mut() {
+                run.done(LOCAL, &id, code, output);
+            }
+            return;
+        }
+        let lent = self.lent.remove(&(peer.to_owned(), id.clone()));
+        if lent.is_some_and(|lent| lent.stopped) {
+            // ended because its device left: not a result to keep or to send
+            return;
+        }
+        self.memory.put(peer, &id, code, output.clone());
+        let _ = self.send(peer, &Frame::JobDone { id, code, output });
+    }
+
+    /// No cell could be built for a job of `peer`: it did not run, and its device is told.
+    fn job_unrun(&mut self, peer: &str, id: String) {
+        let lent = self.lent.remove(&(peer.to_owned(), id.clone()));
+        if !lent.is_some_and(|lent| lent.stopped) {
+            self.refuse(peer, id);
+        }
+    }
+
+    /// Ends the cells of the jobs `peer` asked for (`None`: of every device): nobody
+    /// waits for their results any more.
+    fn stop_lent(&mut self, peer: Option<&str>) {
+        let Some(cell) = &self.cell else {
+            return;
+        };
+        for ((owner, _), lent) in &mut self.lent {
+            if lent.stopped || peer.is_some_and(|p| p != owner) {
+                continue;
+            }
+            lent.stopped = true;
+            let (cell, token) = (Arc::clone(cell), lent.token);
+            // on a thread of its own: the end of a cell is asked for over the bus
+            let _ = std::thread::Builder::new().spawn(move || cell.stop(token));
+        }
     }
 
     /// Does what the node wants on the network; returns what is left for the host.
@@ -228,6 +336,7 @@ impl Runtime {
                     return Vec::new();
                 }
                 self.senders.remove(&peer);
+                self.stop_lent(Some(&peer));
                 if let Some(run) = self.run.as_mut() {
                     run.gone(&peer);
                 }
@@ -239,14 +348,11 @@ impl Runtime {
                 code,
                 output,
             } => {
-                if peer == LOCAL {
-                    if let Some(run) = self.run.as_mut() {
-                        run.done(LOCAL, &id, code, output);
-                    }
-                } else {
-                    self.memory.put(&peer, &id, code, output.clone());
-                    let _ = self.send(&peer, &Frame::JobDone { id, code, output });
-                }
+                self.job_ran(&peer, id, code, output);
+                Vec::new()
+            }
+            NetEvent::Unrun { peer, id } => {
+                self.job_unrun(&peer, id);
                 Vec::new()
             }
         };
@@ -309,6 +415,7 @@ impl Runtime {
             for (_, (_, sender)) in std::mem::take(&mut self.senders) {
                 sender.close();
             }
+            self.stop_lent(None);
         }
         let effects = self.node.set_enabled(on);
         self.apply(effects)

@@ -79,6 +79,13 @@ pub enum NetEvent {
         /// What it printed.
         output: String,
     },
+    /// A job of `peer` did not run: no cell could be built for it.
+    Unrun {
+        /// Who asked.
+        peer: String,
+        /// The job.
+        id: String,
+    },
 }
 
 #[derive(Serialize, Deserialize)]

@@ -142,6 +142,10 @@ contactsd = ["busd", "logd"]
 # installation and kept for ever (rootfs/etc/ultar/launcher.toml uid_first,
 # uid_last). No fixed id above may lie in it.
 apps = "20000-49999"
+# User (and group) ids of the cells of the device mesh's computing jobs: one per cell
+# that runs at once, taken by ultar-launcher (launcher.toml [jobs] uid_first and the
+# max_running - 1 after it). Nobody's files belong to them. No fixed id may lie in it.
+jobs = "50000-50015"
 # User (and group) ids of people: given by ultar-accountd (--uids), kept for
 # ever once a removed user's files were kept. No fixed id above may lie in it.
 people = "1000-19999"
