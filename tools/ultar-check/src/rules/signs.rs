@@ -34,7 +34,7 @@ pub fn check(files: &[SourceFile]) -> Vec<Finding> {
                 && path_sep_at(tokens, i + 1)
                 && ident_at(tokens, i + 3, "Protected");
             if named {
-                let message = Message::new(Key::ProtectedColour, &[file.path.clone()]);
+                let message = Message::new(Key::ProtectedColour, std::slice::from_ref(&file.path));
                 findings.push(Finding::error(Rule::Signs, &file.path, tokens[i].line, message));
             }
         }
