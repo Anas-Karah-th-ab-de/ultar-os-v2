@@ -1,0 +1,19 @@
+# S14 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S14"
+titel = "Sperrbildschirm: Mitteilung mit App-Name"
+gegeben = "eine Mitteilung einer App"
+wenn = "der Bildschirm gesperrt ist"
+dann = "zeigt die Mitteilung App-Namen und Symbol, nie die Kennung"
+gefahr = ["sperre"]
+nur_anlegen = true
+grund = "Sperren sperrt alle Agenten aus; Testkonto mit bekanntem Kennwort fehlt (P0 §1.6). Die Fernsteuerung entsperrt bewusst nicht."
+quelle = "UI-UMBAU-PLAN §6 S14, Befund B6"
+
+[[schritt]]
+taste = "super+l"
+warte = 2.0
+foto = "gesperrt"
+erwarte = [
+  { text = "org.ultar", fehlt = true },
+  { text = "${APP_NAME}" },
+]

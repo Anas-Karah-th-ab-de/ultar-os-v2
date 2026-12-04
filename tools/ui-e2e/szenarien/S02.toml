@@ -1,0 +1,44 @@
+# S02 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S02"
+titel = "WLAN: falsches Kennwort"
+gegeben = "das Netz ${WLAN_NAME} in Reichweite"
+wenn = "ich ein falsches Kennwort eingebe"
+dann = "steht der Fehler am Feld mit „Erneut eingeben“ und die Eingabe bleibt erhalten"
+gefahr = ["wlan"]
+quelle = "UI-UMBAU-PLAN §6 S02"
+
+[[schritt]]
+notiz = "Schnelleinstellungen › WLAN-Liste (geht heute, P0 §1.5)"
+tippen = [0.013, 0.013]
+warte = 1.5
+
+[[schritt]]
+tippen = [0.131, 0.079]
+warte = 8.0
+foto = "liste"
+erwarte = [{ text = "${WLAN_NAME}" }]
+
+[[schritt]]
+notiz = "Netz wählen: Lage aus dem Foto „liste“ (nach P1 fest eintragen)"
+tippen = [0.11, 0.16]
+warte = 2.0
+
+[[schritt]]
+text = "falsch-123"
+
+[[schritt]]
+taste = "enter"
+warte = 8.0
+foto = "fehler"
+erwarte = [
+  { text = "${WLAN_FEHLERTEXT}" },
+  { text = "falsch-123", fehlt = true, notiz = "Kennwortfeld zeigt Punkte, nicht den Text" },
+]
+
+[[aufraeumen]]
+taste = "zurueck"
+warte = 1.0
+
+[[aufraeumen]]
+tippen = [0.013, 0.013]
+warte = 1.0

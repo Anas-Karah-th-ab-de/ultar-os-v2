@@ -1,0 +1,97 @@
+# S07 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S07"
+titel = "Thema dunkel → hell → auto → dunkel"
+gegeben = "Einstellungen › Aussehen offen, Thema dunkel"
+wenn = "ich das Thema in der Liste nacheinander auf hell, auto und dunkel stelle"
+dann = "wechseln Hülle und Einstellungen sofort und gleich, ohne Neustart (Befund B3)"
+quelle = "UI-UMBAU-PLAN §6 S07, Befund B3; Lagen aus P0 §3.4"
+
+[[schritt]]
+notiz = "Einstellungen › appearance; altes Abbild: Dock › Einstellungen, maximieren, Seitenleiste (P0 §3.4)"
+oeffne = "appearance"
+warte = 2.5
+oder = [
+  { tippen = [0.4856, 0.961], warte = 5.0 },
+  { tippen = [0.2289, 0.2074], warte = 2.0 },
+  { tippen = [0.955, 0.731], warte = 1.5 },
+]
+
+[[schritt]]
+notiz = "maximieren wie in P0 §3.4 (nur neues Abbild; der alte Weg hat schon maximiert)"
+taste = "super+hoch"
+warte = 1.0
+oder = []
+erwarte = [
+  { notiz = "Einstellungen offen und maximiert: Suchfeld oben in der Seitenleiste", bild = "einstellungen-suche-dunkel.png", bereich = [0.855, 0.075, 0.995, 0.1], toleranz = 0.04 },
+]
+
+[[schritt]]
+notiz = "Ausgangslage"
+foto = "start"
+erwarte = [
+  { zustand = "appearance.theme", ist = "dark" },
+  { hell = [0.10, 0.002, 0.40, 0.020], max = 90 },
+  { hell = [0.25, 0.78, 0.75, 0.90], max = 90 },
+]
+
+[[schritt]]
+notiz = "Thema-Liste öffnen"
+tippen = [0.0667, 0.172]
+warte = 1.0
+
+[[schritt]]
+notiz = "hell"
+tippen = [0.075, 0.237]
+warte = 1.5
+foto = "hell"
+erwarte = [
+  { zustand = "appearance.theme", ist = "light" },
+  { hell = [0.10, 0.002, 0.40, 0.020], min = 160 },
+  { hell = [0.25, 0.78, 0.75, 0.90], min = 160 },
+  { text = "فاتح", bereich = [0.0, 0.12, 0.2, 0.2] },
+]
+
+[[schritt]]
+tippen = [0.0667, 0.172]
+warte = 1.0
+
+[[schritt]]
+notiz = "auto: Hülle und Inhalt müssen gleich aufgelöst sein (B3)"
+tippen = [0.075, 0.267]
+warte = 1.5
+foto = "auto"
+erwarte = [
+  { zustand = "appearance.theme", ist = "auto" },
+  { gleich = [[0.10, 0.002, 0.40, 0.020], [0.25, 0.78, 0.75, 0.90]], toleranz = 60 },
+]
+
+[[schritt]]
+tippen = [0.0667, 0.172]
+warte = 1.0
+
+[[schritt]]
+notiz = "dunkel"
+tippen = [0.075, 0.2075]
+warte = 1.5
+foto = "dunkel"
+erwarte = [
+  { zustand = "appearance.theme", ist = "dark" },
+  { hell = [0.10, 0.002, 0.40, 0.020], max = 90 },
+  { hell = [0.25, 0.78, 0.75, 0.90], max = 90 },
+]
+
+[[aufraeumen]]
+notiz = "Einstellungen schließen"
+taste = "alt+f4"
+warte = 1.0
+oder = [{ tippen = [0.0047, 0.0463], warte = 1.0 }]
+
+[[sicherstellen]]
+notiz = "Thema dunkel zurück (Schnelleinstellungen › Dunkel-Kachel)"
+zustand = "appearance.theme"
+ist = "dark"
+sonst = [
+  { tippen = [0.013, 0.013], warte = 1.5 },
+  { tippen = [0.0677, 0.194], warte = 1.5 },
+  { tippen = [0.013, 0.013], warte = 1.0 },
+]

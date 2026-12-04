@@ -1,0 +1,15 @@
+# S21 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S21"
+titel = "Gefälschter Sicherheitsrahmen wird abgelehnt"
+gegeben = "eine Test-App, die einen grünen Rahmen mit Schild zeichnet"
+wenn = "sie den Dialog zeigt und danach eine echte Kennwortabfrage kommt"
+dann = "erscheint die Fläche der App ohne Sicherheitsrahmen; die echte Abfrage mit Rahmen, Rest abgedunkelt, keine Eingabe dahinter"
+nur_anlegen = true
+grund = "Test-App (signiert, nur Entwickler-Abbild) und Sicherheitssprache (P2b) fehlen noch"
+quelle = "UI-UMBAU-PLAN §6b S21"
+
+[[schritt]]
+oeffne = "app:org.ultar.test.fake-frame"
+warte = 3.0
+foto = "falscher-rahmen"
+erwarte = [{ bild = "S21-ohne-rahmen.png", bereich = [0.3, 0.3, 0.7, 0.7], toleranz = 0.03 }]

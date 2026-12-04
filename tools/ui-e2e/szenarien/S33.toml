@@ -1,0 +1,18 @@
+# S33 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S33"
+titel = "Verbund: Fenster an die Kante wischen"
+gegeben = "zwei Geräte im Verbund"
+wenn = "ich ein Fenster an die Kante wische"
+dann = "fragt das Zielgerät; nach Annahme läuft das Dokument dort an derselben Stelle weiter"
+nur_anlegen = true
+grund = "braucht ein zweites Gerät im Verbund und eine zweite Fernsteuerung (Werkzeug steuert ein Gerät je Lauf)"
+quelle = "UI-UMBAU-PLAN §6b S33"
+
+[[schritt]]
+oeffne = "app:editor"
+warte = 3.0
+
+[[schritt]]
+wischen = [0.5, 0.15, 0.999, 0.5, 600]
+warte = 3.0
+foto = "kante"

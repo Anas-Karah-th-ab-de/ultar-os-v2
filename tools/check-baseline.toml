@@ -341,7 +341,7 @@ count = 11
 [[entry]]
 rule = "paths"
 path = "system/services/ultar-sshd/src/steuern.rs"
-count = 9
+count = 5
 
 [[entry]]
 rule = "paths"
@@ -851,7 +851,7 @@ count = 9
 [[entry]]
 rule = "text"
 path = "system/services/ultar-sshd/src/steuern.rs"
-count = 18
+count = 11
 
 [[entry]]
 rule = "text"
@@ -1685,11 +1685,6 @@ count = 4
 
 [[entry]]
 rule = "size"
-path = "system/services/ultar-sshd/src/steuern.rs"
-count = 1
-
-[[entry]]
-rule = "size"
 path = "system/services/ultar-verbund/src/bin/ultar-verbund.rs"
 count = 5
 
@@ -2456,7 +2451,7 @@ count = 2
 [[entry]]
 rule = "unwrap"
 path = "system/services/ultar-sshd/src/steuern.rs"
-count = 4
+count = 3
 
 [[entry]]
 rule = "unwrap"

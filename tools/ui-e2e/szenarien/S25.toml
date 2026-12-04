@@ -1,0 +1,16 @@
+# S25 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S25"
+titel = "„Verschlüsselt“ nur bei verschlüsselter Platte"
+gegeben = "ein verschlüsseltes und ein unverschlüsseltes Abbild"
+wenn = "der Sperrbildschirm erscheint"
+dann = "steht „Verschlüsselt“ nur beim verschlüsselten"
+gefahr = ["sperre", "abbild"]
+nur_anlegen = true
+grund = "braucht Sperren (Testkonto fehlt) und zwei Abbilder; Einspielen ist in diesem Auftrag ausgeschlossen"
+quelle = "UI-UMBAU-PLAN §6b S25"
+
+[[schritt]]
+taste = "super+l"
+warte = 2.0
+foto = "sperre"
+erwarte = [{ text = "${VERSCHLUESSELT}" }]

@@ -1,0 +1,29 @@
+# S22 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S22"
+titel = "Android-App trägt Etikett, Ultar-App nicht"
+gegeben = "WhatsApp (Android) und der Editor (Ultar) sind installiert"
+wenn = "ich beide öffne"
+dann = "zeigt die Titelleiste von WhatsApp „Android“ mit Zellen-Symbol, der Editor kein Etikett"
+nur_anlegen = true
+grund = "WhatsApp ist am .70 nicht installiert; Etikett kommt mit P2b"
+quelle = "UI-UMBAU-PLAN §6b S22"
+
+[[schritt]]
+oeffne = "app:${ANDROID_APP}"
+warte = 6.0
+foto = "android"
+erwarte = [{ text = "Android" }]
+
+[[schritt]]
+oeffne = "app:editor"
+warte = 3.0
+foto = "editor"
+erwarte = [{ text = "Android", fehlt = true }]
+
+[[aufraeumen]]
+taste = "alt+f4"
+warte = 1.0
+
+[[aufraeumen]]
+taste = "alt+f4"
+warte = 1.0

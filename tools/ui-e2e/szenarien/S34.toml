@@ -1,0 +1,15 @@
+# S34 – Pflicht-Szenario aus UI-UMBAU-PLAN §6 (Format: tools/ui-e2e/README.md)
+id = "S34"
+titel = "Fernansicht vom Handy → blauer Punkt"
+gegeben = "Handy und PC im Verbund"
+wenn = "das Handy den PC fernansieht"
+dann = "zeigen beide einen blauen Punkt; Klick zeigt wer und „Beenden“"
+nur_anlegen = true
+grund = "braucht das Handy als zweites Gerät; Punkt kommt mit P2b"
+quelle = "UI-UMBAU-PLAN §6b S34"
+
+[[schritt]]
+notiz = "auf dem PC nach dem Start der Fernansicht am Handy"
+warte = 3.0
+foto = "punkt"
+erwarte = [{ bild = "S34-blauer-punkt.png", bereich = [0.0, 0.0, 0.1, 0.03], toleranz = 0.05 }]
