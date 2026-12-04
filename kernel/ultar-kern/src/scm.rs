@@ -130,7 +130,6 @@ pub fn send(fd: u64, data: &[u8], ctl: &[u8], flags: u64) -> Step {
         Err(e) => return Step::Val(e),
     };
     let claimed = credentials_in(ctl);
-    let seen = crate::socket::gen();
     crate::syscall::with(|p| {
         if !claimed.iter().all(|&c| may_claim(p, c)) {
             return Step::Val(-EPERM);
@@ -139,6 +138,8 @@ pub fn send(fd: u64, data: &[u8], ctl: &[u8], flags: u64) -> Step {
         let nonblock = d.flags & 0x800 != 0 || flags & MSG_DONTWAIT != 0;
         let FdKind::UnixConn(_, tx) = &d.kind else { return Step::Val(-EBADF) };
         let tx = tx.clone();
+        // read before the look at the reader's end and the room
+        let seen = tx.key().seen();
         let fds = match copies(p, &nums, &tx) {
             Ok(f) => f,
             Err(e) => return Step::Val(e),
@@ -151,10 +152,7 @@ pub fn send(fd: u64, data: &[u8], ctl: &[u8], flags: u64) -> Step {
         }
         let r = if fds.is_empty() { tx.push(data).map_err(|e| (e, fds)) } else { tx.push_with_rights(data, fds) };
         match r {
-            Ok(n) => {
-                crate::socket::bump_from(crate::kernspeed::Src::ScmSend);
-                Step::Val(n as i64)
-            }
+            Ok(n) => Step::Val(n as i64),
             Err((PushError::Full, _)) if nonblock => Step::Val(-EAGAIN),
             Err((PushError::Full, _)) => Step::Wait(seen),
             Err((PushError::NoMemory, _)) => Step::Val(-ENOMEM),
@@ -175,12 +173,13 @@ pub struct Received {
 /// control buffer at `ctl` (room `ctl_room`).
 pub fn recv(fd: u64, iov: &[(u64, u64)], ctl: u64, ctl_room: u64, flags: u64) -> Result<Received, Step> {
     let total = iov.iter().map(|x| x.1).fold(0u64, |a, b| a.saturating_add(b)).min(MAX_BYTES as u64) as usize;
-    let seen = crate::socket::gen();
     crate::syscall::with(|p| {
         let Some(d) = p.fd(fd) else { return Err(Step::Val(-EBADF)) };
         let nonblock = d.flags & 0x800 != 0 || flags & MSG_DONTWAIT != 0;
         let FdKind::UnixConn(rx, _) = &d.kind else { return Err(Step::Val(-EBADF)) };
         let rx = rx.clone();
+        // read before the look at the buffer and the writer's end
+        let seen = rx.key().seen();
         let mut b = rx.buf.lock();
         if total == 0 || b.is_empty() && rx.write_closed() {
             return Ok(Received { len: 0, ctl_len: 0, msg_flags: 0 });
@@ -190,7 +189,6 @@ pub fn recv(fd: u64, iov: &[(u64, u64)], ctl: u64, ctl_room: u64, flags: u64) ->
         }
         let Some((data, fds)) = rx.take_with_rights(&mut b, total) else { return Err(Step::Val(-ENOMEM)) };
         drop(b);
-        crate::socket::bump_from(crate::kernspeed::Src::ScmRecv);
         if !scatter(p, iov, &data) {
             return Err(Step::Val(-EFAULT));
         }

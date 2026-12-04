@@ -101,8 +101,9 @@ impl Drop for UnixState {
             for (r, w) in q.drain(..) {
                 r.readers.fetch_sub(1, Ordering::SeqCst);
                 w.writers.fetch_sub(1, Ordering::SeqCst);
+                r.changed(crate::kernspeed::Src::UnixListener);
+                w.changed(crate::kernspeed::Src::UnixListener);
             }
-            crate::socket::bump_from(crate::kernspeed::Src::UnixListener);
         }
     }
 }
@@ -177,22 +178,27 @@ impl Drop for Fd {
         match &self.kind {
             FdKind::PipeR(p) => {
                 p.readers.fetch_sub(1, Ordering::SeqCst);
-                crate::socket::bump_from(crate::kernspeed::Src::Close);
+                p.changed(crate::kernspeed::Src::Close);
             }
             FdKind::PipeW(p) => {
                 p.writers.fetch_sub(1, Ordering::SeqCst);
-                crate::socket::bump_from(crate::kernspeed::Src::Close);
+                p.changed(crate::kernspeed::Src::Close);
             }
             FdKind::UnixConn(r, w) | FdKind::Pty(r, w, _) => {
                 r.readers.fetch_sub(1, Ordering::SeqCst);
                 w.writers.fetch_sub(1, Ordering::SeqCst);
-                crate::socket::bump_from(crate::kernspeed::Src::Close);
+                r.changed(crate::kernspeed::Src::Close);
+                w.changed(crate::kernspeed::Src::Close);
             }
             FdKind::UnixSock(s) => {
                 if Arc::strong_count(s) == 1 {
                     crate::syscall::unix_unlisten(s);
                 }
+                crate::waitkey::Key::of(s).changed(crate::kernspeed::Src::Close);
             }
+            // a thread of the same process may wait for the descriptor that closes: it looks again
+            // (and finds the number closed), as with the pipes and sockets above
+            FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) => crate::waitkey::keys_of(&self.kind, |k| k.changed(crate::kernspeed::Src::Close)),
             // a writer closes, or the last description of the path: what was written is stored
             // (the content is shared, so no older copy can be put back)
             FdKind::File { of, write, .. } if *write || of.last() => {
@@ -401,6 +407,8 @@ impl Proc {
             }
             if fds[i].is_none() {
                 fds[i] = Some(fd);
+                // (a wait that names this number while nothing was open under it looks again)
+                crate::waitkey::Key::FD_TABLE.changed(crate::kernspeed::Src::FdNew);
                 return i as i64;
             }
             i += 1;

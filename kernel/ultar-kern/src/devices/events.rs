@@ -56,9 +56,8 @@ pub fn recent() -> String {
 
 /// Send one event to every listener. `vars`: further `KEY=VALUE` pairs.
 pub fn emit(action: &str, devpath: &str, subsystem: &str, vars: &[(&str, String)]) {
+    // (`Pipe::push_packet` wakes the readers waiting in read/poll/epoll)
     crate::heap::kernel(|| emit_inner(action, devpath, subsystem, vars));
-    // wake readers waiting in read/poll/epoll
-    crate::socket::bump_from(crate::kernspeed::Src::Uevent);
 }
 
 fn emit_inner(action: &str, devpath: &str, subsystem: &str, vars: &[(&str, String)]) {

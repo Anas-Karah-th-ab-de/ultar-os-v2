@@ -857,6 +857,9 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             },
             FdKind::PipeR(pp) | FdKind::UnixConn(pp, _) | FdKind::Pty(pp, _, _) => {
                 let timeout = pp.read_timeout_ms.load(Ordering::Relaxed);
+                // read before the look at the buffer and the writers: bytes or an end closing
+                // right after that look still end the wait
+                let seen = pp.key().seen();
                 let mut b = pp.buf.lock();
                 if b.is_empty() {
                     if pp.write_closed() {
@@ -865,15 +868,14 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                         Src::Err(-11)
                     } else if timeout != 0 {
                         // SO_RCVTIMEO: wait at most that long (deadline kept across the repeats)
-                        Src::Timed(timeout, crate::socket::gen())
+                        Src::Timed(timeout, seen)
                     } else {
-                        Src::Block(Wait::Net(crate::socket::gen()))
+                        Src::Block(Wait::Net(seen))
                     }
                 } else {
                     match pp.take(&mut b, n) {
                         Some(out) => {
-                            // room for a waiting writer
-                            crate::socket::bump_from(crate::kernspeed::Src::PipeRead);
+                            // (`take` told a waiting writer that there is room)
                             if timeout != 0 {
                                 Src::DataEndsWait(out)
                             } else {
@@ -895,12 +897,12 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     if d.flags & 0x800 != 0 {
                         Src::Err(-11)
                     } else {
-                        Src::Block(Wait::Poll(crate::socket::gen(), 0))
+                        Src::Block(Wait::Poll(crate::waitkey::Key::of(c).seen(), 0))
                     }
                 } else {
                     let out = if *sem { 1 } else { *v };
                     *v -= out;
-                    crate::socket::bump_from(crate::kernspeed::Src::EventFd);
+                    crate::waitkey::Key::of(c).changed(crate::kernspeed::Src::EventFd);
                     Src::Data(out.to_le_bytes().to_vec())
                 }
             }
@@ -912,9 +914,9 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     if d.flags & 0x800 != 0 {
                         Src::Err(-11)
                     } else if dl == 0 {
-                        Src::Block(Wait::Poll(crate::socket::gen(), 0))
+                        Src::Block(Wait::Poll(crate::waitkey::Key::of(t).seen(), 0))
                     } else {
-                        Src::Block(Wait::Poll(crate::socket::gen(), dl))
+                        Src::Block(Wait::Poll(crate::waitkey::Key::of(t).seen(), dl))
                     }
                 } else {
                     let n = if iv > 0 { 1 + (now - dl) / iv } else { 1 };
@@ -1012,12 +1014,9 @@ fn file_write(fd_data: &mut Arc<Vec<u8>>, pos: &mut u64, path: &str, data: &[u8]
 /// were taken (`n < data.len()`: the buffer is full now). `Err(Res)`: nothing was taken.
 fn pipe_write(pp: &Pipe, data: &[u8], nonblock: bool) -> Result<usize, Res> {
     // read before trying: a reader that makes room right after the failed try still wakes this writer
-    let seen = crate::socket::gen();
+    let seen = pp.key().seen();
     match pp.push(data) {
-        Ok(k) => {
-            crate::socket::bump_from(crate::kernspeed::Src::PipeWrite);
-            Ok(k)
-        }
+        Ok(k) => Ok(k),
         Err(crate::pipe::PushError::NoMemory) => Err(Res::Val(-ENOMEM)),
         Err(crate::pipe::PushError::Full) if nonblock => Err(Res::Val(-11)),
         Err(crate::pipe::PushError::Full) => Err(Res::Block(Wait::Net(seen))),
@@ -1052,17 +1051,19 @@ fn pty_write(rx: &Pipe, tx: &Pipe, end: &crate::pty::End, data: &[u8], nonblock:
         let _ = pipe_write(rx, &cooked.echo, true);
     }
     *signal = cooked.signal;
+    // read before the look at the reader's end and the room: a change right after still ends the wait
+    let seen = tx.key().seen();
     if tx.read_closed() {
         return Out::Res(Res::Val(-EIO));
     }
     if cooked.data.is_empty() {
         return Out::Done(data.len());
     }
-    let seen = crate::socket::gen();
     match pipe_write(tx, &cooked.data, nonblock) {
         Ok(k) if k == cooked.data.len() => Out::Done(data.len()),
         Ok(k) if nonblock => Out::Done(k.min(data.len())),
         Ok(k) => Out::Res(Res::Partial(k.min(data.len()) as u64, Wait::Net(seen))),
+        Err(Res::Block(_)) => Out::Res(Res::Block(Wait::Net(seen))),
         Err(r) => Out::Res(r),
     }
 }
@@ -1148,11 +1149,14 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                     return Out::Res(Res::Val(-EINVAL));
                 }
                 *c.lock() += u64::from_le_bytes(data[0..8].try_into().unwrap());
-                crate::socket::bump_from(crate::kernspeed::Src::EventFd);
+                crate::waitkey::Key::of(c).changed(crate::kernspeed::Src::EventFd);
                 Out::Done(data.len())
             }
             FdKind::Pty(rx, tx, end) => pty_write(rx, tx, end, &data, nonblock, &mut tty_signal),
             FdKind::PipeW(pp) | FdKind::UnixConn(_, pp) => {
+                // read before the look at the reader's end and the room: a change right after
+                // still ends the wait
+                let seen = pp.key().seen();
                 // a blocking write that was continued (see `Res::Partial`) reports everything it
                 // delivered, also when the rest fails
                 if pp.read_closed() {
@@ -1160,12 +1164,12 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                     let done = core::mem::take(&mut p.io_done);
                     return if done > 0 { Out::Done(done as usize) } else { Out::Res(Res::Val(-EPIPE)) };
                 }
-                let seen = crate::socket::gen();
                 match pipe_write(pp, &data, nonblock) {
                     Ok(k) if k == want || nonblock => Out::Done(k + core::mem::take(&mut p.io_done) as usize),
-                    // a blocking writer waits until everything is delivered (counter read before the
-                    // write: room made in between is not missed)
+                    // a blocking writer waits until everything is delivered (the pipe's generation
+                    // read before the write: room made in between is not missed)
                     Ok(k) => Out::Res(Res::Partial(k as u64, Wait::Net(seen))),
+                    Err(Res::Block(_)) => Out::Res(Res::Block(Wait::Net(seen))),
                     Err(Res::Val(e)) => match core::mem::take(&mut p.io_done) {
                         0 => Out::Res(Res::Val(e)),
                         done => Out::Done(done as usize),
@@ -2726,6 +2730,8 @@ fn sys_epoll_ctl(epfd: u64, op: u64, fd: i64, ev: u64) -> i64 {
         (2 | 3, None) => return -ENOENT,
         _ => return -EINVAL,
     }
+    // a thread waiting in epoll_wait on this list looks at the new list
+    crate::waitkey::Key::of(&e).changed(crate::kernspeed::Src::EpollCtl);
     0
 }
 
@@ -2854,10 +2860,12 @@ fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
     poll_input();
     crate::socket::poll();
     let inp = input_ready();
+    // (the list's own generation from before the copy: an epoll_ctl right after it ends the wait)
+    let own = crate::waitkey::Key::of(&e).seen();
     let list = e.lock().clone();
     let fds: Vec<i64> = list.iter().filter(|x| x.0 != EPOLL_GEN_ENTRY).map(|x| x.0 as i64).collect();
     // what this wait watches, read before the descriptors are looked at: a change in between wakes the wait at once
-    let seen = watch_fds(&fds);
+    let seen = watch_fds(&fds, Some(own));
     let mut buf = Vec::new();
     let mut n = 0;
     let mut oneshot = Vec::new();
@@ -2900,25 +2908,27 @@ fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
 
 /// The calling thread is about to look at the descriptors `fds` and to wait if none is ready:
 /// notes the keys that wait watches (`Proc::watch`, see `waitkey`) and returns how they stand
-/// now. Call it before the look – a change in between then ends the wait at once.
-fn watch_fds(fds: &[i64]) -> crate::waitkey::Seen {
+/// now. Call it before the look – a change in between then ends the wait at once. `first`: a key
+/// the wait watches besides (an epoll list's own) and how the caller saw it even earlier.
+fn watch_fds(fds: &[i64], first: Option<crate::waitkey::Seen>) -> crate::waitkey::Seen {
     use crate::waitkey::{Key, Seen, MAX_WATCH};
     with(|p| {
         let mut watch = core::mem::take(&mut p.watch);
         watch.clear();
         // (a descriptor has two keys at most: no push below allocates)
-        let whole = fds.len() <= MAX_WATCH / 2 && crate::mem::try_reserve(&mut watch, 2 * fds.len());
+        let whole = fds.len() <= MAX_WATCH / 2 && crate::mem::try_reserve(&mut watch, 2 * fds.len() + 1);
         if whole {
+            watch.extend(first.map(|f| f.slot()));
             for &fd in fds {
                 match p.fd(fd as u64) {
                     Some(d) => crate::waitkey::keys_of(&d.kind, |k| watch.push(k.slot())),
-                    // not open (any more): whatever is opened under this number later is not known yet
-                    None => watch.push(Key::ANY.slot()),
+                    // not open (any more): the wait looks again when the process gets a descriptor
+                    None => watch.push(Key::FD_TABLE.slot()),
                 }
             }
         }
         // too many descriptors, or no memory for the list: this wait watches everything
-        let seen = if whole { Seen::of_set(&watch) } else { Key::ANY.seen() };
+        let seen = if whole { Seen::of_set(&watch, first) } else { Key::ANY.seen() };
         p.watch = watch;
         seen
     })
@@ -3001,13 +3011,15 @@ fn sys_timerfd_settime(fd: u64, flags: u64, new: u64, old: u64) -> i64 {
         now + val.max(1)
     };
     *t.lock() = (dl, iv);
+    // a thread blocked in read or poll on this timer looks at the new deadline
+    crate::waitkey::Key::of(&t).changed(crate::kernspeed::Src::TimerFd);
     0
 }
 
 fn sys_poll(fds: u64, n: u64, timeout: i64) -> Res {
     let Some(b) = get(fds, (n.min(256) * 8) as usize) else { return Res::Val(-EFAULT) };
     let fdl: Vec<i64> = b.chunks(8).map(|c| i32::from_le_bytes(c[0..4].try_into().unwrap()) as i64).collect();
-    let seen = watch_fds(&fdl);
+    let seen = watch_fds(&fdl, None);
     poll_input();
     let inp = input_ready();
     let mut out = b.clone();
@@ -3052,7 +3064,7 @@ fn sys_select(n: u64, rfds: u64, wfds: u64, timeout_ms: i64) -> Res {
     let wr = if wfds != 0 { get(wfds, bytes) } else { None };
     let bit = |v: &Vec<u8>, i: usize| v[i / 8] & (1 << (i % 8)) != 0;
     let asked: Vec<i64> = (0..n).filter(|&i| rd.as_ref().is_some_and(|v| bit(v, i)) || wr.as_ref().is_some_and(|v| bit(v, i))).map(|i| i as i64).collect();
-    let seen = watch_fds(&asked);
+    let seen = watch_fds(&asked, None);
     poll_input();
     let inp = input_ready();
     let mut ro = vec![0u8; bytes];
@@ -3262,7 +3274,7 @@ fn sys_connect(fd: u64, addr: u64, len: u64) -> Res {
         if let (proc::UnixState::Listening(_, q), FdKind::UnixConn(r, w)) = (&mut *l.lock(), theirs) {
             q.push_back((r, w));
         }
-        crate::socket::bump_from(crate::kernspeed::Src::Connect);
+        crate::waitkey::Key::of(&l).changed(crate::kernspeed::Src::Connect);
         with(|p| {
             if let Some(d) = p.fd(fd) {
                 d.kind = mine;
@@ -3305,6 +3317,8 @@ fn sys_shutdown(fd: u64, how: u64) -> i64 {
         let old = core::mem::replace(&mut *us.lock(), proc::UnixState::Unbound);
         let listening = matches!(old, proc::UnixState::Listening(..));
         drop(old);
+        // a thread blocked in accept looks again (and gets EINVAL)
+        crate::waitkey::Key::of(&us).changed(crate::kernspeed::Src::UnixListener);
         return if listening { 0 } else { -ENOTCONN_U };
     }
     let pipes = with(|p| match p.fd(fd).map(|d| &d.kind) {
@@ -3321,8 +3335,7 @@ fn sys_shutdown(fd: u64, how: u64) -> i64 {
             if how != 0 {
                 tx.shut_down();
             }
-            // wake every thread blocked on either direction
-            crate::socket::bump_from(crate::kernspeed::Src::Shutdown);
+            // (`shut_down` woke every thread blocked on that direction)
             0
         }
         Err(e) => e,
@@ -3331,6 +3344,8 @@ fn sys_shutdown(fd: u64, how: u64) -> i64 {
 
 fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
     if let Some(us) = unix_sock(fd) {
+        // read before the look at the queue: a connection that arrives right after still ends the wait
+        let seen = crate::waitkey::Key::of(&us).seen();
         let got = match &mut *us.lock() {
             proc::UnixState::Listening(_, q) => q.pop_front(),
             _ => return Res::Val(-22),
@@ -3349,7 +3364,7 @@ fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
                 if nb {
                     Res::Val(-11)
                 } else {
-                    Res::Block(Wait::Poll(crate::socket::gen(), 0))
+                    Res::Block(Wait::Poll(seen, 0))
                 }
             }
         };

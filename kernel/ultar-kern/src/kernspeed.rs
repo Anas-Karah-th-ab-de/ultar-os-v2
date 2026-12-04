@@ -101,23 +101,23 @@ static WOKE: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
 static WAKE_TSC: AtomicU64 = AtomicU64::new(0);
 static WAKE_PASSES: AtomicU64 = AtomicU64::new(0);
 
-/// Who reported an event that waiting threads look at (`socket::bump_from`).
+/// Who reported an event that waiting threads look at (`waitkey::Key::changed`): bytes into a pipe
+/// (also a Unix socket, a pseudo-terminal, a netlink or uevent queue), bytes out of it, an end shut
+/// down or its size changed, ...
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum Src {
-    PipeRead,
-    PipeWrite,
+    PipeIn,
+    PipeOut,
+    PipeEnd,
     EventFd,
+    TimerFd,
+    EpollCtl,
     Close,
+    FdNew,
     UnixListener,
     Connect,
-    Shutdown,
-    ScmSend,
-    ScmRecv,
     Signal,
-    Genl,
-    Rtnl,
-    Uevent,
     Input,
     InputInject,
     Bluetooth,
@@ -129,9 +129,9 @@ pub enum Src {
 }
 
 /// The names of [`Src`] in its order, as `/proc/ultar/gruppen` prints them.
-const SRC_NAMES: [&str; 21] = [
-    "rohr-lesen", "rohr-schreiben", "eventfd", "schliessen", "unix-lauscher", "unix-verbinden", "unix-shutdown", "scm-senden", "scm-empfangen",
-    "signal", "genl", "rtnl", "uevent", "eingabe", "eingabe-einspeisen", "bluetooth", "ton", "kamera", "udp", "tcp", "tcp-frist",
+const SRC_NAMES: [&str; 19] = [
+    "rohr-hinein", "rohr-heraus", "rohr-ende", "eventfd", "timerfd", "epoll-ctl", "schliessen", "deskriptor-neu", "unix-lauscher", "unix-verbinden",
+    "signal", "eingabe", "eingabe-einspeisen", "bluetooth", "ton", "kamera", "udp", "tcp", "tcp-frist",
 ];
 /// Events reported since the start, by source.
 static EVENTS: [AtomicU64; SRC_NAMES.len()] = [const { AtomicU64::new(0) }; SRC_NAMES.len()];

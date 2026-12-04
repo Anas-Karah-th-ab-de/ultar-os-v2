@@ -9,8 +9,13 @@
 //! it. A waiter remembers the generation of what it waits for ([`Seen`]) and the wake pass
 //! (`proc::wake`) makes it ready only when that moved:
 //!
-//! * a class of devices has a fixed key (input nodes, Bluetooth, sound, camera, signals),
-//! * events without a key of their own count under [`Key::UNSORTED`],
+//! * an object has the key its address hashes to ([`Key::of`]): a pipe (so both directions of a Unix
+//!   socket or pseudo-terminal, and netlink and uevent queues), a listening Unix socket, an eventfd,
+//!   a timerfd, an epoll list. Two objects may share a key; then one's event makes the other's
+//!   waiter look in vain, nothing more,
+//! * a class of devices has a fixed key (input nodes, Bluetooth, sound, camera), and so have
+//!   signals and new descriptors,
+//! * events without a key of their own count under [`Key::UNSORTED`] (TCP and UDP sockets),
 //! * [`Key::ANY`] moves with every event – for a wait that cannot name what it watches.
 //!
 //! A wait for several descriptors (`poll`, `select`, `epoll_wait`) notes their keys in
@@ -35,6 +40,8 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 /// Generations in the table.
 const SLOTS: usize = 4096;
+/// The first keys are fixed ([`Key::ANY`] and the classes); objects hash to the rest.
+const FIXED: usize = 16;
 /// Most keys one wait notes; a wait for more watches [`Key::ANY`].
 pub const MAX_WATCH: usize = 1024;
 
@@ -59,6 +66,23 @@ impl Key {
     pub const SOUND: Key = Key(5);
     /// A camera finished a transfer (`/dev/ultar/kamera`).
     pub const CAMERA: Key = Key(6);
+    /// A process got a new descriptor (`Proc::add_fd`): a wait that names a number nothing was
+    /// open under looks again.
+    pub const FD_TABLE: Key = Key(7);
+
+    /// The key of the shared object `obj`.
+    pub fn of<T>(obj: &alloc::sync::Arc<T>) -> Key {
+        Key::at(&**obj)
+    }
+
+    /// The key of the object at this address. `obj` must be the object itself, where every
+    /// holder sees it (inside its `Arc`) – not a reference or handle that each holder has a
+    /// copy of: use [`Key::of`] for an `Arc`.
+    pub(crate) fn at<T>(obj: &T) -> Key {
+        // (heap blocks are 16 bytes apart at least; a multiplicative hash spreads the rest)
+        let hash = ((obj as *const T as usize >> 4) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40;
+        Key((FIXED as u64 + hash % (SLOTS - FIXED) as u64) as u16)
+    }
 
     /// The key's index, as `Proc::watch` keeps it.
     pub fn slot(self) -> u16 {
@@ -105,9 +129,19 @@ pub struct Seen {
 const SET: u16 = u16::MAX;
 
 impl Seen {
-    /// How the keys in `watch` stand now, together.
-    pub fn of_set(watch: &[u16]) -> Seen {
-        Seen { what: SET, gen: sum(watch) }
+    /// How the keys in `watch` stand now, together. `first`: what the caller saw of the key in
+    /// `watch[0]` earlier – that older look counts for it, not how it stands now.
+    pub fn of_set(watch: &[u16], first: Option<Seen>) -> Seen {
+        let gen = match (first, watch) {
+            (Some(f), [slot, rest @ ..]) if *slot == f.what => f.gen.wrapping_add(sum(rest)),
+            _ => sum(watch),
+        };
+        Seen { what: SET, gen }
+    }
+
+    /// The key this look was at (the marker of a set for [`Seen::of_set`]).
+    pub fn slot(self) -> u16 {
+        self.what
     }
 
     /// The generation (or sum) itself – to tell two looks apart, nothing else.
@@ -125,8 +159,16 @@ impl Seen {
 /// event – a file is always ready, the console is asked by the wake pass itself, a timer by time).
 pub fn keys_of(kind: &FdKind, mut add: impl FnMut(Key)) {
     match kind {
-        FdKind::PipeR(_) | FdKind::PipeW(_) | FdKind::UnixConn(..) | FdKind::Pty(..) | FdKind::UnixSock(_) => add(Key::UNSORTED),
-        FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) | FdKind::Sock(_) => add(Key::UNSORTED),
+        FdKind::PipeR(p) | FdKind::PipeW(p) => add(p.key()),
+        FdKind::UnixConn(rx, tx) | FdKind::Pty(rx, tx, _) => {
+            add(rx.key());
+            add(tx.key());
+        }
+        FdKind::UnixSock(s) => add(Key::of(s)),
+        FdKind::EventFd(count, _) => add(Key::of(count)),
+        FdKind::TimerFd(t) => add(Key::of(t)),
+        FdKind::Epoll(list) => add(Key::of(list)),
+        FdKind::Sock(_) => add(Key::UNSORTED),
         FdKind::SigFd(_) => add(Key::SIGNAL),
         FdKind::Eingabe(_) => add(Key::INPUT_NODES),
         FdKind::Hci(_) => add(Key::BLUETOOTH),
