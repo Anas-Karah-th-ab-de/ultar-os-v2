@@ -8497,6 +8497,7 @@ dependencies = [
  "tempfile",
  "ultar-bus",
  "ultar-cloud",
+ "ultar-hal-system",
  "ultar-service",
 ]
 
@@ -9504,13 +9505,16 @@ dependencies = [
 name = "ultar-settings"
 version = "0.9.0"
 dependencies = [
+ "jpeg-encoder",
  "png 0.17.16",
  "serde",
  "ultar-brand",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-place",
  "ultar-surface",
  "ultar-ui",
+ "zune-jpeg",
 ]
 
 [[package]]

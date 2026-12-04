@@ -33,7 +33,7 @@ pub const SETUP_METHOD: &str = "setup";
 /// later); its accounts are then taken in and published.
 pub const RESYNC: Duration = Duration::from_secs(2);
 /// The kernel's control file of the encrypted data partition (`none`, `locked`, `open`).
-pub const CRYPT_STATE: &str = "/sys/kernel/ultar/crypt";
+pub const CRYPT_STATE: &str = ultar_hal_system::crypt::CONTROL;
 
 /// Command line of `ultar-accountd`.
 #[derive(Clone, Debug, PartialEq, Eq)]
