@@ -130,20 +130,28 @@ fn connect(socket: &Path) -> (UnixStream, Status) {
     (stream, status)
 }
 
-#[test]
-fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
-    let ids = [
-        "system.camerad",
-        "system.launcher",
-        "system.foreign",
-        "system.shell",
-    ];
-    let world = World::new("camerad", POLICY, &ids);
+/// The identities of the test's world.
+const IDS: [&str; 4] = [
+    "system.camerad",
+    "system.launcher",
+    "system.foreign",
+    "system.shell",
+];
+
+/// The service's socket path and the camera (a pipe the test writes pictures into).
+fn camera_files(world: &World) -> (std::path::PathBuf, std::path::PathBuf) {
     let dir = world.subdir("camera");
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
     let (socket, node) = (dir.join(proto::SOCKET), world.dir.join("node"));
     let made = Command::new("mkfifo").arg(&node).status().unwrap();
     assert!(made.success());
+    (socket, node)
+}
+
+#[test]
+fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
+    let world = World::new("camerad", POLICY, &IDS);
+    let (socket, node) = camera_files(&world);
     let allowed: Arc<Mutex<Vec<String>>> = Arc::default();
     stand_ins(&world, &allowed);
     let mut service = start(&world, &socket, &node);
