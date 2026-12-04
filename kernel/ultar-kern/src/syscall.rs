@@ -243,11 +243,16 @@ pub(crate) fn ustr(path: u64) -> Option<String> {
 /// Resolve a path of the calling process inside its view (mount namespace + root, see isolation::path).
 /// A relative path starts at the working directory or, with a directory descriptor, at the view path that
 /// descriptor was opened with – but only if it was opened in the caller's current view (else `EXDEV`).
+/// A descriptor that is no directory is `ENOTDIR`, a number that is not open `EBADF`, as on Linux.
 /// `follow`: follow a symbolic link in the last component. `Err` carries the negative error number.
 pub(crate) fn locate(dirfd: i64, path: &str, follow: bool) -> Result<Loc, i64> {
+    /// "Relative to the working directory" as the directory descriptor of an `*at` call.
+    const AT_FDCWD: i64 = -100;
     let snap = with(|p| {
         let view = View::of(&p.g.iso);
-        let base = if dirfd >= 0 && !path.starts_with('/') {
+        // an absolute path needs no base; an empty one keeps the working directory (the callers
+        // with `AT_EMPTY_PATH` take the descriptor itself before they come here)
+        let base = if dirfd != AT_FDCWD && !path.starts_with('/') && !path.is_empty() {
             match p.fd(dirfd as u64).map(|f| &f.kind) {
                 Some(FdKind::Dir { view: at, tag, .. }) => {
                     if *tag != view.tag() {
@@ -255,7 +260,9 @@ pub(crate) fn locate(dirfd: i64, path: &str, follow: bool) -> Result<Loc, i64> {
                     }
                     at.clone()
                 }
-                _ => p.g.cwd.clone(),
+                // a relative path starts at a directory, never at the working directory instead
+                Some(_) => return Err(-ENOTDIR),
+                None => return Err(-EBADF),
             }
         } else {
             p.g.cwd.clone()
@@ -1329,7 +1336,9 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
         Err(e) => return e,
     };
     if nofollow && link_at(&loc).is_some() {
-        return -ELOOP;
+        // a name that is taken is `EEXIST` for `O_CREAT|O_EXCL`, by a link too, as on Linux
+        const O_CREAT_EXCL: u64 = 0x40 | 0x80;
+        return if flags & O_CREAT_EXCL == O_CREAT_EXCL { -EEXIST } else { -ELOOP };
     }
     let mut path = loc.host.clone();
     let acc = flags & 3;
@@ -1352,6 +1361,16 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                     Path(String),
                     Same(Fd),
                     NoMemory,
+                }
+                // opening a file again asks its permissions for the new access mode, as on Linux: a
+                // descriptor received write-only is no way to read a file its holder may not read
+                let reopened = with(|p| p.fd(n).and_then(|d| match &d.kind {
+                    FdKind::File { path, .. } => Some(path.clone()),
+                    _ => None,
+                }))
+                .flatten();
+                if let Some(Err(e)) = reopened.map(|file| crate::perm::open_gate(&file, acc, trunc, false)) {
+                    return e;
                 }
                 // a file opens as a new description of the same content (written but not yet stored
                 // bytes too)
@@ -1489,7 +1508,8 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             }
             crate::perm::created(&path, crate::perm::S_IFREG, _mode as u32);
             let Some(of) = crate::ofile::OpenFile::open_empty(&path) else { return -ENOMEM };
-            FdKind::File { of, path: path.clone(), append, write: true, no_exec: loc.no_exec }
+            // a new file too is written only through a descriptor opened for writing
+            FdKind::File { of, path: path.clone(), append, write: acc != 0, no_exec: loc.no_exec }
         }
         None => return -ENOENT,
     };
@@ -1618,7 +1638,8 @@ fn sys_stat_path(dirfd: i64, path: u64, buf: u64, flags: u64) -> i64 {
         }
     }
     let b = match fs::stat(&path) {
-        Some((0, size)) => stat_entry(&path, 0o100755, size),
+        // an open file has the size its descriptors see, not the one last stored
+        Some((0, size)) => stat_entry(&path, 0o100755, crate::ofile::open_size(&path).unwrap_or(size)),
         Some((1, _)) => stat_entry(&path, 0o040755, 4096),
         Some(_) => stat_entry(&path, 0o020666, 0),
         None => return -ENOENT,
@@ -1817,13 +1838,18 @@ fn sys_readlink(dirfd: i64, path: u64, buf: u64, n: u64) -> i64 {
 
 fn sys_sendfile(out: u64, inp: u64, offp: u64, count: u64) -> Res {
     // the input file's buffer is shared, not copied
-    let src = with(|p| match p.fd(inp).map(|d| &d.kind) {
+    let src = with(|p| match p.fd(inp) {
+        // a file opened write-only is no source, as it cannot be read
+        Some(d) if crate::ofile::write_only(d) => Err(-EBADF),
         // a file that is not held in memory is no source (`EINVAL`: the caller reads and writes)
-        Some(FdKind::File { of, .. }) if !of.spooled() => Some((of.data(), of.pos())),
-        _ => None,
+        Some(Fd { kind: FdKind::File { of, .. }, .. }) if !of.spooled() => Ok((of.data(), of.pos())),
+        _ => Err(-EINVAL),
     })
-    .flatten();
-    let Some((data, pos)) = src else { return Res::Val(-EINVAL) };
+    .unwrap_or(Err(-EINVAL));
+    let (data, pos) = match src {
+        Ok(s) => s,
+        Err(e) => return Res::Val(e),
+    };
     let s = (pos as usize).min(data.len());
     let e = s.saturating_add(count.min(1 << 24) as usize).min(data.len());
     if s == e {
@@ -3742,6 +3768,10 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
         return -EINVAL;
     }
     let len = (len + 4095) & !4095;
+    // nothing is mapped from a file opened write-only, whatever the protection (Linux: `EACCES`)
+    if flags & 0x20 == 0 && with(|p| p.fd(fd as u64).is_some_and(|d| crate::ofile::write_only(d))).unwrap_or(false) {
+        return -EACCES;
+    }
     // a file that is not held in memory cannot be mapped (ofile/large.rs)
     if flags & 0x20 == 0 && crate::ofile::spooled_fd(fd as u64) {
         return -ENOMEM;

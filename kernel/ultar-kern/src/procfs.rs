@@ -124,12 +124,17 @@ pub fn open(path: &str) -> Option<Node> {
             file(format!("cpu  {busy} 0 0 {idle} 0 0 0 0 0 0\nbtime 0\nprocesses {}\n", proc::infos().len()))
         }
         // traffic of the active network interface in the Linux layout
-        "net" => match sub {
-            "" => Some(Node::Dir(alloc::vec![DirEnt { name: String::from("dev"), dir: false, size: 0 }])),
-            "dev" => file(crate::net::dev_text()),
-            "ultar_routes" => file(crate::route::text()),
-            _ => None,
-        },
+        "net" => {
+            // the network cards and the routes belong to the host's network namespace: a reader
+            // in another one sees its loopback only (isolation/net.rs)
+            let ns = crate::isolation::net::NetView::current().ns;
+            match sub {
+                "" => Some(Node::Dir(alloc::vec![DirEnt { name: String::from("dev"), dir: false, size: 0 }])),
+                "dev" => file(crate::net::dev_text(ns)),
+                "ultar_routes" if ns == crate::isolation::net::HOST => file(crate::route::text()),
+                _ => None,
+            }
+        }
         "cpuinfo" => {
             let mut nb = [0u8; 48];
             let name = String::from(crate::arch::cpu_name(&mut nb));
