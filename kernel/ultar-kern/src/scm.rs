@@ -152,7 +152,7 @@ pub fn send(fd: u64, data: &[u8], ctl: &[u8], flags: u64) -> Step {
         let r = if fds.is_empty() { tx.push(data).map_err(|e| (e, fds)) } else { tx.push_with_rights(data, fds) };
         match r {
             Ok(n) => {
-                crate::socket::bump();
+                crate::socket::bump_from(crate::kernspeed::Src::ScmSend);
                 Step::Val(n as i64)
             }
             Err((PushError::Full, _)) if nonblock => Step::Val(-EAGAIN),
@@ -190,7 +190,7 @@ pub fn recv(fd: u64, iov: &[(u64, u64)], ctl: u64, ctl_room: u64, flags: u64) ->
         }
         let Some((data, fds)) = rx.take_with_rights(&mut b, total) else { return Err(Step::Val(-ENOMEM)) };
         drop(b);
-        crate::socket::bump();
+        crate::socket::bump_from(crate::kernspeed::Src::ScmRecv);
         if !scatter(p, iov, &data) {
             return Err(Step::Val(-EFAULT));
         }

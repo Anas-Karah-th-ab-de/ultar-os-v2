@@ -237,7 +237,7 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
     w32(hc.db + slot as u64 * 4, dci);
     // not every packet wakes every waiting thread of the system: a blocked reader or writer looks every 5 ms anyway (`svcdev/pcm.rs`)
     static LAST_BUMP: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-    crate::socket::bump_paced(&LAST_BUMP, 5);
+    crate::socket::bump_paced(&LAST_BUMP, 5, crate::kernspeed::Src::Sound);
     true
 }
 

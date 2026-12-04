@@ -104,7 +104,7 @@ pub fn multicast(group: u32, msg: &[u8]) {
         p.push_packet(msg);
     }
     if any {
-        crate::socket::bump(); // wakes the receivers waiting in poll()
+        crate::socket::bump_from(crate::kernspeed::Src::Rtnl); // wakes the receivers waiting in poll()
     }
 }
 

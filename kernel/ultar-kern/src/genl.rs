@@ -487,7 +487,7 @@ fn to_owner(m: &[u8]) {
     match owner {
         Some(p) => {
             p.push_packet(m);
-            crate::socket::bump(); // weckt den Besitzer aus poll()
+            crate::socket::bump_from(crate::kernspeed::Src::Genl); // weckt den Besitzer aus poll()
         }
         None => crate::rtnl::multicast(GRP_MLME, m),
     }

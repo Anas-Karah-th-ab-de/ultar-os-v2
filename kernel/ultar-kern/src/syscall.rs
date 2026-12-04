@@ -873,7 +873,7 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     match pp.take(&mut b, n) {
                         Some(out) => {
                             // room for a waiting writer
-                            crate::socket::bump();
+                            crate::socket::bump_from(crate::kernspeed::Src::PipeRead);
                             if timeout != 0 {
                                 Src::DataEndsWait(out)
                             } else {
@@ -900,7 +900,7 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                 } else {
                     let out = if *sem { 1 } else { *v };
                     *v -= out;
-                    crate::socket::bump();
+                    crate::socket::bump_from(crate::kernspeed::Src::EventFd);
                     Src::Data(out.to_le_bytes().to_vec())
                 }
             }
@@ -1013,7 +1013,7 @@ fn pipe_write(pp: &Pipe, data: &[u8], nonblock: bool) -> Result<usize, Res> {
     let seen = crate::socket::gen();
     match pp.push(data) {
         Ok(k) => {
-            crate::socket::bump();
+            crate::socket::bump_from(crate::kernspeed::Src::PipeWrite);
             Ok(k)
         }
         Err(crate::pipe::PushError::NoMemory) => Err(Res::Val(-ENOMEM)),
@@ -1146,7 +1146,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                     return Out::Res(Res::Val(-EINVAL));
                 }
                 *c.lock() += u64::from_le_bytes(data[0..8].try_into().unwrap());
-                crate::socket::bump();
+                crate::socket::bump_from(crate::kernspeed::Src::EventFd);
                 Out::Done(data.len())
             }
             FdKind::Pty(rx, tx, end) => pty_write(rx, tx, end, &data, nonblock, &mut tty_signal),
@@ -3232,7 +3232,7 @@ fn sys_connect(fd: u64, addr: u64, len: u64) -> Res {
         if let (proc::UnixState::Listening(_, q), FdKind::UnixConn(r, w)) = (&mut *l.lock(), theirs) {
             q.push_back((r, w));
         }
-        crate::socket::bump();
+        crate::socket::bump_from(crate::kernspeed::Src::Connect);
         with(|p| {
             if let Some(d) = p.fd(fd) {
                 d.kind = mine;
@@ -3292,7 +3292,7 @@ fn sys_shutdown(fd: u64, how: u64) -> i64 {
                 tx.shut_down();
             }
             // wake every thread blocked on either direction
-            crate::socket::bump();
+            crate::socket::bump_from(crate::kernspeed::Src::Shutdown);
             0
         }
         Err(e) => e,

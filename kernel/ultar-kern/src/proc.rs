@@ -102,7 +102,7 @@ impl Drop for UnixState {
                 r.readers.fetch_sub(1, Ordering::SeqCst);
                 w.writers.fetch_sub(1, Ordering::SeqCst);
             }
-            crate::socket::bump();
+            crate::socket::bump_from(crate::kernspeed::Src::UnixListener);
         }
     }
 }
@@ -177,16 +177,16 @@ impl Drop for Fd {
         match &self.kind {
             FdKind::PipeR(p) => {
                 p.readers.fetch_sub(1, Ordering::SeqCst);
-                crate::socket::bump();
+                crate::socket::bump_from(crate::kernspeed::Src::Close);
             }
             FdKind::PipeW(p) => {
                 p.writers.fetch_sub(1, Ordering::SeqCst);
-                crate::socket::bump();
+                crate::socket::bump_from(crate::kernspeed::Src::Close);
             }
             FdKind::UnixConn(r, w) | FdKind::Pty(r, w, _) => {
                 r.readers.fetch_sub(1, Ordering::SeqCst);
                 w.writers.fetch_sub(1, Ordering::SeqCst);
-                crate::socket::bump();
+                crate::socket::bump_from(crate::kernspeed::Src::Close);
             }
             FdKind::UnixSock(s) => {
                 if Arc::strong_count(s) == 1 {

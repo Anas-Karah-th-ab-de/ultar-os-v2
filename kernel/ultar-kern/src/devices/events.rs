@@ -58,7 +58,7 @@ pub fn recent() -> String {
 pub fn emit(action: &str, devpath: &str, subsystem: &str, vars: &[(&str, String)]) {
     crate::heap::kernel(|| emit_inner(action, devpath, subsystem, vars));
     // wake readers waiting in read/poll/epoll
-    crate::socket::bump();
+    crate::socket::bump_from(crate::kernspeed::Src::Uevent);
 }
 
 fn emit_inner(action: &str, devpath: &str, subsystem: &str, vars: &[(&str, String)]) {

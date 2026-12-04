@@ -99,6 +99,57 @@ static WOKE: [AtomicU64; 11] = [const { AtomicU64::new(0) }; 11];
 static WAKE_TSC: AtomicU64 = AtomicU64::new(0);
 static WAKE_PASSES: AtomicU64 = AtomicU64::new(0);
 
+/// Who reported an event that waiting threads look at (`socket::bump_from`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u8)]
+pub enum Src {
+    PipeRead,
+    PipeWrite,
+    EventFd,
+    Close,
+    UnixListener,
+    Connect,
+    Shutdown,
+    ScmSend,
+    ScmRecv,
+    Signal,
+    Genl,
+    Rtnl,
+    Uevent,
+    Input,
+    InputInject,
+    Bluetooth,
+    Sound,
+    Camera,
+    Udp,
+    Tcp,
+    TcpTimeout,
+}
+
+/// The names of [`Src`] in its order, as `/proc/ultar/gruppen` prints them.
+const SRC_NAMES: [&str; 21] = [
+    "rohr-lesen", "rohr-schreiben", "eventfd", "schliessen", "unix-lauscher", "unix-verbinden", "unix-shutdown", "scm-senden", "scm-empfangen",
+    "signal", "genl", "rtnl", "uevent", "eingabe", "eingabe-einspeisen", "bluetooth", "ton", "kamera", "udp", "tcp", "tcp-frist",
+];
+/// Events reported since the start, by source.
+static EVENTS: [AtomicU64; SRC_NAMES.len()] = [const { AtomicU64::new(0) }; SRC_NAMES.len()];
+
+/// One event of `src` was reported.
+pub fn event(src: Src) {
+    EVENTS[src as usize].fetch_add(1, Ordering::Relaxed);
+}
+
+/// The event sources with their counts since the start, the busiest first: ` name:count`.
+pub fn events_text() -> alloc::string::String {
+    let mut v: alloc::vec::Vec<(&str, u64)> = SRC_NAMES.iter().zip(EVENTS.iter()).map(|(n, c)| (*n, c.load(Ordering::Relaxed))).filter(|x| x.1 > 0).collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1));
+    let mut s = alloc::string::String::new();
+    for (n, c) in v {
+        s.push_str(&alloc::format!(" {n}:{c}"));
+    }
+    s
+}
+
 /// One blocked thread of kind `k` was made ready.
 pub fn woke(k: usize) {
     WOKE[k.min(10)].fetch_add(1, Ordering::Relaxed);
