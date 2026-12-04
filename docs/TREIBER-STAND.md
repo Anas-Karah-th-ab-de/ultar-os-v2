@@ -25,6 +25,7 @@ server3 war beim Abgleich unter Ultar nicht erreichbar; es wurde nichts neu am G
 | USB-Netz RNDIS | DHCP, TCP, Aus-/Einstecken | CI (USBNET) – echter Dongle nie |
 | PS/2-Tastatur und -Maus | – | CI (VMWARE-INPUT ps2) |
 | Bochs-/Standard-VGA | Auflösungen, Firmware-Modus zuerst | CI (VMWARE-INPUT usb-hd, usb-xga) |
+| **virtio-gpu** (2D, neu 04.12.) | `virtio-gpu-pci` und `virtio-vga`: Bild, Auflösungen (Wunsch des Wirts zuerst), EDID, „display changed“; Abfragen statt Unterbrechungen, Bildvergleich statt Schadbereichen, ein Scanout | QEMU: `virtio-gpu.sh` (VIRTIO-GPU: ALLES OK, 04.12.), Kern-Grundprüfung mit `virtio-gpu-pci`, Desktop-Sitzung auf \`-vga virtio\` (DESKTOP: ALLES OK) – in `ci.sh` eingetragen, ganzer CI-Lauf damit noch nicht gelaufen; nie auf einem Cloud-Wirt (`integration/virtio-gpu.md`) |
 | **WLAN Intel BE200** (`gen-iwl`) | Firmware, Suche, WPA2, WPA3, gemischt, 802.11n 40 MHz (300 Mbit/s), Wiederverbinden, DHCP | Gerät (01./02.12., `integration/wlan.md`) – Rest siehe 2 |
 | **Intel-Anzeige (Arc 140T)** | Übernahme vom Firmware-Bild, Modus, 60–144 Hz aus den Einstellungen, Startwache | Gerät (Doku 30.11., `integration/intel-display.md`) – Rest siehe 2 |
 | HDA-Ton | Wiedergabe 48 kHz Stereo, Ströme für Programme | CI-Prüfung `pcm-e2e` liegt hinter SETTINGS (02.12. noch nicht gelaufen) · Gerät: Wiedergabe am Beelink (diese Sitzung) |
@@ -55,7 +56,6 @@ server3 war beim Abgleich unter Ultar nicht erreichbar; es wurde nichts neu am G
 | Was | Folge |
 |---|---|
 | **Bluetooth (BE200)** | Firmware-Laden gebaut 03.12.; laut Inhaber (03.12.) funktioniert die Gerätesuche am Testrechner. Koppeln/Verbinden am Gerät noch nicht belegt |
-| virtio-gpu | VMs laufen über Firmware-Bild oder Bochs |
 | Touch/Touchpad über I2C (HID over I2C) | Laptops mit I2C-Touchpad nicht bedienbar |
 | ACPI-AML, EC | Akku, Deckel, Helligkeits-/Lautstärketasten, Thermik, Lüfter |
 | Energie (C-Zustände, Schlafen S3/s2idle, RAPL) | kein Stromsparen, kein Ruhezustand |

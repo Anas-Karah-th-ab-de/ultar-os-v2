@@ -236,6 +236,8 @@ pub fn tick() {
             crate::ferntest::ende();
         }
     }
+    // the picture of a virtio-gpu reaches the host only when the driver sends it
+    crate::drivers::virtio_gpu::tick();
 }
 
 /// Uptime in ms after which the timer interrupt restarts the computer (0 = off).
