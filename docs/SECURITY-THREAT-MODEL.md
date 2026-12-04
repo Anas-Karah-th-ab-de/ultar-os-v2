@@ -17,7 +17,7 @@ System, Kontrolle über das Gerät (wer installiert, was läuft, was das Gerät 
 | Prozess ↔ Kern | Ring 3, eigene Adressräume, SMEP/SMAP/UMIP/NX, geprüfte Systemaufrufe; fehlt: KPTI, Filter (S4) |
 | Gerät/Firmware ↔ Speicher | IOMMU V1 (teilweise), V2 (S3) |
 | Herausgeber ↔ Gerät | signierte Pakete und Updates, auf dem Gerät eingebrannte Schlüssel; fehlt: Offline-Hauptschlüssel (S6) |
-| Start | A/B mit Rückfall; fehlt: Verity-Prüfung, Rollback-Index, Secure Boot (S7, S8) |
+| Start | A/B mit Rückfall; Linux-Kette (`stage0`): signierte Verity-Konfiguration gegen eingebauten Schlüssel, Zähler gegen ältere Fassung auf der Platte (`docs/integration/verity-start.md`); fehlt: Verity-Prüfung in der UEFI-Kette (K5), Rollback-Index in TPM/EFI-Variable, Secure Boot (S7, S8) |
 
 ## 3. Angreifer
 
@@ -29,7 +29,7 @@ System, Kontrolle über das Gerät (wer installiert, was läuft, was das Gerät 
 | Helfer/LLM mit falschem Auftrag oder manipuliertem Inhalt | gefährliche Aktion im Namen der Person | eigene uid ohne Rechte, Bestätigung | Bindung der Bestätigung an Parameter, Protokoll (S5, S7) |
 | Kompromittiertes Gerät oder Firmware (DMA, Modem, USB4) | Kernspeicher lesen/schreiben, mithören | IOMMU V1: Firmware, SMRAM, MMIO geschützt | RAM je Gerät (S3) |
 | Kompromittierter VPS | bösartiges Update oder Paket | Signaturprüfung auf dem Gerät | Schlüssel liegt auf dem VPS → S6 |
-| Physischer Zugriff | System ändern, Daten lesen, alte Version einspielen | Datenverschlüsselung (wo eingerichtet), A/B | Verity, Rollback-Index, Secure Boot (S7, S8) |
+| Physischer Zugriff | System ändern, Daten lesen, alte Version einspielen | Datenverschlüsselung (wo eingerichtet), A/B; `stage0`: Signatur der Verity-Konfiguration und Zähler der Fassung – hält nur auf, wer weder `stage0` noch den Zählerbereich beschreiben kann | Verity in der UEFI-Kette, Rollback-Index in Hardware, Secure Boot (S7, S8) |
 
 ## 4. Geräte
 

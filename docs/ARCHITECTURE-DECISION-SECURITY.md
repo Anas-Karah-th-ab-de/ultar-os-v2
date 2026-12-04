@@ -54,7 +54,8 @@ Fahrplan: [`ROADMAP-SECURITY.md`](ROADMAP-SECURITY.md) · Bedrohungsmodell: [`SE
 4. **DMA V1 schützt den Kernspeicher nicht.** Jedes Gerät erreicht den ganzen RAM; geschützt sind nur Firmware,
    SMRAM, MMIO und Speicherlöcher.
 5. KPTI fehlt; kein Systemaufruf-Filter; `prlimit` wirkt nicht; keine CPU-Grenzen.
-6. Boot: Verity-Wurzel aus dem Slot-Datensatz wird noch nicht geprüft (boot-ab K5); kein Rollback-Index; kein
+6. Boot: Verity-Wurzel aus dem Slot-Datensatz wird noch nicht geprüft (boot-ab K5); kein Rollback-Index (nur die
+   Linux-Kette `stage0` prüft seit 04.12. Signatur und Fassung, Zähler auf der Platte – `docs/integration/verity-start.md`); kein
    Hardware-Watchdog; Loader nicht mit eigenen UEFI-Schlüsseln signiert.
 7. Der Signierschlüssel für Releases und Store liegt auf dem VPS (Entscheidung 24.11.2026). Ein kompromittierter VPS
    kompromittiert damit die ganze Kette. **Diese Entscheidung ersetzt das:** Hauptschlüssel offline, auf dem VPS nur

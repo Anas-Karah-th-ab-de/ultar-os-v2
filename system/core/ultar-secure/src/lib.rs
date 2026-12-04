@@ -2,7 +2,10 @@
 //!
 //! Grundsatz: **keine eigene Kryptografie**. Diese Crate ruft nur geprüfte Standard-Werkzeuge
 //! (cryptsetup/veritysetup) auf und kümmert sich um Reihenfolge, Zustand und Einbindung.
+//! Die Signatur der Verity-Konfiguration prüft `ed25519-dalek` (Modul `signed`).
 
+pub mod counter;
+pub mod signed;
 pub mod udata;
 pub mod verity;
 
