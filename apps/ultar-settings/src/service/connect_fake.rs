@@ -194,7 +194,7 @@ impl ConnectPort for FakeConnect {
             self.connect_to(Some(&ssid));
             let mut w = self.0.borrow_mut();
             let known = w.system.connect.known.get_or_insert_with(Vec::new);
-            if remember && !known.iter().any(|k| *k == ssid) {
+            if remember && !known.contains(&ssid) {
                 known.insert(0, ssid);
             }
         }
