@@ -181,6 +181,12 @@ pub enum Act {
     UserPassword(usize),
     /// Apps: the switch of permission `1` of app `0` (off takes it back).
     AppRevoke(usize, usize),
+    /// Privacy & security: take change `n` of the history back.
+    HistoryUndo(usize),
+    /// Privacy & security: forbid packages without a signature again.
+    ForbidUnsigned,
+    /// Privacy & security: open Updates (install, restart, try again).
+    OpenUpdates,
     /// A field of an open dialog (index).
     DialogField(usize),
     /// The confirming button of the open dialog.

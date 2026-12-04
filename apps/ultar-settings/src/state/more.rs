@@ -24,4 +24,6 @@ pub struct MoreState {
     pub drives: Vec<Drive>,
     /// Why the drives could not be read.
     pub drives_error: Option<Text>,
+    /// Privacy & security: the overview and the change history.
+    pub security: super::security::SecurityView,
 }

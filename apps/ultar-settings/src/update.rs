@@ -10,6 +10,7 @@ mod foreign;
 mod mesh;
 mod more;
 mod panel;
+pub mod security;
 pub(crate) mod voice;
 
 pub use drivers::offered as offered_drivers;
@@ -215,6 +216,7 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if display::owns(a) => display::handle(c, a, node, kind),
         a if drivers::owns(a) => drivers::handle(c, a, kind),
         a if more::owns(a) => more::handle(c, a, kind),
+        a if security::owns(a) => security::handle(c, a, kind),
         a if account::owns(a) => account::handle(c, a, node, kind),
         a if bluetooth::owns(a) => bluetooth::handle(c, a, kind),
         a if mesh::owns(a) => mesh::handle(c, a, kind),

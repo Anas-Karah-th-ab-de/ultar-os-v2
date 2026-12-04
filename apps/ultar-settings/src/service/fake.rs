@@ -104,6 +104,28 @@ impl SettingsPort for Fake {
     fn changed(&mut self) -> bool {
         std::mem::take(&mut self.0.borrow_mut().changed)
     }
+
+    fn history(&mut self) -> PortResult<Vec<ultar_bus::messages::settings_history::HistoryEntry>> {
+        Ok(self.0.borrow().system.security.0.clone())
+    }
+
+    fn undo(&mut self, id: u64) -> PortResult<ultar_bus::messages::settings_history::UndoOutcome> {
+        use ultar_bus::messages::settings_history::UndoOutcome;
+        self.call(format!("settings.undo {id}"))?;
+        let entry = self.0.borrow().system.security.0.iter().find(|e| e.id == id).cloned();
+        let Some(entry) = entry else {
+            return Ok(UndoOutcome::Unknown);
+        };
+        let mut w = self.0.borrow_mut();
+        if let Some(panels) = w.panels.as_mut() {
+            set_in(panels, &entry.key, entry.old);
+        }
+        Ok(UndoOutcome::Done)
+    }
+
+    fn security(&mut self) -> PortResult<ultar_bus::messages::security::SecurityFacts> {
+        self.0.borrow().system.security.1.ok_or(PortError::Unavailable)
+    }
 }
 
 impl DisplayPort for Fake {
@@ -317,6 +339,11 @@ pub struct SystemWorld {
     pub voice: Option<ultar_bus::messages::voice::VoiceState>,
     /// The picker of files and folders (Files started for a setting).
     pub picker: super::picker::PickerWorld,
+    /// settingsd's change history and `security.state` (`None`: not reported).
+    pub security: (
+        Vec<ultar_bus::messages::settings_history::HistoryEntry>,
+        Option<ultar_bus::messages::security::SecurityFacts>,
+    ),
 }
 
 fn local_user(name: &str, uid: u32) -> LocalUser {

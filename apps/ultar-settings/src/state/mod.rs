@@ -4,6 +4,7 @@ pub mod display;
 pub mod foreign;
 pub mod mesh;
 pub mod more;
+pub mod security;
 
 use crate::areas::{PageKind, AREAS};
 use ultar_bus::messages::account_service::AccountState;

@@ -37,6 +37,7 @@ pub fn load(state: &mut State, ports: &mut Ports, panel: &str) {
             Err(e) => more.drives_error = Some(e.text()),
         },
         "updates" => state.drivers.firmware = ports.update.progress(),
+        super::security::PANEL => super::security::load(state, ports),
         _ => {}
     }
 }

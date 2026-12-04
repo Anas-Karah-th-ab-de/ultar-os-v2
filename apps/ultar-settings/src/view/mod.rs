@@ -17,6 +17,7 @@ pub mod helper;
 pub mod mesh;
 pub mod metrics;
 mod more;
+mod security;
 pub(crate) mod panel;
 pub use panel::{control_of, is_place_format, place_text, Control};
 mod shell;

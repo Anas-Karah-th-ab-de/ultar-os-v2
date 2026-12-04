@@ -17,7 +17,9 @@ use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::device_service::{DeviceInfo, ListReply};
 use ultar_bus::messages::display_service::{DetectReply, Output};
 use ultar_bus::messages::net::NetState;
+use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::settings::{PanelInfo, SettingValue};
+use ultar_bus::messages::settings_history::{HistoryEntry, UndoOutcome};
 use ultar_bus::Text;
 
 /// Why a service call did not do what was asked.
@@ -62,6 +64,18 @@ pub trait SettingsPort {
     /// `true` when settings changed since the last call (another app, a revert).
     fn changed(&mut self) -> bool {
         false
+    }
+    /// `settings.history`: the changes, newest first.
+    fn history(&mut self) -> PortResult<Vec<HistoryEntry>> {
+        Err(PortError::Unavailable)
+    }
+    /// `settings.undo`: sets the value from before change `id` again.
+    fn undo(&mut self, _id: u64) -> PortResult<UndoOutcome> {
+        Err(PortError::Unavailable)
+    }
+    /// `security.state`: what the start of this boot proved.
+    fn security(&mut self) -> PortResult<SecurityFacts> {
+        Err(PortError::Unavailable)
     }
 }
 
