@@ -139,11 +139,13 @@ fn spooled_of(fd: u64) -> Option<Arc<OpenFile>> {
 /// `None` (a file held in memory, or no file at all). `EBADF`: a file opened write-only – every
 /// read of a file comes through here first, so the access mode is checked in this one place.
 fn read_source(fd: u64) -> Result<Option<Arc<OpenFile>>, i64> {
-    let write_only = crate::syscall::with(|p| p.fd(fd).is_some_and(|d| super::write_only(d))).unwrap_or(false);
-    if write_only {
-        return Err(-EBADF);
-    }
-    Ok(spooled_of(fd))
+    // one look at the descriptor (the process table is taken once per read)
+    crate::syscall::with(|p| match p.fd(fd) {
+        Some(d) if super::write_only(d) => Err(-EBADF),
+        Some(crate::proc::Fd { kind: FdKind::File { of, path, .. }, .. }) if of.spooled() && crate::filemap::live(path).is_none() => Ok(Some(of.clone())),
+        _ => Ok(None),
+    })
+    .unwrap_or(Ok(None))
 }
 
 /// Whether `fd` of the calling process is a file that is not held in memory (it cannot be
