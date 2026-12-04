@@ -8650,6 +8650,7 @@ dependencies = [
  "postcard",
  "serde",
  "toml 0.8.23",
+ "ultar-i18n",
  "ultar-sys",
 ]
 
