@@ -68,7 +68,14 @@ fn the_call_that_wakes_it_is_answered_for_the_person_in_front() {
     let runs: Arc<Mutex<Vec<Child>>> = Arc::default();
     let (w, r) = (world.clone(), runs.clone());
     world.serve("system.init", "init", move |request| {
-        let _ = request.respond::<Wake>(|_| {
+        let _ = request.respond::<Wake>(|wake| {
+            // the broker also asks about published topics ("topic:<name>"): this service
+            // is woken by its call only, like the shipped one
+            if wake.service.starts_with("topic:") {
+                return Ok(WakeReply {
+                    outcome: WakeOutcome::Nobody,
+                });
+            }
             r.lock().unwrap().push(start(&w));
             Ok(WakeReply {
                 outcome: WakeOutcome::Coming,
