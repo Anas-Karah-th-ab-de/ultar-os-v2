@@ -5,7 +5,11 @@ editions = ["phone"]
 exec = "/usr/bin/ultar-ril"
 # Identity and rights (checked by ultar-init's shipped-file test):
 # root: radio interface (phone): talks to the modem IPC device nodes and configures the mobile
-#   data interface (addresses, routes); root-only on Linux. To be split like net.
+#   data interface (addresses, routes); root-only on Linux.
+#   Not in the release images, the Galaxy A30 tree included (tools/vm/make-vmware.sh): only the
+#   Linux initramfs image starts it. A user needs the modem nodes in a group of its own and a
+#   right kept across the change of user, which ultar-init cannot do on Linux
+#   (docs/ROADMAP-SECURITY.md, S1).
 # right net_admin: address and routes of the mobile data interface
 rights = ["net_admin"]
 # --bus: the modem is also served as `modem.*` for the call service (ultar-calld).

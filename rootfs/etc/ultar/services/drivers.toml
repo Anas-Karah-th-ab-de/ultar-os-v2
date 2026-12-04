@@ -3,6 +3,10 @@ exec = "/usr/bin/ultar-compat"
 # Identity and rights (checked by ultar-init's shipped-file test):
 # root: loads the remembered kernel modules (finit_module) and sets the firmware path in
 #   /sys/module; Linux allows module loading to root (CAP_SYS_MODULE) only. One-shot.
+#   Not in the release images (tools/vm/make-vmware.sh): only the Linux initramfs image starts
+#   it. modprobe runs inside the Ubuntu area (ultar-compat: unshare, mounts, chroot), root's work
+#   on Linux; on the Ultar kernel that would need the right mount as well
+#   (docs/ROADMAP-SECURITY.md, S1).
 # right load_driver: loading modules and writing the driver control files below /sys
 rights = ["load_driver"]
 args = ["modules"]

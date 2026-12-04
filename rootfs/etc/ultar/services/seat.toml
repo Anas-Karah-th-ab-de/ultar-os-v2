@@ -18,6 +18,10 @@ args = [
 #   Linux allows that to root (CAP_CHOWN, CAP_FOWNER) only. Kept apart from
 #   ultar-devd (user 804, no rights): a small program without bus that reads
 #   only /sys and its configuration and writes only the seat nodes and its state.
+#   Stays root (docs/ROADMAP-SECURITY.md, S1): the kernel has no right for device nodes
+#   alone, and with file_admin a user of its own passes every file check all the same; on
+#   Linux (Galaxy A30) ultar-init keeps no right across the change of user, so the nodes
+#   would stay closed to the compositor.
 # right file_admin: chown/chmod of the seat nodes (on the Ultar kernel only of
 #   use where it keeps owners in /dev; today it gates them by raw_device)
 rights = ["file_admin"]

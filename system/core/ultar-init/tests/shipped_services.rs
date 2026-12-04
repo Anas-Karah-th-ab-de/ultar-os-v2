@@ -176,6 +176,50 @@ fn the_allow_lists_name_only_shipped_services() {
     }
 }
 
+/// Root services the release images start (`SERVICES_UP` in tools/vm/make-vmware.sh, one list
+/// for the PC image and the Galaxy A30 tree): the seat's device nodes and the updater. `net`,
+/// `drivers`, `netzregeln` and `ril` are on the allow-list above for the Linux initramfs image
+/// only (scripts/build-initramfs.sh); none of them may come into a release image as root
+/// (docs/ROADMAP-SECURITY.md, S1).
+const IMAGE_ROOT_ALLOWED: [&str; 2] = ["seat", "updated"];
+
+fn image_services() -> Vec<String> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tools/vm/make-vmware.sh");
+    let text = fs::read_to_string(&path).unwrap_or_default();
+    text.lines()
+        .filter_map(|line| line.trim().strip_prefix("SERVICES_UP=\""))
+        .filter_map(|rest| rest.strip_suffix('"'))
+        .flat_map(str::split_whitespace)
+        .filter(|word| !word.starts_with('$'))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn the_release_image_starts_only_the_seat_and_the_updater_as_root() {
+    let image = image_services();
+    assert!(
+        image.len() >= 20,
+        "SERVICES_UP not found in tools/vm/make-vmware.sh"
+    );
+    let names: Vec<String> = shipped()
+        .into_iter()
+        .map(|(_, _, spec)| spec.name)
+        .collect();
+    for name in &image {
+        assert!(names.contains(name), "image service {name} has no file");
+    }
+    let root: Vec<String> = shipped()
+        .into_iter()
+        .filter(|(_, _, spec)| is_root(spec) && image.contains(&spec.name))
+        .map(|(_, _, spec)| spec.name)
+        .collect();
+    assert_eq!(
+        root, IMAGE_ROOT_ALLOWED,
+        "root services of the release image"
+    );
+}
+
 #[test]
 fn the_heartbeat_and_the_language_model_run_without_root() {
     let specs: Vec<ServiceSpec> = shipped().into_iter().map(|(_, _, spec)| spec).collect();
