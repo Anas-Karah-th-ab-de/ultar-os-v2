@@ -84,6 +84,10 @@ pub enum Slice {
     Session,
     /// Apps.
     Apps,
+    /// Short-lived cells the launcher builds for foreign work (computing jobs of the
+    /// device mesh). No service file can name it.
+    #[serde(skip_deserializing)]
+    Cells,
 }
 
 impl Slice {
@@ -93,6 +97,7 @@ impl Slice {
             Self::System => "system",
             Self::Session => "session",
             Self::Apps => "apps",
+            Self::Cells => "cells",
         }
     }
 }

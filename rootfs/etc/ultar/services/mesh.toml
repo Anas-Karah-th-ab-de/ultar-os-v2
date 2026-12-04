@@ -9,7 +9,9 @@
 # are reachable for the launcher only, so this service can neither read a file to send
 # (no --share) nor put a received one where the Files app shows it (the inbox is its
 # own folder). Handing over what is open in an app works without files. Without --jobs
-# no job of another device runs. Over the internet it goes through the relay of the Ultar
+# no job of another device runs; with it (the folder of launcher.toml [jobs]) such a job
+# runs in a cell the launcher builds for it and never in this service
+# (docs/integration/ultar-mesh.md "Jobs in a cell"). Over the internet it goes through the relay of the Ultar
 # account server, signed in with the device token the account service writes after the
 # person signs in (read before every connection; signed out: no relay).
 #

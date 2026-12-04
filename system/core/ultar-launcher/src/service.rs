@@ -8,7 +8,8 @@
 //! like `launcher.*` for the shell – does not make the caller an installer.
 //! `install_foreign` needs the pseudo method `launcher.foreign` the same way (the
 //! service for apps from other systems); with it a caller may also uninstall apps from
-//! other systems – never any other app.
+//! other systems – never any other app. `job_run` and `job_stop` need the pseudo method
+//! `launcher.jobs` (the device mesh: computing jobs in a cell, [`crate::jobs`]).
 
 use crate::error::LaunchError;
 use crate::launcher::{lock, Launcher};
@@ -17,9 +18,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::launcher::{
-    Candidates, CandidatesReply, Free, FreeItems, Grant, Install, InstallForeign, List, ListReply,
-    Permissions, Resolve, ResolveReply, Revoke, Start, StartReplyV1, StartV1, Stop, Uninstall,
-    UninstallReply, ADMIN_METHOD, FOREIGN_METHOD, SERVICE,
+    Candidates, CandidatesReply, Free, FreeItems, Grant, Install, InstallForeign, JobRun, JobStop,
+    JobStopReply, List, ListReply, Permissions, Resolve, ResolveReply, Revoke, Start, StartReplyV1,
+    StartV1, Stop, Uninstall, UninstallReply, ADMIN_METHOD, FOREIGN_METHOD, JOBS_METHOD, SERVICE,
 };
 use ultar_bus::Message;
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};
@@ -108,6 +109,11 @@ impl Admins {
         self.holds(identity, FOREIGN_METHOD)
     }
 
+    /// Whether `identity` holds `launcher.jobs` (computing jobs of the device mesh).
+    pub fn allows_jobs(&self, identity: &str) -> bool {
+        self.holds(identity, JOBS_METHOD)
+    }
+
     fn holds(&self, identity: &str, pseudo: &str) -> bool {
         let Some(policy) = &self.policy else {
             return false;
@@ -124,6 +130,7 @@ fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
     match request.method() {
         "install" | "free_items" | "free" => admins.allows(caller),
         "install_foreign" => admins.allows_foreign(caller),
+        "job_run" | "job_stop" => admins.allows_jobs(caller),
         "uninstall" => {
             admins.allows(caller)
                 || (admins.allows_foreign(caller)
@@ -180,6 +187,40 @@ fn install(request: IncomingRequest, launcher: &Arc<Launcher>) -> Result<(), ult
     })
 }
 
+/// `launcher.job_run`: checked and given its place here, run on a thread of its own. A
+/// job holds that thread until its cell is gone (stage 1 of a cell ends with the thread
+/// that started it), and the places for jobs bound the threads.
+fn job_run(request: IncomingRequest, launcher: &Arc<Launcher>) {
+    let run = match request.decode::<JobRun>() {
+        Ok(run) => run,
+        Err(ultar_bus::BusError::Malformed) => {
+            let _ = request.fail(ErrorCode::BadPayload);
+            return;
+        }
+        Err(error) => {
+            let _ = request.fail(error.code());
+            return;
+        }
+    };
+    let reserved = match launcher.job_reserve(request.caller(), &run) {
+        Ok(reserved) => reserved,
+        Err(error) => {
+            let _ = request.fail(code(error));
+            return;
+        }
+    };
+    let work = move || {
+        let _ = match reserved.run() {
+            Ok(reply) => request.reply(&reply),
+            Err(error) => request.fail(code(error)),
+        };
+    };
+    // no thread: the request and the place are dropped with the work (answer: no reply)
+    let _ = std::thread::Builder::new()
+        .name("ultar-launcher-job".into())
+        .spawn(work);
+}
+
 /// Answers one request.
 pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex<Admins>) {
     if !permitted(&request, &lock(admins)) {
@@ -204,6 +245,14 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
             })
         }),
         "start" => start(request, launcher),
+        "job_run" => return job_run(request, launcher),
+        "job_stop" => {
+            let caller = request.caller().to_owned();
+            request.respond::<JobStop>(|stop| {
+                let stopped = launcher.job_stop(&caller, stop.job);
+                Ok(JobStopReply { stopped })
+            })
+        }
         "stop" => request.respond::<Stop>(|s| launcher.stop(&s.app, s.role).map_err(code)),
         "permissions" => {
             request.respond::<Permissions>(|p| launcher.permissions(&p.app).map_err(code))
@@ -305,6 +354,10 @@ call = ["launcher.start", "launcher.install"]
         let admins = Admins::new(Some(policy));
         assert!(admins.allows("system.admin"));
         assert!(!admins.allows("system.shell"));
+        // the administrator's pattern includes launcher.jobs; a named call does not
+        assert!(admins.allows_jobs("system.admin"));
+        assert!(!admins.allows_jobs("system.shell"));
+        assert!(!Admins::default().allows_jobs("system.mesh"));
         assert!(!admins.allows("Not A Name"));
         assert!(!Admins::default().allows("system.admin"));
         assert!(!Admins::load(Some(Path::new("/nonexistent/policy.toml"))).allows("system.admin"));

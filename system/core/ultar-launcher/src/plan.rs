@@ -129,7 +129,7 @@ fn environment(
 }
 
 /// Where the cell's device nodes come from.
-fn dev_mode(cell: bool, platform: &crate::platform::Platform) -> DevMode {
+pub(crate) fn dev_mode(cell: bool, platform: &crate::platform::Platform) -> DevMode {
     match (cell, platform.file_binds, platform.ultar) {
         (false, _, _) => DevMode::None,
         (true, true, _) => DevMode::Binds,

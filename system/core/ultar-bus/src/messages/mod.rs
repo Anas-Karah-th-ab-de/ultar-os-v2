@@ -20,6 +20,7 @@
 //! | `init.status` / `init.control` | calls | – | `ultar-init` |
 //! | `launcher.list` / `start` / `stop` / `permissions` / `grant` / `revoke` / `install` / `uninstall` / `install_foreign` | calls | – | `ultar-launcher` |
 //! | `launcher.free_items` / `free` | calls (installer only) | – | `ultar-launcher` |
+//! | `launcher.job_run` / `job_stop` | calls (the mesh only) | – | `ultar-launcher` |
 //! | `launcher.progress` | topic | no | `ultar-launcher` |
 //! | `foreign.inspect` / `install` / `list` / `set_choices` / `remove` / `runtime_state` / `runtime_update` | calls | – | service for apps from other systems (`ultar-foreign`) |
 //! | `foreign.progress` / `foreign.changed` | topics | no | `ultar-foreign` |
@@ -117,6 +118,7 @@ pub mod foreign;
 pub mod foreign_android;
 pub mod init;
 pub mod launcher;
+mod launcher_jobs;
 mod launcher_own;
 mod launcher_space;
 pub mod llm;
@@ -284,6 +286,8 @@ mod tests {
         check_topic::<super::foreign::Progress>();
         check_topic::<super::foreign::Changed>();
         check_call::<super::launcher::InstallForeign>();
+        check_call::<super::launcher::JobRun>();
+        check_call::<super::launcher::JobStop>();
         check_call::<super::calendar::Day>();
         check_call::<super::calendar::Add>();
         check_call::<super::calendar::Remove>();

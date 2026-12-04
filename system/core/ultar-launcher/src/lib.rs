@@ -50,6 +50,7 @@ pub mod foreign;
 pub mod free;
 pub mod install;
 mod instances;
+pub mod jobs;
 pub mod launcher;
 pub mod look;
 pub mod manifest;

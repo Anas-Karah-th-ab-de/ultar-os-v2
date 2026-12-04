@@ -9,7 +9,7 @@ use crate::trust::Trust;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher::{List, Role, Start};
 use ultar_bus::messages::llm::LlmState;
@@ -482,6 +482,9 @@ impl Service for MeshService {
                 .node
                 .set_apps(list.apps.into_iter().map(|a| a.app).collect());
         }
+        // A job of another device runs in a cell of the launcher, or not at all.
+        let cell = crate::job_cell::LauncherCell::new(bus.client().clone());
+        self.runtime.set_job_cell(Some(Arc::new(cell)));
         // What the network reports comes back to this loop.
         if let Some(inbox) = self.inbox.take() {
             let poster = bus.poster();
