@@ -102,9 +102,11 @@ impl Drop for Prober {
             s.stop = true;
         }
         self.shared.1.notify_all();
-        if let Some(w) = self.worker.take() {
-            let _ = w.join();
-        }
+        // Not joined: the worker may sit in a name query, a connection attempt or the wait
+        // for a time server (seconds each), and the service has to stop within its deadline.
+        // It only reads the network; a result it still finds is dropped (`stop` is checked
+        // before anything is stored or the clock is set).
+        drop(self.worker.take());
     }
 }
 
@@ -132,6 +134,9 @@ fn run(shared: &(Mutex<Shared>, Condvar), target: &Target) {
         } else {
             Internet::LocalOnly
         };
+        if lock.lock().map_or(true, |s| s.stop) {
+            return;
+        }
         // the clock from the network, while the person wants that (time.rs)
         let due = synced.is_none_or(|at: std::time::Instant| at.elapsed() >= crate::time::EVERY);
         if result == Internet::Connected && due && crate::time::automatic() {
