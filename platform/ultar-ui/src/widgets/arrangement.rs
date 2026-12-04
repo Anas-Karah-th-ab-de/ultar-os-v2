@@ -167,22 +167,8 @@ impl Arrangement {
         let (fill, edge) = (p.color(fill), p.color(edge));
         p.fill(rect, Some(Radius::Control), fill);
         p.stroke(rect, Some(Radius::Control), width, edge);
-        // a tile is as large as its display: its lines are cut with "…" when they do not fit
-        let small = TextSpec::new(TypeSize::S12).overflow(Overflow::Ellipsis);
-        let title_spec = TextSpec::title(TypeSize::S24).overflow(Overflow::Ellipsis);
+        let lines = item_lines(item);
         let mark_w = size::ICON_SMALL + Space::S4.points();
-        let lines: Vec<(&Label, TextSpec, ColorRole)> = [
-            item.tag
-                .as_ref()
-                .map(|t| (t, small.weight(Weight::Semibold), ColorRole::Text)),
-            Some((&item.title, title_spec, ColorRole::Text)),
-            item.caption
-                .as_ref()
-                .map(|c| (c, small, ColorRole::TextMuted)),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
         let scale = p.env().scale;
         let layouts: Vec<_> = lines
             .iter()
@@ -219,6 +205,25 @@ impl Arrangement {
             top += h;
         }
     }
+}
+
+/// The lines of an item: tag, title, caption. A tile is as large as its display: its lines are
+/// cut with "…" when they do not fit (S29).
+fn item_lines(item: &ArrangedItem) -> Vec<(&Label, TextSpec, ColorRole)> {
+    let small = TextSpec::new(TypeSize::S12).overflow(Overflow::Ellipsis);
+    let title_spec = TextSpec::title(TypeSize::S24).overflow(Overflow::Ellipsis);
+    [
+        item.tag
+            .as_ref()
+            .map(|t| (t, small.weight(Weight::Semibold), ColorRole::Text)),
+        Some((&item.title, title_spec, ColorRole::Text)),
+        item.caption
+            .as_ref()
+            .map(|c| (c, small, ColorRole::TextMuted)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// `start` of a span of `length`, moved to the nearest place within [`SNAP`] where it
