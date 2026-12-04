@@ -185,6 +185,28 @@ fn zz_diagnose() {
     let r = app.handle(Event::Key { key: Key::Space, modifiers: Modifiers::NONE });
     eprintln!("step1 {:?} dialog={:?}", r.as_ref().err(), app.state.dialog);
     eprintln!("fields {:?} content {:?}", app.view.dialog_fields, app.view.content);
-    for i in 65585..65600u32 { let _ = i; }
+    let f = app.view.dialog_fields[0];
+    app.ui.set_text(f, "").expect("clear");
+    let pos = center(&mut app, f);
+    eprintln!("pos {pos:?}");
+    for (i, e) in [
+        Event::PointerMove { pos },
+        Event::PointerDown { pos, button: ultar_ui::event::PointerButton::Primary },
+        Event::PointerUp { pos, button: ultar_ui::event::PointerButton::Primary },
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let r = app.handle(e);
+        eprintln!("click {i} {:?} focused {:?}", r.as_ref().err(), app.ui.focused());
+    }
+    for c in "10.0".chars() {
+        let r = app.handle(Event::Key { key: Key::Char(c), modifiers: Modifiers::NONE });
+        eprintln!("char {c} {:?} acts {:?}", r.as_ref().err(), r.as_ref().map(|r| r.actions.clone()).ok());
+    }
+    let ok = node(&app, Act::DialogOk);
+    app.ui.focus(ok).expect("focus");
+    let r = app.handle(Event::Key { key: Key::Space, modifiers: Modifiers::NONE });
+    eprintln!("ok {:?}", r.as_ref().err());
     panic!("diag");
 }
