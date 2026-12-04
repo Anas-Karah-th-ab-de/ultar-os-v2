@@ -1,0 +1,458 @@
+//! Window decorations drawn by the compositor (DESKTOP-SPEC §5.2): title
+//! in the middle, buttons at the **end** of the title bar – minimise,
+//! maximise/restore, close – mirrored in Arabic (buttons on the left).
+//! Every colour, size and icon comes from the toolkit's tokens.
+
+use crate::geom::Rect;
+use crate::pixels::Image;
+use ultar_ui::canvas::{Canvas, PixelFormat};
+use ultar_ui::icon::{IconCache, IconId, QuarterTurns};
+use ultar_ui::paint::{PaintEnv, Painter, Resources, TextSpec};
+use ultar_ui::text::{Overflow, TextAlign, TextEngine};
+use ultar_ui::tokens::{size, ColorRole, Radius, Space, ThemeKind, TypeSize};
+use ultar_ui::{Direction, Lang};
+
+/// Height of the title bar in logical points (token `size.titlebar_height`).
+pub const TITLEBAR: i32 = size::TITLEBAR_HEIGHT as i32;
+/// Edge of a title bar button (square; boards: 32, the pointer target).
+pub const BUTTON: i32 = size::TARGET_POINTER_MIN as i32;
+/// Gap between the buttons and from the end edge; also their distance from the top
+/// (boards: 4, buttons centred in the 40-point bar).
+pub const BUTTON_GAP: i32 = Space::S4.points() as i32;
+/// Width the three buttons take at the end of the bar, gaps included.
+pub const BUTTON_ROW: i32 = 3 * BUTTON + 3 * BUTTON_GAP;
+/// Width of the grab zone along window borders (DESKTOP-SPEC: 8).
+pub fn border_grab() -> i32 {
+    Space::S8.points() as i32
+}
+
+/// A title bar button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Button {
+    /// Minimise.
+    Minimize,
+    /// Maximise or restore.
+    Maximize,
+    /// Close.
+    Close,
+}
+
+/// What a point of a decorated window is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Part {
+    /// The app's pixels.
+    Content,
+    /// The title bar (drag to move, double click to maximise).
+    Title,
+    /// A button.
+    Button(Button),
+    /// A border; bits as `ResizeEdges`.
+    Border(u8),
+}
+
+/// Button positions relative to the frame (logical points), in reading
+/// order from the end: close is outermost.
+pub fn buttons(frame_w: i32, rtl: bool) -> [(Button, Rect); 3] {
+    let order = [Button::Close, Button::Maximize, Button::Minimize];
+    let place = |i: i32| {
+        let from_end = BUTTON_GAP + (BUTTON + BUTTON_GAP) * i + BUTTON;
+        let x = if rtl {
+            from_end - BUTTON
+        } else {
+            frame_w - from_end
+        };
+        Rect::new(x, BUTTON_GAP, BUTTON, BUTTON)
+    };
+    [
+        (order[0], place(0)),
+        (order[1], place(1)),
+        (order[2], place(2)),
+    ]
+}
+
+/// Finds the part under a point (logical, relative to the frame). `title`
+/// is false for undecorated windows (fullscreen); `resizable` adds the
+/// border zones.
+pub fn hit(
+    frame_w: i32,
+    frame_h: i32,
+    x: i32,
+    y: i32,
+    title: bool,
+    resizable: bool,
+    rtl: bool,
+) -> Option<Part> {
+    let grab = border_grab();
+    let inside = x >= 0 && y >= 0 && x < frame_w && y < frame_h;
+    if !inside {
+        // The resize zone is the band of `grab` points around the frame
+        // (where the shadow is drawn).
+        let near = x >= -grab && y >= -grab && x < frame_w + grab && y < frame_h + grab;
+        if !(resizable && near) {
+            return None;
+        }
+        let mut edges = 0u8;
+        if y < 0 {
+            edges |= 1;
+        }
+        if y >= frame_h {
+            edges |= 2;
+        }
+        if x < 0 {
+            edges |= 4; // physical: left edge
+        }
+        if x >= frame_w {
+            edges |= 8; // physical: right edge
+        }
+        return Some(Part::Border(edges));
+    }
+    if title && y < TITLEBAR {
+        let hit_button = buttons(frame_w, rtl)
+            .into_iter()
+            .find(|(_, r)| r.contains(x, y))
+            .map(|(b, _)| Part::Button(b));
+        return Some(hit_button.unwrap_or(Part::Title));
+    }
+    Some(Part::Content)
+}
+
+/// Everything the look of a title bar depends on.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TitleKey {
+    /// Width in device pixels.
+    pub width: u32,
+    /// Scale × 1000.
+    pub scale_milli: u32,
+    /// Title text (already cut to the protocol limit).
+    pub title: String,
+    /// The window has the keyboard focus.
+    pub focused: bool,
+    /// Button under the pointer.
+    pub hover: Option<Button>,
+    /// Button held down.
+    pub pressed: Option<Button>,
+    /// Maximised (restore icon).
+    pub maximized: bool,
+    /// The app does not answer pings.
+    pub unresponsive: bool,
+    /// A system dialog: lock icon at the start, close button only.
+    pub secure: bool,
+}
+
+/// Draws title bars with the toolkit.
+pub struct DecorRenderer {
+    resources: Resources,
+    lang: Lang,
+    theme: ThemeKind,
+}
+
+impl std::fmt::Debug for DecorRenderer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DecorRenderer")
+            .field("lang", &self.lang)
+            .finish()
+    }
+}
+
+impl DecorRenderer {
+    /// A renderer for a system language and theme; `None` if the toolkit's
+    /// fonts or icons cannot be loaded.
+    pub fn new(lang: Lang, theme: ThemeKind) -> Option<DecorRenderer> {
+        Some(DecorRenderer {
+            resources: Resources {
+                text: TextEngine::new().ok()?,
+                icons: IconCache::new().ok()?,
+            },
+            lang,
+            theme,
+        })
+    }
+
+    /// Right-to-left layout (Arabic and other RTL system languages).
+    pub fn rtl(&self) -> bool {
+        self.lang.direction() == Direction::Rtl
+    }
+
+    /// The ground colour of the theme (background without wallpaper).
+    pub fn ground(&self) -> u32 {
+        let env = PaintEnv::new(self.lang, self.theme);
+        to_pixel(env.palette().get(ColorRole::Ground))
+    }
+
+    /// The scrim laid over everything below a system dialog.
+    pub fn scrim(&self) -> u32 {
+        let env = PaintEnv::new(self.lang, self.theme);
+        let alpha = match self.theme {
+            ThemeKind::Dark => ultar_ui::tokens::state::SCRIM_DARK,
+            ThemeKind::Light => ultar_ui::tokens::state::SCRIM_LIGHT,
+        };
+        to_pixel(env.palette().get(ColorRole::Ground).with_alpha(alpha))
+    }
+
+    /// Shadow opacity of the theme.
+    pub fn shadow_alpha(&self) -> f32 {
+        match self.theme {
+            ThemeKind::Dark => ultar_ui::tokens::shadow::ALPHA_DARK,
+            ThemeKind::Light => ultar_ui::tokens::shadow::ALPHA_LIGHT,
+        }
+    }
+
+    /// Renders a title bar (opaque, device pixels).
+    pub fn render(&mut self, key: &TitleKey) -> Option<Image> {
+        let scale = key.scale_milli as f32 / 1000.0;
+        let height = (TITLEBAR as f32 * scale).round() as u32;
+        let mut canvas = Canvas::new(key.width.max(1), height.max(1), PixelFormat::Bgrx8).ok()?;
+        let mut env = PaintEnv::new(self.lang, self.theme);
+        env.scale = scale;
+        let rtl = self.rtl();
+        env.direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+        let width = key.width as f32 / scale;
+        let mut painter = Painter::new(&mut canvas, &mut self.resources, env);
+        let bar = ultar_ui::Rect::new(0.0, 0.0, width, TITLEBAR as f32);
+        let background = if key.focused {
+            ColorRole::Raised
+        } else {
+            ColorRole::Surface
+        };
+        painter.fill(bar, None, painter.color(background));
+        let line = ultar_ui::Rect::new(0.0, TITLEBAR as f32 - size::BORDER, width, size::BORDER);
+        painter.fill(line, None, painter.color(ColorRole::Line));
+        let text_role = if key.focused && !key.unresponsive {
+            ColorRole::Text
+        } else {
+            ColorRole::TextMuted
+        };
+        let room = (width - 2.0 * BUTTON_ROW as f32).max(0.0);
+        let spec = TextSpec::new(TypeSize::S14).overflow(Overflow::Ellipsis);
+        let layout = painter.layout(&key.title, spec, Some(room));
+        let text_rect = ultar_ui::Rect::new(BUTTON_ROW as f32, 0.0, room, TITLEBAR as f32);
+        painter.text(
+            &layout,
+            text_rect,
+            TextAlign::Center,
+            painter.color(text_role),
+        );
+        for (button, r) in buttons(width as i32, rtl) {
+            if !key.secure || button == Button::Close {
+                draw_button(&mut painter, key, button, r, text_role, rtl);
+            }
+        }
+        if key.secure {
+            // The trusted-path mark: only the compositor draws title bars,
+            // and system dialogs sit above everything apps can show.
+            let edge = (BUTTON + 2 * BUTTON_GAP) as f32;
+            let x = if rtl { width - edge } else { 0.0 };
+            let at = ultar_ui::Rect::new(x, 0.0, edge, TITLEBAR as f32 - size::BORDER);
+            let accent = painter.color(ColorRole::Accent);
+            painter.icon(
+                IconId::Lock,
+                at,
+                size::ICON_SMALL,
+                QuarterTurns::None,
+                accent,
+            );
+        }
+        Image::from_bytes(canvas.width(), canvas.height(), canvas.data(), true)
+    }
+}
+
+/// Logical edge of a display number card (drawn 2.5 times enlarged).
+pub const NUMBER_CARD: f32 = 64.0;
+/// Enlargement of the display number card.
+pub const NUMBER_ZOOM: f32 = 2.5;
+
+impl DecorRenderer {
+    /// Renders the card with a display's number (`display.identify`):
+    /// a raised card with the number in the largest type size, enlarged.
+    pub fn render_number(&mut self, number: u8, scale_milli: u32) -> Option<Image> {
+        let scale = scale_milli as f32 / 1000.0 * NUMBER_ZOOM;
+        let edge = (NUMBER_CARD * scale).round() as u32;
+        let mut canvas = Canvas::new(edge.max(1), edge.max(1), PixelFormat::Bgrx8).ok()?;
+        let mut env = PaintEnv::new(self.lang, self.theme);
+        env.scale = scale;
+        let mut painter = Painter::new(&mut canvas, &mut self.resources, env);
+        let card = ultar_ui::Rect::new(0.0, 0.0, NUMBER_CARD, NUMBER_CARD);
+        painter.fill(card, None, painter.color(ColorRole::Raised));
+        let edge_line = ultar_ui::Rect::new(0.0, NUMBER_CARD - 4.0, NUMBER_CARD, 4.0);
+        painter.fill(edge_line, None, painter.color(ColorRole::Accent));
+        let spec = TextSpec::new(TypeSize::S32);
+        let layout = painter.layout(&number.to_string(), spec, Some(NUMBER_CARD));
+        let text = painter.color(ColorRole::Text);
+        painter.text(&layout, card, TextAlign::Center, text);
+        Image::from_bytes(canvas.width(), canvas.height(), canvas.data(), true)
+    }
+}
+
+/// Draws one title bar button (hover/press fill, icon; restore = two
+/// squares when maximised).
+fn draw_button(
+    painter: &mut Painter<'_>,
+    key: &TitleKey,
+    button: Button,
+    r: Rect,
+    text_role: ColorRole,
+    rtl: bool,
+) {
+    let rect = ultar_ui::Rect::new(r.x as f32, r.y as f32, r.w as f32, r.h as f32);
+    let active = key.hover == Some(button) || key.pressed == Some(button);
+    let mut icon_role = text_role;
+    if active {
+        let fill = if button == Button::Close {
+            ColorRole::Danger
+        } else {
+            ColorRole::Hover
+        };
+        // Boards: a rounded control (radius 8), not a square block.
+        painter.fill(rect, Some(Radius::Control), painter.color(fill));
+        if button == Button::Close {
+            icon_role = ColorRole::Ground;
+        }
+    }
+    let icon = match button {
+        Button::Minimize => IconId::Min,
+        Button::Maximize => IconId::Max,
+        Button::Close => IconId::Close,
+    };
+    let color = painter.color(icon_role);
+    painter.icon(icon, rect, size::ICON_SMALL, QuarterTurns::None, color);
+    if button == Button::Maximize && key.maximized {
+        // Restore = two squares (DESKTOP-SPEC §4): the second square
+        // one border step up and towards the end.
+        let shift = 2.0 * size::BORDER * 2.0;
+        let dx = if rtl { -shift } else { shift };
+        let second = ultar_ui::Rect::new(rect.x + dx, rect.y - shift, rect.w, rect.h);
+        painter.icon(
+            icon,
+            second,
+            size::ICON_SMALL - 2.0 * shift,
+            QuarterTurns::None,
+            color,
+        );
+    }
+}
+
+/// Converts a toolkit colour to a premultiplied pixel.
+pub fn to_pixel(c: ultar_ui::Color) -> u32 {
+    let a = u32::from(c.a);
+    let pm = |v: u8| (u32::from(v) * a + 127) / 255;
+    a << 24 | pm(c.r) << 16 | pm(c.g) << 8 | pm(c.b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn buttons_sit_at_the_end_and_mirror_in_rtl() {
+        let ltr = buttons(400, false);
+        assert_eq!(ltr[0], (Button::Close, Rect::new(364, 4, 32, 32)));
+        assert_eq!(ltr[2], (Button::Minimize, Rect::new(292, 4, 32, 32)));
+        let rtl = buttons(400, true);
+        assert_eq!(rtl[0], (Button::Close, Rect::new(4, 4, 32, 32)));
+        assert_eq!(rtl[2], (Button::Minimize, Rect::new(76, 4, 32, 32)));
+    }
+
+    #[test]
+    fn hit_testing() {
+        let h = |x, y| hit(400, 300, x, y, true, true, false);
+        assert_eq!(h(200, 20), Some(Part::Title));
+        assert_eq!(h(380, 20), Some(Part::Button(Button::Close)));
+        assert_eq!(
+            hit(400, 300, 20, 20, true, true, true),
+            Some(Part::Button(Button::Close))
+        );
+        assert_eq!(h(200, 200), Some(Part::Content));
+        assert_eq!(h(-3, 150), Some(Part::Border(4)));
+        assert_eq!(h(402, 150), Some(Part::Border(8)));
+        assert_eq!(h(200, 303), Some(Part::Border(2)));
+        assert_eq!(h(-3, 303), Some(Part::Border(6)));
+        assert_eq!(h(200, -3), Some(Part::Border(1)));
+        assert_eq!(h(-30, 150), None);
+        assert_eq!(hit(400, 300, -3, 150, false, false, false), None);
+        assert_eq!(
+            hit(400, 300, 200, 10, false, false, false),
+            Some(Part::Content)
+        );
+    }
+
+    #[test]
+    fn title_bars_render_with_tokens() {
+        let mut r = DecorRenderer::new(Lang::Ar, ThemeKind::Dark).unwrap();
+        assert!(r.rtl());
+        let key = TitleKey {
+            width: 400,
+            scale_milli: 1000,
+            title: "الملفات".into(),
+            focused: true,
+            hover: Some(Button::Close),
+            pressed: None,
+            maximized: true,
+            unresponsive: false,
+            secure: false,
+        };
+        let img = r.render(&key).unwrap();
+        assert_eq!((img.width(), img.height()), (400, 40));
+        // Close (hovered, danger) sits on the left in Arabic.
+        let danger = to_pixel(
+            PaintEnv::new(Lang::Ar, ThemeKind::Dark)
+                .palette()
+                .get(ColorRole::Danger),
+        );
+        // Inside the rounded close button (4..36), not in its corner or beside it.
+        assert_eq!(img.pixel(8, 20), Some(danger));
+        assert_ne!(img.pixel(4, 4), Some(danger));
+        assert_ne!(img.pixel(2, 20), Some(danger));
+        assert_ne!(img.pixel(380, 20), Some(danger));
+        let doubled = r
+            .render(&TitleKey {
+                scale_milli: 2000,
+                width: 800,
+                ..key.clone()
+            })
+            .unwrap();
+        assert_eq!(doubled.height(), 80);
+        let en = DecorRenderer::new(Lang::En, ThemeKind::Light).unwrap();
+        assert!(!en.rtl());
+        assert!(en.shadow_alpha() < r.shadow_alpha());
+        assert_eq!(to_pixel(ultar_ui::Color::rgba(255, 0, 0, 128)), 0x8080_0000);
+        assert_eq!(r.ground() >> 24, 0xff);
+    }
+
+    #[test]
+    fn system_dialogs_carry_the_lock_mark() {
+        let mut r = DecorRenderer::new(Lang::Ar, ThemeKind::Dark).unwrap();
+        let key = TitleKey {
+            width: 400,
+            scale_milli: 1000,
+            title: "كلمة المرور".into(),
+            focused: true,
+            hover: None,
+            pressed: None,
+            maximized: false,
+            unresponsive: false,
+            secure: true,
+        };
+        let secure = r.render(&key).unwrap();
+        let plain = r
+            .render(&TitleKey {
+                secure: false,
+                ..key.clone()
+            })
+            .unwrap();
+        // Arabic: the start is on the physical right, the buttons left. The
+        // lock is drawn in the accent colour (warm: red over blue).
+        let lock: Vec<u32> = (0..40)
+            .flat_map(|y| (360..400).map(move |x| (x, y)))
+            .filter(|&(x, y)| secure.pixel(x, y) != plain.pixel(x, y))
+            .filter_map(|(x, y)| secure.pixel(x, y))
+            .collect();
+        assert!(lock.len() > 10, "lock icon drawn");
+        assert!(lock.iter().any(|p| (p >> 16) & 0xff > (p & 0xff) + 0x40));
+        // Minimise and maximise are not drawn (only close).
+        let differs = (0..40)
+            .flat_map(|y| (40..120).map(move |x| (x, y)))
+            .filter(|&(x, y)| secure.pixel(x, y) != plain.pixel(x, y))
+            .count();
+        assert!(differs > 0);
+    }
+}

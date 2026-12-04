@@ -1,0 +1,19 @@
+[package]
+name = "ultar-ntfs"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "NTFS, read-only, for the Ultar kernel: the folders and files of a Windows partition through the `ntfs` crate (Colin Finck, MIT/Apache-2.0), behind the same small interface as ultar-exfat - no_std, no hardware access"
+
+[lib]
+name = "ultar_ntfs"
+path = "src/lib.rs"
+
+[dependencies]
+# The NTFS reader itself: reused, not rewritten (no_std, read-only by design).
+ntfs = { path = "vendor/ntfs", default-features = false }
+binrw = { version = "0.11", default-features = false }
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]

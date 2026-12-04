@@ -1,0 +1,322 @@
+# ultar-store – integration notes
+
+Area: **apps (area 6)**, crate `apps/ultar-store` (`ultar-store` lib + `ultar-store`
+binary). Boards: `design/boards/project/{Store,SurfaceStates,CompactStore,CompactStoreApp}.dc.html`.
+Spec: DESKTOP-SPEC §7.2/§7.3 · clicks: docs/ui/CLICKS.md · rules: docs/APP-RULES.md.
+
+## Installation (2026-12-02)
+
+`store.install` → `launcher.install {package}` is the whole installation: the launcher unpacks the verified
+payload into its program tree and the app runs from `/app` in its cell
+([ultar-launcher.md](ultar-launcher.md) §6). Before this the launcher only registered the manifest, so an app
+from the Store showed "Open" without a program on the device.
+
+* Packages: payload = the app's own directory, `exec = "/app/<binary>"` (`tools/release/build-apps.sh`).
+  `tools/release/check-staging.sh` installs and starts every staged package through the launcher code before
+  it is published; `ci-release.sh` runs it.
+* An entry of a catalogue that carries no package for it (the image catalogue without a server or a stick)
+  shows "Not available from this source yet" instead of an Install button (`MainAction::Unavailable`); the
+  "chosen at installation" hint and "update all" only count what the source can deliver.
+* The Files app's id is `files` everywhere (image, manifest, catalogue); `org.ultar.files` was not a valid
+  app id for the launcher.
+* Packages published before this change (catalogue of 2026-11-25) name programs under
+  `/usr/lib/ultar/apps/<id>/` and stay not startable: publish a new set.
+
+## Publishing (2026-12-02)
+
+Package sets and system updates are uploaded, approved and signed through the portal:
+[portal-publish.md](portal-publish.md). `tools/release/pack-upload.sh` makes the ZIP.
+
+## Open points first
+
+1. **One launcher contract (wave 9 integration).** The Store uses main's
+   `system/core/ultar-bus/src/messages/launcher.rs` (launcher v2, documented in
+   [ultar-launcher.md](ultar-launcher.md)) unchanged; its own copy of the
+   contract was dropped. `launcher.list` (`AppStatus`) reports no last use.
+   **Size of an installed app:** the Store shows what the launcher measured
+   (`AppStatus::size_bytes`, `launcher.list` reply version 2: program and the
+   app's own data; [ultar-launcher.md](ultar-launcher.md), "Size of an app"),
+   worded as such ("measured, with your data"). Only when the launcher gives
+   no number (it does not hold the app's program, or its walk hit a bound) an
+   Installed row falls back to the **signed catalogue's `size_installed`** –
+   when the catalogue describes exactly the installed version, worded as such
+   ("catalogue figure, without your data"); otherwise the dash. The Store
+   reads no folder of another app and has no right to. Tests:
+   `tests/progress.rs` (precedence, wording), `src/service.rs` (the number is
+   passed on). Untested on a device.
+2. **Not enough space (2026-12-03; contract and launcher: [ultar-launcher.md](ultar-launcher.md),
+   "Room on the device").** `launcher.install` answers error 15 (`ERROR_NO_SPACE`) when the device
+   has no room for the app (asked before unpacking, and when it runs full on the way); the Store
+   opens the `NoSpace` surface (board panel 5) for it. The surface asks `launcher.free_items` and
+   shows **what the launcher itself can free**, one line per kind with the sum of its items:
+   leftovers of unfinished installations (`store.free.item.staging`) and old versions an update
+   left (`store.free.item.old-updates`) – never data. "Required" is the catalogue's
+   `size_installed` plus the launcher's reserve (the dash without a catalogue figure), "Available"
+   the launcher's number. "Free the space and continue" asks the launcher again, has exactly its
+   items of the chosen kinds freed (`launcher.free`) and tries the installation again. When the
+   launcher lists nothing and the Store holds no loaded package – the surface
+   says so (`store.free.none`) and offers `store.storage.open` (Settings › Storage) instead of a
+   button that frees nothing. Code: `src/space.rs`, `src/backend.rs` (`run_free_space`),
+   `src/view/states.rs`; tests `tests/no_space.rs`, `tests/space_bus.rs` (real bus, shipped
+   policy, launcher double). **Still open:** the board's three placeholder lines (trash, temporary
+   files, old updates) are the model's state until the launcher's answer replaces them (a moment);
+   nobody frees the trash or temporary files from here. When the disk runs full while a package is
+   **downloaded**, the app page says so (`store.error.disk-full`) and offers `store.storage.open`,
+   as before. The Store still cannot ask for the free bytes before a download. Untested on a
+   device.
+
+   **The Store's own loaded package files (2026-12-04; `src/pkgcache.rs`,
+   `src/backend/{install,free}.rs`).** The online source loads a package into
+   `<data>/catalog-cache/` before the launcher installs it.
+   * After a **successful** installation the package file is removed – only when it lies in that
+     folder (a package on a stick or in a folder of the person is not the Store's). After a failure
+     it stays for the next try.
+   * At the **start of the window** (on the worker, before the first command) `.uap` and `.part`
+     files nobody touched for more than a day are removed.
+   * **Not enough space** lists them as a line of their own after the launcher's
+     (`store.free.item.store-packages`, with the sum of their bytes): every finished package
+     except the one the blocked installation waits with, and unfinished downloads only when they
+     are older than a day (a fresh `.part` may be a download of the background service that still
+     runs). The line needs no launcher; when only it is chosen the launcher is not asked to free.
+     The launcher comes first when both are chosen: if it fails, the folder is not touched.
+   * Bounds: only regular files directly in the folder with the ending `.uap`/`.part`; a link or a
+     sub-folder is neither followed nor removed; the cached catalogue stays; one pass looks at no
+     more than 4096 names and takes no longer than 2 s (the rest stays for the next pass).
+   * Tests: `src/pkgcache.rs` (age, links, bounds, the waiting package), `tests/install_backend.rs`
+     (failure keeps the file, the start sweeps, the line without a launcher), `tests/space_bus.rs`
+     (real bus: the line next to the launcher's, freeing, the file goes after the installation),
+     `tests/parts.rs` (the line's text ar/en/de). **Open:** the package of an installation the
+     person cancelled in the no-space surface stays until another installation takes its place as
+     "waiting" or it is a day old; the background service does not sweep at its start. Untested on
+     a device.
+3. **Install progress.** The **download** of a package from the store server reports its percent
+   (bytes written / the signed catalogue's `size_download`; once per percent) on the app page's
+   button and on the status pill of the app's tile and rows. Without `size_download` no number is
+   shown (never a guess). Cancel stops the download at the next block, removes the `.part` file
+   and installs nothing. Then the **launcher's part** shows its own percent from the topic
+   `launcher.progress` (check of the signature 0–50, unpacking 50–100;
+   `src/space.rs::install_followed`, steps of other packages are ignored) – also for a package
+   that is already on the device or on a stick. So the number runs twice, and **each part names
+   itself** (2026-12-04): the backend sends `StoreEvent::Phase` before a part's first number
+   (`OpPhase::Download` with the first loaded share, `OpPhase::Unpack` before the launcher's
+   part – which also takes the download's number back), and the label is
+   `store.progress.loading` ("Downloading… N%") or `store.progress.installing`
+   ("Installing… N%") on the app page's button and the pill of tile and row
+   (`view::percent_label`; ar/en/de). A part without a number keeps the earlier texts; a runtime
+   component's download and unpacking use the same two labels. Tests: `tests/parts.rs`,
+   `tests/install_backend.rs`.
+
+   **How long `launcher.install` may take (2026-12-04).** The wait follows the work instead of a
+   fixed 30 seconds (`space::InstallLimits`): every step of this package on `launcher.progress`
+   starts the quiet time (30 s) again, so a large package takes as long as it reports, up to the
+   hard limit (30 min). Without the answer and without a step for 30 s – or at the hard limit –
+   the Store reports "unreachable" as before. The bus client knows one fixed time per call, so
+   the call waits on a thread of its own (`store-install`, ends with the answer or at the hard
+   limit) while the Store's worker follows the steps; the window never waits. `ultar-bus` is
+   unchanged. Tests on a real bus: `tests/space_bus.rs` (progress outlasts the quiet time,
+   silence ends it, endless steps stop at the hard limit). **Open:** a Store that may not follow
+   the topic, or a launcher that publishes no steps, keeps the 30 s; the launcher publishes
+   nothing between its last step and its answer (moving the program into place, writing the
+   state) – a device that needs more than 30 s for that is still reported as unreachable although
+   the launcher finishes; the launcher's part cannot be cancelled. Untested on a device.
+4. **Phone chrome is the shell's.** `mobile.status` and `mobile.home` on the
+   CompactStore/CompactStoreApp boards belong to the phone shell (like
+   `win.*` belongs to the compositor) and stay `missing` in
+   `design/conformance/coverage.toml`; every `store.*` action of the four
+   boards is `ok`.
+5. **Account page is informational.** Sign-in and the account services belong
+   to Settings (DESKTOP-SPEC §10); the Store page explains that and adds no
+   duplicate controls. A future `store.account` bus contract can light it up.
+6. **System updates are the Updater's.** The Updates page separates system
+   from app updates (§7.3) and states that the system slot switch is managed
+   by the updater service (`update.*` contract); the Store does not duplicate
+   A/B handling. App update history and version rollback (§7.3 "Verlauf,
+   Zurückrollen") are not built yet — they need launcher-side support
+   (keeping the previous `.uap`); noted here rather than faked.
+7. **Bus rights of `app.store` (needs the lead's decision).** The policy
+   gives `app.store` `launcher.install` / `uninstall` **and `launcher.admin`**,
+   i.e. the Store identity may install any signed package and remove any app
+   with its data. The UI asks first (remove dialog), but the launcher does not:
+   a compromised Store process could uninstall apps silently. Better: the
+   launcher asks `sysdialog.authenticate` for install/uninstall requested by a
+   non-admin identity, and `app.store` loses `launcher.admin`. (`log.query`,
+   which the Store never calls, was removed.)
+8. **Search-field caret:** the window loop rebuilds the tree after every
+   change and restores the focus to the search field, so typing works; the
+   caret restarts at the end of the text (`TextField::set_text` behaviour),
+   mid-string editing jumps to the end. A partial-rebuild path (or caret
+   restore) is a small follow-up in `main.rs`.
+9. **Layers exception:** `tools/check-layers.toml` now allows apps to use
+   `platform/ultar-surface` (the compositor client) until `platform/app-api`
+   exists — exactly as docs/integration/ultar-compositor.md §4 prescribes.
+   The Store binary is `required-features = ["gui"]`; the library and every
+   test build on any host without bus or surface.
+10. **Permissions shown are the catalogue's.** The app page lists the
+    permissions the signed catalogue declares; the launcher's `InstallReply.
+    declared` (from the package manifest) is not compared with them yet. A
+    package declaring more than its catalogue entry should be refused or shown
+    again before it is granted.
+11. **No package digest in the catalogue.** The catalogue names the `.uap`
+    file but does not pin its sha256; the launcher's own signature check is the
+    only guard on the package (it is sufficient against forgery, not against a
+    different validly signed version on the stick).
+12. **Trusted-key override.** `ULTAR_TRUSTED` (tests, dev images) replaces
+    `/etc/ultar/trusted-keys`; the cell manager must not pass it to the Store
+    in production images.
+
+## What was built
+
+| Part | Where |
+|---|---|
+| Catalogue data (apps, permissions in plain words, categories, file types, sources) | `src/catalog.rs` |
+| **Signed local catalogue**: `ultar-catalog-v1` = Ed25519 over `sha256(body)`, detached `.sig`, verified against `/etc/ultar/trusted-keys` (same key files as `.uap`); `CatalogSource` trait + file implementation + embedded image catalogue + stick discovery | `src/signature.rs` (strict Ed25519, owner-only key files, signer = verifying key), `src/source.rs` (single capped read: verified bytes = parsed bytes) |
+| Search: name/description/file type, Arabic tolerant (`ultar_i18n::normalize_for_search`), ranked; `.xlsx` finds the office component | `src/search.rs` |
+| Pure model: areas, app page, back-stack, operations (install/update/remove with progress), no-space flow, offline/error/loading surfaces | `src/state.rs`, `src/action.rs`, `src/update.rs` |
+| System backend (bus `launcher.*`, files) + scripted backend for tests | `src/backend.rs`, `src/backend/{install,free}.rs`, `src/scripted.rs` |
+| Not enough space: the launcher's list as lines per kind, freeing, the launcher's percent of an installation and how long it may take | `src/space.rs` (feature `bus`), `src/view/states.rs` |
+| The Store's own loaded package files: removed after installing, swept at the start, offered when space is short | `src/pkgcache.rs` |
+| **Runtime components** („Linux programs“, „Windows programs“, „Android apps“ as add-ons): catalogue `[[component]]` entries shown only when offered for this device; both files fetched into the person's Downloads area (resume, cancel), size and SHA-256 checked against the signed catalogue and the signed small file, then handed to the service `foreign` (`foreign.runtime_update`), which asks the administrator itself; state from `foreign.runtime_state`. Details, tests and what is untested: [ultar-foreign.md](ultar-foreign.md), „The components in the Ultar Store“ | `src/component.rs`, `src/component/{fetch,install,port}.rs`, `src/view/component.rs`; tests `tests/components.rs`, `component_install.rs`, `component_resume.rs`, `component_bus.rs` (feature `bus`) |
+| Screens: desktop (Store board), phone (CompactStore/CompactStoreApp), all five SurfaceStates panels, every area page | `src/view/*` |
+| Texts: `locales/{ar,en,de}.ftl` (Arabic first; the boards' strings verbatim), brand texts come from `ultar-brand` via `ultar-i18n` | `src/i18n.rs` |
+| Window binary (compositor loop + backend worker thread; nothing blocks the UI) | `src/main.rs` (`--features gui`) |
+| App manifest + icon | `ultar-app.toml`, `assets/icon.svg` |
+| Launcher bus contract + policy + docs | `system/core/ultar-bus/src/messages/launcher.rs`, `rootfs/etc/ultar/bus-policy.toml`, [ultar-launcher.md](ultar-launcher.md) |
+
+## Clicks (docs/ui/CLICKS.md)
+
+Every `store.*` action is implemented and registered `ok` in
+`design/conformance/coverage.toml` with impl + test:
+
+`store.area` · `store.search` · `store.search.clear` · `store.open` ·
+`store.back` · `store.launch` · `store.install` · `store.retry` · `store.log` ·
+`store.offline` · `store.free.item` · `store.free.cancel` · `store.free.go` ·
+`store.more`
+
+Actions beyond the boards (needed by DESKTOP-SPEC §7.3, documented here):
+`store.update.all`, `store.remove`, `store.remove.confirm`,
+`store.remove.cancel`, `store.cancel`, `store.category`, `store.file.install`,
+`store.source.use`, `store.storage.open` (app page, only after an installation
+that stopped for lack of free space). No click is dead: every clickable node is bound in the
+`HitMap`, and `tests/clicks.rs` walks the map.
+
+Behaviour notes:
+- **Cards never install directly** (CLICKS `store.open`): the card/row opens
+  the app page; Install/Update live there.
+- **`store.back`** returns to the list the page was opened from with its query
+  intact (same scroll model: the tree is rebuilt from the same state).
+- **`store.install`**: Install → primary button turns into the progress ring
+  with the running part and its percent as the label ("Downloading… N%", then
+  "Installing… N%"; the loading text while there is no number), Cancel next to
+  it → afterwards Open + Remove. The app's tile and row show the same label in
+  the status pill.
+  Nothing extra is asked when the rights are only those shown on the page.
+- **`store.remove`** asks first (keep data / delete data / cancel); Escape and
+  Enter take the safe way out.
+- **`store.free.go`** frees the selected kinds through the launcher and tries the blocked
+  install again; **`store.free.cancel`** cancels and frees nothing. With nothing to free the
+  surface shows `store.storage.open` instead of `store.free.go`.
+- **`store.log`** writes `store-error-report.txt` into `ULTAR_STORE_DATA` and
+  reports the path; a failure is shown, not swallowed.
+- **`store.retry`** reloads the catalogue (offline and error surfaces).
+- **`store.offline`** opens Offline sources; `store.source.use` switches the
+  active signed catalogue (USB stick / folder).
+
+## Tests
+
+`cargo test -p ultar-store` – 91 tests, no network, no bus, no files outside
+temp dirs:
+
+| Target | What |
+|---|---|
+| lib unit tests (26) | catalogue parse/validate, signature domain binding, sign/verify/tamper, search ranking + Arabic folding, error keys in all three languages, catalog key parity |
+| `tests/logic.rs` (13) | the built-in catalogue (9 board components – no runtime component among them –, permissions, requirements), the release's component entries found by file type (`.deb`, `.exe`, `.msi`, `.apk`), search behaviour, surface transitions |
+| `tests/transitions.rs` + `transitions2.rs` (18) | every action/event of the model: areas, back, install gating (requirement, package), no-space, free selection, cancel, update-all chain |
+| `tests/clicks.rs` (19) | every board `store.*` driven through real pointer/key events on the headless tree |
+| `tests/flow.rs` (8) | full command→backend→event loops: boot, offline boot, install success/refusal, no-space→free→continue, remove with data choice, search flow, log flow |
+| `tests/screens.rs` (7) | every page × every state rendered headless in ar+en × dark+light, desktop 1280×800 and phone 360×800; board strings asserted verbatim; no unresolved keys |
+
+`tools/design-conformance/run.sh` runs the store suites as part of the design
+conformance run; `design/conformance/coverage.toml` names the proving test per
+action.
+
+## Environment of the binary
+
+| Variable | Meaning |
+|---|---|
+| `ULTAR_COMPOSITOR_SOCKET` | compositor socket (default `/run/ultar/ui/compositor`) |
+| `ULTAR_BUS_SOCKET` | bus socket for `launcher.*` (cell-injected; unset → honest `no-launcher` errors) |
+| `ULTAR_STORE_CATALOG` | directory with `ultar-catalog.toml` + `.sig` (stick/folder); unset → the image catalogue |
+| `ULTAR_TRUSTED` | trusted-keys directory (default `/etc/ultar/trusted-keys`, same as `upkg`) |
+| `ULTAR_STORE_DATA` | the app's data area (error reports) |
+| `ULTAR_MEDIA_DIR` | where sticks are looked for (default `/media`) |
+
+## Catalogue format (`ultar-catalog-v1`)
+
+```toml
+format_version = 1
+generated = "YYYY-MM-DD"
+
+[[app]]
+id = "km-office"          # safe directory name (ultar_pkg::valid_id rules)
+category = "office"       # store.category.<id> names it
+icon = "office"           # IconId name (docs/ui/ICONS.md)
+publisher = "KM Code Craft"
+source = "ultar"          # ultar | linux | windows | android
+version = "1.4.0"         # optional; None → `—` and no update claims
+size_download = 123       # optional; None → `—`
+file_types = [".docx"]    # searched directly (".xlsx finds Sheets")
+requires = ["foreign.linux-programs"]   # ids of other entries (apps or runtime components)
+package = "km-office.uap" # file next to the catalogue; the launcher verifies it again
+[app.name]    ar = "…" en = "…" de = "…"   # de optional
+[app.summary] …
+[app.description] …
+[[app.permissions]] id = "files"
+[app.permissions.reason] ar = "…" en = "…"  # plain words, Arabic first
+```
+
+Signature: `<file>.sig` = `"<key-id>\n<base64 ed25519 signature>"` over
+`ultar-catalog-v1\n<hex sha256(body)>\n`. Unsigned or unknown-signer
+catalogues are refused (`store.error.unsigned` / `store.error.unknown-signer`)
+— except the catalogue compiled into the signed system image. Package
+signatures are verified **again** by the launcher through `ultar-pkg` at
+install time; the catalogue signature never replaces the package gate.
+
+## App updates while the window is closed (`ultar-store --service`)
+
+The Store's manifest declares a background service (`[service]`, permission `background`).
+The launcher starts it once after a sign-in – and right after an installation that brings
+one – so nobody has to open the Store to learn about updates.
+
+- **Check:** first 90 s after the start, then every 30 min and on a changed `updates.*`
+  setting or connection; the signed catalogue is loaded at most every 6 h, from the same
+  verified, cached source the window uses (`source::from_env`).
+- **Notification** (`updates.notify`, default on): "App updates available: N" with the
+  button **Show**, which opens the Updates page (`store://updates`). One notification per
+  set of updates (`<data>/updates-notified` remembers the set), not one per check. Texts:
+  `desk.note.apps.*` in the catalogues of the desktop and the phone shell.
+- **Automatic updates** (`updates.auto_apps`, inside `updates.window.*`, `updates.metered`):
+  installed through `launcher.install` like a click in the window; afterwards "Apps
+  updated: N". **An app that runs is never updated by itself** – it follows when it was
+  closed. Nothing happens while the Store window is open (the window does it).
+- **Data:** an update replaces the app's program directory only. The app's data area, its
+  user id and what the person allowed stay (launcher tests
+  `an_update_keeps_the_data_the_user_id_and_the_grants`, `launchtest` step "own program").
+  The notification and the Updates page say so.
+- **Updating a running app by hand:** the running window keeps the version it was started
+  from until it is closed (`ultar-launcher.md`, programs). A second update of the same app
+  before that, or a storage that cannot rename a directory, answers
+  `store.error.app-running` (launcher error 13).
+- **The Store's own update:** the service ends after it; the launcher starts the new
+  version (`restart = "always"`).
+
+Logic: `src/watch.rs` (pure, tests `tests/watch.rs`), bus side: `src/service.rs`.
+
+Open: a background service of *another* app keeps running its old version after an update
+until it ends by itself; the phone shell shows the notification but has no button for it
+yet (the Store's Updates tab is one tap away).
+
+## What is new
+
+A catalogue may carry `[news]` (`ar`, `en`, optional `de`; `ultar_catalog::Catalog::news`): the words of
+whoever published this edition. The Updates page shows it above the list in the person's language. It
+comes from the build's description in the portal (`docs/integration/portal-publish.md`).

@@ -1,0 +1,176 @@
+# ADR: Aufruf weckt Dienst, Ruhe beendet Dienst
+
+Stand 02.12.2026 · Status: **Stufe 1 gebaut und getestet (Rechner), am Gerät ungeprüft** · gehört zu
+[dienste-bei-bedarf.md](dienste-bei-bedarf.md)
+
+## Vorgabe
+
+Das System hält nichts bereit, was niemand braucht: fast alles darf schlafen. Einfache **Auslöser** wecken, was
+gebraucht wird; **Ruhe** beendet es wieder. Das System verwaltet sich dabei selbst und bleibt nachvollziehbar. Was
+gerade jemand braucht – Ton, Netz, Mikrofon, Kamera, eine Benachrichtigung, auch für ein fremdes Programm – bleibt,
+solange es gebraucht wird. Ein fremdes Programm (Beispiel: ein Nachrichten-Programm als APK) darf nur leicht schlafen,
+damit ein Anruf oder eine Nachricht ankommt.
+
+## Entscheidung
+
+Drei Zustände, eine Regel je Übergang – im Vermittler (`busd`), im Dienstverwalter (`init`) und im Dienst-Baukasten
+(`ultar-svckit`), nicht in jedem Dienst einzeln:
+
+| Zustand | Bedeutung | kostet |
+|---|---|---|
+| **wach** | Prozess läuft und bietet seinen Namen am Bus an | Speicher, Rechenzeit |
+| **Leichtschlaf** | Prozess bleibt, ist angehalten; sein Halter wacht für ihn | Speicher |
+| **Tiefschlaf** | kein Prozess; die Dienstdatei nennt, was ihn weckt | nichts |
+
+### 1. Auslöser (Dienstdatei)
+
+```toml
+manual = true            # startet nicht von selbst
+wake = ["call:ocr"]      # ein Aufruf des Bus-Dienstes `ocr` weckt ihn
+idle_stop = 120          # nach 120 s, in denen ihn niemand brauchte, geht er
+```
+
+Vier Arten (03.12.2026):
+
+| Auslöser | Weckt, wenn | Wer bemerkt es |
+|---|---|---|
+| `call:<Bus-Dienst>` | jemand den Dienst ruft und niemand ihn anbietet | Vermittler (Abschnitt 2) |
+| `topic:<Thema>` | auf dem Thema etwas veröffentlicht wird | Vermittler: fragt den Dienstverwalter je Thema höchstens alle 30 s (`init.wake` mit `topic:<Thema>`) |
+| `path:<absoluter Pfad>` | der Pfad erscheint (Gerät gesteckt); beim Systemstart vorhanden zählt als erschienen | Dienstverwalter, sieht alle 2 s nach |
+| `timer:<n>s\|m\|h` | die Zeit um ist (10 s bis 7 Tage; zählt ab Systemstart, dann ab jedem Auslösen) | Dienstverwalter |
+
+Ein Thema weckt, ohne dass etwas aufbewahrt wird: der geweckte Dienst bekommt den Wert eines **behaltenen** Themas beim
+Abonnieren; ein Ereignis eines nicht behaltenen Themas ist vorbei, bevor er zuhört. Ein laufender Dienst wird von
+Thema, Pfad und Zeit nicht noch einmal gestartet. Jede andere Art wird **abgelehnt** – eine Dienstdatei kann keinen
+Auslöser nennen, der dann still nie feuert. Schlafen darf nur, wer `manual` ist und nicht
+dauernd gehalten wird (`restart` nicht `always`/`essential`).
+
+### 2. Aufruf weckt (Vermittler + Dienstverwalter)
+
+1. Ein Aufruf trifft auf einen Namen, den niemand anbietet. Der Vermittler prüft **zuerst** das Recht des Rufers
+   (Bus-Regeln): wer nicht rufen darf, weckt nichts und erfährt nichts.
+2. Der Vermittler **behält** den Aufruf (höchstens 20 s, höchstens 64 Aufrufe / 4 MiB insgesamt) und fragt den
+   Dienstverwalter: `init.wake {service, caller}` – mit seiner eigenen Kennung `system.busd`, die keine Verbindung
+   tragen kann (wer sie vorzeigt, wird abgewiesen). Je Name höchstens eine Frage in 2 s.
+3. Der Dienstverwalter startet **den einen** Dienst, dessen Datei `call:<Name>` nennt, und schreibt ins Journal
+   `wake <dienst> by=<rufer> service=<name>`. Antworten: *kommt* · *niemand* (der Vermittler merkt sich das 30 s, der
+   Rufer bekommt sofort „unbekannter Dienst“ wie bisher) · *geht nicht* (nach Abstürzen aufgegeben, System fährt
+   herunter – es wird nichts zurückgegeben, was der Verwalter entzogen hat).
+4. Meldet der Dienst seinen Namen an, gehen die behaltenen Aufrufe in ihrer Reihenfolge an ihn. Der Rufer merkt nur,
+   dass die erste Antwort länger dauert. Geht der Rufer vorher, verfällt sein Aufruf.
+
+Ohne Dienstverwalter am Bus (Tests, Werkzeuge) ändert sich nichts: unbekannt bleibt unbekannt.
+
+### 3. Ruhe beendet (Baukasten)
+
+Ein Dienst mit `idle_stop` gilt als **gebraucht**, solange ein Aufruf läuft, Arbeit auf einem Hilfsfaden läuft, oder er
+es selbst sagt (`Service::in_use` – offener Tonstrom, laufende Aufnahme, eine Verbindung, die er für ein Programm
+hält). Ereignisse abonnierter Themen zählen nicht (ein geschwätziges Thema hält niemanden wach).
+
+Gehen verliert keinen Aufruf: Der Dienst gibt **zuerst den Namen zurück** und wartet auf die Bestätigung des
+Vermittlers (`Client::release`); alles, was vorher unterwegs war, wird noch beantwortet; macht ihn ein später Aufruf
+wieder gebraucht, nimmt er den Namen zurück und bleibt. Sonst endet er mit Erfolg (kein Neustart, zählt nicht als
+Fehler). Ein Aufruf **nach** der Rückgabe weckt ihn neu – kommt er, während der Prozess noch endet, startet der
+Verwalter ihn gleich danach wieder (`wake_again`).
+
+### 4. Halter – „solange es gebraucht wird“ (Stufe 2, Vorgabe vom 02.12., noch nicht gebaut)
+
+`in_use` ist der Anschluss dafür; die Dienste müssen ihn füllen, bevor sie schlafen dürfen:
+
+| Dienst | gebraucht, solange |
+|---|---|
+| `audiod` | ein Strom offen ist (Wiedergabe, Mikrofon) – auch der eines fremden Programms |
+| `netd` | eine Verbindung besteht oder aufgebaut wird; ein Programm eine Netz-Zusage hält |
+| Kamera | ein Fenster die Kamera offen hat |
+| `notifyd` | eine Benachrichtigung sichtbar ist oder ein Kanal eines schlafenden Programms bei ihm liegt |
+| `foreign` | ein fremdes Programm läuft **oder leicht schläft** |
+
+Anfragen fremder Programme (über `foreign`/Zelle) sind gewöhnliche Aufrufe: sie wecken und halten wie jede andere.
+
+### 5. Leichtschlaf für Programme (Stufe 3: Kern gebaut 03.12.2026, Starter-Teil und Meldungen gebaut 04.12.2026 – ausgeschaltet ausgeliefert)
+
+Ziel: ein fremdes Nachrichten-Programm meldet einen Anruf, ohne dauernd zu laufen.
+
+- Der **Starter** (`launcher`) hält die Zelle eines Programms an, wenn es kein Fenster zeigt und nichts hält (kein Ton,
+  keine Aufnahme, kein Ladevorgang); er weckt sie bei: Fenster wird gezeigt · Antippen seiner Benachrichtigung ·
+  **Daten auf seiner Netzverbindung** · sein gestellter Wecker.
+- Die Verbindung des Programms bleibt im Kern offen; „Daten angekommen“ ist der Auslöser. **Im Kern gebaut**
+  (`groups/freeze.rs`): `cgroup.freeze` (`1` hält die Gruppe und alles darunter an, `0` setzt fort; ein laufender
+  Faden hält beim nächsten Zeitgeber-Takt, ein Aufruf wird erst beendet), `cgroup.events` nennt `frozen`,
+  `ultar.wake` wird `1`, sobald ein Netz-Socket oder ein verbundener Unix-Socket eines angehaltenen Prozesses etwas
+  zu lesen hat; im selben Moment geht ein Geräteereignis `change` (Subsystem `ultar-group`, `GROUP=<Pfad>`) hinaus –
+  einmal je Schlaf. Eine angehaltene Gruppe lässt sich beenden (`cgroup.kill`); die festen Gruppen und die eigene
+  Gruppe lassen sich nicht anhalten. Prüfung `user/schlaftest.c`.
+- **Im Starter gebaut (04.12.2026, `system/core/ultar-launcher/src/sleep/`, Einzelheiten
+  `docs/integration/ultar-launcher.md` „Light sleep“):**
+  - *Schalter:* `[sleep] enabled = false` in `/etc/ultar/launcher.toml` ist der ausgelieferte Stand
+    (`grace_s = 30`, `max_wakes_per_minute = 6`); eingeschaltet wird nach dem Gerätetest.
+  - *Wer:* nur das Fenster (`ui`) eines fremden Programms (Profil `app.foreign`). System-Apps, Store-Apps und
+    **jeder Hintergrunddienst** (`[service]`, Recht `background`) werden nie angehalten – diese Entscheidung nennt
+    für sie keinen Leichtschlaf.
+  - *Wann:* das Programm hat ein Fenster gezeigt, das Fenster ist weg, 30 s vergehen ohne Fenster und ohne Halter
+    (Tonstrom, Übertragung). Ein Programm, das noch nie ein Fenster gezeigt hat (startet noch, für den Hintergrund
+    gestartet), bleibt wach.
+  - *Wecken:* Fenster wird gezeigt · ein Halter beginnt · Anfrage an das Programm (Start/Öffnen des laufenden
+    Programms, Stop, hartes Ende, Entfernen, Recht entziehen, Herunterfahren – **immer vor** der Anfrage, ein
+    angehaltenes Programm verschluckt keine) · Daten auf einer Verbindung (Ereignis `ultar-group`, gegengeprüft an
+    `ultar.wake` der eigenen Gruppe; ohne Ereignis-Socket sieht der Zeitgeber einmal je Sekunde nach).
+  - *Drossel:* mehr als 6 Weckrufe durch Daten in 60 s → das Programm bleibt **wach**, bis sein Fenster wieder
+    gezeigt und weggelegt wurde, und steht im Journal (`launcher.sleep.throttled`). Wach kostet Strom; angehalten
+    ginge der Anruf oder die Nachricht verloren, die die Daten ankündigen.
+  - *Ohne die Kern-Dateien* (Linux: kein `ultar.wake`) oder wenn das Anhalten scheitert, bleibt die Zelle wach; das
+    Programm sieht davon nichts. Eine von einem früheren Lauf angehalten hinterlassene Gruppe wird bei jedem Start
+    freigegeben, auch bei ausgeschaltetem Schalter.
+- **Die zwei Meldungen (gebaut 04.12.2026):** beide sind behaltene Themen mit der **ganzen** Menge der
+  Starter-Kennungen (sortiert, jede einmal, höchstens 64), gesendet nur bei Änderung der Menge; nur der Starter darf
+  sie abonnieren (welches Programm gerade ein Fenster zeigt oder Ton spielt, geht kein anderes Programm etwas an).
+  - `shell.windows { apps }` – Programme mit mindestens einem nicht verkleinerten Fenster; Sender ist die
+    Oberfläche (`system.shell`, Rechner und Telefon) aus der Fensterliste des Compositors.
+  - `audio.streams { apps }` – Programme mit offenem Tonstrom (Wiedergabe oder Aufnahme); Sender ist `audiod`. Ein
+    fremdes Programm wird mit seiner **eigenen** Kennung genannt (Nutzerkennung der Verbindung, nachgeschlagen in
+    `launcher.list`), nicht als `app.foreign`.
+  - *Sichere Seite:* ohne gültige Fenster-Meldung schläft nichts; ohne gültige Ton-Meldung gilt jedes Programm als
+    „hält Ton“. Verbindung zum Bus weg oder neu, unlesbare oder ungültige Meldung, verlorene Nachrichten: der
+    Starter vergisst alles, weckt alle Zellen und wartet, bis beide Meldungen neu da sind.
+  - *Nicht gedeckt:* stirbt die Oberfläche, während der Bus weiterläuft, bleibt ihre letzte Meldung behalten; der
+    Starter sieht den Wegfall nicht (der Bus kennt kein „Sender weg“ für behaltene Themen). Die neue Oberfläche
+    meldet beim Start neu; die Lücke ist die Dauer ihres Neustarts. Ein toter Tonserver ist unschädlich.
+- **Offen:**
+  - Halter „Ladevorgang“ (Netz-Zusage von `netd`, Abschnitt 4): der Eingang ist da (`Seen::Transfer`), niemand
+    liefert ihn. Bis dahin steht ein **Hochladen** eines angehaltenen Programms still, bis etwas für es ankommt
+    (ein Herunterladen weckt selbst und endet über die Drossel in „wach“).
+  - Antippen der Benachrichtigung: kein eigener Weg im Starter. Erreicht das Antippen das Programm als
+    Start-Anfrage oder als Daten auf seiner Verbindung, weckt es; ob der Dienst für fremde Programme es heute
+    überhaupt weiterreicht, ist nicht geprüft.
+  - Wecken durch den gestellten Wecker des Programms; Meldung eines gedrosselten Programms in den Einstellungen
+    (heute nur Journal); Messung am Gerät (auch: Signale an Stufe 1 in der angehaltenen Gruppe, Event-Socket als
+    Nutzer 805, Verhalten von Wayland-Brücke und Compositor bei angehaltenem Programm).
+  - Bis zum Einschalten bleibt ein fremdes Programm mit Hintergrund-Recht **wach** – es wird nicht behauptet,
+    dass Anrufe im Schlaf ankommen.
+- Grenze, damit nichts das System bremst: Hintergrund ist ein Recht im Manifest, sichtbar und abschaltbar in
+  Einstellungen › Programme; wer zu oft weckt, wird gedrosselt und gemeldet.
+
+## Sicherheit
+
+- Wecken darf genau, wer rufen darf – kein neues Recht, keine neue Regel-Art.
+- `init.wake` nimmt nur die Kennung des Vermittlers an; ein Programm kann damit nichts starten.
+- Der Vermittler bleibt ohne Zeitgeber und ohne eigene Fäden: Abgelaufenes räumt der nächste Aufruf ab; der Rufer hat
+  ohnehin seine eigene Frist.
+- Alles ist begrenzt (Zahl, Bytes, Zeit, Fragen je Name) – eine Flut von Aufrufen an schlafende Namen kostet höchstens
+  die Grenze.
+
+## Verworfen
+
+- **Jeder Hauptdienst schaltet selbst** (`init.switch`, so war `captured`→`ocrd` am Morgen des 02.12.): dieselbe Logik
+  in jedem Dienst, Wettläufe beim Ausschalten, der Rufer muss den Dienstnamen des Verwalters kennen. `switch` bleibt
+  für das, wofür es gemacht ist: nach einer **Einstellung** schalten (Assistent an/aus).
+- **Sockel-Aktivierung wie systemd:** unser Bus hat einen Vermittler mit Rechten je Aufruf; der Aufruf selbst ist der
+  bessere Auslöser als ein offener Sockel je Dienst (und kostet keine weitere Gruppe für `busd`).
+
+## Geprüft (Rechner, 02.12.)
+
+`ultar-bus` 6 Prüfungen (Reihenfolge, niemand/merken, geht nicht, nur Berechtigte, Grenzen, ohne Verwalter) ·
+`ultar-init` Dienstdatei und Verwalter mit echten Prozessen (wecken, gehender Dienst kommt wieder, Herunterfahren) ·
+`ultar-svckit` Ruhezeit · Ende-zu-Ende mit echtem Vermittler und echtem `ultar-ocrd`: Aufruf startet, zweiter Aufruf
+ohne Neustart, nach 5 s Ruhe sauberes Ende, nächster Aufruf weckt wieder.
+**Nicht geprüft:** am Gerät/in der VM mit echtem `init` als PID 1; Verhalten unter Speicherdruck.

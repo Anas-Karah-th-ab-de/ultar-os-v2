@@ -1,0 +1,443 @@
+# ultar-launcher – every app as its own user in its own cell (P5 app isolation)
+
+PLAN.md §3.7 (namespaces, groups `system/session/apps/cells`, rights, profiles) and §8 P5 ("apps as own
+processes in a cell with rights from the manifest"); APP-RULES §1.2 / §3. Closes compositor findings
+**N7/K9** (all apps shared one uid). Patch: `CHANGES.patch` against repo commit `ce287d2` (`patch -p1`).
+
+## 1. What exists
+
+| Where | What |
+|---|---|
+| `system/core/ultar-launcher` (new; lib + bins `ultar-launcher`, `ulaunch`; test helper `ultar-launcher-testapp`; example `launchtest`) | the launcher. In **system core** (not `system/services`) because it needs the HAL crate `ultar-sys` like `ultar-init` (the layer table allows `ultar-sys` to core only) and reuses `ultar-init`'s output forwarder and group tree |
+| `system/hal/ultar-sys` | module `cell`: `unshare` (namespace flags only), private mounts, tmpfs, read-only/no-exec binds, proc, devtmpfs, `pivot_root`, detach, `send_signal`, `reap_any`; the device nodes a cell may see. `rustix` feature `mount` |
+| `system/core/ultar-bus` | contract `messages::launcher` (calls below, error codes 1–11) |
+| `system/core/ultar-pkg` | `verify_manifest_bytes` (the **signed** manifest bytes); `permissions` may be the `[permissions]` table of the app rules (packing/signing such manifests failed before) |
+| `platform/ultar-compositor` | `app_rights::AppRights`: the launcher's file for app uids (`--app-rights FILE --app-uids FIRST-LAST --app-rights-owner UID`), re-read when it changed at every `Hello` |
+| `rootfs/etc/ultar/launcher.toml`, `services/launcher.toml` (new) | configuration; service file (user 805, five rights, each justified) |
+| `rootfs/etc/ultar/{ids.toml,bus-policy.toml,services/{bus,logd,compositor}.toml}` | user `launcher = 805`, `[ranges] apps = "20000-49999"`; bus/log sockets of the launcher; `system.launcher` registers `launcher`, `system.shell` may start/stop/list/permissions/grant/revoke, `system.admin` `launcher.*` (incl. `launcher.admin`); the compositor reads the app rights file |
+| `tools/kern-test/launcher-e2e.sh` (new), `ci.sh` | QEMU run on the Ultar kernel, verdict `LAUNCHER: ALLES OK` |
+| tests of others adjusted | `ultar-busd/src/service_files_tests.rs` (sixth socket, id 805), `ultar-logd/tests/service_file.rs` (two more listeners) – only the counts/ids, no rule weakened |
+
+Kernel: **not touched** (image built from the unchanged `kernel/` of `ce287d2`).
+
+## 2. What every app gets
+
+| | How | Where |
+|---|---|---|
+| identity | **id + signer key** (review L-1): store ids are `<publisher>.<app>` with the publisher = name of the store key's file (`acme.ed25519` → `acme.*`, and = the manifest's `publisher` if given), system ids have no publisher part – no store package can name a system app; a known id (installed, or uninstalled with uid/data kept) only goes to a package of the **same signer**, never in a lower version (semver order; `PackageError::{Publisher, Signer, Downgrade}`) | `install.rs` |
+| own user and group id | from `uid_first..uid_last` (20000–49999), allocated at installation, **kept for ever** together with the signer: uninstall marks the entry, a reinstall by the same signer gets the same id, the counter only grows – never given to another app | `store.rs` (state file `apps.state` v2 with the signer, atomic, strict parser, fuzzed) |
+| own data directory | `<data_root>/<app>`, `0700`, owner = app uid, checked (no link, no foreign owner); removed at uninstall unless `keep_data` | `datadir.rs` |
+| own memory group | `<group_root>/apps/<app>`: `memory.max`, `pids.max` from the manifest's `[limits]`, filled and capped by the profile; stage 1 moves itself in before anything else | `plan.rs` (via `ultar_init::groups`) |
+| cell | mount + pid namespaces (+ net without the `network` permission, + ipc where the kernel has it); a 1 MiB tmpfs root holding only mount points; `system_view` read-only (nosuid, nodev); data dir at `/data` (rw, **noexec**); private `/tmp` (tmpfs **nosuid,nodev,noexec**, `0700`, owned by the app, size from the profile; every tmpfs of the cell is noexec – review L-2; the Ultar kernel ignores `noexec`, see Open); own `/proc`; `/dev`: only `null zero full random urandom` bound (Linux) or the kernel's device tree (Ultar: raw devices need `raw_device`); `shares` read-only (socket dirs, e.g. the compositor); `pivot_root`, old root detached, root remounted read-only | `cell/view.rs` |
+| identity and rights | `setgroups([])`, gid, uid (read back); `RLIMIT_NPROC` = `pids`, no core dumps, umask 077, `no_new_privs`; **all** Ultar kernel rights dropped (profile allows none; read back); Linux: uid ≠ 0 clears capabilities | `cell/stage.rs` |
+| permissions | exactly what the signed manifest declares ∩ what the profile may grant ∩ what was granted | `perm.rs`, `profile.rs` |
+
+Profiles (decided by **who signed the package**, never by the app): key in `system_keys` → `app.system` (all
+permissions grantable, granted at installation; memory ≤ 4 GiB, pids ≤ 1024); key in `store_keys` →
+`app.standard` (only `network`, `background`; nothing granted without the user; memory ≤ 1 GiB, pids ≤ 256).
+Kernel rights: none for both (manifest `kernel = [...]` is refused at installation). A manifest that declares
+more than its profile allows is refused at installation.
+
+Enforced permissions: `network` (cell without own network namespace), `background` (the `[service]` program
+starts only with it), `ui.shell | ui.input-method | ui.lock-screen | ui.capture | ui.overlay | ui.system-dialog |
+ui.client-header`
+(compositor, §5). `[permissions] bus`: the apps' bus socket and a bus identity `app.<id>` (§8); `files`: the
+user's file areas for system apps (§8).
+
+## 3. How a start works
+
+`ultar-launcher` never confines itself; it executes itself as a helper (no `unsafe`, no `pre_exec`):
+
+1. **stage 1** `--cell …` (outside): blocks `SIGTERM/SIGUSR1/SIGCHLD` first, dies with the launcher
+   (`PR_SET_PDEATHSIG`), writes its pid to `apps/<app>/cgroup.procs`, `unshare(NEWNS|NEWPID[|NEWNET][|NEWIPC])`,
+   mounts private, starts stage 2, reports `CELL <pid>`, then passes signals on and reports the end
+   (`EXIT n` / `SIGNAL n`; stage 2's code `128+n` is read as signal `n`, the shell's convention).
+2. **stage 2** `--cell-init …` (pid 1 of the cell, dies with stage 1): builds the view, switches root, takes the
+   app's ids, drops rights, then **stays pid 1** (as the app's user, without rights) and starts the app as pid 2:
+   a pid 1 gets no default signal actions – an app must (its own `abort()`, `SIGTERM`). After `READY` it
+   **closes the status pipe** (review L-9: the app cannot forge an end through its pid 1), passes signals on,
+   reaps every child and ends with the app; the kernel ends the rest of the cell.
+2a. **Signals** (review L-5): the launcher signals **only stage 1**, its own child, whose number cannot be reused
+   before the launcher reaps it – and it reports the end (clearing the number) *before* it reaps. `SIGTERM` →
+   stage 1 → stage 2 → app; `SIGUSR1` = end the cell → stage 1 `SIGKILL`s pid 1 (the whole cell). A stop
+   escalates after `stop_grace_ms`: `SIGTERM`, then end the cell, then `SIGKILL` stage 1 and empty the memory
+   group (`cgroup.kill`, else each member). A start that times out or was stopped meanwhile ends its cell the
+   same way (review L-3).
+2b. **Launcher restart** (review L-3): at start the launcher empties the memory group `apps/<app>` of every
+   known app – cells of a previous run are found by their group, never by a remembered pid; on Linux stage 1
+   and the cell already died with the launcher (`PDEATHSIG`). Restarts of services run on a thread of their
+   own, so a slow start never holds up the stop steps of other instances.
+3. Every failing step ends the stage with its own code before the app ran (`FAIL n`): 110 arguments, 111 group,
+   112 namespaces, 113 mounts, 114 root switch, 115 ids, 116 rights, 117 spawn, 118 setup, 127 exec
+   (`Exit::Setup(n)` in the contract).
+
+Status pipe: number in `ULTAR_CELL_STATUS_FD`, lines `CELL`, `READY`, `FAIL`, `EXIT`, `SIGNAL` (first end wins;
+a stage 1 that ends without a word is a lost helper, `Setup(117)`).
+App environment (nothing else of the launcher's): `PATH=/usr/bin:/bin`, `HOME=/data`, `TMPDIR=/tmp`,
+`ULTAR_APP_ID`, and `ULTAR_ACTIVATION_TOKEN` (window role, first start only).
+
+Platform (detected at start by `--probe`, never assumed; record `launcher.platform`): `ids` (root on Linux,
+`set_id` on Ultar), `cell`, `net`, `groups`, file binds, Ultar rights. A missing `ids|cell|groups|net` refuses
+the start (`ERROR_PLATFORM`, nothing runs; without ids not even the installation) unless the operator lists it
+in `accept_missing` (shipped: empty).
+
+## 4. Bus API (`ultar_bus::messages::launcher`, service `launcher`)
+
+| Call | Who (shipped policy) | Reply |
+|---|---|---|
+| `list {}` | shell, admin | reply version 2: `apps: [{app, uid, profile, version, instances: [{role, state, pid, restarts, last_exit}], size_bytes}]` (≤ 256); `size_bytes`: see "Size of an app" |
+| `start {app, role: Ui\|Service, activation_token, uri, new_window}` (version 2) | shell, admin | `{state, pid, already, opened}` – single instance per app and role; replies after `READY` (≤ 10 s). Version-1 callers (`StartV1`, no `uri`/`new_window`) get the version-1 reply `{state, pid, already}` |
+| `stop {app, role}` | shell, admin | `{state}` – `SIGTERM`, after `stop_grace_ms` `SIGKILL` (ends the cell) |
+| `permissions {app}` | shell, admin | `{declared: [{name, granted}], bus, files}` |
+| `grant / revoke {app, permission}` | shell, admin | `{granted, stopped}` – revoking stops the app's running instances |
+| `install {package}` | admin (+ `launcher.admin`) | `{app, uid, profile, declared}` – verifies the `.uap` signature itself |
+| `uninstall {app, keep_data}` | admin (+ `launcher.admin`) | `{stopped}` |
+| `free_items {}` | store, admin (+ `launcher.admin`) | `{items: [{kind: Staging\|OldVersion, app, bytes}], available, reserve}` (≤ 256) – see "Room on the device" |
+| `free {items: [{kind, app}]}` | store, admin (+ `launcher.admin`) | `{freed, removed}` – exactly the named items |
+| `resolve {uri}` | shell, files, admin | `{app: Option<id>}` – the default app for the URI (below); the caller starts it |
+| `candidates {kind}` | settings, shell, admin | `{apps: [id]}` – the installed apps that declare the kind (≤ 256), the choices of `apps.default.*` |
+
+**Size of an app** (`AppStatus::size_bytes`, 2026-12-03, `src/size.rs`; `ListReply` is version 2 –
+every reader in the tree was rebuilt with it, a version-1 reader refuses the answer). The launcher
+measures an installed app itself: the lengths of the regular files below its program directory
+(`<programs_root>/<id>`), its data directory and what it published. Folders are opened relative to
+their parent with "no links" (`O_NOFOLLOW`), links are never followed, the walk stays on the file
+system it began in. Bounds per app: 20 000 entries, 100 ms, 32 levels; a bound that is hit or a
+folder that cannot be read gives `None`, never a part. `None` too where the launcher holds no
+program directory for the app (apps of other systems, no `programs_root`). Kept per app: while it
+does not run until it is installed, removed or its last instance ended; for a running app and for
+a walk without a number 30 s. One `list` measures for at most 150 ms (outside the launcher's lock,
+but on the thread that answers requests); what it did not reach is `None` in that answer and
+measured by a later one. Tests: `src/size_tests.rs`, `tests/size.rs`, contract
+`ultar-bus/src/messages/launcher_tests.rs`. Not covered: the program of a system app in the image
+(read-only, not the app's to free), the version before that a running app still holds (`.old-<id>`),
+disk blocks instead of file lengths; untested on a device and on the Ultar kernel.
+
+**Room on the device** (2026-12-03; contract `ultar-bus/src/messages/launcher_space.rs`, launcher
+`src/space.rs`, `src/free.rs`, `src/progress.rs`).
+
+* **No room for an installation – error 15 (`ERROR_NO_SPACE`).** After the signature check and before
+  a byte is unpacked, `install` compares the free bytes of the file system that holds
+  `programs_root` (`statvfs`, what the launcher's user may write) with what the payload says it
+  unpacks to (the length field at the end of its gzip stream, `StreamedPackage::unpacked_hint`; the
+  compressed size if that is unreadable) plus a reserve (`install_reserve_mb` in `launcher.toml`,
+  default 64). Too little: error 15, nothing unpacked. The figure is a hint and other writers use
+  the device meanwhile, so a device that runs full **while** the payload is unpacked
+  (`ultar_pkg::PayloadError::NoSpace` for `ENOSPC`/`EDQUOT`), moved in place or recorded gives the
+  same error; the staging directory is removed, a version before comes back, nothing is half
+  installed. A file system that does not answer `statvfs` does not stop an installation. The error
+  carries no numbers (a bus error is a code); `free_items` names what is free and the reserve.
+  `ulaunch` says "Not enough free space on the device; nothing was installed." (ar/en/de).
+* **`free_items` / `free`.** Only what the launcher made itself in its program tree and no longer
+  needs: `Staging` = a staging directory `.new-<id>` no installation works on; `OldVersion` = the
+  version before an update `.old-<id>`, once no instance of the app runs **and** its current
+  program is in place (a `.old-<id>` that is the only copy of a program is not offered – the next
+  start puts it back). Never an app's data, a program in use or anything of the person. **Not
+  offered, because the launcher has no such thing:** a cache folder per app (a cell has its data
+  directory and a private `/tmp` in memory – the `app:cache` area of APP-RULES is not built) and
+  downloaded package files (the launcher reads a package where the caller put it; the Store's
+  downloads lie in the Store's own data). An item is a kind and an app id, never a path: the id is
+  checked like every app id, the name below `programs_root` is made by the launcher. Trees are
+  opened folder by folder with `O_NOFOLLOW` and stay on their file system; a link is removed, never
+  followed. `freed` is the sum of the lengths of the regular files removed. Bounds: listing looks
+  at ≤ 16 384 entries of the root, lists ≤ 256 items and measures for ≤ 150 ms (an item it did not
+  reach has `bytes: None`); `free` takes ≤ 256 items (more, or an invalid id: error 11, nothing
+  freed) and removes ≤ 100 000 entries. Installations and these two calls exclude each other
+  (`Launcher::programs`). Callers need `launcher.admin`, like `uninstall`.
+* **Topic `launcher.progress {package, app, percent}`** (not retained): published while `install`
+  reads the package – the signature check is percent 0–50, the unpacking 50–100, each by the bytes
+  of the package read; at most once per percent and without waiting for the broker. `package` is
+  the path the caller named, `app` is empty until the signature was verified. The answer of the
+  call says how it ended. The call model is unchanged: `install` is still one call that answers at
+  the end.
+
+Tests: `tests/free_space.rs` (no room → error 15 and nothing installed; only leftovers listed; only
+the named item removed, links not followed, a running app's version kept; a caller without
+`launcher.admin` refused; the steps of an installation over a real bus), `src/space.rs`,
+`src/progress.rs`, `src/programs.rs`, `ultar-pkg/tests/stream.rs` (a full 64-KiB memory file
+system gives `NoSpace` – runs only as root), policy `ultar-busd/src/policy_tests.rs`. Not tested:
+`ENOSPC` inside the launcher's own run (only the unpacker on a full file system and the launcher's
+handling of its answer, each for itself), `EDQUOT`, a device, the Ultar kernel.
+
+**Default apps and autostart** (`apps.default.*`, `apps.autostart`; added for the Settings wiring,
+`docs/integration/settings-wiring.md`). The launcher reads these settings at start (`settings.get`)
+and follows `settings.changed` on a bus connection of its own (`src/follow.rs`); without the bus the
+schema's defaults stay and no autostart happens. `Kind` (`web mail calendar music video photos
+documents`, `ultar_bus::messages::launcher`) names a kind of thing to open; `kind_of_uri` maps a URI
+to its kind (the scheme for web/mail/calendar, the extension of a `file`/`files` URI for the four file
+kinds). `resolve` takes the app stored for the URI's kind, keeps it only when it is **installed and its
+manifest declares the URI's scheme** (`file` and `files` both mean "opens files"), else falls back to
+the kind's system default (`browser mail calendar media media images documents`); an invalid setting
+value (no app id) falls back too; `None` when no installed app declares the URI. It only resolves –
+the caller starts the app with its activation token. `candidates` lists the installed apps whose
+manifests declare one of the kind's schemes, which the Settings page offers as the choices of
+`apps.default.<kind>`. The launcher also follows `session.state`: when someone signs in it starts each
+app of `apps.autostart` (its window, `Ui`) **once** – only installed apps (a start refuses the rest),
+nothing again while the session runs, a fresh start after the next sign-in once everyone signed out.
+The launcher also follows the downloads clean-up (`storage.clean_downloads`, `.clean_downloads_days`,
+`src/clean.rs`): it owns the person's file areas, so it – not the volume service, which handles
+untrusted USB file systems and must not reach the areas – removes the person in front's regular files
+older than N days in `areas_root/downloads` once a day (only that folder, never through a link, their
+id from `account.users`). Bus policy: `system.launcher` gains `settings.get` and the topics
+`settings.changed`, `session.state`, `account.users`; `app.files` gains `launcher.resolve`,
+`app.settings` gains `launcher.candidates`.
+
+States: `Starting Running Stopping Backoff Stopped Crashed Failed`. Ends: `Code(n)`, `Signal(n)`, `Setup(n)`.
+Windows are never restarted (a crash is `Crashed`); a `[service]` follows `restart = never|on-failure|always`,
+back-off 200 ms·2ⁿ ≤ 30 s; 5 failures **or runs shorter than 10 s** (also with code 0, review L-6) within 60 s
+→ `Failed` (until started on request). Errors
+`Service(code)`: 1 unknown app, 2 not declared, 3 not grantable, 4 package refused, 5 platform, 6 limit,
+7 start failed, 8 shutting down, 9 storage, 10 not granted, 11 invalid, 12 no open (URI or second window for a
+running instance), 13 busy (being uninstalled / cell did not end). `list` shows every app (`MAX_APPS` = the store's 4096, review L-10).
+
+**Opening a URI** (request of the desktop shell): `uri` is at most 2048 bytes, has no control character (Unicode
+`Cc`: NUL, line feed, ESC, DEL, C1 …), starts with a lower-case scheme (RFC 3986 letters) that the manifest lists
+in `[open] schemes = [...]` (≤ 16), and only a window (`Ui`) takes one – otherwise `11 invalid`, before anything
+starts. A fresh instance gets it **as data** in `ULTAR_OPEN_URI` (never on the command line, never parsed or
+followed by the launcher); `opened = true`. A running instance cannot be reached yet (apps have no bus endpoint,
+`app.open` does not exist): a URI for it is refused with `12`. `new_window`: without `[open] multi_window = true`
+the running window is reported (`already = true`, the shell raises it); with it, a second window of a running app
+is also `12` for now.
+
+**Revoke is fail-closed** (review L-4): a revoke first stops the app's instances, then stores; if the compositor's
+file cannot be written it is **withdrawn** (absent = no app has a `ui.*` right) and the error reported; a grant
+that cannot reach the compositor is taken back. Uninstall ends the cells and **waits** (bounded) until they are
+gone before deleting the data (review L-7); no start of that app meanwhile.
+
+Permission prompts are system dialogs of the shell (`Role::SystemDialog`): the shell shows the dialog and calls
+`grant`/`revoke`. `ulaunch start` sends version 2 without a URI and prints `opened`. Until the shell exists: `ulaunch [--bus PATH] [--lang ar|en|de] list | start APP [--service]
+[--token N] | stop APP [--service] | permissions APP | grant APP PERM | revoke APP PERM | install FILE.uap |
+uninstall APP [--keep-data]` (messages ar/en/de; exit 0 / 1 refused / 2 usage).
+
+Logs: the apps' standard output and error go to the log service's output channel
+`/run/ultar/log/launcher-out.sock` as `app-<id>` (`.` → `_`; ids ≤ 28 bytes so the name fits), bounded ring
+while the log service is away (`ultar_init::output::Forwarder`); the launcher's own records
+(`launcher.started|ended|installed|uninstalled|granted|revoked|refused|platform`) go to
+`/run/ultar/log/launcher.sock` as `system.launcher`.
+
+## 5. Compositor rights (closes N7/K9) – the choice
+
+**File, not a bus lookup.** The compositor already identifies clients by kernel uid (`SO_PEERCRED`) and keeps
+per-uid limits; with one uid per app those limits are now per app (N7/K9 closed by construction). For `ui.*`
+rights the launcher writes `compositor_rights` (`/run/ultar/launcher/compositor-apps.toml`, `uid = "names"`,
+atomic, `0644`, owner 805) after every install/uninstall/grant/revoke; the compositor (`--app-rights … --app-uids
+20000-49999 --app-rights-owner 805`) re-reads it when its stamp (dev, inode, size, mtime) changed, at each
+`Hello`. Trusted only if a regular file of that owner, not group/other writable, ≤ 256 KiB, every line valid and
+every uid in the range – otherwise no app has any right (fail closed). The static rights file wins for its own
+uids. Why not a bus lookup: no round trip and no dependency of the compositor on the bus/launcher at every
+connect, no failure mode where the compositor waits on a hung launcher; rights change only at grant/revoke,
+and a revoke stops the app (a connected client keeps the rights of its `Hello`).
+
+## 6. Wiring
+
+1. Apply the patch; `system/core/ultar-launcher` is a workspace member (root `Cargo.toml`), `Cargo.lock` updated.
+2. Image: install `ultar-launcher`, `ulaunch` to `/usr/bin`; ship `/etc/ultar/launcher.toml`; create
+   `/etc/ultar/trusted-keys/system/` with KM Code Craft's key (store keys stay in `/etc/ultar/trusted-keys/`).
+3. Installing is one call: `launcher.install {package}` (path readable by 805). The launcher verifies the
+   signature, unpacks the payload into its own tree `[paths] programs_root/<id>` (`/data/ultar/programs`;
+   only directories and regular files with relative paths, at most 8192 entries and 1 GiB, staged and swapped
+   by rename – by copy where the kernel does not move a directory with entries –, the directory before kept
+   until the state is written) and registers the app. The app's cell
+   sees that directory read-only at `/app`; `exec = "/app/<program>"` names a program of the package, and a
+   package without the program it names is refused (`launcher.error.program`). A program outside `/app`
+   must lie in a `system_view` directory (apps that are part of the image). `launcher.uninstall` removes the
+   program directory. Every native app gets the compositor's socket as `ULTAR_COMPOSITOR`
+   (`[paths] compositor_socket`).
+4. Shell: `launcher.start{app, Ui, activation_token}` with the compositor token of the click; `list` for the
+   app list; permission dialogs → `grant`/`revoke`.
+5. Running as user 805 needs the Ultar kernel's rights; on Linux (development) run it as root with
+   `--allow-root` (launchtest does that) – the rights list is not enforced on Linux.
+
+## 7. Tests and gate
+
+Run on x86_64 Linux 6.18 (`-j2`, debug, `CARGO_INCREMENTAL=0`), three times each:
+`cargo test -p ultar-launcher -p ultar-sys -p ultar-bus -p ultar-pkg -p ultar-compositor -p ultar-busd -p ultar-logd
+-p ultar-init -p ultar-sprache` as root: **561 passed, 0 failed, 5 ignored** (×3); the `ultar-launcher` and
+`ultar-sys` test binaries as uid 1000 with umask 002 (`setpriv --reuid 1000 --regid 1000 --clear-groups`):
+**100 passed, 0 failed** (×3; the root-only cell tests say "skipped"). `cargo fmt --all --check` clean;
+`cargo clippy --all-targets -D warnings` clean for the nine crates; `ultar-check all`: ok, 5550 baselined,
+147 warnings – identical to `ce287d2` (no new baseline entry). The two flakes of the first gate are fixed at
+their cause, not retried: `ultar-bus/tests/gate.rs` – both broker tests counted the threads of the whole test
+process while the other test's broker was still ending its connection threads (now one broker at a time, and the
+check asks for no *new* threads); `tests/process.rs::start_is_single_instance…` (root) saw the stop end other than `Signal(15)` when it
+raced stage 2's set-up – stops now go only to stage 1, which blocks its signals before anything else and relays
+them; stage 2 relays to the app (section 2a). 6 gate rounds since without a failure.
+
+* unit (`src/**`): app ids, manifest (every rule's breach, sizes, fixed-seed fuzz 6000 inputs), profiles, permissions,
+  store (round trip, 17 damaged files, fuzz 2000), uid allocation, data dirs (links, modes), atomic writes,
+  config (shipped file fails closed; app range reserved in `ids.toml`, no fixed id in it, compositor uses the same
+  range and owner), plan/status-line round trips, restart policy (back-off, crash loop) with injected time,
+  rights file, platform decoding, error codes, messages ar/en/de.
+* process (`tests/process.rs`, real helper and app processes): single instance, stop → `SIGTERM` reaches the app
+  (`Signal(15)`), output to the log channel as `app-good` with token and identity (root: uid 20000, `cwd=/data`,
+  read-only root, no rights), crash `Signal(6)`, exit code, service restart → `Failed` after 4 restarts,
+  `background` needed, ids stable across reinstall/restart and never reused, data removed/kept, package checks
+  (signature, profile, limits, kernel rights, not native, legacy manifest), grants → compositor file, revoke stops
+  the app, fail closed (no ids / no group tree / tree without limit files).
+* cell (`tests/cell.rs`, root): **malicious app** – other app's data (also via `..`), `kill` of the other app,
+  `setuid(0)`, Ultar rights, `unshare`, `mount`, writes to `/usr` and `/`, a root `0600` socket in a shared dir
+  and one outside the view, the host's loopback, fork bomb (stops at 14 of 64 with `pids = 16`) – all blocked,
+  the victim runs on, its secret unchanged, limits in the group; network only with the permission.
+* bus (`tests/bus.rs`): `ulaunch` as administrator and as shell; the shell cannot install/uninstall even with a
+  policy line for `launcher.install` (no `launcher.admin`); a version-1 `start` is still answered; a version-2
+  `start` with an undeclared URI is `11`.
+* opening (`tests/opening.rs`): the URI reaches a fresh app as `ULTAR_OPEN_URI` verbatim (quotes, `$(…)` stay
+  data); undeclared/upper-case scheme, line feed, ESC, NUL, DEL, C1, empty, no scheme, 2049+ bytes, for a
+  service, for an app without `[open]` – all `invalid` and nothing started; exactly 2048 bytes pass; running app:
+  URI → `12`, `new_window` without `multi_window` → `already`, with it → `12`.
+* compositor: `app_rights` (owner, mode, range, refused lines, change detection, static table wins), command line.
+* Ultar kernel in QEMU (`tools/kern-test/launcher-e2e.sh`, kernel of `ce287d2` unchanged, via the existing
+  `ultar-init` with the shipped logd, bus and launcher definitions, `--groups`): **3 of 3 runs `LAUNCHER: ALLES OK`** (again after the review fixes and the URI feature).
+  Launcher runs as user 805 with its five rights; app `good` reports `uid=20000 gid=20000 pid=2 rights=0 cwd=/data
+  root_readonly=true token=5`; the malicious app's 11 attacks blocked (forks stopped at 13 with `pids.max=16`,
+  memory hog ended by the kernel: `[mem] oom-end … group=/apps/evil reason=group-limit`); `apps/evil` has
+  `memory.max=67108864 pids.max=16`; stop → `Signal(15)`; reinstall gets uid 20000 back, a new app 20003; every
+  service exits 0 at shutdown. `ci.sh` runs it after `init-e2e.sh` (the whole `ci.sh` was not run: hours).
+
+## 8. Not done / open (honest list)
+
+* **Bus identity per app – done** (VMware fix, Settings showed "service not available" everywhere): an app whose
+  signed manifest declares `[permissions] bus` gets `app_bus` (`/run/ultar/appbus`, the socket only) bound
+  read-only in its cell and `ULTAR_BUS_SOCKET`; the launcher writes `bus_apps` (`/run/ultar/launcher/bus-apps.toml`,
+  `uid = "app.<id>"`, `0644`, owner 805) after every install/uninstall/grant/revoke; `ultar-busd --listen-apps
+  … --app-map … --app-map-owner 805 --app-uids 20000-49999` names each peer by its kernel uid (`SO_PEERCRED`)
+  and re-reads the map when it changed (`ultar-busd/src/apps.rs`: ids outside the range, `system.*`/`app.shared`
+  names, a foreign or writable file → nobody). The policy then applies per app id (`app.settings`, `app.files`,
+  `app.store`, `app.phone`, `app.km-code-craft.appbuilder`, plus `app.*`); an app without declarations has
+  neither the socket nor a line. Still open: the manifest's `bus` list is a declaration, the policy is the
+  rule – policy rules are written by hand, not generated from `bus` ∩ grants (store apps get only `app.*`).
+* **File areas – system apps** (`areas.rs`): `home documents downloads media-* desktop trash` of a system app's
+  manifest are bound at `/areas/<name>` (rw noexec for `:rw`), `ULTAR_AREAS=/areas`, the app gets the group
+  `userfiles` (833), the directories below `areas_root` are `0770` launcher:userfiles. Open: store apps (need
+  the user's choice per area), `removable` (volume service), files of one app are `0600` (umask 077) for the
+  others.
+* **Ultar kernel gaps** (stop the start unless accepted): ~~no network namespace~~ – done (`zell-netz.md`:
+  own loopback per namespace, and the "internet only" barrier for network apps outside the system profile),
+  no single-file bind (whole `devtmpfs`;
+  `/dev/console` and `/dev/tty` are `0666` there – kernel default to tighten), no CPU limit, no
+  `SCM_CREDENTIALS`, no seccomp-like call filter on either kernel.
+* Linux without a cgroup2 memory controller (this machine): memory limit not testable here (refused unless
+  `groups` accepted); `RLIMIT_NPROC` bounds processes per app uid there. The memory attack runs in QEMU only.
+* `noexec` is not implemented by the Ultar kernel (mount flag ignored): there an app can run what it wrote to
+  `/data` or `/tmp`. Kernel change needed (exec check against the mount's flag); tested on Linux only.
+* ~~`PR_SET_PDEATHSIG` is accepted without effect by the Ultar kernel~~ – done (`zell-netz.md`): stage 1 ends
+  with the launcher process.
+* Without a pid namespace (`accept_missing cell`, development only) ending a cell kills the app but not processes
+  the app started.
+* Key rotation: an app id stays bound to its first signer for ever (also after uninstall); a new key of the same
+  publisher needs a signed hand-over that does not exist yet.
+* A stop in the instant while stage 2 starts the app (its signals briefly unblocked) is ignored by pid 1; the
+  stop escalation then ends the cell.
+* Exit codes 129–192 of an app read as signals (`128+n`, like a shell).
+* `app.open` for a running instance (URI, second window) waits for the per-app bus identity above; until then
+  error `12`.
+* Bus requests are answered one at a time (a start waits ≤ 10 s for its cell).
+* Only `kind = "native"`; compat kinds (deb/exe/apk) keep their own runners (`cell.*` profiles not done).
+* No per-app CPU weight, IO, GPU limits; `[limits] cpu` is accepted, not applied. Holding apps that are not
+  looked at: built for the windows of apps from other systems, off as shipped (its two reports are
+  delivered) – see "Light sleep" below.
+* `ultar-pkg::install_at` (used by `uapp` and `ultar-cloud`, not by the launcher or the Store) still extracts
+  native payloads to `/` (legacy). The Store's way is `launcher.install` only, which never writes outside
+  `programs_root`.
+* A package is read into memory once for the check (`MAX_PACKAGE` 256 MiB) while the service's memory group
+  is 64 MiB (`rootfs/etc/ultar/services/launcher.toml`): a package larger than a few tens of MiB needs a
+  streaming check before it can be installed on a device.
+* A system app updated from the Store has a higher version than its registration package in the image: the
+  image's `app-<id>` registration step is then refused as a downgrade at every start (logged, harmless).
+* The shell, lock screen, keyboard as own users with lines in the static rights file: not part of this work.
+* CLI texts are tables in `src/msg.rs` (like `uinit`), not `locales/*.ftl`.
+
+## Background services and updates of running apps
+
+- **Start:** once after a sign-in (`session.state`) the launcher starts the `[service]` of
+  every installed app that declares one and holds `background`
+  (`Launcher::sign_in_due`); after `launcher.install` it starts the service of that app when
+  someone is signed in (`Launcher::service_due`). A system app holds `background` from its
+  installation, a store app only once the person allowed it.
+- **Update while the app runs:** the cell of a running instance holds the program
+  directory, so it is renamed to `.old-<id>` (never copied away) and stays until the app's
+  last instance ended (`programs::drop_old`, also cleaned at the next start of the
+  launcher). The next start runs the new version. A further update while `.old-<id>` is
+  still held, or where the directory cannot be renamed (`EXDEV`), is refused with `Busy`
+  (13): a running app never loses its files.
+- **Update and data:** `install` over an installed app keeps its data directory, its user
+  id and its grants as far as still declared (`granted_after`).
+
+## Light sleep (`src/sleep/`, decision record `architecture/adr-wecken-und-ruhe.md` §5)
+
+The launcher can hold the cell of a program that is not looked at and let it go on when it is needed
+(kernel: `cgroup.freeze`, `cgroup.events`, `ultar.wake`, event `ultar-group` – `kernel/ultar-kern/src/groups/freeze.rs`).
+
+- **Switch:** `[sleep] enabled = false` in `/etc/ultar/launcher.toml` is what is shipped; `grace_s` (30, 5–3600)
+  and `max_wakes_per_minute` (6, 1–60) are checked, unknown keys refuse the file, no table means off. Switched
+  on by the owner after the test on the device.
+- **Who:** only the window (role `ui`) of an app of profile `app.foreign` – the program the decision record
+  names. System apps, store apps and every background service (`[service]`, permission `background`) are never
+  held. Only an instance in state `Running` whose app is not being removed.
+- **When (`sleep/decide.rs`, no files, no clock):** the cell must be *armed* – it showed a window and that window
+  went away; a program that never showed one (still starting, started for the background) is left alone. Then
+  `grace_s` without a window and without a hold (sound stream, transfer), and it is held. It goes on at once
+  with: a window shown · a hold that begins · a request to the app (`launcher.start`/open of the running app,
+  `stop`, the hard end, uninstall, revoke, shutdown – always **before** the request is passed on) · data on one
+  of its connections. A request and a shown window disarm it again.
+- **Throttle:** more than `max_wakes_per_minute` wake-ups by data within 60 s and the cell stays **awake** until
+  its window was shown and went away again (`launcher.sleep.throttled` in the log). Awake costs power; held it
+  would lose the call or message the data announces. A download therefore ends in "awake", never in a stall.
+- **Files (`sleep/group.rs`):** only `<group of the instance>/cgroup.freeze|cgroup.events|ultar.wake` – the
+  directory the launcher made for the start (`apps/<app>/ui`), never a path from a request or an event; files
+  are opened, never created. A group without all three (Linux: no `ultar.wake`) is never held. A write that
+  fails switches the sleep of that cell off for the run (`launcher.sleep.off`), the app sees nothing. A group
+  a run before left held is let go at **every** start, also with the switch off; an instance that ends while
+  held leaves its group free.
+- **Wake by data:** a thread reads the kernel's device events (`ultar_sys::uevent`; `change`, subsystem
+  `ultar-group`, `GROUP=<path>`) and sleeps until one arrives; the path only finds the instance among the
+  launcher's own, and its own `ultar.wake` must say `1`. Where the event socket cannot be opened the timer
+  looks at `ultar.wake` of the cells that sleep once a second. The grace time ends on the launcher's timer
+  (`timer.rs`), nothing waits in a short loop.
+- **The two reports (delivered 04.12.2026; `src/sleep/reports.rs`, taken in `follow.rs`):** both are retained
+  topics that carry the **whole** set of launcher app ids (`ultar_bus::messages::app_set`: sorted, each once,
+  at most 64 ids of at most 64 bytes), sent only when the set changes. Only `system.launcher` may subscribe
+  (`bus-policy.toml`, `ultar-busd` `policy_tests`): which app is looked at or plays is no other program's
+  business. With the switch off (as shipped) the launcher does not even subscribe.
+  1. `shell.windows { apps }` (`Seen::Windows`) – the apps with at least one window that is not minimised.
+     Sender: the shell (`system.shell`; desktop `ports/bus.rs::shown_apps` + `app/desktop/link.rs`, phone
+     `program/bus_map.rs::shown_apps`), from the compositor's window list (`WindowsChanged`), the window's app
+     id mapped to the launcher's (`org.ultar.files` → `files`; an app from another system has its launcher id
+     as app id – the Wayland bridge takes it from `ULTAR_APP_ID`). A window on another workspace counts as
+     shown. The shell keeps the topic by hand (`ultar_bus::Kept`): sent on change and again to a restarted broker.
+  2. `audio.streams { apps }` (`Seen::Sound`) – the apps with an open stream at the sound server, playing or
+     recording. Sender: `ultar-audiod` (`engine/holders.rs`, `streams.rs`). An app with a socket of its own is
+     named by that socket's app; an app from another system shares the socket `app.foreign`, and is named by its
+     **own** launcher id: the kernel's peer user id of the connection, looked up in `launcher.list` (which the
+     sound server asks for anyway). A system service is not named; a user id the launcher does not list names
+     nobody.
+  3. **The safe side:** no cell sleeps unless **both** reports were heard on the present broker connection.
+     Without a valid `shell.windows` nothing sleeps; without a valid `audio.streams` every app counts as
+     holding sound. `Launcher::sleep_forget` (every cell wakes, both must be heard again) runs when: the
+     connection to the broker is lost or a new one (a restarted broker forgot what it retained), a report is no
+     checked set or cannot be read, messages were lost, the follow loop ends. After a forget an app sleeps again
+     only once its window was shown and went away again.
+  4. **Not covered:** a shell that dies while the broker lives leaves its last `shell.windows` retained – the
+     launcher cannot see that the sender is gone (the broker has no "owner left" for retained topics). The new
+     shell says the set again at its start (the compositor sends it the list right after `Welcome`), so the gap
+     is the restart time; in it an app that is asleep and gets a window shown by the compositor alone would stay
+     held until data arrives or the shell is back. A dead sound server is harmless (no stream exists without
+     it; the stale set only keeps apps awake). On the phone only "home" minimises: an app left by opening
+     another one still counts as shown and stays awake.
+  5. `Seen::Transfer` (not required for sleeping): a promise of the network service that a transfer may finish
+     (decision record §4) – nobody delivers it. Until then an **upload** of a held app stands still until
+     something arrives for it.
+- **Not built:** a path of its own for a tapped notification (it wakes the app where it arrives as a start
+  request or as data on a connection; whether the service for apps from other systems passes a tap on at all
+  was not looked at); waking by an alarm the program set; telling the person about a throttled app in Settings;
+  apps of the store (a held client of the broker and of the compositor was never tried).
+- **Tested:** `src/sleep/tests.rs` (decision, files against a directory that looks like a group, configuration,
+  the event's form) and `src/sleep/wired_tests.rs` (a launcher without processes: reports, timer turn, event,
+  start/stop/hard end/shutdown/end of a held cell, who may sleep). The reports: `src/sleep/reports_tests.rs`
+  (real broker, stand-ins for shell and sound server, the follow loop: reports reach the decision; nothing sleeps
+  without `shell.windows`, nothing without `audio.streams`; lost broker and a list that is no set forget
+  everything), `ultar-bus` (`app_set`, both messages, `Kept` in `tests/reconnect.rs`), `ultar-desktop`
+  `tests/e2e_windows.rs` (real compositor and shell: open, focus, minimise, show, close), `ultar-audiod`
+  `engine_streams_tests.rs` and `tests/streams_process.rs` (real process and bus). **Not tested:** on the Ultar kernel with a
+  real cell (does stage 1 in the held group pass a signal on after the release, may user 805 open the event
+  socket, how the Wayland bridge and the compositor take a held client), battery effect.

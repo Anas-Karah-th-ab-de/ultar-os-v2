@@ -1,0 +1,32 @@
+[package]
+name = "ultar-office-suite"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Starter of Ultar Office (ibisOffice in an app cell): files:// addresses to paths, the bundle's own loader and libraries, the Wayland bridge (area 7, external)"
+
+[lib]
+name = "ultar_office_suite"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-office-suite"
+path = "src/main.rs"
+
+# The bus service `office` for the local helper; the manifest's `[service]` program.
+[[bin]]
+name = "ultar-office-agent"
+path = "src/agent_main.rs"
+
+# Test helper, not shipped: a stand-in for the office program's server on standard
+# input and output (it lives under tests/).
+[[bin]]
+name = "ultar-office-fake"
+path = "tests/helpers/fake_office.rs"
+test = false
+doc = false
+
+[dependencies]
+ultar-bus = { path = "../../../system/core/ultar-bus" }
+serde_json = "1"

@@ -1,0 +1,34 @@
+# Ultar drives – app manifest (docs/APP-RULES.md §3, docs/integration/ultar-disks.md).
+id          = "disks"
+version     = "0.1.0"
+publisher   = "km-code-craft"
+kind        = "native"
+min_os      = "2.0"
+category    = "system"
+name        = "app.disks.name"
+description = "app.disks.desc"
+icon        = "disk"
+
+[form]
+factors     = ["phone", "tablet", "laptop", "desktop"]
+modes       = ["mobile", "desktop"]
+
+[needs]
+required    = []
+optional    = []
+
+[open]
+schemes      = []
+multi_window = false
+
+[permissions]
+# The drive service: the drives and how full they are, eject, erase and format a removable
+# drive (the service refuses built-in disks whoever asks).
+bus         = ["volumes.state", "volumes.usage", "volumes.eject", "volumes.format"]
+files       = []
+network     = "none"
+background  = false
+
+[limits]
+memory_mb   = 128
+cpu         = "foreground"

@@ -1,0 +1,601 @@
+# Bus policy of the system services (default deny: what is not listed here is
+# refused). Read by ultar-busd (who may do what on the bus) and by the
+# services themselves (who is an administrator of settings and devices, who
+# may read all log records). ultar-busd reads it again on SIGHUP.
+#
+# Each rule grants one identity exactly what it needs:
+#   register  = service names it may offer
+#   publish   = topics it may publish
+#   subscribe = topics or patterns it may subscribe to
+#   call      = service.method it may call ("service.*": every method)
+
+# Log service: offers `log`, nothing else.
+[[rule]]
+identity = "system.logd"
+register = ["log"]
+
+# Settings service: offers `settings`, publishes its four topics and listens
+# to the device service's capability set.
+[[rule]]
+identity  = "system.settingsd"
+register  = ["settings"]
+publish   = ["settings.changed", "settings.pending", "settings.pending_resolved", "settings.store_report"]
+subscribe = ["devices.capabilities"]
+
+# Device service: offers `devices` and publishes its two topics.
+[[rule]]
+identity = "system.devd"
+register = ["devices"]
+publish  = ["devices.capabilities", "devices.driver_state"]
+
+# Update service: offers `update` and is the only one that may publish the
+# progress topic (nobody else can fake "installing" or "restart needed").
+# It asks the services named as health_service= in /etc/ultar/update.conf
+# whether they answer before it confirms a new release. It reads the updates.*
+# settings (settings.get, settings.changed) and maps them onto its policy under
+# the ceiling of update.conf; it notifies through notifyd (notify.post) and
+# watches the mounted drives (volumes.state) to offer an update from a stick.
+[[rule]]
+identity = "system.updated"
+register = ["update"]
+publish  = ["update.progress"]
+subscribe = ["settings.changed", "volumes.state"]
+call     = ["settings.ping", "devices.ping", "settings.get", "notify.post"]
+
+# Service manager (ultar-init): offers `init` (status and control of the
+# services, for administrators only).
+[[rule]]
+identity = "system.init"
+register = ["init"]
+
+# App launcher: offers `launcher` (apps, their instances and permissions). It reads the
+# default apps, the autostart list and the downloads clean-up (settings.get) and follows
+# their changes and who signs in (settings.changed, session.state) to start the autostart
+# apps once; with account.users it knows the person's id and cleans their downloads folder
+# once a day (storage.clean_downloads – the launcher owns the areas; the volume service
+# handles untrusted USB file systems and must not reach them). It publishes how far an
+# installation got (launcher.progress: the package, the app id, a percent).
+[[rule]]
+identity  = "system.launcher"
+register  = ["launcher"]
+publish   = ["launcher.progress"]
+call      = ["settings.get", "foreign.android_line"]
+# shell.windows, audio.streams: which apps show a window and which hold a sound stream – what
+# the light sleep of apps needs. Only the launcher takes them: no app learns what another does.
+subscribe = ["settings.changed", "session.state", "account.users", "shell.windows", "audio.streams"]
+
+# The surface (shell): starts, stops and lists apps and asks the user for
+# permissions (system dialogs). Not install/uninstall: those need
+# launcher.admin as well, which only the administrator has.
+[[rule]]
+identity  = "system.shell"
+publish   = ["shell.windows"]
+call      = ["net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.set", "launcher.start", "launcher.stop", "launcher.list", "launcher.resolve", "launcher.permissions", "launcher.grant", "launcher.revoke", "settings.get", "settings.set", "settings.set_displays", "lock.lock", "sysdialog.permission", "display.apply", "display.keep", "display.revert", "display.identify", "account.users_list", "account.user_picture_get", "power.suspend", "power.restart", "power.off", "power.system", "session.switch_user", "session.sign_out", "session.users", "session.system", "notify.invoke", "notify.dismiss", "notify.list", "notify.system", "calendar.day", "modem.set_data", "power.torch", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "media.play_pause", "media.next", "media.previous", "media.system", "capture.screenshot", "capture.text", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "volumes.eject", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget"]
+subscribe = ["net.wifi", "vpn.state", "settings.changed", "notify.posted", "power.state", "devices.capabilities", "display.outputs", "account.users", "power.actions", "session.state", "notify.dismissed", "calendar.changed", "audio.state", "audio.mic_state", "media.state", "net.state", "bluetooth.state", "volumes.state"]
+
+
+# Authentication service (813): offers `auth` (hashed passwords and PINs,
+# docs/integration/desktop-shell.md). `auth.admin` is a right, not a call:
+# whoever may call it may set other users' secrets (the administrator).
+[[rule]]
+identity  = "system.authd"
+register  = ["auth"]
+
+
+# Lock screen (814): offers `lock`, checks passwords, sees how many
+# notifications wait (never their content). It follows `users.*` (the user list,
+# automatic sign-in at a fresh start, the parental time window) and `emergency.*`
+# (the panel on the cover, the SOS light); `call.emergency` carries no number –
+# the call service dials the configured one itself.
+[[rule]]
+identity  = "system.lock"
+register  = ["lock"]
+call      = ["settings.set_accessibility", "settings.accessibility", "settings.get", "power.torch", "auth.users", "auth.verify", "account.users_list", "account.user_picture_get", "power.restart", "power.off", "power.system", "session.signed_in", "session.signin", "session.users", "session.system", "media.play_pause", "media.next", "media.previous", "media.system", "call.emergency"]
+subscribe = ["notify.posted", "power.actions", "session.state", "media.state", "settings.changed", "call.state", "net.state"]
+
+
+# On-screen keyboard (839): reads its settings (keyboard.on_screen, .suggestions,
+# .autocorrect, .input_languages, accessibility.on_screen_keyboard) and whether a hardware
+# keyboard is attached. It offers nothing and calls nothing else; what it types goes
+# through the compositor, never over the bus.
+[[rule]]
+identity  = "system.osk"
+call      = ["settings.get"]
+subscribe = ["settings.changed", "devices.capabilities"]
+
+# System dialogs (815): offers `sysdialog` (permission and administrator
+# prompts) and asks to keep new display settings. Reads the language and the look
+# of the settings (settings.get, settings.changed) so every dialog speaks the
+# person's language. It also shows the incoming-call screen: it follows the calls
+# (call.state) and may answer or decline a ringing call - nothing else of the call
+# service (no dialling, no hanging up of a running call).
+[[rule]]
+identity  = "system.sysdialog"
+register  = ["sysdialog"]
+call      = ["auth.users", "auth.verify", "settings.confirm", "settings.revert", "settings.get", "call.answer", "call.decline"]
+subscribe = ["settings.pending", "settings.pending_resolved", "bluetooth.state", "settings.changed", "call.state"]
+
+
+# Network service: reports whether the connection is metered (nothing else of
+# the update service; `network_identity=` in update.conf names this identity).
+[[rule]]
+identity = "system.net"
+call     = ["update.network"]
+
+# The graphical installer (installation medium, profile installer): looks at
+# the devices and tries another driver (step 7) and, on its last step, restarts
+# the machine into the installed system (init.power; init.shutdown is the
+# pseudo method init asks for). It runs only in the profile installer.
+[[rule]]
+identity = "system.installer"
+call     = ["devices.list", "devices.switch", "devices.rescan", "init.power", "init.shutdown"]
+
+# Apps: may look at the update state and ask for a check or a download. The
+# update service itself refuses them everything that changes the system.
+[[rule]]
+identity  = "app.*"
+call      = ["update.status", "update.check", "update.download", "update.history", "update.get_policy", "notify.post", "notify.dismiss", "notify.take_invoked", "media.update", "media.release", "notify.post_ex", "media.there_push"]
+subscribe = ["update.progress", "notify.invoked", "media.command", "media.there"]
+
+# Call service: offers `call`, publishes the call state, drives the modem.
+# `call.emergency` dials `emergency.number`, which it reads and validates itself
+# (the lock screen may start an emergency call, never dial an arbitrary number).
+[[rule]]
+identity  = "system.calld"
+register  = ["call"]
+publish   = ["call.state", "call.picture", "call.mesh"]
+subscribe = ["modem.state", "account.state", "settings.changed", "mesh.state", "mesh.call_incoming", "mesh.call_progress", "mesh.call_audio"]
+# The account service proves and signs with the device key for calls (the key never leaves it)
+# and hands out the relay's credentials; only this service may ask. `settings.get` reads
+# `emergency.number` for `call.emergency`.
+call      = ["modem.*", "account.device_signal_hello", "account.device_signal_answer", "account.device_key", "account.device_sign_call", "account.device_turn", "settings.get", "mesh.call_offer", "mesh.call_end", "mesh.call_audio", "audio.call", "audio.capture"]
+
+# Modem service (ultar-ril): offers `modem` and its state, nothing else.
+[[rule]]
+identity = "system.ril"
+register = ["modem"]
+publish  = ["modem.state"]
+
+# The phone app: every call request and the call state (numbers and names: no other app);
+# launcher.start for "Phone settings" (opens the Settings app). It is also where the person
+# keeps their contacts (contacts.list/get/add/update/remove): no other app reads or writes them.
+[[rule]]
+identity  = "app.phone"
+call      = ["call.*", "launcher.start", "contacts.list", "contacts.get", "contacts.add", "contacts.update", "contacts.remove"]
+subscribe = ["call.state", "call.picture", "contacts.changed"]
+
+# The Ultar Store is the installer UI (DESKTOP-SPEC §7.3): it asks the
+# launcher to list, start, install and uninstall. The launcher
+# still verifies every package signature itself (`launcher.admin` marks the
+# installer identity); the store never touches packages or cells directly.
+# It follows updates.auto_apps (and the shared updates.metered / updates.window.*
+# rules) to install available app updates by itself, and reads net.state to know
+# whether the connection is metered. Exactly those settings, nothing else.
+# Its background service (`ultar-store --service`) uses the same rule, reads updates.notify
+# and posts the update notification with the rights every app has (notify.post,
+# notify.take_invoked, topic notify.invoked: rule app.* above).
+# Runtime components („Linux programs“, „Windows programs“, „Android apps“) come from the
+# Store as two downloaded files: it reads the Linux area's state (foreign.runtime_state),
+# asks the foreign service to install from those files (foreign.runtime_update – the service
+# checks them against the device's built-in keys and asks an administrator itself) and
+# follows that job (foreign.progress). Nothing else of the foreign service.
+# When an installation has no room it asks the launcher what the launcher itself can free
+# (launcher.free_items: leftovers of installations, never data) and has exactly the chosen
+# items freed (launcher.free); it follows the launcher's part of an installation
+# (launcher.progress).
+[[rule]]
+identity = "app.store"
+call     = ["launcher.list", "launcher.start", "launcher.install", "launcher.uninstall",
+            "launcher.free_items", "launcher.free",
+            "launcher.admin", "settings.get", "foreign.runtime_state", "foreign.runtime_update"]
+subscribe = ["settings.changed", "net.state", "foreign.progress", "launcher.progress"]
+
+# The administrator's tools (usettings, udevctl, ulog, uupdate on the root-only
+# socket). For `update.*` the identity must also be listed as admin= in update.conf.
+# `settings.*` includes settings.admin, `devices.*` includes devices.admin,
+# `init.*` includes init.admin (uinit status|start|stop|restart),
+# `launcher.*` includes launcher.admin (ulaunch install|uninstall).
+[[rule]]
+identity  = "system.admin"
+call      = ["settings.*", "devices.*", "update.*", "init.*", "launcher.*", "auth.*", "log.query", "log.stats", "log.read_all"]
+subscribe = ["settings.*", "devices.*", "update.progress"]
+
+# Display service: offers `display`, publishes the connected displays,
+# follows and sets the display settings (risky ones wait for "Keep?") and
+# reports the connected displays (settings.set_displays needs settings.admin).
+[[rule]]
+identity  = "system.displayd"
+register  = ["display"]
+publish   = ["display.outputs"]
+subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved"]
+call      = ["settings.set_displays", "settings.admin", "settings.list", "settings.set", "settings.confirm", "settings.revert"]
+
+# Account service: offers `account`, publishes the users and the Ultar account
+# state, stores passwords in the authentication service (auth.admin: it is
+# the administrator of auth – it asks the user in the system dialog first)
+# and asks the system dialog for an administrator's password. It follows
+# `users.auto_login` (the device setting of the per-user automatic sign-in).
+[[rule]]
+identity = "system.accountd"
+register = ["account"]
+publish  = ["account.users", "account.state"]
+call     = ["auth.users", "auth.verify", "auth.set_secret", "auth.update_user", "auth.remove_user", "auth.admin", "sysdialog.authenticate", "settings.get"]
+subscribe = ["settings.changed"]
+
+# The Settings app (identity app.settings: the launcher's app map names its user id). Exactly
+# the methods and topics of its pages: settings (list, set, confirm/revert a pending change -
+# never settings.admin: keys only an administrator may change are refused by settingsd),
+# displays, drivers (devices.switch/rollback are confirmed by devd as administrator actions),
+# firmware updates, the Ultar account and the users, network, Bluetooth, sound and the energy
+# state (read), update check and progress, how full the storage and the mounted drives are
+# (volumes.usage), the installed apps with
+# their permissions and taking a permission back (launcher.revoke; never launcher.grant: a
+# permission is granted only through the shell's system dialog), and the installed apps that
+# declare each kind as the choices of the default-app rows (launcher.candidates). Administrator
+# actions are confirmed by the services in the system dialog, not by this rule. The apps from
+# other systems (foreign.list/set_choices/remove, the Linux area's state and update): granting
+# such an app more is confirmed by the foreign service in the system dialog as well.
+# A setting that names a file or folder is never typed: Settings starts Files as a picker
+# (launcher.start with the request in the URI) and hears the answer (files.picked, published by
+# Files alone – docs/integration/file-picker.md).
+[[rule]]
+identity  = "app.settings"
+call      = ["settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check", "update.download", "update.apply", "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "volumes.usage", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "display.identify", "display.detect", "display.apply", "display.keep", "display.revert", "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server", "account.set_service", "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create", "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove", "account.user_picture_get", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update", "launcher.start"]
+subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved", "devices.capabilities", "devices.driver_state", "net.wifi", "vpn.state", "display.outputs", "account.users", "account.state", "audio.state", "net.state", "bluetooth.state", "power.state", "update.progress", "foreign.changed", "foreign.progress", "files.picked"]
+
+# The Files app: a program file of another system (.deb, .exe, .msi, .apk) is inspected and
+# offered for installation (foreign.inspect, foreign.install: the service still asks for an
+# administrator's password and shows its progress, foreign.progress).
+# The Files app: opens a file with its default app – the launcher resolves the URI through
+# apps.default.* (launcher.resolve), then Files starts that app (launcher.start v2 with the
+# URI); launcher.list for the installed apps, the drives in the sidebar and their eject
+# buttons, "the drive may be removed" (notify.post, also in app.*).
+[[rule]]
+identity  = "app.files"
+call      = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format", "foreign.inspect", "foreign.install"]
+subscribe = ["volumes.state", "foreign.progress"]
+# As a picker (started with a request in its URI) Files says once what the person chose.
+publish   = ["files.picked"]
+
+# Drives app: the drive list and how full they are, eject, erase and format a removable
+# drive (volumed refuses built-in disks whoever asks).
+[[rule]]
+identity  = "app.disks"
+call      = ["volumes.usage", "volumes.eject", "volumes.format"]
+subscribe = ["volumes.state"]
+
+# The picture viewer: "Text" reads the text in the open picture with the text recognition
+# service (the call wakes it; the picture stays on the device, the service keeps nothing).
+[[rule]]
+identity = "app.images"
+call     = ["ocr.read"]
+
+# The App-Builder (store id km-code-craft.appbuilder): installs the package it built for
+# testing; the launcher verifies the signature and refuses it without launcher.admin.
+[[rule]]
+identity = "app.km-code-craft.appbuilder"
+call     = ["launcher.install"]
+
+# The desktop shell: Super+P (display.apply), "Keep?" answers, identify.
+
+# The sign-in screen tells who signed in on the seat.
+
+# The installer / first start: the first administrator without a dialog
+# (account.setup is a pseudo method: only while no account exists).
+[[rule]]
+identity = "system.installer"
+call     = ["account.setup", "account.user_create", "account.users_list"]
+
+# Authentication service (813, shell work: docs/integration/desktop-shell.md):
+# offers `auth` (hashed passwords and PINs). `auth.admin` is a right, not a
+# call: whoever may call it may set other users' secrets and manage accounts
+# (auth.update_user / auth.remove_user) – the account service.
+
+# Power service (819): offers `power`, publishes the energy state and the
+# power menu's actions, follows who is signed in, ends the machine through
+# init (init.shutdown: the pseudo method init itself asks for), locks the
+# screen before sleep and asks the system dialog when others are signed in.
+[[rule]]
+identity  = "system.powerd"
+register  = ["power"]
+publish   = ["power.state", "power.actions"]
+subscribe = ["session.state"]
+call      = ["init.power", "init.shutdown", "lock.lock", "sysdialog.authenticate"]
+
+# Session service (820): offers `session`, publishes who is signed in,
+# checks accounts with the authentication service, locks the screen for
+# switching and signing out, tells the account service who is in front.
+# It follows `users.parental*`: standard users sign in only in the time window;
+# their sessions end at its end, with a warning before (notify.post).
+[[rule]]
+identity  = "system.sessiond"
+register  = ["session"]
+publish   = ["session.state"]
+subscribe = ["account.users", "settings.changed"]
+call      = ["auth.users", "lock.lock", "account.session", "settings.get", "notify.post"]
+
+# Notification service (821): offers `notify` and publishes its topics.
+[[rule]]
+identity  = "system.notifyd"
+register  = ["notify"]
+publish   = ["notify.posted", "notify.dismissed", "notify.invoked"]
+# Notifications of the person's other devices (mesh.note, shown with the device named) and
+# what may leave this device (mesh.note_mirror; never a private one). session.state tells
+# whether the device is locked (nobody signed in).
+subscribe = ["mesh.note", "session.state"]
+call      = ["mesh.note_mirror"]
+
+# Calendar service (822): offers `calendar`, follows who is in front.
+[[rule]]
+identity  = "system.calendard"
+register  = ["calendar"]
+publish   = ["calendar.changed"]
+subscribe = ["session.state"]
+
+# Contacts service (847, docs/integration/ultar-contactsd.md): offers `contacts`, follows who is
+# in front. Personal data: a user, a directory and an identity of its own – it calls nobody, and
+# no other service may offer `contacts` or publish `contacts.changed`. Who may read or write a
+# contact is named at the callers (app.phone; system.foreign: contacts.list only).
+[[rule]]
+identity  = "system.contactsd"
+register  = ["contacts"]
+publish   = ["contacts.changed"]
+subscribe = ["session.state"]
+
+# The calendar app: its owner's events.
+[[rule]]
+identity  = "app.calendar"
+call      = ["calendar.day", "calendar.add", "calendar.remove"]
+subscribe = ["calendar.changed"]
+
+# Audio service (823): offers `audio`, publishes its state.
+[[rule]]
+identity = "system.audiod"
+register = ["audio"]
+publish  = ["audio.state", "audio.mic", "audio.mic_state", "audio.streams"]
+# accessibility.mono_audio: both channels in every speaker (the sound server mixes them)
+subscribe = ["settings.changed"]
+# foreign.microphones: which apps from other systems the person allowed the microphone
+call     = ["settings.get", "launcher.list", "foreign.microphones"]
+
+# System dialogs (815, shell work): offers `sysdialog` (permission and
+# administrator prompts; the services that ask translate nothing themselves)
+# and asks to keep new display settings.
+
+# Media service (824): offers `media`, publishes the session and the buttons.
+[[rule]]
+identity  = "system.mediad"
+register  = ["media"]
+publish   = ["media.state", "media.command", "media.there"]
+# Play there: the paired devices with a speaker (mesh.state) and the sound, its controls and
+# its end that the mesh carries (mesh.media_*); the sound itself goes out through
+# mesh.media_pcm, the session is opened and ended with mesh.media_open and mesh.media_ctl.
+subscribe = ["mesh.state", "mesh.media_incoming", "mesh.media_pcm_in", "mesh.media_control", "mesh.media_progress"]
+call      = ["mesh.media_open", "mesh.media_pcm", "mesh.media_ctl", "audio.play"]
+
+# Screenshot service (825): offers `capture`, follows who is in front.
+[[rule]]
+identity  = "system.captured"
+register  = ["capture"]
+subscribe = ["session.state", "account.users"]
+# the text recognition runs only while a reading needs it: this call wakes it
+call      = ["ocr.read"]
+
+# Text recognition service (845): offers `ocr` (a picture in, its lines of text out); calls
+# nobody, subscribes to nothing, keeps nothing.
+[[rule]]
+identity  = "system.ocrd"
+register  = ["ocr"]
+
+# Network service (826): offers `net` and `vpn` (WireGuard runs in the same
+# process: busd and logd were at the kernel's 16 groups (32 now), no room for another
+# service user), publishes its state, the Wi-Fi connection and the VPN state,
+# follows the VPN's DNS servers for resolv.conf.
+[[rule]]
+identity  = "system.netd"
+register  = ["net", "vpn"]
+publish   = ["net.state", "net.wifi", "vpn.state"]
+subscribe = ["vpn.state", "settings.changed"]
+call      = ["settings.get"]
+
+# Bluetooth service (827): offers `bluetooth`, publishes its state, asks the
+# person through the system dialog before pairing (`sysdialog.bt_pair`).
+[[rule]]
+identity = "system.btd"
+register = ["bluetooth"]
+publish  = ["bluetooth.state"]
+call     = ["sysdialog.bt_pair"]
+
+# Apps from other systems (launcher profile app.foreign) have no bus socket. This rule names only
+# their right at the sound server (ultar-audiod reads it for the socket app.foreign/sound.sock):
+# they play media – never a call or a ring. `app.foreign.mic` is no program either: it says that
+# such an app may record at all, and the sound server then lets exactly those apps record that
+# the person allowed the microphone (the switch of the app, or an Android app's question;
+# `foreign.microphones`). Without that rule no app from another system ever records.
+[[rule]]
+identity  = "app.foreign"
+call      = ["audio.play"]
+
+[[rule]]
+identity  = "app.foreign.mic"
+call      = ["audio.capture"]
+
+# Apps from other systems (842, docs/integration/ultar-foreign.md): offers `foreign`
+# (inspect a file, install a Linux program, list, change and remove such apps). It asks the
+# system dialog for an administrator's password before any installation
+# (sysdialog.authenticate) and registers each program with the launcher through
+# launcher.install_foreign; `launcher.foreign` is a right, not a call: it lets the launcher
+# take unsigned app.foreign manifests and uninstall foreign apps from exactly this identity.
+# contacts.list: the contacts of the person in front, read page by page and handed only to an
+# Android app the person allowed (devices.rs); no call that writes a contact.
+[[rule]]
+identity  = "system.foreign"
+register  = ["foreign"]
+publish   = ["foreign.progress", "foreign.changed"]
+# camera.prepare: an Android app the person allowed the camera is about to use it (starts the
+# camera service, which runs only while it is needed)
+call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign", "sysdialog.authenticate", "sysdialog.permission", "notify.post", "notify.dismiss", "camera.prepare", "contacts.list"]
+
+# Camera service for apps from other systems (846, docs/integration/ultar-foreign.md § Camera):
+# offers `camera` (one call, camera.prepare, for the service above). The pictures never travel
+# over the bus: an allowed app reads them from the service's stream socket in its cell. Who is
+# allowed: the user ids of the installed apps (launcher.list) that the person allowed the
+# camera (foreign.cameras); foreign.changed tells it when the person changed something.
+[[rule]]
+identity  = "system.camerad"
+register  = ["camera"]
+subscribe = ["foreign.changed"]
+call      = ["launcher.list", "foreign.cameras"]
+
+# Removable-drive service (828): offers `volumes`, follows who is in front and the Storage
+# page settings (settings.get/changed). With automount off it offers a drive with a "Mount"
+# button (notify.post, its own invoked buttons via notify.invoked/take_invoked, withdrawn
+# with notify.dismiss) and warns once when the data partition runs low (notify.post).
+[[rule]]
+identity  = "system.volumed"
+register  = ["volumes"]
+publish   = ["volumes.state"]
+subscribe = ["session.state", "account.users", "settings.changed", "notify.invoked"]
+call      = ["settings.get", "notify.post", "notify.dismiss", "notify.take_invoked"]
+
+# Device mesh (833): offers `mesh`, publishes its state, the incoming offers and their
+# progress; lists and starts apps for what arrives, asks the person through the system
+# dialog before anything is accepted (`sysdialog.handoff`), and lets a paired device with
+# the right "model" think with this device's language model and one with the right
+# "control" ask this device's helper (`agent.ask`). Shared clipboard
+# (docs/integration/mesh-clipboard.md): when an entry of another device arrives it posts one
+# short notice (`notify.post`, at most one in ten seconds, only the device's name inside).
+[[rule]]
+identity  = "system.mesh"
+register  = ["mesh"]
+publish   = ["mesh.state", "mesh.handoff_incoming", "mesh.handoff_progress", "mesh.clipboard", "mesh.view", "mesh.view_serve", "mesh.view_state", "mesh.call_incoming", "mesh.call_progress", "mesh.call_audio", "mesh.note", "mesh.media_incoming", "mesh.media_pcm_in", "mesh.media_control", "mesh.media_progress", "mesh.received"]
+call      = ["launcher.list", "launcher.start", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post"]
+subscribe = ["llm.state"]
+
+# The language model's bus face (835): offers `llm` (state and one answer per call).
+[[rule]]
+identity  = "system.llmbus"
+register  = ["llm"]
+publish   = ["llm.state"]
+# The model service runs while the person has the assistant switched on: it reads that
+# one setting and tells the service manager (`init.switch` reaches only services whose
+# file says `switch = true`).
+call      = ["settings.get", "init.switch"]
+subscribe = ["settings.changed"]
+
+# The cloud model (837): offers `llmcloud`. Only the helper may let it think; only the
+# Settings app may set or clear the person's key, and nobody can read it.
+[[rule]]
+identity = "system.llmcloud"
+register = ["llmcloud"]
+publish  = ["llmcloud.state"]
+
+[[rule]]
+identity  = "app.settings"
+call      = ["llmcloud.set_key", "llmcloud.clear_key", "llmcloud.configure"]
+subscribe = ["llmcloud.state", "agent.state"]
+
+# The helper (834): offers `agent`; its tools are exactly these calls
+# (`docs/integration/ultar-agentd.md`). It reaches every part of the system that has a
+# service here, always as itself: never `settings.admin`, never an account or a user,
+# never another app's permissions. What ends work or cannot be taken back, and a change
+# in a sensitive settings panel, is confirmed by the person first
+# (`sysdialog.authenticate`). The person switches whole areas off (`assistant.reach.*`,
+# which the helper itself never sets) and reads what it did (`agent.activity`).
+[[rule]]
+identity  = "system.agentd"
+register  = ["agent"]
+publish   = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
+subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed",
+             "net.state", "bluetooth.state", "audio.state", "power.state"]
+call      = ["capture.text", "launcher.list", "launcher.start", "launcher.stop", "audio.set_volume", "audio.set_mute", "net.set_wifi",
+             "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "mesh.act", "llm.complete", "llmcloud.complete",
+             "bluetooth.set", "net.set_airplane", "media.play_pause", "media.next", "media.previous",
+             "capture.screenshot", "lock.lock", "power.suspend",
+             "settings.list", "settings.get", "settings.set",
+             "notify.list", "notify.dismiss", "volumes.usage", "volumes.eject", "session.sign_out",
+             # the hardware list (read only: never devices.switch, .rollback or .rescan)
+             "devices.list",
+             # system updates: the state, and looking for a release (never download, apply or offline)
+             "update.status", "update.check",
+             "sysdialog.authenticate", "power.restart", "power.off",
+             # These four services answer only callers they know as part of the system;
+             # the methods the helper may call stay exactly the ones listed above.
+             "media.system", "power.system", "session.system", "notify.system"]
+
+# The person's documents (docs/integration/ultar-agentd.md, Nachtrag 03.12.2026). The office
+# suite (app id `office-suite`) offers the service `office` from its own cell
+# (`ultar-office-agent`); beyond that it has only what every app has. The helper, and nobody
+# else, calls exactly its three methods: `office.tools` and `office.read` only look,
+# `office.change` is one of the helper's dangerous tools (the person confirms in the system
+# dialog first). `launcher.start` in the helper's rule above also starts that service when a
+# call finds nobody.
+[[rule]]
+identity = "app.office-suite"
+register = ["office"]
+
+[[rule]]
+identity = "system.agentd"
+call     = ["office.tools", "office.read", "office.change"]
+
+# Voice control (842, docs/integration/ultar-voiced.md): offers `voice`, publishes its
+# state. It hears the microphone only through the audio service (`audio.capture` is asked
+# only while the person has switched voice control on), speaks through `audio.play` and hands
+# the recognised words to the helper (`agent.ask_voice`; the helper knows it as a voice).
+[[rule]]
+identity  = "system.voiced"
+register  = ["voice"]
+publish   = ["voice.state"]
+subscribe = ["audio.mic"]
+call      = ["audio.capture", "audio.play", "agent.ask_voice"]
+
+# Settings switches voice control on and off and trains the words.
+[[rule]]
+identity  = "app.settings"
+call      = ["voice.*"]
+subscribe = ["voice.state"]
+
+# The Settings app shows what the helper reaches and did, and forgets it on request.
+[[rule]]
+identity  = "app.settings"
+call      = ["agent.clear_activity"]
+subscribe = ["agent.reach", "agent.activity"]
+
+# The shell and the Settings app drive the mesh and ask the helper (own rules, so the
+# long lists above stay as they are).
+[[rule]]
+identity  = "system.shell"
+call      = ["mesh.*", "agent.ask", "agent.cancel", "call.mesh_mute", "media.set_output", "media.there_volume", "media.there_pause"]
+subscribe = ["mesh.*", "agent.state", "agent.progress", "agent.card", "call.mesh", "media.there"]
+
+[[rule]]
+identity  = "app.settings"
+call      = ["mesh.*"]
+subscribe = ["mesh.state", "mesh.handoff_progress"]
+
+# Remote view (docs/integration/remote-view.md). The screen service of the viewed device (843)
+# follows the session the mesh serves, sends the picture pieces, and shows who is watching
+# through a notification with a Stop button. The viewer app asks, types and stops.
+[[rule]]
+identity  = "system.screend"
+register  = ["screend"]
+call      = ["mesh.view_ready", "mesh.view_picture", "mesh.view_locked", "mesh.view_stop", "notify.post", "notify.dismiss", "notify.take_invoked"]
+subscribe = ["mesh.view_serve", "notify.invoked", "session.state"]
+
+[[rule]]
+identity  = "app.remote"
+call      = ["mesh.view_start", "mesh.view_input", "mesh.view_stop"]
+subscribe = ["mesh.state", "mesh.view"]
+
+# The browser (app id `browser`): sound and videos of pages go to the sound server's stream
+# socket for this identity; it plays media, it never records.
+[[rule]]
+identity  = "app.browser"
+call      = ["audio.play"]
+
+# Every app may say what the person is doing in it (what a handoff continues).
+[[rule]]
+identity = "app.*"
+call     = ["mesh.set_activity"]
+
+# The broker itself needs no rule: it is not a client of the bus.

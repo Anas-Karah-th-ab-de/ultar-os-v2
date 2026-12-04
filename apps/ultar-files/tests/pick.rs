@@ -1,0 +1,225 @@
+//! Files as the picker of a file or a folder (`docs/integration/file-picker.md`): started
+//! with a request in its URI, it hands over exactly what the person chose – once, with the
+//! requester's ticket – or "cancelled"; it never opens, installs or offers the trash.
+mod common;
+
+use common::*;
+use ultar_bus::messages::filepick::{request_uri, Purpose};
+use ultar_files::action::Target;
+use ultar_files::Mode;
+use ultar_i18n::Lang;
+use ultar_ui::tokens::ThemeKind;
+
+const TICKET: &str = "00112233445566778899aabbccddeeff";
+
+fn request(start: &str, purpose: Purpose) -> String {
+    request_uri(start, purpose, TICKET).unwrap()
+}
+
+fn root() -> Root {
+    let root = Root::new();
+    root.write("documents/عقود/a.pdf", b"%PDF");
+    root.write("documents/setup.deb", b"!<arch>");
+    root.write("documents/b.txt", b"b");
+    root
+}
+
+#[test]
+fn a_folder_request_hands_over_the_folder_the_person_walked_to() {
+    let root = root();
+    let uri = request("files://documents/", Purpose::Folder);
+    let (mut app, fake) = app(&root, Mode::Window, Lang::De, Some(&uri));
+    // a picker: no trash in the sidebar, the bar with Cancel and Choose
+    assert!(app.built().node(&Target::TrashPlace).is_none());
+    let folder = node(&app, &Target::Item("عقود".into()));
+    double_click(&mut app, folder);
+    assert_eq!(app.state.folder.parts, ["عقود"]);
+    // a file is never opened or taken by a folder request
+    let file = node(&app, &Target::Item("a.pdf".into()));
+    double_click(&mut app, file);
+    assert!(fake.borrow().opened.is_empty() && fake.borrow().picked.is_empty());
+    assert!(!app.is_done());
+    let ok = node(&app, &Target::PickOk);
+    click(&mut app, ok);
+    assert!(app.is_done());
+    let picked = fake.borrow().picked.clone();
+    assert_eq!(picked.len(), 1);
+    assert_eq!(picked[0].ticket, TICKET);
+    let choice = picked[0].choice.clone().unwrap();
+    assert_eq!(choice.uri, "files://documents/عقود");
+    assert_eq!(choice.path, "/data/ultar/areas/documents/عقود");
+    assert_eq!(choice.name, "عقود");
+    // closing afterwards says nothing more
+    app.closed();
+    assert_eq!(fake.borrow().picked.len(), 1);
+}
+
+#[test]
+fn a_whole_place_and_a_drive_can_be_chosen() {
+    let root = root();
+    let uri = request("files://media-pictures/", Purpose::Folder);
+    let (mut app, fake) = app(&root, Mode::Window, Lang::En, Some(&uri));
+    let ok = node(&app, &Target::PickOk);
+    click(&mut app, ok);
+    let choice = fake.borrow().picked[0].choice.clone().unwrap();
+    assert_eq!(choice.path, "/data/ultar/areas/media-pictures");
+    assert_eq!(choice.name, "Pictures");
+
+    let (mut app, fake) = common::app(&root, Mode::Window, Lang::En, Some(&uri));
+    let usb = node(&app, &Target::Drive(0));
+    click(&mut app, usb);
+    let ok = node(&app, &Target::PickOk);
+    click(&mut app, ok);
+    let choice = fake.borrow().picked[0].choice.clone().unwrap();
+    assert_eq!(choice.path, "/run/ultar/media/u/USB");
+    assert_eq!(choice.name, "USB");
+}
+
+#[test]
+fn a_file_request_takes_one_file_by_button_or_double_click() {
+    let root = root();
+    let uri = request("files://documents/", Purpose::File);
+    let (mut app, fake) = app(&root, Mode::Window, Lang::Ar, Some(&uri));
+    let ok = node(&app, &Target::PickOk);
+    // nothing selected: nothing to hand over
+    assert!(app.ui.is_disabled(ok));
+    click(&mut app, ok);
+    assert!(fake.borrow().picked.is_empty());
+    // a folder is walked into, not taken
+    let folder = node(&app, &Target::Item("عقود".into()));
+    click(&mut app, folder);
+    let ok = node(&app, &Target::PickOk);
+    assert!(app.ui.is_disabled(ok));
+    // a file selected: the button takes it
+    let file = node(&app, &Target::Item("b.txt".into()));
+    click(&mut app, file);
+    let ok = node(&app, &Target::PickOk);
+    assert!(!app.ui.is_disabled(ok));
+    click(&mut app, ok);
+    assert!(app.is_done());
+    let choice = fake.borrow().picked[0].choice.clone().unwrap();
+    assert_eq!(choice.path, "/data/ultar/areas/documents/b.txt");
+
+    // a package of another system is a file like any other here: no install sheet
+    let (mut app, fake) = common::app(&root, Mode::Window, Lang::Ar, Some(&uri));
+    let deb = node(&app, &Target::Item("setup.deb".into()));
+    double_click(&mut app, deb);
+    assert!(app.state.dialog.is_none() && fake.borrow().inspected.is_empty());
+    assert_eq!(
+        fake.borrow().picked[0].choice.as_ref().unwrap().name,
+        "setup.deb"
+    );
+}
+
+#[test]
+fn cancel_and_closing_answer_cancelled_once() {
+    let root = root();
+    let uri = request("files://documents/", Purpose::File);
+    let (mut app, fake) = app(&root, Mode::Window, Lang::De, Some(&uri));
+    let cancel = node(&app, &Target::PickCancel);
+    click(&mut app, cancel);
+    assert!(app.is_done());
+    app.closed();
+    let picked = fake.borrow().picked.clone();
+    assert_eq!(picked.len(), 1);
+    assert_eq!(
+        (picked[0].ticket.as_str(), &picked[0].choice),
+        (TICKET, &None)
+    );
+
+    let (mut app, fake) = common::app(&root, Mode::Window, Lang::De, Some(&uri));
+    app.closed();
+    assert_eq!(fake.borrow().picked.len(), 1);
+    assert!(fake.borrow().picked[0].choice.is_none());
+}
+
+#[test]
+fn an_ordinary_window_and_an_odd_request_are_no_picker() {
+    let root = root();
+    for uri in [
+        "files://documents/".to_owned(),
+        "files://documents/?pick=folder&ticket=short".to_owned(),
+        "files://documents/?pick=drive&ticket=00112233445566778899aabbccddeeff".to_owned(),
+    ] {
+        let (mut app, fake) = app(&root, Mode::Window, Lang::En, Some(&uri));
+        assert!(app.state.outside.pick.is_none(), "{uri}");
+        assert!(app.built().node(&Target::PickOk).is_none());
+        app.closed();
+        assert!(fake.borrow().picked.is_empty());
+    }
+    // the desktop surface never becomes a picker
+    let uri = request("files://desktop/", Purpose::Folder);
+    let (app, _) = app(&root, Mode::Desk, Lang::En, Some(&uri));
+    assert!(app.state.outside.pick.is_none());
+}
+
+#[test]
+fn the_picker_is_drawn_in_arabic_and_english() {
+    let root = root();
+    for (lang, theme) in [(Lang::Ar, ThemeKind::Dark), (Lang::En, ThemeKind::Light)] {
+        let uri = request("files://documents/", Purpose::Folder);
+        let (mut app, _) = app(&root, Mode::Window, lang, Some(&uri));
+        let _ = theme;
+        app.ui.layout();
+        let img = ultar_ui::snapshot::Image::from_canvas(
+            &ultar_ui::snapshot::render(&mut app.ui).unwrap(),
+        );
+        let first = &img.rgba[..4];
+        assert!(img.rgba.chunks(4).any(|p| p != first));
+        // the bar's buttons lie inside the window
+        let size = app.ui.size();
+        for t in [Target::PickOk, Target::PickCancel] {
+            let r = app.ui.rect(node(&app, &t)).unwrap();
+            assert!(
+                r.x >= 0.0 && r.x + r.w <= size.w && r.y + r.h <= size.h,
+                "{t:?} {r:?}"
+            );
+        }
+        if let Ok(dir) = std::env::var("ULTAR_FILES_SHOTS") {
+            let png = img.encode_png().unwrap();
+            let path = std::path::Path::new(&dir).join(format!("files-pick-{}.png", lang.code()));
+            ultar_ui::snapshot::write_atomic(&path, &png).unwrap();
+        }
+    }
+}
+
+#[test]
+fn save_as_hands_over_a_new_name_in_the_folder_the_person_walked_to() {
+    use ultar_ui::event::ActionKind;
+    let root = root();
+    // the request suggests a name; that last part is not a folder to open
+    let uri = request("files://documents/Bericht.docx", Purpose::Save);
+    let (mut app, fake) = app(&root, Mode::Window, Lang::De, Some(&uri));
+    assert!(app.state.folder.parts.is_empty());
+    let pick = app.state.outside.pick.clone().unwrap();
+    assert_eq!(
+        (pick.purpose, pick.name.as_str()),
+        (Purpose::Save, "Bericht.docx")
+    );
+    let folder = node(&app, &Target::Item("عقود".into()));
+    double_click(&mut app, folder);
+    // a name that is taken, one with a slash, an empty one: the button does nothing
+    let field = node(&app, &Target::PickName);
+    for bad in ["a.pdf", "x/y.docx", "  ", ".."] {
+        app.ui.set_text(field, bad).unwrap();
+        act(&mut app, field, ActionKind::TextChanged);
+        let ok = node(&app, &Target::PickOk);
+        click(&mut app, ok);
+        assert!(fake.borrow().picked.is_empty() && !app.is_done(), "{bad:?}");
+    }
+    let field = node(&app, &Target::PickName);
+    app.ui.set_text(field, "Vertrag neu.docx").unwrap();
+    act(&mut app, field, ActionKind::TextChanged);
+    let ok = node(&app, &Target::PickOk);
+    click(&mut app, ok);
+    assert!(app.is_done());
+    let choice = fake.borrow().picked[0].choice.clone().unwrap();
+    assert_eq!(choice.uri, "files://documents/عقود/Vertrag%20neu.docx");
+    assert_eq!(
+        choice.path,
+        "/data/ultar/areas/documents/عقود/Vertrag neu.docx"
+    );
+    assert_eq!(choice.name, "Vertrag neu.docx");
+    // Files itself wrote nothing: the requester saves
+    assert!(!exists(&root.path("documents/عقود/Vertrag neu.docx")));
+}

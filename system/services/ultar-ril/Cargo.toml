@@ -1,0 +1,18 @@
+[package]
+name = "ultar-ril"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+
+[lib]
+name = "ultar_ril"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-ril"
+path = "src/main.rs"
+
+[dependencies]
+ultar-radio = { path = "../ultar-radio" }
+ultar-bus = { path = "../../core/ultar-bus" }
+libc = "0.2"

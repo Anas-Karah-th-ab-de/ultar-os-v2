@@ -1,0 +1,12 @@
+appkit.screen.overview = Overview
+appkit.screen.entry = Add and change
+appkit.screen.search = Search
+appkit.doc.list = List
+appkit.doc.stock = Stock overview
+appkit.doc.made = Made on {date}
+appkit.doc.rows = Entries: {count}
+appkit.doc.total = Total {field}: {sum}
+appkit.doc.low = Below the minimum: {count}
+appkit.doc.low_title = To reorder
+appkit.yes = Yes
+appkit.no = No

@@ -1,0 +1,16 @@
+[package]
+name = "ultar-exfat"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "exFAT, read-only, for the Ultar kernel as pure logic: the boot sector, the cluster chains and the directories of a volume, enough to list folders and read files of a Windows-formatted stick, card or partition - no_std, no hardware access"
+
+[lib]
+name = "ultar_exfat"
+path = "src/lib.rs"
+
+[dependencies]
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]

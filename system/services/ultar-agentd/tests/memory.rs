@@ -1,0 +1,277 @@
+//! The real `ultar-agentd` keeping notes and tasks: a note is a private file in the
+//! helper's folder, removing one is confirmed by the person, and while incognito nothing
+//! is kept, nothing kept is read, and no model gets a word of it.
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use ultar_bus::messages::agent::{Answer, Ask, StepOutcome, ACT_KEY, INCOGNITO_KEY};
+use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
+use ultar_bus::messages::settings::{Changed, Get, GetReply, Set, SetReply, SettingValue};
+use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, AuthenticateReply};
+use ultar_bus::{BusError, Call, Client, ErrorCode};
+use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
+
+const POLICY: &str = r#"
+[[rule]]
+identity = "system.agentd"
+register = ["agent"]
+publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
+subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed"]
+call = ["llm.complete", "settings.get", "settings.set", "sysdialog.authenticate"]
+
+[[rule]]
+identity = "system.stand_in"
+register = ["llm", "settings", "sysdialog"]
+publish = ["llm.state", "settings.changed"]
+
+[[rule]]
+identity = "system.shell"
+call = ["agent.ask"]
+"#;
+
+#[derive(Default)]
+struct Seen {
+    script: Mutex<Vec<&'static str>>,
+    /// Every prompt a model was given.
+    prompts: Mutex<Vec<String>>,
+    confirm: AtomicBool,
+    /// The helper switched incognito off for this start (it does that once).
+    reset: AtomicBool,
+    asked_to_confirm: Mutex<Vec<String>>,
+}
+
+struct Bench {
+    _world: World,
+    _daemon: Daemon,
+    shell: Client,
+    stand_in: Client,
+    seen: Arc<Seen>,
+    state: PathBuf,
+}
+
+fn serve(world: &World, seen: &Arc<Seen>) {
+    let s = seen.clone();
+    world.serve("system.stand_in", "llm", move |request| {
+        if let Ok(ask) = request.decode::<Complete>() {
+            s.prompts.lock().unwrap().push(ask.prompt);
+            let mut script = s.script.lock().unwrap();
+            let text = if script.is_empty() {
+                String::new()
+            } else {
+                script.remove(0).to_owned()
+            };
+            let ok = !text.is_empty();
+            let _ = request.reply(&Completion { ok, text });
+        }
+    });
+    let s = seen.clone();
+    world.serve("system.stand_in", "settings", move |request| {
+        if let Ok(get) = request.decode::<Get>() {
+            // the person switched acting on; nothing else is set
+            let value = (get.key == ACT_KEY).then_some(SettingValue::Flag(true));
+            let _ = request.reply(&GetReply { value });
+        } else if let Ok(set) = request.decode::<Set>() {
+            s.reset.fetch_or(set.key == INCOGNITO_KEY, Ordering::SeqCst);
+            let _ = request.reply(&SetReply { changed: true });
+        } else {
+            let _ = request.fail(ErrorCode::UnknownMethod);
+        }
+    });
+    let s = seen.clone();
+    world.serve("system.stand_in", "sysdialog", move |request| {
+        if let Ok(ask) = request.decode::<Authenticate>() {
+            s.asked_to_confirm.lock().unwrap().push(ask.action.key);
+            let result = if s.confirm.load(Ordering::SeqCst) {
+                AuthResult::Authorized
+            } else {
+                AuthResult::Cancelled
+            };
+            let _ = request.reply(&AuthenticateReply { result });
+        }
+    });
+}
+
+fn bench(tag: &str) -> Bench {
+    let ids = ["system.agentd", "system.stand_in", "system.shell"];
+    let world = World::new(tag, POLICY, &ids);
+    let seen = Arc::new(Seen::default());
+    serve(&world, &seen);
+    let stand_in = world.client("system.stand_in");
+    let ready = LlmState {
+        ready: true,
+        model: "own".into(),
+        class: ModelClass::Small,
+    };
+    stand_in.publish(&ready).unwrap();
+    let state = world.subdir("agent-state");
+    let args = ["--state", state.to_str().unwrap()];
+    let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
+    Bench {
+        shell: world.client("system.shell"),
+        _world: world,
+        _daemon: daemon,
+        stand_in,
+        seen,
+        state,
+    }
+}
+
+fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
+    let mut last = Err(BusError::Timeout);
+    wait_until(WAIT, || {
+        last = client.call(c, Duration::from_secs(30));
+        !matches!(last, Err(BusError::Remote(ErrorCode::UnknownService)))
+    });
+    last
+}
+
+fn tool(name: &str, arg: &str, value: &str) -> [&'static str; 2] {
+    let line = format!("{{\"tool\":\"{name}\",\"args\":{{\"{arg}\":\"{value}\"}}}}");
+    [Box::leak(line.into_boxed_str()), "{\"say\":\"ok\"}"]
+}
+
+/// Asks with the model saying `script`, until the first step has the outcome `wanted`
+/// (the model, or a setting, may still be on its way). The request never begins with a
+/// word the smallest help understands.
+fn ask(b: &Bench, script: &[&'static str], wanted: StepOutcome) -> Answer {
+    let ask = Ask::new("please, as I said");
+    let mut answer = None;
+    let reached = wait_until(WAIT, || {
+        *b.seen.script.lock().unwrap() = script.to_vec();
+        answer = call(&b.shell, &ask).ok();
+        let first = answer.as_ref().and_then(|a| a.steps.first());
+        first.is_some_and(|s| s.outcome == wanted)
+    });
+    assert!(reached, "{answer:?}");
+    answer.unwrap()
+}
+
+fn files(b: &Bench, shelf: &str) -> Vec<String> {
+    let Ok(dir) = std::fs::read_dir(b.state.join(shelf)) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = dir
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+fn incognito(b: &Bench, on: bool) {
+    let changed = Changed {
+        key: INCOGNITO_KEY.into(),
+        value: SettingValue::Flag(on),
+    };
+    b.stand_in.publish(&changed).unwrap();
+}
+
+#[test]
+fn a_note_is_a_private_file_and_forgetting_it_is_confirmed_by_the_person() {
+    let b = bench("agent-memory-notes");
+    let kept = ask(
+        &b,
+        &tool("remember", "text", "the door code is 4711"),
+        StepOutcome::Done,
+    );
+    assert_eq!(kept.steps[0].tool, "remember");
+    assert_eq!(files(&b, "memory"), ["1.note"]);
+    let file = b.state.join("memory/1.note");
+    assert_eq!(
+        std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let dir = std::fs::metadata(b.state.join("memory")).unwrap();
+    assert_eq!(dir.permissions().mode() & 0o777, 0o700);
+    // the model is told the note when it asks for it, as the result of the tool
+    ask(&b, &tool("recall", "about", "door"), StepOutcome::Done);
+    let told = |b: &Bench| {
+        let prompts = b.seen.prompts.lock().unwrap();
+        prompts
+            .iter()
+            .any(|p| p.contains("#1: the door code is 4711"))
+    };
+    assert!(told(&b));
+    // a note that is not there: said at once, the person is not asked
+    ask(&b, &tool("forget", "id", "7"), StepOutcome::Failed);
+    assert!(b.seen.asked_to_confirm.lock().unwrap().is_empty());
+    // forgetting: nothing goes without the person's confirmation
+    ask(&b, &tool("forget", "id", "1"), StepOutcome::NotConfirmed);
+    assert_eq!(
+        *b.seen.asked_to_confirm.lock().unwrap(),
+        ["agent.action.forget"]
+    );
+    assert_eq!(files(&b, "memory"), ["1.note"]);
+    b.seen.confirm.store(true, Ordering::SeqCst);
+    ask(&b, &tool("forget", "id", "all"), StepOutcome::Done);
+    assert!(files(&b, "memory").is_empty());
+    // tasks: added, done, deleted after the confirmation
+    ask(
+        &b,
+        &tool("task_add", "text", "call the bank"),
+        StepOutcome::Done,
+    );
+    ask(&b, &tool("task_done", "id", "1"), StepOutcome::Done);
+    let text = std::fs::read_to_string(b.state.join("tasks/1.task")).unwrap();
+    assert!(
+        text.contains("\"done\":true") && text.contains("call the bank"),
+        "{text}"
+    );
+    ask(&b, &tool("task_delete", "id", "1"), StepOutcome::Done);
+    assert!(files(&b, "tasks").is_empty());
+    assert_eq!(
+        b.seen.asked_to_confirm.lock().unwrap().last().unwrap(),
+        "agent.action.task_delete"
+    );
+}
+
+#[test]
+fn incognito_keeps_nothing_and_gives_no_model_a_kept_word() {
+    let b = bench("agent-memory-incognito");
+    ask(
+        &b,
+        &tool("remember", "text", "the safe opens with 9321"),
+        StepOutcome::Done,
+    );
+    b.seen.prompts.lock().unwrap().clear();
+    // the helper switches incognito off once after its start: only then the person's
+    // switch stays
+    assert!(wait_until(WAIT, || b.seen.reset.load(Ordering::SeqCst)));
+    incognito(&b, true);
+    // nothing is kept
+    ask(
+        &b,
+        &tool("remember", "text", "a second secret"),
+        StepOutcome::Failed,
+    );
+    ask(
+        &b,
+        &tool("task_add", "text", "a secret task"),
+        StepOutcome::Failed,
+    );
+    assert_eq!(files(&b, "memory"), ["1.note"]);
+    assert!(files(&b, "tasks").is_empty());
+    // nothing kept is read: no model is given a word of the note
+    ask(&b, &tool("recall", "about", ""), StepOutcome::Failed);
+    ask(
+        &b,
+        &["{\"tool\":\"tasks\"}", "{\"say\":\"ok\"}"],
+        StepOutcome::Failed,
+    );
+    let leaked = |b: &Bench| {
+        let prompts = b.seen.prompts.lock().unwrap();
+        prompts.iter().any(|p| p.contains("9321"))
+    };
+    assert!(!leaked(&b));
+    // and nothing is removed behind the person's back either
+    b.seen.confirm.store(true, Ordering::SeqCst);
+    ask(&b, &tool("forget", "id", "all"), StepOutcome::Failed);
+    assert!(b.seen.asked_to_confirm.lock().unwrap().is_empty());
+    assert_eq!(files(&b, "memory"), ["1.note"]);
+    // incognito off: the note is there again
+    incognito(&b, false);
+    ask(&b, &tool("recall", "about", ""), StepOutcome::Done);
+    assert!(leaked(&b));
+}

@@ -1,0 +1,55 @@
+//! Flow test of `audio.streams` in the engine: which apps hold a stream, told on change.
+
+use super::*;
+
+fn told(r: &mut Rig) -> Vec<Vec<Holder>> {
+    let all = std::mem::take(&mut r.events);
+    let streams = |e: Event| match e {
+        Event::Streams(holders) => Some(holders),
+        _ => None,
+    };
+    all.into_iter().filter_map(streams).collect()
+}
+
+#[test]
+fn the_apps_with_an_open_stream_are_told_when_the_set_changes() {
+    let who = [
+        ("app.browser", play_rights()),
+        ("app.foreign", play_rights()),
+        ("system.calld", call_rights()),
+    ];
+    let mut r = Rig::new("streams", &who);
+    // the browser's own socket, and the socket all apps from other systems share
+    let me = my_uid();
+    r.eng.listeners[0].app = Some("browser".into());
+    let members = Members::default();
+    members.lock().unwrap().push(me);
+    r.eng.listeners[1].profile = Some(("app.foreign".into(), members));
+    let (browser, foreign) = (Holder::App("browser".into()), Holder::Uid(me));
+    r.run(20);
+    assert!(told(&mut r).is_empty(), "nobody yet: nothing to tell");
+    // opened: the app of the socket, and on the shared socket the user behind the connection
+    let a = r.connect("app.browser", media()).unwrap();
+    r.run(20);
+    assert_eq!(told(&mut r), [vec![browser.clone()]]);
+    let b = r.connect("app.foreign", media()).unwrap();
+    r.run(20);
+    assert_eq!(told(&mut r), [vec![browser.clone(), foreign.clone()]]);
+    // a second stream of the same app and a system service's call: the set is the same
+    let b2 = r.connect("app.foreign", media()).unwrap();
+    let call = r.connect("system.calld", capture(48_000, 1)).unwrap();
+    r.run(200);
+    assert!(told(&mut r).is_empty(), "told without a change");
+    // one of two streams closed: the app still holds one
+    drop(b2);
+    r.run(200);
+    assert!(told(&mut r).is_empty());
+    // closed
+    drop(b);
+    r.run(200);
+    assert_eq!(told(&mut r), [vec![browser]]);
+    drop(a);
+    r.run(200);
+    assert_eq!(told(&mut r), [Vec::<Holder>::new()]);
+    drop(call);
+}

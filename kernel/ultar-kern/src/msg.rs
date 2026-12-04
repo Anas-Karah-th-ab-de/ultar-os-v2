@@ -1,0 +1,55 @@
+//! Texts of the kernel's own messages that are not shell words (the message module of ultar-check):
+//! errors of the ext4 writer and boot lines. The language-dependent shell words stay in sprache.rs.
+
+/// The ext4 writer found no room (the caller maps it to `ENOSPC`).
+pub const EXT4_NO_SPACE: &str = "Datenträger voll";
+/// The directory a new entry belongs to does not exist (the caller maps it to `ENOENT`).
+pub const EXT4_NO_DIR: &str = "Verzeichnis fehlt";
+/// The place a new entry belongs to is not a directory (the caller maps it to `ENOTDIR`).
+pub const EXT4_NOT_DIR: &str = "kein Verzeichnis";
+/// A file whose blocks need more extent leaves than the writer builds.
+pub const EXT4_FRAGMENTED: &str = "Datei zu zerstückelt";
+/// Inline data (EXT4_INLINE_DATA_FL) is read, never written.
+pub const EXT4_INLINE: &str = "Inline-Daten nicht unterstützt";
+/// An empty name, one over 255 bytes or a symbolic link target that does not fit.
+pub const EXT4_BAD_NAME: &str = "ungültiger Name";
+/// A large file that cannot grow piece by piece: no extents, a hole, blocks not written yet.
+pub const EXT4_NOT_DENSE: &str = "große Datei mit Lücken oder ohne Extents: wird nicht stückweise geschrieben";
+/// A large file was changed on the disk by another writer while it was open piece by piece.
+pub const EXT4_CHANGED: &str = "Datei wurde inzwischen ersetzt";
+/// A block of a file could not be read.
+pub const EXT4_READ: &str = "Lesefehler";
+/// Boot line: the second low window belongs to processes.
+pub const WINDOW_OPEN: &str = "[speicher] Fenster 0x7c000000-0x80000000 für feste Adressen (Wine, Windows-Programme): frei";
+/// Boot line: firmware data, the framebuffer or device memory keeps the window closed.
+pub const WINDOW_CLOSED: &str = "[speicher] Fenster 0x7c000000-0x80000000: Firmware oder Bildspeicher liegt dort – Programme mit festen Adressen dort (Wine) starten nicht";
+/// Status line: the third low window (room below 2 GiB for the Android runtime).
+pub fn big_window(open: bool, low_mb: u64) -> alloc::string::String {
+    let state = if open { "frei" } else { "zu (unter 4 GiB Speicher oder belegt)" };
+    alloc::format!("[speicher] Fenster 0x10000000-0x50000000 für Speicher unter 2 GiB (Android-Laufzeit): {state}; unter 2 GiB frei: {low_mb} MB")
+}
+
+/// Device or firmware memory the kernel reaches lies in the third low window: it closes.
+pub fn big_window_closes(start: u64, end: u64) -> alloc::string::String {
+    alloc::format!("[speicher] {start:#x}-{end:#x} liegt im Fenster 0x10000000-0x50000000: Fenster zu")
+}
+
+/// A process made a mapping of its own memory object executable (a JIT's code heap).
+pub fn own_code(name: &str, tgid: u64) -> alloc::string::String {
+    alloc::format!("[speicher] {name} ({tgid}): eigener Speicher wird ausführbar (JIT)")
+}
+
+/// Boot line: no memory for the scheduler stack of a further core (the remaining cores stay off).
+pub const NO_SCHED_STACK: &str = "kein Speicher für den Stapel eines weiteren Kerns – die übrigen Kerne bleiben aus";
+/// Stop line: the fault lies in the guard page below a kernel stack.
+pub const KSTACK_OVERRUN: &str = "Kernel-Stapel übergelaufen (Schutzseite getroffen)";
+/// Boot line: no TCO timer of a known chipset.
+pub const WATCHDOG_NONE: &str = "[wachhund] kein Hardware-Wachhund (TCO) gefunden";
+/// Boot line: the previous start ended by the hardware watchdog.
+pub const WATCHDOG_LAST: &str = "[wachhund] der letzte Start endete durch den Hardware-Wachhund (Kern hing)";
+/// Boot line: the firmware or a strap keeps NO_REBOOT set.
+pub const WATCHDOG_LOCKED: &str = "[wachhund] Neustart durch den Wachhund ist vom Chipsatz gesperrt (NO_REBOOT) – aus";
+/// Boot line: the timer took no value or did not start.
+pub const WATCHDOG_REFUSED: &str = "[wachhund] Zeitgeber nimmt keinen Wert an – aus";
+/// Boot line: the watchdog is armed; followed by version, port and seconds.
+pub const WATCHDOG_ARMED: &str = "[wachhund] Hardware-Wachhund aktiv: Neustart, wenn der Kern nicht mehr antwortet";

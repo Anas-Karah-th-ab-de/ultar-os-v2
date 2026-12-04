@@ -1,0 +1,17 @@
+[package]
+name = "ultar-dl3"
+version = "0.9.0"
+edition = "2021"
+license = "GPL-2.0-only"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "DisplayLink DL3 dock protocol for the Ultar kernel as pure logic (test branch): wire framing, the HDCP 2.2 key exchange and its crypto - no_std, no hardware access. Protocol after the Vino driver (GPL-2.0)"
+
+[lib]
+name = "ultar_dl3"
+path = "src/lib.rs"
+
+[dependencies]
+aes = { version = "0.8", default-features = false }
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]

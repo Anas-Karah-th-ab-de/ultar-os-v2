@@ -1,0 +1,39 @@
+[package]
+name = "ultar-devd"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "The Ultar device daemon: device events, driver selection with health check, fallback, quarantine and remembered choices; daemon ultar-devd and tool udevctl."
+
+[dependencies]
+ultar-driverpkg = { path = "../ultar-driverpkg" }
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+ultar-hal-system = { path = "../../hal/ultar-hal-system" }
+ultar-sys = { path = "../../hal/ultar-sys" }
+ultar-bus = { path = "../ultar-bus" }
+ultar-service = { path = "../ultar-service" }
+ultar-i18n = { path = "../ultar-i18n" }
+
+[lib]
+name = "ultar_devd"
+path = "src/lib.rs"
+
+
+[[bin]]
+name = "ultar-devd"
+path = "src/bin/ultar-devd.rs"
+
+[[bin]]
+name = "ultar-devd-seat"
+path = "src/bin/ultar-devd-seat.rs"
+
+[[bin]]
+name = "udevctl"
+path = "src/bin/udevctl.rs"
+
+[dev-dependencies]
+# tests/seat.rs sends a device event over netlink (hot-plug test).
+rustix = { version = "1", default-features = false, features = ["std", "net"] }
+ultar-profile = { path = "../ultar-profile" }

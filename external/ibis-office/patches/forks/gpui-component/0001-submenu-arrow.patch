@@ -1,0 +1,14 @@
+diff --git a/src/menu/popup_menu.rs b/src/menu/popup_menu.rs
+index ed67a4b..846acb2 100644
+--- a/src/menu/popup_menu.rs
++++ b/src/menu/popup_menu.rs
+@@ -1660,7 +1660,8 @@ impl PopupMenu {
+                                     None => label.clone().into_any_element(),
+                                 })
+                                 .child(
+-                                    Icon::new(IconName::ChevronRight)
++                                    // Modified by KM Code Craft (2026-12-03): the arrow points where a mirrored layout reads on.
++                                    Icon::new(if gpui::layout_mirrored() { IconName::ChevronLeft } else { IconName::ChevronRight })
+                                         .xsmall()
+                                         .text_color(cx.theme().muted_foreground),
+                                 ),

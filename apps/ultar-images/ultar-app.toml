@@ -1,0 +1,36 @@
+# Ultar picture viewer – app manifest (docs/APP-RULES.md §3, docs/integration/ultar-images.md).
+id          = "images"
+version     = "0.1.0"
+publisher   = "km-code-craft"
+kind        = "native"
+min_os      = "2.0"
+category    = "system"
+name        = "app.images.name"
+description = "app.images.desc"
+icon        = "kind-image"
+
+[form]
+factors     = ["phone", "tablet", "laptop", "desktop"]
+modes       = ["mobile", "desktop"]
+
+[needs]
+required    = []
+optional    = []
+
+[open]
+# files://<area>/<path> – a picture of the user (Files opens .png, .jpg, .gif, .webp, .bmp, .ico
+# with it: the default app of the kind "photos").
+schemes      = ["files"]
+multi_window = true
+
+[permissions]
+# ocr.read: "Text" reads the text in the open picture (on the device; the service keeps nothing).
+bus         = ["ocr.read"]
+# The user's places, to look only (the cell binds each at /areas/<name>).
+files       = ["home", "documents", "downloads", "media:pictures", "desktop", "removable"]
+network     = "none"
+background  = false
+
+[limits]
+memory_mb   = 512
+cpu         = "foreground"

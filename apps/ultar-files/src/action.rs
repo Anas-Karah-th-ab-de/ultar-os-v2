@@ -1,0 +1,212 @@
+//! What a node of the window means (CLICKS.md ids in the comments) and what the app must
+//! do outside its state (effects).
+
+use crate::fs::Loc;
+use crate::model::JobKind;
+
+/// The meaning of a node, given when the view is built.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// `files.back`.
+    Back,
+    /// `files.forward`.
+    Forward,
+    /// `files.place`: index into `State::places`.
+    Place(usize),
+    /// `files.drive`: index into `State::drives`.
+    Drive(usize),
+    /// `files.eject`: index into `State::drives`.
+    Eject(usize),
+    /// `files.trashplace`.
+    TrashPlace,
+    /// `files.search`.
+    Search,
+    /// `files.newfolder`.
+    NewFolder,
+    /// Grid / list switch.
+    ViewMode,
+    /// The list of items (grid or table).
+    Items,
+    /// `files.item`: the item's name.
+    Item(String),
+    /// Empty the trash (trash toolbar).
+    EmptyTrash,
+    /// The text field of the rename dialog.
+    RenameField,
+    /// Confirm the dialog.
+    DialogOk,
+    /// The second choice of a dialog (keep both, eject anyway …).
+    DialogAlt,
+    /// Close the dialog.
+    DialogCancel,
+    /// Cancel the running job.
+    JobCancel,
+    /// The sort choice of the list view.
+    Sort,
+    /// Compact layout: the button that opens the places menu.
+    PlacesMenu,
+    /// Picker: hand over what is chosen.
+    PickOk,
+    /// Picker: cancel.
+    PickCancel,
+    /// Picker, "Save as": the field with the new file's name.
+    PickName,
+    /// Install sheet: the internet switch.
+    ForeignInternet,
+    /// Install sheet: the local network.
+    ForeignLan,
+    /// Install sheet: one of the person's folders (contract word).
+    ForeignFolder(String),
+}
+
+/// Commands of the context menus and shortcuts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// Open the selected items.
+    Open,
+    /// Copy to the clipboard.
+    Copy,
+    /// Cut to the clipboard.
+    Cut,
+    /// Paste into the folder.
+    Paste,
+    /// Rename the selected item.
+    Rename,
+    /// Move the selected items to the trash.
+    Trash,
+    /// Show properties.
+    Properties,
+    /// Restore from the trash.
+    Restore,
+    /// Delete for good (trash).
+    Purge,
+    /// Empty the trash.
+    EmptyTrash,
+    /// New folder.
+    NewFolder,
+    /// Select all.
+    SelectAll,
+    /// Undo.
+    Undo,
+    /// Eject the drive shown.
+    Eject,
+    /// Install an app from another system (`.deb`, `.exe`, `.msi`, `.apk`).
+    Install,
+    /// Unpack the selected archive into a new folder.
+    Extract,
+    /// Pack the selected items into a zip.
+    Compress,
+    /// Look into the selected archive without unpacking it.
+    Peek,
+    /// Erase and format the removable drive shown.
+    Format,
+}
+
+impl Command {
+    /// Every command in menu id order.
+    pub const ALL: [Command; 19] = [
+        Command::Open,
+        Command::Copy,
+        Command::Cut,
+        Command::Paste,
+        Command::Rename,
+        Command::Trash,
+        Command::Properties,
+        Command::Restore,
+        Command::Purge,
+        Command::EmptyTrash,
+        Command::NewFolder,
+        Command::SelectAll,
+        Command::Undo,
+        Command::Eject,
+        Command::Install,
+        Command::Extract,
+        Command::Compress,
+        Command::Peek,
+        Command::Format,
+    ];
+
+    /// Menu item id.
+    pub fn id(self) -> u32 {
+        Command::ALL.iter().position(|c| *c == self).unwrap_or(0) as u32
+    }
+
+    /// The command of a menu item id.
+    pub fn from_id(id: u32) -> Option<Command> {
+        Command::ALL.get(id as usize).copied()
+    }
+
+    /// i18n key of its menu label.
+    pub fn key(self) -> &'static str {
+        match self {
+            Command::Open => "files.cmd.open",
+            Command::Copy => "files.cmd.copy",
+            Command::Cut => "files.cmd.cut",
+            Command::Paste => "files.cmd.paste",
+            Command::Rename => "files.cmd.rename",
+            Command::Trash => "files.cmd.trash",
+            Command::Properties => "files.cmd.properties",
+            Command::Restore => "files.cmd.restore",
+            Command::Purge => "files.cmd.purge",
+            Command::EmptyTrash => "files.cmd.empty_trash",
+            Command::NewFolder => "files.cmd.new_folder",
+            Command::SelectAll => "files.cmd.select_all",
+            Command::Undo => "files.cmd.undo",
+            Command::Eject => "files.cmd.eject",
+            Command::Install => "files.cmd.install",
+            Command::Extract => "files.cmd.extract",
+            Command::Compress => "files.cmd.compress",
+            Command::Peek => "files.cmd.peek",
+            Command::Format => "files.cmd.format",
+        }
+    }
+}
+
+/// What the app does outside its state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Effect {
+    /// List the shown folder again.
+    Reload,
+    /// Start a job in the background.
+    Job(JobKind),
+    /// Look into an archive and show what it holds.
+    Peek(crate::fs::Loc),
+    /// Unpack an archive; a locked one asks for its password first.
+    Unpack(crate::fs::Loc),
+    /// Erase and format the drive `id` under `name`; `true`: overwrite all of it first.
+    Format(String, String, bool),
+    /// Open `uri` with `app` (`launcher.start` v2); `fallback` is the Store page to offer
+    /// when the app is not installed.
+    Launch {
+        /// App id.
+        app: String,
+        /// What to open.
+        uri: String,
+    },
+    /// Open `uri` with its default app: the launcher resolves it through `apps.default.*`
+    /// (`launcher.resolve`), then Files starts that app.
+    Open {
+        /// What to open.
+        uri: String,
+        /// The item's name (for "no app can open it").
+        name: String,
+    },
+    /// `volumes.eject`.
+    Eject(String),
+    /// Create the folder and then rename it (new folder).
+    NewFolder(Loc),
+    /// Rename one item.
+    Rename(Loc, String),
+    /// Focus the items after a rebuild.
+    FocusItems,
+    /// Focus the search field after a rebuild (Ctrl+F, Ctrl+L as in other file managers).
+    FocusSearch,
+    /// Ask the service what the file at `path` (as the device sees it) is.
+    ForeignInspect(String),
+    /// Install the file of the open sheet with its choices.
+    ForeignInstall,
+    /// Start an app (just installed).
+    StartApp(String),
+    /// Picker: answer the request with this place (`None`: cancelled) and close.
+    Picked(Option<Loc>),
+}

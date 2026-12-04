@@ -1,0 +1,29 @@
+# docker compose up -d   – ultraos-server + Caddy (TLS). Vorher: echo "ULTRAOS_SECRET=$(openssl rand -hex 32)" > secret.env
+services:
+  ultraos:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: kmcodecraft/ultraos-server
+    restart: always
+    env_file: secret.env
+    environment:
+      # Only the caddy container reaches this service (no published port). Its address is in a
+      # private Docker network, so X-Forwarded-For from these ranges is believed for rate limiting.
+      ULTRAOS_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
+      ULTRAOS_LOG: warn
+    volumes:
+      - daten:/var/lib/ultraos
+    ulimits:
+      nofile: 65536
+  caddy:
+    image: caddy:2
+    restart: always
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile.docker:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on: [ultraos]
+volumes:
+  daten:
+  caddy:

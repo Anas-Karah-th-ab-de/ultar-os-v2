@@ -1,0 +1,245 @@
+# ultar-files – نصوص تطبيق الملفات (العربية هي المرجع)
+app.files.name = الملفات
+app.files.desc = تصفّح مجلداتك وملفاتك وسلة المحذوفات وذاكرات USB.
+files.places = الأماكن
+files.place.home = المجلد الرئيسي
+files.place.documents = المستندات
+files.place.downloads = التنزيلات
+files.place.pictures = الصور
+files.place.music = الموسيقى
+files.place.videos = الفيديو
+files.place.desktop = سطح المكتب
+files.place.trash = سلة المحذوفات
+files.place.drive = ذاكرة {name}
+files.place.disk = قرص {name} (للقراءة فقط)
+files.eject = إخراج ذاكرة {name}
+files.back = رجوع
+files.forward = إلى الأمام
+files.search = ابحث في {place}
+files.view_mode = طريقة العرض
+files.items = العناصر
+files.desk.name = سطح المكتب
+files.count = {count ->
+    [zero] لا عناصر
+    [one] عنصر واحد
+    [two] عنصران
+    [few] {count} عناصر
+    [many] {count} عنصرًا
+   *[other] {count} عنصر
+}
+files.new_folder_name = مجلد جديد
+files.cmd.open = فتح
+files.cmd.copy = نسخ
+files.cmd.cut = قص
+files.cmd.paste = لصق
+files.cmd.rename = إعادة التسمية
+files.cmd.trash = نقل إلى سلة المحذوفات
+files.cmd.properties = الخصائص
+files.cmd.restore = استعادة
+files.cmd.purge = حذف نهائي
+files.cmd.empty_trash = إفراغ السلة
+files.cmd.new_folder = مجلد جديد
+files.cmd.select_all = تحديد الكل
+files.cmd.undo = تراجع
+files.cmd.eject = إخراج
+files.col.name = الاسم
+files.col.size = الحجم
+files.col.modified = آخر تعديل
+files.col.kind = النوع
+files.kind.folder = مجلد
+files.kind.text = مستند
+files.kind.sheet = جدول بيانات
+files.kind.image = صورة
+files.kind.audio = ملف صوتي
+files.kind.video = فيديو
+files.kind.archive = أرشيف
+files.kind.web = صفحة ويب
+files.kind.link = اختصار
+files.kind.other = ملف
+files.empty.folder = هذا المجلد فارغ
+files.empty.search = لا نتائج لهذا البحث
+files.empty.trash = سلة المحذوفات فارغة
+files.cancel = إلغاء
+files.close = إغلاق
+files.rename.title = إعادة تسمية «{name}»
+files.rename.field = الاسم الجديد
+files.empty_trash.title = إفراغ سلة المحذوفات؟
+files.empty_trash.message = {count ->
+    [zero] لا شيء في السلة.
+    [one] سيُحذف عنصر واحد نهائيًا ولا يمكن استعادته.
+    [two] سيُحذف عنصران نهائيًا ولا يمكن استعادتهما.
+    [few] ستُحذف {count} عناصر نهائيًا ولا يمكن استعادتها.
+    [many] سيُحذف {count} عنصرًا نهائيًا ولا يمكن استعادتها.
+   *[other] سيُحذف {count} عنصر نهائيًا ولا يمكن استعادتها.
+}
+files.purge.title = {count ->
+    [one] حذف العنصر نهائيًا؟
+    [two] حذف العنصرين نهائيًا؟
+   *[other] حذف {count} عناصر نهائيًا؟
+}
+files.purge.message = لا يمكن التراجع عن الحذف النهائي.
+files.properties.title = خصائص «{name}»
+files.prop.kind = النوع
+files.prop.size = الحجم
+files.prop.modified = آخر تعديل
+files.prop.place = المكان
+files.prop.mode = الأذونات
+files.prop.origin = المكان الأصلي
+files.conflict.title = يوجد عنصر باسم «{name}» من قبل
+files.conflict.message = اختر ما يحدث للعناصر التي لها الاسم نفسه.
+files.conflict.skip = تخطٍّ
+files.conflict.keep_both = الاحتفاظ بالاثنين
+files.conflict.replace = استبدال
+files.busy.title = الذاكرة قيد الاستخدام
+files.busy.message = ما زال تطبيق يستخدم ملفات على هذه الذاكرة. أغلق الملفات ثم حاول مرة أخرى.
+files.busy.retry = حاول مرة أخرى
+files.job.progress = تقدّم العملية
+files.job.cancel = إيقاف
+files.notice.copied = {count ->
+    [one] نُسخ «{name}»
+    [two] نُسخ عنصران
+   *[other] نُسخت {count} عناصر
+}
+files.notice.moved = {count ->
+    [one] نُقل «{name}»
+    [two] نُقل عنصران
+   *[other] نُقلت {count} عناصر
+}
+files.notice.trashed = {count ->
+    [one] نُقل «{name}» إلى سلة المحذوفات
+    [two] نُقل عنصران إلى سلة المحذوفات
+   *[other] نُقلت {count} عناصر إلى سلة المحذوفات
+}
+files.notice.restored = {count ->
+    [one] استُعيد «{name}»
+   *[other] استُعيدت {count} عناصر
+}
+files.notice.purged = حُذفت العناصر نهائيًا
+files.notice.emptied = أُفرغت سلة المحذوفات
+files.notice.undone = تم التراجع
+files.notice.cancelled = أُوقفت العملية
+files.notice.ejected = يمكنك الآن نزع ذاكرة {name} بأمان
+files.notice.no_app = لا يوجد تطبيق لفتح «{name}»
+files.notice.open_failed = تعذّر فتح «{name}»: التطبيق لم يبدأ
+files.error.not_found = العنصر غير موجود
+files.error.exists = يوجد عنصر بهذا الاسم
+files.error.permission = لا تملك إذنًا لهذا المكان
+files.error.link = هذا اختصار ولا يُفتح من هنا
+files.error.not_folder = هذا ليس مجلدًا
+files.error.no_space = لا توجد مساحة كافية
+files.error.not_empty = المجلد ليس فارغًا
+files.error.bad_name = اسم غير صالح
+files.error.no_area = هذا المكان غير متاح للتطبيق
+files.error.into_itself = لا يمكن وضع مجلد داخل نفسه
+files.error.too_deep = المجلد عميق أو كبير جدًا
+files.error.bad_record = سجل سلة المحذوفات تالف
+files.error.busy = العنصر قيد الاستخدام
+files.error.cancelled = أُوقفت العملية
+files.error.io = تعذّرت القراءة أو الكتابة
+files.error.service = الخدمة غير متاحة الآن
+files.error.refused = رُفض الطلب
+files.error.folder_hint = اختر مكانًا آخر من الشريط الجانبي.
+files.hint.permission = النظام يمنع هذا التطبيق من الكتابة أو القراءة هنا. اطلب الإذن من مدير الجهاز أو اختر مكانًا آخر.
+files.hint.no_space = احذف ملفات لا تحتاجها أو أفرغ سلة المحذوفات ثم حاول مرة أخرى.
+files.hint.link = الاختصارات لا تُتبع حفاظًا على أمان ملفاتك.
+files.hint.no_area = لم يُمنح التطبيق الوصول إلى هذا المكان.
+files.hint.name = اختر اسمًا آخر بلا شرطة مائلة وبطول معقول.
+files.hint.retry = حاول مرة أخرى بعد قليل.
+files.thumb.unsupported = لا معاينة لهذا النوع
+files.thumb.too_large = الصورة أكبر من أن تُعايَن
+files.thumb.damaged = الصورة تالفة
+
+## تطبيقات من أنظمة أخرى (docs/FREMD-APPS.md): نافذة التثبيت
+files.cmd.install = تثبيت
+files.foreign.title = تثبيت «{name}»؟
+files.foreign.title.done = تم تثبيت «{name}»
+files.foreign.title.problem = لا يمكن تثبيت «{name}»
+files.foreign.install = تثبيت
+files.foreign.open = فتح
+files.foreign.reading = جارٍ قراءة الملف…
+files.foreign.starting = يبدأ التثبيت…
+files.foreign.running_hint = أكّد في حوار النظام بكلمة مرور أحد المديرين. يمكنك إغلاق هذه النافذة: يستمر التثبيت.
+files.foreign.done = «{name}» موجود الآن في قائمة التطبيقات، ويعمل في خليته المعزولة الخاصة به.
+files.foreign.details = معلومات الملف
+files.foreign.unchecked = لم تفحصه KM Code Craft
+files.foreign.unchecked_hint = هذا الملف من نظام آخر. يشغّله Ultar OS في خلية معزولة خاصة به، ولا يحصل إلا على ما تسمح به هنا. اسمح فقط بما يحتاجه فعلاً.
+files.foreign.may_use = ما يمكن للتطبيق استخدامه – كل شيء مطفأ حتى تشغّله أنت:
+files.foreign.internet = الإنترنت
+files.foreign.internet_hint = أبداً ليس هذا الجهاز نفسه ولا تطبيقاته الأخرى ولا خدماته.
+files.foreign.lan = الشبكة المحلية
+files.foreign.lan_hint = الطابعات والأجهزة الأخرى في شبكتك.
+files.foreign.folders = مجلداتك التي يمكنه قراءتها وتغييرها:
+files.foreign.kind = النوع
+files.foreign.kind.linux = برنامج لينكس
+files.foreign.kind.windows = برنامج ويندوز
+files.foreign.kind.android = تطبيق أندرويد
+files.foreign.kind.unknown = نوع غير معروف
+files.foreign.name = الاسم (حسب الملف)
+files.foreign.version = الإصدار
+files.foreign.publisher = الناشر
+files.foreign.publisher_said = {name} – حسب الملف، غير مفحوص
+files.foreign.no_publisher = الملف لا يذكر ناشراً
+files.foreign.step.confirm = بانتظار التأكيد
+files.foreign.step.prepare = جارٍ التحضير
+files.foreign.step.install = جارٍ التثبيت
+files.foreign.step.register = جارٍ الإضافة إلى قائمة التطبيقات
+files.foreign.unreadable = لا يمكن قراءة الملف. تأكّد أنه كامل وأنه في أحد مجلداتك.
+files.foreign.too_large = الملف أكبر من أن يُثبَّت.
+files.foreign.invalid = لا يمكن تثبيت هذا الملف من هنا.
+files.foreign.unknown = لا يستطيع Ultar OS تثبيت هذا النوع من الملفات.
+files.foreign.not_yet = يحتاج هذا البرنامج إلى جزء من Ultar OS غير مثبّت على هذا الجهاز («برامج ويندوز» أو «تطبيقات أندرويد»). يمكن دائماً تثبيت برامج لينكس (‎.deb).
+files.foreign.runtime_missing = ثبّت أولاً مكوّن «برامج Linux» من متجر Ultar.
+files.foreign.busy = هناك تثبيت آخر يعمل. حاول مجدداً عندما ينتهي.
+files.foreign.no_service = خدمة التطبيقات من الأنظمة الأخرى لا تجيب. حاول لاحقاً.
+files.foreign.refused = رفضت الخدمة الطلب.
+files.foreign.cancelled = لم يُؤكَّد التثبيت. لم يُثبَّت شيء.
+files.foreign.failed.damaged = الملف تالف أو ليس ما يدّعيه. لم يُثبَّت شيء.
+files.foreign.failed.refused = رفضت منطقة لينكس الحزمة (أجزاء ناقصة أو نص تثبيت فاشل). لم يُثبَّت شيء.
+files.foreign.failed.no_programs = الحزمة لا تحتوي برنامجاً بنافذة. لم يُثبَّت شيء.
+files.foreign.failed.network = فشل تنزيل لازم للتثبيت. لم يُثبَّت شيء.
+files.foreign.failed.space = لا توجد مساحة كافية. لم يُثبَّت شيء.
+files.foreign.failed.launcher = تعذّرت إضافة التطبيق. لم يُثبَّت شيء.
+files.foreign.failed.no_confirmation = تعذّر طلب التأكيد. لم يُثبَّت شيء.
+files.foreign.failed.signer_changed = التحديث موقّع من جهة أخرى غير التطبيق المثبّت، فلم يُثبَّت.
+files.foreign.failed.older = هذه نسخة أقدم من المثبّتة، فلم تُثبَّت.
+files.foreign.refusal.needs_arm = هذا التطبيق مبني لمعالجات ARM فقط ويحتاج إلى جهاز بمعالج ARM.
+files.foreign.refusal.needs_other_processor = هذا التطبيق مبني لمعالج آخر ولا يعمل على هذا الجهاز.
+files.foreign.refusal.unsigned = التطبيق غير موقّع، فلا يمكن التحقق من مصدره عند التحديثات.
+files.foreign.refusal.old_signature = التطبيق موقّع بالطريقة القديمة (v1) فقط، وهي لا تحمي الملف كاملاً.
+files.foreign.refusal.bad_signature = التوقيع لا يتطابق: تغيّر الملف بعد توقيعه.
+files.foreign.refusal.no_start_screen = ليس للتطبيق شاشة بدء.
+files.foreign.refusal.runtime_missing = مكوّن «تطبيقات أندرويد» غير مثبّت.
+files.foreign.failed.internal = حدث خطأ ما. لم يُثبَّت شيء.
+files.notice.installed = تم تثبيت «{name}»
+files.notice.install_cancelled = لم يُثبَّت «{name}»
+files.notice.install_failed = تعذّر تثبيت «{name}»
+files.pick.title.file = اختيار ملف
+files.pick.title.folder = اختيار مجلد
+files.pick.file = اختر ملفًا من «{place}»
+files.pick.folder = اختيار المجلد «{place}»
+files.pick.choose = اختيار
+files.pick.cancel = إلغاء
+files.pick.save = حفظ في «{place}» باسم
+files.pick.name = اسم الملف
+files.pick.save_here = حفظ
+files.pick.title.save = حفظ ملف
+files.cmd.extract = فكّ الضغط هنا
+files.cmd.compress = ضغط في ملف zip
+files.cmd.peek = عرض المحتويات
+files.password.title = كلمة المرور لـ«{name}»
+files.password.field = كلمة المرور
+files.cmd.format = تهيئة…
+files.format.title = تهيئة «{name}»؟
+files.format.message = سيُحذف كل ما على هذا القرص. لا يمكن التراجع عن ذلك.
+files.format.flash = «محو كامل» يكتب فوق القرص كله مرة واحدة (بطيء). في أقراص USB وبطاقات الذاكرة وأقراص SSD قد تبقى آثار في كتل احتياطية لا يصل إليها النظام.
+files.format.quick = تهيئة فقط
+files.format.full = محو كامل
+files.notice.formatting = تجري تهيئة «{name}». سيظهر من جديد عند الانتهاء.
+files.notice.format_refused = لا يمكن تهيئة «{name}» الآن (قيد الاستخدام أو ليس قرصًا قابلًا للإزالة).
+files.contents.title = محتويات {name}
+files.contents.count = {count} عنصرًا
+files.contents.more = أكثر من {count} عنصر؛ الأولى منها:
+files.contents.rest = … و{count} أخرى
+files.notice.unreadable = تعذّرت قراءة هذا الأرشيف.
+files.notice.extracted = تم فكّ «{name}» في مجلد جديد
+files.notice.packed = تم إنشاء الأرشيف

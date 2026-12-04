@@ -1,0 +1,44 @@
+//! `ultar-agentd` – the local helper of Ultar OS (area 4, system services).
+//!
+//! The person asks in words; the helper answers and does what was asked through the system
+//! bus. It has no power of its own: every action is a bus call its policy rule allows, and
+//! anything dangerous is confirmed by the person in the system dialog first.
+//!
+//! It reaches every part of the system that has a service on the bus ([`tools`]); the
+//! person switches whole areas off in Settings, and reads there what it did ([`activity`]).
+//!
+//! Where it thinks follows the device ([`brain`]): with the device's own model, with the
+//! model of a paired device that lends it (the mesh), or – when there is neither – with
+//! the smallest help ([`minimal`]): fixed commands understood without any model.
+//!
+//! What the person wants done again and again is kept as a flow ([`flows`]): a description of
+//! when to use which of the helper's tools – nothing is compiled, nothing new is reached.
+//!
+//! What the person tells it to remember, and their tasks, are kept as short notes
+//! ([`memory`]); it keeps nothing on its own.
+#![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+pub mod activity;
+pub mod brain;
+pub mod flows;
+pub mod help;
+pub mod links;
+pub mod memory;
+pub mod minimal;
+pub mod model;
+mod msg;
+pub mod service;
+pub mod session;
+pub mod shelf;
+pub mod toolbox;
+mod toolbox_flows;
+pub mod toolbox_memory;
+mod toolbox_more;
+pub mod toolbox_office;
+pub mod toolbox_system;
+pub mod toolbox_update;
+pub mod tools;
+
+pub use service::AgentService;

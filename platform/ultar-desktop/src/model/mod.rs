@@ -1,0 +1,28 @@
+//! State of the desktop without drawing: apps and windows, time and calendar, quick
+//! settings, notifications, search. Everything here is plain data with pure functions, so
+//! that the views and the click handling can be tested without a compositor.
+
+pub mod apps;
+pub mod autohide;
+pub mod calc;
+pub mod calendar;
+pub mod calls;
+pub mod characters;
+pub mod desk_files;
+pub mod helper;
+pub mod history;
+pub mod media;
+pub mod mesh;
+pub mod metrics;
+pub mod notes;
+pub mod places;
+pub mod prefs;
+pub mod quick;
+pub mod search;
+pub mod services;
+pub mod state;
+pub mod store;
+pub mod time;
+pub mod wifi;
+
+pub use state::{BarPlace, Desktop, Open, QuickPage, Shape};

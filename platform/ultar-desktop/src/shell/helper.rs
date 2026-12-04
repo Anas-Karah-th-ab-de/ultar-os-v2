@@ -1,0 +1,114 @@
+//! The helper's sheet (Super+H, the quick settings' button, a request from the search):
+//! ask, see each step, stop waiting, open what the helper may do.
+
+use super::bar::{launch, SETTINGS};
+use super::{Effect, Opening, Outcome, Shell};
+use crate::model::helper::MAX_ASK;
+use crate::model::services::Call;
+use crate::model::Open;
+
+/// The setting of incognito (`ultar_bus::messages::agent_reach::INCOGNITO_KEY`).
+pub const INCOGNITO: &str = "assistant.incognito";
+
+/// The Settings page of the helper.
+pub const SETTINGS_PAGE: &str = "assistant";
+
+/// Opens or closes the sheet. Without the helper service the sheet says that the helper is
+/// off and leads to Settings › Assistant – a key or button that did nothing left the person
+/// with no sign that a helper exists.
+pub(super) fn toggle(s: &mut Shell) -> Outcome {
+    s.toggle(Open::Helper)
+}
+
+/// Text typed into the field.
+pub(super) fn typed(s: &mut Shell, text: &str) -> Outcome {
+    s.d.overview.helper.query = text.chars().take(MAX_ASK).collect();
+    Outcome {
+        effects: Vec::new(),
+        bar: false,
+        popup: true,
+    }
+}
+
+fn ask(s: &mut Shell, text: &str) -> Outcome {
+    if !s.d.overview.sources.helper {
+        return Outcome::none();
+    }
+    let Some(asked) = s.d.overview.helper.ask(text) else {
+        return Outcome::none();
+    };
+    let mut out = Outcome::surfaces();
+    let mode = s.d.overview.helper.mode;
+    out.effects
+        .push(Effect::Service(Call::AskHelper(asked, mode)));
+    out
+}
+
+/// Enter or "Send": the typed request goes to the helper.
+pub(super) fn send(s: &mut Shell) -> Outcome {
+    let text = s.d.overview.helper.query.clone();
+    ask(s, &text)
+}
+
+/// "Ask the helper" in the search: the sheet opens and shows the steps; while the helper
+/// is still busy the answer comes as a notification.
+pub(super) fn ask_from_search(s: &mut Shell, text: &str) -> Outcome {
+    s.d.overview.query.clear();
+    if s.d.overview.helper.busy() {
+        s.d.open = Open::None;
+        let ask = Call::AskHelper(text.to_owned(), s.d.overview.helper.mode);
+        return Outcome::effect_and_close(Effect::Service(ask));
+    }
+    s.d.open = Open::Helper;
+    ask(s, text)
+}
+
+/// "Stop": the person no longer waits; what was done stays done.
+pub(super) fn stop(s: &mut Shell) -> Outcome {
+    if s.d.overview.helper.stop() {
+        // the helper itself stops too: no further tool is used for the request
+        let mut out = Outcome::surfaces();
+        out.effects.push(Effect::Service(Call::StopHelper));
+        out
+    } else {
+        Outcome::none()
+    }
+}
+
+/// The gear: what the helper reaches and did, in Settings.
+pub(super) fn settings(s: &mut Shell) -> Outcome {
+    launch(s, SETTINGS, Opening::settings_page(SETTINGS_PAGE))
+}
+
+/// A tab of the quick question: how the next request is meant.
+pub(super) fn mode(s: &mut Shell, index: usize) -> Outcome {
+    if s.d.overview.helper.choose(index) {
+        Outcome::surfaces()
+    } else {
+        Outcome::none()
+    }
+}
+
+/// Incognito on or off (Super+Shift+P, the switch of the sheet): the setting is the truth,
+/// the sheet shows the new state at once.
+pub(super) fn incognito(s: &mut Shell) -> Outcome {
+    if !s.d.overview.sources.helper {
+        return Outcome::none();
+    }
+    let on = !s.d.overview.helper.incognito;
+    s.d.overview.helper.incognito = on;
+    let mut out = Outcome::surfaces();
+    let value = ultar_bus::messages::settings::SettingValue::Flag(on);
+    out.effects
+        .push(Effect::Setting(INCOGNITO.to_owned(), value));
+    out
+}
+
+/// Esc in the sheet: a running request stops first, the sheet closes on the next Esc.
+pub(super) fn escape(s: &mut Shell) -> Outcome {
+    if s.d.overview.helper.busy() {
+        stop(s)
+    } else {
+        s.close()
+    }
+}

@@ -1,0 +1,37 @@
+# End-to-end tests: the device client (ultar-cloud + ultar-pkg) against the real server.
+# Test-only crate; the coordinator removes the [workspace] table on integration.
+[workspace]
+
+[package]
+name = "ultar-cloud-e2e"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "End-to-end tests of the Ultar cloud client against ultraos-server"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+ultar-cloud = { path = "../../system/services/ultar-cloud" }
+ultar-pkg = { path = "../../system/core/ultar-pkg" }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+ultraos-server = { path = "../ultraos-server" }
+ultar-call = { path = "../../system/services/ultar-call" }
+tokio = { version = "1", features = ["full"] }
+tempfile = "3"
+serde_json = "1"
+
+[dev-dependencies]
+# TLS only for the live check against the release server (tests/live_server.rs).
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+ureq = { version = "2", default-features = false, features = ["tls", "json"] }
+futures-util = "0.3"
+rusqlite = { version = "0.31", features = ["bundled"] }
+
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

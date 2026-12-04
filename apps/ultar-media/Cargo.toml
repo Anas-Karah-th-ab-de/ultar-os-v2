@@ -1,0 +1,28 @@
+[package]
+name = "ultar-media"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Ultar OS media player: the music and videos of a folder (area 6, apps)"
+
+[lib]
+name = "ultar_media"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-media"
+path = "src/bin/ultar-media.rs"
+
+[dependencies]
+ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
+ultar-surface = { path = "../../platform/ultar-surface" }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+# The player is the system's (also the browser's): decoders, one clock, the sound server.
+ultar-playback = { path = "../../platform/ultar-playback" }
+# files:// URIs below the granted areas, opened without following a link.
+ultar-place = { path = "../../platform/ultar-place" }
+
+[dev-dependencies]
+ultar-ui = { path = "../../platform/ultar-ui" }
+ultar-playback = { path = "../../platform/ultar-playback", features = ["fixtures"] }

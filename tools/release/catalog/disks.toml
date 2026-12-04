@@ -1,0 +1,36 @@
+[[app]]
+id = "disks"
+category = "office"
+icon = "disk"
+publisher = "KM Code Craft"
+source = "ultar"
+version = "@VERSION@"
+size_download = @SIZE@
+package = "@PACKAGE@"
+sha256 = "@SHA256@"
+file_types = []
+requires = []
+[app.name]
+ar = "الأقراص"
+en = "Drives"
+de = "Datenträger"
+[app.summary]
+ar = "تخزين هذا الجهاز وأقراصه: الامتلاء، الإخراج، التهيئة."
+en = "The storage of this device and its drives: how full they are, eject, format."
+de = "Der Speicher dieses Geräts und seine Laufwerke: Belegung, Auswerfen, Formatieren."
+[app.description]
+ar = "تخزين هذا الجهاز وأقراصه: الامتلاء، الإخراج، التهيئة."
+en = "The storage of this device and its drives: how full they are, eject, format."
+de = "Der Speicher dieses Geräts und seine Laufwerke: Belegung, Auswerfen, Formatieren."
+[[app.permissions]]
+id = "files"
+[app.permissions.reason]
+ar = "لا يفتح ملفاتك؛ يسأل خدمة الأقراص فقط"
+en = "Does not open your files; it only asks the drive service"
+de = "Öffnet keine Ihrer Dateien; fragt nur den Laufwerksdienst"
+[[app.permissions]]
+id = "network"
+[app.permissions.reason]
+ar = "لا يتّصل بالإنترنت"
+en = "Does not connect to the internet"
+de = "Verbindet sich nicht mit dem Internet"

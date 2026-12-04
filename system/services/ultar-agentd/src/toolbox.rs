@@ -1,0 +1,349 @@
+//! The tools on the real system: each one is a typed call on the system bus, made with
+//! the helper's own identity. What the bus policy does not allow the helper, it cannot do.
+
+use crate::model::{Thinker, MAX_TOKENS};
+use crate::tools::{self, Call, Outcome, Risk, Toolbox};
+use std::time::Duration;
+use ultar_bus::messages::agent::{Brain, Card, CardState, Progress, StepOutcome};
+use ultar_bus::messages::audio::{AudioOutcome, SetMute, SetVolume};
+use ultar_bus::messages::launcher::{launcher_id, List, Role, Start};
+use ultar_bus::messages::llm::Complete;
+use ultar_bus::messages::llm_cloud::CloudComplete;
+use ultar_bus::messages::mesh::{HandoffSend, MeshState, SendFile, SendOutcome};
+use ultar_bus::messages::mesh_model::Think;
+use ultar_bus::messages::mesh_remote::Act;
+use ultar_bus::messages::net::{NetOutcome, SetWifi};
+use ultar_bus::messages::power::{ActionOutcome, PowerOff, Restart};
+use ultar_bus::messages::sysdialog::{self, AuthResult, Authenticate};
+use ultar_bus::{Client, Text, TextArg};
+
+pub(crate) const CALL_TIME: Duration = Duration::from_secs(5);
+/// How long another device's helper may take.
+const REMOTE_TIME: Duration = Duration::from_secs(155);
+/// How long a model may take for one answer.
+pub const THINK_TIME: Duration = Duration::from_secs(125);
+/// The helper's app id in the trusted dialog.
+pub const APP_ID: &str = "org.ultar.helper";
+
+/// The tools on the bus.
+pub struct BusTools<'a> {
+    /// The helper's connection.
+    pub client: &'a Client,
+    /// What the helper reaches now, in words for the model.
+    pub reach: String,
+    /// What the helper did lately, in words for the model.
+    pub lately: String,
+    /// Number of the request (its card).
+    pub id: u64,
+    /// What was asked, as the card shows it (empty while incognito).
+    pub shown: String,
+    /// What the person closed (a flow run from a request stays inside it).
+    pub limits: tools::Limits,
+    /// Where the flows are kept (`None`: this helper keeps none).
+    pub flows: Option<crate::flows::Store>,
+    /// The person's notes and tasks (`None`: incognito, or this helper keeps none).
+    pub memory: Option<crate::memory::Book>,
+    /// Set when the person stopped the request.
+    pub stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+pub(crate) fn done(ok: bool, told: &str) -> Outcome {
+    let outcome = if ok {
+        StepOutcome::Done
+    } else {
+        StepOutcome::Failed
+    };
+    (outcome, told.to_owned())
+}
+
+pub(crate) fn flag(text: &str) -> Option<bool> {
+    match text {
+        "true" | "on" | "1" => Some(true),
+        "false" | "off" | "0" => Some(false),
+        _ => None,
+    }
+}
+
+pub(crate) const BAD: &str = "bad argument";
+
+impl BusTools<'_> {
+    fn apps(&self) -> Outcome {
+        match self.client.call(&List {}, CALL_TIME) {
+            Ok(list) => {
+                let ids: Vec<String> = list.apps.into_iter().map(|a| a.app).collect();
+                done(true, &ids.join(", "))
+            }
+            Err(_) => done(false, "the app list is not reachable"),
+        }
+    }
+
+    fn open(&self, app: &str) -> Outcome {
+        let start = Start {
+            app: launcher_id(app).to_owned(),
+            role: Role::Ui,
+            activation_token: None,
+            uri: None,
+            new_window: false,
+        };
+        done(self.client.call(&start, CALL_TIME).is_ok(), "")
+    }
+
+    fn volume(&self, percent: &str) -> Outcome {
+        let Some(percent) = percent.parse::<u8>().ok().filter(|p| *p <= 100) else {
+            return done(false, BAD);
+        };
+        let reply = self.client.call(&SetVolume { percent }, CALL_TIME);
+        done(reply.is_ok_and(|r| r.outcome == AudioOutcome::Done), "")
+    }
+
+    fn mute(&self, on: &str) -> Outcome {
+        let Some(on) = flag(on) else {
+            return done(false, BAD);
+        };
+        let reply = self.client.call(&SetMute { on }, CALL_TIME);
+        done(reply.is_ok_and(|r| r.outcome == AudioOutcome::Done), "")
+    }
+
+    fn wifi(&self, on: &str) -> Outcome {
+        let Some(on) = flag(on) else {
+            return done(false, BAD);
+        };
+        let reply = self.client.call(&SetWifi { on }, CALL_TIME);
+        done(reply.is_ok_and(|r| r.outcome == NetOutcome::Done), "")
+    }
+
+    fn devices(&self) -> Outcome {
+        let state = self
+            .client
+            .subscribe::<MeshState>()
+            .and_then(|s| s.recv_timeout(CALL_TIME));
+        let Ok(state) = state else {
+            return done(false, "the mesh is not reachable");
+        };
+        let list: Vec<String> = state
+            .peers
+            .iter()
+            .filter(|p| p.paired)
+            .map(|p| {
+                let how = if p.reachable {
+                    "connected"
+                } else {
+                    "not connected"
+                };
+                format!("{} = {} ({how})", p.id, p.name)
+            })
+            .collect();
+        done(true, &list.join("; "))
+    }
+
+    fn offered(outcome: Result<SendOutcome, ultar_bus::BusError>) -> Outcome {
+        match outcome {
+            Ok(SendOutcome::Offered { target, .. }) => done(
+                true,
+                &format!("offered to {}; it asks its person", target.name),
+            ),
+            Ok(SendOutcome::Choose(targets)) => {
+                let list: Vec<String> = targets
+                    .iter()
+                    .map(|t| format!("{} = {}", t.device, t.name))
+                    .collect();
+                done(
+                    false,
+                    &format!("several devices, name one: {}", list.join("; ")),
+                )
+            }
+            Ok(SendOutcome::NoTarget) => done(false, "no paired device can take it now"),
+            Ok(SendOutcome::NoActivity) => done(false, "nothing is open that can be handed over"),
+            Err(_) => done(false, "the mesh is not reachable"),
+        }
+    }
+
+    fn continue_on(&self, device: &str) -> Outcome {
+        let target = (!device.is_empty()).then(|| device.to_owned());
+        Self::offered(self.client.call(&HandoffSend { target }, CALL_TIME))
+    }
+
+    fn send_file(&self, device: &str, path: &str) -> Outcome {
+        let send = SendFile {
+            device: device.to_owned(),
+            path: path.to_owned(),
+        };
+        Self::offered(self.client.call(&send, CALL_TIME))
+    }
+
+    fn ask_device(&self, device: &str, request: &str) -> Outcome {
+        let act = Act {
+            device: device.to_owned(),
+            text: request.to_owned(),
+        };
+        match self.client.call(&act, REMOTE_TIME) {
+            Ok(reply) if reply.ok => {
+                let steps: Vec<String> = reply
+                    .steps
+                    .iter()
+                    .map(|s| format!("{} {:?}", s.tool, s.outcome))
+                    .collect();
+                let all = reply.steps.iter().all(|s| s.outcome == StepOutcome::Done);
+                done(all && !steps.is_empty(), &steps.join("; "))
+            }
+            Ok(_) => done(false, "that device is not connected or does not allow it"),
+            Err(_) => done(false, "the mesh is not reachable"),
+        }
+    }
+
+    /// The person confirms a dangerous action in the system dialog (an administrator's
+    /// password); without that nothing happens.
+    pub(crate) fn confirmed(&self, tool: &str) -> bool {
+        self.confirmed_for(tool, &[])
+    }
+
+    /// Like [`Self::confirmed`], and the dialog names what the action is used on
+    /// (`on`: data, the arguments of the action's text).
+    pub(crate) fn confirmed_for(&self, tool: &str, on: &[&str]) -> bool {
+        // whoever watches sees that this step waits for the person
+        self.note(&Progress::Waiting(tool.to_owned()));
+        let mut action = Text::key(&format!("agent.action.{tool}"));
+        for word in on {
+            action = action.with(TextArg::Verbatim((*word).to_owned()));
+        }
+        let ask = Authenticate {
+            app_id: APP_ID.to_owned(),
+            app_name: "helper".to_owned(),
+            action,
+        };
+        let wait = Duration::from_millis(sysdialog::CALL_TIMEOUT_MS);
+        let reply = self.client.call(&ask, wait);
+        reply.is_ok_and(|r| r.result == AuthResult::Authorized)
+    }
+
+    fn power(&self, tool: &str) -> Outcome {
+        let reply = match tool {
+            "restart" => self.client.call(&Restart {}, CALL_TIME),
+            _ => self.client.call(&PowerOff {}, CALL_TIME),
+        };
+        done(reply.is_ok_and(|r| r.outcome == ActionOutcome::Done), "")
+    }
+}
+
+impl Toolbox for BusTools<'_> {
+    fn note(&self, progress: &Progress) {
+        let _ = self.client.publish(progress);
+        // the card says that the helper waits for the person
+        if let Progress::Waiting(tool) = progress {
+            let _ = self.client.publish(&Card {
+                id: self.id,
+                state: CardState::NeedsYou,
+                request: self.shown.clone(),
+                text: Text::key("agent.says").with(TextArg::Verbatim(tool.clone())),
+            });
+        }
+    }
+
+    fn stopped(&self) -> bool {
+        self.stop.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn run(&self, call: &Call) -> Outcome {
+        let Some(tool) = tools::find(&call.tool) else {
+            return (StepOutcome::NotAllowed, "no such tool".to_owned());
+        };
+        // What the dialog names besides the action. A change of a document is checked
+        // first, and Ultar Office must be there: nobody confirms what cannot happen.
+        let mut on = Vec::new();
+        if tool.name == "office_change" {
+            if let Some(why) = crate::toolbox_office::refused(call) {
+                return done(false, why);
+            }
+            if !self.office_there() {
+                return done(false, tools::OFFICE_AWAY);
+            }
+            on = vec![call.arg("place"), call.arg("tool")];
+        }
+        if let Some(why) = self.memory_refuses(tool.name, call) {
+            return done(false, why);
+        }
+        // a confirmation that arrives after the person stopped the request counts for nothing
+        if tool.risk == Risk::Dangerous && (!self.confirmed_for(tool.name, &on) || self.stopped()) {
+            return (
+                StepOutcome::NotConfirmed,
+                "the person did not confirm".to_owned(),
+            );
+        }
+        let elsewhere = self
+            .run_system(tool.name, call)
+            .or_else(|| self.run_update(tool.name))
+            .or_else(|| self.run_flows(tool.name, call))
+            .or_else(|| self.run_memory(tool.name, call));
+        if let Some(outcome) = elsewhere {
+            return outcome;
+        }
+        match tool.name {
+            "list_apps" => self.apps(),
+            "open_app" => self.open(call.arg("app")),
+            "set_volume" => self.volume(call.arg("percent")),
+            "mute" => self.mute(call.arg("on")),
+            "wifi" => self.wifi(call.arg("on")),
+            "devices" => self.devices(),
+            "continue_on" => self.continue_on(call.arg("device")),
+            "send_file" => self.send_file(call.arg("device"), call.arg("path")),
+            "ask_device" => self.ask_device(call.arg("device"), call.arg("request")),
+            "bluetooth" => self.bluetooth(call.arg("on")),
+            "airplane" => self.airplane(call.arg("on")),
+            "media" => self.media(call.arg("button")),
+            "screenshot" => self.screenshot(),
+            "see_screen" => self.see_screen(),
+            "lock" => self.lock(),
+            "help" => Self::help(call.arg("topic")),
+            "suspend" => self.suspend(),
+            "office_tools" => self.office_tools(call.arg("kind")),
+            "office_read" => self.office_read(call),
+            "office_change" => self.office_change(call),
+            _ => self.power(tool.name),
+        }
+    }
+}
+
+/// The model on the bus: this device's, or a paired device's through the mesh.
+pub struct BusThinker<'a> {
+    /// The helper's connection.
+    pub client: &'a Client,
+    /// Where to think.
+    pub brain: Brain,
+}
+
+impl Thinker for BusThinker<'_> {
+    fn think(&self, system: &str, prompt: &str) -> Option<String> {
+        let (system, prompt) = (system.to_owned(), prompt.to_owned());
+        match &self.brain {
+            Brain::Minimal => None,
+            Brain::Local => {
+                let ask = Complete {
+                    system,
+                    prompt,
+                    max_tokens: MAX_TOKENS,
+                };
+                let reply = self.client.call(&ask, THINK_TIME).ok()?;
+                reply.ok.then_some(reply.text)
+            }
+            Brain::Cloud => {
+                let ask = CloudComplete {
+                    system,
+                    prompt,
+                    max_tokens: MAX_TOKENS,
+                };
+                let reply = self.client.call(&ask, THINK_TIME).ok()?;
+                reply.ok.then_some(reply.text)
+            }
+            Brain::Mesh(device) => {
+                let ask = Think {
+                    device: Some(device.clone()),
+                    system,
+                    prompt,
+                    max_tokens: MAX_TOKENS,
+                };
+                let reply = self.client.call(&ask, THINK_TIME).ok()?;
+                reply.ok.then_some(reply.text)
+            }
+        }
+    }
+}

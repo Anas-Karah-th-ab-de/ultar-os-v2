@@ -1,0 +1,67 @@
+# Ultar Store – app manifest (docs/APP-RULES.md §3).
+id          = "store"
+version     = "0.8.2"
+publisher   = "km-code-craft"
+kind        = "native"
+min_os      = "2.0"
+category    = "system"
+name        = "app.store.name"       # i18n key, never plain text (ar: متجر Ultar)
+description = "app.store.desc"
+icon        = "assets/icon.svg"
+
+[form]
+factors     = ["phone", "tablet", "laptop", "desktop"]
+modes       = ["mobile", "desktop"]  # both: the layout class switches with the window
+
+[needs]
+required    = []
+optional    = []
+
+[open]
+# store://app/<id>            the app's page (the shell's "Details in Store", overview search)
+# store://app/<id>?action=remove   the removal dialog (the shell's "Remove app")
+# store://updates             the Updates page (the button of the update notification)
+# The launcher hands the URI to a fresh instance as ULTAR_OPEN_URI (src/deeplink.rs).
+schemes     = ["store"]
+
+[permissions]
+# The store never touches hardware or files of other apps; its only network use is
+# HTTPS to the store server (signed catalogue + packages). Everything else
+# it needs are bus calls: the launcher (install, uninstall, start, list, free),
+# and its own data area for the error log (store.log).
+# Runtime components („Linux programs“, „Windows programs“, „Android apps“) are two files
+# the Store puts into the person's Downloads area; the service `foreign` takes them from
+# there (foreign.runtime_update), checks them against the device's built-in keys and asks an
+# administrator itself. The Store only reads the area's state (foreign.runtime_state).
+bus         = [
+    "launcher.list",
+    "launcher.start",
+    "launcher.install",
+    "launcher.uninstall",
+    "launcher.free_items",
+    "launcher.free",
+    "launcher.admin",          # the store is the installer UI (§7.3)
+    "foreign.runtime_state",   # which runtime components are installed
+    "foreign.runtime_update",  # hand a downloaded component to the service
+]
+# app:data – the saved error report and the verified catalogue cache;
+# downloads – the two files of a runtime component, where the service `foreign` looks for them
+files       = ["app:data:rw", "downloads:rw"]
+network     = "allowed"        # HTTPS to the store server only; offline first (local/stick catalogue keeps working)
+background  = true             # the check for app updates while the window is closed ([service])
+
+# The background service: looks for app updates, tells about them with a notification and –
+# when updates.auto_apps allows it – installs them (src/service.rs). Started by the launcher
+# once after a sign-in; it ends itself after an update of the Store, so the new version runs.
+[service]
+exec        = "/app/ultar-store"
+args        = ["--service"]
+restart     = "always"
+
+[agent]
+actions     = ["search", "open_app", "show_installed", "show_updates"]
+confirm     = ["install", "update", "remove", "free_space"]
+
+[limits]
+memory_mb   = 120
+cpu         = "foreground"

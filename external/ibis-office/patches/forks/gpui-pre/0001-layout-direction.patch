@@ -1,0 +1,251 @@
+diff --git a/src/direction.rs b/src/direction.rs
+new file mode 100644
+index 0000000..8fc4144
+--- /dev/null
++++ b/src/direction.rs
+@@ -0,0 +1,102 @@
++// Modified by KM Code Craft for Ultar Office (2026-12-03): new file.
++//! The direction a window is laid out in. Mirrored (right to left, for Arabic): rows of a flex layout run from
++//! the right, the left and right of margins, paddings, borders and corners change sides, the items of a column
++//! start at the right, and text set to the left goes to the right. One switch for the whole program
++//! ([`set_layout_mirrored`]); an element that shows a document keeps its own direction, and with it everything
++//! inside ([`crate::InteractiveElement::keep_direction`]).
++//!
++//! Left alone on purpose: the insets of absolutely placed elements (they are computed from the pointer and from
++//! measured places), grids, and rows that scroll sideways (their scrolled part would lie where no scrolling reaches).
++
++use std::cell::Cell;
++use std::sync::atomic::{AtomicBool, Ordering};
++
++use crate::{AlignItems, FlexDirection, Overflow, Style, TextAlign};
++
++static MIRRORED: AtomicBool = AtomicBool::new(false);
++
++thread_local! {
++    static KEPT: Cell<u32> = const { Cell::new(0) };
++}
++
++/// Lay every window out from right to left (`true`) or from left to right.
++pub fn set_layout_mirrored(mirrored: bool) {
++    MIRRORED.store(mirrored, Ordering::Relaxed);
++}
++
++/// Whether what is laid out or painted right now is mirrored.
++pub fn layout_mirrored() -> bool {
++    MIRRORED.load(Ordering::Relaxed) && KEPT.with(|k| k.get()) == 0
++}
++
++/// While it lives, what is laid out and painted keeps the direction it was written in.
++pub(crate) struct Kept(bool);
++
++pub(crate) fn keep(keep: bool) -> Kept {
++    if keep {
++        KEPT.with(|k| k.set(k.get() + 1));
++    }
++    Kept(keep)
++}
++
++/// While it lives, what is laid out follows the windows' direction again: something shown over the window (a
++/// menu, a tooltip) from inside an element that keeps its direction belongs to the window, not to the document.
++pub(crate) struct Released(u32);
++
++pub(crate) fn release() -> Released {
++    Released(KEPT.with(|k| k.replace(0)))
++}
++
++impl Drop for Released {
++    fn drop(&mut self) {
++        KEPT.with(|k| k.set(self.0));
++    }
++}
++
++impl Drop for Kept {
++    fn drop(&mut self) {
++        if self.0 {
++            KEPT.with(|k| k.set(k.get().saturating_sub(1)));
++        }
++    }
++}
++
++/// `align` as it is painted.
++pub(crate) fn text_align(align: TextAlign) -> TextAlign {
++    if !layout_mirrored() {
++        return align;
++    }
++    match align {
++        TextAlign::Left => TextAlign::Right,
++        TextAlign::Right => TextAlign::Left,
++        other => other,
++    }
++}
++
++impl Style {
++    /// The style with its sides changed, for a mirrored layout.
++    pub(crate) fn mirrored(&self) -> Style {
++        let mut style = self.clone();
++        std::mem::swap(&mut style.margin.left, &mut style.margin.right);
++        std::mem::swap(&mut style.padding.left, &mut style.padding.right);
++        std::mem::swap(&mut style.border_widths.left, &mut style.border_widths.right);
++        std::mem::swap(&mut style.corner_radii.top_left, &mut style.corner_radii.top_right);
++        std::mem::swap(&mut style.corner_radii.bottom_left, &mut style.corner_radii.bottom_right);
++        let scrolls_sideways = style.overflow.x == Overflow::Scroll;
++        match style.flex_direction {
++            FlexDirection::Row if !scrolls_sideways => style.flex_direction = FlexDirection::RowReverse,
++            FlexDirection::RowReverse if !scrolls_sideways => style.flex_direction = FlexDirection::Row,
++            FlexDirection::Column | FlexDirection::ColumnReverse => {
++                style.align_items = style.align_items.map(|align| match align {
++                    AlignItems::FlexStart => AlignItems::FlexEnd,
++                    AlignItems::FlexEnd => AlignItems::FlexStart,
++                    AlignItems::Start => AlignItems::End,
++                    AlignItems::End => AlignItems::Start,
++                    other => other,
++                });
++            }
++            _ => {}
++        }
++        style
++    }
++}
+diff --git a/src/elements/deferred.rs b/src/elements/deferred.rs
+index ddf324a..7a2c17c 100644
+--- a/src/elements/deferred.rs
++++ b/src/elements/deferred.rs
+@@ -47,6 +47,8 @@ impl Element for Deferred {
+         window: &mut Window,
+         cx: &mut App,
+     ) -> (LayoutId, ()) {
++        // Modified by KM Code Craft (2026-12-03): drawn over the window, so laid out in the window's direction.
++        let _released = crate::direction::release();
+         let layout_id = self.child.as_mut().unwrap().request_layout(window, cx);
+         (layout_id, ())
+     }
+diff --git a/src/elements/div.rs b/src/elements/div.rs
+index 22f707d..31daba9 100644
+--- a/src/elements/div.rs
++++ b/src/elements/div.rs
+@@ -791,6 +791,13 @@ pub trait InteractiveElement: Sized {
+     /// Retrieve the interactivity state associated with this element
+     fn interactivity(&mut self) -> &mut Interactivity;
+ 
++    /// This element and everything inside it keep the direction they were written in when the layout is
++    /// mirrored for a right-to-left language (a document's own view: its content has its own direction).
++    fn keep_direction(mut self) -> Self {
++        self.interactivity().keep_direction = true;
++        self
++    }
++
+     /// Assign this element to a group of elements that can be styled together
+     fn group(mut self, group: impl Into<SharedString>) -> Self {
+         self.interactivity().group = Some(group.into());
+@@ -2156,6 +2163,8 @@ pub(crate) struct AriaProperties {
+ pub struct Interactivity {
+     /// The element ID of the element. In id is required to support a stateful subset of the interactivity such as on_click.
+     pub element_id: Option<ElementId>,
++    /// The element and what is inside it keep the direction they were written in when the layout is mirrored.
++    pub keep_direction: bool,
+     /// Whether the element was clicked. This will only be present after layout.
+     pub active: Option<bool>,
+     /// Whether the element was hovered. This will only be present after paint if an hitbox
+@@ -2241,6 +2250,7 @@ impl Interactivity {
+         cx: &mut App,
+         f: impl FnOnce(Style, &mut Window, &mut App) -> LayoutId,
+     ) -> LayoutId {
++        let _kept = crate::direction::keep(self.keep_direction);
+         #[cfg(any(feature = "inspector", debug_assertions))]
+         window.with_inspector_state(
+             _inspector_id,
+@@ -2338,6 +2348,7 @@ impl Interactivity {
+         cx: &mut App,
+         f: impl FnOnce(&Style, Point<Pixels>, Option<Hitbox>, &mut Window, &mut App) -> R,
+     ) -> R {
++        let _kept = crate::direction::keep(self.keep_direction);
+         self.content_size = content_size;
+ 
+         #[cfg(any(feature = "inspector", debug_assertions))]
+@@ -2560,6 +2571,7 @@ impl Interactivity {
+         cx: &mut App,
+         f: impl FnOnce(&Style, &mut Window, &mut App),
+     ) {
++        let _kept = crate::direction::keep(self.keep_direction);
+         self.hovered = hitbox.map(|hitbox| hitbox.is_hovered(window));
+         window.with_optional_element_state::<InteractiveElementState, _>(
+             global_id,
+diff --git a/src/gpui.rs b/src/gpui.rs
+index fa1a53e..699c00f 100644
+--- a/src/gpui.rs
++++ b/src/gpui.rs
+@@ -19,6 +19,7 @@ mod color;
+ pub mod colors;
+ #[cfg(feature = "profiler")]
+ mod debug_overlay;
++mod direction;
+ mod element;
+ mod elements;
+ mod executor;
+@@ -101,6 +102,7 @@ pub(crate) use arena::*;
+ pub use asset_cache::*;
+ pub use assets::*;
+ pub use color::*;
++pub use direction::{layout_mirrored, set_layout_mirrored};
+ pub use ctor::ctor;
+ #[cfg(feature = "profiler")]
+ pub use debug_overlay::*;
+diff --git a/src/style.rs b/src/style.rs
+index 9150fdd..24136af 100644
+--- a/src/style.rs
++++ b/src/style.rs
+@@ -691,6 +691,20 @@ impl Style {
+         window: &mut Window,
+         cx: &mut App,
+         continuation: impl FnOnce(&mut Window, &mut App),
++    ) {
++        // A mirrored layout: the borders and corners change sides as the layout did (direction.rs).
++        if crate::direction::layout_mirrored() {
++            return self.mirrored().paint_as_written(bounds, window, cx, continuation);
++        }
++        self.paint_as_written(bounds, window, cx, continuation)
++    }
++
++    fn paint_as_written(
++        &self,
++        bounds: Bounds<Pixels>,
++        window: &mut Window,
++        cx: &mut App,
++        continuation: impl FnOnce(&mut Window, &mut App),
+     ) {
+         #[cfg(debug_assertions)]
+         if self.debug_below {
+diff --git a/src/taffy.rs b/src/taffy.rs
+index b9e583a..0be4fbf 100644
+--- a/src/taffy.rs
++++ b/src/taffy.rs
+@@ -438,6 +438,16 @@ trait ToTaffy<Output> {
+ 
+ impl ToTaffy<taffy::style::Style> for Style {
+     fn to_taffy(&self, rem_size: Pixels, scale_factor: f32) -> taffy::style::Style {
++        // A mirrored layout (right to left): the sides of the style change before it is handed over (direction.rs).
++        if crate::direction::layout_mirrored() {
++            return self.mirrored().to_taffy_as_written(rem_size, scale_factor);
++        }
++        self.to_taffy_as_written(rem_size, scale_factor)
++    }
++}
++
++impl Style {
++    fn to_taffy_as_written(&self, rem_size: Pixels, scale_factor: f32) -> taffy::style::Style {
+         use taffy::style_helpers::{fr, length, minmax, repeat};
+ 
+         fn to_grid_line(
+diff --git a/src/text_system/line.rs b/src/text_system/line.rs
+index e611ec9..789e597 100644
+--- a/src/text_system/line.rs
++++ b/src/text_system/line.rs
+@@ -983,7 +983,7 @@ fn aligned_origin_x(
+ 
+     let line_width = end_of_line - last_glyph_x;
+ 
+-    match align {
++    match crate::direction::text_align(*align) {
+         TextAlign::Left => origin.x,
+         TextAlign::Center => (origin.x * 2.0 + align_width - line_width) / 2.0,
+         TextAlign::Right => origin.x + align_width - line_width,

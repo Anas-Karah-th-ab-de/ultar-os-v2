@@ -1,0 +1,1638 @@
+# Design conformance coverage: every action of docs/ui/CLICKS.md and where it is implemented.
+# status: ok | different | missing | dead.  `test` names the automated test that proves ok/different.
+# Checked by tools/design-conformance/static_checks.py (every CLICKS action listed, no stale entry).
+
+[action."win.min"]
+status = "ok"
+impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
+test = "platform/ultar-compositor/tests/design_conformance.rs"
+boards = "Account:1, DesktopBottom:1, DesktopTop:2, Main:2, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, Store:1"
+note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
+
+[action."win.max"]
+status = "ok"
+impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
+test = "platform/ultar-compositor/tests/design_conformance.rs"
+boards = "Account:1, DesktopBottom:1, DesktopTop:2, Main:2, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, Store:1"
+note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
+
+[action."win.close"]
+status = "ok"
+impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
+test = "platform/ultar-compositor/tests/design_conformance.rs"
+boards = "Account:1, DesktopBottom:1, DesktopTop:2, Main:2, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, Store:1"
+note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
+
+[action."settings.search"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."settings.area"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:32, SettingsDisplay:32, SettingsDisplayLight:32, SettingsDrivers:32"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."account.back"]
+status = "ok"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:1"
+note = "matches the boards"
+[action."account.username"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."account.password"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."account.show"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."account.signin"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."account.create"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."account.server"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."account.copy"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "Account:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1"
+note = "implemented in the phone header (PhoneDial/PhoneInCall/PhoneIncoming); the Account board copy (settings page) is not part of the phone app"
+[action."account.qr"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."account.service"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:5"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."account.changepw"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."account.signout"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."account.delete"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."account.device.signout"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:2"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."account.device.remove"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:2"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."tabs.tab"]
+status = "ok"
+impl = "platform/ultar-ui/src/widgets/tabs.rs"
+test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
+boards = "Bricks:8"
+note = "click/arrows (RTL mirrored)/Home/End ok; tabs as wide as their labels, strip 327.6 (board 327.7)"
+
+[action."sheet.close"]
+status = "ok"
+impl = "platform/ultar-ui/src/ui/modal.rs"
+test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
+boards = "Bricks:2"
+note = "Esc + scrim close, focus returns"
+
+[action."toast.action"]
+status = "ok"
+impl = "platform/ultar-ui/src/ui/toasts.rs"
+test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
+boards = "Bricks:1"
+note = "runs on release over the button (press can be taken back), Ctrl+Enter, Enter on the focused button"
+
+[action."toast.close"]
+status = "ok"
+impl = "platform/ultar-ui/src/ui/toasts.rs"
+test = "platform/ultar-ui/tests/design_conformance_clicks.rs + design_conformance_toasts.rs"
+boards = "Bricks:1"
+note = "button + Esc; no action: closes after motion.toast; with action: motion.toast_action, paused under pointer / keyboard focus (DESKTOP-SPEC §3)"
+
+[action."note.dnd"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/calendar.rs + src/view/note.rs"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/clicks_grid.rs"
+boards = "CalendarSheet:1"
+note = ""
+
+[action."note.clear"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/calendar.rs + src/view/note.rs"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/clicks_grid.rs"
+boards = "CalendarSheet:1"
+note = ""
+
+[action."note.action"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/note.rs + src/shell/sheets.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "CalendarSheet:5"
+note = "the notification's buttons (≤ 3, notify.posted v2), notify.invoke back to the sender"
+
+[action."note.dismiss"]
+status = "ok"
+impl = "platform/ultar-desktop/src/shell/sheets.rs + src/app/desktop/topics.rs"
+test = "platform/ultar-desktop/tests/services.rs"
+boards = "CalendarSheet:3"
+note = "gone here and at the service (notify.dismiss); notify.dismissed removes it"
+
+[action."cal.month"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/calendar.rs + src/view/note.rs"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/clicks_grid.rs"
+boards = "CalendarSheet:2"
+note = ""
+
+[action."cal.day"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/calendar.rs + src/view/note.rs"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/clicks_grid.rs"
+boards = "CalendarSheet:35"
+note = ""
+
+[action."cal.event"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/calendar.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "CalendarSheet:2"
+note = "the shown day's appointments (calendar.day, refreshed on calendar.changed); a click opens calendar://event/<id> in the Calendar app"
+
+[action."shell.trash"]
+status = "ok"
+impl = "platform/ultar-desktop/src/shell/bar.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "CalendarSheet:1, DesktopBottom:1, DesktopTop:1, Main:1, Overview:1, QuickSettings:1"
+note = "opens the Trash in Files: launcher.start uri trash:///"
+
+[action."shell.drive"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/menus.rs"
+test = "platform/ultar-desktop/tests/services.rs"
+boards = "CalendarSheet:1, DesktopTop:1, Main:1, Overview:1, QuickSettings:1"
+note = "a tile per mounted drive (volumes.state); a click opens it in Files, its menu ejects it (volumes.eject)"
+
+[action."shell.overview"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/bar.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "CalendarSheet:1, DesktopBottom:1, DesktopTop:1, Main:1, Overview:1, QuickSettings:1"
+note = "bar per Main/DesktopBottom; geometry and colours in tests/boards.rs"
+
+[action."shell.apps"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/bar.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "CalendarSheet:1, DesktopBottom:1, DesktopTop:1, Main:1, Overview:1, QuickSettings:1"
+note = "bar per Main/DesktopBottom; geometry and colours in tests/boards.rs"
+
+[action."shell.search"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/bar.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "CalendarSheet:1, DesktopBottom:1, Main:1, Overview:1, QuickSettings:1"
+note = "bar per Main/DesktopBottom; geometry and colours in tests/boards.rs"
+
+[action."shell.app"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/bar.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "CalendarSheet:6, DesktopBottom:6, DesktopTop:6, Main:6, Overview:6, QuickSettings:6"
+note = "bar per Main/DesktopBottom; geometry and colours in tests/boards.rs"
+
+[action."shell.kbd"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/bar.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "CalendarSheet:1, DesktopBottom:1, DesktopTop:1, Login:1, Main:1, Overview:1, QuickSettings:1"
+note = "bar per Main/DesktopBottom; geometry and colours in tests/boards.rs"
+
+[action."shell.status"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/bar.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "CalendarSheet:1, DesktopBottom:1, DesktopTop:1, Main:1, Overview:1, QuickSettings:1"
+note = "bar per Main/DesktopBottom; geometry and colours in tests/boards.rs"
+
+[action."shell.clock"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/bar.rs + src/shell/bar.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "CalendarSheet:1, DesktopBottom:1, DesktopTop:1, Main:1, Overview:1, QuickSettings:1"
+note = "bar per Main/DesktopBottom; geometry and colours in tests/boards.rs"
+
+[action."browser.tab"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/mod.rs (Chrome::add_tabs) + app/mod.rs (select_tab)"
+test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
+boards = "DesktopBottom:2"
+note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
+
+[action."browser.tabclose"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/mod.rs + app/mod.rs (close_tab)"
+test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
+boards = "DesktopBottom:2"
+note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
+
+[action."browser.newtab"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/mod.rs + app/mod.rs (new_tab)"
+test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
+boards = "DesktopBottom:1"
+note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
+
+[action."browser.back"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/mod.rs + app/actions.rs"
+test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
+boards = "DesktopBottom:1"
+note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
+
+[action."browser.forward"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/mod.rs + app/actions.rs"
+test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
+boards = "DesktopBottom:1"
+note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
+
+[action."browser.reload"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/mod.rs (swap_reload) + app/actions.rs (reload_or_stop)"
+test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
+boards = "DesktopBottom:1"
+note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
+
+[action."browser.address"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/mod.rs + app/actions.rs (open_typed) + url.rs"
+test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
+boards = "DesktopBottom:2"
+note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
+
+[action."browser.shield"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/panels.rs (open_shield) + app/overlay.rs"
+test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
+boards = "DesktopBottom:1"
+note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
+
+[action."browser.downloads"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/panels.rs (open_downloads) + app/overlay.rs"
+test = "apps/ultar-web/tests/design_conformance.rs + apps/ultar-web/tests/clicks.rs"
+boards = "DesktopBottom:1"
+note = "boxes at +-1 point and colours against DesktopBottom (tests/fixtures/browser-board.tsv); the CLICKS.md behaviour driven with the test engine"
+
+[action."files.back"]
+status = "different"
+impl = "apps/ultar-files/src/update.rs back() + view/window.rs toolbar"
+test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
+boards = "DesktopTop:1, Main:1"
+note = "works (Alt+Left, disabled without history); drawn at the start of the folder toolbar, not in the title bar: the compositor has no client header in its title bar (DESKTOP-SPEC 5.2)"
+
+[action."files.forward"]
+status = "different"
+impl = "apps/ultar-files/src/update.rs forward() + view/window.rs toolbar"
+test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
+boards = "DesktopTop:1, Main:1"
+note = "works (Alt+Right); position as files.back"
+
+[action."files.place"]
+status = "ok"
+impl = "apps/ultar-files/src/view/window.rs sidebar + update.rs action"
+test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
+boards = "DesktopTop:5, Main:5"
+note = "sidebar 208, padding 12, rows 32, gap 4, current = hover + accent mark at the end"
+
+[action."files.drive"]
+status = "ok"
+impl = "apps/ultar-files/src/view/window.rs sidebar + app_effects.rs poll_drives"
+test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
+boards = "DesktopTop:1, Main:1"
+note = "drives from volumes.state"
+
+[action."files.eject"]
+status = "different"
+impl = "apps/ultar-files/src/update.rs ejected() + service/bus.rs"
+test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
+boards = "DesktopTop:1, Main:1"
+note = "volumes.eject; done -> toast 'may be removed', busy -> dialog with Try again; 'Eject anyway' and the name of the app need a force flag and the holder in the volumes contract"
+
+[action."files.trashplace"]
+status = "ok"
+impl = "apps/ultar-files/src/fs/trash.rs + update.rs"
+test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
+boards = "DesktopTop:1, Main:1"
+note = "Restore / Delete permanently in the item menu, Empty trash asks first"
+
+[action."files.search"]
+status = "ok"
+impl = "apps/ultar-files/src/fs/search.rs + update.rs search/key"
+test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
+boards = "DesktopTop:1, Main:1"
+note = "name and content at once, Arabic-tolerant; Esc clears and leaves the field"
+
+[action."files.newfolder"]
+status = "ok"
+impl = "apps/ultar-files/src/app_effects.rs new_folder + Ctrl+Shift+N"
+test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
+boards = "DesktopTop:1, Main:1"
+note = "rename dialog opens focused on the name (the toolkit text field has no selection: caret at the end)"
+
+[action."files.item"]
+status = "different"
+impl = "apps/ultar-files/src/view/items.rs + update.rs action/open_item"
+test = "apps/ultar-files/tests/clicks.rs + apps/ultar-files/tests/design_conformance.rs"
+boards = "DesktopTop:6, Main:6"
+note = "select (Ctrl/Shift), double click / Enter opens (folder here, file via launcher.start v2, Store when the app is missing), context menu; missing: Space preview (no previewer app/contract)"
+
+[action."desk.icon"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/desk.rs + src/shell/desk_items.rs (the shell's background: home folder, drives, app shortcuts, the desktop folder's items); apps/ultar-files/src/view/desk.rs (ultar-files --desktop, not started by the session)"
+test = "platform/ultar-desktop/tests/desk_items.rs + tests/clicks.rs; apps/ultar-files/tests/desk_actions.rs"
+boards = "DesktopTop:2, Main:2"
+note = "select, double click opens (folder/drive in Files, a file with its default app via launcher.resolve), menu Open/Show in Files/Rename/Move to trash/Properties (Files does the change: files://desktop/<name>?action=…, +Eject on a drive); no Enter: the background takes no keyboard"
+
+[action."shell.appmenu"]
+status = "ok"
+impl = "platform/ultar-desktop/src/shell/menus.rs"
+test = "platform/ultar-desktop/tests/top.rs"
+boards = "DesktopTop:1"
+note = "New window, About (store://app/<id>), App settings (settings://apps/<id>), Quit"
+
+[action."installer.step"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "Installer:7, InstallerDisk:9, InstallerDrivers:6, InstallerSummary:13"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.scope"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "Installer:3"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.component"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "Installer:12"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.cancel"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "Installer:1, InstallerDisk:1, InstallerDrivers:1, InstallerSummary:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.prev"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "Installer:1, InstallerDisk:1, InstallerDrivers:1, InstallerSummary:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.next"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "Installer:1, InstallerDisk:1, InstallerDrivers:1, InstallerSummary:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.disk.select"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "InstallerDisk:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.disk.mode"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "InstallerDisk:3"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.disk.share"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "InstallerDisk:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.enc.mode"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "InstallerDisk:2"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.enc.pass"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "InstallerDisk:2"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.enc.show"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "InstallerDisk:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.drivers.fetch"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "InstallerDrivers:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.drivers.plan"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "InstallerDrivers:2"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.drivers.alt"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "InstallerDrivers:7"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.drivers.test"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "InstallerDrivers:7"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.edit"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "InstallerSummary:6"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."installer.confirm"]
+status = "different"
+impl = "platform/ultar-installer-ui"
+test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
+boards = "InstallerSummary:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."lock.unlock"]
+status = "ok"
+impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/e2e.rs"
+boards = "Lock:1"
+note = ""
+
+[action."lock.media"]
+status = "ok"
+impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
+test = "platform/ultar-desktop/tests/clicks_lock.rs"
+boards = "Lock:3"
+note = "the playing medium (media.state) with previous / play-pause / next (media.*); absent while nothing plays"
+
+[action."lock.sos"]
+status = "different"
+impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "Lock:1"
+note = "drawn, disabled with the reason: no emergency / power / accessibility service yet"
+
+[action."lock.power"]
+status = "ok"
+impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
+test = "platform/ultar-desktop/tests/clicks_lock.rs"
+boards = "Lock:1"
+note = "power off when power.actions offers it without an administrator (power.off)"
+
+[action."login.user"]
+status = "ok"
+impl = "platform/ultar-desktop/src/lock/view.rs + src/lock/mod.rs"
+test = "platform/ultar-desktop/tests/clicks_lock.rs"
+boards = "Login:2"
+note = "every account; a click chooses who signs in; after the password check the session service learns it (session.signed_in)"
+
+[action."login.password"]
+status = "ok"
+impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/e2e.rs"
+boards = "Login:1"
+note = ""
+
+[action."login.show"]
+status = "ok"
+impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/e2e.rs"
+boards = "Login:1"
+note = ""
+
+[action."login.submit"]
+status = "ok"
+impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/e2e.rs"
+boards = "Login:1"
+note = ""
+
+[action."login.method"]
+status = "ok"
+impl = "platform/ultar-desktop/src/lock/view.rs + src/app/lock.rs"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/e2e.rs"
+boards = "Login:1"
+note = ""
+
+[action."login.access"]
+status = "ok"
+impl = "platform/ultar-desktop/src/lock/access.rs + src/app/lock.rs + system/core/ultar-settingsd/src/server/accessibility.rs"
+test = "platform/ultar-desktop/tests/clicks_lock.rs + system/core/ultar-settingsd/tests/accessibility.rs"
+boards = "Login:1"
+note = "the accessibility menu (large text, high contrast, screen reader, on-screen keyboard): each switch at once through settings.set_accessibility, the lock screen's narrow right (only accessibility.* with the schema's types; other keys refused); disabled with the reason without the settings service"
+
+[action."qs.power"]
+status = "ok"
+impl = "platform/ultar-desktop/src/shell/menus.rs"
+test = "platform/ultar-desktop/tests/services.rs"
+boards = "Login:1, QuickSettings:1"
+note = "power menu: suspend/restart/power off from power.actions (power.suspend/restart/off), sign out (session.sign_out), switch user (lock screen with the accounts)"
+
+[action."menu.open"]
+status = "ok"
+impl = "platform/ultar-ui/src/ui/menus.rs (open_menu)"
+test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
+boards = "Menus:3"
+note = "opens below, aligned, Esc/second click close, focus returns; menu 224 x 146; owner pressed + expanded while open"
+
+[action."menu.item"]
+status = "ok"
+impl = "platform/ultar-ui/src/widgets/menu.rs"
+test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
+boards = "Menus:10"
+note = "runs+closes, disabled inert, submenu on Enter; widths 224/160, submenu 4 beside the parent"
+
+[action."select.option"]
+status = "ok"
+impl = "platform/ultar-ui/src/widgets/select.rs"
+test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
+boards = "Menus:3"
+note = "open/choose/Esc keeps choice; height 32"
+
+[action."overview.search"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/overview.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "Overview:1"
+note = "windows as titled cards (the compositor offers no thumbnails)"
+
+[action."overview.workspace"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/overview.rs + platform/ultar-compositor/src/state/workspaces.rs"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-compositor/tests/shell_workspaces.rs"
+boards = "Overview:3"
+note = "one card per workspace of the compositor (miniature of its windows, accent edge + check when shown), a click shows it, the last card adds one (SwitchWorkspace; at most 8, then disabled with the reason)"
+
+[action."overview.window"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/overview.rs + platform/ultar-ui/src/widgets/brick_overview.rs"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/screens_shapes.rs"
+boards = "Overview:3"
+note = "the window as the compositor's copy (WindowThumbnail) under a title strip, icon + title below; a click activates it (and shows its workspace)"
+
+[action."overview.close"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/overview.rs + platform/ultar-ui/src/ui/stack.rs"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-ui/tests/layout.rs + platform/ultar-ui/tests/widget_snapshots.rs"
+boards = "Overview:3"
+note = "closes the window (WindowAction Close); the button lies inside the card's top end corner at inset 4 (toolkit overlay layout Flex::stack)"
+
+[action."phone.way"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneDial:2"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.number"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneDial:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.backspace"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneDial:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.suggest"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneDial:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.digit"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneDial:12"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.call.video"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneDial:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.call"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneDial:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.filter"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneDial:2"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.settings"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneDial:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.callback"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneDial:5"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.entry.more"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneDial:5"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.mute"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneInCall:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.output"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneInCall:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.keypad"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneInCall:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.hold"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneInCall:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.video"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneInCall:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.camera"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneInCall:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.share"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneInCall:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.hangup"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneInCall:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.decline"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneIncoming:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.decline.msg"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneIncoming:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."phone.accept"]
+status = "ok"
+impl = "apps/ultar-phone/src/app_click.rs + src/view/"
+test = "apps/ultar-phone/tests/clicks.rs + tests/design_conformance.rs"
+boards = "PhoneIncoming:1"
+note = "phone app on ultar-ui; click test + board size/colour comparison"
+
+[action."projection.mode"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/projection.rs"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-desktop/tests/e2e.rs"
+boards = "Projection:4"
+note = ""
+
+[action."qs.wifi"]
+status = "ok"
+impl = "platform/ultar-desktop/src/model/quick.rs + src/shell/sheets.rs"
+test = "platform/ultar-desktop/tests/services.rs"
+boards = "QuickSettings:1"
+note = "Wi-Fi radio through net.set_wifi, state from net.state; hidden without a radio, disabled by the radio switch or airplane mode"
+
+[action."qs.wifi.list"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/wifi.rs + src/shell/network.rs + src/model/wifi.rs"
+test = "platform/ultar-desktop/tests/wifi.rs"
+boards = "QuickSettings:1"
+note = "the networks page (net.networks/known): connected, saved, strongest first, security and signal; a click joins (open/saved), asks the password in the join dialog (toolkit password field, shown while held; save switch; outcome under the field) or leaves (net.disconnect); the bin forgets (net.forget); Wi-Fi settings; on the phone in the sheet. Disabled with the reason without a Wi-Fi device the service drives"
+
+[action."qs.wired"]
+status = "ok"
+impl = "platform/ultar-desktop/src/model/quick.rs + src/shell/sheets.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "QuickSettings:1"
+note = "opens Settings > Network (settings://network); the state line says so until net.state reports the cable"
+
+[action."qs.bluetooth"]
+status = "ok"
+impl = "platform/ultar-desktop/src/model/quick.rs + src/shell/sheets.rs"
+test = "platform/ultar-desktop/tests/services.rs"
+boards = "QuickSettings:1"
+note = "Bluetooth radio through bluetooth.set, state from bluetooth.state"
+
+[action."qs.bluetooth.list"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/bluetooth.rs + src/shell/sheets.rs"
+test = "platform/ultar-desktop/tests/services.rs"
+boards = "QuickSettings:1"
+note = "the devices page (bluetooth v2): search switch (bluetooth.scan), paired first, a click pairs (bluetooth.pair; the system dialog asks, sysdialog.bt_pair), connects or disconnects, the bin forgets"
+
+[action."qs.toggle"]
+status = "ok"
+impl = "platform/ultar-desktop/src/model/quick.rs + src/shell/sheets.rs"
+test = "platform/ultar-desktop/tests/services.rs + platform/ultar-desktop/tests/clicks.rs"
+boards = "QuickSettings:4"
+note = "night light, dark, do not disturb through settings; airplane mode through net.set_airplane"
+
+[action."qs.vpn"]
+status = "ok"
+impl = "platform/ultar-desktop/src/model/quick.rs + src/shell/network.rs"
+test = "platform/ultar-desktop/tests/wifi.rs"
+boards = "QuickSettings:1"
+note = "vpn.set on/off of the last used connection, state from vpn.state; none set up: Settings > Network > VPN; disabled with the reason without TUN (Ultar kernel) or right"
+
+[action."qs.vpn.list"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/wifi.rs + src/shell/network.rs"
+test = "platform/ultar-desktop/tests/wifi.rs"
+boards = "QuickSettings:1"
+note = "the connections of vpn.state, the one in use marked; a click uses it (vpn.set with its name), the switch, VPN settings"
+
+[action."qs.powermode"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/quick.rs + src/shell/sheets.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "QuickSettings:1"
+note = ""
+
+[action."qs.powermode.list"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/quick.rs + src/shell/sheets.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "QuickSettings:1"
+note = ""
+
+[action."qs.mesh"]
+status = "different"
+impl = "platform/ultar-desktop/src/view/quick.rs + src/shell/sheets.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "QuickSettings:1"
+note = "hidden while no mesh (Verbund) service is present (spec: shown only when available)"
+
+[action."qs.mesh.list"]
+status = "different"
+impl = "platform/ultar-desktop/src/view/mesh_list.rs + src/shell/handoff.rs"
+test = "platform/ultar-desktop/tests/mesh_clicks.rs"
+boards = "QuickSettings:1"
+note = "the list of paired devices on the Mesh tile; a connected one gets what is in front, an absent one opens Settings"
+
+[action."qs.volume"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/quick.rs + src/shell/sheets.rs"
+test = "platform/ultar-desktop/tests/services.rs"
+boards = "QuickSettings:1"
+note = "audio.set_volume, value from audio.state; disabled with the reason without a device or a volume control"
+
+[action."qs.output"]
+status = "ok"
+impl = "platform/ultar-desktop/src/shell/menus.rs"
+test = "platform/ultar-desktop/tests/services.rs"
+boards = "QuickSettings:1"
+note = "the outputs of audio.outputs as a menu, audio.set_output"
+
+[action."qs.brightness"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/quick.rs + src/shell/sheets.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "QuickSettings:1"
+note = ""
+
+[action."qs.battery"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/quick.rs + src/shell/sheets.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "QuickSettings:1"
+note = ""
+
+[action."qs.assistant"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/quick.rs + src/shell/helper.rs"
+test = "platform/ultar-desktop/tests/helper.rs"
+boards = "QuickSettings:1"
+note = "shown only with the helper service on the bus; also Super+H"
+
+[action."qs.shot"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/quick.rs + src/app/desktop/effects.rs"
+test = "platform/ultar-desktop/tests/services.rs"
+boards = "QuickSettings:1"
+note = "capture.screenshot; the saved file is announced as the shell's banner"
+
+[action."qs.settings"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/quick.rs + src/shell/sheets.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "QuickSettings:1"
+note = ""
+
+[action."qs.lock"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/quick.rs + src/shell/sheets.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "QuickSettings:1"
+note = ""
+
+[action."display.keep.more"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/view.rs + src/app/sysdialog.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "SettingsDisplay:1"
+note = "the keep dialog of ultar-sysdialog (15 s)"
+
+[action."display.revert"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/view.rs + src/app/sysdialog.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "SettingsDisplay:1"
+note = "the keep dialog of ultar-sysdialog (15 s)"
+
+[action."display.keep"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/view.rs + src/app/sysdialog.rs"
+test = "platform/ultar-desktop/tests/clicks.rs"
+boards = "SettingsDisplay:1"
+note = "the keep dialog of ultar-sysdialog (15 s)"
+
+[action."display.identify"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."display.detect"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."display.select"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:3, SettingsDisplayLight:3"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."display.mode"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:3, SettingsDisplayLight:3"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."display.nightlight"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."display.nightlight.more"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."display.remember"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."display.bar"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."display.lid"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."display.resolution"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."display.scale"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."display.refresh"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."display.orientation"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."display.hdr"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."display.profile"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."display.brightness"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDisplay:1, SettingsDisplayLight:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."drivers.alt"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDrivers:7"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."drivers.rollback"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDrivers:7"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."drivers.plan"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDrivers:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."drivers.fw.check"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDrivers:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."drivers.fw.usb"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDrivers:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."drivers.selftest"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "SettingsDrivers:1"
+note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+[action."demo"]
+status = "ok"
+impl = "platform/ultar-ui (widgets)"
+test = "platform/ultar-ui/tests/design_conformance.rs"
+boards = "States:84, StatesLight:84"
+note = "toolkit bricks: all 12 bricks x 7 states x 2 themes match states.tsv (size ±1, colours)"
+
+[action."store.area"]
+status = "ok"
+impl = "apps/ultar-store/src/view/chrome.rs (nav + tabs) + update.rs (Area)"
+test = "apps/ultar-store/tests/clicks.rs"
+boards = "Store:6"
+note = "wide nav 6 items / compact tabs + more-menu; clears search, reloads lists"
+
+[action."store.search"]
+status = "ok"
+impl = "apps/ultar-store/src/view/chrome.rs (SearchField) + update.rs (Search) + search.rs"
+test = "apps/ultar-store/tests/clicks.rs"
+boards = "Store:1, SurfaceStates:5"
+note = "live on typing; name/description/file-type, Arabic tolerant (normalize_for_search)"
+
+[action."store.open"]
+status = "ok"
+impl = "apps/ultar-store/src/view/rows.rs (card header / row) + update.rs (Open)"
+test = "apps/ultar-store/tests/clicks.rs"
+boards = "Store:12"
+note = "cards never install directly; opens the app page (CLICKS store.open NEW)"
+
+[action."store.launch"]
+status = "ok"
+impl = "apps/ultar-store/src/view/rows.rs + update.rs (Launch) -> backend.rs launcher.start"
+test = "apps/ultar-store/tests/clicks.rs + tests/flow.rs"
+boards = "Store:5, SurfaceStates:6"
+note = "through the launcher service; no bus = honest error, never a fake success"
+
+[action."store.search.clear"]
+status = "ok"
+impl = "apps/ultar-store/src/view/states.rs (no_results_panel) + update.rs (SearchClear)"
+test = "apps/ultar-store/tests/clicks.rs"
+boards = "SurfaceStates:1"
+note = "empties the field and shows Discover again"
+
+[action."store.retry"]
+status = "ok"
+impl = "apps/ultar-store/src/view/states.rs (offline/error panels) + update.rs (Retry)"
+test = "apps/ultar-store/tests/clicks.rs"
+boards = "SurfaceStates:2"
+note = "ReloadCatalog; offline and error surfaces both offer it"
+
+[action."store.offline"]
+status = "ok"
+impl = "apps/ultar-store/src/view/states.rs (offline_panel) + update.rs (Offline)"
+test = "apps/ultar-store/tests/clicks.rs"
+boards = "SurfaceStates:1"
+note = "opens Offline sources; DiscoverSources lists sticks with a signed catalogue"
+
+[action."store.log"]
+status = "ok"
+impl = "apps/ultar-store/src/view/states.rs (error_panel) + update.rs (Log) + backend.rs SaveLog"
+test = "apps/ultar-store/tests/clicks.rs + tests/flow.rs"
+boards = "SurfaceStates:1"
+note = "writes the error report into the app data area; reports the path"
+
+[action."store.free.item"]
+status = "ok"
+impl = "apps/ultar-store/src/view/states.rs (no_space_panel Checkbox) + update.rs (FreeItem)"
+test = "apps/ultar-store/tests/clicks.rs"
+boards = "SurfaceStates:3"
+note = "toggles the entry; the selected sum recomputes (board sizes are run-time `—`)"
+
+[action."store.free.cancel"]
+status = "ok"
+impl = "apps/ultar-store/src/view/states.rs + update.rs (FreeCancel)"
+test = "apps/ultar-store/tests/clicks.rs"
+boards = "SurfaceStates:1"
+note = "cancels the installation; nothing is freed"
+
+[action."store.free.go"]
+status = "ok"
+impl = "apps/ultar-store/src/view/states.rs + update.rs (FreeGo) -> launcher.free"
+test = "apps/ultar-store/tests/clicks.rs + tests/flow.rs"
+boards = "SurfaceStates:1"
+note = "frees the selected space and continues the blocked installation"
+
+[action."apps.app"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/apps.rs + src/shell/grid.rs"
+test = "platform/ultar-desktop/tests/clicks_grid.rs"
+boards = "AppGrid:15, CompactApps:9"
+note = "starts or raises; menu Open, New window, Pin, Details, Remove (Store); the hint wraps; the phone (CompactApps) is platform/ultar-mobile"
+
+[action."apps.category"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/apps.rs + src/shell/grid.rs"
+test = "platform/ultar-desktop/tests/clicks_grid.rs"
+boards = "AppGrid:5, CompactApps:5"
+note = ""
+
+[action."apps.details"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/apps.rs + src/shell/grid.rs"
+test = "platform/ultar-desktop/tests/clicks_grid.rs"
+boards = "AppGrid:1"
+note = "the app's page in the Store (store://app/<id>)"
+
+[action."apps.pin"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/apps.rs + src/shell/grid.rs"
+test = "platform/ultar-desktop/tests/clicks_grid.rs"
+boards = "AppGrid:1"
+note = ""
+
+[action."apps.search"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/apps.rs + src/shell/grid.rs"
+test = "platform/ultar-desktop/tests/clicks_grid.rs"
+boards = "AppGrid:1, CompactApps:1"
+note = ""
+
+[action."apps.uninstall"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/apps.rs + src/shell/grid.rs"
+test = "platform/ultar-desktop/tests/clicks_grid.rs"
+boards = "AppGrid:1"
+note = "the Store's removal dialog (store://app/<id>?action=remove; the Store holds the uninstall right); disabled for base apps"
+
+[action."display.autobrightness"]
+status = "different"
+impl = "apps/ultar-settings + settingsd display.auto_brightness (needs sensors)"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "CompactDisplay:1"
+note = "new settingsd key display.auto_brightness"
+
+[action."mobile.app"]
+status = "different"
+impl = "platform/ultar-mobile/src/view/home.rs + src/app.rs + platform/ultar-compositor/src/state/phone.rs"
+test = "platform/ultar-mobile/tests/clicks.rs + platform/ultar-compositor/tests/phone_mode.rs"
+boards = "CompactHome:7"
+note = "tap starts the app full screen (compositor phone mode); long-press menu, moving on the home screen, favourites row and folders are not in ultar-mobile yet"
+
+[action."mobile.apps"]
+status = "different"
+impl = "platform/ultar-mobile/src/view/home.rs + src/app.rs"
+test = "platform/ultar-mobile/tests/clicks.rs"
+boards = "CompactHome:1"
+note = "ultar-mobile shows every app on the home pages (page dots, sideways swipe); swipe up on home opens the search; no separate all-apps sheet"
+
+[action."mobile.home"]
+status = "different"
+impl = "platform/ultar-mobile/src/view/bars.rs + src/app.rs + platform/ultar-compositor/src/state/phone.rs"
+test = "platform/ultar-mobile/tests/clicks.rs + platform/ultar-compositor/tests/phone_mode.rs"
+boards = "CompactApps:1, CompactDisplay:1, CompactHome:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
+note = "ultar-mobile: navigation bar with home, back and recent apps on every screen instead of the gesture bar; the compositor edge gestures of phone mode stay"
+
+[action."mobile.search"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/search.rs + src/app.rs"
+test = "platform/ultar-mobile/tests/clicks.rs"
+boards = "CompactHome:1"
+note = "finds apps as one types; the on-screen keyboard is the input method's"
+
+[action."mobile.status"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/bars.rs + src/view/quick.rs + src/app.rs"
+test = "platform/ultar-mobile/tests/clicks.rs"
+boards = "CompactApps:1, CompactDisplay:1, CompactHome:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
+note = "tap or swipe down from the top opens the quick settings; tap again or swipe up closes"
+
+[action."qs.mobile"]
+status = "missing"
+impl = "platform/ultar-mobile/src/view/quick.rs"
+test = "platform/ultar-mobile/tests/clicks.rs"
+boards = "CompactQuick:1"
+note = "tile drawn only with a modem; no modem service on the bus yet (Needed services)"
+
+[action."qs.mobile.list"]
+status = "missing"
+impl = "platform/ultar-mobile/src/view/quick.rs"
+test = "platform/ultar-mobile/tests/clicks.rs"
+boards = "CompactQuick:1"
+note = "no SIM choice yet: no modem service on the bus (Needed services)"
+
+[action."settings.back"]
+status = "different"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "CompactDisplay:1"
+note = "compact class back to the list of areas"
+
+[action."store.back"]
+status = "ok"
+impl = "apps/ultar-store/src/view/app_page.rs + update.rs (Back)"
+test = "apps/ultar-store/tests/clicks.rs"
+boards = "CompactStoreApp:1"
+note = "returns to the list the page was opened from, same query/scroll model"
+
+[action."store.install"]
+status = "ok"
+impl = "apps/ultar-store/src/view/app_page.rs (main_button_row) + update.rs (Install)"
+test = "apps/ultar-store/tests/clicks.rs + tests/flow.rs"
+boards = "CompactStoreApp:1"
+note = "Install -> progress ring with percent + Cancel -> Open/Remove; no extra prompt when the rights are only the shown ones"
+
+[action."store.more"]
+status = "ok"
+impl = "apps/ultar-store/src/view/chrome.rs (compact_root) + view/mod.rs (HitMap::open_more)"
+test = "apps/ultar-store/tests/clicks.rs"
+boards = "CompactStore:1"
+note = "opens the menu with Install from a file, Offline sources, Account"
+
+[action."win.menu.allws"]
+status = "missing"
+impl = ""
+test = ""
+boards = "WindowMenu:1"
+note = "board added in round 5 (AppGrid, Compact*, WindowMenu, Toasts); no implementation"
+
+[action."win.menu.move"]
+status = "missing"
+impl = ""
+test = ""
+boards = "WindowMenu:1"
+note = "board added in round 5 (AppGrid, Compact*, WindowMenu, Toasts); no implementation"
+
+[action."win.menu.ontop"]
+status = "missing"
+impl = ""
+test = ""
+boards = "WindowMenu:1"
+note = "board added in round 5 (AppGrid, Compact*, WindowMenu, Toasts); no implementation"
+
+[action."win.menu.resize"]
+status = "missing"
+impl = ""
+test = ""
+boards = "WindowMenu:1"
+note = "board added in round 5 (AppGrid, Compact*, WindowMenu, Toasts); no implementation"
+
+[action."win.menu.workspace"]
+status = "missing"
+impl = ""
+test = ""
+boards = "WindowMenu:3"
+note = "board added in round 5 (AppGrid, Compact*, WindowMenu, Toasts); no implementation"
+
+[action."mesh.accept"]
+status = "different"
+impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/program/ (the sheet)"
+test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/dialog_clicks.rs"
+boards = "CompactMeshIncoming:1, MeshIncoming:1"
+note = "phone sheet: buttons 44 px high (board 32 px), see docs/ui/mesh.md section 4"
+
+[action."mesh.back"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "CompactMeshSend:1, MeshDevice:1"
+note = ""
+
+[action."mesh.copy"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "MeshPairJoin:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1"
+note = ""
+
+[action."mesh.decline"]
+status = "different"
+impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/program/ (the sheet)"
+test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/dialog_clicks.rs"
+boards = "CompactMeshIncoming:1, MeshIncoming:1"
+note = "phone sheet: buttons 44 px high (board 32 px), see docs/ui/mesh.md section 4"
+
+[action."mesh.device"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "MeshPairJoin:3, MeshPairShow:3, SettingsMesh:3, SettingsMeshLight:3"
+note = ""
+
+[action."mesh.inbox"]
+status = "missing"
+boards = "MeshPairJoin:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1"
+note = "mesh surface (boards approved 2026-11-24): not built yet, see docs/OFFEN-PLAN.md"
+
+[action."mesh.near.pair"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "MeshPairJoin:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1"
+note = ""
+
+[action."mesh.offer.cancel"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/mesh_toasts.rs + src/shell/handoff.rs; platform/ultar-mobile/src/view/mesh.rs"
+test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/clicks.rs"
+boards = "MeshStates:1"
+note = "mesh.offer_cancel; toast on the desktop, notice on the phone"
+
+[action."mesh.pair"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "MeshPairJoin:1, MeshPairShow:1, MeshStates:1, SettingsMesh:1, SettingsMeshLight:1"
+note = ""
+
+[action."mesh.pair.cancel"]
+status = "different"
+impl = "apps/ultar-settings/src/view/dialog.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "MeshPairJoin:1, MeshPairShow:1"
+note = "the dialog's one button (generic dialog action)"
+
+[action."mesh.pair.code"]
+status = "different"
+impl = "apps/ultar-settings/src/view/dialog.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "MeshPairJoin:1"
+note = "generic dialog field; attempts left are not shown"
+
+[action."mesh.pair.join"]
+status = "different"
+impl = "apps/ultar-settings/src/view/dialog.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "MeshPairJoin:1"
+note = "generic dialog action"
+
+[action."mesh.received.open"]
+status = "ok"
+impl = "platform/ultar-desktop/src/app/desktop/topics.rs + src/shell/handoff.rs; platform/ultar-mobile/src/program/bus.rs"
+test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/clicks.rs"
+boards = "MeshStates:1"
+note = "topic mesh.received (ultar-mesh arrived.rs), Open starts Files with the URI"
+
+[action."mesh.retry"]
+status = "ok"
+impl = "platform/ultar-desktop/src/shell/handoff.rs; platform/ultar-mobile/src/model/mesh.rs"
+test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/clicks.rs"
+boards = "MeshStates:3"
+note = "expired or failed offers are sent again to the same device"
+
+[action."mesh.right"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "MeshDevice:7"
+note = "eight switches: the eighth lends the language model"
+
+[action."mesh.send"]
+status = "different"
+impl = "platform/ultar-desktop/src/shell/handoff.rs + src/view/mesh_send.rs + src/model/mesh.rs; platform/ultar-mobile/src/view/mesh.rs + src/model/mesh.rs"
+test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/clicks.rs; conformance: platform/ultar-desktop/tests/mesh_conformance.rs, platform/ultar-mobile/tests/mesh_conformance.rs"
+boards = "CompactMeshSend:1, MeshSend:1"
+note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
+
+[action."mesh.send.cancel"]
+status = "different"
+impl = "platform/ultar-desktop/src/shell/handoff.rs + src/view/mesh_send.rs + src/model/mesh.rs; platform/ultar-mobile/src/view/mesh.rs + src/model/mesh.rs"
+test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/clicks.rs; conformance: platform/ultar-desktop/tests/mesh_conformance.rs, platform/ultar-mobile/tests/mesh_conformance.rs"
+boards = "CompactMeshSend:1, MeshSend:1"
+note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
+
+[action."mesh.send.target"]
+status = "different"
+impl = "platform/ultar-desktop/src/shell/handoff.rs + src/view/mesh_send.rs + src/model/mesh.rs; platform/ultar-mobile/src/view/mesh.rs + src/model/mesh.rs"
+test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/clicks.rs; conformance: platform/ultar-desktop/tests/mesh_conformance.rs, platform/ultar-mobile/tests/mesh_conformance.rs"
+boards = "CompactMeshSend:2, MeshSend:3"
+note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
+
+[action."mesh.toggle"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "MeshPairJoin:1, MeshPairShow:1, MeshStates:1, SettingsMesh:1, SettingsMeshLight:1"
+note = ""
+
+[action."mesh.unpair"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "MeshDevice:1"
+note = ""
+
+[action."assistant.cloud.provider"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/cloud.rs + src/update/cloud.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1"
+note = ""
+
+[action."assistant.cloud.key"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/cloud.rs + src/update/cloud.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1"
+note = ""
+
+[action."assistant.cloud.model"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/cloud.rs + src/update/cloud.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1"
+note = ""
+
+[action."assistant.cloud.clear"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/cloud.rs + src/update/cloud.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1"
+note = ""
+
+[action."assistant.cloud.key.field"]
+status = "different"
+impl = "apps/ultar-settings/src/view/dialog.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1"
+note = "generic dialog field"
+
+[action."assistant.cloud.key.save"]
+status = "different"
+impl = "apps/ultar-settings/src/view/dialog.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1"
+note = "generic dialog action"
+
+[action."assistant.cloud.key.cancel"]
+status = "different"
+impl = "apps/ultar-settings/src/view/dialog.rs"
+test = "apps/ultar-settings/tests/mesh.rs"
+boards = "AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1"
+note = "generic dialog action"
+
+[action."assistant.act"]
+status = "different"
+impl = "system/services/ultar-agentd/src/service.rs + apps/ultar-settings/src/view/panel.rs"
+test = "system/services/ultar-agentd/src/session.rs"
+boards = "AssistantReach:1"
+note = "a setting of the panel, drawn by the generic list (no own card, no icon); followed by ultar-agentd"
+
+[action."assistant.reach.apps"]
+status = "different"
+impl = "system/services/ultar-agentd/src/service.rs + apps/ultar-settings/src/view/panel.rs"
+test = "system/services/ultar-agentd/tests/reach.rs"
+boards = "AssistantReach:1"
+note = "a setting of the panel, drawn by the generic list (no own card, no icon); followed by ultar-agentd"
+
+[action."assistant.reach.settings"]
+status = "different"
+impl = "system/services/ultar-agentd/src/service.rs + apps/ultar-settings/src/view/panel.rs"
+test = "system/services/ultar-agentd/tests/reach.rs"
+boards = "AssistantReach:1"
+note = "a setting of the panel, drawn by the generic list (no own card, no icon); followed by ultar-agentd"
+
+[action."assistant.reach.network"]
+status = "different"
+impl = "system/services/ultar-agentd/src/service.rs + apps/ultar-settings/src/view/panel.rs"
+test = "system/services/ultar-agentd/tests/reach.rs"
+boards = "AssistantReach:1"
+note = "a setting of the panel, drawn by the generic list (no own card, no icon); followed by ultar-agentd"
+
+[action."assistant.reach.sound"]
+status = "different"
+impl = "system/services/ultar-agentd/src/service.rs + apps/ultar-settings/src/view/panel.rs"
+test = "system/services/ultar-agentd/tests/reach.rs"
+boards = "AssistantReach:1"
+note = "a setting of the panel, drawn by the generic list (no own card, no icon); followed by ultar-agentd"
+
+[action."assistant.reach.screen"]
+status = "different"
+impl = "system/services/ultar-agentd/src/service.rs + apps/ultar-settings/src/view/panel.rs"
+test = "system/services/ultar-agentd/tests/reach.rs"
+boards = "AssistantReach:1"
+note = "a setting of the panel, drawn by the generic list (no own card, no icon); followed by ultar-agentd"
+
+[action."assistant.reach.notifications"]
+status = "different"
+impl = "system/services/ultar-agentd/src/service.rs + apps/ultar-settings/src/view/panel.rs"
+test = "system/services/ultar-agentd/tests/reach.rs"
+boards = "AssistantReach:1"
+note = "a setting of the panel, drawn by the generic list (no own card, no icon); followed by ultar-agentd"
+
+[action."assistant.reach.storage"]
+status = "different"
+impl = "system/services/ultar-agentd/src/service.rs + apps/ultar-settings/src/view/panel.rs"
+test = "system/services/ultar-agentd/tests/reach.rs"
+boards = "AssistantReach:1"
+note = "a setting of the panel, drawn by the generic list (no own card, no icon); followed by ultar-agentd"
+
+[action."assistant.reach.devices"]
+status = "different"
+impl = "system/services/ultar-agentd/src/service.rs + apps/ultar-settings/src/view/panel.rs"
+test = "system/services/ultar-agentd/tests/reach.rs"
+boards = "AssistantReach:1"
+note = "a setting of the panel, drawn by the generic list (no own card, no icon); followed by ultar-agentd"
+
+[action."assistant.reach.power"]
+status = "different"
+impl = "system/services/ultar-agentd/src/service.rs + apps/ultar-settings/src/view/panel.rs"
+test = "system/services/ultar-agentd/tests/reach.rs"
+boards = "AssistantReach:1"
+note = "a setting of the panel, drawn by the generic list (no own card, no icon); followed by ultar-agentd"
+
+[action."assistant.history"]
+status = "different"
+impl = "system/services/ultar-agentd/src/activity.rs + apps/ultar-settings/src/view/panel.rs"
+test = "system/services/ultar-agentd/src/activity.rs"
+boards = "AssistantDid:1"
+note = "a number field in the generic list, not a select in its own card"
+
+[action."assistant.helper.forget"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/helper.rs + src/update/cloud.rs"
+test = "apps/ultar-settings/tests/helper.rs"
+boards = "AssistantDid:1"
+note = ""
+
+[action."helper.ask.field"]
+status = "different"
+impl = "platform/ultar-desktop/src/view/helper.rs + src/shell/helper.rs"
+test = "platform/ultar-desktop/tests/helper.rs"
+boards = "HelperConfirm:1, HelperSheet:1"
+note = "the search field brick (with its icon); requests are plain lines, not bubbles"
+
+[action."helper.ask.send"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/helper.rs + src/shell/helper.rs"
+test = "platform/ultar-desktop/tests/helper.rs"
+boards = "HelperConfirm:1, HelperSheet:1"
+note = ""
+
+[action."helper.stop"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/helper.rs + src/shell/helper.rs"
+test = "platform/ultar-desktop/tests/helper.rs"
+boards = "HelperConfirm:1, HelperSheet:1"
+note = ""
+
+[action."helper.settings"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/helper.rs + src/shell/helper.rs"
+test = "platform/ultar-desktop/tests/helper.rs"
+boards = "HelperConfirm:1, HelperSheet:1"
+note = ""

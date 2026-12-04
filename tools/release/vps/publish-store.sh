@@ -1,0 +1,75 @@
+#!/bin/bash
+# Release server: signs the packages of a staging directory (from build-apps.sh) through the
+# signing service, fills sizes and digests into the catalogue, signs it, and switches
+# https://ultar.code-craft.tech/store/v1/ to the new set atomically (symlink swap).
+# Usage: publish-store.sh <staging-dir>
+# An upload needs only the apps that change: every app of the current set that the staging does not
+# name is carried over (its catalogue table and its signed .uap, hard-linked), so one app can be
+# updated without rebuilding the others. ULTAR_STORE_REPLACE=1 publishes the staging alone instead.
+# The runtime components of the current set (`[[component]]` tables, published by publish-component.sh)
+# are carried over: their tables are appended to the new catalogue and their files hard-linked into the
+# new set, so publishing apps never drops a component.
+# Rollback: store-rollback.sh (points v1 back to the previous set).
+# The ULTAR_* variables below exist for test-portal-publish.sh (a scratch tree and a stand-in signer).
+set -euo pipefail
+D=$(cd "$(dirname "$0")" && pwd)
+IN=$(realpath "${1:?staging dir}")
+SOCK=${ULTAR_SIGN_SOCK:-/run/ultar-sign/sign.sock}
+SIGN=${ULTAR_SIGND:-/usr/local/lib/ultar-sign/ultar-signd}
+BASE=${ULTAR_STORE_BASE:-/opt/ultar/store}
+WEB=${ULTAR_STORE_WEB:-/opt/ultar/web/store}
+NEW=
+fail() { echo "PUBLISH-STORE: ERROR ($*)" >&2; [ -z "$NEW" ] || rm -rf "$NEW"; exit 1; }
+[ -S "$SOCK" ] || fail "signing service not running"
+[ -f "$IN/apps.tsv" ] && [ -f "$IN/ultar-catalog.in.toml" ] || fail "staging incomplete"
+(cd "$IN" && sha256sum -c --quiet SHA256SUMS) || fail "staging damaged in transit"
+# one publisher at a time (publish-component.sh takes the same lock)
+mkdir -p "$BASE/releases"
+exec 8>"$BASE/.publish.lock"; flock 8
+TS=$(date -u +%Y%m%d-%H%M%S); NEW=$BASE/releases/$TS; n=1
+while [ -e "$NEW" ]; do NEW=$BASE/releases/$TS-$n; n=$((n + 1)); done
+mkdir -p "$NEW"
+cp "$IN/ultar-catalog.in.toml" "$NEW/ultar-catalog.toml.in"
+while IFS=$'\t' read -r id ver role stem; do
+  case "$role" in system|store) ;; *) fail "role of $id" ;; esac
+  "$SIGN" sign-uap "$SOCK" "$role" "$IN/$stem.manifest.toml" "$IN/$stem.payload.tar.gz" "$NEW/$stem.uap" >/dev/null \
+    || fail "signing $stem"
+  size=$(stat -c %s "$NEW/$stem.uap"); sum=$(sha256sum "$NEW/$stem.uap" | cut -d' ' -f1)
+  sed -i -e "s|@SIZE:$stem.uap@|$size|g" -e "s|@SHA256:$stem.uap@|$sum|g" "$NEW/ultar-catalog.toml.in"
+  echo "PUBLISH-STORE: $stem.uap $size $sum ($role)"
+done <"$IN/apps.tsv"
+grep -v '^#' "$NEW/ultar-catalog.toml.in" | grep -q '@SIZE:\|@SHA256:' && fail "unfilled placeholders"
+CUR=$(readlink -f "$WEB/v1" 2>/dev/null || true)
+# the apps of the current set that this upload does not bring stay
+if [ "${ULTAR_STORE_REPLACE:-0}" != 1 ] && [ -n "$CUR" ] && [ -f "$CUR/ultar-catalog.toml" ]; then
+  kept=$(python3 -I "$D/component-catalog.py" carry-apps "$CUR/ultar-catalog.toml" "$NEW/ultar-catalog.toml.in") \
+    || fail "carrying the apps of the current set over"
+  for f in $kept; do
+    [ -f "$CUR/$f" ] && [ ! -e "$NEW/$f" ] || fail "app file $f"
+    ln "$CUR/$f" "$NEW/$f" 2>/dev/null || cp "$CUR/$f" "$NEW/$f"
+    echo "PUBLISH-STORE: kept app $f"
+  done
+fi
+# the components of the current set stay (their files as hard links: archives are hundreds of MB)
+if [ -n "$CUR" ] && [ -f "$CUR/ultar-catalog.toml" ]; then
+  carried=$(python3 -I "$D/component-catalog.py" carry "$CUR/ultar-catalog.toml" "$NEW/ultar-catalog.toml.in") \
+    || fail "carrying the components of the current set over"
+  for f in $carried; do
+    [ -f "$CUR/$f" ] && [ ! -e "$NEW/$f" ] || fail "component file $f"
+    ln "$CUR/$f" "$NEW/$f" 2>/dev/null || cp "$CUR/$f" "$NEW/$f"
+    echo "PUBLISH-STORE: kept component file $f"
+  done
+fi
+mv "$NEW/ultar-catalog.toml.in" "$NEW/ultar-catalog.toml"
+"$SIGN" sign-catalog "$SOCK" "$NEW/ultar-catalog.toml" >/dev/null || fail "signing catalogue"
+# Public keys next to the catalogue (devices get them from the image; these are for checking).
+mkdir -p "$NEW/keys"
+"$SIGN" pubkey "$SOCK" store >"$NEW/keys/km-code-craft.ed25519"
+"$SIGN" pubkey "$SOCK" system >"$NEW/keys/system-km-code-craft.ed25519"
+find "$NEW" -type d -exec chmod 0755 {} +; find "$NEW" -type f -exec chmod 0644 {} +
+mkdir -p "$WEB"
+ln -sfn "$NEW" "$WEB/v1.new" && mv -T "$WEB/v1.new" "$WEB/v1"
+echo "$(basename "$NEW") apps" >>"$BASE/published.log"
+# keep the last 5 sets
+ls -1d "$BASE"/releases/* | sort | head -n -5 | while read -r old; do [ "$(readlink -f "$WEB/v1")" = "$old" ] || rm -rf "$old"; done
+echo "PUBLISH-STORE: OK $(basename "$NEW") -> $WEB/v1"

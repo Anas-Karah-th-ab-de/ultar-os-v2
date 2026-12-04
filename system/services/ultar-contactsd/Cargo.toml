@@ -1,0 +1,24 @@
+[package]
+name = "ultar-contactsd"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Contacts service of Ultar OS: the contacts of the person in front, stored per person (system services, area 4)"
+
+[lib]
+name = "ultar_contactsd"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-contactsd"
+path = "src/bin/ultar-contactsd.rs"
+
+[dependencies]
+ultar-bus = { path = "../../core/ultar-bus" }
+ultar-service = { path = "../../core/ultar-service" }
+ultar-svckit = { path = "../../core/ultar-svckit" }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }

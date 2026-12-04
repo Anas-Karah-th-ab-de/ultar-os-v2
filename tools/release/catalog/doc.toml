@@ -1,0 +1,36 @@
+[[app]]
+id = "doc"
+category = "office"
+icon = "doc"
+publisher = "KM Code Craft"
+source = "ultar"
+version = "@VERSION@"
+size_download = @SIZE@
+package = "@PACKAGE@"
+sha256 = "@SHA256@"
+file_types = [".docx"]
+requires = []
+[app.name]
+ar = "معالج النصوص"
+en = "Word processor"
+de = "Textverarbeitung"
+[app.summary]
+ar = "اكتب مستندات وورد بصيغة docx، بالعربية والإنجليزية، مع التنسيق والجداول والصور."
+en = "Write .docx documents in Arabic and English, with formatting, tables and pictures."
+de = "Schreibe .docx-Dokumente auf Arabisch und Englisch, mit Formatierung, Tabellen und Bildern."
+[app.description]
+ar = "اكتب مستندات وورد بصيغة docx، بالعربية والإنجليزية، مع التنسيق والجداول والصور."
+en = "Write .docx documents in Arabic and English, with formatting, tables and pictures."
+de = "Schreibe .docx-Dokumente auf Arabisch und Englisch, mit Formatierung, Tabellen und Bildern."
+[[app.permissions]]
+id = "files"
+[app.permissions.reason]
+ar = "يفتح ملفاتك ويحفظها في الأماكن التي سمحت بها"
+en = "Opens and saves your files in the places you allowed"
+de = "Öffnet und speichert Ihre Dateien an den freigegebenen Orten"
+[[app.permissions]]
+id = "network"
+[app.permissions.reason]
+ar = "لا يتّصل بالإنترنت"
+en = "Does not connect to the internet"
+de = "Verbindet sich nicht mit dem Internet"

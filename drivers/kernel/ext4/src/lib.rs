@@ -1,0 +1,173 @@
+//! # ultar-ext4 - the block runs of a large ext4 file
+//!
+//! **Area:** drivers, kernel part. The kernel keeps a file in memory while it is open; a file
+//! beyond what memory holds is read from and written to its disk piece by piece instead
+//! (`kernel/ultar-kern/src/ext4/spool.rs`, `ofile/large.rs`). This crate holds the arithmetic of
+//! that, so it can be tested on the host:
+//!
+//! * [`append_plan`]: whether an existing file can grow at its end without its blocks being
+//!   copied, and where its last, partly filled block lies;
+//! * [`push_run`]: new blocks join the runs of the file (one extent holds [`EXTENT_MAX`] blocks);
+//! * [`map_blocks`], [`span`]: the disk blocks behind a range of bytes;
+//! * [`new_runs`]: the blocks that were added, to give them back when the file is not finished.
+//!
+//! A *run* is `(first disk block, number of blocks)`; the runs of a file are kept in file order
+//! without holes, so the position of a run in the file is the sum of the runs before it.
+//!
+//! Everything is `no_std` with `alloc`, without `unsafe`.
+#![cfg_attr(not(test), no_std)]
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+extern crate alloc;
+
+use alloc::vec::Vec;
+
+#[cfg(test)]
+mod tests;
+
+/// Most blocks of one initialised extent.
+pub const EXTENT_MAX: u64 = 32768;
+
+/// One leaf entry of an extent tree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Extent {
+    /// First block in the file.
+    pub file_block: u64,
+    /// First block on the disk.
+    pub disk_block: u64,
+    /// Number of blocks.
+    pub blocks: u64,
+    /// Allocated but not written (reads as zero).
+    pub uninit: bool,
+}
+
+/// Why a file cannot grow at its end piece by piece.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// A part of the file has no blocks (a sparse file).
+    Hole,
+    /// A part of the file is allocated but not written.
+    Uninit,
+    /// The file owns blocks beyond its size (or two extents cover the same block).
+    Beyond,
+    /// The block size is zero or an extent is empty: not a valid file.
+    Invalid,
+}
+
+/// An existing file that can grow at its end.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Plan {
+    /// The runs of the file in file order.
+    pub runs: Vec<(u64, u64)>,
+    /// Blocks of the file (all of them stay where they are).
+    pub blocks: u64,
+    /// The disk block of the last block when the size does not end on a block boundary: new
+    /// bytes fill it up in place (they lie beyond the size until the inode is written).
+    pub tail_block: Option<u64>,
+    /// Bytes of the file in that block.
+    pub tail_bytes: u64,
+}
+
+/// Checks that the file of `size` bytes with the leaf entries `extents` covers exactly its
+/// blocks, all written, and gives its runs.
+pub fn append_plan(size: u64, block_size: u64, extents: &[Extent]) -> Result<Plan, Refused> {
+    if block_size == 0 {
+        return Err(Refused::Invalid);
+    }
+    let need = size.div_ceil(block_size);
+    let mut sorted: Vec<Extent> = extents.to_vec();
+    sorted.sort_unstable_by_key(|e| e.file_block);
+    let mut runs = Vec::new();
+    let mut next = 0u64;
+    for e in &sorted {
+        if e.blocks == 0 {
+            return Err(Refused::Invalid);
+        }
+        if e.file_block > next {
+            return Err(Refused::Hole);
+        }
+        if e.file_block < next || e.file_block + e.blocks > need {
+            return Err(Refused::Beyond);
+        }
+        if e.uninit {
+            return Err(Refused::Uninit);
+        }
+        push_run(&mut runs, e.disk_block, e.blocks);
+        next += e.blocks;
+    }
+    if next < need {
+        return Err(Refused::Hole);
+    }
+    let tail_bytes = size % block_size;
+    let last = runs.last().map(|&(start, len)| start + len - 1);
+    Ok(Plan { runs, blocks: need, tail_block: last.filter(|_| tail_bytes != 0), tail_bytes })
+}
+
+/// Adds `len` blocks from disk block `start` at the end of `runs`: they extend the last run
+/// when they follow it on the disk, and no run grows beyond [`EXTENT_MAX`].
+pub fn push_run(runs: &mut Vec<(u64, u64)>, mut start: u64, mut len: u64) {
+    if let Some(last) = runs.last_mut() {
+        if last.0 + last.1 == start && last.1 < EXTENT_MAX {
+            let take = len.min(EXTENT_MAX - last.1);
+            last.1 += take;
+            start += take;
+            len -= take;
+        }
+    }
+    while len > 0 {
+        let take = len.min(EXTENT_MAX);
+        runs.push((start, take));
+        start += take;
+        len -= take;
+    }
+}
+
+/// The disk pieces `(first disk block, blocks)` behind the file blocks `first .. first + count`,
+/// in file order. `None`: the runs do not hold all of them.
+pub fn map_blocks(runs: &[(u64, u64)], first: u64, count: u64) -> Option<Vec<(u64, u64)>> {
+    let end = first.checked_add(count)?;
+    let mut out = Vec::new();
+    let mut at = 0u64;
+    let mut want = first;
+    for &(start, len) in runs {
+        if want >= end {
+            break;
+        }
+        if want < at + len {
+            let skip = want - at;
+            let take = (len - skip).min(end - want);
+            out.push((start + skip, take));
+            want += take;
+        }
+        at += len;
+    }
+    (want == end).then_some(out)
+}
+
+/// The blocks that hold `len` bytes from byte `pos` on: (first file block, number of blocks,
+/// bytes to skip in the first block). `None`: no bytes, no block size, or beyond what counts.
+pub fn span(pos: u64, len: u64, block_size: u64) -> Option<(u64, u64, u64)> {
+    if len == 0 || block_size == 0 {
+        return None;
+    }
+    let end = pos.checked_add(len)?;
+    let first = pos / block_size;
+    Some((first, end.div_ceil(block_size) - first, pos % block_size))
+}
+
+/// The runs after the first `kept` blocks: what was added to a file that had `kept` blocks.
+pub fn new_runs(runs: &[(u64, u64)], kept: u64) -> Vec<(u64, u64)> {
+    let mut out = Vec::new();
+    let mut at = 0u64;
+    for &(start, len) in runs {
+        if at >= kept {
+            out.push((start, len));
+        } else if at + len > kept {
+            let skip = kept - at;
+            out.push((start + skip, len - skip));
+        }
+        at += len;
+    }
+    out
+}

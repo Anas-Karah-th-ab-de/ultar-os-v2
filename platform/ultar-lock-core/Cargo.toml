@@ -1,0 +1,16 @@
+[package]
+name = "ultar-lock-core"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "State of the lock screen shared by every device of Ultar OS (platform, area 5): stages, who may unlock, the wait after wrong tries – no view"
+
+[lib]
+name = "ultar_lock_core"
+path = "src/lib.rs"
+
+[dependencies]
+ultar-bus = { path = "../../system/core/ultar-bus" }
+# Language of region.language and the time zone of datetime.timezone.name.
+ultar-i18n = { path = "../../system/core/ultar-i18n" }

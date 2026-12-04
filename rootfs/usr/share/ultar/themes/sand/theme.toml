@@ -1,0 +1,27 @@
+# Example theme pack "Sand" (docs/integration/themen.md). Roles left out keep the system's values.
+id = "sand"
+version = "1"
+name.en = "Sand"
+name.de = "Sand"
+name.ar = "رمل"
+
+[dark]
+ground = "#12100C"
+bar = "#1A1711"
+surface = "#201C15"
+raised = "#2A251C"
+hover = "#342E23"
+line = "#3D3629"
+
+[light]
+ground = "#EFE8DC"
+bar = "#F8F3EA"
+surface = "#FFFCF6"
+raised = "#F4EEE2"
+hover = "#EAE2D3"
+line = "#D9CFBC"
+
+[layout]
+desktop_bar = "bottom"
+mobile_nav = "gestures"
+density = "comfortable"

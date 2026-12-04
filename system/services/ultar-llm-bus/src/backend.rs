@@ -1,0 +1,251 @@
+//! Talking to the model service: three requests over its Unix socket (HTTP/1.1 with JSON,
+//! the service's own interface).
+
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use ultar_bus::messages::llm::{LlmState, ModelClass, MAX_ANSWER};
+
+/// Models up to this size count as small (about 2 billion parameters, 4-bit).
+pub const SMALL_BYTES: u64 = 1_700_000_000;
+/// Models up to this size count as medium (about 8 billion parameters, 4-bit).
+pub const MEDIUM_BYTES: u64 = 5_800_000_000;
+const LOOK_TIME: Duration = Duration::from_secs(3);
+const LONGEST_REPLY: u64 = 4 * 1024 * 1024;
+
+/// The class of a model file of `bytes`.
+pub fn class_of(bytes: u64) -> ModelClass {
+    if bytes <= SMALL_BYTES {
+        ModelClass::Small
+    } else if bytes <= MEDIUM_BYTES {
+        ModelClass::Medium
+    } else {
+        ModelClass::Large
+    }
+}
+
+/// The largest installed model of class `want` (`None`: none of that class is installed).
+pub fn pick_class(models: &[(String, u64)], want: ModelClass) -> Option<&(String, u64)> {
+    models
+        .iter()
+        .filter(|(_, bytes)| class_of(*bytes) == want)
+        .max_by_key(|(_, bytes)| *bytes)
+}
+
+/// The models of a `/v1/models` reply: id and size in bytes.
+fn model_list(reply: &Value) -> Vec<(String, u64)> {
+    reply["data"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .filter_map(|m| {
+                    let id = m["id"].as_str()?.to_owned();
+                    Some((id, m["meta"]["bytes"].as_u64().unwrap_or(0)))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The model service behind its socket.
+#[derive(Clone, Debug)]
+pub struct Backend {
+    socket: PathBuf,
+}
+
+/// The body of an HTTP reply with status 200; `None` for anything else.
+pub fn body_of(reply: &[u8]) -> Option<&[u8]> {
+    let end = reply.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let head = std::str::from_utf8(&reply[..end]).ok()?;
+    let status = head.lines().next()?.split_whitespace().nth(1)?;
+    (status == "200").then(|| &reply[end + 4..])
+}
+
+impl Backend {
+    /// The model service at `socket`.
+    pub fn new(socket: &Path) -> Self {
+        Self {
+            socket: socket.to_owned(),
+        }
+    }
+
+    fn request(&self, method: &str, path: &str, body: &str, wait: Duration) -> Option<Value> {
+        let mut stream = UnixStream::connect(&self.socket).ok()?;
+        stream.set_read_timeout(Some(wait)).ok()?;
+        stream.set_write_timeout(Some(LOOK_TIME)).ok()?;
+        let head = format!(
+            "{method} {path} HTTP/1.1\r\nHost: llm\r\nConnection: close\r\n\
+             Content-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        stream.write_all(head.as_bytes()).ok()?;
+        stream.write_all(body.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        stream.take(LONGEST_REPLY).read_to_end(&mut reply).ok()?;
+        serde_json::from_slice(body_of(&reply)?).ok()
+    }
+
+    /// What the model service can do now: ready when it answers and a model is installed;
+    /// the class is that of the model in use, or of the largest installed one.
+    pub fn state(&self) -> LlmState {
+        self.state_with(None)
+    }
+
+    /// Like [`Backend::state`], but the largest installed model of the wanted class counts
+    /// (`assistant.model`); when none of that class is installed, the model in use or the
+    /// largest installed one counts, as without a choice.
+    pub fn state_with(&self, want: Option<ModelClass>) -> LlmState {
+        let health = self.request("GET", "/health", "", LOOK_TIME);
+        let models = self.request("GET", "/v1/models", "", LOOK_TIME);
+        let (Some(health), Some(models)) = (health, models) else {
+            return LlmState::default();
+        };
+        let list = model_list(&models);
+        let loaded = health["model"].as_str().unwrap_or("");
+        let chosen = want
+            .and_then(|c| pick_class(&list, c).cloned())
+            .or_else(|| {
+                list.iter()
+                    .find(|(id, _)| !loaded.is_empty() && id == loaded)
+                    .cloned()
+            })
+            .or_else(|| list.iter().max_by_key(|(_, bytes)| *bytes).cloned());
+        match chosen {
+            Some((id, bytes)) => LlmState {
+                ready: true,
+                model: id.chars().take(96).collect(),
+                class: class_of(bytes),
+            },
+            None => LlmState::default(),
+        }
+    }
+
+    /// Lets the model answer; `None` when it did not.
+    pub fn complete(
+        &self,
+        system: &str,
+        prompt: &str,
+        max_tokens: u32,
+        wait: Duration,
+    ) -> Option<String> {
+        self.complete_with(None, system, prompt, max_tokens, wait)
+    }
+
+    /// Like [`Backend::complete`], but the largest installed model of the wanted class
+    /// answers (`assistant.model`); when none of that class is installed, the model service
+    /// picks its own.
+    pub fn complete_with(
+        &self,
+        want: Option<ModelClass>,
+        system: &str,
+        prompt: &str,
+        max_tokens: u32,
+        wait: Duration,
+    ) -> Option<String> {
+        let model = want.and_then(|c| pick_class(&self.models(), c).map(|(id, _)| id.clone()));
+        let mut body = json!({
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+            "max_tokens": max_tokens,
+            "stream": false,
+        });
+        if let Some(m) = model {
+            body["model"] = json!(m);
+        }
+        if wants_json(system) {
+            // a decision in a fixed form (which tool, which argument): the likeliest answer,
+            // not a sampled one – the same request gives the same step
+            body["response_format"] = json!({"type": "json_object"});
+            body["temperature"] = json!(0);
+        }
+        let reply = self.request("POST", "/v1/chat/completions", &body.to_string(), wait)?;
+        let text = reply["choices"][0]["message"]["content"].as_str()?;
+        let mut end = text.len().min(MAX_ANSWER);
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        (end > 0).then(|| text[..end].to_owned())
+    }
+
+    /// The installed models: id and size in bytes (empty when the service does not answer).
+    pub fn models(&self) -> Vec<(String, u64)> {
+        self.request("GET", "/v1/models", "", LOOK_TIME)
+            .map(|reply| model_list(&reply))
+            .unwrap_or_default()
+    }
+}
+
+/// Do the caller's rules demand one JSON object as the answer (the helper's do)? Then the model
+/// service is asked for exactly that: it answers under its JSON grammar, and a model that thinks
+/// before it answers skips that phase – found with a 35B model that spent the whole answer on
+/// thinking and never reached the object.
+pub fn wants_json(system: &str) -> bool {
+    system.contains("one JSON object")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rules_that_demand_one_json_object_ask_the_model_service_for_it() {
+        assert!(wants_json(
+            "Answer with exactly one JSON object and nothing else: {\"say\":\"text\"}"
+        ));
+        assert!(!wants_json("Summarise the text in two sentences."));
+    }
+
+    #[test]
+    fn model_sizes_become_classes() {
+        assert_eq!(class_of(400_000_000), ModelClass::Small);
+        assert_eq!(class_of(1_100_000_000), ModelClass::Small);
+        assert_eq!(class_of(2_500_000_000), ModelClass::Medium);
+        assert_eq!(class_of(5_000_000_000), ModelClass::Medium);
+        assert_eq!(class_of(20_000_000_000), ModelClass::Large);
+    }
+
+    #[test]
+    fn only_a_good_reply_has_a_body() {
+        assert_eq!(
+            body_of(b"HTTP/1.1 200 OK\r\nA: b\r\n\r\n{}"),
+            Some(&b"{}"[..])
+        );
+        assert_eq!(body_of(b"HTTP/1.1 503 Busy\r\n\r\n{}"), None);
+        assert_eq!(body_of(b"garbage"), None);
+    }
+
+    #[test]
+    fn the_largest_model_of_the_wanted_class_is_picked() {
+        let models = vec![
+            ("tiny".to_owned(), 400_000_000),
+            ("small-2".to_owned(), 1_500_000_000),
+            ("qwen-4b".to_owned(), 2_500_000_000),
+            ("big".to_owned(), 20_000_000_000),
+        ];
+        assert_eq!(
+            pick_class(&models, ModelClass::Small).map(|(id, _)| id.as_str()),
+            Some("small-2")
+        );
+        assert_eq!(
+            pick_class(&models, ModelClass::Medium).map(|(id, _)| id.as_str()),
+            Some("qwen-4b")
+        );
+        assert_eq!(
+            pick_class(&models, ModelClass::Large).map(|(id, _)| id.as_str()),
+            Some("big")
+        );
+        assert_eq!(pick_class(&models[..1], ModelClass::Large), None);
+        assert_eq!(pick_class(&[], ModelClass::Small), None);
+    }
+
+    #[test]
+    fn a_missing_model_service_means_no_model() {
+        let nowhere = Backend::new(Path::new("/nonexistent/llm.sock"));
+        assert_eq!(nowhere.state(), LlmState::default());
+        assert_eq!(nowhere.complete("s", "p", 8, LOOK_TIME), None);
+    }
+}

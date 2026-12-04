@@ -1,0 +1,587 @@
+# Ultar Office UI text (Arabic): fix. key<TAB>text, the keys of upstream's i18n/en/fix.tsv; a key that is missing here is shown in English.
+fix.dedupe-edit.my-data-has-headers	تحتوي بياناتي على رؤوس: مفعّل
+fix.dedupe-edit.my-data-has-headers-off	تحتوي بياناتي على رؤوس: معطّل
+fix.dedupe-edit.columns-compare	الأعمدة المراد مقارنتها
+fix.dedupe-edit.unselect-all	إلغاء تحديد الكل
+fix.dedupe-edit.remove-duplicates	إزالة التكرارات
+fix.goto-special.select	تحديد
+fix.goto-special.constants	الثوابت
+fix.goto-special.blanks	الفراغات
+fix.goto-special.current-region	المنطقة الحالية
+fix.goto-special.last-cell	الخلية الأخيرة
+fix.goto-special.visible-cells-only	الخلايا المرئية فقط
+fix.goto-special.text	نص
+fix.goto-special.logicals	القيم المنطقية
+fix.goto-special.errors	الأخطاء
+fix.goto-special.go-special	انتقال خاص
+fix.text-columns.enter-break-positions-character	أدخل مواضع الفصل كعدد أحرف يساوي 1 أو أكثر، مفصولة بفواصل (مثال: 3, 8).
+fix.text-columns.enter-break-positions-e-g	أدخل مواضع الفصل (مثال: 3, 8).
+fix.text-columns.select-least-one-delimiter	حدد فاصلًا واحدًا على الأقل.
+fix.text-columns.other-1-character	أخرى (حرف واحد)
+fix.text-columns.only-one-column-can-converted	يمكن تحويل عمود واحد فقط في كل مرة.
+fix.text-columns.enter-destination-cell-e-g	أدخل الخلية الوجهة (مثال: B1).
+fix.text-columns.there-no-data-split	لا توجد بيانات لتقسيمها.
+fix.text-columns.there-already-data-here-replace	توجد بيانات هنا بالفعل. للاستبدال، انقر تقسيم مرة أخرى.
+fix.text-columns.delimiters	الفواصل
+fix.text-columns.fixed-width	عرض ثابت
+fix.text-columns.break-positions-characters-start	مواضع الفصل (الأحرف من البداية)
+fix.text-columns.tab	علامة جدولة
+fix.text-columns.semicolon	فاصلة منقوطة
+fix.text-columns.comma	فاصلة
+fix.text-columns.space	مسافة
+fix.text-columns.treat-consecutive-delimiters-one	اعتبار الفواصل المتتالية فاصلًا واحدًا
+fix.text-columns.destination	الوجهة
+fix.text-columns.preview	معاينة
+fix.text-columns.replace	استبدال
+fix.text-columns.split	تقسيم
+fix.text-columns.text-columns	نص إلى أعمدة
+fix.validation.value-does-not-match-data	لا تتطابق هذه القيمة مع قيود التحقق من صحة البيانات المعرّفة لهذه الخلية.
+fix.validation.input-message-optional	رسالة الإدخال (اختياري)
+fix.pivot-options.data	البيانات
+fix.goto.footnote	حاشية سفلية
+fix.goto.endnote	تعليق ختامي
+fix.help-panels.start	البدء من
+fix.dedupe-edit.select-all	تحديد الكل
+fix.validation.clear-all	مسح الكل
+fix.pivot.settings	الإعدادات
+dedupe.done	تم العثور على {gone} قيم مكررة وإزالتها؛ وتبقى {left} قيم فريدة.
+dedupe.column-heading	العمود {column} ({heading})
+dedupe.column	العمود {column}
+text-columns.done	تم تقسيم {rows} صفوف.
+text-columns.source	الخلايا المراد تقسيمها: {cells}
+text-columns.quote	محدد النص: {quote}
+text-columns.format	تنسيق بيانات العمود: {format}
+goto-special.done	تم تحديد {count} خلايا.
+edit.refused	تعذر تنفيذ ذلك ({error}).
+flash-fill.done	التعبئة السريعة: تمت تعبئة {count} خلايا.
+fix.misc.flash-fill-couldn-t-recognize	تعذر على التعبئة السريعة التعرف على نمط. اكتب مثالًا في العمود وحاول مرة أخرى.
+fix.validation.any-value	أي قيمة
+fix.validation.whole-number	عدد صحيح
+fix.validation.decimal	عشري
+fix.validation.list	قائمة
+fix.validation.text-length	طول النص
+fix.validation.between	بين
+fix.validation.not-between	ليس بين
+fix.validation.equal	يساوي
+fix.validation.not-equal	لا يساوي
+fix.validation.greater-than	أكبر من
+fix.validation.less-than	أقل من
+fix.validation.greater-than-equal	أكبر من أو يساوي
+fix.validation.less-than-equal	أقل من أو يساوي
+fix.validation.stop	إيقاف
+fix.validation.warning	تحذير
+fix.validation.information	معلومات
+fix.validation.allow	السماح
+fix.validation.source	المصدر
+fix.validation.ignore-blank	تجاهل الفراغات
+fix.validation.cell-dropdown	قائمة منسدلة في الخلية
+fix.validation.input-message	رسالة الإدخال
+fix.validation.error-alert	تنبيه الخطأ
+fix.validation.show-input-message-when-cell	إظهار رسالة الإدخال عند تحديد الخلية
+fix.validation.show-error-alert-after-invalid	إظهار تنبيه الخطأ بعد إدخال بيانات غير صالحة
+fix.validation.value-range-formula-list-comma	قيمة أو نطاق أو صيغة (القائمة: مفصولة بفواصل)
+fix.validation.second-value-between	القيمة الثانية (لـ بين)
+fix.validation.enter-source	أدخل المصدر.
+fix.validation.enter-formula	أدخل صيغة.
+fix.validation.validation-rule-set	تم تعيين قاعدة التحقق.
+fix.validation.validation-rules-cleared	تم مسح قواعد التحقق.
+xlsx.protect-sheet	حماية الورقة…
+xlsx.unprotect-sheet	إلغاء حماية الورقة…
+xlsx.lock-cells	قفل الخلية
+xlsx.hide-formulas	إخفاء الصيغ
+fix.protection.cell-chart-you-re-trying	الخلية أو المخطط الذي تحاول تغييره موجود في ورقة محمية. لإجراء تغيير، ألغِ حماية الورقة. قد يُطلب منك إدخال كلمة مرور.
+fix.protection.select-locked-cells	تحديد الخلايا المقفلة
+fix.protection.select-unlocked-cells	تحديد الخلايا غير المقفلة
+fix.protection.format-cells	تنسيق الخلايا
+fix.protection.format-columns	تنسيق الأعمدة
+fix.protection.format-rows	تنسيق الصفوف
+fix.protection.insert-columns	إدراج أعمدة
+fix.protection.insert-rows	إدراج صفوف
+fix.protection.insert-hyperlinks	إدراج ارتباطات تشعبية
+fix.protection.delete-columns	حذف الأعمدة
+fix.protection.delete-rows	حذف الصفوف
+fix.protection.use-autofilter	استخدام التصفية التلقائية
+fix.protection.use-pivottable-pivotchart	استخدام PivotTable وPivotChart
+fix.protection.edit-objects	تحرير الكائنات
+fix.protection.edit-scenarios	تحرير السيناريوهات
+fix.protection.password-optional	كلمة المرور (اختياري)
+fix.protection.reenter-password	إعادة إدخال كلمة المرور
+fix.protection.protect-worksheet-contents-locked	حماية ورقة العمل ومحتويات الخلايا المقفلة
+fix.protection.allow-all-users-worksheet	السماح لكل مستخدمي ورقة العمل هذه بـ
+fix.protection.unprotect-sheet	إلغاء حماية الورقة
+fix.protection.protect-sheet	حماية الورقة
+fix.protection.unprotect	إلغاء الحماية
+fix.protection.protect-sheet-2	حماية الورقة
+fix.protection.confirmation-password-not	كلمة مرور التأكيد غير متطابقة.
+fix.protection.password-you-supplied-not-correct	كلمة المرور التي أدخلتها غير صحيحة.
+xlsx.series	سلسلة…
+fix.series.series	سلسلة
+fix.series.type	النوع
+fix.series.date-unit	وحدة التاريخ
+fix.series.day	يوم
+fix.series.weekday	يوم الأسبوع
+fix.series.month	شهر
+fix.series.year	سنة
+fix.series.step-value	قيمة الخطوة
+fix.series.stop-value	قيمة الإيقاف
+fix.series.enter-step-value	أدخل قيمة الخطوة.
+fix.series.enter-number-date-stop-value	أدخل رقمًا أو تاريخًا كقيمة إيقاف.
+fix.series.enter-stop-value-fill-one	أدخل قيمة إيقاف للتعبئة من خلية واحدة.
+fix.series.enter-number-date-first-cell	أدخل رقمًا أو تاريخًا في الخلية الأولى.
+page-setup.bad	أدخل رقمًا يساوي 0 أو أكثر (mm) لـ {field}.
+fix.help-panels.left-inside	يسار (داخلي)
+fix.help-panels.right-outside	يمين (خارجي)
+fix.help-panels.gutter	الإطار الداخلي
+fix.help-panels.gutter-position	موضع الإطار الداخلي
+fix.help-panels.mirror-margins	هوامش متقابلة
+fix.help-panels.header-footer-edge	الرأس والتذييل (من الحافة)
+fix.help-panels.top	أعلى
+fix.help-panels.center	توسيط
+fix.help-panels.bottom	أسفل
+fix.help-panels.margins-too-large-paper	الهوامش كبيرة جدًا بالنسبة للورقة.
+fix.help-panels.page-setup-changed	تم تغيير إعداد الصفحة.
+fix.help-panels.footnote-endnote	الحاشية السفلية والتعليق الختامي
+fix.help-panels.location	الموقع
+fix.help-panels.bottom-page	أسفل الصفحة
+fix.help-panels.below-text	أسفل النص
+fix.help-panels.end-section	نهاية القسم
+fix.help-panels.end-document	نهاية المستند
+fix.help-panels.number-format	تنسيق الترقيم
+fix.help-panels.numbering	الترقيم
+fix.help-panels.continuous	متصل
+fix.help-panels.restart-each-section	إعادة البدء في كل قسم
+fix.help-panels.restart-each-page	إعادة البدء في كل صفحة
+fix.help-panels.enter-whole-number-1-more	أدخل عددًا صحيحًا يساوي 1 أو أكثر لـ البدء من.
+fix.help-panels.footnote-endnote-settings-changed	تم تغيير إعدادات الحاشية السفلية والتعليق الختامي.
+docx.list.format	تنسيق الترقيم
+docx.list.suffix	اتباع الرقم بـ
+docx.list.suffix-tab	حرف علامة جدولة
+docx.list.suffix-space	مسافة
+docx.list.suffix-none	لا شيء
+docx.bookmark	إشارة مرجعية…
+fix.help-panels.bookmark	إشارة مرجعية
+fix.help-panels.bookmark-name	اسم الإشارة المرجعية
+fix.common.add	إضافة
+fix.help-panels.hidden-bookmarks	إشارات مرجعية مخفية
+fix.help-panels.bookmark-name-must-begin-letter	يجب أن يبدأ اسم الإشارة المرجعية بحرف ويحتوي على أحرف وأرقام و_ فقط (حتى 40 حرفًا).
+fix.help-panels.bookmark-added	تمت إضافة الإشارة المرجعية.
+fix.help-panels.bookmark-deleted	تم حذف الإشارة المرجعية.
+fix.list-formats.japanese-counting	العد الياباني
+fix.list-formats.iroha	إيروها
+docx.watermark	علامة مائية…
+fix.help-panels.watermark	علامة مائية
+fix.help-panels.remove-watermark	إزالة العلامة المائية
+fix.help-panels.semitransparent	شبه شفاف
+fix.help-panels.diagonal	قطري
+fix.print.horizontal	أفقي
+fix.help-panels.confidential	CONFIDENTIAL
+fix.help-panels.do-not-copy	عدم النسخ
+fix.help-panels.asap	ASAP
+fix.help-panels.draft	DRAFT
+fix.help-panels.sample	SAMPLE
+fix.help-panels.urgent	URGENT
+fix.help-panels.silver	فضي
+docx.style.new	نمط جديد…
+fix.style-new.new-style	نمط جديد
+fix.style-new.paragraph	فقرة
+fix.style-new.style-based	نمط مبني على
+fix.style-new.style-following-paragraph	نمط الفقرة التالية
+fix.style-new.change-base	تغيير الأساس
+fix.style-new.style-name-based	النمط “{name}” مبني على
+fix.style-new.enter-name-style	أدخل اسمًا للنمط.
+fix.style-new.style-name-already-exists	يوجد نمط بهذا الاسم بالفعل.
+fix.style-new.there-no-style-named-name	لا يوجد نمط باسم “{name}”.
+fix.misc.style-name-created	تم إنشاء النمط “{name}”.
+fix.style-new.style-can-t-base-based	لا يمكن أن يكون هذا النمط أساسًا (فهو مبني على هذا النمط).
+fix.style-new.base-style-changed	تم تغيير النمط الأساسي.
+docx.cstyle	أنماط الأحرف
+docx.cstyle.clear	مسح نمط الأحرف
+app.settings	الإعدادات…
+fix.right-tabs.chart-editor	محرر المخططات
+fix.right-tabs.format	تنسيق
+fix.file-actions.opened-preview-press-p-print	تم الفتح في المعاينة. اضغط ⌘P للطباعة.
+app.file.print	طباعة…
+fix.symbols.punctuation-symbols	علامات الترقيم والرموز
+fix.symbols.mathematical-operators	عوامل رياضية
+fix.symbols.greek	يوناني
+fix.symbols.box-drawing-shapes	رسم المربعات والأشكال
+fix.symbols.circled-numbers-units	أرقام ووحدات محاطة بدائرة
+fix.symbols.symbols-special-characters	رموز وأحرف خاصة
+about.version	الإصدار {version}
+about.license	مقدّم بموجب AGPL-3.0-only أو ترخيص تجاري.
+about.update-available	يتوفر إصدار جديد.
+fix.picture-panel.rotate-flip	تدوير وقلب
+fix.picture-panel.rotate-left-90	تدوير لليسار 90°
+fix.picture-panel.rotate-right-90	تدوير لليمين 90°
+fix.picture-panel.flip-horizontal	قلب أفقي
+fix.picture-panel.flip-vertical	قلب رأسي
+fix.picture-panel.crop	اقتصاص
+fix.picture-panel.apply-crop	تطبيق الاقتصاص
+fix.picture-panel.enter-crop-number-0-up	أدخل الاقتصاص كرقم من 0 إلى أقل من 100 (%).
+fix.picture-panel.top-plus-bottom-left-plus	يجب أن يكون مجموع الأعلى والأسفل ومجموع اليسار واليمين أقل من 100% لكل منهما.
+fix.toolbar.don-t-add-space-between	عدم إضافة مسافة بين الفقرات ذات النمط نفسه
+fix.toolbar.none-0-pt	بلا (0 pt)
+fix.toolbar.1-pt-above	1 pt فأكثر
+fix.toolbar.10-pt-above	10 pt فأكثر
+fix.toolbar.12-pt-above-default	12 pt فأكثر (افتراضي)
+fix.toolbar.14-pt-above	14 pt فأكثر
+fix.toolbar.16-pt-above	16 pt فأكثر
+fix.toolbar.18-pt-above	18 pt فأكثر
+fix.toolbar.clear-setting	مسح الإعداد
+xlsx.print-options	خيارات الطباعة
+xlsx.print.gridlines	خطوط الشبكة
+xlsx.print.headings	العناوين
+xlsx.print.black-white	أبيض وأسود
+xlsx.print.draft	مسودة
+fix.print.columns-repeat-left	الأعمدة المراد تكرارها على اليسار
+fix.print.use-selected-columns	استخدام الأعمدة المحددة
+fix.print.columns-repeat-left-cols-printed	الأعمدة المراد تكرارها على اليسار: {cols} (تُطبع على يسار كل صفحة)
+fix.print.columns-repeat-left-none	الأعمدة المراد تكرارها على اليسار: لا شيء
+fix.print.postcard	بطاقة بريدية
+fix.print.center-page	توسيط في الصفحة
+fix.print.vertical	رأسي
+pptx.insert-chart.pie-of-pie	دائري بدائرة ثانوية
+pptx.insert-chart.bar-of-pie	شريطي بدائرة
+fix.chart-edit.pie-chart-type	نوع المخطط الدائري المركب
+fix.chart-edit.pie-pie	دائري بدائرة ثانوية
+fix.chart-edit.bar-pie	شريطي بدائرة
+fix.chart-edit.split-series	تقسيم السلاسل حسب
+fix.chart-edit.percent	%
+fix.chart-edit.split-position-value	موضع / قيمة التقسيم
+fix.chart-edit.second-plot-size	حجم المخطط الثانوي
+fix.chart-edit.enter-number-split-position-value	أدخل رقمًا لموضع / قيمة التقسيم.
+fix.chart-edit.enter-integer-between-5-200	أدخل عددًا صحيحًا بين 5 و200 لحجم المخطط الثانوي.
+pptx.insert-chart.stock-hlc	أسهم (الأعلى-الأدنى-الإغلاق)
+pptx.insert-chart.stock-ohlc	أسهم (الافتتاح-الأعلى-الأدنى-الإغلاق)
+pptx.insert-chart.stock-vhlc	أسهم (الحجم-الأعلى-الأدنى-الإغلاق)
+pptx.insert-chart.stock-vohlc	أسهم (الحجم-الافتتاح-الأعلى-الأدنى-الإغلاق)
+fix.chart-edit.stock-chart-options	خيارات مخطط الأسهم
+fix.chart-edit.high-low-lines	خطوط الأعلى والأدنى
+fix.chart-edit.up-down-bars	أشرطة لأعلى/لأسفل
+fix.chart-edit.drop-lines	خطوط إسقاط
+xlsx.chart-series	السلاسل
+xlsx.chart-series-add	+ إضافة سلسلة
+xlsx.chart-series-last-error	لا يمكن حذف السلسلة الأخيرة.
+xlsx.chart-series-reorder-error	لا يمكن إعادة ترتيب السلاسل في هذا المخطط.
+xlsx.chart-series-add-error	لا يمكن إضافة سلاسل إلى هذا المخطط.
+xlsx.chart-series-delete-error	لا يمكن حذف السلاسل من هذا المخطط.
+xlsx.arrange-all	ترتيب الكل...
+xlsx.arrange-windows	ترتيب النوافذ
+xlsx.arrange-tiled	مجاورة
+xlsx.arrange-horizontal	أفقي
+xlsx.arrange-vertical	رأسي
+xlsx.arrange-cascade	تتالي
+xlsx.arrange-active-only	نوافذ المصنف النشط
+fix.arrange-windows.arrange-windows	ترتيب النوافذ
+fix.arrange-windows.arrange	ترتيب
+fix.arrange-windows.tiled	مجاورة
+fix.arrange-windows.horizontal	أفقي
+fix.arrange-windows.vertical	رأسي
+fix.arrange-windows.cascade	تتالي
+fix.arrange-windows.windows-active-workbook	نوافذ المصنف النشط
+xlsx.new-window	نافذة جديدة
+fix.misc.new-window	نافذة جديدة
+fix.editor.do-you-want-save-changes	هل تريد حفظ التغييرات؟
+fix.editor.don-t-save	عدم الحفظ
+xlsx.sync-scrolling	تمرير متزامن
+xlsx.reset-window-position	إعادة تعيين موضع النافذة
+fix.misc.view-side-side	عرض جنبًا إلى جنب
+fix.misc.synchronous-scrolling	تمرير متزامن
+fix.misc.reset-window-position	إعادة تعيين موضع النافذة
+xlsx.compatibility.title	مدقق التوافق
+xlsx.compatibility.desc	يفحص المصنف بحثًا عن الميزات غير المدعومة في الإصدارات الأقدم من Excel (97-2003) ويلخص المشكلات.
+xlsx.compatibility.passed	لم يتم العثور على مشكلات توافق
+xlsx.compatibility.passed-sub	لا يحتوي هذا المصنف على ميزات تسبب فقدانًا كبيرًا في الوظائف في Excel 97-2003.
+xlsx.compatibility.significant	فقدان كبير في الوظائف
+xlsx.compatibility.minor	فقدان طفيف في الدقة
+xlsx.compatibility.recheck	إعادة التحقق
+xlsx.compatibility.recheck-done	تمت إعادة تقييم فحص التوافق.
+fix.misc.check-compatibility	التحقق من التوافق…
+fix.misc.compatibility-checker	مدقق التوافق
+fix.misc.significant-loss-functionality	فقدان كبير في الوظائف
+fix.misc.minor-loss-fidelity	فقدان طفيف في الدقة
+fix.misc.recheck	إعادة التحقق
+xlsx.autorecover-settings	إعدادات الاسترداد التلقائي…
+xlsx.autorecover.settings-title	إعدادات الاسترداد التلقائي
+xlsx.autorecover.section-general	الإعدادات العامة
+xlsx.autorecover.enabled-label	حفظ معلومات الاسترداد التلقائي كل
+xlsx.autorecover.interval-label	الفاصل الزمني
+xlsx.autorecover.interval-minutes-unit	دقائق
+xlsx.autorecover.keep-unsaved-label	الاحتفاظ بآخر نسخة مستردة تلقائيًا إذا أغلقت دون حفظ
+xlsx.autorecover.section-location	موقع الملف
+xlsx.autorecover.location-label	موقع ملف الاسترداد التلقائي
+xlsx.autorecover.reset-location	إعادة التعيين إلى الافتراضي
+xlsx.autorecover.section-workbook	المصنف الحالي
+xlsx.autorecover.disable-workbook-label	تعطيل الاسترداد التلقائي لهذا المصنف فقط
+xlsx.autorecover.save-now-btn	حفظ بيانات الاسترداد التلقائي الآن
+xlsx.autorecover.save-btn	حفظ الإعدادات
+xlsx.autorecover.saved-msg	تم حفظ الإعدادات.
+xlsx.autorecover.error-interval	الرجاء تحديد فاصل زمني بين 1 و120 دقيقة.
+xlsx.autorecover.error-path	تعذر إنشاء مجلد الوجهة
+xlsx.autorecover.now-done	تم حفظ لقطة الاسترداد التلقائي
+xlsx.autorecover.now-failed	فشل حفظ لقطة الاسترداد التلقائي
+xlsx.autorecover.banner-text	[استرداد تلقائي] تم استرداد هذا المصنف بعد إغلاق غير متوقع. احفظه للاحتفاظ بتغييراتك.
+xlsx.autorecover.save-as	حفظ باسم
+xlsx.autorecover.discard	تجاهل
+xlsx.autorecover.wasm-save-unsupported	لقطات الاسترداد التلقائي غير مدعومة في إصدار المتصفح
+xlsx.recover-unsaved	استرداد المصنفات غير المحفوظة…
+xlsx.recover.title	استرداد المصنفات غير المحفوظة
+xlsx.recover.panel-desc	قائمة النسخ الاحتياطية التلقائية للمصنفات التي أُغلقت دون حفظ.
+xlsx.recover.empty-title	لا توجد مصنفات غير محفوظة لاستردادها
+xlsx.recover.empty-desc	ستظهر هنا الملفات التي أُغلقت دون حفظ أو بعد إنهاء غير متوقع.
+xlsx.recover.date-label	التاريخ
+xlsx.recover.size-label	الحجم
+xlsx.recover.opened-status	تم فتح المصنف المسترد
+xlsx.recover.open-failed	تعذر فتح الملف
+xlsx.recover.deleted-msg	تم حذف الملف المسترد.
+xlsx.recover.all-deleted-msg	تم حذف كل الملفات المستردة.
+xlsx.recover.clear-all	مسح الكل
+xlsx.recover.rescan	إعادة الفحص
+xlsx.recover.wasm-unsupported	استرداد المصنفات غير المحفوظة غير مدعوم في إصدار المتصفح
+xlsx.backup-save-settings	إعدادات النسخ الاحتياطي والحفظ…
+xlsx.backupsave.panel-title	إعدادات النسخ الاحتياطي والحفظ
+xlsx.backupsave.section-default-loc	موقع الحفظ الافتراضي
+xlsx.backupsave.default-loc-desc	حدد المجلد الافتراضي عند حفظ المصنفات الجديدة.
+xlsx.backupsave.reset-default-loc	إعادة التعيين إلى الافتراضي
+xlsx.backupsave.section-backup	إنشاء نسخة احتياطية
+xlsx.backupsave.always-backup-label	إنشاء نسخة احتياطية دائمًا عند الحفظ
+xlsx.backupsave.backup-format-label	تنسيق النسخة الاحتياطية
+xlsx.backupsave.format-xlk	متوافق مع Excel (.xlk)
+xlsx.backupsave.format-xlsx	مصنف Excel (.xlsx)
+xlsx.backupsave.backup-location-label	الموقع
+xlsx.backupsave.loc-same-folder	نفس الملف الأصلي
+xlsx.backupsave.loc-custom-folder	مجلد مخصص
+xlsx.backupsave.custom-folder-label	مجلد وجهة النسخ الاحتياطي
+xlsx.backupsave.section-workbook	إعدادات المصنف الحالي
+xlsx.backupsave.wb-backup-label	إنشاء نسخة احتياطية دائمًا لهذا المصنف
+xlsx.backupsave.backup-now-btn	إنشاء نسخة احتياطية الآن
+xlsx.backupsave.error-default-path	تعذر إنشاء مجلد الحفظ الافتراضي
+xlsx.backupsave.error-backup-path	تعذر إنشاء مجلد وجهة النسخ الاحتياطي
+xlsx.backupsave.save-failed	فشل حفظ الإعدادات
+xlsx.backupsave.saved-msg	تم حفظ الإعدادات.
+xlsx.backupsave.wasm-unsupported	إعدادات النسخ الاحتياطي غير مدعومة في إصدار المتصفح
+xlsx.backupsave.backup-now-done	تم إنشاء النسخة الاحتياطية
+xlsx.backupsave.backup-now-failed	فشل إنشاء النسخة الاحتياطية
+xlsx.backupsave.need-save-first	لم يُحفظ المصنف بعد. يرجى حفظ المصنف أولاً.
+xlsx.backupsave.save-settings-btn	حفظ الإعدادات
+xlsx.open-and-repair	إصلاح مصنف تالف…
+xlsx.repair.title	إصلاح مصنف تالف
+xlsx.repair.desc	إصلاح مصنفات Excel التالفة أو استخراج الصيغ والقيم.
+xlsx.repair.file-label	المصنف المراد إصلاحه
+xlsx.repair.browse-btn	استعراض…
+xlsx.repair.prompt-file	تحديد المصنف المراد إصلاحه
+xlsx.repair.mode-label	خيارات الإصلاح
+xlsx.repair.mode-repair	إصلاح (مستحسن)
+xlsx.repair.mode-repair-desc	استرداد أكبر قدر ممكن من البيانات والتنسيق والصيغ.
+xlsx.repair.mode-formulas	استخراج البيانات: استرداد الصيغ
+xlsx.repair.mode-formulas-desc	استخراج الصيغ والقيم مع إزالة الأنماط والكائنات.
+xlsx.repair.mode-values	استخراج البيانات: التحويل إلى قيم
+xlsx.repair.mode-values-desc	تحويل الصيغ إلى قيم محسوبة ثابتة والاستخراج بأمان.
+xlsx.repair.execute-btn	إصلاح وفتح
+xlsx.repair.close-btn	إغلاق
+xlsx.repair.error-no-file	لم يتم تحديد ملف.
+xlsx.repair.error-not-found	تعذر العثور على الملف المحدد.
+xlsx.repair.error-read	فشلت قراءة الملف
+xlsx.repair.error-failed	فشل إصلاح المصنف
+xlsx.repair.success-msg	تم إصلاح المصنف بنجاح.
+xlsx.repair.banner-default	[تم الإصلاح] تم إصلاح هذا المصنف من التلف. يرجى مراجعة النتيجة وحفظه كملف جديد.
+xlsx.repair.banner-tag	تم الإصلاح
+xlsx.repair.banner-advice	يرجى مراجعة النتيجة وحفظها كملف جديد.
+xlsx.repair.show-report-btn	إظهار التقرير
+xlsx.repair.banner-close	تجاهل
+xlsx.insert.wordart	فن الكلمات (WordArt)
+xlsx.insert.wordart-styles	أنماط WordArt
+xlsx.text.warp	تحويل
+xlsx.text.wordart-styles	أنماط WordArt
+xlsx.wordart.style1	تعبئة: أسود، نص 1
+xlsx.wordart.style2	تعبئة: أزرق، تمييز 1، ظل
+xlsx.wordart.style3	تعبئة: برتقالي، تمييز 2، مخطط تفصيلي
+xlsx.wordart.style4	تعبئة: أبيض، مخطط تفصيلي: أسود
+xlsx.wordart.style5	تعبئة: ذهبي، ظل
+xlsx.wordart.style6	تعبئة: أزرق، مخطط تفصيلي: أبيض، ظل
+xlsx.text.warp.none	بلا تحويل
+xlsx.text.warp.arch-up	قوس لأعلى
+xlsx.text.warp.arch-down	قوس لأسفل
+xlsx.text.warp.circle	دائرة
+xlsx.text.warp.button	زر
+xlsx.text.warp.curve-up	منحنى لأعلى
+xlsx.text.warp.curve-down	منحنى لأسفل
+xlsx.text.warp.wave1	موجة 1
+xlsx.text.warp.wave2	موجة 2
+xlsx.text.warp.double-wave1	موجة مزدوجة 1
+xlsx.text.warp.inflate	نفخ
+xlsx.text.warp.deflate	تفريغ
+xlsx.text.warp.stop	إيقاف
+xlsx.text.warp.triangle	مثلث
+xlsx.text.warp.triangle-inverted	مثلث مقلوب
+xlsx.text.warp.chevron	شيفرون
+xlsx.text.warp.chevron-inverted	شيفرون مقلوب
+xlsx.text.warp.fade-right	تلاشٍ لليمين
+xlsx.text.warp.fade-left	تلاشٍ لليسار
+xlsx.text.warp.fade-up	تلاشٍ لأعلى
+xlsx.text.warp.fade-down	تلاشٍ لأسفل
+xlsx.chart.save-template	حفظ كقالب…
+xlsx.chart-save-template	حفظ كقالب…
+xlsx.chart.apply-template	تطبيق قالب…
+xlsx.chart-apply-template	تطبيق قالب…
+fix.chart-template.chart-template	قالب المخطط
+fix.chart-template.apply-template	تطبيق قالب
+fix.chart-template.save-template	حفظ كقالب
+fix.chart-template.template-name	اسم القالب
+fix.chart-template.saved-templates	القوالب المحفوظة
+fix.chart-template.no-saved-templates-found	لا توجد قوالب محفوظة.
+fix.chart-template.apply-file	تطبيق من ملف…
+fix.chart-template.select-chart-template	تحديد قالب المخطط
+fix.chart-template.invalid-template-name	اسم القالب غير صالح.
+fix.chart-template.please-select-template-apply	يرجى تحديد قالب لتطبيقه.
+fix.chart-edit.surface-type	نوع السطح
+fix.chart-edit.3-d-surface	سطح ثلاثي الأبعاد
+fix.chart-edit.3-d-wireframe	إطار سلكي ثلاثي الأبعاد
+fix.chart-edit.contour	محيطي
+fix.chart-edit.wireframe-contour	محيطي بإطار سلكي
+pptx.insert-chart.surface-3d	سطح ثلاثي الأبعاد
+pptx.insert-chart.surface-3d-wireframe	سطح بإطار سلكي ثلاثي الأبعاد
+pptx.insert-chart.contour	محيطي
+pptx.insert-chart.contour-wireframe	محيطي بإطار سلكي
+xlsx.insert-pivot-chart	مخطط محوري…
+xlsx.pivot-chart	مخطط محوري
+xlsx.pivot-chart-source	جدول محوري متصل
+xlsx.pivot-chart-open-fields	حقول الجدول المحوري…
+xlsx.pivot-chart-inserted	تم إدراج المخطط المحوري
+xlsx.toggle-phonetic	إظهار/إخفاء الفوريغانا
+xlsx.phonetic-edit	تحرير الفوريغانا…
+fix.phonetic.edit-furigana	تحرير الفوريغانا
+fix.phonetic.furigana	الفوريغانا
+fix.phonetic.cell	خلية
+fix.font-name.yu-mincho	خط Yu Mincho
+fix.font-name.yu-gothic	خط Yu Gothic
+fix.font-name.ms-mincho	خط MS Mincho
+fix.font-name.ms-gothic	خط MS Gothic
+fix.font-name.biz-udp-mincho	خط BIZ UDPMincho
+fix.font-name.biz-udp-gothic	خط BIZ UDPGothic
+help.update-log	إظهار سجل التحديث
+fix.update.found	يتوفر إصدار جديد من ibisOffice. هل تريد التحديث؟
+fix.update.found.detail	الإصدار {version} (لديك {current}). سيُغلق ibisOffice ويُفتح من جديد للتحديث.
+fix.update.yes	نعم
+fix.update.open-site	فتح صفحة التنزيل
+fix.update.no	لا
+fix.update.failed	تعذر تحديث ibisOffice.
+fix.update.failed.detail	يرجى تنزيله وتثبيته مرة أخرى من صفحة التنزيل: {url}
+fix.update.translocated.detail	انقل ibisOffice.app إلى مجلد التطبيقات وافتحه من جديد ليتمكن من تحديث نفسه تلقائياً.
+fix.update.setting	التحقق من التحديثات عند بدء التشغيل
+fix.update.setting.note	إذا توفر إصدار أحدث، يقوم ibisOffice بتنزيله ويسأل عما إذا كنت تريد التحديث.
+fix.update.log-path	سجل التحديث: {log}
+fix.formula-bar.expand	توسيع شريط الصيغة
+fix.formula-bar.collapse	طي شريط الصيغة
+xlsx.chart-type	نوع المخطط
+fix.validation.continue	هل تريد المتابعة؟
+fix.validation.cancel	إلغاء
+fix.move.overwrite	هل تريد استبدال محتويات الخلايا الوجهة؟
+fix.move.ok	OK
+fix.menu.search-placeholder	بحث
+fix.menu.not-found	غير موجود
+help.check-update	التحقق من وجود تحديثات
+fix.update.latest	ibisOffice محدّث.
+fix.update.latest.detail	لديك الإصدار {current}.
+fix.update.check-failed	تعذر التحقق من وجود تحديثات.
+fix.update.check-failed.detail	تأكد من اتصالك بالإنترنت وحاول مرة أخرى.
+access.file.new	n
+access.file.open	o
+access.file.recent	r
+access.file.save	s
+access.file.save-as	a
+access.file.copy	y
+access.file.export	e
+access.file.print	p
+access.file.info	i
+access.tools.settings	t
+access.file.close	c
+access.file.page-setup	u
+access.edit.undo	u
+access.edit.redo	r
+access.edit.cut	t
+access.edit.copy	c
+access.edit.paste	p
+access.docx.paste-special	s
+access.edit.copy-format	o
+access.edit.paste-format	m
+access.edit.select-all	a
+access.edit.delete	d
+access.edit.duplicate	i
+access.edit.find-replace	f
+access.docx.find.next	n
+access.docx.find.previous	v
+access.docx.go-to	g
+access.insert.table	t
+access.insert.image	p
+access.insert.shape	s
+access.insert.chart	c
+access.insert.link	l
+access.insert.comment	m
+access.review.comments	c
+access.insert.text-box	x
+access.insert.equation	q
+access.insert.symbol	y
+access.docx.bookmark	k
+access.docx.xref	r
+access.docx.header-footer	h
+access.docx.page-break	b
+access.pptx.insert.wordart	w
+access.view.zoom	z
+access.view.fullscreen	f
+access.window.new-window	n
+access.window.arrange-all	a
+access.window.cascade	c
+access.window.tile-side-by-side	s
+access.window.tile-stacked	t
+access.help.help	h
+access.help.search	s
+access.help.shortcuts	k
+access.help.check-update	u
+access.help.about	a
+access.tools.spelling	s
+access.tools.word-count	w
+access.tools.dictionary	d
+access.tools.accessibility	a
+fix.update.user-files	يحتوي هذا المجلد على {count} ملف(ات) ليست جزءاً من ibisOffice. لن يحذفها التحديث. للأمان، نوصي بنقلها إلى مجلد آخر.
+fix.update.manual	يتوفر إصدار جديد {version}.
+fix.update.flatpak.detail	من صفحة التنزيل، احصل على ملف .flatpak المناسب لنظامك (x86_64 أو aarch64) وثبّته مرة أخرى بهذا الأمر: {command}
+fix.update.source.detail	حدّث الشيفرة المصدرية وابنِها من جديد. صفحة التنزيل: {url}
+fix.update.copy-command	نسخ الأمر
+menu.group.wrap-text	التفاف النص
+help.register-desktop	إضافة إلى قائمة التطبيقات
+help.setup	إعداد
+pptx.print-panel.paper	الورق
+pptx.print-panel.paper-own	حجم الشرائح نفسه
+pptx.print-panel.fit-paper	تحجيم الصفحات لتلائم الورق
+docx.show-form-fill	إدخال النموذج…
+docx.form-fill.title	إدخال النموذج
+docx.form-fill.empty	لا يحتوي هذا المستند على حقول إدخال. ضع المؤشر في عنصر تحكم محتوى نص عادي وأعطه معرّف حقل أدناه؛ ويظهر مربعه هنا.
+docx.form-fill.count	حقول الإدخال: {count}
+docx.form-fill.define	إعداد الحقل
+docx.form-fill.define-hint	يمنح عنصر تحكم النص العادي عند المؤشر معرّف حقل (أحرف وأرقام و . _ -). تُملأ عناصر التحكم ذات المعرّف نفسه معاً.
+docx.form-fill.tag	جعل عنصر التحكم عند المؤشر حقلاً
+docx.form-fill.tagged	أصبح عنصر التحكم حقل إدخال.
+docx.form-fill.bad-id	استخدم الأحرف والأرقام و . _ - فقط في معرّف الحقل.
+docx.form-fill.not-in-control	المؤشر ليس داخل عنصر تحكم محتوى نص عادي.
+docx.form-fill.form-id	معرّف النموذج للسجل المراد كتابته
+docx.form-fill.bad-form-id	استخدم الأحرف والأرقام و . _ - فقط في معرّف النموذج.
+docx.form-fill.export-csv	كتابة بصيغة CSV
+docx.form-fill.export-json	كتابة بصيغة JSON
+docx.form-fill.exported	تمت الكتابة
+docx.form-fill.load-csv	قراءة ملف CSV
+docx.form-fill.csv-loaded	تمت قراءة {count} صفوف من ملف CSV؛ ويملأ الأول النموذج.
+docx.form-fill.csv-empty	لا يحتوي ملف CSV على صفوف.
+docx.form-fill.csv-native-only	قراءة ملف CSV غير متاحة في المتصفح بعد.
+docx.form-fill.prev	الصف السابق
+docx.form-fill.next	الصف التالي
+docx.form-fill.write-documents	كتابة المستندات المملوءة
+docx.form-fill.write-needs-file	احفظ النموذج أولاً؛ فملفه هو قالب المستندات.
+docx.form-fill.write-needs-csv	اقرأ ملف CSV أولاً؛ كل صف ينتج مستنداً واحداً.
+docx.form-fill.write-definition	اختيار تعريف النموذج (JSON أو YAML)
+docx.form-fill.write-done	تمت كتابة {count} مستندات (record-1.docx ...) في المجلد.
+docx.form-fill.load-definition	قراءة تعريف نموذج
+docx.form-fill.definition-loaded	تمت قراءة تعريف {count} حقول (type، maxChars، format).
+docx.form-fill.too-long	{chars} حرفاً؛ والحد الأقصى {max}.
+docx.form-fill.not-number	أدخل رقماً (أرقام وفاصلة عشرية، دون فواصل آلاف أو وحدات).
+docx.form-fill.export-refused	لم تتم الكتابة: صحّح هذه الحقول أولاً: {fields}

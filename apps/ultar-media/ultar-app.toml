@@ -1,0 +1,35 @@
+# Ultar media player – app manifest (docs/APP-RULES.md §3, docs/integration/ultar-media.md).
+id          = "media"
+version     = "0.1.0"
+publisher   = "km-code-craft"
+kind        = "native"
+min_os      = "2.0"
+category    = "system"
+name        = "app.media.name"
+description = "app.media.desc"
+icon        = "media"
+
+[form]
+factors     = ["phone", "tablet", "laptop", "desktop"]
+modes       = ["mobile", "desktop"]
+
+[needs]
+required    = []
+optional    = ["audio"]
+
+[open]
+# files://<area>/<path> – a sound or video file of the user (Files opens .mp3, .flac, .ogg, .wav,
+# .m4a, .mp4 … with it: the default app of the kinds "music" and "video").
+schemes      = ["files"]
+multi_window = true
+
+[permissions]
+bus         = []
+# The user's places, to look only (the cell binds each at /areas/<name>).
+files       = ["home", "documents", "downloads", "media:music", "media:videos", "desktop", "removable"]
+network     = "none"
+background  = false
+
+[limits]
+memory_mb   = 512
+cpu         = "foreground"

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Ultar OS – Fernbild</title>
+<style>
+  html, body { margin: 0; background: #111; color: #ddd; font: 13px system-ui, sans-serif; }
+  #leiste { display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: #1b1b1b; }
+  #leiste button { background: #2a2a2a; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 3px 9px; cursor: pointer; }
+  #leiste button:hover { background: #333; }
+  #stand { margin-inline-start: auto; color: #999; }
+  #rahmen { display: flex; justify-content: center; }
+  #bild { max-width: 100vw; max-height: calc(100vh - 36px); cursor: crosshair; user-select: none; -webkit-user-drag: none; outline: none; }
+  #bild:focus { box-shadow: 0 0 0 2px #c9a227; }
+</style>
+</head>
+<body>
+<div id="leiste">
+  <strong>Ultar OS</strong>
+  <button data-taste="zurueck">Esc</button>
+  <button data-taste="home">Start</button>
+  <button data-taste="leiser">Leiser</button>
+  <button data-taste="lauter">Lauter</button>
+  <button id="eingabe">Text senden…</button>
+  <label><input type="checkbox" id="laufend" checked> laufend</label>
+  <span id="stand">verbinde …</span>
+</div>
+<div id="rahmen"><img id="bild" tabindex="0" alt="Bildschirm"></div>
+<script>
+const bild = document.getElementById('bild');
+const stand = document.getElementById('stand');
+const laufend = document.getElementById('laufend');
+let zaehler = 0, start = performance.now(), ab = null;
+
+function melde(t) { stand.textContent = t; }
+
+function naechstes() {
+  if (!laufend.checked) { setTimeout(naechstes, 300); return; }
+  bild.src = '/bild.png?' + Date.now();
+}
+bild.onload = () => {
+  zaehler++;
+  const s = (performance.now() - start) / 1000;
+  if (s > 2) { melde((zaehler / s).toFixed(1) + ' Bilder/s · ' + bild.naturalWidth + '×' + bild.naturalHeight); zaehler = 0; start = performance.now(); }
+  setTimeout(naechstes, 60);
+};
+bild.onerror = () => { melde('kein Bild – Fernsteuerung an? (Einstellungen › Freigabe)'); setTimeout(naechstes, 1500); };
+
+function anteil(e) {
+  const r = bild.getBoundingClientRect();
+  const x = Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1);
+  const y = Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1);
+  return [x.toFixed(4), y.toFixed(4)];
+}
+
+async function sende(pfad) {
+  try {
+    const a = await fetch(pfad);
+    const t = (await a.text()).trim();
+    if (!a.ok) melde(t);
+  } catch (e) { melde('Verbindung verloren'); }
+}
+
+bild.addEventListener('mousedown', e => { e.preventDefault(); bild.focus(); ab = [anteil(e), performance.now()]; });
+bild.addEventListener('mouseup', e => {
+  if (!ab) return;
+  const [[x1, y1], t0] = ab; ab = null;
+  const [x2, y2] = anteil(e);
+  const weit = Math.hypot((x2 - x1) * bild.width, (y2 - y1) * bild.height);
+  if (weit < 8) sende(`/tippen?x=${x1}&y=${y1}`);
+  else sende(`/wischen?x1=${x1}&y1=${y1}&x2=${x2}&y2=${y2}&ms=${Math.max(100, Math.round(performance.now() - t0))}`);
+});
+bild.addEventListener('wheel', e => {
+  e.preventDefault();
+  const [x, y] = anteil(e);
+  const d = e.deltaY > 0 ? -0.15 : 0.15;
+  const y2 = Math.min(Math.max(parseFloat(y) + d, 0), 1).toFixed(4);
+  sende(`/wischen?x1=${x}&y1=${y}&x2=${x}&y2=${y2}&ms=150`);
+}, { passive: false });
+
+const tasten = { Enter: 'enter', Backspace: 'loeschen', Escape: 'zurueck', Tab: 'tab', ArrowUp: 'hoch', ArrowDown: 'runter', ArrowLeft: 'links', ArrowRight: 'rechts', Home: 'home' };
+bild.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (tasten[e.key]) { e.preventDefault(); sende('/taste?n=' + tasten[e.key]); }
+  else if (e.key.length === 1) { e.preventDefault(); sende('/text?t=' + encodeURIComponent(e.key)); }
+});
+document.querySelectorAll('[data-taste]').forEach(b => b.onclick = () => sende('/taste?n=' + b.dataset.taste));
+document.getElementById('eingabe').onclick = () => {
+  const t = prompt('Text an Ultar senden:');
+  if (t) sende('/text?t=' + encodeURIComponent(t));
+};
+naechstes();
+</script>
+</body>
+</html>

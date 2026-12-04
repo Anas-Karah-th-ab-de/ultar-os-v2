@@ -1,0 +1,29 @@
+[package]
+name = "ultar-ocr"
+description = "Ultar OS text recognition: finds the lines of text in a picture and reads them (Arabic, Latin), offline; the service ultar-ocrd offers it on the bus (ocr.read)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+name = "ultar_ocr"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-ocrd"
+path = "src/bin/ultar-ocrd.rs"
+
+[dependencies]
+# The models (PP-OCRv5: finding lines, reading a line) run in tract - pure Rust, as in ultar-face.
+tract-onnx = "0.23"
+ultar-bus = { path = "../../core/ultar-bus" }
+ultar-service = { path = "../../core/ultar-service" }
+ultar-svckit = { path = "../../core/ultar-svckit" }
+# The pictures arrive as files: JPEG (camera, scans) or PNG (screen).
+zune-jpeg = "0.5"
+png = "0.17"
+
+[dev-dependencies]
+ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }
+jpeg-encoder = "0.6"

@@ -1,0 +1,12 @@
+appkit.screen.overview = نظرة عامة
+appkit.screen.entry = إضافة وتعديل
+appkit.screen.search = بحث
+appkit.doc.list = قائمة
+appkit.doc.stock = نظرة عامة على المخزون
+appkit.doc.made = أُنشئ في {date}
+appkit.doc.rows = عدد الإدخالات: {count}
+appkit.doc.total = مجموع {field}: {sum}
+appkit.doc.low = تحت الحد الأدنى: {count}
+appkit.doc.low_title = يجب إعادة الطلب
+appkit.yes = نعم
+appkit.no = لا

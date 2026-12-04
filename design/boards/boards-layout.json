@@ -1,0 +1,380 @@
+{
+ "Main.dc.html": {
+  "x": 0,
+  "y": 0,
+  "w": 1440,
+  "h": 900,
+  "title": "Desktop · dunkel · Arabisch (Standard: eine Leiste unten)"
+ },
+ "DesktopBottom.dc.html": {
+  "x": 1520,
+  "y": 0,
+  "w": 1440,
+  "h": 900,
+  "title": "Desktop · hell · Englisch (Standard: eine Leiste unten)"
+ },
+ "DesktopTop.dc.html": {
+  "x": 3040,
+  "y": 0,
+  "w": 1440,
+  "h": 900,
+  "title": "Variante (umstellbar): Leiste oben + Dock"
+ },
+ "QuickSettings.dc.html": {
+  "x": 4560,
+  "y": 0,
+  "w": 1440,
+  "h": 900,
+  "title": "Schnelleinstellungen"
+ },
+ "CalendarSheet.dc.html": {
+  "x": 6080,
+  "y": 0,
+  "w": 1440,
+  "h": 900,
+  "title": "Kalender und Benachrichtigungen (Klick auf die Uhr)"
+ },
+ "Overview.dc.html": {
+  "x": 7600,
+  "y": 0,
+  "w": 1440,
+  "h": 900,
+  "title": "Übersicht: Suchfeld, Arbeitsflächen-Streifen, Fenster (§5.1)"
+ },
+ "Lock.dc.html": {
+  "x": 9120,
+  "y": 0,
+  "w": 1440,
+  "h": 900,
+  "title": "Sperrbildschirm (§5.3)"
+ },
+ "Login.dc.html": {
+  "x": 10640,
+  "y": 0,
+  "w": 1440,
+  "h": 900,
+  "title": "Anmeldebildschirm (§5.3)"
+ },
+ "SettingsDisplay.dc.html": {
+  "x": 0,
+  "y": 1020,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen · Anzeige · dunkel · Arabisch (mit Rückfrage „Behalten?“ 15 s)"
+ },
+ "SettingsDisplayLight.dc.html": {
+  "x": 1520,
+  "y": 1020,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen · Anzeige · hell · Englisch"
+ },
+ "SettingsDrivers.dc.html": {
+  "x": 3040,
+  "y": 1020,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen · Treiber & Hardware (§8)"
+ },
+ "Account.dc.html": {
+  "x": 4560,
+  "y": 1020,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen · Konten · Ultar-Konto (§12.1)"
+ },
+ "Projection.dc.html": {
+  "x": 6080,
+  "y": 1020,
+  "w": 900,
+  "h": 320,
+  "title": "Schnellwahl Bildschirm-Modus (Super+P)"
+ },
+ "Installer.dc.html": {
+  "x": 0,
+  "y": 2040,
+  "w": 1280,
+  "h": 800,
+  "title": "Installation · Schritt 8 Umfang und Komponenten"
+ },
+ "InstallerDrivers.dc.html": {
+  "x": 1360,
+  "y": 2040,
+  "w": 1280,
+  "h": 800,
+  "title": "Installation · Schritt 7 Hardware & Treiber"
+ },
+ "InstallerDisk.dc.html": {
+  "x": 2720,
+  "y": 2040,
+  "w": 1280,
+  "h": 800,
+  "title": "Installation · Schritt 10/11 Platte und Verschlüsselung"
+ },
+ "InstallerSummary.dc.html": {
+  "x": 4080,
+  "y": 2040,
+  "w": 1280,
+  "h": 800,
+  "title": "Installation · Schritt 14 Zusammenfassung (was gelöscht wird)"
+ },
+ "Store.dc.html": {
+  "x": 0,
+  "y": 2960,
+  "w": 1280,
+  "h": 800,
+  "title": "Ultar Store · Entdecken · hell · Englisch"
+ },
+ "SurfaceStates.dc.html": {
+  "x": 1360,
+  "y": 2960,
+  "w": 2496,
+  "h": 640,
+  "title": "Ultar Store · Zustände: lädt, leere Suche, offline, Fehler, zu wenig Platz (§7.3)"
+ },
+ "States.dc.html": {
+  "x": 3936,
+  "y": 2960,
+  "w": 1760,
+  "h": 1184,
+  "title": "Zustände der Bausteine: normal, schwebend, gedrückt, fokussiert, deaktiviert, lädt, Fehler"
+ },
+ "StatesLight.dc.html": {
+  "x": 5776,
+  "y": 2960,
+  "w": 1760,
+  "h": 1184,
+  "title": "Zustände der Bausteine, helles Thema"
+ },
+ "Menus.dc.html": {
+  "x": 7616,
+  "y": 2960,
+  "w": 1280,
+  "h": 800,
+  "title": "Bausteine: Menü, Kontextmenü mit Untermenü, Auswahlliste, Tooltip"
+ },
+ "Bricks.dc.html": {
+  "x": 8976,
+  "y": 2960,
+  "w": 1280,
+  "h": 800,
+  "title": "Bausteine: Tabs, Scrollleiste, Bottom Sheet, Toast (hell, Englisch)"
+ },
+ "PhoneDial.dc.html": {
+  "x": 0,
+  "y": 4264,
+  "w": 1280,
+  "h": 800,
+  "title": "Telefon · Wählfeld und Anrufliste (§12.2)"
+ },
+ "PhoneIncoming.dc.html": {
+  "x": 1360,
+  "y": 4264,
+  "w": 1280,
+  "h": 800,
+  "title": "Telefon · Eingehender Anruf (§12.2)"
+ },
+ "PhoneInCall.dc.html": {
+  "x": 2720,
+  "y": 4264,
+  "w": 1280,
+  "h": 800,
+  "title": "Telefon · Gespräch mit Video-Steuerung (§12.2)"
+ },
+ "AppGrid.dc.html": {
+  "x": 0,
+  "y": 5184,
+  "w": 1440,
+  "h": 900,
+  "title": "Hülle · Alle Apps: Suche, Kategorien, angeheftet, Rechtsklick-Menü (§5.1)"
+ },
+ "WindowMenu.dc.html": {
+  "x": 1520,
+  "y": 5184,
+  "w": 1440,
+  "h": 900,
+  "title": "Hülle · Fenstermenü (Alt+Leertaste / Rechtsklick Titelleiste) mit Untermenü (§5.2)"
+ },
+ "Toasts.dc.html": {
+  "x": 3040,
+  "y": 5184,
+  "w": 1440,
+  "h": 900,
+  "title": "Hülle · Benachrichtigungs-Banner (normal, mit Aktion, wichtig) und Toast mit Rückgängig (§5.3)"
+ },
+ "CompactHome.dc.html": {
+  "x": 0,
+  "y": 6204,
+  "w": 360,
+  "h": 800,
+  "title": "Kompakt 360×800 · Startbildschirm: Statusleiste, Suche, Favoritenzeile, Gestenleiste (§5.5)"
+ },
+ "CompactApps.dc.html": {
+  "x": 440,
+  "y": 6204,
+  "w": 360,
+  "h": 800,
+  "title": "Kompakt · Alle Apps: Suche, Kategorien (Reiter rollen), Raster 4 Spalten (§5.1/§5.5)"
+ },
+ "CompactQuick.dc.html": {
+  "x": 880,
+  "y": 6204,
+  "w": 360,
+  "h": 800,
+  "title": "Kompakt · Schnelleinstellungen + Benachrichtigungen (Wisch von oben, §5.1/§5.5)"
+ },
+ "CompactLock.dc.html": {
+  "x": 1320,
+  "y": 6204,
+  "w": 360,
+  "h": 800,
+  "title": "Kompakt · Sperrbildschirm (§5.3)"
+ },
+ "CompactSettings.dc.html": {
+  "x": 1760,
+  "y": 6204,
+  "w": 360,
+  "h": 800,
+  "title": "Kompakt · Einstellungen: Liste der Bereiche (§8: Liste → Seite)"
+ },
+ "CompactDisplay.dc.html": {
+  "x": 2200,
+  "y": 6204,
+  "w": 360,
+  "h": 800,
+  "title": "Kompakt · Einstellungen › Anzeige (Seite mit Zurück)"
+ },
+ "CompactStore.dc.html": {
+  "x": 2640,
+  "y": 6204,
+  "w": 360,
+  "h": 800,
+  "title": "Kompakt · Ultar Store: Entdecken als Liste, Bereiche als Reiter + Menü (§7.3)"
+ },
+ "CompactStoreApp.dc.html": {
+  "x": 3080,
+  "y": 6204,
+  "w": 360,
+  "h": 800,
+  "title": "Kompakt · Ultar Store: App-Seite (Rechte in Klartext, Installieren)"
+ },
+ "SettingsMesh.dc.html": {
+  "x": 0,
+  "y": 7124,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen · Verbund: an/aus, dieses Gerät, gekoppelte und nahe Geräte · dunkel · Arabisch"
+ },
+ "SettingsMeshLight.dc.html": {
+  "x": 1520,
+  "y": 7124,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen · Verbund · hell · Englisch"
+ },
+ "MeshPairShow.dc.html": {
+  "x": 3040,
+  "y": 7124,
+  "w": 1440,
+  "h": 900,
+  "title": "Verbund · Koppeln: dieses Gerät zeigt den Code (5 min, 5 Versuche)"
+ },
+ "MeshPairJoin.dc.html": {
+  "x": 4560,
+  "y": 7124,
+  "w": 1440,
+  "h": 900,
+  "title": "Verbund · Koppeln: Code des anderen Geräts eingeben (Fehlerzustand: falscher Code)"
+ },
+ "MeshDevice.dc.html": {
+  "x": 6080,
+  "y": 7124,
+  "w": 1440,
+  "h": 900,
+  "title": "Verbund · ein gekoppeltes Gerät: Rechte je Gerät, Entkoppeln"
+ },
+ "MeshIncoming.dc.html": {
+  "x": 0,
+  "y": 8144,
+  "w": 1440,
+  "h": 900,
+  "title": "Verbund · Zielgerät fragt immer nach (Systemdialog, 60 s, sonst abgelehnt)"
+ },
+ "MeshSend.dc.html": {
+  "x": 1520,
+  "y": 8144,
+  "w": 1440,
+  "h": 900,
+  "title": "Verbund · Sender wählt das Ziel, sobald mehrere Geräte passen (Fenstermenü → „Auf anderem Gerät fortsetzen“)"
+ },
+ "MeshStates.dc.html": {
+  "x": 3040,
+  "y": 8144,
+  "w": 1440,
+  "h": 440,
+  "title": "Verbund · Zustände: aus, leer, wartet, geöffnet, abgelehnt, abgelaufen, getrennt, empfangen, kein Ziel, Fehler"
+ },
+ "AssistantCloud.dc.html": {
+  "x": 4560,
+  "y": 8144,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen · Assistent: Cloud-Modell als letzter Weg (Reihenfolge, Anbieter, Schlüssel, Modell, Kosten) · dunkel · Arabisch"
+ },
+ "AssistantCloudLight.dc.html": {
+  "x": 6080,
+  "y": 8144,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen · Assistent: Cloud-Modell, noch kein Schlüssel · hell · Englisch"
+ },
+ "AssistantCloudKey.dc.html": {
+  "x": 7600,
+  "y": 8144,
+  "w": 1440,
+  "h": 900,
+  "title": "Assistent · Cloud-Modell: Schlüssel verdeckt eingeben (Fehlerzustand: vom Anbieter abgelehnt)"
+ },
+ "CompactMeshSend.dc.html": {
+  "x": 0,
+  "y": 9164,
+  "w": 360,
+  "h": 800,
+  "title": "Kompakt · Weitergeben: lange drücken + nach oben wischen → Ziel wählen"
+ },
+ "CompactMeshIncoming.dc.html": {
+  "x": 440,
+  "y": 9164,
+  "w": 360,
+  "h": 800,
+  "title": "Kompakt · Zielgerät fragt nach (Blatt von unten, Systemfrage)"
+ },
+ "AssistantReach.dc.html": {
+  "x": 880,
+  "y": 9164,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen · Assistent: was der Helfer erreicht (Hauptschalter, neun Bereiche) · dunkel · Arabisch"
+ },
+ "AssistantDid.dc.html": {
+  "x": 2400,
+  "y": 9164,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen · Assistent: was der Helfer getan hat (Liste, Ergebnis je Anfrage, vergessen) · hell · Englisch"
+ },
+ "HelperSheet.dc.html": {
+  "x": 3920,
+  "y": 9164,
+  "w": 1440,
+  "h": 900,
+  "title": "Helfer · eigene Fläche (Blatt der Hülle, Super+H): Anfrage, sichtbare Schritte je Bereich, Antwort"
+ },
+ "HelperConfirm.dc.html": {
+  "x": 5440,
+  "y": 9164,
+  "w": 1440,
+  "h": 900,
+  "title": "Helfer · Gefährliches wartet auf die Bestätigung der Person (Systemdialog); eigene Schalter bleiben für den Helfer zu"
+ }
+}

@@ -1,0 +1,98 @@
+# App launcher (ultar-launcher, docs/integration/ultar-launcher.md). Every
+# app runs as its own user (uid_first..uid_last, reserved in ids.toml
+# [ranges] apps; an app keeps its id for ever, no id is given to another
+# app) in its own cell: mount + pid namespaces, a read-only view of the
+# system directories below, its own data directory (0700) as the only
+# writable place, a private /tmp, its memory group apps/<app>, no kernel
+# rights, and only the permissions its signed manifest declares and the
+# user granted.
+
+uid_first = 20000
+uid_last = 49999
+
+# What every cell sees of the system, read-only (missing ones are left out).
+system_view = ["/usr", "/bin", "/lib", "/lib64", "/etc/ultar/locale", "/usr/share/fonts"]
+# Socket directories every cell sees read-only: the compositor. The apps' bus
+# socket is NOT here: see [paths] app_bus.
+shares = ["/run/ultar/ui"]
+
+# Isolation features the operator accepts as missing ("cell", "ids",
+# "groups", "net"). Empty: an app whose cell cannot be built does not start.
+accept_missing = []
+max_running = 32
+# Megabytes that stay free beyond what an installation takes: a package whose program
+# would leave less is refused as "no space" (launcher error 15) before it is unpacked.
+install_reserve_mb = 64
+# The user's files group (ids.toml userfiles): the area directories below
+# [paths] areas_root are 0770 launcher:userfiles; a system app that declares
+# areas ([permissions] files) gets them at /areas/<name> and this group.
+areas_group = 836
+stop_grace_ms = 3000
+# System apps that get a publish directory ([paths] publish_root/<id>, 0755, owned by the
+# app, at /publish in its cell, ULTAR_PUBLISH): what they write there every other user may
+# read. Only apps whose readers check what they read: the Store publishes its verified
+# catalogue, the shell's search reads it and checks the signature again (fail closed).
+publishers = ["store"]
+
+# Light sleep for apps (docs/architecture/adr-wecken-und-ruhe.md, section 5): the window of an
+# app from another system that shows no window and holds nothing is held (its group's
+# cgroup.freeze) grace_s seconds after its last window went away, and goes on with a window, a
+# request to it or data on one of its connections (ultar.wake). An app that data wakes more
+# than max_wakes_per_minute times stays awake until it is used again. OFF as shipped: switched
+# on by the owner after the test on the device. System apps, store apps and background
+# services never sleep; neither does anything on a kernel without these files.
+[sleep]
+enabled = false
+grace_s = 30
+max_wakes_per_minute = 6
+
+[paths]
+state_dir = "/data/ultar/launcher"
+data_root = "/data/ultar/appdata"
+cell_root = "/run/ultar/launcher/cells"
+group_root = "/sys/fs/cgroup"
+# Who signed a package decides its profile: system apps (app.system) are
+# signed with a key in system_keys, store apps (app.standard) with one in
+# store_keys; anything else is refused.
+system_keys = "/etc/ultar/trusted-keys/system"
+store_keys = "/etc/ultar/trusted-keys"
+# Lines `uid = "ui.…"` for app ids, read by the compositor
+# (--app-rights, compositor.toml).
+compositor_rights = "/run/ultar/launcher/compositor-apps.toml"
+# Standard output and error of the apps, stored as app-<id>.
+output_socket = "/run/ultar/log/launcher-out.sock"
+bus_socket = "/run/ultar/bus/launcher.sock"
+policy = "/etc/ultar/bus-policy.toml"
+# The apps' bus socket (app_bus/bus.sock): bound read-only into the cell of an
+# app whose signed manifest declares bus access ([permissions] bus), never into
+# others. The broker (ultar-busd --listen-apps) knows each app by its user id
+# from bus_apps (`uid = "app.<id>"`, written here after every install,
+# uninstall, grant and revoke) and applies the policy of identity app.<id>.
+app_bus = "/run/ultar/appbus"
+bus_apps = "/run/ultar/launcher/bus-apps.toml"
+areas_root = "/data/ultar/areas"
+# The drives the kernel mounts (sticks, cards, the read-only disks of other systems), one
+# folder each: bound read-only at /areas/removable for a system app that declares `removable`.
+drives_root = "/media"
+publish_root = "/data/ultar/publish"
+# The payload of every installed package is unpacked here (<programs_root>/<id>, owned by the
+# launcher, read-only for everyone else) – never into the system. The app's cell sees its
+# directory read-only at /app; a manifest names its program as /app/<path>.
+programs_root = "/data/ultar/programs"
+# The compositor's socket (in `shares` above): every native app gets it as ULTAR_COMPOSITOR.
+compositor_socket = "/run/ultar/ui/compositor.sock"
+# Apps from other systems (profile app.foreign, docs/integration/ultar-foreign.md): the Linux
+# area written by ultar-foreign is bound read-only (nosuid, nodev) as the root of their cells;
+# the Wayland bridge's directory (ultar-wayland, docs/FREMD-APPS.md P1) read-only at /.ultar;
+# a Windows program's own installer (ultar-foreign keeps it under setup/<app id>) read-only at
+# /.setup – the program installs itself in its own cell on its first start.
+foreign_runtime = "/data/ultar/foreign/linux"
+foreign_bridge = "/usr/lib/ultar/foreign"
+foreign_setup = "/data/ultar/foreign/setup"
+# the sound server's socket for these apps (audiod --streams app.foreign:profile), read-only at
+# /.ultar-sound: ultar-sound in the bridge directory plays what the Linux area's ALSA device gets
+foreign_sound = "/run/ultar/audio/app.foreign"
+# the camera service's socket for Android apps (ultar-camerad --socket), read-only at
+# /.ultar-camera in their cells: the Android runtime reads the camera's pictures there, and the
+# camera service serves exactly the apps the person allowed the camera
+foreign_camera = "/run/ultar/camera/app.foreign"

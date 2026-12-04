@@ -1,0 +1,2049 @@
+{
+ "rule": "one icon = one meaning; stroke 1.5 at 24; sizes 16 and 24; mirroring depends on the direction at draw time",
+ "icons": [
+  {
+   "name": "back",
+   "meaning": "back (towards the start side)",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "Account",
+    "CalendarSheet",
+    "CompactDisplay",
+    "CompactMeshSend",
+    "CompactStoreApp",
+    "DesktopBottom",
+    "DesktopTop",
+    "Main",
+    "MeshDevice",
+    "MeshIncoming",
+    "MeshSend",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "forward",
+   "meaning": "forward / open (towards the end side)",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "CalendarSheet",
+    "CompactDisplay",
+    "CompactQuick",
+    "CompactSettings",
+    "DesktopBottom",
+    "DesktopTop",
+    "Main",
+    "Menus",
+    "MeshIncoming",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshSend",
+    "QuickSettings",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "States",
+    "StatesLight",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "chevron-down",
+   "meaning": "opens a list of choices (select)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "CompactDisplay",
+    "InstallerDisk",
+    "InstallerDrivers",
+    "Menus",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "States",
+    "StatesLight"
+   ]
+  },
+  {
+   "name": "home",
+   "meaning": "home folder",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AppGrid",
+    "DesktopTop",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "grid",
+   "meaning": "all apps",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AppGrid",
+    "CalendarSheet",
+    "CompactHome",
+    "DesktopBottom",
+    "DesktopTop",
+    "HelperConfirm",
+    "HelperSheet",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Overview",
+    "QuickSettings",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "search",
+   "meaning": "search",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AppGrid",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "CalendarSheet",
+    "CompactApps",
+    "CompactHome",
+    "CompactSettings",
+    "CompactStore",
+    "DesktopBottom",
+    "DesktopTop",
+    "HelperConfirm",
+    "HelperSheet",
+    "Main",
+    "MeshDevice",
+    "MeshIncoming",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshSend",
+    "Overview",
+    "QuickSettings",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "Store",
+    "SurfaceStates",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "more",
+   "meaning": "more actions for this element",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "CompactStore",
+    "PhoneDial"
+   ]
+  },
+  {
+   "name": "min",
+   "meaning": "minimise window",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "DesktopBottom",
+    "DesktopTop",
+    "Main",
+    "MeshDevice",
+    "MeshIncoming",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshSend",
+    "PhoneDial",
+    "PhoneInCall",
+    "PhoneIncoming",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "Store",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "max",
+   "meaning": "maximise window",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "DesktopBottom",
+    "DesktopTop",
+    "Main",
+    "MeshDevice",
+    "MeshIncoming",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshSend",
+    "PhoneDial",
+    "PhoneInCall",
+    "PhoneIncoming",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "Store",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "close",
+   "meaning": "close window or dialog",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "Bricks",
+    "CalendarSheet",
+    "CompactQuick",
+    "DesktopBottom",
+    "DesktopTop",
+    "Main",
+    "MeshDevice",
+    "MeshIncoming",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshSend",
+    "MeshStates",
+    "Overview",
+    "PhoneDial",
+    "PhoneInCall",
+    "PhoneIncoming",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "Store",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "plus",
+   "meaning": "new / add",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "DesktopBottom",
+    "DesktopTop",
+    "Main",
+    "Menus",
+    "MeshIncoming",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshSend",
+    "MeshStates",
+    "Overview",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "trash",
+   "meaning": "delete (action)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "Menus",
+    "MeshDevice"
+   ]
+  },
+  {
+   "name": "copy",
+   "meaning": "copy",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "Account",
+    "Bricks",
+    "Menus",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "PhoneDial",
+    "PhoneInCall",
+    "PhoneIncoming",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "download",
+   "meaning": "download (action, download list)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "DesktopBottom",
+    "InstallerDrivers",
+    "Menus",
+    "MeshStates",
+    "SettingsDrivers"
+   ]
+  },
+  {
+   "name": "reload",
+   "meaning": "reload",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "DesktopBottom"
+   ]
+  },
+  {
+   "name": "eject",
+   "meaning": "eject a removable drive",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "DesktopTop",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "backspace",
+   "meaning": "delete the last digit",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "PhoneDial"
+   ]
+  },
+  {
+   "name": "check",
+   "meaning": "done / selected",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "Bricks",
+    "CompactMeshIncoming",
+    "CompactMeshSend",
+    "CompactStore",
+    "CompactStoreApp",
+    "DesktopBottom",
+    "HelperSheet",
+    "Installer",
+    "InstallerDisk",
+    "InstallerDrivers",
+    "InstallerSummary",
+    "Login",
+    "Menus",
+    "MeshDevice",
+    "MeshIncoming",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshSend",
+    "MeshStates",
+    "Overview",
+    "PhoneDial",
+    "Projection",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "States",
+    "StatesLight",
+    "Store",
+    "SurfaceStates",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "info",
+   "meaning": "hint",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AppGrid",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "Bricks",
+    "CompactApps",
+    "CompactDisplay",
+    "CompactStoreApp",
+    "Installer",
+    "InstallerDisk",
+    "Menus",
+    "States",
+    "StatesLight",
+    "Store",
+    "SurfaceStates",
+    "Toasts"
+   ]
+  },
+  {
+   "name": "warning",
+   "meaning": "warning",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AssistantDid",
+    "HelperConfirm",
+    "InstallerDrivers",
+    "MeshStates",
+    "SettingsDrivers",
+    "SurfaceStates",
+    "Toasts"
+   ]
+  },
+  {
+   "name": "error",
+   "meaning": "error",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloudKey",
+    "InstallerDisk",
+    "InstallerDrivers",
+    "InstallerSummary",
+    "MeshPairJoin",
+    "MeshStates",
+    "SettingsDrivers",
+    "States",
+    "StatesLight",
+    "SurfaceStates"
+   ]
+  },
+  {
+   "name": "lock",
+   "meaning": "locked / lock the screen",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "CompactLock",
+    "CompactMeshIncoming",
+    "InstallerDrivers",
+    "Lock",
+    "MeshIncoming",
+    "QuickSettings",
+    "SettingsDrivers"
+   ]
+  },
+  {
+   "name": "secure",
+   "meaning": "encrypted connection or call",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "CompactMeshIncoming",
+    "MeshDevice",
+    "MeshIncoming",
+    "PhoneInCall",
+    "PhoneIncoming"
+   ]
+  },
+  {
+   "name": "shield",
+   "meaning": "security",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "CompactSettings",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "eye",
+   "meaning": "show (password visible)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "InstallerDisk",
+    "Login"
+   ]
+  },
+  {
+   "name": "ring",
+   "meaning": "in progress (progress ring)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "MeshStates",
+    "States",
+    "StatesLight",
+    "SurfaceStates"
+   ]
+  },
+  {
+   "name": "block",
+   "meaning": "ad and tracker blocking",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AssistantDid",
+    "DesktopBottom",
+    "HelperConfirm"
+   ]
+  },
+  {
+   "name": "wifi",
+   "meaning": "Wi-Fi (strength)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AppGrid",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "CalendarSheet",
+    "CompactApps",
+    "CompactDisplay",
+    "CompactHome",
+    "CompactLock",
+    "CompactMeshIncoming",
+    "CompactMeshSend",
+    "CompactQuick",
+    "CompactSettings",
+    "CompactStore",
+    "CompactStoreApp",
+    "DesktopBottom",
+    "DesktopTop",
+    "HelperConfirm",
+    "HelperSheet",
+    "InstallerDrivers",
+    "Lock",
+    "Main",
+    "MeshDevice",
+    "MeshIncoming",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshSend",
+    "Overview",
+    "QuickSettings",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "States",
+    "StatesLight",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "offline",
+   "meaning": "no connection (offline)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshStates",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "SurfaceStates"
+   ]
+  },
+  {
+   "name": "cable",
+   "meaning": "wired network",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "InstallerDrivers",
+    "QuickSettings",
+    "SettingsDrivers"
+   ]
+  },
+  {
+   "name": "cell",
+   "meaning": "mobile network (signal bars)",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "CompactApps",
+    "CompactDisplay",
+    "CompactHome",
+    "CompactLock",
+    "CompactMeshIncoming",
+    "CompactMeshSend",
+    "CompactQuick",
+    "CompactSettings",
+    "CompactStore",
+    "CompactStoreApp",
+    "PhoneDial",
+    "PhoneInCall"
+   ]
+  },
+  {
+   "name": "plane",
+   "meaning": "airplane mode",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "CompactQuick",
+    "QuickSettings"
+   ]
+  },
+  {
+   "name": "bluetooth",
+   "meaning": "Bluetooth",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "CompactQuick",
+    "CompactSettings",
+    "InstallerDrivers",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "QuickSettings",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "vpn",
+   "meaning": "VPN (shield with key)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "QuickSettings"
+   ]
+  },
+  {
+   "name": "mesh",
+   "meaning": "Mesh (linked devices)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "CompactMeshSend",
+    "Installer",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshSend",
+    "MeshStates",
+    "QuickSettings",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "Store"
+   ]
+  },
+  {
+   "name": "cloud",
+   "meaning": "Ultar account / cloud",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "PhoneDial",
+    "PhoneIncoming"
+   ]
+  },
+  {
+   "name": "network",
+   "meaning": "network (settings area)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "sharing",
+   "meaning": "sharing services (settings area)",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "volume",
+   "meaning": "sound / volume",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "Account",
+    "AppGrid",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "CalendarSheet",
+    "CompactQuick",
+    "CompactSettings",
+    "DesktopBottom",
+    "DesktopTop",
+    "HelperConfirm",
+    "HelperSheet",
+    "InstallerDrivers",
+    "Main",
+    "MeshDevice",
+    "MeshIncoming",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshSend",
+    "Overview",
+    "QuickSettings",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "speaker",
+   "meaning": "loudspeaker / output device",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "CompactQuick",
+    "PhoneInCall",
+    "QuickSettings"
+   ]
+  },
+  {
+   "name": "mic",
+   "meaning": "microphone",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "PhoneInCall"
+   ]
+  },
+  {
+   "name": "sun",
+   "meaning": "brightness",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "CompactDisplay",
+    "CompactQuick",
+    "QuickSettings"
+   ]
+  },
+  {
+   "name": "moon",
+   "meaning": "night light",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "CompactQuick",
+    "QuickSettings"
+   ]
+  },
+  {
+   "name": "contrast",
+   "meaning": "dark theme",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "QuickSettings"
+   ]
+  },
+  {
+   "name": "battery",
+   "meaning": "power / battery",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "Account",
+    "AppGrid",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "CalendarSheet",
+    "CompactApps",
+    "CompactDisplay",
+    "CompactHome",
+    "CompactLock",
+    "CompactMeshIncoming",
+    "CompactMeshSend",
+    "CompactQuick",
+    "CompactSettings",
+    "CompactStore",
+    "CompactStoreApp",
+    "DesktopBottom",
+    "DesktopTop",
+    "HelperConfirm",
+    "HelperSheet",
+    "Lock",
+    "Main",
+    "MeshDevice",
+    "MeshIncoming",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshSend",
+    "Overview",
+    "QuickSettings",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "monitor",
+   "meaning": "display",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "CompactSettings",
+    "InstallerDrivers",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshSend",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "keyboard",
+   "meaning": "keyboard",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "mouse",
+   "meaning": "mouse and touchpad",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "InstallerDrivers",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "printer",
+   "meaning": "printing",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "chip",
+   "meaning": "drivers and hardware",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "HelperConfirm",
+    "HelperSheet",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "video",
+   "meaning": "camera / video on",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "InstallerDrivers",
+    "PhoneDial",
+    "PhoneInCall",
+    "SettingsDrivers"
+   ]
+  },
+  {
+   "name": "camera-switch",
+   "meaning": "switch camera",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "PhoneInCall"
+   ]
+  },
+  {
+   "name": "screen-share",
+   "meaning": "share the screen",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "PhoneInCall"
+   ]
+  },
+  {
+   "name": "usb",
+   "meaning": "removable drive (USB)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AppGrid",
+    "CalendarSheet",
+    "DesktopTop",
+    "HelperConfirm",
+    "HelperSheet",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Overview",
+    "QuickSettings",
+    "Store",
+    "SurfaceStates",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "disk",
+   "meaning": "internal disk / storage",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "phone",
+   "meaning": "phone / voice call",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AppGrid",
+    "CompactApps",
+    "CompactHome",
+    "CompactLock",
+    "CompactQuick",
+    "Lock",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshSend",
+    "PhoneDial",
+    "PhoneIncoming",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "Toasts"
+   ]
+  },
+  {
+   "name": "hangup",
+   "meaning": "end or decline a call",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "PhoneInCall",
+    "PhoneIncoming"
+   ]
+  },
+  {
+   "name": "keypad",
+   "meaning": "dial pad",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "PhoneInCall"
+   ]
+  },
+  {
+   "name": "pause",
+   "meaning": "hold the call",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "PhoneInCall"
+   ]
+  },
+  {
+   "name": "message",
+   "meaning": "message",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "PhoneIncoming"
+   ]
+  },
+  {
+   "name": "call-in",
+   "meaning": "incoming call (list)",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "PhoneDial"
+   ]
+  },
+  {
+   "name": "call-out",
+   "meaning": "outgoing call (list)",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "PhoneDial"
+   ]
+  },
+  {
+   "name": "call-missed",
+   "meaning": "missed call (list)",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "PhoneDial"
+   ]
+  },
+  {
+   "name": "qr",
+   "meaning": "QR code",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account"
+   ]
+  },
+  {
+   "name": "gear",
+   "meaning": "Settings (only that)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AppGrid",
+    "AssistantReach",
+    "CalendarSheet",
+    "CompactApps",
+    "CompactHome",
+    "CompactQuick",
+    "DesktopBottom",
+    "DesktopTop",
+    "HelperConfirm",
+    "HelperSheet",
+    "Main",
+    "Menus",
+    "MeshIncoming",
+    "MeshSend",
+    "Overview",
+    "PhoneDial",
+    "QuickSettings",
+    "States",
+    "StatesLight",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "power",
+   "meaning": "power menu",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AssistantReach",
+    "CompactLock",
+    "CompactQuick",
+    "HelperConfirm",
+    "Lock",
+    "Login",
+    "QuickSettings"
+   ]
+  },
+  {
+   "name": "user",
+   "meaning": "account / person",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "Login",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "PhoneDial",
+    "PhoneInCall",
+    "PhoneIncoming",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "Store"
+   ]
+  },
+  {
+   "name": "users",
+   "meaning": "users of this device (settings area)",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "bell",
+   "meaning": "notifications",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "CompactSettings",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "bell-off",
+   "meaning": "do not disturb",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "CompactQuick",
+    "QuickSettings"
+   ]
+  },
+  {
+   "name": "clock",
+   "meaning": "time",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshStates",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "bag",
+   "meaning": "Ultar Store",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AppGrid",
+    "CalendarSheet",
+    "CompactApps",
+    "CompactHome",
+    "CompactLock",
+    "DesktopBottom",
+    "DesktopTop",
+    "HelperConfirm",
+    "HelperSheet",
+    "Lock",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Overview",
+    "QuickSettings",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "folder",
+   "meaning": "Files (app)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AppGrid",
+    "CalendarSheet",
+    "CompactApps",
+    "CompactHome",
+    "DesktopBottom",
+    "DesktopTop",
+    "HelperConfirm",
+    "HelperSheet",
+    "Main",
+    "Menus",
+    "MeshIncoming",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshSend",
+    "Overview",
+    "QuickSettings",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "access",
+   "meaning": "accessibility",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "Login",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "spark",
+   "meaning": "Assistant",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "Account",
+    "AppGrid",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "CompactApps",
+    "CompactHome",
+    "CompactStore",
+    "HelperConfirm",
+    "HelperSheet",
+    "Installer",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "QuickSettings",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "Store",
+    "SurfaceStates"
+   ]
+  },
+  {
+   "name": "update",
+   "meaning": "updates",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "CalendarSheet",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "Store"
+   ]
+  },
+  {
+   "name": "shot",
+   "meaning": "screenshot",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AssistantReach",
+    "QuickSettings"
+   ]
+  },
+  {
+   "name": "palette",
+   "meaning": "appearance",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "CompactSettings",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "colour",
+   "meaning": "colour management",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "dock",
+   "meaning": "desktop and dock (settings area)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "workspaces",
+   "meaning": "windows and workspaces (settings area)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "apps",
+   "meaning": "apps (settings area)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "CompactSettings",
+    "HelperSheet",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "language",
+   "meaning": "region and language",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "backup",
+   "meaning": "backup",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "device",
+   "meaning": "this device / system information",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "CompactMeshSend",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "cells",
+   "meaning": "cells and containers",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "sos",
+   "meaning": "emergency",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Account",
+    "AssistantCloud",
+    "AssistantCloudKey",
+    "AssistantCloudLight",
+    "AssistantDid",
+    "AssistantReach",
+    "CompactLock",
+    "Lock",
+    "MeshDevice",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "SettingsMesh",
+    "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "play",
+   "meaning": "play",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "CompactLock",
+    "Lock"
+   ]
+  },
+  {
+   "name": "prev",
+   "meaning": "previous track",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "CompactLock",
+    "Lock"
+   ]
+  },
+  {
+   "name": "next",
+   "meaning": "next track",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "CompactLock",
+    "Lock"
+   ]
+  },
+  {
+   "name": "compass",
+   "meaning": "Discover (Store)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Store"
+   ]
+  },
+  {
+   "name": "installed",
+   "meaning": "installed (Store)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Store"
+   ]
+  },
+  {
+   "name": "package-file",
+   "meaning": "install from a file (Store)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Store"
+   ]
+  },
+  {
+   "name": "browser",
+   "meaning": "Ultar Browser (app)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AppGrid",
+    "CalendarSheet",
+    "CompactApps",
+    "CompactHome",
+    "DesktopBottom",
+    "DesktopTop",
+    "HelperConfirm",
+    "HelperSheet",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Overview",
+    "QuickSettings",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "firefox",
+   "meaning": "Firefox (fallback browser component)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AppGrid",
+    "CompactApps",
+    "CompactStore",
+    "Installer",
+    "Store"
+   ]
+  },
+  {
+   "name": "terminal",
+   "meaning": "Terminal (app)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AppGrid",
+    "CalendarSheet",
+    "CompactApps",
+    "DesktopBottom",
+    "DesktopTop",
+    "HelperConfirm",
+    "HelperSheet",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Overview",
+    "QuickSettings",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "editor",
+   "meaning": "Text editor (app)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AppGrid",
+    "CalendarSheet",
+    "CompactApps",
+    "CompactHome",
+    "DesktopBottom",
+    "DesktopTop",
+    "HelperConfirm",
+    "HelperSheet",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Overview",
+    "QuickSettings",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "office",
+   "meaning": "component Office tools",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "CompactStore",
+    "CompactStoreApp",
+    "Installer",
+    "Store",
+    "SurfaceStates"
+   ]
+  },
+  {
+   "name": "code",
+   "meaning": "component Coder",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "CompactStore",
+    "Installer",
+    "Store",
+    "SurfaceStates"
+   ]
+  },
+  {
+   "name": "media",
+   "meaning": "component Media",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "CompactStore",
+    "Installer",
+    "Store"
+   ]
+  },
+  {
+   "name": "mail",
+   "meaning": "component Communication",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "CompactStore",
+    "Installer",
+    "Store"
+   ]
+  },
+  {
+   "name": "package",
+   "meaning": "component Linux programs",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Installer",
+    "Store"
+   ]
+  },
+  {
+   "name": "windows",
+   "meaning": "component Windows programs",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Installer",
+    "Store"
+   ]
+  },
+  {
+   "name": "android",
+   "meaning": "component Android apps",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Installer",
+    "Store"
+   ]
+  },
+  {
+   "name": "server",
+   "meaning": "component Containers and server",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "CompactMeshSend",
+    "Installer",
+    "MeshPairJoin",
+    "MeshPairShow",
+    "MeshSend",
+    "SettingsMesh",
+    "SettingsMeshLight",
+    "Store"
+   ]
+  },
+  {
+   "name": "remote",
+   "meaning": "component Remote access",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Installer",
+    "Store"
+   ]
+  },
+  {
+   "name": "place-documents",
+   "meaning": "place: Documents",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "DesktopTop",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "place-downloads",
+   "meaning": "place: Downloads",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "DesktopTop",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "place-pictures",
+   "meaning": "place: Pictures",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "DesktopTop",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "place-music",
+   "meaning": "place: Music",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "DesktopTop",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "bin",
+   "meaning": "place: Trash",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AppGrid",
+    "CalendarSheet",
+    "DesktopBottom",
+    "DesktopTop",
+    "HelperConfirm",
+    "HelperSheet",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Overview",
+    "QuickSettings",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "kind-folder",
+   "meaning": "file kind: folder",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "DesktopTop",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "kind-text",
+   "meaning": "file kind: text document",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "CompactMeshIncoming",
+    "DesktopTop",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "kind-sheet",
+   "meaning": "file kind: spreadsheet",
+   "mirrored_in_rtl": true,
+   "used_in": [
+    "DesktopTop",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Toasts",
+    "WindowMenu"
+   ]
+  },
+  {
+   "name": "kind-image",
+   "meaning": "file kind: image",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "DesktopTop",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Toasts",
+    "WindowMenu"
+   ]
+  }
+ ],
+ "pictograms": [
+  {
+   "name": "display-mode-extend",
+   "meaning": "displays extended",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Projection",
+    "SettingsDisplay",
+    "SettingsDisplayLight"
+   ]
+  },
+  {
+   "name": "display-mode-mirror",
+   "meaning": "displays mirrored",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Projection",
+    "SettingsDisplay",
+    "SettingsDisplayLight"
+   ]
+  },
+  {
+   "name": "display-mode-first",
+   "meaning": "only this device / only one display",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Projection",
+    "SettingsDisplay",
+    "SettingsDisplayLight"
+   ]
+  },
+  {
+   "name": "display-mode-second",
+   "meaning": "only the second display",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "Projection",
+    "SettingsDisplay",
+    "SettingsDisplayLight"
+   ]
+  }
+ ],
+ "brand": [
+  {
+   "name": "mark",
+   "meaning": "brand mark = Overview button",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "AppGrid",
+    "CalendarSheet",
+    "DesktopBottom",
+    "DesktopTop",
+    "HelperConfirm",
+    "HelperSheet",
+    "Installer",
+    "InstallerDisk",
+    "InstallerDrivers",
+    "InstallerSummary",
+    "Login",
+    "Main",
+    "MeshIncoming",
+    "MeshSend",
+    "Overview",
+    "QuickSettings",
+    "Toasts",
+    "WindowMenu"
+   ]
+  }
+ ]
+}

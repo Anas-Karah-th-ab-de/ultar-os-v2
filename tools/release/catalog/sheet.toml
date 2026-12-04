@@ -1,0 +1,36 @@
+[[app]]
+id = "sheet"
+category = "office"
+icon = "sheet"
+publisher = "KM Code Craft"
+source = "ultar"
+version = "@VERSION@"
+size_download = @SIZE@
+package = "@PACKAGE@"
+sha256 = "@SHA256@"
+file_types = [".xlsx", ".csv"]
+requires = []
+[app.name]
+ar = "جداول البيانات"
+en = "Spreadsheet"
+de = "Tabellenkalkulation"
+[app.summary]
+ar = "احسب بالجداول والمعادلات والأرقام بالعربية والإنجليزية."
+en = "Calculate with tables, formulas and charts of numbers in Arabic and English."
+de = "Rechnen mit Tabellen, Formeln und Zahlen auf Arabisch und Englisch."
+[app.description]
+ar = "احسب بالجداول والمعادلات والأرقام بالعربية والإنجليزية."
+en = "Calculate with tables, formulas and charts of numbers in Arabic and English."
+de = "Rechnen mit Tabellen, Formeln und Zahlen auf Arabisch und Englisch."
+[[app.permissions]]
+id = "files"
+[app.permissions.reason]
+ar = "يفتح ملفاتك ويحفظها في الأماكن التي سمحت بها"
+en = "Opens and saves your files in the places you allowed"
+de = "Öffnet und speichert Ihre Dateien an den freigegebenen Orten"
+[[app.permissions]]
+id = "network"
+[app.permissions.reason]
+ar = "لا يتّصل بالإنترنت"
+en = "Does not connect to the internet"
+de = "Verbindet sich nicht mit dem Internet"

@@ -1,0 +1,33 @@
+# Texts of the local helper (ultar-agentd). The surface that shows its answers loads them.
+agent.done = Erledigt.
+agent.failed = Das ging nicht.
+agent.not_confirmed = Nicht bestätigt, also ist nichts passiert.
+agent.stopped = Angehalten.
+agent.not_allowed = Das darf der Helfer nicht.
+agent.act_off = Handeln ist ausgeschaltet. Schalte unter Einstellungen › Assistent „Assistent darf handeln“ ein; bis dahin sehe ich nur nach und erkläre.
+agent.says = {arg0}
+agent.says_checked = {arg0}
+    {arg1}
+agent.link_warning = Vorsicht: Diese Antwort enthält einen Link, der verdächtig aussieht. Prüfe ihn, bevor du ihn öffnest.
+agent.too_many_steps = Zu viele Schritte. Frag noch einmal kürzer.
+agent.minimal.help = Auf diesem Gerät gibt es kein Sprachmodell und auf keinem gekoppelten Gerät eines, das es verleiht. Ich verstehe im Moment nur feste Befehle: eine App öffnen, Lautstärke und eine Zahl, stumm, WLAN an oder aus, auf anderem Gerät fortsetzen, meine Geräte.
+agent.action.restart = Dieses Gerät neu starten
+agent.action.power_off = Dieses Gerät ausschalten
+agent.action.suspend = Dieses Gerät schlafen legen
+agent.action.setting_set = Eine heikle Systemeinstellung ändern
+agent.action.flow_delete = Einen Ablauf löschen
+agent.action.forget = Notizen vergessen, die der Helfer für dich aufbewahrt
+agent.action.task_delete = Aufgaben aus deiner Liste löschen
+agent.action.close_app = Eine App schließen; Ungespeichertes darin geht verloren
+agent.action.sign_out = Abmelden und die offenen Apps schließen
+agent.action.see_screen = Dem Helfer erlauben, den Bildschirm zu sehen (Bildschirmfoto)
+agent.action.office_change = Das Dokument {arg0} mit Ultar Office ändern ({arg1}) und speichern
+agent.office.unavailable = Ultar Office ist auf diesem Gerät nicht installiert oder lässt sich nicht starten; deshalb kann ich keine Dokumente lesen oder ändern. Installiere es aus dem Store und frage dann noch einmal.
+agent.help.pairing = Zwei deiner Geräte koppelst du unter Einstellungen › Verbund: Ein Gerät zeigt einen sechsstelligen Code, das andere tippt ihn ein. Der Code gilt fünf Minuten und fünf Versuche.
+agent.help.continue = Zum Weitermachen auf einem anderen Gerät öffne das Menü der App in der oberen Leiste und wähle „Auf anderem Gerät weitermachen“, oder drücke Super+M. Das andere Gerät fragt seine Person, bevor etwas geöffnet wird.
+agent.help.files = Eine Datei wird einem gekoppelten Gerät angeboten und dort erst gespeichert, wenn seine Person annimmt. Empfangene Dateien liegen im Eingang des Verbunds.
+agent.help.model = Ein Gerät ohne eigenes Sprachmodell kann mit dem Modell eines gekoppelten Geräts denken. Erlaube es dort unter Einstellungen › Verbund › das Gerät › Sprachmodell verleihen.
+agent.help.wifi = WLAN schaltest du in den Schnelleinstellungen; der Pfeil der Kachel zeigt die Netze. Sag mir „WLAN an“ oder „WLAN aus“.
+agent.help.bluetooth = Bluetooth schaltest du in den Schnelleinstellungen; der Pfeil der Kachel sucht Geräte und koppelt sie.
+agent.help.updates = Aktualisierungen findest du unter Einstellungen › Aktualisierungen. Ohne Internet lassen sie sich von einem USB-Laufwerk einspielen.
+agent.help.helper = Ich erreiche jeden Teil des Systems, den du offen gelassen hast: Apps öffnen und schließen, jede Einstellung lesen und ändern, WLAN, Bluetooth und Flugmodus, Ton, Bildschirmfoto und Sperre, Benachrichtigungen, Speicher, deine anderen Geräte, Schlafen und Neustart. Gefährliches frage ich dich vorher. Was ich erreiche, legst du unter Einstellungen › Assistent fest; dort liest du auch, was ich getan habe.

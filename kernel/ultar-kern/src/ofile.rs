@@ -1,0 +1,331 @@
+//! Open files (POSIX open file descriptions). Every `open` of a path shares the file's content with
+//! every other open of the same path while one is open: a write through one descriptor is read
+//! through another at once, `O_APPEND` writers of two processes add up instead of overwriting each
+//! other, and no descriptor puts back an older copy when it closes. `dup` and `fork` share the whole
+//! description (content and position), as on Linux.
+//!
+//! The file systems store whole files (`fs::store_file`): a written content is stored when a
+//! writing descriptor closes, with `fsync`, and when the last description of the path goes away.
+//! Before, each descriptor held its own copy and the last close won (`ps > file` over an existing
+//! file came out empty: the shell's empty copy replaced what its child had written).
+
+mod large;
+pub use large::{read_fd, spooled_fd};
+
+use alloc::string::String;
+use alloc::sync::{Arc, Weak};
+use alloc::vec::Vec;
+use core::sync::atomic::{AtomicU64, Ordering};
+use spin::Mutex;
+
+/// The bytes of an open file, shared by all its descriptions.
+pub struct Content {
+    /// The file's bytes as the descriptors see them.
+    pub data: Arc<Vec<u8>>,
+    /// Written since the last store.
+    pub dirty: bool,
+    /// Where the content is stored: the path it was opened at, the new one after a rename, `None`
+    /// after the file was removed (what is written then is not stored, as on Linux).
+    pub path: Option<String>,
+    /// The file is written to its disk piece by piece (it grew beyond what is held in memory):
+    /// `data` is then only the part after the pieces.
+    spool: Option<Spooled>,
+}
+
+/// A file too large to be held in memory: whole blocks go to the disk as they fill, and what
+/// is there already is read from the disk (large.rs). Only writing at the end is possible. An
+/// existing large file opened for writing starts like this, with its bytes as the base.
+struct Spooled {
+    mount: usize,
+    disk: Option<crate::ext4::Spool>,
+    /// Bytes on the disk already.
+    base: u64,
+    block: u64,
+}
+
+impl Drop for Spooled {
+    fn drop(&mut self) {
+        if let Some(sp) = self.disk.take() {
+            crate::fs::spool_abort(self.mount, sp);
+        }
+    }
+}
+
+/// Bytes kept in memory before whole blocks of a spooled file go to the disk.
+const SPOOL_CHUNK: usize = 32 << 20;
+const ESPIPE: i64 = 29;
+const ENOSPC: i64 = 28;
+const ENOMEM: i64 = 12;
+
+impl Content {
+    fn size(&self) -> u64 {
+        self.spool.as_ref().map_or(0, |s| s.base) + self.data.len() as u64
+    }
+
+    /// Moves the whole blocks of the tail (`all`: every byte) to the disk.
+    fn spool_out(&mut self, all: bool) -> bool {
+        let Some(sp) = self.spool.as_mut() else { return true };
+        let n = if all { self.data.len() } else { self.data.len() / sp.block as usize * sp.block as usize };
+        let Some(disk) = sp.disk.as_mut() else { return false };
+        if n == 0 {
+            return true;
+        }
+        if !crate::fs::spool_append(sp.mount, disk, &self.data[..n]) {
+            return false;
+        }
+        sp.base += n as u64;
+        let rest = self.data[n..].to_vec();
+        self.data = Arc::new(rest);
+        true
+    }
+
+    /// Ends a spooled file: the rest goes to the disk and the pieces become the file. `false`:
+    /// that failed (the file keeps its old content). Nothing written, or the file was removed:
+    /// nothing is stored.
+    fn finish(&mut self) -> bool {
+        let Some(path) = self.path.clone().filter(|_| self.spool.is_some() && self.dirty) else {
+            self.spool = None;
+            return true;
+        };
+        let flushed = self.spool_out(true);
+        let Some(mut sp) = self.spool.take() else { return true };
+        self.dirty = false;
+        let done = match (flushed, sp.disk.take()) {
+            (true, Some(disk)) => crate::fs::spool_finish(sp.mount, disk, sp.base),
+            _ => false,
+        };
+        if done {
+            crate::bigfile::forget(&path);
+        }
+        done
+    }
+}
+
+impl Drop for Content {
+    /// The descriptions went without the last close finishing the file (one was in use by
+    /// another thread at that moment): what was written is not thrown away.
+    fn drop(&mut self) {
+        if self.spool.is_some() && !self.finish() {
+            crate::kprintln!("[fs] a large file could not be finished on its disk (no room, or the file system refused)");
+        }
+    }
+}
+
+/// One open file description: the shared content and this description's position.
+pub struct OpenFile {
+    content: Arc<Mutex<Content>>,
+    pos: AtomicU64,
+}
+
+/// The contents of the paths that are open now (weak: a content goes with its last description).
+static OPEN: Mutex<Vec<(String, Weak<Mutex<Content>>)>> = Mutex::new(Vec::new());
+
+impl OpenFile {
+    /// A description of `path` at position 0: the content of an open of the same path if there is
+    /// one, else `stored` (the bytes on the file system). `None`: no memory for the table.
+    pub fn open(path: &str, stored: Arc<Vec<u8>>) -> Option<Arc<OpenFile>> {
+        let content = shared(path, stored)?;
+        Some(Arc::new(OpenFile { content, pos: AtomicU64::new(0) }))
+    }
+
+    /// A description of `path` that empties the file (`O_TRUNC`, `O_CREAT` of a new file): the
+    /// shared content becomes empty for every description of the path.
+    pub fn open_empty(path: &str) -> Option<Arc<OpenFile>> {
+        let f = OpenFile::open(path, Arc::new(Vec::new()))?;
+        {
+            let mut c = f.content.lock();
+            // pieces of a spooled file are given back; an existing large file keeps its blocks
+            // until the caller's store of the empty file frees them
+            c.spool = None;
+            c.data = Arc::new(Vec::new());
+            c.dirty = false;
+        }
+        Some(f)
+    }
+
+    /// The bytes now (a cheap handle; a later write makes its own copy). Nothing while the file
+    /// is spooled to its disk: such a file is read with [`read_fd`].
+    pub fn data(&self) -> Arc<Vec<u8>> {
+        let c = self.content.lock();
+        match c.spool {
+            Some(_) => Arc::new(Vec::new()),
+            None => c.data.clone(),
+        }
+    }
+
+    /// Whether the file is written to its disk piece by piece right now.
+    pub fn spooled(&self) -> bool {
+        self.content.lock().spool.is_some()
+    }
+
+    /// The size now.
+    pub fn len(&self) -> u64 {
+        self.content.lock().size()
+    }
+
+    /// A write of `data` (`append`: at the end, else at this description's position) that the
+    /// memory limit `limit` does not allow, or into a file that is spooled already: the bytes
+    /// go to the disk piece by piece. `None`: an ordinary write (the caller does it).
+    /// `Some(Ok((at, end)))`: written from `at` to `end`.
+    pub fn spool_write(&self, append: bool, data: &[u8], limit: u64) -> Option<Result<(u64, u64), i64>> {
+        let mut c = self.content.lock();
+        let total = c.size();
+        let pos = if append { total } else { self.pos() };
+        let end = pos.checked_add(data.len() as u64)?;
+        if c.spool.is_none() {
+            if end <= limit || pos != total {
+                return None;
+            }
+            let (mount, disk, block) = crate::fs::spool_begin(c.path.as_deref()?)?;
+            c.spool = Some(Spooled { mount, disk: Some(disk), base: 0, block });
+        }
+        if pos != total {
+            return Some(Err(-ESPIPE));
+        }
+        // the tail grows in place; a copy only when a reader still holds the old bytes
+        if Arc::get_mut(&mut c.data).is_none() {
+            let Some(mut own) = crate::mem::try_with_capacity::<u8>(c.data.len() + data.len()) else {
+                return Some(Err(-ENOMEM));
+            };
+            own.extend_from_slice(&c.data);
+            c.data = Arc::new(own);
+        }
+        let Some(tail) = Arc::get_mut(&mut c.data) else { return Some(Err(-ENOMEM)) };
+        if !crate::mem::try_reserve(tail, data.len()) {
+            return Some(Err(-ENOMEM));
+        }
+        tail.extend_from_slice(data);
+        c.dirty = true;
+        if c.data.len() >= SPOOL_CHUNK && !c.spool_out(false) {
+            return Some(Err(-ENOSPC));
+        }
+        Some(Ok((pos, end)))
+    }
+
+    /// The last description of a spooled file closes: the rest goes to the disk and the pieces
+    /// become the file. `false`: that failed (the file keeps its old content).
+    pub fn finish_spool(&self) -> bool {
+        self.content.lock().finish()
+    }
+
+    /// The position of this description.
+    pub fn pos(&self) -> u64 {
+        self.pos.load(Ordering::SeqCst)
+    }
+
+    /// Sets the position of this description.
+    pub fn set_pos(&self, pos: u64) {
+        self.pos.store(pos, Ordering::SeqCst);
+    }
+
+    /// Changes the bytes under the content's lock; a successful change marks them written.
+    pub fn change<R, E>(&self, f: impl FnOnce(&mut Arc<Vec<u8>>) -> Result<R, E>) -> Result<R, E> {
+        let mut c = self.content.lock();
+        let r = f(&mut c.data)?;
+        c.dirty = true;
+        Ok(r)
+    }
+
+    /// Where to store and the bytes, when they were written since the last store (they count as
+    /// stored now). Nothing for a removed file.
+    pub fn take_written(&self) -> Option<(String, Arc<Vec<u8>>)> {
+        let mut c = self.content.lock();
+        // a spooled file is stored by `finish_spool`, not as a whole
+        if !c.dirty || c.spool.is_some() {
+            return None;
+        }
+        c.dirty = false;
+        Some((c.path.clone()?, c.data.clone()))
+    }
+
+    /// Storing what [`OpenFile::take_written`] gave failed: it counts as written again.
+    pub fn unstored(&self) {
+        self.content.lock().dirty = true;
+    }
+
+    /// The file was stored with `bytes` from elsewhere (a shared mapping): every description sees
+    /// them, nothing is left to store.
+    pub fn stored(&self, bytes: Arc<Vec<u8>>) {
+        let mut c = self.content.lock();
+        c.data = bytes;
+        c.dirty = false;
+    }
+
+    /// Whether this description is the last one holding the content.
+    pub fn last(self: &Arc<Self>) -> bool {
+        Arc::strong_count(self) == 1 && Arc::strong_count(&self.content) == 1
+    }
+}
+
+/// The content of `path` shared with its open descriptions, or a new one with `stored`.
+fn shared(path: &str, stored: Arc<Vec<u8>>) -> Option<Arc<Mutex<Content>>> {
+    let mut open = OPEN.lock();
+    open.retain(|(_, w)| w.strong_count() > 0);
+    if let Some(c) = open.iter().find(|(p, _)| p == path).and_then(|(_, w)| w.upgrade()) {
+        return Some(c);
+    }
+    let content = crate::heap::kernel(|| Arc::new(Mutex::new(Content { data: stored, dirty: false, path: Some(String::from(path)), spool: None })));
+    if !crate::mem::try_reserve(&mut open, 1) {
+        return None;
+    }
+    crate::heap::kernel(|| open.push((String::from(path), Arc::downgrade(&content))));
+    Some(content)
+}
+
+/// The file at `old` was renamed to `new`: open descriptions store at the new name from now on (as
+/// on Linux, where they keep writing into the renamed file), and a later open of `new` joins them.
+/// What was open at `new` before is no longer that file (it was replaced).
+pub fn renamed(old: &str, new: &str) {
+    let mut open = OPEN.lock();
+    // the file that was at `new` is gone: its descriptions store nothing over the renamed one
+    for (p, w) in open.iter() {
+        if p == new {
+            if let Some(c) = w.upgrade() {
+                c.lock().path = None;
+            }
+        }
+    }
+    open.retain(|(p, w)| p != new && w.strong_count() > 0);
+    for (p, w) in open.iter_mut() {
+        if p == old {
+            crate::heap::kernel(|| {
+                if let Some(c) = w.upgrade() {
+                    c.lock().path = Some(String::from(new));
+                }
+                *p = String::from(new);
+            });
+        }
+    }
+}
+
+/// The directory `old` was moved to `new` with its contents: open files below it store at their
+/// new place.
+pub fn renamed_tree(old: &str, new: &str) {
+    let below = alloc::format!("{old}/");
+    let mut open = OPEN.lock();
+    for (p, w) in open.iter_mut() {
+        if let Some(rest) = p.strip_prefix(&below) {
+            let moved = crate::heap::kernel(|| alloc::format!("{new}/{rest}"));
+            crate::heap::kernel(|| {
+                if let Some(c) = w.upgrade() {
+                    c.lock().path = Some(moved.clone());
+                }
+            });
+            *p = moved;
+        }
+    }
+}
+
+/// The file at `path` was removed: what open descriptions write from now on is not stored (it
+/// would bring the file back), and a later open of the name is a new file.
+pub fn removed(path: &str) {
+    let mut open = OPEN.lock();
+    for (p, w) in open.iter() {
+        if p == path {
+            if let Some(c) = w.upgrade() {
+                c.lock().path = None;
+            }
+        }
+    }
+    open.retain(|(p, w)| p != path && w.strong_count() > 0);
+}

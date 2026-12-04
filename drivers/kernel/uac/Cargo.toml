@@ -1,0 +1,16 @@
+[package]
+name = "ultar-uac"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "USB Audio Class 1.0 for the Ultar kernel as pure logic: descriptors of the streaming interfaces, the choice of format and alternate setting, packet sizes per service interval and the conversion between a card's format and the system's 48 kHz stereo - no_std, no hardware access"
+
+[lib]
+name = "ultar_uac"
+path = "src/lib.rs"
+
+[dependencies]
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]

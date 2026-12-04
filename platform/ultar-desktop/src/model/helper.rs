@@ -1,0 +1,210 @@
+//! The helper's own surface (boards HelperSheet, HelperConfirm): what the person asked,
+//! each step the helper took for it as it happens, and what it answered. Kept while the
+//! shell runs; the lasting list is the helper's own (Settings › Assistant).
+
+use ultar_bus::messages::agent::{Answer, AskMode, Brain, Card, CardState, Progress, Step};
+use ultar_bus::Text;
+
+/// The shell as the sender of its own notifications.
+const SHELL: &str = "org.ultar.shell";
+
+/// Most requests kept.
+pub const MAX_TURNS: usize = 20;
+/// Longest request in characters (the helper takes 4096 bytes).
+pub const MAX_ASK: usize = 1000;
+
+/// One request and what came of it so far.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Turn {
+    /// What the person asked (data).
+    pub asked: String,
+    /// The steps so far, in order.
+    pub steps: Vec<Step>,
+    /// The tool that waits for the person's confirmation in the system dialog.
+    pub waiting: Option<String>,
+    /// The answer (`None`: the helper is still at it).
+    pub said: Option<Text>,
+    /// Where the helper thought for it.
+    pub brain: Option<Brain>,
+}
+
+/// The conversation and the text being typed.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Helper {
+    /// The requests, oldest first.
+    pub turns: Vec<Turn>,
+    /// The text in the field.
+    pub query: String,
+    /// Where the helper thinks right now (`agent.state`; `None`: no helper).
+    pub brain: Option<Brain>,
+    /// The tab of the quick question (how the next request is meant).
+    pub mode: AskMode,
+    /// Incognito (`assistant.incognito`): nothing of the requests is kept.
+    pub incognito: bool,
+    /// The card of the request asked here (`agent.card`), while it runs.
+    pub own: Option<u64>,
+}
+
+/// The tabs of the quick question, in the order shown. "On the screen" and "the marked
+/// passage" follow with the helper's sight (plan P2).
+pub const MODES: [AskMode; 3] = [AskMode::Auto, AskMode::General, AskMode::Act];
+
+/// What a card of a request that was not asked here means for this shell.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CardNote {
+    /// Nothing to show.
+    Quiet,
+    /// The system asks the person now (a request by voice or from another place).
+    NeedsYou,
+    /// It was answered with this.
+    Said(Text),
+}
+
+impl Helper {
+    /// The helper is at a request.
+    pub fn busy(&self) -> bool {
+        self.turns.last().is_some_and(|t| t.said.is_none())
+    }
+
+    fn pending(&mut self, asked: &str) -> Option<&mut Turn> {
+        let last = self.turns.last_mut()?;
+        (last.said.is_none() && last.asked == asked).then_some(last)
+    }
+
+    /// Notes a new request; `None` while another one runs or when there is nothing to ask.
+    pub fn ask(&mut self, text: &str) -> Option<String> {
+        let asked: String = text.trim().chars().take(MAX_ASK).collect();
+        if asked.is_empty() || self.busy() {
+            return None;
+        }
+        self.turns.push(Turn {
+            asked: asked.clone(),
+            ..Turn::default()
+        });
+        let over = self.turns.len().saturating_sub(MAX_TURNS);
+        self.turns.drain(..over);
+        self.query.clear();
+        Some(asked)
+    }
+
+    /// The request being answered moved on; `false` when none is running.
+    pub fn progress(&mut self, progress: Progress) -> bool {
+        let Some(turn) = self.turns.last_mut().filter(|t| t.said.is_none()) else {
+            return false;
+        };
+        match progress {
+            Progress::Step(step) => {
+                turn.waiting = None;
+                turn.steps.push(step);
+            }
+            Progress::Waiting(tool) => turn.waiting = Some(tool),
+        }
+        true
+    }
+
+    /// The answer to `asked`; `false` when nobody waits for it here (asked elsewhere, or
+    /// the person stopped waiting).
+    pub fn answer(&mut self, asked: &str, answer: Answer) -> bool {
+        let Some(turn) = self.pending(asked) else {
+            return false;
+        };
+        turn.steps = answer.steps;
+        turn.waiting = None;
+        turn.brain = Some(answer.brain);
+        turn.said = Some(answer.text);
+        true
+    }
+
+    /// The helper did not answer `asked`; `false` when nobody waits for it here.
+    pub fn failed(&mut self, asked: &str) -> bool {
+        let Some(turn) = self.pending(asked) else {
+            return false;
+        };
+        turn.waiting = None;
+        turn.said = Some(Text::key("desk.helper.failed"));
+        true
+    }
+
+    /// The tab `index` of [`MODES`]; `false` when it is the one in use or none.
+    pub fn choose(&mut self, index: usize) -> bool {
+        match MODES.get(index) {
+            Some(mode) if *mode != self.mode => {
+                self.mode = *mode;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// A card of the helper: the one of the request asked here is only followed, another
+    /// one (asked by voice or elsewhere) says what the shell shows for it.
+    pub fn card(&mut self, card: Card) -> CardNote {
+        let ended = matches!(card.state, CardState::Done | CardState::Stopped);
+        if self.own == Some(card.id) || (self.own.is_none() && self.busy()) {
+            self.own = (!ended).then_some(card.id);
+            return CardNote::Quiet;
+        }
+        match card.state {
+            CardState::NeedsYou => CardNote::NeedsYou,
+            CardState::Done => CardNote::Said(card.text),
+            CardState::Working | CardState::Stopped => CardNote::Quiet,
+        }
+    }
+
+    /// The person stops waiting: what was done stays done and stays listed.
+    pub fn stop(&mut self) -> bool {
+        let Some(turn) = self.turns.last_mut().filter(|t| t.said.is_none()) else {
+            return false;
+        };
+        turn.waiting = None;
+        turn.said = Some(Text::key("desk.helper.stopped"));
+        true
+    }
+}
+
+/// A card of the helper reached this shell: one of a request asked elsewhere (by voice, from
+/// another program) becomes a notification of the shell – the person sees that the system
+/// asks, or what was answered.
+pub fn show(d: &mut crate::model::Desktop, card: Card, now: u64) {
+    match d.overview.helper.card(card) {
+        CardNote::Quiet => {}
+        CardNote::NeedsYou => d.notes.post_notice(SHELL, "desk.helper.needs_you", now),
+        CardNote::Said(text) => d.notes.post_said(SHELL, "desk.helper.title", text, now),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ultar_bus::messages::agent::{Area, StepOutcome};
+
+    #[test]
+    fn a_turn_fills_step_by_step_and_takes_only_its_own_answer() {
+        let mut h = Helper::default();
+        assert_eq!(h.ask("  "), None);
+        assert_eq!(h.ask(" restart "), Some("restart".to_owned()));
+        assert!(h.busy() && h.ask("more").is_none(), "one at a time");
+        assert!(h.progress(Progress::Waiting("restart".into())));
+        assert_eq!(h.turns[0].waiting.as_deref(), Some("restart"));
+        let step = Step::new("restart", StepOutcome::NotConfirmed, Area::Power);
+        assert!(h.progress(Progress::Step(step.clone())));
+        assert_eq!((h.turns[0].steps.len(), &h.turns[0].waiting), (1, &None));
+        assert!(!h.answer("something else", Answer::default()));
+        let answer = Answer {
+            steps: vec![step],
+            ..Answer::default()
+        };
+        assert!(h.answer("restart", answer));
+        assert!(!h.busy() && !h.progress(Progress::Waiting("x".into())));
+        // stopping: the late answer is not taken
+        h.ask("again");
+        assert!(h.stop() && !h.stop());
+        assert!(!h.answer("again", Answer::default()));
+        assert_eq!(h.turns[1].said.as_ref().unwrap().key, "desk.helper.stopped");
+        for i in 0..30 {
+            h.ask(&format!("q{i}"));
+            h.failed(&format!("q{i}"));
+        }
+        assert_eq!(h.turns.len(), MAX_TURNS);
+    }
+}

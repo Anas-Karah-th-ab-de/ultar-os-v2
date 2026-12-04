@@ -1,0 +1,270 @@
+//! The builders and parsers against bytes the Linux driver exchanged with the same card and
+//! firmware (`trace_data.rs`; key material replaced by a pattern).
+
+use crate::cmd::{self, Ac, KeyKind, Link, ScanChannel};
+use crate::frame::{self, Mgmt};
+use crate::ht::{self, HtPeer};
+use crate::rx;
+use crate::Band;
+
+#[path = "trace_data.rs"]
+mod trace;
+
+fn hex(s: &str) -> Vec<u8> {
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+}
+
+const OWN: [u8; 6] = [0x20, 0xbd, 0x1d, 0xc7, 0xf1, 0x87];
+const AP: [u8; 6] = [0x32, 0xec, 0x58, 0xec, 0x6e, 0x54];
+
+#[test]
+fn fixed_configuration_commands_match_linux() {
+    assert_eq!(cmd::bt_config(), hex(trace::BT));
+    assert_eq!(cmd::soc_config(), hex(trace::SOC));
+    assert_eq!(cmd::scan_config(3, 3), hex(trace::SCANCFG));
+    assert_eq!(cmd::mcc_update(*b"ZZ"), hex(trace::MCC));
+}
+
+#[test]
+fn mac_and_link_add_match_linux() {
+    assert_eq!(cmd::mac_config(cmd::ADD, OWN, cmd::FILTER_ACCEPT_GRP | cmd::FILTER_ACCEPT_BEACON, None), hex(trace::MAC_ADD));
+    assert_eq!(cmd::link_config(cmd::ADD, &Link::new(OWN)), hex(trace::LINK_ADD));
+}
+
+#[test]
+fn phy_and_session_protection_match_linux() {
+    assert_eq!(cmd::phy_context(cmd::ADD, 149, Band::B5, 0, 0), hex(trace::PHY_ADD));
+    // Linux widened the same context to 80 MHz (channel 149 lowest of 149-161)
+    assert_eq!(cmd::phy_context(cmd::MODIFY, 149, Band::B5, 2, 1), hex(trace::PHY_80));
+    assert_eq!(cmd::session_protection(cmd::ADD, 878), hex(trace::SESSION_ADD));
+    assert_eq!(cmd::session_protection(cmd::REMOVE, 0), hex(trace::SESSION_REMOVE));
+}
+
+/// Linux gave the access point firmware station 9; ours is station 0. Everything else must agree.
+fn with_sta_mask(mut b: Vec<u8>, at: usize, mask: u32) -> Vec<u8> {
+    b[at..at + 4].copy_from_slice(&mask.to_le_bytes());
+    b
+}
+
+#[test]
+fn station_rate_control_queue_and_keys_match_linux() {
+    let mut sta = hex(trace::STA_ADD);
+    sta[0..4].copy_from_slice(&0u32.to_le_bytes());
+    assert_eq!(cmd::sta_config(AP, true, None), sta);
+    assert_eq!(cmd::tlc_config_legacy(cmd::legacy_rates(Band::B5)), with_sta_mask(hex(trace::TLC_PRE), 0, 1));
+    assert_eq!(cmd::scd_queue_add(0x200, 15, 128, 0xfcd2_4000, 0xffcb_8000), hex(trace::SCD_ADD));
+    let key: [u8; 16] = core::array::from_fn(|i| 0x10 + i as u8);
+    assert_eq!(cmd::sec_key_add(0, KeyKind::Pairwise { mfp: false }, &key, 0), with_sta_mask(hex(trace::KEY_PTK), 4, 1));
+    assert_eq!(cmd::sec_key_add(1, KeyKind::Group, &key, 0), with_sta_mask(hex(trace::KEY_GTK), 4, 1));
+}
+
+#[test]
+fn scan_request_has_the_linux_layout() {
+    let linux = hex(trace::SCAN);
+    let ours = cmd::scan_request(0, OWN, &[ScanChannel { channel: 149, active: true }], false);
+    // with a connection only the times away from and back on its channel differ
+    let connected = cmd::scan_request(0, OWN, &[ScanChannel { channel: 149, active: true }], true);
+    assert_eq!((connected[20], connected[28]), (120, 120));
+    assert_eq!((&connected[..20], &connected[36..]), (&ours[..20], &ours[36..]));
+    assert_eq!(ours.len(), linux.len());
+    // general, channel and periodic parameters agree byte for byte
+    assert_eq!(ours[..604], linux[..604]);
+    // the probe request header (26 bytes: header + wildcard SSID) agrees
+    assert_eq!(ours[624..650], linux[624..650]);
+    assert_eq!(&ours[604..608], &linux[604..608]);
+}
+
+#[test]
+fn probe_response_from_the_trace() {
+    let buf = hex(trace::PROBE_RESP);
+    let p = rx::packet(&buf).unwrap();
+    assert!(p.is(cmd::notif::RX_MPDU));
+    let m = rx::mpdu(p.payload).unwrap();
+    assert!(m.ok);
+    assert_eq!(m.channel, 149);
+    assert_eq!(m.signal_dbm, -58);
+    let bss = frame::parse_bss(&m.to_vec(), m.channel, m.signal_dbm).unwrap();
+    assert_eq!(bss.bssid, AP);
+    assert_eq!(bss.ssid(), b"Ak");
+    assert_eq!(bss.beacon_interval, 100);
+    assert!(bss.rsn().is_some());
+    assert_eq!(bss.basic_rates(), (0, 0x15));
+    assert!(frame::wmm_parameters(&bss.ies).is_some());
+}
+
+#[test]
+fn authentication_and_association_answers_from_the_trace() {
+    let buf = hex(trace::AUTH_RESP);
+    let m = rx::mpdu(rx::packet(&buf).unwrap().payload).unwrap();
+    assert_eq!(frame::parse_mgmt(&m.to_vec()), Some(Mgmt::Auth { from: AP, algorithm: 0, transaction: 2, status: 0 }));
+    let buf = hex(trace::ASSOC_RESP);
+    let m = rx::mpdu(rx::packet(&buf).unwrap().payload).unwrap();
+    match frame::parse_mgmt(&m.to_vec()) {
+        Some(Mgmt::AssocResp { from, status, aid, ies }) => {
+            assert_eq!((from, status, aid), (AP, 0, 2));
+            let edca = frame::wmm_edca(frame::wmm_parameters(&ies).unwrap()).unwrap();
+            // as Linux configured the link after association: BK, BE, VI, VO
+            assert_eq!(edca[0], Ac { cw_min: 15, cw_max: 1023, aifsn: 7, txop_us: 0 });
+            assert_eq!(edca[1], Ac { cw_min: 15, cw_max: 1023, aifsn: 3, txop_us: 0 });
+            assert_eq!(edca[2], Ac { cw_min: 7, cw_max: 15, aifsn: 2, txop_us: 3008 });
+            assert_eq!(edca[3], Ac { cw_min: 3, cw_max: 7, aifsn: 2, txop_us: 1504 });
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn eapol_data_frame_becomes_ethernet() {
+    // the trace hides data payloads: put the LLC/SNAP header and EAPOL version back
+    let mut buf = hex(trace::EAPOL_RX);
+    let body = 8 + rx::MPDU_DESC_LEN + 26 + 2;
+    buf[body..body + 9].copy_from_slice(&[0xaa, 0xaa, 3, 0, 0, 0, 0x88, 0x8e, 2]);
+    let m = rx::mpdu(rx::packet(&buf).unwrap().payload).unwrap();
+    assert_eq!(m.header.len(), 26);
+    assert_eq!(frame::ethertype(m.body), Some(0x888e));
+    let eth = frame::from_80211(m.header, m.body).unwrap();
+    assert_eq!(&eth[0..6], &OWN);
+    assert_eq!(&eth[6..12], &AP);
+    assert_eq!(&eth[12..14], &[0x88, 0x8e]);
+    assert_eq!(eth[14], 2); // EAPOL version 2
+}
+
+#[test]
+fn transmit_result_of_the_authentication() {
+    let buf = hex(trace::TX_RESP_AUTH);
+    let p = rx::packet(&buf).unwrap();
+    assert!(p.is(cmd::notif::TX_RESP));
+    let r = rx::tx_result(p.payload).unwrap();
+    assert!(r.delivered());
+    assert_eq!(r.frame_ctrl, frame::FC_AUTH);
+    assert_eq!(r.queue, 1);
+}
+
+#[test]
+fn frames_we_send() {
+    let a = frame::auth_open(AP, OWN, 0);
+    assert_eq!(a.len(), 30);
+    assert_eq!(&a[24..], &[0, 0, 1, 0, 0, 0]);
+    let rsn = [48u8, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 2, 0, 0];
+    let p = frame::AssocParams { ssid: b"Ak", channel: 149, rsn: Some(&rsn), wmm: true, short_slot: false, ht: None };
+    let f = frame::assoc_request(AP, OWN, 1, &p);
+    assert_eq!(&f[24..28], &[0x11, 0, 10, 0]);
+    assert_eq!(frame::element(&f[28..], 0), Some(&b"Ak"[..]));
+    assert_eq!(frame::element(&f[28..], 48), Some(&rsn[2..]));
+    let mut eth = vec![0xffu8; 6];
+    eth.extend_from_slice(&OWN);
+    eth.extend_from_slice(&[0x08, 0x06, 1, 2, 3]);
+    let (h, b) = frame::to_80211(&eth, AP, true, 5).unwrap();
+    assert_eq!(h.len(), 26);
+    assert_eq!(&h[..2], &[0x88, 0x41]);
+    assert_eq!(&h[4..10], &AP);
+    assert_eq!(&h[10..16], &OWN);
+    assert_eq!(&h[16..22], &[0xff; 6]);
+    assert_eq!(&b[..8], &[0xaa, 0xaa, 3, 0, 0, 0, 0x08, 0x06]);
+}
+
+#[test]
+fn channels_and_frequencies() {
+    assert_eq!(crate::freq_mhz(149), 5745);
+    assert_eq!(crate::freq_mhz(1), 2412);
+    assert_eq!(crate::channel_of(5745), Some(149));
+    assert_eq!(crate::channel_of(2437), Some(6));
+    assert!(crate::dfs(100) && !crate::dfs(149));
+}
+
+#[test]
+fn removal_commands_match_linux_disconnect() {
+    // traced on disconnect (access point station 3 there, 0 here)
+    let mut key0 = vec![0u8; 80];
+    key0[..16].copy_from_slice(&hex("03000000080000000000000002000000"));
+    assert_eq!(cmd::sec_key_remove(0, KeyKind::Pairwise { mfp: false }), with_sta_mask(key0, 4, 1));
+    let mut key1 = vec![0u8; 80];
+    key1[..16].copy_from_slice(&hex("0300000008000000010000004a000000"));
+    assert_eq!(cmd::sec_key_remove(1, KeyKind::Group), with_sta_mask(key1, 4, 1));
+    let mut q = vec![0u8; 36];
+    q[..12].copy_from_slice(&hex("01000000080000000f000000"));
+    assert_eq!(cmd::scd_queue_remove(8, 15), q);
+    assert_eq!(cmd::tx_flush(), hex("00000000ffff0000"));
+    let mut l = vec![0u8; 208];
+    l[..16].copy_from_slice(&hex("030000000000000000000000ff000000"));
+    assert_eq!(cmd::link_remove(), l);
+}
+
+#[test]
+fn protected_management_frames_and_keys() {
+    let d = frame::deauth(AP, OWN, 3, 3, true);
+    assert_eq!(&d[..2], &[0xc0, 0x40]);
+    assert_eq!(&d[24..], &[3, 0]);
+    assert_eq!(&frame::deauth(AP, OWN, 3, 3, false)[..2], &[0xc0, 0x00]);
+    assert_eq!(frame::sa_query_request(&[8, 0, 0x12, 0x34]), Some([0x12, 0x34]));
+    assert_eq!(frame::sa_query_request(&[8, 1, 0x12, 0x34]), None);
+    let r = frame::sa_query_response(AP, OWN, 4, [0x12, 0x34]);
+    assert_eq!((&r[..2], &r[24..]), (&[0xd0, 0x40][..], &[8, 1, 0x12, 0x34][..]));
+    let sae = frame::auth(AP, OWN, 1, frame::AUTH_SAE, 1, 0, &[19, 0, 7]);
+    assert_eq!(&sae[24..], &[3, 0, 1, 0, 0, 0, 19, 0, 7]);
+    assert_eq!(
+        frame::parse_mgmt(&sae),
+        Some(Mgmt::Auth { from: OWN, algorithm: 3, transaction: 1, status: 0 })
+    );
+    let key = [1u8; 16];
+    // flags as the Linux driver sets them: pairwise with protection 0x22, IGTK 0x6a
+    assert_eq!(cmd::sec_key_add(0, KeyKind::Pairwise { mfp: true }, &key, 0)[12], 0x22);
+    assert_eq!(cmd::sec_key_add(4, KeyKind::Igtk, &key, 7)[12], 0x6a);
+    assert_eq!(cmd::sec_key_remove(4, KeyKind::Igtk)[8..13], [4, 0, 0, 0, 0x6a]);
+    assert_eq!(cmd::sta_config(AP, true, None)[36], 1);
+    assert_eq!(cmd::sta_config(AP, false, None)[36], 0);
+}
+
+/// Elements of an HT access point: capabilities `cap`, two streams, HT Operation byte 1 `op1`.
+fn ht_ies(cap: u16, op1: u8, protection: u8) -> Vec<u8> {
+    let mut v = vec![ht::EID_HT_CAP, 26];
+    v.extend_from_slice(&cap.to_le_bytes());
+    v.extend_from_slice(&[0x17, 0xff, 0xff]);
+    v.resize(28, 0);
+    v.extend_from_slice(&[ht::EID_HT_OP, 22, 6, op1, protection]);
+    v.resize(28 + 24, 0);
+    v
+}
+
+#[test]
+fn ht_access_point_gives_width_rates_and_station_settings() {
+    assert_eq!(HtPeer::parse(&[0, 2, b'A', b'k']), None);
+    // 20 MHz, short guard interval, LDPC, receives STBC, no power save
+    let p = HtPeer::parse(&ht_ies(0x012d, 0, 0)).unwrap();
+    assert_eq!((p.width(), p.ctrl_pos(), p.mimo(), p.max_mbit()), (ht::Width::W20, 0, true, 144));
+    let t = ht::tlc_config(&p, 0x0fff);
+    assert_eq!(t.len(), 44);
+    assert_eq!(t[8..16], [0, 1, 3, 1, 3, 0, 0xff, 0x0f]);
+    assert_eq!((t[16], t[28], t[40], t[41]), (0xff, 0xff, 0xff, 0x0e));
+    let s = cmd::sta_config(AP, false, Some(&p));
+    assert_eq!((s[40], s[44], s[56], s[60]), (1, 0, 5, 3));
+    // 40 MHz with the secondary channel below, mixed-mode protection, dynamic power save
+    let p = HtPeer::parse(&ht_ies(0x0066, 7, 3)).unwrap();
+    assert_eq!((p.width(), p.ctrl_pos(), p.max_mbit()), (ht::Width::W40, 4, 300));
+    assert_eq!((p.mimo_protection(), p.link_protection()), (true, 6));
+    assert_eq!(ht::tlc_config(&p, 0x0ff0)[8..12], [1, 1, 3, 3]);
+    // the network announces a secondary channel but stays at 20 MHz
+    assert_eq!(HtPeer::parse(&ht_ies(0x0066, 3, 0)).unwrap().width(), ht::Width::W20);
+    // static power save: one stream only
+    let p = HtPeer::parse(&ht_ies(0x0022, 5, 0)).unwrap();
+    assert_eq!((p.mimo(), p.max_mbit(), ht::tlc_config(&p, 0)[28]), (false, 135, 0));
+}
+
+#[test]
+fn own_ht_capabilities_and_declined_block_ack() {
+    let c = ht::capabilities(false);
+    assert_eq!(c[..7], [45, 26, 0xad, 0x11, 0x17, 0xff, 0xff]);
+    assert_eq!(ht::capabilities(true)[2..4], [0xef, 0x11]);
+    let p = frame::AssocParams { ssid: b"Ak", channel: 6, rsn: None, wmm: true, short_slot: true, ht: Some(&c) };
+    let f = frame::assoc_request(AP, OWN, 1, &p);
+    assert_eq!(frame::element(&f[28..], 45), Some(&c[2..]));
+    let req = ht::addba_request(&[3, 0, 7, 0x02, 0x10, 0, 0, 0x10, 0]).unwrap();
+    let f = ht::addba_decline(AP, OWN, 2, false, req);
+    assert_eq!(f[24..], [3, 1, 7, 37, 0, 0x02, 0x10, 0, 0]);
+    assert_eq!(ht::addba_request(&[8, 0, 1, 2]), None);
+    // the own SA Query and its answer
+    let f = frame::sa_query_ask(AP, OWN, 3, [0x12, 0x34]);
+    assert_eq!((f[0], f[1] & 0x40, &f[24..]), (0xd0, 0x40, &[8, 0, 0x12, 0x34][..]));
+    assert_eq!(frame::sa_query_answer(&[8, 1, 0x12, 0x34]), Some([0x12, 0x34]));
+    assert_eq!(frame::sa_query_answer(&[8, 0, 0x12, 0x34]), None);
+}

@@ -1,0 +1,8 @@
+# Ultar Store – the catalogue that ships with the system image.
+# It lists no app and no component: every entry the Store shows comes from a signed catalogue
+# (the store server https://ultar.code-craft.tech/store/v1/ or a Store stick) that really offers
+# its package. Without one, Discover says so instead of showing entries that cannot be installed.
+# The test fixture with sample entries is tests/fixtures/sample-catalog.toml.
+
+format_version = 1
+generated = "2026-12-03"

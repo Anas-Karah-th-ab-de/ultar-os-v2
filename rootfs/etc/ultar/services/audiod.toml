@@ -1,0 +1,50 @@
+# Audio service and sound server (docs/integration/ultar-audiod.md, system-services.md):
+# volume, mute and output of the sound cards through their control devices (ALSA control
+# ioctls), audio.state (retained). Choices are kept below its directory and restored at start;
+# cards that come and go are seen within 5 s. Without a sound card (QEMU without a sound
+# device) it says "no device".
+# The sound server: the only holder of the kernel's pcm node (--device). Every program plays
+# and records through its own stream socket below /run/ultar/audio (--streams: one socket per
+# identity, mode 0666 owned by audiod). Who is on the other end is decided by the kernel's
+# peer credentials (SO_PEERCRED): the number after the identity is the user id the identity
+# runs as (rootfs/etc/ultar/ids.toml); any other user id is closed. What a program may do
+# (audio.play, audio.ring, audio.call, audio.capture) comes from the bus policy.
+# The browser app's user id is given by the launcher at installation: `app.browser:launcher`
+# asks it (launcher.list) at run time; until it is known nobody is let in as the browser.
+editions = ["phone", "desktop"]
+exec = "/usr/bin/ultar-audiod"
+args = [
+    "--bus", "/run/ultar/bus/audiod.sock",
+    "--state", "/data/ultar/audio",
+    "--log-socket", "/run/ultar/log/audiod.sock",
+    "--device", "/dev/ultar/pcm",
+    "--policy", "/etc/ultar/bus-policy.toml",
+    "--stream-dir", "/run/ultar/audio",
+    # system.calld (call and mesh guest) and system.mediad (play there), by user id.
+    # app.foreign:profile – one socket (app.foreign/sound.sock) for every installed app from another
+    # system; who connects must run as one of them (the launcher lists them). They play; an app
+    # records only while the person allows exactly this app (bus policy app.foreign.mic,
+    # foreign.microphones). Its directory is made by init (public_dirs below): with the service
+    # making it itself, the service ended at start in the VM image (02.12.2026).
+    "--streams", "system.calld:829,system.mediad:824,app.browser:launcher,app.foreign:profile",
+]
+# Its own user; the control devices are root:audio 0660 (group 830, rootfs/etc/ultar/ids.toml),
+# it is that group's member and no other: a group of calld or mediad would also open their
+# bus and log sockets.
+# right sound: the pcm node /dev/ultar/pcm (the one holder of the sound card; every other
+# service and app plays and records through its stream socket); nothing else.
+rights = ["sound"]
+user = 823
+groups = [830]
+dirs = ["/data/ultar/audio"]
+# app.foreign: the directory of the one socket of the apps from other systems (the launcher binds
+# exactly this directory into their cells); made here, so the service needs to make nothing itself
+public_dirs = ["/run/ultar/audio", "/run/ultar/audio/app.foreign"]
+notify = true
+after = ["bus"]
+restart = "always"
+
+[cgroup]
+"memory.max" = "16M"
+"pids.max" = "16"
+"cpu.weight" = "50"

@@ -1,0 +1,219 @@
+# Ultar OS v2 – one workspace, folders = areas (docs/PLAN.md §3.0)
+[workspace]
+resolver = "2"
+members = [
+    "system/core/ultar-brand",
+    "system/core/ultar-catalog",
+    "system/core/ultar-i18n",
+    "system/core/ultar-update",
+    "system/core/ultar-slots",
+    "system/core/ultar-luks",
+    "system/core/ultar-ext4grow",
+    "system/core/ultar-service",
+    "system/hal/ultar-sys",
+    "system/core/ultar-busd",
+    "system/services/ultar-logd",
+    "system/core/ultar-profile",
+    "system/hal/ultar-hal",
+    "platform/ultar-ui",
+    "system/hal/ultar-hal-gfx",
+    "platform/ultar-surface",
+    "platform/ultar-compositor",
+    "platform/ultar-displayd",
+    "system/services/ultar-accountd",
+    "system/services/ultar-auth",
+    "system/core/ultar-svckit",
+    "system/core/ultar-netproto",
+    "system/hal/ultar-hal-linux",
+    "system/hal/ultar-hal-netlink",
+    "system/services/ultar-powerd",
+    "system/services/ultar-sessiond",
+    "system/services/ultar-notifyd",
+    "system/services/ultar-calendard",
+    "system/services/ultar-contactsd",
+    "system/core/ultar-foreign",
+    "system/services/ultar-audiod",
+    "system/services/ultar-camerad",
+    "system/core/ultar-audio-stream",
+    "system/services/ultar-mediad",
+    "platform/ultar-captured",
+    "system/services/ultar-netd",
+    "system/services/ultar-vpnd",
+    "system/services/ultar-btd",
+    "system/services/ultar-volumed",
+    "system/hal/ultar-hal-system",
+    "system/core/ultar-bus",
+    "system/core/ultar-driverpkg",
+    "system/core/ultar-devd",
+    "system/core/ultar-settingsd",
+    "tools/ultar-check",
+    "tools/kern-test/ab-agent",
+    "tools/phone-e2e",
+    "tools/calls-e2e",
+    "tools/settings-e2e",
+    "apps/ultar-office",
+    "apps/ultar-appkit",
+    "apps/ultar-settings",
+    "apps/ultar-store",
+    "apps/ultar-appbuilder",
+    "apps/ultar-web",
+    "apps/ultar-phone",
+    "apps/ultar-files",
+    "platform/ultar-textview",
+    "platform/ultar-tor",
+    "apps/ultar-editor",
+    "apps/ultar-sheet",
+    "apps/ultar-doc",
+    "apps/ultar-pdf",
+    "apps/ultar-camera",
+    "apps/ultar-images",
+    "apps/ultar-media",
+    "apps/ultar-disks",
+    "system/core/ultar-mjpeg",
+    "system/services/ultar-ocr",
+    "tools/ocr-e2e",
+    "apps/ultar-terminal",
+    "apps/ultar-remote",
+    "external/ultar-telegram",
+    "external/ibis-office/host",
+    "external/ibis-office/pick",
+    "platform/ultar-ime",
+    "platform/ultar-shell",
+    "platform/ultar-mobile",
+    "platform/ultar-shell-host",
+    "platform/ultar-lock-core",
+    "platform/ultar-dialog-core",
+    "platform/ultar-installer-ui",
+    "platform/ultar-unlock",
+    "system/core/ultar-apps",
+    "system/core/ultar-ctl",
+    "system/core/ultar-init",
+    "system/core/ultar-launcher",
+    "system/core/ultar-pkg",
+    "system/core/ultar-secure",
+    "system/core/ultar-sprache",
+    "system/services/ultar-admin",
+    "system/services/ultar-audio",
+    "system/services/ultar-bt",
+    "system/services/ultar-call",
+    "system/services/ultar-cloud",
+    "system/services/ultar-compat",
+    "system/services/ultar-face",
+    "system/services/ultar-llm",
+    "system/services/ultar-modem",
+    "system/services/ultar-net",
+    "system/services/ultar-notify",
+    "system/services/ultar-radio",
+    "system/services/ultar-ril",
+    "system/services/ultar-sshd",
+    "system/services/ultar-verbund",
+    "system/services/ultar-mesh",
+    "system/services/ultar-screend",
+    "system/services/ultar-agentd",
+    "system/services/ultar-voiced",
+    "system/services/ultar-llm-bus",
+    "system/services/ultar-llm-cloud",
+    "system/services/ultar-vpn",
+    "system/services/ultar-zellen",
+    "system/services/ultar-auth",
+    "platform/ultar-desktop",
+    "platform/ultar-wayland",
+    "platform/ultar-sound",
+    "platform/ultar-playback",
+    "platform/ultar-place",
+]
+# own workspaces: kernel (no std), server (x86 only), legacy window manager
+# external/servo-host: the browser's Servo engine host, its own workspace and lock file (Servo
+# pins its own dependency tree; built by scripts/build-servo-engine.sh on a builder)
+exclude = ["kernel", "server", "platform/ultar-wm", "external/servo-host"]
+
+[workspace.package]
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Kennwort-Prüfung (Argon2id): auch im Testbau schnell genug (sonst Sekunden je Prüfung)
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+
+# Oberfläche: auf Geschwindigkeit optimiert (Software-Rendering); alles andere auf Größe
+[profile.release.package.ultar-shell]
+opt-level = 3
+
+# Compositor: blends every frame of every app window (software composition)
+[profile.release.package.ultar-compositor]
+opt-level = 3
+
+# Oberflächen-Werkzeugkasten: zeichnet jedes Bild (Budget 8 ms PC / 16 ms Telefon)
+[profile.release.package.ultar-ui]
+opt-level = 3
+
+# Schrift (Setzen/Rastern) läuft in jedem Bild: auf Geschwindigkeit statt Größe
+[profile.release.package.cosmic-text]
+opt-level = 3
+[profile.release.package.swash]
+opt-level = 3
+[profile.release.package.zeno]
+opt-level = 3
+[profile.release.package.ttf-parser]
+opt-level = 3
+[profile.release.package.harfrust]
+opt-level = 3
+[profile.release.package.skrifa]
+opt-level = 3
+[profile.release.package.read-fonts]
+opt-level = 3
+
+# Gesichtserkennung: Rechenkerne auf Geschwindigkeit
+[profile.release.package.ultar-face]
+opt-level = 3
+[profile.release.package.ultar-ocr]
+opt-level = 3
+[profile.release.package.tract-linalg]
+opt-level = 3
+[profile.release.package.tract-core]
+opt-level = 3
+
+# Sprachmodell-Dienst: Rechenkerne auf Geschwindigkeit
+[profile.release.package.ultar-llm]
+opt-level = 3
+[profile.release.package.llama-cpp-sys-2]
+opt-level = 3
+
+# Browser: Zeichnen und Zusammensetzen auf Geschwindigkeit
+[profile.release.package.ultar-web]
+opt-level = 3
+
+# Ultar Store: zeichnet jede Flächen-Bildzeit (Budget §8); Software-Rendering
+[profile.release.package.ultar-store]
+opt-level = 3
+
+# Büro-Apps: PDF-Rendern (hayro/vello_cpu) und Formel-/XML-Verarbeitung auf Geschwindigkeit
+[profile.release.package.ultar-office]
+opt-level = 3
+[profile.release.package.hayro]
+opt-level = 3
+[profile.release.package.hayro-interpret]
+opt-level = 3
+[profile.release.package.hayro-syntax]
+opt-level = 3
+[profile.release.package.hayro-font]
+opt-level = 3
+[profile.release.package.vello_cpu]
+opt-level = 3
+[profile.release.package.vello_common]
+opt-level = 3
+[profile.release.package.fearless_simd]
+opt-level = 3
+[profile.release.package.miniz_oxide]
+opt-level = 3

@@ -1,0 +1,33 @@
+# Texts of the local helper (ultar-agentd). The surface that shows its answers loads them.
+agent.done = Done.
+agent.failed = That could not be done.
+agent.not_confirmed = Not confirmed, so nothing happened.
+agent.stopped = Stopped.
+agent.not_allowed = The helper may not do this.
+agent.act_off = Acting is switched off. Switch on "Let the assistant act" under Settings › Assistant; until then I only look and explain.
+agent.says = {arg0}
+agent.says_checked = {arg0}
+    {arg1}
+agent.link_warning = Be careful: this answer contains a link that looks suspicious. Check it before you open it.
+agent.too_many_steps = Too many steps. Ask again in a shorter way.
+agent.minimal.help = There is no language model on this device and none on a paired device that lends it. For now I understand fixed commands only: open an app, volume and a number, mute, Wi-Fi on or off, continue on another device, my devices.
+agent.action.restart = Restart this device
+agent.action.power_off = Switch this device off
+agent.action.suspend = Put this device to sleep
+agent.action.setting_set = Change a sensitive system setting
+agent.action.flow_delete = Delete a flow
+agent.action.forget = Forget notes the helper keeps for you
+agent.action.task_delete = Delete tasks from your list
+agent.action.close_app = Close an app; unsaved work in it is lost
+agent.action.sign_out = Sign out and close the open apps
+agent.action.see_screen = Let the helper see the screen (takes a screenshot)
+agent.action.office_change = Change the document {arg0} with Ultar Office ({arg1}) and save it
+agent.office.unavailable = Ultar Office is not installed on this device or cannot be started, so I cannot read or change documents. Install it from the Store, then ask again.
+agent.help.pairing = Pair two of your devices in Settings › Mesh: one device shows a six-digit code, the other one types it. The code is valid for five minutes and five attempts.
+agent.help.continue = To continue on another device, open the menu of the app in the top bar and choose "Continue on another device", or press Super+M. The other device asks its person before anything opens.
+agent.help.files = A file is offered to a paired device and stored there only after its person accepts. Received files are in the mesh inbox.
+agent.help.model = A device without its own language model can think with the model of a paired device. Allow it there under Settings › Mesh › the device › Lend the language model.
+agent.help.wifi = Wi-Fi is switched in the quick settings; the arrow of the tile lists the networks. Say "Wi-Fi on" or "Wi-Fi off" to me.
+agent.help.bluetooth = Bluetooth is switched in the quick settings; the arrow of the tile searches for devices and pairs them.
+agent.help.updates = Updates are under Settings › Updates. Without internet they can be installed from a USB drive.
+agent.help.helper = I can reach every part of the system you left open: open and close apps, read and change any setting, Wi-Fi, Bluetooth and airplane mode, sound, screenshot and lock, notifications, storage, your other devices, sleep and restart. Anything dangerous I ask you first. You choose what I reach and read what I did under Settings › Assistant.

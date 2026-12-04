@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Ultar OS additions to the Android Translation Layer (ATL).
+
+    apply.py ATL_SOURCE_DIR
+
+Adds android/atl/UltarSystem.java and UltarDevices.java and wires the permissions and
+notifications in at four places, each found by the line it follows. A place that is not
+found is an error: a new ATL version is then looked at by a person, nothing is patched
+half. Running it twice changes nothing.
+
+The position (LocationManager.getLastKnownLocation), the contacts (ContentResolver.query)
+and the camera (android.hardware.Camera, which ATL has only as an empty class: ours takes
+its place) are wired in only where ATL has exactly the place and the classes they need
+(BRIDGES); otherwise that bridge is left out and named on the output ("NOT WIRED") – the
+system then keeps answering the app as before. The places of the position and the camera
+were read in the pinned ATL sources (02.12.2026, commit b87f0455); check.py applies this
+file to a stand-in tree with the same places and compiles the result. Compiled against
+the real ATL they have not been yet: the first build has to be read by a person.
+See docs/integration/ultar-foreign.md, "Android permissions" and "Camera, location,
+contacts".
+"""
+import pathlib
+import shutil
+import sys
+
+MARK = "android.atl.UltarSystem"
+
+
+def fail(text):
+    sys.exit("android-ultar: " + text)
+
+
+def edit(path, steps):
+    """steps: (anchor substring, lines to insert after it, replace the following line?)"""
+    lines = path.read_text(encoding="utf-8").split("\n")
+    if any(MARK in l or "UltarSystem.java" in l for l in lines):
+        return
+    for anchor, added, replace_next in steps:
+        at = [i for i, l in enumerate(lines) if anchor in l]
+        if len(at) != 1:
+            fail("%s: %d places for %r (expected one)" % (path.name, len(at), anchor))
+        i = at[0]
+        if replace_next:
+            del lines[i + 1]
+        lines[i + 1:i + 1] = added
+    path.write_text("\n".join(lines), encoding="utf-8")
+
+
+# ATL's Location has no setters for height, speed, course and time: its own constructor
+# with all seven values is used (accuracy unknown: 0, Android's word for "none").
+LOCATION_STEP = ("public Location getLastKnownLocation(String provider) {", [
+    "\t\tif (android.atl.UltarSystem.enabled()) { // Ultar OS: the system's position, only for the app the person allowed",
+    "\t\t\tdouble[] ultarFix = android.atl.UltarDevices.location();",
+    "\t\t\tif (ultarFix == null)",
+    "\t\t\t\treturn null;",
+    "\t\t\treturn new Location(ultarFix[0], ultarFix[1], ultarFix[2], Double.isNaN(ultarFix[3]) ? 0 : ultarFix[3], ultarFix[4], ultarFix[5], (long)ultarFix[6]);",
+    "\t\t}",
+], False)
+
+CONTACTS_STEP = ("public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {", [
+    "\t\tif (android.atl.UltarContacts.handles(uri)) // Ultar OS: the person's contacts, read only",
+    "\t\t\treturn android.atl.UltarContacts.query(uri, projection, selection, selectionArgs);",
+], False)
+
+# The camera: ATL's class is empty (open() answers null). Ours takes its place – only while
+# ATL's is still that empty class (the step's first text is its mark, never inserted after).
+CAMERA_STEP = ("public static int getNumberOfCameras() { return 0; }", None, False)
+
+# An app looks for the camera feature before it asks for the permission.
+CAMERA_FEATURE_STEP = ("public boolean hasSystemFeature(String name) {", [
+    "\t\tif (android.atl.UltarSystem.enabled() && (\"android.hardware.camera\".equals(name) || \"android.hardware.camera.any\".equals(name))) // Ultar OS: the system's camera",
+    "\t\t\treturn android.hardware.Camera.getNumberOfCameras() > 0;",
+], False)
+
+# name, file that gets the step, the step (lines None: our file of the same name takes the
+# file's place), what ATL must have for it (file, text), an extra class of ours
+BRIDGES = [
+    ("location", "android/location/LocationManager.java", LOCATION_STEP, [
+        ("android/location/Location.java", "public Location(double latitude,"),
+        ("android/location/Location.java", "double bearing,"),
+        ("android/location/Location.java", "long timestamp) {"),
+    ], None),
+    ("contacts", "android/content/ContentResolver.java", CONTACTS_STEP, [
+        ("android/database/MatrixCursor.java", "public MatrixCursor(String[] columnNames)"),
+        ("android/database/MatrixCursor.java", "public void addRow(Object[] columnValues)"),
+        ("android/net/Uri.java", "getAuthority()"),
+        ("android/net/Uri.java", "getLastPathSegment()"),
+    ], "UltarContacts.java"),
+    ("camera", "android/hardware/Camera.java", CAMERA_STEP, [
+        ("android/graphics/BitmapFactory.java", "public static Bitmap decodeByteArray(byte[] data, int offset, int length)"),
+        ("android/graphics/Bitmap.java", "public static Bitmap createScaledBitmap(Bitmap src, int dstWidth, int dstHeight, boolean filter)"),
+        ("android/graphics/Bitmap.java", "public void getPixels(int[] pixels, int offset, int stride, int x, int y, int width, int height)"),
+        ("android/graphics/Canvas.java", "public void drawBitmap(Bitmap bitmap, Rect src, Rect dst, Paint paint)"),
+        ("android/graphics/Canvas.java", "public int getWidth()"),
+        ("android/graphics/Canvas.java", "public int getHeight()"),
+        ("android/graphics/Rect.java", "class Rect"),
+        ("android/graphics/Paint.java", "class Paint"),
+        ("android/graphics/SurfaceTexture.java", "class SurfaceTexture"),
+        ("android/view/SurfaceHolder.java", "public Canvas lockCanvas();"),
+        ("android/view/SurfaceHolder.java", "public void unlockCanvasAndPost(Canvas canvas);"),
+        ("android/view/SurfaceHolder.java", "public Rect getSurfaceFrame();"),
+        ("android/os/Handler.java", "public final boolean post(Runnable r)"),
+        ("android/os/Looper.java", "public static Looper getMainLooper()"),
+        ("android/content/pm/PackageManager.java", CAMERA_FEATURE_STEP[0]),
+    ], "UltarCamera.java"),
+]
+
+
+def missing(api, target, step, needs):
+    """Why a bridge cannot be wired into this ATL (None: it can)."""
+    for name, text in [(target, step[0])] + needs:
+        path = api / name
+        if not path.is_file():
+            return "no " + name
+        found = path.read_text(encoding="utf-8").count(text)
+        # a place that gets lines must be there exactly once
+        if found == 0 or (found != 1 and (name == target or text == CAMERA_FEATURE_STEP[0])):
+            return "%s: %d places for %r" % (name, found, text)
+    return None
+
+
+def bridges(api, here):
+    """Wires each bridge whose places exist; the names of the wired and the left out."""
+    wired, left = [], []
+    extra = []
+    for name, target, step, needs, java in BRIDGES:
+        why = missing(api, target, step, needs)
+        if (api / target).is_file() and "android.atl.Ultar" in (api / target).read_text(encoding="utf-8"):
+            wired.append(name)  # applied before
+            continue
+        if why:
+            left.append("%s (%s)" % (name, why))
+            continue
+        if step[1] is None:
+            shutil.copyfile(here / pathlib.Path(target).name, api / target)
+        else:
+            edit(api / target, [step])
+        if java:
+            shutil.copyfile(here / java, api / "android" / "atl" / java)
+            extra.append("\t'android/atl/%s'," % java)
+        wired.append(name)
+    return wired, left, extra
+
+
+def main():
+    if len(sys.argv) != 2:
+        fail("usage: apply.py ATL_SOURCE_DIR")
+    api = pathlib.Path(sys.argv[1]) / "src" / "api-impl"
+    here = pathlib.Path(__file__).resolve().parent
+    if not (api / "android" / "atl").is_dir():
+        fail("no ATL source tree at " + sys.argv[1])
+    for java in ("UltarSystem.java", "UltarDevices.java"):
+        shutil.copyfile(here / java, api / "android" / "atl" / java)
+    # before the files below get their mark: a bridge is wired once
+    wired, left, extra = bridges(api, here)
+    edit(api / "meson.build", [
+        ("'android/atl/ATLPaths.java',", ["\t'android/atl/UltarSystem.java',", "\t'android/atl/UltarDevices.java',"] + extra, False),
+    ])
+    edit(api / "android" / "content" / "pm" / "PackageManager.java", [
+        ("public int checkPermission(String permName, String pkgName) {", [
+            "\t\t// Ultar OS: the person decides (asked in the system dialog, changed in the settings)",
+            "\t\tif (android.atl.UltarSystem.enabled() && android.atl.UltarSystem.decides(permName))",
+            "\t\t\treturn android.atl.UltarSystem.granted(permName) ? PERMISSION_GRANTED : PERMISSION_DENIED;",
+        ], False),
+    ] + ([CAMERA_FEATURE_STEP] if "camera" in wired else []))
+    activity = api / "android" / "app" / "Activity.java"
+    steps = [
+        ("public void requestPermissions(String[] permissions, int requestCode) {", [
+            "\t\tandroid.atl.UltarSystem.request(this, permissions, requestCode);",
+        ], True),
+    ]
+    if "onRequestPermissionsResult(" not in activity.read_text(encoding="utf-8"):
+        steps.append(("public boolean shouldShowRequestPermissionRationale(String permission) {", [
+            "\t\treturn false;",
+            "\t}",
+            "",
+            "\tpublic void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {",
+        ], True))
+    edit(activity, steps)
+    edit(api / "android" / "app" / "NotificationManager.java", [
+        ("public void notify(String tag, int id, Notification notification) {", [
+            "\t\tif (android.atl.UltarSystem.enabled()) { // Ultar OS: the system's notification service",
+            "\t\t\tandroid.atl.UltarSystem.notify(tag, id, notification.title, notification.text);",
+            "\t\t\treturn;",
+            "\t\t}",
+        ], False),
+        ("public void cancel(String tag, final int id) {", [
+            "\t\tif (android.atl.UltarSystem.enabled()) {",
+            "\t\t\tandroid.atl.UltarSystem.cancel(tag, id);",
+            "\t\t\treturn;",
+            "\t\t}",
+        ], False),
+        ("public boolean areNotificationsEnabled() {", [
+            "\t\tif (android.atl.UltarSystem.enabled())",
+            "\t\t\treturn android.atl.UltarSystem.granted(\"android.permission.POST_NOTIFICATIONS\");",
+        ], False),
+    ])
+    print("android-ultar: applied; bridges wired: " + (", ".join(wired) or "none"))
+    for name in left:
+        print("android-ultar: NOT WIRED: " + name)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,68 @@
+[package]
+name = "ultar-desktop"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Desktop shell of Ultar OS: the bar with its sheets, the lock screen and the system dialogs as separate compositor clients (platform, area 5)"
+
+[lib]
+name = "ultar_desktop"
+path = "src/lib.rs"
+
+# The bar, its sheets, overview and Super+P (role: shell panel, right ui.shell).
+[[bin]]
+name = "ultar-desktop"
+path = "src/bin/ultar-desktop.rs"
+
+# The lock screen (role: lock screen, right ui.lock-screen).
+[[bin]]
+name = "ultar-lock"
+path = "src/bin/ultar-lock.rs"
+
+# System dialogs: permission, administrator password, "keep display settings?"
+# (role: system dialog, right ui.system-dialog).
+[[bin]]
+name = "ultar-sysdialog"
+path = "src/bin/ultar-sysdialog.rs"
+
+# The on-screen keyboard (role: input panel, right ui.input-method): layouts from ultar-ime,
+# suggestions and autocorrect from small word lists (assets/osk-words-*.txt).
+[[bin]]
+name = "ultar-osk"
+path = "src/bin/ultar-osk.rs"
+
+[dependencies]
+ultar-ui = { path = "../ultar-ui", default-features = false }
+ultar-ime = { path = "../ultar-ime" }
+ultar-surface = { path = "../ultar-surface" }
+ultar-bus = { path = "../../system/core/ultar-bus" }
+ultar-catalog = { path = "../../system/core/ultar-catalog" }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+ultar-brand = { path = "../../system/core/ultar-brand" }
+ultar-service = { path = "../../system/core/ultar-service" }
+ultar-shell-host = { path = "../ultar-shell-host" }
+ultar-lock-core = { path = "../ultar-lock-core" }
+ultar-dialog-core = { path = "../ultar-dialog-core" }
+serde = { version = "1", default-features = false, features = ["derive", "alloc", "std"] }
+# The search history is kept as JSON beside the shell (model/history.rs); already in the
+# workspace (the helper keeps its activity list the same way).
+serde_json = "1"
+# The characters table is data beside the shell (assets/characters.toml, model/characters.rs);
+# already in the workspace (the Store parses its catalogue with it).
+toml = "0.8"
+
+[dev-dependencies]
+ultar-ui = { path = "../ultar-ui" }
+ultar-compositor = { path = "../ultar-compositor" }
+ultar-hal = { path = "../../system/hal/ultar-hal" }
+# Signing a catalogue fixture for the Store-source test (model/store.rs); already in the
+# workspace (the Store and ultar-catalog sign with them).
+ed25519-dalek = "2"
+hex = "0.4"
+# only its list of areas: every settings://<page> the shell opens must be one of them
+ultar-settings = { path = "../../apps/ultar-settings" }
+
+[[example]]
+name = "desktoptest"
+path = "examples/desktoptest.rs"

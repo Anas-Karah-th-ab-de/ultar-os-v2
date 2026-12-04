@@ -1,0 +1,9 @@
+[package]
+name = "ultar-mjpeg"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Ultar OS: camera MJPEG pictures as complete JPEG files (standard Huffman tables put in)"
+
+[dependencies]
