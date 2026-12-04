@@ -9,7 +9,7 @@ use std::time::Duration;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::volumes::{DriveKind, VolumesState};
 use ultar_bus::TypedSubscription;
-use ultar_svckit::testkit::{World, WAIT};
+use ultar_svckit::testkit::{Daemon, World, WAIT};
 
 const POLICY: &str = r#"
 [[rule]]
@@ -67,18 +67,13 @@ fn write_table(root: &Path, table: &str) {
     std::fs::write(root.join("proc/mounts"), table).unwrap();
 }
 
-#[test]
-fn built_in_disks_are_disks_and_only_a_stick_put_in_later_is_plugged() {
-    let world = World::new(
-        "volkern",
-        POLICY,
-        &["system.volumed", "system.sessiond", "system.shell"],
-    );
+/// The service on a kernel tree with [`AT_START`]: its root folder and the process.
+fn start(world: &World) -> (std::path::PathBuf, Daemon) {
     let (root, media) = (world.subdir("root"), world.subdir("media"));
     std::fs::create_dir_all(root.join("proc")).unwrap();
     std::fs::create_dir_all(root.join("media/usb0-0")).unwrap();
     write_table(&root, AT_START);
-    let mut daemon = world.spawn(
+    let daemon = world.spawn(
         env!("CARGO_BIN_EXE_ultar-volumed"),
         "system.volumed",
         &[
@@ -88,6 +83,17 @@ fn built_in_disks_are_disks_and_only_a_stick_put_in_later_is_plugged() {
             media.to_str().unwrap(),
         ],
     );
+    (root, daemon)
+}
+
+#[test]
+fn built_in_disks_are_disks_and_only_a_stick_put_in_later_is_plugged() {
+    let world = World::new(
+        "volkern",
+        POLICY,
+        &["system.volumed", "system.sessiond", "system.shell"],
+    );
+    let (root, mut daemon) = start(&world);
     let shell = world.client("system.shell");
     let sub = shell.subscribe::<VolumesState>().unwrap();
     world
