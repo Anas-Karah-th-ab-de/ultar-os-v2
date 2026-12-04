@@ -179,10 +179,20 @@ fn a_picture_is_chosen_in_files_checked_and_made_small() {
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].0, Purpose::File);
     // A large photo: sent small, as a PNG the account service takes.
-    picked(&world, "files://media-pictures/leila.png", png_of(1200, 800));
+    picked(
+        &world,
+        "files://media-pictures/leila.png",
+        png_of(1200, 800),
+    );
     app.poll().expect("poll");
     assert_eq!(last_call(&world), "account.user_picture leila");
-    let sent = world.borrow().system.pictures.last().cloned().expect("sent");
+    let sent = world
+        .borrow()
+        .system
+        .pictures
+        .last()
+        .cloned()
+        .expect("sent");
     assert!(sent.1.starts_with(b"\x89PNG") && sent.1.len() <= MAX_PICTURE_BYTES);
     let decoder = png::Decoder::new(sent.1.as_slice());
     let info = decoder.read_info().expect("png").info().clone();
@@ -199,7 +209,15 @@ fn a_picture_is_chosen_in_files_checked_and_made_small() {
     assert!(shows(&mut app, "Choose a PNG or JPEG picture."));
     // Cancelled in Files: nothing happens.
     press(&mut app, Act::UserPicture(1));
-    let ticket = world.borrow().system.picker.asked.last().expect("asked").1.clone();
+    let ticket = world
+        .borrow()
+        .system
+        .picker
+        .asked
+        .last()
+        .expect("asked")
+        .1
+        .clone();
     world.borrow_mut().system.picker.answers.push(Picked {
         ticket,
         choice: None,
@@ -211,12 +229,13 @@ fn a_picture_is_chosen_in_files_checked_and_made_small() {
 #[test]
 fn removing_keeps_the_files_unless_deleting_is_confirmed_again() {
     let world = world();
-    world.borrow_mut().system.users.as_mut().expect("users").push(user(
-        "omar",
-        1002,
-        UserKind::Standard,
-        false,
-    ));
+    world
+        .borrow_mut()
+        .system
+        .users
+        .as_mut()
+        .expect("users")
+        .push(user("omar", 1002, UserKind::Standard, false));
     let mut app = page(&world, Lang::En);
     // The signed-in user cannot be removed.
     assert!(disabled(&mut app, Act::UserRemove(0)));

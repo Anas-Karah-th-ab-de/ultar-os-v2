@@ -88,7 +88,9 @@ fn decode_png(bytes: &[u8]) -> Result<Pixels, PortraitError> {
     let frame = reader
         .next_frame(&mut buf)
         .map_err(|_| PortraitError::Damaged)?;
-    let data = buf.get(..frame.buffer_size()).ok_or(PortraitError::Damaged)?;
+    let data = buf
+        .get(..frame.buffer_size())
+        .ok_or(PortraitError::Damaged)?;
     let rgba: Vec<u8> = match frame.color_type {
         png::ColorType::Rgba => data.to_vec(),
         png::ColorType::Rgb => data

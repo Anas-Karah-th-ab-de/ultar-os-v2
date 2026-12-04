@@ -13,7 +13,11 @@ fn forget(rig: &Rig, acc: &mut Accounts, name: &str) {
 
 fn signs_in(acc: &Accounts, name: &str) -> bool {
     let view = acc.view(true);
-    view.users.iter().find(|u| u.name == name).unwrap().can_sign_in
+    view.users
+        .iter()
+        .find(|u| u.name == name)
+        .unwrap()
+        .can_sign_in
 }
 
 #[test]
@@ -48,7 +52,11 @@ fn a_user_the_credential_store_forgot_cannot_sign_in_and_is_only_removed() {
     assert!(acc.needs_admin(&remove), "an administrator action");
     acc.perform(remove, &rig.ports(), 0).unwrap();
     assert_eq!(acc.view(true).users.len(), 1);
-    assert!(rig.homes.0.borrow().contains(&"retire leila 1002".to_owned()));
+    assert!(rig
+        .homes
+        .0
+        .borrow()
+        .contains(&"retire leila 1002".to_owned()));
     // While the credential store has not answered yet nobody is marked.
     let (_rig2, fresh) = Rig::new("orphan-unknown");
     assert!(fresh.view(false).users.iter().all(|u| u.can_sign_in));

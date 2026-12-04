@@ -291,7 +291,10 @@ mod tests {
         assert!(!homes.ensure("omar", me).unwrap());
         std::os::unix::fs::symlink(&outside, root.join("sami")).unwrap();
         assert!(!homes.ensure("sami", me).unwrap());
-        assert!(fs::symlink_metadata(root.join("sami")).unwrap().file_type().is_symlink());
+        assert!(fs::symlink_metadata(root.join("sami"))
+            .unwrap()
+            .file_type()
+            .is_symlink());
         let _ = fs::remove_dir_all(&root);
     }
 }
