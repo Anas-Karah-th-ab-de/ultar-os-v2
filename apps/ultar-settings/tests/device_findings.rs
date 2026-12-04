@@ -105,7 +105,7 @@ fn empty_input_languages_show_the_ones_in_effect() {
         region.items.push(layouts);
     }
     let size = content_size(1440.0, 900.0);
-    let mut app = app(&world, Lang::En, ThemeKind::Dark, size, "keyboard");
+    let app = app(&world, Lang::En, ThemeKind::Dark, size, "keyboard");
     let field = app
         .view
         .node(ultar_settings::action::Act::PanelItem(0))
