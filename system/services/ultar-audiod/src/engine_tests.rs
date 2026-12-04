@@ -6,7 +6,7 @@ use std::os::unix::net::UnixListener;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use ultar_audio_stream::client::{ConnectError, Stream};
-use ultar_audio_stream::{Direction, Hello};
+use ultar_audio_stream::{Class, Direction, Hello};
 
 const STEP: Duration = Duration::from_millis(5);
 

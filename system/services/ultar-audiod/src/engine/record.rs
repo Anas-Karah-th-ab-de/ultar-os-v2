@@ -82,11 +82,11 @@ impl Engine {
                 }
             }
         }
-        self.to_bus(&m16);
+        self.bus_chunks(&m16);
     }
 
     /// The microphone (16 kHz) in chunks for the bus topic, while somebody asked for it.
-    fn to_bus(&mut self, m16: &[f32]) {
+    fn bus_chunks(&mut self, m16: &[f32]) {
         if self.echo.bus_users.is_empty() {
             return;
         }
