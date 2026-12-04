@@ -165,7 +165,7 @@ Roaming – `docs/integration/wlan.md`.
 
 **Live-Vollendung vorbereitet** (`docs/LIVE-VOLLENDUNG.md`): Handbuch für die nur am laufenden Ultar-Server
 prüfbaren Teile – BT-Firmware-Download (Secure-Send-Offsets/Opcodes, Intel-Reset, DDC), WLAN W1–W4, Xe X1–X3,
-plus S9-Direktstart, NVMe-Schreibtest, VT-d/SD auf echter HW. Das alte Linux-PC-Abbild (Bau-Skript am 04.12. gestrichen, der Schritt hat noch keinen Nachfolger) legte die Intel-BT-Firmware
+plus S9-Direktstart, NVMe-Schreibtest, VT-d/SD auf echter HW. Das alte Linux-PC-Abbild (Bau-Skript am 04.12. gestrichen; den Schritt macht jetzt `tools/vm/bt-firmware.sh` im Release-Bau) legte die Intel-BT-Firmware
 (`ibt-*.sfi/.ddc`) entpackt nach `/lib/firmware/intel` (Kern liest über `fs::read_all`).
 
 

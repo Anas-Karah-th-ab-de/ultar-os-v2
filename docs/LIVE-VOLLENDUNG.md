@@ -14,7 +14,8 @@ bereits über VFIO belegt (siehe die jeweiligen `docs/integration/*`).
 
 1. Server-Abbild bauen: am 30.11. mit dem alten Linux-PC-Abbild geschehen; dessen Bau-Skript ist seit 04.12.2026
    gestrichen (Abbilder mit dem Ultar-Kern: `tools/release/build-release.sh`). Das alte Skript legte die
-   WLAN-/BT-Firmware aus `/lib/firmware` mit ins Abbild (siehe §1b, §3); dieser Schritt hat noch keinen Nachfolger.
+   WLAN-/BT-Firmware aus `/lib/firmware` mit ins Abbild (siehe §1b, §3); die BT-Firmware legt jetzt `tools/vm/bt-firmware.sh` ins
+   Systemabbild, für die WLAN-Firmware gibt es im Release-Bau keinen solchen Schritt.
 2. Auf einen USB-Stick schreiben, am Beelink davon starten (am 30.11.2026 durchgeführt). Ziel: Stufe 1 + der eigene Kern bootet auf echter Hardware (nicht nur KVM).
 3. Ab hier laufen alle folgenden Punkte **auf dem Gerät** (Kern-Shell bzw. der lokale Agent), nicht über VFIO.
 
