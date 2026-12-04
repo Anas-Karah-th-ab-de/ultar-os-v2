@@ -58,8 +58,7 @@ fn a_large_internal_display_is_not_called_built_in() {
         .t_args(
             "app.settings.display.builtin_long",
             &[("size", ultar_i18n::Arg::Str("31.5″"))],
-        )
-        .into_owned();
+        );
     let shown = texts(&mut app);
     assert!(!shown.contains(&built_in), "{shown:?}");
 }
