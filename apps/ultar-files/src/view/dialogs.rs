@@ -194,7 +194,7 @@ fn properties(ui: &mut Ui, dialog: NodeId, fs: &Fs, loc: &Loc, s: &State) -> Res
     } else {
         String::new()
     };
-    let date = super::items::date(e.modified, tr);
+    let date = super::items::date(e.modified, s.outside.date_order, tr);
     let place = match loc.parent() {
         Some(p) => crate::uri::of_loc(&p),
         None => String::new(),

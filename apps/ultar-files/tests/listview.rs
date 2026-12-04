@@ -233,3 +233,35 @@ fn ctrl_f_focuses_the_search_field() {
     key(&mut app, Key::Char('l'), ctrl());
     assert_eq!(app.ui.focused(), Some(search), "Ctrl+L");
 }
+
+/// The column "Modified" writes its dates in the person's order (`region.format.date`, handed
+/// over by the app launcher): the standard is day/month/year as before, a new order builds the
+/// tree once, the same order again builds nothing.
+#[test]
+fn the_modified_column_follows_the_date_order() {
+    use ultar_i18n::datefmt::{format_date_ordered, DateOrder};
+    use ultar_ui::widgets::Label;
+    let r = Root::new();
+    r.write("documents/report.txt", b"x");
+    let (mut app, _) = app(&r, Mode::Window, Lang::En, Some("files://documents/"));
+    to_list(&mut app);
+    let modified = app.state.items[0].entry.modified;
+    let day = ultar_i18n::calendar::Date::from_unix_seconds(modified, 0).unwrap();
+    let tr = ultar_files::i18n::translator(Lang::En);
+    let shows = |app: &mut App, order: DateOrder| {
+        let cell = Label::data(&format_date_ordered(day, order, &tr));
+        let tree = app.ui.a11y_tree();
+        tree.iter().any(|n| n.name.as_ref() == Some(&cell))
+    };
+    assert_eq!(app.state.outside.date_order, DateOrder::Dmy);
+    assert!(shows(&mut app, DateOrder::Dmy), "day/month/year as before");
+    assert!(!shows(&mut app, DateOrder::Ymd));
+    let builds = app.builds();
+    app.set_date_order(DateOrder::Ymd).unwrap();
+    app.ui.layout();
+    assert_eq!(app.builds(), builds + 1);
+    assert!(shows(&mut app, DateOrder::Ymd), "year-month-day");
+    assert!(!shows(&mut app, DateOrder::Dmy));
+    app.set_date_order(DateOrder::Ymd).unwrap();
+    assert_eq!(app.builds(), builds + 1, "the same order builds nothing");
+}

@@ -75,6 +75,10 @@ pub const WIRED: &[(&str, &str)] = &[
     ("bar.clock.show_seconds", "shell"),
     // the calendar sheet of the bar starts its weeks on this day
     ("region.first_weekday", "shell"),
+    // The order of day, month and year in dates written in digits: the launcher hands it
+    // to every app it starts (ULTAR_DATE_ORDER); Files writes its "Modified" dates in it.
+    // The shell itself writes its dates out (weekday, day, month name).
+    ("region.format.date", "launcher + files"),
     ("bar.clock.show_weekday", "shell"),
     ("bar.clock.show_date", "shell"),
     ("bar.clock.show_hijri", "shell"),
@@ -400,6 +404,7 @@ mod tests {
             "bar.icon_alignment",
             "bar.autohide",
             "dock.size",
+            "region.format.date",
             "power.show_battery_percent",
             "notifications.do_not_disturb",
             "desktop.icons.enabled",
@@ -411,9 +416,11 @@ mod tests {
         }
         // nothing follows these yet: the row says so instead of only storing a value
         for key in [
+            // one system picture, no bounded picture loader in the shell; no single meaning
+            "appearance.wallpaper.picture",
             "appearance.wallpaper.custom_path",
             "appearance.icon_size",
-            "region.format.date",
+            "region.format.numbers",
             "power.lid_action",
             "windows.snap_suggest",
             "workspaces.count",

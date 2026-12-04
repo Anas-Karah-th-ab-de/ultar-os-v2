@@ -74,6 +74,21 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, Usage> {
     Ok(o)
 }
 
+/// The app over `fs`, with the person's order of day, month and year in dates (handed over
+/// by the app launcher).
+fn start_app(
+    ui: Ui,
+    fs: Fs,
+    areas: PathBuf,
+    ports: Ports,
+    (mode, uri): (Mode, Option<&str>),
+) -> Result<App, String> {
+    let mut app = App::new(ui, fs, Some(areas), ports, mode, uri).map_err(|e| e.to_string())?;
+    app.set_date_order(ultar_i18n::datefmt::DateOrder::from_env())
+        .map_err(|e| e.to_string())?;
+    Ok(app)
+}
+
 /// The compositor window (or the desktop surface) for `ui`.
 fn open_window(
     socket: &std::path::Path,
@@ -167,8 +182,7 @@ fn run(o: Options) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     let ui = std::mem::replace(window.ui_mut(), placeholder);
     let fs = Fs::open(&o.areas);
-    let mut app = App::new(ui, fs, Some(o.areas), ports, mode, o.uri.as_deref())
-        .map_err(|e| e.to_string())?;
+    let mut app = start_app(ui, fs, o.areas, ports, (mode, o.uri.as_deref()))?;
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let mut reported = None;
     loop {

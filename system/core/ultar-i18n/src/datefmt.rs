@@ -57,12 +57,70 @@ pub fn weekday_short_name(day: Weekday, translator: &Translator) -> String {
         .into_owned()
 }
 
+/// Order of day, month and year in a numeric date (the person's `region.format.date`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum DateOrder {
+    /// Day, month, year (`22/11/2026`). Default.
+    #[default]
+    Dmy,
+    /// Month, day, year (`11/22/2026`).
+    Mdy,
+    /// Year, month, day (`2026-11-22`).
+    Ymd,
+}
+
+/// Environment variable with the session's date order, set by the app launcher.
+pub const SESSION_DATE_ORDER: &str = "ULTAR_DATE_ORDER";
+
+impl DateOrder {
+    /// All orders, as the schema lists them.
+    pub const ALL: [DateOrder; 3] = [DateOrder::Dmy, DateOrder::Mdy, DateOrder::Ymd];
+
+    /// The word of the setting (`dmy`, `mdy`, `ymd`).
+    pub const fn id(self) -> &'static str {
+        match self {
+            DateOrder::Dmy => "dmy",
+            DateOrder::Mdy => "mdy",
+            DateOrder::Ymd => "ymd",
+        }
+    }
+
+    /// The order of a setting's word; `None` for anything else.
+    pub fn parse(word: &str) -> Option<DateOrder> {
+        DateOrder::ALL.into_iter().find(|o| o.id() == word.trim())
+    }
+
+    /// The order the app launcher handed this program ([`SESSION_DATE_ORDER`]); without it
+    /// or with an unknown word the default.
+    #[cfg(feature = "std")]
+    pub fn from_env() -> DateOrder {
+        std::env::var(SESSION_DATE_ORDER)
+            .ok()
+            .and_then(|word| DateOrder::parse(&word))
+            .unwrap_or_default()
+    }
+
+    /// Catalog key of the numeric pattern.
+    const fn key(self) -> &'static str {
+        match self {
+            DateOrder::Dmy => "cal.format.numeric",
+            DateOrder::Mdy => "cal.format.numeric_mdy",
+            DateOrder::Ymd => "cal.format.numeric_ymd",
+        }
+    }
+}
+
 /// Numeric date with two-digit day and month, e.g. `22/11/2026` (German `22.11.2026`).
 pub fn format_date_numeric(date: Date, translator: &Translator) -> String {
+    format_date_ordered(date, DateOrder::Dmy, translator)
+}
+
+/// Numeric date in the person's order: `22/11/2026`, `11/22/2026` or `2026-11-22`.
+pub fn format_date_ordered(date: Date, order: DateOrder, translator: &Translator) -> String {
     let day = format!("{:02}", date.day());
     let month = format!("{:02}", date.month());
     translator.t_args(
-        "cal.format.numeric",
+        order.key(),
         &[
             ("day", Arg::Str(&day)),
             ("month", Arg::Str(&month)),
@@ -161,6 +219,29 @@ mod tests {
         assert_eq!(weekday_short_name(Weekday::Saturday, &ar), "سبت");
         assert_eq!(weekday_short_name(Weekday::Monday, &de), "Mo");
         assert_eq!(MonthNames::default(), MonthNames::Levantine);
+    }
+
+    #[test]
+    fn numeric_dates_follow_the_chosen_order() {
+        let [ar, en, de] = translators();
+        let date = Date::new(2026, 3, 5).unwrap();
+        // the default order is the numeric date as before
+        for tr in [&ar, &en, &de] {
+            assert_eq!(
+                format_date_ordered(date, DateOrder::default(), tr),
+                format_date_numeric(date, tr)
+            );
+            assert_eq!(format_date_ordered(date, DateOrder::Mdy, tr), "03/05/2026");
+            assert_eq!(format_date_ordered(date, DateOrder::Ymd, tr), "2026-03-05");
+        }
+        assert_eq!(format_date_ordered(date, DateOrder::Dmy, &de), "05.03.2026");
+        for order in DateOrder::ALL {
+            assert_eq!(DateOrder::parse(order.id()), Some(order));
+        }
+        assert_eq!(DateOrder::parse(" ymd\n"), Some(DateOrder::Ymd));
+        for bad in ["", "DMY", "dym", "ymd x"] {
+            assert_eq!(DateOrder::parse(bad), None, "{bad}");
+        }
     }
 
     #[test]

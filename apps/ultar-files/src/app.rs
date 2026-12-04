@@ -123,6 +123,16 @@ impl App {
         Ok(app)
     }
 
+    /// Shows dates in the person's order (`region.format.date`, from the app launcher's
+    /// environment); the tree is built again only when the order differs.
+    pub fn set_date_order(&mut self, order: ultar_i18n::datefmt::DateOrder) -> Result<(), UiError> {
+        if self.state.outside.date_order == order {
+            return Ok(());
+        }
+        self.state.outside.date_order = order;
+        self.rebuild()
+    }
+
     /// Reads the URI the window was started with: the place to show, a picker request
     /// (`?pick=…&ticket=…`: a window becomes the picker, without trash) or an action of the
     /// desktop's menus (returned; never together with a request).

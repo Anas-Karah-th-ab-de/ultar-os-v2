@@ -200,6 +200,9 @@ pub struct Outside {
     pub foreign_job: Option<(u64, String)>,
     /// This window is a picker: the request it answers (`None`: an ordinary window).
     pub pick: Option<crate::pick::Pick>,
+    /// Order of day, month and year in the dates shown (the person's `region.format.date`,
+    /// handed over by the app launcher).
+    pub date_order: ultar_i18n::datefmt::DateOrder,
 }
 
 /// The search in the folder: the text and what matches it.

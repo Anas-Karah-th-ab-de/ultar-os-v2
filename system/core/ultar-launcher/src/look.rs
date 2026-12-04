@@ -1,7 +1,8 @@
 //! The person's look for every app (`region.language`, `appearance.theme`,
-//! `appearance.accent_color`, `appearance.font_size`): the launcher reads it at start and
-//! follows `settings.changed` ([`crate::follow`]), and hands it to each app it starts as
-//! `ULTAR_LANG`, `ULTAR_THEME`, `ULTAR_ACCENT` and `ULTAR_FONT_SIZE`. An app started after
+//! `appearance.accent_color`, `appearance.font_size`, `region.format.date`): the launcher
+//! reads it at start and follows `settings.changed` ([`crate::follow`]), and hands it to each
+//! app it starts as `ULTAR_LANG`, `ULTAR_THEME`, `ULTAR_ACCENT`, `ULTAR_FONT_SIZE` and
+//! `ULTAR_DATE_ORDER`. An app started after
 //! the person changed the language or the theme opens in it – nothing waits for a new
 //! start of the system. Only known words and numbers in range pass; anything else keeps the
 //! schema's default (the value is the person's, but an app's environment takes no free text).
@@ -9,8 +10,9 @@
 use ultar_bus::messages::settings::SettingValue;
 
 /// The settings that make the look.
-pub const KEYS: [&str; 5] = [
+pub const KEYS: [&str; 6] = [
     "region.language",
+    "region.format.date",
     "appearance.theme",
     "appearance.accent_color",
     "appearance.font_size",
@@ -44,6 +46,8 @@ const LANGS: [&str; 3] = ["ar", "en", "de"];
 const THEMES: [&str; 3] = ["dark", "light", "auto"];
 /// Accent colours of the schema.
 const ACCENTS: [&str; 6] = ["gold", "blue", "green", "red", "purple", "teal"];
+/// Orders of a numeric date of the schema (`ultar_i18n::datefmt::DateOrder`).
+const DATE_ORDERS: [&str; 3] = ["dmy", "mdy", "ymd"];
 
 /// The look in effect (`None`: the schema's default, nothing is handed over).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -52,6 +56,7 @@ pub struct Look {
     theme: Option<&'static str>,
     accent: Option<&'static str>,
     font_percent: Option<u16>,
+    date_order: Option<&'static str>,
     /// Id of the theme pack the person chose (checked when handed over).
     pack: Option<String>,
 }
@@ -65,6 +70,9 @@ impl Look {
     pub fn on_changed(&mut self, key: &str, value: &SettingValue) -> bool {
         match (key, value) {
             ("region.language", SettingValue::Text(t)) => self.lang = known(&LANGS, t),
+            ("region.format.date", SettingValue::Text(t)) => {
+                self.date_order = known(&DATE_ORDERS, t);
+            }
             ("appearance.theme", SettingValue::Text(t)) => self.theme = known(&THEMES, t),
             ("appearance.accent_color", SettingValue::Text(t)) => {
                 self.accent = known(&ACCENTS, t);
@@ -94,6 +102,9 @@ impl Look {
         }
         if let Some(percent) = self.font_percent {
             env.push(("ULTAR_FONT_SIZE".to_owned(), percent.to_string()));
+        }
+        if let Some(order) = self.date_order {
+            env.push(("ULTAR_DATE_ORDER".to_owned(), order.to_owned()));
         }
         if let Some(file) = self
             .pack
@@ -125,7 +136,12 @@ mod tests {
         assert!(env.contains(&("ULTAR_THEME".into(), "light".into())));
         assert!(env.contains(&("ULTAR_ACCENT".into(), "teal".into())));
         assert!(env.contains(&("ULTAR_FONT_SIZE".into(), "200".into())));
+        assert!(look.on_changed("region.format.date", &text("ymd")));
+        let dated = ("ULTAR_DATE_ORDER".to_owned(), "ymd".to_owned());
+        assert!(look.env().contains(&dated));
         // free text never reaches an environment
+        look.on_changed("region.format.date", &text("ymd\nLD_PRELOAD=/x"));
+        assert!(!look.env().iter().any(|(k, _)| k == "ULTAR_DATE_ORDER"));
         look.on_changed("region.language", &text("de\nLD_PRELOAD=/x"));
         look.on_changed("appearance.theme", &text("auto"));
         let env = look.env();

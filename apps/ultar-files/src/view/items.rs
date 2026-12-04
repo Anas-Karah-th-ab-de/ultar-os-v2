@@ -109,7 +109,7 @@ fn table(
             vec![
                 Label::data(&e.name),
                 Label::data(&size),
-                Label::data(&date(e.modified, tr)),
+                Label::data(&date(e.modified, s.outside.date_order, tr)),
                 Label::key(file_kind(e).key()),
             ]
         })
@@ -155,10 +155,14 @@ fn table(
     Ok(())
 }
 
-/// A date as the user's locale writes it.
-pub fn date(seconds: i64, tr: &ultar_i18n::Translator) -> String {
+/// A date as the user's locale writes it, in the person's order of day, month and year.
+pub fn date(
+    seconds: i64,
+    order: ultar_i18n::datefmt::DateOrder,
+    tr: &ultar_i18n::Translator,
+) -> String {
     ultar_i18n::calendar::Date::from_unix_seconds(seconds, 0)
-        .map(|d| ultar_i18n::datefmt::format_date_numeric(d, tr))
+        .map(|d| ultar_i18n::datefmt::format_date_ordered(d, order, tr))
         .unwrap_or_default()
 }
 

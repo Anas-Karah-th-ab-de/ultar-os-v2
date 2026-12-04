@@ -24,6 +24,7 @@ displays (displayd) and the account (accountd) follow their panels as a whole an
 | Power | `power.screen_off_after` (seconds, 0 = never) | display service, compositor | `Request::ConfigureIdle`: without key, pointer or touch input for that long every screen is switched off; the next input lights them and reaches no program | `ultar-compositor` `state/idle.rs`, `ultar-displayd` `idle.rs` (unit tests; not seen on a device yet) |
 | Windows | `windows.edge_snap` | display service, compositor | `Request::ConfigureWindows`: off, a window dragged to an edge stays where it is dropped | `ultar-displayd` `idle.rs` (unit test; not seen on a device yet) |
 | Date and time | `datetime.automatic` | network service, kernel | once the internet is reached and then every six hours `ultar-netd` asks a time server (SNTP: `pool.ntp.org`, then `time.cloudflare.com`) and sets the clock when it is off by more than a second (`clock_settime`, right `set_time`; the Ultar kernel does not write the clock chip) | `ultar-netd` `time.rs` (unit tests; not run against a server or on a device yet) |
+| Region | `region.format.date` (dmy / mdy / ymd, standard dmy) | launcher, Files | the launcher reads it at start and on `settings.changed` and hands every app it starts `ULTAR_DATE_ORDER` (only the three known words pass, `launcher/src/look.rs`); Files writes the dates of its column "Modified" and of the properties sheet in that order (`ultar_i18n::datefmt::format_date_ordered`: `22/11/2026`, `11/22/2026`, `2026-11-22`; German keeps its points in dmy). As with the language, an app that is already open keeps its order until it is started again. The shell (bar, calendar sheet, notifications, lock screen) writes every date out – weekday, day, month name – so the order of digits has nothing to change there | i18n `datefmt.rs`, launcher `look.rs`, files `tests/listview.rs` (unit tests; not seen on a device, not in settings-e2e: the kernel run starts no launcher) |
 | Date and time | `datetime.timezone.name`, `datetime.clock_format` | shell (bar), lock screen | the zone's offset from the zone file, else a table: the Arab world without summer time, Berlin, Paris, Vienna, Amsterdam, London, Beirut, Nicosia with their summer-time rule (`ultar_i18n::tz`, shared with the phone shell); before, the bar and the lock screen showed UTC | i18n `tz.rs`, desktop `model/prefs.rs` |
 | Desktop bar | `bar.clock.show_seconds`, `.show_weekday`, `.show_date`, `.show_hijri`, `bar.icon_alignment`, `bar.show_trash`, `bar.show_volumes`, `power.show_battery_percent` | shell | the bar's clock lines (`model/time.rs` `bar_lines_with`; with seconds the bar is built every second), the tiles at the start instead of the centre, trash and drives on or off, the battery level beside the status icons | desktop `model/time.rs`, `link.rs` tests |
 | Desktop bar | `bar.autohide` (standard off) | shell, compositor | on: the bar is hidden 400 ms after the pointer has left it, unless a sheet, menu, the overview, a banner or a mesh toast is open or an app tile is dragged; the pointer at the bar's screen edge shows it at once. The compositor hides the panel in place (`SetPanelHidden`): nothing reserved, not drawn, only a line one point thick at the edge takes the pointer; maximised and snapped windows take the freed room and give it back. In the shape "top bar and dock" the top bar hides, the dock stays. Off: always shown. Unit tests only; not seen on a device, and with touch alone there is no pointer to bring the bar back | desktop `model/autohide.rs`, `app/desktop/autohide.rs`, `link.rs`; compositor `state/panel_hide.rs`, `tests/panel_hide.rs` |
@@ -138,9 +139,10 @@ Limits that are part of the truth:
 ## 2. Shown disabled with the note "Not yet available in this version"
 
 Of the first panels (since 2026-11-28): wallpaper choice (`appearance.wallpaper.*` – the background
-is the system picture "ultar-noir" with the company logo), `appearance.icon_size`, the region formats
-(`region.format.*`, `.calendar`, `.month_names` – `region.first_weekday` is followed by the bar's
-calendar since 2026-12-03),
+is the system picture "ultar-noir" with the company logo), `appearance.icon_size`, the other region
+formats (`region.format.numbers`, `.currency`, `.measurement`, `.paper`, `region.calendar`,
+`.month_names` – `region.first_weekday` is followed by the bar's calendar since 2026-12-03,
+`region.format.date` by the launcher and Files since 2026-12-04),
 `datetime.timezone.automatic`, `.hardware_clock`, `bar.displays`, `dock.position`
 (`dock.size` and `bar.autohide` are followed since 2026-12-03),
 the other power timeouts and actions (`power.screen_dim_after`, `.suspend_*`, `.lid_action`,
@@ -148,6 +150,25 @@ the other power timeouts and actions (`power.screen_dim_after`, `.suspend_*`, `.
 notification schedule, lock-screen and per-app rows, and the privacy switches except the phone's
 location. Each needs its consumer first (a wallpaper picker, a timer in the power service, the
 compositor's window rules, the notification service's per-app policy, …).
+
+The wallpaper rows (`appearance.wallpaper.mode`, `.picture`, `.custom_path`, `.slideshow_folder`,
+`.slideshow_minutes`; checked 2026-12-04) wait for two things. There is nothing to choose among:
+exactly one system picture is shipped, "ultar-noir", and it is drawn, not loaded (the ground of the
+theme and the logo, `view/wallpaper.rs`; fixed in docs/BRAND.md); the root file system holds no
+picture files and the theme-pack format carries none (docs/integration/themen.md). And the shell
+must not load a person's picture itself: it is a system service with the right `ui.shell`, it has
+no picture decoder (the toolkit's PNG code is test-only; the decoders live in the apps, inside their
+cells), and decoding a file somebody chose in such a service is the risk to avoid. A person's
+picture needs a sandboxed app that decodes and scales it and publishes bounded raw pixels (fixed
+limits for bytes and pixels, plain files only, no link followed, any fault → the system picture) –
+the way the Store publishes its catalogue (`publishers`) – and a second shipped picture before
+`.picture` can mean anything; the slideshow follows from the same loader.
+
+`appearance.icon_size` (small / medium / large, "size of the app and file icons") has no single
+meaning yet: the app shortcuts on the desktop follow `desktop.icons.size`, the dock's tiles
+`dock.size`, the bar's tiles are fixed by the bar's height, and the file icons belong to Files'
+own grid. Wiring it to any of these would double an existing key or do only part of what the row
+says, so it stays disabled until it is decided what it scales.
 
 `dock.position` (start / end) waits for an upright dock: the
 dock's view, the place of its menus, the overview and the background are built for the bottom edge.
