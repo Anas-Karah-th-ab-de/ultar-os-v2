@@ -19,11 +19,13 @@ impl Credentials for FakeCreds {
             return None;
         }
         let users = self.users.borrow();
-        let known = users.iter().map(|(name, (_, display, admin))| crate::ports::Known {
-            name: name.clone(),
-            display: display.clone(),
-            admin: *admin,
-        });
+        let known = users
+            .iter()
+            .map(|(name, (_, display, admin))| crate::ports::Known {
+                name: name.clone(),
+                display: display.clone(),
+                admin: *admin,
+            });
         Some(known.collect())
     }
     fn verify(&self, user: &str, password: &Secret) -> Check {

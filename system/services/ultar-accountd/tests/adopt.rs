@@ -34,7 +34,11 @@ fn the_installers_account_is_a_user_of_this_device() {
     assert_eq!(anas.name, "anas");
     assert_eq!((anas.uid, anas.kind), (first, UserKind::Administrator));
     assert!(list.credentials_available);
-    assert_eq!(w.cred("anas"), before, "the credential store is never written");
+    assert_eq!(
+        w.cred("anas"),
+        before,
+        "the credential store is never written"
+    );
     // The sign-in screen reports the session: the account service knows the user now.
     let lock = connect(&w.socket, "system.lock");
     let after = lock
@@ -94,6 +98,10 @@ fn an_account_added_to_the_credential_store_later_shows_too() {
     assert_eq!(users(&app).users.len(), 1);
     w.seed("leila", "leila-pass", false);
     let list = users(&app);
-    let leila = list.users.iter().find(|u| u.name == "leila").expect("leila");
+    let leila = list
+        .users
+        .iter()
+        .find(|u| u.name == "leila")
+        .expect("leila");
     assert_eq!(leila.kind, UserKind::Standard);
 }

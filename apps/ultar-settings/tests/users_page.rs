@@ -83,14 +83,20 @@ fn the_installers_user_is_listed_and_managed_through_the_account_service() {
     let password = app.view.node(Act::UserPassword(0)).expect("password");
     click(&mut app, password);
     fill_and_confirm(&mut app, &["new-pass-1", "new-pass-1"]);
-    assert_eq!(log(&world).last().expect("call"), "account.user_password anas");
+    assert_eq!(
+        log(&world).last().expect("call"),
+        "account.user_password anas"
+    );
     assert!(app.state.dialog.is_none());
     // Removing the other user: asked first, then the service is told, the row goes.
     let remove = app.view.node(Act::UserRemove(1)).expect("remove");
     click(&mut app, remove);
     let ok = app.view.node(Act::DialogOk).expect("ok");
     click(&mut app, ok);
-    assert_eq!(log(&world).last().expect("call"), "account.user_remove leila");
+    assert_eq!(
+        log(&world).last().expect("call"),
+        "account.user_remove leila"
+    );
     assert!(!shows(&mut app, "leila display"));
     assert_eq!(app.state.more.users.len(), 1);
 }

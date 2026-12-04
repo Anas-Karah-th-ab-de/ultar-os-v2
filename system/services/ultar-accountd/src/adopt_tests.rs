@@ -50,7 +50,10 @@ fn the_installers_account_becomes_a_listed_user_once() {
     let users = accounts.view(true).users;
     assert_eq!(users.len(), 1);
     let u = &users[0];
-    assert_eq!((u.name.as_str(), u.display_name.as_str()), ("anas", "محمد أنس"));
+    assert_eq!(
+        (u.name.as_str(), u.display_name.as_str()),
+        ("anas", "محمد أنس")
+    );
     assert_eq!((u.uid, u.kind), (1000, UserKind::Administrator));
     assert_eq!((u.picture, u.auto_login), (PictureInfo::Initials, false));
     assert!(!accounts.empty(), "the device has its administrator now");
@@ -58,7 +61,10 @@ fn the_installers_account_becomes_a_listed_user_once() {
     let stored = store::load(&dir.0).unwrap();
     assert_eq!(stored.users.len(), 1);
     let mut again = reopen(&dir, (1000, 1009));
-    assert_eq!(again.adopt(&[known("anas", "محمد أنس", true)]), Adopted::default());
+    assert_eq!(
+        again.adopt(&[known("anas", "محمد أنس", true)]),
+        Adopted::default()
+    );
     assert_eq!(again.view(true).users[0].uid, 1000);
 }
 
@@ -81,7 +87,10 @@ fn ids_skip_the_system_the_taken_and_the_retired() {
     assert_eq!((got.added, got.aligned), (1, 0));
     let users = accounts.view(true).users;
     let omar = users.iter().find(|u| u.name == "omar").unwrap();
-    assert_eq!(omar.uid, 1003, "1000 retired, 1001 the system's, 1002 taken");
+    assert_eq!(
+        omar.uid, 1003,
+        "1000 retired, 1001 the system's, 1002 taken"
+    );
     let leila = users.iter().find(|u| u.name == "leila").unwrap();
     assert_eq!(
         (leila.picture, leila.auto_login),
@@ -134,9 +143,16 @@ fn names_of_the_system_invalid_names_and_a_full_range_are_left_out() {
 #[test]
 fn a_damaged_file_is_never_touched() {
     let (dir, _) = open("damaged", (1000, 1009));
-    std::fs::write(dir.0.join(store::FILE), b"#ultar-accounts crc32=deadbeef\nuser x\n").unwrap();
+    std::fs::write(
+        dir.0.join(store::FILE),
+        b"#ultar-accounts crc32=deadbeef\nuser x\n",
+    )
+    .unwrap();
     let mut accounts = reopen(&dir, (1000, 1009));
-    assert_eq!(accounts.adopt(&[known("anas", "Anas", true)]), Adopted::default());
+    assert_eq!(
+        accounts.adopt(&[known("anas", "Anas", true)]),
+        Adopted::default()
+    );
     let text = std::fs::read(dir.0.join(store::FILE)).unwrap();
     assert_eq!(text, b"#ultar-accounts crc32=deadbeef\nuser x\n");
     assert!(accounts.view(true).users.is_empty());
