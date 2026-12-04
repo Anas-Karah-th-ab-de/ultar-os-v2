@@ -8940,9 +8940,9 @@ dependencies = [
 name = "ultar-editor"
 version = "0.9.0"
 dependencies = [
- "ultar-bus",
  "ultar-i18n",
  "ultar-office",
+ "ultar-pick",
  "ultar-surface",
  "ultar-textview",
  "ultar-ui",
@@ -9397,6 +9397,13 @@ dependencies = [
  "ultar-surface",
  "ultar-ui",
  "zune-jpeg",
+]
+
+[[package]]
+name = "ultar-pick"
+version = "0.9.0"
+dependencies = [
+ "ultar-bus",
 ]
 
 [[package]]

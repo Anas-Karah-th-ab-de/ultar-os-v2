@@ -457,9 +457,10 @@ impl Editor {
         Ok(())
     }
 
-    /// The file the person chose in the picker, handed over open for reading.
-    pub fn picked_open(&mut self, file: &mut std::fs::File, name: &str) -> Result<(), UiError> {
-        match Doc::read_from(file, name) {
+    /// The file the person chose in the picker to edit, handed over open: later saves go
+    /// into it.
+    pub fn picked_open(&mut self, file: std::fs::File, name: &str) -> Result<(), UiError> {
+        match Doc::open_from(file, name) {
             Ok(doc) => {
                 self.doc = doc;
                 self.view.first = 0;

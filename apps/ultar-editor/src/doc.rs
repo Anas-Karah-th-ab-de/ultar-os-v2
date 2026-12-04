@@ -61,8 +61,8 @@ pub struct Doc {
     starts: Vec<usize>,
     /// The name of a document that was handed over open (it has no path here).
     label: Option<String>,
-    /// The open file such a document is saved into: made by the launcher where the
-    /// person chose ("save as" through the picker).
+    /// The open file such a document is saved into: the file the person chose to edit,
+    /// or the one the launcher made where the person chose ("save as" through the picker).
     kept: Option<std::sync::Arc<std::fs::File>>,
 }
 
@@ -210,15 +210,19 @@ impl Doc {
     /// Reads a document from the open `file` the person chose in the picker. The editor
     /// gets no path, only `name` to show; saving it asks for a place.
     pub fn read_from(file: &mut impl std::io::Read, name: &str) -> Result<Doc, DocError> {
-        use std::io::Read as _;
-        let mut bytes = Vec::new();
-        let read = file.take(MAX_BYTES + 1).read_to_end(&mut bytes);
-        read.map_err(|e| DocError::of(&e))?;
-        if bytes.len() as u64 > MAX_BYTES {
-            return Err(DocError::TooBig);
-        }
+        let bytes = ultar_pick::read_bounded(file, MAX_BYTES)
+            .map_err(|e| DocError::of(&e))?
+            .ok_or(DocError::TooBig)?;
         let mut doc = Doc::from_buffer(Buffer::from_bytes(&bytes), None);
         doc.label = Some(name.to_owned());
+        Ok(doc)
+    }
+
+    /// Opens the document from the open `file` the person chose to edit and keeps the
+    /// file: saving goes into this same file, without a question.
+    pub fn open_from(mut file: std::fs::File, name: &str) -> Result<Doc, DocError> {
+        let mut doc = Doc::read_from(&mut file, name)?;
+        doc.kept = Some(std::sync::Arc::new(file));
         Ok(doc)
     }
 
@@ -234,15 +238,9 @@ impl Doc {
     }
 }
 
-/// Replaces what the open `file` holds by `bytes`. Not atomic: there is no path to
-/// rename a finished copy over.
-fn rewrite(mut file: &std::fs::File, bytes: &[u8]) -> Result<(), DocError> {
-    use std::io::Seek as _;
-    file.set_len(0)
-        .and_then(|()| file.seek(std::io::SeekFrom::Start(0)).map(|_| ()))
-        .and_then(|()| file.write_all(bytes))
-        .and_then(|()| file.sync_all())
-        .map_err(|e| DocError::of(&e))
+/// Replaces what the open `file` holds by `bytes` (not atomic, see [`ultar_pick::rewrite`]).
+fn rewrite(file: &std::fs::File, bytes: &[u8]) -> Result<(), DocError> {
+    ultar_pick::rewrite(file, bytes).map_err(|e| DocError::of(&e))
 }
 
 impl Default for Doc {
@@ -380,5 +378,27 @@ mod handed_over_tests {
         doc.reindex();
         assert!(doc.save().is_ok());
         assert_eq!(std::fs::read(&path).unwrap_or_default(), b"short\n");
+    }
+
+    #[test]
+    fn a_file_chosen_to_edit_is_saved_into_itself() {
+        let path = file_in("edit");
+        std::fs::write(&path, "one\ntwo\n").unwrap_or_default();
+        let chosen = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&path);
+        let Ok(file) = chosen else {
+            panic!("open");
+        };
+        let Ok(mut doc) = Doc::open_from(file, "doc.txt") else {
+            panic!("read");
+        };
+        assert!(doc.has_place() && doc.path.is_none() && !doc.dirty());
+        assert_eq!(doc.line(1), "two");
+        doc.buffer = Buffer::new("1\n");
+        doc.reindex();
+        assert!(doc.save().is_ok());
+        assert_eq!(std::fs::read(&path).unwrap_or_default(), b"1\n");
     }
 }
