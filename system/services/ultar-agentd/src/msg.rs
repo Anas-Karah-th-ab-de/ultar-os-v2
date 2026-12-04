@@ -89,6 +89,39 @@ pub const SCREENSHOT: [&str; 5] = [
 ];
 /// Words that lock the screen.
 pub const LOCK: [&str; 6] = ["اقفل", "أقفل", "قفل الشاشة", "lock", "sperre", "sperren"];
+/// Words a request begins with that tells the helper to remember what follows.
+pub const REMEMBER: [&str; 10] = [
+    "تذكّر أن",
+    "تذكر أن",
+    "تذكر ان",
+    "تذكّر",
+    "تذكر",
+    "احفظ",
+    "remember that",
+    "remember",
+    "merke dir",
+    "merk dir",
+];
+/// Words that ask for the notes the helper keeps.
+pub const NOTES: [&str; 8] = [
+    "ملاحظاتي",
+    "ماذا تتذكر",
+    "my notes",
+    "what do you remember",
+    "meine notizen",
+    "was hast du dir gemerkt",
+    "was weißt du über mich",
+    "what do you know about me",
+];
+/// Words that ask for the list of tasks.
+pub const TASKS: [&str; 6] = [
+    "مهامي",
+    "قائمة المهام",
+    "my tasks",
+    "to-do list",
+    "meine aufgaben",
+    "aufgabenliste",
+];
 /// Words that make a request a question about this system.
 pub const HOW: [&str; 9] = [
     "كيف",

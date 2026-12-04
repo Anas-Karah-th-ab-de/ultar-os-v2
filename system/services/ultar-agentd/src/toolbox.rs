@@ -41,6 +41,8 @@ pub struct BusTools<'a> {
     pub limits: tools::Limits,
     /// Where the flows are kept (`None`: this helper keeps none).
     pub flows: Option<crate::flows::Store>,
+    /// The person's notes and tasks (`None`: incognito, or this helper keeps none).
+    pub memory: Option<crate::memory::Book>,
     /// Set when the person stopped the request.
     pub stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
@@ -257,6 +259,9 @@ impl Toolbox for BusTools<'_> {
             }
             on = vec![call.arg("place"), call.arg("tool")];
         }
+        if let Some(why) = self.memory_refuses(tool.name, call) {
+            return done(false, why);
+        }
         // a confirmation that arrives after the person stopped the request counts for nothing
         if tool.risk == Risk::Dangerous && (!self.confirmed_for(tool.name, &on) || self.stopped()) {
             return (
@@ -264,13 +269,12 @@ impl Toolbox for BusTools<'_> {
                 "the person did not confirm".to_owned(),
             );
         }
-        if let Some(outcome) = self.run_system(tool.name, call) {
-            return outcome;
-        }
-        if let Some(outcome) = self.run_update(tool.name) {
-            return outcome;
-        }
-        if let Some(outcome) = self.run_flows(tool.name, call) {
+        let elsewhere = self
+            .run_system(tool.name, call)
+            .or_else(|| self.run_update(tool.name))
+            .or_else(|| self.run_flows(tool.name, call))
+            .or_else(|| self.run_memory(tool.name, call));
+        if let Some(outcome) = elsewhere {
             return outcome;
         }
         match tool.name {

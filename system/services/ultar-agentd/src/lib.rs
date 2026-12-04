@@ -13,6 +13,9 @@
 //!
 //! What the person wants done again and again is kept as a flow ([`flows`]): a description of
 //! when to use which of the helper's tools – nothing is compiled, nothing new is reached.
+//!
+//! What the person tells it to remember, and their tasks, are kept as short notes
+//! ([`memory`]); it keeps nothing on its own.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
@@ -22,13 +25,16 @@ pub mod brain;
 pub mod flows;
 pub mod help;
 pub mod links;
+pub mod memory;
 pub mod minimal;
 pub mod model;
 mod msg;
 pub mod service;
 pub mod session;
+pub mod shelf;
 pub mod toolbox;
 mod toolbox_flows;
+pub mod toolbox_memory;
 mod toolbox_more;
 pub mod toolbox_office;
 pub mod toolbox_system;

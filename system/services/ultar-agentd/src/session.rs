@@ -3,6 +3,7 @@
 
 use crate::minimal;
 use crate::model::{self, Move, Thinker};
+use crate::toolbox_memory::KEEPING;
 use crate::tools::{self, Call, Limits, Toolbox};
 use ultar_bus::messages::agent::{Answer, Brain, Progress, Step, StepOutcome};
 use ultar_bus::{Text, TextArg};
@@ -41,6 +42,19 @@ fn detail(call: &Call) -> String {
     text
 }
 
+/// Tools that bring words in from somewhere else: a document, the screen, a notification,
+/// another device.
+pub const FOREIGN_WORDS: [&str; 4] = ["see_screen", "office_read", "notifications", "ask_device"];
+const NOT_KEPT: &str = "what was read in this request (a document, the screen, a notification, \
+     another device) is never kept; the person asks for that in a request of its own";
+
+/// Why `tool` keeps nothing after `steps`: the helper keeps only what the person said,
+/// never what it read – a text it read cannot write itself into the notes.
+fn not_kept(tool: &str, steps: &[Step]) -> Option<&'static str> {
+    let read = |s: &Step| s.outcome == StepOutcome::Done && FOREIGN_WORDS.contains(&&*s.tool);
+    (KEEPING.contains(&tool) && steps.iter().any(read)).then_some(NOT_KEPT)
+}
+
 /// Uses one tool – unless it does not exist or the person closed it – and
 /// writes the step down.
 fn run(
@@ -52,7 +66,7 @@ fn run(
     let tool = tools::find(&call.tool);
     let (outcome, told) = match tool {
         None => (StepOutcome::NotAllowed, "no such tool".to_owned()),
-        Some(tool) => match limits.closes(tool) {
+        Some(tool) => match limits.closes(tool).or_else(|| not_kept(tool.name, steps)) {
             Some(why) => (StepOutcome::NotAllowed, why.to_owned()),
             None => toolbox.run(call),
         },

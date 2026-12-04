@@ -39,10 +39,42 @@ fn radio(text: &str) -> Option<Option<Call>> {
     None
 }
 
+/// What the helper is told to remember: the request begins with one of the words for it,
+/// and what follows is kept as it was written. Looked for before anything else, so a note
+/// that names Wi-Fi or the sound switches nothing.
+fn remember(request: &str) -> Option<Call> {
+    let request = request.trim();
+    let rest = msg::REMEMBER.iter().find_map(|word| after(request, word))?;
+    let rest = rest.trim_start_matches([' ', ':', ',', '،']).trim();
+    (!rest.is_empty()).then(|| Call::new("remember", &[("text", rest)]))
+}
+
+/// What follows `word` when `request` begins with it (in any case) and the word ends
+/// there: "remembering" does not begin with "remember".
+fn after<'a>(request: &'a str, word: &str) -> Option<&'a str> {
+    let cuts = request
+        .char_indices()
+        .map(|(i, _)| i)
+        .chain([request.len()]);
+    let mut near = cuts.take_while(|i| *i <= word.len() + 8);
+    let at = near.find(|i| request[..*i].to_lowercase() == word)?;
+    let rest = &request[at..];
+    (!rest.starts_with(char::is_alphanumeric)).then_some(rest)
+}
+
 /// The one call a request means, or `None` when the smallest help does not understand it.
 pub fn understand(request: &str) -> Option<Call> {
+    if let Some(call) = remember(request) {
+        return Some(call);
+    }
     let text = format!(" {} ", request.to_lowercase());
     let text = text.as_str();
+    if has(text, &msg::NOTES) {
+        return Some(Call::new("recall", &[("about", "")]));
+    }
+    if has(text, &msg::TASKS) {
+        return Some(Call::new("tasks", &[]));
+    }
     if has(text, &msg::UNMUTE) {
         return Some(Call::new("mute", &[("on", "false")]));
     }
@@ -123,6 +155,39 @@ mod tests {
         assert_eq!(call("أجهزتي"), wanted("devices", ""));
         assert_eq!(call("كم البطارية؟"), wanted("battery", ""));
         assert_eq!(call("Wie voll ist der Speicher?"), wanted("storage", ""));
+    }
+
+    #[test]
+    fn remembering_and_the_lists_are_understood_in_three_languages() {
+        let wanted = |tool: &str, arg: &str| Some((tool.to_owned(), arg.to_owned()));
+        // what follows the word is kept as written, capitals and all
+        assert_eq!(
+            call("Merk dir: Der Türcode ist 4711"),
+            wanted("remember", "Der Türcode ist 4711")
+        );
+        assert_eq!(
+            call("remember that Mona's birthday is in May"),
+            wanted("remember", "Mona's birthday is in May")
+        );
+        assert_eq!(
+            call("تذكّر أن موعد الطبيب يوم الأحد"),
+            wanted("remember", "موعد الطبيب يوم الأحد")
+        );
+        // a note that names a switch switches nothing
+        assert_eq!(
+            call("merke dir, WLAN aus und stumm bei Oma"),
+            wanted("remember", "WLAN aus und stumm bei Oma")
+        );
+        assert_eq!(call("what do you remember?"), wanted("recall", ""));
+        assert_eq!(call("ملاحظاتي"), wanted("recall", ""));
+        assert_eq!(call("Zeig meine Notizen"), wanted("recall", ""));
+        assert_eq!(call("my tasks"), wanted("tasks", ""));
+        assert_eq!(call("مهامي"), wanted("tasks", ""));
+        assert_eq!(call("Was sind meine Aufgaben?"), wanted("tasks", ""));
+        // nothing to remember, or the word is only the start of another one
+        assert_eq!(call("remember"), None);
+        assert_eq!(call("remembering is hard"), None);
+        assert_eq!(call("do you remember the wifi?"), None);
     }
 
     #[test]

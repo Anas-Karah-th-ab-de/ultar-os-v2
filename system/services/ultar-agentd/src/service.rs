@@ -3,6 +3,7 @@
 use crate::activity::Log;
 use crate::brain;
 use crate::flows::{self, Store};
+use crate::memory::Book;
 use crate::session;
 use crate::toolbox::{BusThinker, BusTools};
 use crate::tools::{self, Limits};
@@ -47,12 +48,21 @@ pub struct AgentService {
     log: Log,
     /// The settings service told what the person allowed.
     settings_known: bool,
-    /// The person's flows (none without a folder).
-    flows: Option<Store>,
+    /// What is kept for the person (nothing without a folder).
+    kept: Option<Kept>,
     /// The person's time zone (`datetime.timezone.name`; UTC until known).
     zone: String,
     /// A flow started by its trigger is running.
     flow_running: bool,
+}
+
+/// What the helper keeps in its folder for the person.
+#[derive(Clone)]
+struct Kept {
+    /// Their flows.
+    flows: Store,
+    /// Their notes and tasks.
+    memory: Book,
 }
 
 /// The words the brain gets: the request, and the marked passage that came along.
@@ -95,7 +105,10 @@ impl AgentService {
     pub fn new(dir: Option<&Path>) -> Self {
         Self {
             log: Log::open(dir),
-            flows: dir.map(Store::open),
+            kept: dir.map(|dir| Kept {
+                flows: Store::open(dir),
+                memory: Book::open(dir),
+            }),
             // Acting is off until the person switched it on (`assistant.act`); seeing the
             // screen is off until the person allowed it (`assistant.see_screen`).
             limits: Limits {
@@ -231,6 +244,18 @@ impl AgentService {
         }
     }
 
+    /// The person's flows.
+    fn flows(&self) -> Option<Store> {
+        self.kept.as_ref().map(|k| k.flows.clone())
+    }
+
+    /// The person's notes and tasks for one request: none while incognito – nothing is
+    /// kept then, and nothing kept is read or given to a model.
+    fn memory(&self) -> Option<Book> {
+        let kept = self.kept.as_ref().filter(|_| !self.incognito);
+        kept.map(|k| k.memory.clone())
+    }
+
     /// What is open for one request: a request spoken while the screen is locked reaches only
     /// the harmless tools, "answer only" changes nothing, incognito sees nothing.
     fn limits_for(&self, mode: AskMode, voice: Option<bool>) -> Limits {
@@ -254,14 +279,13 @@ impl AgentService {
         let quiet = self.incognito;
         let limits = self.limits_for(ask.mode, voice);
         let voice = voice.is_some();
-        let lately = self.lately();
-        let reach = self.reach_words();
+        let (reach, lately) = (self.reach_words(), self.lately());
         let asked = ask.text.clone();
         let text = prompt_of(ask);
         let shown = if quiet { String::new() } else { asked.clone() };
         let stop = Arc::new(AtomicBool::new(false));
         let (card_shown, worker_stop) = (shown.clone(), stop.clone());
-        let kept = self.flows.clone();
+        let (flows, memory) = (self.flows(), self.memory());
         let started = bus.later(move |client| {
             let thinker = BusThinker {
                 client,
@@ -274,7 +298,8 @@ impl AgentService {
                 id,
                 shown,
                 limits: limits.clone(),
-                flows: kept,
+                flows,
+                memory,
                 stop: worker_stop,
             };
             let answer = session::answer(&text, brain, &thinker, &tools, &limits);
@@ -309,9 +334,10 @@ impl AgentService {
         if self.flow_running || self.limits.read_only || !self.settings_known {
             return;
         }
-        let Some(store) = self.flows.clone() else {
+        let Some(store) = self.flows() else {
             return;
         };
+        let memory = self.memory();
         let at = now();
         let offset = ultar_i18n::tz::offset(&self.zone, i64::try_from(at).unwrap_or(0));
         let Some(flow) = store.due(at, offset).into_iter().next() else {
@@ -332,6 +358,7 @@ impl AgentService {
                 shown: flow.name.clone(),
                 limits: limits.clone(),
                 flows: None,
+                memory,
                 stop: Arc::new(AtomicBool::new(false)),
             };
             let report = flows::run(&flow, &tools, &limits);
