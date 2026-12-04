@@ -8694,6 +8694,7 @@ dependencies = [
  "tungstenite",
  "ultar-audio-stream",
  "ultar-bus",
+ "ultar-camstream",
  "ultar-hal-system",
  "ultar-mjpeg",
  "x25519-dalek 2.0.1",
@@ -8707,6 +8708,8 @@ dependencies = [
  "jpeg-encoder",
  "qrcode",
  "rqrr",
+ "ultar-bus",
+ "ultar-camstream",
  "ultar-i18n",
  "ultar-mjpeg",
  "ultar-surface",
@@ -8719,10 +8722,15 @@ name = "ultar-camerad"
 version = "0.9.0"
 dependencies = [
  "ultar-bus",
+ "ultar-camstream",
  "ultar-mjpeg",
  "ultar-service",
  "ultar-svckit",
 ]
+
+[[package]]
+name = "ultar-camstream"
+version = "0.9.0"
 
 [[package]]
 name = "ultar-captured"
