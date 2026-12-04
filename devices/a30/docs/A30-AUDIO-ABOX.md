@@ -78,7 +78,7 @@ Die DSP-Firmware muss zur initcall-Zeit verfügbar sein → in die eingebackene 
 - **`rootfs/lib/firmware/calliope_sram.bin`** (28544 B, sha256 48757e6d…0043d)
 - **`rootfs/lib/firmware/calliope_dram.bin`** (2018400 B, sha256 1950f402…3b89)
 
-`scripts/build-initramfs.sh` kopiert `rootfs/.` komplett ins cpio, der Kernel-Build nimmt es über
+Das initramfs-Skript des alten Linux-Abbilds (am 04.12.2026 gestrichen) kopierte `rootfs/.` komplett ins cpio, der Kernel-Build nahm es über
 `INITRAMFS_SOURCE`. Damit findet der Kernel die Firmware beim `request_firmware_nowait` sofort unter
 `/lib/firmware`, der Calliope-DSP bootet, und Wiedergabe/Aufnahme funktionieren.
 

@@ -15,7 +15,7 @@ Stand 01.12.2026 · maßgebliche Tabelle: „Abgleich 01.12.2026“ direkt darun
 | Themenpakete | **gebaut, am Gerät ungeprüft** (`docs/integration/themen.md`, 01.12.): Paketformat (Farben hell/dunkel, Anordnung), Prüfung der Lesbarkeit, Einstellung `appearance.theme_pack` als Auswahlliste der installierten Pakete, Starter reicht das Paket an Apps, Desktop und Handy-Hülle folgen sofort, ein Paket kann den Platz der Desktop-Leiste bestimmen; Beispielpaket `sand`. **Offen:** Store-Paketart „Themen“, Handy-Steuerung und Dichte anwenden, Radien/Schriften/Hintergrund im Format, Sperrbildschirm | – |
 | USB-C-Netz | RNDIS-Empfang **behoben** (eigener 28-Byte-`SET`, nicht QEMU), `usb-net-e2e.sh` grün. Offen: echter Dongle (CDC-ECM/NCM, Vendor) | „RX unbestätigt“ (Welle A), OFFEN-PLAN S3b/§1b |
 | Verschlüsselung | **erledigt** (LUKS2, Entsperr-Bildschirm, ext4grow). Offen: nur TPM-Bindung (S7) | „Verschlüsselung gesperrt“ (Phasen-Tabelle, PLAN) |
-| Root-Dienste (R1) | **25** Dienstdateien ohne `user`: 20 in `rootfs` (vom Test `shipped_services.rs` erzwungen, `ROOT_ALLOWED` = 20) + 5 in `editions` (`admin` ×2, `claude-prep`, `coldplug`, `grow-data`) | 17 / 19 / 26 in OFFENE-BEFUNDE, OFFEN-PLAN, ABGLEICH |
+| Root-Dienste (R1) | **4** Dienstdateien ohne `user`, alle in `rootfs`: `seat`, `updated`, `firstboot`, `verbund` (vom Test `shipped_services.rs` erzwungen, `ROOT_ALLOWED` = 4, je Dienst Vorrecht, Grund und Ausweg). Stand 04.12.: 21 gestrichen (4 + 5 in `editions` mit dem alten Linux-Abbild, 12 weitere, die kein Abbild startete); im Release-Abbild laufen nur `seat` und `updated` als root | 17 / 19 / 26 in OFFENE-BEFUNDE, OFFEN-PLAN, ABGLEICH |
 | Alte Branches (Q2) | erledigt – im Repository nur `main` und der Arbeitszweig | OFFEN-PLAN Q2 |
 | P2 Linux-Apps | **in `main`** (Integration Linux/Windows/Android) | Überschrift „nicht in main“ |
 | NPU (S11) | WIP in `main`: MMU, Firmware-Start, IPC, Jobs, Startwache ohne Opt-in; keine Inferenz belegt | „begonnen“ |
@@ -165,7 +165,7 @@ Roaming – `docs/integration/wlan.md`.
 
 **Live-Vollendung vorbereitet** (`docs/LIVE-VOLLENDUNG.md`): Handbuch für die nur am laufenden Ultar-Server
 prüfbaren Teile – BT-Firmware-Download (Secure-Send-Offsets/Opcodes, Intel-Reset, DDC), WLAN W1–W4, Xe X1–X3,
-plus S9-Direktstart, NVMe-Schreibtest, VT-d/SD auf echter HW. `scripts/build-pc-image.sh` legt die Intel-BT-Firmware
+plus S9-Direktstart, NVMe-Schreibtest, VT-d/SD auf echter HW. Das alte Linux-PC-Abbild (Bau-Skript am 04.12. gestrichen; den Schritt macht jetzt `tools/vm/bt-firmware.sh` im Release-Bau) legte die Intel-BT-Firmware
 (`ibt-*.sfi/.ddc`) entpackt nach `/lib/firmware/intel` (Kern liest über `fs::read_all`).
 
 

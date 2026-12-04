@@ -14,14 +14,9 @@ args = [
 ]
 # Its lines go to standard error, which ultar-init forwards to the log service.
 # Identity and rights (checked by ultar-init's shipped-file test):
-# root: changes owner and mode of device nodes below /dev that belong to root;
-#   Linux allows that to root (CAP_CHOWN, CAP_FOWNER) only. Kept apart from
-#   ultar-devd (user 804, no rights): a small program without bus that reads
-#   only /sys and its configuration and writes only the seat nodes and its state.
-#   Stays root (docs/ROADMAP-SECURITY.md, S1): the kernel has no right for device nodes
-#   alone, and with file_admin a user of its own passes every file check all the same; on
-#   Linux (Galaxy A30) ultar-init keeps no right across the change of user, so the nodes
-#   would stay closed to the compositor.
+# root: changes owner and mode of root's device nodes below /dev (input events, dri/card*, fb*: root:seat 0660, uinput 0600) and the group of the lamp file below /sys
+# root-why: the Ultar kernel has no right for owner and mode of device nodes alone, and file_admin passes every file check, so a user holding it would be no less than root; on Linux (Galaxy A30) CAP_CHOWN and CAP_FOWNER do not survive the change of user in ultar-init
+# root-until: a kernel right for owner and mode of device nodes below /dev only (and, for the A30, declared rights kept as capabilities across the change of user); then a user of its own with that one right
 # right file_admin: chown/chmod of the seat nodes (on the Ultar kernel only of
 #   use where it keeps owners in /dev; today it gates them by raw_device)
 rights = ["file_admin"]

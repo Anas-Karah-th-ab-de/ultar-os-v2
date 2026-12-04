@@ -200,7 +200,8 @@ Nothing in the system follows these yet. Each line says what it waits for.
 
 ### SSH
 
-`ultar-sshd` is shipped (`services/entwickler.toml`): a root developer shell that starts only when
+`ultar-sshd` is shipped (started by the kernel, `shell.rs`; the service file `entwickler.toml` went on
+04.12.2026): a root developer shell that starts only when
 `/data/ultar/entwickler/an` exists. `sharing.ssh` is not wired on purpose in this change: switching it
 on needs a privileged component that writes that file and starts the service on a setting an
 administrator confirmed, and the service it opens is a root shell with input injection. That bridge

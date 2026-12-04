@@ -1,3 +1,6 @@
+# ENTFAELLT seit 04.12.2026: dieser Update-Weg der alten Oberflaeche (ultar-shell) findet nichts mehr,
+# die Datei ultar-initramfs-<arch>.cpio.zst baut und veroeffentlicht niemand mehr. Systemupdates macht
+# ultar-updated (A/B, /etc/ultar/update.conf, docs/SYSTEM-UPDATE.md).
 # Systemupdate aus GitHub-Releases (Dateien: ultar-initramfs-<arch>.cpio.zst + SHA256SUMS)
 api = "https://api.github.com"
 repo = "Anas-Karah-th-ab-de/ultar-os"

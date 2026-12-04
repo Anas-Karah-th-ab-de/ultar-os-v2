@@ -70,7 +70,7 @@ Der eigene Kepler-Boot wurde nicht weiterverfolgt: Firmware und Protokoll stecke
           ->  gnssclient daemon (eigener HIDL-Client über /dev/hwbinder, tools/android-gnss/)
           ->  /run/ultar/gnss.nmea  ->  Oberfläche (gnss.rs, Einstellungen -> Standort)
 
-Dienst: `rootfs/etc/ultar/services/gnss.toml` startet `/data/android/gnss-dienst.sh`
+Dienst (bis 04.12.2026; die Datei `gnss.toml` ist mit dem alten Linux-Abbild gestrichen): startete `/data/android/gnss-dienst.sh`
 (Quelle `tools/android-gnss/gnss-dienst.sh`), Programm `/data/android/gnssclient` (`tools/android-gnss/gnssclient.c`,
 statisch: `aarch64-linux-gnu-gcc -O2 -static -o gnssclient gnssclient.c`).
 

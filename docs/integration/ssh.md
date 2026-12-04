@@ -9,7 +9,8 @@ Weiterleitungen – über Ethernet oder USB-C (`docs/integration/usb-net.md`).
 
 - `ultar-sshd` ist reines Rust (russh, russh-sftp, tokio), statisch gebaut und läuft direkt auf dem
   Ultar-Kern (Linux-ABI) – **kein Ubuntu-Bereich, kein OpenSSH**.
-- **Ein** Dienst: `rootfs/etc/ultar/services/entwickler.toml` startet ihn (Port **2222**). Die früheren
+- Den Start macht der Ultar-Kern selbst (`kernel/ultar-kern/src/shell.rs`, Port **2222**), wenn der Zugang
+  eingeschaltet ist; die Dienstdatei `entwickler.toml` ist seit 04.12.2026 gestrichen (kein Abbild nahm sie auf). Die früheren
   `sshd.toml` der Server-/Desktop-Ausgabe (OpenSSH aus dem Ubuntu-Bereich) sind entfernt – zwei
   Dienste hätten um denselben Port gestritten.
 - Ein/Aus: `ultar-sshd an|aus`, `/data/ultar/entwickler/an` bzw. `aus`, `/etc/ultar/entwickler` im Abbild

@@ -23,7 +23,7 @@ System, Kontrolle über das Gerät (wer installiert, was läuft, was das Gerät 
 
 | Angreifer | Ziel | Hält heute | Fehlt |
 |---|---|---|---|
-| Netz (fremd) | Dienst übernehmen, Daten abgreifen | Brandmauer, keine offenen Ports, Angriffstest 11/11 | Root-Dienste mit Netzkontakt (`net`, `verbund`, `entwickler`) → S1 |
+| Netz (fremd) | Dienst übernehmen, Daten abgreifen | Brandmauer, keine offenen Ports, Angriffstest 11/11 | Root-Dienste mit Netzkontakt: `verbund` (nur Kern-Testplatte); `net` und die Dienstdatei `entwickler` am 04.12. gestrichen, `ultar-sshd` startet der Kern selbst → S1 |
 | Bösartige oder kompromittierte App | fremde Daten, Kamera/Mikrofon, Ausbruch | uid, Modi, keine Rechte, Zelle, Manifest | Handles statt globaler Rechte (S2), Systemaufruf-Filter (S4) |
 | Fremd-App (Android/Windows/Linux) | wie oben, mit großer fremder Codebasis | eigene Zelle (`ultar-foreign`) | wie oben |
 | Helfer/LLM mit falschem Auftrag oder manipuliertem Inhalt | gefährliche Aktion im Namen der Person | eigene uid ohne Rechte, Bestätigung | Bindung der Bestätigung an Parameter, Protokoll (S5, S7) |
