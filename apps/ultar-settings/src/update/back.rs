@@ -22,7 +22,7 @@ pub fn is_shortcut(event: &Event) -> bool {
     matches!(
         event,
         Event::Key {
-            key: Key::ArrowLeft | Key::ArrowRight,
+            key: Key::ArrowLeft | Key::ArrowRight, // physical: both arrows, the app decides
             modifiers,
         } if modifiers.alt && !modifiers.ctrl && !modifiers.shift && !modifiers.meta
     )
@@ -30,7 +30,7 @@ pub fn is_shortcut(event: &Event) -> bool {
 
 /// `true` for Alt with the arrow pointing to the start edge of the reading direction.
 pub fn is_alt_back(key: Key, modifiers: Modifiers, rtl: bool) -> bool {
-    let start = if rtl { Key::ArrowRight } else { Key::ArrowLeft };
+    let start = if rtl { Key::ArrowRight } else { Key::ArrowLeft }; // physical: per direction
     modifiers.alt && !modifiers.ctrl && !modifiers.shift && !modifiers.meta && key == start
 }
 

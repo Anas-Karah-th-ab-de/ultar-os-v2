@@ -141,8 +141,13 @@ fn more_base_apps() -> Vec<AppInfo> {
             IconId::PlaceDocuments,
             Category::Tools,
         ),
-        // Named in the language like every base app – not "Media", "Images", "Disks" from
-        // their ids (UI-UMBAU N3).
+    ]
+}
+
+/// The media and drive apps of the base system, named in the language like every base app
+/// – not "Media", "Images", "Disks" from their ids (UI-UMBAU N3).
+fn media_base_apps() -> Vec<AppInfo> {
+    vec![
         base(
             "org.ultar.media",
             "desk.app.media",
@@ -171,6 +176,7 @@ pub fn installed(id: &str) -> AppInfo {
     if let Some(known) = base_apps()
         .into_iter()
         .chain(more_base_apps())
+        .chain(media_base_apps())
         .find(|a| a.id == id)
     {
         return known;
@@ -331,6 +337,7 @@ pub fn named(catalog: &[AppInfo], id: &str) -> (IconId, Label) {
     base_apps()
         .into_iter()
         .chain(more_base_apps())
+        .chain(media_base_apps())
         .find(|a| a.id == id)
         .map_or((IconId::Apps, Label::key(UNKNOWN_APP_KEY)), |a| {
             (a.icon, a.label())

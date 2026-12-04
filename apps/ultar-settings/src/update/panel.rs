@@ -88,16 +88,22 @@ fn item(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind) -> Outcom
         _ => return Outcome::default(),
     };
     let out = set(c, &item.key, value);
-    if out.toast.is_none() {
-        load_panels(c.state, c.ports);
-        if item.key == crate::wired::SHOW_PLANNED {
-            // The planned rows and the areas made of them appear or go at once.
-            return Outcome {
-                rebuild: true,
-                nav: true,
-                ..out
-            };
-        }
+    stored(c, &item.key, out)
+}
+
+/// After a row was stored: the panels read again; the developer option "show planned
+/// settings" shows or hides the planned rows at once.
+fn stored(c: &mut Ctl<'_>, key: &str, out: Outcome) -> Outcome {
+    if out.toast.is_some() {
+        return out;
+    }
+    load_panels(c.state, c.ports);
+    if key == crate::wired::SHOW_PLANNED {
+        return Outcome {
+            rebuild: true,
+            nav: true,
+            ..out
+        };
     }
     out
 }
