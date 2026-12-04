@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use ultar_doc::service::Mesh;
 use ultar_doc::{App, Out};
 use ultar_i18n::Lang;
+use ultar_pick::{Picked, Picker, Purpose};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
@@ -118,6 +119,7 @@ fn turn(
     app: &mut App,
     size: &mut Size,
     mesh: &mut Option<Mesh>,
+    picker: &Picker,
     started: Instant,
 ) -> Result<bool, String> {
     let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
@@ -131,6 +133,7 @@ fn turn(
             *size = app.ui.size();
             app.rebuild()?;
         }
+        deliver(picker, app)?;
         // Pointer first: a click that closes a dialog must not also land on the text below.
         for event in pointer {
             app.pointer(event)?;
@@ -153,7 +156,7 @@ fn turn(
     std::mem::swap(window.ui_mut(), &mut app.ui);
     result.map_err(|e| format!("{e:?}"))?;
     for o in out {
-        if !follow(window, o)? {
+        if !follow(window, o, picker)? {
             return Ok(false);
         }
     }
@@ -168,9 +171,24 @@ fn turn(
     Ok(true)
 }
 
-fn follow(window: &mut UiWindow, o: Out) -> Result<bool, String> {
+/// Hands what the picker brought (`launcher.pick`: the chosen file, open – the app gets no
+/// path) to the app.
+fn deliver(picker: &Picker, app: &mut App) -> Result<(), ultar_ui::ui::UiError> {
+    while let Some(picked) = picker.take() {
+        match picked {
+            Picked::Open(mut file, name) => app.picked_open(&mut file, &name)?,
+            Picked::Save(file, name) => app.picked_save(file, &name)?,
+            Picked::Failed => app.pick_failed()?,
+        }
+    }
+    Ok(())
+}
+
+fn follow(window: &mut UiWindow, o: Out, picker: &Picker) -> Result<bool, String> {
     match o {
         Out::Close => return Ok(false),
+        Out::PickOpen => picker.ask(Purpose::File, String::new()),
+        Out::PickSave(name) => picker.ask(Purpose::Save, ultar_pick::save_start(&name)),
         Out::Copy(text) => window.offer_text(text).map_err(|e| e.to_string())?,
         Out::Paste => window.request_paste().map_err(|e| e.to_string())?,
         Out::Title(title) => {
@@ -186,10 +204,20 @@ fn follow(window: &mut UiWindow, o: Out) -> Result<bool, String> {
 
 fn run(o: Options) -> Result<(), String> {
     let (mut window, mut app, bus) = open(&o)?;
+    // "save as", "export as PDF" and "insert picture" ask the person in the Files window
+    let picker = Picker::new(bus.clone());
+    app.set_picker(picker.available());
     let mut mesh = bus.map(Mesh::new);
     let mut size = Size::new(0.0, 0.0);
     let started = Instant::now();
-    while turn(&mut window, &mut app, &mut size, &mut mesh, started)? {}
+    while turn(
+        &mut window,
+        &mut app,
+        &mut size,
+        &mut mesh,
+        &picker,
+        started,
+    )? {}
     Ok(())
 }
 

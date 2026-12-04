@@ -70,6 +70,12 @@ impl DocError {
 pub struct Doc {
     pub document: Document,
     pub path: Option<PathBuf>,
+    /// The name of a document that was saved into a file handed over open (it has no path
+    /// here).
+    pub(crate) label: Option<String>,
+    /// The open file such a document is saved into: made by the launcher where the person
+    /// chose ("save as" through the picker).
+    pub(crate) kept: Option<std::sync::Arc<std::fs::File>>,
     pub dirty: bool,
     pub cursor: Cursor,
     pub anchor: Option<Cursor>,
@@ -106,6 +112,8 @@ impl Doc {
         let mut d = Doc {
             document,
             path: None,
+            label: None,
+            kept: None,
             dirty: false,
             cursor: Cursor::default(),
             anchor: None,
@@ -155,6 +163,7 @@ impl Doc {
             .as_ref()
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().into_owned())
+            .or_else(|| self.label.clone())
     }
 
     /// `true` when there are unsaved changes.
@@ -162,15 +171,22 @@ impl Doc {
         self.dirty
     }
 
-    /// `true` when the file can be saved where it is (a `.docx`); everything else needs
-    /// "save as".
+    /// `true` when the file can be saved where it is (a `.docx`, or the open file "save
+    /// as" was handed); everything else needs "save as".
     pub fn saves_in_place(&self) -> bool {
-        self.path.as_deref().is_some_and(is_docx)
+        self.kept.is_some() || self.path.as_deref().is_some_and(is_docx)
     }
 
     /// Saves to its file. A document opened with parts the model cannot keep first gets its
     /// original copied to `<name>.original.docx` (once), so nothing is lost for good.
     pub fn save(&mut self) -> Result<(), DocError> {
+        if let Some(file) = self.kept.clone() {
+            let bytes = self.docx_bytes()?;
+            ultar_pick::rewrite(&file, &bytes).map_err(|e| DocError::of(&e))?;
+            self.hist.end(&self.document);
+            self.dirty = false;
+            return Ok(());
+        }
         let path = self
             .path
             .clone()
@@ -192,6 +208,26 @@ impl Doc {
         }
         write_doc(path, &self.document)?;
         self.path = Some(path.to_path_buf());
+        self.label = None;
+        self.kept = None;
+        self.lossy.clear();
+        self.hist.end(&self.document);
+        self.dirty = false;
+        Ok(())
+    }
+
+    /// Saves into the open, new `file` the launcher made where the person chose ("save as"
+    /// through the picker; `name` must end in `.docx`) and keeps it: later saves go into
+    /// the same file. The app gets no path to it.
+    pub fn save_into(&mut self, file: std::fs::File, name: &str) -> Result<(), DocError> {
+        if !is_docx(Path::new(name)) {
+            return Err(DocError::Unsupported);
+        }
+        let bytes = self.docx_bytes()?;
+        ultar_pick::rewrite(&file, &bytes).map_err(|e| DocError::of(&e))?;
+        self.path = None;
+        self.label = Some(name.to_owned());
+        self.kept = Some(std::sync::Arc::new(file));
         self.lossy.clear();
         self.hist.end(&self.document);
         self.dirty = false;
