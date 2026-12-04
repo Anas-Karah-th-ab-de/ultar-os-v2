@@ -518,6 +518,16 @@ impl Request {
             Request::DetectOutputs => 37,
             Request::ClientHeader { .. } => 42,
             Request::SetKeyboardLayouts { .. } => 43,
+            Request::BridgeSetSelection { .. } => 59,
+            Request::BridgeReadSelection { .. } => 60,
+            Request::SetCursorShape { .. } => 61,
+            other => other.settings_opcode(),
+        }
+    }
+
+    /// Opcodes of the requests that carry a setting of the device.
+    fn settings_opcode(&self) -> u16 {
+        match self {
             Request::ConfigurePointer { .. } => 44,
             Request::ConfigureKeyRepeat { .. } => 45,
             Request::ConfigureKeyHelpers { .. } => 46,
@@ -525,12 +535,10 @@ impl Request {
             Request::ConfigureVisual { .. } => 56,
             Request::VisualAlert { .. } => 57,
             Request::ConfigureLook { .. } => 58,
-            Request::BridgeSetSelection { .. } => 59,
-            Request::BridgeReadSelection { .. } => 60,
-            Request::SetCursorShape { .. } => 61,
             Request::ConfigureIdle { .. } => 62,
             Request::ConfigureWindows { .. } => 63,
             Request::SetPanelHidden { .. } => 64,
+            _ => 0,
         }
     }
 

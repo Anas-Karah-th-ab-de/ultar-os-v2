@@ -134,16 +134,8 @@ fn split(frame: &[u8]) -> (u16, &[u8]) {
     (u16::from_le_bytes([frame[4], frame[5]]), &frame[HEADER..])
 }
 
-#[test]
-fn every_request_round_trips_and_truncation_fails() {
-    let phone = [
-        Request::SetPhoneMode { on: true },
-        Request::WindowAction {
-            window: 3,
-            action: WindowAction::Back,
-        },
-    ];
-    let input = [
+fn input_requests() -> Vec<Request> {
+    vec![
         Request::ConfigurePointer {
             speed: -4,
             natural_scroll: true,
@@ -169,7 +161,19 @@ fn every_request_round_trips_and_truncation_fails() {
             switch_shortcut: SwitchShortcut::CtrlShift,
             per_window: true,
         },
+    ]
+}
+
+#[test]
+fn every_request_round_trips_and_truncation_fails() {
+    let phone = [
+        Request::SetPhoneMode { on: true },
+        Request::WindowAction {
+            window: 3,
+            action: WindowAction::Back,
+        },
     ];
+    let input = input_requests();
     let bridge = [
         Request::BridgeSetSelection { mimes: mimes() },
         Request::BridgeReadSelection {
@@ -329,11 +333,11 @@ fn shell_messages_refuse_bad_values() {
     assert!(Event::decode(41, &[2, 0]).is_err(), "unknown edge");
     assert!(Request::decode(41, &[2]).is_err(), "not a bool");
     // SetPanelHidden: surface and a strict bool, nothing less and nothing after it.
-    assert!(Request::decode(63, &[1, 0, 0, 0, 1]).is_ok());
-    assert!(Request::decode(63, &[1, 0, 0, 0, 2]).is_err(), "not a bool");
-    assert!(Request::decode(63, &[1, 0, 0, 0]).is_err(), "cut short");
+    assert!(Request::decode(64, &[1, 0, 0, 0, 1]).is_ok());
+    assert!(Request::decode(64, &[1, 0, 0, 0, 2]).is_err(), "not a bool");
+    assert!(Request::decode(64, &[1, 0, 0, 0]).is_err(), "cut short");
     assert!(
-        Request::decode(63, &[1, 0, 0, 0, 1, 0]).is_err(),
+        Request::decode(64, &[1, 0, 0, 0, 1, 0]).is_err(),
         "too long"
     );
     assert!(Request::decode(32, &[3, 0, 0, 0, 0]).is_err());

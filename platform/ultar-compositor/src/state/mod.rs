@@ -484,7 +484,7 @@ impl State {
             self.transfers.next_deadline(),
             indicator,
             self.output_deadline(),
-            self.session.idle.deadline(),
+            self.session.manage.idle.deadline(),
             self.slow_keys_deadline(),
         ]
         .into_iter()

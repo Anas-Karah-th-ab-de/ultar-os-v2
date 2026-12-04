@@ -171,7 +171,7 @@ impl State {
             event.kind,
             InputEventKind::DeviceAdded | InputEventKind::DeviceRemoved
         );
-        if person && self.session.idle.on_input(self.now) {
+        if person && self.session.manage.idle.on_input(self.now) {
             return;
         }
         match event.kind {
