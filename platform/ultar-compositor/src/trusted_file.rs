@@ -5,7 +5,7 @@
 //! (review L-8: no check of one file and read of another).
 
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Largest file read.
 pub const MAX_BYTES: u64 = 256 * 1024;
@@ -56,11 +56,6 @@ impl TrustedFile {
             owner,
             stamp: None,
         }
-    }
-
-    /// Its path.
-    pub fn path(&self) -> &Path {
-        &self.path
     }
 
     /// Looks at the file again; reads it only when it changed since the last look.

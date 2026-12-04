@@ -430,7 +430,7 @@ mod tests {
     }
 
     /// Every pixel of `a` in the box that differs from `b`.
-    fn changed(a: &Image, b: &Image, xs: std::ops::Range<u32>) -> Vec<u32> {
+    fn changed(a: &Image, b: &Image, xs: std::ops::Range<i32>) -> Vec<u32> {
         (0..40)
             .flat_map(|y| xs.clone().map(move |x| (x, y)))
             .filter(|&(x, y)| a.pixel(x, y) != b.pixel(x, y))
