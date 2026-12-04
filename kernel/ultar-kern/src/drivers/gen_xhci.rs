@@ -964,10 +964,6 @@ impl Driver for Drv {
         }
         crate::kprintln!("[xhci] Controller {:04x}:{:04x}: {} Port(s), {} Slots, Kontext {} Byte", d.vendor, d.device, ports, max_slots, ctx);
         let index = NEXT_HC.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        match irq::setup(d, op, rt) {
-            Ok(v) => crate::kprintln!("[xhci] controller {index}: interrupt vector {v:#x}"),
-            Err(e) => crate::kprintln!("[xhci] controller {index}: no interrupt ({e}), events are polled"),
-        }
         let mut hc = Hc { index, ports, op, rt, db, ctx, dcbaa, cmd, ev_base: ev, ev_idx: 0, ev_cycle: 1, rings: Vec::new(), pending: VecDeque::new(), kbds: Vec::new(), hubs: Vec::new(), next_hub: 0, keys: VecDeque::new() };
         // Anschlüsse mit Strom versorgen (falls der Controller das verlangt, HCCPARAMS1.PPC)
         if hcc1 & 8 != 0 {
@@ -986,6 +982,14 @@ impl Driver for Drv {
             hotplug::attach_port(&mut hc, p);
         }
         HC.lock().push(hc);
+        // The interrupt only now: while the ports are attached above, the controller is not in
+        // `HC` yet - its handler could acknowledge but not take the events, and the attach reads
+        // the ring itself. (Beelink, 04.12.: the start stood still after the keyboard's hub,
+        // with the interrupt switched on before the ports.)
+        match irq::setup(d, op, rt) {
+            Ok(v) => crate::kprintln!("[xhci] controller {index}: interrupt vector {v:#x}"),
+            Err(e) => crate::kprintln!("[xhci] controller {index}: no interrupt ({e}), events are polled"),
+        }
         Ok(())
     }
 }
