@@ -46,7 +46,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_topic_has_a_text_in_all_three_languages() {
+    fn every_topic_has_a_text_in_every_built_in_language() {
         for (lang, catalog) in LOCALES {
             for topic in TOPICS {
                 let key = format!("{} = ", key(topic).unwrap());

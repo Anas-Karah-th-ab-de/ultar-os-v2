@@ -201,32 +201,48 @@ pub fn is_available(lang: Lang) -> bool {
     read(|r| r.entries.get(lang.index()).is_some_and(|e| e.available))
 }
 
-/// Shortest time between two rescans caused by a tag that is not known yet.
+/// Shortest time between two rescans of [`refresh`].
 const RESCAN_PAUSE: std::time::Duration = std::time::Duration::from_secs(2);
 
 static LAST_RESCAN: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
-/// Finds an available language; a tag not known yet makes the registry look at the pack roots
-/// again (at most every [`RESCAN_PAUSE`]), so a pack installed while a program runs can be
-/// chosen without a restart.
+/// Finds an available language. A tag not known yet whose pack folder exists under one of the
+/// roots makes the registry read the roots again at once, so a pack installed while a program
+/// runs can be chosen without a restart.
 pub fn find(text: &str) -> Option<Lang> {
     if let Some(lang) = find_known(text) {
         return Some(lang);
     }
-    let names_pack = candidates(text).any(|tag| tag.len() > 1);
-    let due = {
-        let mut last = LAST_RESCAN.lock().unwrap_or_else(PoisonError::into_inner);
-        let due = last.is_none_or(|at| at.elapsed() >= RESCAN_PAUSE);
-        if due && names_pack {
-            *last = Some(std::time::Instant::now());
-        }
-        due && names_pack
-    };
-    if !due {
+    if !candidates(text).any(|tag| on_disk(&tag)) {
         return None;
     }
     rescan();
     find_known(text)
+}
+
+/// Whether a pack folder of `tag` with a `lang.toml` lies under one of the roots.
+fn on_disk(tag: &str) -> bool {
+    valid_tag(tag)
+        && Registry::roots()
+            .iter()
+            .any(|root| root.join(tag).join("lang.toml").is_file())
+}
+
+/// Reads the pack roots again if the last reading is older than two seconds: packs installed
+/// or removed since become available or unavailable. Cheap enough to call whenever a list of
+/// languages is shown (settings, installer).
+pub fn refresh() {
+    let due = {
+        let mut last = LAST_RESCAN.lock().unwrap_or_else(PoisonError::into_inner);
+        let due = last.is_none_or(|at| at.elapsed() >= RESCAN_PAUSE);
+        if due {
+            *last = Some(std::time::Instant::now());
+        }
+        due
+    };
+    if due {
+        rescan();
+    }
 }
 
 fn find_known(text: &str) -> Option<Lang> {

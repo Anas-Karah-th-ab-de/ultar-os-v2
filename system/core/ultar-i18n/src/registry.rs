@@ -78,7 +78,7 @@ mod imp {
 }
 
 #[cfg(feature = "std")]
-pub use imp::{dir, register_dir, rescan, PackError};
+pub use imp::{dir, refresh, register_dir, rescan, PackError};
 
 /// The description of a language.
 pub fn info(lang: Lang) -> &'static LangInfo {

@@ -31,8 +31,11 @@ fn item_kind(def: &SettingDef) -> ItemKind {
         ValueType::Bool => ItemKind::Toggle,
         ValueType::Int { min, max, step } => ItemKind::Integer { min, max, step },
         ValueType::Float { min, max, step } => ItemKind::Decimal { min, max, step },
-        ValueType::Enum(choices) => ItemKind::Choice {
-            choices: choices
+        ValueType::Enum(_) | ValueType::Language => ItemKind::Choice {
+            choices: def
+                .value_type
+                .choices()
+                .unwrap_or_default()
                 .iter()
                 .map(|choice| ChoiceInfo {
                     id: (*choice).to_owned(),

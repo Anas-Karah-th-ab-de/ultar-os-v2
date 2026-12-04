@@ -14,7 +14,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use ultar_compositor::app_rights::AppRights;
 use ultar_compositor::backend::{Backend, HalBackend, Headless, OutputKind};
-use ultar_compositor::msg::{text, MsgKey};
+use ultar_compositor::msg::{listening, text, MsgKey};
 use ultar_compositor::{Compositor, Config, MonotonicClock, RightsTable};
 use ultar_hal_gfx::evdev::SeatPolicy;
 use ultar_i18n::Lang;
@@ -243,7 +243,7 @@ fn serve(rt: &Runtime, args: &Args, lang: Lang) -> i32 {
             rt.lifecycle().on_reload(hook)
         };
     }
-    println!("{} {}", text(MsgKey::Listening, lang), path.display());
+    println!("{}", listening(lang, &path.display().to_string()));
     rt.ready();
     let mut acked = 0u64;
     loop {

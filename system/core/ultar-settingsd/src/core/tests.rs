@@ -1,5 +1,6 @@
 mod combos;
 mod confirm;
+mod language;
 
 use super::testkit::*;
 use super::*;

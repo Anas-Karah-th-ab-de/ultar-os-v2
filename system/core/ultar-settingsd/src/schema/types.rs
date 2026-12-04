@@ -243,6 +243,10 @@ pub enum ValueType {
     },
     /// One of a fixed list of identifiers.
     Enum(&'static [&'static str]),
+    /// A language that can be chosen now: built in, or installed as a pack. The list is the
+    /// `ultar-i18n` registry, read again whenever it is asked for (no restart after a pack was
+    /// installed or removed).
+    Language,
     /// Text in a format.
     Text(TextFormat),
     /// Ordered list of distinct texts in a format.
@@ -269,7 +273,7 @@ impl ValueType {
             ValueType::Bool => "bool",
             ValueType::Int { .. } => "int",
             ValueType::Float { .. } => "float",
-            ValueType::Enum(_) => "enum",
+            ValueType::Enum(_) | ValueType::Language => "enum",
             ValueType::Text(_) => "string",
             ValueType::List { .. } => "list",
         }
@@ -279,6 +283,15 @@ impl ValueType {
         ValueError::TypeMismatch {
             expected: self.name(),
             found: value.type_name(),
+        }
+    }
+
+    /// The identifiers a choice type accepts now (`None` for other types).
+    pub fn choices(&self) -> Option<Vec<&'static str>> {
+        match self {
+            ValueType::Enum(choices) => Some(choices.to_vec()),
+            ValueType::Language => Some(crate::i18n::language_choices()),
+            _ => None,
         }
     }
 
@@ -306,6 +319,9 @@ impl ValueType {
             }
             (ValueType::Enum(choices), Value::Str(text)) => choices
                 .contains(&text.as_str())
+                .then_some(())
+                .ok_or(ValueError::UnknownChoice),
+            (ValueType::Language, Value::Str(text)) => crate::i18n::is_language_choice(text)
                 .then_some(())
                 .ok_or(ValueError::UnknownChoice),
             (ValueType::Text(format), Value::Str(text)) => format.check(text),
@@ -356,7 +372,7 @@ impl ValueType {
             },
             ValueType::Int { .. } => Value::Int(text.parse().map_err(|_| wrong())?),
             ValueType::Float { .. } => Value::Float(text.parse().map_err(|_| wrong())?),
-            ValueType::Enum(_) | ValueType::Text(_) => Value::text(text),
+            ValueType::Enum(_) | ValueType::Language | ValueType::Text(_) => Value::text(text),
             ValueType::List { .. } => Value::List(
                 text.split(',')
                     .map(str::trim)

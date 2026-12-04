@@ -37,13 +37,13 @@ pub const FOLDERS: [&str; 7] = [
     "home",
 ];
 
-/// The service's texts (keys `foreign.*`) by language tag, for the system dialog (the
-/// confirmation) and the surfaces that show its jobs.
-pub const LOCALES: [(&str, &str); 3] = [
-    ("ar", include_str!("../../locales/foreign/ar.ftl")),
-    ("en", include_str!("../../locales/foreign/en.ftl")),
-    ("de", include_str!("../../locales/foreign/de.ftl")),
-];
+/// The service's texts (keys `foreign.*`) as a catalog part, for the system dialog (the
+/// confirmation) and the surfaces that show its jobs: Arabic and English built in, every other
+/// language from the part `ultar-bus-foreign` of its language pack.
+pub const PART: ultar_i18n::Part = ultar_i18n::part!("ultar-bus-foreign", "locales/foreign");
+
+/// The built-in sources of [`PART`] by language tag, Arabic first.
+pub const LOCALES: [(&str, &str); 2] = [("ar", PART.ar), ("en", PART.en)];
 
 /// Where an app comes from.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]

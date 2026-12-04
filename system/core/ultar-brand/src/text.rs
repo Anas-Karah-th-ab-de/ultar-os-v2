@@ -1,9 +1,10 @@
-//! Brand texts in Arabic, English and German (`locales/*.ftl`, `ultar-i18n` format, one line
-//! per message, no placeholders).
+//! Brand texts (`locales/*.ftl`, `ultar-i18n` format, one line per message, no placeholders).
 //!
-//! Programs with a translator read these keys through `ultar-i18n`, which embeds the sources
-//! below. The loader and the kernel have no translator and call [`lookup`]. The reference
-//! language is Arabic: a key missing in another language falls back to it.
+//! Arabic and English are built in. German – like every other language – reaches programs with a
+//! translator as the part `ultar-brand` of its language pack (`ultar-i18n` reads
+//! `locales/de.ftl` from there). Only the kernel, which reads no packs, builds German in with the
+//! feature `de`. The loader and the kernel have no translator and call [`lookup`]: a key missing
+//! in a language falls back to English, then to Arabic, the reference.
 
 /// A language the brand texts exist in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -39,15 +40,21 @@ impl Lang {
     }
 }
 
-const AR: &str = include_str!("../locales/ar.ftl");
-const EN: &str = include_str!("../locales/en.ftl");
-const DE: &str = include_str!("../locales/de.ftl");
+/// Built-in Arabic brand texts (the reference).
+pub const AR: &str = include_str!("../locales/ar.ftl");
+/// Built-in English brand texts.
+pub const EN: &str = include_str!("../locales/en.ftl");
+#[cfg(feature = "de")]
+const DE: Option<&str> = Some(include_str!("../locales/de.ftl"));
+#[cfg(not(feature = "de"))]
+const DE: Option<&str> = None;
 
-/// Source text of the brand catalog of a language (`ultar-i18n` catalog format).
-pub const fn source(lang: Lang) -> &'static str {
+/// Source text of the built-in brand catalog of a language (`ultar-i18n` catalog format);
+/// `None` for German without the feature `de` (it comes from the language pack).
+pub const fn source(lang: Lang) -> Option<&'static str> {
     match lang {
-        Lang::Ar => AR,
-        Lang::En => EN,
+        Lang::Ar => Some(AR),
+        Lang::En => Some(EN),
         Lang::De => DE,
     }
 }
@@ -70,16 +77,18 @@ pub fn keys() -> impl Iterator<Item = &'static str> {
 }
 
 fn find(lang: Lang, key: &str) -> Option<&'static str> {
-    entries(source(lang))
+    entries(source(lang)?)
         .find(|(k, _)| *k == key)
         .map(|(_, value)| value)
 }
 
 /// The text of `key` in `lang`: a language-independent fact ([`crate::FACTS`]) first, then
-/// the catalog of the language, then the Arabic one. `None` for an unknown key.
+/// the catalog of the language, then the English one, then the Arabic one. `None` for an
+/// unknown key.
 pub fn lookup(lang: Lang, key: &str) -> Option<&'static str> {
     crate::fact(key)
         .or_else(|| find(lang, key))
+        .or_else(|| find(Lang::En, key))
         .or_else(|| find(Lang::Ar, key))
 }
 
@@ -96,6 +105,29 @@ mod tests {
     extern crate std;
 
     use super::*;
+
+    /// Every catalog of the source tree, German too (with or without the feature `de`).
+    fn all_source(lang: Lang) -> &'static str {
+        match lang {
+            Lang::De => include_str!("../locales/de.ftl"),
+            other => source(other).unwrap(),
+        }
+    }
+
+    fn find_any(lang: Lang, key: &str) -> Option<&'static str> {
+        entries(all_source(lang))
+            .find(|(k, _)| *k == key)
+            .map(|(_, value)| value)
+    }
+
+    #[test]
+    fn german_is_built_in_only_with_the_feature() {
+        assert_eq!(source(Lang::Ar), Some(AR));
+        assert_eq!(source(Lang::En), Some(EN));
+        assert_eq!(source(Lang::De).is_some(), cfg!(feature = "de"));
+        // without its catalog German falls back to English, never to a key
+        assert!(lookup(Lang::De, "brand.about.version").is_some());
+    }
 
     fn is_arabic(c: char) -> bool {
         matches!(u32::from(c), 0x0600..=0x06FF)
@@ -128,7 +160,7 @@ mod tests {
         assert!(count >= 20 && count <= reference.len());
         for lang in Lang::ALL {
             let mut seen = 0;
-            for (key, value) in entries(source(lang)) {
+            for (key, value) in entries(all_source(lang)) {
                 assert!(reference[..count].contains(&key), "{lang:?}: extra {key}");
                 assert!(key.starts_with("brand."), "{key}");
                 assert!(!value.contains('{'), "{key}: placeholders are not allowed");
@@ -136,7 +168,7 @@ mod tests {
             }
             assert_eq!(seen, count, "{lang:?}");
             for key in &reference[..count] {
-                assert!(find(lang, key).is_some(), "{lang:?}: missing {key}");
+                assert!(find_any(lang, key).is_some(), "{lang:?}: missing {key}");
             }
         }
     }
@@ -144,10 +176,10 @@ mod tests {
     #[test]
     fn keys_are_unique_and_do_not_shadow_a_fact() {
         for lang in Lang::ALL {
-            for (i, (key, _)) in entries(source(lang)).enumerate() {
+            for (i, (key, _)) in entries(all_source(lang)).enumerate() {
                 assert!(crate::fact(key).is_none(), "{key} is a fact");
                 assert!(
-                    entries(source(lang)).skip(i + 1).all(|(k, _)| k != key),
+                    entries(all_source(lang)).skip(i + 1).all(|(k, _)| k != key),
                     "{lang:?}: {key} twice"
                 );
             }
@@ -160,7 +192,7 @@ mod tests {
             assert!(value.chars().any(is_arabic), "{key}");
         }
         for lang in Lang::ALL {
-            for (key, value) in entries(source(lang)) {
+            for (key, value) in entries(all_source(lang)) {
                 let lower = value.to_ascii_lowercase();
                 for name in [crate::PRODUCT, crate::VENDOR] {
                     let hits = lower.matches(name.to_ascii_lowercase().as_str()).count();
@@ -195,8 +227,8 @@ mod tests {
         assert_eq!(developer(Lang::En), crate::DEVELOPER);
         assert_eq!(developer(Lang::De), crate::DEVELOPER);
         for lang in Lang::ALL {
-            assert_eq!(find(lang, "brand.developer"), Some(developer(lang)));
-            let line = find(lang, "brand.developed_by").unwrap();
+            assert_eq!(find_any(lang, "brand.developer"), Some(developer(lang)));
+            let line = find_any(lang, "brand.developed_by").unwrap();
             assert!(line.ends_with(developer(lang)), "{lang:?}");
         }
     }
@@ -205,7 +237,7 @@ mod tests {
     fn crash_texts_name_the_company_and_the_contact() {
         for lang in Lang::ALL {
             for key in ["brand.crash.kernel", "brand.crash.report.send"] {
-                let text = find(lang, key).unwrap();
+                let text = find_any(lang, key).unwrap();
                 assert!(text.contains(crate::VENDOR), "{lang:?} {key}");
                 assert!(text.contains(crate::CONTACT_EMAIL), "{lang:?} {key}");
             }

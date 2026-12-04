@@ -7,8 +7,9 @@
 //! `if let`, a comparison (`==`, `!=`) or `matches!`, in code (not tests) of a crate that
 //! depends on `ultar-i18n` and has no `Lang` type of its own.
 //!
-//! [`EXCEPTIONS`] names the places left from before the rule, each with its reason. It is a
-//! ratchet: a place may only get fewer findings, and a lower count is reported as a note.
+//! [`EXCEPTIONS`] names places left from before the rule, each with its reason. It is a ratchet:
+//! a place may only get fewer findings, and a lower count is reported as a note. The list is
+//! empty: every program part takes its texts from catalogs.
 
 use super::{Context, Outcome, Rule};
 use crate::error::CheckError;
@@ -29,13 +30,9 @@ const PATTERN_PUNCT: [char; 5] = [')', ',', '|', '(', ':'];
 /// Most tokens looked at around a constant.
 const REACH: usize = 24;
 
-/// Tolerated findings: path, count, reason. May only shrink.
-pub const EXCEPTIONS: [(&str, u32, &str); 1] = [(
-    "platform/ultar-compositor/src/msg.rs",
-    14,
-    "operator texts of the compositor program as Rust tables (ar/de lines, English for every \
-     other language); moving them into a catalog of their own is open",
-)];
+/// Tolerated findings: path, count, reason. May only shrink; empty since the compositor's
+/// operator lines moved into its catalogs (`platform/ultar-compositor/locales`).
+pub const EXCEPTIONS: [(&str, u32, &str); 0] = [];
 
 /// Runs the rule.
 pub fn check(context: &Context<'_>) -> Result<Outcome, CheckError> {

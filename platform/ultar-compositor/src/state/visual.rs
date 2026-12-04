@@ -83,12 +83,10 @@ impl State {
     /// The language and theme of the title bars, dialog frames and the ground
     /// (`region.language`, `appearance.theme`): every title bar is drawn again, on the side
     /// the language reads from.
+    /// A language without an installed pack falls back to English (`Lang::parse` reads the
+    /// pack folders again for a tag it does not know yet).
     pub(super) fn set_look(&mut self, lang: LookLang, light: bool) {
-        let lang = match lang {
-            LookLang::Ar => Lang::Ar,
-            LookLang::En => Lang::En,
-            LookLang::De => Lang::De,
-        };
+        let lang = look_lang(lang);
         let theme = if light {
             ThemeKind::Light
         } else {
@@ -124,9 +122,26 @@ impl State {
     }
 }
 
+/// The language of a look tag: an installed language, otherwise English.
+pub(crate) fn look_lang(tag: LookLang) -> Lang {
+    Lang::parse(tag.as_str()).map_or(Lang::En, Lang::or_fallback)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_look_tag_becomes_the_installed_language_or_english() {
+        assert_eq!(look_lang(LookLang::AR), Lang::Ar);
+        assert_eq!(look_lang(LookLang::EN), Lang::En);
+        // German is a pack (debug builds read the one of the source tree)
+        let de = look_lang(LookLang::parse("de").unwrap());
+        assert_eq!(de.code(), "de");
+        assert!(!de.is_rtl());
+        // a well-formed tag of a language that is not installed
+        assert_eq!(look_lang(LookLang::parse("zz-none").unwrap()), Lang::En);
+    }
 
     #[test]
     fn the_magnifier_needs_more_than_full_size() {

@@ -202,3 +202,53 @@ fn bad_packs_are_refused() {
     );
     assert!(registry::register_dir(&root.join("missing")).is_err());
 }
+
+/// A program that shows a language list (Settings, installer) calls `registry::refresh`: a pack
+/// removed while it runs disappears from the list without a restart (at most two seconds late).
+#[test]
+fn refresh_notices_a_removed_pack_without_a_restart() {
+    let root = temp("refresh");
+    let dir = root.join("sd");
+    copy_pack(
+        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/packs/fa")),
+        &dir,
+    );
+    let toml = fs::read_to_string(dir.join("lang.toml")).unwrap();
+    fs::write(
+        dir.join("lang.toml"),
+        toml.replace("tag = \"fa\"", "tag = \"sd\""),
+    )
+    .unwrap();
+    let sd = registry::register_dir(&dir).unwrap();
+    registry::refresh();
+    assert!(
+        Lang::available().contains(&sd),
+        "still there after a refresh"
+    );
+    fs::remove_dir_all(&dir).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    registry::refresh();
+    assert!(!Lang::available().contains(&sd));
+    assert_eq!(Lang::parse("sd"), None, "no folder: no rescan, no language");
+}
+
+/// The brand texts of a pack language come from the part `ultar-brand` of its pack (German is not
+/// built in any more); a pack without that part shows them in English, the facts in every case.
+#[test]
+fn brand_texts_of_a_pack_language_come_from_its_pack() {
+    let de = Lang::parse("de").expect("the German pack of the source tree");
+    let tr = Translator::new(de);
+    assert_eq!(
+        tr.t("brand.developed_by"),
+        "Entwickelt von Mohamad Anas Kara Mohamad"
+    );
+    assert_eq!(tr.t("brand.product"), ultar_brand::PRODUCT);
+    let root = temp("brand");
+    let dir = test_pack(&[core_part()], "xx-rtl", &root).unwrap();
+    let rtl = registry::register_dir(&dir).unwrap();
+    let tr = Translator::new(rtl);
+    assert_eq!(
+        tr.t("brand.developed_by"),
+        "Developed by Mohamad Anas Kara Mohamad"
+    );
+}

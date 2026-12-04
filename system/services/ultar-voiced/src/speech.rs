@@ -3,7 +3,7 @@
 //! tells the person the helper listens.
 
 use std::f32::consts::PI;
-use ultar_bus::messages::agent::LOCALES;
+use ultar_bus::messages::agent::PART as AGENT_PART;
 use ultar_bus::messages::voice::{Play, SAMPLE_RATE};
 use ultar_bus::{Text, TextArg};
 use ultar_i18n::{Arg, Lang, Part, Translator};
@@ -29,12 +29,9 @@ pub fn translator(language: &str) -> Translator {
     let mut tr = Translator::new(lang);
     // a catalogue that cannot be read leaves its keys unspoken, never a crash
     let _ = tr.add_part(&PART);
-    for (tag, source) in LOCALES.iter() {
-        if let Some(each) = Lang::parse(tag) {
-            // a catalogue that cannot be read leaves its keys unspoken, never a crash
-            let _ = tr.add_source(each, source);
-        }
-    }
+    // the helper's texts: Arabic and English built in, every other language from its pack
+    // (a catalogue that cannot be read leaves its keys unspoken, never a crash)
+    let _ = tr.add_part(&AGENT_PART);
     tr
 }
 

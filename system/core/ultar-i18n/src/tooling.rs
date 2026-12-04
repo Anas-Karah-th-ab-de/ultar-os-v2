@@ -19,7 +19,8 @@ const MAX_DEPTH: usize = 6;
 /// How much longer the texts of `xx-long` are, in percent.
 pub const LONG_PERCENT: usize = 40;
 
-/// A program part in the source tree: a crate with `locales/ar.ftl`.
+/// A program part in the source tree: a crate with `locales/ar.ftl`, or a folder
+/// `locales/<sub>/ar.ftl` of a crate (part `<package>-<sub>`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PartSource {
     /// Package name of the crate = file name in a pack (`<name>.ftl`).
@@ -37,13 +38,37 @@ fn package_name(manifest: &Path) -> Option<String> {
     })
 }
 
-fn walk(dir: &Path, depth: usize, out: &mut Vec<PartSource>) {
+/// The parts of a crate: `locales/` itself, and every folder `locales/<sub>/` with an `ar.ftl`
+/// (texts that come with a contract, such as `ultar-bus`'s `locales/agent`), named
+/// `<package>-<sub>`.
+fn crate_parts(dir: &Path, out: &mut Vec<PartSource>) {
     let locales = dir.join("locales");
+    let Some(name) = package_name(&dir.join("Cargo.toml")) else {
+        return;
+    };
     if locales.join("ar.ftl").is_file() {
-        if let Some(name) = package_name(&dir.join("Cargo.toml")) {
-            out.push(PartSource { name, dir: locales });
+        out.push(PartSource {
+            name: name.clone(),
+            dir: locales.clone(),
+        });
+    }
+    let Ok(list) = fs::read_dir(&locales) else {
+        return;
+    };
+    for entry in list.flatten() {
+        let sub = entry.path();
+        let named = entry.file_name().to_str().map(str::to_owned);
+        if let (Some(sub_name), true) = (named, sub.join("ar.ftl").is_file()) {
+            out.push(PartSource {
+                name: format!("{name}-{sub_name}"),
+                dir: sub,
+            });
         }
     }
+}
+
+fn walk(dir: &Path, depth: usize, out: &mut Vec<PartSource>) {
+    crate_parts(dir, out);
     let Ok(list) = fs::read_dir(dir) else {
         return;
     };

@@ -119,9 +119,12 @@ fn texts_exist_in_every_language_with_the_same_keys() {
     for k in ["foreign.fail.signer_changed", "foreign.fail.older"] {
         assert!(ar.contains(&k.to_owned()));
     }
-    for (_, src) in &LOCALES[1..] {
+    // English is built in; German comes as the part `ultar-bus-foreign` of its pack
+    let german = include_str!("../../locales/foreign/de.ftl");
+    for src in LOCALES[1..].iter().map(|(_, src)| *src).chain([german]) {
         assert_eq!(keys(src), ar);
     }
+    assert_eq!(PART.name, "ultar-bus-foreign");
 }
 
 #[test]

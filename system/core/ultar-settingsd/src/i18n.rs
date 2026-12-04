@@ -34,10 +34,19 @@ pub fn translator(lang: Lang) -> Result<Translator, ParseError> {
 pub const LANGUAGE_NAME_KEY: &str = "settings.region.language.choice.pack";
 
 /// The choices of `region.language`: every available language, Arabic first (built in), then
-/// English, then the installed packs by tag. Read once per process.
-pub fn language_choices() -> &'static [&'static str] {
-    static CHOICES: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
-    CHOICES.get_or_init(|| Lang::available().into_iter().map(Lang::code).collect())
+/// English, then the installed packs by tag. The pack folders are read again when the last
+/// reading is older than two seconds, so a pack installed or removed while the daemon runs is
+/// offered or dropped without a restart.
+pub fn language_choices() -> Vec<&'static str> {
+    ultar_i18n::registry::refresh();
+    Lang::available().into_iter().map(Lang::code).collect()
+}
+
+/// Whether `tag` names a language that can be chosen now (exactly its tag). A pack installed a
+/// moment ago is found at once: an unknown tag whose folder exists makes the registry read the
+/// pack folders again.
+pub fn is_language_choice(tag: &str) -> bool {
+    Lang::parse(tag).is_some_and(|lang| lang.code() == tag) && language_choices().contains(&tag)
 }
 
 /// `true` if the built-in Arabic reference catalog has `key`.

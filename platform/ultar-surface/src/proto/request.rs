@@ -420,7 +420,8 @@ pub enum Request {
     /// `region.language` and `appearance.theme` on, so a change shows at once on every
     /// window).
     ConfigureLook {
-        /// The language ([`super::LookLang`]).
+        /// The language: a checked BCP-47 tag ([`super::LookLang`]); a tag the compositor
+        /// has no pack for is drawn in English.
         lang: super::LookLang,
         /// The light theme instead of the dark one.
         light: bool,

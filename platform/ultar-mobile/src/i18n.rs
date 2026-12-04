@@ -21,11 +21,7 @@ pub fn translator(lang: Lang) -> Result<Translator, ParseError> {
     tr.add_part(&PART)?;
     // The confirmation of apps from other systems is asked by the system dialog; its texts
     // come with the contract (like on the desktop).
-    for (tag, source) in ultar_bus::messages::foreign::LOCALES {
-        if let Some(each) = Lang::parse(tag) {
-            tr.add_source(each, source)?;
-        }
-    }
+    tr.add_part(&ultar_bus::messages::foreign::PART)?;
     Ok(tr)
 }
 

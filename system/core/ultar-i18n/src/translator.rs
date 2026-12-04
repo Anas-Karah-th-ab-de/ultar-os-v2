@@ -44,6 +44,7 @@ impl Translator {
                 .insert(each, embedded::catalog(each).unwrap_or_default());
         }
         translator.parts.push(embedded::PART);
+        translator.parts.push(embedded::BRAND_PART);
         if !lang.is_built_in() {
             translator.add_catalog(lang, embedded::catalog(lang).unwrap_or_default());
         }

@@ -145,6 +145,11 @@ impl SettingDef {
         Self::new(key, panel, ValueType::Enum(choices), Value::text(default))
     }
 
+    /// A language that can be chosen now ([`ValueType::Language`]).
+    pub fn language(key: &'static str, panel: Panel, default: &str) -> Self {
+        Self::new(key, panel, ValueType::Language, Value::text(default))
+    }
+
     /// Text in a format.
     pub fn text(key: &'static str, panel: Panel, format: TextFormat, default: &str) -> Self {
         Self::new(key, panel, ValueType::Text(format), Value::text(default))
@@ -214,7 +219,7 @@ impl SettingDef {
     /// Every i18n key this setting needs.
     pub fn i18n_keys(&self) -> Vec<String> {
         let mut keys = vec![self.label_key(), self.description_key()];
-        if let ValueType::Enum(choices) = self.value_type {
+        if let Some(choices) = self.value_type.choices() {
             // a language installed as a pack is named in its own language, not by a key
             let own_key = |choice: &str| {
                 self.key != LANGUAGE_SETTING

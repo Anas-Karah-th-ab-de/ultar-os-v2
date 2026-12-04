@@ -12,6 +12,10 @@ use alloc::string::String;
 /// The crate's own part: base catalogs of every program.
 pub const PART: Part = crate::part!("ultar-i18n", "locales");
 
+/// The brand texts of `ultar-brand` (`brand.*`) as a part: Arabic and English built in, every
+/// other language (German too) from the part `ultar-brand` of its language pack.
+pub const BRAND_PART: Part = crate::part!("ultar-brand", "../ultar-brand/locales");
+
 /// Source text of the embedded base catalog of a language (`None` for pack languages).
 pub fn source(lang: Lang) -> Option<&'static str> {
     PART.built_in(lang)
@@ -33,11 +37,10 @@ pub fn catalog(lang: Lang) -> Result<Catalog, ParseError> {
     Ok(catalog)
 }
 
-/// Source text of the brand catalog of a language (from `ultar-brand`), if it has one.
+/// Source text of the built-in brand catalog of a language (Arabic, English); a pack
+/// language's brand texts come from its pack ([`BRAND_PART`]).
 pub fn brand_source(lang: Lang) -> Option<&'static str> {
-    ultar_brand::text::Lang::from_code(lang.code())
-        .filter(|brand| brand.code().eq_ignore_ascii_case(lang.code()))
-        .map(ultar_brand::text::source)
+    BRAND_PART.built_in(lang)
 }
 
 /// The language-independent brand facts (`brand.product`, `brand.vendor`, `brand.website`,
@@ -65,6 +68,13 @@ mod tests {
             assert!(source(lang).unwrap().starts_with("# Ultar OS"));
         }
         assert_eq!(source(Lang::De), None);
+        assert_eq!(
+            brand_source(Lang::De),
+            None,
+            "German brand texts come from the pack"
+        );
+        assert_eq!(brand_source(Lang::Ar), Some(ultar_brand::text::AR));
+        assert_eq!(brand_source(Lang::En), Some(ultar_brand::text::EN));
     }
 
     #[test]

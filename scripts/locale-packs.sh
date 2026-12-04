@@ -20,10 +20,17 @@ for pack in "$SRC"/*/; do
   n=0
   for ftl in $(git ls-files "*/locales/$tag.ftl"); do
     crate=$(dirname "$(dirname "$ftl")")
-    [ -f "$crate/Cargo.toml" ] || continue            # nested folders (locales/agent) are no parts
+    suffix=
+    if [ ! -f "$crate/Cargo.toml" ]; then
+      # a folder locales/<sub>/ of a crate is the part <package>-<sub> (ultar-bus: agent, foreign)
+      suffix=-$(basename "$(dirname "$ftl")")
+      crate=$(dirname "$crate")
+      [ -f "$crate/Cargo.toml" ] || continue
+    fi
     case "$crate" in */tests|*/tests/*) continue ;; esac
     name=$(sed -n '/^\[package\]/,/^\[/s/^name *= *"\(.*\)"/\1/p' "$crate/Cargo.toml" | head -1)
     [ -n "$name" ] || continue
+    name=$name$suffix
     cp "$ftl" "$OUT/$tag/$name.ftl"
     n=$((n + 1))
   done

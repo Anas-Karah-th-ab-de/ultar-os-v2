@@ -22,8 +22,17 @@ fn finds_the_parts_of_the_source_tree() {
     let names: Vec<&str> = parts.iter().map(|p| p.name.as_str()).collect();
     assert!(names.contains(&"ultar-i18n"), "{names:?}");
     assert!(names.contains(&"ultar-settingsd"), "{names:?}");
-    // a test folder is never a part, a nested locales folder (`locales/agent`) neither
-    assert!(parts.iter().all(|p| p.dir.ends_with("locales")));
+    // a nested locales folder of a crate is a part of its own (`ultar-bus`: `locales/agent`)
+    let agent = parts.iter().find(|p| p.name == "ultar-bus-agent").unwrap();
+    assert!(agent.dir.ends_with("locales/agent"));
+    assert!(names.contains(&"ultar-bus-foreign"), "{names:?}");
+    // a test folder is never a part
+    assert!(parts
+        .iter()
+        .all(|p| p.dir.ends_with("locales") || p.dir.parent().unwrap().ends_with("locales")));
+    assert!(parts
+        .iter()
+        .all(|p| !p.dir.to_string_lossy().contains("/tests/")));
 }
 
 #[test]

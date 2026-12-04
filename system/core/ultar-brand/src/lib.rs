@@ -12,7 +12,7 @@
 //! | [`product!`], [`vendor!`], [`website!`], [`contact_email!`] … | the same facts as literals, for `concat!` in `const` text |
 //! | [`mark`] | the product mark (two open arcs): path data, box, sizes, clear space |
 //! | [`logo`] | the company logo: proportions, sizes, clear space, the bitmaps (feature `bitmaps`) |
-//! | [`text`] | brand texts in Arabic, English and German (`brand.*` keys, Arabic first) |
+//! | [`text`] | brand texts (`brand.*` keys, Arabic first; Arabic and English built in, German from its pack) |
 //! | [`release`] | the `os-release` file, the user agent of network clients, the console banner |
 //!
 //! Programs with a translator get every `brand.*` key through `ultar-i18n` (its embedded

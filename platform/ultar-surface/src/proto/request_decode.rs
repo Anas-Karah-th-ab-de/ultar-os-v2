@@ -174,7 +174,7 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
         44..=47 => decode_input(opcode, r)?,
         56 | 57 => super::visual::decode(opcode, r)?,
         58 => Request::ConfigureLook {
-            lang: super::LookLang::decode(r.u8()?)?,
+            lang: super::LookLang::decode(r)?,
             light: r.bool()?,
         },
         48 => Request::ImeKey {

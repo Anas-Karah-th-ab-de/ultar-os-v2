@@ -1,8 +1,9 @@
 //! Message tables for the command line output of `ultar-busd`.
 //!
-//! The bus sits below the i18n crate in the dependency order, so its few
-//! operator-facing lines live here: keys in the logic, text in the tables,
-//! Arabic first.
+//! Operator-facing lines of the broker (and of `ultar-init`, `ultar-launcher`, `ultar-logd`,
+//! which share [`Lang`]) live here: keys in the logic, text in the tables, Arabic first. The
+//! texts that come with a contract and reach the surfaces are catalog parts instead
+//! (`messages::agent::PART`, `messages::foreign::PART`).
 
 /// Languages the tables cover.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
