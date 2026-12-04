@@ -6,6 +6,9 @@ use ultar_bus::messages::account_local::{
     CreateUser, RemoveUser, RenameUser, SetAutoLogin, SetKind, SetPassword, SetPicture,
 };
 
+#[path = "manage_tests.rs"]
+mod manage;
+
 #[derive(Default)]
 struct FakeCreds {
     users: RefCell<BTreeMap<String, (String, String, bool)>>,
@@ -57,7 +60,7 @@ impl Credentials for FakeCreds {
         admin: Option<bool>,
     ) -> Result<(), CredError> {
         let mut users = self.users.borrow_mut();
-        let u = users.get_mut(user).ok_or(CredError::Rejected)?;
+        let u = users.get_mut(user).ok_or(CredError::Unknown)?;
         if let Some(d) = display {
             u.1 = d.into();
         }
@@ -72,7 +75,7 @@ impl Credentials for FakeCreds {
             .borrow_mut()
             .remove(user)
             .map(|_| ())
-            .ok_or(CredError::Rejected)
+            .ok_or(CredError::Unknown)
     }
 }
 
@@ -94,6 +97,13 @@ impl Homes for FakeHomes {
     fn delete(&self, name: &str) -> std::io::Result<()> {
         self.0.borrow_mut().push(format!("delete {name}"));
         Ok(())
+    }
+    fn ensure(&self, name: &str, uid: u32) -> std::io::Result<bool> {
+        if *self.1.borrow() {
+            return Err(std::io::Error::other("full"));
+        }
+        self.0.borrow_mut().push(format!("ensure {name} {uid}"));
+        Ok(true)
     }
 }
 
