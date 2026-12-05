@@ -158,6 +158,31 @@ pub fn random_u64() -> u64 {
     crate::zufall::u64()
 }
 
+/// getrandom: only from a seeded generator (zufall.rs). Not seeded yet: `GRND_NONBLOCK` answers
+/// EAGAIN, otherwise the caller sleeps and the call is repeated. `GRND_INSECURE` waits too (Linux
+/// would hand out bytes of an unseeded generator; this kernel never gives weak values).
+fn sys_getrandom(buf: u64, len: u64, flags: u64) -> Res {
+    const GRND_NONBLOCK: u64 = 1;
+    const GRND_RANDOM: u64 = 2;
+    const GRND_INSECURE: u64 = 4;
+    if flags & !(GRND_NONBLOCK | GRND_RANDOM | GRND_INSECURE) != 0
+        || flags & (GRND_RANDOM | GRND_INSECURE) == GRND_RANDOM | GRND_INSECURE
+    {
+        return Res::Val(-EINVAL);
+    }
+    let n = len.min(1 << 20) as usize;
+    let Some(mut b) = crate::mem::try_vec(n) else {
+        return Res::Val(-ENOMEM);
+    };
+    if !crate::zufall::versuchen(&mut b) {
+        if flags & GRND_NONBLOCK != 0 {
+            return Res::Val(-EAGAIN);
+        }
+        return Res::Block(Wait::Sleep(crate::arch::uptime_ms() + 10));
+    }
+    Res::Val(if put(buf, &b) { n as i64 } else { -EFAULT })
+}
+
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 
 fn cmos(r: u8) -> u8 {
@@ -656,19 +681,7 @@ pub fn dispatch(f: &mut TrapFrame) {
         292 => Res::Val(sys_dup(a[0], Some(a[1]), a[2])),
         293 => Res::Val(sys_pipe(a[0], a[1])),
         302 => Res::Val(sys_prlimit(a[1], a[3])),
-        318 => {
-            let n = a[1].min(1 << 20) as usize;
-            match crate::mem::try_vec(n) {
-                Some(mut b) => {
-                    for c in b.chunks_mut(8) {
-                        let r = random_u64().to_le_bytes();
-                        c.copy_from_slice(&r[..c.len()]);
-                    }
-                    Res::Val(if put(a[0], &b) { n as i64 } else { -EFAULT })
-                }
-                None => Res::Val(-ENOMEM),
-            }
-        }
+        318 => sys_getrandom(a[0], a[1], a[2]),
         _ => {
             crate::heap::kernel(|| {
                 let mut u = UNKNOWN.lock();
@@ -778,15 +791,17 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
         };
         match direct {
             Direct::Fill(random) => {
+                // /dev/random and /dev/urandom: only from a seeded generator; until then the reader
+                // sleeps and the call is repeated (never weak values)
+                if random && !crate::zufall::versuchen(&mut []) {
+                    return Src::Block(Wait::Sleep(crate::arch::uptime_ms() + 10));
+                }
                 let mut page = [0u8; 4096];
                 let mut done = 0;
                 while done < n {
                     let k = (n - done).min(4096);
                     if random {
-                        for c in page[..k].chunks_mut(8) {
-                            let r = random_u64().to_le_bytes();
-                            c.copy_from_slice(&r[..c.len()]);
-                        }
+                        crate::zufall::bytes(&mut page[..k]);
                     }
                     if !proc::write_user(p.space(), buf + done as u64, &page[..k]) {
                         return Src::Done(if done > 0 { done as i64 } else { -EFAULT });

@@ -1,0 +1,13 @@
+[package]
+name = "ultar-zufall"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "The kernel's random service as pure logic: SHA-256 pool, ChaCha20 DRBG with fast key erasure and reseed counter, NIST SP 800-90B health tests (repetition count, adaptive proportion, start-up) for the timing-jitter source and the check of RDRAND/RDSEED values - no_std, no hardware access, tested on the host"
+
+[lib]
+name = "ultar_zufall"
+path = "src/lib.rs"
+
+[dependencies]
