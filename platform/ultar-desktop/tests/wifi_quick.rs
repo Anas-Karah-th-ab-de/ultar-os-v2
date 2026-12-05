@@ -69,7 +69,10 @@ fn the_connected_network_can_be_left_and_set_to_connect_automatically() {
     h.click_popup(Target::WifiDisconnect);
     assert_eq!(h.take(), vec![Effect::Service(Call::Disconnect)]);
     let auto = Target::WifiAuto("KM-Office".into());
-    assert!(h.popup_target(&auto), "only for the saved, connected network");
+    assert!(
+        h.popup_target(&auto),
+        "only for the saved, connected network"
+    );
     h.click_popup(auto);
     assert_eq!(
         h.take(),

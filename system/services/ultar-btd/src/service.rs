@@ -164,7 +164,10 @@ impl BtService {
         };
         let sink = Box::new(Uinput::new(self.root.clone()));
         // an Intel controller gets its firmware first (files of linux-firmware below /lib/firmware)
-        let t = Box::new(crate::intel::WithFirmware::new(t, self.root.join("lib/firmware")));
+        let t = Box::new(crate::intel::WithFirmware::new(
+            t,
+            self.root.join("lib/firmware"),
+        ));
         self.stack = Stack::spawn(t, self.bonds_file.clone(), sink, Config::default());
         if self.stack.is_some() {
             bus.log(Record::new(Level::Info, "btd.controller_open"));

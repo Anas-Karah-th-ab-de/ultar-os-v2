@@ -36,7 +36,8 @@ pub fn page(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
 
 /// The output devices; before `audio.outputs` answered, the one in use.
 fn outputs(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
-    view.ui.add(card, Text::new(Label::key("desk.sound.outputs")))?;
+    view.ui
+        .add(card, Text::new(Label::key("desk.sound.outputs")))?;
     let list = view
         .ui
         .add(card, List::new().name(Label::key("desk.sound.outputs")))?;

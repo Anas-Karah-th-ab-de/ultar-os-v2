@@ -122,10 +122,13 @@ pub fn with_sound_and_recent(d: &mut Desktop) {
         users: vec!["system.calld".into()],
     };
     d.svc.more.mic_level = Some(45);
+    d.overview.history.record(Record::File(
+        "files://desktop/plan.txt".into(),
+        "plan.txt".into(),
+    ));
     d.overview
         .history
-        .record(Record::File("files://desktop/plan.txt".into(), "plan.txt".into()));
-    d.overview.history.record(Record::App("org.ultar.editor".into()));
+        .record(Record::App("org.ultar.editor".into()));
     d.overview.history.record(Record::Setting("display".into()));
 }
 
@@ -344,9 +347,10 @@ impl Harness {
             let before = self.shell.d.open;
             let x = Harness::middle(&p.view, p.offset.0 as f32, a.node);
             let out = match (t, &a.kind) {
-                (Some(t @ (Target::AppItem(_) | Target::StartPin(_))), k @ ActionKind::MenuChosen(_)) => {
-                    self.shell.on_popup(&t, k)
-                }
+                (
+                    Some(t @ (Target::AppItem(_) | Target::StartPin(_))),
+                    k @ ActionKind::MenuChosen(_),
+                ) => self.shell.on_popup(&t, k),
                 (Some(Target::HiddenName), ActionKind::TextChanged) => {
                     let text = p.view.ui.text(a.node).unwrap().to_owned();
                     self.shell.on_hidden_name(&text)

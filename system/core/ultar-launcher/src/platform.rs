@@ -280,7 +280,10 @@ mod tests {
         assert_eq!(missing, Err(ProbeFailure::NotStarted(ENOENT)));
         // a program that is no helper: it ends, but not with a probe answer
         let other = Platform::probe(Path::new("/bin/sh"), Path::new("/tmp"));
-        assert!(matches!(other, Err(ProbeFailure::NoAnswer(Some(_)))), "{other:?}");
+        assert!(
+            matches!(other, Err(ProbeFailure::NoAnswer(Some(_)))),
+            "{other:?}"
+        );
         assert_eq!(missing.unwrap_err().step(), "probe_start");
         assert_eq!(other.unwrap_err().step(), "probe_answer");
     }

@@ -72,14 +72,24 @@ impl Version {
         while p.len() >= 2 {
             let (kind, len) = (p[0], p[1] as usize);
             let val = p.get(2..2 + len)?;
-            let word = || val.get(..4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+            let word = || {
+                val.get(..4)
+                    .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            };
             match kind {
                 0x10 => v.cnvi_top = word()?,
                 0x11 => v.cnvr_top = word()?,
                 0x12 => v.cnvi_bt = word()?,
                 0x1c => v.image = *val.first()?,
                 0x2f => v.sbe = *val.first()?,
-                0x50 => v.fw_id = val.iter().take_while(|b| **b != 0).filter(|b| b.is_ascii_alphanumeric()).map(|b| *b as char).collect(),
+                0x50 => {
+                    v.fw_id = val
+                        .iter()
+                        .take_while(|b| **b != 0)
+                        .filter(|b| b.is_ascii_alphanumeric())
+                        .map(|b| *b as char)
+                        .collect()
+                }
                 _ => {}
             }
             seen += usize::from(matches!(kind, 0x10 | 0x11 | 0x1c));
@@ -96,7 +106,11 @@ impl Version {
     pub fn file_stem(&self) -> String {
         // type (12 bits) and step (4 bits) packed and byte-swapped, as the files are named
         let pack = |top: u32| (((top & 0xfff) << 4 | (top >> 24) & 0xf) as u16).swap_bytes();
-        let base = format!("intel/ibt-{:04x}-{:04x}", pack(self.cnvi_top), pack(self.cnvr_top));
+        let base = format!(
+            "intel/ibt-{:04x}-{:04x}",
+            pack(self.cnvi_top),
+            pack(self.cnvr_top)
+        );
         if self.variant() >= VARIANT_TWO_STAGE && self.image == IMG_BOOTLOADER {
             format!("{base}-iml")
         } else if self.variant() >= VARIANT_TWO_STAGE && !self.fw_id.is_empty() {
@@ -120,11 +134,19 @@ pub enum Outcome {
     Failed(String),
 }
 
-fn wait_for(link: &mut dyn Link, limit: Duration, mut want: impl FnMut(&[u8]) -> bool) -> Option<Vec<u8>> {
+fn wait_for(
+    link: &mut dyn Link,
+    limit: Duration,
+    mut want: impl FnMut(&[u8]) -> bool,
+) -> Option<Vec<u8>> {
     let end = Instant::now() + limit;
     loop {
-        let left = end.checked_duration_since(Instant::now()).filter(|d| !d.is_zero())?;
-        let Some(p) = link.receive(left.min(Duration::from_millis(100))) else { continue };
+        let left = end
+            .checked_duration_since(Instant::now())
+            .filter(|d| !d.is_zero())?;
+        let Some(p) = link.receive(left.min(Duration::from_millis(100))) else {
+            continue;
+        };
         if p.first() == Some(&hci::H4_EVT) && want(&p[1..]) {
             return Some(p[1..].to_vec());
         }
@@ -132,16 +154,25 @@ fn wait_for(link: &mut dyn Link, limit: Duration, mut want: impl FnMut(&[u8]) ->
 }
 
 /// Sends a command and returns the parameters of its "command complete" after the status octet.
-fn command(link: &mut dyn Link, opcode: u16, params: &[u8], limit: Duration) -> Result<Vec<u8>, String> {
+fn command(
+    link: &mut dyn Link,
+    opcode: u16,
+    params: &[u8],
+    limit: Duration,
+) -> Result<Vec<u8>, String> {
     if !link.send(&hci::command(opcode, params)) {
         return Err(format!("command {opcode:#06x} not sent"));
     }
     let [lo, hi] = opcode.to_le_bytes();
-    let ev = wait_for(link, limit, |e| e.len() >= 6 && e[0] == EV_COMMAND_COMPLETE && e[3] == lo && e[4] == hi)
-        .ok_or_else(|| format!("no answer to command {opcode:#06x}"))?;
+    let ev = wait_for(link, limit, |e| {
+        e.len() >= 6 && e[0] == EV_COMMAND_COMPLETE && e[3] == lo && e[4] == hi
+    })
+    .ok_or_else(|| format!("no answer to command {opcode:#06x}"))?;
     match ev[5] {
         0 => Ok(ev[6..].to_vec()),
-        status => Err(format!("command {opcode:#06x} refused (status {status:#04x})")),
+        status => Err(format!(
+            "command {opcode:#06x} refused (status {status:#04x})"
+        )),
     }
 }
 
@@ -191,7 +222,10 @@ fn send_payload(link: &mut dyn Link, body: &[u8]) -> Result<u32, String> {
 
 /// Sends one image (`file`: a whole `.sfi`) to a controller in a loader; the boot address.
 pub fn download(link: &mut dyn Link, v: &Version, file: &[u8]) -> Result<u32, String> {
-    let word = |at: usize| file.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    let word = |at: usize| {
+        file.get(at..at + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
     if file.len() <= RSA_HEADER || word(8) != Some(0x0001_0000) {
         return Err("not an Intel firmware image (RSA header)".into());
     }
@@ -215,11 +249,15 @@ pub fn download(link: &mut dyn Link, v: &Version, file: &[u8]) -> Result<u32, St
         other => return Err(format!("unknown signature kind {other}")),
     };
     let boot = send_payload(link, &file[body..])?;
-    let done = wait_for(link, Duration::from_secs(5), |e| e.len() >= 4 && e[0] == EV_VENDOR && e[2] == SUB_DOWNLOADED)
-        .ok_or("the controller did not confirm the download")?;
+    let done = wait_for(link, Duration::from_secs(5), |e| {
+        e.len() >= 4 && e[0] == EV_VENDOR && e[2] == SUB_DOWNLOADED
+    })
+    .ok_or("the controller did not confirm the download")?;
     match done[3] {
         0 => Ok(boot),
-        code => Err(format!("the controller rejected the firmware (result {code:#04x})")),
+        code => Err(format!(
+            "the controller rejected the firmware (result {code:#04x})"
+        )),
     }
 }
 
@@ -230,9 +268,11 @@ pub fn boot(link: &mut dyn Link, boot: u32) -> Result<(), String> {
     if !link.send(&hci::command(OP_RESET, &p)) {
         return Err("start command not sent".into());
     }
-    wait_for(link, Duration::from_secs(5), |e| e.len() >= 3 && e[0] == EV_VENDOR && e[2] == SUB_BOOTED)
-        .map(|_| ())
-        .ok_or_else(|| "the firmware did not report in after its start".into())
+    wait_for(link, Duration::from_secs(5), |e| {
+        e.len() >= 3 && e[0] == EV_VENDOR && e[2] == SUB_BOOTED
+    })
+    .map(|_| ())
+    .ok_or_else(|| "the firmware did not report in after its start".into())
 }
 
 /// Sends the device configuration (`.ddc`: entries of a length octet, then that many octets).
@@ -318,7 +358,11 @@ impl Link for Over<'_> {
 impl WithFirmware {
     /// Wraps `inner`; firmware files are looked up below `dir` (`<dir>/intel/ibt-….sfi`).
     pub fn new(inner: Box<dyn crate::runner::Transport>, dir: std::path::PathBuf) -> Self {
-        Self { inner, dir, done: false }
+        Self {
+            inner,
+            dir,
+            done: false,
+        }
     }
 
     fn prepare(&mut self) {
@@ -326,11 +370,16 @@ impl WithFirmware {
             return;
         }
         let dir = self.dir.clone();
-        let outcome = bring_up(&mut Over(self.inner.as_mut()), &|name| std::fs::read(dir.join(name)).ok());
+        let outcome = bring_up(&mut Over(self.inner.as_mut()), &|name| {
+            std::fs::read(dir.join(name)).ok()
+        });
         match outcome {
             Outcome::NotIntel => {}
             Outcome::Running => eprintln!("ultar-btd: Intel controller: firmware runs already"),
-            Outcome::Loaded(files) => eprintln!("ultar-btd: Intel controller: firmware started ({})", files.join(", ")),
+            Outcome::Loaded(files) => eprintln!(
+                "ultar-btd: Intel controller: firmware started ({})",
+                files.join(", ")
+            ),
             Outcome::Failed(why) => eprintln!("ultar-btd: Intel controller without radio: {why}"),
         }
     }

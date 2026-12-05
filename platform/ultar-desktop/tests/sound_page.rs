@@ -48,7 +48,10 @@ fn the_sound_page_shows_each_state_in_words() {
     let mut h = Harness::new(Lang::En, ThemeKind::Dark);
     h.shell.d.open = Open::Quick(QuickPage::Sound);
     h.apply(Outcome::surfaces());
-    assert!(has_text(&mut h, "desk.reason.no_service"), "no audio service");
+    assert!(
+        has_text(&mut h, "desk.reason.no_service"),
+        "no audio service"
+    );
     sound(&mut h);
     // Before `audio.outputs` answered: the output in use, chosen.
     assert!(h.popup_target(&Target::OutputChoice("hw0".into())));
@@ -84,7 +87,10 @@ fn the_microphone_level_is_watched_only_while_the_page_shows_a_recording() {
     );
     h.shell.d.svc.more.mic_level = Some(63);
     h.apply(Outcome::surfaces());
-    assert!(!has_text(&mut h, "desk.sound.mic_waiting"), "the level is shown");
+    assert!(
+        !has_text(&mut h, "desk.sound.mic_waiting"),
+        "the level is shown"
+    );
     // The page goes: the watch stops, the level is forgotten.
     h.click_popup(Target::QuickBack);
     assert_eq!(
@@ -101,7 +107,12 @@ fn the_quick_settings_actions_carry_their_names() {
     h.shell.d.presence.bus = true;
     h.shell.d.open = Open::Quick(QuickPage::Tiles);
     h.apply(Outcome::surfaces());
-    for key in ["desk.qs.settings", "desk.qs.lock", "desk.qs.shot", "desk.qs.power"] {
+    for key in [
+        "desk.qs.settings",
+        "desk.qs.lock",
+        "desk.qs.shot",
+        "desk.qs.power",
+    ] {
         assert!(has_text(&mut h, key), "{key} is written, not only a symbol");
     }
     h.click_popup(Target::Lock);

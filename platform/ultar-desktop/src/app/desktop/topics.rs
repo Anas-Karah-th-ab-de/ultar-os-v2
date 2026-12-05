@@ -142,7 +142,9 @@ impl ServiceTopics {
         let mut any = drain(&self.power, |m| svc.power.actions = Some(m));
         any |= drain(&self.session, |m| svc.power.session = Some(m));
         any |= drain(&self.audio, |m| svc.audio = Some(m));
-        any |= drain(&self.level, |m| svc.more.mic_level = Some(m.percent.min(100)));
+        any |= drain(&self.level, |m| {
+            svc.more.mic_level = Some(m.percent.min(100))
+        });
         any |= drain(&self.net, |m| svc.net = Some(m));
         any |= drain(&self.bluetooth, |m| {
             // a scan ran: an empty list after it reads "no devices found"

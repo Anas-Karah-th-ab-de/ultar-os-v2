@@ -184,7 +184,14 @@ impl Shell {
     /// Text typed into the hidden network's name field: kept in the step (a name is no
     /// secret), so that choosing the security keeps it.
     pub fn on_hidden_name(&mut self, text: &str) -> Outcome {
-        if let Some(j) = self.d.svc.wifi.joining.as_mut().filter(|j| j.hidden && !j.busy) {
+        if let Some(j) = self
+            .d
+            .svc
+            .wifi
+            .joining
+            .as_mut()
+            .filter(|j| j.hidden && !j.busy)
+        {
             j.ssid = text.chars().take(wifi::MAX_SSID).collect();
         }
         Outcome::none()

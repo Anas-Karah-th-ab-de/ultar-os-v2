@@ -13,7 +13,12 @@ impl DesktopApp {
         self.host.view(id).and_then(|v| v.target(node)).cloned()
     }
 
-    pub(super) fn action(&mut self, id: SurfaceId, kind: &ActionKind, node: ultar_ui::ui::NodeId) -> Outcome {
+    pub(super) fn action(
+        &mut self,
+        id: SurfaceId,
+        kind: &ActionKind,
+        node: ultar_ui::ui::NodeId,
+    ) -> Outcome {
         let Some(target) = self.target(id, node) else {
             return Outcome::none();
         };
@@ -39,12 +44,15 @@ impl DesktopApp {
                 self.shell.on_menu(*item)
             }
             // A pinned app dropped onto another one on the start surface.
-            (ActionKind::DragEnded { target: Some(onto), .. }, Target::StartPin(_)) => {
-                match self.target(id, *onto) {
-                    Some(onto) => self.shell.on_drop(&target, &onto),
-                    None => Outcome::none(),
-                }
-            }
+            (
+                ActionKind::DragEnded {
+                    target: Some(onto), ..
+                },
+                Target::StartPin(_),
+            ) => match self.target(id, *onto) {
+                Some(onto) => self.shell.on_drop(&target, &onto),
+                None => Outcome::none(),
+            },
             (ActionKind::Closed, Target::Menu) => self.shell.close(),
             // The join dialog: the password goes from the field (wiped) into the call.
             (ActionKind::Activated, Target::JoinConnect)

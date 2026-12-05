@@ -153,7 +153,10 @@ fn volume_output_and_screenshot() {
             Effect::Service(Call::Outputs)
         ]
     );
-    assert!(h.popup_target(&Target::Volume), "the volume stays on the page");
+    assert!(
+        h.popup_target(&Target::Volume),
+        "the volume stays on the page"
+    );
     h.shell.d.open = Open::Quick(QuickPage::Tiles);
     h.apply(Outcome::surfaces());
     h.click_popup(Target::Screenshot);

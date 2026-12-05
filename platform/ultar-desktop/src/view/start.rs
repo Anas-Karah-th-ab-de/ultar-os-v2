@@ -143,9 +143,7 @@ fn results(view: &mut View, body: NodeId, d: &Desktop, tr: &Translator) -> Resul
                 list
             }
         };
-        let id = view
-            .ui
-            .add(list, super::overview::hit_item(&hit, d, tr))?;
+        let id = view.ui.add(list, super::overview::hit_item(&hit, d, tr))?;
         view.mark(id, Target::Result(hit));
     }
     Ok(())

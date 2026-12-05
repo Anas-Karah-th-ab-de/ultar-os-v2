@@ -59,7 +59,11 @@ fn the_start_button_and_super_open_the_start_surface_with_the_caret_in_the_searc
     assert_eq!(h.shell.d.open, Open::Start(StartView::Home));
     let p = h.popup.as_ref().unwrap();
     let field = p.view.node(&Target::SearchField).unwrap();
-    assert_eq!(p.view.ui.focused(), Some(field), "typing goes to the search");
+    assert_eq!(
+        p.view.ui.focused(),
+        Some(field),
+        "typing goes to the search"
+    );
     assert!(h.popup_target(&Target::StartPin("org.ultar.files".into())));
     // A second click closes it; Super opens and closes it the same way.
     h.click_bar(Target::Start);
@@ -145,7 +149,10 @@ fn pins_are_ordered_by_dragging_and_by_their_menu_and_released_and_kept() {
     let first = h.shell.d.places.start[0].clone();
     let third = h.shell.d.places.start[2].clone();
     // Dragged onto the first cell it takes its place.
-    h.drop_popup(Target::StartPin(third.clone()), Target::StartPin(first.clone()));
+    h.drop_popup(
+        Target::StartPin(third.clone()),
+        Target::StartPin(first.clone()),
+    );
     assert_eq!(h.shell.d.places.start[0], third);
     assert_eq!(h.shell.d.places.start[1], first);
     assert_eq!(h.take(), vec![Effect::StartPins]);
@@ -251,11 +258,10 @@ fn every_state_of_the_start_surface_says_what_it_is() {
 #[test]
 fn recent_files_open_with_their_app_and_the_person_and_power_are_at_the_bottom() {
     let mut h = harness();
-    h.shell
-        .d
-        .overview
-        .history
-        .record(Record::File("files:///home/anas/Desktop/plan.txt".into(), "plan.txt".into()));
+    h.shell.d.overview.history.record(Record::File(
+        "files:///home/anas/Desktop/plan.txt".into(),
+        "plan.txt".into(),
+    ));
     h.click_bar(Target::Start);
     h.click_popup(Target::Recent(0));
     assert!(h.take().contains(&Effect::OpenFile {

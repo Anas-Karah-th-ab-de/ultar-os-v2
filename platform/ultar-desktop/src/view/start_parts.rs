@@ -108,7 +108,10 @@ pub fn pin_menu(d: &Desktop, app: &str) -> Menu {
         MenuItem::new(item::UNPIN, Label::key("desk.start.unpin")).separated(),
     ];
     if at > 0 {
-        items.push(MenuItem::new(item::EARLIER, Label::key("desk.start.earlier")));
+        items.push(MenuItem::new(
+            item::EARLIER,
+            Label::key("desk.start.earlier"),
+        ));
     }
     if at + 1 < pins.len() {
         items.push(MenuItem::new(item::LATER, Label::key("desk.start.later")));

@@ -9,11 +9,11 @@ use super::{Target, View};
 use crate::model::wifi::{self, Joining};
 use crate::model::Desktop;
 use ultar_bus::messages::net::WifiSecurity;
+use ultar_netui::join::{HiddenProblem, HIDDEN_SECURITY};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_netui::join::{HiddenProblem, HIDDEN_SECURITY};
 use ultar_ui::widgets::{
     Button, ButtonVariant, Checkbox, IconButton, Label, List, ListItem, RadioGroup, Switch, Text,
     TextField,
@@ -172,7 +172,12 @@ fn connected_tools(view: &mut View, card: NodeId, d: &Desktop, ssid: &str) -> Re
 
 /// The step of a hidden network: its name, its security, the password (not for an open
 /// one), "save this network", connect and cancel; what went wrong at its field.
-fn hidden(view: &mut View, card: NodeId, j: &Joining, problem: Option<HiddenProblem>) -> Result<(), UiError> {
+fn hidden(
+    view: &mut View,
+    card: NodeId,
+    j: &Joining,
+    problem: Option<HiddenProblem>,
+) -> Result<(), UiError> {
     head(view, card, "desk.wifi.hidden.title", None)?;
     let name = TextField::new(Label::key("desk.wifi.hidden.name"))
         .labelled()
