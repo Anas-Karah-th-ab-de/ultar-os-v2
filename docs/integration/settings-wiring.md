@@ -1,6 +1,6 @@
 # Settings – what takes effect, what waits, what is hidden
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`tools/kern-test/settings-e2e.sh`, `SETTINGS: ALLES OK`, a step of `ci.sh`); Linux (tests named per row); most rows not seen on a device
+Status: 2026-12-05 · checked against `main` ddef2a80 · Evidence: QEMU (`tools/kern-test/settings-e2e.sh`, `SETTINGS: ALLES OK`, a step of `ci.sh`); Linux (tests named per row); most rows not seen on a device
 
 ## Purpose
 
@@ -66,7 +66,7 @@ its line from section 2 to section 1.
 | Accessibility | `accessibility.large_text`, `.high_contrast`, `.reduce_motion` | shell (bar, sheets, lock screen) and the Settings window | `Look::with_access`, `Ui::set_reduce_motion`; Settings: `App::follow_access` | desktop `link.rs` tests, settings-e2e |
 | Accessibility | `accessibility.large_pointer`, `accessibility.double_click_ms` (200…1000 ms) | compositor; the shell and the Settings window follow the double-click time in their own widgets too | displayd sends both in `Request::ConfigurePointer`: a large pointer forces at least the large cursor size (`pointer.size` never shrinks below it); the interval replaces the 500 ms token (as on Windows) in title-bar double clicks and in the toolkit (`Ui::set_double_click_ms`, kept across rebuilds) | the same three, desktop `view/mod.rs` and `link.rs` tests, settings `tests/groups.rs` |
 | Accessibility | `accessibility.zoom`, `.zoom_percent` (100…800 %), `.colour_filter` | compositor | displayd sends `Request::ConfigureVisual` (again after every reconnect); the magnifier scales the output around the pointer at `zoom_percent` (100 % = as it is), the colour filter (greyscale, protanopia, deuteranopia, tritanopia, invert) is a final colour matrix over every pixel (`effects.rs`, applied to a copy of the composed frame) | compositor `tests/visual.rs`, displayd `tests/process.rs` (real settingsd + displayd + compositor), settings-e2e |
-| Accessibility | `accessibility.mono_audio` | sound server | `ultar-audiod` reads it at start and on `settings.changed`; its mixer puts both channels into every speaker, for all streams (`docs/integration/ultar-audiod.md`). `wired.rs` still labels the follower "calld + kernel" | `ultar-audiod` engine tests (`set_mono`) |
+| Accessibility | `accessibility.mono_audio` | sound server | `ultar-audiod` reads it at start and on `settings.changed`; its mixer puts both channels into every speaker, for all streams (`docs/integration/ultar-audiod.md`). `wired.rs` names it `audiod` (since 05.12.2026) | `ultar-audiod` engine tests (`set_mono`) |
 | Accessibility | `accessibility.visual_alert`, `.show_in_bar` | shell | a banner that appears while `visual_alert` is on owes a short screen flash (`Request::VisualAlert`; the compositor draws it over every window, lock screen included, and it goes by itself); `show_in_bar` keeps an accessibility button in the quick settings footer that opens Settings > Accessibility | desktop `model/notes.rs`, `view/quick.rs`, `link.rs` tests, settings-e2e |
 | Accessibility | `accessibility.sticky_keys`, `.slow_keys`, `.bounce_keys`, `.mouse_keys` | compositor | displayd sends `Request::ConfigureKeyHelpers` (again after every reconnect); the key input path (`state/key_helpers.rs`) latches a modifier pressed and released alone for the next key (twice locks it), holds a press back until it has been held 300 ms, drops a re-press of the same key within 300 ms, and turns the numeric keypad into pointer motion (20 points a step) and clicks | compositor `tests/key_helpers.rs`, displayd `tests/process.rs` (real settingsd + displayd + compositor), settings-e2e |
 | Keyboard | `keyboard.compose_key` (`none`, `alt_gr`, `menu`, `caps_lock`) | compositor | displayd sends it in `Request::ConfigureKeyHelpers`; the chosen key starts a two-key sequence that the compose table (`state/compose_table.rs`, data: common Latin accents and symbols, Arabic hamza carriers, madda and the rial sign) turns into text delivered to the keyboard's target; as Caps Lock it no longer toggles caps | the same three |
@@ -273,7 +273,6 @@ they say when their service or adapter is missing.
 - see OFFEN-PLAN 5.3a – a page "What the helper knows".
 - see OFFEN-PLAN 6.3c – the relay state is not in the Settings app.
 - see OFFEN-PLAN Abschnitt D.
-- see OFFEN-PLAN 1.7.
 
 ## History
 
