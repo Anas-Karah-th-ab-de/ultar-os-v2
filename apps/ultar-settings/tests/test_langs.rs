@@ -48,6 +48,7 @@ fn s29_test_languages_on_every_settings_area_cut_and_overlap_nothing() {
                     w.net = Some(Default::default());
                     w.bluetooth = Some(Default::default());
                     w.audio = Some(Default::default());
+                    w.system.mesh = Some(two_devices());
                 }
                 let mut app = app(&world, lang, ThemeKind::Dark, content_size(w, h), area.id);
                 app.ui.layout();
@@ -83,6 +84,23 @@ fn s29_test_languages_on_every_settings_area_cut_and_overlap_nothing() {
             .collect::<Vec<_>>()
             .join("\n")
     );
+}
+
+/// The mesh with a connected and an absent paired device (cards with every label).
+fn two_devices() -> ultar_bus::messages::mesh::MeshState {
+    use ultar_bus::messages::mesh::{DeviceKind, Grant, MeshState, Peer};
+    let mut near = Peer::new("phone-id", "KM One", DeviceKind::Phone);
+    (near.paired, near.reachable) = (true, true);
+    near.set_grants(vec![Grant::Files, Grant::Clipboard, Grant::Call, Grant::View]);
+    let mut away = Peer::new("tab-id", "Tab", DeviceKind::Tablet);
+    away.paired = true;
+    away.set_grants(vec![Grant::Control, Grant::Compute, Grant::Model]);
+    MeshState {
+        enabled: true,
+        id: "abcd2345efgh6789ijkl".into(),
+        name: "ultar-pc".into(),
+        peers: vec![near, away],
+    }
 }
 
 /// The test languages really are what they claim: longer texts, mirrored layout.

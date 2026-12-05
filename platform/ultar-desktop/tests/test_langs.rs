@@ -61,7 +61,7 @@ fn user() -> UserInfo {
 }
 
 fn shell_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
-    let cases: [(&str, Open); 10] = [
+    let cases: [(&str, Open); 11] = [
         ("desktop", Open::None),
         ("quick", Open::Quick(QuickPage::Tiles)),
         ("quick-modes", Open::Quick(QuickPage::PowerModes)),
@@ -72,12 +72,16 @@ fn shell_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
         ("power", Open::PowerMenu),
         ("menu-keyboard", Open::KeyboardMenu),
         ("menu-tile", Open::TileMenu(0)),
+        ("helper", Open::Helper),
     ];
     for (name, open) in cases {
         let d = board_desktop(lang, ThemeKind::Dark);
         let mut h = Harness::shaped(d, lang, ThemeKind::Dark, Shape::default(), screen);
         if name == "calendar" {
             board_notes(&mut h.shell.d, lang);
+        }
+        if name == "helper" {
+            helper_at_work(&mut h);
         }
         match open {
             Open::KeyboardMenu => h.click_bar(Target::Keyboard),
@@ -95,6 +99,27 @@ fn shell_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
             audit_view(&format!("{what} popup"), &mut p.view, size, problems);
         }
     }
+}
+
+/// The helper thinking on a paired device, with a step of each state and one waiting.
+fn helper_at_work(h: &mut Harness) {
+    use ultar_bus::messages::agent::{Area, Brain, Progress, Step, StepOutcome};
+    h.shell.d.overview.sources.helper = true;
+    let helper = &mut h.shell.d.overview.helper;
+    helper.brain = Some(Brain::Mesh("dev-1".into()));
+    helper.lender = "Office PC".into();
+    helper.ask("Tidy up and tell Sami I am late");
+    for outcome in [
+        StepOutcome::Done,
+        StepOutcome::NotConfirmed,
+        StepOutcome::Failed,
+        StepOutcome::NotAllowed,
+    ] {
+        let mut step = Step::new("open_app", outcome, Area::Apps);
+        step.detail = "org.ultar.phone".into();
+        helper.progress(Progress::Step(step));
+    }
+    helper.progress(Progress::Waiting("send_text".into()));
 }
 
 fn lock_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
