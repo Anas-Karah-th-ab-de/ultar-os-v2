@@ -79,7 +79,7 @@ fn dialog(world: &World, stop: Arc<AtomicBool>) -> Dialog {
             } else {
                 AuthResult::Cancelled
             };
-            let _ = request.reply(&AuthenticateReply { result });
+            let _ = request.reply(&AuthenticateReply::plain(result));
         }
     });
     Dialog { authorize, asked }

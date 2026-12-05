@@ -23,6 +23,7 @@
 pub mod activity;
 pub mod brain;
 pub mod flows;
+pub mod grant;
 pub mod help;
 pub mod links;
 pub mod memory;

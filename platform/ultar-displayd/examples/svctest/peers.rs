@@ -107,7 +107,7 @@ impl Peers {
                 } else {
                     AuthResult::Cancelled
                 };
-                let _ = r.respond::<Authenticate>(|_| Ok(AuthenticateReply { result }));
+                let _ = r.respond::<Authenticate>(|_| Ok(AuthenticateReply::plain(result)));
             }
         });
         std::thread::sleep(Duration::from_millis(200));

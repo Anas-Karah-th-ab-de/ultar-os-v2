@@ -124,7 +124,7 @@ fn setup(tag: &str, sleep: bool, with_init: bool) -> Setup {
         };
         match answer {
             Some(result) => {
-                let _ = r.respond::<Authenticate>(|_| Ok(AuthenticateReply { result }));
+                let _ = r.respond::<Authenticate>(|_| Ok(AuthenticateReply::plain(result)));
             }
             None => s.lock().unwrap().held.push(r),
         }

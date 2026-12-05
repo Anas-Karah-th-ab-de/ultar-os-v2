@@ -15,7 +15,7 @@ use ultar_bus::messages::mesh_model::Think;
 use ultar_bus::messages::mesh_remote::Act;
 use ultar_bus::messages::net::{NetOutcome, SetWifi};
 use ultar_bus::messages::power::{ActionOutcome, PowerOff, Restart};
-use ultar_bus::messages::sysdialog::{self, AuthResult, Authenticate};
+use ultar_bus::messages::sysdialog::{self, ActionSubject, AuthResult, Authenticate, Grant};
 use ultar_bus::{Client, Text, TextArg};
 
 pub(crate) const CALL_TIME: Duration = Duration::from_secs(5);
@@ -210,29 +210,34 @@ impl BusTools<'_> {
         }
     }
 
-    /// The person confirms a dangerous action in the system dialog (an administrator's
-    /// password); without that nothing happens.
+    /// The person confirms a dangerous action without arguments in the system dialog (an
+    /// administrator's password) and the grant is spent at once; without that nothing happens.
     pub(crate) fn confirmed(&self, tool: &str) -> bool {
-        self.confirmed_for(tool, &[])
+        let action = ActionSubject::new(tool, &[]);
+        self.confirmed_for(&action)
+            .is_some_and(|approval| approval.spend(&action))
     }
 
-    /// Like [`Self::confirmed`], and the dialog names what the action is used on
-    /// (`on`: data, the arguments of the action's text).
-    pub(crate) fn confirmed_for(&self, tool: &str, on: &[&str]) -> bool {
+    /// Asks the person to confirm `action` in the system dialog: the dialog shows the text made
+    /// from `action` (the tool and every argument, verbatim) and answers with a grant bound to
+    /// its digest. `None`: not confirmed. The grant is spent right before the action runs
+    /// ([`Approval::spend`]), with the action as it is then.
+    pub(crate) fn confirmed_for(&self, action: &ActionSubject) -> Option<Approval> {
         // whoever watches sees that this step waits for the person
-        self.note(&Progress::Waiting(tool.to_owned()));
-        let mut action = Text::key(&format!("agent.action.{tool}"));
-        for word in on {
-            action = action.with(TextArg::Verbatim((*word).to_owned()));
-        }
+        self.note(&Progress::Waiting(action.tool.clone()));
         let ask = Authenticate {
             app_id: APP_ID.to_owned(),
             app_name: "helper".to_owned(),
-            action,
+            action: action.text(),
+            subject: Some(action.clone()),
         };
+        let asked_ms = crate::grant::now_ms();
         let wait = Duration::from_millis(sysdialog::CALL_TIMEOUT_MS);
-        let reply = self.client.call(&ask, wait);
-        reply.is_ok_and(|r| r.result == AuthResult::Authorized)
+        let reply = self.client.call(&ask, wait).ok()?;
+        (reply.result == AuthResult::Authorized).then_some(Approval {
+            grant: reply.grant,
+            asked_ms,
+        })
     }
 
     fn power(&self, tool: &str) -> Outcome {
@@ -244,21 +249,37 @@ impl BusTools<'_> {
     }
 }
 
+/// A confirmation the person gave, not yet used.
+pub(crate) struct Approval {
+    grant: Option<Grant>,
+    asked_ms: u64,
+}
+
+impl Approval {
+    /// Spends the grant for `action`, the action exactly as it runs now: `false` when the
+    /// grant is for another action, used already, older than its question or than a minute.
+    pub(crate) fn spend(self, action: &ActionSubject) -> bool {
+        let now = crate::grant::now_ms();
+        crate::grant::ledger()
+            .spend(self.grant.as_ref(), action, self.asked_ms, now)
+            .is_ok()
+    }
+}
+
+/// The action `call` of `tool` stands for: the tool and every argument it declares, in that
+/// order, as the call carries them – what is confirmed and what runs are made alike from it.
+pub(crate) fn subject_of(tool: &tools::Tool, call: &Call) -> ActionSubject {
+    let args: Vec<(&str, &str)> = tool.args.iter().map(|a| (*a, call.arg(a))).collect();
+    ActionSubject::new(tool.name, &args)
+}
+
 impl BusTools<'_> {
-    /// What the dialog names besides the action (`Err`: the step cannot happen, so nobody
-    /// is asked to confirm it). A change of a document is checked first, and Ultar Office
-    /// must be there; a message must have a number and words: nobody confirms what cannot
-    /// happen.
-    /// What the system dialog names besides the action, or the refusal before any dialog: a
-    /// change of a document needs Ultar Office and a valid change, nobody confirms what cannot
-    /// happen; every argument of a dangerous tool, in the order the tool declares them (the
-    /// action's text places them), so the person confirms the exact target – the receiver and
-    /// the words of a message, the app, the document – not only the kind of action.
-    fn shown_in_dialog<'c>(
-        &self,
-        tool: &tools::Tool,
-        call: &'c Call,
-    ) -> Result<Vec<&'c str>, Outcome> {
+    /// The refusal before any dialog (`Err`: the step cannot happen, so nobody is asked to
+    /// confirm it): a change of a document needs Ultar Office and a valid change, a message a
+    /// number and words. What the dialog then names is [`subject_of`]: every argument of the
+    /// tool, in declared order – the receiver and the words of a message, the app, the
+    /// document – not only the kind of action.
+    fn refused_before_dialog(&self, tool: &tools::Tool, call: &Call) -> Result<(), Outcome> {
         if tool.name == "office_change" {
             if let Some(why) = crate::toolbox_office::refused(call) {
                 return Err(done(false, why));
@@ -273,10 +294,7 @@ impl BusTools<'_> {
         if let Some(why) = crate::toolbox_send::refused(tool.name, call) {
             return Err(done(false, why));
         }
-        if tool.risk != Risk::Dangerous {
-            return Ok(Vec::new());
-        }
-        Ok(tool.args.iter().map(|a| call.arg(a)).collect())
+        Ok(())
     }
 }
 
@@ -304,16 +322,25 @@ impl Toolbox for BusTools<'_> {
         };
         // the badge "Helper" on the app's windows while this step works there
         let _marked = crate::toolbox_marks::Marked::begin(self.client, tool.name);
-        let on = match self.shown_in_dialog(tool, call) {
-            Ok(on) => on,
-            Err(refused) => return refused,
-        };
-        // a confirmation that arrives after the person stopped the request counts for nothing
-        if tool.risk == Risk::Dangerous && (!self.confirmed_for(tool.name, &on) || self.stopped()) {
-            return (
-                StepOutcome::NotConfirmed,
-                "the person did not confirm".to_owned(),
-            );
+        if let Err(refused) = self.refused_before_dialog(tool, call) {
+            return refused;
+        }
+        if tool.risk == Risk::Dangerous {
+            let approval = self.confirmed_for(&subject_of(tool, call));
+            // a confirmation that arrives after the person stopped the request counts for
+            // nothing; one for another action (or a used one) neither
+            let Some(approval) = approval.filter(|_| !self.stopped()) else {
+                return (
+                    StepOutcome::NotConfirmed,
+                    "the person did not confirm".to_owned(),
+                );
+            };
+            if !approval.spend(&subject_of(tool, call)) {
+                return (
+                    StepOutcome::NotConfirmed,
+                    "the confirmation does not fit this action".to_owned(),
+                );
+            }
         }
         let elsewhere = self
             .run_system(tool.name, call)

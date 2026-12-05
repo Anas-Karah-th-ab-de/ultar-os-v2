@@ -21,7 +21,7 @@ use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirm, PairConfirmRep
 use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_bus::messages::settings::{Changed, PendingConfirmation, PendingResolved};
 use ultar_bus::messages::sysdialog::{
-    AskPermission, Authenticate, AuthenticateReply, Decision, PermissionReply, SERVICE,
+    AskPermission, Authenticate, Decision, PermissionReply, SERVICE,
 };
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
 use ultar_surface::client::WindowConfig;
@@ -221,7 +221,7 @@ impl DialogApp {
                 if let Some(call) = self.calls.remove(&id) {
                     let _ = match answer {
                         Answer::Permission(decision) => call.reply(&PermissionReply { decision }),
-                        Answer::Authenticate(result) => call.reply(&AuthenticateReply { result }),
+                        Answer::Authenticate(reply) => call.reply(&reply),
                         Answer::Keep(_) => call.reply(&PermissionReply {
                             decision: Decision::Deny,
                         }),
