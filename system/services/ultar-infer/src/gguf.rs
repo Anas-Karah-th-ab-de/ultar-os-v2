@@ -4,10 +4,10 @@
 //! `dims[1]` die Ausgaenge, `dims[2]` bei Experten-Tensoren die Expertennummer.
 
 use std::collections::HashMap;
-use std::fs::File;
 use std::path::Path;
+use std::sync::Arc;
 
-use memmap2::Mmap;
+use ultar_hal_vk::Mapping;
 
 use crate::quant::GgmlType;
 
@@ -85,7 +85,7 @@ impl TensorInfo {
 }
 
 pub struct Gguf {
-    pub map: Mmap,
+    pub map: Arc<Mapping>,
     pub meta: HashMap<String, Value>,
     pub tensors: Vec<TensorInfo>,
     index: HashMap<String, usize>,
@@ -123,14 +123,20 @@ impl<'a> Rd<'a> {
     fn u8(&mut self) -> Result<u8, GgufError> {
         Ok(self.take(1)?[0])
     }
+    /// The next `N` bytes as an array.
+    fn array<const N: usize>(&mut self) -> Result<[u8; N], GgufError> {
+        let mut a = [0u8; N];
+        a.copy_from_slice(self.take(N)?);
+        Ok(a)
+    }
     fn u16(&mut self) -> Result<u16, GgufError> {
-        Ok(u16::from_le_bytes(self.take(2)?.try_into().unwrap()))
+        Ok(u16::from_le_bytes(self.array()?))
     }
     fn u32(&mut self) -> Result<u32, GgufError> {
-        Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+        Ok(u32::from_le_bytes(self.array()?))
     }
     fn u64(&mut self) -> Result<u64, GgufError> {
-        Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+        Ok(u64::from_le_bytes(self.array()?))
     }
     fn string(&mut self) -> Result<String, GgufError> {
         let n = self.u64()? as usize;
@@ -167,9 +173,8 @@ impl<'a> Rd<'a> {
 
 impl Gguf {
     pub fn open(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
-        let f = File::open(path)?;
-        // SAFETY: Datei wird nur gelesen; Aenderungen von aussen waehrend des Laufs sind nicht vorgesehen.
-        let map = unsafe { Mmap::map(&f)? };
+        // nur lesende Einblendung (ultar-hal-vk); geteilt, damit importierte Gewichte sie festhalten
+        let map = Arc::new(Mapping::open(path)?);
         let (meta, tensors, alignment, data_offset) = Self::parse(&map)?;
         let index = tensors
             .iter()

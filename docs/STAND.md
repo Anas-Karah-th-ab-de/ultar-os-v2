@@ -75,7 +75,7 @@ E610: Erkennung, interne Schleife, MSI-X.
 
 ## 3. Unter Linux belegt (Tests; weder QEMU noch Gerät)
 
-- Dateien im Verbund und über den Starter: `ultar-mesh/tests/files_gate.rs`, `ultar-launcher/tests/handover.rs`
+- Dateien im Verbund und über den Starter: `ultar-mesh/tests/files_gate.rs`, `ultar-launcher/tests/handover.rs` und `tests/handover_apps.rs`
   (am Gerät teilweise, 1.1); Kopplung, Netz, Relais, Beglaubigung des Verbunds (6.2, 6.3) – zwei echte Geräte nie.
 - Fremd-Apps: Android-Ablauf mit Testapp (`tools/foreign/android-e2e.sh`, 3.1).
 - `stage0` (Prüfung von `verity.sig`, Zähler): 17 Tests; in der Startkette des Ultar-Kerns läuft `stage0` nicht (7.3a).

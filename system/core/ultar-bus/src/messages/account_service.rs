@@ -61,8 +61,10 @@ pub struct Pairing {
     pub url: String,
     /// The same address with the code (for the QR code).
     pub url_complete: String,
-    /// Minutes until the code runs out (at least 1 while it is valid).
-    pub minutes_left: u32,
+    /// Minutes until the code runs out (at least 1 while it is valid). The name on the bus stays
+    /// `minutes_left` (older peers).
+    #[serde(rename = "minutes_left")]
+    pub minutes_remaining: u32,
 }
 
 /// A service of the account that can be switched per device (§12.1 "Dienste des Kontos").

@@ -75,11 +75,12 @@ fn byte_map() -> [char; 256] {
     let mut n = 0u32;
     for b in 0..256u32 {
         let keep = (33..=126).contains(&b) || (161..=172).contains(&b) || (174..=255).contains(&b);
+        // b < 256 and 255 + n < 512: both are Unicode scalar values (Latin-1, Latin Extended)
         m[b as usize] = if keep {
-            char::from_u32(b).unwrap()
+            char::from(b as u8)
         } else {
             n += 1;
-            char::from_u32(255 + n).unwrap()
+            char::from_u32(255 + n).unwrap_or(char::REPLACEMENT_CHARACTER)
         };
     }
     m
@@ -155,18 +156,8 @@ fn match_at(
 ) -> usize {
     let n = cs.len();
     // 1) Kontraktionen (Gross/Klein egal)
-    if cs[i] == '\'' {
-        for suf in ["s", "t", "re", "ve", "m", "ll", "d"] {
-            let l = suf.len();
-            if i + l < n
-                && cs[i + 1..=i + l]
-                    .iter()
-                    .zip(suf.chars())
-                    .all(|(a, b)| a.to_ascii_lowercase() == b)
-            {
-                return i + 1 + l;
-            }
-        }
+    if let Some(e) = contraction(cs, i) {
+        return e;
     }
     let extend_lm = |mut j: usize| {
         while j < n && lm(j) {
@@ -187,6 +178,36 @@ fn match_at(
         return i + 1;
     }
     // 4) ' ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*'
+    if let Some(e) = punct_run(cs, i, other) {
+        return e;
+    }
+    // Ab hier ist cs[i] Leerraum
+    space_run(cs, cats, i)
+}
+
+/// 1) Kontraktion `'s|'t|'re|'ve|'m|'ll|'d` ab `i` (Gross/Klein egal): Ende
+fn contraction(cs: &[char], i: usize) -> Option<usize> {
+    let n = cs.len();
+    if cs[i] != '\'' {
+        return None;
+    }
+    for suf in ["s", "t", "re", "ve", "m", "ll", "d"] {
+        let l = suf.len();
+        if i + l < n
+            && cs[i + 1..=i + l]
+                .iter()
+                .zip(suf.chars())
+                .all(|(a, b)| a.to_ascii_lowercase() == b)
+        {
+            return Some(i + 1 + l);
+        }
+    }
+    None
+}
+
+/// 4) ` ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*` ab `i`: Ende
+fn punct_run(cs: &[char], i: usize, other: &dyn Fn(usize) -> bool) -> Option<usize> {
+    let n = cs.len();
     let start4 = if cs[i] == ' ' && i + 1 < n && other(i + 1) {
         Some(i + 1)
     } else if other(i) {
@@ -201,9 +222,14 @@ fn match_at(
         while j < n && is_crlf(cs[j]) {
             j += 1;
         }
-        return j;
+        return Some(j);
     }
-    // Ab hier ist cs[i] Leerraum
+    None
+}
+
+/// 5)–7) Leerraum ab `i`: Ende
+fn space_run(cs: &[char], cats: &[Cat], i: usize) -> usize {
+    let n = cs.len();
     let mut j = i;
     while j < n && cats[j] == Cat::Space {
         j += 1;
@@ -224,6 +250,26 @@ fn match_at(
     j
 }
 
+/// Sondertoken (Steuer-, Nutzer-, Unbekannt-Token mit Text): laengste zuerst, bei gleicher Laenge nach ID
+fn specials(tokens: &[String], types: &[TokenType]) -> Vec<(String, u32, TokenType)> {
+    let mut specials: Vec<(String, u32, TokenType)> = tokens
+        .iter()
+        .zip(types)
+        .enumerate()
+        .filter(|(_, (t, ty))| {
+            !t.is_empty()
+                && matches!(
+                    ty,
+                    TokenType::Control | TokenType::UserDefined | TokenType::Unknown
+                )
+        })
+        .map(|(i, (t, ty))| (t.clone(), i as u32, *ty))
+        .collect();
+    // laengste zuerst; bei gleicher Laenge stabile Reihenfolge nach ID
+    specials.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then(a.1.cmp(&b.1)));
+    specials
+}
+
 fn arr<'a>(g: &'a Gguf, key: &str) -> Result<&'a [crate::gguf::Value], TokError> {
     g.get(key)
         .and_then(|v| v.as_arr())
@@ -232,28 +278,7 @@ fn arr<'a>(g: &'a Gguf, key: &str) -> Result<&'a [crate::gguf::Value], TokError>
 
 impl Tokenizer {
     pub fn from_gguf(g: &Gguf) -> Result<Self, TokError> {
-        let model = g
-            .get("tokenizer.ggml.model")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        if model != "gpt2" {
-            return Err(TokError(format!(
-                "Tokenizer-Modell {model} nicht unterstuetzt"
-            )));
-        }
-        let pre_name = g
-            .get("tokenizer.ggml.pre")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        let pre = match pre_name {
-            "qwen35" => PreTokenizer::Qwen35,
-            "qwen2" => PreTokenizer::Qwen2,
-            p => {
-                return Err(TokError(format!(
-                    "Vor-Tokenisierung {p} nicht unterstuetzt"
-                )))
-            }
-        };
+        let pre = Self::kind(g)?;
         let tokens: Vec<String> = arr(g, "tokenizer.ggml.tokens")?
             .iter()
             .map(|v| v.as_str().unwrap_or("").to_string())
@@ -279,21 +304,7 @@ impl Tokenizer {
             .enumerate()
             .map(|(i, t)| (t.clone(), i as u32))
             .collect();
-        let mut specials: Vec<(String, u32, TokenType)> = tokens
-            .iter()
-            .zip(&types)
-            .enumerate()
-            .filter(|(_, (t, ty))| {
-                !t.is_empty()
-                    && matches!(
-                        ty,
-                        TokenType::Control | TokenType::UserDefined | TokenType::Unknown
-                    )
-            })
-            .map(|(i, (t, ty))| (t.clone(), i as u32, *ty))
-            .collect();
-        // laengste zuerst; bei gleicher Laenge stabile Reihenfolge nach ID
-        specials.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then(a.1.cmp(&b.1)));
+        let specials = specials(&tokens, &types);
         let byte_to_char = byte_map();
         let char_to_byte = byte_to_char
             .iter()
@@ -318,6 +329,30 @@ impl Tokenizer {
                 .unwrap_or(0)
                 != 0,
         })
+    }
+
+    /// Tokenizer-Modell (nur gpt2) und Vor-Tokenisierung
+    fn kind(g: &Gguf) -> Result<PreTokenizer, TokError> {
+        let model = g
+            .get("tokenizer.ggml.model")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if model != "gpt2" {
+            return Err(TokError(format!(
+                "Tokenizer-Modell {model} nicht unterstuetzt"
+            )));
+        }
+        let pre_name = g
+            .get("tokenizer.ggml.pre")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        match pre_name {
+            "qwen35" => Ok(PreTokenizer::Qwen35),
+            "qwen2" => Ok(PreTokenizer::Qwen2),
+            p => Err(TokError(format!(
+                "Vor-Tokenisierung {p} nicht unterstuetzt"
+            ))),
+        }
     }
 
     pub fn n_vocab(&self) -> usize {
@@ -445,11 +480,10 @@ impl Tokenizer {
             TokenType::UserDefined => self.tokens[i].as_bytes().to_vec(),
             _ => self.tokens[i]
                 .chars()
-                .map(|c| match self.char_to_byte.get(&c) {
+                .flat_map(|c| match self.char_to_byte.get(&c) {
                     Some(&b) => vec![b],
                     None => c.to_string().into_bytes(),
                 })
-                .flatten()
                 .collect(),
         }
     }

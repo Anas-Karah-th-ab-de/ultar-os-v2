@@ -218,8 +218,7 @@ pub struct Node {
     pub(crate) reported: BTreeMap<String, Activity>,
     pub(crate) offers: Offers,
     pub(crate) clip: crate::clip_share::ClipState,
-    pub(crate) thinking: u64,
-    pub(crate) serving: u32,
+    pub(crate) remote: crate::remote::Remote,
     pub(crate) views: Views,
     pub(crate) calls: crate::calls::Calls,
     /// Who opens the person's files for this service ([`Node::set_file_gate`]).
@@ -243,8 +242,7 @@ impl Node {
             reported: BTreeMap::new(),
             offers: Offers::default(),
             clip: crate::clip_share::ClipState::default(),
-            thinking: 0,
-            serving: 0,
+            remote: crate::remote::Remote::default(),
             views: Views::default(),
             gate: None,
         }

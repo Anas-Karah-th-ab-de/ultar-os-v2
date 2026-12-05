@@ -78,7 +78,7 @@ impl GgmlType {
     pub fn row_bytes(self, n: usize) -> usize {
         let (be, bb) = self.block();
         assert!(
-            n % be == 0,
+            n.is_multiple_of(be),
             "Zeilenlaenge {n} kein Vielfaches von {be} ({self:?})"
         );
         n / be * bb
@@ -107,13 +107,25 @@ fn scale_min_k4(j: usize, q: &[u8]) -> (u8, u8) {
     }
 }
 
+impl GgmlType {
+    /// Ob [`dequant_row`] dieses Format kennt (Pruefung beim Laden: `ModelDesc::from_gguf`)
+    pub fn can_dequant(self) -> bool {
+        matches!(
+            self,
+            Self::F32 | Self::F16 | Self::BF16 | Self::Q8_0 | Self::Q4K | Self::Q5K | Self::Q6K
+        )
+    }
+}
+
 /// Dequantisiert eine Zeile `src` (n Elemente) nach `dst`.
+///
+/// Formate ohne Dequantisierung ([`GgmlType::can_dequant`] falsch) lehnt schon das Laden des Modells
+/// ab (`ModelDesc::from_gguf`); kommt trotzdem eines an, wird `dst` mit NaN gefuellt statt abzubrechen.
 pub fn dequant_row(ty: GgmlType, src: &[u8], dst: &mut [f32]) {
-    let n = dst.len();
     match ty {
         GgmlType::F32 => {
-            for (i, d) in dst.iter_mut().enumerate() {
-                *d = f32::from_le_bytes(src[i * 4..i * 4 + 4].try_into().unwrap());
+            for (d, c) in dst.iter_mut().zip(src.chunks_exact(4)) {
+                *d = f32::from_le_bytes([c[0], c[1], c[2], c[3]]);
             }
         }
         GgmlType::F16 => {
@@ -126,89 +138,97 @@ pub fn dequant_row(ty: GgmlType, src: &[u8], dst: &mut [f32]) {
                 *d = bf16::from_le_bytes([src[i * 2], src[i * 2 + 1]]).to_f32();
             }
         }
-        GgmlType::Q8_0 => {
-            for (bi, out) in dst.chunks_mut(32).enumerate() {
-                let b = &src[bi * 34..bi * 34 + 34];
-                let d = h(b, 0);
-                for (l, o) in out.iter_mut().enumerate() {
-                    *o = d * (b[2 + l] as i8) as f32;
-                }
+        GgmlType::Q8_0 => deq_q8_0(src, dst),
+        GgmlType::Q4K => deq_q4k(src, dst),
+        GgmlType::Q5K => deq_q5k(src, dst),
+        GgmlType::Q6K => deq_q6k(src, dst),
+        _ => dst.fill(f32::NAN),
+    }
+}
+
+fn deq_q8_0(src: &[u8], dst: &mut [f32]) {
+    for (bi, out) in dst.chunks_mut(32).enumerate() {
+        let b = &src[bi * 34..bi * 34 + 34];
+        let d = h(b, 0);
+        for (l, o) in out.iter_mut().enumerate() {
+            *o = d * (b[2 + l] as i8) as f32;
+        }
+    }
+}
+
+fn deq_q4k(src: &[u8], dst: &mut [f32]) {
+    for (bi, y) in dst.chunks_mut(QK_K).enumerate() {
+        let b = &src[bi * 144..bi * 144 + 144];
+        let d = h(b, 0);
+        let dmin = h(b, 2);
+        let sc = &b[4..16];
+        let qs = &b[16..144];
+        let mut is = 0;
+        for j in 0..4 {
+            let q = &qs[j * 32..j * 32 + 32];
+            let (s1, m1) = scale_min_k4(is, sc);
+            let (s2, m2) = scale_min_k4(is + 1, sc);
+            let (d1, mm1) = (d * s1 as f32, dmin * m1 as f32);
+            let (d2, mm2) = (d * s2 as f32, dmin * m2 as f32);
+            for l in 0..32 {
+                y[j * 64 + l] = d1 * (q[l] & 0xF) as f32 - mm1;
+                y[j * 64 + 32 + l] = d2 * (q[l] >> 4) as f32 - mm2;
+            }
+            is += 2;
+        }
+    }
+}
+
+fn deq_q5k(src: &[u8], dst: &mut [f32]) {
+    for (bi, y) in dst.chunks_mut(QK_K).enumerate() {
+        let b = &src[bi * 176..bi * 176 + 176];
+        let d = h(b, 0);
+        let dmin = h(b, 2);
+        let sc = &b[4..16];
+        let qh = &b[16..48];
+        let qs = &b[48..176];
+        let mut is = 0;
+        let (mut u1, mut u2) = (1u8, 2u8);
+        for j in 0..4 {
+            let ql = &qs[j * 32..j * 32 + 32];
+            let (s1, m1) = scale_min_k4(is, sc);
+            let (s2, m2) = scale_min_k4(is + 1, sc);
+            let (d1, mm1) = (d * s1 as f32, dmin * m1 as f32);
+            let (d2, mm2) = (d * s2 as f32, dmin * m2 as f32);
+            for l in 0..32 {
+                let hi1 = if qh[l] & u1 != 0 { 16 } else { 0 };
+                let hi2 = if qh[l] & u2 != 0 { 16 } else { 0 };
+                y[j * 64 + l] = d1 * ((ql[l] & 0xF) + hi1) as f32 - mm1;
+                y[j * 64 + 32 + l] = d2 * ((ql[l] >> 4) + hi2) as f32 - mm2;
+            }
+            is += 2;
+            u1 <<= 2;
+            u2 <<= 2;
+        }
+    }
+}
+
+fn deq_q6k(src: &[u8], dst: &mut [f32]) {
+    for (bi, y) in dst.chunks_mut(QK_K).enumerate() {
+        let b = &src[bi * 210..bi * 210 + 210];
+        let d = h(b, 208);
+        for half in 0..2 {
+            let ql = &b[half * 64..half * 64 + 64];
+            let qh = &b[128 + half * 32..128 + half * 32 + 32];
+            let sc = &b[192 + half * 8..192 + half * 8 + 8];
+            let yy = &mut y[half * 128..half * 128 + 128];
+            for l in 0..32 {
+                let is = l / 16;
+                let q1 = ((ql[l] & 0xF) | ((qh[l] & 3) << 4)) as i32 - 32;
+                let q2 = ((ql[l + 32] & 0xF) | (((qh[l] >> 2) & 3) << 4)) as i32 - 32;
+                let q3 = ((ql[l] >> 4) | (((qh[l] >> 4) & 3) << 4)) as i32 - 32;
+                let q4 = ((ql[l + 32] >> 4) | (((qh[l] >> 6) & 3) << 4)) as i32 - 32;
+                yy[l] = d * (sc[is] as i8) as f32 * q1 as f32;
+                yy[l + 32] = d * (sc[is + 2] as i8) as f32 * q2 as f32;
+                yy[l + 64] = d * (sc[is + 4] as i8) as f32 * q3 as f32;
+                yy[l + 96] = d * (sc[is + 6] as i8) as f32 * q4 as f32;
             }
         }
-        GgmlType::Q4K => {
-            for (bi, y) in dst.chunks_mut(QK_K).enumerate() {
-                let b = &src[bi * 144..bi * 144 + 144];
-                let d = h(b, 0);
-                let dmin = h(b, 2);
-                let sc = &b[4..16];
-                let qs = &b[16..144];
-                let mut is = 0;
-                for j in 0..4 {
-                    let q = &qs[j * 32..j * 32 + 32];
-                    let (s1, m1) = scale_min_k4(is, sc);
-                    let (s2, m2) = scale_min_k4(is + 1, sc);
-                    let (d1, mm1) = (d * s1 as f32, dmin * m1 as f32);
-                    let (d2, mm2) = (d * s2 as f32, dmin * m2 as f32);
-                    for l in 0..32 {
-                        y[j * 64 + l] = d1 * (q[l] & 0xF) as f32 - mm1;
-                        y[j * 64 + 32 + l] = d2 * (q[l] >> 4) as f32 - mm2;
-                    }
-                    is += 2;
-                }
-            }
-        }
-        GgmlType::Q5K => {
-            for (bi, y) in dst.chunks_mut(QK_K).enumerate() {
-                let b = &src[bi * 176..bi * 176 + 176];
-                let d = h(b, 0);
-                let dmin = h(b, 2);
-                let sc = &b[4..16];
-                let qh = &b[16..48];
-                let qs = &b[48..176];
-                let mut is = 0;
-                let (mut u1, mut u2) = (1u8, 2u8);
-                for j in 0..4 {
-                    let ql = &qs[j * 32..j * 32 + 32];
-                    let (s1, m1) = scale_min_k4(is, sc);
-                    let (s2, m2) = scale_min_k4(is + 1, sc);
-                    let (d1, mm1) = (d * s1 as f32, dmin * m1 as f32);
-                    let (d2, mm2) = (d * s2 as f32, dmin * m2 as f32);
-                    for l in 0..32 {
-                        let hi1 = if qh[l] & u1 != 0 { 16 } else { 0 };
-                        let hi2 = if qh[l] & u2 != 0 { 16 } else { 0 };
-                        y[j * 64 + l] = d1 * ((ql[l] & 0xF) + hi1) as f32 - mm1;
-                        y[j * 64 + 32 + l] = d2 * ((ql[l] >> 4) + hi2) as f32 - mm2;
-                    }
-                    is += 2;
-                    u1 <<= 2;
-                    u2 <<= 2;
-                }
-            }
-        }
-        GgmlType::Q6K => {
-            for (bi, y) in dst.chunks_mut(QK_K).enumerate() {
-                let b = &src[bi * 210..bi * 210 + 210];
-                let d = h(b, 208);
-                for half in 0..2 {
-                    let ql = &b[half * 64..half * 64 + 64];
-                    let qh = &b[128 + half * 32..128 + half * 32 + 32];
-                    let sc = &b[192 + half * 8..192 + half * 8 + 8];
-                    let yy = &mut y[half * 128..half * 128 + 128];
-                    for l in 0..32 {
-                        let is = l / 16;
-                        let q1 = ((ql[l] & 0xF) | ((qh[l] & 3) << 4)) as i32 - 32;
-                        let q2 = ((ql[l + 32] & 0xF) | (((qh[l] >> 2) & 3) << 4)) as i32 - 32;
-                        let q3 = ((ql[l] >> 4) | (((qh[l] >> 4) & 3) << 4)) as i32 - 32;
-                        let q4 = ((ql[l + 32] >> 4) | (((qh[l] >> 6) & 3) << 4)) as i32 - 32;
-                        yy[l] = d * (sc[is] as i8) as f32 * q1 as f32;
-                        yy[l + 32] = d * (sc[is + 2] as i8) as f32 * q2 as f32;
-                        yy[l + 64] = d * (sc[is + 4] as i8) as f32 * q3 as f32;
-                        yy[l + 96] = d * (sc[is + 6] as i8) as f32 * q4 as f32;
-                    }
-                }
-            }
-        }
-        t => unimplemented!("Dequantisierung {t:?} (n={n})"),
     }
 }
 

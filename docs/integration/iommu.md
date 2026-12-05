@@ -12,7 +12,7 @@ ist, löst einen Fehler aus statt eines Zugriffs. Der Kern schaltet VT-d in `mai
 
 ## Aufbau
 
-Code: `kernel/ultar-kern/src/iommu.rs`.
+Code: `kernel/ultar-kern/src/iommu.rs` and `kernel/ultar-kern/src/iommu/dmar.rs` (DMAR table); ACPI tables are found by `kernel/ultar-kern/src/acpi.rs`.
 
 - **DMAR** (ACPI): nennt die Remapping-Einheiten (DRHD) mit Registerbasis (`units`). Die erste CAP bestimmt die
   Adressbreite (SAGAW: Bit 9 = 39 Bit/3 Ebenen, Bit 10 = 48 Bit/4 Ebenen).

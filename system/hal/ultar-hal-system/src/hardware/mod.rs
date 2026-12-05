@@ -130,6 +130,14 @@ impl HardwareReader {
         Ok(text.map(|text| KernelDeviceInfo::parse(&text)))
     }
 
+    /// The machine's model: from the Ultar device description, else from sysfs.
+    fn machine(&self) -> Result<Option<String>, HardwareError> {
+        match self.device_info()?.and_then(|info| info.model) {
+            Some(model) => Ok(Some(model)),
+            None => sysfs::machine(&self.root),
+        }
+    }
+
     /// Enumerates the devices of the system from all available sources.
     pub fn inventory(&self) -> Result<Inventory, HardwareError> {
         let pci = sysfs::read_pci(&self.root)?;
@@ -137,10 +145,7 @@ impl HardwareReader {
         if pci.is_none() && usb.is_none() {
             return Err(HardwareError::NoSource);
         }
-        let machine = match self.device_info()?.and_then(|info| info.model) {
-            Some(model) => Some(model),
-            None => sysfs::machine(&self.root)?,
-        };
+        let machine = self.machine()?;
         let mut inventory = Inventory {
             machine,
             sources: Sources {

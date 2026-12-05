@@ -42,6 +42,7 @@ members = [
     "system/services/ultar-btd",
     "system/services/ultar-volumed",
     "system/hal/ultar-hal-system",
+    "system/hal/ultar-hal-vk",
     "system/core/ultar-bus",
     "system/core/ultar-driverpkg",
     "system/core/ultar-devd",
@@ -193,6 +194,8 @@ opt-level = 3
 opt-level = 3
 # Eigener Rechenweg: Prozessor-Teile (Tokenizer, Referenz, Aufzeichnen) auf Geschwindigkeit
 [profile.release.package.ultar-infer]
+opt-level = 3
+[profile.release.package.ultar-hal-vk]
 opt-level = 3
 
 # Browser: Zeichnen und Zusammensetzen auf Geschwindigkeit

@@ -10,7 +10,7 @@ No 3D (VIRGL), no cursor queue. **QEMU is the only host it ran on.**
 
 ## Structure
 
-`kernel/ultar-kern/src/drivers/virtio_gpu.rs` on top of `drivers/virtio.rs` (modern PCI transport, split queue);
+`kernel/ultar-kern/src/drivers/virtio_gpu.rs` (device and frame) and `drivers/virtio_gpu/commands.rs` (the 2D commands) on top of `drivers/virtio.rs` (modern PCI transport, split queue);
 listed in `drivers::ALL`; state in `/proc/ultar/anzeige`. Gate: `tools/kern-test/virtio-gpu.sh` with
 `tools/kern-test/vnc-resize.py`.
 

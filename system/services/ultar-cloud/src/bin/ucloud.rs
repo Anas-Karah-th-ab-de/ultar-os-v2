@@ -235,6 +235,35 @@ fn whoami(tr: &Translator) {
     }
 }
 
+/// `portal [address]`: signs this device in through the company portal (code to confirm there).
+fn portal(tr: &Translator, portal: &str) -> Result<(), Failure> {
+    let name = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
+    let name = name.trim();
+    let session =
+        ultar_cloud::portal_login(portal, if name.is_empty() { "Ultar" } else { name }, |l| {
+            println!(
+                "{}",
+                tr.t_args(
+                    "cloud.cli.portal.code",
+                    &[
+                        ("code", Arg::Str(&l.user_code)),
+                        ("url", Arg::Str(&l.verification_uri))
+                    ]
+                )
+            );
+            println!("{}", l.verification_uri_complete);
+        })
+        .map_err(general)?;
+    println!(
+        "{}",
+        tr.t_args(
+            "cloud.cli.portal.done",
+            &[("email", Arg::Str(&session.email))]
+        )
+    );
+    Ok(())
+}
+
 fn run(tr: &Translator, args: &[&str]) -> Result<bool, Failure> {
     match args {
         ["register", user] | ["register", user, "--password-file", _] => {
@@ -247,36 +276,10 @@ fn run(tr: &Translator, args: &[&str]) -> Result<bool, Failure> {
             ultar_cloud::login(user, &password).map_err(general)?;
             println!("{}", tr.t("cloud.cli.signed_in"));
         }
-        ["portal"] | ["portal", _] => {
-            let portal = args.get(1).copied().unwrap_or(ultar_cloud::DEFAULT_PORTAL);
-            let name = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
-            let name = name.trim();
-            let session = ultar_cloud::portal_login(
-                portal,
-                if name.is_empty() { "Ultar" } else { name },
-                |l| {
-                    println!(
-                        "{}",
-                        tr.t_args(
-                            "cloud.cli.portal.code",
-                            &[
-                                ("code", Arg::Str(&l.user_code)),
-                                ("url", Arg::Str(&l.verification_uri))
-                            ]
-                        )
-                    );
-                    println!("{}", l.verification_uri_complete);
-                },
-            )
-            .map_err(general)?;
-            println!(
-                "{}",
-                tr.t_args(
-                    "cloud.cli.portal.done",
-                    &[("email", Arg::Str(&session.email))]
-                )
-            );
-        }
+        ["portal"] | ["portal", _] => portal(
+            tr,
+            args.get(1).copied().unwrap_or(ultar_cloud::DEFAULT_PORTAL),
+        )?,
         ["device-approve", id] => {
             let key = ultar_cloud::DeviceHome::system()
                 .key_store()

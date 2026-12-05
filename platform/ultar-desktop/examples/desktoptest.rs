@@ -21,6 +21,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::init::{ServiceState, Status};
 use ultar_bus::{Client, ClientOptions};
+use ultar_hal_system::seat_nodes;
 
 /// The services of the session and the user each must run as (rootfs/etc/ultar/ids.toml).
 const SERVICES: [(&str, &str, u32); 8] = [
@@ -225,12 +226,16 @@ fn seat_nodes(run: &Run) -> Result<(), String> {
             .map_err(|e| format!("{}: {e}", path.display()))
     };
     let seat = (0, SEAT_GROUP, 0o660);
-    if owner(Path::new("/dev/fb0"))? != seat {
-        return Err(format!("/dev/fb0 {:?}", owner(Path::new("/dev/fb0"))));
+    let root = Path::new("/");
+    let screen = seat_nodes::node_path(root, "fb0");
+    if owner(&screen)? != seat {
+        return Err(format!("{} {:?}", screen.display(), owner(&screen)));
     }
+    let input_dir = seat_nodes::node_path(root, "input");
+    let input_err = |e: std::io::Error| format!("{} {e}", input_dir.display());
     let mut inputs = 0;
-    for entry in std::fs::read_dir("/dev/input").map_err(|e| format!("/dev/input {e}"))? {
-        let path = entry.map_err(|e| format!("/dev/input {e}"))?.path();
+    for entry in std::fs::read_dir(&input_dir).map_err(input_err)? {
+        let path = entry.map_err(input_err)?.path();
         match owner(&path)? {
             found if found == seat => inputs += 1,
             (0, 0, 0o600) => {}

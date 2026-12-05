@@ -7,87 +7,14 @@ use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
+mod msg;
+use msg::{s, t};
+
 fn lang() -> Lang {
     match crate::sprache::get() {
         crate::sprache::AR => Lang::Ar,
         crate::sprache::EN => Lang::En,
         _ => Lang::De,
-    }
-}
-
-fn s(k: &str) -> &'static str {
-    use crate::sprache::{AR, EN};
-    match (k, crate::sprache::get()) {
-        ("starte", AR) => concat!("جارٍ تشغيل ", ultar_brand::product!()),
-        ("starte", EN) => concat!("Starting ", ultar_brand::product!()),
-        ("starte", _) => concat!(ultar_brand::product!(), " startet"),
-        ("p_kern", AR) => "تهيئة النواة",
-        ("p_kern", EN) => "Preparing the kernel",
-        ("p_kern", _) => "Kern wird vorbereitet",
-        ("p_hw", AR) => "التعرف على الأجهزة",
-        ("p_hw", EN) => "Detecting devices",
-        ("p_hw", _) => "Geräte werden erkannt",
-        ("p_net", AR) => "الاتصال بالشبكة",
-        ("p_net", EN) => "Connecting to the network",
-        ("p_net", _) => "Netzwerk wird verbunden",
-        ("p_disk", AR) => "تجهيز الأقراص",
-        ("p_disk", EN) => "Mounting drives",
-        ("p_disk", _) => "Laufwerke werden eingebunden",
-        ("p_fertig", AR) => "جاهز",
-        ("p_fertig", EN) => "Ready",
-        ("p_fertig", _) => "Bereit",
-        ("unter", _) => crate::sprache::marke("brand.boot.subline"),
-        ("terminal", AR) => "الطرفية",
-        ("terminal", _) => "Terminal",
-        ("geraete", AR) => "الأجهزة",
-        ("geraete", EN) => "Devices",
-        ("geraete", _) => "Geräte",
-        ("netz", AR) => "الشبكة",
-        ("netz", EN) => "Network",
-        ("netz", _) => "Netzwerk",
-        ("sprache", AR) => "اللغة: العربية",
-        ("sprache", EN) => "Language: English",
-        ("sprache", _) => "Sprache: Deutsch",
-        ("neustart", AR) => "إعادة التشغيل",
-        ("neustart", EN) => "Restart",
-        ("neustart", _) => "Neu starten",
-        ("aus", AR) => "إيقاف التشغيل",
-        ("aus", EN) => "Shut down",
-        ("aus", _) => "Ausschalten",
-        ("zurueck", AR) => "رجوع",
-        ("zurueck", EN) => "Back",
-        ("zurueck", _) => "Zurück",
-        ("weiter", AR) => "التالي",
-        ("weiter", EN) => "Next",
-        ("weiter", _) => "Weiter",
-        ("prozessor", AR) => "المعالج",
-        ("prozessor", EN) => "Processor",
-        ("prozessor", _) => "Prozessor",
-        ("speicher", AR) => "الذاكرة",
-        ("speicher", EN) => "Memory",
-        ("speicher", _) => "Arbeitsspeicher",
-        ("kerne", AR) => "أنوية",
-        ("kerne", EN) => "cores",
-        ("kerne", _) => "Kerne",
-        ("laufwerke", AR) => "الأقراص",
-        ("laufwerke", EN) => "Drives",
-        ("laufwerke", _) => "Laufwerke",
-        ("frei", AR) => "متاح",
-        ("frei", EN) => "free",
-        ("frei", _) => "frei",
-        ("mit_treiber", AR) => "بتعريف",
-        ("mit_treiber", EN) => "with driver",
-        ("mit_treiber", _) => "mit Treiber",
-        ("seite", AR) => "صفحة",
-        ("seite", EN) => "page",
-        ("seite", _) => "Seite",
-        ("wlan", AR) => "بطاقة WLAN موجودة – تعريفها قيد التطوير، استخدم الكابل حالياً",
-        ("wlan", EN) => "Wi-Fi card found – driver in progress, please use a cable for now",
-        ("wlan", _) => "WLAN-Karte erkannt – Treiber in Arbeit, vorerst bitte Kabel nutzen",
-        ("term_hinweis", AR) => "اكتب «واجهة» للعودة إلى الواجهة و«مساعدة» لقائمة الأوامر",
-        ("term_hinweis", EN) => "type `ui` to return to the interface, `help` for commands",
-        ("term_hinweis", _) => "`oberflaeche` = zurück zur Oberfläche, `hilfe` = Befehle",
-        (_, _) => "",
     }
 }
 
@@ -500,52 +427,6 @@ enum Lang {
     Ar,
     De,
     En,
-}
-
-fn t(l: Lang, k: &str) -> &'static str {
-    use Lang::*;
-    match (k, l) {
-        ("welcome", Ar) => concat!("مرحباً بك في ", ultar_brand::product!()),
-        ("welcome", De) => concat!("Willkommen bei ", ultar_brand::product!()),
-        ("welcome", En) => concat!("Welcome to ", ultar_brand::product!()),
-        ("cat_net", Ar) => "شبكة سلكية",
-        ("cat_net", De) => "Netzwerk (Kabel)",
-        ("cat_net", En) => "Network (wired)",
-        ("cat_wlan", Ar) => "شبكة لاسلكية WLAN",
-        ("cat_wlan", De) => "WLAN",
-        ("cat_wlan", En) => "Wi-Fi",
-        ("cat_disk", Ar) => "التخزين",
-        ("cat_disk", De) => "Speicher",
-        ("cat_disk", En) => "Storage",
-        ("cat_usb", Ar) => "USB",
-        ("cat_usb", De) => "USB",
-        ("cat_usb", En) => "USB",
-        ("cat_gpu", Ar) => "الرسوميات",
-        ("cat_gpu", De) => "Grafik",
-        ("cat_gpu", En) => "Graphics",
-        ("cat_audio", Ar) => "الصوت",
-        ("cat_audio", De) => "Ton",
-        ("cat_audio", En) => "Audio",
-        ("cat_bridge", Ar) => "الشرائح والجسور",
-        ("cat_bridge", De) => "Chipsatz/Brücken",
-        ("cat_bridge", En) => "Chipset/bridges",
-        ("cat_other", Ar) => "أجهزة أخرى",
-        ("cat_other", De) => "Weitere Geräte",
-        ("cat_other", En) => "Other devices",
-        ("net_no", Ar) => "غير متصل بالشبكة",
-        ("net_no", De) => "Nicht verbunden",
-        ("net_no", En) => "Not connected",
-        ("net_dev_no", Ar) => "لا توجد بطاقة شبكة بتعريف",
-        ("net_dev_no", De) => "Keine Netzwerkkarte mit Treiber",
-        ("net_dev_no", En) => "No network card with driver",
-        ("inet_ok", Ar) => "الإنترنت متاح",
-        ("inet_ok", De) => "Internet erreichbar",
-        ("inet_ok", En) => "Internet reachable",
-        ("inet_no", Ar) => "لا يوجد إنترنت",
-        ("inet_no", De) => "kein Internet",
-        ("inet_no", En) => "no Internet",
-        _ => "",
-    }
 }
 
 #[derive(Clone, Copy, PartialEq)]

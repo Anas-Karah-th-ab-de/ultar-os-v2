@@ -303,14 +303,9 @@ fn follow_picks(client: &Client, launcher: &Arc<Launcher>) {
         .spawn(work);
 }
 
-/// Answers one request.
-pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex<Admins>) {
-    if !permitted(&request, &lock(admins)) {
-        launcher.refused(request.caller());
-        let _ = request.fail(ErrorCode::PermissionDenied);
-        return;
-    }
-    let _ = match request.method() {
+/// `list`, `resolve`, `candidates`: what is installed and which app opens what.
+fn answer_query(request: IncomingRequest, launcher: &Launcher) -> Result<(), ultar_bus::BusError> {
+    match request.method() {
         "list" => request.respond::<List>(|_| {
             Ok(ListReply {
                 apps: launcher.list(),
@@ -326,6 +321,42 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
                 apps: launcher.candidates(c.kind),
             })
         }),
+        _ => request.fail(ErrorCode::UnknownMethod),
+    }
+}
+
+/// `permissions`, `grant`, `revoke`: an app's rights.
+fn answer_permissions(
+    request: IncomingRequest,
+    launcher: &Launcher,
+) -> Result<(), ultar_bus::BusError> {
+    match request.method() {
+        "permissions" => {
+            request.respond::<Permissions>(|p| launcher.permissions(&p.app).map_err(code))
+        }
+        "grant" => request.respond::<Grant>(|g| {
+            launcher
+                .set_permission(&g.app, &g.permission, true)
+                .map_err(code)
+        }),
+        "revoke" => request.respond::<Revoke>(|r| {
+            launcher
+                .set_permission(&r.app, &r.permission, false)
+                .map_err(code)
+        }),
+        _ => request.fail(ErrorCode::UnknownMethod),
+    }
+}
+
+/// Answers one request.
+pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex<Admins>) {
+    if !permitted(&request, &lock(admins)) {
+        launcher.refused(request.caller());
+        let _ = request.fail(ErrorCode::PermissionDenied);
+        return;
+    }
+    let _ = match request.method() {
+        "list" | "resolve" | "candidates" => answer_query(request, launcher),
         "start" => start(request, launcher),
         "job_run" => return job_run(request, launcher),
         "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket"
@@ -342,19 +373,7 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
             })
         }
         "stop" => request.respond::<Stop>(|s| launcher.stop(&s.app, s.role).map_err(code)),
-        "permissions" => {
-            request.respond::<Permissions>(|p| launcher.permissions(&p.app).map_err(code))
-        }
-        "grant" => request.respond::<Grant>(|g| {
-            launcher
-                .set_permission(&g.app, &g.permission, true)
-                .map_err(code)
-        }),
-        "revoke" => request.respond::<Revoke>(|r| {
-            launcher
-                .set_permission(&r.app, &r.permission, false)
-                .map_err(code)
-        }),
+        "permissions" | "grant" | "revoke" => answer_permissions(request, launcher),
         "install" => install(request, launcher),
         "install_foreign" => request
             .respond::<InstallForeign>(|i| launcher.install_foreign(&i.manifest).map_err(code)),

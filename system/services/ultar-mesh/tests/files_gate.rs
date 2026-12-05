@@ -40,14 +40,10 @@ struct Launcher {
     broker: Option<Broker>,
 }
 
-fn launcher(tag: &str, pass: &str) -> Launcher {
-    let dir = std::env::temp_dir().join(format!("mesh-gate-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let areas = dir.join("areas");
-    for area in ["documents", "downloads"] {
-        std::fs::create_dir_all(areas.join(area)).unwrap();
-    }
-    let policy = format!(
+/// The bus policy of the gate tests: the launcher (with `pass` for its descriptor rights), the
+/// mesh, the Files window, the editor and the shell.
+fn gate_policy(pass: &str) -> String {
+    format!(
         r#"
 [[rule]]
 identity  = "system.launcher"
@@ -73,7 +69,17 @@ pass_fd  = ["launcher.file_offer"]
 identity = "system.shell"
 call     = ["launcher.file_offer_arm"]
 "#
-    );
+    )
+}
+
+fn launcher(tag: &str, pass: &str) -> Launcher {
+    let dir = std::env::temp_dir().join(format!("mesh-gate-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let areas = dir.join("areas");
+    for area in ["documents", "downloads"] {
+        std::fs::create_dir_all(areas.join(area)).unwrap();
+    }
+    let policy = gate_policy(pass);
     let fixed = |name: &str| Arc::new(FixedIdentity::new(Identity::new(name).unwrap()));
     let broker = Broker::builder(Policy::from_toml_str(&policy).unwrap())
         .listen(&dir.join("launcher.sock"), fixed("system.launcher"))
