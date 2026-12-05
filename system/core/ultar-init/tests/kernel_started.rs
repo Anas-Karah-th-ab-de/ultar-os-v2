@@ -1,0 +1,191 @@
+//! Programs the Ultar kernel starts itself – outside `ultar-init` and so outside the service
+//! files and their allow-list (`shipped_services.rs`). Each of them starts as root with every
+//! kernel right (`Isolation::initial`), so each stands here with the condition under which
+//! it starts and the reason it may. The test reads the kernel's sources: a start that is not
+//! listed, a listed one that is gone, a new way to start a program, or the developer access
+//! without its switch fails it.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// The kernel's calls that start a program (`kernel/ultar-kern/src/proc.rs`).
+const START_CALLS: [&str; 3] = ["spawn", "spawn_hintergrund", "spawn_init"];
+
+/// One place in the kernel that starts programs.
+struct Started {
+    /// Source file below `kernel/ultar-kern/src`.
+    file: &'static str,
+    /// Which of [`START_CALLS`].
+    call: &'static str,
+    /// How often the file calls it.
+    times: usize,
+    /// What is started.
+    program: &'static str,
+    /// Under which condition.
+    when: &'static str,
+    /// Why it may start as root with every right.
+    why: &'static str,
+}
+
+const KERNEL_STARTED: [Started; 5] = [
+    Started {
+        file: "shell.rs",
+        call: "spawn_init",
+        times: 2,
+        program: "ultar-init as PID 1",
+        when: "an installed system whose /etc/ultar/session says init (init_starten, also after an installation), or the console command init while the console is open",
+        why: "the service manager: it gives every service the user and the rights of its service file and drops the rest, so it is the one program that must hold every right",
+    },
+    Started {
+        file: "shell.rs",
+        call: "spawn",
+        times: 2,
+        program: "ultar-shell (desktop_starten) and any program typed at the kernel console (run_program)",
+        when: "ultar-shell only when no service manager started and a screen is there; the console only while it is open: test image, installation medium, or developer access on (console_open)",
+        why: "test and installation media are in the hands of whoever started them; a release image carries no ultar-shell and its console is closed without developer access",
+    },
+    Started {
+        file: "shell.rs",
+        call: "spawn_hintergrund",
+        times: 1,
+        program: "ultar-sshd, the developer access (port 2222, keys only)",
+        when: "only with developer access on (fs::developer): /etc/ultar/entwickler of a developer image or /data/ultar/entwickler/an, and no .../aus; the program listens only once a key is allowed",
+        why: "the developer's root shell by design: its sessions load drivers, write the kernel partition and restart the machine, and rights only shrink, so the listener holds what a session needs; a shipped system has no switch and starts nothing",
+    },
+    Started {
+        file: "ferntest.rs",
+        call: "spawn_hintergrund",
+        times: 1,
+        program: "/bin/sh with the record loop of the remote hardware test",
+        when: "laboratory kernel only (cargo feature ferntest; the shipped kernel compiles ferntest_off.rs instead) and the flag file ultar/ferntest on a start partition",
+        why: "copies the kernel's state files to /data/ultar/ferntest while a test computer runs unattended; the shipped kernel does not contain this code",
+    },
+    Started {
+        file: "selftest.rs",
+        call: "spawn",
+        times: 4,
+        program: "the kernel's test programs in /bin (kerntest, rechtetest, zelltest ...)",
+        when: "only with the flag file ultar-kern/selbsttest.txt on the FAT start partition, or in a kernel built with the cargo feature remote-test",
+        why: "the self test of test images checks the kernel's gates from a process that starts with every right; a release image has neither the flag file nor these programs",
+    },
+];
+
+fn kernel_src() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kernel/ultar-kern/src")
+}
+
+fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+    let entries = fs::read_dir(dir).unwrap_or_else(|e| panic!("{dir:?}: {e}"));
+    for path in entries.flatten().map(|entry| entry.path()) {
+        if path.is_dir() {
+            sources(&path, out);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+fn read(name: &str) -> String {
+    let path = kernel_src().join(name);
+    fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"))
+}
+
+/// (file, call) -> number of call sites `proc::<call>(` in the kernel's sources.
+fn call_sites() -> BTreeMap<(String, String), usize> {
+    let root = kernel_src();
+    let mut files = Vec::new();
+    sources(&root, &mut files);
+    assert!(files.len() >= 50, "kernel sources not found in {root:?}");
+    let mut found = BTreeMap::new();
+    for path in files {
+        let text = fs::read_to_string(&path).unwrap_or_default();
+        let name = path.strip_prefix(&root).unwrap_or(&path);
+        let name = name.to_string_lossy().into_owned();
+        for call in START_CALLS {
+            let times = text.matches(&format!("proc::{call}(")).count();
+            if times > 0 {
+                found.insert((name.clone(), call.to_owned()), times);
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn every_program_the_kernel_starts_is_listed_with_its_reason() {
+    let listed: BTreeMap<(String, String), usize> = KERNEL_STARTED
+        .iter()
+        .map(|s| ((s.file.to_owned(), s.call.to_owned()), s.times))
+        .collect();
+    assert_eq!(listed.len(), KERNEL_STARTED.len(), "an entry twice");
+    assert_eq!(
+        call_sites(),
+        listed,
+        "the kernel's program starts differ from KERNEL_STARTED"
+    );
+    for s in &KERNEL_STARTED {
+        for (what, text) in [("program", s.program), ("when", s.when), ("why", s.why)] {
+            assert!(
+                text.trim().len() >= 15 && !text.contains('\n'),
+                "{} {}: `{what}` says nothing",
+                s.file,
+                s.call
+            );
+        }
+        assert!(s.when.len() >= 40 && s.why.len() >= 40, "{}", s.file);
+    }
+}
+
+#[test]
+fn the_kernel_has_no_other_way_to_start_a_program() {
+    let text = read("proc.rs");
+    let mut public: Vec<&str> = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("pub fn spawn"))
+        .filter_map(|rest| rest.split('(').next())
+        .collect();
+    public.sort_unstable();
+    assert_eq!(
+        public,
+        ["", "_hintergrund", "_init"],
+        "pub fn spawn* in proc.rs"
+    );
+    // what the list says about every one of them: root with every right
+    let isolation = read("isolation/mod.rs");
+    assert!(isolation.contains("rights: Rights::ALL, cred: crate::cred::Cred::ROOT"));
+}
+
+#[test]
+fn the_developer_access_starts_only_behind_its_switch() {
+    let shell = read("shell.rs");
+    let start = shell
+        .find("pub fn entwickler_starten()")
+        .unwrap_or_else(|| panic!("entwickler_starten is gone from shell.rs"));
+    let body = &shell[start..];
+    let end = body.find("\n}\n").unwrap_or(body.len());
+    let body = &body[..end];
+    let switch = body.find("let an = crate::fs::developer();");
+    let gate = body.find("if !an {\n        return;\n    }");
+    let spawn = body.find("proc::spawn_hintergrund(");
+    let port = body.find("firewall::befehl(");
+    assert!(
+        switch.is_some() && gate.is_some(),
+        "the switch is not asked"
+    );
+    assert!(
+        gate < port && gate < spawn && spawn.is_some() && port.is_some(),
+        "port or program before the switch"
+    );
+    // the switch itself: on by a file of the image or of the data partition, off wins
+    let fs = read("fs.rs");
+    assert!(fs.contains(
+        "stat(\"/data/ultar/entwickler/aus\").is_none() && (stat(\"/etc/ultar/entwickler\").is_some() || stat(\"/data/ultar/entwickler/an\").is_some())"
+    ));
+    // the laboratory's record loop is not part of a shipped kernel
+    let main = read("main.rs");
+    assert!(main.contains("#[cfg(feature = \"ferntest\")]\nmod ferntest;"));
+    assert!(main.contains(
+        "#[cfg(not(feature = \"ferntest\"))]\n#[path = \"ferntest_off.rs\"]\nmod ferntest;"
+    ));
+}
