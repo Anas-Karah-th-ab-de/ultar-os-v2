@@ -195,7 +195,8 @@ impl DesktopApp {
             return;
         }
         match answer {
-            Ok(Answer::Done) => {}
+            // (the saved networks and the account were taken by `quiet_answer`)
+            Ok(Answer::Done | Answer::WifiSaved(_) | Answer::Account(_)) => {}
             Ok(Answer::Outputs(outputs)) => d.svc.set_outputs(outputs),
             Ok(Answer::BtDevices(devices)) => d.svc.set_bt_devices(devices),
             Ok(Answer::Networks(networks)) => d.svc.wifi.set_networks(networks),
