@@ -86,7 +86,8 @@ mod tests {
     #[test]
     fn the_look_of_the_app_windows_follows_the_model() {
         let mut p = LookSettings::default();
-        assert!(!p.on_changed("region.language", &SettingValue::Text("xx".into())));
+        // a value that is no language tag changes nothing
+        assert!(!p.on_changed("region.language", &SettingValue::Text("not a tag".into())));
         assert!(p.on_changed(ultar_look::keys::ACCENT, &SettingValue::Text("teal".into())));
         assert!(p.on_changed(ultar_look::keys::FONT_SIZE, &SettingValue::Integer(150)));
         assert!(!p.on_changed(ultar_look::keys::THEME, &SettingValue::Text("light".into())));
