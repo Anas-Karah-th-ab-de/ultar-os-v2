@@ -45,7 +45,8 @@ band above the lock screen.
    `BusPort::states()`, `app.tick(now_ms, wall_s)` at least once a second and at `ui().next_wake()`,
    `app.set_utc_offset(s)`; paint `app.ui()`. `Host` = clipboard (`account.copy`), window
    operations (`win.*` – the app draws its own header like the board: protocol request `ClientHeader`,
-   right `ui.client-header`), open the phone settings (`launcher.start` to Settings, `ultar_phone::launch`).
+   right `ui.client-header`), open the phone settings (`launcher.start` to Settings, `ultar_phone::launch`;
+   the bus rule `app.phone` carries `launcher.start` and the `contacts.*` calls).
 4. **Call screen:** not the app's (since 2026-12-04, OFFEN-PLAN 7.4, security rule S-7). The
    system dialog service `ultar-sysdialog` (user 815, `ui.call-screen` in the fixed compositor
    rights file) follows `call.state` and shows the band on a `Role::CallScreen` surface while a
@@ -140,7 +141,6 @@ decline), held call with "Swap", failed requests as danger toast with the reason
   2026-11-24; not checked again).
 - A camera that streams only over bulk endpoints and uncompressed (YUY2) cameras are not
   offered (every current USB webcam offers MJPEG over isochronous endpoints).
-- Whether the bus policy carries `launcher.start` for `app.phone`: unchecked at 4eee87dd.
 - Arabic texts were written by the agent, not reviewed by a native speaker.
 
 ## Verification
