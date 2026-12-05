@@ -17,7 +17,18 @@ struct Fake {
 
 impl Fake {
     fn new(sbe: u8, variant: u32) -> Fake {
-        Fake { image: 1, sbe, variant, out: VecDeque::new(), pieces: vec![], received: vec![], boot_addr: None, ddc: vec![], reject: false, downloading: false }
+        Fake {
+            image: 1,
+            sbe,
+            variant,
+            out: VecDeque::new(),
+            pieces: vec![],
+            received: vec![],
+            boot_addr: None,
+            ddc: vec![],
+            reject: false,
+            downloading: false,
+        }
     }
 
     fn complete(&mut self, opcode: u16, params: &[u8]) {
@@ -60,15 +71,25 @@ impl Link for Fake {
                 self.pieces.push((params[0], params.len() - 1));
                 if params[0] == 1 {
                     self.downloading = true;
-                    assert_eq!((params.len() - 1) % 4, 0, "a data piece is not a multiple of four");
+                    assert_eq!(
+                        (params.len() - 1) % 4,
+                        0,
+                        "a data piece is not a multiple of four"
+                    );
                     self.received.extend_from_slice(&params[1..]);
                 }
                 self.complete(opcode, &[]);
             }
             OP_RESET => {
                 self.downloading = false;
-                self.boot_addr = Some(u32::from_le_bytes([params[4], params[5], params[6], params[7]]));
-                self.image = if self.variant >= 0x1e && self.image == 1 { 2 } else { 3 };
+                self.boot_addr = Some(u32::from_le_bytes([
+                    params[4], params[5], params[6], params[7],
+                ]));
+                self.image = if self.variant >= 0x1e && self.image == 1 {
+                    2
+                } else {
+                    3
+                };
                 self.out.push_back(vec![hci::H4_EVT, 0xff, 1, 0x02]);
             }
             OP_DDC_WRITE => {
@@ -83,7 +104,16 @@ impl Link for Fake {
     fn receive(&mut self, _timeout: Duration) -> Option<Vec<u8>> {
         if self.out.is_empty() && self.downloading {
             // all pieces answered and nothing else to say: the download result
-            return Some(vec![hci::H4_EVT, 0xff, 5, 0x06, u8::from(self.reject), 0x09, 0xfc, 0]);
+            return Some(vec![
+                hci::H4_EVT,
+                0xff,
+                5,
+                0x06,
+                u8::from(self.reject),
+                0x09,
+                0xfc,
+                0,
+            ]);
         }
         self.out.pop_front()
     }
@@ -120,9 +150,15 @@ fn file_names() {
     assert_eq!((v.image, v.sbe, v.variant()), (1, 0, 0x1c));
     assert_eq!(v.file_stem(), "intel/ibt-0291-0291");
     let mut two = Fake::new(1, 0x1e);
-    assert_eq!(Version::parse(&two.version()).unwrap().file_stem(), "intel/ibt-0291-0291-iml");
+    assert_eq!(
+        Version::parse(&two.version()).unwrap().file_stem(),
+        "intel/ibt-0291-0291-iml"
+    );
     two.image = 2;
-    assert_eq!(Version::parse(&two.version()).unwrap().file_stem(), "intel/ibt-0291-0291-pci");
+    assert_eq!(
+        Version::parse(&two.version()).unwrap().file_stem(),
+        "intel/ibt-0291-0291-pci"
+    );
     assert_eq!(Version::parse(&[0x37, 0x0b, 0, 0]), None); // the old fixed layout
     assert_eq!(Version::parse(&[0x10, 9, 1]), None);
 }
@@ -137,8 +173,17 @@ fn rsa_image_is_sent_whole_and_started_at_its_address() {
         "intel/ibt-0291-0291.ddc" => Some(ddc.clone()),
         _ => None,
     });
-    assert_eq!(out, Outcome::Loaded(vec!["intel/ibt-0291-0291.sfi".into(), "intel/ibt-0291-0291.ddc".into()]));
-    assert_eq!(&c.pieces[..5], &[(0, 128), (3, 252), (3, 4), (2, 252), (2, 4)]);
+    assert_eq!(
+        out,
+        Outcome::Loaded(vec![
+            "intel/ibt-0291-0291.sfi".into(),
+            "intel/ibt-0291-0291.ddc".into()
+        ])
+    );
+    assert_eq!(
+        &c.pieces[..5],
+        &[(0, 128), (3, 252), (3, 4), (2, 252), (2, 4)]
+    );
     assert_eq!(c.received, body);
     assert!(c.pieces.iter().all(|p| p.1 <= 252));
     assert_eq!(c.boot_addr, Some(0x0004_1000));
@@ -150,24 +195,39 @@ fn ecdsa_and_two_stages() {
     let mut c = Fake::new(1, 0x1e);
     let (file, _) = image(true);
     let out = bring_up(&mut c, &|n| n.ends_with(".sfi").then(|| file.clone()));
-    assert_eq!(out, Outcome::Loaded(vec!["intel/ibt-0291-0291-iml.sfi".into(), "intel/ibt-0291-0291-pci.sfi".into()]));
+    assert_eq!(
+        out,
+        Outcome::Loaded(vec![
+            "intel/ibt-0291-0291-iml.sfi".into(),
+            "intel/ibt-0291-0291-pci.sfi".into()
+        ])
+    );
     assert_eq!(&c.pieces[..3], &[(0, 128), (3, 96), (2, 96)]);
 }
 
 #[test]
 fn failures_are_named() {
     let mut c = Fake::new(0, 0x1c);
-    assert_eq!(bring_up(&mut c, &|_| None), Outcome::Failed("firmware file intel/ibt-0291-0291.sfi is missing".into()));
+    assert_eq!(
+        bring_up(&mut c, &|_| None),
+        Outcome::Failed("firmware file intel/ibt-0291-0291.sfi is missing".into())
+    );
     let mut c = Fake::new(1, 0x1c);
     let (rsa_only, _) = image(false);
-    assert!(matches!(bring_up(&mut c, &|_| Some(rsa_only.clone())), Outcome::Failed(e) if e.contains("ECDSA")));
+    assert!(
+        matches!(bring_up(&mut c, &|_| Some(rsa_only.clone())), Outcome::Failed(e) if e.contains("ECDSA"))
+    );
     let mut c = Fake::new(0, 0x1c);
     c.reject = true;
-    assert!(matches!(bring_up(&mut c, &|_| Some(rsa_only.clone())), Outcome::Failed(e) if e.contains("rejected")));
+    assert!(
+        matches!(bring_up(&mut c, &|_| Some(rsa_only.clone())), Outcome::Failed(e) if e.contains("rejected"))
+    );
     let mut c = Fake::new(0, 0x1c);
     c.image = 3;
     assert_eq!(bring_up(&mut c, &|_| None), Outcome::Running);
-    assert!(matches!(bring_up(&mut Fake::new(0, 0x1c), &|_| Some(vec![0; 700])), Outcome::Failed(e) if e.contains("RSA header")));
+    assert!(
+        matches!(bring_up(&mut Fake::new(0, 0x1c), &|_| Some(vec![0; 700])), Outcome::Failed(e) if e.contains("RSA header"))
+    );
 }
 
 /// A controller that does not know the vendor command.
@@ -183,5 +243,8 @@ impl Link for Other {
 
 #[test]
 fn other_controllers_are_left_alone() {
-    assert_eq!(bring_up(&mut Other, &|_| panic!("no file may be asked for")), Outcome::NotIntel);
+    assert_eq!(
+        bring_up(&mut Other, &|_| panic!("no file may be asked for")),
+        Outcome::NotIntel
+    );
 }

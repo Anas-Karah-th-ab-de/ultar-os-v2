@@ -1,6 +1,6 @@
 # ultar-foreign – apps from other systems (Linux, Windows, Android)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`); device: none
+Status: 2026-12-05 · checked against `main` 6c58334 · Evidence: QEMU (`tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`, in CI red up to 6c58334 before the run: the area build stopped at „run as root“); device: none
 
 ## Purpose
 
@@ -838,7 +838,7 @@ takes some seconds longer. Shipping a precompiled boot image in the read-only ar
 | kernel features alone (QEMU) | `tools/kern-test/fremd-kern.sh` | `FREMD-KERN: ALLES OK` |
 | GTK window (QEMU, picture) | `AREA=OUT tools/kern-test/foreign-gtk-kern.sh` | `FOREIGN-GTK: SHOT …` |
 | the component „Linux-Programme“ (root; Linux or the Ultar kernel) | `componenttest --helper ultar-foreign` (example of `ultar-foreign`) | `COMPONENT: ALLES OK` |
-| the way a person gets a program, Ultar kernel (QEMU, picture) | `AREA=OUT tools/kern-test/foreign-app-kern.sh` (in `ci.sh`, `FOREIGN_APP=0` skips) | `FOREIGN-APP-KERN: ALLES OK` |
+| the way a person gets a program, Ultar kernel (QEMU, picture) | `AREA=OUT tools/kern-test/foreign-app-kern.sh` (in `ci.sh`, `FOREIGN_APP=0` skips; without `AREA` it builds the area itself, which needs `mmdebstrap` and root – not root, it runs the area build, the copy and `mke2fs` through `sudo -n`; the CI job installs `mmdebstrap`) | `FOREIGN-APP-KERN: ALLES OK` |
 
 The Linux end to end uses the shipped bus policy, the real launcher (in-process, real cells) and the
 service binary: callers without a rule and files outside the areas are refused, "cancelled" installs

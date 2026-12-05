@@ -324,7 +324,23 @@ impl Toolbox for BusTools<'_> {
         if let Some(outcome) = elsewhere {
             return outcome;
         }
-        match tool.name {
+        self.run_here(tool.name, call)
+    }
+}
+
+/// The model on the bus: this device's, or a paired device's through the mesh.
+pub struct BusThinker<'a> {
+    /// The helper's connection.
+    pub client: &'a Client,
+    /// Where to think.
+    pub brain: Brain,
+}
+
+impl BusTools<'_> {
+    /// The tools this device runs itself (apps, sound, radios, the mesh, the screen, the office,
+    /// power) – after the confirmation and the other groups.
+    fn run_here(&self, name: &str, call: &Call) -> Outcome {
+        match name {
             "list_apps" => self.apps(),
             "open_app" => self.open(call.arg("app")),
             "set_volume" => self.volume(call.arg("percent")),
@@ -345,17 +361,9 @@ impl Toolbox for BusTools<'_> {
             "office_tools" => self.office_tools(call.arg("kind")),
             "office_read" => self.office_read(call),
             "office_change" => self.office_change(call),
-            _ => self.power(tool.name),
+            _ => self.power(name),
         }
     }
-}
-
-/// The model on the bus: this device's, or a paired device's through the mesh.
-pub struct BusThinker<'a> {
-    /// The helper's connection.
-    pub client: &'a Client,
-    /// Where to think.
-    pub brain: Brain,
 }
 
 impl Thinker for BusThinker<'_> {

@@ -1,4 +1,5 @@
-//! Lokaler APIC (Zeitgeber, Interrupt-Quittung), ACPI-MADT (Prozessorkerne) und Start weiterer Kerne (SMP).
+//! Lokaler APIC (Zeitgeber, Interrupt-Quittung) und Start weiterer Kerne (SMP); die Prozessorkerne laut
+//! ACPI-MADT liefert `acpi.rs`.
 
 use crate::arch;
 use crate::paging::{rdmsr, wrmsr};
@@ -283,68 +284,6 @@ pub unsafe fn init() {
     crate::kprintln!("[apic] {} · Zeitgeber {} Hz{}", if X2.load(Ordering::Relaxed) { "x2APIC" } else { "xAPIC" }, HZ, "");
 }
 
-// ------------------------------------------------------------------ ACPI
-
-unsafe fn sig(p: u64) -> [u8; 4] {
-    core::ptr::read_unaligned(p as *const [u8; 4])
-}
-unsafe fn u32at(p: u64) -> u32 {
-    core::ptr::read_unaligned(p as *const u32)
-}
-unsafe fn u64at(p: u64) -> u64 {
-    core::ptr::read_unaligned(p as *const u64)
-}
-
-/// ACPI-Tabelle mit Signatur suchen
-pub unsafe fn find_table(rsdp: u64, want: &[u8; 4]) -> Option<u64> {
-    if rsdp == 0 {
-        return None;
-    }
-    let rev = *((rsdp + 15) as *const u8);
-    let (root, wide) = if rev >= 2 && u64at(rsdp + 24) != 0 { (u64at(rsdp + 24), true) } else { (u32at(rsdp + 16) as u64, false) };
-    let len = u32at(root + 4) as u64;
-    let n = (len - 36) / if wide { 8 } else { 4 };
-    for i in 0..n {
-        let t = if wide { u64at(root + 36 + i * 8) } else { u32at(root + 36 + i * 4) as u64 };
-        if t != 0 && &sig(t) == want {
-            return Some(t);
-        }
-    }
-    None
-}
-
-/// APIC-Kennungen aller eingeschalteten Prozessorkerne laut MADT
-pub unsafe fn madt_cpus(rsdp: u64) -> alloc::vec::Vec<u32> {
-    let mut v = alloc::vec::Vec::new();
-    let Some(m) = find_table(rsdp, b"APIC") else { return v };
-    let len = u32at(m + 4) as u64;
-    let mut p = m + 44;
-    while p + 2 <= m + len {
-        let typ = *(p as *const u8);
-        let l = *((p + 1) as *const u8) as u64;
-        if l < 2 {
-            break;
-        }
-        match typ {
-            0 => {
-                let fl = u32at(p + 4);
-                if fl & 3 != 0 {
-                    v.push(*((p + 3) as *const u8) as u32);
-                }
-            }
-            9 => {
-                let fl = u32at(p + 8);
-                if fl & 3 != 0 {
-                    v.push(u32at(p + 4));
-                }
-            }
-            _ => {}
-        }
-        p += l;
-    }
-    v
-}
-
 // ------------------------------------------------------------------ SMP
 
 /// Stack of each further core: its scheduler loop runs on it, with everything the loop does for a
@@ -539,7 +478,7 @@ pub fn icr(dest: u32, low: u32) {
 /// Weitere Prozessorkerne starten (INIT-SIPI-SIPI). `tramp`: freie Seite unter 1 MB für den Startcode (0 = keine).
 pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
     let tramp_ok = tramp != 0;
-    let cpus = madt_cpus(rsdp);
+    let cpus = crate::acpi::madt_cpus(rsdp);
     *CPUS.lock() = cpus.clone();
     let me = id();
     let pml4 = crate::paging::kernel_pml4();

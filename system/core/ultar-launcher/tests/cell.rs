@@ -111,7 +111,8 @@ fn a_malicious_app_cannot_leave_its_cell() {
     assert_eq!(read("memory.max"), (64u64 << 20).to_string());
     assert_eq!(read("pids.max"), "16");
     // the process itself went into the group of its role below (R2-3: one group per role)
-    let members = std::fs::read_to_string(group.join(Role::Ui.word()).join("cgroup.procs")).unwrap();
+    let members =
+        std::fs::read_to_string(group.join(Role::Ui.word()).join("cgroup.procs")).unwrap();
     assert!(!members.is_empty());
 }
 

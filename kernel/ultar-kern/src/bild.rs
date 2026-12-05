@@ -58,18 +58,24 @@ fn ist_ar(c: char) -> bool {
     matches!(c as u32, 0x0600..=0x06ff | 0xfb50..=0xfdff | 0xfe70..=0xfeff)
 }
 
+/// Die eingebauten Schriften; `None`, wenn eine davon keine lesbare Schriftdatei ist.
+fn schriften_laden() -> Option<Schriften> {
+    Some(Schriften {
+        lat: FontRef::try_from_slice(NOTO).ok()?,
+        fett: FontRef::try_from_slice(NOTO_FETT).ok()?,
+        ar: FontRef::try_from_slice(NOTO_AR).ok()?,
+        cache: alloc::collections::BTreeMap::new(),
+    })
+}
+
 /// Glyphe als Deckungsbild (0–255), Abstand zur Oberkante der Zeile und Vorschub
 fn glyphe<R>(c: char, px: u16, fett: bool, f: impl FnOnce(Option<&Bild>) -> R) -> R {
     let mut g = SCHRIFT.lock();
     if g.is_none() {
-        *g = Some(Schriften {
-            lat: FontRef::try_from_slice(NOTO).expect("Noto Sans"),
-            fett: FontRef::try_from_slice(NOTO_FETT).expect("Noto Sans Bold"),
-            ar: FontRef::try_from_slice(NOTO_AR).expect("Noto Sans Arabic"),
-            cache: alloc::collections::BTreeMap::new(),
-        });
+        *g = schriften_laden();
     }
-    let s = g.as_mut().unwrap();
+    // eine eingebaute Schrift, die sich nicht lesen lässt, zeichnet nichts (statt den Kern anzuhalten)
+    let Some(s) = g.as_mut() else { return f(None) };
     if !s.cache.contains_key(&(c, px, fett)) {
         let lat = if fett { &s.fett } else { &s.lat };
         let font = if ist_ar(c) && s.ar.glyph_id(c).0 != 0 { &s.ar } else { lat };
@@ -300,6 +306,8 @@ pub(crate) fn blit_rect(fb: &Framebuffer, cv: &Canvas, x: i32, y: i32, w: i32, h
     let base = fb.base as *mut u32;
     for yy in y0..y1 {
         for xx in x0..x1 {
+            // SAFETY: `fb` is the firmware's 32-bit framebuffer (GOP, stride × height pixels), identity mapped
+            // by `paging::init`; yy < fb.height and xx < fb.width <= fb.stride keep the pixel inside it.
             unsafe { core::ptr::write_volatile(base.add(yy * fb.stride as usize + xx), farbe(fb, cv.px[yy * cv.w + xx])) };
         }
     }
@@ -329,6 +337,8 @@ pub(crate) fn zeiger_malen(fb: &Framebuffer, x: i32, y: i32) {
                 continue;
             }
             let c = if innen { 0xFFFFFF } else { 0x000000 };
+            // SAFETY: the firmware's framebuffer, identity mapped (`paging::init`); 0 <= px < width <= stride
+            // and 0 <= py < height were checked just above, so the pixel lies inside it.
             unsafe { core::ptr::write_volatile(base.add(py as usize * fb.stride as usize + px as usize), farbe(fb, c)) };
         }
     }
@@ -339,6 +349,8 @@ pub(crate) fn blit(fb: &Framebuffer, cv: &Canvas) {
     let base = fb.base as *mut u32;
     for y in 0..cv.h.min(fb.height as usize) {
         let row = &cv.px[y * cv.w..(y + 1) * cv.w];
+        // SAFETY: row y < fb.height of the firmware's identity-mapped framebuffer (`paging::init`); at most
+        // min(cv.w, fb.width) <= stride pixels are written into it, read from `row` (cv.w pixels, own memory).
         unsafe {
             let dst = base.add(y * stride);
             if fb.bgr {

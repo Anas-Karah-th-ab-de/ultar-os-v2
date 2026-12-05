@@ -76,7 +76,7 @@ E610: Erkennung, interne Schleife, MSI-X.
 
 ## 3. Unter Linux belegt (Tests; weder QEMU noch Gerät)
 
-- Dateien im Verbund und über den Starter: `ultar-mesh/tests/files_gate.rs`, `ultar-launcher/tests/handover.rs`
+- Dateien im Verbund und über den Starter: `ultar-mesh/tests/files_gate.rs`, `ultar-launcher/tests/handover.rs` und `tests/handover_apps.rs`
   (am Gerät teilweise, 1.1); Kopplung, Netz, Relais, Beglaubigung des Verbunds (6.2, 6.3) – zwei echte Geräte nie.
 - Gerätekennung (`fix/geraetekennung`): `ultar-ident` (Prüfzeichen, Anker, Geheimnis), App-Kennung im Starter
   (`ultar-launcher/tests/process.rs`), `devices.identity` hinter dem Broker mit der ausgelieferten Regel

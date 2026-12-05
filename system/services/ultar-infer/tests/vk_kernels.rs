@@ -4,10 +4,12 @@
 use std::path::PathBuf;
 
 use ultar_infer::gguf::Gguf;
-use ultar_infer::vk::{check, Ctx, Weights};
+use ultar_infer::vk::{check, Weights};
 
 fn model() -> Option<PathBuf> {
-    let p = std::env::var("ULTAR_MODEL").map(PathBuf::from).unwrap_or_else(|_| "/opt/udl/models/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf".into());
+    let p = std::env::var("ULTAR_MODEL")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| "/opt/udl/models/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf".into());
     p.exists().then_some(p)
 }
 
@@ -17,7 +19,7 @@ fn kernels_match_cpu() {
         eprintln!("uebersprungen: Modell fehlt");
         return;
     };
-    let ctx = match Ctx::new() {
+    let ctx = match ultar_infer::vk::open() {
         Ok(c) => c,
         Err(e) => {
             eprintln!("uebersprungen: {e}");

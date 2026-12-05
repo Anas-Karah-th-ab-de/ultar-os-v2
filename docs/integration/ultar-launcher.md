@@ -14,7 +14,7 @@ cell of a program nobody looks at. Rules: `docs/APP-RULES.md` §1.2 / §3; histo
 
 | Where | What |
 |---|---|
-| `system/core/ultar-launcher` (lib + bins `ultar-launcher`, `ulaunch`; test helper `ultar-launcher-testapp`; example `launchtest`) | the launcher, in **system core** because it needs the HAL crate `ultar-sys`. Modules: `manifest.rs`, `profile.rs`, `perm.rs`, `store.rs`, `install.rs`, `programs.rs`, `plan.rs`, `spawn.rs`, `cell/`, `instances.rs`, `service.rs`, `handover.rs`, `areas.rs`, `jobs.rs`, `sleep/`, `follow.rs`, `size.rs`, `space.rs`, `free.rs`, `progress.rs`, `clean.rs`, `defaults.rs`, `open.rs`, `foreign.rs`, `rightsfile.rs` |
+| `system/core/ultar-launcher` (lib + bins `ultar-launcher`, `ulaunch`; test helper `ultar-launcher-testapp`; example `launchtest`) | the launcher, in **system core** because it needs the HAL crate `ultar-sys`. Modules: `manifest.rs`, `profile.rs`, `perm.rs`, `store.rs`, `install.rs`, `programs.rs`, `plan.rs`, `spawn.rs`, `cell/`, `instances.rs`, `service.rs`, `handover.rs` (+ `handover/`: `answer.rs`, `pick.rs`, `receive.rs`, `save.rs`, `tests.rs`), `areas.rs`, `jobs.rs`, `sleep/`, `follow.rs`, `size.rs`, `space.rs`, `free.rs`, `progress.rs`, `clean.rs`, `defaults.rs`, `open.rs`, `foreign.rs`, `rightsfile.rs` |
 | `system/hal/ultar-sys` | module `cell`: `unshare` (namespace flags only), private mounts, tmpfs, read-only/no-exec binds, proc, devtmpfs, `pivot_root`, detach, `send_signal`, `reap_any`; the device nodes a cell may see. `rustix` feature `mount` |
 | `system/core/ultar-bus` | contracts `messages::launcher` (calls below, error codes), `launcher_files.rs` (open files), `launcher_space.rs` (room on the device) |
 | `system/core/ultar-pkg` | `verify_manifest_bytes` (the **signed** manifest bytes); `permissions` may be the `[permissions]` table of the app rules (packing/signing such manifests failed before) |
@@ -282,7 +282,7 @@ uninstall APP [--keep-data]` (messages ar/en/de; exit 0 / 1 refused / 2 usage).
   the user's choice per area), `removable` (volume service), files of one app are `0600` (umask 077) for the
   others.
 
-### Handing over one open file (`src/handover.rs`)
+### Handing over one open file (`src/handover.rs`, `src/handover/`)
 
 The launcher reaches the person's file areas; the device mesh and apps without areas do not. The launcher opens
 exactly one file and its answer carries the open descriptor – the receiver never gets a path, a folder or a wider
@@ -476,7 +476,7 @@ Tests in the tree (not run again on 2026-12-05):
   the launcher's own run, `EDQUOT`.
 * large packages (`tests/large_package.rs`, 4 tests; `a_package_above_64_mib_installs` with 72 MiB is `#[ignore]`
   and was run by hand).
-* open files (`tests/handover.rs`, 16 tests) and jobs (`tests/jobs.rs`, 10 tests; `src/jobs_tests.rs`).
+* open files (`tests/handover.rs` 10 and `tests/handover_apps.rs` 7, shared setup `tests/handover_world/`; until 2026-12-05 one file with 16 tests) and jobs (`tests/jobs.rs`, 10 tests; `src/jobs_tests.rs`).
 * light sleep: `src/sleep/tests.rs` (decision, files against a directory that looks like a group, configuration,
   the event's form) and `src/sleep/wired_tests.rs` (a launcher without processes: reports, timer turn, event,
   start/stop/hard end/shutdown/end of a held cell, who may sleep). The reports: `src/sleep/reports_tests.rs`

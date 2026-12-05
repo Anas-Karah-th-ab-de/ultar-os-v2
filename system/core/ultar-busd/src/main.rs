@@ -57,6 +57,8 @@ mod policy_settings_tests;
 #[cfg(test)]
 mod policy_signs_tests;
 #[cfg(test)]
+mod policy_launcher_tests;
+#[cfg(test)]
 mod policy_tests;
 #[cfg(test)]
 mod service_files_tests;

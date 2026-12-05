@@ -95,8 +95,8 @@ impl Node {
             Some(id) => lenders.into_iter().find(|l| l.device == id),
             None => lenders.into_iter().next(),
         }?;
-        self.thinking += 1;
-        let id = self.thinking;
+        self.remote.last_id += 1;
+        let id = self.remote.last_id;
         let frame = Frame::Think {
             id,
             system: system.to_owned(),

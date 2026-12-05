@@ -323,7 +323,7 @@ mod tests {
     use crate::message::{decode, encode};
 
     #[test]
-    fn messages_round_trip_and_the_secret_stays_hidden() {
+    fn the_state_round_trips_and_names_the_cable_interface() {
         let s = NetState {
             wired: Some(Wired {
                 speed_mbit: Some(1000),
@@ -365,6 +365,10 @@ mod tests {
         );
         assert!(!two.wired_connected());
         assert!(NetState::default().wired_link().is_none());
+    }
+
+    #[test]
+    fn calls_round_trip_and_the_secret_stays_hidden() {
         let set = SetIpv4 {
             interface: "eth0".into(),
             config: Ipv4Config::Static {
@@ -376,6 +380,16 @@ mod tests {
         assert_eq!(decode::<SetIpv4>(&encode(&set).unwrap()).unwrap(), set);
         assert_eq!(<SetIpv4 as Call>::METHOD, "set_ipv4");
         assert_eq!(<NetState as Message>::VERSION, 3);
+        let c = Connect {
+            ssid: "home".into(),
+            secret: Some(Secret::new("pass-word".into())),
+        };
+        assert_eq!(decode::<Connect>(&encode(&c).unwrap()).unwrap(), c);
+        assert!(!format!("{c:?}").contains("pass-word"));
+    }
+
+    #[test]
+    fn the_wifi_radio_travels_with_the_state_and_names_its_channel() {
         // the radio side of the Wi-Fi connection travels with the state
         let radio = WifiRadio {
             bssid: "34:0a:33:f5:3a:d8".into(),
@@ -404,12 +418,6 @@ mod tests {
             [2412, 2472, 2484, 5745, 5955, 3000].map(channel),
             [Some(1), Some(13), Some(14), Some(149), Some(1), None]
         );
-        let c = Connect {
-            ssid: "home".into(),
-            secret: Some(Secret::new("pass-word".into())),
-        };
-        assert_eq!(decode::<Connect>(&encode(&c).unwrap()).unwrap(), c);
-        assert!(!format!("{c:?}").contains("pass-word"));
     }
 
     #[test]

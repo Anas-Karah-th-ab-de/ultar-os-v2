@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::net::{
-    Internet, KeepIpv4, LinkState, NetOutcome, NetReply, NetState, RevertIpv4, SetAirplane,
-    SetIpv4, SetWifi, TryIpv4, Wired, SERVICE,
+    Internet, KeepIpv4, LinkState, NetLink, NetOutcome, NetReply, NetState, RevertIpv4,
+    SetAirplane, SetIpv4, SetWifi, TryIpv4, WifiRadio, Wired, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, Topic};
 use ultar_hal::HalError;
@@ -178,6 +178,42 @@ impl NetService {
         self
     }
 
+    /// The radio side of the Wi-Fi connection, only while the supplicant holds a connection:
+    /// never the cable's values.
+    fn wifi_radio(
+        &self,
+        list: &[ultar_hal_linux::net::Interface],
+        wifi_link: Option<&NetLink>,
+    ) -> Option<WifiRadio> {
+        self.wifi
+            .air
+            .as_ref()
+            .filter(|_| {
+                wifi_link
+                    .is_some_and(|l| l.state != LinkState::NoCarrier && l.state != LinkState::Off)
+            })
+            .map(|air| {
+                let negotiated = list
+                    .iter()
+                    .find(|i| i.wireless)
+                    .and_then(|i| self.interfaces.wifi_negotiated(&i.name));
+                wired::radio(air, negotiated.as_ref())
+            })
+    }
+
+    /// The internet check's answer while a link is connected (`online`); a link without
+    /// connection is offline, a check without answer yet is still checking.
+    fn internet(&self, online: bool) -> Internet {
+        match (&self.prober, online) {
+            (_, false) => Internet::Offline,
+            (Some(p), true) => match p.result() {
+                Internet::Offline => Internet::Checking,
+                r => r,
+            },
+            (None, true) => Internet::Checking,
+        }
+    }
+
     /// The state as the kernel shows it now.
     pub fn read(&self) -> NetState {
         let list = self.interfaces.list();
@@ -203,35 +239,12 @@ impl NetService {
         } else {
             None
         };
-        // the radio side only while the supplicant holds a connection: never the cable's values
-        let wifi_radio = self
-            .wifi
-            .air
-            .as_ref()
-            .filter(|_| {
-                wifi_link
-                    .as_ref()
-                    .is_some_and(|l| l.state != LinkState::NoCarrier && l.state != LinkState::Off)
-            })
-            .map(|air| {
-                let negotiated = list
-                    .iter()
-                    .find(|i| i.wireless)
-                    .and_then(|i| self.interfaces.wifi_negotiated(&i.name));
-                wired::radio(air, negotiated.as_ref())
-            });
+        let wifi_radio = self.wifi_radio(&list, wifi_link.as_ref());
         let online = ethernet
             .iter()
             .chain(wifi_link.iter())
             .any(|l| l.state == LinkState::Connected);
-        let internet = match (&self.prober, online) {
-            (_, false) => Internet::Offline,
-            (Some(p), true) => match p.result() {
-                Internet::Offline => Internet::Checking,
-                r => r,
-            },
-            (None, true) => Internet::Checking,
-        };
+        let internet = self.internet(online);
         NetState {
             wifi_present,
             wifi_on,

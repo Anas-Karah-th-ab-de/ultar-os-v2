@@ -15,8 +15,10 @@ name = "ultar-infer"
 path = "src/main.rs"
 
 [dependencies]
-memmap2 = "0.9"
 half = "2"
 unicode-properties = "0.1"
-# Vulkan wird zur Laufzeit geladen (dlopen libvulkan.so.1) – auf Ultar aus /pkg/grafik-laufzeit
-ash = { version = "0.38", default-features = false, features = ["loaded", "debug"] }
+# Vulkan-Schicht (Geraet, Puffer, Kerne, Befehlspuffer, Einblendung und Import der Modelldatei); alles
+# unsafe liegt dort. Vulkan wird zur Laufzeit geladen (dlopen libvulkan.so.1) – auf Ultar aus /pkg/grafik-laufzeit
+ultar-hal-vk = { path = "../../hal/ultar-hal-vk" }
+# Bandbreitentest: Bytes als 64-Byte-Bloecke lesen ohne unsafe (pod_align_to)
+bytemuck = "1"

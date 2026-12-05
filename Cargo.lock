@@ -8810,6 +8810,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
+ "ultar-brand",
  "ultar-i18n",
  "ultar-pkg",
  "ultar-vpn",
@@ -8869,6 +8870,7 @@ dependencies = [
  "ultar-compositor",
  "ultar-dialog-core",
  "ultar-hal",
+ "ultar-hal-system",
  "ultar-i18n",
  "ultar-ime",
  "ultar-lock-core",
@@ -9070,6 +9072,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-hal-vk"
+version = "0.9.0"
+dependencies = [
+ "ash",
+ "bytemuck",
+ "memmap2",
+]
+
+[[package]]
 name = "ultar-i18n"
 version = "0.9.0"
 dependencies = [
@@ -9108,9 +9119,9 @@ version = "0.9.0"
 name = "ultar-infer"
 version = "0.9.0"
 dependencies = [
- "ash",
+ "bytemuck",
  "half",
- "memmap2",
+ "ultar-hal-vk",
  "unicode-properties",
 ]
 

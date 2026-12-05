@@ -41,8 +41,9 @@ ultar-pick = { path = "../../../platform/ultar-pick" }
 rustix = { version = "1", default-features = false, features = ["std", "process"] }
 
 [dependencies]
-# Walking an app's folders without following links (src/size.rs).
-rustix = { version = "1", default-features = false, features = ["std", "fs"] }
+# Walking an app's folders without following links (src/size.rs); random tickets (getrandom,
+# src/handover.rs).
+rustix = { version = "1", default-features = false, features = ["std", "fs", "rand"] }
 ultar-brand = { path = "../ultar-brand" }
 serde = { version = "1", features = ["derive"] }
 toml = { version = "0.8", default-features = false, features = ["parse"] }

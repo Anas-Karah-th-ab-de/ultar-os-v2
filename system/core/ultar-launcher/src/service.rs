@@ -289,14 +289,9 @@ fn follow_picks(client: &Client, launcher: &Arc<Launcher>) {
         .spawn(work);
 }
 
-/// Answers one request.
-pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex<Admins>) {
-    if !permitted(&request, &lock(admins)) {
-        launcher.refused(request.caller());
-        let _ = request.fail(ErrorCode::PermissionDenied);
-        return;
-    }
-    let _ = match request.method() {
+/// `list`, `resolve`, `candidates`: what is installed and which app opens what.
+fn answer_query(request: IncomingRequest, launcher: &Launcher) -> Result<(), ultar_bus::BusError> {
+    match request.method() {
         "list" => request.respond::<List>(|_| {
             Ok(ListReply {
                 apps: launcher.list(),
@@ -312,6 +307,34 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
                 apps: launcher.candidates(c.kind),
             })
         }),
+        _ => request.fail(ErrorCode::UnknownMethod),
+    }
+}
+
+/// `permissions`, `grant`, `revoke`: an app's rights.
+fn answer_permissions(
+    request: IncomingRequest,
+    launcher: &Launcher,
+) -> Result<(), ultar_bus::BusError> {
+    match request.method() {
+        "permissions" => {
+            request.respond::<Permissions>(|p| launcher.permissions(&p.app).map_err(code))
+        }
+        "grant" => crate::record::permission(request, launcher, true),
+        "revoke" => crate::record::permission(request, launcher, false),
+        _ => request.fail(ErrorCode::UnknownMethod),
+    }
+}
+
+/// Answers one request.
+pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex<Admins>) {
+    if !permitted(&request, &lock(admins)) {
+        launcher.refused(request.caller());
+        let _ = request.fail(ErrorCode::PermissionDenied);
+        return;
+    }
+    let _ = match request.method() {
+        "list" | "resolve" | "candidates" => answer_query(request, launcher),
         "start" => start(request, launcher),
         "job_run" => return job_run(request, launcher),
         "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket"
@@ -328,11 +351,7 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
             })
         }
         "stop" => request.respond::<Stop>(|s| launcher.stop(&s.app, s.role).map_err(code)),
-        "permissions" => {
-            request.respond::<Permissions>(|p| launcher.permissions(&p.app).map_err(code))
-        }
-        "grant" => crate::record::permission(request, launcher, true),
-        "revoke" => crate::record::permission(request, launcher, false),
+        "permissions" | "grant" | "revoke" => answer_permissions(request, launcher),
         "install" | "install_foreign" => crate::record::install(request, launcher),
         "free_items" => request.respond::<FreeItems>(|_| Ok(launcher.free_items())),
         "free" => request.respond::<Free>(|f| launcher.free(&f.items).map_err(code)),

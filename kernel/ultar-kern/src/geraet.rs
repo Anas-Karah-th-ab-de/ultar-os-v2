@@ -249,7 +249,7 @@ unsafe fn smbios(ep: u64) -> Option<Smbios> {
 /// Beim Start einmal bestimmen (nach den Seitentabellen, die Tabellen liegen 1:1 abgebildet)
 pub fn init(smbios_ep: u64, rsdp: u64) {
     let sm = unsafe { smbios(smbios_ep) };
-    let pm = unsafe { crate::apic::find_table(rsdp, b"FACP").map(|f| rd8(f + 45)).unwrap_or(0) };
+    let pm = unsafe { crate::acpi::find_table(rsdp, b"FACP").map(|f| rd8(f + 45)).unwrap_or(0) };
     let gefunden = sm.is_some();
     let Smbios { gehaeuse, akku, hersteller, modell, kennung } = sm.unwrap_or_default();
     let (art, quelle) = if let Some(a) = aus_gehaeuse(gehaeuse) {
