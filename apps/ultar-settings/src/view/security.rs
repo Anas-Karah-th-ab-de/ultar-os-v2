@@ -22,7 +22,7 @@ use ultar_ui::widgets::{Button, Card, InfoBar, Label, Row, Text, Tone};
 pub const SHOWN_CHANGES: usize = 50;
 
 /// Builds the overview and the way to the history.
-pub fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     overview_card(cx, content)?;
     let card = cx.ui.add(content, Card::new())?;
     let row = Row::new(k("app.settings.history.title"))
@@ -64,7 +64,7 @@ pub fn standing(state: &crate::state::State) -> Standing {
 
 /// The mark of the start page's security card: ✓ in the protected colour only when every
 /// line is proven (rule R8: a sign never lies), nothing otherwise.
-pub fn card_mark(cx: &mut Cx<'_>, parent: NodeId) -> Result<(), UiError> {
+pub(crate) fn card_mark(cx: &mut Cx<'_>, parent: NodeId) -> Result<(), UiError> {
     if standing(cx.state) != Standing::Protected {
         return Ok(());
     }
@@ -74,7 +74,7 @@ pub fn card_mark(cx: &mut Cx<'_>, parent: NodeId) -> Result<(), UiError> {
 }
 
 /// The page "What changed?": every change with "Take back".
-pub fn history_page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+pub(crate) fn history_page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     history_card(cx, content)
 }
 
@@ -148,7 +148,7 @@ fn history_card(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
 
 /// The newest `most` changes as rows of `card`, each with "Take back" where it can be taken
 /// back; "No changes yet" when there are none.
-pub fn history_rows(cx: &mut Cx<'_>, card: NodeId, most: usize) -> Result<(), UiError> {
+pub(crate) fn history_rows(cx: &mut Cx<'_>, card: NodeId, most: usize) -> Result<(), UiError> {
     let view = cx.state.more.security.clone();
     if view.history.is_empty() {
         cx.ui
