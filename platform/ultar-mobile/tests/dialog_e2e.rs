@@ -245,11 +245,13 @@ fn offered_and_tapped(tag: &str, click: DialogClick) -> Option<bool> {
     w.pump(200);
     let caller = w.ask();
     w.until("the sheet", |w| !w.seen.lock().unwrap().buttons.is_empty());
-    // The sheet covers the work area under the trusted title bar.
+    // The sheet covers the work area under the trusted title bar, drawn in by the width of
+    // the security frame on every side (the ring stays on the screen).
     let title = ultar_compositor::decor::TITLEBAR;
+    let t = ultar_compositor::decor_marks::FRAME.ceil() as i32;
     w.until("the sheet over the work area", |w| {
         w.dialog_content()
-            .is_some_and(|c| (c.w, c.h) == (W as i32, H as i32 - title))
+            .is_some_and(|c| (c.w, c.h) == (W as i32 - 2 * t, H as i32 - title - 2 * t))
     });
     w.tap(click);
     let answer = w.answer(caller);

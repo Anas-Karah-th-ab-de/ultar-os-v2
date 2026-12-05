@@ -318,7 +318,7 @@ fn the_security_frame_of_a_phone_dialog_is_seen_on_every_side() {
         ("bottom", mx, r.y + r.h),
     ] {
         assert!(
-            x >= 0 && x < 360 && y >= 0 && y < 800,
+            (0..360).contains(&x) && (0..800).contains(&y),
             "{side} ring off screen at {x},{y}"
         );
         assert_eq!(px(x, y), green, "{side} ring at {x},{y}");
