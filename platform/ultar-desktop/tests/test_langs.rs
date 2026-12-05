@@ -16,7 +16,7 @@ use ultar_bus::messages::sysdialog::{AskPermission, Authenticate, Permission};
 use ultar_desktop::dialog::{self, Dialogs, Question};
 use ultar_desktop::lock::{self, LockState, SignInError};
 use ultar_desktop::model::time::LocalTime;
-use ultar_desktop::model::{Open, QuickPage, Shape};
+use ultar_desktop::model::{Open, QuickPage, Shape, StartView};
 use ultar_desktop::shell::Outcome;
 use ultar_desktop::view::{Look, Target, View};
 use ultar_i18n::Lang;
@@ -61,8 +61,13 @@ fn user() -> UserInfo {
 }
 
 fn shell_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
-    let cases: [(&str, Open); 10] = [
+    let cases: [(&str, Open); 15] = [
         ("desktop", Open::None),
+        ("start", Open::Start(StartView::Home)),
+        ("start-all", Open::Start(StartView::All)),
+        ("quick-sound", Open::Quick(QuickPage::Sound)),
+        ("quick-wifi", Open::Quick(QuickPage::Wifi)),
+        ("quick-hidden", Open::Quick(QuickPage::WifiJoin)),
         ("quick", Open::Quick(QuickPage::Tiles)),
         ("quick-modes", Open::Quick(QuickPage::PowerModes)),
         ("calendar", Open::Calendar),
@@ -79,6 +84,10 @@ fn shell_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
         if name == "calendar" {
             board_notes(&mut h.shell.d, lang);
         }
+        if name.starts_with("start") || name.starts_with("quick-") {
+            with_sound_and_recent(&mut h.shell.d);
+            wifi_page(&mut h.shell.d, name == "quick-hidden");
+        }
         match open {
             Open::KeyboardMenu => h.click_bar(Target::Keyboard),
             Open::TileMenu(i) => h.right_bar(Target::App(i)),
@@ -94,6 +103,36 @@ fn shell_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
             let size = p.size;
             audit_view(&format!("{what} popup"), &mut p.view, size, problems);
         }
+    }
+}
+
+/// The networks page with a connected saved network (or the hidden-network step).
+fn wifi_page(d: &mut ultar_desktop::model::Desktop, hidden: bool) {
+    use ultar_bus::messages::net::{NetState, NetworkInfo, SavedNetwork, WifiSecurity};
+    d.svc.net = Some(NetState {
+        wifi_present: true,
+        wifi_on: true,
+        ssid: Some("KM-Office".into()),
+        networks_supported: true,
+        ..NetState::default()
+    });
+    d.svc.wifi.set_networks(vec![NetworkInfo {
+        ssid: "KM-Office".into(),
+        bssid: "aa:bb:cc:dd:ee:ff".into(),
+        signal_percent: 80,
+        frequency_mhz: 5180,
+        security: WifiSecurity::Wpa2Personal,
+        known: true,
+        joinable: true,
+        connected: true,
+    }]);
+    d.svc.wifi.set_saved(vec![SavedNetwork {
+        ssid: "KM-Office".into(),
+        auto_connect: true,
+        hidden: false,
+    }]);
+    if hidden {
+        d.svc.wifi.ask_hidden();
     }
 }
 

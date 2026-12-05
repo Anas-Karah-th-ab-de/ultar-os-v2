@@ -9,7 +9,7 @@ mod common;
 use common::*;
 use ultar_desktop::model::apps::installed;
 use ultar_desktop::model::services::Call;
-use ultar_desktop::model::{Open, QuickPage, Shape};
+use ultar_desktop::model::{Open, QuickPage, Shape, StartView};
 use ultar_desktop::shell::{open_menu, Effect, MenuKind, Opening};
 use ultar_desktop::view::Target;
 use ultar_i18n::Lang;
@@ -158,9 +158,9 @@ fn every_entry_leads_to_its_place() {
     for area in ["apps", "power", "about", "drivers", "network"] {
         assert!(ultar_settings::areas::index_of(area).is_some(), "{area}");
     }
-    // Search: the overview with its field; show desktop: the windows go; lock.
+    // Search: the start surface with its field; show desktop: the windows go; lock.
     choose(&mut h, "Search");
-    assert_eq!(h.shell.d.open, Open::Overview);
+    assert_eq!(h.shell.d.open, Open::Start(StartView::Home));
     let hidden = choose(&mut h, "Show desktop");
     assert_eq!(hidden, vec![minimise(1), minimise(2)]);
     assert_eq!(choose(&mut h, "Lock"), vec![Effect::Lock]);
@@ -206,7 +206,11 @@ fn card_and_button(h: &Harness) -> (ultar_ui::geom::Rect, f32) {
     let p = h.popup.as_ref().expect("the menu is open");
     let r = p.view.ui.menu_rect(0).expect("the menu is open");
     let card = ultar_ui::geom::Rect::new(p.offset.0 as f32 + r.x, r.y, r.w, r.h);
-    let node = h.bar.node(&Target::Overview).unwrap();
+    let node = h
+        .bar
+        .node(&Target::Start)
+        .or_else(|| h.bar.node(&Target::Overview))
+        .unwrap();
     let b = h.bar.ui.rect(node).unwrap();
     (card, b.x + b.w / 2.0)
 }
@@ -222,7 +226,13 @@ fn it_opens_at_the_start_button_in_both_directions_and_shapes() {
                 if by_key {
                     press(&mut h, SUPER_X, false);
                 } else {
-                    h.right_bar(Target::Overview);
+                    // the bottom bar's start button, the top bar's overview button
+                    let start = if shape.is_top() {
+                        Target::Overview
+                    } else {
+                        Target::Start
+                    };
+                    h.right_bar(start);
                 }
                 assert_eq!(h.shell.d.open, Open::SystemMenu);
                 let (card, button) = card_and_button(&h);
@@ -338,20 +348,25 @@ fn super_m_minimises_all_and_super_shift_m_brings_them_back() {
 #[test]
 fn the_other_windows_keys() {
     let mut h = harness(Lang::En);
-    // Super+Tab: the overview, like Super alone (a second one closes).
+    // Super alone: the start surface (a second one closes); Super+Tab: the overview.
+    press(&mut h, 125, false);
+    assert_eq!(h.shell.d.open, Open::Start(StartView::Home));
+    press(&mut h, 125, false);
+    assert_eq!(h.shell.d.open, Open::None);
     press(&mut h, 15, false);
     assert_eq!(h.shell.d.open, Open::Overview);
     press(&mut h, 15, false);
     assert_eq!(h.shell.d.open, Open::None);
-    // Super+S and Super+R: the search (the overview with the caret in its field); it stays.
+    // Super+S and Super+R: the search (the start surface with the caret in its field); it
+    // stays.
     for code in [31, 19] {
         press(&mut h, code, false);
-        assert_eq!(h.shell.d.open, Open::Overview);
+        assert_eq!(h.shell.d.open, Open::Start(StartView::Home));
         assert!(h.popup_target(&Target::SearchField));
         press(&mut h, code, false);
         assert_eq!(
             h.shell.d.open,
-            Open::Overview,
+            Open::Start(StartView::Home),
             "the search never closes by its key"
         );
         h.key_popup(Key::Escape);
@@ -373,15 +388,15 @@ fn the_other_windows_keys() {
     assert_eq!(h.take(), shot);
     press(&mut h, 31, true);
     assert_eq!(h.take(), shot);
-    // Super+A: the quick settings, as the status button opens them; again closes. (It was
-    // "all apps": those stay on their button and in the search.)
+    // Super+A: every app on the start surface (UI plan §3.4); again closes. The quick
+    // settings stay on the status button and in the search ("quick settings").
     press(&mut h, 30, false);
-    assert_eq!(h.shell.d.open, Open::Quick(QuickPage::Tiles));
-    assert!(h.popup_target(&Target::Screenshot), "the sheet of the bar");
+    assert_eq!(h.shell.d.open, Open::Start(StartView::All));
     press(&mut h, 30, false);
     assert_eq!(h.shell.d.open, Open::None);
-    h.click_bar(Target::AllApps);
-    assert!(matches!(h.shell.d.open, Open::Apps(None)));
+    h.click_bar(Target::Status);
+    assert_eq!(h.shell.d.open, Open::Quick(QuickPage::Tiles));
+    h.key_popup(Key::Escape);
     // What was there stays: Super+I Settings, Super+E Files.
     press(&mut h, 23, false);
     assert_eq!(h.take(), app("org.ultar.settings", Opening::start()));

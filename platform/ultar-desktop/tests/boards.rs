@@ -75,8 +75,8 @@ fn bar_items_have_the_boards_sizes_and_places() {
         let v = &h.bar;
         for (t, act, label) in [
             (Target::Trash, "shell.trash", ""),
-            (Target::Overview, "shell.overview", ""),
-            (Target::Search, "shell.search", ""),
+            // The start button keeps the board's overview square (UI plan §3.4).
+            (Target::Start, "shell.overview", ""),
             (Target::App(0), "shell.app", ""),
         ] {
             let (w, hh) = size_of(&html, act, label);
@@ -109,12 +109,16 @@ fn bar_items_have_the_boards_sizes_and_places() {
             SCREEN.w - clock.right()
         };
         assert!(close(end_edge, 12.0), "{end_edge}");
+        // The search is a button with its word now (UI plan §3.4), between start and apps.
+        let search = rect(v, &Target::Search);
+        assert!(search.h >= 32.0, "{search:?}");
         // The centre group is centred.
-        let first = rect(v, &Target::Overview);
+        let first = rect(v, &Target::Start);
         let last = rect(v, &Target::App(h.shell.d.bar_apps().len() - 1));
         let middle = (first.x.min(last.x) + first.right().max(last.right())) / 2.0;
         assert!(close(middle, SCREEN.w / 2.0), "centre {middle}");
-        // Overview first in reading order.
+        // Start first in reading order, the search after it.
+        assert_eq!(first.x < search.x, !rtl);
         assert_eq!(first.x < last.x, !rtl);
         h.take();
     }

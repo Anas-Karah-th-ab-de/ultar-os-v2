@@ -1,0 +1,124 @@
+//! qs.output as a page of the quick settings (UI plan §3.4): the outputs in the same sheet,
+//! the microphone's level only while something records – watched while the page is open,
+//! renewed before its lease ends, stopped when the page goes – and each state in words.
+//! Also the notifications grouped by app in the calendar sheet and the labelled actions of
+//! the quick settings.
+
+mod common;
+
+use common::*;
+use ultar_bus::messages::audio::{AudioState, MicState};
+use ultar_desktop::model::services::Call;
+use ultar_desktop::model::{Open, QuickPage};
+use ultar_desktop::shell::{Effect, Outcome};
+use ultar_desktop::view::Target;
+use ultar_i18n::Lang;
+use ultar_ui::tokens::ThemeKind;
+
+fn says(h: &mut Harness, text: &str) -> bool {
+    let tr = h.shell.tr.clone();
+    let p = h.popup.as_mut().expect("a popup is open");
+    p.view
+        .ui
+        .a11y_tree()
+        .iter()
+        .any(|n| n.describe(&tr).contains(text))
+}
+
+fn has_text(h: &mut Harness, key: &str) -> bool {
+    let wanted = h.shell.tr.t(key).into_owned();
+    says(h, &wanted)
+}
+
+fn sound(h: &mut Harness) {
+    h.shell.d.svc.audio = Some(AudioState {
+        present: true,
+        volume_percent: 40,
+        muted: false,
+        output_name: "Speakers".into(),
+        output_id: Some("hw0".into()),
+        has_volume: true,
+    });
+    h.shell.d.open = Open::Quick(QuickPage::Sound);
+    h.apply(Outcome::surfaces());
+}
+
+#[test]
+fn the_sound_page_shows_each_state_in_words() {
+    let mut h = Harness::new(Lang::En, ThemeKind::Dark);
+    h.shell.d.open = Open::Quick(QuickPage::Sound);
+    h.apply(Outcome::surfaces());
+    assert!(has_text(&mut h, "desk.reason.no_service"), "no audio service");
+    sound(&mut h);
+    // Before `audio.outputs` answered: the output in use, chosen.
+    assert!(h.popup_target(&Target::OutputChoice("hw0".into())));
+    assert!(h.popup_target(&Target::Volume));
+    assert!(!has_text(&mut h, "desk.sound.mic_in_use"), "nobody records");
+    h.shell.d.svc.audio.as_mut().unwrap().present = false;
+    h.apply(Outcome::surfaces());
+    assert!(has_text(&mut h, "desk.reason.no_audio_device"));
+}
+
+#[test]
+fn the_microphone_level_is_watched_only_while_the_page_shows_a_recording() {
+    let mut h = Harness::new(Lang::En, ThemeKind::Dark);
+    sound(&mut h);
+    // Nobody records: nothing watched.
+    assert_eq!(h.shell.level_watch(BOARD_MS), None);
+    h.shell.d.svc.signs.mic = MicState {
+        in_use: true,
+        users: vec!["system.calld".into()],
+    };
+    h.apply(Outcome::surfaces());
+    assert!(has_text(&mut h, "desk.sound.mic_in_use"));
+    assert!(has_text(&mut h, "desk.sound.mic_waiting"), "no level yet");
+    assert_eq!(
+        h.shell.level_watch(BOARD_MS),
+        Some(Effect::Service(Call::WatchLevel(true)))
+    );
+    // Within the lease nothing more; before it ends, renewed.
+    assert_eq!(h.shell.level_watch(BOARD_MS + 3_000), None);
+    assert_eq!(
+        h.shell.level_watch(BOARD_MS + 7_000),
+        Some(Effect::Service(Call::WatchLevel(true)))
+    );
+    h.shell.d.svc.more.mic_level = Some(63);
+    h.apply(Outcome::surfaces());
+    assert!(!has_text(&mut h, "desk.sound.mic_waiting"), "the level is shown");
+    // The page goes: the watch stops, the level is forgotten.
+    h.click_popup(Target::QuickBack);
+    assert_eq!(
+        h.shell.level_watch(BOARD_MS + 8_000),
+        Some(Effect::Service(Call::WatchLevel(false)))
+    );
+    assert_eq!(h.shell.d.svc.more.mic_level, None);
+    assert_eq!(h.shell.level_watch(BOARD_MS + 9_000), None);
+}
+
+#[test]
+fn the_quick_settings_actions_carry_their_names() {
+    let mut h = Harness::new(Lang::En, ThemeKind::Dark);
+    h.shell.d.presence.bus = true;
+    h.shell.d.open = Open::Quick(QuickPage::Tiles);
+    h.apply(Outcome::surfaces());
+    for key in ["desk.qs.settings", "desk.qs.lock", "desk.qs.shot", "desk.qs.power"] {
+        assert!(has_text(&mut h, key), "{key} is written, not only a symbol");
+    }
+    h.click_popup(Target::Lock);
+    assert_eq!(h.take(), vec![Effect::Lock]);
+}
+
+#[test]
+fn the_calendar_groups_notifications_by_app() {
+    let mut h = Harness::new(Lang::En, ThemeKind::Dark);
+    board_notes(&mut h.shell.d, Lang::En);
+    h.shell.d.open = Open::Calendar;
+    h.apply(Outcome::surfaces());
+    // One head per app with its name (never its id) and how many.
+    let files = h.shell.tr.t("desk.app.files").into_owned();
+    assert!(says(&mut h, &files));
+    assert!(!says(&mut h, "org.ultar.phone"));
+    assert!(h.popup_target(&Target::Dnd) && h.popup_target(&Target::ClearAll));
+    h.click_popup(Target::ClearAll);
+    assert!(h.shell.d.notes.list().is_empty());
+}

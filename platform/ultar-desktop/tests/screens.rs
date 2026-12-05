@@ -15,7 +15,7 @@ use ultar_bus::messages::sysdialog::{AskPermission, Authenticate, Permission};
 use ultar_desktop::dialog::{self, Dialogs, Question};
 use ultar_desktop::lock::{self, LockState, SignInError};
 use ultar_desktop::model::time::LocalTime;
-use ultar_desktop::model::{Open, QuickPage};
+use ultar_desktop::model::{Open, QuickPage, StartView};
 use ultar_desktop::shell::Outcome;
 use ultar_desktop::view::Look;
 use ultar_desktop::view::Target;
@@ -66,8 +66,11 @@ fn open(h: &mut Harness, open: Open) {
 }
 
 fn shell_screens(lang: Lang, theme: ThemeKind, problems: &mut Vec<String>) {
-    let cases: [(&str, Open); 9] = [
+    let cases: [(&str, Open); 12] = [
         ("desktop", Open::None),
+        ("start", Open::Start(StartView::Home)),
+        ("start-all", Open::Start(StartView::All)),
+        ("quick-sound", Open::Quick(QuickPage::Sound)),
         ("quick", Open::Quick(QuickPage::Tiles)),
         ("quick-modes", Open::Quick(QuickPage::PowerModes)),
         ("calendar", Open::Calendar),
@@ -82,6 +85,9 @@ fn shell_screens(lang: Lang, theme: ThemeKind, problems: &mut Vec<String>) {
         if name == "calendar" {
             // Board CalendarSheet lists notifications (their banners are not drawn here).
             board_notes(&mut h.shell.d, lang);
+        }
+        if name.starts_with("start") || name == "quick-sound" {
+            with_sound_and_recent(&mut h.shell.d);
         }
         // The bar's menus as a click opens them: at their button.
         match o {

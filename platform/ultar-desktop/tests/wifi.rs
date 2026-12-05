@@ -121,7 +121,8 @@ fn open_networks_page(h: &mut Harness) {
         h.take(),
         vec![
             Effect::Service(Call::Networks),
-            Effect::Service(Call::Known)
+            Effect::Service(Call::Known),
+            Effect::Service(Call::Saved)
         ]
     );
     assert!(

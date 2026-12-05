@@ -101,6 +101,34 @@ pub fn board_desktop(lang: Lang, theme: ThemeKind) -> Desktop {
     d
 }
 
+/// A sound card with two outputs, something recording (its level known) and a few
+/// opened apps and files – what the start surface and the sound page show in the pictures.
+pub fn with_sound_and_recent(d: &mut Desktop) {
+    use ultar_desktop::model::history::Record;
+    d.svc.audio = Some(ultar_bus::messages::audio::AudioState {
+        present: true,
+        volume_percent: 60,
+        muted: false,
+        output_name: "Speakers".into(),
+        output_id: Some("hw0".into()),
+        has_volume: true,
+    });
+    d.svc.set_outputs(vec![
+        ("hw0".into(), "Speakers".into(), true),
+        ("hdmi".into(), "HDMI Display".into(), false),
+    ]);
+    d.svc.signs.mic = ultar_bus::messages::audio::MicState {
+        in_use: true,
+        users: vec!["system.calld".into()],
+    };
+    d.svc.more.mic_level = Some(45);
+    d.overview
+        .history
+        .record(Record::File("files://desktop/plan.txt".into(), "plan.txt".into()));
+    d.overview.history.record(Record::App("org.ultar.editor".into()));
+    d.overview.history.record(Record::Setting("display".into()));
+}
+
 /// Sender, urgency, title and body (ar, en), buttons (id, ar, en).
 type BoardNote<'a> = (
     &'a str,
@@ -403,6 +431,14 @@ impl Harness {
         let out = self.shell.on_bar_menu(&target);
         self.shell.opened_at(before, x);
         self.apply(out);
+    }
+
+    /// The app grid, as the desktop's "New shortcut" or a test opens it (the bar opens the
+    /// start surface instead, UI plan §3.4).
+    pub fn open_grid(&mut self) {
+        self.shell.d.open = Open::Apps(None);
+        self.shell.d.overview.query.clear();
+        self.apply(Outcome::surfaces());
     }
 
     /// A drag on the open popup from `from` dropped onto `onto` (the host finds the drop

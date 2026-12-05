@@ -11,7 +11,7 @@ use ultar_bus::messages::settings::SettingValue;
 use ultar_desktop::model::quick::{PowerMode, TileId};
 use ultar_desktop::model::search::Hit;
 use ultar_desktop::model::services::Call;
-use ultar_desktop::model::{Open, QuickPage};
+use ultar_desktop::model::{Open, QuickPage, StartView};
 use ultar_desktop::shell::{Effect, Opening};
 use ultar_desktop::view::Target;
 use ultar_i18n::Lang;
@@ -103,17 +103,20 @@ fn check(action: &str) -> bool {
                     open: Opening::uri("trash:///"),
                 }]
         }
+        // The overview has no button of the bar any more (UI plan §3.4): Super+Tab.
         "shell.overview" => {
             let mut h = h();
-            h.click_bar(Target::Overview);
+            open_overview(&mut h);
             let open = h.shell.d.open == Open::Overview && h.popup_target(&Target::SearchField);
-            h.click_bar(Target::Overview);
+            open_overview(&mut h);
             open && h.shell.d.open == Open::None && h.popup.is_none()
         }
+        // shell.apps: every app on the start surface (its groups).
         "shell.apps" => {
             let mut h = h();
-            h.click_bar(Target::AllApps);
-            matches!(h.shell.d.open, Open::Apps(_))
+            h.click_bar(Target::Start);
+            h.click_popup(Target::StartAll);
+            matches!(h.shell.d.open, Open::Start(StartView::All))
                 && h.popup_target(&Target::AppItem("org.ultar.files".into()))
         }
         "shell.search" => {
@@ -125,7 +128,7 @@ fn check(action: &str) -> bool {
                 .as_ref()
                 .and_then(|p| p.view.node(&Target::SearchField));
             h.type_popup("الطرفية");
-            h.shell.d.open == Open::Overview
+            h.shell.d.open == Open::Start(StartView::Home)
                 && focused == field
                 && h.popup_target(&Target::Result(Hit::App("org.ultar.terminal".into())))
         }
@@ -479,9 +482,15 @@ fn calendar_grid(a: &str, h: &mut Harness) -> bool {
     }
 }
 
+/// Super+Tab: the overview (a second time closes it).
+fn open_overview(h: &mut Harness) {
+    let out = h.shell.on_shell_key(15);
+    h.apply(out);
+}
+
 fn overview(a: &str) -> bool {
     let mut h = h();
-    h.click_bar(Target::Overview);
+    open_overview(&mut h);
     // Opening asks the compositor for copies of the shown windows.
     let asked = h.take() == vec![Effect::Thumbnails(vec![1, 2], (512, 384))];
     if !asked {

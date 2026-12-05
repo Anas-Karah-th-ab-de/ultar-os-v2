@@ -212,6 +212,11 @@ pub(super) fn all_apps(
         title(view, body, key)?;
         grid(view, body, &list, |view, row, app| {
             let id = app_cell(view, row, d, app, Target::AppItem(app.id.clone()))?;
+            // Dragged out of the card onto the desktop: its shortcut goes there (as from
+            // the app grid).
+            if !view.ui.is_disabled(id) {
+                view.ui.set_draggable(id, true)?;
+            }
             view.ui
                 .set_context_menu(id, Some(super::apps::menu(d, app)))
         })?;

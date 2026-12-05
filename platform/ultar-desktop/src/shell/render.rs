@@ -119,6 +119,15 @@ pub fn build_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>,
         Open::Projection(mode) => Some(Target::Mode(mode)),
         Open::MeshSend => Some(Target::MeshSendCancel),
         Open::Rename(_) => Some(Target::RenameField),
+        // The join step: typing goes to its first field.
+        Open::Quick(crate::model::QuickPage::WifiJoin) => {
+            let hidden = s.d.svc.wifi.joining.as_ref().is_some_and(|j| j.hidden);
+            Some(if hidden {
+                Target::HiddenName
+            } else {
+                Target::JoinPassword
+            })
+        }
         _ => None,
     };
     if !matches!(
