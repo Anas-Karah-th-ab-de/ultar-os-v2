@@ -277,10 +277,11 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     shell::set_installed(
         !install::startmedium_ist_installer() && (ruhig || bootslot::slot().is_some() || fs::stat("/etc/ultar/sprache").is_some()),
     );
-    // Installationsmedium (Startpartition ULTAR-INSTALL): grafische Installation direkt starten
+    // Installationsmedium (Startpartition ULTAR-INSTALL): die Sitzung des Installers starten (ultar-init, Profil
+    // installer: ultar-installer-ui). Der Kern selbst hat keinen Installer; ohne Sitzung folgt die Konsole.
     if install::startmedium_ist_installer() {
         if !install::sitzung_starten() {
-            install::run(boot.runtime);
+            kprintln!("[installer] no installer session: the medium's marker has no line session=init (or ultar-init did not start); the kernel has no installer of its own, the console follows");
         }
     } else if !selftest::wanted() && (ruhig || fs::read_all("/etc/ultar/sprache").is_some()) {
         // installiertes System: Oberfläche in der Systemsprache; „Terminal“ führt zur Konsole

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Ultar OS (Ultar-Kern, ohne Linux) unter WSL installieren und starten – Bildschirm über X11 (VcXsrv/Xming/WSLg).
 
-   scripts/wsl-x11.py bauen                  Kern + Installationsmedium bauen (UBUNTU=1: mit Ubuntu-26.04-Programmen)
-   scripts/wsl-x11.py installieren [--auto]  Medium starten und auf die Platte der VM installieren
-                                             (--auto: Schritte laufen von selbst, im X11-Fenster zu sehen)
+   scripts/wsl-x11.py bauen                  Installationsabbild mit dem grafischen Installer bauen
+                                             (tools/vm/make-vmware.sh, INSTALLER_IMG=1)
+   scripts/wsl-x11.py installieren [--neu]   Medium starten und im X11-Fenster mit der Oberfläche auf die Platte
+                                             der VM installieren (der Kern selbst hat keinen Installer mehr)
    scripts/wsl-x11.py start                  installiertes System starten
    scripts/wsl-x11.py geraete                Kern ohne Fenster starten, Geräte/Treiber/Werkstatt ausgeben
    scripts/wsl-x11.py foto [datei.png]       Bildschirmfoto der laufenden VM (über den QEMU-Monitor)
@@ -112,26 +113,19 @@ class Seriell:
 
 
 def bauen():
-    env = dict(os.environ, IMG_OUT=MEDIUM)
-    if os.path.isdir("/usr/lib/rust-1.97/bin"):
-        env["PATH"] = "/usr/lib/rust-1.97/bin:" + env["PATH"]
+    """Installationsabbild mit dem grafischen Installer (ultar-installer-ui) bauen: tools/vm/make-vmware.sh, INSTALLER_IMG=1."""
+    sprache = os.environ.get("SPRACHE", "ar")
+    env = dict(os.environ, INSTALLER_IMG="1", CHECK="0", LANG_CODE=sprache if sprache in ("ar", "de", "en") else "ar")
     os.makedirs(VM, exist_ok=True)
-    subprocess.run(["scripts/build-kern.sh"], cwd=REPO, env=dict(env, IMG="1"), check=True)
-    wurzel = os.environ.get("UBUNTU_ROOT") or f"{REPO}/out/compat-root-amd64-u26"
-    if os.environ.get("UBUNTU") or os.environ.get("UBUNTU_ROOT"):
-        env["UBUNTU_ROOT"] = wurzel
-    subprocess.run(["cargo", "build", "--release", "--target", "x86_64-unknown-linux-gnu", "-p", "ultar-init", "-p", "ultar-shell"],
-                   cwd=REPO, env=dict(env, RUSTFLAGS="-C target-feature=+crt-static"), check=True)
-    medium = ["tools/kern-test/make-install-medium.sh"]
-    if "UBUNTU_ROOT" in env and not os.access(f"{wurzel}/root", os.R_OK):
-        # die Ubuntu-Wurzel gehört root (debootstrap) – nur dieser Schritt läuft mit sudo
-        medium = ["sudo", "env", f"PATH={env['PATH']}", f"UBUNTU_ROOT={wurzel}", f"IMG_OUT={MEDIUM}"] + medium
-    subprocess.run(medium, cwd=REPO, env=env, check=True)
-    if medium[0] == "sudo":
-        subprocess.run(["sudo", "chown", f"{os.getuid()}:{os.getgid()}", MEDIUM], check=True)
+    subprocess.run(["bash", "tools/vm/make-vmware.sh"], cwd=REPO, env=env, check=True)
+    shutil.copy(f"{REPO}/out/vmware/UltarOS-v2-installer.img", MEDIUM)
 
 
-def installieren(auto):
+def installieren():
+    """Das Medium starten: die Installation läuft mit der Oberfläche im X11-Fenster (der Kern hat keinen Installer mehr)."""
+    if "--auto" in sys.argv:
+        sys.exit("--auto gibt es nicht mehr: installiert wird mit der Oberfläche (ultar-installer-ui). "
+                 "Ohne Bedienung prüft tools/kern-test/installer-e2e.sh die Installation von A bis Z.")
     if not os.path.exists(MEDIUM):
         bauen()
     if os.path.exists(PLATTE) and "--neu" not in sys.argv and os.path.getsize(PLATTE) > 0 and platte_belegt():
@@ -139,24 +133,8 @@ def installieren(auto):
     with open(PLATTE, "wb") as f:
         f.truncate(int(os.environ.get("PLATTE_GB", "16")) << 30)
     args, env = qemu([(MEDIUM, "virtio-blk-pci"), (PLATTE, "nvme")], titel="Ultar OS – Installation", extra=["-no-reboot"])
-    if not auto:
-        print("[wsl-x11] Installation im X11-Fenster bedienen (Maus/Tastatur). Nach „Fertig“ das Fenster schließen, dann: scripts/wsl-x11.py start")
-        return subprocess.run(args, env=env).returncode
-    q = Seriell(args, env)
-    if not q.lies("[installation] gestartet", 180):
-        q.ende()
-        sys.exit("Installation ist nicht gestartet")
-    q.sende({"ar": "1", "de": "2", "en": "3"}.get(os.environ.get("SPRACHE", "de"), "2"))  # Sprache
-    q.sende("4", 5)   # Weiter → Geräte (Netzprüfung)
-    q.sende("3")      # Weiter → Zielplatte
-    q.sende("1")      # Platte wählen
-    q.sende("3")      # Weiter → Bestätigen
-    q.sende("2")      # Löschen und installieren
-    ok = q.lies("[installation] fertig", 1800)
-    q.lies(None, 3)
-    q.ende()
-    print(f"\n[wsl-x11] Installation {'abgeschlossen' if ok else 'NICHT abgeschlossen'}: {PLATTE}")
-    return 0 if ok else 1
+    print("[wsl-x11] Installation im X11-Fenster bedienen (Maus/Tastatur). Nach „Neustart“ endet die VM, dann: scripts/wsl-x11.py start")
+    return subprocess.run(args, env=env).returncode
 
 
 def platte_belegt():
@@ -167,7 +145,7 @@ def platte_belegt():
 
 def start():
     if not os.path.exists(PLATTE) or not platte_belegt():
-        sys.exit("Noch nicht installiert: scripts/wsl-x11.py installieren --auto")
+        sys.exit("Noch nicht installiert: scripts/wsl-x11.py installieren")
     args, env = qemu([(PLATTE, "nvme")])
     if not sys.stdin.isatty():
         # ohne Terminal (Start per Verknüpfung): serielle Konsole in eine Datei
@@ -196,7 +174,7 @@ if __name__ == "__main__":
     if befehl == "bauen":
         bauen()
     elif befehl == "installieren":
-        sys.exit(installieren("--auto" in sys.argv))
+        sys.exit(installieren())
     elif befehl == "start":
         sys.exit(start())
     elif befehl == "geraete":

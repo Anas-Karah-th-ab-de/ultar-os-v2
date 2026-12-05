@@ -49,7 +49,9 @@ start page). No existing medium has the file.
 `make-vmware.sh` → `out/vmware/UltarOS-v2/{UltarOS-v2.vmx, UltarOS-v2.vmdk}`, `out/vmware/UltarOS-v2.zip`
 (+ `.sha256`), logs and screenshots `out/vmware/UltarOS-v2-*.{log,ppm}` (`.png` with Pillow).
 
-* Disk: written by the kernel's own installer (medium on AHCI → empty 4 GiB disk on NVMe, in QEMU):
+* Disk: written by the installer's engine (`ultar-install-headless` on the build computer: the wizard and the
+  writing engine of `ultar-installer-ui`, medium image → empty 4 GiB disk file; until 05.12.2026 the kernel's own
+  installer in QEMU):
   `ULTAR-EFI` (loader), `ULTAR-BOOTCTL`, `ultar-kernel-a/b`, `ultar-system-a/b`, `ultar-data`; then
   `qemu-img convert -O vmdk` (monolithicSparse).
 * System: `/sbin/ultar-init`, the shipped `init.toml`, `ids.toml`, `bus-policy.toml`, rights and seat files,

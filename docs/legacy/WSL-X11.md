@@ -14,8 +14,9 @@ an den X-Server unter Windows (VcXsrv, Xming) – nicht an WSLg. Der Ton geht, w
 ## Ablauf
 
 ```bash
-scripts/wsl-x11.py bauen                   # Kern + Installationsmedium  (UBUNTU=1: mit Ubuntu-26.04-Programmen)
-scripts/wsl-x11.py installieren --auto     # Installation läuft von selbst (im Fenster zu sehen); ohne --auto von Hand
+scripts/wsl-x11.py bauen                   # Installationsabbild mit dem grafischen Installer (make-vmware.sh, INSTALLER_IMG=1)
+scripts/wsl-x11.py installieren            # Installation im Fenster mit der Oberfläche bedienen (seit 05.12.2026 hat der
+                                           # Kern keinen Installer mehr; --auto gibt es nicht mehr, in dieser Form ungeprüft)
 scripts/wsl-x11.py start                   # installiertes System starten (Desktop)
 scripts/wsl-x11.py geraete                 # Kern ohne Fenster: Geräte, Treiber, Werkstatt
 scripts/wsl-x11.py foto bild.png           # Bildschirmfoto der laufenden VM
@@ -25,13 +26,13 @@ Unter Windows: `Ultar-OS-WSL.cmd` (ruft `wsl.exe … scripts/wsl-x11.py start`).
 
 | Datei | Inhalt |
 |---|---|
-| `~/ultar-wsl-vm/ultar-install.img` | Installationsmedium (ULTAR-INSTALL, ULTAR-EFI, ultar-compat) |
+| `~/ultar-wsl-vm/ultar-install.img` | Installationsmedium (ULTAR-INSTALL, ULTAR-EFI, ultar-kernel, ultar-compat, ultar-data) |
 | `~/ultar-wsl-vm/ultar.img` | Platte der VM (16 GB, wächst nach Bedarf), NVMe |
 | `~/ultar-wsl-vm/seriell.log` | serielle Konsole, wenn ohne Terminal gestartet |
 | `~/ultar-wsl-vm/monitor.sock` | QEMU-Monitor (Bildschirmfotos, Tasten) |
 
 Umgebung: `X11=127.0.0.1:0` (X-Server), `RES=1280x800`, `MEM=4096`, `SMP=4`, `PLATTE_GB=16`, `SPRACHE=ar|de|en`
-(nur `--auto`), `ULTAR_VM=…`. Neu installieren: `installieren --auto --neu`.
+(Sprache des Abbilds beim Bauen), `ULTAR_VM=…`. Neu installieren: `installieren --neu`.
 
 ## X-Server finden
 
