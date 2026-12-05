@@ -14,7 +14,9 @@ use ultar_bus::messages::launcher::{
     Free, FreeItem, FreeItems, FreeItemsReply, FreeKind, FreeRef, FreeReply, Install, InstallReply,
     PermissionState, Progress, Uninstall, UninstallReply, ERROR_NO_SPACE, ERROR_PROTECTED,
 };
-use ultar_bus::{Broker, Client, ClientOptions, ErrorCode, Identity, Policy, TokenIdentity};
+use ultar_bus::{
+    Broker, Client, ClientOptions, ErrorCode, Identity, IncomingRequest, Policy, TokenIdentity,
+};
 use ultar_store::action::{Command, StoreEvent};
 use ultar_store::backend::{Backend, SystemBackend};
 use ultar_store::component::OpPhase;
@@ -88,49 +90,9 @@ fn serve(service: Client, freed: Arc<Mutex<Vec<FreeRef>>>) {
     let endpoint = service.register("launcher").unwrap();
     std::thread::spawn(move || {
         endpoint.run(|request| match request.method() {
-            "install" => {
-                let Ok(install) = request.decode::<Install>() else {
-                    let _ = request.fail(ErrorCode::BadPayload);
-                    return;
-                };
-                if install.package.ends_with("full.uap") {
-                    let _ = request.fail(ErrorCode::Service(ERROR_NO_SPACE));
-                    return;
-                }
-                if let Some(reply) = greedy(&install.package) {
-                    let _ = request.reply(&reply);
-                    return;
-                }
-                if let Some(reply) = paced(&service, &install.package) {
-                    if reply {
-                        let _ = request.reply(&installed());
-                    }
-                    return;
-                }
-                let step = |package: &str, percent| {
-                    let _ = service.publish(&Progress {
-                        package: package.into(),
-                        app: "media".into(),
-                        percent,
-                    });
-                };
-                step(&install.package, 25);
-                step("/cache/other.uap", 99);
-                step(&install.package, 50);
-                step(&install.package, 100);
-                // the answer comes after the last step
-                std::thread::sleep(std::time::Duration::from_millis(400));
-                let _ = request.reply(&installed());
-            }
+            "install" => answer_install(&service, request),
             "uninstall" => {
-                let _ = request.respond::<Uninstall>(|call| {
-                    lock(&UNINSTALLED).push((call.app.clone(), call.keep_data));
-                    // a base app of the system stays installed
-                    if call.app == "files" {
-                        return Err(ErrorCode::Service(ERROR_PROTECTED));
-                    }
-                    Ok(UninstallReply { stopped: 0 })
-                });
+                let _ = request.respond::<Uninstall>(uninstall);
             }
             "free_items" => {
                 let _ = request.respond::<FreeItems>(|_| {
@@ -156,6 +118,51 @@ fn serve(service: Client, freed: Arc<Mutex<Vec<FreeRef>>>) {
             }
         });
     });
+}
+
+/// The double's `install`: see [`serve`]; [`greedy`] and [`paced`] packages answer their own way.
+fn answer_install(service: &Client, request: IncomingRequest) {
+    let Ok(install) = request.decode::<Install>() else {
+        let _ = request.fail(ErrorCode::BadPayload);
+        return;
+    };
+    if install.package.ends_with("full.uap") {
+        let _ = request.fail(ErrorCode::Service(ERROR_NO_SPACE));
+        return;
+    }
+    if let Some(reply) = greedy(&install.package) {
+        let _ = request.reply(&reply);
+        return;
+    }
+    if let Some(reply) = paced(service, &install.package) {
+        if reply {
+            let _ = request.reply(&installed());
+        }
+        return;
+    }
+    let step = |package: &str, percent| {
+        let _ = service.publish(&Progress {
+            package: package.into(),
+            app: "media".into(),
+            percent,
+        });
+    };
+    step(&install.package, 25);
+    step("/cache/other.uap", 99);
+    step(&install.package, 50);
+    step(&install.package, 100);
+    // the answer comes after the last step
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let _ = request.reply(&installed());
+}
+
+/// The double's `uninstall`: recorded in [`UNINSTALLED`]; a base app of the system stays installed.
+fn uninstall(call: Uninstall) -> Result<UninstallReply, ErrorCode> {
+    lock(&UNINSTALLED).push((call.app.clone(), call.keep_data));
+    if call.app == "files" {
+        return Err(ErrorCode::Service(ERROR_PROTECTED));
+    }
+    Ok(UninstallReply { stopped: 0 })
 }
 
 /// What the launcher double was asked to uninstall: app id and whether its data stays.
