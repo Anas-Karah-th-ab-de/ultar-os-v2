@@ -1,9 +1,12 @@
 # SSH auf den Ultar-Kern – `system/services/ultar-sshd`
 
-Stand 28.11.2026.
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Gerät (05.12.2026: Entwicklerzugang am Beelink an, SSH auf Port 2222 nur mit Schlüssel); QEMU (`ssh-e2e.sh` in `ci.sh`)
 
-Ziel: vom PC per SSH auf einen Rechner mit Ultar OS (eigener Kern) – Befehle, Dateien kopieren,
-Weiterleitungen – über Ethernet oder USB-C (`docs/integration/usb-net.md`).
+## Zweck
+
+Vom PC per SSH auf einen Rechner mit Ultar OS (eigener Kern): Befehle, Dateien kopieren, Weiterleitungen – über
+Ethernet oder USB-C (`docs/integration/usb-net.md`). Der Zugang ist der Entwicklerzugang: nur mit eingetragenem
+Schlüssel, nur wenn er eingeschaltet ist.
 
 ## Aufbau
 
@@ -15,7 +18,7 @@ Weiterleitungen – über Ethernet oder USB-C (`docs/integration/usb-net.md`).
   Dienste hätten um denselben Port gestritten.
 - Ein/Aus: `ultar-sshd an|aus`, `/data/ultar/entwickler/an` bzw. `aus`, `/etc/ultar/entwickler` im Abbild
   oder Startparameter `ultar.entwickler=1`. „aus" gewinnt. Der Schalter in den Einstellungen
-  (`sharing.ssh`) ist noch **nicht** angeschlossen (siehe Offen).
+  (`sharing.ssh`) ist **nicht** angeschlossen (siehe Grenzen).
 - **Ohne Neustart**: der Dienst bleibt ohne offenen Port im Leerlauf, bis er eingeschaltet ist **und** ein
   Schlüssel erlaubt ist (Blick auf die Dateien alle 2 s), und öffnet dann den Port – etwa wenn der erste
   Start den Schlüssel aus dem Installer gerade erst einträgt, nach `ultar-sshd an` oder einem Schlüssel aus
@@ -42,7 +45,7 @@ Weiterleitungen – über Ethernet oder USB-C (`docs/integration/usb-net.md`).
   Port in der Brandmauer; ohne Schalter bleibt alles zu. Vorher fehlte das Programm im Abbild: der Schlüssel aus
   dem Installer wurde eingetragen, aber es gab keinen Dienst.
 
-## Vom PC verbinden
+### Vom PC verbinden
 
 ```bash
 ssh -p 2222 root@<adresse>                      # Befehle / Shell
@@ -51,20 +54,9 @@ sftp -P 2222 root@<adresse>
 ssh -p 2222 -L 8080:127.0.0.1:8080 root@<adresse> # Gerätedienst auf den PC holen
 ```
 
-## Geprüft (`tools/kern-test/ssh-e2e.sh`, Schlusszeile `SSH: ALLES OK`, in `ci.sh`)
+## Verhalten und Grenzen
 
-QEMU mit dem Ultar-Kern, frischer Test-Schlüssel: erreichbar; Befehl + `uname` (Ultar-Kern); Exit-Code 7
-kommt an; scp 1 MiB hin und zurück (sha256 gleich); sftp `ls`; fremder Schlüssel abgewiesen;
-Kennwort abgewiesen; 3 Sitzungen nacheinander und 2 gleichzeitig; Hochladen hält mit dem Herunterladen
-Schritt; `ultar-sshd aus` schließt den Zugang zur Laufzeit. Grün auf .12 und .8.
-Seit 04.12.2026 dazu: Sitzung und Dienst sind root mit allen Rechten (`UltarRights: 1ffff`, `/proc/ultar/rechte`);
-ein Abbild mit Programm und Schlüssel, aber **ohne Schalter** (`ENTWICKLER_SCHALTER=ohne`) startet den Dienst
-nicht und antwortet auf Port 2222 nicht; ein Abbild, das wie ein Gerät eingeschaltet ist
-(`ENTWICKLER_SCHALTER=daten`: `/data/ultar/entwickler/an`, Schlüssel in `authorized_keys`), ist erreichbar.
-`installer-e2e.sh`: der Schlüssel wird im Installer getippt, der erste Start der installierten Platte meldet
-`ssh_key=Added`.
-
-## Messwerte (QEMU, slirp-Netz, 16 MiB per scp)
+### TCP-Empfang und Messwerte (QEMU, slirp-Netz, 16 MiB per scp)
 
 | Rechner | hoch (PC → Gerät) | herunter | hoch ohne Platte (`cat > /dev/null`) |
 |---|---|---|---|
@@ -82,13 +74,36 @@ Zeitablauf. Jetzt (`kernel/ultar-kern/src/socket.rs`):
 - öffnet sich ein geschrumpftes Fenster wieder, geht sofort eine Fenster-Meldung hinaus.
 `ssh-e2e.sh` prüft das: Hochladen darf nicht weit hinter dem Herunterladen liegen (≤ 3 × herunter + 5 s).
 
+### Grenzen
+
+* **Schalter in den Einstellungen** (`sharing.ssh`, nur Verwalter) ist nicht angeschlossen. Der Dienst ist eine
+  Verwalter-Shell; ihn über den Systembus zu schalten braucht eine eigene Bus-Kennung für den Dienst (Regel in
+  `bus-policy.toml`, Sockel in `ultar-busd`) und eine eigene Sicherheitsprüfung (Anzeige auf dem Sperrbildschirm,
+  wer die Schlüsselliste ändern darf). Wege heute: Installer, Web-Verwaltung, `ultar-sshd an|aus`.
+* Im Mitschnitt gibt es weiter Wiederholungen (der erste Verlust selbst – Empfangsring/Abfragetakt ~100 Hz); sie
+  sind billig. Fensterskalierung (> 64 KiB) fehlt (Stand der Messung 28.11.2026, gegen `main` nicht neu geprüft).
+* Durchsatz und Zugang über das 10G- und das USB-C-Netz an echter Hardware sind nicht gemessen.
+
+## Prüfung
+
+### QEMU: `tools/kern-test/ssh-e2e.sh` (Schlusszeile `SSH: ALLES OK`, in `ci.sh`)
+
+QEMU mit dem Ultar-Kern, frischer Test-Schlüssel: erreichbar; Befehl + `uname` (Ultar-Kern); Exit-Code 7
+kommt an; scp 1 MiB hin und zurück (sha256 gleich); sftp `ls`; fremder Schlüssel abgewiesen;
+Kennwort abgewiesen; 3 Sitzungen nacheinander und 2 gleichzeitig; Hochladen hält mit dem Herunterladen
+Schritt; `ultar-sshd aus` schließt den Zugang zur Laufzeit. Grün auf .12 und .8.
+Seit 04.12.2026 dazu: Sitzung und Dienst sind root mit allen Rechten (`UltarRights: 1ffff`, `/proc/ultar/rechte`);
+ein Abbild mit Programm und Schlüssel, aber **ohne Schalter** (`ENTWICKLER_SCHALTER=ohne`) startet den Dienst
+nicht und antwortet auf Port 2222 nicht; ein Abbild, das wie ein Gerät eingeschaltet ist
+(`ENTWICKLER_SCHALTER=daten`: `/data/ultar/entwickler/an`, Schlüssel in `authorized_keys`), ist erreichbar.
+`installer-e2e.sh`: der Schlüssel wird im Installer getippt, der erste Start der installierten Platte meldet
+`ssh_key=Added`.
+
+### Gerät
+
+Am Beelink ist der Entwicklerzugang eingeschaltet (`/data/ultar/entwickler/an`), SSH auf Port 2222 nur mit
+Schlüssel; die Prüfläufe vom 05.12.2026 liefen darüber (`docs/STAND.md`, `docs/OFFEN-PLAN.md` 7.1a).
+
 ## Offen
 
-1. **Schalter in den Einstellungen** (`sharing.ssh`, nur Verwalter): bewusst noch nicht angeschlossen. Der
-   Dienst ist eine Verwalter-Shell; ihn über den Systembus zu schalten braucht eine eigene Bus-Kennung für
-   den Dienst (Regel in `bus-policy.toml`, Sockel in `ultar-busd`) und eine eigene Sicherheitsprüfung
-   (Anzeige auf dem Sperrbildschirm, wer die Schlüsselliste ändern darf). Bis dahin: Installer,
-   Web-Verwaltung, `ultar-sshd an|aus`.
-2. Weiterhin Wiederholungen im Mitschnitt (der erste Verlust selbst – Empfangsring/Abfragetakt ~100 Hz);
-   jetzt billig. Fensterskalierung (> 64 KiB) fehlt.
-3. An echter Hardware prüfen: Beelink direkt gestartet (S9), Zugang über das 10G-/USB-C-Netz.
+* siehe OFFEN-PLAN 7.1a – Konsolen-Sperre am Gerät; der Entwicklerzugang (und damit SSH) ist dort gewollt an.
