@@ -266,8 +266,9 @@ jobs:
       - name: Runner check (tools, KVM, packages, leftovers)
         run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl
       - name: Build, boot and test
-        # the graphical installation runs in its own job (installer, below)
-        run: PATH=/usr/lib/rust-1.97/bin:$PATH INSTALLER_E2E=0 tools/kern-test/ci.sh
+        # the graphical installation and the VMware input gate run in their own jobs (below): the whole
+        # chain in one job passed the 120 minutes of a hosted runner
+        run: PATH=/usr/lib/rust-1.97/bin:$PATH INSTALLER_E2E=0 VMWARE_INPUT=0 tools/kern-test/ci.sh
 
       # On failure: the protocols for reading (text files only, each cut to its last 4 MiB, no images)
       - name: Collect the protocols
@@ -326,6 +327,49 @@ jobs:
         if: failure()
         with:
           name: installer-logs
+          path: out/ci-logs
+          retention-days: 14
+          if-no-files-found: ignore
+
+  vmware-input:
+    name: VMware disk driven by emulated input (QEMU, lock screen to apps)
+    runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
+    # builds the VMware disk, then five runs (usb, ps2, usb-hd, usb-xga, bt)
+    timeout-minutes: 90
+    env:
+      TMPDIR: ${{ github.workspace }}/out/tmp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
+        if: runner.environment == 'github-hosted'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
+      - name: Runner check (tools, KVM, packages, leftovers)
+        run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl
+      - name: Lock screen, unlock, start menu, system apps, settings pages
+        run: |
+          PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH bash tools/vm/vmware-input-e2e.sh | tee out/vmware-input.log
+          grep -q "^VMWARE-INPUT-E2E: ALLES OK" out/vmware-input.log
+
+      # On failure: the protocols and the screenshots of the gate (text cut to its last 4 MiB)
+      - name: Collect the protocols
+        if: failure()
+        run: |
+          rm -rf out/ci-logs; mkdir -p out/ci-logs
+          find out -path out/ci-logs -prune -o -type f -size -64M \( -name '*.log' -o -name '*.txt' -o -name 'tmp.*' \) -print |
+            while read -r f; do
+              grep -Iq . "$f" 2>/dev/null || continue
+              mkdir -p "out/ci-logs/$(dirname "$f")"; tail -c 4194304 "$f" > "out/ci-logs/$f"
+            done || true
+          find out/vmware -type f -name '*.png' -size -2M 2>/dev/null | head -200 | while read -r f; do
+            mkdir -p "out/ci-logs/$(dirname "$f")"; cp "$f" "out/ci-logs/$f"
+          done || true
+          du -sh out/ci-logs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: vmware-input-logs
           path: out/ci-logs
           retention-days: 14
           if-no-files-found: ignore

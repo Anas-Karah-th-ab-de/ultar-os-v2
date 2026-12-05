@@ -48,17 +48,32 @@ def sign_in_button(w, h):
     return (w // 2, h // 2 + 132)
 
 
-def start_all_button(w, h):
-    """The start surface's "All apps" button (view/start.rs card_rect, view/start_parts.rs head):
-    the card APPS_WIDTH (640) wide, centred, its bottom SHEET_BOTTOM (64) above the screen's bottom,
-    at most MAX_HEIGHT (720) high and 32 below the top; inside: padding 24, the search field
-    (`target_pointer_min` high), gap 16, then the head row (a quiet button as high) with the button
-    at the end edge (Arabic: left). The click is a button's height inside its start."""
-    pointer = _SIZE["target_pointer_min"]
+def start_card(w, h):
+    """The start surface's card (view/start.rs card_rect): APPS_WIDTH (640) wide but 16 from either side,
+    centred, its bottom SHEET_BOTTOM (64) above the screen's bottom, as high as the screen allows up to
+    MAX_HEIGHT (720) with 32 left above it; (x0, y0, x1, y1)."""
     card_w = min(640, w - 2 * 16)
     card_h = max(0, min(h - 64 - 32, 720))
     x, y = (w - card_w) // 2, h - 64 - card_h
+    return (x, y, x + card_w, y + card_h)
+
+
+def start_all_button(w, h):
+    """The start surface's "All apps" button (view/start_parts.rs pinned, head): inside the card (start_card)
+    padding 24, the search field (`target_pointer_min` high), gap 16, then the head row (a quiet button as
+    high) with the button at the end edge (Arabic: left). The click is a button's height inside its start
+    (on the snapshot start-ar-dark.png, 1440x900, that is on the button's words)."""
+    pointer = _SIZE["target_pointer_min"]
+    x, y, _, _ = start_card(w, h)
     return (x + 24 + pointer, y + 24 + pointer + 16 + pointer // 2)
+
+
+# The app grid replaces the start page's sections inside the card (the search field, the footer and the card
+# itself stay): the change is counted inside the card, since the card keeps its size while the screen grows
+# (at 1920x1080 the change between the snapshots start-ar-dark and start-all-ar-dark is 1.2% of the work
+# area, at 1280x800 2.6%). The share asked is the one the gate asked before of the work area at 1280x800
+# (2% of 1280x740), counted on that screen's card (640x704): no smaller change passes than before.
+ALLAPPS_CHANGED = 0.02 * (1280 * 740) / (640 * 704)
 
 
 def phone_tile(grid):
@@ -121,7 +136,8 @@ def open_all_apps(vm, m, before):
     if not ok:
         return False, home
     vm.click(*start_all_button(*vm.size))
-    return m.wait_for(vm, "allapps", lambda x: x.diff(home, work(vm)) > 0.02, 30)
+    card = start_card(*vm.size)
+    return m.wait_for(vm, "allapps", lambda x: x.diff(home, card) > ALLAPPS_CHANGED, 30)
 
 
 def bright(screen, box):
@@ -775,18 +791,26 @@ def _screen_text():
 # values on every page, a change takes effect and survives a restart; the Store and Files list their content.
 # Everything below up to `installed` belongs to this block.
 #
-# The sidebar of Settings in its order (apps/ultar-settings/src/areas.rs `wide()`: group after group, the mobile
-# network hidden without a modem). The gate moves through it with the keyboard (Tab, arrows, Enter - the test
-# `the_keyboard_alone_opens_a_page_and_changes_its_first_setting` of the app holds the same keys) and reads
-# each page from the screen.
-SETTINGS_AREAS = [
-    "wifi", "network", "bluetooth", "sharing", "mesh",
-    "displays", "sound", "power", "mouse", "keyboard", "printers", "storage", "drivers",
-    "desktop", "windows", "appearance", "colour", "notifications", "search",
-    "apps", "foreign", "accounts", "users", "assistant",
-    "privacy", "cells", "emergency",
-    "region", "datetime", "updates", "backup", "accessibility", "about",
-]
+# The sidebar of Settings in its order, read from apps/ultar-settings/src/areas.rs `wide()`: the start page
+# (HOME) first, then group after group (GROUPS); the mobile network is hidden without a modem (view/shell.rs
+# `offered`: a panel settingsd does not offer on this device). The gate moves through it with the keyboard
+# (Tab, arrows, Enter - the test `the_keyboard_alone_opens_a_page_and_changes_its_first_setting` of the app
+# holds the same keys and counts the entries from `wide()` too) and reads each page from the screen.
+SETTINGS_HIDDEN = ["cellular"]
+
+
+def _settings_areas():
+    """The sidebar's entries in their order (areas.rs: HOME, then the areas of GROUPS), without SETTINGS_HIDDEN."""
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with open(os.path.join(root, "apps", "ultar-settings", "src", "areas.rs")) as f:
+        src = f.read()
+    home = re.search(r'pub const HOME: &str = "([a-z_]+)";', src).group(1)
+    groups = re.search(r"pub const GROUPS: \[Group; \d+\] = \[(.*?)\n\];", src, re.S).group(1)
+    areas = [a for block in re.findall(r"areas: &\[(.*?)\]", groups, re.S) for a in re.findall(r'"([a-z_]+)"', block)]
+    return [a for a in [home] + areas if a not in SETTINGS_HIDDEN]
+
+
+SETTINGS_AREAS = _settings_areas()
 # The pages a service stands behind, with words that tell the page is the one asked for (of its title, ar.ftl
 # app.settings.area.* and app.settings.account.title, or of its first rows: the recogniser does not read every
 # large title) and words the page shows only with the service's real values (a row label or a value;
