@@ -69,10 +69,8 @@ pub(super) fn texts(view: &mut View, title: Label, text: Label) -> Result<(), Ui
         .overflow(Overflow::Wrap);
     view.ui.add(root, Text::new(title).spec(heading))?;
     let body = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
-    view.ui.add(
-        root,
-        Text::new(text).spec(body).color(ColorRole::TextMuted),
-    )?;
+    view.ui
+        .add(root, Text::new(text).spec(body).color(ColorRole::TextMuted))?;
     Ok(())
 }
 

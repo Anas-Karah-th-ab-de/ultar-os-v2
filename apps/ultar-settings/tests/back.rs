@@ -71,10 +71,18 @@ fn the_account_page_goes_back_by_button_escape_and_alt_arrow() {
     assert_eq!(app.state.area, index_of("displays").unwrap(), "Escape");
     press(&mut app, Act::Area(accounts));
     alt_key(&mut app, Key::ArrowRight);
-    assert_eq!(app.state.area, index_of("displays").unwrap(), "Alt+start edge");
+    assert_eq!(
+        app.state.area,
+        index_of("displays").unwrap(),
+        "Alt+start edge"
+    );
     press(&mut app, Act::Area(accounts));
     press(&mut app, Act::AccountBack);
-    assert_eq!(app.state.area, index_of("displays").unwrap(), "the button too");
+    assert_eq!(
+        app.state.area,
+        index_of("displays").unwrap(),
+        "the button too"
+    );
     assert_eq!(app.state.sub, SubPage::None);
 }
 
