@@ -1,19 +1,18 @@
-//! Where the pictures come from: the camera node the launcher names in `ULTAR_CAMERA` (the app
-//! keeps the kernel right `camera`). One read is one JPEG picture; the node has one opener (a
-//! running video call keeps it).
+//! Where the pictures come from: the camera service `ultar-camerad`, the one holder of the
+//! camera (UI plan §3.3, S23). The launcher names its socket in `ULTAR_CAMERA` for an app
+//! that declares the camera; the service decides whether this app may have pictures and
+//! shows the green mark while it does. The app never opens the camera node itself (it has
+//! no right to) – one way in, the rights in one place.
+//!
+//! The pictures arrive on a reader thread (`ultar-camstream`); [`Source::take`] hands over
+//! the newest one without waiting and without copying it again.
 
-use std::fs::{File, OpenOptions};
-use std::io::{ErrorKind, Read};
-use std::os::unix::fs::OpenOptionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use ultar_camstream::client::Stream;
+use ultar_camstream::proto::{Mode, Status};
 
-/// `O_NONBLOCK`.
-const NONBLOCK: i32 = 0o4000;
-/// `EBUSY`.
-const BUSY: i32 = 16;
-/// Largest picture read from the node.
-const MAX_JPEG: usize = 4 << 20;
-/// Names the camera node of this start (set by the launcher for an app that may use it).
+/// Names the camera service's socket for this start (set by the launcher for an app that
+/// declares the camera).
 pub const NODE_ENV: &str = "ULTAR_CAMERA";
 
 /// Why there is no picture.
@@ -29,48 +28,55 @@ pub enum Fault {
     Broken,
 }
 
+impl Fault {
+    /// What the service's answer means for the app.
+    pub const fn of(status: Status) -> Fault {
+        match status {
+            Status::Denied => Fault::Denied,
+            Status::Busy => Fault::Busy,
+            Status::NoCamera => Fault::Missing,
+            Status::Ok | Status::Failed => Fault::Broken,
+        }
+    }
+}
+
 /// A camera: the newest picture as a complete JPEG, if one came since the last call.
 pub trait Source {
     /// The next picture waiting, `None` when there is none right now.
     fn take(&mut self) -> Option<Vec<u8>>;
 }
 
-/// The camera node, read without waiting.
-pub struct NodeCamera {
-    node: File,
-    buf: Vec<u8>,
+/// The camera through the camera service: full pictures (photos, videos, the scanner).
+pub struct ServiceCamera {
+    stream: Stream,
 }
 
-impl NodeCamera {
-    /// Opens the camera of this start; without one named the app may not use the camera.
-    pub fn open_named(path: Option<&Path>) -> Result<NodeCamera, Fault> {
-        NodeCamera::open(path.ok_or(Fault::Denied)?)
+impl ServiceCamera {
+    /// Opens the camera through the service's socket; without one named the app may not
+    /// use the camera.
+    pub fn open_named(socket: Option<&Path>) -> Result<ServiceCamera, Fault> {
+        ServiceCamera::open(socket.ok_or(Fault::Denied)?)
     }
 
-    /// Opens the node (opening starts the camera).
-    pub fn open(path: &Path) -> Result<NodeCamera, Fault> {
-        let node = OpenOptions::new()
-            .read(true)
-            .custom_flags(NONBLOCK)
-            .open(path)
-            .map_err(|e| match e.kind() {
-                ErrorKind::NotFound => Fault::Missing,
-                ErrorKind::PermissionDenied => Fault::Denied,
-                _ if e.raw_os_error() == Some(BUSY) => Fault::Busy,
-                _ => Fault::Broken,
-            })?;
-        Ok(NodeCamera {
-            node,
-            buf: vec![0; MAX_JPEG],
-        })
+    /// Opens the camera through the socket at `socket` (the service starts the camera).
+    pub fn open(socket: &Path) -> Result<ServiceCamera, Fault> {
+        if !socket.exists() {
+            return Err(Fault::Missing);
+        }
+        let stream = Stream::open(socket, Mode::Full).map_err(Fault::of)?;
+        Ok(ServiceCamera { stream })
     }
 }
 
-impl Source for NodeCamera {
+impl Source for ServiceCamera {
     fn take(&mut self) -> Option<Vec<u8>> {
-        let n = self.node.read(&mut self.buf).ok().filter(|n| *n > 0)?;
-        ultar_mjpeg::with_tables(&self.buf[..n])
+        self.stream.take()
     }
+}
+
+/// The socket of this start: `ULTAR_CAMERA`, or the one given on the command line.
+pub fn socket_from_env() -> Option<PathBuf> {
+    std::env::var_os(NODE_ENV).map(PathBuf::from)
 }
 
 /// Pictures handed over by a test.
@@ -91,9 +97,49 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_missing_node_is_no_camera() {
-        let none = NodeCamera::open(Path::new("/nonexistent/camera-node"));
+    fn without_the_service_there_is_no_camera() {
+        let none = ServiceCamera::open(Path::new("/nonexistent/camera.sock"));
         assert_eq!(none.err(), Some(Fault::Missing));
-        assert_eq!(NodeCamera::open_named(None).err(), Some(Fault::Denied));
+        assert_eq!(ServiceCamera::open_named(None).err(), Some(Fault::Denied));
+        assert_eq!(Fault::of(Status::Busy), Fault::Busy);
+        assert_eq!(Fault::of(Status::Denied), Fault::Denied);
+        assert_eq!(Fault::of(Status::NoCamera), Fault::Missing);
+    }
+
+    #[test]
+    fn the_pictures_come_from_the_service() {
+        use std::io::{Read, Write};
+        let path = std::env::temp_dir().join(format!("camera-app-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let service = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut hello = [0u8; ultar_camstream::proto::HEAD];
+            s.read_exact(&mut hello).unwrap();
+            let full = ultar_camstream::proto::parse_hello(&hello);
+            s.write_all(&ultar_camstream::proto::answer(Status::Ok))
+                .unwrap();
+            s.write_all(&ultar_camstream::proto::frame_head(3).unwrap())
+                .unwrap();
+            s.write_all(b"jpg").unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            full
+        });
+        let mut camera = ServiceCamera::open(&path).unwrap();
+        let mut got = None;
+        for _ in 0..50 {
+            got = camera.take();
+            if got.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(got, Some(b"jpg".to_vec()));
+        assert_eq!(
+            service.join().unwrap(),
+            Some(Mode::Full),
+            "the full picture is asked for"
+        );
+        let _ = std::fs::remove_file(path);
     }
 }

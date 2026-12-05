@@ -102,6 +102,7 @@ struct RawAppPaths {
     programs_root: Option<String>,
     compositor_socket: Option<String>,
     drives_root: Option<String>,
+    apps_camera: Option<String>,
 }
 
 /// The keys of `[paths]` for apps from other systems.
@@ -135,6 +136,7 @@ impl RawPaths {
                 programs_root: optional("programs_root", self.apps.programs_root)?,
                 compositor_socket: optional("compositor_socket", self.apps.compositor_socket)?,
                 drives_root: optional("drives_root", self.apps.drives_root)?,
+                camera: optional("apps_camera", self.apps.apps_camera)?,
             },
             foreign: ForeignPaths {
                 runtime: optional("foreign_runtime", self.foreign.foreign_runtime)?,
@@ -200,6 +202,12 @@ pub struct AppPaths {
     /// Where the drives of the device appear, one folder each (the kernel's `/media`): bound
     /// read-only at `/areas/removable` for a system app that declares `removable`.
     pub drives_root: Option<PathBuf>,
+    /// The directory of the camera service's socket for the system's own apps
+    /// (`apps_camera`; `ultar-camerad --native-socket`), bound read-only at
+    /// `/.ultar-camera` in the cell of an app that declares the camera (kernel `camera` in
+    /// its manifest). No app keeps the kernel right itself: the service alone opens the
+    /// camera. `None`: no camera for them.
+    pub camera: Option<PathBuf>,
 }
 
 /// Directories for apps from other systems (`foreign.rs`).

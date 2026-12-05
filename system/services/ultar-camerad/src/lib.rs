@@ -1,5 +1,11 @@
-//! `ultar-camerad` – the camera for apps from other systems
-//! (`docs/integration/ultar-foreign.md` § Camera).
+//! `ultar-camerad` – the one holder of the camera (UI plan §3.3, S23;
+//! `docs/integration/ultar-foreign.md` § Camera).
+//!
+//! **Everybody comes through here.** The kernel's camera node opens only with the kernel
+//! right `camera`, which this service alone holds: the camera app (socket for the system's
+//! own apps, `--native-socket`), a video call (`--allow-service`) and apps from other systems
+//! all read the pictures from its stream sockets (`ultar-camstream`). So the rights are
+//! decided in one place and every use shows as the green mark (`sensor.camera`).
 //!
 //! An app from another system runs in a cell without device nodes, without kernel rights
 //! and without a bus. This service is the one holder of the camera node for such apps: it
@@ -26,16 +32,15 @@
 //! first allowed connection is served and closed with the last (opening starts the
 //! camera, closing stops it).
 //!
-//! **One opener.** The kernel's node has one opener at a time, and the camera app and a
-//! video call open it themselves. Whoever comes first has the camera: while one of them
-//! holds it, an app from another system is answered "in use"; while such an app watches,
-//! they find it in use. Nobody is interrupted.
+//! **One size at a time.** The camera gives one picture size at a time: whoever comes first
+//! sets it; a reader that asks for the other size while somebody watches is answered "in
+//! use". Readers of the same size share the pictures. Nobody is interrupted.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod engine;
-pub mod proto;
+pub use ultar_camstream::proto;
 pub mod service;
 pub mod source;
 

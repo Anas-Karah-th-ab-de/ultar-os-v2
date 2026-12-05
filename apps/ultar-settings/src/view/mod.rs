@@ -21,7 +21,7 @@ mod net_ipv4;
 mod network;
 pub use more::has_top;
 pub(crate) mod panel;
-mod security;
+pub(crate) mod security;
 pub use panel::{control_of, is_place_format, place_text, Control};
 mod shell;
 mod sound;

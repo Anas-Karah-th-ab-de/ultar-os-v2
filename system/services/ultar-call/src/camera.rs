@@ -1,23 +1,19 @@
 //! The camera and the other side's picture of a video call on the device.
 //!
-//! * [`Camera`]: the pictures of `/dev/ultar/kamera` (Ultar kernel, right `camera`): one MJPEG
-//!   frame per read. Cameras leave out the Huffman tables (UVC: the standard ones of JPEG
-//!   Annex K.3 are meant); [`with_tables`] puts them in. The picture is scaled to the size a call
-//!   sends ([`video::SIZE`]).
+//! * [`Camera`]: the camera's pictures from the camera service `ultar-camerad` (its socket for
+//!   the system's own apps; the service lets this service in by its user id and shows the
+//!   green mark while a call sends pictures). This service never opens the camera node: the
+//!   camera service alone holds it. The small picture is asked for and scaled to the size a
+//!   call sends ([`video::SIZE`]); [`with_tables`] is kept for pictures without Huffman tables.
 //! * [`CallVideo`]: camera plus a sink for the other side's picture ([`PictureSink`]: the phone app
 //!   over `call.picture`). Without a camera the call still shows the other side.
 
 use crate::e2e::media::VideoIo;
 use crate::e2e::video::{self, Picture};
-use std::fs::{File, OpenOptions};
-use std::io::{self, Read};
-use std::os::unix::fs::OpenOptionsExt;
+use std::io;
 use std::path::Path;
-
-/// `O_NONBLOCK`.
-const NONBLOCK: i32 = 0o4000;
-/// Largest picture read from the node.
-const MAX_JPEG: usize = 1 << 20;
+use ultar_camstream::client::Stream;
+use ultar_camstream::proto::{Mode, Status};
 
 pub use ultar_mjpeg::{dht, with_tables, TABLES};
 
@@ -48,29 +44,24 @@ pub fn from_camera(mjpeg: &[u8]) -> Option<Picture> {
     Some(fit(&p, video::SIZE))
 }
 
-/// The camera node, read without waiting.
+/// The camera through the camera service, read without waiting.
 pub struct Camera {
-    node: File,
-    buf: Vec<u8>,
+    stream: Stream,
 }
 
 impl Camera {
-    /// Opens the node (one program at a time; opening starts the camera).
+    /// Connects to the camera service's socket `path` for the small picture (the service
+    /// starts the camera; it refuses when this service is not allowed or the camera is in
+    /// use with another size).
     pub fn open(path: &Path) -> io::Result<Self> {
-        let node = OpenOptions::new()
-            .read(true)
-            .custom_flags(NONBLOCK)
-            .open(path)?;
-        Ok(Self {
-            node,
-            buf: vec![0; MAX_JPEG],
-        })
+        let refused = |s: Status| io::Error::other(s.word());
+        let stream = Stream::open(path, Mode::Small).map_err(refused)?;
+        Ok(Self { stream })
     }
 
     /// The newest picture (and its JPEG with tables), if one came since the last call.
     pub fn take(&mut self) -> Option<(Picture, Vec<u8>)> {
-        let n = self.node.read(&mut self.buf).ok()?;
-        let jpeg = with_tables(&self.buf[..n])?;
+        let jpeg = with_tables(&self.stream.take()?)?;
         let p = video::decode(&jpeg)?;
         Some((fit(&p, video::SIZE), jpeg))
     }

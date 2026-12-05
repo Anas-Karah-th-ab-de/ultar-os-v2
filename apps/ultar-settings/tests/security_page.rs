@@ -7,7 +7,7 @@ mod common;
 use common::*;
 use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::settings::{ItemInfo, ItemKind, RiskInfo, ScopeInfo, SettingValue};
-use ultar_bus::messages::settings_history::HistoryEntry;
+use ultar_bus::messages::settings_history::{HistoryEntry, Subject};
 use ultar_bus::Text;
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
@@ -90,6 +90,7 @@ fn reported_facts_are_proven_and_only_those() {
         encrypted: Some(true),
         boot_verified: None,
         firewall: None,
+        ..SecurityFacts::default()
     });
     let app = page(&world);
     let lines = ultar_bus::messages::security::overview(&ultar_settings::update::security::inputs(
@@ -113,6 +114,7 @@ fn s17_a_change_is_listed_and_taken_back() {
         old: SettingValue::Flag(true),
         new: SettingValue::Flag(false),
         by: "system.agentd".into(),
+        subject: Subject::Setting,
     }];
     let mut app = page(&world);
     let undo = app.view.node(Act::HistoryUndo(0)).expect("take back");
@@ -125,4 +127,46 @@ fn s17_a_change_is_listed_and_taken_back() {
         .and_then(|p| p.items.iter().find(|i| i.key == "privacy.location"))
         .map(|i| i.value.clone());
     assert_eq!(location, Some(SettingValue::Flag(true)));
+}
+
+/// S17: a granted right is taken back where it is managed (launcher.revoke, Settings' own
+/// right); an installed app is only named – removing it asks the person under Apps.
+#[test]
+fn s17_a_right_is_taken_back_and_an_installation_only_named() {
+    let world = world(false);
+    let entry = |id, key: &str, subject| HistoryEntry {
+        id,
+        at: 1_796_000_000,
+        key: key.into(),
+        old: SettingValue::Flag(false),
+        new: SettingValue::Flag(true),
+        by: "system.shell".into(),
+        subject,
+    };
+    world.borrow_mut().system.security.0 = vec![
+        entry(
+            9,
+            "network",
+            Subject::Permission {
+                app: "notes".into(),
+            },
+        ),
+        entry(8, "notes", Subject::App),
+    ];
+    let mut app = page(&world);
+    assert!(
+        app.view.node(Act::HistoryUndo(1)).is_none(),
+        "no take back for an app"
+    );
+    let undo = app
+        .view
+        .node(Act::HistoryUndo(0))
+        .expect("take back the right");
+    click(&mut app, undo);
+    let log = log(&world);
+    assert!(
+        log.iter().any(|l| l == "launcher.revoke notes network"),
+        "{log:?}"
+    );
+    assert!(!log.iter().any(|l| l.starts_with("settings.undo")));
 }

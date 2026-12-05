@@ -8,7 +8,7 @@ use crate::service::Ports;
 use crate::state::State;
 use ultar_bus::messages::security::{SecurityInputs, UpdateHint};
 use ultar_bus::messages::settings::SettingValue;
-use ultar_bus::messages::settings_history::UndoOutcome;
+use ultar_bus::messages::settings_history::{Subject, UndoOutcome};
 use ultar_ui::event::ActionKind;
 use ultar_ui::widgets::Tone;
 
@@ -84,10 +84,18 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
             reload(c, result.err().map(|e| e.text()))
         }
         Act::HistoryUndo(n) => {
-            let Some(id) = c.state.more.security.history.get(n).map(|e| e.id) else {
+            let Some(entry) = c.state.more.security.history.get(n).cloned() else {
                 return Outcome::default();
             };
-            let error = match c.ports.settings.undo(id) {
+            if !crate::view::security::can_undo(&entry) {
+                return Outcome::default();
+            }
+            if let Subject::Permission { app } = &entry.subject {
+                // a right is taken back where it is managed, with Settings' own right
+                let error = c.ports.system.app_revoke(app, &entry.key).err();
+                return reload(c, error.map(|e| e.text()));
+            }
+            let error = match c.ports.settings.undo(entry.id) {
                 Ok(UndoOutcome::Done) => None,
                 Ok(UndoOutcome::Stale) => Some(ultar_bus::Text::key("app.settings.history.stale")),
                 Ok(UndoOutcome::Unknown) => Some(ultar_bus::Text::key("app.settings.history.gone")),

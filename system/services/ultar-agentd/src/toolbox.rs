@@ -247,6 +247,8 @@ impl Toolbox for BusTools<'_> {
         let Some(tool) = tools::find(&call.tool) else {
             return (StepOutcome::NotAllowed, "no such tool".to_owned());
         };
+        // the badge "Helper" on the app's windows while this step works there
+        let _marked = crate::toolbox_marks::Marked::begin(self.client, tool.name);
         // What the dialog names besides the action. A change of a document is checked
         // first, and Ultar Office must be there: nobody confirms what cannot happen.
         let mut on = Vec::new();

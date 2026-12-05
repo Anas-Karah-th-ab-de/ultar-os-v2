@@ -17,6 +17,8 @@
 //!   hard end after the service's deadline);
 //! * the bus service `init` for administrators ([`control`], CLI `uinit`)
 //!   and the text control socket of earlier releases ([`ctl`]);
+//! * `security.state` – what this start proved and what the services report ([`security`],
+//!   published by [`security_link`]);
 //! * the loop ([`daemon`]): signals, reaping, pipes, requests.
 //!
 //! Works on Linux and on the Ultar kernel: what the kernel lacks (group
@@ -33,6 +35,8 @@ pub mod launch;
 pub mod msg;
 pub mod order;
 pub mod output;
+pub mod security;
+pub mod security_link;
 pub mod spec;
 pub mod start;
 pub mod supervisor;

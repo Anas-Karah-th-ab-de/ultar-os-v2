@@ -282,6 +282,11 @@ impl Core {
         Ok(self.store.flush()?)
     }
 
+    /// The settings directory (the history is kept next to the values).
+    pub fn dir(&self) -> &std::path::Path {
+        self.store.dir()
+    }
+
     /// Counters of the store.
     pub fn store_stats(&self) -> StoreStats {
         self.store.stats()

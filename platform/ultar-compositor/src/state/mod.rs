@@ -29,6 +29,7 @@ mod shell;
 mod shortcuts;
 mod slow_keys;
 mod sticky_keys;
+mod tags;
 mod text;
 mod transfer;
 mod visual;
@@ -493,6 +494,7 @@ impl State {
             self.output_deadline(),
             self.session.manage.idle.deadline(),
             self.slow_keys_deadline(),
+            self.tags_deadline(),
         ]
         .into_iter()
         .flatten()

@@ -59,6 +59,10 @@ pub struct TitleBar {
     /// The helper operates the window now: the bar shows the badge "Helper" (only the
     /// shell sets it, `Request::MarkWindow`).
     pub helper: bool,
+    /// The origin tag of a window without the compositor's bar (`crate::origin_tag`).
+    pub tag: Option<(crate::origin_tag::TagKey, crate::pixels::Image)>,
+    /// Fullscreen: the tag shows until this time (ms), set when the window gets the focus.
+    pub tag_until: u64,
 }
 
 /// The title bar buttons a window shows as hovered or held.
@@ -129,16 +133,24 @@ impl Window {
 
     /// Everything the window paints, shadow included (logical).
     pub fn painted_area(&self) -> Rect {
+        // the origin tag of a window with its own header hangs over its top edge
+        let above = if self.title.client_drawn {
+            crate::origin_tag::ABOVE
+        } else {
+            0
+        };
         if !self.floating() {
-            return self.frame;
+            let f = self.frame;
+            return Rect::new(f.x, f.y - above, f.w, f.h + above);
         }
         let blur = ultar_ui::tokens::shadow::BLUR.ceil() as i32;
         let off = ultar_ui::tokens::shadow::OFFSET_Y.ceil() as i32;
+        let top = blur.max(above);
         Rect::new(
             self.frame.x - blur,
-            self.frame.y - blur,
+            self.frame.y - top,
             self.frame.w + 2 * blur,
-            self.frame.h + 2 * blur + off,
+            self.frame.h + top + blur + off,
         )
     }
 }
@@ -399,6 +411,7 @@ impl State {
         }
         self.focus = key;
         self.session.focus_serial = self.next_serial();
+        self.flash_tag(key);
         for (k, focused) in [(old, false), (key, true)] {
             let Some(k) = k else { continue };
             self.send(
@@ -495,6 +508,9 @@ impl State {
         };
         self.damage_logical(area);
         self.configure_window(index, target);
+        if state == WindowState::Fullscreen && self.focus == Some(key) {
+            self.flash_tag(Some(key));
+        }
         if old_state == WindowState::Minimized && (by_user || self.may_take_focus(key.client)) {
             self.focus_window(key);
         }

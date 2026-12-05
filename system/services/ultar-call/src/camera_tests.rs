@@ -79,21 +79,44 @@ impl PictureSink for Collect {
     }
 }
 
+/// A stand-in camera service on `socket`: answers the hello and sends `picture` once.
+fn camera_service(socket: &Path, picture: Vec<u8>) -> std::thread::JoinHandle<Option<Mode>> {
+    use std::io::{Read, Write};
+    use ultar_camstream::proto;
+    let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
+    std::thread::spawn(move || {
+        let (mut s, _) = listener.accept().unwrap();
+        let mut hello = [0u8; proto::HEAD];
+        s.read_exact(&mut hello).unwrap();
+        s.write_all(&proto::answer(Status::Ok)).unwrap();
+        s.write_all(&proto::frame_head(picture.len()).unwrap())
+            .unwrap();
+        s.write_all(&picture).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        proto::parse_hello(&hello)
+    })
+}
+
 #[test]
 fn a_call_reads_the_camera_and_hands_on_the_other_side() {
     let d = tempfile::tempdir().unwrap();
-    let node = d.path().join("kamera");
-    std::fs::write(
-        &node,
-        strip_tables(&video::encode(&sample(320, 240)).unwrap()),
-    )
-    .unwrap();
+    let socket = d.path().join("camera.sock");
+    let picture = strip_tables(&video::encode(&sample(320, 240)).unwrap());
+    let service = camera_service(&socket, picture);
     let seen = Arc::new(Mutex::new(Vec::new()));
     let mut v = CallVideo {
-        camera: Some(Camera::open(&node).unwrap()),
+        camera: Some(Camera::open(&socket).unwrap()),
         sink: Box::new(Collect(seen.clone())),
     };
-    let own = v.capture().unwrap();
+    let mut own = None;
+    for _ in 0..100 {
+        own = v.capture();
+        if own.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let own = own.expect("the service's picture");
     assert_eq!((own.width, own.height), video::SIZE);
     assert!(v.capture().is_none(), "nothing new from the camera");
     v.show(own);
@@ -107,4 +130,9 @@ fn a_call_reads_the_camera_and_hands_on_the_other_side() {
     };
     assert!(none.capture().is_none());
     assert!(Camera::open(&d.path().join("missing")).is_err());
+    assert_eq!(
+        service.join().unwrap(),
+        Some(Mode::Small),
+        "the small picture of calls"
+    );
 }

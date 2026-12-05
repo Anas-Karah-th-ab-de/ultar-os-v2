@@ -50,3 +50,86 @@ fn only_the_system_reports_what_the_signs_show() {
         assert!(!policy.may_call(&id(other), "settings", "undo"), "{other}");
     }
 }
+
+/// `security.state` is made of reports only their owners can make: the barrier (netd), the
+/// updater's state (updated), the settings (settingsd); ultar-init follows them and is the
+/// one that publishes the facts.
+#[test]
+fn the_facts_come_only_from_those_that_know() {
+    let policy = policy();
+    let topic = |name: &str| Pattern::parse(name).unwrap();
+    for (owner, what) in [
+        ("system.netd", "net.firewall"),
+        ("system.updated", "update.progress"),
+        ("system.settingsd", "settings.changed"),
+    ] {
+        assert!(policy.may_publish(&id(owner), what), "{owner} {what}");
+        assert!(
+            policy.may_subscribe(&id("system.init"), &topic(what)),
+            "{what}"
+        );
+        for other in [
+            "system.shell",
+            "system.agentd",
+            "app.settings",
+            "app.foreign",
+        ] {
+            assert!(!policy.may_publish(&id(other), what), "{other} {what}");
+        }
+    }
+    assert!(policy.may_call(&id("system.init"), "settings", "get"));
+    assert!(!policy.may_call(&id("system.init"), "settings", "set"));
+    assert!(!policy.may_publish(&id("system.netd"), "security.state"));
+}
+
+/// The change history: only system services report to it (the launcher), settingsd offers
+/// it, no app reports.
+#[test]
+fn only_system_services_report_to_the_history() {
+    let policy = policy();
+    assert!(policy.may_register(&id("system.settingsd"), "history"));
+    assert!(policy.may_call(&id("system.launcher"), "history", "record"));
+    for other in [
+        "app.settings",
+        "app.store",
+        "app.foreign",
+        "system.agentd",
+        "app.files",
+    ] {
+        assert!(!policy.may_call(&id(other), "history", "record"), "{other}");
+    }
+}
+
+/// The badge "Helper": only the helper names the app it operates; the shell follows.
+#[test]
+fn only_the_helper_names_the_app_it_operates() {
+    let policy = policy();
+    assert!(policy.may_publish(&id("system.agentd"), "agent.operating"));
+    assert!(policy.may_subscribe(
+        &id("system.shell"),
+        &Pattern::parse("agent.operating").unwrap()
+    ));
+    for other in [
+        "system.shell",
+        "app.office-suite",
+        "app.foreign",
+        "app.settings",
+    ] {
+        assert!(
+            !policy.may_publish(&id(other), "agent.operating"),
+            "{other}"
+        );
+    }
+}
+
+/// S23: the camera app and a video call wake the camera service before they read its
+/// pictures (`camera.prepare`); neither learns whom the person allowed the camera.
+#[test]
+fn the_camera_app_and_a_call_wake_the_camera_service() {
+    let policy = policy();
+    for who in ["app.camera", "system.calld"] {
+        assert!(policy.may_call(&id(who), "camera", "prepare"), "{who}");
+        assert!(!policy.may_call(&id(who), "foreign", "cameras"), "{who}");
+        assert!(!policy.may_register(&id(who), "camera"), "{who}");
+    }
+}

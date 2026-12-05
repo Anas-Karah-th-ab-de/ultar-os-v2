@@ -1,0 +1,9 @@
+[package]
+name = "ultar-camstream"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Ultar OS: the camera service's stream protocol and its reader – the one way to the camera's pictures for apps and services (system core)"
+
+[dependencies]

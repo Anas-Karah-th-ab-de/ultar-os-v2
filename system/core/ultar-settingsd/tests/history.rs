@@ -90,3 +90,70 @@ fn s17_changes_are_kept_and_one_is_taken_back() {
         other => panic!("{other:?}"),
     }
 }
+
+/// S17: the history is kept on disk – a restart of the service keeps it, numbers go on.
+#[test]
+fn s17_the_history_survives_a_restart() {
+    let rig = Rig::new("svc-history-disk");
+    let server = rig.start();
+    let person = rig.client("app.settings");
+    assert!(set(&person, "appearance.theme", text("light")));
+    let before = person.call(&History {}, WAIT).unwrap().entries;
+    server.stop();
+    let _again = rig.start();
+    let person = rig.client("app.settings");
+    let after = person.call(&History {}, WAIT).unwrap().entries;
+    assert_eq!(after, before, "kept across the restart");
+    assert!(set(&person, "appearance.theme", text("dark")));
+    let entries = person.call(&History {}, WAIT).unwrap().entries;
+    assert!(entries[0].id > before[0].id, "numbers are not reused");
+}
+
+/// `history.record`: the launcher reports a right and an installation; an app cannot.
+#[test]
+fn rights_and_installations_are_recorded_only_by_system_services() {
+    use ultar_bus::messages::settings_history::{Record, Recorded, Subject};
+    let rig = Rig::new("svc-history-record");
+    let _server = rig.start();
+    let launcher = rig.client("system.launcher");
+    let grant = Record {
+        what: Recorded::Permission {
+            app: "camera".into(),
+            permission: "network".into(),
+            granted: true,
+        },
+        by: "system.shell".into(),
+    };
+    let id = launcher.call(&grant, WAIT).unwrap().id;
+    let installed = Record {
+        what: Recorded::App {
+            app: "notes".into(),
+            installed: true,
+        },
+        by: "app.store".into(),
+    };
+    launcher.call(&installed, WAIT).unwrap();
+    let person = rig.client("app.settings");
+    let entries = person.call(&History {}, WAIT).unwrap().entries;
+    assert_eq!(entries[1].id, id);
+    assert_eq!(
+        entries[1].subject,
+        Subject::Permission {
+            app: "camera".into()
+        }
+    );
+    assert_eq!(
+        (entries[1].key.as_str(), entries[1].by.as_str()),
+        ("network", "system.shell")
+    );
+    assert_eq!(entries[0].subject, Subject::App);
+    assert_eq!(entries[0].new, SettingValue::Flag(true));
+    // a right or an app is not taken back by settingsd
+    let undo = person.call(&Undo { id }, WAIT).unwrap();
+    assert_eq!(undo.outcome, UndoOutcome::Unknown);
+    // an app may not report (bus policy)
+    match rig.client("app.game").call(&grant, WAIT) {
+        Err(BusError::Remote(code)) => assert_eq!(code, ErrorCode::PermissionDenied),
+        other => panic!("{other:?}"),
+    }
+}

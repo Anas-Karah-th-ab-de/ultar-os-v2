@@ -68,6 +68,8 @@ pub struct NetService {
     started: Instant,
     /// A configuration on trial (`net.try_ipv4`).
     trial: trial::Trials,
+    /// The kernel's barrier (`net.firewall`).
+    barrier: crate::firewall::Barrier,
 }
 
 /// How long a failed internet check counts against an interface before it gets another chance.
@@ -88,6 +90,7 @@ impl NetService {
         let fixed_file = state_dir.join("ipv4");
         Self {
             interfaces: Interfaces::new(&root),
+            barrier: crate::firewall::Barrier::new(&root),
             rfkill: Rfkill::new(&root),
             saved: store::load(&state_file).unwrap_or_default(),
             wifi: crate::calls::WifiSide::new(state_dir.join("wifi"), None)
@@ -302,6 +305,9 @@ impl NetService {
         if self.last.as_ref() != Some(&now) {
             bus.retain(&now);
             self.last = Some(now);
+        }
+        if let Some(barrier) = self.barrier.changed() {
+            bus.retain(&barrier);
         }
     }
 

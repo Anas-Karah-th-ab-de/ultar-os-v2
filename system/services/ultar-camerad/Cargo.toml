@@ -4,7 +4,7 @@ version = "0.9.0"
 edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
-description = "Camera service of Ultar OS for apps from other systems: the one holder of the camera node for them, serving its pictures on a stream socket to exactly the apps the person allowed (system services, area 4)"
+description = "Camera service of Ultar OS: the one holder of the camera node, serving its pictures on stream sockets to exactly the apps and services allowed (system services, area 4)"
 
 [lib]
 name = "ultar_camerad"
@@ -20,6 +20,8 @@ ultar-service = { path = "../../core/ultar-service" }
 ultar-svckit = { path = "../../core/ultar-svckit" }
 # camera pictures as complete JPEG (USB cameras leave the Huffman tables out)
 ultar-mjpeg = { path = "../../core/ultar-mjpeg" }
+# the stream protocol, shared with every reader of the pictures
+ultar-camstream = { path = "../../core/ultar-camstream" }
 
 [dev-dependencies]
 ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }

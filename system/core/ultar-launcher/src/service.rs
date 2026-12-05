@@ -17,9 +17,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::launcher::{
-    Candidates, CandidatesReply, Free, FreeItems, Grant, Install, InstallForeign, List, ListReply,
-    Permissions, Resolve, ResolveReply, Revoke, Start, StartReplyV1, StartV1, Stop, Uninstall,
-    UninstallReply, ADMIN_METHOD, FOREIGN_METHOD, SERVICE,
+    Candidates, CandidatesReply, Free, FreeItems, List, ListReply, Permissions, Resolve,
+    ResolveReply, Start, StartReplyV1, StartV1, Stop, Uninstall, ADMIN_METHOD, FOREIGN_METHOD,
+    SERVICE,
 };
 use ultar_bus::Message;
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};
@@ -136,7 +136,7 @@ fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
     }
 }
 
-fn code(error: LaunchError) -> ErrorCode {
+pub(crate) fn code(error: LaunchError) -> ErrorCode {
     ErrorCode::Service(error.code())
 }
 
@@ -164,19 +164,6 @@ fn start(request: IncomingRequest, launcher: &Arc<Launcher>) -> Result<(), ultar
         launcher
             .start_opening(&s.app, s.role, &opening)
             .map_err(code)
-    })
-}
-
-/// `launcher.install`; a background service that came with the package starts without a
-/// new sign-in.
-fn install(request: IncomingRequest, launcher: &Arc<Launcher>) -> Result<(), ultar_bus::BusError> {
-    request.respond::<Install>(|i| {
-        let reply = launcher.install(&i.package).map_err(code)?;
-        if launcher.service_due(&reply.app) {
-            let role = ultar_bus::messages::launcher::Role::Service;
-            let _ = launcher.start(&reply.app, role, None);
-        }
-        Ok(reply)
     })
 }
 
@@ -208,27 +195,12 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         "permissions" => {
             request.respond::<Permissions>(|p| launcher.permissions(&p.app).map_err(code))
         }
-        "grant" => request.respond::<Grant>(|g| {
-            launcher
-                .set_permission(&g.app, &g.permission, true)
-                .map_err(code)
-        }),
-        "revoke" => request.respond::<Revoke>(|r| {
-            launcher
-                .set_permission(&r.app, &r.permission, false)
-                .map_err(code)
-        }),
-        "install" => install(request, launcher),
-        "install_foreign" => request
-            .respond::<InstallForeign>(|i| launcher.install_foreign(&i.manifest).map_err(code)),
+        "grant" => crate::record::permission(request, launcher, true),
+        "revoke" => crate::record::permission(request, launcher, false),
+        "install" | "install_foreign" => crate::record::install(request, launcher),
         "free_items" => request.respond::<FreeItems>(|_| Ok(launcher.free_items())),
         "free" => request.respond::<Free>(|f| launcher.free(&f.items).map_err(code)),
-        "uninstall" => request.respond::<Uninstall>(|u| {
-            launcher
-                .uninstall(&u.app, u.keep_data)
-                .map(|stopped| UninstallReply { stopped })
-                .map_err(code)
-        }),
+        "uninstall" => crate::record::uninstall(request, launcher),
         _ => request.fail(ErrorCode::UnknownMethod),
     };
 }

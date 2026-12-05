@@ -19,7 +19,8 @@ pub const POLICY: &str = r#"
 [[rule]]
 identity = "system.agentd"
 register = ["agent"]
-publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
+publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card",
+           "agent.operating"]
 subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed"]
 call = ["llm.complete", "settings.get", "sysdialog.authenticate", "launcher.start",
         "office.tools", "office.read", "office.change"]
@@ -36,6 +37,7 @@ publish = ["llm.state", "settings.changed"]
 [[rule]]
 identity = "system.shell"
 call = ["agent.ask", "office.read", "office.change", "office.tools"]
+subscribe = ["agent.operating"]
 
 [[rule]]
 identity = "app.settings"

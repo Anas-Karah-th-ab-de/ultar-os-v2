@@ -96,3 +96,6 @@ foreign_sound = "/run/ultar/audio/app.foreign"
 # /.ultar-camera in their cells: the Android runtime reads the camera's pictures there, and the
 # camera service serves exactly the apps the person allowed the camera
 foreign_camera = "/run/ultar/camera/app.foreign"
+# the camera service's socket for the system's own apps that declare the camera (the camera app):
+# they read the pictures through ultar-camerad, never from the node
+apps_camera = "/run/ultar/camera/app.system"

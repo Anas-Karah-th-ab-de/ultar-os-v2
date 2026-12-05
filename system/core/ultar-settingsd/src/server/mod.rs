@@ -21,14 +21,15 @@ use ultar_bus::messages::settings::{
     PendingReply, PendingResolved, Reset, ResetReply, Revert, Set, SetAccessibility, SetDisplays,
     SetReply, Shutdown, StoreReport,
 };
-use ultar_bus::messages::settings_history::{
-    History as HistoryCall, HistoryReply, Undo, UndoOutcome, UndoReply,
-};
+use ultar_bus::messages::settings_history::{History as HistoryCall, HistoryReply, Record, Undo};
 use ultar_bus::{BusError, Call, Client, ErrorCode, IncomingRequest, ServiceEndpoint};
 
 mod accessibility;
 mod convert;
+mod history;
 mod stats;
+
+use history::{remember, undo, Saver};
 
 pub use convert::{capabilities_from_bus, store_notice};
 pub use stats::ServerStats;
@@ -42,6 +43,8 @@ pub type ErrorSink = Box<dyn Fn(&SettingsError) + Send>;
 
 enum Input {
     Request(Box<IncomingRequest>),
+    /// A request to `history.record` (never one to `settings`).
+    Record(Box<IncomingRequest>),
     Capabilities(devices::Capabilities),
     Tick(SyncSender<()>),
     Stop,
@@ -118,6 +121,7 @@ struct Worker {
     bus: Client,
     core: Core,
     history: crate::history::History,
+    saver: Saver,
     access: Box<dyn Access>,
     clock: Arc<dyn Clock>,
     on_error: ErrorSink,
@@ -272,6 +276,8 @@ impl Worker {
             (self.on_error)(&error);
         }
         self.publish_events();
+        self.saver
+            .save_due(&mut self.history, self.core.dir(), Instant::now());
     }
 
     fn next_input(&mut self, inputs: &Receiver<Input>) -> Option<Input> {
@@ -280,6 +286,7 @@ impl Worker {
                 .core
                 .next_deadline()
                 .and_then(|deadline| self.clock.real_wait(deadline));
+            let wait = Saver::sooner(wait, self.saver.due_in(&self.history, Instant::now()));
             let Some(wait) = wait else {
                 return inputs.recv().ok();
             };
@@ -300,6 +307,13 @@ impl Worker {
                         break;
                     }
                 }
+                Input::Record(request) => {
+                    let mut history = std::mem::take(&mut self.history);
+                    self.serve::<Record>(*request, |_, caller, call| {
+                        history::record(&mut history, caller, call)
+                    });
+                    self.history = history;
+                }
                 Input::Capabilities(report) => {
                     let updated = capabilities_from_bus(&self.core.capabilities(), &report);
                     self.core.set_capabilities(updated);
@@ -317,54 +331,9 @@ impl Worker {
         if let Err(error) = self.core.flush() {
             (self.on_error)(&error);
         }
+        self.saver.save_now(&mut self.history, self.core.dir());
         self.publish_events();
     }
-}
-
-/// Keeps a change that happened (`old`: the value before, `None` when nothing changed).
-fn remember(
-    history: &mut crate::history::History,
-    core: &Core,
-    caller: &Caller,
-    key: &str,
-    old: Option<crate::value::Value>,
-) {
-    let (Some(old), Ok(new)) = (old, core.get(key)) else {
-        return;
-    };
-    let at = crate::history::wall_seconds();
-    history.record(at, key, old, new, &caller.identity);
-}
-
-/// Sets the value from before change `id` again, with the caller's rights – only while the
-/// setting still has the value that change gave it (else a newer change would be lost).
-fn undo(
-    history: &mut crate::history::History,
-    core: &mut Core,
-    caller: &Caller,
-    id: u64,
-) -> Result<UndoReply, crate::error::SettingsError> {
-    let Some(change) = history.get(id).cloned() else {
-        return Ok(UndoReply {
-            outcome: UndoOutcome::Unknown,
-        });
-    };
-    if core.get(&change.key)? != change.new {
-        return Ok(UndoReply {
-            outcome: UndoOutcome::Stale,
-        });
-    }
-    let changed = core.set(caller, &change.key, change.old.clone())?;
-    remember(
-        history,
-        core,
-        caller,
-        &change.key,
-        changed.then_some(change.new),
-    );
-    Ok(UndoReply {
-        outcome: UndoOutcome::Done,
-    })
 }
 
 fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> Result<JoinHandle<()>, BusError> {
@@ -372,6 +341,42 @@ fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> Result<JoinHandle<
         .name(name.to_owned())
         .spawn(body)
         .map_err(BusError::Io)
+}
+
+/// Hands the requests to `history.record` to the service thread (only `record` is served
+/// under that name).
+fn serve_records(recorder: ServiceEndpoint, records: SyncSender<Input>) -> Result<(), BusError> {
+    spawn("settingsd-history", move || {
+        recorder.run(|request| {
+            if request.method() == Record::METHOD {
+                let _ = records.send(Input::Record(Box::new(request)));
+            } else {
+                let _ = request.fail(ErrorCode::UnknownMethod);
+            }
+        });
+    })
+    .map(|_| ())
+}
+
+/// Hands the device service's capability reports to the service thread. The device
+/// service may not be allowed for this identity, or may start later: the capabilities
+/// given at start hold until then.
+fn follow_capabilities(bus: &Client, forward: SyncSender<Input>) -> Result<(), BusError> {
+    let Ok(reports) = bus.subscribe::<devices::Capabilities>() else {
+        return Ok(());
+    };
+    spawn("settingsd-caps", move || loop {
+        match reports.recv() {
+            Ok(report) => {
+                if forward.send(Input::Capabilities(report)).is_err() {
+                    break;
+                }
+            }
+            Err(BusError::Lagged(_) | BusError::Malformed | BusError::MessageVersion { .. }) => {}
+            Err(_) => break,
+        }
+    })
+    .map(|_| ())
 }
 
 impl Server {
@@ -387,6 +392,10 @@ impl Server {
             register_wait,
         } = parts;
         let endpoint = register(&bus, register_wait)?;
+        // `history.record`: the same thread, a name of its own (the bus policy opens it to
+        // the system services that report rights and installations). A policy without the
+        // name leaves the history to the settings alone.
+        let recorder = bus.register(history::SERVICE).ok();
         if !notices.is_empty() {
             let report = StoreReport {
                 notices: notices.iter().map(store_notice).collect(),
@@ -401,28 +410,15 @@ impl Server {
                 let _ = requests.send(Input::Request(Box::new(request)));
             });
         })?;
-        // The device service may not be allowed for this identity, or may
-        // start later: the capabilities given at start hold until then.
-        if let Ok(reports) = bus.subscribe::<devices::Capabilities>() {
-            let forward = input.clone();
-            spawn("settingsd-caps", move || loop {
-                match reports.recv() {
-                    Ok(report) => {
-                        if forward.send(Input::Capabilities(report)).is_err() {
-                            break;
-                        }
-                    }
-                    Err(
-                        BusError::Lagged(_) | BusError::Malformed | BusError::MessageVersion { .. },
-                    ) => {}
-                    Err(_) => break,
-                }
-            })?;
+        if let Some(recorder) = recorder {
+            serve_records(recorder, input.clone())?;
         }
+        follow_capabilities(&bus, input.clone())?;
         let worker = Worker {
             bus: bus.clone(),
+            history: crate::history_store::load(core.dir()),
+            saver: Saver::default(),
             core,
-            history: crate::history::History::default(),
             access,
             clock,
             on_error,

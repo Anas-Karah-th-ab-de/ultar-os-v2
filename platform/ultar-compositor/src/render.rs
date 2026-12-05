@@ -100,6 +100,7 @@ impl Renderer {
             return Vec::new();
         }
         refresh_titles(state, output);
+        crate::origin_tag::refresh(state, output);
         self.refresh_numbers(state, output);
         let rects = damage.rects().to_vec();
         let Some(mut frame) = self.frames.remove(&output.id.0) else {
@@ -146,6 +147,7 @@ impl Renderer {
         let mut frame = Image::new(output.width, output.height, 0)?;
         state.sync_cursor_shape();
         refresh_titles(state, output);
+        crate::origin_tag::refresh(state, output);
         self.refresh_numbers(state, output);
         let scene = state.scene();
         let shadows = self.shadows(state, output, &scene);
@@ -351,12 +353,12 @@ fn paint_marks(state: &State, o: &Output, frame: &mut Image, clip: &Rect) {
 }
 
 /// Draws the frame of a system dialog: a ring of the protected colour just outside its
-/// frame (UI plan §3.3). Drawn by the compositor after the dialog's pixels; no app can
-/// draw it, and no app's window gets it.
+/// frame, following its corners (UI plan §3.3). Drawn by the compositor after the dialog's
+/// pixels; no app can draw it, and no app's window gets it.
 fn paint_secure_frame(
     state: &State,
     o: &Output,
-    w: &crate::state::Window,
+    (w, radius): (&crate::state::Window, u32),
     frame: &mut Image,
     clip: &Rect,
 ) {
@@ -365,19 +367,8 @@ fn paint_secure_frame(
     };
     let f = to_device(o, w.frame);
     let t = ((f64::from(crate::decor_marks::FRAME) * o.scale()).round() as i32).max(1);
-    let Some(tile) = Image::new(1, 1, color) else {
-        return;
-    };
-    for edge in [
-        Rect::new(f.x - t, f.y - t, f.w + 2 * t, t),
-        Rect::new(f.x - t, f.max_y(), f.w + 2 * t, t),
-        Rect::new(f.x - t, f.y, t, f.h),
-        Rect::new(f.max_x(), f.y, t, f.h),
-    ] {
-        if let Some(r) = edge.intersect(clip) {
-            pixels::scale(frame, r, clip, &tile, true);
-        }
-    }
+    let r = if w.floating() { radius as i32 } else { 0 };
+    crate::secure_ring::paint(frame, clip, f, t, r, color);
 }
 
 /// Paints one placed surface (with shadow and title bar for windows).
@@ -426,8 +417,11 @@ fn paint(
     } else {
         pixels::scale(frame, content, clip, image, surface.opaque);
     }
+    if let Some(w) = window {
+        crate::origin_tag::paint(state, o, w, frame, clip);
+    }
     if let Some(w) = window.filter(|w| w.secure && w.decorated()) {
-        paint_secure_frame(state, o, w, frame, clip);
+        paint_secure_frame(state, o, (w, mask.radius()), frame, clip);
     }
 }
 
@@ -529,7 +523,10 @@ fn covers(state: &State, o: &Output, placed: &Placed, clip: &Rect) -> bool {
 
 /// The origin badge of a window: none on a system dialog; "Helper" while the shell marks
 /// it; else the origin of its client's uid from the launcher's file.
-fn badge_of(state: &State, w: &crate::state::Window) -> Option<crate::decor_marks::Badge> {
+pub(crate) fn badge_of(
+    state: &State,
+    w: &crate::state::Window,
+) -> Option<crate::decor_marks::Badge> {
     if w.secure {
         return None;
     }

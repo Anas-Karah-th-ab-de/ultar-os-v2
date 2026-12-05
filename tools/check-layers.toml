@@ -201,7 +201,8 @@ crates = ["platform/app-api", "platform/ultar-ui", "platform/ultar-look", "platf
 from = "apps"
 to = "system-core"
 # ultar-mjpeg: a picture format helper without any access (camera pictures as complete JPEG)
-crates = ["system/core/ultar-bus", "system/core/ultar-i18n", "system/core/ultar-profile", "system/core/ultar-brand", "system/core/ultar-mjpeg"]
+# ultar-camstream: the camera service's stream protocol and reader (the one way to the camera)
+crates = ["system/core/ultar-bus", "system/core/ultar-i18n", "system/core/ultar-profile", "system/core/ultar-brand", "system/core/ultar-mjpeg", "system/core/ultar-camstream"]
 
 # The Store and the shell's overview search share one catalogue data model, parser and
 # signature check (system/core/ultar-catalog); the shell may not depend on the apps area,

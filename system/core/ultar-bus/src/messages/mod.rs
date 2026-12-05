@@ -55,8 +55,10 @@
 //! | `capture.screenshot` / `capture.text` | calls | – | screenshot service (`ultar-captured`) |
 //! | `ocr.read` | call | – | text recognition service (`ultar-ocrd`) |
 //! | `office.tools` / `read` / `change` | calls | – | the office suite's service for the helper (`ultar-office-agent` in the cell of the app `office-suite`, see [`office`]) |
+//! | `update.progress` | topic | yes | update service (`ultar-updated`, see [`update`]) |
 //! | `camera.prepare` | call | – | camera service for apps from other systems (`ultar-camerad`) |
 //! | `net.state` | topic | yes | network service (`ultar-netd`) |
+//! | `net.firewall` | topic | yes | network service (the kernel's barrier, see [`firewall`]) |
 //! | `net.set_wifi` / `set_airplane` / `scan` / `connect` | calls | – | network service |
 //! | `net.wifi` | topic | yes | network service (Wi-Fi connection) |
 //! | `net.networks` / `join` / `disconnect` / `forget` / `known` | calls | – | network service |
@@ -84,6 +86,7 @@
 //! | `llmcloud.state` | topic | yes | cloud model, the helper's last way to think (see [`llm_cloud`]) |
 //! | `llmcloud.set_key`, `llmcloud.clear_key`, `llmcloud.complete` | call | – | cloud model |
 //! | `agent.state` | topic | yes | local helper (`ultar-agentd`, see [`agent`]) |
+//! | `agent.operating` | topic | yes | local helper: the app it operates in a step (see [`agent_marks`]) |
 //! | `agent.ask` | call | – | local helper |
 //! | `agent.reach` | topic | yes | what the helper reaches (see [`agent_reach`]) |
 //! | `agent.activity` | topic | yes | what the helper did lately |
@@ -105,6 +108,7 @@ pub mod account_device;
 pub mod account_local;
 pub mod account_service;
 pub mod agent;
+pub mod agent_marks;
 pub mod agent_reach;
 pub mod app_set;
 pub mod audio;
@@ -120,6 +124,7 @@ pub mod device_service;
 pub mod devices;
 pub mod display_service;
 pub mod filepick;
+pub mod firewall;
 pub mod foreign;
 pub mod foreign_android;
 pub mod init;
@@ -155,6 +160,7 @@ mod settings_ext;
 pub mod settings_history;
 pub mod shell;
 pub mod sysdialog;
+pub mod update;
 pub mod voice;
 pub mod volumes;
 pub mod vpn;

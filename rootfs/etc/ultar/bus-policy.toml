@@ -18,7 +18,7 @@ register = ["log"]
 # to the device service's capability set.
 [[rule]]
 identity  = "system.settingsd"
-register  = ["settings"]
+register  = ["settings", "history"]
 publish   = ["settings.changed", "settings.pending", "settings.pending_resolved", "settings.store_report"]
 subscribe = ["devices.capabilities"]
 
@@ -440,8 +440,9 @@ publish   = ["foreign.progress", "foreign.changed"]
 # camera service, which runs only while it is needed)
 call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign", "sysdialog.authenticate", "sysdialog.permission", "notify.post", "notify.dismiss", "camera.prepare", "contacts.list"]
 
-# Camera service for apps from other systems (846, docs/integration/ultar-foreign.md § Camera):
-# offers `camera` (one call, camera.prepare, for the service above). The pictures never travel
+# Camera service (846, docs/integration/ultar-foreign.md § Camera), the one holder of the
+# camera: offers `camera` (one call, camera.prepare: for the service above, the camera app and
+# the call service – it wakes the service before they connect). The pictures never travel
 # over the bus: an allowed app reads them from the service's stream socket in its cell. Who is
 # allowed: the user ids of the installed apps (launcher.list) that the person allowed the
 # camera (foreign.cameras); foreign.changed tells it when the person changed something.
@@ -614,13 +615,28 @@ call     = ["mesh.set_activity"]
 identity  = "system.camerad"
 publish   = ["sensor.camera"]
 
+# ultar-init folds in what the services that know report: the kernel's barrier (the
+# network service, the one that may read it), the updater's state, the setting for unsigned
+# packages (settings.get, settings.changed).
 [[rule]]
 identity  = "system.init"
 publish   = ["security.state"]
+subscribe = ["net.firewall", "update.progress", "settings.changed"]
+call      = ["settings.get"]
+
+[[rule]]
+identity  = "system.netd"
+publish   = ["net.firewall"]
 
 [[rule]]
 identity  = "system.shell"
-subscribe = ["sensor.camera", "security.state"]
+subscribe = ["sensor.camera", "security.state", "agent.operating"]
+
+# The badge "Helper": only the helper says which app it operates in a step; the shell marks
+# that app's windows (the compositor draws the badge).
+[[rule]]
+identity  = "system.agentd"
+publish   = ["agent.operating"]
 
 [[rule]]
 identity  = "system.lock"
@@ -630,3 +646,20 @@ subscribe = ["security.state"]
 identity  = "app.settings"
 call      = ["settings.history", "settings.undo"]
 subscribe = ["security.state"]
+
+# The change history also keeps every right granted or taken back and every app installed or
+# removed: the launcher (which does both, for the shell, the store, pkg and the service for
+# apps from other systems) reports them to settingsd (history.record). No app may report.
+[[rule]]
+identity  = "system.launcher"
+call      = ["history.record"]
+
+# The camera has one way in (S23): the camera app and a video call wake the camera service
+# before they read its pictures from its socket (camera.prepare); neither opens the camera.
+[[rule]]
+identity  = "app.camera"
+call      = ["camera.prepare"]
+
+[[rule]]
+identity  = "system.calld"
+call      = ["camera.prepare"]

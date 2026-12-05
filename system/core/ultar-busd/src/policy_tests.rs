@@ -325,7 +325,6 @@ fn the_camera_service_gets_exactly_its_part() {
     for other in [
         "system.shell",
         "system.audiod",
-        "system.calld",
         "system.mesh",
         "app.settings",
         "app.files",

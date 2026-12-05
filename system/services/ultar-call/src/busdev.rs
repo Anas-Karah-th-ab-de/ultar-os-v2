@@ -1,8 +1,8 @@
 //! The call service's [`Device`] on the bus: the account (`account.state`) says whether and where
 //! the person is signed in; the account service proves and signs with the device key and hands
 //! out the relay's credentials (`account.device_*`) – the key itself never comes here. Sound goes
-//! through the sound card's running streams ([`crate::pcm`]), pictures through the camera node
-//! ([`crate::camera`]); the other side's picture goes to the phone app (`call.picture`).
+//! through the sound card's running streams ([`crate::pcm`]), pictures through the camera
+//! service ([`crate::camera`]); the other side's picture goes to the phone app (`call.picture`).
 
 use crate::camera::{CallVideo, Camera, PictureSink};
 use crate::e2e::engine::Signer;
@@ -23,6 +23,8 @@ use ultar_bus::Client;
 
 /// How long the account service may take (a TURN credential goes to the server).
 const WAIT: Duration = Duration::from_secs(10);
+/// How long the camera service may take to be there.
+const PREPARE_WAIT: Duration = Duration::from_secs(3);
 
 /// The device as the call service sees it.
 pub struct BusDevice {
@@ -37,7 +39,7 @@ pub struct BusDevice {
 
 impl BusDevice {
     /// Follows `account.state` on its own thread; `dir` is the service's folder (pinned keys),
-    /// `pcm` the sound node, `camera` the camera node.
+    /// `pcm` the sound node, `camera` the camera service's socket.
     pub fn start(client: Client, dir: PathBuf, pcm: PathBuf, camera: PathBuf) -> Arc<Self> {
         Self::start_with(client, dir, pcm, camera, crate::mesh_tap::Bridge::default())
     }
@@ -176,7 +178,11 @@ impl Device for BusDevice {
         self.bridge.audio(card)
     }
     fn video(&self) -> Option<Box<dyn VideoIo>> {
-        // without a camera the call still shows the other side
+        // the camera service runs only while it is needed: asked to be there first; without a
+        // camera the call still shows the other side
+        let _ = self
+            .client
+            .call(&ultar_bus::messages::camera::Prepare {}, PREPARE_WAIT);
         Some(Box::new(CallVideo {
             camera: Camera::open(&self.camera).ok(),
             sink: Box::new(BusPictures(self.client.clone())),

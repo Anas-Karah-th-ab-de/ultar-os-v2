@@ -5,11 +5,13 @@
 //! from an app. The marks over everything are the compositor's; the shell passes them on
 //! (`Request::SensorMarks`) and offers who uses what, with "Stop".
 
+use ultar_bus::messages::agent_marks::Operating;
 use ultar_bus::messages::audio::MicState;
+use ultar_bus::messages::launcher::launcher_id;
 use ultar_bus::messages::mesh_view::ViewState;
 use ultar_bus::messages::security::{self, SecurityFacts, SecurityInputs};
 use ultar_bus::messages::sensor::CameraUse;
-use ultar_surface::proto::Sensors;
+use ultar_surface::proto::{Sensors, ShellWindow};
 
 /// The setting whose "on" lets packages without a signature in (a line of the shield).
 pub const UNSIGNED: &str = "privacy.allow_unsigned_packages";
@@ -62,6 +64,10 @@ pub struct Signs {
     pub unsigned: Option<bool>,
     /// The marks last passed to the compositor.
     pub sent: Option<Sensors>,
+    /// `agent.operating`: the app the helper operates in the step running now.
+    pub helper_app: Option<String>,
+    /// The windows the compositor was told to mark "Helper".
+    pub helper_marked: std::collections::BTreeSet<u32>,
 }
 
 impl Signs {
@@ -142,6 +148,31 @@ impl Signs {
         security::needs_attention(&self.security())
     }
 
+    /// The helper's report: the app of its step (an invalid report marks nothing).
+    pub fn set_operating(&mut self, report: &Operating) {
+        self.helper_app = report.app().map(str::to_owned);
+    }
+
+    /// The badges "Helper" to pass on now: `(window, marked)` for every window whose mark
+    /// changes – the windows of the operated app get it, every other window loses it.
+    pub fn helper_changes(&mut self, windows: &[ShellWindow]) -> Vec<(u32, bool)> {
+        let wanted: std::collections::BTreeSet<u32> = windows
+            .iter()
+            .filter(|w| Some(launcher_id(&w.app_id)) == self.helper_app.as_deref())
+            .map(|w| w.id)
+            .collect();
+        let gone = self.helper_marked.difference(&wanted).map(|w| (*w, false));
+        let new = wanted.difference(&self.helper_marked).map(|w| (*w, true));
+        let changes: Vec<(u32, bool)> = gone.chain(new).collect();
+        // a window that closed needs no word: the compositor forgets it with the window
+        let open: std::collections::BTreeSet<u32> = windows.iter().map(|w| w.id).collect();
+        self.helper_marked = wanted;
+        changes
+            .into_iter()
+            .filter(|(w, on)| *on || open.contains(w))
+            .collect()
+    }
+
     /// The lock screen's line "Encrypted · start chain checked" – only when proven.
     pub fn lock_line(&self) -> bool {
         security::lock_line(self.facts.as_ref())
@@ -196,12 +227,14 @@ mod tests {
             encrypted: Some(true),
             boot_verified: None,
             firewall: None,
+            ..SecurityFacts::default()
         });
         assert!(!s.lock_line(), "S25: the start chain is not proven");
         s.facts = Some(SecurityFacts {
             encrypted: Some(true),
             boot_verified: Some(true),
             firewall: None,
+            ..SecurityFacts::default()
         });
         assert!(s.lock_line());
     }
