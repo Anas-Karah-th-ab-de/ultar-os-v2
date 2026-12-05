@@ -280,3 +280,25 @@ crates = ["apps/ultar-web"]
 from = "apps"
 to = "system-core"
 crates = ["system/core/ultar-pkg"]
+
+# platform/ultar-pick: an app's way to a file the person chooses (asks the launcher's picker over
+# the bus and gets the open file back). It depends only on ultar-bus, like ultar-place and
+# ultar-surface, holds no process and no window of its own. The office apps (apps/ultar-doc,
+# ultar-editor, ultar-pdf, ultar-sheet) call it. The launcher (system/core/ultar-launcher, tests/handover_apps.rs) and the
+# mesh (system/services/ultar-mesh, tests/files_gate.rs) use it only as a dev-dependency: their
+# end-to-end tests drive the apps' real side against their own real code.
+# Owner decision (provisional), only this crate – no blanket platform access.
+[[allow]]
+from = "apps"
+to = "platform"
+crates = ["platform/ultar-pick"]
+
+[[allow]]
+from = "system-services"
+to = "platform"
+crates = ["platform/ultar-pick"]
+
+[[allow]]
+from = "system-core"
+to = "platform"
+crates = ["platform/ultar-pick"]
