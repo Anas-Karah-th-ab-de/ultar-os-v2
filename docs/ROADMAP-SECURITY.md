@@ -1,6 +1,6 @@
 # Sicherheits-Fahrplan S1–S8
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Plan · Gilt: ja
+Stand: 05.12.2026 · geprüft gegen `main` e1545925 · Art: Plan · Gilt: ja
 
 KM Code Craft · Ultar OS v2 · Fahrplan vom 30.11.2026 · gehört zu [`ARCHITECTURE-DECISION-SECURITY.md`](ARCHITECTURE-DECISION-SECURITY.md)
 
@@ -22,8 +22,9 @@ Eine Phase ist erst fertig, wenn ihre Abnahme als Test im CI läuft (`tools/kern
 **Stand je Phase (05.12.2026; Offenes mit Nummer in `docs/OFFEN-PLAN.md`):** S1 gebaut bis auf die bewusst als root
 belassenen Dienste (unten „Stand 7.2“; OFFEN-PLAN 7.2) · S2 teilweise – Deskriptor-Übergabe am Bus ist gebaut und am
 Gerät belegt (`fd_pass`; OFFEN-PLAN 6.1, 9.2), ein Freigabe-Dienst und der Entzug von Rechten fehlen (9.5) · S3 offen –
-alle Geräte teilen die Standard-Domäne (`docs/TREIBER-STAND.md`, IOMMU) · S4 offen – KPTI und Systemaufruf-Filter: kein
-Code (OFFEN-PLAN Abschnitt C) · S5 und S6: am 05.12. nicht am Code geprüft · S7 teilweise – OFFEN-PLAN 7.3a–d ·
+alle Geräte teilen die Standard-Domäne (`docs/TREIBER-STAND.md`, IOMMU) · S4 teilweise – Systemaufruf-Filter gebaut
+(05.12.: Profil `app` für App-Zellen und die Dienste `logd`, `bus`, `settingsd`, Abnahme `filtertest` mit Fuzz in
+`ci.sh`, QEMU; Reste OFFEN-PLAN 7.13); KPTI: kein Code (OFFEN-PLAN Abschnitt C); `prlimit` und CPU-Grenzen: 7.7 · S5 und S6: am 05.12. nicht am Code geprüft · S7 teilweise – OFFEN-PLAN 7.3a–d ·
 S8 offen – Secure Boot und TPM: kein Code (OFFEN-PLAN Abschnitt C).
 
 Begründung der Reihenfolge: S1 zuerst, weil jeder Root-Dienst mit Netzkontakt jede spätere Capability umgeht. S3

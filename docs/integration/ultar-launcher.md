@@ -414,7 +414,11 @@ The launcher can hold the cell of a program that is not looked at and let it go 
 ### Limits
 
 * **Ultar kernel gaps:** no single-file bind (whole `devtmpfs`; `/dev/console` and `/dev/tty` are `0666` there),
-  no CPU limit, no seccomp-like call filter on either kernel.
+  no CPU limit. System call filter: on the Ultar kernel every app in a cell runs under the profile `app` since
+  2026-12-05 (stage 2 sets it last in `confine`, `--syscalls app`; refused calls are `EPERM`;
+  `kernel-isolation.md` "System call filter"; QEMU: `launcher-e2e.sh`, the test app reports `syscalls=app`).
+  Apps outside a cell, the install cells of foreign packages (`jobs.rs`) and Linux hosts have none
+  (OFFEN-PLAN 7.13).
 * Linux without a cgroup2 memory controller (this machine): memory limit not testable here (refused unless
   `groups` accepted); `RLIMIT_NPROC` bounds processes per app uid there. The memory attack runs in QEMU only.
 * `noexec`: the kernel has the mount flag (`kernel/ultar-kern/src/isolation/mount.rs`); that an app cannot run what
