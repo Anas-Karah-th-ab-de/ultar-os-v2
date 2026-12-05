@@ -85,8 +85,11 @@ fn look(tr: &Translator, state: &State) -> Option<Label> {
         return None;
     };
     let look = ultar_look::Look::from_values(items.iter().map(|i| (i.key.as_str(), &i.value)));
-    let theme = tr.t(&format!("settings.appearance.theme.choice.{theme}"));
-    let accent = tr.t(&format!("settings.appearance.accent_color.choice.{}", look.accent));
+    let theme = tr
+        .t(&format!("settings.appearance.theme.choice.{theme}"))
+        .into_owned();
+    let accent_key = format!("settings.appearance.accent_color.choice.{}", look.accent);
+    let accent = tr.t(&accent_key).into_owned();
     let pack = if look.pack == ultar_look::SYSTEM_PACK {
         tr.t("app.settings.home.look.system").into_owned()
     } else {
