@@ -112,6 +112,23 @@ fn serve_capture(world: &World, seen: &Arc<Seen>) {
     });
 }
 
+/// The system dialog: notes what it was asked to name, and answers as the person does.
+fn serve_dialog(world: &World, seen: &Arc<Seen>) {
+    let s = seen.clone();
+    world.serve("system.stand_in", "sysdialog", move |request| {
+        if let Ok(ask) = request.decode::<Authenticate>() {
+            s.named.lock().unwrap().push(ask.action.args.clone());
+            s.asked_to_confirm.lock().unwrap().push(ask.action.key);
+            let result = if s.confirm.load(Ordering::SeqCst) {
+                AuthResult::Authorized
+            } else {
+                AuthResult::Cancelled
+            };
+            let _ = request.reply(&AuthenticateReply { result });
+        }
+    });
+}
+
 fn serve_call(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "call", move |request| {
@@ -167,19 +184,7 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
             let _ = request.fail(ErrorCode::UnknownMethod);
         }
     });
-    let s = seen.clone();
-    world.serve("system.stand_in", "sysdialog", move |request| {
-        if let Ok(ask) = request.decode::<Authenticate>() {
-            s.named.lock().unwrap().push(ask.action.args.clone());
-            s.asked_to_confirm.lock().unwrap().push(ask.action.key);
-            let result = if s.confirm.load(Ordering::SeqCst) {
-                AuthResult::Authorized
-            } else {
-                AuthResult::Cancelled
-            };
-            let _ = request.reply(&AuthenticateReply { result });
-        }
-    });
+    serve_dialog(&world, &seen);
     let stand_in = world.client("system.stand_in");
     let state = LlmState {
         ready: true,

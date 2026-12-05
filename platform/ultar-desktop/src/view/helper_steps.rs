@@ -110,10 +110,10 @@ fn live(view: &mut View, list: NodeId, live: &Live, tr: &Translator) -> Result<(
                 .message(waiting_what(tool, tr));
             view.ui.add(list, bar)?;
             let row = row(view, list, IconId::Warning)?;
-            let text = muted(Label::key("desk.helper.waiting.text"));
-            view.ui.add_sized(row, text, Sizing::grow(1))?;
             let badge = Badge::new(Label::key("desk.helper.step.waiting")).tone(Tone::Warning);
             view.ui.add(row, badge)?;
+            view.ui
+                .add(list, muted(Label::key("desk.helper.waiting.text")))?;
         }
     }
     Ok(())

@@ -66,37 +66,21 @@ fn at(text: &str, what: &str) -> usize {
         .unwrap_or_else(|| panic!("{what} not shown"))
 }
 
-#[test]
-fn s31_five_steps_each_show_their_state_and_stop_ends_the_request_at_once() {
-    let mut h = open(Lang::Ar, Brain::Local);
-    let idle = shown(&h);
-    assert!(
-        at(&idle, "desk.helper.field") < at(&idle, "desk.helper.empty"),
-        "the request is on top"
-    );
-    assert!(
-        disabled(&h, Target::HelperStop),
-        "Stop is there, nothing to stop"
-    );
-    h.type_popup("tidy my desktop");
-    h.key_popup(Key::Enter);
-    let asked = Call::AskHelper("tidy my desktop".into(), AskMode::Auto);
-    assert_eq!(helper_calls(&h.take()), [asked]);
-    assert!(!disabled(&h, Target::HelperStop) && disabled(&h, Target::HelperSend));
-    assert!(shown(&h).contains("desk.helper.step.running"));
-
-    step(&mut h, "list_apps", StepOutcome::Done);
-    step(&mut h, "open_app", StepOutcome::Done);
-    step(&mut h, "close_app", StepOutcome::NotConfirmed);
-    step(&mut h, "eject", StepOutcome::Failed);
-    step(&mut h, "power_off", StepOutcome::NotAllowed);
+/// Five steps of every outcome arrive, then a step waits for the person: each is shown
+/// with its state and, where it did not happen, why.
+fn five_steps_and_a_wait(h: &mut Harness) {
+    step(h, "list_apps", StepOutcome::Done);
+    step(h, "open_app", StepOutcome::Done);
+    step(h, "close_app", StepOutcome::NotConfirmed);
+    step(h, "eject", StepOutcome::Failed);
+    step(h, "power_off", StepOutcome::NotAllowed);
     h.shell
         .d
         .overview
         .helper
         .progress(Progress::Waiting("send_text".into()));
     h.apply(Outcome::surfaces());
-    let live = shown(&h);
+    let live = shown(h);
     assert_eq!(live.matches("desk.helper.step.done").count(), 2);
     for wanted in [
         "desk.helper.step.unconfirmed",
@@ -117,6 +101,28 @@ fn s31_five_steps_each_show_their_state_and_stop_ends_the_request_at_once() {
         !live.contains("desk.helper.step.running"),
         "it waits, it does not run"
     );
+}
+
+#[test]
+fn s31_five_steps_each_show_their_state_and_stop_ends_the_request_at_once() {
+    let mut h = open(Lang::Ar, Brain::Local);
+    let idle = shown(&h);
+    assert!(
+        at(&idle, "desk.helper.field") < at(&idle, "desk.helper.empty"),
+        "the request is on top"
+    );
+    assert!(
+        disabled(&h, Target::HelperStop),
+        "Stop is there, nothing to stop"
+    );
+    h.type_popup("tidy my desktop");
+    h.key_popup(Key::Enter);
+    let asked = Call::AskHelper("tidy my desktop".into(), AskMode::Auto);
+    assert_eq!(helper_calls(&h.take()), [asked]);
+    assert!(!disabled(&h, Target::HelperStop) && disabled(&h, Target::HelperSend));
+    assert!(shown(&h).contains("desk.helper.step.running"));
+
+    five_steps_and_a_wait(&mut h);
 
     // Stop: the helper itself is told at once, and nothing that arrives later runs on here
     h.click_popup(Target::HelperStop);
