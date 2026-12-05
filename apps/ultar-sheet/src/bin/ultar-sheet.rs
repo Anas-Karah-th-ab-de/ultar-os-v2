@@ -176,7 +176,7 @@ fn report(s: &mut Session) {
     // the saved workbook travels with the activity: offered by descriptor, never by place
     let key = s.app.shared_key();
     let file = s.offering.id(bus, key.as_deref(), || s.app.shared_file());
-    let shown = (now.uri.is_some() || file.is_some()).then(|| (now, file));
+    let shown = (now.uri.is_some() || file.is_some()).then_some((now, file));
     if s.reported.as_ref() == Some(&shown) {
         return;
     }

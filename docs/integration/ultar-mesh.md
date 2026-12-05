@@ -452,7 +452,7 @@ Counter-checks (each fault built in, the named test red, then taken back):
 | `Purpose::Edit` opens without `O_NOFOLLOW` | `to_edit_an_app_gets_exactly_the_chosen_existing_file_for_reading_and_writing` |
 | a ticket may be made for the caller itself | `by_the_shipped_policy_only_the_mesh_sends_and_only_files_speaks_for_the_choice` |
 | `app.editor` gets `launcher.file_ticket` in the shipped policy | `a_ticket_for_sending_a_file_is_made_for_the_persons_choice_and_redeemed_by_the_mesh` |
-| every app (`app.*`) may call `launcher.pick` in the shipped policy | `open_files_come_from_the_launcher_alone_and_only_with_three_answers` |
+| every app (`app.*`) may call `launcher.pick` in the shipped policy | `open_files_come_from_the_launcher_alone_and_only_with_three_answers` (now `…_with_four_answers`) |
 | a picker window of Files may send | `a_picker_window_sends_nothing` (`ultar-files/tests/send.rs`) |
 | the mesh opens a path itself when the gate refuses | `the_mesh_sends_nothing_the_person_did_not_choose` (`ultar-mesh/tests/files_gate.rs`) |
 
@@ -460,9 +460,9 @@ Counter-checks (each fault built in, the named test red, then taken back):
 
 * **Not on the Ultar kernel, not in an image, not on a device**; launcher, mesh, Files and helper not together
   as real processes.
-* **Handing over an activity with a file does not work in the image any more** (Files, the PDF reader, the
-  document and spreadsheet apps report their file as a place). It needs a ticket for the file the app was
-  started with or was handed – not built.
+* Handing over an activity with a file did not work with tickets alone – **closed, next section** (the
+  only app that reported a file as a place was the spreadsheet app; the reader, the document app and
+  Files reported an address without a file).
 * The helper's `send_file` now waits for the person in the Files window (up to ten minutes); how the helper
   shows that it waits was not looked at, and no test drives the tool against a real launcher.
 * No menu entry for "Send to device" (no approved board); several files at once, a folder and a drive are
@@ -473,3 +473,62 @@ Counter-checks (each fault built in, the named test red, then taken back):
   before; the field of `mesh.send_file` is then such a path.
 * The administrator's rule (`launcher.*`) includes `launcher.choice` and `launcher.files`; it still cannot
   make a ticket for itself.
+
+## Nachtrag 05.12.2026 (2): The open file travels with the activity
+
+"Continue on another device" for a document is the person's gesture on a file they already chose – it is
+open in the app. The mesh still names no file, and neither does the app:
+
+1. **The app offers** the saved file it shows: `launcher.file_offer` with its open descriptor as the proof
+   (`docs/integration/file-picker.md`, last section). The answer is an offer id; the app reports it as the
+   activity's file: `mesh.set_activity { app, title, uri, file: <offer> }`. `editor`, `doc`, `sheet`, `pdf`
+   do this (the editor reports an activity for the first time; `sheet` offers only while there are no
+   unsaved changes, the others offer the saved state). Files reports the folder it shows, without a file,
+   as before.
+2. **The person hands over**: the shell (desktop and phone) and the helper's `continue_on` call
+   `launcher.file_offer_arm` and then `mesh.handoff_send` as before.
+3. **The mesh** passes the activity's file to its gate, `launcher.file_send { ticket: <offer> }`. The
+   launcher hands the file over if the offer is the mesh's and the person just asked – once per gesture,
+   within 60 seconds. On the other device nothing changed: asked there, received into the downloads under
+   a free name, opened with `launcher.start` in the same app or the opener.
+
+What the mesh can reach now: a file an app shows and offered, in the minute after the person's gesture, once.
+What an app can make travel: a file the person chose for it, never another. A place or a made-up id as the
+activity's file sends nothing (`NoActivity`), with or without the gesture.
+
+Tests (05.12., Linux x86-64, green): `ultar-mesh/tests/files_gate.rs` now 7, two paired nodes, on each a real
+broker with the launcher's real code: `the_file_open_in_an_app_goes_with_its_activity_when_the_person_hands_over`
+(the editor gets the file from the picker – the test is the Files window –, offers it through
+`ultar_pick::offer`, nothing before the gesture, then the 60 000 bytes arrive in the other device's downloads
+and are opened by their `files://downloads/…` URI; a second send without a new gesture: nothing) and
+`an_app_gets_no_offer_for_a_file_it_was_not_handed` (a file of the areas nobody chose for it, a file outside,
+a folder, a device; a named place or a made-up id as the activity's file). `cargo test -p ultar-mobile
+-p ultar-desktop -p ultar-agentd`: green.
+
+Counter-checks (fault built in, test red, taken back):
+
+| Fault | Test that went red |
+|---|---|
+| the descriptor's device and inode are not compared | `an_app_offers_only_a_file_the_person_chose_for_it_…` (launcher), `an_app_gets_no_offer_for_a_file_it_was_not_handed` (mesh) |
+| an offer goes without the person's gesture | `an_app_offers_only_…` |
+| the gesture is not used up | `an_app_offers_only_…` |
+| a file chosen for one app counts for every app | `an_app_offers_only_…` |
+| `file_discard` removes a file that is not empty | `a_new_file_the_app_does_not_want_is_removed_while_it_is_empty` |
+| a save that was given up replaces the file all the same | `saving_into_a_file_handed_over_replaces_it_whole_or_not_at_all` |
+| `Kept::save` writes in place when the launcher refuses | `an_app_saves_through_the_launcher_and_a_refused_save_leaves_the_file_whole` |
+| every app may say "the person asked" (policy) | `an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it_go` |
+
+**Not proven / open:**
+
+* **Not on the Ultar kernel, not in an image, not on a device; not with the real apps, shell, launcher and
+  mesh as processes together.** The end-to-end test drives the mesh node and the launcher's code; the
+  shells' one added call is covered by their existing tests only in that nothing broke.
+* The phone shell sets its own activity (app and title, no file) right before it hands over
+  (`ultar-mobile/src/program/bus.rs`, as before): from the phone the app's offered file does not travel
+  until the phone shell passes the app's activity on. Not changed here.
+* The dialog on the receiving side and what the browser and Ultar Office report (6.4) are untouched.
+* Unsaved changes do not travel (`editor`, `doc`, `pdf` offer the saved file; `sheet` offers nothing
+  while there are changes). The place in the file is still not carried into the received file's URI.
+* The gesture arms the next offer the mesh redeems, whichever app made it; the mesh redeems the one of the
+  activity in front. An offer stays until the launcher restarts (it is a place, no open file).
+* An app asks the launcher on its window's thread when it shows another file (at most 300 ms).

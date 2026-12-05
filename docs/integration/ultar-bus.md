@@ -167,9 +167,16 @@ person's file areas (`ultar-launcher/src/handover.rs`, contract `messages/launch
 | `launcher.file_receive` (ended by `file_keep`, no descriptor) | `system.mesh` (same) | a new hidden part file in the downloads, `O_WRONLY`; named only when whole, never replacing |
 | `launcher.pick` | `app.editor`, since 05.12. `app.doc`, `app.sheet`, `app.pdf` | the file the person chose in the Files window: `O_RDONLY`; to edit (`Purpose::Edit`, 05.12.) that same existing file `O_RDWR`; or for "save as" a file just made (`O_CREAT \| O_EXCL`), `O_WRONLY` |
 
+| `launcher.save_begin` (05.12.) | `app.editor`, `app.doc`, `app.sheet` | a new hidden copy beside a file the person chose for the caller, `O_WRONLY`; `launcher.save_end` moves it onto the file |
+
 Shipped rule: `system.launcher` has `pass_fd = ["launcher.file_send", "launcher.file_receive",
-"launcher.pick"]` and nobody else has any `pass_fd` (test `ultar-busd` `policy_tests.rs`,
-`open_files_come_from_the_launcher_alone_and_only_with_three_answers`). No caller passes a descriptor in.
+"launcher.pick", "launcher.save_begin"]` (test `ultar-busd` `policy_tests.rs`,
+`open_files_come_from_the_launcher_alone_and_only_with_four_answers`). Since 05.12. four apps pass a
+descriptor **in**, to the launcher only and only as the proof of which file they mean:
+`pass_fd = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]` for `app.editor`,
+`app.doc`, `app.sheet`, and `["launcher.file_offer"]` for `app.pdf` (test
+`an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it_go`;
+[file-picker.md](file-picker.md), last section). Nobody else has any `pass_fd`.
 Never a folder, never through a link (`O_NOFOLLOW` for every name below the area), never an existing file
 for writing unless the person chose that file to edit. Details: [ultar-mesh.md](ultar-mesh.md) ("Files through the launcher"),
 [file-picker.md](file-picker.md) ("The chosen file as an open descriptor").

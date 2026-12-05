@@ -200,13 +200,71 @@ Counter-checks (the fault was built in, the test went red, the fault was taken b
   trusted frame. Until then every app needs its own rule for `launcher.pick`.
 * Not moved: the browser (downloads, uploads), the Store's apps, apps from other systems, Ultar Office.
 * Drives are still refused by the launcher (only the person's areas).
-* `doc`, `sheet`, `editor`: saving into a file that was handed over is not atomic (truncate, then write) –
-  with `Edit` this now also holds for the person's existing file; a crash in between leaves it short.
-  The `doc` app cannot keep `<name>.original.docx` beside such a file (it has no folder).
+* Saving into a file that was handed over was not atomic here (truncate, then write) – **closed in the
+  next section**: whole or not at all. The `doc` app still cannot keep `<name>.original.docx` beside
+  such a file (it has no folder).
 * A file to edit that the launcher itself cannot write (a read-only place) is refused, not handed over
   read-only.
 * "Save as" with an ending the app does not write (`doc`: not `.docx`/`.pdf`; `sheet`: not
-  `.xlsx`/`.csv`/`.txt`/`.tsv`) is refused after the launcher already made the empty file; it stays.
+  `.xlsx`/`.csv`/`.txt`/`.tsv`) is refused after the launcher already made the empty file – **closed in
+  the next section**: the empty file is removed again.
 * `sheet` reads a picked workbook on the window's thread (a URI is still read in the background);
   crash-recovery copies of a workbook or document without a path are filed under "new document".
 * `doc`: no "open" in the app; `pdf`: the name question without a bus still takes a typed address.
+
+## What an app may do with the file it was handed: offer, save whole, discard (05.12.2026, second part)
+
+An app that was handed a file has a descriptor and no path. Three things it could not do safely: have the
+file travel when the person hands the activity over, save without risking a short file, and get rid of a new
+file it does not write. All three now go through the launcher, and all three use the same proof.
+
+**The proof is the descriptor.** The launcher remembers which files the person chose **for an app** (at most
+16 each): what `launcher.pick` handed it, and what it was started to open (`launcher.start` with a `files://`
+URI – Files, the shell or the mesh asked for it). With `launcher.file_offer`, `save_begin` or `file_discard`
+the app passes its open descriptor (`pass_fd` in its bus rule for exactly these three calls). The launcher
+takes it only if it is a regular file whose device and inode are those of the file the launcher reaches
+**itself** at one of the remembered places (its own walk, one name at a time, `O_NOFOLLOW`). A descriptor of a
+file nobody chose for this app, of a file outside the areas, a folder, a device or a pipe is refused. No app
+names a place, and the launcher never uses the app's descriptor for anything but `fstat`.
+
+Why this and not "the app names a place from a list": an app that got its file from the picker has no place to
+name; the descriptor is the one thing every app has, and comparing it with the launcher's own walk means the
+app cannot widen what it was given.
+
+| Call | What it does |
+|---|---|
+| `launcher.file_offer {service}` + fd → `{offer, name}` | The file the app shows may be handed over by `service` (`system.mesh`; only a service that holds `launcher.files`, never the caller). The offer is bound to the place, lives as long as the launcher runs, one per file, 16 per app. It is the string the app reports as its activity's file. **It gives nothing by itself.** |
+| `launcher.file_offer_arm` | "The person asked to hand over" – `system.shell` (the gesture) and `system.agentd` (the helper's `continue_on`) only. For 60 seconds **one** offer can be redeemed, once (`launcher.file_send`, the mesh's call as before). What goes is the file as it is saved at that moment. |
+| `launcher.save_begin` + fd → `{ticket}` + fd | A hidden copy-to-be beside the file (`.ultar-save-<pid>-<n>`, `O_CREAT \| O_EXCL`, the file's rights), write-only. The file is untouched. |
+| `launcher.save_end {ticket, keep}` | `keep`: the copy is moved onto the file in one step (`renameat`; onto a regular file or a free name only) and the app's copy descriptor is the file from then on. Otherwise the copy is removed. A save that never ends leaves a hidden copy, which the next save of that file clears away. |
+| `launcher.file_discard` + fd | Removes a file "save as" made for this app, as long as it is empty. Never an existing file. |
+
+`platform/ultar-pick`: `Kept` (the handed file; `save` = begin, write, sync, end – on any failure the file is
+as it was; `discard`), `offer`/`Offering` (ask again only when the app shows another file), `report`. Without
+a launcher (tests, no bus) `Kept::save` still writes in place.
+
+The apps: `editor`, `doc`, `sheet` save handed-over files through `Kept`; `doc` and `sheet` discard a new
+file under a name they do not write (`.docx`/`.pdf`; `.xlsx`/`.csv`/`.txt`/`.tsv`). All four offer the saved
+file they show – also one they opened by its address in their own area – and report the offer with their
+activity (see `ultar-mesh.md`, "The open file travels with the activity").
+
+Tests (05.12., Linux x86-64, green): `ultar-launcher/tests/handover.rs` now 16 –
+`an_app_offers_only_a_file_the_person_chose_for_it_…` (not before the gesture, once per gesture, the current
+content, refused: a file of the areas nobody chose, a file outside, a folder, `/dev/null`, a pipe, no
+descriptor, another app showing the same file, another service's offer),
+`the_file_an_app_was_started_to_open_can_be_offered_by_that_app`,
+`saving_into_a_file_handed_over_replaces_it_whole_or_not_at_all` (**breaks off in the middle of writing**:
+given up, and the app gone without ending – the file is whole both times; then written whole: replaced, the
+rights kept, the old descriptor no longer a file of the person),
+`a_new_file_the_app_does_not_want_is_removed_while_it_is_empty`,
+`an_app_saves_through_the_launcher_and_a_refused_save_leaves_the_file_whole` (`ultar_pick::Kept` against the
+real code). `ultar-busd` `policy_tests.rs`:
+`an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it_go`,
+`open_files_come_from_the_launcher_alone_and_only_with_four_answers`. The app tests of the section above
+unchanged and green.
+
+**Not run / open:** nothing on the Ultar kernel, in an image or on a device – there: a descriptor passed
+*to* the launcher, `fstat` device and inode across the app's cell, `renameat` over the person's file.
+A file the app saved under a name in its own Documents area (the old name question) is not "chosen for it"
+and cannot be offered. A hidden copy of a save that never ended stays until the next save of that file.
+`Kept::save` waits for the launcher on the window's thread (two calls, 5 s each at most).
