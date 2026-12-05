@@ -1,0 +1,42 @@
+#version 460
+// Elementweise Operationen auf rows × n (mit Zeilenabstaenden). b[r][i] liegt bei r*b_stride + i*b_inc
+// (b_inc = 0: ein Wert je Zeile, z. B. Gate-Skalar des geteilten Experten).
+// op: 0 a+b, 1 a·b, 2 silu(a)·b, 3 a·sigmoid(b), 4 a, 5 a·f, 6 a+f·b, 7 silu(a), 8 sigmoid(a)
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t a;
+    uint64_t b;
+    uint64_t y;
+    uint n;
+    uint rows;
+    uint a_stride;
+    uint b_stride;
+    uint y_stride;
+    uint b_inc;
+    uint op;
+    float f;
+} pc;
+
+void main() {
+    uint idx = wg_linear() * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
+    if (idx >= pc.n * pc.rows) return;
+    uint r = idx / pc.n, i = idx - r * pc.n;
+    float av = RF(pc.a).v[r * pc.a_stride + i];
+    float bv = 0.0;
+    if (pc.op <= 3u || pc.op == 6u) bv = RF(pc.b).v[r * pc.b_stride + i * pc.b_inc];
+    float v;
+    switch (pc.op) {
+        case 0u: v = av + bv; break;
+        case 1u: v = av * bv; break;
+        case 2u: v = silu(av) * bv; break;
+        case 3u: v = av * sigmoid(bv); break;
+        case 4u: v = av; break;
+        case 5u: v = av * pc.f; break;
+        case 6u: v = av + pc.f * bv; break;
+        case 7u: v = silu(av); break;
+        default: v = sigmoid(av); break;
+    }
+    WF(pc.y).v[r * pc.y_stride + i] = v;
+}

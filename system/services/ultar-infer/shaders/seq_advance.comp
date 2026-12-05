@@ -1,0 +1,27 @@
+#version 460
+// Schrittzaehler am Ende eines Schritts (Agent C), ein Thread:
+//   Bit0: out[st[1]] = tok[0], st[1] += 1   (erzeugten Token merken)
+//   st[0] += n                              (Position / KV-Laenge weiterzaehlen)
+//   Bit1: n aus acc[0] statt aus der Push-Konstante (angenommene Token bei Spekulation)
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t st;     // u32 [0] Position, [1] Anzahl erzeugter Token
+    uint64_t tok;    // u32 [0]
+    uint64_t dst;    // u32 [max]
+    uint64_t acc;    // u32 [0] (Bit1)
+    uint n;
+    uint flags;
+} pc;
+
+void main() {
+    if (gl_LocalInvocationID.x != 0u) return;
+    WU s = WU(pc.st);
+    if ((pc.flags & 1u) != 0u) {
+        WU(pc.dst).v[s.v[1]] = RU(pc.tok).v[0];
+        s.v[1] = s.v[1] + 1u;
+    }
+    uint n = (pc.flags & 2u) != 0u ? RU(pc.acc).v[0] : pc.n;
+    s.v[0] = s.v[0] + n;
+}

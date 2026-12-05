@@ -1,0 +1,12 @@
+#version 460
+// Erzeugt von gen.sh – nicht von Hand aendern. Format q4_k, Teil moe_down.
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+layout(constant_id = 1) const uint NCOLS = 1;
+layout(constant_id = 2) const uint R = 1;
+layout(constant_id = 4) const uint KS = 1;
+uint64_t rows_a[R];
+float acc[R * NCOLS];
+uint g_ks = 0, g_nks = 1;
+#include "dot_q4_k.glsl"
+#include "moe_down.glsl"

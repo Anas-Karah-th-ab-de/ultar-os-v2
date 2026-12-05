@@ -1,0 +1,38 @@
+#version 460
+// Reiner Lesekern fuer den Bandbreitentest: liest n16 × 16 Byte ab a. XOR-Verdichtung verhindert Wegoptimieren.
+// chunk16 = 0: Raster-Schritt-Schleife ueber alles (benachbarte Threads lesen benachbarte 16 Byte).
+// chunk16 > 0: jede Arbeitsgruppe liest zusammenhaengende Abschnitte von chunk16 × 16 Byte (wie ein Matvec-Zeilenblock).
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t a;
+    uint64_t out_flag;
+    uint64_t n16;
+    uint chunk16;
+} pc;
+
+void main() {
+    uvec4 acc = uvec4(0);
+    uint64_t lt = uint64_t(gl_LocalInvocationID.x), ls = uint64_t(gl_WorkGroupSize.x);
+    if (pc.chunk16 == 0u) {
+        uint64_t nt = uint64_t(gl_NumWorkGroups.x) * ls;
+        uint64_t i = uint64_t(gl_WorkGroupID.x) * ls + lt;
+        for (; i + 3ul * nt < pc.n16; i += 4ul * nt) {
+            uvec4 v0 = RU4(pc.a + i * 16ul).v[0];
+            uvec4 v1 = RU4(pc.a + (i + nt) * 16ul).v[0];
+            uvec4 v2 = RU4(pc.a + (i + 2ul * nt) * 16ul).v[0];
+            uvec4 v3 = RU4(pc.a + (i + 3ul * nt) * 16ul).v[0];
+            acc ^= (v0 ^ v1) ^ (v2 ^ v3);
+        }
+        for (; i < pc.n16; i += nt) acc ^= RU4(pc.a + i * 16ul).v[0];
+    } else {
+        uint64_t ch = uint64_t(pc.chunk16);
+        uint64_t nch = (pc.n16 + ch - 1ul) / ch;
+        for (uint64_t c = gl_WorkGroupID.x; c < nch; c += gl_NumWorkGroups.x) {
+            uint64_t lo = c * ch, hi = min(lo + ch, pc.n16);
+            for (uint64_t i = lo + lt; i < hi; i += ls) acc ^= RU4(pc.a + i * 16ul).v[0];
+        }
+    }
+    if (acc == uvec4(0x9E3779B9u, 0x7F4A7C15u, 0x85EBCA6Bu, 0xC2B2AE35u)) WU(pc.out_flag).v[0] = 1u;
+}

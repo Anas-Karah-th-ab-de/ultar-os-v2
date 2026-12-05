@@ -1,0 +1,13 @@
+#version 460
+// Erzeugt von gen.sh – nicht von Hand aendern. Format q6_k, Teil moex_gate_up.
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+layout(constant_id = 1) const uint NCOLS = 1;
+layout(constant_id = 2) const uint R = 1;
+layout(constant_id = 4) const uint KS = 1;
+uint64_t rows_a[R];
+float acc[R * NCOLS];
+uint g_ks = 0, g_nks = 1;
+#include "mvx_head.glsl"
+#include "dotx_q6_k.glsl"
+#include "moex_gate_up.glsl"

@@ -1,0 +1,6 @@
+Hello world! The quick brown fox jumps over the lazy dog's back, isn't it? I'LL say THEY'RE 42.5% done.
+مرحبا بالعالم! كيف حالك اليوم؟ السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللهِ، هذا اختبار ١٢٣ للترميز.
+Größere Äpfel schmecken süß – die Straßenbahn fährt um 12:30 Uhr ab. „Zitat“ & Ölförderung!
+fn main() {\n    let x = vec![1, 2, 3];\n\tprintln!("{:?}", x); // done\n}\n\n\n  return 0;  \n
+I ❤️ Rust 🦀🚀 — 你好世界 123456789 👨‍👩‍👧‍👦 café naïve ﬁ ½ x²
+<|im_start|>user\nHi there<|im_end|>\n<|im_start|>assistant\n

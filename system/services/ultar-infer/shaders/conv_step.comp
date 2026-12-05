@@ -1,0 +1,47 @@
+#version 460
+// Kausale Conv1d (Kern 4) mit Zustand + SiLU, Token fuer Token ueber ncols Spalten (Agent C).
+// Ein Thread je Kanal. Fenster je Kanal: [s0, s1, s2, x] (aelteste zuerst), danach s <- [s1, s2, x].
+// hist != 0: Zustand nach jeder Spalte c nach hist[c][ch][3] (fuer Ruecksprung bei Spekulation).
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t x;      // f32 [c][x_stride] (Ausgang der qkv-Matvec)
+    uint64_t w;      // f32 [ch][4]
+    uint64_t state;  // f32 [ch][3]
+    uint64_t y;      // f32 [c][y_stride]
+    uint64_t hist;   // f32 [c][ch][3] oder 0
+    uint ch;
+    uint ncols;
+    uint x_stride;
+    uint y_stride;
+} pc;
+
+void main() {
+    uint c = wg_linear() * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
+    if (c >= pc.ch) return;
+    RF wp = RF(pc.w + uint64_t(c) * 16u);
+    float w0 = wp.v[0], w1 = wp.v[1], w2 = wp.v[2], w3 = wp.v[3];
+    WF sp = WF(pc.state + uint64_t(c) * 12u);
+    float s0 = sp.v[0], s1 = sp.v[1], s2 = sp.v[2];
+    for (uint col = 0; col < pc.ncols; col++) {
+        float v = RF(pc.x).v[col * pc.x_stride + c];
+        float acc = s0 * w0;
+        acc += s1 * w1;
+        acc += s2 * w2;
+        acc += v * w3;
+        WF(pc.y).v[col * pc.y_stride + c] = silu(acc);
+        s0 = s1;
+        s1 = s2;
+        s2 = v;
+        if (pc.hist != 0ul && col + 1u < pc.ncols) {  // letzte Spalte = Zustand selbst
+            WF hp = WF(pc.hist + (uint64_t(col) * pc.ch + c) * 12u);
+            hp.v[0] = s0;
+            hp.v[1] = s1;
+            hp.v[2] = s2;
+        }
+    }
+    sp.v[0] = s0;
+    sp.v[1] = s1;
+    sp.v[2] = s2;
+}

@@ -1,0 +1,95 @@
+#version 460
+// Gated-DeltaNet-Schritt (Agent C): ncols Token nacheinander, Zustand S f32 [32 v-Koepfe][128 j][128 i].
+// Jede Zeile j eines Kopfes ist unabhaengig: eine Subgruppe (16 Lanes x 8 Werte) haelt RJ Zeilen in Registern
+// ueber alle Spalten. Pro Spalte und Kopf h (k-Kopf kh = h % 16):
+//   q, k: L2-Norm je Kopf (eps), q zusaetzlich / sqrt(128)
+//   beta = sigmoid(b_h), g = softplus(a_h + dt_h) * A_h, S *= exp(g)
+//   d_j = beta (v_j - S_j . k), S_j += k d_j, o_j = S_j . q
+// Eingang u = Conv-Ausgang [q 16x128 | k 16x128 | v 32x128] je Spalte. Ausgabe o roh (Norm folgt in dn_gnorm).
+// hist != 0: Zustand nach jeder Spalte nach hist[c] (gleiche Auslegung wie S).
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+layout(constant_id = 1) const uint RJ = 2;  // Zeilen je Subgruppe
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t u;      // f32 [c][u_stride]
+    uint64_t a;      // f32 [c][ab_stride] (alpha roh, 32 Werte)
+    uint64_t b;      // f32 [c][ab_stride] (beta roh)
+    uint64_t dt;     // f32 [32]
+    uint64_t A;      // f32 [32] (= -exp(A_log))
+    uint64_t S;      // f32 [32][128][128]
+    uint64_t o;      // f32 [c][o_stride]
+    uint64_t hist;   // f32 [c][32][128][128] oder 0
+    uint ncols;
+    uint u_stride;
+    uint ab_stride;
+    uint o_stride;
+    float eps;
+} pc;
+
+const uint DK = 128u;
+const uint NK = 16u;
+const uint NV = 32u;
+const uint SBYTES = NV * DK * DK * 4u;
+
+void main() {
+    uint rows_wg = gl_NumSubgroups * RJ;
+    uint per_head = DK / rows_wg;
+    uint wg = gl_WorkGroupID.x;
+    uint h = wg / per_head;
+    uint j0 = (wg % per_head) * rows_wg + gl_SubgroupID * RJ;
+    uint l = gl_SubgroupInvocationID;
+    uint kh = h % NK;
+    uint64_t soff = (uint64_t(h * DK + j0) * DK + l * 8u) * 4u;
+
+    vec4 S0[RJ], S1[RJ];
+    for (uint r = 0; r < RJ; r++) {
+        RF4 p = RF4(pc.S + soff + uint64_t(r * DK) * 4u);
+        S0[r] = p.v[0];
+        S1[r] = p.v[1];
+    }
+    float dtv = RF(pc.dt).v[h];
+    float Av = RF(pc.A).v[h];
+    float qscale = inversesqrt(float(DK));
+
+    for (uint c = 0; c < pc.ncols; c++) {
+        uint64_t ub = pc.u + uint64_t(c * pc.u_stride) * 4u;
+        RF4 qp = RF4(ub + uint64_t(kh * DK + l * 8u) * 4u);
+        RF4 kp = RF4(ub + uint64_t(NK * DK + kh * DK + l * 8u) * 4u);
+        vec4 q0 = qp.v[0], q1 = qp.v[1], k0 = kp.v[0], k1 = kp.v[1];
+        float qn = subgroupAdd(dot(q0, q0) + dot(q1, q1));
+        float kn = subgroupAdd(dot(k0, k0) + dot(k1, k1));
+        float qs = qscale / max(sqrt(qn), pc.eps);
+        float ks = 1.0 / max(sqrt(kn), pc.eps);
+        q0 *= qs; q1 *= qs; k0 *= ks; k1 *= ks;
+        float av = RF(pc.a).v[c * pc.ab_stride + h] + dtv;
+        float sp = av > 20.0 ? av : log(1.0 + exp(av));
+        float decay = exp(sp * Av);
+        float beta = sigmoid(RF(pc.b).v[c * pc.ab_stride + h]);
+        RF vp = RF(ub + uint64_t(2u * NK * DK + h * DK + j0) * 4u);
+        for (uint r = 0; r < RJ; r++) {
+            float vj = vp.v[r];
+            S0[r] *= decay;
+            S1[r] *= decay;
+            float sk = subgroupAdd(dot(S0[r], k0) + dot(S1[r], k1));
+            float d = beta * (vj - sk);
+            S0[r] += k0 * d;
+            S1[r] += k1 * d;
+            float ov = subgroupAdd(dot(S0[r], q0) + dot(S1[r], q1));
+            if (l == 0u) WF(pc.o).v[c * pc.o_stride + h * DK + j0 + r] = ov;
+        }
+        if (pc.hist != 0ul && c + 1u < pc.ncols) {  // letzte Spalte = Zustand selbst
+            uint64_t hb = pc.hist + uint64_t(c) * SBYTES + soff;
+            for (uint r = 0; r < RJ; r++) {
+                WF hp = WF(hb + uint64_t(r * DK) * 4u);
+                hp.v[0] = S0[r].x; hp.v[1] = S0[r].y; hp.v[2] = S0[r].z; hp.v[3] = S0[r].w;
+                hp.v[4] = S1[r].x; hp.v[5] = S1[r].y; hp.v[6] = S1[r].z; hp.v[7] = S1[r].w;
+            }
+        }
+    }
+    for (uint r = 0; r < RJ; r++) {
+        WF sp = WF(pc.S + soff + uint64_t(r * DK) * 4u);
+        sp.v[0] = S0[r].x; sp.v[1] = S0[r].y; sp.v[2] = S0[r].z; sp.v[3] = S0[r].w;
+        sp.v[4] = S1[r].x; sp.v[5] = S1[r].y; sp.v[6] = S1[r].z; sp.v[7] = S1[r].w;
+    }
+}
