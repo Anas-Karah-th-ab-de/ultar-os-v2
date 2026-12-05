@@ -21,11 +21,12 @@ pub(super) fn raw_device(path: &str) -> bool {
 }
 
 /// Whether the caller's right `DEVICE_NODES` covers the node at `path`: a device node below `/dev`
-/// whose owner, group and mode decide who opens it. Not covered: what the kernel gates itself
+/// whose owner, group and mode decide who opens it, for a holder outside a cell (the nodes are the
+/// machine's: a confined view never changes them, whatever rights it kept). Not covered: what the kernel gates itself
 /// whatever the mode says (`/dev/ultar/…`: the service nodes, the raw partitions, the installer's
 /// disks; any other node with a right of its own) and a terminal's slave (its owner is its user).
 pub(super) fn node_admin(path: &str) -> bool {
-    let held = with(|p| p.g.iso.rights.has(Rights::DEVICE_NODES)).unwrap_or(false);
+    let held = with(|p| p.g.iso.rights.has(Rights::DEVICE_NODES) && !p.g.iso.confined()).unwrap_or(false);
     held && !path.starts_with("/dev/ultar/") && !path.starts_with("/dev/pts/") && crate::svcdev::right_for(path).is_none() && dev_node(path)
 }
 

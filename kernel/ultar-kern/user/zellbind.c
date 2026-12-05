@@ -245,6 +245,9 @@ static void cell_chown(void) {
     DENIED(fchown(out, APT, APT), EROFS, "Grenze: fchown eines Deskriptors von vor der Zelle -> EROFS");
     DENIED(fchmod(out, 0777), EROFS, "Grenze: fchmod eines Deskriptors von vor der Zelle -> EROFS");
     DENIED(chown("/dev/null", APT, APT), EPERM, "Grenze: Gerätebaum -> EPERM");
+    // the cell kept DEVICE_NODES (every right but FILE_ADMIN and MOUNT): that right is the host's alone
+    DENIED(chown("/dev/null", 0, APT), EPERM, "Grenze: DEVICE_NODES gilt in einer Zelle nicht (chown root:Gruppe)");
+    DENIED(chmod("/dev/null", 0660), EPERM, "Grenze: DEVICE_NODES gilt in einer Zelle nicht (chmod)");
     CHECK(owner_is(VIEW "/ro/g", 0, 0) && perm_of(VIEW "/ro/g") == 0644, "Grenze: der fremde Baum ist unverändert");
 
     // without the right, and CAP_CHOWN takes it along
