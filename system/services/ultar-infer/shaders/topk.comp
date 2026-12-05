@@ -1,0 +1,76 @@
+#version 460
+// Router-Auswahl: Softmax ueber n_exp Logits, Top-k (kleinster Index bei Gleichstand),
+// optional normiert (Summe 1). Eine Arbeitsgruppe (256 Threads) je Spalte; n_exp <= 256.
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t logits;  // f32 [c][stride]
+    uint64_t ids;     // u32 [c][k]
+    uint64_t wts;     // f32 [c][k]
+    uint n_exp;
+    uint k;
+    uint stride;
+    uint flags;       // Bit0: Gewichte normieren
+} pc;
+
+shared float red_f[64];
+shared uint64_t red_k[64];
+
+float wg_max(float v) {
+    v = subgroupMax(v);
+    if (subgroupElect()) red_f[gl_SubgroupID] = v;
+    barrier();
+    float r = red_f[0];
+    for (uint i = 1; i < gl_NumSubgroups; i++) r = max(r, red_f[i]);
+    barrier();
+    return r;
+}
+float wg_sum(float v) {
+    v = subgroupAdd(v);
+    if (subgroupElect()) red_f[gl_SubgroupID] = v;
+    barrier();
+    float r = 0.0;
+    for (uint i = 0; i < gl_NumSubgroups; i++) r += red_f[i];
+    barrier();
+    return r;
+}
+uint64_t wg_maxk(uint64_t v) {
+    v = subgroupMax(v);
+    if (subgroupElect()) red_k[gl_SubgroupID] = v;
+    barrier();
+    uint64_t r = red_k[0];
+    for (uint i = 1; i < gl_NumSubgroups; i++) r = max(r, red_k[i]);
+    barrier();
+    return r;
+}
+
+void main() {
+    uint col = gl_WorkGroupID.x;
+    uint t = gl_LocalInvocationID.x;
+    bool on = t < pc.n_exp;
+    float l = on ? RF(pc.logits).v[col * pc.stride + t] : -3.0e38;
+    float m = wg_max(l);
+    float p = on ? exp(l - m) : 0.0;
+    p /= wg_sum(p);
+    float sel = 0.0;
+    float wsel[16];
+    uint isel[16];
+    for (uint r = 0; r < pc.k; r++) {
+        uint64_t key = (on && p >= 0.0) ? ((uint64_t(floatBitsToUint(p)) << 32) | uint64_t(0xFFFFFFFFu - t)) : uint64_t(0);
+        uint64_t best = wg_maxk(key);
+        uint bi = 0xFFFFFFFFu - uint(best & 0xFFFFFFFFul);
+        float bp = uintBitsToFloat(uint(best >> 32));
+        if (t == bi) p = -1.0;
+        wsel[r] = bp;
+        isel[r] = bi;
+        sel += bp;
+    }
+    if (t == 0u) {
+        float f = (pc.flags & 1u) != 0u ? 1.0 / sel : 1.0;
+        for (uint r = 0; r < pc.k; r++) {
+            WU(pc.ids).v[col * pc.k + r] = isel[r];
+            WF(pc.wts).v[col * pc.k + r] = wsel[r] * f;
+        }
+    }
+}

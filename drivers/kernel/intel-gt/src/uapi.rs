@@ -1,5 +1,5 @@
 //! The interface programs use: the Linux `xe` DRM uAPI, so that Mesa (Vulkan, OpenGL) from the
-//! Ubuntu packages runs unchanged (stage G4, decision in `docs/integration/intel-gt.md` §1).
+//! Ubuntu packages runs unchanged (stage G4, decision in `docs/integration/intel-gt.md`, History).
 //! This module is the part without hardware: request numbers and the device queries, as bytes
 //! in the layout of `include/uapi/drm/xe_drm.h` (MIT). Answers follow Linux' `xe_query.c` (MIT).
 //!

@@ -203,6 +203,19 @@ impl NetService {
         } else {
             None
         };
+        // the radio side only while the supplicant holds a connection: never the cable's values
+        let wifi_radio = self
+            .wifi
+            .air
+            .as_ref()
+            .filter(|_| wifi_link.as_ref().is_some_and(|l| l.state != LinkState::NoCarrier && l.state != LinkState::Off))
+            .map(|air| {
+                let negotiated = list
+                    .iter()
+                    .find(|i| i.wireless)
+                    .and_then(|i| self.interfaces.wifi_negotiated(&i.name));
+                wired::radio(air, negotiated.as_ref())
+            });
         let online = ethernet
             .iter()
             .chain(wifi_link.iter())
@@ -229,6 +242,7 @@ impl NetService {
             ethernet,
             wifi_link,
             internet,
+            wifi_radio,
         }
     }
 

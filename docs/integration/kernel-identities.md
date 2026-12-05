@@ -1,30 +1,38 @@
-# Ultar kernel – identities, file modes, Unix socket nodes, fsync (review finding R3-K1)
+# Ultar kernel – identities, file modes, Unix socket nodes, fsync
 
-Patch: `FIX2.patch` (`patch -p1` against repo commit 9175347). Finding: `review report services-runde-3 (git history up to b9056da5)`,
-R3-K1 – on the Ultar kernel neither identity mechanism of the bus worked (no permission on `connect`, `chmod`/
-`chown` were no-ops, `bind` created no file, every regular file was `0o100755`, so `read_secret_file` refused
-every token file).
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`rechtetest`, `rechte-ext4.sh` in `ci.sh`); device: services under their own users (e.g. `ultar-devd-seat` uid 848, 2026-12-05)
 
-## What changed
+## Purpose
+
+The identity side of the kernel: user and group ids per process, mode and owner of every file system entry with
+the permission checks, socket nodes of Unix sockets with permission on `connect` and the peer's identity, and
+`fsync`/`fdatasync`. Without them neither identity mechanism of the bus works (review finding R3-K1: no
+permission on `connect`, `chmod`/`chown` without effect, `bind` created no file, every regular file `0o100755`).
+
+## Structure
+
+### Files
 
 | File | Change |
 |---|---|
-| `src/cred.rs` (new) | `Cred`: real/effective/saved uid and gid, up to 32 supplementary groups (16 until the desktop session and the system services both needed bus and log sockets of their own groups); the id system calls |
-| `src/perm.rs` (new) | mode/owner of every entry, the permission checks, `chmod`/`chown`/`access` families, `/tmp` and `/run` at boot |
-| `src/uds.rs` (new) | socket node on `bind`, permission on `connect`, peer identity, `getsockopt` for Unix sockets (`SO_PEERCRED`) |
-| `src/isolation/rights.rs` | rights `SET_ID` (bit 8) and `FILE_ADMIN` (bit 9); `Rights::ALL = 0x3ff` |
+| `src/cred.rs` | `Cred`: real/effective/saved uid and gid, up to 48 supplementary groups (`MAX_GROUPS` in `cred.rs`); the id system calls |
+| `src/perm.rs` | mode/owner of every entry, the permission checks, `chmod`/`chown`/`access` families, `/tmp` and `/run` at boot |
+| `src/uds.rs` | socket node on `bind`, permission on `connect`, peer identity, `getsockopt` for Unix sockets (`SO_PEERCRED`) |
+| `src/isolation/rights.rs` | rights `SET_ID` (bit 8) and `FILE_ADMIN` (bit 9); `Rights::ALL` was `0x3ff` with them and has grown since |
 | `src/isolation/{mod,path,tmpfs,calls}.rs` | `Isolation.cred`; `View::host_of`; tmpfs `mode=`/`uid=`/`gid=`; attributes dropped with their entries; `symlink` checks the directory |
 | `src/ext4.rs`, `src/fs.rs` | inode uid/gid read; `Ext4::set_attr` writes mode/uid/gid into the inode; `fs::disk_attr`/`set_disk_attr` |
 | `src/syscall.rs` | dispatch of the new calls; search permission in `locate`; checks in `open`, `mkdir`, `unlink`, `rename`, `chdir`, `execve`; `stat`/`fstat` report mode, uid, gid; `fsync`/`fdatasync`; Unix `bind`/`connect`/`socketpair`/`getsockopt` |
 | `src/pipe.rs`, `src/proc.rs` | identity of the writing end of a Unix connection; a closed listener leaves the listener list |
 | `src/oom.rs` | race fix (see "Also fixed") |
 | `src/main.rs`, `src/selftest.rs` | modules; `perm::standard_dirs()` after mounting; `rechtetest` in the hardware self test |
-| `user/rechtetest.c` (new), `user/Makefile`, `scripts/build-kern.sh` | the self test (102 checks, marker `RECHTETEST: ALLES OK`), `--ext4 <dir>` mode |
-| `user/zelltest.h`, `user/grenztest.h`, `tools/kern-test/attacks/ausbruch.c` | `R_ALL` is `0x3ff` (the two new rights); nothing else |
-| `tools/kern-test/rechte-ext4.sh` (new) | ext4 disk (GPT name `ultar-data` → `/data`): write, fsync, chmod, chown, hard stop, then `debugfs`/`e2fsck` on the host |
+| `user/rechtetest.c`, `user/Makefile`, `scripts/build-kern.sh` | the self test (102 checks, marker `RECHTETEST: ALLES OK`), `--ext4 <dir>` mode |
+| `user/zelltest.h`, `user/grenztest.h`, `tools/kern-test/attacks/ausbruch.c` | `R_ALL` follows the full set of rights |
+| `tools/kern-test/rechte-ext4.sh` | ext4 disk (GPT name `ultar-data` → `/data`): write, fsync, chmod, chown, hard stop, then `debugfs`/`e2fsck` on the host |
 | `tools/kern-test/ci.sh`, `tools/kern-test/target-stage1.sh` | run `rechtetest` / `rechte-ext4.sh`; verdict `RECHTETEST: ALLES OK` |
 
-## 1. User and group ids
+## Behaviour and limits
+
+### User and group ids
 
 * Every thread group has `Cred` (in `Isolation`, so `fork`/`clone` copy it and `execve` keeps it). Programs the
   kernel starts are root: all ids 0, no groups – unchanged default.
@@ -45,7 +53,7 @@ every token file).
   effective ids).
 * `SO_PEERCRED` pid is translated into the reader's pid namespace (0 if the peer is not visible there).
 
-## 2. File modes and owners
+### File modes and owners
 
 **Where they live**
 
@@ -55,7 +63,7 @@ every token file).
 | read-only ext4 | the inode (read only; `chmod`/`chown` → `EROFS`) | – |
 | tmpfs (private trees) and RAM layer (incl. the overlay over the read-only FAT) | kernel table `perm::ATTRS` (host path → mode/uid/gid), dropped with the entry or the tree | no (like the data) |
 | `/proc`, `/sys`, the directories of `/dev` (kernel trees) | none: their gates are rights; `chmod`/`chown` → `EPERM` | – |
-| device nodes below `/dev` (`fb0`, `input/event*`, `null`, …) | kernel table `perm::ATTRS`; defaults root `0600` (`fb0`, input nodes) / `0666` (others); `chmod`/`chown` only with `FILE_ADMIN` (`kernel-compositor-gaps.md` §4) | no (`ultar-devd-seat` sets them at every start) |
+| device nodes below `/dev` (`fb0`, `input/event*`, `null`, …) | kernel table `perm::ATTRS`; defaults root `0600` (`fb0`, input nodes) / `0666` (others); `chmod`/`chown` only with `FILE_ADMIN` (`kernel-compositor-gaps.md`, Device nodes) | no (`ultar-devd-seat` sets them at every start) |
 | FAT files without an entry in the table | reported as before: root, `0755` | – |
 
 * New entries: type | (`mode & ~umask`), owner = effective uid/gid of the creator (links `0777`). Entries made
@@ -88,7 +96,7 @@ every token file).
   table); the attribute table belongs to the kernel (shared, not
   charged to a group), entries are removed with files and whole tmpfs trees.
 
-## 3. AF_UNIX
+### AF_UNIX
 
 * `bind` to a path creates a socket node (empty RAM-layer entry with `S_IFSOCK`, owner = caller, mode
   `0777 & ~umask`) – also below a directory on disk (the node does not outlive a restart). Errors:
@@ -106,7 +114,7 @@ every token file).
 * **`SCM_CREDENTIALS` is not implemented** (ancillary data is not carried on this kernel's Unix sockets; not
   cheap). `SO_PASSCRED` reads 0.
 
-## 4. fsync / fdatasync (74, 75)
+### fsync / fdatasync (74, 75)
 
 A file's data lives in the descriptor's buffer until it is stored (`close`, or now `fsync`).
 
@@ -122,7 +130,23 @@ Before: 0 without doing anything (data reached the disk only at `close`).
 is write-through; NVMe (`FLUSH`) and AHCI (`FLUSH CACHE`) disks with a volatile write cache may still hold
 the blocks after `fsync` returns. `sync` (162) returns 0 and does nothing beyond this.
 
-## Tests
+### Related fixes
+
+* `oom.rs`: two CPUs could both pass the "victim still dying" hold and kill two victims in a row (seen as a hang
+  of `grenztest` with SMP=4 / 2 GiB after FIX1: the second kill hit the test parent). Now one CPU decides at a
+  time (`DECIDING`) and the hold is set while the process lock is held.
+* `fstat` looked up attributes after this patch while holding the process lock: moved out (a look into `/proc`
+  takes it).
+
+### Limits
+
+* `SCM_CREDENTIALS`, device cache flush (above), set-id bits on `execve`, POSIX ACLs/xattrs, `O_TMPFILE`.
+* Attributes of RAM/tmpfs entries are not charged to a memory group (kernel table, bounded by the entries).
+* Services: the runtime half of review finding R3-K1 (warning `bus.identity.unenforced`, `--token-fd`) was not part of
+  this change (state on current `main` not checked);
+  with this kernel the token file of `read_secret_file` works when created with `0600` on tmpfs/ext4.
+
+## Verification
 
 * `user/rechtetest.c` (102 checks, `RECHTETEST: ALLES OK`): ids (get/set families, rights check, inheritance by
   fork/exec, `setgroups`), modes and owners on tmpfs (create/umask, chmod/chown rules, open/exec/unlink/rename/
@@ -133,17 +157,6 @@ the blocks after `fsync` returns. `sync` (162) returns 0 and does nothing beyond
   is open, host checks size/content/mode `0640`/owner `1000:100`, directory `0750` `2000:200`, `e2fsck -fn` clean.
 * Both are in `ci.sh`; `rechtetest` is in the hardware self test and the `target-stage1.sh` verdict.
 
-## Also fixed
-
-* `oom.rs`: two CPUs could both pass the "victim still dying" hold and kill two victims in a row (seen as a hang
-  of `grenztest` with SMP=4 / 2 GiB after FIX1: the second kill hit the test parent). Now one CPU decides at a
-  time (`DECIDING`) and the hold is set while the process lock is held.
-* `fstat` looked up attributes after this patch while holding the process lock: moved out (a look into `/proc`
-  takes it).
-
 ## Open
 
-* `SCM_CREDENTIALS`, device cache flush (above), set-id bits on `execve`, POSIX ACLs/xattrs, `O_TMPFILE`.
-* Attributes of RAM/tmpfs entries are not charged to a memory group (kernel table, bounded by the entries).
-* Services: R3-K1's runtime half (warning `bus.identity.unenforced`, `--token-fd`) is not part of this patch;
-  with this kernel the token file of `read_secret_file` works when created with `0600` on tmpfs/ext4.
+No open item in OFFEN-PLAN.

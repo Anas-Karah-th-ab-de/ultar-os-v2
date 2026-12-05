@@ -1,0 +1,867 @@
+# ultar-infer – eigener Rechenweg für Sprachmodelle (Ersatz für llama.cpp)
+
+Stand: 05.12.2026 · geprüft gegen `main` dfd39f0f · Beleg: Linux (.12, Core Ultra 9 285H, Arc 140T, Mesa 25.2); am Ultar-Kern und am Gerät nicht gelaufen
+
+## Zweck
+
+Ersetzt llama.cpp durch einen eigenen Weg in Rust: Modell aus GGUF ohne Umpacken laden, Tokenizer, Vorwärtsrechnung
+auf der Grafik (Vulkan, eigene Rechenkerne, ein vorab aufgezeichneter Befehlspuffer je Token) und spekulatives
+Dekodieren mit dem MTP-Kopf des Modells. Erstes Modell: Qwen3.6-35B-A3B (`qwen35moe`). Vorgabe des Inhabers vom
+05.12.2026: **Geschwindigkeit darf keine Qualität kosten** – Standard ist nur, was gegenüber dem Original-Modell
+verlustfrei ist (f32-Aktivierungen, MTP mit greedy-gleicher Ausgabe); 8-Bit-Aktivierungen nur als Schalter.
+
+Das Programm ist für den Ultar-Kern gebaut (Linux-ABI, glibc, Vulkan dynamisch über `ash` mit `loaded` aus
+`/pkg/grafik-laufzeit`, kein `target-cpu=native`, kein AVX-Zwang, Geschwindigkeit unabhängig von mehreren CPU-Fäden,
+Warten auf die Grafik nur über Fences).
+
+## Aufbau
+
+| Teil | Datei | Inhalt |
+|---|---|---|
+| GGUF | `src/gguf.rs` | Datei per mmap, Metadaten, Tensor-Ausschnitte ohne Kopie |
+| Formate | `src/quant.rs` | Q8_0, Q4_K, Q5_K, Q6_K, F16, BF16, F32: Blockgrößen, Dequantisierung (Referenz der Kerne) |
+| Modell | `src/model.rs` | `ModelDesc`: Hyperparameter, Schichttypen (linear/voll), Tensoren je Schicht, MTP-Block |
+| Tokenizer | `src/tokenizer.rs` | Qwen-BPE (Byte-Ebene, Vor-Tokenisierung `qwen35`/`qwen2` ohne Regex-Crate), Sondertoken, ChatML |
+| CPU-Referenz | `src/cpu/` | f32-Vorwärtsrechnung Token für Token (KV, Conv- und SSM-Zustand) |
+| Vulkan | `src/vk/` | Gerät, Puffer, Pipelines, Gewichte (Kopie; Import der mmap per `VK_EXT_external_memory_host` als Schalter), Befehlspuffer, Rechenkerne, Prüfungen, Mikro-Bench |
+| Grafik-Vorwärtsrechnung | `src/gpu/` | Decode-Schritt als ein Befehlspuffer (40 Schichten, Ausgabekopf, Argmax, Schrittzähler), Prefill in Blöcken, MTP-Spekulation (`spec.rs`) |
+| Kerne | `shaders/*.comp`, `*.glsl` | beim Bau mit `glslc` zu SPIR-V und eingebettet (`build.rs`); ohne `glslc` baut das Crate ohne Kerne (Warnung). Formatvarianten erzeugt `tools/gen-shaders.sh` |
+| Werkzeuge | `tools/` | Abgleich mit llama.cpp (`ref-check.sh`, `ref_compare.py`), Teilvokabular (`mkvocab.sh`) |
+
+Unterbefehle: `info`, `desc`, `tensors`, `tokenize`, `cpu-gen`, `vkinfo`, `bw`, `kbench`, `kcheck`, `tokbench`,
+`gen`, `bench`, `gcheck`, `ppl`, `spec`, `vocab`. Beispiel mit MTP:
+`ultar-infer gen <modell.gguf> <prompt> 128 --chat --k 4 --adaptive --subset <sub65536.bin>`.
+
+Mathematik `qwen35moe` (gegen llama.cpp geprüft): Schicht voll, wenn (il+1) % 4 = 0, sonst Gated DeltaNet; volle
+Attention mit Query-Gate, RMSNorm je Kopf, NEOX-RoPE auf den ersten 64 Dimensionen, GQA q-Kopf h → kv-Kopf h/8,
+Skala 1/16; DeltaNet: Conv (Zustand 3 je Kanal) + SiLU, L2-Norm, v-Kopf h nutzt k-Kopf h % 16, S ← S·exp(g),
+d = β(v − S·k), S += k ⊗ d, o = S·q/√128, gated RMSNorm; MoE: Softmax über 256, Top-8, p/Σp, geteilter Experte
+· sigmoid(gate). Einzelheiten in „Prüfung“, Teil A.
+
+## Verhalten und Grenzen
+
+Gemessen auf .12 (Linux), Original Qwen3.6-35B-A3B UD-Q4_K_XL, f32-Weg, Fremdlast 2–6:
+
+| | pp64 | pp512 | tg128 |
+|---|---|---|---|
+| llama.cpp b12064 (direkt davor / danach) | 93,7 / 109,2 | 221,2 / 270,8 | 14,73 / 16,05 |
+| ultar-infer, ohne Entwurf | 50,9 | 51,3 | 18,14 (49,9 GB/s von 79,9 GB/s gemessener Grafik-Lesebandbreite) |
+| ultar-infer, MTP (Ausgabe gleich ohne Entwurf) | – | – | Code 32,1 (k = 4) · Englisch 22,0 · Arabisch 22,3 (128 Token) |
+
+- Richtigkeit: Top-1 96/96 gegen die CPU-Referenz, max. relativer Logit-Fehler 1,45e-6; die CPU-Referenz trifft
+  llama.cpp (f32-Einstellung) Top-1 32/32 in drei Sprachen.
+- 8-Bit-Aktivierungen (`--q8`, `--q8moe`): Perplexität gleich, aber KL 0,9–1,5e-2 und 2,7–4,1 % abweichende Argmax –
+  deshalb nicht Standard; `--q8moe` mit MTP ist nicht greedy-gleich.
+- Grenzen: ohne Entwurf höchstens rund 29 t/s (2,74 GB Gewichte je Token, 78 % davon dichte Q8_0-Teile); jede weitere
+  Prüfspalte beim MTP kostet rund 17 ms (MoE und f32-Ausgabekopf); Prefill noch 4–5-mal langsamer als llama.cpp.
+- Laden: 22,8 GB in 6–9 s bei warmem Seitencache (Kopie in Gerätespeicher). Der Import der nur lesbaren mmap endet
+  auf i915 mit `VK_ERROR_DEVICE_LOST`; eine beschreibbare private Einblendung geht, kopiert aber beim ersten Zugriff.
+- Ein Befehlspuffer sollte unter ~1 s Grafikzeit bleiben (i915 bricht bei ~2 s ab). HOST_CACHED ist auf ANV nicht
+  kohärent: Puffer immer über `write`/`read` (flush/invalidate).
+- Noch kein Dienst: `ultar-llm` rechnet weiter über llama.cpp; Qwen4 (`qwen4exp`) kann `ultar-infer` noch nicht.
+
+## Prüfung
+
+`cargo test -p ultar-infer --release` (Unit-Tests; `tests/tokenizer_ref.rs` gegen gespeicherte Token-IDs von
+llama-tokenize; `tests/vk_kernels.rs` und `tests/gpu_seq.rs` brauchen die Intel-Grafik und das Modell unter
+`/opt/udl/models/` und überspringen sonst). Am Modell: `ultar-infer kcheck <modell>` (alle Kerne gegen die
+CPU-Referenz), `gcheck` (ganze Rechnung gegen die CPU-Referenz mit Lehrerzwang), `ppl` (Perplexität und KL gegen den
+f32-Weg), `tools/ref-check.sh` (CPU-Referenz gegen `llama-server`). Die Messreihen der vier Arbeitsschritte folgen.
+
+### Teil A – Tokenizer, Modellbeschreibung, CPU-Referenz
+
+#### Stand
+- `src/model.rs` – `ModelDesc::from_gguf` (Hyperparameter, Schichttyp, Tensor-Referenzen je Schicht, MTP-Block separat).
+  Erweiterbar ueber Aufzaehlungen `Mixer` (Full/Linear) und `LayerKind`; Qwen4 (Sparse Attention, N-Gramm-Embeddings)
+  kaeme als weitere Variante hinzu. `block_count` 41 = 40 Hauptschichten + `nextn_predict_layers` 1 (blk.40).
+- `src/tokenizer.rs` – Qwen-BPE (GPT-2-Bytes), Vor-Tokenisierung `qwen35`/`qwen2` selbst umgesetzt (ohne Regex-Crate),
+  Sondertoken-Abtrennung (laengste zuerst; Control nur mit `parse_special`, UserDefined immer), `encode`, `decode`,
+  `chatml` (wie die Jinja-Vorlage der GGUF: Antwortbeginn `<think>\n` bzw. `<think>\n\n</think>\n\n`).
+- `src/cpu/` – `ops.rs` (Matvec ueber `dequant_row` bzw. direktes Q8_0-Skalarprodukt, RMSNorm, L2, RoPE, Softmax),
+  `forward.rs` (`CpuModel::forward(token) -> logits`, Zustaende KV/Conv/SSM).
+- `ultar-infer cpu-gen <modell> <prompt|@datei> <n> [--threads N] [--dump-logits datei] [--force ids|@datei] [--chat]`,
+  `ultar-infer tokenize …`, `ultar-infer desc …`.
+- `tools/ref-check.sh` (Abnahme gegen llama-server), `tools/ref_compare.py`, `tools/variant-check.sh` (Lehrerzwang +
+  Varianten ueber Umgebung), `tools/tokref.sh` (Referenz-IDs via llama-tokenize), Tests `tests/tokenizer_ref.rs`.
+
+#### Aenderungen ausserhalb der eigenen Dateien (begruendet)
+- `Cargo.toml`: Abhaengigkeit `unicode-properties = "0.1"` (reines Rust) fuer Unicode-Kategorien L/M/N der
+  Vor-Tokenisierung. Keine C-Abhaengigkeit.
+- `src/lib.rs`: nur Moduldeklarationen `cpu`, `model`, `tokenizer` ergaenzt.
+- `src/gguf.rs`, `src/quant.rs`: unveraendert.
+
+#### Mathematik (geprueft am llama.cpp-Quelltext und durch Messung)
+- **Schichttyp:** linear (Gated DeltaNet) wenn `(il + 1) % full_attention_interval != 0`, sonst volle Attention
+  → voll: 3, 7, 11, …, 39 (10 Schichten), linear: 30 Schichten. MTP blk.40 hat volle Attention-Tensoren.
+- **Volle Attention:** `attn_q` liefert je Kopf h (16) zusammenhaengend `[q 256 | gate 256]` (Kopf h ab h·512).
+  q: RMSNorm je Kopf (·`attn_q_norm`), dann RoPE. k (2 Koepfe à 256): RMSNorm je Kopf (·`attn_k_norm`), RoPE. v ohne Norm.
+  GQA: q-Kopf h nutzt kv-Kopf **h / 8** (Block, ggml-mul_mat-Broadcast). Skala 1/√256. Ausgabe · sigmoid(gate), dann `attn_output`.
+- **RoPE:** Typ IMROPE, Abschnitte [11,11,10,0] → bei Text (alle Positionsanteile = pos) identisch zu **NEOX auf den
+  ersten 64 Dimensionen**: Paare (i, i+32), i = 0..31, θ_i = pos · 1e7^(−2i/64); Dimensionen 64..255 unveraendert.
+  (Sektor = i mod 32 → t/h/w, Sektor 30 → t, 31 → h; nie „e“.)
+- **Gated DeltaNet (je Token):**
+  ```
+  qkv = W_qkv·x (8192) ; z = W_gate·x (4096) ; b = W_beta·x (32) ; a = W_alpha·x (32)
+  beta_h = sigmoid(b_h) ; g_h = softplus(a_h + dt_bias_h) · ssm_a_h      # ssm_a = −exp(A_log); softplus(x>20)=x
+  conv: c = 0..8191: y_c = Σ_{i=0..3} w[c][i]·win_c[i], win_c = [s_c0, s_c1, s_c2, qkv_c] (aelteste zuerst)
+        s_c ← [s_c1, s_c2, qkv_c] ; u_c = silu(y_c)
+  q_k = u[0..2048] (16×128), k_k = u[2048..4096] (16×128), v = u[4096..8192] (32×128)
+  q, k: L2-Norm je Kopf, x / max(‖x‖, 1e-6)
+  fuer v-Kopf h = 0..31:  kh = h mod 16                     # Kachelung (ggml_repeat), NICHT h/2 – gemessen: h/2 ergibt Unsinn
+      S_h ← exp(g_h) · S_h                                   # S_h[j][i], j = v-Index, i = k-Index, 128×128
+      d_j = beta_h · (v_hj − Σ_i S_h[j][i]·k_kh,i)           # erst Zerfall, dann Delta
+      S_h[j][i] += k_kh,i · d_j
+      o_hj = (Σ_i S_h[j][i]·q_kh,i) / √128                  # Skalierung von q mit 1/√S_k
+      o_h = RMSNorm(o_h)·ssm_norm (128) · silu(z[h·128..])  # gated RMSNorm je Kopf
+  out = W_ssm_out · o (4096 → 2048)
+  ```
+- **MoE:** Router `ffn_gate_inp` (F32) → Softmax ueber 256 → Top-8 → Gewichte p_e / Σ p (Summe ≥ 6.1e-5),
+  kein weiterer Skalierungsfaktor. Experte: `down_e(silu(gate_e·x) ⊙ up_e·x)`; Experten-Tensor e = Matrix e
+  (Byte-Offset e · Zeilen · Zeilenbytes). Geteilter Experte: `down_sh(silu(gate_sh·x) ⊙ up_sh·x) · sigmoid(ffn_gate_inp_shexp·x)`.
+- **Normen:** RMSNorm y = x / √(mean(x²)+1e-6) · w (Summe in f64 wie ggml). Residuen: h = x + Attn(RMSNorm(x)·attn_norm),
+  x' = h + MoE(RMSNorm(h)·post_attention_norm); Ende RMSNorm·output_norm → `output.weight`.
+
+#### Abgleich mit llama.cpp (Abnahme)
+Referenz: `llama-server` (Build 12064, 51fe42c5d) mit `-ngl 99` (Vulkan, Arc 140T) **in f32-Einstellung**:
+`GGML_VK_DISABLE_INTEGER_DOT_PRODUCT=1 GGML_VK_DISABLE_COOPMAT=1 GGML_VK_DISABLE_COOPMAT2=1 GGML_VK_DISABLE_F16=1`,
+`-ctk f32 -ctv f32`. Ergebnisse siehe Abschnitt „Messwerte“.
+
+Warum nicht `-ngl 0`: llama-server auf dem CPU-Weg blieb bei diesem Modell auf .12 nach „progress = 0.50“ der
+Prompt-Verarbeitung (4 von 8 Token in ~15–20 s) mehrere Minuten ohne Fortschritt stehen (3 Versuche, -t 8/16, Rechner
+mit Last 12–23 und vollem Swap). Nicht weiter untersucht.
+
+Warum f32-Einstellung: Mit Standard-Vulkan (Q8_1-Aktivierungen in Ganzzahl-Skalarprodukten, f16) weicht llama.cpp
+selbst deutlich ab – gemessen mit Lehrerzwang (`tools/variant-check.sh`): Top-1 30/32 (en) und 31/32 (ar),
+max |Δp| 0,235 (en, Schritt 5), 0,156 (ar), Mittel je Schritt 0,03. In f32 verschwinden diese Abweichungen
+(Mittel 0,0003–0,0009), d. h. sie stammen aus der Quantisierung der Aktivierungen in llama.cpp, nicht aus der Referenz.
+Folge fuer die Grafik-Kerne: Q8_1-Aktivierungen kosten messbar Genauigkeit; als Massstab gilt die f32-Referenz.
+
+Gepruefte Varianten (Lehrerzwang en/ar): KV-Cache auf f16 gerundet (`ULTAR_KV_F16=1`) → praktisch gleich
+(Mittel 0,0328 statt 0,0331 gegen Standard-Vulkan); k-Kopf `h/2` statt `h mod 16` (`ULTAR_GDN_MAP=div`) → Top-1 0–1/32.
+
+#### Messwerte (05.12.2026, .12, Last ~12–15 durch fremde Laeufe)
+Lauf `OUT=ref-final tools/ref-check.sh` (Vulkan f32, greedy, 32 Token, n_probs 10):
+
+| Prompt | Prompt-Token gleich | Top-1 gleich | max abs(Δp) Top-10 | Mittel max je Schritt |
+|---|---|---|---|---|
+| Englisch (8 Token) | ja | 32/32 | 0,0175 (Schritt 5, Fast-Gleichstand 0,474/0,491) | 0,0009 |
+| Arabisch (14 Token) | ja | 32/32 | 0,0008 | 0,0003 |
+| Code (15 Token) | ja | 32/32 | 0,0146 | 0,0006 |
+
+Abnahme fuer alle drei: OK.
+
+Tokenizer: `tests/tokenizer_ref.rs` – 6 Texte (Englisch mit Kontraktionen, Arabisch mit Harakat und arabischen
+Ziffern, Deutsch mit Umlauten/ß/Anfuehrungszeichen, Rust-Code mit Tabs/Leerzeilen, Emoji/ZWJ-Familie/CJK/Ligatur/
+Hochzahl, ChatML-Sondertoken) – identisch zu `llama-tokenize --ids`, Rueckweg `decode` ergibt den Text.
+
+Geschwindigkeit CPU-Referenz (Decode, f32 ueber Dequantisierung): 16 Threads ≈ 0,33 s/Token, 1 Thread ≈ 1,29 s/Token.
+Logits mit 1 und 16 Threads **bitgleich** (`tools/det-check.sh`, `cmp`).
+
+#### Offene Punkte
+- Prompt wird Token fuer Token gerechnet (kein Chunk-Verfahren der DeltaNet); fuer die Referenz ausreichend.
+- MTP-Block (blk.40) nur beschrieben, nicht gerechnet.
+- `chatml` bildet nur Nachrichten + Antwortbeginn nach (keine Werkzeug-/Systemlogik der Jinja-Vorlage).
+- Unicode-Tabellen kommen aus `unicode-properties`; bei seltenen Zeichen kann die Unicode-Version von llama.cpp abweichen.
+
+### Teil B – Vulkan-Laufzeit und Rechenkerne
+
+Stand 05.12.2026, Server .12 (Core Ultra 9 285H, Arc 140T „Intel(R) Graphics (ARL)“, Mesa 25.2 ANV, i915,
+Kernel 6.8, DDR5-5600 2-kanalig = 89,6 GB/s theoretisch). Alle Zahlen gemessen; auf .12 liefen waehrenddessen
+fremde Sitzungen (u. a. ein zweiter `llama-server` mit Qwen4-35B auf derselben Grafik, `ultar-camerad` mit
+2×100 % CPU). Messungen wurden mit `quiet.sh` gestartet (wartet, bis fremde llama-server < 5 % CPU haben);
+trotzdem schwanken Kernzeiten zwischen Laeufen um bis zu ±20 % (Grafiktakt teilt sich das Leistungsbudget
+mit der CPU-Last). Last je Messung steht dabei (`uptime`).
+
+#### 1. Ergebnis in Kuerze
+
+| Groesse | Wert |
+|---|---|
+| **Decke Grafik** (reiner Lesekern, Geraetespeicher / kopierte Gewichte) | **79,5–80,2 GB/s** (89 % von 89,6), Last 2,9–5,9 |
+| Grafik liest importierte Gewichte (MAP_PRIVATE, Prozessor-Seiten) | 71,8 GB/s |
+| Prozessor liest 4,3 GB (1 / 8 / 16 Threads) | 24–25 / 59–65 / 62–77 GB/s |
+| Laden 22,84 GB (Copy, Seitencache warm) | 6,4–8,0 s + 0,54 s erster Grafikzugriff |
+| Laden (ImportPrivate) | 0,00 s + 6,1–7,2 s erster Grafikzugriff (Seitencache warm), 20–67 s wenn fremde Sitzungen den Seitencache verdraengt hatten |
+| Geruest-Token N=1 (alle Gewichtszugriffe eines Decode-Schritts, 795 Dispatches, **ein** Befehlspuffer) | f32-Weg 57–60 ms (16,7–17,6 Schritte/s); **8-Bit-x-Weg 51 ms (19,3/s), bestes 44,6 ms** |
+| Geruest-Token N=4 (Pruefung von 4 Spalten) | f32 103–105 ms, 8-Bit-x 79,6 ms → 50 Token/s bei voller Annahme |
+| `cargo build --release -j16`, `cargo test --release` | gruen (50 Kernpruefungen in `tests/vk_kernels.rs`) |
+
+Das Geruest enthaelt *nicht* den Attention-/DeltaNet-Kern, RoPE, Conv1d (Agent C); es liest aber alle 2,75 GB
+Gewichte je Token mit echten Abhaengigkeiten. llama.cpp (vollstaendig) liegt auf .12 bei 14,6 t/s.
+
+#### 2. Laufzeit-API (`src/vk/`)
+
+```rust
+use ultar_infer::{gguf::Gguf, vk::{Ctx, Weights, Kernels, MemKind, EltOp, QAct, Push}};
+let ctx = Ctx::new()?;                          // Geraet, eine Compute-Queue (ULTAR_VK_DEVICE=<i> erzwingt)
+let g = Gguf::open(path)?;
+let w = Weights::load(&ctx, &g, path)?;         // Standard Copy; ULTAR_WEIGHTS=copy|private|import
+let k = Kernels::new(&ctx)?;                    // Pipelines werden beim ersten Gebrauch gebaut und gemerkt
+let x  = ctx.buffer(2048 * 4 * n, MemKind::Device)?;   // x.addr = Geraeteadresse (u64)
+let rb = ctx.buffer(64, MemKind::Readback)?;            // fuer Rueckgaben; write()/read() machen flush/invalidate
+let qkv = w.get(&g, "blk.0.attn_qkv.weight").unwrap(); // WRef { addr, ty, ne, row_bytes, n_bytes }
+
+let mut rec = ctx.recorder()?;                  // ein Befehlspuffer + Fence + Zeitstempel-Pool
+rec.begin()?;
+k.embed(&mut rec, &emb, tok.addr, x.addr, 2048, n)?;     // Token-IDs aus Geraetespeicher
+rec.barrier();                                   // zwischen abhaengigen Schritten (Aufrufer setzt sie)
+k.rmsnorm(&mut rec, x.addr, 2048, Some((norm.addr, 2048)), xn.addr, 2048, 2048, n, 1e-6)?;
+rec.barrier();
+k.matvec(&mut rec, &qkv, xn.addr, y.addr, n)?;           // f32-Weg (genau)
+let qa = k.quantize_x(&mut rec, xn.addr, 2048, 2048, n, qbuf.addr)?; rec.barrier();
+k.matvec_q(&mut rec, &qkv, qkv.rows(), &qa, y.addr, 8192, false)?; // 8-Bit-x-Weg (schneller)
+...
+k.argmax(&mut rec, logits.addr, 248320, 248320, n, scratch.addr, tok.addr)?; // naechster Token bleibt auf der Grafik
+rec.end()?;
+loop { rec.submit()?; rec.wait(Duration::from_secs(5))?; }   // derselbe Befehlspuffer fuer jeden Token
+```
+
+- **Adressen statt Deskriptoren:** alle Kerne bekommen Geraeteadressen (Buffer Device Address) in
+  Push-Konstanten; Unterbereiche einfach per `buf.at(off)` bzw. `addr + bytes`. Keine 4-GiB-Bindinggrenze.
+- **Ein Token = ein Befehlspuffer:** aufzeichnen einmal, `submit()`+`wait()` je Schritt. Push-Konstanten sind beim
+  Aufzeichnen eingefroren → **alles, was sich je Token aendert (Position, KV-Laenge), muss aus einem Geraetepuffer
+  gelesen werden** (z. B. ein kleiner „Schritt“-Puffer, den der Prozessor vor `submit` mit `write` setzt oder ein Kern
+  hochzaehlt). Token-IDs laufen bereits ueber Puffer (argmax → embed).
+- Warten nur ueber Fence mit Timeout (`wait`), kein Pollen. Zeitstempel: `rec.timestamp()`/`times_ns()`,
+  Profil-Marken `rec.mark("…")` + `rec.profile()` (nur mit `rec.profiling = true`).
+- Ein Befehlspuffer sollte < ~1 s Grafikzeit haben: i915 meldete bei ~2 s „Fence expiration time out“
+  (`time_us` teilt lange Messfolgen deshalb auf).
+- Mehrspaltig (spekulatives Pruefen): alle Kerne nehmen `ncols` Spalten (x/y spaltenweise hintereinander,
+  Abstand `x_stride`/`y_stride` in Floats). `matvec` teilt > 8 (Q8_0) bzw. > 4 (K-Quants) Spalten selbst auf.
+
+##### Kerne (`Kernels`)
+| Funktion | Inhalt |
+|---|---|
+| `matvec`, `matvec_ex` | y (+)= W·x fuer Q8_0, Q4_K, Q5_K, Q6_K, F32, BF16; Experten-Tensoren = mehr Zeilen; `accumulate` |
+| `quantize_x`, `matvec_q` | x → int8 je 32er-Block (+Skala, Blocksumme), Matvec mit OpSDot (DP4a) fuer Q8_0/Q4_K/Q5_K |
+| `router` (= matvec + `topk`) | Logits (F32/BF16, ≤256 Experten) → Softmax → Top-k → normiert; schreibt IDs/Gewichte in Geraetepuffer |
+| `moe_gate_up` | je Spalte 8 Experten aus dem ID-Puffer, gate und up in einem Durchlauf, SiLU·Mul verschmolzen. Auch fuer den geteilten Experten nutzbar (ID-Puffer mit 0, `n_used`=1) |
+| `moe_down` | down (Q5_K/Q6_K/…) aller Plaetze mit gewichteter Summe, optional `y +=` |
+| `rmsnorm`, `l2norm` | je Zeile; Kopf-Normen ueber `rows = Spalten·Koepfe`, Gewicht mit Index `i % wn` |
+| `eltwise`/`elt` | Add, Mul, SiLU·Mul, a·sigmoid(b) (auch mit einem b je Zeile: `b_inc = 0`), Copy, Scale, Axpy, SiLU, Sigmoid |
+| `embed` | Q8_0-Zeilen fuer Token-IDs aus Geraetespeicher |
+| `argmax` | 2 Stufen, kleinster Index bei Gleichstand, Ergebnis u32 im Geraetespeicher |
+
+Einstellungen (Umgebung): `ULTAR_SG` (16; 32 war gemessen schlechter), `ULTAR_NSG` (4 Subgruppen je Gruppe),
+`ULTAR_R` (2 Zeilen je Subgruppe), `ULTAR_MAXC`, `ULTAR_MAXCQ` (8), `ULTAR_U` (1), `ULTAR_KST` (0 = aus).
+
+#### 3. Gewichte ohne Kopie – was gemessen wurde
+
+1. **`VK_EXT_external_memory_host` auf die nur lesbare mmap aus `Gguf` (MAP_SHARED, PROT_READ):** Import und
+   Puffer gehen durch (6 Fenster ≤ 4 GiB, seitenausgerichtet, Tensor-Adresse = Fenster + Versatz), aber der erste
+   Dispatch endet mit **`VK_ERROR_DEVICE_LOST`**. Ursache: ANV legt fuer Host-Zeiger ein i915-userptr-Objekt ohne
+   `I915_USERPTR_READ_ONLY` an; der Kern pinnt die Seiten mit Schreibrecht → auf schreibgeschuetzten Seiten Fehler.
+2. **`ImportPrivate`** (eigene Einblendung MAP_PRIVATE lesen+schreiben, dann Import): funktioniert, alle Pruefungen
+   gruen. Beim ersten Grafikzugriff legt der Kern aber fuer jede Seite eine private Kopie an (Copy-on-Write durch
+   das Pinnen) – es ist also auch eine Kopie (22,8 GB anonymer Speicher), nur im Kern. Die Grafik liest diese
+   Prozessor-Seiten (snooped) mit **71,8 GB/s** statt 80 GB/s.
+3. **`Copy`** (Geraetespeicher anlegen, `memcpy` aus der mmap, 1 Thread): 6,4–8,0 s fuer 22,84 GB bei warmem
+   Seitencache, Grafik liest **79,9 GB/s**. → **Standard ist `Copy`**; `private` bleibt als Wahl.
+   Ein echter Weg ohne Kopie braeuchte MAP_SHARED mit Schreibrecht auf die Modelldatei (Seiten wuerden als
+   schmutzig zurueckgeschrieben, mtime aendert sich, Fehlzugriffe der Grafik koennten die Datei veraendern) –
+   bewusst nicht gemacht.
+
+#### 4. R0 Bandbreite (`ultar-infer bw <modell>`)
+
+Lesekern `bw.comp`: Raster-Schritt-Schleife oder zusammenhaengende Abschnitte je Arbeitsgruppe, bestes von 21
+Rastern. Messung 01:55, Last 2,9:
+
+| Lesen | GB/s | % von 89,6 |
+|---|---|---|
+| Grafik, Geraetespeicher 6,4 GB | 79,5 (80,1–80,2 in anderen Laeufen) | 89 % |
+| Grafik, Prozessor-gecachter Speicher 2,1 GB | 80,5–80,6 | 90 % |
+| Grafik, kopierte Gewichte 6,2 GB (29 groesste Tensoren) | **79,9** | 89 % |
+| Grafik, importierte Gewichte (ImportPrivate) | 71,8 | 80 % |
+| Prozessor 1 Thread (nur SSE2-Schleife) | 24,2–24,9 | 27 % |
+| Prozessor 8 / 16 Threads (nur Einordnung) | 58,8–65,5 / 61,2–77,3 | – |
+
+Erste Messung (00:44–01:06, Last 13–15, Raster nur Schritt-Schleife) ergab 62,5 GB/s – die Abschnitts-Variante
+und weniger Fremdlast bringen die 80 GB/s. **Decke fuer die Kernbewertung: 79,9 GB/s.**
+
+#### 5. Kerne: Mikro-Bench (`ultar-infer kbench <modell> 1 4`)
+
+Gewichte Copy, Decke 79,9 GB/s, Messung 01:55, Last 2,9–3,0. Zeit je Dispatch inkl. Barriere, Mittel ueber 20
+Aufrufe, die durch alle Schichten wechseln (keine Cache-Treffer). GB/s = Gewichtsbytes / Zeit.
+
+| Kern | N | µs | GB/s | % Decke | 8-Bit-x: µs | GB/s | % |
+|---|---|---|---|---|---|---|---|
+| Ausgabekopf Q8_0 248320×2048 (540 MB) | 1 | 11151 | 48,5 | 61 | 8796 | 61,4 | **77** |
+| | 4 | 13872 | 39,0 | 49 | 11700 | 46,2 | 58 |
+| attn_qkv Q8_0 2048→8192 (17,8 MB) | 1 | 412 | 43,3 | 54 | 323 | 55,2 | 69 |
+| | 4 | 507 | 35,2 | 44 | 429 | 41,6 | 52 |
+| attn_q Q8_0 2048→8192 | 1 | 398 | 44,8 | 56 | 312 | 57,2 | 72 |
+| attn_gate Q8_0 2048→4096 | 1 | 213 | 41,8 | 52 | 184 | 48,4 | 61 |
+| ssm_out Q8_0 4096→2048 | 1 | 238 | 37,5 | 47 | 176 | 50,5 | 63 |
+| attn_output Q8_0 4096→2048 | 1 | 235 | 37,9 | 47 | 150 | 59,3 | 74 |
+| ffn_up_shexp Q8_0 2048→512 (1,1 MB) | 1 | 39 | 28,6 | 36 | 41 | 27,2 | 34 |
+| ffn_down_shexp Q8_0 512→2048 | 1 | 34 | 32,6 | 41 | 25 | 45,4 | 57 |
+| alle gate-Experten Q4_K (151 MB) | 1 | 2698 | 56,0 | 70 | 2252 | 67,1 | **84** |
+| alle gate-Experten Q5_K (blk 39) | 1 | 3472 | 53,2 | 67 | 3130 | 59,0 | 74 |
+| alle down-Experten Q5_K (185 MB) | 1 | 3622 | 51,0 | 64 | 3249 | 56,8 | 71 |
+| alle down-Experten Q6_K (220 MB) | 1 | 7249 | 30,4 | 38 | – | – | – |
+| Router F32 256×2048 | 1 | 31 | 67,3 | 84 | | | |
+| Router BF16 256×2048 (blk 40) | 1 | 11 | 93,3 | 117 (Cache) | | | |
+| **MoE gate+up** Q4_K 8×(2048→512)·2, SiLU·Mul | 1 | 155 | 61,1 | 77 | | | |
+| | 4 | 559 | 67,5 | **85** | | | |
+| **MoE down** Q5_K 8×(512→2048), gewichtet | 1 | 127 | 45,5 | 57 | | | |
+| | 4 | 403 | 57,3 | 72 | | | |
+| MoE down Q6_K (3 Schichten) | 1 | 299 | 23,0 | 29 | | | |
+| Router F32 + Softmax/Top-8 (2 Dispatches) | 1 | 21,7 | | | | | |
+| RMSNorm 2048 / je Kopf 16×256 | 1 | 4,6 / 3,4 | | | | | |
+| SiLU·Mul 2048 | 1 | 2,4 | | | | | |
+| Argmax 248320 (2 Dispatches) | 1 | 11,4 | 87 (Lesen) | | | | |
+| Embedding Q8_0 | 1 | 2,3 | | | | | |
+
+Hinweise:
+- Ziel „≥ 75 % der Decke bei N=1 fuer grosse Matrizen“: **erreicht mit dem 8-Bit-x-Weg fuer den Ausgabekopf (77 %),
+  attn_output (74 %), gate-Experten Q4_K (84 %), MoE gate+up (77–85 %)**; knapp verfehlt fuer attn_qkv/attn_q
+  (69–72 %); der f32-Weg liegt in dieser Messung bei 47–61 %. In einer frueheren Messung (01:31, Last 2,8,
+  Gewichte ImportPrivate, Decke damals 68,3) erreichte der f32-Weg 58,9 GB/s am Ausgabekopf und 51,6 GB/s bei
+  attn_qkv – der f32-Weg ist rechenlastiger und leidet staerker, wenn der Grafiktakt wegen CPU-Last sinkt.
+- Kleine Matrizen (1 MB) bleiben bei 30–57 %: Start/Ende eines Dispatches und Barriere (~2–3 µs) dominieren.
+- Q6_K (nur down-Experten der Schichten 34, 38, 39, < 1 % der Bytes je Token): 2-Byte-ausgerichtete Bloecke
+  → 16-Bit-Ladezugriffe → 29–38 %. Nicht weiter optimiert.
+
+##### Genauigkeit (`ultar-infer kcheck <modell>`, `cargo test --release`)
+Fehlermass: max |gpu − ref| / max |ref| (normweise) gegen `quant::dequant_row` mit f64-Summen, echte Tensoren,
+x gleichverteilt in [−1, 1]. f32-Weg: alle Matvec-Formate, N = 1/3/16, MoE gate+up/down (Q4_K, Q5_K, Q6_K),
+Router F32/BF16 (IDs identisch), Normen, Elementweise, Embedding, Argmax: **max. 9,6e-7** (Grenze 1e-3).
+8-Bit-x-Weg (Q8_0/Q4_K/Q5_K, N = 1/5/16): **3,3e-3 … 5,1e-3** (Grenze 1e-2; Rundung der Aktivierungen auf 8 Bit
+je 32er-Block, wie llama.cpp sie auf dem Prozessor ebenfalls macht). Fuer die Pruefung gegen die CPU-Referenz
+(Logits < 1e-2, Top-1 gleich) muss Agent C das am echten Modell bestaetigen; sonst f32-Weg nehmen.
+
+#### 6. Geruest-Token (`ultar-infer tokbench <modell> 1,2,4,8 [Token]`)
+
+Ein Befehlspuffer je Schritt: Embedding (IDs vom vorigen Argmax) → 40 Schichten (Norm, alle Matvecs der Schicht,
+Router+Top-8, geteilter Experte, MoE gate+up/down, Gate, Residuen) → Norm → Ausgabekopf → Argmax. Es fehlen nur
+Attention-/DeltaNet-Kern, RoPE, Conv1d (rechnen wenig, lesen kaum Gewichte). Gewichte Copy, Last 2,9–4,2:
+
+| Variante | N | Grafik Median | bestes | Schritte/s | Token/s (×N) | GB/s |
+|---|---|---|---|---|---|---|
+| f32-Weg | 1 | 55,5–59,9 ms | 49,0 | 16,7–18,0 | 16,7–18,0 | 46–48 |
+| 8-Bit-x (Dichte Q8_0 per `quantize_x` + `matvec_q`) | 1 | **51,0–51,7 ms** | 44,6 | 19,3–19,6 | 19,3–19,6 | 53 |
+| f32-Weg | 4 | 103–105 ms | 90 | 9,5–9,7 | 38–39 | 44 |
+| 8-Bit-x | 4 | **79,6 ms** | 78,8 | 12,6 | **50** | – |
+| f32-Weg | 8 | 166 ms | 149 | 6,0 | 48 | 42 |
+
+Profil N=1 (Marken je Abschnitt, 8-Bit-x-Weg): Attention-Matvecs 17,2 ms, attn_output/ssm_out 6,8 ms,
+Router+geteilter Experte 3,5 ms, MoE gate+up 7,4 ms, MoE down 5,6 ms, Ausgabekopf 8,6 ms, Normen/Elementweise
+1,9 ms. Ideal bei 79,9 GB/s waeren 34 ms je Token (2,75 GB).
+Wanduhr je Schritt = Grafikzeit (Abschicken/Warten kostet < 0,5 ms).
+
+Folgerung fuer 75 t/s: N=1 allein reicht nicht (Bandbreitengrenze 29 t/s). Mit gebuendelter Pruefung (N=4: 79,6 ms
+fuer 4 Spalten; MoE-Bytes wachsen mit N, dichte Bytes nicht) und MTP-Entwurf sind bei hoher Annahmerate
+~40–50 t/s in Reichweite dieser Kerne; fuer 75 t/s muessen v. a. die dichten Q8_0-Matvecs bei N=4–8 und
+die MoE-Teile weiter zulegen (siehe offene Punkte).
+
+#### 7. Was nicht geholfen hat / gescheitert ist
+
+- Erste Matvec-Fassung (Lane je Blockpaar, 17 einzelne 32-Bit-Ladezugriffe mit 68 Byte Abstand zwischen Lanes,
+  x mit 256 Byte Abstand): 25–26 GB/s fuer Q8_0, 4–8 % bei N=16. Ursache: nicht zusammenhaengende Zugriffe
+  (viele Cachezeilen je Ladebefehl). Neu: Lane l ↔ 4 Werte l eines Blockpaars, benachbarte Lanes lesen
+  benachbarte Woerter (Shuffle fuer den 2-Byte-Versatz), K-Quants ein qs-Wort je Lane → 2× schneller.
+- Subgruppe 32 statt 16: deutlich schlechter (Register). R = 4 Zeilen je Subgruppe: schlechter als R = 2.
+- Mehrere Blockpaare je Schleifendurchlauf (U = 2/4/8): kein Gewinn → U = 1.
+- K-Aufteilung auf mehrere Subgruppen fuer kleine Matrizen (`ULTAR_KST`): kein Gewinn → aus.
+- MoE down mit einer Arbeitsgruppe je Zeile (8 Subgruppen = 8 Plaetze, Summe ueber Shared Memory): nicht schneller
+  als eine Subgruppe je Zeile mit Schleife → alte Fassung behalten.
+- Ein einziger Kern mit 16 Spalten (f32-Weg): 5–7 % der Decke (Registerueberlauf) → automatische Aufteilung.
+- `GL_EXT_integer_dot_product` kennt das glslc 2023.8 auf .12 nicht (auch glslangValidator 15.1 nicht) →
+  OpSDot ueber `GL_EXT_spirv_intrinsics` (`spirv_instruction(id = 4450)`), `spirv-val` ok.
+- Ohne Barrieren (nur Messung) war das Geruest nicht schneller (eher langsamer) – Barrieren kosten wenig.
+- Speichertyp „HOST_CACHED“ ist auf ANV **nicht** HOST_COHERENT → ohne flush/invalidate falsche Ergebnisse;
+  `Buffer::write/read` erledigen das jetzt.
+
+#### 8. Offene Punkte
+
+1. 8-Bit-x-Weg auch fuer MoE gate+up/down (DP4a) – vermutlich +10–15 % in diesen Teilen.
+2. Dichte Q8_0 mit N = 4–8 (spekulatives Pruefen): heute ~2,1 ms je zusaetzlicher Spalte am Ausgabekopf.
+3. Kleine Matrizen (geteilter Experte 1,1 MB, Router, alpha/beta) zusammenlegen: z. B. shexp gate/up ueber
+   `moe_gate_up` (schon so im Geruest), qkv+gate+alpha+beta als ein Dispatch ueber mehrere Tensoren.
+4. Q6_K-Kerne (29–38 %).
+5. Ladezeit haengt am Seitencache: wenn andere Sitzungen ihn verdraengen, liest Copy/Private von der Platte
+   (gemessen bis 67 s). Abhilfe waere O_DIRECT-Lesen mit mehreren Anfragen (ein Thread) direkt in den
+   Geraetespeicher.
+6. `src/lib.rs` (Hauptsitzung) um `pub mod vk;` ergaenzt; `Cargo.lock` eingecheckt; `src/main.rs` nur um
+   Unterbefehle `tensors`, `vkinfo`, `bw`, `kbench`, `kcheck`, `tokbench` erweitert.
+
+#### 9. Dateien
+
+- `src/vk/{ctx,buffer,pipeline,cmd,weights,kernels,bench,check,tokbench}.rs`, `build.rs` (glslc → SPIR-V, eingebettet)
+- `shaders/*.glsl` (Teile), `shaders/*.comp` (Kerne; `mv_*`, `mvq_*`, `moe_*` erzeugt `tools/gen-shaders.sh`)
+- `tests/vk_kernels.rs` (ueberspringt ohne Grafik/Modell)
+
+### Teil C – Vorwärtsrechnung auf der Grafik, Bench, MTP
+
+Stand 05.12.2026, Server .12 (Core Ultra 9 285H, Arc 140T, Mesa ANV). Alle Zahlen gemessen; Last steht dabei
+(`uptime`, 1-min-Mittel). Auf .12 liefen fremde Sitzungen (`/root/ui`-Bauten/-Tests, zwei `ultar-camerad` mit je
+100 % CPU, zeitweise Agent D, ein ruhender `llama-server`). Messlaeufe starten ueber `c-tools/quiet.sh` (wartet auf
+Last < 7 und keine fremden Grafik-Laeufe); Schwankungen ±10 % bleiben.
+
+**Vorgabe des Inhabers (05.12., verbindlich):** Geschwindigkeit darf keine Qualitaet kosten. Massstab und Zielmodell
+ist das **Original** `Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf`; dense5 (Hebel 1) nur Nebenmessung. 8-Bit-Aktivierungen nur
+als Standard, wenn verlustfrei (Top-1 identisch, KL < 1e-4 im Mittel, PPL gleich) – **das ist nicht der Fall
+(Abschnitt 3), Standard ist deshalb der f32-Weg**, 8-Bit nur als Schalter (`--q8`, `--q8moe`).
+MTP-Spekulation ist greedy-identisch geprueft (Abschnitt 6) und der Hauptweg zu mehr Token/s.
+
+#### 1. Was gebaut ist
+
+| Teil | Datei | Inhalt |
+|---|---|---|
+| Sequenz-Kerne | `shaders/conv_step.comp` | kausale Conv1d (Kern 4) + SiLU, Zustand f32 [8192][3], Token fuer Token ueber n Spalten, optional Sicherung je Spalte |
+| | `shaders/dn_step.comp` | Gated-DeltaNet-Schritt, **ein Dispatch je Schicht**: Zustand f32 32×128×128 im Geraetespeicher; eine Subgruppe (16 Lanes × 8 Werte) haelt 2 Zeilen j in Registern ueber alle Spalten des Blocks; L2-Norm q/k, β = sigmoid, g = softplus(a+dt)·A, Zerfall, Delta-Regel, Ausgabe – alles im Kern |
+| | `shaders/dn_gnorm.comp` | gated RMSNorm je Kopf (RMSNorm · ssm_norm · silu(z)) |
+| | `shaders/attn_prep.comp` | q/k RMSNorm je Kopf, RoPE NEOX (erste 64 Dim., cos/sin-Tabelle in f32 genau wie die CPU-Referenz), K/V → KV-Cache (f16, `--kv32` f32) an Position pos[0]+c |
+| | `shaders/attn_part.comp`, `attn_reduce.comp` | volle Attention mit geteilter Softmax: Abschnitte à 128 Positionen, Arbeitsgruppe = (Abschnitt, KV-Kopf, Spalte) fuer die 8 Query-Koepfe des KV-Kopfes; Zusammenfuehrung + ·sigmoid(Gate). L = pos[0]+c+1 aus dem Geraetepuffer (kausal im Block); leere Abschnitte enden sofort → ein Befehlspuffer fuer jede Laenge bis `--ctx` (Standard 4096, getestet bis 8192 Puffer) |
+| | `shaders/seq_advance.comp` | Schrittzaehler: st[0] += n, optional out_ids[st[1]++] = tok[0] |
+| | `shaders/mvf_q8_0.comp` | **exakter Q8_0-Matvec mit f32-x** (keine 8-Bit-Rundung): Einheiten wie Agent Ds mvx (Blockpaar je Lane, 16-Byte-Ladezugriffe, alle N Spalten gegen die Gewichtsregister → Gewicht je Aufruf einmal gelesen), 8 Lanes je Zeile |
+| Rust | `src/vk/kernels_seq.rs` | `SeqKernels` (eigener Pipeline-Cache, Aufrufe der Kerne oben, `matvec_f`) |
+| | `src/gpu/model.rs` | `GpuModel`: Puffer, Aufzeichnung eines Blocks (n = 1…16 Spalten) ueber 40 Schichten + Ausgabekopf + Argmax + Zaehler, Prefill, Decode, Logits |
+| | `src/gpu/run.rs`, `cli.rs` | `gen`, `bench`, `gcheck`, `ppl`, Profil |
+| | `src/gpu/spec.rs` | MTP-Spekulation (`spec`) |
+| Tests | `tests/gpu_seq.rs` | Conv, DeltaNet, Attention (L bis 300, 3 Abschnitte, KV f32/f16), mvf (K 512/2048/4096, N 1/3/8/11) gegen f64: max. rel. Fehler 1,3e-7 / 1,9e-7 / 4,0e-7 (f16: 5,1e-6) / ≤ 1,6e-7 |
+
+Unterbefehle: `gen <modell> <prompt|@datei> <n> [--chat] [--reps K] [--q8|--q8moe] [--kv32]`,
+`bench <modell> [--profile] [--reps K] [--q8|--q8moe]`, `gcheck <modell> <ref-ordner> [--bs 16,1] [--both] [--kv32]`,
+`ppl <modell> @text [--n 1024] --q8|--q8moe`, `spec <modell> <prompt> <n> [--chat] [--k 1,2,3] [--subset datei]
+[--adaptive] [--vocab R] [--runs R] [--profile]`, `vocab <modell> <ausgabe> <n> <dateien…>`; `gen … --k K
+[--adaptive] [--subset datei]` erzeugt mit MTP. Werkzeuge: `tools/mkvocab.sh` (Teilvokabular), `tools/gen-moeg.sh`.
+Aenderungen an fremden Dateien (nur Erweiterungen): `src/lib.rs` (`pub mod gpu;`), `src/vk/mod.rs`
+(`pub mod kernels_seq;`), `src/main.rs` (Unterbefehle + Kopfkommentar). Zweig `d-kern` ist eingemischt
+(`705506a`); dessen Kerne nutze ich fuer `--q8/--q8moe` (rmsnorm_q, mvx inkl. Q6_K, moe_*_q, matvec_q_gated).
+
+##### Decode-Schritt = ein vorab aufgezeichneter Befehlspuffer
+Embedding liest tok[0] (Geraetespeicher) → 40 Schichten → output_norm → Ausgabekopf → Argmax schreibt tok[0] →
+`seq_advance` zaehlt st[0] (Position = KV-Laenge) hoch und haengt den Token an `out_ids`. Kein Wert je Token kommt
+aus Push-Konstanten; derselbe Befehlspuffer laeuft ohne Prozessor-Eingriff beliebig oft, auch K Schritte je Submit
+(`--reps K`). Je Token nur `submit` + Fence-Wait. Residuen direkt per `accumulate` (ssm_out/attn_output, beide
+MoE-down), sigmoid(Gate) des geteilten Experten im Abschnitt von Top-8 → 11 Abschnitte je Schicht.
+`--reps 4` bringt +2 % (18,14 → 18,51 t/s, Original f32).
+
+##### Prefill
+Prompt in Bloecken zu 16 Spalten (`--bs`), dichte Teile/MoE ueber die n-Spalten-Kerne, Conv/DeltaNet/Attention je
+Block in einem Dispatch Token fuer Token. Nur der letzte Block rechnet den Ausgabekopf. Block 16 und 1 liefern
+bitgleiche Logits (gcheck `--bs 16,1`, identische Fehlerzahlen).
+
+#### 2. Richtigkeit (Lehrerzwang gegen `cpu-gen --dump-logits`, 3 Prompts en/ar/code × 32 Token)
+
+Fehlermass je Schritt: max|gpu−ref| / max|ref|. Referenz `c-tools/ref.sh` (Prompts wie `tools/ref-check.sh`).
+
+| Modell | Weg | KV | Top-1 gleich | max. rel. Fehler |
+|---|---|---|---|---|
+| **Original** | **f32 (Standard, mvf)** | f32 | **96/96** | **1,45e-6** (Block 16 und 1 gleich) |
+| | f32 | f16 | 96/96 | 4,3e-2 (en Schritt 5), gegen CPU mit f16-KV (`ref/orig16`): **2,2e-5** |
+| | 8-Bit dicht (`--q8`) | f32 | **93/96** | 1,3e-1 |
+| | 8-Bit dicht+MoE (`--q8moe`) | f32 | **94/96** | 1,8e-1 |
+| dense5 | f32 | f32 | 96/96 | 1,0e-6 |
+| | `--q8` / `--q8moe` | f32 | 95/96 / 94/96 | 6,3e-2 / 6,2e-2 |
+
+- Die f16-KV-Ausreisser kommen allein aus der f16-Rundung des KV-Caches (gleich gerundete CPU-Referenz: 2,2e-5).
+  f16 ist Standard (halber Speicher, wie llama.cpp); `--kv32` fuer die genaue Abnahme. Top-1 ist in beiden 96/96.
+- 8-Bit-Abweichungen nur an Fast-Gleichstaenden (Abstand 0,007–0,26), aber nicht verlustfrei → nur Schalter.
+
+#### 3. 8-Bit gegen f32: Perplexitaet und KL (`ppl`, Original, 1023 Positionen, KV f16)
+
+| Text | Weg | PPL f32 | PPL 8-Bit | ΔNLL ± SE | KL Mittel | KL max | Top-1 gleich |
+|---|---|---|---|---|---|---|---|
+| llama.cpp README (en/Markdown) | `--q8` | 3,2089 | 3,1875 | −0,0067 ± 0,0062 | **1,19e-2** | 0,74 | 995/1023 |
+| | `--q8moe` | 3,2089 | 3,2208 | +0,0037 ± 0,0067 | **1,50e-2** | 1,21 | 988/1023 |
+| Teil A (de) | `--q8` | 14,82 | 14,74 | −0,0057 ± 0,0049 | **9,6e-3** | 0,76 | 988/1023 |
+| | `--q8moe` | 14,82 | 14,73 | −0,0061 ± 0,0048 | **8,9e-3** | 0,28 | 981/1023 |
+
+PPL innerhalb der Streuung gleich, aber **KL ≈ 1e-2 (Ziel < 1e-4) und 2,7–4,1 % andere Argmax** → 8-Bit ist nicht
+verlustfrei. **Standard bleibt f32.**
+
+#### 4. Bench (Format wie llama-bench, je 2 Laeufe nach Vorlauf, `bench` gegen `llama-bench -p 64,512 -n 128 -r 2`)
+
+**Original UD-Q4_K_XL** (04:14–04:22, Last 2,3–6,4; llama.cpp direkt davor/danach):
+
+| Weg | pp64 | pp512 | tg128 | GB/s beim Erzeugen |
+|---|---|---|---|---|
+| llama.cpp davor | 93,72 ± 2,06 | 221,18 ± 8,05 | 14,73 ± 0,01 | |
+| **ultar-infer f32 (Standard, verlustfrei)** | 50,91 ± 0,46 | 51,34 ± 0,18 | **18,14 ± 0,01** | 49,9 (2,751 GB/Token) |
+| ultar-infer f32, `--reps 4` | | | 18,51 ± 0,02 | |
+| ultar-infer `--q8moe` (nicht verlustfrei) | 85,09 ± 0,27 | 77,75 ± 11,32 | 13,13 ± 0,00 | 36,1 |
+| llama.cpp danach | 109,15 ± 0,96 | 270,77 ± 5,01 | 16,05 ± 0,23 | |
+| **ultar-infer f32 + MTP** (greedy-identisch, Abschnitt 6) | | | **22–32** je nach Text | |
+
+Ladezeit 8,7 s (Seitencache warm; bis 43 s, wenn fremde Laeufe den Seitencache verdraengt haben).
+
+**dense5 (Nebenmessung)** (03:24–03:30, Last 3,6–5,4): llama.cpp pp64 108,80 / pp512 252,97 / tg128 17,81 (danach
+107,38 / 211,22 / 16,04); ultar-infer f32 47,76 / 48,36 / 22,44 (46,8 GB/s); `--q8moe` 106,32 / 106,63 / **26,25**.
+(Vor dem Einmischen von d-kern und vor mvf.)
+
+#### 5. Wo die Zeit hingeht (Decode, Original, f32, Profil-Marken, 04:22, Last 6,3)
+Grafikzeit 50,1 ms je Schritt (mit Marken; ohne ≈ 54 ms Wanduhr bei 18,1 t/s):
+
+| Abschnitt | ms | % |
+|---|---|---|
+| Matvec qkv/gate/alpha/beta (30 lineare Schichten) | 12,8 | 25,5 |
+| Ausgabekopf Q8_0 + Argmax | 7,7 | 15,3 |
+| MoE gate+up (+ geteilter Experte down) | 7,4 | 14,7 |
+| Matvec ssm_out/attn_output | 6,6 | 13,2 |
+| MoE down | 5,1 | 10,2 |
+| Router + geteilter Experte gate/up | 3,9 | 7,7 |
+| Matvec q/k/v (10 volle Schichten) | 3,2 | 6,3 |
+| DeltaNet (Conv, Schritt, gated Norm) | 1,9 | 3,8 |
+| Normen/Elementweise | 0,9 | 1,9 |
+| Attention (Norm, RoPE, KV, Softmax) | 0,7 | 1,4 |
+
+Dichte Q8_0-Matvecs (mvf) ~57–74 GB/s, Ausgabekopf 540 MB in 7,7 ms = 70 GB/s; MoE f32 (alte Kerne von Agent B,
+ohne Experten-Dedup) und Router F32 sind die naechsten Hebel fuer den verlustfreien Weg.
+mvf gegen den alten f32-Matvec (gleiche Last): Schritt 64,5 → 55,9 ms; qkv 17,8 → 14,8, ssm_out/attn_output
+10,1 → 8,2, Kopf 10,6 → 7,4 ms.
+
+#### 6. MTP-Spekulation (`spec`, Original, f32, greedy-identisch)
+
+Ablauf und Rechnung: Kopf von `src/gpu/spec.rs`. MTP-Eingang ist der normierte Endzustand (output_norm bzw.
+shared_head_norm des vorigen MTP-Schritts) – Versuch ohne Endnorm (`ULTAR_MTP_H=raw`): Annahme 67 % statt 69 %
+(en, k=1) → normiert bleibt. Je Runde: Pruefblock (k+1 Spalten, Zustandssicherung, Argmax je Spalte), Prozessor
+zaehlt Treffer, ein Befehlspuffer fuer Ruecksprung + MTP-Nachlauf + k−1 Entwuerfe. **In allen Laeufen (3 Prompts,
+k = 1…7, voller Kopf, Teilvokabular, anpassbares k) war die Ausgabe Token fuer Token gleich der ohne Entwurf.**
+
+Prompts (`--chat`, 128 Token): en „Write a short story about a robot learning to paint.“, code „Write a Python
+function that parses a CSV file …“, ar „اكتب فقرة قصيرة عن تاريخ مدينة دمشق.“ Messung 04:41–04:52, Last 3–4,5, je 1 Lauf.
+
+**Pruefzeit je Spaltenzahl N = k+1** (Grafik, Mittel ueber alle Laeufe): N=2 63–71 ms, N=3 80–86, N=4 94–107,
+N=5 108–125, N=6 130–145, N=7 146–163, N=8 165–181 ms (N=1 ohne Entwurf ≈ 50–54 ms). Je weitere Spalte ≈ 17 ms –
+fast nur MoE (die 8 Experten je Spalte sind meist verschieden) und der f32-Ausgabekopf.
+
+**Entwurfskosten je Token:** voller Kopf (Q8_0, 540 MB) 9–11 ms; Teilvokabular 65536 Zeilen 3,9–5,3 ms;
+32768 3,1–4,1 ms.
+
+| Prompt | ohne Entwurf | voller Entwurfskopf: bestes k | Teilvokabular 65536: bestes k | Annahme Pos. 1 (voll / 65536) |
+|---|---|---|---|---|
+| code | 19,8–20,8 t/s | k=2 27,1 (k=3 27,0, k=4 26,2) | **k=4 32,1 t/s** (k=3 31,5) | 94 % / 94 % |
+| en | 18,0–18,3 | k=1 20,9 | k=1 22,0 | 69 % / 67 % |
+| ar | 17,8–17,9 | k=1 21,9 | k=2 22,2 | 78 % / 65 % |
+
+Annahme je Position (bedingt), code voller Kopf k=7: 88 / 87 / 85 / 76 / 85 / 91 / 90 %; en k=4: 66 / 47 / 44 / 27 %;
+ar k=4: 82 / 57 / 33 / 17 %. Fuer en/ar wurde in keinem Lauf mehr als 4 Entwuerfe hintereinander angenommen.
+
+**Teilvokabular fuer den Entwurfskopf** (`ultar-infer vocab`, `spec --subset`, `tools/mkvocab.sh`): die n
+haeufigsten Token aus lokalen Texten (Arabisch 93 Dateien ×3 gewichtet: ibis-office-i18n, ar-SY-Dokumente,
+ar.ftl; Englisch 54 llama.cpp-Dokumente; Code 174 C++/Python/Rust-Dateien; 2,66 Mio. Token, 27 948 verschiedene;
+Rest bis n mit den kleinsten IDs aufgefuellt). Kompakte Kopie der Kopfzeilen (65536 × 2176 B = 143 MB), Argmax-Index
+→ Token-ID per `map_id`. Geprueft wird immer mit dem vollen Kopf → Ausgabe unveraendert.
+Befund zum frueheren Einbruch (`--vocab 32768` = einfach die ersten 32768 IDs): fuer Arabisch Annahme **4 %**
+(arabische Token haben hohe IDs) – die Teilmenge war falsch gewaehlt, nicht falsch abgebildet. Mit der
+Haeufigkeitsliste: code/en praktisch wie voller Kopf, ar 65 % statt 78 % (der arabische Textbestand ist klein,
+fehlende Token liegen ausserhalb der Liste; 32768 und 65536 geben fuer ar dieselbe Annahme, weil nur 28k Token
+vorkamen). Rueckfall auf den vollen Kopf bei unsicherem Teil-Argmax ist **nicht** umgesetzt (offen).
+
+##### 6b. Anpassbares k (`--adaptive`, k ≤ kmax, Start 2; Teilvokabular 65536; 04:55–05:05, Last 2,7–4,4, 2 Laeufe)
+Die Zahl der Entwuerfe je Runde aendert nur die Arbeit, nicht das Ergebnis (geprueft: gleich ohne Entwurf).
+
+| Regel | code | en | ar |
+|---|---|---|---|
+| alles angenommen → k+1, nichts → k−1 (kmax 3) | 31,8 | 19,2 | 20,5 |
+| k = ⌊gleitendes Mittel⌋+1 (kmax 4) | 28,3 | **22,7** | **22,8** |
+| **alles angenommen → k+1, sonst ⌊Mittel⌋+1 (kmax 4) – eingebaut** | 30,9 | 21,3 | 22,3 |
+| bestes festes k (zum Vergleich) | 32,1 (k=4) | 22,0 (k=1) | 22,2 (k=2) |
+
+Eingebaute Regel liegt je Text 0–4 % unter dem besten festen k, ohne k vorher zu kennen. Feinabstimmung offen.
+Gebrauch: `ultar-infer gen <modell> <prompt> <n> --chat --k 4 --adaptive --subset vocab/sub65536.bin`.
+
+**Baum-Entwurf (Top-2 je Position):** nicht gebaut. Grund (gemessen): jede weitere Pruefspalte kostet ≈ 17 ms,
+N=8 ≈ 170 ms; ein Baum mit 2 Kandidaten je Ebene braucht fuer Tiefe 3 schon 7–14 Spalten. Dazu muesste der
+DeltaNet-/Conv-Kern je Spalte vom Zustand des Elternknotens starten (heute Kette) und die Attention eine Baummaske
+bekommen. Bei 17 ms je Spalte bringt das erst etwas, wenn die MoE-Pruefkosten je Spalte deutlich sinken.
+
+**Gruppierte MoE fuer den Pruefblock** (`ULTAR_MOEG=1`, Kerne `moeg_*`): jeden in einem Block gewaehlten Experten
+einmal lesen und fuer alle Spalten rechnen. Gemessen **langsamer** (N=4: MoE 67,8 statt 55 ms; N=1 14,4 statt
+12,5 ms): benachbarte Token waehlen ueberwiegend verschiedene Experten (wenig zu sparen), dafuer rechnet der Kern
+jeden Experten fuer alle Spalten und braucht 2 Abschnitte mehr. Zudem lag der Logit-Fehler gegen die CPU-Referenz
+(KV f32) bei 3,5e-2 statt 1,5e-6 (Top-1 96/96) – Ursache nicht gefunden. → aus.
+
+#### 7. Gescheitertes / Befunde
+- **mvf mit aufgerollter Spaltenschleife:** bei N=4 ~10× langsamer (Pruefblock 534 ms statt 92 ms) – der Uebersetzer
+  hielt x aller Spalten in Registern (Ueberlauf). `[[dont_unroll]]` auf der Spaltenschleife behebt es.
+- mvf mit R = 2/4 Zeilen je Lane: 6× bzw. 1,6× langsamer (Register). 4 Lanes je Zeile schlechter als 8; 16 ≈ 8.
+- **`--q8moe` bei MTP nicht greedy-identisch** (dense5: erste Abweichung bei Token 22–49): die MoE-Kerne mit
+  Experten-Dedup rechnen je nach Blockzusammensetzung anders. Mit f32 sind alle Laeufe identisch.
+- **Teilvokabular fuer Entwuerfe (`--vocab 32768`)**: fuer Englisch/Code fast gleiche Annahme wie voll, fuer
+  **Arabisch unbrauchbar** (Annahme 4 %, arabische Token-IDs liegen hoeher) → Standard ist volles Vokabular.
+- `--q8moe` auf dem Original langsamer als f32 (tg128 13,1 statt 18,1 t/s, zwei Messungen; Ursache nicht untersucht; auf dense5 dagegen 26,3 statt 22,4).
+- Einmal lieferte die Zeitstempel-Differenz eines Pruefblocks einen negativen Wert (−105 s im Mittel einer Reihe);
+  nur die Anzeige betroffen, Wanduhr-t/s stimmen.
+- Erster gcheck-Lauf langsam: Lesen der Logits direkt aus Geraetespeicher (ungecacht) ~1 s je MB → Kopie in einen
+  Prozessor-gecachten Puffer.
+- GLSL: `out` ist ein Schluesselwort. `pkill -f` mit dem eigenen Muster in der ssh-Zeile beendet die eigene Shell.
+  Lange Laeufe ueber ssh im Vordergrund brechen ab, wenn die Verbindung kurz weg ist → `nohup … &`.
+- Prefill ist langsam (pp512 51 t/s f32 gegen 220–270 bei llama.cpp): Bloecke zu 16 Spalten mit Matvec-Kernen,
+  MoE f32 liest jeden Experten je Spalte. Braucht Matmul-/gruppierte MoE-Kerne (offen).
+
+#### 8. Offene Punkte
+1. **Verlustfreie Geschwindigkeit:** MoE f32 (Kerne von Agent B, 60–77 % der Decke) und Router F32 sind beim
+   Erzeugen ~33 % der Zeit und bestimmen die Pruefkosten je Spalte (≈ 17 ms). Ein f32-x-MoE-Kern in Einheiten-Bauart
+   (wie mvx/mvf) ist der naechste Hebel; die 8-Bit-Kerne von Agent D sind schneller, aber nicht verlustfrei.
+2. Pruefblock N=4 liegt bei 94–107 ms (Geruest 8-Bit: ~60 ms) – Abstand fast ganz MoE f32 + f32-Kopf.
+3. Teilvokabular: arabischer Textbestand vergroessern; Rueckfall auf den vollen Kopf bei unsicherem Teil-Argmax.
+4. Baum-Entwurf erst, wenn eine Pruefspalte deutlich billiger ist (Abschnitt 6).
+5. Prefill (pp512 51 t/s) braucht Matmul-/gruppierte Kerne fuer viele Spalten.
+6. `--q8moe` auf dem Original langsamer als f32 – an Agent D/Hauptsitzung (Profil fehlt).
+7. Gruppierte MoE (`ULTAR_MOEG=1`): Ursache des Logit-Fehlers 3,5e-2 ungeklaert (abgeschaltet).
+
+### Teil D – Kerne für mehrere Spalten
+
+Stand 05.12.2026, Server .12 (Core Ultra 9 285H, Arc 140T, Mesa 25.2 ANV), Decke 79,9 GB/s (Teil B).
+Alle Zahlen gemessen. Auf .12 liefen fremde Sitzungen (2 × `ultar-camerad` mit je 100 % CPU, Testlaeufe aus
+`/root/ui`, `llama-server`, zeitweise Agent C mit `ultar-infer spec` auf derselben Grafik). Messungen ab 02:41
+starten erst, wenn `d-quiet.sh` „ruhig“ meldet (kein fremdes ultar-infer/llama-bench, llama-server < 5 % CPU,
+ab 03:05 zusaetzlich Last < 8). Kernzeiten schwanken trotzdem um ±10–20 %; Last steht je Messung dabei.
+Skripte: `/root/rw/d-bench.sh`, `d-tb.sh`, `d-sweep.sh`, `d-quiet.sh`, `d-kc.sh`, `d-isa.sh`; Logs `/root/rw/d-logs/`.
+
+#### 1. Ergebnis in Kuerze
+
+- **Neuer 8-Bit-x-Weg „Einheiten-Kerne“ (`mvx_*`)** fuer Q8_0, Q4_K, Q5_K, **Q6_K**: eine Lane rechnet 64
+  zusammenhaengende Werte einer Zeile („Einheit“) mit 16-Byte-Vektorladezugriffen (statt 4 Werte je Lane bzw.
+  16-Bit-Einzelzugriffe), Gewichte der Einheit in Registern, dann **alle N Spalten** gegen diese Register →
+  jedes Gewicht wird je Aufruf genau einmal gelesen (bis 8 Spalten je Dispatch, mehr wird geteilt).
+  `matvec_q` nutzt ihn automatisch (Signatur unveraendert), `has_q` kennt jetzt auch Q6_K.
+- Ziel Zeit(N=4) ≤ 1,3 × Zeit(N=1), Zeit(N=8) ≤ 1,6 × Zeit(N=1): **erreicht** fuer Ausgabekopf Q8_0/Q6_K,
+  attn_qkv/q/gate, ssm_out/attn_output (Q8_0, Q5_K), alle gate-Experten Q4_K, down-Experten Q6_K;
+  knapp verfehlt nur down-Experten Q5_K bei N=8 (1,64–1,75).
+- **Q5_K/Q6_K bei N=1 ≥ 75 % der Decke:** Q6_K-Ausgabekopf 96–97 %, attn_qkv Q5_K 81–95 %, ssm_out/attn_output
+  Q5_K 75–86 %. Auch der f32-Weg fuer Q6_K ist neu (32-Bit-Vektorladen, `*_q6_kx`): Ausgabekopf 15,2 → 7,5–8,9 ms.
+- **MoE mit 8-Bit-x** (`moe_gate_up_q`, `moe_down_q`) inkl. **Experten-Dedup ueber Spalten**: waehlen mehrere
+  Spalten denselben Experten, wird er nur einmal gelesen. Genauigkeit: Kern = 8-Bit-Referenz bis 1e-6;
+  Abweichung zu exakt down ≤ 7,8e-3, gate·up (Produkt zweier gerundeter Werte) ≤ 1,34e-2.
+- **`matvec_multi`** (mehrere Matrizen, auch gemischte Formate inkl. F32, ein Dispatch): richtig, aber im Geruest
+  **kein messbarer Gewinn** (Dispatches ohne Barriere dazwischen ueberlappen ohnehin).
+- **Verschmolzene Kerne gegen Barrieren** (`rmsnorm_q`, `quantize_x_op`, `matvec_q_gated`, Residuum per
+  `accumulate`): ohne Barrieren waere das Geruest 10–20 % schneller; die Verschmelzung spart je Schicht
+  6 Barrieren und 4 Dispatches, bringt gemessen aber nur 0–6 % (innerhalb der Streuung, s. 4.1).
+- **Geruest-Token** (8-Bit-x, beide Modelle) siehe Abschnitt 4: dense5 N=1 45,8 → 32,3–33,8 ms,
+  N=4 107,8 → 61,5–63,6 ms, N=8 215,9 → 104,7–110,9 ms (unverschmolzen); verschmolzen 32,5–35,6 / 61,3–63,8 /
+  101,8–106,5 ms → bis 30,7 t/s (N=1), 65,2 t/s (N=4 ×4), 78,6 t/s (N=8 ×8, volle Annahme vorausgesetzt).
+  Q4_K_XL: N=1 51,0 → 43,6–47,0 ms, N=8 145,9 → 109,9–122,2 ms.
+
+#### 2. Neue/erweiterte Funktionen (`src/vk/kernels.rs`) – fuer Agent C
+
+Bestehende Signaturen sind unveraendert. Neu (zusaetzlich):
+
+```rust
+// 8-Bit-x-Matvec: unveraendert aufrufen; intern jetzt Einheiten-Kern (mvx) fuer Q8_0/Q4_K/Q5_K/Q6_K, K % 64 == 0
+// (Q6_K: K % 512 == 0). ULTAR_MVQ_OLD=1 nimmt die alten mvq-Kerne (nur Vergleich, ohne Q6_K).
+k.matvec_q(rec, &w, w.rows(), &qa, y, y_stride, accumulate)?;
+k.has_q(ty); k.x_fits(ty, K);                       // Q6_K jetzt dabei
+
+// MoE mit 8-Bit-x (ersetzt moe_gate_up/moe_down, Ergebnis-Layout gleich):
+let qa = k.quantize_x(rec, xn, 2048, 2048, n, qbuf)?;             rec.barrier();
+k.moe_gate_up_q(rec, &gate_exps, &up_exps, &qa, ids, 8, h)?;      // h f32 [c][s][512]
+rec.barrier();
+let qh = k.quantize_x(rec, h, 512, 512, 8 * n, qhbuf)?;           rec.barrier();   // QAct::bytes(512, 8n)
+k.moe_down_q(rec, &down_exps, &qh, ids, wts, 8, y, 2048, n, accumulate)?;
+// Geteilter Experte: moe_gate_up_q mit ids = Puffer voller Nullen, n_used = 1 (Dedup → 1× gelesen fuer alle Spalten)
+
+// Mehrere Matrizen, dasselbe x, ein Dispatch (≤ 8 Eintraege; Formate Q8_0/Q4_K/Q5_K/Q6_K/F32 gemischt):
+use ultar_infer::vk::kernels::MvItem;
+k.matvec_multi(rec, &[MvItem::new(&qkv, big), MvItem::new(&gate, z), MvItem::new(&alpha, a), MvItem::new(&beta, b)], &qa)?;
+//   MvItem { w, m, y, y_stride, accumulate } fuer Teilzeilen/Abstaende/y +=. Tabelle haelt Kernels (lebt mit Kernels).
+
+// Verschmolzen (sparen je einen Dispatch + Barriere):
+let qa = k.rmsnorm_q(rec, x, 2048, Some((norm_w, 2048)), Some((xn, 2048)), 2048, n, eps, qbuf)?; // Norm + QAct (+ f32 xn)
+let qo = k.quantize_x_op(rec, EltOp::SiluMul, z, 4096, o, 4096, 4096, n, qobuf)?; // quant(silu(z)·o); auch Mul, SigmoidGate
+k.matvec_q(rec, &ssm_out, 2048, &qo, x, 2048, true)?;              // Residuum direkt: x += W·o
+k.matvec_q_gated(rec, &down_shexp, 2048, &qhs, x, 2048, gs)?;      // x += sigmoid(gs[c]) · W·hs
+k.moe_down_q(rec, &down_exps, &qh, ids, wts, 8, x, 2048, n, true)?; // x += Σ w·down·h
+```
+
+Reihenfolge-Hinweis: `matvec_q_gated` und `moe_down_q` schreiben beide ins Residuum → **Barriere dazwischen**
+(nicht im selben Abschnitt). Router (F32) bleibt beim f32-Weg (8-Bit-x koennte die Top-8-Auswahl kippen).
+Das vollstaendige Beispiel steht in `src/vk/tokbench.rs` → `record_fused` (eine Schicht = 11 Barrieren statt 17).
+
+Umgebung: `ULTAR_RX` (Zeilen je Lane-Gruppe im mvx, Standard 1), `ULTAR_RXD` (moe_down_q, 1), `ULTAR_NSG` (4,
+gemessen bester Wert), `ULTAR_Q6_OLD` (alter Q6_K-f32-Kern), `ULTAR_MVQ_OLD`; Geruest: `ULTAR_TB_Q8`,
+`ULTAR_TB_NOFUSE`, `ULTAR_TB_MULTI`, `ULTAR_TB_MOE_F32`, `ULTAR_TB_NOBARRIER`, `ULTAR_TB_PROFILE`.
+
+#### 3. Kerne: vorher/nachher (GB/s bzw. % der Decke 79,9 GB/s)
+
+`kbench`, Zeit je Dispatch inkl. Barriere, Mittel ueber 20 Aufrufe durch alle Schichten. 8-Bit-x-Zeilen enthalten
+die Quantisierung von x (eigener Dispatch). „vorher“ = `9580e7d` (02:05, Last 3,9–4,4); „nachher“ = Einheiten-Kerne
+(Q4_K_XL 02:29 Last 5,6–5,8 und 02:56 Last 5,9 (NSG-Lauf); dense5 02:27 Last 6,2–7,6); Klammer = Wiederholung
+02:51–02:52 bei Last 9–12.
+
+##### Q4_K_XL (dichte Teile Q8_0)
+
+| Kern | N | vorher f32 µs (%) | vorher 8-Bit-x µs (%) | **nachher 8-Bit-x µs (%)** | N/N=1 |
+|---|---|---|---|---|---|
+| Ausgabekopf Q8_0 540 MB | 1 | 11186 (60) | 8380 (81) | **6924 (98)** (7331/92) | 1 |
+| | 4 | 13861 (49) | 10867 (62) | **7205 (94)** (7630/89) | 1,04 |
+| | 8 | 21567 (31) | 19891 (34) | **7850 (86)** (8093/84) | 1,13 |
+| attn_qkv Q8_0 17,8 MB | 1 | 389 (57) | 322 (69) | **257 (87)** | 1 |
+| | 4 | 508 (44) | 413 (54) | **270 (83)** | 1,05 |
+| | 8 | 765 (29) | 727 (31) | **322 (69)** | 1,25 |
+| ssm_out Q8_0 4096→2048 | 1 | 229 (49) | 174 (64) | **138 (81)** | 1 |
+| | 4 | 301 (37) | 229 (49) | **144 (78)** | 1,04 |
+| | 8 | 436 (26) | 351 (32) | **183 (61)** | 1,33 |
+| attn_output Q8_0 | 1 | 235 (47) | 172 (65) | **141 (79)** | 1 |
+| | 4 | 311 (36) | 227 (49) | **148 (75)** | 1,05 |
+| | 8 | 423 (26) | 394 (28) | **185 (60)** | 1,31 |
+| ffn_up_shexp Q8_0 1,1 MB | 1 / 4 / 8 | 40 / 54 / 51 | 46 / 53 / 56 (30/26/25 %) | **25 / 29 / 36 (55/48/39 %)** | |
+| gate-Experten Q4_K (alle, 151 MB) | 1 | 2307 (82) | 2108 (90) | **1836 (103)** | 1 |
+| | 4 | 4592 (41) | 3630 (52) | **2105 (90)** | 1,15 |
+| | 8 | 9467 (20) | 10195 (19) | **2604 (73)** | 1,42 |
+| down-Experten Q5_K (alle) | 1 | 3603 (64) | 2754 (84) | **2403 (96)** | 1 |
+| | 4 | 8641 (27) | 4752 (49) | **3217 (72)** | 1,34 |
+| | 8 | 14913 (15) | 11765 (20) | **4223 (55)** | 1,76 |
+| down-Experten Q6_K (alle) | 1 | 7102 (39) | – | **3294 (84)** | 1 |
+| | 4 | 20013 (14) | – | **3599 (77)** | 1,09 |
+| | 8 | 37962 (7) | – | **4799 (57)** | 1,46 |
+| MoE gate+up Q4_K 8×(2048→512)·2 | 1/4/8 | 142/524/1039 (83/90/91) | – | **149/506/1103 (79/87/78)** | |
+| MoE down Q5_K 8×(512→2048) | 1/4/8 | 101/391/709 (71/74/81) | – | **99/344/709 (73/79/74)** | |
+| MoE down Q6_K | 1/4/8 | 261/967/1643 (33/36/42) | – | **109/379/774 (79/85/81)** | |
+
+MoE-Bytes = 8 Experten je Spalte (zufaellig, kaum doppelt). Mit „geteilten“ Experten (Spalte c nimmt die
+Experten von Spalte c/2) liest der 8-Bit-Weg je Aufruf nur die verschiedenen Experten: N=4 gate+up 298 µs statt
+494, down Q5_K 195 statt 330 µs (02:51). Der alte f32-Weg liest jeden Experten je Spalte.
+
+##### dense5 (dichte Teile Q5_K, K/V + Ausgabekopf Q6_K)
+
+| Kern | N | vorher f32 µs (%) | vorher 8-Bit-x µs (%) | **nachher 8-Bit-x µs (%)** | N/N=1 |
+|---|---|---|---|---|---|
+| Ausgabekopf Q6_K 417 MB | 1 | 15235 (34) | – (kein 8-Bit) | **5357 (97)** (5404/97) | 1 |
+| | 4 | 33600 (16) | – | **5498 (95)** (5488/95) | 1,03 |
+| | 8 | 65659 (8) | – | **6393 (82)** (6396/82) | 1,19 |
+| attn_qkv Q5_K 11,5 MB | 1 | 227 (64) | 190 (76) | **152 (95)** (177/81) | 1 |
+| | 4 | 448 (32) | 345 (42) | **173 (84)** (188/77) | 1,14 |
+| | 8 | 830 (17) | 792 (18) | **238 (61)** (234/62) | 1,57 |
+| attn_gate Q5_K | 1/4/8 | 108/222/426 (67/33/17) | 112/177/409 (64/41/18) | **82/101/140 (88/71/52)** | 1,23/1,71 |
+| ssm_out Q5_K 4096→2048 | 1 | 134 (54) | 99 (73) | **87 (83)** | 1 |
+| | 4 | 299 (24) | 170 (42) | **98 (73)** | 1,13 |
+| | 8 | 540 (13) | 454 (16) | **122 (59)** | 1,41 |
+| attn_output Q5_K | 1/4/8 | –/295/531 | 96/160/417 (75/45/17) | **87/93/114 (83/78/63)** | 1,07/1,31 |
+| ffn_up_shexp Q5_K 0,7 MB | 1/4/8 | 27/40/89 | 28/53/78 (32/17/12 %) | **18/22/29 (50/41/31 %)** | |
+| gate-Experten Q4_K (alle) | 1 | 2290 (83) | 2024 (93) | **1964 (96)** | 1 |
+| | 4 | 4385 (43) | 3847 (49) | **2102 (90)** | 1,07 |
+| | 8 | 8751 (22) | 10237 (18) | **2875 (66)** | 1,46 |
+| down-Experten Q5_K (alle) | 1 | 3072 (75) | 2679 (86) | **2478 (93)** | 1 |
+| | 4 | 7140 (32) | 4855 (48) | **2916 (79)** | 1,18 |
+| | 8 | 14666 (16) | 12583 (18) | **4053 (57)** | 1,64 |
+| Q6_K f32-Weg Ausgabekopf | 1/4/8 | 15235/33600/65659 | | **7491/13231/26258 (70/39/20 %)** | |
+
+#### 4. Geruest-Token (`tokbench … 1,2,4,8 30`, ULTAR_TB_Q8=1)
+
+Grafik-Median je Schritt (ms), Token/s = N / Zeit. „vorher“ 02:06 (Last 4,4–4,5; dichte Q8_0 per 8-Bit-x, MoE f32,
+dense5-Q6_K f32). „nachher, unverschmolzen“ = Einheiten-Kerne + 8-Bit-MoE (ULTAR_TB_NOFUSE), 02:35–02:36 (Last 3,1–3,3)
+und 02:52–02:54 (Last 7–11, zwei Laeufe).
+
+| Modell | N | vorher | nachher unverschmolzen | Token/s vorher → nachher |
+|---|---|---|---|---|
+| Q4_K_XL | 1 | 50,97 | 43,59 / 45,73 / 45,83 | 19,6 → 22,9 |
+| | 2 | 62,47 | 52,35 / 53,77 / 53,62 | 32,0 → 38,2 |
+| | 4 | 79,02 | 73,43 / 72,91 / 73,70 | 50,6 → 54,5 |
+| | 8 | 145,87 | 122,18 / 114,18 / 120,45 | 54,8 → 65,5–70,1 |
+| dense5 | 1 | 45,78 | 32,40 / 33,80 / 32,98 | 21,8 → 30,9 |
+| | 2 | 58,20 | 41,06 / 42,84 / 42,22 | 34,4 → 48,7 |
+| | 4 | 107,80 | 63,57 / 61,71 / 61,52 | 37,1 → 65,0 |
+| | 8 | 215,91 | 110,85 / 105,82 / 104,68 | 37,1 → 76,4 |
+
+Varianten (02:54–02:56, Last 7–9, unverschmolzen):
+- `ULTAR_TB_NOBARRIER` (falsches Ergebnis, nur Zeit): Q4_K_XL 39,9 / 47,0 / 63,6 / 102,9 ms; dense5 28,2 / 36,3 /
+  53,9 / 93,0 ms → Barrieren kosten 12–15 % (~680 Barrieren je Schritt, ≈ 7 µs je Barriere: Auslauf der Gruppen).
+- `ULTAR_TB_MULTI` (matvec_multi fuer qkv/gate/alpha/beta bzw. q/k/v): dense5 32,3 / 42,8 / 64,4 / 113,7 ms
+  (02:35) – kein Gewinn (N=8 eher schlechter, der gemischte Kern hat mehr Registerdruck).
+- `ULTAR_TB_MOE_F32` (alte MoE-Kerne): dense5 34,2 / 44,3 / 67,9 / 118,9 ms → 8-Bit-MoE bringt 4–12 %.
+
+##### 4.1 Verschmolzen gegen unverschmolzen (Aufgabe 5, nur Geruest)
+
+`record_fused` (Standard mit ULTAR_TB_Q8): 725 statt 996 Dispatches (N=1), 11 statt 17 Barrieren je Schicht.
+Abwechselnd gemessen 03:10–03:14, Last 6–8 (je 2 Laeufe, Median ms):
+
+| Modell | N | verschmolzen | unverschmolzen | ohne Barrieren (verschmolzen, falsch) |
+|---|---|---|---|---|
+| Q4_K_XL | 1 | 47,96 / 44,63 | 47,04 / 45,87 | 37,50 |
+| | 2 | 55,34 / 53,27 | 54,23 / 53,73 | 47,27 |
+| | 4 | 75,94 / 72,16 | 73,94 / 73,41 | 62,83 |
+| | 8 | 120,57 / 109,89 | 116,10 / 117,39 | 103,93 |
+| dense5 | 1 | 35,62 / 32,54 | 35,03 / 34,59 | 31,41 |
+| | 2 | 44,38 / 41,59 | 44,76 / 43,89 | 37,98 |
+| | 4 | 63,77 / 61,32 | 67,23 / 63,96 | 56,66 |
+| | 8 | 106,49 / 101,76 | 107,16 / 102,61 | 96,72 |
+
+Befund: 6 Barrieren weniger je Schicht bringen nur 0–6 % (innerhalb der Streuung); ganz ohne Barrieren waeren es
+10–20 %. Die Kosten haengen also nicht an der Zahl der Barrieren allein, sondern am Auslauf der grossen Matvecs
+(jede Barriere wartet auf die letzten Gruppen). Ansatz fuer spaeter: mehr unabhaengige Arbeit je Abschnitt
+(z. B. Router/geteilter Experte einer Schicht parallel zu Experten der vorigen ist wegen der Abhaengigkeit nicht
+moeglich; eher Spalten-Pipelining oder gezielte Barrieren nur auf die betroffenen Puffer).
+Bestwerte dense5 verschmolzen: N=1 30,7 t/s, N=4 65,2 t/s (×N), N=8 78,6 t/s (×N, bei voller Annahme).
+
+Profil dense5 **verschmolzen** (03:18, Last 7,6; Profil-Marken kosten etwas): N=1 **31,85 ms** = Attention-Matvecs 8,74 ·
+Ausgang 3,41 · Router+shexp 2,45 · MoE gate+up 6,06 · MoE down 4,37 · Ausgabekopf 5,42 · Normen 1,33.
+N=4 **59,44 ms** (67,3 t/s ×4): MoE gate+up 20,4 + down 14,7. N=8 **96,72 ms** (82,7 t/s ×8): MoE gate+up 42,4 +
+down 28,6 = 73 %.
+
+Profil dense5 (unverschmolzen, 02:37, Last 5): N=1 33,2 ms = Attention-Matvecs 9,9 · Ausgang 3,6 · Router+shexp 2,8 ·
+MoE gate+up 6,6 · MoE down 3,9 · Ausgabekopf 6,7 · Normen/Elementweise 1,5. N=8 119,7 ms: MoE gate+up 47,7 +
+MoE down 28,8 = 64 % – bei N=8 dominieren die Experten (bis 64 verschiedene je Schicht).
+
+#### 5. Wie die Einheiten-Kerne arbeiten (shaders/)
+
+- `mvx_head.glsl`: `sdota` = OpSDotAccSat (dp4a mit Akkumulator, per `GL_EXT_spirv_intrinsics`), `RU4a`
+  (uvec4 mit 4-Byte-Ausrichtung – LSC laedt das in einem Zugriff), `ksm` (K-Quant-Skala/Minimum ohne Verzweigung),
+  Spezialisierungskonstante `KX` = K.
+- `dotx_<fmt>.glsl`: je Format `w_load` (Einheit einer Zeile → 16 gepackte int8-Woerter + Skalen),
+  `x_load` (64 Byte x + Skalen der Spalte), `w_dot`.
+  - Q8_0: Einheit = Blockpaar (68 Byte = 17 Woerter: 4 × uvec4 + 1), Block 0 per 16-Bit-Trichterverschiebung.
+  - Q4_K/Q5_K: Einheit = Abschnitt j (32 qs-Bytes, bei Q5_K + 32 qh-Bytes), 5-Bit-Werte beim Laden gepackt.
+  - Q6_K: Einheit = (Block, Haelfte, l16) = 4 Gruppen à 16 Werte; Bloecke nur 2-Byte-ausgerichtet → je 16 Byte
+    ein uvec4 + 1 Wort von der abgerundeten Adresse und 16-Bit-Verschiebung; q−32 als int8 per Bit-Trick
+    (`s6`: t = q^0x20, Bit 5 in Bits 6/7 kopieren). Voraussetzung K % 512 == 0.
+- `mvx_main.glsl`: Lanes je Zeile = min(K/64, Subgruppe) (Zweierpotenz; K=512 → 2 Zeilen je Subgruppe),
+  Summe per Shuffle-Xor, R = 1 Zeile je Lane-Gruppe (R ≥ 2 kostet Register, s. 6).
+- `moex_gate_up.glsl` / `moex_down.glsl` + `moex_common.glsl`: Ballot-Maske der (Spalte, Platz)-Paare je Experte;
+  gate_up: Arbeitsgruppe je (Zeilenblock, Paar), rechnet nur beim ersten Paar eines Experten – dann fuer alle
+  Spalten mit diesem Experten; down: jede Subgruppe geht die verschiedenen Experten durch, Summe je Spalte in
+  Registern (keine Atomics).
+- `mvm.comp` (matvec_multi): Tabelle im Geraetespeicher, Format-Teile per `#define` umbenannt, `switch` je Gruppe.
+- `rmsnorm_q.comp`, `quant_x.comp` (mit Vor-Op), `dot_q6_kx.glsl` (Q6_K f32 mit Vektorladen).
+
+#### 6. Fehlversuche / Befunde
+
+- **R ≥ 2 Zeilen je Lane-Gruppe** (x fuer mehrere Zeilen wiederverwenden): Registerdruck. Q5_K attn_qkv N=4:
+  R=1 79 %, R=2 48 %, R=3 34 %, R=4 14 % (Ueberlauf). Nur der Q6_K-Kopf bei N=1/2 profitiert minimal (93→97 %) →
+  R = 1 fest (`ULTAR_RX` zum Probieren).
+- **64-Bit-Adressrechnung je Ladebefehl** (ISA mit `INTEL_DEBUG=cs`, `MESA_SHADER_CACHE_DISABLE=true`): jede
+  Lane-Adresse kostet add/cmp/add + 4 mov; Mesa 25.2 faltet konstante Versaetze fuer A64 nicht in den Ladebefehl.
+  K als Spezialisierungskonstante: N=8 1218 → 1156 Befehle (Q5_K), Spills 1:2 → 0. Bei N=8 bleiben ~110 Befehle
+  je Spalte und Einheit (davon ~45 Adressen) → N=8 ist rechenbegrenzt (55–70 % statt ~90 %).
+- `u64vec4`-Laden (32 Byte je Zugriff): Uebersetzer teilt wieder in 4 × 16 Byte, gleiche Befehlszahl.
+- Verzweigte K-Quant-Skalen (`k_scale_min` mit if) wurden zu divergenten Zweigen je Lane → `ksm` ohne Verzweigung.
+- `matvec_multi`: richtig, aber im Geruest kein Gewinn (s. 4).
+- `ULTAR_NSG` 2/4/8 fuer die Q8_0-Matrizen: 4 am besten (8: −25…−30 %).
+- Q6_K-f32 mit K = 512 (down-Experten): nur die Haelfte der Lanes arbeitet (mv_main kennt keine Zeilenplaetze);
+  „alle Experten“ 8,4–8,8 ms wie vorher, MoE down Q6_K f32 aber 261 → 127–150 µs.
+- Genauigkeit gate·up 8-Bit: Abweichung zu exakt bis 1,34e-2 (blk.34, Produkt zweier gerundeter Skalarprodukte),
+  Kern gegen 8-Bit-Referenz 9e-7 → Pruefgrenze dort 2·TOL_Q8; ob das fuer Top-1/Logits reicht, muss Agent C am
+  echten Modell bestaetigen (sonst f32-MoE-Kerne nehmen, die bleiben).
+
+#### 7. Pruefungen
+
+`kcheck` beide Modelle gruen (Q4_K_XL 155, dense5 149 Pruefungen, Stand 9821ee9; Log `d-logs/kcheck-f.log`).
+Neu: alle 8-Bit-Kerne zusaetzlich **gegen eine CPU-Referenz mit derselben 8-Bit-Rundung** (Grenze 1e-3, gemessen
+1e-7…4e-4) und gegen exakt (1e-2); matvec_q N = 1/2/4/5/8/16, Ausgabekopf und K=4096 mit N=1/8, matvec_multi
+(DeltaNet- und Attention-Satz, N = 1/3/8, gemischt F32/Q4_K/Q5_K/Q6_K/Q8_0), MoE 8-Bit mit geteilten Experten
+(N=3), rmsnorm_q, quantize_x_op, matvec_q_gated, Q6_K-f32-Kern. `cargo build --release -j16`, `cargo test --release`
+gruen.
+
+#### 8. Offene Punkte
+
+1. N=8 ist rechenbegrenzt (Adressrechnung, s. 6). Moeglich: x der Spalten in Shared Memory mit 32-Bit-Adressen
+   und dauerhaften Arbeitsgruppen (je Gruppe viele Zeilen), oder QAct-Ablage mit (d, s) verschraenkt (−1 Ladebefehl
+   je Spalte bei K-Quants; aendert das dokumentierte QAct-Layout → nur mit Agent C).
+2. down-Experten Q5_K N=8: 1,64–1,76 × N=1 (Ziel 1,6).
+3. Barrieren: verschmolzenes Geruest spart 6 je Schicht; weitere Kandidaten: Router-Top-k mit geteiltem Experten
+   zusammen, Attention-Gate (Kopf-verschraenkt) direkt in die Quantisierung.
+4. Kleine K=4096-Matrizen mit wenig Zeilen (ssm_out/attn_output Q8_0): 72–81 %, nur 2048 Zeilen = 512 Gruppen.
+5. Q6_K-f32 bei K = 512 nur halbe Lanes (s. 6).
+
+## Offen
+
+OFFEN-PLAN 5.1g.
+
+## Verlauf
+
+- 05.12.2026: in vier Schritten auf .12 gebaut (A: Tokenizer, Modell, CPU-Referenz; B: Vulkan-Laufzeit und Kerne;
+  C: Vorwärtsrechnung auf der Grafik und MTP; D: Kerne für mehrere Spalten) und nach `main` übernommen.
+  Plan und Messreihe des Inhabers: `claude/RECHENWEG-PLAN.md`, `claude/LEISTUNG-MESSUNGEN.md` (Projektablage).

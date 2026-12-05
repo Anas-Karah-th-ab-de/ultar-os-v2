@@ -1,9 +1,17 @@
-# ultar-bus – integration notes
+# ultar-bus – the system bus (library, contracts, broker)
 
-Area: **system core (area 3)**, target folder `system/kern/ultar-bus`. Plan §3.0, §3.0b (L3), §3.6.
-Replaces state files in `/run` + polling (old `ultar-notify` log file and the 400 ms loop in `ultar-shell/src/notify.rs`).
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (descriptor passing `fd_pass` 5 of 5 on the Beelink, 2026-12-05; the broker runs in the booted image); Linux (crate tests)
 
-## What exists
+## Purpose
+
+The one way programs of the system talk to each other: typed, versioned calls and topics over Unix sockets, routed
+by the broker `ultar-busd`, with a default-deny policy per identity. It replaces state files in `/run` and polling.
+A call or its answer may carry open file descriptors, which is how files reach apps without file areas.
+
+## Structure
+
+Crate `system/core/ultar-bus` (version 0.9.0; library with wire format, client, broker and all contracts) and the
+daemon crate `system/core/ultar-busd` (arguments, shipped policy, app identities, descriptor budget).
 
 | Part | File(s) |
 |---|---|
@@ -13,17 +21,18 @@ Replaces state files in `/run` + polling (old `ultar-notify` log file and the 40
 | Identities + `PeerIdentity` trait and 3 implementations | `src/identity.rs` |
 | `Policy` / `Rule` (default deny) + TOML-subset reader | `src/policy.rs`, `src/policy_text.rs` |
 | Typed layer `Message` / `Topic` / `Call`, `Text` (i18n key + args) | `src/message.rs` |
-| First contracts | `src/messages/{devices,notify,settings,power,shell}.rs` |
-| Launcher contract (shell, Store: `launcher.list/start/install/uninstall` …) | `src/messages/launcher.rs` – documented in [ultar-launcher.md](ultar-launcher.md) |
-| Broker | `src/broker/{mod,conn,route,state}.rs` |
-| Client | `src/client/{mod,link,subscription,service}.rs` |
-| Daemon `ultar-busd` + ar/en/de message table | `src/bin/ultar-busd.rs`, `src/msg.rs` |
+| Contracts | `src/messages/` (63 files, one per service or topic group) |
+| Launcher contract | `src/messages/launcher.rs`, `launcher_files.rs` – documented in [ultar-launcher.md](ultar-launcher.md) |
+| Broker | `src/broker/` (`mod.rs`, `conn.rs`, `route.rs`, `state.rs`, `gate.rs`, `observe.rs`, `wake.rs`) |
+| Client | `src/client/` (`mod.rs`, `link.rs`, `subscription.rs`, `service.rs`, `kept.rs`) |
+| Frames with descriptors | `src/fds.rs` |
+| Daemon `ultar-busd` | `system/core/ultar-busd/src/` (`main.rs`, `args.rs`, `apps.rs`, `budget.rs`, `enforce.rs`, `tokens.rs`); message table ar/en/de in `ultar-bus/src/msg.rs` |
+| Shipped policy | `rootfs/etc/ultar/bus-policy.toml` |
 
 Dependencies: `serde` (derive), `postcard` (`alloc` only; pulls `cobs` → `thiserror`, all pure Rust). Dev only: `toml`.
 No tokio, no libc, no `unsafe` (`#![forbid(unsafe_code)]`). Static build verified:
-`RUSTFLAGS="-C target-feature=+crt-static" cargo build --release` → static-pie `ultar-busd`, 1.8 MB unstripped.
 
-## Public API (summary)
+### Public API (summary)
 
 ```rust
 // Broker
@@ -51,7 +60,7 @@ trait Topic: Message { const TOPIC: &str; const RETAINED: bool = false }
 trait Call: Message { const SERVICE: &str; const METHOD: &str; type Reply: Message }
 ```
 
-### How a service uses it (example: notification service)
+#### How a service uses it (example: notification service)
 
 ```rust
 let bus = Client::connect(socket, ClientOptions::named("notifyd"))?;
@@ -67,7 +76,42 @@ inbox.run(|request| {
 Shell: `let posted = bus.subscribe::<notify::Posted>()?; loop { let n = posted.recv()?; … }` – blocks, no polling.
 App: `bus.call(&notify::Post{..}, Duration::from_secs(2))?`.
 
-## Behaviour that other crates can rely on
+### Policy file (TOML)
+
+```toml
+[[rule]]
+identity  = "system.settingsd"        # exact, "app.*" or "*"
+register  = ["settings"]
+publish   = ["settings.changed"]
+subscribe = ["devices.*"]
+call      = ["notify.post"]           # service.method, "service.*", "*"
+pass_fd   = ["files.import"]          # calls that may carry open descriptors (see below)
+```
+`Policy::from_toml_str` / `Policy::load` use a built-in reader for exactly this subset (no `toml` runtime dependency).
+`Policy`/`Rule` also derive serde, so `toml::from_str::<Policy>` works too; a test proves both agree.
+
+### Authentication
+
+Peer credentials are behind traits (`src/identity.rs`):
+- `FixedIdentity` – one identity per listening socket; the kernel enforces access through the socket file's
+  owner/mode or by mounting only that socket into an app cell. Usable today, used by `ultar-busd --listen PATH=IDENTITY`.
+- `TokenIdentity` – secret in the handshake (token file readable only by the program's user).
+- `CredentialIdentity<S: CredentialSource>` – uid → identity. The real source (`SO_PEERCRED`) is
+  `KernelCredentials` in `system/core/ultar-service/src/peercred.rs`; `StaticCredentials` is for tests.
+- `AppIdentity` (`ultar-busd/src/apps.rs`) – the identity of an app in its cell.
+
+### Contract conventions
+
+1. `shell.mode` is **retained** (late-starting apps need it), like capabilities and power.
+2. Notification body is `Body::{Empty, Localized(Text), Verbatim(String)}` – `Verbatim` only for content written
+   by people (SMS/chat text). Titles and all interface text are `Text { key, args }`.
+3. Contract struct names: `notify::{Post, PostReply, Posted, Urgency, Category}`, `settings::{Get, GetReply, Set,
+   SetReply, Changed, SettingValue}`, `devices::{Capabilities, Capability, Availability, DriverState, DriverPhase}`,
+   `power::{PowerState, PowerSource, PowerProfile, ThermalLevel}`, `shell::{ShellMode, Mode}`. All `VERSION = 1`.
+   Later contracts carry their own version, e.g. `net.state` (`NetState`) has `VERSION = 3`.
+4. `ultar-busd` needs `--policy FILE` or explicit `--allow-all`; without either it refuses to start.
+
+## Behaviour and limits
 
 - **Wire:** `"UBUS" | version u16 LE | 0u16` once per direction, then `u32 LE length | postcard(Envelope)`.
   `Envelope { kind, id, target, method, version, flags, origin, payload }`, kinds
@@ -91,26 +135,12 @@ App: `bus.call(&notify::Post{..}, Duration::from_secs(2))?`.
 - **Idle:** blocking I/O only, no timers. Measured in `tests/idle.rs`: 0 context switches in 1.5 s over all bus threads.
 - **Threads:** broker = 1 acceptor per socket + 2 per connection (128/256 KiB stacks); client = 1 reader.
 
-## Policy file (TOML)
-
-```toml
-[[rule]]
-identity  = "system.settingsd"        # exact, "app.*" or "*"
-register  = ["settings"]
-publish   = ["settings.changed"]
-subscribe = ["devices.*"]
-call      = ["notify.post"]           # service.method, "service.*", "*"
-pass_fd   = ["files.import"]          # calls that may carry open descriptors (see below)
-```
-`Policy::from_toml_str` / `Policy::load` use a built-in reader for exactly this subset (no `toml` runtime dependency).
-`Policy`/`Rule` also derive serde, so `toml::from_str::<Policy>` works too; a test proves both agree.
-
-## Open descriptors with a call or its answer (04.12., `0a6e768`)
+### Open descriptors with a call or its answer
 
 A request and its answer may each carry up to 4 open descriptors (`wire::MAX_FDS`). The owner of a file opens
 it and hands the open file over; the receiver needs no access to the path. This is what apps without file
 areas need from the file picker (`docs/OFFEN-PLAN.md` 9.2) and what the device group needs for files (6.1) –
-both use it since 04.12. through the launcher ("Who uses it" below).
+both use it through the launcher ("Who uses it" below).
 
 - **API:** `Client::request_with_fds` / `call_with_fds` (send `&[BorrowedFd]`, get the reply and a
   `Vec<OwnedFd>` back); in a service `IncomingRequest::fds` / `take_fds` and `reply_with_fds` /
@@ -135,43 +165,22 @@ both use it since 04.12. through the launcher ("Who uses it" below).
   calls that wait for a service being woken.
 - **Where:** `src/fds.rs` (frames with descriptors), `ultar-sys::fdpass` (`sendmsg`/`recvmsg` through
   `rustix`, no `unsafe`), `broker/route.rs`, `broker/state.rs`.
-- **Tests (Linux x86_64, all green 04.12.):** `tests/fd_pass.rs` (5: the service reads the caller's file, the
-  caller reads the service's file, refusal without the right in both directions and for an absent service,
-  the limit in the client and in the broker, a plainly reading peer), `tests/fd_leak.rs` (number of open
-  descriptors of the process before and after 50 rounds of all those cases; a leak planted on purpose made
-  it fail), unit tests in `fds.rs`, `policy.rs`, `wire.rs` and `ultar-sys/src/fdpass.rs`.
 
-Open:
-
-- **Not run on the Ultar kernel, not booted in an image.** Since this change every read after the handshake
-  is a `recvmsg` (before: `read`), in broker and client. The kernel has `recvmsg`/`sendmsg` with `SCM_RIGHTS`,
-  `MSG_CMSG_CLOEXEC`, `SO_RCVTIMEO` and the wake-up on `shutdown` on the same path as `recv`
-  (`kernel/ultar-kern/src/scm.rs`, read only for this work) – but nobody has started the new broker on it.
-- The users (below) ran on Linux only; the shipped rule was never loaded by a broker on the Ultar kernel.
-- Events cannot carry descriptors (each subscriber would need its own).
-- The descriptor budget of `ultar-busd` (`budget.rs`, reserve 32) does not count descriptors on their way
-  (at most 16 per connection that is being sent some). At the limit the kernel cuts the surplus and the
-  sender's connection ends – closed, not leaked.
-- A kernel may refuse to send a descriptor (the Ultar kernel: listening sockets and some connected ones). The
-  client then reports the I/O error and keeps its connection; untested, Linux refuses nothing of the kind.
-- A receiver cannot turn down descriptors it did not ask for other than by dropping them (which closes them).
-
-### Who uses it (04.12., branch `offen/fd-nutzen`)
+#### Who uses it
 
 One service passes descriptors, and only with answers: the launcher, the one service that reaches the
 person's file areas (`ultar-launcher/src/handover.rs`, contract `messages/launcher_files.rs`).
 
 | Answer | Who may call | What the descriptor is |
 |---|---|---|
-| `launcher.file_send` | `system.mesh` (also needs the pseudo method `launcher.files`) | the one regular file of an area the person chose to send, `O_RDONLY` – since 05.12. only against a ticket (`launcher.file_ticket`: `app.files`; `launcher.pick_ticket`: `system.agentd`; neither carries a descriptor), good once |
+| `launcher.file_send` | `system.mesh` (also needs the pseudo method `launcher.files`) | the one regular file of an area the person chose to send, `O_RDONLY` – only against a ticket (`launcher.file_ticket`: `app.files`; `launcher.pick_ticket`: `system.agentd`; neither carries a descriptor), good once |
 | `launcher.file_receive` (ended by `file_keep`, no descriptor) | `system.mesh` (same) | a new hidden part file in the downloads, `O_WRONLY`; named only when whole, never replacing |
-| `launcher.pick` | `app.editor`, since 05.12. `app.doc`, `app.sheet`, `app.pdf` | the file the person chose in the Files window: `O_RDONLY`; to edit (`Purpose::Edit`, 05.12.) that same existing file `O_RDWR`; or for "save as" a file just made (`O_CREAT \| O_EXCL`), `O_WRONLY` |
-
-| `launcher.save_begin` (05.12.) | `app.editor`, `app.doc`, `app.sheet` | a new hidden copy beside a file the person chose for the caller, `O_WRONLY`; `launcher.save_end` moves it onto the file |
+| `launcher.pick` | `app.editor`, `app.doc`, `app.sheet`, `app.pdf` | the file the person chose in the Files window: `O_RDONLY`; to edit (`Purpose::Edit`) that same existing file `O_RDWR`; or for "save as" a file just made (`O_CREAT \| O_EXCL`), `O_WRONLY` |
+| `launcher.save_begin` | `app.editor`, `app.doc`, `app.sheet` | a new hidden copy beside a file the person chose for the caller, `O_WRONLY`; `launcher.save_end` moves it onto the file |
 
 Shipped rule: `system.launcher` has `pass_fd = ["launcher.file_send", "launcher.file_receive",
 "launcher.pick", "launcher.save_begin"]` (test `ultar-busd` `policy_tests.rs`,
-`open_files_come_from_the_launcher_alone_and_only_with_four_answers`). Since 05.12. four apps pass a
+`open_files_come_from_the_launcher_alone_and_only_with_four_answers`). Four apps pass a
 descriptor **in**, to the launcher only and only as the proof of which file they mean:
 `pass_fd = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]` for `app.editor`,
 `app.doc`, `app.sheet`, and `["launcher.file_offer"]` for `app.pdf` (test
@@ -185,53 +194,15 @@ A service is not told when the broker drops its answer for want of `pass_fd`: wi
 file or an empty "save as" file can stay behind (part files are removed at the launcher's next start and
 after 24 hours).
 
-## Authentication
+### Limits
 
-`UnixStream::peer_cred` is **unstable** on rustc 1.97 and the crate forbids `unsafe`, so peer credentials are behind traits:
-- `FixedIdentity` – one identity per listening socket; the kernel enforces access through the socket file's
-  owner/mode or by mounting only that socket into an app cell. Usable today, used by `ultar-busd --listen PATH=IDENTITY`.
-- `TokenIdentity` – secret in the handshake (token file readable only by the program's user).
-- `CredentialIdentity<S: CredentialSource>` – uid → identity. **Open:** the HAL must supply the real
-  `CredentialSource` (`SO_PEERCRED`); only `StaticCredentials` (test/dev) is included.
-
-## Decisions I took (please confirm)
-
-1. `shell.mode` is **retained** as well (late-starting apps need it); the task only named capabilities and power.
-2. Notification body is `Body::{Empty, Localized(Text), Verbatim(String)}` – `Verbatim` only for content written
-   by people (SMS/chat text). Titles and all interface text are `Text { key, args }`.
-3. Contract struct names: `notify::{Post, PostReply, Posted, Urgency, Category}`, `settings::{Get, GetReply, Set,
-   SetReply, Changed, SettingValue}`, `devices::{Capabilities, Capability, Availability, DriverState, DriverPhase}`,
-   `power::{PowerState, PowerSource, PowerProfile, ThermalLevel}`, `shell::{ShellMode, Mode}`. All `VERSION = 1`.
-4. `ultar-busd` needs `--policy FILE` or explicit `--allow-all`; without either it refuses to start.
-
-## Test results (rustc 1.97.0, x86_64 Linux, 2 cores)
-
-`cargo fmt --check` clean · `cargo clippy --all-targets -- -D warnings` clean · `cargo doc` with `-D warnings` clean.
-`cargo test -j1` run **5 times in a row: 139 passed, 0 failed, 1 ignored each time.**
-
-| Binary | Tests |
-|---|---|
-| lib unit tests | 73 |
-| `ultar-busd` unit tests (argument parsing) | 5 |
-| `tests/request.rs` | 12 |
-| `tests/pubsub.rs` | 11 |
-| `tests/permissions.rs` | 10 |
-| `tests/robustness.rs` | 15 |
-| `tests/reconnect.rs` | 9 |
-| `tests/load.rs` (50 clients, fuzz loop with fixed xorshift seed) | 2 (+1 ignored benchmark) |
-| `tests/idle.rs` | 1 |
-| doc test (compile only, `no_run`) | 1 |
-
-Benchmark (`cargo test --release --test load -- --ignored --nocapture`, two runs, shared 2-core machine):
-request/response mean 36–53 µs, p50 33–40 µs, p99 69–146 µs (19–28 k calls/s);
-publish/subscribe 165–180 k messages/s (64-byte payload, one subscriber).
-
-## Not done / not tested – honest list
-
-- **Ultar kernel not tested.** The implementation relies on Linux semantics that the kernel must provide for
-  `AF_UNIX` stream sockets: `shutdown(SHUT_RD)` wakes a thread blocked in `read`, `SO_RCVTIMEO`/`SO_SNDTIMEO`
-  (std `set_read_timeout`/`set_write_timeout`), `connect` to a stale socket file fails. No aarch64 build was tried.
-- Real `SO_PEERCRED` source missing (see above).
+- Events cannot carry descriptors (each subscriber would need its own).
+- The descriptor budget of `ultar-busd` (`budget.rs`, reserve 32) does not count descriptors on their way
+  (at most 16 per connection that is being sent some). At the limit the kernel cuts the surplus and the
+  sender's connection ends – closed, not leaked.
+- A kernel may refuse to send a descriptor (the Ultar kernel: listening sockets and some connected ones). The
+  client then reports the I/O error and keeps its connection; untested, Linux refuses nothing of the kind.
+- A receiver cannot turn down descriptors it did not ask for other than by dropping them (which closes them).
 - Eviction of a real `Client` by a real broker (→ `Lagged` + reconnect) is only tested against a scripted fake broker;
   the broker side of eviction is tested with raw sockets.
 - `ServiceBusy`, subscription/retained limits and lazy purge of unanswered requests (`pending_ttl`) are unit-tested
@@ -241,6 +212,35 @@ publish/subscribe 165–180 k messages/s (64-byte payload, one subscriber).
   There is no per-subscriber flow control.
 - `Broker::set_policy` affects new operations only; existing subscriptions/registrations are not revoked.
 - The TOML subset reader is slightly more lenient than TOML in one spot (`[ [rule] ]` with spaces between brackets).
-- Not part of this crate yet: shared-memory hand-over for large buffers (§3.6), bus/socket activation of services,
-  signal handling in `ultar-busd` (std has none; on SIGTERM the socket file stays and is replaced as stale on next start),
-  clearing a retained topic, a `[workspace]` table still in `Cargo.toml` (coordinator removes it).
+- Not part of this crate: shared-memory hand-over for large buffers, signal handling in `ultar-busd` (on SIGTERM the
+  socket file stays and is replaced as stale on the next start), clearing a retained topic.
+
+## Verification
+
+- `system/core/ultar-bus/tests/`: `request.rs` (12), `pubsub.rs` (11), `permissions.rs` (10), `robustness.rs` (15),
+  `reconnect.rs` (10), `load.rs` (3, one of them the benchmark), `idle.rs` (1), `gate.rs` (3), `fd_pass.rs` (5),
+  `fd_leak.rs` (1), `bus_review_policy_diff.rs` (1); 179 unit tests in `src/`. Not run again on 2026-12-05.
+- Descriptor tests (Linux x86_64, all green 2026-12-04): `tests/fd_pass.rs` (5: the service reads the caller's file, the
+  caller reads the service's file, refusal without the right in both directions and for an absent service,
+  the limit in the client and in the broker, a plainly reading peer), `tests/fd_leak.rs` (number of open
+  descriptors of the process before and after 50 rounds of all those cases; a leak planted on purpose made
+  it fail), unit tests in `fds.rs`, `policy.rs`, `wire.rs` and `ultar-sys/src/fdpass.rs`.
+- Device (Beelink, 2026-12-05): `fd_pass` 5 of 5 (`docs/STAND.md`).
+- Benchmark recorded when the crate was written (`cargo test --release --test load -- --ignored --nocapture`,
+  shared 2-core machine):
+request/response mean 36–53 µs, p50 33–40 µs, p99 69–146 µs (19–28 k calls/s);
+publish/subscribe 165–180 k messages/s (64-byte payload, one subscriber).
+- Shipped policy: `ultar-busd` `policy_tests.rs`, `service_files_tests.rs`.
+
+## Open
+
+- see OFFEN-PLAN 6.1a–c – saving through the launcher on the device (two findings), launcher and mesh together as
+  real services.
+- see OFFEN-PLAN 9.2a–g – `launcher.pick` with the real Files window, trusted frame, apps not yet converted.
+
+## History
+
+- 2026-12-04 (`0a6e768`): descriptors with a call or its answer; since then every read after the handshake is a
+  `recvmsg`.
+- 2026-12-05: `launcher.pick` for `app.doc`, `app.sheet`, `app.pdf`; `launcher.save_begin`; apps prove a file by
+  descriptor (`launcher.file_offer`).

@@ -1,6 +1,8 @@
 # Architekturentscheidung Sicherheit
 
-KM Code Craft · Ultar OS v2 · Stand 30.11.2026 (main fb320e9) · **verbindlich**
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Entscheidung · Gilt: ja
+
+KM Code Craft · Ultar OS v2 · Entscheidung vom 30.11.2026 (main fb320e9) · **verbindlich**
 
 Fahrplan: [`ROADMAP-SECURITY.md`](ROADMAP-SECURITY.md) · Bedrohungsmodell: [`SECURITY-THREAT-MODEL.md`](SECURITY-THREAT-MODEL.md)
 

@@ -1,6 +1,12 @@
 # Ultar OS – Regeln für die App-Entwicklung
 
-KM Code Craft · Stand 23.11.2026 · gilt für Repo `ultar-os-v2` · Grundlage: `claude/UMBAU-PLAN.md` (§3.0, §3.3–3.7, §7), `claude/DESKTOP-ENTWURF.md`, `design/tokens.toml`
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Regel · Gilt: ja
+
+Wortlaut unverändert. Geprüft am 05.12.2026: `platform/app-api`, `docs/adr/` und `tests/shots/` gibt es unter diesen
+Namen im Repository nicht; Entscheidungen liegen in `docs/architecture/` und
+`docs/ARCHITECTURE-DECISION-SECURITY.md`. Verweise der Form `claude/…` meinen die Projektablage des Inhabers.
+
+KM Code Craft · Fassung vom 23.11.2026 · gilt für Repo `ultar-os-v2` · Grundlage: `claude/UMBAU-PLAN.md` (§3.0, §3.3–3.7, §7), `claude/DESKTOP-ENTWURF.md`, `design/tokens.toml`
 
 > Diese Regeln sind verbindlich für **jede** App: System-Apps von KM Code Craft (Bereich 6, `apps/`) und Fremd-Apps (Bereich 7, `external/`, Store).
 > Was mit „MUSS“ markiert ist, prüft die CI (`ultar-check`) oder die Abnahme. Eine App, die eine MUSS-Regel bricht, kommt nicht auf `main` und nicht in den Store.

@@ -1,11 +1,17 @@
 # Texterkennung (`system/services/ultar-ocr`)
 
-Stand 02.12.2026 · **Erkennung, Dienst `ultar-ocrd`, „Bildschirmtext“ über den Bildschirmfoto-Dienst und der Weg des
-Helfers sind gebaut und mit den echten Modellen geprüft; an keinem Gerät gelaufen. Die Oberfläche „Text scannen“ fehlt.**
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Tests mit den echten Modellen, 02.12.2026); am Gerät nicht gelaufen
 
-Entscheidung des Inhabers (02.12.): eigene Erkennung mit KI-Modellen in reinem Rust, kein Tesseract.
+## Zweck
 
-## Was steht
+Eigene Texterkennung mit KI-Modellen in reinem Rust, ohne Netz und ohne Tesseract (Entscheidung des Inhabers,
+02.12.2026). Sie liest Text aus Bildern: für den Bildbetrachter („Text“ im geöffneten Bild), für den
+Bildschirmfoto-Dienst („Bildschirmtext“) und für den Helfer, der damit den Bildschirm auch ohne Bildeingang des
+Sprachmodells lesen kann.
+
+## Aufbau
+
+### Bibliothek
 
 * Bibliothek `ultar-ocr`: `Engine::load(dir)`, `Engine::recognize(&Picture) -> Vec<Line>` (Text in Lesereihenfolge, Ort der
   Zeile, Sicherheit). Läuft in `tract` (reines Rust, wie der Gesichtsdienst), ohne Netz.
@@ -16,7 +22,7 @@ Entscheidung des Inhabers (02.12.): eigene Erkennung mit KI-Modellen in reinem R
   Zahlen darin behalten ihre Richtung. Zeilen ohne arabische Buchstaben liest zusätzlich das lateinische Modell (ß,
   Akzente).
 
-## Dienst und Wege (02.12.)
+### Dienst und Wege
 
 | Aufruf | Wer bietet | Was |
 |---|---|---|
@@ -27,23 +33,36 @@ Entscheidung des Inhabers (02.12.): eigene Erkennung mit KI-Modellen in reinem R
 Hilfen im Vertrag (`ultar_bus::messages::ocr`): `plain(lines)` – gesamter Text; `table(lines)` – Zeilen gleicher Höhe
 als Zellen einer Reihe, mit Tabulator getrennt („Als Tabelle kopieren“).
 
-Bus-Regeln: `ocr.read` darf nur `system.captured` rufen; `capture.text` dürfen Helfer und Hülle. Apps (Kamera, PDF)
-bekommen `ocr.read` mit ihrer Oberfläche.
+Bus-Regeln (`rootfs/etc/ultar/bus-policy.toml`): `ocr.read` dürfen der Bildschirmfoto-Dienst (`system.captured`) und
+der Bildbetrachter rufen; `capture.text` dürfen Helfer und Hülle. Kamera, PDF und Dateien haben keine Regel für
+`ocr.read`.
+
+Im Bildbetrachter ist „Text scannen“ gebaut (seit 03.12.2026, Commit 95d34956): `apps/ultar-images/src/text.rs`,
+`app_text.rs` – das geöffnete Bild geht an `ocr.read`, die Leiste zeigt die Zahl der gefundenen Zeilen und bietet
+„Alles kopieren“.
+
+### Modelle (im Repo unter `ocr/`)
+
+PP-OCRv5 „mobile“ (PaddleOCR), als ONNX aus dem Projekt „GreatV/oar-ocr“ v0.3.0; Herkunft und Lizenzhinweis in
+`ocr/README.md`. `tools/vm/make-vmware.sh` kopiert sie nach `/usr/lib/ultar/ocr/`.
+
+## Verhalten und Grenzen
 
 **Nur bei Bedarf** (`docs/architecture/adr-wecken-und-ruhe.md`): `ocrd` läuft nicht dauernd. Ein Aufruf von `ocr` weckt es
 (der Vermittler behält den Aufruf, bis der Dienst da ist – die erste Lesung dauert so lange länger), nach 2 min Ruhe
 geht es selbst; Wecken steht im Journal des Dienstverwalters.
+Dienstdatei `rootfs/etc/ultar/services/ocrd.toml`: `wake = ["call:ocr"]`, `idle_stop = 120`, Speichergrenze 768 MB
+(ungemessen).
 
-Hinweis: `busd` ist mit dem neuen Dienst in 32 Gruppen – die Grenze des Kerns. Der nächste eigene Dienstbenutzer braucht
-eine höhere Grenze oder teilt sich einen Prozess.
+- Ein Bild zur Zeit; ein zweiter Aufruf während einer Lesung bekommt `Busy`.
+- Schwäche des kleinen Lesemodells: Ziffern in arabischen Zeilen werden zu arabisch-indischen Ziffern („2.0“ → „٢“).
+- Gedrehte und schräge Zeilen werden nicht ausgerichtet (Zeilen sind aufrechte Rechtecke).
+- „Als Tabelle kopieren“ gibt es nur als Hilfe im Vertrag (`table`); „Schwärzen“, das Markieren einzelner Zeilen und
+  eine PDF-Ausgabe mit unsichtbarer Textschicht gibt es nicht.
+- Der Kern erlaubt einem Prozess 48 Zusatzgruppen (`MAX_GROUPS` in `kernel/ultar-kern/src/cred.rs`); der Vermittler
+  `busd` ist je Dienstbenutzer in einer Gruppe.
 
-## Modelle (im Repo unter `ocr/`)
-
-PP-OCRv5 „mobile“ (PaddleOCR), als ONNX aus `GreatV/oar-ocr` v0.3.0; Herkunft und Lizenzhinweis in `ocr/README.md`.
-`tools/vm/make-vmware.sh` kopiert sie nach `/usr/lib/ultar/ocr/` (und jetzt auch die Themenpakete nach
-`/usr/share/ultar/themes`, die im VMware-Abbild bisher fehlten).
-
-## Geprüft
+## Prüfung
 
 `tools/ocr-e2e/tests/models.rs` (läuft nur mit `ULTAR_OCR_MODELS=<Ordner>`): eine Seite, mit dem Textsatz des Systems gezeichnet, hell
 und dunkel, 1800×600, fünf Zeilen (Englisch, Deutsch mit Umlauten/ß/€, Arabisch, Arabisch mit Zahl). Ergebnis: alle
@@ -51,15 +70,15 @@ Zeilen gefunden; vier von fünf je Seite zeichengenau oder mit einem falschen Ze
 gemischte Zeile „الإصدار 2.0 متوفر الآن“ hat die Wörter richtig, die Zahl wird zu „٢“ – Schwäche des kleinen Modells.
 Zeit je Seite rund 1,3 s auf einem Kern des Bau-Rechners (Laden 0,1 s).
 
-Nicht geprüft: Fotos von Papier, Handschrift, schräger Text, Tabellen, große Seiten, Geräte (Beelink, Handy).
+Weitere Tests: Unit-Tests in `system/services/ultar-ocr/src` (`find.rs`, `read.rs`, `picture.rs`, `file.rs`,
+`service.rs`), `system/services/ultar-ocr/tests/quiet.rs`, im Bildbetrachter `apps/ultar-images/tests/text.rs` (mit
+einem Ersatz für den Dienst). Am 05.12.2026 nicht neu ausgeführt.
 
-## Fehlt bis „Text scannen“ wie bei Windows
+Nicht geprüft: Fotos von Papier, Handschrift, schräger Text, Tabellen, große Seiten, jedes Gerät (Beelink, Handy),
+Speicherbedarf und Tempo am Gerät.
 
-1. Oberfläche: im Bildschirmfoto-Werkzeug und im Scanner der Kamera „Text scannen“ – Zeilen markierbar, „Gesamten Text
-   kopieren“, „Als Tabelle kopieren“, „Schwärzen“; Markieren von Text auf dem Bildschirm wie bei Android (Taste lang
-   drücken) als Geste der Hülle.
-2. `ocr.read` für Apps (Kamera, PDF, Dateien) mit Bus-Regel je App.
-3. PDF aus dem Scanner mit unsichtbarer Textschicht (durchsuchbar).
-4. Güte: gedrehte/schräge Zeilen, Ziffern in arabischen Zeilen, wahlweise das größere Lesemodell; Tempo am Gerät messen
-   (Beelink, Handy), ggf. kleinere Eingabe für den Bildschirm.
-5. Am Gerät: Dienst startet, Speicherbedarf (Grenze 768 MB gesetzt, ungemessen), Helfer liest den Bildschirm.
+## Offen
+
+- siehe OFFEN-PLAN 5.2b – „Text scannen“ in Kamera, Dateien und PDF; Lauf am Gerät.
+- siehe OFFEN-PLAN 1.2b und 9.7a – Texterkennung am Beelink gegen den echten `ultar-ocrd`.
+- siehe OFFEN-PLAN 5.7 – Texterkennung, Rest.

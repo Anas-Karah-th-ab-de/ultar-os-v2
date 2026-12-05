@@ -1,9 +1,11 @@
 # Ultar OS – Umbauplan: Struktur, Trennung, Treiber im Installationsmedium
 
-> Verlauf: Dies ist der Umbauplan vom 22.11.2026. Was daraus heute offen ist, steht in `docs/OFFEN-PLAN.md`
-> (Abgleich 02.12.2026); der Stand je Phase in `docs/STAND.md`.
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Verlauf · Gilt: teilweise – nur die Abschnitte, auf die Code verweist (§3.0, §3.6, §3.7, §5, §7); sonst ersetzt durch `docs/STAND.md` und `docs/OFFEN-PLAN.md` (Pfade wie `crates/…`, `treiber/`, `plattform/` sind die von damals)
 
-KM Code Craft · Stand 22.11.2026 · Grundlage: Repo `ultar-os` (main, 14f037c) · Maßstab: Ubuntu 26.04 LTS Desktop
+> Verlauf: Dies ist der Umbauplan vom 22.11.2026. Was daraus heute offen ist, steht in `docs/OFFEN-PLAN.md`,
+> der geltende Stand in `docs/STAND.md`.
+
+KM Code Craft · Fassung vom 22.11.2026 · Grundlage: Repo `ultar-os` (main, 14f037c) · Maßstab: Ubuntu 26.04 LTS Desktop
 
 > Ziel: Ultar OS wird ein sauber geschichtetes System nach Clean Code, das auf jedem Gerät mindestens so gut
 > funktioniert wie Ubuntu 26.04 Desktop – mit klarer Trennung *gemeinsam / Handy / Desktop*, Treibern im

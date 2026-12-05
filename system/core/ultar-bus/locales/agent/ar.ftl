@@ -14,15 +14,15 @@ agent.minimal.help = لا يوجد نموذج لغوي على هذا الجها�
 agent.action.restart = إعادة تشغيل هذا الجهاز
 agent.action.power_off = إيقاف تشغيل هذا الجهاز
 agent.action.suspend = وضع هذا الجهاز في السكون
-agent.action.setting_set = تغيير إعداد حسّاس في النظام
-agent.action.flow_delete = حذف مهمة تلقائية
-agent.action.forget = نسيان ملاحظات يحتفظ بها المساعد لك
-agent.action.task_delete = حذف مهام من قائمتك
-agent.action.close_app = إغلاق تطبيق؛ يضيع ما لم يُحفظ فيه
+agent.action.setting_set = تغيير الإعداد الحسّاس {arg0} إلى "{arg1}"
+agent.action.flow_delete = حذف المهمة التلقائية "{arg0}"
+agent.action.forget = نسيان الملاحظة {arg0} التي يحتفظ بها المساعد لك (all = كل الملاحظات)
+agent.action.task_delete = حذف المهمة {arg0} من قائمتك (all = كل المهام)
+agent.action.close_app = إغلاق التطبيق {arg0}؛ يضيع ما لم يُحفظ فيه
 agent.action.send_text = إرسال رسالة إلى {arg0}، نصّها بالضبط: «{arg1}»
 agent.action.sign_out = تسجيل الخروج وإغلاق التطبيقات المفتوحة
 agent.action.see_screen = السماح للمساعد برؤية الشاشة (التقاط صورة للشاشة)
-agent.action.office_change = تغيير المستند {arg0} بواسطة Ultar Office ({arg1}) وحفظه
+agent.action.office_change = تغيير المستند {arg1} بواسطة Ultar Office ({arg0}، الوسائط {arg2}) وحفظه
 agent.office.unavailable = Ultar Office غير مثبّت على هذا الجهاز أو تعذّر تشغيله، لذلك لا أستطيع قراءة المستندات أو تغييرها. ثبّته من المتجر ثم اسأل مرة أخرى.
 agent.help.pairing = تقرن جهازين من أجهزتك من الإعدادات › الترابط: يعرض أحدهما رمزًا من ستة أرقام ويكتبه الآخر. الرمز صالح خمس دقائق وخمس محاولات.
 agent.help.continue = للمتابعة على جهاز آخر افتح قائمة التطبيق في الشريط العلوي واختر «المتابعة على جهاز آخر» أو اضغط Super+M. يسأل الجهاز الآخر صاحبه قبل أن يُفتح أي شيء.

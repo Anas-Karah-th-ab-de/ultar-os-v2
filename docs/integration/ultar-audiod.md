@@ -1,5 +1,9 @@
 # ultar-audiod: der Tonserver (Mischer, Mikrofon, Anruf-Vorrang, Echo-Unterdrückung)
 
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Tests mit Fake-Karte und `snd-aloop`); QEMU (USB-Tonkarten, CI auf .8); Ton-Ausgabe am Gerät unbelegt
+
+## Zweck
+
 `ultar-audiod` ist neben Lautstärke, Stumm und Ausgang der **einzige Halter** des Kernel-Knotens
 `/dev/ultar/pcm` (48 kHz, 16 bit, Stereo, Recht `sound`). Alle anderen Programme spielen und
 nehmen über **einen eigenen Strom-Socket** auf; der Server mischt, senkt, verteilt das Mikrofon
@@ -17,13 +21,19 @@ und entfernt auf Wunsch das Echo. Kein anderer Dienst und keine App hält das Re
   Ströme mit `NoDevice` abgelehnt (der Client läuft still); sie wird alle 2 s neu gesucht.
 * **Taktung** über die Wanduhr: Schritte von 5 ms (beschäftigt) oder 20 ms (leer), die Warteschlange
   der Karte wird auf 10 ms (480 Frames) gehalten; die Füllung wird aus Geschriebenem minus
-  Verstrichenem geschätzt, weil der Kernel keine Füllstand-Abfrage hat (siehe „Lücken des Kerns“).
+  Verstrichenem geschätzt, weil der Kernel keine Füllstand-Abfrage hat (siehe „Grenzen des Kerns“).
+* **Ausgang und Mikrofon** (`src/nodecards.rs`, `src/inputs.rs`): die Tonknoten des Ultar-Kerns – die eingebaute
+  Karte, `pcm-usb<N>` (spielt und nimmt auf) und `mic-usb<N>` (nimmt nur auf). Ohne Wahl nimmt der Dienst ein
+  reines Mikrofon-Gerät, wenn eines steckt, sonst die Karte, die spielt.
 
-## Strom-Protokoll (`system/core/ultar-audio-stream`, Crate `ultar-audio-stream`)
+Im Abbild (`rootfs/etc/ultar/services/audiod.toml`): Benutzer 823, Gruppe 830, Recht `sound`, Zustand in
+`/data/ultar/audio`, `--streams system.calld:829,system.mediad:824,app.browser:launcher,app.foreign:profile`.
+
+### Strom-Protokoll (`system/core/ultar-audio-stream`, Crate `ultar-audio-stream`)
 
 Ein Programm verbindet sich mit **seinem** Socket `<stream-dir>/<Identität>.sock`
-(`/run/ultar/audio/system.calld.sock`, …). Der Socket ist die Identität, wie bei den Bus-Sockets
-nicht wie bei den Bus-Sockets: `audiod` besitzt die Sockets (Modus `0666`, jeder darf verbinden) und
+(`/run/ultar/audio/system.calld.sock`, …). Der Socket ist die Identität
+– anders als bei den Bus-Sockets: `audiod` besitzt die Sockets (Modus `0666`, jeder darf verbinden) und
 fragt beim `accept` die Peer-Credentials des Kernels (`SO_PEERCRED`, `ultar-service::peercred`).
 Die Benutzer-ID des Peers muss die des Sockets sein (`system.calld` = 829, `system.mediad` = 824,
 `rootfs/etc/ultar/ids.toml`), sonst wird die Verbindung ohne Antwort geschlossen
@@ -52,7 +62,7 @@ entfernt, die anderen laufen weiter (Test `a_client_that_dies_or_stops_reading_n
 Der Client (`client::Stream`) ist nicht blockierend, begrenzt seinen Rückstau auf 200 ms und zählt,
 was er verwirft.
 
-### Entscheidung: rohes PCM über den Socket, nicht ein Ring im gemeinsamen Speicher
+#### Entscheidung: rohes PCM über den Socket, nicht ein Ring im gemeinsamen Speicher
 
 Ein `memfd`-Ring braucht `SCM_RIGHTS` (Deskriptor über den Socket reichen), `mmap` und damit
 `unsafe`-Code in jedem Client und im Server; die Dienste verbieten `unsafe`
@@ -62,7 +72,7 @@ eine Sekunde 48-kHz-Stereo (1 920 000 Byte) über den Socket zu schieben und zu 
 **0,10 ms je Sekunde Ton**, also weit unter 1 % eines Kerns. Der Ring spart nichts, was zählt;
 der Socket gibt dazu kostenlos Rückdruck, Lebenszeichen (EOF) und die Peer-Credentials.
 
-## Mischer (`src/mix.rs`)
+### Mischer (`src/mix.rs`)
 
 * Summe aller Ströme in 48 kHz Stereo mit `f32`, je Strom eine Lautstärke; die Summe läuft durch
   einen weichen Begrenzer (unverändert bis 0,8, danach `tanh` gegen, nie über 1,0): kein
@@ -73,7 +83,56 @@ der Socket gibt dazu kostenlos Rückdruck, Lebenszeichen (EOF) und die Peer-Cred
   größter Sprung zwischen zwei Abtastwerten bleibt klein).
 * Ein Strom endet erst, wenn sein Rest gespielt ist; der Platz je Strom ist begrenzt (100 ms Frames).
 
-## Vorrang und Absenken
+### Bus-Vertrag (`ultar_bus::messages::audio`)
+
+- `audio.state` (gehalten), `audio.set_volume`, `audio.set_mute`.
+- `audio.outputs` / `audio.set_output`: Ausgang wählen.
+- `audio.inputs` / `audio.set_input`: Mikrofon getrennt vom Ausgang wählen (`src/inputs.rs`, `src/service.rs`).
+  Gebaut; die Wahl wird nicht in der Zustandsdatei gespeichert, und außerhalb des Tonservers ruft sie niemand (in
+  den Einstellungen gibt es keine Auswahl).
+
+Mikrofon über den Bus (für die Sprachsteuerung), wie `voice.rs` es festlegt:
+
+* `audio.capture {on}` ist eine **Leihe von 60 s**; `ultar-voiced` erneuert sie alle 20 s. Läuft sie
+  ab (voiced stirbt), geht das Mikrofon aus.
+* `audio.mic`: Blöcke zu 320 Abtastwerten, 16 kHz mono (nicht gehalten).
+* `audio.mic_state` (`MicState {in_use, users}`, gehalten): die Shell kann „Mikrofon in
+  Gebrauch“ anzeigen; sie umfasst Bus-Leihen **und** Strom-Aufnahmen. Die Regel der Shell abonniert
+  das Thema.
+* `audio.play {samples, rate}`: ein Klang als Hinweis; die Antwort kommt, wenn er gespielt ist.
+
+`audio.streams` (`AudioStreams {apps}`, gehalten, nur bei Änderung): die Starter-Kennungen der Programme mit
+offenem Strom (Wiedergabe oder Aufnahme) – ein fremdes Programm mit seiner eigenen Kennung, nicht als
+`app.foreign`; nur der Starter abonniert es (Leichtschlaf, `docs/integration/ultar-launcher.md` „Light sleep“).
+
+### Clients
+
+| Client | Strom | Umsetzung |
+|---|---|---|
+| `calld` (SIM, ID, Mesh-Relais) | Klasse Anruf, beides, 16 kHz mono, Echo-Unterdrückung | `src/pcm.rs`: `PcmAudio` ist ein Strom; `--audio SOCKET` (Standard `/run/ultar/audio/system.calld.sock`); Mesh-Gast: `StreamTap` (48 kHz mono, Anruf, Echo-Unterdrückung); `--mesh-modem-pcm` bleibt ein eigener Knoten (Modem, kein Mikrofon) |
+| `mediad` (dort abspielen) | Medien, spielen, 48 kHz mono | `StreamSink`; `--there-sink SOCKET`; kein Recht `sound` |
+| `voiced` | Bus: `audio.capture`/`audio.mic`/`audio.play` | Leihe wird alle 20 s erneuert; Prozess-Test gegen den **echten** `audiod` |
+| `servo-host` | Medien, spielen, 48 kHz Stereo | `src/pcm.rs`, `src/media/gst.rs`; `--audio-socket`; liegt der Socket nicht in einem Ordner der Zelle, wird die Zelle abgelehnt |
+| `apps/ultar-web` | Medien, spielen | `src/media/sink.rs`; Manifest ohne Kernel-Recht |
+
+Die **Einstellung Mono** (`accessibility.mono_audio`) wirkt im Mischer von `audiod` (beide Kanäle in jeden
+Lautsprecher, für alle Ströme); `audiod` liest und abonniert sie über den Bus. Der Kernel-Schalter
+`/dev/ultar/pcm-mono` wird nicht benutzt.
+
+### ALSA-Zugang auf Linux (`ultar-hal-linux`, `sound/pcm.rs`)
+
+* `--alsa-play /dev/snd/pcmC0D0p [--alsa-capture /dev/snd/pcmC0D0c]` statt `--device` (Ultar-Kern)
+  oder `--play-file` (Dateien). `AlsaDevice` (`src/device.rs`) ist ein `Device` wie die anderen.
+* `Pcm` (`ultar-hal-linux::sound::pcm`): ein Strom, 48 kHz, S16_LE, zwei Kanäle, verschachtelt,
+  nicht blockierend. Ein `HW_PARAMS`-Aufruf (Periode 480 Frames = 10 ms, Ring 1920 Frames, sonst
+  überlässt er es dem Treiber), die Samples laufen über `read(2)`/`write(2)`; Unter- und
+  Überläufe (`EPIPE`, `ESTRPIPE`) werden mit `PREPARE` behoben und gezählt (`xruns`).
+  `unsafe` nur in `sound/pcm_ioctl.rs` (vier Ioctls ohne Zeiger: `HW_PARAMS`, `DELAY`, `PREPARE`,
+  `DROP`), wie beim Steuerungscode in `sound/ioctl.rs`. Keine neue Abhängigkeit, kein `libasound`.
+
+## Verhalten und Grenzen
+
+### Vorrang und Absenken
 
 Nur **Medien** werden abgesenkt; Anruf, Klingeln und Hinweise nie. Es gilt die stärkste aktive Klasse
 (aktiv: Ton im Puffer oder in den letzten 300 ms):
@@ -88,7 +147,7 @@ Das Absenken dauert 10 ms, das Zurückkehren 250 ms (kein Pumpen). Sprachsteueru
 niemanden: ihr Zuhören ist ein reines Aufnahme-Abonnement ohne eigenen Ton; ihre Hinweise sind die
 Klasse „Hinweis“ und werden auch während eines Anrufs gespielt (nur Medien werden gesenkt).
 
-## Rechte
+### Rechte
 
 Was ein Programm darf, steht in `rootfs/etc/ultar/bus-policy.toml` als Pseudo-Methoden der Regel
 seiner Identität (`Policy::may_call(identität, "audio", methode)`), nicht in einer zweiten Liste:
@@ -112,23 +171,10 @@ ist in **keiner** Gruppe der Clients (eine Gruppe von `calld`/`mediad` würde au
 Log-Sockets (`0660`) öffnen). Beweis: `engine_tests::a_peer_with_another_user_id_is_not_the_identity_and_is_closed`,
 `shipped_services::the_sound_server_knows_its_clients_by_user_id_and_shares_no_group_with_them`.
 
-## Mikrofon über den Bus (für Sprachsteuerung)
+Für `audio.ring` gibt es in `bus-policy.toml` keine Regel: kein Dienst spielt das Klingeln über den Server. Die
+Klasse und ihr Absenken (−12 dB) sind getestet, die Verdrahtung des Klingeltons nicht.
 
-Genau wie `voice.rs` es festlegt:
-
-* `audio.capture {on}` ist eine **Leihe von 60 s**; `ultar-voiced` erneuert sie alle 20 s. Läuft sie
-  ab (voiced stirbt), geht das Mikrofon aus.
-* `audio.mic`: Blöcke zu 320 Abtastwerten, 16 kHz mono (nicht gehalten).
-* `audio.mic_state` (**neu**, `MicState {in_use, users}`, gehalten): die Shell kann „Mikrofon in
-  Gebrauch“ anzeigen; sie umfasst Bus-Leihen **und** Strom-Aufnahmen. Die Regel der Shell abonniert
-  das Thema.
-* `audio.play {samples, rate}`: ein Klang als Hinweis; die Antwort kommt, wenn er gespielt ist.
-
-`audio.streams` (`AudioStreams {apps}`, gehalten, nur bei Änderung): die Starter-Kennungen der Programme mit
-offenem Strom (Wiedergabe oder Aufnahme) – ein fremdes Programm mit seiner eigenen Kennung, nicht als
-`app.foreign`; nur der Starter abonniert es (Leichtschlaf, `docs/integration/ultar-launcher.md` „Light sleep“).
-
-## Echo-Unterdrückung (`src/aec.rs`)
+### Echo-Unterdrückung (`src/aec.rs`)
 
 Reines Rust, ohne neue Bibliothek: partitionierter Block-Frequenzbereich-Filter (PBFDAF) bei 16 kHz,
 Block 128, 16 Partitionen (**128 ms** Echoweg), eigene Radix-2-FFT. Nur für Ströme mit
@@ -149,7 +195,7 @@ Messungen (synthetisches Echo, Test auf dem Entwicklungsserver):
 | Doppelsprechen: Nahe Sprecherin über dem Rest | gefordert > 12 dB, Pausen der Nahen > 15 dB |
 | Gegenstelle still | nichts wird verändert |
 
-**Was sie nicht kann** (ehrlich):
+Grenzen der Echo-Unterdrückung:
 
 * Nur **linear**: kein Restecho-Unterdrücker, kein Nichtlinearitäts-Modell (billige Lautsprecher
   verzerren; der Rest bleibt hörbar).
@@ -161,7 +207,7 @@ Messungen (synthetisches Echo, Test auf dem Entwicklungsserver):
 * Echoweg über 128 ms (große Räume, Bluetooth-Lautsprecher mit Verzögerung) wird nicht erfasst.
 * Alles ist mit **synthetischem** Echo gemessen, nicht mit einem echten Lautsprecher und Mikrofon.
 
-## Latenz
+### Latenz
 
 Budget: Wiedergabe ≤ 40 ms, Aufnahme ≤ 30 ms. Gemessen wird nur, was Software verantwortet
 (Engine mit Schritten von 5 ms in virtueller Zeit, Karte als Fake):
@@ -175,49 +221,42 @@ Budget: Wiedergabe ≤ 40 ms, Aufnahme ≤ 30 ms. Gemessen wird nur, was Softwar
 * Nicht enthalten: der Puffer des Treibers und der Wandler der echten Karte. Ob das Budget auf
   Hardware hält, ist **nicht bewiesen**.
 
-## Clients
+### Browser-Zelle
 
-| Client | Strom | Änderung |
-|---|---|---|
-| `calld` (SIM, ID, Mesh-Relais) | Klasse Anruf, beides, 16 kHz mono, Echo-Unterdrückung | `src/pcm.rs`: `PcmAudio` ist ein Strom; `--audio SOCKET` (Standard `/run/ultar/audio/system.calld.sock`); Mesh-Gast: `StreamTap` (48 kHz mono, Anruf, Echo-Unterdrückung); `--mesh-modem-pcm` bleibt ein eigener Knoten (Modem, kein Mikrofon) |
-| `mediad` (dort abspielen) | Medien, spielen, 48 kHz mono | `StreamSink`; `--there-sink SOCKET`; kein Recht `sound` mehr |
-| `voiced` | Bus: `audio.capture`/`audio.mic`/`audio.play` | Leihe wird alle 20 s erneuert; Prozess-Test gegen den **echten** `audiod` |
-| `servo-host` | Medien, spielen, 48 kHz Stereo | `src/pcm.rs`, `src/media/gst.rs`; `--audio-socket`; liegt der Socket nicht in einem Ordner der Zelle, wird die Zelle abgelehnt |
-| `apps/ultar-web` | Medien, spielen | `src/media/sink.rs`; Manifest ohne Kernel-Recht |
+`app.browser:launcher` in `--streams`: `audiod` fragt die Benutzer-ID der App beim Starter (Aufruf `list` des
+Dienstes `launcher`, alle 60 s,
+   bis dahin alle 5 s); keine feste ID. `ultar-web` legt den Socket als `audio.sock` in den
+   Ordner der Seitenzelle und leitet ihn mit einem Relay (`media/relay.rs`) unter der Benutzer-ID
+   des Browsers an `app.browser.sock` weiter. Beweis: `tests/browser_sound.rs` (ignoriert ohne
+Auf dem Ultar-Kern ist der Weg nicht belegt: ein Peer, den der Kern im Pid-Namensraum von `audiod` nicht sieht
+(Prozess-ID 0), wird abgewiesen; eine Seitenzelle mit eigenem Pid-Namensraum braucht dafür eine Lösung.
 
-Die **Einstellung Mono** (`accessibility.mono_audio`, vorher der Schalter `/dev/ultar/pcm-mono` in
-calld) wirkt jetzt im Mischer von `audiod` (beide Kanäle in jeden Lautsprecher, für alle Ströme);
-`audiod` liest und abonniert sie über den Bus. Der Kernel-Schalter wird nicht mehr benutzt.
+### Grenzen des Kerns
 
-## ALSA-Zugang auf Linux (`ultar-hal-linux`, `sound/pcm.rs`)
+* `SO_PEERCRED` und Benutzer-IDs gibt es im Ultar-Kern (`cred.rs`, `uds.rs`, Option 17): die
+  Prüfung von `audiod` gilt dort wie auf Linux, Anrufe, Medien und Sprachsteuerung behalten ihren
+  Ton. Nur ein Peer, den der Kern im Pid-Namensraum von `audiod` nicht sieht (Prozess-ID 0),
+  wird von `ultar_sys::peer_credentials` abgewiesen, auch mit der richtigen Benutzer-ID; Dienste
+  im selben Namensraum sind nicht betroffen. Ein älterer Kern ohne die Option
+  (vier Nullbytes) führt dazu, dass `audiod` jeden Client abweist (fail closed).
+* `/dev/ultar/pcm` hat **keine getrennten Raten** für Aufnahme und Wiedergabe und **keine
+  Füllstand-Abfrage**; `audiod` schätzt den Füllstand und geht von 48 kHz in beide Richtungen aus.
+  Eine Abfrage (`FIONREAD`-artig) und ein Zähler der gespielten Frames würden die Schätzung und
+  die Taktdrift der Echo-Unterdrückung ersetzen.
 
-* `--alsa-play /dev/snd/pcmC0D0p [--alsa-capture /dev/snd/pcmC0D0c]` statt `--device` (Ultar-Kern)
-  oder `--play-file` (Dateien). `AlsaDevice` (`src/device.rs`) ist ein `Device` wie die anderen.
-* `Pcm` (`ultar-hal-linux::sound::pcm`): ein Strom, 48 kHz, S16_LE, zwei Kanäle, verschachtelt,
-  nicht blockierend. Ein `HW_PARAMS`-Aufruf (Periode 480 Frames = 10 ms, Ring 1920 Frames, sonst
-  überlässt er es dem Treiber), die Samples laufen über `read(2)`/`write(2)`; Unter- und
-  Überläufe (`EPIPE`, `ESTRPIPE`) werden mit `PREPARE` behoben und gezählt (`xruns`).
-  `unsafe` nur in `sound/pcm_ioctl.rs` (vier Ioctls ohne Zeiger: `HW_PARAMS`, `DELAY`, `PREPARE`,
-  `DROP`), wie beim Steuerungscode in `sound/ioctl.rs`. Keine neue Abhängigkeit, kein `libasound`.
-* Beweise: Einheitentests (Ioctl-Nummern gegen `asound.h`, Aufbau der `snd_pcm_hw_params`, Treiber
-  mit anderer Rate wird abgewiesen, Datei/fehlender Knoten sind Fehler) und mit der echten Kernel-Karte
-  `snd-aloop` auf 192.168.100.12 (`ULTAR_ALSA_LOOP=<Kartennummer>`, sonst übersprungen):
-  `ultar-hal-linux/tests/pcm_loopback.rs`: 880 Hz hin und zurück, **881 Hz, Spitze 16383**, kein Xrun;
-  Unterlauf wird behoben (`xruns` = 1, danach nimmt der Strom wieder Samples), `flush` leert den Ring.
-  `ultar-audiod/tests/alsa_process.rs`: der **echte `ultar-audiod`-Prozess** mit `--alsa-play` und
-  `--alsa-capture` auf der Loopback-Karte: ein Medien-Client spielt 1 kHz, am anderen Ende der
-  Karte kommen **0,500** Amplitude an; ein Ton am anderen Ende der Mikrofon-Seite erreicht einen
-  aufnehmenden Client mit **0,500** (je 2 s gemessen). `snd-aloop` wurde nur auf .12 geladen und danach
-  wieder entladen.
-* Nicht bewiesen: eine echte Lautsprecher-/Mikrofon-Hardware (die Karten auf .12 wurden nicht
-  angefasst), andere Raten als 48 kHz (der Treiber muss 48 kHz stereo S16 anbieten, sonst
-  wird er abgewiesen; eine Umrechnung gibt es nicht), Hotplug (`audiod` öffnet die Karte neu, wenn sie weg war,
-  wie bei der Kernel-Karte).
+### Weitere Grenzen
 
-## Tests (Beweise)
+* Die Auswahl der ALSA-Karte (`pcmC<N>D<M>`) steht in `audiod.toml` nicht fest; sie hängt von der Maschine ab. Andere
+  Raten als 48 kHz weist der ALSA-Zugang ab (keine Umrechnung dort).
+* SIM-Sprachpfad: kein Modem-PCM-Pfad im System.
+* Echo-Unterdrückung: kein Test mit echtem Raum.
+
+## Prüfung
+
+Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
 
 * `stream` (6 + Kostenmessung): Hello/Antwort, Client, Rückstau.
-* `ultar-audiod --lib` (36): Mischer (Summe, Begrenzer, Lautstärke, viele Ströme, Absenken),
+* `ultar-audiod --lib` (58 Testfunktionen): Mischer (Summe, Begrenzer, Lautstärke, viele Ströme, Absenken),
   Aufnahme (Verteilung an Clients mit eigener Rate), Rechte, Engine (Ströme mehrerer Programme,
   toter/stehender Client, kein Gerät, 16 Ströme, Latenz, Echo durch die Engine, Unregelmäßigkeit
   ohne Knacken), Echo-Unterdrückung (ERLE, Doppelsprechen, Raumwechsel).
@@ -231,42 +270,29 @@ calld) wirkt jetzt im Mischer von `audiod` (beide Kanäle in jeden Lautsprecher,
 * `ultar-voiced/tests/process.rs`: echte `ultar-voiced`- und `ultar-audiod`-Prozesse.
 * `ultar-call`, `ultar-mediad` (Stand-in-Server mit Hello und Antwort), `servo-host`, `ultar-web`:
   Strom-Sinks gegen einen Stand-in-Server; `ultar-init`: nur `audiod` hält `sound`.
-
-## Lücken des Kerns (nicht angefasst, `kernel/ultar-kern`)
-
-* `SO_PEERCRED` und Benutzer-IDs gibt es im Ultar-Kern (`cred.rs`, `uds.rs`, Option 17): die
-  Prüfung von `audiod` gilt dort wie auf Linux, Anrufe, Medien und Sprachsteuerung behalten ihren
-  Ton. Nur ein Peer, den der Kern im Pid-Namensraum von `audiod` nicht sieht (Prozess-ID 0),
-  wird von `ultar_sys::peer_credentials` abgewiesen, auch mit der richtigen Benutzer-ID; Dienste
-  im selben Namensraum sind nicht betroffen. Eine Seitenzelle mit eigenem Pid-Namensraum
-  (Browser) braucht dafür noch eine Lösung (offener Punkt 3). Ein älterer Kern ohne die Option
-  (vier Nullbytes) führt dazu, dass `audiod` jeden Client abweist (fail closed).
-* `/dev/ultar/pcm` hat **keine getrennten Raten** für Aufnahme und Wiedergabe und **keine
-  Füllstand-Abfrage**; `audiod` schätzt den Füllstand und geht von 48 kHz in beide Richtungen aus.
-  Eine Abfrage (`FIONREAD`-artig) und ein Zähler der gespielten Frames würden die Schätzung und
-  die Taktdrift der Echo-Unterdrückung ersetzen.
-* Der Schalter `pcm-mono` wird nicht mehr gebraucht und kann entfallen.
-
-## Offen und nicht bewiesen
-
-1. **Echte Hardware.** Kein Ton wurde je auf einer echten Karte erzeugt, kein echtes Mikrofon
-   aufgenommen; alles läuft mit einer Fake-Karte (Dateien) und echten Sockets/Bus/Prozessen.
-2. **Linux/ALSA** (gebaut, siehe oben): bewiesen mit `snd-aloop`, nicht mit echter Hardware; die
-   Auswahl der Karte (`pcmC<N>D<M>`) steht in `audiod.toml` nicht fest, sie hängt von der Maschine ab.
-3. **Browser-Zelle (bewiesen auf Linux, nicht auf dem Ultar-Kern).** `app.browser:launcher` in
-   `--streams`: `audiod` fragt die Benutzer-ID der App beim Launcher (`launcher.list`, alle 60 s,
-   bis dahin alle 5 s); keine feste ID. `ultar-web` legt den Socket als `audio.sock` in den
-   Ordner der Seitenzelle und leitet ihn mit einem Relay (`media/relay.rs`) unter der Benutzer-ID
-   des Browsers an `app.browser.sock` weiter. Beweis: `tests/browser_sound.rs` (ignoriert ohne
+* `audio.inputs`/`audio.set_input`: 2 Tests in `src/inputs.rs`.
+* ALSA: Einheitentests (Ioctl-Nummern gegen die Kopfdatei des Kerns, Aufbau der `snd_pcm_hw_params`, Treiber
+  mit anderer Rate wird abgewiesen, Datei/fehlender Knoten sind Fehler) und mit der echten Kernel-Karte
+  `snd-aloop` auf 192.168.100.12 (`ULTAR_ALSA_LOOP=<Kartennummer>`, sonst übersprungen):
+  `ultar-hal-linux/tests/pcm_loopback.rs`: 880 Hz hin und zurück, **881 Hz, Spitze 16383**, kein Xrun;
+  Unterlauf wird behoben (`xruns` = 1, danach nimmt der Strom wieder Samples), `flush` leert den Ring.
+  `ultar-audiod/tests/alsa_process.rs`: der **echte `ultar-audiod`-Prozess** mit `--alsa-play` und
+  `--alsa-capture` auf der Loopback-Karte: ein Medien-Client spielt 1 kHz, am anderen Ende der
+  Karte kommen **0,500** Amplitude an; ein Ton am anderen Ende der Mikrofon-Seite erreicht einen
+  aufnehmenden Client mit **0,500** (je 2 s gemessen). `snd-aloop` wurde nur auf .12 geladen und danach
+  wieder entladen.
+* Browser: `tests/browser_sound.rs` (ignoriert ohne
    `ULTAR_WEB_ENGINE`, `ULTAR_SOUND_PAGE`): der echte Servo-Host spielt das `<audio>` einer
    Seite (880-Hz-WAV, Tor-Proxy-Port, `.onion`), `audiod` nimmt auf einer Fake-Karte auf. Auf
    192.168.100.12 ohne Zelle: 24 s auf der Karte, 880 Hz Amplitude 0,500, Spitze 0,501; **in der
    Seitenzelle** (eigene Namensräume, kein Netz): 25 s, 880 Hz Amplitude 0,500, Spitze 0,501.
-   Fund dabei: in der Zelle gibt es kein `/root/.cache`; GStreamers Download-Puffer brach ab, bis
-   `XDG_CACHE_HOME=/tmp` vor dem Start gesetzt wurde (`main.rs`). Offen: Pid-Namensraum der Zelle
-   auf dem Ultar-Kern (siehe oben).
-4. **Echo-Unterdrückung**: Grenzen oben; kein Test mit echtem Raum.
-5. **SIM-Sprachpfad**: weiterhin kein Modem-PCM-Pfad im System.
-6. Die Rechte `ring` für Klingeltöne: kein Dienst spielt zurzeit das Klingeln über den Server
-   (der Klingelton eines eingehenden Anrufs bleibt, wo er ist); die Klasse und ihr Absenken (−12 dB)
-   sind bewiesen, die Verdrahtung des Klingeltons nicht.
+* Nicht belegt: eine echte Lautsprecher-/Mikrofon-Hardware, Hotplug der ALSA-Karte, Ton-Ausgabe am Beelink.
+
+## Offen
+
+- siehe OFFEN-PLAN 4.1a – Mikrofon getrennt wählen: Wahl speichern, Auswahlzeile in den Einstellungen, Lauf am Gerät.
+- siehe OFFEN-PLAN 1.2b – Ton-Ausgabe am Gerät prüfen; 4.7d – HDA mit Unterbrechung, Lauf mit Wiedergabe.
+- siehe OFFEN-PLAN 8.2c – Ton T2–T6 (Standard-/Kommunikationsgerät, Gerät je App).
+- siehe OFFEN-PLAN 4.2c und Abschnitt D – Ton über Bluetooth (zurückgestellt).
+- siehe OFFEN-PLAN 4.1b, 4.1c – USB-Audio-Klasse 2.0, Ton im Kamera-Video.
+- siehe OFFEN-PLAN 8.4 – Tonserver.

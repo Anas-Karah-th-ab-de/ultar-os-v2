@@ -3,7 +3,8 @@
 //! Version 2 of [`NetState`]: every wired interface ([`NetState::ethernet`]) and the Wi-Fi
 //! interface ([`NetState::wifi_link`]) as their own [`NetLink`] (name, MAC, address, router,
 //! DNS, speed, state), and whether the internet is reachable ([`Internet`]). [`SetIpv4`]
-//! (`net.set_ipv4`) chooses DHCP or a fixed address for a wired interface.
+//! (`net.set_ipv4`) chooses DHCP or a fixed address for a wired interface. Version 3 adds
+//! [`NetState::wifi_radio`]: band, channel, security and generation of the Wi-Fi connection.
 //!
 //! What is real: the wired link and its speed, switching the Wi-Fi radio and airplane
 //! mode (the kernel's radio switches; a hardware switch is reported, not overridden),
@@ -62,6 +63,9 @@ pub struct NetState {
     pub wifi_link: Option<NetLink>,
     /// Whether the internet is reachable (version 2).
     pub internet: Internet,
+    /// The radio side of the Wi-Fi connection while there is one: access point, band, security,
+    /// generation, width (version 3). The speed is [`NetLink::speed_mbit`] of `wifi_link`.
+    pub wifi_radio: Option<WifiRadio>,
 }
 
 impl NetState {
@@ -279,9 +283,10 @@ version_one!(
     SetIpv4
 );
 
-/// Version 2: the interfaces (`ethernet`, `wifi_link`) and `internet` were added.
+/// Version 2: the interfaces (`ethernet`, `wifi_link`) and `internet` were added. Version 3:
+/// `wifi_radio` (the layout on the wire changed: a program built before refuses the message).
 impl Message for NetState {
-    const VERSION: u16 = 2;
+    const VERSION: u16 = 3;
 }
 
 impl Topic for NetState {
@@ -370,7 +375,29 @@ mod tests {
         };
         assert_eq!(decode::<SetIpv4>(&encode(&set).unwrap()).unwrap(), set);
         assert_eq!(<SetIpv4 as Call>::METHOD, "set_ipv4");
-        assert_eq!(<NetState as Message>::VERSION, 2);
+        assert_eq!(<NetState as Message>::VERSION, 3);
+        // the radio side of the Wi-Fi connection travels with the state
+        let radio = WifiRadio {
+            bssid: "34:0a:33:f5:3a:d8".into(),
+            frequency_mhz: 5180,
+            security: WifiSecurity::Wpa2Personal,
+            standard: Some(WifiStandard::Ac),
+            width_mhz: Some(80),
+        };
+        assert_eq!(radio.channel(), Some(36));
+        let with_radio = NetState {
+            wifi_radio: Some(radio.clone()),
+            ..NetState::default()
+        };
+        assert_eq!(
+            decode::<NetState>(&encode(&with_radio).unwrap()).unwrap(),
+            with_radio
+        );
+        let channel = |f| WifiRadio { frequency_mhz: f, ..radio.clone() }.channel();
+        assert_eq!(
+            [2412, 2472, 2484, 5745, 5955, 3000].map(channel),
+            [Some(1), Some(13), Some(14), Some(149), Some(1), None]
+        );
         let c = Connect {
             ssid: "home".into(),
             secret: Some(Secret::new("pass-word".into())),

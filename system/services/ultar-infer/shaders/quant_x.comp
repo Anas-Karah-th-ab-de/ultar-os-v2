@@ -1,0 +1,55 @@
+#version 460
+// Aktivierungen f32 → 8 Bit je 32er-Block (fuer die Integer-Skalarprodukt-Kerne mvq_*/mvx_*/moex_*):
+// q = round(x / d), d = max|x| / 127, s = d · Σq (Blocksumme fuer die Minimum-Terme der K-Quants).
+// Ablage je Spalte c: q bei q_addr + c·K (int8), d/s bei d_addr/s_addr + c·(K/32)·4. Ein Thread je Block.
+// Optional vorher elementweise (Agent D, spart Dispatch + Barriere): op 1 x·b, 2 silu(x)·b, 3 x·sigmoid(b),
+// b[c][i] bei b + (c·b_stride + i)·4.
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t x;
+    uint64_t q;
+    uint64_t d;
+    uint64_t s;
+    uint64_t b;
+    uint K;
+    uint ncols;
+    uint x_stride;
+    uint b_stride;
+    uint op;
+} pc;
+
+vec4 pre(vec4 a, uint c, uint i) {
+    if (pc.op == 0u) return a;
+    vec4 bv = RF4(pc.b + uint64_t(c * pc.b_stride + i) * 4u).v[0];
+    if (pc.op == 1u) return a * bv;
+    if (pc.op == 2u) return a / (1.0 + exp(-a)) * bv;
+    return a / (1.0 + exp(-bv));
+}
+
+void main() {
+    uint idx = wg_linear() * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
+    uint nb = pc.K >> 5;
+    if (idx >= nb * pc.ncols) return;
+    uint c = idx / nb, b = idx - c * nb;
+    RF4 xp = RF4(pc.x + uint64_t(c * pc.x_stride + b * 32u) * 4u);
+    vec4 v[8];
+    float amax = 0.0;
+    for (uint i = 0; i < 8u; i++) {
+        v[i] = pre(xp.v[i], c, b * 32u + 4u * i);
+        vec4 a = abs(v[i]);
+        amax = max(amax, max(max(a.x, a.y), max(a.z, a.w)));
+    }
+    float d = amax / 127.0;
+    float inv = d > 0.0 ? 1.0 / d : 0.0;
+    int sum = 0;
+    WU qp = WU(pc.q + uint64_t(c * pc.K + b * 32u));
+    for (uint i = 0; i < 8u; i++) {
+        ivec4 qi = clamp(ivec4(round(v[i] * inv)), ivec4(-127), ivec4(127));
+        sum += qi.x + qi.y + qi.z + qi.w;
+        qp.v[i] = uint(pack32(i8vec4(qi)));
+    }
+    WF(pc.d).v[c * nb + b] = d;
+    WF(pc.s).v[c * nb + b] = d * float(sum);
+}

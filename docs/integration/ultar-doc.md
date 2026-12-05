@@ -1,18 +1,17 @@
-# ultar-doc: die Textverarbeitung
+# ultar-doc – die Textverarbeitung
 
-Stand: Paket `word`, Branch `q/word`. Dieses Dokument beschreibt, was die App kann, wie sie
-gebaut ist, was beim Speichern verloren gehen kann und was noch offen ist. Alles, was hier
-steht, ist durch Tests im Repository belegt, außer es steht ausdrücklich als offen oder
-ungeprüft da.
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Modul-, Ablauf-, Fenster- und Zeittests; wo zuletzt gelaufen, ist nicht festgehalten)
 
-## 1. Überblick
+## Zweck
 
 `apps/ultar-doc` ist die Textverarbeitung von Ultar OS v2. Sie öffnet und speichert `.docx`,
 öffnet `.txt` (und `.md`), zeigt das Dokument als Seiten (A4 oder Letter mit Rändern) oder
 als fließende Spalte (auf dem Handy), bearbeitet gemischten arabischen und lateinischen Text
 mit der Schreibrichtung je Absatz und exportiert nach PDF.
 
-Aufbau (Crate `ultar-doc`, Bibliothek plus Binärdatei `ultar-doc`):
+## Aufbau
+
+Crate `apps/ultar-doc` (Bibliothek plus Binärdatei `ultar-doc`, App-Kennung `doc`):
 
 | Modul | Aufgabe |
 | --- | --- |
@@ -27,14 +26,36 @@ Aufbau (Crate `ultar-doc`, Bibliothek plus Binärdatei `ultar-doc`):
 | `search` | Suchen und Ersetzen mit arabischer Faltung |
 | `recovery` | Kopie für den Absturz (Autospeichern) |
 | `export` | PDF-Export über `ultar_office::pdfout` |
-| `action` | Aktionen für den Assistenten (siehe 7) |
-| `service` | Meldung des offenen Dokuments an das Mesh (siehe 8) |
+| `action` | Aktionen für den Assistenten |
+| `service` | Meldung des offenen Dokuments an den Verbund |
 
 Das Dokumentmodell, der docx-Leser und -Schreiber und der PDF-Schreiber liegen in
 `apps/ultar-office/src` (`doc.rs`, `doc/edit.rs`, `docx.rs`, `docx/write.rs`, `docx/lossy.rs`,
 `pdfout.rs`).
 
-## 2. Bedienung
+Bus-Regel `app.doc` (`rootfs/etc/ultar/bus-policy.toml`): `launcher.pick`, `launcher.file_offer`,
+`launcher.file_discard`, `launcher.save_begin`, `launcher.save_end` (`pass_fd` für `file_offer`, `file_discard`,
+`save_begin`); dazu wie jede App `mesh.set_activity`. In `tools/release/apps.list` (`ultar-doc`, Profil `system`).
+
+### Eigener Renderer
+
+Die App benutzt `platform/ultar-textview` nicht. Textview zeichnet nur einfache Zeilen; für
+Absätze mit gemischter Richtung, Läufe, Auswahl über Seiten und Tabellen reicht das nicht.
+`layout` und `paint` setzen deshalb direkt auf `ultar-ui::text` (`TextEngine`) und
+`unicode-bidi` auf. Es gab keine Änderung an `platform/ultar-textview`.
+
+Weitere Abhängigkeiten über den Arbeitsbereich hinaus: `unicode-bidi` (Reihenfolge),
+`png` (Bilder lesen), `miniz_oxide` (Flate für PDF und Bilder).
+
+### PDF-Export
+
+`ultar_office::pdfout` ist ein kleiner PDF-Schreiber ohne fremde PDF-Bibliothek (nur
+`miniz_oxide` für Flate): ganze TrueType-Schriften als CID Type0/Identity-H mit ToUnicode,
+Glyphen einzeln positioniert (so bleibt die Bidi-Reihenfolge des Layouts erhalten), PNG als
+RGB-Bild, JPEG über DCTDecode, klassische xref-Tabelle. Kursiv wird als Scherung der Glyphen
+geschrieben, weil es keine Kursivschrift gibt.
+
+## Verhalten und Grenzen
 
 ### Tastatur
 
@@ -70,7 +91,7 @@ fließenden Spalte, solange der Nutzer nichts anderes gewählt hat. Die Leiste s
 Arabischen (der erste Knopf sitzt rechts). Das Papier bleibt in beiden Themen weiß (es ist
 eine Dokumentkonstante, keine Themenfarbe).
 
-## 3. Formate und Verluste
+### Formate und Verluste
 
 - `.docx` lesen und schreiben (Eigener Round Trip und ein Fixture in
   `apps/ultar-office/tests/fixtures`). Geschrieben wird atomar über eine `.part`-Datei.
@@ -91,10 +112,18 @@ Spalten, Listenebenen). Vor dem ersten Überschreiben legt die App eine Kopie
 
 Das Fixture `word-style.docx` ist von Hand zusammengesetzt
 (`apps/ultar-office/tests/fixtures/make_word_style.py`) und enthält Word-typische Elemente.
-Es wurde NICHT von Word exportiert, weil auf dem Entwicklungsrechner weder Word noch
-LibreOffice vorhanden ist. Ein echter Austausch mit Word ist deshalb nicht belegt.
+Es wurde nicht von Word exportiert. Ein echter Austausch mit Word oder LibreOffice ist nicht belegt.
 
-## 4. Autospeichern und Wiederherstellung
+### Speichern über die Systemauswahl
+
+Mit Bus fragen „Speichern unter“ und das erste Speichern eines neuen Dokuments, „Als PDF exportieren“ und „Bild
+einfügen“ die Systemauswahl (`launcher.pick` über `platform/ultar-pick`): eine neue `.docx` (spätere Strg+S gehen in
+sie), eine neue `.pdf`, das Bild nur lesbar. Ein Name mit anderer Endung wird abgelehnt und die leere Datei wieder
+entfernt. Die App hat keinen Befehl „Öffnen“; geöffnet wird über eine URI aus „Dateien“. Neben einer übergebenen
+Datei kann die App keine `<name>.original.docx` ablegen (sie hat dort keinen Ordner). Ohne Bus (Tests) bleibt die
+Namensfrage im Bereich Dokumente. Einzelheiten: `docs/integration/file-picker.md`.
+
+### Autospeichern und Wiederherstellung
 
 Alle 20 Sekunden schreibt die App bei Änderungen eine versteckte Kopie
 `.<name>.autosave.docx` neben die Datei (bei einem unbenannten Dokument nach
@@ -102,36 +131,7 @@ Alle 20 Sekunden schreibt die App bei Änderungen eine versteckte Kopie
 neuer ist als die Datei. Beim Schließen mit ungespeicherten Änderungen fragt die App (Speichern,
 Verwerfen, Abbrechen). Nach dem Speichern verschwindet die Kopie.
 
-## 5. PDF-Export
-
-`ultar_office::pdfout` ist ein kleiner PDF-Schreiber ohne fremde PDF-Bibliothek (nur
-`miniz_oxide` für Flate): ganze TrueType-Schriften als CID Type0/Identity-H mit ToUnicode,
-Glyphen einzeln positioniert (so bleibt die Bidi-Reihenfolge des Layouts erhalten), PNG als
-RGB-Bild, JPEG über DCTDecode, klassische xref-Tabelle. Kursiv wird als Scherung der Glyphen
-geschrieben, weil es keine Kursivschrift gibt.
-
-Belegt durch Tests: `ultar-office` (`pdfout::tests`, sechs Tests) und `ultar-doc`
-(`export::tests`): Der eigene Leser (hayro) öffnet die Datei, zählt die Seiten, rendert sie
-und extrahiert Text, auch arabische Buchstaben; ein Bild wird gerendert.
-
-Grenzen:
-- Schriften werden ganz eingebettet (keine Teilmenge), die Datei ist größer als nötig.
-- Die Reihenfolge des extrahierten Textes folgt bei RTL der Anzeigereihenfolge.
-- Die Schriftbytes liegen doppelt im Programm (`include_bytes!` in `export.rs`), weil
-  `FontId::bytes()` nicht öffentlich ist.
-- Keine Kopf- und Fußzeilen, keine Links, keine Lesezeichen.
-
-## 6. Eigener Renderer
-
-Die App benutzt `platform/ultar-textview` nicht. Textview zeichnet nur einfache Zeilen; für
-Absätze mit gemischter Richtung, Läufe, Auswahl über Seiten und Tabellen reicht das nicht.
-`layout` und `paint` setzen deshalb direkt auf `ultar-ui::text` (`TextEngine`) und
-`unicode-bidi` auf. Es gab keine Änderung an `platform/ultar-textview`.
-
-Weitere Abhängigkeiten über den Arbeitsbereich hinaus: `unicode-bidi` (Reihenfolge),
-`png` (Bilder lesen), `miniz_oxide` (Flate für PDF und Bilder).
-
-## 7. Aktionen für den Assistenten
+### Aktionen für den Assistenten
 
 Das Manifest `ultar-app.toml` nennt `open` und `read_text` (frei) sowie `insert_text` und
 `replace` (mit Bestätigung). Die Aktionen sind in `action.rs` umgesetzt:
@@ -143,18 +143,30 @@ Das Manifest `ultar-app.toml` nennt `open` und `read_text` (frei) sowie `insert_
   "Ja" ändert sich das Dokument, als genau ein Rückgängig-Schritt. Bei "Nein" bleibt alles
   unverändert und der Assistent bekommt "declined".
 
-Offen: Es gibt auf der Plattform noch keinen Bus-Kanal für App-Aktionen. Die Aktionen laufen
+Einen Bus-Kanal für App-Aktionen gibt es nicht. Die Aktionen laufen
 deshalb nur im Prozess (`App::agent`, `App::take_agent_results`) und sind durch Tests belegt
-(`tests/flow.rs`); ein Test prüft, dass die Namen im Manifest stehen. Die Verdrahtung mit dem
-Assistenten fehlt, bis der Kanal existiert.
+(`tests/flow.rs`); ein Test prüft, dass die Namen im Manifest stehen.
 
-## 8. Mesh
+### Verbund
 
 `Mesh::report(APP_ID, Titel, Adresse, None)` meldet das offene Dokument. Die Adresse hat die
 Form `files://<bereich>/<pfad>#b<block>`; `b<block>` ist die Nummer des Blocks am Cursor
 ("B4": vierter Block). Gemeldet wird nur bei Änderung der Adresse.
 
-## 9. Tests
+### Grenzen
+
+- PDF: Schriften werden ganz eingebettet (keine Teilmenge), die Datei ist größer als nötig.
+- PDF: Die Reihenfolge des extrahierten Textes folgt bei RTL der Anzeigereihenfolge.
+- Die Schriftbytes liegen doppelt im Programm (`include_bytes!` in `export.rs`), weil
+  `FontId::bytes()` nicht öffentlich ist.
+- Keine Kopf- und Fußzeilen, keine Links, keine Lesezeichen.
+- JPEG wird in die PDF eingebettet, auf dem Bildschirm aber nur als Rahmen gezeigt (kein JPEG-Decoder in der
+  Abhängigkeitsliste; an 4eee87dd ungeprüft).
+- Die Pfeiltasten folgen der Richtung des Absatzes, nicht jedem Lauf einer gemischten Zeile
+  (kein "visuelles" Wandern über Richtungswechsel innerhalb einer Zeile).
+- ODT wird nicht gelesen.
+
+## Prüfung
 
 | Datei | Inhalt |
 | --- | --- |
@@ -165,10 +177,13 @@ Form `files://<bereich>/<pfad>#b<block>`; `b<block>` ist die Nummer des Blocks a
 | `tests/input.rs` | Tastatur (RTL-Pfeile, Wörter, Auf/Ab), Maus, Touch, Tabelle und Bild |
 | `tests/window.rs` | Fenster ohne Bildschirm: ar/en, dunkel/hell, compact/medium/wide, alle Zustände |
 | `tests/latency.rs` | Tippen in 112 Seiten gegen das Budget |
+| `tests/pick.rs` | Speichern unter, spätere Speicherungen, Schließen nach dem Speichern, PDF, Bild, falsche Endung, fremde Antwort, ohne Auswahl |
 
 Mit `ULTAR_DOC_SHOTS=<ordner>` schreibt `tests/window.rs` die Bilder als PNG.
 
-Laufzeit (WSL, `CARGO_BUILD_JOBS=4`):
+PDF-Export: `ultar-office` (`pdfout::tests`) und `ultar-doc`
+(`export::tests`): Der eigene Leser (hayro) öffnet die Datei, zählt die Seiten, rendert sie
+und extrahiert Text, auch arabische Buchstaben; ein Bild wird gerendert.
 
     cargo test -p ultar-doc -p ultar-office
     cargo test --release -p ultar-doc --test latency -- --nocapture
@@ -188,16 +203,14 @@ Im Debug-Build ist es rund 20-mal langsamer (Median etwa 125 ms); dort prüft de
 lose Obergrenze von 3 s. Die echte Prüfung des Budgets läuft nur im Release-Build. Die
 Messung stammt vom Entwicklungsrechner (WSL), nicht vom Handy.
 
-## 10. Offene Punkte
-
-- Kein Test auf echtem Gerät (Handy, Compositor). Alle Prüfungen laufen ohne Bildschirm; die
-  Bilder von `tests/window.rs` wurden geschrieben, aber noch von niemandem angesehen; die
+Nicht gelaufen: auf einem echten Gerät (Handy, Compositor). Alle Prüfungen laufen ohne Bildschirm; die
+Bilder von `tests/window.rs` hat noch niemand angesehen; die
   Tests prüfen nur Inhalt, weißes Papier, Spiegelung und Zustände.
-- Mit Word oder LibreOffice wurde nichts ausgetauscht (siehe 3).
-- JPEG wird in die PDF eingebettet, auf dem Bildschirm aber nur als Rahmen gezeigt (es gibt
-  keinen JPEG-Decoder in der Abhängigkeitsliste).
-- Die Pfeiltasten folgen der Richtung des Absatzes, nicht jedem Lauf einer gemischten Zeile
-  (kein "visuelles" Wandern über Richtungswechsel innerhalb einer Zeile).
-- Der Bus-Kanal für Assistent-Aktionen fehlt (siehe 7).
-- ODT wird nicht gelesen.
-- PDF: ganze Schriften, keine Links (siehe 5).
+
+## Offen
+
+- siehe OFFEN-PLAN 9.2g – kein „Öffnen“ in der App.
+- siehe OFFEN-PLAN 9.2a – `launcher.pick` mit echtem „Dateien“-Fenster.
+- siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
+- siehe OFFEN-PLAN 5.11 – Bus-Vertrag für App-Aktionen des Helfers fehlt.
+- siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.

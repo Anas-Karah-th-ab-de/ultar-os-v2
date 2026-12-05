@@ -1,5 +1,7 @@
 # Review report – agent "ui" – `platform/ultar-ui` (ultar-os-v2)
 
+Status: 2026-12-05 · checked against `main` 4eee87dd · Kind: history · In force: no – review report of 2026-11-23, kept until its minor findings are rechecked one by one (`docs/OFFEN-PLAN.md` section D); paths under `/home/claude/…`, `fixes/` and `tests/review_*.rs` are files of that session, not of the repository
+
 Reviewed read-only; all experiments in `/home/claude/agents/review/ui/scratch` (copy of the crate, `ultar-i18n`
 and `assets/fonts`, own target dir, `-j1`, `ULTAR_TOKENS=/home/claude/ultar-os-v2/design/tokens.toml`).
 Baseline before any change: 127 passed, 0 failed, 1 ignored (as the integration notes state).

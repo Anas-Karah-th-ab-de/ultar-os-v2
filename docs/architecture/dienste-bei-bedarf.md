@@ -1,5 +1,7 @@
 # Dienste: gebündelt und nur bei Bedarf
 
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Gerät (Messung 02.12.2026, server3); Wecken und Schlafen der Dienste am Gerät ungeprüft (`docs/OFFEN-PLAN.md` 1.2b, 3.6)
+
 Vorgabe des Inhabers (02.12.2026): Das System hält nicht viele Dienste im Hintergrund bereit. Es startet, was die Person
 gerade braucht. Verwandte Dienste gehören in ein Bündel; ein **Hauptdienst** ruft seine **Unterdienste** – so geht das
 System strukturiert vor und sein Handeln bleibt nachvollziehbar.

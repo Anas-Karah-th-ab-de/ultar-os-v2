@@ -1,15 +1,24 @@
-# Network isolation of cells (stage P0 of `docs/FREMD-APPS.md`)
+# Network isolation of cells
 
-KM Code Craft · Ultar OS v2 · 2026-11-28 · kernel `kernel/ultar-kern/src/isolation/net.rs`, `socket.rs`,
-`isolation/calls.rs`, `syscall.rs` (`sys_fork`, Unix names), `proc.rs` (`PR_SET_PDEATHSIG`) · HAL
-`system/hal/ultar-sys` · launcher `system/core/ultar-launcher` · test `kernel/ultar-kern/user/zellnetz.c`,
-`tools/kern-test/zell-netz-e2e.sh` (verdict `ZELL-NETZ: ALLES OK`, part of `tools/kern-test/ci.sh`).
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`zell-netz-e2e.sh` in `ci.sh`; `fdtest` in a namespace)
 
-Before an app from another system may run, a cell must not reach anything of the device through the network:
-not the services on the host's loopback (local model server, web console, the bus is a Unix socket and stays
-outside the cell's view anyway), not the device's own address, not the local network.
+## Purpose
 
-## 1. What the kernel offers
+Before an app from another system may run (stage P0 of `docs/FREMD-APPS.md`), a cell must not reach anything of
+the device through the network: not the services on the host's loopback (local model server, web console; the
+bus is a Unix socket and stays outside the cell's view anyway), not the device's own address, not the local
+network. The kernel offers a network namespace and an "internet only" barrier; the launcher applies them.
+
+## Structure
+
+Kernel: `kernel/ultar-kern/src/isolation/net.rs`, `socket.rs`, `isolation/calls.rs`, `syscall.rs` (`sys_fork`,
+Unix names), `proc.rs` (`PR_SET_PDEATHSIG`). HAL: `system/hal/ultar-sys`. Launcher: `system/core/ultar-launcher`
+(`plan.rs::network`). Test: `kernel/ultar-kern/user/zellnetz.c`, `tools/kern-test/zell-netz-e2e.sh` (verdict
+`ZELL-NETZ: ALLES OK`, part of `tools/kern-test/ci.sh`).
+
+## Behaviour and limits
+
+### What the kernel offers
 
 | Piece | Behaviour |
 |---|---|
@@ -19,7 +28,7 @@ outside the cell's view anyway), not the device's own address, not the local net
 | barrier **in the host namespace** | additionally: no `listen` and no `bind` other than `0.0.0.0:0` (an outgoing socket) – the process can never offer a service on the device's addresses. |
 | **Sockets keep both** | a socket belongs to the namespace of its creator and remembers its creator's barrier: passing it to another process (`SCM_RIGHTS`) does not lift the rules. |
 | `PR_ULTAR_NET_NS_GET (0x554c5204)` | the caller's namespace number (0 = host), for tests and diagnostics. |
-| **`PR_SET_PDEATHSIG` / `PR_GET_PDEATHSIG`** | now effective: when a thread group ends, every child thread that asked for a signal gets it (a child starts without one). Linux sends it when the parent *thread* ends; the Ultar kernel when the parent *process* ends – the launcher's stage 1 is the child of a single-threaded launcher process, so both are the same there. |
+| **`PR_SET_PDEATHSIG` / `PR_GET_PDEATHSIG`** | effective: when a thread group ends, every child thread that asked for a signal gets it (a child starts without one). Linux sends it when the parent *thread* ends; the Ultar kernel when the parent *process* ends – the launcher's stage 1 is the child of a single-threaded launcher process, so both are the same there. |
 | **set-user-id** | the Ultar kernel never honours set-user/group-id bits at `execve`: `nosuid` is always in effect, nothing to add. |
 
 How it works inside: every socket carries its namespace; loopback frames carry the namespace they were sent
@@ -27,9 +36,9 @@ in and reach only sockets of that namespace; frames from the network card are th
 of another namespace only as the answer to what that socket sent out (its 4-tuple, or a UDP peer it wrote
 to). ARP, the kernel's DHCP client and the mesh listener see only the host's frames.
 
-## 2. Launcher
+### Launcher
 
-* Probe (`ultar-launcher --probe`): bit `PROBE_NET` (2 → `net`) as before; new bit `PROBE_NET_GUARD` (16)
+* Probe (`ultar-launcher --probe`): bit `PROBE_NET` (2 → `net`); bit `PROBE_NET_GUARD` (16)
   when the probe process could set the barrier inside its network namespace → feature `net-guard`
   (`launcher.platform` record `net_guard`).
 * A start (`plan.rs::network`):
@@ -45,7 +54,38 @@ to). ARP, the kernel's DHCP client and the mesh listener see only the host's fra
   it explicitly (`tests/cell.rs`), and `a_granted_store_app_needs_the_barrier` checks the refusal.
 * `CellPlan` has `net_guard` (`--net-guard internet` on the helper's command line).
 
-## 3. Tests
+### What a namespace sees of the interfaces
+
+The network cards, their addresses and the routes belong to the host's namespace. A reader in another
+namespace gets:
+
+| Source | Answer |
+|---|---|
+| `/proc/net/dev` | the header and the line `lo` (counters 0: a namespace's loopback traffic is not counted) |
+| `/proc/net/ultar_routes` | not there |
+| `/sys/class/net` | empty; `/sys/class/net/<if>/…` not there |
+| route socket: `RTM_GETLINK`, `RTM_GETADDR`, `RTM_GETROUTE` dumps | the loopback link, `127.0.0.1`, no route |
+
+The host's answers are unchanged (its `/proc/net/dev` still has no `lo` line). Checked by `/bin/fdtest`
+in a namespace made with `unshare(CLONE_NEWNET)` – the same answers as Linux for `/proc/net/dev` and the
+route socket.
+
+Not separated: `/proc/ultar/*` (firewall, mesh, kernel log) is hidden by the pid namespace, not by the
+network namespace; the socket ioctls answer the same in every namespace (`SIOCGIFTXQLEN` is a constant);
+a namespace's loopback has no traffic counters.
+
+### Limits
+
+* No IPv6 at all in the kernel (`AF_INET6` → `EAFNOSUPPORT`); the barrier rules for IPv6 come with IPv6.
+* `/proc/net` (the socket list) is not filtered per namespace: a cell can read the host's socket table
+  (addresses and ports, no data).
+* The host answers a connection to its own non-loopback address on a closed port silently (no reset): a cell's
+  listener is not reached, the connector waits for its timeout (old behaviour, unchanged).
+* A namespace cannot be entered by another process (`setns` knows only mount and pid namespaces).
+* LAN access for an app that needs it (printer, NAS) is a later, explicit per-app switch (`docs/FREMD-APPS.md`
+  §5); system apps keep the host network until then.
+
+## Verification
 
 `zellnetz` on the Ultar kernel in QEMU with a public test range (RFC 5737, `net=198.51.100.0/24`), so "the
 internet" is a `guestfwd` service inside the test machine (`198.51.100.100:8080` answers `INTERNET-OK`):
@@ -63,33 +103,6 @@ answer was handled inside the call – a local RST (closed port on a loopback) o
 call's own `poll()`, and the wait then started from the generation after it. The wait now starts from the
 generation before the attempt, and a refusal seen inside the call is returned at once (`ECONNREFUSED`).
 
-## 4. Not done / open
+## Open
 
-* No IPv6 at all in the kernel (`AF_INET6` → `EAFNOSUPPORT`); the barrier rules for IPv6 come with IPv6.
-* `/proc/net` (the socket list) is not filtered per namespace yet: a cell can read the host's socket table
-  (addresses and ports, no data).
-* The host answers a connection to its own non-loopback address on a closed port silently (no reset): a cell's
-  listener is not reached, the connector waits for its timeout (old behaviour, unchanged).
-* A namespace cannot be entered by another process (`setns` knows only mount and pid namespaces).
-* LAN access for an app that needs it (printer, NAS) is a later, explicit per-app switch (`docs/FREMD-APPS.md`
-  §5); system apps keep the host network until then.
-
-## 5. What a namespace sees of the interfaces (2026-12-04, branch `offen/kern-fd`)
-
-The network cards, their addresses and the routes belong to the host's namespace. A reader in another
-namespace gets:
-
-| Source | Answer |
-|---|---|
-| `/proc/net/dev` | the header and the line `lo` (counters 0: a namespace's loopback traffic is not counted) |
-| `/proc/net/ultar_routes` | not there |
-| `/sys/class/net` | empty; `/sys/class/net/<if>/…` not there |
-| route socket: `RTM_GETLINK`, `RTM_GETADDR`, `RTM_GETROUTE` dumps | the loopback link, `127.0.0.1`, no route |
-
-The host's answers are unchanged (its `/proc/net/dev` still has no `lo` line). Checked by `/bin/fdtest`
-in a namespace made with `unshare(CLONE_NEWNET)` – the same answers as Linux for `/proc/net/dev` and the
-route socket.
-
-Still open: `/proc/ultar/*` (firewall, mesh, kernel log) is hidden by the pid namespace, not by the
-network namespace; the socket ioctls answer the same in every namespace (`SIOCGIFTXQLEN` is a constant);
-a namespace's loopback has no traffic counters.
+- see OFFEN-PLAN 3.18.

@@ -1,10 +1,37 @@
-# ultar-images – the picture viewer (03.12.2026)
+# ultar-images – the picture viewer (app id `images`)
+
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (unit and window tests, text recognition with a stand-in; date of the last run not recorded)
+
+## Purpose
 
 Crate `apps/ultar-images` (lib `ultar_images` + bin `ultar-images`), app id `images`: the default app
-of the kind "photos" (`apps.default.photos`, `Kind::default_app`). Before it, a picture opened from
-Files ended at "no app can open it".
+of the kind "photos" (`apps.default.photos`, `Kind::default_app`). It shows the picture "Files" hands
+over, steps through the pictures of the same folder and can have the text in a picture read by the
+system's text recognition.
 
-## What it does
+## Structure
+
+- Decoders: the `image` crate (0.25, MIT/Apache-2.0, pure Rust; already in the lock through the
+  shell) with `png`, `jpeg`, `gif`, `bmp`, `webp`, `ico`. The window is built from `ultar-ui`
+  (`PixelArea`, as the camera and the browser do).
+- `src/decode.rs`, `src/view.rs`, `src/place.rs`, `src/app.rs`: decoding, the view (fit, zoom, turn),
+  the way to the file, the window.
+- `src/text.rs`: the picture is scaled to at most `MAX_SIDE` on its longer edge and coded as JPEG
+  below `MAX_PICTURE`; the factor is kept so that the lines land on the picture as it is shown.
+- `src/app_text.rs`: the state (`Off`, `Reading`, `Lines`, `Failed`), the text bar, the outlines
+  (they follow zoom, turn and moving), what is copied. The call runs on its own thread (55 s).
+- The picture leaves the app only towards `ultar-ocrd`; nothing is stored. Without the service or
+  its models the bar says so; without a bus (`--bus` missing) the button is off.
+- `src/app_bar.rs`: the bars. The picture is the content, so the bars stay quiet: stepping is a normal button,
+zoom and turn have no border, "Text" shows that it is on, and gold is left to "Copy all", the one
+main action of the text bar (DESKTOP-SPEC §3/§4). Groups: 4 inside, 12 between. Phone (< 820
+points): name, turn and text above the picture; below it the zoom as signs and two large stepping
+buttons in thumb reach (before: four buttons in one bar, the German words were cut off).
+- In the image and the Store: `tools/vm/make-vmware.sh` (programs, app list `images:ultar-images`),
+  `tools/release/build-a30.sh`, `tools/release/apps.list`.
+
+## Behaviour and limits
+
 - Opens the picture Files hands over (`files://<area>/<path>`, `ULTAR_OPEN_URI`): PNG, JPEG, GIF (the
   first picture of an animation), WebP, BMP, ICO.
 - Steps through the other pictures of the same folder (sorted without regard to case; hidden files
@@ -16,12 +43,14 @@ Files ended at "no app can open it".
   top, the commands in two bars below the picture.
 - Reading and decoding run on their own thread; the window shows "Opening the picture…" meanwhile.
 
-## Reused, not rewritten
-The decoders are the `image` crate (0.25, MIT/Apache-2.0, pure Rust; already in the lock through the
-shell) with `png`, `jpeg`, `gif`, `bmp`, `webp`, `ico`. The window is built from `ultar-ui`
-(`PixelArea`, as the camera and the browser do).
+### Text in the picture (OCR)
 
-## Security
+"Text" hands the picture shown to the system's text recognition (`ocr.read`, service `ultar-ocrd`,
+woken by the call) and marks the lines found on the picture. A click on a line copies it; the text
+bar copies everything, or everything as a table (`ReadOutcome::plain()` / `table()`).
+
+### Security
+
 - The app only reads: its manifest asks for the places read-only, without network; on the bus it may
   only call `ocr.read` (policy rule `app.images`, asserted in `ultar-busd/src/policy_tests.rs`).
 - The picture and its folder are opened below `$ULTAR_AREAS` one name at a time with
@@ -31,37 +60,25 @@ shell) with `png`, `jpeg`, `gif`, `bmp`, `webp`, `ico`. The window is built from
   read before anything is decoded; the decoder's memory is bounded; a damaged file gives an error
   (fixed-seed test with 300 damaged PNGs), never a panic.
 
-## Text in the picture (OCR)
-"Text" hands the picture shown to the system's text recognition (`ocr.read`, service `ultar-ocrd`,
-woken by the call) and marks the lines found on the picture. A click on a line copies it; the text
-bar copies everything, or everything as a table (`ReadOutcome::plain()` / `table()`).
-- `src/text.rs`: the picture is scaled to at most `MAX_SIDE` on its longer edge and coded as JPEG
-  below `MAX_PICTURE`; the factor is kept so that the lines land on the picture as it is shown.
-- `src/app_text.rs`: the state (`Off`, `Reading`, `Lines`, `Failed`), the text bar, the outlines
-  (they follow zoom, turn and moving), what is copied. The call runs on its own thread (55 s).
-- The picture leaves the app only towards `ultar-ocrd`; nothing is stored. Without the service or
-  its models the bar says so; without a bus (`--bus` missing) the button is off.
-- **Not run:** against the real `ultar-ocrd` and its models; the tests answer with a stand-in.
+### Not there
 
-## Bars (design review 2026-12-03)
-`src/app_bar.rs`. The picture is the content, so the bars stay quiet: stepping is a normal button,
-zoom and turn have no border, "Text" shows that it is on, and gold is left to "Copy all", the one
-main action of the text bar (DESKTOP-SPEC §3/§4). Groups: 4 inside, 12 between. Phone (< 820
-points): name, turn and text above the picture; below it the zoom as signs and two large stepping
-buttons in thumb reach (before: four buttons in one bar, the German words were cut off).
+Animations, SVG, TIFF, HEIC/AVIF, EXIF orientation, printing, "set as background", editing (crop,
+turn the file), a slide show, pinch zoom on touch.
 
-## Tests (`cargo test -p ultar-images`)
-25 (14 + 4 text + 7 window): URIs and names, decoding and hostile files, the view (fit, steps, moving within the picture,
+## Verification
+
+- `cargo test -p ultar-images`: 24 `#[test]` functions at 4eee87dd (13 unit, 4 in `tests/text.rs`,
+  7 in `tests/window.rs`): URIs and names, decoding and hostile files, the view (fit, steps, moving within the picture,
 turning, mixing when shown smaller, transparency), the window on a real temporary folder (stepping,
 zoom, turn, drag, wheel, keys, what cannot be shown and why, links never followed, the phone layout in
 ar/de and the wide one painted with every button inside the window, reading in the background).
 Pictures: `ULTAR_IMAGES_SHOTS=<dir>`.
+- Not run: against the real `ultar-ocrd` and its models (the tests answer with a stand-in); the image
+  build with the app; the app on the Ultar kernel or a device; the start from Files through the real
+  launcher.
 
-## In the image and the Store
-`tools/vm/make-vmware.sh` (programs, app list `images:ultar-images`), `tools/release/build-a30.sh`,
-`tools/release/apps.list`. **Not run:** the image build with it, the app on the Ultar kernel or a
-device, the start from Files through the real launcher.
+## Open
 
-## Not there
-Animations, SVG, TIFF, HEIC/AVIF, EXIF orientation, printing, "set as background", editing (crop,
-turn the file), a slide show, pinch zoom on touch.
+- see OFFEN-PLAN 9.7a – start `images` on the device (open a picture, read its text).
+- see OFFEN-PLAN 5.2b – "Text scannen": what exists in the viewer and what is missing elsewhere.
+- see OFFEN-PLAN 9.12.

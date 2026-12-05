@@ -249,27 +249,34 @@ impl BusTools<'_> {
     /// is asked to confirm it). A change of a document is checked first, and Ultar Office
     /// must be there; a message must have a number and words: nobody confirms what cannot
     /// happen.
-    fn shown_in_dialog<'c>(&self, tool: &str, call: &'c Call) -> Result<Vec<&'c str>, Outcome> {
-        let mut on = Vec::new();
-        if tool == "office_change" {
+    /// What the system dialog names besides the action, or the refusal before any dialog: a
+    /// change of a document needs Ultar Office and a valid change, nobody confirms what cannot
+    /// happen; every argument of a dangerous tool, in the order the tool declares them (the
+    /// action's text places them), so the person confirms the exact target – the receiver and
+    /// the words of a message, the app, the document – not only the kind of action.
+    fn shown_in_dialog<'c>(
+        &self,
+        tool: &tools::Tool,
+        call: &'c Call,
+    ) -> Result<Vec<&'c str>, Outcome> {
+        if tool.name == "office_change" {
             if let Some(why) = crate::toolbox_office::refused(call) {
                 return Err(done(false, why));
             }
             if !self.office_there() {
                 return Err(done(false, tools::OFFICE_AWAY));
             }
-            on = vec![call.arg("place"), call.arg("tool")];
         }
-        if let Some(why) = self.memory_refuses(tool, call) {
+        if let Some(why) = self.memory_refuses(tool.name, call) {
             return Err(done(false, why));
         }
-        if let Some(why) = crate::toolbox_send::refused(tool, call) {
+        if let Some(why) = crate::toolbox_send::refused(tool.name, call) {
             return Err(done(false, why));
         }
-        if tool == crate::toolbox_send::SEND_TEXT {
-            on = crate::toolbox_send::shown(tool, call);
+        if tool.risk != Risk::Dangerous {
+            return Ok(Vec::new());
         }
-        Ok(on)
+        Ok(tool.args.iter().map(|a| call.arg(a)).collect())
     }
 }
 
@@ -297,7 +304,7 @@ impl Toolbox for BusTools<'_> {
         };
         // the badge "Helper" on the app's windows while this step works there
         let _marked = crate::toolbox_marks::Marked::begin(self.client, tool.name);
-        let on = match self.shown_in_dialog(tool.name, call) {
+        let on = match self.shown_in_dialog(tool, call) {
             Ok(on) => on,
             Err(refused) => return refused,
         };

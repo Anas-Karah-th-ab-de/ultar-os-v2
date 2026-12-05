@@ -1,6 +1,8 @@
 # Kern-Altlast 3.7: Installer, Startseite und Konsole aus dem Kern
 
-Stand 05.12.2026 · Zweige `offen/kern-raus2` (S0–S3), `offen/s4-kern-installer` (S4) · gehört zu `docs/OFFEN-PLAN.md` 3.7
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: QEMU (S0–S4: `konsole-zu.sh` 17/17, AB-TEST 44/44, INSTALLER-E2E, `vmware-input-e2e.sh`; ganze `ci.sh` nach S4 nicht gelaufen)
+
+Status: **S0–S4 umgesetzt und auf `main`** (Zweige `offen/kern-raus2`, `offen/s4-kern-installer`, Merge 5f80fbb1; am Code geprüft: `install.rs` 50 Zeilen, `install_ab.rs` und der Befehl `installieren` gibt es nicht mehr). **S5–S7 offen** – `docs/OFFEN-PLAN.md` 3.7a–3.7d
 
 ## 1. Bestandsaufnahme
 
@@ -68,7 +70,7 @@ Assistenten, keine Startseite und keine Befehlszeile.
 - **Abbildgröße:** kleine Änderungen verschieben die Einbettung des Optimierers (LTO, eine Einheit) spürbar
   (S0 und 7.1 zusammen: `.text` +170 KB ohne neuen Code); nach S4 neu messen.
 
-## 5. Stand nach S1–S3 (05.12.2026) und was S4 aufhält
+## 5. Stand nach S1–S3 (05.12.2026) und was vor S4 zu entscheiden war (entschieden, siehe 6)
 
 **Gegenüber dem Plan anders:**
 - S2: Die eigentliche Doppelung lag in `install_ab.rs` (eigene Kopie von `plan`, `needed`, `bootctl_image`, `gpt`,
@@ -102,7 +104,7 @@ Assistent in `install.rs`, `install_ab.rs`, Befehl `installieren`, `qinstall.py`
 aus `install.rs` weiter `Lang`, `t`, `Eingabe`, `Taste`, `kategorie`, `geraete_gruppen`, `ip_text`, `platten`
 (dorthin umziehen); in `install.rs` bleibt die Sitzungsweiche (`startmedium_ist_installer`, `sitzung_*`).
 
-## 6. S4 umgesetzt (05.12.2026, Zweig `offen/s4-kern-installer`)
+## 6. S4 umgesetzt (05.12.2026, auf `main` seit Merge 5f80fbb1)
 
 Freigabe des Inhabers: der Kern-Installer wird gelöscht, die Installation mit Oberfläche bleibt.
 

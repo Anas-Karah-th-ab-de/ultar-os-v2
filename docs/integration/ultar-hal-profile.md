@@ -1,15 +1,20 @@
-# Integration: `ultar-profile` and `ultar-hal`
+# ultar-profile and ultar-hal – device profile and hardware traits
 
-Both crates belong to area 3 (system core). Target folders: `system/kern/ultar-profile`
-and `system/hal/ultar-hal`. Each `Cargo.toml` has an empty `[workspace]` table to build
-standalone; remove it on integration. `ultar-hal` depends on `ultar-profile` through
-`path = "../ultar-profile"` (adjust the path).
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (crate tests with the mock backend)
 
-## 1. `ultar-profile` (replaces `ultar-edition`)
+## Purpose
 
-Pure logic, no hardware paths. Dependencies: `serde` (derive), `toml` 0.8 (`parse`, `display`).
+`ultar-profile` answers what kind of device this is: edition, form factor, capabilities, the mode of the surface
+and which settings panels are visible – pure logic without hardware paths. `ultar-hal` defines the traits behind
+which hardware classes are reached, the choice among backends and a mock backend for tests.
 
-### Public API
+## Structure
+
+Crates `system/core/ultar-profile` (dependencies: `serde`, `toml`) and `system/hal/ultar-hal` (traits only,
+`#![forbid(unsafe_code)]`, feature `mock`, off by default). Beside them in `system/hal/`: `ultar-hal-linux`,
+`ultar-hal-gfx`, `ultar-hal-netlink`, `ultar-hal-system`, `ultar-sys`.
+
+### `ultar-profile` – public API
 
 | Item | Purpose |
 |---|---|
@@ -29,33 +34,7 @@ Pure logic, no hardware paths. Dependencies: `serde` (derive), `toml` 0.8 (`pars
 | `ProfileSource` trait, `MemorySource`, `detect(&dyn ProfileSource)` | Real source belongs to the HAL backend |
 | `ProfileError`, `msg::{Lang, text, keys}` | Typed errors; ar/en/de table, Arabic first |
 
-### Behaviour kept from `ultar-edition`
-
-All three old tests are carried over (`edition::tests::source_order`, `setting_beats_detection`,
-`service_list_matching`, `form_factor::tests::old_detection_cases`). Mapping of old names:
-`resolve`/`resolve_auto` → `resolve_edition`, `from_chassis` → `form_factor_from_chassis` +
-`edition_hint`, `erkennen` → `detect_form_factor`, `detect()` → `detect(&source)`.
-
-Deliberate differences:
-- `label` takes `msg::Lang` instead of a string.
-- No global `current()` cache and no file reading: the caller owns the source and the profile.
-- Chassis 8/9/10/14/31/32 are now `Laptop`, 30 is `Tablet` (edition hint unchanged).
-- Device tree without battery is `Board` with **no** edition hint, so the default stays
-  `Phone` exactly as before.
-
-### `choose_mode` rules (first match wins)
-
-1. `forced` mode of the user. 2. Server form factor or edition → `Headless`.
-3. Phone/tablet with external display or keyboard + pointer → `Desktop` if `auto_switch`, else `Mobile`.
-4. Laptop with touch and no keyboard → `Mobile` if `auto_switch`, else `Desktop`.
-5. Desktop → `Desktop`. 6. Board: no display → `Headless`; touch without keyboard → `Mobile`; else `Desktop`.
-
-## 2. `ultar-hal`
-
-Traits only. `#![forbid(unsafe_code)]`. Feature `mock` (off by default, switched on for
-this crate's own tests through a self dev-dependency).
-
-### Traits (all object-safe, `Send + Sync`, methods take `&self`)
+### `ultar-hal` – traits (all object-safe, `Send + Sync`, methods take `&self`)
 
 `Display`, `Renderer`, `Input`, `Audio` (+ `AudioStream: Send`), `Power`, `Network`, `Wifi`,
 `Bluetooth`, `Radio`, `Camera` (+ `CameraStream: Send`), `Sensors`, `Gnss`, `Haptics`, `Leds`,
@@ -88,12 +67,11 @@ Common types: `HalError` (9 variants, `Copy`, `key()`, `is_transient()`), `HalRe
 `with_classes`, `named`, `set_probe_result`, `probe_count`, `set_class`, `set_system`.
 Devices are public fields: `ui.{display, renderer, input, audio, camera, haptics, leds}`,
 `links.{network, wifi, bluetooth, radio, gnss}`, `base.{power, sensors, storage, tpm}`.
-Every device has `fail_next(HalError)` (one-shot) and scripting calls, e.g.
-`ui.display.plug/unplug`, `ui.input.inject/inject_tap/inject_key/add_device`,
-`links.wifi.add_network`, `links.radio.set_modem_state`, `base.power.set_battery`.
+Every device has `fail_next(HalError)` (one-shot) and scripting calls (plug and unplug a display, inject input,
+add a network, set the modem state, set the battery).
 Clocks and "random" numbers are fixed, so runs are reproducible.
 
-## 3. How other crates use it
+### How other crates use it
 
 - **devd**: builds the candidate list (device backend first, generic last), implements
   `ChoiceStore` on the stored device file (bound to `DeviceProfile::device_id`), calls
@@ -106,31 +84,32 @@ Clocks and "random" numbers are fixed, so runs are reproducible.
 - **Tests of any crate**: `ultar-hal = { ..., features = ["mock"] }` as dev-dependency.
 - **init / service files**: `Edition::matches` for `editions = [...]`.
 
-## 4. Test results (run with `-j1`)
+## Behaviour and limits
 
-| Crate | Unit | Integration | Total | Result |
-|---|---|---|---|---|
-| `ultar-profile` | 51 | 8 (`profile_flow`) | 59 | all pass |
-| `ultar-hal` | 38 | 48 (`backend_set` 9, `capabilities` 7, `mock_base` 9, `mock_links` 8, `mock_ui` 15) | 86 | all pass |
+### `choose_mode` rules (first match wins)
 
-145 tests, 0 failed, 0 ignored. `cargo fmt --check` and
-`cargo clippy --all-targets -- -D warnings` clean for both crates; `ultar-hal` also clean
-without the feature and with `--features mock`; `cargo doc` without warnings
-(`#![warn(missing_docs)]` is on in both crates). Largest file 481 lines, no function over
-60 lines, no struct over 15 fields.
+1. `forced` mode of the user. 2. Server form factor or edition → `Headless`.
+3. Phone/tablet with external display or keyboard + pointer → `Desktop` if `auto_switch`, else `Mobile`.
+4. Laptop with touch and no keyboard → `Mobile` if `auto_switch`, else `Desktop`.
+5. Desktop → `Desktop`. 6. Board: no display → `Headless`; touch without keyboard → `Mobile`; else `Desktop`.
 
-## 5. Open points and limits
+### Detection details
 
-- **No real backend exists.** Only the mock implements the traits; nothing was run on
-  hardware. The trait shapes come from reading the old shell, not from a port.
-- **No real `ProfileSource` and no real `ChoiceStore`** (file-backed); both belong to the
-  backend/devd crates.
-- **Static/aarch64 build not run**: only `x86_64-unknown-linux-gnu` is installed here.
-  All dependencies are pure Rust.
-- **`msg` tables are interim**: both crates carry their own ar/en/de table until
-  `ultar-i18n` exists; keys are stable (`profile.*`, `hal.error.*`, `hal.class.*`).
-  Panel titles (`settings.panel.*`) are keys only, without texts.
-- **Capabilities without trait**: fingerprint and NPU have no HAL trait yet.
+- No global cache and no file reading: the caller owns the source and the profile.
+- Chassis 8/9/10/14/31/32 are `Laptop`, 30 is `Tablet`.
+- Device tree without battery is `Board` with **no** edition hint, so the default stays `Phone`.
+- A forced user mode overrides even "server → headless"; the tablet threshold is 178 mm diagonal;
+  `WifiCredentials::validate` accepts 8–63 bytes without control characters (so Arabic passphrases work).
+
+### Limits
+
+- `impl Backend for` is found in the tree only for `BackendSet` and a test type (search on 4eee87dd); how the
+  crates `ultar-hal-linux`, `ultar-hal-gfx`, `ultar-hal-netlink` and `ultar-hal-system` relate to the traits is
+  unchecked.
+- A file-backed `ChoiceStore` exists in `system/core/ultar-devd/src/store/file.rs`; a `ProfileSource` other than
+  `MemorySource` was not found.
+- Both crates carry their own ar/en/de `msg` table; panel titles (`settings.panel.*`) are keys only.
+- **Capabilities without trait**: fingerprint and NPU have no HAL trait.
 - **Traits are synchronous.** `Input::poll` has a timeout; an fd or async interface for the
   compositor event loop is not designed. `Radio` covers state only (no calls, SMS, data,
   USSD); `Bluetooth` covers power and scan only (no pairing); `Wifi` has no saved-network
@@ -139,9 +118,18 @@ without the feature and with `--features mock`; `cargo doc` without warnings
   (dmabuf) is not modelled. `Renderer` is a capability query only.
 - **Mock TPM is not cryptographic** (documented in the type); sealing only binds a blob to
   register values so that callers can be tested.
-- **Decisions to confirm**: a forced user mode overrides even "server → headless";
-  the 7 inch tablet threshold; `WifiCredentials::validate` accepts 8–63 bytes without
-  control characters (as the old shell did, so Arabic passphrases work) instead of
-  ASCII only.
-- `Cargo.lock` files were generated in both crate folders; `target/` in
-  `/home/claude/agents/hal/target` can be deleted.
+
+## Verification
+
+`system/core/ultar-profile/tests/profile_flow.rs`; `system/hal/ultar-hal/tests/` (`backend_set.rs`,
+`capabilities.rs`, `mock_base.rs`, `mock_links.rs`, `mock_ui.rs`); unit tests in both crates. Not run again on
+2026-12-05. Nothing of the mock proves hardware.
+
+## Open
+
+- see OFFEN-PLAN 4.14.
+
+## History
+
+- `ultar-profile` replaced `ultar-edition`: `resolve`/`resolve_auto` → `resolve_edition`, `from_chassis` →
+  `form_factor_from_chassis` + `edition_hint`, `erkennen` → `detect_form_factor`.

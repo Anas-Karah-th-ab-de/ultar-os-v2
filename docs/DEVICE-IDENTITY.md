@@ -1,6 +1,8 @@
 # Device identity (finding S15)
 
-Status: implemented in `server/ultraos-server` (schema 4) and `system/services/ultar-cloud`;
+Status: 2026-12-05 · checked against `main` 4eee87dd · Kind: decision · In force: yes
+
+Implemented in `server/ultraos-server` (schema 4) and `system/services/ultar-cloud`;
 revised after security review round 3 (`review report identity-runde-3 (git history up to b9056da5)`). §10 says in one place
 what the account password alone can and cannot do.
 Wire reference: `server/ultraos-server/API.md` §3. This document is the design: threat model,

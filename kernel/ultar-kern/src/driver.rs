@@ -104,6 +104,16 @@ pub trait NetDev: Send {
     fn speed_mbit(&self) -> Option<u32> {
         None
     }
+    /// The speed the automatic route metric goes by; a driver whose link rate says more than it
+    /// carries (Wi-Fi without aggregation) answers less than [`NetDev::speed_mbit`].
+    fn metric_mbit(&self) -> Option<u32> {
+        self.speed_mbit()
+    }
+    /// A Wi-Fi interface: the connection as `/sys/class/net/<if>/ultar_wifi` shows it
+    /// (`standard=`, `width=`, `channel=`, `rate=`; empty while not connected). `None`: not Wi-Fi.
+    fn wifi_text(&self) -> Option<String> {
+        None
+    }
     /// Name of the driver behind the interface (`/sys/class/net/<if>/ultar_driver`).
     fn driver(&self) -> &'static str {
         "-"
@@ -170,6 +180,15 @@ pub fn bind_all(devs: Vec<PciDev>) {
     let mut out = Vec::new();
     for d in devs {
         let mut b = Bound { dev: d.clone(), driver: None, error: None, tried: None, disabled: false, slots: crate::devices::Slots::default() };
+        // fail-closed: with VT-d present, a device whose unit does not translate gets no driver
+        if let Some(why) = crate::iommu::dma_blocked(d.bus, d.dev, d.func) {
+            if crate::drivers::ALL.iter().any(|x| x.matches(&d)) {
+                crate::kprintln!("[treiber] {} GESPERRT: {why}", d.id());
+            }
+            b.error = Some(String::from(why));
+            out.push(b);
+            continue;
+        }
         if let Some(drv) = crate::drivers::ALL.iter().find(|x| x.matches(&d)) {
             let (r, slots) = crate::devices::probe_with_slots(*drv, &d);
             crate::kernspeed::mark(drv.name());

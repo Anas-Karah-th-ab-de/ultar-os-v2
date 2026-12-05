@@ -69,6 +69,9 @@ jobs:
       - name: Repository rules (ultar-check all)
         run: cargo run --locked -p ultar-check -- all
 
+      - name: Document rules (doku-check)
+        run: python3 tools/doku-check.py
+
       - name: Rule report (JSON)
         if: always()
         run: cargo run --locked -p ultar-check -- all --format json > ultar-check.json || true

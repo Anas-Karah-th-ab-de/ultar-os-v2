@@ -156,6 +156,7 @@ fn net_class(name: &str, rest: &[&str]) -> Option<Node> {
         let d = nl.get(n)?;
         (d.mac(), d.link(), d.speed_mbit(), d.driver())
     };
+    let wifi_text = if rest == ["ultar_wifi"] { crate::driver::NET.lock().get(n).and_then(|d| d.wifi_text()) } else { None };
     let up = link.unwrap_or(true);
     let pci = DEVICES.lock().iter().find(|b| b.driver.is_some() && b.slots.net.contains(&n)).map(|b| super::pci_name(&b.dev));
     // a Wi-Fi interface has the `wireless` directory as on Linux (how `netd` tells it apart)
@@ -165,10 +166,13 @@ fn net_class(name: &str, rest: &[&str]) -> Option<Node> {
             let mut v: Vec<DirEnt> = NET_FILES.iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect();
             if wireless {
                 v.push(DirEnt { name: String::from("wireless"), dir: true, size: 0 });
+                v.push(DirEnt { name: String::from("ultar_wifi"), dir: false, size: 0 });
             }
             return Some(Node::Dir(v));
         }
         ["wireless"] if wireless => return dir(Vec::new(), false),
+        // the Wi-Fi connection as the driver negotiated it (standard, width, channel, rate)
+        ["ultar_wifi"] if wireless => wifi_text.unwrap_or_default(),
         ["address"] => format!("{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}\n", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]),
         ["carrier"] => format!("{}\n", u8::from(up)),
         ["operstate"] => String::from(if up { "up\n" } else { "down\n" }),

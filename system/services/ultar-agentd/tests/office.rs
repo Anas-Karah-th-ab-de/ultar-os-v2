@@ -78,10 +78,11 @@ fn the_helper_changes_a_document_only_after_the_person_confirmed() {
         let asked = b.seen.asked_to_confirm.lock().unwrap();
         assert_eq!(asked.len(), 1);
         assert_eq!(asked[0].0, "agent.action.office_change");
-        // the dialog names the document and the tool
+        // the dialog names the tool, the document and the arguments of the change
         let on = [
-            TextArg::Verbatim(PLACE.to_owned()),
             TextArg::Verbatim("docx_replace_text".to_owned()),
+            TextArg::Verbatim(PLACE.to_owned()),
+            TextArg::Verbatim(REPLACE.to_owned()),
         ];
         assert_eq!(asked[0].1, on);
     }

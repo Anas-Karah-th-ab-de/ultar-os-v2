@@ -1,11 +1,18 @@
-# ultar-foreign – apps from other systems (stage P2: Linux, stage P4: Windows)
+# ultar-foreign – apps from other systems (Linux, Windows, Android)
 
-Plan and stages: `docs/FREMD-APPS.md`. This document describes what stage P2 built: Linux programs from a
-`.deb` of the person, installed into a Linux area and run as apps of their own, each in its own cell.
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`); device: none
+
+## Purpose
+
+Plan and stages: `docs/FREMD-APPS.md`. This document describes what is built: Linux programs from a
+`.deb` of the person, Windows programs from a `.exe`/`.msi` (Wine) and Android apps from an `.apk` (ART),
+installed into a Linux area and run as apps of their own, each in its own cell.
 Security comes before every function: nothing is installed without an administrator, nothing of a foreign
 package runs outside a cell, and there is no unsafe mode.
 
-## Parts
+## Structure
+
+### Parts
 
 | Part | Where | What it does |
 |---|---|---|
@@ -15,7 +22,7 @@ package runs outside a cell, and there is no unsafe mode.
 | Android apps (stage P5) | component of the Linux area, built by `tools/foreign/make-android-runtime.sh` | Android Translation Layer (ATL) with ART (`art_standalone`), `bionic_translation`, wolfSSL (JNI) and OpenSL ES from pinned sources as `ultar-android-runtime_<version>_amd64.deb`, installed into the area; `/opt/ultar-android/bin/ultar-apk-run` starts an app. See "Android apps" below. |
 | Bridge | `ultar-wayland` (stage P1, `/usr/lib/ultar/foreign`) | Started in the cell as `/.ultar/ultar-wayland -- <Exec>`; the only socket in `XDG_RUNTIME_DIR=/tmp/.run` is its `wayland-0`. Without the bridge the program starts without a display. |
 
-## Flow of an installation
+### Flow of an installation
 
 1. **Inspect** (`foreign.inspect`, Files): the file is opened below the person's areas or mounted drives only
    (`/data/ultar/areas`, `/run/ultar/media`), one path component at a time without following any link, only
@@ -40,7 +47,7 @@ is confirmed by an administrator like an installation (`Outcome::Asking(job)`, t
 `foreign.confirm.change`); taking back is immediate. **Removal** (`foreign.remove`): the launcher removes
 the app (and its data unless kept), the icon goes, the package is purged when no other app uses it.
 
-## The two cells of the service
+### The two cells of the service
 
 Both: new mount, pid and network namespaces; the area as root (`pivot_root`, the old root detached);
 `tmpfs` on `/run` and `/tmp`; own `/proc` with `sys`, `sysrq-trigger`, `irq`, `bus`, `fs` bound read-only;
@@ -58,7 +65,7 @@ code `140 + n` names the failed step (`cellrun::SetupStep`).
 | inspection | read-only | nobody | none | `dpkg-deb --field` |
 | installation | writable, nosuid, nodev | root of the cell; Ultar: right `cell_chown` only | bounding set CHOWN, DAC_OVERRIDE, FOWNER, FSETID (no set-id: apt does not switch to `_apt`) | `apt-get install/remove`, `dpkg --purge` |
 
-## Who may do what (bus policy, `rootfs/etc/ultar/bus-policy.toml`)
+### Who may do what (bus policy, `rootfs/etc/ultar/bus-policy.toml`)
 
 | Identity | May |
 |---|---|
@@ -76,7 +83,7 @@ chosen file. The launcher checks independently: a foreign manifest gets
 an id `foreign.*`, the fixed signer `sha256("ultar.launcher.install_foreign.v1")`, never replaces an app of
 another profile, and store keys may not be named "foreign".
 
-## The app's cell (launcher, profile `app.foreign`)
+### The app's cell (launcher, profile `app.foreign`)
 
 Strictly required (no `accept_missing`): own user ids, the cell, memory groups, the network namespace and
 single device binds (`device-binds`: the probe bit that gives every cell its single-bind `/dev`, stage
@@ -98,95 +105,7 @@ imitate it. Limits: memory
 `SDL_VIDEODRIVER=wayland`, `MOZ_ENABLE_WAYLAND=1`, `LIBGL_ALWAYS_SOFTWARE=1`, `NO_AT_BRIDGE=1`, `LANG`/`LC_ALL`
 from the person's language (`ar_SY`, `en_US`, `de_DE`).
 
-## Tests
-
-| Test | Command | Last line |
-|---|---|---|
-| unit and contract | `cargo test -p ultar-foreign -p ultar-launcher -p ultar-bus -p ultar-busd` | `test result: ok` |
-| Linux end to end (root) | `tools/foreign/linux-e2e.sh [OUT]` | `FOREIGN-LINUX-E2E: ALLES OK` |
-| area | `TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh OUT` | `LINUX-RUNTIME: OK` |
-| Android runtime | `tools/foreign/make-android-runtime.sh AREA OUT` | `ANDROID-RUNTIME: OK` |
-| Android end to end (root) | `tools/foreign/android-e2e.sh [OUT]` | `FOREIGN-ANDROID-E2E: ALLES OK` |
-| Ultar kernel (QEMU) | `AREA=OUT tools/kern-test/foreign-e2e.sh` | `FOREIGN: ALLES OK` or `FOREIGN: FEHLENDE KERN-FUNKTIONEN: …` |
-| kernel features alone (QEMU) | `tools/kern-test/fremd-kern.sh` | `FREMD-KERN: ALLES OK` |
-| GTK window (QEMU, picture) | `AREA=OUT tools/kern-test/foreign-gtk-kern.sh` | `FOREIGN-GTK: SHOT …` |
-| the component „Linux-Programme“ (root; Linux or the Ultar kernel) | `componenttest --helper ultar-foreign` (example of `ultar-foreign`) | `COMPONENT: ALLES OK` |
-| the way a person gets a program, Ultar kernel (QEMU, picture) | `AREA=OUT tools/kern-test/foreign-app-kern.sh` (in `ci.sh`, `FOREIGN_APP=0` skips) | `FOREIGN-APP-KERN: ALLES OK` |
-
-The Linux end to end uses the shipped bus policy, the real launcher (in-process, real cells) and the
-service binary: callers without a rule and files outside the areas are refused, "cancelled" installs
-nothing, mousepad is installed and registered, its cell is checked from inside (own uid, area read-only,
-host hidden, no bus, only harmless devices, only `lo`, no capabilities, `NoNewPrivs`, a set-id copy runs as
-the app, private `/tmp`), more permissions ask again and network without the barrier refuses the start, a
-hostile package (set-id file, `/proc/sys` write, write outside, mount, icon link out, entry pointing out)
-stays in the installation cell, and removal leaves the area's package set as before.
-
-## The Ultar kernel (QEMU, 28.11.2026, branch `integ/fa-linux`)
-
-With stage P0 every cell feature is there: mount, pid and network namespaces, the barrier, single-file
-binds, read-only binds, remount nosuid/nodev, tmpfs, proc, `pivot_root`, `PR_SET_PDEATHSIG`,
-`PR_SET_NO_NEW_PRIVS`, nobody, `cell_chown` in the installation cell (EPERM outside), and Ubuntu 26.04's
-own programs (`dpkg-deb`, `apt-get`, glibc, ld.so). Both service cells run; the package fields are read.
-For dpkg the integration added to the kernel: rename of an empty directory, `link`/`linkat` as a copy of a
-regular file, symbolic links and their rename on a disk by a cell holding `CELL_CHOWN` (only on its own
-writable mounts), ext4 `unlink` that removes a link as a link, fast links never freed as block pointers,
-`ENOTEMPTY` for `rmdir` of a directory with entries.
-
-The kernel gaps that stopped `apt-get install` of a `.deb` are closed (`foreign-e2e.sh` → `FOREIGN: ALLES OK`
-up to `package-install`; `fremd-kern.sh` → `FREMD-KERN: ALLES OK` checks each one alone):
-
-| Gap | Cause | Fix (kernel) |
-|---|---|---|
-| dpkg: "package metadata contained directory '…/control'" (seen as an empty listing of `dir/`) | `rmdir` of a regular file succeeded, so dpkg took every file for a directory | `rmdir` of a non-directory `ENOTDIR`, `unlink` of a directory `EISDIR`, `unlinkat(AT_REMOVEDIR)`, `rmdir "."` `EINVAL` |
-| `dpkg-deb --control`: `Illegal instruction`; perl (debconf): page fault at `0x5555555687c0` | `execve` kept the caller's signal handlers: the new image jumped to the old program's handler address | `execve` resets caught handlers to the default (ignored stay ignored, flags/masks cleared) and drops `clear_child_tid` |
-| syscalls 436, 277, 26, 81 | not implemented | `close_range` (with `CLOSE_RANGE_CLOEXEC`), `sync_file_range`, `msync` (file mappings are copies: nothing to write back), `fchdir` (`fdcalls.rs`) |
-| apt: "Can not write log (Is /dev/pts mounted?)" | no pseudo-terminals | `/dev/ptmx` and `/dev/pts/N` (`pty.rs`): line discipline (canonical lines, echo, `ICRNL`, `ONLCR`, `^C`/`^\`/`^Z` to the foreground group), termios and window size (`SIGWINCH`), `TIOCGPTN`/`TIOCSPTLCK`/`TIOCGPTPEER`, controlling terminal; at most 256 |
-
-Security of the terminals: the table is global, but a slave opens only for the user that opened its master
-(or a holder of `FILE_ADMIN`); `/dev/pts/N` reports that owner and mode 0620. A cell gets terminals through
-`ultar_sys::cell::mount_ptys`: on Linux a devpts instance of its own (`newinstance`, `nosuid,noexec`), on the
-Ultar kernel binds of `/dev/ptmx` and `/dev/pts` – an app sees the numbers of other terminals but cannot open
-them (own uid). The foreign service's cells and the launcher's app cells mount them; the end to end checks that
-an app cell sees no device beyond `null zero full random urandom tty ptmx`.
-
-GTK on the Ultar kernel (`tools/kern-test/foreign-gtk-kern.sh`, mousepad with the area as its root behind
-ultar-wayland): the window shows (`FOREIGN-GTK: SHOT … colours=453`). GTK's image loader glycin starts its
-loaders through `bwrap`, which needs user namespaces (the Ultar kernel has none, on purpose). The area ships
-`bubblewrap 99:0.11-ultar1` from `tools/foreign/bwrap-shim.c` instead (pinned like the xdg-utils
-replacement): it reads bwrap's options, keeps `--chdir`, `--setenv`/`--unsetenv`/`--clearenv`, `--argv0`,
-`--die-with-parent`, `--new-session`, `--block-fd`, `--args` and the seccomp filters it is handed
-(`--seccomp`, `--add-seccomp-fd`: put on the program right before it starts, as bwrap does – on Linux
-glycin's own syscall filter still holds; a kernel without seccomp, the Ultar kernel, skips them), closes the
-descriptors meant for the sandbox (`--file`, `--bind-data`, `--info-fd` …) and runs the program in place.
-This weakens nothing: the program
-already runs in the app's cell (own uid, read-only area, no bus, no capabilities, `NoNewPrivs`), which is the
-sandbox bwrap would have built, and the shim cannot grant more than the cell has.
-
-Known approximations: file mappings with `MAP_SHARED` are copies (apt's binary cache is rebuilt each run);
-the byte count of a partial terminal write after `ONLCR` is approximate.
-
-## The way a person gets a program, on the Ultar kernel (`foreign-app-kern.sh`)
-
-`tools/kern-test/foreign-app-kern.sh` boots the Ultar kernel in QEMU with the static binaries and the
-area on the data disk (mousepad **not** in it) and runs `foreignapp` (example of `ultar-launcher`): the
-bus with the shipped policy, the launcher, a system dialog that answers "authorized" (and counts the
-questions), the compositor on the screen (`/run/ultar/ui/compositor.sock`, the app rights file of the
-launcher) and the real service `ultar-foreign`. Then:
-
-1. `componenttest` – the component „Linux-Programme“ as below, on this kernel (unpacking cell, owners,
-   set-id bits, swap, tidy);
-2. **Files** installs `mousepad.deb` through `foreign.install` (the dialog was asked);
-3. the launcher has the app: profile `app.foreign`, own uid (≥ 20000), its line in the compositor's
-   rights file with `ui.client-header` (one title bar, the app's own);
-4. it is started **through the launcher** (`launcher.start`, as from the app grid): its cell runs
-   `mousepad` behind `ultar-wayland`; the QEMU driver takes the screenshot (`SHOT=…png`);
-5. the stop ends the cell (its cgroup is empty), `foreign.remove` (keep no data) takes it off the
-   launcher, the service's list, its data and the area (`usr/bin/mousepad` gone).
-
-The service counts the bytes of the area once (a walk over ~1 GB is slow on a small device) and again
-after anything that changes the area.
-
-## In the system image
+### In the system image
 
 `tools/vm/make-vmware.sh` (and with it `tools/release/build-release.sh`) builds `ultar-foreign` and
 `ultar-wayland`, puts the service into `SERVICES_UP` (`rootfs/etc/ultar/services/foreign.toml`: user
@@ -195,7 +114,7 @@ after anything that changes the area.
 system compositor at `/run/ultar/ui/compositor.sock` by default. The image carries **no** Linux area: the
 person installs the component (below); until then Settings says "Not installed" and offers „Installieren“.
 
-## The Linux area as a component („Der Linux-Bereich als Komponente“)
+### The Linux area as a component („Der Linux-Bereich als Komponente“)
 
 The area is about 0.7–1.2 GB (with Wine). That is more than the launcher takes as a package (256 MiB)
 and ultar-pkg reads packages whole into memory – so a component is **two files side by side**:
@@ -249,7 +168,7 @@ one replaces it and the old one is tidied.
 
 `foreign.runtime_state` also says which parts the area has (`windows`, `android`).
 
-### The components in the Ultar Store
+#### The components in the Ultar Store
 
 Programs from other systems are an add-on: the base system has the service and its surfaces, the
 Linux area comes from the Store (`apps/ultar-store/src/component.rs`, `component/`).
@@ -320,7 +239,9 @@ shipped policy against a service double (`tests/component_bus.rs`). **Not tested
 `ultar-foreign` taking a Store download on a device (bus + Downloads area of a cell + system dialog),
 a real store server (HTTPS, `Range`), and no component has been published.
 
-## Stage P3: the surfaces (branch `feat/fa-p3-ui`, not in main)
+## Behaviour and limits
+
+### The surfaces (stage P3)
 
 Every surface says plainly that a file from another system is **not checked**, and every permission
 starts **off**, whatever the file suggests.
@@ -359,7 +280,7 @@ data, area update, pictures), unit tests in Files, desktop, mobile and Store. Pi
 `ULTAR_FILES_SHOTS=<dir>` / `ULTAR_SETTINGS_SHOTS=<dir>` (`files-foreign-{ready,choices,running,done,not-yet}-*`,
 `settings-foreign-{,app-,remove-,empty-}{ar,en}-{dark,light}`).
 
-## Windows programs (stage P4)
+### Windows programs (stage P4)
 
 A `.exe` or `.msi` of the person becomes an app of its own that **installs itself in its own cell** on its
 first start. Nothing of the file runs anywhere else, and the cell is the same `app.foreign` cell as a Linux
@@ -393,44 +314,7 @@ Security notes: Wine's `\\?\unix\` path reaches what the cell sees (the read-onl
 read-only in the cell (`/.setup`), and the data mount is `noexec` (Wine maps Windows programs by reading
 them). No network without the person's permission (same rules as Linux programs).
 
-### Test
-
-| Test | Command | Last line |
-|---|---|---|
-| readers, service, launcher | `cargo test -p ultar-foreign -p ultar-launcher -p ultar-bus` | `test result: ok` |
-| Windows end to end (root, real cells) | `tools/foreign/windows-e2e.sh [OUT]` | `FOREIGN-WINDOWS-E2E: ALLES OK` |
-| Wine on the Ultar kernel (QEMU) | `AREA=OUT DEB= tools/kern-test/foreign-e2e.sh` | `FOREIGN: windows-programs ok` (today: `FEHLT`, see below) |
-
-The end to end builds the area with `COMPONENTS=windows` and, for the test only, `TEST_EXTRA="xvfb
-x11-apps"` (an X server inside the cell for a screenshot – the real display is the bridge), downloads
-Notepad++ 8.7.1 (NSIS) and 7-Zip 24.09 (MSI) from their official pages (SHA-256 printed and pinnable with
-`NPP_SHA256`/`SEVENZIP_SHA256`), and checks for each: described from its own data, "cancelled" installs
-nothing, confirmed: registered with its own installer, first start installs it in the cell (own uid, only
-`lo`, installer read-only, drives only `c:`, `Z:` refused, a host file unreadable through `\\?\unix\`), its
-window shows (screenshot with content, `OUT/shots/*.png`), removal through Settings leaves no data, installer
-or icon and the area's packages unchanged.
-
-### The Ultar kernel and Wine (QEMU, 28.11.2026)
-
-`AREA=<area with COMPONENTS=windows> DEB= tools/kern-test/foreign-e2e.sh` also runs `windows-programs`
-(foreigntest: the area as root in a private mount namespace with its own `/proc`, `/tmp` and device nodes –
-no cell, since the kernel has no network namespace). Result: `wine --version` runs (`wine-10.0`), the new
-prefix does not: `wineboot -i` ends with `err:virtual:virtual_alloc_first_teb wine: failed to map the shared
-user data: c0000018` (`STATUS_CONFLICTING_ADDRESSES`), nothing of the prefix is made.
-
-| Missing for Wine | Seen | Why Wine needs it |
-|---|---|---|
-| `mmap` at a chosen address: hints are ignored (`MAP_FIXED_NOREPLACE` included, the kernel places at its own next address), `MAP_FIXED` only in 4–256 MiB and from 16 TiB | run | Windows' fixed addresses: `KUSER_SHARED_DATA` at `0x7ffe0000`, the reserved low 1 MiB, the lower 4 GiB of 32-bit programs, image bases (`0x140000000`, `0x180000000`) |
-| `waitid` (247) | run (`noch nicht umgesetzt: 247`) | waiting for the started `wineserver`/children |
-| `arch_prctl(ARCH_SET_GS)` (only `SET_FS`/`GET_FS`) | code | Windows x64 code finds its TEB through `%gs` |
-| `sigaltstack` (131) answers 0 and does nothing | code | Wine handles signals (exceptions of Windows code) on its own signal stack |
-| 32-bit programs: a user code selector `0x23` (the kernel has 32-bit code at `0x1b`) and `modify_ldt` (154) | code | WoW64 switches to 32-bit code and gives it its `%fs` TEB through an LDT entry |
-
-"code" means read in the kernel's sources and not yet reached by the run (it stops at the first
-mapping). Until these exist, Windows programs run on the Linux kernel only (like apps with network without
-the barrier of stage P0).
-
-## Android apps (stage P5, 28.11.2026, branch `feat/fa-p5-android`)
+### Android apps (stage P5)
 
 **Runtime.** `tools/foreign/make-android-runtime.sh AREA [OUT]` builds in a build tree of its own (Ubuntu of
 the area's release with the build dependencies, never in the area, never on the VPS) from these sources
@@ -563,7 +447,7 @@ arrives at the notification service with the app's id, title and (Arabic) text; 
 (`FOREIGN-ANDROID: permissions ok`). Unit tests: contract (`ultar-bus`), lines and verdicts
 (`ultar-foreign`), the launcher's relay rules and its way back, the settings page (clicks, ar/en).
 **Not checked:** the question on a real screen (the test answers for the system dialog), "this time
-only", and anything of this on the Ultar kernel (ART does not run there yet, below). Opening the app from
+only", and anything of this on the Ultar kernel (there ART has run only with a test program, no app with a window – see Verification). Opening the app from
 its notification and notification buttons are not passed on.
 
 **Sound (02.12.2026).** Every app from another system (Linux, Windows through Wine, Android) plays
@@ -897,59 +781,11 @@ ARM-only apps are refused (no translation of ARM code). ART runs without a compi
 the app's data is never executable (`noexec`), so ART falls back to its interpreter and JIT – the first start
 takes some seconds longer. Shipping a precompiled boot image in the read-only area would remove that.
 
-**On the Ultar kernel, 02.12.2026** (QEMU with KVM on .12, `AREA=<android out> LOG=<file>
-FOREIGN_PRE="spur fehler dalvikvm" tools/kern-test/foreign-e2e.sh`): ART still does not run
-(`FOREIGN: FEHLENDE KERN-FUNKTIONEN: android-art`; with the plain Linux area the same tree gives `FOREIGN:
-ALLES OK`). The four gaps of the table below no longer show (they came with stage K2). Two causes are found
-now – the check prints ART's first lines and runs it a second time with a small heap:
-
-| Cause | Seen | What it needs |
-|---|---|---|
-| no room below 2 GiB | `heap.cc:469] Check failed: main_mem_map_1.IsValid() Failed anonymous mmap((nil), 268435456, 0x3, 0x22, -1, 0): Cannot allocate memory`; the kernel logs `mmap(0, 0x10000000, 3, 0x62) = -12` (`MAP_32BIT`) | ART keeps its heap below 2 GiB. The kernel's low windows are 0x40_0000–0x1000_0000 and 0x7c00_0000–0x8000_0000 (`paging.rs`); between them lies the kernel's identity map. Room there needs the kernel's direct map in the upper half – the same step Wine's 32-bit programs wait for (`docs/integration/kern-wine.md`) |
-| the JIT's code heap | with `-Xms4m -Xmx32m` the heap fits, then `Checked call failed for create code heap: Permission denied` | ART's JIT maps one memory object writable and executable; `mprotect` gives a shared page no right its mapping did not have (`paging.rs` `may_protect`, a rule of the kernel's own). Either ART runs without its JIT (`-Xusejit:false`, slower) or the kernel allows it for a process's own memory object – a security decision |
-
-Also seen, without effect so far: calls 27 (`mincore`), 140, 143, 145 (`getpriority`, `sched_getparam`,
-`sched_getscheduler`) and 324 (`membarrier`) are not implemented.
-
-**Since 02.12.2026 (evening) ART runs on the Ultar kernel with a capped heap:** `FOREIGN: android-art ok`
-(QEMU/KVM on .12, `hello.dex`, `dalvikvm -Xms4m -Xmx64m`, JIT on). What changed:
-
-* `ultar-apk-run` starts ATL with `-X -Xmx64m` when `uname -r` names the Ultar kernel. ART reserves its
-  heap twice below 2 GiB plus 64 MiB that never move: 128 MiB did not fit (`main_mem_map_2` failed), 64 MiB
-  does. **This is a small heap – large apps will run out of memory** until the kernel's direct map moves to
-  the upper half and the room below 2 GiB is free.
-* Kernel, `sys_mprotect` (owner's decision: speed, with rules): a **read-only** mapping of a memory object
-  the process made **itself** with `memfd_create` may become executable (a JIT's code heap). Never writable
-  and executable at once, never an object that came from another process, never a file, the framebuffer or
-  a GPU buffer, never a copy of a `noexec` file; noted in the kernel log once per process
-  (`[speicher] … eigener Speicher wird ausführbar (JIT)`). **Not confirmed that ART's JIT takes this way:**
-  the line did not appear in the run that passed, and that run also set `HOME` and made `dalvik-cache`
-  (the earlier small-heap run had stopped at `create code heap: Permission denied`). The rule has no test
-  of its own yet and the kernel's `ci.sh` was not run with it.
-* The check's whole run ended before its verdict line (time limit while `package-install` worked on the
-  large Android area); every line up to `package-fields` was `ok`.
-
-Not run on the Ultar kernel: ATL itself (GTK, the Wayland bridge) and any app with a window.
-
-**On the Ultar kernel, 28.11.2026** (QEMU, `tools/kern-test/foreign-e2e.sh` with `AREA=OUT` on `integ/fa-linux` `a885a16d`,
-28.11.2026): every check of the service and its cells passes, including `package-install`; ART does not run
-yet (`FOREIGN: FEHLENDE KERN-FUNKTIONEN: android-art`). The check now stops each program after a time limit
-and reports what it saw:
-
-| Missing | Seen | Consequence |
-|---|---|---|
-| `readlink("/proc/self/exe")` through a proc mounted in the area (`sys_readlink` answers only paths that resolve to the kernel's own `/proc/`) | `readlink /proc/self/exe` prints nothing in the area | glibc cannot expand `$ORIGIN`, the run path of `dalvikvm` – `libnativehelper.so` not found, exit 127 |
-| `/proc/<pid>/maps` | `pthread_getattr_np failed for GetThreadStack: No such file or directory` | glibc cannot tell the main thread's stack: ART aborts at its start (seen when started through ld.so, which needs no `$ORIGIN`) |
-| mappings below 4 GB (`MAP_32BIT`, address hints) | `The requested address space (0x7f00251df000, …) cannot fit in low_4gb` | ART's heap holds 32-bit references and must lie below 4 GB |
-| a program that aborts ends | after its fatal error ART was still running after 300 s (killed by the check) | a crashing app would hang instead of ending |
-| writing larger files into the area's image | `ENOSPC` copying the check's files into the 2.2 GB test image (the plain area's 0.6 GB image works) – cause open: the kernel's ext4 or too few free inodes in the image | the check keeps ART's data on a tmpfs |
-
-## Open points
+### Known limits
 
 * Camera: the camera app and `ultar-call` still open the node themselves (first come, first served with
-  Android apps). Next: both read through `ultar-camerad` too (then one "camera is on" sign of the system,
-  priority for a call, and the kernel right `camera` leaves the app's profile); `camera2`; the first run
-  on a device with a camera (see "Not checked" under "Camera").
+  Android apps). Reading through `ultar-camerad` is open (OFFEN-PLAN 7.10); `camera2` is not there; no run
+  on a device with a camera yet (see "Not checked" under "Camera").
 
 * The installation cell has no network: archive installs (`InstallFrom::Archive`) answer
   `Failure::Network`, and so does `runtime_update` when no component is on a drive or in the areas;
@@ -986,3 +822,179 @@ and reports what it saw:
   launcher-e2e do not cover `foreign.*`); on the phone a foreign app is removed in Settings (the grid has
   no menu); "Install" of a file the person picks is offered by Files, not by the Store (the Store shows
   the source of its own catalogue entries).
+
+## Verification
+
+### Tests
+
+| Test | Command | Last line |
+|---|---|---|
+| unit and contract | `cargo test -p ultar-foreign -p ultar-launcher -p ultar-bus -p ultar-busd` | `test result: ok` |
+| Linux end to end (root) | `tools/foreign/linux-e2e.sh [OUT]` | `FOREIGN-LINUX-E2E: ALLES OK` |
+| area | `TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh OUT` | `LINUX-RUNTIME: OK` |
+| Android runtime | `tools/foreign/make-android-runtime.sh AREA OUT` | `ANDROID-RUNTIME: OK` |
+| Android end to end (root) | `tools/foreign/android-e2e.sh [OUT]` | `FOREIGN-ANDROID-E2E: ALLES OK` |
+| Ultar kernel (QEMU) | `AREA=OUT tools/kern-test/foreign-e2e.sh` | `FOREIGN: ALLES OK` or `FOREIGN: FEHLENDE KERN-FUNKTIONEN: …` |
+| kernel features alone (QEMU) | `tools/kern-test/fremd-kern.sh` | `FREMD-KERN: ALLES OK` |
+| GTK window (QEMU, picture) | `AREA=OUT tools/kern-test/foreign-gtk-kern.sh` | `FOREIGN-GTK: SHOT …` |
+| the component „Linux-Programme“ (root; Linux or the Ultar kernel) | `componenttest --helper ultar-foreign` (example of `ultar-foreign`) | `COMPONENT: ALLES OK` |
+| the way a person gets a program, Ultar kernel (QEMU, picture) | `AREA=OUT tools/kern-test/foreign-app-kern.sh` (in `ci.sh`, `FOREIGN_APP=0` skips) | `FOREIGN-APP-KERN: ALLES OK` |
+
+The Linux end to end uses the shipped bus policy, the real launcher (in-process, real cells) and the
+service binary: callers without a rule and files outside the areas are refused, "cancelled" installs
+nothing, mousepad is installed and registered, its cell is checked from inside (own uid, area read-only,
+host hidden, no bus, only harmless devices, only `lo`, no capabilities, `NoNewPrivs`, a set-id copy runs as
+the app, private `/tmp`), more permissions ask again and network without the barrier refuses the start, a
+hostile package (set-id file, `/proc/sys` write, write outside, mount, icon link out, entry pointing out)
+stays in the installation cell, and removal leaves the area's package set as before.
+
+### The Ultar kernel (QEMU)
+
+With stage P0 every cell feature is there: mount, pid and network namespaces, the barrier, single-file
+binds, read-only binds, remount nosuid/nodev, tmpfs, proc, `pivot_root`, `PR_SET_PDEATHSIG`,
+`PR_SET_NO_NEW_PRIVS`, nobody, `cell_chown` in the installation cell (EPERM outside), and Ubuntu 26.04's
+own programs (`dpkg-deb`, `apt-get`, glibc, ld.so). Both service cells run; the package fields are read.
+For dpkg the integration added to the kernel: rename of an empty directory, `link`/`linkat` as a copy of a
+regular file, symbolic links and their rename on a disk by a cell holding `CELL_CHOWN` (only on its own
+writable mounts), ext4 `unlink` that removes a link as a link, fast links never freed as block pointers,
+`ENOTEMPTY` for `rmdir` of a directory with entries.
+
+The kernel gaps that stopped `apt-get install` of a `.deb` are closed (`foreign-e2e.sh` → `FOREIGN: ALLES OK`
+up to `package-install`; `fremd-kern.sh` → `FREMD-KERN: ALLES OK` checks each one alone):
+
+| Gap | Cause | Fix (kernel) |
+|---|---|---|
+| dpkg: "package metadata contained directory '…/control'" (seen as an empty listing of `dir/`) | `rmdir` of a regular file succeeded, so dpkg took every file for a directory | `rmdir` of a non-directory `ENOTDIR`, `unlink` of a directory `EISDIR`, `unlinkat(AT_REMOVEDIR)`, `rmdir "."` `EINVAL` |
+| `dpkg-deb --control`: `Illegal instruction`; perl (debconf): page fault at `0x5555555687c0` | `execve` kept the caller's signal handlers: the new image jumped to the old program's handler address | `execve` resets caught handlers to the default (ignored stay ignored, flags/masks cleared) and drops `clear_child_tid` |
+| syscalls 436, 277, 26, 81 | not implemented | `close_range` (with `CLOSE_RANGE_CLOEXEC`), `sync_file_range`, `msync` (file mappings are copies: nothing to write back), `fchdir` (`fdcalls.rs`) |
+| apt: "Can not write log (Is /dev/pts mounted?)" | no pseudo-terminals | `/dev/ptmx` and `/dev/pts/N` (`pty.rs`): line discipline (canonical lines, echo, `ICRNL`, `ONLCR`, `^C`/`^\`/`^Z` to the foreground group), termios and window size (`SIGWINCH`), `TIOCGPTN`/`TIOCSPTLCK`/`TIOCGPTPEER`, controlling terminal; at most 256 |
+
+Security of the terminals: the table is global, but a slave opens only for the user that opened its master
+(or a holder of `FILE_ADMIN`); `/dev/pts/N` reports that owner and mode 0620. A cell gets terminals through
+`ultar_sys::cell::mount_ptys`: on Linux a devpts instance of its own (`newinstance`, `nosuid,noexec`), on the
+Ultar kernel binds of `/dev/ptmx` and `/dev/pts` – an app sees the numbers of other terminals but cannot open
+them (own uid). The foreign service's cells and the launcher's app cells mount them; the end to end checks that
+an app cell sees no device beyond `null zero full random urandom tty ptmx`.
+
+GTK on the Ultar kernel (`tools/kern-test/foreign-gtk-kern.sh`, mousepad with the area as its root behind
+ultar-wayland): the window shows (`FOREIGN-GTK: SHOT … colours=453`). GTK's image loader glycin starts its
+loaders through `bwrap`, which needs user namespaces (the Ultar kernel has none, on purpose). The area ships
+`bubblewrap 99:0.11-ultar1` from `tools/foreign/bwrap-shim.c` instead (pinned like the xdg-utils
+replacement): it reads bwrap's options, keeps `--chdir`, `--setenv`/`--unsetenv`/`--clearenv`, `--argv0`,
+`--die-with-parent`, `--new-session`, `--block-fd`, `--args` and the seccomp filters it is handed
+(`--seccomp`, `--add-seccomp-fd`: put on the program right before it starts, as bwrap does – on Linux
+glycin's own syscall filter still holds; a kernel without seccomp, the Ultar kernel, skips them), closes the
+descriptors meant for the sandbox (`--file`, `--bind-data`, `--info-fd` …) and runs the program in place.
+This weakens nothing: the program
+already runs in the app's cell (own uid, read-only area, no bus, no capabilities, `NoNewPrivs`), which is the
+sandbox bwrap would have built, and the shim cannot grant more than the cell has.
+
+Known approximations: file mappings with `MAP_SHARED` are copies (apt's binary cache is rebuilt each run);
+the byte count of a partial terminal write after `ONLCR` is approximate.
+
+### The way a person gets a program, on the Ultar kernel (`foreign-app-kern.sh`)
+
+`tools/kern-test/foreign-app-kern.sh` boots the Ultar kernel in QEMU with the static binaries and the
+area on the data disk (mousepad **not** in it) and runs `foreignapp` (example of `ultar-launcher`): the
+bus with the shipped policy, the launcher, a system dialog that answers "authorized" (and counts the
+questions), the compositor on the screen (`/run/ultar/ui/compositor.sock`, the app rights file of the
+launcher) and the real service `ultar-foreign`. Then:
+
+1. `componenttest` – the component „Linux-Programme“ as below, on this kernel (unpacking cell, owners,
+   set-id bits, swap, tidy);
+2. **Files** installs `mousepad.deb` through `foreign.install` (the dialog was asked);
+3. the launcher has the app: profile `app.foreign`, own uid (≥ 20000), its line in the compositor's
+   rights file with `ui.client-header` (one title bar, the app's own);
+4. it is started **through the launcher** (`launcher.start`, as from the app grid): its cell runs
+   `mousepad` behind `ultar-wayland`; the QEMU driver takes the screenshot (`SHOT=…png`);
+5. the stop ends the cell (its cgroup is empty), `foreign.remove` (keep no data) takes it off the
+   launcher, the service's list, its data and the area (`usr/bin/mousepad` gone).
+
+The service counts the bytes of the area once (a walk over ~1 GB is slow on a small device) and again
+after anything that changes the area.
+
+### Windows: tests
+
+| Test | Command | Last line |
+|---|---|---|
+| readers, service, launcher | `cargo test -p ultar-foreign -p ultar-launcher -p ultar-bus` | `test result: ok` |
+| Windows end to end (root, real cells) | `tools/foreign/windows-e2e.sh [OUT]` | `FOREIGN-WINDOWS-E2E: ALLES OK` |
+| Wine on the Ultar kernel (QEMU) | `AREA=OUT DEB= tools/kern-test/foreign-e2e.sh` | `FOREIGN: windows-programs ok` (today: `FEHLT`, see below) |
+
+The end to end builds the area with `COMPONENTS=windows` and, for the test only, `TEST_EXTRA="xvfb
+x11-apps"` (an X server inside the cell for a screenshot – the real display is the bridge), downloads
+Notepad++ 8.7.1 (NSIS) and 7-Zip 24.09 (MSI) from their official pages (SHA-256 printed and pinnable with
+`NPP_SHA256`/`SEVENZIP_SHA256`), and checks for each: described from its own data, "cancelled" installs
+nothing, confirmed: registered with its own installer, first start installs it in the cell (own uid, only
+`lo`, installer read-only, drives only `c:`, `Z:` refused, a host file unreadable through `\\?\unix\`), its
+window shows (screenshot with content, `OUT/shots/*.png`), removal through Settings leaves no data, installer
+or icon and the area's packages unchanged.
+
+### The Ultar kernel and Wine (QEMU, 28.11.2026)
+
+`AREA=<area with COMPONENTS=windows> DEB= tools/kern-test/foreign-e2e.sh` also runs `windows-programs`
+(foreigntest: the area as root in a private mount namespace with its own `/proc`, `/tmp` and device nodes –
+no cell, since the kernel has no network namespace). Result: `wine --version` runs (`wine-10.0`), the new
+prefix does not: `wineboot -i` ends with `err:virtual:virtual_alloc_first_teb wine: failed to map the shared
+user data: c0000018` (`STATUS_CONFLICTING_ADDRESSES`), nothing of the prefix is made.
+
+| Missing for Wine | Seen | Why Wine needs it |
+|---|---|---|
+| `mmap` at a chosen address: hints are ignored (`MAP_FIXED_NOREPLACE` included, the kernel places at its own next address), `MAP_FIXED` only in 4–256 MiB and from 16 TiB | run | Windows' fixed addresses: `KUSER_SHARED_DATA` at `0x7ffe0000`, the reserved low 1 MiB, the lower 4 GiB of 32-bit programs, image bases (`0x140000000`, `0x180000000`) |
+| `waitid` (247) | run (`noch nicht umgesetzt: 247`) | waiting for the started `wineserver`/children |
+| `arch_prctl(ARCH_SET_GS)` (only `SET_FS`/`GET_FS`) | code | Windows x64 code finds its TEB through `%gs` |
+| `sigaltstack` (131) answers 0 and does nothing | code | Wine handles signals (exceptions of Windows code) on its own signal stack |
+| 32-bit programs: a user code selector `0x23` (the kernel has 32-bit code at `0x1b`) and `modify_ldt` (154) | code | WoW64 switches to 32-bit code and gives it its `%fs` TEB through an LDT entry |
+
+"code" means read in the kernel's sources and not yet reached by the run (it stops at the first
+mapping). Until these exist, Windows programs run on the Linux kernel only (like apps with network without
+the barrier of stage P0).
+
+### Android runtime on the Ultar kernel (QEMU)
+
+**ART runs on the Ultar kernel with a capped heap (QEMU, since 2026-12-02):** `FOREIGN: android-art ok`
+(QEMU/KVM on .12, `hello.dex`, `dalvikvm -Xms4m -Xmx64m`, JIT on). What changed:
+
+* `ultar-apk-run` starts ATL with `-X -Xmx64m` when `uname -r` names the Ultar kernel. ART reserves its
+  heap twice below 2 GiB plus 64 MiB that never move: 128 MiB did not fit (`main_mem_map_2` failed), 64 MiB
+  does. **This is a small heap – large apps will run out of memory** until the kernel's direct map moves to
+  the upper half and the room below 2 GiB is free.
+* Kernel, `sys_mprotect` (owner's decision: speed, with rules): a **read-only** mapping of a memory object
+  the process made **itself** with `memfd_create` may become executable (a JIT's code heap). Never writable
+  and executable at once, never an object that came from another process, never a file, the framebuffer or
+  a GPU buffer, never a copy of a `noexec` file; noted in the kernel log once per process
+  (`[speicher] … eigener Speicher wird ausführbar (JIT)`). **Not confirmed that ART's JIT takes this way:**
+  the line did not appear in the run that passed, and that run also set `HOME` and made `dalvik-cache`
+  (the earlier small-heap run had stopped at `create code heap: Permission denied`). The rule has no test
+  of its own yet and the kernel's `ci.sh` was not run with it.
+* The check's whole run ended before its verdict line (time limit while `package-install` worked on the
+  large Android area); every line up to `package-fields` was `ok`.
+
+Not run on the Ultar kernel: ATL itself (GTK, the Wayland bridge) and any app with a window.
+
+The three notes above are those of the run of 2026-12-02. `docs/OFFEN-PLAN.md` lists ART with the JIT's code
+area as running in QEMU (check `android-art`); whether a later run confirmed the JIT's way and reached the
+verdict line was not checked for this document. A real app (`.apk` with a window) has not run on the Ultar
+kernel; on Linux `tools/foreign/android-e2e.sh` installs and starts test apps.
+
+## Open
+
+- see OFFEN-PLAN 3.1 – Android: a real app on the Ultar kernel.
+- see OFFEN-PLAN 2.2 – components the installer offers without a package.
+- see OFFEN-PLAN 2.1a – publishing (components are not published).
+- see OFFEN-PLAN 9.6d – the picker for apps of other systems.
+- see OFFEN-PLAN 2.17.
+- see OFFEN-PLAN 2.18.
+- see OFFEN-PLAN 2.19.
+- see OFFEN-PLAN 2.20.
+- see OFFEN-PLAN 3.22.
+- see OFFEN-PLAN 7.10.
+
+## History
+
+- 2026-11-28: Linux programs (P2), Windows programs (P4), Android apps (P5) built; on the Ultar kernel ART did
+  not start (missing: `readlink` of `/proc/self/exe` through a proc mounted in the area, `/proc/<pid>/maps`,
+  mappings below 4 GB, a program that aborts did not end; these came with kernel stage K2).
+- 2026-12-02: two further causes found and closed – no room below 2 GiB for ART's heap (now `-Xmx64m` on the
+  Ultar kernel) and the JIT's code heap (`sys_mprotect`: a read-only mapping of the process's own `memfd`
+  object may become executable). Since then `FOREIGN: android-art ok`.

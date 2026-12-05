@@ -1,50 +1,47 @@
-# Ultar OS v2 in VMware Workstation – integration notes
+# Ultar OS v2 in VMware Workstation
 
-`tools/vm/make-vmware.sh` builds a VMware Workstation machine from the tree, `tools/vm/install-vmware.ps1`
-puts it on the Windows PC and starts it, `tools/kern-test/vmware-like.sh` is the kernel gate on the same kind
-of hardware. **QEMU is the test bed for all of it; VMware Workstation itself was not started by these tools.**
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (gates `vmware-like.sh`, `vmware-input-e2e.sh`); VMware Workstation itself only by hand by the owner
 
-## 1. What the kernel has for VMware's virtual hardware
+## Purpose
+
+`tools/vm/make-vmware.sh` builds a VMware Workstation machine from the tree, `tools/vm/install-vmware.ps1` puts
+it on the Windows PC and starts it, `tools/kern-test/vmware-like.sh` is the kernel gate on the same kind of
+hardware. **QEMU is the test bed for all of it; no tool starts VMware Workstation itself.** The owner ran images
+in VMware Workstation by hand; the faults found there are listed under Behaviour and limits.
+
+## Structure
+
+### What the kernel has for VMware's virtual hardware
 
 | VMware device | Kernel | Checked in QEMU with |
 |---|---|---|
 | UEFI firmware, GOP frame buffer | `efi.rs`, `grafik::init_gop`, `/dev/fb0` | OVMF, `-vga std` and `-vga vmware` |
 | VMware SVGA II (15ad:0405) | **no driver**: the firmware's GOP picture and resolution stay (no mode change, no acceleration) | `-vga vmware` |
-| NVMe (`nvme0`) | `drivers/nvme.rs` (polling) | `-device nvme` (start disk, installer target) |
-| SATA/AHCI (`sata0`) | `drivers/gen_ahci.rs` (polling; disks only, no CD/DVD) | q35 AHCI (start disk, installation medium) |
+| NVMe (`nvme0`) | `drivers/nvme.rs` (MSI-X or MSI, else polled) | `-device nvme` (start disk, installer target) |
+| SATA/AHCI (`sata0`) | `drivers/gen_ahci.rs` (interrupt, else polled; disks only, no CD/DVD) | q35 AHCI (start disk, installation medium) |
 | LSI Logic SAS/parallel, BusLogic, PVSCSI, IDE (PIIX4) | **no driver** | – |
 | e1000 / e1000e | `drivers/gen_intel_eth.rs` (8086:100e, 10d3, …) | `e1000`, `e1000e` |
 | vmxnet3 | **no driver** | – |
-| xHCI (`usb_xhci`) | `drivers/gen_xhci.rs`: keyboards, mice, absolute tablets (HID report descriptor), hot-plug; no hubs, no storage | `qemu-xhci` + `usb-kbd`, `usb-tablet` |
+| xHCI (`usb_xhci`) | `drivers/gen_xhci.rs`: keyboards, mice, absolute tablets (HID report descriptor), hot-plug, hubs, mass storage (BOT); the controller is polled, its interrupt is switched off in the code (`USE_INTERRUPT = false`, OFFEN-PLAN 4.7b) | `qemu-xhci` + `usb-kbd`, `usb-tablet` |
 | UHCI/EHCI (`usb`, `ehci`) | **no driver**: what VMware attaches there is not seen | – |
 | PS/2 keyboard and mouse (i8042), VMware absolute pointer (backdoor) | `drivers/ps2kbd.rs`, `drivers/ps2maus.rs` | i8042, `vmmouse` of QEMU |
 | HD audio (`hdaudio`) | `drivers/gen_hda.rs`; the machine is built without sound | – |
 | VMCI, PCI bridges, PCIe root ports | bridges: `drivers/bruecke.rs`; VMCI is turned off in the `.vmx` | PCIe root port in `ci.sh` |
 
 PCI is read through the ports `0xCF8/0xCFC` over all 256 buses, so devices behind VMware's PCIe root ports are
-found without the PCIe configuration space. Nothing essential is missing for a start: no driver was added.
+found without the PCIe configuration space. Nothing essential is missing for a start.
 In VMware the kernel line "every device has a driver" will not appear (SVGA II, PIIX4 IDE, UHCI/EHCI are
 listed as driverless) – that is expected and does not stop anything.
 
-## 2. Kernel gate `tools/kern-test/vmware-like.sh`
+### Session start by the kernel: `/etc/ultar/session`
 
-The programs and markers of the first boot of `ci.sh`, without any virtio device (a bound virtio driver fails
-the run): `q35-ahci-usb` (AHCI start disk, e1000e, xHCI keyboard + tablet), `q35-nvme-ps2` (NVMe, e1000 as
-the only network card – here geraetetest runs its bind cycle –, i8042 input only), `pc-nvme-svga`
-(i440FX/PIIX, NVMe, e1000e, xHCI, VMware SVGA II: only the IDE controller and the display may be driverless
-and the GOP picture must be there). `REPEAT=3`, `RUNS=…`, `VL_LOG=<prefix>`; verdict `VMWARE-LIKE: ALLES OK`.
-Two changes made it possible: `qtest.py` takes `MACHINE`, and `fenstertest` no longer assumes that no USB
-input device is plugged in at the start (it then opens `event2` instead of expecting it to be absent).
-
-## 3. Session start by the kernel: `/etc/ultar/session`
-
-New, in `shell::init_starten` (called from `main.rs` on an installed system): when the system partition holds
+In `shell::init_starten` (called from `main.rs` on an installed system): when the system partition holds
 `/etc/ultar/session` with the word `init`, the kernel starts `/sbin/ultar-init` (else `/usr/bin/ultar-init`)
 as PID 1 with the system language in `ULTAR_LANG`, instead of `ultar-shell`. Without the file, with another
 word, or when the program is missing or does not start, everything is as before (`ultar-shell`, then the
-start page). No existing medium has the file.
+start page).
 
-## 4. The machine
+### The machine
 
 `make-vmware.sh` → `out/vmware/UltarOS-v2/{UltarOS-v2.vmx, UltarOS-v2.vmdk}`, `out/vmware/UltarOS-v2.zip`
 (+ `.sha256`), logs and screenshots `out/vmware/UltarOS-v2-*.{log,ppm}` (`.png` with Pillow).
@@ -62,7 +59,7 @@ start page). No existing medium has the file.
   desktop: the shipped definitions without `manual`; one account, password from `VM_PASSWORD_FILE` or random
   in `out/vmware/UltarOS-v2.password`). `/bin/busybox` when the build computer has a static one. Language:
   `LANG_CODE` (default `ar`) on `ULTAR-EFI` and in the system.
-* System apps (§6): Settings, Files, Store, Phone and the browser, each a package (`/usr/lib/ultar/apps/<id>.uap`)
+* System apps: Settings, Files, Store, Phone and the browser, each a package (`/usr/lib/ultar/apps/<id>.uap`)
   signed with the system key and installed by a one-shot service `app-<id>` (`ulaunch install` on the
   administrator's socket) at every start; the launcher runs each in its cell as its own user.
 * Start: firmware → `ultar-loader` (slot A) → kernel (start picture in Arabic) → `ultar-init` (PID 1) → logd,
@@ -79,16 +76,19 @@ start page). No existing medium has the file.
   both windows, `settled`, no refused or ended service, no panic, no virtio device, and at least 1 000 pixels
   of each window colour on the screenshot.
 
-## 5. Not checked, and what to try
+### Installation machine
 
-* VMware Workstation itself: firmware, processor features, timer calibration, start of the further
-  processors, VMware's NVMe/AHCI/xHCI models and its USB pointer were never run with this kernel.
-* Screen stays black or the machine restarts: read `serial.log`. Disk not found: `install-vmware.ps1 -Disk
-  sata`. Pointer does not move: `install-vmware.ps1 -Ps2Mouse` (then click into the window; Ctrl+Alt frees
-  the pointer).
-* Network only as far as the kernel's DHCP line.
+`INSTALLER_IMG=1 tools/vm/make-vmware.sh` also writes `out/vmware/UltarOS-v2-installer.zip`: the installation
+medium as a SATA disk (`UltarOS-v2-medium.vmdk`, VMware's AHCI – the kernel reads disks only, no CD/DVD, so the
+medium is not an ISO), an empty sparse NVMe disk as the target (`UltarOS-v2-target.vmdk`, `TARGET_GIB`, 32) and
+`README.txt`. No account is in it: the installer creates it. The machine starts from the medium (the target has
+nothing bootable); after "Restart" on the last step power it off and remove the SATA disk, then it starts from
+NVMe. On the PC: `install-vmware.ps1 -Installer -Zip <zip>`. GitHub: Actions → "Installer image" → Run workflow
+(artifacts `UltarOS-v2-installer-vmware` and `-usb`).
 
-## 6. Input, lock screen and apps in VMware (fix/vmware-input)
+## Behaviour and limits
+
+### Input, lock screen and apps: faults found in VMware and their fixes
 
 Found in VMware Workstation 26 on the image of `b18f58b` (desktop drawn, no input, no lock screen, nothing
 opens); reproduced in QEMU with the same disk and only emulated devices (`tools/vm/vmware-input.py`).
@@ -112,6 +112,45 @@ opens); reproduced in QEMU with the same disk and only emulated devices (`tools/
 | A second, nameless bar button next to Settings / the browser | their windows announced `app.settings` / `ultar-web` | window app ids `org.ultar.settings`, `org.ultar.browser` |
 | Files: "show as list" hangs the window (owner, 1024x768) | in list view the tree never showed the state's selection: the table was built without its marked rows and the app read the selection only from grid tiles, so after any selection every turn of the window loop found a difference and built the whole tree again (100 % CPU, the press of every click lost between its down and up); the table was not in a scroll container (1 000+ rows unreachable) and drew only the keyboard row as selected | `apps/ultar-files/src/app.rs`: the selection is read from tiles or rows, compared as sets, nothing happens on an idle turn; `view/items.rs`: the table sits in a `Scroll` (rows painted and given accessibility nodes only in the viewport) and shows the state's selection, the scroll offset survives a rebuild; toolkit `Table` draws every marked row. Tests `apps/ultar-files/tests/listview.rs` (REAL-INPUT: down, idle turn, up; 1 500 entries; empty folder) |
 | Quick settings: the Wi-Fi symbol and tile, the tiles with an arrow (wired, VPN, power mode), gear, lock and power open nothing; sliders say "0%" with the knob at the end (owner) | a tile without its service (Wi-Fi, VPN, Bluetooth, Airplane in the image) and its arrow were disabled: clicks were swallowed; the bar's status button had one meaning only; Settings' manifest in the image declared no `[open]` scheme, so the launcher refused `settings://network` (wired tile, "Wi-Fi settings", the settings tiles) and Settings ignored the URI anyway; a refused lock was silent; sliders without a device showed the value 0 (in Arabic the knob of 0 sits at the right end) | shell: a tile that cannot switch opens its page (Wi-Fi, VPN, Bluetooth – the page says why, its switch is disabled, "… settings" still leads on) or its area of Settings; arrows always open their page; the network symbol on the bar opens the Wi-Fi page (toolkit: a status icon click reports `Selected(icon)`); a failed lock posts a notice; sliders without a value write "—" and draw no knob (`Slider::unknown`). Launcher: `[open] page_arg` (manifest) hands the page of `<scheme>://<page>` to the app as its own argument; the image's Settings manifest: `schemes = ["settings"]`, `page_arg = "--area"`. Tests `platform/ultar-desktop/tests/e2e_quick.rs` (REAL-INPUT: real compositor at 1024x768, absolute pointer like VMware's), `clicks.rs`, launcher `tests/opening.rs`; gate `tools/kern-test/ui-regress.sh` in `ci.sh`, VMware gate steps "list view" and "quick settings" |
+
+### Not checked, and what to try
+
+* VMware Workstation itself: firmware, processor features, timer calibration, start of the further
+  processors, VMware's NVMe/AHCI/xHCI models and its USB pointer were never run with this kernel.
+* Screen stays black or the machine restarts: read `serial.log`. Disk not found: `install-vmware.ps1 -Disk
+  sata`. Pointer does not move: `install-vmware.ps1 -Ps2Mouse` (then click into the window; Ctrl+Alt frees
+  the pointer).
+* Network only as far as the kernel's DHCP line.
+
+### Limits
+
+* No tool runs VMware Workstation. The USB pointer VMware attaches (`0e0f:0003`) is parsed as a tablet; its
+  reports were never seen in a test (QEMU's `usb-tablet` has another report descriptor). When the guest turns the
+  VMware absolute mouse on (`[maus] absolute Maus (VMware-Schnittstelle) aktiv`), VMware may send the pointer
+  there instead – both paths reach the compositor (`event0` / `eventN`).
+* The screen keeps the firmware's size (no SVGA driver). In QEMU the session fills the firmware's screen at
+  1024x768, 1280x800 and 1920x1080.
+* The browser's engine: with no engine bundle the window opens and every page load fails at once
+  (`engine::offline`); the start of the Servo engine by `ultar-web` on the Ultar kernel is open (OFFEN-PLAN 2.5b).
+* Files: whether the user's areas are bound into the cell on the Ultar kernel in this image was not checked
+  against current `main` (the launcher probes it as `file_binds`, `ultar-launcher/src/platform.rs`).
+* Only the Arabic image was run through the gate; the English catalogue is the same program with other strings.
+* The kernel's own installer no longer builds this disk; `make-vmware.sh` uses `ultar-install-headless`
+  (`docs/integration/installer-boot.md`).
+
+## Verification
+
+### Kernel gate `tools/kern-test/vmware-like.sh`
+
+The programs and markers of the first boot of `ci.sh`, without any virtio device (a bound virtio driver fails
+the run): `q35-ahci-usb` (AHCI start disk, e1000e, xHCI keyboard + tablet), `q35-nvme-ps2` (NVMe, e1000 as
+the only network card – here geraetetest runs its bind cycle –, i8042 input only), `pc-nvme-svga`
+(i440FX/PIIX, NVMe, e1000e, xHCI, VMware SVGA II: only the IDE controller and the display may be driverless
+and the GOP picture must be there). `REPEAT=3`, `RUNS=…`, `VL_LOG=<prefix>`; verdict `VMWARE-LIKE: ALLES OK`.
+`qtest.py` takes `MACHINE`, and `fenstertest` does not assume that no USB
+input device is plugged in at the start (it then opens `event2` instead of expecting it to be absent).
+
+### Input gate `tools/vm/vmware-input-e2e.sh`
 
 **Gate, app content** (`vmware_input_gate.py`, the block "App content": `settings_pages`, `settings_maximized`,
 `store_and_files`, `settings_change`; the screen is read with `tesseract` ara+eng through
@@ -160,28 +199,17 @@ the page lists the controller's four devices by name (read off the screen) and t
 data partition of the run's disk layer (`PREFIX-log/`; with `ULOG=` as text) – records of the last seconds
 before QEMU is stopped may be missing (`--fsync batch`).
 
-Open points:
-* VMware itself is still not run by any tool. The USB pointer VMware attaches (`0e0f:0003`) was parsed as a
-  tablet; its reports were never seen in a test (QEMU's `usb-tablet` has another report descriptor). When
-  the guest turns the VMware absolute mouse on (it does: `[maus] absolute Maus (VMware-Schnittstelle)
-  aktiv`), VMware may send the pointer there instead – both paths reach the compositor (`event0` / `eventN`).
-* Apps share one bus identity (`app.shared`): what a manifest declares for the bus (`[permissions] bus`) is
-  not granted yet, so Settings shows its services as unreachable, the Store cannot list or install, the
-  phone has no call service. Per-app identities need the launcher to hand each cell its own socket.
-* Files: the user's areas are not bound into the cell on the Ultar kernel (`file_binds=false`), so Files
-  shows "this place is not available".
-* The browser has no engine on x86 (pages fail at once); the screen keeps the firmware's size (no SVGA
-  driver). In QEMU the session fills the firmware's screen at 1024x768, 1280x800 and 1920x1080; the black
-  bands of the owner's VMware screenshot were not reproduced (that picture shows the bottom start corner of
-  the sign-in with the accessibility menu opened by a click). Only the Arabic image was run; the English
-  catalogue is the same program with other strings (the fonts are inside the programs).
+### Where it last ran
 
-## Installation machine (2026-11-28)
+All runs are QEMU on the build computer. The run `usb-xga` of `vmware-input-e2e` is unsteady (2026-12-05: once
+red with "high contrast did not survive a restart", twice green – OFFEN-PLAN 1.1b). The start of the VMware image
+in VMware Workstation was not repeated after the kernel's installer was removed (OFFEN-PLAN 3.7d).
 
-`INSTALLER_IMG=1 tools/vm/make-vmware.sh` also writes `out/vmware/UltarOS-v2-installer.zip`: the installation
-medium as a SATA disk (`UltarOS-v2-medium.vmdk`, VMware's AHCI – the kernel reads disks only, no CD/DVD, so the
-medium is not an ISO), an empty sparse NVMe disk as the target (`UltarOS-v2-target.vmdk`, `TARGET_GIB`, 32) and
-`README.txt`. No account is in it: the installer creates it. The machine starts from the medium (the target has
-nothing bootable); after "Restart" on the last step power it off and remove the SATA disk, then it starts from
-NVMe. On the PC: `install-vmware.ps1 -Installer -Zip <zip>`. GitHub: Actions → "Installer image" → Run workflow
-(artifacts `UltarOS-v2-installer-vmware` and `-usb`).
+## Open
+
+* OFFEN-PLAN 1.1b – `vmware-input-e2e`, run `usb-xga`, is unsteady.
+* OFFEN-PLAN 3.7d – start of the VMware image in VMware Workstation after S4 not run.
+* OFFEN-PLAN B3 – installation test in VMware on the Windows PC (owner).
+* OFFEN-PLAN 4.7b – xHCI interrupt switched off in the code.
+* OFFEN-PLAN 2.5b – the browser starting its engine on the Ultar kernel.
+* see OFFEN-PLAN 1.2a.

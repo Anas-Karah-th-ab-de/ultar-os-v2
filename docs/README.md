@@ -1,6 +1,6 @@
 # Ultar OS v2 – Dokumente: was liegt wo
 
-Stand 05.12.2026 · `main` b9056da5 · KM Code Craft
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Regel · Gilt: ja
 
 Der **einzige Einstieg**. Wer neu ist (Mensch oder Agent), liest in dieser Reihenfolge:
 
@@ -9,8 +9,56 @@ Der **einzige Einstieg**. Wer neu ist (Mensch oder Agent), liest in dieser Reihe
 3. Das Fachdokument zum eigenen Thema (Tabellen unten).
 4. Verbindliche Regeln: `docs/APP-RULES.md`, `docs/BRAND.md`, `docs/ARCHITECTURE-DECISION-SECURITY.md`.
 
+## Regeln für alle, die hier arbeiten (Mensch oder Agent)
+
+Verbindlich für **jede neue Sitzung (Chat) – Mensch oder KI**. Der einzige Ort dieser Regeln; `AGENTS.md` und `CLAUDE.md` in der Wurzel verweisen nur hierher.
+
+1. **Vor der Arbeit markieren.** Jede Sitzung liest beim Start die Tabelle „In Arbeit“ am Anfang von
+   `docs/OFFEN-PLAN.md` und fängt nichts an, was dort schon steht (dann beim Eingetragenen oder beim Inhaber
+   nachfragen). Danach trägt sie sich SELBST ein: `Nr | Was (ein Halbsatz) | Wer | Zweig | seit (Datum, UTC)` – „Wer“
+   ist eine kurze Sitzungskennung (Thema + Datum oder der Sitzungs-Link). Diese eine Zeile kommt als erster kleiner
+   Commit sofort auf `main` (`git pull --rebase origin main`, dann push), BEVOR die eigentliche Arbeit im eigenen Zweig
+   beginnt. Hilfs-Agenten einer Sitzung tragen sich nicht ein; die Sitzung trägt ein. Eine Markierung, die älter als
+   3 Tage ist und zu der es keinen Zweig mit Commits gibt, darf entfernt werden (von der Sitzung, die es bemerkt, mit
+   einem Satz in der Commit-Nachricht).
+2. **Nach der Arbeit austragen.** Mit dem Zusammenführen: Zeile aus „In Arbeit“ entfernen; den Punkt in
+   `OFFEN-PLAN.md` berichtigen (erledigt → eine Zeile unter „Erledigt“ mit Beleg; teilweise → Zeile konkretisieren);
+   `STAND.md` nachziehen, wenn sich ein Beleg geändert hat; das Fachdokument des Themas im selben Zweig berichtigen
+   (Kopfzeile: Datum, geprüfter Commit, Belegstufe). Code ohne nachgezogene Dokumente gilt als nicht fertig.
+3. **Bestehende Dokumente pflegen, keine neuen anlegen.** Stand steht nur in `STAND.md`, Offenes nur in
+   `OFFEN-PLAN.md`, Entscheidungen des Inhabers in dessen Abschnitt B oder als ADR, das „Wie ist es gebaut“ im
+   vorhandenen Fachdokument des Themas. VERBOTEN als neue Datei: Stand-, Befund-, Livetest-, Prüf-, Sitzungs-,
+   Übergabe-, Plan- und „Notizen“-Dateien, datierte Berichte, Kopien oder Varianten vorhandener Dokumente. Ergebnisse
+   solcher Arbeit gehören in die drei Stellen oben.
+4. **Eine neue Datei nur in zwei Fällen:** (a) ein TECHNISCHES Fachdokument unter `docs/integration/` für ein Thema
+   (Crate, Dienst, Treiber, Protokoll), das noch keines hat – in der einheitlichen Form (Kopfzeile, feste Abschnitte,
+   „Offen“ nur Verweise); (b) eine EINLEITUNG oder Anleitung (Einstieg, Bedienung, Bau- oder Betriebsanleitung) oder
+   eine Entscheidung (ADR unter `docs/architecture/`). Jede neue Datei wird im selben Commit im Index unten
+   eingetragen; vorher prüfen, ob das Thema nicht schon ein Dokument hat (`grep -rIl '<thema>' docs`).
+5. **Belegt statt behauptet.** „läuft“ nur mit Belegstufe (Gerät / QEMU / Linux / gebaut / unbelegt) und Datum; nichts
+   als geprüft schreiben, was nicht gelaufen ist. Widerspricht ein Dokument dem Code, gilt der Code, und das Dokument
+   wird berichtigt.
+
+Zweige heißen `offen/<nr>-<stichwort>`, `fix/<stichwort>` oder `doku/<stichwort>`. Außer der Markierungszeile aus Regel 1 pusht
+niemand ohne Auftrag des Inhabers. Vor jedem Zusammenführen muss `python3 tools/doku-check.py` ohne Befund enden (Index, Form der
+Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In Arbeit“); die CI ruft es im Schritt
+„Document rules“ auf.
+
 ## Regeln für diese Dokumente
 
+- **Kopfzeile jedes Hauptdokuments** (alles direkt unter `docs/`, `docs/review/`, `docs/ui/`, Wurzel-`README.md`):
+  `# <Titel>`, Leerzeile, dann
+  `Stand: TT.MM.JJJJ · geprüft gegen `main` <Commit> · Art: <Regel|Plan|Entscheidung|Stand|Verlauf> · Gilt: <ja|teilweise – siehe …|nein, ersetzt durch …>`;
+  englische Dokumente: `Status: YYYY-MM-DD · checked against `main` <commit> · Kind: <rule|plan|decision|status|history> · In force: <yes|partly – see …|no, replaced by …>`.
+  „Verlauf“ heißt: beschreibt einen früheren Zeitpunkt und wird nicht fortgeschrieben.
+- **Form der Fachdokumente** (`integration/`, `architecture/`): Kopfzeile
+  `Stand: TT.MM.JJJJ · geprüft gegen `main` <Commit> · Beleg: <Gerät|QEMU|Linux|gebaut|unbelegt>`, danach die festen
+  Abschnitte **Zweck / Aufbau / Verhalten und Grenzen / Prüfung / Offen / Verlauf** (englisch: **Purpose /
+  Structure / Behaviour and limits / Verification / Open / History**). „Offen“ enthält nur Verweise auf Nummern in
+  `OFFEN-PLAN.md`, keinen eigenen Text.
+- Ein Dokument, eine Sprache (deutsch oder englisch); keine Mischung innerhalb eines Dokuments.
+- Pläne (`*-PLAN.md`, `FREMD-APPS.md`, `ROADMAP-SECURITY.md`) führen je Schritt „gebaut / teilweise / offen“ mit der
+  Nummer aus `OFFEN-PLAN.md`; die Einzelheiten des Offenen stehen dort.
 - Stand steht **nur** in `STAND.md`, Offenes **nur** in `OFFEN-PLAN.md`. Fachdokumente beschreiben, wie etwas
   gebaut ist; sie führen keine eigene Arbeitsliste.
 - Keine datierten Stand-, Livetest-, Befund- oder Prüfberichte als eigene Datei: das Ergebnis kommt in `STAND.md`,
@@ -18,29 +66,29 @@ Der **einzige Einstieg**. Wer neu ist (Mensch oder Agent), liest in dieser Reihe
 - Jede Aussage „läuft“ nennt ihre Belegstufe. Was nicht gelaufen ist, heißt „gebaut“ oder „unbelegt“.
 - Entscheidungen (ADR) werden nicht gelöscht; eine überholte bekommt oben „ersetzt durch …“.
 - Verweise der Form `claude/NAME.md` meinen die Projektablage des Inhabers **außerhalb** dieses Repositories.
-- In den Fachdokumenten der ersten Wellen stehen Namen wie `CHANGES.patch`, `FIX1.patch`, `work/` oder
-  `/home/claude/…`: das waren Lieferdateien der damaligen Sitzung, sie liegen nicht im Repository.
+- Namen wie `CHANGES.patch`, `FIX1.patch`, `work/` oder `/home/claude/…` (Lieferdateien früherer Sitzungen, nie Teil des
+  Repositories) kommen in den Fachdokumenten seit dem 05.12.2026 nicht mehr vor und dürfen nicht wieder hinein.
 
 ## Stand und Planung
 
 | Datei | Inhalt |
 |---|---|
 | `STAND.md` | geltender Stand mit Belegstufe |
-| `OFFEN-PLAN.md` | offene Punkte (Nummern 1.1–9.10), Zurückgestelltes, Erledigtes je eine Zeile |
-| `TREIBER-STAND.md` | Stand je Treiber, Liste für die Freigabe des Beelink (B1–B12) |
+| `OFFEN-PLAN.md` | offene Punkte (Nummern 1.1–9.10), Tabelle „In Arbeit“, Fragen an den Inhaber (B1–B27), Großes nach Release 1, Zurückgestelltes, Erledigtes je eine Zeile |
+| `TREIBER-STAND.md` | Stand je Treiber, Liste für die Freigabe des Beelink (dort B1–B13; nicht die B-Nummern der Liste offener Punkte) |
 | `DRIVER-TARGETS.md` | Treiberziele der beiden Testrechner |
 | `review/OFFENE-BEFUNDE.md` | Befunde der unabhängigen Prüfungen: behoben / kleine Reste (S-…, L-…) |
 | `review/ultar-ui-runde-1.md` | Prüfbericht Baukasten vom 23.11.2026 – bleibt, bis seine kleineren Befunde einzeln nachgeprüft sind |
 | `OFFEN-WARNUNGEN.md` | unbenutzter Code, der bewusst stehen bleibt (Ziel der `#[allow(dead_code)]`-Verweise) |
 | `PLAN.md` | Umbauplan vom 22.11.2026 – **Verlauf**; bleibt, weil Code auf seine Abschnitte verweist (§3.0, §3.6, §3.7, §5.x, §7) |
 
-## Pläne (freigegeben, in Umsetzung)
+## Pläne (freigegeben, in Umsetzung; Stand je Schritt im Dokument, Offenes in `OFFEN-PLAN.md`)
 
 | Datei | Inhalt |
 |---|---|
 | `DATEIEN-EXPLORER-PLAN.md` | Explorer, Systemauswahl, Teilen zwischen Bereichen (OFFEN-PLAN 9) |
 | `HELFER-AYO-PLAN.md` | Helfer, Stufen P1–P6 (OFFEN-PLAN 5) |
-| `WERKSTATT-PLAN.md` | Werkstatt: der Helfer baut Apps, Abläufe, Treiber |
+| `WERKSTATT-PLAN.md` | Werkstatt: der Helfer baut Apps, Abläufe, Treiber; W5 App-Nachbau mit Dauerlauf (Abschnitt 12) |
 | `FREMD-APPS.md` | Apps aus Linux, Windows, Android: Sicherheit, Aufbau, Stufen P0–P7 |
 | `ROADMAP-SECURITY.md` | Sicherheits-Fahrplan S1–S8, „Stand 7.2“ (Dienste als root, mit Begründung) |
 
@@ -48,7 +96,8 @@ Der **einzige Einstieg**. Wer neu ist (Mensch oder Agent), liest in dieser Reihe
 
 | Datei | Entscheidung |
 |---|---|
-| `ARCHITECTURE-DECISION-SECURITY.md` | Sicherheitsarchitektur (verbindlich); dazu `SECURITY-THREAT-MODEL.md` |
+| `ARCHITECTURE-DECISION-SECURITY.md` | Sicherheitsarchitektur (verbindlich) |
+| `SECURITY-THREAT-MODEL.md` | Bedrohungsmodell zur Sicherheitsarchitektur |
 | `architecture/adr-warten-je-objekt.md` | Warten je Objekt statt eines Zählers für das ganze System |
 | `architecture/adr-wecken-und-ruhe.md` | Wecken, Ruhe, Leichtschlaf für Apps |
 | `architecture/dienste-bei-bedarf.md` | Dienste starten bei Bedarf (Auslöser) |
@@ -65,8 +114,10 @@ Der **einzige Einstieg**. Wer neu ist (Mensch oder Agent), liest in dieser Reihe
 | `BRAND.md` | Namen, Logo, öffentliche Angaben |
 | `DEVICE-IDENTITY.md` | Geräte-Identität (Geräteschlüssel, Nachweis gegenüber dem Server) |
 | `SYSTEM-UPDATE.md` | Update-Format, A/B, Signatur |
+| `PORTAL-KONTO.md` | Ultar-Konto ueber das Firmenportal: Anmeldung mit KM-Kundenkonto, Kaeufe (OFFEN-PLAN 10) |
 | `ui/CLICKS.md`, `ui/ICONS.md`, `ui/mesh.md`, `ui/CATALOG-PROPOSAL.md` | Klickverzeichnis der Tafeln, Symbole, Verbund-Oberfläche, Textschlüssel |
-| `ui/audit/` | Bestandsaufnahmen und Entwurfsprüfungen vom 22./23.11.2026 (Quelle für `inventory.toml`, siehe `DESKTOP-SPEC.md`) |
+| `homepage/ultar-os.ar.md`, `homepage/ultar-os.de.md`, `homepage/ultar-os.en.md` | Texte für die Webseite |
+| `ui/audit/` | Bestandsaufnahmen und Entwurfsprüfungen vom 22./23.11.2026 (Quelle für `inventory.toml`, siehe die Desktop-Vorgabe) |
 
 ## Fachdokumente je Baustein: `integration/`
 
@@ -74,14 +125,14 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 
 | Gruppe | Dateien |
 |---|---|
-| Kern | `kernel-*.md`, `kern-wine.md`, `zell-*.md`, `boot-ab.md`, `verity-start.md`, `iommu.md` |
+| Kern | `kernel-device-interfaces.md`, `kernel-identities.md`, `kernel-isolation.md`, `kernel-memory-groups.md`, `kernel-process-wakeups.md`, `kernel-xsave-unix-sockets.md`, `kern-wine.md`, `zell-chown.md`, `zell-netz.md`, `boot-ab.md`, `verity-start.md`, `iommu.md` |
 | Treiber | `intel-display.md`, `intel-gt.md`, `intel-npu.md`, `wlan.md`, `bt-intel.md`, `usb4.md`, `usb-net.md`, `virtio-gpu.md`, `vmware.md`, `netz-ton-mehrfach.md` |
 | Start, Bus, Dienste | `ultar-init.md`, `ultar-bus.md`, `system-services.md`, `ultar-devd-daemon.md`, `ultar-driverpkg-devd.md`, `ultar-hal-profile.md`, `ultar-service-logd.md`, `ultar-settingsd.md`, `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-voiced.md`, `ssh.md` |
 | Oberfläche | `ultar-compositor.md`, `kernel-compositor-gaps.md`, `ultar-wayland.md`, `ultar-ui.md`, `desktop-shell.md`, `desktop-shell-matrix.md` (erzeugt von `tools/design-conformance/matrix.py`), `settings-wiring.md`, `settings-installer.md`, `themen.md`, `ultar-i18n.md` |
 | Starter, Store, Apps | `ultar-launcher.md`, `ultar-store.md`, `file-picker.md`, `ultar-files.md`, `ultar-doc.md`, `ultar-sheet.md`, `ultar-pdf.md`, `ultar-images.md`, `ultar-media.md`, `ultar-disks.md`, `volumes-format.md`, `kamera-app.md`, `ultar-phone.md`, `remote-view.md` |
 | Browser | `ultar-web.md`, `servo-bundle.md`, `servo-cell.md`, `servo-engine.md` |
 | Fremd-Apps | `ultar-foreign.md` |
-| Helfer | `ultar-agentd.md`, `ultar-llm-bus.md`, `ultar-llm-cloud.md`, `texterkennung.md` |
+| Helfer | `ultar-agentd.md`, `ultar-llm-bus.md`, `ultar-llm-cloud.md`, `ultar-infer.md`, `texterkennung.md` |
 | Verbund | `ultar-mesh.md`, `mesh-calls.md`, `mesh-clipboard.md`, `mesh-handoff.md` |
 | Installation, Release | `installer-boot.md`, `release.md`, `portal-publish.md`, `server-store-updates.md`, `ultar-check.md` |
 
@@ -89,11 +140,12 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 
 | Ort | Inhalt |
 |---|---|
+| `AGENTS.md`, `CLAUDE.md` (Wurzel) | Einstieg für jede neue Sitzung: Pflichtschritte beim Start, Verweis auf die Regeln hier |
+| `tools/doku-check.py` | prüft die Regeln für Dokumente (Pflicht vor dem Zusammenführen) |
 | `README.md` (Wurzel) | Kurzvorstellung, Aufbau in sieben Bereiche, Bauen und Prüfen |
 | `server/ultraos-server/API.md`, `DEPLOY.md`, `server/ultar-signd/SIGNING.md` | Konto-/Store-Server und Signierdienst |
 | `devices/beelink-gti15/hardware.md`, `devices/thinkpad-p1-gen3/hardware.md` | Hardware der Testrechner |
 | `tools/*/README.md`, `tools/*/LIESMICH.md` | je Werkzeug |
-| `homepage/` (hier) | Texte für die Webseite (ar/en/de) |
 
 ## Nicht der Stand von v2
 

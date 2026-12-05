@@ -1,0 +1,144 @@
+#version 460
+// matvec_multi (Agent D): mehrere Matrizen mit demselben 8-Bit-x in EINEM Dispatch (z. B. attn_qkv,
+// attn_gate, ssm_alpha, ssm_beta einer DeltaNet-Schicht). Eine Tabelle im Geraetespeicher beschreibt
+// je Matrix Format, Adressen, Zeilen und die erste Arbeitsgruppe; jede Arbeitsgruppe sucht ihren Eintrag
+// (≤ 8 Eintraege, einheitlich je Gruppe) und rechnet wie mvx mit R = 1 alle NCOLS Spalten.
+// Formate: 0 Q8_0, 1 Q4_K, 2 Q5_K, 3 Q6_K, 4 F32 (die Format-Teile werden per #define umbenannt).
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+layout(constant_id = 1) const uint NCOLS = 1;
+layout(constant_id = 2) const uint R = 1;
+layout(constant_id = 4) const uint KS = 1;
+float acc[NCOLS];
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t tab;    // Item[n]
+    uint64_t xq;
+    uint64_t xd;
+    uint64_t xs;
+    uint n;
+} pc;
+
+struct Item {
+    uint64_t w;
+    uint64_t y;
+    uint M;
+    uint row_bytes;
+    uint ty;
+    uint y_stride;
+    uint flags;      // Bit0: y += statt y =
+    uint wg0;        // erste Arbeitsgruppe dieses Eintrags
+    uint pad0;
+    uint pad1;
+};
+layout(buffer_reference, scalar, buffer_reference_align = 8) readonly buffer ItemTab { Item it[]; };
+
+#include "mvx_head.glsl"
+
+#define wq q8_wq
+#define wsc q8_wsc
+#define w_load q8_w_load
+#define x_load q8_x_load
+#define w_dot q8_w_dot
+#define mvm_unit_loop q8_loop
+#include "dotx_q8_0.glsl"
+#include "mvm_loop.glsl"
+#undef wq
+#undef wsc
+#undef w_load
+#undef x_load
+#undef w_dot
+#undef mvm_unit_loop
+
+#define wq q4_wq
+#define wsc q4_wsc
+#define w_load q4_w_load
+#define x_load q4_x_load
+#define w_dot q4_w_dot
+#define mvm_unit_loop q4_loop
+#include "dotx_q4_k.glsl"
+#include "mvm_loop.glsl"
+#undef wq
+#undef wsc
+#undef w_load
+#undef x_load
+#undef w_dot
+#undef mvm_unit_loop
+
+#define wq q5_wq
+#define wsc q5_wsc
+#define w_load q5_w_load
+#define x_load q5_x_load
+#define w_dot q5_w_dot
+#define mvm_unit_loop q5_loop
+#include "dotx_q5_k.glsl"
+#include "mvm_loop.glsl"
+#undef wq
+#undef wsc
+#undef w_load
+#undef x_load
+#undef w_dot
+#undef mvm_unit_loop
+
+#define wq q6_wq
+#define wsc q6_wsc
+#define w_load q6_w_load
+#define x_load q6_x_load
+#define w_dot q6_w_dot
+#define mvm_unit_loop q6_loop
+#include "dotx_q6_k.glsl"
+#include "mvm_loop.glsl"
+#undef wq
+#undef wsc
+#undef w_load
+#undef x_load
+#undef w_dot
+#undef mvm_unit_loop
+
+#define w_load f32_w_load
+#define x_load f32_x_load
+#define w_dot f32_w_dot
+#define mvm_unit_loop f32_loop
+#include "dotx_f32.glsl"
+#include "mvm_loop.glsl"
+#undef w_load
+#undef x_load
+#undef w_dot
+#undef mvm_unit_loop
+
+void main() {
+    ItemTab tab = ItemTab(pc.tab);
+    uint wg = wg_linear();
+    uint i = 0;
+    for (uint k = 1; k < pc.n; k++)
+        if (wg >= tab.it[k].wg0) i = k;
+    Item t = tab.it[i];
+    uint SG = gl_SubgroupSize;
+    const uint U = KX / 64u;
+    uint lpr = U >= SG ? SG : (1u << findMSB(2u * U - 1u));
+    uint slots = SG / lpr;
+    uint lane = gl_SubgroupInvocationID;
+    uint slot = lane / lpr, ul = lane - slot * lpr;
+    uint sgi = (wg - t.wg0) * gl_NumSubgroups + gl_SubgroupID;
+    if (sgi * slots >= t.M) return;
+    uint row = sgi * slots + slot;
+    uint64_t ra = t.w + uint64_t(min(row, t.M - 1u)) * t.row_bytes;
+    for (uint c = 0; c < NCOLS; c++) acc[c] = 0.0;
+    switch (t.ty) {
+        case 0u: q8_loop(ra, ul, lpr); break;
+        case 1u: q4_loop(ra, ul, lpr); break;
+        case 2u: q5_loop(ra, ul, lpr); break;
+        case 3u: q6_loop(ra, ul, lpr); break;
+        default: f32_loop(ra, ul, lpr); break;
+    }
+    for (uint c = 0; c < NCOLS; c++)
+        for (uint m = lpr >> 1; m > 0u; m >>= 1) acc[c] += subgroupShuffleXor(acc[c], m);
+    if (ul == 0u && row < t.M) {
+        for (uint c = 0; c < NCOLS; c++) {
+            WF yp = WF(t.y + uint64_t(c * t.y_stride + row) * 4u);
+            float s = acc[c];
+            if ((t.flags & 1u) != 0u) s += yp.v[0];
+            yp.v[0] = s;
+        }
+    }
+}

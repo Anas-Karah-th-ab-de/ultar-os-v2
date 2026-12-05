@@ -103,6 +103,7 @@ members = [
     "system/services/ultar-compat",
     "system/services/ultar-face",
     "system/services/ultar-llm",
+    "system/services/ultar-infer",
     "system/services/ultar-modem",
     "system/services/ultar-net",
     "system/services/ultar-notify",
@@ -192,6 +193,9 @@ opt-level = 3
 [profile.release.package.ultar-llm]
 opt-level = 3
 [profile.release.package.llama-cpp-sys-2]
+opt-level = 3
+# Eigener Rechenweg: Prozessor-Teile (Tokenizer, Referenz, Aufzeichnen) auf Geschwindigkeit
+[profile.release.package.ultar-infer]
 opt-level = 3
 
 # Browser: Zeichnen und Zusammensetzen auf Geschwindigkeit

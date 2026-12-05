@@ -38,6 +38,17 @@ pub struct Seen {
     pub connected: bool,
 }
 
+/// The access point of the connection, for the settings (band, channel, security).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Joined {
+    /// Its address.
+    pub bssid: [u8; 6],
+    /// Its frequency (MHz).
+    pub freq_mhz: u32,
+    /// The security of the network.
+    pub security: Security,
+}
+
 /// Answer to a scan.
 pub type ScanAnswer = Result<Vec<Seen>, NetOutcome>;
 
@@ -193,6 +204,14 @@ impl WifiCore {
             l.describe(&mut status);
         }
         status
+    }
+
+    /// The access point of the connection (`None`: not connected).
+    pub fn air(&self) -> Option<Joined> {
+        match (&self.join, &self.link) {
+            (None, Some(l)) => Some(l.air.clone()),
+            _ => None,
+        }
     }
 
     /// When [`WifiCore::tick`] must run.

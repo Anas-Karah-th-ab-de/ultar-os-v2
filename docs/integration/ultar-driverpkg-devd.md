@@ -1,22 +1,24 @@
-# Integration: `ultar-driverpkg` + `ultar-devd`
+# ultar-driverpkg and ultar-devd – driver packages and the device logic
 
-Implements plan §5 (driver packages, depot in the installation medium, runtime device daemon) and the
-resolution of the two test machines from `docs/DRIVER-TARGETS.md`.
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (crate tests); the packages are used by the running daemon (`docs/integration/ultar-devd-daemon.md`)
 
-| Crate | Area (§3.0) | Suggested place | Kind |
-|---|---|---|---|
-| `ultar-driverpkg` | 3 system core (tooling for area 2) | `system/core/ultar-driverpkg` | library + bin `udrv` |
-| `ultar-devd` | 3 system core | `system/core/ultar-devd` | library only (no I/O, no paths) |
+## Purpose
 
-Both carry an empty `[workspace]` table (remove on integration). `ultar-devd` depends on
-`../ultar-driverpkg` by path. Dependencies of `ultar-driverpkg` are the ones of the old `ultar-pkg`
-(`ed25519-dalek 2`, `sha2 0.10`, `rand 0.8`, `base64`, `hex`, `tar` without default features,
-`flate2` rust backend, `serde`, `toml 0.8`); `ultar-devd` adds only `serde` + `toml`.
+`ultar-driverpkg` defines the signed driver package (`.utr`), its manifest, the signed index of a depot and the
+deterministic matching of devices to drivers; `udrv` is its command line. `ultar-devd` (library part) is the
+runtime logic on top: probe candidates, remember what worked, quarantine what failed, switch and roll back. The
+daemon around it: `docs/integration/ultar-devd-daemon.md`. Machines the matching is tested against:
+`docs/DRIVER-TARGETS.md`.
+
+## Structure
+
+Crates `system/core/ultar-driverpkg` (library + bin `udrv`) and `system/core/ultar-devd`. Dependencies of
+`ultar-driverpkg`: `ed25519-dalek 2`, `sha2 0.10`, `rand 0.8`, `base64`, `hex`, `tar` without default features,
+`flate2` rust backend, `serde`, `toml 0.8`.
 No own cryptography, no `unsafe` (`#![forbid(unsafe_code)]`), no `-sys` crates in the tree.
 
-## 1. `ultar-driverpkg`
-
 ### Package format `.utr`
+
 Outer tar (uncompressed) with exactly three entries – anything else is rejected:
 
 ```
@@ -28,6 +30,7 @@ Signed message: `"ultar-driver-v1\n<sha256(manifest)>\n<sha256(payload)>\n"`.
 Key id = first 16 hex digits of SHA-256 of the public key (same as `.uap`).
 
 ### Manifest (English keys)
+
 ```toml
 id = "gen-intel-eth"            # [a-z0-9][a-z0-9_-]{0,63}
 version = "1.2.0"               # semver, own parser/ordering (pre-release supported)
@@ -54,7 +57,8 @@ hal_config = ""
 Unknown keys, duplicates, bad patterns, absolute/`..` content paths, missing match rule or content are
 typed `ManifestError`s. Content paths must exist in the payload (checked at pack **and** verify).
 
-### Public API (re-exported from the crate root unless a module is named)
+### Public API of `ultar-driverpkg` (re-exported from the crate root unless a module is named)
+
 - `keys`: `PrivateKey::{generate, from_hex, to_hex, public, sign}`, `PublicKey::{from_hex, to_hex, key_id, verify}`,
   `TrustedKeys::{new, parse, insert, find, len, is_empty}`, `sha256_hex`.
 - `sign`: `package_message`, `index_message`, `SignatureBlob::{create, parse, encode, check}`,
@@ -85,6 +89,7 @@ typed `ManifestError`s. Content paths must exist in the payload (checked at pack
   code + technical detail, user text comes from `msg::text(lang, code)`.
 
 ### CLI
+
 ```
 udrv keygen
 udrv pack <manifest> <payload-dir> <out.utr> <privkey>      # privkey: file with hex, or hex
@@ -96,26 +101,15 @@ udrv match <index.toml> <hardware-list> [--abi <abi>] [--trusted <keys-file>]
 `match` without `--trusted` prints a warning that the index signature was not checked.
 
 ### How other crates use it
+
 - **Installer:** HAL inventory → `Vec<DeviceDescriptor>` → `load_signed_index(depot, trusted)` → `resolve` →
   show `Plan` (device · driver · alternatives; `blueprint_requests()` for "create workshop blueprint") →
   `select_for_install(plan, all)` → copy files, checking each with `IndexEntry::check_file`.
 - **Installed system / loader:** `load_signed_index` → `index.retain_files(&present_packages)` → hand to
   `ultar-devd`; before loading a module: `package::verify(bytes, trusted, limits)?.unpack(dir)`.
 - **Workshop:** writes the manifest next to the generated driver; `udrv pack`.
-- **Kernel stage A (§5.5):** the built-in driver register can reuse `Manifest`/`candidates` for activation by rank.
 
-### Examples and real machines
-`examples/manifests/`: `nvme`, `gen-xhci`, `ahci`, `gen-intel-eth` (incl. 8086:0d4c), `gen-ixgbe` (8086:57b0),
-`gen-hda`, `intel-display-gen9` (8086:9bc4), `intel-display-xe` (8086:7d51), `intel-wifi` (06f0, 272b),
-`intel-bt-usb` (8087:0026, 8087:0036). `tests/fixtures/*.hw` are the two inventories; `tests/machines.rs` asserts:
-
-- ThinkPad P1 Gen 3: 10 devices with driver (nvme, 3× gen-xhci, gen-intel-eth, intel-display-gen9, intel-wifi,
-  intel-bt-usb, 2× gen-hda), 16 driverless (host bridge, LPC, NVIDIA GPU, UCSI, Thunderbolt controller + switch,
-  2× I2C, SMBus, Genesys reader, thermal, MEI, SPI, AMT-SOL, camera, fingerprint).
-- Beelink GTi15 Ultra: 10 with driver (2× gen-ixgbe, 2× nvme, 2× gen-xhci, intel-display-xe, gen-hda, intel-wifi,
-  intel-bt-usb), 4 driverless (O2 Micro reader, NPU, fingerprint, USB audio).
-
-## 2. `ultar-devd`
+### `ultar-devd` – the logic
 
 Pure runtime logic; everything external is a trait the daemon binary / HAL implements:
 
@@ -141,7 +135,8 @@ State machine (`fsm::transition`, total over 6 phases × 7 signals, table-tested
 `Probing →(CandidatesExhausted) Failed`; `Active →(SwitchRequested) Probing`; `NoDriver|Failed →(Rescan) Detected`;
 any → `Removed` on `Unplugged` (terminal).
 
-Behaviour decisions worth knowing:
+## Behaviour and limits
+
 - Remembered driver is tried first and alone if it works (store is then not rewritten); if it fails it is
   quarantined, the search continues and the store is corrected (same principle as the old `hw.rs`).
 - Quarantine is per device identity (`address=primary id`) **and** driver version; reason is typed
@@ -156,44 +151,38 @@ Behaviour decisions worth knowing:
 - Store errors never stop the daemon: decisions hold in memory, `store_error` reports it, the next
   successful save writes everything.
 
-## 3. Test results (run with `-j1`, toolchain 1.97)
+### Limits
 
-| Crate | `cargo fmt --check` | `cargo clippy --all-targets -- -D warnings` | `cargo test` |
-|---|---|---|---|
-| `ultar-driverpkg` | clean | clean | **76 passed, 0 failed** (26 unit + cli 7, depot 8, machines 3, manifest 9, matching 7, messages 1, package 12, payload 3) |
-| `ultar-devd` | clean | clean | **41 passed, 0 failed** (12 unit + events 5, manual 11, probe 11, store_faults 2) |
-
-Size rules checked by script over all `.rs` files including tests: no file > 500 lines, no function > 60 lines,
-no struct > 15 fields; no `unwrap/expect/panic!` and no `"/sys/"`/`"/dev/"` outside `#[cfg(test)]`.
-`#![deny(missing_docs)]` is on in both crates.
-
-## 4. Open points (honest list)
-
-1. **Static build not verified here** – only `x86_64-unknown-linux-gnu` is installed (no musl / aarch64 target).
-   The dependency tree has no C library or `-sys` crate, so it should build static; CI must confirm.
-2. **Class codes in the fixtures are assumptions.** The two `hardware.md` files list vendor:device ids only
-   (except NVMe 01:08:02). I used the standard class code per device type; the audio controllers are
-   8086:06c8 = `040100` and 8086:7728 = `040300` by assumption, which is why `gen-hda` also matches both by id.
-   The first self-test run on the machines should replace the fixtures with real data.
-3. Not in the fixtures: ThinkPad externals (DisplayLink dock, hubs, peripherals), Beelink Thunderbolt DMA
+- Class codes in the machine fixtures are assumptions: the two `hardware.md` files list vendor:device ids only
+  (except NVMe 01:08:02); the audio controllers are 8086:06c8 = `040100` and 8086:7728 = `040300` by assumption,
+  which is why `gen-hda` also matches both by id.
+- Not in the fixtures: ThinkPad externals (DisplayLink dock, hubs, peripherals), Beelink Thunderbolt DMA
    functions (inventory gives no ids) and the ASMedia hubs (served by the xHCI bus driver).
-4. Firmware file names in `intel-wifi` / `intel-bt-usb` are placeholders until the firmware is packaged.
-   Neither machine has AHCI; the `ahci` manifest is tested with a synthetic device.
-5. **Differences to the plan text §5.1** (plan should be updated): manifest keys are English and the file is
-   `ultar-driver.toml` (plan shows German keys / `ultar-treiber.toml`); `origin` has no `linux-modul`
-   (task says hand|workshop|vendor); added `usb_class`, `platform`, `name_key`, `description_key`; the index
-   signature is a separate file `index.toml.sig`.
-6. `msg` tables live inside the crate; move to the i18n crate when available. The driver display-name keys
-   (`driver.<id>.name`) are only keys – their ar/en/de texts must be added to the i18n catalogue.
-7. Subsystem ids (`subsys`) are carried in `HardwareId::Pci` but no manifest rule matches on them yet.
-8. The hardware-list text format is defined by this crate (no existing format found); the HAL inventory
-   may emit it or build `DeviceDescriptor`s directly.
-9. `ultar-devd` is logic only. Missing and not started: the daemon binary, real `DriverLoader`/`HealthCheck`
-   backends, a file-backed `ChoiceStore` (atomic write of `StoredState::to_toml`), the `ultar-bus` adapter for
-   `CapabilitySink`, periodic health re-checks of active drivers, firmware update and blueprint export from the
-   panel. Calls are synchronous; a slow load blocks the manager.
-10. Not covered by tests: write-failure paths of `write_signed_index`, `CliError::Output`,
+- Neither test machine has AHCI; the `ahci` manifest is tested with a synthetic device.
+- Manifest keys are English and the file is `ultar-driver.toml`; `origin` is `hand | workshop | vendor`; the index
+  signature is a separate file `index.toml.sig` (`docs/PLAN.md` §5.1 shows an older form).
+- The driver display-name keys (`driver.<id>.name`) are keys; whether their texts exist: unchecked.
+- Subsystem ids (`subsys`) are carried in `HardwareId::Pci` but no manifest rule matches on them yet.
+- Calls are synchronous; a slow load blocks the manager. No periodic health re-check of active drivers.
+
+## Verification
+
+- `system/core/ultar-driverpkg/tests/`: `cli.rs`, `depot.rs`, `machines.rs`, `manifest.rs`, `matching.rs`,
+  `messages.rs`, `package.rs`, `payload.rs`; `system/core/ultar-devd/tests/`: `events.rs`, `manual.rs`, `probe.rs`,
+  `store_faults.rs` (logic) and the daemon's tests. Not run again on 2026-12-05.
+- `tests/machines.rs` asserts for the two inventories (`tests/fixtures/*.hw`):
+- ThinkPad P1 Gen 3: 10 devices with driver (nvme, 3× gen-xhci, gen-intel-eth, intel-display-gen9, intel-wifi,
+  intel-bt-usb, 2× gen-hda), 16 driverless (host bridge, LPC, NVIDIA GPU, UCSI, Thunderbolt controller + switch,
+  2× I2C, SMBus, Genesys reader, thermal, MEI, SPI, AMT-SOL, camera, fingerprint).
+- Beelink GTi15 Ultra: 10 with driver (2× gen-ixgbe, 2× nvme, 2× gen-xhci, intel-display-xe, gen-hda, intel-wifi,
+  intel-bt-usb), 4 driverless (O2 Micro reader, NPU, fingerprint, USB audio).
+- Not covered by tests: write-failure paths of `write_signed_index`, `CliError::Output`,
     `IndexError::Encode`, `PackageError::Archive` while assembling, `DevdError::Transition` and
     `DevdError::WrongPhase` from `switch_driver` (both unreachable through the public API today;
     `WrongPhase` is covered via `rescan`). `Lang::from_env` is covered only through `from_tag` and a manual run
     of the binary.
+
+## Open
+
+- see OFFEN-PLAN 1.2a – the hang in device detection on the Beelink.
+- see `docs/TREIBER-STAND.md` (list B1–B12) for the state per driver; OFFEN-PLAN section 4 for the open driver work.

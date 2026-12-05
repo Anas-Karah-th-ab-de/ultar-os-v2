@@ -1,5 +1,10 @@
 # Brand – names, logo and where they appear
 
+Status: 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
+
+Wording unchanged. Checked 2026-12-05: `wip/desktop-shell` and `wip/settings-installer` in the table of places are
+names of work branches of 2026-11-24, not paths in the repository.
+
 KM Code Craft · Ultar OS v2 · 2026-11-24 · belongs to [DESKTOP-SPEC.md](DESKTOP-SPEC.md) §4, §5.1
 
 One rule: **nobody writes the product name, the company, the website, the contact address, the

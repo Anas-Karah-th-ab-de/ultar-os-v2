@@ -1,6 +1,8 @@
 # Werkstatt: Der Helfer baut Apps, Abläufe und Treiber auf Ultar – Plan
 
-KM Code Craft · Ultar OS v2 · 03.12.2026 · Auftrag des Inhabers vom 03.12.
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Plan · Gilt: teilweise – der Plan gilt; Abschnitt 12 (W5 App-Nachbau) ist Plan vom 05.12.2026 ohne Code; die Abschnitte 2, 7, 10 und 11 sind Messungen und Befunde vom 03.12.2026 (Verlauf), der geltende Stand steht in `docs/STAND.md`
+
+KM Code Craft · Ultar OS v2 · Plan vom 03.12.2026 · Auftrag des Inhabers vom 03.12.
 Baut auf `ultar-agentd`, `ultar-llm`/`ultar-llm-bus`/`ultar-llm-cloud`, `ultar-zellen`, `tools/ultar-paketbau`,
 `docs/HELFER-AYO-PLAN.md` und `docs/TREIBER-STAND.md` auf. Vorbilder gelesen: `km-code-craft-coder` (Context
 Bridge, Orchestrator, Rollen, Richter, Skills), `km-code-craft-ai` (Werkzeuge in der Sandbox, Erinnerung),
@@ -26,7 +28,7 @@ größeres Modell.
 | Helfer | `ultar-agentd` mit 35B: 9/9 Anfragen durch das Modell, 1,4–5,2 s | Gedächtnis (P3), lange Aufgaben, Werkzeuge zum Bauen |
 | Zellen | `ultar-zellen`, Namensräume im Kern | Profil für Bau-Zellen; Rechenaufgaben in einer Zelle (OFFEN-PLAN 6.5) |
 
-## 3. Grundsatz: vier Stufen, jede für sich nutzbar
+## 3. Grundsatz: Stufen, jede für sich nutzbar
 
 Ein lokales 35B-Modell mit 17–25 Tok/s schreibt keine große Rust-App in Minuten. Darum beginnt die Werkstatt
 dort, wo **kein Compiler** nötig ist, und wächst nach oben. Jede Stufe liefert dem Kunden etwas Fertiges.
@@ -37,6 +39,7 @@ dort, wo **kein Compiler** nötig ist, und wächst nach oben. Jede Stufe liefert
 | **W2 Baukasten-Apps** | App aus Formularen, Listen, Tabellen, Diagrammen, eigenem Datenbestand | Beschreibung (`.uapp-plan`), die eine feste Laufzeit (`ultar-appkit`, ein signiertes Programm von uns) darstellt; Bedienbaum, RTL, Rechte kommen von der Laufzeit | lokal |
 | **W3 Programmierte Apps** | App mit eigener Logik in Rust | Rust-Werkzeugkette als Paket (`/pkg/rust`, Quellen der Crates mitgeliefert, Bau ohne Netz) in einer Bau-Zelle | lokal + Schlüssel |
 | **W4 Treiber** | Treiber für ein neues Gerät | Logik-Crate ohne `unsafe` + Host-Tests + Wiedergabe von Mitschnitten, dann Gerät unter Startwache | Schlüssel + wir |
+| **W5 App-Nachbau** | Verhaltensbeschreibung, Bauplan und Nachbau einer vorhandenen Windows-App | Original (Wine) und Nachbau nebeneinander in zwei Zellen, Vergleich nach jedem Schritt (Abschnitt 12) | lokal + Server + Schlüssel |
 
 W1 und W2 decken die meisten Kundenwünsche („automatisieren“, „eine App für …“) ab und sind sicher, weil nur
 geprüfte Bausteine laufen. W3/W4 brauchen die Vorarbeiten aus Abschnitt 6.
@@ -155,6 +158,12 @@ Die erste Anfrage dauert rund 60 s (Modell laden).
 3. L4, L6 (Leistung), L7 (Werkzeugkette) → W3.
 4. W4 mit unseren Anleitungen; erstes Ziel ein USB-Klassengerät (ungefährlich, gut prüfbar).
 
+**Stand je Stufe (05.12.2026, am Code nachgesehen):** W1 teilweise – Abläufe im Helfer
+(`system/services/ultar-agentd/src/flows.rs`); einen Dienst `ultar-werkstattd` gibt es nicht · W2 teilweise –
+`apps/ultar-appkit` und `apps/ultar-appbuilder` sind im Baum (Abschnitt 10) · W3 offen – hängt an Fäden auf mehreren
+Kernen (`docs/OFFEN-PLAN.md` 3.8) und an `/pkg` (5.1f) · W4 offen · W5 offen – nur Plan (Abschnitt 12; `OFFEN-PLAN.md` Abschnitt C, Fragen B25–B27). Die Werkstatt hat in `OFFEN-PLAN.md` keinen eigenen
+Abschnitt; berührt sind 3.8, 5.1, 5.3a und 6.5. NPU: Intels Level-Zero-Laufzeit läuft inzwischen (ZETEST, OFFEN-PLAN 4.5c).
+
 ## 9. Entscheidungen des Inhabers (03.12.2026)
 
 1. **Bausteine statt Neubau:** Der Helfer baut nichts von null. Er setzt fertige Teile zusammen – Tabellen,
@@ -212,3 +221,128 @@ Minuten zum Laden des 21-GB-Modells. Das ist kein Schalter, sondern ein Umbau de
 Abnahme: 4-GiB-Datei schreiben und lesen mit Prüfsumme; Ladezeit des 35B-Modells vorher/nachher.
 
 Beides sind Arbeiten von Tagen mit je mehreren CI-Runden (70 min je Runde), kein Teil dieses Laufs.
+
+## 12. W5 App-Nachbau: der Helfer studiert eine Windows-App und baut sie nach (Plan vom 05.12.2026, offen – kein Code)
+
+Auftrag des Inhabers vom 05.12.2026: Der Helfer lässt das Original und seinen Nachbau nebeneinander laufen, studiert
+das Original samt Dateien und gleicht den Nachbau an – selbständig, bis er fertig ist, auch über Tage.
+Baut auf `docs/FREMD-APPS.md` (Profil `app.foreign`, Wine, `ultar-wayland`), den Abschnitten 4–6 dieses Plans und der
+Arbeitsweise der Treiber („beobachten – verstehen – selbst bauen“, Wiedergabe von Mitschnitten) auf.
+
+### 12.1 Ergebnis in drei Schritten, jeder für sich nutzbar
+
+1. **Verhaltensbeschreibung:** Bildschirme, Abläufe, Datenmodell, Dateiformate, Registry, Netzprotokoll, Regeln –
+   jede Aussage mit Beleg (Lauf und Zeile des Mitschnitts).
+2. **Bauplan:** Module, Datenmodell, Bildschirme als `ultar-appkit`-Plan (W2), wo das reicht, sonst Rust (W3); Testfälle.
+3. **Nachbau:** gebaut und gegen das laufende Original verglichen, bis die Abnahme (12.4) erfüllt ist.
+
+### 12.2 Grundsatz: an den Grenzen beobachten, nicht jede Instruktion lesen
+
+Jede Maschineninstruktion zu verfolgen ergibt Milliarden Ereignisse je Sekunde; das liest kein Modell. Beobachtet
+wird dort, wo die App durch Code von Ultar muss; in den Binärcode wird nur gezielt gesehen, um eine Abweichung zu erklären.
+
+| Grenze | Was mitgeschnitten wird |
+|---|---|
+| Win32-API (Wine) | Funktion, Parameter, Rückgabe (Wine-Debugkanäle, gefiltert) |
+| Oberfläche (`ultar-wayland`, je Zelle) | Fenster, Texte, Bild, jede Eingabe; Eingaben lassen sich einspeisen |
+| Dateien und Registry (Overlay der Zelle, Wine-Präfix) | angelegt, geändert, gelöscht; Inhalt vorher/nachher |
+| Netz (Netz-Namensraum der Zelle) | Mitschnitt; TLS nur mit eigener Wurzel-CA im Präfix und ohne Pinning der App |
+| Kern („Zellen-Spur“, neu) | Systemaufrufe einer Zelle; Haltepunkte an Funktionsanfängen für die Abdeckung |
+| Binärcode (statisch) | einzelne Funktionen als Pseudocode (Ghidra ohne Oberfläche; .NET: `ilspycmd`) |
+
+### 12.3 Die Vergleichsschleife
+
+```
+            ┌──────── Spiegel: dieselbe Eingabe an beide ────────┐
+            ▼                                                    ▼
+  Zelle A: Original (Wine)                              Zelle B: Nachbau
+  gleicher Startzustand: Dateien, Registry, Uhr, Zufallswert, Sprache, Bildschirmgröße
+            └──── Beobachter ──► Vergleicher ◄──── Beobachter ────┘
+                                    │ gleich     → nächster Schritt
+                                    │ Abweichung → Ermittler (warum?) → Bauer (ändert, baut nur diesen Teil)
+                                    │              → Testfall bleibt dauerhaft in der Sammlung
+```
+
+1. **Erkunden:** nur das Original bedienen; Karte aus Fenstern, Steuerelementen, Dialogen und Übergängen.
+2. **Zerlegen:** die Karte in Funktionen teilen („Artikel anlegen“, „Export CSV“); jede ist ein Knoten im Auftragsgraphen.
+3. **Nachbauen und vergleichen**, Funktion für Funktion.
+4. **Abdeckung erhöhen:** gemessen wird, welche Teile des Originals schon liefen; für den Rest sucht der Ermittler
+   die Bedingung im Binärcode. Dazu Zufalls- und Grenzeingaben an beide Apps (leer, Höchstwert, falsches Format,
+   Abbruch mitten im Speichern).
+
+„Gleich“ heißt: Dateien bytegleich nach Herausrechnen von Zeitstempeln, Pfaden und Kennungen (die Regeln je App
+liegen offen im Auftragsordner); Netzverkehr gleich in Methode, Ziel und Feldern; Oberfläche gleich im Bedienbaum
+und nur grob im Bild.
+
+### 12.4 Selbständiger Dauerlauf, bis der Auftrag fertig ist
+
+Grundlage ist Abschnitt 4: Auftragsgraph in Dateien (übersteht Neustart, Schlaf, Stromausfall), Wachsperre bei
+`ultar-powerd`, Anhalten bei Hitze oder leerem Akku und Weiterlaufen von selbst. Für einen Lauf über Tage kommt dazu:
+
+| Regel | Inhalt |
+|---|---|
+| **Fertig ist messbar** | Eine Funktion ist abgenommen, wenn alle ihre Testfälle gleich sind **und** ihre Abdeckung über der Schwelle liegt (Vorgabe 90 % ihrer Grundblöcke, Frage B26). Der Auftrag endet, wenn jede Funktion abgenommen oder als offen begründet ist. Gleichheit wird belegt, nicht bewiesen. |
+| **Der Richter entscheidet** | Abgenommen wird nur durch das Programm (Vergleicher + Tests), nie durch die Aussage eines Modells. |
+| **Fortschrittswächter** | Bringt eine Funktion in N Runden (Vorgabe 5) weder mehr Abdeckung noch weniger Abweichungen, wechselt die Strategie in fester Folge: andere Eingaben → statische Analyse → größeres Modell (Verbund, dann Schlüssel) → als „offen, Grund …“ ablegen und die nächste Funktion beginnen. Keine Runde wiederholt eine gescheiterte unverändert. |
+| **Rahmen** | Zeit je Funktion und für den ganzen Auftrag, Speicher für Mitschnitte (ältere Läufe werden verdichtet, Testfälle bleiben), Token über den Schlüssel. Die Person setzt den Rahmen vor dem Start; ist er erreicht, hält der Auftrag am Sicherungspunkt und fragt. |
+| **Sicherungspunkt** | Nach jedem abgeschlossenen Schritt Stand in `stand.json` und der Nachbau als Commit im Auftragsordner; nach einem Abbruch beginnt nur der unterbrochene Schritt neu. |
+| **Selbstheilung** | Hängt Zelle, Wine oder Modell (kein Ereignis in der Frist), wird neu gestartet und auf den Schnappschuss zurückgesetzt; drei Fehlstarts derselben Stelle → Funktion „offen“. |
+| **Rückfragen halten nichts an** | Was nur die Person kann (Anmeldung oder Lizenz im Original, Netzfreigabe, Übernahme), kommt gesammelt auf die Karte „Braucht dich“; alle anderen Funktionen laufen weiter. Passwörter gibt nur die Person ein. |
+| **Bericht** | Karte Arbeitet / Braucht dich / Fertig, einmal am Tag eine Zusammenfassung: Funktionen abgenommen / in Arbeit / offen, Abdeckung, verbrauchter Rahmen, Schätzung der Restzeit aus dem bisherigen Tempo. |
+| **Rechnen ohne Stau** | Vergleichsläufe und Bau brauchen kein Modell und laufen parallel auf dem Prozessor; das Modell arbeitet eine Warteschlange ab (Ermittler, Beschreiber, Bauer). Analyse auf den Servern .8/.12. |
+
+Ablauf des Auftrags: `angenommen → erkunden → zerlegen → je Funktion {beschreiben → bauen → vergleichen → abgenommen | offen} → Gutachten → Vorschau → „Übernehmen“`.
+
+### 12.5 Bausteine
+
+| Baustein | Wo | Aufgabe |
+|---|---|---|
+| `ultar-appwerk` (Dienst, eigener Benutzer) | System | baut die Zellen A und B, setzt den Startzustand, verwaltet Mitschnitte, Vergleicher; einziger Teil mit Zugriff auf beide Zellen |
+| Profil `werkstatt.vergleich` | `ultar-zellen` | wie `app.foreign`, dazu Overlay mit Schnappschuss, feste Uhr, fester Zufall, Mitschnitt nach außen |
+| Mitschnitt, Einspeisung, Spiegel | `ultar-wayland` | Fenster- und Eingabeereignisse aufzeichnen und in beide Zellen geben |
+| Zellen-Spur | Ultar-Kern | Systemaufrufe und Abdeckung einer Zelle; nur mit dem Schalter der Entwicklung, nie im ausgelieferten Abbild |
+| Analyse-Dienst | Server .8/.12 | liefert je Anfrage **eine** Funktion (Pseudocode, Aufrufer, Zeichenketten), nie die ganze App |
+| Auftrag, Wächter, Rahmen, Bericht | `ultar-werkstattd` | Abschnitt 12.4 |
+
+Werkzeuge des Helfers (typisierte Bus-Aufrufe, nur in der Werkstatt): `aw_start`, `aw_snapshot`, `aw_reset`,
+`aw_input`, `aw_observe`, `aw_diff`, `aw_coverage`, `aw_disasm`, `aw_spec_write`, `aw_build`. Antworten kurz und
+in fester Form; Erklärungen stehen nur in der Beschreibung.
+
+Rollen: Erkunder · Ermittler (erklärt Abweichungen aus Mitschnitt und Binärcode) · Beschreiber · Bauer (sieht **nur**
+Beschreibung und Testfälle) · Prüfer = Richter-Programm · Gutachter. Die Trennung Ermittler/Bauer erzwingt
+`ultar-appwerk` technisch (eigener Code statt Kopie, wie in Abschnitt 5).
+
+Ablage je Auftrag unter `/data/werkstatt/apps/<app-id>/`: `original/`, `laeufe/<n>/` (API, Oberfläche, Dateien,
+Registry, Netz, Spur), `karte.json`, `beschreibung/`, `formate/`, `bauplan.md`, `tests/`, `nachbau/`, `stand.json`.
+
+### 12.6 Stufen (alle offen)
+
+| Stufe | Inhalt | Abnahme |
+|---|---|---|
+| A0 | Voraussetzungen: FREMD-APPS P0, P1, P4 · Fäden auf mehreren Kernen (`OFFEN-PLAN.md` 3.8) · große Dateien (Abschnitt 11, L2) · `ultar-werkstattd` | wie dort |
+| A1 Beobachten | `ultar-appwerk`, Profil, Wine-Kanäle, Datei-/Registry-Abgleich, Netz | Mitschnitte einer eigenen Test-App (Quelltext bekannt) passen zu ihrem Quelltext |
+| A2 Bedienen | Mitschnitt und Einspeisung in `ultar-wayland`, Karte, Werkzeuge | Karte der Test-App vollständig |
+| A3 Beschreiben | Analyse-Dienst, Beschreiber | Beschreibung der Test-App ohne Lücke gegen ihren Quelltext |
+| A4 Vergleichen | Zelle B, Spiegel, Vergleicher, Testsammlung | alle absichtlich eingebauten Abweichungen werden gefunden |
+| A5 Nachbauen | Bauer (W2, sonst W3), Schleife je Funktion | Test-App nachgebaut, Sammlung gleich |
+| A6 Abdeckung | Zellen-Spur, Zufallseingaben | ein absichtlich versteckter Sonderfall wird gefunden |
+| A7 Dauerlauf | Wächter, Rahmen, Selbstheilung, Bericht (12.4) | Test-Auftrag läuft 72 h ohne Eingriff; dabei Stromausfall, getötete Zelle, hängendes Modell und eine unlösbare Funktion – er endet mit Bericht, die unlösbare Funktion steht als „offen“ |
+
+Erst nach A7 an einer fremden App: zuerst eine kleine .NET-App, dann eine kleine native.
+
+### 12.7 Was erreichbar ist
+
+| App-Art | Ergebnis |
+|---|---|
+| .NET / Java | Logik fast vollständig rekonstruierbar; Nachbau realistisch |
+| nativ, klein (einige MB) | Beschreibung und Nachbau realistisch, Aufwand hoch (lokal: Tage) |
+| nativ, groß (> 100 000 Funktionen) | lokal zu langsam (Wochen); nur Kernlogik oder mit Schlüssel und Servern |
+| gepackt, virtualisiert, mit Abwehr gegen Analyse | praktisch nicht; die Werkstatt meldet es in A1 und hört auf |
+| Logik auf dem Server der App | unsichtbar; nur die Schnittstelle wird beschrieben |
+
+### 12.8 Sicherheit und Recht
+
+- Das Original läuft im engsten Profil und sieht weder Helfer noch Nachbau noch Bus; Netz aus, Freigabe je App durch die Person.
+- Kopierschutz und Lizenzprüfung werden nicht umgangen; erkennt die Werkstatt einen, bricht sie ab.
+- Kein Code, keine Grafik, kein Text des Originals im Nachbau.
+- Vor A3 an einer fremden App entscheidet der Inhaber über die rechtliche Zulässigkeit (Frage B25).

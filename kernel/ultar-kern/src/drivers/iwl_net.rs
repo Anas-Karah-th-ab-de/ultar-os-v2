@@ -33,7 +33,19 @@ impl crate::driver::NetDev for WlanNet {
     fn speed_mbit(&self) -> Option<u32> {
         let g = WLAN.try_lock()?;
         let ap = g.as_ref()?.ap.as_ref().filter(|a| a.authorized)?;
-        Some(ap.radio.ht.map_or(54, |h| h.max_mbit()))
+        Some(super::iwl_ht::mode(&ap.radio).2)
+    }
+    /// Für die Wahl der Standardroute zählt, was ohne gebündelte Rahmen (A-MPDU) netto höchstens
+    /// durchgeht, nicht die Rate auf dem Funkkanal: sonst zöge eine 866-Mbit/s-Funkverbindung an
+    /// einem 100-Mbit/s-Kabel vorbei, obwohl sie langsamer ist.
+    fn metric_mbit(&self) -> Option<u32> {
+        self.speed_mbit().map(|m| m.min(54))
+    }
+    fn wifi_text(&self) -> Option<String> {
+        let g = WLAN.try_lock()?;
+        let Some(ap) = g.as_ref()?.ap.as_ref().filter(|a| a.authorized) else { return Some(String::new()) };
+        let (standard, width, mbit) = super::iwl_ht::mode(&ap.radio);
+        Some(format!("standard={standard}\nwidth={width}\nchannel={}\nrate={mbit}\n", ap.channel))
     }
     fn send(&mut self, frame: &[u8]) -> crate::driver::Result<()> {
         // die Netzabfrage hält die Karte nur kurz: einen Moment warten statt den Rahmen zu verlieren

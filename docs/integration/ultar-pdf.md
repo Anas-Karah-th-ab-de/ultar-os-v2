@@ -1,22 +1,14 @@
 # ultar-pdf – der PDF-Leser
 
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Unit-, Ablauf-, Fenster- und Zeittests; wo zuletzt gelaufen, ist nicht festgehalten)
+
+## Zweck
+
 `apps/ultar-pdf` zeigt PDF-Dateien des Nutzers: fortlaufende Seiten, Zoom, Suche mit Arabisch-
 Normalisierung, Text markieren und kopieren, Vorschaubilder und Gliederung. Der Leser läuft als
 Compositor-Client (`UiWindow`) in einer Zelle, liest nur Dateien aus den Orten des Nutzers
 (`files://<ort>/<pfad>[#page=N]`) und hat kein Netz. Das PDF wird mit hayro (reines Rust) über
 `ultar-office` (`pdf.rs`) gelesen und gezeichnet.
-
-## Öffnen
-
-| Weg | Verhalten |
-|---|---|
-| Pfad-Argument | `ultar-pdf files://documents/a.pdf#page=3` (auch `$ULTAR_OPEN_URI`, vom Launcher gesetzt) |
-| Pfadfeld (Strg+O) | Pfad oder URI tippen, darunter die zuletzt geöffneten Dateien (`app:data`, höchstens 12) |
-| Dateien-App | Das Manifest `[open]` nennt das Schema `files`; Dateien öffnet `.pdf` damit |
-
-Hinweis zur Standard-App: `Kind::Documents` hat im Launcher den Standard `documents`. Wer den
-Leser für `.pdf` einsetzen will, wählt ihn in den Einstellungen (wie beim Editor); es gibt keine
-stille Umstellung.
 
 ## Aufbau
 
@@ -50,7 +42,38 @@ nicht als Absturz.
 - Seitentexte: bis 96 im Fenster, 128 im Worker.
 - Dateien über 512 MB werden nicht geöffnet.
 
-## Bedienung
+### Manifest und Bus
+
+- `apps/ultar-pdf/ultar-app.toml`: App-Kennung `pdf`, `[open] schemes = ["files"]`, `multi_window = true`; Orte `home`,
+  `documents`, `downloads`, `desktop`, `removable`; kein Netz; 120 MB; `[agent] actions = ["open", "go_to_page",
+  "search", "copy_text"]`, `confirm = []`.
+- Bus-Regel `app.pdf` (`rootfs/etc/ultar/bus-policy.toml`): `launcher.pick`, `launcher.file_offer` (mit `pass_fd`);
+  dazu wie jede App `mesh.set_activity`.
+- In `tools/release/apps.list` (`ultar-pdf`, Profil `system`).
+
+### Was die App außerhalb ihres Crates nutzt
+
+`platform/ultar-surface/src/ui_app_input.rs`: Warteschlange `take_touch_events()`. Das
+Fenster legt jede Berührung (unten, bewegt, oben, abgebrochen) zusätzlich zur Behandlung durch den
+Widget-Baum ab; der Leser braucht sie für Wischen und Zwei-Finger-Zoom auf seinem eigenen Bild.
+Die Warteschlange ist begrenzt (`MAX_UNHANDLED`), bestehende Apps sind nicht betroffen.
+In `apps/ultar-office/src/pdf.rs`: `OpenError::Unsupported`, `outline()`, `render_limited()`.
+
+## Verhalten und Grenzen
+
+### Öffnen
+
+| Weg | Verhalten |
+|---|---|
+| Pfad-Argument | `ultar-pdf files://documents/a.pdf#page=3` (auch `$ULTAR_OPEN_URI`, vom Launcher gesetzt) |
+| Strg+O und die beiden „Öffnen“-Knöpfe | mit Bus: die Systemauswahl (`launcher.pick` über `platform/ultar-pick`), das Dokument kommt nur lesbar als offene Datei; ohne Bus (Tests, Fenster ohne Bus): das Pfadfeld – Pfad oder URI tippen, darunter die zuletzt geöffneten Dateien (`app:data`, höchstens 12). Ein Dokument aus einer übergebenen Datei kommt nicht in die Zuletzt-Liste |
+| Dateien-App | Das Manifest `[open]` nennt das Schema `files`; Dateien öffnet `.pdf` damit |
+
+Standard-App: `Kind::Documents` hat im Starter den Standard `documents`, der keine installierte App ist; dann
+antwortet der Starter mit der System-App des Dateityps (`system_app_of_uri`: `.pdf` → `pdf`). Eine von der Person
+gewählte, installierte Standard-App gewinnt.
+
+### Bedienung
 
 | Aktion | Tasten / Geste |
 |---|---|
@@ -66,44 +89,47 @@ Die Seite bleibt immer weiß, auch im dunklen Thema; nur die Oberfläche spiegel
 (das Panel mit Seiten und Gliederung liegt auf der Startseite, im Arabischen rechts). Das Panel
 gibt es nur in der Klasse Wide (ab 1024 px), Compact und Medium haben die ganze Breite für die Seite.
 
-## Zustände
+### Zustände
 
 Kein Datei, Laden, beschädigt, Passwort nötig, nicht unterstützt (Verschlüsselung, die hayro nicht
 liest), leere Suche („keine Treffer“) – jeder mit Satz und nächstem Schritt in `ar`, `en`, `de`
 (`locales/*.ftl`). Das Passwortfenster öffnet dieselbe Datei erneut mit dem Passwort; ein falsches
 Passwort fragt noch einmal.
 
-## Handlungen des Helfers (`[agent]`)
+### Handlungen des Helfers (`[agent]`)
 
 `open`, `go_to_page`, `search`, `copy_text` – alle frei (sie zeigen oder lesen nur, was der Nutzer
 von Hand auch kann), `confirm = []`. Jede zeigt eine Meldung („Der Helfer …“). Umgesetzt in
 `App::agent(AgentAction)` mit den Antworten `Done`, `NotOpen`, `OutOfRange { pages }`, `Invalid`.
-Offen: Ein Bus-Vertrag, der den Helfer an diese Methoden bindet, existiert noch nicht; die Namen
-stehen im Manifest und in `action::NAMES`, die Bindung folgt mit dem Agent-Dienst.
+Ein Bus-Vertrag, der den Helfer an diese Methoden bindet, existiert nicht (an 4eee87dd: kein Treffer für die
+Handlungsnamen in `system/` und `platform/`); die Namen stehen im Manifest und in `action::NAMES`.
 
-## Mesh (B4)
+### Verbund
 
 `service::report` meldet über `ultar-bus` (`SetActivity`) das offene Dokument und die Seite
 (`files://<ort>/<pfad>#page=N`), damit „auf dem anderen Gerät weitermachen“ dieselbe Seite öffnet.
 Ohne offenes Dokument (kein Datei, beschädigt, Passwort) wird nichts gemeldet.
 
-## Änderung außerhalb der App (SCOPE-EXTRA)
+### Grenzen
 
-`platform/ultar-surface/src/ui_app_input.rs`: neue Warteschlange `take_touch_events()`. Das
-Fenster legt jede Berührung (unten, bewegt, oben, abgebrochen) zusätzlich zur Behandlung durch den
-Widget-Baum ab; der Leser braucht sie für Wischen und Zwei-Finger-Zoom auf seinem eigenen Bild.
-Die Warteschlange ist begrenzt (`MAX_UNHANDLED`), bestehende Apps sind nicht betroffen.
-Änderung in `ultar-office/src/pdf.rs`: `OpenError::Unsupported`, `outline()`, `render_limited()`.
+- Kein Kachel-Rendern: Bei sehr starkem Zoom wird das 4-Megapixel-Bild gedehnt.
+- Auswahl nur innerhalb einer Seite, wortweise; keine Formularfelder, keine Anmerkungen.
+- Der Zustand „nicht unterstützt“ ist als Fall der Fehlerkennung im Code und in der Oberfläche
+  umgesetzt, aber ohne eigenes Fixture getestet (hayro öffnet RC4 und AES; ein nicht lesbares
+  Verfahren ließ sich ohne Fremdwerkzeug nicht in unter 50 kB erzeugen).
+- Pixel-genaue Referenzbilder (Snapshots) sind nicht eingecheckt; die Fenster-Tests prüfen
+  Eigenschaften (weiße Seite, Spiegelung, Grenzen), keine Bilddiffs.
 
-## Tests
+## Prüfung
 
 | Datei | Inhalt |
 |---|---|
-| `src/*.rs` (Unit) | 39 Tests: Zoom, Geometrie, Cache, Suche, Berührung, Orte, Tasten, Raster |
+| `src/*.rs` (Unit) | Zoom, Geometrie, Cache, Suche, Berührung, Orte, Tasten, Raster |
 | `tests/logic.rs` | Fixtures: Öffnen, Gliederung (arabisch), lateinische und arabische Suche (mit/ohne Tashkeel), Passwort, beschädigt, fehlend, Zoomgrenzen, Drehen, `#page=N` |
 | `tests/flow.rs` | Ereignisschleife: Zoom-Tasten, Seitenfeld, Strg+F tippen/weiter/zurück/„n von m“, Ziehen-Markieren und Strg+C, Kneifen/Wischen, Mausrad, Handlungen des Helfers, Passwortfenster, Öffnen/Zuletzt |
 | `tests/window.rs` | kopflos gerendert: ar/en × dunkel/hell × Compact/Medium/Wide, Seite weiß, Spiegelung nur der Oberfläche, nichts ragt heraus, alle Zustände |
 | `tests/perf.rs` | 300 Seiten: Öffnen und Blättern; 500 Seiten: Speichergrenze; Mausrad/Zoom; Suche in 300 Seiten |
+| `tests/pick.rs` | Öffnen aus der übergebenen Datei, Passwort, beschädigte Datei, Fehler, ohne Auswahl |
 | `tests/fixtures/` | `mixed.pdf` (2 Seiten, Noto Naskh + DejaVu, ToUnicode, Presentation Forms, arabische Gliederung), `plain3.pdf`, `locked.pdf` (RC4-40, Passwort `ultar`), `broken.pdf`; alle unter 50 kB, erzeugt von `tests/make_fixtures.py` |
 
 Zeitbudget (APP-RULES §8, Release-Bau): Klick/Taste in 50 ms, Start warm bis zum ersten Bild
@@ -113,12 +139,12 @@ im Mittel 9,5 ms, schlimmster 17,6 ms; Mausrad schlimmster 11,4 ms, Zoomschritt 
 500 Seiten: Öffnen 36 ms (alle vier Tests grün gegen die 50-ms-Grenze). Im Debug-Bau (`cargo test`) gelten wegen der ungeoptimierten Pixel-
 schleifen großzügige Grenzen (5 s statt 50 ms, die Maschine ist geteilt), siehe Kopf von `perf.rs`.
 
-## Grenzen
+Nicht gelaufen: am Gerät oder auf dem Ultar-Kern (kein Beleg in `docs/STAND.md`).
 
-- Kein Kachel-Rendern: Bei sehr starkem Zoom wird das 4-Megapixel-Bild gedehnt.
-- Auswahl nur innerhalb einer Seite, wortweise; keine Formularfelder, keine Anmerkungen.
-- Der Zustand „nicht unterstützt“ ist als Fall der Fehlerkennung im Code und in der Oberfläche
-  umgesetzt, aber ohne eigenes Fixture getestet (hayro öffnet RC4 und AES; ein nicht lesbares
-  Verfahren ließ sich ohne Fremdwerkzeug nicht in unter 50 kB erzeugen).
-- Pixel-genaue Referenzbilder (Snapshots) sind nicht eingecheckt; die Fenster-Tests prüfen
-  Eigenschaften (weiße Seite, Spiegelung, Grenzen), keine Bilddiffs.
+## Offen
+
+- siehe OFFEN-PLAN 9.2g – ohne Bus fragt der Leser noch nach einer getippten Adresse.
+- siehe OFFEN-PLAN 9.2a – `launcher.pick` mit echtem „Dateien“-Fenster.
+- siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
+- siehe OFFEN-PLAN 5.11 – Bus-Vertrag für App-Aktionen des Helfers fehlt.
+- siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.

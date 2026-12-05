@@ -1,6 +1,8 @@
 # Handy-Oberfläche (`platform/ultar-mobile`)
 
-Stand 25.11.2026. Das Handy hat eine **eigene Oberfläche**, getrennt von der des Desktops
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Regel · Gilt: ja (Fassung vom 25.11.2026; Pfade wie `src/model/` meinen `platform/ultar-mobile/`)
+
+Das Handy hat eine **eigene Oberfläche**, getrennt von der des Desktops
 (`platform/ultar-desktop`). Kein Oberflächen-Code der einen steckt in der anderen. Gemeinsam sind nur
 Bausteine ohne eigene Ansicht:
 

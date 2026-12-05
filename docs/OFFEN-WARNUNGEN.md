@@ -1,6 +1,8 @@
 # Unbenutzter Code, der bewusst stehen bleibt
 
-KM Code Craft · Ultar OS v2 · Stand 25.11.2026
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Verlauf · Gilt: teilweise – Zählung vom 25.11.2026, nicht fortgeschrieben; gilt als Ziel der `#[allow(dead_code)]`-Verweise im Code
+
+KM Code Craft · Ultar OS v2 · Zählung vom 25.11.2026
 
 Der Bau meldete 49 Warnungen außerhalb des Kerns (`ultar-shell` 37, `ultar-audio` 7 und Doppelte im Testbau).
 Zwei waren echte Kleinigkeiten und sind behoben (`mut` ohne Grund; Funktionszeiger direkt in eine Zahl

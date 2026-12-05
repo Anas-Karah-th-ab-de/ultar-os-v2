@@ -1,88 +1,146 @@
 # Ultar OS v2 – Stand
 
-Stand 05.12.2026 · `main` 5f80fbb1 · KM Code Craft
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Stand · Gilt: ja
 
 Das **einzige** Stand-Dokument: was läuft und womit es belegt ist. Was offen ist, steht in `docs/OFFEN-PLAN.md`
-und nur dort. Einzelheiten je Baustein: `docs/integration/`. Frühere Fassungen und der Verlauf der Wellen
-(23.11.–04.12.) stehen in der Git-Historie (frühere Stand-Datei, bis Commit b9056da5).
+und nur dort (Nummern in Klammern verweisen dorthin). Einzelheiten je Baustein: `docs/integration/`; Stand je
+Treiber: `docs/TREIBER-STAND.md`. Frühere Fassungen und der Verlauf der Wellen (23.11.–04.12.) stehen in der
+Git-Historie (frühere Stand-Datei, bis Commit b9056da5).
 
-Belegstufen: **Gerät** = am Beelink GTi15 Ultra gelaufen · **QEMU** = in QEMU/CI auf dem Bau-Rechner gelaufen ·
-**Linux** = als Test unter Linux gelaufen · **gebaut** = Code auf `main`, kein Lauf · **unbelegt** = hier nicht
-nachprüfbar. Eine Zeile ohne „Gerät“ ist am Gerät nicht belegt.
+Belegstufen: **Gerät** = am Beelink GTi15 Ultra gelaufen (mit Datum und Abbild) · **QEMU** = in QEMU/CI auf dem
+Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **gebaut** = Code auf `main`, kein Lauf ·
+**unbelegt** = hier nicht nachprüfbar. Was nicht in Abschnitt 1 steht, ist am Gerät nicht belegt.
 
-## 1. Am Gerät belegt (Beelink, Abbild `1e1526d`, 05.12.2026)
+## 1. Am Gerät belegt
+
+### 1.1 Aktuelles Abbild `634cfaa4` (0.9.0; b9056da5 + WLAN-MIC-Korrektur + Bluetooth-Einordnung), 05.12.2026
 
 | Was | Ergebnis |
 |---|---|
-| Start direkt auf dem Gerät | läuft |
-| NVMe mit Unterbrechungen (MSI-X) und Startwächter | läuft |
-| Intel-Anzeige, Type-C ohne Dock | `tc=…6:legacy` |
-| Bluetooth-Firmware (im Release-Bau) | wird geladen |
+| Start direkt auf dem Gerät | läuft; laut Inhaber kein Hänger (ein Start – kein Nachweis über mehrere Starts, OFFEN-PLAN 1.2a) |
+| Warten je Objekt (`architecture/adr-warten-je-objekt.md`) | Leerlauf ≈ 97 % über 16 Kerne (10-s-Messung, zweimal); `weckziel` zweimal bestanden |
+| Kern-Deskriptoren (`fdtest`) | bestanden, 142 ok-Zeilen |
 | Deskriptor-Übergabe am Bus (`fd_pass`) | 5 von 5 |
-| Dateien über den Starter (`files_gate`) | 3 von 4 |
-| Rechenaufgaben in einer Zelle (`jobs`) | 9 von 10 |
+| Rechenaufgaben in einer Zelle (`jobs`) | nacheinander 10 von 10; parallel 3 von 10 (siehe Abschnitt 5) |
+| Speichern/Öffnen über den Starter (`handover`) | 10 von 16 (siehe Abschnitt 5) |
+| Dateien über den Starter (`files_gate`) | 6 von 7 (siehe Abschnitt 5) |
+| `ultar-devd-seat` | Benutzer 848, nur das Kern-Recht `device_nodes` |
+| NVMe mit Unterbrechungen (MSI-X) und Startwächter | läuft, beide Platten; keine Fertigmeldung ohne Unterbrechung |
+| VT-d | `VT-d 7.0: 2/2 unit(s) on` |
+| Netz über die E610 (`eth1`) | Verbindung mit 100 Mbit/s, DHCP, MSI-X; 10 Gbit/s unbelegt (4.8a) |
+| Intel-Anzeige, Type-C ohne Dock | `tc=…6:legacy` |
+| Grafikkern | GuC läuft, `/dev/dri/renderD128` |
+| Bluetooth (BE200) | Firmware wird geladen (Release-Bau), `hci0` offen, eine Kopplung im Dienstprotokoll; Tastatur/Maus unbelegt (4.2a) |
+| WLAN (BE200) | Firmware und Netzsuche laufen; seit der MIC-Korrektur **kein Verbindungsversuch** – Beitritt mit diesem Abbild unbelegt (4.3a) |
+| USB-Mikrofon | `mic-usb0`, Aufnahme 16 kHz |
+| NPU | erkannt, ausgeschaltet bis zur Benutzung; kein Auftrag direkt am Gerät (4.5c) |
 
-Früher am Gerät belegt (Fachdokument in Klammern): Intel-Anzeige mit Moduswechsel, zweitem Bildschirm, Hotplug
-(`integration/intel-display.md`) · WLAN BE200 mit Suche, WPA2/WPA3, DHCP (`integration/wlan.md`) · Grafikkern und
-`/dev/dri/renderD128` (`integration/intel-gt.md`) · NPU-Schnittstelle `/dev/accel/accel0` über VFIO
-(`integration/intel-npu.md`) · USB4-Host-Router über VFIO (`integration/usb4.md`) · NTFS/exFAT nur lesend ·
-Helfer mit dem 35B-Modell auf der Grafikeinheit (`integration/ultar-agentd.md`). Stand je Treiber:
-`docs/TREIBER-STAND.md`.
+### 1.2 Ältere Gerätebelege (mit Datum und Abbild; seither nicht wiederholt)
 
-### Nachtrag 05.12.2026, Abbild `634cfaa4` (b9056da5 + WLAN-MIC-Korrektur + Bluetooth-Einordnung)
+| Was | Ergebnis | Wann / Abbild |
+|---|---|---|
+| `fd_pass` 5 von 5 · `files_gate` 3 von 4 · `jobs` 9 von 10 | überholt durch 1.1 | 05.12., Abbild `1e1526d` |
+| WLAN BE200: Suche, WPA2, WPA3, DHCP | belegt **nur** mit dem Netz „Ak“ und einem eigenen Test-Zugangspunkt. An Zugangspunkten, die in EAPOL-Nachricht 3 das IV-Feld füllen, scheiterte der Beitritt (05.12.); behoben in bf4385d4, am Gerät seit dem Fix kein Verbindungsversuch (4.3a) | 01./02.12. (`integration/wlan.md`) |
+| Bluetooth-Gerätesuche | laut Inhaber in Ordnung | 03.12. |
+| Intel-Anzeige: Übernahme vom Firmware-Bild, Moduswechsel, 60–144 Hz | läuft (`integration/intel-display.md`) | 30.11. |
+| Grafikkern direkt auf dem Beelink (ohne VFIO) | in fünf Starts nacheinander | 02.12. |
+| Modell-Dienst auf der Grafikeinheit (`llama-bench`); Helfer mit dem 35B-Modell | gemessen (`TREIBER-STAND.md`); Helfer: `integration/ultar-agentd.md` | 03.12. (`llama-bench`); Helfer: Datum im Fachdokument |
+| USB: Tastatur, Maus, Dock (Hubs); Maus-Trägheit behoben | läuft; vom Inhaber bestätigt | 30.11. / 02.12. |
+| DisplayLink-Dock (`dl3`): beide Dock-Bildschirme zeigen ein Bild | gesehen (USB-Kamera) | 02.12. |
+| USB-Kamera (UVC, Logitech C920) | 14,5 Bilder/s | 02.12. |
+| USB-Tonkarten (Klasse 1.0): Wiedergabe und Aufnahme; Lautstärke/Stumm je Karte; HDA-Wiedergabe | läuft (`TREIBER-STAND.md` B1, B2) | 02.12. |
+| NVMe-Schreiben über das Dateisystem | 491 MB, Prüfsummen gleich, auch nach Neustart | 02.12. |
+| Fremde Platten nur lesend: NTFS der Windows-Platte, Ubuntu-Platte (LVM) | gelesen | 03.12. |
+| Hardware-Wachhund (Intel TCO) | startet neu | 29.11. |
 
-- Leerlauf ≈ 97 % über 16 Kerne (10-s-Messung, zweimal); kein Hänger beim Start (Aussage des Inhabers, ein Start).
-- `fd_pass` 5/5 · `jobs` nacheinander 10/10, parallel 3/10 (ungeklärt) · `fdtest` 142 ok-Zeilen · `weckziel` zweimal ok.
-- `handover` 10/16: zwei echte Befunde (zweites Speichern abgelehnt; andere Inode nach dem Speichern), vier Tests
-  scheitern nur an `symlink()` = EPERM in `/tmp` · `files_gate` 6/7 (derselbe Symlink-Grund). Siehe OFFEN-PLAN 6.1, 3.13.
-- `ultar-devd-seat` uid 848, nur Kern-Recht `device_nodes` · NVMe mit MSI-X (0 Fertigmeldungen ohne Unterbrechung).
-- WLAN (BE200): Firmware und Netzsuche laufen; seit der MIC-Korrektur **kein Verbindungsversuch** → Beitritt unbelegt.
-- Weck-IPI (Vektor 0x42) 12–16 Tsd./s im Leerlauf; ext4 ohne Inode-/Verzeichnis-Zwischenspeicher (OFFEN-PLAN 3.11, 3.12).
-- xHCI-Unterbrechung ist im Code abgeschaltet (`USE_INTERRUPT = false`), nicht am Gerät belegt (OFFEN-PLAN 4.7b).
-
-## 2. Nur in QEMU belegt – am Gerät offen
+## 2. In QEMU belegt (am Gerät offen, wenn nicht in Abschnitt 1)
 
 | Was | Ergebnis in QEMU |
 |---|---|
-| Warten je Objekt / Weck-Flut (`architecture/adr-warten-je-objekt.md`) | idle 37,2 % → 99,81 % |
-| Kern-Deskriptoren (`fdtest`) | 143 Prüfungen |
-| `seat` als Benutzer 848 mit dem Kern-Recht `device_nodes` | läuft |
-| Konsolen-Sperre (Kern-Konsole nur mit Entwicklerzugang) | `konsole-zu.sh` |
-| 3.7 S1–S3 (Installer-Teile aus dem Kern, `architecture/kern-altlast-3.7.md`) | AB-TEST 44 Prüfungen |
-| Android-Laufzeit (ART) auf dem Ultar-Kern | läuft; Test mit einer echten App offen |
-| NVMe/AHCI mit Unterbrechungen, große Dateien, mehrere Kerne, Leichtschlaf, virtio-gpu, USB-Tonkarten | CI auf .8 |
+| Warten je Objekt / Weck-Flut | Leerlauf 37,2 % → 99,81 % (auch am Gerät, 1.1) |
+| Kern-Deskriptoren (`fdtest`) | 143 Prüfungen (auch am Gerät, 1.1) |
+| `seat` als Benutzer 848 mit dem Kern-Recht `device_nodes` | läuft (auch am Gerät, 1.1) |
+| Konsolen-Sperre (Kern-Konsole nur mit Entwicklerzugang) | `konsole-zu.sh` 17/17; am Gerät ist der Entwicklerzugang an (7.1a) |
+| 3.7 S0–S4 (Installer-Teile aus dem Kern, Kern-Installer gelöscht; `architecture/kern-altlast-3.7.md`) | AB-TEST 44 Prüfungen; nach S4 nicht gelaufen: siehe 3.7d |
+| Android-Laufzeit (ART) auf dem Ultar-Kern | startet und lässt `hello.dex` laufen (Prüfung `android-art`, 02.12.); dass der JIT läuft, ist nicht belegt – der Inhaber nennt ART fertig (Aussage, kein Beleg); Test mit einer echten App offen (3.1, 3.22) |
+| Servo-Engine startet und zeichnet eine Seite (Prüfprogramm `shot`) | `servo-run.sh`, 28.11.; Start durch den Browser offen (2.5b) |
+| Rechenaufgaben in einer Zelle (`jobs`) | 10 von 10 |
+| NVMe/AHCI mit Unterbrechungen, große Dateien, mehrere Kerne, Leichtschlaf, virtio-gpu, USB-Tonkarten, zwei Netzkarten | CI auf .8 |
+| `vmware-input-e2e`, Lauf `usb-xga` | unstet: am 05.12. einmal rot („high contrast did not survive a restart“), zweimal grün (1.1b) |
 
-## 3. Offen oder ungeklärt (Kurzfassung; Liste und Reihenfolge: `docs/OFFEN-PLAN.md`)
+Echte Hardware, an eine QEMU-Maschine auf .8 durchgereicht (VFIO) – **kein** Lauf am Beelink unter Ultar:
+NPU-Schnittstelle `/dev/accel/accel0` (NPUTEST, ACCELTEST, 03.12.) und Intels Level-Zero-Laufzeit (ZETEST, 03.12.,
+sechs Schritte; `integration/intel-npu.md`) · USB4-Host-Router gelesen und konfiguriert (`integration/usb4.md`) ·
+E610: Erkennung, interne Schleife, MSI-X.
 
-- `vmware-input-e2e usb-xga`: „high contrast did not survive a restart“.
-- Hänger in der Geräteerkennung am Beelink (nicht bei jedem Start), Ursache ungeklärt.
-- TCP/UDP und die Konsole warten weiter global.
-- Thunderbolt-Modus der Anzeige (4.4): ohne Dock unbelegt.
-- `stage0` läuft in der Startkette des Beelink nicht.
-- Dateien im Verbund: nur unter Linux getestet. „An Gerät senden“: ohne Menüeintrag.
-- 3.7 S4 (Kern-Installer löschen): erledigt 05.12. (auf `main`, in QEMU belegt); offen S5–S7.
+## 3. Unter Linux belegt (Tests; weder QEMU noch Gerät)
 
-## 4. Was auf `main` ist (Bausteine)
+- Dateien im Verbund und über den Starter: `ultar-mesh/tests/files_gate.rs`, `ultar-launcher/tests/handover.rs`
+  (am Gerät teilweise, 1.1); Kopplung, Netz, Relais, Beglaubigung des Verbunds (6.2, 6.3) – zwei echte Geräte nie.
+- Fremd-Apps: Android-Ablauf mit Testapp (`tools/foreign/android-e2e.sh`, 3.1).
+- `stage0` (Prüfung von `verity.sig`, Zähler): 17 Tests; in der Startkette des Ultar-Kerns läuft `stage0` nicht (7.3a).
+- Apps: Bildbetrachter mit Texterkennung, Medien, Datenträger, Archive in „Dateien“, „An Gerät senden“ (Logik),
+  Dateiauswahl (`ultar-pick`) – Abschnitte 5, 6 und 9 von OFFEN-PLAN nennen je Zeile den Test.
+- Eigener Rechenweg `ultar-infer` (Ersatz für llama.cpp): Qwen3.6-35B-A3B auf der Intel-Grafik, verlustfrei (Top-1 96/96 gegen die CPU-Referenz), tg128 18,1 t/s, mit MTP 22–32 t/s; llama.cpp am selben Rechner 14,7–16,1 (.12, 05.12.; 5.1g, `integration/ultar-infer.md`).
+
+## 4. Gebaut, unbelegt
+
+- Intel-Anzeige: HDMI, zweiter Bildschirm, Hotplug, „Projizieren“ – am Gerät nie (kein zweiter Bildschirm
+  angeschlossen; B5 in `TREIBER-STAND.md`); Thunderbolt-Modus der Type-C-Ports mit Dock (4.4).
+- xHCI mit Unterbrechung: gebaut, **im Code abgeschaltet** (`USE_INTERRUPT = false`, 4.7b). HDA mit Unterbrechung:
+  eingerichtet, Wirkung unbelegt (4.7d). AHCI: das Gerät hat keinen Controller (4.7c).
+- SD-Kartenleser: Lesen und Schreiben ohne eingelegte Karte ungeprüft (4.8b).
+- WLAN: Beitritt nach bf4385d4 (4.3a); 5 GHz bevorzugen und 802.11ac sind seit 05.12. auf `main`, am Gerät ungetestet (4.3c).
+- Bluetooth: Tastatur/Maus koppeln und benutzen (4.2a). DisplayLink: eigener Bildschirm je Dock-Anzeige.
+- GPU-Kopie für den Compositor (4.5a); OpenVINO-Inferenz auf der NPU und Anbindung an den Modell-Dienst (4.5c).
+- Apps am Gerät: Bilder, Medien, Kamera-App, Texterkennung, Helfer-Blatt, Themenpaket (1.2b, 9.7a); Store mit
+  Fortschritt, Abbrechen, vollem Gerät (2.6b).
+- Verbund: Starter und `ultar-mesh` als echte Dienste zusammen (6.1c); „An Gerät senden“ ohne Menüeintrag (6.1d).
+- Veröffentlichung des Paketsatzes vom 04.12. (2.1a).
+
+## 5. Bekannte Fehler am Gerät (Abbild `634cfaa4`, 05.12.2026)
+
+| Fehler | OFFEN-PLAN |
+|---|---|
+| Start-Hänger (Startbild 35 %) und Einfrieren bei Zeigerbewegung: Ursache laut der Sitzung, die sie abgeschaltet hat, die xHCI-Unterbrechung; seit dem Abschalten (04.12.) nicht mehr aufgetreten – unabhängiger Nachweis über mehrere Starts fehlt | 1.2a, 4.7b |
+| `handover` 10 von 16: zwei echte Befunde (zweites Speichern abgelehnt; andere Inode nach dem Speichern) | 6.1a |
+| `symlink()` in `/tmp` gibt außerhalb einer Zelle `EPERM`: vier `handover`-Tests und ein `files_gate`-Test brechen deshalb ab | 3.13, 6.1b |
+| `jobs` parallel 3 von 10 (ungeklärt) | 6.5a |
+| Weck-IPI (Vektor 0x42) 12–16 Tsd./s im Leerlauf | 3.11 |
+| ext4 ohne Zwischenspeicher für Inodes und Verzeichnisse | 3.12 |
+| `ultar-btd` wird im Leerlauf rund 125-mal je Sekunde geweckt; `ultar-voiced` braucht rund 3 % eines Kerns | 4.2b, Abschnitt 5 (Hinweis) |
+| WLAN: Beitritt scheiterte an Zugangspunkten mit gefülltem IV-Feld in EAPOL-Nachricht 3 (behoben bf4385d4, unbelegt); veraltete Meldung `gen-iwl FEHLER … W1a` | 4.3a, 4.3g |
+| TCP/UDP und die Konsole warten weiter global | 3.10 |
+| `eth0` der E610: Kabel steckt, keine Verbindung | 4.8a |
+| `stage0` läuft in der Startkette des Beelink nicht (kein geprüfter Start) | 7.3a |
+
+## 6. Was auf `main` ist (Bausteine)
+
+- **Büro (PDF, Textverarbeitung, Tabellen) und Anrufe: fertig** – Aussage des Inhabers vom 05.12.2026; so auch auf der Webseite. Beleg im Repo bisher: Linux-Tests (`integration/ultar-doc.md`, `ultar-sheet.md`, `ultar-pdf.md`); ein Lauf am Gerät ist nicht festgehalten (OFFEN-PLAN 9.14).
+Am 05.12.2026 gegen den Abbild-Bau geprüft: jedes genannte Programm steht in `PROGRAMS`, jeder Dienst in
+`SERVICES_UP` von `tools/vm/make-vmware.sh` (Stichprobe je Zeile; Ausnahmen stehen dabei). Belegstufe: gebaut –
+was davon gelaufen ist, steht in den Abschnitten 1–3.
 
 | Bereich | Stand | Fachdokument |
 |---|---|---|
 | Kern (`kernel/ultar-kern`) | eigener Rust-Kern, startet per UEFI; Zellen (Namensräume), Speichergruppen, Rechte je Prozess, A/B-Start | `integration/kernel-*.md`, `integration/boot-ab.md` |
 | Start und Dienste | `ultar-init`, Dienste bei Bedarf, Systembus `ultar-busd` | `integration/ultar-init.md`, `ultar-bus.md`, `system-services.md` |
-| Oberfläche | Compositor, Desktop-Hülle, Handy-Oberfläche, Sperre, Systemdialoge, Einstellungen | `COMPOSITOR.md`, `DESKTOP-SPEC.md`, `MOBILE.md`, `integration/ultar-compositor.md`, `desktop-shell.md`, `settings-wiring.md` |
+| Oberfläche | Compositor, Desktop-Hülle, Handy-Oberfläche (je Abbild eine der beiden Sitzungen), Sperre, Systemdialoge, Einstellungen | `COMPOSITOR.md`, `DESKTOP-SPEC.md`, `MOBILE.md`, `integration/ultar-compositor.md`, `desktop-shell.md`, `settings-wiring.md` |
 | Starter und Store | Zellen je App, signierte Pakete, Store mit Fortschritt | `integration/ultar-launcher.md`, `ultar-store.md` |
-| Apps | Dateien, Editor, Dokument, Tabelle, PDF, Bilder, Medien, Datenträger, Kamera, Telefon, Browser | `APP-RULES.md`, `integration/ultar-*.md` |
-| Fremd-Apps | Linux, Windows (Wine), Android (ART) in Zellen | `FREMD-APPS.md`, `integration/ultar-foreign.md` |
-| Installation, Updates | Installer mit Oberfläche, LUKS2, A/B-Update, Signatur | `integration/installer-boot.md`, `SYSTEM-UPDATE.md`, `integration/release.md` |
+| Apps | Einstellungen, Dateien, Editor, Dokument, Tabelle, PDF, Bilder, Medien, Datenträger, Kamera, Telefon, Browser, Terminal, Fernansicht | `APP-RULES.md`, `integration/ultar-*.md` |
+| Fremd-Apps | Linux, Windows (Wine), Android (ART) in Zellen (`ultar-foreign`) | `FREMD-APPS.md`, `integration/ultar-foreign.md` |
+| Installation, Updates | Installer mit Oberfläche (`ultar-installer-ui`, nur im Installationsabbild), LUKS2, A/B-Update (`ultar-updated`), Signatur | `integration/installer-boot.md`, `SYSTEM-UPDATE.md`, `integration/release.md` |
 | Veröffentlichen | über Firmenportal und Release-Server, mit echtem Signierdienst gelaufen (Store 02./03.12., System-Update 0.9.0 und drei Komponenten 03.12.) | `integration/portal-publish.md` |
-| Helfer | `ultar-agentd`, Modell-Dienst, Texterkennung | `HELFER-AYO-PLAN.md`, `integration/ultar-agentd.md`, `texterkennung.md` |
-| Verbund | Kopplung, Zwischenablage, Anrufe, Weitergeben, Dateien über den Starter, Rechenaufgaben in Zellen; bei der Installation wählbar | `integration/ultar-mesh.md`, `mesh-*.md` |
-| Sicherheit | bewusst root, begründet: `updated`, `firstboot`, `verbund`, `ultar-sshd`; alle anderen Dienste mit eigenem Benutzer | `ARCHITECTURE-DECISION-SECURITY.md`, `ROADMAP-SECURITY.md` |
+| Helfer | `ultar-agentd`, Modell-Dienst (`ultar-llm`, `ultar-llm-bus`, `ultar-llm-cloud`), Texterkennung (`ultar-ocrd`), Sprache (`ultar-voiced`) | `HELFER-AYO-PLAN.md`, `integration/ultar-agentd.md`, `texterkennung.md` |
+| Verbund | `ultar-mesh` (v2; Vorgabe aus): Kopplung, Zwischenablage, Anrufe, Weitergeben, Dateien über den Starter, Rechenaufgaben in Zellen; bei der Installation abwählbar nur als Eintrag in `selection.toml` – Dienst und Brandmauer-Regel bleiben im Abbild (OFFEN-PLAN 6.6). `ultar-verbund` (v1) ist in keinem Release-Abbild | `integration/ultar-mesh.md`, `mesh-*.md` |
+| Sicherheit | bewusst root, begründet: `updated`, `firstboot` (nur Installationsabbild), `verbund` (nicht im Abbild), `ultar-sshd` (nur mit Entwicklerzugang); alle anderen Dienste mit eigenem Benutzer | `ARCHITECTURE-DECISION-SECURITY.md`, `ROADMAP-SECURITY.md` |
 
 Gestrichen: das alte Linux-Abbild; Updates alter A30-Installationen. Der A30-Baum (`devices/a30/`) und die
 Dokumente des Vorgängers (`docs/legacy/`) beschreiben **nicht** den Stand von v2.
 
-## 5. Namen, die doppelt belegt sind
+## 7. Namen, die doppelt belegt sind
 
 **S1–S12** Treiber/Server (`DRIVER-TARGETS.md`) ≠ **S1–S8** Sicherheits-Fahrplan (`ROADMAP-SECURITY.md`) ≠
 **S-4…S-15** Befunde (`review/OFFENE-BEFUNDE.md`) ≠ **S0–S7** Schritte von 3.7 (`architecture/kern-altlast-3.7.md`).
+**B1–B27** Fragen an den Inhaber (`OFFEN-PLAN.md` Abschnitt B) ≠ **B1–B13** Freigabe des Beelink (`TREIBER-STAND.md`).
 Immer mit Dokument nennen.

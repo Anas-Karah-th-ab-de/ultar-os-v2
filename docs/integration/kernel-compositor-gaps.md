@@ -1,10 +1,16 @@
 # Ultar kernel – compositor gaps K1–K13, device node modes, input hot-plug
 
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`fenstertest`, `geraete-hotplug.py`, `devd-qemu.sh` in `ci.sh`); device: `ultar-devd-seat` as user 848 (2026-12-05)
+
+## Purpose
+
 The kernel side of `docs/COMPOSITOR.md` §3 ("Kernel gaps"), plus owner/group/mode of device nodes for
 `ultar-devd-seat` and USB keyboard hot-plug. Test: `user/fenstertest.c` (`FENSTERTEST: ALLES OK`, in `ci.sh`
 and the hardware self test) and the USB part of `geraetetest --hotplug` (`geraete-hotplug.py`).
 
-## 1. Status
+## Behaviour and limits
+
+### The gaps and what the kernel offers
 
 | # | Gap | Now |
 |---|---|---|
@@ -14,14 +20,14 @@ and the hardware self test) and the USB part of `geraetetest --hotplug` (`geraet
 | K4 | no `SCM_RIGHTS` | descriptor passing on connected Unix stream sockets (≤ 253 per message, `MSG_CMSG_CLOEXEC`, `MSG_CTRUNC`) |
 | K5 | `MSG_DONTWAIT` ignored | honoured by `recvmsg`/`recvfrom`/`sendmsg`/`sendto` on Unix sockets; `MSG_NOSIGNAL` too |
 | K6 | `fb0`: no mmap, no vblank | `mmap(MAP_SHARED)` of the framebuffer; `FBIO_WAITFORVSYNC` sleeps to the next blank of a 60 Hz grid; `FBIOGET_VBLANK` counts them |
-| K7 | one display | **open**: the firmware framebuffer is the only display; more need a display driver (virtio-gpu, Intel/AMD) |
+| K7 | one display | the kernel offers one frame buffer node `/dev/fb0`. Display drivers exist since (`virtio-gpu.md`; `intel-display.md` with a second monitor); how several displays reach the compositor was not re-checked for this document |
 | K8 | fixed input nodes, no capabilities | `EVIOCGBIT`, `EVIOCGID`, `EVIOCGVERSION`, `EVIOCGABS`, `EVIOCGPHYS`/`UNIQ`/`PROP`/`KEY`/`LED`/`SND`/`SW`, `EVIOCGRAB`; every USB boot keyboard, mouse and absolute tablet gets its own node (keys with real press and release; mice `EV_REL`; tablets `EV_ABS` in their descriptor's range); **open**: touch devices (no driver) |
 | K9 | per-app uids | launcher side (unchanged) |
-| K11 | `POLLOUT` not woken | fixed (lost wake-up, §3) |
+| K11 | `POLLOUT` not woken | fixed (lost wake-up, see Unix sockets) |
 | K12 | sub-second timeouts ignored | `ppoll`/`pselect` nanoseconds and `select` microseconds round **up** to milliseconds |
 | K13 | `mremap` missing | `mremap` (25) with `MREMAP_MAYMOVE` and `MREMAP_FIXED` |
 
-## 2. Memory objects and shared mappings (K1–K3, K13)
+### Memory objects and shared mappings (K1–K3, K13)
 
 * `memfd.rs`: `MemObj` = list of pages + size + seals + mapping counters. Pages exist for the whole size (no
   holes; `st_blocks` covers the size – the HAL's "sparse" check passes) and are charged to the memory group of
@@ -38,7 +44,7 @@ and the hardware self test) and the USB part of `geraetetest --hotplug` (`geraet
   place). A shared mapping is mapped anew from the same object and offset (e.g. after `ftruncate` grew the
   pool). glibc `realloc` of large blocks uses it.
 
-## 3. Unix sockets (K4, K5, K11, K12)
+### Unix sockets (K4, K5, K11, K12)
 
 * `SCM_RIGHTS` (`scm.rs`, `pipe.rs`): the descriptors of one `sendmsg` travel with its first byte (a queue per
   direction keyed by stream offset). `recvmsg` that reads that byte installs them (lowest free numbers); it never
@@ -55,7 +61,7 @@ and the hardware self test) and the USB part of `geraetetest --hotplug` (`geraet
 * K12: the poll timer has millisecond resolution; a timeout below a millisecond waits one, `16 000 000 ns` waits
   16 ms (it was 0).
 
-## 4. Device nodes: owner, group, mode (for `ultar-devd-seat`)
+### Device nodes: owner, group, mode (for `ultar-devd-seat`)
 
 * Device nodes below `/dev` (not the directories) have attributes like Linux' devtmpfs: default root `0600` for
   `fb0` and `input/event*`, root `0666` for `null`, `zero`, `random`, `urandom`, `tty`, `console`; `stat` reports
@@ -71,7 +77,7 @@ and the hardware self test) and the USB part of `geraetetest --hotplug` (`geraet
   relaxation is unused.
 * `/dev/dri/card*` and `/dev/uinput` do not exist on this kernel.
 
-## 5. Input nodes (K8) and hot-plug
+### Input nodes (K8) and hot-plug
 
 * `input.rs`: `event0` (PS/2 mouse, absolute) and `event1` (PS/2 keyboard) as before; each USB boot keyboard,
   mouse and tablet gets the lowest free number from `event2` on while attached (xHCI attach/detach, also at
@@ -91,14 +97,14 @@ and the hardware self test) and the USB part of `geraetetest --hotplug` (`geraet
   `BUS_I8042` (PS/2) / `BUS_USB` with vendor and product.
   No autorepeat (`EV_REP` not reported; the compositor repeats).
 
-## 6. Framebuffer (K6)
+### Framebuffer (K6)
 
 `mmap(MAP_SHARED)` of `/dev/fb0` maps the firmware framebuffer (`MAP_PRIVATE`: `ENODEV`; opened read-only:
 read-only mappings only). The firmware gives no blank interrupt and no second buffer, so `FBIO_WAITFORVSYNC`
 waits for the next point of a 60 Hz grid (an interruptible sleep) and `FBIOPAN_DISPLAY` stays a no-op: tearing
 is reduced by pacing, not prevented.
 
-## 7. Tests
+## Verification
 
 * `fenstertest` (100 checks): memfd I/O, `fallocate`, seals (incl. `EBUSY`/`EPERM` cases), shared mapping across
   `fork` and two mappings, `MAP_PRIVATE`; `mremap` grow/shrink/refusal, `realloc`, pool growth; `SCM_RIGHTS`
@@ -117,3 +123,8 @@ is reduced by pacing, not prevented.
   `COMPOSITOR-CHECK: OK windows=2 transport=shared-memory offered=shared-memory`.
 * `devd-qemu.sh`: `ultar-devd-seat --once` sets `fb0`, `input/event0`, `input/event1` to `root:812 0660`,
   verdict `kept`.
+
+## Open
+
+* OFFEN-PLAN 4.6 – virtio-gpu: second scanout, damage regions.
+* OFFEN-PLAN 4.7b – xHCI interrupt switched off (input devices are polled).

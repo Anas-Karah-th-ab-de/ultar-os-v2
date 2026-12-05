@@ -1,0 +1,39 @@
+#version 460
+// Volle Attention, Teil 2 (Agent C): Abschnitte zusammenfuehren und mit sigmoid(Gate) multiplizieren.
+// Raster x = Query-Kopf, y = Spalte c; 256 Threads = Kopfdimension.
+// o = Σ_a exp(m_a - M) o_a / Σ_a exp(m_a - M) l_a,  out[c][h][d] = o · sigmoid(gate[c][h][d])
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t part;   // f32 [c][max_chunks][NH][258]
+    uint64_t pos;
+    uint64_t qg;     // f32 [c][qg_stride], Gate von Kopf h ab h*512 + 256
+    uint64_t dst;    // f32 [c][out_stride]
+    uint nh;
+    uint max_chunks;
+    uint chunk;
+    uint qg_stride;
+    uint out_stride;
+} pc;
+
+const uint HD = 256u;
+
+void main() {
+    uint h = gl_WorkGroupID.x, c = gl_WorkGroupID.y, d = gl_LocalInvocationID.x;
+    uint L = RU(pc.pos).v[0] + c + 1u;
+    uint nch = (L + pc.chunk - 1u) / pc.chunk;
+    uint64_t base = pc.part + uint64_t((c * pc.max_chunks) * pc.nh + h) * (HD + 2u) * 4u;
+    uint64_t step = uint64_t(pc.nh) * (HD + 2u) * 4u;
+    float M = -1e30;
+    for (uint a = 0; a < nch; a++) M = max(M, RF(base + a * step).v[HD]);
+    float den = 0.0, acc = 0.0;
+    for (uint a = 0; a < nch; a++) {
+        RF p = RF(base + a * step);
+        float f = exp(p.v[HD] - M);
+        den += f * p.v[HD + 1u];
+        acc += f * p.v[d];
+    }
+    float g = RF(pc.qg).v[c * pc.qg_stride + h * 2u * HD + HD + d];
+    WF(pc.dst).v[c * pc.out_stride + h * HD + d] = acc / den * sigmoid(g);
+}

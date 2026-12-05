@@ -1,10 +1,18 @@
 # Publishing through the portal (store packages, runtime components and system updates)
 
-Since 2026-12-02 a finished build reaches the Ultar Store and the update channels through the company portal
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (on the real release server: published with the real signing service 2026-12-02 and 2026-12-03; state checked on the server 2026-12-05; the package set of 2026-12-04: not published)
+
+## Purpose
+
+A finished build reaches the Ultar Store and the update channels through the company portal
 (`https://code-craft.tech/portal` → section **Ultar OS**; code: repository `codecraft-platform`,
 `crates/server/src/routes/ultar.rs`, page `apps/web/src/pages/portal/UltarOs.tsx`).
+The portal checks and asks an administrator; the release server signs and publishes. Nothing is built on the
+release server.
 
-## Who does what
+## Structure
+
+### Who does what
 
 | Step | Who | Where |
 |---|---|---|
@@ -16,7 +24,7 @@ Since 2026-12-02 a finished build reaches the Ultar Store and the update channel
 | Sign + publish | release server, service `ultar-portal-publish` (root) | `tools/release/vps/portal-publish.sh` → `publish-store.sh` / `publish-component.sh` / `publish-update.sh` |
 | Signatures | anyone with the upload right | download at the published build |
 
-## What is in a ZIP
+### What is in a ZIP
 
 * **Store apps** (`pack-upload.sh apps`): `apps.tsv`, `ultar-catalog.in.toml`, per app `<id>-<version>.manifest.toml`
   and `<id>-<version>.payload.tar.gz`, `BUILD-INFO.txt`, `SHA256SUMS`. A ZIP needs only the apps that change: the release server keeps every app of the live store
@@ -29,7 +37,7 @@ Since 2026-12-02 a finished build reaches the Ultar Store and the update channel
 
 Files lie flat in the ZIP (one enclosing folder is tolerated), at most 400 entries, 2 GiB packed, 6 GiB unpacked.
 
-## Kind "components" (runtime components of the Store)
+### Kind "components" (runtime components of the Store)
 
 „Linux programs“, „Windows programs“ and „Android apps“ are `[[component]]` entries of the signed catalogue
 (`docs/integration/ultar-foreign.md`, „The components in the Ultar Store“): a small signed `.uap` that pins an
@@ -86,7 +94,7 @@ tables and their files of the current set over** into every new set, so publishi
 and publishing a component never drops the apps. The `news` of a components request is not used (the catalogue
 keeps its current `[news]`).
 
-### Owner steps (per component)
+### Steps per component
 
 On the build server (as root, never on the release server):
 
@@ -107,13 +115,7 @@ No `TEST_EXTRA`/`TEST_PACKAGE` for these builds. Then in the portal → Ultar OS
 2FA code; the agent signs and publishes. Publish the apps (kind Store apps) at least once before the first
 component.
 
-### Release server, once
-
-Copy the current `tools/release/vps/` to the server and run `bash install-portal-publish.sh` as root again: it
-installs `publish-component.sh` and `component-catalog.py` next to the other scripts (needs `python3` ≥ 3.11).
-`bash test-portal-publish.sh` there needs `python3-cryptography` for its stand-in signer and changes nothing.
-
-## Trust boundaries
+### Trust boundaries
 
 * The portal never sees a key and is not in the group of the signing socket. It only writes
   `/var/lib/codecraft/ultar/builds/<id>/upload.zip` and, after an approval, `/var/lib/codecraft/ultar/queue/<id>.json`
@@ -130,7 +132,7 @@ installs `publish-component.sh` and `component-catalog.py` next to the other scr
   step protects against a stolen or careless uploader account, not against a compromised server. The answer to that
   is the offline main key of `docs/ROADMAP-SECURITY.md`.
 
-## Signatures offered for download
+### Signatures offered for download
 
 | Kind | Files |
 |---|---|
@@ -138,47 +140,7 @@ installs `publish-component.sh` and `component-catalog.py` next to the other scr
 | Runtime component | `ultar-catalog.toml`, `ultar-catalog.toml.sig`, `<stem>.uap.sig`, `component.sha256` (`.uap` and archive), `store-key.ed25519`, `system-key.ed25519` |
 | System update | `manifest.txt`, `manifest.sig`, `<bundle>.uup.sha256`, `update-key.ed25519` |
 
-## Release server: installation
-
-```bash
-# from the unpacked tools/release/vps directory, as root
-bash install-portal-publish.sh [path/to/uupdate-sign]
-bash test-portal-publish.sh          # self-test: the real publish scripts in a scratch tree with a stand-in
-                                     # for ultar-signd (test-signd.py), changes nothing on the server
-```
-
-It installs the scripts (`portal-publish.sh`, `publish-store.sh`, `publish-component.sh`, `component-catalog.py`,
-`publish-update.sh`) to `/usr/local/lib/ultar-sign/portal/`, the units `ultar-portal-publish.path` (watches the
-queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR` / `ULTAR_RESULT_DIR` to
-`/etc/codecraft/server.env`. The portal's nginx needs a larger body limit for `POST /api/v1/ultar/builds`
-(`deploy/nginx-codecraft.conf` in `codecraft-platform`).
-
-## Status on the release server (checked on the server, 2026-12-05)
-
-* `uupdate-sign` is installed since 2026-12-03 (`/usr/local/lib/ultar-sign/uupdate-sign`); the five scripts under
-  `/usr/local/lib/ultar-sign/portal` are byte-identical to `tools/release/vps/` at `main` b9056da5; `ultar-signd`
-  and `ultar-portal-publish.path` are active; the administrator's 2FA is set up.
-* Published through the portal with the real signing service (`result.json` `ok=true`): Store apps on 2026-12-02
-  (store-0.8.0) and 2026-12-03 (store-0.8.2 and one more), system update 0.9.0 (rollback index 9000) on 2026-12-03,
-  components `foreign.linux-programs`, `foreign.windows-programs`, `foreign.android-apps` on 2026-12-03.
-
-## Not done
-
-* Uploaded ZIPs are not removed automatically after publishing (unchecked, as of 2026-12-02).
-
-* The portal does not run `check-staging.sh` itself (it has no Ultar code); `pack-upload.sh` does and states it in
-  `BUILD-INFO.txt` – a ZIP made by hand shows “no BUILD-INFO.txt” to the approver.
-* No removal of a published app through the portal: an app the ZIP does not name stays. Removing one: on the
-  server `ULTAR_STORE_REPLACE=1 bash publish-store.sh <full staging>` (the staging alone, components kept).
-* No removal of a published component through the portal (`store-rollback.sh` on the server).
-* `tools/release/component-e2e.sh` runs the whole components path with a fake area and the stand-in signer and
-  reads the result with the real `ultar-catalog` parser and `upkg verify`. The real path on the release server has run since (see "Status on the release server").
-* Fixed on the way: the uploader's `news` changed `ultar-catalog.in.toml` after its checksum was checked, so the
-  real `publish-store.sh` refused every apps build with news (the old test used a stand-in for publish-store.sh);
-  the agent now updates that one line of `SHA256SUMS`.
-* No withdrawal of a published build: publish a newer one (`store-rollback.sh` remains for emergencies on the server).
-
-## What is new (`[news]`)
+### What is new (`[news]`)
 
 The description of a build is written once, in any of the three languages; the portal translates it
 (DeepL, Claude as replacement) and stores Arabic, English and German. On approval the request carries
@@ -194,4 +156,61 @@ de = "…"
 before `publish-store.sh` signs it – only when Arabic and English are there and the build brought no
 `[news]` itself; control characters are dropped, each text is cut at 2000 characters. The Store shows it
 on the Updates page ("What is new"); Stores before 0.8.1 ignore the table. Without a translation service
-the request carries no `news` and the catalogue stays as built. The request may now be up to 64 KiB.
+the request carries no `news` and the catalogue stays as built. The request may be up to 64 KiB. The uploader's
+`news` changes `ultar-catalog.in.toml` after its checksum was checked; the agent updates that one line of
+`SHA256SUMS`.
+
+### Release server: installation
+
+```bash
+# from the unpacked tools/release/vps directory, as root
+bash install-portal-publish.sh [path/to/uupdate-sign]
+bash test-portal-publish.sh          # self-test: the real publish scripts in a scratch tree with a stand-in
+                                     # for ultar-signd (test-signd.py), changes nothing on the server
+```
+
+It installs the scripts (`portal-publish.sh`, `publish-store.sh`, `publish-component.sh`, `component-catalog.py`,
+`publish-update.sh`) to `/usr/local/lib/ultar-sign/portal/`, the units `ultar-portal-publish.path` (watches the
+queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR` / `ULTAR_RESULT_DIR` to
+`/etc/codecraft/server.env`. The portal's nginx needs a larger body limit for `POST /api/v1/ultar/builds`
+(`deploy/nginx-codecraft.conf` in `codecraft-platform`).
+`publish-component.sh` and `component-catalog.py` need `python3` ≥ 3.11; `bash test-portal-publish.sh` needs
+`python3-cryptography` for its stand-in signer and changes nothing.
+
+## Behaviour and limits
+
+* Uploaded ZIPs stay on the server after publishing: `tools/release/vps/portal-publish.sh` removes its work
+  directory and the request (`rm -f -- "$req"`), not the build's `upload.zip`.
+* The portal does not run `check-staging.sh` itself (it has no Ultar code); `pack-upload.sh` does and states it in
+  `BUILD-INFO.txt` – a ZIP made by hand shows “no BUILD-INFO.txt” to the approver.
+* No removal of a published app through the portal: an app the ZIP does not name stays. Removing one: on the
+  server `ULTAR_STORE_REPLACE=1 bash publish-store.sh <full staging>` (the staging alone, components kept).
+* No removal of a published component through the portal (`store-rollback.sh` on the server).
+* No withdrawal of a published build: publish a newer one (`store-rollback.sh` remains for emergencies on the server).
+
+## Verification
+
+* `tools/release/component-e2e.sh` runs the whole components path with a fake area and the stand-in signer and
+  reads the result with the real `ultar-catalog` parser and `upkg verify`.
+* `tools/release/vps/test-portal-publish.sh`: the real publish scripts in a scratch tree with a stand-in for
+  `ultar-signd`.
+* On the release server (checked there, 2026-12-05):
+* `uupdate-sign` is installed since 2026-12-03 (`/usr/local/lib/ultar-sign/uupdate-sign`); the five scripts under
+  `/usr/local/lib/ultar-sign/portal` are byte-identical to `tools/release/vps/` at `main` b9056da5; `ultar-signd`
+  and `ultar-portal-publish.path` are active; the administrator's 2FA is set up.
+* Published through the portal with the real signing service (`result.json` `ok=true`): Store apps on 2026-12-02
+  (store-0.8.0) and 2026-12-03 (store-0.8.2 and one more), system update 0.9.0 (rollback index 9000) on 2026-12-03,
+  components `foreign.linux-programs`, `foreign.windows-programs`, `foreign.android-apps` on 2026-12-03.
+
+## Open
+
+* see OFFEN-PLAN 2.1a – the package set of 2026-12-04 (16 apps and `ultar-office-suite`) is not published.
+* see OFFEN-PLAN 2.1b – uploaded ZIPs stay on the server.
+* see OFFEN-PLAN 2.5a – the Servo bundle (kind `runtime`) is unsigned and not published.
+* see OFFEN-PLAN 2.16.
+* see OFFEN-PLAN 2.18.
+
+## History
+
+* 2026-12-02: publishing through the portal in use (store-0.8.0).
+* 2026-12-03: `uupdate-sign` installed on the release server; system update 0.9.0 and three components published.

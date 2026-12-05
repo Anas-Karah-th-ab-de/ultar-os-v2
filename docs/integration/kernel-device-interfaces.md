@@ -1,28 +1,37 @@
 # Ultar kernel – device interfaces for ultar-devd
 
-Patch: `CHANGES.patch` (`patch -p1` against repo commit a5eb384). Task: the six kernel interfaces listed in
-`ultar-devd-daemon.md` §2 ("Kernel interfaces that are missing"), Linux-compatible where Linux has one, and ultar-devd
-wired to them instead of parsing the kernel log.
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`geraetetest`, `geraete-hotplug.py`, `devd-qemu.sh` in `ci.sh`)
 
-## What changed
+## Purpose
+
+The kernel interfaces `ultar-devd` needs to see and manage devices (`ultar-devd-daemon.md`): device list, driver
+register, bind/unbind/enable/disable, driver ABI number, device events, probe and health results. They are
+Linux-compatible where Linux has one (sysfs, uevents over netlink); `ultar-devd` and the HAL read them instead of
+parsing the kernel log.
+
+## Structure
+
+### Files
 
 | File | Change |
 |---|---|
-| `kernel/ultar-kern/src/devices/` (new: `mod`, `sysfs`, `events`, `usb`, `platform`) | device model for user space: control (bind, unbind, enable), sysfs tree, uevents, USB registry, platform devices |
-| `src/drivers/gen_xhci/hotplug.rs` (new), `src/drivers/gen_xhci.rs` | USB hot-plug at root ports; every attached device registered (`ports` field, one call in `attach`) |
+| `kernel/ultar-kern/src/devices/` (`mod`, `sysfs`, `events`, `usb`, `platform`) | device model for user space: control (bind, unbind, enable), sysfs tree, uevents, USB registry, platform devices |
+| `src/drivers/gen_xhci/hotplug.rs`, `src/drivers/gen_xhci.rs` | USB hot-plug at root ports; every attached device registered (`ports` field, one call in `attach`) |
 | `src/driver.rs` | `Driver::can_remove`/`remove` (teardown, default: none), `NetDev::link`; `Bound` gets `tried`, `disabled`, `slots` |
 | `src/drivers/gen_intel_eth.rs`, `virtio_net.rs`, `virtio.rs` | teardown paths (e1000: RX/TX off, interrupts masked, device reset; DMA buffers freed after the reset; virtio-net: device reset), e1000 `link` |
 | `src/pipe.rs` | packet mode (one message per read) for event sockets |
 | `src/syscall.rs`, `src/fs.rs`, `src/groups/files.rs`, `src/isolation/path.rs`, `src/socket.rs`, `src/main.rs` | small hooks: route `/sys/bus`, `/sys/kernel`; control writes; `socket(AF_NETLINK, …)`; `bind` on an event socket; `driver` links; hot-plug poll |
-| `src/selftest.rs`, `user/geraetetest.c` (new), `user/Makefile`, `scripts/build-kern.sh` | self test `GERAETETEST: ALLES OK` (50 checks with an e1000) and `--hotplug` mode (`GERAETETEST-USB: ALLES OK`) |
-| `tools/kern-test/geraete-hotplug.py`, `devd-qemu.sh` (new), `ci.sh`, `target-stage1.sh` | USB hot-plug through the QEMU monitor; ultar-devd end to end; gate and stage-1 verdicts |
+| `src/selftest.rs`, `user/geraetetest.c`, `user/Makefile`, `scripts/build-kern.sh` | self test `GERAETETEST: ALLES OK` (50 checks with an e1000) and `--hotplug` mode (`GERAETETEST-USB: ALLES OK`) |
+| `tools/kern-test/geraete-hotplug.py`, `devd-qemu.sh`, `ci.sh`, `target-stage1.sh` | USB hot-plug through the QEMU monitor; ultar-devd end to end; gate and stage-1 verdicts |
 | `system/hal/ultar-hal-system` | reads only the sysfs tree; kernel-log parser, class-name table and `InventoryNote` removed; bind/unbind/health/candidates/ABI/seqnum |
 | `system/core/ultar-devd` | loader binds through sysfs, health uses the kernel's result, rescan on kernel events; tests and locales follow |
 | `tools/treiber-werkstatt/werkstatt.py` | the generator's brief asks for the teardown path |
 
 No new `unsafe` without `SAFETY` comment, no new string literal with umlauts in kernel Rust, no `unwrap`.
 
-## 1. Device list
+## Behaviour and limits
+
+### Device list
 
 | Path | Content |
 |---|---|
@@ -37,7 +46,7 @@ Linux, so the HAL's Linux reader serves both kernels. Deviations: the device dir
 `/sys/bus/*/devices` (Linux: links into `/sys/devices`); `DEVPATH` of events is `/bus/<bus>/devices/<name>`.
 **ACPI devices are not listed** (the kernel has no ACPI namespace interpreter); platform devices are the three above.
 
-## 2. Driver register
+### Driver register
 
 `/sys/bus/pci/drivers/<name>/`: `bind`, `unbind`, `uevent` (`DRIVER=`), one link per bound device (Linux);
 Ultar: `ultar_origin` (`hand`, `werkstatt`), `ultar_enabled` (`1`/`0`), `ultar_unbind` (`supported` or
@@ -45,7 +54,7 @@ Ultar: `ultar_origin` (`hand`, `werkstatt`), `ultar_enabled` (`1`/`0`), `ultar_u
 are listed with `ultar_origin = builtin` and `ultar_unbind = unsupported: part of the xhci driver` / `… kernel core`
 (no `bind`/`unbind` files). `/sys/kernel/ultar/drivers`: `name bus origin enabled unbind devices` per line.
 
-## 3. Bind, unbind, enable, disable
+### Bind, unbind, enable, disable
 
 All writes need the right **`LOAD_DRIVER`** (bit 2, already used for loading drivers; `ultar-service`'s
 `Right::LoadDriver`). Without it `open(…, O_WRONLY)` of a control file gives `EACCES`; every other file of the tree
@@ -68,12 +77,12 @@ bus mastering, memory and I/O decoding are turned off in the PCI command registe
 `unsupported: no teardown path in this driver` and is never unbound; block drivers would additionally be refused
 (`EBUSY`). Boot binding is unchanged (first match in `drivers::ALL`); stage-A activation is now devd's job.
 
-## 4. Driver ABI number
+### Driver ABI number
 
 `/sys/kernel/ultar/driver_abi` = `1` (`devices::DRIVER_ABI`: the interface between the kernel and its built-in drivers,
 `driver.rs`). The HAL turns it into `ultar-kern-abi-1`; `/proc/version` is no longer used for that.
 
-## 5. Device events
+### Device events
 
 `socket(AF_NETLINK, SOCK_RAW|SOCK_DGRAM, NETLINK_KOBJECT_UEVENT)` (+ `bind` with any `sockaddr_nl`, which is
 accepted and ignored) gives a descriptor that delivers every event from then on; `read`/`recv`/`recvmsg`, `poll`,
@@ -92,13 +101,13 @@ Hot-plug sources: **USB** – the xHCI driver looks at the connect-change bit of
 configured and registered (`add`), a leaving one and everything behind it (hubs) loses its slots (`remove`).
 **PCI hot-plug is not reported**: the kernel has no PCIe hot-plug or ACPI hot-plug support; the PCI list is the boot scan.
 
-## 6. Probe and health results
+### Probe and health results
 
 `ultar_probe`: `ok`, `none`, or `failed: <driver> <kernel text>`. `ultar_health` (`key=value` lines): `probe`,
 `error`, `link=up|down|unknown` per network interface the device has (e1000 reads `STATUS.LU`; virtio-net cannot tell),
 `media=ok|failed|missing` per block device (sector 0 is read when the file is read), `bus_master=on|off`.
 
-## 7. ultar-devd and the HAL
+### ultar-devd and the HAL
 
 - `ultar_hal_system`: inventory and bindings only from sysfs (Ultar and Linux); `KernelDrivers` reads `ultar_*`,
   `bind_device`/`unbind_device` write the control files; `kernel_abi` reads `driver_abi`; `uevent_seqnum`.
@@ -109,7 +118,17 @@ configured and registered (`add`), a leaving one and everything behind it (hubs)
   kernel's `probe=ok` and no failed medium; `kernel_switch_supported` follows the control files; the serve loop
   rescans when `/sys/kernel/uevent_seqnum` changed (checked every second – the crate has no `unsafe`/libc for a socket).
 
-## Tests
+### Limits
+
+- PCI hot-plug, ACPI device enumeration: not implemented (see above).
+- Teardown exists for two drivers only; xHCI, AHCI, NVMe, virtio-blk, HDA, graphics, SMBus, bridges are refused honestly.
+  virtio-net's queue pages are not returned on unbind (a few pages per cycle); e1000's are.
+- USB function drivers cannot be bound or unbound individually; a USB disk that leaves keeps its block entry, which
+  then fails every access.
+- Hot-plug attach runs in the kernel's polling path (CPU 0) and can take about a second there per new device.
+- ultar-devd reads the netlink socket through `ultar_sys::uevent`; its main loop wakes once a second (`kernel-process-wakeups.md`; not re-checked against current `main`).
+
+## Verification
 
 | Test | What |
 |---|---|
@@ -120,10 +139,7 @@ configured and registered (`add`), a leaving one and everything behind it (hubs)
 
 ## Open
 
-- PCI hot-plug, ACPI device enumeration: not implemented (see above).
-- Teardown exists for two drivers only; xHCI, AHCI, NVMe, virtio-blk, HDA, graphics, SMBus, bridges are refused honestly.
-  virtio-net's queue pages are not returned on unbind (a few pages per cycle); e1000's are.
-- USB function drivers cannot be bound or unbound individually; a USB disk that leaves keeps its block entry, which
-  then fails every access.
-- Hot-plug attach runs in the kernel's polling path (CPU 0) and can take about a second there per new device.
-- ultar-devd reads the netlink socket through `ultar_sys::uevent` (since FIX1); its main loop still wakes once a second.
+* OFFEN-PLAN 9.10d – mounting at run time (a USB disk that comes or goes).
+* OFFEN-PLAN 1.2a – hang in device detection on the Beelink, cause unknown.
+* see OFFEN-PLAN 3.19.
+* see OFFEN-PLAN 3.20.

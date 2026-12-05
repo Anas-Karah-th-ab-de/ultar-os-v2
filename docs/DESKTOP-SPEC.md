@@ -1,6 +1,13 @@
 # Ultar OS – Desktop, Installation, Komponenten: Entwurf und Arbeitsablauf
 
-KM Code Craft · Stand 22.11.2026 · gehört zu [PLAN.md](PLAN.md) (Phasen P5, P6, P8, P9) · Maßstab: Ubuntu 26.04 LTS Desktop
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Regel · Gilt: teilweise – siehe Hinweis
+
+Hinweis (geprüft 05.12.2026): Die Vorgaben für Flächen, Symbole und Einstellungen gelten. Unter diesen Namen nicht im
+Repository: `docs/ui/inventory.toml`, `docs/ui/icons.toml`, ein `README.md` unter `docs/ui/`, `i18n/glossary.toml`,
+`apps/installer`, `installer/flow`. Symbole stehen in `docs/ui/ICONS.md`, Klicks in `docs/ui/CLICKS.md`, die Tafeln in
+`design/boards/`, der Installer ist `platform/ultar-installer-ui`; Fortschritt und Stand: `docs/STAND.md`.
+
+KM Code Craft · Fassung vom 22.11.2026 · gehört zu [PLAN.md](PLAN.md) (Phasen P5, P6, P8, P9) · Maßstab: Ubuntu 26.04 LTS Desktop
 
 > Diese Unterlage legt fest, **was** gebaut wird – jede Fläche, jedes Symbol, jede Einstellung – und **wie** gearbeitet
 > wird, damit nichts Halbes entsteht. Gebaut wird erst, was hier (oder in einer Folge-Unterlage unter `docs/ui/`)
@@ -109,7 +116,7 @@ Dazu ein Zufallstest je Fläche (10 000 zufällige Eingaben): kein Absturz, kein
 4. Installer + Ersteinrichtung – Abschnitt 6.
 5. Grund-Apps – Abschnitt 9, dann Ultar Store und Komponenten – Abschnitt 7.
 
-Fortschritt je Fläche: geplant als `docs/ui/README.md` (noch nicht erzeugt); bis dahin `docs/ui/CLICKS.md` und `docs/STAND.md`.
+Fortschritt je Fläche: war als `README.md` unter `docs/ui/` geplant (nie erzeugt); bis dahin `docs/ui/CLICKS.md` und `docs/STAND.md`.
 
 ---
 
@@ -481,7 +488,7 @@ angelehnt (zentrierte Symbole, runde Ecken, Einstellungen mit Seitenleiste und K
 
 ---
 
-## 12. Nachtrag aus der Bestandsprüfung (22.11.2026)
+## 12. Ergänzungen aus der Bestandsprüfung (22.11.2026, Teil der Vorgabe)
 
 Drei Prüfer haben das alte System gegen diesen Entwurf gehalten. Die vollständigen Listen – jede Zeile mit Fundstelle im
 alten Code und Vorschlag – liegen unter `docs/ui/audit/` und werden Zeile für Zeile ins Verzeichnis (`inventory.toml`)

@@ -80,6 +80,32 @@ pub fn wifi(iface: Option<&Interface>, link: &WifiLink, radio_on: bool) -> Optio
     })
 }
 
+/// The radio side of the Wi-Fi connection: the access point `netd` joined and what the driver
+/// negotiated with it (`None` values: the driver does not say).
+pub fn radio(
+    air: &crate::wifi::Joined,
+    negotiated: Option<&ultar_hal_linux::net::WifiNegotiated>,
+) -> ultar_bus::messages::net::WifiRadio {
+    use ultar_bus::messages::net::WifiStandard;
+    let b = air.bssid;
+    let standard = negotiated.and_then(|n| match n.standard.as_deref() {
+        Some("ac") => Some(WifiStandard::Ac),
+        Some("n") => Some(WifiStandard::N),
+        Some("legacy") => Some(WifiStandard::Legacy),
+        _ => None,
+    });
+    ultar_bus::messages::net::WifiRadio {
+        bssid: format!(
+            "{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
+            b[0], b[1], b[2], b[3], b[4], b[5]
+        ),
+        frequency_mhz: air.freq_mhz,
+        security: crate::calls::security(air.security),
+        standard,
+        width_mhz: negotiated.and_then(|n| n.width_mhz),
+    }
+}
+
 /// The kernel request for a configuration (`None`: not valid).
 pub fn request(c: &Ipv4Config) -> Option<Ipv4Request> {
     Some(match c {
@@ -218,6 +244,26 @@ mod tests {
         let w = wifi(None, &off, false).unwrap();
         assert_eq!(w.state, LinkState::Off);
         assert!(w.address.is_none() && w.dns.is_empty());
+    }
+
+    #[test]
+    fn the_radio_side_names_the_access_point_and_what_the_driver_negotiated() {
+        use ultar_bus::messages::net::{WifiSecurity, WifiStandard};
+        use ultar_hal_linux::net::WifiNegotiated;
+        let air = crate::wifi::Joined {
+            bssid: [0x34, 0x0a, 0x33, 0xf5, 0x3a, 0xd8],
+            freq_mhz: 5180,
+            security: ultar_netproto::ie::Security::Wpa2Personal,
+        };
+        let n = WifiNegotiated::parse("standard=ac\nwidth=80\nchannel=36\nrate=866\n");
+        let r = radio(&air, Some(&n));
+        assert_eq!(r.bssid, "34:0a:33:f5:3a:d8");
+        assert_eq!((r.frequency_mhz, r.channel()), (5180, Some(36)));
+        assert_eq!(r.security, WifiSecurity::Wpa2Personal);
+        assert_eq!((r.standard, r.width_mhz), (Some(WifiStandard::Ac), Some(80)));
+        // a driver that does not say (Linux): the access point alone
+        let r = radio(&air, None);
+        assert_eq!((r.standard, r.width_mhz, r.channel()), (None, None, Some(36)));
     }
 
     #[test]

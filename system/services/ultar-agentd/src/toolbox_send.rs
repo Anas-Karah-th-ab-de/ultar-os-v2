@@ -34,15 +34,6 @@ pub fn refused(tool: &str, call: &Call) -> Option<&'static str> {
     check_text(call.arg("text")).err().map(|_| BAD_TEXT)
 }
 
-/// What the dialog names: the receiver, then the words exactly as they will be sent.
-pub fn shown<'c>(tool: &str, call: &'c Call) -> Vec<&'c str> {
-    if tool == SEND_TEXT {
-        vec![call.arg("number"), call.arg("text")]
-    } else {
-        Vec::new()
-    }
-}
-
 impl BusTools<'_> {
     /// `send_text`, only ever reached after the person confirmed (see `Toolbox::run`).
     pub(crate) fn run_send(&self, tool: &str, call: &Call) -> Option<Outcome> {
@@ -77,11 +68,9 @@ mod tests {
         assert_eq!(refused(SEND_TEXT, &call("+963 944", " ")), Some(BAD_TEXT));
         let ok = call("+963 944 000", "I am late, start without me");
         assert_eq!(refused(SEND_TEXT, &ok), None);
-        assert_eq!(
-            shown(SEND_TEXT, &ok),
-            ["+963 944 000", "I am late, start without me"]
-        );
-        assert!(shown("open_app", &ok).is_empty());
+        // the dialog names the receiver, then the exact words: the declared argument order
+        let tool = crate::tools::find(SEND_TEXT).unwrap();
+        assert_eq!(tool.args, ["number", "text"]);
         assert_eq!(way("UOS-1234"), Way::Ultar);
         assert_eq!(way("+49 30 1"), Way::Cellular(1));
     }

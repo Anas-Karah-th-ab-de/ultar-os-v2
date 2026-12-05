@@ -168,10 +168,14 @@ impl BusTools<'_> {
         if let Some(why) = closed(&panel, &item) {
             return (StepOutcome::NotAllowed, why.to_owned());
         }
+        let shown_value = value;
         let Some(value) = value_of(&item.kind, value) else {
             return done(false, &format!("accepted: {}", accepted(&item.kind)));
         };
-        if SENSITIVE_PANELS.contains(&panel.as_str()) && !self.confirmed("setting_set") {
+        // the person sees which setting gets which value, not only that "a setting" changes
+        if SENSITIVE_PANELS.contains(&panel.as_str())
+            && !self.confirmed_for("setting_set", &[key, shown_value])
+        {
             return (
                 StepOutcome::NotConfirmed,
                 "the person did not confirm".to_owned(),
