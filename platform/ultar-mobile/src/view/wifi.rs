@@ -5,7 +5,7 @@
 //! searching, nothing in range, the networks – and the password step with the reason a try
 //! failed. The password stays in the field until it goes into the one `net.join` call.
 
-use super::home::small;
+use super::home::small_wrap;
 use super::Builder;
 use crate::click::Click;
 use crate::model::Mobile;
@@ -189,7 +189,7 @@ fn join(b: &mut Builder<'_>, parent: NodeId, j: &Joining) -> Result<(), UiError>
     if j.type_again() {
         b.add(
             parent,
-            small(Label::key("mobile.wifi.join.again")),
+            small_wrap(Label::key("mobile.wifi.join.again")),
             Sizing::AUTO,
         )?;
     }

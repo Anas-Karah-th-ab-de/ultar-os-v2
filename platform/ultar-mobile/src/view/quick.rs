@@ -166,7 +166,8 @@ fn round_tiles(
                 .icon(t.icon())
                 .toggled(m.quick.is_on(*t))
                 .tile();
-            let sizing = Sizing::grow(1).with_height(metrics::grid(19.0));
+            // room for a name in two lines (S29)
+            let sizing = Sizing::grow(1).with_height(metrics::grid(21.0));
             b.click(row, button, sizing, Click::Toggle(*t))?;
         }
         for _ in chunk.len()..metrics::COLUMNS {
@@ -196,7 +197,7 @@ fn sliders(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiErro
         let text = Text::new(shown)
             .spec(TextSpec::new(TypeSize::S14))
             .align(ultar_ui::text::TextAlign::End);
-        b.add(row, text, Sizing::width(metrics::grid(10.0)))?;
+        b.add(row, text, Sizing::AUTO)?;
         if slot == 0 {
             b.built.brightness = Some(id);
         } else {

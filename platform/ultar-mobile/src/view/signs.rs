@@ -4,7 +4,7 @@
 //! a check of the security overview needs the person. Nothing here is shown without a
 //! report of the system behind it.
 
-use super::home::small;
+use super::home::small_wrap;
 use super::Builder;
 use crate::click::Click;
 use crate::model::signs::User;
@@ -85,14 +85,13 @@ pub fn section(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), Ui
         let shield = Icon::new(IconId::Shield).color(ColorRole::Warning);
         b.add(row, shield, Sizing::AUTO)?;
         let col = b.flex(row, Flex::column(), Sizing::grow(1))?;
-        let spec = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+        let spec = TextSpec::new(TypeSize::S14)
+            .weight(Weight::Semibold)
+            .overflow(Overflow::Wrap);
         let title = Text::new(Label::key("mobile.signs.attention")).spec(spec);
         b.add(col, title, Sizing::AUTO)?;
-        b.add(
-            col,
-            small(Label::key("mobile.signs.attention_hint")),
-            Sizing::AUTO,
-        )?;
+        let hint = small_wrap(Label::key("mobile.signs.attention_hint"));
+        b.add(col, hint, Sizing::AUTO)?;
         let open = Button::new(Label::key("mobile.signs.open")).variant(ButtonVariant::Quiet);
         b.click(row, open, Sizing::AUTO, Click::Security)?;
     }

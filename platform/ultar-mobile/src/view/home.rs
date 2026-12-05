@@ -49,7 +49,7 @@ fn header(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
     let col = b.flex(
         row,
         Flex::column().cross(CrossAlign::End).gap(Space::S4),
-        Sizing::AUTO,
+        Sizing::grow(1),
     )?;
     let time = now.clock();
     let (area, width) = clock::area(&time, CLOCK_HEIGHT);
@@ -57,8 +57,10 @@ fn header(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
     b.built.clocks.push((id, time));
     let tr = b.ui.translator().clone();
     let line = format!("{} · {}", now.date_line(&tr), now.hijri_line(&tr));
+    // a long date wraps instead of being cut (S29)
     let text = Text::new(Label::data(&line))
-        .spec(TextSpec::new(TypeSize::S12))
+        .spec(TextSpec::new(TypeSize::S12).overflow(Overflow::Wrap))
+        .align(ultar_ui::text::TextAlign::End)
         .color(ColorRole::TextMuted);
     b.add(col, text, Sizing::AUTO)?;
     Ok(())
@@ -105,7 +107,9 @@ fn cards(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError>
             Flex::row().gap(Space::S8).cross(CrossAlign::Center),
             Sizing::AUTO,
         )?;
-        let name = small(Label::key(key));
+        // a fixed column: a longer word ends with "…" (S29)
+        let name = small(Label::key(key))
+            .spec(TextSpec::new(TypeSize::S12).overflow(Overflow::Ellipsis));
         b.add(line, name, Sizing::width(Space::S48.points()))?;
         let mut bar = Progress::new(Label::key(key));
         if let Some(v) = value {
@@ -192,4 +196,9 @@ pub fn small(label: Label) -> Text {
     Text::new(label)
         .spec(TextSpec::new(TypeSize::S12))
         .color(ColorRole::TextMuted)
+}
+
+/// Small muted text that wraps (explanations, hints).
+pub fn small_wrap(label: Label) -> Text {
+    small(label).spec(TextSpec::new(TypeSize::S12).overflow(Overflow::Wrap))
 }
