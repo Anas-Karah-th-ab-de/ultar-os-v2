@@ -9290,6 +9290,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-lock-core",
  "ultar-look",
+ "ultar-netui",
  "ultar-service",
  "ultar-shell-host",
  "ultar-surface",
