@@ -22,6 +22,8 @@ ab_glyph = { version = "0.2", default-features = false, features = ["libm"] }
 spin = { version = "0.9", default-features = false, features = ["mutex", "spin_mutex", "once"] }
 # A/B boot contract shared with the loader and the updater (slot names, load options, GPT reader)
 ultar-slots = { path = "../../system/core/ultar-slots" }
+# random service logic (SHA-256 pool, ChaCha20 DRBG, SP 800-90B health tests), tested on the host
+ultar-zufall = { path = "../../system/core/ultar-zufall" }
 # Intel display engine logic (register layout, takeover, DP, PHY, mode set), tested on the host
 ultar-intel-display = { path = "../../drivers/kernel/intel-display" }
 # Intel GT logic (render/compute side of the same device: identification, forcewake, GuC upload)

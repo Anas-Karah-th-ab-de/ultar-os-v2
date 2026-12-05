@@ -134,6 +134,21 @@ int main(void) {
     }
     errno = 0;
     check("clone(CLONE_THREAD) ohne CLONE_VM -> EINVAL", syscall(SYS_clone, 0x10000 | 0x800 | SIGCHLD, 0, 0, 0, 0) == -1 && errno == EINVAL);
+    {
+        /* random numbers only from the seeded kernel DRBG (zufall.rs): getrandom with and without
+           GRND_NONBLOCK, unknown flags, /dev/urandom; two reads never agree */
+        unsigned char r1[64], r2[64], r3[64], z[64];
+        memset(z, 0, sizeof z);
+        check("getrandom(64, 0) -> 64 Bytes", syscall(SYS_getrandom, r1, sizeof r1, 0) == 64 && memcmp(r1, z, 64) != 0);
+        check("getrandom(GRND_NONBLOCK) -> 64 Bytes (gesaet)", syscall(SYS_getrandom, r2, sizeof r2, 1) == 64 && memcmp(r1, r2, 64) != 0);
+        errno = 0;
+        check("getrandom(unbekannte Flags) -> EINVAL", syscall(SYS_getrandom, r3, sizeof r3, 0x100) == -1 && errno == EINVAL);
+        errno = 0;
+        check("getrandom(GRND_RANDOM|GRND_INSECURE) -> EINVAL", syscall(SYS_getrandom, r3, sizeof r3, 6) == -1 && errno == EINVAL);
+        int u = open("/dev/urandom", O_RDONLY);
+        check("/dev/urandom liefert, anders als getrandom", u >= 0 && read(u, r3, sizeof r3) == 64 && memcmp(r3, r1, 64) != 0 && memcmp(r3, r2, 64) != 0);
+        if (u >= 0) close(u);
+    }
     printf("SCHUTZTEST: %d Fehler\n", fails);
     printf(fails ? "SCHUTZTEST: FEHLER\n" : "SCHUTZTEST: ALLES OK\n");
     return fails != 0;

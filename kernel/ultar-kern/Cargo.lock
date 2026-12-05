@@ -463,6 +463,7 @@ dependencies = [
  "ultar-slots",
  "ultar-uac",
  "ultar-usb4",
+ "ultar-zufall",
  "xts-mode",
 ]
 
@@ -488,6 +489,10 @@ version = "0.9.0"
 
 [[package]]
 name = "ultar-usb4"
+version = "0.9.0"
+
+[[package]]
+name = "ultar-zufall"
 version = "0.9.0"
 
 [[package]]
