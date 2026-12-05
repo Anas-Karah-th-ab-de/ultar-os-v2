@@ -49,6 +49,18 @@ pub fn luhn_mod_n(values: &[u8], n: u8) -> u8 {
     ((n - sum % n) % n) as u8
 }
 
+/// Whether `imei` is a valid IMEI: exactly 15 decimal digits, the last one the Luhn check digit
+/// of the first 14 (3GPP TS 23.003 §6.2.1).
+pub fn imei_valid(imei: &str) -> bool {
+    let digits: Vec<u8> = imei.bytes().map(|b| b.wrapping_sub(b'0')).collect();
+    match digits.split_last() {
+        Some((&check, body)) if digits.len() == 15 && digits.iter().all(|d| *d < 10) => {
+            luhn_mod_n(body, 10) == check
+        }
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,5 +105,16 @@ mod tests {
         // IMEI example from the GSMA documents: 49015420323751 → check digit 8.
         let digits: Vec<u8> = "49015420323751".bytes().map(|b| b - b'0').collect();
         assert_eq!(luhn_mod_n(&digits, 10), 8);
+    }
+
+    #[test]
+    fn imei_needs_15_digits_and_the_check_digit() {
+        assert!(imei_valid("490154203237518"));
+        assert!(!imei_valid("490154203237519"), "check digit changed");
+        assert!(!imei_valid("490154203237528"), "one digit changed");
+        assert!(!imei_valid("49015420323751"), "14 digits");
+        assert!(!imei_valid("4901542032375180"), "16 digits");
+        assert!(!imei_valid("49015420323751A"));
+        assert!(!imei_valid(""));
     }
 }

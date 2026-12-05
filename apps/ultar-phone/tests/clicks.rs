@@ -551,6 +551,7 @@ fn star_hash_06_hash_shows_the_device_identity_without_calling() {
         a.host().ids = ultar_phone::ident::DeviceIds {
             code: Some("UGK-W12W-8MBM-5BK7-W".into()),
             serial: Some("KM1-A0-000123-7".into()),
+            imei: Some("490154203237518".into()),
         };
         if cellular {
             choose_cellular(&mut a);
@@ -566,6 +567,8 @@ fn star_hash_06_hash_shows_the_device_identity_without_calling() {
         let text = shown_names(&mut a);
         assert!(text.contains("UGK-W12W-8MBM-5BK7-W"), "{text}");
         assert!(text.contains("KM1-A0-000123-7"), "{text}");
+        let imei = text.find("490154203237518").expect("IMEI shown");
+        assert!(imei < text.find("UGK-W12W").unwrap(), "IMEI first");
         let close = node_of(&a, ultar_phone::Click::CloseDialog);
         click(&mut a, close);
         assert!(a.model().dialog.is_none());
@@ -581,4 +584,5 @@ fn star_hash_06_hash_without_identity_says_not_available() {
     let tr = a.ui_ref().translator().clone();
     assert!(text.contains(&*tr.t("phone.ids.none")), "{text}");
     assert!(!text.contains(&*tr.t("phone.ids.serial")), "{text}");
+    assert!(!text.contains(&*tr.t("phone.ids.imei")), "{text}");
 }

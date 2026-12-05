@@ -648,14 +648,18 @@ the same on the copy – the anchor check is what notices it.
 **Reading it.** Apps run in cells that see only `/usr`, so they never open these files. The
 device service answers `devices.identity` (`ultar-devd`: code, serial number, `hardware_changed`
 = anchors say `foreign`; only checked values, files of at most 256 bytes). The bus policy allows
-the call to `app.settings` and `app.phone` alone; the broker refuses every other app.
+the call to `app.settings` and `app.phone` alone; the broker refuses every other app. Both also
+ask the modem service for `modem.imei` (`ultar-ril`, same two apps only, no other modem call;
+1 s at most, without a modem the bus says "no such service" at once); it passes on only a valid
+IMEI (15 digits, Luhn check digit: `ultar_ident::imei_valid`), also with the radio off. Settings ›
+About shows it with a copy button, `*#06#` as the first line; without one the line is left out.
 
 **Manufacturer serial number (KM devices only).** `KM1-A0-000123-7`: model (`KM` + 1–3
 symbols), revision (2), running number (6 digits), Luhn mod 36 check symbol. Written at the
 factory to `/etc/ultar/serial`; the factory tool (eFuse/RPMB, device certificate of a KM CA) is
 not built yet. **IMEI** is a different thing: numbers of the mobile radio come from ranges the
-GSMA assigns to manufacturers (TAC); Ultar only reads and shows the modem's IMEI, it never makes
-one up and never uses it as an identifier.
+GSMA assigns to manufacturers (TAC); Ultar only reads the modem's IMEI and shows it in About and
+with `*#06#` (see "Reading it"), it never makes one up and never uses it as an identifier.
 
 **Command line.** `ultar-ident publish [--accept] [--group <gid>] [--boot] | show | app <package-id> | check <text>`;
 exit code 3 = anchors say other hardware.

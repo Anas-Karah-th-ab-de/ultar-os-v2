@@ -1,6 +1,6 @@
 //! Settings › About (docs/BRAND.md §4): the mark 96, the product, the company logo, then
 //! name, version, build, company, developer, website, contact, the device identity (device code,
-//! KM serial number; docs/DEVICE-IDENTITY.md §12) and licences. Names come from `ultar-brand`
+//! IMEI when there is a modem, KM serial number; docs/DEVICE-IDENTITY.md §12) and licences. Names come from `ultar-brand`
 //! (`brand.*` keys of the translator); version and build from the installed release, never a
 //! constant. A warning stands above the facts when the system was moved to other hardware.
 
@@ -72,6 +72,15 @@ pub fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         value_row(cx, card, key, value)?;
     }
     device_code(cx, card)?;
+    if let Some(imei) = cx.state.more.identity.imei.clone() {
+        copy_row(
+            cx,
+            card,
+            "app.settings.about.imei",
+            &imei,
+            Act::AboutCopyImei,
+        )?;
+    }
     if let Some(serial) = cx.state.more.identity.serial.clone() {
         value_row(cx, card, "app.settings.about.serial", Label::data(&serial))?;
     }
@@ -101,11 +110,22 @@ fn device_code(cx: &mut Cx<'_>, card: NodeId) -> Result<(), UiError> {
     let Some(code) = cx.state.more.identity.code.clone() else {
         return value_row(cx, card, key, k("app.settings.about.code.none"));
     };
+    copy_row(cx, card, key, &code, Act::AboutCopy)
+}
+
+/// A row with its value as sublabel and a copy button.
+fn copy_row(
+    cx: &mut Cx<'_>,
+    card: NodeId,
+    key: &str,
+    value: &str,
+    act: Act,
+) -> Result<(), UiError> {
     let row = cx
         .ui
-        .add(card, Row::new(k(key)).sublabel(Label::data(&code)))?;
+        .add(card, Row::new(k(key)).sublabel(Label::data(value)))?;
     let copy = Button::new(k("app.settings.about.code.copy")).icon(IconId::Copy);
-    cx.act(row, copy, Act::AboutCopy).map(|_| ())
+    cx.act(row, copy, act).map(|_| ())
 }
 
 /// The warning that the system runs on other hardware than it was set up on.

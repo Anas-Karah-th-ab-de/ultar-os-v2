@@ -1,11 +1,13 @@
 //! Contracts of the modem service (`ultar-ril --daemon`): the calls of the mobile network as
 //! the modem lists them, and the commands the call service sends (dial, answer, release, hold,
-//! tones, microphone). Only the call service may use them (policy).
+//! tones, microphone). Only the call service may use them (policy); `modem.imei` is for
+//! Settings › About and the phone's `*#06#`.
 //!
 //! | Name | Kind | Retained | Owner |
 //! |---|---|---|---|
 //! | `modem.state` | topic | yes | modem service |
 //! | `modem.dial` / `answer` / `release` / `hold` / `dtmf` / `mute` | calls | – | modem service |
+//! | `modem.imei` | call | – | modem service (Settings and the phone app only) |
 //!
 //! Failures: `ErrorCode::Service(1)` no modem / radio off, `2` the modem refused the command.
 
@@ -135,6 +137,30 @@ impl Call for ModemSetData {
     type Reply = ModemData;
 }
 
+/// `modem.imei` – the IMEI of the modem (`docs/DEVICE-IDENTITY.md` §12).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct ModemImei;
+
+/// Answer to [`ModemImei`]: a valid IMEI (15 digits, Luhn check digit), or `None` without a
+/// modem or before the modem told it. Never an error for "no modem".
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct ModemImeiReply {
+    /// The IMEI.
+    pub imei: Option<String>,
+}
+
+impl Message for ModemImei {
+    const VERSION: u16 = 1;
+}
+impl Message for ModemImeiReply {
+    const VERSION: u16 = 1;
+}
+impl Call for ModemImei {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "imei";
+    type Reply = ModemImeiReply;
+}
+
 macro_rules! modem_calls {
     ($($call:ident => $method:literal;)*) => {$(
         impl Message for $call {
@@ -183,6 +209,7 @@ mod tests {
             ModemHold::METHOD,
             ModemDtmf::METHOD,
             ModemMute::METHOD,
+            ModemImei::METHOD,
         ] {
             assert!(is_valid_segment_name(m));
         }
@@ -198,5 +225,12 @@ mod tests {
             }],
         };
         assert_eq!(decode::<ModemState>(&encode(&st).unwrap()).unwrap(), st);
+        let imei = ModemImeiReply {
+            imei: Some("490154203237518".into()),
+        };
+        assert_eq!(
+            decode::<ModemImeiReply>(&encode(&imei).unwrap()).unwrap(),
+            imei
+        );
     }
 }

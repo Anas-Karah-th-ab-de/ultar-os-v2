@@ -97,6 +97,7 @@ fn identity(foreign: bool) -> ultar_settings::service::ident::Identity {
         code: Some("UGK-W12W-8MBM-5BK7-W".into()),
         serial: Some("KM1-A0-000123-7".into()),
         foreign,
+        imei: Some("490154203237518".into()),
     }
 }
 
@@ -134,6 +135,8 @@ fn about_shows_the_device_code_and_the_serial_number() {
         for fact in [
             "UGK-W12W-8MBM-5BK7-W",
             "KM1-A0-000123-7",
+            "490154203237518",
+            &tr.t("app.settings.about.imei"),
             &tr.t("app.settings.about.code"),
             &tr.t("app.settings.about.serial"),
         ] {
@@ -157,6 +160,7 @@ fn about_without_identity_files_says_not_available_and_hides_the_serial() {
         "{all}"
     );
     assert!(!all.contains(&*tr.t("app.settings.about.serial")), "{all}");
+    assert!(!all.contains(&*tr.t("app.settings.about.imei")), "{all}");
     assert!(page
         .view
         .node(ultar_settings::action::Act::AboutCopy)
@@ -189,4 +193,20 @@ fn the_device_code_is_copied() {
     click(&mut page, node);
     let copied = world.borrow().clipboard.clone();
     assert_eq!(copied.as_deref(), Some("UGK-W12W-8MBM-5BK7-W"));
+}
+
+#[test]
+fn the_imei_is_copied() {
+    let world = board_world(1, false);
+    world.borrow_mut().about.identity = identity(false);
+    // tall enough that the IMEI row is on screen without scrolling
+    let size = Size::new(1440.0, 1600.0);
+    let mut page = app(&world, Lang::De, ThemeKind::Dark, size, "about");
+    let node = page
+        .view
+        .node(ultar_settings::action::Act::AboutCopyImei)
+        .expect("copy button of the IMEI");
+    click(&mut page, node);
+    let copied = world.borrow().clipboard.clone();
+    assert_eq!(copied.as_deref(), Some("490154203237518"));
 }

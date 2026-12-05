@@ -98,6 +98,7 @@ phone.cancel = إلغاء
 
 # Device identity (*#06#)
 phone.ids.title = هوية الجهاز
+phone.ids.imei = IMEI
 phone.ids.code = رمز الجهاز
 phone.ids.serial = الرقم التسلسلي
 phone.ids.none = غير متوفر

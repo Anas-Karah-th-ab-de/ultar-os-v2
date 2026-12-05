@@ -97,6 +97,7 @@ phone.cancel = Cancel
 
 # Device identity (*#06#)
 phone.ids.title = Device identity
+phone.ids.imei = IMEI
 phone.ids.code = Device code
 phone.ids.serial = Serial number
 phone.ids.none = Not available

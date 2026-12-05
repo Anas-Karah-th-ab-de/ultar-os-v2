@@ -166,12 +166,15 @@ pub(crate) fn cancel(
     Ok(id)
 }
 
-/// The device identity (`*#06#`): device code (or "not available"), the serial number when
-/// the device has one, and Close.
+/// The device identity (`*#06#`): the IMEI first when there is a modem (as on other phones),
+/// device code (or "not available"), the serial number when the device has one, and Close.
 fn device_ids(b: &mut Builder<'_>, root: NodeId, ids: &DeviceIds) -> Result<NodeId, UiError> {
     let title = Label::key("phone.ids.title");
     let column = Flex::column().gap(Space::S12);
     let d = b.add(root, UiDialog::new(title).flex(column), Sizing::AUTO)?;
+    if let Some(imei) = &ids.imei {
+        id_line(b, d, "phone.ids.imei", Label::data(imei))?;
+    }
     let code = ids
         .code
         .as_deref()

@@ -15,4 +15,5 @@ path = "src/main.rs"
 [dependencies]
 ultar-radio = { path = "../ultar-radio" }
 ultar-bus = { path = "../../core/ultar-bus" }
+ultar-ident = { path = "../../core/ultar-ident" }
 libc = "0.2"

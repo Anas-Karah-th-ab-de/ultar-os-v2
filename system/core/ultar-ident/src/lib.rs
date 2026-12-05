@@ -22,6 +22,7 @@ pub mod serial;
 
 pub use anchors::{Anchor, AnchorCheck, AnchorSet};
 pub use app::app_id;
+pub use check::imei_valid;
 pub use code::DeviceCode;
 pub use secret::Secret;
 pub use serial::SerialNumber;

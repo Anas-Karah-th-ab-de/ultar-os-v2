@@ -139,6 +139,8 @@ pub enum Act {
     MeshCopy,
     /// About: copy the device code.
     AboutCopy,
+    /// About: copy the IMEI.
+    AboutCopyImei,
     /// Show a pairing code.
     MeshPair,
     /// Open the page of the paired device with this index.

@@ -11,6 +11,7 @@ use ultar_bus::messages::call::{
     LogEntry, Mute, NextCamera, SendText, SetOutput, SetVideo, Share, Snapshot,
 };
 use ultar_bus::messages::devices::DeviceIdentity;
+use ultar_bus::messages::modem::ModemImei;
 use ultar_bus::{BusError, Client, ErrorCode, TypedSubscription};
 
 /// A request to the call service.
@@ -120,13 +121,18 @@ impl BusPort {
         self.bus.call(&Snapshot, self.timeout).map_err(bus_err)
     }
 
-    /// The device identity from the device service (`devices.identity`); "not available" when
-    /// the service is missing, refuses or does not answer in time.
+    /// The device identity from the device service (`devices.identity`) and the IMEI from the
+    /// modem service (`modem.imei`); "not available" when a service is missing, refuses or does
+    /// not answer in time.
     pub fn device_ids(&self) -> DeviceIds {
-        self.bus
+        let mut ids = self
+            .bus
             .call(&DeviceIdentity {}, self.timeout)
             .map(DeviceIds::from)
-            .unwrap_or_default()
+            .unwrap_or_default();
+        let wait = self.timeout.min(crate::ident::IMEI_TIMEOUT);
+        ids.imei = self.bus.call(&ModemImei, wait).ok().and_then(|r| r.imei);
+        ids
     }
 }
 
@@ -169,6 +175,7 @@ mod tests {
     use std::sync::Arc;
     use std::time::Instant;
     use ultar_bus::messages::devices::DeviceIdentityReply;
+    use ultar_bus::messages::modem::ModemImeiReply;
     use ultar_bus::{Broker, ClientOptions, FixedIdentity, Identity, Policy};
 
     /// A broker on a socket of its own; every peer is the phone app.
@@ -207,14 +214,25 @@ mod tests {
                 })
                 .unwrap();
         });
+        let ril = client(&socket, "ril");
+        let modem = ril.register("modem").unwrap();
+        let modem = std::thread::spawn(move || {
+            let request = modem.recv_timeout(Duration::from_secs(10)).unwrap();
+            let imei = Some("490154203237518".to_string());
+            request
+                .respond::<ModemImei>(|_| Ok(ModemImeiReply { imei }))
+                .unwrap();
+        });
         let port = BusPort::new(client(&socket, "phone"), Duration::from_secs(5));
         let ids = port.device_ids();
         server.join().unwrap();
+        modem.join().unwrap();
         assert_eq!(
             ids,
             DeviceIds {
                 code: Some("UGK-W12W-8MBM-5BK7-W".into()),
                 serial: None,
+                imei: Some("490154203237518".into()),
             }
         );
     }
