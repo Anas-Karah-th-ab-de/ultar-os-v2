@@ -1,0 +1,182 @@
+//! Grenzen je Prozess (`getrlimit`, `setrlimit`, `prlimit64`), Linux-kompatibel: je Grenze ein weicher
+//! und ein harter Wert, vererbt über `fork`, behalten über `execve`. Senken darf jeder, den harten Wert
+//! anheben nur, wer das Recht `MANAGE_GROUPS` hat (wie `CAP_SYS_RESOURCE`).
+//!
+//! Durchgesetzt werden: `RLIMIT_NOFILE` (neue Deskriptoren, `EMFILE`), `RLIMIT_AS` (`mmap`, `brk`,
+//! `mremap`, `ENOMEM`), `RLIMIT_NPROC` (`fork`/`clone`, `EAGAIN`; uid 0 und `MANAGE_GROUPS`
+//! ausgenommen wie bei Linux), `RLIMIT_CPU` (`SIGXCPU` je Sekunde über dem weichen, `SIGKILL` am
+//! harten Wert), `RLIMIT_FSIZE` (Schreiben in Dateien: gekürzt, darüber `EFBIG` + `SIGXFSZ`),
+//! `RLIMIT_STACK` (Wachstum des Hauptstapels, höchstens [`crate::proc::STACK_MAX`]). Die übrigen
+//! werden gespeichert und gemeldet, aber nicht erzwungen (`docs/OFFEN-PLAN.md` 7.15).
+
+use crate::isolation::rights::Rights;
+use crate::proc::{State, PROCS};
+
+pub const CPU: usize = 0;
+pub const FSIZE: usize = 1;
+pub const STACK: usize = 3;
+pub const NPROC: usize = 6;
+pub const NOFILE: usize = 7;
+pub const AS: usize = 9;
+/// Zahl der Grenzen (Linux `RLIM_NLIMITS`).
+pub const ANZAHL: usize = 16;
+/// unbegrenzt (`RLIM_INFINITY`)
+pub const INF: u64 = u64::MAX;
+
+const EPERM: i64 = 1;
+const ESRCH: i64 = 3;
+const EAGAIN: i64 = 11;
+const EFAULT: i64 = 14;
+const EINVAL: i64 = 22;
+
+/// Die Grenzen einer Fadengruppe: (weich, hart) je Grenze; dazu, bis zu welcher Sekunde
+/// Rechenzeit `SIGXCPU` schon geschickt wurde.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Grenzen {
+    pub werte: [(u64, u64); ANZAHL],
+    pub xcpu_bis: u64,
+}
+
+impl Default for Grenzen {
+    /// Voreinstellung wie Linux für `init`, außer `RLIMIT_NOFILE`: weich und hart [`crate::proc::MAX_FDS`]
+    /// – so viele erlaubte der Kern schon bisher, und Dienste wie der Bus zählen darauf.
+    fn default() -> Self {
+        let mut w = [(INF, INF); ANZAHL];
+        w[STACK] = (crate::proc::STACK_MAX, INF);
+        w[4] = (0, INF); // CORE
+        w[NOFILE] = (crate::proc::MAX_FDS as u64, crate::proc::MAX_FDS as u64);
+        w[8] = (8 << 20, 8 << 20); // MEMLOCK
+        w[12] = (819_200, 819_200); // MSGQUEUE
+        w[13] = (0, 0); // NICE
+        w[14] = (0, 0); // RTPRIO
+        Grenzen { werte: w, xcpu_bis: 0 }
+    }
+}
+
+impl Grenzen {
+    /// weicher Wert der Grenze `r`
+    pub fn weich(&self, r: usize) -> u64 {
+        self.werte[r].0
+    }
+    /// Kopie für ein Kind (`fork`): dieselben Werte, eigene Rechenzeit
+    pub fn fuer_kind(&self) -> Grenzen {
+        Grenzen { werte: self.werte, xcpu_bis: 0 }
+    }
+}
+
+/// Darf `neu` an die Stelle von `alt` (Grenze `r`)? `darf_heben`: der Aufrufer hat `MANAGE_GROUPS`.
+pub fn pruefen(r: usize, alt: (u64, u64), neu: (u64, u64), darf_heben: bool) -> Result<(), i64> {
+    if neu.0 > neu.1 {
+        return Err(-EINVAL);
+    }
+    if neu.1 > alt.1 && !darf_heben {
+        return Err(-EPERM);
+    }
+    // wie Linux `nr_open`: mehr Deskriptoren, als die Tabelle fasst, gibt es nicht
+    if r == NOFILE && neu.1 > crate::proc::MAX_FDS as u64 {
+        return Err(-EPERM);
+    }
+    Ok(())
+}
+
+/// `prlimit64(pid, r, neu, alt)`; `getrlimit`/`setrlimit` sind die Fälle mit `pid` 0.
+pub fn sys_prlimit(pid: u64, r: u64, neu: u64, alt: u64) -> i64 {
+    if r >= ANZAHL as u64 {
+        return -EINVAL;
+    }
+    let r = r as usize;
+    let neu = if neu != 0 {
+        let Some(b) = crate::syscall::get(neu, 16) else { return -EFAULT };
+        Some((u64::from_le_bytes(b[0..8].try_into().unwrap()), u64::from_le_bytes(b[8..16].try_into().unwrap())))
+    } else {
+        None
+    };
+    let vorher = {
+        let mut ps = PROCS.lock();
+        let me = crate::proc::current();
+        let Some(si) = ps.iter().position(|p| p.pid == me) else { return -ESRCH };
+        let ich = ps[si].g.iso.cred;
+        let darf = ps[si].g.iso.rights.has(Rights::MANAGE_GROUPS);
+        let ti = if pid == 0 {
+            si
+        } else {
+            // die Nummer gilt im Namensraum des Aufrufers
+            let Some(g) = ps[si].link.ns().global(pid) else { return -ESRCH };
+            let Some(ti) = ps.iter().position(|p| p.pid == g && !matches!(p.state, State::Zombie(_) | State::Dead)) else { return -ESRCH };
+            ti
+        };
+        // ein fremder Prozess: nur mit denselben Kennungen (wie Linux) oder mit MANAGE_GROUPS
+        if ps[ti].tgid != ps[si].tgid && !darf {
+            let t = ps[ti].g.iso.cred;
+            let ruid = ich.uid[0];
+            let rgid = ich.gid[0];
+            if t.uid.iter().any(|&u| u != ruid) || t.gid.iter().any(|&g| g != rgid) {
+                return -EPERM;
+            }
+        }
+        let vorher = ps[ti].g.rlim.werte[r];
+        if let Some(n) = neu {
+            if let Err(e) = pruefen(r, vorher, n, darf) {
+                return e;
+            }
+            ps[ti].g.rlim.werte[r] = n;
+        }
+        vorher
+    };
+    if alt != 0 {
+        let mut b = [0u8; 16];
+        b[0..8].copy_from_slice(&vorher.0.to_le_bytes());
+        b[8..16].copy_from_slice(&vorher.1.to_le_bytes());
+        if !crate::syscall::put(alt, &b) {
+            return -EFAULT;
+        }
+    }
+    0
+}
+
+/// `RLIMIT_NPROC` vor `fork`/`clone`: `Some(-EAGAIN)`, wenn der reale Benutzer des Aufrufers schon so
+/// viele Fäden hat. uid 0 und `MANAGE_GROUPS` sind ausgenommen (Linux: `INIT_USER`, `CAP_SYS_RESOURCE`).
+pub fn nproc_voll() -> Option<i64> {
+    let ps = PROCS.lock();
+    let me = crate::proc::current();
+    let p = ps.iter().find(|p| p.pid == me)?;
+    let grenze = p.g.rlim.weich(NPROC);
+    let uid = p.g.iso.cred.uid[0];
+    if grenze == INF || uid == 0 || p.g.iso.rights.has(Rights::MANAGE_GROUPS) {
+        return None;
+    }
+    let n = ps.iter().filter(|q| q.g.iso.cred.uid[0] == uid && q.state != State::Dead).count() as u64;
+    (n >= grenze).then_some(-EAGAIN)
+}
+
+/// `RLIMIT_AS`: darf der Adressraum von `p` um `mehr` Bytes wachsen? (Die Summe wird nur gebildet,
+/// wenn eine Grenze gesetzt ist.)
+pub fn as_erlaubt(p: &crate::proc::Proc, mehr: u64) -> bool {
+    let grenze = p.g.rlim.weich(AS);
+    if grenze == INF || mehr == 0 {
+        return true;
+    }
+    let Some(sp) = p.g.space.as_ref() else { return true };
+    let jetzt: u64 = sp.ranges().iter().map(|r| r.1 - r.0).sum();
+    jetzt.saturating_add(mehr) <= grenze
+}
+
+/// `RLIMIT_CPU` nach dem Verbuchen eines Takts: Signal für die Gruppe von `p`, falls fällig.
+pub fn cpu_pruefen(p: &mut crate::proc::Proc) {
+    let (weich, hart) = p.g.rlim.werte[CPU];
+    if weich == INF && hart == INF {
+        return;
+    }
+    let sek = crate::acct::ns(p.g.acct.0.run) / 1_000_000_000;
+    if sek >= hart {
+        p.pending |= 1 << (9 - 1); // SIGKILL
+    } else if sek >= weich && sek >= p.g.rlim.xcpu_bis {
+        p.g.rlim.xcpu_bis = sek + 1;
+        p.pending |= 1 << (24 - 1); // SIGXCPU
+    }
+}
+
+/// Größter Hauptstapel nach `RLIMIT_STACK` (nie über den freigehaltenen Bereich hinaus).
+pub fn stapel(p: &crate::proc::Proc) -> u64 {
+    p.g.rlim.weich(STACK).clamp(128 << 10, crate::proc::STACK_MAX)
+}

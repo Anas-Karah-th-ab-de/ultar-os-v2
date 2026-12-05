@@ -1,0 +1,16 @@
+[package]
+name = "ultar-cpu-schutz"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Prozessor-Schutz des Ultar-Kerns als reine Logik: aus den gemeldeten Fähigkeiten (CPUID, IA32_ARCH_CAPABILITIES) entscheiden, welche Gegenmaßnahmen (SMEP, SMAP, eIBRS, IBPB, VERW, BHI_DIS_S …) nötig sind, und die Übersicht für /proc/ultar/cpu-schutz - no_std, ohne Hardwarezugriff"
+
+[lib]
+name = "ultar_cpu_schutz"
+path = "src/lib.rs"
+
+[dependencies]
+
+# eigener Arbeitsbereich, solange es allein gebaut wird (der Kern ist auch einer)
+[workspace]

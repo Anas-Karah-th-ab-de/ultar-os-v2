@@ -133,11 +133,18 @@ ULTAR_MSI_STUBS:
     .set msi_i, msi_i + 1
 .endr
 
+# Aus dem Benutzermodus: swapgs, dann AC löschen (ein Programm kann AC gesetzt haben; Unterbrechungen
+# löschen es nicht, und mit AC=1 wäre SMAP im Kern aus). lfence nach dem bedingten swapgs: kein
+# spekulativer Zugriff über das falsche GS (Spectre v1 swapgs, cpuschutz.rs).
 ultar_trap_common:
     test byte ptr [rsp + 24], 3
     jz 1f
     swapgs
+    cmp byte ptr [rip + ULTAR_SMAP_ON], 0
+    je 1f
+    clac
 1:
+    lfence
 ultar_trap_common_noswap:
     push rax
     push rbx
@@ -157,6 +164,14 @@ ultar_trap_common_noswap:
     sub rsp, 1040
     test byte ptr [rsp + 1184], 3
     jz 3f
+    # altes IBRS (CPU ohne eIBRS): vor dem ersten indirekten Sprung im Kern einschalten
+    cmp byte ptr [rip + ULTAR_IBRS_EIN], 0
+    je 5f
+    mov ecx, 0x48
+    mov eax, dword ptr [rip + ULTAR_SPEC_KERN]
+    xor edx, edx
+    wrmsr
+5:
     cmp byte ptr [rip + ULTAR_XSAVE_ON], 0
     je 3f
     mov eax, -1
@@ -174,6 +189,14 @@ ultar_trap_restore:
     test byte ptr [rsp + 1184], 3
     jz 3f
     call ultar_to_user
+    # altes IBRS: nach dem letzten indirekten Sprung im Kern wieder auf den Benutzerwert
+    cmp byte ptr [rip + ULTAR_IBRS_EIN], 0
+    je 5f
+    mov ecx, 0x48
+    mov eax, dword ptr [rip + ULTAR_SPEC_USER]
+    xor edx, edx
+    wrmsr
+5:
     cmp byte ptr [rip + ULTAR_XSAVE_ON], 0
     je 3f
     mov eax, -1
@@ -203,6 +226,10 @@ ultar_trap_restore:
     test byte ptr [rsp + 8], 3
     jz 2f
     swapgs
+    # MDS-Familie: Puffer leeren als letzter Schritt vor dem Benutzermodus (iretq stellt die Flags her)
+    cmp byte ptr [rip + ULTAR_VERW_AN], 0
+    je 2f
+    verw word ptr [rip + ULTAR_VERW_SEL]
 2:
     iretq
 

@@ -400,21 +400,10 @@ pub fn xcr0() -> u64 {
 /// Schutzbits des Prozessors setzen (falls vorhanden): SMEP (Kern führt nie Benutzercode aus),
 /// SMAP (Kern liest/schreibt Benutzerspeicher nie direkt – nur über die Seitentabelle des Prozesses),
 /// UMIP (Programme lesen keine Deskriptortabellen aus). Liefert die gesetzten Namen.
+/// Dazu die Gegenmaßnahmen gegen Seitenkanäle, die dieser Prozessor braucht (`cpuschutz.rs`).
 pub unsafe fn haerten() -> &'static str {
-    let l7 = core::arch::x86_64::__cpuid_count(7, 0);
-    let (smep, smap, umip) = (l7.ebx & (1 << 7) != 0, l7.ebx & (1 << 20) != 0, l7.ecx & (1 << 2) != 0);
-    let mut cr4: u64;
-    core::arch::asm!("mov {}, cr4", out(reg) cr4);
-    if smep {
-        cr4 |= 1 << 20;
-    }
-    if smap {
-        cr4 |= 1 << 21;
-    }
-    if umip {
-        cr4 |= 1 << 11;
-    }
-    core::arch::asm!("mov cr4, {}", in(reg) cr4);
+    let e = crate::cpuschutz::anwenden();
+    let (smep, smap, umip) = (e.smep, e.smap, e.umip);
     xsave_an();
     let name = match (smep, smap, umip) {
         (true, true, true) => "SMEP SMAP UMIP",

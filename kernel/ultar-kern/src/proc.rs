@@ -311,6 +311,8 @@ pub struct Group {
     pub res: u16,
     /// processor time and wake-ups of this group, and of its children that ended and were waited for
     pub acct: (crate::acct::Acct, crate::acct::Acct),
+    /// Grenzen (`getrlimit`/`setrlimit`/`prlimit64`, rlimit.rs): vererbt über `fork`, bleiben über `execve`
+    pub rlim: crate::rlimit::Grenzen,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -396,10 +398,11 @@ impl Proc {
     /// Put `fd` at the lowest free number from `min` on. Errors: `-EMFILE` (24) beyond
     /// [`MAX_FDS`], `-ENOMEM` (12) if the table cannot grow.
     pub fn add_fd(&mut self, fd: Fd, min: usize) -> i64 {
+        let grenze = (self.g.rlim.weich(crate::rlimit::NOFILE) as usize).min(MAX_FDS);
         let fds = &mut self.g.fds;
         let mut i = min;
         loop {
-            if i >= MAX_FDS {
+            if i >= grenze {
                 return -24;
             }
             if i >= fds.len() {
@@ -875,6 +878,7 @@ fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
         iso: crate::isolation::Isolation::host(),
         exe_host: String::from(path),
         res,
+        rlim: Default::default(),
     };
     let p = Proc {
         pid,
@@ -1031,6 +1035,8 @@ fn run_one() -> Option<bool> {
             // the user's GS base waits in KERNEL_GS_BASE until `swapgs` on the way out
             crate::paging::wrmsr(0xC000_0102, p.gs_base);
         }
+        // Spectre v2 zwischen Programmen: RSB füllen, IBPB bei anderer uid oder anderen Rechten
+        crate::cpuschutz::wechsel(p.tgid, p.g.iso.cred.euid(), p.g.iso.rights.bits());
         p.space().activate();
         crate::percpu::me().current = p.pid;
         crate::heap::set_context(p.g.res);
@@ -1532,6 +1538,7 @@ pub fn on_timer(f: &mut TrapFrame) {
         .map(|p| {
             p.tune.run += ran;
             crate::acct::book(&mut p.g, ran, in_kernel);
+            crate::rlimit::cpu_pruefen(p);
             (p.killed, crate::groups::freeze::held(p.g.res))
         })
         .unwrap_or((None, false));
@@ -1638,7 +1645,7 @@ pub fn on_fault(f: &mut TrapFrame, v: u64) {
                 Some(p) => {
                     crate::heap::set_context(p.g.res);
                     match p.g.space.as_ref().map(|s| s.fault_in(cr2)) {
-                        Some(Fault::NotReserved) if cr2 < STACK_TOP && cr2 >= STACK_TOP - STACK_MAX => match p.space_mut().map(cr2 & !0xfff, true, false) {
+                        Some(Fault::NotReserved) if cr2 < STACK_TOP && cr2 >= STACK_TOP - crate::rlimit::stapel(p) => match p.space_mut().map(cr2 & !0xfff, true, false) {
                             Some(_) => Fault::Mapped,
                             None => Fault::NoMemory,
                         },

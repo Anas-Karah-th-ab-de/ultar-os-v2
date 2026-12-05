@@ -12,6 +12,7 @@
 #include <sys/mman.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -34,6 +35,200 @@ static int in_child(void (*fn)(void *), void *arg) {
     int st = 0;
     waitpid(c, &st, 0);
     return WIFSIGNALED(st) ? WTERMSIG(st) : 0;
+}
+
+#define PR_ULTAR_RIGHTS_DROP 0x554c5201
+
+/* ---- Prozessor-Schutz: die Übersicht /proc/ultar/cpu-schutz nennt jede Maßnahme mit Zustand */
+static void cpu_schutz(void) {
+    static const char *namen[] = {"smep", "smap", "umip", "nx", "wp", "kpti", "spectre-v2-kern", "bhi", "ibpb",
+                                  "rsb-fuellen", "stibp", "swapgs-lfence", "verw-mds", "ssbd", "gds", "amd-retbleed-srso"};
+    char buf[4096];
+    int fd = open("/proc/ultar/cpu-schutz", O_RDONLY);
+    ssize_t n = fd >= 0 ? read(fd, buf, sizeof buf - 1) : -1;
+    if (fd >= 0) close(fd);
+    check("/proc/ultar/cpu-schutz lesbar", n > 0);
+    if (n <= 0) return;
+    buf[n] = 0;
+    fputs(buf, stdout);
+    int alle = 1;
+    for (unsigned i = 0; i < sizeof namen / sizeof *namen; i++) {
+        char such[40];
+        snprintf(such, sizeof such, "\n%s ", namen[i]);
+        char *z = strstr(buf, such);
+        if (z) z++;
+        const char *rest = z ? z + strlen(namen[i]) : NULL;
+        while (rest && *rest == ' ') rest++;
+        if (!rest || !(strncmp(rest, "an ", 3) == 0 || strncmp(rest, "nicht noetig ", 13) == 0 || strncmp(rest, "aus ", 4) == 0 ||
+                       strncmp(rest, "UNGESCHUETZT ", 13) == 0 || strncmp(rest, "UNGEKLAERT ", 11) == 0)) {
+            printf("       fehlt oder ohne Zustand: %s\n", namen[i]);
+            alle = 0;
+        }
+    }
+    check("cpu-schutz: jede Maßnahme mit Zustand", alle);
+    check("cpu-schutz: Zahl der Lücken", strstr(buf, "luecken ") != NULL);
+    check("cpu-schutz: wp und nx an", strstr(buf, "wp                 an") && strstr(buf, "nx                 an"));
+}
+
+/* ---- Grenzen (setrlimit/prlimit): jede in einem Kind, das danach endet */
+static int kind(void (*fn)(void)) {
+    pid_t c = fork();
+    if (c == 0) {
+        fn();
+        _exit(0);
+    }
+    int st = 0;
+    waitpid(c, &st, 0);
+    return WIFSIGNALED(st) ? 1000 + WTERMSIG(st) : WEXITSTATUS(st);
+}
+
+static void g_nofile(void) {
+    struct rlimit r = {16, 32};
+    if (setrlimit(RLIMIT_NOFILE, &r) != 0) _exit(1);
+    struct rlimit g;
+    if (getrlimit(RLIMIT_NOFILE, &g) != 0 || g.rlim_cur != 16 || g.rlim_max != 32) _exit(2);
+    int last = -1;
+    for (int i = 0; i < 40; i++) {
+        int d = dup(0);
+        if (d < 0) break;
+        last = d;
+    }
+    if (last < 0 || last > 15 || errno != EMFILE) _exit(3);
+    errno = 0;
+    if (dup2(0, 20) != -1 || errno != EBADF) _exit(4);
+    errno = 0;
+    if (fcntl(0, F_DUPFD, 20) != -1 || errno != EINVAL) _exit(5);
+    r.rlim_cur = 64;
+    errno = 0;
+    if (setrlimit(RLIMIT_NOFILE, &r) != -1 || errno != EINVAL) _exit(6); /* weich über hart */
+    /* ohne MANAGE_GROUPS: senken geht, heben nicht */
+    prctl(PR_ULTAR_RIGHTS_DROP, ~0UL, 0, 0, 0);
+    r.rlim_cur = 16, r.rlim_max = 24;
+    if (setrlimit(RLIMIT_NOFILE, &r) != 0) _exit(7);
+    r.rlim_max = 32;
+    errno = 0;
+    if (setrlimit(RLIMIT_NOFILE, &r) != -1 || errno != EPERM) _exit(8);
+}
+
+static void g_as(void) {
+    struct rlimit r = {64u << 20, 64u << 20};
+    /* der Adressraum dieses kleinen Programms ist weit unter 64 MiB */
+    if (setrlimit(RLIMIT_AS, &r) != 0) _exit(1);
+    void *a = mmap(NULL, 1 << 20, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (a == MAP_FAILED) _exit(2);
+    errno = 0;
+    void *b = mmap(NULL, 128u << 20, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (b != MAP_FAILED || errno != ENOMEM) _exit(3);
+    if (sbrk(128 << 20) != (void *)-1) _exit(4);
+}
+
+static void g_nproc(void) {
+    /* als gewöhnlicher Benutzer ohne Rechte: ein Faden (dieser) zählt, mehr als einer ist nicht erlaubt */
+    if (setgid(4711) != 0 || setuid(4711) != 0) _exit(1);
+    prctl(PR_ULTAR_RIGHTS_DROP, ~0UL, 0, 0, 0); /* MANAGE_GROUPS nähme von der Grenze aus */
+    struct rlimit r = {1, 2};
+    if (setrlimit(RLIMIT_NPROC, &r) != 0) _exit(2);
+    errno = 0;
+    pid_t c = fork();
+    if (c == 0) _exit(0);
+    if (c > 0) {
+        waitpid(c, NULL, 0);
+        _exit(3);
+    }
+    if (errno != EAGAIN) _exit(4);
+    /* der weiche Wert darf bis zum harten steigen (ohne Recht) */
+    r.rlim_cur = 2;
+    if (setrlimit(RLIMIT_NPROC, &r) != 0) _exit(5);
+    c = fork();
+    if (c == 0) _exit(0);
+    if (c < 0 || waitpid(c, NULL, 0) != c) _exit(6);
+}
+
+static void g_cpu(void) {
+    struct rlimit r = {1, 3};
+    if (setrlimit(RLIMIT_CPU, &r) != 0) _exit(1);
+    for (volatile unsigned long i = 0;; i++) {
+    }
+}
+
+static volatile int xcpu;
+static void bei_xcpu(int s) { (void)s, xcpu++; }
+static void g_cpu_hart(void) {
+    signal(SIGXCPU, bei_xcpu);
+    struct rlimit r = {1, 2};
+    if (setrlimit(RLIMIT_CPU, &r) != 0) _exit(1);
+    for (volatile unsigned long i = 0;; i++) {
+    }
+}
+
+static void g_fsize(void) {
+    signal(SIGXFSZ, SIG_IGN);
+    struct rlimit r = {1000, 1000};
+    if (setrlimit(RLIMIT_FSIZE, &r) != 0) _exit(1);
+    int fd = open("/tmp/schutztest-fsize", O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) _exit(2);
+    static char b[1500];
+    ssize_t n = write(fd, b, sizeof b);
+    errno = 0;
+    ssize_t m = write(fd, b, 10);
+    int e = errno;
+    close(fd);
+    unlink("/tmp/schutztest-fsize");
+    if (n != 1000) _exit(3);
+    if (m != -1 || e != EFBIG) _exit(4);
+}
+
+static int tief(int n) {
+    volatile char b[4096];
+    b[0] = (char)n;
+    return n ? tief(n - 1) + b[0] : 0;
+}
+static void g_stack_klein(void) {
+    struct rlimit r = {512 << 10, RLIM_INFINITY};
+    if (setrlimit(RLIMIT_STACK, &r) != 0) _exit(1);
+    tief(400); /* 1,6 MiB */
+}
+static void g_stack_normal(void) { tief(400); }
+
+static void g_prlimit_fremd(void) {
+    /* ein Kind wartet; der Vater senkt dessen Grenze, das Kind liest sie */
+    int p[2];
+    if (pipe(p) != 0) _exit(1);
+    pid_t c = fork();
+    if (c == 0) {
+        char x;
+        if (read(p[0], &x, 1) != 1) _exit(5);
+        struct rlimit g;
+        getrlimit(RLIMIT_NOFILE, &g);
+        _exit(g.rlim_cur == 20 && g.rlim_max == 30 ? 0 : 1);
+    }
+    struct rlimit r = {20, 30}, alt;
+    int ok = prlimit(c, RLIMIT_NOFILE, &r, &alt) == 0 && alt.rlim_max >= 30;
+    ok = write(p[1], "x", 1) == 1 && ok;
+    int st = -1;
+    waitpid(c, &st, 0);
+    if (!ok) _exit(2);
+    if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) _exit(3);
+    errno = 0;
+    if (prlimit(999999, RLIMIT_NOFILE, NULL, &alt) != -1 || errno != ESRCH) _exit(4);
+}
+
+static void grenzen(void) {
+    struct rlimit g;
+    check("getrlimit(NOFILE): weich <= hart", getrlimit(RLIMIT_NOFILE, &g) == 0 && g.rlim_cur <= g.rlim_max && g.rlim_cur > 0);
+    errno = 0;
+    check("getrlimit(99) -> EINVAL", getrlimit(99, &g) == -1 && errno == EINVAL);
+    check("RLIMIT_NOFILE: EMFILE an der Grenze, dup2/F_DUPFD darüber, heben nur mit Recht", kind(g_nofile) == 0);
+    check("RLIMIT_AS: mmap und brk über der Grenze -> ENOMEM", kind(g_as) == 0);
+    int k = kind(g_nproc);
+    if (k) printf("       g_nproc: %d\n", k);
+    check("RLIMIT_NPROC: fork über der Grenze -> EAGAIN", k == 0);
+    check("RLIMIT_CPU: weich -> SIGXCPU", kind(g_cpu) == 1000 + SIGXCPU);
+    check("RLIMIT_CPU: hart -> SIGKILL", kind(g_cpu_hart) == 1000 + SIGKILL);
+    check("RLIMIT_FSIZE: gekürzt, darüber EFBIG", kind(g_fsize) == 0);
+    check("RLIMIT_STACK: 512 KiB, 1,6 MiB tief -> SIGSEGV", kind(g_stack_klein) == 1000 + SIGSEGV);
+    check("RLIMIT_STACK: Voreinstellung 8 MiB trägt 1,6 MiB", kind(g_stack_normal) == 0);
+    check("prlimit: Grenze eines anderen Prozesses setzen, ESRCH ohne Prozess", kind(g_prlimit_fremd) == 0);
 }
 
 static void write_to(void *p) { *(volatile char *)p = 1; }
@@ -149,6 +344,8 @@ int main(void) {
         check("/dev/urandom liefert, anders als getrandom", u >= 0 && read(u, r3, sizeof r3) == 64 && memcmp(r3, r1, 64) != 0 && memcmp(r3, r2, 64) != 0);
         if (u >= 0) close(u);
     }
+    cpu_schutz();
+    grenzen();
     printf("SCHUTZTEST: %d Fehler\n", fails);
     printf(fails ? "SCHUTZTEST: FEHLER\n" : "SCHUTZTEST: ALLES OK\n");
     return fails != 0;

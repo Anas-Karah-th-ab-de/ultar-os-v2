@@ -13,6 +13,8 @@ extern crate alloc;
 
 mod acct;
 mod acpi;
+mod cpuschutz;
+mod rlimit;
 mod prio;
 mod apic;
 mod bootslot;
@@ -186,6 +188,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         arch::pat_setzen();
         arch::hwp_an();
         paging::init(mem::top(&boot), fb);
+        cpuschutz::wp_an();
         mem::init(&boot);
         // the random service before anything that needs tokens or sequence numbers (and before the
         // other cores start, so the seeding runs once, undisturbed)
@@ -212,7 +215,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     kernspeed::mark("kern");
     startseite::startbild(15, "p_kern");
     kprintln!(concat!("Ultar-Kern {} – eigener Kernel von ", ultar_brand::vendor!(), " (Rust, ohne Linux)"), env!("CARGO_PKG_VERSION"));
-    kprintln!("[schutz] Prozessor: {}, NX, Netz standardmäßig zu (nichts von außen erreichbar)", *arch::SCHUTZ.lock());
+    kprintln!("[schutz] Prozessor: {}, Netz standardmäßig zu (nichts von außen erreichbar)", cpuschutz::kurz());
     if let Some(f) = boot.fb {
         kprintln!("[kern] Bildschirm {}x{} ({})", f.width, f.height, if f.bgr { "BGR" } else { "RGB" });
     }
@@ -307,8 +310,9 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
 /// Angriffsfläche auf einen Blick (/proc/ultar/sicherheit, Konsole `sicherheit`)
 pub fn sicherheit_text() -> alloc::string::String {
     alloc::format!(
-        "prozessor {}\nnx an\ndma-schutz (vt-d) {}\nnetz von aussen: {}\nping-antwort {}\nverbund {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
-        *arch::SCHUTZ.lock(),
+        "prozessor {}\nnx {}\ndma-schutz (vt-d) {}\nnetz von aussen: {}\nping-antwort {}\nverbund {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
+        cpuschutz::kurz(),
+        if cpuschutz::nx_an() { "an" } else { "AUS (CPU ohne NX)" },
         { if iommu::active() && iommu::fault_status() & 2 != 0 { "an (DMA-Fehler gemeldet)" } else { iommu::state_text() } },
         { let t = firewall::text(); if t.contains("offen ") { "nur geoeffnete ports" } else { "alles zu" } },
         if firewall::PING.load(core::sync::atomic::Ordering::Relaxed) { "an" } else { "aus" },
