@@ -4,7 +4,7 @@ version = "0.9.0"
 edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
-description = "Intel VT-d for the Ultar kernel as pure logic: which identity pages (4 KiB / 2 MiB) cover a set of memory regions without reaching past them, context entries with their domain id, domain ids per device, and the honest overall state of the remapping units - no_std, no hardware access"
+description = "Intel VT-d for the Ultar kernel as pure logic: which identity pages (4 KiB / 2 MiB) cover a set of memory regions without reaching past them, context entries with their domain id, domain ids per device, the honest overall state of the remapping units, entering and removing pages and the per-domain bookkeeping of DMA buffers - no_std, no hardware access"
 
 [lib]
 name = "ultar_iommu"

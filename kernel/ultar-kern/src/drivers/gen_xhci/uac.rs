@@ -16,8 +16,9 @@
 //! The driver has no interrupts: the host controller is pumped by the node's reads and writes and
 //! by the system's tick (`poll`), so [`TDS`] transfers cover more than a tick.
 
+use crate::iommu::dma_alloc;
+use super::free_dma_page;
 use super::{config_ep, ictx, r32, w32, Hc, TRB_CONFIG_EP};
-use crate::mem::alloc_pages;
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -130,7 +131,7 @@ pub(super) fn remove(hc: &mut Hc, slot: u32) {
     {
         crate::kprintln!("[uac] sound card usb{} removed", c.index);
         for d in [c.play.take(), c.record.take()].into_iter().flatten() {
-            d.pages.iter().copied().for_each(crate::mem::free_page);
+            d.pages.iter().copied().for_each(free_dma_page);
         }
     }
     list.retain(|c| !(c.hc == hc.index && c.slot == slot));
@@ -274,7 +275,7 @@ fn drop_ep(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), dci: u32) {
     hc.command(inp, (TRB_CONFIG_EP << 10) | (slot << 24));
     if let Some(i) = hc.rings.iter().position(|r| r.0 == slot && r.1 == dci) {
         let (_, _, ring) = hc.rings.remove(i);
-        crate::mem::free_page(ring.base);
+        free_dma_page(ring.base);
     }
 }
 
@@ -284,7 +285,7 @@ fn set_rate(hc: &mut Hc, slot: u32, ch: &Choice) {
     if !ch.alt.rate_control {
         return;
     }
-    let Some(buf) = alloc_pages(1) else { return };
+    let Some(buf) = dma_alloc(hc.dma, 1) else { return };
     let rate = desc::rate_bytes(ch.rate);
     // SAFETY: `buf` is a page of this function; three bytes are written.
     unsafe { core::ptr::copy_nonoverlapping(rate.as_ptr(), buf as *mut u8, 3) };
@@ -297,7 +298,7 @@ fn set_rate(hc: &mut Hc, slot: u32, ch: &Choice) {
         3,
         buf,
     );
-    crate::mem::free_page(buf);
+    free_dma_page(buf);
 }
 
 /// The state of a direction that was just configured.
@@ -319,13 +320,13 @@ fn dir(ch: &Choice, dci: u32, pages: Vec<u64>, high_speed: bool) -> Dir {
 }
 
 /// One DMA page per transfer; `None` (nothing kept): no memory.
-fn pages() -> Option<Vec<u64>> {
+fn pages(dma: crate::iommu::DmaDev) -> Option<Vec<u64>> {
     let mut pages = Vec::new();
     for _ in 0..TDS {
-        match alloc_pages(1) {
+        match dma_alloc(dma, 1) {
             Some(p) => pages.push(p),
             None => {
-                pages.iter().copied().for_each(crate::mem::free_page);
+                pages.iter().copied().for_each(free_dma_page);
                 return None;
             }
         }
@@ -351,7 +352,7 @@ fn start_dir(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), ch: &Choice) -> Optio
     {
         if let Some(i) = hc.rings.iter().position(|r| r.0 == slot && r.1 == dci) {
             let (_, _, ring) = hc.rings.remove(i);
-            crate::mem::free_page(ring.base);
+            free_dma_page(ring.base);
         }
         return None;
     }
@@ -372,7 +373,7 @@ fn start_dir(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), ch: &Choice) -> Optio
         return None;
     }
     set_rate(hc, slot, ch);
-    let Some(pages) = pages() else {
+    let Some(pages) = pages(hc.dma) else {
         drop_ep(hc, slot, ctx, dci);
         return None;
     };
@@ -389,7 +390,7 @@ fn stop_dir(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: Dir, what: &str) {
     );
     hc.control(slot, 0x01, 11, 0, u16::from(d.choice.alt.iface), 0, 0);
     drop_ep(hc, slot, ctx, d.dci);
-    d.pages.iter().copied().for_each(crate::mem::free_page);
+    d.pages.iter().copied().for_each(free_dma_page);
 }
 
 /// Opens card `index` and starts its streams: returns its serial number.

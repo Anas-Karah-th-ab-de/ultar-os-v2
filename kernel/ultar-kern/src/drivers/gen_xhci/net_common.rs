@@ -3,8 +3,9 @@
 //! auf DMA-Puffer. Jeder Treiber (`rndis`, `cdc_ecm`) behält seine eigene Rahmen-Aufbereitung und
 //! seine eigene Bindung an [`NetDev`]; hier liegt nur der geteilte Teil, damit nichts kopiert wird.
 
+use crate::iommu::dma_alloc;
+use super::free_dma_page;
 use super::{w32, Hc, TRB_NORMAL};
-use crate::mem::alloc_pages;
 
 /// Gleichzeitig armierte Bulk-IN-Übertragungen (eine Seite je Übertragung).
 pub(super) const TDS: usize = 8;
@@ -43,13 +44,13 @@ pub(super) struct InEp {
 }
 
 impl InEp {
-    pub fn new(dci: u32) -> Option<InEp> {
+    pub fn new(dma: crate::iommu::DmaDev, dci: u32) -> Option<InEp> {
         let mut bufs = [0u64; TDS];
         let mut n = 0;
         for b in &mut bufs {
-            let Some(p) = alloc_pages(1) else {
+            let Some(p) = dma_alloc(dma, 1) else {
                 for x in &bufs[..n] {
-                    crate::mem::free_page(*x);
+                    free_dma_page(*x);
                 }
                 return None;
             };
@@ -86,7 +87,7 @@ impl InEp {
     /// Alle DMA-Seiten zurückgeben (Gerät wurde abgezogen).
     pub fn free(&self) {
         for &b in &self.bufs {
-            crate::mem::free_page(b);
+            free_dma_page(b);
         }
     }
 }

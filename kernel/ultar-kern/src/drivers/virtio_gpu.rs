@@ -351,17 +351,17 @@ impl Gpu {
 }
 
 /// The two command pages (kept across starts).
-fn command_pages() -> Option<u64> {
+fn command_pages(dma: crate::iommu::DmaDev) -> Option<u64> {
     let mut kept = KEPT.lock();
     if kept.0.is_none() {
-        kept.0 = crate::mem::alloc_pages(2);
+        kept.0 = crate::iommu::dma_alloc(dma, 2);
     }
     kept.0
 }
 
 /// Picture memory for `wish` bytes if it can be had, else for a smaller mode; bounded by
 /// [`BACKING_MAX_BYTES`] and a share of the RAM. Kept across starts.
-fn picture_memory(wish: u64) -> Option<(u64, u64)> {
+fn picture_memory(dma: crate::iommu::DmaDev, wish: u64) -> Option<(u64, u64)> {
     let mut kept = KEPT.lock();
     if kept.1.is_some() {
         return kept.1;
@@ -375,7 +375,7 @@ fn picture_memory(wish: u64) -> Option<(u64, u64)> {
         }
         tried = bytes;
         let pages = bytes.div_ceil(PAGE);
-        if let Some(base) = crate::mem::alloc_pages(pages as usize) {
+        if let Some(base) = crate::iommu::dma_alloc(dma, pages as usize) {
             kept.1 = Some((base, pages * PAGE));
             return kept.1;
         }
@@ -387,7 +387,7 @@ fn picture_memory(wish: u64) -> Option<(u64, u64)> {
 fn start(transport: Transport) -> Result<Gpu> {
     let features = transport.negotiate(F_EDID)?;
     let ctrl = transport.queue(CTRL_QUEUE, QUEUE_LEN)?;
-    let request = command_pages().ok_or("no memory for the command pages")?;
+    let request = command_pages(transport.dma).ok_or("no memory for the command pages")?;
     let scanouts = if transport.device == 0 { 1 } else { transport.dev_r32(CFG_NUM_SCANOUTS).clamp(1, SCANOUTS_MAX) };
     transport.ready();
     let mut gpu = Gpu {
@@ -415,7 +415,7 @@ fn start(transport: Transport) -> Result<Gpu> {
         }
     }
     let wish = bytes_of(gpu.preferred).max(bytes_of((1920, 1080)));
-    let (backing, backing_bytes) = picture_memory(wish).ok_or("no memory for the picture")?;
+    let (backing, backing_bytes) = picture_memory(gpu.transport.dma, wish).ok_or("no memory for the picture")?;
     gpu.backing.base = backing;
     gpu.backing.bytes = backing_bytes;
     let mode = gpu.modes().first().copied().ok_or("no mode fits the picture memory")?;

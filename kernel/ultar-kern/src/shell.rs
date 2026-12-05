@@ -264,7 +264,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprintln!("anzeige [BxH]  Auflösung zeigen/umstellen (auch: bildschirm);  ton [hz] [ms]  Prüfton;  smbus [adr reg];  zufall");
             kprintln!("platten       Datenträger (platten irq [nvme|ahci=auto|on|off]);  partitionen <n>;  lesen <n> <sektor>");
             kprintln!("netz          Netzwerk-Zustand;  dhcp;  ping <ip>;  ipfest <a.b.c.d/nn> [router]");
-            kprintln!("firewall [offen|zu [tcp|udp] <port> | ping an|aus]  Brandmauer (Standard: alles zu);  sicherheit");
+            kprintln!("firewall [offen|zu [tcp|udp] <port> | ping an|aus]  Brandmauer (Standard: alles zu);  sicherheit;  iommu [probe]");
             kprintln!("gruppen       Gruppen: Speicher und Prozesse je Gruppe, Grenzen, Schutzregeln");
             kprintln!("verbund [an|aus]  Ultar-Verbund: Schalter und Geräte im Netz (auch /proc/ultar/verbund)");
             kprintln!("dateien [pfad]  Dateibaum (FAT der Startpartition + RAM);  zeige <datei>");
@@ -450,6 +450,21 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             Err(e) => kprintln!("{e}"),
         },
         "sicherheit" => kprint!("{}", crate::sicherheit_text()),
+        // DMA domains per device and the transition list (same text as /proc/ultar/iommu)
+        "iommu" => {
+            if args.first().copied() == Some("probe") {
+                // isolation check: virtio-rng is offered a page outside its domain (the device is
+                // switched off afterwards)
+                match crate::drivers::virtio_rng::dma_probe() {
+                    None => kprintln!("iommu probe: kein virtio-rng"),
+                    Some(kept) => {
+                        crate::iommu::report();
+                        kprintln!("iommu probe: fremde seite {}", if kept { "unberuehrt (getrennt)" } else { "BESCHRIEBEN (nicht getrennt)" });
+                    }
+                }
+            }
+            kprint!("{}", crate::iommu::text())
+        }
         // resource groups: use, limits and the dynamic rules (same text as /proc/ultar/gruppen)
         "gruppen" => kprint!("{}", crate::groups::files::table()),
         "verbund" => {

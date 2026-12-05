@@ -3,15 +3,18 @@
 //! Modem-/Chip-Firmware). Mit VT-d übersetzt eine Hardware-Einheit jede Geräte-Adresse über
 //! Seitentabellen; was dort nicht abgebildet ist, löst einen Fehler aus statt eines Zugriffs.
 //!
-//! Stufe 1 (hier): die zweite Übersetzungsebene bildet **nur den Arbeitsspeicher der Firmware-Karte**
-//! 1:1 ab (plus die RMRR-Bereiche der Firmware) und sonst nichts – mit 2-MiB-Seiten nur dort, wo der
-//! ganze 2-MiB-Block in einem Bereich liegt, an unausgerichteten Rändern mit 4-KiB-Seiten
-//! (Rechnung: `ultar-iommu`, host-getestet). Damit laufen alle Treiber unverändert weiter (ihre
-//! DMA-Puffer liegen im RAM), aber kein Gerät erreicht Firmware, SMRAM, MMIO-Register anderer Geräte
-//! oder Speicherlöcher. Jedes Gerät des PCI-Scans hat eine **eigene Domäne** (eigene Domain-ID im
-//! Kontexteintrag, eigene Seitentabelle); alle übrigen Requester-IDs teilen die Domäne 1. **Noch
-//! bildet jede Domäne denselben RAM ab: ein Gerät erreicht damit noch den RAM des Kerns und anderer
-//! Geräte.** Nur seine Puffer je Domäne ist Stufe 2 (docs/integration/iommu.md, OFFEN-PLAN 7.12).
+//! Stufe 1: nur der Arbeitsspeicher der Firmware-Karte (plus RMRR) ist überhaupt abbildbar – mit
+//! 2-MiB-Seiten nur dort, wo der ganze 2-MiB-Block in einem Bereich liegt, an unausgerichteten
+//! Rändern mit 4-KiB-Seiten (Rechnung: `ultar-iommu`, host-getestet); kein Gerät erreicht
+//! Firmware, SMRAM, MMIO-Register anderer Geräte oder Speicherlöcher.
+//!
+//! Stufe 2 (OFFEN-PLAN 7.12): jedes Gerät des PCI-Scans hat eine **eigene Domäne** (eigene
+//! Domain-ID, eigene Seitentabelle), die **nur seine DMA-Puffer** abbildet (`dma::dma_alloc`
+//! trägt ein, `dma::dma_free` trägt aus und leert die IOTLB, dann erst wird der Speicher frei)
+//! und die RMRR-Bereiche, die die Firmware für dieses Gerät nennt. Alle übrigen Requester-IDs
+//! teilen die Domäne 1 mit nur den RMRR-Bereichen. Übergang: Treiber der Liste
+//! `dma::UEBERGANG` (noch nicht umgestellt) bekommen beim Binden für ihre Domäne die Tabelle mit
+//! dem ganzen RAM ([`FULL`]) – nur sie (docs/integration/iommu.md).
 //!
 //! Fail-closed: hat die Maschine VT-d, bekommt ein Gerät nur dann einen Treiber, wenn die Einheit,
 //! die es übersetzt (DRHD-Geräte-Scopes bzw. INCLUDE_PCI_ALL), eingeschaltet ist ([`dma_blocked`]).
@@ -20,12 +23,15 @@
 //! Unterbrechungs-Umleitung bleibt aus: die MSI (`msi`) behalten das einfache Format. Nur die
 //! DMA-Umleitung wird eingeschaltet.
 
-use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 
+mod dma;
 mod dmar;
+mod domains;
 mod tables;
-use dmar::{owner, reserved_regions, units};
-use tables::{build_root, build_slpt, check_edges, ram_regions};
+pub use dma::{attach, dma_alloc, dma_free, text, DmaDev};
+use dmar::{owner, units};
+use domains::{build, print_domains, Built};
 
 // VT-d-Register (Spec §10.4), Offsets ab der Einheiten-Basis
 const VER: u64 = 0x00;
@@ -108,17 +114,39 @@ static UNITS: spin::Mutex<alloc::vec::Vec<Unit>> = spin::Mutex::new(alloc::vec::
 /// [`State::Partial`] (the units above stay off, their devices get no driver), never complete.
 const MAX_UNITS: usize = 64;
 
-/// A device with a domain of its own: requester id, domain id, root of its second-level table.
+/// A device with a domain of its own: requester id, domain id, root of its second-level table,
+/// where its context entry lies, what the table maps and which driver has the device.
 struct Domain {
     bus: u8,
     dev: u8,
     func: u8,
     did: u16,
     slpt: u64,
+    /// Physical address of the device's context entry (set by `build_root`).
+    ctx: u64,
+    /// The pages of `slpt` with their users: the RMRR of the device and its DMA buffers.
+    space: ultar_iommu::space::Space,
+    /// Driver bound last (`attach`).
+    driver: Option<&'static str>,
+    /// The context entry points at the whole-RAM table [`FULL`] (driver in the transition list).
+    full: bool,
 }
 
 /// The per-device domains [`init`] built, in scan order.
 static DOMAINS: spin::Mutex<alloc::vec::Vec<Domain>> = spin::Mutex::new(alloc::vec::Vec::new());
+/// The shared domain 1 (requester ids without a device of their own): its table and bookkeeping.
+/// It maps the RMRR regions only.
+static SHARED: spin::Mutex<(u64, ultar_iommu::space::Space)> =
+    spin::Mutex::new((0, ultar_iommu::space::Space::new()));
+/// The table with the whole RAM (and every RMRR): only for domains of drivers in the transition
+/// list (`dma::UEBERGANG`).
+static FULL: AtomicU64 = AtomicU64::new(0);
+/// Depth of every second-level table (3 or 4).
+static LEVELS: AtomicU32 = AtomicU32::new(4);
+/// A unit without coherent page walks (ECAP.C = 0) is on: table writes go back to memory.
+static FLUSH: AtomicBool = AtomicBool::new(false);
+/// A unit with caching mode (CAP.CM) is on: entering a page needs an IOTLB invalidation too.
+static CACHING: AtomicBool = AtomicBool::new(false);
 /// Registerbasis der ersten Einheit (für die Fehlerstatus-Abfrage).
 static BASE0: AtomicU64 = AtomicU64::new(0);
 
@@ -301,103 +329,6 @@ fn print_units() {
     }
 }
 
-/// RAM of the firmware map and the reserved regions (RMRR, each said in a line), as whole 4 KiB
-/// pages, sorted, merged and cut at the table's limit; with the number of ranges kept and of RAM
-/// regions.
-fn dma_ranges(
-    t: u64,
-    boot: &crate::efi::Boot,
-    levels: u32,
-) -> (alloc::vec::Vec<(u64, u64)>, usize, usize) {
-    let reserved = reserved_regions(t);
-    for (first, last) in &reserved {
-        crate::kprintln!("[iommu] reserved region {first:#x}..={last:#x} stays reachable (RMRR)");
-    }
-    let ram = ram_regions(boot);
-    let ram_n = ram.len();
-    let mut ranges: alloc::vec::Vec<(u64, u64)> =
-        ram.iter().chain(reserved.iter()).copied().collect();
-    let kept = ultar_iommu::normalize(&mut ranges, 1u64 << (12 + 9 * levels));
-    ranges.truncate(kept);
-    (ranges, kept, ram_n)
-}
-
-/// A domain of its own for every device of the scan: own domain id, own second-level table. Stage 1
-/// fills each with the same mapping as the shared one (only its own buffers: OFFEN-PLAN 7.12). A
-/// device beyond the domain ids stays in the shared domain; `None`: no memory for a table.
-fn device_domains(
-    devs: &[crate::pci::PciDev],
-    did_count: u32,
-    ranges: &[(u64, u64)],
-    levels: u32,
-) -> Option<alloc::vec::Vec<Domain>> {
-    let mut domains = alloc::vec::Vec::new();
-    for (i, d) in devs.iter().enumerate() {
-        let Some(did) = ultar_iommu::device_domain(i, did_count) else {
-            crate::kprintln!(
-                "[iommu] {}: no domain id left (units offer {did_count}) - shared domain",
-                d.id()
-            );
-            continue;
-        };
-        let slpt = build_slpt(ranges, levels)?;
-        domains.push(Domain {
-            bus: d.bus,
-            dev: d.dev,
-            func: d.func,
-            did,
-            slpt,
-        });
-    }
-    Some(domains)
-}
-
-/// The tables must end exactly at the ranges' edges, otherwise nothing is switched on: the number
-/// of edges checked, or `None` (with a line) at the first wrong one.
-fn checked_edges(
-    shared: u64,
-    domains: &[Domain],
-    levels: u32,
-    ranges: &[(u64, u64)],
-) -> Option<usize> {
-    let mut edges = 0;
-    for slpt in core::iter::once(shared).chain(domains.iter().map(|d| d.slpt)) {
-        match check_edges(slpt, levels, ranges) {
-            Ok(e) => edges += e,
-            Err(a) => {
-                crate::kprintln!("[iommu] table check failed at {a:#x} - DMA drivers stay locked");
-                return None;
-            }
-        }
-    }
-    Some(edges)
-}
-
-/// Boot lines: the devices with a domain of their own and the first ranges the table check saw.
-fn print_domains(own: usize, edges: usize, ranges: &[(u64, u64)]) {
-    let mut line = alloc::string::String::new();
-    for d in DOMAINS.lock().iter() {
-        line.push_str(&alloc::format!(
-            " {:02x}:{:02x}.{}={}",
-            d.bus,
-            d.dev,
-            d.func,
-            d.did
-        ));
-    }
-    crate::kprintln!(
-        "[iommu] {own} device domain(s), the rest in domain {}:{line}",
-        ultar_iommu::SHARED_DOMAIN
-    );
-    let mut r = alloc::string::String::new();
-    for (first, last) in ranges.iter().take(8) {
-        r.push_str(&alloc::format!(" {first:#x}..={last:#x}"));
-    }
-    crate::kprintln!(
-        "[iommu] table check: {edges} range edges exact (4 KiB pages at unaligned edges):{r}"
-    );
-}
-
 /// Switches the units on (at most [`MAX_UNITS`]) and keeps the outcome: protection counts as on
 /// only when every unit the DMAR names translates. How many translate, and the state.
 fn switch_on(bases: &[u64]) -> (usize, State) {
@@ -419,8 +350,8 @@ fn switch_on(bases: &[u64]) -> (usize, State) {
     (ok, state)
 }
 
-/// DMAR lesen, zweite Ebenen (eine gemeinsame, eine je Gerät aus `devs`, dem PCI-Scan) und
-/// Wurzeltabelle bauen, alle Einheiten einschalten. Nach `pci::scan`, vor `bind_all` (bevor Treiber
+/// DMAR lesen, zweite Ebenen (ganzer RAM für den Übergang, gemeinsame Domäne 1 mit den RMRR,
+/// eine je Gerät aus `devs`, dem PCI-Scan, mit seinen RMRR) und Wurzeltabelle bauen, alle Einheiten einschalten. Nach `pci::scan`, vor `bind_all` (bevor Treiber
 /// mit DMA beginnen). The firmware map (`boot`) says which memory
 /// the devices may reach. The outcome is kept as [`State`]: the driver binding asks
 /// [`dma_blocked`] for every device, so a device whose unit did not switch on gets no driver.
@@ -445,24 +376,18 @@ pub fn init(rsdp: u64, boot: &crate::efi::Boot, devs: &[crate::pci::PciDev]) {
     let Some((levels, aw)) = address_width(first_cap) else {
         return;
     };
-    let (ranges, kept, ram_n) = dma_ranges(t, boot, levels);
-    let Some(shared) = build_slpt(&ranges, levels) else {
-        crate::kprintln!("[iommu] no memory for page tables - DMA drivers stay locked");
+    let Some(Built { root, edges, own, ranges, ram_n }) = build(t, boot, devs, did_count, (levels, aw)) else {
         return;
     };
-    let Some(domains) = device_domains(devs, did_count, &ranges, levels) else {
-        crate::kprintln!("[iommu] no memory for page tables - DMA drivers stay locked");
-        return;
-    };
-    let Some(edges) = checked_edges(shared, &domains, levels, &ranges) else {
-        return;
-    };
-    let Some(root) = build_root(shared, aw, &domains) else {
-        crate::kprintln!("[iommu] no memory for the root table - DMA drivers stay locked");
-        return;
-    };
-    let own = domains.len();
-    *DOMAINS.lock() = domains;
+    let kept = ranges.len();
+    for &b in &bases {
+        if rd64(b, ECAP) & 1 == 0 {
+            FLUSH.store(true, Ordering::Relaxed);
+        }
+        if rd64(b, CAP) & (1 << 7) != 0 {
+            CACHING.store(true, Ordering::Relaxed);
+        }
+    }
     ROOT.store(root, Ordering::Relaxed);
     let (ok, state) = switch_on(&bases);
     print_units();

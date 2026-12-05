@@ -1,7 +1,8 @@
 //! virtio 1.x über PCI (moderne Schnittstelle): Fähigkeiten lesen, Gerät aushandeln, geteilte Warteschlangen.
 //! Grundlage für virtio-blk, virtio-net, virtio-rng, virtio-gpu (später -input) – Standard in VMs und Servern.
 
-use crate::mem::{alloc_pages, PAGE};
+use crate::iommu::{dma_alloc, DmaDev};
+use crate::mem::PAGE;
 use crate::pci::PciDev;
 use core::ptr::{read_volatile, write_volatile};
 use core::sync::atomic::{fence, Ordering};
@@ -28,6 +29,8 @@ pub struct Transport {
     notify: u64,
     notify_mul: u32,
     pub device: u64,
+    /// The device as owner of its DMA buffers (`iommu::dma_alloc`).
+    pub dma: DmaDev,
 }
 
 const ST_ACK: u8 = 1;
@@ -35,6 +38,11 @@ const ST_DRIVER: u8 = 2;
 const ST_DRIVER_OK: u8 = 4;
 const ST_FEATURES_OK: u8 = 8;
 pub const F_VERSION_1: u64 = 1 << 32;
+/// VIRTIO_F_ACCESS_PLATFORM (virtio 1.2 §6): the device's DMA goes through the platform's IOMMU.
+/// Always taken when offered: the driver hands out device addresses from `iommu::dma_alloc`
+/// (identity, address = physical address), which is right with and without translation. A device
+/// that offers it refuses FEATURES_OK without it (QEMU `iommu_platform=on`).
+const F_ACCESS_PLATFORM: u64 = 1 << 33;
 
 unsafe fn w8(a: u64, v: u8) {
     write_volatile(a as *mut u8, v)
@@ -88,7 +96,7 @@ impl Transport {
         if common == 0 || notify == 0 {
             return Err("keine moderne virtio-Schnittstelle (nur Altgerät)".into());
         }
-        Ok(Transport { common, notify, notify_mul: mul, device })
+        Ok(Transport { common, notify, notify_mul: mul, device, dma: DmaDev::of(d) })
     }
 
     /// Zurücksetzen, Merkmale aushandeln. Liefert die angenommenen Merkmale.
@@ -107,7 +115,7 @@ impl Transport {
             w32(c, 1);
             let hi = r32(c + 4) as u64;
             let dev = lo | hi << 32;
-            let take = dev & (wanted | F_VERSION_1);
+            let take = dev & (wanted | F_VERSION_1 | F_ACCESS_PLATFORM);
             if take & F_VERSION_1 == 0 {
                 return Err("Gerät kann virtio 1.0 nicht".into());
             }
@@ -133,9 +141,9 @@ impl Transport {
             }
             w16(c + 24, size);
             let n = size as u64;
-            let desc = alloc_pages(1).ok_or("kein Speicher")?;
-            let avail = alloc_pages(1).ok_or("kein Speicher")?;
-            let used = alloc_pages(1).ok_or("kein Speicher")?;
+            let desc = dma_alloc(self.dma, 1).ok_or("kein Speicher")?;
+            let avail = dma_alloc(self.dma, 1).ok_or("kein Speicher")?;
+            let used = dma_alloc(self.dma, 1).ok_or("kein Speicher")?;
             debug_assert!(16 * n <= PAGE && 8 * n + 6 <= PAGE);
             w64(c + 32, desc);
             w64(c + 40, avail);
