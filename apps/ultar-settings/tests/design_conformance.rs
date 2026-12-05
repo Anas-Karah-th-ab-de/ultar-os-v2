@@ -45,6 +45,8 @@ struct Row {
     w: f32,
     h: f32,
     rgb: Option<[u8; 3]>,
+    /// x of the colour sample (board pixels), chosen by `make_board_manifest.py` `sample_x`.
+    sx: f32,
     theme: ThemeKind,
     lang: Lang,
     offset: f32,
@@ -84,6 +86,7 @@ fn manifest(board: &str) -> Vec<Row> {
                 },
                 lang: if f[15] == "en" { Lang::En } else { Lang::Ar },
                 offset: n(f[16]),
+                sx: n(f[17]),
             }
         })
         .collect()
@@ -332,11 +335,7 @@ fn compare(
         diff.push(d);
     }
     if let Some(want) = row.rgb {
-        let px = if row.w < 16.0 {
-            row.x + row.w / 2.0
-        } else {
-            row.x + 6.0
-        };
+        let px = row.sx;
         if let Some(got) = pixel(&b.canvas, px, row.y + row.h / 2.0 - row.offset) {
             if (0..3).any(|i| (i32::from(got[i]) - i32::from(want[i])).abs() > COLOUR_TOL) {
                 diff.push(format!("colour {got:?} (board {want:?})"));

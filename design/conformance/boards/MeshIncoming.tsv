@@ -1,3 +1,3 @@
-# board	i	act	role	name	disabled	checked	x	y	w	h	rgb	board_w	board_h	theme	lang	offset
-MeshIncoming	38	mesh.decline	button	رفض	0	-	601.88	575.17	65.42	32	27,31,39	1440	900	dark	ar	0
-MeshIncoming	39	mesh.accept	button	قبول	0	-	505	575.17	88.88	32	212,167,44	1440	900	dark	ar	0
+# board	i	act	role	name	disabled	checked	x	y	w	h	rgb	board_w	board_h	theme	lang	offset	sx
+MeshIncoming	38	mesh.decline	button	رفض	0	-	601.88	575.17	65.42	32	27,31,39	1440	900	dark	ar	0	607.88
+MeshIncoming	39	mesh.accept	button	قبول	0	-	505	575.17	88.88	32	212,167,44	1440	900	dark	ar	0	511

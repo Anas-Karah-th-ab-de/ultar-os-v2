@@ -111,9 +111,15 @@ Ratchet: `design/conformance/known-boards.txt`. Recorded in November 2026 (unche
 boards and the six settings boards match except
    `InstallerDrivers#7 installer.drivers.fetch` (disabled, no network service);
    `CompactDisplay#9 display.orientation` – "automatic" needs the sensors service (auto-rotate);
-   `Account#38 account.username` – the board's sample point lies on a glyph of "anas": 7 instead
-   of ≤ 6 per channel (anti-aliasing of Chrome vs. our rasteriser, geometry is OK). Compact list
-  of ≤ 6 per channel (anti-aliasing of Chrome vs. our rasteriser, geometry is OK).
+   `Account#39 account.username` – the field sits 17 points lower than on the board, so the colour
+   sample hits the card instead of the field.
+
+Colour sample (`make_board_manifest.py` `sample_x`, column `sx` of the manifest; the four
+tests sample at the same place): the vertical middle of the box, x = centre for boxes narrower than 16, else 6 points in from the left edge;
+for text fields 6 points in from the end of their text direction (left-to-right field: right edge), so the point
+lies on the field's surface and not on the placeholder or the typed value. Before (until 2026-12-05) the point of
+`SettingsDisplayLight` `settings.search` lay on the edge of the "S" of "Search settings": Chrome for Testing 158
+gave 241, the runner's Chrome 255 – more than `RGB_TOLERANCE` 12, so the CI job "Design conformance" failed.
 
 ### Toolkit gaps recorded when the app was written (unchecked on 4eee87dd)
 
