@@ -2,6 +2,12 @@
 
 Stand 02.12.2026 · `main` nach USB-Tonkarten · KM Code Craft
 
+**Nachtrag 05.12.2026 (Beelink, Abbild `1e1526d`):** am Gerät belegt sind der Start, NVMe mit Unterbrechungen
+(MSI-X) samt Startwächter, die Type-C-Erkennung der Anzeige ohne Dock (`tc=…6:legacy`) und das Laden der
+Bluetooth-Firmware (sie ist im Release-Bau). Weiter offen am Gerät: Unterbrechungen für xHCI, AHCI, HDA; der
+Hänger in der Geräteerkennung (Ursache ungeklärt); Thunderbolt-Modus mit Dock; Koppeln/Verbinden über Bluetooth.
+Wo die Tabellen unten älteres sagen, gilt dieser Nachtrag; Gesamtstand: `docs/STAND.md`.
+
 Was an Treibern **abgeschlossen** ist und was nicht – nachgesehen im Code (`kernel/ultar-kern/src/drivers`,
 `drivers/kernel/*`), im CI-Lauf auf .8 vom 02.12. (`main` 8829054, bis SETTINGS) und in dem, was am Beelink (server3)
 gelaufen ist. Was zu tun bleibt, steht nach Wichtigkeit in `docs/OFFEN-PLAN.md` Abschnitt 4.

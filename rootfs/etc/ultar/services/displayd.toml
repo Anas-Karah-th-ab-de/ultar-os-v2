@@ -1,4 +1,4 @@
-# Display service (docs/integration/display-account-services.md): follows the
+# Display service (docs/integration/system-services.md): follows the
 # compositor's displays and the display settings of settingsd, sends the
 # arrangement to the compositor (right ui.output-config in
 # compositor-rights.toml, by its user id 817) and answers display.* on the

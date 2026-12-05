@@ -66,7 +66,7 @@ weckte pünktlich zur Minute).
 „✅ Test" = durch automatische Tests abgedeckt (`cargo test -p ultar-shell`), „✅ A30" = am Gerät geprüft.
 
 Ebenfalls am A30 gefunden und behoben: **WLAN „verbunden", aber kein Internet** (Datenport des
-Samsung-Treibers gesperrt durch doppelte/hart beendete wpa_supplicant-Instanz) – Details in `docs/A30-WLAN.md`.
+Samsung-Treibers gesperrt durch doppelte/hart beendete wpa_supplicant-Instanz) – Details in `devices/a30/docs/A30-WLAN.md`.
 
 ## Gerätetests ohne Finger
 `tools/uinject.c` (statisch, aarch64) speist Berührungen und Tasten in die Eingabegeräte ein:

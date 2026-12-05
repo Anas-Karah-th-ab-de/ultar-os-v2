@@ -1,5 +1,5 @@
 //! ultar-llm – lokales Sprachmodell als Dienst im Rust-Kern von Ultar OS (Handy und Desktop).
-//! Doku: docs/LLM-DIENST.md
+//! Doku: docs/legacy/LLM-DIENST.md
 
 pub mod client;
 pub mod config;

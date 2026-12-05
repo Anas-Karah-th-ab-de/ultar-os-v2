@@ -5,7 +5,7 @@ Neue Dateien (nichts Gemeinsames angefasst):
   + `Cod3035Codec` (setzt ALSA-Controls per Name über /dev/snd/controlC0). Standalone kompilierbar
   (nur std + extern ioctl), `rustc --test` grün (ioctl-Nummern/Volume-Skalierung).
 - `tools/codectest.c` → statisches Binary `/mnt/user-data/outputs/codectest`.
-- `docs/A30-AUDIO-CODEC.md` – begründete Sequenz + Geräte-Testanleitung.
+- `devices/a30/docs/A30-AUDIO-CODEC.md` – begründete Sequenz + Geräte-Testanleitung.
 
 ## Für Subpaket Audio-1 / ultar-audio
 `codec_cod3035.rs` definiert dasselbe `trait Codec`, das die ABOX-Engine erwartet. Zusammenführen:

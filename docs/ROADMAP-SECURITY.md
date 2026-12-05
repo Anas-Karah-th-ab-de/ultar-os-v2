@@ -44,6 +44,12 @@ nennen `desktop` in `editions`).
 
 ### Stand 7.2 (04.12.2026): Dienste ohne eigenen Benutzer
 
+**Entscheidung des Inhabers (05.12.2026):** `updated`, `firstboot`, `verbund` und der Entwickler-Zugang `ultar-sshd`
+laufen **bewusst weiter als root**; die Begründungen unten gelten, die genannten Auswege sind keine Arbeit vor der
+Freigabe. Der Verbund ist bei der Installation wählbar, eine Lieferung ohne Verbund ist auf Kundenwunsch möglich.
+Das alte Linux-Abbild ist gestrichen; Updates alter A30-Installationen entfallen. `seat` mit Benutzer 848 ist in
+QEMU belegt, am Gerät noch nicht.
+
 **Ergebnis (Stand 04.12.2026 nachts, zweite Runde, Zweig `offen/sshd-seat`):** Im Baum sind noch **drei** Dienste ohne eigenen Benutzer
 beschrieben: `updated`, `firstboot`, `verbund`. Jeder steht mit drei prüfbaren Angaben in `ROOT_ALLOWED`
 (`ultar-init/tests/shipped_services.rs`) und wortgleich in seiner Dienstdatei (`# root:` Vorrecht, `# root-why:`

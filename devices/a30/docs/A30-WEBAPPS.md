@@ -46,7 +46,7 @@ erst, wenn der A30-Ton läuft (ABOX-Calliope-Firmware + SMA1301 „Power Up" –
 Ergebnis-Binary → `/usr/lib/ultar/librespot`.
 
 ## Telegram
-Separat als **nativer Client (grammers/MTProto, offizielle API)** umgesetzt – siehe docs/A30-TELEGRAM.md
+Separat als **nativer Client (grammers/MTProto, offizielle API)** umgesetzt – siehe devices/a30/docs/A30-TELEGRAM.md
 (eigenes Paket). Alternativ bis dahin Web über webapp.sh (`https://web.telegram.org/a/`).
 
 ## Grenzen (ehrlich)

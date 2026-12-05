@@ -90,7 +90,7 @@ PROGRAMS="$PROGRAMS ultar-launcher ulaunch ultar-sessiond ultar-powerd ultar-not
 # and the camera service for them (docs/integration/ultar-foreign.md, Camera): started only when an
 # Android app the person allowed is about to use the camera
 PROGRAMS="$PROGRAMS ultar-foreign ultar-camerad"
-# the model service of the helper (docs/LLM-DIENST.md): static, computes on the processor; started by
+# the model service of the helper (docs/legacy/LLM-DIENST.md): static, computes on the processor; started by
 # ultar-llm-bus when the person switches the helper on and a model lies in /data/ultar/models. With
 # LLM_GPU_DIR=<dir from scripts/build-ultar-llm-gpu.sh> the build for the graphics unit comes along too
 # (/usr/lib/ultar/llm-gpu); the service hands over to it where the package grafik-laufzeit is installed.

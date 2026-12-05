@@ -86,4 +86,4 @@ ucmd.ps1 "ultar-llm bench --tokens 32"
 
 Katalog, Empfehlung nach Gerät und Herunterladen von Hugging Face/Ollama (`src/models.rs`), Bilder über llama.cpp-mtmd
 (Feature `vision`, jetzt Standard; Projektor `mmproj-<id>.gguf` neben dem Modell) – Beschreibung und Tabelle in
-`docs/SYSTEM-ASSISTENT.md`. Neue Befehle: `catalog`, `recommend`, `pull`, `ask --image`; Schnittstelle `GET /ultar/catalog`.
+`docs/legacy/SYSTEM-ASSISTENT.md`. Neue Befehle: `catalog`, `recommend`, `pull`, `ask --image`; Schnittstelle `GET /ultar/catalog`.

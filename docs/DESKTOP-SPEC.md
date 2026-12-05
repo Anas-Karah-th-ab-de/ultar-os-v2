@@ -109,7 +109,7 @@ Dazu ein Zufallstest je Fläche (10 000 zufällige Eingaben): kein Absturz, kein
 4. Installer + Ersteinrichtung – Abschnitt 6.
 5. Grund-Apps – Abschnitt 9, dann Ultar Store und Komponenten – Abschnitt 7.
 
-Fortschritt je Fläche: geplant als `docs/ui/README.md` (noch nicht erzeugt); bis dahin `docs/ui/CLICKS.md` und `docs/STATUS.md`.
+Fortschritt je Fläche: geplant als `docs/ui/README.md` (noch nicht erzeugt); bis dahin `docs/ui/CLICKS.md` und `docs/STAND.md`.
 
 ---
 
