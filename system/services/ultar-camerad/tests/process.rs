@@ -157,7 +157,13 @@ fn pictures_only_while_the_person_allows_and_the_service_only_while_needed() {
     let mut service = start(&world, &socket, &node);
     assert!(wait_until(WAIT, || socket.exists()));
     let foreign = world.client("system.foreign");
-    assert!(foreign.call(&Prepare {}, WAIT).unwrap().present);
+    // the socket can be there before the service registered on the bus: ask until it answers
+    let mut prepared = None;
+    assert!(wait_until(WAIT, || {
+        prepared = foreign.call(&Prepare {}, WAIT).ok();
+        prepared.is_some()
+    }));
+    assert!(prepared.unwrap().present);
     // the shell's green mark (S23): who gets the pictures, from the service that hands
     // them out
     let mut mark = Marks::new(&world);
