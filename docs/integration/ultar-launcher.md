@@ -156,7 +156,9 @@ while the log service is away (`ultar_init::output::Forwarder`); the launcher's 
 Status pipe: number in `ULTAR_CELL_STATUS_FD`, lines `CELL`, `READY`, `FAIL`, `EXIT`, `SIGNAL` (first end wins;
 a stage 1 that ends without a word is a lost helper, `Setup(117)`).
 App environment (nothing else of the launcher's): `PATH=/usr/bin:/bin`, `HOME=/data`, `TMPDIR=/tmp`,
-`ULTAR_APP_ID`, and `ULTAR_ACTIVATION_TOKEN` (window role, first start only).
+`ULTAR_APP_ID`, `ULTAR_APP_DEVICE_ID` (its per-app id from the installation secret, `src/ident.rs`,
+docs/DEVICE-IDENTITY.md §12; left out without a usable secret) and `ULTAR_ACTIVATION_TOKEN` (window role,
+first start only).
 
 Platform (detected at start by `--probe`, never assumed; record `launcher.platform`): `ids` (root on Linux,
 `set_id` on Ultar), `cell`, `net`, `groups`, file binds, Ultar rights. A missing `ids|cell|groups|net` refuses

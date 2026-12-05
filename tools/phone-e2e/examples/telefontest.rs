@@ -32,6 +32,9 @@ impl Host for NoHost {
     }
     fn window(&mut self, _op: WindowOp) {}
     fn open_settings(&mut self) {}
+    fn device_ids(&mut self) -> ultar_phone::ident::DeviceIds {
+        ultar_phone::ident::DeviceIds::default()
+    }
 }
 
 type App = PhoneApp<BusPort, NoHost>;

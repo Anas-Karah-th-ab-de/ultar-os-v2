@@ -95,6 +95,14 @@ phone.share.body = Die Gegenseite sieht alles auf deinem Bildschirm, bis du das 
 phone.share.confirm = Teilen
 phone.cancel = Abbrechen
 
+# Device identity (*#06#)
+phone.ids.title = Geräteidentität
+phone.ids.imei = IMEI
+phone.ids.code = Gerätekennung
+phone.ids.serial = Seriennummer
+phone.ids.none = Nicht verfügbar
+phone.ids.close = Schließen
+
 # Wie ein Anruf endete
 phone.end.local = Anruf beendet · { $time }
 phone.end.remote = Die Gegenseite hat aufgelegt · { $time }

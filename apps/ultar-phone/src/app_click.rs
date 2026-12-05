@@ -31,7 +31,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
     pub(crate) fn dial(&mut self, way: Way, number: String, video: bool) -> bool {
         match self.port.send(Request::Dial(Dial { way, number, video })) {
             Ok(_) => {
-                self.model.digits.clear();
+                self.model.clear_number();
                 self.model.dismissed = None;
                 true
             }
@@ -73,6 +73,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
                 let text = self.ui.text(node).map(str::to_owned).unwrap_or_default();
                 let before = self.model.number();
                 self.model.set_typed(&text);
+                self.load_ids_if_asked();
                 // Rebuild only when the field must show something else than what was typed.
                 self.model.number() != text || before != self.model.number()
             }
@@ -137,7 +138,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
             Click::DeclineMessage(id) => self.decline_with_message(id),
             Click::Mute => self.send(Request::Mute(Mute { on: !muted })),
             Click::Keypad => {
-                self.model.keypad = true;
+                self.model.keypad = Some(String::new());
                 true
             }
             Click::Hold(id) => {
@@ -181,16 +182,27 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
 
     fn digit(&mut self, key: char) -> bool {
         match self.model.screen() {
-            Screen::InCall(id) if self.model.keypad => {
+            Screen::InCall(id) if self.model.keypad.is_some() => {
                 let tone = u8::try_from(key).unwrap_or(b'0');
                 let failed = self.send(Request::Dtmf(Dtmf { id, key: tone }));
-                if !failed {
-                    self.model.tones.push(key);
+                if let (false, Some(tones)) = (failed, self.model.keypad.as_mut()) {
+                    tones.push(key);
                 }
                 true
             }
-            Screen::Dial => self.model.push_key(key),
+            Screen::Dial => {
+                let changed = self.model.push_key(key);
+                self.load_ids_if_asked();
+                changed
+            }
             _ => false,
+        }
+    }
+
+    /// Reads the device identity when `*#06#` just opened its dialog.
+    fn load_ids_if_asked(&mut self) {
+        if let Some(Dialog::DeviceIds(ids)) = &mut self.model.dialog {
+            *ids = self.host.device_ids();
         }
     }
 
@@ -251,10 +263,9 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
     }
 
     pub(crate) fn close_dialog(&mut self) -> bool {
-        let open = self.model.dialog.is_some() || self.model.keypad;
+        let open = self.model.dialog.is_some() || self.model.keypad.is_some();
         self.model.dialog = None;
-        self.model.keypad = false;
-        self.model.tones.clear();
+        self.model.keypad = None;
         open
     }
 

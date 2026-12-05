@@ -98,7 +98,8 @@ impl World {
              accept_missing = [{}]\nmax_running = 8\nstop_grace_ms = 500\n\
              [paths]\nstate_dir = \"{d}/state\"\ndata_root = \"{d}/appdata\"\ncell_root = \"{d}/cells\"\n{group}\
              system_keys = \"{d}/keys/system\"\nstore_keys = \"{d}/keys\"\nprograms_root = \"{d}/programs\"\n\
-             compositor_rights = \"{d}/share/compositor-apps.toml\"\noutput_socket = \"{d}/out.sock\"\n",
+             compositor_rights = \"{d}/share/compositor-apps.toml\"\noutput_socket = \"{d}/out.sock\"\n\
+             ident_secret = \"{d}/ident/secret\"\n",
             accept.join(", "),
             d = self.dir.display()
         )

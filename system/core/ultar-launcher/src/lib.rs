@@ -49,6 +49,7 @@ pub mod follow;
 pub mod foreign;
 pub mod free;
 pub mod handover;
+pub mod ident;
 pub mod install;
 mod instances;
 pub mod jobs;

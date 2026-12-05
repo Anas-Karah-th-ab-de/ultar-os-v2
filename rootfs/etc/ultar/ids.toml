@@ -95,6 +95,10 @@ accountrelay = 838
 # The update service runs as root (raw A/B partitions), but root without file_admin passes no
 # permission check on the Ultar kernel: its bus and log sockets are open to this group.
 updated = 841
+# The installation secret of the device identity (/data/ultar/ident/secret, 0640 root:ident, folder
+# 0750; docs/DEVICE-IDENTITY.md §12): written by the boot step `ident` (ultar-ident publish), read
+# by the launcher, which hands each app its own per-app id derived from it. Nobody else.
+ident = 849
 
 [members]
 busd = ["logd"]
@@ -140,6 +144,8 @@ updated = ["busd", "logd"]
 foreign = ["busd", "logd"]
 camerad = ["busd", "logd"]
 contactsd = ["busd", "logd"]
+# The launcher derives the per-app ids from the installation secret (see [groups] ident).
+ident = ["launcher"]
 
 [ranges]
 # User (and group) ids of apps: one per app, given by ultar-launcher at

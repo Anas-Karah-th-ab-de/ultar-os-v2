@@ -2,7 +2,7 @@
 
 Status: 2026-12-05 · checked against `main` 4eee87dd · Kind: decision · In force: yes
 
-Implemented in `server/ultraos-server` (schema 4) and `system/services/ultar-cloud`;
+Implemented in `server/ultraos-server` (schema 4) and `system/services/ultar-cloud`; device code, per-app ids and hardware anchors in `system/core/ultar-ident` (§12);
 revised after security review round 3 (`review report identity-runde-3 (git history up to b9056da5)`). §10 says in one place
 what the account password alone can and cannot do.
 Wire reference: `server/ultraos-server/API.md` §3. This document is the design: threat model,
@@ -603,3 +603,76 @@ the password – exactly as if he had lost his devices and recovered them himsel
 WebSockets and downloads are not cut by the request timeout: their answer starts in time, the
 stream that follows is theirs. The reverse proxy in front has limits of its own; these hold
 without it.
+
+## 12. Device code, per-app ids, hardware anchors (`ultar-ident`, built 2026-12-05)
+
+The device key of §3 proves a device to the server; it exists only after sign-in and changes when
+the device is removed or replaced. People and apps also need a **name** for the device that is
+there from the first start, needs no account and does not reveal hardware data. That is
+`system/core/ultar-ident` (no network, no bus).
+
+**Secret.** 32 random bytes per installation, `/data/ultar/ident/secret`, created at the first
+start (exclusive create, never readable by others). Wiping `/data` (reset "erase everything",
+new installation) creates a new one. Every value below is `HMAC-SHA256(secret, label ‖ 0x00 ‖ data)`
+with its own label – the secret itself never leaves the device.
+
+| Value | Label | Form | Who sees it |
+|---|---|---|---|
+| device code | `ultar-ugk-v1` | `UGK-XXXX-XXXX-XXXX-C`: 60 bits in Crockford base32 (no I L O U) + one check symbol | Settings → About, phone `*#06#`, support |
+| per-app id | `ultar-app-id-v1` + package id | 32 hex characters | only that app (`ULTAR_APP_DEVICE_ID`, set by the launcher; `ULTAR_APP_ID` stays the app's name) |
+| anchor hash | `ultar-anchor-v1` + kind + value | stored as `kind hex` in `/data/ultar/ident/anchors` | nobody (only compared) |
+
+**Check symbol.** Damm's scheme over GF(32) (x⁵+x²+1) with `a∘b = 2a ⊕ b`: totally anti-symmetric,
+so every single wrong symbol and every swap of two neighbours is refused (tested exhaustively).
+Typing is lenient: case, dashes, spaces and the `UGK` prefix are optional; `I`/`L`/`O` read as
+`1`/`1`/`0`. The code is a name like an IMEI, **not a proof**: anything that must be trusted is
+signed with the device key (§4).
+
+**Hardware anchors.** The kernel lists raw properties in `/proc/ultar/ident` (root only):
+`smbios_uuid`, `product_serial`, `board_serial`, `mac` (one line per card), and `disk` / `imei`
+where the kernel knows them. Placeholders of cheap firmware (`Default string`, all zeros …) are
+dropped. Only keyed hashes are stored (A8: a dump of `/data` does not reveal serial numbers).
+At every start `ultar-ident publish` compares stored and current anchors per kind:
+
+| Result | Meaning | Stored set |
+|---|---|---|
+| `new` | first start | written |
+| `same` | every kind still present has a known value (a kind that is missing now – disk unplugged – does not count) | kept |
+| `part-changed <kind>` | one kind changed (disk or network card replaced) | rewritten |
+| `foreign <kinds>` | two or more kinds changed: the installation was most likely copied onto other hardware | **kept**; Settings → About shows a warning; `ultar-ident publish --accept` takes the new hardware |
+
+The result is published (not secret) in `/run/ultar/ident/anchors`, the code in
+`/run/ultar/ident/code`. A copy of `/data` copies secret and anchors together, so the code stays
+the same on the copy – the anchor check is what notices it.
+
+**Reading it.** Apps run in cells that see only `/usr`, so they never open these files. The
+device service answers `devices.identity` (`ultar-devd`: code, serial number, `hardware_changed`
+= anchors say `foreign`; only checked values, files of at most 256 bytes). The bus policy allows
+the call to `app.settings` and `app.phone` alone; the broker refuses every other app. Both also
+ask the modem service for `modem.imei` (`ultar-ril`, same two apps only, no other modem call;
+1 s at most, without a modem the bus says "no such service" at once); it passes on only a valid
+IMEI (15 digits, Luhn check digit: `ultar_ident::imei_valid`), also with the radio off. Settings ›
+About shows it with a copy button, `*#06#` as the first line; without one the line is left out.
+
+**Manufacturer serial number (KM devices only).** `KM1-A0-000123-7`: model (`KM` + 1–3
+symbols), revision (2), running number (6 digits), Luhn mod 36 check symbol. Written at the
+factory to `/etc/ultar/serial`; the factory tool (eFuse/RPMB, device certificate of a KM CA) is
+not built yet. **IMEI** is a different thing: numbers of the mobile radio come from ranges the
+GSMA assigns to manufacturers (TAC); Ultar only reads the modem's IMEI and shows it in About and
+with `*#06#` (see "Reading it"), it never makes one up and never uses it as an identifier.
+
+**Command line.** `ultar-ident publish [--accept] [--group <gid>] [--boot] | show | app <package-id> | check <text>`;
+exit code 3 = anchors say other hardware.
+
+**Boot step.** `rootfs/etc/ultar/services/ident.toml` runs `ultar-ident publish --boot --group 849`
+once at every start, as root (it reads the root-only `/proc/ultar/ident`, owns the secret and ends;
+no kernel right kept). `--group`: the secret becomes `0640 root:ident` (folder `0750`; `ids.toml`
+group `ident` = 849, member: the launcher, 805) – never writable by the group, never readable by
+others (`Secret::load` refuses both). `--boot`: other hardware and errors are only reported, the
+exit code stays 0, so the launcher (`after = [..., "ident"]`) is never held back. The launcher reads
+the secret once when it opens (`launcher.toml [paths] ident_secret`); without a usable one apps start
+without `ULTAR_APP_DEVICE_ID` and the log says `launcher.ident_secret reason=…`.
+
+**Not built (2026-12-05).** Secret sealed in TPM / TrustZone (today a plain file, `0640 root:ident`, like the file key
+store of §3); factory tool and KM CA; binding of the device code to the device key of §3 (two
+names for one device, on purpose: the code survives sign-out and removal from an account).

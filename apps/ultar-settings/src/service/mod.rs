@@ -6,6 +6,7 @@ pub mod cloud;
 pub mod connect;
 pub mod fake;
 pub mod foreign;
+pub mod ident;
 pub mod mesh;
 pub mod picker;
 pub mod system;
@@ -105,6 +106,8 @@ pub trait DevicesPort {
     fn rollback(&mut self, address: &str) -> PortResult<DeviceInfo>;
     /// Probes every device again (self-test); the devices afterwards.
     fn rescan(&mut self) -> PortResult<Vec<DeviceInfo>>;
+    /// The device identity (About); "not available" when the service is missing or refuses.
+    fn identity(&mut self) -> ident::Identity;
 }
 
 /// The updater (firmware and system updates).

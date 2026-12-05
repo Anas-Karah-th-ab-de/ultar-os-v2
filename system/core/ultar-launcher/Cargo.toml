@@ -54,6 +54,8 @@ ultar-init = { path = "../ultar-init" }
 ultar-pkg = { path = "../ultar-pkg" }
 # language packs: their tag and `lang.toml` are checked before a pack is put in place
 ultar-i18n = { path = "../ultar-i18n" }
+# The per-app ids from the installation secret (src/ident.rs).
+ultar-ident = { path = "../ultar-ident" }
 ultar-service = { path = "../ultar-service" }
 ultar-audio-stream = { path = "../ultar-audio-stream" }
 ultar-sys = { path = "../../hal/ultar-sys" }

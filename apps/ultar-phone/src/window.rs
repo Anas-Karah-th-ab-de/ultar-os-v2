@@ -8,7 +8,8 @@
 
 use crate::app::PhoneApp;
 use crate::click::WindowOp;
-use crate::port::{CallPort, Host};
+use crate::ident::DeviceIds;
+use crate::port::{BusPort, CallPort, Host};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -44,13 +45,20 @@ pub enum HostOp {
     Settings,
 }
 
-/// [`Host`] that queues its requests for the window.
+/// [`Host`] that queues its requests for the window; the device identity it asks on the bus
+/// once [`QueuedHost::set_bus`] gave it one.
 #[derive(Clone, Default)]
 pub struct QueuedHost {
     ops: Arc<Mutex<Vec<HostOp>>>,
+    bus: Arc<Mutex<Option<BusPort>>>,
 }
 
 impl QueuedHost {
+    /// Asks the device identity through `port` from now on.
+    pub fn set_bus(&self, port: BusPort) {
+        *self.bus.lock().unwrap_or_else(|e| e.into_inner()) = Some(port);
+    }
+
     fn push(&self, op: HostOp) {
         let mut ops = self.ops.lock().unwrap_or_else(|e| e.into_inner());
         if ops.len() < 64 {
@@ -74,6 +82,14 @@ impl Host for QueuedHost {
     }
     fn open_settings(&mut self) {
         self.push(HostOp::Settings);
+    }
+    fn device_ids(&mut self) -> DeviceIds {
+        self.bus
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map(BusPort::device_ids)
+            .unwrap_or_default()
     }
 }
 
@@ -175,6 +191,11 @@ impl<P: CallPort> PhoneWindow<P> {
     pub fn with_launcher(mut self, bus: ultar_bus::Client) -> Self {
         self.launcher = Some(bus);
         self
+    }
+
+    /// The platform requests of the app (also where the device identity is asked).
+    pub fn host(&self) -> &QueuedHost {
+        &self.host
     }
 
     /// Uses `bus` to reach the app launcher from now on (the bus may connect after the
@@ -381,6 +402,14 @@ mod tests {
     use super::*;
     use ultar_surface::proto::{SurfaceId, FIXED_ONE};
     use ultar_ui::event::Event as UiEvent;
+
+    /// Before the bus is there `*#06#` shows "not available" instead of waiting.
+    #[test]
+    fn the_identity_is_not_available_before_the_bus() {
+        let mut host = QueuedHost::default();
+        assert_eq!(host.device_ids(), DeviceIds::default());
+        assert!(host.take().is_empty());
+    }
 
     /// A click and a wheel turn act where the pointer is on the window (in points), not at
     /// the fixed-point number of the compositor's motion event.

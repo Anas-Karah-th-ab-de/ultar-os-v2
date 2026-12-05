@@ -67,6 +67,8 @@ struct Nvme {
     data: u64,
     prp: u64,
     cid: u16,
+    /// Seriennummer aus Identify Controller (Bytes 4–23)
+    serial: String,
 }
 
 /// The interrupt of the I/O completion queues (all NVMe controllers share the line's counters).
@@ -213,7 +215,7 @@ impl Driver for Drv {
             }
             let data = alloc_pages(17).ok_or("kein Speicher")?; // 64 KB Daten + 4 KB Identify
             let ident = data + 16 * 4096;
-            // Identify Controller (CNS 1): Modell
+            // Identify Controller (CNS 1): Seriennummer und Modell
             let mut c = [0u32; 16];
             c[0] = 0x06 | (1 << 16);
             c[6] = ident as u32;
@@ -222,6 +224,8 @@ impl Driver for Drv {
             admin.run(&c)?;
             let model_raw = core::slice::from_raw_parts((ident + 24) as *const u8, 40);
             let model = alloc::string::ToString::to_string(String::from_utf8_lossy(model_raw).trim());
+            let serial_raw = core::slice::from_raw_parts((ident + 4) as *const u8, 20);
+            let serial = alloc::string::ToString::to_string(String::from_utf8_lossy(serial_raw).trim());
             // Namensraum 1 (CNS 0): Größe und Blockgröße
             c = [0u32; 16];
             c[0] = 0x06 | (2 << 16);
@@ -261,7 +265,7 @@ impl Driver for Drv {
             let mut bl = BLOCK.lock();
             let name = format!("nvme{}n1", bl.iter().filter(|b| b.name().starts_with("nvme")).count());
             crate::kprintln!("[nvme] {name}: {model}, {} MB, Block {lba_size} B", nsze * lba_size as u64 / (1 << 20));
-            bl.push(Box::new(Nvme { name, admin, io, nsid: 1, lba_size, sectors: nsze, data, prp, cid: 10 }));
+            bl.push(Box::new(Nvme { name, admin, io, nsid: 1, lba_size, sectors: nsze, data, prp, cid: 10, serial }));
         }
         Ok(())
     }
@@ -270,6 +274,9 @@ impl Driver for Drv {
 impl BlockDev for Nvme {
     fn name(&self) -> String {
         self.name.clone()
+    }
+    fn serial(&self) -> Option<String> {
+        (!self.serial.is_empty()).then(|| self.serial.clone())
     }
     fn sectors(&self) -> u64 {
         self.sectors

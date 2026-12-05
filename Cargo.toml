@@ -95,6 +95,7 @@ members = [
     "system/core/ultar-pkg",
     "system/core/ultar-secure",
     "system/core/ultar-sprache",
+    "system/core/ultar-ident",
     "system/services/ultar-admin",
     "system/services/ultar-audio",
     "system/services/ultar-bt",

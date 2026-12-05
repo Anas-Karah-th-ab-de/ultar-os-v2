@@ -357,6 +357,15 @@ app.settings.account.device.remove.name = {name}: remove
 app.settings.summary.no_service = Not available: the service is not running
 app.settings.about.unknown = Not known: the system has no release file
 app.settings.about.third_party = Third-party parts: Noto fonts (SIL Open Font License 1.1), Rust libraries (MIT / Apache-2.0)
+app.settings.about.code = Device code
+app.settings.about.code.none = Not available
+app.settings.about.code.copy = Copy
+app.settings.about.code.copied = Device code copied
+app.settings.about.imei = IMEI
+app.settings.about.imei.copied = IMEI copied
+app.settings.about.serial = Serial number
+app.settings.about.moved = This system was moved to other hardware
+app.settings.about.moved.sub = Several hardware features changed since this system was set up.
 
 # Network, Bluetooth, Sound (status pages: what the services report)
 app.settings.status.unavailable = The state of this service could not be read

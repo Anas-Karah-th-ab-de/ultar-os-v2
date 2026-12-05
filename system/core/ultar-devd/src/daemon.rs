@@ -161,6 +161,11 @@ impl Daemon {
         Ok(daemon)
     }
 
+    /// `devices.identity`: the published device identity, read now (see [`crate::ident`]).
+    pub fn identity(&self) -> ultar_bus::messages::devices::DeviceIdentityReply {
+        crate::ident::read(&self.config.root)
+    }
+
     /// Sets who has `devices.admin`. A daemon built with [`Daemon::start`] alone treats
     /// every caller as administrator – right for a program that embeds the daemon and
     /// makes that decision itself; the `ultar-devd` binary always sets an access rule.

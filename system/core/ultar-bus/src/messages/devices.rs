@@ -1,7 +1,7 @@
-//! Contracts of the device service (`devd`): what the hardware can do and
-//! what its drivers are doing.
+//! Contracts of the device service (`devd`): what the hardware can do, what its drivers
+//! are doing, and the identity of the device.
 
-use crate::message::{Message, Text, Topic};
+use crate::message::{Call, Message, Text, Topic};
 use serde::{Deserialize, Serialize};
 
 /// How usable a capability currently is.
@@ -98,6 +98,38 @@ impl Topic for DriverState {
     const TOPIC: &'static str = "devices.driver_state";
 }
 
+/// `devices.identity` – the device code and the serial number for Settings › About and the
+/// phone's `*#06#` (docs/DEVICE-IDENTITY.md §12). Apps run in cells that do not see the files
+/// `ultar-ident publish` writes, so the device service reads them. Only the system apps the bus
+/// policy names may call it: every other app sees just its own per-app id.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct DeviceIdentity {}
+
+/// Answer to [`DeviceIdentity`]: only checked values, `None` for a missing or damaged one.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct DeviceIdentityReply {
+    /// The device code in its dashed form (`UGK-…`).
+    pub code: Option<String>,
+    /// The manufacturer serial number (KM devices only).
+    pub serial: Option<String>,
+    /// The hardware anchors say the installation now runs on other hardware (`foreign …`).
+    pub hardware_changed: bool,
+}
+
+impl Message for DeviceIdentity {
+    const VERSION: u16 = 1;
+}
+
+impl Message for DeviceIdentityReply {
+    const VERSION: u16 = 1;
+}
+
+impl Call for DeviceIdentity {
+    const SERVICE: &'static str = super::device_service::SERVICE;
+    const METHOD: &'static str = "identity";
+    type Reply = DeviceIdentityReply;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,6 +187,32 @@ mod tests {
         assert_eq!(
             decode::<DriverState>(&encode(&state).unwrap()).unwrap(),
             state
+        );
+    }
+
+    #[test]
+    fn identity_round_trips() {
+        assert_eq!(
+            decode::<DeviceIdentity>(&encode(&DeviceIdentity {}).unwrap()).unwrap(),
+            DeviceIdentity {}
+        );
+        let reply = DeviceIdentityReply {
+            code: Some("UGK-W12W-8MBM-5BK7-W".into()),
+            serial: Some("KM1-A0-000123-7".into()),
+            hardware_changed: true,
+        };
+        assert_eq!(
+            decode::<DeviceIdentityReply>(&encode(&reply).unwrap()).unwrap(),
+            reply
+        );
+        let empty = DeviceIdentityReply::default();
+        assert_eq!(
+            decode::<DeviceIdentityReply>(&encode(&empty).unwrap()).unwrap(),
+            empty
+        );
+        assert_eq!(
+            (DeviceIdentity::SERVICE, DeviceIdentity::METHOD),
+            ("devices", "identity")
         );
     }
 }

@@ -210,6 +210,21 @@ fn outcome(reply: dev::OperationReply) -> PortResult<dev::DeviceInfo> {
 }
 
 impl DevicesPort for BusDevices {
+    fn identity(&mut self) -> super::ident::Identity {
+        let mut identity = call(
+            &self.0,
+            &ultar_bus::messages::devices::DeviceIdentity {},
+            CALL_TIMEOUT,
+        )
+        .map(super::ident::Identity::from)
+        .unwrap_or_default();
+        let imei = ultar_bus::messages::modem::ModemImei;
+        identity.imei = call(&self.0, &imei, super::ident::IMEI_TIMEOUT)
+            .ok()
+            .and_then(|r| r.imei);
+        identity
+    }
+
     fn list(&mut self) -> PortResult<dev::ListReply> {
         call(&self.0, &dev::List {}, CALL_TIMEOUT)
     }

@@ -23,7 +23,7 @@
 //! * [`builtin`] – loader and health check for drivers built into the kernel (stage A),
 //! * [`bus`] – capability sink publishing `devices.capabilities` / `devices.driver_state`,
 //! * [`daemon`] + [`service`] – start-up and the bus service `devices`
-//!   (list, switch, rollback, clear_quarantine, rescan, shutdown),
+//!   (list, switch, rollback, clear_quarantine, rescan, shutdown, identity – see [`ident`]),
 //! * [`runner`] / [`cli`] – the binaries `ultar-devd` and `udevctl`, [`msg`] their texts.
 
 #![forbid(unsafe_code)]
@@ -40,6 +40,7 @@ pub mod daemon;
 pub mod depot;
 pub mod error;
 pub mod fsm;
+pub mod ident;
 pub mod kinds;
 pub mod manager;
 pub mod msg;

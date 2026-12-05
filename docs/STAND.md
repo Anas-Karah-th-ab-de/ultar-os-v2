@@ -60,6 +60,7 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 | Warten je Objekt / Weck-Flut | Leerlauf 37,2 % → 99,81 % (auch am Gerät, 1.1) |
 | Kern-Deskriptoren (`fdtest`) | 143 Prüfungen (auch am Gerät, 1.1) |
 | `seat` als Benutzer 848 mit dem Kern-Recht `device_nodes` | läuft (auch am Gerät, 1.1) |
+| `/proc/ultar/ident` (Gerätekennung, `fix/geraetekennung`) | 05.12.: SMBIOS-UUID/-Seriennummern, feste MAC, NVMe-/SATA-Seriennummer gelesen; 0400 root, Benutzer 1000 bekommt EACCES; virtio-MAC nicht gelistet |
 | Konsolen-Sperre (Kern-Konsole nur mit Entwicklerzugang) | `konsole-zu.sh` 17/17; am Gerät ist der Entwicklerzugang an (7.1a) |
 | 3.7 S0–S4 (Installer-Teile aus dem Kern, Kern-Installer gelöscht; `architecture/kern-altlast-3.7.md`) | AB-TEST 44 Prüfungen; nach S4 nicht gelaufen: siehe 3.7d |
 | Android-Laufzeit (ART) auf dem Ultar-Kern | startet und lässt `hello.dex` laufen (Prüfung `android-art`, 02.12.); dass der JIT läuft, ist nicht belegt – der Inhaber nennt ART fertig (Aussage, kein Beleg); Test mit einer echten App offen (3.1, 3.22) |
@@ -77,6 +78,9 @@ E610: Erkennung, interne Schleife, MSI-X.
 
 - Dateien im Verbund und über den Starter: `ultar-mesh/tests/files_gate.rs`, `ultar-launcher/tests/handover.rs`
   (am Gerät teilweise, 1.1); Kopplung, Netz, Relais, Beglaubigung des Verbunds (6.2, 6.3) – zwei echte Geräte nie.
+- Gerätekennung (`fix/geraetekennung`): `ultar-ident` (Prüfzeichen, Anker, Geheimnis), App-Kennung im Starter
+  (`ultar-launcher/tests/process.rs`), `devices.identity` hinter dem Broker mit der ausgelieferten Regel
+  (`ultar-devd/tests/identity.rs`), Info-Seite und `*#06#` (`ultar-settings/tests/about.rs`, `ultar-phone/tests/clicks.rs`).
 - Fremd-Apps: Android-Ablauf mit Testapp (`tools/foreign/android-e2e.sh`, 3.1).
 - `stage0` (Prüfung von `verity.sig`, Zähler): 17 Tests; in der Startkette des Ultar-Kerns läuft `stage0` nicht (7.3a).
 - Apps: Bildbetrachter mit Texterkennung, Medien, Datenträger, Archive in „Dateien“, „An Gerät senden“ (Logik),

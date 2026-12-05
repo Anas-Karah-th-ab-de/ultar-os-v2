@@ -71,7 +71,7 @@ enforced by the Ultar kernel: `mount` (mount,
 chroot, pivot_root, unshare/clone of namespaces), `load_driver` (modules, `/sys` control files), `net_admin`
 (`/proc/ultar/firewall`, `/proc/ultar/verbund`), `file_admin` (permission bypass, chown/chmod of others' files).
 
-`ROOT_ALLOWED` has three entries: `firstboot`, `updated`, `verbund`. Every other service file names its own user.
+`ROOT_ALLOWED` has four entries: `firstboot`, `ident`, `updated`, `verbund`. Every other service file names its own user.
 
 | Service | Runs as | Rights | Why (short; the file has the full reason) |
 |---|---|---|---|
@@ -84,6 +84,7 @@ chroot, pivot_root, unshare/clone of namespaces), `load_driver` (modules, `/sys`
 | verbund | root | none | `ultar-verbund` (v1): owner of the legacy surface's exchange files in `/run/ultar`; kernel test disk only, in no release image |
 | updated | root, group 841 | raw_device | the raw A/B partitions, which the kernel opens for root only |
 | firstboot | root | raw_device, file_admin | `ULTAR-BOOTCTL` (root only) and the hand-over of the account file to authd; installation image, once |
+| ident | root, group ident 849 | none | `/proc/ultar/ident` (root only) and the installation secret (`0640 root:ident`, read by the launcher); once at every start, then ends |
 
 The other services (rights in their files): `accountd` (file_admin), `audiod` (sound), `btd` (net_admin, bluetooth,
 input_inject), `call` and `camerad` (camera), `captured` (file_admin), `foreign` (mount, set_id, cell_chown),

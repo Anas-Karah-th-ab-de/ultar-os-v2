@@ -31,12 +31,18 @@ impl Root {
     }
 }
 
-const ROOT_ALLOWED: [Root; 3] = [
+const ROOT_ALLOWED: [Root; 4] = [
     Root {
         name: "firstboot",
         privilege: "reads and wipes the installer's answers record in the raw partition ULTAR-BOOTCTL and hands the first account file to authd (owner 813), once at the first start of an installed system",
         why_no_right: "the Ultar kernel opens the raw A/B nodes only for effective uid 0 that also holds raw_device (kernel/ultar-kern/src/rawpart.rs, open), and giving a file to another user needs file_admin, which passes every file check",
         until: "the kernel gates ULTAR-BOOTCTL by a group or a right of its own and authd adopts its account file from a hand-over directory; then a user of its own without file_admin",
+    },
+    Root {
+        name: "ident",
+        privilege: "reads the kernel's raw hardware anchors in /proc/ultar/ident and creates the installation secret 0600/0640 in /data/ultar/ident, once at every start, and ends",
+        why_no_right: "the Ultar kernel lists the raw anchors (serial numbers, MAC addresses) only to uid 0; a user of its own would have to be let into that file by a group the kernel does not have, and the secret must belong to nobody who runs longer than this step",
+        until: "the kernel opens /proc/ultar/ident to a group of its own (or hands the hashed anchors to a service over a node of its own); then a user ident without rights",
     },
     Root {
         name: "updated",
@@ -234,13 +240,15 @@ fn the_allow_list_names_only_shipped_root_services_once() {
 }
 
 /// Root services the release images start (`SERVICES_UP` in tools/vm/make-vmware.sh, one list
-/// for the PC image and the Galaxy A30 tree): the updater alone (the seat has its own user;
-/// on the A30's Linux kernel it stays root, `LINUX_ROOT_ALLOWED`). Of
+/// for the PC image and the Galaxy A30 tree): the updater and the one-time boot step `ident`
+/// (no network, no kernel right, ends before the launcher starts; S1 allows listed one-time
+/// steps) – the seat has its own user; on the A30's Linux kernel it stays root,
+/// `LINUX_ROOT_ALLOWED`. Of
 /// the other two on the allow-list, `firstboot` comes into the installation image only (once,
 /// before the first login) and `verbund` onto the kernel test disk
 /// (tools/kern-test/make-test-disk.sh); neither may come into a release image as root
 /// (docs/ROADMAP-SECURITY.md, S1).
-const IMAGE_ROOT_ALLOWED: [&str; 1] = ["updated"];
+const IMAGE_ROOT_ALLOWED: [&str; 2] = ["ident", "updated"];
 
 fn image_services() -> Vec<String> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tools/vm/make-vmware.sh");
@@ -255,7 +263,7 @@ fn image_services() -> Vec<String> {
 }
 
 #[test]
-fn the_release_image_starts_only_the_updater_as_root() {
+fn the_release_image_starts_only_the_updater_and_the_ident_step_as_root() {
     let image = image_services();
     assert!(
         image.len() >= 20,

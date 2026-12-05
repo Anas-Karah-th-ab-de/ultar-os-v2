@@ -43,9 +43,11 @@ pub fn open(path: &str) -> Option<Node> {
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "geraet", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "gpu_busy_ns", "zeitplan", "wlan", "usb4"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
+            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "gpu_busy_ns", "zeitplan", "wlan", "usb4"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
             "verbund" => file(crate::verbund::text()),
             "geraet" => file(crate::geraet::text()),
+            // raw hardware serials for ultar-ident: root only (mode 0400, perm.rs)
+            "ident" => file(crate::ident::text()),
             "anzeige" => file(crate::grafik::text()),
             "firewall" => file(crate::firewall::text()),
             // resource groups: the tree with use and limits, the dynamic rules, leak counters

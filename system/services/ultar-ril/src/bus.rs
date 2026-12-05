@@ -9,8 +9,8 @@ use crate::tel::CallStatus;
 use ultar_bus::messages::call::{check_number, Cellular};
 use ultar_bus::messages::modem::{
     ModemAnswer, ModemCall, ModemCallStatus, ModemData, ModemDial, ModemDone, ModemDtmf, ModemHold,
-    ModemMute, ModemRelease, ModemSetData, ModemState, ModemSummary, ERR_OFFLINE, ERR_REFUSED,
-    MAX_MODEM_CALLS, SERVICE,
+    ModemImei, ModemImeiReply, ModemMute, ModemRelease, ModemSetData, ModemState, ModemSummary,
+    ERR_OFFLINE, ERR_REFUSED, MAX_MODEM_CALLS, SERVICE,
 };
 use ultar_bus::{BusError, Client, ErrorCode, IncomingRequest, ServiceEndpoint};
 
@@ -115,6 +115,12 @@ pub fn set_data(flag: &std::path::Path, on: Option<bool>) -> std::io::Result<boo
     Ok(flag.exists())
 }
 
+/// The IMEI the modem told, if it is a valid one (`None` before the modem answered or for a
+/// damaged value: the apps never show a wrong IMEI).
+pub fn imei_of(st: &State) -> Option<String> {
+    ultar_ident::imei_valid(&st.imei).then(|| st.imei.clone())
+}
+
 fn refused(_: std::io::Error) -> ErrorCode {
     ErrorCode::Service(ERR_REFUSED)
 }
@@ -154,6 +160,13 @@ impl ModemService {
                         .map(|on| ModemData { on })
                         .map_err(refused)
                 });
+                continue;
+            }
+            // The IMEI is known from the first power-up on (also with the radio off); without it
+            // the answer is "none", never an error, so About and *#06# just leave the line out.
+            if request.method() == "imei" {
+                let imei = imei_of(&engine.st);
+                let _ = request.respond::<ModemImei>(|_| Ok(ModemImeiReply { imei }));
                 continue;
             }
             // A failed answer concerns one request only (caller gone, hostile payload).
@@ -296,5 +309,22 @@ mod data_tests {
         assert!(!set_data(&flag, Some(false)).unwrap());
         assert!(!set_data(&flag, Some(false)).unwrap(), "off twice is fine");
         let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(test)]
+mod imei_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_valid_imei_is_passed_on() {
+        let mut st = State::default();
+        assert_eq!(imei_of(&st), None, "the modem has not told it yet");
+        st.imei = "490154203237518".into();
+        assert_eq!(imei_of(&st).as_deref(), Some("490154203237518"));
+        st.imei = "490154203237519".into();
+        assert_eq!(imei_of(&st), None, "wrong check digit");
+        st.imei = "35209900176148".into();
+        assert_eq!(imei_of(&st), None, "14 digits");
     }
 }

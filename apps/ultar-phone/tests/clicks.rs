@@ -193,7 +193,7 @@ fn every_digit_appends_and_sends_tones_in_a_call() {
     // In a call with the keypad open, a digit sends the tone.
     let mut a = app(with_calls(vec![call(1, Phase::Active, false)]));
     click_action(&mut a, "phone.keypad");
-    assert!(a.model().keypad);
+    assert!(a.model().keypad.is_some());
     let five = a
         .clicks()
         .iter()
@@ -202,7 +202,7 @@ fn every_digit_appends_and_sends_tones_in_a_call() {
         .0;
     click(&mut a, five);
     assert_eq!(last(&mut a), Request::Dtmf(Dtmf { id: 1, key: b'5' }));
-    assert_eq!(a.model().tones, "5");
+    assert_eq!(a.model().keypad.as_deref(), Some("5"));
 }
 
 #[test]
@@ -397,7 +397,7 @@ fn in_call_controls() {
         })
     );
     click_action(&mut a, "phone.keypad");
-    assert!(a.model().keypad);
+    assert!(a.model().keypad.is_some());
     let close = a
         .clicks()
         .iter()
@@ -405,7 +405,7 @@ fn in_call_controls() {
         .unwrap()
         .0;
     click(&mut a, close);
-    assert!(!a.model().keypad);
+    assert!(a.model().keypad.is_none());
     click_action(&mut a, "phone.hangup");
     assert_eq!(last(&mut a), Request::Hangup(Hangup { id: 1 }));
 }
@@ -502,4 +502,87 @@ fn every_action_reacts_to_its_click_kind() {
         }
     }
     let _ = ActionKind::Activated;
+}
+
+fn press_keys(app: &mut App, keys: &str) {
+    for k in keys.chars() {
+        let d = app
+            .clicks()
+            .iter()
+            .find(|(_, c)| *c == ultar_phone::Click::Digit(k))
+            .unwrap()
+            .0;
+        click(app, d);
+    }
+}
+
+fn choose_cellular(app: &mut App) {
+    let way = node(app, "phone.way");
+    app.ui().layout();
+    app.ui().focus(way).unwrap();
+    let key = if app.ui().env().direction == ultar_ui::Direction::Rtl {
+        Key::ArrowLeft
+    } else {
+        Key::ArrowRight
+    };
+    app.handle(Event::Key {
+        key,
+        modifiers: Modifiers::NONE,
+    })
+    .unwrap();
+    assert_eq!(app.model().current_way(), Way::Cellular(1));
+}
+
+fn shown_names(app: &mut App) -> String {
+    let tr = app.ui_ref().translator().clone();
+    app.ui()
+        .a11y_tree()
+        .iter()
+        .filter_map(|n| n.name.as_ref())
+        .map(|l| l.resolve(&tr).into_owned())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn star_hash_06_hash_shows_the_device_identity_without_calling() {
+    for cellular in [false, true] {
+        let mut a = app(ready());
+        a.host().ids = ultar_phone::ident::DeviceIds {
+            code: Some("UGK-W12W-8MBM-5BK7-W".into()),
+            serial: Some("KM1-A0-000123-7".into()),
+            imei: Some("490154203237518".into()),
+        };
+        if cellular {
+            choose_cellular(&mut a);
+        }
+        press_keys(&mut a, "*#06#");
+        assert!(
+            matches!(a.model().dialog, Some(Dialog::DeviceIds(_))),
+            "cellular {cellular}"
+        );
+        assert!(a.port().sent.is_empty(), "no call is made");
+        assert!(a.model().digits.is_empty(), "the field is emptied");
+        assert_eq!(a.host().ids_read, 1);
+        let text = shown_names(&mut a);
+        assert!(text.contains("UGK-W12W-8MBM-5BK7-W"), "{text}");
+        assert!(text.contains("KM1-A0-000123-7"), "{text}");
+        let imei = text.find("490154203237518").expect("IMEI shown");
+        assert!(imei < text.find("UGK-W12W").unwrap(), "IMEI first");
+        let close = node_of(&a, ultar_phone::Click::CloseDialog);
+        click(&mut a, close);
+        assert!(a.model().dialog.is_none());
+    }
+}
+
+#[test]
+fn star_hash_06_hash_without_identity_says_not_available() {
+    let mut a = app(ready());
+    press_keys(&mut a, "*#06#");
+    assert!(matches!(a.model().dialog, Some(Dialog::DeviceIds(_))));
+    let text = shown_names(&mut a);
+    let tr = a.ui_ref().translator().clone();
+    assert!(text.contains(&*tr.t("phone.ids.none")), "{text}");
+    assert!(!text.contains(&*tr.t("phone.ids.serial")), "{text}");
+    assert!(!text.contains(&*tr.t("phone.ids.imei")), "{text}");
 }

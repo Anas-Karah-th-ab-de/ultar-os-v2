@@ -22,8 +22,8 @@ use ultar_bus::Text;
 /// The data behind the fake services.
 #[derive(Debug, Clone, Default)]
 pub struct World {
-    /// os-release file of the installed system (About).
-    pub os_release: Option<std::path::PathBuf>,
+    /// What About reads besides the services.
+    pub about: AboutWorld,
     /// settingsd panels (`None`: service down).
     pub panels: Option<Vec<PanelInfo>>,
     /// Display service report (`None`: service down).
@@ -52,6 +52,15 @@ pub struct World {
     pub clipboard: Option<String>,
     /// settings changed elsewhere since the last poll.
     pub changed: bool,
+}
+
+/// About: the os-release file and the device identity.
+#[derive(Debug, Clone, Default)]
+pub struct AboutWorld {
+    /// os-release file of the installed system.
+    pub os_release: Option<std::path::PathBuf>,
+    /// Device identity (`devices.identity`).
+    pub identity: super::ident::Identity,
 }
 
 /// Shared handle of the world.
@@ -185,6 +194,10 @@ impl DisplayPort for Fake {
 }
 
 impl DevicesPort for Fake {
+    fn identity(&mut self) -> super::ident::Identity {
+        self.0.borrow().about.identity.clone()
+    }
+
     fn list(&mut self) -> PortResult<ListReply> {
         let devices = self
             .0
@@ -492,7 +505,7 @@ mod system_impl;
 pub fn ports(world: &Shared) -> Ports {
     let f = || Box::new(Fake(world.clone()));
     Ports {
-        os_release: world.borrow().os_release.clone(),
+        os_release: world.borrow().about.os_release.clone(),
         settings: f(),
         display: f(),
         devices: f(),

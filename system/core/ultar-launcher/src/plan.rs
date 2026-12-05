@@ -443,6 +443,8 @@ pub(crate) fn prepare(
     let mut env = environment(id, role, if cell { None } else { Some(&data) }, opening);
     // the person's language, theme, accent and text size
     env.extend(core.look.env());
+    // its own per-app id of this installation (never the device code or hardware data)
+    env.extend(crate::ident::env(core.ident.as_ref(), id));
     if let Some(dir) = bus {
         env.push((
             BUS_ENV.to_owned(),

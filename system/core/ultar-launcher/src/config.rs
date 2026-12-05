@@ -105,6 +105,7 @@ struct RawAppPaths {
     drives_root: Option<String>,
     apps_camera: Option<String>,
     locales_root: Option<String>,
+    ident_secret: Option<String>,
 }
 
 /// The keys of `[paths]` for apps from other systems.
@@ -140,6 +141,8 @@ impl RawPaths {
                 drives_root: optional("drives_root", self.apps.drives_root)?,
                 camera: optional("apps_camera", self.apps.apps_camera)?,
                 locales_root: optional("locales_root", self.apps.locales_root)?,
+                ident_secret: optional("ident_secret", self.apps.ident_secret)?
+                    .unwrap_or_else(crate::ident::default_secret),
             },
             foreign: ForeignPaths {
                 runtime: optional("foreign_runtime", self.foreign.foreign_runtime)?,
@@ -214,6 +217,10 @@ pub struct AppPaths {
     /// Where language packs (packages of kind `locale`) are unpacked, `<locales_root>/<tag>`
     /// (the system's `/data/ultar/locales`, read by every program). `None`: none are taken.
     pub locales_root: Option<PathBuf>,
+    /// The installation secret of `ultar-ident` (`ident_secret`; default
+    /// `/data/ultar/ident/secret`): every app gets its per-app id derived from it
+    /// ([`crate::ident`]). Read once at start; without it apps start without that id.
+    pub ident_secret: PathBuf,
 }
 
 /// Directories for apps from other systems (`foreign.rs`).
@@ -500,6 +507,39 @@ mod tests {
         );
         let none = SHIPPED.replacen(camera, "", 1);
         assert_eq!(Config::parse(&none).unwrap().paths.foreign.camera, None);
+    }
+
+    /// The secret the per-app ids come from: where `ultar-ident` writes it, by default too, and
+    /// readable by the launcher through the group the boot step gives it.
+    #[test]
+    fn the_ident_secret_is_ultar_idents_and_the_launcher_is_in_its_group() {
+        let shipped = Config::parse(SHIPPED).unwrap().paths.apps.ident_secret;
+        assert_eq!(shipped, crate::ident::default_secret());
+        let key = "ident_secret = \"/data/ultar/ident/secret\"";
+        assert!(SHIPPED.contains(key));
+        let none = SHIPPED.replacen(key, "", 1);
+        assert_eq!(
+            Config::parse(&none).unwrap().paths.apps.ident_secret,
+            shipped
+        );
+        let relative = SHIPPED.replacen(key, "ident_secret = \"secret\"", 1);
+        assert_eq!(
+            Config::parse(&relative),
+            Err(ConfigError::Path("ident_secret"))
+        );
+        let ids: toml::Table = include_str!("../../../../rootfs/etc/ultar/ids.toml")
+            .parse()
+            .unwrap();
+        let gid = ids["groups"]["ident"].as_integer().unwrap();
+        let service = include_str!("../../../../rootfs/etc/ultar/services/launcher.toml");
+        let groups = service
+            .lines()
+            .find(|l| l.starts_with("groups = "))
+            .unwrap();
+        assert!(groups.contains(&gid.to_string()), "{groups}");
+        let step = include_str!("../../../../rootfs/etc/ultar/services/ident.toml");
+        assert!(step.contains(&format!("\"--group\", \"{gid}\"")));
+        assert!(step.contains(&format!("group = {gid}")));
     }
 
     #[test]

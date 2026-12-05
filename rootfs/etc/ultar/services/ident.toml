@@ -1,0 +1,26 @@
+# Device identity (ultar-ident, docs/DEVICE-IDENTITY.md §12), once at every start: creates the
+# installation secret at the first start (/data/ultar/ident/secret), compares the hardware anchors
+# of the kernel (/proc/ultar/ident) with the stored ones and publishes the device code and the
+# result in /run/ultar/ident (0644, read by Settings › About and the phone's *#06#). The secret
+# becomes readable by the group ident (0640, folder 0750): the launcher, which hands every app
+# its own per-app id (ULTAR_APP_DEVICE_ID) and never the device code or hardware data.
+# The launcher starts after it. `--boot`: other hardware (exit 3) or an error never holds the start
+# back – it is said in the log, the launcher then starts apps without a per-app id.
+exec = "/usr/bin/ultar-ident"
+args = ["publish", "--boot", "--group", "849"]
+description = "device code and hardware anchors"
+oneshot = true
+after = ["logd"]
+# Identity and rights:
+# root: reads the kernel's raw hardware anchors in /proc/ultar/ident and creates the installation secret 0600/0640 in /data/ultar/ident, once at every start, and ends
+# root-why: the Ultar kernel lists the raw anchors (serial numbers, MAC addresses) only to uid 0; a user of its own would have to be let into that file by a group the kernel does not have, and the secret must belong to nobody who runs longer than this step
+# root-until: the kernel opens /proc/ultar/ident to a group of its own (or hands the hashed anchors to a service over a node of its own); then a user ident without rights
+# No kernel right is kept: the secret's folder and files belong to root itself.
+# Its group (ids.toml ident): files it creates and the shared secret belong to it.
+group = 849
+# The published code (0755; init makes it, root:ident).
+public_dirs = ["/run/ultar/ident"]
+
+[cgroup]
+"memory.max" = "16M"
+"pids.max" = "4"

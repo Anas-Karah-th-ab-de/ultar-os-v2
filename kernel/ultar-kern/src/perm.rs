@@ -14,7 +14,8 @@
 //! groups (`cred.rs`). The right `FILE_ADMIN` passes every check, like root with full capabilities
 //! on Linux – except executing a file without any execute bit. Being uid 0 *without* that right
 //! gives nothing beyond owning root's files. The kernel's own trees (`/proc`, `/dev`, `/sys`) are
-//! not subject to modes; their gates are rights – except the device nodes below `/dev`: they have
+//! not subject to modes; their gates are rights – except `/proc/ultar/ident` (root `0400`, the raw
+//! hardware serials) and the device nodes below `/dev`: they have
 //! owner, group and mode like on Linux (devtmpfs; `fb0` and input nodes start as root `0600`, the
 //! others `0666`), changed with `FILE_ADMIN`, or within narrow bounds with the right `DEVICE_NODES`
 //! (`perm/dev.rs`: group and mode only, never to the holder's own gain). Root owning a node gives no access by itself
@@ -125,8 +126,22 @@ fn exempt(path: &str) -> bool {
     ["/proc", "/dev", "/sys"].iter().any(|d| crate::isolation::mount::below(path, d).is_some())
 }
 
+/// Files of the kernel's trees whose gate is a fixed mode, as on Linux: the raw hardware serials
+/// (`ident.rs`) are root's `0400`, like Linux' `/sys/class/dmi/id/product_serial`.
+fn kernel_file(path: &str) -> Option<Attr> {
+    (path == crate::ident::PFAD).then_some(Attr { mode: S_IFREG | 0o400, uid: 0, gid: 0 })
+}
+
+/// No mode is checked at `path`: the kernel's trees, except their files with a fixed mode.
+fn mode_free(path: &str) -> bool {
+    exempt(path) && kernel_file(path).is_none()
+}
+
 /// Attributes of the entry at host path `path`; `None` if nothing is there.
 pub fn of(path: &str) -> Option<Attr> {
+    if let Some(a) = kernel_file(path) {
+        return Some(a);
+    }
     if let Some(a) = ATTRS.lock().get(path).copied() {
         return Some(a);
     }
@@ -239,7 +254,7 @@ pub fn allows(attr: &Attr, cred: &Cred, want: u32) -> bool {
 }
 
 fn check_as(path: &str, cred: &Cred, admin: bool, want: u32) -> Result<(), i64> {
-    if admin || exempt(path) {
+    if admin || mode_free(path) {
         return Ok(());
     }
     match of(path) {
@@ -320,7 +335,7 @@ pub fn open_gate(path: &str, acc: u64, truncate: bool, create: bool) -> Result<(
         return dev_gate(path, if acc == 0 { R } else if acc == 1 { W } else { R | W });
     }
     let (_, admin, _) = subject();
-    if admin || exempt(path) {
+    if admin || mode_free(path) {
         return Ok(());
     }
     match of(path) {
@@ -458,7 +473,7 @@ pub fn sys_access(dirfd: i64, path: u64, mode: u64, flags: u64) -> i64 {
     } else if admin {
         want & X != 0 && a.mode & S_IFMT == S_IFREG && a.mode & 0o111 == 0
     } else {
-        !exempt(&loc.host) && !allows(&a, &cred, want)
+        !mode_free(&loc.host) && !allows(&a, &cred, want)
     };
     if refused {
         return -EACCES;
