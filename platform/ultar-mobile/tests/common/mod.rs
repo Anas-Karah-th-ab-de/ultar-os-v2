@@ -28,6 +28,7 @@ pub fn sample(locked: bool) -> Mobile {
             cell: Some(2),
             cpu: 12,
             ram: 41,
+            ..Status::default()
         },
         ..Mobile::default()
     };

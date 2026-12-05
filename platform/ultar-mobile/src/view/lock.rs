@@ -1,6 +1,7 @@
 //! The lock screen's cover: the large dot-matrix clock with the date and the Hijri date, the
-//! waiting notifications (only app and count – the content stays hidden while locked),
-//! torch · unlock · camera, and the emergency call. Fed by the shell model ([`body`]) and by
+//! waiting notifications (only the app's name and the count – never its id, the content
+//! stays hidden while locked), torch · unlock · camera, the emergency call, and the line
+//! "Encrypted · start chain checked" only when the system proved both (UI plan §3.3, S25). Fed by the shell model ([`body`]) and by
 //! the phone's lock program ([`cover`]).
 
 use super::home::small;
@@ -37,6 +38,8 @@ pub struct Cover<'a> {
     pub camera: bool,
     /// Offer the emergency call (a phone that can call while locked).
     pub emergency: bool,
+    /// The system proved encryption and the start chain (`security.state`): the line shows.
+    pub secure: bool,
 }
 
 /// Builds the cover from the shell's model.
@@ -52,6 +55,7 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
         apps: &m.launcher.apps,
         camera: true,
         emergency: m.hardware.modem,
+        secure: m.status.signs.lock_line(),
     };
     cover(b, root, &c)
 }
@@ -82,6 +86,28 @@ pub fn cover(b: &mut Builder<'_>, root: NodeId, c: &Cover<'_>) -> Result<(), UiE
             .icon(IconId::Sos);
         b.click(main, emergency, Sizing::AUTO, Click::Emergency)?;
     }
+    if c.secure {
+        secure_line(b, main)?;
+    }
+    Ok(())
+}
+
+/// "Encrypted · start chain checked" with the shield, in the protected colour – drawn by the
+/// lock screen only from what the system proved (rule R8).
+fn secure_line(b: &mut Builder<'_>, parent: NodeId) -> Result<(), UiError> {
+    let row = b.flex(
+        parent,
+        Flex::row().gap(Space::S8).cross(CrossAlign::Center),
+        Sizing::AUTO,
+    )?;
+    let shield = Icon::new(IconId::Shield)
+        .small()
+        .color(ColorRole::Protected);
+    b.add(row, shield, Sizing::AUTO)?;
+    let text = Text::new(Label::key("mobile.lock.secure"))
+        .spec(TextSpec::new(TypeSize::S13))
+        .color(ColorRole::Protected);
+    b.add(row, text, Sizing::AUTO)?;
     Ok(())
 }
 
@@ -95,16 +121,18 @@ fn notes(b: &mut Builder<'_>, parent: NodeId, c: &Cover<'_>) -> Result<(), UiErr
         Sizing::grow(0),
     )?;
     for (app_id, count) in &c.counts {
+        // B6: the app's name from the catalog, never its id
         let (icon, name) = match c.apps.iter().find(|a| &a.id == app_id) {
             Some(app) => (app.icon, super::app_label(app)),
-            None => (IconId::Bell, Label::data(app_id)),
+            None => (IconId::Bell, Label::key("mobile.signs.an_app")),
         };
+        let role = crate::model::apps::group(app_id).role();
         let flex = Flex::row()
             .gap(Space::S12)
             .cross(CrossAlign::Center)
             .padding(Padding::all(Space::S12));
         let card = b.add(list, Card::new().flex(flex), Sizing::AUTO)?;
-        b.add(card, Icon::new(icon), Sizing::AUTO)?;
+        b.add(card, Icon::new(icon).color(role), Sizing::AUTO)?;
         let col = b.flex(card, Flex::column(), Sizing::grow(1))?;
         let spec = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
         b.add(col, Text::new(name).spec(spec), Sizing::AUTO)?;

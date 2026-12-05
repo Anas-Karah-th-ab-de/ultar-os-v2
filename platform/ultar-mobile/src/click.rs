@@ -78,4 +78,24 @@ pub enum Click {
     MeshOpen,
     /// A notice: close it.
     MeshNoticeClose,
+    /// Quick settings: "Stop" beside the `n`-th user of a sensor (its windows close).
+    StopSensor(usize),
+    /// Quick settings: the security line (Settings › Security).
+    Security,
+    /// Wi-Fi list: a network row (by name).
+    Network(String),
+    /// Wi-Fi list: back to the tiles.
+    PanelBack,
+    /// Wi-Fi list: look for networks again.
+    WifiScan,
+    /// Wi-Fi list: switch Wi-Fi on (the way out of "off").
+    WifiOn,
+    /// Wi-Fi list: every setting of Wi-Fi (Settings › Wi-Fi).
+    WifiSettings,
+    /// Password step: join with the typed password.
+    WifiJoin,
+    /// Password step: cancel.
+    WifiCancel,
+    /// Password step: "save this network".
+    WifiRemember,
 }

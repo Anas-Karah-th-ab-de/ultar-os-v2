@@ -1,5 +1,7 @@
-//! The bars every screen shares: the status bar at the top (time at the start, radios and
-//! battery at the end) and the navigation bar at the bottom (recent apps · home · back).
+//! The bars every screen shares: the status bar at the top (time at the start; the shield
+//! when security needs the person, radios and battery at the end, and at the very end the
+//! place of the recording marks, which the compositor draws over everything) and the
+//! navigation bar at the bottom (recent apps · home · back).
 
 use super::{metrics, Builder};
 use crate::click::Click;
@@ -8,9 +10,26 @@ use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::Weight;
-use ultar_ui::tokens::{Space, TypeSize};
+use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Brick, BrickKind, IconButton, Label, Text};
+use ultar_ui::widgets::{Brick, BrickKind, Icon, IconButton, Label, Text};
+
+/// The room the compositor's recording marks need at the end of the status bar (they sit in
+/// fixed slots from the end corner: screen, microphone, camera – `cursor::mark_rect`): the
+/// furthest slot in use decides; `0` while nobody records.
+pub fn marks_room(m: &Mobile) -> f32 {
+    let s = m.status.signs.sensors();
+    let slots = if s.camera {
+        3.0
+    } else if s.microphone {
+        2.0
+    } else if s.screen {
+        1.0
+    } else {
+        0.0
+    };
+    metrics::grid(4.0 * slots)
+}
 
 /// The status icons in reading order: Wi-Fi, mobile signal, airplane mode.
 pub fn status_icons(m: &Mobile) -> Vec<IconId> {
@@ -58,12 +77,25 @@ pub fn status(b: &mut Builder<'_>, root: NodeId, m: &Mobile, time: bool) -> Resu
         },
         Label::key("mobile.status"),
     );
+    if m.status.signs.attention() {
+        // the shield's dot: a line of the security overview needs the person (R8)
+        let shield = Icon::new(IconId::Shield)
+            .small()
+            .color(ColorRole::Warning)
+            .name(Label::key("mobile.signs.attention"));
+        b.add(bar, shield, Sizing::AUTO)?;
+    }
     let sizing = Sizing::AUTO.with_height(metrics::status());
     // Locked: shown, but the quick settings stay closed until the person is recognised.
     if m.locked {
         b.add(bar, brick, sizing)?;
     } else {
         b.click(bar, brick, sizing, Click::Status)?;
+    }
+    let room = marks_room(m);
+    if room > 0.0 {
+        // nothing of the shell under the marks: only the system draws them
+        b.add(bar, Flex::row(), Sizing::width(room))?;
     }
     Ok(())
 }

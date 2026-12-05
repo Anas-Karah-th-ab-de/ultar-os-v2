@@ -14,6 +14,7 @@ pub mod dialog;
 pub mod dialog_bus;
 pub mod lock;
 pub mod lock_bus;
+pub mod look;
 pub mod shell;
 pub mod tz;
 
@@ -32,7 +33,8 @@ pub struct Options {
     pub bus: Option<PathBuf>,
     /// Language (Arabic when unset).
     pub lang: Lang,
-    /// Light theme instead of the standard dark one.
+    /// Light theme until the settings service says which theme is in effect (and without a
+    /// bus): the look itself comes from `ultar-look` ([`look::Follow`]).
     pub light: bool,
     /// The session's user (lock screen: only this person unlocks).
     pub user: Option<String>,

@@ -5,7 +5,10 @@
 use crate::model::apps::{self, App};
 use crate::model::quick::Toggle;
 use crate::model::{Mobile, Note};
+use ultar_bus::messages::call::Cellular;
+use ultar_bus::messages::modem::ModemSummary;
 use ultar_bus::messages::shell::ShellWindows;
+use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::messages::{calendar, net, notify};
 use ultar_bus::{Text, TextArg};
 use ultar_i18n::Translator;
@@ -83,9 +86,10 @@ pub fn text_of(text: &Text, tr: &Translator) -> Option<String> {
     (out != text.key).then_some(out)
 }
 
-/// A notification as the shell shows it: an unknown title falls back to the app's id.
+/// A notification as the shell shows it: a title the catalog does not know stays empty (the
+/// card names the app; never its id – R5, B6).
 pub fn note_from(p: &notify::Posted, tr: &Translator, offset_s: i32) -> Note {
-    let title = text_of(&p.post.title, tr).unwrap_or_else(|| p.post.app_id.clone());
+    let title = text_of(&p.post.title, tr).unwrap_or_default();
     let body = match &p.post.body {
         notify::Body::Empty => String::new(),
         notify::Body::Localized(t) => text_of(t, tr).unwrap_or_default(),
@@ -108,8 +112,11 @@ pub fn bars(percent: Option<u8>) -> Option<u8> {
     percent.map(|p| (u16::from(p.min(100)) * 4 / 100).max(1) as u8)
 }
 
-/// What the network service reports.
+/// What the network service reports: the tiles, the bars and which tiles exist at all.
 pub fn apply_net(m: &mut Mobile, n: &net::NetState) {
+    m.status.net = Some(n.clone());
+    m.hardware.wifi = n.wifi_present;
+    m.hardware.airplane = n.airplane_possible;
     m.quick.set(Toggle::Wifi, n.wifi_on);
     m.quick.set(Toggle::Airplane, n.airplane);
     m.quick.network = n.ssid.clone();
@@ -118,6 +125,26 @@ pub fn apply_net(m: &mut Mobile, n: &net::NetState) {
     } else {
         None
     };
+}
+
+/// What the modem service reports for the shell (`modem.summary` – never a number, never a
+/// call): whether there is a modem at all, and the signal while registered.
+pub fn apply_modem(m: &mut Mobile, s: &ModemSummary) {
+    m.hardware.modem = s.cellular != Cellular::NoModem;
+    m.status.cell = match s.cellular {
+        Cellular::Ready | Cellular::EmergencyOnly => Some(s.signal_bars.unwrap_or(0).min(4)),
+        _ => None,
+    };
+}
+
+/// What the VPN service reports: the tile exists only when a VPN can be used.
+pub fn apply_vpn(m: &mut Mobile, v: &VpnState) {
+    m.hardware.vpn = v.available && !v.profiles.is_empty();
+    let on = matches!(
+        v.status,
+        ultar_bus::messages::vpn::VpnStatus::Up | ultar_bus::messages::vpn::VpnStatus::Connecting
+    );
+    m.quick.set(Toggle::Vpn, on);
 }
 
 /// The next appointment of the day after `minute` (`14:00 · Dentist`).
@@ -214,7 +241,7 @@ mod tests {
         let n = note_from(&p, &tr, 0);
         assert_eq!(
             (n.id, n.app.as_str(), n.title.as_str()),
-            (7, "org.ultar.phone", "phone")
+            (7, "org.ultar.phone", "")
         );
         assert_eq!((n.body.as_str(), n.time.as_str()), ("Layla", "19:56"));
     }
@@ -223,6 +250,7 @@ mod tests {
     fn the_network_state_sets_tiles_and_bars() {
         let mut m = Mobile::default();
         let n = net::NetState {
+            wifi_present: true,
             wifi_on: true,
             ssid: Some("KM".into()),
             signal_percent: Some(60),
@@ -237,6 +265,47 @@ mod tests {
         );
         assert_eq!(bars(Some(0)), Some(1));
         assert_eq!(bars(Some(100)), Some(4));
+    }
+
+    #[test]
+    fn the_modem_summary_decides_the_data_tile_and_the_bars() {
+        let mut m = Mobile::default();
+        apply_modem(&mut m, &ModemSummary::default());
+        assert!(!m.hardware.modem, "no modem: no data tile");
+        assert_eq!(m.status.cell, None);
+        let ready = ModemSummary {
+            cellular: Cellular::Ready,
+            sim: true,
+            network: Some("41701".into()),
+            signal_bars: Some(3),
+            data_on: true,
+        };
+        apply_modem(&mut m, &ready);
+        assert!(m.hardware.modem);
+        assert_eq!(m.status.cell, Some(3));
+        apply_modem(
+            &mut m,
+            &ModemSummary {
+                cellular: Cellular::NoSim,
+                ..ready
+            },
+        );
+        assert!(m.hardware.modem && m.status.cell.is_none());
+    }
+
+    #[test]
+    fn without_a_wifi_adapter_there_is_no_wifi_tile() {
+        let mut m = Mobile::default();
+        apply_net(
+            &mut m,
+            &net::NetState {
+                wifi_present: false,
+                airplane_possible: false,
+                ..net::NetState::default()
+            },
+        );
+        assert!(!m.hardware.offers(Toggle::Wifi) && !m.hardware.offers(Toggle::Airplane));
+        assert!(m.status.net.is_some());
     }
 
     #[test]

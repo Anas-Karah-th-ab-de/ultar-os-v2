@@ -55,8 +55,6 @@ pub struct ShellProgram {
     sampled: Instant,
     /// Seconds east of UTC of the time zone (read again every minute).
     offset: i32,
-    /// `--light`: the light theme whatever the settings say.
-    forced_light: bool,
 }
 
 impl std::fmt::Debug for ShellProgram {
@@ -84,6 +82,7 @@ impl ShellProgram {
         model.hardware.torch = false;
         let mut link = options.bus.as_deref().and_then(Link::connect);
         if let Some(link) = link.as_mut() {
+            link.start_theme(theme);
             link.load(&mut model, &tr);
             link.report_display(&mut model, host.client.outputs());
         }
@@ -122,7 +121,6 @@ impl ShellProgram {
             sampler: Sampler::default(),
             sampled: Instant::now(),
             offset,
-            forced_light: options.light,
         };
         shell.sample();
         shell.show()?;
@@ -147,6 +145,7 @@ impl ShellProgram {
         if let Some(link) = self.link.as_mut() {
             changed |= link.poll(&mut self.model, &self.tr);
         }
+        self.send_signs();
         // A notice of the mesh ends by itself.
         let shown = self.model.mesh.notice_at(self.model.now_ms);
         self.model.now_ms = super::now_ms();
@@ -168,6 +167,22 @@ impl ShellProgram {
         Ok(())
     }
 
+    /// Passes the recording marks on to the compositor, which draws them over everything
+    /// (rule R8: the shell has the right `ui.shell`, no app has).
+    fn send_signs(&mut self) {
+        if let Some(sensors) = self.model.status.signs.take_change() {
+            if self
+                .host
+                .client
+                .send(&Request::SensorMarks { sensors })
+                .is_err()
+            {
+                // not told: try again on the next turn
+                self.model.status.signs.sent = None;
+            }
+        }
+    }
+
     fn sample(&mut self) -> bool {
         self.sampled = Instant::now();
         let (cpu, ram) = self.sampler.sample();
@@ -182,15 +197,19 @@ impl ShellProgram {
         Ok(match event {
             HostEvent::Action(id, action) => self.action(id, &action),
             HostEvent::Swipe(id, delta) => {
-                // A swipe that starts on the status bar comes from the top edge.
+                // A swipe that starts on the status bar comes from the top edge, one on the
+                // navigation bar from the bottom edge.
                 let from = if id == self.s.status {
                     Point::new(0.0, 0.0)
+                } else if id == self.s.nav {
+                    Point::new(0.0, self.screen.h)
                 } else {
                     Point::new(0.0, self.screen.h / 2.0)
                 };
                 let rtl = self.env.direction == ultar_i18n::Direction::Rtl;
                 let per = view::per_page(self.screen.h);
-                let (changed, effects) = apply_swipe(&mut self.model, from, delta, rtl, per);
+                let at = (from, self.screen.h);
+                let (changed, effects) = apply_swipe(&mut self.model, at, delta, rtl, per);
                 self.effects(&effects);
                 changed
             }
@@ -265,6 +284,8 @@ impl ShellProgram {
                 };
                 self.click(click)
             }
+            ActionKind::Submitted if Some(node) == built.wifi_password => self.join(id),
+            ActionKind::Activated if built.click(node) == Some(&Click::WifiJoin) => self.join(id),
             ActionKind::Closed if self.model.power_menu => {
                 self.model.power_menu = false;
                 true
@@ -281,6 +302,21 @@ impl ShellProgram {
             }
             _ => false,
         }
+    }
+
+    /// The password step's "join" on surface `id`: the typed password leaves the field
+    /// (wiped) straight into the one `net.join` call.
+    fn join(&mut self, id: SurfaceId) -> bool {
+        let field = self.built.get(&id).and_then(|b| b.wifi_password);
+        let Some((ui, field)) = self.host.view_mut(id).zip(field) else {
+            return false;
+        };
+        let typed = ui.text(field).unwrap_or_default().to_owned();
+        let _ = ui.set_text(field, "");
+        let mut effects = Vec::new();
+        let changed = crate::app::join_typed(&mut self.model, typed, &mut effects);
+        self.effects(&effects);
+        changed
     }
 
     /// Where the node of `click` is on the screen (points): the sheet first, then the bars,
@@ -392,15 +428,16 @@ impl ShellProgram {
         Ok((ui, built))
     }
 
-    /// The person's look (`ultar-look`) for every surface built from now on.
+    /// The person's look (`ultar-look`) for every surface built from now on; the theme tile
+    /// shows the theme in effect.
     fn follow_look(&mut self) {
-        let Some(look) = self.link.as_ref().map(Link::look) else {
-            return;
-        };
-        if !self.forced_light {
-            self.env.theme = look.theme_kind();
+        if let Some(look) = self.link.as_ref().map(Link::look) {
+            look.put(&mut self.env);
         }
-        self.env.accent = look.accent_kind();
+        let dark = self.env.theme == ThemeKind::Dark;
+        self.model
+            .quick
+            .set(crate::model::quick::Toggle::Dark, dark);
     }
 
     /// Builds every surface again; opens or closes the sheet.

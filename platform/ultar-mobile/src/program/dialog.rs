@@ -48,6 +48,8 @@ pub struct DialogProgram {
     shown: Option<(SurfaceId, u64)>,
     shown_as: Option<Signature>,
     built: DialogBuilt,
+    /// The person's look (`ultar-look`), not the start flag.
+    look: super::look::Follow,
 }
 
 impl std::fmt::Debug for DialogProgram {
@@ -71,10 +73,16 @@ impl DialogProgram {
         } else {
             ThemeKind::Dark
         };
+        let mut look = super::look::Follow::starting(theme);
+        if let Some(l) = link.as_ref() {
+            l.read_look(&mut look);
+        }
+        let mut env = PaintEnv::new(options.lang, theme);
+        look.put(&mut env);
         Ok(DialogProgram {
             host,
             dialogs: Dialogs::default(),
-            env: PaintEnv::new(options.lang, theme),
+            env,
             tr: crate::i18n::translator_or_keys(options.lang),
             link,
             calls: BTreeMap::new(),
@@ -83,6 +91,7 @@ impl DialogProgram {
             shown: None,
             shown_as: None,
             built: DialogBuilt::default(),
+            look,
         })
     }
 
@@ -113,9 +122,15 @@ impl DialogProgram {
     }
 
     fn bus(&mut self) {
-        let Some(incoming) = self.link.as_ref().map(DialogLink::poll) else {
+        let Some(link) = self.link.as_ref() else {
             return;
         };
+        if link.poll_look(&mut self.look) {
+            // the open question is built again in the new look
+            self.look.put(&mut self.env);
+            self.shown_as = None;
+        }
+        let incoming = link.poll();
         for (question, call) in incoming.questions {
             if matches!(question, Question::Authenticate(_)) {
                 self.dialogs.admin = self.link.as_ref().and_then(DialogLink::admin);

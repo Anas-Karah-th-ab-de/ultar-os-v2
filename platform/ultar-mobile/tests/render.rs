@@ -169,6 +169,7 @@ fn the_lock_program_screens() {
                 apps: &apps,
                 camera: false,
                 emergency: false,
+                secure: false,
             };
             let m = sample(true);
             let mut a = app(lang, ThemeKind::Dark, m.clone());

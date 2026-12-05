@@ -72,9 +72,10 @@ fn entry(
         .cross(CrossAlign::Center)
         .padding(Padding::all(Space::S8));
     let card = b.add(list, Card::new().flex(flex), Sizing::AUTO)?;
-    let open = Button::new(app_label(app))
-        .variant(ButtonVariant::Quiet)
-        .icon(app.icon);
+    // the app's symbol in the colour of its group (UI plan §3.2)
+    let role = crate::model::apps::group(&app.id).role();
+    b.add(card, Icon::new(app.icon).color(role), Sizing::AUTO)?;
+    let open = Button::new(app_label(app)).variant(ButtonVariant::Quiet);
     let open = b.click(card, open, Sizing::grow(1), Click::App(app.id.clone()))?;
     if let Some(can) = mesh {
         b.ui.set_draggable(open, can)?;

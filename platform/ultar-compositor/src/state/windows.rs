@@ -258,8 +258,11 @@ impl State {
         let (w, h) = wm::clamp_size(size.0, size.1, limits.min, limits.max, work);
         let frame = if secure && self.session.shell.phone.on {
             // Phone: the dialog covers the work area under its trusted title bar and shows
-            // its question as a sheet from the bottom edge (docs/ui/mesh.md §2.4).
-            work
+            // its question as a sheet from the bottom edge (docs/ui/mesh.md §2.4). The work
+            // area is drawn in by the ring's width, so the security frame is seen on all
+            // four sides (UI plan §3.3) – not cut off by the screen's edges.
+            let t = crate::decor_marks::FRAME.ceil() as i32;
+            Rect::new(work.x + t, work.y + t, work.w - 2 * t, work.h - 2 * t)
         } else if secure {
             let (fw, fh) = (w / 2, h / 2 + TITLEBAR);
             Rect::new(

@@ -1,6 +1,7 @@
-//! The home screen: brand mark and dot-matrix clock, the date line with the Hijri date, the
-//! cards "next" and "device", the search, the app grid in pages with dots, the dock and the
-//! navigation bar.
+//! The home screen, after the phone of the first Ultar OS: the search at the top, brand mark
+//! and dot-matrix clock with the date line and the Hijri date, the cards "next" and "device",
+//! the app grid in pages with dots, and the favourites row at the bottom (the dock). Recent
+//! apps come up with a swipe from the bottom edge.
 
 use super::{app_label, bars, clock, metrics, per_page, Builder};
 use crate::click::Click;
@@ -23,9 +24,9 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
         .padding(Padding::symmetric(Space::S16, Space::S8))
         .gap(Space::S12);
     let main = b.flex(root, main, Sizing::grow(1))?;
+    search(b, main)?;
     header(b, main, m)?;
     cards(b, main, m)?;
-    search(b, main)?;
     grid(b, main, m)?;
     dock(b, main, m)?;
     Ok(())
@@ -48,7 +49,7 @@ fn header(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
     let col = b.flex(
         row,
         Flex::column().cross(CrossAlign::End).gap(Space::S4),
-        Sizing::AUTO,
+        Sizing::grow(1),
     )?;
     let time = now.clock();
     let (area, width) = clock::area(&time, CLOCK_HEIGHT);
@@ -56,8 +57,10 @@ fn header(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
     b.built.clocks.push((id, time));
     let tr = b.ui.translator().clone();
     let line = format!("{} · {}", now.date_line(&tr), now.hijri_line(&tr));
+    // a long date wraps instead of being cut (S29)
     let text = Text::new(Label::data(&line))
-        .spec(TextSpec::new(TypeSize::S13))
+        .spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap))
+        .align(ultar_ui::text::TextAlign::End)
         .color(ColorRole::TextMuted);
     b.add(col, text, Sizing::AUTO)?;
     Ok(())
@@ -71,7 +74,7 @@ fn cards(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError>
         .gap(Space::S4);
     let next = b.add(row, Card::new().flex(inner), Sizing::grow(1))?;
     b.add(next, small(Label::key("mobile.card.next")), Sizing::AUTO)?;
-    let what = match &m.next {
+    let what = match &m.status.next {
         Some(n) => Label::data(n),
         None => Label::key("mobile.card.nothing"),
     };
@@ -104,7 +107,9 @@ fn cards(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError>
             Flex::row().gap(Space::S8).cross(CrossAlign::Center),
             Sizing::AUTO,
         )?;
-        let name = small(Label::key(key));
+        // a fixed column: a longer word ends with "…" (S29)
+        let name =
+            small(Label::key(key)).spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Ellipsis));
         b.add(line, name, Sizing::width(Space::S48.points()))?;
         let mut bar = Progress::new(Label::key(key));
         if let Some(v) = value {
@@ -165,7 +170,7 @@ pub fn cell_rows(b: &mut Builder<'_>, parent: NodeId, apps: &[App]) -> Result<()
     Ok(())
 }
 
-/// The dock: the four apps that stay on every page.
+/// The favourites row (dock): the four apps that stay on every page.
 fn dock(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> {
     let flex = Flex::row()
         .main(MainAlign::SpaceBetween)
@@ -191,4 +196,9 @@ pub fn small(label: Label) -> Text {
     Text::new(label)
         .spec(TextSpec::new(TypeSize::S13))
         .color(ColorRole::TextMuted)
+}
+
+/// Small muted text that wraps (explanations, hints).
+pub fn small_wrap(label: Label) -> Text {
+    small(label).spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap))
 }

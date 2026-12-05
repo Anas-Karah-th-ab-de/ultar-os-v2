@@ -1,6 +1,45 @@
 //! The apps of the phone: what the home screen pages and the dock show.
 
 use ultar_ui::icon::IconId;
+use ultar_ui::tokens::ColorRole;
+
+/// The group of an app in the app symbol family (UI plan §3.2, B9): its colour comes from the
+/// tokens (`app_system`, `app_comms`, `app_work`, `app_media`); the shell only chooses the
+/// group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Group {
+    /// System: settings, store, helper, privacy, updates.
+    System,
+    /// Communication: phone, messages, contacts.
+    Comms,
+    /// Web and work: browser, files, documents, editor, terminal.
+    Work,
+    /// Media: camera, gallery, music, video.
+    Media,
+}
+
+impl Group {
+    /// The colour role of the group (a token, never a value of the shell).
+    pub const fn role(self) -> ColorRole {
+        match self {
+            Group::System => ColorRole::AppSystem,
+            Group::Comms => ColorRole::AppComms,
+            Group::Work => ColorRole::AppWork,
+            Group::Media => ColorRole::AppMedia,
+        }
+    }
+}
+
+/// The group of the app `id` (an app the shell does not know is a work app).
+pub fn group(id: &str) -> Group {
+    let short = id.strip_prefix("org.ultar.").unwrap_or(id);
+    match short {
+        "settings" | "store" | "assistant" | "appbuilder" => Group::System,
+        "phone" | "messages" | "contacts" => Group::Comms,
+        "camera" | "gallery" | "music" | "video" | "player" => Group::Media,
+        _ => Group::Work,
+    }
+}
 
 /// An installed app as the shell shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,6 +150,15 @@ mod tests {
         assert_eq!(dock.last().map(String::as_str), Some(PHONE));
         let apps = system_apps();
         assert!(dock.iter().all(|d| apps.iter().any(|a| &a.id == d)));
+    }
+
+    #[test]
+    fn every_app_has_a_group_of_the_family() {
+        assert_eq!(group(PHONE), Group::Comms);
+        assert_eq!(group("org.ultar.settings").role(), ColorRole::AppSystem);
+        assert_eq!(group("org.ultar.files"), Group::Work);
+        assert_eq!(group("org.ultar.camera").role(), ColorRole::AppMedia);
+        assert_eq!(group("foreign.apk-notes"), Group::Work);
     }
 
     #[test]

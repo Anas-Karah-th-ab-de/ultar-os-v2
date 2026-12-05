@@ -136,17 +136,23 @@ fn every_switch_of_the_quick_settings_switches_and_says_so() {
         }
     };
     for t in Toggle::ALL {
+        if t != Toggle::Mesh && !a.model.hardware.offers(t) {
+            // a tile without its ability is not there at all (B10)
+            assert!(a.built().node(&Click::Toggle(t)).is_none(), "{t:?}");
+            continue;
+        }
         let before = on(&a.model, t);
         let effects = tap(&mut a, &Click::Toggle(t));
         let after = on(&a.model, t);
-        assert_eq!(effects, vec![Effect::Set(t, after)], "{t:?}");
+        let expected = match t {
+            Toggle::Dark if after => Effect::Theme(ultar_look::Theme::Dark),
+            Toggle::Dark => Effect::Theme(ultar_look::Theme::Light),
+            _ => Effect::Set(t, after),
+        };
+        assert_eq!(effects, vec![expected], "{t:?}");
         assert_ne!(before, after, "{t:?}");
         assert_eq!(a.model.screen, Screen::Quick);
     }
-    assert_eq!(
-        tap(&mut a, &Click::ToggleMore(Toggle::Wifi)),
-        vec![Effect::Settings(Some("network/wifi"))]
-    );
     assert_eq!(tap(&mut a, &Click::Settings), vec![Effect::Settings(None)]);
     assert!(tap(&mut a, &Click::Power).is_empty());
     assert!(a.model.power_menu);
