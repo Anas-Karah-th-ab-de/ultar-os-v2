@@ -272,6 +272,8 @@ they say when their service or adapter is missing.
 - see OFFEN-PLAN 8.2b – settings per network (role, metric, metered).
 - see OFFEN-PLAN 5.3a – a page "What the helper knows".
 - see OFFEN-PLAN 6.3c – the relay state is not in the Settings app.
+- see OFFEN-PLAN Abschnitt D.
+- see OFFEN-PLAN 1.7.
 
 ## History
 

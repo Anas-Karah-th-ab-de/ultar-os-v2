@@ -784,8 +784,7 @@ takes some seconds longer. Shipping a precompiled boot image in the read-only ar
 ### Known limits
 
 * Camera: the camera app and `ultar-call` still open the node themselves (first come, first served with
-  Android apps). Next: both read through `ultar-camerad` too (then one "camera is on" sign of the system,
-  priority for a call, and the kernel right `camera` leaves the app's profile); `camera2` is not there; no run
+  Android apps). Reading through `ultar-camerad` is open (OFFEN-PLAN 7.10); `camera2` is not there; no run
   on a device with a camera yet (see "Not checked" under "Camera").
 
 * The installation cell has no network: archive installs (`InstallFrom::Archive`) answer
@@ -984,6 +983,12 @@ kernel; on Linux `tools/foreign/android-e2e.sh` installs and starts test apps.
 - see OFFEN-PLAN 2.2 – components the installer offers without a package.
 - see OFFEN-PLAN 2.1a – publishing (components are not published).
 - see OFFEN-PLAN 9.6d – the picker for apps of other systems.
+- see OFFEN-PLAN 2.17.
+- see OFFEN-PLAN 2.18.
+- see OFFEN-PLAN 2.19.
+- see OFFEN-PLAN 2.20.
+- see OFFEN-PLAN 3.22.
+- see OFFEN-PLAN 7.10.
 
 ## History
 

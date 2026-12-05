@@ -212,3 +212,4 @@ in VMware Workstation was not repeated after the kernel's installer was removed 
 * OFFEN-PLAN B3 – installation test in VMware on the Windows PC (owner).
 * OFFEN-PLAN 4.7b – xHCI interrupt switched off in the code.
 * OFFEN-PLAN 2.5b – the browser starting its engine on the Ultar kernel.
+* see OFFEN-PLAN 1.2a.

@@ -79,8 +79,7 @@ programs run on the Linux kernel; 64-bit ones are the target here. The same limi
 * Indexed (HTree) directories of an ext4: the writer adds no entry to them (mke2fs `-d` and e2fsck `-D`
   index large directories – the Linux area has many). `mkdir`, new files and symbolic links there now fail
   with `EIO` before anything is allocated (before, `mkdir` silently made the directory in memory and files in it
-  failed later with `ENOSPC` – the `COMPONENT` check). Next: insert into the HTree (hash `half_md4`/`tea`,
-  leaf split, `dx_tail` checksums).
+  failed later with `ENOSPC` – the `COMPONENT` check). Inserting into the HTree is open (OFFEN-PLAN 3.15).
 * QEMU with 2 GiB or more keeps the second window closed (firmware tables lie there); tests that need it
   use `MEM=1536`.
 
@@ -106,3 +105,5 @@ programs run on the Linux kernel; 64-bit ones are the target here. The same limi
 ## Open
 
 * OFFEN-PLAN 3.1 – Android: a test with a real app on the Ultar kernel.
+* see OFFEN-PLAN 3.15.
+* see OFFEN-PLAN 3.16.

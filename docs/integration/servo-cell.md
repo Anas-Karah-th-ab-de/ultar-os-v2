@@ -114,3 +114,4 @@ Nicht gelaufen: die Zelle auf dem Ultar-Kern (weder das Verweigern noch der Bau)
 ## Offen
 
 - siehe OFFEN-PLAN 2.5b – Engine durch den Browser auf dem Kern (die Zelle der Seite gehört dazu).
+- siehe OFFEN-PLAN 2.8 – Zelle der Browser-Engine auf dem Ultar-Kern.

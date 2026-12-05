@@ -146,3 +146,5 @@ Nicht gelaufen: am Gerät oder auf dem Ultar-Kern (kein Beleg in `docs/STAND.md`
 - siehe OFFEN-PLAN 9.2g – ohne Bus fragt der Leser noch nach einer getippten Adresse.
 - siehe OFFEN-PLAN 9.2a – `launcher.pick` mit echtem „Dateien“-Fenster.
 - siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
+- siehe OFFEN-PLAN 5.11 – Bus-Vertrag für App-Aktionen des Helfers fehlt.
+- siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.

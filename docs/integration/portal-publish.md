@@ -207,6 +207,8 @@ queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR`
 * see OFFEN-PLAN 2.1a – the package set of 2026-12-04 (16 apps and `ultar-office-suite`) is not published.
 * see OFFEN-PLAN 2.1b – uploaded ZIPs stay on the server.
 * see OFFEN-PLAN 2.5a – the Servo bundle (kind `runtime`) is unsigned and not published.
+* see OFFEN-PLAN 2.16.
+* see OFFEN-PLAN 2.18.
 
 ## History
 

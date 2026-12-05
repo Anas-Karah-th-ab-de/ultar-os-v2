@@ -129,6 +129,9 @@ Browser `ultar-web`.
 
 - siehe OFFEN-PLAN 2.5a – Bündel unsigniert und nicht veröffentlicht.
 - siehe OFFEN-PLAN 2.5b – Start der Engine durch den Browser auf dem Kern.
+- siehe OFFEN-PLAN 2.8 – Zelle der Browser-Engine auf dem Ultar-Kern.
+- siehe OFFEN-PLAN 2.9 – GStreamer samt Plug-ins als Pakete nicht gebaut.
+- siehe OFFEN-PLAN 2.10 – Engine: Auswahllisten (`<select>`), Datei-Auswahl, Dialoge (`alert`), Kontextmenüs der Sei.
 
 ## Verlauf
 

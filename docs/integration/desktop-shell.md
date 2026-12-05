@@ -212,7 +212,7 @@ VMware SVGA II): `examples/desktoptest` sets a test account with `ultar-authd pa
 `ultar-init` with the shipped definitions of logd, bus, seat, authd, compositor, lock, sysdialog,
 desktop (paths moved, `manual`/`editions` dropped), checks every one runs as its user (801/802/0/813/
 811/814/815/816); `tools/kern-test/desktop-qemu.py` then judges screenshots: the session starts locked
-(`--start-locked-in system`, docs/integration/vmware.md §6) → Space + the test password → desktop bar with the mark →
+(`--start-locked-in system`, docs/integration/vmware.md, "Behaviour and limits") → Space + the test password → desktop bar with the mark →
 Super+L (virtual USB keyboard, `sendkey`) → lock cover → Space, a wrong password (still locked) →
 the test password → the bar is back: `DESKTOP: ALLES OK`. The VMware image
 (`tools/vm/make-vmware.sh`) runs this session; its account's
@@ -223,3 +223,4 @@ password comes from `VM_PASSWORD_FILE` or is random (`out/vmware/UltarOS-v2.pass
 - see OFFEN-PLAN 1.1b – `vmware-input-e2e` run `usb-xga` is unsteady (high contrast at the lock screen after a restart).
 - see OFFEN-PLAN 7.4 – the call band above the lock screen against the real call service.
 - see OFFEN-PLAN 5.4 – the helper's cards and the phone sheet.
+- see OFFEN-PLAN 1.9.

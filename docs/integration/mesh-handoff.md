@@ -114,3 +114,5 @@ Nicht gelaufen: auf einem Gerät; zwischen zwei echten Geräten.
 * siehe OFFEN-PLAN 6.4 – „Dort weitermachen“: Dialog der empfangenden Seite nach Tafel, Browser, Ultar Office,
   ungespeicherte Änderungen.
 * siehe OFFEN-PLAN 6.2 – zwei echte Geräte.
+* siehe OFFEN-PLAN Abschnitt D – Vom Telefon aus reist die angebotene Datei der App nicht mit.
+* siehe OFFEN-PLAN 6.12 – Übergabe: benannte Abweichungen von den Tafeln.

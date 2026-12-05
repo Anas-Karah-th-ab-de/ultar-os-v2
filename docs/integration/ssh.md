@@ -107,3 +107,5 @@ Schlüssel; die Prüfläufe vom 05.12.2026 liefen darüber (`docs/STAND.md`, `do
 ## Offen
 
 * siehe OFFEN-PLAN 7.1a – Konsolen-Sperre am Gerät; der Entwicklerzugang (und damit SSH) ist dort gewollt an.
+* siehe OFFEN-PLAN 7.6 – SSH-Schalter in den Einstellungen (`sharing.ssh`) nicht angeschlossen.
+* siehe OFFEN-PLAN 8.3 – TCP-Fensterskalierung (> 64 KiB) fehlt.

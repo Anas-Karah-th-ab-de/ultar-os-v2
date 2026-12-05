@@ -184,3 +184,5 @@ trial start and a fallback were not run on a device.
 * OFFEN-PLAN 7.3b – the verity root of the slot record is written but never read (K5).
 * OFFEN-PLAN 7.3d – the counter against older releases is not in a TPM or an EFI variable.
 * OFFEN-PLAN 3.7d – the whole `ci.sh` was not run after the kernel's installer was removed.
+* see OFFEN-PLAN 7.5.
+* see OFFEN-PLAN 3.14.

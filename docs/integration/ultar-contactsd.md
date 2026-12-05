@@ -130,3 +130,4 @@ Not checked:
 
 - see OFFEN-PLAN 1.2b – services waking and sleeping on the device.
 - see OFFEN-PLAN 3.1 – a real Android app on the Ultar kernel (reads contacts through `ultar-foreign`).
+- see OFFEN-PLAN 1.3.

@@ -172,6 +172,10 @@ the driver.
 
 - see OFFEN-PLAN 7.4 – the call screen against the real call service (QEMU or device).
 - see OFFEN-PLAN 1.2b – things to look at on the device.
+- see OFFEN-PLAN 7.11.
+- see OFFEN-PLAN 4.18.
+- see OFFEN-PLAN 4.19.
+- see OFFEN-PLAN 1.8.
 
 ## History
 

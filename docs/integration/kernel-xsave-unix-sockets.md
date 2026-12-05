@@ -82,3 +82,7 @@ desktop bar after the first unlock") and `make-vmware` (services refused with `r
 more per entry than `fxsave`/`fxrstor` – not measured yet.
 
 `avxtest` and `weckertest` are steps of `tools/kern-test/ci.sh`. Not measured on hardware.
+
+## Open
+
+- see OFFEN-PLAN 3.17.

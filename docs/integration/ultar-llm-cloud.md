@@ -105,3 +105,4 @@ Am 05.12.2026 nicht neu ausgeführt. Gegen den echten Anbieter nicht geprüft (k
 ## Offen
 
 - siehe OFFEN-PLAN 7.3d – TPM; ein Schlüsselspeicher in der Hardware fehlt dem System.
+- siehe OFFEN-PLAN 5.8 – Cloud-Modell.

@@ -118,3 +118,4 @@ Für Geräte ohne Anzeige ist die Stufe `RemoteView` in den Übergabe-Angeboten 
 
 - siehe OFFEN-PLAN 6.2 – zwei echte Geräte (Voraussetzung für einen Lauf der Fernansicht).
 - siehe OFFEN-PLAN 3.6 – `screend` ist Dauerläufer, Umstellung auf Start bei Bedarf.
+- siehe OFFEN-PLAN 6.7 – Fernansicht.

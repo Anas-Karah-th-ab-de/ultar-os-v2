@@ -173,3 +173,4 @@ Not run: the app on a device with its window looked at; archives on a device. On
 - see OFFEN-PLAN 9.4, 9.5 – the new explorer (D2–D4) is not begun.
 - see OFFEN-PLAN 9.6b, 9.6c – network places, mesh devices as a place.
 - see OFFEN-PLAN 9.8a, 9.8b – rar; taking one file out of an archive.
+- see OFFEN-PLAN Abschnitt D.

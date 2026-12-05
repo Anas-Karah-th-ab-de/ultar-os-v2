@@ -69,3 +69,5 @@ An echter Hardware nie gelaufen. Ablauf dafür:
 
 * siehe OFFEN-PLAN B5 – USB-Netz-Dongle (RNDIS/CDC-ECM) am Gerät anschließen und belegen.
 * siehe OFFEN-PLAN 4.7b – xHCI mit Unterbrechung.
+* siehe OFFEN-PLAN 4.11 – USB-Netz.
+* siehe OFFEN-PLAN 1.2a – Abgleich von 1.2a mit `TREIBER-STAND.md` B7.

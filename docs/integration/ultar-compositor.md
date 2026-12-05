@@ -245,6 +245,7 @@ shows only 3 132 pixels of the lower one) and prints how their frames arrived:
 - see OFFEN-PLAN 9.2b – a trusted frame for the file choice (no code in the compositor).
 - see OFFEN-PLAN 7.4 – the call screen against the real call service.
 - see OFFEN-PLAN, section D – phone sheets with a gesture: no swipe gestures in the compositor.
+- see OFFEN-PLAN 4.16.
 
 ## History
 

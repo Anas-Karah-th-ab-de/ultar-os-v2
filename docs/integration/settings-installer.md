@@ -139,6 +139,7 @@ an open dialog leaves the modal layer active (worked around by closing first: `v
 - see OFFEN-PLAN 2.2 – the installer offers 5 of 12 components that have no package.
 - see OFFEN-PLAN 3.7d – `ci.sh`, INSTALLER-DISK not run after S4; B3 – installation test in VMware by the owner.
 - see OFFEN-PLAN 7.3d and section C – TPM (shown as not available in the encryption step).
+- see OFFEN-PLAN 1.4.
 
 ## History
 

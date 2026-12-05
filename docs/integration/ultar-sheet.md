@@ -118,3 +118,5 @@ Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm
 
 - siehe OFFEN-PLAN 9.2a – `launcher.pick` mit echtem „Dateien“-Fenster.
 - siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
+- siehe OFFEN-PLAN 5.11 – Bus-Vertrag für App-Aktionen des Helfers fehlt.
+- siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.

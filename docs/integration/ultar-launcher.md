@@ -508,6 +508,7 @@ Tests in the tree (not run again on 2026-12-05):
 - see OFFEN-PLAN 3.2 – light sleep is shipped switched off; what is missing before it is switched on.
 - see OFFEN-PLAN 9.2a–g – `launcher.pick`: run with the real Files window, trusted frame, drives, "replace?".
 - see OFFEN-PLAN 6.1c, 6.5b – launcher and mesh together as real services.
+- see OFFEN-PLAN 2.7.
 
 ## History
 

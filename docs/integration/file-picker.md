@@ -243,6 +243,7 @@ with the request, the answer crosses the real broker); the launcher starting the
 - see OFFEN-PLAN 9.2f – drives in `launcher.pick`.
 - see OFFEN-PLAN 9.2g – small rests (`doc` without "open", `pdf` without a bus, read-only place).
 - see OFFEN-PLAN 9.6d – the picker for apps of other systems.
+- see OFFEN-PLAN 9.15.
 
 ## History
 

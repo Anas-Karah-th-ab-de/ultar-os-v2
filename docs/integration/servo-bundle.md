@@ -109,3 +109,4 @@ gebaut, OFFEN-PLAN „Erledigt“ 3.4), sonst keine fehlenden Aufrufe. `servo-ru
 
 - siehe OFFEN-PLAN 2.5a – Bündel unsigniert und nicht veröffentlicht.
 - siehe OFFEN-PLAN 2.5b – Start der Engine durch den Browser auf dem Kern.
+- siehe OFFEN-PLAN 2.9 – GStreamer samt Plug-ins als Pakete nicht gebaut.

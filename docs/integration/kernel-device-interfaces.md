@@ -141,3 +141,5 @@ configured and registered (`add`), a leaving one and everything behind it (hubs)
 
 * OFFEN-PLAN 9.10d – mounting at run time (a USB disk that comes or goes).
 * OFFEN-PLAN 1.2a – hang in device detection on the Beelink, cause unknown.
+* see OFFEN-PLAN 3.19.
+* see OFFEN-PLAN 3.20.

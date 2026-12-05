@@ -152,6 +152,7 @@ VPS: bash publish-update.sh publish <dir> stable   # signs with /var/lib/ultar-s
 * see OFFEN-PLAN 3.7d – `build-release.sh` and the image checks after S4.
 * see OFFEN-PLAN 7.3a–7.3d – verified start (verity) of a release.
 * see OFFEN-PLAN 8.2a – metered/unmetered from the network service.
+* see OFFEN-PLAN 2.15.
 
 ## History
 

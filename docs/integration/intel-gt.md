@@ -164,6 +164,7 @@ for G4: `include/uapi/drm/xe_drm.h`; register and command layouts: Mesa `src/int
 * OFFEN-PLAN 4.5a – measure the GPU copy for the compositor.
 * OFFEN-PLAN 4.5b – the integrated GPU at the model service.
 * OFFEN-PLAN C – video decoding through the graphics unit (no path).
+* see OFFEN-PLAN 4.13.
 
 ## History
 

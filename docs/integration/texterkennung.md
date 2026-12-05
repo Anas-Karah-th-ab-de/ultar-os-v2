@@ -81,3 +81,4 @@ Speicherbedarf und Tempo am Gerät.
 
 - siehe OFFEN-PLAN 5.2b – „Text scannen“ in Kamera, Dateien und PDF; Lauf am Gerät.
 - siehe OFFEN-PLAN 1.2b und 9.7a – Texterkennung am Beelink gegen den echten `ultar-ocrd`.
+- siehe OFFEN-PLAN 5.7 – Texterkennung, Rest.

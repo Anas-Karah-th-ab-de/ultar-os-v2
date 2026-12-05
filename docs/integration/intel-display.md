@@ -342,3 +342,4 @@ turns it off (not because of a reset).
 
 * OFFEN-PLAN 4.4 – Thunderbolt mode of the Type-C ports, to be proven with a dock.
 * OFFEN-PLAN B5 – hardware: USB4 dock, second monitor/HDMI.
+* see OFFEN-PLAN 4.12.

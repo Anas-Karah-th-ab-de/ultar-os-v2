@@ -12,7 +12,7 @@ false`; damit hing der Start und fror der Beelink bei Zeigerbewegung ein – `OF
 kommen, ist nicht ablesbar; **WLAN-Beitritt** nach dem MIC-Fix (bf4385d4) am Gerät noch nicht versucht;
 Thunderbolt-Modus mit Dock; SD mit Karte; 10 Gbit/s. Die Tabellen unten sind auf diesen Stand
 gebracht. Offenes: `docs/OFFEN-PLAN.md` Abschnitt 4; Gesamtstand: `docs/STAND.md`. Die Nummern B1–B13 unten sind die der
-Beelink-Freigabe, nicht B1–B14 aus `OFFEN-PLAN.md` Abschnitt B.
+Beelink-Freigabe, nicht B1–B24 aus `OFFEN-PLAN.md` Abschnitt B.
 
 Was an Treibern **abgeschlossen** ist und was nicht – nachgesehen im Code (`kernel/ultar-kern/src/drivers`,
 `drivers/kernel/*`), im CI-Lauf auf .8 vom 02.12. (`main` 8829054, bis SETTINGS) und in dem, was am Beelink (server3)

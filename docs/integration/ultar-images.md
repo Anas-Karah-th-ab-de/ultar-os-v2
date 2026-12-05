@@ -81,3 +81,4 @@ Pictures: `ULTAR_IMAGES_SHOTS=<dir>`.
 
 - see OFFEN-PLAN 9.7a – start `images` on the device (open a picture, read its text).
 - see OFFEN-PLAN 5.2b – "Text scannen": what exists in the viewer and what is missing elsewhere.
+- see OFFEN-PLAN 9.12.

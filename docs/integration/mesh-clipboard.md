@@ -147,3 +147,4 @@ Nicht gelaufen: auf einem Gerät; zwischen zwei echten Geräten.
 ## Offen
 
 * siehe OFFEN-PLAN 6.2 – zwei echte Geräte.
+* siehe OFFEN-PLAN 6.10 – Zwischenablage im Verbund: Reste.

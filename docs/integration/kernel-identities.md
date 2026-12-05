@@ -156,3 +156,7 @@ the blocks after `fsync` returns. `sync` (162) returns 0 and does nothing beyond
 * `tools/kern-test/rechte-ext4.sh`: ext4 on a second disk, `rechtetest --ext4 /data`, VM killed while the file
   is open, host checks size/content/mode `0640`/owner `1000:100`, directory `0750` `2000:200`, `e2fsck -fn` clean.
 * Both are in `ci.sh`; `rechtetest` is in the hardware self test and the `target-stage1.sh` verdict.
+
+## Open
+
+No open item in OFFEN-PLAN.

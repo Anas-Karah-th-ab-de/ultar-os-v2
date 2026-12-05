@@ -334,3 +334,7 @@ Not run: anything of the Store on a device.
 - see OFFEN-PLAN 2.6b – on the device: loading with per cent, cancel, a full device, sizes.
 - see OFFEN-PLAN 2.4 – large packages.
 - see OFFEN-PLAN 2.2 – components the installer offers without a package.
+- see OFFEN-PLAN 2.11.
+- see OFFEN-PLAN 2.12.
+- see OFFEN-PLAN 2.13.
+- see OFFEN-PLAN 2.14.

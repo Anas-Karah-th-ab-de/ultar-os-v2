@@ -456,6 +456,9 @@ handshake and byte counters, host route removed afterwards; root). `dienstetest`
 - see OFFEN-PLAN 3.6 – services that run all the time, to be moved to start on demand.
 - see OFFEN-PLAN 9.9d, 9.10c–d – removable drives on the Ultar kernel (read-only mounts of the kernel).
 - see OFFEN-PLAN 1.2b – services waking and sleeping, two networks, sound output on the device.
+- see OFFEN-PLAN 8.5.
+- see OFFEN-PLAN 4.15.
+- see OFFEN-PLAN 4.2d.
 
 ## History
 

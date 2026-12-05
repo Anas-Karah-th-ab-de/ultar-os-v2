@@ -43,3 +43,4 @@ buttons.
 
 - see OFFEN-PLAN 9.9c – what the app has and what is missing (built-in disks, partitioning).
 - see OFFEN-PLAN 9.9d – evidence on the device (waits for writable drives on the Ultar kernel, 9.10c/d).
+- see OFFEN-PLAN 9.13.

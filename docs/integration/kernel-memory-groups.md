@@ -391,3 +391,4 @@ are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with 
 
 * OFFEN-PLAN 3.3 – CPU time: waiting time and `rusage` of `wait4` are missing.
 * OFFEN-PLAN 6.5a – `jobs` in parallel on the device fail with `Platform(Groups)`, cause unknown.
+* see OFFEN-PLAN 7.7.

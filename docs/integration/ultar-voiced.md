@@ -237,3 +237,4 @@ Alle Tests laufen ohne Mikrofon; am 05.12.2026 nicht neu ausgeführt.
 - siehe OFFEN-PLAN 3.12 und Hinweis unter Abschnitt 5 – Leerlauf-Last von `ultar-voiced` am Gerät (ext4 ohne
   Zwischenspeicher macht jede Dateiprüfung teuer).
 - siehe OFFEN-PLAN 3.6 – Dauerläufer auf Start bei Bedarf umstellen.
+- siehe OFFEN-PLAN 5.6 – Sprachsteuerung.

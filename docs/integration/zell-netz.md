@@ -102,3 +102,7 @@ Found along the way (a kernel bug older than this stage): a blocking `connect` c
 answer was handled inside the call – a local RST (closed port on a loopback) or SYN-ACK came back within the
 call's own `poll()`, and the wait then started from the generation after it. The wait now starts from the
 generation before the attempt, and a refusal seen inside the call is returned at once (`ECONNREFUSED`).
+
+## Open
+
+- see OFFEN-PLAN 3.18.

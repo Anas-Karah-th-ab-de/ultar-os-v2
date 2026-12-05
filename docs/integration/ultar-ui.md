@@ -430,6 +430,7 @@ asserts every item (tests `design_conformance`, `design_conformance_clicks`,
 
 - see OFFEN-PLAN B6 – Arabic texts to be proofread by the owner.
 - see OFFEN-PLAN, section D "Themenpakete-Rest" – `density` needs one place in the toolkit for row heights.
+- see OFFEN-PLAN 1.5.
 
 ## History
 

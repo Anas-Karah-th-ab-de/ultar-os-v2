@@ -129,3 +129,5 @@ einem laufenden Anruf und senkt die Medien dabei um 15 dB. Start mit `--there-si
 
 * siehe OFFEN-PLAN 6.2 – zwei echte Geräte (koppeln, echtes Netz); daran hängt jeder Lauf dieser Funktionen.
 * siehe OFFEN-PLAN 7.4 – Anruf-Bildschirm gegen den echten Anrufdienst.
+* siehe OFFEN-PLAN 6.8 – Verbund-Anrufe: Echo, Qualität, Bedienung.
+* siehe OFFEN-PLAN 6.9 – Hinweise spiegeln: „Bildschirm gesperrt, Benutzer angemeldet“ wird nicht erkannt.

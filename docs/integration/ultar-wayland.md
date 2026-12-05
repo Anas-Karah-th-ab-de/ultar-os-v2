@@ -122,3 +122,7 @@ Last recorded results (2026-11-28, server .8: Ubuntu 26.10, commit d011619); not
 * Ultar kernel (QEMU, KVM): `tools/kern-test/wayland-kern.sh` → static `ultar-compositor`,
   `ultar-wayland`, `uwl-demo`, started by `uwl-kern`: `WAYLAND-QEMU: OK frame=1280x800
   demo_pixels=350128` (screenshot `out/uwl/qemu.png`).
+
+## Open
+
+- see OFFEN-PLAN 3.21.

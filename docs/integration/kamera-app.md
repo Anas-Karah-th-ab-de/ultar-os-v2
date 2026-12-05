@@ -89,6 +89,8 @@ Bekannte Grenzen:
 
 * siehe OFFEN-PLAN 1.2b – Kamera-App am Gerät ansehen (Prüfschritte oben).
 * siehe OFFEN-PLAN 4.1c – Ton im Kamera-Video.
+* siehe OFFEN-PLAN 7.10 – Kameradienst statt Kernrecht `camera` der Kamera-App.
+* siehe OFFEN-PLAN 9.11 – Kamera-App: Reste.
 
 ## Verlauf
 

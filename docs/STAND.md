@@ -62,7 +62,7 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 | `seat` als Benutzer 848 mit dem Kern-Recht `device_nodes` | läuft (auch am Gerät, 1.1) |
 | Konsolen-Sperre (Kern-Konsole nur mit Entwicklerzugang) | `konsole-zu.sh` 17/17; am Gerät ist der Entwicklerzugang an (7.1a) |
 | 3.7 S0–S4 (Installer-Teile aus dem Kern, Kern-Installer gelöscht; `architecture/kern-altlast-3.7.md`) | AB-TEST 44 Prüfungen; nach S4 nicht gelaufen: siehe 3.7d |
-| Android-Laufzeit (ART) auf dem Ultar-Kern | läuft; Test mit einer echten App offen (3.1) |
+| Android-Laufzeit (ART) auf dem Ultar-Kern | startet und lässt `hello.dex` laufen (Prüfung `android-art`, 02.12.); dass der JIT läuft, ist nicht belegt – der Inhaber nennt ART fertig (Aussage, kein Beleg); Test mit einer echten App offen (3.1, 3.22) |
 | Servo-Engine startet und zeichnet eine Seite (Prüfprogramm `shot`) | `servo-run.sh`, 28.11.; Start durch den Browser offen (2.5b) |
 | Rechenaufgaben in einer Zelle (`jobs`) | 10 von 10 |
 | NVMe/AHCI mit Unterbrechungen, große Dateien, mehrere Kerne, Leichtschlaf, virtio-gpu, USB-Tonkarten, zwei Netzkarten | CI auf .8 |
@@ -131,7 +131,7 @@ was davon gelaufen ist, steht in den Abschnitten 1–3.
 | Installation, Updates | Installer mit Oberfläche (`ultar-installer-ui`, nur im Installationsabbild), LUKS2, A/B-Update (`ultar-updated`), Signatur | `integration/installer-boot.md`, `SYSTEM-UPDATE.md`, `integration/release.md` |
 | Veröffentlichen | über Firmenportal und Release-Server, mit echtem Signierdienst gelaufen (Store 02./03.12., System-Update 0.9.0 und drei Komponenten 03.12.) | `integration/portal-publish.md` |
 | Helfer | `ultar-agentd`, Modell-Dienst (`ultar-llm`, `ultar-llm-bus`, `ultar-llm-cloud`), Texterkennung (`ultar-ocrd`), Sprache (`ultar-voiced`) | `HELFER-AYO-PLAN.md`, `integration/ultar-agentd.md`, `texterkennung.md` |
-| Verbund | `ultar-mesh` (v2; Vorgabe aus): Kopplung, Zwischenablage, Anrufe, Weitergeben, Dateien über den Starter, Rechenaufgaben in Zellen; bei der Installation wählbar. `ultar-verbund` (v1) ist in keinem Release-Abbild | `integration/ultar-mesh.md`, `mesh-*.md` |
+| Verbund | `ultar-mesh` (v2; Vorgabe aus): Kopplung, Zwischenablage, Anrufe, Weitergeben, Dateien über den Starter, Rechenaufgaben in Zellen; bei der Installation abwählbar nur als Eintrag in `selection.toml` – Dienst und Brandmauer-Regel bleiben im Abbild (OFFEN-PLAN 6.6). `ultar-verbund` (v1) ist in keinem Release-Abbild | `integration/ultar-mesh.md`, `mesh-*.md` |
 | Sicherheit | bewusst root, begründet: `updated`, `firstboot` (nur Installationsabbild), `verbund` (nicht im Abbild), `ultar-sshd` (nur mit Entwicklerzugang); alle anderen Dienste mit eigenem Benutzer | `ARCHITECTURE-DECISION-SECURITY.md`, `ROADMAP-SECURITY.md` |
 
 Gestrichen: das alte Linux-Abbild; Updates alter A30-Installationen. Der A30-Baum (`devices/a30/`) und die
@@ -141,5 +141,5 @@ Dokumente des Vorgängers (`docs/legacy/`) beschreiben **nicht** den Stand von v
 
 **S1–S12** Treiber/Server (`DRIVER-TARGETS.md`) ≠ **S1–S8** Sicherheits-Fahrplan (`ROADMAP-SECURITY.md`) ≠
 **S-4…S-15** Befunde (`review/OFFENE-BEFUNDE.md`) ≠ **S0–S7** Schritte von 3.7 (`architecture/kern-altlast-3.7.md`).
-**B1–B14** Fragen an den Inhaber (`OFFEN-PLAN.md` Abschnitt B) ≠ **B1–B13** Freigabe des Beelink (`TREIBER-STAND.md`).
+**B1–B24** Fragen an den Inhaber (`OFFEN-PLAN.md` Abschnitt B) ≠ **B1–B13** Freigabe des Beelink (`TREIBER-STAND.md`).
 Immer mit Dokument nennen.

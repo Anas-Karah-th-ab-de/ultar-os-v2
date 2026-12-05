@@ -105,6 +105,9 @@ Counts as recorded for the first version (2026-11-24); not counted again at 4eee
 - see OFFEN-PLAN 2.5b – the engine started by the browser on the Ultar kernel.
 - see OFFEN-PLAN 9.2c – the browser does not use the picker.
 - see OFFEN-PLAN 6.4 – no activity reported for "continue there".
+- see OFFEN-PLAN 7.11.
+- see OFFEN-PLAN Abschnitt D.
+- see OFFEN-PLAN 9.16.
 
 ## History
 

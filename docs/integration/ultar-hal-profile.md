@@ -125,6 +125,10 @@ Clocks and "random" numbers are fixed, so runs are reproducible.
 `capabilities.rs`, `mock_base.rs`, `mock_links.rs`, `mock_ui.rs`); unit tests in both crates. Not run again on
 2026-12-05. Nothing of the mock proves hardware.
 
+## Open
+
+- see OFFEN-PLAN 4.14.
+
 ## History
 
 - `ultar-profile` replaced `ultar-edition`: `resolve`/`resolve_auto` → `resolve_edition`, `from_chassis` →

@@ -229,3 +229,4 @@ second layer covered by unit tests only.
 ## Open
 
 - No line of `docs/OFFEN-PLAN.md` covers the server's list "before production" above.
+- see OFFEN-PLAN 7.9.

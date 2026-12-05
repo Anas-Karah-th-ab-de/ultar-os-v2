@@ -154,7 +154,7 @@ user, still root), no bus; it reads `/sys` and `/etc/ultar/devd-seat.toml`, writ
 * Safety: only character devices, never through links, only below `/dev` directories of root that nobody else
   may change; the mode is narrowed first, then owner and group, then the final mode (no step grants more than
   start or end); every change is read back.
-* Kernels: on Linux and on the Ultar kernel (device node modes, `kernel-compositor-gaps.md` §4) owners and modes
+* Kernels: on Linux and on the Ultar kernel (device node modes, `kernel-compositor-gaps.md`, "Device nodes: owner, group, mode") owners and modes
   are kept (`modes` = `kept`); the compositor's group check then applies and its `kernel-gated` relaxation is
   unused. Older Ultar kernels refused `chown`/`chmod` below `/dev` (they gated the nodes by `raw_device` only):
   detected from that refusal on the Ultar kernel only (`kernel-gated`); a refusal on Linux, or any other error,
@@ -220,6 +220,7 @@ lists the device as working; the kernel then reports it bound. The fixtures (`ke
 - see OFFEN-PLAN 5.5b – ask `drivers` through the helper on the device.
 - see OFFEN-PLAN 7.2 – services that still run as root (the seat service is no longer one of them on the Ultar
   kernel).
+- see OFFEN-PLAN 4.17.
 
 ## History
 

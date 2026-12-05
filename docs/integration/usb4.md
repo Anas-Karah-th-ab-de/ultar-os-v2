@@ -95,3 +95,4 @@ device router, USB3, PCIe and DisplayPort tunnels are proven in the simulation o
 * OFFEN-PLAN 4.4 – Thunderbolt mode of the Type-C ports in the Intel display driver, to be proven with a dock.
 * OFFEN-PLAN B5 – hardware: a USB4 dock or monitor at the test machine (enumeration, USB3 tunnel, then DP and
   PCIe).
+* see OFFEN-PLAN 4.10.

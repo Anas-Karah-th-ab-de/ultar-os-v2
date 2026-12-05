@@ -339,6 +339,8 @@ Helfer nicht. Ein Modell mit 1,5–3 Mrd. Parametern ist nicht geprüft.
 - siehe OFFEN-PLAN 5.3a–c – Gedächtnis und Aufgaben (Rest), Vorschläge, Dateien und Netz.
 - siehe OFFEN-PLAN 5.4 – Gestalt der Karten, Handy-Blatt.
 - siehe OFFEN-PLAN 5.5a, 5.5b – Werkzeuge für den Store; `updates`, `update_check`, `drivers` am Gerät fragen.
+- siehe OFFEN-PLAN 5.9 – Helfer, Ultar Office.
+- siehe OFFEN-PLAN 5.10 – Helfer, Abläufe (W1).
 
 ## Verlauf
 

@@ -295,3 +295,4 @@ Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
 - siehe OFFEN-PLAN 8.2c – Ton T2–T6 (Standard-/Kommunikationsgerät, Gerät je App).
 - siehe OFFEN-PLAN 4.2c und Abschnitt D – Ton über Bluetooth (zurückgestellt).
 - siehe OFFEN-PLAN 4.1b, 4.1c – USB-Audio-Klasse 2.0, Ton im Kamera-Video.
+- siehe OFFEN-PLAN 8.4 – Tonserver.

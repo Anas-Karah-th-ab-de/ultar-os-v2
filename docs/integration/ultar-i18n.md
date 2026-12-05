@@ -118,3 +118,4 @@ rendered as `{name}`. Plural rules follow the language in which the message was 
 ## Open
 
 - see OFFEN-PLAN B6 – Arabic texts to be proofread by the owner.
+- see OFFEN-PLAN Abschnitt D.

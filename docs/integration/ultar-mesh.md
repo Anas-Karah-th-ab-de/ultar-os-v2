@@ -434,6 +434,9 @@ real devices.
 - see OFFEN-PLAN 6.5a–6.5c – `jobs` in parallel on the device; real services; nothing is lent in the image.
 - see OFFEN-PLAN 6.6 – an image without the mesh.
 - see OFFEN-PLAN 9.6c – mesh devices as a place in Files.
+- see OFFEN-PLAN 5.12.
+- see OFFEN-PLAN 6.11.
+- see OFFEN-PLAN Abschnitt D.
 
 ## History
 

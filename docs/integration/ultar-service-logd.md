@@ -218,6 +218,7 @@ build) · every single-record change and removal detected, keyed and unkeyed (`t
 - see `docs/review/OFFENE-BEFUNDE.md` for the small rests of the service reviews (S-…, L-…); OFFEN-PLAN has no own
   line for the log service.
 - see OFFEN-PLAN 3.6 – services that run all the time.
+- see OFFEN-PLAN 7.8.
 
 ## History
 

@@ -275,6 +275,7 @@ Measured when written (`cargo test --release --test concurrency -- --ignored --n
   `emergency.power_presses`, `emergency.key_escape`, `users.parental*`), shown as "not yet available".
 - see OFFEN-PLAN 8.2a, 8.2b – "metered" per network has no setting; sources of the network choice.
 - see OFFEN-PLAN B6 – Arabic texts to be proofread by the owner.
+- see OFFEN-PLAN 1.6.
 
 ## History
 

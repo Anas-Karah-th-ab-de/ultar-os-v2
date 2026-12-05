@@ -124,3 +124,4 @@ twice on 2026-12-05 (`docs/STAND.md`); a run of `weckertest` on the device is no
 
 * OFFEN-PLAN 3.10 – waiting per object, rest: TCP/UDP, console, `Key::FD_TABLE`, input-node deadlines.
 * OFFEN-PLAN 3.11 – wake IPI broadcast to all cores.
+* see OFFEN-PLAN 3.19.
