@@ -251,6 +251,7 @@ impl Widget {
             self,
             Widget::Button(_)
                 | Widget::IconButton(_)
+                | Widget::Switch(_)
                 | Widget::Select(_)
                 | Widget::Slider(_)
                 | Widget::TextField(_)
@@ -298,7 +299,6 @@ impl Widget {
             self,
             Widget::Button(_)
                 | Widget::IconButton(_)
-                | Widget::Switch(_)
                 | Widget::Select(_)
                 | Widget::Slider(_)
                 | Widget::TextField(_)

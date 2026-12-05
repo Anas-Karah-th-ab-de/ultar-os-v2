@@ -73,7 +73,7 @@ accent_text = "#D4A72C"
 info = "#7FB2FF"
 success = "#6FD08C"
 warning = "#E0A33A"
-danger = "#EC625A"
+danger = "#F06E66"
 protected = "#3DBE8B"      # security state only (R8): drawn by the compositor and the shell, never by apps
 on_app = "#FFFFFF"         # the white sign on an app symbol
 app_system = "#647087"     # app symbol family (icon/family.rs): system
@@ -97,12 +97,12 @@ text = "#14171D"
 text_muted = "#5B6270"
 accent = "#8A6700"
 on_accent = "#FFFFFF"
-accent_text = "#8A6700"
+accent_text = "#7A5B00"     # gold as text: >= 4.5:1 also on `line` (pressed)
 info = "#1E5CB9"
 success = "#1B6D36"
-warning = "#985A00"
-danger = "#C62F28"
-protected = "#17784F"
+warning = "#8F5400"
+danger = "#BB2B25"
+protected = "#146F49"
 on_app = "#FFFFFF"
 app_system = "#4F5C72"
 app_internet = "#235C9E"
@@ -160,7 +160,8 @@ busy_segment = 0.33        # share of the track the segment of a busy bar covers
 
 [contrast]                 # S26: the pairs the toolkit checks in every theme (tests/contrast.rs)
 text = ["text", "text_muted", "accent_text", "info", "success", "warning", "danger", "protected"]
-grounds = ["ground", "bar", "surface", "raised", "hover"]
+grounds = ["ground", "bar", "surface", "raised", "hover", "line"]   # `line` is the pressed background
+high_contrast_grounds = ["ground", "bar", "surface", "raised", "hover"]   # high contrast: `line` is white, a separator only
 controls = ["control_border"]          # edges of controls: at least `symbol_min` on every ground
 fills = [["on_accent", "accent"]]      # [text, fill]: text on a filled colour
 apps = ["app_system", "app_internet", "app_office", "app_media", "app_comms", "app_tools", "app_dev", "app_foreign"]

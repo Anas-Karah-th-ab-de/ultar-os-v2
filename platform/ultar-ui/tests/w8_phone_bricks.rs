@@ -111,12 +111,12 @@ fn choices_are_compact_and_border_box_like_the_board() {
         .map(|a| a.rect)
         .collect();
     assert_eq!(parts.len(), 2);
-    // Board PhoneDial: 170.5 (chosen, two borders) and 168.5, 53.58 high, 12 apart.
+    // Board PhoneDial: 170.5 (chosen, two borders) and 168.5, 59.98 high, 12 apart.
     assert!(
         (parts[0].w - 170.5).abs() <= 0.5 && (parts[1].w - 168.5).abs() <= 0.5,
         "{parts:?}"
     );
-    assert!((parts[0].h - 53.58).abs() <= 1.0, "{parts:?}");
+    assert!((parts[0].h - 59.98).abs() <= 1.0, "{parts:?}");
     assert!(
         parts[0].x > parts[1].x,
         "Arabic: first choice at the start (right)"
@@ -234,7 +234,7 @@ fn tiles_are_even_and_toggles_announce_pressed() {
     assert_eq!(m.w, 104.0);
     assert_eq!(m.h, v.h);
     assert_eq!(m.h, h.h);
-    assert!((m.h - 67.19).abs() <= 1.0, "board PhoneInCall: {}", m.h);
+    assert!((m.h - 70.39).abs() <= 1.0, "board PhoneInCall: {}", m.h);
     let tree = ui.a11y_tree();
     let pressed = |id: NodeId| {
         tree.iter()
