@@ -1,6 +1,6 @@
 # Kern-Altlast 3.7: Installer, Startseite und Konsole aus dem Kern
 
-Stand 05.12.2026 · Zweig `offen/kern-raus2` · gehört zu `docs/OFFEN-PLAN.md` 3.7
+Stand 05.12.2026 · Zweige `offen/kern-raus2` (S0–S3), `offen/s4-kern-installer` (S4) · gehört zu `docs/OFFEN-PLAN.md` 3.7
 
 ## 1. Bestandsaufnahme
 
@@ -48,7 +48,7 @@ Assistenten, keine Startseite und keine Befehlszeile.
 | S1 | Zeichenwerkzeug aus `install.rs` in ein eigenes Modul (`bild.rs`), rein mechanisch; `startseite.rs` nimmt Zeichnen von dort (Texte, Eingabe und Geräteliste noch aus `install.rs`) | `.text` und Abbildgröße bytegleich (0x285a89 / 4 567 040), Bildschirmfotos erste Installer-Seite und Startseite vorher/nachher bytegleich, Grundprüfung 13/13, VIRTIO-GPU | **umgesetzt 05.12.** (`eb5a78b`) |
 | S2 | Doppelte Logik weg: `crc32` und Kopf-/Tabellenbau in `install.rs`, dazu die Kopie von Layout, Startsteuerungs-Abbild und GPT in `install_ab.rs` → `ultar_slots::install` (`tables` dort öffentlich) | AB-TEST 40/40 (fährt `install_ab.rs`); `gpt_bauen` (Medium ohne `ultar-kernel`) fährt kein Lauf – deshalb Host-Vergleich alter gegen neuer Code vor dem Löschen: 200 Fälle bytegleich; `ultar-slots` 28 Tests | **umgesetzt 05.12.** (`1f60c67`) |
 | S3 | `ultar-install-headless` (Prüfwerkzeug ohne Bildschirm: derselbe `Wizard`, dieselbe `engine`, Vorgaben aus einer Datei); `ab-test.sh` installiert damit – Medium mit `session=init`, der Dienstverwalter startet es als Nutzer 840 mit dem Recht `raw_device` | AB-TEST 40/40, INSTALLER-DISK, Host-Tests `tests/headless.rs` | **umgesetzt 05.12.** |
-| S4 | Kern-Installer löschen: Assistent in `install.rs`, `install_ab.rs`, Befehl `installieren`, `qinstall.py`; Medium ohne `session=`-Zeile meldet das. Etwa 1000 Zeilen und Schreiben auf rohe Platten weniger im Kern | INSTALLER-E2E, AB-TEST, INSTALLER-DISK, Grundprüfung | **offen – hängt an `make-vmware.sh`** (siehe 5) |
+| S4 | Kern-Installer löschen: Assistent in `install.rs`, `install_ab.rs`, Befehl `installieren`, `qinstall.py`; Medium ohne `session=`-Zeile meldet das. Etwa 1000 Zeilen und Schreiben auf rohe Platten weniger im Kern | INSTALLER-E2E, AB-TEST, INSTALLER-DISK, Grundprüfung | **umgesetzt 05.12.** (siehe 6) |
 | S5 | Sitzung endet → Neustart der Sitzung, dann Zwei-Tasten-Bild; `startseite::run` löschen | neue Prüfung „Sitzung endet“, `desktop-e2e.sh`, `vmware-input-e2e.sh` | offen |
 | S6 | Prüf-Einstieg: Testabbild startet `sh` an der seriellen Leitung (Marke auf der Startpartition wie `ultar/testprogramm`); `qtest.py` wartet auf dessen Eingabezeichen; Kern-Befehle der Prüfungen durch `/proc/ultar/*` und Werkzeuge ersetzen. Skript für Skript, beide Wege parallel, bis alle grün sind | jede umgestellte Prüfung einzeln, am Ende ganze `ci.sh` | offen, der große Brocken |
 | S7 | `shell::run`/`exec` löschen; Starthelfer nach `start.rs` | ganze `ci.sh` | offen, braucht S4–S6 |
@@ -101,3 +101,42 @@ Oberfläche wie `installer-e2e.py` (rund 9 Minuten, Konto über den Installer st
 Assistent in `install.rs`, `install_ab.rs`, Befehl `installieren`, `qinstall.py` löschen; `startseite.rs` braucht
 aus `install.rs` weiter `Lang`, `t`, `Eingabe`, `Taste`, `kategorie`, `geraete_gruppen`, `ip_text`, `platten`
 (dorthin umziehen); in `install.rs` bleibt die Sitzungsweiche (`startmedium_ist_installer`, `sitzung_*`).
+
+## 6. S4 umgesetzt (05.12.2026, Zweig `offen/s4-kern-installer`)
+
+Freigabe des Inhabers: der Kern-Installer wird gelöscht, die Installation mit Oberfläche bleibt.
+
+**Entscheidung zu Abschnitt 5, Punkt 1: Weg (a).** `make-vmware.sh` (ohne `INSTALLER_IMG`) ruft `ultar-install-headless`
+auf dem Bau-Rechner auf (`--source medium.img --disk disk.raw=target`, Vorgabe mit Sprache, Konto und Kennwort des
+Abbilds, nach dem Lauf gelöscht) – derselbe `Wizard`, dieselbe `engine` wie die Oberfläche, ohne QEMU. Das Programm
+bleibt ein Bau- und Prüfwerkzeug: es liegt in keinem Abbild. Das Konto des Abbilds ist weiter das vorab angelegte
+(`ultar-authd passwd`); den Antwortsatz, den die `engine` in `ULTAR-BOOTCTL` hinterlässt, wendet `ultar-firstboot`
+(auf dem Bau-Rechner, auf die herausgeschnittene Partition und ein Wegwerf-Verzeichnis) an und löscht ihn damit –
+das Abbild hat keinen Dienst `firstboot`, ein liegengebliebener Satz würde sonst von einer späteren Fassung
+angewandt. Weg (b) (Oberfläche bedienen wie `installer-e2e.py`) bleibt die Prüfung INSTALLER-E2E.
+Folge: `ultar-data` füllt im VMware-Abbild jetzt den Rest der Platte (vorher Mediumgröße), und die Installation des
+Abbilds läuft nicht mehr auf VMware-ähnlicher Hardware in QEMU – der Start der installierten Platte dort schon
+(Schritte 4 und 5, unverändert).
+
+**Aus dem Kern gelöscht:** Assistent (`Ui`, Seiten, `installieren`, `run`), Platten-/GPT-Teil (`gpt_bauen`, `plan`,
+`quelle`, `zufall16` …) und `install_ab.rs`; Befehl `installieren` samt Hilfezeilen; `ps2maus::aktiv` (nur der
+Assistent rief es). `install.rs` hat noch 50 Zeilen: `startmedium_ist_installer`, `sitzung_starten`,
+`sitzung_aktiv`. `Lang`, `t` (nur die Schlüssel der Startseite), `Taste`, `Eingabe`, `kategorie`, `geraete_gruppen`,
+`ip_text` und eine `platten`-Liste ohne GPT-Lesen stehen in `startseite.rs` (gehen mit S5). Ein Medium, dessen Marke
+weder `session=init` noch `session=console` hat, bekommt eine Zeile `[installer] no installer session …` und die
+Kern-Konsole. Kern: 1313 Zeilen weg, 185 dazu; Abbild 4 512 256 Bytes (Bau von main in `/root/w-main`: 4 579 328;
+`.text` nicht einzeln gemessen).
+
+**Aufrufer:** `vmware-vm.py install` entfernt (neu `part`: Lage einer GPT-Partition in einer Abbilddatei);
+`tools/kern-test/qinstall.py` und `tools/kern-test/make-install-medium.sh` gelöscht (Altbestand, in keiner Prüfung);
+`scripts/wsl-x11.py`: `bauen` nimmt `make-vmware.sh` mit `INSTALLER_IMG=1`, `installieren` startet das Medium zum
+Bedienen im Fenster, `--auto` gibt es nicht mehr (nicht gelaufen: kein X11 auf dem Bau-Rechner); `konsole-zu.sh`
+prüft die geschlossene Konsole mit `partitionen` statt `installieren`. `ab-test.sh` (seit S3), `installer-e2e.sh` und
+INSTALLER-CHECK (`build-release.sh` → `make-vmware.sh` mit `INSTALLER_IMG=1`) benutzten den Kern-Installer nicht.
+
+**Gelaufen mit diesem Stand (QEMU auf .8):** Kern-Bau ohne neue Warnung; `konsole-zu.sh` 17/17; AB-TEST 44/44;
+INSTALLER-E2E (Installation mit der Oberfläche 500 s, Start von der installierten Platte mit dem Konto);
+`make-vmware.sh` über `vmware-input-e2e.sh` (VMWARE-CHECK: 25 Dienste, 5 Apps, Bereich a, Sperrbildschirm);
+`vmware-input-e2e.sh` ALLES OK (usb, ps2, usb-hd, usb-xga, bt, je ein Lauf; der bekannte Befund „usb-xga high contrast did not survive a restart“ trat in diesem Lauf nicht auf).
+**Nicht gelaufen:** ganze `ci.sh`, INSTALLER-DISK, Grundprüfung, `build-release.sh` (INSTALLER-CHECK),
+`scripts/wsl-x11.py`, das VMware-Abbild in VMware Workstation selbst.
