@@ -14,6 +14,11 @@ path = "src/lib.rs"
 name = "ultar-installer-ui"
 path = "src/bin/ultar-installer-ui.rs"
 
+# Test tool: the installation without a screen (same wizard, same engine) for the A/B gate.
+[[bin]]
+name = "ultar-install-headless"
+path = "src/bin/ultar-install-headless.rs"
+
 # First start of the installed system: the installer's answers become the first account.
 [[bin]]
 name = "ultar-firstboot"
