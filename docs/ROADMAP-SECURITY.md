@@ -24,8 +24,9 @@ belassenen Dienste (unten „Stand 7.2“; OFFEN-PLAN 7.2) · S2 teilweise – D
 Gerät belegt (`fd_pass`; OFFEN-PLAN 6.1, 9.2), ein Freigabe-Dienst und der Entzug von Rechten fehlen (9.5) · S3 offen –
 jedes Gerät hat eine eigene Domäne, aber jede bildet noch den ganzen RAM ab (OFFEN-PLAN 7.12, `integration/iommu.md`) · S4 teilweise – Prozessor-Schutz gebaut (05.12.,
 `integration/kernel-cpu-schutz.md`): je CPU nur die nötigen Gegenmaßnahmen nach CPUID und `IA32_ARCH_CAPABILITIES`,
-Übersicht `/proc/ultar/cpu-schutz`; KPTI nicht gebaut – eine betroffene CPU (ohne `RDCL_NO`) meldet laut
-`UNGESCHUETZT (Meltdown/L1TF)`, Arrow Lake braucht es laut Intel nicht (OFFEN-PLAN 7.14, am Gerät abzulesen);
+Übersicht `/proc/ultar/cpu-schutz`; KPTI gebaut (Zweig `fix/7.14-kpti`): eine betroffene CPU (ohne `RDCL_NO`)
+bekommt getrennte Benutzer-Seitentabellen mit CR3-Wechsel an jedem Eintritt, PCID wenn vorhanden – QEMU 05.12.2026 ohne
+PCID (`-cpu Skylake-Client-v2` und erzwungen), Arrow Lake braucht es laut Intel nicht (OFFEN-PLAN 7.14: PCID-Weg und Gerät offen);
 `prlimit` wirksam für NOFILE, AS, NPROC, CPU, FSIZE, STACK (Rest 7.15; Spekulation Rest 7.16); Systemaufruf-Filter gebaut
 (05.12.: Profil `app` für App-Zellen und die Dienste `logd`, `bus`, `settingsd`, Abnahme `filtertest` mit Fuzz in
 `ci.sh`, QEMU; Reste OFFEN-PLAN 7.13) · S5 teilweise – Bestätigung des Helfers an Aktion und Parameter gebunden (Digest, einmalige Nonce, Frist; gebaut, Linux-Tests 05.12.), Rechte/Handles und Fernsteuerung nicht am Code geprüft · S6: am 05.12. nicht am Code geprüft · S7 teilweise – OFFEN-PLAN 7.3a–d ·
