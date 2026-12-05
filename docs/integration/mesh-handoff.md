@@ -1,11 +1,17 @@
-# „Auf anderem Gerät weitermachen“ (Mesh-Übergabe, A5/A6)
+# „Auf anderem Gerät weitermachen“ (Verbund-Übergabe, A5/A6)
 
-Stand 2026-11-28. Die Oberflächen auf Desktop und Telefon, ihre Bus-Aufrufe, die Fehlerzustände und die
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (zwei echte `ultar-mesh`-Dienste mit je einem Bus, echter Compositor; auf einem Gerät nicht gelaufen)
+
+## Zweck
+
+Die Oberflächen der Übergabe auf Desktop und Telefon, ihre Bus-Aufrufe, die Fehlerzustände und die
 Tests. Dienst und Kopplung im Allgemeinen: `docs/integration/ultar-mesh.md`; Bilder und Texte:
 `docs/ui/mesh.md`; Tafeln: `design/boards/project/{MeshSend,MeshIncoming,MeshStates,CompactMeshSend,
 CompactMeshIncoming}.dc.html`.
 
-## 1. Ablauf
+## Aufbau
+
+### Ablauf
 
 ```
 App (Telefon)  --mesh.set_activity-->  ultar-mesh A  ~~ Noise ~~  ultar-mesh B  --sysdialog.handoff--> Dialog (Rechner)
@@ -21,11 +27,11 @@ Shell  <-- mesh.handoff_progress (Asked, Accepted, Opened | Declined | Expired |
 * Die empfangende Seite fragt über den Systemdialog (`sysdialog.handoff`, `AskHandoff`); der Dialog
   antwortet mit `HandoffDecision { accept }`.
 
-## 2. Oberflächen
+### Oberflächen
 
 | Oberfläche | Tafel | Wo | Eintritt |
 |---|---|---|---|
-| Auswahl am Rechner | `MeshSend` | `platform/ultar-desktop/src/view/mesh_send.rs`, `shell/handoff.rs` | Eintrag „Auf anderem Gerät weitermachen“ im Menü der aktiven App, **Super+K** (bis 2026-12-04 Super+Umschalt+M; das stellt jetzt wie unter Windows minimierte Fenster wieder her); der Pfeil der Kachel öffnet die Geräteliste (`qs.mesh.list`) |
+| Auswahl am Rechner | `MeshSend` | `platform/ultar-desktop/src/view/mesh_send.rs`, `shell/handoff.rs` | Eintrag „Auf anderem Gerät weitermachen“ im Menü der aktiven App, **Super+K** (Super+Umschalt+M stellt minimierte Fenster wieder her); der Pfeil der Kachel öffnet die Geräteliste (`qs.mesh.list`) |
 | Frage am Rechner | `MeshIncoming` | `platform/ultar-desktop/src/dialog/handoff.rs` | Systemdialog |
 | Hinweise am Rechner | `MeshStates` | `view/mesh_toasts.rs`, `app/desktop/mesh_toasts.rs`, `model/mesh.rs` | Toolkit-Toasts mit Abbrechen / Erneut versuchen / Öffnen |
 | Geräteliste (Kachel-Pfeil) | – | `view/mesh_list.rs` | Seite `QuickPage::Mesh` im Schnellmenü |
@@ -33,7 +39,7 @@ Shell  <-- mesh.handoff_progress (Asked, Accepted, Opened | Declined | Expired |
 | Frage am Telefon „Annehmen?“ | `CompactMeshIncoming` | `platform/ultar-mobile/src/dialog/handoff.rs` | Systemdialog des Telefons |
 | Hinweise am Telefon | – | `view/mesh.rs` (`notice`) | Karte über der Navigationsleiste mit Knopf und Schließen |
 
-## 3. Bus-Aufrufe (nichts nachgebaut)
+### Bus-Aufrufe
 
 | Aufruf / Thema | Wer | Wofür |
 |---|---|---|
@@ -42,16 +48,18 @@ Shell  <-- mesh.handoff_progress (Asked, Accepted, Opened | Declined | Expired |
 | `mesh.offer_cancel { offer }` | beide Shells | wartendes Angebot zurücknehmen (Knopf „Abbrechen“ des Hinweises) |
 | `mesh.handoff_progress` (Thema) | beide Shells | Ende eines eigenen Angebots → Hinweis |
 | `mesh.state` (Thema, gehalten) | beide Shells | Mesh an, gekoppelte und erreichbare Geräte |
-| `mesh.received` (Thema, **neu**) | `ultar-mesh` → Shells | eine Datei ist im Eingang angekommen: `FileReceived { offer, from_name, title, uri }`; die Shell zeigt „Öffnen“ |
+| `mesh.received` (Thema) | `ultar-mesh` → Shells | eine Datei ist im Eingang angekommen: `FileReceived { offer, from_name, title, uri }`; die Shell zeigt „Öffnen“ |
 | `sysdialog.handoff` | `ultar-mesh` → Dialogdienst | die Frage beim Empfänger |
 
-`mesh.received` ist die einzige Ergänzung am Dienst (SCOPE-EXTRA): Vertrag in
-`system/core/ultar-bus/src/messages/mesh_received.rs` (nur additiv, `mesh.rs` unberührt), Auslöser in
-`system/services/ultar-mesh/src/arrived.rs` (eine Funktion, drei Hakenzeilen in `lib.rs` und `service.rs`),
+`mesh.received`: Vertrag in
+`system/core/ultar-bus/src/messages/mesh_received.rs`, Auslöser in
+`system/services/ultar-mesh/src/arrived.rs`,
 Veröffentlichungsrecht in `rootfs/etc/ultar/bus-policy.toml` (`system.mesh`). Es wird nur für eine Datei ohne
 App gesendet (Stufe „nur Datei“); eine fortgesetzte Aktivität öffnet sich selbst.
 
-## 4. Fehlerzustände (Tafel `MeshStates`)
+## Verhalten und Grenzen
+
+### Fehlerzustände (Tafel `MeshStates`)
 
 | Zustand | Hinweis | Knopf | Aufruf |
 |---|---|---|---|
@@ -67,7 +75,23 @@ App gesendet (Stufe „nur Datei“); eine fortgesetzte Aktivität öffnet sich 
 Das Wartehinweis-Fenster am Telefon dauert 65 s (die Frage dort endet nach 60 s), die übrigen 6 s; am Rechner
 10 s (ein wartender Hinweis bleibt, bis das Ende kommt).
 
-## 5. Tests
+### Benannte Abweichungen von den Tafeln
+
+1. **Gerätekarten:** `ultar-ui` hat kein Karten-Layout mit Gerätesymbol (Polster 8, Haken am Ende); die Karten
+   sind 69/67/67 statt 61,6/59,6/59,6 px hoch. Die Tests nennen genau diese Kästen (Rechner 5, Telefon 4).
+   Behebung: kleines, rein additives Layout im Werkzeugkasten – Entscheidung steht aus.
+2. **Touch-Ziele:** die Knöpfe am Telefon sind ≥ 44 px hoch (Tafel: 32 px in 44-px-Zeile).
+3. **Einstellungsseite** der Tafel `MeshStates` (`mesh.toggle`, `mesh.pair`, „Port nicht zu öffnen“ → Erneut):
+   gehört `apps/ultar-settings`, nicht diesem Paket.
+4. Das Telefon hat noch kein App-Menü auf dem Startbildschirm (langes Drücken, `mobile.app`); die Geste und der
+   Knopf der Karte in den letzten Apps decken den Eintritt ab.
+
+Eine Aktivität mit Datei geht nur über das Angebot der App und die Geste der Person
+(`launcher.file_offer`, `launcher.file_offer_arm`; `docs/integration/ultar-mesh.md`, „The open file travels with the
+activity“). Vom Telefon aus reist die angebotene Datei der App nicht mit: die Telefon-Hülle setzt vor der Übergabe
+ihre eigene Aktivität (App und Titel, ohne Datei).
+
+## Prüfung
 
 | Test | Was er beweist |
 |---|---|
@@ -83,13 +107,10 @@ Das Wartehinweis-Fenster am Telefon dauert 65 s (die Frage dort endet nach 60 s)
 Die Konformanz-Tests sind in `tools/design-conformance/run.sh` eingetragen; die Tafel-Listen kommen aus
 `tools/design-conformance/make_board_manifest.py` (`design/conformance/boards/*.tsv`).
 
-## 6. Benannte Abweichungen (offen beim Eigentümer)
+Nicht gelaufen: auf einem Gerät; zwischen zwei echten Geräten.
 
-1. **Gerätekarten:** `ultar-ui` hat kein Karten-Layout mit Gerätesymbol (Polster 8, Haken am Ende); die Karten
-   sind 69/67/67 statt 61,6/59,6/59,6 px hoch. Die Tests nennen genau diese Kästen (Rechner 5, Telefon 4).
-   Behebung: kleines, rein additives Layout im Werkzeugkasten – Entscheidung steht aus.
-2. **Touch-Ziele:** die Knöpfe am Telefon sind ≥ 44 px hoch (Tafel: 32 px in 44-px-Zeile).
-3. **Einstellungsseite** der Tafel `MeshStates` (`mesh.toggle`, `mesh.pair`, „Port nicht zu öffnen“ → Erneut):
-   gehört `apps/ultar-settings`, nicht diesem Paket.
-4. Das Telefon hat noch kein App-Menü auf dem Startbildschirm (langes Drücken, `mobile.app`); die Geste und der
-   Knopf der Karte in den letzten Apps decken den Eintritt ab.
+## Offen
+
+* siehe OFFEN-PLAN 6.4 – „Dort weitermachen“: Dialog der empfangenden Seite nach Tafel, Browser, Ultar Office,
+  ungespeicherte Änderungen.
+* siehe OFFEN-PLAN 6.2 – zwei echte Geräte.

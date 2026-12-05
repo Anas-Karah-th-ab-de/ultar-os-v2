@@ -1,10 +1,14 @@
 # Geteilte Zwischenablage zwischen gekoppelten Geräten (Verbund B5)
 
-Kopieren auf einem Ultar-Gerät, Einfügen auf dem gekoppelten Gerät – Text und Bilder, privat
-by design. Dieses Dokument beschreibt Compositor-Rolle, Verbund-Dienst, Einstellung, Hinweis
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Ende-zu-Ende-Test mit echtem kopflosem Compositor und echtem `ultar-mesh`; auf einem Gerät nicht gelaufen)
+
+## Zweck
+
+Kopieren auf einem Ultar-Gerät, Einfügen auf dem gekoppelten Gerät – Text und Bilder; vertrauliche Einträge
+verlassen das Gerät nie. Dieses Dokument beschreibt Compositor-Rolle, Verbund-Dienst, Einstellung, Hinweis
 und die Tests. Dienst und Kopplung im Allgemeinen: `docs/integration/ultar-mesh.md`.
 
-## 1. Überblick
+## Aufbau
 
 ```
 App A (Fenster im Fokus)          Compositor A        ultar-mesh A  ~~ Noise ~~  ultar-mesh B       Compositor B        App B
@@ -19,7 +23,7 @@ App A (Fenster im Fokus)          Compositor A        ultar-mesh A  ~~ Noise ~~ 
 * Ohne Compositor-Socket (`--compositor`) oder ohne das Recht bleibt die Zwischenablage auf dem
   Gerät; der Dienst versucht es alle 2 s still erneut.
 
-## 2. Compositor: Recht `ui.clipboard-bridge`
+### Compositor: Recht `ui.clipboard-bridge`
 
 | Was | Wert |
 | --- | --- |
@@ -36,24 +40,50 @@ App A (Fenster im Fokus)          Compositor A        ultar-mesh A  ~~ Noise ~~ 
 Der Client-Helfer steht in `ultar-surface` (`Client::bridge_set_selection`, `bridge_read_selection`);
 Konstanten `CLIP_TEXT_MIME`, `CLIP_IMAGE_MIME`.
 
-## 3. Verbund-Dienst
-
-### 3.1 Dateien (alle in `system/services/ultar-mesh/`)
+### Verbund-Dienst: Dateien (alle in `system/services/ultar-mesh/`)
 
 | Datei | Aufgabe |
 | --- | --- |
 | `src/clip_bridge.rs` | Thread mit der Compositor-Verbindung: liest Kopien (Text vor Bild, eine zweite Änderung wartet auf das Ende der ersten, 5 s Zeit), bietet fremde Einträge an und liefert deren Daten stückweise (`SendRequest` → ein `SendData`) |
 | `src/clip_service.rs` | Bus-Seite: Brücke starten/beenden (mit `set_enabled`), Hinweis über `notify.post` |
-| `src/clipboard.rs` | Knoten: Text senden/empfangen (bestehend, jetzt mit Recht beidseitig) |
+| `src/clipboard.rs` | Knoten: Text senden/empfangen (Recht beidseitig) |
 | `src/clip_share.rs` | Knoten: Bilder, Lebensdauer 2 min, Hinweis höchstens alle 10 s |
 | `src/clip_image.rs` | Bildstücke: Format, Zusammensetzen, Prüfungen |
 | `src/wire.rs` | eine Zeile: `Frame::ClipImage(Piece)` (Tag `clip_image`) |
 
-Hook-Zeilen in bestehenden Dateien: `node.rs` (Feld `clip`, drei Effekt-Varianten, zwei
+Dazu in `node.rs` (Feld `clip`, drei Effekt-Varianten, zwei
 Frame-Zeilen, `tick`), `service.rs` (Feld `clip`, Effekt-Verteilung, Start/Stopp der Brücke),
 `trust.rs` (Standardrechte), `bin/ultar-mesh.rs` (Option `--compositor PATH`).
 
-### 3.2 Regeln
+### Bilder auf dem Draht (Frame `clip_image`, Version 1)
+
+Ein Frame ist höchstens 60 000 Byte; ein Bild wird deshalb in Stücke zu je 32 KiB
+(`wire::CHUNK`, base64) zerlegt:
+
+```json
+{"t":"clip_image","v":1,"seq":7,"total":300000,"sha256":"<64 hex>","index":0,"data":"<base64>"}
+```
+
+Der Empfänger nimmt die Stücke streng der Reihe nach (`index` = nächster erwarteter; ein
+Stück 0 beginnt neu), nie mehr als `total` ≤ 4 MiB, prüft am Ende SHA-256 und PNG-Signatur und
+verwirft Unvollständiges nach 30 s. Ein Stück mit unbekannter Version `v` wird ignoriert; ein
+Gerät, das `clip_image` nicht kennt, liest `Unknown` und ignoriert den Frame (siehe `wire.rs`).
+Es läuft höchstens ein Bild je Gerät gleichzeitig; Stücke von Geräten ohne Recht lösen nichts aus.
+
+### Dienstdatei und Regeln
+
+* `rootfs/etc/ultar/services/mesh.toml`: `--compositor /run/ultar/ui/compositor.sock`.
+* `rootfs/etc/ultar/compositor-rights.toml`: `833 = "ui.clipboard-bridge"`.
+* `rootfs/etc/ultar/bus-policy.toml` (`system.mesh`): `notify.post`.
+* Abhängigkeit des Dienstes: `ultar-surface` (ohne Feature `ui`); keine externe Bibliothek dafür.
+* `tools/check-layers.toml`: Ausnahme Dienste → `platform/ultar-surface` und
+  `platform/ultar-compositor` (Brücke ist Client des Compositors; der Ende-zu-Ende-Test startet
+  den echten kopflosen Compositor).
+* Protokoll-Nummern in `ultar-surface`: Anfragen 59 und 60, Ereignis 42 (58 ist `ConfigureLook`).
+
+## Verhalten und Grenzen
+
+### Regeln
 
 * **Recht „Zwischenablage teilen“ (`Right::Clipboard`) je Gerät, Standard aus.** Es gilt in beide
   Richtungen: dieses Gerät sendet seine Kopien nur an Geräte, die es hat, und nimmt Einträge
@@ -74,54 +104,15 @@ Frame-Zeilen, `tick`), `service.rs` (Feld `clip`, Effekt-Verteilung, Start/Stopp
   `platform/ultar-desktop/locales/{ar,en,de}.ftl`.
 * **Grenzen:** Text 16 KiB (`MAX_CLIP`), Bild 4 MiB (`MAX_IMAGE`), nur PNG.
 
-### 3.3 Bilder auf dem Draht (Frame `clip_image`, Version 1)
-
-Ein Frame ist höchstens 60 000 Byte; ein Bild wird deshalb in Stücke zu je 32 KiB
-(`wire::CHUNK`, base64) zerlegt:
-
-```json
-{"t":"clip_image","v":1,"seq":7,"total":300000,"sha256":"<64 hex>","index":0,"data":"<base64>"}
-```
-
-Der Empfänger nimmt die Stücke streng der Reihe nach (`index` = nächster erwarteter; ein
-Stück 0 beginnt neu), nie mehr als `total` ≤ 4 MiB, prüft am Ende SHA-256 und PNG-Signatur und
-verwirft Unvollständiges nach 30 s. Ein Stück mit unbekannter Version `v` wird ignoriert; ein
-Gerät, das `clip_image` nicht kennt, liest `Unknown` und ignoriert den Frame (siehe `wire.rs`).
-Es läuft höchstens ein Bild je Gerät gleichzeitig; Stücke von Geräten ohne Recht lösen nichts aus.
-
-## 4. Einstellung
+### Einstellung
 
 Einstellungen › Verbund › (Gerät) › „Zwischenablage teilen“ – der bestehende Schalter
 (`Grant::Clipboard`, `apps/ultar-settings`), Untertitel: „Kopierter Text und Bilder folgen;
 Passwörter nie“ (ar/en/de angepasst). Wirkt sofort; beide Geräte stellen ihn für das andere ein.
+Schon gekoppelte Geräte behalten ihre gespeicherten Rechte; die Voreinstellung „Zwischenablage aus“ gilt für
+neue Kopplungen.
 
-## 5. Dienstdatei und Regeln
-
-* `rootfs/etc/ultar/services/mesh.toml`: `--compositor /run/ultar/ui/compositor.sock`.
-* `rootfs/etc/ultar/compositor-rights.toml`: `833 = "ui.clipboard-bridge"`.
-* `rootfs/etc/ultar/bus-policy.toml` (`system.mesh`): zusätzlich `notify.post`.
-* Neue Abhängigkeit des Dienstes: `ultar-surface` (ohne Feature `ui`), bereits im Arbeitsbereich;
-  keine neue externe Bibliothek.
-* `tools/check-layers.toml`: Ausnahme Dienste → `platform/ultar-surface` und
-  `platform/ultar-compositor` (Brücke ist Client des Compositors; der Ende-zu-Ende-Test startet
-  den echten kopflosen Compositor).
-* Neue Protokoll-Nummern in `ultar-surface`: Anfragen 59 und 60, Ereignis 42. Beim Zusammenführen
-  mit main war 58 schon an `ConfigureLook` vergeben, deshalb 59/60.
-* Vorhandene, schon gekoppelte Geräte behalten ihre gespeicherten Rechte; die neue Voreinstellung
-  „Zwischenablage aus“ gilt nur für neue Kopplungen.
-
-## 6. Tests
-
-| Test | Was bewiesen wird |
-| --- | --- |
-| `platform/ultar-compositor/tests/clipboard_bridge.rs` (10) | ohne Recht abgelehnt; Brücke liest Text/Bild; Passwort nie; gesperrt nichts (Lesen, Anbieten, Kopie auf dem Sperrbildschirm); fremde Typen nie; kein Rücklesen des eigenen Angebots; Text > 16 KiB und Bild > 4 MiB abgebrochen (4 MiB genau geht) |
-| `platform/ultar-surface` `proto::tests` | Anfragen 59/60, Ereignis 42 rund (Kodierung/Dekodierung), Recht in `ALL` |
-| `ultar-mesh` `clip_image` (6) | Stücke, 4-MiB-Grenze, falscher Hash/Lücke/Wiederholung/anderer Absender, Größenlüge, Nicht-PNG, neue Version, Langsamkeit, Stück passt in einen Frame |
-| `ultar-mesh` `tests/clip.rs` (9) | zwei Knoten: Text und Bild kommen an; nichts ohne Recht (Standard aus, Empfänger ohne Recht, Bild); vertraulich nie, kein Echo; Ablauf nach 2 min (Text, Bild); ein Hinweis je 10 s; beschädigtes Bild; ungekoppelt nichts |
-| `ultar-mesh` `tests/clip_e2e/` (1) | Ende zu Ende mit den ausgelieferten Bus-Regeln: je Gerät ein echter Compositor (kopflos) mit dem Recht, ein echtes `ultar-mesh` mit eigenem Bus, Stellvertreter für den Benachrichtigungsdienst, ein App-Fenster. Kopieren im Fenster des Telefons → Einfügen im Fenster des Rechners: Standard aus (nichts kommt), nach Einschalten Text (Deutsch/Arabisch) + Hinweis mit Gerätename, 300-KB-Bild bytegleich, Passwort kommt nie an (auch nicht im Bus-Thema `mesh.clipboard`), Recht zurückgenommen → verworfen, Gegenrichtung |
-| `ultar-mesh` `tests/handoff.rs` | bestehender Zwischenablage-Test angepasst: Standard aus, dann freigegeben |
-
-## 7. Offen und Grenzen
+### Grenzen
 
 * **Quelle „anderes Gerät“:** der Compositor merkt die Auswahl der Brücke als `remote`
   (`Transfers::selection_remote`, getestet über das Verhalten „kein Rücklesen“), aber kein
@@ -139,3 +130,20 @@ Passwörter nie“ (ar/en/de angepasst). Wirkt sofort; beide Geräte stellen ihn
   Kernel-Anmeldung (`SO_PEERCRED` unter dem Dienstmanager) ist auf einem Gerät nicht gelaufen.
 * Das Bus-Thema `mesh.clipboard` (Text eines anderen Geräts) bleibt wie vorher bestehen; nur die
   Shell und die Einstellungen dürfen `mesh.*` abonnieren.
+
+## Prüfung
+
+| Test | Was bewiesen wird |
+| --- | --- |
+| `platform/ultar-compositor/tests/clipboard_bridge.rs` (10) | ohne Recht abgelehnt; Brücke liest Text/Bild; Passwort nie; gesperrt nichts (Lesen, Anbieten, Kopie auf dem Sperrbildschirm); fremde Typen nie; kein Rücklesen des eigenen Angebots; Text > 16 KiB und Bild > 4 MiB abgebrochen (4 MiB genau geht) |
+| `platform/ultar-surface` `proto::tests` | Anfragen 59/60, Ereignis 42 rund (Kodierung/Dekodierung), Recht in `ALL` |
+| `ultar-mesh` `clip_image` (6) | Stücke, 4-MiB-Grenze, falscher Hash/Lücke/Wiederholung/anderer Absender, Größenlüge, Nicht-PNG, neue Version, Langsamkeit, Stück passt in einen Frame |
+| `ultar-mesh` `tests/clip.rs` (9) | zwei Knoten: Text und Bild kommen an; nichts ohne Recht (Standard aus, Empfänger ohne Recht, Bild); vertraulich nie, kein Echo; Ablauf nach 2 min (Text, Bild); ein Hinweis je 10 s; beschädigtes Bild; ungekoppelt nichts |
+| `ultar-mesh` `tests/clip_e2e/` (1) | Ende zu Ende mit den ausgelieferten Bus-Regeln: je Gerät ein echter Compositor (kopflos) mit dem Recht, ein echtes `ultar-mesh` mit eigenem Bus, Stellvertreter für den Benachrichtigungsdienst, ein App-Fenster. Kopieren im Fenster des Telefons → Einfügen im Fenster des Rechners: Standard aus (nichts kommt), nach Einschalten Text (Deutsch/Arabisch) + Hinweis mit Gerätename, 300-KB-Bild bytegleich, Passwort kommt nie an (auch nicht im Bus-Thema `mesh.clipboard`), Recht zurückgenommen → verworfen, Gegenrichtung |
+| `ultar-mesh` `tests/handoff.rs` | bestehender Zwischenablage-Test angepasst: Standard aus, dann freigegeben |
+
+Nicht gelaufen: auf einem Gerät; zwischen zwei echten Geräten.
+
+## Offen
+
+* siehe OFFEN-PLAN 6.2 – zwei echte Geräte.
