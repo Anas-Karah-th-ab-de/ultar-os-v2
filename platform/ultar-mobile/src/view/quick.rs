@@ -166,8 +166,8 @@ fn round_tiles(
                 .icon(t.icon())
                 .toggled(m.quick.is_on(*t))
                 .tile();
-            // room for a name in two lines (S29)
-            let sizing = Sizing::grow(1).with_height(metrics::grid(21.0));
+            // as high as its name needs (a long name wraps, S29); the row stays even
+            let sizing = Sizing::grow(1);
             b.click(row, button, sizing, Click::Toggle(*t))?;
         }
         for _ in chunk.len()..metrics::COLUMNS {
