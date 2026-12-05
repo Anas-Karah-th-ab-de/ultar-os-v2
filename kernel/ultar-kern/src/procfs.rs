@@ -43,7 +43,7 @@ pub fn open(path: &str) -> Option<Node> {
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "gpu_busy_ns", "zeitplan", "wlan", "usb4"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
+            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "cpu-schutz", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "gpu_busy_ns", "zeitplan", "wlan", "usb4"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
             "verbund" => file(crate::verbund::text()),
             "geraet" => file(crate::geraet::text()),
             // raw hardware serials for ultar-ident: root only (mode 0400, perm.rs)
@@ -61,6 +61,7 @@ pub fn open(path: &str) -> Option<Node> {
             // USB4/Thunderbolt: domains, routers, port states, tunnels, recent events
             "usb4" => file(crate::drivers::usb4_cmd::text()),
             "sicherheit" => file(crate::sicherheit_text()),
+            "cpu-schutz" => file(crate::cpuschutz::text()),
             // A/B start: the running slot (a, b, or - without the A/B loader)
             "boot_slot" => file(crate::bootslot::proc_text()),
             // time the GPU's engines worked so far (ns, all queues): the desktop's GPU load

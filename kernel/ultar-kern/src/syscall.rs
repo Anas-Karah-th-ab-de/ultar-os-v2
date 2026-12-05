@@ -591,7 +591,8 @@ pub fn dispatch(f: &mut TrapFrame) {
             }
             Res::Val(0)
         }
-        97 => Res::Val(sys_prlimit(a[0], a[1])),
+        97 => Res::Val(crate::rlimit::sys_prlimit(0, a[0], 0, a[1])),
+        160 => Res::Val(crate::rlimit::sys_prlimit(0, a[0], a[1], 0)),
         // settimeofday(tv, tz), clock_settime(CLOCK_REALTIME, ts): the wall clock; the caller's
         // right `set_time` was checked before (isolation/calls.rs). The clock chip is not written.
         164 | 227 => Res::Val(set_clock(if nr == 164 { a[0] } else { a[1] }, nr == 227 && a[0] != 0)),
@@ -655,7 +656,7 @@ pub fn dispatch(f: &mut TrapFrame) {
         271 => sys_poll(a[0], a[1], if a[2] == 0 { -1 } else { get(a[2], 16).map(|b| timespec_ms_up(&b) as i64).unwrap_or(-1) }),
         292 => Res::Val(sys_dup(a[0], Some(a[1]), a[2])),
         293 => Res::Val(sys_pipe(a[0], a[1])),
-        302 => Res::Val(sys_prlimit(a[1], a[3])),
+        302 => Res::Val(crate::rlimit::sys_prlimit(a[0] as u32 as u64, a[1], a[2], a[3])),
         318 => {
             let n = a[1].min(1 << 20) as usize;
             match crate::mem::try_vec(n) {
@@ -1097,6 +1098,24 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
         .unwrap_or(want)
     } else {
         want
+    };
+    // RLIMIT_FSIZE (rlimit.rs): eine Datei wächst nicht über die Grenze; wer schon dort steht,
+    // bekommt EFBIG und SIGXFSZ, sonst wird der Auftrag gekürzt
+    let fsize = with(|p| {
+        let grenze = p.g.rlim.weich(crate::rlimit::FSIZE);
+        match p.fd(fd).map(|d| &d.kind) {
+            Some(FdKind::File { of, write: true, append, .. }) if grenze != crate::rlimit::INF => Some((if *append { of.len() } else { of.pos() }, grenze)),
+            _ => None,
+        }
+    })
+    .flatten();
+    let piece = match fsize {
+        Some((start, grenze)) if start >= grenze && piece > 0 => {
+            with(|p| p.pending |= 1 << (25 - 1));
+            return Res::Val(-27);
+        }
+        Some((start, grenze)) => piece.min((grenze - start).min(usize::MAX as u64) as usize),
+        None => piece,
     };
     let Some(data) = get(buf, piece) else { return Res::Val(-EFAULT) };
     // a key of a terminal's line discipline that signals its foreground group (^C …)
@@ -2359,7 +2378,7 @@ fn sys_dup(old: u64, new: Option<u64>, flags: u64) -> i64 {
                     return nf as i64;
                 }
                 let nf = nf as usize;
-                if nf >= 65536 {
+                if nf >= 65536 || nf as u64 >= p.g.rlim.weich(crate::rlimit::NOFILE) {
                     return -EBADF;
                 }
                 if nf >= p.g.fds.len() {
@@ -2381,7 +2400,7 @@ fn sys_dup(old: u64, new: Option<u64>, flags: u64) -> i64 {
 fn sys_fcntl(fd: u64, cmd: u64, arg: u64) -> i64 {
     match cmd {
         // the lowest number asked for is bounded like dup2 (the table is a vector indexed by number)
-        0 | 1030 if arg >= 65536 => -EINVAL,
+        0 | 1030 if arg >= 65536 || arg >= with(|p| p.g.rlim.weich(crate::rlimit::NOFILE)).unwrap_or(65536) => -EINVAL,
         0 | 1030 => with(|p| {
             let Some(d) = p.fd(fd) else { return -EBADF };
             let mut n = d.dup();
@@ -3689,6 +3708,9 @@ fn sys_brk(addr: u64) -> i64 {
             return p.g.brk.end as i64;
         }
         let new = (addr + 4095) & !4095;
+        if !crate::rlimit::as_erlaubt(p, new.saturating_sub(p.g.brk.end)) {
+            return p.g.brk.end as i64;
+        }
         let mut a = p.g.brk.end;
         while a < new {
             if p.space_mut().map(a, true, false).is_none() {
@@ -3763,6 +3785,10 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
         return -EINVAL;
     }
     let len = (len + 4095) & !4095;
+    // RLIMIT_AS (rlimit.rs): der Adressraum wächst nicht über die Grenze
+    if !with(|p| crate::rlimit::as_erlaubt(p, len)).unwrap_or(true) {
+        return -ENOMEM;
+    }
     // nothing is mapped from a file opened write-only, whatever the protection (Linux: `EACCES`)
     if flags & 0x20 == 0 && with(|p| p.fd(fd as u64).is_some_and(|d| crate::ofile::write_only(d))).unwrap_or(false) {
         return -EACCES;
@@ -3926,6 +3952,9 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
     if flags & THREAD != 0 && flags & VM == 0 {
         return -EINVAL;
     }
+    if let Some(e) = crate::rlimit::nproc_voll() {
+        return e;
+    }
     let pid = proc::new_pid();
     // SAFETY: reads the FS base MSR of this core (the caller's user FS); no memory is touched.
     let fs_now = unsafe { crate::paging::rdmsr(0xC000_0100) };
@@ -4017,6 +4046,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
                 iso,
                 exe_host: p.g.exe_host.clone(),
                 res,
+                rlim: p.g.rlim.fuer_kind(),
             })
         };
         let kstack = crate::kstack::KStack::new(proc::KSTACK).ok_or(-ENOMEM)?;
@@ -4443,25 +4473,6 @@ fn sys_arch_prctl(code: u64, addr: u64) -> i64 {
     // SAFETY: reads this thread's FS/GS base MSR; no memory is touched.
     let v = unsafe { crate::paging::rdmsr(msr) };
     if put(addr, &v.to_le_bytes()) {
-        0
-    } else {
-        -EFAULT
-    }
-}
-
-fn sys_prlimit(res: u64, old: u64) -> i64 {
-    if old == 0 {
-        return 0;
-    }
-    let (cur, max) = match res {
-        3 => (8u64 << 20, u64::MAX),
-        7 => (1024, 4096),
-        _ => (u64::MAX, u64::MAX),
-    };
-    let mut b = Vec::new();
-    b.extend_from_slice(&cur.to_le_bytes());
-    b.extend_from_slice(&max.to_le_bytes());
-    if put(old, &b) {
         0
     } else {
         -EFAULT

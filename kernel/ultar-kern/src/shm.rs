@@ -131,6 +131,9 @@ pub fn mremap(old: u64, old_len: u64, new_len: u64, flags: u64, new_addr: u64) -
         return -EINVAL;
     }
     crate::syscall::with(|p| {
+        if !crate::rlimit::as_erlaubt(p, new_len.saturating_sub(old_len)) {
+            return -12;
+        }
         if p.space().has_shared(old, old_len.max(4096)) {
             return remap_shared(p, old, old_len, new_len, flags, new_addr);
         }
