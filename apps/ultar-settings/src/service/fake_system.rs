@@ -89,8 +89,8 @@ impl SystemPort for Fake {
     fn user_picture(&mut self, name: &str, png: Vec<u8>) -> PortResult<Vec<LocalUser>> {
         self.call(format!("account.user_picture {name}"))?;
         let mut w = self.0.borrow_mut();
-        let counter = w.system.pictures.len() as u32 + 1;
-        w.system.pictures.push((name.to_owned(), png));
+        let counter = w.system.accounts.pictures.len() as u32 + 1;
+        w.system.accounts.pictures.push((name.to_owned(), png));
         drop(w);
         self.edit(|users| {
             for u in users.iter_mut().filter(|u| u.name == name) {
@@ -109,7 +109,7 @@ impl SystemPort for Fake {
     }
 
     fn auto_login_possible(&mut self) -> bool {
-        self.0.borrow().system.auto_login_possible
+        self.0.borrow().system.accounts.auto_login_possible
     }
 
     fn apps(&mut self) -> PortResult<Vec<AppEntry>> {

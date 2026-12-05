@@ -14,7 +14,6 @@ pub struct Speicher {
     pub ram_garantiert_mb: u64,
 }
 
-
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Netz {

@@ -189,6 +189,7 @@ fn a_picture_is_chosen_in_files_checked_and_made_small() {
     let sent = world
         .borrow()
         .system
+        .accounts
         .pictures
         .last()
         .cloned()
@@ -293,7 +294,7 @@ fn a_user_that_cannot_sign_in_is_marked_and_can_only_be_removed() {
 #[test]
 fn automatic_sign_in_is_one_switch_per_user_and_needs_the_encrypted_disk() {
     let world = world();
-    world.borrow_mut().system.auto_login_possible = true;
+    world.borrow_mut().system.accounts.auto_login_possible = true;
     let mut app = page(&world, Lang::En);
     assert!(!disabled(&mut app, Act::UserAutoLogin(1)));
     press(&mut app, Act::UserAutoLogin(1));
@@ -313,7 +314,7 @@ fn automatic_sign_in_is_one_switch_per_user_and_needs_the_encrypted_disk() {
         Some("leila")
     );
     // Without an encrypted, unlocked data partition the switch is off-limits and says why.
-    world.borrow_mut().system.auto_login_possible = false;
+    world.borrow_mut().system.accounts.auto_login_possible = false;
     let mut app = page(&world, Lang::En);
     assert!(disabled(&mut app, Act::UserAutoLogin(1)));
     assert!(shows(&mut app, "encrypted"));

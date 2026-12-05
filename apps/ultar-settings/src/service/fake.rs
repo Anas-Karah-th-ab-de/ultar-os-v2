@@ -443,6 +443,13 @@ pub struct SystemWorld {
         Vec<ultar_bus::messages::settings_history::HistoryEntry>,
         Option<ultar_bus::messages::security::SecurityFacts>,
     ),
+    /// What the account service was sent and reports beyond the users.
+    pub accounts: AccountsWorld,
+}
+
+/// The fake account service's side of the Users page beyond the list of users.
+#[derive(Debug, Clone, Default)]
+pub struct AccountsWorld {
     /// The pictures sent for users: (user, bytes).
     pub pictures: Vec<(String, Vec<u8>)>,
     /// Automatic sign-in can take effect (encrypted data partition, unlocked at start).

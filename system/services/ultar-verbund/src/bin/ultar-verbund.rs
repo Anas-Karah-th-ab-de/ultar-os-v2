@@ -676,11 +676,11 @@ fn bench(dir: &std::path::Path, rest: &[&str]) -> R {
 
 // ---------------- Bildschirm, Weitergeben, Ton, Mining ----------------
 
+/// Ein offener Kanal mit dem Gerät, dem Relais (falls über eines) und der eigenen Kennung.
+type Verbindung = (kanal::Kanal, Gesehen, Option<Arc<Relais>>, Ident);
+
 /// Kanal zu einem Gerät (Name, Kennung oder ip:port) – bei bloßer Adresse muss es gekoppelt sein
-fn kanal_zu(
-    dir: &std::path::Path,
-    ziel: &str,
-) -> Result<(kanal::Kanal, Gesehen, Option<Arc<Relais>>, Ident), String> {
+fn kanal_zu(dir: &std::path::Path, ziel: &str) -> Result<Verbindung, String> {
     let ich = Ident::laden(dir).map_err(|e| e.to_string())?;
     let c = Config::laden(dir);
     let mut g = ziel_suchen(dir, &c, &ich, ziel)?;
