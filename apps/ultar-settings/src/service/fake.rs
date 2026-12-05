@@ -52,8 +52,6 @@ pub struct World {
     pub clipboard: Option<String>,
     /// settings changed elsewhere since the last poll.
     pub changed: bool,
-    /// The updater's last progress: phase key, error key (`None`: not reported).
-    pub update_phase: Option<(String, Option<String>)>,
 }
 
 /// Shared handle of the world.
@@ -253,7 +251,7 @@ impl UpdatePort for Fake {
     }
 
     fn progress(&mut self) -> Option<(String, Option<String>)> {
-        self.0.borrow().update_phase.clone()
+        self.0.borrow().system.security.2.clone()
     }
 }
 
@@ -446,10 +444,12 @@ pub struct SystemWorld {
     pub power: Option<ultar_bus::messages::power::PowerState>,
     /// Wi-Fi networks, outputs and microphones, and what was asked of them.
     pub connect: super::connect::ConnectWorld,
-    /// settingsd's change history and `security.state` (`None`: not reported).
+    /// settingsd's change history, `security.state` and the updater's last progress (phase
+    /// key, error key) – `None`: not reported.
     pub security: (
         Vec<ultar_bus::messages::settings_history::HistoryEntry>,
         Option<ultar_bus::messages::security::SecurityFacts>,
+        Option<(String, Option<String>)>,
     ),
     /// What the account service was sent and reports beyond the users.
     pub accounts: AccountsWorld,

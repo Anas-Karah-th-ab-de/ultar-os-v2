@@ -102,7 +102,7 @@ fn the_security_card_is_green_only_when_everything_is_proven() {
         .into_owned();
     assert!(!shows(&mut app, &proven), "no green mark");
     // up to date: every line proven
-    world.borrow_mut().update_phase = Some(("update.state.idle".into(), None));
+    world.borrow_mut().system.security.2 = Some(("update.state.idle".into(), None));
     let mut app = home(&world, Lang::En);
     assert_eq!(standing(&app.state), Standing::Protected);
     assert!(shows(&mut app, "Everything is protected"));

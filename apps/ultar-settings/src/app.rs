@@ -287,16 +287,7 @@ impl App {
             self.state.drivers.firmware.clone(),
             self.state.status.clone(),
         );
-        if self.ports.settings.changed() {
-            let rows = self.state.panels.clone();
-            update::load_panels(&mut self.state, &mut self.ports);
-            self.read_effective();
-            self.follow_access();
-            // a value changed elsewhere (quick settings, helper, a revert): the rows show it
-            if self.state.panels != rows && self.state.dialog.is_none() {
-                self.refresh_rows()?;
-            }
-        }
+        self.follow_settings()?;
         update::load_page_light(&mut self.state, &mut self.ports);
         if let Some(out) = update::poll_picker(&mut self.state, &mut self.ports) {
             self.apply(out)?;
@@ -340,6 +331,21 @@ impl App {
             self.refresh_rows()?;
         }
         self.follow_appearance(false);
+        Ok(())
+    }
+
+    /// Settings changed elsewhere (quick settings, the helper, a revert): the rows show it.
+    fn follow_settings(&mut self) -> Result<(), AppError> {
+        if !self.ports.settings.changed() {
+            return Ok(());
+        }
+        let rows = self.state.panels.clone();
+        update::load_panels(&mut self.state, &mut self.ports);
+        self.read_effective();
+        self.follow_access();
+        if self.state.panels != rows && self.state.dialog.is_none() {
+            self.refresh_rows()?;
+        }
         Ok(())
     }
 

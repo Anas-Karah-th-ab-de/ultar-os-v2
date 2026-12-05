@@ -112,7 +112,7 @@ pub fn living_world() -> Shared {
             update: Some(UpdateHint::Current),
             unsigned_allowed: Some(false),
         });
-        w.update_phase = Some(("update.state.staged".into(), None));
+        w.system.security.2 = Some(("update.state.staged".into(), None));
     }
     world
 }

@@ -67,6 +67,11 @@ fn step(c: &mut Ctl<'_>, n: usize) -> Outcome {
     apply(c, fix)
 }
 
+/// A button of the dialog of a fix: only "Yes" does it.
+pub fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
+    dialog_ok(c, act == Act::DialogOk && kind == ActionKind::Activated)
+}
+
 /// "Yes" or "No" in the dialog of a fix.
 pub fn dialog_ok(c: &mut Ctl<'_>, yes: bool) -> Outcome {
     let fix = c.state.fix.take();

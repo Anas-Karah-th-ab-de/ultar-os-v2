@@ -399,10 +399,7 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         DialogPurpose::WifiJoin => return wifi::dialog(c, act, kind),
         DialogPurpose::WifiHidden => return wifi::hidden_dialog(c, act, kind),
         DialogPurpose::NetIpv4(n) => return network::ipv4_dialog(c, n, act, kind),
-        DialogPurpose::Fix => {
-            let yes = act == Act::DialogOk && kind == ActionKind::Activated;
-            return fix::dialog_ok(c, yes);
-        }
+        DialogPurpose::Fix => return fix::dialog(c, act, kind),
         _ => {}
     }
     if act == Act::DialogCancel || kind == ActionKind::Closed {
