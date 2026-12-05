@@ -40,6 +40,8 @@ pub enum Width {
     W20 = 0,
     /// 40 MHz
     W40 = 1,
+    /// 80 MHz (802.11ac, see [`crate::vht`])
+    W80 = 2,
 }
 
 /// What an HT access point offers and how its channel lies.

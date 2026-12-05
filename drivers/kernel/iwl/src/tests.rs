@@ -4,6 +4,7 @@
 use crate::cmd::{self, Ac, KeyKind, Link, ScanChannel};
 use crate::frame::{self, Mgmt};
 use crate::ht::{self, HtPeer};
+use crate::vht::{self, Trust, VhtPeer};
 use crate::rx;
 use crate::Band;
 
@@ -146,7 +147,7 @@ fn frames_we_send() {
     assert_eq!(a.len(), 30);
     assert_eq!(&a[24..], &[0, 0, 1, 0, 0, 0]);
     let rsn = [48u8, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 2, 0, 0];
-    let p = frame::AssocParams { ssid: b"Ak", channel: 149, rsn: Some(&rsn), wmm: true, short_slot: false, ht: None };
+    let p = frame::AssocParams { ssid: b"Ak", channel: 149, rsn: Some(&rsn), wmm: true, short_slot: false, ht: None, vht: None };
     let f = frame::assoc_request(AP, OWN, 1, &p);
     assert_eq!(&f[24..28], &[0x11, 0, 10, 0]);
     assert_eq!(frame::element(&f[28..], 0), Some(&b"Ak"[..]));
@@ -255,7 +256,7 @@ fn own_ht_capabilities_and_declined_block_ack() {
     let c = ht::capabilities(false);
     assert_eq!(c[..7], [45, 26, 0xad, 0x11, 0x17, 0xff, 0xff]);
     assert_eq!(ht::capabilities(true)[2..4], [0xef, 0x11]);
-    let p = frame::AssocParams { ssid: b"Ak", channel: 6, rsn: None, wmm: true, short_slot: true, ht: Some(&c) };
+    let p = frame::AssocParams { ssid: b"Ak", channel: 6, rsn: None, wmm: true, short_slot: true, ht: Some(&c), vht: None };
     let f = frame::assoc_request(AP, OWN, 1, &p);
     assert_eq!(frame::element(&f[28..], 45), Some(&c[2..]));
     let req = ht::addba_request(&[3, 0, 7, 0x02, 0x10, 0, 0, 0x10, 0]).unwrap();
@@ -351,4 +352,109 @@ fn the_tkip_group_key_command_has_the_linux_layout() {
     let r = cmd::sec_key_remove(2, KeyKind::GroupTkip);
     assert_eq!((r[0], r[8], r[12]), (3, 2, 0x4b));
     assert!(r[16..].iter().all(|x| *x == 0), "no key material in a removal");
+}
+
+/// VHT elements: capabilities `cap` with the received MCS map `rx_map`, operation `width` with
+/// the centre channel `centre`.
+fn vht_ies(cap: u32, rx_map: u16, width: u8, centre: u8) -> Vec<u8> {
+    let mut v = vec![vht::EID_VHT_CAP, 12];
+    v.extend_from_slice(&cap.to_le_bytes());
+    v.extend_from_slice(&rx_map.to_le_bytes());
+    v.resize(14, 0);
+    v.extend_from_slice(&[vht::EID_VHT_OP, 5, width, centre, 0, 0, 0]);
+    v
+}
+
+#[test]
+fn vht_access_point_gives_80_mhz_and_its_rates() {
+    // channel 36 of the block 36-48 (centre 42), 40 MHz above for 802.11n, two streams MCS 0-9,
+    // short guard interval at 80 MHz, LDPC, receives STBC: what a Wi-Fi 5 router sends
+    let mut ies = ht_ies(0x016f, 5, 0);
+    ies.extend(vht_ies(0x0000_01b0, 0xfffa, 1, 42));
+    let h = HtPeer::parse(&ies).unwrap();
+    let v = VhtPeer::parse(&ies, 36).unwrap();
+    assert_eq!((v.width(&h), v.ctrl_pos(36), v.streams(&h), v.max_mbit(&h)), (ht::Width::W80, 1, 2, 866));
+    // the primary channel anywhere in the block: 36, 40 below the centre, 44, 48 above
+    let pos: Vec<u8> = [36u8, 40, 44, 48].iter().map(|c| VhtPeer::parse(&ies, *c).unwrap().ctrl_pos(*c)).collect();
+    assert_eq!(pos, [1, 0, 4, 5]);
+    // the same position Linux sent for channel 149 in 149-161 (the traced PHY_CONTEXT_CMD)
+    let mut high = ht_ies(0x016f, 5, 0);
+    high.extend(vht_ies(0x1b0, 0xfffa, 1, 155));
+    let p = VhtPeer::parse(&high, 149).unwrap();
+    assert_eq!(cmd::phy_context(cmd::MODIFY, 149, Band::B5, p.width(&h) as u8, p.ctrl_pos(149)), hex(trace::PHY_80));
+    // rate control: 80 MHz, mode VHT, both chains, short guard interval at 20/40/80, STBC+LDPC,
+    // MCS 0-9 for one and for two streams, MPDUs up to 3895 bytes
+    let t = vht::tlc_config(&h, &v, 0x0ff0);
+    assert_eq!(t.len(), 44);
+    assert_eq!(t[8..16], [2, 2, 3, 7, 3, 0, 0xf0, 0x0f]);
+    assert_eq!((&t[16..20], &t[20..28], &t[28..32], &t[32..40]), (&[0xff, 3, 0, 0][..], &[0u8; 8][..], &[0xff, 3, 0, 0][..], &[0u8; 8][..]));
+    assert_eq!(u16::from_le_bytes([t[40], t[41]]), 3895);
+}
+
+#[test]
+fn vht_stays_narrow_or_away_when_the_network_does() {
+    // not a VHT access point; one without a single stream
+    assert_eq!(VhtPeer::parse(&ht_ies(0x016f, 5, 0), 36), None);
+    assert_eq!(VhtPeer::parse(&vht_ies(0x1b0, 0xffff, 1, 42), 36), None);
+    // operation at 20/40 MHz: VHT rates at the 802.11n width (MCS 9 at 40 MHz: 2 x 200 Mbit/s)
+    let mut ies = ht_ies(0x016f, 5, 0);
+    ies.extend(vht_ies(0x1b0, 0xfffa, 0, 0));
+    let (h, v) = (HtPeer::parse(&ies).unwrap(), VhtPeer::parse(&ies, 36).unwrap());
+    assert_eq!((v.centre, v.width(&h), v.max_mbit(&h)), (0, ht::Width::W40, 400));
+    assert_eq!(vht::tlc_config(&h, &v, 0)[8..12], [1, 2, 3, 3]);
+    // 20 MHz: no MCS 9, no 40 MHz guard interval bit
+    let mut ies = ht_ies(0x012d, 0, 0);
+    ies.extend(vht_ies(0x1b0, 0xfffa, 0, 0));
+    let (h, v) = (HtPeer::parse(&ies).unwrap(), VhtPeer::parse(&ies, 36).unwrap());
+    let t = vht::tlc_config(&h, &v, 0);
+    assert_eq!((v.width(&h), v.max_mbit(&h), &t[8..12], &t[16..18]), (ht::Width::W20, 173, &[0, 2, 3, 1][..], &[0xff, 1][..]));
+    // a centre that does not hold the primary channel, and the old 160 MHz coding: no 80 MHz
+    for (width, centre) in [(1, 58), (1, 43), (2, 50)] {
+        let mut ies = ht_ies(0x016f, 5, 0);
+        ies.extend(vht_ies(0x1b0, 0xfffa, width, centre));
+        assert_eq!(VhtPeer::parse(&ies, 44).unwrap().centre, 0, "{width} {centre}");
+    }
+    // 80 MHz announced but 802.11n at 20 MHz: stays at 20 MHz
+    let mut ies = ht_ies(0x012d, 0, 0);
+    ies.extend(vht_ies(0x1b0, 0xfffa, 1, 42));
+    assert_eq!(VhtPeer::parse(&ies, 36).unwrap().width(&HtPeer::parse(&ies).unwrap()), ht::Width::W20);
+    // one stream only (map 0xfffe: MCS 0-9 with one stream), long guard interval at 80 MHz
+    let mut ies = ht_ies(0x016f, 5, 0);
+    ies.extend(vht_ies(0x10, 0xfffe, 1, 42));
+    let (h, v) = (HtPeer::parse(&ies).unwrap(), VhtPeer::parse(&ies, 36).unwrap());
+    let t = vht::tlc_config(&h, &v, 0);
+    assert_eq!((v.streams(&h), v.max_mbit(&h), t[11], t[12], &t[28..32]), (1, 390, 3, 2, &[0u8; 4][..]));
+}
+
+#[test]
+fn own_vht_capabilities_follow_the_ht_ones_in_the_request() {
+    let (c, v) = (ht::capabilities(true), vht::capabilities());
+    assert_eq!(v, [191, 12, 0xb0, 0x01, 0, 0, 0xfa, 0xff, 0, 0, 0xfa, 0xff, 0, 0]);
+    let p = frame::AssocParams { ssid: b"Ak", channel: 36, rsn: None, wmm: true, short_slot: false, ht: Some(&c), vht: Some(&v) };
+    let f = frame::assoc_request(AP, OWN, 1, &p);
+    let ids: Vec<u8> = frame::elements(&f[28..]).map(|e| e.0).collect();
+    assert_eq!(ids, [0, 1, 45, 191, 221]);
+    assert_eq!(frame::element(&f[28..], 191), Some(&v[2..]));
+    // without it the request is the one of before
+    let q = frame::AssocParams { vht: None, ..p.clone() };
+    assert_eq!(frame::element(&frame::assoc_request(AP, OWN, 1, &q)[28..], 191), None);
+}
+
+#[test]
+fn a_failed_vht_attempt_falls_back_and_a_working_fallback_keeps_it_off() {
+    let t = Trust::Try;
+    // worked: stays; too short to tell: stays
+    assert_eq!(t.after(true, false, Some(true)), Trust::Try);
+    assert_eq!(t.after(true, false, None), Trust::Try);
+    // failed with 802.11ac: once without
+    let t = t.after(true, false, Some(false));
+    assert_eq!(t, Trust::SkipOnce);
+    // without it fails too (a wrong password): 802.11ac was not the reason
+    assert_eq!(t.after(false, true, Some(false)), Trust::Try);
+    // an access point without 802.11ac in between says nothing
+    assert_eq!(t.after(false, false, Some(true)), Trust::SkipOnce);
+    // without it works: off until the next start, whatever follows
+    let off = t.after(false, true, Some(true));
+    assert_eq!(off, Trust::Off);
+    assert_eq!(off.after(true, false, Some(true)), Trust::Off);
 }

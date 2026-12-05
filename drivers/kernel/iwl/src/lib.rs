@@ -17,9 +17,8 @@
 //! structure descriptions of the open Linux driver. No code was copied; the tests check the
 //! builders against the traced bytes.
 //!
-//! The first stage connects as a legacy (802.11a/g) QoS station: no HT/VHT/HE capabilities are
-//! announced, the firmware's rate control runs in non-HT mode. Higher rates follow once the
-//! capability fields are derived from the access point's elements.
+//! Rates: legacy (802.11a/g), 802.11n ([`ht`], 20/40 MHz) and 802.11ac ([`vht`], up to 80 MHz in
+//! the 5 GHz band), each derived from the access point's elements. 802.11ax (HE) is not announced.
 //!
 //! Everything is `no_std` with `alloc`, without `unsafe`.
 #![cfg_attr(not(test), no_std)]
@@ -33,6 +32,7 @@ pub mod cmd;
 pub mod frame;
 pub mod ht;
 pub mod rx;
+pub mod vht;
 
 #[cfg(test)]
 mod tests;

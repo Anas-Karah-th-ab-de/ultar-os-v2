@@ -143,7 +143,41 @@ impl Ipv4Request {
     }
 }
 
+/// What the Wi-Fi driver negotiated with the access point (`ultar_wifi` of the interface on the
+/// Ultar kernel; Linux says it over nl80211, which is not read here).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct WifiNegotiated {
+    /// `ac`, `n` or `legacy`.
+    pub standard: Option<String>,
+    /// Channel width in MHz.
+    pub width_mhz: Option<u16>,
+}
+
+impl WifiNegotiated {
+    /// Reads the `key=value` lines of `ultar_wifi` (empty while not connected).
+    pub fn parse(text: &str) -> WifiNegotiated {
+        let mut n = WifiNegotiated::default();
+        for line in text.lines() {
+            match line.split_once('=') {
+                Some(("standard", v)) if !v.is_empty() => n.standard = Some(v.trim().to_owned()),
+                Some(("width", v)) => n.width_mhz = v.trim().parse().ok(),
+                _ => {}
+            }
+        }
+        n
+    }
+}
+
 impl Interfaces {
+    /// What the driver of Wi-Fi interface `name` negotiated (`None`: it does not say).
+    pub fn wifi_negotiated(&self, name: &str) -> Option<WifiNegotiated> {
+        if name.is_empty() || name.contains(['/', '.']) {
+            return None;
+        }
+        let text = std::fs::read_to_string(self.dir().join(name).join("ultar_wifi")).ok()?;
+        Some(WifiNegotiated::parse(&text)).filter(|n| n.standard.is_some())
+    }
+
     /// Interfaces below `root` (`/` on a device).
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }
@@ -251,6 +285,24 @@ mod tests {
         let p = root.join(path);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, value).unwrap();
+    }
+
+    #[test]
+    fn the_negotiated_wifi_mode_is_read() {
+        let root = std::env::temp_dir().join(format!("hal-net-wifi-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("sys/class/net/wlan0");
+        std::fs::create_dir_all(&dir).unwrap();
+        let ifs = Interfaces::new(&root);
+        // not there (Linux), empty (not connected), filled
+        assert_eq!(ifs.wifi_negotiated("wlan0"), None);
+        std::fs::write(dir.join("ultar_wifi"), "").unwrap();
+        assert_eq!(ifs.wifi_negotiated("wlan0"), None);
+        std::fs::write(dir.join("ultar_wifi"), "standard=ac\nwidth=80\nchannel=36\nrate=866\n").unwrap();
+        let n = ifs.wifi_negotiated("wlan0").unwrap();
+        assert_eq!((n.standard.as_deref(), n.width_mhz), (Some("ac"), Some(80)));
+        assert_eq!(ifs.wifi_negotiated("../wlan0"), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

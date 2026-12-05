@@ -284,7 +284,8 @@ impl WifiCore {
         }
     }
 
-    /// Chooses the strongest access point of the name and associates.
+    /// Chooses the access point of the name (a usable 5 GHz one before 2.4 GHz, then the
+    /// strongest, see [`super::choose`]) and associates.
     pub(super) fn select(&mut self, now: u64) {
         let Some(mut j) = self.join.take() else {
             return;
@@ -293,11 +294,11 @@ impl WifiCore {
         // through an open access point of the same name (review security S-2: an "evil
         // twin" without encryption would get the traffic of a saved WPA2 network).
         let secured = self.secured(&j);
-        let Some(best) = self
+        let candidates = self
             .seen()
             .into_iter()
-            .find(|s| s.ssid == j.ssid && !(secured && s.security == Security::Open))
-        else {
+            .filter(|s| s.ssid == j.ssid && !(secured && s.security == Security::Open));
+        let Some(best) = super::choose::best(candidates) else {
             return self.scan_again_or(j, JoinOutcome::NotFound, now);
         };
         let plan = match self.plan_for(&j, best.security) {

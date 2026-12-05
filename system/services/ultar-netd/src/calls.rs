@@ -30,6 +30,8 @@ pub struct WifiSide {
     handle: Option<worker::WifiHandle>,
     /// The connection as last reported.
     pub link: WifiLink,
+    /// The access point of the connection (`None`: not connected).
+    pub air: Option<crate::wifi::Joined>,
     radio_on: Option<bool>,
     vpn_dns: Vec<String>,
     wired_dns: Vec<String>,
@@ -46,6 +48,7 @@ impl WifiSide {
             run_dir,
             handle: None,
             link: WifiLink::default(),
+            air: None,
             radio_on: None,
             vpn_dns: Vec::new(),
             wired_dns: Vec::new(),
@@ -85,9 +88,9 @@ impl WifiSide {
             Box::new(|b| getrandom::getrandom(b).is_ok()),
         );
         let poster = bus.poster();
-        let changed = Box::new(move |link: WifiLink| {
+        let changed = Box::new(move |link: WifiLink, air: Option<crate::wifi::Joined>| {
             let _ = poster.post(Box::new(move |svc: &mut NetService, bus| {
-                svc.wifi_changed(link, bus)
+                svc.wifi_changed(link, air, bus)
             }));
         });
         match worker::start(core, changed) {
@@ -147,7 +150,13 @@ impl WifiSide {
 
 impl NetService {
     /// The worker reported a new connection state.
-    pub(crate) fn wifi_changed(&mut self, link: WifiLink, bus: &Bus<'_, Self>) {
+    pub(crate) fn wifi_changed(
+        &mut self,
+        link: WifiLink,
+        air: Option<crate::wifi::Joined>,
+        bus: &Bus<'_, Self>,
+    ) {
+        self.wifi.air = air;
         let dns_changed = link.dns != self.wifi.link.dns;
         if link.phase != self.wifi.link.phase {
             bus.log(Record::new(Level::Info, "netd.wifi").word("phase", phase_word(link.phase)));
@@ -175,7 +184,7 @@ pub fn phase_word(p: WifiPhase) -> &'static str {
     }
 }
 
-fn security(s: Security) -> WifiSecurity {
+pub(crate) fn security(s: Security) -> WifiSecurity {
     match s {
         Security::Open => WifiSecurity::Open,
         Security::Wpa2Personal => WifiSecurity::Wpa2Personal,

@@ -1,5 +1,6 @@
 //! Settings › Wi-Fi, Network, Bluetooth, Sound: what the network, Bluetooth and sound services report
-//! (Wi-Fi shows the Wi-Fi interface or that there is no adapter, Network the wired interfaces)
+//! (Wi-Fi shows the Wi-Fi connection and adapter or that there is no adapter, Network one card
+//! per wired interface; neither page shows a value of the other's interface)
 //! (their retained topics `net.state`, `bluetooth.state`, `audio.state`), read-only. Changes are
 //! made from the desktop's quick settings; a service that cannot be read shows why.
 
@@ -8,7 +9,10 @@ use crate::areas::{StatusKind, AREAS};
 use crate::i18n::label;
 use ultar_bus::messages::audio::AudioState;
 use ultar_bus::messages::bluetooth::BluetoothState;
-use ultar_bus::messages::net::{AddressMethod, Internet, LinkKind, LinkState, NetLink, NetState};
+use ultar_bus::messages::net::{
+    AddressMethod, Internet, LinkKind, LinkState, NetLink, NetState, WifiRadio, WifiSecurity,
+    WifiStandard,
+};
 use ultar_ui::layout::Sizing;
 use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, UiError};
@@ -40,19 +44,47 @@ fn link_state(l: &NetLink) -> Label {
     })
 }
 
-/// The rows of one interface: name, state, MAC, address (with how it was set), router, DNS,
-/// speed.
-fn link_rows(l: &NetLink, rows: &mut Vec<(&'static str, Label)>) {
-    let name = match &l.driver {
+/// One card of a status page: an optional heading and its rows.
+pub struct Group {
+    /// Heading of the card (`None`: a plain card).
+    pub title: Option<Label>,
+    /// Label key and value of every row.
+    pub rows: Vec<(&'static str, Label)>,
+}
+
+impl Group {
+    fn plain(rows: Vec<(&'static str, Label)>) -> Group {
+        Group { title: None, rows }
+    }
+}
+
+fn flat(groups: Vec<Group>) -> Vec<(&'static str, Label)> {
+    groups.into_iter().flat_map(|g| g.rows).collect()
+}
+
+fn mbit(m: u32) -> Label {
+    Label::data(&format!("{m} Mbit/s"))
+}
+
+/// Name of an interface with its driver, `eth0 (gen-ixgbe)`.
+fn interface_name(l: &NetLink) -> Label {
+    match &l.driver {
         Some(d) if !l.name.is_empty() => Label::data(&format!("{} ({d})", l.name)),
         _ => data_or_none(Some(l.name.as_str()).filter(|n| !n.is_empty())),
-    };
-    rows.push(("app.settings.status.net.interface", name));
-    rows.push(("app.settings.status.net.state", link_state(l)));
-    rows.push((
-        "app.settings.status.net.mac",
-        data_or_none(Some(l.mac.as_str()).filter(|m| !m.is_empty())),
-    ));
+    }
+}
+
+fn mac(l: &NetLink) -> Label {
+    data_or_none(Some(l.mac.as_str()).filter(|m| !m.is_empty()))
+}
+
+/// Whether the interface has a link (a cable, an access point).
+fn link_up(l: &NetLink) -> bool {
+    matches!(l.state, LinkState::Connected | LinkState::Connecting)
+}
+
+/// The IPv4 rows of an interface with a link: address (with how it was set), router, DNS.
+fn address_rows(l: &NetLink, rows: &mut Vec<(&'static str, Label)>) {
     rows.push((
         "app.settings.status.net.address",
         data_or_none(l.address.as_deref()),
@@ -71,13 +103,28 @@ fn link_rows(l: &NetLink, rows: &mut Vec<(&'static str, Label)>) {
     ));
     let dns = (!l.dns.is_empty()).then(|| l.dns.join(", "));
     rows.push(("app.settings.status.net.dns", data_or_none(dns.as_deref())));
-    rows.push((
-        "app.settings.status.net.speed",
-        l.speed_mbit.map_or_else(
-            || k("app.settings.status.none"),
-            |m| Label::data(&format!("{m} Mbit/s")),
-        ),
-    ));
+}
+
+/// The card of one wired interface, headed by its name: state, speed, address, router, DNS,
+/// MAC. A port without a cable shows its state and MAC only - no empty address or speed rows
+/// that read like those of another interface.
+fn wired_group(l: &NetLink) -> Group {
+    let mut rows = vec![
+        ("app.settings.status.net.interface", interface_name(l)),
+        ("app.settings.status.net.state", link_state(l)),
+    ];
+    if link_up(l) {
+        if let Some(m) = l.speed_mbit {
+            rows.push(("app.settings.status.net.speed", mbit(m)));
+        }
+        address_rows(l, &mut rows);
+    }
+    rows.push(("app.settings.status.net.mac", mac(l)));
+    let title = Label::key_with("app.settings.status.net.wired_card", &[("name", &l.name)]);
+    Group {
+        title: Some(title),
+        rows,
+    }
 }
 
 fn internet(s: &NetState) -> Label {
@@ -89,12 +136,12 @@ fn internet(s: &NetState) -> Label {
     })
 }
 
-/// Rows of the Network page: the wired connection, the internet, then every wired
-/// interface (or that there is none).
-pub fn net_rows(s: &NetState) -> Vec<(&'static str, Label)> {
+/// The cards of the Network page: the wired connection and the internet, then one card per
+/// wired interface (or that there is none). Nothing of the Wi-Fi interface.
+pub fn net_groups(s: &NetState) -> Vec<Group> {
     let wired = match &s.wired {
         Some(w) => match w.speed_mbit {
-            Some(mbit) => Label::data(&format!("{mbit} Mbit/s")),
+            Some(m) => mbit(m),
             None => k("app.settings.status.connected"),
         },
         None => k("app.settings.status.not_connected"),
@@ -109,32 +156,110 @@ pub fn net_rows(s: &NetState) -> Vec<(&'static str, Label)> {
             k("app.settings.status.net.no_wired_adapter"),
         ));
     }
-    for l in &s.ethernet {
-        link_rows(l, &mut rows);
-    }
     rows.push(("app.settings.status.net.metered", yes_no(s.metered)));
-    rows
+    let mut groups = vec![Group::plain(rows)];
+    groups.extend(s.ethernet.iter().map(wired_group));
+    groups
 }
 
-/// Rows of the Wi-Fi page: the radio, the network and the Wi-Fi interface (`None`: no
-/// Wi-Fi adapter – the page says that instead).
-pub fn wifi_rows(s: &NetState) -> Option<Vec<(&'static str, Label)>> {
+/// Rows of the Network page (every card of [`net_groups`] in order).
+pub fn net_rows(s: &NetState) -> Vec<(&'static str, Label)> {
+    flat(net_groups(s))
+}
+
+fn standard(s: WifiStandard) -> Label {
+    Label::data(match s {
+        WifiStandard::Ac => "Wi-Fi 5 (802.11ac)",
+        WifiStandard::N => "Wi-Fi 4 (802.11n)",
+        WifiStandard::Legacy => "802.11a/b/g",
+    })
+}
+
+fn security(s: WifiSecurity) -> Label {
+    k(match s {
+        WifiSecurity::Open => "app.settings.status.net.security.open",
+        WifiSecurity::Wpa2Personal => "app.settings.status.net.security.wpa2",
+        WifiSecurity::Wpa2Wpa3Personal => "app.settings.status.net.security.wpa2wpa3",
+        WifiSecurity::Wpa3Personal => "app.settings.status.net.security.wpa3",
+        WifiSecurity::Enterprise => "app.settings.status.net.security.enterprise",
+        WifiSecurity::Legacy => "app.settings.status.net.security.legacy",
+        WifiSecurity::Other => "app.settings.status.net.security.other",
+    })
+}
+
+/// Band and channel of the access point, `5 GHz, channel 36`.
+fn band(r: &WifiRadio) -> Label {
+    let key = match r.frequency_mhz {
+        f if f < 3000 => "app.settings.status.net.band.2g4",
+        f if f < 5925 => "app.settings.status.net.band.5g",
+        _ => "app.settings.status.net.band.6g",
+    };
+    match r.channel() {
+        Some(c) => Label::key_with(key, &[("channel", &c.to_string())]),
+        None => Label::data(&format!("{} MHz", r.frequency_mhz)),
+    }
+}
+
+/// The cards of the Wi-Fi page (`None`: no Wi-Fi adapter - the page says that instead): the
+/// radio and the connection (network, protocol, security, band and channel, link speed,
+/// signal), its IPv4 settings, the adapter. While Wi-Fi is not connected there is no network,
+/// speed or address row at all: what the cable has is on the Network page only.
+pub fn wifi_groups(s: &NetState) -> Option<Vec<Group>> {
     let link = s.wifi_link.as_ref().filter(|_| s.wifi_present)?;
-    let none = || k("app.settings.status.none");
+    let up = link_up(link);
     let mut rows = vec![
         ("app.settings.status.net.wifi_on", yes_no(s.wifi_on)),
-        (
-            "app.settings.status.net.ssid",
-            s.ssid.as_deref().map_or_else(none, Label::data),
-        ),
-        (
-            "app.settings.status.net.signal",
-            s.signal_percent.map_or_else(none, percent),
-        ),
+        ("app.settings.status.net.state", link_state(link)),
     ];
-    link_rows(link, &mut rows);
-    rows.push(("app.settings.status.net.airplane", yes_no(s.airplane)));
-    Some(rows)
+    if let Some(ssid) = s.ssid.as_deref().filter(|_| up) {
+        rows.push(("app.settings.status.net.ssid", Label::data(ssid)));
+    }
+    let radio = s.wifi_radio.as_ref().filter(|_| up);
+    if let Some(r) = radio {
+        if let Some(st) = r.standard {
+            rows.push(("app.settings.status.net.protocol", standard(st)));
+        }
+        rows.push(("app.settings.status.net.security", security(r.security)));
+        rows.push(("app.settings.status.net.band", band(r)));
+        if let Some(w) = r.width_mhz {
+            rows.push((
+                "app.settings.status.net.width",
+                Label::data(&format!("{w} MHz")),
+            ));
+        }
+    }
+    if let Some(m) = link.speed_mbit.filter(|_| up) {
+        rows.push(("app.settings.status.net.link_speed", mbit(m)));
+    }
+    if let Some(p) = s.signal_percent.filter(|_| up) {
+        rows.push(("app.settings.status.net.signal", percent(p)));
+    }
+    if let Some(r) = radio {
+        rows.push(("app.settings.status.net.bssid", Label::data(&r.bssid)));
+    }
+    let mut groups = vec![Group::plain(rows)];
+    if up {
+        let mut ip = Vec::new();
+        address_rows(link, &mut ip);
+        groups.push(Group {
+            title: Some(k("app.settings.status.net.ip_card")),
+            rows: ip,
+        });
+    }
+    groups.push(Group {
+        title: Some(k("app.settings.status.net.adapter_card")),
+        rows: vec![
+            ("app.settings.status.net.interface", interface_name(link)),
+            ("app.settings.status.net.mac", mac(link)),
+            ("app.settings.status.net.airplane", yes_no(s.airplane)),
+        ],
+    });
+    Some(groups)
+}
+
+/// Rows of the Wi-Fi page (every card of [`wifi_groups`] in order).
+pub fn wifi_rows(s: &NetState) -> Option<Vec<(&'static str, Label)>> {
+    wifi_groups(s).map(flat)
 }
 
 /// Rows of the Bluetooth page.
@@ -182,13 +307,19 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, kind: StatusKind) -> Resul
             return Ok(());
         }
     }
-    let rows = match kind {
-        StatusKind::Network if area.id == "wifi" => st.net.as_ref().and_then(wifi_rows),
-        StatusKind::Network => st.net.as_ref().map(net_rows),
-        StatusKind::Bluetooth => st.bluetooth.as_ref().map(bluetooth_rows),
-        StatusKind::Sound => st.audio.as_ref().map(sound_rows),
+    let groups = match kind {
+        StatusKind::Network if area.id == "wifi" => st.net.as_ref().and_then(wifi_groups),
+        StatusKind::Network => st.net.as_ref().map(net_groups),
+        StatusKind::Bluetooth => st
+            .bluetooth
+            .as_ref()
+            .map(|b| vec![Group::plain(bluetooth_rows(b))]),
+        StatusKind::Sound => st
+            .audio
+            .as_ref()
+            .map(|a| vec![Group::plain(sound_rows(a))]),
     };
-    let (Some(rows), None) = (rows, &st.error) else {
+    let (Some(groups), None) = (groups, &st.error) else {
         let error = st
             .error
             .clone()
@@ -198,11 +329,17 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, kind: StatusKind) -> Resul
         cx.ui.add(content, bar)?;
         return Ok(());
     };
-    let card = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
-    for (key, value) in rows {
-        let row = cx.ui.add(card, Row::new(k(key)))?;
-        cx.ui
-            .add(row, Text::new(value).color(ColorRole::TextMuted))?;
+    for group in groups {
+        // every interface its own card with its name on it
+        let card = match group.title {
+            Some(title) => super::section(cx.ui, content, Sizing::AUTO, title, None)?.0,
+            None => cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?,
+        };
+        for (key, value) in group.rows {
+            let row = cx.ui.add(card, Row::new(k(key)))?;
+            cx.ui
+                .add(row, Text::new(value).color(ColorRole::TextMuted))?;
+        }
     }
     if kind == StatusKind::Bluetooth {
         super::bluetooth::build(cx, content)?;

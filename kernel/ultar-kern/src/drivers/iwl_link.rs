@@ -61,9 +61,10 @@ impl Wlan {
         let s = format!("connect {} channel {} ssid {:?}", super::iwl_boot::fmt_mac(&bssid), bss.channel, core::str::from_utf8(bss.ssid()).unwrap_or("?"));
         self.note(&s);
         let ht = super::iwl_ht::offered(&bss);
+        let (vht, vht_skipped) = super::iwl_ht::offered_vht(&bss, ht.as_ref());
         let phy = ht.map_or((0, 0), |h| (h.width() as u8, h.ctrl_pos()));
         self.send(cmd::PHY_CONTEXT, &cmd::phy_context(cmd::ADD, bss.channel, Band::of_channel(bss.channel), phy.0, phy.1))?;
-        self.ap = Some(Ap { radio: super::iwl_dev::Radio { ht, phy }, ..Ap::new(&bss) });
+        self.ap = Some(Ap { radio: super::iwl_dev::Radio { ht, vht, vht_skipped, phy, ..Default::default() }, ..Ap::new(&bss) });
         let r = self.prepare(&bss);
         self.or_teardown(r)
     }
@@ -241,7 +242,8 @@ impl Wlan {
     fn associate(&mut self, bss: &Bss, ssid: &[u8], rsn: Option<&[u8]>) -> Result<(u16, Vec<u8>), String> {
         let wmm = frame::wmm_parameters(&bss.ies).is_some();
         let caps = self.ap.as_ref().and_then(|a| a.radio.ht).map(|h| ultar_iwl::ht::capabilities(h.width() == ultar_iwl::ht::Width::W40));
-        let p = AssocParams { ssid, channel: bss.channel, rsn, wmm, short_slot: bss.capability & 0x0400 != 0, ht: caps.as_deref() };
+        let vht_caps = self.ap.as_ref().and_then(|a| a.radio.vht).map(|_| ultar_iwl::vht::capabilities());
+        let p = AssocParams { ssid, channel: bss.channel, rsn, wmm, short_slot: bss.capability & 0x0400 != 0, ht: caps.as_deref(), vht: vht_caps.as_deref() };
         let bssid = bss.bssid;
         for _ in 0..TRIES + COMEBACKS {
             self.air_time()?;
@@ -268,7 +270,7 @@ impl Wlan {
             | cmd::link_modify::BEACON_TIMING
             | cmd::link_modify::BSS_COLOR_DISABLE;
         l.short_slot = Band::of_channel(bss.channel) == Band::B5 || bss.capability & 0x0400 != 0;
-        // 802.11n: Station und Ratensteuerung zuerst (wie Linux), dann der Link mit dem Schutz des Netzes
+        // 802.11n/ac: Funkkanal, Station und Ratensteuerung zuerst (wie Linux), dann der Link mit dem Schutz des Netzes
         let ht = self.ht_associated(ies)?;
         l.protection = ht.map_or(0, |h| h.link_protection());
         l.qos_flags = edca.is_some() as u32 | if ht.is_some() { 2 } else { 0 };
@@ -336,6 +338,7 @@ impl Wlan {
         self.end_session()?;
         if let Some(a) = self.ap.as_mut() {
             a.authorized = true;
+            a.radio.opened_at = Some(crate::arch::uptime_ms());
         }
         super::iwl_dev::healthy();
         self.note("port open");
@@ -394,6 +397,7 @@ impl Wlan {
     /// anlegen, Kanal entfernen. Danach ist die Karte wie nach `configure`.
     pub(super) fn teardown(&mut self) {
         let Some(ap) = self.ap.take() else { return };
+        self.vht_verdict(&ap.radio);
         for (id, p) in teardown_steps(&ap, self.mac) {
             if let Err(e) = self.send(id, &p) {
                 let s = format!("teardown {:#x}/{:#x}: {e}", id.0, id.1);

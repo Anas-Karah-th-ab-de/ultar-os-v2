@@ -217,6 +217,8 @@ pub struct AssocParams<'a> {
     pub short_slot: bool,
     /// The own HT Capabilities element (whole), for an HT access point with WMM.
     pub ht: Option<&'a [u8]>,
+    /// The own VHT Capabilities element (whole), for a VHT access point in the 5 GHz band.
+    pub vht: Option<&'a [u8]>,
 }
 
 /// Association request.
@@ -245,6 +247,9 @@ pub fn assoc_request(bssid: Mac, sa: Mac, seq: u16, p: &AssocParams<'_>) -> Vec<
     }
     if let Some(ht) = p.ht {
         f.extend_from_slice(ht);
+    }
+    if let Some(vht) = p.vht {
+        f.extend_from_slice(vht);
     }
     if p.wmm {
         f.extend_from_slice(&WMM_INFO);
