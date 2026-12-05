@@ -136,14 +136,14 @@ impl Mtp {
         dst: u64,
     ) -> VkResult<()> {
         let (k, b, eps) = (&m.k, &m.b, m.eps);
-        let mpos = b.st.addr + 8;
+        let mpos = b.io.st.addr + 8;
         rec.mark("MTP");
-        k.embed(rec, &m.emb, ids, b.x.addr, D, n)?;
+        k.embed(rec, &m.io.emb, ids, b.act.x.addr, D, n)?;
         rec.barrier();
-        let cat = b.o.addr;
+        let cat = b.act.o.addr;
         k.rmsnorm(
             rec,
-            b.x.addr,
+            b.act.x.addr,
             D,
             Some((self.enorm.addr, D)),
             cat,
@@ -164,11 +164,11 @@ impl Mtp {
             eps,
         )?;
         rec.barrier();
-        m.mv(rec, &self.eh, cat, 2 * D, None, b.x.addr, D, n, false)?;
+        m.mv(rec, &self.eh, cat, 2 * D, None, b.act.x.addr, D, n, false)?;
         rec.barrier();
         m.rec_layer(rec, &self.layer, n, mpos, false)?;
         rec.mark("MTP");
-        let xl = b.x.addr + ((n - 1) * D) as u64 * 4;
+        let xl = b.act.x.addr + ((n - 1) * D) as u64 * 4;
         if super::model::mtp_h_raw() {
             k.eltwise(
                 rec,
@@ -178,7 +178,7 @@ impl Mtp {
                 0,
                 0,
                 0,
-                b.hmtp.addr,
+                b.io.hmtp.addr,
                 D,
                 D,
                 1,
@@ -190,7 +190,7 @@ impl Mtp {
                 xl,
                 D,
                 Some((self.shn.addr, D)),
-                b.hmtp.addr,
+                b.io.hmtp.addr,
                 D,
                 D,
                 1,
@@ -206,7 +206,15 @@ impl Mtp {
             None => m.rec_head_ex(rec, xl, &self.shn, &m.output, 1, self.head_rows, dst)?,
         }
         rec.mark("MTP");
-        m.s.advance(rec, mpos, b.tok.addr, b.out_ids.addr, b.acc.addr, n, 0)?;
+        m.s.advance(
+            rec,
+            mpos,
+            b.io.tok.addr,
+            b.io.out_ids.addr,
+            b.io.acc.addr,
+            n,
+            0,
+        )?;
         rec.barrier();
         Ok(())
     }
@@ -214,12 +222,12 @@ impl Mtp {
     /// Conv-/DeltaNet-Zustaende aller linearen Schichten auf die Sicherung der Spalte c setzen
     fn rec_rollback(&self, m: &GpuModel, rec: &mut Recorder, c: u32) -> VkResult<()> {
         let b = &m.b;
-        let (Some(ch), Some(sh)) = (b.conv_hist.as_ref(), b.ssm_hist.as_ref()) else {
+        let (Some(ch), Some(sh)) = (b.mem.conv_hist.as_ref(), b.mem.ssm_hist.as_ref()) else {
             return Err(VkError("Sicherung der Zustaende fehlt".into()));
         };
         let (n_lin, _) = m.n_layers();
-        let cb = (b.conv.size / n_lin).min(8192 * 12);
-        let sb = b.ssm.size / n_lin;
+        let cb = (b.mem.conv.size / n_lin).min(8192 * 12);
+        let sb = b.mem.ssm.size / n_lin;
         let mut regs_c = vec![];
         let mut regs_s = vec![];
         for s in 0..n_lin {
@@ -235,8 +243,8 @@ impl Mtp {
             });
         }
         rec.mark("Ruecksprung");
-        rec.copy(ch, &b.conv, &regs_c)?;
-        rec.copy(sh, &b.ssm, &regs_s)?;
+        rec.copy(ch, &b.mem.conv, &regs_c)?;
+        rec.copy(sh, &b.mem.ssm, &regs_s)?;
         rec.barrier();
         Ok(())
     }
@@ -253,14 +261,14 @@ impl Mtp {
                 if let Some(c) = rb {
                     self.rec_rollback(m, &mut r, c)?;
                 }
-                let tok = m.b.tok.addr;
-                self.rec_block(m, &mut r, self.mtok.addr, m.b.hm.addr, n, tok + 4)?;
+                let tok = m.b.io.tok.addr;
+                self.rec_block(m, &mut r, self.mtok.addr, m.b.act.hm.addr, n, tok + 4)?;
                 for j in 1..=ndraft {
                     self.rec_block(
                         m,
                         &mut r,
                         tok + 4 * j as u64,
-                        m.b.hmtp.addr,
+                        m.b.io.hmtp.addr,
                         1,
                         tok + 4 * (j as u64 + 1),
                     )?;
@@ -298,7 +306,7 @@ impl Mtp {
         for (i, ch) in prompt.chunks(MAXN as usize).enumerate() {
             let p0 = (i * MAXN as usize) as u32;
             let last = i + 1 == nb;
-            m.b.tok.write(0, ch)?;
+            m.b.io.tok.write(0, ch)?;
             let out = if last { Out::Last } else { Out::None };
             m.run(Key {
                 n: ch.len() as u32,
@@ -307,7 +315,7 @@ impl Mtp {
                 reps: 1,
             })?;
             let next = if last {
-                m.b.vout.read::<u32>(0, 1)?[0]
+                m.b.io.vout.read::<u32>(0, 1)?[0]
             } else {
                 prompt[p0 as usize + ch.len()]
             };
@@ -315,7 +323,7 @@ impl Mtp {
             let mut mt: Vec<u32> = ch[1..].to_vec();
             mt.push(next);
             self.mtok.write(0, &mt)?;
-            m.b.st.write(8, &[p0 + 1])?;
+            m.b.io.st.write(8, &[p0 + 1])?;
             self.run(m, ch.len() as u32, if last { k - 1 } else { 0 }, None)?;
         }
         let tp = t0.elapsed().as_secs_f64();
@@ -327,8 +335,8 @@ impl Mtp {
             if pos + k + 1 >= m.opts.ctx {
                 return Err(VkError("Kontext zu lang".into()));
             }
-            m.b.tok.write(0, &[a])?;
-            m.b.st.write(0, &[pos])?;
+            m.b.io.tok.write(0, &[a])?;
+            m.b.io.st.write(0, &[pos])?;
             m.run(Key {
                 n: k + 1,
                 out: Out::All,
@@ -342,8 +350,8 @@ impl Mtp {
                     None => st.prof.push((l, *t)),
                 }
             }
-            let drafts: Vec<u32> = m.b.tok.read(4, k as usize)?;
-            let ver: Vec<u32> = m.b.vout.read(0, k as usize + 1)?;
+            let drafts: Vec<u32> = m.b.io.tok.read(4, k as usize)?;
+            let ver: Vec<u32> = m.b.io.vout.read(0, k as usize + 1)?;
             let mut acc = 0usize;
             while acc < k as usize && drafts[acc] == ver[acc] {
                 acc += 1;
@@ -362,7 +370,7 @@ impl Mtp {
                 break;
             }
             self.mtok.write(0, &emit)?;
-            m.b.st.write(8, &[p_old + 1])?;
+            m.b.io.st.write(8, &[p_old + 1])?;
             let rb = if (acc as u32) < k {
                 Some(acc as u32)
             } else {

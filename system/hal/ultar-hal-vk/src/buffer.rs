@@ -79,6 +79,18 @@ fn pick_type(dev: &Dev, bits: u32, kind: MemKind) -> Option<u32> {
         .or_else(|| dev.mem_type(bits, F::HOST_VISIBLE, F::empty()))
 }
 
+/// Speicher mit Geraeteadresse (`size` Bytes, Typ `ti`)
+fn allocate(d: &ash::Device, size: u64, ti: u32) -> Result<vk::DeviceMemory, vk::Result> {
+    let mut fl =
+        vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
+    let ai = vk::MemoryAllocateInfo::default()
+        .allocation_size(size)
+        .memory_type_index(ti)
+        .push_next(&mut fl);
+    // SAFETY: gueltiges Geraet; die pNext-Kette zeigt auf `fl`, das den Aufruf ueberlebt.
+    unsafe { d.allocate_memory(&ai, None) }
+}
+
 impl Buffer {
     /// Neuer Puffer auf `dev` (`size` Bytes, hoechstens `info.max_buffer`)
     pub fn new(dev: &Arc<Dev>, size: u64, kind: MemKind) -> VkResult<Buffer> {
@@ -104,14 +116,7 @@ impl Buffer {
             unsafe { d.destroy_buffer(buf, None) };
             return verr("kein passender Speichertyp");
         };
-        let mut fl =
-            vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
-        let ai = vk::MemoryAllocateInfo::default()
-            .allocation_size(req.size)
-            .memory_type_index(ti)
-            .push_next(&mut fl);
-        // SAFETY: die pNext-Kette zeigt auf `fl`, das den Aufruf ueberlebt.
-        let mem = match unsafe { d.allocate_memory(&ai, None) } {
+        let mem = match allocate(d, req.size, ti) {
             Ok(m) => m,
             Err(e) => {
                 // SAFETY: `buf` hat keinen Speicher und wird nirgends benutzt.

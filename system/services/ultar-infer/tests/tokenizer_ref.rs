@@ -60,7 +60,7 @@ fn model_desc_qwen35moe() {
     assert_eq!(d.n_layer, 40);
     assert_eq!(d.mtp.len(), 1);
     assert_eq!(d.n_embd, 2048);
-    assert_eq!(d.head_dim, 256);
+    assert_eq!(d.attn.head_dim, 256);
     assert_eq!(d.n_vocab, 248320);
     assert_eq!(d.ssm.conv_channels(), 8192);
     let full: Vec<usize> = d

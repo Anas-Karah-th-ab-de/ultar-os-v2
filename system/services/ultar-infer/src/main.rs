@@ -120,40 +120,13 @@ fn cpu_gen(args: &[String]) -> Res {
     let tok = Tokenizer::from_gguf(&g).map_err(ctx("Tokenizer"))?;
     let desc = ModelDesc::from_gguf(&g).map_err(ctx("Modellbeschreibung"))?;
     let n_gen: usize = args[2].parse().map_err(ctx("n"))?;
-    let threads: usize = match flag_value(args, "--threads") {
-        Some(v) => v.parse().map_err(ctx("--threads"))?,
-        None => std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(1),
-    };
-    let mut prompt = text_arg(&args[1])?;
-    if args.iter().any(|a| a == "--chat") {
-        prompt = chatml(
-            &[ChatMsg {
-                role: "user",
-                content: &prompt,
-            }],
-            true,
-            false,
-        );
-    }
+    let threads = threads_arg(args)?;
+    let prompt = prompt_arg(args)?;
     let mut dump = match flag_value(args, "--dump-logits") {
         Some(p) => Some(std::fs::File::create(p).map_err(ctx("Logit-Datei anlegen"))?),
         None => None,
     };
-    let forced: Option<Vec<u32>> = match flag_value(args, "--force") {
-        Some(s) => Some(
-            text_arg(s)?
-                .trim()
-                .trim_matches(|c| c == '[' || c == ']')
-                .split(',')
-                .filter(|t| !t.trim().is_empty())
-                .map(|t| t.trim().parse())
-                .collect::<Result<_, _>>()
-                .map_err(ctx("--force Token-ID"))?,
-        ),
-        None => None,
-    };
+    let forced = forced_arg(args)?;
     let ids = tok.encode(&prompt, true);
     println!("prompt_tokens={:?}", ids);
     let mut m = CpuModel::new(&g, desc, threads);
@@ -178,18 +151,7 @@ fn cpu_gen(args: &[String]) -> Res {
             let bytes: Vec<u8> = logits.iter().flat_map(|v| v.to_le_bytes()).collect();
             f.write_all(&bytes).map_err(ctx("Logits schreiben"))?;
         }
-        let tops: Vec<String> = top
-            .iter()
-            .map(|&i| format!("{}:{:.6}", i, probs[i]))
-            .collect();
-        println!(
-            "step={} id={} argmax={} piece={:?} top={}",
-            step,
-            next,
-            top[0],
-            tok.decode(&[next], true),
-            tops.join(",")
-        );
+        print_step(&tok, step, next, &top, &probs);
         out.push(next);
         if step + 1 < n_gen {
             logits = m.forward(next);
@@ -209,6 +171,65 @@ fn cpu_gen(args: &[String]) -> Res {
         threads
     );
     Ok(())
+}
+
+/// `--threads N`, sonst alle Kerne
+fn threads_arg(args: &[String]) -> Result<usize, String> {
+    Ok(match flag_value(args, "--threads") {
+        Some(v) => v.parse().map_err(ctx("--threads"))?,
+        None => std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1),
+    })
+}
+
+/// Prompt (Text oder `@datei`), mit `--chat` in der ChatML-Vorlage
+fn prompt_arg(args: &[String]) -> Result<String, String> {
+    let mut prompt = text_arg(&args[1])?;
+    if args.iter().any(|a| a == "--chat") {
+        prompt = chatml(
+            &[ChatMsg {
+                role: "user",
+                content: &prompt,
+            }],
+            true,
+            false,
+        );
+    }
+    Ok(prompt)
+}
+
+/// `--force <ids|@datei>`: vorgegebene Tokenfolge
+fn forced_arg(args: &[String]) -> Result<Option<Vec<u32>>, String> {
+    Ok(match flag_value(args, "--force") {
+        Some(s) => Some(
+            text_arg(s)?
+                .trim()
+                .trim_matches(|c| c == '[' || c == ']')
+                .split(',')
+                .filter(|t| !t.trim().is_empty())
+                .map(|t| t.trim().parse())
+                .collect::<Result<_, _>>()
+                .map_err(ctx("--force Token-ID"))?,
+        ),
+        None => None,
+    })
+}
+
+/// Eine Zeile je Schritt: gewaehltes Token, Argmax, Stueck, Top-10 mit Wahrscheinlichkeit
+fn print_step(tok: &Tokenizer, step: usize, next: u32, top: &[usize], probs: &[f32]) {
+    let tops: Vec<String> = top
+        .iter()
+        .map(|&i| format!("{}:{:.6}", i, probs[i]))
+        .collect();
+    println!(
+        "step={} id={} argmax={} piece={:?} top={}",
+        step,
+        next,
+        top[0],
+        tok.decode(&[next], true),
+        tops.join(",")
+    );
 }
 
 fn tensors(p: &Path) -> Res {

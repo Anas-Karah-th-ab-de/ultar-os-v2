@@ -5,7 +5,7 @@
 use std::env;
 use std::error::Error;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -38,29 +38,38 @@ fn main() -> Result<(), Box<dyn Error>> {
         let Some(stem) = p.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
             continue;
         };
-        let spv = out.join(format!("{stem}.spv"));
-        let res = Command::new(&glslc)
-            .args(["-O", "--target-env=vulkan1.3", "-I"])
-            .arg(&dir)
-            .arg("-o")
-            .arg(&spv)
-            .arg(&p)
-            .output()
-            .map_err(|e| format!("{glslc} nicht startbar: {e}"))?;
-        if !res.status.success() {
-            return Err(format!(
-                "glslc {}:\n{}{}",
-                p.display(),
-                String::from_utf8_lossy(&res.stdout),
-                String::from_utf8_lossy(&res.stderr)
-            )
-            .into());
-        }
+        compile(&glslc, &dir, &p, &out.join(format!("{stem}.spv")))?;
         names.push(stem);
     }
+    write_index(&out, &names)
+}
 
+/// Uebersetzt einen Kern `p` mit glslc nach `spv`
+fn compile(glslc: &str, dir: &Path, p: &Path, spv: &Path) -> Result<(), Box<dyn Error>> {
+    let res = Command::new(glslc)
+        .args(["-O", "--target-env=vulkan1.3", "-I"])
+        .arg(dir)
+        .arg("-o")
+        .arg(spv)
+        .arg(p)
+        .output()
+        .map_err(|e| format!("{glslc} nicht startbar: {e}"))?;
+    if !res.status.success() {
+        return Err(format!(
+            "glslc {}:\n{}{}",
+            p.display(),
+            String::from_utf8_lossy(&res.stdout),
+            String::from_utf8_lossy(&res.stderr)
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// Schreibt `shaders.rs` mit `spirv(name)` und `NAMES`
+fn write_index(out: &Path, names: &[String]) -> Result<(), Box<dyn Error>> {
     let mut src = String::from("/// Eingebettetes SPIR-V nach Kernname (Dateiname ohne `.comp`).\npub fn spirv(name: &str) -> Option<&'static [u8]> {\n    Some(match name {\n");
-    for n in &names {
+    for n in names {
         src.push_str(&format!(
             "        \"{n}\" => include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{n}.spv\")),\n"
         ));

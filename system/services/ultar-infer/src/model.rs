@@ -160,25 +160,38 @@ impl SsmDesc {
     }
 }
 
+/// Abmessungen der vollen Attention
+#[derive(Debug, Clone)]
+pub struct AttnDims {
+    pub n_head: usize,
+    pub n_head_kv: usize,
+    pub head_dim: usize,
+    /// jede wievielte Schicht volle Attention hat (Rest: linear)
+    pub full_attention_interval: usize,
+}
+
+/// Abmessungen der Mixture-of-Experts
+#[derive(Debug, Clone)]
+pub struct MoeDims {
+    pub n_expert: usize,
+    pub n_expert_used: usize,
+    pub n_ff_exp: usize,
+    pub n_ff_shexp: usize,
+}
+
 #[derive(Debug, Clone)]
 pub struct ModelDesc {
     pub arch: String,
     pub n_embd: usize,
     /// Hauptschichten ohne MTP
     pub n_layer: usize,
-    pub n_head: usize,
-    pub n_head_kv: usize,
-    pub head_dim: usize,
+    pub attn: AttnDims,
     pub n_vocab: usize,
     pub n_ctx_train: usize,
     pub rms_eps: f32,
     pub rope: RopeDesc,
     pub ssm: SsmDesc,
-    pub n_expert: usize,
-    pub n_expert_used: usize,
-    pub n_ff_exp: usize,
-    pub n_ff_shexp: usize,
-    pub full_attention_interval: usize,
+    pub moe: MoeDims,
     pub tok_embd: TensorRef,
     pub output_norm: TensorRef,
     pub output: TensorRef,
@@ -211,6 +224,32 @@ fn opt(g: &Gguf, name: &str) -> Option<TensorRef> {
     g.tensor(name).map(TensorRef::from_info)
 }
 
+impl LayerDesc {
+    /// Alle Tensoren der Schicht
+    fn tensors(&self) -> Vec<&TensorRef> {
+        let mut v = vec![&self.attn_norm, &self.post_attn_norm];
+        match &self.mixer {
+            Mixer::Full(a) => v.extend([&a.wq, &a.wk, &a.wv, &a.wo, &a.q_norm, &a.k_norm]),
+            Mixer::Linear(a) => v.extend([
+                &a.wqkv, &a.wgate, &a.conv1d, &a.dt_bias, &a.a, &a.beta, &a.alpha, &a.norm, &a.out,
+            ]),
+        }
+        let f = &self.ffn;
+        v.extend([&f.router, &f.gate_exps, &f.up_exps, &f.down_exps]);
+        v.extend(
+            [
+                &f.shared_gate_inp,
+                &f.shared_gate,
+                &f.shared_up,
+                &f.shared_down,
+            ]
+            .into_iter()
+            .flatten(),
+        );
+        v
+    }
+}
+
 impl ModelDesc {
     /// Schichttyp-Regel (Qwen3-Next/3.5): voll, wenn (il + 1) % interval == 0, sonst linear.
     pub fn layer_kind(il: usize, interval: usize) -> LayerKind {
@@ -230,15 +269,66 @@ impl ModelDesc {
         let n_mtp = g.arch_u64("nextn_predict_layers").unwrap_or(0) as usize;
         let n_layer = block_count - n_mtp;
         let n_embd = need_u(g, "embedding_length")?;
-        let n_head = need_u(g, "attention.head_count")?;
-        let n_head_kv = need_u(g, "attention.head_count_kv")?;
-        let head_dim = g
-            .arch_u64("attention.key_length")
-            .map(|v| v as usize)
-            .unwrap_or(n_embd / n_head);
+        let attn = Self::attn_dims(g, n_embd)?;
         let rms_eps = g
             .arch_f32("attention.layer_norm_rms_epsilon")
             .unwrap_or(1e-6);
+        let rope = Self::rope_desc(g, &arch, attn.head_dim);
+        let ssm = SsmDesc {
+            conv_kernel: need_u(g, "ssm.conv_kernel")?,
+            state_size: need_u(g, "ssm.state_size")?,
+            n_group: need_u(g, "ssm.group_count")?,
+            n_v_heads: need_u(g, "ssm.time_step_rank")?,
+            inner_size: need_u(g, "ssm.inner_size")?,
+        };
+        let tok_embd = tref(g, "token_embd.weight")?;
+        let n_vocab = tok_embd.n_out();
+        let output = opt(g, "output.weight").unwrap_or_else(|| tok_embd.clone());
+        let interval = attn.full_attention_interval;
+        let layers = (0..n_layer)
+            .map(|il| Self::layer(g, il, Self::layer_kind(il, interval)))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mtp = Self::mtp_blocks(g, n_layer, block_count)?;
+        let d = ModelDesc {
+            arch,
+            n_embd,
+            n_layer,
+            attn,
+            n_vocab,
+            n_ctx_train: g.arch_u64("context_length").unwrap_or(4096) as usize,
+            rms_eps,
+            rope,
+            ssm,
+            moe: MoeDims {
+                n_expert: need_u(g, "expert_count")?,
+                n_expert_used: need_u(g, "expert_used_count")?,
+                n_ff_exp: need_u(g, "expert_feed_forward_length")?,
+                n_ff_shexp: g.arch_u64("expert_shared_feed_forward_length").unwrap_or(0) as usize,
+            },
+            tok_embd,
+            output_norm: tref(g, "output_norm.weight")?,
+            output,
+            layers,
+            mtp,
+        };
+        d.check_types()?;
+        Ok(d)
+    }
+
+    fn attn_dims(g: &Gguf, n_embd: usize) -> Result<AttnDims, ModelError> {
+        let n_head = need_u(g, "attention.head_count")?;
+        Ok(AttnDims {
+            n_head,
+            n_head_kv: need_u(g, "attention.head_count_kv")?,
+            head_dim: g
+                .arch_u64("attention.key_length")
+                .map(|v| v as usize)
+                .unwrap_or(n_embd / n_head),
+            full_attention_interval: g.arch_u64("full_attention_interval").unwrap_or(4) as usize,
+        })
+    }
+
+    fn rope_desc(g: &Gguf, arch: &str, head_dim: usize) -> RopeDesc {
         let mut sections = [0u32; 4];
         if let Some(a) = g
             .get(&format!("{arch}.rope.dimension_sections"))
@@ -248,7 +338,7 @@ impl ModelDesc {
                 *s = v.as_u64().unwrap_or(0) as u32;
             }
         }
-        let rope = RopeDesc {
+        RopeDesc {
             kind: RopeKind::IMrope,
             n_rot: g
                 .arch_u64("rope.dimension_count")
@@ -257,23 +347,14 @@ impl ModelDesc {
             freq_base: g.arch_f32("rope.freq_base").unwrap_or(10000.0),
             freq_scale: 1.0,
             sections,
-        };
-        let ssm = SsmDesc {
-            conv_kernel: need_u(g, "ssm.conv_kernel")?,
-            state_size: need_u(g, "ssm.state_size")?,
-            n_group: need_u(g, "ssm.group_count")?,
-            n_v_heads: need_u(g, "ssm.time_step_rank")?,
-            inner_size: need_u(g, "ssm.inner_size")?,
-        };
-        let interval = g.arch_u64("full_attention_interval").unwrap_or(4) as usize;
-        let tok_embd = tref(g, "token_embd.weight")?;
-        let n_vocab = tok_embd.n_out();
-        let output = opt(g, "output.weight").unwrap_or_else(|| tok_embd.clone());
-
-        let mut layers = Vec::with_capacity(n_layer);
-        for il in 0..n_layer {
-            layers.push(Self::layer(g, il, Self::layer_kind(il, interval))?);
         }
+    }
+
+    fn mtp_blocks(
+        g: &Gguf,
+        n_layer: usize,
+        block_count: usize,
+    ) -> Result<Vec<MtpDesc>, ModelError> {
         let mut mtp = Vec::new();
         for il in n_layer..block_count {
             // MTP-Block hat volle Attention (Tensoren attn_q/k/v im Block)
@@ -287,29 +368,26 @@ impl ModelDesc {
                 shared_head_norm: opt(g, &format!("{p}shared_head_norm.weight")),
             });
         }
-        Ok(ModelDesc {
-            arch,
-            n_embd,
-            n_layer,
-            n_head,
-            n_head_kv,
-            head_dim,
-            n_vocab,
-            n_ctx_train: g.arch_u64("context_length").unwrap_or(4096) as usize,
-            rms_eps,
-            rope,
-            ssm,
-            n_expert: need_u(g, "expert_count")?,
-            n_expert_used: need_u(g, "expert_used_count")?,
-            n_ff_exp: need_u(g, "expert_feed_forward_length")?,
-            n_ff_shexp: g.arch_u64("expert_shared_feed_forward_length").unwrap_or(0) as usize,
-            full_attention_interval: interval,
-            tok_embd,
-            output_norm: tref(g, "output_norm.weight")?,
-            output,
-            layers,
-            mtp,
-        })
+        Ok(mtp)
+    }
+
+    /// Alle Tensoren der Beschreibung in Formaten, die die Referenz dequantisieren kann
+    fn check_types(&self) -> Result<(), ModelError> {
+        let mut all: Vec<&TensorRef> = vec![&self.tok_embd, &self.output_norm, &self.output];
+        for l in self.layers.iter().chain(self.mtp.iter().map(|m| &m.layer)) {
+            all.extend(l.tensors());
+        }
+        for m in &self.mtp {
+            all.extend([&m.eh_proj, &m.enorm, &m.hnorm]);
+            all.extend(m.shared_head_norm.as_ref());
+        }
+        match all.iter().find(|t| !t.ty.can_dequant()) {
+            Some(t) => Err(ModelError(format!(
+                "Tensor {}: Format {:?} nicht unterstuetzt",
+                t.name, t.ty
+            ))),
+            None => Ok(()),
+        }
     }
 
     fn layer(g: &Gguf, il: usize, kind: LayerKind) -> Result<LayerDesc, ModelError> {
@@ -372,14 +450,14 @@ impl ModelDesc {
             n_full,
             self.n_layer - n_full,
             self.mtp.len(),
-            self.n_head,
-            self.n_head_kv,
-            self.head_dim,
+            self.attn.n_head,
+            self.attn.n_head_kv,
+            self.attn.head_dim,
             self.n_vocab,
-            self.n_expert_used,
-            self.n_expert,
-            self.n_ff_exp,
-            self.n_ff_shexp,
+            self.moe.n_expert_used,
+            self.moe.n_expert,
+            self.moe.n_ff_exp,
+            self.moe.n_ff_shexp,
             self.ssm.state_size,
             self.ssm.n_group,
             self.ssm.n_v_heads,

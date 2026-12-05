@@ -308,36 +308,13 @@ impl SeqKernels {
             ));
         }
         let kx = w.ne[0] as u32;
-        let u = kx / 64;
-        // wie im Kern: kleinste Zweierpotenz >= Einheiten je Zeile, hoechstens Subgruppe
-        let lmax: u32 = std::env::var("ULTAR_MVF_L")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(8u32)
-            .clamp(1, 16)
-            .next_power_of_two(); // gemessen: 8 knapp vor 16 und 4
-        let lpr = if u >= lmax {
-            lmax
-        } else {
-            u.next_power_of_two()
-        };
-        let slots = 16 / lpr;
-        let nsg: u32 = std::env::var("ULTAR_MVF_NSG")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(4u32)
-            .clamp(1, 16);
-        // Zeilen je Lane-Gruppe (x-Ladezugriffe werden fuer R Zeilen genutzt), `ULTAR_MVF_R`
-        let r = std::env::var("ULTAR_MVF_R")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(self.mvf_r)
-            .clamp(1, 4);
-        let maxc: u32 = std::env::var("ULTAR_MVF_MAXC")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(self.mvf_maxc)
-            .clamp(1, 8);
+        let MvfParams {
+            lmax,
+            slots,
+            nsg,
+            r,
+            maxc,
+        } = self.mvf_params(kx);
         let mut c0 = 0;
         while c0 < ncols {
             let n = maxc.min(ncols - c0);
@@ -362,6 +339,30 @@ impl SeqKernels {
             c0 += n;
         }
         Ok(())
+    }
+
+    /// Aufteilung von `matvec_f` fuer K = kx (Umgebung `ULTAR_MVF_L|NSG|R|MAXC` ueberschreibt)
+    fn mvf_params(&self, kx: u32) -> MvfParams {
+        let env = |k: &str| std::env::var(k).ok().and_then(|s| s.parse::<u32>().ok());
+        let u = kx / 64;
+        // wie im Kern: kleinste Zweierpotenz >= Einheiten je Zeile, hoechstens Subgruppe
+        let lmax: u32 = env("ULTAR_MVF_L")
+            .unwrap_or(8u32)
+            .clamp(1, 16)
+            .next_power_of_two(); // gemessen: 8 knapp vor 16 und 4
+        let lpr = if u >= lmax {
+            lmax
+        } else {
+            u.next_power_of_two()
+        };
+        MvfParams {
+            lmax,
+            slots: 16 / lpr,
+            nsg: env("ULTAR_MVF_NSG").unwrap_or(4u32).clamp(1, 16),
+            // Zeilen je Lane-Gruppe (x-Ladezugriffe werden fuer R Zeilen genutzt), `ULTAR_MVF_R`
+            r: env("ULTAR_MVF_R").unwrap_or(self.mvf_r).clamp(1, 4),
+            maxc: env("ULTAR_MVF_MAXC").unwrap_or(self.mvf_maxc).clamp(1, 8),
+        }
     }
 
     /// Bytes der Hilfspuffer von `moe_grouped` (grp, hg, p) fuer n_used Plaetze und Ausgangslaenge m
@@ -409,7 +410,6 @@ impl SeqKernels {
         hg: u64,
         p: u64,
     ) -> VkResult<()> {
-        let (k_in, m_ff, m_out) = (gate.ne[0] as u32, gate.ne[1] as u32, down.ne[1] as u32);
         let (gname, dname) = (Self::fmt(gate.ty)?, Self::fmt(down.ty)?);
         let names = |part: &str, f: &str| -> &'static str {
             thread_local!(static N: RefCell<HashMap<String, &'static str>> = RefCell::new(HashMap::new()));
@@ -420,14 +420,55 @@ impl SeqKernels {
                     .or_insert_with(|| Box::leak(s.into_boxed_str()))
             })
         };
-        let (kg, kd) = (names("gate_up", gname), names("down", dname));
-        let nsg = 4u32;
+        let a = MoegArgs {
+            gate,
+            up,
+            down,
+            kg: names("gate_up", gname),
+            kd: names("down", dname),
+            x,
+            x_stride,
+            ids,
+            wts,
+            n_used,
+            y,
+            y_stride,
+            accumulate,
+            aux: [grp, hg, p],
+        };
         let mut c0 = 0;
         while c0 < ncols {
             let n = 8.min(ncols - c0);
             if c0 > 0 {
                 rec.barrier();
             }
+            self.moe_grouped_block(rec, &a, c0, n)?;
+            c0 += n;
+        }
+        Ok(())
+    }
+
+    /// Ein Block von `moe_grouped` (Spalten c0..c0+n, n ≤ 8): Gruppen, gate·up, down, Zusammenfassen
+    fn moe_grouped_block(&self, rec: &mut Recorder, a: &MoegArgs, c0: u32, n: u32) -> VkResult<()> {
+        let MoegArgs {
+            gate,
+            up,
+            down,
+            kg,
+            kd,
+            x,
+            x_stride,
+            ids,
+            wts,
+            n_used,
+            y,
+            y_stride,
+            accumulate,
+            aux: [grp, hg, p],
+        } = *a;
+        let (k_in, m_ff, m_out) = (gate.ne[0] as u32, gate.ne[1] as u32, down.ne[1] as u32);
+        let nsg = 4u32;
+        {
             let kgr = self.get("moeg_group", 16, 0, &[], 24)?;
             rec.dispatch(
                 &kgr,
@@ -477,7 +518,6 @@ impl SeqKernels {
                 .u32(y_stride)
                 .u32(accumulate as u32);
             rec.dispatch(&k3, [m_out.div_ceil(256), n, 1], &p3);
-            c0 += n;
         }
         Ok(())
     }
@@ -512,4 +552,33 @@ impl SeqKernels {
         rec.dispatch(&k, [1, 1, 1], &p);
         Ok(())
     }
+}
+
+/// Aufteilung von `matvec_f`
+struct MvfParams {
+    lmax: u32,
+    slots: u32,
+    nsg: u32,
+    r: u32,
+    maxc: u32,
+}
+
+/// Argumente von `moe_grouped` (fuer die Bloecke zu 8 Spalten)
+#[derive(Clone, Copy)]
+struct MoegArgs<'a> {
+    gate: &'a super::weights::WRef,
+    up: &'a super::weights::WRef,
+    down: &'a super::weights::WRef,
+    kg: &'static str,
+    kd: &'static str,
+    x: u64,
+    x_stride: u32,
+    ids: u64,
+    wts: u64,
+    n_used: u32,
+    y: u64,
+    y_stride: u32,
+    accumulate: bool,
+    /// Hilfspuffer grp, hg, p
+    aux: [u64; 3],
 }
