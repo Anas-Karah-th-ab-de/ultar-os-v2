@@ -136,18 +136,26 @@ fn volume_output_and_screenshot() {
         .on_popup(&Target::Volume, &ActionKind::ValueChanged(65.0));
     h.apply(out);
     assert_eq!(h.take(), vec![Effect::Service(Call::SetVolume(65))]);
+    // qs.output: the output devices open in the same sheet (UI plan §3.4), not a menu.
     h.click_popup(Target::Output);
-    assert_eq!(h.shell.d.open, Open::OutputMenu);
+    assert_eq!(h.shell.d.open, Open::Quick(QuickPage::Sound));
     assert_eq!(h.take(), vec![Effect::Service(Call::Outputs)]);
     h.shell.d.svc.set_outputs(vec![
         ("hw0".into(), "Speakers".into(), true),
         ("hdmi".into(), "Display".into(), false),
     ]);
-    let out = h.shell.on_menu(401);
-    h.apply(out);
+    h.apply(Outcome::surfaces());
+    h.click_popup(Target::OutputChoice("hdmi".into()));
     assert_eq!(
         h.take(),
-        vec![Effect::Service(Call::SetOutput("hdmi".into()))]
+        vec![
+            Effect::Service(Call::SetOutput("hdmi".into())),
+            Effect::Service(Call::Outputs)
+        ]
+    );
+    assert!(
+        h.popup_target(&Target::Volume),
+        "the volume stays on the page"
     );
     h.shell.d.open = Open::Quick(QuickPage::Tiles);
     h.apply(Outcome::surfaces());

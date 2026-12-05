@@ -1,5 +1,7 @@
-//! The one bar at the bottom (DESKTOP-SPEC §11, board `bottombar`): start – trash; centre –
-//! overview, all apps, search, pinned and running apps; end – input language, status, clock.
+//! The one bar at the bottom (DESKTOP-SPEC §11, UI plan §3.4): start – trash; centre – the
+//! start button, the search button, pinned and running apps (the active one marked, one dot
+//! per window); end – input language, the recording marks and the shield, network, sound and
+//! battery as one button (quick settings), the clock in two lines (calendar and notifications).
 //! Height `size.bar_height`, background `bar`, a hairline on top, inner padding 12; the
 //! two side groups are equally wide so that the centre group is centred (CSS `flex: 1`).
 
@@ -15,7 +17,7 @@ use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::tokens::{size, ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Brick, BrickKind, Label, Picture};
+use ultar_ui::widgets::{Brick, BrickKind, Button, ButtonVariant, Label, Picture};
 
 /// What the bar shows besides the desktop state.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,15 +32,6 @@ pub struct BarText {
 
 const GAP: Space = Space::S8;
 const END_GAP: Space = Space::S4;
-
-/// Width of the centre group (overview, all apps, search, tiles).
-pub fn centre_width(tiles: usize) -> f32 {
-    let items = 3 + tiles;
-    2.0 * size::TARGET_TOUCH_MIN
-        + super::geometry::SEARCH_WIDTH
-        + tiles as f32 * size::TARGET_TOUCH_MIN
-        + (items.saturating_sub(1)) as f32 * GAP.points()
-}
 
 fn app_name(tile: &BarApp, tr: &Translator) -> Label {
     let name = tile.app.display_name(tr);
@@ -76,7 +69,10 @@ pub fn build(
     let row = ui.add_sized(root, row_flex, Sizing::grow(1))?;
     let mut view = View::new(ui);
     let tiles = d.bar_apps();
-    let free = (width - 2.0 * Space::S12.points() - centre_width(tiles.len())).max(0.0);
+    let centre = group_width(look, width, tr, |view, row| {
+        centre_group(view, row, d, &tiles, tr)
+    })?;
+    let free = (width - 2.0 * Space::S12.points() - centre).max(0.0);
     // the end group (clock, status) keeps its natural width – its texts grow with the
     // language – and the centre gives way only when the half of the free room is too small
     let end = (free / 2.0)
@@ -103,11 +99,24 @@ fn end_width(
     width: f32,
     tr: &Translator,
 ) -> Result<f32, UiError> {
+    group_width(look, width, tr, |view, row| {
+        end_group(view, row, d, text, Sizing::AUTO)
+    })
+}
+
+/// The natural width of a group `add` puts into a row of its own (its texts grow with the
+/// language): laid out alone on a bar of the same width.
+fn group_width(
+    look: Look,
+    width: f32,
+    tr: &Translator,
+    add: impl FnOnce(&mut View, NodeId) -> Result<NodeId, UiError>,
+) -> Result<f32, UiError> {
     let ui = new_ui(look, Size::new(width, size::BAR_HEIGHT), tr)?;
     let root = ui.root();
     let mut probe = View::new(ui);
     let row = probe.ui.add_sized(root, Flex::row(), Sizing::grow(1))?;
-    let group = end_group(&mut probe, row, d, text, Sizing::AUTO)?;
+    let group = add(&mut probe, row)?;
     probe.ui.layout();
     Ok(probe.ui.logical_rect(group).map_or(0.0, |r| r.width))
 }
@@ -181,39 +190,33 @@ fn centre_group(
     d: &Desktop,
     tiles: &[BarApp],
     tr: &Translator,
-) -> Result<(), UiError> {
-    let group = view.ui.add(row, Flex::row().gap(GAP))?;
-    let overview = Brick::new(
+) -> Result<NodeId, UiError> {
+    let group = view
+        .ui
+        .add(row, Flex::row().gap(GAP).cross(CrossAlign::Center))?;
+    let start = Brick::new(
         BrickKind::Square {
             picture: Picture::Mark,
-            open: d.open == Open::Overview,
+            open: matches!(d.open, Open::Start(_)),
         },
-        Label::key("desk.bar.overview"),
+        Label::key("desk.bar.start"),
     );
-    let id = view.ui.add(group, overview)?;
-    view.mark(id, Target::Overview);
-    let apps = Brick::new(
-        BrickKind::Square {
-            picture: Picture::Icon(IconId::Grid),
-            open: matches!(d.open, Open::Apps(_)),
-        },
-        Label::key("desk.bar.apps"),
-    );
-    let id = view.ui.add(group, apps)?;
-    view.mark(id, Target::AllApps);
-    let search = Brick::new(
-        BrickKind::SearchPill {
-            width: super::geometry::SEARCH_WIDTH,
-        },
-        Label::key("desk.bar.search"),
-    );
+    let id = view.ui.add(group, start)?;
+    view.mark(id, Target::Start);
+    view.ui
+        .set_tooltip(id, Some(Label::key("desk.bar.start_tip")))?;
+    // The search is a button with its word: it opens the start surface with the caret in
+    // its field.
+    let search = Button::new(Label::key("desk.bar.search"))
+        .variant(ButtonVariant::Quiet)
+        .icon(IconId::Search);
     let id = view.ui.add(group, search)?;
     view.mark(id, Target::Search);
     for (i, tile) in tiles.iter().enumerate() {
         let id = app_tile(view, (group, Sizing::AUTO), d, tile, tr)?;
         view.mark(id, Target::App(i));
     }
-    Ok(())
+    Ok(group)
 }
 
 /// Adds the tile of an app (bar or dock): its icon and one dot per window; disabled with

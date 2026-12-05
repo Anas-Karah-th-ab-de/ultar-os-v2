@@ -73,10 +73,17 @@ pub(super) fn open(s: &mut Shell, it: DeskItem) -> Outcome {
         DeskItem::File(i) => match s.d.places.files.get(i).cloned() {
             Some(f) if f.folder => launch(s, FILES, Opening::uri(desk_files::uri(&f.name))),
             // A file opens with its default app (the launcher resolves its URI).
-            Some(f) => Outcome::effect(Effect::OpenFile {
-                uri: desk_files::uri(&f.name),
-                name: f.name,
-            }),
+            // It is remembered for the start surface's "Recent" (with `search.history`).
+            Some(f) => {
+                let uri = desk_files::uri(&f.name);
+                let mut out = Outcome::effect(Effect::OpenFile {
+                    uri: uri.clone(),
+                    name: f.name.clone(),
+                });
+                let record = crate::model::history::Record::File(uri, f.name);
+                out.effects.extend(super::history::remember(s, record));
+                out
+            }
             None => Outcome::none(),
         },
         DeskItem::Shortcut(_) => Outcome::none(),

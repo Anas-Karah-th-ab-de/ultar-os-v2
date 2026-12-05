@@ -43,6 +43,8 @@ pub enum DeskItem {
 pub struct Places {
     /// Pinned app ids (the bar's order).
     pub pinned: Vec<String>,
+    /// The apps pinned on the start surface, in their order (`model::start`).
+    pub start: Vec<String>,
     /// The desktop's shortcuts in their order (from the start corner).
     pub shortcuts: Vec<Shortcut>,
     /// The items of the desktop folder as last read.
@@ -64,6 +66,7 @@ impl Places {
     pub fn new(pinned: Vec<String>) -> Places {
         Places {
             pinned,
+            start: super::start::default_pins(),
             ..Places::default()
         }
     }

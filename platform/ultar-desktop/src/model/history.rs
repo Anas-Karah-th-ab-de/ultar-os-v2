@@ -22,6 +22,9 @@ pub enum Record {
     App(String),
     /// A Settings panel the person jumped to.
     Setting(String),
+    /// A file the person opened from the shell (desktop, start, search): its `files://`
+    /// URI and its name.
+    File(String, String),
 }
 
 impl Record {
@@ -29,6 +32,7 @@ impl Record {
     pub fn text(&self) -> &str {
         match self {
             Record::Search(t) | Record::App(t) | Record::Setting(t) => t,
+            Record::File(_, name) => name,
         }
     }
 }
@@ -53,6 +57,7 @@ impl History {
             Record::Search(_) => Record::Search(text),
             Record::App(_) => Record::App(text),
             Record::Setting(_) => Record::Setting(text),
+            Record::File(uri, _) => Record::File(uri, text),
         };
         self.entries.retain(|e| e != &entry);
         self.entries.insert(0, entry);

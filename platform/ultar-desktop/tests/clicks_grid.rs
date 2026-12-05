@@ -40,7 +40,7 @@ fn actions() -> BTreeSet<String> {
 
 fn grid() -> Harness {
     let mut h = Harness::new(Lang::Ar, ThemeKind::Dark);
-    h.click_bar(Target::AllApps);
+    h.open_grid();
     assert!(matches!(h.shell.d.open, Open::Apps(None)));
     h
 }
@@ -198,7 +198,7 @@ fn the_grid_sorts_arabic_names_without_the_article_and_hides_empty_categories() 
 fn the_power_button_of_the_grid_opens_the_power_menu() {
     for lang in [Lang::Ar, Lang::En] {
         let mut h = Harness::new(lang, ThemeKind::Dark);
-        h.click_bar(Target::AllApps);
+        h.open_grid();
         assert!(
             h.popup_target(&Target::Power),
             "the grid shows the power button"

@@ -22,9 +22,11 @@ pub mod quick;
 pub mod search;
 pub mod services;
 pub mod signs;
+pub mod start;
 pub mod state;
 pub mod store;
 pub mod time;
 pub mod wifi;
 
+pub use start::StartView;
 pub use state::{BarPlace, Desktop, Open, QuickPage, Shape};

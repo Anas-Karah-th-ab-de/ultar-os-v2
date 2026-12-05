@@ -12,8 +12,8 @@ use crate::model::wifi::{self, NetworkClick};
 use crate::model::{Open, QuickPage};
 use crate::view::Target;
 use ultar_bus::messages::auth::Secret;
-use ultar_bus::messages::net::JoinOutcome;
-use ultar_netui::join::Joined;
+use ultar_bus::messages::net::{JoinOutcome, WifiSecurity};
+use ultar_netui::join::{Joined, HIDDEN_SECURITY};
 use ultar_ui::event::ActionKind;
 
 /// Settings > Network > VPN (where `.conf` files are imported).
@@ -40,7 +40,7 @@ pub(super) fn more(s: &mut Shell, id: TileId) -> Option<Outcome> {
 /// The Wi-Fi page; it asks the network service for the networks when there is one.
 pub(super) fn wifi_page(s: &mut Shell) -> Outcome {
     let calls = if s.d.svc.net.is_some() {
-        vec![Call::Networks, Call::Known]
+        vec![Call::Networks, Call::Known, Call::Saved]
     } else {
         Vec::new()
     };
@@ -89,6 +89,24 @@ pub(super) fn on_popup(s: &mut Shell, target: &Target, kind: &ActionKind) -> Opt
         (Target::WifiSettings, ActionKind::Activated) => {
             launch(s, SETTINGS, Opening::settings_page("wifi"))
         }
+        // The same calls as Settings › Wi-Fi (S03): leave, connect automatically, hidden.
+        (Target::WifiDisconnect, ActionKind::Activated) => service(Some(Call::Disconnect)),
+        (Target::WifiAuto(ssid), ActionKind::Toggled(on)) => {
+            let mut out = service(Some(Call::SetAutoConnect(ssid.clone(), *on)));
+            out.effects.push(Effect::Service(Call::Saved));
+            out
+        }
+        (Target::WifiHidden, ActionKind::Activated) => {
+            s.d.svc.wifi.ask_hidden();
+            s.d.svc.more.hidden_problem = None;
+            show(s, QuickPage::WifiJoin, Vec::new())
+        }
+        (Target::HiddenSecurity, ActionKind::Selected(i)) => {
+            if let Some(security) = HIDDEN_SECURITY.get(*i) {
+                s.d.svc.wifi.set_hidden_security(*security);
+            }
+            service(None)
+        }
         (Target::JoinRemember, ActionKind::Toggled(on)) => {
             s.d.svc.wifi.set_remember(*on);
             service(None)
@@ -128,10 +146,55 @@ impl Shell {
     /// Join dialog: Connect or Enter with the typed password (taken out of the field by
     /// the app; an empty one is not sent). Nothing while a try runs.
     pub fn join_with(&mut self, secret: Secret) -> Outcome {
+        if self.d.svc.wifi.joining.as_ref().is_some_and(|j| j.hidden) {
+            return self.join_hidden_with(secret);
+        }
         let Some((ssid, remember)) = self.d.svc.wifi.begin_join(!secret.is_empty()) else {
             return Outcome::none();
         };
         service(Some(Call::Join(ssid, Some(secret), remember)))
+    }
+
+    /// The hidden-network step: the typed name (kept by [`Shell::on_hidden_name`]), the
+    /// chosen security and the password go into one `net.join_hidden`; a missing name or
+    /// password is said at its field instead.
+    fn join_hidden_with(&mut self, secret: Secret) -> Outcome {
+        let typed = self
+            .d
+            .svc
+            .wifi
+            .joining
+            .as_ref()
+            .map(|j| j.ssid.clone())
+            .unwrap_or_default();
+        match self.d.svc.wifi.begin_hidden(&typed, !secret.is_empty()) {
+            Ok(Some((ssid, security, remember))) => {
+                self.d.svc.more.hidden_problem = None;
+                let secret = (security != WifiSecurity::Open).then_some(secret);
+                service(Some(Call::JoinHidden(ssid, security, secret, remember)))
+            }
+            Ok(None) => Outcome::none(),
+            Err(problem) => {
+                self.d.svc.more.hidden_problem = Some(problem);
+                service(None)
+            }
+        }
+    }
+
+    /// Text typed into the hidden network's name field: kept in the step (a name is no
+    /// secret), so that choosing the security keeps it.
+    pub fn on_hidden_name(&mut self, text: &str) -> Outcome {
+        if let Some(j) = self
+            .d
+            .svc
+            .wifi
+            .joining
+            .as_mut()
+            .filter(|j| j.hidden && !j.busy)
+        {
+            j.ssid = text.chars().take(wifi::MAX_SSID).collect();
+        }
+        Outcome::none()
     }
 
     /// The answer of `net.join` (`None`: the service did not answer). Connected: back to

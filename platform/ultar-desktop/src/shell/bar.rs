@@ -2,7 +2,7 @@
 
 use super::Opening;
 use super::{Effect, Outcome, Shell};
-use crate::model::{Open, QuickPage};
+use crate::model::{Open, QuickPage, StartView};
 use crate::view::Target;
 use ultar_surface::proto::{WindowAction, WindowState};
 use ultar_ui::event::ActionKind;
@@ -41,10 +41,12 @@ fn activated(s: &mut Shell, target: &Target) -> Outcome {
             }
             None => Outcome::none(),
         },
-        // shell.overview: opens; a second click closes.
+        // shell.start: the start surface; a second click closes.
+        Target::Start => super::start::toggle(s, StartView::Home),
+        // shell.overview (top bar): opens; a second click closes.
         Target::Overview => s.toggle(Open::Overview),
-        // shell.apps: the app grid.
-        Target::AllApps => s.toggle(Open::Apps(None)),
+        // shell.apps (dock): every app, in the start surface's groups.
+        Target::AllApps => super::start::toggle(s, StartView::All),
         Target::Search => search(s),
         Target::App(i) => app_clicked(s, *i),
         Target::Keyboard => s.toggle(Open::KeyboardMenu),
@@ -59,13 +61,10 @@ fn activated(s: &mut Shell, target: &Target) -> Outcome {
     }
 }
 
-/// shell.search (and Super+S): the overview with the caret in its field (never closes it).
+/// shell.search (and Super+S): the start surface with the caret in its field (never
+/// closes it).
 pub(super) fn search(s: &mut Shell) -> Outcome {
-    s.d.open = Open::Overview;
-    Outcome {
-        effects: s.overview_thumbnails().into_iter().collect(),
-        ..Outcome::surfaces()
-    }
+    super::start::search(s)
 }
 
 /// shell.clock (and Super+N): the calendar and notifications; a second time closes.

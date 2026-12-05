@@ -143,10 +143,14 @@ fn a_double_click_opens_home_drive_folder_and_file() {
     );
     assert_eq!(
         open(&mut h, DeskItem::File(1)),
-        vec![Effect::OpenFile {
-            uri: "files://desktop/Bericht%202026.pdf".into(),
-            name: "Bericht 2026.pdf".into(),
-        }],
+        vec![
+            Effect::OpenFile {
+                uri: "files://desktop/Bericht%202026.pdf".into(),
+                name: "Bericht 2026.pdf".into(),
+            },
+            // and it is remembered for the start surface's "Recent" (search.history on)
+            Effect::History
+        ],
         "a file opens with its default app"
     );
 }
@@ -212,7 +216,7 @@ fn drag_cell(h: &mut Harness, app: &str, to: Point, release: bool) {
 #[test]
 fn an_app_dragged_out_of_the_grid_lands_on_the_desktop() {
     let mut h = h();
-    h.click_bar(Target::AllApps);
+    h.open_grid();
     // While it is dragged the background shows, faint, where it would go.
     drag_cell(&mut h, TERMINAL, Point::new(-60.0, 300.0), false);
     assert_eq!(h.shell.d.places.dragging.as_deref(), Some(TERMINAL));
@@ -235,7 +239,7 @@ fn an_app_dragged_out_of_the_grid_lands_on_the_desktop() {
     assert_eq!(h.shell.d.open, Open::None, "dropped: the grid closes");
     assert!(h.take().contains(&Effect::Shortcuts));
     // Dropped inside the grid's card: nothing changes.
-    h.click_bar(Target::AllApps);
+    h.open_grid();
     let p = h.popup.as_ref().unwrap();
     let inside = {
         let node = p.view.node(&Target::SearchField).unwrap();

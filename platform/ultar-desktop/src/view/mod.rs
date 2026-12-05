@@ -21,6 +21,9 @@ pub mod note;
 pub mod overview;
 pub mod projection;
 pub mod quick;
+pub mod sound;
+pub mod start;
+pub mod start_parts;
 pub mod wallpaper;
 pub mod wifi;
 
@@ -52,7 +55,19 @@ pub enum Target {
     Assistant,
     /// Bar: trash.
     Trash,
-    /// Bar: overview.
+    /// Bar: the start button (the start surface; its menu is the quick menu of Super+X).
+    Start,
+    /// Start: a pinned app (open; menu: release, move; drag onto another to reorder).
+    StartPin(String),
+    /// Start: show every app (in groups).
+    StartAll,
+    /// Start: back to the pinned and recent items.
+    StartHome,
+    /// Start: an entry of "Recent" (index into `model::start::recent`).
+    Recent(usize),
+    /// Start: the person (Settings › Accounts).
+    StartUser,
+    /// Top bar and dock: overview.
     Overview,
     /// Bar: all apps.
     AllApps,
@@ -173,6 +188,18 @@ pub enum Target {
     WifiForget(String),
     /// Quick settings: "Wi-Fi settings" (Settings > Wi-Fi).
     WifiSettings,
+    /// Quick settings: leave the connected network.
+    WifiDisconnect,
+    /// Quick settings: join a network that is not listed (hidden).
+    WifiHidden,
+    /// Quick settings: "connect automatically" of the connected saved network.
+    WifiAuto(String),
+    /// Hidden-network dialog: the name field.
+    HiddenName,
+    /// Hidden-network dialog: its security (radio group).
+    HiddenSecurity,
+    /// Sound page: an output device (its id).
+    OutputChoice(String),
     /// Join dialog: the password field.
     JoinPassword,
     /// Join dialog: "save this network".

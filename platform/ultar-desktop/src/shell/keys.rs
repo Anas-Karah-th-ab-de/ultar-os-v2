@@ -1,5 +1,6 @@
-//! Keys of the shell (DESKTOP-SPEC §5.4, as on Windows where the function exists): Super or
-//! Super+Tab = overview, Super+A = quick settings, Super+S / Super+R = search, Super+X = the
+//! Keys of the shell (DESKTOP-SPEC §5.4, as on Windows where the function exists): Super =
+//! the start surface, Super+Tab = overview, Super+A = all apps (the start surface's groups),
+//! Super+S / Super+R = search (the start surface's field), Super+X = the
 //! quick menu, Super+D = show desktop and back, Super+M = minimise all, Super+Shift+M =
 //! bring them back, Super+N = calendar and notifications, Super+K = continue on another
 //! device, Super+P = display modes (steps; Enter confirms, Esc cancels), Super+1…9 = app n
@@ -13,7 +14,7 @@ use super::system_menu::{restore_desktop, show_desktop};
 use super::Opening;
 use super::{Effect, Outcome, Shell};
 use crate::model::services::Call;
-use crate::model::{Open, QuickPage};
+use crate::model::{Open, StartView};
 use crate::view::projection::MODES;
 use ultar_ui::event::Key;
 
@@ -41,8 +42,9 @@ mod code {
 
 pub(super) fn on_shell_key(s: &mut Shell, key: u16, shift: bool) -> Outcome {
     match key {
-        code::SUPER_L | code::SUPER_R | code::TAB => s.toggle(Open::Overview),
-        code::A => s.toggle(Open::Quick(QuickPage::Tiles)),
+        code::SUPER_L | code::SUPER_R => super::start::toggle(s, StartView::Home),
+        code::TAB => s.toggle(Open::Overview),
+        code::A => super::start::toggle(s, StartView::All),
         code::X => s.toggle(Open::SystemMenu),
         // The screenshot: Print, and Super+Shift+S (the whole screen, no region yet).
         code::PRINT => screenshot(s),

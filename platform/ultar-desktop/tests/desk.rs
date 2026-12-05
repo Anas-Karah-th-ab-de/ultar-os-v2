@@ -104,7 +104,7 @@ fn new_shortcut_chooses_the_app_in_the_app_grid() {
         "the list is written down"
     );
     // A grid opened from the bar starts apps again.
-    h.click_bar(Target::AllApps);
+    h.open_grid();
     assert!(!h.shell.d.places.picking);
     h.click_popup(Target::AppItem(TERMINAL.into()));
     assert_eq!(shortcuts(&h), vec![BROWSER.to_owned()]);
@@ -118,7 +118,7 @@ fn new_shortcut_chooses_the_app_in_the_app_grid() {
 #[test]
 fn the_app_grid_puts_an_app_on_the_desktop_and_takes_it_off() {
     let mut h = h();
-    h.click_bar(Target::AllApps);
+    h.open_grid();
     h.act(
         Target::AppItem(FILES.into()),
         ActionKind::MenuChosen(item::DESKTOP),
@@ -130,7 +130,7 @@ fn the_app_grid_puts_an_app_on_the_desktop_and_takes_it_off() {
         bg.node(&Target::Desk(DeskItem::Shortcut(0))).is_some(),
         "it is on the background"
     );
-    h.click_bar(Target::AllApps);
+    h.open_grid();
     h.act(
         Target::AppItem(FILES.into()),
         ActionKind::MenuChosen(item::DESKTOP),

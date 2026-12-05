@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use ultar_desktop::model::{BarPlace, Open, QuickPage, Shape};
+use ultar_desktop::model::{BarPlace, Open, QuickPage, Shape, StartView};
 use ultar_desktop::shell::{bar_panel, second_panel, Effect, Opening};
 use ultar_desktop::view::Target;
 use ultar_i18n::Lang;
@@ -138,7 +138,7 @@ fn sheets_hang_below_the_top_bar_and_the_dock_works_like_the_bar() {
     assert_eq!((p.offset, p.size.h), ((0, 32), 900.0 - 32.0 - 68.0));
     // The dock: all apps, an app tile, the trash, middle click.
     h.click_side(Target::AllApps);
-    assert_eq!(h.shell.d.open, Open::Apps(None));
+    assert_eq!(h.shell.d.open, Open::Start(StartView::All));
     h.click_side(Target::App(1));
     h.click_side(Target::Trash);
     h.act(Target::App(1), ActionKind::MiddleClicked);

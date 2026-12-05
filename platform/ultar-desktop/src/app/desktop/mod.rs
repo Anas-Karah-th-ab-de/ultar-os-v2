@@ -1,5 +1,6 @@
 //! The desktop shell program: the bar (panel at the bottom), its one popup, the bus.
 
+mod actions;
 mod autohide;
 mod banners;
 mod effects;
@@ -22,7 +23,7 @@ use link::Link;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_surface::proto::{Event, OutputId, Request, SurfaceId};
-use ultar_ui::event::{ActionKind, Key};
+use ultar_ui::event::Key;
 use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
 
@@ -132,6 +133,9 @@ fn read_kept(d: &mut Desktop, options: &Options, user: &str) {
         d.overview.history.clear();
     }
     d.places.shortcuts = crate::model::places::load(state, user);
+    if let Some(pins) = crate::model::start::load(state, user) {
+        d.places.start = pins;
+    }
     if let Some(dir) = &options.desk_folder {
         d.places.files = crate::model::desk_files::list(dir);
     }
@@ -277,28 +281,7 @@ impl DesktopApp {
         let now = self.shell.clock.now_ms();
         let before = wifi_mark(&self.shell.d);
         let (keys, any, calendar) = link.poll(&mut self.shell.d, now);
-        // The networks page follows the connection: joined, left or lost – a fresh list.
-        let wifi_page = self.shell.d.open == Open::Quick(crate::model::QuickPage::Wifi);
-        if wifi_page && wifi_mark(&self.shell.d) != before {
-            self.apply(Outcome::effect(crate::shell::Effect::Service(
-                crate::model::services::Call::Networks,
-            )))?;
-        }
-        // The devices page follows the service: a new state, a fresh list.
-        let bt_page = self.shell.d.open == Open::Quick(crate::model::QuickPage::Bluetooth);
-        if any && bt_page {
-            self.apply(Outcome::effect(crate::shell::Effect::Service(
-                crate::model::services::Call::BtDevices,
-            )))?;
-        }
-        if calendar && self.shell.d.open == Open::Calendar {
-            if let Some(effect) = self.shell.day_request() {
-                self.apply(Outcome {
-                    effects: vec![effect],
-                    ..Outcome::surfaces()
-                })?;
-            }
-        }
+        self.follow_pages(before, any, calendar, now)?;
         self.react_media()?;
         if keys
             .iter()
@@ -327,6 +310,45 @@ impl DesktopApp {
                 self.look.theme = self.shell.d.theme;
             }
             self.rebuild(Outcome::surfaces())?;
+        }
+        Ok(())
+    }
+
+    /// The open pages follow the services: the networks page the connection (joined, left
+    /// or lost – a fresh list), the devices page the Bluetooth state, the sound page the
+    /// microphone, the calendar its day.
+    fn follow_pages(
+        &mut self,
+        before: WifiMark,
+        any: bool,
+        calendar: bool,
+        now: u64,
+    ) -> Result<(), AppError> {
+        // The networks page follows the connection: joined, left or lost – a fresh list.
+        let wifi_page = self.shell.d.open == Open::Quick(crate::model::QuickPage::Wifi);
+        if wifi_page && before != wifi_mark(&self.shell.d) {
+            self.apply(Outcome::effect(crate::shell::Effect::Service(
+                crate::model::services::Call::Networks,
+            )))?;
+        }
+        // The devices page follows the service: a new state, a fresh list.
+        let bt_page = self.shell.d.open == Open::Quick(crate::model::QuickPage::Bluetooth);
+        if any && bt_page {
+            self.apply(Outcome::effect(crate::shell::Effect::Service(
+                crate::model::services::Call::BtDevices,
+            )))?;
+        }
+        // The sound page watches the microphone's level while something records.
+        if let Some(effect) = self.shell.level_watch(now) {
+            self.apply(Outcome::effect(effect))?;
+        }
+        if calendar && self.shell.d.open == Open::Calendar {
+            if let Some(effect) = self.shell.day_request() {
+                self.apply(Outcome {
+                    effects: vec![effect],
+                    ..Outcome::surfaces()
+                })?;
+            }
         }
         Ok(())
     }
@@ -420,57 +442,6 @@ impl DesktopApp {
         };
         let r = self.host.view(id)?.ui.rect(node)?;
         Some(origin + r.x + r.w / 2.0)
-    }
-
-    fn target(&self, id: SurfaceId, node: ultar_ui::ui::NodeId) -> Option<Target> {
-        self.host.view(id).and_then(|v| v.target(node)).cloned()
-    }
-
-    fn action(&mut self, id: SurfaceId, kind: &ActionKind, node: ultar_ui::ui::NodeId) -> Outcome {
-        let Some(target) = self.target(id, node) else {
-            return Outcome::none();
-        };
-        if id == self.bar {
-            return self.shell.on_bar(&target, kind);
-        }
-        if self.is_panel(id) {
-            return self.shell.on_surface(&target, kind);
-        }
-        if self.is_background(id) {
-            return self.shell.on_desk(&target, kind);
-        }
-        if self.banners.surface.is_some_and(|(b, _)| b == id) {
-            return self.on_banner(&target, kind);
-        }
-        if target == Target::MeshToasts {
-            return self.on_mesh_toast(kind);
-        }
-        match (kind, &target) {
-            (ActionKind::MenuChosen(item), t) if !matches!(t, Target::AppItem(_)) => {
-                self.shell.on_menu(*item)
-            }
-            (ActionKind::Closed, Target::Menu) => self.shell.close(),
-            // The join dialog: the password goes from the field (wiped) into the call.
-            (ActionKind::Activated, Target::JoinConnect)
-            | (ActionKind::Submitted, Target::JoinPassword) => {
-                let secret = self.take_password(id);
-                self.shell.join_with(secret)
-            }
-            (ActionKind::TextChanged, Target::SearchField | Target::RenameField) => {
-                let text = self
-                    .host
-                    .view(id)
-                    .and_then(|v| v.ui.text(node).ok())
-                    .unwrap_or_default()
-                    .to_owned();
-                if target == Target::RenameField {
-                    self.shell.on_rename_text(&text)
-                } else {
-                    self.shell.on_query(&text)
-                }
-            }
-            _ => self.shell.on_popup(&target, kind),
-        }
     }
 
     /// Esc on the bar: the keyboard goes back to the window.
@@ -569,9 +540,10 @@ impl DesktopApp {
 }
 
 /// What of the Wi-Fi connection makes the networks page ask again: its phase and network.
-fn wifi_mark(
-    d: &crate::model::Desktop,
-) -> Option<(ultar_bus::messages::net::WifiPhase, Option<String>)> {
+/// The Wi-Fi connection's phase and network, to notice a change.
+type WifiMark = Option<(ultar_bus::messages::net::WifiPhase, Option<String>)>;
+
+fn wifi_mark(d: &crate::model::Desktop) -> WifiMark {
     d.svc.wifi.link.as_ref().map(|l| (l.phase, l.ssid.clone()))
 }
 

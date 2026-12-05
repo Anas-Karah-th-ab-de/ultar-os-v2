@@ -115,6 +115,7 @@ fn build(s: &Shell, kind: MenuKind) -> Menu {
         MenuKind::Outputs => {
             let mut items: Vec<MenuItem> =
                 s.d.svc
+                    .more
                     .outputs
                     .iter()
                     .enumerate()
@@ -251,7 +252,7 @@ pub(super) fn open_for(s: &mut Shell, target: &Target) -> Outcome {
         Target::Drive(i) => Open::DriveMenu(*i),
         Target::Keyboard => Open::KeyboardMenu,
         // As on Windows: the secondary button on the start button.
-        Target::Overview => Open::SystemMenu,
+        Target::Start | Target::Overview => Open::SystemMenu,
         _ => return Outcome::none(),
     };
     Outcome::surfaces()
@@ -282,7 +283,7 @@ pub(super) fn chosen(s: &mut Shell, id: u32) -> Outcome {
         },
         (Open::OutputMenu, id) => match id
             .checked_sub(OUTPUT_BASE)
-            .and_then(|i| s.d.svc.outputs.get(i as usize))
+            .and_then(|i| s.d.svc.more.outputs.get(i as usize))
         {
             Some((output, _, _)) => {
                 Outcome::effect(Effect::Service(Call::SetOutput(output.clone())))

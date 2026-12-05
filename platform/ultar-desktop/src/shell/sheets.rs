@@ -37,12 +37,6 @@ pub(super) fn on_popup(s: &mut Shell, target: &Target, kind: &ActionKind) -> Out
         (Target::Volume, ActionKind::ValueChanged(v)) => {
             service(Some(Call::SetVolume(v.round().clamp(0.0, 100.0) as u8)))
         }
-        (Target::Output, ActionKind::Activated) => {
-            s.d.open = Open::OutputMenu;
-            let mut out = Outcome::surfaces();
-            out.effects.push(Effect::Service(Call::Outputs));
-            out
-        }
         // qs.shot: the screenshot service saves it into the person's Pictures.
         (Target::Screenshot, ActionKind::Activated) => {
             s.d.open = Open::None;

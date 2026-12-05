@@ -9,19 +9,21 @@ use super::{Target, View};
 use crate::model::wifi::{self, Joining};
 use crate::model::Desktop;
 use ultar_bus::messages::net::WifiSecurity;
+use ultar_netui::join::{HiddenProblem, HIDDEN_SECURITY};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Button, ButtonVariant, Checkbox, IconButton, Label, List, ListItem, Switch, Text, TextField,
+    Button, ButtonVariant, Checkbox, IconButton, Label, List, ListItem, RadioGroup, Switch, Text,
+    TextField,
 };
 
 /// Longest Wi-Fi password: 63 characters (or 64 hex digits).
 pub const MAX_PASSWORD: usize = 64;
 
 /// The page's head: back, the title and the radio's switch.
-fn head(
+pub(super) fn head(
     view: &mut View,
     card: NodeId,
     title: &str,
@@ -49,7 +51,7 @@ fn head(
 }
 
 /// One row of a list: the item (a list of one, for its row look) and an optional button.
-fn row(
+pub(super) fn row(
     view: &mut View,
     card: NodeId,
     item: ListItem,
@@ -98,7 +100,31 @@ pub fn page(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
     if let Some(key) = empty {
         view.ui.add(card, Text::new(Label::key(key)))?;
     }
-    for n in listed {
+    network_rows(view, card, d, &listed)?;
+    let hidden = Button::new(Label::key("desk.wifi.hidden"))
+        .variant(ButtonVariant::Quiet)
+        .icon(IconId::Plus);
+    let hidden = view.ui.add(card, hidden)?;
+    view.mark(hidden, Target::WifiHidden);
+    if let Some(reason) = missing {
+        view.ui.set_disabled(hidden, true)?;
+        view.ui.set_tooltip(hidden, Some(Label::key(reason)))?;
+    }
+    let settings = Button::new(Label::key("desk.wifi.settings")).variant(ButtonVariant::Quiet);
+    let settings = view.ui.add(card, settings)?;
+    view.mark(settings, Target::WifiSettings);
+    Ok(())
+}
+
+/// One row per network: its name, security and signal; the bin forgets a saved one; under
+/// the connected one its tools.
+fn network_rows(
+    view: &mut View,
+    card: NodeId,
+    d: &Desktop,
+    listed: &[&ultar_bus::messages::net::NetworkInfo],
+) -> Result<(), UiError> {
+    for n in listed.iter().copied() {
         let name: String = n.ssid.chars().take(wifi::MAX_SSID).collect();
         let signal = n.signal_percent.min(100).to_string();
         let line = Label::key_with(wifi::security_key(n), &[("signal", &signal)]);
@@ -125,11 +151,97 @@ pub fn page(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
             view.ui
                 .set_tooltip(id, Some(Label::key("desk.wifi.unsupported_reason")))?;
         }
+        if n.connected {
+            connected_tools(view, card, d, &n.ssid)?;
+        }
     }
-    let settings = Button::new(Label::key("desk.wifi.settings")).variant(ButtonVariant::Quiet);
-    let settings = view.ui.add(card, settings)?;
-    view.mark(settings, Target::WifiSettings);
     Ok(())
+}
+
+/// Under the connected network: "connect automatically" (saved networks only) and
+/// "Disconnect" – the same calls as Settings › Wi-Fi.
+fn connected_tools(view: &mut View, card: NodeId, d: &Desktop, ssid: &str) -> Result<(), UiError> {
+    let row = view.ui.add(
+        card,
+        Flex::row()
+            .gap(Space::S8)
+            .cross(CrossAlign::Center)
+            .main(MainAlign::SpaceBetween),
+    )?;
+    if d.svc.wifi.known.iter().any(|k| k == ssid) {
+        let on = d.svc.wifi.auto_connect(ssid);
+        let auto = Checkbox::new(Label::key("desk.wifi.auto"), on);
+        let auto = view.ui.add(row, auto)?;
+        view.mark(auto, Target::WifiAuto(ssid.to_owned()));
+    } else {
+        view.ui.add(row, Flex::row())?;
+    }
+    let leave = Button::new(Label::key("desk.wifi.disconnect")).variant(ButtonVariant::Quiet);
+    let leave = view.ui.add(row, leave)?;
+    view.mark(leave, Target::WifiDisconnect);
+    Ok(())
+}
+
+/// The step of a hidden network: its name, its security, the password (not for an open
+/// one), "save this network", connect and cancel; what went wrong at its field.
+fn hidden(
+    view: &mut View,
+    card: NodeId,
+    j: &Joining,
+    problem: Option<HiddenProblem>,
+) -> Result<(), UiError> {
+    head(view, card, "desk.wifi.hidden.title", None)?;
+    let name = TextField::new(Label::key("desk.wifi.hidden.name"))
+        .labelled()
+        .max_len(wifi::MAX_SSID)
+        .text(&j.ssid);
+    let name = view.ui.add(card, name)?;
+    view.mark(name, Target::HiddenName);
+    view.ui.set_disabled(name, j.busy)?;
+    let options = HIDDEN_SECURITY
+        .iter()
+        .map(|s| Label::key(hidden_security_key(*s)))
+        .collect();
+    let chosen = HIDDEN_SECURITY
+        .iter()
+        .position(|s| *s == j.security)
+        .unwrap_or(0);
+    let group = RadioGroup::new(Label::key("desk.wifi.hidden.security"), options).selected(chosen);
+    let group = view.ui.add(card, group)?;
+    view.mark(group, Target::HiddenSecurity);
+    if j.security != WifiSecurity::Open {
+        let field = TextField::password(Label::key("desk.wifi.hidden.password"))
+            .labelled()
+            .max_len(MAX_PASSWORD);
+        let field = view.ui.add(card, field)?;
+        view.mark(field, Target::JoinPassword);
+        view.ui.set_disabled(field, j.busy)?;
+        if problem == Some(HiddenProblem::Password) {
+            view.ui
+                .set_error(field, Some(Label::key("desk.wifi.hidden.password_needed")))?;
+        }
+    }
+    let name_error = match problem {
+        Some(HiddenProblem::Name) => Some(Label::key("desk.wifi.hidden.name_needed")),
+        _ => j.failed.map(|o| Label::key(wifi::join_error_key(o))),
+    };
+    view.ui.set_error(name, name_error)?;
+    if !j.busy {
+        view.ui.focus(name)?;
+    }
+    let remember = Checkbox::new(Label::key("desk.wifi.join.remember"), j.remember);
+    let remember = view.ui.add(card, remember)?;
+    view.mark(remember, Target::JoinRemember);
+    buttons(view, card, j)
+}
+
+/// Catalog key of a security a hidden network can have.
+pub fn hidden_security_key(security: WifiSecurity) -> &'static str {
+    match security {
+        WifiSecurity::Open => "desk.wifi.hidden.open",
+        WifiSecurity::Wpa3Personal => "desk.wifi.hidden.wpa3",
+        _ => "desk.wifi.hidden.wpa2",
+    }
 }
 
 /// The join dialog: the network, the password (shown while its button is held), "save
@@ -138,6 +250,9 @@ pub fn join(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
     let Some(j) = &d.svc.wifi.joining else {
         return page(view, card, d);
     };
+    if j.hidden {
+        return hidden(view, card, j, d.svc.more.hidden_problem);
+    }
     head(view, card, "desk.wifi.join.title", None)?;
     let name: String = j.ssid.chars().take(wifi::MAX_SSID).collect();
     view.ui.add(card, Text::new(Label::data(&name)))?;

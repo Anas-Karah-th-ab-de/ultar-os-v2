@@ -40,6 +40,10 @@ pub enum Call {
     Outputs,
     /// `audio.set_output`.
     SetOutput(String),
+    /// `audio.watch_level {on}`: the microphone's level while the sound page shows it.
+    WatchLevel(bool),
+    /// `account.users_list`: the signed-in person's name for the start surface.
+    Account,
     /// `capture.screenshot` of every output.
     Screenshot,
     /// `power.suspend`.
@@ -79,6 +83,18 @@ pub enum Call {
     Disconnect,
     /// `net.forget {ssid}`.
     Forget(String),
+    /// `net.join_hidden {ssid, security, secret, remember}`: a network that does not send its
+    /// name.
+    JoinHidden(
+        String,
+        ultar_bus::messages::net::WifiSecurity,
+        Option<Secret>,
+        bool,
+    ),
+    /// `net.saved`: the saved networks with "connect automatically".
+    Saved,
+    /// `net.set_auto_connect {ssid, on}`.
+    SetAutoConnect(String, bool),
     /// `vpn.set {on, name}` (`None`: the last used one).
     SetVpn(bool, Option<String>),
     /// `mesh.set_enabled` (qs.mesh).
@@ -108,6 +124,7 @@ impl Call {
             self,
             Call::Networks
                 | Call::Join(..)
+                | Call::JoinHidden(..)
                 | Call::SetVpn(..)
                 | Call::MeshSend(..)
                 | Call::AskHelper(..)
@@ -139,8 +156,6 @@ pub struct Services {
     pub bt_devices: Vec<ultar_bus::messages::bluetooth::Device>,
     /// A Bluetooth scan ran since the desktop started (`bluetooth.state` said `scanning`).
     pub bt_searched: bool,
-    /// Audio outputs (id, name, active) from the last `audio.outputs`.
-    pub outputs: Vec<(String, String, bool)>,
     /// Settings id of the main display (`display.<id>.*`), once the settings service knows
     /// the displays.
     pub main_display: Option<String>,
@@ -152,6 +167,26 @@ pub struct Services {
     pub mesh: super::mesh::Mesh,
     /// The recording marks and the shield (`signs.rs`).
     pub signs: super::signs::Signs,
+    /// The sound outputs, the microphone's level, the person's name, the hidden network.
+    pub more: MoreReports,
+}
+
+/// Further answers the shell keeps (the sound page, the start surface, the hidden network).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MoreReports {
+    /// Audio outputs (id, name, active) from the last `audio.outputs`.
+    pub outputs: Vec<(String, String, bool)>,
+    /// The signed-in person's name from the account service (`None`: not asked or no
+    /// answer – the session's name is shown).
+    pub account: Option<String>,
+    /// The account service was asked for the name (once per run).
+    pub account_asked: bool,
+    /// The microphone's level (`audio.level`, 0–100) while the sound page watches it.
+    pub mic_level: Option<u8>,
+    /// When the level was last asked for (`audio.watch_level`, renewed within its lease).
+    pub level_watched: Option<u64>,
+    /// What is wrong with the typed hidden network (shown at its field until the next try).
+    pub hidden_problem: Option<ultar_netui::join::HiddenProblem>,
 }
 
 /// What the power menu is built from.
@@ -187,7 +222,7 @@ impl Services {
     /// Keeps the outputs, at most [`MAX_OUTPUTS`].
     pub fn set_outputs(&mut self, mut outputs: Vec<(String, String, bool)>) {
         outputs.truncate(MAX_OUTPUTS);
-        self.outputs = outputs;
+        self.more.outputs = outputs;
     }
 
     /// The power menu's entries that work now: (suspend, restart, power off, sign out).
