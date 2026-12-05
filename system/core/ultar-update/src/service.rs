@@ -20,6 +20,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+/// How long a short step waits for a short hold of the engine (see `Core::engine_unless_job`).
+const SHORT_HOLD: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// Opens the configured network source (a fresh one per operation, so a changed session
 /// token is picked up).
 pub trait SourceFactory: Send + Sync {
@@ -349,10 +352,28 @@ impl<B: BootControl> Core<B> {
         result
     }
 
+    /// The engine for a short step (policy, boot choice): `Busy` while a job runs. A short hold
+    /// by someone else – the settings follower applying a changed page, a refresh – is waited
+    /// out (at most [`SHORT_HOLD`]) instead of refusing the administrator for nothing.
+    fn engine_unless_job(&self) -> Result<MutexGuard<'_, Engine<B>>, UpdateError> {
+        let end = std::time::Instant::now() + SHORT_HOLD;
+        loop {
+            match self.engine.try_lock() {
+                Ok(engine) => return Ok(engine),
+                Err(std::sync::TryLockError::Poisoned(p)) => return Ok(p.into_inner()),
+                Err(std::sync::TryLockError::WouldBlock) => {}
+            }
+            if self.running.load(Ordering::SeqCst) || std::time::Instant::now() >= end {
+                return Err(UpdateError::Busy);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
     /// Makes the previous version start next. Admin only.
     pub fn boot_previous(&self, caller: &str) -> Result<(), UpdateError> {
         self.require_admin(caller)?;
-        let mut engine = self.engine.try_lock().map_err(|_| UpdateError::Busy)?;
+        let mut engine = self.engine_unless_job()?;
         engine.boot_previous()?;
         self.refresh(&engine, None);
         Ok(())
@@ -390,7 +411,7 @@ impl<B: BootControl> Core<B> {
             rate_limit_kib: message.rate_limit_kib,
         };
         // Through the engine (not behind its back): a staged bundle of another channel goes.
-        let engine = self.engine.try_lock().map_err(|_| UpdateError::Busy)?;
+        let engine = self.engine_unless_job()?;
         engine.set_policy(&policy)?;
         self.refresh(&engine, None);
         let mut snapshot = lock(&self.snapshot);

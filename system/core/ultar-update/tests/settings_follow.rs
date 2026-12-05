@@ -243,7 +243,11 @@ fn settings_reach_the_policy_at_start_and_on_change() {
         ..UpdateSettings::default()
     };
     settingsd.seed(&person);
-    // The rate limit is not on the page: it stays as the administrator set it.
+    wait_policy(&admin, "start", |p| {
+        !p.automatic && p.window == Some((60, 270)) && p.channel == "preview" && p.allow_metered
+    });
+    // The rate limit is not on the page: it stays as the administrator set it, also when the
+    // settings change later (the follower derives from the stored policy under the engine lock).
     rig.core
         .set_policy(
             ADMIN,
@@ -253,14 +257,12 @@ fn settings_reach_the_policy_at_start_and_on_change() {
             },
         )
         .unwrap();
-    wait_policy(&admin, "start", |p| {
-        !p.automatic && p.window == Some((60, 270)) && p.channel == "preview" && p.allow_metered
-    });
     assert_eq!(policy_of(&admin).rate_limit_kib, 300);
 
     // A runtime change of a policy-relevant key is followed.
     settingsd.set("updates.auto_system", SettingValue::Flag(true));
     wait_policy(&admin, "auto on", |p| p.automatic);
+    assert_eq!(policy_of(&admin).rate_limit_kib, 300);
     settingsd.set("updates.window.from", SettingValue::Text("23:00".into()));
     wait_policy(&admin, "window", |p| p.window == Some((1380, 270)));
 
