@@ -244,6 +244,35 @@ impl BusTools<'_> {
     }
 }
 
+impl BusTools<'_> {
+    /// What the dialog names besides the action (`Err`: the step cannot happen, so nobody
+    /// is asked to confirm it). A change of a document is checked first, and Ultar Office
+    /// must be there; a message must have a number and words: nobody confirms what cannot
+    /// happen.
+    fn shown_in_dialog<'c>(&self, tool: &str, call: &'c Call) -> Result<Vec<&'c str>, Outcome> {
+        let mut on = Vec::new();
+        if tool == "office_change" {
+            if let Some(why) = crate::toolbox_office::refused(call) {
+                return Err(done(false, why));
+            }
+            if !self.office_there() {
+                return Err(done(false, tools::OFFICE_AWAY));
+            }
+            on = vec![call.arg("place"), call.arg("tool")];
+        }
+        if let Some(why) = self.memory_refuses(tool, call) {
+            return Err(done(false, why));
+        }
+        if let Some(why) = crate::toolbox_send::refused(tool, call) {
+            return Err(done(false, why));
+        }
+        if tool == crate::toolbox_send::SEND_TEXT {
+            on = crate::toolbox_send::shown(tool, call);
+        }
+        Ok(on)
+    }
+}
+
 impl Toolbox for BusTools<'_> {
     fn note(&self, progress: &Progress) {
         let _ = self.client.publish(progress);
@@ -268,21 +297,10 @@ impl Toolbox for BusTools<'_> {
         };
         // the badge "Helper" on the app's windows while this step works there
         let _marked = crate::toolbox_marks::Marked::begin(self.client, tool.name);
-        // What the dialog names besides the action. A change of a document is checked
-        // first, and Ultar Office must be there: nobody confirms what cannot happen.
-        let mut on = Vec::new();
-        if tool.name == "office_change" {
-            if let Some(why) = crate::toolbox_office::refused(call) {
-                return done(false, why);
-            }
-            if !self.office_there() {
-                return done(false, tools::OFFICE_AWAY);
-            }
-            on = vec![call.arg("place"), call.arg("tool")];
-        }
-        if let Some(why) = self.memory_refuses(tool.name, call) {
-            return done(false, why);
-        }
+        let on = match self.shown_in_dialog(tool.name, call) {
+            Ok(on) => on,
+            Err(refused) => return refused,
+        };
         // a confirmation that arrives after the person stopped the request counts for nothing
         if tool.risk == Risk::Dangerous && (!self.confirmed_for(tool.name, &on) || self.stopped()) {
             return (
@@ -294,7 +312,8 @@ impl Toolbox for BusTools<'_> {
             .run_system(tool.name, call)
             .or_else(|| self.run_update(tool.name))
             .or_else(|| self.run_flows(tool.name, call))
-            .or_else(|| self.run_memory(tool.name, call));
+            .or_else(|| self.run_memory(tool.name, call))
+            .or_else(|| self.run_send(tool.name, call));
         if let Some(outcome) = elsewhere {
             return outcome;
         }

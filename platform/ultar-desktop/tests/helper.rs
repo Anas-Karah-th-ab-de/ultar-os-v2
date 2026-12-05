@@ -40,6 +40,13 @@ fn shown(h: &Harness) -> String {
     out
 }
 
+/// Stop and Send are always on the sheet; whether they can be pressed now.
+fn disabled(h: &Harness, target: Target) -> bool {
+    let view = &h.popup.as_ref().expect("the sheet is open").view;
+    let node = view.node(&target).expect("on the sheet");
+    view.ui.is_disabled(node)
+}
+
 fn open(lang: Lang) -> Harness {
     let mut h = Harness::new(lang, ThemeKind::Dark);
     // no helper service: the sheet opens, says that the helper is off and offers its settings
@@ -70,7 +77,7 @@ fn a_request_is_typed_sent_and_shows_every_step_and_the_answer() {
     let mut h = open(Lang::Ar);
     let empty = shown(&h);
     assert!(empty.contains("desk.helper.empty") && empty.contains("desk.helper.brain.local"));
-    assert!(h.popup_target(&Target::HelperSend) && !h.popup_target(&Target::HelperStop));
+    assert!(!disabled(&h, Target::HelperSend) && disabled(&h, Target::HelperStop));
 
     h.type_popup("make it dark");
     assert_eq!(h.shell.d.overview.helper.query, "make it dark");
@@ -81,7 +88,7 @@ fn a_request_is_typed_sent_and_shows_every_step_and_the_answer() {
     );
     let busy = shown(&h);
     assert!(busy.contains("make it dark") && busy.contains("desk.helper.thinking"));
-    assert!(h.popup_target(&Target::HelperStop) && !h.popup_target(&Target::HelperSend));
+    assert!(!disabled(&h, Target::HelperStop) && disabled(&h, Target::HelperSend));
     assert!(
         h.shell.d.overview.helper.query.is_empty(),
         "the field is free again"
@@ -123,7 +130,7 @@ fn a_request_is_typed_sent_and_shows_every_step_and_the_answer() {
     h.apply(ultar_desktop::shell::Outcome::surfaces());
     let text = shown(&h);
     assert!(text.contains("It is dark now.") && !text.contains("desk.helper.thinking"));
-    assert!(h.popup_target(&Target::HelperSend));
+    assert!(!disabled(&h, Target::HelperSend) && disabled(&h, Target::HelperStop));
 }
 
 #[test]

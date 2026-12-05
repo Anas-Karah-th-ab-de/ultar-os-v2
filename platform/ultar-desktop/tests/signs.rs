@@ -7,8 +7,10 @@ mod common;
 
 use common::*;
 use ultar_bus::messages::audio::MicState;
+use ultar_bus::messages::mesh_view::ViewState;
 use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::sensor::CameraUse;
+use ultar_desktop::model::services::Call;
 use ultar_desktop::model::Open;
 use ultar_desktop::shell::{Effect, Opening};
 use ultar_desktop::view::Target;
@@ -50,6 +52,30 @@ fn s23_who_records_is_listed_and_stopped() {
     h.shell.d.svc.signs.mic = MicState::default();
     h.apply(ultar_desktop::shell::Outcome::surfaces());
     assert!(h.bar.node(&Target::Recording).is_none());
+}
+
+/// S34 (shell part): a remote view of the mesh shows the blue mark on both devices – the
+/// one that is seen and the one that sees; the list names the other device, and its
+/// "Stop" ends the view (`mesh.view_stop`) for both.
+#[test]
+fn s34_a_remote_view_is_marked_on_both_devices_and_stopped_from_either() {
+    for (seen, sees) in [(Some("KM One"), None), (None, Some("Office PC"))] {
+        let mut d = board_desktop(Lang::En, ThemeKind::Dark);
+        d.svc.signs.view = ViewState {
+            watched_by: seen.map(str::to_owned),
+            watching: sees.map(str::to_owned),
+        };
+        let marks = d.svc.signs.take_change().expect("the first state");
+        assert!(marks.screen, "blue mark: {seen:?} {sees:?}");
+        let mut h = Harness::with(d, Lang::En, ThemeKind::Dark);
+        assert!(h.bar.node(&Target::Recording).is_some());
+        h.click_bar(Target::Recording);
+        assert_eq!(h.shell.d.open, Open::SignsMenu);
+        // the first line names the device, the item after it is "Stop"
+        let out = h.shell.on_menu(600);
+        h.apply(out);
+        assert_eq!(h.take(), vec![Effect::Service(Call::ViewStop)]);
+    }
 }
 
 /// S24: unsigned packages allowed – the shield gets its dot; a click opens Privacy &

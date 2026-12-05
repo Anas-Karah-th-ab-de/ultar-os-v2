@@ -473,6 +473,16 @@ app.settings.mesh.paired_now = The device is paired
 app.settings.mesh.error.digits = The code has six digits.
 app.settings.mesh.error.code = The code is wrong or no longer valid.
 app.settings.mesh.error.port = The mesh could not open its port.
+app.settings.mesh.state.connected = Connected
+app.settings.mesh.state.away = Not connected
+app.settings.mesh.e2e = End-to-end encrypted
+app.settings.mesh.label.files = Files
+app.settings.mesh.label.clipboard = Clipboard
+app.settings.mesh.label.call = Calls
+app.settings.mesh.label.view = View
+app.settings.mesh.label.control = Control
+app.settings.mesh.label.compute = Computing power
+app.settings.mesh.label.model = Helper model
 
 ## Settings › Assistant: the cloud model (docs/integration/ultar-llm-cloud.md)
 app.settings.cloud.title = Cloud model, as the last way
@@ -542,6 +552,19 @@ app.settings.helper.area.storage = Storage
 app.settings.helper.area.documents = Documents
 app.settings.helper.area.devices = Other devices
 app.settings.helper.area.power = Power
+app.settings.helper.may = What the helper may do
+app.settings.helper.may.sub = The helper itself can change none of this. The switch of each ability is below.
+app.settings.helper.acts = Acting on this device
+app.settings.helper.acts.sub = Off until you switch it on (“Let the assistant act” below). Until then it only looks and explains.
+app.settings.helper.acts.on = On
+app.settings.helper.acts.off = Off
+app.settings.helper.asks = Send, delete, pay, change the system
+app.settings.helper.asks.sub = Always asks you first in the system’s own frame and shows exactly what – the receiver, the words, the file.
+app.settings.helper.asks.always = Always with your confirmation
+app.settings.helper.cloud = Cloud model
+app.settings.helper.cloud.sub = Only with your own key, and only when no device of yours has a model. Set up below.
+app.settings.helper.cloud.on = Key stored
+app.settings.helper.cloud.off = Not used
 
 # Voice control (Settings > Assistant)
 app.settings.voice.title = Voice control

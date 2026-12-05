@@ -143,7 +143,7 @@ pub const WIRED: &[(&str, &str)] = &[
     // how long the list of what it did is kept, whether it may see the screen when asked
     // (with the person's consent in the system dialog, through the capture service), and
     // whether suspicious links in the model's answers are warned about.
-    ("assistant.act", "agentd"),
+    ("assistant.act", "agentd + shell"),
     ("assistant.see_screen", "agentd"),
     ("assistant.check_links", "agentd"),
     ("assistant.reach.apps", "agentd"),

@@ -63,6 +63,11 @@ impl BusPorts {
                 let done = self.mesh_ask(&cancel)?.ok;
                 Ok(if done { Answer::Done } else { Answer::NotDone })
             }
+            Call::ViewStop => {
+                let stop = ultar_bus::messages::mesh_view::ViewStop {};
+                self.mesh_ask(&stop)?;
+                Ok(Answer::Done)
+            }
             Call::StopHelper => {
                 let stop = ultar_bus::messages::agent::Cancel {};
                 let reply = self.client().call(&stop, crate::ports::bus::CALL_TIMEOUT);

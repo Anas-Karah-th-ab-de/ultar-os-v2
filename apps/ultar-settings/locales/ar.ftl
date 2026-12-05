@@ -473,6 +473,16 @@ app.settings.mesh.paired_now = تم إقران الجهاز
 app.settings.mesh.error.digits = الرمز مكوَّن من ستة أرقام.
 app.settings.mesh.error.code = الرمز خاطئ أو لم يعد صالحًا.
 app.settings.mesh.error.port = تعذّر على الترابط فتح منفذه.
+app.settings.mesh.state.connected = متّصل
+app.settings.mesh.state.away = غير متّصل
+app.settings.mesh.e2e = مشفّر من طرف إلى طرف
+app.settings.mesh.label.files = الملفات
+app.settings.mesh.label.clipboard = الحافظة
+app.settings.mesh.label.call = المكالمات
+app.settings.mesh.label.view = العرض
+app.settings.mesh.label.control = التحكّم
+app.settings.mesh.label.compute = قدرة الحساب
+app.settings.mesh.label.model = نموذج المساعد
 
 ## الإعدادات › المساعد: النموذج السحابي (docs/integration/ultar-llm-cloud.md)
 app.settings.cloud.title = النموذج السحابي، كخيار أخير
@@ -542,6 +552,19 @@ app.settings.helper.area.storage = التخزين
 app.settings.helper.area.documents = المستندات
 app.settings.helper.area.devices = الأجهزة الأخرى
 app.settings.helper.area.power = الطاقة
+app.settings.helper.may = ما يُسمح للمساعد به
+app.settings.helper.may.sub = لا يستطيع المساعد نفسه تغيير شيء من هذا. مفتاح كل قدرة تجده في الأسفل.
+app.settings.helper.acts = التنفيذ على هذا الجهاز
+app.settings.helper.acts.sub = مُطفأ حتى تشغّله («السماح للمساعد بالتنفيذ» في الأسفل). حتى ذلك الحين ينظر ويشرح فقط.
+app.settings.helper.acts.on = مُشغّل
+app.settings.helper.acts.off = مُطفأ
+app.settings.helper.asks = الإرسال والحذف والدفع وتغيير النظام
+app.settings.helper.asks.sub = يسألك دائمًا أولًا في إطار النظام نفسه ويعرض بالضبط ما سيحدث: المستلم والنص والملف.
+app.settings.helper.asks.always = دائمًا بتأكيد منك
+app.settings.helper.cloud = النموذج السحابي
+app.settings.helper.cloud.sub = بمفتاحك الخاص فقط، وفقط حين لا يملك أيّ من أجهزتك نموذجًا. يُضبط في الأسفل.
+app.settings.helper.cloud.on = المفتاح محفوظ
+app.settings.helper.cloud.off = غير مستخدم
 
 # Voice control (Settings > Assistant)
 app.settings.voice.title = التحكم الصوتي

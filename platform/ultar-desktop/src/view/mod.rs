@@ -12,6 +12,7 @@ pub mod desk;
 pub mod dock;
 pub mod geometry;
 pub mod helper;
+pub mod helper_steps;
 pub mod menu;
 pub mod mesh_list;
 pub mod mesh_send;
@@ -47,6 +48,8 @@ pub enum Target {
     HelperStop,
     /// Helper sheet: open Settings › Assistant.
     HelperSettings,
+    /// Helper sheet: the whole log of what the helper did (Settings › Assistant).
+    HelperLog,
     /// Helper sheet: the tabs of the quick question.
     HelperMode,
     /// Helper sheet: incognito on or off.

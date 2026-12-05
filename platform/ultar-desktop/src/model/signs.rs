@@ -25,6 +25,8 @@ pub enum Sensor {
     Microphone,
     /// The screen, seen from another device (blue).
     Screen,
+    /// This device sees or controls another device's screen (blue, S34: on both devices).
+    Viewing,
 }
 
 impl Sensor {
@@ -34,7 +36,13 @@ impl Sensor {
             Sensor::Camera => "desk.signs.camera",
             Sensor::Microphone => "desk.signs.microphone",
             Sensor::Screen => "desk.signs.screen",
+            Sensor::Viewing => "desk.signs.viewing",
         }
+    }
+
+    /// A session of the mesh's remote view: "Stop" ends it for both devices.
+    pub const fn remote(self) -> bool {
+        matches!(self, Sensor::Screen | Sensor::Viewing)
     }
 }
 
@@ -85,7 +93,7 @@ impl Signs {
         Sensors {
             camera: self.camera.in_use(),
             microphone: self.mic.in_use,
-            screen: self.view.watched_by.is_some(),
+            screen: self.view.watched_by.is_some() || self.view.watching.is_some(),
         }
     }
 
@@ -124,12 +132,18 @@ impl Signs {
                 }
             }));
         }
-        if let Some(device) = &self.view.watched_by {
-            users.push(User {
-                sensor: Sensor::Screen,
-                name: device.clone(),
-                app: false,
-            });
+        let views = [
+            (Sensor::Screen, &self.view.watched_by),
+            (Sensor::Viewing, &self.view.watching),
+        ];
+        for (sensor, device) in views {
+            if let Some(device) = device {
+                users.push(User {
+                    sensor,
+                    name: device.clone(),
+                    app: false,
+                });
+            }
         }
         users
     }
@@ -213,6 +227,21 @@ mod tests {
             apps: vec!["b".into(), "a".into()],
         });
         assert!(!s.sensors().camera);
+    }
+
+    #[test]
+    fn s34_the_viewing_device_shows_the_blue_mark_too() {
+        let mut s = Signs::default();
+        s.view.watching = Some("Office PC".into());
+        assert!(
+            s.sensors().screen,
+            "the device that views shows the mark as well"
+        );
+        let users = s.users();
+        assert_eq!(users.len(), 1);
+        assert_eq!(users[0].sensor, Sensor::Viewing);
+        assert!(users[0].sensor.remote() && users[0].name == "Office PC");
+        assert!(!Sensor::Camera.remote());
     }
 
     #[test]

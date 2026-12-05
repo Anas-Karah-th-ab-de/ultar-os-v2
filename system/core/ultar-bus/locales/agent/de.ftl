@@ -19,6 +19,7 @@ agent.action.flow_delete = Einen Ablauf löschen
 agent.action.forget = Notizen vergessen, die der Helfer für dich aufbewahrt
 agent.action.task_delete = Aufgaben aus deiner Liste löschen
 agent.action.close_app = Eine App schließen; Ungespeichertes darin geht verloren
+agent.action.send_text = Eine Nachricht an {arg0} senden, genau mit diesem Text: „{arg1}“
 agent.action.sign_out = Abmelden und die offenen Apps schließen
 agent.action.see_screen = Dem Helfer erlauben, den Bildschirm zu sehen (Bildschirmfoto)
 agent.action.office_change = Das Dokument {arg0} mit Ultar Office ändern ({arg1}) und speichern

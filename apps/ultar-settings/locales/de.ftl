@@ -473,6 +473,16 @@ app.settings.mesh.paired_now = Das Gerät ist gekoppelt
 app.settings.mesh.error.digits = Der Code hat sechs Ziffern.
 app.settings.mesh.error.code = Der Code ist falsch oder nicht mehr gültig.
 app.settings.mesh.error.port = Der Verbund konnte seinen Port nicht öffnen.
+app.settings.mesh.state.connected = Verbunden
+app.settings.mesh.state.away = Nicht verbunden
+app.settings.mesh.e2e = Ende-zu-Ende verschlüsselt
+app.settings.mesh.label.files = Dateien
+app.settings.mesh.label.clipboard = Zwischenablage
+app.settings.mesh.label.call = Anrufe
+app.settings.mesh.label.view = Ansicht
+app.settings.mesh.label.control = Steuern
+app.settings.mesh.label.compute = Rechenleistung
+app.settings.mesh.label.model = Helfer-Modell
 
 ## Einstellungen › Assistent: das Cloud-Modell (docs/integration/ultar-llm-cloud.md)
 app.settings.cloud.title = Cloud-Modell, als letzter Weg
@@ -542,6 +552,19 @@ app.settings.helper.area.storage = Speicher
 app.settings.helper.area.documents = Dokumente
 app.settings.helper.area.devices = Andere Geräte
 app.settings.helper.area.power = Energie
+app.settings.helper.may = Was der Helfer darf
+app.settings.helper.may.sub = Der Helfer selbst kann nichts davon ändern. Den Schalter jeder Fähigkeit findest du darunter.
+app.settings.helper.acts = Auf diesem Gerät handeln
+app.settings.helper.acts.sub = Aus, bis du es einschaltest („Assistent darf handeln“ unten). Bis dahin schaut und erklärt er nur.
+app.settings.helper.acts.on = An
+app.settings.helper.acts.off = Aus
+app.settings.helper.asks = Senden, löschen, bezahlen, System ändern
+app.settings.helper.asks.sub = Fragt immer zuerst im eigenen Rahmen des Systems und zeigt genau, was – Empfänger, Text, Datei.
+app.settings.helper.asks.always = Immer mit deiner Bestätigung
+app.settings.helper.cloud = Cloud-Modell
+app.settings.helper.cloud.sub = Nur mit deinem eigenen Schlüssel und nur, wenn keines deiner Geräte ein Modell hat. Einrichten weiter unten.
+app.settings.helper.cloud.on = Schlüssel gespeichert
+app.settings.helper.cloud.off = Nicht benutzt
 
 # Voice control (Settings > Assistant)
 app.settings.voice.title = Sprachsteuerung

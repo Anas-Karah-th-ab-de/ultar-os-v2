@@ -123,3 +123,48 @@ fn every_text_of_the_section_exists_in_all_three_languages() {
         assert!(english.contains(&key), "{key}");
     }
 }
+
+/// "What the helper may do" (UI plan §3.4): acting is off until the person switches it on,
+/// sending, deleting, paying and system changes always ask (there is no switch for that),
+/// and the cloud model shows whether it is in use.
+#[test]
+fn what_the_helper_may_do_says_acting_is_off_until_switched_on_and_danger_always_asks() {
+    let world = board_world(1, true);
+    let size = content_size(1440.0, 900.0);
+    let off = app(&world, Lang::Ar, ThemeKind::Dark, size, "assistant");
+    let text = shown(&off);
+    for wanted in [
+        "app.settings.helper.may",
+        "app.settings.helper.acts.off",
+        "app.settings.helper.asks.always",
+        "app.settings.helper.cloud.off",
+    ] {
+        assert!(text.contains(wanted), "{wanted}");
+    }
+    assert!(!text.contains("app.settings.helper.acts.on"));
+    {
+        let mut w = world.borrow_mut();
+        let panels = w.panels.as_mut().unwrap();
+        let panel = panels.iter_mut().find(|p| p.id == "assistant").unwrap();
+        let mut act = panel.items[0].clone();
+        act.key = ultar_bus::messages::agent::ACT_KEY.into();
+        act.value = ultar_bus::messages::settings::SettingValue::Flag(true);
+        panel.items.push(act);
+        w.system.cloud = Some(cloud_configured());
+    }
+    let on = app(&world, Lang::En, ThemeKind::Light, size, "assistant");
+    let text = shown(&on);
+    assert!(text.contains("app.settings.helper.acts.on"));
+    assert!(text.contains("app.settings.helper.cloud.on"));
+    assert!(
+        text.contains("app.settings.helper.asks.always"),
+        "never switched off"
+    );
+}
+
+fn cloud_configured() -> ultar_bus::messages::llm_cloud::CloudState {
+    ultar_bus::messages::llm_cloud::CloudState {
+        configured: true,
+        ..Default::default()
+    }
+}

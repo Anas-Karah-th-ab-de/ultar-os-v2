@@ -16,6 +16,14 @@ pub const GRANTS: [Grant; 9] = [
     Grant::Call,
 ];
 
+/// The channel to `peer` is end-to-end encrypted, as the mesh proves it: the service lists a
+/// device as reachable only over a Noise XX channel in which both sides proved their key,
+/// and as paired only when that key is the one kept at pairing (`ultar-mesh` `node.rs`
+/// `state`). Anything else – not connected, not paired – shows no such label.
+pub fn end_to_end(peer: &Peer) -> bool {
+    peer.paired && peer.reachable
+}
+
 /// What the page knows.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MeshView {

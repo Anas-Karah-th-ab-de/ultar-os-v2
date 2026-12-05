@@ -179,6 +179,7 @@ impl ServiceTopics {
         any |= drain(&self.agent.helper, |m| {
             sources.helper = true;
             helper.brain = Some(m.brain);
+            helper.lender = m.lender.chars().take(64).collect();
         });
         any |= drain(&self.agent.progress, |m| {
             helper.progress(m);

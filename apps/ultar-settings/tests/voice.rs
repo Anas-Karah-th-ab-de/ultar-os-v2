@@ -63,6 +63,8 @@ fn press(app: &mut App, act: Act) {
         .view
         .node(act)
         .unwrap_or_else(|| panic!("{act:?} not shown"));
+    // as a person does: the assistant's page is scrolled to the row first
+    app.ui.scroll_into_view(node).unwrap();
     click(app, node);
 }
 

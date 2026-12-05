@@ -19,6 +19,7 @@ agent.action.flow_delete = حذف مهمة تلقائية
 agent.action.forget = نسيان ملاحظات يحتفظ بها المساعد لك
 agent.action.task_delete = حذف مهام من قائمتك
 agent.action.close_app = إغلاق تطبيق؛ يضيع ما لم يُحفظ فيه
+agent.action.send_text = إرسال رسالة إلى {arg0}، نصّها بالضبط: «{arg1}»
 agent.action.sign_out = تسجيل الخروج وإغلاق التطبيقات المفتوحة
 agent.action.see_screen = السماح للمساعد برؤية الشاشة (التقاط صورة للشاشة)
 agent.action.office_change = تغيير المستند {arg0} بواسطة Ultar Office ({arg1}) وحفظه
