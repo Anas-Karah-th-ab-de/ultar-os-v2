@@ -24,7 +24,10 @@ fn main() {
     }
 
     let mut names = Vec::new();
-    let mut entries: Vec<_> = fs::read_dir(&dir).expect("shaders/ fehlt").map(|e| e.unwrap().path()).collect();
+    let mut entries: Vec<_> = fs::read_dir(&dir)
+        .expect("shaders/ fehlt")
+        .map(|e| e.unwrap().path())
+        .collect();
     entries.sort();
     for p in entries {
         println!("cargo:rerun-if-changed={}", p.display());
@@ -42,16 +45,25 @@ fn main() {
             .output()
             .unwrap_or_else(|e| panic!("{glslc} nicht startbar: {e}"));
         if !res.status.success() {
-            panic!("glslc {}:\n{}{}", p.display(), String::from_utf8_lossy(&res.stdout), String::from_utf8_lossy(&res.stderr));
+            panic!(
+                "glslc {}:\n{}{}",
+                p.display(),
+                String::from_utf8_lossy(&res.stdout),
+                String::from_utf8_lossy(&res.stderr)
+            );
         }
         names.push(stem);
     }
 
     let mut src = String::from("/// Eingebettetes SPIR-V nach Kernname (Dateiname ohne `.comp`).\npub fn spirv(name: &str) -> Option<&'static [u8]> {\n    Some(match name {\n");
     for n in &names {
-        src.push_str(&format!("        \"{n}\" => include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{n}.spv\")),\n"));
+        src.push_str(&format!(
+            "        \"{n}\" => include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{n}.spv\")),\n"
+        ));
     }
     src.push_str("        _ => return None,\n    })\n}\n");
-    src.push_str(&format!("/// Alle Kernnamen\npub const NAMES: &[&str] = &{names:?};\n"));
+    src.push_str(&format!(
+        "/// Alle Kernnamen\npub const NAMES: &[&str] = &{names:?};\n"
+    ));
     fs::write(out.join("shaders.rs"), src).unwrap();
 }

@@ -88,7 +88,12 @@ where
 }
 
 /// GB/s des reinen Lesekerns ueber die Bereiche (bestes aus mehreren Rastern/Mustern) + Beschreibung
-pub fn gpu_read_gbs(ctx: &Ctx, k: &Kernels, ranges: &[(u64, u64)], flag: u64) -> VkResult<(f64, String)> {
+pub fn gpu_read_gbs(
+    ctx: &Ctx,
+    k: &Kernels,
+    ranges: &[(u64, u64)],
+    flag: u64,
+) -> VkResult<(f64, String)> {
     let total: u64 = ranges.iter().map(|r| r.1).sum();
     let mut best = (0.0, String::new());
     let mut cfgs: Vec<(u32, u32, u32)> = vec![];
@@ -111,7 +116,13 @@ pub fn gpu_read_gbs(ctx: &Ctx, k: &Kernels, ranges: &[(u64, u64)], flag: u64) ->
         })?;
         let gbs = total as f64 / us / 1e3;
         if gbs > best.0 {
-            best = (gbs, format!("{groups} Gruppen × {local} Threads, Abschnitt {} B", ch * 16));
+            best = (
+                gbs,
+                format!(
+                    "{groups} Gruppen × {local} Threads, Abschnitt {} B",
+                    ch * 16
+                ),
+            );
         }
     }
     Ok(best)
@@ -136,11 +147,19 @@ pub fn touch_weights(ctx: &Ctx, w: &Weights) -> VkResult<f64> {
 pub fn bw(ctx: &Ctx, model: Option<(&Gguf, &Weights)>) -> VkResult<f64> {
     let k = Kernels::new(ctx)?;
     let flag = ctx.buffer(16, MemKind::Readback)?;
-    println!("Geraet: {} (Subgruppe {}..{})", ctx.info().name, ctx.info().subgroup_min, ctx.info().subgroup_max);
+    println!(
+        "Geraet: {} (Subgruppe {}..{})",
+        ctx.info().name,
+        ctx.info().subgroup_min,
+        ctx.info().subgroup_max
+    );
 
     // Geraetespeicher 2 × 3 GiB
     let sz = 3u64 << 30;
-    let bufs = [ctx.buffer(sz, MemKind::Device)?, ctx.buffer(sz, MemKind::Device)?];
+    let bufs = [
+        ctx.buffer(sz, MemKind::Device)?,
+        ctx.buffer(sz, MemKind::Device)?,
+    ];
     let mut rec = ctx.recorder()?;
     rec.begin()?;
     for b in &bufs {
@@ -177,10 +196,18 @@ pub fn bw(ctx: &Ctx, model: Option<(&Gguf, &Weights)>) -> VkResult<f64> {
             tot += n - 16;
         }
         let (g_w, grp) = gpu_read_gbs(ctx, &k, &ranges, flag.addr)?;
-        println!("Grafik liest Modellgewichte ({:?}, {:.1} GB in {} Tensoren): {g_w:.1} GB/s ({grp})", w.mode, tot as f64 / 1e9, ranges.len());
+        println!(
+            "Grafik liest Modellgewichte ({:?}, {:.1} GB in {} Tensoren): {g_w:.1} GB/s ({grp})",
+            w.mode,
+            tot as f64 / 1e9,
+            ranges.len()
+        );
         ceiling = g_w;
         let c1 = cpu_read_gbs(&g.map[..]);
-        println!("Prozessor liest Modell-mmap ({:.1} GB, 1 Thread): {c1:.1} GB/s", g.map.len() as f64 / 1e9);
+        println!(
+            "Prozessor liest Modell-mmap ({:.1} GB, 1 Thread): {c1:.1} GB/s",
+            g.map.len() as f64 / 1e9
+        );
     }
 
     // Prozessor: 4 GB anonymer Speicher
@@ -197,7 +224,10 @@ pub fn bw(ctx: &Ctx, model: Option<(&Gguf, &Weights)>) -> VkResult<f64> {
 pub struct Lcg(pub u64);
 impl Lcg {
     pub fn next_u32(&mut self) -> u32 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (self.0 >> 33) as u32
     }
     /// gleichverteilt in [-1, 1)
@@ -208,7 +238,9 @@ impl Lcg {
 
 /// Alle Tensoren `blk.<i>.<suffix>` in Schichtreihenfolge
 pub fn layer_tensors(g: &Gguf, w: &Weights, suffix: &str) -> Vec<WRef> {
-    (0..64).filter_map(|i| w.get(g, &format!("blk.{i}.{suffix}"))).collect()
+    (0..64)
+        .filter_map(|i| w.get(g, &format!("blk.{i}.{suffix}")))
+        .collect()
 }
 
 struct Row {
@@ -234,13 +266,32 @@ pub fn kbench(ctx: &Ctx, g: &Gguf, w: &Weights, ceiling: f64, cols: &[u32]) -> V
     // Matvec-Familien: (Beschriftung, Tensoren je Schicht)
     let mut fams: Vec<(String, Vec<WRef>)> = vec![];
     if let Some(o) = w.get(g, "output.weight") {
-        fams.push((format!("output {:?} {}×{}", o.ty, o.ne[1], o.ne[0]), vec![o]));
+        fams.push((
+            format!("output {:?} {}×{}", o.ty, o.ne[1], o.ne[0]),
+            vec![o],
+        ));
     }
-    for suf in ["attn_qkv.weight", "attn_gate.weight", "ssm_out.weight", "attn_q.weight", "attn_output.weight", "ffn_gate_inp.weight", "ffn_up_shexp.weight", "ffn_down_shexp.weight"] {
+    for suf in [
+        "attn_qkv.weight",
+        "attn_gate.weight",
+        "ssm_out.weight",
+        "attn_q.weight",
+        "attn_output.weight",
+        "ffn_gate_inp.weight",
+        "ffn_up_shexp.weight",
+        "ffn_down_shexp.weight",
+    ] {
         let v = layer_tensors(g, w, suf);
         if let Some(f) = v.first() {
             // nach Format trennen (z. B. Router F32 und BF16)
-            for ty in [GgmlType::Q8_0, GgmlType::F32, GgmlType::BF16, GgmlType::Q4K, GgmlType::Q5K, GgmlType::Q6K] {
+            for ty in [
+                GgmlType::Q8_0,
+                GgmlType::F32,
+                GgmlType::BF16,
+                GgmlType::Q4K,
+                GgmlType::Q5K,
+                GgmlType::Q6K,
+            ] {
                 let vv: Vec<WRef> = v.iter().copied().filter(|t| t.ty == ty).collect();
                 if !vv.is_empty() {
                     fams.push((format!("{suf} {ty:?} {}→{}", f.ne[0], f.ne[1]), vv));
@@ -253,7 +304,13 @@ pub fn kbench(ctx: &Ctx, g: &Gguf, w: &Weights, ceiling: f64, cols: &[u32]) -> V
         for ty in [GgmlType::Q4K, GgmlType::Q5K, GgmlType::Q6K, GgmlType::Q8_0] {
             let vv: Vec<WRef> = v.iter().copied().filter(|t| t.ty == ty).collect();
             if let Some(f) = vv.first() {
-                fams.push((format!("{suf} alle Experten {ty:?} {}→{}×{}", f.ne[0], f.ne[1], f.ne[2]), vv));
+                fams.push((
+                    format!(
+                        "{suf} alle Experten {ty:?} {}→{}×{}",
+                        f.ne[0], f.ne[1], f.ne[2]
+                    ),
+                    vv,
+                ));
             }
         }
     }
@@ -266,14 +323,32 @@ pub fn kbench(ctx: &Ctx, g: &Gguf, w: &Weights, ceiling: f64, cols: &[u32]) -> V
             let bytes = ts.iter().map(|t| t.n_bytes).sum::<u64>() / ts.len() as u64;
             let us = time_us(ctx, iters, |rec, i| {
                 let t = &ts[i as usize % ts.len()];
-                k.matvec_ex(rec, t, t.rows(), xb.addr, t.ne[0] as u32, yb.addr, t.rows() as u32, n, false)
+                k.matvec_ex(
+                    rec,
+                    t,
+                    t.rows(),
+                    xb.addr,
+                    t.ne[0] as u32,
+                    yb.addr,
+                    t.rows() as u32,
+                    n,
+                    false,
+                )
             })?;
-            rows.push(Row { name: name.clone(), ncols: n, us, bytes });
+            rows.push(Row {
+                name: name.clone(),
+                ncols: n,
+                us,
+                bytes,
+            });
         }
     }
 
     // Integer-Weg (8-Bit-Aktivierungen); Quantisierung einmal je Durchlauf mitgemessen
-    let qb = ctx.buffer(super::kernels::QAct::bytes(8192, max_n as u32), MemKind::Device)?;
+    let qb = ctx.buffer(
+        super::kernels::QAct::bytes(8192, max_n as u32),
+        MemKind::Device,
+    )?;
     for (name, ts) in &fams {
         if !k.has_q(ts[0].ty) {
             continue;
@@ -286,7 +361,12 @@ pub fn kbench(ctx: &Ctx, g: &Gguf, w: &Weights, ceiling: f64, cols: &[u32]) -> V
                 rec.barrier();
                 k.matvec_q(rec, t, t.rows(), &qa, yb.addr, t.rows() as u32, false)
             })?;
-            rows.push(Row { name: format!("{name} [8-Bit-x]"), ncols: n, us, bytes });
+            rows.push(Row {
+                name: format!("{name} [8-Bit-x]"),
+                ncols: n,
+                us,
+                bytes,
+            });
         }
     }
 
@@ -294,7 +374,11 @@ pub fn kbench(ctx: &Ctx, g: &Gguf, w: &Weights, ceiling: f64, cols: &[u32]) -> V
     let gates = layer_tensors(g, w, "ffn_gate_exps.weight");
     let ups = layer_tensors(g, w, "ffn_up_exps.weight");
     let downs = layer_tensors(g, w, "ffn_down_exps.weight");
-    if !gates.is_empty() && gates.len() == ups.len() && ups.len() == downs.len() && (filt.is_empty() || filt.contains("MoE")) {
+    if !gates.is_empty()
+        && gates.len() == ups.len()
+        && ups.len() == downs.len()
+        && (filt.is_empty() || filt.contains("MoE"))
+    {
         let n_exp = gates[0].ne[2] as u32;
         let n_used = 8u32;
         let idb = ctx.buffer(max_n * 8 * 4, MemKind::Device)?;
@@ -313,15 +397,28 @@ pub fn kbench(ctx: &Ctx, g: &Gguf, w: &Weights, ceiling: f64, cols: &[u32]) -> V
         }
         idb.write(0, &ids);
         wtb.write(0, &vec![1.0f32 / n_used as f32; (max_n * 8) as usize]);
-        let qxb = ctx.buffer(super::kernels::QAct::bytes(2048, max_n as u32), MemKind::Device)?;
-        let qhb = ctx.buffer(super::kernels::QAct::bytes(512, max_n as u32 * 8), MemKind::Device)?;
+        let qxb = ctx.buffer(
+            super::kernels::QAct::bytes(2048, max_n as u32),
+            MemKind::Device,
+        )?;
+        let qhb = ctx.buffer(
+            super::kernels::QAct::bytes(512, max_n as u32 * 8),
+            MemKind::Device,
+        )?;
         for &n in cols.iter().filter(|_| f32_rows) {
             let bytes = 2 * n_used as u64 * gates[0].expert_stride() * n as u64;
             let us = time_us(ctx, iters, |rec, i| {
                 let l = i as usize % gates.len();
-                k.moe_gate_up(rec, &gates[l], &ups[l], xb.addr, 2048, idb.addr, n_used, hb.addr, n)
+                k.moe_gate_up(
+                    rec, &gates[l], &ups[l], xb.addr, 2048, idb.addr, n_used, hb.addr, n,
+                )
             })?;
-            rows.push(Row { name: format!("MoE gate+up {:?} 8×(2048→512)·2", gates[0].ty), ncols: n, us, bytes });
+            rows.push(Row {
+                name: format!("MoE gate+up {:?} 8×(2048→512)·2", gates[0].ty),
+                ncols: n,
+                us,
+                bytes,
+            });
             for ty in [GgmlType::Q5K, GgmlType::Q6K] {
                 let dd: Vec<WRef> = downs.iter().copied().filter(|t| t.ty == ty).collect();
                 if dd.is_empty() {
@@ -330,14 +427,23 @@ pub fn kbench(ctx: &Ctx, g: &Gguf, w: &Weights, ceiling: f64, cols: &[u32]) -> V
                 let bytes = n_used as u64 * dd[0].expert_stride() * n as u64;
                 let us = time_us(ctx, iters, |rec, i| {
                     let t = &dd[i as usize % dd.len()];
-                    k.moe_down(rec, t, hb.addr, idb.addr, wtb.addr, n_used, yb.addr, 2048, n, false)
+                    k.moe_down(
+                        rec, t, hb.addr, idb.addr, wtb.addr, n_used, yb.addr, 2048, n, false,
+                    )
                 })?;
-                rows.push(Row { name: format!("MoE down {ty:?} 8×(512→2048)"), ncols: n, us, bytes });
+                rows.push(Row {
+                    name: format!("MoE down {ty:?} 8×(512→2048)"),
+                    ncols: n,
+                    us,
+                    bytes,
+                });
             }
         }
         // 8-Bit-x-Weg (Quantisierung von x bzw. h mitgemessen); Bytes = verschiedene Experten je Aufruf.
         // "geteilt": Spalte c nimmt die Experten von Spalte c/2 (Haelfte der Experten doppelt, wie bei Entwuerfen)
-        let ids_shared: Vec<u32> = (0..max_n as usize).flat_map(|c| ids[(c / 2) * 8..(c / 2) * 8 + 8].to_vec()).collect();
+        let ids_shared: Vec<u32> = (0..max_n as usize)
+            .flat_map(|c| ids[(c / 2) * 8..(c / 2) * 8 + 8].to_vec())
+            .collect();
         let idb2 = ctx.buffer(max_n * 8 * 4, MemKind::Device)?;
         idb2.write(0, &ids_shared);
         for (tag, idv, idbuf) in [("", &ids, &idb), (" geteilt", &ids_shared, &idb2)] {
@@ -353,7 +459,12 @@ pub fn kbench(ctx: &Ctx, g: &Gguf, w: &Weights, ceiling: f64, cols: &[u32]) -> V
                     rec.barrier();
                     k.moe_gate_up_q(rec, &gates[l], &ups[l], &qa, idbuf.addr, n_used, hb.addr)
                 })?;
-                rows.push(Row { name: format!("MoE gate+up {:?} [8-Bit-x]{tag}", gates[0].ty), ncols: n, us, bytes });
+                rows.push(Row {
+                    name: format!("MoE gate+up {:?} [8-Bit-x]{tag}", gates[0].ty),
+                    ncols: n,
+                    us,
+                    bytes,
+                });
                 for ty in [GgmlType::Q5K, GgmlType::Q6K] {
                     let dd: Vec<WRef> = downs.iter().copied().filter(|t| t.ty == ty).collect();
                     if dd.is_empty() {
@@ -364,9 +475,16 @@ pub fn kbench(ctx: &Ctx, g: &Gguf, w: &Weights, ceiling: f64, cols: &[u32]) -> V
                         let t = &dd[i as usize % dd.len()];
                         let qh = k.quantize_x(rec, hb.addr, 512, 512, n * n_used, qhb.addr)?;
                         rec.barrier();
-                        k.moe_down_q(rec, t, &qh, idbuf.addr, wtb.addr, n_used, yb.addr, 2048, n, false)
+                        k.moe_down_q(
+                            rec, t, &qh, idbuf.addr, wtb.addr, n_used, yb.addr, 2048, n, false,
+                        )
                     })?;
-                    rows.push(Row { name: format!("MoE down {ty:?} [8-Bit-x]{tag}"), ncols: n, us, bytes });
+                    rows.push(Row {
+                        name: format!("MoE down {ty:?} [8-Bit-x]{tag}"),
+                        ncols: n,
+                        us,
+                        bytes,
+                    });
                 }
             }
         }
@@ -381,33 +499,93 @@ pub fn kbench(ctx: &Ctx, g: &Gguf, w: &Weights, ceiling: f64, cols: &[u32]) -> V
         let lb = ctx.buffer(max_n * 256 * 4, MemKind::Device)?;
         let idb = ctx.buffer(max_n * 8 * 4, MemKind::Device)?;
         let wtb = ctx.buffer(max_n * 8 * 4, MemKind::Device)?;
-        let us = time_us(ctx, iters, |rec, _| k.router(rec, r, xb.addr, 2048, lb.addr, idb.addr, wtb.addr, 8, 1, true))?;
-        rows.push(Row { name: "Router F32 256×2048 + Top-8".into(), ncols: 1, us, bytes: r.n_bytes });
+        let us = time_us(ctx, iters, |rec, _| {
+            k.router(
+                rec, r, xb.addr, 2048, lb.addr, idb.addr, wtb.addr, 8, 1, true,
+            )
+        })?;
+        rows.push(Row {
+            name: "Router F32 256×2048 + Top-8".into(),
+            ncols: 1,
+            us,
+            bytes: r.n_bytes,
+        });
     }
-    let us = time_us(ctx, iters, |rec, _| k.rmsnorm(rec, xb.addr, 2048, None, yb.addr, 2048, 2048, 1, 1e-6))?;
-    rows.push(Row { name: "RMSNorm 2048".into(), ncols: 1, us, bytes: 16384 });
-    let us = time_us(ctx, iters, |rec, _| k.rmsnorm(rec, xb.addr, 256, None, yb.addr, 256, 256, 16, 1e-6))?;
-    rows.push(Row { name: "RMSNorm je Kopf 16×256".into(), ncols: 1, us, bytes: 32768 });
-    let us = time_us(ctx, iters, |rec, _| k.elt(rec, EltOp::SiluMul, xb.addr, xb.addr + 16384, yb.addr, 2048))?;
-    rows.push(Row { name: "SiLU·Mul 2048".into(), ncols: 1, us, bytes: 24576 });
-    let sb = ctx.buffer(Kernels::argmax_scratch_bytes(248_320, max_n as u32), MemKind::Device)?;
+    let us = time_us(ctx, iters, |rec, _| {
+        k.rmsnorm(rec, xb.addr, 2048, None, yb.addr, 2048, 2048, 1, 1e-6)
+    })?;
+    rows.push(Row {
+        name: "RMSNorm 2048".into(),
+        ncols: 1,
+        us,
+        bytes: 16384,
+    });
+    let us = time_us(ctx, iters, |rec, _| {
+        k.rmsnorm(rec, xb.addr, 256, None, yb.addr, 256, 256, 16, 1e-6)
+    })?;
+    rows.push(Row {
+        name: "RMSNorm je Kopf 16×256".into(),
+        ncols: 1,
+        us,
+        bytes: 32768,
+    });
+    let us = time_us(ctx, iters, |rec, _| {
+        k.elt(rec, EltOp::SiluMul, xb.addr, xb.addr + 16384, yb.addr, 2048)
+    })?;
+    rows.push(Row {
+        name: "SiLU·Mul 2048".into(),
+        ncols: 1,
+        us,
+        bytes: 24576,
+    });
+    let sb = ctx.buffer(
+        Kernels::argmax_scratch_bytes(248_320, max_n as u32),
+        MemKind::Device,
+    )?;
     let ob = ctx.buffer(64, MemKind::Device)?;
-    let us = time_us(ctx, iters, |rec, _| k.argmax(rec, yb.addr, 248_320, 248_320, 1, sb.addr, ob.addr))?;
-    rows.push(Row { name: "Argmax 248320".into(), ncols: 1, us, bytes: 248_320 * 4 });
-    if let Some(e) = w.get(g, "token_embd.weight").filter(|e| e.ty == GgmlType::Q8_0) {
+    let us = time_us(ctx, iters, |rec, _| {
+        k.argmax(rec, yb.addr, 248_320, 248_320, 1, sb.addr, ob.addr)
+    })?;
+    rows.push(Row {
+        name: "Argmax 248320".into(),
+        ncols: 1,
+        us,
+        bytes: 248_320 * 4,
+    });
+    if let Some(e) = w
+        .get(g, "token_embd.weight")
+        .filter(|e| e.ty == GgmlType::Q8_0)
+    {
         ob.write(0, &[1000u32]);
-        let us = time_us(ctx, iters, |rec, _| k.embed(rec, &e, ob.addr, xb.addr, 2048, 1))?;
-        rows.push(Row { name: "Embedding Q8_0".into(), ncols: 1, us, bytes: e.row_bytes });
+        let us = time_us(ctx, iters, |rec, _| {
+            k.embed(rec, &e, ob.addr, xb.addr, 2048, 1)
+        })?;
+        rows.push(Row {
+            name: "Embedding Q8_0".into(),
+            ncols: 1,
+            us,
+            bytes: e.row_bytes,
+        });
     }
 
     print_rows(&rows, ceiling)
 }
 
 fn print_rows(rows: &[Row], ceiling: f64) -> VkResult<()> {
-    println!("{:<52} {:>3} {:>10} {:>9} {:>7}", "Kern", "N", "µs", "GB/s", "%Decke");
+    println!(
+        "{:<52} {:>3} {:>10} {:>9} {:>7}",
+        "Kern", "N", "µs", "GB/s", "%Decke"
+    );
     for r in rows {
         let gbs = r.bytes as f64 / r.us / 1e3;
-        println!("{:<52} {:>3} {:>10.1} {:>9.1} {:>6.0}%", r.name, r.ncols, r.us, gbs, gbs / ceiling * 100.0);
+        println!(
+            "{:<52} {:>3} {:>10.1} {:>9.1} {:>6.0}%",
+            r.name,
+            r.ncols,
+            r.us,
+            gbs,
+            gbs / ceiling * 100.0
+        );
     }
     Ok(())
 }

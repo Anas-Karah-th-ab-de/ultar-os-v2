@@ -77,7 +77,10 @@ impl GgmlType {
     }
     pub fn row_bytes(self, n: usize) -> usize {
         let (be, bb) = self.block();
-        assert!(n % be == 0, "Zeilenlaenge {n} kein Vielfaches von {be} ({self:?})");
+        assert!(
+            n % be == 0,
+            "Zeilenlaenge {n} kein Vielfaches von {be} ({self:?})"
+        );
         n / be * bb
     }
     /// Bits je Gewicht (fuer Bandbreitenrechnung)
@@ -97,7 +100,10 @@ fn scale_min_k4(j: usize, q: &[u8]) -> (u8, u8) {
     if j < 4 {
         (q[j] & 63, q[j + 4] & 63)
     } else {
-        ((q[j + 4] & 0xF) | ((q[j - 4] >> 6) << 4), (q[j + 4] >> 4) | ((q[j] >> 6) << 4))
+        (
+            (q[j + 4] & 0xF) | ((q[j - 4] >> 6) << 4),
+            (q[j + 4] >> 4) | ((q[j] >> 6) << 4),
+        )
     }
 }
 

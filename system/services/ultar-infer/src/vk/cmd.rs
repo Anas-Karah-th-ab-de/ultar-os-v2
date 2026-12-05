@@ -77,9 +77,23 @@ impl Recorder {
             .command_buffer_count(1);
         let cb = unsafe { d.allocate_command_buffers(&ai)? }[0];
         let fence = unsafe { d.create_fence(&vk::FenceCreateInfo::default(), None)? };
-        let qci = vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(MAX_QUERIES);
+        let qci = vk::QueryPoolCreateInfo::default()
+            .query_type(vk::QueryType::TIMESTAMP)
+            .query_count(MAX_QUERIES);
         let qpool = unsafe { d.create_query_pool(&qci, None)? };
-        Ok(Recorder { dev: dev.clone(), cb, fence, qpool, nq: 0, open: false, pending: false, n_dispatch: 0, no_barriers: false, marks: vec![], profiling: false })
+        Ok(Recorder {
+            dev: dev.clone(),
+            cb,
+            fence,
+            qpool,
+            nq: 0,
+            open: false,
+            pending: false,
+            n_dispatch: 0,
+            no_barriers: false,
+            marks: vec![],
+            profiling: false,
+        })
     }
 
     /// Beginnt eine neue Aufzeichnung (verwirft die alte)
@@ -101,7 +115,13 @@ impl Recorder {
     /// Zeichnet einen Kern auf. `groups` = Anzahl Arbeitsgruppen je Achse.
     pub fn dispatch(&mut self, k: &Kernel, groups: [u32; 3], push: &Push) {
         assert!(self.open, "begin() fehlt");
-        assert!(push.0.len() as u32 <= k.push_size, "{}: Push {} > {}", k.name, push.0.len(), k.push_size);
+        assert!(
+            push.0.len() as u32 <= k.push_size,
+            "{}: Push {} > {}",
+            k.name,
+            push.0.len(),
+            k.push_size
+        );
         let d = &self.dev.device;
         unsafe {
             d.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::COMPUTE, k.pipeline);
@@ -120,23 +140,44 @@ impl Recorder {
         }
         let mb = [vk::MemoryBarrier::default()
             .src_access_mask(vk::AccessFlags::SHADER_WRITE | vk::AccessFlags::TRANSFER_WRITE)
-            .dst_access_mask(vk::AccessFlags::SHADER_READ | vk::AccessFlags::SHADER_WRITE | vk::AccessFlags::TRANSFER_WRITE)];
+            .dst_access_mask(
+                vk::AccessFlags::SHADER_READ
+                    | vk::AccessFlags::SHADER_WRITE
+                    | vk::AccessFlags::TRANSFER_WRITE,
+            )];
         let st = vk::PipelineStageFlags::COMPUTE_SHADER | vk::PipelineStageFlags::TRANSFER;
         unsafe {
-            self.dev.device.cmd_pipeline_barrier(self.cb, st, st, vk::DependencyFlags::empty(), &mb, &[], &[]);
+            self.dev.device.cmd_pipeline_barrier(
+                self.cb,
+                st,
+                st,
+                vk::DependencyFlags::empty(),
+                &mb,
+                &[],
+                &[],
+            );
         }
     }
 
     /// Fuellt `size` Bytes ab `off` mit dem 32-Bit-Wert `v` (danach `barrier()`)
     pub fn fill(&mut self, b: &Buffer, off: u64, size: u64, v: u32) {
-        unsafe { self.dev.device.cmd_fill_buffer(self.cb, b.buf, off, size, v) };
+        unsafe {
+            self.dev
+                .device
+                .cmd_fill_buffer(self.cb, b.buf, off, size, v)
+        };
     }
 
     /// Zeitstempel nach allen vorherigen Befehlen; liefert den Index fuer `times_ns`
     pub fn timestamp(&mut self) -> u32 {
         assert!(self.nq < MAX_QUERIES);
         unsafe {
-            self.dev.device.cmd_write_timestamp(self.cb, vk::PipelineStageFlags::BOTTOM_OF_PIPE, self.qpool, self.nq)
+            self.dev.device.cmd_write_timestamp(
+                self.cb,
+                vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                self.qpool,
+                self.nq,
+            )
         };
         self.nq += 1;
         self.nq - 1
@@ -193,7 +234,11 @@ impl Recorder {
         if !self.pending {
             return Ok(());
         }
-        let r = unsafe { self.dev.device.wait_for_fences(&[self.fence], true, timeout.as_nanos() as u64) };
+        let r = unsafe {
+            self.dev
+                .device
+                .wait_for_fences(&[self.fence], true, timeout.as_nanos() as u64)
+        };
         match r {
             Ok(()) => {
                 self.pending = false;
@@ -217,9 +262,17 @@ impl Recorder {
         }
         let mut raw = vec![0u64; self.nq as usize];
         unsafe {
-            self.dev.device.get_query_pool_results(self.qpool, 0, &mut raw, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT)?;
+            self.dev.device.get_query_pool_results(
+                self.qpool,
+                0,
+                &mut raw,
+                vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT,
+            )?;
         }
-        Ok(raw.iter().map(|&t| t as f64 * self.dev.info.timestamp_ns).collect())
+        Ok(raw
+            .iter()
+            .map(|&t| t as f64 * self.dev.info.timestamp_ns)
+            .collect())
     }
 }
 

@@ -6,8 +6,8 @@ use crate::sound::{is_sound_call, Sound};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::audio::{
-    AudioReply, AudioState, Inputs, InputsReply, Outputs, OutputsReply, SetInput, SetMute, SetOutput,
-    SetVolume, SERVICE,
+    AudioReply, AudioState, Inputs, InputsReply, Outputs, OutputsReply, SetInput, SetMute,
+    SetOutput, SetVolume, SERVICE,
 };
 use ultar_bus::messages::foreign::Microphones;
 use ultar_bus::messages::launcher::List;
@@ -76,7 +76,9 @@ impl AudioService {
 
     fn input_list(&self) -> Vec<ultar_bus::messages::audio::Output> {
         match &self.inputs {
-            Some((node, choice)) => crate::inputs::list(node, choice, self.other_output().as_deref()),
+            Some((node, choice)) => {
+                crate::inputs::list(node, choice, self.other_output().as_deref())
+            }
             None => Vec::new(),
         }
     }
@@ -206,7 +208,9 @@ impl Service for AudioService {
                 let _ = request.respond::<Inputs>(|_| Ok(InputsReply { inputs }));
                 return;
             }
-            m if m == SetInput::METHOD => request.decode::<SetInput>().map(|c| self.set_input(&c.id)),
+            m if m == SetInput::METHOD => {
+                request.decode::<SetInput>().map(|c| self.set_input(&c.id))
+            }
             m if m == SetVolume::METHOD => request
                 .decode::<SetVolume>()
                 .map(|c| self.mixer.set_volume(c.percent)),

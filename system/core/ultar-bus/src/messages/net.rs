@@ -389,7 +389,13 @@ mod tests {
             decode::<NetState>(&encode(&with_radio).unwrap()).unwrap(),
             with_radio
         );
-        let channel = |f| WifiRadio { frequency_mhz: f, ..radio.clone() }.channel();
+        let channel = |f| {
+            WifiRadio {
+                frequency_mhz: f,
+                ..radio.clone()
+            }
+            .channel()
+        };
         assert_eq!(
             [2412, 2472, 2484, 5745, 5955, 3000].map(channel),
             [Some(1), Some(13), Some(14), Some(149), Some(1), None]

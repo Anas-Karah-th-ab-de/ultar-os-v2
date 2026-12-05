@@ -66,23 +66,42 @@ mod tests {
     #[test]
     fn a_usable_5_ghz_access_point_goes_before_a_louder_2_4_ghz_one() {
         // the owner's router: channel 1 at -37 dBm, channel 36 at -53 dBm
-        assert_eq!(pick(vec![seen(0xd7, 2412, -37), seen(0xd8, 5180, -53)]), 0xd8);
-        assert_eq!(pick(vec![seen(0xd8, 5180, -53), seen(0xd7, 2412, -37)]), 0xd8);
+        assert_eq!(
+            pick(vec![seen(0xd7, 2412, -37), seen(0xd8, 5180, -53)]),
+            0xd8
+        );
+        assert_eq!(
+            pick(vec![seen(0xd8, 5180, -53), seen(0xd7, 2412, -37)]),
+            0xd8
+        );
         // right at the limit it still counts
         assert_eq!(pick(vec![seen(1, 2437, -30), seen(2, 5500, -70)]), 2);
     }
 
     #[test]
     fn a_5_ghz_access_point_too_weak_loses_to_2_4_ghz() {
-        assert_eq!(pick(vec![seen(0xd7, 2412, -50), seen(0xd8, 5180, -80)]), 0xd7);
-        assert_eq!(pick(vec![seen(0xd8, 5180, -71), seen(0xd7, 2412, -65)]), 0xd7);
+        assert_eq!(
+            pick(vec![seen(0xd7, 2412, -50), seen(0xd8, 5180, -80)]),
+            0xd7
+        );
+        assert_eq!(
+            pick(vec![seen(0xd8, 5180, -71), seen(0xd7, 2412, -65)]),
+            0xd7
+        );
         // both weak: the signal decides, whatever the band
         assert_eq!(pick(vec![seen(1, 2412, -85), seen(2, 5180, -78)]), 2);
     }
 
     #[test]
     fn among_equals_the_stronger_signal_decides() {
-        assert_eq!(pick(vec![seen(1, 5180, -60), seen(2, 5745, -48), seen(3, 2412, -20)]), 2);
+        assert_eq!(
+            pick(vec![
+                seen(1, 5180, -60),
+                seen(2, 5745, -48),
+                seen(3, 2412, -20)
+            ]),
+            2
+        );
         assert_eq!(pick(vec![seen(1, 2412, -60), seen(2, 2462, -48)]), 2);
         // 6 GHz counts as fast too
         assert_eq!(pick(vec![seen(1, 2412, -40), seen(2, 5955, -66)]), 2);

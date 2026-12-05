@@ -62,7 +62,9 @@ fn main() {
         Some("vocab") if args.len() >= 6 => ultar_infer::gpu::spec::vocab_cli(&args[2..]),
         _ => {
             eprintln!("Aufruf: ultar-infer info|desc|tensors <modell.gguf>");
-            eprintln!("        ultar-infer tokenize <modell.gguf> <text|@datei> [--no-parse-special]");
+            eprintln!(
+                "        ultar-infer tokenize <modell.gguf> <text|@datei> [--no-parse-special]"
+            );
             eprintln!("        ultar-infer cpu-gen <modell.gguf> <prompt|@datei> <n> [--threads N] [--dump-logits datei] [--chat] [--force ids]");
             eprintln!("        ultar-infer vkinfo | bw [modell] | kbench <modell> [N..] | kcheck <modell> | tokbench <modell> [N,N..] [Token]");
             std::process::exit(2);
@@ -76,7 +78,13 @@ fn main() {
 
 fn info(p: &Path) {
     let g = Gguf::open(p).expect("Modell oeffnen");
-    println!("arch={} tensors={} data_offset={} alignment={}", g.arch(), g.tensors.len(), g.data_offset, g.alignment);
+    println!(
+        "arch={} tensors={} data_offset={} alignment={}",
+        g.arch(),
+        g.tensors.len(),
+        g.data_offset,
+        g.alignment
+    );
     let total: usize = g.tensors.iter().map(|t| t.n_bytes).sum();
     println!("bytes={:.2} GB", total as f64 / 1e9);
 }
@@ -102,7 +110,10 @@ fn text_arg(a: &str) -> String {
 }
 
 fn flag_value<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(|s| s.as_str())
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1))
+        .map(|s| s.as_str())
 }
 
 fn tokenize(args: &[String]) {
@@ -121,12 +132,24 @@ fn cpu_gen(args: &[String]) {
     let n_gen: usize = args[2].parse().expect("n");
     let threads: usize = flag_value(args, "--threads")
         .map(|v| v.parse().expect("--threads"))
-        .unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1));
+        .unwrap_or_else(|| {
+            std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(1)
+        });
     let mut prompt = text_arg(&args[1]);
     if args.iter().any(|a| a == "--chat") {
-        prompt = chatml(&[ChatMsg { role: "user", content: &prompt }], true, false);
+        prompt = chatml(
+            &[ChatMsg {
+                role: "user",
+                content: &prompt,
+            }],
+            true,
+            false,
+        );
     }
-    let mut dump = flag_value(args, "--dump-logits").map(|p| std::fs::File::create(p).expect("Logit-Datei anlegen"));
+    let mut dump = flag_value(args, "--dump-logits")
+        .map(|p| std::fs::File::create(p).expect("Logit-Datei anlegen"));
     let forced: Option<Vec<u32>> = flag_value(args, "--force").map(|s| {
         let s = text_arg(s);
         s.trim()
@@ -152,12 +175,18 @@ fn cpu_gen(args: &[String]) {
         ultar_infer::cpu::ops::softmax_inplace(&mut probs);
         let top = top_k(&probs, 10);
         // --force: vorgegebene Folge einspeisen (Vergleich ohne Auseinanderlaufen), sonst greedy
-        let next = forced.as_ref().and_then(|f| f.get(step).copied()).unwrap_or(top[0] as u32);
+        let next = forced
+            .as_ref()
+            .and_then(|f| f.get(step).copied())
+            .unwrap_or(top[0] as u32);
         if let Some(f) = dump.as_mut() {
             let bytes: Vec<u8> = logits.iter().flat_map(|v| v.to_le_bytes()).collect();
             f.write_all(&bytes).expect("Logits schreiben");
         }
-        let tops: Vec<String> = top.iter().map(|&i| format!("{}:{:.6}", i, probs[i])).collect();
+        let tops: Vec<String> = top
+            .iter()
+            .map(|&i| format!("{}:{:.6}", i, probs[i]))
+            .collect();
         println!(
             "step={} id={} argmax={} piece={:?} top={}",
             step,
@@ -189,7 +218,10 @@ fn cpu_gen(args: &[String]) {
 fn tensors(p: &Path) {
     let g = Gguf::open(p).expect("Modell oeffnen");
     for t in &g.tensors {
-        println!("{:<40} {:>6?} {:?} off={} bytes={}", t.name, t.ty, t.dims, t.offset, t.n_bytes);
+        println!(
+            "{:<40} {:>6?} {:?} off={} bytes={}",
+            t.name, t.ty, t.dims, t.offset, t.n_bytes
+        );
     }
 }
 
@@ -245,15 +277,25 @@ fn kbench(p: &Path, rest: &[String]) -> Res {
     if cols.is_empty() {
         cols = vec![1, 4, 16];
     }
-    let ceiling = std::env::var("ULTAR_CEILING").ok().and_then(|s| s.parse().ok()).unwrap_or(0.0);
-    let ceiling = if ceiling > 0.0 { ceiling } else { vk::bench::bw(&ctx, Some((&g, &w)))? };
+    let ceiling = std::env::var("ULTAR_CEILING")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0.0);
+    let ceiling = if ceiling > 0.0 {
+        ceiling
+    } else {
+        vk::bench::bw(&ctx, Some((&g, &w)))?
+    };
     vk::bench::kbench(&ctx, &g, &w, ceiling, &cols)?;
     Ok(())
 }
 
 fn tokbench(p: &Path, rest: &[String]) -> Res {
     let (ctx, g, w) = load(p)?;
-    let ns: Vec<u32> = rest.first().map(|s| s.split(',').filter_map(|v| v.parse().ok()).collect()).unwrap_or_else(|| vec![1]);
+    let ns: Vec<u32> = rest
+        .first()
+        .map(|s| s.split(',').filter_map(|v| v.parse().ok()).collect())
+        .unwrap_or_else(|| vec![1]);
     let tokens = rest.get(1).and_then(|s| s.parse().ok()).unwrap_or(20);
     for n in ns {
         vk::tokbench::tokbench(&ctx, &g, &w, n, tokens)?;

@@ -7,7 +7,10 @@ use ultar_infer::vk::{Ctx, MemKind};
 struct Rng(u64);
 impl Rng {
     fn f(&mut self) -> f32 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((self.0 >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
     }
     fn v(&mut self, n: usize, s: f32) -> Vec<f32> {
@@ -27,7 +30,10 @@ fn ctx() -> Option<Ctx> {
 
 fn max_rel(a: &[f32], b: &[f64]) -> f64 {
     let m = b.iter().fold(0f64, |x, y| x.max(y.abs())).max(1e-30);
-    a.iter().zip(b).fold(0f64, |x, (&p, &q)| x.max((p as f64 - q).abs())) / m
+    a.iter()
+        .zip(b)
+        .fold(0f64, |x, (&p, &q)| x.max((p as f64 - q).abs()))
+        / m
 }
 
 fn silu(x: f64) -> f64 {
@@ -61,8 +67,15 @@ fn conv_and_deltanet() {
     let bo = ctx.buffer((4096 * nc * 4) as u64, MemKind::Device).unwrap();
     let mut rec = ctx.recorder().unwrap();
     rec.begin().unwrap();
-    s.conv_step(&mut rec, bx.addr, ch as u32, bw.addr, bs.addr, by.addr, ch as u32, 0, ch as u32, nc as u32).unwrap();
-    s.dn_step(&mut rec, bu.addr, ch as u32, ba.addr, bb.addr, 32, bdt.addr, bam.addr, bss.addr, bo.addr, 4096, 0, nc as u32, 1e-6).unwrap();
+    s.conv_step(
+        &mut rec, bx.addr, ch as u32, bw.addr, bs.addr, by.addr, ch as u32, 0, ch as u32, nc as u32,
+    )
+    .unwrap();
+    s.dn_step(
+        &mut rec, bu.addr, ch as u32, ba.addr, bb.addr, 32, bdt.addr, bam.addr, bss.addr, bo.addr,
+        4096, 0, nc as u32, 1e-6,
+    )
+    .unwrap();
     rec.run().unwrap();
 
     // Conv-Referenz
@@ -71,7 +84,10 @@ fn conv_and_deltanet() {
     for c in 0..ch {
         for col in 0..nc {
             let v = x[col * ch + c] as f64;
-            let acc = sr[c * 3] * w[c * 4] as f64 + sr[c * 3 + 1] * w[c * 4 + 1] as f64 + sr[c * 3 + 2] * w[c * 4 + 2] as f64 + v * w[c * 4 + 3] as f64;
+            let acc = sr[c * 3] * w[c * 4] as f64
+                + sr[c * 3 + 1] * w[c * 4 + 1] as f64
+                + sr[c * 3 + 2] * w[c * 4 + 2] as f64
+                + v * w[c * 4 + 3] as f64;
             yr[col * ch + c] = silu(acc);
             sr[c * 3] = sr[c * 3 + 1];
             sr[c * 3 + 1] = sr[c * 3 + 2];
@@ -104,7 +120,8 @@ fn conv_and_deltanet() {
                 let sk: f64 = row.iter().zip(&k).map(|(s, k)| s * k).sum();
                 let d = beta * (uc[4096 + h * 128 + j] as f64 - sk);
                 row.iter_mut().zip(&k).for_each(|(s, k)| *s += k * d);
-                orf[col * 4096 + h * 128 + j] = row.iter().zip(&q).map(|(s, q)| s * q).sum::<f64>() / (128f64).sqrt();
+                orf[col * 4096 + h * 128 + j] =
+                    row.iter().zip(&q).map(|(s, q)| s * q).sum::<f64>() / (128f64).sqrt();
             }
         }
     }
@@ -138,9 +155,19 @@ fn attention() {
         let dev = |bytes: usize| ctx.buffer(bytes as u64, MemKind::Device).unwrap();
         let (kc, vc) = (dev(ctxn * nkv * hd * eb), dev(ctxn * nkv * hd * eb));
         let (bqn, bkn, brope, pos) = (dev(hd * 4), dev(hd * 4), dev(rope.len() * 4), dev(16));
-        let (qg, bk, bv, qo) = (dev(nc * nh * hd * 8), dev(nc * nkv * hd * 4), dev(nc * nkv * hd * 4), dev(nc * nh * hd * 4));
+        let (qg, bk, bv, qo) = (
+            dev(nc * nh * hd * 8),
+            dev(nc * nkv * hd * 4),
+            dev(nc * nkv * hd * 4),
+            dev(nc * nh * hd * 4),
+        );
         let maxc = (ctxn as u32).div_ceil(128);
-        let part = ctx.buffer(SeqKernels::attn_part_bytes(nh as u32, maxc, nc as u32), MemKind::Device).unwrap();
+        let part = ctx
+            .buffer(
+                SeqKernels::attn_part_bytes(nh as u32, maxc, nc as u32),
+                MemKind::Device,
+            )
+            .unwrap();
         let out = dev(nc * nh * hd * 4);
         bqn.write(0, &qn);
         bkn.write(0, &kn);
@@ -148,16 +175,29 @@ fn attention() {
         let norm_rope = |x: &[f32], w: &[f32], p: usize| -> Vec<f64> {
             let ms = x.iter().map(|&v| (v as f64) * (v as f64)).sum::<f64>() / hd as f64;
             let sc = 1.0 / (ms + 1e-6).sqrt();
-            let y: Vec<f64> = x.iter().zip(w).map(|(&v, &w)| v as f64 * sc * w as f64).collect();
+            let y: Vec<f64> = x
+                .iter()
+                .zip(w)
+                .map(|(&v, &w)| v as f64 * sc * w as f64)
+                .collect();
             let mut o = y.clone();
             for i in 0..32 {
-                let (c, s) = (rope[(p * 32 + i) * 2] as f64, rope[(p * 32 + i) * 2 + 1] as f64);
+                let (c, s) = (
+                    rope[(p * 32 + i) * 2] as f64,
+                    rope[(p * 32 + i) * 2 + 1] as f64,
+                );
                 o[i] = y[i] * c - y[i + 32] * s;
                 o[i + 32] = y[i] * s + y[i + 32] * c;
             }
             o
         };
-        let rnd = |v: f64| if kv32 { v } else { half::f16::from_f64(v).to_f64() };
+        let rnd = |v: f64| {
+            if kv32 {
+                v
+            } else {
+                half::f16::from_f64(v).to_f64()
+            }
+        };
         let mut kref: Vec<Vec<f64>> = vec![vec![]; ctxn * nkv];
         let mut vref: Vec<Vec<f64>> = vec![vec![]; ctxn * nkv];
         let total = 300usize;
@@ -173,15 +213,55 @@ fn attention() {
             pos.write(0, &[p0 as u32]);
             let mut rec = ctx.recorder().unwrap();
             rec.begin().unwrap();
-            s.attn_prep(&mut rec, qg.addr, (nh * hd * 2) as u32, bk.addr, bv.addr, (nkv * hd) as u32, bqn.addr, bkn.addr, brope.addr, pos.addr, qo.addr, kc.addr, vc.addr, nh as u32, nkv as u32, 64, n as u32, 1e-6).unwrap();
+            s.attn_prep(
+                &mut rec,
+                qg.addr,
+                (nh * hd * 2) as u32,
+                bk.addr,
+                bv.addr,
+                (nkv * hd) as u32,
+                bqn.addr,
+                bkn.addr,
+                brope.addr,
+                pos.addr,
+                qo.addr,
+                kc.addr,
+                vc.addr,
+                nh as u32,
+                nkv as u32,
+                64,
+                n as u32,
+                1e-6,
+            )
+            .unwrap();
             rec.barrier();
-            s.attn(&mut rec, qo.addr, kc.addr, vc.addr, pos.addr, part.addr, qg.addr, (nh * hd * 2) as u32, out.addr, (nh * hd) as u32, nh as u32, nkv as u32, maxc, n as u32).unwrap();
+            s.attn(
+                &mut rec,
+                qo.addr,
+                kc.addr,
+                vc.addr,
+                pos.addr,
+                part.addr,
+                qg.addr,
+                (nh * hd * 2) as u32,
+                out.addr,
+                (nh * hd) as u32,
+                nh as u32,
+                nkv as u32,
+                maxc,
+                n as u32,
+            )
+            .unwrap();
             rec.run().unwrap();
             for c in 0..n {
                 for h in 0..nkv {
                     let ks = &kv[(c * nkv + h) * hd..(c * nkv + h + 1) * hd];
-                    kref[(p0 + c) * nkv + h] = norm_rope(ks, &kn, p0 + c).into_iter().map(rnd).collect();
-                    vref[(p0 + c) * nkv + h] = vv[(c * nkv + h) * hd..(c * nkv + h + 1) * hd].iter().map(|&v| rnd(v as f64)).collect();
+                    kref[(p0 + c) * nkv + h] =
+                        norm_rope(ks, &kn, p0 + c).into_iter().map(rnd).collect();
+                    vref[(p0 + c) * nkv + h] = vv[(c * nkv + h) * hd..(c * nkv + h + 1) * hd]
+                        .iter()
+                        .map(|&v| rnd(v as f64))
+                        .collect();
                 }
             }
             if p0 + n >= total {
@@ -191,13 +271,26 @@ fn attention() {
                     let l = p0 + c + 1;
                     for h in 0..nh {
                         let kvh = h / (nh / nkv);
-                        let q = norm_rope(&qgv[(c * nh + h) * 2 * hd..(c * nh + h) * 2 * hd + hd], &qn, p0 + c);
-                        let sc: Vec<f64> = (0..l).map(|t| q.iter().zip(&kref[t * nkv + kvh]).map(|(a, b)| a * b).sum::<f64>() / 16.0).collect();
+                        let q = norm_rope(
+                            &qgv[(c * nh + h) * 2 * hd..(c * nh + h) * 2 * hd + hd],
+                            &qn,
+                            p0 + c,
+                        );
+                        let sc: Vec<f64> = (0..l)
+                            .map(|t| {
+                                q.iter()
+                                    .zip(&kref[t * nkv + kvh])
+                                    .map(|(a, b)| a * b)
+                                    .sum::<f64>()
+                                    / 16.0
+                            })
+                            .collect();
                         let m = sc.iter().cloned().fold(f64::MIN, f64::max);
                         let e: Vec<f64> = sc.iter().map(|s| (s - m).exp()).collect();
                         let z: f64 = e.iter().sum();
                         for d in 0..hd {
-                            let o: f64 = (0..l).map(|t| e[t] * vref[t * nkv + kvh][d]).sum::<f64>() / z;
+                            let o: f64 =
+                                (0..l).map(|t| e[t] * vref[t * nkv + kvh][d]).sum::<f64>() / z;
                             let g = qgv[(c * nh + h) * 2 * hd + hd + d] as f64;
                             want[(c * nh + h) * hd + d] = o / (1.0 + (-g).exp());
                         }
@@ -206,7 +299,10 @@ fn attention() {
                 let e = max_rel(&got, &want);
                 println!("Attention kv32={kv32}: L bis {total}, max. rel. Fehler {e:.2e}");
                 // f16: Rundung von K/V kann in Grenzfaellen um 1 ulp von der f64-Referenz abweichen
-                assert!(e < if kv32 { 1e-4 } else { 2e-3 }, "Attention kv32={kv32}: {e}");
+                assert!(
+                    e < if kv32 { 1e-4 } else { 2e-3 },
+                    "Attention kv32={kv32}: {e}"
+                );
             }
             p0 += n;
         }
@@ -239,7 +335,13 @@ fn matvec_f_q8_0() {
         }
         let bw = ctx.buffer(raw.len() as u64, MemKind::Device).unwrap();
         bw.write(0, &raw);
-        let w = WRef { addr: bw.addr, ty: GgmlType::Q8_0, ne: [k as u64, m as u64, 1], row_bytes: rb as u64, n_bytes: raw.len() as u64 };
+        let w = WRef {
+            addr: bw.addr,
+            ty: GgmlType::Q8_0,
+            ne: [k as u64, m as u64, 1],
+            row_bytes: rb as u64,
+            n_bytes: raw.len() as u64,
+        };
         for &n in &[1usize, 3, 8, 11] {
             let x = r.v(k * n, 1.0);
             let bx = ctx.buffer((x.len() * 4) as u64, MemKind::Device).unwrap();
@@ -247,9 +349,15 @@ fn matvec_f_q8_0() {
             let by = ctx.buffer((m * n * 4) as u64, MemKind::Device).unwrap();
             let mut rec = ctx.recorder().unwrap();
             rec.begin().unwrap();
-            s.matvec_f(&mut rec, &w, m as u64, bx.addr, k as u32, by.addr, m as u32, n as u32, false).unwrap();
+            s.matvec_f(
+                &mut rec, &w, m as u64, bx.addr, k as u32, by.addr, m as u32, n as u32, false,
+            )
+            .unwrap();
             rec.run().unwrap();
-            let want: Vec<f64> = (0..n).flat_map(|c| (0..m).map(move |row| (c, row))).map(|(c, row)| (0..k).map(|i| wf[row * k + i] * x[c * k + i] as f64).sum()).collect();
+            let want: Vec<f64> = (0..n)
+                .flat_map(|c| (0..m).map(move |row| (c, row)))
+                .map(|(c, row)| (0..k).map(|i| wf[row * k + i] * x[c * k + i] as f64).sum())
+                .collect();
             let e = max_rel(&by.read::<f32>(0, m * n), &want);
             println!("mvf q8_0 K={k} M={m} N={n}: max. rel. Fehler {e:.2e}");
             assert!(e < 1e-5, "mvf K={k} N={n}: {e}");

@@ -260,10 +260,16 @@ mod tests {
         assert_eq!(r.bssid, "34:0a:33:f5:3a:d8");
         assert_eq!((r.frequency_mhz, r.channel()), (5180, Some(36)));
         assert_eq!(r.security, WifiSecurity::Wpa2Personal);
-        assert_eq!((r.standard, r.width_mhz), (Some(WifiStandard::Ac), Some(80)));
+        assert_eq!(
+            (r.standard, r.width_mhz),
+            (Some(WifiStandard::Ac), Some(80))
+        );
         // a driver that does not say (Linux): the access point alone
         let r = radio(&air, None);
-        assert_eq!((r.standard, r.width_mhz, r.channel()), (None, None, Some(36)));
+        assert_eq!(
+            (r.standard, r.width_mhz, r.channel()),
+            (None, None, Some(36))
+        );
     }
 
     #[test]

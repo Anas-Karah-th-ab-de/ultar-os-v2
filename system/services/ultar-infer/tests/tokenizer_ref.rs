@@ -63,6 +63,11 @@ fn model_desc_qwen35moe() {
     assert_eq!(d.head_dim, 256);
     assert_eq!(d.n_vocab, 248320);
     assert_eq!(d.ssm.conv_channels(), 8192);
-    let full: Vec<usize> = d.layers.iter().filter(|l| l.kind == LayerKind::FullAttention).map(|l| l.index).collect();
+    let full: Vec<usize> = d
+        .layers
+        .iter()
+        .filter(|l| l.kind == LayerKind::FullAttention)
+        .map(|l| l.index)
+        .collect();
     assert_eq!(full, vec![3, 7, 11, 15, 19, 23, 27, 31, 35, 39]);
 }

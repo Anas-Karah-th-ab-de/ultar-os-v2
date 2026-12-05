@@ -14,7 +14,9 @@ const PLACE: &str = "files://documents/a.docx";
 fn bench(tag: &str) -> Option<(PathBuf, Office)> {
     let var = |n: &str| std::env::var(n).ok().filter(|v| !v.is_empty());
     let (Some(bin), Some(doc)) = (var("ULTAR_OFFICE_BIN"), var("ULTAR_OFFICE_DOC")) else {
-        eprintln!("real_office: ULTAR_OFFICE_BIN / ULTAR_OFFICE_DOC are not set – nothing was checked");
+        eprintln!(
+            "real_office: ULTAR_OFFICE_BIN / ULTAR_OFFICE_DOC are not set – nothing was checked"
+        );
         return None;
     };
     let root = std::env::temp_dir().join(format!("ultar-office-real-{tag}-{}", std::process::id()));
@@ -57,17 +59,29 @@ fn word(text: &str) -> String {
 
 #[test]
 fn the_real_program_reads_changes_after_a_yes_and_refuses_the_rest() {
-    let Some((root, office)) = bench("all") else { return };
+    let Some((root, office)) = bench("all") else {
+        return;
+    };
     let areas = root.join("areas");
     let file = areas.join("documents/a.docx");
     let before = std::fs::read(&file).unwrap();
-    let call = |change: bool, tool: &str, args: &str, place: &str| run(&office, &job(change, tool, args, place, &areas).unwrap());
+    let call = |change: bool, tool: &str, args: &str, place: &str| {
+        run(&office, &job(change, tool, args, place, &areas).unwrap())
+    };
 
     // reading: the text comes back, the file stays as it was
     let text = call(false, "docx_get_text", "{}", PLACE).unwrap();
-    eprintln!("real_office: read {} bytes: {}", text.len(), text.chars().take(120).collect::<String>());
+    eprintln!(
+        "real_office: read {} bytes: {}",
+        text.len(),
+        text.chars().take(120).collect::<String>()
+    );
     assert!(text.len() > 20, "no text: {text}");
-    assert_eq!(std::fs::read(&file).unwrap(), before, "reading changed the file");
+    assert_eq!(
+        std::fs::read(&file).unwrap(),
+        before,
+        "reading changed the file"
+    );
 
     // a changing tool in a reading call: the program itself says no, the file stays
     let body: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -76,23 +90,51 @@ fn the_real_program_reads_changes_after_a_yes_and_refuses_the_rest() {
     let refused = call(false, "docx_replace_text", &replace, PLACE);
     eprintln!("real_office: read-only answer: {refused:?}");
     assert!(refused.is_err());
-    assert_eq!(std::fs::read(&file).unwrap(), before, "a refused change changed the file");
+    assert_eq!(
+        std::fs::read(&file).unwrap(),
+        before,
+        "a refused change changed the file"
+    );
 
     // the change: saved to the same file, read back
     let changed = call(true, "docx_replace_text", &replace, PLACE).unwrap();
     eprintln!("real_office: change answer: {changed}");
     let answer: serde_json::Value = serde_json::from_str(&changed).unwrap();
-    assert!(answer["replaced"].as_u64().unwrap_or(0) >= 1, "nothing was replaced");
-    assert_ne!(std::fs::read(&file).unwrap(), before, "the change was not saved");
+    assert!(
+        answer["replaced"].as_u64().unwrap_or(0) >= 1,
+        "nothing was replaced"
+    );
+    assert_ne!(
+        std::fs::read(&file).unwrap(),
+        before,
+        "the change was not saved"
+    );
     // the document as it was before the change lies in the app's data
-    let copies: Vec<_> = std::fs::read_dir(root.join("data/backups")).unwrap().flatten().collect();
+    let copies: Vec<_> = std::fs::read_dir(root.join("data/backups"))
+        .unwrap()
+        .flatten()
+        .collect();
     assert_eq!(copies.len(), 1, "one copy for one saved change");
-    assert_eq!(std::fs::read(copies[0].path()).unwrap(), before, "the copy is the document before the change");
+    assert_eq!(
+        std::fs::read(copies[0].path()).unwrap(),
+        before,
+        "the copy is the document before the change"
+    );
     let after = call(false, "docx_get_text", "{}", PLACE).unwrap();
-    assert!(after.contains("ULTARTEST"), "the new text is not in the document");
+    assert!(
+        after.contains("ULTARTEST"),
+        "the new text is not in the document"
+    );
 
     // a file outside the areas never reaches the program; an address made to leave them neither
-    assert!(job(false, "docx_get_text", "{}", "files://documents/../../outside/secret.docx", &areas).is_err());
+    assert!(job(
+        false,
+        "docx_get_text",
+        "{}",
+        "files://documents/../../outside/secret.docx",
+        &areas
+    )
+    .is_err());
     let outside = std::fs::read(root.join("outside/secret.docx")).unwrap();
     assert_eq!(outside, before);
 

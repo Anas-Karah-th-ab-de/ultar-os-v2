@@ -34,8 +34,12 @@ pub struct Variant {
 impl Variant {
     pub fn from_env() -> Self {
         Variant {
-            gdn_div: std::env::var("ULTAR_GDN_MAP").map(|v| v == "div").unwrap_or(false),
-            kv_f16: std::env::var("ULTAR_KV_F16").map(|v| v == "1").unwrap_or(false),
+            gdn_div: std::env::var("ULTAR_GDN_MAP")
+                .map(|v| v == "div")
+                .unwrap_or(false),
+            kv_f16: std::env::var("ULTAR_KV_F16")
+                .map(|v| v == "1")
+                .unwrap_or(false),
         }
     }
 }
@@ -57,7 +61,16 @@ impl<'g> CpuModel<'g> {
         let small = desc.layers.iter().map(|l| Self::load_small(g, l)).collect();
         let output_norm = ops::load_f32(g, &desc.output_norm);
         let variant = Variant::from_env();
-        let mut m = CpuModel { g, desc, small, output_norm, state: Vec::new(), n_past: 0, threads, variant };
+        let mut m = CpuModel {
+            g,
+            desc,
+            small,
+            output_norm,
+            state: Vec::new(),
+            n_past: 0,
+            threads,
+            variant,
+        };
         m.reset();
         m
     }
@@ -96,7 +109,10 @@ impl<'g> CpuModel<'g> {
             .layers
             .iter()
             .map(|l| match l.mixer {
-                Mixer::Full(_) => LayerState::Full { k: Vec::new(), v: Vec::new() },
+                Mixer::Full(_) => LayerState::Full {
+                    k: Vec::new(),
+                    v: Vec::new(),
+                },
                 Mixer::Linear(_) => LayerState::Linear {
                     conv: vec![0.0; (ssm.conv_kernel - 1) * ssm.conv_channels()],
                     ssm: vec![0.0; ssm.n_v_heads * ssm.head_v_dim() * ssm.head_v_dim()],
@@ -118,7 +134,11 @@ impl<'g> CpuModel<'g> {
         let emb = Mat::new(g, &d.tok_embd);
         let mut x = vec![0.0f32; n_embd];
         let rb = emb.ty.row_bytes(n_embd);
-        crate::quant::dequant_row(emb.ty, &emb.data[token as usize * rb..(token as usize + 1) * rb], &mut x);
+        crate::quant::dequant_row(
+            emb.ty,
+            &emb.data[token as usize * rb..(token as usize + 1) * rb],
+            &mut x,
+        );
 
         let mut xn = vec![0.0f32; n_embd];
         for il in 0..d.layers.len() {
@@ -173,9 +193,21 @@ fn full_attn(
     let mut v = vec![0.0f32; nkv * hd];
     ops::matvec_batch(
         vec![
-            Job { w: Mat::new(g, &fa.wq), x: xn, out: &mut qf },
-            Job { w: Mat::new(g, &fa.wk), x: xn, out: &mut k },
-            Job { w: Mat::new(g, &fa.wv), x: xn, out: &mut v },
+            Job {
+                w: Mat::new(g, &fa.wq),
+                x: xn,
+                out: &mut qf,
+            },
+            Job {
+                w: Mat::new(g, &fa.wk),
+                x: xn,
+                out: &mut k,
+            },
+            Job {
+                w: Mat::new(g, &fa.wv),
+                x: xn,
+                out: &mut v,
+            },
         ],
         threads,
     );
@@ -184,9 +216,20 @@ fn full_attn(
     let mut gate = vec![0.0f32; nh * hd];
     for h in 0..nh {
         let src = &qf[h * 2 * hd..(h + 1) * 2 * hd];
-        ops::rms_norm(&src[..hd], &s.q_norm, d.rms_eps, &mut q[h * hd..(h + 1) * hd]);
+        ops::rms_norm(
+            &src[..hd],
+            &s.q_norm,
+            d.rms_eps,
+            &mut q[h * hd..(h + 1) * hd],
+        );
         gate[h * hd..(h + 1) * hd].copy_from_slice(&src[hd..]);
-        ops::rope_neox(&mut q[h * hd..(h + 1) * hd], pos, d.rope.n_rot, d.rope.freq_base, d.rope.freq_scale);
+        ops::rope_neox(
+            &mut q[h * hd..(h + 1) * hd],
+            pos,
+            d.rope.n_rot,
+            d.rope.freq_base,
+            d.rope.freq_scale,
+        );
     }
     for h in 0..nkv {
         let kh = &mut k[h * hd..(h + 1) * hd];
@@ -256,15 +299,33 @@ fn linear_attn(
     let mut alpha = vec![0.0f32; nv];
     ops::matvec_batch(
         vec![
-            Job { w: Mat::new(g, &la.wqkv), x: xn, out: &mut qkv },
-            Job { w: Mat::new(g, &la.wgate), x: xn, out: &mut z },
-            Job { w: Mat::new(g, &la.beta), x: xn, out: &mut beta },
-            Job { w: Mat::new(g, &la.alpha), x: xn, out: &mut alpha },
+            Job {
+                w: Mat::new(g, &la.wqkv),
+                x: xn,
+                out: &mut qkv,
+            },
+            Job {
+                w: Mat::new(g, &la.wgate),
+                x: xn,
+                out: &mut z,
+            },
+            Job {
+                w: Mat::new(g, &la.beta),
+                x: xn,
+                out: &mut beta,
+            },
+            Job {
+                w: Mat::new(g, &la.alpha),
+                x: xn,
+                out: &mut alpha,
+            },
         ],
         threads,
     );
     // beta = sigmoid, gate g = softplus(alpha + dt_bias) * ssm_a
-    let gdecay: Vec<f32> = (0..nv).map(|h| ops::softplus(alpha[h] + s.dt_bias[h]) * s.ssm_a[h]).collect();
+    let gdecay: Vec<f32> = (0..nv)
+        .map(|h| ops::softplus(alpha[h] + s.dt_bias[h]) * s.ssm_a[h])
+        .collect();
     for b in beta.iter_mut() {
         *b = ops::sigmoid(*b);
     }
@@ -339,7 +400,11 @@ fn moe_ffn(g: &Gguf, d: &ModelDesc, f: &MoeFfn, xn: &[f32], threads: usize) -> V
     ops::matvec(Mat::new(g, &f.router), xn, &mut probs, threads);
     ops::softmax_inplace(&mut probs);
     let sel = top_k(&probs, k);
-    let wsum: f32 = sel.iter().map(|&e| probs[e]).sum::<f32>().max(6.103515625e-5);
+    let wsum: f32 = sel
+        .iter()
+        .map(|&e| probs[e])
+        .sum::<f32>()
+        .max(6.103515625e-5);
     let weights: Vec<f32> = sel.iter().map(|&e| probs[e] / wsum).collect();
 
     let ffs = d.n_ff_shexp;
@@ -352,29 +417,69 @@ fn moe_ffn(g: &Gguf, d: &ModelDesc, f: &MoeFfn, xn: &[f32], threads: usize) -> V
     {
         let mut jobs = Vec::new();
         for ((&e, gch), uch) in sel.iter().zip(gate.chunks_mut(ff)).zip(up.chunks_mut(ff)) {
-            jobs.push(Job { w: Mat::expert(g, &f.gate_exps, e), x: xn, out: gch });
-            jobs.push(Job { w: Mat::expert(g, &f.up_exps, e), x: xn, out: uch });
+            jobs.push(Job {
+                w: Mat::expert(g, &f.gate_exps, e),
+                x: xn,
+                out: gch,
+            });
+            jobs.push(Job {
+                w: Mat::expert(g, &f.up_exps, e),
+                x: xn,
+                out: uch,
+            });
         }
         if has_shared {
-            jobs.push(Job { w: Mat::new(g, f.shared_gate.as_ref().unwrap()), x: xn, out: &mut sg });
-            jobs.push(Job { w: Mat::new(g, f.shared_up.as_ref().unwrap()), x: xn, out: &mut su });
+            jobs.push(Job {
+                w: Mat::new(g, f.shared_gate.as_ref().unwrap()),
+                x: xn,
+                out: &mut sg,
+            });
+            jobs.push(Job {
+                w: Mat::new(g, f.shared_up.as_ref().unwrap()),
+                x: xn,
+                out: &mut su,
+            });
             if let Some(gi) = &f.shared_gate_inp {
-                jobs.push(Job { w: Mat::new(g, gi), x: xn, out: &mut sgate });
+                jobs.push(Job {
+                    w: Mat::new(g, gi),
+                    x: xn,
+                    out: &mut sgate,
+                });
             }
         }
         ops::matvec_batch(jobs, threads);
     }
-    let act: Vec<f32> = gate.iter().zip(&up).map(|(&a, &b)| ops::silu(a) * b).collect();
-    let sact: Vec<f32> = sg.iter().zip(&su).map(|(&a, &b)| ops::silu(a) * b).collect();
+    let act: Vec<f32> = gate
+        .iter()
+        .zip(&up)
+        .map(|(&a, &b)| ops::silu(a) * b)
+        .collect();
+    let sact: Vec<f32> = sg
+        .iter()
+        .zip(&su)
+        .map(|(&a, &b)| ops::silu(a) * b)
+        .collect();
     let mut downs = vec![0.0f32; k * d.n_embd];
     let mut sdown = vec![0.0f32; d.n_embd];
     {
         let mut jobs = Vec::new();
-        for ((&e, a), o) in sel.iter().zip(act.chunks(ff)).zip(downs.chunks_mut(d.n_embd)) {
-            jobs.push(Job { w: Mat::expert(g, &f.down_exps, e), x: a, out: o });
+        for ((&e, a), o) in sel
+            .iter()
+            .zip(act.chunks(ff))
+            .zip(downs.chunks_mut(d.n_embd))
+        {
+            jobs.push(Job {
+                w: Mat::expert(g, &f.down_exps, e),
+                x: a,
+                out: o,
+            });
         }
         if has_shared {
-            jobs.push(Job { w: Mat::new(g, f.shared_down.as_ref().unwrap()), x: &sact, out: &mut sdown });
+            jobs.push(Job {
+                w: Mat::new(g, f.shared_down.as_ref().unwrap()),
+                x: &sact,
+                out: &mut sdown,
+            });
         }
         ops::matvec_batch(jobs, threads);
     }
@@ -385,7 +490,11 @@ fn moe_ffn(g: &Gguf, d: &ModelDesc, f: &MoeFfn, xn: &[f32], threads: usize) -> V
         }
     }
     if has_shared {
-        let sgv = if f.shared_gate_inp.is_some() { ops::sigmoid(sgate[0]) } else { 1.0 };
+        let sgv = if f.shared_gate_inp.is_some() {
+            ops::sigmoid(sgate[0])
+        } else {
+            1.0
+        };
         for (o, &v) in out.iter_mut().zip(&sdown) {
             *o += v * sgv;
         }
@@ -396,7 +505,11 @@ fn moe_ffn(g: &Gguf, d: &ModelDesc, f: &MoeFfn, xn: &[f32], threads: usize) -> V
 /// Indizes der k groessten Werte, absteigend (bei Gleichstand kleinerer Index zuerst)
 pub fn top_k(v: &[f32], k: usize) -> Vec<usize> {
     let mut idx: Vec<usize> = (0..v.len()).collect();
-    idx.sort_by(|&a, &b| v[b].partial_cmp(&v[a]).unwrap_or(std::cmp::Ordering::Equal).then(a.cmp(&b)));
+    idx.sort_by(|&a, &b| {
+        v[b].partial_cmp(&v[a])
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.cmp(&b))
+    });
     idx.truncate(k);
     idx
 }

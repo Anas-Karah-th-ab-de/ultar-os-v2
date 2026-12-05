@@ -298,7 +298,11 @@ mod tests {
         assert_eq!(ifs.wifi_negotiated("wlan0"), None);
         std::fs::write(dir.join("ultar_wifi"), "").unwrap();
         assert_eq!(ifs.wifi_negotiated("wlan0"), None);
-        std::fs::write(dir.join("ultar_wifi"), "standard=ac\nwidth=80\nchannel=36\nrate=866\n").unwrap();
+        std::fs::write(
+            dir.join("ultar_wifi"),
+            "standard=ac\nwidth=80\nchannel=36\nrate=866\n",
+        )
+        .unwrap();
         let n = ifs.wifi_negotiated("wlan0").unwrap();
         assert_eq!((n.standard.as_deref(), n.width_mhz), (Some("ac"), Some(80)));
         assert_eq!(ifs.wifi_negotiated("../wlan0"), None);

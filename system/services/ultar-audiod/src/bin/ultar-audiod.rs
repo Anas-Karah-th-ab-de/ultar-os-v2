@@ -21,8 +21,8 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use ultar_audiod::device::{AlsaDevice, Device, FileDevice, NodeDevice, SplitDevice};
-use ultar_audiod::inputs::Choice;
 use ultar_audiod::engine::{Engine, Opener};
+use ultar_audiod::inputs::Choice;
 use ultar_audiod::nodecards::NodeCards;
 use ultar_audiod::sound::listeners;
 use ultar_audiod::AudioService;
@@ -59,9 +59,13 @@ fn opener(args: &CommonArgs, mic: &Choice) -> Result<Option<Opener>, Msg> {
             let play = NodeDevice::open(other.as_deref().unwrap_or(&node))?;
             let output = id.filter(|_| other.is_some());
             // a microphone that does not open leaves the card that plays as it is
-            let split = ultar_audiod::inputs::mic_node(&node, &mic, output).and_then(|p| NodeDevice::open_mic(&p).ok());
+            let split = ultar_audiod::inputs::mic_node(&node, &mic, output)
+                .and_then(|p| NodeDevice::open_mic(&p).ok());
             Ok(match split {
-                Some(m) => Box::new(SplitDevice { play: Box::new(play), mic: Box::new(m) }) as Box<dyn Device>,
+                Some(m) => Box::new(SplitDevice {
+                    play: Box::new(play),
+                    mic: Box::new(m),
+                }) as Box<dyn Device>,
                 None => Box::new(play),
             })
         })));

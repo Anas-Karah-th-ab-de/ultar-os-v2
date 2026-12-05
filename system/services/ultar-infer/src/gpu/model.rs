@@ -14,7 +14,9 @@ use std::time::Duration;
 use crate::gguf::Gguf;
 use crate::model::{LayerKind, ModelDesc};
 use crate::vk::kernels_seq::{SeqKernels, ATTN_CHUNK};
-use crate::vk::{Buffer, Ctx, EltOp, Kernels, MemKind, QAct, Recorder, VkError, VkResult, WRef, Weights};
+use crate::vk::{
+    Buffer, Ctx, EltOp, Kernels, MemKind, QAct, Recorder, VkError, VkResult, WRef, Weights,
+};
 
 /// Hoechste Spaltenzahl eines Blocks
 pub const MAXN: u32 = 16;
@@ -202,23 +204,34 @@ pub struct GpuModel<'a> {
 
 /// Versuch: MoE gruppiert nach Experten (`ULTAR_MOEG=1`; gemessen langsamer, siehe `docs/integration/ultar-infer.md` (Prüfung, Teil C) → aus)
 pub(crate) fn moe_grouped() -> bool {
-    std::env::var("ULTAR_MOEG").map(|v| v == "1").unwrap_or(false)
+    std::env::var("ULTAR_MOEG")
+        .map(|v| v == "1")
+        .unwrap_or(false)
 }
 
 /// Versuch (`ULTAR_MTP_H=raw`): MTP bekommt den Endzustand vor statt nach der Endnorm
 pub(crate) fn mtp_h_raw() -> bool {
-    std::env::var("ULTAR_MTP_H").map(|v| v == "raw").unwrap_or(false)
+    std::env::var("ULTAR_MTP_H")
+        .map(|v| v == "raw")
+        .unwrap_or(false)
 }
 
 fn wget(g: &Gguf, w: &Weights, name: &str) -> VkResult<WRef> {
-    w.get(g, name).ok_or_else(|| VkError(format!("Tensor {name} fehlt")))
+    w.get(g, name)
+        .ok_or_else(|| VkError(format!("Tensor {name} fehlt")))
 }
 
 impl<'a> GpuModel<'a> {
     pub fn new(ctx: &'a Ctx, g: &'a Gguf, w: &'a Weights, opts: Opts) -> VkResult<GpuModel<'a>> {
         let desc = ModelDesc::from_gguf(g).map_err(|e| VkError(e.to_string()))?;
-        if desc.n_embd != D as usize || desc.n_head != NH as usize || desc.n_head_kv != NKV as usize || desc.head_dim != HD as usize {
-            return Err(VkError("Abmessungen passen nicht zu qwen35moe 35B-A3B".into()));
+        if desc.n_embd != D as usize
+            || desc.n_head != NH as usize
+            || desc.n_head_kv != NKV as usize
+            || desc.head_dim != HD as usize
+        {
+            return Err(VkError(
+                "Abmessungen passen nicht zu qwen35moe 35B-A3B".into(),
+            ));
         }
         let mut layers = Vec::new();
         let (mut n_lin, mut n_full) = (0u64, 0u64);
@@ -274,7 +287,8 @@ impl<'a> GpuModel<'a> {
         let dev = |len: u64| ctx.buffer(len * 4 * n, MemKind::Device);
         // KV-Plaetze: volle Schichten (+1 fuer den MTP-Block)
         let kv_slots = n_full + opts.snapshots as u64;
-        let kv_bytes = kv_slots * opts.ctx as u64 * (NKV * HD) as u64 * if opts.kv32 { 4 } else { 2 };
+        let kv_bytes =
+            kv_slots * opts.ctx as u64 * (NKV * HD) as u64 * if opts.kv32 { 4 } else { 2 };
         let sn = SNAPN as u64;
         let b = Bufs {
             x: dev(D as u64)?,
@@ -297,7 +311,10 @@ impl<'a> GpuModel<'a> {
             y: dev(D as u64)?,
             zero: dev(1)?,
             logits: dev(n_vocab as u64)?,
-            scratch: ctx.buffer(Kernels::argmax_scratch_bytes(n_vocab, MAXN), MemKind::Device)?,
+            scratch: ctx.buffer(
+                Kernels::argmax_scratch_bytes(n_vocab, MAXN),
+                MemKind::Device,
+            )?,
             tok: dev(1)?,
             st: ctx.buffer(16, MemKind::Device)?,
             out_ids: ctx.buffer((opts.ctx as u64 + 64) * 4, MemKind::Device)?,
@@ -308,10 +325,24 @@ impl<'a> GpuModel<'a> {
             ssm: ctx.buffer(n_lin * SSM_BYTES, MemKind::Device)?,
             kc: ctx.buffer(kv_bytes, MemKind::Device)?,
             vc: ctx.buffer(kv_bytes, MemKind::Device)?,
-            part: ctx.buffer(SeqKernels::attn_part_bytes(NH, max_chunks, MAXN), MemKind::Device)?,
-            rope: ctx.buffer(opts.ctx as u64 * (desc.rope.n_rot as u64 / 2) * 8, MemKind::Device)?,
-            conv_hist: if opts.snapshots { Some(ctx.buffer(n_lin * CONV_BYTES * sn, MemKind::Device)?) } else { None },
-            ssm_hist: if opts.snapshots { Some(ctx.buffer(n_lin * SSM_BYTES * sn, MemKind::Device)?) } else { None },
+            part: ctx.buffer(
+                SeqKernels::attn_part_bytes(NH, max_chunks, MAXN),
+                MemKind::Device,
+            )?,
+            rope: ctx.buffer(
+                opts.ctx as u64 * (desc.rope.n_rot as u64 / 2) * 8,
+                MemKind::Device,
+            )?,
+            conv_hist: if opts.snapshots {
+                Some(ctx.buffer(n_lin * CONV_BYTES * sn, MemKind::Device)?)
+            } else {
+                None
+            },
+            ssm_hist: if opts.snapshots {
+                Some(ctx.buffer(n_lin * SSM_BYTES * sn, MemKind::Device)?)
+            } else {
+                None
+            },
             hm: dev(D as u64)?,
             hmtp: ctx.buffer(D as u64 * 4, MemKind::Device)?,
             vout: dev(1)?,
@@ -370,9 +401,19 @@ impl<'a> GpuModel<'a> {
         for l in &self.layers {
             s += l.attn_norm.n_bytes + l.post_norm.n_bytes + l.router.n_bytes;
             s += l.sh_gate.n_bytes + l.sh_up.n_bytes + l.sh_down.n_bytes + l.sh_inp.n_bytes;
-            s += 8 * (l.gate_exps.expert_stride() + l.up_exps.expert_stride() + l.down_exps.expert_stride());
+            s += 8
+                * (l.gate_exps.expert_stride()
+                    + l.up_exps.expert_stride()
+                    + l.down_exps.expert_stride());
             s += match &l.mix {
-                Mix::Lin(m) => m.qkv.n_bytes + m.gate.n_bytes + m.alpha.n_bytes + m.beta.n_bytes + m.out.n_bytes + m.conv.n_bytes,
+                Mix::Lin(m) => {
+                    m.qkv.n_bytes
+                        + m.gate.n_bytes
+                        + m.alpha.n_bytes
+                        + m.beta.n_bytes
+                        + m.out.n_bytes
+                        + m.conv.n_bytes
+                }
                 Mix::Full(m) => m.q.n_bytes + m.k.n_bytes + m.v.n_bytes + m.o.n_bytes,
             };
         }
@@ -399,7 +440,14 @@ impl<'a> GpuModel<'a> {
 
 impl<'a> GpuModel<'a> {
     /// x (f32, Abstand = k) auf 8 Bit quantisieren, falls eingeschaltet (mit Barriere)
-    pub(crate) fn quant(&self, rec: &mut Recorder, x: u64, k: u32, n: u32, base: u64) -> VkResult<Option<QAct>> {
+    pub(crate) fn quant(
+        &self,
+        rec: &mut Recorder,
+        x: u64,
+        k: u32,
+        n: u32,
+        base: u64,
+    ) -> VkResult<Option<QAct>> {
         if !self.opts.q8 {
             return Ok(None);
         }
@@ -410,21 +458,54 @@ impl<'a> GpuModel<'a> {
 
     /// Matvec ueber den 8-Bit-Weg (falls quantisiert und Format vorhanden) oder f32
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn mv(&self, rec: &mut Recorder, w: &WRef, x: u64, xs: u32, q: Option<&QAct>, y: u64, ys: u32, n: u32, acc: bool) -> VkResult<()> {
+    pub(crate) fn mv(
+        &self,
+        rec: &mut Recorder,
+        w: &WRef,
+        x: u64,
+        xs: u32,
+        q: Option<&QAct>,
+        y: u64,
+        ys: u32,
+        n: u32,
+        acc: bool,
+    ) -> VkResult<()> {
         match q {
-            Some(qa) if self.k.has_q(w.ty) && self.k.x_fits(w.ty, w.ne[0]) && qa.k as u64 == w.ne[0] => self.k.matvec_q(rec, w, w.rows(), qa, y, ys, acc),
+            Some(qa)
+                if self.k.has_q(w.ty) && self.k.x_fits(w.ty, w.ne[0]) && qa.k as u64 == w.ne[0] =>
+            {
+                self.k.matvec_q(rec, w, w.rows(), qa, y, ys, acc)
+            }
             _ if SeqKernels::has_f(w) => self.s.matvec_f(rec, w, w.rows(), x, xs, y, ys, n, acc),
             _ => self.k.matvec_ex(rec, w, w.rows(), x, xs, y, ys, n, acc),
         }
     }
 
     /// RMSNorm x → xn (f32) und bei `q8` zugleich 8-Bit-Aktivierungen nach qx (ein Dispatch, Agent D); mit Barriere
-    fn norm_q(&self, rec: &mut Recorder, x: u64, w: u64, n: u32, q8: bool) -> VkResult<Option<QAct>> {
+    fn norm_q(
+        &self,
+        rec: &mut Recorder,
+        x: u64,
+        w: u64,
+        n: u32,
+        q8: bool,
+    ) -> VkResult<Option<QAct>> {
         let b = &self.b;
         let q = if q8 {
-            Some(self.k.rmsnorm_q(rec, x, D, Some((w, D)), Some((b.xn.addr, D)), D, n, self.eps, b.qx.addr)?)
+            Some(self.k.rmsnorm_q(
+                rec,
+                x,
+                D,
+                Some((w, D)),
+                Some((b.xn.addr, D)),
+                D,
+                n,
+                self.eps,
+                b.qx.addr,
+            )?)
         } else {
-            self.k.rmsnorm(rec, x, D, Some((w, D)), b.xn.addr, D, D, n, self.eps)?;
+            self.k
+                .rmsnorm(rec, x, D, Some((w, D)), b.xn.addr, D, D, n, self.eps)?;
             None
         };
         rec.barrier();
@@ -435,9 +516,13 @@ impl<'a> GpuModel<'a> {
     /// Router bleibt f32 (Auswahl der Experten exakt wie im f32-Weg).
     fn rec_moe_q(&self, rec: &mut Recorder, l: &LayerW, n: u32) -> VkResult<()> {
         let (k, b) = (&self.k, &self.b);
-        let qn = self.norm_q(rec, b.x.addr, l.post_norm.addr, n, true)?.unwrap();
+        let qn = self
+            .norm_q(rec, b.x.addr, l.post_norm.addr, n, true)?
+            .unwrap();
         rec.mark("Router + geteilter Experte gate/up");
-        k.router(rec, &l.router, b.xn.addr, D, b.rl.addr, b.ids.addr, b.wts.addr, 8, n, true)?;
+        k.router(
+            rec, &l.router, b.xn.addr, D, b.rl.addr, b.ids.addr, b.wts.addr, 8, n, true,
+        )?;
         k.moe_gate_up_q(rec, &l.sh_gate, &l.sh_up, &qn, b.zero.addr, 1, b.hs.addr)?;
         k.matvec_ex(rec, &l.sh_inp, 1, b.xn.addr, D, b.gs.addr, 1, n, false)?;
         rec.barrier();
@@ -447,10 +532,29 @@ impl<'a> GpuModel<'a> {
         rec.barrier();
         rec.mark("MoE down (+ geteilter Experte)");
         let qh = k.quantize_x(rec, b.h.addr, 512, 512, 8 * n, b.qh.addr)?;
-        k.matvec_q_gated(rec, &l.sh_down, l.sh_down.rows(), &qhs, b.x.addr, D, b.gs.addr)?;
+        k.matvec_q_gated(
+            rec,
+            &l.sh_down,
+            l.sh_down.rows(),
+            &qhs,
+            b.x.addr,
+            D,
+            b.gs.addr,
+        )?;
         rec.barrier();
         rec.mark("MoE down");
-        k.moe_down_q(rec, &l.down_exps, &qh, b.ids.addr, b.wts.addr, 8, b.x.addr, D, n, true)?;
+        k.moe_down_q(
+            rec,
+            &l.down_exps,
+            &qh,
+            b.ids.addr,
+            b.wts.addr,
+            8,
+            b.x.addr,
+            D,
+            n,
+            true,
+        )?;
         rec.barrier();
         Ok(())
     }
@@ -469,9 +573,18 @@ impl<'a> GpuModel<'a> {
     }
 
     /// Zeichnet eine Schicht auf; `pos` = Geraeteadresse der Position (u32), `snap` = Zustaende je Spalte sichern
-    pub(crate) fn rec_layer(&self, rec: &mut Recorder, l: &LayerW, n: u32, pos: u64, snap: bool) -> VkResult<()> {
+    pub(crate) fn rec_layer(
+        &self,
+        rec: &mut Recorder,
+        l: &LayerW,
+        n: u32,
+        pos: u64,
+        snap: bool,
+    ) -> VkResult<()> {
         if snap && n > SNAPN {
-            return Err(VkError(format!("Zustandssicherung nur fuer <= {SNAPN} Spalten")));
+            return Err(VkError(format!(
+                "Zustandssicherung nur fuer <= {SNAPN} Spalten"
+            )));
         }
         let (k, s, b, eps) = (&self.k, &self.s, &self.b, self.eps);
         rec.mark("Normen/Elementweise");
@@ -479,20 +592,98 @@ impl<'a> GpuModel<'a> {
         match &l.mix {
             Mix::Lin(m) => {
                 rec.mark("Matvec qkv/gate/alpha/beta");
-                self.mv(rec, &m.qkv, b.xn.addr, D, qx.as_ref(), b.big.addr, QKV, n, false)?;
-                self.mv(rec, &m.gate, b.xn.addr, D, qx.as_ref(), b.z.addr, ZD, n, false)?;
-                self.mv(rec, &m.alpha, b.xn.addr, D, qx.as_ref(), b.ab.addr, 64, n, false)?;
-                self.mv(rec, &m.beta, b.xn.addr, D, qx.as_ref(), b.ab.addr + 128, 64, n, false)?;
+                self.mv(
+                    rec,
+                    &m.qkv,
+                    b.xn.addr,
+                    D,
+                    qx.as_ref(),
+                    b.big.addr,
+                    QKV,
+                    n,
+                    false,
+                )?;
+                self.mv(
+                    rec,
+                    &m.gate,
+                    b.xn.addr,
+                    D,
+                    qx.as_ref(),
+                    b.z.addr,
+                    ZD,
+                    n,
+                    false,
+                )?;
+                self.mv(
+                    rec,
+                    &m.alpha,
+                    b.xn.addr,
+                    D,
+                    qx.as_ref(),
+                    b.ab.addr,
+                    64,
+                    n,
+                    false,
+                )?;
+                self.mv(
+                    rec,
+                    &m.beta,
+                    b.xn.addr,
+                    D,
+                    qx.as_ref(),
+                    b.ab.addr + 128,
+                    64,
+                    n,
+                    false,
+                )?;
                 rec.barrier();
                 rec.mark("DeltaNet (Conv, Schritt, Norm)");
                 let hc = self.hist(&b.conv_hist, m.slot, snap, true);
-                s.conv_step(rec, b.big.addr, QKV, m.conv.addr, b.conv.addr + m.slot * CONV_BYTES, b.u.addr, QKV, hc, QKV, n)?;
+                s.conv_step(
+                    rec,
+                    b.big.addr,
+                    QKV,
+                    m.conv.addr,
+                    b.conv.addr + m.slot * CONV_BYTES,
+                    b.u.addr,
+                    QKV,
+                    hc,
+                    QKV,
+                    n,
+                )?;
                 rec.barrier();
                 let st = b.ssm.addr + m.slot * SSM_BYTES;
                 let hs = self.hist(&b.ssm_hist, m.slot, snap, false);
-                s.dn_step(rec, b.u.addr, QKV, b.ab.addr, b.ab.addr + 128, 64, m.dt.addr, m.a.addr, st, b.o.addr, ZD, hs, n, eps)?;
+                s.dn_step(
+                    rec,
+                    b.u.addr,
+                    QKV,
+                    b.ab.addr,
+                    b.ab.addr + 128,
+                    64,
+                    m.dt.addr,
+                    m.a.addr,
+                    st,
+                    b.o.addr,
+                    ZD,
+                    hs,
+                    n,
+                    eps,
+                )?;
                 rec.barrier();
-                s.gated_norm(rec, b.o.addr, ZD, b.z.addr, ZD, m.norm.addr, b.o.addr, ZD, NV, n, eps)?;
+                s.gated_norm(
+                    rec,
+                    b.o.addr,
+                    ZD,
+                    b.z.addr,
+                    ZD,
+                    m.norm.addr,
+                    b.o.addr,
+                    ZD,
+                    NV,
+                    n,
+                    eps,
+                )?;
                 rec.barrier();
                 let qo = self.quant(rec, b.o.addr, ZD, n, b.qo.addr)?;
                 rec.mark("Matvec ssm_out/attn_output");
@@ -500,16 +691,83 @@ impl<'a> GpuModel<'a> {
             }
             Mix::Full(m) => {
                 rec.mark("Matvec q/k/v");
-                self.mv(rec, &m.q, b.xn.addr, D, qx.as_ref(), b.big.addr, QG, n, false)?;
-                self.mv(rec, &m.k, b.xn.addr, D, qx.as_ref(), b.kk.addr, NKV * HD, n, false)?;
-                self.mv(rec, &m.v, b.xn.addr, D, qx.as_ref(), b.vv.addr, NKV * HD, n, false)?;
+                self.mv(
+                    rec,
+                    &m.q,
+                    b.xn.addr,
+                    D,
+                    qx.as_ref(),
+                    b.big.addr,
+                    QG,
+                    n,
+                    false,
+                )?;
+                self.mv(
+                    rec,
+                    &m.k,
+                    b.xn.addr,
+                    D,
+                    qx.as_ref(),
+                    b.kk.addr,
+                    NKV * HD,
+                    n,
+                    false,
+                )?;
+                self.mv(
+                    rec,
+                    &m.v,
+                    b.xn.addr,
+                    D,
+                    qx.as_ref(),
+                    b.vv.addr,
+                    NKV * HD,
+                    n,
+                    false,
+                )?;
                 rec.barrier();
                 rec.mark("Attention (Norm, RoPE, KV, Softmax)");
-                let kvoff = m.slot * self.opts.ctx as u64 * (NKV * HD) as u64 * if self.opts.kv32 { 4 } else { 2 };
+                let kvoff = m.slot
+                    * self.opts.ctx as u64
+                    * (NKV * HD) as u64
+                    * if self.opts.kv32 { 4 } else { 2 };
                 let (kc, vc) = (b.kc.addr + kvoff, b.vc.addr + kvoff);
-                s.attn_prep(rec, b.big.addr, QG, b.kk.addr, b.vv.addr, NKV * HD, m.qn.addr, m.kn.addr, b.rope.addr, pos, b.qr.addr, kc, vc, NH, NKV, 64, n, eps)?;
+                s.attn_prep(
+                    rec,
+                    b.big.addr,
+                    QG,
+                    b.kk.addr,
+                    b.vv.addr,
+                    NKV * HD,
+                    m.qn.addr,
+                    m.kn.addr,
+                    b.rope.addr,
+                    pos,
+                    b.qr.addr,
+                    kc,
+                    vc,
+                    NH,
+                    NKV,
+                    64,
+                    n,
+                    eps,
+                )?;
                 rec.barrier();
-                s.attn(rec, b.qr.addr, kc, vc, pos, b.part.addr, b.big.addr, QG, b.o.addr, ZD, NH, NKV, self.max_chunks, n)?;
+                s.attn(
+                    rec,
+                    b.qr.addr,
+                    kc,
+                    vc,
+                    pos,
+                    b.part.addr,
+                    b.big.addr,
+                    QG,
+                    b.o.addr,
+                    ZD,
+                    NH,
+                    NKV,
+                    self.max_chunks,
+                    n,
+                )?;
                 rec.barrier();
                 let qo = self.quant(rec, b.o.addr, ZD, n, b.qo.addr)?;
                 rec.mark("Matvec ssm_out/attn_output");
@@ -521,49 +779,195 @@ impl<'a> GpuModel<'a> {
         if self.opts.q8moe {
             return self.rec_moe_q(rec, l, n);
         }
-        k.rmsnorm(rec, b.x.addr, D, Some((l.post_norm.addr, D)), b.xn.addr, D, D, n, eps)?;
+        k.rmsnorm(
+            rec,
+            b.x.addr,
+            D,
+            Some((l.post_norm.addr, D)),
+            b.xn.addr,
+            D,
+            D,
+            n,
+            eps,
+        )?;
         rec.barrier();
         rec.mark("Router + geteilter Experte gate/up");
-        k.moe_gate_up(rec, &l.sh_gate, &l.sh_up, b.xn.addr, D, b.zero.addr, 1, b.hs.addr, n)?;
+        k.moe_gate_up(
+            rec,
+            &l.sh_gate,
+            &l.sh_up,
+            b.xn.addr,
+            D,
+            b.zero.addr,
+            1,
+            b.hs.addr,
+            n,
+        )?;
         k.matvec_ex(rec, &l.sh_inp, 1, b.xn.addr, D, b.gs.addr, 1, n, false)?;
         // Router: Matvec, Barriere, Top-8; sigmoid(Gate des geteilten Experten) im selben Abschnitt wie Top-8
-        k.router(rec, &l.router, b.xn.addr, D, b.rl.addr, b.ids.addr, b.wts.addr, 8, n, true)?;
-        k.eltwise(rec, EltOp::Sigmoid, b.gs.addr, 1, 0, 0, 0, b.wsh.addr, 1, 1, n, 0.0)?;
+        k.router(
+            rec, &l.router, b.xn.addr, D, b.rl.addr, b.ids.addr, b.wts.addr, 8, n, true,
+        )?;
+        k.eltwise(
+            rec,
+            EltOp::Sigmoid,
+            b.gs.addr,
+            1,
+            0,
+            0,
+            0,
+            b.wsh.addr,
+            1,
+            1,
+            n,
+            0.0,
+        )?;
         rec.barrier();
         // geteilter Experte down addiert direkt in x (parallel zu gate+up der Experten, die nur xn lesen)
         rec.mark("MoE gate+up (+ geteilter Experte down)");
         if moe_grouped() {
             // Experten je Spaltenblock nur einmal lesen (gruppiert, f32, Ergebnis je Spalte unabhaengig vom Block)
-            k.moe_down(rec, &l.sh_down, b.hs.addr, b.zero.addr, b.wsh.addr, 1, b.x.addr, D, n, true)?;
-            self.s.moe_grouped(rec, &l.gate_exps, &l.up_exps, &l.down_exps, b.xn.addr, D, b.ids.addr, b.wts.addr, 8, b.x.addr, D, n, true, b.grp.addr, b.hg.addr, b.pp.addr)?;
+            k.moe_down(
+                rec,
+                &l.sh_down,
+                b.hs.addr,
+                b.zero.addr,
+                b.wsh.addr,
+                1,
+                b.x.addr,
+                D,
+                n,
+                true,
+            )?;
+            self.s.moe_grouped(
+                rec,
+                &l.gate_exps,
+                &l.up_exps,
+                &l.down_exps,
+                b.xn.addr,
+                D,
+                b.ids.addr,
+                b.wts.addr,
+                8,
+                b.x.addr,
+                D,
+                n,
+                true,
+                b.grp.addr,
+                b.hg.addr,
+                b.pp.addr,
+            )?;
             rec.barrier();
             return Ok(());
         }
-        k.moe_gate_up(rec, &l.gate_exps, &l.up_exps, b.xn.addr, D, b.ids.addr, 8, b.h.addr, n)?;
-        k.moe_down(rec, &l.sh_down, b.hs.addr, b.zero.addr, b.wsh.addr, 1, b.x.addr, D, n, true)?;
+        k.moe_gate_up(
+            rec,
+            &l.gate_exps,
+            &l.up_exps,
+            b.xn.addr,
+            D,
+            b.ids.addr,
+            8,
+            b.h.addr,
+            n,
+        )?;
+        k.moe_down(
+            rec,
+            &l.sh_down,
+            b.hs.addr,
+            b.zero.addr,
+            b.wsh.addr,
+            1,
+            b.x.addr,
+            D,
+            n,
+            true,
+        )?;
         rec.barrier();
         rec.mark("MoE down");
-        k.moe_down(rec, &l.down_exps, b.h.addr, b.ids.addr, b.wts.addr, 8, b.x.addr, D, n, true)?;
+        k.moe_down(
+            rec,
+            &l.down_exps,
+            b.h.addr,
+            b.ids.addr,
+            b.wts.addr,
+            8,
+            b.x.addr,
+            D,
+            n,
+            true,
+        )?;
         rec.barrier();
         Ok(())
     }
 
     /// Ausgabekopf: x (nc Spalten ab `xa`) → Norm (`norm`) → `xn` → Logits (erste `rows` Zeilen) → Argmax → `dst`
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn rec_head_ex(&self, rec: &mut Recorder, xa: u64, norm: &WRef, out: &WRef, nc: u32, rows: u32, dst: u64) -> VkResult<()> {
+    pub(crate) fn rec_head_ex(
+        &self,
+        rec: &mut Recorder,
+        xa: u64,
+        norm: &WRef,
+        out: &WRef,
+        nc: u32,
+        rows: u32,
+        dst: u64,
+    ) -> VkResult<()> {
         let (k, b) = (&self.k, &self.b);
         rec.mark("Ausgabekopf + Argmax");
         let q = if self.opts.q8 {
-            Some(k.rmsnorm_q(rec, xa, D, Some((norm.addr, D)), Some((b.xn.addr, D)), D, nc, self.eps, b.qx.addr)?)
+            Some(k.rmsnorm_q(
+                rec,
+                xa,
+                D,
+                Some((norm.addr, D)),
+                Some((b.xn.addr, D)),
+                D,
+                nc,
+                self.eps,
+                b.qx.addr,
+            )?)
         } else {
-            k.rmsnorm(rec, xa, D, Some((norm.addr, D)), b.xn.addr, D, D, nc, self.eps)?;
+            k.rmsnorm(
+                rec,
+                xa,
+                D,
+                Some((norm.addr, D)),
+                b.xn.addr,
+                D,
+                D,
+                nc,
+                self.eps,
+            )?;
             None
         };
         rec.barrier();
         match q {
-            Some(qa) if k.has_q(out.ty) && k.x_fits(out.ty, D as u64) => k.matvec_q(rec, out, rows as u64, &qa, b.logits.addr, rows, false)?,
-            _ if SeqKernels::has_f(out) => self.s.matvec_f(rec, out, rows as u64, b.xn.addr, D, b.logits.addr, rows, nc, false)?,
-            _ => k.matvec_ex(rec, out, rows as u64, b.xn.addr, D, b.logits.addr, rows, nc, false)?,
+            Some(qa) if k.has_q(out.ty) && k.x_fits(out.ty, D as u64) => {
+                k.matvec_q(rec, out, rows as u64, &qa, b.logits.addr, rows, false)?
+            }
+            _ if SeqKernels::has_f(out) => self.s.matvec_f(
+                rec,
+                out,
+                rows as u64,
+                b.xn.addr,
+                D,
+                b.logits.addr,
+                rows,
+                nc,
+                false,
+            )?,
+            _ => k.matvec_ex(
+                rec,
+                out,
+                rows as u64,
+                b.xn.addr,
+                D,
+                b.logits.addr,
+                rows,
+                nc,
+                false,
+            )?,
         }
         rec.barrier();
         k.argmax(rec, b.logits.addr, rows, rows, nc, b.scratch.addr, dst)?;
@@ -593,13 +997,40 @@ impl<'a> GpuModel<'a> {
         }
         if key.adv & ADV_HM != 0 {
             if mtp_h_raw() {
-                self.k.eltwise(rec, EltOp::Copy, b.x.addr, D, 0, 0, 0, b.hm.addr, D, D, n, 0.0)?;
+                self.k.eltwise(
+                    rec,
+                    EltOp::Copy,
+                    b.x.addr,
+                    D,
+                    0,
+                    0,
+                    0,
+                    b.hm.addr,
+                    D,
+                    D,
+                    n,
+                    0.0,
+                )?;
             } else {
-                self.k.rmsnorm(rec, b.x.addr, D, Some((self.out_norm.addr, D)), b.hm.addr, D, D, n, self.eps)?;
+                self.k.rmsnorm(
+                    rec,
+                    b.x.addr,
+                    D,
+                    Some((self.out_norm.addr, D)),
+                    b.hm.addr,
+                    D,
+                    D,
+                    n,
+                    self.eps,
+                )?;
             }
             rec.barrier();
         }
-        let dst = if key.adv & ADV_VOUT != 0 { b.vout.addr } else { b.tok.addr };
+        let dst = if key.adv & ADV_VOUT != 0 {
+            b.vout.addr
+        } else {
+            b.tok.addr
+        };
         match key.out {
             Out::None => {}
             Out::Last => self.rec_head(rec, n - 1, 1, dst)?,
@@ -607,7 +1038,15 @@ impl<'a> GpuModel<'a> {
         }
         if key.adv & ADV_SKIP == 0 {
             rec.mark("Schrittzaehler");
-            self.s.advance(rec, b.st.addr, b.tok.addr, b.out_ids.addr, b.acc.addr, n, key.adv & 3)?;
+            self.s.advance(
+                rec,
+                b.st.addr,
+                b.tok.addr,
+                b.out_ids.addr,
+                b.acc.addr,
+                n,
+                key.adv & 3,
+            )?;
             rec.barrier();
         }
         Ok(())
@@ -696,7 +1135,12 @@ impl<'a> GpuModel<'a> {
         for (i, ch) in ids.chunks(bs).enumerate() {
             self.b.tok.write(0, ch);
             let out = if i + 1 == nb { Out::Last } else { Out::None };
-            self.run(Key { n: ch.len() as u32, out, adv: ADV_POS, reps: 1 })?;
+            self.run(Key {
+                n: ch.len() as u32,
+                out,
+                adv: ADV_POS,
+                reps: 1,
+            })?;
         }
         Ok(self.b.tok.read::<u32>(0, 1)[0])
     }
@@ -713,7 +1157,12 @@ impl<'a> GpuModel<'a> {
         let mut done = 0;
         while done < n {
             let r = reps.min(n - done);
-            self.run(Key { n: 1, out: Out::Last, adv: ADV_HIST, reps: r })?;
+            self.run(Key {
+                n: 1,
+                out: Out::Last,
+                adv: ADV_HIST,
+                reps: r,
+            })?;
             done += r;
             let got: Vec<u32> = self.b.out_ids.read(((done - r) * 4) as usize, r as usize);
             if got.iter().any(|&t| stop(t)) {
@@ -727,7 +1176,12 @@ impl<'a> GpuModel<'a> {
     /// Ein Token einspeisen (Lehrerzwang) und die Logits danach lesen
     pub fn step_logits(&mut self, tok: u32) -> VkResult<Vec<f32>> {
         self.b.tok.write(0, &[tok]);
-        self.run(Key { n: 1, out: Out::Last, adv: ADV_POS, reps: 1 })?;
+        self.run(Key {
+            n: 1,
+            out: Out::Last,
+            adv: ADV_POS,
+            reps: 1,
+        })?;
         self.logits(0)
     }
 
@@ -742,8 +1196,17 @@ impl<'a> GpuModel<'a> {
         let dst = lrb.as_ref().unwrap();
         let mut r = self.ctx.recorder()?;
         r.begin()?;
-        let reg = [ash::vk::BufferCopy { src_offset: c as u64 * bytes, dst_offset: 0, size: bytes }];
-        unsafe { self.ctx.dev.device.cmd_copy_buffer(r.cb, self.b.logits.buf, dst.buf, &reg) };
+        let reg = [ash::vk::BufferCopy {
+            src_offset: c as u64 * bytes,
+            dst_offset: 0,
+            size: bytes,
+        }];
+        unsafe {
+            self.ctx
+                .dev
+                .device
+                .cmd_copy_buffer(r.cb, self.b.logits.buf, dst.buf, &reg)
+        };
         r.run()?;
         Ok(dst.read(0, self.n_vocab as usize))
     }

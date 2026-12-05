@@ -202,7 +202,11 @@ impl NetService {
             .wifi
             .air
             .as_ref()
-            .filter(|_| wifi_link.as_ref().is_some_and(|l| l.state != LinkState::NoCarrier && l.state != LinkState::Off))
+            .filter(|_| {
+                wifi_link
+                    .as_ref()
+                    .is_some_and(|l| l.state != LinkState::NoCarrier && l.state != LinkState::Off)
+            })
             .map(|air| {
                 let negotiated = list
                     .iter()

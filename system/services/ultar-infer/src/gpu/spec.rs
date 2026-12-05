@@ -19,7 +19,9 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use super::cli::{self, Res};
-use super::model::{GpuModel, Key, LayerW, Out, ADV_HM, ADV_POS, ADV_SKIP, ADV_SNAP, ADV_VOUT, MAXN, SNAPN};
+use super::model::{
+    GpuModel, Key, LayerW, Out, ADV_HM, ADV_POS, ADV_SKIP, ADV_SNAP, ADV_VOUT, MAXN, SNAPN,
+};
 use crate::tokenizer::Tokenizer;
 use crate::vk::{Buffer, MemKind, Recorder, VkError, VkResult, WRef, Weights};
 
@@ -60,11 +62,15 @@ pub struct Mtp {
 /// Teilvokabular-Datei (u32 LE Token-IDs) lesen
 pub fn read_subset(path: &str) -> std::io::Result<Vec<u32>> {
     let raw = std::fs::read(path)?;
-    Ok(raw.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())
+    Ok(raw
+        .chunks_exact(4)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect())
 }
 
 fn wget(m: &GpuModel, w: &Weights, name: &str) -> VkResult<WRef> {
-    w.get(m.g, name).ok_or_else(|| VkError(format!("Tensor {name} fehlt")))
+    w.get(m.g, name)
+        .ok_or_else(|| VkError(format!("Tensor {name} fehlt")))
 }
 
 impl Mtp {
@@ -92,7 +98,9 @@ impl Mtp {
     /// Entwurfskopf auf die Zeilen `ids` beschraenken (kompakte Kopie der Ausgabematrix, ~ids·Zeilenbytes).
     /// Die Pruefung rechnet weiter mit dem vollen Kopf → Ausgabe unveraendert.
     pub fn set_subset(&mut self, m: &GpuModel, ids: &[u32]) -> VkResult<()> {
-        let t = m.g.tensor("output.weight").ok_or_else(|| VkError("output.weight fehlt".into()))?;
+        let t =
+            m.g.tensor("output.weight")
+                .ok_or_else(|| VkError("output.weight fehlt".into()))?;
         let data = m.g.data(t);
         let rb = m.output.row_bytes as usize;
         let mut rows = Vec::with_capacity(ids.len() * rb);
@@ -104,7 +112,13 @@ impl Mtp {
         rbuf.write(0, &rows);
         let tbuf = m.ctx.buffer(ids.len() as u64 * 4, MemKind::Device)?;
         tbuf.write(0, ids);
-        let w = WRef { addr: rbuf.addr, ty: m.output.ty, ne: [m.output.ne[0], ids.len() as u64, 1], row_bytes: rb as u64, n_bytes: rows.len() as u64 };
+        let w = WRef {
+            addr: rbuf.addr,
+            ty: m.output.ty,
+            ne: [m.output.ne[0], ids.len() as u64, 1],
+            row_bytes: rb as u64,
+            n_bytes: rows.len() as u64,
+        };
         self.sub = Some((rbuf, tbuf, w));
         self.recs.clear();
         Ok(())
@@ -112,15 +126,43 @@ impl Mtp {
 
     /// MTP-Block ueber n Spalten: Token aus `ids`, Zustaende h (Abstand D), Position st[2]; Entwurf → `dst`,
     /// normierter Ausgang der letzten Spalte → hmtp; st[2] += n
-    fn rec_block(&self, m: &GpuModel, rec: &mut Recorder, ids: u64, h: u64, n: u32, dst: u64) -> VkResult<()> {
+    fn rec_block(
+        &self,
+        m: &GpuModel,
+        rec: &mut Recorder,
+        ids: u64,
+        h: u64,
+        n: u32,
+        dst: u64,
+    ) -> VkResult<()> {
         let (k, b, eps) = (&m.k, &m.b, m.eps);
         let mpos = b.st.addr + 8;
         rec.mark("MTP");
         k.embed(rec, &m.emb, ids, b.x.addr, D, n)?;
         rec.barrier();
         let cat = b.o.addr;
-        k.rmsnorm(rec, b.x.addr, D, Some((self.enorm.addr, D)), cat, 2 * D, D, n, eps)?;
-        k.rmsnorm(rec, h, D, Some((self.hnorm.addr, D)), cat + D as u64 * 4, 2 * D, D, n, eps)?;
+        k.rmsnorm(
+            rec,
+            b.x.addr,
+            D,
+            Some((self.enorm.addr, D)),
+            cat,
+            2 * D,
+            D,
+            n,
+            eps,
+        )?;
+        k.rmsnorm(
+            rec,
+            h,
+            D,
+            Some((self.hnorm.addr, D)),
+            cat + D as u64 * 4,
+            2 * D,
+            D,
+            n,
+            eps,
+        )?;
         rec.barrier();
         m.mv(rec, &self.eh, cat, 2 * D, None, b.x.addr, D, n, false)?;
         rec.barrier();
@@ -128,9 +170,32 @@ impl Mtp {
         rec.mark("MTP");
         let xl = b.x.addr + ((n - 1) * D) as u64 * 4;
         if super::model::mtp_h_raw() {
-            k.eltwise(rec, crate::vk::EltOp::Copy, xl, D, 0, 0, 0, b.hmtp.addr, D, D, 1, 0.0)?;
+            k.eltwise(
+                rec,
+                crate::vk::EltOp::Copy,
+                xl,
+                D,
+                0,
+                0,
+                0,
+                b.hmtp.addr,
+                D,
+                D,
+                1,
+                0.0,
+            )?;
         } else {
-            k.rmsnorm(rec, xl, D, Some((self.shn.addr, D)), b.hmtp.addr, D, D, 1, eps)?;
+            k.rmsnorm(
+                rec,
+                xl,
+                D,
+                Some((self.shn.addr, D)),
+                b.hmtp.addr,
+                D,
+                D,
+                1,
+                eps,
+            )?;
         }
         match &self.sub {
             Some((_, table, w)) => {
@@ -156,8 +221,16 @@ impl Mtp {
         let mut regs_c = vec![];
         let mut regs_s = vec![];
         for s in 0..n_lin {
-            regs_c.push(ash::vk::BufferCopy { src_offset: GpuModel::hist_off(s, c, true), dst_offset: s * cb, size: cb });
-            regs_s.push(ash::vk::BufferCopy { src_offset: GpuModel::hist_off(s, c, false), dst_offset: s * sb, size: sb });
+            regs_c.push(ash::vk::BufferCopy {
+                src_offset: GpuModel::hist_off(s, c, true),
+                dst_offset: s * cb,
+                size: cb,
+            });
+            regs_s.push(ash::vk::BufferCopy {
+                src_offset: GpuModel::hist_off(s, c, false),
+                dst_offset: s * sb,
+                size: sb,
+            });
         }
         rec.mark("Ruecksprung");
         unsafe {
@@ -183,7 +256,14 @@ impl Mtp {
                 let tok = m.b.tok.addr;
                 self.rec_block(m, &mut r, self.mtok.addr, m.b.hm.addr, n, tok + 4)?;
                 for j in 1..=ndraft {
-                    self.rec_block(m, &mut r, tok + 4 * j as u64, m.b.hmtp.addr, 1, tok + 4 * (j as u64 + 1))?;
+                    self.rec_block(
+                        m,
+                        &mut r,
+                        tok + 4 * j as u64,
+                        m.b.hmtp.addr,
+                        1,
+                        tok + 4 * (j as u64 + 1),
+                    )?;
                 }
                 r.timestamp();
                 r.end()?;
@@ -196,11 +276,20 @@ impl Mtp {
     }
 
     /// Greedy erzeugen mit Entwurf: Prompt → n Token (inkl. erstem), Zeiten (Prompt s, Erzeugen s)
-    pub fn generate(&mut self, m: &mut GpuModel, prompt: &[u32], n: u32, eos: &[u32]) -> VkResult<(Vec<u32>, f64, f64, SpecStats)> {
+    pub fn generate(
+        &mut self,
+        m: &mut GpuModel,
+        prompt: &[u32],
+        n: u32,
+        eos: &[u32],
+    ) -> VkResult<(Vec<u32>, f64, f64, SpecStats)> {
         let kmax = self.k;
         let mut k = if self.adaptive { kmax.min(2) } else { kmax };
         let mut ema = 1.0f64;
-        let mut st = SpecStats { hist: vec![0; kmax as usize + 1], ..Default::default() };
+        let mut st = SpecStats {
+            hist: vec![0; kmax as usize + 1],
+            ..Default::default()
+        };
         m.reset()?;
         let t0 = Instant::now();
         // Prefill: Hauptblock (Endzustaende → hm), dann MTP-Block ueber dieselben Positionen um eins versetzt
@@ -211,8 +300,17 @@ impl Mtp {
             let last = i + 1 == nb;
             m.b.tok.write(0, ch);
             let out = if last { Out::Last } else { Out::None };
-            m.run(Key { n: ch.len() as u32, out, adv: ADV_POS | ADV_HM | ADV_VOUT, reps: 1 })?;
-            let next = if last { m.b.vout.read::<u32>(0, 1)[0] } else { prompt[p0 as usize + ch.len()] };
+            m.run(Key {
+                n: ch.len() as u32,
+                out,
+                adv: ADV_POS | ADV_HM | ADV_VOUT,
+                reps: 1,
+            })?;
+            let next = if last {
+                m.b.vout.read::<u32>(0, 1)[0]
+            } else {
+                prompt[p0 as usize + ch.len()]
+            };
             first = next;
             let mut mt: Vec<u32> = ch[1..].to_vec();
             mt.push(next);
@@ -231,7 +329,12 @@ impl Mtp {
             }
             m.b.tok.write(0, &[a]);
             m.b.st.write(0, &[pos]);
-            m.run(Key { n: k + 1, out: Out::All, adv: ADV_SKIP | ADV_VOUT | ADV_SNAP | ADV_HM, reps: 1 })?;
+            m.run(Key {
+                n: k + 1,
+                out: Out::All,
+                adv: ADV_SKIP | ADV_VOUT | ADV_SNAP | ADV_HM,
+                reps: 1,
+            })?;
             st.ms_verify += m.last_gpu_ms;
             for (l, t) in &m.last_profile {
                 match st.prof.iter_mut().find(|(a, _)| a == l) {
@@ -260,7 +363,11 @@ impl Mtp {
             }
             self.mtok.write(0, &emit);
             m.b.st.write(8, &[p_old + 1]);
-            let rb = if (acc as u32) < k { Some(acc as u32) } else { None };
+            let rb = if (acc as u32) < k {
+                Some(acc as u32)
+            } else {
+                None
+            };
             // anpassbares k (verlustfrei, nur die Zahl der Entwuerfe aendert sich): alles angenommen → k+1,
             // sonst gleitendes Mittel der angenommenen Entwuerfe + 1
             ema = 0.5 * ema + 0.5 * acc as f64;
@@ -294,7 +401,14 @@ pub fn cli(args: &[String]) -> Res {
         None => args[1].clone(),
     };
     if cli::flag(args, "--chat") {
-        text = crate::tokenizer::chatml(&[crate::tokenizer::ChatMsg { role: "user", content: &text }], true, false);
+        text = crate::tokenizer::chatml(
+            &[crate::tokenizer::ChatMsg {
+                role: "user",
+                content: &text,
+            }],
+            true,
+            false,
+        );
     }
     let ids = tok.encode(&text, true);
     let n: u32 = args[2].parse()?;
@@ -313,10 +427,17 @@ pub fn cli(args: &[String]) -> Res {
     }
     let (mb, _) = super::run::mean_sd(&tbase);
     println!("ohne Entwurf: {} Token, {mb:.2} t/s", base.len());
-    let ks: Vec<u32> = cli::value(args, "--k", String::from("1,2,3,4")).split(',').filter_map(|s| s.parse().ok()).collect();
+    let ks: Vec<u32> = cli::value(args, "--k", String::from("1,2,3,4"))
+        .split(',')
+        .filter_map(|s| s.parse().ok())
+        .collect();
     let mut rows: u32 = cli::value(args, "--vocab", m.n_vocab);
     let subset: String = cli::value(args, "--subset", String::new());
-    let sub_ids = if subset.is_empty() { None } else { Some(read_subset(&subset)?) };
+    let sub_ids = if subset.is_empty() {
+        None
+    } else {
+        Some(read_subset(&subset)?)
+    };
     if let Some(s) = &sub_ids {
         rows = s.len() as u32;
     }
@@ -356,10 +477,21 @@ pub fn cli(args: &[String]) -> Res {
         // bedingt auf j-1 angenommene
         let r = st.rounds.max(1) as f64;
         let ge = |j: usize| st.hist[j..].iter().sum::<u64>() as f64;
-        let pos: Vec<String> = (1..=k as usize).map(|j| format!("{:.0} %", 100.0 * ge(j) / ge(j - 1).max(1.0))).collect();
-        println!("  Annahme je Position (bedingt): {}, mindestens j angenommen: {:?}", pos.join(" / "), (1..=k as usize).map(|j| format!("{:.0} %", 100.0 * ge(j) / r)).collect::<Vec<_>>());
+        let pos: Vec<String> = (1..=k as usize)
+            .map(|j| format!("{:.0} %", 100.0 * ge(j) / ge(j - 1).max(1.0)))
+            .collect();
+        println!(
+            "  Annahme je Position (bedingt): {}, mindestens j angenommen: {:?}",
+            pos.join(" / "),
+            (1..=k as usize)
+                .map(|j| format!("{:.0} %", 100.0 * ge(j) / r))
+                .collect::<Vec<_>>()
+        );
         for (l, t) in &st.prof {
-            println!("  Pruefblock {l:<40} {:8.2} ms je Runde", t / st.rounds.max(1) as f64);
+            println!(
+                "  Pruefblock {l:<40} {:8.2} ms je Runde",
+                t / st.rounds.max(1) as f64
+            );
         }
         if !same && cli::flag(args, "-v") {
             println!("  spec: {:?}\n  base: {:?}", out, base);
@@ -373,12 +505,17 @@ pub fn cli(args: &[String]) -> Res {
 pub fn vocab_cli(args: &[String]) -> Res {
     let g = crate::gguf::Gguf::open(std::path::Path::new(&args[0]))?;
     let tok = Tokenizer::from_gguf(&g)?;
-    let nv = g.tensor("token_embd.weight").map(|t| t.dims[1] as usize).unwrap_or(248_320);
+    let nv = g
+        .tensor("token_embd.weight")
+        .map(|t| t.dims[1] as usize)
+        .unwrap_or(248_320);
     let n: usize = args[2].parse()?;
     let mut cnt = vec![0u64; nv];
     let mut per_file: Vec<(String, Vec<u32>)> = vec![];
     for f in &args[3..] {
-        let Ok(t) = std::fs::read_to_string(f) else { continue };
+        let Ok(t) = std::fs::read_to_string(f) else {
+            continue;
+        };
         let ids = tok.encode(&t, false);
         for &i in &ids {
             cnt[i as usize] += 1;
@@ -391,7 +528,11 @@ pub fn vocab_cli(args: &[String]) -> Res {
     sel.sort_unstable();
     let total: u64 = cnt.iter().sum();
     let distinct = cnt.iter().filter(|&&c| c > 0).count();
-    println!("{} Dateien, {total} Token, {distinct} verschiedene; Auswahl {} IDs", per_file.len(), sel.len());
+    println!(
+        "{} Dateien, {total} Token, {distinct} verschiedene; Auswahl {} IDs",
+        per_file.len(),
+        sel.len()
+    );
     let bytes: Vec<u8> = sel.iter().flat_map(|v| v.to_le_bytes()).collect();
     std::fs::write(&args[1], bytes)?;
     Ok(())

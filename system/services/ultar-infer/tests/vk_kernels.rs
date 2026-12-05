@@ -7,7 +7,9 @@ use ultar_infer::gguf::Gguf;
 use ultar_infer::vk::{check, Ctx, Weights};
 
 fn model() -> Option<PathBuf> {
-    let p = std::env::var("ULTAR_MODEL").map(PathBuf::from).unwrap_or_else(|_| "/opt/udl/models/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf".into());
+    let p = std::env::var("ULTAR_MODEL")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| "/opt/udl/models/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf".into());
     p.exists().then_some(p)
 }
 

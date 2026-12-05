@@ -45,16 +45,27 @@ impl Ctx {
 impl Buffer {
     pub(crate) fn new(dev: &Arc<Dev>, size: u64, kind: MemKind) -> VkResult<Buffer> {
         if size > dev.info.max_buffer {
-            return verr(format!("Puffer {size} B > maxBufferSize {}", dev.info.max_buffer));
+            return verr(format!(
+                "Puffer {size} B > maxBufferSize {}",
+                dev.info.max_buffer
+            ));
         }
         let d = &dev.device;
         let size = size.max(16);
-        let buf = unsafe { d.create_buffer(&vk::BufferCreateInfo::default().size(size).usage(BUF_USAGE), None)? };
+        let buf = unsafe {
+            d.create_buffer(
+                &vk::BufferCreateInfo::default().size(size).usage(BUF_USAGE),
+                None,
+            )?
+        };
         let req = unsafe { d.get_buffer_memory_requirements(buf) };
         use vk::MemoryPropertyFlags as F;
         let (want, avoid) = match kind {
             MemKind::Device => (F::DEVICE_LOCAL | F::HOST_VISIBLE, F::HOST_CACHED),
-            MemKind::Readback => (F::HOST_VISIBLE | F::HOST_CACHED | F::HOST_COHERENT, F::empty()),
+            MemKind::Readback => (
+                F::HOST_VISIBLE | F::HOST_CACHED | F::HOST_COHERENT,
+                F::empty(),
+            ),
         };
         let ti = dev
             .mem_type(req.memory_type_bits, want, avoid)
@@ -64,8 +75,12 @@ impl Buffer {
             unsafe { d.destroy_buffer(buf, None) };
             return verr("kein passender Speichertyp");
         };
-        let mut fl = vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
-        let ai = vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ti).push_next(&mut fl);
+        let mut fl =
+            vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
+        let ai = vk::MemoryAllocateInfo::default()
+            .allocation_size(req.size)
+            .memory_type_index(ti)
+            .push_next(&mut fl);
         let mem = match unsafe { d.allocate_memory(&ai, None) } {
             Ok(m) => m,
             Err(e) => {
@@ -74,10 +89,21 @@ impl Buffer {
             }
         };
         unsafe { d.bind_buffer_memory(buf, mem, 0)? };
-        let ptr = unsafe { d.map_memory(mem, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())? } as *mut u8;
-        let addr = unsafe { d.get_buffer_device_address(&vk::BufferDeviceAddressInfo::default().buffer(buf)) };
+        let ptr = unsafe { d.map_memory(mem, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())? }
+            as *mut u8;
+        let addr = unsafe {
+            d.get_buffer_device_address(&vk::BufferDeviceAddressInfo::default().buffer(buf))
+        };
         let coherent = dev.info.mem_types[ti as usize].contains(F::HOST_COHERENT);
-        Ok(Buffer { dev: dev.clone(), buf, mem, size, addr, ptr, coherent })
+        Ok(Buffer {
+            dev: dev.clone(),
+            buf,
+            mem,
+            size,
+            addr,
+            ptr,
+            coherent,
+        })
     }
 
     /// Geraeteadresse bei Byte-Offset `off`
@@ -97,7 +123,10 @@ impl Buffer {
     }
 
     fn range(&self) -> vk::MappedMemoryRange<'static> {
-        vk::MappedMemoryRange::default().memory(self.mem).offset(0).size(vk::WHOLE_SIZE)
+        vk::MappedMemoryRange::default()
+            .memory(self.mem)
+            .offset(0)
+            .size(vk::WHOLE_SIZE)
     }
 
     /// Liest `n` Werte ab Byte `off` (nach dem Warten auf die Grafik)

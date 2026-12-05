@@ -314,10 +314,7 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, kind: StatusKind) -> Resul
             .bluetooth
             .as_ref()
             .map(|b| vec![Group::plain(bluetooth_rows(b))]),
-        StatusKind::Sound => st
-            .audio
-            .as_ref()
-            .map(|a| vec![Group::plain(sound_rows(a))]),
+        StatusKind::Sound => st.audio.as_ref().map(|a| vec![Group::plain(sound_rows(a))]),
     };
     let (Some(groups), None) = (groups, &st.error) else {
         let error = st

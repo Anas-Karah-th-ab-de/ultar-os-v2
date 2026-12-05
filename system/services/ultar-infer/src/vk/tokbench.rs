@@ -69,7 +69,10 @@ impl Act {
             ys: f(2048)?,
             one,
             gs: f(4)?,
-            scratch: ctx.buffer(Kernels::argmax_scratch_bytes(248_320, n as u32), MemKind::Device)?,
+            scratch: ctx.buffer(
+                Kernels::argmax_scratch_bytes(248_320, n as u32),
+                MemKind::Device,
+            )?,
             tok: ctx.buffer(64, MemKind::Device)?,
             qx: ctx.buffer(QAct::bytes(2048, n as u32), MemKind::Device)?,
             qo: ctx.buffer(QAct::bytes(4096, n as u32), MemKind::Device)?,
@@ -83,19 +86,37 @@ impl Act {
 }
 
 /// Matvec ueber den f32-Weg oder (ULTAR_TB_Q8, Format vorhanden) mit vorher quantisiertem x
-fn mv(k: &Kernels, rec: &mut Recorder, wt: &WRef, x: u64, q: Option<&QAct>, y: u64, n: u32) -> VkResult<()> {
+fn mv(
+    k: &Kernels,
+    rec: &mut Recorder,
+    wt: &WRef,
+    x: u64,
+    q: Option<&QAct>,
+    y: u64,
+    n: u32,
+) -> VkResult<()> {
     match q {
-        Some(qa) if k.has_q(wt.ty) && qa.k as u64 == wt.ne[0] => k.matvec_q(rec, wt, wt.rows(), qa, y, wt.rows() as u32, false),
+        Some(qa) if k.has_q(wt.ty) && qa.k as u64 == wt.ne[0] => {
+            k.matvec_q(rec, wt, wt.rows(), qa, y, wt.rows() as u32, false)
+        }
         _ => k.matvec(rec, wt, x, y, n),
     }
 }
 
 fn t(g: &Gguf, w: &Weights, name: &str) -> WRef {
-    w.get(g, name).unwrap_or_else(|| panic!("Tensor {name} fehlt"))
+    w.get(g, name)
+        .unwrap_or_else(|| panic!("Tensor {name} fehlt"))
 }
 
 /// Zeichnet einen Token (N Spalten) auf. Rueckgabe: gelesene Gewichtsbytes.
-fn record(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act, n: u32) -> VkResult<u64> {
+fn record(
+    k: &Kernels,
+    rec: &mut Recorder,
+    g: &Gguf,
+    w: &Weights,
+    a: &Act,
+    n: u32,
+) -> VkResult<u64> {
     let eps = 1e-6;
     let mut bytes = 0u64;
     let emb = t(g, w, "token_embd.weight");
@@ -106,7 +127,17 @@ fn record(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act, n: u3
         let full = (il + 1) % 4 == 0;
         rec.mark("Normen/Elementweise");
         let an = t(g, w, &p("attn_norm.weight"));
-        k.rmsnorm(rec, a.x.addr, 2048, Some((an.addr, 2048)), a.xn.addr, 2048, 2048, n, eps)?;
+        k.rmsnorm(
+            rec,
+            a.x.addr,
+            2048,
+            Some((an.addr, 2048)),
+            a.xn.addr,
+            2048,
+            2048,
+            n,
+            eps,
+        )?;
         rec.barrier();
         let qx = if a.q8 {
             let q = k.quantize_x(rec, a.xn.addr, 2048, 2048, n, a.qx.addr)?;
@@ -117,10 +148,19 @@ fn record(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act, n: u3
         };
         rec.mark("Attention-Matvecs (q/k/v/qkv/gate)");
         if full {
-            let (q, kk, v, ao) = (t(g, w, &p("attn_q.weight")), t(g, w, &p("attn_k.weight")), t(g, w, &p("attn_v.weight")), t(g, w, &p("attn_output.weight")));
+            let (q, kk, v, ao) = (
+                t(g, w, &p("attn_q.weight")),
+                t(g, w, &p("attn_k.weight")),
+                t(g, w, &p("attn_v.weight")),
+                t(g, w, &p("attn_output.weight")),
+            );
             match (&qx, a.multi) {
                 (Some(qa), true) => {
-                    let items = [MvItem::new(&q, a.big.addr), MvItem::new(&kk, a.gate.addr), MvItem::new(&v, a.o.addr)];
+                    let items = [
+                        MvItem::new(&q, a.big.addr),
+                        MvItem::new(&kk, a.gate.addr),
+                        MvItem::new(&v, a.o.addr),
+                    ];
                     k.matvec_multi(rec, &items, qa)?;
                 }
                 _ => {
@@ -133,10 +173,33 @@ fn record(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act, n: u3
             rec.barrier();
             rec.mark("Normen/Elementweise");
             let qn = t(g, w, &p("attn_q_norm.weight"));
-            k.rmsnorm(rec, a.big.addr, 512, Some((qn.addr, 256)), a.big.addr, 512, 256, 16 * n, eps)?;
+            k.rmsnorm(
+                rec,
+                a.big.addr,
+                512,
+                Some((qn.addr, 256)),
+                a.big.addr,
+                512,
+                256,
+                16 * n,
+                eps,
+            )?;
             rec.barrier();
             // [Attention-Kern fehlt] Ergebnis · sigmoid(Gate) → o (4096)
-            k.eltwise(rec, EltOp::SigmoidGate, a.big.addr, 512, a.big.addr + 1024, 512, 1, a.o.addr, 256, 256, 16 * n, 0.0)?;
+            k.eltwise(
+                rec,
+                EltOp::SigmoidGate,
+                a.big.addr,
+                512,
+                a.big.addr + 1024,
+                512,
+                1,
+                a.o.addr,
+                256,
+                256,
+                16 * n,
+                0.0,
+            )?;
             rec.barrier();
             let qo = if a.q8 {
                 let q = k.quantize_x(rec, a.o.addr, 4096, 4096, n, a.qo.addr)?;
@@ -178,9 +241,32 @@ fn record(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act, n: u3
             rec.mark("Normen/Elementweise");
             // [DeltaNet-Kern fehlt] Ausgabe-Norm je Kopf · SiLU(z) → o (4096)
             let sn = t(g, w, &p("ssm_norm.weight"));
-            k.rmsnorm(rec, a.big.addr, 128, Some((sn.addr, 128)), a.o.addr, 128, 128, 32 * n, eps)?;
+            k.rmsnorm(
+                rec,
+                a.big.addr,
+                128,
+                Some((sn.addr, 128)),
+                a.o.addr,
+                128,
+                128,
+                32 * n,
+                eps,
+            )?;
             rec.barrier();
-            k.eltwise(rec, EltOp::SiluMul, a.gate.addr, 4096, a.o.addr, 4096, 1, a.o.addr, 4096, 4096, n, 0.0)?;
+            k.eltwise(
+                rec,
+                EltOp::SiluMul,
+                a.gate.addr,
+                4096,
+                a.o.addr,
+                4096,
+                1,
+                a.o.addr,
+                4096,
+                4096,
+                n,
+                0.0,
+            )?;
             rec.barrier();
             let qo = if a.q8 {
                 let q = k.quantize_x(rec, a.o.addr, 4096, 4096, n, a.qo.addr)?;
@@ -198,7 +284,17 @@ fn record(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act, n: u3
         k.elt(rec, EltOp::Add, a.x.addr, a.t.addr, a.x.addr, 2048 * n)?;
         rec.barrier();
         let pn = t(g, w, &p("post_attention_norm.weight"));
-        k.rmsnorm(rec, a.x.addr, 2048, Some((pn.addr, 2048)), a.xn.addr, 2048, 2048, n, eps)?;
+        k.rmsnorm(
+            rec,
+            a.x.addr,
+            2048,
+            Some((pn.addr, 2048)),
+            a.xn.addr,
+            2048,
+            2048,
+            n,
+            eps,
+        )?;
         rec.barrier();
         rec.mark("Router + geteilter Experte gate/up");
         // Router + geteilter Experte (unabhaengig voneinander)
@@ -209,9 +305,18 @@ fn record(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act, n: u3
             t(g, w, &p("ffn_down_shexp.weight")),
             t(g, w, &p("ffn_gate_inp_shexp.weight")),
         );
-        let (ge, ue, de) = (t(g, w, &p("ffn_gate_exps.weight")), t(g, w, &p("ffn_up_exps.weight")), t(g, w, &p("ffn_down_exps.weight")));
+        let (ge, ue, de) = (
+            t(g, w, &p("ffn_gate_exps.weight")),
+            t(g, w, &p("ffn_up_exps.weight")),
+            t(g, w, &p("ffn_down_exps.weight")),
+        );
         // 8-Bit-x auch fuer MoE (moe_gate_up_q/moe_down_q), wenn die Formate passen
-        let moe_q = a.q8 && a.moe_q && k.has_q(ge.ty) && k.x_fits(ge.ty, 2048) && k.has_q(de.ty) && k.x_fits(de.ty, 512);
+        let moe_q = a.q8
+            && a.moe_q
+            && k.has_q(ge.ty)
+            && k.x_fits(ge.ty, 2048)
+            && k.has_q(de.ty)
+            && k.x_fits(de.ty, 512);
         let qn = if moe_q {
             let q = k.quantize_x(rec, a.xn.addr, 2048, 2048, n, a.qx.addr)?;
             rec.barrier();
@@ -219,8 +324,23 @@ fn record(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act, n: u3
         } else {
             None
         };
-        k.router(rec, &r, a.xn.addr, 2048, a.logits.addr, a.ids.addr, a.wts.addr, 8, n, true)?;
-        let sh_q = moe_q && k.has_q(sg.ty) && k.x_fits(sg.ty, 2048) && k.has_q(sd.ty) && k.x_fits(sd.ty, 512);
+        k.router(
+            rec,
+            &r,
+            a.xn.addr,
+            2048,
+            a.logits.addr,
+            a.ids.addr,
+            a.wts.addr,
+            8,
+            n,
+            true,
+        )?;
+        let sh_q = moe_q
+            && k.has_q(sg.ty)
+            && k.x_fits(sg.ty, 2048)
+            && k.has_q(sd.ty)
+            && k.x_fits(sd.ty, 512);
         match &qn {
             Some(q) if sh_q => k.moe_gate_up_q(rec, &sg, &su, q, a.one.addr, 1, a.hs.addr)?,
             _ => k.moe_gate_up(rec, &sg, &su, a.xn.addr, 2048, a.one.addr, 1, a.hs.addr, n)?,
@@ -233,7 +353,11 @@ fn record(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act, n: u3
             Some(q) => k.moe_gate_up_q(rec, &ge, &ue, q, a.ids.addr, 8, a.h.addr)?,
             None => k.moe_gate_up(rec, &ge, &ue, a.xn.addr, 2048, a.ids.addr, 8, a.h.addr, n)?,
         }
-        let qhs = if sh_q { Some(k.quantize_x(rec, a.hs.addr, 512, 512, n, a.qhs.addr)?) } else { None };
+        let qhs = if sh_q {
+            Some(k.quantize_x(rec, a.hs.addr, 512, 512, n, a.qhs.addr)?)
+        } else {
+            None
+        };
         if !sh_q {
             k.matvec(rec, &sd, a.hs.addr, a.ys.addr, n)?;
         }
@@ -246,11 +370,28 @@ fn record(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act, n: u3
                 k.matvec_q(rec, &sd, sd.rows(), q, a.ys.addr, 2048, false)?;
             }
             rec.barrier();
-            k.moe_down_q(rec, &de, &qh, a.ids.addr, a.wts.addr, 8, a.y.addr, 2048, n, false)?;
+            k.moe_down_q(
+                rec, &de, &qh, a.ids.addr, a.wts.addr, 8, a.y.addr, 2048, n, false,
+            )?;
         } else {
-            k.moe_down(rec, &de, a.h.addr, a.ids.addr, a.wts.addr, 8, a.y.addr, 2048, n, false)?;
+            k.moe_down(
+                rec, &de, a.h.addr, a.ids.addr, a.wts.addr, 8, a.y.addr, 2048, n, false,
+            )?;
         }
-        k.eltwise(rec, EltOp::SigmoidGate, a.ys.addr, 2048, a.gs.addr, 1, 0, a.ys.addr, 2048, 2048, n, 0.0)?;
+        k.eltwise(
+            rec,
+            EltOp::SigmoidGate,
+            a.ys.addr,
+            2048,
+            a.gs.addr,
+            1,
+            0,
+            a.ys.addr,
+            2048,
+            2048,
+            n,
+            0.0,
+        )?;
         rec.barrier();
         rec.mark("Normen/Elementweise");
         k.elt(rec, EltOp::Add, a.y.addr, a.ys.addr, a.y.addr, 2048 * n)?;
@@ -259,7 +400,17 @@ fn record(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act, n: u3
         rec.barrier();
     }
     let on = t(g, w, "output_norm.weight");
-    k.rmsnorm(rec, a.x.addr, 2048, Some((on.addr, 2048)), a.xn.addr, 2048, 2048, n, eps)?;
+    k.rmsnorm(
+        rec,
+        a.x.addr,
+        2048,
+        Some((on.addr, 2048)),
+        a.xn.addr,
+        2048,
+        2048,
+        n,
+        eps,
+    )?;
     rec.barrier();
     let out = t(g, w, "output.weight");
     Ok(bytes + out.n_bytes)
@@ -269,7 +420,14 @@ fn record(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act, n: u3
 /// rmsnorm_q (Norm + Quantisierung), quantize_x_op (SiLU·Mul + Quantisierung), Residuen direkt im Matvec
 /// (`accumulate`), geteilter Experte down mit Sigmoid-Gate ins Residuum (`matvec_q_gated`), MoE down ins Residuum.
 /// Spart je Schicht 6 Barrieren und 4 elementweise Dispatches. Setzt 8-Bit-faehige Formate voraus.
-fn record_fused(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act, n: u32) -> VkResult<u64> {
+fn record_fused(
+    k: &Kernels,
+    rec: &mut Recorder,
+    g: &Gguf,
+    w: &Weights,
+    a: &Act,
+    n: u32,
+) -> VkResult<u64> {
     let eps = 1e-6;
     let mut bytes = 0u64;
     let emb = t(g, w, "token_embd.weight");
@@ -280,11 +438,26 @@ fn record_fused(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act,
         let full = (il + 1) % 4 == 0;
         rec.mark("Normen/Elementweise");
         let an = t(g, w, &p("attn_norm.weight"));
-        let qx = k.rmsnorm_q(rec, a.x.addr, 2048, Some((an.addr, 2048)), Some((a.xn.addr, 2048)), 2048, n, eps, a.qx.addr)?;
+        let qx = k.rmsnorm_q(
+            rec,
+            a.x.addr,
+            2048,
+            Some((an.addr, 2048)),
+            Some((a.xn.addr, 2048)),
+            2048,
+            n,
+            eps,
+            a.qx.addr,
+        )?;
         rec.barrier();
         rec.mark("Attention-Matvecs (q/k/v/qkv/gate)");
         if full {
-            let (q, kk, v, ao) = (t(g, w, &p("attn_q.weight")), t(g, w, &p("attn_k.weight")), t(g, w, &p("attn_v.weight")), t(g, w, &p("attn_output.weight")));
+            let (q, kk, v, ao) = (
+                t(g, w, &p("attn_q.weight")),
+                t(g, w, &p("attn_k.weight")),
+                t(g, w, &p("attn_v.weight")),
+                t(g, w, &p("attn_output.weight")),
+            );
             mv(k, rec, &q, a.xn.addr, Some(&qx), a.big.addr, n)?;
             mv(k, rec, &kk, a.xn.addr, Some(&qx), a.gate.addr, n)?;
             mv(k, rec, &v, a.xn.addr, Some(&qx), a.o.addr, n)?;
@@ -292,10 +465,33 @@ fn record_fused(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act,
             rec.barrier();
             rec.mark("Normen/Elementweise");
             let qn = t(g, w, &p("attn_q_norm.weight"));
-            k.rmsnorm(rec, a.big.addr, 512, Some((qn.addr, 256)), a.big.addr, 512, 256, 16 * n, eps)?;
+            k.rmsnorm(
+                rec,
+                a.big.addr,
+                512,
+                Some((qn.addr, 256)),
+                a.big.addr,
+                512,
+                256,
+                16 * n,
+                eps,
+            )?;
             rec.barrier();
             // [Attention-Kern fehlt] Ergebnis · sigmoid(Gate) → o (4096)
-            k.eltwise(rec, EltOp::SigmoidGate, a.big.addr, 512, a.big.addr + 1024, 512, 1, a.o.addr, 256, 256, 16 * n, 0.0)?;
+            k.eltwise(
+                rec,
+                EltOp::SigmoidGate,
+                a.big.addr,
+                512,
+                a.big.addr + 1024,
+                512,
+                1,
+                a.o.addr,
+                256,
+                256,
+                16 * n,
+                0.0,
+            )?;
             rec.barrier();
             let qo = k.quantize_x(rec, a.o.addr, 4096, 4096, n, a.qo.addr)?;
             rec.barrier();
@@ -313,15 +509,43 @@ fn record_fused(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act,
             mv(k, rec, &qkv, a.xn.addr, Some(&qx), a.big.addr, n)?;
             mv(k, rec, &gt, a.xn.addr, Some(&qx), a.gate.addr, n)?;
             mv(k, rec, &al, a.xn.addr, Some(&qx), a.small.addr, n)?;
-            mv(k, rec, &be, a.xn.addr, Some(&qx), a.small.addr + 128 * n as u64, n)?;
+            mv(
+                k,
+                rec,
+                &be,
+                a.xn.addr,
+                Some(&qx),
+                a.small.addr + 128 * n as u64,
+                n,
+            )?;
             bytes += qkv.n_bytes + gt.n_bytes + al.n_bytes + be.n_bytes;
             rec.barrier();
             rec.mark("Normen/Elementweise");
             // [DeltaNet-Kern fehlt] Ausgabe-Norm je Kopf, dann SiLU(z)·o gleich in die Quantisierung
             let sn = t(g, w, &p("ssm_norm.weight"));
-            k.rmsnorm(rec, a.big.addr, 128, Some((sn.addr, 128)), a.o.addr, 128, 128, 32 * n, eps)?;
+            k.rmsnorm(
+                rec,
+                a.big.addr,
+                128,
+                Some((sn.addr, 128)),
+                a.o.addr,
+                128,
+                128,
+                32 * n,
+                eps,
+            )?;
             rec.barrier();
-            let qo = k.quantize_x_op(rec, EltOp::SiluMul, a.gate.addr, 4096, a.o.addr, 4096, 4096, n, a.qo.addr)?;
+            let qo = k.quantize_x_op(
+                rec,
+                EltOp::SiluMul,
+                a.gate.addr,
+                4096,
+                a.o.addr,
+                4096,
+                4096,
+                n,
+                a.qo.addr,
+            )?;
             rec.barrier();
             rec.mark("Attention-Ausgang (attn_output/ssm_out)");
             k.matvec_q(rec, &so, so.rows(), &qo, a.x.addr, 2048, true)?;
@@ -330,7 +554,17 @@ fn record_fused(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act,
         rec.barrier();
         rec.mark("Normen/Elementweise");
         let pn = t(g, w, &p("post_attention_norm.weight"));
-        let qn = k.rmsnorm_q(rec, a.x.addr, 2048, Some((pn.addr, 2048)), Some((a.xn.addr, 2048)), 2048, n, eps, a.qx.addr)?;
+        let qn = k.rmsnorm_q(
+            rec,
+            a.x.addr,
+            2048,
+            Some((pn.addr, 2048)),
+            Some((a.xn.addr, 2048)),
+            2048,
+            n,
+            eps,
+            a.qx.addr,
+        )?;
         rec.barrier();
         rec.mark("Router + geteilter Experte gate/up");
         let r = t(g, w, &p("ffn_gate_inp.weight"));
@@ -340,8 +574,23 @@ fn record_fused(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act,
             t(g, w, &p("ffn_down_shexp.weight")),
             t(g, w, &p("ffn_gate_inp_shexp.weight")),
         );
-        let (ge, ue, de) = (t(g, w, &p("ffn_gate_exps.weight")), t(g, w, &p("ffn_up_exps.weight")), t(g, w, &p("ffn_down_exps.weight")));
-        k.router(rec, &r, a.xn.addr, 2048, a.logits.addr, a.ids.addr, a.wts.addr, 8, n, true)?;
+        let (ge, ue, de) = (
+            t(g, w, &p("ffn_gate_exps.weight")),
+            t(g, w, &p("ffn_up_exps.weight")),
+            t(g, w, &p("ffn_down_exps.weight")),
+        );
+        k.router(
+            rec,
+            &r,
+            a.xn.addr,
+            2048,
+            a.logits.addr,
+            a.ids.addr,
+            a.wts.addr,
+            8,
+            n,
+            true,
+        )?;
         k.moe_gate_up_q(rec, &sg, &su, &qn, a.one.addr, 1, a.hs.addr)?;
         k.matvec(rec, &sgi, a.xn.addr, a.gs.addr, n)?;
         bytes += r.n_bytes + sg.n_bytes + su.n_bytes + sgi.n_bytes;
@@ -357,11 +606,23 @@ fn record_fused(k: &Kernels, rec: &mut Recorder, g: &Gguf, w: &Weights, a: &Act,
         k.matvec_q_gated(rec, &sd, sd.rows(), &qhs, a.x.addr, 2048, a.gs.addr)?;
         rec.barrier();
         // Experten: x += Σ w·down·h
-        k.moe_down_q(rec, &de, &qh, a.ids.addr, a.wts.addr, 8, a.x.addr, 2048, n, true)?;
+        k.moe_down_q(
+            rec, &de, &qh, a.ids.addr, a.wts.addr, 8, a.x.addr, 2048, n, true,
+        )?;
         rec.barrier();
     }
     let on = t(g, w, "output_norm.weight");
-    k.rmsnorm_q(rec, a.x.addr, 2048, Some((on.addr, 2048)), Some((a.xn.addr, 2048)), 2048, n, eps, a.qx.addr)?;
+    k.rmsnorm_q(
+        rec,
+        a.x.addr,
+        2048,
+        Some((on.addr, 2048)),
+        Some((a.xn.addr, 2048)),
+        2048,
+        n,
+        eps,
+        a.qx.addr,
+    )?;
     rec.barrier();
     let out = t(g, w, "output.weight");
     Ok(bytes + out.n_bytes)
@@ -383,7 +644,11 @@ pub fn tokbench(ctx: &Ctx, g: &Gguf, w: &Weights, n: u32, tokens: u32) -> VkResu
     rec.begin()?;
     let ts0 = rec.timestamp();
     let fused = a.q8 && std::env::var("ULTAR_TB_NOFUSE").is_err();
-    let bytes = if fused { record_fused(&k, &mut rec, g, w, &a, n)? } else { record(&k, &mut rec, g, w, &a, n)? };
+    let bytes = if fused {
+        record_fused(&k, &mut rec, g, w, &a, n)?
+    } else {
+        record(&k, &mut rec, g, w, &a, n)?
+    };
     let qx = if fused {
         Some(QAct::at(a.qx.addr, 2048, n))
     } else if a.q8 {
@@ -397,7 +662,15 @@ pub fn tokbench(ctx: &Ctx, g: &Gguf, w: &Weights, n: u32, tokens: u32) -> VkResu
     mv(&k, &mut rec, &out, a.xn.addr, qx.as_ref(), logits.addr, n)?;
     rec.barrier();
     rec.mark("Argmax");
-    k.argmax(&mut rec, logits.addr, 248_320, 248_320, n, a.scratch.addr, a.tok.addr)?;
+    k.argmax(
+        &mut rec,
+        logits.addr,
+        248_320,
+        248_320,
+        n,
+        a.scratch.addr,
+        a.tok.addr,
+    )?;
     rec.mark("Ende");
     let ts1 = rec.timestamp();
 
@@ -436,7 +709,11 @@ pub fn tokbench(ctx: &Ctx, g: &Gguf, w: &Weights, n: u32, tokens: u32) -> VkResu
         r2.begin()?;
         unsafe {
             let d = &ctx.dev.device;
-            let reg = [ash::vk::BufferCopy { src_offset: 0, dst_offset: 0, size: 4 * n as u64 }];
+            let reg = [ash::vk::BufferCopy {
+                src_offset: 0,
+                dst_offset: 0,
+                size: 4 * n as u64,
+            }];
             d.cmd_copy_buffer(r2.cb, a.tok.buf, rb.buf, &reg);
         }
         r2.run()?;

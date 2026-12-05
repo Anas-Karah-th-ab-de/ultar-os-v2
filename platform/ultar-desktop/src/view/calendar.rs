@@ -195,7 +195,10 @@ fn day_grid(d: &Desktop, today: Today, look: Look, tr: &Translator) -> (DayGrid,
         .notes
         .calendar
         .unwrap_or((Month::of(today.date), usize::MAX));
-    let start = d.prefs.week_start.unwrap_or(WeekStart::default_for(look.lang));
+    let start = d
+        .prefs
+        .week_start
+        .unwrap_or(WeekStart::default_for(look.lang));
     let days = calendar::grid(month, today.date, start);
     let headers = start
         .days()

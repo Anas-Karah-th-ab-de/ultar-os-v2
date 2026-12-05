@@ -18,7 +18,13 @@ pub struct TensorRef {
 
 impl TensorRef {
     fn from_info(t: &TensorInfo) -> Self {
-        TensorRef { name: t.name.clone(), ty: t.ty, dims: t.dims.clone(), offset: t.offset, n_bytes: t.n_bytes }
+        TensorRef {
+            name: t.name.clone(),
+            ty: t.ty,
+            dims: t.dims.clone(),
+            offset: t.offset,
+            n_bytes: t.n_bytes,
+        }
     }
     /// Eingangslaenge (Elemente je Zeile)
     pub fn n_in(&self) -> usize {
@@ -190,11 +196,15 @@ impl std::fmt::Display for ModelError {
 impl std::error::Error for ModelError {}
 
 fn need_u(g: &Gguf, key: &str) -> Result<usize, ModelError> {
-    g.arch_u64(key).map(|v| v as usize).ok_or_else(|| ModelError(format!("Metadatum {}.{key} fehlt", g.arch())))
+    g.arch_u64(key)
+        .map(|v| v as usize)
+        .ok_or_else(|| ModelError(format!("Metadatum {}.{key} fehlt", g.arch())))
 }
 
 fn tref(g: &Gguf, name: &str) -> Result<TensorRef, ModelError> {
-    g.tensor(name).map(TensorRef::from_info).ok_or_else(|| ModelError(format!("Tensor {name} fehlt")))
+    g.tensor(name)
+        .map(TensorRef::from_info)
+        .ok_or_else(|| ModelError(format!("Tensor {name} fehlt")))
 }
 
 fn opt(g: &Gguf, name: &str) -> Option<TensorRef> {
@@ -222,17 +232,28 @@ impl ModelDesc {
         let n_embd = need_u(g, "embedding_length")?;
         let n_head = need_u(g, "attention.head_count")?;
         let n_head_kv = need_u(g, "attention.head_count_kv")?;
-        let head_dim = g.arch_u64("attention.key_length").map(|v| v as usize).unwrap_or(n_embd / n_head);
-        let rms_eps = g.arch_f32("attention.layer_norm_rms_epsilon").unwrap_or(1e-6);
+        let head_dim = g
+            .arch_u64("attention.key_length")
+            .map(|v| v as usize)
+            .unwrap_or(n_embd / n_head);
+        let rms_eps = g
+            .arch_f32("attention.layer_norm_rms_epsilon")
+            .unwrap_or(1e-6);
         let mut sections = [0u32; 4];
-        if let Some(a) = g.get(&format!("{arch}.rope.dimension_sections")).and_then(|v| v.as_arr()) {
+        if let Some(a) = g
+            .get(&format!("{arch}.rope.dimension_sections"))
+            .and_then(|v| v.as_arr())
+        {
             for (s, v) in sections.iter_mut().zip(a) {
                 *s = v.as_u64().unwrap_or(0) as u32;
             }
         }
         let rope = RopeDesc {
             kind: RopeKind::IMrope,
-            n_rot: g.arch_u64("rope.dimension_count").map(|v| v as usize).unwrap_or(head_dim),
+            n_rot: g
+                .arch_u64("rope.dimension_count")
+                .map(|v| v as usize)
+                .unwrap_or(head_dim),
             freq_base: g.arch_f32("rope.freq_base").unwrap_or(10000.0),
             freq_scale: 1.0,
             sections,
@@ -337,7 +358,11 @@ impl ModelDesc {
 
     /// Kurzbeschreibung fuer `info`-Ausgaben
     pub fn summary(&self) -> String {
-        let n_full = self.layers.iter().filter(|l| l.kind == LayerKind::FullAttention).count();
+        let n_full = self
+            .layers
+            .iter()
+            .filter(|l| l.kind == LayerKind::FullAttention)
+            .count();
         format!(
             "arch={} n_embd={} n_layer={} (voll {} / linear {}) mtp={} n_head={} n_head_kv={} head_dim={} vocab={} \
              experts={}/{} ff_exp={} ff_shexp={} ssm(k={} groups={} v_heads={} inner={} conv={}) rope(n_rot={} base={} sections={:?}) eps={:e}",
@@ -374,8 +399,9 @@ mod tests {
 
     #[test]
     fn layer_kind_rule() {
-        let full: Vec<usize> =
-            (0..40).filter(|&il| ModelDesc::layer_kind(il, 4) == LayerKind::FullAttention).collect();
+        let full: Vec<usize> = (0..40)
+            .filter(|&il| ModelDesc::layer_kind(il, 4) == LayerKind::FullAttention)
+            .collect();
         assert_eq!(full, vec![3, 7, 11, 15, 19, 23, 27, 31, 35, 39]);
     }
 }

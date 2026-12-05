@@ -16,13 +16,23 @@ pub struct Mat<'a> {
 
 impl<'a> Mat<'a> {
     pub fn new(g: &'a Gguf, t: &TensorRef) -> Self {
-        Mat { data: t.bytes(g), ty: t.ty, n_in: t.n_in(), n_out: t.n_out() }
+        Mat {
+            data: t.bytes(g),
+            ty: t.ty,
+            n_in: t.n_in(),
+            n_out: t.n_out(),
+        }
     }
     /// Matrix des Experten `e` aus einem 3D-Experten-Tensor
     pub fn expert(g: &'a Gguf, t: &TensorRef, e: usize) -> Self {
         let mb = t.matrix_bytes();
         let all = t.bytes(g);
-        Mat { data: &all[e * mb..(e + 1) * mb], ty: t.ty, n_in: t.n_in(), n_out: t.n_out() }
+        Mat {
+            data: &all[e * mb..(e + 1) * mb],
+            ty: t.ty,
+            n_in: t.n_in(),
+            n_out: t.n_out(),
+        }
     }
     fn row(&self, r: usize) -> &'a [u8] {
         let rb = self.ty.row_bytes(self.n_in);
@@ -86,7 +96,8 @@ fn dot_q8_0(row: &[u8], x: &[f32]) -> f32 {
                 acc[k] += (qc[k] as i8) as f32 * xc[k];
             }
         }
-        s += d * (((acc[0] + acc[4]) + (acc[1] + acc[5])) + ((acc[2] + acc[6]) + (acc[3] + acc[7])));
+        s +=
+            d * (((acc[0] + acc[4]) + (acc[1] + acc[5])) + ((acc[2] + acc[6]) + (acc[3] + acc[7])));
     }
     s
 }
@@ -115,11 +126,20 @@ pub fn matvec_batch(jobs: Vec<Job>, threads: usize) {
         assert_eq!(j.x.len(), j.w.n_in, "Eingangslaenge");
         assert_eq!(j.out.len(), j.w.n_out, "Ausgangslaenge");
         for (c, out) in j.out.chunks_mut(CHUNK_ROWS).enumerate() {
-            items.push(Item { w: j.w, x: j.x, row0: c * CHUNK_ROWS, out });
+            items.push(Item {
+                w: j.w,
+                x: j.x,
+                row0: c * CHUNK_ROWS,
+                out,
+            });
         }
     }
     let total_work: usize = items.iter().map(|i| i.out.len() * i.w.n_in).sum();
-    let threads = if total_work < (1 << 18) { 1 } else { threads.max(1).min(items.len()) };
+    let threads = if total_work < (1 << 18) {
+        1
+    } else {
+        threads.max(1).min(items.len())
+    };
     if threads <= 1 {
         run_items(items);
         return;

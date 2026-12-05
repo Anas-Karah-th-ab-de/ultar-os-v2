@@ -90,7 +90,10 @@ fn a_job_that_did_not_start_names_the_step() {
     let stage = NotStarted::Stage(CellFailure::Group);
     assert_eq!((stage.step(), stage.errno()), ("cell_group", None));
     // a stage that failed after the handshake is named as well
-    assert_eq!(not_started(&Ok((Some(Exit::Setup(111)), false))), Some(stage));
+    assert_eq!(
+        not_started(&Ok((Some(Exit::Setup(111)), false))),
+        Some(stage)
+    );
     assert_eq!(NotStarted::Lost.step(), "helper_lost");
     for ran in [Some(Exit::Code(1)), Some(Exit::Signal(9)), None] {
         assert_eq!(not_started(&Ok((ran, false))), None);
