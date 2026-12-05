@@ -529,6 +529,23 @@ pub struct Adv {
     pub appearance: Option<u16>,
     /// The HID service (0x1812) is listed.
     pub hid: bool,
+    /// The Flags record (0x01), when there is one.
+    pub flags: Option<u8>,
+    /// An audio service is listed ([`AUDIO_SERVICES`]).
+    pub audio: bool,
+}
+
+/// 16-bit service UUIDs that make a device an audio device: headset, audio source / sink,
+/// A/V remote control, advanced audio, hands-free (BR/EDR profiles) and the LE Audio
+/// services (stream control, broadcast scan, published capabilities, common audio,
+/// hearing access, telephony and media audio).
+pub const AUDIO_SERVICES: [u16; 16] = [
+    0x1108, 0x110A, 0x110B, 0x110C, 0x110D, 0x110E, 0x1112, 0x111E, 0x111F, 0x1131, 0x184E,
+    0x184F, 0x1850, 0x1853, 0x1854, 0x1855,
+];
+
+fn audio_service(c: &[u8]) -> bool {
+    AUDIO_SERVICES.contains(&u16::from_le_bytes([c[0], c[1]]))
 }
 
 /// Parses EIR / AD records; a broken record ends the walk.
@@ -549,7 +566,13 @@ pub fn adv(data: &[u8]) -> Adv {
                 out.name_complete = kind == 0x09;
             }
             0x19 if v.len() == 2 => out.appearance = Some(u16::from_le_bytes([v[0], v[1]])),
-            0x02 | 0x03 => out.hid |= v.chunks_exact(2).any(|c| c == [0x12, 0x18]),
+            0x01 if !v.is_empty() => out.flags = Some(v[0]),
+            0x02 | 0x03 => {
+                out.hid |= v.chunks_exact(2).any(|c| c == [0x12, 0x18]);
+                out.audio |= v.chunks_exact(2).any(audio_service);
+            }
+            // service data: the service it belongs to comes first
+            0x16 if v.len() >= 2 => out.audio |= audio_service(v),
             _ => {}
         }
     }

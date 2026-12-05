@@ -83,10 +83,10 @@ pub enum Act {
     AccountPassword,
     /// `account.show`.
     AccountShow,
-    /// `account.signin`.
-    AccountSignIn,
-    /// `account.create`.
-    AccountCreate,
+    /// `account.portal`: sign in with the KM account (company portal).
+    AccountPortal,
+    /// `account.portal.cancel`: stop the waiting sign-in.
+    AccountPortalCancel,
     /// `account.server`.
     AccountServer,
     /// `account.copy`.
@@ -312,8 +312,8 @@ impl Act {
             Act::AccountUser => "account.username",
             Act::AccountPassword => "account.password",
             Act::AccountShow => "account.show",
-            Act::AccountSignIn => "account.signin",
-            Act::AccountCreate => "account.create",
+            Act::AccountPortal => "account.portal",
+            Act::AccountPortalCancel => "account.portal.cancel",
             Act::AccountServer => "account.server",
             Act::AccountCopy => "account.copy",
             Act::AccountQr => "account.qr",

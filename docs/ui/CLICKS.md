@@ -480,12 +480,12 @@ Total: **1113 clickable elements on 37 boards**, 199 distinct actions, 72 of the
 
 | # | Element (accessible name) | Action | What it does | Ref |
 |---|---|---|---|---|
-| 1 | اسم المستخدم | `account.username` | User name of the Ultar account. | §12.1 |
-| 2 | كلمة المرور | `account.password` | Password with strength display. | §12.1 |
-| 3 | إظهار كلمة المرور | `account.show` | Shows or hides the password. | §12.1 |
-| 4 | تسجيل الدخول | `account.signin` | Signs in; the card shows "signing in", then the signed-in card or the error with its cause. | §12.1 |
-| 5 | إنشاء حساب | `account.create` | Opens the page "Create account" (user name, password twice, optional e-mail for recovery). | §12.1 (fields: NEW) |
-| 6 | عنوان الخادم | `account.server` | Server address; editable only while signed out, checks that the server answers. | §12.1 |
+| 1 | تسجيل الدخول بحساب KM | `account.portal` | Signs in with the KM account (company portal): the card shows the code with its QR code until the customer confirmed it in the portal, then the signed-in card; with user name and password an older Ultar account is taken over once. | §12.1 (portal: NEW, docs/PORTAL-KONTO.md) |
+| 2 | اسم المستخدم | `account.username` | User name of an older Ultar account (optional): taken over once into the KM account. | §12.1 |
+| 3 | كلمة المرور | `account.password` | Password of the older Ultar account (optional); Enter starts the sign-in with the KM account. | §12.1 |
+| 4 | إظهار كلمة المرور | `account.show` | Shows or hides the password. | §12.1 |
+| 5 | عنوان الخادم | `account.server` | Server address; editable only while signed out, checks that the server answers. | §12.1 |
+| 6 | إلغاء | `account.portal.cancel` | Stops the waiting sign-in; the card shows the form again. Only while the code is shown (state on the board: "others"). | §12.1 (portal: NEW) |
 | 7 | نسخ رقم Ultar | `account.copy` | Copies the Ultar number to the clipboard and confirms with "Copied". | §12.1 |
 | 8 | تكبير رمز QR | `account.qr` | Shows the QR code of the Ultar number large in a dialog. | §12.1 |
 | 9 | استقبال مكالمات Ultar | `account.service` | Switches this service of the account on or off for this device. | §12.1 |
@@ -2298,7 +2298,7 @@ Behaviour the specification does not define yet. Each line is the definition the
 42. `display.revert` [§8 Display] – Restores the previous settings and closes the dialog. The same happens after 15 s without an answer. The dialog takes the focus when it opens ("Revert" is focused); Esc = Revert.
 43. `display.keep.more` [§8 Display] – Restarts the 15 s once more (enough time for keyboard and screen-reader users).
 44. `projection.mode` [§8/§5.4] – Super+P steps through the four modes, Enter confirms, Esc cancels; a mouse click selects and confirms at once. After a change the "Keep?" dialog follows. With three or more displays "second display" is the first external one.
-45. `account.create` [§12.1] – Opens the page "Create account" (user name, password twice, optional e-mail for recovery).
+45. `account.portal` [§12.1, docs/PORTAL-KONTO.md] – Signs in with the KM account (company portal): code and QR code until the customer confirmed it in the portal; `account.portal.cancel` stops the wait. An older Ultar account (name and password) is taken over once.
 46. `account.delete` [§12.1] – Deletes the account after a dialog that names what is lost and asks for the password.
 47. `installer.step` [§6] – Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to.
 48. `installer.cancel` [§6] – Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15.

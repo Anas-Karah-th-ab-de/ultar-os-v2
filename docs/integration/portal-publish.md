@@ -153,7 +153,18 @@ queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR`
 `/etc/codecraft/server.env`. The portal's nginx needs a larger body limit for `POST /api/v1/ultar/builds`
 (`deploy/nginx-codecraft.conf` in `codecraft-platform`).
 
+## Status on the release server (checked on the server, 2026-12-05)
+
+* `uupdate-sign` is installed since 2026-12-03 (`/usr/local/lib/ultar-sign/uupdate-sign`); the five scripts under
+  `/usr/local/lib/ultar-sign/portal` are byte-identical to `tools/release/vps/` at `main` b9056da5; `ultar-signd`
+  and `ultar-portal-publish.path` are active; the administrator's 2FA is set up.
+* Published through the portal with the real signing service (`result.json` `ok=true`): Store apps on 2026-12-02
+  (store-0.8.0) and 2026-12-03 (store-0.8.2 and one more), system update 0.9.0 (rollback index 9000) on 2026-12-03,
+  components `foreign.linux-programs`, `foreign.windows-programs`, `foreign.android-apps` on 2026-12-03.
+
 ## Not done
+
+* Uploaded ZIPs are not removed automatically after publishing (unchecked, as of 2026-12-02).
 
 * The portal does not run `check-staging.sh` itself (it has no Ultar code); `pack-upload.sh` does and states it in
   `BUILD-INFO.txt` – a ZIP made by hand shows “no BUILD-INFO.txt” to the approver.
@@ -161,8 +172,7 @@ queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR`
   server `ULTAR_STORE_REPLACE=1 bash publish-store.sh <full staging>` (the staging alone, components kept).
 * No removal of a published component through the portal (`store-rollback.sh` on the server).
 * `tools/release/component-e2e.sh` runs the whole components path with a fake area and the stand-in signer and
-  reads the result with the real `ultar-catalog` parser and `upkg verify`; a real area, the real `ultar-signd`
-  and the release server have not run it yet.
+  reads the result with the real `ultar-catalog` parser and `upkg verify`. The real path on the release server has run since (see "Status on the release server").
 * Fixed on the way: the uploader's `news` changed `ultar-catalog.in.toml` after its checksum was checked, so the
   real `publish-store.sh` refused every apps build with news (the old test used a stand-in for publish-store.sh);
   the agent now updates that one line of `SHA256SUMS`.

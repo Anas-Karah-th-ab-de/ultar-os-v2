@@ -4,7 +4,7 @@ Neue Dateien (nichts Geteiltes angefasst):
 - `rootfs/usr/lib/ultar/webapp.sh` – Web-App-Starter mit eigenem Profil je App.
 - `rootfs/usr/lib/ultar/librespot.sh` – Spotify-Connect-Starter (librespot).
 - `platform/ultar-shell/src/app_spotify.rs` – Spotify-Screen (Submodul von `app`, host-`cargo check` grün: 0 Fehler).
-- `docs/A30-WEBAPPS.md`.
+- `devices/a30/docs/A30-WEBAPPS.md`.
 
 ## 1. main.rs – Web-Apps mit eigenem Profil
 In `fn web_session(...)` den Starter auf `webapp.sh` umstellen (gibt jeder App ein eigenes, dauerhaftes
@@ -67,5 +67,5 @@ Routing-String (bei `"camera" => Screen::Camera,`):
 
 ## 4. Flashen
 `webapp.sh` und `librespot.sh` liegen in `rootfs/usr/lib/ultar/` und kommen beim nächsten Image-Bau
-automatisch nach `/usr/lib/ultar/`. librespot-Binary separat bauen (docs/A30-WEBAPPS.md) und nach
+automatisch nach `/usr/lib/ultar/`. librespot-Binary separat bauen (devices/a30/docs/A30-WEBAPPS.md) und nach
 `/usr/lib/ultar/librespot` legen.

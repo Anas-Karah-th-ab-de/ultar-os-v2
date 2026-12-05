@@ -349,6 +349,7 @@ desk.bt.connected = Connected
 desk.bt.connected_battery = Connected · battery {percent}%
 desk.bt.paired = Paired
 desk.bt.found = New – click to pair
+desk.bt.audio_unsupported = Sound over Bluetooth is not supported yet
 desk.bt.forget = Forget {name}
 desk.wifi.networks = Networks
 desk.wifi.searching = Looking for networks…

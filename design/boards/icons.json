@@ -416,6 +416,7 @@
    "meaning": "warning",
    "mirrored_in_rtl": false,
    "used_in": [
+    "Account",
     "AssistantDid",
     "HelperConfirm",
     "InstallerDrivers",

@@ -215,7 +215,7 @@ an der Mainline-Unterstützung von Modem + Kamera festmachen, sonst Weg 2.
 | 5b | Port auf Samsung Galaxy A30 (Samsung-Kernel 4.4) | offen |
 | 6 | Handy-Port: Modem, Kamera, Akku/Energieverwaltung, Gehäuse/Branding | offen |
 | 7 | Optional: Rust-Kernel mit Linux-ABI | Forschung |
-| 8 | Ausgaben Desktop/Laptop und Server (UEFI-Abbild, Web-Verwaltung, SSH) – `docs/AUSGABEN.md` | gebaut, Test in QEMU |
+| 8 | Ausgaben Desktop/Laptop und Server (UEFI-Abbild, Web-Verwaltung, SSH) – `docs/legacy/AUSGABEN.md` | gebaut, Test in QEMU |
 | 8a | Apps aller Formate: `.uap`, `.deb`, `.apk`, `.exe`, `.msi`, AppImage, Flatpak (`uapp`) | `.exe`/`.msi`/`.deb` getestet |
 
 ## Ausgaben (ab v0.7)

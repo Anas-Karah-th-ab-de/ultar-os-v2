@@ -34,6 +34,35 @@ pub enum Phase {
     Offline,
     /// Too many wrong passwords; sign-in is refused until `locked_minutes` passed.
     Locked,
+    /// A sign-in through the company portal is waiting for the customer's confirmation: the
+    /// code and its address are in [`AccountState::pairing`].
+    Pairing,
+    /// Signed in to an account from before the portal: it works again once it is linked to a
+    /// customer account of the portal (sign in with the portal; the account is attached).
+    LinkRequired,
+}
+
+/// A paid function of the account (bought in the company portal) with its end.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct PaidFeature {
+    /// `vpn` (Ultar VPN), `calls` (calls over the Ultar number) or `helper` (the helper's key
+    /// functions).
+    pub feature: String,
+    /// Valid until, Unix seconds.
+    pub until: u64,
+}
+
+/// A sign-in through the company portal waiting for confirmation (shown as code and QR code).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct Pairing {
+    /// The code to type in the portal: `XXXX-XXXX`.
+    pub code: String,
+    /// Where to type it.
+    pub url: String,
+    /// The same address with the code (for the QR code).
+    pub url_complete: String,
+    /// Minutes until the code runs out (at least 1 while it is valid).
+    pub minutes_left: u32,
 }
 
 /// A service of the account that can be switched per device (§12.1 "Dienste des Kontos").
@@ -98,10 +127,35 @@ pub struct AccountState {
     pub attempts_remaining: u32,
     /// Minutes until a locked sign-in is allowed again.
     pub locked_minutes: u32,
+    /// The waiting sign-in through the portal (phase [`Phase::Pairing`]).
+    pub pairing: Option<Pairing>,
+    /// Paid functions of the account with their end (expired ones too). The VPN and calls work
+    /// only while theirs runs; the VPN stays off until the person switches it on.
+    pub features: Vec<PaidFeature>,
+}
+
+impl AccountState {
+    /// True when the paid function `feature` runs at `now` (Unix seconds).
+    pub fn has_feature(&self, feature: &str, now: u64) -> bool {
+        self.features
+            .iter()
+            .any(|f| f.feature == feature && f.until > now)
+    }
+}
+
+impl AccountService {
+    /// The paid function this service needs, if any (VPN, calls).
+    pub fn paid_feature(self) -> Option<&'static str> {
+        match self {
+            AccountService::Vpn => Some("vpn"),
+            AccountService::Calls => Some("calls"),
+            _ => None,
+        }
+    }
 }
 
 impl Message for AccountState {
-    const VERSION: u16 = 1;
+    const VERSION: u16 = 2;
 }
 
 impl Topic for AccountState {
@@ -183,6 +237,22 @@ pub struct Delete {
     pub password: String,
 }
 
+/// `account.portal_start` – signs in through the company portal: the service gets a code from
+/// the portal and shows it in [`AccountState::pairing`] until the customer confirmed it there.
+/// An older account (from before the portal) is attached once: the one signed in on this device,
+/// or the one given by `user` and `password` (both empty: none).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct PortalStart {
+    /// User name of an older account to attach (optional).
+    pub user: String,
+    /// Its password.
+    pub password: String,
+}
+
+/// `account.portal_cancel` – stops the waiting sign-in through the portal.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct PortalCancel {}
+
 /// `account.device_sign_out` – signs another device out.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct DeviceSignOut {
@@ -211,7 +281,7 @@ macro_rules! calls {
 }
 
 impl Message for Reply {
-    const VERSION: u16 = 1;
+    const VERSION: u16 = 2;
 }
 
 calls! {
@@ -225,6 +295,8 @@ calls! {
     Delete => "delete";
     DeviceSignOut => "device_sign_out";
     DeviceRemove => "device_remove";
+    PortalStart => "portal_start";
+    PortalCancel => "portal_cancel";
 }
 
 #[cfg(test)]
@@ -246,6 +318,8 @@ mod tests {
             <Delete as Call>::METHOD,
             <DeviceSignOut as Call>::METHOD,
             <DeviceRemove as Call>::METHOD,
+            <PortalStart as Call>::METHOD,
+            <PortalCancel as Call>::METHOD,
         ] {
             assert!(is_valid_segment_name(m), "{m}");
         }

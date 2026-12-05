@@ -18,7 +18,7 @@
 # text field only.
 839 = "ui.input-method"
 # The display service (user 817): sets the output arrangement and learns
-# each display's identity and modes (docs/integration/display-account-services.md).
+# each display's identity and modes (docs/integration/system-services.md).
 817 = "ui.output-config"
 # Screenshot service: reads outputs for the shell's screenshot button.
 825 = "ui.capture"

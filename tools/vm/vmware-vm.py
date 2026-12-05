@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """QEMU on VMware-like hardware (q35, OVMF, AHCI/NVMe, e1000e, xHCI, no virtio) for tools/vm/make-vmware.sh.
 
-   vmware-vm.py install MEDIUM.img TARGET.raw ar|de|en LOG
-       starts the installation medium (AHCI) with the empty target (NVMe) and drives the kernel's graphical
-       installer over the serial console; exit 0 when it reported the A/B layout with slot A active.
+   vmware-vm.py part DISK.raw NAME
+       prints first sector and sector count of the GPT partition NAME (exit 1 when the disk has none).
    vmware-vm.py check DISK raw|vmdk nvme|ahci PREFIX
        starts the disk (on a copy-on-write layer: the file is not changed), waits until the service manager
        reports every service of the image as started and every system app as installed, takes a screenshot
@@ -25,7 +24,6 @@ import os, re, select, shutil, socket, subprocess, sys, tempfile, time, zipfile
 CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
 VARS = "/usr/share/OVMF/OVMF_VARS_4M.fd"
 WAIT = float(os.environ.get("WAIT", "600"))
-LANG_KEY = {"ar": "1", "de": "2", "en": "3"}
 # the session services of the edition (EDITION=phone: the phone's own shell)
 SESSION = (["mobile-lock", "mobile-dialog", "mobile"] if os.environ.get("EDITION") == "phone"
            else ["lock", "sysdialog", "desktop"])
@@ -103,26 +101,23 @@ class Vm:
         shutil.rmtree(self.dir, ignore_errors=True)
 
 
-def install(medium, target, lang, log):
-    vm = Vm([(medium, "raw", "ahci", False), (target, "raw", "nvme", False)], log)
-    try:
-        if vm.read_until(re.compile(rb"\[installation\] gestartet"), WAIT) is not True:
-            print("VMWARE-INSTALL: FEHLER (the installer did not start)")
+def part(disk, name):
+    """Prints "<first sector> <sectors>" of the GPT partition `name` of a raw disk file (512-byte sectors)."""
+    with open(disk, "rb") as f:
+        f.seek(512)
+        head = f.read(92)
+        if head[:8] != b"EFI PART":
             return 1
-        # language, next · devices: next · target: the only disk, next · confirm: erase and install
-        for key, pause in ((LANG_KEY[lang], 1.5), ("4", 5), ("3", 1.5), ("1", 1.5), ("3", 1.5), ("2", 1)):
-            vm.key(key, pause)
-        done = vm.read_until(re.compile(rb"\[installation\] fertig: A/B layout, \d+ partitions, slot A active"), 6 * WAIT)
-        virtio = re.search(rb"\[treiber\] .* -> virtio", vm.buf) is not None
-        if done is not True or virtio:
-            print("VMWARE-INSTALL: FEHLER (" + ("a virtio device is present" if virtio else "no A/B installation reported") + ")")
-            return 1
-        # let the last writes reach the disk file before QEMU is ended
-        vm.read_until(None, 3)
-        print("VMWARE-INSTALL: OK (A/B layout, slot A active, medium on AHCI, target on NVMe)")
-        return 0
-    finally:
-        vm.end()
+        first, count, size = int.from_bytes(head[72:80], "little"), int.from_bytes(head[80:84], "little"), int.from_bytes(head[84:88], "little")
+        f.seek(first * 512)
+        table = f.read(min(count, 128) * size)
+    for i in range(0, len(table), size):
+        entry = table[i:i + size]
+        if any(entry[:16]) and entry[56:128].decode("utf-16-le").rstrip("\0") == name:
+            start, last = int.from_bytes(entry[32:40], "little"), int.from_bytes(entry[40:48], "little")
+            print(start, last - start + 1)
+            return 0
+    return 1
 
 
 def windows_on(path):
@@ -267,8 +262,8 @@ def main():
         return pack(a[1], a[2])
     if len(a) == 3 and a[0] == "installer":
         return installer(a[1], a[2])
-    if len(a) == 5 and a[0] == "install" and a[3] in LANG_KEY:
-        return install(a[1], a[2], a[3], a[4])
+    if len(a) == 3 and a[0] == "part":
+        return part(a[1], a[2])
     if len(a) == 5 and a[0] == "check" and a[2] in ("raw", "vmdk") and a[3] in ("nvme", "ahci"):
         return check(a[1], a[2], a[3], a[4])
     print(__doc__)

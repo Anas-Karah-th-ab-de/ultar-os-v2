@@ -95,7 +95,7 @@ additions `settings.back`, `display.autobrightness`).
    drivers" (no network service). The installer writes the A/B layout of `ultar-slots` onto the *whole* chosen disk.
    The user's choices go into an `UIAN` record in `ULTAR-BOOTCTL` at 128 KiB (`engine/answers.rs`); **a first-boot
    reader of that record does not exist yet**. No user password is collected (first start sets it).
-7. **Kernel text installer** (`kernel/ultar-kern/src/install_ab.rs`) still has its own copy of plan/GPT/bootctl;
+7. **Kernel text installer** (`kernel/ultar-kern/src/install_ab.rs`; removed 05.12.2026, OFFEN-PLAN 3.7 S4) still had its own copy of plan/GPT/bootctl;
    `ultar_slots::install` is now the shared pure source – switching the kernel to it is a kernel-area change.
 8. **SurfaceStates** board = the Store's states (`store.*` actions); there is no Store on HEAD. Reported as OWNED.
 9. **Boards patch side effect:** it changed States/StatesLight, so the audit's `design/conformance/states.tsv` is

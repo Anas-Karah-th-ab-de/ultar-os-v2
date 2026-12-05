@@ -84,7 +84,7 @@ fn old_registrations_become_legacy_rows_and_keep_their_numbers() {
         .lock()
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 4);
+    assert_eq!(version, ultraos_server::migrate::LATEST);
     let anna = old_token(1);
     let list = s.get_as("/v1/devices", &anna).json();
     let devices = list["devices"].as_array().unwrap();

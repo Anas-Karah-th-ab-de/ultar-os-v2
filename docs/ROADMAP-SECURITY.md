@@ -13,7 +13,7 @@ Eine Phase ist erst fertig, wenn ihre Abnahme als Test im CI läuft (`tools/kern
 | **S4 Kern-Speicher und Aufrufe** | KPTI auf betroffenen CPUs; Systemaufruf-Filter je Zelle und Dienst; `prlimit` wirksam; CPU-Grenzen in Speichergruppen | Systemaufruf-Fuzzing ohne Kernabsturz; gefilterter Aufruf → `EPERM`; Grenzen werden gelesen und erzwungen | – |
 | **S5 Helfer und Fernsteuerung** | `ultar-agentd` und Fernsteuerung (`ultar-sshd`, `screend`) nur mit erklärten Rechten und Handles; Bestätigung an Aktion **und** Parameter gebunden; Fernsteuerung vor der Produktion auf Ansehen + bestätigte Eingabe begrenzt | Test: gefährliche Aktion ohne Bestätigung → abgelehnt; nach der Bestätigung geänderte Parameter → abgelehnt; jede Aktion im Protokoll | S1, S2 |
 | **S6 Schlüssel** | Hauptschlüssel offline (Hardware-Token oder Rechner ohne Netz); VPS nur mit delegierten, ablaufenden, widerrufbaren Unterschlüsseln; getrennt für Loader, Kern, System, Store-Pakete; Widerrufsliste auf dem Gerät | Test: mit VPS-Unterschlüssel signierter Loader/Kern wird abgelehnt; abgelaufener oder widerrufener Unterschlüssel wird abgelehnt; Rotation ohne Neuinstallation | – |
-| **S7 Integrität und Protokoll** | Verity-Wurzel aus dem Slot-Datensatz in stage0 prüfen (boot-ab K5); Rollback-Index (TPM oder EFI-Variable) – *Vorstufe gebaut 04.12.: Linux-`stage0` prüft `verity.sig` gegen den eingebauten Schlüssel und führt einen Zähler auf der Platte (`docs/integration/verity-start.md`); K5 und der Zähler in Hardware bleiben offen*; Hardware-Watchdog; manipulationsgeschütztes Sicherheitsprotokoll (Rechte, Handles, Netz, Geräte, Helfer) | Test: verändertes System-Abbild startet nicht; ältere Version wird abgelehnt; Protokolleintrag lässt sich nicht unbemerkt löschen | S6 |
+| **S7 Integrität und Protokoll** | Verity-Wurzel aus dem Slot-Datensatz in stage0 prüfen (boot-ab K5); Rollback-Index (TPM oder EFI-Variable) – *Vorstufe gebaut 04.12. (nur für den Linux-Kern; im Abbild des Ultar-Kerns läuft kein `stage0`, `OFFEN-PLAN.md` 7.3a): Linux-`stage0` prüft `verity.sig` gegen den eingebauten Schlüssel und führt einen Zähler auf der Platte (`docs/integration/verity-start.md`); K5 und der Zähler in Hardware bleiben offen*; Hardware-Watchdog; manipulationsgeschütztes Sicherheitsprotokoll (Rechte, Handles, Netz, Geräte, Helfer) | Test: verändertes System-Abbild startet nicht; ältere Version wird abgelehnt; Protokolleintrag lässt sich nicht unbemerkt löschen | S6 |
 | **S8 Secure Boot je Gerät** | PC/Beelink: eigene PK/KEK/db, signierter Loader, TPM-Messung; A30: kein harter Vertrauensanker (offener Bootloader) – im Bedrohungsmodell ausgewiesen | Beelink: unsignierter Loader startet nicht | S6 |
 
 Begründung der Reihenfolge: S1 zuerst, weil jeder Root-Dienst mit Netzkontakt jede spätere Capability umgeht. S3
@@ -43,6 +43,21 @@ Offen zu klären: ob `ui` in der Desktop-Ausgabe neben `ultar-desktop` überhaup
 nennen `desktop` in `editions`).
 
 ### Stand 7.2 (04.12.2026): Dienste ohne eigenen Benutzer
+
+**Entscheidung des Inhabers (05.12.2026):** `updated`, `firstboot`, `verbund` und der Entwickler-Zugang `ultar-sshd`
+laufen **bewusst weiter als root**; die Begründungen unten gelten, die genannten Auswege sind keine Arbeit vor der
+Freigabe. Der Verbund ist bei der Installation wählbar, eine Lieferung ohne Verbund ist auf Kundenwunsch möglich.
+Das alte Linux-Abbild ist gestrichen; Updates alter A30-Installationen entfallen. `seat` mit Benutzer 848 ist in
+QEMU und seit dem 05.12. am Gerät belegt (`/proc/ultar/rechte`, Abbild 634cfaa4: `ultar-devd-seat` uid/gid 848,
+Rechte-Maske 0x10000 = nur `device_nodes`).
+
+**Klarstellung (05.12.2026, am Code geprüft):** `verbund` meint hier die Dienstdatei des alten Dienstes
+`ultar-verbund` (v1). Sie liegt nur auf der Kern-Testplatte (`tools/kern-test/make-test-disk.sh`), in keinem
+Release-Abbild. Der Verbund der Release-Abbilder ist der Dienst `mesh` (`ultar-mesh`, v2): Benutzer 833, kein
+Kern-Recht, untätig bis `mesh.enabled`. „Bei der Installation wählbar“: der Installer hält die Wahl „mesh“ in
+`selection.toml` fest; eine Wirkung der Abwahl auf Dienst oder Abbild und ein Bau ohne `ultar-mesh` sind im Baum
+nicht zu finden (`OFFEN-PLAN.md` 6.6). `ultar-sshd` steht nicht in `ROOT_ALLOWED` (keine Dienstdatei), sondern in
+`KERNEL_STARTED` (unten). Am Gerät ist der Entwickler-Zugang derzeit eingeschaltet (`/data/ultar/entwickler/an`).
 
 **Ergebnis (Stand 04.12.2026 nachts, zweite Runde, Zweig `offen/sshd-seat`):** Im Baum sind noch **drei** Dienste ohne eigenen Benutzer
 beschrieben: `updated`, `firstboot`, `verbund`. Jeder steht mit drei prüfbaren Angaben in `ROOT_ALLOWED`
@@ -168,7 +183,7 @@ Alle Läufe mit dem Kern dieses Zweigs (`IMG=1 scripts/build-kern.sh`), eigene V
 | `cargo test` | `ultar-init`, `ultar-service`, `ultar-launcher`, `ultar-devd`, `ultar-check`, `ultar-busd`, `ultar-logd`, `ultar-desktop` grün | `shipped_services.rs` (11 Tests), `kernel_started.rs` (3 Tests) |
 
 Nicht gelaufen: A30 (Linux) – dort ändert sich nichts (`root_on_linux`), belegt nur durch den Test in
-`start_tests.rs`. Echte Hardware: keine. `ab-test.sh`, `installer-e2e.sh`: nicht gelaufen (`updated`, `firstboot`
+`start_tests.rs`. Echte Hardware: in dieser Runde keine (`seat` am Gerät: 05.12., siehe oben). `ab-test.sh`, `installer-e2e.sh`: nicht gelaufen (`updated`, `firstboot`
 unverändert bis auf den Begründungstext).
 
 Offen, in dieser Reihenfolge:
@@ -181,7 +196,7 @@ Offen, in dieser Reihenfolge:
 3. **Rechte in `/proc`:** `/proc/<pid>/status` zeigt jetzt die echten Kennungen und `UltarRights`,
    `/proc/ultar/rechte` alle Prozesse – ein Test „nach dem Start des Desktops hält kein Prozess außer den
    gelisteten uid 0 oder Rechte“ (Abnahme S1) lässt sich darauf bauen.
-4. **`verbund`:** Gruppe für die Austauschdateien in `ultar-shell`, dann eigene uid (kein Kern-Recht nötig).
+4. **`verbund`** (v1, nur Kern-Testplatte, kein Release-Abbild)**:** Gruppe für die Austauschdateien in `ultar-shell`, dann eigene uid (kein Kern-Recht nötig).
 5. **`ultar-init` auf Linux (nur A30):** erklärte Rechte als Capabilities über den uid-Wechsel behalten
    (`PR_SET_KEEPCAPS`, `capset`, Ambient-Satz). Das gibt auf dem A30 auch den rund 30 Diensten mit eigener uid ihre
    erklärten Rechte, die sie dort heute nicht haben. Voraussetzung für Modem, Funk, Fingerabdruck und GNSS am A30.

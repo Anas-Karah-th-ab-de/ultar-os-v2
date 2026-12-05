@@ -349,6 +349,7 @@ desk.bt.connected = Verbunden
 desk.bt.connected_battery = Verbunden · Akku {percent} %
 desk.bt.paired = Gekoppelt
 desk.bt.found = Neu – zum Koppeln klicken
+desk.bt.audio_unsupported = Ton über Bluetooth wird noch nicht unterstützt
 desk.bt.forget = {name} vergessen
 desk.wifi.networks = Netze
 desk.wifi.searching = Netze werden gesucht …

@@ -1,4 +1,4 @@
-# Account service (docs/integration/display-account-services.md): local
+# Account service (docs/integration/system-services.md): local
 # users and the Ultar account (sign-in at ultar.code-craft.tech over HTTPS,
 # this device's key and number, devices, services). Local passwords go to
 # the authentication service (auth.*), administrator actions are confirmed

@@ -7,4 +7,4 @@ installieren. Fehlt jeder Schlüssel, wird jede Installation abgelehnt.
 Schlüssel erzeugen (auf dem Server/Entwicklerrechner, privaten Teil GEHEIM halten):
     upkg-keygen
 Öffentlichen Teil hier als z. B. kmcodecraft.ed25519 ablegen; mit dem privaten Teil signiert
-`upkg-sign` die .uap-Pakete. Siehe docs/A30-APP-PAKET.md.
+`upkg-sign` die .uap-Pakete. Siehe devices/a30/docs/A30-APP-PAKET.md.

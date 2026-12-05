@@ -1046,3 +1046,21 @@ app.settings.check.displays.brightness.problem = شاشة شبه مظلمة.
 app.settings.history.on = مُشغَّل
 app.settings.history.off = مُطفأ
 app.settings.history.list = كل التغييرات
+
+# Account with the KM customer account (portal)
+app.settings.account.portal = تسجيل الدخول بحساب KM
+app.settings.account.portal.sub = حساب Ultar هو حساب العميل الخاص بك لدى KM Code Craft (البريد الإلكتروني مطلوب). يعرض الجهاز رمزًا تؤكّده في البوابة – لا تكتب كلمة مرورك هنا أبدًا.
+app.settings.account.portal.register = لا تملك حساب عميل بعد؟ سجّل في البوابة code-craft.tech/portal – يبقى الرمز صالحًا خلال ذلك.
+app.settings.account.older = نقل حساب Ultar قديم (اختياري)
+app.settings.account.older.sub = هل كان لديك حساب Ultar باسم مستخدم؟ أدخله هنا ليُنقل مرة واحدة إلى حساب KM مع رقمه وأجهزته.
+app.settings.account.older.fill_in = أدخل اسم المستخدم وكلمة المرور للحساب القديم – أو اترك الحقلين فارغين.
+app.settings.account.link_required = اربط الحساب بحساب KM
+app.settings.account.link_required.sub = يُسجَّل الدخول إلى حسابات Ultar الآن بحساب KM. سجّل الدخول مرة واحدة – وسيُنقل هذا الحساب مع رقمه وأجهزته.
+app.settings.account.pairing.qr = رمز QR للتأكيد في البوابة
+app.settings.account.pairing.code = أدخل الرمز في البوابة أو امسح رمز QR بهاتفك
+app.settings.account.pairing.sub = {url} · صالح لمدة {n} دقيقة أخرى
+app.settings.account.pairing.waiting = بانتظار التأكيد …
+app.settings.account.paid.until = مشترى · نشط حتى {date}
+app.settings.account.paid.ended = انتهى في {date} · جدّده من البوابة (code-craft.tech/portal)
+app.settings.account.paid.none = غير مشترى · اشترِه من البوابة ضمن „أجهزة Ultar الخاصة بي“
+app.settings.account.svc.helper = مفتاح المساعد

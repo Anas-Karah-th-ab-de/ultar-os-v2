@@ -171,9 +171,91 @@ impl KeyFrame {
     }
 }
 
+/// Offset of the EAPOL-Key IV in the frame (16 bytes).
+pub const IV_AT: usize = 49;
+
+/// The MIC of the EAPOL-Key frame `bytes` as it travelled, under `kck` as `mgmt` defines it:
+/// over the EAPOL header and the whole body the header declares, only the MIC field taken as
+/// zero (12.7.2). `None`: the bytes are no whole EAPOL-Key frame.
+///
+/// A received frame is checked with this, never with the MIC of the parsed [`KeyFrame`]: the
+/// parsed frame keeps neither the EAPOL-Key IV nor the reserved field, and access points do
+/// fill the IV of message 3 (seen on real ones: the first half of the ANonce, also counted
+/// up) although AES-wrapped key data needs none.
+pub fn mic_of_bytes(mgmt: KeyMgmt, kck: &[u8], bytes: &[u8]) -> Option<[u8; 16]> {
+    let body_len = usize::from(be16(bytes.get(2..4)?));
+    let mut whole = bytes.get(..4 + body_len)?.to_vec();
+    whole.get_mut(MIC_AT..MIC_AT + 16)?.fill(0);
+    Some(match mgmt {
+        KeyMgmt::Psk => {
+            let full = hmac_sha1(kck, &[&whole]);
+            let mut mic = [0u8; 16];
+            mic.copy_from_slice(&full[..16]);
+            mic
+        }
+        KeyMgmt::Sae => aes_cmac(kck, &whole),
+    })
+}
+
+/// The MIC the received frame `bytes` carries is right (constant-time comparison).
+pub fn received_mic_ok(mgmt: KeyMgmt, kck: &[u8], bytes: &[u8]) -> bool {
+    match (mic_of_bytes(mgmt, kck, bytes), bytes.get(MIC_AT..MIC_AT + 16)) {
+        (Some(mic), Some(carried)) => mic[..].ct_eq(carried).into(),
+        _ => false,
+    }
+}
+
+/// Fills the EAPOL-Key IV of the frame `bytes` with `iv` and sets its MIC again, as an access
+/// point that fills the field sends the frame (for tests of the receiving side).
+pub fn with_iv(mgmt: KeyMgmt, kck: &[u8], mut bytes: Vec<u8>, iv: [u8; 16]) -> Vec<u8> {
+    if bytes.len() >= HEADER {
+        bytes[IV_AT..IV_AT + 16].copy_from_slice(&iv);
+        if let Some(mic) = mic_of_bytes(mgmt, kck, &bytes) {
+            bytes[MIC_AT..MIC_AT + 16].copy_from_slice(&mic);
+        }
+    }
+    bytes
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_mic_of_a_received_frame_covers_the_fields_the_parser_drops() {
+        let kck = [9u8; 16];
+        let mut f = sample();
+        f.info |= info::MIC;
+        for mgmt in [KeyMgmt::Psk, KeyMgmt::Sae] {
+            let plain = f.clone().sign_for(mgmt, &kck);
+            // a frame with a zero IV: both ways of computing agree
+            assert!(received_mic_ok(mgmt, &kck, &plain));
+            assert_eq!(
+                mic_of_bytes(mgmt, &kck, &plain),
+                Some(KeyFrame::parse(&plain).unwrap().compute_mic_for(mgmt, &kck))
+            );
+            // the IV filled, as access points send message 3: the MIC over the bytes is
+            // right, the one of the parsed frame (IV dropped) would not be
+            let filled = with_iv(mgmt, &kck, plain.clone(), [0xf5; 16]);
+            assert_ne!(filled[MIC_AT..MIC_AT + 16], plain[MIC_AT..MIC_AT + 16]);
+            assert!(received_mic_ok(mgmt, &kck, &filled));
+            assert!(!KeyFrame::parse(&filled).unwrap().mic_ok_for(mgmt, &kck));
+            assert!(!received_mic_ok(mgmt, &[8; 16], &filled));
+            // a changed IV or reserved byte breaks it; Ethernet padding does not
+            for at in [IV_AT, IV_AT + 15, 73, 80] {
+                let mut t = filled.clone();
+                t[at] ^= 1;
+                assert!(!received_mic_ok(mgmt, &kck, &t), "byte {at}");
+            }
+            let mut padded = filled.clone();
+            padded.extend_from_slice(&[0; 20]);
+            assert!(received_mic_ok(mgmt, &kck, &padded));
+            // cut frames have no MIC
+            assert!(!received_mic_ok(mgmt, &kck, &filled[..filled.len() - 1]));
+            assert!(!received_mic_ok(mgmt, &kck, &filled[..3]));
+            assert_eq!(mic_of_bytes(mgmt, &kck, &[1, 3, 0, 4, 2, 0, 0, 0]), None);
+        }
+    }
 
     fn sample() -> KeyFrame {
         KeyFrame {

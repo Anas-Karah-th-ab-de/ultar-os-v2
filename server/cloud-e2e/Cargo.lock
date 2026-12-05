@@ -1727,6 +1727,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
+name = "ultar-audio-stream"
+version = "0.9.0"
+
+[[package]]
 name = "ultar-brand"
 version = "0.9.0"
 
@@ -1757,8 +1761,10 @@ dependencies = [
  "sha1",
  "sha2",
  "tungstenite 0.23.0",
+ "ultar-audio-stream",
  "ultar-bus",
  "ultar-hal-system",
+ "ultar-mjpeg",
  "x25519-dalek",
  "zune-jpeg",
 ]
@@ -1831,6 +1837,10 @@ version = "0.9.0"
 dependencies = [
  "ultar-brand",
 ]
+
+[[package]]
+name = "ultar-mjpeg"
+version = "0.9.0"
 
 [[package]]
 name = "ultar-pkg"

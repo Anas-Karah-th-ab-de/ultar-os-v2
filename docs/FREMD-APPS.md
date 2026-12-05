@@ -71,6 +71,10 @@ Plattform-Funktionen) – es gibt keinen „unsicheren Modus“.
 | **P6 Ausbau** | Ton (Brücke zu `ultar-audiod`), Xwayland für reine X11-Programme, GPU, Benachrichtigungen, Drucken | – |
 | **P7 Webseite** | ehrlicher Stand auf ultar.code-craft.tech | – |
 
+**Stand 05.12.2026:** P0–P5 sind auf `main`. Die Android-Laufzeit (ART) läuft auf dem Ultar-Kern (laut Inhaber
+fertig; Einzelheiten `docs/integration/ultar-foreign.md`); offen ist nur der Test mit einer echten App
+(`docs/OFFEN-PLAN.md` 3.1).
+
 Reihenfolge: P0, P1, P2 parallel; P3–P5 danach. Jede Stufe: eigener Branch, Prüfung auf den Servern
 (.8/.12/.18), dann `main`. Nichts davon wird als „fertig“ gemeldet, was nicht in QEMU auf dem Ultar-Kern lief.
 

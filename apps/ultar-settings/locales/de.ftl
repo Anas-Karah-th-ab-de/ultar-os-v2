@@ -1037,3 +1037,21 @@ app.settings.check.displays.brightness.problem = Ein Bildschirm ist fast dunkel.
 app.settings.history.on = An
 app.settings.history.off = Aus
 app.settings.history.list = Alle Änderungen
+
+# Account with the KM customer account (portal)
+app.settings.account.portal = Mit KM-Konto anmelden
+app.settings.account.portal.sub = Das Ultar-Konto ist dein Kundenkonto bei KM Code Craft (E-Mail nötig). Das Gerät zeigt einen Code, den du im Portal bestätigst – dein Passwort tippst du hier nie ein.
+app.settings.account.portal.register = Noch kein Kundenkonto? Im Portal code-craft.tech/portal registrieren – der Code bleibt so lange gültig.
+app.settings.account.older = Älteres Ultar-Konto übernehmen (freiwillig)
+app.settings.account.older.sub = Hattest du schon ein Ultar-Konto mit Benutzername? Gib es hier an, dann wird es mit Nummer und Geräten einmalig in dein KM-Konto übernommen.
+app.settings.account.older.fill_in = Für das ältere Konto Benutzername und Passwort angeben – oder beide Felder leer lassen.
+app.settings.account.link_required = Konto mit dem KM-Konto verbinden
+app.settings.account.link_required.sub = Ultar-Konten melden sich jetzt mit dem KM-Konto an. Einmal anmelden – dieses Konto mit Nummer und Geräten wird übernommen.
+app.settings.account.pairing.qr = QR-Code zum Bestätigen im Portal
+app.settings.account.pairing.code = Code im Portal eingeben oder QR-Code mit dem Handy scannen
+app.settings.account.pairing.sub = {url} · noch {n} Min. gültig
+app.settings.account.pairing.waiting = Wartet auf Bestätigung …
+app.settings.account.paid.until = Gekauft · aktiv bis {date}
+app.settings.account.paid.ended = Abgelaufen am {date} · im Portal verlängern (code-craft.tech/portal)
+app.settings.account.paid.none = Nicht gekauft · im Portal unter „Meine Ultar-Geräte“ kaufen
+app.settings.account.svc.helper = Helfer-Schlüssel

@@ -1,4 +1,4 @@
-// Waiting per object (docs/architecture/warten-je-objekt.md): an event wakes the threads that wait
+// Waiting per object (docs/architecture/adr-warten-je-objekt.md): an event wakes the threads that wait
 // for exactly this object - and nobody is left asleep.
 //
 //   weckziel [threads] [rounds]   the test; verdict line "WECKZIEL: ALLES OK" or "WECKZIEL: FEHLER ..."

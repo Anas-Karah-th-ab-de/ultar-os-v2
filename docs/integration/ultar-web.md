@@ -126,5 +126,5 @@ findings that are already on the base commit (`kernel/ultar-kern/src/{main,selft
    `RemoteEngine::start`; the cell checked from inside (no `/home`, no other processes in `/proc`).
 5. **Ultar kernel:** needs for WebKit: dynamic loading (glibc `ld.so`, `mmap` of shared objects),
    threads/futex, `memfd_create`, `SCM_RIGHTS` (not in the kernel yet per
-   kernel-isolation-design.md §4), `epoll`/`eventfd`, `socketpair`, `clone` of the web/network
+   kernel-isolation.md §4), `epoll`/`eventfd`, `socketpair`, `clone` of the web/network
    processes. To be measured in QEMU before any promise.

@@ -62,6 +62,7 @@ fn refusal(r: Refusal) -> BtOutcome {
         Refusal::NotReady => BtOutcome::NoDevice,
         Refusal::Unknown => BtOutcome::UnknownDevice,
         Refusal::Busy => BtOutcome::Busy,
+        Refusal::Unsupported => BtOutcome::Unsupported,
     }
 }
 

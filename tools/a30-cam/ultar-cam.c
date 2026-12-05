@@ -2,7 +2,7 @@
 // Kette: Sensor (ss0) -> 3AA => ISP -> MCSC -> VRA; Rohbild (12 Bit gepackt) am Knoten ss0vc0.
 //   ultar-cam stream [front]            Vorschau als Bildstrom auf stdout (Satz: "UCF1", b, h, nr, dann b*h mal 0x00RRGGBB)
 //   ultar-cam <pos> <b> <h> <aus.raw> … Testaufnahme (wie camraw)
-// Ablauf und Befunde: docs/A30-KAMERA.md
+// Ablauf und Befunde: devices/a30/docs/A30-KAMERA.md
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>

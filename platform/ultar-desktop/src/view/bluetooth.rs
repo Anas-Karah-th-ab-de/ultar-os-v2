@@ -33,6 +33,10 @@ fn icon(kind: DeviceKind) -> IconId {
 
 /// The state line of a device: pairing, connected (with its battery), paired, or found.
 fn state(d: &Desktop, dev: &Device) -> Label {
+    if dev.audio_unsupported {
+        // listed, but neither paired nor connected in this release: said, not hidden
+        return Label::key("desk.bt.audio_unsupported");
+    }
     let pairing = d
         .svc
         .bluetooth

@@ -160,7 +160,7 @@ itself).
 * `ultar-wm` (Smithay-derived, MIT parts) is untouched: nothing was copied from it, so the new
   crates are plain `Proprietary`; `ultar-wm` and `app_desktop.rs` can be retired in P6 as planned.
 
-## 8. Fix round 1 (review `docs/review/compositor-runde-1.md`) – `FIX1.patch`
+## 8. Fix round 1 (review `review report compositor-runde-1 (git history up to b9056da5)`) – `FIX1.patch`
 
 Base: repository HEAD (after the UI round-4 fixes). The reviewer's six test files are part of the
 suite (`tests/review_{security,robustness,outputs,fds,bench}.rs`, `ultar-hal-gfx/tests/review_hal.rs`);
@@ -225,7 +225,7 @@ layers). Not run in this round: the QEMU run on the Ultar kernel (the uevent soc
 real input hot-plug hardware, a real lock screen / dialog service (none exists yet).
 
 
-## 9. Fix round 2 (review `docs/review/compositor-runde-2.md`) – `FIX2.patch`
+## 9. Fix round 2 (review `review report compositor-runde-2 (git history up to b9056da5)`) – `FIX2.patch`
 
 The reviewer's three files are part of the suite (`tests/review2_{trust,limits,overdraw}.rs`); all
 12 FINDING tests pass (N12 in release). New own tests: `tests/budget_and_flow.rs`, unit tests in

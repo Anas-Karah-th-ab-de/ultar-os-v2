@@ -349,6 +349,7 @@ desk.bt.connected = متصل
 desk.bt.connected_battery = متصل · البطارية {percent}٪
 desk.bt.paired = مقترن
 desk.bt.found = جديد – اضغط للإقران
+desk.bt.audio_unsupported = الصوت عبر البلوتوث غير مدعوم بعد
 desk.bt.forget = نسيان {name}
 desk.wifi.networks = الشبكات
 desk.wifi.searching = جارٍ البحث عن الشبكات…

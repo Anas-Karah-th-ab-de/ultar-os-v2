@@ -73,6 +73,38 @@ pub fn login(username: &str, password: &str) -> Result<String, CloudError> {
     Ok(token)
 }
 
+/// Signs in through the company portal: starts at `portal`, calls `show` once with the code to
+/// show, asks every few seconds until the customer confirmed or the code ran out, trades the
+/// confirmation and stores the account token. An account already signed in here is attached.
+pub fn portal_login(
+    portal: &str,
+    device_name: &str,
+    show: impl FnOnce(&crate::portal::PortalLink),
+) -> Result<crate::portal::PortalSession, CloudError> {
+    use crate::portal::{OlderAccount, PortalPoll};
+    let at_portal = Client::new(portal, None);
+    let link = at_portal.portal_start(device_name)?;
+    show(&link);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(link.expires_in);
+    let mut wait = link.interval.clamp(2, 30);
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(wait));
+        if std::time::Instant::now() > deadline {
+            return Err(CloudError::PortalRejected);
+        }
+        match at_portal.portal_poll(&link.device_code)? {
+            PortalPoll::Pending => {}
+            PortalPoll::SlowDown => wait = (wait + 2).min(30),
+            PortalPoll::Denied | PortalPoll::Expired => return Err(CloudError::PortalRejected),
+            PortalPoll::Approved { assertion, .. } => {
+                let session = client().portal_sign_in(&assertion, OlderAccount::default())?;
+                save_token(&session.token)?;
+                return Ok(session);
+            }
+        }
+    }
+}
+
 /// 64-bit FNV-1a over serial number and the old key file: the device id of the first release.
 /// Not an identity any more – only used to find this device's earlier registration once, so that
 /// its number can be kept when the device gets its key ([`DeviceHome::register_number`]).

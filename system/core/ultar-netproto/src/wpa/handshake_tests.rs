@@ -348,3 +348,68 @@ fn the_group_key_must_have_the_length_of_the_cipher_asked_for() {
     assert_eq!((index, key.len()), (1, 32));
     assert_eq!(gtk_kde(&kde, GTK_LEN), Err(WpaError::BadKeyData));
 }
+
+/// Access points fill the EAPOL-Key IV of message 3 although the key data is AES-wrapped
+/// (seen on two real ones: a copy of the first half of the ANonce, once counted up). The MIC
+/// covers that field: message 3 must be accepted and message 4 sent - without it the access
+/// point repeats message 3 and ends the connection (reasons 15 and 7 on the device).
+#[test]
+fn message_3_with_a_filled_key_iv_is_answered_with_message_4() {
+    use crate::wpa::eapol::{with_iv, IV_AT};
+    use crate::wpa::KeyMgmt;
+    let iv_of = |m1: &[u8]| -> [u8; 16] { m1[17..33].try_into().unwrap() };
+    // WPA2 (CCMP group key): the form of the second network
+    let iv = iv_of(&vector("m1"));
+    let m3 = with_iv(KeyMgmt::Psk, &vector("kck"), vector("m3"), iv);
+    assert_ne!(m3, vector("m3"));
+    assert_eq!(m3[IV_AT..IV_AT + 16], iv);
+    let mut s = supplicant();
+    assert_eq!(s.receive(&vector("m1")), Ok(Step::Send(vector("m2"))));
+    match s.receive(&m3).unwrap() {
+        Step::Complete {
+            reply, tk, group, ..
+        } => {
+            assert_eq!(reply, vector("m4"));
+            assert_eq!(tk.to_vec(), vector("tk"));
+            assert_eq!(group.key.to_vec(), vector("gtk"));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(s.complete());
+    // the group message of such an access point
+    let g1 = with_iv(KeyMgmt::Psk, &vector("kck"), vector("g1"), [0x5a; 16]);
+    match s.receive(&g1).unwrap() {
+        Step::Rekey { reply, .. } => assert_eq!(reply, vector("g2")),
+        other => panic!("{other:?}"),
+    }
+    // a filled IV the MIC does not cover (changed on the way) is refused
+    let mut s = supplicant();
+    s.receive(&vector("m1")).unwrap();
+    let mut forged = vector("m3");
+    forged[IV_AT] ^= 1;
+    assert_eq!(s.receive(&forged), Err(WpaError::BadMic));
+    assert!(!s.complete());
+
+    // WPA/WPA2 mixed (26-byte RSN element with two pairwise ciphers, TKIP group key): the
+    // form of the first network. The vector file has no KCK: it is derived as the
+    // supplicant derives it.
+    let own = crate::wpa::rsn::supplicant_element_matching(&mixed_vector("rsn_ap"));
+    let m1 = mixed_vector("m1");
+    let anonce: [u8; 32] = m1[17..49].try_into().unwrap();
+    let aa: Mac = mixed_vector("aa").try_into().unwrap();
+    let spa: Mac = mixed_vector("spa").try_into().unwrap();
+    let snonce: [u8; 32] = mixed_vector("snonce").try_into().unwrap();
+    let pmk = Pmk::from_bytes(mixed_vector("pmk").try_into().unwrap());
+    let ptk = Ptk::derive(&pmk, &aa, &spa, &anonce, &snonce);
+    let m3 = with_iv(KeyMgmt::Psk, ptk.kck(), mixed_vector("m3"), iv_of(&m1));
+    assert_ne!(m3, mixed_vector("m3"));
+    let mut s = mixed_supplicant(own);
+    assert_eq!(s.receive(&m1), Ok(Step::Send(mixed_vector("m2"))));
+    match s.receive(&m3).unwrap() {
+        Step::Complete { reply, group, .. } => {
+            assert_eq!(reply, mixed_vector("m4"));
+            assert_eq!(group.key.to_vec(), mixed_vector("gtk"));
+        }
+        other => panic!("{other:?}"),
+    }
+}

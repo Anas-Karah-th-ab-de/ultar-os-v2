@@ -43,6 +43,8 @@ cargo test                     # startet den echten Server auf einem freien Port
 | `ULTRAOS_DEVICE_COOLDOWN_SECS` | Wartezeit beim Ersatz eines verlorenen Geräts **und** Zeit, nach der ein nachträglich hinzugefügtes Gerät ohne Bestätigung andere Geräte verwalten darf (mindestens 3600) | `259200` (72 h) |
 | `ULTRAOS_PASSWORD_FAILURES` | Fehlversuche des Kennworts je Konto **und Client-Adresse** (IPv6: /64) in 15 Minuten (Anmeldung, Kennwort ändern, Geräte-Ersatz zusammen; 1–1000). Danach wird diese Adresse für dieses Konto bis zum Ende des Zeitfensters abgewiesen. Je Konto insgesamt (alle Adressen): 10 Fehlversuche frei, danach wartet jede Prüfung 1–8 s, ab 200 wird abgewiesen – nicht für Anfragen mit dem Token eines verwaltenden Geräts. | `20` |
 | `ULTRAOS_MAX_CONNECTIONS` | gleichzeitig offene Verbindungen des Prozesses (16–1000000). Ist die Grenze erreicht, wird für eine neue Verbindung die älteste **untätige** geschlossen (keine laufende Anfrage, keine laufende Antwort); sind alle tätig, wird die neue geschlossen. | `4096` |
+| `ULTRAOS_PORTAL_PUBKEY` | öffentlicher Schlüssel des Firmenportals (base64, `GET https://code-craft.tech/api/v1/public/ultar/account-key`). Gesetzt: Konten nur noch über das Portal, VPN und Anrufe nur mit gekaufter Funktion (`docs/PORTAL-KONTO.md`) | leer = wie bisher |
+| `ULTRAOS_PORTAL_ENFORCE` | `1`: Konten ohne Portal-Verbindung sind abgeschaltet, bis sie verbunden sind · `0`: laufen weiter | `1` |
 | `ULTRAOS_MAX_CONNECTIONS_PER_PEER` | Verbindungen je Client-Adresse (IPv6: /64), gleiche Regel; Adressen aus `ULTRAOS_TRUSTED_PROXIES` sind ausgenommen (hinter Caddy kommt jede Verbindung von Caddy) | `64` |
 
 Fehlerhafte Werte bei den Proxys und Grenzen werden im Protokoll gemeldet (`ignored_trusted_proxy`,
@@ -243,7 +245,7 @@ Alle Apps sind signiert (Ed25519); das Gerät lehnt Unsigniertes ab. Ablauf:
 1. Einmalig Herausgeber-Schlüssel erzeugen: `upkg-keygen` → privaten Teil geheim auf dem Signier-
    rechner halten, öffentlichen Teil ins Gerät-Image (`/etc/ultar/trusted-keys/kmcodecraft.ed25519`).
 2. App paketieren + signieren: `upkg-sign <manifest.toml> <ordner> <app.uap> <privkey-datei>`.
-3. Mit `ultraos-admin publish-app` veröffentlichen (§9). Format-Details: docs/A30-APP-PAKET.md.
+3. Mit `ultraos-admin publish-app` veröffentlichen (§9). Format-Details: devices/a30/docs/A30-APP-PAKET.md.
 
 ## Feste Grenzen des Prozesses (ohne Einstellung)
 

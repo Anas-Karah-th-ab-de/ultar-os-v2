@@ -1,6 +1,6 @@
 # Ultar kernel – identities, file modes, Unix socket nodes, fsync (review finding R3-K1)
 
-Patch: `FIX2.patch` (`patch -p1` against repo commit 9175347). Finding: `docs/review/services-runde-3.md`,
+Patch: `FIX2.patch` (`patch -p1` against repo commit 9175347). Finding: `review report services-runde-3 (git history up to b9056da5)`,
 R3-K1 – on the Ultar kernel neither identity mechanism of the bus worked (no permission on `connect`, `chmod`/
 `chown` were no-ops, `bind` created no file, every regular file was `0o100755`, so `read_secret_file` refused
 every token file).

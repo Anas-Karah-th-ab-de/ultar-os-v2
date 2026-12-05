@@ -1,4 +1,4 @@
-//! The cell of the page processes (plan §3.7, `docs/integration/kernel-isolation-design.md`
+//! The cell of the page processes (plan §3.7, `docs/integration/kernel-isolation.md`
 //! §5): the engine host builds it before it loads the engine, and every web and network
 //! process of the engine inherits it. The browser decides **what** the cell contains (this
 //! module, tested); the host only carries it out (`external/wpe-webkit/host/cell.c`) and

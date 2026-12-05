@@ -253,7 +253,7 @@ The platform must call `Ui::advance_to` at `Ui::next_wake()` (tooltip delay) eve
 
 ---
 
-# Wave 4 (2026-11-23): review round 3 (`docs/review/ui-runde-3.md`) fixed
+# Wave 4 (2026-11-23): review round 3 (`review report ui-runde-3 (git history up to b9056da5)`) fixed
 
 Supersedes the wave-3 statements above where they differ.
 
@@ -328,7 +328,7 @@ submenu, select list, tooltip), `Bricks` (tabs, scrollbar, bottom sheet, toast) 
 
 ---
 
-# Wave 5 (2026-11-23): review round 4 (`docs/review/ui-runde-4.md`) fixed
+# Wave 5 (2026-11-23): review round 4 (`review report ui-runde-4 (git history up to b9056da5)`) fixed
 
 ## Frame budgets (W1, W2, w-m6)
 - A dialog with a scrim no longer repaints the tree when it opens: the frame that shows it
@@ -412,7 +412,7 @@ darkened so that they keep 4.5:1 on `line` (pressed / selected) as well.
 
 ---
 
-# Wave 6 (2026-11-23): review round 5 (`docs/review/ui-runde-5.md`)
+# Wave 6 (2026-11-23): review round 5 (`review report ui-runde-5 (git history up to b9056da5)`)
 
 - **R1 (full repaint speed):** `blend_alphas` skips runs of transparent pixels, writes runs of
   opaque ones and blends only the rest. The reported 2.7–3.5× slowdown did not reproduce here:

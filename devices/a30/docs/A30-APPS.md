@@ -1,7 +1,7 @@
 # Ultar – Kern-Apps (A30)
 
 > **Stand 19.11.2026:** Kamera, Galerie, Agent, Startbildschirm, Telefon-Oberfläche, Rechner und Uhr wurden neu
-> entwickelt; Notizen, Kontakte und Ubuntu-Programme kamen dazu. Aktuelle Beschreibung: [`APPS.md`](APPS.md).
+> entwickelt; Notizen, Kontakte und Ubuntu-Programme kamen dazu. Aktuelle Beschreibung: [`docs/legacy/APPS.md`](../../../docs/legacy/APPS.md).
 > Der Text unten beschreibt den Stand davor (Telefon- und SMS-Backends gelten weiter).
 
 Neu entwickelte, eigenständige Apps. Alle als Untermodule von `app` (wie `tools.rs`),

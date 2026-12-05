@@ -14,8 +14,9 @@ an den X-Server unter Windows (VcXsrv, Xming) – nicht an WSLg. Der Ton geht, w
 ## Ablauf
 
 ```bash
-scripts/wsl-x11.py bauen                   # Kern + Installationsmedium  (UBUNTU=1: mit Ubuntu-26.04-Programmen)
-scripts/wsl-x11.py installieren --auto     # Installation läuft von selbst (im Fenster zu sehen); ohne --auto von Hand
+scripts/wsl-x11.py bauen                   # Installationsabbild mit dem grafischen Installer (make-vmware.sh, INSTALLER_IMG=1)
+scripts/wsl-x11.py installieren            # Installation im Fenster mit der Oberfläche bedienen (seit 05.12.2026 hat der
+                                           # Kern keinen Installer mehr; --auto gibt es nicht mehr, in dieser Form ungeprüft)
 scripts/wsl-x11.py start                   # installiertes System starten (Desktop)
 scripts/wsl-x11.py geraete                 # Kern ohne Fenster: Geräte, Treiber, Werkstatt
 scripts/wsl-x11.py foto bild.png           # Bildschirmfoto der laufenden VM
@@ -25,13 +26,13 @@ Unter Windows: `Ultar-OS-WSL.cmd` (ruft `wsl.exe … scripts/wsl-x11.py start`).
 
 | Datei | Inhalt |
 |---|---|
-| `~/ultar-wsl-vm/ultar-install.img` | Installationsmedium (ULTAR-INSTALL, ULTAR-EFI, ultar-compat) |
+| `~/ultar-wsl-vm/ultar-install.img` | Installationsmedium (ULTAR-INSTALL, ULTAR-EFI, ultar-kernel, ultar-compat, ultar-data) |
 | `~/ultar-wsl-vm/ultar.img` | Platte der VM (16 GB, wächst nach Bedarf), NVMe |
 | `~/ultar-wsl-vm/seriell.log` | serielle Konsole, wenn ohne Terminal gestartet |
 | `~/ultar-wsl-vm/monitor.sock` | QEMU-Monitor (Bildschirmfotos, Tasten) |
 
 Umgebung: `X11=127.0.0.1:0` (X-Server), `RES=1280x800`, `MEM=4096`, `SMP=4`, `PLATTE_GB=16`, `SPRACHE=ar|de|en`
-(nur `--auto`), `ULTAR_VM=…`. Neu installieren: `installieren --auto --neu`.
+(Sprache des Abbilds beim Bauen), `ULTAR_VM=…`. Neu installieren: `installieren --neu`.
 
 ## X-Server finden
 
@@ -40,7 +41,7 @@ Reihenfolge: `X11=…`, `127.0.0.1:0` (WSL mit gespiegeltem Netz), Standard-Rout
 
 ## Die Maschine und ihre Treiber
 
-q35, UEFI (OVMF), 4 Kerne, 4 GB – jedes Gerät hat einen Treiber im Ultar-Kern (`docs/TREIBER.md`):
+q35, UEFI (OVMF), 4 Kerne, 4 GB – jedes Gerät hat einen Treiber im Ultar-Kern (`docs/legacy/TREIBER.md`):
 NVMe (`nvme`), Installationsmedium (`virtio-blk`), Bochs-Grafik (`gen-bochs-vga`), Intel e1000e (`gen-intel-eth`),
 xHCI (`gen-xhci`), HD-Audio (`gen-hda`), SMBus (`gen-smbus`), AHCI (`gen-ahci`), `virtio-rng`, Brücken (`bruecke`),
 PS/2-Tastatur, absolute Maus (vmmouse).

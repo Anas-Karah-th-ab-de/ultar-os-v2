@@ -5,12 +5,14 @@ use crate::action::Act;
 use crate::areas::{index_of_page, PageKind};
 use crate::service::{AccountRequest, PortError, Ports};
 use crate::state::{DialogPurpose, State, SubPage};
-use crate::view::account_strength;
 use ultar_bus::messages::account_service::{AccountState, MAX_PASSWORD, MAX_SERVER, MAX_USER};
 use ultar_bus::Text;
 use ultar_ui::event::ActionKind;
 use ultar_ui::ui::NodeId;
 use ultar_ui::widgets::{Label, Tone};
+
+/// How often the page asks while a sign-in with the KM account waits.
+const POLL_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Shortest password accepted for a new account or a new password.
 pub const MIN_PASSWORD: usize = 8;
@@ -40,8 +42,8 @@ pub fn owns(act: Act) -> bool {
             | Act::AccountUser
             | Act::AccountPassword
             | Act::AccountShow
-            | Act::AccountSignIn
-            | Act::AccountCreate
+            | Act::AccountPortal
+            | Act::AccountPortalCancel
             | Act::AccountServer
             | Act::AccountCopy
             | Act::AccountQr
@@ -89,16 +91,16 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, node: NodeId, kind: ActionKind) -> Outc
             c.state.account.user = text(c, node);
             Outcome::default()
         }
-        (Act::AccountPassword, TextChanged) => strength(c, node),
+        (Act::AccountPassword, TextChanged) => Outcome::default(),
         (Act::AccountServer, TextChanged) => {
             c.state.account.server = text(c, node);
             Outcome::default()
         }
         (Act::AccountServer, Submitted) => server(c),
-        (Act::AccountSignIn | Act::AccountPassword, Activated | Submitted) => sign_in(c),
-        (Act::AccountCreate, Activated) => {
-            c.state.sub = SubPage::CreateAccount;
-            Outcome::rebuild()
+        (Act::AccountPortal | Act::AccountPassword, Activated | Submitted) => portal(c),
+        (Act::AccountPortalCancel, Activated) => {
+            let r = c.ports.account.request(AccountRequest::PortalCancel);
+            apply(c.state, r)
         }
         (Act::AccountCopy, Activated) => copy(c),
         (Act::AccountQr, Activated) => ask(c.state, DialogPurpose::Qr),
@@ -153,43 +155,24 @@ fn device_id(state: &State, n: usize) -> Option<String> {
         .map(|d| d.id.clone())
 }
 
-fn strength(c: &mut Ctl<'_>, node: NodeId) -> Outcome {
-    let level = account_strength(&text(c, node));
-    let live: Vec<NodeId> = c
-        .view
-        .live
-        .iter()
-        .filter(|(a, _)| *a == Act::AccountPassword)
-        .map(|(_, n)| *n)
-        .collect();
-    if let [label, bar, ..] = live[..] {
-        let _ = c.ui.set_label(
-            label,
-            Label::key(format!("app.settings.account.strength.{level}")),
-        );
-        let _ = c.ui.set_progress(bar, Some(f32::from(level) / 4.0));
-    }
-    Outcome::default()
-}
-
 fn password_node(c: &Ctl<'_>) -> Option<NodeId> {
     c.view.node(Act::AccountPassword)
 }
 
-fn sign_in(c: &mut Ctl<'_>) -> Outcome {
+fn portal(c: &mut Ctl<'_>) -> Outcome {
+    // the older account (optional): both or neither
     let user = c.state.account.user.trim().to_owned();
     let password = password_node(c).map(|n| text(c, n)).unwrap_or_default();
-    if user.is_empty()
+    if user.is_empty() != password.is_empty()
         || user.len() > MAX_USER
-        || password.is_empty()
         || password.len() > MAX_PASSWORD
     {
-        return Outcome::toast(Tone::Warning, "app.settings.account.fill_in");
+        return Outcome::toast(Tone::Warning, "app.settings.account.older.fill_in");
     }
     let r = c
         .ports
         .account
-        .request(AccountRequest::SignIn { user, password });
+        .request(AccountRequest::PortalStart { user, password });
     if let Some(n) = password_node(c) {
         let _ = c.ui.set_text(n, "");
     }
@@ -204,6 +187,29 @@ fn sign_in(c: &mut Ctl<'_>) -> Outcome {
         }
         Err(e) => Outcome::error(&e),
     }
+}
+
+/// While a sign-in with the KM account waits, asks the account service again (it asks the portal
+/// in turn); `Some` when the page must be redrawn (confirmed, declined, expired).
+pub fn poll(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
+    let waiting = state
+        .account
+        .state
+        .as_ref()
+        .is_some_and(|s| s.phase == ultar_bus::messages::account_service::Phase::Pairing);
+    let now = std::time::Instant::now();
+    if !waiting
+        || state
+            .account
+            .asked
+            .is_some_and(|t| now.duration_since(t) < POLL_EVERY)
+    {
+        return None;
+    }
+    state.account.asked = Some(now);
+    let before = state.account.state.clone();
+    load(state, ports);
+    (state.account.state != before).then(Outcome::rebuild)
 }
 
 fn server(c: &mut Ctl<'_>) -> Outcome {
@@ -288,57 +294,5 @@ pub fn dialog_ok(c: &mut Ctl<'_>, purpose: DialogPurpose) -> Outcome {
             }
         }
         Err(e) => dialog_error(c.state, e.text()),
-    }
-}
-
-/// OK / Cancel of the page "Create account".
-pub fn create_page(c: &mut Ctl<'_>, act: Act) -> Outcome {
-    if act == Act::DialogCancel {
-        c.state.sub = SubPage::None;
-        c.state.dialog = None;
-        return Outcome::rebuild();
-    }
-    if act != Act::DialogOk {
-        return Outcome::default();
-    }
-    let f = fields(c);
-    let [user, password, again, email] =
-        [0, 1, 2, 3].map(|i| f.get(i).cloned().unwrap_or_default());
-    let error = if user.trim().is_empty() || user.len() > MAX_USER {
-        Some("app.settings.account.fill_in")
-    } else if password != again {
-        Some("app.settings.dialog.pw.differ")
-    } else if password.chars().count() < MIN_PASSWORD {
-        Some("app.settings.dialog.pw.short")
-    } else {
-        None
-    };
-    if let Some(key) = error {
-        c.state.dialog = Some(crate::state::DialogState {
-            purpose: DialogPurpose::ChangePassword,
-            error: Some(Text::key(key)),
-        });
-        return Outcome::rebuild();
-    }
-    let email = Some(email.trim().to_owned()).filter(|e| !e.is_empty());
-    let request = AccountRequest::Create {
-        user: user.trim().to_owned(),
-        password,
-        email,
-    };
-    match c.ports.account.request(request) {
-        Ok(s) => {
-            c.state.account.state = Some(s);
-            c.state.sub = SubPage::None;
-            c.state.dialog = None;
-            Outcome::rebuild()
-        }
-        Err(e) => {
-            c.state.dialog = Some(crate::state::DialogState {
-                purpose: DialogPurpose::ChangePassword,
-                error: Some(e.text()),
-            });
-            Outcome::rebuild()
-        }
     }
 }

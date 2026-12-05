@@ -1,4 +1,4 @@
-//! Round 5 of the UI review (`docs/review/ui-runde-5.md`): node handles with generations
+//! Round 5 of the UI review (`review report ui-runde-5 (git history up to b9056da5)`): node handles with generations
 //! (D1), rows that follow their identity (D2), the large-area blend (D3), accessibility
 //! nodes of long tables only near the view (D9), the check mark of menus and lists (note).
 

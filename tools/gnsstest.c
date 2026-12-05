@@ -4,7 +4,7 @@
  *   gnsstest           – alle Kandidaten prüfen, rohe Daten/NMEA 3 s lang dumpen
  *   gnsstest <dev>      – gezielt einen Device-Pfad dumpen
  * Hinweis: /dev/gnss_ipc liefert erst Daten, wenn der Kepler gebootet ist (LOAD_FIRMWARE),
- * siehe docs/A30-GNSS.md. Ungebootet ist das Device da, aber leer.
+ * siehe devices/a30/docs/A30-GNSS.md. Ungebootet ist das Device da, aber leer.
  */
 #include <stdio.h>
 #include <stdlib.h>

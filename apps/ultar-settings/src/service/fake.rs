@@ -267,7 +267,8 @@ impl AccountPort for Fake {
     fn request(&mut self, request: AccountRequest) -> PortResult<AccountState> {
         let what = match &request {
             AccountRequest::SignIn { user, .. } => format!("account.sign_in {user}"),
-            AccountRequest::Create { user, .. } => format!("account.create {user}"),
+            AccountRequest::PortalStart { user, .. } => format!("account.portal_start {user}"),
+            AccountRequest::PortalCancel => "account.portal_cancel".into(),
             AccountRequest::SignOut => "account.sign_out".into(),
             AccountRequest::SetServer(s) => format!("account.set_server {s}"),
             AccountRequest::SetService(s, on) => format!("account.set_service {s:?} {on}"),
@@ -280,9 +281,23 @@ impl AccountPort for Fake {
         let mut w = self.0.borrow_mut();
         let state = w.account.as_mut().ok_or(PortError::Unavailable)?;
         match request {
-            AccountRequest::SignIn { user, .. } | AccountRequest::Create { user, .. } => {
+            AccountRequest::SignIn { user, .. } => {
                 state.phase = Phase::SignedIn;
                 state.user = user;
+            }
+            AccountRequest::PortalStart { .. } => {
+                state.phase = Phase::Pairing;
+                state.pairing = Some(ultar_bus::messages::account_service::Pairing {
+                    code: "ACDE-FGHJ".into(),
+                    url: "https://code-craft.tech/portal/ultar-verbinden".into(),
+                    url_complete: "https://code-craft.tech/portal/ultar-verbinden?code=ACDE-FGHJ"
+                        .into(),
+                    minutes_left: 10,
+                });
+            }
+            AccountRequest::PortalCancel => {
+                state.phase = Phase::SignedOut;
+                state.pairing = None;
             }
             AccountRequest::SignOut | AccountRequest::Delete(_) => state.phase = Phase::SignedOut,
             AccountRequest::SetServer(s) => state.server = s,
