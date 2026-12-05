@@ -7,6 +7,7 @@
 //! the handshake must answer the access point within its timeouts, and tells
 //! the service loop when the connection changes.
 
+pub mod choose;
 pub mod core;
 pub mod driver;
 mod join;

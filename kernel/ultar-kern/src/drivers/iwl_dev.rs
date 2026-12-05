@@ -4,8 +4,7 @@
 //! Kontroll-Port (EAPOL-Rahmen über nl80211), die Adresse holt der DHCP-Client des Kerns.
 //!
 //! Die Nutzlasten der Firmware-Befehle und die 802.11-Rahmen baut `ultar-iwl` (rein, getestet);
-//! hier liegen Ablauf und Zustand. Erste Stufe: Verbindung als klassische QoS-Station (802.11a/g,
-//! 20 MHz, bis 54 Mbit/s); HT/VHT/HE folgen.
+//! hier liegen Ablauf und Zustand. Raten: 802.11a/g, 802.11n und 802.11ac (`iwl_ht.rs`); HE folgt.
 
 use super::iwl_trans::{Trans, TxQ};
 use alloc::collections::VecDeque;
@@ -97,6 +96,14 @@ pub(super) struct Mfp {
 pub(super) struct Radio {
     /// 802.11n: was der Zugangspunkt bietet (`None`: nur die alten Raten).
     pub(super) ht: Option<ultar_iwl::ht::HtPeer>,
+    /// 802.11ac: was der Zugangspunkt bietet (`None`: höchstens 802.11n).
+    pub(super) vht: Option<ultar_iwl::vht::VhtPeer>,
+    /// Der Zugangspunkt bietet 802.11ac, es blieb nach einem gescheiterten Versuch aber aus.
+    pub(super) vht_skipped: bool,
+    /// Wann der Port geöffnet wurde (`None`: nie).
+    pub(super) opened_at: Option<u64>,
+    /// Empfangene Datenrahmen seit dem Öffnen des Ports.
+    pub(super) rx_open: u32,
     /// Breite und Lage des Hauptkanals, mit denen der Funkkanal angelegt wurde.
     pub(super) phy: (u8, u8),
 }
@@ -299,6 +306,9 @@ impl Wlan {
                 self.rx_eth.pop_front();
             }
             self.rx_eth.push_back(eth);
+            if let Some(a) = self.ap.as_mut() {
+                a.radio.rx_open = a.radio.rx_open.saturating_add(1);
+            }
         }
     }
 
@@ -411,6 +421,8 @@ impl Wlan {
                     a.channel,
                     a.signal_dbm
                 );
+                let (standard, width, mbit) = super::iwl_ht::mode(&a.radio);
+                t += &format!("mode 802.11{standard} {width} MHz, up to {mbit} Mbit/s\n");
                 t += &super::iwl_keys::text(a);
             }
             None => t += if self.scanning { "state scanning\n" } else { "state idle\n" },

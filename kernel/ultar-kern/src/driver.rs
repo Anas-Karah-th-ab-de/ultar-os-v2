@@ -104,6 +104,16 @@ pub trait NetDev: Send {
     fn speed_mbit(&self) -> Option<u32> {
         None
     }
+    /// The speed the automatic route metric goes by; a driver whose link rate says more than it
+    /// carries (Wi-Fi without aggregation) answers less than [`NetDev::speed_mbit`].
+    fn metric_mbit(&self) -> Option<u32> {
+        self.speed_mbit()
+    }
+    /// A Wi-Fi interface: the connection as `/sys/class/net/<if>/ultar_wifi` shows it
+    /// (`standard=`, `width=`, `channel=`, `rate=`; empty while not connected). `None`: not Wi-Fi.
+    fn wifi_text(&self) -> Option<String> {
+        None
+    }
     /// Name of the driver behind the interface (`/sys/class/net/<if>/ultar_driver`).
     fn driver(&self) -> &'static str {
         "-"

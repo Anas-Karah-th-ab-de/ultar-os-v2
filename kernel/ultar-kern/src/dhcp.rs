@@ -454,7 +454,7 @@ pub fn tick() {
 /// The automatic metric of interface `n` follows its link speed (a wireless link changes it with
 /// the signal); a change moves the default route.
 fn refresh_metric(n: usize) {
-    let Some((speed, wireless)) = NET.lock().get(n).map(|d| (d.speed_mbit(), d.name().starts_with("wl"))) else { return };
+    let Some((speed, wireless)) = NET.lock().get(n).map(|d| (d.metric_mbit(), d.name().starts_with("wl"))) else { return };
     let auto = crate::route::auto_metric(speed, wireless);
     let changed = with_if(n, |s| {
         let m = s.metric_fixed.unwrap_or(auto);
