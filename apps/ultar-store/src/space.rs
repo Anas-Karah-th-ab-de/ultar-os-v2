@@ -74,7 +74,10 @@ pub struct InstallLimits {
 impl Default for InstallLimits {
     fn default() -> Self {
         Self {
-            quiet: Duration::from_secs(30),
+            // the launcher may first ask an administrator (a new app, an update with new
+            // rights): the system dialog answers within `sysdialog::CALL_TIMEOUT_MS`
+            quiet: Duration::from_millis(ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS)
+                + Duration::from_secs(10),
             total: Duration::from_secs(30 * 60),
         }
     }

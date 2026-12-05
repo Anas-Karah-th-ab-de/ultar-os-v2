@@ -1,6 +1,6 @@
 # ultar-store – the Ultar Store
 
-Status: 2026-12-05 · checked against `main` ddef2a80 · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
+Status: 2026-12-05 · checked against `main` e1545925 · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
 
 ## Purpose
 
@@ -274,14 +274,17 @@ The **download** of a package from the store server reports its percent
    A/B handling. App update history and version rollback (§7.3 "Verlauf,
    Zurückrollen") are not built yet — they need launcher-side support
    (keeping the previous `.uap`); noted here rather than faked.
-- **Bus rights of `app.store`.** The policy
-   gives `app.store` `launcher.install` / `uninstall` **and `launcher.admin`**,
-   i.e. the Store identity may install any signed package and remove any app
-   with its data. The UI asks first (remove dialog), but the launcher does not:
-   a compromised Store process could uninstall apps silently. Better: the
-   launcher asks `sysdialog.authenticate` for install/uninstall requested by a
-   non-admin identity, and `app.store` loses `launcher.admin`. (`log.query`,
-   which the Store never calls, was removed.)
+- **Bus rights of `app.store`.** The policy gives `app.store` `launcher.list`, `start`,
+   `install`, `uninstall`, `free_items`, `free` and the pseudo method `launcher.store` – **not**
+   `launcher.admin` (OFFEN-PLAN 2.11, 2026-12-05). The launcher asks an administrator in the system
+   dialog before it installs a new app, an update that wants more than the installed version, or
+   removes an app for the Store (`ultar-launcher.md`, "The Store's changes"); a compromised Store
+   process can no longer install or remove silently. An update without new rights is not asked about
+   (same signer, never lower; otherwise every automatic update would bring a dialog). A "no" comes
+   back as error 16 (`BackendError::Declined`, text `store.error.declined`): nothing changed. The Store
+   waits for it: `launcher.install` gets `sysdialog::CALL_TIMEOUT_MS` + 10 s without a sign of life
+   (`InstallLimits::quiet`, was 30 s), `launcher.uninstall` the same + 30 s (was 30 s). (`log.query`,
+   which the Store never calls, was removed earlier.)
 - **Search-field caret:** the window loop rebuilds the tree after every
    change and restores the focus to the search field, so typing works; the
    caret restarts at the end of the text (`TextField::set_text` behaviour),
@@ -342,6 +345,5 @@ Not run: anything of the Store on a device.
 - see OFFEN-PLAN 2.6a – Store and launcher: cache folder per app, the silence between the last step and the answer.
 - see OFFEN-PLAN 2.6b – on the device: loading with per cent, cancel, a full device, sizes.
 - see OFFEN-PLAN 2.4 – large packages.
-- see OFFEN-PLAN 2.11.
 - see OFFEN-PLAN 2.13.
 - see OFFEN-PLAN 2.14.

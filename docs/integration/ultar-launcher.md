@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`)
+Status: 2026-12-05 · checked against `main` e1545925 · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -56,10 +56,10 @@ user's file areas for system apps (§8).
 | `stop {app, role}` | shell, admin | `{state}` – `SIGTERM`, after `stop_grace_ms` `SIGKILL` (ends the cell) |
 | `permissions {app}` | shell, admin | `{declared: [{name, granted}], bus, files}` |
 | `grant / revoke {app, permission}` | shell, admin | `{granted, stopped}` – revoking stops the app's running instances |
-| `install {package}` | admin (+ `launcher.admin`) | `{app, uid, profile, declared}` – verifies the `.uap` signature itself |
-| `uninstall {app, keep_data}` | admin (+ `launcher.admin`) | `{stopped}` |
-| `free_items {}` | store, admin (+ `launcher.admin`) | `{items: [{kind: Staging\|OldVersion, app, bytes}], available, reserve}` (≤ 256) – see "Room on the device" |
-| `free {items: [{kind, app}]}` | store, admin (+ `launcher.admin`) | `{freed, removed}` – exactly the named items |
+| `install {package}` | admin (+ `launcher.admin`); store (+ `launcher.store`, asks first – "The Store's changes") | `{app, uid, profile, declared}` – verifies the `.uap` signature itself |
+| `uninstall {app, keep_data}` | admin (+ `launcher.admin`); store (+ `launcher.store`, asks first) | `{stopped}` |
+| `free_items {}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{items: [{kind: Staging\|OldVersion, app, bytes}], available, reserve}` (≤ 256) – see "Room on the device" |
+| `free {items: [{kind, app}]}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{freed, removed}` – exactly the named items |
 | `resolve {uri}` | shell, files, admin | `{app: Option<id>}` – the default app for the URI (below); the caller starts it |
 | `job_run {job, program, args}` / `job_stop {job}` | mesh (+ `launcher.jobs`) | `{end: Exited\|Killed\|TimedOut\|Stopped, code, output}` / `{stopped}` – a computing job of a paired device in a short-lived cell of its own; an error means it did not run ("Computing jobs" below) |
 | `candidates {kind}` | settings, shell, admin | `{apps: [id]}` – the installed apps that declare the kind (≤ 256), the choices of `apps.default.*` |
@@ -220,13 +220,42 @@ disk blocks instead of file lengths; untested on a device and on the Ultar kerne
   at ≤ 16 384 entries of the root, lists ≤ 256 items and measures for ≤ 150 ms (an item it did not
   reach has `bytes: None`); `free` takes ≤ 256 items (more, or an invalid id: error 11, nothing
   freed) and removes ≤ 100 000 entries. Installations and these two calls exclude each other
-  (`Launcher::programs`). Callers need `launcher.admin`, like `uninstall`.
+  (`Launcher::programs`). Callers need `launcher.admin` or `launcher.store`, like `uninstall`.
 * **Topic `launcher.progress {package, app, percent}`** (not retained): published while `install`
   reads the package – the signature check is percent 0–50, the unpacking 50–100, each by the bytes
   of the package read; at most once per percent and without waiting for the broker. `package` is
   the path the caller named, `app` is empty until the signature was verified. The answer of the
   call says how it ended. The call model is unchanged: `install` is still one call that answers at
   the end.
+
+### The Store's changes (`src/confirm.rs`, OFFEN-PLAN 2.11)
+
+`launcher.admin` is the administrator's tools' alone (`system.admin`, `ulaunch`). The Store holds the
+narrower pseudo method `launcher.store`: `install`, `uninstall`, `free_items`, `free`. For a caller
+with `launcher.store` and without `launcher.admin` the launcher asks an administrator in the system
+dialog (`sysdialog.authenticate`, version 1; the password goes from the dialog to `auth.verify`) before
+
+* it installs a **new** app or language pack (also one removed earlier with its data kept),
+* it installs an **update that wants more** than the installed version (`confirm::widens`: a permission,
+  a bus call, a file area or a kernel right more; the network or the local network where it had none;
+  a background service where it had none – version, limits and opening details are no rights),
+* it **removes** an app or language pack (with or without its data).
+
+An update without new rights goes through without a question: the launcher takes it only from the same
+signer and never in a lower version (`may_replace`), and the app keeps no more than it had – a question
+for every update of every app (the Store's background service installs updates by itself) would come so
+often that people confirm without reading. The package is verified first and stays open while the
+question waits, so what is installed is what was asked about; the lock of the program tree is not held
+meanwhile. Cancelled, not answered in time (55 s), or no dialog on the bus: error 16 (`ERROR_DECLINED`),
+nothing installed or removed; an unknown app or a base app is answered without a question. The question
+waits on a thread of its own (`ultar-launcher-confirm`), at most two at once (more: error 13), so `start`,
+`stop` and `list` go on. The texts are the catalog part `ultar-bus-launcher`
+(`launcher.confirm.install|update|uninstall|uninstall.keep`, loaded by the desktop and the phone shell);
+the dialog names the Store as the one asking. The log keeps `launcher.confirmed` / `launcher.declined`
+with the caller, the app and the kind of change.
+
+Version 2 of `sysdialog.authenticate` (bound to the action, subject and grant – a parallel branch)
+changes only `confirm::ask`: the subject is made from `confirm::Change`, the grant is checked there.
 
 ### Default apps, autostart, downloads clean-up
 
@@ -466,6 +495,10 @@ Tests in the tree (not run again on 2026-12-05):
   `setuid(0)`, Ultar rights, `unshare`, `mount`, writes to `/usr` and `/`, a root `0600` socket in a shared dir
   and one outside the view, the host's loopback, fork bomb (stops at 14 of 64 with `pids = 16`) – all blocked,
   the victim runs on, its secret unchanged, limits in the group; network only with the permission.
+* the Store's changes (`tests/store_confirm.rs`, `src/confirm.rs`): a stand-in system dialog; a new app,
+  an update with a bus call more and a removal are asked about, a no leaves version and data as they were,
+  a yes installs/removes; an update without new rights and the administrator's installation are not asked
+  about; an unknown app is answered without a question. Linux, 2026-12-05.
 * bus (`tests/bus.rs`): `ulaunch` as administrator and as shell; the shell cannot install/uninstall even with a
   policy line for `launcher.install` (no `launcher.admin`); a version-1 `start` is still answered; a version-2
   `start` with an undeclared URI is `11`.
@@ -509,8 +542,8 @@ Tests in the tree (not run again on 2026-12-05):
 - see OFFEN-PLAN 6.1b and 3.13 – link checks did not run on the device (`symlink()` in `/tmp` gives `EPERM`).
 - see OFFEN-PLAN 6.5a – `tests/jobs.rs` in parallel on the device (3 of 10).
 - see OFFEN-PLAN 2.4 – large packages: peak memory on the device under `memory.max = 64M`.
-- see OFFEN-PLAN 2.6a, 2.6b – no cache folder per app, silence before the answer of `install`; store paths untested
-  on the device.
+- see OFFEN-PLAN 2.6a, 2.6b – no cache folder per app, silence before the answer of `install`, the broker's 60 s
+  for an answer after a question; store paths and the question untested on the device.
 - see OFFEN-PLAN 3.2 – light sleep is shipped switched off; what is missing before it is switched on.
 - see OFFEN-PLAN 9.2a–g – `launcher.pick`: run with the real Files window, trusted frame, drives, "replace?".
 - see OFFEN-PLAN 6.1c, 6.5b – launcher and mesh together as real services.
@@ -525,3 +558,5 @@ Tests in the tree (not run again on 2026-12-05):
   Ultar kernel (`docs/integration/zell-netz.md`).
 - 2026-12-05: open files against tickets, `pick` for four apps, `save_begin` / `save_end`; packages are checked and
   unpacked piece by piece (before: whole in memory, 256 MiB).
+- 2026-12-05: the Store's changes (OFFEN-PLAN 2.11): `launcher.store` instead of `launcher.admin`, the question in
+  the system dialog before a new app, an update with new rights and a removal (`src/confirm.rs`, error 16).

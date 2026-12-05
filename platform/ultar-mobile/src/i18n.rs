@@ -22,6 +22,8 @@ pub fn translator(lang: Lang) -> Result<Translator, ParseError> {
     // The confirmation of apps from other systems is asked by the system dialog; its texts
     // come with the contract (like on the desktop).
     tr.add_part(&ultar_bus::messages::foreign::PART)?;
+    // the launcher's question before the Store changes what is installed (OFFEN-PLAN 2.11)
+    tr.add_part(&ultar_bus::messages::launcher::PART)?;
     Ok(tr)
 }
 

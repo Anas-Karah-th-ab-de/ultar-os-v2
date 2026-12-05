@@ -54,6 +54,9 @@ pub enum BackendError {
         /// Whether the package was removed again.
         removed: bool,
     },
+    /// The launcher asked an administrator before the change and nobody confirmed it
+    /// (bus error 16): nothing was installed or removed.
+    Declined,
     /// A runtime component was not installed.
     Component(crate::component::ComponentError),
 }
@@ -120,6 +123,7 @@ impl StoreError {
             Self::Backend(BackendError::PermissionsExceedCatalog { removed: false, .. }) => {
                 "store.error.permissions-exceed-kept"
             }
+            Self::Backend(BackendError::Declined) => "store.error.declined",
             Self::Backend(BackendError::Component(e)) => e.key(),
         }
     }
@@ -183,6 +187,7 @@ mod tests {
                 extra: vec!["network".into()],
                 removed: false,
             }),
+            StoreError::Backend(BackendError::Declined),
         ];
         for lang in Lang::ALL {
             let tr = i18n::translator(lang).unwrap();

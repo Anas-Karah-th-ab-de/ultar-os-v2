@@ -218,6 +218,7 @@ store.error.protected = This is a base app of the system and cannot be removed. 
 store.error.app-running = This app is running. Close it, then update again – your data stays.
 store.error.permissions-exceed = The package asks for more permissions than its entry in the catalogue shows. It was refused and removed again; your data stays.
 store.error.permissions-exceed-kept = The package asks for more permissions than its entry in the catalogue shows. It was refused, but the system kept it: it is a base app. Report it to the publisher.
+store.error.declined = Nobody confirmed the change, so nothing was installed or removed.
 
 # Runtime components (Linux programs, Windows programs, Android apps): add-ons from the store
 store.component.installed = Installed. Programs of this kind can now be installed from Files.

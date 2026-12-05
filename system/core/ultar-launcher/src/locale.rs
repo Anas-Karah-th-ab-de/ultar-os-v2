@@ -76,6 +76,11 @@ fn pack_is_sound(dir: &Path, tag: &str) -> bool {
     ultar_i18n::LangInfo::parse(&toml).is_ok_and(|info| info.tag == tag)
 }
 
+/// Whether the language pack `tag` is installed.
+pub(crate) fn has_locale(config: &Config, tag: &str) -> bool {
+    pack_dir(config, tag).is_some_and(|dir| installed_version(&dir).is_some())
+}
+
 fn remove(path: &Path) {
     let _ = std::fs::remove_dir_all(path);
 }
