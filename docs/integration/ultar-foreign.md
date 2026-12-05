@@ -980,7 +980,6 @@ kernel; on Linux `tools/foreign/android-e2e.sh` installs and starts test apps.
 ## Open
 
 - see OFFEN-PLAN 3.1 – Android: a real app on the Ultar kernel.
-- see OFFEN-PLAN 2.2 – components the installer offers without a package.
 - see OFFEN-PLAN 2.1a – publishing (components are not published).
 - see OFFEN-PLAN 9.6d – the picker for apps of other systems.
 - see OFFEN-PLAN 2.17.

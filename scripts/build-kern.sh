@@ -12,6 +12,8 @@ export RUSTC_BOOTSTRAP=1
 cargo build --release
 EFI=target/x86_64-unknown-uefi/release/ultar-kern.efi
 ls -la "$EFI"
+# ohne das Labor-Feature ferntest gebaut (Kennung im Kern, OFFEN-PLAN 7.1b); die CI-Kernprüfung läuft hierüber
+bash ../../tools/release/check-kern-ferntest.sh "$EFI"
 OUT=../../out; mkdir -p "$OUT"
 if [ "${IMG:-0}" = 1 ] || [ "${RUN:-0}" = 1 ]; then
   rm -f "$OUT/ultar-kern-esp.img"; truncate -s 64M "$OUT/ultar-kern-esp.img"

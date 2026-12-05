@@ -191,6 +191,7 @@ store.perm.devices = Connected devices
 store.perm.storage = Storage
 store.perm.ui.input-method = Keyboard
 store.perm.ui.capture = Screen capture
+store.perm.ui.client-header = Own window header
 
 store.category.office = Office
 store.category.development = Development
@@ -215,6 +216,8 @@ store.aria.app-icon = {name} icon
 store.app.system = System app
 store.error.protected = This is a base app of the system and cannot be removed. Updates replace it.
 store.error.app-running = This app is running. Close it, then update again – your data stays.
+store.error.permissions-exceed = The package asks for more permissions than its entry in the catalogue shows. It was refused and removed again; your data stays.
+store.error.permissions-exceed-kept = The package asks for more permissions than its entry in the catalogue shows. It was refused, but the system kept it: it is a base app. Report it to the publisher.
 
 # Runtime components (Linux programs, Windows programs, Android apps): add-ons from the store
 store.component.installed = Installed. Programs of this kind can now be installed from Files.

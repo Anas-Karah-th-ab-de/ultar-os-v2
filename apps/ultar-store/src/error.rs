@@ -44,6 +44,16 @@ pub enum BackendError {
     Protected,
     /// The app runs and cannot be replaced right now (bus error 13): close it, then update.
     Busy,
+    /// The package declares a permission its signed catalogue entry does not show
+    /// (OFFEN-PLAN 2.12). The Store refuses it: the launcher had already registered it, so
+    /// the Store removed it again (the data stays). `removed` is false when the launcher
+    /// did not take it away (a base app of the system stays installed).
+    PermissionsExceedCatalog {
+        /// The declared permissions the catalogue entry does not show.
+        extra: Vec<String>,
+        /// Whether the package was removed again.
+        removed: bool,
+    },
     /// A runtime component was not installed.
     Component(crate::component::ComponentError),
 }
@@ -104,6 +114,12 @@ impl StoreError {
             Self::Backend(BackendError::Protocol) => "store.error.protocol",
             Self::Backend(BackendError::Protected) => "store.error.protected",
             Self::Backend(BackendError::Busy) => "store.error.app-running",
+            Self::Backend(BackendError::PermissionsExceedCatalog { removed: true, .. }) => {
+                "store.error.permissions-exceed"
+            }
+            Self::Backend(BackendError::PermissionsExceedCatalog { removed: false, .. }) => {
+                "store.error.permissions-exceed-kept"
+            }
             Self::Backend(BackendError::Component(e)) => e.key(),
         }
     }
@@ -157,6 +173,16 @@ mod tests {
             StoreError::Backend(BackendError::Unreachable),
             StoreError::Backend(BackendError::Io),
             StoreError::Backend(BackendError::Protocol),
+            StoreError::Backend(BackendError::Protected),
+            StoreError::Backend(BackendError::Busy),
+            StoreError::Backend(BackendError::PermissionsExceedCatalog {
+                extra: vec!["network".into()],
+                removed: true,
+            }),
+            StoreError::Backend(BackendError::PermissionsExceedCatalog {
+                extra: vec!["network".into()],
+                removed: false,
+            }),
         ];
         for lang in Lang::ALL {
             let tr = i18n::translator(lang).unwrap();

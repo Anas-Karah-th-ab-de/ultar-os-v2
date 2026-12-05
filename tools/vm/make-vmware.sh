@@ -75,6 +75,8 @@ if [ -z "$TREE_ONLY" ]; then
   env -u CARGO_TARGET_DIR bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; fail "loader build"; }
 fi
 KERNEL=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
+# the kernel of the image and of the system update: never the laboratory's (feature ferntest, OFFEN-PLAN 7.1b)
+[ -n "$TREE_ONLY" ] || FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$KERNEL" || fail "kernel built with ferntest"
 LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
 # the session: service manager, bus, log, settings, devices, seat, compositor, lock, dialogs, shell
 # the edition's own session programs (the phone and the desktop each have their own shell)

@@ -307,7 +307,11 @@ impl SystemBackend {
                     .map_err(StoreError::Backend);
                 send(StoreEvent::OperationDone { app, result });
             }
-            Command::Install { app, path } => self.run_install(app, path, send),
+            Command::Install {
+                app,
+                path,
+                catalog_permissions,
+            } => self.run_install(app, path, catalog_permissions, send),
             Command::OpenStorage => self.open_storage(send),
             Command::Uninstall { app, keep_data } => {
                 match self.call(&launcher::Uninstall {

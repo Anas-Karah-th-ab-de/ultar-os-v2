@@ -188,6 +188,7 @@ impl Store {
                 vec![Command::Install {
                     app: path.clone(),
                     path,
+                    catalog_permissions: None,
                 }]
             }
             // Handled one level up; unreachable here.
@@ -216,6 +217,7 @@ impl Store {
                 vec![Command::Install {
                     app: app.to_string(),
                     path,
+                    catalog_permissions: self.catalog_permissions(app),
                 }]
             }
             None => vec![Command::PackageMissing(app.to_string())],
@@ -252,6 +254,13 @@ impl Store {
         let file = self.entry(app)?.pin.package.clone()?;
         let dir = self.catalog.dir.as_deref()?;
         Some(format!("{dir}/{file}"))
+    }
+
+    /// The permission ids the signed catalogue entry of `app` shows; the launcher's answer
+    /// to the installation is compared with them (OFFEN-PLAN 2.12).
+    pub fn catalog_permissions(&self, app: &str) -> Option<Vec<String>> {
+        self.entry(app)
+            .map(|e| e.permissions.iter().map(|p| p.id.clone()).collect())
     }
 
     /// Feeds one answer from the shell back into the state.
@@ -415,8 +424,18 @@ impl Store {
                 if let Some(op) = self.operation.as_mut() {
                     op.states.insert(app, OpState::Failed);
                 }
+                // a package refused for its permissions was removed again: the list of
+                // installed apps changed (an update is gone, too)
+                let reload = matches!(
+                    err,
+                    StoreError::Backend(BackendError::PermissionsExceedCatalog { .. })
+                );
                 self.last_error = Some(err);
-                Vec::new()
+                if reload {
+                    vec![Command::ReloadInstalled]
+                } else {
+                    Vec::new()
+                }
             }
         }
     }

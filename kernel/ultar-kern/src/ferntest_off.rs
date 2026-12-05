@@ -3,6 +3,11 @@
 //! is written to a start partition or into firmware variables, and no record loop is started.
 //! The callers (start, timer, kernel stop, the kernel's loops) stay the same in both builds.
 
+/// The mark of a kernel without the remote test, read from the kernel file by
+/// `tools/release/check-kern-ferntest.sh` (build-kern.sh, the system tree, the release and the CI's kernel
+/// gate refuse a kernel without it or with the mark of `ferntest.rs`, OFFEN-PLAN 7.1b).
+pub static KENNUNG: [u8; 26] = *b"ULTAR-KENNUNG:FERNTEST=AUS";
+
 /// Seconds from power-off to the clock alarm that starts the machine again.
 const WECKER_S: u32 = 60;
 
@@ -20,8 +25,10 @@ pub fn noiommu() -> bool {
 /// No deadline to arm.
 pub fn armieren() {}
 
-/// No flag file to look for.
-pub fn starten() {}
+/// No flag file to look for. Keeps [`KENNUNG`] in the kernel file (the linker drops what no code uses).
+pub fn starten() {
+    core::hint::black_box(&KENNUNG);
+}
 
 /// A kernel stop halts the machine (the caller does).
 pub fn nach_absturz() {}

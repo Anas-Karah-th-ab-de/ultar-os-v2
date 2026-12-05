@@ -86,21 +86,31 @@ fn steps_prev_next_scope_and_components() {
     );
     radio(&mut app, Act::Scope, 1);
     assert!(
-        app.model.wizard.components.contains(&Component::Firefox),
+        app.model.wizard.components.contains(&Component::Linux),
         "extended fills the list"
     );
+    // components without a package are neither shown nor chosen (OFFEN-PLAN 2.2); the Firefox
+    // rule itself is tested in `components::tests::firefox_needs_linux`
+    for c in Component::ALL {
+        assert_eq!(
+            app.view.registry.node(Act::Component(c)).is_some(),
+            c.is_offered(),
+            "{c:?}"
+        );
+        assert!(!app.model.wizard.components.contains(&c) || c.is_offered());
+    }
     let linux = node(&app, Act::Component(Component::Linux));
     click(&mut app, linux);
     assert!(
-        !app.model.wizard.components.contains(&Component::Firefox),
-        "Firefox goes with Linux programs"
+        !app.model.wizard.components.contains(&Component::Linux),
+        "a click deselects"
     );
     assert_eq!(app.model.wizard.scope, Scope::Custom);
-    let firefox = node(&app, Act::Component(Component::Firefox));
-    click(&mut app, firefox);
+    let linux = node(&app, Act::Component(Component::Linux));
+    click(&mut app, linux);
     assert!(
         app.model.wizard.components.contains(&Component::Linux),
-        "Firefox selects Linux programs"
+        "a second click selects again"
     );
     let prev = node(&app, Act::Prev);
     click(&mut app, prev);
@@ -108,7 +118,7 @@ fn steps_prev_next_scope_and_components() {
     let next = node(&app, Act::Next);
     click(&mut app, next);
     assert_eq!(app.model.wizard.step, Step::Components, "entries stay");
-    assert!(app.model.wizard.components.contains(&Component::Firefox));
+    assert!(app.model.wizard.components.contains(&Component::Linux));
     let list = app.view.steps.unwrap();
     let item = app.view.registry.node(Act::Step(Step::Keyboard)).unwrap();
     let _ = list;

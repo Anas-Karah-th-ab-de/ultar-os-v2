@@ -333,6 +333,7 @@ mod tests {
             Command::Install {
                 app: "media".into(),
                 path: "/x/media.uap".into(),
+                catalog_permissions: None,
             },
             &mut |e| events.push(e),
         );

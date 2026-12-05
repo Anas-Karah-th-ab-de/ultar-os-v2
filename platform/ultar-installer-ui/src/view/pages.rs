@@ -347,12 +347,16 @@ fn components(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
                 .gap(Space::S4),
         ),
     )?;
-    for pair in Component::ALL.chunks(2) {
+    // only the components with a package (OFFEN-PLAN 2.2); a lone last one keeps its column width
+    for pair in Component::offered().chunks(2) {
         let line = cx
             .ui
             .add(card, Flex::row().gap(Space::S16).cross(CrossAlign::Stretch))?;
         for c in pair {
             component(cx, line, *c, w.components.contains(c))?;
+        }
+        if pair.len() == 1 {
+            cx.ui.add_sized(line, Flex::row(), Sizing::grow(1))?;
         }
     }
     Ok(())

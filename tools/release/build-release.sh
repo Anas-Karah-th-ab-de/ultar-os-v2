@@ -28,6 +28,8 @@ else N=UltarOS-v2; IMG=ultar-os-$VER-installer-x86_64.img; SHOT=installer-screen
 # unsigned manifest; publish-update.sh signs it on the release server and builds the .uup there.
 UPD=$REL/update-$EDITION; rm -rf "$UPD"
 EDITION=$EDITION INSTALLER_IMG=1 UPDATE_OUT=$UPD bash tools/vm/make-vmware.sh
+# the published kernel was built without the laboratory feature ferntest (mark in the kernel, OFFEN-PLAN 7.1b)
+FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$UPD/kernel.efi" || { echo "BUILD-RELEASE: FEHLER (kernel with ferntest)"; exit 1; }
 IFS=. read -r V_MAJ V_MIN V_PAT <<<"$VER"
 NOW=$(date +%s)
 SIGNER=${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release/uupdate-sign

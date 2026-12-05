@@ -1,6 +1,6 @@
 # Settings app and graphical installer
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`installer-disk.sh`, `installer-e2e.sh` in `tools/kern-test/ci.sh`; not run again after 3.7 S4); Linux (crate tests)
+Status: 2026-12-05 · checked against `main` ddef2a80 · Evidence: QEMU (`installer-disk.sh`, `installer-e2e.sh` in `tools/kern-test/ci.sh`; not run again after 3.7 S4); Linux (crate tests)
 
 ## Purpose
 
@@ -63,8 +63,13 @@ back, GPT written last, flushed and re-read.
   overlap, inside the usable area), GPT written keeping the other partitions bit for bit and the
   disk GUID; the table on the disk must be unchanged since the summary (`TargetChanged`).
   Nothing is written before the summary's Install; cancel writes nothing (tests).
-- Components step: `Component::ALL` offers 12 components; for five of them (communication, mesh, helper, Firefox,
-  containers) `Component::catalog_ids` returns no package (`components.rs`).
+- Components step: of the 12 components of `Component::ALL` only the seven with a Store entry are shown and
+  preselected (`Component::offered`, `is_offered` = `catalog_ids` not empty: office, developer, media, Linux,
+  Windows and Android programs, remote access). Communication, mesh, helper, Firefox and containers have no
+  package and are neither shown nor chosen by a scope; preselection is office, developer and Linux programs. The
+  board still shows all 12: the design conformance lists the five as `WITHHELD` (`design/conformance/known-boards.txt`).
+  Tests: `components::tests::only_components_with_a_store_entry_are_offered_or_preselected`,
+  `tests/clicks.rs` `steps_prev_next_scope_and_components` (Linux 05.12.2026).
 - Account step: the installer collects full name, user, device
    name and the password (twice); the first start gets an Argon2id PHC hash (`password_hash`
    in the `UIAN` record), never the password. Limits come from the account contract
@@ -136,7 +141,6 @@ an open dialog leaves the modal layer active (worked around by closing first: `v
 
 ## Open
 
-- see OFFEN-PLAN 2.2 – the installer offers 5 of 12 components that have no package.
 - see OFFEN-PLAN 3.7d – `ci.sh`, INSTALLER-DISK not run after S4; B3 – installation test in VMware by the owner.
 - see OFFEN-PLAN 7.3d and section C – TPM (shown as not available in the encryption step).
 - see OFFEN-PLAN 1.4.

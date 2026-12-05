@@ -74,7 +74,8 @@ fn names_and_answers() {
     let a = w.answers();
     assert_eq!(a.get("user"), Some("anas"));
     assert_eq!(a.get("timezone"), Some("Asia/Damascus"));
-    assert!(a.get("components").unwrap().contains("firefox"));
+    // the preselection, only components with a package (OFFEN-PLAN 2.2)
+    assert_eq!(a.get("components"), Some("office,developer,linux"));
     w.step = Step::Account;
     w.account[1] = "X".into();
     assert_eq!(w.blocked(), Some("installer.reason.user"));

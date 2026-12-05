@@ -16,6 +16,7 @@
 #     publish-component.sh (one runtime component: its small .uap and the catalogue through ultar-signd, the
 #     archive next to them) or publish-update.sh (system update).
 # Result for the portal (root-owned, the portal only reads):  <results>/<id>/result.json  and  signatures/.
+# After a published build (ok=true) its <builds>/<id>/upload.zip is removed; a failed one keeps it.
 set -uo pipefail
 QUEUE=${ULTAR_PORTAL_QUEUE:-/var/lib/codecraft/ultar/queue}
 BUILDS=${ULTAR_PORTAL_BUILDS:-/var/lib/codecraft/ultar/builds}
@@ -163,6 +164,19 @@ publish_update() {
   (cd "$work" && sha256sum -- "$(basename "$bundle")") >"$res/signatures/$(basename "$bundle").sha256"
 }
 
+# The approved ZIP of a published build is not needed any more (the live set and result.json hold what was
+# made of it): it is removed once result.json says ok=true. A failed build keeps it for a look and a new try.
+# The builds directory belongs to the portal's user: only a regular file named upload.zip is unlinked, never
+# through a link (rm does not follow the last name; a linked build directory is left alone).
+drop_upload() {
+  local id=$1 res=$2 dir=$BUILDS/$1
+  python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("ok") is True else 1)' \
+    "$res/result.json" 2>/dev/null || return 0
+  if [ -d "$dir" ] && [ ! -L "$dir" ] && [ -f "$dir/upload.zip" ] && [ ! -L "$dir/upload.zip" ]; then
+    rm -f -- "$dir/upload.zip"
+  fi
+}
+
 process() {
   local id=$1 req=$2 res=$RESULTS/$1 work=$WORK/$1 kind want zip ok=false
   rm -rf "$res" "$work"; mkdir -p "$res/signatures" "$work"
@@ -192,6 +206,7 @@ process() {
   } >"$res/log.txt" 2>&1 </dev/null
   finish $ok "$res"
   rm -rf "$work"
+  drop_upload "$id" "$res"
   logger -t ultar-portal-publish "$id $([ $ok = true ] && echo published || echo failed)" 2>/dev/null || true
 }
 
