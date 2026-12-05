@@ -8,6 +8,10 @@
 # Werkzeugkette: Rust mit Ziel x86_64-unknown-uefi (rustup target add x86_64-unknown-uefi) ODER Ubuntu-Pakete
 # rustc-1.97 cargo-1.97 rust-1.97-src (dann baut cargo core/alloc aus den Quellen mit).
 set -euo pipefail
+# private scratch directory per run: fixed names under /tmp break on a shared runner (another user's
+# file) and could be pre-planted as links
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/ultar-kern.XXXXXX")
+trap 'rm -rf "$SCRATCH"' EXIT
 cd "$(dirname "$0")/../kernel/ultar-kern"
 [ -d /usr/lib/rust-1.97/bin ] && export PATH=/usr/lib/rust-1.97/bin:$PATH
 export RUSTC_BOOTSTRAP=1
@@ -37,15 +41,15 @@ if [ "${IMG:-0}" = 1 ] || [ "${RUN:-0}" = 1 ]; then
   BB=$(bash ../../scripts/static-busybox.sh)   # /bin/busybox, or busybox-static on newer Ubuntu
   if [ -n "$BB" ]; then
     mcopy -i "$OUT/ultar-kern-esp.img" "$BB" ::/bin/busybox
-    "$BB" --list > /tmp/ultar-applets && mcopy -i "$OUT/ultar-kern-esp.img" /tmp/ultar-applets ::/bin/.applets
+    "$BB" --list > "$SCRATCH/applets" && mcopy -i "$OUT/ultar-kern-esp.img" "$SCRATCH/applets" ::/bin/.applets
   fi
-  printf 'Willkommen auf dem Ultar-Kern.\nDiese Datei liegt auf der FAT-Startpartition.\n' > /tmp/ultar-liesmich.txt
-  mcopy -i "$OUT/ultar-kern-esp.img" /tmp/ultar-liesmich.txt ::/liesmich.txt
+  printf 'Willkommen auf dem Ultar-Kern.\nDiese Datei liegt auf der FAT-Startpartition.\n' > "$SCRATCH/liesmich.txt"
+  mcopy -i "$OUT/ultar-kern-esp.img" "$SCRATCH/liesmich.txt" ::/liesmich.txt
   ls -la "$OUT/ultar-kern-esp.img"
 fi
 if [ "${RUN:-0}" = 1 ]; then
-  CODE=/usr/share/OVMF/OVMF_CODE_4M.fd; cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/ultar-kern-vars.fd
+  CODE=/usr/share/OVMF/OVMF_CODE_4M.fd; cp /usr/share/OVMF/OVMF_VARS_4M.fd "$SCRATCH/vars.fd"
   exec qemu-system-x86_64 -machine q35 -m 1024 -smp 4 -cpu max -drive if=pflash,format=raw,readonly=on,file=$CODE \
-    -drive if=pflash,format=raw,file=/tmp/ultar-kern-vars.fd -drive file="$OUT/ultar-kern-esp.img",if=none,id=b,format=raw \
+    -drive if=pflash,format=raw,file="$SCRATCH/vars.fd" -drive file="$OUT/ultar-kern-esp.img",if=none,id=b,format=raw \
     -device virtio-blk-pci,drive=b -netdev user,id=n -device virtio-net-pci,netdev=n -serial stdio
 fi

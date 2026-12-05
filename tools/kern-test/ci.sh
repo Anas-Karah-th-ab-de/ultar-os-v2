@@ -155,17 +155,17 @@ else
   echo "FAIL  GERAETETEST with many devices (device table ${big:-0} bytes)"; grep -aE "FEHLER|GERAETETEST" "$MLOG" | tail -20; exit 1
 fi
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception.
-if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-/tmp/ausschalten.log}" 2>&1; then
+if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}" 2>&1; then
   echo "ok    AUSSCHALTEN: ALLES OK"
 else
-  echo "FAIL  AUSSCHALTEN"; tail -30 "${AUS_LOG:-/tmp/ausschalten.log}"; exit 1
+  echo "FAIL  AUSSCHALTEN"; tail -30 "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}"; exit 1
 fi
 # The kernel console runs every command with the kernel's rights and without a login: an installed system
 # offers it (and the start page's terminal tile) only with developer access (konsole-zu.sh).
-if bash tools/kern-test/konsole-zu.sh > "${KONSOLE_ZU_LOG:-/tmp/konsole-zu.log}" 2>&1; then
-  echo "ok    $(tail -1 "${KONSOLE_ZU_LOG:-/tmp/konsole-zu.log}")"
+if bash tools/kern-test/konsole-zu.sh > "${KONSOLE_ZU_LOG:-"${TMPDIR:-/tmp}/konsole-zu.log"}" 2>&1; then
+  echo "ok    $(tail -1 "${KONSOLE_ZU_LOG:-"${TMPDIR:-/tmp}/konsole-zu.log"}")"
 else
-  echo "FAIL  KONSOLE-ZU"; tail -30 "${KONSOLE_ZU_LOG:-/tmp/konsole-zu.log}"; exit 1
+  echo "FAIL  KONSOLE-ZU"; tail -30 "${KONSOLE_ZU_LOG:-"${TMPDIR:-/tmp}/konsole-zu.log"}"; exit 1
 fi
 # The same image on VMware-like hardware without any virtio device (AHCI/NVMe, e1000/e1000e, xHCI or PS/2,
 # VMware SVGA II): tools/kern-test/vmware-like.sh. VMWARE_LIKE=0 skips it.

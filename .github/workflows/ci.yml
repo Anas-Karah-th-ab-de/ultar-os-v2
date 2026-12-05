@@ -271,7 +271,7 @@ jobs:
         if: failure()
         run: |
           rm -rf out/ci-logs; mkdir -p out/ci-logs
-          find out /tmp/ausschalten.log /tmp/konsole-zu.log -path out/ci-logs -prune -o -type f -size -64M \( -name '*.log' -o -name 'tmp.*' -o -name 'installer-e2e*' \) -print |
+          find out -path out/ci-logs -prune -o -type f -size -64M \( -name '*.log' -o -name 'tmp.*' -o -name 'installer-e2e*' \) -print |
             while read -r f; do
               grep -Iq . "$f" 2>/dev/null || continue
               mkdir -p "out/ci-logs/$(dirname "$f")"; tail -c 4194304 "$f" > "out/ci-logs/$f"
