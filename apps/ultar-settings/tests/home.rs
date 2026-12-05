@@ -23,7 +23,8 @@ fn texts(app: &mut App) -> Vec<String> {
         .iter()
         .flat_map(|n| [n.name.clone(), n.value.clone()])
         .flatten()
-        .map(|l| l.resolve(app.ui.translator()).into_owned())
+        // without the isolation marks around the data in a text
+        .map(|l| l.resolve(app.ui.translator()).replace(['\u{2068}', '\u{2069}'], ""))
         .collect()
 }
 

@@ -83,10 +83,10 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
 /// The title with a back button to the area (on every size: the page lies below the area).
 fn head(cx: &mut Cx<'_>, content: NodeId, area_key: &str) -> Result<(), UiError> {
     let touch = ultar_ui::tokens::size::TARGET_TOUCH_MIN;
-    let row = cx.ui.add_sized(
+    // the row grows with a title that wraps (never drawn over the breadcrumb)
+    let row = cx.ui.add(
         content,
         Flex::row().gap(Space::S8).cross(CrossAlign::Center),
-        Sizing::AUTO.with_height(touch),
     )?;
     let back = IconButton::new(IconId::Back, k("app.settings.back"));
     cx.act_sized(row, back, Sizing::width(touch).with_height(touch), Act::Crumb(1))?;
