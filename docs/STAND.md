@@ -1,6 +1,6 @@
 # Ultar OS v2 – Stand
 
-Stand 05.12.2026 · `main` b9056da5 · KM Code Craft
+Stand 05.12.2026 · `main` 5f80fbb1 · KM Code Craft
 
 Das **einzige** Stand-Dokument: was läuft und womit es belegt ist. Was offen ist, steht in `docs/OFFEN-PLAN.md`
 und nur dort. Einzelheiten je Baustein: `docs/integration/`. Frühere Fassungen und der Verlauf der Wellen
@@ -28,6 +28,17 @@ Früher am Gerät belegt (Fachdokument in Klammern): Intel-Anzeige mit Moduswech
 (`integration/intel-npu.md`) · USB4-Host-Router über VFIO (`integration/usb4.md`) · NTFS/exFAT nur lesend ·
 Helfer mit dem 35B-Modell auf der Grafikeinheit (`integration/ultar-agentd.md`). Stand je Treiber:
 `docs/TREIBER-STAND.md`.
+
+### Nachtrag 05.12.2026, Abbild `634cfaa4` (b9056da5 + WLAN-MIC-Korrektur + Bluetooth-Einordnung)
+
+- Leerlauf ≈ 97 % über 16 Kerne (10-s-Messung, zweimal); kein Hänger beim Start (Aussage des Inhabers, ein Start).
+- `fd_pass` 5/5 · `jobs` nacheinander 10/10, parallel 3/10 (ungeklärt) · `fdtest` 142 ok-Zeilen · `weckziel` zweimal ok.
+- `handover` 10/16: zwei echte Befunde (zweites Speichern abgelehnt; andere Inode nach dem Speichern), vier Tests
+  scheitern nur an `symlink()` = EPERM in `/tmp` · `files_gate` 6/7 (derselbe Symlink-Grund). Siehe OFFEN-PLAN 6.1, 3.13.
+- `ultar-devd-seat` uid 848, nur Kern-Recht `device_nodes` · NVMe mit MSI-X (0 Fertigmeldungen ohne Unterbrechung).
+- WLAN (BE200): Firmware und Netzsuche laufen; seit der MIC-Korrektur **kein Verbindungsversuch** → Beitritt unbelegt.
+- Weck-IPI (Vektor 0x42) 12–16 Tsd./s im Leerlauf; ext4 ohne Inode-/Verzeichnis-Zwischenspeicher (OFFEN-PLAN 3.11, 3.12).
+- xHCI-Unterbrechung ist im Code abgeschaltet (`USE_INTERRUPT = false`), nicht am Gerät belegt (OFFEN-PLAN 4.7b).
 
 ## 2. Nur in QEMU belegt – am Gerät offen
 

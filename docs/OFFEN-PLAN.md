@@ -1,6 +1,6 @@
 # Ultar OS v2 – offene Punkte, nach Wichtigkeit
 
-Stand 05.12.2026 · `main` b9056da5 · KM Code Craft
+Stand 05.12.2026 · gegen den Code geprüft an `main` 5f80fbb1 · KM Code Craft
 
 Die **einzige** Arbeitsliste. Was läuft und womit es belegt ist: `docs/STAND.md`. Einstieg in alle Dokumente:
 `docs/README.md`. Einzelheiten (Commits, Messreihen, Testnamen) stehen im genannten Fachdokument, nicht hier.
@@ -317,14 +317,6 @@ Im Code nachgesehen (Suche in `kernel/ultar-kern/src` und `kernel/ultar-loader`)
 | 3.7 S4 | Kern-Installer gelöscht (05.12., Merge 5f80fbb1): `install.rs` 1192 → 50 Zeilen, `install_ab.rs` und der Befehl `installieren` weg; der Kern schreibt bei der Installation nicht mehr selbst auf rohe Platten; `make-vmware.sh` installiert mit `ultar-install-headless` | QEMU (`konsole-zu.sh` 17/17, AB-TEST 44/44, INSTALLER-E2E, VMWARE-CHECK, `vmware-input-e2e` je ein Lauf) |
 | 3.8 (Teil) | `ultar-llm` misst selbst, ob Fäden zugleich rechnen, und nimmt dann wieder mehrere (`platform.rs`, `threads_run_together`) | Code; QEMU (`mehrkern`) |
 | 3.10 (Teil) | Warten je Objekt am Gerät belegt: Leerlauf ≈ 97 % (16 Kerne, 10-s-Messung, Abbilder `b9056da5` und `634cfaa4`); `weckziel 48 300` und `200 400` bestanden (1,2 bzw. 1,4 Weckungen je Nachricht); `fdtest` bestanden (142 ok-Zeilen, „FDTEST: ALLES OK“); `/proc/net/dev` im eigenen Netz-Namensraum zeigt nur `lo` | Gerät (Abbild `634cfaa4`, 05.12.) |
-| 6.5 (Teil) | Rechenaufgaben nur in einer eigenen Zelle des Starters (`launcher.job_run`) | Gerät 9/10, QEMU 10/10 |
-| 7.2 | Dienste als root aufgeteilt. Bewusst root, begründet: `updated`, `firstboot`, `verbund` (`ROOT_ALLOWED` in `system/core/ultar-init/tests/shipped_services.rs`, wortgleich in der Dienstdatei) und der Entwickler-Zugang `ultar-sshd`, den der Kern selbst startet (`ultar-init/tests/kernel_started.rs`) | Tests |
-| 2.1 (Teil) | Signieren und Veröffentlichen über das Portal eingerichtet: `uupdate-sign` auf dem Release-Server installiert (seit 03.12.), `ultar-signd` und `ultar-portal-publish.path` aktiv, Admin-2FA eingerichtet | am Release-Server nachgesehen 05.12. |
-| 2.3 | Browser, Telefon, Kamera in `apps.list` (04.12.) | .8: gebaut, `check-staging` |
-| 3.1 (Teil) | Android-Laufzeit (ART) läuft auf dem Ultar-Kern, mit JIT-Codebereich | QEMU; laut Inhaber fertig |
-| 3.4 | Fehlende Aufrufe (`waitid`, `getrusage`, `times`, CPU-Uhren, Planer-Aufrufe, Prioritäten) | gebaut |
-| 3.5 | Gruppen-Grenze im Kern 48 statt 32 (`cred.rs`) | Code |
-| 3.7 S0–S3 | Konsole nur mit Entwicklerzugang; Zeichenwerkzeug, Layout/GPT aus `ultar_slots::install`; `ultar-install-headless` | QEMU (AB-TEST 44 Prüfungen) |
 | 5.1 (Teil) | `ultar-llm` und seine Dienstdatei sind im Abbild-Bau (`tools/vm/make-vmware.sh`, seit 03.12.); `/pkg` zeigt der Kern beim Start (`fs.rs` `packages()`); Nachdenken aus für Qwen3-Modelle bei JSON-Form (`llama.rs`) | gebaut (Code gelesen 05.12.); am Gerät offen: 5.1c–f |
 | 5.2 (Teil) | „Text scannen“ im Bildbetrachter (`apps/ultar-images`, 03.12.) | Linux |
 | 6.1 (Teil) | Deskriptor-Übergabe am Bus (`fd_pass`) am Gerät; Dateien gehen nur über den Starter und nur nach der Wahl der Person (`launcher.file_send`, Schein, Angebot der offenen Datei) | Gerät 05.12.: `fd_pass` 5/5 · Linux: `files_gate.rs` 7, `handover.rs` 16 |
@@ -337,7 +329,6 @@ Im Code nachgesehen (Suche in `kernel/ultar-kern/src` und `kernel/ultar-loader`)
 | 4.7a | NVMe mit MSI-X und Startwächter (beide Platten, Vektoren 0x92/0x93; 114 Unterbrechungen, 0 Fertigmeldungen ohne; `start guard: start confirmed`) | Gerät 05.12. |
 | 4.8a (Teil) | E610: Verbindung mit Gegenstelle, DHCP und Verkehr über `eth1` (100 Mbit/s, MSI-X) | Gerät 05.12. |
 | 4.8c | VT-d mit beiden Einheiten: `VT-d 7.0: 2/2 unit(s) on`, DMA-Schutz bis 100 352 MiB | Gerät 05.12. |
-| 4.2 (Teil) | Bluetooth-Firmware im Release-Bau, wird am Beelink geladen | Gerät |
 | 9.2 (Teil) | Deskriptor-Übergabe: `launcher.pick` (`File`, `Edit`, `Save`), Speichern ganz oder gar nicht, gemeinsamer Helfer `platform/ultar-pick`; `editor`, `doc`, `sheet`, `pdf` nutzen ihn | Linux (`ultar-launcher/tests/handover.rs` 16) · QEMU (7 von 7 am 04.12.) |
 | 9.6 (Teil) | Partitionen fremder Systeme auf eingebauten Platten nur lesend sichtbar (`volumed` meldet sie als `internal`, Kern hängt ext4/FAT/exFAT/NTFS unter `/media` ein) | Gerät (NTFS, 03.12.) · QEMU (`fremd-platten.sh`) |
 | 9.7 (Teil) | `images`, `media`, `disks` in `tools/release/apps.list`; Texterkennung im Bildbetrachter; Opus-Ton; Untertitel aus `.srt` | Linux |
