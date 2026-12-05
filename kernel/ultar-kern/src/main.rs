@@ -305,7 +305,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
 /// Angriffsfläche auf einen Blick (/proc/ultar/sicherheit, Konsole `sicherheit`)
 pub fn sicherheit_text() -> alloc::string::String {
     alloc::format!(
-        "prozessor {}\nnx an\ndma-schutz (vt-d) {}\nnetz von aussen: {}\nping-antwort {}\nverbund {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern und ports zufaellig (drbg)\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
+        "prozessor {}\nnx an\ndma-schutz (vt-d) {}\nnetz von aussen: {}\nping-antwort {}\nverbund {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
         *arch::SCHUTZ.lock(),
         { if iommu::active() && iommu::fault_status() & 2 != 0 { "an (DMA-Fehler gemeldet)" } else { iommu::state_text() } },
         { let t = firewall::text(); if t.contains("offen ") { "nur geoeffnete ports" } else { "alles zu" } },
