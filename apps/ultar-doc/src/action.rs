@@ -25,6 +25,11 @@ pub enum Out {
     Title(String),
     /// The window may close now.
     Close,
+    /// Ask the person for a file in the system picker (answered by `App::picked_open`).
+    PickOpen,
+    /// Ask the person in the system picker where to save, suggesting this name (answered
+    /// by `App::picked_save`).
+    PickSave(String),
 }
 
 /// An agent action. `open` and `read_text` are free, `insert_text` and `replace` confirm.

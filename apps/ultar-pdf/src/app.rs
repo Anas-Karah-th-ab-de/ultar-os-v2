@@ -21,6 +21,9 @@ pub enum Out {
     Title(String),
     /// The window may close now.
     Close,
+    /// Ask the person for a document in the system picker (answered by
+    /// [`App::picked_open`]).
+    PickOpen,
 }
 
 /// An open question.
@@ -162,6 +165,8 @@ pub struct App {
     pub(crate) find: Find,
     pub(crate) pick: Pick,
     pub(crate) ask: Option<Ask>,
+    /// The window has a system picker ([`App::set_picker`]).
+    pub(crate) picker: bool,
     pub(crate) tried_password: bool,
     pub(crate) out: Vec<Out>,
 }
@@ -224,6 +229,7 @@ impl App {
                 pinch_from: 100,
             },
             ask: None,
+            picker: false,
             tried_password: false,
             out: Vec::new(),
         };
@@ -242,7 +248,8 @@ impl App {
             .as_deref()
             .map(place::without_page)
             .and_then(|u| u.rsplit('/').next().map(place::decode_name))
-            .filter(|n| !n.is_empty());
+            .filter(|n| !n.is_empty())
+            .or_else(|| self.doc.label.clone());
         let app = tr.t("app.pdf.name");
         match name {
             Some(n) => format!("{n} – {app}"),

@@ -31,6 +31,9 @@ pub enum Purpose {
     /// start in and, as its last part, the name to suggest; the answer names a file that does
     /// not exist yet in a folder the person chose.
     Save,
+    /// One existing file the requester will change ("open" in an app that saves into the
+    /// same file). The person chooses exactly as for [`Purpose::File`].
+    Edit,
 }
 
 impl Purpose {
@@ -40,6 +43,7 @@ impl Purpose {
             Purpose::File => "file",
             Purpose::Folder => "folder",
             Purpose::Save => "save",
+            Purpose::Edit => "edit",
         }
     }
 
@@ -49,6 +53,7 @@ impl Purpose {
             "file" => Some(Purpose::File),
             "folder" => Some(Purpose::Folder),
             "save" => Some(Purpose::Save),
+            "edit" => Some(Purpose::Edit),
             _ => None,
         }
     }
@@ -146,7 +151,7 @@ mod tests {
 
     #[test]
     fn requests_round_trip_through_the_uri() {
-        for purpose in [Purpose::File, Purpose::Folder] {
+        for purpose in [Purpose::File, Purpose::Folder, Purpose::Save, Purpose::Edit] {
             let uri = request_uri("files://documents/a%20b/", purpose, TICKET).unwrap();
             assert_eq!(
                 split_request(&uri),

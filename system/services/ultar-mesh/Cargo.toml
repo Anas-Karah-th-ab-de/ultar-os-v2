@@ -34,6 +34,8 @@ tungstenite = { version = "0.23", default-features = false, features = ["handsha
 [dev-dependencies]
 # The launcher's real hand-over code behind a real broker (tests/files_gate.rs).
 ultar-launcher = { path = "../../core/ultar-launcher" }
+# The apps' side of offering their open file, against the launcher's real code.
+ultar-pick = { path = "../../../platform/ultar-pick" }
 ultar-compositor = { path = "../../../platform/ultar-compositor" }
 ultar-hal = { path = "../../hal/ultar-hal" }
 tungstenite = { version = "0.23", default-features = false, features = ["handshake"] }

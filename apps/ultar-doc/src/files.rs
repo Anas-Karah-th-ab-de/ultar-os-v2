@@ -1,6 +1,9 @@
-//! The three things a file-name question can do: save the document under a new name, write a
-//! PDF of it, or insert a picture file. Names are looked up in the Documents area only (see
-//! [`crate::place`]); an existing file is never overwritten.
+//! The three things a file question can do: save the document under a new name, write a
+//! PDF of it, or insert a picture file. With a system picker ([`App::set_picker`]) the
+//! person chooses the place in the Files window and the app gets the file **open** – no
+//! path, no file area needed (`docs/integration/file-picker.md`). Without one a name is
+//! asked and looked up in the Documents area only (see [`crate::place`]). An existing file
+//! is never overwritten either way.
 
 use crate::action::Out;
 use crate::app::App;
@@ -90,6 +93,11 @@ impl App {
             return Err(DocError::TooBig);
         }
         let bytes = std::fs::read(&path).map_err(|e| DocError::of(&e))?;
+        self.insert_picture_bytes(bytes)
+    }
+
+    /// Inserts the PNG or JPEG picture `bytes` at the caret.
+    fn insert_picture_bytes(&mut self, bytes: Vec<u8>) -> Result<Label, DocError> {
         let (ext, px) = if is_png(&bytes) {
             ("png", png_size(&bytes))
         } else if is_jpeg(&bytes) {
@@ -121,9 +129,146 @@ impl App {
 
     /// The asking dialog for a picture/PDF/name when nothing else is open.
     pub fn ask_name(&mut self, purpose: Purpose) -> Result<(), UiError> {
-        self.ask_for(Ask::Name {
-            then_close: false,
-            purpose,
-        })
+        self.ask_file(false, purpose)
+    }
+}
+
+/// The same three things through the system picker.
+impl App {
+    /// Says whether the window has a system picker: with one, "save as", "export as PDF"
+    /// and "insert picture" ask the person there instead of asking for a name.
+    pub fn set_picker(&mut self, available: bool) {
+        self.io.picker = available;
+    }
+
+    /// Asks for the file of `purpose`: in the system picker when there is one, else by
+    /// the name question.
+    pub(crate) fn ask_file(&mut self, then_close: bool, purpose: Purpose) -> Result<(), UiError> {
+        if !self.io.picker {
+            return self.ask_for(Ask::Name {
+                then_close,
+                purpose,
+            });
+        }
+        self.io.picking = Some((purpose, then_close));
+        let asked = match purpose {
+            Purpose::Picture => Out::PickOpen,
+            Purpose::Save => Out::PickSave(self.suggested("docx")),
+            Purpose::Pdf => Out::PickSave(self.suggested("pdf")),
+        };
+        self.io.out.push(asked);
+        self.close_ask()
+    }
+
+    /// The document's name with the ending `ext`: what the picker suggests.
+    fn suggested(&self, ext: &str) -> String {
+        let name = self
+            .doc
+            .name()
+            .unwrap_or_else(|| self.ui.translator().t("doc.untitled").into_owned());
+        let stem = name
+            .rsplit_once('.')
+            .map_or(name.as_str(), |(stem, _)| stem);
+        format!("{stem}.{ext}")
+    }
+
+    /// The picker handed over the file the person chose, open for reading: the picture
+    /// to insert.
+    pub fn picked_open(
+        &mut self,
+        file: &mut impl std::io::Read,
+        name: &str,
+    ) -> Result<(), UiError> {
+        let Some((Purpose::Picture, _)) = self.io.picking.take() else {
+            return Ok(());
+        };
+        let inserted = ultar_pick::read_bounded(file, MAX_PICTURE)
+            .map_err(|e| DocError::of(&e))
+            .and_then(|bytes| bytes.ok_or(DocError::TooBig))
+            .and_then(|bytes| self.insert_picture_bytes(bytes));
+        self.message = Some(match inserted {
+            Ok(label) => label,
+            Err(e) => self.reason("doc.file_failed", name, e),
+        });
+        self.lay = None;
+        self.rebuild()
+    }
+
+    /// The picker handed over the new file the launcher made where the person chose: the
+    /// document is saved into it, or its PDF is written there.
+    pub fn picked_save(
+        &mut self,
+        file: impl Into<ultar_pick::Kept>,
+        name: &str,
+    ) -> Result<(), UiError> {
+        let (purpose, then_close) = match self.io.picking.take() {
+            Some((Purpose::Picture, _)) | None => return Ok(()),
+            Some(asked) => asked,
+        };
+        let saving = purpose == Purpose::Save;
+        let result = if saving {
+            self.save_into(file, name)
+        } else {
+            self.export_pdf_into(file.into(), name)
+        };
+        match result {
+            Ok(label) => {
+                self.message = Some(label);
+                self.touch_title();
+                if then_close && saving {
+                    self.io.out.push(Out::Close);
+                }
+            }
+            Err(e) => {
+                let key = if saving {
+                    "doc.save_failed"
+                } else {
+                    "doc.file_failed"
+                };
+                self.message = Some(self.reason(key, name, e));
+            }
+        }
+        self.rebuild()
+    }
+
+    /// The picker handed nothing over though it was asked (no bus, no right).
+    pub fn pick_failed(&mut self) -> Result<(), UiError> {
+        if self.io.picking.take().is_none() {
+            return Ok(());
+        }
+        let name = self.doc.name().unwrap_or_default();
+        self.message = Some(self.reason("doc.file_failed", &name, DocError::Denied));
+        self.rebuild()
+    }
+
+    fn save_into(
+        &mut self,
+        file: impl Into<ultar_pick::Kept>,
+        name: &str,
+    ) -> Result<Label, DocError> {
+        let old = self.doc.path.clone();
+        self.doc.save_into(file, name)?;
+        recovery::remove(old.as_deref(), &self.areas);
+        recovery::remove(None, &self.areas);
+        self.io.timer.reset();
+        // the document now lives where the person chose: the app has no address for it
+        self.open_uri = None;
+        Ok(Label::key_with("doc.saved", &[("name", name)]))
+    }
+
+    fn export_pdf_into(
+        &mut self,
+        mut file: ultar_pick::Kept,
+        name: &str,
+    ) -> Result<Label, DocError> {
+        if !name.to_ascii_lowercase().ends_with(".pdf") {
+            // not a name this is written under: the new file does not stay behind empty
+            file.discard();
+            return Err(DocError::Unsupported);
+        }
+        let title = self.doc.name().unwrap_or_default();
+        let bytes = crate::export::to_pdf(&self.doc, &title).map_err(|_| DocError::Io)?;
+        file.save(&bytes).map_err(|e| DocError::of(&e))?;
+        Ok(Label::key_with("doc.pdf.done", &[("name", name)]))
     }
 }

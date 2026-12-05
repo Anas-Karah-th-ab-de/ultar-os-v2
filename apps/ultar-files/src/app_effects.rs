@@ -42,6 +42,7 @@ impl App {
                 Effect::ForeignInspect(path) => self.ports.foreign.inspect(&path),
                 Effect::ForeignInstall => self.foreign_install(),
                 Effect::Picked(loc) => self.picked(loc),
+                Effect::SendToDevice { item, device } => self.send_item(&item, &device),
                 Effect::Peek(archive) => self.peek(archive),
                 Effect::Unpack(archive) => {
                     if crate::fs::archive_more::locked(&self.fs, &archive) {
@@ -144,6 +145,22 @@ impl App {
     }
 
     /// Hands the open sheet's file and choices to the service.
+    /// Offers `item` – the file the person chose here – to the paired device. The mesh
+    /// gets no place: the launcher makes a ticket for this one file, good once.
+    fn send_item(&mut self, item: &Loc, device: &str) {
+        let place = crate::pick::host_path(item, &self.state.drives);
+        let sent = place
+            .ok_or(PortError::Refused)
+            .and_then(|place| self.ports.mesh.send(&place, device));
+        let key = match sent {
+            Ok(true) => "files.notice.sent",
+            Ok(false) => "files.notice.send_no_device",
+            Err(_) => "files.notice.send_failed",
+        };
+        let name = item.name().unwrap_or_default();
+        self.state.notice = Some(update::notice_of(key, name));
+    }
+
     fn foreign_install(&mut self) {
         if let Some(Dialog::Foreign(sheet)) = &self.state.dialog {
             let (path, choices) = (sheet.path.clone(), sheet.choices.clone());

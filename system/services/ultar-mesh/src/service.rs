@@ -386,7 +386,7 @@ impl MeshService {
             });
         } else if method == SendFile::METHOD {
             serve::<SendFile>(request, |c, _| {
-                let (outcome, effects) = self.runtime.node.send_file(&c.device, &c.path, now);
+                let (outcome, effects) = self.runtime.node.send_file(&c.device, &c.ticket, now);
                 self.act(effects, bus);
                 outcome
             });

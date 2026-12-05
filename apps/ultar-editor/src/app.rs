@@ -457,9 +457,14 @@ impl Editor {
         Ok(())
     }
 
-    /// The file the person chose in the picker, handed over open for reading.
-    pub fn picked_open(&mut self, file: &mut std::fs::File, name: &str) -> Result<(), UiError> {
-        match Doc::read_from(file, name) {
+    /// The file the person chose in the picker to edit, handed over open: later saves go
+    /// into it.
+    pub fn picked_open(
+        &mut self,
+        file: impl Into<ultar_pick::Kept>,
+        name: &str,
+    ) -> Result<(), UiError> {
+        match Doc::open_from(file, name) {
             Ok(doc) => {
                 self.doc = doc;
                 self.view.first = 0;
@@ -473,7 +478,11 @@ impl Editor {
     }
 
     /// The new file the launcher made where the person chose to save.
-    pub fn picked_save(&mut self, file: std::fs::File, name: &str) -> Result<(), UiError> {
+    pub fn picked_save(
+        &mut self,
+        file: impl Into<ultar_pick::Kept>,
+        name: &str,
+    ) -> Result<(), UiError> {
         match self.doc.save_into(file, name) {
             Ok(()) => {
                 self.message = Some(Label::key_with("editor.saved", &[("name", name)]));

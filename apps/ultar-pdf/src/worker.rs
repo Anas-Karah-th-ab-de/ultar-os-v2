@@ -27,6 +27,8 @@ const TEXT_CAP: usize = 128;
 pub enum Source {
     Path(PathBuf),
     Bytes(Arc<Vec<u8>>),
+    /// A file that was handed over open by the system picker (there is no path to it).
+    File(Arc<std::fs::File>),
 }
 
 /// Why the document did not open.
@@ -120,6 +122,16 @@ fn load(source: Source) -> Result<Vec<u8>, Failure> {
                 return Err(Failure::Read(ReadError::Io));
             }
             std::fs::read(&path).map_err(|e| Failure::Read(ReadError::of(&e)))
+        }
+        // read from its start: the same open file is read again with a password
+        Source::File(file) => {
+            use std::io::{Seek, SeekFrom};
+            let mut file = &*file;
+            let bytes = file
+                .seek(SeekFrom::Start(0))
+                .and_then(|_| ultar_pick::read_bounded(&mut file, MAX_FILE))
+                .map_err(|e| Failure::Read(ReadError::of(&e)))?;
+            bytes.ok_or(Failure::Read(ReadError::Io))
         }
     }
 }

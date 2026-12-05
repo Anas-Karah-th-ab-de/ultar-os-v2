@@ -4,23 +4,21 @@
 //! ultar-editor [--compositor PATH] [--bus PATH] [--areas DIR] [--lang ar|en|de] [--light] [URI]
 //! ```
 //! `--compositor` defaults to `$ULTAR_COMPOSITOR`, `--bus` to `$ULTAR_BUS_SOCKET` (Ctrl+O and
-//! Ctrl+Shift+S ask the person through the launcher's picker and get the file open), `--areas` to `$ULTAR_AREAS` or `/areas`
+//! Ctrl+Shift+S ask the person through the launcher's picker, `ultar-pick`, and get the file
+//! open: to edit – Ctrl+S then saves into it – or a new one to save into), `--areas` to
+//! `$ULTAR_AREAS` or `/areas`
 //! (where the cell binds the user's places), the URI (`files://documents/a.txt`) to
 //! `$ULTAR_OPEN_URI` (set by the launcher when Files opens a text file).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
-use std::fs::File;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
 use std::time::Duration;
-use ultar_bus::messages::filepick::Purpose;
-use ultar_bus::messages::launcher::{Pick, PICK_CALL_SECONDS};
-use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_editor::app::{Editor, Out};
 use ultar_i18n::Lang;
+use ultar_pick::{Offering, Picked, Picker, Purpose};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
@@ -78,96 +76,17 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
     Some(o)
 }
 
-/// What asking the person for a file led to.
-enum Picked {
-    /// The chosen file, open for reading, and its name.
-    Open(File, String),
-    /// The new file to save into, open for writing, and its name.
-    Save(File, String),
-    /// No file could be handed over.
-    Failed,
-}
-
-/// Asks the person for a file through the launcher (`launcher.pick`): the launcher starts
-/// the Files window as the picker and hands the chosen file over open. The editor gets no
-/// path and needs no file area for it.
-struct Picker {
-    bus: Option<Bus>,
-    answers: mpsc::Sender<Picked>,
-    arrived: mpsc::Receiver<Picked>,
-}
-
-impl Picker {
-    fn new(socket: Option<&Path>) -> Self {
-        let bus = socket.and_then(|s| Bus::connect(s, ClientOptions::named(APP_ID)).ok());
-        let (answers, arrived) = mpsc::channel();
-        Self {
-            bus,
-            answers,
-            arrived,
+/// Hands what the picker brought (`launcher.pick`: the launcher starts the Files window
+/// and hands the chosen file over open – the editor gets no path) to the editor.
+fn deliver(picker: &Picker, editor: &mut Editor) -> Result<(), ultar_ui::ui::UiError> {
+    while let Some(picked) = picker.take() {
+        match picked {
+            Picked::Open(file, name) => editor.picked_open(file, &name)?,
+            Picked::Save(file, name) => editor.picked_save(file, &name)?,
+            Picked::Failed => editor.pick_failed()?,
         }
     }
-
-    /// The launcher's answer; `None`: the person chose nothing.
-    fn call(bus: &Bus, purpose: Purpose, start: String) -> Option<Picked> {
-        let wait = Duration::from_secs(PICK_CALL_SECONDS);
-        let Ok((reply, mut fds)) = bus.call_with_fds(&Pick { purpose, start }, &[], wait) else {
-            return Some(Picked::Failed);
-        };
-        let name = reply.name?;
-        let picked = match fds.pop() {
-            Some(fd) if fds.is_empty() && purpose == Purpose::Save => {
-                Picked::Save(File::from(fd), name)
-            }
-            Some(fd) if fds.is_empty() => Picked::Open(File::from(fd), name),
-            _ => Picked::Failed,
-        };
-        Some(picked)
-    }
-
-    /// Asks on a thread of its own; the answer is taken with the next events
-    /// ([`Picker::deliver`]).
-    fn ask(&self, purpose: Purpose, start: String) {
-        let Some(bus) = self.bus.clone() else {
-            let _ = self.answers.send(Picked::Failed);
-            return;
-        };
-        let answers = self.answers.clone();
-        let work = move || {
-            if let Some(picked) = Self::call(&bus, purpose, start) {
-                let _ = answers.send(picked);
-            }
-        };
-        let asking = std::thread::Builder::new().name("ultar-editor-pick".into());
-        if asking.spawn(work).is_err() {
-            let _ = self.answers.send(Picked::Failed);
-        }
-    }
-
-    /// Hands what arrived to the editor.
-    fn deliver(&self, editor: &mut Editor) -> Result<(), ultar_ui::ui::UiError> {
-        while let Ok(picked) = self.arrived.try_recv() {
-            match picked {
-                Picked::Open(mut file, name) => editor.picked_open(&mut file, &name)?,
-                Picked::Save(file, name) => editor.picked_save(file, &name)?,
-                Picked::Failed => editor.pick_failed()?,
-            }
-        }
-        Ok(())
-    }
-}
-
-/// Where "save as" starts: the documents, suggesting `name`.
-fn save_start(name: &str) -> String {
-    let mut start = String::from("files://documents/");
-    for b in name.bytes() {
-        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
-            start.push(char::from(b));
-        } else {
-            start.push_str(&format!("%{b:02X}"));
-        }
-    }
-    start
+    Ok(())
 }
 
 /// The window and the editor in it.
@@ -217,7 +136,7 @@ fn turn(
             *size = editor.ui.size();
             editor.rebuild()?;
         }
-        picker.deliver(editor)?;
+        deliver(picker, editor)?;
         editor.actions(actions)?;
         for event in pointer {
             editor.pointer(event)?;
@@ -255,8 +174,9 @@ fn follow(window: &mut UiWindow, o: Out, picker: &Picker) -> Result<bool, String
         Out::Close => return Ok(false),
         Out::Copy(text) => window.offer_text(text).map_err(|e| e.to_string())?,
         Out::Paste => window.request_paste().map_err(|e| e.to_string())?,
-        Out::PickOpen => picker.ask(Purpose::File, String::new()),
-        Out::PickSave(name) => picker.ask(Purpose::Save, save_start(&name)),
+        // to edit: Ctrl+S then saves into the file the person chose
+        Out::PickOpen => picker.ask(Purpose::Edit, String::new()),
+        Out::PickSave(name) => picker.ask(Purpose::Save, ultar_pick::save_start(&name)),
         Out::Title(title) => {
             let surface = window.window().surface();
             window
@@ -268,11 +188,35 @@ fn follow(window: &mut UiWindow, o: Out, picker: &Picker) -> Result<bool, String
     Ok(true)
 }
 
+/// Tells the device mesh which document is open, with the launcher's offer of its saved
+/// file, so the person can continue it on another device. Said again only when the
+/// editor shows another file.
+fn report(picker: &Picker, editor: &Editor, shared: &mut (Offering, Option<String>)) {
+    let Some(bus) = picker.bus() else {
+        return;
+    };
+    let key = editor.doc.shared_key();
+    let file = shared
+        .0
+        .id(bus, key.as_deref(), || editor.doc.shared_file());
+    if shared.1 == file {
+        return;
+    }
+    if file.is_some() {
+        let title = editor.doc.name().unwrap_or_default();
+        ultar_pick::report(bus, APP_ID, &title, None, file.clone());
+    }
+    shared.1 = file;
+}
+
 fn run(o: Options) -> Result<(), String> {
-    let picker = Picker::new(o.bus.as_deref());
+    let picker = Picker::connect(o.bus.as_deref(), APP_ID);
     let (mut window, mut editor) = open(o)?;
     let mut size = Size::new(0.0, 0.0);
-    while turn(&mut window, &mut editor, &mut size, &picker)? {}
+    let mut shared = (Offering::default(), None);
+    while turn(&mut window, &mut editor, &mut size, &picker)? {
+        report(&picker, &editor, &mut shared);
+    }
     Ok(())
 }
 

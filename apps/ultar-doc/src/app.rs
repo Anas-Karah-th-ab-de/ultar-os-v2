@@ -49,6 +49,11 @@ impl Default for Memo {
 /// assistant's answers, the autosave timer and the app's own clipboard.
 #[derive(Default)]
 pub(crate) struct Io {
+    /// The window has a system picker ([`App::set_picker`]).
+    pub(crate) picker: bool,
+    /// What the picker was asked for and not yet answered: the purpose, and whether the
+    /// window closes after saving.
+    pub(crate) picking: Option<(crate::dialogs::Purpose, bool)>,
     pub(crate) timer: Timer,
     pub(crate) out: Vec<Out>,
     pub(crate) agent_results: Vec<AgentResult>,
@@ -514,10 +519,7 @@ impl App {
 
     pub(crate) fn save(&mut self, then_close: bool) -> Result<(), UiError> {
         if !self.doc.saves_in_place() {
-            return self.ask_for(Ask::Name {
-                then_close,
-                purpose: crate::dialogs::Purpose::Save,
-            });
+            return self.ask_file(then_close, crate::dialogs::Purpose::Save);
         }
         let name = self.doc.name().unwrap_or_default();
         let kept = !self.doc.lossy.is_empty();

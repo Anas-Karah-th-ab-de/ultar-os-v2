@@ -94,6 +94,26 @@ pub trait PickPort {
     fn picked(&mut self, answer: ultar_bus::messages::filepick::Picked) -> Result<(), PortError>;
 }
 
+/// A paired device of the person a file can be sent to right now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Device {
+    /// Its id in the mesh.
+    pub id: String,
+    /// Its name (data).
+    pub name: String,
+}
+
+/// The device mesh, for "Send to device". The mesh reaches no file: the launcher makes a
+/// ticket for the one file the person chose here, and the mesh redeems it
+/// (`launcher.file_ticket`, `mesh.send_file`).
+pub trait MeshPort {
+    /// The paired, connected devices that take files.
+    fn devices(&mut self) -> Vec<Device>;
+    /// Offers the file at `place` (its path as the device's services see it) to `device`:
+    /// `Ok(true)` offered – that device asks its person; `Ok(false)` it cannot take it now.
+    fn send(&mut self, place: &str, device: &str) -> Result<bool, PortError>;
+}
+
 /// The drive service (`volumes`).
 pub trait VolumesPort {
     /// Ejects a drive: `Ok(true)` done, `Ok(false)` busy (files are open on it).
@@ -135,6 +155,10 @@ pub struct Fake {
     pub foreign_events: VecDeque<ForeignEvent>,
     /// The answers a picker gave.
     pub picked: Vec<ultar_bus::messages::filepick::Picked>,
+    /// The devices the mesh reports.
+    pub mesh_devices: Vec<Device>,
+    /// `(place, device)` of every file sent.
+    pub sent: Vec<(String, String)>,
 }
 
 impl Default for Fake {
@@ -163,6 +187,8 @@ impl Default for Fake {
             install_answer: ultar_bus::messages::foreign::InstallOutcome::Started(1),
             foreign_events: VecDeque::new(),
             picked: Vec::new(),
+            mesh_devices: Vec::new(),
+            sent: Vec::new(),
         }
     }
 }
@@ -215,6 +241,20 @@ impl PickPort for Fake {
     fn picked(&mut self, answer: ultar_bus::messages::filepick::Picked) -> Result<(), PortError> {
         self.picked.push(answer);
         Ok(())
+    }
+}
+
+impl MeshPort for Fake {
+    fn devices(&mut self) -> Vec<Device> {
+        self.mesh_devices.clone()
+    }
+
+    fn send(&mut self, place: &str, device: &str) -> Result<bool, PortError> {
+        if !self.mesh_devices.iter().any(|d| d.id == device) {
+            return Ok(false);
+        }
+        self.sent.push((place.to_owned(), device.to_owned()));
+        Ok(true)
     }
 }
 
