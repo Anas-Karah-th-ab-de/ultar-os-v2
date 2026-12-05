@@ -22,13 +22,14 @@ const PAINTERS: [&str; 5] = [
     "drop_shadow",
 ];
 
-/// Parts of a name that always mean a forbidden effect.
-const FORBIDDEN: [&str; 2] = ["gradient", "blur"];
+/// Words of a name (`linear_gradient`, `gaussian_blur`) that always mean a forbidden effect.
+const FORBIDDEN: [&str; 4] = ["gradient", "gradients", "blur", "blurred"];
 
 /// Whether `name`, called as a method or function, paints an effect.
 pub fn is_effect(name: &str, method: bool) -> bool {
     let lower = name.to_ascii_lowercase();
-    (method && PAINTERS.contains(&lower.as_str())) || FORBIDDEN.iter().any(|f| lower.contains(f))
+    (method && PAINTERS.contains(&lower.as_str()))
+        || lower.split('_').any(|word| FORBIDDEN.contains(&word))
 }
 
 /// Flags effect calls outside [`ALLOWED_PREFIXES`] (test code excluded).

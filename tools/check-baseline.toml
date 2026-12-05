@@ -2862,3 +2862,55 @@ count = 4
 rule = "size"
 path = "drivers/kernel/dl3/src/vino/video/haar/transform.rs"
 count = 1
+
+# Rule `effects` (R9, "Ultar Klar"): the legacy shell and window manager draw their own shadows
+# and glows; they are replaced by platform/ultar-desktop and are not changed any more.
+[[entry]]
+rule = "effects"
+path = "platform/ultar-shell/src/app.rs"
+count = 1
+
+[[entry]]
+rule = "effects"
+path = "platform/ultar-shell/src/app_buddy.rs"
+count = 5
+
+[[entry]]
+rule = "effects"
+path = "platform/ultar-shell/src/app_desktop.rs"
+count = 2
+
+[[entry]]
+rule = "effects"
+path = "platform/ultar-shell/src/app_extra.rs"
+count = 1
+
+[[entry]]
+rule = "effects"
+path = "platform/ultar-shell/src/app_jarvis.rs"
+count = 1
+
+[[entry]]
+rule = "effects"
+path = "platform/ultar-shell/src/app_layout.rs"
+count = 1
+
+[[entry]]
+rule = "effects"
+path = "platform/ultar-shell/src/app_office.rs"
+count = 2
+
+[[entry]]
+rule = "effects"
+path = "platform/ultar-shell/src/app_sys.rs"
+count = 1
+
+[[entry]]
+rule = "effects"
+path = "platform/ultar-shell/src/kbd.rs"
+count = 2
+
+[[entry]]
+rule = "effects"
+path = "platform/ultar-wm/src/ultar/mod.rs"
+count = 2

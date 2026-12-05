@@ -136,15 +136,8 @@ fn dashed(p: &mut Painter<'_>, r: Rect, width: f32, dash: f32, color: crate::col
     }
 }
 
-/// A display mode card: the picture above its name, the accent edge and a check mark when
-/// chosen.
-pub(super) fn paint_mode(
-    p: &mut Painter<'_>,
-    cx: &PaintCx<'_>,
-    rect: Rect,
-    v: &Visual,
-    (label, picture, chosen): (&Label, Picture, bool),
-) {
+/// The card of a display mode: hover fill when chosen or hovered, the accent edge when chosen.
+fn paint_mode_card(p: &mut Painter<'_>, rect: Rect, v: &Visual, chosen: bool) {
     let bg = if chosen || v.hovered {
         ColorRole::Hover
     } else if v.pressed {
@@ -161,6 +154,18 @@ pub(super) fn paint_mode(
     };
     let border = p.color(border);
     p.stroke(rect, Some(Radius::Card), width, border);
+}
+
+/// A display mode card: the picture above its name, the accent edge and a check mark when
+/// chosen.
+pub(super) fn paint_mode(
+    p: &mut Painter<'_>,
+    cx: &PaintCx<'_>,
+    rect: Rect,
+    v: &Visual,
+    (label, picture, chosen): (&Label, Picture, bool),
+) {
+    paint_mode_card(p, rect, v, chosen);
     let gap = Space::S12.points();
     let art = Size::new(Space::S48.points(), size::ICON);
     let mark = if chosen {
