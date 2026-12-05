@@ -56,9 +56,18 @@ fn path_of(obj: &Arc<MemObj>) -> Option<(String, bool)> {
     FILES.lock().iter().find(|e| Arc::ptr_eq(&e.obj, obj)).map(|e| (e.path.clone(), e.written))
 }
 
-/// The bytes of a file object as one stored file.
-fn content(obj: &MemObj) -> Arc<Vec<u8>> {
-    Arc::new(obj.read(0, obj.size() as usize))
+/// The bytes of a file object as one stored file. `None`: they could not all be read (no
+/// memory, a read error of the disk behind it) – then nothing is stored, the file keeps what it
+/// had instead of being cut or filled with zeros.
+fn content(obj: &MemObj) -> Option<Arc<Vec<u8>>> {
+    let size = obj.size() as usize;
+    match obj.read(0, size) {
+        Ok(b) if b.len() == size => Some(Arc::new(b)),
+        _ => {
+            crate::kprintln!("[filemap] a mapped file could not be read whole: not stored");
+            None
+        }
+    }
 }
 
 /// Write the file objects mapped in `[va, va + len)` of `p` to their files (`msync`, `munmap`); the
@@ -80,7 +89,7 @@ pub fn sync_range(p: &mut Proc, va: u64, len: u64) {
         .collect();
     for o in objs {
         let Some((path, _)) = path_of(&o) else { continue };
-        let bytes = content(&o);
+        let Some(bytes) = content(&o) else { continue };
         if crate::fs::store_file(&path, bytes.clone()) {
             refresh_fds(p, &path, &bytes);
         }
@@ -108,8 +117,8 @@ pub fn unmapped(obj: &Arc<MemObj>) {
         let mut l = FILES.lock();
         l.iter().position(|e| Arc::ptr_eq(&e.obj, obj)).map(|i| l.swap_remove(i))
     };
-    if let Some(e) = taken.filter(|e| e.written) {
-        crate::fs::store_file(&e.path, content(&e.obj));
+    if let Some(bytes) = taken.filter(|e| e.written).and_then(|e| content(&e.obj).map(|b| (e.path, b))) {
+        crate::fs::store_file(&bytes.0, bytes.1);
     }
 }
 

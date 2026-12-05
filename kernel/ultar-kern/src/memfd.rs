@@ -15,6 +15,7 @@ use spin::Mutex;
 
 const EPERM: i64 = 1;
 const ENOMEM: i64 = 12;
+const EIO: i64 = 5;
 const EBUSY: i64 = 16;
 const EINVAL: i64 = 22;
 const EFBIG: i64 = 27;
@@ -155,9 +156,10 @@ impl MemObj {
     }
 
     /// Gives every hole in `pages[first..first + n]` a page (charged to the caller's group):
-    /// zeroed, or with what the source reads. `false`: memory is out or the read failed; the
-    /// pages filled so far stay.
-    fn fill(&self, pages: &mut [u64], first: usize, n: usize) -> bool {
+    /// zeroed, or with what the source reads. `Err(-ENOMEM)`: memory is out, `Err(-EIO)`: the
+    /// source's read failed; the pages filled so far stay (in order: the holes left begin at the
+    /// page that failed).
+    fn fill(&self, pages: &mut [u64], first: usize, n: usize) -> Result<(), i64> {
         let Some(read) = &self.source else {
             let mut i = first;
             while i < first + n {
@@ -169,7 +171,7 @@ impl MemObj {
                     i += RUN_PAGES;
                     continue;
                 }
-                let Some(p) = crate::mem::alloc_page() else { return false };
+                let Some(p) = crate::mem::alloc_page() else { return Err(-ENOMEM) };
                 if self.write_combining {
                     flush_page(p);
                 }
@@ -180,7 +182,7 @@ impl MemObj {
                 // SAFETY: orders the flushes before the pages are handed out.
                 unsafe { core::arch::x86_64::_mm_mfence() };
             }
-            return true;
+            return Ok(());
         };
         let (mut i, end) = (first, first + n);
         while i < end {
@@ -190,16 +192,16 @@ impl MemObj {
             }
             // a run of holes, read at once
             let stop = (i..end.min(i + READ_AHEAD)).find(|k| pages[*k] != HOLE).unwrap_or(end.min(i + READ_AHEAD));
-            let Some(data) = read(i as u64, stop - i).filter(|d| d.len() >= (stop - i) * 4096) else { return false };
+            let Some(data) = read(i as u64, stop - i).filter(|d| d.len() >= (stop - i) * 4096) else { return Err(-EIO) };
             for (k, chunk) in (i..stop).zip(data.chunks_exact(4096)) {
-                let Some(p) = crate::mem::alloc_page() else { return false };
+                let Some(p) = crate::mem::alloc_page() else { return Err(-ENOMEM) };
                 // SAFETY: `p` is a fresh page (identity-mapped); `chunk` is 4096 bytes.
                 unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), p as *mut u8, 4096) };
                 pages[k] = p;
             }
             i = stop;
         }
-        true
+        Ok(())
     }
 
     /// For a GPU buffer: one contiguous run for the pages from `i` on, if `i` starts a run of the
@@ -299,19 +301,34 @@ impl MemObj {
         Ok(())
     }
 
-    /// Copy out up to `n` bytes from `pos`.
-    pub fn read(&self, pos: u64, n: usize) -> Vec<u8> {
+    /// Copy out up to `n` bytes from `pos` (empty at or past the end). `Err(-ENOMEM)`: no memory
+    /// for the copy or the pages; `Err(-EIO)`: the disk behind the object could not be read. When
+    /// the reading of a disk file fails after some of the bytes, those come back (a short read)
+    /// and the next call reports the error – never zeros in place of what the disk holds.
+    pub fn read(&self, pos: u64, n: usize) -> Result<Vec<u8>, i64> {
         let size = self.size();
-        let end = size.min(pos.saturating_add(n as u64));
+        let mut end = size.min(pos.saturating_add(n as u64));
         let mut out = Vec::new();
-        if pos >= end || !crate::mem::try_reserve(&mut out, (end - pos) as usize) {
-            return out;
+        if pos >= end {
+            return Ok(out);
+        }
+        if !crate::mem::try_reserve(&mut out, (end - pos) as usize) {
+            return Err(-ENOMEM);
         }
         let mut pages = self.pages.lock();
         if self.source.is_some() {
-            // what a disk file holds is read now; a failed read leaves the rest as it reads: zero
+            // what a disk file holds is read now
             let (first, last) = ((pos / 4096) as usize, (end.div_ceil(4096) as usize).min(pages.len()));
-            let _ = first < last && self.fill(&mut pages, first, last - first);
+            if first < last {
+                if let Err(e) = self.fill(&mut pages, first, last - first) {
+                    // the pages before the first one left empty were read
+                    let good = (first..last).find(|&k| pages[k] == HOLE).unwrap_or(last) as u64 * 4096;
+                    if good <= pos {
+                        return Err(e);
+                    }
+                    end = end.min(good);
+                }
+            }
         }
         let mut at = pos;
         while at < end {
@@ -327,7 +344,7 @@ impl MemObj {
             out.extend_from_slice(unsafe { core::slice::from_raw_parts((pa + off) as *const u8, k as usize) });
             at += k;
         }
-        out
+        Ok(out)
     }
 
     /// Write `data` at `pos`, growing the object if needed (seals permitting).
@@ -341,8 +358,8 @@ impl MemObj {
         }
         let mut pages = self.pages.lock();
         let (first, last) = ((pos / 4096) as usize, (end.div_ceil(4096) as usize).min(pages.len()));
-        if first < last && !self.fill(&mut pages, first, last - first) {
-            return Err(-ENOMEM);
+        if first < last {
+            self.fill(&mut pages, first, last - first)?;
         }
         let mut done = 0usize;
         while done < data.len() {
@@ -364,9 +381,7 @@ impl MemObj {
         let mut pages = self.pages.lock();
         let first = ((off / 4096) as usize).min(pages.len());
         let n = ((len / 4096) as usize).min(pages.len() - first);
-        if !self.fill(&mut pages, first, n) {
-            return None;
-        }
+        self.fill(&mut pages, first, n).ok()?;
         let slice = &pages[first..first + n];
         let mut out = Vec::new();
         if !crate::mem::try_reserve(&mut out, n) {

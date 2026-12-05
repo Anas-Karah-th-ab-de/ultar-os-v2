@@ -9,6 +9,7 @@ use crate::proc::{FdKind, Proc};
 use alloc::sync::Arc;
 
 const EPERM: i64 = 1;
+const EIO: i64 = 5;
 const ENOMEM: i64 = 12;
 const EACCES: i64 = 13;
 const EINVAL: i64 = 22;
@@ -104,7 +105,13 @@ pub(crate) fn map(addr: u64, len: u64, flags: u64, what: Backing) -> i64 {
 
 /// `MAP_PRIVATE` of a memory object: own pages holding a copy of its bytes.
 fn copy(addr: u64, len: u64, prot: u64, flags: u64, m: &MemObj, off: u64) -> i64 {
-    let bytes = m.read(off, len.min(m.size().saturating_sub(off)) as usize);
+    let want = len.min(m.size().saturating_sub(off)) as usize;
+    // the copy is whole or the mapping fails: no zeros in place of what could not be read
+    let bytes = match m.read(off, want) {
+        Ok(b) if b.len() == want => b,
+        Ok(_) => return -EIO,
+        Err(e) => return e,
+    };
     crate::syscall::with(|p| {
         let va = match crate::syscall::place(p, addr, len, flags) {
             Ok(v) => v,
