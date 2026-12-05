@@ -28,8 +28,8 @@ use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
     Candidates, CandidatesReply, Free, FreeItems, Grant, Install, InstallForeign, JobRun, JobStop,
     JobStopReply, List, ListReply, Permissions, Resolve, ResolveReply, Revoke, Start, StartReplyV1,
-    StartV1, Stop, Uninstall, UninstallReply, ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD, FOREIGN_METHOD,
-    JOBS_METHOD, SERVICE,
+    StartV1, Stop, Uninstall, UninstallReply, ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD,
+    FOREIGN_METHOD, JOBS_METHOD, SERVICE,
 };
 use ultar_bus::Message;
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};
