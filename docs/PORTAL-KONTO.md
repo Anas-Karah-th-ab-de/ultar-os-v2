@@ -97,3 +97,12 @@ schaltet ältere Konten ab, bis sie verbunden sind – vorher die Geräte aktual
 | Portal: Käufe | `routes/ultar_purchase.rs`, Migrationen `0043_ultar_link.sql`, `0044_ultar_purchases.sql` |
 | Ultar-Server | `server/ultraos-server/src/portal.rs`, `features.rs` (Schema 5) |
 | Gerät | `system/services/ultar-cloud/src/portal.rs`, `ultar-accountd/src/link.rs` (Phasen `Pairing`, `LinkRequired`), Bus `account.portal_start`/`portal_cancel`, Einstellungen `apps/ultar-settings/src/view/account.rs` |
+
+## Ausgerollt (05.12.2026)
+
+* Portal (`/opt/codecraft-platform`, Migrationen bis 0044) mit `ULTAR_ACCOUNT_PRIVKEY`; Webseite über die
+  laufende gelegt (Zusatzdateien wie `brand/`, `radiology/`, `downloads/` bleiben).
+* Ultar-Server: Bild `kmcodecraft/ultraos-server:0.9.0-portal` (= 0.8.0 + neues Programm, gebaut auf .12),
+  Schema 5, `ULTRAOS_PORTAL_PUBKEY` gesetzt, **`ULTRAOS_PORTAL_ENFORCE=0`** (ältere Konten laufen weiter, bis
+  die Geräte aktualisiert sind). Rückweg: `/opt/ultar/docker-compose.yml.vor-portal` **und** die Datenbank
+  aus `/root/backup-1205/ultraos.sqlite` (0.8.0 liest Schema 5 nicht); Portal-Datenbank: `/root/backup-1205/codecraft.dump`.
