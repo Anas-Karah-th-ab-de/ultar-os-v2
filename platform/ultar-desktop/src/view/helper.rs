@@ -92,7 +92,8 @@ fn head(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
     view.ui.add_sized(row, title, Sizing::grow(1))?;
     if let Some(now) = &helper.brain {
         let (_, tone) = brain(now);
-        view.ui.add(row, Badge::new(brain_label(d, now)).tone(tone))?;
+        view.ui
+            .add(row, Badge::new(brain_label(d, now)).tone(tone))?;
     }
     // Stop is always there; it works at once while a request runs (S31)
     let stop = Button::new(Label::key("desk.helper.stop")).icon(IconId::Close);

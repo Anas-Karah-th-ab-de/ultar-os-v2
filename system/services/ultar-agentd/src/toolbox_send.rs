@@ -77,7 +77,10 @@ mod tests {
         assert_eq!(refused(SEND_TEXT, &call("+963 944", " ")), Some(BAD_TEXT));
         let ok = call("+963 944 000", "I am late, start without me");
         assert_eq!(refused(SEND_TEXT, &ok), None);
-        assert_eq!(shown(SEND_TEXT, &ok), ["+963 944 000", "I am late, start without me"]);
+        assert_eq!(
+            shown(SEND_TEXT, &ok),
+            ["+963 944 000", "I am late, start without me"]
+        );
         assert!(shown("open_app", &ok).is_empty());
         assert_eq!(way("UOS-1234"), Way::Ultar);
         assert_eq!(way("+49 30 1"), Way::Cellular(1));

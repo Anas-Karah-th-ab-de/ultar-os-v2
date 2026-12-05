@@ -63,7 +63,11 @@ fn badges(cx: &mut Cx<'_>, card: NodeId, all: Vec<(String, Tone)>) -> Result<(),
 }
 
 /// This device: its name, the mark "this device", its id with Copy.
-pub(crate) fn this_device(cx: &mut Cx<'_>, content: NodeId, mesh: &MeshState) -> Result<(), UiError> {
+pub(crate) fn this_device(
+    cx: &mut Cx<'_>,
+    content: NodeId,
+    mesh: &MeshState,
+) -> Result<(), UiError> {
     let card = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
     let row = cx.ui.add(card, Row::new(name(&mesh.name)))?;
     let mark = Badge::new(k("app.settings.mesh.this")).tone(Tone::Accent);
@@ -110,7 +114,9 @@ pub(crate) fn paired(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
 
 /// The labels on top of a device's page (state and proven encryption).
 pub(crate) fn device_head(cx: &mut Cx<'_>, content: NodeId, peer: &Peer) -> Result<(), UiError> {
-    let all = labels(peer).into_iter().take_while(|(key, _)| !key.contains(".label."));
+    let all = labels(peer)
+        .into_iter()
+        .take_while(|(key, _)| !key.contains(".label."));
     let card = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
     badges(cx, card, all.collect())
 }

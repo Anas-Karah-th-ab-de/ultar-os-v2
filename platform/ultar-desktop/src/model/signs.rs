@@ -233,7 +233,10 @@ mod tests {
     fn s34_the_viewing_device_shows_the_blue_mark_too() {
         let mut s = Signs::default();
         s.view.watching = Some("Office PC".into());
-        assert!(s.sensors().screen, "the device that views shows the mark as well");
+        assert!(
+            s.sensors().screen,
+            "the device that views shows the mark as well"
+        );
         let users = s.users();
         assert_eq!(users.len(), 1);
         assert_eq!(users[0].sensor, Sensor::Viewing);

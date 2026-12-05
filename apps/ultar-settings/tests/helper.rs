@@ -156,7 +156,10 @@ fn what_the_helper_may_do_says_acting_is_off_until_switched_on_and_danger_always
     let text = shown(&on);
     assert!(text.contains("app.settings.helper.acts.on"));
     assert!(text.contains("app.settings.helper.cloud.on"));
-    assert!(text.contains("app.settings.helper.asks.always"), "never switched off");
+    assert!(
+        text.contains("app.settings.helper.asks.always"),
+        "never switched off"
+    );
 }
 
 fn cloud_configured() -> ultar_bus::messages::llm_cloud::CloudState {

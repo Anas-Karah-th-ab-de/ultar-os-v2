@@ -130,7 +130,12 @@ pub fn turn(view: &mut View, card: NodeId, turn: &Turn, tr: &Translator) -> Resu
 }
 
 /// The earlier requests, newest first, each with how it went; the whole log opens Settings.
-pub fn earlier(view: &mut View, card: NodeId, helper: &Helper, shown: usize) -> Result<(), UiError> {
+pub fn earlier(
+    view: &mut View,
+    card: NodeId,
+    helper: &Helper,
+    shown: usize,
+) -> Result<(), UiError> {
     let older: Vec<&Turn> = helper.earlier(shown, EARLIER).collect();
     if older.is_empty() {
         return Ok(());

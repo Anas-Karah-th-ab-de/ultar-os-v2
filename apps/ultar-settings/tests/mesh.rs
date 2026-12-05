@@ -428,7 +428,11 @@ fn devices_are_cards_with_their_rights_and_encryption_only_where_proven() {
     ] {
         assert!(text.contains(wanted), "{wanted}");
     }
-    assert_eq!(text.matches("app.settings.mesh.e2e").count(), 1, "only KM One");
+    assert_eq!(
+        text.matches("app.settings.mesh.e2e").count(),
+        1,
+        "only KM One"
+    );
     let words = |p: &Peer| -> Vec<String> { labels(p).into_iter().map(|l| l.0).collect() };
     let phone = peer("phone-id", "KM One", DeviceKind::Phone, true);
     assert_eq!(

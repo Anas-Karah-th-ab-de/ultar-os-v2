@@ -32,7 +32,8 @@ fn shown(h: &Harness) -> String {
 
 fn disabled(h: &Harness, target: Target) -> bool {
     let view = &h.popup.as_ref().expect("the sheet is open").view;
-    view.ui.is_disabled(view.node(&target).expect("on the sheet"))
+    view.ui
+        .is_disabled(view.node(&target).expect("on the sheet"))
 }
 
 fn open(lang: Lang, brain: Brain) -> Harness {
@@ -61,7 +62,8 @@ fn step(h: &mut Harness, tool: &str, outcome: StepOutcome) {
 
 /// Position of the first widget whose description contains `what`.
 fn at(text: &str, what: &str) -> usize {
-    text.find(what).unwrap_or_else(|| panic!("{what} not shown"))
+    text.find(what)
+        .unwrap_or_else(|| panic!("{what} not shown"))
 }
 
 #[test]
@@ -72,7 +74,10 @@ fn s31_five_steps_each_show_their_state_and_stop_ends_the_request_at_once() {
         at(&idle, "desk.helper.field") < at(&idle, "desk.helper.empty"),
         "the request is on top"
     );
-    assert!(disabled(&h, Target::HelperStop), "Stop is there, nothing to stop");
+    assert!(
+        disabled(&h, Target::HelperStop),
+        "Stop is there, nothing to stop"
+    );
     h.type_popup("tidy my desktop");
     h.key_popup(Key::Enter);
     let asked = Call::AskHelper("tidy my desktop".into(), AskMode::Auto);
@@ -105,7 +110,10 @@ fn s31_five_steps_each_show_their_state_and_stop_ends_the_request_at_once() {
     ] {
         assert!(live.contains(wanted), "{wanted}: {live}");
     }
-    assert!(!live.contains("desk.helper.step.running"), "it waits, it does not run");
+    assert!(
+        !live.contains("desk.helper.step.running"),
+        "it waits, it does not run"
+    );
 
     // Stop: the helper itself is told at once, and nothing that arrives later runs on here
     h.click_popup(Target::HelperStop);
@@ -116,7 +124,11 @@ fn s31_five_steps_each_show_their_state_and_stop_ends_the_request_at_once() {
     let stopped = shown(&h);
     assert!(stopped.contains("desk.helper.stopped"));
     assert!(!stopped.contains("desk.helper.step.running") && !stopped.contains("step.waiting"));
-    assert_eq!(h.shell.d.overview.helper.turns[0].steps.len(), 5, "what was done stays");
+    assert_eq!(
+        h.shell.d.overview.helper.turns[0].steps.len(),
+        5,
+        "what was done stays"
+    );
     assert!(disabled(&h, Target::HelperStop) && !disabled(&h, Target::HelperSend));
 }
 
@@ -153,7 +165,10 @@ fn earlier_requests_are_listed_and_lead_to_the_whole_log() {
 #[test]
 fn while_acting_is_off_the_sheet_says_the_helper_only_explains() {
     let mut h = open(Lang::Ar, Brain::Local);
-    assert!(shown(&h).contains("desk.helper.acts.off"), "unknown counts as off");
+    assert!(
+        shown(&h).contains("desk.helper.acts.off"),
+        "unknown counts as off"
+    );
     h.shell.d.overview.helper.acts = Some(true);
     h.apply(Outcome::surfaces());
     assert!(!shown(&h).contains("desk.helper.acts.off"));

@@ -8,13 +8,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::agent::{Activity, Answer, Area, Ask, ClearActivity, Reach, StepOutcome};
 use ultar_bus::messages::agent::{Progress, ACT_KEY};
+use ultar_bus::messages::call::{Done as CallDone, SendText, Way};
 use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
 use ultar_bus::messages::settings::{
     Changed, Get, GetReply, ItemInfo, ItemKind, ListReply, ListRequest, PanelInfo, RiskInfo,
     ScopeInfo, Set, SetReply, SettingValue,
 };
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, AuthenticateReply};
-use ultar_bus::messages::call::{Done as CallDone, SendText, Way};
 use ultar_bus::{BusError, Call, Client, ErrorCode, Text, TextArg, Topic};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
@@ -431,18 +431,33 @@ fn s32_a_message_is_sent_only_after_the_person_saw_receiver_and_words() {
     assert_eq!(named, [verbatim("+963 944 000"), verbatim(WORDS)]);
     let log = latest::<Activity>(&b.settings, |a| !a.entries.is_empty());
     let step = &log.entries[0].steps[0];
-    assert_eq!((step.tool.as_str(), step.outcome), ("send_text", StepOutcome::NotConfirmed));
+    assert_eq!(
+        (step.tool.as_str(), step.outcome),
+        ("send_text", StepOutcome::NotConfirmed)
+    );
 
     // a number that is none is refused before anybody is asked
-    let bad = ["{\"tool\":\"send_text\",\"args\":{\"number\":\"Sami\",\"text\":\"hi\"}}", "{\"say\":\"ok\"}"];
-    assert_eq!(ask(&b, "tell Sami hi", &bad).steps[0].outcome, StepOutcome::Failed);
+    let bad = [
+        "{\"tool\":\"send_text\",\"args\":{\"number\":\"Sami\",\"text\":\"hi\"}}",
+        "{\"say\":\"ok\"}",
+    ];
+    assert_eq!(
+        ask(&b, "tell Sami hi", &bad).steps[0].outcome,
+        StepOutcome::Failed
+    );
     assert_eq!(b.seen.asked_to_confirm.lock().unwrap().len(), 1);
 
     b.seen.confirm.store(true, Ordering::SeqCst);
-    assert_eq!(ask(&b, "tell Sami I am late", &script).steps[0].outcome, StepOutcome::Done);
+    assert_eq!(
+        ask(&b, "tell Sami I am late", &script).steps[0].outcome,
+        StepOutcome::Done
+    );
     let sent = b.seen.sent.lock().unwrap().clone();
     assert_eq!(sent.len(), 1);
-    assert_eq!((sent[0].number.as_str(), sent[0].text.as_str()), ("+963 944 000", WORDS));
+    assert_eq!(
+        (sent[0].number.as_str(), sent[0].text.as_str()),
+        ("+963 944 000", WORDS)
+    );
     assert_eq!(sent[0].way, Way::Cellular(1));
 }
 
