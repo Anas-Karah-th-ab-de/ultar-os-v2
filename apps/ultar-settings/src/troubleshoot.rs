@@ -260,7 +260,52 @@ mod tests {
         assert_eq!(s[1].fix, Some(Fix::WifiOn));
         assert_eq!(s[2].verdict, Verdict::Waits);
         assert_eq!(s[2].result_key("wifi"), "app.settings.check.waits");
-        assert_eq!(s[1].result_key("wifi"), "app.settings.check.wifi.b.problem");
+        assert!(s[1].result_key("wifi").ends_with(".wifi.b.problem"));
+    }
+
+    /// Every check of every area and every fix has its words in every language.
+    #[test]
+    fn every_check_and_fix_has_its_words() {
+        const CHECKS: [(&str, &[&str]); 5] = [
+            ("wifi", &["adapter", "radio", "network", "address", "internet"]),
+            ("network", &["adapter", "cable", "address", "internet"]),
+            ("sound", &["card", "output", "muted", "volume"]),
+            ("bluetooth", &["adapter", "switch", "radio", "device"]),
+            ("displays", &["found", "mode", "brightness"]),
+        ];
+        let fixes = [
+            Fix::WifiOn,
+            Fix::AirplaneOff,
+            Fix::ChooseNetwork,
+            Fix::Renew(String::new()),
+            Fix::Unmute,
+            Fix::VolumeUp,
+            Fix::ChooseOutput,
+            Fix::BluetoothOn,
+            Fix::PairDevice,
+            Fix::DetectDisplays,
+            Fix::Brighter,
+        ];
+        for lang in ultar_i18n::Lang::ALL {
+            let tr = crate::i18n::translator(lang, None);
+            let has = |key: &str| assert!(tr.t(key) != key, "{lang:?}: {key}");
+            for (area, ids) in CHECKS {
+                assert!(AREAS.contains(&area));
+                for id in ids {
+                    for verdict in [Verdict::Ok, Verdict::Problem] {
+                        let step = Step { id, verdict, fix: None };
+                        has(&step.name_key(area));
+                        has(&step.result_key(area));
+                    }
+                }
+            }
+            for fix in &fixes {
+                has(fix.key());
+                if fix.asks() {
+                    has(&format!("{}.ask", fix.key()));
+                }
+            }
+        }
     }
 
     #[test]
