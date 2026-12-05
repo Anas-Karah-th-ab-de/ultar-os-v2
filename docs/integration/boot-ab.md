@@ -10,13 +10,13 @@ that does not come up is given up without anybody's help.
 |---|---|
 | `system/core/ultar-slots` (new, `no_std`, no `unsafe`) | **One source** for the contract: slot table (`table`: `SlotTable`, `select`, `plan_store`, `seq_newer`), layout (`layout`: partition names, offsets, sizes, `BootOptions` = load options), slot record (`meta`: verity root), strict GPT reader (`gpt`). Used by the updater, the loader, the installer and the kernel. |
 | `kernel/ultar-loader` (new, UEFI app, own workspace) | `\EFI\BOOT\BOOTX64.EFI` on `ULTAR-EFI`. `lib` = the whole decision logic over a `Disk` trait, host-tested; `main.rs` + `uefi.rs` + `blockio.rs` = firmware binding (all `unsafe` with `// SAFETY:`). 15 KiB. |
-| `kernel/ultar-kern` | `bootslot.rs` (load options → running slot, trial, disk GUID; `/proc/ultar/boot_slot`; trial start that fails → restart), `rawpart.rs` (K4), `install_ab.rs` (K1), `flock.rs` (`flock(2)`, needed by `ultar-updated`), `ext4.rs` (extent trees of depth 1, BLOCK_UNINIT groups), `fs::store_file_res` + `sys_close` (fsync/close/rename report EIO/ENOSPC), small hooks in `main.rs`, `fs.rs`, `procfs.rs`, `syscall.rs`, `proc.rs`, `efi.rs`, `driver.rs`, `drivers/{virtio_blk,nvme,gen_ahci}.rs`. |
+| `kernel/ultar-kern` | `bootslot.rs` (load options → running slot, trial, disk GUID; `/proc/ultar/boot_slot`; trial start that fails → restart), `rawpart.rs` (K4), `install_ab.rs` (K1; removed 05.12.2026 with the kernel's installer, OFFEN-PLAN 3.7 S4), `flock.rs` (`flock(2)`, needed by `ultar-updated`), `ext4.rs` (extent trees of depth 1, BLOCK_UNINIT groups), `fs::store_file_res` + `sys_close` (fsync/close/rename report EIO/ENOSPC), small hooks in `main.rs`, `fs.rs`, `procfs.rs`, `syscall.rs`, `proc.rs`, `efi.rs`, `driver.rs`, `drivers/{virtio_blk,nvme,gen_ahci}.rs`. |
 | `system/core/ultar-update` | `partctl::PartitionBootControl` (new backend), `slottable` now re-exports `ultar-slots`, `bootctl::Slot` = `ultar_slots::Slot`, config keys `partition_dir` + `running_slot_file`, error `LayoutNotAb` (+ ar/en/de text). |
 | `tools/kern-test/ab-test.sh`, `abtest.py`, `gptimg.py`, `ab-agent/` | The A/B gate in QEMU/OVMF, called from `ci.sh` (`AB_TEST=0` skips it). |
-| `scripts/build-loader.sh`, `make-install-medium.sh` | Loader build; the Ultar-kernel medium now carries `ULTAR-EFI` (loader), `ultar-kernel`, `ultar-compat`, `ultar-data`. |
+| `scripts/build-loader.sh`, `make-install-medium.sh` (removed 05.12.2026) | Loader build; the Ultar-kernel medium now carries `ULTAR-EFI` (loader), `ultar-kernel`, `ultar-compat`, `ultar-data`. |
 | `tools/check-layers.toml` | one `[[allow]]`: kernel → `system/core/ultar-slots` (contract crate, like drivers → `ultar-driverpkg`). No baseline entry added. |
 
-## 2. Disk layout (installer, `install_ab.rs`)
+## 2. Disk layout (installer, `ultar_slots::install`)
 
 ```
 GPT name        size                      content                                written by

@@ -13,8 +13,10 @@
 # Steps:
 #   1. build the kernel, the loader and the static programs (BIN=<dir> uses prebuilt programs instead)
 #   2. system tree (ext4) and an installation medium as tools/kern-test/ab-test.sh builds it
-#   3. the kernel's own installer writes the A/B layout to an empty disk, in QEMU on VMware-like hardware
-#      (medium on AHCI, target on NVMe, e1000e, no virtio) - the disk is exactly what the installer creates
+#   3. the installer's engine writes the A/B layout into an empty disk file, on the build computer
+#      (ultar-install-headless: the wizard and the writing engine of ultar-installer-ui without a screen; a build
+#      tool, in no image). The account is the one made in step 2; the answers record the engine leaves for a
+#      first start is applied to nothing and wiped by ultar-firstboot (this image has no first start)
 #   4. the installed disk is started once (tools/vm/vmware-vm.py check): services, compositor, screenshot
 #   5. qemu-img convert -O vmdk, the .vmx, and the .vmdk is started again on NVMe and on AHCI (CHECK=0 skips)
 # INSTALLER_IMG=1 builds the public installation image instead (out/vmware/UltarOS-v2-installer.img, raw UEFI GPT
@@ -119,7 +121,7 @@ if [ -z "${BIN:-}" ]; then
     -p ultar-init -p ultar-luks -p ultar-unlock -p ultar-busd -p ultar-logd -p ultar-settingsd -p ultar-devd -p ultar-compositor -p ultar-auth -p "$SESSION_CRATE" \
     -p ultar-launcher -p ultar-sessiond -p ultar-powerd -p ultar-notifyd -p ultar-calendard -p ultar-contactsd -p ultar-audiod -p ultar-mediad \
     -p ultar-captured -p ultar-ocr -p ultar-netd -p ultar-btd -p ultar-volumed -p ultar-mesh -p ultar-agentd -p ultar-voiced -p ultar-llm-bus -p ultar-llm-cloud -p ultar-llm -p ultar-displayd -p ultar-accountd -p ultar-call -p ultar-screend -p ultar-pkg -p ultar-foreign -p ultar-camerad -p ultar-wayland -p ultar-sound -p ultar-sshd \
-    -p ultar-settings -p ultar-files -p ultar-store -p ultar-phone -p ultar-web -p ultar-editor -p ultar-pdf -p ultar-doc -p ultar-sheet -p ultar-terminal -p ultar-remote -p ultar-camera -p ultar-images -p ultar-media -p ultar-disks -p ultar-update ${INSTALLER_IMG:+-p ultar-installer-ui} --features ultar-store/gui --bins \
+    -p ultar-settings -p ultar-files -p ultar-store -p ultar-phone -p ultar-web -p ultar-editor -p ultar-pdf -p ultar-doc -p ultar-sheet -p ultar-terminal -p ultar-remote -p ultar-camera -p ultar-images -p ultar-media -p ultar-disks -p ultar-update -p ultar-installer-ui --features ultar-store/gui --bins \
     >"$W/build-programs.log" 2>&1 || { tail -20 "$W/build-programs.log"; fail "program build"; }
   BIN="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release"
 fi
@@ -127,6 +129,10 @@ TOOL_BIN=${TOOL_BIN:-$BIN}
 for p in $PROGRAMS; do [ -x "$BIN/$p" ] || fail "program missing: $BIN/$p"; done
 [ -x "$BIN/ultar-wayland" ] || fail "program missing: $BIN/ultar-wayland"
 for p in upkg-keygen upkg-sign; do [ -x "$TOOL_BIN/$p" ] || fail "program missing: $TOOL_BIN/$p"; done
+# step 3 runs these two on the build computer (package ultar-installer-ui)
+if [ -z "$TREE_ONLY" ] && [ -z "$INSTALLER_IMG" ]; then
+  for p in ultar-install-headless ultar-firstboot; do [ -x "$TOOL_BIN/$p" ] || fail "program missing: $TOOL_BIN/$p"; done
+fi
 
 # 2) System tree: the shipped configuration of rootfs/etc/ultar, the services this image has programs for
 echo "== 2/5 system tree and installation medium"
@@ -379,11 +385,10 @@ debugfs -w -f "$auth_cmds" "$W/data.ext4" >/dev/null 2>&1; rm -f "$auth_cmds"
 # installation medium (GPT): installer, start partition with the loader, kernel, system, data
 truncate -s 16M "$W/install.fat"; mkfs.vfat -n ULTAR-INST "$W/install.fat" >/dev/null
 mmd -i "$W/install.fat" ::/EFI ::/EFI/BOOT; mcopy -i "$W/install.fat" "$KERNEL" ::/EFI/BOOT/BOOTX64.EFI
-if [ -n "$INSTALLER_IMG" ]; then
-  printf 'Ultar OS installation medium\nsession=init\n' >"$W/marker"
-else
-  printf 'Ultar OS installation medium\n' >"$W/marker"
-fi; mcopy -i "$W/install.fat" "$W/marker" ::/ultar-installer
+# the marker asks for the installer session (the kernel has no installer of its own); without INSTALLER_IMG the
+# medium is never started, it is only what step 3 installs from
+printf 'Ultar OS installation medium\nsession=init\n' >"$W/marker"
+mcopy -i "$W/install.fat" "$W/marker" ::/ultar-installer
 truncate -s 64M "$W/esp.fat"; mkfs.vfat -F 32 -n ULTAR-EFI "$W/esp.fat" >/dev/null
 mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/ultar; mcopy -i "$W/esp.fat" "$LOADER" ::/EFI/BOOT/BOOTX64.EFI
 printf 'Ultar OS\n' >"$W/inst"; mcopy -i "$W/esp.fat" "$W/inst" ::/ultar/installiert
@@ -439,11 +444,27 @@ TXT
   exit 0
 fi
 
-# 3) Installation on VMware-like hardware
-echo "== 3/5 installation (the kernel's installer, A/B layout)"
+# 3) Installation: the wizard and the writing engine of ultar-installer-ui, without a screen, into the disk file.
+# The spec repeats the account of step 2 only because the wizard's account step asks for one; the target is
+# named twice (disk, erase) as the erase box of the summary.
+echo "== 3/5 installation (the installer's engine, A/B layout)"
 truncate -s "${DISK_MIB}M" "$W/disk.raw"
-python3 tools/vm/vmware-vm.py install "$W/medium.img" "$W/disk.raw" "$LANG_CODE" "$W/install.log" || { tail -30 "$W/install.log"; fail "installation"; }
-rm -f "$W/medium.img"
+(umask 077; printf 'disk = target\nerase = target\nlang = %s\nuser = %s\npassword = %s\n' "$LANG_CODE" "$VM_USER" "$(head -1 "$PWFILE")" >"$W/install.conf")
+irc=0; "$TOOL_BIN/ultar-install-headless" --source "$W/medium.img" --disk "$W/disk.raw=target" --spec "$W/install.conf" >"$W/install.log" 2>&1 || irc=$?
+rm -f "$W/install.conf" "$W/medium.img"
+if [ "$irc" != 0 ] || ! grep -q '^\[install-headless\] installed: A/B layout, [0-9]* partitions, slot A active$' "$W/install.log"; then
+  tail -30 "$W/install.log"; fail "installation"
+fi
+# The engine left the answers for a first start in ULTAR-BOOTCTL (account name, password hash, settings). This
+# image has its account and no ultar-firstboot service, so the record must not stay: the first start's own
+# program applies it to a directory that is thrown away, which wipes it.
+read -r BC_START BC_SECTORS < <(python3 tools/vm/vmware-vm.py part "$W/disk.raw" ULTAR-BOOTCTL) || fail "ULTAR-BOOTCTL not found on the installed disk"
+dd if="$W/disk.raw" of="$W/bootctl.bin" bs=512 skip="$BC_START" count="$BC_SECTORS" status=none
+mkdir -p "$W/first-start"
+"$TOOL_BIN/ultar-firstboot" --bootctl "$W/bootctl.bin" --auth-dir "$W/first-start" >"$W/firstboot.log" 2>&1 || { cat "$W/firstboot.log"; fail "answers record"; }
+grep -q 'answers record wiped$' "$W/firstboot.log" || { cat "$W/firstboot.log"; fail "answers record not wiped"; }
+dd if="$W/bootctl.bin" of="$W/disk.raw" bs=512 seek="$BC_START" conv=notrunc status=none
+rm -rf "$W/bootctl.bin" "$W/first-start"
 
 # 4) First start of the installed disk
 echo "== 4/5 start of the installed disk"

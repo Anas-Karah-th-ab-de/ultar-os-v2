@@ -176,7 +176,6 @@ fn ar_befehl(c: &str) -> Option<&'static str> {
         "المسار" | "اين" => "pwd",
         "مسح" | "نظف" => "clear",
         "لغه" | "اللغه" => "sprache",
-        "تثبيت" | "ثبت" => "installieren",
         "واجهه" | "الواجهه" | "سطح_المكتب" => "oberflaeche",
         "بدء" | "نظام" => "init",
         "ارسل_نبض" | "نبض" => "ping",
@@ -224,7 +223,6 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             }
         }
         "pwd" => kprintln!("{}", cwd()),
-        "installieren" | "install" | "einrichten" => crate::install::run(rt),
         "oberflaeche" | "ui" | "startseite" => crate::startseite::run(),
         "desktop" | "سطح-المكتب" => {
             if !desktop_starten() {
@@ -254,7 +252,6 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprintln!("لوحة عربي|ألماني|إنجليزي  تخطيط لوحة المفاتيح (tastatur) – أو Alt+Shift");
             kprintln!("سجل               سجل النواة               (protokoll)");
             kprintln!("مسح               مسح الشاشة               (clear)");
-            kprintln!(concat!("تثبيت             تثبيت ", ultar_brand::product!(), " على قرص   (installieren)"));
             kprintln!("لغة عربي|ألماني|إنجليزي  لغة النظام     (sprache)");
             kprintln!("إعادة_تشغيل | إيقاف  (neustart | aus)");
         }
@@ -276,7 +273,6 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprintln!("prozesse      laufende Prozesse;  kerne  Prozessorkerne;  spur an|aus  Systemaufrufe zeigen");
             kprintln!("cd <pfad>     Verzeichnis wechseln;  pwd  aktuelles Verzeichnis;  clear  Bild löschen");
             kprintln!("tastatur de|us|ar   (Alt+Shift schaltet Arabisch um)");
-            kprintln!("installieren  grafische Installation auf eine andere Platte (تثبيت)");
             kprintln!("sprache ar|de|en  Systemsprache (wird gespeichert)");
             kprintln!("مساعدة        arabische Befehle (z. B. معلومات، ملفات، انتقل، شبكة)");
             kprintln!("geraet        Geräteart (PC/Laptop/Server/Handy), Ausgabe, Grafik");

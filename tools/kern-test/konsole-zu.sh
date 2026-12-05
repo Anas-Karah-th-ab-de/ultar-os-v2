@@ -48,7 +48,7 @@ want plain "test image: a program runs" "$PROGRAM"
 wantnot plain "test image: nothing refused" "$CLOSED"
 
 image closed installed
-run closed "-vga none" "sicherheit" "firewall offen 22" "/bin/kerntest" "start /bin/kerntest" "installieren" "hilfe"
+run closed "-vga none" "sicherheit" "firewall offen 22" "/bin/kerntest" "start /bin/kerntest" "partitionen" "hilfe"
 want closed "installed, no screen: the console says it is closed" "$CLOSED"
 [ "$(grep -ac "$CLOSED" "$W/closed.log")" = 6 ] && ok "installed, no screen: all six commands refused" || bad "installed, no screen: all six commands refused ($(grep -ac "$CLOSED" "$W/closed.log"))"
 wantnot closed "installed, no screen: no kernel command answered" "$ANSWER"

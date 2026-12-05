@@ -3,7 +3,6 @@
 //! serielle Schnittstelle und `protokoll`; die Konsole ist eine Kachel („Terminal“), `oberflaeche` führt zurück.
 
 use crate::bild::{self, Canvas, BAR, BG, CARD, DARK, GOLD, GOLD2, GREEN, LINE, MUTED, RED, TEXT};
-use crate::install::{self as gui, Eingabe, Lang, Taste};
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -188,7 +187,7 @@ impl Seite {
     fn netz_pruefen(&mut self, verbinden: bool) {
         let l = lang();
         if crate::driver::NET.lock().is_empty() {
-            self.netz = String::from(gui::t(l, "net_dev_no"));
+            self.netz = String::from(t(l, "net_dev_no"));
             self.internet = Some(false);
             return;
         }
@@ -203,13 +202,13 @@ impl Seite {
                 self.internet = Some(ping.is_some());
                 self.netz = alloc::format!(
                     "IP {}  ·  {}{}",
-                    gui::ip_text(c.ip),
-                    gui::t(l, if ping.is_some() { "inet_ok" } else { "inet_no" }),
+                    ip_text(c.ip),
+                    t(l, if ping.is_some() { "inet_ok" } else { "inet_no" }),
                     ping.map(|ms| alloc::format!(" ({ms} ms)")).unwrap_or_default()
                 );
             }
             None => {
-                self.netz = String::from(gui::t(l, "net_no"));
+                self.netz = String::from(t(l, "net_no"));
                 self.internet = Some(false);
             }
         }
@@ -258,7 +257,7 @@ impl Seite {
         // Begrüßung und Zustand
         let ky = 84;
         self.cv.frame(kx, ky, kw, 214, 18, LINE, CARD, 1);
-        let gruss = gui::t(l, "welcome");
+        let gruss = t(l, "welcome");
         let sc = Canvas::passend(gruss, 3, kw - 64);
         self.zeile(kx, kw, ky + 22, gruss, sc, TEXT);
         let mut nb = [0u8; 48];
@@ -267,11 +266,11 @@ impl Seite {
         let cpu = alloc::format!("{}: {} · {on} {}", s("prozessor"), crate::arch::cpu_name(&mut nb).trim(), s("kerne"));
         self.zeile(kx, kw, ky + 86, &cpu, 1, MUTED);
         let mut lw = String::new();
-        for p in gui::platten() {
+        for (name, mb) in platten() {
             if !lw.is_empty() {
                 lw.push_str("  ·  ");
             }
-            lw.push_str(&alloc::format!("{} {} GB", p.name, (p.mb + 512) / 1024));
+            lw.push_str(&alloc::format!("{} {} GB", name, (mb + 512) / 1024));
         }
         let mem = alloc::format!("{}: {} MB {}  ·  {}: {}", s("speicher"), total >> 20, s("frei"), s("laufwerke"), lw);
         self.zeile(kx, kw, ky + 116, &mem, 1, MUTED);
@@ -283,7 +282,7 @@ impl Seite {
         };
         let netz_c = netz.clone();
         self.zeile(kx, kw, ky + 146, &netz_c, 1, farbe);
-        let wlan = gui::geraete_gruppen().iter().any(|g| g.0 == "cat_wlan" && g.2 < g.1);
+        let wlan = geraete_gruppen().iter().any(|g| g.0 == "cat_wlan" && g.2 < g.1);
         if wlan {
             self.zeile(kx, kw, ky + 176, s("wlan"), 1, GOLD);
         }
@@ -321,8 +320,8 @@ impl Seite {
         self.cv.frame(kx, ky, kw, kh, 18, LINE, CARD, 1);
         // Gruppen
         let mut y = ky + 20;
-        for (k, n, mit, _) in gui::geraete_gruppen() {
-            let t = alloc::format!("{}:  {mit}/{n} {}", gui::t(l, k), s("mit_treiber"));
+        for (k, n, mit, _) in geraete_gruppen() {
+            let t = alloc::format!("{}:  {mit}/{n} {}", t(l, k), s("mit_treiber"));
             self.zeile(kx, kw, y, &t, 1, if mit == n { TEXT } else { GOLD });
             y += 28;
         }
@@ -336,7 +335,7 @@ impl Seite {
             .map(|b| {
                 let d = &b.dev;
                 // Geräteart in der Systemsprache (Gruppe), Kennungen und Treiber unverändert
-                let art = if l == Lang::De { String::from(d.class_name()) } else { String::from(gui::t(l, gui::kategorie(d.class, d.subclass))) };
+                let art = if l == Lang::De { String::from(d.class_name()) } else { String::from(t(l, kategorie(d.class, d.subclass))) };
                 (alloc::format!("{}  {:04x}:{:04x}  ·  {}", d.id(), d.vendor, d.device, b.driver.unwrap_or("–")), b.driver.is_some(), art)
             })
             .collect();
@@ -492,4 +491,163 @@ pub fn run() {
     crate::kprint!("\x1b[2J\x1b[H");
     crate::kprintln!(concat!(ultar_brand::product!(), " · {}"), s("unter"));
     crate::kprintln!("{}", s("term_hinweis"));
+}
+
+// ------------------------------------------------------------------ Sprache, Eingabe, Geräte
+
+#[derive(Clone, Copy, PartialEq)]
+enum Lang {
+    Ar,
+    De,
+    En,
+}
+
+fn t(l: Lang, k: &str) -> &'static str {
+    use Lang::*;
+    match (k, l) {
+        ("welcome", Ar) => concat!("مرحباً بك في ", ultar_brand::product!()),
+        ("welcome", De) => concat!("Willkommen bei ", ultar_brand::product!()),
+        ("welcome", En) => concat!("Welcome to ", ultar_brand::product!()),
+        ("cat_net", Ar) => "شبكة سلكية",
+        ("cat_net", De) => "Netzwerk (Kabel)",
+        ("cat_net", En) => "Network (wired)",
+        ("cat_wlan", Ar) => "شبكة لاسلكية WLAN",
+        ("cat_wlan", De) => "WLAN",
+        ("cat_wlan", En) => "Wi-Fi",
+        ("cat_disk", Ar) => "التخزين",
+        ("cat_disk", De) => "Speicher",
+        ("cat_disk", En) => "Storage",
+        ("cat_usb", Ar) => "USB",
+        ("cat_usb", De) => "USB",
+        ("cat_usb", En) => "USB",
+        ("cat_gpu", Ar) => "الرسوميات",
+        ("cat_gpu", De) => "Grafik",
+        ("cat_gpu", En) => "Graphics",
+        ("cat_audio", Ar) => "الصوت",
+        ("cat_audio", De) => "Ton",
+        ("cat_audio", En) => "Audio",
+        ("cat_bridge", Ar) => "الشرائح والجسور",
+        ("cat_bridge", De) => "Chipsatz/Brücken",
+        ("cat_bridge", En) => "Chipset/bridges",
+        ("cat_other", Ar) => "أجهزة أخرى",
+        ("cat_other", De) => "Weitere Geräte",
+        ("cat_other", En) => "Other devices",
+        ("net_no", Ar) => "غير متصل بالشبكة",
+        ("net_no", De) => "Nicht verbunden",
+        ("net_no", En) => "Not connected",
+        ("net_dev_no", Ar) => "لا توجد بطاقة شبكة بتعريف",
+        ("net_dev_no", De) => "Keine Netzwerkkarte mit Treiber",
+        ("net_dev_no", En) => "No network card with driver",
+        ("inet_ok", Ar) => "الإنترنت متاح",
+        ("inet_ok", De) => "Internet erreichbar",
+        ("inet_ok", En) => "Internet reachable",
+        ("inet_no", Ar) => "لا يوجد إنترنت",
+        ("inet_no", De) => "kein Internet",
+        ("inet_no", En) => "no Internet",
+        _ => "",
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Taste {
+    Hoch,
+    Runter,
+    Links,
+    Rechts,
+    Tab,
+    Enter,
+    Esc,
+    Zeichen(char),
+}
+
+struct Eingabe {
+    esc: u8,
+}
+
+impl Eingabe {
+    fn lesen(&mut self) -> Option<Taste> {
+        // serielle Konsole (Fernsteuerung/Tests): Enter, Tab, Pfeile als ESC [ A..D, Ziffern
+        if let Some(b) = crate::console::serial_get() {
+            match (self.esc, b) {
+                (0, 0x1b) => self.esc = 1,
+                (1, b'[') => self.esc = 2,
+                (2, b'A') => { self.esc = 0; return Some(Taste::Hoch); }
+                (2, b'B') => { self.esc = 0; return Some(Taste::Runter); }
+                (2, b'C') => { self.esc = 0; return Some(Taste::Rechts); }
+                (2, b'D') => { self.esc = 0; return Some(Taste::Links); }
+                (1, _) => { self.esc = 0; return Some(Taste::Esc); }
+                (_, b'\r') | (_, b'\n') => { self.esc = 0; return Some(Taste::Enter); }
+                (_, b'\t') => { self.esc = 0; return Some(Taste::Tab); }
+                (_, c) => { self.esc = 0; return Some(Taste::Zeichen(c as char)); }
+            }
+            return None;
+        }
+        let c = crate::drivers::ps2kbd::poll()?;
+        Some(match c {
+            crate::drivers::ps2kbd::HOCH => Taste::Hoch,
+            crate::drivers::ps2kbd::RUNTER => Taste::Runter,
+            crate::drivers::ps2kbd::LINKS => Taste::Links,
+            crate::drivers::ps2kbd::RECHTS => Taste::Rechts,
+            '\t' => Taste::Tab,
+            '\n' | '\r' => Taste::Enter,
+            '\x1b' => Taste::Esc,
+            c => Taste::Zeichen(c),
+        })
+    }
+}
+
+/// Gruppe eines PCI-Geräts (Schlüssel für t())
+fn kategorie(class: u8, subclass: u8) -> &'static str {
+    match (class, subclass) {
+        (0x02, 0x80) | (0x0d, _) => "cat_wlan",
+        (0x02, _) => "cat_net",
+        (0x01, _) => "cat_disk",
+        (0x0c, 0x03) => "cat_usb",
+        (0x03, _) => "cat_gpu",
+        (0x04, _) => "cat_audio",
+        (0x06, _) => "cat_bridge",
+        _ => "cat_other",
+    }
+}
+
+/// Gerätegruppen für die Übersicht: (Schlüssel, Anzahl, mit Treiber, Beschreibung)
+fn geraete_gruppen() -> Vec<(&'static str, usize, usize, String)> {
+    let mut g: Vec<(&'static str, usize, usize, String)> = Vec::new();
+    for b in crate::driver::DEVICES.lock().iter() {
+        let d = &b.dev;
+        let k = kategorie(d.class, d.subclass);
+        let txt = alloc::format!("{:04x}:{:04x}{}", d.vendor, d.device, b.driver.map(|n| alloc::format!(" {n}")).unwrap_or_default());
+        match g.iter_mut().find(|e| e.0 == k) {
+            Some(e) => {
+                e.1 += 1;
+                e.2 += b.driver.is_some() as usize;
+                if e.3.len() < 60 {
+                    e.3.push_str(" · ");
+                    e.3.push_str(&txt);
+                }
+            }
+            None => g.push((k, 1, b.driver.is_some() as usize, txt)),
+        }
+    }
+    let ordnung = ["cat_net", "cat_wlan", "cat_disk", "cat_usb", "cat_gpu", "cat_audio", "cat_bridge", "cat_other"];
+    g.sort_by_key(|e| ordnung.iter().position(|o| *o == e.0).unwrap_or(9));
+    g
+}
+
+fn ip_text(a: [u8; 4]) -> String {
+    alloc::format!("{}.{}.{}.{}", a[0], a[1], a[2], a[3])
+}
+
+/// Laufwerke für die Übersicht: (Name, Größe in MiB). A logical volume shown read only (lvm.rs) is no disk.
+fn platten() -> Vec<(String, u64)> {
+    let n = crate::driver::BLOCK.lock().len();
+    let mut v = Vec::new();
+    for idx in 0..n {
+        let b = crate::driver::BLOCK.lock();
+        let d = &b[idx];
+        if d.runs().is_none() {
+            v.push((d.name(), (d.sectors() * d.sector_size() as u64) >> 20));
+        }
+    }
+    v
 }

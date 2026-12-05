@@ -1,6 +1,5 @@
-//! The installer's target layout, one pure source for the kernel's text installer
-//! (`kernel/ultar-kern/src/install_ab.rs`) and the graphical installer
-//! (`platform/ultar-installer-ui`): which partitions the target disk gets, how large, what
+//! The installer's target layout, the pure source of the installer
+//! (`platform/ultar-installer-ui`, with and without a screen): which partitions the target disk gets, how large, what
 //! fills them, the factory `ULTAR-BOOTCTL` image and the GPT (protective MBR, primary and
 //! backup). No I/O, no allocation: callers pass buffers and GUIDs.
 

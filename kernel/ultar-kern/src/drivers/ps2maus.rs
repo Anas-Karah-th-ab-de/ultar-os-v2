@@ -190,10 +190,6 @@ pub fn init(breite: usize, hoehe: usize) -> bool {
     ok
 }
 
-pub fn aktiv() -> bool {
-    AKTIV.load(Ordering::Relaxed)
-}
-
 /// Ein Byte vom Hilfsanschluss (aus der Tastaturabfrage)
 pub fn byte(b: u8) {
     if !AKTIV.load(Ordering::Relaxed) {
