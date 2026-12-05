@@ -1,9 +1,15 @@
 # The picker of files and folders (stage D1 of `docs/DATEIEN-EXPLORER-PLAN.md`)
 
-Rule of the owner (03.12.2026): **nowhere does a person type a path.** A setting or an app that
-needs a file or a folder opens the Files window; the person walks to the place and chooses it.
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app: Linux only
 
-## What is built
+## Purpose
+
+Rule of the owner (2026-12-03): **nowhere does a person type a path.** A setting or an app that
+needs a file or a folder opens the Files window; the person walks to the place and chooses it.
+Settings gets the path of the chosen place; an app gets the chosen file **open** (a descriptor from
+the launcher) and never a path.
+
+## Structure
 
 | Part | Where | What it does |
 |---|---|---|
@@ -13,68 +19,18 @@ needs a file or a folder opens the Files window; the person walks to the place a
 | Settings service | `system/core/ultar-settingsd` `TextFormat::File` (name `file`) beside `TextFormat::Path` (a folder) | Seven settings are places: `assistant.model_place`, `backup.target_path`, `backup.folders`, `sharing.files.folders`, `search.file_places`, `appearance.wallpaper.slideshow_folder` (folders) and `appearance.wallpaper.custom_path` (a file). What is stored is unchanged: the path the device's services see. |
 | Bus policy | `rootfs/etc/ultar/bus-policy.toml` | `app.settings`: `launcher.start`, subscribe `files.picked`. `app.files`: publish `files.picked`. Nobody else may publish or hear the topic. |
 
-## Why it is safe
+### Request for "Save as" (`Purpose::Save`)
 
-* The answer comes from Files alone (bus policy), so a path in it is a place below the person's areas
-  (`/data/ultar/areas/<area>/…`) or on a mounted drive that the person walked to in Files. Files walks
-  its areas one name at a time and never follows a link; a link is never handed over.
-* The requester makes up the ticket (32 hex digits) and takes only the answer that carries it, once.
-* Settings still cannot read the place: it stores the path, and the service that follows the setting
-  checks it as before (the model service, for instance, takes only a folder it can read).
-* `launcher.start` for Settings is new: Settings can start an installed app with a URI the app
-  declares. It cannot install, grant or stop anything.
-
-## Limits (honest)
-
-* The picker is an ordinary Files window, not a dialog tied to the asking window, and not yet drawn in
-  the compositor's trusted frame. Apps without file areas (Store apps, apps from other systems) get
-  nothing from a path: for them the answer must carry the open file itself (a descriptor over the bus,
-  `docs/OFFEN-PLAN.md` 6.1) – stage D1b. The bus can do that since 04.12. (rule `pass_fd`,
-  `docs/integration/ultar-bus.md`), and since then an app can get the chosen file open through
-  `launcher.pick` (last section); the window itself is still not in the trusted frame.
-* "Save as" (a new name) is not part of this stage; the office apps still open what they are started
-  with.
-* Every subscriber of `files.picked` hears every answer (today: Settings alone).
-* Of the seven settings only `assistant.model_place` is followed by a service today; the rows of the
-  others say "not yet available" and are disabled as before.
-
-## Tests
-
-| What | Command | Result (03.12.2026, Rust 1.97, x86-64 Linux) |
-|---|---|---|
-| contract | `cargo test -p ultar-bus filepick` | ok |
-| Files: logic, clicks, pictures ar/en | `cargo test -p ultar-files` (`tests/pick.rs`: 6, `pick::tests`: 3) | ok |
-| Settings: rows, tickets, cancel, remove, names | `cargo test -p ultar-settings --test place` (5) | ok |
-| policy | `cargo test -p ultar-busd` | ok |
-
-**Not run:** the two apps together on a device or in QEMU on the Ultar kernel (launcher starts Files
-with the request, the answer crosses the real broker), and the phone layout of the bar.
-
-## Opening a file with the office app of its type (03.12.2026)
-
-`launcher.resolve` took the default app of the URI's kind from `apps.default.*`. All office
-formats are one kind ("documents") whose default `documents` is no installed app, so a PDF, a
-`.docx` or a `.xlsx` opened from Files ended at "no app can open it". Now, when the person's
-default for the kind is not an installed app that opens files, the launcher answers the system's
-own app for the file type (`ultar_bus::messages::launcher::system_app_of_uri`): `.pdf` → `pdf`,
-`.docx` → `doc`, `.xlsx`/`.csv` → `sheet`, text and code → `editor` (these have no kind at all).
-A default the person chose and that is installed still wins. Pictures, videos and archives have no
-app in the system yet (`docs/OFFEN-PLAN.md` 9.7, 9.8). Test: `cargo test -p ultar-launcher --test
-defaults` (`files_open_in_the_office_app_of_their_type`). Not run on a device.
-
-## "Save as" (03.12.2026)
 `Purpose::Save` (`?pick=save&ticket=…`): the request's URI names the folder to start in and, as its
 last part, the name to suggest (`files://documents/Bericht.docx`). The picker's bar shows a name
 field and "Save"; the person walks to a folder and may change the name. The answer (`Picked`) names
 a file that **does not exist yet**: a name Files would make itself, in the folder shown. A name that
 is taken, empty or has a `/` does nothing (no replacing through the picker). Files writes nothing –
-the requester saves at the place it was given. Test: `apps/ultar-files/tests/pick.rs`.
-Not there yet: an app that uses it (the office apps still save where they opened), "replace?" for a
-taken name, and – as before – handing over the open file itself instead of a path (D1b: built 04.12., next section), which is what apps without file areas need.
+the requester saves at the place it was given.
 
-## The chosen file as an open descriptor (D1b, 04.12.2026, branch `offen/fd-nutzen`)
+### `launcher.pick`: the chosen file as an open descriptor
 
-An app that has no file area cannot open a path. It now asks the launcher, and gets the file **open**:
+An app that has no file area cannot open a path. It asks the launcher, and gets the file **open**:
 
 1. The app calls `launcher.pick { purpose, start }` (`ultar_bus::messages::launcher`, file
    `launcher_files.rs`). `purpose` is `File` or `Save` – `Folder` is refused, no folder is ever handed
@@ -89,130 +45,18 @@ An app that has no file area cannot open a path. It now asks the launcher, and g
    group), `O_WRONLY`. A name that exists is refused – nothing is replaced. Cancelled or closed: the answer
    has no name and no descriptor. No path and no URI goes to the app.
 
-Bounds: one waiting choice per app (a second call ends the first as cancelled), 8 in all, 10 minutes
-(`PICK_SECONDS`), then the call ends as cancelled. Bus policy: `launcher.pick` may be called by `app.editor`
-(since 05.12. also `app.doc`, `app.sheet`, `app.pdf` – last section) and nobody else; the right to pass the
-descriptor (`pass_fd`) is the launcher's alone.
-
-**The text editor uses it** (`apps/ultar-editor`): Ctrl+O opens a file the person chooses, Ctrl+Shift+S saves
-under a name and place the person chooses; later Ctrl+S goes into the same open file. With unsaved changes
-Ctrl+O asks about them first. There is no button for either yet (no approved board).
-
-Tests (04.12., Linux x86-64, all green): `cargo test -p ultar-launcher --test handover` (7, real broker; the
-test plays the Files window): the chosen file is read-only and the only thing reachable, an answer with
-another ticket is ignored, "save as" hands over a new write-only file and never an existing one, a link, a
-folder, a path outside the areas give nothing, without `pass_fd` or without the call right nothing is handed
-over, no picker – told at once. `cargo test -p ultar-editor` (lib 10, `tests/window.rs` 4: the editor opens
-from an open file and saves into one). `cargo test -p ultar-busd` (shipped policy).
-
-**Not run / open:**
-
-* Nothing of this ran on the Ultar kernel, in an image or on a device: the launcher starting the real Files
-  window for `launcher.pick`, the real Files answering, the editor's two shortcuts in a real window.
-* Only the editor asked this way on 04.12.; `doc`, `sheet` and `pdf` followed on 05.12. (last section).
-  Still to move: the browser (downloads, uploads), the Store's and other systems' apps (they need a rule
-  for `launcher.pick` each – or one for `app.*` once the picker is drawn in the trusted frame).
-* The picker is still an ordinary Files window, not tied to the asking window and not in the compositor's
-  trusted frame.
-* Drives (`/media/…`, the area `removable`) are refused by the launcher: only the person's areas.
-* A file opened with `Purpose::File` is read-only. Since 05.12. an app that edits asks with `Purpose::Edit`
-  and gets the chosen file for reading and writing (last section). "Save as" still never takes an existing
-  name ("replace?" is not built).
-* Saving through a kept descriptor is not atomic (truncate, then write): there is no path to rename a
-  finished copy over.
-* "Save as" leaves the new, empty file behind when the app never writes.
-* Settings still gets paths (`files.picked`), as its services need them; every subscriber of the topic
-  (Settings, the launcher) hears every answer.
-
-## Kernel (2026-12-04, branch `offen/kern-fd`)
-
-The hand-over relies on what a descriptor allows. On the Ultar kernel (measured on the device) four
-answers differed from Linux; all are closed and checked by `/bin/fdtest` (`kernel/ultar-kern/user/fdtest.c`,
-the same answers on Linux and on the kernel, part of the first boot of `tools/kern-test/ci.sh`):
-
-* A file opened write-only could be read. Now `read`, `pread`, `readv` and `sendfile` as the source
-  answer `EBADF` and `mmap` `EACCES`; `dup`, `fork`, `SCM_RIGHTS` and `F_SETFL` keep the mode
-  (`ofile::write_only`). Opening `/proc/self/fd/N` of a file again asks the file's permissions, and a file
-  made with `O_RDONLY|O_CREAT` is not writable through that descriptor.
-* A relative path against a descriptor that is no directory was resolved against the working directory
-  (`openat(file, "..")` opened its parent). Now `ENOTDIR`, and `EBADF` for a number that is not open, for
-  every `*at` call (`syscall::locate`).
-* `stat` by name showed the size last stored, not what an open descriptor had written; `file_keep` refused
-  every received file. Now the open content's size (`ofile::open_size`).
-* `O_CREAT|O_EXCL|O_NOFOLLOW` on a symbolic link answered `ELOOP`; now `EEXIST`.
-
-`tests/handover.rs`, built static, on the kernel in QEMU: 7 of 7 with `TMPDIR` in a tmpfs. In `/tmp` (no
-tmpfs) 4 of 7: the other three make symbolic links for their own setup, which the kernel allows in a tmpfs
-only (`EPERM`). Not run: in an image, on a device, with the real Files window.
-
-## The other apps, editing in place, the shared helper (05.12.2026, branch `offen/apps-auswahl`)
-
 **`Purpose::Edit`** (`filepick.rs`, `launcher_files.rs`): `launcher.pick { purpose: Edit }` hands over exactly
 the chosen, existing regular file `O_RDWR` – every folder on the way opened one name at a time with
 `O_NOFOLLOW`, the last name with `O_NOFOLLOW` too, nothing is made, no folder, not the trash, not outside the
 areas. The Files window shows and answers an edit request like a file request. An app asks this way when its
 "save" goes into the file it opened.
 
-**`platform/ultar-pick`** is the one helper all four apps use (no copy per app): `Picker` (asks on a thread of
-its own, the answers wait for the app's loop: the chosen file open, a new file to save into, or "failed"; a
-cancelled choice is no answer), `save_start` (where "save as" starts), `read_bounded` and `rewrite` (reading
-from and saving into a file that was handed over).
+Bounds: one waiting choice per app (a second call ends the first as cancelled), 8 in all, 10 minutes
+(`PICK_SECONDS`), then the call ends as cancelled. Bus policy: `launcher.pick` may be called by `app.editor`,
+`app.doc`, `app.sheet`, `app.pdf` and nobody else; `app.images` and `app.media` cannot call it (test `ultar-busd`
+`policy_tests.rs`).
 
-| App | What asks the picker | What it gets | Not changed |
-|---|---|---|---|
-| `editor` | Ctrl+O, Ctrl+Shift+S (as before) | open: `Edit` – Ctrl+S now saves into the chosen file; save as: a new file | the name question of a new document's first Ctrl+S |
-| `doc` | "Save as" and the first save of a new document, "Export as PDF", "Insert picture" | a new `.docx` (later Ctrl+S goes into it), a new `.pdf`, the picture read-only | the app has no "open" command – none was added; opening by URI from Files as before |
-| `sheet` | "Open", "Save as" and the first save of a new workbook | open: `Edit` – Ctrl+S saves into the chosen workbook; save as: a new `.xlsx`/`.csv`/`.txt`/`.tsv` | opening by URI as before |
-| `pdf` | Ctrl+O and the two "open" buttons | the document read-only; the worker reads the open file (again for a password) | – |
-| `images`, `media` | – | – | **not moved**: they have no "open" and no "save"; they show what they are started with. Nothing was added, they got no bus rule |
-
-In `doc`, `sheet` and `pdf` the picker is used when the window has a bus connection (`set_picker`); without one
-(tests, a window without a bus) the old name question in the Documents area stays, so nothing visible was
-invented: the same commands, the Files window instead of the text field. A document that lives in a file
-handed over has a name and no path: nothing is written into the app's own areas, the mesh is told no address
-for it, and the PDF reader keeps it out of its recent list.
-
-Bus policy (`rootfs/etc/ultar/bus-policy.toml`): one rule each for `app.doc`, `app.sheet`, `app.pdf` with
-`call = ["launcher.pick"]` and nothing else, as for `app.editor`. `app.images` and `app.media` cannot call it
-(test `ultar-busd` `policy_tests.rs`).
-
-Tests (05.12., Linux x86-64, Rust 1.97, all green):
-
-| What | Command | Result |
-|---|---|---|
-| `Purpose::Edit` at the launcher, real broker: the fd reads and writes the chosen file, `openat` through it reaches nothing (`..`, `.`, a neighbour), a link, a folder, a missing name, the trash, a path outside give nothing and nothing is made | `cargo test -p ultar-launcher --test handover` | 11 of 11 |
-| the helper, real broker (the test is the launcher): read-only / read-write / new write-only file, cancelled, refused, no bus right, never a folder | `cargo test -p ultar-pick` | 4 + 2 |
-| editor: opened to edit, Ctrl+S into the same file, save as | `cargo test -p ultar-editor` | lib 11, `tests/window.rs` 4 |
-| doc: save as, later saves, close after saving, PDF, picture, wrong ending, stray answer, no picker | `cargo test -p ultar-doc --test pick` | 4 |
-| sheet: open and edit in place, unsaved changes first, save as, csv, wrong ending, damaged file, no picker | `cargo test -p ultar-sheet --test pick` | 3 |
-| pdf: open from the file handed over, password, broken file, failure, no picker | `cargo test -p ultar-pdf --test pick` | 2 |
-| shipped policy | `cargo test -p ultar-busd` | ok |
-
-Counter-checks (the fault was built in, the test went red, the fault was taken back): see the list in
-`ultar-mesh.md` ("A file is sent only when the person chose it").
-
-**Not run / open:**
-
-* **Nothing of this ran on the Ultar kernel, in an image or on a device.** The app tests play the window and
-  hand ordinary Linux files over; the launcher starting the real Files window for these apps, the real
-  answer crossing the real broker and the shortcuts in a real window are not proven.
-* The picker is still an ordinary Files window – not tied to the asking window, not in the compositor's
-  trusted frame. Until then every app needs its own rule for `launcher.pick`.
-* Not moved: the browser (downloads, uploads), the Store's apps, apps from other systems, Ultar Office.
-* Drives are still refused by the launcher (only the person's areas).
-* Saving into a file that was handed over was not atomic here (truncate, then write) – **closed in the
-  next section**: whole or not at all. The `doc` app still cannot keep `<name>.original.docx` beside
-  such a file (it has no folder).
-* A file to edit that the launcher itself cannot write (a read-only place) is refused, not handed over
-  read-only.
-* "Save as" with an ending the app does not write (`doc`: not `.docx`/`.pdf`; `sheet`: not
-  `.xlsx`/`.csv`/`.txt`/`.tsv`) is refused after the launcher already made the empty file – **closed in
-  the next section**: the empty file is removed again.
-* `sheet` reads a picked workbook on the window's thread (a URI is still read in the background);
-  crash-recovery copies of a workbook or document without a path are filed under "new document".
-* `doc`: no "open" in the app; `pdf`: the name question without a bus still takes a typed address.
-
-## What an app may do with the file it was handed: offer, save whole, discard (05.12.2026, second part)
+### What an app may do with the file it was handed: offer, save whole, discard
 
 An app that was handed a file has a descriptor and no path. Three things it could not do safely: have the
 file travel when the person hands the activity over, save without risking a short file, and get rid of a new
@@ -239,16 +83,127 @@ app cannot widen what it was given.
 | `launcher.save_end {ticket, keep}` | `keep`: the copy is moved onto the file in one step (`renameat`; onto a regular file or a free name only) and the app's copy descriptor is the file from then on. Otherwise the copy is removed. A save that never ends leaves a hidden copy, which the next save of that file clears away. |
 | `launcher.file_discard` + fd | Removes a file "save as" made for this app, as long as it is empty. Never an existing file. |
 
+Bus policy (`rootfs/etc/ultar/bus-policy.toml`): `app.doc` and `app.sheet` may call `launcher.pick`,
+`launcher.file_offer`, `launcher.file_discard`, `launcher.save_begin`, `launcher.save_end` (`pass_fd` for
+`file_offer`, `file_discard`, `save_begin`); `app.pdf` `launcher.pick` and `launcher.file_offer`.
+
+### The shared helper `platform/ultar-pick`
+
+`Picker` (asks on a thread of
+its own, the answers wait for the app's loop: the chosen file open, a new file to save into, or "failed"; a
+cancelled choice is no answer), `save_start` (where "save as" starts), `read_bounded` and `rewrite` (reading
+from and saving into a file that was handed over).
 `platform/ultar-pick`: `Kept` (the handed file; `save` = begin, write, sync, end – on any failure the file is
 as it was; `discard`), `offer`/`Offering` (ask again only when the app shows another file), `report`. Without
 a launcher (tests, no bus) `Kept::save` still writes in place.
+
+### The apps
+
+| App | What asks the picker | What it gets | Not changed |
+|---|---|---|---|
+| `editor` | Ctrl+O, Ctrl+Shift+S (no button for either: no approved board) | open: `Edit` – Ctrl+S saves into the chosen file; save as: a new file; with unsaved changes Ctrl+O asks about them first | the name question of a new document's first Ctrl+S |
+| `doc` | "Save as" and the first save of a new document, "Export as PDF", "Insert picture" | a new `.docx` (later Ctrl+S goes into it), a new `.pdf`, the picture read-only | the app has no "open" command – none was added; opening by URI from Files as before |
+| `sheet` | "Open", "Save as" and the first save of a new workbook | open: `Edit` – Ctrl+S saves into the chosen workbook; save as: a new `.xlsx`/`.csv`/`.txt`/`.tsv` | opening by URI as before |
+| `pdf` | Ctrl+O and the two "open" buttons | the document read-only; the worker reads the open file (again for a password) | – |
+| `images`, `media` | – | – | **not moved**: they have no "open" and no "save"; they show what they are started with. Nothing was added, they got no bus rule |
+
+In `doc`, `sheet` and `pdf` the picker is used when the window has a bus connection (`set_picker`); without one
+(tests, a window without a bus) the old name question in the Documents area stays, so nothing visible was
+invented: the same commands, the Files window instead of the text field. A document that lives in a file
+handed over has a name and no path: nothing is written into the app's own areas, the mesh is told no address
+for it, and the PDF reader keeps it out of its recent list.
 
 The apps: `editor`, `doc`, `sheet` save handed-over files through `Kept`; `doc` and `sheet` discard a new
 file under a name they do not write (`.docx`/`.pdf`; `.xlsx`/`.csv`/`.txt`/`.tsv`). All four offer the saved
 file they show – also one they opened by its address in their own area – and report the offer with their
 activity (see `ultar-mesh.md`, "The open file travels with the activity").
 
-Tests (05.12., Linux x86-64, green): `ultar-launcher/tests/handover.rs` now 16 –
+### Opening a file with the office app of its type
+
+`launcher.resolve` takes the default app of the URI's kind from `apps.default.*`. All office
+formats are one kind ("documents") whose default `documents` is no installed app. When the person's
+default for the kind is not an installed app that opens files, the launcher answers the system's
+own app for the file type (`ultar_bus::messages::launcher::system_app_of_uri`): `.pdf` → `pdf`,
+`.docx` → `doc`, `.xlsx`/`.csv` → `sheet`, text and code → `editor` (these have no kind at all).
+A default the person chose and that is installed still wins. Pictures open in `images`, music and
+video in `media` (`Kind::default_app`). Test: `cargo test -p ultar-launcher --test
+defaults` (`files_open_in_the_office_app_of_their_type`).
+
+### Kernel
+
+The hand-over relies on what a descriptor allows. On the Ultar kernel (measured on the device) four
+answers differed from Linux; all are closed and checked by `/bin/fdtest` (`kernel/ultar-kern/user/fdtest.c`,
+the same answers on Linux and on the kernel, part of the first boot of `tools/kern-test/ci.sh`):
+
+* A file opened write-only could be read. Now `read`, `pread`, `readv` and `sendfile` as the source
+  answer `EBADF` and `mmap` `EACCES`; `dup`, `fork`, `SCM_RIGHTS` and `F_SETFL` keep the mode
+  (`ofile::write_only`). Opening `/proc/self/fd/N` of a file again asks the file's permissions, and a file
+  made with `O_RDONLY|O_CREAT` is not writable through that descriptor.
+* A relative path against a descriptor that is no directory was resolved against the working directory
+  (`openat(file, "..")` opened its parent). Now `ENOTDIR`, and `EBADF` for a number that is not open, for
+  every `*at` call (`syscall::locate`).
+* `stat` by name showed the size last stored, not what an open descriptor had written; `file_keep` refused
+  every received file. Now the open content's size (`ofile::open_size`).
+* `O_CREAT|O_EXCL|O_NOFOLLOW` on a symbolic link answered `ELOOP`; now `EEXIST`.
+
+## Behaviour and limits
+
+### Why it is safe
+
+* The answer comes from Files alone (bus policy), so a path in it is a place below the person's areas
+  (`/data/ultar/areas/<area>/…`) or on a mounted drive that the person walked to in Files. Files walks
+  its areas one name at a time and never follows a link; a link is never handed over.
+* The requester makes up the ticket (32 hex digits) and takes only the answer that carries it, once.
+* Settings still cannot read the place: it stores the path, and the service that follows the setting
+  checks it as before (the model service, for instance, takes only a folder it can read).
+* Settings may call `launcher.start`: it can start an installed app with a URI the app
+  declares. It cannot install, grant or stop anything.
+
+### Limits
+
+* The picker is an ordinary Files window: not a dialog tied to the asking window, and not drawn in the
+  compositor's trusted frame. Until then every app needs its own rule for `launcher.pick`.
+* Not moved to the picker: the browser (downloads, uploads), the Store's apps, apps from other systems.
+  Ultar Office: unchecked (`tools/release/apps.list` names a helper `ultar-office-pick`).
+* Drives (`/media/…`, the area `removable`) are refused by the launcher: only the person's areas. A folder
+  is never handed over by `launcher.pick`.
+* A file opened with `Purpose::File` is read-only. "Save as" never takes an existing name ("replace?" is
+  not built). A file to edit that the launcher itself cannot write (a read-only place) is refused, not
+  handed over read-only.
+* "Save as" leaves the new, empty file behind when the app never writes and does not discard it.
+* A hidden copy of a save that never ended stays until the next save of that file. `Kept::save` waits for
+  the launcher on the window's thread (two calls, 5 s each at most).
+* A file the app saved under a name in its own Documents area (the old name question) is not "chosen for
+  it" and cannot be offered.
+* Settings still gets paths (`files.picked`), as its services need them; every subscriber of the topic
+  (Settings, the launcher) hears every answer.
+* Of the seven settings only `assistant.model_place` is followed by a service today; the rows of the
+  others say "not yet available" and are disabled as before.
+  (Unchecked at 4eee87dd.)
+* The `doc` app cannot keep `<name>.original.docx` beside
+  such a file (it has no folder).
+* `sheet` reads a picked workbook on the window's thread (a URI is still read in the background);
+  crash-recovery copies of a workbook or document without a path are filed under "new document".
+* `doc`: no "open" in the app; `pdf`: the name question without a bus still takes a typed address.
+
+## Verification
+
+Last recorded runs (Linux x86-64, Rust 1.97):
+
+| What | Command | Result |
+|---|---|---|
+| contract | `cargo test -p ultar-bus filepick` | ok (2026-12-03) |
+| Files: logic, clicks, pictures ar/en | `cargo test -p ultar-files` (`tests/pick.rs`, `pick::tests`) | ok (2026-12-03) |
+| Settings: rows, tickets, cancel, remove, names | `cargo test -p ultar-settings --test place` (5) | ok (2026-12-03) |
+| `Purpose::Edit` at the launcher, real broker: the fd reads and writes the chosen file, `openat` through it reaches nothing (`..`, `.`, a neighbour), a link, a folder, a missing name, the trash, a path outside give nothing and nothing is made | `cargo test -p ultar-launcher --test handover` | 11 of 11 |
+| the helper, real broker (the test is the launcher): read-only / read-write / new write-only file, cancelled, refused, no bus right, never a folder | `cargo test -p ultar-pick` | 4 + 2 |
+| editor: opened to edit, Ctrl+S into the same file, save as | `cargo test -p ultar-editor` | lib 11, `tests/window.rs` 4 |
+| doc: save as, later saves, close after saving, PDF, picture, wrong ending, stray answer, no picker | `cargo test -p ultar-doc --test pick` | 4 |
+| sheet: open and edit in place, unsaved changes first, save as, csv, wrong ending, damaged file, no picker | `cargo test -p ultar-sheet --test pick` | 3 |
+| pdf: open from the file handed over, password, broken file, failure, no picker | `cargo test -p ultar-pdf --test pick` | 2 |
+| shipped policy | `cargo test -p ultar-busd` | ok |
+
+`ultar-launcher/tests/handover.rs` has 16 tests since the second part of 2026-12-05 –
 `an_app_offers_only_a_file_the_person_chose_for_it_…` (not before the gesture, once per gesture, the current
 content, refused: a file of the areas nobody chose, a file outside, a folder, `/dev/null`, a pipe, no
 descriptor, another app showing the same file, another service's offer),
@@ -260,11 +215,37 @@ rights kept, the old descriptor no longer a file of the person),
 `an_app_saves_through_the_launcher_and_a_refused_save_leaves_the_file_whole` (`ultar_pick::Kept` against the
 real code). `ultar-busd` `policy_tests.rs`:
 `an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it_go`,
-`open_files_come_from_the_launcher_alone_and_only_with_four_answers`. The app tests of the section above
-unchanged and green.
+`open_files_come_from_the_launcher_alone_and_only_with_four_answers`.
 
-**Not run / open:** nothing on the Ultar kernel, in an image or on a device – there: a descriptor passed
-*to* the launcher, `fstat` device and inode across the app's cell, `renameat` over the person's file.
-A file the app saved under a name in its own Documents area (the old name question) is not "chosen for it"
-and cannot be offered. A hidden copy of a save that never ended stays until the next save of that file.
-`Kept::save` waits for the launcher on the window's thread (two calls, 5 s each at most).
+Counter-checks (the fault was built in, the test went red, the fault was taken back): see the list in
+`ultar-mesh.md` ("A file is sent only when the person chose it").
+
+On the Ultar kernel: `/bin/fdtest` is part of the first boot of `tools/kern-test/ci.sh`.
+`tests/handover.rs`, built static, on the kernel in QEMU: 7 of 7 with `TMPDIR` in a tmpfs. In `/tmp` (no
+tmpfs) 4 of 7: the other three make symbolic links for their own setup, which the kernel allows in a tmpfs
+only (`EPERM`). On the device (2026-12-05, image `634cfaa4`, `docs/STAND.md`): `handover` 10 of 16 – two real
+findings (a second save refused; another inode after saving), four tests fail only at `symlink()` = `EPERM`
+in `/tmp`.
+
+**Not run:** Settings and Files together on a device or in QEMU on the Ultar kernel (launcher starts Files
+with the request, the answer crosses the real broker); the launcher starting the real Files window for
+`launcher.pick`; the apps' shortcuts in a real window; the phone layout of the picker's bar.
+
+## Open
+
+- see OFFEN-PLAN 6.1a – the two findings of `handover` on the device.
+- see OFFEN-PLAN 6.1b, 3.13 – link tests on the device (`symlink()` in `/tmp` gives `EPERM`).
+- see OFFEN-PLAN 9.1 – Settings and Files in one run.
+- see OFFEN-PLAN 9.2a – `launcher.pick` with the real Files window.
+- see OFFEN-PLAN 9.2b – the trusted frame.
+- see OFFEN-PLAN 9.2c, 9.2d – browser and Store apps.
+- see OFFEN-PLAN 9.2e – "Replace?".
+- see OFFEN-PLAN 9.2f – drives in `launcher.pick`.
+- see OFFEN-PLAN 9.2g – small rests (`doc` without "open", `pdf` without a bus, read-only place).
+- see OFFEN-PLAN 9.6d – the picker for apps of other systems.
+
+## History
+
+- 2026-12-03: the picker for Settings (D1), "Save as" as a request, office files open in the app of their type.
+- 2026-12-04: `launcher.pick` hands over a descriptor (D1b); the editor uses it; four kernel answers corrected.
+- 2026-12-05: `Purpose::Edit`, `platform/ultar-pick`, `doc`/`sheet`/`pdf` moved; offer, save whole, discard.
