@@ -58,6 +58,9 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 | Was | Ergebnis in QEMU |
 |---|---|
 | Warten je Objekt / Weck-Flut | Leerlauf 37,2 % → 99,81 % (auch am Gerät, 1.1) |
+| Warten je Objekt für TCP/UDP (ein Schlüssel je Socket), Konsole, epoll (05.12.) | `weckziel netz 48 300`: 47,0 → 1,1 Weckungen je Nachricht; 48 wartende Sockets neben Verkehr: 4356 → 128 Weckungen/s (TCG, SMP=2) |
+| `ultar-devd` ohne Sekundentakt (Bus und Ereignis-Socket in einem `poll`, 05.12.) | Linux-Test: höchstens 1 statt 4 Weckungen in 4 s Ruhe; QEMU: Dienst startet in `init-e2e.sh` |
+| Wartezeit auf einen Prozessor (`/proc/<pid>/schedstat` Feld 2) und `rusage` von `wait4` (05.12.) | `schlaftest`: 8 Rechner mit Wartezeit, utime/maxrss gefüllt |
 | Kern-Deskriptoren (`fdtest`) | 143 Prüfungen (auch am Gerät, 1.1) |
 | `seat` als Benutzer 848 mit dem Kern-Recht `device_nodes` | läuft (auch am Gerät, 1.1) |
 | `/proc/ultar/ident` (Gerätekennung, `fix/geraetekennung`) | 05.12.: SMBIOS-UUID/-Seriennummern, feste MAC, NVMe-/SATA-Seriennummer gelesen; 0400 root, Benutzer 1000 bekommt EACCES; virtio-MAC nicht gelistet |
@@ -114,7 +117,7 @@ E610: Erkennung, interne Schleife, MSI-X.
 | ext4 ohne Zwischenspeicher für Inodes und Verzeichnisse (Zwischenspeicher seit 05.12. gebaut, QEMU belegt; am Gerät nicht nachgemessen) | 3.12 |
 | `ultar-btd` wird im Leerlauf rund 125-mal je Sekunde geweckt; `ultar-voiced` braucht rund 3 % eines Kerns | 4.2b, Abschnitt 5 (Hinweis) |
 | WLAN: Beitritt scheiterte an Zugangspunkten mit gefülltem IV-Feld in EAPOL-Nachricht 3 (behoben bf4385d4, unbelegt); veraltete Meldung `gen-iwl FEHLER … W1a` | 4.3a, 4.3g |
-| TCP/UDP und die Konsole warten weiter global | 3.10 |
+| TCP/UDP und die Konsole warteten global (Abbild `634cfaa4`; seit 05.12. je Socket bzw. nur für Konsolen-Wartende gebaut, QEMU belegt; am Gerät nicht nachgemessen) | 3.10 |
 | `eth0` der E610: Kabel steckt, keine Verbindung | 4.8a |
 | `stage0` läuft in der Startkette des Beelink nicht (kein geprüfter Start) | 7.3a |
 

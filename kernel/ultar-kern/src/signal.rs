@@ -85,7 +85,7 @@ fn interrupt(p: &mut Proc, restart: bool) {
         Wait::Vfork(_) => return,
         Wait::Sleep(_) | Wait::Futex(_, _) | Wait::Signal => p.frame.rax = (-4i64) as u64,
     }
-    p.state = State::Ready;
+    p.make_ready();
 }
 
 /// Strg+C: SIGINT an alle Gruppen

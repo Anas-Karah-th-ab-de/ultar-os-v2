@@ -2,6 +2,13 @@
 // for exactly this object - and nobody is left asleep.
 //
 //   weckziel [threads] [rounds]   the test; verdict line "WECKZIEL: ALLES OK" or "WECKZIEL: FEHLER ..."
+//   weckziel netz [threads] [rounds]  the same with TCP and UDP sockets over the loopback (each thread
+//                                 waits for a socket of its own: read, poll, epoll_wait on TCP,
+//                                 read on UDP) - a segment for one socket must not wake the others;
+//                                 verdict line "WECKZIEL-NETZ: ALLES OK"
+//   weckziel leerlauf <sec> [sockets] [hz]  wake-ups per second while <sockets> threads wait in vain
+//                                 on TCP connections of their own and one more connection carries
+//                                 <hz> messages a second (100; 0: none - the machine at rest)
 //   weckziel stoerer <hz> <sec>   a source of events nobody waits for: writes and reads its own
 //                                 eventfd <hz> times a second (two events each) for <sec> seconds
 //
@@ -28,13 +35,19 @@
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/timerfd.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <time.h>
 #include <unistd.h>
 
-enum { KINDS = 6, MAX_THREADS = 256, LATE_MS = 500, LIMIT_MS = 5000 };
+enum { KINDS = 6, NET_KINDS = 4, MAX_THREADS = 256, LATE_MS = 500, LIMIT_MS = 5000 };
 // The word that ends a waiter (an eventfd takes no larger values than 2^64 - 2).
 #define STOP (1ULL << 40)
-static const char *KIND[KINDS] = {"read(pipe)", "read(eventfd)", "read(unix)", "poll(pipe)", "epoll(unix)", "select(eventfd)"};
+static const char *KIND[KINDS + NET_KINDS] = {"read(pipe)", "read(eventfd)", "read(unix)", "poll(pipe)", "epoll(unix)", "select(eventfd)",
+                                             "read(tcp)", "poll(tcp)", "epoll(tcp)", "read(udp)"};
+// Network kinds start here (`weckziel netz`); `net_listener`: the TCP socket their connections come from.
+enum { NET = KINDS };
+static int net_listener = -1;
 
 struct waiter {
     int kind, rd, wr, idle, ep;
@@ -69,11 +82,11 @@ static void fail(const char *what, int i) {
 
 // Waits until the waiter's object has data, the way its kind says; 0: the wait failed.
 static int wait_ready(struct waiter *w) {
-    if (w->kind == 3) {
+    if (w->kind == 3 || w->kind == NET + 1) {
         struct pollfd p[2] = {{w->rd, POLLIN, 0}, {w->idle, POLLIN, 0}};
         return poll(p, 2, -1) > 0 && (p[0].revents & (POLLIN | POLLHUP));
     }
-    if (w->kind == 4) {
+    if (w->kind == 4 || w->kind == NET + 2) {
         struct epoll_event e;
         return epoll_wait(w->ep, &e, 1, -1) == 1 && e.data.fd == w->rd;
     }
@@ -102,10 +115,52 @@ static void *waiter_main(void *arg) {
     return NULL;
 }
 
+// A UDP socket bound to a port of its own on the loopback; its address in `a`.
+static int udp_bound(struct sockaddr_in *a) {
+    socklen_t l = sizeof *a;
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    memset(a, 0, sizeof *a);
+    a->sin_family = AF_INET;
+    a->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (s < 0 || bind(s, (struct sockaddr *)a, sizeof *a) || getsockname(s, (struct sockaddr *)a, &l)) return -1;
+    return s;
+}
+
+// The two ends of a socket for a network waiter: `rd` the thread reads, `wr` the writer sends on.
+static int make_net(struct waiter *w, int kind) {
+    struct sockaddr_in a;
+    socklen_t l = sizeof a;
+    if (kind == NET + 3) {
+        w->rd = udp_bound(&a);
+        w->wr = socket(AF_INET, SOCK_DGRAM, 0);
+        return w->rd >= 0 && w->wr >= 0 && connect(w->wr, (struct sockaddr *)&a, sizeof a) == 0;
+    }
+    if (getsockname(net_listener, (struct sockaddr *)&a, &l)) return 0;
+    w->wr = socket(AF_INET, SOCK_STREAM, 0);
+    if (w->wr < 0 || connect(w->wr, (struct sockaddr *)&a, sizeof a)) return 0;
+    w->rd = accept(net_listener, NULL, NULL);
+    if (w->rd < 0) return 0;
+    if (kind == NET + 1) {
+        struct sockaddr_in b;
+        w->idle = udp_bound(&b); // a second socket in the same poll that never gets data
+        return w->idle >= 0;
+    }
+    return 1;
+}
+
 static int make_waiter(struct waiter *w, int kind) {
     int p[2], q[2];
     w->kind = kind;
     w->idle = w->ep = -1;
+    if (kind >= NET) {
+        if (!make_net(w, kind)) return 0;
+        if (kind == NET + 2) {
+            struct epoll_event e = {.events = EPOLLIN, .data.fd = w->rd};
+            w->ep = epoll_create1(0);
+            if (w->ep < 0 || epoll_ctl(w->ep, EPOLL_CTL_ADD, w->rd, &e)) return 0;
+        }
+        return pthread_create(&w->thread, NULL, waiter_main, w) == 0;
+    }
     if (kind == 0 || kind == 3) {
         if (pipe(p)) return 0;
         w->rd = p[0], w->wr = p[1];
@@ -224,18 +279,81 @@ static int stoerer(long hz, long sec) {
     return 0;
 }
 
+// The kernel's wake-up line of /proc/ultar/gruppen ("weckungen ..."), for a before/after look.
+static void wake_line(char *out, size_t len) {
+    char line[4096];
+    FILE *f = fopen("/proc/ultar/gruppen", "r");
+    snprintf(out, len, "-\n");
+    if (!f) return;
+    while (fgets(line, sizeof line, f))
+        if (!strncmp(line, "weckungen ", 10)) snprintf(out, len, "%s", line);
+    fclose(f);
+}
+
+// `weckziel leerlauf`: how many threads the kernel wakes per second while `idle` threads wait on TCP
+// connections that never get data and one more connection gets `hz` messages a second.
+static int leerlauf(long sec, int idle, long hz) {
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    char l0[4096], l1[4096];
+    unsigned long w0 = 0, w1 = 0;
+    if (idle < 0 || idle + 1 > MAX_THREADS || sec <= 0 || hz < 0) return 2;
+    net_listener = socket(AF_INET, SOCK_STREAM, 0);
+    if (net_listener < 0 || bind(net_listener, (struct sockaddr *)&a, sizeof a) || listen(net_listener, 64)) return 1;
+    for (int i = 0; i <= idle; i++) {
+        if (!make_waiter(&W[i], NET)) {
+            printf("weckziel: leerlauf: Socket %d nicht angelegt: %s\n", i, strerror(errno));
+            return 1;
+        }
+    }
+    nap_us(300000);
+    wake_line(l0, sizeof l0);
+    int counted = kernel_wakes(&w0);
+    uint64_t end = now_ms() + (uint64_t)sec * 1000, msgs = 0;
+    while (now_ms() < end) {
+        uint64_t v = 1;
+        if (hz == 0) {
+            nap_us(100000);
+            continue;
+        }
+        if (write(W[idle].wr, &v, 8) != 8) return 1;
+        msgs++;
+        nap_us(1000000 / hz);
+    }
+    if (counted) kernel_wakes(&w1);
+    wake_line(l1, sizeof l1);
+    printf("weckziel: leerlauf vorher: %s", l0);
+    printf("weckziel: leerlauf nachher: %s", l1);
+    printf("weckziel: leerlauf %ld s, %d wartende Sockets, %lu Nachrichten: %lu Weckungen/s (%.1f je Nachricht)\n", sec, idle,
+           (unsigned long)msgs, (w1 - w0) / (unsigned long)sec, msgs ? (double)(w1 - w0) / msgs : 0.0);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
+    if (argc >= 3 && !strcmp(argv[1], "leerlauf"))
+        _exit(leerlauf(atol(argv[2]), argc > 3 ? atoi(argv[3]) : 48, argc > 4 ? atol(argv[4]) : 100));
     if (argc >= 4 && !strcmp(argv[1], "stoerer"))
         return stoerer(atol(argv[2]), atol(argv[3]));
+    // `netz`: the waiters wait for sockets of the network stack instead
+    int net = argc > 1 && !strcmp(argv[1], "netz");
+    if (net) argv++, argc--;
     int n = argc > 1 ? atoi(argv[1]) : 48, rounds = argc > 2 ? atoi(argv[2]) : 300;
-    if (n < KINDS || n > MAX_THREADS || rounds < 1) {
-        printf("WECKZIEL: FEHLER Aufruf: weckziel [Faeden %d..%d] [Runden]\n", KINDS, MAX_THREADS);
+    int first = net ? NET : 0, kinds = net ? NET_KINDS : KINDS;
+    if (n < kinds || n > MAX_THREADS || rounds < 1) {
+        printf("WECKZIEL: FEHLER Aufruf: weckziel [netz] [Faeden %d..%d] [Runden]\n", kinds, MAX_THREADS);
         return 2;
     }
+    if (net) {
+        struct sockaddr_in a = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+        net_listener = socket(AF_INET, SOCK_STREAM, 0);
+        if (net_listener < 0 || bind(net_listener, (struct sockaddr *)&a, sizeof a) || listen(net_listener, 64)) {
+            printf("WECKZIEL: FEHLER lauschender TCP-Socket: %s\n", strerror(errno));
+            return 1;
+        }
+    }
     for (int i = 0; i < n; i++) {
-        if (!make_waiter(&W[i], i % KINDS)) {
-            printf("WECKZIEL: FEHLER Faden %d (%s) nicht angelegt: %s\n", i, KIND[i % KINDS], strerror(errno));
+        if (!make_waiter(&W[i], first + i % kinds)) {
+            printf("WECKZIEL: FEHLER Faden %d (%s) nicht angelegt: %s\n", i, KIND[first + i % kinds], strerror(errno));
             return 1;
         }
     }
@@ -317,9 +435,9 @@ int main(int argc, char **argv) {
     for (int i = 0; i < n; i++) {
         uint64_t stop = STOP;
         int k = W[i].kind;
-        if (i % 2 == 0 || k == 1 || k == 5) {
+        if (i % 2 == 0 || k == 1 || k == 5 || k == NET + 3) {
             if (write(W[i].wr, &stop, 8) != 8) fail("write (Ende)", i);
-        } else if (k == 2 || k == 4) {
+        } else if (k == 2 || k == 4 || k >= NET) {
             shutdown(W[i].wr, SHUT_RDWR);
         } else {
             close(W[i].wr);
@@ -336,6 +454,7 @@ int main(int argc, char **argv) {
         }
     }
     printf("weckziel: Ende aller Faeden nach %lu ms\n", (unsigned long)(now_ms() - t));
-    printf(failures ? "WECKZIEL: FEHLER %d\n" : "WECKZIEL: ALLES OK\n", failures);
+    // (the network run has a verdict line of its own: ci.sh wants both)
+    printf(failures ? "%s: FEHLER %d\n" : "%s: ALLES OK\n", net ? "WECKZIEL-NETZ" : "WECKZIEL", failures);
     return failures != 0;
 }
