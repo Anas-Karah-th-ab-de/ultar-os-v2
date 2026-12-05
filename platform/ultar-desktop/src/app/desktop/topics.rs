@@ -164,6 +164,15 @@ impl ServiceTopics {
         any |= drain(&self.vpn, |m| svc.vpn = Some(m));
         any |= drain(&self.handoff.state, |m| svc.mesh.state = Some(m));
         any |= self.signs.poll(&mut svc.signs);
+        any |= self.poll_people(d, now);
+        let calendar = drain(&self.calendar, |_| {});
+        follow_presence(d);
+        (any || calendar, calendar)
+    }
+
+    /// The mesh, the helper, dismissed notes and calls; whether anything changed.
+    fn poll_people(&self, d: &mut Desktop, now: u64) -> bool {
+        let mut any = false;
         let mut progress = Vec::new();
         any |= drain(&self.handoff.progress, |m| progress.push(m));
         crate::model::mesh::report(d, &progress);
@@ -201,9 +210,7 @@ impl ServiceTopics {
         });
         any |= drain(&self.phone.led, |m| crate::model::calls::led(d, &m, now));
         crate::model::calls::keep(d, now);
-        let calendar = drain(&self.calendar, |_| {});
-        follow_presence(d);
-        (any || calendar, calendar)
+        any
     }
 }
 
