@@ -1,10 +1,47 @@
 # Intel NPU driver – "AI Boost" (Ultar kernel)
 
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device through VFIO only (NPU of server .8, 2026-12-03: NPUTEST, ACCELTEST); directly on the Beelink only detection (2026-12-05); no inference
+
+## Purpose
+
 Area: drivers (kernel part). Target: **T2** Beelink GTi15 Ultra, NPU 3720 `8086:7d1d` (Meteor Lake / Arrow Lake-H;
 `8086:ad1d` Arrow Lake-S is the same generation). Goal: inference on the NPU for local models, through the Ultar
 kernel, without Linux.
 
-## 0. State and open points
+## Structure
+
+### Layout
+
+| Part | Where | What |
+|---|---|---|
+| Pure logic | `drivers/kernel/intel-npu/` (crate `ultar-intel-npu`, `no_std` + `alloc`, no `unsafe`) | `hw` (two register blocks, bounded polls), `regs`, `ident` (ids, generation, address ranges), `optin`, `pll` (fuses, work point), `power` (D0i3, up, IP reset, down, hardware version), `fw`, `state` (read-only facts); for N1–N3: `mmu`, `ctx`, `mem`, `space`, `layout`, `bootparams`, `ipc`, `job`, `irq`, `device`, `uapi`. Tested against `sim.rs`. |
+| Kernel module | `kernel/ultar-kern/src/drivers/intel_npu/` (`mod.rs`, `hw.rs`, `guard.rs`, `run.rs`, `irq.rs`, `test.rs`), `svcdev/accel.rs` | PCI driver `intel-npu`, MMIO over BAR0 (IP) and BAR4 (buttress) with bounds checks, opt-in, `intel-npu=` report line, NPUTEST; bring-up, job queue, interrupt, the node `/dev/accel/accel0`. |
+| Test on the machine | `tools/kern-test/npu-passthrough.sh` | NPU → vfio-pci → Ultar kernel under KVM, verdict, always given back. |
+| Level Zero test | `tools/kern-test/npu-laufzeit/zetest.c`, `zetest-medium.sh` | ZETEST: Intel's user-space driver and the Level Zero loader on the test medium (`EXTRA=<dir> BINS=<dir> npu-passthrough.sh`). |
+
+### Sequences (as implemented, NPU 3720)
+
+* **Work point** (clock): wait until the request channel is free → min/max ratio, target ratio + preference `0x80`,
+  configuration (`0x0202`: two tiles, divider 4/3; `0` for off) → send → wait for the channel, the PLL lock and the
+  ready bit (1.5 s each). Ratio × 50 MHz × 2/3 = frequency.
+* **Power-up:** work point 0 (clears a stale request; failure only noted) → leave D0i3 (failure only noted) → work
+  point on → IP block answers (always-on reset bit reads 0, 100 µs) → host subsystem resets cleared, interconnect
+  quiescent (request/accept/deny all 0) → idle generator off → power island of the processor: trickle, ≥ 500 ns,
+  main switch, status within 5 ms → clocks on, isolation off, resets released, "active" set → host interconnect and
+  top interconnect requested and accepted, not denied.
+* **Power-down:** IP reset through the buttress, then work point 0; both steps run, the first error is reported.
+* **Polls** never accept a register that reads all ones (an unpowered block reads so); at the time limit that
+  counts as "device gone".
+
+### Sources
+
+Linux `drivers/accel/ivpu` (GPL – description only): `ivpu_hw.c`, `ivpu_hw_btrs.c`, `ivpu_hw_btrs_reg.h`,
+`ivpu_hw_ip.c`, `ivpu_hw_ip_reg.h`, `ivpu_fw.c`, `vpu_boot_api.h` (read at commit `8d7fe98`). For N1–N3:
+`ivpu_mmu.c`, `ivpu_mmu_context.c`, `ivpu_ipc.c`, `ivpu_jsm_msg.c`, `ivpu_job.c`, `include/uapi/drm/ivpu_accel.h`.
+
+## Behaviour and limits
+
+### Stages and findings
 
 | Stage | What | State |
 |---|---|---|
@@ -12,14 +49,14 @@ kernel, without Linux.
 | N1 | The NPU's MMU (stream table, context descriptors, 4-level page tables), firmware image and boot parameters in NPU memory, start of the NPU's processor, IPC channel, boot message, heartbeat | **done, run on hardware** (03.12.2026, NPU of server .8 through VFIO): firmware `20260630*MTL_CLIENT_SILICON-NVR+NN-deployment` boots in 0.66 s, boot message, heartbeat; twice in a row |
 | N2 | Job interface (OS scheduling): job queue, doorbell, JOB_DONE; command buffers (fill, copy, fence, inference) | **done, run on hardware** (03.12.2026): job 1 (fill 1 KiB, copy 1 KiB, fence) finished in 97 ms, memory checked; `NPUTEST: ALLES OK` |
 | N3 | User interface: the Linux `ivpu` uAPI on `/dev/accel/accel0` (version, parameters, buffer create/info/close, mmap, submit, wait), one job context per open file, power-down when idle with contexts kept | **done, run on hardware** (03.12.2026, NPU of server .8 through VFIO): the program `acceltest` runs jobs through its own mappings - `ACCELTEST: ALLES OK` (see point 8) |
-| N4 | Intel's user-space NPU driver (Level Zero, MIT) and OpenVINO unchanged; NPU backend in `ultar-llm` for small models | open |
+| N4 | Intel's user-space NPU driver (Level Zero, MIT) and OpenVINO unchanged; NPU backend in `ultar-llm` for small models | **Level Zero only:** ZETEST ran six steps ok through VFIO (03.12.2026), without a closing verdict line. OpenVINO inference with a model: **not run**. NPU backend in `ultar-llm`: **not built** – the NPU is not connected to the model service |
 
 1. **Hardware run** (`tools/kern-test/npu-passthrough.sh <ultar-kern.efi>` on the Beelink: NPU → vfio-pci → Ultar
    kernel under KVM, always given back to `intel_vpu`; logs `/root/ultar-test/npu-run1.log`, `gt-run1.log`): two
    runs with opt-in, one without (`OPTIN=0` → `READ-ONLY OK`). The first run showed that the IP block reports
    `0x36`/`0x30` in the generation/SoC fields of its hardware version (the two-tile SKU `0x3630`), not the IP
    generation 37 – the self test compares with that now. Under VFIO only (no bare-metal start).
-2. **No inference yet.** The NPU's processor runs its firmware and executes command buffers (N1, N2), also from
+2. **No inference.** The NPU's processor runs its firmware and executes command buffers (N1, N2), also from
    programs (N3); a network has not run on it: that needs Intel's user-space driver and OpenVINO (N4).
    What the first hardware run of N1/N2 taught (03.12.2026):
    * The context descriptor table must be the full 16 KiB (256 descriptors). With one page the MMU reported
@@ -31,10 +68,10 @@ kernel, without Linux.
    * Under VFIO only so far (server .8); not started directly on a machine.
 3. **No public specification.** Register offsets and the order of steps come from reading the Linux `ivpu` driver
    (GPL) as a description; the code is written for the Ultar kernel and copies none of it.
-4. **Firmware.** `vpu_37xx_v1.bin` (linux-firmware `intel/vpu/`, redistributable) – only its header is parsed so
-   far; a signed `.utr` package `intel-npu-fw` with the licence text comes with N1.
-5. **No driver package yet.** The driver is built into the kernel and binds only with the opt-in; a manifest under
-   `drivers/manifests/` follows with N1, so the package plan still lists the NPU as driverless.
+4. **Firmware.** `vpu_37xx_v1.bin` (linux-firmware `intel/vpu/`, redistributable). The kernel looks for it at
+   `/boot/efi/firmware/vpu_37xx_v1.bin`, then `/firmware/vpu_37xx_v1.bin` (`intel_npu/run.rs`). There is no signed
+   firmware package `intel-npu-fw` in the tree.
+5. **No driver package.** The driver is built into the kernel; `drivers/manifests/` has no manifest for the NPU.
 6. **Interrupts.** The NPU's MSI is wired (03.12.2026, `drivers/intel_npu/irq.rs`, logic `irq.rs` of the crate):
    sources are the IPC queue and the MMU's three lines; the buttress' own sources (ATS/UFI errors) stay masked.
    The handler acknowledges and masks what fired and wakes the waiters; the next look at the queues lets the
@@ -43,7 +80,8 @@ kernel, without Linux.
    device wake-up - it was paced to one pass per millisecond, which alone held every waiter (also the GPU's)
    for up to 1 ms. Without MSI the waiters are woken by the fast timer (250 us) as before. Requests inside the
    kernel (boot, doorbell registration, heartbeat) still poll.
-7. **Opt-in.** Without `ultar.intel_npu=on` (boot option) or `\ultar\intel-npu` (`on`) the probe only reads the
+7. **Opt-in** (the file `\ultar\intel-npu` takes `auto|on|off`; what `auto` allows was not re-read for this
+   document – unchecked). Without `ultar.intel_npu=on` (boot option) or `\ultar\intel-npu` (`on`) the probe only reads the
    buttress and reports `not driven, read only (…)`. With it the probe enables the device and reads; the power
    cycle runs only in the self test.
 
@@ -107,30 +145,22 @@ kernel, without Linux.
 What the NPU brings for local models (to be measured in N4, no numbers promised here): low power draw for small
 and medium models with fixed shapes through OpenVINO; large models belong on the GPU or the processor.
 
-## 1. Layout
+## Verification
 
-| Part | Where | What |
-|---|---|---|
-| Pure logic | `drivers/kernel/intel-npu/` (crate `ultar-intel-npu`, `no_std` + `alloc`, no `unsafe`) | `hw` (two register blocks, bounded polls), `regs`, `ident` (ids, generation, address ranges), `optin`, `pll` (fuses, work point), `power` (D0i3, up, IP reset, down, hardware version), `fw` (header checks), `state` (read-only facts). Tested against `sim.rs`. |
-| Kernel module | `kernel/ultar-kern/src/drivers/intel_npu.rs` | PCI driver `intel-npu`, MMIO over BAR0 (IP) and BAR4 (buttress) with bounds checks, opt-in, `intel-npu=` report line, NPUTEST. Two `unsafe` (volatile load/store) with `// SAFETY:`. |
-| Test on the machine | `tools/kern-test/npu-passthrough.sh` | NPU → vfio-pci → Ultar kernel under KVM, verdict, always given back. |
+What is proven, by level – each line is a separate claim:
 
-## 2. Sequences (as implemented, NPU 3720)
+| What | Evidence |
+|---|---|
+| Pure logic (`ultar-intel-npu`) | host tests against `sim.rs` and a fake NPU (in `tools/kern-test/ci.sh`) |
+| Driver N0 (power-up, hardware version, power-down) | device through VFIO, 24.11.2026: `NPUTEST: ALLES OK`, `READ-ONLY OK` |
+| Driver N1/N2 (MMU, firmware boot, heartbeat, jobs) | device through VFIO (NPU of server .8), 03.12.2026: `NPUTEST: ALLES OK` |
+| Interface N3 (`/dev/accel/accel0`, commit 04a5d663) | device through VFIO, 03.12.2026: `ACCELTEST: ALLES OK`; with the interrupt 116 µs mean per job (1.0 ms before) |
+| Level Zero (N4, first part) | ZETEST through VFIO, 03.12.2026: six steps ok (`zeInit` … buffer); the log has **no** `ZETEST: ALLES OK` line. Program and medium script are in the tree (commit dad383cc); 814cdbdd fixed that the run ended before ZETEST. A later complete run is not recorded in the repository |
+| OpenVINO inference with a model | **none** – never run |
+| Connection to the model service | **none** – `ultar-llm` has no NPU branch; outside `tools/kern-test` nothing opens `/dev/accel` |
+| Directly on the Beelink (no VFIO) | 05.12.2026: detected, off (`NPU 3720 … off; powered down until used; 0 interrupt(s)`, MSI vector 0x90); no job |
 
-* **Work point** (clock): wait until the request channel is free → min/max ratio, target ratio + preference `0x80`,
-  configuration (`0x0202`: two tiles, divider 4/3; `0` for off) → send → wait for the channel, the PLL lock and the
-  ready bit (1.5 s each). Ratio × 50 MHz × 2/3 = frequency.
-* **Power-up:** work point 0 (clears a stale request; failure only noted) → leave D0i3 (failure only noted) → work
-  point on → IP block answers (always-on reset bit reads 0, 100 µs) → host subsystem resets cleared, interconnect
-  quiescent (request/accept/deny all 0) → idle generator off → power island of the processor: trickle, ≥ 500 ns,
-  main switch, status within 5 ms → clocks on, isolation off, resets released, "active" set → host interconnect and
-  top interconnect requested and accepted, not denied.
-* **Power-down:** IP reset through the buttress, then work point 0; both steps run, the first error is reported.
-* **Polls** never accept a register that reads all ones (an unpowered block reads so); at the time limit that
-  counts as "device gone".
+## Open
 
-## 3. Sources
-
-Linux `drivers/accel/ivpu` (GPL – description only): `ivpu_hw.c`, `ivpu_hw_btrs.c`, `ivpu_hw_btrs_reg.h`,
-`ivpu_hw_ip.c`, `ivpu_hw_ip_reg.h`, `ivpu_fw.c`, `vpu_boot_api.h` (read at commit `8d7fe98`). For N1–N3:
-`ivpu_mmu.c`, `ivpu_mmu_context.c`, `ivpu_ipc.c`, `ivpu_jsm_msg.c`, `ivpu_job.c`, `include/uapi/drm/ivpu_accel.h`.
+* OFFEN-PLAN 4.5c – NPU inference: compiler and OpenVINO, a network that computes, an NPU branch in `ultar-llm`, a
+  job directly on the device.
