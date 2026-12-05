@@ -91,7 +91,12 @@ fn two_devices() -> ultar_bus::messages::mesh::MeshState {
     use ultar_bus::messages::mesh::{DeviceKind, Grant, MeshState, Peer};
     let mut near = Peer::new("phone-id", "KM One", DeviceKind::Phone);
     (near.paired, near.reachable) = (true, true);
-    near.set_grants(vec![Grant::Files, Grant::Clipboard, Grant::Call, Grant::View]);
+    near.set_grants(vec![
+        Grant::Files,
+        Grant::Clipboard,
+        Grant::Call,
+        Grant::View,
+    ]);
     let mut away = Peer::new("tab-id", "Tab", DeviceKind::Tablet);
     away.paired = true;
     away.set_grants(vec![Grant::Control, Grant::Compute, Grant::Model]);

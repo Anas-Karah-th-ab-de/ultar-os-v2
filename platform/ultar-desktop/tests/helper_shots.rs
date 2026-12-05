@@ -43,7 +43,12 @@ fn running(h: &mut Harness) {
     helper.ask("Tidy up and tell Sami I am late");
     for p in [
         step("list_apps", Area::Apps, "", StepOutcome::Done),
-        step("close_app", Area::Apps, "org.ultar.office", StepOutcome::NotConfirmed),
+        step(
+            "close_app",
+            Area::Apps,
+            "org.ultar.office",
+            StepOutcome::NotConfirmed,
+        ),
         step("eject", Area::Storage, "usb-1", StepOutcome::Failed),
         step("power_off", Area::Power, "", StepOutcome::NotAllowed),
         step("open_app", Area::Apps, "org.ultar.phone", StepOutcome::Done),
