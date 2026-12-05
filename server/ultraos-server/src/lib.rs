@@ -135,6 +135,14 @@ impl Config {
     }
 }
 
+/// The TURN/STUN server the call clients are sent to (coturn with `use-auth-secret`).
+pub struct Turn {
+    /// coturn use-auth-secret (its own secret, not the token key).
+    pub secret: String,
+    /// Public TURN/STUN host (not behind the CDN proxy).
+    pub host: String,
+}
+
 /// Shared state of all request handlers.
 pub struct AppState {
     /// The database.
@@ -151,10 +159,8 @@ pub struct AppState {
     pub wg_server_pubkey: String,
     /// WireGuard endpoint.
     pub wg_endpoint: String,
-    /// coturn use-auth-secret (its own secret, not the token key).
-    pub turn_secret: String,
-    /// Public TURN/STUN host (not behind the CDN proxy).
-    pub turn_host: String,
+    /// The TURN/STUN server for calls.
+    pub turn: Turn,
     /// File store for packages and system images.
     pub files: FileStore,
     /// Per-client rate limiter.
@@ -184,8 +190,10 @@ impl AppState {
             wg_next: AtomicU32::new(wg_start),
             wg_server_pubkey: config.wg_server_pubkey,
             wg_endpoint: config.wg_endpoint,
-            turn_secret: config.turn_secret,
-            turn_host: config.turn_host,
+            turn: Turn {
+                secret: config.turn_secret,
+                host: config.turn_host,
+            },
             files: FileStore::new(config.files_dir),
             limiter: RateLimiter::new(config.limits, clock.clone()),
             trusted_proxies: config.trusted_proxies,
