@@ -153,7 +153,7 @@ fn cover_user(view: &mut View, middle: NodeId, s: &LockState) -> Result<(), UiEr
         .add(middle, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
     view.ui
         .add(who, Icon::new(IconId::User).color(ColorRole::TextMuted))?;
-    let strong = TextSpec::new(TypeSize::S16).weight(Weight::Semibold);
+    let strong = TextSpec::new(TypeSize::S17).weight(Weight::Semibold);
     view.ui
         .add(who, Text::new(Label::data(&user.display_name)).spec(strong))?;
     Ok(())

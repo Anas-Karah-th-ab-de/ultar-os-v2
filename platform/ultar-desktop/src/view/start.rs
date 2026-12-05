@@ -89,7 +89,7 @@ pub fn build(
 
 /// A section's title.
 pub(super) fn title(view: &mut View, parent: NodeId, key: &str) -> Result<NodeId, UiError> {
-    let spec = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+    let spec = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
     view.ui.add(parent, Text::new(Label::key(key)).spec(spec))
 }
 
