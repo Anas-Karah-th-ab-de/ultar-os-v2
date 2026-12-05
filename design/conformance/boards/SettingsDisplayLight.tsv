@@ -43,9 +43,9 @@ SettingsDisplayLight	41	display.select	radio	Display 3: Dell 24″	0	false	754	2
 SettingsDisplayLight	42	display.mode	radio	ExtendOne desktop across all displays	0	true	337	498.5	195.33	121.5	238,240,243	1440	900	light	en	40
 SettingsDisplayLight	43	display.mode	radio	MirrorThe same picture on the chosen displays	0	false	544.33	498.5	193.34	121.5	255,255,255	1440	900	light	en	40
 SettingsDisplayLight	44	display.mode	radio	Only one displayThe other displays are switched off	0	false	749.67	498.5	193.33	121.5	255,255,255	1440	900	light	en	40
-SettingsDisplayLight	45	display.nightlight	switch	Night light	0	true	855	667	48	32	138,103,0	1440	900	light	en	40
+SettingsDisplayLight	45	display.nightlight	switch	Night light	0	true	855	667	48	32	122,91,0	1440	900	light	en	40
 SettingsDisplayLight	46	display.nightlight.more	button	Night light: schedule and warmth	0	-	911	667	32	32	255,255,255	1440	900	light	en	40
-SettingsDisplayLight	47	display.remember	switch	Remember window positions per display	0	true	895	726	48	32	138,103,0	1440	900	light	en	40
+SettingsDisplayLight	47	display.remember	switch	Remember window positions per display	0	true	895	726	48	32	122,91,0	1440	900	light	en	40
 SettingsDisplayLight	48	display.bar	button	Show the bar: On all displays	0	-	791.42	783.5	151.58	32	255,255,255	1440	900	light	en	40
 SettingsDisplayLight	49	display.lid	button	Lid closed with an external display: Keep working on the external display	0	-	631.97	840	311.03	32	255,255,255	1440	900	light	en	40
 SettingsDisplayLight	50	display.resolution	button	Resolution: 3840 × 2160 (recommended)	0	-	1139.75	279	251.25	32	255,255,255	1440	900	light	en	40
@@ -54,4 +54,4 @@ SettingsDisplayLight	52	display.refresh	button	Refresh rate: 60 Hz	0	-	1301.77	4
 SettingsDisplayLight	53	display.orientation	button	Orientation: Landscape	0	-	1265.73	469.5	125.27	32	255,255,255	1440	900	light	en	40
 SettingsDisplayLight	54	display.hdr	switch	HDR	1	false	1343	527	48	32	91,98,112	1440	900	light	en	40
 SettingsDisplayLight	55	display.profile	button	Colour profile: Automatic (sRGB)	0	-	1218.64	584.5	172.36	32	255,255,255	1440	900	light	en	40
-SettingsDisplayLight	56	display.brightness	slider	Brightness of the built-in display	0	-	1151	641	180	32	138,103,0	1440	900	light	en	40
+SettingsDisplayLight	56	display.brightness	slider	Brightness of the built-in display	0	-	1151	641	180	32	122,91,0	1440	900	light	en	40

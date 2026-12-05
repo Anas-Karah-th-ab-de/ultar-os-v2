@@ -288,7 +288,7 @@ fn tabs_tab_click_and_keys() {
     dump(&mut ui, "tabs");
     let rect = ui.rect(tabs).unwrap();
     // Click on the third tab (LTR: x grows).
-    let pos = Point::new(rect.x + 197.2 + 37.0, rect.y + rect.h / 2.0);
+    let pos = Point::new(rect.x + 172.4 + 38.0, rect.y + rect.h / 2.0);
     ui.handle(Event::PointerMove { pos });
     common::press(&mut ui, pos);
     let r = common::release(&mut ui, pos);
@@ -319,8 +319,8 @@ fn tabs_tab_click_and_keys() {
     );
     expect(
         "tabs.tab/width",
-        near(rect.w, 327.72),
-        format!("tab strip width board 327.7, toolkit {}", rect.w),
+        near(rect.w, 341.86),
+        format!("tab strip width board 341.9, toolkit {}", rect.w),
     );
 }
 

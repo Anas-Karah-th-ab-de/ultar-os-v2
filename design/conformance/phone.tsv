@@ -40,7 +40,7 @@ PhoneIncoming	1	account.copy	نسخ رقم Ultar	1088.36	3.5	32	32	-
 PhoneIncoming	2	win.min	تصغير	76	3.5	32	32	-
 PhoneIncoming	3	win.max	تكبير	40	3.5	32	32	-
 PhoneIncoming	4	win.close	إغلاق	4	3.5	32	32	-
-PhoneIncoming	5	phone.decline	رفض	713.03	504.19	89.42	32	fill:84.42:16.0:27,31,39;border:44.71:0.5:236,98,90
+PhoneIncoming	5	phone.decline	رفض	713.03	504.19	89.42	32	fill:84.42:16.0:27,31,39;border:44.71:0.5:240,110,102
 PhoneIncoming	6	phone.decline.msg	رفض برسالة	566.48	504.19	130.55	32	fill:125.55:16.0:27,31,39;border:65.28:0.5:111,119,137
 PhoneIncoming	7	phone.accept	ردّ	477.55	504.19	72.94	32	fill:67.94:16.0:212,167,44;border:36.47:0.5:212,167,44
 PhoneInCall	1	account.copy	نسخ رقم Ultar	1088.36	3.5	32	32	-
@@ -54,4 +54,4 @@ PhoneInCall	8	phone.hold	تعليق	644	705.61	104	70.39	fill:99:35.2:27,31,39;b
 PhoneInCall	9	phone.video	الفيديو	532	705.61	104	70.39	fill:99:35.2:35,40,51;border:52.0:0.5:212,167,44
 PhoneInCall	10	phone.camera	تبديل الكاميرا	420	705.61	104	70.39	fill:99:35.2:27,31,39;border:52.0:0.5:111,119,137
 PhoneInCall	11	phone.share	مشاركة الشاشة	308	705.61	104	70.39	fill:99:35.2:27,31,39;border:52.0:0.5:111,119,137
-PhoneInCall	12	phone.hangup	إنهاء المكالمة	196	705.61	104	70.39	fill:99:35.2:27,31,39;border:52.0:0.5:236,98,90
+PhoneInCall	12	phone.hangup	إنهاء المكالمة	196	705.61	104	70.39	fill:99:35.2:27,31,39;border:52.0:0.5:240,110,102
