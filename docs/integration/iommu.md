@@ -1,6 +1,6 @@
 # IOMMU (Intel VT-d) – DMA-Schutz im Ultar-Kern
 
-Stand: 05.12.2026 · geprüft gegen `main` ddef2a80 (Zweig `fix/iommu-isolation`) · Beleg: Gerät für V1 (05.12.2026: `VT-d 7.0: 2/2 unit(s) on`, DMA-Schutz bis 100 352 MiB); QEMU für V1c (05.12.2026)
+Stand: 05.12.2026 · geprüft gegen `main` d2e2224c (Zweig `fix/7.12-dma-domaenen`) · Beleg: Gerät für V1 (05.12.2026: `VT-d 7.0: 2/2 unit(s) on`, DMA-Schutz bis 100 352 MiB); QEMU für V1c und V2 (05.12.2026)
 
 ## Zweck
 
@@ -12,10 +12,14 @@ ist, löst einen Fehler aus statt eines Zugriffs. Der Kern schaltet VT-d in `mai
 
 ## Aufbau
 
-Code: `kernel/ultar-kern/src/iommu.rs` (Hardware, Tabellen im Speicher) und `kernel/ultar-kern/src/iommu/dmar.rs`
-(DMAR-Tabelle lesen: Einheiten, Geräte-Scopes, RMRR, zuständige Einheit); ACPI-Tabellen findet
+Code: `kernel/ultar-kern/src/iommu.rs` (Hardware, Einschalten, Zustand), `iommu/dmar.rs` (DMAR-Tabelle lesen:
+Einheiten, Geräte-Scopes, RMRR mit ihren Geräte-Scopes, zuständige Einheit), `iommu/domains.rs` (Tabellen und Domänen
+bauen und prüfen), `iommu/tables.rs` (zweite Ebene, Wurzel- und Kontexttabellen im Speicher), `iommu/dma.rs`
+(`dma_alloc`/`dma_free`, Übergangsliste, Invalidierung, `/proc/ultar/iommu`); ACPI-Tabellen findet
 `kernel/ultar-kern/src/acpi.rs`. Die Rechnung als reine, host-getestete Funktionen in `drivers/kernel/iommu` (Crate
-`ultar-iommu`: `normalize`, `Pages`, `context_entry`, `domains_supported`, `device_domain`, `outcome`).
+`ultar-iommu`: `normalize`, `Pages`, `context_entry`, `domains_supported`, `device_domain`, `outcome`; `table`:
+Seiten ein- und austragen und die Tabelle ablaufen über den Trait `Memory`; `space`: Seiten einer Domäne mit Zahl
+ihrer Nutzer).
 
 - **DMAR** (ACPI): nennt die Remapping-Einheiten (DRHD) mit Registerbasis (`units`, ohne feste Obergrenze – die
   Länge der Tabelle begrenzt sie). Die erste CAP bestimmt die Adressbreite (SAGAW: Bit 9 = 39 Bit/3 Ebenen, Bit 10 =
@@ -23,7 +27,7 @@ Code: `kernel/ultar-kern/src/iommu.rs` (Hardware, Tabellen im Speicher) und `ker
   64 Einheiten (`MAX_UNITS`); nennt die DMAR mehr, bleiben die übrigen aus, ihre Geräte ohne Treiber, und der
   Zustand ist `Partial`, nie `Complete` (`ultar_iommu::outcome`: „vollständig“ nur, wenn jede genannte Einheit
   übersetzt; keine eingeschaltet → `Failed`).
-- **Zweite Ebene** (`build_slpt`): die Arbeitsspeicher-Bereiche der Firmware-Karte (`ram_regions`: Typen 1–7, 9, 10;
+- **Tabelle mit dem ganzen RAM** (`build_slpt`, `FULL`, nur noch für die Übergangsliste): die Arbeitsspeicher-Bereiche der Firmware-Karte (`ram_regions`: Typen 1–7, 9, 10;
   keine Löcher, kein reservierter Speicher, kein MMIO) und die reservierten Bereiche, die die Firmware für ihre
   Geräte nennt (RMRR der DMAR-Tabelle, `reserved_regions`, ohne feste Obergrenze) – sie bleiben 1:1 erreichbar, wie
   es die VT-d-Spezifikation verlangt. Beide zusammen werden auf ganze 4-KiB-Seiten gebracht, sortiert,
@@ -38,14 +42,31 @@ Code: `kernel/ultar-kern/src/iommu.rs` (Hardware, Tabellen im Speicher) und `ker
 - **Geräte-Scopes** (`scopes`, `owner`): je DRHD die PCI-Endpunkte (Typ 1) und Brücken-Hierarchien (Typ 2,
   Busbereich aus der Brücke gelesen) sowie das Flag INCLUDE_PCI_ALL; ein Gerät gehört zur Einheit, die es nennt,
   sonst zur INCLUDE_PCI_ALL-Einheit.
-- **Domäne je Gerät** (`Domain`, `DOMAINS`, `build_root`): jedes Gerät des PCI-Scans (`init(…, devs)`) bekommt
-  eine eigene Domain-ID (2, 3, … in Scan-Reihenfolge, `device_domain`; reicht CAP.ND nicht, bleibt das Gerät in
-  der gemeinsamen Domäne) und eine eigene zweite Ebene; sein Kontexteintrag (TT=00, nur zweite Ebene) trägt beides.
-  Busse mit solchen Geräten haben eine eigene Kontexttabelle. **Jede andere** Bus/Gerät/Funktion (später
-  eingesteckte Geräte, DMA-Aliasse, leere Steckplätze) zeigt auf die gemeinsame zweite Ebene (Domäne 1). Stufe 1
-  füllt **jede** Domäne mit derselben Abbildung (RAM + RMRR) – die Trennung wirkt also noch nicht auf den
-  erreichbaren Speicher (OFFEN-PLAN 7.12). `domain_of` nennt die Domäne eines Geräts; `report` schreibt sie zu
-  jedem aufgezeichneten DMA-Fehler.
+- **Domäne je Gerät** (`Domain`, `DOMAINS`, `build_root`, `domains::build`): jedes Gerät des PCI-Scans
+  (`init(…, devs)`) bekommt eine eigene Domain-ID (2, 3, … in Scan-Reihenfolge, `device_domain`; reicht CAP.ND
+  nicht, bleibt das Gerät in der gemeinsamen Domäne) und eine eigene zweite Ebene; sein Kontexteintrag (TT=00, nur
+  zweite Ebene) trägt beides. Busse mit solchen Geräten haben eine eigene Kontexttabelle. Beim Start bildet die
+  Tabelle eines Geräts **nur die RMRR-Bereiche ab, deren Geräte-Scope dieses Gerät nennt** (Endpunkt oder Brücke
+  davor) – keinen RAM. **Jede andere** Bus/Gerät/Funktion (später eingesteckte Geräte, DMA-Aliasse, leere
+  Steckplätze) zeigt auf die gemeinsame Domäne 1, die nur alle RMRR-Bereiche abbildet. `domain_of` nennt die Domäne
+  eines Geräts; `report` schreibt sie zu jedem aufgezeichneten DMA-Fehler.
+- **DMA-Puffer je Gerät** (`iommu/dma.rs`): `dma_alloc(DmaDev::of(d), n)` teilt `n` genullte Seiten zu
+  (`mem::alloc_pages`) und trägt sie 1:1 (IOVA = phys) als 4-KiB-Seiten in die Tabelle der Gerätedomäne ein
+  (`ultar_iommu::table::map_run`; fehlt Tabellenspeicher, wird zurückgenommen und `None` geliefert); bei CAP.CM
+  (Caching-Mode, z. B. QEMU) folgt eine IOTLB-Leerung der Domäne. `dma_free(addr, n)` sucht den Puffer in der
+  Liste der Zuteilungen (falscher Zeiger oder Länge: Zeile im Protokoll, Speicher bleibt belegt), trägt seine
+  Seiten aus, leert die IOTLB der Domäne auf jeder eingeschalteten Einheit (domänenselektiv, IIRG=10, mit
+  Drain-Bits, wo CAP.DRD/DWD es anbieten; vorher Write-Buffer-Flush bei CAP.RWBF) und gibt **erst danach** den
+  Speicher frei. Eine Seite mit mehreren Nutzern (RMRR, Puffer in derselben Seite) bleibt, bis der letzte geht
+  (`ultar_iommu::space::Space`). Tabellenwrites gehen bei Einheiten ohne kohärenten Tabellenzugriff (ECAP.C=0)
+  mit `clflush` in den Speicher. Änderungen laufen mit gesperrten Unterbrechungen unter der Sperre `DOMAINS`.
+  Ohne VT-d ist `dma_alloc` gleich `mem::alloc_pages`.
+- **Übergangsliste** (`dma::UEBERGANG`): Treiber, die noch nicht umgestellt sind – `gen-iwl`, `intel-display`,
+  `nvidia-display`, `intel-npu`, `usb4`. Vor jedem `probe` (`devices::probe_with_slots`) ruft der Kern
+  `iommu::attach`; für einen Treiber der Liste schreibt es den Kontexteintrag des Geräts auf die Tabelle mit dem
+  ganzen RAM (`FULL`) um und leert Kontext-Zwischenspeicher (CCMD, CIRG=10) und IOTLB der Domäne – **nur diese
+  Domänen**; bis zum nächsten Start. Die Liste steht im Startprotokoll (`transition list …`), bei jedem Umschalten
+  (`whole RAM - transition list`), in `/proc/ultar/iommu` und im Konsolenbefehl `iommu`.
 - **Geschützte Bereiche der Firmware** (`pmr_off`, Register PMEN): werden abgeschaltet, wenn die Firmware sie
   eingeschaltet hinterlassen hat; bestätigt die Einheit das Abschalten nicht (Zeitüberschreitung), gilt sie als
   nicht eingeschaltet.
@@ -69,17 +90,28 @@ Root/Context-Entry, Second-Level Translation, Register (CAP/ECAP/GCMD/GSTS/RTADD
 | V1 | DMAR lesen, jede Remapping-Einheit einschalten; eine gemeinsame zweite Übersetzungsebene bildet nur den RAM der Firmware-Karte (und die RMRR-Bereiche) 1:1 ab, sonst nichts; Standard-Domäne für alle Bus/Gerät/Funktion | gebaut; QEMU und Gerät |
 | V1b | Fail-closed (Audit 05.12.2026): Geräte-Scopes, Zuordnung Gerät → Einheit, Treiber nur hinter eingeschalteter Einheit, „an“ nur bei allen Einheiten, PMR-Zeitüberschreitung als Fehler, RAM-Bereiche statt `[0, RAM-Spitze)` | gebaut; QEMU (05.12.2026: 8 Scopes, alle Geräte gebunden, DHCP); am Gerät noch zu bestätigen |
 | V1c | Audit 05.12.2026: 4-KiB-Seiten an unausgerichteten Rändern statt aufgerundeter 2-MiB-Seiten; eigene Domain-ID und eigene zweite Ebene je Gerät des Scans (gemeinsame Domäne 1 für den Rest); keine Obergrenze von 8 Einheiten mehr (höchstens 64 eingeschaltet, darüber `Partial`); RMRR ohne Obergrenze; Selbstprüfung der Tabellenränder | gebaut; Linux (15 Tests `ultar-iommu`); QEMU (05.12.2026, s. Prüfung); am Gerät noch zu bestätigen |
-| V2 | eine eigene Domäne je Gerät mit **nur seinen** DMA-Puffern (statt des ganzen RAM) | Infrastruktur gebaut (V1c), Befüllung nicht – die Treiber teilen ihre DMA-Puffer mit `mem::alloc_pages` ohne Gerätebezug zu (rund 100 Aufrufe in `drivers/`), Bildschirmtreiber lesen zudem Puffer aus fremdem Speicher (OFFEN-PLAN 7.12) |
+| V2 | eine eigene Domäne je Gerät mit **nur seinen** DMA-Puffern (statt des ganzen RAM) | gebaut 05.12.2026 (`dma_alloc`/`dma_free`); umgestellt: virtio (blk, net, rng, gpu), nvme, gen-ahci, gen-intel-eth, gen-ixgbe, vmxnet3, gen-hda, gen-xhci mit allen USB-Klassentreibern; QEMU (s. Prüfung); Übergangsliste (ganzer RAM) noch gen-iwl, intel-display, nvidia-display, intel-npu, usb4 (OFFEN-PLAN 7.12) |
 | V3 | Fehler-Unterbrechung (FECTL/Fault-Event) statt Abfrage | nicht gebaut – Fehler werden nur abgefragt (`report`, `fault_status`) |
 | V4 | Prüfung auf echter Hardware (Beelink, 2 Einheiten) | am Gerät belegt (05.12.2026) |
 
-* Stufe 1 bildet den ganzen RAM 1:1 ab: Geräte erreichen weiter ihre Puffer (die im RAM liegen), aber kein Gerät
-  erreicht Firmware, SMRAM, die MMIO-Register anderer Geräte oder Speicherlöcher – seit V1c auch nicht, wenn diese
-  im selben 2-MiB-Block wie RAM liegen (in QEMU z. B. `0xa0000..=0xfffff` und `0x3faed000..=0x3fb6cfff`). Jedes
-  Gerät hat zwar eine eigene Domäne, aber jede bildet denselben RAM ab: **ein Gerät kann die Puffer eines anderen
-  und den Kernspeicher weiter erreichen.**
-* Die eigenen zweiten Ebenen kosten Speicher je Gerät (in QEMU mit 1 GiB 9 Domänen; die Zahl der Tabellenseiten
-  wächst mit dem RAM: je 1 GiB eine Ebene-2-Seite, dazu Ebene-1-Seiten an unausgerichteten Rändern).
+* Seit V2 erreicht ein Gerät mit umgestelltem Treiber nur seine eigenen DMA-Puffer und seine RMRR-Bereiche: nicht
+  den Kernspeicher, nicht die Puffer anderer Geräte. Geräte der Übergangsliste erreichen weiter den ganzen RAM
+  (aber, wie seit V1, keine Firmware, kein SMRAM, keine MMIO-Register anderer Geräte und keine Speicherlöcher –
+  seit V1c auch nicht im selben 2-MiB-Block wie RAM, in QEMU z. B. `0xa0000..=0xfffff`).
+* Der xHCI ist **ein** Gerät: alle USB-Geräte dahinter (Tastatur, Platte, Netz, Ton, Kamera, Bluetooth, Dock)
+  teilen seine Domäne; USB-Geräte sind untereinander nicht getrennt (das geht nur über den Controller).
+* Domäne 1 (Requester-IDs ohne eigene Domäne) bildet keinen RAM mehr ab. Ein Gerät, das DMA unter einer
+  Alias-Kennung schickt (hinter einer PCIe-PCI-Brücke, Geräte mit DMA-Alias-Eigenheit), fällt damit auf; auf dem
+  Beelink und in QEMU kommt das nicht vor, auf anderer Hardware ist es zu prüfen. Ein Gerät ohne eigene
+  Domain-ID (CAP.ND erschöpft) bekommt seine Puffer in Domäne 1 eingetragen; für einen Treiber der Übergangsliste
+  ist dann kein ganzer RAM möglich (Zeile `no domain of its own`).
+* Freigegebene Puffer hinterlassen leere Zwischentabellen (werden vom nächsten Puffer daneben wiederverwendet).
+* virtio: der Treiber nimmt VIRTIO_F_ACCESS_PLATFORM an, wenn das Gerät es anbietet; ohne dieses Merkmal umgehen
+  virtio-Geräte in QEMU die emulierte IOMMU (dort sagt ein QEMU-Lauf ohne `iommu_platform=on` über virtio nichts).
+* virtio-gpu behält seinen Bildspeicher über Neustarts des Treibers (`KEPT`); er ist in der Domäne des ersten
+  virtio-gpu-Geräts eingetragen (ein zweites virtio-gpu-Gerät bekäme ihn nicht).
+* Speicher: eine Tabelle mit dem ganzen RAM (geteilt von allen Domänen der Übergangsliste), dazu je Gerät wenige
+  Seiten für seine Puffer (in QEMU 13–130 Seiten Puffer je Gerät).
 * Unterbrechungs-Umleitung bleibt **aus** – die MSI (`msi`) behalten das einfache Format.
 * Der Beelink nennt keine RMRR-Bereiche; die Behandlung ist dort ohne Wirkung.
 * Über VFIO lässt sich die Stufe nicht prüfen (die Gast-VT-d lässt sich nicht über die echte DMAR schachteln).
@@ -109,6 +141,35 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
   xHCI, e1000, AHCI …), DHCP, `fault status 0x0`, `dma-schutz (vt-d) an`, `kerntest` „ALLES OK“. Belegt damit: die
   Geräte arbeiten mit eigener Domain-ID und 4-KiB-Rändern; nicht belegt: ein Gerät, das außerhalb abgebildeten
   Speichers zugreift, und mehr als 8 bzw. 64 Einheiten (beides nur in der Rechnung getestet).
+* Host-Tests (05.12.2026, V2, 29 bestanden): zusätzlich `table` (Puffer übersetzt, Nachbarn nicht; Austragen nimmt
+  genau den Puffer; 2-MiB-Seite eines RMRR bleibt; fehlender Tabellenspeicher nimmt den Lauf zurück; Tabellen
+  werden wiederverwendet) und `space` (erster Nutzer trägt ein, letzter aus; geteilte Seite; Puffer im RMRR;
+  Lücken; doppelte Freigabe und falsche Länge ändern nichts; Ende des Adressraums; 50 Puffer in beliebiger
+  Reihenfolge).
+* QEMU (05.12.2026, V2, TCG, `PREARGS="-device intel-iommu,intremap=off,caching-mode=on"`):
+  - Befehl wie V1c (`QARGS="-device qemu-xhci -device usb-kbd -netdev user,id=n2 -device e1000,netdev=n2"`,
+    `sicherheit /bin/kerntest iommu`): alle Geräte gebunden, DHCP, `fault status 0x0`, `kerntest` „ALLES OK“,
+    `iommu`: virtio-blk 20, virtio-net 15, gen-xhci 13, gen-intel-eth 130, gen-ahci 18 Seiten, Domäne 1 0 Seiten.
+  - virtio durch die IOMMU (`DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on"`, ebenso `NIC=virtio-net-pci,…`
+    und `-device virtio-rng-pci,…`): Platte, DHCP, `kerntest` ALLES OK, `fault status 0x0`; danach `iommu probe`
+    (virtio-rng bekommt eine Kernseite außerhalb seiner Domäne): QEMU `vtd_iommu_translate: detected translation
+    failure (dev=00:04:00, iova=0x3f1e0000)`, Kern `fault 0: device 00:04.0 (domain 6) address 0x3f1e0000 reason
+    0x5 write`, Seite unberührt (`fremde seite unberuehrt (getrennt)`). Damit belegt: ein Gerät erreicht Speicher
+    außerhalb seiner Puffer nicht.
+  - NVMe als Startplatte (`DEV="nvme,serial=ultar1"`), AHCI-Platte (`ide-hd,bus=ide.0`, Lesen von Sektor 0),
+    `NIC=vmxnet3`, `intel-hda` + `hda-duplex`, xHCI mit `usb-tablet` und `usb-net` (RNDIS): alle gebunden,
+    DHCP über vmxnet3, `fault status 0x0`, `kerntest` ALLES OK. Ebenso `usb-hub` mit Tastatur dahinter
+    und `usb-audio`, sowie `virtio-gpu-pci` (`iommu_platform=on`, Bildspeicher 2030 Seiten in seiner Domäne).
+  - Freigabe: `usb-net` über den QEMU-Monitor abgezogen (`device_del`) → gen-xhci 28 → 19 Seiten, danach
+    `device_add usb-kbd` → Tastatur angemeldet (25 Seiten), kein DMA-Fehler (`dma_free` mit Austragen und
+    IOTLB-Leerung).
+  - Übergangsweg: mit `gen-intel-eth` probeweise in der Liste (nur für den Lauf gebaut, nicht eingecheckt)
+    `whole RAM - transition list`, `ganzer ram (uebergang)`, DHCP über e1000, `fault status 0x0` – Kontexteintrag
+    umgeschrieben und invalidiert. (Ein erster Lauf mit e1000 als einziger Netzkarte bekam keine DHCP-Antwort –
+    ebenso ein Vergleichslauf ohne IOMMU unter derselben Last; der Wiederholungslauf holte die Adresse.)
+  - Ohne IOMMU (ohne `PREARGS`): unverändert, alle Geräte gebunden, DHCP, `kerntest` ALLES OK.
+  - Nicht in QEMU prüfbar (kein Modell): gen-ixgbe (umgestellt, nur gebaut), USB-Kamera, Bluetooth, Dock
+    (umgestellt über den xHCI, nur gebaut); die Treiber der Übergangsliste.
 * Gerät (Beelink, 05.12.2026): `VT-d 7.0: 2/2 unit(s) on`, DMA-Schutz bis 100 352 MiB; das Gerät startet und
   arbeitet damit (`docs/TREIBER-STAND.md`).
 * `sicherheit` in der Kern-Konsole zeigt `dma-schutz (vt-d) an` (und „DMA-Fehler gemeldet“, falls FSTS Bit 1),
@@ -118,7 +179,5 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
 
 ## Offen
 
-- siehe OFFEN-PLAN 4.9 – IOMMU V2 und V3; 7.12 – Domänen je Gerät nur mit dessen Puffern füllen.
-- V1c am Gerät belegen (Beelink, 2 Einheiten): Kernprotokoll `[iommu] … device domain(s)` und `table check`, alle
-  Treiber wie vorher.
-- V1b am Gerät belegen: eine Einheit künstlich ausfallen lassen → ihre Geräte ohne Treiber, `sicherheit` „teilweise“.
+- OFFEN-PLAN 4.9 – IOMMU V3 (Fehler-Unterbrechung).
+- OFFEN-PLAN 7.12 – Übergangsliste leeren; V1b, V1c und V2 am Gerät belegen.
