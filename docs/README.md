@@ -114,6 +114,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 | `BRAND.md` | Namen, Logo, öffentliche Angaben |
 | `DEVICE-IDENTITY.md` | Geräte-Identität (Geräteschlüssel, Nachweis gegenüber dem Server) |
 | `SYSTEM-UPDATE.md` | Update-Format, A/B, Signatur |
+| `PORTAL-KONTO.md` | Ultar-Konto ueber das Firmenportal: Anmeldung mit KM-Kundenkonto, Kaeufe (OFFEN-PLAN 10) |
 | `ui/CLICKS.md`, `ui/ICONS.md`, `ui/mesh.md`, `ui/CATALOG-PROPOSAL.md` | Klickverzeichnis der Tafeln, Symbole, Verbund-Oberfläche, Textschlüssel |
 | `homepage/ultar-os.ar.md`, `homepage/ultar-os.de.md`, `homepage/ultar-os.en.md` | Texte für die Webseite |
 | `ui/audit/` | Bestandsaufnahmen und Entwurfsprüfungen vom 22./23.11.2026 (Quelle für `inventory.toml`, siehe die Desktop-Vorgabe) |
