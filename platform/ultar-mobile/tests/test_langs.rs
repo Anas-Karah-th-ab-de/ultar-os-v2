@@ -141,7 +141,11 @@ fn dialog(lang: Lang, size: Size, problems: &mut Vec<String>) {
     ultar_mobile::dialog::build(&mut ui, &d, 0)
         .expect("dialog")
         .expect("a sheet");
-    audit_ui(&format!("{lang} {}x{} dialog", size.w, size.h), &mut ui, problems);
+    audit_ui(
+        &format!("{lang} {}x{} dialog", size.w, size.h),
+        &mut ui,
+        problems,
+    );
 }
 
 #[test]

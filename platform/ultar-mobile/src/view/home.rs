@@ -108,8 +108,8 @@ fn cards(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError>
             Sizing::AUTO,
         )?;
         // a fixed column: a longer word ends with "…" (S29)
-        let name = small(Label::key(key))
-            .spec(TextSpec::new(TypeSize::S12).overflow(Overflow::Ellipsis));
+        let name =
+            small(Label::key(key)).spec(TextSpec::new(TypeSize::S12).overflow(Overflow::Ellipsis));
         b.add(line, name, Sizing::width(Space::S48.points()))?;
         let mut bar = Progress::new(Label::key(key));
         if let Some(v) = value {
