@@ -48,6 +48,8 @@ ultar-ntfs = { path = "../../drivers/kernel/ntfs" }
 # product and company identity: names, brand texts (one no_std source for every program)
 # with the company logo bitmap (boot picture, installer welcome)
 ultar-brand = { path = "../../system/core/ultar-brand", features = ["bitmaps", "de"] }
+# system call filter per process (allowlist bitmap, profiles, prctl options; pure, host-tested)
+ultar-sysfilter = { path = "../../system/core/ultar-sysfilter" }
 # data partition decryption (crypt.rs): reviewed RustCrypto ciphers, software AES (aes_force_soft)
 aes = { version = "0.8", default-features = false, features = ["zeroize"] }
 xts-mode = { version = "0.5", default-features = false }

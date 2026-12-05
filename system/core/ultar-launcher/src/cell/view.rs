@@ -233,6 +233,7 @@ mod tests {
                 tmp_bytes: 64 << 20,
                 drop_rights: None,
                 nproc: None,
+                syscalls: None,
             },
             foreign: ForeignBinds::default(),
             program: Program {

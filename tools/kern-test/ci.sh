@@ -51,6 +51,9 @@
 #       ultar-wayland with its own user, screenshot, stop ends the cell, removal leaves nothing,
 #   5n. descriptors and paths as on Linux (fdtest, FDTEST: ALLES OK): a file opened write-only cannot be read,
 #       *at calls against a descriptor that is no directory are ENOTDIR, a network namespace lists only lo,
+#   5o. the system call filter per process (filtertest, FILTERTEST: ALLES OK): the profile "app" refuses mount,
+#       ptrace, reboot, modules, unshare and unassigned numbers with EPERM, children/threads/execve inherit it,
+#       it only narrows, and random calls with random arguments under it do not stop the kernel,
 #   6. resource groups and memory shortage (grenztest: limits, dynamic protection, the attacks of the
 #      security review – nothing may stop the machine), once with 512 MiB and once with 2 GiB.
 #   7. the service manager starts the system services as their own users (init-e2e.sh, INIT: ALLES OK),
@@ -98,6 +101,11 @@ if ! idout=$(cargo test -q --manifest-path drivers/kernel/intel-display/Cargo.to
   echo "FAIL  intel-display unit tests"; echo "$idout" | tail -30; exit 1
 fi
 echo "ok    intel-display unit tests ($(echo "$idout" | grep -oE '[0-9]+ passed' | head -1))"
+# the system call filter's bitmap and profiles (system/core/ultar-sysfilter, used by the kernel)
+if ! sfout=$(cargo test -q --manifest-path system/core/ultar-sysfilter/Cargo.toml 2>&1); then
+  echo "FAIL  ultar-sysfilter unit tests"; echo "$sfout" | tail -30; exit 1
+fi
+echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passed' | head -1))"
 # pure GT logic (Intel render/compute side: identification, forcewake, GuC container, WOPCM, upload) and
 # pure NPU logic (Intel AI Boost: work point, power sequences, firmware container) and
 # pure USB4 logic (control packets, NHI rings, connection manager against a simulated fabric)
@@ -118,9 +126,9 @@ fi
 mcopy -o -i out/ultar-kern-esp.img "$BUSCK" ::/bin/busck
 LOG="${LOG:-$(mktemp)}"
 # a second network card (e1000) is the device the bind/unbind cycle of geraetetest works on
-QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" SMP="${SMP:-2}" timeout 300 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/weckziel 48 300" > "$LOG" 2>&1 || true
+QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" SMP="${SMP:-2}" timeout 360 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/weckziel 48 300" > "$LOG" 2>&1 || true
 fail=0
-for expect in "alle Geräte haben einen Treiber" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "WECKZIEL: ALLES OK"; do
+for expect in "alle Geräte haben einen Treiber" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "WECKZIEL: ALLES OK"; do
   if grep -q "$expect" "$LOG"; then echo "ok    $expect"; else echo "FAIL  $expect"; fail=1; fi
 done
 if grep -qiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  kernel panic"; fail=1; fi

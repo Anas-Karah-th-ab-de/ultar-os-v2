@@ -239,26 +239,33 @@ fn rechenzeit() -> String {
     s
 }
 
-/// Ids and rights (raw mask) of the thread group with kernel-wide id `global`; `None` once it is gone.
-fn identity(global: u64) -> Option<(crate::cred::Cred, u64)> {
-    proc::PROCS.lock().iter().find(|p| p.pid == global).map(|p| (p.g.iso.cred, p.g.iso.rights.bits()))
+/// Ids, rights (raw mask) and the number of system calls the filter allows (`None`: unfiltered,
+/// `isolation/sysfilter.rs`) of the thread with kernel-wide id `global`; `None` once it is gone.
+fn identity(global: u64) -> Option<(crate::cred::Cred, u64, Option<u32>)> {
+    proc::PROCS.lock().iter().find(|p| p.pid == global).map(|p| (p.g.iso.cred, p.g.iso.rights.bits(), p.sysfilter.as_ref().map(|f| f.anzahl())))
 }
 
 /// The lines `Uid:`, `Gid:` of `/proc/<pid>/status` as on Linux (real, effective, saved, file-system
-/// id) and `UltarRights:`, the kernel rights the process holds (hexadecimal mask, `isolation/rights.rs`).
+/// id), `UltarRights:`, the kernel rights the process holds (hexadecimal mask, `isolation/rights.rs`),
+/// and `Seccomp:` as Linux shows it (0 = no system call filter, 2 = a filter).
 fn status_ids(global: u64) -> String {
-    let Some((c, rights)) = identity(global) else { return String::new() };
-    format!("Uid:\t{}\t{}\t{}\t{}\nGid:\t{}\t{}\t{}\t{}\nUltarRights:\t{rights:05x}\n", c.uid[0], c.uid[1], c.uid[2], c.uid[1], c.gid[0], c.gid[1], c.gid[2], c.gid[1])
+    let Some((c, rights, filter)) = identity(global) else { return String::new() };
+    format!(
+        "Uid:\t{}\t{}\t{}\t{}\nGid:\t{}\t{}\t{}\t{}\nUltarRights:\t{rights:05x}\nSeccomp:\t{}\n",
+        c.uid[0], c.uid[1], c.uid[2], c.uid[1], c.gid[0], c.gid[1], c.gid[2], c.gid[1],
+        if filter.is_some() { 2 } else { 0 }
+    )
 }
 
 /// `/proc/ultar/rechte`: every process the reader sees with its effective user and group id, its
-/// kernel rights (hexadecimal mask; `1ffff` = all) and its resource group – who still runs as root
-/// or with rights, at one look.
+/// kernel rights (hexadecimal mask; `1ffff` = all), its resource group and its system call filter
+/// (number of allowed calls; `-` = none) – who still runs as root, with rights or unfiltered, at one look.
 fn rechte() -> String {
-    let mut s = String::from("     pid    uid    gid rechte gruppe name\n");
+    let mut s = String::from("     pid    uid    gid rechte gruppe filter name\n");
     for p in proc::infos() {
-        let Some((c, rights)) = identity(p.global) else { continue };
-        s += &format!("{:>8} {:>6} {:>6} {:>6x} {:>6} {}\n", p.pid, c.euid(), c.egid(), rights, p.res, p.name.rsplit('/').next().unwrap_or(""));
+        let Some((c, rights, filter)) = identity(p.global) else { continue };
+        let filter = filter.map_or(String::from("-"), |n| format!("{n}"));
+        s += &format!("{:>8} {:>6} {:>6} {:>6x} {:>6} {:>6} {}\n", p.pid, c.euid(), c.egid(), rights, p.res, filter, p.name.rsplit('/').next().unwrap_or(""));
     }
     s
 }

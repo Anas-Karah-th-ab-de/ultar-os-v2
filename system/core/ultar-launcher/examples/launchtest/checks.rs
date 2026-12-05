@@ -27,14 +27,16 @@ fn good(run: &Run, packages: &Packages, admin: &Client) -> Result<(), String> {
     let exit = wait_app(admin, "good", &[S::Stopped, S::Crashed])?;
     let line = output(admin, "good", "TESTAPP uid=")?;
     println!("LAUNCHER: good: {line}");
-    let rights = if ultar_sys::ultar_rights().is_ok() {
-        "rights=0 "
+    let (rights, syscalls) = if ultar_sys::ultar_rights().is_ok() {
+        // on the Ultar kernel every app in a cell runs under the system call profile "app"
+        ("rights=0 ", "syscalls=app ")
     } else {
-        "rights=none "
+        ("rights=none ", "syscalls=none ")
     };
     for want in [
         "uid=20000 gid=20000",
         rights,
+        syscalls,
         "cwd=/data",
         "data_writable=true",
         "tmp_writable=true",

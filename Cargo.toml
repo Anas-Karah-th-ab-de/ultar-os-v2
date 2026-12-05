@@ -8,6 +8,7 @@ members = [
     "system/core/ultar-update",
     "system/core/ultar-slots",
     "system/core/ultar-zufall",
+    "system/core/ultar-sysfilter",
     "system/core/ultar-luks",
     "system/core/ultar-ext4grow",
     "system/core/ultar-service",

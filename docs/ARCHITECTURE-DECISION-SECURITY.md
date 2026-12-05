@@ -58,7 +58,8 @@ Fahrplan: [`ROADMAP-SECURITY.md`](ROADMAP-SECURITY.md) · Bedrohungsmodell: [`SE
    Datei-/Geräte-Handles lassen sich nicht weitergeben (`SCM_RIGHTS` fehlt) und nicht von außen entziehen.
 4. **DMA V1 schützt den Kernspeicher nicht.** Jedes Gerät erreicht den ganzen RAM; geschützt sind nur Firmware,
    SMRAM, MMIO und Speicherlöcher.
-5. KPTI fehlt; kein Systemaufruf-Filter; `prlimit` wirkt nicht; keine CPU-Grenzen.
+5. KPTI fehlt; kein Systemaufruf-Filter; `prlimit` wirkt nicht; keine CPU-Grenzen. *Stand 05.12.2026: der
+   Systemaufruf-Filter ist gebaut (S4, `integration/kernel-isolation.md`, OFFEN-PLAN 7.13).*
 6. Boot: Verity-Wurzel aus dem Slot-Datensatz wird noch nicht geprüft (boot-ab K5); kein Rollback-Index (nur die
    Linux-Kette `stage0` prüft seit 04.12. Signatur und Fassung, Zähler auf der Platte – `docs/integration/verity-start.md`); kein
    Hardware-Watchdog; Loader nicht mit eigenen UEFI-Schlüsseln signiert.

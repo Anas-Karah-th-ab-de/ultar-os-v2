@@ -8,7 +8,8 @@
 //! 3. takes the console as controlling terminal (console services only),
 //! 4. switches to the service's groups and ids (needs `set_id`; read back),
 //! 5. forbids new privileges, drops every kernel right the service does
-//!    not keep (only after 1 and 4, which need rights),
+//!    not keep (only after 1 and 4, which need rights), and narrows the
+//!    system call filter to the service's profile (`syscalls`, last of all),
 //! 6. unblocks the signals init blocked (the mask survives `execve`),
 //! 7. changes to the working directory and executes the program.
 //!
@@ -35,6 +36,8 @@ pub struct Plan {
     pub identity: Option<ultar_sys::Identity>,
     /// Kernel rights to drop (bit mask); `None`: the kernel has none.
     pub drop_rights: Option<u64>,
+    /// System call filter profile; `None`: no filter (or the kernel has none).
+    pub syscalls: Option<ultar_sys::sysfilter::Profil>,
     /// Memory group to move into.
     pub group_dir: Option<PathBuf>,
     /// Working directory.
@@ -109,6 +112,9 @@ pub fn command(launcher: &Path, plan: &Plan) -> Command {
     if let Some(mask) = plan.drop_rights {
         command.args(["--drop", &format!("{mask:x}")]);
     }
+    if let Some(profile) = plan.syscalls {
+        command.args(["--syscalls", profile.wort()]);
+    }
     if let Some(dir) = &plan.group_dir {
         command.arg("--group-dir").arg(dir);
     }
@@ -152,6 +158,9 @@ pub fn parse(words: &[String]) -> Option<Plan> {
                     "--gid" => gid = Some(number(value)?),
                     "--groups" => identity.groups = ids(value)?,
                     "--drop" => plan.drop_rights = Some(u64::from_str_radix(value, 16).ok()?),
+                    "--syscalls" => {
+                        plan.syscalls = Some(ultar_sys::sysfilter::Profil::aus_wort(value)?)
+                    }
                     "--group-dir" => plan.group_dir = Some(PathBuf::from(value)),
                     "--workdir" => plan.workdir = Some(value.clone()),
                     _ => return None,
@@ -204,6 +213,12 @@ fn confine(plan: &Plan) -> Result<(), LaunchFailure> {
             return Err(LaunchFailure::Rights);
         }
     }
+    if let Some(profile) = plan.syscalls {
+        ultar_sys::ultar_syscall_profile(profile).map_err(|_| LaunchFailure::Rights)?;
+        if !matches!(ultar_sys::ultar_syscalls_filtered(), Ok(true)) {
+            return Err(LaunchFailure::Rights);
+        }
+    }
     ultar_sys::set_signal_mask(0).map_err(|_| LaunchFailure::Setup)?;
     if let Some(dir) = &plan.workdir {
         std::env::set_current_dir(dir).map_err(|_| LaunchFailure::Setup)?;
@@ -250,6 +265,7 @@ mod tests {
                 groups: vec![801, 803],
             }),
             drop_rights: Some(!0x180),
+            syscalls: Some(ultar_sys::sysfilter::Profil::App),
             group_dir: Some("/sys/fs/cgroup/system/logd".into()),
             workdir: Some("/".into()),
             console: true,

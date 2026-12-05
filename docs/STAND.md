@@ -127,7 +127,7 @@ was davon gelaufen ist, steht in den Abschnitten 1–3.
 
 | Bereich | Stand | Fachdokument |
 |---|---|---|
-| Kern (`kernel/ultar-kern`) | eigener Rust-Kern, startet per UEFI; Zellen (Namensräume), Speichergruppen, Rechte je Prozess, A/B-Start | `integration/kernel-*.md`, `integration/boot-ab.md` |
+| Kern (`kernel/ultar-kern`) | eigener Rust-Kern, startet per UEFI; Zellen (Namensräume), Speichergruppen, Rechte je Prozess, Systemaufruf-Filter je Prozess (Profil `app` in App-Zellen und `logd`/`bus`/`settingsd`; QEMU 05.12.), A/B-Start | `integration/kernel-*.md`, `integration/boot-ab.md` |
 | Start und Dienste | `ultar-init`, Dienste bei Bedarf, Systembus `ultar-busd` | `integration/ultar-init.md`, `ultar-bus.md`, `system-services.md` |
 | Oberfläche | Compositor, Desktop-Hülle, Handy-Oberfläche (je Abbild eine der beiden Sitzungen), Sperre, Systemdialoge, Einstellungen | `COMPOSITOR.md`, `DESKTOP-SPEC.md`, `MOBILE.md`, `integration/ultar-compositor.md`, `desktop-shell.md`, `settings-wiring.md` |
 | Starter und Store | Zellen je App, signierte Pakete, Store mit Fortschritt | `integration/ultar-launcher.md`, `ultar-store.md` |

@@ -327,6 +327,39 @@ pub fn ultar_net_guarded() -> Result<bool, Errno> {
     check(unsafe { raw(nr::PRCTL, [PR_ULTAR_NET_GUARD_GET, 0, 0, 0, 0]) }).map(|v| v == 1)
 }
 
+/// Narrows this process's system call filter on the Ultar kernel to the
+/// profile `profile` (intersected with any filter it already has; it can
+/// never grow again, and every later child inherits it). A call the filter
+/// forbids then fails with `EPERM`. Other kernels answer with an error.
+pub fn ultar_syscall_profile(profile: ultar_sysfilter::Profil) -> Result<(), Errno> {
+    // SAFETY: the option takes the profile number as a plain integer, no pointer.
+    check(unsafe {
+        raw(
+            nr::PRCTL,
+            [
+                ultar_sysfilter::PR_ULTAR_SYSCALLS_PROFILE as usize,
+                profile.nummer() as usize,
+                0,
+                0,
+                0,
+            ],
+        )
+    })
+    .map(|_| ())
+}
+
+/// Whether this process has a system call filter on the Ultar kernel.
+pub fn ultar_syscalls_filtered() -> Result<bool, Errno> {
+    // SAFETY: with a null second argument the option writes nothing and only returns an integer.
+    check(unsafe {
+        raw(
+            nr::PRCTL,
+            [ultar_sysfilter::PR_ULTAR_SYSCALLS_GET as usize, 0, 0, 0, 0],
+        )
+    })
+    .map(|v| v == 1)
+}
+
 /// `CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWIPC | CLONE_NEWPID | CLONE_NEWNET`:
 /// the only flags [`unshare_namespaces`] passes on. Notably not
 /// `CLONE_FILES`, `CLONE_FS` or `CLONE_NEWUSER`.

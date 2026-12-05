@@ -436,6 +436,8 @@ pub(crate) fn prepare(
             tmp_bytes: limits.tmp_bytes,
             drop_rights: platform.ultar.then_some(!keep),
             nproc: Some(u64::from(limits.pids)),
+            // every app in a cell on the Ultar kernel: the profile "app" (security roadmap S4)
+            syscalls: (platform.ultar && cell).then_some(ultar_sys::sysfilter::Profil::App),
         },
         foreign: ForeignBinds::default(),
         program,
