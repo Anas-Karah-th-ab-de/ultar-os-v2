@@ -152,15 +152,10 @@ pub fn input_ready() -> bool {
 
 // ------------------------------------------------------------------ Hilfen
 
-static RND: AtomicU64 = AtomicU64::new(0x9e37_79b9_7f4a_7c15);
-
+/// Random bits for user programs (getrandom, AT_RANDOM): straight from the kernel's DRBG
+/// (`zufall.rs`), no generator of its own in between.
 pub fn random_u64() -> u64 {
-    let mut x = RND.load(Ordering::Relaxed) ^ crate::arch::rdtsc().rotate_left(17) ^ crate::arch::zufall();
-    x ^= x << 13;
-    x ^= x >> 7;
-    x ^= x << 17;
-    RND.store(x, Ordering::Relaxed);
-    x
+    crate::zufall::u64()
 }
 
 static EPOCH: AtomicU64 = AtomicU64::new(0);

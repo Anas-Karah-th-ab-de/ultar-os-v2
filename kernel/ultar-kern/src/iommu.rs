@@ -3,16 +3,22 @@
 //! Modem-/Chip-Firmware). Mit VT-d übersetzt eine Hardware-Einheit jede Geräte-Adresse über
 //! Seitentabellen; was dort nicht abgebildet ist, löst einen Fehler aus statt eines Zugriffs.
 //!
-//! Stufe 1 (hier): eine gemeinsame zweite Übersetzungsebene bildet **nur den nutzbaren Arbeits-
-//! speicher** 1:1 ab und sonst nichts. Damit laufen alle Treiber unverändert weiter (ihre DMA-Puffer
-//! liegen im RAM), aber kein Gerät erreicht mehr Firmware, SMRAM, MMIO-Register anderer Geräte oder
-//! Speicherlöcher. Jedes Gerät bekommt denselben Bereich (Standard-Domäne). Eine eigene Domäne je
-//! Gerät mit nur seinen Puffern ist der nächste Schritt (docs/integration/iommu.md).
+//! Stufe 1 (hier): eine gemeinsame zweite Übersetzungsebene bildet **nur den Arbeitsspeicher der
+//! Firmware-Karte** 1:1 ab (plus die RMRR-Bereiche der Firmware) und sonst nichts. Damit laufen
+//! alle Treiber unverändert weiter (ihre DMA-Puffer liegen im RAM), aber kein Gerät erreicht mehr
+//! Firmware, SMRAM, MMIO-Register anderer Geräte oder Speicherlöcher. Jedes Gerät bekommt denselben
+//! Bereich (Standard-Domäne): **ein Gerät erreicht damit noch den RAM des Kerns und anderer
+//! Geräte.** Eine eigene Domäne je Gerät mit nur seinen Puffern ist Stufe 2
+//! (docs/integration/iommu.md).
+//!
+//! Fail-closed: hat die Maschine VT-d, bekommt ein Gerät nur dann einen Treiber, wenn die Einheit,
+//! die es übersetzt (DRHD-Geräte-Scopes bzw. INCLUDE_PCI_ALL), eingeschaltet ist ([`dma_blocked`]).
+//! "Schutz an" ([`active`]) gilt nur, wenn jede Einheit übersetzt.
 //!
 //! Unterbrechungs-Umleitung bleibt aus: die MSI (`msi`) behalten das einfache Format. Nur die
 //! DMA-Umleitung wird eingeschaltet.
 
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 
 // VT-d-Register (Spec §10.4), Offsets ab der Einheiten-Basis
 const VER: u64 = 0x00;
@@ -35,6 +41,62 @@ const RTPS: u32 = 1 << 30; // Root Table Pointer Status
 static ON: AtomicBool = AtomicBool::new(false);
 /// Phys. Adresse der gemeinsamen Wurzeltabelle (einmal gebaut, von allen Einheiten genutzt).
 static ROOT: AtomicU64 = AtomicU64::new(0);
+/// The outcome of `init` as [`State`] (see there); read by the driver binding and `sicherheit`.
+static STATE: AtomicU8 = AtomicU8::new(State::NoVtd as u8);
+
+/// What the kernel knows about DMA protection after [`init`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u8)]
+pub enum State {
+    /// The machine reports no VT-d (no DMAR, no unit): nothing to switch on. Drivers run
+    /// unprotected, and `sicherheit` says so.
+    NoVtd = 0,
+    /// Switched off on request of a remote test (`noiommu`).
+    Off = 1,
+    /// VT-d is there, but the tables could not be built (memory, address width): **fail-closed**,
+    /// no PCI driver binds a device.
+    Failed = 2,
+    /// Some units switched on, others not: **fail-closed for the devices behind the units that
+    /// stay off**, protected for the rest.
+    Partial = 3,
+    /// Every unit translates. [`active`] is true only here.
+    Complete = 4,
+}
+
+impl State {
+    fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::Off,
+            2 => Self::Failed,
+            3 => Self::Partial,
+            4 => Self::Complete,
+            _ => Self::NoVtd,
+        }
+    }
+}
+
+/// A device scope of a DRHD (VT-d specification 8.3.1): which PCI devices a unit translates.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Scope {
+    /// One endpoint (type 1).
+    Device { bus: u8, dev: u8, func: u8 },
+    /// A bridge and everything behind it (type 2): the bus range it forwards.
+    Bridge { first: u8, last: u8 },
+}
+
+/// One remapping unit as the DMAR describes it, and whether it switched on.
+struct Unit {
+    base: u64,
+    /// DRHD flag INCLUDE_PCI_ALL: every device no other unit names.
+    include_all: bool,
+    /// PCI segment of the unit; the kernel drives segment 0 only.
+    segment: u16,
+    scopes: alloc::vec::Vec<Scope>,
+    on: bool,
+}
+
+/// The units in DMAR order, filled by [`init`].
+static UNITS: spin::Mutex<alloc::vec::Vec<Unit>> = spin::Mutex::new(alloc::vec::Vec::new());
 /// Registerbasis der ersten Einheit (für die Fehlerstatus-Abfrage).
 static BASE0: AtomicU64 = AtomicU64::new(0);
 
@@ -92,14 +154,16 @@ fn map_2m(root: u64, levels: u32, gpa: u64) -> Option<()> {
     Some(())
 }
 
-/// Baut die gemeinsame zweite Übersetzungsebene: `[0, ram_top)` mit 2-MiB-Seiten, Lesen+Schreiben,
-/// and the reserved regions the firmware names for its devices (`reserved`, see [`reserved_regions`]).
-/// `levels` = Tiefe der Tabelle (3 bei 39-Bit, 4 bei 48-Bit). Gibt die Wurzel (phys) zurück.
-fn build_slpt(ram_top: u64, levels: u32, reserved: &[(u64, u64)]) -> Option<u64> {
+/// Builds the shared second-level table: the working memory of the firmware map (`ram`: the
+/// regions [`ram_regions`] lists, as inclusive byte ranges) with 2-MiB pages, read and write, and
+/// the reserved regions the firmware names for its devices (`reserved`, see [`reserved_regions`]).
+/// Holes between the regions, MMIO and memory the firmware marks unusable stay unmapped: a device
+/// that reaches for them faults. `levels` = depth of the table (3 at 39 bits, 4 at 48 bits).
+/// Returns the root (phys). The 2-MiB granularity rounds every region out to its page edges.
+fn build_slpt(ram: &[(u64, u64)], levels: u32, reserved: &[(u64, u64)]) -> Option<u64> {
     let root = zero_page()?;
     let limit = 1u64 << (12 + 9 * levels);
-    let ram = (0, ram_top.saturating_sub(1));
-    for &(first, last) in core::iter::once(&ram).chain(reserved) {
+    for &(first, last) in ram.iter().chain(reserved) {
         let mut gpa = first & !(MIB2 - 1);
         while gpa <= last && gpa < limit {
             map_2m(root, levels, gpa)?;
@@ -107,6 +171,29 @@ fn build_slpt(ram_top: u64, levels: u32, reserved: &[(u64, u64)]) -> Option<u64>
         }
     }
     Some(root)
+}
+
+/// At most this many regions of the firmware map go into the table (the map of a PC has a few dozen).
+const MAX_RAM: usize = 256;
+
+/// The working memory of the firmware map as inclusive `(first, last)` byte ranges: the kinds
+/// [`crate::mem::top`] counts (loader, boot services, conventional, runtime services, ACPI), i.e.
+/// every page a driver's DMA buffer can lie in – not reserved memory, not the unusable kind, not
+/// MMIO, not the holes between them.
+fn ram_regions(boot: &crate::efi::Boot, out: &mut [(u64, u64); MAX_RAM]) -> usize {
+    let mut n = 0;
+    for d in boot.regions().filter(|d| matches!(d.typ, 1..=7 | 9 | 10)) {
+        if d.pages == 0 {
+            continue;
+        }
+        if n == MAX_RAM {
+            crate::kprintln!("[iommu] firmware map has more than {MAX_RAM} regions - the rest stays unmapped");
+            break;
+        }
+        out[n] = (d.phys, d.phys + d.pages * crate::mem::PAGE - 1);
+        n += 1;
+    }
+    n
 }
 
 /// The reserved memory regions of the DMAR table (RMRR, VT-d specification 8.4): memory outside
@@ -168,19 +255,23 @@ fn build_root(slpt: u64, aw: u64) -> Option<u64> {
 /// Turns off the protected memory ranges the firmware may have set for its own DMA protection
 /// (DMAR flag "DMA control opt-in", CAP.PLMR/PHMR): while they are on, devices reach none of the
 /// memory inside them – with translation on or off.
-fn pmr_off(base: u64) -> bool {
+///
+/// `Ok(true)`: the ranges were on and are off now. `Ok(false)`: the unit has none, or they were
+/// off already. `Err`: the unit did not confirm the switch-off in time (PMEN.PRS stays set) – the
+/// ranges may still be in force, the caller must not report protection as set up.
+fn pmr_off(base: u64) -> Result<bool, &'static str> {
     let cap = rd64(base, CAP);
     if cap & (0b11 << 5) == 0 || rd32(base, PMEN) & (1 << 31) == 0 {
-        return false;
+        return Ok(false);
     }
     wr32(base, PMEN, 0);
     for _ in 0..100_000 {
         if rd32(base, PMEN) & 1 == 0 {
-            break;
+            return Ok(true);
         }
         crate::arch::pause();
     }
-    true
+    Err("firmware protected memory ranges did not switch off (PMEN.PRS stays set)")
 }
 
 /// The firmware's protected memory ranges off on every unit (also when the IOMMU stays off).
@@ -189,10 +280,13 @@ pub fn protection_ranges_off(rsdp: u64) {
     let Some(t) = (unsafe { crate::apic::find_table(rsdp, b"DMAR") }) else { return };
     let (bases, n, _) = units(t);
     for &base in &bases[..n] {
-        if pmr_off(base) {
-            crate::kprintln!("[iommu] unit {base:#x}: firmware protected memory ranges off");
+        match pmr_off(base) {
+            Ok(true) => crate::kprintln!("[iommu] unit {base:#x}: firmware protected memory ranges off"),
+            Ok(false) => {}
+            Err(e) => crate::kprintln!("[iommu] unit {base:#x}: {e}"),
         }
     }
+    STATE.store(State::Off as u8, Ordering::Relaxed);
 }
 
 fn warte(base: u64, bit: u32) -> bool {
@@ -208,7 +302,8 @@ fn warte(base: u64, bit: u32) -> bool {
 /// Eine VT-d-Einheit einschalten: Wurzeltabelle setzen, Zwischenspeicher leeren, Übersetzung an.
 fn enable_unit(base: u64) -> Result<(), &'static str> {
     let root = ROOT.load(Ordering::Relaxed);
-    if pmr_off(base) {
+    // a unit whose firmware ranges stay on is not in a known state: treat it as not switched on
+    if pmr_off(base)? {
         crate::kprintln!("[iommu] unit {base:#x}: firmware protected memory ranges off");
     }
     // a unit without coherent page walks (ECAP.C = 0) reads the tables from memory, not the caches
@@ -258,7 +353,7 @@ fn enable_unit(base: u64) -> Result<(), &'static str> {
 }
 
 /// The register bases of the DMAR's remapping units (at most 8), their number and the
-/// capability register of the first one.
+/// capability register of the first one. Fills [`UNITS`] with each unit's device scopes.
 fn units(t: u64) -> ([u64; 8], usize, u64) {
     // SAFETY: `t` ist die von der Firmware übergebene DMAR-Tabelle; gelesen wird nur innerhalb
     // ihrer eigenen Länge.
@@ -270,6 +365,8 @@ fn units(t: u64) -> ([u64; 8], usize, u64) {
     let mut first_cap = 0u64;
     let mut bases = [0u64; 8];
     let mut n = 0usize;
+    let mut units = UNITS.lock();
+    units.clear();
     while off + 4 <= len && n < bases.len() {
         // SAFETY: reads inside the firmware DMAR table, bounded by its own length field.
         let typ = unsafe { core::ptr::read_unaligned((t + off) as *const u16) };
@@ -277,9 +374,12 @@ fn units(t: u64) -> ([u64; 8], usize, u64) {
         if slen == 0 {
             break;
         }
-        if typ == 0 {
-            // DRHD: Flags u8 (off+4), reserviert u8, Segment u16, Registerbasis u64 (off+8)
+        if typ == 0 && slen >= 16 && off + slen <= len {
+            // DRHD: Flags u8 (off+4), reserviert u8, Segment u16 (off+6), Registerbasis u64 (off+8),
+            // danach die Geräte-Scopes bis zum Ende der Struktur
             // SAFETY: reads inside the firmware DMAR table, bounded by its own length field.
+            let flags = unsafe { core::ptr::read_unaligned((t + off + 4) as *const u8) };
+            let segment = unsafe { core::ptr::read_unaligned((t + off + 6) as *const u16) };
             let base = unsafe { core::ptr::read_unaligned((t + off + 8) as *const u64) };
             if base != 0 {
                 crate::paging::map_identity(base & !0xfff, (base & !0xfff) + 0x1000, true);
@@ -288,6 +388,7 @@ fn units(t: u64) -> ([u64; 8], usize, u64) {
                 }
                 bases[n] = base;
                 n += 1;
+                units.push(Unit { base, include_all: flags & 1 != 0, segment, scopes: scopes(t + off + 16, t + off + slen), on: false });
             }
         }
         off += slen;
@@ -295,19 +396,79 @@ fn units(t: u64) -> ([u64; 8], usize, u64) {
     (bases, n, first_cap)
 }
 
+/// The device scopes between `from` and `to` (VT-d specification 8.3.1): type u8, length u8,
+/// flags u8, reserved u8, enumeration id u8, start bus u8, then (device, function) pairs that lead
+/// from the start bus through bridges to the device. Only PCI endpoints (1) and sub-hierarchies (2)
+/// matter for DMA; IOAPIC, HPET and ACPI namespace devices are skipped.
+fn scopes(from: u64, to: u64) -> alloc::vec::Vec<Scope> {
+    let mut out = alloc::vec::Vec::new();
+    let mut off = from;
+    while off + 6 <= to {
+        // SAFETY: reads inside the DRHD structure of the firmware DMAR table, bounded by `to`.
+        let (typ, slen) = unsafe { (core::ptr::read_unaligned(off as *const u8), core::ptr::read_unaligned((off + 1) as *const u8) as u64) };
+        if slen < 6 || off + slen > to {
+            break;
+        }
+        if typ == 1 || typ == 2 {
+            // SAFETY: as above.
+            let mut bus = unsafe { core::ptr::read_unaligned((off + 5) as *const u8) };
+            let pairs = (slen - 6) / 2;
+            let mut path = (0u8, 0u8);
+            for i in 0..pairs {
+                // SAFETY: as above; the pair lies inside the scope's own length.
+                let (d, f) = unsafe { (core::ptr::read_unaligned((off + 6 + i * 2) as *const u8), core::ptr::read_unaligned((off + 7 + i * 2) as *const u8)) };
+                if i > 0 {
+                    // the previous pair is a bridge: continue on its secondary bus
+                    bus = crate::pci::read8(bus, path.0, path.1, 0x19);
+                }
+                path = (d, f);
+            }
+            if pairs > 0 {
+                out.push(if typ == 1 {
+                    Scope::Device { bus, dev: path.0, func: path.1 }
+                } else {
+                    let (first, last) = (crate::pci::read8(bus, path.0, path.1, 0x19), crate::pci::read8(bus, path.0, path.1, 0x1a));
+                    Scope::Bridge { first, last: last.max(first) }
+                });
+            }
+        }
+        off += slen;
+    }
+    out
+}
+
+/// The unit (index into [`UNITS`]) that translates the device `bus:dev.func` of segment 0: the one
+/// that names it (endpoint, or the bridge in front of it), otherwise the INCLUDE_PCI_ALL unit.
+fn owner(units: &[Unit], bus: u8, dev: u8, func: u8) -> Option<usize> {
+    let named = units.iter().position(|u| {
+        u.segment == 0
+            && u.scopes.iter().any(|s| match *s {
+                Scope::Device { bus: b, dev: d, func: f } => (b, d, f) == (bus, dev, func),
+                Scope::Bridge { first, last } => (first..=last).contains(&bus),
+            })
+    });
+    named.or_else(|| units.iter().position(|u| u.segment == 0 && u.include_all))
+}
+
 /// DMAR lesen, zweite Ebene und Wurzeltabelle bauen, alle Einheiten einschalten. Nach `pci::scan`,
-/// vor `bind_all` (bevor Treiber mit DMA beginnen). `ram_top` = oberste Adresse des nutzbaren RAM.
-pub fn init(rsdp: u64, ram_top: u64) {
+/// vor `bind_all` (bevor Treiber mit DMA beginnen). The firmware map (`boot`) says which memory
+/// the devices may reach. The outcome is kept as [`State`]: the driver binding asks
+/// [`dma_blocked`] for every device, so a device whose unit did not switch on gets no driver.
+pub fn init(rsdp: u64, boot: &crate::efi::Boot) {
     // SAFETY: find_table liest nur die von der Firmware übergebenen ACPI-Tabellen.
     let Some(t) = (unsafe { crate::apic::find_table(rsdp, b"DMAR") }) else {
-        crate::kprintln!("[iommu] no DMAR - no DMA protection (no VT-d)");
+        crate::kprintln!("[iommu] no DMAR - no DMA protection (no VT-d): every device reaches all memory");
+        STATE.store(State::NoVtd as u8, Ordering::Relaxed);
         return;
     };
     let (bases, n, first_cap) = units(t);
     if n == 0 {
-        crate::kprintln!("[iommu] DMAR without a unit - no VT-d");
+        crate::kprintln!("[iommu] DMAR without a unit - no VT-d: every device reaches all memory");
+        STATE.store(State::NoVtd as u8, Ordering::Relaxed);
         return;
     }
+    // from here on VT-d exists: whatever fails below leaves the drivers locked (fail-closed)
+    STATE.store(State::Failed as u8, Ordering::Relaxed);
     // Adressbreite aus SAGAW (CAP Bit 9 = 39 Bit/3 Ebenen, Bit 10 = 48 Bit/4 Ebenen) wählen
     let sagaw = (first_cap >> 8) & 0x1f;
     let (levels, aw) = if sagaw & (1 << 1) != 0 {
@@ -315,42 +476,100 @@ pub fn init(rsdp: u64, ram_top: u64) {
     } else if sagaw & (1 << 2) != 0 {
         (4u32, 0b010u64)
     } else {
-        crate::kprintln!("[iommu] no supported address width (SAGAW {sagaw:#x}) - no VT-d");
+        crate::kprintln!("[iommu] no supported address width (SAGAW {sagaw:#x}) - DMA drivers stay locked");
         return;
     };
     let (reserved, reserved_n) = reserved_regions(t);
     for (first, last) in &reserved[..reserved_n] {
         crate::kprintln!("[iommu] reserved region {first:#x}..={last:#x} stays reachable (RMRR)");
     }
-    let Some(slpt) = build_slpt(ram_top, levels, &reserved[..reserved_n]) else {
-        crate::kprintln!("[iommu] no memory for page tables - no VT-d");
+    let mut ram = [(0u64, 0u64); MAX_RAM];
+    let ram_n = ram_regions(boot, &mut ram);
+    let Some(slpt) = build_slpt(&ram[..ram_n], levels, &reserved[..reserved_n]) else {
+        crate::kprintln!("[iommu] no memory for page tables - DMA drivers stay locked");
         return;
     };
     let Some(root) = build_root(slpt, aw) else {
-        crate::kprintln!("[iommu] no memory for the root table - no VT-d");
+        crate::kprintln!("[iommu] no memory for the root table - DMA drivers stay locked");
         return;
     };
     ROOT.store(root, Ordering::Relaxed);
     let mut ok = 0;
-    for &base in &bases[..n] {
+    for (i, &base) in bases[..n].iter().enumerate() {
         match enable_unit(base) {
-            Ok(()) => ok += 1,
-            Err(e) => crate::kprintln!("[iommu] unit {base:#x}: {e}"),
+            Ok(()) => {
+                ok += 1;
+                if let Some(u) = UNITS.lock().get_mut(i) {
+                    u.on = true;
+                }
+            }
+            Err(e) => crate::kprintln!("[iommu] unit {base:#x}: {e} - its devices stay locked"),
         }
     }
-    ON.store(ok > 0, Ordering::Relaxed);
+    // protection counts as on only when every unit translates
+    ON.store(ok == n, Ordering::Relaxed);
+    STATE.store(if ok == n { State::Complete } else { State::Partial } as u8, Ordering::Relaxed);
     BASE0.store(bases[0], Ordering::Relaxed);
-    for &base in &bases[..n] {
-        crate::kprintln!("[iommu] unit {base:#x}: cap {:#x} ecap {:#x}", rd64(base, CAP), rd64(base, ECAP));
+    {
+        let units = UNITS.lock();
+        for u in units.iter() {
+            crate::kprintln!(
+                "[iommu] unit {:#x}: cap {:#x} ecap {:#x} segment {} scopes {}{}{}",
+                u.base,
+                rd64(u.base, CAP),
+                rd64(u.base, ECAP),
+                u.segment,
+                u.scopes.len(),
+                if u.include_all { " +all" } else { "" },
+                if u.on { "" } else { " OFF" }
+            );
+        }
     }
     let ver = rd32(bases[0], VER);
     crate::kprintln!(
-        "[iommu] VT-d {}.{}: {ok}/{n} unit(s) on, DMA protection for RAM up to {} MiB ({}-level table)",
+        "[iommu] VT-d {}.{}: {ok}/{n} unit(s) on, DMA protection for {} RAM region(s) up to {} MiB ({}-level table){}",
         (ver >> 4) & 0xf,
         ver & 0xf,
-        ram_top >> 20,
-        levels
+        ram_n,
+        crate::mem::top(boot) >> 20,
+        levels,
+        if ok == n { "" } else { " - INCOMPLETE, devices of the units that are off get no driver" }
     );
+}
+
+/// The state of DMA protection after [`init`].
+pub fn state() -> State {
+    State::from_u8(STATE.load(Ordering::Relaxed))
+}
+
+/// Why the device `bus:dev.func` must not get a driver (its DMA would run unprotected although the
+/// machine has VT-d), or `None` when it may bind. Fail-closed: with VT-d present, a device binds
+/// only when the unit that translates it is on. Without VT-d (or off for a test) nothing is locked
+/// – the machine has no protection to lose, and `sicherheit` reports that.
+pub fn dma_blocked(bus: u8, dev: u8, func: u8) -> Option<&'static str> {
+    match state() {
+        State::NoVtd | State::Off => None,
+        State::Failed => Some("DMA protection could not be set up although the machine has VT-d (locked, fail-closed)"),
+        State::Partial | State::Complete => {
+            let units = UNITS.lock();
+            match owner(&units, bus, dev, func) {
+                Some(i) if units[i].on => None,
+                Some(_) => Some("the VT-d unit of this device did not switch on (locked, fail-closed)"),
+                None => Some("no VT-d unit covers this device (locked, fail-closed)"),
+            }
+        }
+    }
+}
+
+/// One line for `sicherheit`: how far the DMA protection reaches.
+pub fn state_text() -> &'static str {
+    match state() {
+        State::NoVtd => "keine (kein vt-d auf diesem geraet)",
+        State::Off => "aus (ferntest noiommu)",
+        State::Failed => "fehlgeschlagen - dma-geraete gesperrt",
+        State::Partial => "teilweise - geraete abgeschalteter einheiten gesperrt",
+        State::Complete => "an",
+    }
 }
 
 /// After the drivers started: a DMA fault the units recorded (source device, address, reason), so a
@@ -383,7 +602,7 @@ pub fn report() {
     }
 }
 
-/// Ob der DMA-Schutz aktiv ist (für Protokoll/Selbsttest).
+/// Ob der DMA-Schutz vollständig aktiv ist – jede Einheit übersetzt (für Protokoll/Selbsttest).
 pub fn active() -> bool {
     ON.load(Ordering::Relaxed)
 }

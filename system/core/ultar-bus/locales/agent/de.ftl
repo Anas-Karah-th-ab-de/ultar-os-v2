@@ -14,14 +14,14 @@ agent.minimal.help = Auf diesem Gerät gibt es kein Sprachmodell und auf keinem 
 agent.action.restart = Dieses Gerät neu starten
 agent.action.power_off = Dieses Gerät ausschalten
 agent.action.suspend = Dieses Gerät schlafen legen
-agent.action.setting_set = Eine heikle Systemeinstellung ändern
-agent.action.flow_delete = Einen Ablauf löschen
-agent.action.forget = Notizen vergessen, die der Helfer für dich aufbewahrt
-agent.action.task_delete = Aufgaben aus deiner Liste löschen
-agent.action.close_app = Eine App schließen; Ungespeichertes darin geht verloren
+agent.action.setting_set = Die heikle Einstellung {arg0} auf „{arg1}“ ändern
+agent.action.flow_delete = Den Ablauf „{arg0}“ löschen
+agent.action.forget = Die Notiz {arg0} vergessen, die der Helfer für dich aufbewahrt (all = alle Notizen)
+agent.action.task_delete = Die Aufgabe {arg0} aus deiner Liste löschen (all = alle Aufgaben)
+agent.action.close_app = Die App {arg0} schließen; Ungespeichertes darin geht verloren
 agent.action.sign_out = Abmelden und die offenen Apps schließen
 agent.action.see_screen = Dem Helfer erlauben, den Bildschirm zu sehen (Bildschirmfoto)
-agent.action.office_change = Das Dokument {arg0} mit Ultar Office ändern ({arg1}) und speichern
+agent.action.office_change = Das Dokument {arg1} mit Ultar Office ändern ({arg0}, Argumente {arg2}) und speichern
 agent.office.unavailable = Ultar Office ist auf diesem Gerät nicht installiert oder lässt sich nicht starten; deshalb kann ich keine Dokumente lesen oder ändern. Installiere es aus dem Store und frage dann noch einmal.
 agent.help.pairing = Zwei deiner Geräte koppelst du unter Einstellungen › Verbund: Ein Gerät zeigt einen sechsstelligen Code, das andere tippt ihn ein. Der Code gilt fünf Minuten und fünf Versuche.
 agent.help.continue = Zum Weitermachen auf einem anderen Gerät öffne das Menü der App in der oberen Leiste und wähle „Auf anderem Gerät weitermachen“, oder drücke Super+M. Das andere Gerät fragt seine Person, bevor etwas geöffnet wird.

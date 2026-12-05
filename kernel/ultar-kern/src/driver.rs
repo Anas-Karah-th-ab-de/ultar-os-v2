@@ -170,6 +170,15 @@ pub fn bind_all(devs: Vec<PciDev>) {
     let mut out = Vec::new();
     for d in devs {
         let mut b = Bound { dev: d.clone(), driver: None, error: None, tried: None, disabled: false, slots: crate::devices::Slots::default() };
+        // fail-closed: with VT-d present, a device whose unit does not translate gets no driver
+        if let Some(why) = crate::iommu::dma_blocked(d.bus, d.dev, d.func) {
+            if crate::drivers::ALL.iter().any(|x| x.matches(&d)) {
+                crate::kprintln!("[treiber] {} GESPERRT: {why}", d.id());
+            }
+            b.error = Some(String::from(why));
+            out.push(b);
+            continue;
+        }
         if let Some(drv) = crate::drivers::ALL.iter().find(|x| x.matches(&d)) {
             let (r, slots) = crate::devices::probe_with_slots(*drv, &d);
             crate::kernspeed::mark(drv.name());

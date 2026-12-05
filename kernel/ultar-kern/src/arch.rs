@@ -472,29 +472,15 @@ pub unsafe fn hwp_an() {
 /// gesetzte Prozessor-Schutzbits (für Anzeige und /proc/ultar/sicherheit)
 pub static SCHUTZ: spin::Mutex<&'static str> = spin::Mutex::new("–");
 
-static ZUSTAND: AtomicU64 = AtomicU64::new(0);
-
-/// Zufallszahl: RDRAND (Hardware), sonst xorshift aus TSC-Rauschen. Für TCP-Folgenummern und Ports –
-/// nicht vorhersagbar für Angreifer im Netz.
+/// Zufallszahl aus dem Kern-Zufallsdienst (`zufall.rs`: ChaCha20-DRBG, gesät aus RDSEED/RDRAND,
+/// Jitter und virtio-rng). Für TCP-Folgenummern, Ports, Schlüssel und Tokens – kein schwacher
+/// Ersatz mehr, wenn RDRAND fehlt.
 pub fn zufall() -> u64 {
-    let mut x = ZUSTAND.load(Ordering::Relaxed) ^ rdtsc().rotate_left(17) ^ 0x9E37_79B9_7F4A_7C15;
-    x ^= x << 13;
-    x ^= x >> 7;
-    x ^= x << 17;
-    ZUSTAND.store(x, Ordering::Relaxed);
-    if core::arch::x86_64::__cpuid(1).ecx & (1 << 30) != 0 {
-        for _ in 0..10 {
-            let mut v = 0u64;
-            if unsafe { core::arch::x86_64::_rdrand64_step(&mut v) } == 1 {
-                return v ^ x;
-            }
-        }
-    }
-    x
+    crate::zufall::u64()
 }
 
-/// Zufall von außen (virtio-rng, Hardware-Quellen) in den Vorrat mischen
+/// Zufall von außen (virtio-rng, Hardware-Quellen) in den Vorrat mischen; `v` zählt mit 64 Bit
+/// Entropie (die Quelle bürgt dafür, s. `zufall::mischen` für eine eigene Gewichtung).
 pub fn zufall_mischen(v: u64) {
-    let alt = ZUSTAND.load(Ordering::Relaxed);
-    ZUSTAND.store((alt ^ v).rotate_left(29).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ v, Ordering::Relaxed);
+    crate::zufall::mischen(&v.to_le_bytes(), 64, true);
 }
