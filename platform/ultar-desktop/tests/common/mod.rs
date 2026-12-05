@@ -306,7 +306,7 @@ impl Harness {
             // of the old tree's actions finds no tree there, so it ends here too.
             let stepped = matches!(
                 (shown, self.shell.d.open),
-                (Open::Projection(_), Open::Projection(_))
+                (Open::Projection(_), Open::Projection(_)) | (Open::Start(_), Open::Start(_))
             );
             if self.shell.d.open != shown && !stepped {
                 return;
@@ -316,8 +316,12 @@ impl Harness {
             let before = self.shell.d.open;
             let x = Harness::middle(&p.view, p.offset.0 as f32, a.node);
             let out = match (t, &a.kind) {
-                (Some(t @ Target::AppItem(_)), k @ ActionKind::MenuChosen(_)) => {
+                (Some(t @ (Target::AppItem(_) | Target::StartPin(_))), k @ ActionKind::MenuChosen(_)) => {
                     self.shell.on_popup(&t, k)
+                }
+                (Some(Target::HiddenName), ActionKind::TextChanged) => {
+                    let text = p.view.ui.text(a.node).unwrap().to_owned();
+                    self.shell.on_hidden_name(&text)
                 }
                 (_, ActionKind::MenuChosen(id)) => self.shell.on_menu(*id),
                 (Some(Target::Menu), ActionKind::Closed) => self.shell.close(),
@@ -399,6 +403,20 @@ impl Harness {
         let out = self.shell.on_bar_menu(&target);
         self.shell.opened_at(before, x);
         self.apply(out);
+    }
+
+    /// A drag on the open popup from `from` dropped onto `onto` (the host finds the drop
+    /// node's target the same way).
+    pub fn drop_popup(&mut self, from: Target, onto: Target) {
+        let out = self.shell.on_drop(&from, &onto);
+        self.apply(out);
+    }
+
+    /// The text of a field of the open popup.
+    pub fn popup_text(&self, target: &Target) -> String {
+        let p = self.popup.as_ref().expect("a popup is open");
+        let node = p.view.node(target).expect("the field");
+        p.view.ui.text(node).unwrap_or_default().to_owned()
     }
 
     /// An action of a node given directly (drags, menu items).

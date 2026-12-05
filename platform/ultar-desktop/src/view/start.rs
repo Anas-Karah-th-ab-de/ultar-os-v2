@@ -29,7 +29,7 @@ pub fn card_rect(screen: Size) -> Rect {
     let margin = Space::S16.points();
     let w = WIDTH.min(screen.w - 2.0 * margin).max(0.0);
     let room = screen.h - geometry::SHEET_BOTTOM - Space::S32.points();
-    let h = room.min(MAX_HEIGHT).max(0.0);
+    let h = room.clamp(0.0, MAX_HEIGHT);
     let y = screen.h - geometry::SHEET_BOTTOM - h;
     Rect::new(((screen.w - w) / 2.0).max(0.0), y, w, h)
 }
