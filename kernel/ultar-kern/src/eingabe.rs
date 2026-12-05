@@ -184,8 +184,10 @@ pub fn pumpen() {
             }
         }
     }
-    // i8042: Tastatur roh (Satz 1 = Linux-Tastencode), Bytes der Maus an den Maustreiber
-    for _ in 0..64 {
+    // i8042: Tastatur roh (Satz 1 = Linux-Tastencode), Bytes der Maus an den Maustreiber;
+    // nur ein Leser zugleich (`ps2kbd::I8042`) – belegt: ein anderer Kern liest gerade
+    let port = crate::drivers::ps2kbd::I8042.try_lock();
+    for _ in 0..if port.is_some() { 64 } else { 0 } {
         let st = unsafe { inb(0x64) };
         // 0xff: no i8042 there (modern machines such as server3) – an absent port reads all ones,
         // which looked like a mouse byte waiting: 64 bytes 0xff per poll went to the mouse driver as
@@ -229,6 +231,7 @@ pub fn pumpen() {
         };
         taste(code, !los);
     }
+    drop(port);
     // Maus
     crate::drivers::ps2maus::abfragen();
     let (x, y, _, n) = crate::drivers::ps2maus::zustand();
