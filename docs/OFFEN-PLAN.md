@@ -25,6 +25,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
 | 4.3c | WLAN 5 GHz/VHT 80 MHz und getrennte Netz-Einstellungen: gebaut, wartet auf den Gerätetest | Sitzung Claude (Koordinator) | fix/wlan-tempo | 05.12.2026 |
+| Doku | Alle englischen Dokumente ins Deutsche (Entscheidung des Inhabers 05.12.: eine Sprache, Deutsch) | Sitzung Claude Doku 05.12. | doku/deutsch-1 … doku/deutsch-6 | 05.12.2026 |
 
 ## A. Reihenfolge der Arbeit
 
