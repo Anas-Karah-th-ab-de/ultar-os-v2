@@ -337,7 +337,10 @@ pub fn gpt_keeping(
     Some(n - 33)
 }
 
-fn tables(
+/// Writes protective MBR + primary GPT into `front` and the backup GPT into `back` for a filled
+/// entry array on a disk of `n` sectors (`n` > 67); `disk` is the disk GUID. [`gpt`] and
+/// [`gpt_keeping`] end here; an installer that fills the entries itself calls it directly.
+pub fn tables(
     entries: &[u8; ENTRY_COUNT * ENTRY_SIZE],
     n: u64,
     disk: [u8; 16],

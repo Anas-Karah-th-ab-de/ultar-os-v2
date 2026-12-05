@@ -13,6 +13,7 @@ use crate::efi::Framebuffer;
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
+use ultar_slots::install::{BACK_BYTES, ENTRY_COUNT, ENTRY_SIZE, FRONT_BYTES};
 use crate::bild::{blit, blit_rect, zeiger_malen, Canvas, BAR, BG, CARD, DARK, GOLD, GOLD2, GREEN, LINE, MUTED, RED, TEXT};
 
 // ------------------------------------------------------------------ Sprache
@@ -279,7 +280,7 @@ fn ist_quelle(p: &Platte) -> bool {
 /// Sectors the target needs for medium `q` (A/B layout or the single-root layout).
 fn bedarf(q: &Platte) -> u64 {
     if ab::is_source(q) {
-        ab::plan(q).map(|p| ab::needed(&p)).unwrap_or(u64::MAX)
+        ab::plan(q).map(|p| ultar_slots::install::needed(&p)).unwrap_or(u64::MAX)
     } else {
         benoetigt(q)
     }
@@ -351,17 +352,6 @@ fn benoetigt(q: &Platte) -> u64 {
     plan(q).iter().map(|(t, z)| z + (t.last - t.first)).max().unwrap_or(0) + 34
 }
 
-fn crc32(d: &[u8]) -> u32 {
-    let mut c = !0u32;
-    for &b in d {
-        c ^= b as u32;
-        for _ in 0..8 {
-            c = if c & 1 != 0 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 };
-        }
-    }
-    !c
-}
-
 fn zufall16() -> [u8; 16] {
     let mut s = crate::arch::rdtsc() ^ 0x9E37_79B9_7F4A_7C15;
     let mut g = [0u8; 16];
@@ -386,8 +376,8 @@ fn name_setzen(e: &mut [u8; 128], name: &str) {
 /// GPT (Schutz-MBR, Kopf + Tabelle vorne und hinten) für die Zielplatte
 fn gpt_bauen(q: &Platte, ziel_sektoren: u64) -> (Vec<u8>, Vec<u8>, u64) {
     let n = ziel_sektoren;
-    let mut tab = vec![0u8; 128 * 128];
-    for (i, (t, ziel)) in plan(q).iter().enumerate().take(128) {
+    let mut tab = vec![0u8; ENTRY_COUNT * ENTRY_SIZE];
+    for (i, (t, ziel)) in plan(q).iter().enumerate().take(ENTRY_COUNT) {
         let mut e = t.entry;
         e[16..32].copy_from_slice(&zufall16());
         e[32..40].copy_from_slice(&ziel.to_le_bytes());
@@ -397,42 +387,11 @@ fn gpt_bauen(q: &Platte, ziel_sektoren: u64) -> (Vec<u8>, Vec<u8>, u64) {
         }
         tab[i * 128..(i + 1) * 128].copy_from_slice(&e);
     }
-    let tcrc = crc32(&tab);
-    let disk = zufall16();
-    let kopf = |cur: u64, alt: u64, tab_lba: u64| -> Vec<u8> {
-        let mut h = vec![0u8; 512];
-        h[0..8].copy_from_slice(b"EFI PART");
-        h[8..12].copy_from_slice(&0x0001_0000u32.to_le_bytes());
-        h[12..16].copy_from_slice(&92u32.to_le_bytes());
-        h[24..32].copy_from_slice(&cur.to_le_bytes());
-        h[32..40].copy_from_slice(&alt.to_le_bytes());
-        h[40..48].copy_from_slice(&34u64.to_le_bytes());
-        h[48..56].copy_from_slice(&(n - 34).to_le_bytes());
-        h[56..72].copy_from_slice(&disk);
-        h[72..80].copy_from_slice(&tab_lba.to_le_bytes());
-        h[80..84].copy_from_slice(&128u32.to_le_bytes());
-        h[84..88].copy_from_slice(&128u32.to_le_bytes());
-        h[88..92].copy_from_slice(&tcrc.to_le_bytes());
-        let c = crc32(&h[..92]);
-        h[16..20].copy_from_slice(&c.to_le_bytes());
-        h
-    };
-    // vorne: Schutz-MBR (LBA 0), Kopf (LBA 1), Tabelle (LBA 2..33)
-    let mut vorne = vec![0u8; 34 * 512];
-    let m = &mut vorne[0..512];
-    m[446 + 1..446 + 4].copy_from_slice(&[0x00, 0x02, 0x00]);
-    m[446 + 4] = 0xEE;
-    m[446 + 5..446 + 8].copy_from_slice(&[0xff, 0xff, 0xff]);
-    m[446 + 8..446 + 12].copy_from_slice(&1u32.to_le_bytes());
-    m[446 + 12..446 + 16].copy_from_slice(&((n - 1).min(0xffff_ffff) as u32).to_le_bytes());
-    m[510] = 0x55;
-    m[511] = 0xAA;
-    vorne[512..1024].copy_from_slice(&kopf(1, n - 1, 2));
-    vorne[1024..].copy_from_slice(&tab);
-    // hinten: Tabelle (n-33..n-2), Kopf (n-1)
-    let mut hinten = vec![0u8; 33 * 512];
-    hinten[..128 * 128].copy_from_slice(&tab);
-    hinten[32 * 512..].copy_from_slice(&kopf(n - 1, 1, n - 33));
+    let (mut vorne, mut hinten) = (vec![0u8; FRONT_BYTES], vec![0u8; BACK_BYTES]);
+    // the three buffers have exactly the lengths the table writer asks for
+    if let (Some(eintraege), Some(v), Some(h)) = (tab.first_chunk(), vorne.first_chunk_mut(), hinten.first_chunk_mut()) {
+        ultar_slots::install::tables(eintraege, n, zufall16(), v, h);
+    }
     (vorne, hinten, n - 33)
 }
 
