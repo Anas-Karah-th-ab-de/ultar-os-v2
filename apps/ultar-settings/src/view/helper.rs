@@ -74,7 +74,7 @@ fn entry(cx: &mut Cx<'_>, card: NodeId, e: &Entry, now: u64, last: bool) -> Resu
 }
 
 /// Whether the person let the helper act (`assistant.act`; unknown counts as off).
-pub fn acts(cx: &Cx<'_>) -> bool {
+pub(crate) fn acts(cx: &Cx<'_>) -> bool {
     let panel = cx.state.panel("assistant");
     let item = panel.and_then(|p| p.items.iter().find(|i| i.key == ACT_KEY));
     matches!(item.map(|i| &i.value), Some(SettingValue::Flag(true)))

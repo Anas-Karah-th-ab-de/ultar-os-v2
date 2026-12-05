@@ -25,7 +25,7 @@ pub const BAR_POSITION: &str = "bar.layout";
 pub const DOCK_SIZE: &str = "dock.size";
 
 /// Settings the bar follows.
-pub const FOLLOWED: [&str; 42] = [
+pub const FOLLOWED: [&str; 43] = [
     "region.language",
     "region.first_weekday",
     keys::THEME_EFFECTIVE,
