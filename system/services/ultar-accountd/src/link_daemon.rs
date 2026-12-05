@@ -49,14 +49,11 @@ fn decode_link(r: &IncomingRequest) -> Option<LinkCall> {
     })
 }
 
-/// Runs the link until the calls channel ends (the service loop dropped it).
-pub(crate) fn serve_link(
-    args: &Args,
-    calls: std::sync::mpsc::Receiver<Box<IncomingRequest>>,
-    session: &BusSession,
-) {
+/// The link of this device (its store, the cloud server, name and kind) and the binding of the
+/// mesh key to the device key.
+fn open_link(args: &Args) -> (Link<CloudServer>, MeshBind) {
     let store = Store::new(&args.dir, args.relay_token.clone(), args.relay_group);
-    let mut link = Link::open(
+    let link = Link::open(
         CloudServer::new(&args.dir),
         &args.account_server,
         store,
@@ -71,6 +68,16 @@ pub(crate) fn serve_link(
         args.mesh_binding.clone(),
         args.relay_group,
     );
+    (link, bind)
+}
+
+/// Runs the link until the calls channel ends (the service loop dropped it).
+pub(crate) fn serve_link(
+    args: &Args,
+    calls: std::sync::mpsc::Receiver<Box<IncomingRequest>>,
+    session: &BusSession,
+) {
+    let (mut link, bind) = open_link(args);
     let _ = session.publish_retained(&link.state(Instant::now()));
     link.refresh();
     bind.sync();
