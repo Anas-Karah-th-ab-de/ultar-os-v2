@@ -315,7 +315,9 @@ fn befehl(dir: &Path, k: &Konfig, name: &str) -> Vec<String> {
         return k.eigener_befehl.clone();
     }
     let kerne = crate::ressourcen::kerne();
-    let n = (kerne as u32 * k.kerne_prozent.clamp(1, 100)).div_ceil(100).clamp(1, kerne as u32);
+    let n = (kerne as u32 * k.kerne_prozent.clamp(1, 100))
+        .div_ceil(100)
+        .clamp(1, kerne as u32);
     let mut v = vec![
         miner_pfad(dir).display().to_string(),
         "-o".into(),
