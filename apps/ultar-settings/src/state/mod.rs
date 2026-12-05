@@ -24,7 +24,6 @@ pub enum SubPage {
     None,
     /// Displays > Night light (schedule and warmth).
     NightLight,
-    /// Accounts > Ultar account > Create account.
     /// The page of one paired device (Settings › Mesh).
     MeshDevice,
     /// The page of one app from another system.

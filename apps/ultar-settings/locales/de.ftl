@@ -916,7 +916,6 @@ app.settings.home.history.count = { $count ->
 app.settings.history.open = Verlauf öffnen
 app.settings.crumb.home = Start
 app.settings.crumb.night = Nachtlicht
-app.settings.crumb.create_account = Konto anlegen
 app.settings.crumb.device = Gerät
 app.settings.crumb.app = App
 app.settings.search.title = Ergebnisse für „{ $query }“

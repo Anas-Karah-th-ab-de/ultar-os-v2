@@ -925,7 +925,6 @@ app.settings.home.history.count = { $count ->
 app.settings.history.open = افتح السجل
 app.settings.crumb.home = الرئيسية
 app.settings.crumb.night = الإضاءة الليلية
-app.settings.crumb.create_account = إنشاء حساب
 app.settings.crumb.device = الجهاز
 app.settings.crumb.app = التطبيق
 app.settings.search.title = نتائج «{ $query }»

@@ -56,22 +56,26 @@ fn night_light_goes_back_by_button_escape_and_alt_arrow() {
 }
 
 #[test]
-fn creating_an_account_goes_back_to_the_account_page() {
+fn the_account_page_goes_back_by_button_escape_and_alt_arrow() {
+    // since the portal sign-in (main 7a901659) the account page has no page below it: its
+    // back goes one level up, to the area the person came from
     let world = board_world(3, false);
     let size = content_size(1440.0, 900.0);
-    let mut app = app(&world, Lang::Ar, ThemeKind::Dark, size, "accounts");
-    press(&mut app, Act::AccountCreate);
-    assert_eq!(app.state.sub, SubPage::CreateAccount);
+    let accounts = index_of("accounts").unwrap();
+    let mut app = app(&world, Lang::Ar, ThemeKind::Dark, size, "displays");
+    press(&mut app, Act::Area(accounts));
+    assert_eq!(app.state.area, accounts);
+    alt_key(&mut app, Key::ArrowLeft);
+    assert_eq!(app.state.area, accounts, "the arrow to the end edge stays");
     key(&mut app, Key::Escape);
-    assert_eq!(app.state.sub, SubPage::None, "one level up");
-    assert_eq!(app.state.area, index_of("accounts").unwrap());
-    press(&mut app, Act::AccountCreate);
+    assert_eq!(app.state.area, index_of("displays").unwrap(), "Escape");
+    press(&mut app, Act::Area(accounts));
     alt_key(&mut app, Key::ArrowRight);
-    assert_eq!(app.state.sub, SubPage::None);
-    press(&mut app, Act::AccountCreate);
+    assert_eq!(app.state.area, index_of("displays").unwrap(), "Alt+start edge");
+    press(&mut app, Act::Area(accounts));
     press(&mut app, Act::AccountBack);
-    assert_eq!(app.state.sub, SubPage::None, "the button too");
-    assert_eq!(app.state.area, index_of("accounts").unwrap());
+    assert_eq!(app.state.area, index_of("displays").unwrap(), "the button too");
+    assert_eq!(app.state.sub, SubPage::None);
 }
 
 #[test]
