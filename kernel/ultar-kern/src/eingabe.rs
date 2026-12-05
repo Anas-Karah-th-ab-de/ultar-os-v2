@@ -25,6 +25,9 @@ static QUEUES: Mutex<alloc::vec::Vec<(u32, u8, VecDeque<[u8; 24]>)>> = Mutex::ne
 static NAECHSTER: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(1);
 static E0: AtomicBool = AtomicBool::new(false);
 static ERSTE_TASTE: AtomicBool = AtomicBool::new(false);
+static ERSTE_GELESEN: AtomicBool = AtomicBool::new(false);
+/// Events were queued since the last pass: `pumpen` moves `Key::INPUT_NODES` once for them
+static NEU: AtomicBool = AtomicBool::new(false);
 /// letzter gemeldeter Mauszustand
 static MX: AtomicI32 = AtomicI32::new(-1);
 static MY: AtomicI32 = AtomicI32::new(-1);
@@ -129,6 +132,7 @@ fn ereignis(art: u8, typ: u16, code: u16, wert: i32) {
     for (_, a, q) in QUEUES.lock().iter_mut() {
         if *a == art && q.len() < 4096 && crate::heap::kernel(|| q.try_reserve(1)).is_ok() {
             q.push_back(e);
+            NEU.store(true, Ordering::Relaxed);
         }
     }
 }
@@ -261,6 +265,11 @@ pub fn pumpen() {
         }
         ereignis(MAUS, 0, 0, 0);
     }
+    // a reader waiting in poll/read on event0/event1 waits on this key (`waitkey`): without the
+    // move it saw the event only at the recheck after a second, or when another reader pumped
+    if NEU.swap(false, Ordering::Relaxed) {
+        crate::waitkey::Key::INPUT_NODES.changed(crate::kernspeed::Src::Input);
+    }
 }
 
 /// Ereignisse des Lesers `leser` lesen (24 Byte je Ereignis); None = nichts da
@@ -275,6 +284,10 @@ pub fn lesen(leser: u32, max: usize) -> Option<alloc::vec::Vec<u8>> {
     while out.len() + 24 <= max {
         let Some(e) = q.pop_front() else { break };
         out.extend_from_slice(&e);
+    }
+    if !ERSTE_GELESEN.load(Ordering::Relaxed) && out.chunks_exact(24).any(|e| e[16] == 1 && e[17] == 0 && e[19] == 0) {
+        ERSTE_GELESEN.store(true, Ordering::Relaxed);
+        crate::kprintln!("[eingabe] erste Taste gelesen (Leser {leser})");
     }
     Some(out)
 }

@@ -451,6 +451,9 @@ pub fn poll() {
     crate::kernspeed::timed(2, crate::drivers::gen_xhci::uvc::poll);
     // keyboards and pointers report without interrupts as well
     crate::drivers::gen_xhci::pump_input();
+    // so do the PS/2 keyboard and mouse while a program reads them (`eingabe::pumpen` is a status
+    // read when nothing waits; it moves the input nodes' wait key for what it queued)
+    crate::eingabe::pumpen();
     // a running USB sound card is pumped the same way
     crate::drivers::gen_xhci::uac::poll();
     // the screens of a DisplayLink dock (with several cores an idle one does them, `proc::idle`)
