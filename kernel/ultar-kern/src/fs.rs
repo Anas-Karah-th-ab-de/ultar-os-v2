@@ -425,7 +425,14 @@ impl Fat {
                 blk[..end - off].copy_from_slice(&data[off..end]);
             }
             let lba = self.data_start + (c as u64 - 2) * self.spc;
-            let ok = crate::driver::BLOCK.lock().get_mut(self.disk).map(|d| d.write(lba, &blk).is_ok()).unwrap_or(false);
+            let ok = crate::driver::BLOCK
+                .lock()
+                .get_mut(self.disk)
+                .map(|d| {
+                    crate::ext4::disk_written(self.disk, lba, blk.len(), d.sector_size());
+                    d.write(lba, &blk).is_ok()
+                })
+                .unwrap_or(false);
             if !ok {
                 return false;
             }

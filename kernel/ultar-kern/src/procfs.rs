@@ -43,7 +43,7 @@ pub fn open(path: &str) -> Option<Node> {
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "gpu_busy_ns", "zeitplan", "wlan", "usb4"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
+            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "gpu_busy_ns", "zeitplan", "wlan", "usb4", "ext4"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
             "verbund" => file(crate::verbund::text()),
             "geraet" => file(crate::geraet::text()),
             // raw hardware serials for ultar-ident: root only (mode 0400, perm.rs)
@@ -57,6 +57,7 @@ pub fn open(path: &str) -> Option<Node> {
             "rechte" => file(rechte()),
             // the start as a timeline: kernel stages and the first program starts (ms since the kernel started)
             "zeitplan" => file(crate::kernspeed::timeline_text()),
+            "ext4" => file(crate::ext4::cache_text()),
             "wlan" => file(crate::drivers::gen_iwl::text()),
             // USB4/Thunderbolt: domains, routers, port states, tunnels, recent events
             "usb4" => file(crate::drivers::usb4_cmd::text()),

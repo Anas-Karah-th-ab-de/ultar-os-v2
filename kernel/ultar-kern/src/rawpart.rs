@@ -321,6 +321,9 @@ fn write_at(part: &Part, off: u64, data: &[u8]) -> Result<usize, i64> {
         dev.read(part.first + first + count as u64 - 1, &mut buf[tail..]).map_err(|_| -EIO)?;
     }
     buf[skip..skip + len].copy_from_slice(&data[..len]);
+    // a raw write may lie beneath an encrypted or logical volume: the ext4 metadata cache is
+    // dropped whole (under the lock of the block devices, see `ext4::CACHE`)
+    crate::ext4::cache_clear();
     dev.write(part.first + first, &buf).map_err(|_| -EIO)?;
     Ok(len)
 }
