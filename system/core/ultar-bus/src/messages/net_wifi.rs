@@ -168,7 +168,51 @@ pub struct WifiLink {
     pub dns: Vec<String>,
 }
 
+/// The Wi-Fi generation of a connection.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WifiStandard {
+    /// 802.11a/b/g.
+    Legacy,
+    /// 802.11n (Wi-Fi 4).
+    N,
+    /// 802.11ac (Wi-Fi 5).
+    Ac,
+}
+
+/// The radio side of the Wi-Fi connection: the access point and what was negotiated with it
+/// ([`NetState::wifi_radio`]; the address, router and DNS are in [`NetState::wifi_link`]).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct WifiRadio {
+    /// The access point, `aa:bb:cc:dd:ee:ff`.
+    pub bssid: String,
+    /// Its frequency in MHz.
+    pub frequency_mhz: u32,
+    /// The security of the network.
+    pub security: WifiSecurity,
+    /// The generation in use (`None`: the driver does not say).
+    pub standard: Option<WifiStandard>,
+    /// The channel width in MHz (`None`: the driver does not say).
+    pub width_mhz: Option<u16>,
+}
+
+impl WifiRadio {
+    /// The channel number of the frequency (`None`: not a Wi-Fi channel).
+    pub fn channel(&self) -> Option<u16> {
+        let f = self.frequency_mhz;
+        let n = match f {
+            2484 => 14,
+            2412..=2472 => (f - 2407) / 5,
+            5160..=5885 => (f - 5000) / 5,
+            5955..=7115 => (f - 5950) / 5,
+            _ => return None,
+        };
+        u16::try_from(n).ok()
+    }
+}
+
 version_one!(
+    WifiStandard,
+    WifiRadio,
     WifiSecurity,
     NetworkInfo,
     Networks,

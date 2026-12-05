@@ -16,6 +16,7 @@ pub const SIGNAL_MS: u64 = 10_000;
 pub(super) struct Link {
     pub ssid: Vec<u8>,
     pub bssid: [u8; 6],
+    pub air: super::core::Joined,
     pub sup: Option<Box<Supplicant>>,
     pub dhcp: Client,
     pub lease: Option<Lease>,
@@ -111,6 +112,11 @@ impl WifiCore {
         self.link = Some(Link {
             ssid: j.ssid.clone(),
             bssid: bss.bssid,
+            air: super::core::Joined {
+                bssid: bss.bssid,
+                freq_mhz: bss.freq_mhz,
+                security: ultar_netproto::ie::security(&bss.ies, bss.capability & 0x10 != 0),
+            },
             sup,
             dhcp: Client::new(iface.mac, u32::from_ne_bytes(xid), now),
             lease: None,

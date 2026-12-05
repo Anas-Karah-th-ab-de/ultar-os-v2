@@ -16,4 +16,4 @@ mod sae_join;
 pub mod saved;
 pub mod worker;
 
-pub use self::core::{Command, ScanAnswer, Seen, WifiCore};
+pub use self::core::{Command, Joined, ScanAnswer, Seen, WifiCore};

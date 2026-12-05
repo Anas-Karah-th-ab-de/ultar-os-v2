@@ -16,7 +16,7 @@ use ultar_bus::messages::net::WifiLink;
 const IDLE_MS: u64 = 60_000;
 
 /// Called with the new connection state.
-pub type OnChange = Box<dyn Fn(WifiLink) + Send>;
+pub type OnChange = Box<dyn Fn(WifiLink, Option<super::core::Joined>) + Send>;
 
 /// The service's side of the worker.
 pub struct WifiHandle {
@@ -93,8 +93,8 @@ fn run(
 ) {
     let started = Instant::now();
     let now = || started.elapsed().as_millis() as u64;
-    let mut last = core.status();
-    changed(last.clone());
+    let mut last = (core.status(), core.air());
+    changed(last.0.clone(), last.1.clone());
     while !stop.load(Ordering::SeqCst) {
         let t = now();
         let due = core
@@ -118,9 +118,9 @@ fn run(
             core.event(event, t);
         }
         core.tick(t);
-        let status = core.status();
+        let status = (core.status(), core.air());
         if status != last {
-            changed(status.clone());
+            changed(status.0.clone(), status.1.clone());
             last = status;
         }
     }
