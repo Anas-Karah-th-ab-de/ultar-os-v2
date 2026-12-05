@@ -86,6 +86,8 @@ pub trait DevicesPort {
     fn rollback(&mut self, address: &str) -> PortResult<DeviceInfo>;
     /// Probes every device again (self-test); the devices afterwards.
     fn rescan(&mut self) -> PortResult<Vec<DeviceInfo>>;
+    /// The device identity (About); "not available" when the service is missing or refuses.
+    fn identity(&mut self) -> ident::Identity;
 }
 
 /// The updater (firmware and system updates).
@@ -222,8 +224,6 @@ pub struct Ports {
     pub picker: Box<dyn picker::PickerPort>,
     /// Clipboard.
     pub clipboard: Box<dyn ClipboardPort>,
-    /// The device identity (About: device code, serial number, other-hardware warning).
-    pub ident: Box<dyn ident::IdentPort>,
     /// The installed release's os-release file (About: version and build), `None` when the
     /// system has none.
     pub os_release: Option<std::path::PathBuf>,

@@ -187,6 +187,16 @@ fn outcome(reply: dev::OperationReply) -> PortResult<dev::DeviceInfo> {
 }
 
 impl DevicesPort for BusDevices {
+    fn identity(&mut self) -> super::ident::Identity {
+        call(
+            &self.0,
+            &ultar_bus::messages::devices::DeviceIdentity {},
+            CALL_TIMEOUT,
+        )
+        .map(super::ident::Identity::from)
+        .unwrap_or_default()
+    }
+
     fn list(&mut self) -> PortResult<dev::ListReply> {
         call(&self.0, &dev::List {}, CALL_TIMEOUT)
     }

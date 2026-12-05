@@ -59,8 +59,8 @@ pub enum Dialog {
         /// Its name, for the question.
         name: String,
     },
-    /// The device identity ([`SHOW_IDS`] typed on the dial pad; values in [`Model::ids`]).
-    DeviceIds,
+    /// The device identity ([`SHOW_IDS`] typed on the dial pad), as the device service gave it.
+    DeviceIds(DeviceIds),
 }
 
 /// Compact page (phone size): the dial pad, the history or the contacts. On a wide surface
@@ -102,10 +102,8 @@ pub struct Model {
     pub filter: Filter,
     /// History, newest first.
     pub log: Vec<LogEntry>,
-    /// In-call dial pad open.
-    pub keypad: bool,
-    /// Tones sent while the dial pad was open.
-    pub tones: String,
+    /// In-call dial pad: `Some` while open, with the tones sent since it opened.
+    pub keypad: Option<String>,
     /// Open dialog.
     pub dialog: Option<Dialog>,
     /// Identifier of the ended call whose notice the user put away.
@@ -121,8 +119,6 @@ pub struct Model {
     /// The last dial-pad keys as pressed, before the way's formatting dropped any (`*#06#`
     /// on the Ultar way keeps only its digits in [`Model::digits`]).
     pub keys: String,
-    /// The device identity the [`Dialog::DeviceIds`] shows.
-    pub ids: DeviceIds,
 }
 
 /// Which pictures of a video call arrived.
@@ -179,8 +175,7 @@ impl Model {
             self.dismissed = None;
         }
         if !state.calls.iter().any(|c| c.phase == Phase::Active) {
-            self.keypad = false;
-            self.tones.clear();
+            self.keypad = None;
             self.pictures = Pictures::default();
         }
         if let Some(Dialog::Share(id)) = self.dialog {
@@ -275,7 +270,7 @@ impl Model {
     /// Opens the device identity and empties the number field; nothing is dialled.
     fn show_ids(&mut self) {
         self.clear_number();
-        self.dialog = Some(Dialog::DeviceIds);
+        self.dialog = Some(Dialog::DeviceIds(DeviceIds::default()));
     }
 
     /// `true` when `key` ends [`SHOW_IDS`] typed into an otherwise empty field.

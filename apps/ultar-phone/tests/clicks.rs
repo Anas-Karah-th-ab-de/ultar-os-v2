@@ -193,7 +193,7 @@ fn every_digit_appends_and_sends_tones_in_a_call() {
     // In a call with the keypad open, a digit sends the tone.
     let mut a = app(with_calls(vec![call(1, Phase::Active, false)]));
     click_action(&mut a, "phone.keypad");
-    assert!(a.model().keypad);
+    assert!(a.model().keypad.is_some());
     let five = a
         .clicks()
         .iter()
@@ -202,7 +202,7 @@ fn every_digit_appends_and_sends_tones_in_a_call() {
         .0;
     click(&mut a, five);
     assert_eq!(last(&mut a), Request::Dtmf(Dtmf { id: 1, key: b'5' }));
-    assert_eq!(a.model().tones, "5");
+    assert_eq!(a.model().keypad.as_deref(), Some("5"));
 }
 
 #[test]
@@ -397,7 +397,7 @@ fn in_call_controls() {
         })
     );
     click_action(&mut a, "phone.keypad");
-    assert!(a.model().keypad);
+    assert!(a.model().keypad.is_some());
     let close = a
         .clicks()
         .iter()
@@ -405,7 +405,7 @@ fn in_call_controls() {
         .unwrap()
         .0;
     click(&mut a, close);
-    assert!(!a.model().keypad);
+    assert!(a.model().keypad.is_none());
     click_action(&mut a, "phone.hangup");
     assert_eq!(last(&mut a), Request::Hangup(Hangup { id: 1 }));
 }
@@ -556,9 +556,8 @@ fn star_hash_06_hash_shows_the_device_identity_without_calling() {
             choose_cellular(&mut a);
         }
         press_keys(&mut a, "*#06#");
-        assert_eq!(
-            a.model().dialog,
-            Some(Dialog::DeviceIds),
+        assert!(
+            matches!(a.model().dialog, Some(Dialog::DeviceIds(_))),
             "cellular {cellular}"
         );
         assert!(a.port().sent.is_empty(), "no call is made");
@@ -577,7 +576,7 @@ fn star_hash_06_hash_shows_the_device_identity_without_calling() {
 fn star_hash_06_hash_without_identity_says_not_available() {
     let mut a = app(ready());
     press_keys(&mut a, "*#06#");
-    assert_eq!(a.model().dialog, Some(Dialog::DeviceIds));
+    assert!(matches!(a.model().dialog, Some(Dialog::DeviceIds(_))));
     let text = shown_names(&mut a);
     let tr = a.ui_ref().translator().clone();
     assert!(text.contains(&*tr.t("phone.ids.none")), "{text}");

@@ -105,7 +105,6 @@ fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue) -> Ports {
         files: Box::new(DocumentsFiles { dir: documents }),
         picker: Box::new(ultar_settings::service::picker::BusPicker::new(bus)),
         clipboard: Box::new(clipboard),
-        ident: Box::new(ultar_settings::service::ident::BusIdent(bus.clone())),
     }
 }
 

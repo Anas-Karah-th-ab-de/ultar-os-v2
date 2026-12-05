@@ -32,7 +32,7 @@ fn about_shows_the_brand_and_the_installed_release() {
     .unwrap();
     for lang in [Lang::Ar, Lang::En] {
         let world = board_world(1, false);
-        world.borrow_mut().os_release = Some(release.clone());
+        world.borrow_mut().about.os_release = Some(release.clone());
         let mut first = app(
             &world,
             lang,
@@ -127,7 +127,7 @@ fn about(world: &ultar_settings::service::fake::Shared, lang: Lang) -> ultar_set
 fn about_shows_the_device_code_and_the_serial_number() {
     for lang in [Lang::Ar, Lang::En, Lang::De] {
         let world = board_world(1, false);
-        world.borrow_mut().identity = identity(false);
+        world.borrow_mut().about.identity = identity(false);
         let mut page = about(&world, lang);
         let all = names_and_values(&mut page);
         let tr = page.ui.translator().clone();
@@ -166,7 +166,7 @@ fn about_without_identity_files_says_not_available_and_hides_the_serial() {
 #[test]
 fn about_warns_when_the_system_runs_on_other_hardware() {
     let world = board_world(1, false);
-    world.borrow_mut().identity = identity(true);
+    world.borrow_mut().about.identity = identity(true);
     let mut page = about(&world, Lang::Ar);
     let all = texts(&mut page).join("\n");
     let warning = page
@@ -180,7 +180,7 @@ fn about_warns_when_the_system_runs_on_other_hardware() {
 #[test]
 fn the_device_code_is_copied() {
     let world = board_world(1, false);
-    world.borrow_mut().identity = identity(false);
+    world.borrow_mut().about.identity = identity(false);
     let mut page = about(&world, Lang::En);
     let node = page
         .view

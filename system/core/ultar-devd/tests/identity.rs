@@ -30,6 +30,55 @@ fn write(root: &Path, path: &str, text: &str) {
     std::fs::write(file, text).unwrap();
 }
 
+/// Writes the published code and anchor state as `ultar-ident publish` would.
+fn publish(root: &Path, code: &str, anchors: &str) {
+    let run = Path::new(ultar_ident::RUN_DIR);
+    let at = |file: &str| run.join(file).to_string_lossy().into_owned();
+    write(root, &at(ultar_ident::CODE_FILE), &format!("{code}\n"));
+    write(
+        root,
+        &at(ultar_ident::ANCHOR_STATE_FILE),
+        &format!("{anchors}\n"),
+    );
+}
+
+/// A broker with the shipped policy, one socket per peer name.
+struct Bus {
+    dir: PathBuf,
+    _broker: Broker,
+}
+
+impl Bus {
+    const PEERS: [&'static str; 5] = [
+        "system.devd",
+        "app.settings",
+        "app.phone",
+        "app.some-store-app",
+        "system.admin",
+    ];
+
+    fn start(dir: &Path) -> Self {
+        let mut builder = Broker::builder(shipped_policy());
+        for name in Self::PEERS {
+            let peer = Arc::new(FixedIdentity::new(Identity::new(name).unwrap()));
+            builder = builder.listen(&dir.join(format!("{name}.sock")), peer);
+        }
+        Self {
+            dir: dir.to_path_buf(),
+            _broker: builder.start().unwrap(),
+        }
+    }
+
+    fn connect(&self, name: &str) -> Client {
+        let socket = self.dir.join(format!("{name}.sock"));
+        Client::connect(&socket, ClientOptions::named(name)).unwrap()
+    }
+
+    fn identity(&self, name: &str) -> Result<DeviceIdentityReply, BusError> {
+        self.connect(name).call(&DeviceIdentity {}, WAIT)
+    }
+}
+
 #[test]
 fn only_settings_and_the_phone_get_the_device_identity() {
     let rig = Rig::new("identity");
@@ -37,32 +86,11 @@ fn only_settings_and_the_phone_get_the_device_identity() {
     rig.standard_depot();
     let code = DeviceCode::of(&Secret::from_bytes([5; 32])).to_string();
     let serial = SerialNumber::new("KM1", "A0", 77).unwrap().to_string();
-    let run = Path::new(ultar_ident::RUN_DIR);
-    write(
-        &rig.root,
-        &run.join(ultar_ident::CODE_FILE).to_string_lossy(),
-        &format!("{code}\n"),
-    );
-    write(
-        &rig.root,
-        &run.join(ultar_ident::ANCHOR_STATE_FILE).to_string_lossy(),
-        "same\n",
-    );
+    publish(&rig.root, &code, "same");
     write(&rig.root, ultar_ident::SERIAL_FILE, &format!("{serial}\n"));
 
-    let dir = rig.root.parent().unwrap();
-    let socket = |name: &str| -> PathBuf { dir.join(format!("{name}.sock")) };
-    let peer = |name: &str| Arc::new(FixedIdentity::new(Identity::new(name).unwrap()));
-    let _broker = Broker::builder(shipped_policy())
-        .listen(&socket("devd"), peer("system.devd"))
-        .listen(&socket("settings"), peer("app.settings"))
-        .listen(&socket("phone"), peer("app.phone"))
-        .listen(&socket("stranger"), peer("app.some-store-app"))
-        .listen(&socket("admin"), peer("system.admin"))
-        .start()
-        .unwrap();
-    let connect = |name: &str| Client::connect(&socket(name), ClientOptions::named(name)).unwrap();
-    let devd = connect("devd");
+    let bus = Bus::start(rig.root.parent().unwrap());
+    let devd = bus.connect("system.devd");
     let endpoint = Daemon::register(&devd).unwrap();
     let mut daemon = Daemon::start(rig.config(), Box::new(devd.clone())).unwrap();
     let server = std::thread::spawn(move || daemon.serve(&endpoint));
@@ -72,33 +100,22 @@ fn only_settings_and_the_phone_get_the_device_identity() {
         serial: Some(serial),
         hardware_changed: false,
     };
-    for app in ["settings", "phone"] {
-        assert_eq!(
-            connect(app).call(&DeviceIdentity {}, WAIT).unwrap(),
-            expected,
-            "{app}"
-        );
+    for app in ["app.settings", "app.phone"] {
+        assert_eq!(bus.identity(app).unwrap(), expected, "{app}");
     }
     assert!(matches!(
-        connect("stranger").call(&DeviceIdentity {}, WAIT),
+        bus.identity("app.some-store-app"),
         Err(BusError::Remote(ErrorCode::PermissionDenied))
     ));
 
     // other hardware is reported; a damaged code is not passed on
-    write(
-        &rig.root,
-        &run.join(ultar_ident::ANCHOR_STATE_FILE).to_string_lossy(),
-        "foreign mac,disk\n",
-    );
-    write(
-        &rig.root,
-        &run.join(ultar_ident::CODE_FILE).to_string_lossy(),
-        "UGK-0000\n",
-    );
-    let reply = connect("settings").call(&DeviceIdentity {}, WAIT).unwrap();
+    publish(&rig.root, "UGK-0000", "foreign mac,disk");
+    let reply = bus.identity("app.settings").unwrap();
     assert!(reply.hardware_changed);
     assert_eq!(reply.code, None);
 
-    connect("admin").call(&Shutdown {}, WAIT).unwrap();
+    bus.connect("system.admin")
+        .call(&Shutdown {}, WAIT)
+        .unwrap();
     assert!(server.join().unwrap().is_ok());
 }

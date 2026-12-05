@@ -147,7 +147,7 @@ pub(crate) fn dialogs(b: &mut Builder<'_>, root: NodeId, model: &Model) -> Resul
         }
         Dialog::Contact(draft) => super::contacts::form(b, root, draft)?,
         Dialog::RemoveContact { id, name } => super::contacts::remove(b, root, *id, name)?,
-        Dialog::DeviceIds => device_ids(b, root, &model.ids)?,
+        Dialog::DeviceIds(ids) => device_ids(b, root, ids)?,
     };
     b.ui.open_dialog(id)?;
     b.built.dialog = Some(id);

@@ -808,30 +808,3 @@ fn an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it
         );
     }
 }
-
-/// The device code and the serial number (docs/DEVICE-IDENTITY.md §12) go to Settings and the
-/// phone only: every other app sees just its own per-app id. The device service answers.
-#[test]
-fn only_settings_and_the_phone_ask_for_the_device_identity() {
-    let policy = policy();
-    for app in ["app.settings", "app.phone"] {
-        assert!(policy.may_call(&id(app), "devices", "identity"), "{app}");
-    }
-    for other in [
-        "app.some-store-app",
-        "app.files",
-        "app.store",
-        "app.browser",
-        "app.foreign",
-        "app.office-suite",
-        "system.agentd",
-        "system.mesh",
-        "system.shell",
-    ] {
-        assert!(
-            !policy.may_call(&id(other), "devices", "identity"),
-            "{other}"
-        );
-    }
-    assert!(policy.may_register(&id("system.devd"), "devices"));
-}

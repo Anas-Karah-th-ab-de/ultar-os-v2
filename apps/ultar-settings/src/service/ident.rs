@@ -3,11 +3,9 @@
 //! see the files `ultar-ident publish` writes, so the device service reads and checks them
 //! (`devices.identity`, allowed by the bus policy for this app and the phone only). A service
 //! that is missing, refuses or does not answer within [`CALL_TIMEOUT`] means "not available",
-//! never an error.
+//! never an error. Read through [`super::DevicesPort::identity`].
 
-use super::bus::{call, CALL_TIMEOUT};
-use ultar_bus::messages::devices::{DeviceIdentity, DeviceIdentityReply};
-use ultar_bus::Client;
+use ultar_bus::messages::devices::DeviceIdentityReply;
 
 /// What About shows of the device identity.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -30,35 +28,16 @@ impl From<DeviceIdentityReply> for Identity {
     }
 }
 
-/// Reads the device identity.
-pub trait IdentPort {
-    /// The identity as published now.
-    fn read(&mut self) -> Identity;
-}
-
-/// The device service over the bus.
-pub struct BusIdent(pub Client);
-
-impl std::fmt::Debug for BusIdent {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("BusIdent")
-    }
-}
-
-impl IdentPort for BusIdent {
-    fn read(&mut self) -> Identity {
-        call(&self.0, &DeviceIdentity {}, CALL_TIMEOUT)
-            .map(Identity::from)
-            .unwrap_or_default()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::service::bus::{BusDevices, CALL_TIMEOUT};
+    use crate::service::DevicesPort;
     use std::path::PathBuf;
     use std::sync::Arc;
     use std::time::{Duration, Instant};
+    use ultar_bus::messages::devices::DeviceIdentity;
+    use ultar_bus::Client;
     use ultar_bus::{Broker, ClientOptions, FixedIdentity, Identity as Peer, Policy};
 
     struct Bus {
@@ -108,7 +87,7 @@ mod tests {
                 })
                 .unwrap();
         });
-        let got = BusIdent(bus.client("settings")).read();
+        let got = BusDevices(bus.client("settings")).identity();
         server.join().unwrap();
         assert_eq!(
             got,
@@ -124,7 +103,10 @@ mod tests {
     fn without_the_device_service_nothing_is_available_at_once() {
         let bus = Bus::start("missing");
         let started = Instant::now();
-        assert_eq!(BusIdent(bus.client("settings")).read(), Identity::default());
+        assert_eq!(
+            BusDevices(bus.client("settings")).identity(),
+            Identity::default()
+        );
         assert!(started.elapsed() < CALL_TIMEOUT);
     }
 }

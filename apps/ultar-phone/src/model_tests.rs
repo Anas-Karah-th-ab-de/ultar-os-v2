@@ -160,13 +160,12 @@ fn duration_ended_notice_and_suggestion() {
 fn share_dialog_closes_when_its_call_is_gone() {
     let mut m = Model {
         dialog: Some(Dialog::Share(7)),
-        keypad: true,
-        tones: "1".into(),
+        keypad: Some("1".into()),
         ..Model::default()
     };
     m.set_state(ready(), 0);
     assert_eq!(m.dialog, None);
-    assert!(!m.keypad && m.tones.is_empty());
+    assert!(m.keypad.is_none());
 }
 
 fn contact(id: u64, name: &str, number: &str) -> ultar_bus::messages::contacts::Contact {
@@ -268,7 +267,7 @@ fn star_hash_06_hash_opens_the_device_identity_on_both_ways() {
             assert!(m.dialog.is_none(), "{way:?}: not before the last key");
         }
         assert!(m.push_key('#'));
-        assert_eq!(m.dialog, Some(Dialog::DeviceIds), "{way:?}");
+        assert!(matches!(m.dialog, Some(Dialog::DeviceIds(_))), "{way:?}");
         assert!(m.digits.is_empty(), "{way:?}: the field is emptied");
         assert!(!m.can_call(), "{way:?}: nothing left to dial");
     }
@@ -278,11 +277,11 @@ fn star_hash_06_hash_opens_the_device_identity_on_both_ways() {
 fn star_hash_06_hash_typed_or_in_arabic_digits_opens_it_too() {
     let mut m = dial_ready(Way::Cellular(1));
     m.set_typed("*#٠٦#");
-    assert_eq!(m.dialog, Some(Dialog::DeviceIds));
+    assert!(matches!(m.dialog, Some(Dialog::DeviceIds(_))));
     assert!(m.digits.is_empty());
     let mut m = dial_ready(Way::Ultar);
     m.set_typed("*#06#");
-    assert_eq!(m.dialog, Some(Dialog::DeviceIds));
+    assert!(matches!(m.dialog, Some(Dialog::DeviceIds(_))));
 }
 
 #[test]
@@ -315,5 +314,5 @@ fn star_hash_06_hash_only_counts_in_an_empty_field() {
     for k in "6#".chars() {
         m.push_key(k);
     }
-    assert_eq!(m.dialog, Some(Dialog::DeviceIds));
+    assert!(matches!(m.dialog, Some(Dialog::DeviceIds(_))));
 }

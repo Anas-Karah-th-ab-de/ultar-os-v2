@@ -87,7 +87,7 @@ pub struct Ctl<'a> {
 pub fn load_page(state: &mut State, ports: &mut Ports) {
     if state.page() == crate::areas::PageKind::About {
         state.more.release = ports.os_release.as_deref().and_then(read_release);
-        state.more.identity = ports.ident.read();
+        state.more.identity = ports.devices.identity();
     }
     load_panels(state, ports);
     match state.page() {

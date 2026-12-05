@@ -188,6 +188,7 @@ struct Smbios {
 }
 
 /// Tabelle (Adresse, Länge) und Version (Haupt, Neben) aus dem Einstiegspunkt
+// SAFETY: der Aufrufer übergibt den Einstiegspunkt der Firmware; er liegt wie alle Tabellen 1:1 abgebildet
 unsafe fn smbios_tabelle(ep: u64) -> Option<(u64, u64, (u8, u8))> {
     let (tab, len, version) = if &*(ep as *const [u8; 5]) == b"_SM3_" {
         (rd64(ep + 0x10), rd32(ep + 0x0c) as u64, (rd8(ep + 7), rd8(ep + 8)))
@@ -200,6 +201,7 @@ unsafe fn smbios_tabelle(ep: u64) -> Option<(u64, u64, (u8, u8))> {
 }
 
 /// Typ 1 (System): Hersteller, Modell, Seriennummer und – ab Länge 0x19 – die UUID
+// SAFETY: `p` zeigt auf eine Struktur der abgebildeten Tabelle mit `l` Bytes; gelesen wird nur innerhalb `l`
 unsafe fn system_lesen(p: u64, l: u8, sm: &mut Smbios) {
     sm.hersteller = smbios_str(p, l, rd8(p + 4));
     sm.modell = smbios_str(p, l, rd8(p + 5));

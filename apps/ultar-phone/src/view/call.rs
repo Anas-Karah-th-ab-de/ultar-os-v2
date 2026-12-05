@@ -172,8 +172,8 @@ pub(crate) fn in_call(
     }
     picture(b, main, model, call)?;
     controls(b, main, model, call)?;
-    if model.keypad {
-        keypad(b, main, model)?;
+    if let Some(tones) = &model.keypad {
+        keypad(b, main, tones)?;
     }
     Ok(())
 }
@@ -372,15 +372,11 @@ fn control_entries(model: &Model, call: &CallInfo) -> [Control; 8] {
     ]
 }
 
-fn keypad(b: &mut Builder<'_>, main: NodeId, model: &Model) -> Result<(), UiError> {
+fn keypad(b: &mut Builder<'_>, main: NodeId, tones: &str) -> Result<(), UiError> {
     let sheet = Dialog::sheet(Label::key("phone.keypad")).flex(Flex::column().gap(Space::S8));
     let sheet = b.add(main, sheet, Sizing::AUTO)?;
-    if !model.tones.is_empty() {
-        b.add(
-            sheet,
-            mono(Label::data(&model.tones), TypeSize::S20),
-            Sizing::AUTO,
-        )?;
+    if !tones.is_empty() {
+        b.add(sheet, mono(Label::data(tones), TypeSize::S20), Sizing::AUTO)?;
     }
     for row_keys in KEYS.chunks(3) {
         let row = b.flex(sheet, Flex::row().gap(Space::S8), Sizing::AUTO)?;
