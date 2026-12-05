@@ -1,35 +1,52 @@
-# ultar-init on the service runtime – integration notes (wave 4, task I1)
+# ultar-init – the service manager (PID 1)
 
-Patch: `CHANGES.patch` (`patch -p1` against repo commit a5eb384). `ultar-init` keeps its PID-1 duties
-(mounts, modules, firmware helper, emergency exit, reaping, never ending on its own) and now runs the
-services itself the way the service runtime expects: confined, in order, with readiness, logged.
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (boots the Beelink as PID 1; `seat` as uid 848 with the kernel right `device_nodes`, 2026-12-05); QEMU (`tools/kern-test/init-e2e.sh`, last step of `ci.sh`)
 
-## What changed
+## Purpose
 
-| Where | Change |
+`ultar-init` is the first process. It keeps the PID-1 duties (mounts, modules, firmware helper, emergency exit,
+reaping, never ending on its own) and runs the services itself: confined, in order, with readiness, logged. Each
+service gets the user and the kernel rights of its service file and nothing else. Services that are only needed at
+times are started on demand (`docs/architecture/dienste-bei-bedarf.md`).
+
+## Structure
+
+| Where | Content |
 |---|---|
-| `system/core/ultar-init` | rewritten service manager (library + `ultar-init` + `uinit`); boot modules (`boot`, `diag`, `hw`, `rescue`, `fwhelper`) unchanged except two clippy fixes and the old `/sys/fs/cgroup/ultar` subtree |
+| `system/core/ultar-init` | service manager (library + `ultar-init` + `uinit`): `spec.rs` (service files), `order.rs`, `groups.rs`, `launch.rs`, `start.rs`, `output.rs`, `unit.rs`, `supervisor*.rs`, `wake.rs` (triggers), `control.rs`; boot modules `boot`, `diag`, `hw`, `rescue`, `fwhelper` |
 | `system/hal/ultar-sys` | `switch_identity` (groups, gid, uid; read back), `new_session`, `set_controlling_terminal`, `set_inherited`, `set_signal_mask`; module `machine` (console, group root, uptime, kernel arguments) |
 | `system/core/ultar-service` | `log::output` (the output channel: frame format, checks, fuzz test); `socket::bind_listener_for` (hands a socket to a group before its mode is set) |
 | `system/services/ultar-logd` | `--listen-output PATH` (lines of services from init, stored as source kind `output`, free text like kernel lines: cleaned, limited per service, shown to `log.read_all` only, withheld by `ulog export` unless asked); `--group GID` per listener |
 | `system/core/ultar-bus` | contract `init.status` / `init.control` (`messages/init.rs`); `SourceKind::Output` in the log contract |
-| `rootfs/etc/ultar/services/{logd,bus,settingsd,devd}.toml` | own users, no `--allow-root`, sockets per group (`0660`), `notify`, `dirs`; bus listener `init.sock` for init |
-| `rootfs/etc/ultar/services/*.toml` (the others) | identity and the narrowest rights each one uses, every right and every root justified in the file (table "Identities and rights") |
+| `rootfs/etc/ultar/services/*.toml` | 44 service files: identity and the narrowest rights each one uses, every right and every root justified in the file |
+| `rootfs/etc/ultar/ids.toml` | fixed users and groups |
 | `rootfs/etc/ultar/bus-policy.toml` | `system.init` registers `init`; `system.admin` may call `init.*` |
-| `rootfs/usr/lib/ultar/selftest.sh` | group path `system/heartbeat` |
-| `system/core/ultar-busd`, `-settingsd`, `-devd`, `ultar-logd` tests | the shipped-definition tests now require: own user, no root, readiness, sockets per group; sum of the bus bounds with the new listener |
-| `tools/check-baseline.toml` | entries for the replaced `main.rs`, `supervisor.rs`, `config.rs` removed (nothing left), `boot.rs` lowered |
-| `tools/kern-test/init-e2e.sh` (new) | the end-to-end run on the Ultar kernel (below) |
+| `tools/kern-test/init-e2e.sh`, `examples/inittest.rs` | the end-to-end run on the Ultar kernel |
 
-## Service files – new keys
+The kernel starts `ultar-init` as PID 1 itself (`kernel/ultar-kern/src/shell.rs`, `spawn_init`). Every program the
+kernel starts on its own is listed with its reason in `system/core/ultar-init/tests/kernel_started.rs`
+(`KERNEL_STARTED`, five entries): `ultar-init`, `ultar-shell` and programs typed at the kernel console, `ultar-sshd`
+(developer access, port 2222, keys only), `/bin/sh` with the record loop of the remote hardware test, and the
+kernel's test programs. `ultar-sshd` therefore has no service file and runs as root.
 
-`user`, `group` (default: `user`), `groups` (≤ 16), `rights` (`all` – refused at start unless named in `init.toml`'s `all_rights_allowed` – or `mount net_admin load_driver kill_any
-set_time raw_device reboot manage_groups set_id file_admin`; **default: none**), `slice` (`system` | `session` |
+### Service files – keys
+
+`user`, `group` (default: `user`), `groups` (≤ 16), `rights` (`all` – refused at start unless named in `init.toml`'s
+`all_rights_allowed` – or names from `RIGHT_NAMES` in `spec.rs`: `mount net_admin load_driver kill_any set_time
+raw_device reboot manage_groups set_id file_admin bluetooth input_inject sound camera cell_chown compute
+device_nodes`; **default: none**), `slice` (`system` | `session` |
 `apps`, default `system`), `dirs` (created, owned by the service, `0700`; what lies below and belongs to someone
 else – state of releases that ran the service as root – is handed over, links not followed, ≤ 10 000 entries),
 `public_dirs` (the same with `0755`, for socket directories), `notify` (started only when `READY` arrived),
 `start_timeout_ms` (default 10 s), `stop_timeout_ms` (default `shutdown_grace_ms`). Unknown keys, unknown rights,
 relative paths, bad names, out-of-bound values: the file is refused as a whole (`refused file=… reason=…`).
+The internal rights are fixed to one service each in `spec.rs`: `compute` only for `llm` (`COMPUTE_SERVICES`),
+`device_nodes` only for `seat` (`DEVICE_NODE_SERVICES`); a file of any other name that asks for them is refused.
+
+Start on demand: `manual` (not started at boot), `wake` (triggers `call:`, `topic:`, `path:`, `timer:`),
+`idle_stop` (seconds of quiet after which the service is stopped), `switch` (the one system identity that may switch
+the service with `init.switch`, see `docs/integration/ultar-llm-bus.md`), `editions`, `oneshot`, `restart`, `after`.
+Details: `docs/architecture/dienste-bei-bedarf.md`.
 
 Ids of the system services: **801 busd, 802 logd, 803 settingsd, 804 devd** (gid = uid). The sockets of a
 service are open to its group only (`0660`); busd is a member of 802–804, logd of 801/803/804, so each can hand
@@ -42,31 +59,40 @@ administrator's sockets and init's sockets stay `0600` (root with `file_admin`).
 (service names that may ask for `all`; default empty: such a file is refused when it would start, journal
 `refused … reason=rights_all_refused`, not restarted – fail closed).
 
-## Identities and rights of the shipped services
+### Identities and rights of the shipped services
 
 Users and groups: `rootfs/etc/ultar/ids.toml` (fixed ids; `tools/vm/make-vmware.sh` writes `/etc/passwd` and
 `/etc/group` from it; the shipped-file test requires every id a service file names to be listed there, and the
 group `seat` (812) to hold the compositor and nobody else).
 
-Checked by `tests/shipped_services.rs`: no file asks for `all`; a service without its own user must be on the
-test's allow-list and carry a `# root:` reason; every kept right has a `# right NAME:` reason; every right at
-once only for `entwickler`, `shell`, `ui`. Where each right is enforced by the Ultar kernel: `mount` (mount,
+Checked by `tests/shipped_services.rs` (11 tests): no file asks for `all`; a service without its own user must be
+in `ROOT_ALLOWED` and carry a `# root:` reason; every kept right has a `# right NAME:` reason. Where each right is
+enforced by the Ultar kernel: `mount` (mount,
 chroot, pivot_root, unshare/clone of namespaces), `load_driver` (modules, `/sys` control files), `net_admin`
 (`/proc/ultar/firewall`, `/proc/ultar/verbund`), `file_admin` (permission bypass, chown/chmod of others' files).
 
+`ROOT_ALLOWED` has three entries: `firstboot`, `updated`, `verbund`. Every other service file names its own user.
+
 | Service | Runs as | Rights | Why (short; the file has the full reason) |
 |---|---|---|---|
-| bus, logd, settingsd, devd | 801–804 | none | (wave 4) |
+| bus, logd, settingsd, devd | 801–804 | none | |
 | compositor | 811, group seat 812 | raw_device | display and input; the seat's nodes are root:seat 0660 |
-| seat | 848 (`seatd`; root on Linux) | device_nodes | `ultar-devd-seat`: group and mode of root's device nodes in `/dev` (Linux: as root, CAP_CHOWN/CAP_FOWNER) |
+| seat | 848 (root on Linux) | device_nodes | `ultar-devd-seat`: group and mode of root's device nodes in `/dev` (Linux: as root, CAP_CHOWN/CAP_FOWNER) |
 | heartbeat | 65534 (nobody) | none | prints and sleeps |
-| llm | 810 | none | socket moved to its own `/run/ultar/llm/llm.sock` (`public_dirs`, `--socket`); clients try it first, the old root socket stays a fallback; images in `/run/ultar/llm/img` |
-| verbund | root | none | owner of the legacy surface's exchange files in `/run/ultar` (`shell.fern`, `bildschirm.raw`); kernel test disk only |
+| llm | 810 | compute | the GPU's compute node; socket `/run/ultar/llm/llm.sock` (`public_dirs`, `--socket`); started and stopped by `system.llmbus` (`switch`) |
+| mesh | 833 | none | `ultar-mesh` (v2); the service of the release image |
+| verbund | root | none | `ultar-verbund` (v1): owner of the legacy surface's exchange files in `/run/ultar`; kernel test disk only, in no release image |
 | updated | root, group 841 | raw_device | the raw A/B partitions, which the kernel opens for root only |
 | firstboot | root | raw_device, file_admin | `ULTAR-BOOTCTL` (root only) and the hand-over of the account file to authd; installation image, once |
-| (gone 04.12.2026) | | | `compat-bind`, `entwickler`, `fingerabdruck`, `gnss`, `llm-compat`, `modem`, `selftest`, `shell`, `tontest`, `ui`, `webtest`, `wifitest`: no image started them; root reasons per service in `tests/shipped_services.rs` (`ROOT_ALLOWED`) and as `# root:`, `# root-why:`, `# root-until:` in the file |
 
-## How a service starts
+The other services (rights in their files): `accountd` (file_admin), `audiod` (sound), `btd` (net_admin, bluetooth,
+input_inject), `call` and `camerad` (camera), `captured` (file_admin), `foreign` (mount, set_id, cell_chown),
+`installer` (raw_device), `launcher` (mount, set_id, file_admin, manage_groups, kill_any, camera), `netd`
+(net_admin, set_time), `screend` (input_inject), `volumed` (mount); all others keep no kernel right.
+
+## Behaviour and limits
+
+### How a service starts
 
 1. Order: depth from the `after` lists (`order.rs`); a cycle is refused (`dependency_cycle`), the rest runs. A
    dependant starts when its dependencies are `running` (with `notify`: after `READY`) or done successfully.
@@ -93,7 +119,7 @@ chroot, pivot_root, unshare/clone of namespaces), `load_driver` (modules, `/sys`
 Without root (development, tests) init cannot switch ids: a service naming another user is refused
 (`identity_needs_root`), the others run as init's user.
 
-## Shutdown
+### Shutdown
 
 `SIGTERM`/`SIGINT` (restart as PID 1, exit otherwise), `SIGUSR2`/`SIGPWR` (power off), `poweroff`/`reboot` on the
 control socket: no more starts; services stop in waves, deepest dependants first, the log service last; each gets
@@ -101,7 +127,7 @@ control socket: no more starts; services stop in waves, deepest dependants first
 waiting output gets up to 1 s to reach the log service. Then (PID 1) everything else is killed, file systems
 are unmounted, power off or restart.
 
-## Status and control
+### Status and control
 
 * Bus service `init` (`ultar_bus::messages::init`): `init.status` → name, state, pid, uid, restarts, last end;
   `init.control` (start | stop | restart) → state after the request; errors `Service(1)` unknown, `(2)` already,
@@ -113,7 +139,22 @@ are unmounted, power off or restart.
 * The text control socket of earlier releases (`ultar-ctl`, admin web page, scripts) answers as before
   (`status` table with the same five columns, `start|stop|restart|reload|uptime|poweroff|reboot|rescue`).
 
-## Tests
+### Limits
+
+* On Linux the rights list is not enforced (no capability drop); a root service keeps root's capabilities there.
+  A service with a user keeps none of them: the launcher only switches the ids. A root service that needs a
+  capability on Linux (`seat` in the Galaxy A30 tree) cannot get
+  a user until the launcher keeps the declared rights as capabilities (`docs/ROADMAP-SECURITY.md`, "Stand 7.2").
+* Exit codes 120–127 of a service itself are read as launcher failures in the journal word (only the word).
+* `cpu.weight` has no controller on the Ultar kernel (skipped, reported); on Linux hybrid cgroup v1 machines
+  the tree is "not there" (only cgroup2 at the group root is used).
+* Output lines are limited per service in the log service, but all services share init's queue share there;
+  a service printing without end can delay others' lines (they wait in init's ring, which drops the oldest).
+* The Ultar kernel's `/proc/<pid>/status` reported uid 0 for everyone when the end-to-end run was written (it checks
+  identities through peer credentials, directory owners and the bus instead); unchecked on 4eee87dd.
+* `heartbeat` is a service file in the tree only; no image build names it.
+
+## Verification
 
 * Unit: service files (all keys, defaults, refusals, the shipped files), order and cycles, groups (limits,
   unsupported controller skipped vs. refused, key/value checks), launcher command line (round trip, refusals),
@@ -131,7 +172,7 @@ are unmounted, power off or restart.
   (paths moved below a work directory), each as its own user; checks the users (bus status, peer credentials of
   their sockets, owners and modes of their directories), that logd stored init-forwarded output, and a clean
   shutdown of init. Linux (root, debug and static release builds): `INIT: ALLES OK`, all four services exit 0.
-  **Ultar kernel** in QEMU (`tools/kern-test/init-e2e.sh`, kernel image of a5eb384 with the identities patch,
+  **Ultar kernel** in QEMU (`tools/kern-test/init-e2e.sh`,
   `--groups`: the kernel's group tree, rights dropped): `INIT: ALLES OK` – the four services start in order, each
   reports `READY`, runs as 801–804 in `system/<name>` with its limits; shutdown in reverse order. Journal of the run:
 
@@ -143,42 +184,21 @@ are unmounted, power off or restart.
   INIT: ALLES OK
   ```
 
-  `tools/kern-test/ci.sh` runs it as its last step (two lines added; `selftest.rs` untouched).
-
-## Found on the Ultar kernel (for the kernel agent)
-
-**Fixed in the kernel** (`kernel-process-wakeups.md`): both points below; the `gid` workaround in `start.rs` and
-`inittest` is removed and `init-e2e.sh` requires code 0 for every service.
-
-* **`posix_spawn` parent held until the child ends**: a parent that starts a program the way glibc's
-  `posix_spawn` does (`clone` with `CLONE_VM|CLONE_VFORK`, which `std::process::Command` uses whenever it
-  can) is released only when the child **exits**, not when it calls `execve`. A short program looks fine; a
-  service that keeps running holds its parent forever. Init (and `inittest`) set the group id explicitly,
-  which makes `std` fork instead; any other Rust program that starts long-running children on this kernel
-  hangs the same way.
-* On `SIGTERM` busd and devd end with code 72 (their runtime's own stop deadline, 2.5 s) on the Ultar kernel,
-  0 on Linux: a thread blocked in `read`/`accept` on a Unix socket seems not to wake when another thread calls
-  `shutdown` on it. Not investigated further.
+  `tools/kern-test/ci.sh` runs it as its last step.
+* `tests/kernel_started.rs` (3 tests): the kernel's program starts equal `KERNEL_STARTED`.
+* Device (Beelink, image `634cfaa4`, 2026-12-05): `ultar-devd-seat` runs as uid 848 with only the kernel right
+  `device_nodes` (`docs/STAND.md`). Not tested: console services, `uinit` over the bus on a device.
 
 ## Open
 
-* 18 services still run as root (table above; `seat` by design: it changes root's device nodes). Not split yet, by size: `ui` (every administration page has to
-  become a bus call to the owning service), `net`/`ril` (address/route helper behind the bus, DHCP and Wi-Fi as a
-  user), the compat runner (drop to a user after chroot; then compat-bind/llm-compat/webtest/selftest), `verbund`
-  (needs the surface to create its exchange files for a group), the tests on the root-only control socket
-  (needs `init.control` over the bus for `system.admin`), the vendor HALs (the Android daemons expect root).
-* On Linux the rights list is not enforced (no capability drop); a root service keeps root's capabilities there.
-  A service with a user keeps none of them: the launcher only switches the ids. A root service that needs a
-  capability on Linux (`seat` in the Galaxy A30 tree) cannot get
-  a user until the launcher keeps the declared rights as capabilities (`docs/ROADMAP-SECURITY.md`, "Stand 7.2").
-* Exit codes 120–127 of a service itself are read as launcher failures in the journal word (only the word).
-* `cpu.weight` has no controller on the Ultar kernel (skipped, reported); on Linux hybrid cgroup v1 machines
-  the tree is "not there" (only cgroup2 at the group root is used).
-* Output lines are limited per service in the log service, but all services share init's queue share there;
-  a service printing without end can delay others' lines (they wait in init's ring, which drops the oldest).
-* The Ultar kernel's `/proc/<pid>/status` reports uid 0 for everyone; the end-to-end run checks identities
-  through peer credentials, directory owners and the bus instead.
-* The kernel self-test (`selftest.rs`) is unchanged; the QEMU run is the separate script above.
-* Not tested on the Ultar kernel: init as the real PID 1 of a boot (the kernel shell starts programs, and a
-  program started from it reports pid 1 in its own namespace – `ultar-init` then also runs the PID-1 boot steps;
-  the end-to-end run starts init from `inittest`, as pid ≠ 1), console services, `uinit` over the bus.
+- see OFFEN-PLAN 7.2 – `updated` runs as uid 0 (decision of the owner: no work before the release).
+- see OFFEN-PLAN 3.6 – triggers `topic:`/`path:`/`timer:` are built, no shipped service uses them.
+- see OFFEN-PLAN 3.7a–c – the kernel console and start page that start init (`shell.rs`) are to leave the kernel.
+
+## History
+
+- 2026-12-04: the service files `compat-bind`, `entwickler`, `fingerabdruck`, `gnss`, `llm-compat`, `modem`,
+  `selftest`, `shell`, `tontest`, `ui`, `webtest`, `wifitest` were removed; no image started them.
+- A `posix_spawn` parent (`CLONE_VM|CLONE_VFORK`) used to be held until the child ended, and busd/devd ended with
+  code 72 on `SIGTERM`; both fixed in the kernel (`docs/integration/kernel-process-wakeups.md`), the `gid`
+  workaround in `start.rs` and `inittest` is removed.
