@@ -206,6 +206,7 @@ fn typing_searches_and_the_results_are_grouped_by_kind() {
 fn a_settings_result_jumps_to_its_place_and_enter_runs_the_first_result() {
     let mut h = harness();
     h.click_bar(Target::Start);
+    h.type_popup("display");
     h.click_popup(Target::Result(Hit::Setting("display")));
     assert_eq!(
         h.take().first(),

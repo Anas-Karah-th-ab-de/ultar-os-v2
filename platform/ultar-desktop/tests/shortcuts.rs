@@ -397,6 +397,8 @@ fn the_other_windows_keys() {
     h.click_bar(Target::Status);
     assert_eq!(h.shell.d.open, Open::Quick(QuickPage::Tiles));
     h.key_popup(Key::Escape);
+    // (the start surface asked the account service for the person's name once)
+    assert_eq!(h.take(), vec![Effect::Service(Call::Account)]);
     // What was there stays: Super+I Settings, Super+E Files.
     press(&mut h, 23, false);
     assert_eq!(h.take(), app("org.ultar.settings", Opening::start()));

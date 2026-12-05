@@ -38,7 +38,9 @@ fn show(s: &mut Shell, page: StartView) -> Outcome {
     s.d.places.picking = false;
     let mut out = Outcome::surfaces();
     // The person's shown name, once (the session's name until the account service said).
-    if s.d.svc.more.account.is_none() && s.d.presence.bus {
+    let more = &mut s.d.svc.more;
+    if more.account.is_none() && !more.account_asked && s.d.presence.bus {
+        more.account_asked = true;
         out.effects
             .push(Effect::Service(crate::model::services::Call::Account));
     }

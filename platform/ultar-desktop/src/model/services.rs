@@ -179,6 +179,8 @@ pub struct MoreReports {
     /// The signed-in person's name from the account service (`None`: not asked or no
     /// answer – the session's name is shown).
     pub account: Option<String>,
+    /// The account service was asked for the name (once per run).
+    pub account_asked: bool,
     /// The microphone's level (`audio.level`, 0–100) while the sound page watches it.
     pub mic_level: Option<u8>,
     /// When the level was last asked for (`audio.watch_level`, renewed within its lease).
