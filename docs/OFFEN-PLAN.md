@@ -24,6 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
+| – | Gerätekennung UGK, App-Kennung, Hardware-Anker (`ultar-ident`, `/proc/ultar/ident`, Info, `*#06#`) | Gerätekennung 05.12. (claude.ai/code/session_01NBpLeE5SSsQubYXczNrGmk) | `fix/geraetekennung` | 05.12.2026 |
 
 ## A. Reihenfolge der Arbeit
 
