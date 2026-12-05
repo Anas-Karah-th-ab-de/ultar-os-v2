@@ -6,7 +6,8 @@
 use super::{k, section, Cx};
 use crate::action::Act;
 use std::time::{SystemTime, UNIX_EPOCH};
-use ultar_bus::messages::agent::{Entry, StepOutcome};
+use ultar_bus::messages::agent::{Entry, StepOutcome, ACT_KEY};
+use ultar_bus::messages::settings::SettingValue;
 use ultar_ui::layout::Sizing;
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Badge, Button, ButtonVariant, Label, Row, Tone};
@@ -70,6 +71,51 @@ fn entry(cx: &mut Cx<'_>, card: NodeId, e: &Entry, now: u64, last: bool) -> Resu
         cx.ui.add(row, Badge::new(k(word)).tone(tone))?;
     }
     Ok(())
+}
+
+/// Whether the person let the helper act (`assistant.act`; unknown counts as off).
+pub fn acts(cx: &Cx<'_>) -> bool {
+    let panel = cx.state.panel("assistant");
+    let item = panel.and_then(|p| p.items.iter().find(|i| i.key == ACT_KEY));
+    matches!(item.map(|i| &i.value), Some(SettingValue::Flag(true)))
+}
+
+/// "What the helper may do" on top of the page (UI plan §3.4): whether it acts at all –
+/// off until the person switches it on –, that sending, deleting, paying and system
+/// changes always ask in the system's frame with the exact content (no switch: it is never
+/// off), and whether the cloud model is in use. The switches of each ability follow as the
+/// rows of the panel; the log below.
+pub(crate) fn allowed(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+    let (card, _) = section(
+        cx.ui,
+        content,
+        Sizing::AUTO,
+        k("app.settings.helper.may"),
+        Some(k("app.settings.helper.may.sub")),
+    )?;
+    let (word, tone) = if acts(cx) {
+        ("app.settings.helper.acts.on", Tone::Success)
+    } else {
+        ("app.settings.helper.acts.off", Tone::Neutral)
+    };
+    let row = Row::new(k("app.settings.helper.acts")).sublabel(k("app.settings.helper.acts.sub"));
+    let row = cx.ui.add(card, row)?;
+    cx.ui.add(row, Badge::new(k(word)).tone(tone))?;
+    let asks = Row::new(k("app.settings.helper.asks")).sublabel(k("app.settings.helper.asks.sub"));
+    let asks = cx.ui.add(card, asks)?;
+    let always = Badge::new(k("app.settings.helper.asks.always")).tone(Tone::Warning);
+    cx.ui.add(asks, always)?;
+    let cloud = cx.state.status.cloud.as_ref().is_some_and(|c| c.configured);
+    let (word, tone) = if cloud {
+        ("app.settings.helper.cloud.on", Tone::Warning)
+    } else {
+        ("app.settings.helper.cloud.off", Tone::Neutral)
+    };
+    let row = Row::new(k("app.settings.helper.cloud"))
+        .sublabel(k("app.settings.helper.cloud.sub"))
+        .last();
+    let row = cx.ui.add(card, row)?;
+    cx.ui.add(row, Badge::new(k(word)).tone(tone)).map(|_| ())
 }
 
 /// Adds the section; nothing on a device without the helper.

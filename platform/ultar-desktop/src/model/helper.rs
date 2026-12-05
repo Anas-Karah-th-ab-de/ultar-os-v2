@@ -2,7 +2,9 @@
 //! each step the helper took for it as it happens, and what it answered. Kept while the
 //! shell runs; the lasting list is the helper's own (Settings › Assistant).
 
-use ultar_bus::messages::agent::{Answer, AskMode, Brain, Card, CardState, Progress, Step};
+use ultar_bus::messages::agent::{
+    Answer, AskMode, Brain, Card, CardState, Progress, Step, StepOutcome,
+};
 use ultar_bus::Text;
 
 /// The shell as the sender of its own notifications.
@@ -37,6 +39,10 @@ pub struct Helper {
     pub query: String,
     /// Where the helper thinks right now (`agent.state`; `None`: no helper).
     pub brain: Option<Brain>,
+    /// Name of the lending device while it thinks there (`agent.state`, data).
+    pub lender: String,
+    /// The person let the helper act (`assistant.act`; `None`: not known – treated as off).
+    pub acts: Option<bool>,
     /// The tab of the quick question (how the next request is meant).
     pub mode: AskMode,
     /// Incognito (`assistant.incognito`): nothing of the requests is kept.
@@ -48,6 +54,29 @@ pub struct Helper {
 /// The tabs of the quick question, in the order shown. "On the screen" and "the marked
 /// passage" follow with the helper's sight (plan P2).
 pub const MODES: [AskMode; 3] = [AskMode::Auto, AskMode::General, AskMode::Act];
+
+/// How a step of the open request stands, as the sheet lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Live {
+    /// The helper works on the next step.
+    Running,
+    /// This tool waits for the person's answer in the system dialog.
+    Waiting(String),
+}
+
+/// How a request went as a whole: its worst step (`None`: it only answered).
+pub fn verdict(steps: &[Step]) -> Option<StepOutcome> {
+    let has = |outcome| steps.iter().any(|s| s.outcome == outcome);
+    let order = [
+        StepOutcome::NotAllowed,
+        StepOutcome::Failed,
+        StepOutcome::NotConfirmed,
+    ];
+    match order.into_iter().find(|o| has(*o)) {
+        Some(worst) => Some(worst),
+        None => (!steps.is_empty()).then_some(StepOutcome::Done),
+    }
+}
 
 /// What a card of a request that was not asked here means for this shell.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,6 +90,25 @@ pub enum CardNote {
 }
 
 impl Helper {
+    /// The row after the steps of `turn` while it runs: working, or waiting for the person.
+    pub fn live(turn: &Turn) -> Option<Live> {
+        if turn.said.is_some() {
+            return None;
+        }
+        Some(turn.waiting.clone().map_or(Live::Running, Live::Waiting))
+    }
+
+    /// The requests before the shown ones, newest first (at most `most`).
+    pub fn earlier(&self, shown: usize, most: usize) -> impl Iterator<Item = &Turn> {
+        let end = self.turns.len().saturating_sub(shown);
+        self.turns[..end].iter().rev().take(most)
+    }
+
+    /// Acting is switched on (`assistant.act`); unknown counts as off.
+    pub fn may_act(&self) -> bool {
+        self.acts == Some(true)
+    }
+
     /// The helper is at a request.
     pub fn busy(&self) -> bool {
         self.turns.last().is_some_and(|t| t.said.is_none())
@@ -176,7 +224,7 @@ pub fn show(d: &mut crate::model::Desktop, card: Card, now: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ultar_bus::messages::agent::{Area, StepOutcome};
+    use ultar_bus::messages::agent::Area;
 
     #[test]
     fn a_turn_fills_step_by_step_and_takes_only_its_own_answer() {
@@ -206,5 +254,29 @@ mod tests {
             h.failed(&format!("q{i}"));
         }
         assert_eq!(h.turns.len(), MAX_TURNS);
+    }
+
+    #[test]
+    fn the_open_request_runs_or_waits_and_ends_with_its_worst_step() {
+        let mut h = Helper::default();
+        h.ask("five steps");
+        assert_eq!(Helper::live(&h.turns[0]), Some(Live::Running));
+        h.progress(Progress::Waiting("send_text".into()));
+        let waiting = Some(Live::Waiting("send_text".into()));
+        assert_eq!(Helper::live(&h.turns[0]), waiting);
+        let ok = Step::new("open_app", StepOutcome::Done, Area::Apps);
+        let no = Step::new("send_text", StepOutcome::NotConfirmed, Area::Apps);
+        assert_eq!(verdict(&[]), None);
+        assert_eq!(verdict(&[ok.clone()]), Some(StepOutcome::Done));
+        assert_eq!(verdict(&[ok, no]), Some(StepOutcome::NotConfirmed));
+        h.stop();
+        assert_eq!(Helper::live(&h.turns[0]), None, "nothing runs after Stop");
+        for i in 0..4 {
+            h.ask(&format!("q{i}"));
+            h.failed(&format!("q{i}"));
+        }
+        let older: Vec<&str> = h.earlier(2, 2).map(|t| t.asked.as_str()).collect();
+        assert_eq!(older, ["q1", "q0"]);
+        assert!(!h.may_act(), "unknown is off");
     }
 }

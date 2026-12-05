@@ -67,6 +67,7 @@ pub const FOLLOWED: [&str; 42] = [
     "desktop.icons.start_corner",
     "desktop.metrics.enabled",
     "assistant.incognito",
+    "assistant.act",
     crate::model::signs::UNSIGNED,
 ];
 
@@ -192,6 +193,7 @@ pub fn apply_setting(d: &mut Desktop, key: &str, value: &SettingValue) {
     match (key, value) {
         ("notifications.do_not_disturb", SettingValue::Flag(on)) => d.values.dnd = *on,
         ("assistant.incognito", SettingValue::Flag(on)) => d.overview.helper.incognito = *on,
+        ("assistant.act", SettingValue::Flag(on)) => d.overview.helper.acts = Some(*on),
         (crate::model::signs::UNSIGNED, SettingValue::Flag(on)) => d.svc.signs.unsigned = Some(*on),
         ("accessibility.high_contrast", SettingValue::Flag(on)) => d.values.high_contrast = *on,
         ("accessibility.large_text", SettingValue::Flag(on)) => d.values.large_text = *on,

@@ -403,3 +403,44 @@ fn a_devices_page_goes_back_by_escape_and_alt_arrow() {
     alt_key(&mut app, ultar_ui::event::Key::ArrowRight);
     assert_eq!(app.state.sub, SubPage::None, "Alt+Right");
 }
+
+/// Devices as cards (UI plan §3.4 "Verbund"): this device is marked, each paired device
+/// shows its state and what it may do here as labels; "end-to-end encrypted" only where the
+/// mesh proves it (paired and connected over its channel) – never for a device away.
+#[test]
+fn devices_are_cards_with_their_rights_and_encryption_only_where_proven() {
+    use ultar_settings::view::mesh_cards::labels;
+    let mut state = mesh(true);
+    let mut away = peer("tab-id", "Tab", DeviceKind::Tablet, true);
+    away.reachable = false;
+    away.set_grants(vec![Grant::Model, Grant::Control]);
+    state.peers.push(away.clone());
+    let (_, app) = open(Lang::Ar, Some(state));
+    let text = shown(&app);
+    for wanted in [
+        "app.settings.mesh.this",
+        "app.settings.mesh.state.connected",
+        "app.settings.mesh.state.away",
+        "app.settings.mesh.label.files",
+        "app.settings.mesh.label.clipboard",
+        "app.settings.mesh.label.model",
+        "app.settings.mesh.label.control",
+    ] {
+        assert!(text.contains(wanted), "{wanted}");
+    }
+    assert_eq!(text.matches("app.settings.mesh.e2e").count(), 1, "only KM One");
+    let words = |p: &Peer| -> Vec<String> { labels(p).into_iter().map(|l| l.0).collect() };
+    let phone = peer("phone-id", "KM One", DeviceKind::Phone, true);
+    assert_eq!(
+        words(&phone),
+        [
+            "app.settings.mesh.state.connected",
+            "app.settings.mesh.e2e",
+            "app.settings.mesh.label.files",
+            "app.settings.mesh.label.clipboard",
+        ]
+    );
+    assert!(!words(&away).contains(&"app.settings.mesh.e2e".to_owned()));
+    let stranger = peer("x", "x", DeviceKind::Other, false);
+    assert!(!words(&stranger).contains(&"app.settings.mesh.e2e".to_owned()));
+}

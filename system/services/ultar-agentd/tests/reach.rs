@@ -14,7 +14,8 @@ use ultar_bus::messages::settings::{
     ScopeInfo, Set, SetReply, SettingValue,
 };
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, AuthenticateReply};
-use ultar_bus::{BusError, Call, Client, ErrorCode, Text, Topic};
+use ultar_bus::messages::call::{Done as CallDone, SendText, Way};
+use ultar_bus::{BusError, Call, Client, ErrorCode, Text, TextArg, Topic};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
 const POLICY: &str = r#"
@@ -23,11 +24,11 @@ identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress"]
 subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed"]
-call = ["llm.complete", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot"]
+call = ["llm.complete", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot", "call.text"]
 
 [[rule]]
 identity = "system.stand_in"
-register = ["llm", "settings", "sysdialog", "capture"]
+register = ["llm", "settings", "sysdialog", "capture", "call"]
 publish = ["llm.state", "settings.changed"]
 
 [[rule]]
@@ -49,6 +50,10 @@ struct Seen {
     /// The person switched acting on.
     acts: AtomicBool,
     asked_to_confirm: Mutex<Vec<String>>,
+    /// What the dialogs named besides the action (receiver, words).
+    named: Mutex<Vec<Vec<TextArg>>>,
+    /// The messages the call service was asked to send.
+    sent: Mutex<Vec<SendText>>,
     /// A screenshot was taken (the capture service was called).
     captured: AtomicBool,
 }
@@ -107,6 +112,16 @@ fn serve_capture(world: &World, seen: &Arc<Seen>) {
     });
 }
 
+fn serve_call(world: &World, seen: &Arc<Seen>) {
+    let s = seen.clone();
+    world.serve("system.stand_in", "call", move |request| {
+        if let Ok(text) = request.decode::<SendText>() {
+            s.sent.lock().unwrap().push(text);
+            let _ = request.reply(&CallDone);
+        }
+    });
+}
+
 fn serve_model(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "llm", move |request| {
@@ -135,6 +150,7 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
     seen.acts.store(acts, Ordering::SeqCst);
     serve_model(&world, &seen);
     serve_capture(&world, &seen);
+    serve_call(&world, &seen);
     let s = seen.clone();
     world.serve("system.stand_in", "settings", move |request| {
         if request.method() == ListRequest::METHOD {
@@ -154,6 +170,7 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
     let s = seen.clone();
     world.serve("system.stand_in", "sysdialog", move |request| {
         if let Ok(ask) = request.decode::<Authenticate>() {
+            s.named.lock().unwrap().push(ask.action.args.clone());
             s.asked_to_confirm.lock().unwrap().push(ask.action.key);
             let result = if s.confirm.load(Ordering::SeqCst) {
                 AuthResult::Authorized
@@ -390,6 +407,43 @@ fn the_person_allows_seeing_the_screen_and_consents_before_each_look() {
     // Off again: closed at once.
     say(false);
     wait_outcome(&b, &script, StepOutcome::NotAllowed);
+}
+
+/// S32: the helper wants to send a message – the system dialog names the receiver and the
+/// exact words; "Decline" sends nothing and the log says so; only a yes sends exactly that.
+#[test]
+fn s32_a_message_is_sent_only_after_the_person_saw_receiver_and_words() {
+    let b = bench("agent-send-text");
+    const WORDS: &str = "I am late, start without me";
+    let script = [
+        "{\"tool\":\"send_text\",\"args\":{\"number\":\"+963 944 000\",\"text\":\"I am late, start without me\"}}",
+        "{\"say\":\"ok\"}",
+    ];
+    let declined = ask(&b, "tell Sami I am late", &script);
+    assert_eq!(declined.steps[0].outcome, StepOutcome::NotConfirmed);
+    assert!(b.seen.sent.lock().unwrap().is_empty(), "nothing was sent");
+    assert_eq!(
+        b.seen.asked_to_confirm.lock().unwrap().as_slice(),
+        ["agent.action.send_text"]
+    );
+    let named = b.seen.named.lock().unwrap()[0].clone();
+    let verbatim = |s: &str| TextArg::Verbatim(s.to_owned());
+    assert_eq!(named, [verbatim("+963 944 000"), verbatim(WORDS)]);
+    let log = latest::<Activity>(&b.settings, |a| !a.entries.is_empty());
+    let step = &log.entries[0].steps[0];
+    assert_eq!((step.tool.as_str(), step.outcome), ("send_text", StepOutcome::NotConfirmed));
+
+    // a number that is none is refused before anybody is asked
+    let bad = ["{\"tool\":\"send_text\",\"args\":{\"number\":\"Sami\",\"text\":\"hi\"}}", "{\"say\":\"ok\"}"];
+    assert_eq!(ask(&b, "tell Sami hi", &bad).steps[0].outcome, StepOutcome::Failed);
+    assert_eq!(b.seen.asked_to_confirm.lock().unwrap().len(), 1);
+
+    b.seen.confirm.store(true, Ordering::SeqCst);
+    assert_eq!(ask(&b, "tell Sami I am late", &script).steps[0].outcome, StepOutcome::Done);
+    let sent = b.seen.sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert_eq!((sent[0].number.as_str(), sent[0].text.as_str()), ("+963 944 000", WORDS));
+    assert_eq!(sent[0].way, Way::Cellular(1));
 }
 
 #[test]

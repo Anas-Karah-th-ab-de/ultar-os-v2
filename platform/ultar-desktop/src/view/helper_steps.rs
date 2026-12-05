@@ -1,0 +1,159 @@
+//! The steps of a request on the helper's sheet (UI plan §3.4, S31): every step with its
+//! state – done ✓, running, waiting for you, failed with the reason – and the earlier
+//! requests with how each went. Requests and details are data.
+
+use super::calendar::label_of;
+use super::helper::area_icon;
+use super::{Target, View};
+use crate::model::helper::{verdict, Helper, Live, Turn};
+use ultar_bus::messages::agent::{Step, StepOutcome};
+use ultar_i18n::Translator;
+use ultar_ui::icon::IconId;
+use ultar_ui::layout::{CrossAlign, Flex, Sizing};
+use ultar_ui::paint::TextSpec;
+use ultar_ui::text::Weight;
+use ultar_ui::tokens::{ColorRole, Space, TypeSize};
+use ultar_ui::ui::{NodeId, UiError};
+use ultar_ui::widgets::{Badge, Button, Icon, InfoBar, Label, Text, Tone};
+
+/// Earlier requests listed under the open one (the whole log is in Settings).
+pub const EARLIER: usize = 5;
+/// Longest detail of a step shown (characters).
+const DETAIL: usize = 60;
+
+/// Word and tone of how a step went.
+pub fn outcome(outcome: StepOutcome) -> (&'static str, Tone) {
+    match outcome {
+        StepOutcome::Done => ("desk.helper.step.done", Tone::Success),
+        StepOutcome::Failed => ("desk.helper.step.failed", Tone::Danger),
+        StepOutcome::NotConfirmed => ("desk.helper.step.unconfirmed", Tone::Warning),
+        StepOutcome::NotAllowed => ("desk.helper.step.refused", Tone::Danger),
+    }
+}
+
+/// Why a step did not happen (`None`: it was done).
+pub fn reason(outcome: StepOutcome) -> Option<&'static str> {
+    match outcome {
+        StepOutcome::Done => None,
+        StepOutcome::Failed => Some("desk.helper.why.failed"),
+        StepOutcome::NotConfirmed => Some("desk.helper.why.unconfirmed"),
+        StepOutcome::NotAllowed => Some("desk.helper.why.refused"),
+    }
+}
+
+/// The sign before a step: a check for done, a warning or an error otherwise.
+pub fn state_icon(outcome: StepOutcome) -> IconId {
+    match outcome {
+        StepOutcome::Done => IconId::Check,
+        StepOutcome::NotConfirmed => IconId::Warning,
+        StepOutcome::Failed | StepOutcome::NotAllowed => IconId::Error,
+    }
+}
+
+fn muted(label: Label) -> Text {
+    Text::new(label)
+        .spec(TextSpec::new(TypeSize::S12))
+        .color(ColorRole::TextMuted)
+}
+
+fn row(view: &mut View, list: NodeId, icon: IconId) -> Result<NodeId, UiError> {
+    let row = Flex::row().cross(CrossAlign::Center).gap(Space::S8);
+    let row = view.ui.add(list, row)?;
+    view.ui.add(row, Icon::new(icon).small())?;
+    Ok(row)
+}
+
+fn step(view: &mut View, list: NodeId, step: &Step) -> Result<(), UiError> {
+    let row = row(view, list, state_icon(step.outcome))?;
+    let icon = Icon::new(area_icon(step.area)).small();
+    view.ui.add(row, icon.color(ColorRole::TextMuted))?;
+    let area = format!("desk.helper.area.{}", step.area.id());
+    let area =
+        Text::new(Label::key(area)).spec(TextSpec::new(TypeSize::S14).weight(Weight::Semibold));
+    view.ui.add(row, area)?;
+    let detail: String = step.detail.chars().take(DETAIL).collect();
+    view.ui
+        .add_sized(row, muted(Label::data(&detail)), Sizing::grow(1))?;
+    let (key, tone) = outcome(step.outcome);
+    view.ui.add(row, Badge::new(Label::key(key)).tone(tone))?;
+    if let Some(why) = reason(step.outcome) {
+        view.ui.add(list, muted(Label::key(why)))?;
+    }
+    Ok(())
+}
+
+/// The row after the steps while the request runs.
+fn live(view: &mut View, list: NodeId, live: &Live, tr: &Translator) -> Result<(), UiError> {
+    match live {
+        Live::Running => {
+            let row = row(view, list, IconId::Clock)?;
+            let text = muted(Label::key("desk.helper.thinking"));
+            view.ui.add_sized(row, text, Sizing::grow(1))?;
+            let badge = Badge::new(Label::key("desk.helper.step.running")).tone(Tone::Info);
+            view.ui.add(row, badge)?;
+        }
+        Live::Waiting(tool) => {
+            // what waits is named in the person's language where the helper has a text
+            let key = format!("agent.action.{tool}");
+            let what = if tr.has(&key) {
+                Label::key(key)
+            } else {
+                Label::key("desk.helper.waiting.text")
+            };
+            let bar = InfoBar::new(Tone::Warning, Label::key("desk.helper.waiting")).message(what);
+            view.ui.add(list, bar)?;
+            let badge = Badge::new(Label::key("desk.helper.step.waiting")).tone(Tone::Warning);
+            view.ui.add(list, badge)?;
+        }
+    }
+    Ok(())
+}
+
+/// One request: what was asked, every step, then the running row or the answer.
+pub fn turn(view: &mut View, card: NodeId, turn: &Turn, tr: &Translator) -> Result<(), UiError> {
+    let asked: String = turn.asked.chars().take(200).collect();
+    let asked =
+        Text::new(Label::data(&asked)).spec(TextSpec::new(TypeSize::S14).weight(Weight::Semibold));
+    view.ui.add(card, asked)?;
+    let list = view.ui.add(card, Flex::column().gap(Space::S4))?;
+    for s in &turn.steps {
+        step(view, list, s)?;
+    }
+    match (&turn.said, Helper::live(turn)) {
+        (Some(said), _) => {
+            view.ui.add(card, Text::new(label_of(said, tr)))?;
+        }
+        (None, Some(now)) => live(view, list, &now, tr)?,
+        (None, None) => {}
+    }
+    Ok(())
+}
+
+/// The earlier requests, newest first, each with how it went; the whole log opens Settings.
+pub fn earlier(view: &mut View, card: NodeId, helper: &Helper, shown: usize) -> Result<(), UiError> {
+    let older: Vec<&Turn> = helper.earlier(shown, EARLIER).collect();
+    if older.is_empty() {
+        return Ok(());
+    }
+    let head = Text::new(Label::key("desk.helper.earlier"))
+        .spec(TextSpec::new(TypeSize::S12).weight(Weight::Semibold))
+        .color(ColorRole::TextMuted);
+    view.ui.add(card, head)?;
+    let list = view.ui.add(card, Flex::column().gap(Space::S4))?;
+    for t in older {
+        let row = Flex::row().cross(CrossAlign::Center).gap(Space::S8);
+        let row = view.ui.add(list, row)?;
+        let asked: String = t.asked.chars().take(80).collect();
+        view.ui
+            .add_sized(row, muted(Label::data(&asked)), Sizing::grow(1))?;
+        if let Some(worst) = verdict(&t.steps) {
+            let (key, tone) = outcome(worst);
+            view.ui.add(row, Badge::new(Label::key(key)).tone(tone))?;
+        }
+    }
+    let all = view
+        .ui
+        .add(card, Button::new(Label::key("desk.helper.earlier.all")))?;
+    view.mark(all, Target::HelperLog);
+    Ok(())
+}

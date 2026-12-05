@@ -1,14 +1,14 @@
-//! The helper's sheet (boards HelperSheet, HelperConfirm): where it thinks, the last
-//! requests with every step – area, what it was used on, how it went –, the answer, and
-//! the field to ask. A step that waits for the person says so; the question itself is the
+//! The helper's sheet (boards HelperSheet, HelperConfirm; UI plan §3.4): the field to ask
+//! on top, where it thinks (local, a paired device by name, the cloud), Stop always there,
+//! the last requests with every step – area, what it was used on, how it went –, the
+//! answer, and the earlier requests. A step that waits for the person says so; the question itself is the
 //! system's dialog. Requests, details and the model's words are data.
 
-use super::calendar::label_of;
 use super::geometry::{self, Placement};
-use super::{Look, Target, View};
-use crate::model::helper::{Helper, Turn, MODES};
+use super::{helper_steps, Look, Target, View};
+use crate::model::helper::{Helper, MODES};
 use crate::model::Desktop;
-use ultar_bus::messages::agent::{Area, AskMode, Brain, Step, StepOutcome};
+use ultar_bus::messages::agent::{Area, AskMode, Brain};
 use ultar_i18n::Translator;
 use ultar_ui::geom::Size;
 use ultar_ui::icon::IconId;
@@ -43,17 +43,8 @@ pub fn area_icon(area: Area) -> IconId {
     }
 }
 
-/// Word and tone of how a step went.
-pub fn outcome(outcome: StepOutcome) -> (&'static str, Tone) {
-    match outcome {
-        StepOutcome::Done => ("desk.helper.step.done", Tone::Success),
-        StepOutcome::Failed => ("desk.helper.step.failed", Tone::Danger),
-        StepOutcome::NotConfirmed => ("desk.helper.step.unconfirmed", Tone::Warning),
-        StepOutcome::NotAllowed => ("desk.helper.step.refused", Tone::Danger),
-    }
-}
-
-/// Where the helper thinks, as the badge of the head.
+/// Where the helper thinks, as the badge of the head: local, through a paired device (by
+/// name), or the cloud – which the helper only uses when the person switched it on.
 pub fn brain(brain: &Brain) -> (&'static str, Tone) {
     match brain {
         Brain::Local => ("desk.helper.brain.local", Tone::Success),
@@ -63,13 +54,36 @@ pub fn brain(brain: &Brain) -> (&'static str, Tone) {
     }
 }
 
+/// The badge's label: a paired device is named (its name from `agent.state`, else the
+/// name the mesh knows for its id).
+fn brain_label(d: &Desktop, now: &Brain) -> Label {
+    let (key, _) = brain(now);
+    let Brain::Mesh(id) = now else {
+        return Label::key(key);
+    };
+    let lender = &d.overview.helper.lender;
+    let known = d.svc.mesh.state.iter().flat_map(|m| &m.peers);
+    let name = if lender.is_empty() {
+        known
+            .filter(|p| &p.id == id)
+            .map(|p| p.name.clone())
+            .next()
+            .unwrap_or_else(|| id.clone())
+    } else {
+        lender.clone()
+    };
+    let name: String = name.chars().take(48).collect();
+    Label::key_with(key, &[("device", &name)])
+}
+
 fn muted(label: Label) -> Text {
     Text::new(label)
         .spec(TextSpec::new(TypeSize::S12))
         .color(ColorRole::TextMuted)
 }
 
-fn head(view: &mut View, card: NodeId, helper: &Helper) -> Result<(), UiError> {
+fn head(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
+    let helper = &d.overview.helper;
     let row = Flex::row().cross(CrossAlign::Center).gap(Space::S8);
     let row = view.ui.add(card, row)?;
     view.ui.add(row, Icon::new(IconId::Spark))?;
@@ -77,9 +91,14 @@ fn head(view: &mut View, card: NodeId, helper: &Helper) -> Result<(), UiError> {
         .spec(TextSpec::new(TypeSize::S16).weight(Weight::Semibold));
     view.ui.add_sized(row, title, Sizing::grow(1))?;
     if let Some(now) = &helper.brain {
-        let (key, tone) = brain(now);
-        view.ui.add(row, Badge::new(Label::key(key)).tone(tone))?;
+        let (_, tone) = brain(now);
+        view.ui.add(row, Badge::new(brain_label(d, now)).tone(tone))?;
     }
+    // Stop is always there; it works at once while a request runs (S31)
+    let stop = Button::new(Label::key("desk.helper.stop")).icon(IconId::Close);
+    let stop = view.ui.add(row, stop)?;
+    view.ui.set_disabled(stop, !helper.busy())?;
+    view.mark(stop, Target::HelperStop);
     let hide = if helper.incognito {
         "desk.helper.incognito.on"
     } else {
@@ -117,57 +136,6 @@ fn modes(view: &mut View, card: NodeId, helper: &Helper) -> Result<(), UiError> 
     Ok(())
 }
 
-fn step(view: &mut View, list: NodeId, step: &Step) -> Result<(), UiError> {
-    let row = Flex::row().cross(CrossAlign::Center).gap(Space::S8);
-    let row = view.ui.add(list, row)?;
-    let icon = Icon::new(area_icon(step.area)).small();
-    view.ui.add(row, icon.color(ColorRole::TextMuted))?;
-    let area = format!("desk.helper.area.{}", step.area.id());
-    let area =
-        Text::new(Label::key(area)).spec(TextSpec::new(TypeSize::S14).weight(Weight::Semibold));
-    view.ui.add(row, area)?;
-    let detail: String = step.detail.chars().take(60).collect();
-    view.ui
-        .add_sized(row, muted(Label::data(&detail)), Sizing::grow(1))?;
-    let (key, tone) = outcome(step.outcome);
-    view.ui.add(row, Badge::new(Label::key(key)).tone(tone))?;
-    Ok(())
-}
-
-fn turn(view: &mut View, card: NodeId, turn: &Turn, tr: &Translator) -> Result<(), UiError> {
-    let asked: String = turn.asked.chars().take(200).collect();
-    let asked =
-        Text::new(Label::data(&asked)).spec(TextSpec::new(TypeSize::S14).weight(Weight::Semibold));
-    view.ui.add(card, asked)?;
-    if !turn.steps.is_empty() {
-        let list = view.ui.add(card, Flex::column().gap(Space::S4))?;
-        for s in &turn.steps {
-            step(view, list, s)?;
-        }
-    }
-    match (&turn.said, &turn.waiting) {
-        (Some(said), _) => {
-            view.ui.add(card, Text::new(label_of(said, tr)))?;
-        }
-        (None, Some(tool)) => {
-            // what waits is named in the person's language where the helper has a text
-            let key = format!("agent.action.{tool}");
-            let what = if tr.has(&key) {
-                Label::key(key)
-            } else {
-                Label::key("desk.helper.waiting.text")
-            };
-            let bar = InfoBar::new(Tone::Warning, Label::key("desk.helper.waiting")).message(what);
-            view.ui.add(card, bar)?;
-        }
-        (None, None) => {
-            view.ui
-                .add(card, muted(Label::key("desk.helper.thinking")))?;
-        }
-    }
-    Ok(())
-}
-
 /// The helper's service does not run (switched off in Settings › Assistant, or not part of
 /// this system): the sheet says so and offers the way to its settings instead of a field
 /// nobody would answer.
@@ -190,35 +158,39 @@ pub fn build(
 ) -> Result<(View, Placement), UiError> {
     let helper = &d.overview.helper;
     super::card_sheet(look, screen, WIDTH, tr, geometry::sheet, |view, card| {
-        head(view, card, helper)?;
+        head(view, card, d)?;
         if !d.overview.sources.helper {
             return off(view, card);
+        }
+        ask(view, card, helper)?;
+        if !helper.may_act() {
+            let bar = InfoBar::new(Tone::Neutral, Label::key("desk.helper.acts.off"))
+                .message(Label::key("desk.helper.acts.off.text"));
+            view.ui.add(card, bar)?;
         }
         if helper.turns.is_empty() {
             view.ui.add(card, muted(Label::key("desk.helper.empty")))?;
         }
         let from = helper.turns.len().saturating_sub(SHOWN);
         for t in &helper.turns[from..] {
-            turn(view, card, t, tr)?;
+            helper_steps::turn(view, card, t, tr)?;
         }
-        modes(view, card, helper)?;
-        let row = Flex::row().cross(CrossAlign::Center).gap(Space::S8);
-        let row = view.ui.add(card, row)?;
-        let field = SearchField::new(Label::key("desk.helper.field"))
-            .placeholder(Label::key("desk.helper.field.hint"))
-            .text(&helper.query);
-        let field = view.ui.add_sized(row, field, Sizing::grow(1))?;
-        view.mark(field, Target::SearchField);
-        if helper.busy() {
-            let stop = view
-                .ui
-                .add(row, Button::new(Label::key("desk.helper.stop")))?;
-            view.mark(stop, Target::HelperStop);
-        } else {
-            let send = Button::new(Label::key("desk.helper.send")).variant(ButtonVariant::Primary);
-            let send = view.ui.add(row, send)?;
-            view.mark(send, Target::HelperSend);
-        }
-        Ok(())
+        helper_steps::earlier(view, card, helper, SHOWN)
     })
+}
+
+/// The request on top (UI plan §3.4): the field with Send, then how it is meant.
+fn ask(view: &mut View, card: NodeId, helper: &Helper) -> Result<(), UiError> {
+    let row = Flex::row().cross(CrossAlign::Center).gap(Space::S8);
+    let row = view.ui.add(card, row)?;
+    let field = SearchField::new(Label::key("desk.helper.field"))
+        .placeholder(Label::key("desk.helper.field.hint"))
+        .text(&helper.query);
+    let field = view.ui.add_sized(row, field, Sizing::grow(1))?;
+    view.mark(field, Target::SearchField);
+    let send = Button::new(Label::key("desk.helper.send")).variant(ButtonVariant::Primary);
+    let send = view.ui.add(row, send)?;
+    view.ui.set_disabled(send, helper.busy())?;
+    view.mark(send, Target::HelperSend);
+    modes(view, card, helper)
 }

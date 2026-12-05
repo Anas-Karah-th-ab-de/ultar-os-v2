@@ -320,7 +320,8 @@ impl ServicesPort for BusPorts {
             | Call::MeshSend(..)
             | Call::OfferCancel(_)
             | Call::AskHelper(..)
-            | Call::StopHelper => self.mesh(call),
+            | Call::StopHelper
+            | Call::ViewStop => self.mesh(call),
             Call::CallAnswer(..) | Call::CallEnd(_) | Call::CallMute(_) => self.calls(call),
         }
     }

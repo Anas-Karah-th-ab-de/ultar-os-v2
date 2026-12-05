@@ -312,7 +312,7 @@ fn signs(view: &mut View, group: NodeId, d: &Desktop) -> Result<(), UiError> {
         let icon = match first.sensor {
             Sensor::Camera => IconId::Video,
             Sensor::Microphone => IconId::Mic,
-            Sensor::Screen => IconId::ScreenShare,
+            Sensor::Screen | Sensor::Viewing => IconId::ScreenShare,
         };
         let tile = Brick::new(
             BrickKind::Tile {

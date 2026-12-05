@@ -551,6 +551,9 @@ call      = ["capture.text", "launcher.list", "launcher.start", "launcher.stop",
              # system updates: the state, and looking for a release (never download, apply or offline)
              "update.status", "update.check",
              "sysdialog.authenticate", "power.restart", "power.off",
+             # a short message for the person (send_text): only after the person saw the
+             # receiver and the exact words in the system dialog and confirmed (S32)
+             "call.text",
              # These four services answer only callers they know as part of the system;
              # the methods the helper may call stay exactly the ones listed above.
              "media.system", "power.system", "session.system", "notify.system"]

@@ -19,6 +19,7 @@ agent.action.flow_delete = Delete a flow
 agent.action.forget = Forget notes the helper keeps for you
 agent.action.task_delete = Delete tasks from your list
 agent.action.close_app = Close an app; unsaved work in it is lost
+agent.action.send_text = Send a message to {arg0} with exactly these words: “{arg1}”
 agent.action.sign_out = Sign out and close the open apps
 agent.action.see_screen = Let the helper see the screen (takes a screenshot)
 agent.action.office_change = Change the document {arg0} with Ultar Office ({arg1}) and save it

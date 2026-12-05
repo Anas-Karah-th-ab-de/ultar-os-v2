@@ -37,6 +37,7 @@ mod toolbox_flows;
 mod toolbox_marks;
 pub mod toolbox_memory;
 mod toolbox_more;
+pub mod toolbox_send;
 pub mod toolbox_office;
 pub mod toolbox_system;
 pub mod toolbox_update;

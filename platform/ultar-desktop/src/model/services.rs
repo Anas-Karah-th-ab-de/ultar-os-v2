@@ -92,6 +92,8 @@ pub enum Call {
     AskHelper(String, ultar_bus::messages::agent::AskMode),
     /// `agent.cancel`: the helper stops what it is doing (Esc, "Stop").
     StopHelper,
+    /// `mesh.view_stop`: end the remote view this device takes part in (S34).
+    ViewStop,
     /// `mesh.call_answer {id, accept}`: answer or decline a call another device offers.
     CallAnswer(u64, bool),
     /// `mesh.call_end {id}`: hang up the call that is led here.

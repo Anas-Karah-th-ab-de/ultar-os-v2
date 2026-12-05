@@ -1,9 +1,11 @@
 //! The list behind the recording tile of the bar (UI plan §3.3): who uses the camera, the
 //! microphone or the screen now – from the services that hand them out – each app with
-//! "Stop" (its windows are asked to close), and the way to Privacy & security.
+//! "Stop" (its windows are asked to close), a remote view of the mesh with "Stop" (it ends
+//! on both devices), and the way to Privacy & security.
 
 use super::bar::{launch, SETTINGS};
 use super::{Effect, Opening, Outcome, Shell};
+use crate::model::services::Call;
 use crate::model::signs::User;
 use ultar_surface::proto::WindowAction;
 use ultar_ui::widgets::{Label, Menu, MenuItem};
@@ -39,7 +41,7 @@ pub(super) fn build(s: &Shell) -> Menu {
         let who = name_of(s, user);
         let line = Label::key_with(user.sensor.key(), &[("who", &who)]);
         items.push(MenuItem::new(WHO_BASE + i as u32, line).disabled());
-        if user.app {
+        if user.app || user.sensor.remote() {
             items.push(MenuItem::new(
                 STOP_BASE + i as u32,
                 Label::key("desk.signs.stop"),
@@ -59,10 +61,14 @@ pub(super) fn chosen(s: &mut Shell, id: u32) -> Outcome {
     let Some(user) = id
         .checked_sub(STOP_BASE)
         .and_then(|i| users.get(i as usize))
-        .filter(|u| u.app)
+        .filter(|u| u.app || u.sensor.remote())
     else {
         return Outcome::none();
     };
+    if !user.app {
+        // the remote view ends on both devices (`mesh.view_stop`)
+        return Outcome::effect_and_close(Effect::Service(Call::ViewStop));
+    }
     Outcome {
         effects: s
             .d
