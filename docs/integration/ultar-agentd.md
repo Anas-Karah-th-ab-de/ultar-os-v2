@@ -1,6 +1,6 @@
 # ultar-agentd – der Helfer
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit); Linux (Tests mit Ersatzdiensten)
+Stand: 05.12.2026 · geprüft gegen `main` ddef2a80 (Zweig `fix/freigabe-aktionsbindung`) · Beleg: Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit); Linux (Tests mit Ersatzdiensten; Bindung der Bestätigung 05.12.2026)
 
 ## Zweck
 
@@ -201,6 +201,37 @@ Der Helfer folgt `settings.changed` sofort. Zustand am Bus: `agent.reach` (gehal
 
 - „Stopp“ im Blatt beendet das Warten; Erledigtes bleibt erledigt und gelistet.
 
+### Bestätigung an die Aktion gebunden
+
+Jede Bestätigung gilt für genau eine Aktion, einmal, eine Minute lang (Audit 05.12.2026: vorher antwortete der
+Dialog nur `Authorized`, ohne Bezug zur gezeigten Aktion).
+
+- **Was gezeigt und was gehasht wird, ist dasselbe:** `ActionSubject` (`ultar-bus`, `messages/sysdialog.rs`) =
+  Werkzeug + alle Argumente `(Name, Wert)` in der Reihenfolge, die das Werkzeug erklärt (`toolbox.rs:subject_of`,
+  bei `setting_set` Schlüssel + eingegebener Wert, bei `see_screen` ohne Argumente). Der Dialog zeigt
+  `Authenticate::shown()` = `agent.action.<werkzeug>` mit jedem Wert wörtlich; das Feld `action` wird bei gesetztem
+  Subjekt nicht gezeigt.
+- **Kanonische Kodierung:** `ULTAR-ACTION-1\n`, dann Werkzeug, Anzahl der Argumente, je Name und Wert – jede
+  Zeichenkette als genaue UTF-8-Bytes hinter 4 Byte Länge (big-endian). Keine Escapes, keine Unicode-Normalisierung
+  (é zusammengesetzt ≠ zerlegt, unsichtbare Richtungszeichen zählen). `digest` = SHA-256 davon.
+- **Der Bestätigende erzeugt die Freigabe:** `ultar-dialog-core::grant_for` legt beim Bestätigen
+  `Grant { digest, nonce, issued_ms }` in die Antwort; die Nonce sind 128 Bit aus `getrandom(2)` (Crate
+  `getrandom` 0.2, wie `ultar-netd`/`ultar-sshd`). Ein von außen mitgegebener Grant wird nie übernommen; ohne
+  Zufall heißt die Antwort `Unavailable`. Desktop (`ultar-sysdialog`) und Handy (`ultar-mobile-dialog`) nutzen
+  beide diesen Weg.
+- **Prüfung im Helfer unmittelbar vor der Ausführung** (`src/grant.rs`, `Ledger::spend`): Digest der Aktion, wie
+  sie jetzt laufen soll, gleich dem bestätigten; Grant nicht älter als die Frage (2 s Spielraum) und höchstens
+  60 s alt (`GRANT_LIFETIME_MS`); Nonce unbenutzt – sie wird dabei verbraucht (ein Speicher je Prozess, höchstens
+  1024 Einträge, ältere als die Frist fallen heraus). Sonst `NotConfirmed` („the confirmation does not fit this
+  action“).
+- Gilt für alle gefährlichen Werkzeuge, heikle Einstellungen, `see_screen` und für Abläufe (Flows): ein Ablauf
+  ruft jeden Schritt über dasselbe `Toolbox::run`.
+- Vertrag: `Authenticate` und `AuthenticateReply` Version 2 (`subject`, `grant`). Andere Aufrufer
+  (`ultar-powerd`, `ultar-accountd`, `ultar-foreign`) fragen ohne Subjekt und bekommen keinen Grant.
+- Grenze: Die Bindung schützt gegen eine Bestätigung, die für eine andere oder veränderte Aktion oder ein zweites
+  Mal benutzt wird. Gegen einen Dienst, der selbst als `sysdialog` am Bus hängt, schützt sie nicht – er könnte
+  Grants ausstellen; dagegen hilft nur die Busregel (`register = ["sysdialog"]` nur für `system.sysdialog`).
+
 ### Bildschirm sehen, Links prüfen
 
 - `assistant.see_screen` (Vorgabe **aus**): Werkzeug `see_screen` (Bereich Bildschirm, nur nachsehen).
@@ -308,9 +339,13 @@ die Daten der App (`backups`, die 20 neuesten bleiben).
 
 ## Prüfung
 
-Tests im Baum (84 Testfunktionen im Crate; am 05.12.2026 nicht neu ausgeführt): Unit-Tests (Wahl des Denkwegs,
+Tests im Baum (93 Testfunktionen im Crate; am 05.12.2026 mit `CARGO_BUILD_JOBS=2 cargo test -p ultar-agentd` alle
+grün, Linux): Unit-Tests (`src/grant.rs`: verändertes Argument, andere Aktion, wiederverwendete Nonce, abgelaufene
+Frist, Grant vor der Frage), (Wahl des Denkwegs,
 Werkzeuge, feste Befehle in drei Sprachen, Lesen der Modellantwort, Sitzung, Links, `flows_tests.rs`,
-`memory_tests.rs`), `tests/process.rs` (echtes Programm mit Ersatzdiensten am Testbus), `tests/reach.rs` (Bereiche,
+`memory_tests.rs`), `tests/process.rs` (echtes Programm mit Ersatzdiensten am Testbus), `tests/grant.rs` (echtes Programm, ein Dialog,
+der den Grant verfälscht: Grant für eine andere Aktion, „bestätigt“ ohne Grant, derselbe Grant zweimal → nichts
+geschieht; der gezeigte Text ist der des Subjekts), `tests/reach.rs` (Bereiche,
 Fortschritt, Zustimmung vor jedem Blick; `the_shipped_rules_let_the_services_accept_the_helper` liest die
 ausgelieferten Regeln), `tests/together.rs` (zwei Geräte, echte Dienste), `tests/office.rs`, `tests/office_life.rs`
 (Bank `tests/office_bench`, Ersatzprogramm für ibisOffice), `tests/memory.rs`. Oberfläche:
@@ -351,3 +386,6 @@ Helfer nicht. Ein Modell mit 1,5–3 Mrd. Parametern ist nicht geprüft.
 - 01.12.2026: Stufe P1 nach dem Muster von AYO (Stopp, Karten, Reiter im Vertrag, Inkognito).
 - 02./03.12.2026: Prüfung mit echten Modellen; Kurzformen kleiner Modelle werden gelesen.
 - 03./04.12.2026: Dokumente über Ultar Office, Abläufe, Gedächtnis und Aufgaben.
+- 05.12.2026: Bestätigung an die Aktion gebunden (Audit): `ActionSubject` mit SHA-256-Digest, Grant mit
+  einmaliger Nonce aus dem Systemdialog, Prüfung und Verbrauch in `src/grant.rs` vor jeder gefährlichen Aktion;
+  `sysdialog.authenticate` Version 2.
