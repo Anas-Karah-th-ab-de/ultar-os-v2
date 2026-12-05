@@ -17,6 +17,7 @@ pub mod helper;
 pub mod mesh;
 pub mod metrics;
 mod more;
+mod net_ipv4;
 mod network;
 pub use more::has_top;
 pub(crate) mod panel;
@@ -28,6 +29,7 @@ pub mod status;
 mod summary;
 mod voice;
 pub mod wifi;
+mod wifi_hidden;
 mod wifi_join;
 
 use crate::action::{Act, Registry};
@@ -245,6 +247,12 @@ pub(crate) mod spec {
             .weight(Weight::Medium)
             .overflow(Overflow::Wrap)
     }
+}
+
+/// The place for several controls at the end of a row (a row holds one child).
+pub(crate) fn controls(cx: &mut Cx<'_>, row: NodeId) -> Result<NodeId, UiError> {
+    let flex = Flex::row().gap(Space::S8).cross(CrossAlign::Center);
+    cx.ui.add(row, flex)
 }
 
 /// A page title; on compact surfaces with the back button before it (`settings.back`).

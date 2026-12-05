@@ -269,8 +269,11 @@ pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> 
     let (Some(dialog), Some(parent)) = (state.dialog.as_ref(), view.content) else {
         return Ok(());
     };
-    if dialog.purpose == DialogPurpose::WifiJoin {
-        return super::wifi_join::open(ui, state, view, parent);
+    match dialog.purpose {
+        DialogPurpose::WifiJoin => return super::wifi_join::open(ui, state, view, parent),
+        DialogPurpose::WifiHidden => return super::wifi_hidden::open(ui, state, view, parent),
+        DialogPurpose::NetIpv4(n) => return super::net_ipv4::open(ui, state, view, parent, n),
+        _ => {}
     }
     let s = spec(state, dialog.purpose);
     let mut widget = Dialog::new(k(s.title)).flex(Flex::column().gap(Space::S16));

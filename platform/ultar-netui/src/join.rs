@@ -18,6 +18,8 @@ pub struct Joining {
     pub busy: bool,
     /// How the last try ended (shown at the password field).
     pub failed: Option<JoinOutcome>,
+    /// A hidden network: the name and the security are typed and chosen in the step.
+    pub hidden: bool,
 }
 
 impl Joining {
@@ -29,6 +31,7 @@ impl Joining {
             remember: true,
             busy: false,
             failed: None,
+            hidden: false,
         }
     }
 
@@ -37,6 +40,22 @@ impl Joining {
     pub fn type_again(&self) -> bool {
         self.failed.is_some_and(retry_password)
     }
+}
+
+/// The securities a person can choose for a hidden network, in the order offered.
+pub const HIDDEN_SECURITY: [WifiSecurity; 3] = [
+    WifiSecurity::Wpa2Personal,
+    WifiSecurity::Wpa3Personal,
+    WifiSecurity::Open,
+];
+
+/// What is wrong with the hidden-network step (shown at the field).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HiddenProblem {
+    /// The name is empty or longer than 32 octets.
+    Name,
+    /// A secured network needs a password.
+    Password,
 }
 
 /// `true` for an answer whose way out is typing the password again.
@@ -90,8 +109,65 @@ impl Wifi {
         Some((j.ssid.clone(), j.remember))
     }
 
+    /// Opens the step of a hidden network (name, security, password; saved by default).
+    pub fn ask_hidden(&mut self) {
+        let mut j = Joining::new("", HIDDEN_SECURITY[0]);
+        j.hidden = true;
+        self.joining = Some(j);
+    }
+
+    /// The security chosen in the hidden-network step.
+    pub fn set_hidden_security(&mut self, security: WifiSecurity) {
+        if let Some(j) = self.joining.as_mut().filter(|j| j.hidden) {
+            j.security = security;
+        }
+    }
+
+    /// Starts the try of the hidden-network step with the typed name: the name, the
+    /// security and whether to save it, for the one `net.join_hidden` call. `Ok(None)`: no
+    /// such step, or a try runs.
+    pub fn begin_hidden(
+        &mut self,
+        typed_name: &str,
+        password_typed: bool,
+    ) -> Result<Option<(String, WifiSecurity, bool)>, HiddenProblem> {
+        let Some(j) = self.joining.as_mut().filter(|j| j.hidden && !j.busy) else {
+            return Ok(None);
+        };
+        let name = typed_ssid(typed_name).ok_or(HiddenProblem::Name)?;
+        if j.security != WifiSecurity::Open && !password_typed {
+            return Err(HiddenProblem::Password);
+        }
+        j.ssid = name.clone();
+        j.busy = true;
+        j.failed = None;
+        Ok(Some((name, j.security, j.remember)))
+    }
+
+    /// Starts a join without password step (open or saved network); `false` while another
+    /// join runs.
+    pub fn begin_direct(&mut self, ssid: &str) -> bool {
+        let busy = self.joining.as_ref().is_some_and(|j| j.busy);
+        if busy || self.connecting.is_some() {
+            return false;
+        }
+        self.connecting = Some(ssid.to_owned());
+        true
+    }
+
+    /// The network whose join runs now (password step or direct).
+    pub fn join_running(&self) -> Option<&str> {
+        let step = self
+            .joining
+            .as_ref()
+            .filter(|j| j.busy)
+            .map(|j| j.ssid.as_str());
+        step.or(self.connecting.as_deref())
+    }
+
     /// Takes the answer of `net.join` for `ssid` (`None`: the service did not answer).
     pub fn joined(&mut self, ssid: &str, outcome: Option<JoinOutcome>) -> Joined {
+        self.connecting = None;
         let outcome = outcome.unwrap_or(JoinOutcome::Failed);
         if outcome == JoinOutcome::Connected {
             self.joining = None;
@@ -124,8 +200,8 @@ impl Wifi {
 }
 
 /// The name typed for a network that is not listed (hidden networks): trimmed, 1–32
-/// octets; `None` when it cannot be a network name. The network service does not yet probe
-/// for hidden networks (its scan is a broadcast scan), so no surface offers the step yet.
+/// octets; `None` when it cannot be a network name. The network service probes for it by
+/// name (`net.join_hidden`).
 pub fn typed_ssid(typed: &str) -> Option<String> {
     let name = typed.trim();
     (!name.is_empty() && name.len() <= 32).then(|| name.to_owned())

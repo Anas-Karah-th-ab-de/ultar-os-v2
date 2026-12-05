@@ -1,5 +1,7 @@
-//! Settings › Sound (plan UI-UMBAU B11): the output (a choice when there are several),
-//! its volume and mute, and the microphone ("automatic" lets the sound service choose).
+//! Settings › Sound (plan UI-UMBAU B11, S13): the output (a choice when there are several),
+//! its volume and mute, the microphone ("automatic" lets the sound service choose) with its
+//! level (drawn in place while the page is open), and the volume of each app that plays.
+//! App names come from the catalog (`app.<id>.name`), else the app's id.
 //! Only what the sound service's contract offers is shown: an output without volume control
 //! has no slider, a device without sound card says so and shows no control. Device names
 //! are data from the driver.
@@ -10,7 +12,7 @@ use ultar_bus::messages::audio::{AudioState, Output};
 use ultar_ui::layout::Sizing;
 use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{InfoBar, Label, Row, Select, Slider, Switch, Text, Tone};
+use ultar_ui::widgets::{InfoBar, Label, Progress, Row, Select, Slider, Switch, Text, Tone};
 
 /// Builds the page below its title (`audio.state` was read).
 pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
@@ -23,7 +25,48 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         return cx.ui.add(content, bar).map(|_| ());
     }
     output(cx, content, &audio)?;
-    input(cx, content)
+    input(cx, content)?;
+    apps(cx, content)
+}
+
+/// The name of app `id` as the catalog has it, else its id.
+fn app_name(cx: &Cx<'_>, id: &str) -> Label {
+    let key = format!("app.{id}.name");
+    if cx.tr.has(&key) {
+        Label::key(key)
+    } else {
+        Label::data(id)
+    }
+}
+
+/// The apps that play now, each with its own volume.
+fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+    let Some(apps) = cx.state.status.sound.apps.clone() else {
+        return Ok(());
+    };
+    let (card, _) = section(
+        cx.ui,
+        content,
+        Sizing::AUTO,
+        k("app.settings.sound.apps"),
+        Some(k("app.settings.sound.apps.sub")),
+    )?;
+    if apps.is_empty() {
+        return super::muted(cx.ui, card, k("app.settings.sound.apps.none")).map(|_| ());
+    }
+    let last = apps.len() - 1;
+    for (i, a) in apps.iter().enumerate() {
+        let name = app_name(cx, &a.app);
+        let mut row = Row::new(name);
+        if i == last {
+            row = row.last();
+        }
+        let row = cx.ui.add(card, row)?;
+        let label = Label::key_with("app.settings.sound.apps.volume", &[("app", &a.app)]);
+        let slider = Slider::new(label, 0.0, 100.0, 1.0).value(f32::from(a.percent.min(100)));
+        cx.act_sized(row, slider, Sizing::grow(1), Act::SoundApp(i))?;
+    }
+    Ok(())
 }
 
 fn output(cx: &mut Cx<'_>, content: NodeId, audio: &AudioState) -> Result<(), UiError> {
@@ -34,7 +77,7 @@ fn output(cx: &mut Cx<'_>, content: NodeId, audio: &AudioState) -> Result<(), Ui
         k("app.settings.sound.output"),
         None,
     )?;
-    let outputs = cx.state.status.sound_devices.0.clone().unwrap_or_default();
+    let outputs = cx.state.status.sound.outputs.clone().unwrap_or_default();
     let row = cx.ui.add(card, Row::new(k("app.settings.sound.device")))?;
     if outputs.len() > 1 {
         let names = outputs.iter().map(|o| Label::data(&o.name)).collect();
@@ -63,7 +106,7 @@ fn output(cx: &mut Cx<'_>, content: NodeId, audio: &AudioState) -> Result<(), Ui
 
 /// The microphones: "automatic" first, then each one the service lists.
 fn input(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
-    let inputs: Vec<Output> = cx.state.status.sound_devices.1.clone().unwrap_or_default();
+    let inputs: Vec<Output> = cx.state.status.sound.inputs.clone().unwrap_or_default();
     if inputs.is_empty() {
         return Ok(());
     }
@@ -74,12 +117,17 @@ fn input(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         k("app.settings.sound.input"),
         Some(k("app.settings.sound.input.sub")),
     )?;
-    let row = cx
-        .ui
-        .add(card, Row::new(k("app.settings.sound.mic")).last())?;
+    let row = cx.ui.add(card, Row::new(k("app.settings.sound.mic")))?;
     let mut names = vec![k("app.settings.sound.mic.auto")];
     names.extend(inputs.iter().map(|o| Label::data(&o.name)));
     let chosen = inputs.iter().position(|o| o.active).map_or(0, |i| i + 1);
     let select = Select::new(k("app.settings.sound.mic"), names).selected(chosen);
-    cx.act(row, select, Act::SoundInput).map(|_| ())
+    cx.act(row, select, Act::SoundInput)?;
+    // the level: drawn in place at every look while the page is open (the microphone mark
+    // of the bar shows that Settings listens)
+    let row = Row::new(k("app.settings.sound.level")).sublabel(k("app.settings.sound.level.sub"));
+    let row = cx.ui.add(card, row.last())?;
+    let meter = Progress::new(k("app.settings.sound.level")).value(0.0);
+    cx.act_sized(row, meter, Sizing::grow(1), Act::SoundLevel)
+        .map(|_| ())
 }

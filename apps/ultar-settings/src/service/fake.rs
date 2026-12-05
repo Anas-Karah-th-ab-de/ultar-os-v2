@@ -327,13 +327,28 @@ impl ConnectPort for Fake {
         super::connect::FakeConnect(self.0.clone()).known()
     }
 
-    fn join(
-        &mut self,
-        ssid: &str,
-        secret: Option<ultar_bus::messages::auth::Secret>,
-        remember: bool,
-    ) -> PortResult<ultar_bus::messages::net::JoinOutcome> {
-        super::connect::FakeConnect(self.0.clone()).join(ssid, secret, remember)
+    fn saved(&mut self) -> PortResult<Vec<ultar_bus::messages::net::SavedNetwork>> {
+        super::connect::FakeConnect(self.0.clone()).saved()
+    }
+
+    fn begin_join(&mut self, join: super::connect::JoinCall) -> PortResult<()> {
+        super::connect::FakeConnect(self.0.clone()).begin_join(join)
+    }
+
+    fn join_answer(&mut self) -> Option<PortResult<ultar_bus::messages::net::JoinOutcome>> {
+        super::connect::FakeConnect(self.0.clone()).join_answer()
+    }
+
+    fn ipv4_trial(&mut self) -> PortResult<ultar_bus::messages::net::Ipv4Trial> {
+        super::connect::FakeConnect(self.0.clone()).ipv4_trial()
+    }
+
+    fn app_streams(&mut self) -> PortResult<Vec<ultar_bus::messages::audio::AppVolume>> {
+        super::connect::FakeConnect(self.0.clone()).app_streams()
+    }
+
+    fn level(&mut self, watch: bool) -> Option<u8> {
+        super::connect::FakeConnect(self.0.clone()).level(watch)
     }
 
     fn change_net(&mut self, call: super::connect::NetCall) -> PortResult<()> {
@@ -368,6 +383,11 @@ impl StatusPort for Fake {
 
     fn power(&mut self) -> PortResult<ultar_bus::messages::power::PowerState> {
         self.0.borrow().system.power.ok_or(PortError::Unavailable)
+    }
+
+    fn modem(&mut self) -> PortResult<ultar_bus::messages::modem::ModemSummary> {
+        let w = self.0.borrow();
+        w.system.connect.modem.clone().ok_or(PortError::Unavailable)
     }
 
     fn bt_devices(&mut self) -> PortResult<Vec<ultar_bus::messages::bluetooth::Device>> {

@@ -22,6 +22,12 @@ pub trait WifiDriver: Send {
     fn interfaces(&mut self) -> Result<Vec<WifiInterface>, NetError>;
     /// Starts a scan.
     fn trigger_scan(&mut self, ifindex: u32) -> Result<(), NetError>;
+    /// Starts a scan that also probes for each of `ssids` by name (hidden networks). A
+    /// driver without directed probes scans for every network that sends its name.
+    fn trigger_scan_for(&mut self, ifindex: u32, ssids: &[Vec<u8>]) -> Result<(), NetError> {
+        let _ = ssids;
+        self.trigger_scan(ifindex)
+    }
     /// Results of the last scan.
     fn scan_results(&mut self, ifindex: u32) -> Result<Vec<Bss>, NetError>;
     /// Associates.
@@ -76,6 +82,9 @@ impl WifiDriver for Nl80211 {
     }
     fn trigger_scan(&mut self, ifindex: u32) -> Result<(), NetError> {
         Nl80211::trigger_scan(self, ifindex)
+    }
+    fn trigger_scan_for(&mut self, ifindex: u32, ssids: &[Vec<u8>]) -> Result<(), NetError> {
+        Nl80211::trigger_scan_for(self, ifindex, ssids)
     }
     fn scan_results(&mut self, ifindex: u32) -> Result<Vec<Bss>, NetError> {
         Nl80211::scan_results(self, ifindex)

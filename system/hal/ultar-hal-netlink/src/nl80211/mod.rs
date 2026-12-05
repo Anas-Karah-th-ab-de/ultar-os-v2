@@ -227,6 +227,17 @@ pub struct Nl80211 {
     family: Family,
 }
 
+/// The names a scan probes for: the wildcard (every network) first, then each name (at most
+/// 32 octets each; longer ones are left out).
+fn scan_ssids(mut b: Builder, ssids: &[Vec<u8>]) -> Builder {
+    b = b.attr(1, &[]);
+    let names = ssids.iter().filter(|s| !s.is_empty() && s.len() <= 32);
+    for (n, ssid) in names.enumerate() {
+        b = b.attr(2 + n as u16, ssid);
+    }
+    b
+}
+
 impl Nl80211 {
     /// Opens nl80211 and joins its `mlme` and `scan` events;
     /// [`NetError::Unavailable`] when the kernel has no Wi-Fi support.
@@ -260,10 +271,16 @@ impl Nl80211 {
 
     /// Starts a scan of all channels for all networks.
     pub fn trigger_scan(&mut self, ifindex: u32) -> Result<(), NetError> {
+        self.trigger_scan_for(ifindex, &[])
+    }
+
+    /// Starts a scan of all channels for all networks that also probes for each of `ssids`
+    /// by name (directed probe requests: hidden networks answer only those).
+    pub fn trigger_scan_for(&mut self, ifindex: u32, ssids: &[Vec<u8>]) -> Result<(), NetError> {
         let m = self
             .msg(cmd::TRIGGER_SCAN, CHANGE)
             .u32(attr::IFINDEX, ifindex)
-            .nest(attr::SCAN_SSIDS, |b| b.attr(1, &[]));
+            .nest(attr::SCAN_SSIDS, |b| scan_ssids(b, ssids));
         self.socket.change(m)
     }
 
@@ -492,6 +509,19 @@ pub fn signal_percent(mbm: i32) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_scan_probes_for_the_wildcard_and_each_hidden_name() {
+        let bytes = scan_ssids(
+            Builder::new(0, 0),
+            &[b"attic".to_vec(), vec![], vec![1; 33]],
+        )
+        .finish(0);
+        let found: Vec<(u16, Vec<u8>)> = crate::attr::attrs(&bytes[16..])
+            .map(|(k, v)| (k, v.to_vec()))
+            .collect();
+        assert_eq!(found, vec![(1, vec![]), (2, b"attic".to_vec())]);
+    }
 
     #[test]
     fn signal_scale() {

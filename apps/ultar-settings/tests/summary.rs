@@ -104,3 +104,33 @@ fn s06_the_compact_list_says_the_real_state() {
         "Wi-Fi, Bluetooth, energy without their services: {texts:?}"
     );
 }
+
+/// S06: the mobile line from `modem.summary` (SIM, network, signal, data), which Settings
+/// may read - not from the call state, which it may not.
+#[test]
+fn s06_the_mobile_line_says_sim_network_signal_and_data() {
+    use ultar_bus::messages::call::Cellular;
+    use ultar_bus::messages::modem::ModemSummary;
+    let tr = translator(Lang::En);
+    let world = board_world(1, true);
+    world.borrow_mut().system.connect.modem = Some(ModemSummary {
+        cellular: Cellular::Ready,
+        sim: true,
+        network: Some("41701".into()),
+        signal_bars: Some(3),
+        data_on: true,
+    });
+    let (_, texts) = list(&world);
+    let line = texts
+        .iter()
+        .any(|t| t.contains("41701") && t.contains("3\u{2069}/4"));
+    assert!(line, "network and signal: {texts:?}");
+    let without_sim = ModemSummary {
+        cellular: Cellular::NoSim,
+        ..ModemSummary::default()
+    };
+    world.borrow_mut().system.connect.modem = Some(without_sim);
+    let (_, texts) = list(&world);
+    let no_sim = tr.t("app.settings.summary.cellular.no_sim").into_owned();
+    assert!(texts.contains(&no_sim), "{texts:?}");
+}

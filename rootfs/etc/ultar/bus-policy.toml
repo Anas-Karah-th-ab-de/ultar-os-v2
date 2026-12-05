@@ -70,8 +70,8 @@ subscribe = ["settings.changed", "session.state", "account.users", "shell.window
 [[rule]]
 identity  = "system.shell"
 publish   = ["shell.windows"]
-call      = ["net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.set", "launcher.start", "launcher.stop", "launcher.list", "launcher.resolve", "launcher.permissions", "launcher.grant", "launcher.revoke", "settings.get", "settings.set", "settings.set_displays", "lock.lock", "sysdialog.permission", "display.apply", "display.keep", "display.revert", "display.identify", "account.users_list", "account.user_picture_get", "power.suspend", "power.restart", "power.off", "power.system", "session.switch_user", "session.sign_out", "session.users", "session.system", "notify.invoke", "notify.dismiss", "notify.list", "notify.system", "calendar.day", "modem.set_data", "power.torch", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "media.play_pause", "media.next", "media.previous", "media.system", "capture.screenshot", "capture.text", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "volumes.eject", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget"]
-subscribe = ["net.wifi", "vpn.state", "settings.changed", "notify.posted", "power.state", "devices.capabilities", "display.outputs", "account.users", "power.actions", "session.state", "notify.dismissed", "calendar.changed", "audio.state", "audio.mic_state", "media.state", "net.state", "bluetooth.state", "volumes.state"]
+call      = ["net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.set", "launcher.start", "launcher.stop", "launcher.list", "launcher.resolve", "launcher.permissions", "launcher.grant", "launcher.revoke", "settings.get", "settings.set", "settings.set_displays", "lock.lock", "sysdialog.permission", "display.apply", "display.keep", "display.revert", "display.identify", "account.users_list", "account.user_picture_get", "power.suspend", "power.restart", "power.off", "power.system", "session.switch_user", "session.sign_out", "session.users", "session.system", "notify.invoke", "notify.dismiss", "notify.list", "notify.system", "calendar.day", "modem.set_data", "power.torch", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "media.play_pause", "media.next", "media.previous", "media.system", "capture.screenshot", "capture.text", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "volumes.eject", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "audio.watch_level"]
+subscribe = ["net.wifi", "vpn.state", "settings.changed", "notify.posted", "power.state", "devices.capabilities", "display.outputs", "account.users", "power.actions", "session.state", "notify.dismissed", "calendar.changed", "audio.state", "audio.mic_state", "media.state", "net.state", "bluetooth.state", "volumes.state", "audio.level", "modem.summary"]
 
 
 # Authentication service (813): offers `auth` (hashed passwords and PINs,
@@ -150,11 +150,12 @@ subscribe = ["modem.state", "account.state", "settings.changed", "mesh.state", "
 # `emergency.number` for `call.emergency`.
 call      = ["modem.*", "account.device_signal_hello", "account.device_signal_answer", "account.device_key", "account.device_sign_call", "account.device_turn", "settings.get", "mesh.call_offer", "mesh.call_end", "mesh.call_audio", "audio.call", "audio.capture"]
 
-# Modem service (ultar-ril): offers `modem` and its state, nothing else.
+# Modem service (ultar-ril): offers `modem` and its state, nothing else; `modem.summary` is the
+# line without any call data (SIM, network, signal, data) that Settings and the shell may read.
 [[rule]]
 identity = "system.ril"
 register = ["modem"]
-publish  = ["modem.state"]
+publish  = ["modem.state", "modem.summary"]
 
 # The phone app: every call request and the call state (numbers and names: no other app);
 # launcher.start for "Phone settings" (opens the Settings app). It is also where the person
@@ -242,8 +243,8 @@ subscribe = ["settings.changed"]
 # Files alone – docs/integration/file-picker.md).
 [[rule]]
 identity  = "app.settings"
-call      = ["settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check", "update.download", "update.apply", "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "volumes.usage", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "display.identify", "display.detect", "display.apply", "display.keep", "display.revert", "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server", "account.set_service", "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create", "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove", "account.user_picture_get", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update", "launcher.start"]
-subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved", "devices.capabilities", "devices.driver_state", "net.wifi", "vpn.state", "display.outputs", "account.users", "account.state", "audio.state", "net.state", "bluetooth.state", "power.state", "update.progress", "foreign.changed", "foreign.progress", "files.picked"]
+call      = ["settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check", "update.download", "update.apply", "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "volumes.usage", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "display.identify", "display.detect", "display.apply", "display.keep", "display.revert", "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server", "account.set_service", "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create", "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove", "account.user_picture_get", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update", "launcher.start", "net.join_hidden", "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "audio.app_streams", "audio.set_app_volume", "audio.watch_level"]
+subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved", "devices.capabilities", "devices.driver_state", "net.wifi", "vpn.state", "display.outputs", "account.users", "account.state", "audio.state", "net.state", "bluetooth.state", "power.state", "update.progress", "foreign.changed", "foreign.progress", "files.picked", "net.ipv4_trial", "audio.level", "modem.summary"]
 
 # The Files app: a program file of another system (.deb, .exe, .msi, .apk) is inspected and
 # offered for installation (foreign.inspect, foreign.install: the service still asks for an
@@ -350,11 +351,12 @@ identity  = "app.calendar"
 call      = ["calendar.day", "calendar.add", "calendar.remove"]
 subscribe = ["calendar.changed"]
 
-# Audio service (823): offers `audio`, publishes its state.
+# Audio service (823): offers `audio`, publishes its state. `audio.level` (the microphone's
+# level while Settings or the shell watch it, `audio.watch_level`) is taken by nobody else.
 [[rule]]
 identity = "system.audiod"
 register = ["audio"]
-publish  = ["audio.state", "audio.mic", "audio.mic_state", "audio.streams"]
+publish  = ["audio.state", "audio.mic", "audio.mic_state", "audio.streams", "audio.level"]
 # accessibility.mono_audio: both channels in every speaker (the sound server mixes them)
 subscribe = ["settings.changed"]
 # foreign.microphones: which apps from other systems the person allowed the microphone
@@ -396,7 +398,7 @@ register  = ["ocr"]
 [[rule]]
 identity  = "system.netd"
 register  = ["net", "vpn"]
-publish   = ["net.state", "net.wifi", "vpn.state"]
+publish   = ["net.state", "net.wifi", "vpn.state", "net.ipv4_trial"]
 subscribe = ["vpn.state", "settings.changed"]
 call      = ["settings.get"]
 

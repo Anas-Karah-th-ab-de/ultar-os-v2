@@ -52,6 +52,8 @@ pub struct Ap {
     pub replay: u64,
     /// The key of a finished SAE exchange (then the handshake runs the WPA3 way).
     pub pmk: Option<[u8; 32]>,
+    /// Sends no name: its beacon has an empty SSID, it answers only a probe for its name.
+    pub hidden: bool,
 }
 
 impl Ap {
@@ -90,9 +92,25 @@ pub struct Air {
     pub sae_ap: Option<(Sae, Vec<u8>)>,
     /// Every RSN element the station sent: in an association request, in message 2.
     pub rsn_sent: Vec<Vec<u8>>,
+    /// The names the last scan probed for.
+    pub probed: Vec<Vec<u8>>,
 }
 
 pub struct FakeAir(pub Arc<Mutex<Air>>);
+
+impl Air {
+    /// What a scan reports of `ap`: a hidden one without its name unless it was probed for.
+    pub fn seen_as(&self, ap: &Ap) -> Bss {
+        let name = ultar_netproto::ie::ssid(&ap.bss.ies).unwrap_or_default();
+        if !ap.hidden || self.probed.contains(&name) {
+            return ap.bss.clone();
+        }
+        let mut bss = ap.bss.clone();
+        let rest = ap.bss.ies.get(2 + name.len()..).unwrap_or_default();
+        bss.ies = [&[0u8, 0][..], rest].concat();
+        bss
+    }
+}
 
 pub fn frame(info_bits: u16, replay: u64, nonce: [u8; 32], data: Vec<u8>) -> KeyFrame {
     frame_of(KeyMgmt::Psk, info_bits, replay, nonce, data)
@@ -301,22 +319,17 @@ impl WifiDriver for FakeAir {
         }])
     }
     fn trigger_scan(&mut self, i: u32) -> Result<(), NetError> {
-        self.0
-            .lock()
-            .unwrap()
-            .events
-            .push_back(WifiEvent::ScanDone(i));
+        self.trigger_scan_for(i, &[])
+    }
+    fn trigger_scan_for(&mut self, i: u32, ssids: &[Vec<u8>]) -> Result<(), NetError> {
+        let mut air = self.0.lock().unwrap();
+        air.probed = ssids.to_vec();
+        air.events.push_back(WifiEvent::ScanDone(i));
         Ok(())
     }
     fn scan_results(&mut self, _: u32) -> Result<Vec<Bss>, NetError> {
-        Ok(self
-            .0
-            .lock()
-            .unwrap()
-            .aps
-            .iter()
-            .map(|a| a.bss.clone())
-            .collect())
+        let air = self.0.lock().unwrap();
+        Ok(air.aps.iter().map(|a| air.seen_as(a)).collect())
     }
     fn connect(&mut self, _: u32, p: &ConnectParams) -> Result<(), NetError> {
         let mut air = self.0.lock().unwrap();
@@ -462,6 +475,7 @@ pub fn ap(n: u8, ssid: &[u8], mbm: i32, pass: Option<&'static str>, rsn: Option<
         ptk: None,
         replay: 0,
         pmk: None,
+        hidden: false,
     }
 }
 

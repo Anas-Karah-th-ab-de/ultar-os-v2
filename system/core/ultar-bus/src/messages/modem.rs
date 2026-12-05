@@ -6,6 +6,7 @@
 //! |---|---|---|---|
 //! | `modem.state` | topic | yes | modem service |
 //! | `modem.dial` / `answer` / `release` / `hold` / `dtmf` / `mute` | calls | – | modem service |
+//! | `modem.summary` | topic | yes | modem service; the line without any call data, for Settings |
 //!
 //! Failures: `ErrorCode::Service(1)` no modem / radio off, `2` the modem refused the command.
 
@@ -168,6 +169,31 @@ impl Topic for ModemState {
     const RETAINED: bool = true;
 }
 
+/// `modem.summary` – the mobile line in one line, for Settings and the shell (retained):
+/// whether a SIM is in, the network, the signal and mobile data. Never a number, never a
+/// call: those stay in `modem.state`, which only the call service may read.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct ModemSummary {
+    /// Availability of the mobile network.
+    pub cellular: Cellular,
+    /// A SIM card is in.
+    pub sim: bool,
+    /// The network the modem is registered with (its code, `41701`; `None`: none or unknown).
+    pub network: Option<String>,
+    /// Signal in steps 0–4 (`None`: unknown).
+    pub signal_bars: Option<u8>,
+    /// Mobile data is connected.
+    pub data_on: bool,
+}
+
+impl Message for ModemSummary {
+    const VERSION: u16 = 1;
+}
+impl Topic for ModemSummary {
+    const TOPIC: &'static str = "modem.summary";
+    const RETAINED: bool = true;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,5 +224,14 @@ mod tests {
             }],
         };
         assert_eq!(decode::<ModemState>(&encode(&st).unwrap()).unwrap(), st);
+        let sum = ModemSummary {
+            cellular: Cellular::Ready,
+            sim: true,
+            network: Some("41701".into()),
+            signal_bars: Some(3),
+            data_on: true,
+        };
+        assert_eq!(decode::<ModemSummary>(&encode(&sum).unwrap()).unwrap(), sum);
+        assert!(is_valid_name(ModemSummary::TOPIC));
     }
 }

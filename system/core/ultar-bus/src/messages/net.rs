@@ -308,6 +308,10 @@ call!(SetIpv4, "set_ipv4", NetReply);
 mod wifi;
 pub use wifi::*;
 
+#[path = "net_more.rs"]
+mod more;
+pub use more::*;
+
 #[cfg(test)]
 mod tests {
     use super::*;

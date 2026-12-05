@@ -408,6 +408,7 @@ pub struct BusStatus {
     bluetooth: Retained<BluetoothState>,
     audio: Retained<AudioState>,
     power: Retained<ultar_bus::messages::power::PowerState>,
+    modem: Retained<ultar_bus::messages::modem::ModemSummary>,
     /// The changes of the Wi-Fi, Network and Sound pages.
     pub(crate) connect: super::connect::BusConnect,
 }
@@ -418,10 +419,12 @@ impl std::fmt::Debug for BusStatus {
     }
 }
 
-/// The last value of a retained topic (the service sends it on subscribe).
+/// The last value of a retained topic (the service sends it on subscribe). Only the first
+/// read waits for it: a topic nobody publishes (no modem) does not hold up every later look.
 pub(crate) struct Retained<T: ultar_bus::Topic> {
     sub: Option<TypedSubscription<T>>,
     last: Option<T>,
+    waited: bool,
 }
 
 impl<T: ultar_bus::Topic + Clone> Retained<T> {
@@ -429,12 +432,14 @@ impl<T: ultar_bus::Topic + Clone> Retained<T> {
         Retained {
             sub: client.subscribe::<T>().ok(),
             last: None,
+            waited: false,
         }
     }
 
     pub(crate) fn get(&mut self) -> PortResult<T> {
         let sub = self.sub.as_ref().ok_or(PortError::Unavailable)?;
-        if self.last.is_none() {
+        if self.last.is_none() && !self.waited {
+            self.waited = true;
             if let Ok(first) = sub.recv_timeout(RETAINED_WAIT) {
                 self.last = Some(first);
             }
@@ -455,6 +460,7 @@ impl BusStatus {
             bluetooth: Retained::new(client),
             audio: Retained::new(client),
             power: Retained::new(client),
+            modem: Retained::new(client),
             connect: super::connect::BusConnect::new(client.clone()),
         }
     }
@@ -475,6 +481,10 @@ impl StatusPort for BusStatus {
 
     fn power(&mut self) -> PortResult<ultar_bus::messages::power::PowerState> {
         self.power.get()
+    }
+
+    fn modem(&mut self) -> PortResult<ultar_bus::messages::modem::ModemSummary> {
+        self.modem.get()
     }
 
     fn bt_devices(&mut self) -> PortResult<Vec<ultar_bus::messages::bluetooth::Device>> {

@@ -69,6 +69,8 @@ pub(super) struct Join {
     pub scans_left: u8,
     /// When the next of those scans starts.
     pub rescan_at: Option<u64>,
+    /// A hidden network: probed for by name, with the security the person chose.
+    pub hidden: Option<Security>,
 }
 
 /// Pause before a join's second scan (the driver finishes leaving the old network).
@@ -106,6 +108,7 @@ impl Join {
             no_sae: false,
             scans_left: 1,
             rescan_at: None,
+            hidden: None,
         }
     }
 
@@ -133,6 +136,20 @@ impl WifiCore {
         secret: Option<Zeroizing<String>>,
         remember: bool,
         reply: Option<Reply<JoinOutcome>>,
+        now: u64,
+    ) {
+        self.begin_join(ssid, secret, remember, reply, None, now);
+    }
+
+    /// Starts joining `ssid`, a hidden network of the security `hidden` when given (then a
+    /// scan probes for its name, fresh results of a broadcast scan do not show it).
+    pub(super) fn begin_join(
+        &mut self,
+        ssid: Vec<u8>,
+        secret: Option<Zeroizing<String>>,
+        remember: bool,
+        reply: Option<Reply<JoinOutcome>>,
+        hidden: Option<Security>,
         now: u64,
     ) {
         let refuse = |r: Option<Reply<JoinOutcome>>, o| {
@@ -166,8 +183,9 @@ impl WifiCore {
             no_sae: false,
             scans_left: 1,
             rescan_at: None,
+            hidden,
         });
-        if self.fresh(now) {
+        if self.fresh(now) && hidden.is_none() {
             self.select(now);
         } else {
             self.start_scan(now);
@@ -229,7 +247,7 @@ impl WifiCore {
         let best = self
             .seen()
             .into_iter()
-            .filter(|s| s.known && s.security.joinable())
+            .filter(|s| s.known && s.security.joinable() && self.saved.choice(&s.ssid).auto_connect)
             .min_by_key(|s| (self.saved.rank(&s.ssid), -s.bss.signal_mbm));
         if let Some(s) = best {
             self.join_for(s.ssid, None, false, None, now);
@@ -300,6 +318,10 @@ impl WifiCore {
         else {
             return self.scan_again_or(j, JoinOutcome::NotFound, now);
         };
+        // a hidden network chosen as open is not joined through a secured access point
+        if j.hidden == Some(Security::Open) && best.security != Security::Open {
+            return j.finish(JoinOutcome::PasswordNeeded);
+        }
         let plan = match self.plan_for(&j, best.security) {
             Ok(p) => p,
             Err(o) => return j.finish(o),

@@ -2,6 +2,7 @@
 
 pub mod display;
 pub mod foreign;
+pub mod lines;
 pub mod mesh;
 pub mod more;
 pub mod security;
@@ -129,6 +130,10 @@ pub enum DialogPurpose {
     ForeignRemove,
     /// The password of a Wi-Fi network (the network is `status.wifi.joining`).
     WifiJoin,
+    /// A hidden Wi-Fi network: name, security, password (`status.wifi.joining`, hidden).
+    WifiHidden,
+    /// A fixed IPv4 address for wired interface `n` (address, prefix, router, DNS).
+    NetIpv4(usize),
 }
 
 /// An open dialog.
@@ -155,13 +160,10 @@ pub struct StatusView {
     pub bt_searched: bool,
     /// The Wi-Fi model shared with the desktop's quick settings (list, saved, password step).
     pub wifi: ultar_netui::Wifi,
-    /// `power.state` (the list of areas).
-    pub power: Option<ultar_bus::messages::power::PowerState>,
-    /// `audio.outputs` and `audio.inputs` (Sound page; `None`: not read).
-    pub sound_devices: (
-        Option<Vec<ultar_bus::messages::audio::Output>>,
-        Option<Vec<ultar_bus::messages::audio::Output>>,
-    ),
+    /// Energy, the mobile line and the address on trial.
+    pub lines: lines::Lines,
+    /// Outputs, microphones and the apps that play (Sound page).
+    pub sound: lines::SoundView,
     /// The device mesh (Settings › Mesh).
     pub mesh: mesh::MeshView,
     /// Apps from other systems (Settings › Apps from other systems).

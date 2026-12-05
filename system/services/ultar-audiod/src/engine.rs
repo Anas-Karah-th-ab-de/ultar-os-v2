@@ -14,14 +14,18 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_audio_stream::{Class, Status, CARD_RATE};
+use ultar_audio_stream::{Status, CARD_RATE};
 use ultar_service::peercred::peer_credentials;
 use ultar_service::socket::{bind_listener_for, ensure_parent};
 
+mod apps;
+mod clips;
 mod holders;
+mod level;
 mod listen;
 mod record;
 pub use holders::Holder;
+pub use level::{percent as level_percent, LEVEL_FRAMES};
 use listen::Lis;
 
 /// Frames mixed at once (5 ms).
@@ -99,6 +103,8 @@ pub enum Event {
     },
     /// The card appeared (`true`) or went.
     Card(bool),
+    /// The level of the microphone of the last 100 ms, 0–100 (only while watched).
+    Level(u8),
 }
 
 /// Counters for the log and the tests.
@@ -169,6 +175,10 @@ struct EchoState {
     mic_now: Vec<String>,
     /// The apps with an open stream as last told ([`Event::Streams`]).
     streams_now: Vec<Holder>,
+    /// The microphone's level for whoever watches it.
+    level: level::Level,
+    /// The volume of apps the person turned down (per mille; the others play at 1000).
+    app_gain: Vec<(Holder, u16)>,
 }
 
 impl Engine {
@@ -219,6 +229,8 @@ impl Engine {
                 bus_acc: Vec::new(),
                 mic_now: Vec::new(),
                 streams_now: Vec::new(),
+                level: level::Level::default(),
+                app_gain: Vec::new(),
             },
             mono: false,
             master: 1000,
@@ -282,7 +294,10 @@ impl Engine {
 
     /// Nothing connected and nothing playing: the loop may sleep longer.
     pub fn idle(&self) -> bool {
-        self.conns.is_empty() && self.mix.is_empty() && self.echo.bus_users.is_empty()
+        self.conns.is_empty()
+            && self.mix.is_empty()
+            && self.echo.bus_users.is_empty()
+            && !self.level_watched()
     }
 
     /// What happened since the last call.
@@ -307,36 +322,6 @@ impl Engine {
             self.echo.bus_acc.clear();
         }
         self.echo.bus_users = users;
-    }
-
-    /// Plays a clip of the bus (mono, `rate`) as a prompt; `ClipDone` follows.
-    pub fn play_clip(&mut self, request: u64, rate: u32, samples: &[i16]) {
-        let ok_rate = (ultar_audio_stream::MIN_RATE..=ultar_audio_stream::MAX_RATE).contains(&rate);
-        if self.card.device.is_none() || !ok_rate || samples.is_empty() {
-            self.events.push(Event::ClipDone { request, ok: false });
-            return;
-        }
-        let id = self.next_id;
-        self.next_id += 1;
-        let mut res = Resampler::new(rate, CARD_RATE);
-        let mut out = Vec::new();
-        res.process(&crate::resample::to_f32(samples), &mut out);
-        let frames: Vec<(f32, f32)> = out.into_iter().map(|s| (s, s)).collect();
-        self.mix.add(id, Class::Prompt, ultar_audio_stream::UNITY);
-        let rest: VecDeque<(f32, f32)> = frames.into();
-        self.clips.insert(id, Clip { request, rest });
-    }
-
-    /// Hands the mixer what of the clips it has room for; a clip that is all given ends.
-    fn feed_clips(&mut self) {
-        for (id, clip) in &mut self.clips {
-            let n = self.mix.room(*id).min(clip.rest.len());
-            let chunk: Vec<(f32, f32)> = clip.rest.drain(..n).collect();
-            self.mix.push(*id, &chunk);
-            if clip.rest.is_empty() {
-                self.mix.end(*id);
-            }
-        }
     }
 
     /// One round: time passes, programs connect, sound is mixed and the microphone fanned
@@ -469,11 +454,13 @@ impl Engine {
                         let sent = self.conns[i].reply(status);
                         if status == Status::Ok && sent {
                             self.stats.opened += 1;
+                            let gain = self.app_gain_of(self.conns[i].holder.as_ref());
                             let c = &mut self.conns[i];
                             c.open(h);
                             if h.direction.plays() {
                                 c.voice = true;
                                 self.mix.add(c.id, h.class, h.volume);
+                                self.mix.set_app_gain(c.id, gain);
                             }
                         } else {
                             if status == Status::Denied {

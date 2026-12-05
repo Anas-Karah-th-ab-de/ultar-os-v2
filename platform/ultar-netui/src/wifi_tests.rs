@@ -113,3 +113,17 @@ fn bars_names_and_tile_lines() {
     w.set_known((0..100).map(|i| i.to_string()).collect());
     assert_eq!(w.known.len(), MAX_KNOWN);
 }
+
+#[test]
+fn saved_choices_keep_the_names_and_say_automatic_unless_switched_off() {
+    let mut wifi = Wifi::default();
+    assert!(wifi.auto_connect("home"), "nothing known: automatic");
+    let saved = |ssid: &str, auto_connect: bool| SavedNetwork {
+        ssid: ssid.into(),
+        auto_connect,
+        hidden: false,
+    };
+    wifi.set_saved(vec![saved("home", false), saved("office", true)]);
+    assert_eq!(wifi.known, ["home", "office"]);
+    assert!(!wifi.auto_connect("home") && wifi.auto_connect("office"));
+}

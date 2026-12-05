@@ -47,6 +47,8 @@
 //! | `audio.state` | topic | yes | audio service (`ultar-audiod`) |
 //! | `audio.streams` | topic | yes | audio service; only the launcher takes it (light sleep of apps) |
 //! | `audio.set_volume` / `set_mute` / `outputs` / `set_output` | calls | – | audio service |
+//! | `audio.app_streams` / `set_app_volume` / `watch_level` | calls | – | audio service (Settings, shell) |
+//! | `audio.level` | topic | no | audio service; only Settings and the shell take it |
 //! | `media.state` | topic | yes | media service (`ultar-mediad`) |
 //! | `media.command` | topic | no | media service |
 //! | `media.update` / `release` / `play_pause` / `next` / `previous` | calls | – | media service |
@@ -58,6 +60,8 @@
 //! | `net.set_wifi` / `set_airplane` / `scan` / `connect` | calls | – | network service |
 //! | `net.wifi` | topic | yes | network service (Wi-Fi connection) |
 //! | `net.networks` / `join` / `disconnect` / `forget` / `known` | calls | – | network service |
+//! | `net.join_hidden` / `saved` / `set_auto_connect` / `try_ipv4` / `keep_ipv4` / `revert_ipv4` | calls | – | network service |
+//! | `net.ipv4_trial` | topic | yes | network service (fixed address waiting for "keep") |
 //! | `vpn.state` | topic | yes | VPN service (`ultar-vpnd`) |
 //! | `vpn.import` / `set` / `remove` | calls | – | VPN service |
 //! | `bluetooth.state` | topic | yes | Bluetooth service (`ultar-btd`) |

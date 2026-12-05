@@ -197,6 +197,10 @@ call!(SetOutput, "set_output", AudioReply);
 call!(Inputs, "inputs", InputsReply);
 call!(SetInput, "set_input", AudioReply);
 
+#[path = "audio_more.rs"]
+mod more;
+pub use more::*;
+
 #[cfg(test)]
 mod tests {
     use super::*;

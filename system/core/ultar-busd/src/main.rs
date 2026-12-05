@@ -54,6 +54,7 @@ mod enforce;
 mod observe;
 #[cfg(test)]
 mod policy_signs_tests;
+mod policy_settings_tests;
 #[cfg(test)]
 mod policy_tests;
 #[cfg(test)]

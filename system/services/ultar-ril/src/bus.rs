@@ -9,8 +9,8 @@ use crate::tel::CallStatus;
 use ultar_bus::messages::call::{check_number, Cellular};
 use ultar_bus::messages::modem::{
     ModemAnswer, ModemCall, ModemCallStatus, ModemData, ModemDial, ModemDone, ModemDtmf, ModemHold,
-    ModemMute, ModemRelease, ModemSetData, ModemState, ERR_OFFLINE, ERR_REFUSED, MAX_MODEM_CALLS,
-    SERVICE,
+    ModemMute, ModemRelease, ModemSetData, ModemState, ModemSummary, ERR_OFFLINE, ERR_REFUSED,
+    MAX_MODEM_CALLS, SERVICE,
 };
 use ultar_bus::{BusError, Client, ErrorCode, IncomingRequest, ServiceEndpoint};
 
@@ -58,11 +58,37 @@ pub fn state_of(st: &State, airplane: bool, slot: u8) -> ModemState {
     }
 }
 
+/// Mobile data connected, as `GPRS_CALL_STATUS` says.
+const DATA_ON: u8 = 1;
+
+/// The signal steps 0–4 of the modem's raw value: 0–5 bars, or 0–31 (ASU) on some firmware
+/// (// VERIFY against the device, like `net::signal`).
+pub fn bars_of(raw: Option<u8>) -> Option<u8> {
+    match raw? {
+        r @ 0..=5 => Some(r.min(4)),
+        r @ 6..=31 => Some(r * 4 / 31),
+        _ => None,
+    }
+}
+
+/// `modem.summary` of `state` and the engine state: the line without any call data.
+pub fn summary_of(state: &ModemState, st: &State) -> ModemSummary {
+    let up = matches!(state.cellular, Cellular::Ready | Cellular::EmergencyOnly);
+    ModemSummary {
+        cellular: state.cellular,
+        sim: !state.sims.is_empty(),
+        network: (up && !st.plmn.is_empty()).then(|| st.plmn.clone()),
+        signal_bars: up.then(|| bars_of(st.rssi)).flatten(),
+        data_on: up && st.data_status == Some(DATA_ON),
+    }
+}
+
 /// The modem service on the bus.
 pub struct ModemService {
     bus: Client,
     endpoint: ServiceEndpoint,
     published: Option<ModemState>,
+    summary: Option<ModemSummary>,
     /// The file that says "mobile data wanted" (read by the daemon's data loop).
     data_flag: std::path::PathBuf,
 }
@@ -101,6 +127,7 @@ impl ModemService {
             bus,
             endpoint,
             published: None,
+            summary: None,
             data_flag: DATA_FLAG.into(),
         })
     }
@@ -131,6 +158,11 @@ impl ModemService {
             }
             // A failed answer concerns one request only (caller gone, hostile payload).
             let _ = handle(engine, request, online);
+        }
+        let summary = summary_of(&state, &engine.st);
+        if self.summary.as_ref() != Some(&summary) {
+            self.bus.publish(&summary)?;
+            self.summary = Some(summary);
         }
         if self.published.as_ref() != Some(&state) {
             self.bus.publish(&state)?;
@@ -193,6 +225,40 @@ mod tests {
         assert_eq!(state_of(&st, false, 1).cellular, Cellular::NoNetwork);
         st.sim = Some(SIM_ABSENT);
         assert_eq!(state_of(&st, false, 1).cellular, Cellular::NoSim);
+    }
+
+    #[test]
+    fn the_summary_says_sim_network_signal_and_data_and_no_call() {
+        let mut st = State {
+            sim: Some(0x82),
+            plmn: "41701".into(),
+            rssi: Some(3),
+            data_status: Some(DATA_ON),
+            ..State::default()
+        };
+        st.reg_cs.status = REG_HOME;
+        st.calls = vec![CallEntry {
+            id: 1,
+            term: 1,
+            status: CallStatus::Incoming,
+            number: "0933123456".into(),
+        }];
+        let state = state_of(&st, false, 1);
+        let sum = summary_of(&state, &st);
+        assert_eq!(sum.cellular, Cellular::Ready);
+        assert!(sum.sim && sum.data_on);
+        assert_eq!(sum.network.as_deref(), Some("41701"));
+        assert_eq!(sum.signal_bars, Some(3));
+        assert!(!format!("{sum:?}").contains("0933"), "no call data");
+        // airplane: no network, no signal, no data
+        let off = summary_of(&state_of(&st, true, 1), &st);
+        assert_eq!(off.cellular, Cellular::Airplane);
+        assert!(off.network.is_none() && off.signal_bars.is_none() && !off.data_on);
+        st.sim = Some(SIM_ABSENT);
+        assert!(!summary_of(&state_of(&st, false, 1), &st).sim);
+        assert_eq!(bars_of(Some(5)), Some(4));
+        assert_eq!(bars_of(Some(31)), Some(4));
+        assert_eq!(bars_of(Some(99)), None);
     }
 
     #[test]
