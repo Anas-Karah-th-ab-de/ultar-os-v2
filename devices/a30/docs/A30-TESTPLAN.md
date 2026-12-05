@@ -44,7 +44,7 @@ HINWEIS: Kepler-Firmware-Boot ist noch offen (eigenes Paket) – zuerst Knoten/d
 1. `upush.ps1 camctl /data/camctl` (NEU: fork+2s-Timeout, hängt die Tür nicht mehr auf).
 2. `ucmd.ps1 "/data/camctl list"` → Capture-Nodes (card nennt MCSC/scaler). Blockierende Nodes werden übersprungen.
 3. Je Kandidat: `ucmd.ps1 "/data/camctl grab /dev/videoN /data/cam.ppm"`; `upull2.ps1 /data/cam.ppm cam.ppm` → PNG, ansehen.
-4. Fehler STREAMON/„kein Frame" → Exynos-ISP-Pipeline (media-ctl) und/oder ISP-Firmware aus /vendor/firmware nötig (siehe docs/A30-KAMERA.md).
+4. Fehler STREAMON/„kein Frame" → Exynos-ISP-Pipeline (media-ctl) und/oder ISP-Firmware aus /vendor/firmware nötig (siehe devices/a30/docs/A30-KAMERA.md).
 5. UI: Kamera-App (öffnet Node nur auf Antippen).
 
 ## 8. SIM / Mobilfunk (Shannon SS310AP, modem_v1)

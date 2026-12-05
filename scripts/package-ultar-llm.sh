@@ -32,7 +32,7 @@ install -Dm755 "$BIN" "$P/usr/bin/ultar-llm"
 install -Dm644 rootfs/etc/ultar/llm.toml "$P/etc/ultar/llm.toml"
 install -Dm644 rootfs/usr/lib/ultar/systemd/ultar-llm.service "$P/usr/lib/systemd/system/ultar-llm.service"
 install -Dm644 rootfs/usr/lib/ultar/systemd/ultar-llm-user.service "$P/usr/lib/systemd/user/ultar-llm.service"
-install -Dm644 docs/LLM-DIENST.md "$P/usr/share/doc/ultar-llm/LLM-DIENST.md"
+install -Dm644 docs/legacy/LLM-DIENST.md "$P/usr/share/doc/ultar-llm/LLM-DIENST.md"
 mkdir -p "$P/var/lib/ultar/models" "$P/DEBIAN"
 cat > "$P/DEBIAN/control" <<CTL
 Package: ultar-llm

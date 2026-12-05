@@ -1,7 +1,7 @@
 //! Ultar Mind, Schicht 1: versteht Anweisungen sofort und ohne Sprachmodell – reines Rust, kein Ubuntu,
 //! kein Netz. Deutsch, Englisch und Arabisch. Liefert einen Werkzeugaufruf (dieselben Werkzeuge wie der
 //! Agent) oder eine kurze Antwort. Was hier nicht verstanden wird, geht an Schicht 2 (Sprachmodell), falls vorhanden.
-//! Gesamtbild: docs/HELFER-KERN.md
+//! Gesamtbild: docs/legacy/HELFER-KERN.md
 
 use crate::agent::Call;
 use serde_json::json;

@@ -23,7 +23,7 @@ authd = 813
 lock = 814
 sysdialog = 815
 desktop = 816
-# Display service and account service (docs/integration/display-account-services.md).
+# Display service and account service (docs/integration/system-services.md).
 displayd = 817
 accountd = 818
 powerd = 819

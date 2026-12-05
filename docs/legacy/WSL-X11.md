@@ -40,7 +40,7 @@ Reihenfolge: `X11=…`, `127.0.0.1:0` (WSL mit gespiegeltem Netz), Standard-Rout
 
 ## Die Maschine und ihre Treiber
 
-q35, UEFI (OVMF), 4 Kerne, 4 GB – jedes Gerät hat einen Treiber im Ultar-Kern (`docs/TREIBER.md`):
+q35, UEFI (OVMF), 4 Kerne, 4 GB – jedes Gerät hat einen Treiber im Ultar-Kern (`docs/legacy/TREIBER.md`):
 NVMe (`nvme`), Installationsmedium (`virtio-blk`), Bochs-Grafik (`gen-bochs-vga`), Intel e1000e (`gen-intel-eth`),
 xHCI (`gen-xhci`), HD-Audio (`gen-hda`), SMBus (`gen-smbus`), AHCI (`gen-ahci`), `virtio-rng`, Brücken (`bruecke`),
 PS/2-Tastatur, absolute Maus (vmmouse).

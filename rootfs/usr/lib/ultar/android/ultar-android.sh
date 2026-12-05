@@ -38,7 +38,7 @@ firewall() { # strenge Default-Regeln fuer das Container-Netz (TUN ultar-and0)
 
 start() {
   priv_on net || { echo "Netzwerk ist im Datenschutz-Kontrollzentrum AUS -> Container bekommt kein Netz."; }
-  [ -f "$IMG/system.img" ] || { echo "Kein Android-System-Image unter $IMG. Erst bereitstellen (siehe docs/A30-ANDROID.md)."; exit 2; }
+  [ -f "$IMG/system.img" ] || { echo "Kein Android-System-Image unter $IMG. Erst bereitstellen (siehe devices/a30/docs/A30-ANDROID.md)."; exit 2; }
   mkdir -p "$RUN/rootfs" "$SHARE"
   mount -o ro,loop "$IMG/system.img" "$RUN/rootfs" 2>/dev/null || true
   [ -f "$IMG/data.img" ] && mount -o loop "$IMG/data.img" "$RUN/rootfs/data" 2>/dev/null || true

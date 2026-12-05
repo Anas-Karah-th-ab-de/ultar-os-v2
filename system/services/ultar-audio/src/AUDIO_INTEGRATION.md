@@ -5,7 +5,7 @@ Root-`Cargo.toml` (members): `"system/services/ultar-audio"` hinzufügen (Koordi
 
 ## Nutzung in ultar-shell/audio.rs
 Das bestehende `audio::play_blocking`/`mixer_setup` scheiterte am EIO. Sobald der ABOX-DSP läuft
-(calliope-Firmware geladen, siehe docs/A30-AUDIO-ABOX.md), ersetzt die ultar-audio-Logik den Tonpfad:
+(calliope-Firmware geladen, siehe devices/a30/docs/A30-AUDIO-ABOX.md), ersetzt die ultar-audio-Logik den Tonpfad:
 
 1. Beim Ton/Alarm/Notify: statt direktem pcm-Write die Sequenz
    `mixer::Mixer::open().route_speaker(0)` → `codec::StubCodec.enable_speaker()` →

@@ -15,7 +15,7 @@ mit normalen Kopfdateien haben S_FMT/G_FMT eine andere ioctl-Nummer und liefern 
     #        leere fimc-is-framemgr.h, fimc-is-common-enum.h aus dem Kern
     aarch64-linux-gnu-gcc -O2 -static -Ikinc -Istub -o camraw camraw.c
 
-Stand und Befunde: `docs/A30-KAMERA.md`.
+Stand und Befunde: `devices/a30/docs/A30-KAMERA.md`.
 
 ## ultar-cam (Helfer für die Oberfläche)
 

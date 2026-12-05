@@ -1,7 +1,7 @@
 //! Gesichtserkennung ohne Netz: YuNet findet Gesichter samt 5 Merkmalspunkten (Augen, Nase, Mundwinkel),
 //! das Gesicht wird daran auf 112×112 ausgerichtet, SFace berechnet daraus 128 Merkmale.
 //! Zwei Gesichter gehören zur selben Person, wenn der Kosinus ihrer Merkmale hoch genug ist.
-//! Modelle: OpenCV-Zoo (YuNet: MIT, SFace: Apache-2.0), siehe docs/GESICHT.md.
+//! Modelle: OpenCV-Zoo (YuNet: MIT, SFace: Apache-2.0), siehe docs/legacy/GESICHT.md.
 
 use tract_onnx::prelude::*;
 
