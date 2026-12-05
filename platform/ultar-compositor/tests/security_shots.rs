@@ -8,7 +8,7 @@ mod common;
 use common::*;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use ultar_compositor::app_rights::AppRights;
-use ultar_compositor::{Config, RightsTable};
+use ultar_compositor::{Compositor, Config, RightsTable};
 use ultar_surface::proto::{OutputId, Request, Rights, Role, Sensors};
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::Lang;

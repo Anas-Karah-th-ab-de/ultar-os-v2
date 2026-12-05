@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Prepares the owner's permanent runner (labels self-hosted, ultar-kvm; Linux X64 with KVM) for the QEMU
+# jobs of .github/workflows/ci.yml and says plainly what is missing, before an hour of tests starts:
+#   1. leftovers of an earlier run: QEMU processes started from this workspace, the LUKS test mapping of
+#      crypt-data.sh, untracked files and out/ (cleared here at the start, never at the end of a job: the
+#      logs of a failed run stay in out/ until the next run), build directories (target/) only when they
+#      have grown beyond TARGET_MAX_GB together;
+#   2. the Ubuntu packages named as arguments: only the missing ones are installed (needs `sudo -n`);
+#   3. tools, the OVMF firmware, KVM (/dev/kvm readable and writable for the runner's user), passwordless
+#      sudo where the tests need it (NEED_SUDO=1: the Linux area via mmdebstrap, the LUKS test via
+#      cryptsetup), free disk space.
+# Usage: [NEED_SUDO=1] tools/kern-test/runner-prep.sh PACKAGE...
+# Exit 1 with one "::error::" line per problem; the job then stops before the tests.
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+ws=$PWD
+problems=()
+have_sudo=0
+sudo -n true 2>/dev/null && have_sudo=1
+
+# 1. leftovers
+if pgrep -f "qemu-system-x86_64.*$ws/" >/dev/null 2>&1; then
+  pkill -f "qemu-system-x86_64.*$ws/" || true
+  sleep 2
+  pkill -9 -f "qemu-system-x86_64.*$ws/" || true
+  echo "prep: ended QEMU processes of an earlier run"
+fi
+if [ "$have_sudo" = 1 ] && [ -e /dev/mapper/ultar-crypt-t ]; then
+  sudo -n cryptsetup close ultar-crypt-t 2>/dev/null && echo "prep: closed the LUKS test mapping of an earlier run"
+fi
+# untracked files of earlier checkouts go; the build directories stay (they make the next build fast)
+git clean -ffdxq -e target -e '/kernel/ultar-kern/target' 2>/dev/null || true
+rm -rf out
+mkdir -p out/tmp
+limit_gb=${TARGET_MAX_GB:-80}
+used_gb=$(du -sk target kernel/ultar-kern/target drivers/kernel/*/target 2>/dev/null | awk '{s+=$1} END {print int(s/1048576)}')
+if [ "${used_gb:-0}" -gt "$limit_gb" ]; then
+  echo "prep: build directories hold ${used_gb} GiB (more than $limit_gb) - removed, the next build starts cold"
+  rm -rf target kernel/ultar-kern/target drivers/kernel/*/target
+fi
+
+# 2. packages: only what is missing
+missing=()
+for p in "$@"; do
+  dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || missing+=("$p")
+done
+if [ "${#missing[@]}" -gt 0 ]; then
+  if [ "$have_sudo" = 1 ]; then
+    echo "prep: installing ${missing[*]}"
+    if ! { sudo -n apt-get update -qq && sudo -n env DEBIAN_FRONTEND=noninteractive \
+        apt-get install -y -qq --no-install-recommends "${missing[@]}"; }; then
+      problems+=("apt-get could not install: ${missing[*]}")
+    fi
+  else
+    problems+=("packages missing and no passwordless sudo to install them: ${missing[*]} (install them once by hand: sudo apt-get install ${missing[*]})")
+  fi
+else
+  echo "prep: all ${#} packages present"
+fi
+
+# 3. tools, firmware, KVM, sudo, disk
+for c in qemu-system-x86_64 qemu-img mcopy mkfs.vfat mke2fs python3 gcc make git; do
+  command -v "$c" >/dev/null 2>&1 || problems+=("command $c not found")
+done
+[ -x /usr/lib/rust-1.97/bin/cargo ] || problems+=("/usr/lib/rust-1.97/bin/cargo missing (packages rustc-1.97 cargo-1.97 rust-1.97-src)")
+[ -f /usr/share/OVMF/OVMF_CODE_4M.fd ] || problems+=("UEFI firmware /usr/share/OVMF/OVMF_CODE_4M.fd missing (package ovmf)")
+if [ ! -e /dev/kvm ]; then
+  problems+=("/dev/kvm missing: no KVM on this machine (virtualisation off in the firmware, or module kvm_intel/kvm_amd not loaded)")
+elif [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+  problems+=("/dev/kvm not readable and writable for $(id -un): sudo usermod -aG kvm $(id -un), then restart the runner service")
+fi
+if [ "${NEED_SUDO:-0}" = 1 ] && [ "$have_sudo" = 0 ]; then
+  problems+=("no passwordless sudo for $(id -un): the Linux area (mmdebstrap) and the LUKS test (cryptsetup) run with sudo -n")
+fi
+free_gb=$(df -Pk "$ws" | awk 'NR == 2 {print int($4 / 1048576)}')
+[ "${free_gb:-0}" -ge 25 ] || problems+=("only ${free_gb:-0} GiB free under $ws (the images and builds need about 25)")
+
+if [ "${#problems[@]}" -gt 0 ]; then
+  for p in "${problems[@]}"; do echo "::error::runner: $p"; done
+  exit 1
+fi
+echo "prep: ok - KVM usable, $(nproc) processors, ${free_gb} GiB free, build directories ${used_gb:-0} GiB"

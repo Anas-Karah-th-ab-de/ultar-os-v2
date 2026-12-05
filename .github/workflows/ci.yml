@@ -14,9 +14,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a branch cancels its older run; runs on main always finish (each commit of main
+# keeps its own complete result).
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'latest' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -241,38 +243,45 @@ jobs:
           RUSTFLAGS: ""   # the checker itself is a host program
         run: cargo run --locked -p ultar-check -- budget --target-dir "target/$TARGET"
 
+  # The two QEMU jobs run on the owner's permanent runner with KVM (labels self-hosted, ultar-kvm; what the
+  # machine needs is listed at the top of tools/kern-test/runner-prep.sh). The runner keeps its build
+  # directories between runs; runner-prep.sh clears the leftovers of the last run at the start (out/ stays
+  # after a failed run for reading), installs only missing packages and stops with a clear message when a
+  # tool or KVM is missing. Cancelling older runs of a branch: the workflow's concurrency above.
   kernel:
     name: Ultar kernel in QEMU (drivers, ring 3, bus)
-    runs-on: ubuntu-24.04
-    # the VMware input gate alone takes ~30 minutes on a hosted runner (all tests were green when 45
-    # minutes cut the job off)
-    timeout-minutes: 100
+    runs-on: [self-hosted, ultar-kvm]
+    # with KVM the whole kernel chain takes about 35 minutes; the limit leaves room for a cold build
+    # (empty target/, about 15 minutes more) and a busy machine
+    timeout-minutes: 75
+    env:
+      TMPDIR: ${{ github.workspace }}/out/tmp
     steps:
       - uses: actions/checkout@v4
-      - name: Toolchain and emulator
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap
-      - name: KVM for the VMware-like desktop run
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          ls -l /dev/kvm || true
+        with:
+          clean: false   # keep target/ between runs; runner-prep.sh removes the rest
+      - name: Runner check (tools, KVM, packages, leftovers)
+        run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential
       - name: Build, boot and test
         # the graphical installation runs in its own job (installer, below)
         run: PATH=/usr/lib/rust-1.97/bin:$PATH INSTALLER_E2E=0 tools/kern-test/ci.sh
 
   installer:
     name: Graphical installation on the Ultar kernel (QEMU, A to Z)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    runs-on: [self-hosted, ultar-kvm]
+    # with KVM about 15 minutes; room for a cold build
+    timeout-minutes: 45
+    env:
+      TMPDIR: ${{ github.workspace }}/out/tmp
     steps:
       - uses: actions/checkout@v4
-      - name: Toolchain and emulator
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs
+        with:
+          clean: false
+      - name: Runner check (tools, KVM, packages, leftovers)
+        run: bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs build-essential
       - name: Install from the medium, restart, first start of the installed disk
         run: |
-          PATH=/usr/lib/rust-1.97/bin:$PATH bash tools/kern-test/installer-e2e.sh | tee installer.log
-          grep -q "^INSTALLER: ALLES OK" installer.log
+          mkdir -p out/installer-logs
+          PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH KEEP_LOG=out/installer-logs \
+            bash tools/kern-test/installer-e2e.sh | tee out/installer.log
+          grep -q "^INSTALLER: ALLES OK" out/installer.log
