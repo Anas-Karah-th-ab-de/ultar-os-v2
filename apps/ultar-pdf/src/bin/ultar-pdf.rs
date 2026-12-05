@@ -20,7 +20,7 @@ use ultar_i18n::Lang;
 use ultar_pdf::app::{App, Out};
 use ultar_pdf::keys::{self, Context};
 use ultar_pdf::service;
-use ultar_pick::{Picked, Picker, Purpose};
+use ultar_pick::{Offering, Picked, Picker, Purpose};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
@@ -154,7 +154,7 @@ fn turn(
         // what the picker brought (`launcher.pick`): the chosen file, open – no path
         while let Some(picked) = picker.take() {
             match picked {
-                Picked::Open(file, name) => app.picked_open(file, &name)?,
+                Picked::Open(file, name) => app.picked_open(file.into_file(), &name)?,
                 Picked::Save(..) | Picked::Failed => app.pick_failed()?,
             }
         }
@@ -197,10 +197,17 @@ fn run(o: Options) -> Result<(), String> {
     let picker = Picker::new(bus.clone());
     app.set_picker(picker.available());
     let mut reported = None;
+    let mut offering = Offering::default();
     let mut size = Size::new(0.0, 0.0);
     loop {
-        if let (Some(bus), Some(uri)) = (&bus, app.activity_uri()) {
-            service::report(bus, &uri, &app.title(), &mut reported);
+        if let Some(bus) = &bus {
+            // the file travels with the activity: offered by descriptor, never by place
+            let key = app.doc.shared_key();
+            let file = offering.id(bus, key.as_deref(), || app.doc.shared_file());
+            let uri = app.activity_uri();
+            if uri.is_some() || file.is_some() {
+                service::report(bus, uri.as_deref(), &app.title(), file, &mut reported);
+            }
         }
         if !turn(&mut window, &mut app, &mut size, &picker)? {
             return Ok(());

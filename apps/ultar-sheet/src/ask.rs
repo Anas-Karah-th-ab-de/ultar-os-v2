@@ -222,8 +222,8 @@ impl SheetApp {
     /// Saves to the workbook's file (asks for a name when it has none), then does `then`.
     pub(crate) fn save(&mut self, then: Then) -> Result<(), UiError> {
         self.finish_edit();
-        if let Some(file) = self.core.book.kept() {
-            return self.save_kept(&file, then);
+        if self.core.book.is_kept() {
+            return self.save_kept(then);
         }
         let Some(path) = self.core.book.path.clone() else {
             return self.ask_name(then);
@@ -241,10 +241,16 @@ impl SheetApp {
     }
 
     /// Saves into the open file the workbook lives in (it was handed over by the picker).
-    fn save_kept(&mut self, file: &std::fs::File, then: Then) -> Result<(), UiError> {
+    fn save_kept(&mut self, then: Then) -> Result<(), UiError> {
         let name = self.core.book.name().unwrap_or_default();
         let format = self.format_for(std::path::Path::new(&name));
-        match file::save_into(file, &self.core.book.wb, format, self.core.book.active) {
+        let book = &mut self.core.book;
+        let written =
+            file::write_bytes(&book.wb, format, book.active).and_then(|(bytes, saved)| {
+                let kept = book.save_kept(&bytes);
+                kept.map(|()| saved).map_err(|e| DocError::of(&e))
+            });
+        match written {
             Ok(saved) => self.was_saved(&name, format, &saved, None, then)?,
             Err(e) => self.say_failed(&name, e),
         }
@@ -328,11 +334,16 @@ impl SheetApp {
 
     /// The picker handed over the workbook the person chose to edit, open: it is read
     /// here, and saving goes into this same file.
-    pub fn picked_open(&mut self, mut file: std::fs::File, name: &str) -> Result<(), UiError> {
+    pub fn picked_open(
+        &mut self,
+        file: impl Into<ultar_pick::Kept>,
+        name: &str,
+    ) -> Result<(), UiError> {
         if self.waiting.picking.take() != Some(Picking::Open) {
             return Ok(());
         }
-        match file::read_from(&mut file, name) {
+        let file = file.into();
+        match file::read_from(&mut file.file(), name) {
             Ok(opened) => {
                 let mut book = crate::book::Book::of(opened.book, None, opened.format);
                 book.keep(file, name);
@@ -350,20 +361,27 @@ impl SheetApp {
 
     /// The picker handed over the new file the launcher made where the person chose: the
     /// workbook is saved into it and lives there from now on.
-    pub fn picked_save(&mut self, file: std::fs::File, name: &str) -> Result<(), UiError> {
+    pub fn picked_save(
+        &mut self,
+        file: impl Into<ultar_pick::Kept>,
+        name: &str,
+    ) -> Result<(), UiError> {
         let Some(Picking::Save(then)) = self.waiting.picking.take() else {
             return Ok(());
         };
         self.finish_edit();
         let format = self.format_for(std::path::Path::new(name));
-        let written = if file::storable(name) {
-            file::save_into(&file, &self.core.book.wb, format, self.core.book.active)
-        } else {
-            Err(DocError::BadName)
-        };
-        match written {
+        let mut kept = file.into();
+        if !file::storable(name) {
+            // not a name this app writes: the new file does not stay behind empty
+            kept.discard();
+            self.say_failed(name, DocError::BadName);
+            return self.rebuild();
+        }
+        let book = &self.core.book;
+        match file::save_into(&mut kept, &book.wb, format, book.active) {
             Ok(saved) => {
-                self.core.book.keep(file, name);
+                self.core.book.keep(kept, name);
                 self.was_saved(name, format, &saved, None, then)?;
             }
             Err(e) => self.say_failed(name, e),

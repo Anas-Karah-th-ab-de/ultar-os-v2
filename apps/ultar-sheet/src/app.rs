@@ -215,6 +215,19 @@ impl SheetApp {
 
     /// The saved file of the workbook (it travels with the activity to another device);
     /// `None` while there are unsaved changes, because the file would not show them.
+    pub fn shared_file(&self) -> Option<std::fs::File> {
+        let b = &self.core.book;
+        b.shared_file().filter(|_| !b.dirty())
+    }
+
+    /// Names the file [`SheetApp::shared_file`] opens (`None`: nothing to offer now).
+    pub fn shared_key(&self) -> Option<String> {
+        let b = &self.core.book;
+        b.shared_key().filter(|_| !b.dirty())
+    }
+
+    /// The path of the saved workbook, when the app opened it by its path; `None` while
+    /// there are unsaved changes.
     pub fn file_on_this_device(&self) -> Option<PathBuf> {
         let b = &self.core.book;
         b.path.clone().filter(|_| !b.dirty())

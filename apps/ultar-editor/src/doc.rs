@@ -63,7 +63,7 @@ pub struct Doc {
     label: Option<String>,
     /// The open file such a document is saved into: the file the person chose to edit,
     /// or the one the launcher made where the person chose ("save as" through the picker).
-    kept: Option<std::sync::Arc<std::fs::File>>,
+    kept: Option<ultar_pick::Kept>,
 }
 
 impl Source for Doc {
@@ -177,8 +177,10 @@ impl Doc {
 
     /// Saves to its file: a temporary file next to it, synced, then renamed over it.
     pub fn save(&mut self) -> Result<(), DocError> {
-        if let Some(file) = self.kept.clone() {
-            rewrite(&file, &self.buffer.to_bytes())?;
+        if let Some(kept) = self.kept.as_mut() {
+            // whole or not at all: the launcher moves a finished copy onto the file
+            let saved = kept.save(&self.buffer.to_bytes());
+            saved.map_err(|e| DocError::of(&e))?;
             self.buffer.dirty = false;
             return Ok(());
         }
@@ -220,27 +222,47 @@ impl Doc {
 
     /// Opens the document from the open `file` the person chose to edit and keeps the
     /// file: saving goes into this same file, without a question.
-    pub fn open_from(mut file: std::fs::File, name: &str) -> Result<Doc, DocError> {
-        let mut doc = Doc::read_from(&mut file, name)?;
-        doc.kept = Some(std::sync::Arc::new(file));
+    pub fn open_from(file: impl Into<ultar_pick::Kept>, name: &str) -> Result<Doc, DocError> {
+        let kept = file.into();
+        let mut doc = Doc::read_from(&mut kept.file(), name)?;
+        doc.kept = Some(kept);
         Ok(doc)
+    }
+
+    /// Names the saved file the document lives in (`None`: never saved); it changes when
+    /// the editor shows another file.
+    pub fn shared_key(&self) -> Option<String> {
+        match (&self.kept, &self.path) {
+            (Some(kept), _) => kept.key(),
+            (None, path) => path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+        }
+    }
+
+    /// The saved file of the document, open: what is offered for handing over to another
+    /// device (unsaved changes do not travel).
+    pub fn shared_file(&self) -> Option<std::fs::File> {
+        match (&self.kept, &self.path) {
+            (Some(kept), _) => kept.file().try_clone().ok(),
+            (None, path) => path.as_ref().and_then(|p| std::fs::File::open(p).ok()),
+        }
     }
 
     /// Saves into the open, new `file` the launcher made where the person chose ("save
     /// as" through the picker) and keeps it: later saves go into the same file.
-    pub fn save_into(&mut self, file: std::fs::File, name: &str) -> Result<(), DocError> {
-        rewrite(&file, &self.buffer.to_bytes())?;
+    pub fn save_into(
+        &mut self,
+        file: impl Into<ultar_pick::Kept>,
+        name: &str,
+    ) -> Result<(), DocError> {
+        let mut kept = file.into();
+        let saved = kept.save(&self.buffer.to_bytes());
+        saved.map_err(|e| DocError::of(&e))?;
         self.path = None;
         self.label = Some(name.to_owned());
-        self.kept = Some(std::sync::Arc::new(file));
+        self.kept = Some(kept);
         self.buffer.dirty = false;
         Ok(())
     }
-}
-
-/// Replaces what the open `file` holds by `bytes` (not atomic, see [`ultar_pick::rewrite`]).
-fn rewrite(file: &std::fs::File, bytes: &[u8]) -> Result<(), DocError> {
-    ultar_pick::rewrite(file, bytes).map_err(|e| DocError::of(&e))
 }
 
 impl Default for Doc {

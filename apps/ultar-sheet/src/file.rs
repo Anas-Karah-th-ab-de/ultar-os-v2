@@ -180,16 +180,16 @@ pub fn read_from(file: &mut impl std::io::Read, name: &str) -> Result<Opened, Do
     read_bytes(Path::new(name), &bytes)
 }
 
-/// Saves `wb` into the open `file` that was handed over. Not atomic: there is no path to
-/// rename a finished copy over.
+/// Saves `wb` into the file that was handed over: whole or not at all (the launcher moves
+/// a finished copy onto the file, [`ultar_pick::Kept::save`]).
 pub fn save_into(
-    file: &std::fs::File,
+    kept: &mut ultar_pick::Kept,
     wb: &Workbook,
     format: Format,
     active: usize,
 ) -> Result<Saved, DocError> {
     let (bytes, saved) = write_bytes(wb, format, active)?;
-    ultar_pick::rewrite(file, &bytes).map_err(|e| DocError::of(&e))?;
+    kept.save(&bytes).map_err(|e| DocError::of(&e))?;
     Ok(saved)
 }
 

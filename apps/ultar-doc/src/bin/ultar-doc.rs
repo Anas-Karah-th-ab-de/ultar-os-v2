@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use ultar_doc::service::Mesh;
 use ultar_doc::{App, Out};
 use ultar_i18n::Lang;
-use ultar_pick::{Picked, Picker, Purpose};
+use ultar_pick::{Offering, Picked, Picker, Purpose};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
@@ -118,7 +118,7 @@ fn turn(
     window: &mut UiWindow,
     app: &mut App,
     size: &mut Size,
-    mesh: &mut Option<Mesh>,
+    mesh: &mut Option<(Mesh, Offering)>,
     picker: &Picker,
     started: Instant,
 ) -> Result<bool, String> {
@@ -160,9 +160,12 @@ fn turn(
             return Ok(false);
         }
     }
-    if let Some(m) = mesh {
+    if let Some((m, offering)) = mesh {
         let title = app.title();
-        m.report(APP_ID, &title, app.mesh_uri().as_deref(), None);
+        // the saved file travels with the activity: offered by descriptor, never by place
+        let key = app.doc.shared_key();
+        let file = offering.id(m.bus(), key.as_deref(), || app.doc.shared_file());
+        m.report(APP_ID, &title, app.mesh_uri().as_deref(), file.as_deref());
     }
     if closing {
         window.keep_open();
@@ -176,7 +179,7 @@ fn turn(
 fn deliver(picker: &Picker, app: &mut App) -> Result<(), ultar_ui::ui::UiError> {
     while let Some(picked) = picker.take() {
         match picked {
-            Picked::Open(mut file, name) => app.picked_open(&mut file, &name)?,
+            Picked::Open(file, name) => app.picked_open(&mut file.file(), &name)?,
             Picked::Save(file, name) => app.picked_save(file, &name)?,
             Picked::Failed => app.pick_failed()?,
         }
@@ -207,7 +210,7 @@ fn run(o: Options) -> Result<(), String> {
     // "save as", "export as PDF" and "insert picture" ask the person in the Files window
     let picker = Picker::new(bus.clone());
     app.set_picker(picker.available());
-    let mut mesh = bus.map(Mesh::new);
+    let mut mesh = bus.map(|bus| (Mesh::new(bus), Offering::default()));
     let mut size = Size::new(0.0, 0.0);
     let started = Instant::now();
     while turn(

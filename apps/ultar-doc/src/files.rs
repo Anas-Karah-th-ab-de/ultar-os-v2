@@ -196,7 +196,11 @@ impl App {
 
     /// The picker handed over the new file the launcher made where the person chose: the
     /// document is saved into it, or its PDF is written there.
-    pub fn picked_save(&mut self, file: std::fs::File, name: &str) -> Result<(), UiError> {
+    pub fn picked_save(
+        &mut self,
+        file: impl Into<ultar_pick::Kept>,
+        name: &str,
+    ) -> Result<(), UiError> {
         let (purpose, then_close) = match self.io.picking.take() {
             Some((Purpose::Picture, _)) | None => return Ok(()),
             Some(asked) => asked,
@@ -205,7 +209,7 @@ impl App {
         let result = if saving {
             self.save_into(file, name)
         } else {
-            self.export_pdf_into(&file, name)
+            self.export_pdf_into(file.into(), name)
         };
         match result {
             Ok(label) => {
@@ -237,7 +241,11 @@ impl App {
         self.rebuild()
     }
 
-    fn save_into(&mut self, file: std::fs::File, name: &str) -> Result<Label, DocError> {
+    fn save_into(
+        &mut self,
+        file: impl Into<ultar_pick::Kept>,
+        name: &str,
+    ) -> Result<Label, DocError> {
         let old = self.doc.path.clone();
         self.doc.save_into(file, name)?;
         recovery::remove(old.as_deref(), &self.areas);
@@ -248,13 +256,19 @@ impl App {
         Ok(Label::key_with("doc.saved", &[("name", name)]))
     }
 
-    fn export_pdf_into(&mut self, file: &std::fs::File, name: &str) -> Result<Label, DocError> {
+    fn export_pdf_into(
+        &mut self,
+        mut file: ultar_pick::Kept,
+        name: &str,
+    ) -> Result<Label, DocError> {
         if !name.to_ascii_lowercase().ends_with(".pdf") {
+            // not a name this is written under: the new file does not stay behind empty
+            file.discard();
             return Err(DocError::Unsupported);
         }
         let title = self.doc.name().unwrap_or_default();
         let bytes = crate::export::to_pdf(&self.doc, &title).map_err(|_| DocError::Io)?;
-        ultar_pick::rewrite(file, &bytes).map_err(|e| DocError::of(&e))?;
+        file.save(&bytes).map_err(|e| DocError::of(&e))?;
         Ok(Label::key_with("doc.pdf.done", &[("name", name)]))
     }
 }

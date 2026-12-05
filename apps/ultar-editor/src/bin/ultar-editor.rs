@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use ultar_editor::app::{Editor, Out};
 use ultar_i18n::Lang;
-use ultar_pick::{Picked, Picker, Purpose};
+use ultar_pick::{Offering, Picked, Picker, Purpose};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
@@ -188,11 +188,35 @@ fn follow(window: &mut UiWindow, o: Out, picker: &Picker) -> Result<bool, String
     Ok(true)
 }
 
+/// Tells the device mesh which document is open, with the launcher's offer of its saved
+/// file, so the person can continue it on another device. Said again only when the
+/// editor shows another file.
+fn report(picker: &Picker, editor: &Editor, shared: &mut (Offering, Option<String>)) {
+    let Some(bus) = picker.bus() else {
+        return;
+    };
+    let key = editor.doc.shared_key();
+    let file = shared
+        .0
+        .id(bus, key.as_deref(), || editor.doc.shared_file());
+    if shared.1 == file {
+        return;
+    }
+    if file.is_some() {
+        let title = editor.doc.name().unwrap_or_default();
+        ultar_pick::report(bus, APP_ID, &title, None, file.clone());
+    }
+    shared.1 = file;
+}
+
 fn run(o: Options) -> Result<(), String> {
     let picker = Picker::connect(o.bus.as_deref(), APP_ID);
     let (mut window, mut editor) = open(o)?;
     let mut size = Size::new(0.0, 0.0);
-    while turn(&mut window, &mut editor, &mut size, &picker)? {}
+    let mut shared = (Offering::default(), None);
+    while turn(&mut window, &mut editor, &mut size, &picker)? {
+        report(&picker, &editor, &mut shared);
+    }
     Ok(())
 }
 

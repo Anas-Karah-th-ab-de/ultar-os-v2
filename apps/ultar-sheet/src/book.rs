@@ -88,7 +88,7 @@ pub struct Book {
     pub path: Option<PathBuf>,
     /// The name of a workbook that was handed over open by the system picker (it has no
     /// path here) and the open file it is saved into.
-    kept: Option<(String, std::sync::Arc<std::fs::File>)>,
+    kept: Option<(String, ultar_pick::Kept)>,
     /// How the file is stored.
     pub format: Format,
     calc: Calc,
@@ -148,14 +148,40 @@ impl Book {
 
     /// The workbook lives in the open `file` called `name` from now on: the one the person
     /// chose to edit, or the new one "save as" was handed. It has no path here.
-    pub fn keep(&mut self, file: std::fs::File, name: &str) {
+    pub fn keep(&mut self, file: impl Into<ultar_pick::Kept>, name: &str) {
         self.path = None;
-        self.kept = Some((name.to_owned(), std::sync::Arc::new(file)));
+        self.kept = Some((name.to_owned(), file.into()));
     }
 
-    /// The open file the workbook is saved into, when it was handed over.
-    pub fn kept(&self) -> Option<std::sync::Arc<std::fs::File>> {
-        self.kept.as_ref().map(|(_, file)| file.clone())
+    /// Whether the workbook lives in a file that was handed over.
+    pub fn is_kept(&self) -> bool {
+        self.kept.is_some()
+    }
+
+    /// Saves `bytes` into the handed-over file the workbook lives in, whole or not at all.
+    pub fn save_kept(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+        match &mut self.kept {
+            Some((_, kept)) => kept.save(bytes),
+            None => Err(std::io::ErrorKind::NotFound.into()),
+        }
+    }
+
+    /// Names the saved file the workbook lives in (`None`: never saved); it changes when
+    /// the app shows another file.
+    pub fn shared_key(&self) -> Option<String> {
+        match (&self.kept, &self.path) {
+            (Some((_, kept)), _) => kept.key(),
+            (None, path) => path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+        }
+    }
+
+    /// The saved file of the workbook, open: what is offered for handing over to another
+    /// device.
+    pub fn shared_file(&self) -> Option<std::fs::File> {
+        match (&self.kept, &self.path) {
+            (Some((_, kept)), _) => kept.file().try_clone().ok(),
+            (None, path) => path.as_ref().and_then(|p| std::fs::File::open(p).ok()),
+        }
     }
 
     /// The workbook lives at `path` from now on.

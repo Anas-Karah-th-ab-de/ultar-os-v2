@@ -19,7 +19,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
-use ultar_pick::{Picked, Picker, Purpose};
+use ultar_pick::{Offering, Picked, Picker, Purpose};
 use ultar_sheet::app::{Out, Report, SheetApp, State};
 use ultar_sheet::book::Book;
 use ultar_sheet::file::{self, DocError, Opened};
@@ -107,7 +107,9 @@ struct Session {
     bus: Option<Bus>,
     /// "Open" and "save as" ask the person in the Files window (`launcher.pick`).
     picker: Picker,
-    reported: Option<Option<Report>>,
+    /// The launcher's offer of the saved workbook (it travels with the activity).
+    offering: Offering,
+    reported: Option<Option<(Report, Option<String>)>>,
 }
 
 fn open(o: &Options) -> Result<Session, String> {
@@ -151,6 +153,7 @@ fn open(o: &Options) -> Result<Session, String> {
         reader,
         bus,
         picker,
+        offering: Offering::default(),
         reported: None,
     })
 }
@@ -170,18 +173,18 @@ fn report(s: &mut Session) {
     };
     use ultar_bus::messages::mesh::{Activity, SetActivity};
     let now = s.app.report();
-    let shown = now.uri.is_some().then(|| now.clone());
+    // the saved workbook travels with the activity: offered by descriptor, never by place
+    let key = s.app.shared_key();
+    let file = s.offering.id(bus, key.as_deref(), || s.app.shared_file());
+    let shown = (now.uri.is_some() || file.is_some()).then(|| (now, file));
     if s.reported.as_ref() == Some(&shown) {
         return;
     }
-    let activity = shown.as_ref().map(|r| Activity {
+    let activity = shown.as_ref().map(|(r, file)| Activity {
         app: APP_ID.to_owned(),
         title: r.name.clone(),
         uri: r.uri.clone(),
-        file: s
-            .app
-            .file_on_this_device()
-            .map(|p| p.to_string_lossy().into_owned()),
+        file: file.clone(),
     });
     let _ = bus.call(&SetActivity { activity }, Duration::from_millis(300));
     s.reported = Some(shown);

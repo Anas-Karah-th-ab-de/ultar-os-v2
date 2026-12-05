@@ -145,6 +145,29 @@ impl Doc {
         doc
     }
 
+    /// Names the open document's file (`None`: nothing is open, or it came from memory); it
+    /// changes when the reader shows another file.
+    pub fn shared_key(&self) -> Option<String> {
+        match self
+            .source
+            .as_ref()
+            .filter(|_| self.state == DocState::Open)?
+        {
+            Source::Path(path) => Some(path.to_string_lossy().into_owned()),
+            Source::File(file) => ultar_pick::file_key(file),
+            Source::Bytes(_) => None,
+        }
+    }
+
+    /// The open document's file, open: what is offered for handing over to another device.
+    pub fn shared_file(&self) -> Option<std::fs::File> {
+        match self.source.as_ref()? {
+            Source::Path(path) => std::fs::File::open(path).ok(),
+            Source::File(file) => file.try_clone().ok(),
+            Source::Bytes(_) => None,
+        }
+    }
+
     /// The same file again with a password (the password dialog).
     pub fn with_password(&self, password: &str) -> Doc {
         match &self.source {
