@@ -341,59 +341,6 @@ fn the_camera_service_gets_exactly_its_part() {
 /// The Store installs and removes only as the Store (`launcher.store`: the launcher asks an
 /// administrator first, OFFEN-PLAN 2.11), never as an administrator; `launcher.admin` is the
 /// administrator's tools' alone, and only the launcher asks the system dialog for it.
-#[test]
-fn the_store_installs_only_after_a_question_and_only_the_administrator_holds_admin() {
-    let policy = policy();
-    let store = id("app.store");
-    for method in [
-        "install",
-        "uninstall",
-        "free_items",
-        "free",
-        "store",
-        "list",
-        "start",
-    ] {
-        assert!(policy.may_call(&store, "launcher", method), "{method}");
-    }
-    for method in [
-        "admin",
-        "foreign",
-        "jobs",
-        "files",
-        "choice",
-        "grant",
-        "install_foreign",
-    ] {
-        assert!(!policy.may_call(&store, "launcher", method), "{method}");
-    }
-    assert!(!policy.may_call(&store, "sysdialog", "authenticate"));
-    assert!(policy.may_call(&id("system.admin"), "launcher", "admin"));
-    assert!(policy.may_call(&id("system.launcher"), "sysdialog", "authenticate"));
-    // nobody else holds launcher.admin or launcher.store
-    let text = std::fs::read_to_string(etc().join("bus-policy.toml")).unwrap();
-    for (n, line) in text.lines().enumerate() {
-        let code = line.split('#').next().unwrap_or("");
-        assert!(
-            !code.contains("\"launcher.admin\""),
-            "line {}: {line}",
-            n + 1
-        );
-    }
-    for other in [
-        "system.shell",
-        "app.settings",
-        "app.files",
-        "app.km-code-craft.appbuilder",
-        "system.foreign",
-        "system.mesh",
-    ] {
-        let other = id(other);
-        assert!(!policy.may_call(&other, "launcher", "admin"), "{other}");
-        assert!(!policy.may_call(&other, "launcher", "store"), "{other}");
-    }
-}
-
 /// The installer frees what the launcher itself left behind and follows an installation;
 /// the shell and Settings do neither, and only the launcher publishes the steps.
 #[test]

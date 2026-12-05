@@ -103,23 +103,37 @@ pub struct Faehigkeiten {
     pub stibp: bool,
     /// SSBD über SPEC_CTRL (Intel: CPUID 7 EDX 31; AMD: 0x80000008 EBX 24)
     pub ssbd: bool,
-    /// AMD meldet: nicht anfällig für Speculative Store Bypass (0x80000008 EBX 26)
-    pub amd_ssb_no: bool,
-    /// AMD Automatic IBRS (0x80000021 EAX 8; Zen 4 und neuer)
-    pub amd_auto_ibrs: bool,
-    /// AMD meldet: nicht anfällig für SRSO (0x80000021 EAX 29)
-    pub amd_srso_no: bool,
+    /// was nur AMD meldet (CPUID 0x80000008 und 0x80000021)
+    pub amd_meldet: AmdMeldungen,
     /// BHI_DIS_S vorhanden (CPUID 7.2 EDX 4)
     pub bhi_ctrl: bool,
-    /// Wert von `IA32_ARCH_CAPABILITIES`, wenn CPUID 7 EDX 29 es meldet
+    /// die gelesenen MSR-Werte
+    pub msr: Msr,
+}
+
+/// Was nur AMD-Prozessoren melden.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AmdMeldungen {
+    /// nicht anfällig für Speculative Store Bypass (0x80000008 EBX 26)
+    pub ssb_no: bool,
+    /// Automatic IBRS (0x80000021 EAX 8; Zen 4 und neuer)
+    pub auto_ibrs: bool,
+    /// nicht anfällig für SRSO (0x80000021 EAX 29)
+    pub srso_no: bool,
+}
+
+/// Die MSR-Werte, die der Kern liest (`None`: das MSR gibt es nicht).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Msr {
+    /// `IA32_ARCH_CAPABILITIES`, wenn CPUID 7 EDX 29 es meldet
     pub arch_cap: Option<u64>,
-    /// Wert von `IA32_MCU_OPT_CTRL`, wenn `GDS_CTRL` es meldet
+    /// `IA32_MCU_OPT_CTRL`, wenn `GDS_CTRL` es meldet
     pub mcu_opt_ctrl: Option<u64>,
 }
 
 impl Faehigkeiten {
     fn cap(&self, bit: u64) -> bool {
-        self.arch_cap.unwrap_or(0) & bit != 0
+        self.msr.arch_cap.unwrap_or(0) & bit != 0
     }
     fn amd(&self) -> bool {
         self.hersteller == Hersteller::Amd
@@ -220,55 +234,55 @@ impl Entscheidung {
     }
 }
 
-/// Die Entscheidung aus den gemessenen Fähigkeiten. `wp` sagt, ob CR0.WP gesetzt werden kann
-/// (auf x86-64 immer); `kpti_gebaut` bleibt `false`, solange der Kern keine getrennten
-/// Benutzer-Seitentabellen hat (dann meldet eine betroffene CPU „UNGESCHUETZT (Meltdown …)“).
-pub fn entscheiden(f: &Faehigkeiten, kpti_gebaut: bool) -> Entscheidung {
-    use arch_cap::*;
+/// `An(an)` wenn `b`, sonst `Ungeschuetzt(fehlt)`.
+fn ja(b: bool, an: &'static str, fehlt: &'static str) -> Zustand {
+    if b {
+        Zustand::An(an)
+    } else {
+        Zustand::Ungeschuetzt(fehlt)
+    }
+}
+
+/// Meltdown/L1TF: AMD nicht anfällig, sonst nur mit RDCL_NO.
+fn kpti_zeile(f: &Faehigkeiten, kpti_gebaut: bool) -> Zustand {
     use Zustand::*;
-    let amd = f.amd();
-    let intel = f.hersteller == Hersteller::Intel;
-    let eibrs = !amd && f.cap(IBRS_ALL);
-
-    let ja = |b: bool, an: &'static str, fehlt: &'static str| if b { An(an) } else { Ungeschuetzt(fehlt) };
-
-    // Meltdown/L1TF: AMD nicht anfällig, sonst nur mit RDCL_NO
-    let meltdown = !amd && !f.cap(RDCL_NO);
-    let kpti = match (meltdown, kpti_gebaut) {
-        (false, _) => NichtNoetig(if amd { "AMD" } else { "RDCL_NO" }),
+    let meltdown = !f.amd() && !f.cap(arch_cap::RDCL_NO);
+    match (meltdown, kpti_gebaut) {
+        (false, _) => NichtNoetig(if f.amd() { "AMD" } else { "RDCL_NO" }),
         (true, true) => An("getrennte Benutzer-Seitentabellen"),
         (true, false) => Ungeschuetzt("Meltdown/L1TF: CPU ohne RDCL_NO, KPTI nicht gebaut"),
-    };
+    }
+}
 
-    // Spectre v2 des Kerns
-    let v2 = if amd {
-        if f.amd_auto_ibrs {
-            V2Modus::AutoIbrs
-        } else if f.ibrs {
-            V2Modus::IbrsEintritt
-        } else {
-            V2Modus::Keiner
-        }
+/// Wie der Kern sich gegen Spectre v2 schützt.
+fn v2_modus(f: &Faehigkeiten) -> V2Modus {
+    let eibrs = !f.amd() && f.cap(arch_cap::IBRS_ALL);
+    if f.amd() && f.amd_meldet.auto_ibrs {
+        V2Modus::AutoIbrs
     } else if eibrs && f.ibrs {
         V2Modus::Eibrs
     } else if f.ibrs {
         V2Modus::IbrsEintritt
     } else {
         V2Modus::Keiner
-    };
-    let v2_zeile = match v2 {
-        V2Modus::Eibrs => An("eIBRS"),
-        V2Modus::AutoIbrs => An("AMD AutoIBRS"),
-        V2Modus::IbrsEintritt => An("IBRS beim Eintritt (teuer: CPU ohne eIBRS)"),
-        V2Modus::Keiner => Ungeschuetzt("Spectre v2: weder eIBRS noch IBRS (Mikrocode)"),
-    };
+    }
+}
 
-    // BHI: nur Intel (und Unbekannte), nur mit eIBRS eine eigene Lücke
-    let bhi_anfaellig = !amd && !f.cap(BHI_NO);
-    let bhi_dis_s = bhi_anfaellig && v2 == V2Modus::Eibrs && f.bhi_ctrl;
-    let bhi = if amd {
+fn v2_zeile(v2: V2Modus) -> Zustand {
+    match v2 {
+        V2Modus::Eibrs => Zustand::An("eIBRS"),
+        V2Modus::AutoIbrs => Zustand::An("AMD AutoIBRS"),
+        V2Modus::IbrsEintritt => Zustand::An("IBRS beim Eintritt (teuer: CPU ohne eIBRS)"),
+        V2Modus::Keiner => Zustand::Ungeschuetzt("Spectre v2: weder eIBRS noch IBRS (Mikrocode)"),
+    }
+}
+
+/// BHI: nur Intel (und Unbekannte), nur mit eIBRS eine eigene Lücke.
+fn bhi_zeile(f: &Faehigkeiten, v2: V2Modus) -> Zustand {
+    use Zustand::*;
+    if f.amd() {
         NichtNoetig("AMD")
-    } else if !bhi_anfaellig {
+    } else if f.cap(arch_cap::BHI_NO) {
         NichtNoetig("BHI_NO")
     } else {
         match v2 {
@@ -277,78 +291,128 @@ pub fn entscheiden(f: &Faehigkeiten, kpti_gebaut: bool) -> Entscheidung {
             V2Modus::IbrsEintritt => NichtNoetig("altes IBRS deckt BHI"),
             _ => Ungeschuetzt("BHI: kein IBRS"),
         }
-    };
+    }
+}
 
-    let mut spec_kern = 0;
+/// `IA32_SPEC_CTRL` im Kern und im Benutzermodus (nur bei `IbrsEintritt` verschieden).
+fn spec_ctrl_werte(f: &Faehigkeiten, v2: V2Modus) -> (u64, u64) {
+    let bhi_dis_s = !f.amd() && !f.cap(arch_cap::BHI_NO) && v2 == V2Modus::Eibrs && f.bhi_ctrl;
+    let mut kern = 0;
     if v2 == V2Modus::Eibrs || v2 == V2Modus::IbrsEintritt {
-        spec_kern |= spec_ctrl::IBRS;
+        kern |= spec_ctrl::IBRS;
     }
     if bhi_dis_s {
-        spec_kern |= spec_ctrl::BHI_DIS_S;
+        kern |= spec_ctrl::BHI_DIS_S;
     }
-    let spec_benutzer = if v2 == V2Modus::IbrsEintritt { spec_kern & !spec_ctrl::IBRS } else { spec_kern };
+    let benutzer = if v2 == V2Modus::IbrsEintritt { kern & !spec_ctrl::IBRS } else { kern };
+    (kern, benutzer)
+}
 
-    // zwischen Programmen: IBPB beim Wechsel der Rechte, RSB füllen bei jedem Wechsel des Adressraums
-    let ibpb = ja(f.ibpb, "bei Wechsel zu anderer uid oder anderen Rechten", "Spectre v2 zwischen Programmen: kein IBPB (Mikrocode)");
-    // (reine Befehlsfolge, braucht keinen Mikrocode; billig, deshalb wie bei Linux immer)
-    let rsb_fuellen = true;
-    let rsb = An("bei Wechsel des Adressraums");
-
-    // STIBP: mit Intel-eIBRS eingeschlossen; sonst wie Linux nur auf Anforderung (nicht gebaut)
-    let stibp = if eibrs {
-        NichtNoetig("eIBRS schliesst STIBP ein")
+/// STIBP: mit Intel-eIBRS eingeschlossen; sonst wie Linux nur auf Anforderung (nicht gebaut).
+fn stibp_zeile(f: &Faehigkeiten) -> Zustand {
+    if !f.amd() && f.cap(arch_cap::IBRS_ALL) {
+        Zustand::NichtNoetig("eIBRS schliesst STIBP ein")
     } else if f.stibp {
-        Aus("wie Linux-Voreinstellung; nur Programme auf Geschwister-Threads betroffen")
+        Zustand::Aus("wie Linux-Voreinstellung; nur Programme auf Geschwister-Threads betroffen")
     } else {
-        Aus("nicht vorhanden; nur Programme auf Geschwister-Threads betroffen")
-    };
+        Zustand::Aus("nicht vorhanden; nur Programme auf Geschwister-Threads betroffen")
+    }
+}
 
-    // MDS-Familie: VERW vor dem Rücksprung
+/// MDS-Familie (MDS, TAA, MMIO, RFDS): braucht VERW vor dem Rücksprung.
+fn verw_noetig(f: &Faehigkeiten) -> bool {
+    use arch_cap::*;
+    let amd = f.amd();
+    let intel = f.hersteller == Hersteller::Intel;
     let mds = !amd && !f.cap(MDS_NO);
     let taa = !amd && f.rtm && !f.cap(TAA_NO);
     let mmio = intel && f.cap(FB_CLEAR) && !(f.cap(SBDR_SSDP_NO) && f.cap(FBSDP_NO) && f.cap(PSDP_NO));
     let rfds = !amd && f.cap(RFDS_CLEAR) && !f.cap(RFDS_NO);
-    let verw_noetig = mds || taa || mmio || rfds;
-    let verw_wirkt = f.md_clear || f.cap(FB_CLEAR) || f.cap(RFDS_CLEAR);
-    let verw = if !verw_noetig {
-        NichtNoetig(if amd { "AMD" } else { "MDS_NO, TAA_NO/kein TSX, kein MMIO/RFDS" })
-    } else if verw_wirkt {
-        An("VERW vor dem Ruecksprung")
-    } else {
-        Ungeschuetzt("MDS: Mikrocode ohne MD_CLEAR")
-    };
+    mds || taa || mmio || rfds
+}
 
-    // SSBD: Linux schaltet es nur auf Anforderung ein (kostet Leistung)
-    let ssbd = if (amd && f.amd_ssb_no) || (!amd && f.cap(SSB_NO)) {
-        NichtNoetig("SSB_NO")
+fn verw_zeile(f: &Faehigkeiten, noetig: bool) -> Zustand {
+    let wirkt = f.md_clear || f.cap(arch_cap::FB_CLEAR) || f.cap(arch_cap::RFDS_CLEAR);
+    if !noetig {
+        Zustand::NichtNoetig(if f.amd() { "AMD" } else { "MDS_NO, TAA_NO/kein TSX, kein MMIO/RFDS" })
+    } else if wirkt {
+        Zustand::An("VERW vor dem Ruecksprung")
     } else {
-        Aus("wie Linux-Voreinstellung (Leistung); Anforderung je Programm nicht gebaut")
-    };
+        Zustand::Ungeschuetzt("MDS: Mikrocode ohne MD_CLEAR")
+    }
+}
 
-    // GDS (Downfall): Schutz im Mikrocode
-    let gds = if amd {
+/// SSBD: Linux schaltet es nur auf Anforderung ein (kostet Leistung).
+fn ssbd_zeile(f: &Faehigkeiten) -> Zustand {
+    if (f.amd() && f.amd_meldet.ssb_no) || (!f.amd() && f.cap(arch_cap::SSB_NO)) {
+        Zustand::NichtNoetig("SSB_NO")
+    } else {
+        Zustand::Aus("wie Linux-Voreinstellung (Leistung); Anforderung je Programm nicht gebaut")
+    }
+}
+
+/// GDS (Downfall): Schutz im Mikrocode.
+fn gds_zeile(f: &Faehigkeiten) -> Zustand {
+    use Zustand::*;
+    if f.amd() {
         NichtNoetig("AMD")
-    } else if f.cap(GDS_NO) {
+    } else if f.cap(arch_cap::GDS_NO) {
         NichtNoetig("GDS_NO")
-    } else if f.cap(GDS_CTRL) {
-        match f.mcu_opt_ctrl {
+    } else if f.cap(arch_cap::GDS_CTRL) {
+        match f.msr.mcu_opt_ctrl {
             Some(v) if v & GDS_MITG_DIS == 0 => An("Mikrocode"),
             Some(_) => Ungeschuetzt("Downfall: Mikrocode-Schutz abgeschaltet"),
             None => Ungeklaert("MCU_OPT_CTRL nicht lesbar"),
         }
     } else {
         Ungeklaert("weder GDS_NO noch GDS_CTRL")
-    };
+    }
+}
 
-    // AMD-Rücksprungvorhersage (Retbleed, SRSO): nicht gebaut
-    let amd_ret = if !amd {
-        NichtNoetig("nur AMD")
-    } else if f.amd_srso_no {
-        NichtNoetig("SRSO_NO")
+/// AMD-Rücksprungvorhersage (Retbleed, SRSO): nicht gebaut.
+fn amd_ret_zeile(f: &Faehigkeiten) -> Zustand {
+    if !f.amd() {
+        Zustand::NichtNoetig("nur AMD")
+    } else if f.amd_meldet.srso_no {
+        Zustand::NichtNoetig("SRSO_NO")
     } else {
-        Ungeklaert("Retbleed/SRSO: kein Ruecksprung-Training gebaut")
-    };
+        Zustand::Ungeklaert("Retbleed/SRSO: kein Ruecksprung-Training gebaut")
+    }
+}
 
+/// Die Zeilen der Übersicht.
+fn zeilen(f: &Faehigkeiten, kpti_gebaut: bool, v2: V2Modus, verw: bool) -> [(&'static str, Zustand); ZEILEN] {
+    use Zustand::*;
+    // IBPB beim Wechsel der Rechte; RSB füllen ist eine reine Befehlsfolge (kein Mikrocode,
+    // billig), deshalb wie bei Linux immer
+    let ibpb = ja(f.ibpb, "bei Wechsel zu anderer uid oder anderen Rechten", "Spectre v2 zwischen Programmen: kein IBPB (Mikrocode)");
+    [
+        ("smep", ja(f.smep, "CR4.SMEP", "CPU ohne SMEP")),
+        ("smap", ja(f.smap, "CR4.SMAP, clac beim Eintritt", "CPU ohne SMAP")),
+        ("umip", if f.umip { An("CR4.UMIP") } else { Aus("CPU ohne UMIP; Programme koennen GDT/IDT-Adressen lesen") }),
+        ("nx", ja(f.nx, "EFER.NXE", "CPU ohne NX")),
+        ("wp", An("CR0.WP")),
+        ("kpti", kpti_zeile(f, kpti_gebaut)),
+        ("spectre-v2-kern", v2_zeile(v2)),
+        ("bhi", bhi_zeile(f, v2)),
+        ("ibpb", ibpb),
+        ("rsb-fuellen", An("bei Wechsel des Adressraums")),
+        ("stibp", stibp_zeile(f)),
+        ("swapgs-lfence", An("lfence nach swapgs (Spectre v1)")),
+        ("verw-mds", verw_zeile(f, verw)),
+        ("ssbd", ssbd_zeile(f)),
+        ("gds", gds_zeile(f)),
+        ("amd-retbleed-srso", amd_ret_zeile(f)),
+    ]
+}
+
+/// Die Entscheidung aus den gemessenen Fähigkeiten. `kpti_gebaut` bleibt `false`, solange der Kern
+/// keine getrennten Benutzer-Seitentabellen hat (dann meldet eine betroffene CPU „UNGESCHUETZT
+/// (Meltdown …)“).
+pub fn entscheiden(f: &Faehigkeiten, kpti_gebaut: bool) -> Entscheidung {
+    let v2 = v2_modus(f);
+    let (spec_kern, spec_benutzer) = spec_ctrl_werte(f, v2);
+    let verw = verw_noetig(f);
     Entscheidung {
         smep: f.smep,
         smap: f.smap,
@@ -359,26 +423,9 @@ pub fn entscheiden(f: &Faehigkeiten, kpti_gebaut: bool) -> Entscheidung {
         spec_ctrl_benutzer: spec_benutzer,
         spec_ctrl_schreiben: f.ibrs && spec_kern != 0,
         ibpb_wechsel: f.ibpb,
-        rsb_fuellen,
-        verw: verw_noetig,
-        zeilen: [
-            ("smep", ja(f.smep, "CR4.SMEP", "CPU ohne SMEP")),
-            ("smap", ja(f.smap, "CR4.SMAP, clac beim Eintritt", "CPU ohne SMAP")),
-            ("umip", if f.umip { An("CR4.UMIP") } else { Aus("CPU ohne UMIP; Programme koennen GDT/IDT-Adressen lesen") }),
-            ("nx", ja(f.nx, "EFER.NXE", "CPU ohne NX")),
-            ("wp", An("CR0.WP")),
-            ("kpti", kpti),
-            ("spectre-v2-kern", v2_zeile),
-            ("bhi", bhi),
-            ("ibpb", ibpb),
-            ("rsb-fuellen", rsb),
-            ("stibp", stibp),
-            ("swapgs-lfence", An("lfence nach swapgs (Spectre v1)")),
-            ("verw-mds", verw),
-            ("ssbd", ssbd),
-            ("gds", gds),
-            ("amd-retbleed-srso", amd_ret),
-        ],
+        rsb_fuellen: true,
+        verw,
+        zeilen: zeilen(f, kpti_gebaut, v2, verw),
     }
 }
 
@@ -392,215 +439,4 @@ pub fn uebersicht(e: &Entscheidung, kopf: &str, out: &mut dyn core::fmt::Write) 
 }
 
 #[cfg(test)]
-mod tests {
-    use super::arch_cap::*;
-    use super::*;
-
-    /// Skylake-Client mit Mikrocode: SMEP/SMAP, IBRS/IBPB, MD_CLEAR, kein ARCH_CAPABILITIES
-    fn skylake() -> Faehigkeiten {
-        Faehigkeiten {
-            hersteller: Hersteller::Intel,
-            smep: true,
-            smap: true,
-            nx: true,
-            rtm: true,
-            md_clear: true,
-            ibrs: true,
-            ibpb: true,
-            stibp: true,
-            ssbd: true,
-            ..Default::default()
-        }
-    }
-
-    /// Core Ultra 9 285H (Arrow Lake H): eIBRS, alle *_NO-Bits außer BHI_NO, BHI_DIS_S vorhanden,
-    /// kein TSX. (Werte nach Intels Tabelle; am Gerät noch nicht abgelesen.)
-    fn arrow_lake() -> Faehigkeiten {
-        Faehigkeiten {
-            hersteller: Hersteller::Intel,
-            smep: true,
-            smap: true,
-            umip: true,
-            nx: true,
-            md_clear: true,
-            ibrs: true,
-            ibpb: true,
-            stibp: true,
-            ssbd: true,
-            bhi_ctrl: true,
-            arch_cap: Some(RDCL_NO | IBRS_ALL | SSB_NO | MDS_NO | TAA_NO | SBDR_SSDP_NO | FBSDP_NO | PSDP_NO | GDS_NO | RFDS_NO),
-            ..Default::default()
-        }
-    }
-
-    /// QEMU `-cpu qemu64` unter TCG: Hersteller AMD, nur NX
-    fn qemu64() -> Faehigkeiten {
-        Faehigkeiten { hersteller: Hersteller::Amd, hypervisor: true, nx: true, ..Default::default() }
-    }
-
-    /// QEMU `-cpu max` unter TCG: Hersteller AMD, SMEP/SMAP/UMIP, keine Spekulations-Bits
-    fn qemu_max() -> Faehigkeiten {
-        Faehigkeiten { hersteller: Hersteller::Amd, hypervisor: true, smep: true, smap: true, umip: true, nx: true, ..Default::default() }
-    }
-
-    #[test]
-    fn alt_betroffen_meldet_meltdown_laut() {
-        let e = entscheiden(&skylake(), false);
-        assert!(matches!(e.zustand("kpti"), Some(Zustand::Ungeschuetzt(g)) if g.contains("Meltdown")));
-        assert_eq!(e.v2, V2Modus::IbrsEintritt);
-        assert_eq!(e.spec_ctrl_kern, spec_ctrl::IBRS);
-        assert_eq!(e.spec_ctrl_benutzer, 0);
-        assert!(e.spec_ctrl_schreiben);
-        assert!(e.verw, "MDS ohne MDS_NO: VERW");
-        assert_eq!(e.zustand("verw-mds"), Some(Zustand::An("VERW vor dem Ruecksprung")));
-        assert!(e.ibpb_wechsel && e.rsb_fuellen);
-        assert_eq!(e.zustand("bhi"), Some(Zustand::NichtNoetig("altes IBRS deckt BHI")));
-        assert!(e.zustand("gds").unwrap().luecke());
-        assert!(e.luecken() >= 2);
-    }
-
-    #[test]
-    fn alt_betroffen_mit_kpti_gebaut() {
-        let e = entscheiden(&skylake(), true);
-        assert!(matches!(e.zustand("kpti"), Some(Zustand::An(_))));
-    }
-
-    #[test]
-    fn alt_ohne_mikrocode() {
-        let f = Faehigkeiten { md_clear: false, ibrs: false, ibpb: false, stibp: false, ssbd: false, ..skylake() };
-        let e = entscheiden(&f, false);
-        assert_eq!(e.v2, V2Modus::Keiner);
-        assert!(!e.spec_ctrl_schreiben);
-        assert!(e.zustand("spectre-v2-kern").unwrap().luecke());
-        assert!(e.zustand("ibpb").unwrap().luecke());
-        assert!(e.rsb_fuellen, "RSB-Füllen braucht keinen Mikrocode");
-        assert!(matches!(e.zustand("verw-mds"), Some(Zustand::Ungeschuetzt(g)) if g.contains("MD_CLEAR")));
-        assert!(e.verw, "VERW wird trotzdem versucht");
-    }
-
-    #[test]
-    fn arrow_lake_nur_das_noetige() {
-        let e = entscheiden(&arrow_lake(), false);
-        assert_eq!(e.zustand("kpti"), Some(Zustand::NichtNoetig("RDCL_NO")));
-        assert_eq!(e.v2, V2Modus::Eibrs);
-        assert_eq!(e.spec_ctrl_kern, spec_ctrl::IBRS | spec_ctrl::BHI_DIS_S);
-        assert_eq!(e.spec_ctrl_benutzer, e.spec_ctrl_kern, "eIBRS: kein Umschalten beim Eintritt");
-        assert!(!e.verw, "MDS_NO/TAA_NO/RFDS_NO: kein VERW");
-        assert!(e.ibpb_wechsel && e.rsb_fuellen);
-        assert_eq!(e.zustand("stibp"), Some(Zustand::NichtNoetig("eIBRS schliesst STIBP ein")));
-        assert_eq!(e.zustand("ssbd"), Some(Zustand::NichtNoetig("SSB_NO")));
-        assert_eq!(e.zustand("gds"), Some(Zustand::NichtNoetig("GDS_NO")));
-        assert_eq!(e.luecken(), 0);
-    }
-
-    #[test]
-    fn arrow_lake_mit_bhi_no() {
-        let mut f = arrow_lake();
-        f.arch_cap = Some(f.arch_cap.unwrap() | BHI_NO);
-        let e = entscheiden(&f, false);
-        assert_eq!(e.spec_ctrl_kern, spec_ctrl::IBRS);
-        assert_eq!(e.zustand("bhi"), Some(Zustand::NichtNoetig("BHI_NO")));
-    }
-
-    #[test]
-    fn eibrs_ohne_bhi_dis_s_ist_luecke() {
-        let f = Faehigkeiten { bhi_ctrl: false, ..arrow_lake() };
-        let e = entscheiden(&f, false);
-        assert!(e.zustand("bhi").unwrap().luecke());
-        assert_eq!(e.spec_ctrl_kern, spec_ctrl::IBRS);
-    }
-
-    #[test]
-    fn mmio_und_rfds_brauchen_verw() {
-        let mut f = arrow_lake();
-        f.arch_cap = Some((f.arch_cap.unwrap() & !RFDS_NO) | RFDS_CLEAR);
-        assert!(entscheiden(&f, false).verw);
-        let mut f = arrow_lake();
-        f.arch_cap = Some((f.arch_cap.unwrap() & !FBSDP_NO) | FB_CLEAR);
-        assert!(entscheiden(&f, false).verw);
-    }
-
-    #[test]
-    fn tsx_ohne_taa_no() {
-        let mut f = arrow_lake();
-        f.rtm = true;
-        f.arch_cap = Some(f.arch_cap.unwrap() & !TAA_NO);
-        assert!(entscheiden(&f, false).verw);
-    }
-
-    #[test]
-    fn gds_nach_mikrocode() {
-        let mut f = arrow_lake();
-        f.arch_cap = Some((f.arch_cap.unwrap() & !GDS_NO) | GDS_CTRL);
-        f.mcu_opt_ctrl = Some(0);
-        assert_eq!(entscheiden(&f, false).zustand("gds"), Some(Zustand::An("Mikrocode")));
-        f.mcu_opt_ctrl = Some(GDS_MITG_DIS);
-        assert!(entscheiden(&f, false).zustand("gds").unwrap().luecke());
-    }
-
-    #[test]
-    fn profil_qemu64() {
-        let e = entscheiden(&qemu64(), false);
-        assert_eq!(e.zustand("kpti"), Some(Zustand::NichtNoetig("AMD")));
-        assert!(!e.smep && !e.smap && !e.umip && e.nx);
-        assert!(e.zustand("smep").unwrap().luecke());
-        assert!(e.zustand("smap").unwrap().luecke());
-        assert_eq!(e.v2, V2Modus::Keiner);
-        assert!(!e.spec_ctrl_schreiben && !e.ibpb_wechsel && e.rsb_fuellen && !e.verw);
-        assert!(e.zustand("amd-retbleed-srso").unwrap().luecke());
-    }
-
-    #[test]
-    fn profil_qemu_max() {
-        let e = entscheiden(&qemu_max(), false);
-        assert!(e.smep && e.smap && e.umip && e.nx);
-        assert_eq!(e.zustand("smap"), Some(Zustand::An("CR4.SMAP, clac beim Eintritt")));
-        assert_eq!(e.v2, V2Modus::Keiner);
-    }
-
-    #[test]
-    fn amd_zen4_autoibrs() {
-        let f = Faehigkeiten {
-            hersteller: Hersteller::Amd,
-            smep: true,
-            smap: true,
-            umip: true,
-            nx: true,
-            ibrs: true,
-            ibpb: true,
-            stibp: true,
-            ssbd: true,
-            amd_auto_ibrs: true,
-            ..Default::default()
-        };
-        let e = entscheiden(&f, false);
-        assert_eq!(e.v2, V2Modus::AutoIbrs);
-        assert_eq!(e.spec_ctrl_kern, 0);
-        assert!(!e.spec_ctrl_schreiben, "AutoIBRS über EFER, nicht SPEC_CTRL");
-        assert!(!e.verw);
-        assert!(e.zustand("amd-retbleed-srso").unwrap().luecke());
-        let e = entscheiden(&Faehigkeiten { amd_srso_no: true, ..f }, false);
-        assert_eq!(e.luecken(), 0);
-    }
-
-    #[test]
-    fn unbekannter_hersteller_gilt_als_anfaellig() {
-        let f = Faehigkeiten { smep: true, smap: true, nx: true, ..Default::default() };
-        let e = entscheiden(&f, false);
-        assert!(e.zustand("kpti").unwrap().luecke());
-        assert!(e.verw);
-    }
-
-    #[test]
-    fn uebersicht_nennt_jede_massnahme() {
-        let e = entscheiden(&skylake(), false);
-        let mut s = String::new();
-        uebersicht(&e, "cpu GenuineIntel", &mut s).unwrap();
-        assert!(s.starts_with("cpu GenuineIntel\n"));
-        for (n, _) in e.zeilen.iter() {
-            assert!(s.contains(n), "{n}");
-        }
-        assert!(s.contains("kpti               UNGESCHUETZT (Meltdown/L1TF"));
-        assert!(s.ends_with(&format!("luecken {}\n", e.luecken())));
-    }
-}
+mod tests;

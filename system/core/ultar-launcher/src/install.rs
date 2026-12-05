@@ -183,18 +183,9 @@ impl Launcher {
             None => Some(admitted(&signed, profile_name).map_err(LaunchError::Package)?),
         };
         // the question waits without the lock: other installations and freeing go on
-        let change = match (ask, &locale, &manifest) {
-            (None, ..) => None,
-            (Some(_), Some(pack), _) => {
-                (!crate::locale::has_locale(&config, &pack.tag)).then(|| {
-                    crate::confirm::Change::Install {
-                        app: pack.tag.clone(),
-                        version: pack.version.clone(),
-                    }
-                })
-            }
-            (Some(_), None, Some(manifest)) => self.change_of(manifest),
-            (Some(_), None, None) => None,
+        let change = match ask {
+            None => None,
+            Some(_) => self.change_of_package(&config, locale.as_ref(), manifest.as_ref()),
         };
         let _programs = match (ask, change) {
             (Some(ask), Some(change)) => {
@@ -223,6 +214,26 @@ impl Launcher {
         }
         self.register(&manifest, &signed, profile_name, staged)
             .map_err(crate::space::of_install)
+    }
+
+    /// What installing the verified package changes that the person is asked about: a language
+    /// pack not installed yet, or what [`Self::change_of`] says for an app.
+    fn change_of_package(
+        &self,
+        config: &Config,
+        locale: Option<&crate::locale::LocalePackage>,
+        manifest: Option<&Manifest>,
+    ) -> Option<crate::confirm::Change> {
+        match (locale, manifest) {
+            (Some(pack), _) => (!crate::locale::has_locale(config, &pack.tag)).then(|| {
+                crate::confirm::Change::Install {
+                    app: pack.tag.clone(),
+                    version: pack.version.clone(),
+                }
+            }),
+            (None, Some(manifest)) => self.change_of(manifest),
+            (None, None) => None,
+        }
     }
 
     /// What installing `manifest` changes that the person is asked about: a new app (also one

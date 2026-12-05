@@ -81,6 +81,12 @@ impl SystemSource {
         self.read("proc/ultar/ident")
     }
 
+    /// The rights table of the Ultar kernel (`/proc/ultar/rechte`: one line per process with
+    /// identity, rights and the column `filter`); `None` when it is missing (not the Ultar kernel).
+    pub fn kernel_rights_table(&self) -> Option<String> {
+        self.read("proc/ultar/rechte")
+    }
+
     fn has_battery(&self) -> bool {
         let Ok(entries) = fs::read_dir(self.root.join("sys/class/power_supply")) else {
             return false;

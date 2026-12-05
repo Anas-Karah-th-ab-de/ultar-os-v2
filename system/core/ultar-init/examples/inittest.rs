@@ -171,7 +171,7 @@ fn check_identities(run: &Run, running: &[(String, u32)]) -> Result<(), String> 
 /// On the Ultar kernel: every service whose shipped file names `syscalls = "app"` runs under a
 /// system call filter, every other one without (the column `filter` of `/proc/ultar/rechte`).
 fn check_filters() -> Result<(), String> {
-    let Ok(table) = std::fs::read_to_string("/proc/ultar/rechte") else {
+    let Some(table) = ultar_hal_system::SystemSource::running().kernel_rights_table() else {
         return Ok(()); // not the Ultar kernel
     };
     for (name, text, _) in SERVICES {

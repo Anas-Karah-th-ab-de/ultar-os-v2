@@ -555,13 +555,6 @@ pub fn activate(app: &mut App, act: ultar_settings::action::Act) {
     app.actions(vec![action]).expect("activate");
 }
 
-/// Every toast closed, as after its time ran out.
-pub fn toasts_closed(app: &mut App) {
-    for id in app.ui.toasts() {
-        app.ui.hide_toast(id);
-    }
-}
-
 // ------------------------------------------------------------------ clicks (clicks.rs, account_clicks.rs)
 
 /// The wide window (1440 × 900, Arabic, dark) on `area`, with three devices.

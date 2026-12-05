@@ -11,6 +11,15 @@ use ultar_settings::state::DialogPurpose;
 use ultar_ui::event::Key;
 use ultar_ui::tokens::ThemeKind;
 
+/// Every toast closed, as after its time ran out: the "copied" toast floats over the bottom of
+/// the page and closes by itself after motion.toast; the tests do not wait the four seconds
+/// (with Ultar Klar's type sizes the account buttons sit under it).
+fn toasts_closed(app: &mut ultar_settings::App) {
+    for id in app.ui.toasts() {
+        app.ui.hide_toast(id);
+    }
+}
+
 #[test]
 fn account_signed_in_clicks() {
     let (world, mut app) = wide("accounts", true);
@@ -30,10 +39,7 @@ fn account_signed_in_clicks() {
         click(&mut app, n);
         assert!(last(&world).starts_with(&format!("account.set_service {s:?}")));
     }
-    // the "copied" toast floats over the bottom of the page and closes by itself after
-    // motion.toast; the test does not wait the four seconds (with Ultar Klar's type sizes
-    // the account buttons sit under it)
-    toasts_closed(&mut app);
+    toasts_closed(&mut app); // the "copied" toast would cover the account buttons
     let change = node(&app, Act::AccountChangePassword);
     click(&mut app, change);
     let fields = app.view.dialog_fields.clone();

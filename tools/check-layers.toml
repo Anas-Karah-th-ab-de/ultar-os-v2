@@ -76,12 +76,14 @@ crates = ["drivers/kernel"]
 # kernel (kernel, UEFI loader) -> the A/B boot contract shared with the updater: slot table,
 # partition layout, load options, GPT reader (no_std, pure; one source for both sides);
 # the brand source (names, brand mark, brand texts; no_std, no dependencies);
-# and the random service logic (SHA-256 pool, ChaCha20 DRBG, SP 800-90B health tests; no_std,
-# no dependencies, tested on the host)
+# the random service logic (SHA-256 pool, ChaCha20 DRBG, SP 800-90B health tests; no_std,
+# no dependencies, tested on the host);
+# and the system call filter (allow list per process, profiles; no_std, no dependencies, one source
+# for the kernel that enforces it and ultar-sys/the launcher that ask for it)
 [[allow]]
 from = "kernel"
 to = "system-core"
-crates = ["system/core/ultar-slots", "system/core/ultar-brand", "system/core/ultar-zufall"]
+crates = ["system/core/ultar-slots", "system/core/ultar-brand", "system/core/ultar-zufall", "system/core/ultar-sysfilter"]
 
 # drivers -> driver package format only
 [[allow]]

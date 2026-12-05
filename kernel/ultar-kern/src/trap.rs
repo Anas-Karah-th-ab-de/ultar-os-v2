@@ -133,9 +133,9 @@ ULTAR_MSI_STUBS:
     .set msi_i, msi_i + 1
 .endr
 
-# Aus dem Benutzermodus: swapgs, dann AC löschen (ein Programm kann AC gesetzt haben; Unterbrechungen
-# löschen es nicht, und mit AC=1 wäre SMAP im Kern aus). lfence nach dem bedingten swapgs: kein
-# spekulativer Zugriff über das falsche GS (Spectre v1 swapgs, cpuschutz.rs).
+# Aus dem Benutzermodus: swapgs, dann AC loeschen (ein Programm kann AC gesetzt haben; Unterbrechungen
+# loeschen es nicht, und mit AC=1 waere SMAP im Kern aus). lfence nach dem bedingten swapgs: kein
+# spekulativer Zugriff ueber das falsche GS (Spectre v1 swapgs, cpuschutz.rs).
 ultar_trap_common:
     test byte ptr [rsp + 24], 3
     jz 1f

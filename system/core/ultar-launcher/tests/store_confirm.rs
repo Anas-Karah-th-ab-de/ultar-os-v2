@@ -98,11 +98,20 @@ fn declined<T: std::fmt::Debug>(result: Result<T, BusError>) -> bool {
     )
 }
 
-#[test]
-fn the_store_changes_apps_only_after_a_question_and_a_no_changes_nothing() {
+/// The bus with the launcher, the stand-in dialog, the Store and the administrator's tool.
+struct Setup {
+    world: World,
+    answers: Arc<Dialog>,
+    store: Client,
+    life: Lifecycle,
+    serving: std::thread::JoinHandle<()>,
+    broker: Broker,
+}
+
+fn setup() -> Setup {
     let mut world = World::new("store-confirm");
     let fixed = |name: &str| Arc::new(FixedIdentity::new(Identity::new(name).unwrap()));
-    let _broker = Broker::builder(Policy::from_toml_str(POLICY).unwrap())
+    let broker = Broker::builder(Policy::from_toml_str(POLICY).unwrap())
         .listen(&world.path("bus-launcher.sock"), fixed("system.launcher"))
         .listen(&world.path("dialog.sock"), fixed("system.sysdialog"))
         .listen(&world.path("admin.sock"), fixed("system.admin"))
@@ -127,14 +136,31 @@ fn the_store_changes_apps_only_after_a_question_and_a_no_changes_nothing() {
     assert!(common::wait_until_ok(|| store
         .call(&List {}, Duration::from_secs(1))
         .is_ok()));
-    let rights = "[permissions]\nnetwork = \"ask\"\n";
-    let install = |package: String| Install { package };
+    Setup {
+        world,
+        answers,
+        store,
+        life,
+        serving,
+        broker,
+    }
+}
 
+const RIGHTS: &str = "[permissions]\nnetwork = \"ask\"\n";
+
+fn install(package: String) -> Install {
+    Install { package }
+}
+
+/// A new app (declined, then confirmed), an update without new rights (no question) and one
+/// that wants more (declined: the installed version stays).
+fn installing(s: &Setup) {
+    let (store, answers) = (&s.store, &s.answers);
     // a new app: declined – nothing installed
-    let first = world.package("store.good", "1.0.0", rights, false);
+    let first = s.world.package("store.good", "1.0.0", RIGHTS, false);
     assert!(declined(store.call(&install(first.clone()), common::WAIT)));
     assert_eq!(answers.asked.load(Ordering::SeqCst), 1);
-    assert_eq!(version_of(&store, "store.good"), None);
+    assert_eq!(version_of(store, "store.good"), None);
     let asked = answers.last.lock().unwrap().clone().unwrap();
     assert_eq!(asked.app_id, "app.store");
     assert_eq!(asked.action.key, "launcher.confirm.install");
@@ -147,26 +173,29 @@ fn the_store_changes_apps_only_after_a_question_and_a_no_changes_nothing() {
     answers.yes.store(true, Ordering::SeqCst);
     store.call(&install(first), common::WAIT).unwrap();
     assert_eq!(answers.asked.load(Ordering::SeqCst), 2);
-    assert_eq!(version_of(&store, "store.good").as_deref(), Some("1.0.0"));
+    assert_eq!(version_of(store, "store.good").as_deref(), Some("1.0.0"));
 
     // an update without new rights: no question, even where the answer would be no
     answers.yes.store(false, Ordering::SeqCst);
-    let same = world.package("store.good", "1.1.0", rights, false);
+    let same = s.world.package("store.good", "1.1.0", RIGHTS, false);
     store.call(&install(same), common::WAIT).unwrap();
     assert_eq!(answers.asked.load(Ordering::SeqCst), 2);
-    assert_eq!(version_of(&store, "store.good").as_deref(), Some("1.1.0"));
+    assert_eq!(version_of(store, "store.good").as_deref(), Some("1.1.0"));
 
     // an update that wants more: asked, declined – the installed version stays
     let more = "[permissions]\nnetwork = \"ask\"\nbus = [\"settings.get\"]\n";
-    let wider = world.package("store.good", "1.2.0", more, false);
+    let wider = s.world.package("store.good", "1.2.0", more, false);
     assert!(declined(store.call(&install(wider), common::WAIT)));
     assert_eq!(answers.asked.load(Ordering::SeqCst), 3);
     let asked = answers.last.lock().unwrap().clone().unwrap();
     assert_eq!(asked.action.key, "launcher.confirm.update");
-    assert_eq!(version_of(&store, "store.good").as_deref(), Some("1.1.0"));
+    assert_eq!(version_of(store, "store.good").as_deref(), Some("1.1.0"));
+}
 
-    // removing: declined – the app and its data stay
-    let data = world.path("appdata/store.good");
+/// Removing: declined (app and data stay), an unknown app (no question), confirmed (gone).
+fn removing(s: &Setup) {
+    let (store, answers) = (&s.store, &s.answers);
+    let data = s.world.path("appdata/store.good");
     assert!(data.is_dir());
     let remove = Uninstall {
         app: "store.good".into(),
@@ -174,7 +203,7 @@ fn the_store_changes_apps_only_after_a_question_and_a_no_changes_nothing() {
     };
     assert!(declined(store.call(&remove, common::WAIT)));
     assert_eq!(answers.asked.load(Ordering::SeqCst), 4);
-    assert_eq!(version_of(&store, "store.good").as_deref(), Some("1.1.0"));
+    assert_eq!(version_of(store, "store.good").as_deref(), Some("1.1.0"));
     assert!(data.is_dir(), "the data stay");
 
     // an app that is not there: the plain answer, no question
@@ -192,18 +221,25 @@ fn the_store_changes_apps_only_after_a_question_and_a_no_changes_nothing() {
     answers.yes.store(true, Ordering::SeqCst);
     store.call(&remove, common::WAIT).unwrap();
     assert_eq!(answers.asked.load(Ordering::SeqCst), 5);
-    assert_eq!(version_of(&store, "store.good"), None);
+    assert_eq!(version_of(store, "store.good"), None);
     assert!(!data.exists());
+}
+
+#[test]
+fn the_store_changes_apps_only_after_a_question_and_a_no_changes_nothing() {
+    let s = setup();
+    installing(&s);
+    removing(&s);
 
     // the administrator installs without a question
-    answers.yes.store(false, Ordering::SeqCst);
-    let admin = client(&world, "admin.sock");
-    let again = world.package("store.good", "1.3.0", rights, false);
+    s.answers.yes.store(false, Ordering::SeqCst);
+    let admin = client(&s.world, "admin.sock");
+    let again = s.world.package("store.good", "1.3.0", RIGHTS, false);
     admin.call(&install(again), common::WAIT).unwrap();
-    assert_eq!(answers.asked.load(Ordering::SeqCst), 5);
-    assert_eq!(version_of(&store, "store.good").as_deref(), Some("1.3.0"));
+    assert_eq!(s.answers.asked.load(Ordering::SeqCst), 5);
+    assert_eq!(version_of(&s.store, "store.good").as_deref(), Some("1.3.0"));
 
-    life.request_stop(StopCause::Request);
-    drop(_broker);
-    serving.join().unwrap();
+    s.life.request_stop(StopCause::Request);
+    drop(s.broker);
+    s.serving.join().unwrap();
 }

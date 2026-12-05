@@ -156,19 +156,25 @@ fn load_access(
     }
 }
 
-fn load(args: &DaemonArgs, lang: Lang, runtime: &Runtime) -> Option<Loaded> {
-    let key_created = match (&args.chain_key, args.chain_key_create) {
+/// With `--chain-key-create` and a key file: creates the device's own chain key when it is
+/// missing. `Some(true)`: made now; `None`: it could not be made (said in the log).
+fn create_chain_key(args: &DaemonArgs, lang: Lang) -> Option<bool> {
+    match (&args.chain_key, args.chain_key_create) {
         (Some(SecretSource::File(path)), true) => {
             match ultar_logd::chainkey::create_if_missing(path) {
-                Ok(made) => made,
+                Ok(made) => Some(made),
                 Err(error) => {
                     say_detail(lang, Msg::SecretRejected, &error);
-                    return None;
+                    None
                 }
             }
         }
-        _ => false,
-    };
+        _ => Some(false),
+    }
+}
+
+fn load(args: &DaemonArgs, lang: Lang, runtime: &Runtime) -> Option<Loaded> {
+    let key_created = create_chain_key(args, lang)?;
     let chain = match &args.chain_key {
         None => Chain::unkeyed(),
         Some(source) => Chain::keyed(secret(runtime, source, lang).ok()?.expose()),

@@ -268,3 +268,56 @@ fn only_the_shell_and_the_helper_arm_the_hand_over() {
         );
     }
 }
+
+#[test]
+fn the_store_installs_only_after_a_question_and_only_the_administrator_holds_admin() {
+    let policy = policy();
+    let store = id("app.store");
+    for method in [
+        "install",
+        "uninstall",
+        "free_items",
+        "free",
+        "store",
+        "list",
+        "start",
+    ] {
+        assert!(policy.may_call(&store, "launcher", method), "{method}");
+    }
+    for method in [
+        "admin",
+        "foreign",
+        "jobs",
+        "files",
+        "choice",
+        "grant",
+        "install_foreign",
+    ] {
+        assert!(!policy.may_call(&store, "launcher", method), "{method}");
+    }
+    assert!(!policy.may_call(&store, "sysdialog", "authenticate"));
+    assert!(policy.may_call(&id("system.admin"), "launcher", "admin"));
+    assert!(policy.may_call(&id("system.launcher"), "sysdialog", "authenticate"));
+    // nobody else holds launcher.admin or launcher.store
+    let text = std::fs::read_to_string(etc().join("bus-policy.toml")).unwrap();
+    for (n, line) in text.lines().enumerate() {
+        let code = line.split('#').next().unwrap_or("");
+        assert!(
+            !code.contains("\"launcher.admin\""),
+            "line {}: {line}",
+            n + 1
+        );
+    }
+    for other in [
+        "system.shell",
+        "app.settings",
+        "app.files",
+        "app.km-code-craft.appbuilder",
+        "system.foreign",
+        "system.mesh",
+    ] {
+        let other = id(other);
+        assert!(!policy.may_call(&other, "launcher", "admin"), "{other}");
+        assert!(!policy.may_call(&other, "launcher", "store"), "{other}");
+    }
+}

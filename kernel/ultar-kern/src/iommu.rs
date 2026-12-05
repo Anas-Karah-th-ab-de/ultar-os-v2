@@ -23,7 +23,9 @@
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 
 mod dmar;
+mod tables;
 use dmar::{owner, reserved_regions, units};
+use tables::{build_root, build_slpt, check_edges, ram_regions};
 
 // VT-d-Register (Spec §10.4), Offsets ab der Einheiten-Basis
 const VER: u64 = 0x00;
@@ -143,160 +145,6 @@ fn zero_page() -> Option<u64> {
     // SAFETY: frisch zugeteilte, identisch abgebildete Seite; auf null setzen vor Gebrauch.
     unsafe { core::ptr::write_bytes(p as *mut u8, 0, 4096) };
     Some(p)
-}
-
-use ultar_iommu::{Page, PageSize};
-
-/// Writes one identity page (4 KiB on level 1 or 2 MiB on level 2), read and write, into the
-/// table at `root`; intermediate tables are made as needed. A 4 KiB page inside a 2 MiB page that
-/// is already there is covered and left alone ([`ultar_iommu::normalize`] keeps the ranges apart,
-/// so this does not happen with the tables [`build_slpt`] builds).
-fn map(root: u64, levels: u32, page: Page) -> Option<()> {
-    // Index einer Adresse auf Ebene `lvl` (1 = unterste 4-KiB-Ebene). 2-MiB-Seiten sitzen auf Ebene 2.
-    let idx = |gpa: u64, lvl: u32| (gpa >> (12 + 9 * (lvl - 1))) & 0x1ff;
-    let leaf = match page.size {
-        PageSize::Large => 2,
-        PageSize::Small => 1,
-    };
-    // Von der Wurzel (Ebene = levels) bis über die Blattebene hinabsteigen, Tabellen bei Bedarf anlegen.
-    let mut tbl = root;
-    let mut lvl = levels;
-    while lvl > leaf {
-        let e = tbl + idx(page.addr, lvl) * 8;
-        // SAFETY: the table pages come from `zero_page` (fresh, identity-mapped kernel pages); the index stays inside the 4 KiB page.
-        let mut ent = unsafe { core::ptr::read_volatile(e as *const u64) };
-        if ent & 1 != 0 && ent & (1 << 7) != 0 {
-            // a 2 MiB page already covers this 4 KiB page
-            return Some(());
-        }
-        if ent & 1 == 0 {
-            let next = zero_page()?;
-            ent = next | 0b11; // Lesen+Schreiben, zeigt auf nächste Tabelle
-                               // SAFETY: the table pages come from `zero_page` (fresh, identity-mapped kernel pages); the index stays inside the 4 KiB page.
-            unsafe { core::ptr::write_volatile(e as *mut u64, ent) };
-        }
-        tbl = ent & 0x000f_ffff_ffff_f000;
-        lvl -= 1;
-    }
-    // Blatt: Ebene 2 mit PS (Bit 7) für 2 MiB, Ebene 1 für 4 KiB; Lesen+Schreiben, 1:1
-    let ps = if leaf == 2 { 1 << 7 } else { 0 };
-    let e = tbl + idx(page.addr, leaf) * 8;
-    // SAFETY: the table pages come from `zero_page` (fresh, identity-mapped kernel pages); the index stays inside the 4 KiB page.
-    unsafe { core::ptr::write_volatile(e as *mut u64, page.addr | ps | 0b11) };
-    Some(())
-}
-
-/// Builds one second-level table that maps exactly `ranges` 1:1, read and write: inclusive byte
-/// ranges already passed through [`ultar_iommu::normalize`] (whole 4 KiB pages, sorted, apart,
-/// below the table's limit). 2 MiB pages only for 2 MiB blocks wholly inside a range, 4 KiB pages
-/// at unaligned edges ([`ultar_iommu::Pages`]): holes, MMIO and memory the firmware marks unusable
-/// stay unmapped even where they share a 2 MiB block with RAM – a device that reaches for them
-/// faults. `levels` = depth of the table (3 at 39 bits, 4 at 48 bits). Returns the root (phys).
-fn build_slpt(ranges: &[(u64, u64)], levels: u32) -> Option<u64> {
-    let root = zero_page()?;
-    for &(first, last) in ranges {
-        for page in ultar_iommu::Pages::new(first, last) {
-            map(root, levels, page)?;
-        }
-    }
-    Some(root)
-}
-
-/// Whether the table at `root` translates the device address `gpa` (walks it like the unit does).
-fn translates(root: u64, levels: u32, gpa: u64) -> bool {
-    let mut tbl = root;
-    let mut lvl = levels;
-    loop {
-        let e = tbl + ((gpa >> (12 + 9 * (lvl - 1))) & 0x1ff) * 8;
-        // SAFETY: the table pages come from `zero_page` (identity-mapped kernel pages); the index stays inside the 4 KiB page.
-        let ent = unsafe { core::ptr::read_volatile(e as *const u64) };
-        if ent & 0b11 == 0 {
-            return false;
-        }
-        if lvl == 1 || (lvl == 2 && ent & (1 << 7) != 0) {
-            return true;
-        }
-        tbl = ent & 0x000f_ffff_ffff_f000;
-        lvl -= 1;
-    }
-}
-
-/// Self-check of a built table against its ranges: the first and last byte of every range are
-/// translated, the byte before and after it are not. The number of edges checked, or the first
-/// address that is wrong.
-fn check_edges(root: u64, levels: u32, ranges: &[(u64, u64)]) -> Result<usize, u64> {
-    let limit = 1u64 << (12 + 9 * levels);
-    let mut n = 0;
-    for &(first, last) in ranges {
-        for (a, want) in [
-            (Some(first), true),
-            (Some(last), true),
-            (first.checked_sub(1), false),
-            (last.checked_add(1).filter(|&a| a < limit), false),
-        ] {
-            if let Some(a) = a {
-                if translates(root, levels, a) != want {
-                    return Err(a);
-                }
-                n += 1;
-            }
-        }
-    }
-    Ok(n)
-}
-
-/// The working memory of the firmware map as inclusive `(first, last)` byte ranges: the kinds
-/// [`crate::mem::top`] counts (loader, boot services, conventional, runtime services, ACPI), i.e.
-/// every page a driver's DMA buffer can lie in – not reserved memory, not the unusable kind, not
-/// MMIO, not the holes between them.
-fn ram_regions(boot: &crate::efi::Boot) -> alloc::vec::Vec<(u64, u64)> {
-    boot.regions()
-        .filter(|d| matches!(d.typ, 1..=7 | 9 | 10) && d.pages != 0)
-        .map(|d| (d.phys, d.phys + d.pages * crate::mem::PAGE - 1))
-        .collect()
-}
-
-/// Baut Wurzel- und Kontexttabellen. Jedes Gerät in `domains` zeigt mit seiner eigenen Domain-ID auf
-/// seine eigene zweite Ebene; **jede andere** Bus/Gerät/Funktion (Hotplug, DMA-Aliasse, leere
-/// Steckplätze) auf die gemeinsame zweite Ebene `shared` (Domäne [`ultar_iommu::SHARED_DOMAIN`]).
-/// Busse ohne eigenes Gerät teilen eine Kontexttabelle. `aw` = Adressbreiten-Feld (001=39, 010=48 Bit).
-fn build_root(shared: u64, aw: u64, domains: &[Domain]) -> Option<u64> {
-    let fill = |ctx: u64| {
-        let (lo, hi) = ultar_iommu::context_entry(shared, ultar_iommu::SHARED_DOMAIN, aw as u8);
-        for d in 0..256u64 {
-            // SAFETY: the table pages come from `zero_page` (fresh, identity-mapped kernel pages); the index stays inside the 4 KiB page.
-            unsafe {
-                core::ptr::write_volatile((ctx + d * 16) as *mut u64, lo);
-                core::ptr::write_volatile((ctx + d * 16 + 8) as *mut u64, hi);
-            }
-        }
-    };
-    let common = zero_page()?;
-    fill(common);
-    let root = zero_page()?;
-    for b in 0..256u64 {
-        let mine = domains.iter().filter(|d| d.bus as u64 == b);
-        let ctx = if mine.clone().next().is_some() {
-            let ctx = zero_page()?;
-            fill(ctx);
-            for d in mine {
-                let (lo, hi) = ultar_iommu::context_entry(d.slpt, d.did, aw as u8);
-                let i = (d.dev as u64 & 0x1f) << 3 | (d.func as u64 & 7);
-                // SAFETY: as above; i < 256.
-                unsafe {
-                    core::ptr::write_volatile((ctx + i * 16) as *mut u64, lo);
-                    core::ptr::write_volatile((ctx + i * 16 + 8) as *mut u64, hi);
-                }
-            }
-            ctx
-        } else {
-            common
-        };
-        // Wurzeleintrag je Bus: present | Zeiger auf die Kontexttabelle
-        // SAFETY: as above.
-        unsafe { core::ptr::write_volatile((root + b * 16) as *mut u64, ctx | 1) };
-    }
-    Some(root)
 }
 
 /// Turns off the protected memory ranges the firmware may have set for its own DMA protection
@@ -453,6 +301,124 @@ fn print_units() {
     }
 }
 
+/// RAM of the firmware map and the reserved regions (RMRR, each said in a line), as whole 4 KiB
+/// pages, sorted, merged and cut at the table's limit; with the number of ranges kept and of RAM
+/// regions.
+fn dma_ranges(
+    t: u64,
+    boot: &crate::efi::Boot,
+    levels: u32,
+) -> (alloc::vec::Vec<(u64, u64)>, usize, usize) {
+    let reserved = reserved_regions(t);
+    for (first, last) in &reserved {
+        crate::kprintln!("[iommu] reserved region {first:#x}..={last:#x} stays reachable (RMRR)");
+    }
+    let ram = ram_regions(boot);
+    let ram_n = ram.len();
+    let mut ranges: alloc::vec::Vec<(u64, u64)> =
+        ram.iter().chain(reserved.iter()).copied().collect();
+    let kept = ultar_iommu::normalize(&mut ranges, 1u64 << (12 + 9 * levels));
+    ranges.truncate(kept);
+    (ranges, kept, ram_n)
+}
+
+/// A domain of its own for every device of the scan: own domain id, own second-level table. Stage 1
+/// fills each with the same mapping as the shared one (only its own buffers: OFFEN-PLAN 7.12). A
+/// device beyond the domain ids stays in the shared domain; `None`: no memory for a table.
+fn device_domains(
+    devs: &[crate::pci::PciDev],
+    did_count: u32,
+    ranges: &[(u64, u64)],
+    levels: u32,
+) -> Option<alloc::vec::Vec<Domain>> {
+    let mut domains = alloc::vec::Vec::new();
+    for (i, d) in devs.iter().enumerate() {
+        let Some(did) = ultar_iommu::device_domain(i, did_count) else {
+            crate::kprintln!(
+                "[iommu] {}: no domain id left (units offer {did_count}) - shared domain",
+                d.id()
+            );
+            continue;
+        };
+        let slpt = build_slpt(ranges, levels)?;
+        domains.push(Domain {
+            bus: d.bus,
+            dev: d.dev,
+            func: d.func,
+            did,
+            slpt,
+        });
+    }
+    Some(domains)
+}
+
+/// The tables must end exactly at the ranges' edges, otherwise nothing is switched on: the number
+/// of edges checked, or `None` (with a line) at the first wrong one.
+fn checked_edges(
+    shared: u64,
+    domains: &[Domain],
+    levels: u32,
+    ranges: &[(u64, u64)],
+) -> Option<usize> {
+    let mut edges = 0;
+    for slpt in core::iter::once(shared).chain(domains.iter().map(|d| d.slpt)) {
+        match check_edges(slpt, levels, ranges) {
+            Ok(e) => edges += e,
+            Err(a) => {
+                crate::kprintln!("[iommu] table check failed at {a:#x} - DMA drivers stay locked");
+                return None;
+            }
+        }
+    }
+    Some(edges)
+}
+
+/// Boot lines: the devices with a domain of their own and the first ranges the table check saw.
+fn print_domains(own: usize, edges: usize, ranges: &[(u64, u64)]) {
+    let mut line = alloc::string::String::new();
+    for d in DOMAINS.lock().iter() {
+        line.push_str(&alloc::format!(
+            " {:02x}:{:02x}.{}={}",
+            d.bus,
+            d.dev,
+            d.func,
+            d.did
+        ));
+    }
+    crate::kprintln!(
+        "[iommu] {own} device domain(s), the rest in domain {}:{line}",
+        ultar_iommu::SHARED_DOMAIN
+    );
+    let mut r = alloc::string::String::new();
+    for (first, last) in ranges.iter().take(8) {
+        r.push_str(&alloc::format!(" {first:#x}..={last:#x}"));
+    }
+    crate::kprintln!(
+        "[iommu] table check: {edges} range edges exact (4 KiB pages at unaligned edges):{r}"
+    );
+}
+
+/// Switches the units on (at most [`MAX_UNITS`]) and keeps the outcome: protection counts as on
+/// only when every unit the DMAR names translates. How many translate, and the state.
+fn switch_on(bases: &[u64]) -> (usize, State) {
+    let n = bases.len();
+    if n > MAX_UNITS {
+        crate::kprintln!("[iommu] DMAR names {n} units, the kernel switches on {MAX_UNITS} - the others stay off, their devices locked");
+    }
+    let ok = enable_units(&bases[..n.min(MAX_UNITS)]);
+    let state = match ultar_iommu::outcome(n, ok) {
+        ultar_iommu::Outcome::Complete => State::Complete,
+        ultar_iommu::Outcome::Partial => State::Partial,
+        ultar_iommu::Outcome::Failed => State::Failed,
+    };
+    ON.store(state == State::Complete, Ordering::Relaxed);
+    STATE.store(state as u8, Ordering::Relaxed);
+    if let Some(&first) = bases.first() {
+        BASE0.store(first, Ordering::Relaxed);
+    }
+    (ok, state)
+}
+
 /// DMAR lesen, zweite Ebenen (eine gemeinsame, eine je Gerät aus `devs`, dem PCI-Scan) und
 /// Wurzeltabelle bauen, alle Einheiten einschalten. Nach `pci::scan`, vor `bind_all` (bevor Treiber
 /// mit DMA beginnen). The firmware map (`boot`) says which memory
@@ -479,55 +445,18 @@ pub fn init(rsdp: u64, boot: &crate::efi::Boot, devs: &[crate::pci::PciDev]) {
     let Some((levels, aw)) = address_width(first_cap) else {
         return;
     };
-    let reserved = reserved_regions(t);
-    for (first, last) in &reserved {
-        crate::kprintln!("[iommu] reserved region {first:#x}..={last:#x} stays reachable (RMRR)");
-    }
-    let ram = ram_regions(boot);
-    let ram_n = ram.len();
-    // RAM and RMRR together, whole 4 KiB pages, sorted, merged, cut at the table's limit
-    let mut ranges: alloc::vec::Vec<(u64, u64)> =
-        ram.iter().chain(reserved.iter()).copied().collect();
-    let kept = ultar_iommu::normalize(&mut ranges, 1u64 << (12 + 9 * levels));
-    ranges.truncate(kept);
+    let (ranges, kept, ram_n) = dma_ranges(t, boot, levels);
     let Some(shared) = build_slpt(&ranges, levels) else {
         crate::kprintln!("[iommu] no memory for page tables - DMA drivers stay locked");
         return;
     };
-    // a domain of its own for every device of the scan: own domain id, own second-level table.
-    // Stage 1 fills each with the same mapping as the shared one (only its own buffers: OFFEN-PLAN 7.12).
-    let mut domains = alloc::vec::Vec::new();
-    for (i, d) in devs.iter().enumerate() {
-        let Some(did) = ultar_iommu::device_domain(i, did_count) else {
-            crate::kprintln!(
-                "[iommu] {}: no domain id left (units offer {did_count}) - shared domain",
-                d.id()
-            );
-            continue;
-        };
-        let Some(slpt) = build_slpt(&ranges, levels) else {
-            crate::kprintln!("[iommu] no memory for page tables - DMA drivers stay locked");
-            return;
-        };
-        domains.push(Domain {
-            bus: d.bus,
-            dev: d.dev,
-            func: d.func,
-            did,
-            slpt,
-        });
-    }
-    // the tables must end exactly at the ranges' edges, otherwise nothing is switched on
-    let mut edges = 0;
-    for slpt in core::iter::once(shared).chain(domains.iter().map(|d| d.slpt)) {
-        match check_edges(slpt, levels, &ranges) {
-            Ok(e) => edges += e,
-            Err(a) => {
-                crate::kprintln!("[iommu] table check failed at {a:#x} - DMA drivers stay locked");
-                return;
-            }
-        }
-    }
+    let Some(domains) = device_domains(devs, did_count, &ranges, levels) else {
+        crate::kprintln!("[iommu] no memory for page tables - DMA drivers stay locked");
+        return;
+    };
+    let Some(edges) = checked_edges(shared, &domains, levels, &ranges) else {
+        return;
+    };
     let Some(root) = build_root(shared, aw, &domains) else {
         crate::kprintln!("[iommu] no memory for the root table - DMA drivers stay locked");
         return;
@@ -535,43 +464,9 @@ pub fn init(rsdp: u64, boot: &crate::efi::Boot, devs: &[crate::pci::PciDev]) {
     let own = domains.len();
     *DOMAINS.lock() = domains;
     ROOT.store(root, Ordering::Relaxed);
-    if n > MAX_UNITS {
-        crate::kprintln!("[iommu] DMAR names {n} units, the kernel switches on {MAX_UNITS} - the others stay off, their devices locked");
-    }
-    let ok = enable_units(&bases[..n.min(MAX_UNITS)]);
-    // protection counts as on only when every unit the DMAR names translates
-    let state = match ultar_iommu::outcome(n, ok) {
-        ultar_iommu::Outcome::Complete => State::Complete,
-        ultar_iommu::Outcome::Partial => State::Partial,
-        ultar_iommu::Outcome::Failed => State::Failed,
-    };
-    ON.store(state == State::Complete, Ordering::Relaxed);
-    STATE.store(state as u8, Ordering::Relaxed);
-    BASE0.store(bases[0], Ordering::Relaxed);
+    let (ok, state) = switch_on(&bases);
     print_units();
-    {
-        let mut line = alloc::string::String::new();
-        for d in DOMAINS.lock().iter() {
-            line.push_str(&alloc::format!(
-                " {:02x}:{:02x}.{}={}",
-                d.bus,
-                d.dev,
-                d.func,
-                d.did
-            ));
-        }
-        crate::kprintln!(
-            "[iommu] {own} device domain(s), the rest in domain {}:{line}",
-            ultar_iommu::SHARED_DOMAIN
-        );
-        let mut r = alloc::string::String::new();
-        for (first, last) in ranges.iter().take(8) {
-            r.push_str(&alloc::format!(" {first:#x}..={last:#x}"));
-        }
-        crate::kprintln!(
-            "[iommu] table check: {edges} range edges exact (4 KiB pages at unaligned edges):{r}"
-        );
-    }
+    print_domains(own, edges, &ranges);
     let ver = rd32(bases[0], VER);
     crate::kprintln!(
         "[iommu] VT-d {}.{}: {ok}/{n} unit(s) on, DMA protection for {} RAM region(s) ({} range(s) with RMRR) up to {} MiB ({}-level table){}",

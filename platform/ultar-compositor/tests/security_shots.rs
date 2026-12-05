@@ -81,30 +81,35 @@ fn the_signs_look_as_designed() {
             &format!("signs_badge_{suffix}"),
             comp.frame(OutputId(0)).unwrap(),
         );
-        let mut dialog = Peer::hello_as(&mut comp, DIALOG);
-        // the dialog's own surface in the theme's raised colour (tokens) and a title in the
-        // language of the frame, like the real system dialog – never a white plate in the
-        // dark theme or an English title in Arabic
-        let plate = if theme == ThemeKind::Dark {
-            0x00_1b_1f_27
-        } else {
-            0x00_ff_ff_ff
-        };
-        let d = dialog.window_role(&mut comp, 1, Role::SystemDialog, plate);
-        let title = if lang == Lang::Ar {
-            "كلمة المرور"
-        } else {
-            "Password"
-        };
-        dialog.send(&Request::SetTitle {
-            surface: d,
-            title: title.into(),
-        });
-        dialog.pump(&mut comp);
-        comp.render_now();
-        assert_snapshot(
-            &format!("signs_dialog_{suffix}"),
-            comp.frame(OutputId(0)).unwrap(),
-        );
+        dialog_shot(&mut comp, lang, theme, &suffix);
     }
+}
+
+/// The system dialog over the window: its plate and title, then the picture `signs_dialog_*`.
+fn dialog_shot(comp: &mut Compositor, lang: Lang, theme: ThemeKind, suffix: &str) {
+    let mut dialog = Peer::hello_as(comp, DIALOG);
+    // the dialog's own surface in the theme's raised colour (tokens) and a title in the
+    // language of the frame, like the real system dialog – never a white plate in the
+    // dark theme or an English title in Arabic
+    let plate = if theme == ThemeKind::Dark {
+        0x00_1b_1f_27
+    } else {
+        0x00_ff_ff_ff
+    };
+    let d = dialog.window_role(comp, 1, Role::SystemDialog, plate);
+    let title = if lang == Lang::Ar {
+        "كلمة المرور"
+    } else {
+        "Password"
+    };
+    dialog.send(&Request::SetTitle {
+        surface: d,
+        title: title.into(),
+    });
+    dialog.pump(comp);
+    comp.render_now();
+    assert_snapshot(
+        &format!("signs_dialog_{suffix}"),
+        comp.frame(OutputId(0)).unwrap(),
+    );
 }

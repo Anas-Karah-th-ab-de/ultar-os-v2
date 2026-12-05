@@ -87,7 +87,13 @@ pub fn sys_prlimit(pid: u64, r: u64, neu: u64, alt: u64) -> i64 {
     let r = r as usize;
     let neu = if neu != 0 {
         let Some(b) = crate::syscall::get(neu, 16) else { return -EFAULT };
-        Some((u64::from_le_bytes(b[0..8].try_into().unwrap()), u64::from_le_bytes(b[8..16].try_into().unwrap())))
+        // two little-endian words (rlim_cur, rlim_max); `get` gave exactly 16 bytes
+        let wort = |i: usize| {
+            let mut w = [0u8; 8];
+            w.copy_from_slice(&b[i..i + 8]);
+            u64::from_le_bytes(w)
+        };
+        Some((wort(0), wort(8)))
     } else {
         None
     };

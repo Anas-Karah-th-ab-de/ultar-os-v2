@@ -91,12 +91,13 @@ fn messen() -> (Faehigkeiten, [u8; 12]) {
         ibpb: b(l7.edx, 26) || (amd && b(e8, 12)),
         stibp: b(l7.edx, 27) || (amd && b(e8, 15)),
         ssbd: b(l7.edx, 31) || (amd && b(e8, 24)),
-        amd_ssb_no: amd && b(e8, 26),
-        amd_auto_ibrs: amd && b(e21, 8),
-        amd_srso_no: amd && b(e21, 29),
+        amd_meldet: ultar_cpu_schutz::AmdMeldungen {
+            ssb_no: amd && b(e8, 26),
+            auto_ibrs: amd && b(e21, 8),
+            srso_no: amd && b(e21, 29),
+        },
         bhi_ctrl: b(l7_2, 4),
-        arch_cap,
-        mcu_opt_ctrl,
+        msr: ultar_cpu_schutz::Msr { arch_cap, mcu_opt_ctrl },
     };
     (f, name)
 }
@@ -242,7 +243,7 @@ pub fn text() -> alloc::string::String {
         "cpu {}{}\narch_capabilities {}\nibpb-ausgefuehrt {}",
         core::str::from_utf8(name).unwrap_or("?"),
         if f.hypervisor { " (virtuell: Angaben des Hypervisors)" } else { "" },
-        match f.arch_cap {
+        match f.msr.arch_cap {
             Some(v) => alloc::format!("{v:#x}"),
             None => alloc::string::String::from("nicht vorhanden"),
         },
