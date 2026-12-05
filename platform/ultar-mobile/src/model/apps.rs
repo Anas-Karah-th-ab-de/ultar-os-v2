@@ -1,44 +1,18 @@
 //! The apps of the phone: what the home screen pages and the dock show.
 
+use ultar_ui::icon::family::{self, AppGroup};
 use ultar_ui::icon::IconId;
-use ultar_ui::tokens::ColorRole;
 
-/// The group of an app in the app symbol family (UI plan §3.2, B9): its colour comes from the
-/// tokens (`app_system`, `app_comms`, `app_work`, `app_media`); the shell only chooses the
-/// group.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Group {
-    /// System: settings, store, helper, privacy, updates.
-    System,
-    /// Communication: phone, messages, contacts.
-    Comms,
-    /// Web and work: browser, files, documents, editor, terminal.
-    Work,
-    /// Media: camera, gallery, music, video.
-    Media,
+/// The group of the app `id` in the app symbol family (UI plan §3.2, B9; the table is
+/// `[apps]` of `tokens.toml`): its colour role is a token, the shell only asks. An app the
+/// table does not know is a tools app (as an unknown store category).
+pub fn group(id: &str) -> AppGroup {
+    family::app_symbol(id).map_or(AppGroup::Tools, |(group, _)| group)
 }
 
-impl Group {
-    /// The colour role of the group (a token, never a value of the shell).
-    pub const fn role(self) -> ColorRole {
-        match self {
-            Group::System => ColorRole::AppSystem,
-            Group::Comms => ColorRole::AppComms,
-            Group::Work => ColorRole::AppWork,
-            Group::Media => ColorRole::AppMedia,
-        }
-    }
-}
-
-/// The group of the app `id` (an app the shell does not know is a work app).
-pub fn group(id: &str) -> Group {
-    let short = id.strip_prefix("org.ultar.").unwrap_or(id);
-    match short {
-        "settings" | "store" | "assistant" | "appbuilder" => Group::System,
-        "phone" | "messages" | "contacts" => Group::Comms,
-        "camera" | "gallery" | "music" | "video" | "player" => Group::Media,
-        _ => Group::Work,
-    }
+/// The sign of the app `id` from the family table, else `fallback`.
+fn sign(id: &str, fallback: IconId) -> IconId {
+    family::app_symbol(id).map_or(fallback, |(_, sign)| sign)
 }
 
 /// An installed app as the shell shows it.
@@ -55,23 +29,24 @@ pub struct App {
 }
 
 impl App {
-    /// A system app with its name from the shell's catalog (`mobile.app.<short>`).
+    /// A system app with its name from the shell's catalog (`mobile.app.<short>`); its sign
+    /// comes from the family table (`icon` only for an app the table does not know).
     pub fn system(id: &str, short: &str, icon: IconId) -> App {
         App {
             id: id.to_owned(),
             key: Some(format!("mobile.app.{short}")),
             name: String::new(),
-            icon,
+            icon: sign(id, icon),
         }
     }
 
-    /// An app with the name its package gives.
+    /// An app with the name its package gives (sign from the family table when it is there).
     pub fn named(id: &str, name: &str, icon: IconId) -> App {
         App {
             id: id.to_owned(),
             key: None,
             name: name.to_owned(),
-            icon,
+            icon: sign(id, icon),
         }
     }
 }
@@ -154,11 +129,22 @@ mod tests {
 
     #[test]
     fn every_app_has_a_group_of_the_family() {
-        assert_eq!(group(PHONE), Group::Comms);
+        use ultar_ui::tokens::ColorRole;
+        assert_eq!(group(PHONE), AppGroup::Communication);
         assert_eq!(group("org.ultar.settings").role(), ColorRole::AppSystem);
-        assert_eq!(group("org.ultar.files"), Group::Work);
-        assert_eq!(group("org.ultar.camera").role(), ColorRole::AppMedia);
-        assert_eq!(group("foreign.apk-notes"), Group::Work);
+        assert_eq!(group("org.ultar.files"), AppGroup::System);
+        assert_eq!(group("org.ultar.browser"), AppGroup::Internet);
+        assert_eq!(group("foreign.apk-notes"), AppGroup::Tools);
+    }
+
+    #[test]
+    fn grid_and_dock_draw_the_sign_of_the_family() {
+        // the painter colours the square by the sign: sign and group must agree
+        for app in system_apps() {
+            let (group, sign) = family::app_symbol(&app.id).expect("system app in the table");
+            assert_eq!(app.icon, sign, "{}", app.id);
+            assert_eq!(AppGroup::for_icon(app.icon), group, "{}", app.id);
+        }
     }
 
     #[test]

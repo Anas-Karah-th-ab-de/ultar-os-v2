@@ -17,7 +17,8 @@ use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Brick, BrickKind, Button, ButtonVariant, Card, Icon, IconButton, Label, Scroll, Slider, Text,
+    Brick, BrickKind, Button, ButtonVariant, Card, Icon, IconButton, Label, Scroll, Slider,
+    SplitTile, Text,
 };
 
 /// Builds the body of the quick settings.
@@ -126,24 +127,17 @@ fn large_row(
         } else {
             m.quick.is_on(*t)
         };
-        let pair = b.flex(row, Flex::row(), Sizing::grow(1))?;
-        let tile = Brick::new(
-            BrickKind::QuickTile {
-                icon: t.icon(),
-                state: state(m, *t),
-                on,
-                joined: true,
-            },
-            Label::key(t.key()),
-        );
-        b.click(pair, tile, Sizing::grow(1), Click::Toggle(*t))?;
         let more_key = match *t {
             Toggle::Mesh => "mobile.mesh.continue",
             Toggle::Wifi => "mobile.wifi.list",
             _ => "mobile.qs.more",
         };
-        let more = Brick::new(BrickKind::QuickMore { on }, Label::key(more_key));
-        let id = b.click(pair, more, Sizing::AUTO, Click::ToggleMore(*t))?;
+        let nodes = SplitTile::new(t.icon(), Label::key(t.key()), state(m, *t), on)
+            .more(Label::key(more_key))
+            .add(b.ui, row)?;
+        b.built.clicks.push((nodes.toggle, Click::Toggle(*t)));
+        let Some(id) = nodes.more else { continue };
+        b.built.clicks.push((id, Click::ToggleMore(*t)));
         if *t == Toggle::Mesh && !(m.mesh.can_send() && !m.recents.is_empty()) {
             b.ui.set_disabled(id, true)?;
         }
