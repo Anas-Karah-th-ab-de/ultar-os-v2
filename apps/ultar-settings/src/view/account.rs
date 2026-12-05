@@ -252,7 +252,7 @@ fn pairing_block(cx: &mut Cx<'_>, body: NodeId, p: &Pairing) -> Result<(), UiErr
         .ui
         .add_sized(line, Flex::column().gap(Space::S4), super::beside(narrow))?;
     muted(cx.ui, texts, k("app.settings.account.pairing.code"))?;
-    let big = ultar_ui::paint::TextSpec::new(TypeSize::S24)
+    let big = ultar_ui::paint::TextSpec::new(TypeSize::S20)
         .weight(ultar_ui::text::Weight::Bold)
         .role(ultar_ui::text::FontRole::Mono);
     cx.ui
