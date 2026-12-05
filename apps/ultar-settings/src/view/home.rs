@@ -6,7 +6,7 @@ use super::{content_width, k, muted, section, title, Cx};
 use crate::action::Act;
 use crate::areas::{index_of, AREAS};
 use crate::i18n::label;
-use ultar_ui::layout::{Flex, Padding, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, Card, InfoBar, Label, List, ListItem, Tone};
@@ -56,7 +56,9 @@ fn cards(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let n = columns(width);
     let gap = Space::S16.points();
     let card_w = ((width - (n as f32 - 1.0) * gap) / n as f32).floor();
-    let grid = cx.ui.add(content, Flex::row().wrap().gap(Space::S16))?;
+    // the cards of one line are equally high (the updates card may carry a button)
+    let flex = Flex::row().wrap().gap(Space::S16).cross(CrossAlign::Stretch);
+    let grid = cx.ui.add(content, flex)?;
     for id in CARDS {
         let id = if id == "wifi" {
             super::state_line::network_area(cx.state)

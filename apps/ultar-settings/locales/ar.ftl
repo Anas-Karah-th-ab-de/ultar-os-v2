@@ -1020,3 +1020,5 @@ app.settings.check.displays.mode.problem = شاشة بلا دقة: لا تظهر
 app.settings.check.displays.brightness = السطوع
 app.settings.check.displays.brightness.ok = السطوع كافٍ
 app.settings.check.displays.brightness.problem = شاشة شبه مظلمة.
+app.settings.history.on = مُشغَّل
+app.settings.history.off = مُطفأ

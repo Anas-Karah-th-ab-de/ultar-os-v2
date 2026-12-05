@@ -158,7 +158,7 @@ pub(crate) fn history_rows(cx: &mut Cx<'_>, card: NodeId, most: usize) -> Result
     let shown = view.history.len().min(most);
     for (n, entry) in view.history.iter().take(shown).enumerate() {
         let line = match &entry.subject {
-            Subject::Setting => change_line(entry, &setting_name(cx, &entry.key)),
+            Subject::Setting => change_line(entry, &setting_name(cx, &entry.key), cx.tr),
             Subject::Permission { app } => permission_line(entry, app),
             Subject::App => app_line(entry),
         };
@@ -217,13 +217,13 @@ fn setting_name(cx: &Cx<'_>, key: &str) -> String {
 }
 
 /// "Theme: dark → light".
-fn change_line(entry: &HistoryEntry, name: &str) -> Label {
+fn change_line(entry: &HistoryEntry, name: &str, tr: &ultar_i18n::Translator) -> Label {
     Label::key_with(
         "app.settings.history.change",
         &[
             ("key", name),
-            ("old", &value_text(&entry.old)),
-            ("new", &value_text(&entry.new)),
+            ("old", &value_text(&entry.old, tr)),
+            ("new", &value_text(&entry.new, tr)),
         ],
     )
 }
@@ -243,11 +243,12 @@ fn who_line(entry: &HistoryEntry) -> Label {
     )
 }
 
-/// A value as data (switches as 1/0 are not words: on and off are shown as ✓ and –).
-fn value_text(value: &SettingValue) -> String {
+/// A value as data; a switch as the word for on or off (a "✓" had no glyph in the
+/// interface fonts and was drawn as an empty box on the start page).
+fn value_text(value: &SettingValue, tr: &ultar_i18n::Translator) -> String {
     match value {
-        SettingValue::Flag(true) => "✓".into(),
-        SettingValue::Flag(false) => "–".into(),
+        SettingValue::Flag(true) => tr.t("app.settings.history.on").into_owned(),
+        SettingValue::Flag(false) => tr.t("app.settings.history.off").into_owned(),
         SettingValue::Integer(v) => v.to_string(),
         SettingValue::Decimal(v) => format!("{v}"),
         SettingValue::Text(t) => t.clone(),
@@ -280,9 +281,11 @@ mod tests {
     fn times_and_values_are_data() {
         assert_eq!(when_text(0), "1970-01-01 00:00");
         assert_eq!(when_text(1_796_000_000), "2026-11-30 00:53");
-        assert_eq!(value_text(&SettingValue::Flag(true)), "✓");
+        let tr = crate::i18n::translator(ultar_i18n::Lang::En, None);
+        assert_eq!(value_text(&SettingValue::Flag(true), &tr), "On");
+        assert_eq!(value_text(&SettingValue::Flag(false), &tr), "Off");
         assert_eq!(
-            value_text(&SettingValue::List(vec!["a".into(), "b".into()])),
+            value_text(&SettingValue::List(vec!["a".into(), "b".into()]), &tr),
             "a, b"
         );
     }

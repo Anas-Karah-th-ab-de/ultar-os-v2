@@ -1011,3 +1011,5 @@ app.settings.check.displays.mode.problem = A display has no resolution: it shows
 app.settings.check.displays.brightness = Brightness
 app.settings.check.displays.brightness.ok = Bright enough
 app.settings.check.displays.brightness.problem = A display is nearly dark.
+app.settings.history.on = On
+app.settings.history.off = Off
