@@ -35,6 +35,8 @@ ultar-usb4 = { path = "../../drivers/kernel/usb4" }
 ultar-uac = { path = "../../drivers/kernel/uac" }
 ultar-dl3 = { path = "../../drivers/kernel/dl3" }
 ultar-lvm = { path = "../../drivers/kernel/lvm" }
+# Intel VT-d: identity pages without reaching past a region, context entries, domain ids (pure, host-tested)
+ultar-iommu = { path = "../../drivers/kernel/iommu" }
 # ext4: block runs of files read and written piece by piece (pure, host-tested)
 ultar-ext4 = { path = "../../drivers/kernel/ext4" }
 # exFAT, read-only (Windows-formatted sticks, cards, data partitions)

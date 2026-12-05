@@ -234,7 +234,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         kprintln!("[iommu] off for this remote test (noiommu)");
         iommu::protection_ranges_off(boot.rsdp);
     } else {
-        iommu::init(boot.rsdp, &boot);
+        iommu::init(boot.rsdp, &boot, &devs);
     }
     driver::bind_all(devs);
     kernspeed::mark("treiber gebunden");
