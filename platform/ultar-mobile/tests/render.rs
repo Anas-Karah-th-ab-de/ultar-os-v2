@@ -170,6 +170,7 @@ fn the_lock_program_screens() {
                 camera: false,
                 emergency: false,
                 secure: false,
+                ssh: stage == Stage::Cover,
             };
             let m = sample(true);
             let mut a = app(lang, ThemeKind::Dark, m.clone());

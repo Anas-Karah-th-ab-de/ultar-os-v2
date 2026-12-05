@@ -188,6 +188,7 @@ mobile.signs.attention = Security needs you
 mobile.signs.attention_hint = Open Security to see why and what to do.
 mobile.signs.open = Open Security
 mobile.lock.secure = Encrypted · start chain checked
+mobile.lock.ssh = SSH access is on
 mobile.wifi.list = Networks
 mobile.wifi.back = Back to quick settings
 mobile.wifi.networks = Wi-Fi networks

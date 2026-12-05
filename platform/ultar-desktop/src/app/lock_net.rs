@@ -1,5 +1,5 @@
 //! The lock screen's status icon from `net.state`, its line "Encrypted · start chain checked"
-//! from `security.state` (only when proven, rule R8), and how the app shows in debug output.
+//! from `security.state` (only when proven, rule R8) and "SSH access on" (OFFEN-PLAN 7.6), and how the app shows in debug output.
 
 use super::lock::{Feeds, LockApp};
 use crate::lock::Network;
@@ -7,7 +7,7 @@ use ultar_bus::messages::call::CallState;
 use ultar_bus::messages::media::MediaState;
 use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::power::PowerActions;
-use ultar_bus::messages::security::{lock_line, SecurityFacts};
+use ultar_bus::messages::security::{lock_line, ssh_line, SecurityFacts};
 use ultar_bus::messages::settings::Changed;
 use ultar_bus::Client;
 
@@ -51,6 +51,9 @@ impl LockApp {
             let secured = lock_line(Some(&f));
             changed |= self.state.svc.secured != secured;
             self.state.svc.secured = secured;
+            let ssh = ssh_line(Some(&f));
+            changed |= self.state.svc.ssh != ssh;
+            self.state.svc.ssh = ssh;
         }
         changed
     }

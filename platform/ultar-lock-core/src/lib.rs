@@ -157,6 +157,9 @@ pub struct LockServices {
     /// The data is encrypted and the start chain was checked – both proven by the system
     /// (`security.state`); only then the lock screen says so (rule R8, S25).
     pub secured: bool,
+    /// The developer access over SSH is switched on (`security.state`, OFFEN-PLAN 7.6): the
+    /// lock screen says so – a root shell over the network is never left unnamed.
+    pub ssh: bool,
 }
 
 impl LockState {

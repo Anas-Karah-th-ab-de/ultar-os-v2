@@ -188,6 +188,7 @@ mobile.signs.attention = Sicherheit braucht dich
 mobile.signs.attention_hint = Öffne Sicherheit, um Grund und nächsten Schritt zu sehen.
 mobile.signs.open = Sicherheit öffnen
 mobile.lock.secure = Verschlüsselt · Startkette geprüft
+mobile.lock.ssh = SSH-Zugang ist an
 mobile.wifi.list = Netze
 mobile.wifi.back = Zurück zu den Schnelleinstellungen
 mobile.wifi.networks = WLAN-Netze

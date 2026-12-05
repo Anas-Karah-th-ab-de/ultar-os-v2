@@ -757,3 +757,27 @@ call      = ["camera.prepare"]
 [[rule]]
 identity  = "system.calld"
 call      = ["sysdialog.permission"]
+
+# The developer access's switch (ultar-sshd schalter, 850; OFFEN-PLAN 7.6). It follows the
+# setting sharing.ssh (settings.get, settings.changed) and sets it back when nobody confirmed
+# (settings.set; sharing.ssh is AdminOnly, so it holds settings.admin like displayd). Switching on
+# and every change of the key list wait for sysdialog.authenticate with an action subject; the
+# service checks the grant itself. It reports ssh.state (retained); ultar-init folds it into
+# security.state, from which the lock screen names "SSH access on".
+[[rule]]
+identity  = "system.sshd"
+register  = ["ssh"]
+publish   = ["ssh.state"]
+call      = ["settings.get", "settings.set", "settings.admin", "sysdialog.authenticate"]
+subscribe = ["settings.changed"]
+
+[[rule]]
+identity  = "system.init"
+subscribe = ["ssh.state"]
+
+# Settings lists the developer access's keys and asks to add or take one back; the switch asks
+# the system dialog in Settings' name before it writes.
+[[rule]]
+identity  = "app.settings"
+call      = ["ssh.keys", "ssh.add_key", "ssh.remove_key"]
+subscribe = ["ssh.state"]

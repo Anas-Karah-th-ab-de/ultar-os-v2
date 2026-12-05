@@ -196,6 +196,7 @@ mobile.signs.attention = الأمان يحتاج انتباهك
 mobile.signs.attention_hint = افتح صفحة الأمان لترى السبب والخطوة التالية.
 mobile.signs.open = فتح الأمان
 mobile.lock.secure = مشفّر · سلسلة الإقلاع مُتحقَّق منها
+mobile.lock.ssh = الوصول عبر SSH مُفعَّل
 mobile.wifi.list = الشبكات
 mobile.wifi.back = رجوع إلى الإعدادات السريعة
 mobile.wifi.networks = شبكات واي فاي

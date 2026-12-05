@@ -601,6 +601,7 @@ desk.signs.viewing = Viewing the screen of: { $who }
 desk.signs.stop = Stop
 desk.signs.privacy = Privacy & security…
 desk.lock.secured = Encrypted · start chain checked
+desk.lock.ssh = SSH access is on
 # Start, sound page, hidden Wi-Fi, notification groups (UI plan §3.4)
 desk.bar.start = Start
 desk.bar.start_tip = Start: pinned and recent apps, search (Super)

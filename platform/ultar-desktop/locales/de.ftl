@@ -601,6 +601,7 @@ desk.signs.viewing = Hier angezeigt: Bildschirm von { $who }
 desk.signs.stop = Beenden
 desk.signs.privacy = Datenschutz & Sicherheit …
 desk.lock.secured = Verschlüsselt · Startkette geprüft
+desk.lock.ssh = SSH-Zugang ist an
 # Start, sound page, hidden Wi-Fi, notification groups (UI plan §3.4)
 desk.bar.start = Start
 desk.bar.start_tip = Start: angeheftete und zuletzt genutzte Apps, Suche (Super)

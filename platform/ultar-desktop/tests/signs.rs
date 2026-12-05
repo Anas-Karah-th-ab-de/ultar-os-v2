@@ -141,6 +141,32 @@ fn s25_the_lock_screen_says_encrypted_only_when_proven() {
     })));
 }
 
+/// OFFEN-PLAN 7.6: the lock screen names the developer access while its switch reports it on.
+#[test]
+fn the_lock_screen_names_ssh_while_it_is_on() {
+    use ultar_desktop::lock::{view, LockState};
+    let tr = ultar_desktop::i18n::translator(Lang::En).unwrap();
+    let look = ultar_desktop::view::Look::new(Lang::En, ThemeKind::Dark);
+    let shown = |facts: Option<SecurityFacts>| {
+        let mut s = LockState::default();
+        s.locked();
+        s.svc.ssh = ultar_bus::messages::security::ssh_line(facts.as_ref());
+        let v = view::build(&s, (0, None), look, SCREEN, &tr)
+            .unwrap()
+            .unwrap();
+        v.node(&Target::LockSsh).is_some()
+    };
+    assert!(!shown(None), "no report: no line");
+    assert!(!shown(Some(SecurityFacts {
+        ssh: Some(false),
+        ..SecurityFacts::default()
+    })));
+    assert!(shown(Some(SecurityFacts {
+        ssh: Some(true),
+        ..SecurityFacts::default()
+    })));
+}
+
 /// The badge "Helper": the windows of the app the helper operates get it while the step
 /// runs, every other window never; it goes when the step ends.
 #[test]

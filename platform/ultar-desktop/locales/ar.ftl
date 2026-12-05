@@ -601,6 +601,7 @@ desk.signs.viewing = شاشة جهاز آخر تُعرض هنا: { $who }
 desk.signs.stop = إيقاف
 desk.signs.privacy = الخصوصية والأمان…
 desk.lock.secured = مشفّر · سلسلة الإقلاع مُتحقَّق منها
+desk.lock.ssh = الوصول عبر SSH مُفعَّل
 # Start, sound page, hidden Wi-Fi, notification groups (UI plan §3.4)
 desk.bar.start = ابدأ
 desk.bar.start_tip = ابدأ: التطبيقات المثبتة والأخيرة والبحث (Super)

@@ -8,6 +8,7 @@
 use ultar_bus::messages::firewall::FirewallState;
 use ultar_bus::messages::security::{SecurityFacts, UpdateHint};
 use ultar_bus::messages::settings::{Changed, SettingValue};
+use ultar_bus::messages::ssh::SshState;
 use ultar_bus::messages::update::Progress;
 use ultar_bus::{RawEvent, Topic};
 
@@ -128,6 +129,11 @@ impl Gather {
                     .ok()
                     .and_then(|p| UpdateHint::of(&p));
                 self.set(|f| f.update = hint)
+            }
+            SshState::TOPIC => {
+                // the switch of the developer access (OFFEN-PLAN 7.6): the lock screen names it
+                let on = event.decode::<SshState>().ok().map(|s| s.on);
+                self.set(|f| f.ssh = on)
             }
             Changed::TOPIC => match event.decode::<Changed>() {
                 Ok(c) if c.key == UNSIGNED => self.unsigned(Some(&c.value)),
