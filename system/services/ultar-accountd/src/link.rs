@@ -32,7 +32,7 @@ pub const DEFAULT_SERVER: &str = "ultar.code-craft.tech";
 
 /// The company portal that signs Ultar accounts in (`docs/PORTAL-KONTO.md`): the account is a
 /// customer account there, its e-mail is mandatory.
-pub const DEFAULT_PORTAL: &str = "https://code-craft.tech";
+pub const DEFAULT_PORTAL: &str = ultar_cloud::DEFAULT_PORTAL;
 
 /// Shortest and longest wait between two questions to the portal.
 const POLL_MIN: Duration = Duration::from_secs(2);
@@ -370,7 +370,7 @@ impl<S: Server> Link<S> {
             code: p.code.user_code.clone(),
             url: p.code.url.clone(),
             url_complete: p.code.url_complete.clone(),
-            minutes_left: (p
+            minutes_remaining: (p
                 .until
                 .saturating_duration_since(now)
                 .as_secs()

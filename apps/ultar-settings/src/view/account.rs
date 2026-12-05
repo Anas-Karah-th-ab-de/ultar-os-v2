@@ -257,7 +257,7 @@ fn pairing_block(cx: &mut Cx<'_>, body: NodeId, p: &Pairing) -> Result<(), UiErr
         .role(ultar_ui::text::FontRole::Mono);
     cx.ui
         .add(texts, Text::new(Label::data(&p.code)).spec(big))?;
-    let minutes = p.minutes_left.to_string();
+    let minutes = p.minutes_remaining.to_string();
     muted(
         cx.ui,
         texts,

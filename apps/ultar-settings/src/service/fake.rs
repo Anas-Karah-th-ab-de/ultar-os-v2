@@ -232,10 +232,13 @@ impl AccountPort for Fake {
                 state.phase = Phase::Pairing;
                 state.pairing = Some(ultar_bus::messages::account_service::Pairing {
                     code: "ACDE-FGHJ".into(),
-                    url: "https://code-craft.tech/portal/ultar-verbinden".into(),
-                    url_complete: "https://code-craft.tech/portal/ultar-verbinden?code=ACDE-FGHJ"
-                        .into(),
-                    minutes_left: 10,
+                    url: concat!(ultar_brand::website!(), "/portal/ultar-verbinden").into(),
+                    url_complete: concat!(
+                        ultar_brand::website!(),
+                        "/portal/ultar-verbinden?code=ACDE-FGHJ"
+                    )
+                    .into(),
+                    minutes_remaining: 10,
                 });
             }
             AccountRequest::PortalCancel => {

@@ -512,7 +512,7 @@ fn portal_sign_in_shows_the_code_until_confirmed_then_signs_in() {
     let st = link.state(now);
     assert_eq!(st.phase, Phase::Pairing);
     let p = st.pairing.unwrap();
-    assert_eq!((p.code.as_str(), p.minutes_left), ("ACDE-FGHJ", 10));
+    assert_eq!((p.code.as_str(), p.minutes_remaining), ("ACDE-FGHJ", 10));
     assert!(p.url_complete.ends_with("?code=ACDE-FGHJ"));
     assert_eq!(link.next_wake(), Some(now + Duration::from_secs(5)));
     // not yet time, then not yet confirmed

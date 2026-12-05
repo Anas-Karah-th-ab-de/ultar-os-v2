@@ -150,7 +150,7 @@ fn build_pairing(theme: ThemeKind, lang: Lang) -> Built {
             code: "ACDE-FGHJ".into(),
             url: "https://code-craft.tech/portal/ultar-verbinden".into(),
             url_complete: "https://code-craft.tech/portal/ultar-verbinden?code=ACDE-FGHJ".into(),
-            minutes_left: 10,
+            minutes_remaining: 10,
         });
     }
     let app = app(&world, lang, theme, Size::new(1440.0, 860.0), "accounts");

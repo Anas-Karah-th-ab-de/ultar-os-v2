@@ -20,8 +20,8 @@ mod code {
     pub const PRINT: u16 = 99;
     pub const UP: u16 = 103;
     pub const PAGE_UP: u16 = 104;
-    pub const LEFT: u16 = 105;
-    pub const RIGHT: u16 = 106;
+    pub const LEFT: u16 = 105; // physical
+    pub const RIGHT: u16 = 106; // physical
     pub const DOWN: u16 = 108;
     pub const PAGE_DOWN: u16 = 109;
 }
@@ -54,16 +54,16 @@ impl State {
     fn super_shortcut(&mut self, code: u16, m: Modifiers) -> bool {
         let (ctrl, shift) = (m.has(Modifiers::CTRL), m.has(Modifiers::SHIFT));
         // Towards the end of the row of workspaces (the overview lays it out by the language).
-        let forward = (code == code::RIGHT) != self.rtl();
+        let forward = (code == code::RIGHT) != self.rtl(); // physical
         match code {
-            code::LEFT | code::RIGHT if ctrl => self.step_workspace(forward),
+            code::LEFT | code::RIGHT if ctrl => self.step_workspace(forward), // physical
             code::PAGE_UP | code::PAGE_DOWN => self.step_workspace(code == code::PAGE_DOWN),
             code::D if ctrl => {
                 // One past the last adds a workspace; at the limit nothing happens.
                 let _ = self.show_workspace(self.workspaces().count);
             }
             code::F4 if ctrl => self.close_workspace(),
-            code::LEFT | code::RIGHT if shift => self.move_to_display(code == code::RIGHT),
+            code::LEFT | code::RIGHT if shift => self.move_to_display(code == code::RIGHT), // physical
             _ => return self.snap_by_arrow(code),
         }
         true
@@ -101,7 +101,7 @@ impl State {
 
     /// Super+Shift+Left/Right: the focused window goes to the display on that side (around
     /// the ends, as on Windows) and keeps its place and its state there.
-    fn move_to_display(&mut self, right: bool) {
+    fn move_to_display(&mut self, right: bool /* physical */) {
         let Some(i) = self.focus.and_then(|k| self.window_index(k)) else {
             return;
         };
@@ -120,7 +120,7 @@ impl State {
         let Some(at) = displays.iter().position(|(_, id)| Some(*id) == here) else {
             return;
         };
-        let step = if right { 1 } else { displays.len() - 1 };
+        let step = if right { 1 } else { displays.len() - 1 }; // physical
         let ((from, _), (to, target)) = (displays[at], displays[(at + step) % displays.len()]);
         if from == to {
             return;
