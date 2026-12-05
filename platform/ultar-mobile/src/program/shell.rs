@@ -174,7 +174,12 @@ impl ShellProgram {
     /// (rule R8: the shell has the right `ui.shell`, no app has).
     fn send_signs(&mut self) {
         if let Some(sensors) = self.model.signs.take_change() {
-            if self.host.client.send(&Request::SensorMarks { sensors }).is_err() {
+            if self
+                .host
+                .client
+                .send(&Request::SensorMarks { sensors })
+                .is_err()
+            {
                 // not told: try again on the next turn
                 self.model.signs.sent = None;
             }
@@ -433,7 +438,9 @@ impl ShellProgram {
             look.put(&mut self.env, self.start_theme);
         }
         let dark = self.env.theme == ThemeKind::Dark;
-        self.model.quick.set(crate::model::quick::Toggle::Dark, dark);
+        self.model
+            .quick
+            .set(crate::model::quick::Toggle::Dark, dark);
     }
 
     /// Builds every surface again; opens or closes the sheet.

@@ -269,7 +269,10 @@ fn a_system_dialog_covers_the_work_area_under_its_trusted_title_bar() {
     let title = ultar_compositor::decor::TITLEBAR as u32;
     // drawn in by the ring's width on every side
     let t = ultar_compositor::decor_marks::FRAME.ceil() as u32;
-    assert_eq!((c.width, c.height), (360 - 2 * t, 800 - 32 - 44 - title - 2 * t));
+    assert_eq!(
+        (c.width, c.height),
+        (360 - 2 * t, 800 - 32 - 44 - title - 2 * t)
+    );
     let w = comp.state.windows.iter().find(|w| w.secure).unwrap();
     assert!(w.decorated(), "the trusted title bar stays");
     assert_eq!((w.frame.x, w.frame.y), (t as i32, 32 + t as i32));
@@ -301,7 +304,8 @@ fn the_security_frame_of_a_phone_dialog_is_seen_on_every_side() {
     dialog.window_role(&mut comp, 1, Role::SystemDialog, 0xffffff);
     comp.render_now();
     let env = PaintEnv::new(ultar_ui::Lang::En, ThemeKind::Dark);
-    let green = ultar_compositor::decor::to_pixel(env.palette().get(ColorRole::Protected)) & 0xff_ffff;
+    let green =
+        ultar_compositor::decor::to_pixel(env.palette().get(ColorRole::Protected)) & 0xff_ffff;
     let f = comp.frame(ultar_surface::proto::OutputId(0)).unwrap();
     let px = |x: i32, y: i32| f.data()[(y as u32 * f.width() + x as u32) as usize] & 0xff_ffff;
     let w = comp.state.windows.iter().find(|w| w.secure).unwrap();
@@ -313,7 +317,10 @@ fn the_security_frame_of_a_phone_dialog_is_seen_on_every_side() {
         ("top", mx, r.y - 1),
         ("bottom", mx, r.y + r.h),
     ] {
-        assert!(x >= 0 && x < 360 && y >= 0 && y < 800, "{side} ring off screen at {x},{y}");
+        assert!(
+            x >= 0 && x < 360 && y >= 0 && y < 800,
+            "{side} ring off screen at {x},{y}"
+        );
         assert_eq!(px(x, y), green, "{side} ring at {x},{y}");
     }
 }

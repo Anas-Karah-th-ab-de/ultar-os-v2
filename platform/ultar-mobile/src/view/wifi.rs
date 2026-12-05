@@ -53,10 +53,16 @@ fn state(page: WifiPage) -> Option<(&'static str, Option<(&'static str, Click)>)
         WifiPage::NoService => ("mobile.wifi.no_service", None),
         WifiPage::NoAdapter => ("mobile.wifi.no_adapter", None),
         WifiPage::Blocked => ("mobile.wifi.blocked", None),
-        WifiPage::Off => ("mobile.wifi.off", Some(("mobile.wifi.turn_on", Click::WifiOn))),
+        WifiPage::Off => (
+            "mobile.wifi.off",
+            Some(("mobile.wifi.turn_on", Click::WifiOn)),
+        ),
         WifiPage::NoList => ("mobile.wifi.no_list", None),
         WifiPage::Loading => ("mobile.wifi.searching", None),
-        WifiPage::Empty => ("mobile.wifi.none", Some(("mobile.wifi.scan", Click::WifiScan))),
+        WifiPage::Empty => (
+            "mobile.wifi.none",
+            Some(("mobile.wifi.scan", Click::WifiScan)),
+        ),
         WifiPage::Ready => return None,
     })
 }
@@ -67,10 +73,15 @@ fn list(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> 
     head(b, parent, "mobile.qs.wifi")?;
     let page = wifi_page(m.net.as_ref(), &m.wifi);
     if let Some((key, way_out)) = state(page) {
-        let text = Text::new(Label::key(key)).spec(TextSpec::new(TypeSize::S14).overflow(Overflow::Wrap));
+        let text =
+            Text::new(Label::key(key)).spec(TextSpec::new(TypeSize::S14).overflow(Overflow::Wrap));
         b.add(parent, text, Sizing::AUTO)?;
         if page == WifiPage::Loading {
-            b.add(parent, ultar_ui::widgets::Progress::new(Label::key(key)), Sizing::AUTO)?;
+            b.add(
+                parent,
+                ultar_ui::widgets::Progress::new(Label::key(key)),
+                Sizing::AUTO,
+            )?;
         }
         if let Some((label, click)) = way_out {
             let button = Button::new(Label::key(label)).variant(ButtonVariant::Primary);
@@ -80,7 +91,12 @@ fn list(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> 
         let networks = List::new().name(Label::key("mobile.wifi.networks"));
         let networks = b.add(parent, networks, Sizing::AUTO)?;
         for n in m.wifi.listed() {
-            let id = b.click(networks, row(n, m), Sizing::AUTO, Click::Network(n.ssid.clone()))?;
+            let id = b.click(
+                networks,
+                row(n, m),
+                Sizing::AUTO,
+                Click::Network(n.ssid.clone()),
+            )?;
             if !n.joinable && !n.connected {
                 b.ui.set_disabled(id, true)?;
             }
@@ -154,7 +170,11 @@ fn join(b: &mut Builder<'_>, parent: NodeId, j: &Joining) -> Result<(), UiError>
     head(b, parent, "mobile.wifi.join.title")?;
     let name: String = j.ssid.chars().take(MAX_SSID).collect();
     let spec = TextSpec::new(TypeSize::S16).weight(Weight::Semibold);
-    b.add(parent, Text::new(Label::data(&name)).spec(spec), Sizing::AUTO)?;
+    b.add(
+        parent,
+        Text::new(Label::data(&name)).spec(spec),
+        Sizing::AUTO,
+    )?;
     let field = TextField::password(Label::key_with(
         "mobile.wifi.join.password",
         &[("name", &name)],
@@ -167,7 +187,11 @@ fn join(b: &mut Builder<'_>, parent: NodeId, j: &Joining) -> Result<(), UiError>
     let error = j.failed.map(|o| Label::key(join_error_key(o)));
     b.ui.set_error(field, error)?;
     if j.type_again() {
-        b.add(parent, small(Label::key("mobile.wifi.join.again")), Sizing::AUTO)?;
+        b.add(
+            parent,
+            small(Label::key("mobile.wifi.join.again")),
+            Sizing::AUTO,
+        )?;
     }
     let remember = Checkbox::new(Label::key("mobile.wifi.join.remember"), j.remember);
     b.click(parent, remember, Sizing::AUTO, Click::WifiRemember)?;
@@ -176,7 +200,8 @@ fn join(b: &mut Builder<'_>, parent: NodeId, j: &Joining) -> Result<(), UiError>
         Flex::column().gap(Space::S8).main(MainAlign::Start),
         Sizing::AUTO,
     )?;
-    let connect = Button::new(Label::key("mobile.wifi.join.connect")).variant(ButtonVariant::Primary);
+    let connect =
+        Button::new(Label::key("mobile.wifi.join.connect")).variant(ButtonVariant::Primary);
     let connect = b.click(buttons, connect, touch(), Click::WifiJoin)?;
     b.ui.set_disabled(connect, j.busy)?;
     b.ui.set_loading(connect, j.busy)?;

@@ -71,7 +71,10 @@ fn s01_wifi_from_the_quick_settings_joins_with_the_typed_password() {
     let mut m = sample(false);
     m.net = Some(net_on());
     let mut a = quick(Lang::En, m);
-    assert_eq!(tap(&mut a, &Click::ToggleMore(Toggle::Wifi)), vec![Effect::WifiScan]);
+    assert_eq!(
+        tap(&mut a, &Click::ToggleMore(Toggle::Wifi)),
+        vec![Effect::WifiScan]
+    );
     // R3 loading: the list is asked for
     assert!(said(&mut a).contains("Looking for networks"));
     a.model.wifi.set_networks(vec![
@@ -109,20 +112,29 @@ fn s01_wifi_from_the_quick_settings_joins_with_the_typed_password() {
         other => panic!("{other:?}"),
     }
     let field = a.built().wifi_password.unwrap();
-    assert_eq!(a.ui().text(field).unwrap(), "", "the shell keeps no password");
+    assert_eq!(
+        a.ui().text(field).unwrap(),
+        "",
+        "the shell keeps no password"
+    );
 }
 
 #[test]
 fn s02_a_wrong_password_says_why_at_the_field_and_offers_typing_again() {
     let mut m = sample(false);
     m.net = Some(net_on());
-    m.wifi
-        .set_networks(vec![network("KM-Office", WifiSecurity::Wpa2Personal, false)]);
+    m.wifi.set_networks(vec![network(
+        "KM-Office",
+        WifiSecurity::Wpa2Personal,
+        false,
+    )]);
     let mut a = quick(Lang::En, m);
     tap(&mut a, &Click::ToggleMore(Toggle::Wifi));
-    a.model
-        .wifi
-        .set_networks(vec![network("KM-Office", WifiSecurity::Wpa2Personal, false)]);
+    a.model.wifi.set_networks(vec![network(
+        "KM-Office",
+        WifiSecurity::Wpa2Personal,
+        false,
+    )]);
     rebuilt(&mut a);
     tap(&mut a, &Click::Network("KM-Office".into()));
     let field = a.built().wifi_password.unwrap();
@@ -167,7 +179,10 @@ fn s03_the_connected_network_is_left_and_every_state_has_its_way_out() {
     a.model.net = Some(off);
     a.model.quick.set(Toggle::Wifi, false);
     rebuilt(&mut a);
-    assert_eq!(tap(&mut a, &Click::WifiOn), vec![Effect::Set(Toggle::Wifi, true)]);
+    assert_eq!(
+        tap(&mut a, &Click::WifiOn),
+        vec![Effect::Set(Toggle::Wifi, true)]
+    );
     // no adapter: the way out is said, no dead button
     a.model.net = Some(NetState::default());
     rebuilt(&mut a);
@@ -238,7 +253,10 @@ fn s24_the_shield_shows_only_when_security_needs_the_person() {
         ..SecurityFacts::default()
     });
     let mut a = app(Lang::En, ThemeKind::Dark, m);
-    assert!(said(&mut a).contains("Security needs you"), "the shield's dot");
+    assert!(
+        said(&mut a).contains("Security needs you"),
+        "the shield's dot"
+    );
     tap(&mut a, &Click::Status);
     assert_eq!(
         tap(&mut a, &Click::Security),
@@ -253,14 +271,20 @@ fn s14_s25_the_lock_screen_names_apps_and_claims_only_what_is_proven() {
     let mut a = app(Lang::En, ThemeKind::Dark, m.clone());
     let text = said(&mut a);
     assert!(text.contains("Phone") && text.contains("An app"), "{text}");
-    assert!(!text.contains("x.chat.foreign") && !text.contains("org.ultar"), "{text}");
+    assert!(
+        !text.contains("x.chat.foreign") && !text.contains("org.ultar"),
+        "{text}"
+    );
     assert!(!text.contains("Encrypted"), "nothing proven: no line");
     m.signs.facts = Some(SecurityFacts {
         encrypted: Some(true),
         ..SecurityFacts::default()
     });
     let mut a = app(Lang::En, ThemeKind::Dark, m.clone());
-    assert!(!said(&mut a).contains("Encrypted"), "the start chain is not proven");
+    assert!(
+        !said(&mut a).contains("Encrypted"),
+        "the start chain is not proven"
+    );
     m.signs.facts = Some(SecurityFacts {
         encrypted: Some(true),
         boot_verified: Some(true),
@@ -280,10 +304,18 @@ fn b10_only_tiles_and_sliders_with_their_ability_are_shown() {
     m.hardware.torch = false;
     m.hardware.brightness = false;
     let mut a = quick(Lang::En, m);
-    for t in [Toggle::Bluetooth, Toggle::MobileData, Toggle::Torch, Toggle::Vpn] {
+    for t in [
+        Toggle::Bluetooth,
+        Toggle::MobileData,
+        Toggle::Torch,
+        Toggle::Vpn,
+    ] {
         assert!(a.built().node(&Click::Toggle(t)).is_none(), "{t:?}");
     }
-    assert!(a.built().brightness.is_none(), "no panel brightness: no slider");
+    assert!(
+        a.built().brightness.is_none(),
+        "no panel brightness: no slider"
+    );
     assert!(a.built().volume.is_some());
     // the volume says its value (B10)
     assert!(said(&mut a).contains("50%"));

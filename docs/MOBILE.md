@@ -31,10 +31,11 @@ Alle drei gehören zur Ausgabe `phone` (`editions = ["phone"]`); `desktop.toml`,
 
 | Bildschirm | Inhalt |
 |---|---|
-| Sperrbildschirm | Datum, Punktmatrix-Uhr, Hijri-Datum; wartende Mitteilungen nur mit App und Anzahl (Inhalt verborgen); Entsperren; nach oben wischen = Anmeldung |
+| Sperrbildschirm | Datum, Punktmatrix-Uhr, Hijri-Datum; wartende Mitteilungen nur mit App-Name (nie Kennung) und Anzahl (Inhalt verborgen); Entsperren; Notruf (`call.emergency`, ohne Nummer) wenn das Funknetz ihn tragen kann (`call.state`); Zeile „Verschlüsselt · Startkette geprüft“ nur wenn `security.state` beides belegt; nach oben wischen = Anmeldung |
 | Anmeldung | Bild und Name, Feld für Kennwort oder PIN mit Fehler und Wartezeit, Entsperren, Kennwort ↔ PIN, Zurück |
-| Startbildschirm | Ultar-Zeichen am Anfang, Punktmatrix-Uhr mit Datum und Hijri-Datum am Ende; Karten „Als Nächstes“ (nächster Termin des Tages) und „Gerät“ (CPU, RAM, Akku); Suche mit Sprachsuche; App-Raster mit 4 Spalten in **Seiten** mit Punkten; Dock (4 Apps, Telefon am Ende) |
-| Schnelleinstellungen | Uhrzeit und Datum, Einstellungen, Ein/Aus-Menü (Neu starten, Ausschalten, Sperren); große Kacheln WLAN und mobile Daten (mit „mehr“ → Einstellungsseite); runde Schalter in 4 Spalten; Helligkeit und Lautstärke; Mitteilungen mit „Alle löschen“ |
+| Statusleiste | Uhr; Schild (Warnfarbe) nur wenn `security.state` Aufmerksamkeit braucht; Netz/Mobilfunk (`modem.summary`)/WLAN/Akku; am Ende bleibt der Platz der Aufnahme-Punkte frei – die Punkte zeichnet der Compositor (`Request::SensorMarks`, Kamera grün, Mikrofon orange, Bildschirm blau) |
+| Startbildschirm | Suche oben; Ultar-Zeichen, Punktmatrix-Uhr mit Datum und Hijri-Datum; Karten „Als Nächstes“ und „Gerät“; App-Raster mit 4 Spalten in **Seiten** mit Punkten; Favoritenzeile (Dock, 4 Apps, Telefon am Ende); Wisch von der Unterkante = Zuletzt verwendet |
+| Schnelleinstellungen | Uhrzeit und Datum, Einstellungen, Ein/Aus-Menü; „Wer nimmt auf“ (App-Name, nie Kennung, mit „Beenden“) und Sicherheitszeile nur bei belegtem Zustand; große Kacheln WLAN (Pfeil → **WLAN-Liste im selben Blatt**, Modell `ultar-netui`: Liste, Verbinden, Kennwort mit Fehlergrund, Trennen, Zustände laden/leer/aus/kein Adapter), mobile Daten, Verbund; runde Schalter (Bluetooth, Flugmodus, Nicht stören, **Dunkel/Hell** über `ultar-look`, Nachtlicht, Energiesparen, Standort, VPN, Taschenlampe) – nur Kacheln mit Fähigkeit; Helligkeit und Lautstärke mit Wert, nur wenn einstellbar; Mitteilungen |
 | Zuletzt verwendet | neueste zuerst, öffnen oder schließen, „Alle schließen“ |
 | Suche | Zurück, Suchfeld, passende Apps im Raster |
 
@@ -47,11 +48,14 @@ mobilen Daten, ohne Bluetooth kein Bluetooth, ohne Akku kein Energiesparen.
 | Was | Quelle |
 |---|---|
 | Apps | `launcher.list`; starten/schließen `launcher.start` / `launcher.stop` |
-| WLAN, Flugmodus | `net.state`; schalten `net.set_wifi`, `net.set_airplane` |
+| WLAN, Flugmodus | `net.state`, `net.wifi`; schalten `net.set_wifi`, `net.set_airplane`; Liste/Verbinden/Trennen `net.networks`, `net.known`, `net.join`, `net.disconnect` (Modell `ultar-netui`, Anfragen im eigenen Faden) |
+| Aufnahme-Punkte, Schild | `sensor.camera`, `audio.mic_state`, `mesh.view_state`, `security.state` → `Request::SensorMarks` an den Compositor |
+| Aussehen | `ultar-look` (`appearance.theme.effective` …); die Thema-Kachel setzt `appearance.theme` |
+| VPN-Kachel | `vpn.state` (nur wenn nutzbar) |
 | Bluetooth | `bluetooth.state`; `bluetooth.set` |
 | Lautstärke | `audio.state`; `audio.set_volume` |
 | Akku | `power.state` |
-| Modem vorhanden | `modem.state` |
+| Modem vorhanden, Signal | `modem.summary` (die Shell darf `modem.state` nicht lesen) |
 | Nicht stören, Nachtlicht, Standort, Energiesparen | `settings.get` / `settings.set` / `settings.changed` |
 | Helligkeit | `display.<id>.brightness` (das Panel meldet sich per `settings.set_displays` an) |
 | Mitteilungen | `notify.list`, `notify.posted`, `notify.dismissed`; löschen `notify.dismiss` |
@@ -80,6 +84,13 @@ Gleicher Bus-Vertrag und gleiches Verhalten wie `ultar-sysdialog` des Desktops: 
 „Anzeige behalten?“ zu jeder offenen Anzeige-Änderung von `settings`, eine Frage nach der anderen; wer
 nicht rechtzeitig antwortet, bekommt die sichere Antwort (ablehnen, abbrechen, zurücknehmen). Die
 Entscheidungen trifft der gemeinsame Zustand `ultar-dialog-core` (der Desktop nutzt ihn ebenso).
+
+Thema: Sperrbildschirm, Systemdialoge und Hülle folgen `ultar-look` (`program/look.rs`), `--light` gilt nur, bis
+der Einstellungsdienst das wirksame Thema genannt hat.
+
+Sicherheitsrahmen: nur der Compositor zeichnet ihn, nur um Flächen der Rolle `SystemDialog` (Recht
+`ui.system-dialog`). Im Handy-Modus liegt der Dialog um die Rahmenbreite eingerückt im Arbeitsbereich, damit der
+Ring an allen vier Seiten sichtbar ist (`tests/phone_mode.rs`).
 
 Darstellung (Board `CompactMeshIncoming`, `docs/ui/mesh.md` §2.4): eine `SystemDialog`-Fläche unter der
 vertrauenswürdigen Titelleiste des Compositors, im Handy-Modus über den ganzen Arbeitsbereich. Oben der

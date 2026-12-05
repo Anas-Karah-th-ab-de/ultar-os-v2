@@ -100,7 +100,9 @@ fn secure_line(b: &mut Builder<'_>, parent: NodeId) -> Result<(), UiError> {
         Flex::row().gap(Space::S8).cross(CrossAlign::Center),
         Sizing::AUTO,
     )?;
-    let shield = Icon::new(IconId::Shield).small().color(ColorRole::Protected);
+    let shield = Icon::new(IconId::Shield)
+        .small()
+        .color(ColorRole::Protected);
     b.add(row, shield, Sizing::AUTO)?;
     let text = Text::new(Label::key("mobile.lock.secure"))
         .spec(TextSpec::new(TypeSize::S12))

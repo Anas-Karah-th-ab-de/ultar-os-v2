@@ -5,9 +5,9 @@
 use crate::model::apps::{self, App};
 use crate::model::quick::Toggle;
 use crate::model::{Mobile, Note};
-use ultar_bus::messages::shell::ShellWindows;
 use ultar_bus::messages::call::Cellular;
 use ultar_bus::messages::modem::ModemSummary;
+use ultar_bus::messages::shell::ShellWindows;
 use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::messages::{calendar, net, notify};
 use ultar_bus::{Text, TextArg};

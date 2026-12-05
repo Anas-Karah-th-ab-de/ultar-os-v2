@@ -37,7 +37,12 @@ pub fn who(m: &Mobile, user: &User) -> Label {
     if let Some(app) = m.app(&id) {
         return super::app_label(app);
     }
-    match m.windows.iter().rev().find(|w| w.app == id && !w.title.is_empty()) {
+    match m
+        .windows
+        .iter()
+        .rev()
+        .find(|w| w.app == id && !w.title.is_empty())
+    {
         Some(w) => Label::data(&w.title),
         None => Label::key("mobile.signs.an_app"),
     }
@@ -83,7 +88,11 @@ pub fn section(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), Ui
         let spec = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
         let title = Text::new(Label::key("mobile.signs.attention")).spec(spec);
         b.add(col, title, Sizing::AUTO)?;
-        b.add(col, small(Label::key("mobile.signs.attention_hint")), Sizing::AUTO)?;
+        b.add(
+            col,
+            small(Label::key("mobile.signs.attention_hint")),
+            Sizing::AUTO,
+        )?;
         let open = Button::new(Label::key("mobile.signs.open")).variant(ButtonVariant::Quiet);
         b.click(row, open, Sizing::AUTO, Click::Security)?;
     }

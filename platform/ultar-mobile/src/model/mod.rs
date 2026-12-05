@@ -462,7 +462,8 @@ mod tests {
         let mut m = open();
         m.go(Screen::Quick);
         m.panel = Some(Panel::Wifi);
-        m.wifi.ask_password("KM", ultar_bus::messages::net::WifiSecurity::Wpa2Personal);
+        m.wifi
+            .ask_password("KM", ultar_bus::messages::net::WifiSecurity::Wpa2Personal);
         m.back();
         assert!(m.wifi.joining.is_none() && m.panel == Some(Panel::Wifi));
         m.back();

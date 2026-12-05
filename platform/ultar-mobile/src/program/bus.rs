@@ -6,8 +6,8 @@
 //! functions of their own, tested without a bus.
 
 pub use super::bus_map::{
-    apply_modem, apply_net, apply_vpn, apps_from, bars, launcher_id, next_of, note_from,
-    shell_id, text_of,
+    apply_modem, apply_net, apply_vpn, apps_from, bars, launcher_id, next_of, note_from, shell_id,
+    text_of,
 };
 use crate::app::Effect;
 use crate::model::quick::Toggle;
@@ -20,8 +20,8 @@ use ultar_bus::messages::mesh_view::ViewState;
 use ultar_bus::messages::net::{JoinOutcome, NetworkInfo, WifiLink};
 use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::sensor::CameraUse;
-use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::messages::shell::ShellWindows;
+use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::messages::{
     audio, bluetooth, calendar, launcher, lock, mesh, modem, net, notify, power, settings,
 };

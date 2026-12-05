@@ -85,9 +85,11 @@ fn states() -> Vec<(&'static str, Mobile)> {
     none.net = Some(NetState::default());
     out.push(("wifi-no-adapter", none));
     let mut join = list.clone();
-    join.wifi.ask_password("Home-5G", WifiSecurity::Wpa3Personal);
+    join.wifi
+        .ask_password("Home-5G", WifiSecurity::Wpa3Personal);
     join.wifi.begin_join(true);
-    join.wifi.joined("Home-5G", Some(JoinOutcome::WrongPassword));
+    join.wifi
+        .joined("Home-5G", Some(JoinOutcome::WrongPassword));
     out.push(("wifi-join-error", join));
     let mut lock = sample(true);
     lock.signs.facts = Some(SecurityFacts {
