@@ -251,7 +251,6 @@ impl Widget {
             self,
             Widget::Button(_)
                 | Widget::IconButton(_)
-                | Widget::Switch(_)
                 | Widget::Select(_)
                 | Widget::Slider(_)
                 | Widget::TextField(_)
@@ -293,6 +292,7 @@ impl Widget {
 
     /// `true` for widgets that dim themselves when disabled; the toolkit draws them as one
     /// group so the whole brick is at the disabled opacity (fill and border dimmed once).
+    /// A switch draws its own disabled look (neutral track and lock, finding N6).
     pub fn dims_when_disabled(&self) -> bool {
         matches!(
             self,
