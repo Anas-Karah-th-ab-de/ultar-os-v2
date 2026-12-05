@@ -207,6 +207,7 @@ fn dialog_surfaces(lang: Lang, problems: &mut Vec<String>) {
                 app_id: "org.ultar.settings".into(),
                 app_name: "Settings".into(),
                 action: ultar_bus::Text::key("desk.kbd.settings"),
+                subject: None,
             }),
         ),
         (

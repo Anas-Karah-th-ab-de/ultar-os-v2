@@ -183,6 +183,7 @@ impl Dialog for BusDialog {
             app_id: caller.to_owned(),
             app_name: caller.to_owned(),
             action,
+            subject: None,
         };
         match self.0.call(&call, Duration::from_millis(CALL_TIMEOUT_MS)) {
             Ok(reply) => reply.result,

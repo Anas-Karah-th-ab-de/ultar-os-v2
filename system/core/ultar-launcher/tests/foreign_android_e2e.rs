@@ -106,7 +106,7 @@ fn dialog(world: &World, stop: Arc<AtomicBool>) -> (Arc<AtomicBool>, Arc<Mutex<V
             } else {
                 AuthResult::Cancelled
             };
-            let _ = request.reply(&AuthenticateReply { result });
+            let _ = request.reply(&AuthenticateReply::plain(result));
         }
     });
     (authorize, asked)

@@ -136,7 +136,7 @@ pub fn auth(
     now_ms: u64,
 ) -> Result<(), UiError> {
     let tr = b.ui.translator().clone();
-    let action = label_of(&a.action, &tr).resolve(&tr).into_owned();
+    let action = label_of(&a.shown(), &tr).resolve(&tr).into_owned();
     let args = [("app", a.app_name.as_str()), ("action", action.as_str())];
     let text = Label::key_with("mobile.dialog.auth.text", &args);
     b.texts(Label::key("mobile.dialog.auth.title"), text)?;

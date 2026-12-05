@@ -8674,6 +8674,7 @@ version = "0.9.0"
 dependencies = [
  "postcard",
  "serde",
+ "sha2 0.10.9",
  "toml 0.8.23",
  "ultar-i18n",
  "ultar-sys",
@@ -8902,6 +8903,7 @@ dependencies = [
 name = "ultar-dialog-core"
 version = "0.9.0"
 dependencies = [
+ "getrandom 0.2.17",
  "ultar-bus",
 ]
 

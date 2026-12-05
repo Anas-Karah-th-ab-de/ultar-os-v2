@@ -64,6 +64,7 @@ fn questions() -> Vec<(&'static str, Question)> {
                 app_id: "org.ultar.settings".into(),
                 app_name: "Settings".into(),
                 action: ultar_bus::Text::key("mobile.power.restart"),
+                subject: None,
             }),
         ),
         ("bt-consent", pairing(PairQuestion::Consent)),

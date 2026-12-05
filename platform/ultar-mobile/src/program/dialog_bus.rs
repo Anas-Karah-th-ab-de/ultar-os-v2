@@ -12,7 +12,7 @@ use ultar_bus::messages::settings::{
     Changed, Confirm, PendingConfirmation, PendingResolved, Revert, Set,
 };
 use ultar_bus::messages::sysdialog::{
-    AskPermission, Authenticate, AuthenticateReply, Decision, PermissionReply, SERVICE,
+    AskPermission, Authenticate, Decision, PermissionReply, SERVICE,
 };
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
 use ultar_dialog_core::{Answer, Question};
@@ -160,7 +160,7 @@ fn decode(request: &IncomingRequest) -> Option<Question> {
 pub fn reply(call: IncomingRequest, answer: Answer) {
     let _ = match answer {
         Answer::Permission(decision) => call.reply(&PermissionReply { decision }),
-        Answer::Authenticate(result) => call.reply(&AuthenticateReply { result }),
+        Answer::Authenticate(reply) => call.reply(&reply),
         Answer::Keep(_) => call.reply(&PermissionReply {
             decision: Decision::Deny,
         }),

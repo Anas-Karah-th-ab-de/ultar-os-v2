@@ -263,7 +263,7 @@ fn serve_dialog(
                     return;
                 }
             };
-            let _ = r.reply(&AuthenticateReply { result });
+            let _ = r.reply(&AuthenticateReply::plain(result));
         },
     );
 }
