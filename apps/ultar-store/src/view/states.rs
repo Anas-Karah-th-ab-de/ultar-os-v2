@@ -89,7 +89,7 @@ pub(crate) fn no_results_panel(
                 "store.search.no-results",
                 &[("query", &store.query)],
             ))
-            .spec(TextSpec::title(TypeSize::S16)),
+            .spec(TextSpec::title(TypeSize::S17)),
         )?;
         ui.add(
             inner,
@@ -115,7 +115,7 @@ fn installed_list(
 ) -> Result<(), UiError> {
     ui.add(
         parent,
-        Text::new(Label::key("store.installed.header")).spec(TextSpec::title(TypeSize::S16)),
+        Text::new(Label::key("store.installed.header")).spec(TextSpec::title(TypeSize::S17)),
     )?;
     let list = ui.add_sized(
         parent,
@@ -150,7 +150,7 @@ pub(crate) fn offline_panel(
     ui.add(src, Icon::new(IconId::Usb).color(ColorRole::TextMuted))?;
     let src_text = ui.add_sized(src, Flex::column().gap(Space::S4), Sizing::grow(1))?;
     ui.add(src_text, Text::new(Label::key("store.offline.sources")))?;
-    muted(ui, src_text, Label::key("store.offline.usb"), TypeSize::S12)?;
+    muted(ui, src_text, Label::key("store.offline.usb"), TypeSize::S13)?;
     let browse = ui.add(src, Button::new(Label::key("store.offline.browse")))?;
     hits.bind(browse, StoreAction::Offline);
     Ok(())
@@ -185,7 +185,7 @@ pub(crate) fn error_panel(
             ui,
             body,
             Label::key_with("store.log.saved", &[("path", path)]),
-            TypeSize::S12,
+            TypeSize::S13,
         )?;
     }
     installed_list(ui, body, store, hits)?;
@@ -224,10 +224,10 @@ pub(crate) fn no_space_panel(
     }
     ui.add(
         body,
-        Text::new(Label::key("store.free.heading")).spec(TextSpec::title(TypeSize::S16)),
+        Text::new(Label::key("store.free.heading")).spec(TextSpec::title(TypeSize::S17)),
     )?;
     free_lines(ui, body, store, hits)?;
-    muted(ui, body, Label::key("store.free.note"), TypeSize::S12)?;
+    muted(ui, body, Label::key("store.free.note"), TypeSize::S13)?;
     let actions = ui.add(body, Flex::row().gap(Space::S8).main(MainAlign::End))?;
     let cancel = ui.add(
         actions,
@@ -243,12 +243,7 @@ pub(crate) fn no_space_panel(
 }
 
 /// One checkbox line per thing that can be freed, with its size (`store.free.item`).
-fn free_lines(
-    ui: &mut Ui,
-    body: NodeId,
-    store: &Store,
-    hits: &mut HitMap,
-) -> Result<(), UiError> {
+fn free_lines(ui: &mut Ui, body: NodeId, store: &Store, hits: &mut HitMap) -> Result<(), UiError> {
     let items_box = ui.add(body, Card::padded())?;
     let items_col = ui.add_sized(items_box, Flex::column().gap(Space::S4), Sizing::grow(1))?;
     for entry in &store.free.entries {
@@ -274,7 +269,7 @@ fn free_lines(
 /// way to Settings › Storage (`store.storage.open`) next to Cancel – no "free" button that
 /// would free nothing.
 fn nothing_to_free(ui: &mut Ui, body: NodeId, hits: &mut HitMap) -> Result<(), UiError> {
-    muted(ui, body, Label::key("store.free.none"), TypeSize::S14)?;
+    muted(ui, body, Label::key("store.free.none"), TypeSize::S15)?;
     let actions = ui.add(body, Flex::row().gap(Space::S8).main(MainAlign::End))?;
     let cancel = ui.add(
         actions,

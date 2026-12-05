@@ -79,7 +79,7 @@ pub(crate) fn wide_root(
     let head = ui.add(page, Flex::row().gap(Space::S16).cross(CrossAlign::Center))?;
     ui.add(
         head,
-        Text::new(Label::key(page_title_key(store))).spec(TextSpec::title(TypeSize::S24)),
+        Text::new(Label::key(page_title_key(store))).spec(TextSpec::title(TypeSize::S20)),
     )?;
     ui.add_sized(head, Flex::row(), Sizing::grow(1))?;
     search_field(ui, head, store, hits, Some(320.0))?;
@@ -163,7 +163,7 @@ pub(crate) fn compact_root(
     let title_box = ui.add_sized(head, Flex::column().gap(Space::S4), Sizing::grow(1))?;
     ui.add(
         title_box,
-        Text::new(Label::key("app.store.name")).spec(TextSpec::title(TypeSize::S24)),
+        Text::new(Label::key("app.store.name")).spec(TextSpec::title(TypeSize::S20)),
     )?;
     let more = bind_add(
         ui,
@@ -195,7 +195,7 @@ pub(crate) fn compact_root(
 pub(crate) fn page_title_only(ui: &mut Ui, parent: NodeId) -> Result<(), UiError> {
     ui.add(
         parent,
-        Text::new(Label::key("store.discover.title")).spec(TextSpec::title(TypeSize::S24)),
+        Text::new(Label::key("store.discover.title")).spec(TextSpec::title(TypeSize::S20)),
     )?;
     Ok(())
 }

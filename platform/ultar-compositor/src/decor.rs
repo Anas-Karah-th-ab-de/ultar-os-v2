@@ -248,7 +248,7 @@ impl DecorRenderer {
             mark.max(BUTTON_ROW as f32)
         };
         let room = (width - start - end).max(0.0);
-        let spec = TextSpec::new(TypeSize::S14).overflow(Overflow::Ellipsis);
+        let spec = TextSpec::new(TypeSize::S15).overflow(Overflow::Ellipsis);
         let layout = painter.layout(&key.title, spec, Some(room));
         let x = if rtl { end } else { start };
         let text_rect = ultar_ui::Rect::new(x, 0.0, room, TITLEBAR as f32);
@@ -295,7 +295,7 @@ impl DecorRenderer {
         let rtl = self.rtl();
         let label = self.labels.text(Label::Badge(badge));
         let (s4, s8) = (Space::S4.points(), Space::S8.points());
-        let spec = TextSpec::new(TypeSize::S12).overflow(Overflow::Ellipsis);
+        let spec = TextSpec::new(TypeSize::S13).overflow(Overflow::Ellipsis);
         let mut env = PaintEnv::new(self.lang, self.theme);
         env.scale = scale;
         let room = crate::origin_tag::MAX_TEXT;
@@ -371,7 +371,7 @@ impl DecorRenderer {
         painter.fill(card, None, painter.color(ColorRole::Raised));
         let edge_line = ultar_ui::Rect::new(0.0, NUMBER_CARD - 4.0, NUMBER_CARD, 4.0);
         painter.fill(edge_line, None, painter.color(ColorRole::Accent));
-        let spec = TextSpec::new(TypeSize::S32);
+        let spec = TextSpec::new(TypeSize::S28);
         let layout = painter.layout(&number.to_string(), spec, Some(NUMBER_CARD));
         let text = painter.color(ColorRole::Text);
         painter.text(&layout, card, TextAlign::Center, text);

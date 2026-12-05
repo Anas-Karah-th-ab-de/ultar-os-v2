@@ -20,7 +20,7 @@ use ultar_ui::widgets::{
 /// Small muted text.
 pub(crate) fn small(label: Label) -> Text {
     Text::new(label)
-        .spec(TextSpec::new(TypeSize::S12).overflow(Overflow::Wrap))
+        .spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap))
         .color(ColorRole::TextMuted)
 }
 
@@ -47,7 +47,7 @@ pub(crate) fn header(b: &mut Builder<'_>, root: NodeId, model: &Model) -> Result
         Sizing::grow(0).with_height(size::TITLEBAR_HEIGHT),
     )?;
     // Phone: title at the start, own number at the end (no window buttons, no centring).
-    let title = heading(Label::key("phone.title"), TypeSize::S14, Weight::Semibold);
+    let title = heading(Label::key("phone.title"), TypeSize::S15, Weight::Semibold);
     if b.compact() {
         b.add(bar, title.clone(), Sizing::grow(1))?;
     }
@@ -58,7 +58,7 @@ pub(crate) fn header(b: &mut Builder<'_>, root: NodeId, model: &Model) -> Result
     )?;
     if let Some(own) = model.state.lines.own_number.as_deref() {
         b.add(start, small(Label::key("phone.my_number")), Sizing::AUTO)?;
-        let number = mono(Label::data(own), TypeSize::S12).color(ColorRole::TextMuted);
+        let number = mono(Label::data(own), TypeSize::S13).color(ColorRole::TextMuted);
         b.add(start, number, Sizing::AUTO)?;
         let copy = IconButton::new(IconId::Copy, Label::key("phone.copy"));
         b.click(start, copy, Sizing::AUTO, Click::CopyNumber)?;

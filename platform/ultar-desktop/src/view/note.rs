@@ -35,7 +35,7 @@ pub enum Style {
 
 fn small(label: Label) -> Text {
     Text::new(label)
-        .spec(TextSpec::new(TypeSize::S12).overflow(Overflow::Wrap))
+        .spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap))
         .color(ColorRole::TextMuted)
 }
 
@@ -81,7 +81,7 @@ pub fn card(
         .add_sized(card, Flex::column().gap(Space::S4), Sizing::grow(1))?;
     header(view, body, (name, note), now, style)?;
     let title = Text::new(label_of(&note.title, tr)).spec(
-        TextSpec::new(TypeSize::S14)
+        TextSpec::new(TypeSize::S15)
             .weight(Weight::Semibold)
             .overflow(Overflow::Wrap),
     );

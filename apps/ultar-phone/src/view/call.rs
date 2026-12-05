@@ -104,9 +104,9 @@ pub(crate) fn incoming(
         Sizing::AUTO,
     )?;
     let size = if b.compact() {
-        TypeSize::S24
+        TypeSize::S20
     } else {
-        TypeSize::S32
+        TypeSize::S28
     };
     b.add(
         names,
@@ -116,7 +116,7 @@ pub(crate) fn incoming(
     if model.call_name(call).is_some() {
         b.add(
             names,
-            mono(Label::data(&call.number), TypeSize::S16),
+            mono(Label::data(&call.number), TypeSize::S17),
             Sizing::AUTO,
         )?;
     }

@@ -210,8 +210,8 @@ impl Arrangement {
 /// The lines of an item: tag, title, caption. A tile is as large as its display: its lines are
 /// cut with "…" when they do not fit (S29).
 fn item_lines(item: &ArrangedItem) -> Vec<(&Label, TextSpec, ColorRole)> {
-    let small = TextSpec::new(TypeSize::S12).overflow(Overflow::Ellipsis);
-    let title_spec = TextSpec::title(TypeSize::S24).overflow(Overflow::Ellipsis);
+    let small = TextSpec::new(TypeSize::S13).overflow(Overflow::Ellipsis);
+    let title_spec = TextSpec::title(TypeSize::S20).overflow(Overflow::Ellipsis);
     [
         item.tag
             .as_ref()

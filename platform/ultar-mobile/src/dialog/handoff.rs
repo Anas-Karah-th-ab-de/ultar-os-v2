@@ -76,7 +76,7 @@ fn offered(b: &mut Sheet<'_>, body: NodeId, p: &AskHandoff) -> Result<(), UiErro
     let icon = Icon::new(IconId::KindText).color(ColorRole::TextMuted);
     b.add(card, icon, Sizing::AUTO)?;
     let column = b.add(card, Flex::column(), Sizing::grow(1))?;
-    let strong = TextSpec::new(TypeSize::S14)
+    let strong = TextSpec::new(TypeSize::S15)
         .weight(Weight::Semibold)
         .overflow(Overflow::Wrap);
     b.add(

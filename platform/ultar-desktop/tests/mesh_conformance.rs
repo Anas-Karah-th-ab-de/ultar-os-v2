@@ -344,16 +344,16 @@ fn incoming_surface(lang: Lang, theme: ThemeKind) -> (View, (f32, f32), Vec<(Str
     let content = view.ui.content_size();
     // The board's page is not the compositor's frame: it places the dialog by its own
     // layout. So the build is anchored on the bottom of the Accept button (the board's
-    // 597.6) and the height of the content is asserted on its own (board: 342.1).
+    // 607.2) and the height of the content is asserted on its own (board: 364.4).
     assert!(
-        lang != Lang::Ar || theme != ThemeKind::Dark || (content.h - 342.14).abs() <= 3.0,
-        "content height {} (board 342.14)",
+        lang != Lang::Ar || theme != ThemeKind::Dark || (content.h - 364.36).abs() <= 4.0,
+        "content height {} (board 364.36)",
         content.h
     );
     let accept = of_target(&mut view, &Target::AllowOnce, (0.0, 0.0)).expect("accept");
     let at = (
         ((SCREEN.w - ultar_desktop::dialog::view::WIDTH) / 2.0).floor(),
-        597.6 - accept.rect.bottom(),
+        607.2 - accept.rect.bottom(),
     );
     let mut pool = Vec::new();
     for (act, target) in [

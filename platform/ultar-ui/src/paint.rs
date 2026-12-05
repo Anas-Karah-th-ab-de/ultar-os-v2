@@ -120,9 +120,22 @@ impl PaintEnv {
         crate::pack::palette(self.theme)
     }
 
+    /// The size of `size` text in logical points for this language: Arabic-script text is
+    /// set `type.arabic_offset` points larger (design plan §3.2 "Arabisch je +1": Naskh has a
+    /// smaller x-height than Latin and would look one step smaller at the same size).
+    /// Large text (`text_scale`) applies on top; the device scale does not.
+    pub fn type_points(&self, size: crate::tokens::TypeSize) -> f32 {
+        let offset = if self.lang.is_arabic_script() {
+            f32::from(typography::ARABIC_OFFSET)
+        } else {
+            0.0
+        };
+        (size.points() + offset) * self.text_scale
+    }
+
     /// The pixel text style for a spec.
     /// Arabic smaller than the body size is drawn one weight step heavier (token
-    /// `type.small_weight_arabic`): Naskh at 12 points has 30 % less ink than Latin.
+    /// `type.small_weight_arabic`): Naskh at 13 points has 30 % less ink than Latin.
     pub fn text_style(&self, spec: TextSpec) -> TextStyle {
         let small_arabic = self.lang.is_arabic_script() && spec.size < typography::BODY;
         let weight = if small_arabic && spec.weight == Weight::Regular {
@@ -130,11 +143,10 @@ impl PaintEnv {
         } else {
             spec.weight
         };
-        let mut style =
-            TextStyle::new(spec.size.points() * self.text_scale * self.scale, self.lang)
-                .with_weight(weight)
-                .with_role(spec.role)
-                .with_overflow(spec.overflow);
+        let mut style = TextStyle::new(self.type_points(spec.size) * self.scale, self.lang)
+            .with_weight(weight)
+            .with_role(spec.role)
+            .with_overflow(spec.overflow);
         style.direction = self.direction;
         style
     }

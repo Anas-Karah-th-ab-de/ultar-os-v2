@@ -6,12 +6,12 @@
 use super::style::{self, Visual};
 use super::{Label, MeasureCx, PaintCx};
 use crate::geom::{Point, Rect, Size};
-use crate::icon::{IconId, QuarterTurns};
+use crate::icon::IconId;
 use crate::paint::{Painter, TextSpec};
 use crate::text::TextAlign;
 use crate::tokens::{size, ColorRole, Radius, Space, TypeSize};
 
-const NAME: TextSpec = TextSpec::new(TypeSize::S12);
+const NAME: TextSpec = TextSpec::new(TypeSize::S13);
 
 /// Lines of the name below the tile.
 pub const NAME_LINES: f32 = 2.0;
@@ -53,12 +53,8 @@ pub(super) fn paint(
     let side = f32::from(side);
     let top = rect.y + Space::S8.points();
     let tile = Rect::new(rect.x + (rect.w - side) / 2.0, top, side, side);
-    let raised = p.color(ColorRole::Raised);
-    p.fill(tile, Some(Radius::Control), raised);
-    let line = p.color(ColorRole::Line);
-    p.stroke(tile, Some(Radius::Control), p.hairline(), line);
+    super::app_symbol::paint(p, tile, icon);
     let fg = p.color(ColorRole::Text);
-    p.icon(icon, tile, side / 2.0, QuarterTurns::None, fg);
     let below_top = tile.bottom() + Space::S8.points();
     let below = Rect::new(
         rect.x + Space::S4.points(),

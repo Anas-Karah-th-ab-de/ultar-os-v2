@@ -141,20 +141,18 @@ fn colours_are_the_boards_token_colours() {
         let mut h = Harness::new(Lang::Ar, theme);
         let size = h.bar.ui.size();
         let c = render(&mut h.bar, size);
-        // Bar background `bar`, hairline `line` on top, idle tile `raised`.
+        // Bar background `bar`, hairline `line` on top; an idle tile is quiet ("Ultar Klar":
+        // no fill at rest, the app symbol inside).
         assert_eq!(pixel(&c, 600.0, 3.0), role(theme, ColorRole::Bar));
         assert_eq!(pixel(&c, 600.0, 0.0), role(theme, ColorRole::Line));
         let t = rect(&h.bar, &Target::App(1));
-        assert_eq!(
-            pixel(&c, t.x + 6.0, t.y + 6.0),
-            role(theme, ColorRole::Raised)
-        );
-        // Focused app's tile `hover`.
+        assert_eq!(pixel(&c, t.x + 2.0, t.y + 2.0), role(theme, ColorRole::Bar));
+        // The focused app's tile: no fill either, a short gold bar under the symbol.
         let f = rect(&h.bar, &Target::App(0));
-        assert_eq!(
-            pixel(&c, f.x + 6.0, f.y + 6.0),
-            role(theme, ColorRole::Hover)
-        );
+        assert_eq!(pixel(&c, f.x + 2.0, f.y + 2.0), role(theme, ColorRole::Bar));
+        let gold = (f.y as i32..f.bottom() as i32)
+            .any(|y| pixel(&c, f.x + f.w / 2.0, y as f32) == role(theme, ColorRole::AccentText));
+        assert!(gold, "{theme:?}: the active tile's gold bar");
         // The quick settings card is `surface`; a tile that is on is `accent`.
         h.shell.d.open = Open::Quick(QuickPage::Tiles);
         h.apply(Outcome::surfaces());

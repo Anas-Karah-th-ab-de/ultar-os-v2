@@ -73,7 +73,7 @@ fn steps(cx: &mut Cx<'_>, root: NodeId) -> Result<(), UiError> {
         .add(side, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
     cx.ui
         .add(brand, Icon::new(IconId::Mark).color(ColorRole::AccentText))?;
-    let title = TextSpec::title(TypeSize::S14).weight(Weight::Bold);
+    let title = TextSpec::title(TypeSize::S15).weight(Weight::Bold);
     cx.ui
         .add(brand, Text::new(k("installer.title")).spec(title))?;
     // The numbered list is indented at its start edge (boards: 40 = 32 + 8) and set 12

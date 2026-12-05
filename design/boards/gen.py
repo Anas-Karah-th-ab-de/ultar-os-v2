@@ -19,7 +19,16 @@ def g(n):
 _rd = TOK['radius']
 r_ctl, r_card, r_round = px(_rd['control']), px(_rd['card']), px(_rd['round'])
 _ty = TOK['type']
-f12, f14, f16, f20, f24, f32 = [px(v) for v in _ty['sizes']]
+class _Type:
+    """A type size of `[type] sizes`; Arabic-script boards set it `type.arabic_offset` larger (as the toolkit)."""
+    def __init__(self, v): self.v = v
+    def __str__(self): return px(self.v + (_ty['arabic_offset'] if cx.rtl and cx.lang == 'ar' else 0))
+    def __format__(self, spec): return format(str(self), spec)
+    def __add__(self, o): return str(self) + o
+    def __radd__(self, o): return o + str(self)
+# "Ultar Klar" steps: caption, body, subtitle, title, display (derived: the old names map onto them).
+f12, f14, f16, f20, f32 = [_Type(v) for v in _ty['sizes']]
+f24 = f20
 w4, w5, w6, w7 = _ty['weights']
 _sz = TOK['size']
 bar_h, title_h = px(_sz['bar_height']), px(_sz['titlebar_height'])
@@ -99,11 +108,20 @@ def uid(p='i'):
     return '%s%d' % (p, cx.uid)
 
 # ---------- icons ----------
-def ic(name, small=False, color='currentColor'):
-    d = ICONS[name]; s = IC_S if small else IC_L
+def ic(name, small=False, color='currentColor', size=None):
+    d = ICONS[name]; s = size or (IC_S if small else IC_L)
     ICON_USE.setdefault(name, set()).add(cx.name)
     flip = ' style="transform: scaleX(-1)"' if (d['mirror'] and cx.rtl) else ''
     return '<svg aria-hidden="true" data-icon="%s" width="%d" height="%d" viewBox="0 0 24 24" fill="none" stroke="%s" stroke-width="%s" stroke-linecap="round" stroke-linejoin="round"%s><path d="%s"></path></svg>' % (name, s, s, color, STROKE, flip, d['d'])
+_SIGN_GROUP = {sign: group for group, sign in TOK['apps'].values()}
+SYMBOL = _sz['target_pointer_min']   # app symbol in a list row or the bar (toolkit: size.target_pointer_min)
+SIGN_SHARE = _sz['icon'] / (_sz['target_touch_min'] - 2 * _sz['focus_ring'])   # derived (toolkit app_symbol.rs)
+def app_symbol(icon, side):
+    """App symbol ("Ultar Klar" §3.2, B9): square in the group colour ([apps] of tokens.toml), white sign."""
+    d = TOK['theme'][cx.theme.name]
+    tile = d[TOK['app_groups'][_SIGN_GROUP.get(icon, 'system')]]
+    return '<span aria-hidden="true" style="width: %dpx; height: %dpx; flex: none; border-radius: %s; background: %s; display: inline-flex; align-items: center; justify-content: center">%s</span>' % (
+        side, side, r_ctl, tile, ic(icon, color=d['on_app'], size=int(side * SIGN_SHARE + 0.5)))
 def mark(small=False):
     """Brand mark = Overview button (section 5.1)."""
     s = IC_S if small else IC_L
@@ -204,6 +222,13 @@ def ibtn(label, icon, a, active=False, state='', small=True, color=None, tab=Tru
     return '<button%s aria-label="%s"%s%s style="width: %s; height: %s; flex: none; border-radius: %s; display: inline-flex; align-items: center; justify-content: center; %s%s">%s</button>' % (
         act(a, label), plain(label), _aria_state(state), '' if tab else ' tabindex="-1"', size, size, r_ctl, css, '; color: %s' % color if color else '', ic('ring' if state == 'loading' else icon, small))
 def switch(on, label, a, state=''):
+    if state == 'disabled':
+        # "Ultar Klar" (finding N6): neutral track, never the accent; the knob in text_muted at its side, the lock in the free part.
+        knob = '<span style="width: %s; height: %s; border-radius: %s; background: %s"></span>' % (ic_s, ic_s, r_round, t.mute)
+        lock = ic('lock', True, t.mute)
+        inner = lock + knob if on else knob + lock
+        return '<button role="switch" aria-checked="%s" aria-label="%s"%s aria-disabled="true" style="width: %s; height: %s; flex: none; display: inline-flex; align-items: center; border-radius: %s"><span style="width: %s; height: %s; border-radius: %s; background: %s; border: %s solid %s; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 %s">%s</span></button>' % (
+            'true' if on else 'false', plain(label), act(a, label), s7, tgt, r_round, s7, ic_l, r_round, t.raised, HAIR, t.line, s1, inner)
     # On: a track in accent_text (3:1 on every background) with a surface knob; off: an outline in control_border with a text knob.
     track = t.acctext if on else t.raised; bd = t.acctext if on else t.ctl; knob = t.surface if on else t.text
     layer = {'hover': 'hover_overlay', 'pressed': 'pressed_overlay'}.get(state)
@@ -267,10 +292,10 @@ def row(label, subtext, control, last=False, icon=None):
 def cardhead(title, subtext='', end=''):
     return '<div style="padding: %s; display: flex; align-items: center; gap: %s; border-bottom: %s solid %s"><div style="flex: 1">%s%s</div>%s</div>' % (s4, s4, HAIR, t.line, h2(title), sub(subtext) if subtext else '', end)
 def navitem(icon, label, a, active=False):
-    """Sidebar item; the selection mark (accent_text, 4 x 16) at the end edge (approved round-2 board; the toolkit follows)."""
-    mark = '<span style="width: %s; height: %s; flex: none; border-radius: %s; background: %s"></span>' % (s1, ic_s, r_round, t.acctext if active else 'transparent')
-    return '<button%s%s style="width: 100%%; height: %s; flex: none; padding: 0 %s; box-sizing: border-box; border-radius: %s; display: flex; align-items: center; gap: %s; background: %s; font-weight: %d"><span style="display: inline-flex; color: %s">%s</span><span style="flex: 1">%s</span>%s</button>' % (
-        act(a, label), ' aria-current="page"' if active else '', tgt, s3, r_ctl, s3, t.hover if active else 'transparent', w6 if active else w4, t.text if active else t.mute, ic(icon, True), tx(label), mark)
+    """Sidebar item ("Ultar Klar" §3.4): the open page has the fill and the gold mark (accent_text, 4 x 16) at the start edge."""
+    mark = '<span style="position: absolute; inset-inline-start: 0; top: calc(50%% - %dpx); width: %s; height: %s; border-radius: %s; background: %s"></span>' % (IC_S // 2, s1, ic_s, r_round, t.acctext) if active else ''
+    return '<button%s%s style="position: relative; width: 100%%; height: %s; flex: none; padding: 0 %s; box-sizing: border-box; border-radius: %s; display: flex; align-items: center; gap: %s; background: %s; font-weight: %d">%s<span style="display: inline-flex; color: %s">%s</span><span style="flex: 1">%s</span></button>' % (
+        act(a, label), ' aria-current="page"' if active else '', tgt, s3, r_ctl, s3, t.hover if active else 'transparent', w6 if active else w4, mark, t.text if active else t.mute, ic(icon, True), tx(label))
 def sidebar(label, inner, width=70):
     return '<nav aria-label="%s" style="width: %s; flex: none; padding: %s; box-sizing: border-box; border-inline-end: %s solid %s; background: %s; display: flex; flex-direction: column; gap: %s; overflow-y: auto">%s</nav>' % (plain(label), g(width), s3, HAIR, t.line, t.bar, s1, inner)
 def searchbox(label, a, value='', width=None, state=''):
@@ -297,10 +322,13 @@ def S():
     return AR if cx.rtl else EN
 APPS = [('folder', 'files'), ('browser', 'browser'), ('terminal', 'terminal'), ('editor', 'editor'), ('bag', 'store'), ('gear', 'settings')]
 def tile(icon, label, a, run=0, active=False):
-    """Bar and dock tile: touch-sized target; dots below the icon = running windows (shape, not only colour)."""
-    dots = ''.join('<span style="width: %s; height: %s; border-radius: %s; background: %s"></span>' % (s1, s1, r_round, t.acctext if run else 'transparent') for _ in range(max(run, 1)))
-    return '<button%s aria-label="%s%s" style="width: %s; height: %s; flex: none; border-radius: %s; background: %s; border: %s solid %s; box-sizing: border-box; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: %s">%s<span style="display: flex; gap: %s">%s</span></button>' % (
-        act(a, label), plain(label), L(' (يعمل)', ' (running)') if run else '', touch, touch, r_ctl, t.hover if active else t.raised, HAIR, t.ctl if active else t.line, s1, ic(icon), s1, dots)
+    """Bar and dock tile ("Ultar Klar" §3.4): quiet touch target, the app symbol, muted dots = running windows; the active app a short gold bar."""
+    if active:
+        dots = '<span style="width: %s; height: %s; border-radius: %s; background: %s"></span>' % (s4, s1, r_round, t.acctext)
+    else:
+        dots = ''.join('<span style="width: %s; height: %s; border-radius: %s; background: %s"></span>' % (s1, s1, r_round, t.mute if run else 'transparent') for _ in range(max(run, 1)))
+    return '<button%s aria-label="%s%s" style="width: %s; height: %s; flex: none; border-radius: %s; box-sizing: border-box; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: %s">%s<span style="display: flex; gap: %s">%s</span></button>' % (
+        act(a, label), plain(label), L(' (يعمل)', ' (running)') if run else '', touch, touch, r_ctl, s1, app_symbol(icon, SYMBOL), s1, dots)
 def vsep():
     return '<span aria-hidden="true" style="width: %s; height: %s; background: %s"></span>' % (HAIR, ic_l, t.line)
 def status_button(extra=(), pressed=False):

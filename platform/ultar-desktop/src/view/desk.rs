@@ -211,7 +211,7 @@ pub fn rename(
         tr,
         geometry::centred,
         |view, card| {
-            let title = TextSpec::new(TypeSize::S16).weight(Weight::Semibold);
+            let title = TextSpec::new(TypeSize::S17).weight(Weight::Semibold);
             view.ui.add(
                 card,
                 Text::new(Label::key("desk.desk.rename.title")).spec(title),

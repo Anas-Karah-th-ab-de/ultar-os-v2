@@ -137,7 +137,7 @@ impl RadioGroup {
                 p.fill(Rect::new(edge_x, seg.y, ring, seg.h), None, accent);
             }
             let text = label.resolve(cx.tr);
-            let layout = p.layout(&text, TextSpec::new(TypeSize::S12), Some(w));
+            let layout = p.layout(&text, TextSpec::new(TypeSize::S13), Some(w));
             let h = layout.height / scale;
             let color = p.color(ColorRole::Text);
             let at = Rect::new(seg.x, seg.y + (seg.h - h) / 2.0, seg.w, h);
@@ -177,7 +177,7 @@ impl RadioGroup {
         if let Some(second) = self.second_line(index) {
             let spec = style::SMALL_TEXT;
             let lines = cx.text_size(second, spec, Some(self.text_width(width))).h;
-            text += lines.max(line(cx, TypeSize::S12));
+            text += lines.max(line(cx, TypeSize::S13));
             if self.layout == RadioLayout::Tiles {
                 text += TILE_GAP.points();
             }

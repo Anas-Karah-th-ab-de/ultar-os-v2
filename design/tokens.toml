@@ -1,4 +1,5 @@
-# Ultar OS design tokens – the ONE source of every visual value (docs/DESKTOP-SPEC.md §3).
+# Ultar OS design tokens v2 "Ultar Klar" – the ONE source of every visual value (docs/DESKTOP-SPEC.md §3,
+# UI-UMBAU-PLAN §3.2, docs/ui/STIL-ULTAR-KLAR.md).
 # The UI toolkit (platform/ultar-ui) and the design artboards are both generated from this file.
 # No colour, size or radius may be written anywhere else.
 
@@ -6,13 +7,14 @@
 values = [4, 8, 12, 16, 24, 32, 48]
 
 [radius]
-control = 8        # buttons, inputs, list rows
-card = 12          # cards, windows, sheets
+control = 10       # buttons, inputs, list rows
+card = 14          # cards, windows, sheets
 round = 9999       # switches, avatars, pills
 
 [type]
-sizes = [12, 14, 16, 20, 24, 32]
-body = 14
+sizes = [13, 15, 17, 20, 28]   # caption, body, subtitle, title, display
+body = 15
+arabic_offset = 1          # Arabic-script text is set this many points larger (Naskh looks smaller than Latin)
 line_height_latin = 1.5
 line_height_arabic = 1.6
 family_arabic_text = "Noto Naskh Arabic"
@@ -21,7 +23,7 @@ family_latin = "Noto Sans"
 family_mono = "Noto Sans Mono"
 family_mono_arabic = "Noto Sans Arabic"   # Arabic inside fixed-width text (Noto Sans Mono has no Arabic)
 weights = [400, 500, 600, 700]
-small_weight_arabic = 500  # Arabic below body size is drawn one step heavier (Naskh at 12 is light)
+small_weight_arabic = 500  # Arabic below body size is drawn one step heavier (Naskh at 13 is light)
 
 [size]
 bar_height = 56            # the single bar at the bottom (standard)
@@ -55,51 +57,61 @@ toast_action = 10000       # a toast with an action: longer, paused under pointe
 compact_max = 599
 medium_max = 1023
 
-[theme.dark]               # standard
+[theme.dark]               # standard "Noir"
 ground = "#0B0D11"
-bar = "#12151B"
-surface = "#171A21"
-raised = "#1F232C"
-hover = "#262B36"
-line = "#2E333E"           # decorative separators
+bar = "#14171D"            # the bar is a surface
+surface = "#14171D"        # cards, side bars
+raised = "#1B1F27"         # floating: menus, dialogs, sheets; neutral controls
+hover = "#232833"
+line = "#262B35"           # decorative separators, card edges
 control_border = "#6F7789" # borders of inputs and switches (>= 3:1 on surface)
-text = "#F2F0EA"
-text_muted = "#A9ADB8"
-accent = "#D4AF37"         # brand gold: the one main action, and "on"
+text = "#ECEEF2"
+text_muted = "#9AA1AD"
+accent = "#D4A72C"         # brand gold: the one main action, and "on"
 on_accent = "#14110A"
-accent_text = "#E3C55A"
+accent_text = "#D4A72C"
 info = "#7FB2FF"
 success = "#6FD08C"
-warning = "#F0B95A"
-danger = "#FF8A80"
+warning = "#E0A33A"
+danger = "#F06E66"
 protected = "#3DBE8B"      # security state only (R8): drawn by the compositor and the shell, never by apps
-app_system = "#D8C870"   # app icon family: system (settings, store, helper, privacy, drivers, updates)
-app_comms = "#4ADE80"   # app icon family: communication (phone, messages, contacts)
-app_work = "#7AB8FF"   # app icon family: web and work (browser, files, documents, editor, notes)
-app_media = "#FF6B6B"   # app icon family: media (camera, gallery, music, video)
+on_app = "#FFFFFF"         # the white sign on an app symbol
+app_system = "#647087"     # app symbol family (icon/family.rs): system
+app_internet = "#3071BA"   # internet
+app_office = "#1F7A81"     # office
+app_media = "#B44E62"      # media
+app_comms = "#7D60B6"      # communication
+app_tools = "#A06022"      # tools
+app_dev = "#5C69B9"        # development
+app_foreign = "#7B6D62"    # foreign apps (Android, Windows, Linux, Firefox)
 
 [theme.light]
-ground = "#E9EBEF"
-bar = "#F7F8FA"
+ground = "#F5F6F8"
+bar = "#FFFFFF"
 surface = "#FFFFFF"
-raised = "#F3F4F7"
-hover = "#E6E8EE"
-line = "#D5D9E0"
+raised = "#FFFFFF"         # floating surfaces carry the shadow level instead of a tone
+hover = "#EEF0F3"
+line = "#E3E6EB"
 control_border = "#767E90"
-text = "#15171C"
-text_muted = "#565C6B"
-accent = "#C9A227"
-on_accent = "#14110A"
-accent_text = "#785B00"
+text = "#14171D"
+text_muted = "#5B6270"
+accent = "#8A6700"
+on_accent = "#FFFFFF"
+accent_text = "#7A5B00"     # gold as text: >= 4.5:1 also on `line` (pressed)
 info = "#1E5CB9"
 success = "#1B6D36"
-warning = "#835500"
-danger = "#B3261E"
-protected = "#17784F"
-app_system = "#7A5F00"
-app_comms = "#12703A"
-app_work = "#1F5FBF"
-app_media = "#B5302A"
+warning = "#8F5400"
+danger = "#BB2B25"
+protected = "#146F49"
+on_app = "#FFFFFF"
+app_system = "#4F5C72"
+app_internet = "#235C9E"
+app_office = "#156569"
+app_media = "#9B3A4D"
+app_comms = "#6849A8"
+app_tools = "#864E15"
+app_dev = "#4553AC"
+app_foreign = "#65594E"
 
 [theme.contrast]           # accessibility.high_contrast (over either theme): text >= 7:1 everywhere
 ground = "#000000"
@@ -119,12 +131,17 @@ success = "#8CFFA8"
 warning = "#FFD166"
 danger = "#FFA099"
 protected = "#5CFFB4"
-app_system = "#FFE680"
-app_comms = "#7DFFA6"
-app_work = "#B3D6FF"
-app_media = "#FFA8A0"
+on_app = "#FFFFFF"
+app_system = "#465164"     # high contrast: white sign >= 7:1; the tile carries a `line` edge
+app_internet = "#1F508A"
+app_office = "#13595D"
+app_media = "#873344"
+app_comms = "#5C4094"
+app_tools = "#754413"
+app_dev = "#3D4997"
+app_foreign = "#594E44"
 
-[shadow]                   # one elevation level for everything that floats (CSS: 0 offset_y blur)
+[shadow]                   # the ONE level "floating" (menus, dialogs, sheets, tooltips; CSS: 0 offset_y blur); nothing else casts a shadow
 offset_y = 12
 blur = 32
 alpha_dark = 0.40
@@ -140,3 +157,67 @@ scrim_light = 0.40
 focus_ring = "info"        # colour role of the focus ring (DESKTOP-SPEC §3: blue next to the gold)
 spinner_sweep = 0.75       # share of the circle a progress ring draws
 busy_segment = 0.33        # share of the track the segment of a busy bar covers
+
+[contrast]                 # S26: the pairs the toolkit checks in every theme (tests/contrast.rs)
+text = ["text", "text_muted", "accent_text", "info", "success", "warning", "danger", "protected"]
+grounds = ["ground", "bar", "surface", "raised", "hover", "line"]   # `line` is the pressed background
+high_contrast_grounds = ["ground", "bar", "surface", "raised", "hover"]   # high contrast: `line` is white, a separator only
+controls = ["control_border"]          # edges of controls: at least `symbol_min` on every ground
+fills = [["on_accent", "accent"]]      # [text, fill]: text on a filled colour
+apps = ["app_system", "app_internet", "app_office", "app_media", "app_comms", "app_tools", "app_dev", "app_foreign"]
+app_sign = "on_app"                    # the sign on every app tile: at least `text_min`
+text_min = 4.5
+high_contrast_min = 7.0
+symbol_min = 3.0
+
+[app_groups]               # the 8 groups of the app symbol family (plan §3.2, B9) and their colour role
+system = "app_system"
+internet = "app_internet"
+office = "app_office"
+media = "app_media"
+communication = "app_comms"
+tools = "app_tools"
+development = "app_dev"
+foreign = "app_foreign"
+
+[apps]                     # THE table app → [group, sign] (ids without `org.ultar.`); shell, store, phone and boards read it
+settings = ["system", "gear"]
+store = ["system", "bag"]
+files = ["system", "folder"]
+assistant = ["system", "spark"]
+browser = ["internet", "browser"]
+office = ["office", "office"]
+office-suite = ["office", "office"]
+doc = ["office", "kind-text"]
+sheet = ["office", "kind-sheet"]
+pdf = ["office", "place-documents"]
+editor = ["office", "editor"]
+media = ["media", "media"]
+images = ["media", "kind-image"]
+camera = ["media", "video"]
+phone = ["communication", "phone"]
+terminal = ["tools", "terminal"]
+disks = ["tools", "disk"]
+remote = ["tools", "monitor"]
+appbuilder = ["development", "code"]
+"km-code-craft.appbuilder" = ["development", "code"]
+coder = ["development", "code"]
+firefox = ["foreign", "firefox"]
+"foreign.android-apps" = ["foreign", "android"]
+"foreign.windows-programs" = ["foreign", "windows"]
+"foreign.linux-programs" = ["foreign", "package"]
+
+[app_categories]           # store category → group (a category not listed: tools)
+system = "system"
+languages = "system"
+internet = "internet"
+office = "office"
+media = "media"
+communication = "communication"
+remote = "tools"
+tools = "tools"
+development = "development"
+android = "foreign"
+windows = "foreign"
+linux = "foreign"
+compat = "foreign"

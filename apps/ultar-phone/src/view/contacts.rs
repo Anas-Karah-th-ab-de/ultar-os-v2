@@ -30,7 +30,7 @@ pub(crate) fn list(b: &mut Builder<'_>, parent: NodeId, model: &Model) -> Result
     )?;
     let title = heading(
         Label::key("phone.contacts.heading"),
-        TypeSize::S24,
+        TypeSize::S20,
         Weight::Bold,
     );
     b.add(head, title, Sizing::grow(1))?;
@@ -86,9 +86,9 @@ fn row(b: &mut Builder<'_>, card: NodeId, contact: &Contact) -> Result<(), UiErr
     let icon = Icon::new(IconId::User).color(ColorRole::TextMuted);
     b.add(row, icon, Sizing::AUTO)?;
     let texts = b.flex(row, Flex::column(), Sizing::grow(1))?;
-    let name = heading(Label::data(&contact.name), TypeSize::S14, Weight::Medium);
+    let name = heading(Label::data(&contact.name), TypeSize::S15, Weight::Medium);
     b.add(texts, name, Sizing::AUTO)?;
-    let number = mono(Label::data(&contact.number), TypeSize::S12).color(ColorRole::TextMuted);
+    let number = mono(Label::data(&contact.number), TypeSize::S13).color(ColorRole::TextMuted);
     b.add(texts, number, Sizing::AUTO)?;
     let name = [("name", contact.name.as_str())];
     let call = IconButton::new(IconId::Phone, Label::key_with("phone.callback", &name));

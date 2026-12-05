@@ -21,7 +21,7 @@ pub(super) fn panel(view: &mut View, middle: NodeId, s: &LockState) -> Result<()
     let card = Card::padded().flex(flex);
     let width = view.ui.size().w.min(WIDTH);
     let card = view.ui.add_sized(middle, card, Sizing::width(width))?;
-    let title = TextSpec::new(TypeSize::S16).weight(ultar_ui::text::Weight::Semibold);
+    let title = TextSpec::new(TypeSize::S17).weight(ultar_ui::text::Weight::Semibold);
     view.ui
         .add(card, Text::new(Label::key("lock.emergency")).spec(title))?;
     if !details(view, card, &s.prefs)? {
@@ -50,7 +50,7 @@ fn details(view: &mut View, card: NodeId, p: &super::prefs::LockPrefs) -> Result
         view.ui.add(
             line,
             Text::new(Label::key(key))
-                .spec(TextSpec::new(TypeSize::S12))
+                .spec(TextSpec::new(TypeSize::S13))
                 .color(ColorRole::TextMuted),
         )?;
         view.ui.add(line, Text::new(Label::data(value)))?;
@@ -72,7 +72,7 @@ fn call_row(view: &mut View, card: NodeId, s: &LockState) -> Result<(), UiError>
     };
     if let Some(status) = status {
         view.ui
-            .add(card, Text::new(status).spec(TextSpec::new(TypeSize::S12)))?;
+            .add(card, Text::new(status).spec(TextSpec::new(TypeSize::S13)))?;
     }
     let row = view
         .ui

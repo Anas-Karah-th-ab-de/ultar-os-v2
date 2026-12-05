@@ -106,6 +106,9 @@ pub struct ListItem {
     pub tile: bool,
     /// A picture shown in the tile's box instead of the icon.
     pub thumbnail: Option<super::Preview>,
+    /// The icon is an app's sign: drawn as its app symbol (group colour, white sign) of a
+    /// pointer target's size ([`ListItem::app`]).
+    pub app: bool,
 }
 
 const PAD_INLINE: Space = Space::S16;
@@ -115,7 +118,7 @@ const MIN_HEIGHT: f32 = Space::S48.points();
 /// Inline padding of a navigation item (boards: 0 / 12).
 const NAV_PAD: Space = Space::S12;
 /// The second line: one line, cut with an ellipsis.
-const SUBLABEL: TextSpec = TextSpec::new(TypeSize::S12).overflow(Overflow::Ellipsis);
+const SUBLABEL: TextSpec = TextSpec::new(TypeSize::S13).overflow(Overflow::Ellipsis);
 const MARK: Space = Space::S4;
 const ITEM_LABEL: TextSpec = TextSpec::new(typography::BODY).overflow(Overflow::Ellipsis);
 
@@ -131,7 +134,15 @@ impl ListItem {
             chevron: false,
             tile: false,
             thumbnail: None,
+            app: false,
         }
+    }
+
+    /// The same item with an app's symbol before the label (store, app lists; plan §3.2).
+    pub fn app(mut self, sign: IconId) -> ListItem {
+        self.icon = Some(sign);
+        self.app = true;
+        self
     }
 
     /// The same item with a forward arrow at the end (it opens a page of its own; boards:
@@ -195,9 +206,14 @@ impl ListItem {
         }
         let mut text = line_box(cx.env, typography::BODY);
         if two_lines {
-            text += line_box(cx.env, TypeSize::S12);
+            text += line_box(cx.env, TypeSize::S13);
         }
-        let content = text.max(control.h) + 2.0 * PAD_BLOCK.points();
+        let symbol = if self.app {
+            size::TARGET_POINTER_MIN
+        } else {
+            0.0
+        };
+        let content = text.max(control.h).max(symbol) + 2.0 * PAD_BLOCK.points();
         Size::new(avail, content.max(MIN_HEIGHT).max(target))
     }
 
@@ -268,21 +284,11 @@ impl ListItem {
         }
         if self.selected {
             // Selection is a bar at the start edge and a heavier label, not colour alone
-            // (boards: `accent_text`, 4 × 16, centred).
-            // A sidebar marks its current item at the end edge (approved boards), other
-            // lists at the start edge.
+            // (boards: `accent_text`, 4 × 16, centred). "Ultar Klar" (plan §3.4): a sidebar
+            // marks its open page the same way – the fill plus the gold bar at the start edge.
             let accent = p.color(ColorRole::AccentText);
-            let mut edge = if nav {
-                style::inset_inline(rect, NAV_PAD)
-            } else {
-                rect
-            };
-            let direction = p.env().direction;
-            let bar = if nav {
-                style::take_end(&mut edge, MARK.points(), direction)
-            } else {
-                style::take_start(&mut edge, MARK.points(), direction)
-            };
+            let mut edge = rect;
+            let bar = style::take_start(&mut edge, MARK.points(), p.env().direction);
             let bar = style::centered(bar, Size::new(MARK.points(), size::ICON_SMALL));
             p.fill(bar, Some(Radius::Round), accent);
         }
@@ -304,10 +310,6 @@ impl ListItem {
         self.paint_background(p, rect, v, nav);
         let pad = if nav { NAV_PAD } else { PAD_INLINE };
         let mut inner = style::inset_inline(rect, pad);
-        if nav && !self.chevron {
-            // Room for the selection mark at the end edge.
-            style::take_end(&mut inner, MARK.points() + GAP.points(), direction);
-        }
         self.paint_end_mark(p, cx, &mut inner, v, error.is_some());
         let control = if v.loading && !self.chevron {
             control.max(size::ICON_SMALL)
@@ -317,7 +319,13 @@ impl ListItem {
         if control > 0.0 {
             style::take_end(&mut inner, control + GAP.points(), direction);
         }
-        if let Some(icon) = self.icon {
+        if let (Some(icon), true) = (self.icon, self.app) {
+            let edge = size::TARGET_POINTER_MIN;
+            let slot = style::take_start(&mut inner, edge, direction);
+            style::take_start(&mut inner, GAP.points(), direction);
+            let square = style::centered(slot, Size::new(edge, edge));
+            super::app_symbol::paint(p, square, icon);
+        } else if let Some(icon) = self.icon {
             // A sidebar or page list shows the small icon (boards: 16), other lists 24.
             let edge = if nav { size::ICON_SMALL } else { size::ICON };
             let slot = style::take_start(&mut inner, edge, direction);
@@ -405,7 +413,7 @@ pub(crate) fn line_box(env: &PaintEnv, size: TypeSize) -> f32 {
     } else {
         typography::LINE_HEIGHT_LATIN
     };
-    (size.points() * env.text_scale * env.scale * height)
+    (env.type_points(size) * env.scale * height)
         .round()
         .max(1.0)
         / env.scale

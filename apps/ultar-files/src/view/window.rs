@@ -142,7 +142,7 @@ fn toolbar(
     let narrow = !compact && ui.size().w < super::TOOLBAR_WHOLE;
     if !narrow {
         let count = crate::update::visible(s).len() as i64;
-        let small = TextSpec::new(TypeSize::S12);
+        let small = TextSpec::new(TypeSize::S13);
         ui.add(
             bar,
             Text::new(Label::key_count("files.count", "count", count))

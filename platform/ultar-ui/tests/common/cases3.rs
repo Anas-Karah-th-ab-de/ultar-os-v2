@@ -236,7 +236,7 @@ fn scrolling_and_cards(sheet: &mut Sheet) {
         &|ui| {
             let root = ui.root();
             let card = ui.add_sized(root, Card::padded().raised(), Sizing::width(300.0))?;
-            let title = ultar_ui::paint::TextSpec::new(ultar_ui::tokens::TypeSize::S16)
+            let title = ultar_ui::paint::TextSpec::new(ultar_ui::tokens::TypeSize::S17)
                 .weight(ultar_ui::text::Weight::Semibold);
             ui.add(card, Text::new(k("demo.confirm.title")).spec(title))?;
             ui.add(card, Text::new(k("demo.confirm.text")))?;

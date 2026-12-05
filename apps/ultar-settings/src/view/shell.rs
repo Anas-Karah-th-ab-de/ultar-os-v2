@@ -182,8 +182,8 @@ fn fill_nav(
             // Boards (`arow`): at least a row high (56), padded 8, a hairline under all but
             // the last; the arrow at the end opens the area's page.
             let lines = if item.sublabel.is_some() { 1.0 } else { 0.0 };
-            let texts = super::lines_height(ui, TypeSize::S14, 1.0)
-                + super::lines_height(ui, TypeSize::S12, lines);
+            let texts = super::lines_height(ui, TypeSize::S15, 1.0)
+                + super::lines_height(ui, TypeSize::S13, lines);
             let last = index == *view.nav_areas.last().unwrap_or(&index);
             let rule = if last { 0.0 } else { 1.0 };
             let h = (texts + 2.0 * Space::S8.points() + rule).max(ultar_ui::tokens::size::ROW_MIN);
@@ -210,7 +210,7 @@ fn heading(ui: &mut Ui, nav: NodeId, group: usize, first: bool) -> Result<(), Ui
     };
     let row = ui.add(nav, Flex::column().padding(padding))?;
     let text = Text::new(k(&crate::areas::GROUPS[group].label_key()))
-        .spec(TextSpec::new(TypeSize::S12).weight(Weight::Semibold))
+        .spec(TextSpec::new(TypeSize::S13).weight(Weight::Semibold))
         .color(ColorRole::TextMuted);
     ui.add(row, text)?;
     Ok(())

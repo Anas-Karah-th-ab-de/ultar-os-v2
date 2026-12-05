@@ -174,7 +174,7 @@ fn arabic_is_drawn_bold_and_titles_and_code_have_their_own_families() {
     assert!(semibold.width > widths[1] && semibold.width < widths[2]);
     assert_eq!(ultar_ui::text::missing_families(), Vec::<&str>::new());
     // A title spec selects the title family.
-    let spec = TextSpec::title(TypeSize::S24);
+    let spec = TextSpec::title(TypeSize::S20);
     assert_eq!((spec.role, spec.weight), (FontRole::Title, Weight::Bold));
 }
 
@@ -187,8 +187,8 @@ fn a_title_and_a_text_look_different_in_arabic_but_share_the_latin_face() {
             .unwrap();
         paint(&mut ui).to_rgba()
     };
-    let bold = TextSpec::new(TypeSize::S24).weight(Weight::Bold);
-    let title = TextSpec::title(TypeSize::S24);
+    let bold = TextSpec::new(TypeSize::S20).weight(Weight::Bold);
+    let title = TextSpec::title(TypeSize::S20);
     assert_ne!(
         picture(Lang::Ar, bold),
         picture(Lang::Ar, title),

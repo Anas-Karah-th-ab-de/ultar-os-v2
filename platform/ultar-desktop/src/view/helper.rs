@@ -65,7 +65,7 @@ pub fn brain(brain: &Brain) -> (&'static str, Tone) {
 
 fn muted(label: Label) -> Text {
     Text::new(label)
-        .spec(TextSpec::new(TypeSize::S12))
+        .spec(TextSpec::new(TypeSize::S13))
         .color(ColorRole::TextMuted)
 }
 
@@ -74,7 +74,7 @@ fn head(view: &mut View, card: NodeId, helper: &Helper) -> Result<(), UiError> {
     let row = view.ui.add(card, row)?;
     view.ui.add(row, Icon::new(IconId::Spark))?;
     let title = Text::new(Label::key("desk.helper.title"))
-        .spec(TextSpec::new(TypeSize::S16).weight(Weight::Semibold));
+        .spec(TextSpec::new(TypeSize::S17).weight(Weight::Semibold));
     view.ui.add_sized(row, title, Sizing::grow(1))?;
     if let Some(now) = &helper.brain {
         let (key, tone) = brain(now);
@@ -124,7 +124,7 @@ fn step(view: &mut View, list: NodeId, step: &Step) -> Result<(), UiError> {
     view.ui.add(row, icon.color(ColorRole::TextMuted))?;
     let area = format!("desk.helper.area.{}", step.area.id());
     let area =
-        Text::new(Label::key(area)).spec(TextSpec::new(TypeSize::S14).weight(Weight::Semibold));
+        Text::new(Label::key(area)).spec(TextSpec::new(TypeSize::S15).weight(Weight::Semibold));
     view.ui.add(row, area)?;
     let detail: String = step.detail.chars().take(60).collect();
     view.ui
@@ -137,7 +137,7 @@ fn step(view: &mut View, list: NodeId, step: &Step) -> Result<(), UiError> {
 fn turn(view: &mut View, card: NodeId, turn: &Turn, tr: &Translator) -> Result<(), UiError> {
     let asked: String = turn.asked.chars().take(200).collect();
     let asked =
-        Text::new(Label::data(&asked)).spec(TextSpec::new(TypeSize::S14).weight(Weight::Semibold));
+        Text::new(Label::data(&asked)).spec(TextSpec::new(TypeSize::S15).weight(Weight::Semibold));
     view.ui.add(card, asked)?;
     if !turn.steps.is_empty() {
         let list = view.ui.add(card, Flex::column().gap(Space::S4))?;

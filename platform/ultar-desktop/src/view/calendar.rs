@@ -92,7 +92,7 @@ fn heading(label: Label, size: TypeSize) -> Text {
 
 fn small(label: Label) -> Text {
     Text::new(label)
-        .spec(TextSpec::new(TypeSize::S12).overflow(Overflow::Wrap))
+        .spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap))
         .color(ColorRole::TextMuted)
 }
 
@@ -112,7 +112,7 @@ fn notes_column(
     )?;
     view.ui.add_sized(
         head,
-        heading(Label::key("desk.cal.notes"), TypeSize::S16),
+        heading(Label::key("desk.cal.notes"), TypeSize::S17),
         Sizing::grow(1),
     )?;
     view.ui.add(head, small(Label::key("desk.cal.dnd")))?;
@@ -256,7 +256,7 @@ fn calendar_column(
     let titles = view.ui.add_sized(head, Flex::column(), Sizing::grow(1))?;
     view.ui.add(
         titles,
-        heading(Label::data(&calendar::title(month, tr)), TypeSize::S16),
+        heading(Label::data(&calendar::title(month, tr)), TypeSize::S17),
     )?;
     let first = Date::new(month.year, month.month, 15).unwrap_or(today.date);
     view.ui
@@ -275,7 +275,7 @@ fn calendar_column(
     view.mark(grid, Target::Days);
     view.ui.add(
         column,
-        heading(Label::key("desk.cal.events"), TypeSize::S14),
+        heading(Label::key("desk.cal.events"), TypeSize::S15),
     )?;
     events(view, column, d, today.date)
 }

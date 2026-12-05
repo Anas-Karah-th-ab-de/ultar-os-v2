@@ -78,7 +78,7 @@ pub fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let texts = cx.ui.add_sized(head, Flex::column(), Sizing::grow(1))?;
     cx.ui.add(
         texts,
-        Text::new(k("installer.page.7")).spec(TextSpec::title(TypeSize::S24)),
+        Text::new(k("installer.page.7")).spec(TextSpec::title(TypeSize::S20)),
     )?;
     super::body_muted(cx.ui, texts, k("installer.page.7.sub"))?;
     let fetch = Button::new(k("installer.drivers.fetch")).icon(IconId::Download);
@@ -133,7 +133,7 @@ fn table(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let card = cx.ui.add(content, Card::new())?;
     // Boards: header 8 / 16 padded with a hairline under it; rows 4 / 16 padded, at least
     // 48 high, a hairline under every row but the last.
-    let head_h = super::lines_height(cx.ui, TypeSize::S12, 1.0) + 2.0 * Space::S8.points() + 1.0;
+    let head_h = super::lines_height(cx.ui, TypeSize::S13, 1.0) + 2.0 * Space::S8.points() + 1.0;
     let head = cx.ui.add_sized(
         card,
         Card::rule(BarEdge::Bottom).flex(
@@ -158,12 +158,12 @@ fn table(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
 /// Height of a device row (boards: 4 / 16 padded, at least 48, a hairline under it unless
 /// it is the last; texts at their exact line heights).
 fn row_height(cx: &Cx<'_>, d: &DeviceInfo, last: bool) -> f32 {
-    let names_h = super::lines_height(cx.ui, TypeSize::S14, 1.0)
-        + super::lines_height(cx.ui, TypeSize::S12, 1.0);
+    let names_h = super::lines_height(cx.ui, TypeSize::S15, 1.0)
+        + super::lines_height(cx.ui, TypeSize::S13, 1.0);
     // the badge: 24 high plus its two borders (CSS content box)
     let state_h = 26.0
         + if d.reason.is_some() {
-            super::lines_height(cx.ui, TypeSize::S12, 1.0)
+            super::lines_height(cx.ui, TypeSize::S13, 1.0)
         } else {
             0.0
         };
@@ -207,7 +207,7 @@ fn row(cx: &mut Cx<'_>, card: NodeId, i: usize, d: &DeviceInfo, last: bool) -> R
         .map_or_else(|| Label::data("—"), |a| Label::data(&a.id));
     cx.ui.add_sized(
         r,
-        Text::new(driver).spec(TextSpec::new(TypeSize::S14).role(FontRole::Mono)),
+        Text::new(driver).spec(TextSpec::new(TypeSize::S15).role(FontRole::Mono)),
         Sizing::grow(SHARES[1]),
     )?;
     let c2 = cx.ui.add_sized(

@@ -81,7 +81,7 @@ pub(crate) fn k(key: &str) -> Label {
 }
 
 pub(crate) fn small() -> TextSpec {
-    TextSpec::new(TypeSize::S12).overflow(Overflow::Wrap)
+    TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap)
 }
 
 pub(crate) fn muted(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
@@ -92,7 +92,7 @@ pub(crate) fn muted(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId,
 }
 
 pub(crate) fn body_muted(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
-    let spec = TextSpec::new(TypeSize::S14).overflow(Overflow::Wrap);
+    let spec = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
     ui.add(
         parent,
         Text::new(label).spec(spec).color(ColorRole::TextMuted),
@@ -100,7 +100,7 @@ pub(crate) fn body_muted(ui: &mut Ui, parent: NodeId, label: Label) -> Result<No
 }
 
 pub(crate) fn label_spec() -> TextSpec {
-    TextSpec::new(TypeSize::S14).weight(Weight::Medium)
+    TextSpec::new(TypeSize::S15).weight(Weight::Medium)
 }
 
 /// The exact height of `lines` lines of `size` text (CSS line boxes of the boards are not

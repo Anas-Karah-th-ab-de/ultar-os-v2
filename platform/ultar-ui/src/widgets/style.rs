@@ -28,7 +28,7 @@ pub(crate) const CONTROL_TEXT: TextSpec =
 /// Emphasised control text (button labels).
 pub(crate) const BUTTON_TEXT: TextSpec = CONTROL_TEXT.weight(Weight::Semibold);
 /// Secondary text (sublabels, error lines).
-pub(crate) const SMALL_TEXT: TextSpec = TextSpec::new(TypeSize::S12).overflow(Overflow::Wrap);
+pub(crate) const SMALL_TEXT: TextSpec = TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap);
 
 /// Interaction and status flags a widget is painted with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

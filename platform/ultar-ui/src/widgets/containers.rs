@@ -226,9 +226,9 @@ impl Row {
             } else {
                 typography::LINE_HEIGHT_LATIN
             };
-            (h / line).round() * size.points() * cx.env.text_scale * factor
+            (h / line).round() * cx.env.type_points(size) * factor
         };
-        let (label, sub) = (exact(label, TypeSize::S14), exact(sub, TypeSize::S12));
+        let (label, sub) = (exact(label, TypeSize::S15), exact(sub, TypeSize::S13));
         let separator = if self.separator { size::BORDER } else { 0.0 };
         let body = if self.stacked(avail, control.w) {
             label + sub + ROW_STACK_GAP.points() + control.h

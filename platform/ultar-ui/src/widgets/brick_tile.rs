@@ -12,47 +12,46 @@ use crate::tokens::{size, ColorRole, Radius, Space, TypeSize};
 const DOT: f32 = Space::S4.points();
 /// App names under their tiles: one line, cut with "…" (the full name is the cell's
 /// accessible name).
-const NAME: TextSpec = TextSpec::new(TypeSize::S12).overflow(crate::text::Overflow::Ellipsis);
-const STRONG: TextSpec = TextSpec::new(TypeSize::S14).weight(crate::text::Weight::Semibold);
+const NAME: TextSpec = TextSpec::new(TypeSize::S13).overflow(crate::text::Overflow::Ellipsis);
+const STRONG: TextSpec = TextSpec::new(TypeSize::S15).weight(crate::text::Weight::Semibold);
 
-/// The bar's app tile: fill, edge, icon and one dot per window.
+/// The bar's app tile ("Ultar Klar"): quiet until hovered, the app symbol (group colour,
+/// white sign) in the middle, one muted dot per window below; the app with the focused
+/// window gets a short gold bar instead of its dots (plan §3.4: "aktive: kurzer Goldstrich").
 pub(super) fn paint_tile(
     p: &mut Painter<'_>,
     rect: Rect,
     v: &Visual,
     (icon, running, active): (IconId, u8, bool),
 ) {
-    let bg = if v.pressed {
-        ColorRole::Line
-    } else if active || v.hovered {
-        ColorRole::Hover
-    } else {
-        ColorRole::Raised
-    };
-    let bg = p.color(bg);
-    p.fill(rect, Some(Radius::Control), bg);
-    let border = p.color(if active {
-        ColorRole::ControlBorder
-    } else {
-        ColorRole::Line
-    });
-    p.stroke(rect, Some(Radius::Control), p.hairline(), border);
+    if v.pressed || v.hovered {
+        let bg = p.color(style::neutral_background(v));
+        p.fill(rect, Some(Radius::Control), bg);
+    }
     let gap = Space::S4.points();
-    // The icon grows and shrinks with the tile (a dock may be higher or lower than the bar).
-    let side = size::ICON * rect.w.min(rect.h) / size::TARGET_TOUCH_MIN;
+    // The symbol grows and shrinks with the tile (a dock may be higher or lower than the bar):
+    // a pointer target inside a touch target.
+    let side = size::TARGET_POINTER_MIN * rect.w.min(rect.h) / size::TARGET_TOUCH_MIN;
     let top = rect.y + (rect.h - side - gap - DOT) / 2.0;
-    let fg = p.color(ColorRole::Text);
-    let glyph = Rect::new(rect.x, top, rect.w, side);
-    p.icon(icon, glyph, side, QuarterTurns::None, fg);
+    let square = Rect::new(rect.x + (rect.w - side) / 2.0, top, side, side);
+    super::app_symbol::paint(p, square, icon);
+    let below = top + side + gap;
+    if active {
+        let width = Space::S16.points();
+        let bar = Rect::new(rect.x + (rect.w - width) / 2.0, below, width, DOT);
+        let gold = p.color(ColorRole::AccentText);
+        p.fill(bar, Some(Radius::Round), gold);
+        return;
+    }
     // One dot per window (at most four), none while only pinned.
     let dots = running.min(4);
     if dots > 0 {
         let n = f32::from(dots);
         let width = n * DOT + (n - 1.0) * gap;
-        let dot = p.color(ColorRole::AccentText);
+        let dot = p.color(ColorRole::TextMuted);
         for i in 0..dots {
             let x = rect.x + (rect.w - width) / 2.0 + f32::from(i) * (DOT + gap);
-            let r = Rect::new(x, top + side + gap, DOT, DOT);
+            let r = Rect::new(x, below, DOT, DOT);
             p.fill(r, Some(Radius::Round), dot);
         }
     }

@@ -65,7 +65,7 @@ pub fn cover(b: &mut Builder<'_>, root: NodeId, c: &Cover<'_>) -> Result<(), UiE
     let main = b.flex(root, main, Sizing::grow(1))?;
     if let Some(now) = c.now {
         let tr = b.ui.translator().clone();
-        let date = Text::new(Label::data(&now.date_line(&tr))).spec(TextSpec::new(TypeSize::S16));
+        let date = Text::new(Label::data(&now.date_line(&tr))).spec(TextSpec::new(TypeSize::S17));
         b.add(main, date, Sizing::AUTO)?;
         let time = now.clock();
         let (area, width) = clock::area(&time, CLOCK_HEIGHT);
@@ -106,7 +106,7 @@ fn notes(b: &mut Builder<'_>, parent: NodeId, c: &Cover<'_>) -> Result<(), UiErr
         let card = b.add(list, Card::new().flex(flex), Sizing::AUTO)?;
         b.add(card, Icon::new(icon), Sizing::AUTO)?;
         let col = b.flex(card, Flex::column(), Sizing::grow(1))?;
-        let spec = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+        let spec = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
         b.add(col, Text::new(name).spec(spec), Sizing::AUTO)?;
         let n = i64::try_from(*count).unwrap_or(i64::MAX);
         let hidden = Label::key_count("mobile.lock.hidden", "count", n);

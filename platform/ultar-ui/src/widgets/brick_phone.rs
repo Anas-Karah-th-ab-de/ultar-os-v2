@@ -19,11 +19,11 @@ pub(super) const HANDLE_THICKNESS: f32 = Space::S4.points();
 /// Gap between the parts of the status button (board: 8).
 pub(super) const STATUS_GAP: f32 = Space::S8.points();
 
-const NAME: TextSpec = TextSpec::new(TypeSize::S12)
+const NAME: TextSpec = TextSpec::new(TypeSize::S13)
     .weight(Weight::Medium)
     .overflow(crate::text::Overflow::Ellipsis);
 /// The text of the status button (the battery level).
-pub(super) const LEVEL: TextSpec = TextSpec::new(TypeSize::S12);
+pub(super) const LEVEL: TextSpec = TextSpec::new(TypeSize::S13);
 
 /// The app cell of a phone: the icon in its box, the name below, centred.
 pub(super) fn paint_cell(
@@ -35,12 +35,8 @@ pub(super) fn paint_cell(
     let inset = Space::S8.points();
     let side = CELL_ICON_BOX;
     let tile = Rect::new(rect.x + (rect.w - side) / 2.0, rect.y + inset, side, side);
-    let bg = p.color(ColorRole::Raised);
-    p.fill(tile, Some(Radius::Control), bg);
-    let border = p.color(ColorRole::Line);
-    p.stroke(tile, Some(Radius::Control), p.hairline(), border);
+    super::app_symbol::paint(p, tile, icon);
     let fg = p.color(ColorRole::Text);
-    p.icon(icon, tile, size::ICON, QuarterTurns::None, fg);
     let top = tile.bottom() + inset;
     let below = Rect::new(
         rect.x + Space::S4.points(),

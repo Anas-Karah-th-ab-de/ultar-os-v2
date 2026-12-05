@@ -291,7 +291,7 @@ pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> 
     view.dialog = Some(id);
     muted(ui, id, s.message.clone())?;
     if let Some(text) = large(state, dialog.purpose) {
-        let big = Text::new(Label::data(&text)).spec(TextSpec::title(TypeSize::S32));
+        let big = Text::new(Label::data(&text)).spec(TextSpec::title(TypeSize::S28));
         ui.add(id, big)?;
     }
     for (i, (key, secret)) in s.fields.iter().enumerate() {

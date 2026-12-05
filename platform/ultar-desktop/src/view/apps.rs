@@ -13,7 +13,7 @@ use ultar_ui::geom::{Rect, Size};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
+use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -187,7 +187,7 @@ fn section(
         .ui
         .add_sized(body, Flex::column().gap(Space::S8), Sizing::AUTO)?;
     let title =
-        Text::new(Label::key(title)).spec(TextSpec::new(TypeSize::S14).weight(Weight::Semibold));
+        Text::new(Label::key(title)).spec(TextSpec::new(TypeSize::S15).weight(Weight::Semibold));
     view.ui.add(block, title)?;
     for chunk in list.chunks(PER_ROW) {
         let row = view
@@ -302,14 +302,22 @@ fn footer(view: &mut View, card: NodeId) -> Result<(), UiError> {
         .main(MainAlign::SpaceBetween);
     let row = view.ui.add_sized(card, row, Sizing::AUTO)?;
     brand_line(view, row)?;
-    let end = view
-        .ui
-        .add(row, Flex::row().gap(Space::S16).cross(CrossAlign::Center))?;
-    let hint = view
-        .ui
-        .add(end, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
+    // The end part takes the room the brand leaves and the hint the room the keys and the
+    // power button leave: a hint too long for it ends with "…" instead of pushing the keys
+    // out of the card (S29).
+    let end = Flex::row()
+        .gap(Space::S16)
+        .cross(CrossAlign::Center)
+        .main(MainAlign::End);
+    let end = view.ui.add_sized(row, end, Sizing::grow(1))?;
+    let hint = Flex::row()
+        .gap(Space::S8)
+        .cross(CrossAlign::Center)
+        .main(MainAlign::End);
+    let hint = view.ui.add_sized(end, hint, Sizing::grow(1))?;
     view.ui.add(hint, Icon::new(IconId::Info).small())?;
-    let small = TextSpec::new(TypeSize::S12);
+    // One line each: a hint or key name too long for the footer ends with "…" (S29).
+    let small = TextSpec::new(TypeSize::S13).overflow(Overflow::Ellipsis);
     view.ui.add(
         hint,
         Text::new(Label::key("desk.apps.hint"))
@@ -354,7 +362,7 @@ fn brand_line(view: &mut View, row: NodeId) -> Result<(), UiError> {
     view.ui.add(
         brand,
         Text::new(Label::key("brand.product"))
-            .spec(TextSpec::new(TypeSize::S14).weight(Weight::Semibold)),
+            .spec(TextSpec::new(TypeSize::S15).weight(Weight::Semibold)),
     )?;
     Ok(())
 }

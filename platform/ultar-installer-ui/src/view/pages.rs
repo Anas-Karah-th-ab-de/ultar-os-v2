@@ -18,7 +18,7 @@ use ultar_ui::widgets::{
 pub(crate) fn header(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError> {
     let n = step.page().number();
     let col = cx.ui.add(content, Flex::column())?;
-    let title = TextSpec::title(TypeSize::S24);
+    let title = TextSpec::title(TypeSize::S20);
     cx.ui.add(
         col,
         Text::new(k(&format!("installer.page.{n}"))).spec(title),
@@ -380,7 +380,7 @@ fn component(cx: &mut Cx<'_>, line: NodeId, c: Component, on: bool) -> Result<()
     let size = cx.ui.add(
         end,
         Text::new(Label::data("—"))
-            .spec(TextSpec::new(TypeSize::S12))
+            .spec(TextSpec::new(TypeSize::S13))
             .color(ColorRole::TextMuted),
     )?;
     cx.ui

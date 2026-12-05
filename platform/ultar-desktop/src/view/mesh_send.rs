@@ -61,7 +61,7 @@ pub fn build(
 
 fn fill(view: &mut View, card: NodeId, d: &Desktop, tr: &Translator) -> Result<(), UiError> {
     let title = Text::new(Label::key("desk.mesh.dialog.title"))
-        .spec(TextSpec::new(TypeSize::S16).weight(Weight::Semibold));
+        .spec(TextSpec::new(TypeSize::S17).weight(Weight::Semibold));
     view.ui.add(card, title)?;
     // The description names what is in front.
     let front = mesh::in_front(d);
@@ -69,7 +69,7 @@ fn fill(view: &mut View, card: NodeId, d: &Desktop, tr: &Translator) -> Result<(
     let what = what.chars().take(96).collect::<String>();
     let text = Label::key_with("desk.mesh.dialog.text", &[("name", what.as_str())]);
     let text = Text::new(text)
-        .spec(TextSpec::new(TypeSize::S14).overflow(Overflow::Wrap))
+        .spec(TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap))
         .color(ColorRole::TextMuted);
     view.ui.add(card, text)?;
     let app = front

@@ -356,7 +356,7 @@ fn number_block(cx: &mut Cx<'_>, card: NodeId, st: &AccountState) -> Result<(), 
         .ui
         .add_sized(line, Flex::column(), super::beside(narrow))?;
     muted(cx.ui, texts, k("app.settings.account.number"))?;
-    let big = ultar_ui::paint::TextSpec::new(TypeSize::S24)
+    let big = ultar_ui::paint::TextSpec::new(TypeSize::S20)
         .weight(ultar_ui::text::Weight::Bold)
         .role(ultar_ui::text::FontRole::Mono);
     cx.ui
@@ -409,8 +409,8 @@ fn device_item(cx: &mut Cx<'_>, card: NodeId, i: usize, d: &DeviceEntry) -> Resu
                 .gap(Space::S8),
         ),
     )?;
-    let texts_h = super::lines_height(cx.ui, TypeSize::S14, 1.0)
-        + super::lines_height(cx.ui, TypeSize::S12, 1.0);
+    let texts_h = super::lines_height(cx.ui, TypeSize::S15, 1.0)
+        + super::lines_height(cx.ui, TypeSize::S13, 1.0);
     let line = cx.ui.add_sized(
         item,
         Flex::row().gap(Space::S12).cross(CrossAlign::Center),

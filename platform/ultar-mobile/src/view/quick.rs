@@ -55,7 +55,7 @@ fn header(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
     )?;
     let col = b.flex(row, Flex::column(), Sizing::grow(1))?;
     if let Some(now) = m.now {
-        let spec = TextSpec::title(TypeSize::S32).weight(Weight::Bold);
+        let spec = TextSpec::title(TypeSize::S28).weight(Weight::Bold);
         b.add(
             col,
             Text::new(Label::data(&now.clock())).spec(spec),
@@ -200,7 +200,7 @@ fn notes(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError>
             .cross(CrossAlign::Center),
         Sizing::AUTO,
     )?;
-    let spec = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+    let spec = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
     b.add(
         head,
         Text::new(Label::key("mobile.qs.notes")).spec(spec),
@@ -237,14 +237,14 @@ fn notes(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError>
         };
         b.add(top, small(app), Sizing::AUTO)?;
         b.add(top, small(Label::data(&n.time)), Sizing::AUTO)?;
-        let spec = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+        let spec = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
         b.add(
             col,
             Text::new(Label::data(&n.title)).spec(spec),
             Sizing::AUTO,
         )?;
         let body = Text::new(Label::data(&n.body))
-            .spec(TextSpec::new(TypeSize::S12).overflow(Overflow::Wrap));
+            .spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap));
         b.add(col, body, Sizing::AUTO)?;
         let close = IconButton::new(IconId::Close, Label::key("mobile.qs.dismiss"));
         b.click(card, close, Sizing::AUTO, Click::Dismiss(n.id))?;

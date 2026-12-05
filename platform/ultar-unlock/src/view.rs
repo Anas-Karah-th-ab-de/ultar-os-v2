@@ -52,13 +52,13 @@ pub fn build(s: &Screen, size: (u32, u32), scale: f32) -> Result<Ui, UiError> {
     let middle = ui.add_sized(root, middle, Sizing::grow(1))?;
     let title = TextSpec {
         role: FontRole::Title,
-        ..TextSpec::new(TypeSize::S24).weight(Weight::Semibold)
+        ..TextSpec::new(TypeSize::S20).weight(Weight::Semibold)
     };
     ui.add(
         middle,
         Text::new(Label::data(ultar_brand::PRODUCT)).spec(title),
     )?;
-    let heading = TextSpec::new(TypeSize::S16).weight(Weight::Semibold);
+    let heading = TextSpec::new(TypeSize::S17).weight(Weight::Semibold);
     ui.add(
         middle,
         Text::new(Label::key("unlock.title"))

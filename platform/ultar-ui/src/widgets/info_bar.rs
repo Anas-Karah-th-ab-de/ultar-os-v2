@@ -145,7 +145,7 @@ pub struct EmptyState {
 const EMPTY_PAD: Space = Space::S24;
 const EMPTY_ICON: f32 = size::ICON;
 const EMPTY_GAP: Space = Space::S12;
-const EMPTY_TITLE: TextSpec = TextSpec::new(TypeSize::S16)
+const EMPTY_TITLE: TextSpec = TextSpec::new(TypeSize::S17)
     .weight(Weight::Semibold)
     .role(FontRole::Title)
     .overflow(Overflow::Wrap);

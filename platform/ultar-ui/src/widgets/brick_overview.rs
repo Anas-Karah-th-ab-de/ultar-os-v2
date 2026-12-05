@@ -21,9 +21,9 @@ pub const WORKSPACE_WIDTH: f32 = 192.0;
 /// Most window shapes drawn in one miniature.
 pub const MAX_MINIS: usize = 6;
 
-const TITLE: TextSpec = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
-const NAME: TextSpec = TextSpec::new(TypeSize::S12);
-const NAME_CHOSEN: TextSpec = TextSpec::new(TypeSize::S12).weight(Weight::Semibold);
+const TITLE: TextSpec = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
+const NAME: TextSpec = TextSpec::new(TypeSize::S13);
+const NAME_CHOSEN: TextSpec = TextSpec::new(TypeSize::S13).weight(Weight::Semibold);
 
 /// A copy of a window's content as the compositor sends it (`0xXXRRGGBB` little-endian rows).
 #[derive(Debug, Clone, PartialEq, Eq)]
