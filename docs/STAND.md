@@ -49,7 +49,7 @@ Helfer mit dem 35B-Modell auf der Grafikeinheit (`integration/ultar-agentd.md`).
 - Thunderbolt-Modus der Anzeige (4.4): ohne Dock unbelegt.
 - `stage0` läuft in der Startkette des Beelink nicht.
 - Dateien im Verbund: nur unter Linux getestet. „An Gerät senden“: ohne Menüeintrag.
-- 3.7 S4 (Kern-Installer löschen): in Arbeit auf `offen/s4-kern-installer`.
+- 3.7 S4 (Kern-Installer löschen): erledigt 05.12. (auf `main`, in QEMU belegt); offen S5–S7.
 
 ## 4. Was auf `main` ist (Bausteine)
 
