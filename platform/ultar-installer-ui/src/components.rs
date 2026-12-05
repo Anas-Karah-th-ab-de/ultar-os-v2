@@ -1,5 +1,9 @@
 //! Step 8: the components (DESKTOP-SPEC §6 no. 8, §7.2) and their rules: Firefox needs the
 //! Linux programs; deselecting the Linux programs deselects Firefox (after a hint).
+//!
+//! Only components with at least one Store entry are offered ([`Component::offered`]): a component
+//! without a package (communication, mesh, assistant, Firefox, containers – OFFEN-PLAN 2.2) is neither
+//! shown nor preselected, because choosing it would install nothing.
 
 use std::collections::BTreeSet;
 use ultar_ui::icon::IconId;
@@ -89,6 +93,17 @@ impl Component {
         }
     }
 
+    /// Whether the installer offers it: only with at least one Store entry ([`Self::catalog_ids`]).
+    pub fn is_offered(self) -> bool {
+        !self.catalog_ids().is_empty()
+    }
+
+    /// The components the step shows, in board order ([`Self::ALL`] without those that have no
+    /// package yet).
+    pub fn offered() -> Vec<Component> {
+        Self::ALL.into_iter().filter(|c| c.is_offered()).collect()
+    }
+
     /// Icon (ICONS.md).
     pub fn icon(self) -> IconId {
         match self {
@@ -113,7 +128,7 @@ impl Component {
 pub enum Scope {
     /// System and basic apps only.
     Base,
-    /// Base plus office, media, communication and Firefox.
+    /// Base plus office, media, communication, Linux programs and Firefox (of those offered).
     Extended,
     /// One by one.
     #[default]
@@ -134,7 +149,8 @@ impl Scope {
     }
 }
 
-/// The preselection (board: office, developer, assistant, Linux programs, Firefox).
+/// The preselection (board: office, developer, assistant, Linux programs, Firefox), of those
+/// the installer offers ([`Component::is_offered`]).
 pub fn defaults() -> BTreeSet<Component> {
     [
         Component::Office,
@@ -144,6 +160,7 @@ pub fn defaults() -> BTreeSet<Component> {
         Component::Firefox,
     ]
     .into_iter()
+    .filter(|c| c.is_offered())
     .collect()
 }
 
@@ -159,6 +176,7 @@ pub fn of_scope(scope: Scope, current: &BTreeSet<Component>) -> BTreeSet<Compone
             Component::Firefox,
         ]
         .into_iter()
+        .filter(|c| c.is_offered())
         .collect(),
         Scope::Custom => current.clone(),
     }
@@ -213,10 +231,46 @@ mod tests {
     fn scopes_fill_the_list() {
         let d = defaults();
         assert!(of_scope(Scope::Base, &d).is_empty());
-        assert!(of_scope(Scope::Extended, &d).contains(&Component::Firefox));
+        assert_eq!(
+            of_scope(Scope::Extended, &d),
+            [Component::Office, Component::Media, Component::Linux].into()
+        );
         assert_eq!(of_scope(Scope::Custom, &d), d);
         let ids: BTreeSet<_> = Component::ALL.iter().map(|c| c.id()).collect();
         assert_eq!(ids.len(), 12);
         assert_eq!(Scope::ALL.map(Scope::id), ["base", "extended", "custom"]);
+    }
+
+    #[test]
+    fn only_components_with_a_store_entry_are_offered_or_preselected() {
+        let offered = Component::offered();
+        for c in &offered {
+            assert!(
+                !c.catalog_ids().is_empty(),
+                "{c:?} offered without a package"
+            );
+        }
+        for c in Component::ALL {
+            assert_eq!(offered.contains(&c), !c.catalog_ids().is_empty(), "{c:?}");
+        }
+        assert_eq!(
+            offered,
+            [
+                Component::Office,
+                Component::Developer,
+                Component::Media,
+                Component::Linux,
+                Component::Windows,
+                Component::Android,
+                Component::Remote,
+            ]
+        );
+        assert_eq!(
+            defaults(),
+            [Component::Office, Component::Developer, Component::Linux].into()
+        );
+        for scope in Scope::ALL {
+            assert!(of_scope(scope, &defaults()).iter().all(|c| c.is_offered()));
+        }
     }
 }
