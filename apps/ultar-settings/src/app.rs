@@ -199,6 +199,16 @@ impl App {
         let Event::Key { key, modifiers } = event else {
             return Ok(());
         };
+        if let (Some(typed), Some(field)) = (update::starts_search(&event), self.view.search) {
+            // Ctrl+F, or a letter typed outside a field: on into the search field
+            if self.state.dialog.is_none() && self.ui.focus(field).is_ok() {
+                if typed {
+                    let response = self.ui.handle(event);
+                    self.actions(response.actions)?;
+                }
+                return Ok(());
+            }
+        }
         let rtl = self.ui.env().lang.direction().is_rtl();
         let escape = key == ultar_ui::event::Key::Escape && modifiers == Default::default();
         if escape || update::back::is_alt_back(key, modifiers, rtl) {
@@ -277,16 +287,7 @@ impl App {
             self.state.drivers.firmware.clone(),
             self.state.status.clone(),
         );
-        if self.ports.settings.changed() {
-            let rows = self.state.panels.clone();
-            update::load_panels(&mut self.state, &mut self.ports);
-            self.read_effective();
-            self.follow_access();
-            // a value changed elsewhere (quick settings, helper, a revert): the rows show it
-            if self.state.panels != rows && self.state.dialog.is_none() {
-                self.refresh_rows()?;
-            }
-        }
+        self.follow_settings()?;
         update::load_page_light(&mut self.state, &mut self.ports);
         if let Some(out) = update::poll_picker(&mut self.state, &mut self.ports) {
             self.apply(out)?;
@@ -326,8 +327,37 @@ impl App {
                 ..Outcome::default()
             })?;
         }
+        if update::tick_highlight(&mut self.state) && self.state.dialog.is_none() {
+            self.refresh_rows()?;
+        }
         self.follow_appearance(false);
         Ok(())
+    }
+
+    /// Settings changed elsewhere (quick settings, the helper, a revert): the rows show it.
+    fn follow_settings(&mut self) -> Result<(), AppError> {
+        if !self.ports.settings.changed() {
+            return Ok(());
+        }
+        let rows = self.state.panels.clone();
+        update::load_panels(&mut self.state, &mut self.ports);
+        self.read_effective();
+        self.follow_access();
+        if self.state.panels != rows && self.state.dialog.is_none() {
+            self.refresh_rows()?;
+        }
+        Ok(())
+    }
+
+    /// The row the search led to comes into view once its page is built.
+    fn reveal(&mut self) {
+        let Some(h) = self.state.highlight.as_mut().filter(|h| h.reveal) else {
+            return;
+        };
+        h.reveal = false;
+        if let Some(node) = self.view.highlight {
+            let _ = self.ui.scroll_into_view(node);
+        }
     }
 
     /// Builds the page again with the values of settingsd and keeps where the person is: the
@@ -404,6 +434,7 @@ impl App {
         if outcome.dialog || reopen {
             view::open_dialog(&mut self.ui, &self.state, &mut self.view)?;
         }
+        self.reveal();
         if let Some((tone, text)) = outcome.toast {
             self.toast_id = self.toast_id.wrapping_add(1);
             self.toasts += 1;

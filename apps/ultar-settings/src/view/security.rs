@@ -1,7 +1,10 @@
 //! Privacy & security above its rows (UI plan §3.3, rule R8): every line of the overview is
 //! either ✓ in the protected colour – only when the system proved it – or a task with its
-//! button, or "not checked"; below, "What changed?" with "Take back" (UI plan L6a, S17).
-//! The only page of Settings that names the protected colour (`ultar-check` rule `signs`).
+//! button, or "not checked"; below it the way to "What changed?" – the history with "Take
+//! back" (UI plan L6a, S17) is its own page ([`history_page`]) and the start page lists its
+//! newest entries ([`history_rows`]). The start page's security card takes its mark from
+//! here ([`card_mark`]): this is the only file of Settings that names the protected colour
+//! (`ultar-check` rule `signs`).
 
 use super::{k, section, Cx};
 use crate::action::Act;
@@ -13,14 +16,65 @@ use ultar_bus::messages::settings_history::{Cause, HistoryEntry, Subject};
 use ultar_ui::layout::Sizing;
 use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Button, InfoBar, Label, Row, Text, Tone};
+use ultar_ui::widgets::{Button, Card, InfoBar, Label, Row, Text, Tone};
 
 /// Most changes the page lists (settingsd keeps up to 500).
 pub const SHOWN_CHANGES: usize = 50;
 
-/// Builds the overview and the history.
-pub fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+/// Builds the overview and the way to the history.
+pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     overview_card(cx, content)?;
+    let card = cx.ui.add(content, Card::new())?;
+    let row = Row::new(k("app.settings.history.title"))
+        .sublabel(k("app.settings.history.sub"))
+        .last();
+    let row = cx.ui.add(card, row)?;
+    let open = Button::new(k("app.settings.history.open"));
+    cx.act(row, open, Act::OpenHistory)?;
+    Ok(())
+}
+
+/// What the security overview says as a whole: every line proven, how many need the
+/// person, or that not all could be checked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// Every line is proven by the system.
+    Protected,
+    /// This many lines need the person.
+    Tasks(usize),
+    /// Some lines could not be checked (none needs the person).
+    Unchecked,
+}
+
+/// The overview in one word.
+pub fn standing(state: &crate::state::State) -> Standing {
+    let lines = overview(&inputs(state));
+    let tasks = lines
+        .iter()
+        .filter(|(_, v)| matches!(v, Verdict::Task(_)))
+        .count();
+    if tasks > 0 {
+        Standing::Tasks(tasks)
+    } else if lines.iter().all(|(_, v)| *v == Verdict::Proven) {
+        Standing::Protected
+    } else {
+        Standing::Unchecked
+    }
+}
+
+/// The mark of the start page's security card: ✓ in the protected colour only when every
+/// line is proven (rule R8: a sign never lies), nothing otherwise.
+pub(crate) fn card_mark(cx: &mut Cx<'_>, parent: NodeId) -> Result<(), UiError> {
+    if standing(cx.state) != Standing::Protected {
+        return Ok(());
+    }
+    let mark = Text::new(k("app.settings.security.proven")).color(ColorRole::Protected);
+    cx.ui.add(parent, mark)?;
+    Ok(())
+}
+
+/// The page "What changed?": every change with "Take back".
+pub(crate) fn history_page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     history_card(cx, content)
 }
 
@@ -76,29 +130,36 @@ fn overview_card(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
 }
 
 fn history_card(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
-    let view = cx.state.more.security.clone();
-    if let Some(error) = &view.history_error {
+    if let Some(error) = cx.state.more.security.history_error.clone() {
         let bar = InfoBar::new(Tone::Warning, k("app.settings.history.unavailable"))
-            .message(label(error, cx.tr));
+            .message(label(&error, cx.tr));
         cx.ui.add(content, bar)?;
         return Ok(());
     }
+    // the page's title already asks "What changed?": the card names its list
     let (card, _) = section(
         cx.ui,
         content,
         Sizing::AUTO,
-        k("app.settings.history.title"),
+        k("app.settings.history.list"),
         Some(k("app.settings.history.sub")),
     )?;
+    history_rows(cx, card, SHOWN_CHANGES)
+}
+
+/// The newest `most` changes as rows of `card`, each with "Take back" where it can be taken
+/// back; "No changes yet" when there are none.
+pub(crate) fn history_rows(cx: &mut Cx<'_>, card: NodeId, most: usize) -> Result<(), UiError> {
+    let view = cx.state.more.security.clone();
     if view.history.is_empty() {
         cx.ui
             .add(card, Row::new(k("app.settings.history.none")).last())?;
         return Ok(());
     }
-    let shown = view.history.len().min(SHOWN_CHANGES);
+    let shown = view.history.len().min(most);
     for (n, entry) in view.history.iter().take(shown).enumerate() {
         let line = match &entry.subject {
-            Subject::Setting => change_line(entry, &setting_name(cx, &entry.key)),
+            Subject::Setting => change_line(entry, &setting_name(cx, &entry.key), cx.tr),
             Subject::Permission { app } => permission_line(entry, app),
             Subject::App => app_line(entry),
         };
@@ -157,13 +218,13 @@ fn setting_name(cx: &Cx<'_>, key: &str) -> String {
 }
 
 /// "Theme: dark → light".
-fn change_line(entry: &HistoryEntry, name: &str) -> Label {
+fn change_line(entry: &HistoryEntry, name: &str, tr: &ultar_i18n::Translator) -> Label {
     Label::key_with(
         "app.settings.history.change",
         &[
             ("key", name),
-            ("old", &value_text(&entry.old)),
-            ("new", &value_text(&entry.new)),
+            ("old", &value_text(&entry.old, tr)),
+            ("new", &value_text(&entry.new, tr)),
         ],
     )
 }
@@ -183,11 +244,12 @@ fn who_line(entry: &HistoryEntry) -> Label {
     )
 }
 
-/// A value as data (switches as 1/0 are not words: on and off are shown as ✓ and –).
-fn value_text(value: &SettingValue) -> String {
+/// A value as data; a switch as the word for on or off (a "✓" had no glyph in the
+/// interface fonts and was drawn as an empty box on the start page).
+fn value_text(value: &SettingValue, tr: &ultar_i18n::Translator) -> String {
     match value {
-        SettingValue::Flag(true) => "✓".into(),
-        SettingValue::Flag(false) => "–".into(),
+        SettingValue::Flag(true) => tr.t("app.settings.history.on").into_owned(),
+        SettingValue::Flag(false) => tr.t("app.settings.history.off").into_owned(),
         SettingValue::Integer(v) => v.to_string(),
         SettingValue::Decimal(v) => format!("{v}"),
         SettingValue::Text(t) => t.clone(),
@@ -220,9 +282,11 @@ mod tests {
     fn times_and_values_are_data() {
         assert_eq!(when_text(0), "1970-01-01 00:00");
         assert_eq!(when_text(1_796_000_000), "2026-11-30 00:53");
-        assert_eq!(value_text(&SettingValue::Flag(true)), "✓");
+        let tr = crate::i18n::translator(ultar_i18n::Lang::En, None);
+        assert_eq!(value_text(&SettingValue::Flag(true), &tr), "On");
+        assert_eq!(value_text(&SettingValue::Flag(false), &tr), "Off");
         assert_eq!(
-            value_text(&SettingValue::List(vec!["a".into(), "b".into()])),
+            value_text(&SettingValue::List(vec!["a".into(), "b".into()]), &tr),
             "a, b"
         );
     }

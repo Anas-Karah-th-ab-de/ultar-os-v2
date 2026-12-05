@@ -1,6 +1,7 @@
 //! Privacy & security (UI plan §3.3, rule R8; scenarios S24, S17): a line is ✓ only when the
 //! system proved it; allowed unsigned packages are a task with "Forbid again", which sets the
-//! setting back; "What changed?" lists settingsd's changes and takes one back.
+//! setting back; "What changed?" – its own page in the group Security, reached from Privacy
+//! by a link (not shown twice) – lists settingsd's changes and takes one back.
 
 mod common;
 
@@ -46,13 +47,55 @@ fn world(unsigned: bool) -> Shared {
 }
 
 fn page(world: &Shared) -> App {
+    open(world, "privacy")
+}
+
+fn history(world: &Shared) -> App {
+    open(world, "history")
+}
+
+fn open(world: &Shared, area: &str) -> App {
     app(
         world,
         Lang::Ar,
         ThemeKind::Dark,
         content_size(1440.0, 900.0),
-        "privacy",
+        area,
     )
+}
+
+/// The history is one page: Privacy links to it and lists no change itself; the link opens
+/// it, and the sidebar marks it under Security.
+#[test]
+fn privacy_links_to_the_history_and_does_not_repeat_it() {
+    let world = world(false);
+    world.borrow_mut().system.security.0 = vec![HistoryEntry {
+        id: 3,
+        at: 1_796_000_000,
+        key: "privacy.location".into(),
+        old: SettingValue::Flag(true),
+        new: SettingValue::Flag(false),
+        by: "app.settings".into(),
+        subject: Subject::Setting,
+    }];
+    let mut app = page(&world);
+    assert!(app.view.node(Act::HistoryUndo(0)).is_none(), "not repeated");
+    let link = app
+        .view
+        .node(Act::OpenHistory)
+        .expect("the way to the history");
+    click(&mut app, link);
+    assert_eq!(
+        ultar_settings::areas::AREAS[app.state.area].id,
+        "history",
+        "the history page"
+    );
+    assert!(app.view.node(Act::HistoryUndo(0)).is_some(), "listed there");
+    let group = ultar_settings::areas::group_of(app.state.area);
+    assert_eq!(
+        group.map(|g| ultar_settings::areas::GROUPS[g].id),
+        Some("security")
+    );
 }
 
 /// S24: allowed unsigned packages – the line offers "Forbid again", which sets the setting
@@ -116,7 +159,7 @@ fn s17_a_change_is_listed_and_taken_back() {
         by: "system.agentd".into(),
         subject: Subject::Setting,
     }];
-    let mut app = page(&world);
+    let mut app = history(&world);
     let undo = app.view.node(Act::HistoryUndo(0)).expect("take back");
     click(&mut app, undo);
     assert!(log(&world).iter().any(|l| l == "settings.undo 7"));
@@ -153,7 +196,7 @@ fn s17_a_right_is_taken_back_and_an_installation_only_named() {
         ),
         entry(8, "notes", Subject::App),
     ];
-    let mut app = page(&world);
+    let mut app = history(&world);
     assert!(
         app.view.node(Act::HistoryUndo(1)).is_none(),
         "no take back for an app"

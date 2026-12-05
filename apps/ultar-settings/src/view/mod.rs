@@ -8,25 +8,30 @@ mod about;
 mod account;
 pub mod bluetooth;
 mod cloud;
+mod crumbs;
 mod dialog;
 mod display;
 mod display_rows;
 mod drivers;
 pub mod foreign;
 pub mod helper;
+mod home;
 pub mod mesh;
 pub mod metrics;
 mod more;
 mod net_ipv4;
 mod network;
+pub mod results;
 pub use more::has_top;
 pub(crate) mod panel;
-pub(crate) mod security;
+pub mod security;
 pub use panel::{control_of, is_place_format, place_text, Control};
 mod shell;
 mod sound;
+mod state_line;
 pub mod status;
 mod summary;
+mod troubleshoot;
 mod users;
 mod voice;
 pub mod wifi;
@@ -71,6 +76,8 @@ pub struct View {
     pub dialog_fields: Vec<NodeId>,
     /// Page-specific nodes updated in place (switches, values).
     pub live: Vec<(Act, NodeId)>,
+    /// The row the search led to, highlighted (`State::highlight`).
+    pub highlight: Option<NodeId>,
 }
 
 impl View {
@@ -110,6 +117,7 @@ pub fn rebuild_content(ui: &mut Ui, state: &State, view: &mut View) -> Result<()
     }
     view.page = Registry::default();
     view.live.clear();
+    view.highlight = None;
     view.dialog = None;
     view.dialog_fields.clear();
     let Some(main) = view.main else {
@@ -134,7 +142,22 @@ pub fn rebuild_content(ui: &mut Ui, state: &State, view: &mut View) -> Result<()
         tr: &tr,
         state,
     };
+    if state.results {
+        return results::build(cx, content);
+    }
+    crumbs::build(cx, content)?;
+    page(cx, content)?;
+    if state.sub == SubPage::None {
+        troubleshoot::entry(cx, content)?;
+    }
+    Ok(())
+}
+
+/// The page of the open area (or the page below it).
+fn page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
+    let state = cx.state;
     match (state.page(), state.sub) {
+        (_, SubPage::Troubleshoot) => troubleshoot::build(cx, content),
         (PageKind::Display, SubPage::NightLight) => panel::night_light(cx, content),
         (PageKind::Display, _) => display::build(cx, content),
         (PageKind::Drivers, _) => drivers::build(cx, content),
@@ -156,6 +179,13 @@ pub fn rebuild_content(ui: &mut Ui, state: &State, view: &mut View) -> Result<()
         (PageKind::Mesh, SubPage::MeshDevice) => mesh::device(cx, content),
         (PageKind::Mesh, _) => mesh::build(cx, content),
         (PageKind::About, _) => about::build(cx, content),
+        (PageKind::Home, _) => home::build(cx, content),
+        (PageKind::History, _) => {
+            let area = crate::areas::AREAS.get(state.area).map_or("", |a| a.id);
+            title(cx, content, k("app.settings.area.history"))?;
+            summary_line(cx, content, area)?;
+            security::history_page(cx, content)
+        }
     }
 }
 
@@ -277,6 +307,14 @@ pub(crate) fn title(cx: &mut Cx<'_>, parent: NodeId, label: Label) -> Result<Nod
         Act::Back,
     )?;
     cx.ui.add(row, Text::new(label).spec(spec::page_title()))
+}
+
+/// The one line of state under a page's title (UI plan §3.4), for areas that have one.
+pub(crate) fn summary_line(cx: &mut Cx<'_>, parent: NodeId, area: &str) -> Result<(), UiError> {
+    if let Some(line) = state_line::line(cx.tr, cx.state, area) {
+        muted(cx.ui, parent, line)?;
+    }
+    Ok(())
 }
 
 /// A small muted text.

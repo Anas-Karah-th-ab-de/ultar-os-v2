@@ -7,7 +7,10 @@ mod bluetooth;
 mod cloud;
 mod display;
 mod drivers;
+mod find;
+mod fix;
 mod foreign;
+mod home;
 mod mesh;
 mod more;
 mod network;
@@ -19,6 +22,7 @@ pub(crate) mod voice;
 mod wifi;
 
 pub use drivers::offered as offered_drivers;
+pub use find::{starts_search, tick as tick_highlight, SUGGESTIONS as SEARCH_SUGGESTIONS};
 
 use crate::action::Act;
 use crate::areas::{PageKind, AREAS};
@@ -119,7 +123,16 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
                 voice::load(state, ports);
             }
         }
+        PageKind::Home => home::load(state, ports),
+        PageKind::History => security::load(state, ports),
         PageKind::NoService | PageKind::About => {}
+    }
+    if state.sub == SubPage::Troubleshoot {
+        // the checks read every state of the area, also the ones its page does not show
+        load_summary(state, ports);
+        if let Ok(audio) = ports.status.audio() {
+            state.status.audio = Some(audio);
+        }
     }
     report_page(state);
 }
@@ -272,8 +285,12 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         return Outcome::default();
     };
     match act {
-        Act::Search => search(c, node, kind),
-        Act::Area(area) if kind == ActionKind::Activated => open_area(c.state, c.ports, area),
+        Act::Search => find::field(c, node, kind),
+        Act::Area(area) if kind == ActionKind::Activated => Outcome {
+            // opened from the content pane (a search result): the sidebar marks it
+            nav: c.view.page.act(node).is_some(),
+            ..open_area(c.state, c.ports, area)
+        },
         Act::Back => {
             c.state.compact_list = true;
             load_summary(c.state, c.ports);
@@ -301,6 +318,9 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if foreign::owns(a) => foreign::handle(c, a, kind),
         a if cloud::owns(a) => cloud::handle(c, a, kind),
         a if voice::owns(a) => voice::handle(c, a, kind),
+        a if home::owns(a) => home::handle(c, a, kind),
+        a if find::owns(a) => find::handle(c, a, kind),
+        a if fix::owns(a) => fix::handle(c, a, kind),
         _ => Outcome::default(),
     }
 }
@@ -318,28 +338,12 @@ pub fn open_area(state: &mut State, ports: &mut Ports, area: usize) -> Outcome {
     state.sub = SubPage::None;
     state.dialog = None;
     state.compact_list = false;
+    find::opened(state);
     load_page(state, ports);
     Outcome {
         rebuild_all: was_list,
         rebuild: true,
         ..Outcome::default()
-    }
-}
-
-fn search(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
-    match kind {
-        ActionKind::TextChanged => {
-            c.state.query = c.ui.text(node).map(str::to_owned).unwrap_or_default();
-            Outcome {
-                nav: true,
-                ..Outcome::default()
-            }
-        }
-        ActionKind::Submitted => match c.view.nav_areas.first() {
-            Some(&area) => open_area(c.state, c.ports, area),
-            None => Outcome::toast(Tone::Info, "app.settings.search.none"),
-        },
-        _ => Outcome::default(),
     }
 }
 
@@ -395,6 +399,7 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         DialogPurpose::WifiJoin => return wifi::dialog(c, act, kind),
         DialogPurpose::WifiHidden => return wifi::hidden_dialog(c, act, kind),
         DialogPurpose::NetIpv4(n) => return network::ipv4_dialog(c, n, act, kind),
+        DialogPurpose::Fix => return fix::dialog(c, act, kind),
         _ => {}
     }
     if act == Act::DialogCancel || kind == ActionKind::Closed {
@@ -436,6 +441,7 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         DialogPurpose::WifiJoin => wifi::dialog(c, act, kind),
         DialogPurpose::WifiHidden => wifi::hidden_dialog(c, act, kind),
         DialogPurpose::NetIpv4(n) => network::ipv4_dialog(c, n, act, kind),
+        DialogPurpose::Fix => fix::dialog_ok(c, true),
     }
 }
 

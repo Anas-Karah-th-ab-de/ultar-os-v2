@@ -209,6 +209,8 @@ pub enum BtCall {
     Connect(String, bool),
     /// Remove a paired device (by id).
     Forget(String),
+    /// `bluetooth.set`: the radio on or off (the problem solver).
+    Power(bool),
 }
 
 /// Saving a file the user asked for (hardware plan) into the documents area.

@@ -97,3 +97,38 @@ fn the_test_languages_are_long_and_mirrored() {
     assert!(tr_long.t(key).chars().count() > en.t(key).chars().count());
     assert_eq!(tr_rtl.t(key), en.t(key));
 }
+
+/// S29 on the pages that are no area of their own: the problem solver of every area that
+/// has one, and the search results, on a device in use (the start page and "What changed?"
+/// are areas: the test above covers them).
+#[test]
+fn s29_test_languages_on_the_solver_and_the_search_results() {
+    let mut problems = Vec::new();
+    for lang in test_langs() {
+        for (w, h) in SIZES {
+            let world = common::living::living_world();
+            let mut apps = Vec::new();
+            for area in ultar_settings::troubleshoot::AREAS {
+                let mut app = app(&world, lang, ThemeKind::Dark, content_size(w, h), area);
+                activate(&mut app, ultar_settings::action::Act::Troubleshoot);
+                apps.push((format!("fix-{area}"), app));
+            }
+            let mut found = app(&world, lang, ThemeKind::Dark, content_size(w, h), "home");
+            if let Some(field) = found.view.search {
+                click(&mut found, field);
+                type_text(&mut found, "s");
+            }
+            apps.push(("search".to_owned(), found));
+            for (name, mut app) in apps {
+                app.ui.layout();
+                let (canvas, drawn) = audit::record(|| ultar_ui::snapshot::render(&mut app.ui));
+                canvas.expect("render");
+                for p in audit::problems(&drawn) {
+                    problems.push(format!("{lang} {w}x{h} {name}: {p}"));
+                }
+            }
+        }
+    }
+    problems.dedup();
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}

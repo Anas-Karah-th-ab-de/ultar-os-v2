@@ -30,7 +30,23 @@ pub enum SubPage {
     MeshDevice,
     /// The page of one app from another system.
     ForeignApp,
+    /// The problem solver of the area (UI plan L6b).
+    Troubleshoot,
 }
+
+/// A row the search led to: shown highlighted for a short while.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Highlight {
+    /// The setting's key.
+    pub key: String,
+    /// Looks of the app (every half second) it stays highlighted.
+    pub ticks: u8,
+    /// The page still has to scroll to it and focus its control.
+    pub reveal: bool,
+}
+
+/// How long a found row stays highlighted, in looks of the app (half seconds).
+pub const HIGHLIGHT_TICKS: u8 = 4;
 
 /// State of the Drivers page.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -138,6 +154,8 @@ pub enum DialogPurpose {
     WifiHidden,
     /// A fixed IPv4 address for wired interface `n` (address, prefix, router, DNS).
     NetIpv4(usize),
+    /// "Do this?" before the fix in `State::fix` (problem solver).
+    Fix,
 }
 
 /// An open dialog.
@@ -221,6 +239,13 @@ pub struct State {
     pub dirty: bool,
     /// A file or folder is being chosen in Files for this setting.
     pub pick: Option<PendingPick>,
+    /// The content pane shows the results of the search text (typed since the last page
+    /// was opened).
+    pub results: bool,
+    /// The row the search led to.
+    pub highlight: Option<Highlight>,
+    /// The fix of the problem solver waiting for "Yes" in its dialog.
+    pub fix: Option<crate::troubleshoot::Fix>,
 }
 
 /// A place the person is choosing in Files right now.

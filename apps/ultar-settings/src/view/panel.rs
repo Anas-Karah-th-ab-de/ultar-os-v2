@@ -8,11 +8,11 @@ use crate::i18n::label;
 use ultar_bus::messages::settings::{ItemInfo, ItemKind, SettingValue};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{Flex, Sizing};
-use ultar_ui::tokens::Space;
+use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Button, ButtonVariant, Card, EmptyState, IconButton, InfoBar, Label, Row, Select, Slider,
-    Switch, Text, TextDirection, TextField, Tone,
+    BarEdge, Button, ButtonVariant, Card, EmptyState, IconButton, InfoBar, Label, Row, Select,
+    Slider, Switch, Text, TextDirection, TextField, Tone,
 };
 
 /// Most steps a whole-number setting may have to be shown as a slider.
@@ -127,6 +127,7 @@ pub fn value_text(v: &SettingValue) -> String {
 pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError> {
     let area = AREAS.get(cx.state.area).map_or("", |a| a.id);
     title(cx, content, k(&format!("app.settings.area.{area}")))?;
+    super::summary_line(cx, content, area)?;
     if cx.state.panel(id).is_none() {
         let error = cx
             .state
@@ -167,7 +168,8 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
         if n + 1 == count {
             row = row.last();
         }
-        let row = cx.ui.add(card, row)?;
+        let parent = highlight(cx, card, &item.key)?;
+        let row = cx.ui.add(parent, row)?;
         let shown_control = control(cx, row, *index, item, wired && item.writable)?;
         let note = match (wired, item.writable) {
             (false, _) => "app.settings.panel.not_yet",
@@ -180,6 +182,19 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
         }
     }
     Ok(())
+}
+
+/// The parent of a row: the card, or for the row the search led to a highlighted region in
+/// it (remembered in the view: the app scrolls to it).
+fn highlight(cx: &mut Cx<'_>, card: NodeId, key: &str) -> Result<NodeId, UiError> {
+    let found = cx.state.highlight.as_ref().is_some_and(|h| h.key == key);
+    if !found {
+        return Ok(card);
+    }
+    let region = Card::region(ColorRole::Hover, BarEdge::Start);
+    let node = cx.ui.add(card, region)?;
+    cx.view.highlight = Some(node);
+    Ok(node)
 }
 
 /// A panel none of whose rows takes effect yet: an empty state that says so and where the

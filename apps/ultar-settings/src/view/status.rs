@@ -173,6 +173,7 @@ pub fn sound_rows(s: &AudioState) -> Vec<(&'static str, Label)> {
 pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, kind: StatusKind) -> Result<(), UiError> {
     let area = AREAS.get(cx.state.area).copied().unwrap_or(AREAS[0]);
     title(cx, content, k(&area.label_key()))?;
+    super::summary_line(cx, content, area.id)?;
     if kind == StatusKind::Wifi {
         return super::wifi::build(cx, content);
     }

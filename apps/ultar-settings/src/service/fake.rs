@@ -251,7 +251,7 @@ impl UpdatePort for Fake {
     }
 
     fn progress(&mut self) -> Option<(String, Option<String>)> {
-        None
+        self.0.borrow().system.security.2.clone()
     }
 }
 
@@ -405,6 +405,12 @@ impl StatusPort for Fake {
             super::BtCall::Connect(id, true) => format!("bluetooth.connect {id}"),
             super::BtCall::Connect(id, false) => format!("bluetooth.disconnect {id}"),
             super::BtCall::Forget(id) => format!("bluetooth.forget {id}"),
+            super::BtCall::Power(on) => {
+                if let Some(b) = self.0.borrow_mut().bluetooth.as_mut() {
+                    b.on = on;
+                }
+                format!("bluetooth.set {on}")
+            }
         })
     }
 }
@@ -438,14 +444,22 @@ pub struct SystemWorld {
     pub power: Option<ultar_bus::messages::power::PowerState>,
     /// Wi-Fi networks, outputs and microphones, and what was asked of them.
     pub connect: super::connect::ConnectWorld,
-    /// settingsd's change history and `security.state` (`None`: not reported).
-    pub security: (
-        Vec<ultar_bus::messages::settings_history::HistoryEntry>,
-        Option<ultar_bus::messages::security::SecurityFacts>,
-    ),
+    /// settingsd's change history, `security.state` and the updater's last progress (phase
+    /// key, error key) – `None`: not reported.
+    pub security: SecurityWorld,
     /// What the account service was sent and reports beyond the users.
     pub accounts: AccountsWorld,
 }
+
+/// settingsd's change history, `security.state` and the updater's last progress.
+pub type SecurityWorld = (
+    Vec<ultar_bus::messages::settings_history::HistoryEntry>,
+    Option<ultar_bus::messages::security::SecurityFacts>,
+    Option<UpdateProgress>,
+);
+
+/// The updater's progress: phase key, error key.
+pub type UpdateProgress = (String, Option<String>);
 
 /// The fake account service's side of the Users page beyond the list of users.
 #[derive(Debug, Clone, Default)]
