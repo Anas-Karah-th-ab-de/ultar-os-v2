@@ -16,6 +16,18 @@ import time
 BAR_Y_FROM_BOTTOM = 28
 STEP = 52
 PINNED_ORDER = ["files", "browser", "terminal", "editor", "store", "settings"]
+
+
+def _dark(*names):
+    """Colours of the dark theme from design/tokens.toml (the screen checks follow the design, never a copy)."""
+    import tomllib
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with open(os.environ.get("ULTAR_TOKENS") or os.path.join(root, "design", "tokens.toml"), "rb") as f:
+        theme = tomllib.load(f)["theme"]["dark"]
+    return [bytes.fromhex(theme[n].lstrip("#")) for n in names]
+
+
+MARK, GROUND = _dark("accent_text", "ground")
 # the lock screen's sign-in button (centred, 132 points below the middle) and the phone's tile in the
 # app grid (not pinned: the grid lists it under "all apps", sorted by the Arabic names without "ال", where
 # the order changes with every app that comes in – the tile is found by its icon; the rows 95 points apart from 345 from the top).
@@ -97,7 +109,7 @@ def bar_positions(screen):
         row = y * w * 3
         for x in range(w // 2, w):
             i = row + x * 3
-            if abs(px[i] - 0xE3) <= 40 and abs(px[i + 1] - 0xC5) <= 40 and abs(px[i + 2] - 0x5A) <= 40:
+            if abs(px[i] - MARK[0]) <= 40 and abs(px[i + 1] - MARK[1]) <= 40 and abs(px[i + 2] - MARK[2]) <= 40:
                 xs.append(x)
     if not xs:
         return None
@@ -965,7 +977,7 @@ def _ground(screen, box):
         row = y * screen.w * 3
         for x in range(x0, x1, 8):
             n += 1
-            g += screen.px[row + x * 3:row + x * 3 + 3] == bytes.fromhex("0B0D11")
+            g += screen.px[row + x * 3:row + x * 3 + 3] == GROUND
     return g / max(1, n)
 
 
