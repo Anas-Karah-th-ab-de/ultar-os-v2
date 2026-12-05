@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A/B gate: the whole start chain with the real updater, in QEMU (OVMF).
-#   install (graphical installer, A/B layout) → start slot A → offline update to B (ultar-updated + uupdate,
+#   install (ultar-install-headless under the service manager, A/B layout) → start slot A → offline update to B (ultar-updated + uupdate,
 #   .uup from a stick) → restart into B (trial) → confirm → C: kernel panics, given up after its 3 attempts →
 #   D: never confirms, given up after its 3 attempts → E: power loss while staging and applying (several
 #   points), then confirmed → F: power loss while the loader writes the slot table (6 cuts) → the device
@@ -59,6 +59,10 @@ cp kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi "$W/l
 UT=${CARGO_TARGET_DIR:-target}
 RUSTFLAGS="-C target-feature=+crt-static" CARGO_PROFILE_RELEASE_DEBUG=0 cargo build --release -q \
   --target x86_64-unknown-linux-gnu -p ultar-update -p ab-agent --bins
+# the installation: the service manager and the installer without a screen (same wizard and engine as
+# ultar-installer-ui), both static like the programs above
+RUSTFLAGS="-C target-feature=+crt-static" CARGO_PROFILE_RELEASE_DEBUG=0 cargo build --release -q \
+  --target x86_64-unknown-linux-gnu -p ultar-init -p ultar-installer-ui --bin ultar-init --bin ultar-install-headless
 BIN=$UT/x86_64-unknown-linux-gnu/release
 SIGN=$BIN/uupdate-sign
 
@@ -74,6 +78,47 @@ root_owned() { # image source-dir
   debugfs -w -f "$cmds" "$1" >/dev/null 2>&1
   rm -f "$cmds"
   [ "$(debugfs -R 'stat /' "$1" 2>/dev/null | sed -n 's/.*User: *\([0-9]*\).*/\1/p')" = 0 ] || { echo "AB-TEST: FEHLER (owners of $1)"; exit 1; }
+}
+# The medium's system (A) carries the installation: its marker asks for the service manager (session=init,
+# the kernel then names the profile `installer`), which starts ultar-install-headless as the installer's
+# user (840) with the right raw_device - exactly what the graphical installer runs with. The spec names the
+# target twice (disk, erase): the confirmation the erase box is in the graphical installer. Installed, the
+# same tree starts no session (no system language), so the gate drives it through the kernel console.
+installer_session() { # root directory of the system tree
+  mkdir -p "$1/sbin" "$1/etc/ultar/services" "$1"/{run,proc,sys,dev,root,home,var,media}
+  cp "$BIN/ultar-init" "$1/sbin/"; cp "$BIN/ultar-install-headless" "$1/usr/bin/"
+  strip "$1/sbin/ultar-init" "$1/usr/bin/ultar-install-headless" 2>/dev/null || true
+  cp rootfs/etc/ultar/init.toml rootfs/etc/ultar/ids.toml "$1/etc/ultar/"
+  printf 'init\n' > "$1/etc/ultar/session"
+  cat > "$1/etc/ultar/services/install-headless.toml" <<'SERVICE'
+exec = "/usr/bin/ultar-install-headless"
+args = ["--source", "/dev/ultar/medium", "--disks-dir", "/dev/ultar/disk", "--spec", "/etc/ultar/install-headless.conf"]
+oneshot = true
+console = true
+# Identity and rights: the installer's own user and group (840), nothing else.
+# right raw_device: the whole-disk nodes (with the installer's identity).
+user = 840
+rights = ["raw_device"]
+restart = "never"
+
+[profiles]
+installer = "start"
+
+[cgroup]
+"memory.max" = "512M"
+"pids.max" = "16"
+SERVICE
+  cat > "$1/etc/ultar/install-headless.conf" <<'SPEC'
+# test medium of the A/B gate (tools/kern-test/ab-test.sh): the account is never used
+disk = nvme0n1
+erase = nvme0n1
+lang = en
+keyboard = us
+timezone = UTC
+user = abtest
+device = ab-test
+password = ab-test-24680135792
+SPEC
 }
 system() { # name version index [size]
   local R=$W/root-$1
@@ -100,6 +145,7 @@ CONF
   # the gate drives the installed system through the kernel console; an installed system offers it only
   # with developer access (shell::console_open, tools/kern-test/konsole-zu.sh)
   printf '# developer access on (test system)\n' > "$R/etc/ultar/entwickler"
+  [ "$1" != a ] || installer_session "$R"
   mke2fs -q -t ext4 -L "system-$1" -d "$R" "$W/sys-$1.ext4" "${4:-16M}"
   root_owned "$W/sys-$1.ext4" "$R"
   rm -rf "$R"
@@ -123,7 +169,7 @@ bundle d 0.10.0 4 "$W/kernel.efi"; bundle e 0.11.0 5 "$W/kernel.efi"; bundle f 0
 # 3) Installation medium (GPT): installer, start partition with the loader, kernel, system, data
 truncate -s 16M "$W/install.fat"; mkfs.vfat -n ULTAR-INST "$W/install.fat" >/dev/null
 mmd -i "$W/install.fat" ::/EFI ::/EFI/BOOT; mcopy -i "$W/install.fat" "$W/kernel.efi" ::/EFI/BOOT/BOOTX64.EFI
-printf 'Ultar OS installation medium\n' > "$W/marker"; mcopy -i "$W/install.fat" "$W/marker" ::/ultar-installer
+printf 'Ultar OS installation medium\nsession=init\n' > "$W/marker"; mcopy -i "$W/install.fat" "$W/marker" ::/ultar-installer
 truncate -s 16M "$W/esp.fat"; mkfs.vfat -n ULTAR-EFI "$W/esp.fat" >/dev/null
 mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/ultar; mcopy -i "$W/esp.fat" "$W/loader.efi" ::/EFI/BOOT/BOOTX64.EFI
 printf 'Ultar OS\n' > "$W/inst"; mcopy -i "$W/esp.fat" "$W/inst" ::/ultar/installiert

@@ -5,7 +5,7 @@
 //! Layers: [`wizard`] (the 16 steps, pure), [`components`] (step 8 rules), [`engine`] (disks:
 //! inspect read-only, plan with `ultar_slots::install`, write only with an
 //! [`engine::EraseConfirmation`]), [`view`] (widget trees from `ultar-ui`), [`app`] (clicks),
-//! [`ports`] (device daemon, plan files).
+//! [`ports`] (device daemon, plan files), [`headless`] (the wizard driven by a spec file, no screen).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
@@ -17,6 +17,7 @@ pub mod engine;
 pub mod firstboot;
 pub mod firstboot_settings;
 pub mod firstboot_ssh;
+pub mod headless;
 pub mod i18n;
 pub mod model;
 pub mod ports;
