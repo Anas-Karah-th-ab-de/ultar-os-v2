@@ -1,7 +1,7 @@
 //! Settings › Network (the cable; plan UI-UMBAU N4): the internet and whether the
-//! connection is metered on top, then one card per wired interface with a cable in (name,
-//! speed, address, router, DNS, "ask for a new address" when DHCP gave it) – the connected
-//! one first – and the interfaces without cable quietly below, one line each. With several
+//! connection is metered on top, then one card per wired interface with a cable in (port,
+//! driver, speed, address, router, DNS, MAC, "ask for a new address" when DHCP gave it) – the connected
+//! one first – and the interfaces without cable quietly below (port, state, MAC). With several
 //! cards (eth0 without cable, eth1 connected) it is clear which one carries the traffic.
 
 use super::{k, muted, section, status, Cx};
@@ -24,13 +24,6 @@ fn rank(l: &NetLink) -> u8 {
 
 fn up(l: &NetLink) -> bool {
     matches!(l.state, LinkState::Connected | LinkState::Connecting)
-}
-
-fn name(l: &NetLink) -> Label {
-    match &l.driver {
-        Some(d) if !l.name.is_empty() => Label::data(&format!("{} ({d})", l.name)),
-        _ => Label::data(&l.name),
-    }
 }
 
 /// Builds the page below its title (`net.state` was read).
@@ -82,14 +75,11 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, net: &NetState) -> Result<
         None,
     )?;
     for i in rest {
-        let l = &net.ethernet[i];
-        let mut row = Row::new(name(l));
-        if !l.mac.is_empty() {
-            row = row.sublabel(Label::data(&l.mac));
+        let group = status::wired_group(&net.ethernet[i]);
+        if let Some(title) = group.title {
+            cx.ui.add(card, Row::new(title))?;
         }
-        let row = cx.ui.add(card, row)?;
-        let state = Text::new(status::link_state(l)).color(ColorRole::TextMuted);
-        cx.ui.add(row, state)?;
+        value_rows(cx, card, group.rows)?;
     }
     Ok(())
 }
@@ -97,14 +87,10 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, net: &NetState) -> Result<
 /// One interface with a cable in: its rows and, for a DHCP address, "ask again".
 fn connected(cx: &mut Cx<'_>, content: NodeId, l: &NetLink, i: usize) -> Result<(), UiError> {
     let speed = l.speed_mbit.map(|m| Label::data(&format!("{m} Mbit/s")));
-    let (card, _) = section(cx.ui, content, Sizing::AUTO, name(l), speed)?;
-    let mut rows = Vec::new();
-    status::link_rows(l, &mut rows);
-    for (key, value) in rows {
-        let row = cx.ui.add(card, Row::new(k(key)))?;
-        cx.ui
-            .add(row, Text::new(value).color(ColorRole::TextMuted))?;
-    }
+    let group = status::wired_group(l);
+    let title = group.title.unwrap_or_else(|| Label::data(&l.name));
+    let (card, _) = section(cx.ui, content, Sizing::AUTO, title, speed)?;
+    value_rows(cx, card, group.rows)?;
     if l.method == AddressMethod::Dhcp {
         let row = Row::new(k("app.settings.net.renew")).sublabel(k("app.settings.net.renew.sub"));
         let row = cx.ui.add(card, row)?;
@@ -114,6 +100,20 @@ fn connected(cx: &mut Cx<'_>, content: NodeId, l: &NetLink, i: usize) -> Result<
         muted(cx.ui, card, k("app.settings.net.fixed"))?;
     }
     address(cx, card, l, i)
+}
+
+/// Label and value rows of a port (interface with its driver, state, speed, IPv4, MAC).
+fn value_rows(
+    cx: &mut Cx<'_>,
+    card: NodeId,
+    rows: Vec<(&'static str, Label)>,
+) -> Result<(), UiError> {
+    for (key, value) in rows {
+        let row = cx.ui.add(card, Row::new(k(key)))?;
+        cx.ui
+            .add(row, Text::new(value).color(ColorRole::TextMuted))?;
+    }
+    Ok(())
 }
 
 /// A fixed address for the interface, or back to DHCP – both on trial.

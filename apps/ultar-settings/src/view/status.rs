@@ -110,11 +110,7 @@ fn address_rows(l: &NetLink, rows: &mut Vec<(&'static str, Label)>) {
 /// that read like those of another interface.
 /// The rows of one interface for a page that draws its own card (Network, Wi-Fi details):
 /// the rows of its card without the heading.
-pub(crate) fn link_rows(l: &NetLink, rows: &mut Vec<(&'static str, Label)>) {
-    rows.extend(wired_group(l).rows);
-}
-
-fn wired_group(l: &NetLink) -> Group {
+pub(crate) fn wired_group(l: &NetLink) -> Group {
     let mut rows = vec![
         ("app.settings.status.net.interface", interface_name(l)),
         ("app.settings.status.net.state", link_state(l)),

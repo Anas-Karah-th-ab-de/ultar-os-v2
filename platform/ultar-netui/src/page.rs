@@ -3,7 +3,7 @@
 //! surface (plan UI-UMBAU R3: loading, empty, ready, error).
 
 use crate::wifi::{shown_name, Wifi};
-use ultar_bus::messages::net::NetState;
+use ultar_bus::messages::net::{LinkState, NetState};
 
 /// The state of a Wi-Fi page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,7 +74,12 @@ pub fn wifi_summary(net: Option<&NetState>) -> WifiSummary {
     if !net.wifi_on || net.wifi_switch_off {
         return WifiSummary::Off;
     }
-    match net.ssid.as_deref().filter(|s| !s.is_empty()) {
+    // a name left from an earlier connection next to a link that is down is not a connection
+    let down = net
+        .wifi_link
+        .as_ref()
+        .is_some_and(|l| !matches!(l.state, LinkState::Connected | LinkState::Connecting));
+    match net.ssid.as_deref().filter(|s| !down && !s.is_empty()) {
         Some(ssid) => WifiSummary::Connected(shown_name(ssid)),
         None => WifiSummary::NotConnected,
     }
@@ -128,6 +133,12 @@ mod tests {
         let mut net = on();
         assert_eq!(wifi_summary(Some(&net)), WifiSummary::NotConnected);
         net.ssid = Some("KM-Office".into());
+        assert_eq!(
+            wifi_summary(Some(&net)),
+            WifiSummary::NotConnected,
+            "a name next to a link that is down"
+        );
+        net.wifi_link.as_mut().unwrap().state = LinkState::Connected;
         assert_eq!(
             wifi_summary(Some(&net)),
             WifiSummary::Connected("KM-Office".into())

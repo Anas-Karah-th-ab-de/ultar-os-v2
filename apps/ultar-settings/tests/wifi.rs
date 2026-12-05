@@ -227,7 +227,9 @@ fn s03_disconnect_forget_radio_and_automatic_connection() {
         w.system.connect.known = Some(vec!["home".into(), "office".into()]);
         w.system.connect.networks.as_mut().unwrap()[1].known = true;
         w.system.connect.networks.as_mut().unwrap()[1].connected = true;
-        w.net.as_mut().unwrap().ssid = Some("home".into());
+        let net = w.net.as_mut().unwrap();
+        net.ssid = Some("home".into());
+        net.wifi_link.as_mut().unwrap().state = LinkState::Connected;
     }
     let mut app = open(&world, "wifi");
     assert!(
