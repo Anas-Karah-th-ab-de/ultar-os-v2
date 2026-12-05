@@ -1,6 +1,6 @@
 # Installer boot mode – installation medium, installer session, first start
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
+Status: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
 
 ## Purpose
 
@@ -43,7 +43,9 @@ start in both; compositor `system = "manual"`, `installer = "start"`; `installer
 
 Installer (`platform/ultar-installer-ui`): `--disks-dir DIR` (each entry a disk, max 32), `--report` (one line
 per change of step, focus and Next state with its blocking reason key – never typed text; plus "installation
-written|failed"). New bin `ultar-firstboot` + `src/firstboot.rs`: reads the `UIAN` record from ULTAR-BOOTCTL,
+written|failed"). Every console line of `ultar-installer-ui` and `ultar-firstboot` goes out in ONE `write`
+(`eprintln!` writes the line end apart; a `[ultar-init …] ready devd` written in between once split the first
+report, and `installer-e2e` – which reads whole lines only – waited in vain: CI run 47512041584). New bin `ultar-firstboot` + `src/firstboot.rs`: reads the `UIAN` record from ULTAR-BOOTCTL,
 checks every value (user name rules of authd, Argon2id PHC only, display name bounds), writes the account file
 atomically unless one exists, then wipes the record; `--list` prints the accounts. Unit tests incl. a
 fixed-seed fuzz of the record.
@@ -168,7 +170,8 @@ All in QEMU, none on a device:
 
 * `tools/kern-test/installer-e2e.sh` (`INSTALLER: ALLES OK`; in `ci.sh`, `INSTALLER_E2E=0` skips it; GitHub job
   `installer`) – the whole installation driven by keys, restart, first start with the account; expects 9 stored
-  values.
+  values. When the job fails, the serial logs are an artifact of the run (`installer-logs`; the job `kernel`:
+  `kernel-logs`).
 * `tools/kern-test/installer-disk.sh` + `kernel/ultar-kern/user/installtest.c` (`INSTALLER-DISK: ALLES OK`, in
   `ci.sh`) – the nodes of installer mode and who may open them.
 * `tools/kern-test/ab-test.sh` – installs with `ultar-install-headless` (see `boot-ab.md`).

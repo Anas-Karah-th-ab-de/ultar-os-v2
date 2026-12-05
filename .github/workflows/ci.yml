@@ -266,6 +266,25 @@ jobs:
         # the graphical installation runs in its own job (installer, below)
         run: PATH=/usr/lib/rust-1.97/bin:$PATH INSTALLER_E2E=0 tools/kern-test/ci.sh
 
+      # On failure: the protocols for reading (text files only, each cut to its last 4 MiB, no images)
+      - name: Collect the protocols
+        if: failure()
+        run: |
+          rm -rf out/ci-logs; mkdir -p out/ci-logs
+          find out /tmp/ausschalten.log /tmp/konsole-zu.log -path out/ci-logs -prune -o -type f -size -64M \( -name '*.log' -o -name 'tmp.*' -o -name 'installer-e2e*' \) -print |
+            while read -r f; do
+              grep -Iq . "$f" 2>/dev/null || continue
+              mkdir -p "out/ci-logs/$(dirname "$f")"; tail -c 4194304 "$f" > "out/ci-logs/$f"
+            done || true
+          du -sh out/ci-logs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: kernel-logs
+          path: out/ci-logs
+          retention-days: 14
+          if-no-files-found: ignore
+
   installer:
     name: Graphical installation on the Ultar kernel (QEMU, A to Z)
     runs-on: [self-hosted, ultar-kvm]
@@ -285,3 +304,22 @@ jobs:
           PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH KEEP_LOG=out/installer-logs \
             bash tools/kern-test/installer-e2e.sh | tee out/installer.log
           grep -q "^INSTALLER: ALLES OK" out/installer.log
+
+      # On failure: the protocols for reading (text files only, each cut to its last 4 MiB, no images)
+      - name: Collect the protocols
+        if: failure()
+        run: |
+          rm -rf out/ci-logs; mkdir -p out/ci-logs
+          find out -path out/ci-logs -prune -o -type f -size -64M \( -name '*.log' -o -name 'tmp.*' -o -name 'installer-e2e*' \) -print |
+            while read -r f; do
+              grep -Iq . "$f" 2>/dev/null || continue
+              mkdir -p "out/ci-logs/$(dirname "$f")"; tail -c 4194304 "$f" > "out/ci-logs/$f"
+            done || true
+          du -sh out/ci-logs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: installer-logs
+          path: out/ci-logs
+          retention-days: 14
+          if-no-files-found: ignore
