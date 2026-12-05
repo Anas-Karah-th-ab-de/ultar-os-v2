@@ -1,19 +1,50 @@
 # Settings – what takes effect, what waits, what is hidden
 
-KM Code Craft · Ultar OS v2 · 2026-11-24, first panels 2026-11-28
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`tools/kern-test/settings-e2e.sh`, `SETTINGS: ALLES OK`, a step of `ci.sh`); Linux (tests named per row); most rows not seen on a device
 
-Rule of the owner: **a setting must take effect.** A switch that only stores a value is not offered.
+## Purpose
+
+Rule of the owner: **a setting must take effect.** A switch that only stores a value is not offered. This
+document says for every setting of the Settings app who follows it and how, which rows are shown disabled because
+nothing follows them yet, and which areas are hidden because the hardware is absent. The service that stores the
+settings: `docs/integration/ultar-settingsd.md`.
+
+## Structure
+
 The table of record is `apps/ultar-settings/src/wired.rs` (`WIRED`); the generic page
 (`view/panel.rs`) shows every row of the checked panels that is not in it disabled, with the note
-"Not yet available in this version" (ar/en/de) in the row and as the tooltip of its control.
+"Not yet available in this version" (ar/en/de) in the row and as the tooltip of its control. The displays
+(displayd) and the account (accountd) follow their panels as a whole.
 
-Since 2026-11-28 eight of the ten panels of the first seed are checked row by row as well (appearance,
-desktop bar, windows, notifications, power, region, date and time, privacy): many of their rows only
-stored a value before – a change in Settings did nothing (found by the owner in VMware, v2 compared
-with v1). Each row now either takes effect at once, without a new start, or says that it waits. The
-displays (displayd) and the account (accountd) follow their panels as a whole and stay unchecked.
+Adding a wired setting: make its service follow it, add the key to `WIRED`, add the change through
+its page and the check of its effect to `tools/settings-e2e/examples/settingstest/wired.rs`, and move
+its line from section 2 to section 1.
 
-## 1. Wired (changing it has an effect)
+### Contracts added for the wiring
+
+| Contract | Where | Who may use it |
+|---|---|---|
+| `Request::ConfigurePointer { speed, natural_scroll, swap_buttons, acceleration, size, double_click_ms }` (opcode 44; the old two-field body still decodes, the added fields default to the schema) | `ultar-surface/src/proto/{request,request_decode,input_config}.rs`, `ultar-compositor/src/state/{input,output_config,accel,grabs}.rs` | right `ui.output-config` (the display service); an app gets `Permission` |
+| `Request::ConfigureKeyRepeat { enabled, delay_ms, per_second }` (opcode 45) | the same, `state/key_repeat.rs` | the same |
+| `Request::ConfigureVisual { zoom, zoom_percent, filter }` (opcode 56; a gap after 45 is left for the key-helper package) | `ultar-surface/src/proto/{request,request_decode,visual}.rs`, `ultar-compositor/src/{effects.rs,state/visual.rs}` | right `ui.output-config` (the display service) |
+| `Request::VisualAlert { ms }` (opcode 57) | the same, `ultar-compositor/src/state/visual.rs` | right `ui.shell` (the shell) |
+| `Request::ConfigureKeyHelpers { sticky_keys, slow_keys, bounce_keys, mouse_keys, compose_key }` (opcode 46) | `ultar-surface/src/proto/{request,request_decode,key_helpers}.rs`, `ultar-compositor/src/state/{key_helpers,sticky_keys,slow_keys,bounce_keys,mouse_keys,compose,compose_table}.rs` | right `ui.output-config` (the display service); an app gets `Permission` |
+| `Request::ConfigureKeyboard { switch_shortcut, per_window }` (opcode 47; `SwitchShortcut` = super_space / alt_shift / ctrl_shift) | `ultar-surface/src/proto/{request,request_decode,input_config}.rs`, `ultar-compositor/src/state/{keys,windows,output_config,shell}.rs` | right `ui.output-config` (the display service); an app gets `Permission` |
+| `Request::ImeKey { key }` (opcode 48; `ImeKey` = Backspace / Enter) | `ultar-surface/src/proto/{request,request_decode,ime}.rs`, `ultar-compositor/src/state/text.rs` | right `ui.input-method` while its input panel is shown; the focused field gets a press and a release (serial 0); `ImeState` now goes to every client with that right, so the keyboard hears about a field before it shows its panel |
+| Bus rule `system.osk` | `rootfs/etc/ultar/bus-policy.toml`, `services/osk.toml`, `ids.toml` (839), `compositor-rights.toml` | `settings.get`; topics `settings.changed`, `devices.capabilities`; nothing else |
+| `volumes.usage` → `UsageReply { places: [{id, name, total_bytes, free_bytes}] }` (`internal` first) | `ultar-bus/src/messages/volumes.rs`, `ultar-volumed/src/service.rs` | bus rule `app.settings` |
+| `launcher.resolve {uri}` → `{app: Option<id>}`; `launcher.candidates {kind}` → `{apps: [id]}`; `Kind` and `kind_of_uri` | `ultar-bus/src/messages/launcher.rs`, `ultar-launcher/src/{defaults,follow}.rs` | bus rules `app.files` (resolve), `app.settings` (candidates); the launcher reads `settings.get` and follows `settings.changed`, `session.state` |
+| Bus rule `app.settings` | `rootfs/etc/ultar/bus-policy.toml` | new calls: `update.check`, `launcher.list`, `launcher.permissions`, `launcher.revoke` (never `launcher.grant`), `launcher.candidates`, `volumes.usage`; topic: `update.progress` |
+| Bus rule `system.updated` | `rootfs/etc/ultar/bus-policy.toml`, `services/bus.toml` | `settings.get` + `settings.changed` (the `updates.*` policy), `notify.post` (the notifications), `volumes.state` (the drive offer); own root-only socket `updated.sock` |
+| Bus rule `app.store` (extended) | `rootfs/etc/ultar/bus-policy.toml` | new call `settings.get`; new topics `settings.changed` (the `updates.*` app-update rules) and `net.state` (the metered flag) |
+| `store://app/<id>[?action=remove]` deep link | `apps/ultar-store/ultar-app.toml` (`[open] schemes = ["store"]`), `src/deeplink.rs` | the shell (`launcher.start` v2 with the URI); the launcher hands it to a fresh Store as `ULTAR_OPEN_URI` |
+| Shared catalogue crate `ultar-catalog` | `system/core/ultar-catalog` (model, parser, signature check, `FileCatalogSource`) | the Store (`apps/ultar-store`) and the shell (`platform/ultar-desktop`); layer rule `apps -> system/core/ultar-catalog` in `tools/check-layers.toml` |
+| `call.emergency` → `DialReply` (no number in the request) | `ultar-bus/src/messages/call_requests.rs`, `ultar-call/src/{emergency,service}.rs` | right `call.emergency` (the lock screen); calld reads `emergency.number` itself (`settings.get`, `settings.changed`) |
+| Bus rules for the lock screen, accountd, sessiond, calld | `rootfs/etc/ultar/bus-policy.toml` | `system.lock`: `settings.get`, `call.emergency`, topics `settings.changed`, `call.state`; `system.accountd` and `system.sessiond`: `settings.get`, topic `settings.changed` (sessiond also `notify.post` for the warning); `system.calld`: `settings.get`, topic `settings.changed` |
+
+## Behaviour and limits
+
+### 1. Wired (changing it has an effect)
 
 | Page | Setting or action | Who follows it | How | Test |
 |---|---|---|---|---|
@@ -35,7 +66,7 @@ displays (displayd) and the account (accountd) follow their panels as a whole an
 | Accessibility | `accessibility.large_text`, `.high_contrast`, `.reduce_motion` | shell (bar, sheets, lock screen) and the Settings window | `Look::with_access`, `Ui::set_reduce_motion`; Settings: `App::follow_access` | desktop `link.rs` tests, settings-e2e |
 | Accessibility | `accessibility.large_pointer`, `accessibility.double_click_ms` (200…1000 ms) | compositor; the shell and the Settings window follow the double-click time in their own widgets too | displayd sends both in `Request::ConfigurePointer`: a large pointer forces at least the large cursor size (`pointer.size` never shrinks below it); the interval replaces the 500 ms token (as on Windows) in title-bar double clicks and in the toolkit (`Ui::set_double_click_ms`, kept across rebuilds) | the same three, desktop `view/mod.rs` and `link.rs` tests, settings `tests/groups.rs` |
 | Accessibility | `accessibility.zoom`, `.zoom_percent` (100…800 %), `.colour_filter` | compositor | displayd sends `Request::ConfigureVisual` (again after every reconnect); the magnifier scales the output around the pointer at `zoom_percent` (100 % = as it is), the colour filter (greyscale, protanopia, deuteranopia, tritanopia, invert) is a final colour matrix over every pixel (`effects.rs`, applied to a copy of the composed frame) | compositor `tests/visual.rs`, displayd `tests/process.rs` (real settingsd + displayd + compositor), settings-e2e |
-| Accessibility | `accessibility.mono_audio` | call service + Ultar kernel | calld (it holds the right `sound` for the call streams already, no new right) reads it at start and on `settings.changed` and writes `1`/`0` to the kernel's switch `/dev/ultar/pcm-mono` (right `sound`, not exclusive; written again when the card appears later); while it is on, the kernel sums left and right of every frame into both before they reach the card (`svcdev/pcm.rs` `downmix`) – for every writer of `/dev/ultar/pcm` (browser, calls). On a Linux kernel there is no such node and nothing changes | calld `mono.rs`, `tests/service.rs` (real bus, runtime change), kernel `tools/kern-test/pcm-e2e.sh` (QEMU: tone on the left only, the card plays it on the right too) |
+| Accessibility | `accessibility.mono_audio` | sound server | `ultar-audiod` reads it at start and on `settings.changed`; its mixer puts both channels into every speaker, for all streams (`docs/integration/ultar-audiod.md`). `wired.rs` still labels the follower "calld + kernel" | `ultar-audiod` engine tests (`set_mono`) |
 | Accessibility | `accessibility.visual_alert`, `.show_in_bar` | shell | a banner that appears while `visual_alert` is on owes a short screen flash (`Request::VisualAlert`; the compositor draws it over every window, lock screen included, and it goes by itself); `show_in_bar` keeps an accessibility button in the quick settings footer that opens Settings > Accessibility | desktop `model/notes.rs`, `view/quick.rs`, `link.rs` tests, settings-e2e |
 | Accessibility | `accessibility.sticky_keys`, `.slow_keys`, `.bounce_keys`, `.mouse_keys` | compositor | displayd sends `Request::ConfigureKeyHelpers` (again after every reconnect); the key input path (`state/key_helpers.rs`) latches a modifier pressed and released alone for the next key (twice locks it), holds a press back until it has been held 300 ms, drops a re-press of the same key within 300 ms, and turns the numeric keypad into pointer motion (20 points a step) and clicks | compositor `tests/key_helpers.rs`, displayd `tests/process.rs` (real settingsd + displayd + compositor), settings-e2e |
 | Keyboard | `keyboard.compose_key` (`none`, `alt_gr`, `menu`, `caps_lock`) | compositor | displayd sends it in `Request::ConfigureKeyHelpers`; the chosen key starts a two-key sequence that the compose table (`state/compose_table.rs`, data: common Latin accents and symbols, Arabic hamza carriers, madda and the rial sign) turns into text delivered to the keyboard's target; as Caps Lock it no longer toggles caps | the same three |
@@ -65,6 +96,8 @@ displays (displayd) and the account (accountd) follow their panels as a whole an
 | Keyboard | `keyboard.switch_shortcut`, `keyboard.per_window` | compositor | displayd sends `Request::ConfigureKeyboard` (at start, on `settings.changed` and after every reconnect); Super+Space always switches the layout, and the chosen pair (Ctrl+Shift by default, Alt+Shift, or none with `super_space`) switches too; with `per_window` every window remembers its own layout and gets it back on focus (off forgets; a new layout list keeps the languages that are still in it) | compositor `tests/input_config.rs`, displayd `tests/process.rs` (real settingsd + displayd + compositor), settings-e2e |
 | Keyboard, Accessibility | `keyboard.on_screen` (automatic / always / never), `keyboard.suggestions`, `keyboard.autocorrect`, `accessibility.on_screen_keyboard` | the on-screen keyboard `ultar-osk` (own user 839, compositor right `ui.input-method`) | reads them at start and on `settings.changed`, and `devices.capabilities` (a hardware keyboard); every app tells the compositor when its focus enters or leaves a text field (`Request::TextInput`, sent by `ultar-surface`'s `UiWindow` and the desktop's host), the compositor tells the keyboard (`ImeState`); the keyboard shows its *input panel* (automatic: only without a hardware keyboard; the accessibility switch: always) with the layouts of `ultar-ime` (Arabic, English, German, symbol pages, PIN/phone pads), types with `ImeCommit` and `ImeKey` (Backspace, Enter), offers up to three words from small per-language lists (`assets/osk-words-*.txt`; Arabic without hamza/taa marbuta differences) and, with autocorrect, replaces a word one typo away from a known one on space; never in password or PIN fields, no learning, nothing stored | desktop `osk/{mod,words,view}.rs` tests, compositor `tests/ime_keyboard.rs`, settings-e2e |
 | Keyboard | `keyboard.input_languages` | the shell (desktop); the sign-in reads the same list | the shell reads it at start and on `settings.changed` and gives the list to the compositor (`SetKeyboardLayouts`); when it names any, it wins over `region.keyboard.layouts` (empty: the region's list, as before); the active one stays `region.keyboard.active`; the sign-in reads the list through `login.access` at start | desktop `app/keyboard.rs` tests, settingsd `tests/accessibility.rs`, settings-e2e |
+| Assistant | `assistant.enabled`, `assistant.act`, `assistant.reach.*` (ten areas), `assistant.history_days` | llm-bus (`enabled`), agentd | `docs/integration/ultar-llm-bus.md`, `docs/integration/ultar-agentd.md` | agentd `tests/reach.rs`, llm-bus `tests/process.rs` |
+| Sharing | `sharing.remote_control` | `ultar-sshd` | in `WIRED`; see `docs/integration/ssh.md` (not re-checked here) | – |
 
 Limits that are part of the truth:
 
@@ -99,8 +132,8 @@ Limits that are part of the truth:
   `/etc/ultar/update.conf` is the administrator's ceiling (`allow_automatic`, `allow_metered`,
   `channels`): a setting cannot allow what the file forbids; a forbidden channel falls back to
   the first allowed one. The rate limit and `uupdate policy set` remain for what the page does
-  not offer. The window is UTC, as the policy and the system clock are (the time zone setting
-  is not wired yet). `updates.notify` also gates the drive offer (it is a notification).
+  not offer. The window is UTC, as the policy and the system clock are. `updates.notify` also gates the drive
+  offer (it is a notification).
 - The Store source reads the Store's **published** catalogue cache, not its private one: the
   Store's own cache lives in its data area (`ULTAR_STORE_DATA/catalog-cache`, `0700`, the app's
   user), which the shell (its own user) cannot read. The launcher gives the apps named in
@@ -119,33 +152,30 @@ Limits that are part of the truth:
 - `assistant.model` chooses among the installed models by file size (the same classes as
   `llm.state`); it cannot install a model. A class with none installed leaves the model
   service's own pick, and the state still tells what is really there.
-- `assistant.see_screen`: the consent is asked for every capture (`sysdialog.authenticate`,
-  the trusted system dialog). The picture is saved in the person's `Pictures` folder by the
-  capture service; the image itself does not reach the model – the bus completion contract
-  carries text only – so the helper tells where the picture is. The tool is not even named to
-  the model while the switch is off.
+- `assistant.see_screen`: the consent is asked for every look (`sysdialog.authenticate`,
+  the trusted system dialog). The helper then gets the text of the screen (`capture.text`,
+  `docs/integration/texterkennung.md`); without the reading service a picture is saved in the person's
+  `Pictures` folder and the helper tells where it is. The image itself does not reach the model. The tool is not
+  even named to the model while the switch is off.
 - `assistant.check_links` warns, it does not block: the model's words stay verbatim, the
   warning is a translated catalogue text appended to them. The check is heuristic and local
   (no link is fetched).
 - `keyboard.switch_shortcut`: an unconfigured compositor keeps all three combinations
   (Super+Space, Ctrl+Shift, Alt+Shift); the display service imposes the schema's default
-  (Ctrl+Shift beside Super+Space, which always switches – until 2026-12-04 the default was
-  `super_space` and left Ctrl+Shift dead, also on the lock screen) when it connects, as with the key repeat. The sign-in reads the input
+  (Ctrl+Shift beside Super+Space, which always switches) when it connects, as with the key repeat. The sign-in
+  reads the input
   languages at start (`login.access`); the session shell follows them at runtime.
 - Automatic sign-in happens only at a fresh start (nobody signed in, the lock screen's first
   frame); a locked session always keeps its owner. The parental window and the SOS light use
-  the system clock (UTC until `datetime.timezone.name` is wired) – the same basis in the lock
+  the system clock in UTC (`ultar-sessiond/src/parental.rs`) – the same basis in the lock
   screen and the session service. The SOS light is the screen: no torch service is shipped.
 
-## 2. Shown disabled with the note "Not yet available in this version"
+### 2. Shown disabled with the note "Not yet available in this version"
 
 Of the first panels (since 2026-11-28): wallpaper choice (`appearance.wallpaper.*` – the background
 is the system picture "ultar-noir" with the company logo), `appearance.icon_size`, the other region
 formats (`region.format.numbers`, `.currency`, `.measurement`, `.paper`, `region.calendar`,
-`.month_names` – `region.first_weekday` is followed by the bar's calendar since 2026-12-03,
-`region.format.date` by the launcher and Files since 2026-12-04),
-`datetime.timezone.automatic`, `.hardware_clock`, `bar.displays`, `dock.position`
-(`dock.size` and `bar.autohide` are followed since 2026-12-03),
+`.month_names`), `datetime.timezone.automatic`, `.hardware_clock`, `bar.displays`, `dock.position`,
 the other power timeouts and actions (`power.screen_dim_after`, `.suspend_*`, `.lid_action`,
 `.button_action`, `.charge_limit.*`, `.auto_saver.*`), the other `windows.*` and `workspaces.*`, the
 notification schedule, lock-screen and per-app rows, and the privacy switches except the phone's
@@ -174,7 +204,7 @@ says, so it stays disabled until it is decided what it scales.
 `dock.position` (start / end) waits for an upright dock: the
 dock's view, the place of its menus, the overview and the background are built for the bottom edge.
 
-Nothing in the system follows these yet. Each line says what it waits for.
+Nothing in the system follows these. Each line says what it waits for.
 
 | Page | Settings | Waits for |
 |---|---|---|
@@ -187,8 +217,8 @@ Nothing in the system follows these yet. Each line says what it waits for.
 | Backup | all (`backup.*`) | a backup service (none shipped) |
 | Colour | all (`colour.*`) | colour management in the compositor (ICC profiles) |
 | Mobile network | all (`mobile.*`) | the modem service on the bus offers calls only (`modem.dial` …), no data, roaming or APN |
-| Mesh | all (`mesh.*`) | `ultar-mesh` is on main (`mesh.set_enabled`, `mesh.set_rights`); this branch is based on build/appbus, which does not contain it yet – wire `mesh.enabled`, `mesh.visible` and the per-device rights when the base has it |
-| Assistant | `assistant.voice`, `.wake_word`, `.wake_phrase` | no speech component exists – `ultar-sprache` translates command-line text, there is no speech synthesis or recognition service |
+| Mesh | all (`mesh.*`) | `ultar-mesh` offers `mesh.set_enabled` and `mesh.set_rights`; the settings rows are not in `WIRED` |
+| Assistant | `assistant.voice`, `.wake_word`, `.wake_phrase` | the voice control has its own contract and page (`voice.*`, `docs/integration/ultar-voiced.md`); nothing follows these three schema keys |
 | Cells and containers | all (`cells.*`) | `ultar-zellen` has no bus contract and no shipped service definition |
 | Emergency | `emergency.power_presses` | the power key never reaches a system handler on this branch: the seat's input path (hal-gfx evdev → displayd → compositor) does not report it to a service, and powerd (user 819) may not open the seat's input nodes – that would let it read every keystroke. Wiring needs the compositor to report the key to powerd (a new surface request and a narrow `power.key` call), outside this package |
 | Emergency | `emergency.key_escape` | holding both volume keys must close the app, then the session, then restart – the three stages belong to the compositor/shell input path, which does not report the volume keys as a pair yet (outside this package) |
@@ -198,17 +228,16 @@ Nothing in the system follows these yet. Each line says what it waits for.
 | Users | `users.guest` | a guest session needs a credential in authd and a desktop of its own with a temporary home the seat wipes at sign-out. Today one desktop runs for the seat and only the session's owner may unlock it (review security S-1), so a guest entry would land in the owner's desktop and reach their files; accountd/sessiond alone cannot keep a guest away from them |
 | Storage | `storage.trim`, `storage.clean_old_updates` | trim: the Ultar kernel has no FITRIM (its ioctl path answers ENOTTY and its ext4/FAT drivers have no discard), and on Linux FITRIM needs CAP_SYS_ADMIN, which the unprivileged volume service must not be given; clean_old_updates: `ultar-update` keeps no superseded images – the A/B slots are the running and the fallback system (never to delete) and the one staged bundle is purged by the updater itself – and it offers no clean-up call |
 
-### SSH
+#### SSH
 
-`ultar-sshd` is shipped (started by the kernel, `shell.rs`; the service file `entwickler.toml` went on
-04.12.2026): a root developer shell that starts only when
-`/data/ultar/entwickler/an` exists. `sharing.ssh` is not wired on purpose in this change: switching it
+`ultar-sshd` is shipped (started by the kernel, `shell.rs`): a root developer shell that starts only when
+`/data/ultar/entwickler/an` exists. `sharing.ssh` is not wired on purpose: switching it
 on needs a privileged component that writes that file and starts the service on a setting an
 administrator confirmed, and the service it opens is a root shell with input injection. That bridge
 is small but security-relevant and wants its own review (who may write the key list, how the switch
 is shown on the lock screen). Until then the row is disabled with the note.
 
-## 3. Hidden (hardware absent)
+### 3. Hidden (hardware absent)
 
 `settingsd` leaves a panel out when the device lacks its hardware (`ultar-profile` panel rules, kept
 up to date from `devices.capabilities`); the sidebar hides the area whose page is that panel
@@ -226,28 +255,28 @@ page can say why.
 Wi-Fi, Network, Bluetooth and Sound are status pages of their services (not part of this change);
 they say when their service or adapter is missing.
 
-## 4. Contracts added for this
+## Verification
 
-| Contract | Where | Who may use it |
-|---|---|---|
-| `Request::ConfigurePointer { speed, natural_scroll, swap_buttons, acceleration, size, double_click_ms }` (opcode 44; the old two-field body still decodes, the added fields default to the schema) | `ultar-surface/src/proto/{request,request_decode,input_config}.rs`, `ultar-compositor/src/state/{input,output_config,accel,grabs}.rs` | right `ui.output-config` (the display service); an app gets `Permission` |
-| `Request::ConfigureKeyRepeat { enabled, delay_ms, per_second }` (opcode 45) | the same, `state/key_repeat.rs` | the same |
-| `Request::ConfigureVisual { zoom, zoom_percent, filter }` (opcode 56; a gap after 45 is left for the key-helper package) | `ultar-surface/src/proto/{request,request_decode,visual}.rs`, `ultar-compositor/src/{effects.rs,state/visual.rs}` | right `ui.output-config` (the display service) |
-| `Request::VisualAlert { ms }` (opcode 57) | the same, `ultar-compositor/src/state/visual.rs` | right `ui.shell` (the shell) |
-| `Request::ConfigureKeyHelpers { sticky_keys, slow_keys, bounce_keys, mouse_keys, compose_key }` (opcode 46) | `ultar-surface/src/proto/{request,request_decode,key_helpers}.rs`, `ultar-compositor/src/state/{key_helpers,sticky_keys,slow_keys,bounce_keys,mouse_keys,compose,compose_table}.rs` | right `ui.output-config` (the display service); an app gets `Permission` |
-| `Request::ConfigureKeyboard { switch_shortcut, per_window }` (opcode 47; `SwitchShortcut` = super_space / alt_shift / ctrl_shift) | `ultar-surface/src/proto/{request,request_decode,input_config}.rs`, `ultar-compositor/src/state/{keys,windows,output_config,shell}.rs` | right `ui.output-config` (the display service); an app gets `Permission` |
-| `Request::ImeKey { key }` (opcode 48; `ImeKey` = Backspace / Enter) | `ultar-surface/src/proto/{request,request_decode,ime}.rs`, `ultar-compositor/src/state/text.rs` | right `ui.input-method` while its input panel is shown; the focused field gets a press and a release (serial 0); `ImeState` now goes to every client with that right, so the keyboard hears about a field before it shows its panel |
-| Bus rule `system.osk` | `rootfs/etc/ultar/bus-policy.toml`, `services/osk.toml`, `ids.toml` (839), `compositor-rights.toml` | `settings.get`; topics `settings.changed`, `devices.capabilities`; nothing else |
-| `volumes.usage` → `UsageReply { places: [{id, name, total_bytes, free_bytes}] }` (`internal` first) | `ultar-bus/src/messages/volumes.rs`, `ultar-volumed/src/service.rs` | bus rule `app.settings` |
-| `launcher.resolve {uri}` → `{app: Option<id>}`; `launcher.candidates {kind}` → `{apps: [id]}`; `Kind` and `kind_of_uri` | `ultar-bus/src/messages/launcher.rs`, `ultar-launcher/src/{defaults,follow}.rs` | bus rules `app.files` (resolve), `app.settings` (candidates); the launcher reads `settings.get` and follows `settings.changed`, `session.state` |
-| Bus rule `app.settings` | `rootfs/etc/ultar/bus-policy.toml` | new calls: `update.check`, `launcher.list`, `launcher.permissions`, `launcher.revoke` (never `launcher.grant`), `launcher.candidates`, `volumes.usage`; new topic: `update.progress` |
-| Bus rule `system.updated` | `rootfs/etc/ultar/bus-policy.toml`, `services/bus.toml` | `settings.get` + `settings.changed` (the `updates.*` policy), `notify.post` (the notifications), `volumes.state` (the drive offer); own root-only socket `updated.sock` |
-| Bus rule `app.store` (extended) | `rootfs/etc/ultar/bus-policy.toml` | new call `settings.get`; new topics `settings.changed` (the `updates.*` app-update rules) and `net.state` (the metered flag) |
-| `store://app/<id>[?action=remove]` deep link | `apps/ultar-store/ultar-app.toml` (`[open] schemes = ["store"]`), `src/deeplink.rs` | the shell (`launcher.start` v2 with the URI); the launcher hands it to a fresh Store as `ULTAR_OPEN_URI` |
-| Shared catalogue crate `ultar-catalog` | `system/core/ultar-catalog` (model, parser, signature check, `FileCatalogSource`) | the Store (`apps/ultar-store`) and the shell (`platform/ultar-desktop`); layer rule `apps -> system/core/ultar-catalog` in `tools/check-layers.toml` |
-| `call.emergency` → `DialReply` (no number in the request) | `ultar-bus/src/messages/call_requests.rs`, `ultar-call/src/{emergency,service}.rs` | right `call.emergency` (the lock screen); calld reads `emergency.number` itself (`settings.get`, `settings.changed`) |
-| Bus rules for the lock screen, accountd, sessiond, calld | `rootfs/etc/ultar/bus-policy.toml` | `system.lock`: `settings.get`, `call.emergency`, topics `settings.changed`, `call.state`; `system.accountd` and `system.sessiond`: `settings.get`, topic `settings.changed` (sessiond also `notify.post` for the warning); `system.calld`: `settings.get`, topic `settings.changed` |
+- `tools/kern-test/settings-e2e.sh` (`SETTINGS: ALLES OK`, step 7b2 of `tools/kern-test/ci.sh`): every page of the
+  Settings app on the real settings service; the changes and the checks of their effect are in
+  `tools/settings-e2e/examples/settingstest/` (`wired.rs`, `wired_services.rs`, `wired_store.rs`, `wired_users.rs`,
+  `wired_osk.rs`, `access_visual.rs`, `apps.rs`, `storage.rs`).
+- The tests of each row are named in the last column of the table. Not run again on 2026-12-05.
+- A test in `wired.rs` pins which keys take effect and which do not.
 
-Adding a wired setting: make its service follow it, add the key to `WIRED`, add the change through
-its page and the check of its effect to `tools/settings-e2e/examples/settingstest/wired.rs`, and move
-its line from section 2 to section 1.
+## Open
+
+- see OFFEN-PLAN, section D – settings without a consumer (`storage.clean_old_updates`, `users.guest`,
+  `emergency.power_presses`, `emergency.key_escape`, `users.parental*` to the lock screen).
+- see OFFEN-PLAN 4.1a – no row to choose the microphone apart from the output.
+- see OFFEN-PLAN 8.2b – settings per network (role, metric, metered).
+- see OFFEN-PLAN 5.3a – a page "What the helper knows".
+- see OFFEN-PLAN 6.3c – the relay state is not in the Settings app.
+
+## History
+
+- 2026-11-24: first wiring. 2026-11-28: eight of the ten panels of the first seed checked row by row (many rows
+  only stored a value before – found by the owner in VMware).
+- 2026-12-03: `region.first_weekday`, `dock.size`, `bar.autohide` followed. 2026-12-04: `region.format.date`
+  followed; the default of `keyboard.switch_shortcut` changed from `super_space` (which left Ctrl+Shift dead) to
+  Ctrl+Shift beside Super+Space.

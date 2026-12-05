@@ -1,62 +1,34 @@
-# Integration: `ultar-devd` as a running service
+# ultar-devd – the device daemon as a running service
 
-Directory layout below `/home/claude/agents/devd/` mirrors the repository (`system/core/…`, `system/hal/…`,
-`drivers/`), so every crate can be copied over its counterpart. `drivers/` is an unchanged copy (needed by tests).
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (`ultar-devd-seat` as uid 848 with only the kernel right `device_nodes`, Beelink, 2026-12-05; the daemon runs in the booted image); QEMU (`tools/kern-test/devd-qemu.sh`, a step of `ci.sh`)
 
-## 1. What changed, crate by crate
+## Purpose
 
-| Crate | Change |
+`ultar-devd` reads the hardware from the kernel's sysfs tree, finds the signed driver package for each device,
+confirms (or makes) the binding of the kernel's built-in driver, remembers choices and failures, and publishes
+which capabilities the device has. It serves the Settings page for drivers (list, switch, roll back, rescan). A
+second program, `ultar-devd-seat`, gives the seat's device nodes to the compositor's group. The logic and the
+package format: `docs/integration/ultar-driverpkg-devd.md`; the kernel side:
+`docs/integration/kernel-device-interfaces.md`; state per driver: `docs/TREIBER-STAND.md`.
+
+## Structure
+
+| Crate | Content |
 |---|---|
-| `system/hal/ultar-hal-system` | **new** modules `hardware` (+ `class_names`, `device_info`, `kernel_log`, `sysfs`) and `kernel_drivers`; new dependency `ultar-driverpkg`; re-exports in `lib.rs`. Existing profile source untouched. |
-| `system/core/ultar-devd` | pure logic kept; **new** `store::file`, `builtin`, `caps`, `bus::{sink,convert}`, `daemon`, `service`, `depot`, `msg`, `cli`, `runner`, bins `ultar-devd` + `udevctl`, `locales/{ar,en,de}.ftl`. New dependencies: `ultar-hal-system`, `ultar-bus`, `ultar-i18n` (dev: `ultar-profile`). |
-| `system/core/ultar-bus` | **one new file** `src/messages/device_service.rs` (contracts of the bus service `devices`) + `pub mod` line and table row in `messages/mod.rs`. Nothing else touched. |
-| `system/core/ultar-driverpkg` | four small additions: `payload::read_payload_file`, `VerifiedPackage::read_file`, `DriverIndex::empty`, `TrustedKeys::extend` (+ tests). |
+| `system/hal/ultar-hal-system` | modules `hardware` (`sysfs.rs`, `device_info.rs`, `ids.rs`), `kernel_drivers`, `seat_nodes` |
+| `system/core/ultar-devd` | pure logic (`manager.rs`, `fsm.rs`, `probe.rs`, `ops.rs`) plus `store/` (file store), `builtin.rs`, `caps.rs`, `bus/`, `daemon.rs`, `service.rs`, `depot.rs`, `msg.rs`, `cli.rs`, `runner.rs`, `seat/`; bins `ultar-devd`, `udevctl`, `ultar-devd-seat` |
+| `system/core/ultar-bus` | `src/messages/device_service.rs` (contracts of the bus service `devices`) |
+| `system/core/ultar-driverpkg` | package format and matching |
 
-Changes to the existing `ultar-devd` logic (all additive, old tests unchanged and green):
-`LoadFailure::Unsupported` (`"unsupported"`), `AttemptOutcome::Unsupported` (passed over, **no quarantine**),
-`DriverLoader::can_switch(&mut self, device, target) -> bool` (default `true`), `DevdError::Unsupported{device,driver}`
-(`devd.error.unsupported`) returned by `switch_driver`/`roll_back` before anything is unloaded,
-`DeviceManager::store_mut()`, `store::MAX_QUARANTINE = 4096` (oldest dropped), `store.rs` → `store/mod.rs`.
+Service file `rootfs/etc/ultar/services/devd.toml`: user 804, no kernel right, `--depot /usr/lib/ultar/drivers
+--keys /etc/ultar/trusted-keys --state /data/ultar/devd --bus /run/ultar/bus/devd.sock --policy
+/etc/ultar/bus-policy.toml`.
 
-Layer rule: `system-core → system/hal/ultar-hal-system` is already allowed in `tools/check-layers.toml`.
+The HAL reads only the kernel's sysfs device tree (`/sys/bus/{pci,usb,platform}`, driver register,
+`bind`/`unbind`/`enable`/`ultar_enabled`, `/sys/kernel/ultar/driver_abi`, uevents with `SEQNUM`,
+`ultar_probe`/`ultar_health`).
 
-## 2. What the Ultar kernel really exposes (read from `kernel/ultar-kern/src`, version 0.4)
-
-> **Superseded by `kernel-device-interfaces.md`:** the six interfaces listed at the end of this section now exist
-> (sysfs device tree `/sys/bus/{pci,usb,platform}`, driver register, `bind`/`unbind`/`enable`/`ultar_enabled`,
-> `/sys/kernel/ultar/driver_abi`, uevents with `SEQNUM`, `ultar_probe`/`ultar_health`). The HAL reads only that
-> tree now; the kernel-log parser (`hardware::kernel_log`, `hardware::class_names`) and `InventoryNote` are gone.
-> The rest of this section describes the kernel before that change.
-
-`procfs.rs` serves exactly `/proc/ultar/{verbund,firewall,sicherheit,geraet,anzeige,protokoll}`. **There is no device
-file and no driver file.** Device and driver facts reach user space only through:
-
-| Source | Kernel code | Content | When present |
-|---|---|---|---|
-| `/proc/ultar/protokoll` `[treiber] bb:dd.f vvvv:dddd -> name (origin) ok` / `… -> name FEHLER: text` | `driver.rs::bind_all` | devices a built-in driver **matched**; no class code | every boot |
-| same file, `[pci] N Gerät(e) gefunden` | `main.rs` | PCI function count | every boot |
-| same file, table `bb:dd.f vvvv:dddd  <class name>  <driver\|FEHLER\|->` (+ `Fehler: text`) | `selftest.rs`, console `geraete` | all PCI functions, class only as German **name** | self-test boot or console command |
-| same file, `WERKSTATT {json}` | `werkstatt.rs::report` | driverless devices with exact class + subsystem | self-test boot or console `werkstatt` |
-| same file, `name origin n Gerät(e)` | console `treiber` | complete driver register | only after the console command |
-| same file, `[xhci] Controller …` / `[xhci] Port p: … vvvv:pppp` | `drivers/gen_xhci.rs` | USB devices, no class (keyboard/disk/hub implied) | every boot with xHCI |
-| `/proc/ultar/geraet` `hersteller=`, `modell=`, `anzeige=`, `grafikN=vvvv:dddd Treiber name \| Firmware-Bildspeicher…` | `geraet.rs::text`, `grafik.rs::text` | machine model, which driver runs each graphics card | always |
-| `/proc/version` contains `Ultar-Kern` | `procfs.rs` | kernel identification | always |
-
-The log is a 64 KiB ring (`klog.rs`); once it wraps, boot lines are gone. The kernel has no `/sys`.
-
-### Kernel interfaces that are missing (exact list for the kernel work)
-1. **Device list** – e.g. `/proc/ultar/geraete`, one line per PCI function/USB device with address, ids,
-   6-digit class, subsystem, bound driver, probe error. Without it a normal boot shows only bound devices, without class.
-2. **Driver register** – e.g. `/proc/ultar/treiber` (`name origin devices`), today only printed by a console command.
-3. **Bind/unbind/enable/disable of a built-in driver** – none exists: `bind_all` runs once, first match in `drivers::ALL`
-   order; only `verbund` and `firewall` accept writes; no system call. Plan §5.5 stage A ("activation only via
-   profile/rank") is therefore **not implemented in the kernel**.
-4. **Kernel driver ABI number** – not exposed; `ultar-kern-abi-1` is assumed whenever `/proc/version` says `Ultar-Kern`.
-5. **Device events (hot-plug)** – none; the daemon re-reads on `devices.rescan`.
-6. **Per-device probe/health results** (link up, sector read) – the self test prints them per block device name, not
-   linkable to a PCI function. Only the display path (`grafikN`) is usable.
-
-## 3. Public API
+### Public API
 
 ### `ultar_hal_system::hardware`
 - `HardwareReader::{running(), at(root), root(), device_info(), inventory()}`.
@@ -93,6 +65,7 @@ The log is a 64 KiB ring (`klog.rs`); once it wraps, boot lines are gone. The ke
   `msg::Messages`; `cli::{run, parse, execute, print_list, …}`; `runner::{run, parse}`.
 
 ### Bus contracts (`ultar_bus::messages::device_service`, service `devices`, all `VERSION = 1`)
+
 `List → ListReply{devices: Vec<DeviceInfo>, notices: Vec<Text>, kernel_switch_supported}`, `Switch{address,driver,version}` /
 `Rollback{address}` → `OperationReply{outcome: Outcome::{Done(Box<DeviceInfo>), Refused(Refusal)}, restored}`,
 `ClearQuarantine{address,driver}` → `{released: Result<u32,Refusal>}`, `Rescan{address}` → `{devices: Result<Vec<DeviceInfo>,Refusal>, added, removed}`,
@@ -104,7 +77,36 @@ Capability ids: profile names where they exist (`gpu`, `audio_out`, `wifi`, `blu
 else the driver class (`net`, `storage`, `bus`, …). `Unavailable` + note `devd.capability.no-driver` = hardware present
 (judged by class code) without working driver.
 
-## 4. Behaviour of stage A (drivers built into the kernel)
+### Wiring
+
+```
+ultar-devd --depot <dir> --keys <dir> --state <dir> --bus <socket> [--root <dir>] [--kernel-abi <name>] [--once] [--lang ar|en|de]
+udevctl [--bus <socket>] [--lang ar|en|de] list | switch <address> <driver> <version> | rollback <address>
+        | rescan [address] | clear-quarantine [address [driver version]] | shutdown
+```
+- `--keys`: directory with `*.keys` files (one hex public key per line). `--depot`: `*.utr` + `index.toml` + `index.toml.sig`
+  (index must be signed by a trusted key; it is limited to the packages present).
+- Start order: connect to the bus (waits up to 30 s for the broker) → register service `devices` → enumerate → resolve →
+  manage → publish → serve. Exit codes: 0 clean stop, 1 start/bus failure or refused operation, 2 usage.
+- `--once`: no bus; prints the device list and exits (first check on a real machine).
+- **Stop:** `udevctl shutdown` (bus method `devices.shutdown`) or a stop signal (`SIGTERM`/`SIGINT`, `src/runner.rs`).
+  Every change is on disk by atomic replace before the reply.
+- Bus policy needed: daemon identity `register = ["devices"]`, `publish = ["devices.capabilities", "devices.driver_state"]`;
+  panel `call = ["devices.*"]`, `subscribe = ["devices.*"]`.
+- Settings panel: subscribe to both topics, call `devices.list`; show `reason`/`notices`/refusals through their keys
+  (catalogue: `system/core/ultar-devd/locales/*.ftl`, positional arguments are `{a}`, `{b}`; an argument of kind `Key`
+  may be a `driverpkg.*` code from `ultar_driverpkg::msg`).
+- Default bus socket of `udevctl`: `/run/ultar/bus/system.sock`.
+
+## Behaviour and limits
+
+Logic additions of the daemon: `LoadFailure::Unsupported` (`"unsupported"`), `AttemptOutcome::Unsupported` (passed
+over, **no quarantine**),
+`DriverLoader::can_switch(&mut self, device, target) -> bool` (default `true`), `DevdError::Unsupported{device,driver}`
+(`devd.error.unsupported`) returned by `switch_driver`/`roll_back` before anything is unloaded,
+`DeviceManager::store_mut()`, `store::MAX_QUARANTINE = 4096` (oldest dropped), `store.rs` → `store/mod.rs`.
+
+### Stage A (drivers built into the kernel)
 
 "Load" = read the package from the depot, verify its signature against the trusted keys, check that it is the
 indexed driver/version, read `builtin/<id>.toml` (`kernel_driver = "..."`, unknown keys rejected), and confirm
@@ -130,120 +132,11 @@ done when the kernel reports a teardown path (`ultar_unbind = supported`) – an
 `true` when the kernel has the bind/unbind files. Between requests the daemon looks at `/sys/kernel/uevent_seqnum`
 once per second and reads the hardware again when it changed (hot-plug, bindings changed by others).
 
-## 5. How to wire it
+### Seat device nodes (`ultar-devd-seat`)
 
-```
-ultar-devd --depot <dir> --keys <dir> --state <dir> --bus <socket> [--root <dir>] [--kernel-abi <name>] [--once] [--lang ar|en|de]
-udevctl [--bus <socket>] [--lang ar|en|de] list | switch <address> <driver> <version> | rollback <address>
-        | rescan [address] | clear-quarantine [address [driver version]] | shutdown
-```
-- `--keys`: directory with `*.keys` files (one hex public key per line). `--depot`: `*.utr` + `index.toml` + `index.toml.sig`
-  (index must be signed by a trusted key; it is limited to the packages present).
-- Start order: connect to the bus (waits up to 30 s for the broker) → register service `devices` → enumerate → resolve →
-  manage → publish → serve. Exit codes: 0 clean stop, 1 start/bus failure or refused operation, 2 usage.
-- `--once`: no bus; prints the device list and exits (first check on a real machine).
-- **Stop:** `udevctl shutdown` (bus method `devices.shutdown`). `std` has no signal API and the crate forbids `unsafe`, so
-  SIGTERM is **not** handled: it ends the process immediately. That is safe (every change is on disk by atomic replace
-  before the reply), but nothing is announced. The init service entry should use `udevctl shutdown` as stop command.
-- Bus policy needed: daemon identity `register = ["devices"]`, `publish = ["devices.capabilities", "devices.driver_state"]`;
-  panel `call = ["devices.*"]`, `subscribe = ["devices.*"]`.
-- Settings panel: subscribe to both topics, call `devices.list`; show `reason`/`notices`/refusals through their keys
-  (catalogue: `system/core/ultar-devd/locales/*.ftl`, positional arguments are `{a}`, `{b}`; an argument of kind `Key`
-  may be a `driverpkg.*` code from `ultar_driverpkg::msg`).
-- Default bus socket of `udevctl`: `/run/ultar/bus/system.sock`.
-
-## 6. Test results (rustc 1.97, `-j1`, full gate run three times: `gate.sh`, log `gate.log`)
-
-`cargo fmt --check` clean and `cargo clippy --all-targets -- -D warnings` clean for all four crates.
-
-| Crate | `cargo test` ×3 | Breakdown |
-|---|---|---|
-| `ultar-hal-system` | **24 passed, 0 failed** each run | 9 unit (5 existing + 4 new) · `hardware` 10 · `kernel_drivers` 5 |
-| `ultar-devd` | **100 passed, 0 failed, 1 ignored** each run | 31 unit · `builtin` 5 · `e2e_machines` 7 · `e2e_faults` 10 · `e2e_bus` 4 · `e2e_tools` 6 · `service` 1 · `file_store` 5 · `events` 5 · `manual` 12 · `probe` 12 · `store_faults` 2 · `bench` 1 ignored |
-| `ultar-bus` | **141 passed, 0 failed, 1 ignored** each run | as before + 2 for `device_service` |
-| `ultar-driverpkg` | **79 passed, 0 failed** each run | as before + 3 |
-
-`ultar-check` (repository tool, run on this tree with the repository's layer table): `size`, `unwrap`, `paths`, `unsafe`,
-`text`, `layers`, `linux-calls` clean for the four crates; the only finding is the pre-existing `edition` hit in
-`ultar-hal-system/src/lib.rs:27`. Largest file 461 lines; no function over 60 lines; no struct over 15 fields.
-
-Required end-to-end cases (all with a fake system root and a depot packed and signed in the test with a throwaway key):
-- (a) `e2e_machines`: Beelink on Ultar kernel texts (self-test boot): 7 active (2× gen-ixgbe, 2× nvme, 2× gen-xhci,
-  gen-hda), 3 with package but not loadable (display, WLAN, Bluetooth), 4 without package; capabilities
-  `audio_out, bus, net, storage` available, `gpu, npu, wifi` unavailable; one retained message, 14 driver states.
-  Beelink after a normal boot: only the 7 bound devices + 3 USB, class-matched drivers not resolvable (reported).
-  ThinkPad on a sysfs tree: 26 devices, 6 active, 4 failed (2 not loadable, Bluetooth, cAVS audio "not bound"),
-  16 driverless of which 4 are "kernel-only".
-- (b) `e2e_faults`: manifest byte changed inside a signed package → `driverpkg.signature.invalid`, both NVMe drives
-  driverless with reason, quarantine on disk, `storage` unavailable; repaired package + rescan → active again.
-  Also: swapped package, package signed by a foreign key, missing file, tampered index, missing/garbage keys.
-- (c) manual choice (`nvme 1.0.0` instead of `1.1.0`) and roll-back target survive restarts; second start writes nothing.
-- (d) truncated / garbage / bit-flipped / newer-version state file → daemon works, notice, damaged file kept, valid
-  file rewritten, next start clean; state directory unusable → runs in memory with notice.
-- (e) `e2e_bus`, `e2e_tools`: real in-process broker; client lists, switches (success within the bound kernel driver,
-  `Unsupported` otherwise, typed refusals), subscriber gets states and the retained set; `udevctl` in ar/en/de; the two
-  **binaries as real processes** (start, list, switch, refused switch, shutdown with exit code 0).
-
-Measured (release build, default profile, shared 2-core machine, `cargo test --release --test bench -- --ignored --nocapture`):
-start with remembered choices incl. signature verification of every used package: **2.1 ms** (Beelink, 14 devices,
-kernel log) and **2.7 ms** (ThinkPad, 26 devices, sysfs). Binaries unstripped with the standalone default release
-profile: `ultar-devd` 2.8 MB, `udevctl` 1.0 MB (the workspace profile `opt-level = "s"`, LTO, strip will be smaller).
-
-## 7. Real kernel interface versus fixtures – honest statement
-
-**Update (kernel device interfaces):** `tools/kern-test/devd-qemu.sh` (part of `ci.sh`) runs the static `ultar-devd
---once` on the Ultar kernel in QEMU: it reads the kernel's sysfs tree and driver ABI, finds a signed test package for
-the e1000 whose driver was unbound before, binds `gen-intel-eth` through `/sys/bus/pci/drivers/gen-intel-eth/bind` and
-lists the device as working; the kernel then reports it bound. The fixtures (`kernel_fmt.rs`, `sysfs_tree.rs`) now write
-the kernel's sysfs format (`devices/sysfs.rs`) instead of log texts. The paragraphs below describe the state before.
-
-
-- **Nothing was run on the Ultar kernel** (no QEMU run, no real machine). The Ultar-side parsers were written from the
-  kernel's formatting code; the test texts are produced by `tests/common/kernel_fmt.rs`, which copies those format
-  strings and the `matches()` rules of `drivers::ALL` by hand. If the copy and the kernel differ, the tests would not notice.
-  The only text taken from a real run is the QEMU device table in `docs/legacy/TREIBER.md`
-  (`tests/fixtures/protokoll-qemu-geraete.txt`; its `[treiber]`/`[xhci]` lines are again built from format strings).
-- **On an Ultar kernel as it is today, after a normal boot,** the daemon sees only devices a built-in driver matched,
-  without class code. Packages matched by id work (gen-ixgbe, gen-intel-eth, gen-hda by id); packages matched only by
-  class (`nvme`, `gen-xhci`, `ahci`) are **not** found and the device is listed as "kernel-only"; driverless devices are
-  invisible. The full picture exists only after a self-test boot or the console commands. This is reported through
-  notices, and it needs interfaces 1 and 2 of §2 to be fixed.
-- The sysfs reader was additionally run once by hand against the real `/sys` of the build container
-  (`ultar-devd --once --root /`, Linux 6.18, 10+ virtio PCI functions listed with their `virtio-pci` binding).
-  The ThinkPad sysfs fixture combines a Linux-style tree with Ultar driver names – a combination no kernel offers
-  today; it tests the reader and the loader logic, not a real system.
-- The class codes of the two machine fixtures are the assumptions already documented for `ultar-driverpkg`.
-
-## 8. Not done / not tested
-
-- Switching between kernel drivers works only where the current driver has a teardown path (today gen-intel-eth,
-  virtio-net); enabling/disabling drivers (`ultar_enabled`) is not used by the daemon.
-- Hot-plug: the daemon polls the kernel's event counter once per second (no netlink socket: the crate has no `unsafe`
-  and no libc); no periodic health re-check; devices already active are not re-validated on `rescan`.
-- Health check = binding + the kernel's `ultar_health` (`probe`, `media`) + display path; link state is not judged.
-- USB on the Ultar kernel: only the xHCI log lines, one controller counter, class mostly unknown; never checked on hardware.
-- `DriverPhase::Loading` is never published (loading is synchronous inside one request).
-- Capabilities carry presence only (no counts, DPI, link speed). Capabilities without a driver class (battery, touch …)
-  are not this daemon's.
-- Retained `devices.capabilities` is not re-published after a broker restart (the client reconnects, but the daemon
-  gets no reconnect event); a `rescan` that changes the set or a daemon restart repairs it.
-- SIGTERM handling (see §5). A bus that never appears ends the daemon after 30 s with exit code 1 (not covered by a test).
-- Firmware update, workshop blueprint export, loadable modules (stage B): not started.
-- Remembered choices are bounded only by the 4 MiB file limit (a save beyond it fails with `devd.store.write-failed`
-  and the daemon continues in memory); no pruning of devices that never return.
-- The package is verified at load time only; nothing watches the depot for later replacement (harmless in stage A,
-  must be revisited for stage B).
-- Static/musl/aarch64 build not run (only `x86_64-unknown-linux-gnu` installed); no new C or `-sys` dependency, no `unsafe`.
-- Not covered by tests: `HardwareError::TooManyDevices` (needs > 4096 directory entries), write failures of `udevctl`
-  output, `Messages::new` fallback for an unparsable embedded catalogue (guarded by a test that they parse).
-- Arabic and German texts were written by the agent, not reviewed by a native speaker. Driver display names
-  (`driver.<id>.name`) are still keys without texts.
-- No `[workspace]` tables were added (the copies come from the integrated repository and build standalone here because no parent workspace exists); the `Cargo.lock` files in the crate folders stem from those standalone builds and can be dropped. `target/` (build output), `gate.sh` and `gate.log` are not deliverables.
-
-## 9. Seat device nodes (`ultar-devd-seat`, compositor review N14)
-
-A second program of this crate, run as the service `seat` (`rootfs/etc/ultar/services/seat.toml`): on the Ultar kernel its own user (`seatd`, 848)
-with the single right `device_nodes` (on Linux, where rights do not survive the change of user, still root), no bus, reads `/sys` and `/etc/ultar/devd-seat.toml`, writes only seat nodes and
+A second program of this crate, run as the service `seat` (`rootfs/etc/ultar/services/seat.toml`): on the Ultar
+kernel its own user (848) with the single right `device_nodes` (on Linux, where rights do not survive the change of
+user, still root), no bus; it reads `/sys` and `/etc/ultar/devd-seat.toml`, writes only seat nodes and
 `/run/ultar/seat/modes`. It is apart from the daemon so the daemon keeps running as user 804 without rights.
 
 | Node | Owner:group mode |
@@ -267,11 +160,71 @@ with the single right `device_nodes` (on Linux, where rights do not survive the 
   detected from that refusal on the Ultar kernel only (`kernel-gated`); a refusal on Linux, or any other error,
   is `failed` – the compositor then keeps its group check and opens nothing (fail closed). `--once` prints one
   line per node and the verdict.
-* Tests: `src/seat/tests.rs` (configuration bounds, classification, real nodes via `mknod` as root, links and
+
+### Limits
+
+- Switching between kernel drivers works only where the current driver has a teardown path (today gen-intel-eth,
+  virtio-net); enabling/disabling drivers (`ultar_enabled`) is not used by the daemon.
+- Hot-plug: the daemon polls the kernel's event counter once per second (no netlink socket: the crate has no `unsafe`
+  and no libc); no periodic health re-check; devices already active are not re-validated on `rescan`.
+- Health check = binding + the kernel's `ultar_health` (`probe`, `media`) + display path; link state is not judged.
+- USB on the Ultar kernel: only the xHCI log lines, one controller counter, class mostly unknown; never checked on hardware.
+- `DriverPhase::Loading` is never published (loading is synchronous inside one request).
+- Capabilities carry presence only (no counts, DPI, link speed). Capabilities without a driver class (battery, touch …)
+  are not this daemon's.
+- Retained `devices.capabilities` is not re-published after a broker restart (the client reconnects, but the daemon
+  gets no reconnect event); a `rescan` that changes the set or a daemon restart repairs it.
+- A bus that never appears ends the daemon after 30 s with exit code 1 (not covered by a test).
+- Firmware update, workshop blueprint export, loadable modules (stage B): not started.
+- Remembered choices are bounded only by the 4 MiB file limit (a save beyond it fails with `devd.store.write-failed`
+  and the daemon continues in memory); no pruning of devices that never return.
+- The package is verified at load time only; nothing watches the depot for later replacement (harmless in stage A,
+  must be revisited for stage B).
+- Arabic and German texts were written by an agent, not reviewed by a native speaker. Driver display names
+  (`driver.<id>.name`) are keys without texts (as recorded when written; unchecked on 4eee87dd).
+- Seat: not tested on the Ultar kernel are the service reacting to a hot-plug event, a real DRM card and a real
+  uinput device.
+
+## Verification
+
+- `system/core/ultar-devd/tests/`: `builtin.rs`, `e2e_machines.rs`, `e2e_faults.rs`, `e2e_bus.rs`, `e2e_tools.rs`,
+  `service.rs`, `file_store.rs`, `store_faults.rs`, `events.rs`, `manual.rs`, `probe.rs`, `runtime.rs`,
+  `stop_early.rs`, `seat.rs`, `bench.rs` (ignored measurement). Not run again on 2026-12-05.
+- End-to-end cases (fake system root, depot packed and signed in the test with a throwaway key):
+- (b) `e2e_faults`: manifest byte changed inside a signed package → `driverpkg.signature.invalid`, both NVMe drives
+  driverless with reason, quarantine on disk, `storage` unavailable; repaired package + rescan → active again.
+  Also: swapped package, package signed by a foreign key, missing file, tampered index, missing/garbage keys.
+- (c) manual choice (`nvme 1.0.0` instead of `1.1.0`) and roll-back target survive restarts; second start writes nothing.
+- (d) truncated / garbage / bit-flipped / newer-version state file → daemon works, notice, damaged file kept, valid
+  file rewritten, next start clean; state directory unusable → runs in memory with notice.
+- (e) `e2e_bus`, `e2e_tools`: real in-process broker; client lists, switches (success within the bound kernel driver,
+  `Unsupported` otherwise, typed refusals), subscriber gets states and the retained set; `udevctl` in ar/en/de; the two
+  **binaries as real processes** (start, list, switch, refused switch, shutdown with exit code 0).
+- `tools/kern-test/devd-qemu.sh` (part of `ci.sh`) runs the static `ultar-devd
+--once` on the Ultar kernel in QEMU: it reads the kernel's sysfs tree and driver ABI, finds a signed test package for
+the e1000 whose driver was unbound before, binds `gen-intel-eth` through `/sys/bus/pci/drivers/gen-intel-eth/bind` and
+lists the device as working; the kernel then reports it bound. The fixtures (`kernel_fmt.rs`, `sysfs_tree.rs`) now write
+  the kernel's sysfs format. Seat in the same script: `fb0`, `input/event0`, `input/event1` set to `root:812 0660`,
+  verdict `kept`.
+- Seat tests: `src/seat/tests.rs` (configuration bounds, classification, real nodes via `mknod` as root, links and
   writable directories refused, verdict, state file, event parsing incl. 20 000 random messages with a fixed
   seed); `tests/seat.rs` (the program: `--once`, and as a service a node added later is set after a device
-  event sent over netlink – hot-plug on Linux); `tools/kern-test/devd-qemu.sh` (Ultar kernel in QEMU:
-  `fb0`, `input/event0`, `input/event1` set to `root:812 0660`, verdict `kept`). The Ultar kernel gives a USB
-  keyboard its own node from `event2` on with `add`/`remove` events (`geraete-hotplug.py`); not tested there: the
-  service reacting to such an event, a real DRM card, a real uinput device (the Ultar kernel has neither).
+  event sent over netlink).
+- Device (Beelink, image `634cfaa4`, 2026-12-05): `ultar-devd-seat` uid 848, only `device_nodes` (`docs/STAND.md`).
+- Measured when written (release build, shared 2-core machine): start with remembered choices incl. signature
+  verification of every used package 2.1 ms (14 devices) and 2.7 ms (26 devices).
 
+## Open
+
+- see OFFEN-PLAN 1.2a – the hang in device detection on the Beelink (start picture at 35 %), cause unexplained.
+- see OFFEN-PLAN 5.5b – ask `drivers` through the helper on the device.
+- see OFFEN-PLAN 7.2 – services that still run as root (the seat service is no longer one of them on the Ultar
+  kernel).
+
+## History
+
+- First version read the kernel log (`/proc/ultar/protokoll`), because the kernel had no device list, no driver
+  register and no bind/unbind; the kernel then got the sysfs interfaces
+  (`docs/integration/kernel-device-interfaces.md`) and the log parser was removed.
+- The seat service came with compositor review finding N14; since 2026-12-05 it runs as user 848 with the kernel
+  right `device_nodes` instead of root.
