@@ -66,6 +66,11 @@ done
 [ -f /usr/share/OVMF/OVMF_CODE_4M.fd ] || problems+=("UEFI firmware /usr/share/OVMF/OVMF_CODE_4M.fd missing (package ovmf)")
 if [ ! -e /dev/kvm ]; then
   problems+=("/dev/kvm missing: no KVM on this machine (virtualisation off in the firmware, or module kvm_intel/kvm_amd not loaded)")
+elif { [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; } && [ "$have_sudo" = 1 ] \
+    && sudo -n setfacl -m "u:$(id -un):rw" /dev/kvm 2>/dev/null && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+  # the runner service started before its user joined group kvm (or never did): a file ACL for this user
+  # takes effect at once; it lasts until the next reboot, the lasting fix is the group (see the message below)
+  echo "prep: /dev/kvm opened for $(id -un) with an ACL (lasting: sudo usermod -aG kvm $(id -un), restart the runner)"
 elif [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
   problems+=("/dev/kvm not readable and writable for $(id -un): sudo usermod -aG kvm $(id -un), then restart the runner service")
 fi

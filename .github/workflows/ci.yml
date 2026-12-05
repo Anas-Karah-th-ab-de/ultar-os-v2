@@ -261,7 +261,7 @@ jobs:
         with:
           clean: false   # keep target/ between runs; runner-prep.sh removes the rest
       - name: Runner check (tools, KVM, packages, leftovers)
-        run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential
+        run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl
       - name: Build, boot and test
         # the graphical installation runs in its own job (installer, below)
         run: PATH=/usr/lib/rust-1.97/bin:$PATH INSTALLER_E2E=0 tools/kern-test/ci.sh
@@ -278,7 +278,7 @@ jobs:
         with:
           clean: false
       - name: Runner check (tools, KVM, packages, leftovers)
-        run: bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs build-essential
+        run: bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs build-essential acl
       - name: Install from the medium, restart, first start of the installed disk
         run: |
           mkdir -p out/installer-logs
