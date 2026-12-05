@@ -20,7 +20,7 @@ use ultar_ui::geom::Point;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::Lang;
 
-/// Every text the screen reader would say now.
+/// Every text the screen reader would say now (without the marks that isolate arguments).
 fn said(a: &mut MobileApp) -> String {
     a.ui().layout();
     let tree = a.ui().a11y_tree();
@@ -29,6 +29,7 @@ fn said(a: &mut MobileApp) -> String {
         .map(|n| n.describe(&tr))
         .collect::<Vec<_>>()
         .join("\n")
+        .replace(['\u{2068}', '\u{2069}'], "")
 }
 
 fn net_on() -> NetState {
