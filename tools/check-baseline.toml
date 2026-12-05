@@ -555,11 +555,6 @@ count = 41
 
 [[entry]]
 rule = "text"
-path = "kernel/ultar-kern/src/startseite.rs"
-count = 27
-
-[[entry]]
-rule = "text"
 path = "kernel/ultar-kern/src/werkstatt.rs"
 count = 9
 
@@ -1066,7 +1061,7 @@ count = 4
 [[entry]]
 rule = "size"
 path = "kernel/ultar-kern/src/startseite.rs"
-count = 3
+count = 2
 
 [[entry]]
 rule = "size"
