@@ -473,7 +473,12 @@ fn the_device_cards_look_as_designed() {
             if let Err(e) = set.assert_ui("mesh-cards", &mut cards.ui) {
                 problems.push(format!("cards {lang:?} {theme:?}: {e}"));
             }
-            press(&mut cards, Act::MeshDevice(0));
+            // the device's page, built straight from the state (a click would take the
+            // theme stored in the fake world instead of the variant asked for)
+            cards.state.status.mesh.device = Some("phone-id".into());
+            cards.state.sub = SubPage::MeshDevice;
+            ultar_settings::view::build(&mut cards.ui, &cards.state, &mut cards.view)
+                .expect("build");
             if let Err(e) = set.assert_ui("mesh-device", &mut cards.ui) {
                 problems.push(format!("device {lang:?} {theme:?}: {e}"));
             }
