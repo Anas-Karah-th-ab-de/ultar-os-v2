@@ -267,7 +267,7 @@ mod tests {
         let ok = Step::new("open_app", StepOutcome::Done, Area::Apps);
         let no = Step::new("send_text", StepOutcome::NotConfirmed, Area::Apps);
         assert_eq!(verdict(&[]), None);
-        assert_eq!(verdict(&[ok.clone()]), Some(StepOutcome::Done));
+        assert_eq!(verdict(std::slice::from_ref(&ok)), Some(StepOutcome::Done));
         assert_eq!(verdict(&[ok, no]), Some(StepOutcome::NotConfirmed));
         h.stop();
         assert_eq!(Helper::live(&h.turns[0]), None, "nothing runs after Stop");
