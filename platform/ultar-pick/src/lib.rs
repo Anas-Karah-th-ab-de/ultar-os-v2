@@ -4,19 +4,178 @@
 //!
 //! * [`Picker`] asks on a thread of its own and keeps the answers until the app's loop
 //!   takes them ([`Picker::take`]) – the person may take minutes to choose.
-//! * [`save_start`] is the place "save as" starts at, [`read_bounded`] and [`rewrite`]
-//!   are how a document is read from and saved into a file that was handed over.
+//! * [`Kept`] is a file that was handed over and that a document lives in: saving goes
+//!   through the launcher, which makes a copy beside the file and moves it onto the file
+//!   only when it is whole (`launcher.save_begin`, `save_end`) – a save that breaks off
+//!   leaves the file as it was. A new file the app does not want is removed again.
+//! * [`offer`] and [`Offering`]: the app offers the file it shows for handing over to
+//!   another device. It proves which file it means with its open descriptor; the offer
+//!   id is what it reports as its activity's file (`docs/integration/ultar-mesh.md`).
+//! * [`save_start`] is the place "save as" starts at, [`read_bounded`] reads a document
+//!   from a file that was handed over.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::fd::AsFd;
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
-use ultar_bus::messages::launcher::{Pick, PICK_CALL_SECONDS};
+use ultar_bus::messages::launcher::{
+    FileDiscard, FileOffer, Pick, SaveBegin, SaveEnd, PICK_CALL_SECONDS,
+};
 use ultar_bus::{Client, ClientOptions};
+
+/// Longest wait for the launcher when a file is saved or discarded.
+const SAVE_TIME: Duration = Duration::from_secs(5);
+/// Longest wait for the launcher when the shown file is offered (best effort, on the
+/// window's thread).
+const OFFER_TIME: Duration = Duration::from_millis(300);
+/// The bus identity of the service that sends files to the person's devices.
+pub const SENDER: &str = "system.mesh";
+
+/// A file that was handed over open, and that a document may live in from then on.
+pub struct Kept {
+    file: File,
+    bus: Option<Client>,
+}
+
+impl std::fmt::Debug for Kept {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Kept").field("file", &self.file).finish()
+    }
+}
+
+impl From<File> for Kept {
+    /// A file without a launcher behind it (tests, a window without a bus): saved in place.
+    fn from(file: File) -> Kept {
+        Kept::new(file, None)
+    }
+}
+
+impl Kept {
+    /// `file`, saved through the launcher reached over `bus` (`None`: in place, see
+    /// [`rewrite`]).
+    pub fn new(file: File, bus: Option<Client>) -> Kept {
+        Kept { file, bus }
+    }
+
+    /// The open file.
+    pub fn file(&self) -> &File {
+        &self.file
+    }
+
+    /// Names this very file (device and inode): it changes when the app shows another
+    /// file, and after a save, which replaces the file.
+    pub fn key(&self) -> Option<String> {
+        file_key(&self.file)
+    }
+
+    /// The open file alone (an app that only reads).
+    pub fn into_file(self) -> File {
+        self.file
+    }
+
+    /// Replaces what the file holds by `bytes`, whole or not at all: the launcher makes a
+    /// copy beside the file, `bytes` are written and synced there, and only then the copy
+    /// is moved onto the file in one step. When anything fails the file is as it was.
+    pub fn save(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+        let Some(bus) = &self.bus else {
+            return rewrite(&self.file, bytes);
+        };
+        let refused = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let (begun, mut fds) = bus
+            .call_with_fds(&SaveBegin, &[self.file.as_fd()], SAVE_TIME)
+            .map_err(|_| refused())?;
+        let copy = fds.pop().filter(|_| fds.is_empty()).map(File::from);
+        let copy = copy.ok_or_else(refused)?;
+        let written = (&copy).write_all(bytes).and_then(|()| copy.sync_all());
+        let end = SaveEnd {
+            ticket: begun.ticket,
+            keep: written.is_ok(),
+        };
+        let ended = bus.call(&end, SAVE_TIME);
+        written?;
+        if !ended.is_ok_and(|end| end.saved) {
+            return Err(refused());
+        }
+        // the copy is the file now
+        self.file = copy;
+        Ok(())
+    }
+
+    /// The app does not save into this new file ("save as" with a name it cannot write):
+    /// the launcher removes it again, as long as it is empty.
+    pub fn discard(self) {
+        if let Some(bus) = &self.bus {
+            let _ = bus.call_with_fds(&FileDiscard, &[self.file.as_fd()], SAVE_TIME);
+        }
+    }
+}
+
+/// Names the open `file` itself (device and inode), for [`Offering::id`].
+pub fn file_key(file: &File) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = file.metadata().ok()?;
+    Some(format!("file:{}:{}", meta.dev(), meta.ino()))
+}
+
+/// Tells the device mesh what the app shows (`mesh.set_activity`), so the person can
+/// continue it on another device: `uri` is the place in the app, `file` the launcher's
+/// offer of the shown file ([`offer`]). Best effort; without the mesh nothing happens.
+pub fn report(bus: &Client, app: &str, title: &str, uri: Option<&str>, file: Option<String>) {
+    use ultar_bus::messages::mesh::{Activity, SetActivity};
+    let activity = Activity {
+        app: app.to_owned(),
+        title: title.to_owned(),
+        uri: uri.map(str::to_owned),
+        file,
+    };
+    let set = SetActivity {
+        activity: Some(activity),
+    };
+    let _ = bus.call(&set, OFFER_TIME);
+}
+
+/// Offers the app's open `file` for handing over to another device: the launcher checks
+/// that it is a file the person chose for this app and answers with the offer's id – what
+/// the app reports as its activity's file. `None`: no offer (no launcher, not such a file).
+/// The offer gives nothing until the person asks to hand over.
+pub fn offer(bus: &Client, file: &File) -> Option<String> {
+    let call = FileOffer {
+        service: SENDER.to_owned(),
+    };
+    let offered = bus.call_with_fds(&call, &[file.as_fd()], OFFER_TIME);
+    offered.ok().map(|(offer, _)| offer.offer)
+}
+
+/// The offer of the file an app shows; the launcher is asked again only when the app
+/// shows another file.
+#[derive(Default)]
+pub struct Offering {
+    shown: Option<String>,
+    id: Option<String>,
+}
+
+impl Offering {
+    /// The offer's id for the file the app shows now. `shown` names that file for the app
+    /// (its address or name; `None`: nothing to offer), `open` opens it when it has to be
+    /// offered.
+    pub fn id(
+        &mut self,
+        bus: &Client,
+        shown: Option<&str>,
+        open: impl FnOnce() -> Option<File>,
+    ) -> Option<String> {
+        if self.shown.as_deref() != shown {
+            self.shown = shown.map(str::to_owned);
+            self.id = shown.and_then(|_| open()).and_then(|f| offer(bus, &f));
+        }
+        self.id.clone()
+    }
+}
 
 pub use ultar_bus::messages::filepick::Purpose;
 
@@ -25,9 +184,9 @@ pub use ultar_bus::messages::filepick::Purpose;
 pub enum Picked {
     /// The chosen file and its name: open for reading ([`Purpose::File`]), or for reading
     /// and writing ([`Purpose::Edit`]).
-    Open(File, String),
+    Open(Kept, String),
     /// The new file to save into ([`Purpose::Save`]), open for writing, and its name.
-    Save(File, String),
+    Save(Kept, String),
     /// No file could be handed over (no bus, no right, not a file of the person).
     Failed,
 }
@@ -60,6 +219,11 @@ impl Picker {
         self.bus.is_some()
     }
 
+    /// The bus connection the picker asks over.
+    pub fn bus(&self) -> Option<&Client> {
+        self.bus.as_ref()
+    }
+
     /// The launcher's answer; `None`: the person chose nothing.
     fn call(bus: &Client, purpose: Purpose, start: String) -> Option<Picked> {
         let wait = Duration::from_secs(PICK_CALL_SECONDS);
@@ -67,11 +231,10 @@ impl Picker {
             return Some(Picked::Failed);
         };
         let name = reply.name?;
+        let kept = |fd| Kept::new(File::from(fd), Some(bus.clone()));
         let picked = match fds.pop() {
-            Some(fd) if fds.is_empty() && purpose == Purpose::Save => {
-                Picked::Save(File::from(fd), name)
-            }
-            Some(fd) if fds.is_empty() => Picked::Open(File::from(fd), name),
+            Some(fd) if fds.is_empty() && purpose == Purpose::Save => Picked::Save(kept(fd), name),
+            Some(fd) if fds.is_empty() => Picked::Open(kept(fd), name),
             _ => Picked::Failed,
         };
         Some(picked)
@@ -124,8 +287,8 @@ pub fn read_bounded(file: &mut impl Read, most: u64) -> std::io::Result<Option<V
     Ok((bytes.len() as u64 <= most).then_some(bytes))
 }
 
-/// Replaces what the open `file` holds by `bytes`. Not atomic: an app that was handed a
-/// file has no path to rename a finished copy over.
+/// Replaces what the open `file` holds by `bytes`, in place. Not atomic – a failure in the
+/// middle leaves the file short; with a launcher [`Kept::save`] is used instead.
 pub fn rewrite(mut file: &File, bytes: &[u8]) -> std::io::Result<()> {
     file.set_len(0)?;
     file.seek(SeekFrom::Start(0))?;

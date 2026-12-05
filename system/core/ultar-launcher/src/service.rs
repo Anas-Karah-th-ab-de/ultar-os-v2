@@ -15,7 +15,11 @@
 //! chose this file to be sent" – needs `launcher.choice` (the Files window), and like
 //! `pick_ticket` it is only answered for a service that holds `launcher.files` and is
 //! not the caller. `pick` and `pick_ticket` need no pseudo method: the person chooses in
-//! the Files window what the caller gets.
+//! the Files window what the caller gets. `file_offer`, `file_discard` and `save_begin`
+//! need none either: the caller proves with an open descriptor that it means a file the
+//! person chose for it (`file_offer` is also only answered for a service that holds
+//! `launcher.files`); `file_offer_arm` – "the person asked to hand over" – is the shell's
+//! and the helper's by the bus policy.
 
 use crate::error::LaunchError;
 use crate::launcher::{lock, Launcher};
@@ -169,6 +173,9 @@ fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
         "pick_ticket" => request
             .decode::<ultar_bus::messages::launcher::PickTicket>()
             .is_ok_and(|t| admins.sends_for(caller, &t.service)),
+        "file_offer" => request
+            .decode::<ultar_bus::messages::launcher::FileOffer>()
+            .is_ok_and(|t| admins.sends_for(caller, &t.service)),
         "uninstall" => {
             admins.allows(caller)
                 || (admins.allows_foreign(caller)
@@ -206,9 +213,15 @@ fn start(request: IncomingRequest, launcher: &Arc<Launcher>) -> Result<(), ultar
             uri: s.uri,
             new_window: s.new_window,
         };
-        launcher
-            .start_opening(&s.app, s.role, &opening)
-            .map_err(code)
+        let started = launcher.start_opening(&s.app, s.role, &opening);
+        // a file the app is started to open is one the person chose for it: the app may
+        // offer exactly that file for handing over (`launcher.file_offer`)
+        if let (Ok(_), Some(uri)) = (&started, &opening.uri) {
+            let app = ultar_bus::messages::launcher::launcher_id(&s.app);
+            let identity = crate::rightsfile::bus_identity(app);
+            launcher.handover.opened_with(&identity, uri);
+        }
+        started.map_err(code)
     })
 }
 
@@ -315,7 +328,8 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         }),
         "start" => start(request, launcher),
         "job_run" => return job_run(request, launcher),
-        "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket" => {
+        "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket"
+        | "file_offer" | "file_offer_arm" | "file_discard" | "save_begin" | "save_end" => {
             return launcher
                 .handover
                 .answer(request, &|uri| start_picker(launcher, uri));

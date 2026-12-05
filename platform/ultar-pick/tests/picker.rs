@@ -114,9 +114,10 @@ fn the_chosen_file_arrives_open_as_it_was_asked_for() {
     assert!(picker.available());
     // to read
     picker.ask(Purpose::File, String::new());
-    let Some(Picked::Open(mut file, name)) = answer(&picker) else {
+    let Some(Picked::Open(kept, name)) = answer(&picker) else {
         panic!("no file");
     };
+    let mut file = kept.into_file();
     assert_eq!(
         (name.as_str(), text(&mut file).unwrap().as_str()),
         ("chosen.txt", "chosen")
@@ -124,17 +125,19 @@ fn the_chosen_file_arrives_open_as_it_was_asked_for() {
     assert!(file.write_all(b"x").is_err(), "read-only");
     // to edit: the same file, and it can be saved into
     picker.ask(Purpose::Edit, String::new());
-    let Some(Picked::Open(mut file, _)) = answer(&picker) else {
+    let Some(Picked::Open(kept, _)) = answer(&picker) else {
         panic!("no file");
     };
+    let mut file = kept.into_file();
     assert_eq!(text(&mut file).unwrap(), "chosen");
     ultar_pick::rewrite(&file, b"edited").unwrap();
     assert_eq!(std::fs::read(w.dir.join("chosen.txt")).unwrap(), b"edited");
     // to save: a new file, write-only
     picker.ask(Purpose::Save, ultar_pick::save_start("new.txt"));
-    let Some(Picked::Save(mut file, name)) = answer(&picker) else {
+    let Some(Picked::Save(kept, name)) = answer(&picker) else {
         panic!("no file");
     };
+    let mut file = kept.into_file();
     assert_eq!(name, "new.txt");
     ultar_pick::rewrite(&file, b"saved").unwrap();
     assert!(text(&mut file).is_err(), "write-only");

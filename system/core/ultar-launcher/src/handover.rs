@@ -39,10 +39,16 @@ use ultar_bus::messages::launcher::{
     ERROR_START_FAILED, ERROR_STORAGE, MAX_FILE_BYTES, MAX_PICKS, MAX_PLACE, MAX_RECEIVING,
     MAX_TICKETS, PICK_SECONDS, RECEIVE_AREA, TICKET_SECONDS,
 };
+use ultar_bus::messages::launcher::{
+    Armed, Discarded, FileDiscard, FileOffer, FileOfferArm, Offer, SaveBegin, SaveBeginReply,
+    SaveEnd, SaveEndReply, MAX_CHOSEN, MAX_OFFERS, MAX_SAVING,
+};
 use ultar_bus::{BusError, Call, ErrorCode, IncomingRequest};
 
 /// Start of the hidden name of a file that is still being received.
 pub const PART_PREFIX: &str = ".ultar-part-";
+/// Start of the hidden name of the copy a file is saved into before it replaces the file.
+pub const SAVE_PREFIX: &str = ".ultar-save-";
 /// A file nobody finished receiving for this long is removed.
 const STALE: Duration = Duration::from_secs(24 * 60 * 60);
 /// Deepest folder below an area a file is opened in.
@@ -216,6 +222,43 @@ impl Waiting {
     }
 }
 
+/// A file the person chose for an app: handed over by the picker, or the one the app was
+/// started to open. Only such a file can the app offer, save into or discard.
+struct Chosen {
+    caller: String,
+    place: Place,
+    /// Made by "save as" for this app (it may be discarded while it is empty).
+    made: bool,
+}
+
+/// The file an app shows and offers for handing over.
+struct Offered {
+    id: String,
+    caller: String,
+    service: String,
+    place: Place,
+}
+
+#[derive(Default)]
+struct Offers {
+    open: Vec<Offered>,
+    /// Until when one offer can be redeemed: the person asked to hand over.
+    armed: Option<Instant>,
+}
+
+/// A save into a handed-over file that is under way.
+struct Saving {
+    caller: String,
+    ticket: u64,
+    place: Place,
+}
+
+#[derive(Default)]
+struct Saves {
+    last: u64,
+    open: Vec<Saving>,
+}
+
 /// A file the person chose to be sent: open, until its sender takes it.
 struct Issued {
     ticket: String,
@@ -234,6 +277,9 @@ pub struct Handover {
     picks: Mutex<Vec<Waiting>>,
     tickets: Mutex<Vec<Issued>>,
     ticket_life: Duration,
+    chosen: Mutex<Vec<Chosen>>,
+    offers: Mutex<Offers>,
+    saves: Mutex<Saves>,
 }
 
 fn folder_flags() -> OFlags {
@@ -246,6 +292,16 @@ fn new_file_flags() -> OFlags {
 
 fn part_name(ticket: u64) -> String {
     format!("{PART_PREFIX}{ticket}")
+}
+
+/// The hidden name of the copy of save `ticket` (with this run's process id: a copy an
+/// earlier run left behind is never in the way).
+fn save_name(ticket: u64) -> String {
+    format!("{SAVE_PREFIX}{}-{ticket}", std::process::id())
+}
+
+fn is_regular(mode: rustix::fs::RawMode) -> bool {
+    FileType::from_raw_mode(mode) == FileType::RegularFile
 }
 
 /// `name`, then `stem (2).ext`, `stem (3).ext` …
@@ -286,6 +342,9 @@ impl Handover {
             picks: Mutex::default(),
             tickets: Mutex::default(),
             ticket_life: Duration::from_secs(TICKET_SECONDS),
+            chosen: Mutex::default(),
+            offers: Mutex::default(),
+            saves: Mutex::default(),
         };
         handover.remove_old_parts();
         handover
@@ -363,9 +422,208 @@ impl Handover {
         let found = tickets
             .iter()
             .position(|issued| issued.ticket == ticket && issued.service == caller);
-        let issued = tickets.swap_remove(found.ok_or(Refusal::Invalid)?);
+        let Some(found) = found else {
+            drop(tickets);
+            return self.send_offered(caller, ticket);
+        };
+        let issued = tickets.swap_remove(found);
         let (name, size) = (issued.name, issued.size);
         Ok((issued.file, FileSendReply { name, size }))
+    }
+
+    /// Remembers that the person chose `place` for `caller` (`made`: "save as" made it).
+    fn remember(&self, caller: &str, place: &Place, made: bool) {
+        let mut chosen = lock(&self.chosen);
+        chosen.retain(|c| c.caller != caller || c.place != *place);
+        let of_caller = |c: &Chosen| c.caller == caller;
+        if chosen.iter().filter(|c| of_caller(c)).count() >= MAX_CHOSEN {
+            if let Some(oldest) = chosen.iter().position(of_caller) {
+                chosen.remove(oldest);
+            }
+        }
+        chosen.push(Chosen {
+            caller: caller.to_owned(),
+            place: place.clone(),
+            made,
+        });
+    }
+
+    /// The app with the bus identity `identity` was started to open `uri` (Files, the
+    /// shell or the mesh asked for it): a file of the person's areas named there counts
+    /// as chosen for that app.
+    pub fn opened_with(&self, identity: &str, uri: &str) {
+        let file = uri.split(['#', '?']).next().unwrap_or(uri);
+        let root = self.areas.as_ref();
+        let place = root.and_then(|root| Place::parse(file, root));
+        if let Some(place) = place.filter(|_| uri.starts_with("files://")) {
+            self.remember(identity, &place, false);
+        }
+    }
+
+    /// The place among those chosen for `caller` (`made_only`: those "save as" made) that
+    /// `fd` is open on: a regular file with the device and inode of the file the launcher
+    /// reaches itself at that place. A descriptor of anything else – a file nobody chose
+    /// for this app, a file outside the areas, a folder, a device, a pipe – is no place.
+    fn chosen_by(&self, caller: &str, fd: &OwnedFd, made_only: bool) -> Result<Place, Refusal> {
+        let shown = fstat(fd).map_err(|_| Refusal::Invalid)?;
+        if !is_regular(shown.st_mode) {
+            return Err(Refusal::Invalid);
+        }
+        let places: Vec<Place> = lock(&self.chosen)
+            .iter()
+            .rev()
+            .filter(|c| c.caller == caller && (c.made || !made_only))
+            .map(|c| c.place.clone())
+            .collect();
+        let same = |place: &Place| {
+            let own = self.existing(place, OFlags::RDONLY);
+            let own = own.ok().and_then(|(file, _)| fstat(&file).ok());
+            own.is_some_and(|own| own.st_dev == shown.st_dev && own.st_ino == shown.st_ino)
+        };
+        places.into_iter().find(same).ok_or(Refusal::Invalid)
+    }
+
+    /// `launcher.file_offer`: `caller` offers the file `fd` is open on for handing over by
+    /// `service`. One offer per file (a new one replaces it), a bounded number per app.
+    pub fn offer(&self, caller: &str, service: &str, fd: &OwnedFd) -> Result<Offer, Refusal> {
+        let place = self.chosen_by(caller, fd, false)?;
+        let id = random_ticket().ok_or(Refusal::Storage)?;
+        let name = place.name.clone();
+        let mut offers = lock(&self.offers);
+        offers
+            .open
+            .retain(|o| o.caller != caller || o.place != place);
+        let of_caller = |o: &Offered| o.caller == caller;
+        if offers.open.iter().filter(|o| of_caller(o)).count() >= MAX_CHOSEN {
+            if let Some(oldest) = offers.open.iter().position(of_caller) {
+                offers.open.remove(oldest);
+            }
+        }
+        if offers.open.len() >= MAX_OFFERS {
+            return Err(Refusal::Limit);
+        }
+        offers.open.push(Offered {
+            id: id.clone(),
+            caller: caller.to_owned(),
+            service: service.to_owned(),
+            place,
+        });
+        Ok(Offer { offer: id, name })
+    }
+
+    /// `launcher.file_offer_arm`: the person asked to hand over; one offer can be redeemed
+    /// until the time of a ticket is over.
+    pub fn arm(&self) -> Armed {
+        lock(&self.offers).armed = Some(Instant::now() + self.ticket_life);
+        let seconds = self.ticket_life.as_secs();
+        Armed { seconds }
+    }
+
+    /// Redeems the offer `id` for `caller`: the offered file as it is now, open for
+    /// reading only – if the person asked to hand over, and then once.
+    fn send_offered(&self, caller: &str, id: &str) -> Result<(File, FileSendReply), Refusal> {
+        let place = {
+            let mut offers = lock(&self.offers);
+            let mut open = offers.open.iter();
+            let offered = open.find(|o| o.id == id && o.service == caller);
+            let place = offered.map(|o| o.place.clone()).ok_or(Refusal::Invalid)?;
+            let armed = offers.armed.take();
+            if !armed.is_some_and(|until| until > Instant::now()) {
+                return Err(Refusal::Invalid);
+            }
+            place
+        };
+        let (file, size) = self.existing(&place, OFlags::RDONLY)?;
+        let name = place.name;
+        Ok((file, FileSendReply { name, size }))
+    }
+
+    /// `launcher.file_discard`: removes the file "save as" made for `caller` that `fd` is
+    /// open on, while it is still empty.
+    pub fn discard(&self, caller: &str, fd: &OwnedFd) -> Result<Discarded, Refusal> {
+        let place = self.chosen_by(caller, fd, true)?;
+        let dir = self.folder(&place.area, &place.folders)?;
+        let name = place.name.as_str();
+        let stat = statat(&dir, name, AtFlags::SYMLINK_NOFOLLOW).map_err(|_| Refusal::Invalid)?;
+        if !is_regular(stat.st_mode) || stat.st_size != 0 {
+            return Ok(Discarded { removed: false });
+        }
+        unlinkat(&dir, name, AtFlags::empty()).map_err(|_| Refusal::Storage)?;
+        lock(&self.chosen).retain(|c| c.caller != caller || c.place != place);
+        Ok(Discarded { removed: true })
+    }
+
+    /// `launcher.save_begin`: makes the hidden copy-to-be beside the file `fd` is open on
+    /// (a file chosen for `caller`), for writing only, with the file's rights. An older
+    /// save of the same file that never ended is given up.
+    pub fn save_begin(
+        &self,
+        caller: &str,
+        fd: &OwnedFd,
+    ) -> Result<(File, SaveBeginReply), Refusal> {
+        let place = self.chosen_by(caller, fd, false)?;
+        let dir = self.folder(&place.area, &place.folders)?;
+        let mut saves = lock(&self.saves);
+        saves.open.retain(|old| {
+            let same = old.caller == caller && old.place == place;
+            if same {
+                let _ = unlinkat(&dir, save_name(old.ticket), AtFlags::empty());
+            }
+            !same
+        });
+        if saves.open.iter().filter(|s| s.caller == caller).count() >= MAX_SAVING {
+            return Err(Refusal::Limit);
+        }
+        saves.last += 1;
+        let ticket = saves.last;
+        let copy = self
+            .make(&dir, &save_name(ticket))
+            .map_err(|_| Refusal::Storage)?;
+        if let Ok(stat) = fstat(fd) {
+            let _ = fchmod(&copy, Mode::from_raw_mode(stat.st_mode & 0o777));
+        }
+        saves.open.push(Saving {
+            caller: caller.to_owned(),
+            ticket,
+            place,
+        });
+        Ok((copy, SaveBeginReply { ticket }))
+    }
+
+    /// `launcher.save_end`: `keep` – the copy is moved onto the file in one step;
+    /// otherwise, and when that is not possible, it is removed and the file stays.
+    pub fn save_end(&self, caller: &str, ticket: u64, keep: bool) -> Result<SaveEndReply, Refusal> {
+        let saving = {
+            let mut saves = lock(&self.saves);
+            let mut open = saves.open.iter();
+            let found = open.position(|s| s.ticket == ticket && s.caller == caller);
+            saves.open.swap_remove(found.ok_or(Refusal::Invalid)?)
+        };
+        let dir = self.folder(&saving.place.area, &saving.place.folders)?;
+        let copy = save_name(ticket);
+        let saved = keep && Self::replace(&dir, &copy, &saving.place.name);
+        if !saved {
+            let _ = unlinkat(&dir, copy.as_str(), AtFlags::empty());
+        }
+        Ok(SaveEndReply { saved })
+    }
+
+    /// Moves the finished `copy` onto `name` in `dir` – onto a regular file or a free name
+    /// only, never onto a folder or a link.
+    fn replace(dir: &OwnedFd, copy: &str, name: &str) -> bool {
+        let regular = |n: &str| {
+            statat(dir, n, AtFlags::SYMLINK_NOFOLLOW).map(|stat| is_regular(stat.st_mode))
+        };
+        let target_ok = match regular(name) {
+            Ok(regular) => regular,
+            Err(error) => error == Errno::NOENT,
+        };
+        let moved =
+            target_ok && regular(copy).unwrap_or(false) && renameat(dir, copy, dir, name).is_ok();
+        if moved {
+            let _ = rustix::fs::fsync(dir);
+        }
+        moved
     }
 
     /// Opens the regular file at `place` – it must exist – with `access`: `RDONLY`, or
@@ -607,7 +865,12 @@ impl Handover {
         let Some(choice) = &picked.choice else {
             return waiting.cancel();
         };
-        let Waiting { want, request, .. } = waiting;
+        let Waiting {
+            want,
+            request,
+            caller,
+            ..
+        } = waiting;
         let root = self.areas.as_ref();
         let Some(place) = root.and_then(|root| Place::parse(&choice.path, root)) else {
             let _ = request.fail(Refusal::Invalid.code());
@@ -616,6 +879,8 @@ impl Handover {
         let _ = match want {
             Want::Descriptor(purpose) => match self.open_for(purpose, &place) {
                 Ok(file) => {
+                    // what was handed over is what this app may offer or save into
+                    self.remember(&caller, &place, purpose == Purpose::Save);
                     let name = Some(place.name);
                     request.reply_with_fds(&PickReply { name }, &[file.as_fd()])
                 }
@@ -657,10 +922,64 @@ impl Handover {
         }
     }
 
-    /// Answers `file_ticket`, `file_send`, `file_receive`, `file_keep`, `pick` and
-    /// `pick_ticket`.
+    /// The caller of `request` and the one descriptor it came with (`None`: not exactly
+    /// one).
+    fn with_fd(request: &mut IncomingRequest) -> (String, Option<OwnedFd>) {
+        let mut fds = request.take_fds();
+        let fd = fds.pop().filter(|_| fds.is_empty());
+        (request.caller().to_owned(), fd)
+    }
+
+    /// Answers a call that comes with exactly one descriptor.
+    fn respond_fd<C: Call>(
+        mut request: IncomingRequest,
+        answer: impl FnOnce(&str, C, &OwnedFd) -> Result<C::Reply, Refusal>,
+    ) -> Result<(), BusError> {
+        let (caller, Some(fd)) = Self::with_fd(&mut request) else {
+            return request.fail(Refusal::Invalid.code());
+        };
+        request.respond::<C>(|call| answer(&caller, call, &fd).map_err(Refusal::code))
+    }
+
+    fn answer_save_begin(&self, mut request: IncomingRequest) -> Result<(), BusError> {
+        let (caller, Some(fd)) = Self::with_fd(&mut request) else {
+            return request.fail(Refusal::Invalid.code());
+        };
+        if let Err(code) = decoded::<SaveBegin>(&request) {
+            return request.fail(code);
+        }
+        match self.save_begin(&caller, &fd) {
+            Ok((copy, reply)) => {
+                let sent = request.reply_with_fds(&reply, &[copy.as_fd()]);
+                if sent.is_err() {
+                    let _ = self.save_end(&caller, reply.ticket, false);
+                }
+                sent
+            }
+            Err(refusal) => request.fail(refusal.code()),
+        }
+    }
+
+    /// Answers `file_ticket`, `file_send`, `file_receive`, `file_keep`, `pick`,
+    /// `pick_ticket`, `file_offer`, `file_offer_arm`, `file_discard`, `save_begin` and
+    /// `save_end`.
     pub fn answer(&self, request: IncomingRequest, start_picker: &dyn Fn(&str) -> bool) {
         let _ = match request.method() {
+            "file_offer" => Self::respond_fd::<FileOffer>(request, |caller, call, fd| {
+                self.offer(caller, &call.service, fd)
+            }),
+            "file_offer_arm" => request.respond::<FileOfferArm>(|_| Ok(self.arm())),
+            "file_discard" => {
+                Self::respond_fd::<FileDiscard>(request, |caller, _, fd| self.discard(caller, fd))
+            }
+            "save_begin" => self.answer_save_begin(request),
+            "save_end" => {
+                let caller = request.caller().to_owned();
+                request.respond::<SaveEnd>(|call| {
+                    self.save_end(&caller, call.ticket, call.keep)
+                        .map_err(Refusal::code)
+                })
+            }
             "file_send" => self.answer_send(request),
             "file_ticket" => request.respond::<FileTicket>(|call| {
                 self.ticket(&call.service, &call.place)

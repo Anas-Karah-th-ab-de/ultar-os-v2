@@ -13,18 +13,18 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::filepick::{split_request, Choice, Picked, Purpose};
 use ultar_bus::messages::launcher::{
-    FileKeep, FileReceive, FileSend, FileTicket, Pick, PickReply, PickTicket, Ticket,
-    ERROR_INVALID, ERROR_LIMIT, ERROR_START_FAILED, MAX_FILE_BYTES, MAX_RECEIVING, MAX_TICKETS,
+    Discarded, FileDiscard, FileKeep, FileOffer, FileOfferArm, FileReceive, FileSend, FileTicket,
+    Offer, Pick, PickReply, PickTicket, SaveBegin, SaveEnd, Ticket, ERROR_INVALID, ERROR_LIMIT,
+    ERROR_START_FAILED, MAX_FILE_BYTES, MAX_RECEIVING, MAX_TICKETS,
 };
 use ultar_bus::{
     Broker, BusError, Call, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy,
 };
-use ultar_launcher::handover::{Handover, PART_PREFIX};
+use ultar_launcher::handover::{Handover, PART_PREFIX, SAVE_PREFIX};
 
 const WAIT: Duration = Duration::from_secs(10);
 
-const PASS: &str =
-    "pass_fd   = [\"launcher.file_send\", \"launcher.file_receive\", \"launcher.pick\"]";
+const PASS: &str = "pass_fd   = [\"launcher.file_send\", \"launcher.file_receive\", \"launcher.pick\", \"launcher.save_begin\"]";
 
 fn policy(pass: &str) -> String {
     format!(
@@ -41,7 +41,17 @@ call     = ["launcher.file_send", "launcher.file_receive", "launcher.file_keep"]
 
 [[rule]]
 identity = "app.editor"
-call     = ["launcher.pick", "launcher.pick_ticket"]
+call     = ["launcher.pick", "launcher.pick_ticket", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
+pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
+
+[[rule]]
+identity = "app.pdf"
+call     = ["launcher.file_offer", "launcher.save_begin", "launcher.save_end", "launcher.file_discard"]
+pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
+
+[[rule]]
+identity = "system.shell"
+call     = ["launcher.file_offer_arm"]
 
 [[rule]]
 identity = "app.files"
@@ -56,7 +66,12 @@ struct World {
     areas: PathBuf,
     mesh: Client,
     editor: Client,
+    /// Another app: nothing was chosen for it.
+    pdf: Client,
+    shell: Client,
     files: Client,
+    /// The launcher's hand-over code itself (what `launcher.start` tells it).
+    handover: Arc<Handover>,
     /// The request URIs the picker was started with.
     started: Arc<Mutex<Vec<String>>>,
     /// Whether the picker can be started.
@@ -82,6 +97,8 @@ fn world_with(tag: &str, pass: &str, life: Option<Duration>) -> World {
         .listen(&dir.join("launcher.sock"), fixed("system.launcher"))
         .listen(&dir.join("mesh.sock"), fixed("system.mesh"))
         .listen(&dir.join("editor.sock"), fixed("app.editor"))
+        .listen(&dir.join("pdf.sock"), fixed("app.pdf"))
+        .listen(&dir.join("shell.sock"), fixed("system.shell"))
         .listen(&dir.join("files.sock"), fixed("app.files"))
         .start()
         .unwrap();
@@ -95,7 +112,7 @@ fn world_with(tag: &str, pass: &str, life: Option<Duration>) -> World {
     });
     let service = connect("launcher.sock");
     let picks = service.subscribe::<Picked>().unwrap();
-    let follower = Arc::clone(&handover);
+    let (follower, kept) = (Arc::clone(&handover), Arc::clone(&handover));
     std::thread::spawn(move || {
         while let Ok(picked) = picks.recv() {
             follower.picked(&picked);
@@ -116,7 +133,10 @@ fn world_with(tag: &str, pass: &str, life: Option<Duration>) -> World {
     World {
         mesh: connect("mesh.sock"),
         editor: connect("editor.sock"),
+        pdf: connect("pdf.sock"),
+        shell: connect("shell.sock"),
         files: connect("files.sock"),
+        handover: kept,
         dir,
         areas,
         started,
@@ -171,6 +191,58 @@ impl World {
     fn keep(&self, ticket: u64, keep: bool) -> Result<Option<String>, BusError> {
         let reply = self.mesh.call(&FileKeep { ticket, keep }, WAIT)?;
         Ok(reply.uri)
+    }
+
+    /// The editor offers the file `fd` is open on for handing over by the mesh.
+    fn offer(&self, fd: &impl std::os::fd::AsFd) -> Result<Offer, BusError> {
+        let call = FileOffer {
+            service: "system.mesh".into(),
+        };
+        let (offer, _) = self.editor.call_with_fds(&call, &[fd.as_fd()], WAIT)?;
+        Ok(offer)
+    }
+
+    /// The person asks to hand over (the shell's gesture).
+    fn arm(&self) {
+        self.shell.call(&FileOfferArm, WAIT).unwrap();
+    }
+
+    /// The editor asks for the copy to save the file behind `fd` into.
+    fn save_begin(&self, fd: &impl std::os::fd::AsFd) -> Result<(u64, File), BusError> {
+        let (reply, mut fds) = self.editor.call_with_fds(&SaveBegin, &[fd.as_fd()], WAIT)?;
+        assert_eq!(fds.len(), 1);
+        Ok((reply.ticket, File::from(fds.remove(0))))
+    }
+
+    fn save_end(&self, ticket: u64, keep: bool) -> Result<bool, BusError> {
+        let reply = self.editor.call(&SaveEnd { ticket, keep }, WAIT)?;
+        Ok(reply.saved)
+    }
+
+    fn discard(&self, fd: &impl std::os::fd::AsFd) -> Result<Discarded, BusError> {
+        let (reply, _) = self
+            .editor
+            .call_with_fds(&FileDiscard, &[fd.as_fd()], WAIT)?;
+        Ok(reply)
+    }
+
+    /// The file the editor gets when the person chooses `path` to edit.
+    fn edit(&self, path: &Path) -> File {
+        let (_, mut fds) = self
+            .pick(Purpose::Edit, "", |t| vec![World::chose(t, path)])
+            .unwrap();
+        File::from(fds.remove(0))
+    }
+
+    /// The hidden copies of saves under way in `folder` (below the areas).
+    fn copies(&self, folder: &str) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(self.areas.join(folder))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with(SAVE_PREFIX))
+            .collect();
+        names.sort();
+        names
     }
 
     fn downloads(&self) -> Vec<String> {
@@ -638,4 +710,251 @@ fn to_edit_an_app_gets_exactly_the_chosen_existing_file_for_reading_and_writing(
     }
     assert!(!missing.exists());
     assert_eq!(std::fs::read(&secret).unwrap(), b"secret");
+}
+
+#[test]
+fn an_app_offers_only_a_file_the_person_chose_for_it_and_it_goes_when_the_person_hands_over() {
+    let w = world("offer", PASS);
+    let chosen = w.write("documents/letter.txt", b"dear reader");
+    let other = w.write("documents/other.txt", b"not chosen");
+    let file = w.edit(&chosen);
+    let offer = w.offer(&file).unwrap();
+    assert_eq!(offer.name, "letter.txt");
+    // the offer alone gives nothing: the person has not asked to hand over
+    assert!(refused(w.redeem(&offer.offer), ERROR_INVALID));
+    w.arm();
+    let (name, size, mut fds) = w.redeem(&offer.offer).unwrap();
+    assert_eq!((name.as_str(), size, fds.len()), ("letter.txt", 11, 1));
+    let mut sent = File::from(fds.remove(0));
+    assert_eq!(read(&mut sent).unwrap(), b"dear reader");
+    assert!(sent.write_all(b"x").is_err(), "read-only");
+    // once per asking
+    assert!(refused(w.redeem(&offer.offer), ERROR_INVALID));
+    // asked again: the file as it is saved now
+    std::fs::write(&chosen, b"dear reader, again").unwrap();
+    w.arm();
+    let (_, size, _) = w.redeem(&offer.offer).unwrap();
+    assert_eq!(size, 18);
+    // an unknown offer does not use the asking up, and an app cannot redeem
+    w.arm();
+    assert!(refused(
+        w.redeem("0123456789abcdef0123456789abcdef"),
+        ERROR_INVALID
+    ));
+    let call = FileSend {
+        ticket: offer.offer.clone(),
+    };
+    assert!(denied(w.editor.call_with_fds(&call, &[], WAIT)));
+    assert!(w.redeem(&offer.offer).is_ok());
+    // what the person did not choose for this app cannot be offered, whatever is open
+    let secret = w.dir.join("secret.txt");
+    std::fs::write(&secret, b"outside").unwrap();
+    let (pipe, _writer) = std::io::pipe().unwrap();
+    let strangers: Vec<(&str, OwnedFd)> = vec![
+        (
+            "a file of the areas nobody chose",
+            File::open(&other).unwrap().into(),
+        ),
+        (
+            "a file outside the areas",
+            File::open(&secret).unwrap().into(),
+        ),
+        (
+            "a folder",
+            File::open(w.areas.join("documents")).unwrap().into(),
+        ),
+        ("a device", File::open("/dev/null").unwrap().into()),
+        ("a pipe", pipe.into()),
+    ];
+    for (what, fd) in &strangers {
+        assert!(refused(w.offer(fd), ERROR_INVALID), "{what}");
+        assert!(refused(w.save_begin(fd), ERROR_INVALID), "{what}");
+        assert!(refused(w.discard(fd), ERROR_INVALID), "{what}");
+    }
+    // no descriptor, or another app showing the editor's file: nothing
+    let call = FileOffer {
+        service: "system.mesh".into(),
+    };
+    assert!(refused(w.editor.call(&call, WAIT), ERROR_INVALID));
+    let theirs = File::open(&chosen).unwrap();
+    let asked = w
+        .pdf
+        .call_with_fds(&call, &[std::os::fd::AsFd::as_fd(&theirs)], WAIT);
+    assert!(refused(asked, ERROR_INVALID));
+    // a refused offer left the standing one alone
+    w.arm();
+    assert!(w.redeem(&offer.offer).is_ok());
+    // an offer made for another service is not the mesh's
+    let call = FileOffer {
+        service: "app.files".into(),
+    };
+    let (elsewhere, _) = w
+        .editor
+        .call_with_fds(&call, &[std::os::fd::AsFd::as_fd(&file)], WAIT)
+        .unwrap();
+    w.arm();
+    assert!(refused(w.redeem(&elsewhere.offer), ERROR_INVALID));
+    assert!(refused(w.redeem(&offer.offer), ERROR_INVALID), "replaced");
+}
+
+#[test]
+fn the_file_an_app_was_started_to_open_can_be_offered_by_that_app() {
+    let w = world("offer-uri", PASS);
+    let path = w.write("documents/sub/report 1.pdf", b"%PDF");
+    // the app opens the file itself (it has the area); nothing says the person chose it
+    let open = File::open(&path).unwrap();
+    assert!(refused(w.offer(&open), ERROR_INVALID));
+    // Files had the launcher start the app with it
+    w.handover
+        .opened_with("app.editor", "files://documents/sub/report%201.pdf#page=3");
+    let offer = w.offer(&open).unwrap();
+    assert_eq!(offer.name, "report 1.pdf");
+    w.arm();
+    assert!(w.redeem(&offer.offer).is_ok());
+    // that says nothing for another app, and other addresses name no file
+    let call = FileOffer {
+        service: "system.mesh".into(),
+    };
+    let asked = w
+        .pdf
+        .call_with_fds(&call, &[std::os::fd::AsFd::as_fd(&open)], WAIT);
+    assert!(refused(asked, ERROR_INVALID));
+    let outside = w.dir.join("secret.txt");
+    std::fs::write(&outside, b"s").unwrap();
+    for uri in ["file:///etc/passwd", "/etc/passwd", "settings://network"] {
+        w.handover.opened_with("app.pdf", uri);
+    }
+    w.handover
+        .opened_with("app.pdf", &outside.display().to_string());
+    let theirs = File::open(&outside).unwrap();
+    let asked = w
+        .pdf
+        .call_with_fds(&call, &[std::os::fd::AsFd::as_fd(&theirs)], WAIT);
+    assert!(refused(asked, ERROR_INVALID));
+}
+
+#[test]
+fn saving_into_a_file_handed_over_replaces_it_whole_or_not_at_all() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let w = world("save-whole", PASS);
+    let path = w.write("documents/sub/draft.txt", b"first text");
+    let beside = w.write("documents/sub/other.txt", b"untouched");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+    let file = w.edit(&path);
+    // the save breaks off in the middle of writing and is given up: nothing happened
+    let (ticket, mut copy) = w.save_begin(&file).unwrap();
+    copy.write_all(b"sec").unwrap();
+    assert!(read(&mut copy).is_err(), "write-only");
+    assert_eq!(std::fs::read(&path).unwrap(), b"first text");
+    assert_eq!(w.copies("documents/sub").len(), 1);
+    assert!(!w.save_end(ticket, false).unwrap());
+    assert_eq!(std::fs::read(&path).unwrap(), b"first text");
+    assert!(w.copies("documents/sub").is_empty());
+    assert!(refused(w.save_end(ticket, true), ERROR_INVALID), "ended");
+    // the app dies in the middle of writing: the file is whole, and the next save of it
+    // clears the half copy away
+    let (dead, mut copy) = w.save_begin(&file).unwrap();
+    copy.write_all(b"sec").unwrap();
+    drop(copy);
+    assert_eq!(std::fs::read(&path).unwrap(), b"first text");
+    let (ticket, mut copy) = w.save_begin(&file).unwrap();
+    assert_eq!(w.copies("documents/sub").len(), 1);
+    assert!(refused(w.save_end(dead, true), ERROR_INVALID));
+    // written whole: the file is replaced in one step, with its rights
+    copy.write_all(b"second").unwrap();
+    copy.sync_all().unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"first text");
+    assert!(w.save_end(ticket, true).unwrap());
+    assert_eq!(std::fs::read(&path).unwrap(), b"second");
+    assert!(w.copies("documents/sub").is_empty());
+    assert_eq!(std::fs::read(&beside).unwrap(), b"untouched");
+    let saved = std::fs::metadata(&path).unwrap();
+    assert_eq!(saved.mode() & 0o777, 0o640);
+    // the copy's descriptor is now the file's; the old one is no file of the person
+    assert_eq!(copy.metadata().unwrap().ino(), saved.ino());
+    assert!(refused(w.save_begin(&file), ERROR_INVALID));
+    let (ticket, mut again) = w.save_begin(&copy).unwrap();
+    again.write_all(b"third").unwrap();
+    assert!(w.save_end(ticket, true).unwrap());
+    assert_eq!(std::fs::read(&path).unwrap(), b"third");
+    // another app cannot end the editor's save, nor save into a file it only opened
+    let (ticket, _copy) = w.save_begin(&again).unwrap();
+    let end = SaveEnd { ticket, keep: true };
+    assert!(refused(w.pdf.call(&end, WAIT), ERROR_INVALID));
+    let theirs = File::open(&path).unwrap();
+    let asked = w
+        .pdf
+        .call_with_fds(&SaveBegin, &[std::os::fd::AsFd::as_fd(&theirs)], WAIT);
+    assert!(refused(asked, ERROR_INVALID));
+    assert_eq!(std::fs::read(&path).unwrap(), b"third");
+}
+
+#[test]
+fn a_new_file_the_app_does_not_want_is_removed_while_it_is_empty() {
+    let w = world("discard", PASS);
+    let save = |name: &str| {
+        let new = w.areas.join("documents").join(name);
+        let start = format!("files://documents/{name}");
+        let (_, mut fds) = w
+            .pick(Purpose::Save, &start, |t| vec![World::chose(t, &new)])
+            .unwrap();
+        (new, File::from(fds.remove(0)))
+    };
+    // a name the app cannot write: the empty file does not stay
+    let (wrong, file) = save("notes.xyz");
+    assert!(wrong.exists());
+    assert!(w.discard(&file).unwrap().removed);
+    assert!(!wrong.exists());
+    assert!(refused(w.discard(&file), ERROR_INVALID), "gone");
+    // what was written stays
+    let (kept, mut file) = save("kept.txt");
+    file.write_all(b"saved").unwrap();
+    assert!(!w.discard(&file).unwrap().removed);
+    assert_eq!(std::fs::read(&kept).unwrap(), b"saved");
+    // an existing file the person chose to edit is never removed, empty or not
+    let empty = w.write("documents/empty.txt", b"");
+    let file = w.edit(&empty);
+    assert!(refused(w.discard(&file), ERROR_INVALID));
+    assert!(empty.exists());
+}
+
+#[test]
+fn an_app_saves_through_the_launcher_and_a_refused_save_leaves_the_file_whole() {
+    use ultar_pick::Kept;
+    let w = world("kept", PASS);
+    let path = w.write("documents/draft.txt", b"a long first text");
+    let mut kept = Kept::new(w.edit(&path), Some(w.editor.clone()));
+    kept.save(b"second").unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"second");
+    kept.save(b"the third text").unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"the third text");
+    assert!(w.copies("documents").is_empty());
+    // a file the person did not choose for the app: the launcher refuses, and the save
+    // does not fall back to writing over it
+    let other = w.write("documents/other.txt", b"not chosen");
+    let open = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&other)
+        .unwrap();
+    let mut stranger = Kept::new(open, Some(w.editor.clone()));
+    assert!(stranger.save(b"x").is_err());
+    assert_eq!(std::fs::read(&other).unwrap(), b"not chosen");
+    // the new file of "save as" the app does not want
+    let new = w.areas.join("documents/notes.xyz");
+    let (_, mut fds) = w
+        .pick(Purpose::Save, "files://documents/notes.xyz", |t| {
+            vec![World::chose(t, &new)]
+        })
+        .unwrap();
+    let unwanted = Kept::new(File::from(fds.remove(0)), Some(w.editor.clone()));
+    assert!(new.exists());
+    unwanted.discard();
+    assert!(!new.exists());
+    // and the offer for handing over
+    let offer = ultar_pick::offer(&w.editor, kept.file()).unwrap();
+    w.arm();
+    let (name, size, _) = w.redeem(&offer).unwrap();
+    assert_eq!((name.as_str(), size), ("draft.txt", 14));
+    assert!(ultar_pick::offer(&w.editor, stranger.file()).is_none());
 }

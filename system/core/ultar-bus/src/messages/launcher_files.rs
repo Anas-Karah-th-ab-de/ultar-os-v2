@@ -11,6 +11,14 @@
 //!   window ([`FileTicket`], Files' own call) or in the picker ([`PickTicket`]), and the
 //!   launcher answers it with a **ticket** – short-lived, usable once, bound to that one
 //!   file and to the service that may send it. [`FileSend`] takes nothing but a ticket.
+//! * An app that shows a file the person chose for it – handed over by the picker, or the
+//!   one it was started to open – may offer **that file** for handing over to another
+//!   device ([`FileOffer`]). It proves which file it means with its open descriptor; it
+//!   cannot name a place. The offer gives nothing until the person asks to hand over
+//!   ([`FileOfferArm`], the shell's call): then the sending service redeems it once.
+//! * Saving into a file that was handed over goes through a copy the launcher makes
+//!   beside it and moves onto it when it is whole ([`SaveBegin`], [`SaveEnd`]); a new
+//!   file "save as" made and the app does not want is removed again ([`FileDiscard`]).
 //! * An app asks the person for a file ([`Pick`]): the launcher starts the Files window
 //!   as the picker, waits for its answer (`files.picked`, which only Files may publish)
 //!   and hands the chosen file over – read-only, for "save as" a file it just made, or,
@@ -33,6 +41,12 @@ pub const CHOICE_METHOD: &str = "choice";
 pub const TICKET_SECONDS: u64 = 60;
 /// Most tickets that may be waiting to be used at once.
 pub const MAX_TICKETS: usize = 16;
+/// Most files the launcher remembers as chosen for one app (the oldest is forgotten).
+pub const MAX_CHOSEN: usize = 16;
+/// Most files that may be offered at once, by all apps together.
+pub const MAX_OFFERS: usize = 64;
+/// Most saves into handed-over files one app may have under way.
+pub const MAX_SAVING: usize = 4;
 /// Longest place a caller may name (bytes).
 pub const MAX_PLACE: usize = 2048;
 /// Longest name of a file that is made (characters).
@@ -108,6 +122,7 @@ pub struct PickTicketReply {
 /// (`O_RDONLY`) of the file the person chose when the ticket was made. A ticket is good
 /// once, for the service it was made for, until its time is over; anything else – no
 /// ticket, another service's, a used or an old one – gives nothing. No place can be named.
+/// An app's offer ([`Offer::offer`]) is redeemed the same way, once per [`FileOfferArm`].
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct FileSend {
     /// The ticket ([`Ticket::ticket`]).
@@ -184,6 +199,85 @@ pub struct PickReply {
     pub name: Option<String>,
 }
 
+/// `launcher.file_offer`, with **one descriptor**: the app offers the file it shows for
+/// handing over by `service`. The descriptor must be open on a regular file the person
+/// chose for this app (the launcher compares device and inode with the file it reaches
+/// itself at each such place – no place can be named). A file has one offer (a new one
+/// replaces it), an app at most [`MAX_CHOSEN`]. The offer is redeemed with [`FileSend`],
+/// and only after [`FileOfferArm`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FileOffer {
+    /// The bus identity of the service that will send the file (`system.mesh`).
+    pub service: String,
+}
+
+/// Reply to [`FileOffer`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Offer {
+    /// What the app reports as its activity's file; the sending service hands it to
+    /// [`FileSend`] (32 hex digits).
+    pub offer: String,
+    /// The file's name (data).
+    pub name: String,
+}
+
+/// `launcher.file_offer_arm`: the person asked to hand over what is in front (the shell's
+/// gesture, the helper on the person's word). For [`TICKET_SECONDS`] one offer can be
+/// redeemed, once.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FileOfferArm;
+
+/// Reply to [`FileOfferArm`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Armed {
+    /// How long an offer can be redeemed (seconds).
+    pub seconds: u64,
+}
+
+/// `launcher.file_discard`, with **one descriptor**: removes the new file "save as" made
+/// for this app, when the app does not save into it (a name it cannot write). Only a file
+/// the launcher made for this caller, and only while it is still empty.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FileDiscard;
+
+/// Reply to [`FileDiscard`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Discarded {
+    /// The file is gone (`false`: it was not empty and stays).
+    pub removed: bool,
+}
+
+/// `launcher.save_begin`, with **one descriptor** of a file the person chose for this app:
+/// the launcher makes a hidden copy-to-be beside it and answers with its descriptor, for
+/// writing only. The file itself is untouched until [`SaveEnd`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SaveBegin;
+
+/// Reply to [`SaveBegin`], beside the open descriptor.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SaveBeginReply {
+    /// Names this save in [`SaveEnd`].
+    pub ticket: u64,
+}
+
+/// `launcher.save_end`: `keep` – the copy is whole and is moved onto the file in one step
+/// (the descriptor of [`SaveBegin`] is then open on the file); otherwise it is removed
+/// and the file stays as it was.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SaveEnd {
+    /// The ticket of [`SaveBeginReply`].
+    pub ticket: u64,
+    /// Replace the file (the copy is whole) or give the save up.
+    pub keep: bool,
+}
+
+/// Reply to [`SaveEnd`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SaveEndReply {
+    /// The file now holds what was written.
+    pub saved: bool,
+}
+
 macro_rules! launcher_call {
     ($call:ty, $method:literal, $reply:ty) => {
         impl Message for $call {
@@ -206,6 +300,11 @@ launcher_call!(FileKeep, "file_keep", FileKeepReply);
 launcher_call!(Pick, "pick", PickReply);
 launcher_call!(FileTicket, "file_ticket", Ticket);
 launcher_call!(PickTicket, "pick_ticket", PickTicketReply);
+launcher_call!(FileOffer, "file_offer", Offer);
+launcher_call!(FileOfferArm, "file_offer_arm", Armed);
+launcher_call!(FileDiscard, "file_discard", Discarded);
+launcher_call!(SaveBegin, "save_begin", SaveBeginReply);
+launcher_call!(SaveEnd, "save_end", SaveEndReply);
 
 #[cfg(test)]
 mod tests {

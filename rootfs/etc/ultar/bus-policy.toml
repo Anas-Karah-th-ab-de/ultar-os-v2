@@ -64,13 +64,14 @@ call      = ["settings.get", "foreign.android_line"]
 # the light sleep of apps needs. Only the launcher takes them: no app learns what another does.
 subscribe = ["settings.changed", "session.state", "account.users", "shell.windows", "audio.streams", "files.picked"]
 # Open files instead of paths (docs/integration/ultar-bus.md, file-picker.md, ultar-mesh.md):
-# the launcher alone reaches the person's areas. With exactly these three answers it hands
-# one open descriptor back: the file the mesh sends (read-only; only against the ticket of
+# the launcher alone reaches the person's areas. With exactly these four answers it hands
+# one open descriptor back (the fourth, launcher.save_begin, is the copy an app saves a
+# handed-over file into before the launcher moves it onto the file): the file the mesh sends (read-only; only against the ticket of
 # a file the person chose), the new file the mesh receives into the downloads (write-only),
 # and the file the person chose in the Files window for the app that asked (files.picked
 # says what was chosen; only Files publishes it). Tickets (launcher.file_ticket,
 # launcher.pick_ticket) carry no descriptor.
-pass_fd   = ["launcher.file_send", "launcher.file_receive", "launcher.pick"]
+pass_fd   = ["launcher.file_send", "launcher.file_receive", "launcher.pick", "launcher.save_begin"]
 
 # The surface (shell): starts, stops and lists apps and asks the user for
 # permissions (system dialogs). Not install/uninstall: those need
@@ -535,7 +536,7 @@ publish   = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "
 subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed",
              "net.state", "bluetooth.state", "audio.state", "power.state"]
 call      = ["capture.text", "launcher.list", "launcher.start", "launcher.stop", "audio.set_volume", "audio.set_mute", "net.set_wifi",
-             "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "launcher.pick_ticket", "mesh.act", "llm.complete", "llmcloud.complete",
+             "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "launcher.pick_ticket", "launcher.file_offer_arm", "mesh.act", "llm.complete", "llmcloud.complete",
              "bluetooth.set", "net.set_airplane", "media.play_pause", "media.next", "media.previous",
              "capture.screenshot", "lock.lock", "power.suspend",
              "settings.list", "settings.get", "settings.set",
@@ -591,7 +592,7 @@ subscribe = ["agent.reach", "agent.activity"]
 # long lists above stay as they are).
 [[rule]]
 identity  = "system.shell"
-call      = ["mesh.*", "agent.ask", "agent.cancel", "call.mesh_mute", "media.set_output", "media.there_volume", "media.there_pause"]
+call      = ["mesh.*", "launcher.file_offer_arm", "agent.ask", "agent.cancel", "call.mesh_mute", "media.set_output", "media.there_volume", "media.there_pause"]
 subscribe = ["mesh.*", "agent.state", "agent.progress", "agent.card", "call.mesh", "media.there"]
 
 [[rule]]
@@ -627,23 +628,35 @@ call     = ["mesh.set_activity"]
 # The text editor asks the person for a file to open (Ctrl+O) or a place to save
 # (Ctrl+Shift+S): the launcher starts the Files window as the picker and hands the chosen
 # file over open (launcher.pick). The editor gets no path and passes no descriptor itself.
+#
+# What an app does with a file the person chose for it, it asks of the launcher with its
+# open descriptor as the proof (pass_fd for exactly these calls; no place can be named):
+# offer the file it shows for handing over to another device (launcher.file_offer – the
+# offer goes only when the shell or the helper says the person asked,
+# launcher.file_offer_arm), save into it whole or not at all (launcher.save_begin,
+# save_end), and have a new file it does not write removed again (launcher.file_discard).
 [[rule]]
 identity = "app.editor"
-call     = ["launcher.pick"]
+call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
+pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
 
 # The same for the document app ("Open", "Save as", "Export as PDF"), the spreadsheet app
-# ("Open", "Save as") and the PDF reader ("Open", read-only). One rule each, nothing else
-# in it; the picture viewer and the media player have no "Open" and get no rule.
+# ("Open", "Save as") and the PDF reader ("Open", read-only: it offers, it never saves).
+# One rule each, nothing else in it; the picture viewer and the media player have no
+# "Open" and get no rule.
 [[rule]]
 identity = "app.doc"
-call     = ["launcher.pick"]
+call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
+pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
 
 [[rule]]
 identity = "app.sheet"
-call     = ["launcher.pick"]
+call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
+pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
 
 [[rule]]
 identity = "app.pdf"
-call     = ["launcher.pick"]
+call     = ["launcher.pick", "launcher.file_offer"]
+pass_fd  = ["launcher.file_offer"]
 
 # The broker itself needs no rule: it is not a client of the bus.
