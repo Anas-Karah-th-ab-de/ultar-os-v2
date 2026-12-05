@@ -101,8 +101,9 @@ fn the_window_opens_with_the_whole_dial_pad() {
                 assert_eq!(app.ui().size(), start, "measuring leaves the size");
                 assert!(w <= rw, "{lang:?}: {w} wide fits {rw}");
                 // With every row that comes and goes at once the pad is a few points higher
-                // than the smaller screen's work area; without the suggestion it fits both.
-                assert!(h <= rh + 8, "{lang:?}: {w} × {h} fits {rw} × {rh}");
+                // than the smaller screen's work area (the "Ultar Klar" type steps 13/15/17
+                // add one more); without the suggestion it fits both.
+                assert!(h <= rh + 10, "{lang:?}: {w} × {h} fits {rw} × {rh}");
                 let size = Size::new(w as f32, h.min(rh) as f32);
                 app.ui().set_size(size).unwrap();
                 app.relayout().unwrap();

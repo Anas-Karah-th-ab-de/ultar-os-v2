@@ -12,7 +12,7 @@ use common::*;
 use ultar_ui::canvas::Canvas;
 use ultar_ui::color::Color;
 use ultar_ui::geom::Rect;
-use ultar_ui::tokens::ThemeKind;
+use ultar_ui::tokens::{ColorRole, ThemeKind, LIGHT};
 use ultar_ui::Lang;
 use ultar_web::app::Browser;
 use ultar_web::engine::test_engine::TestEngine;
@@ -221,10 +221,11 @@ fn the_window_has_the_boards_colours() {
     let canvas = ultar_ui::snapshot::render(b.ui_mut()).unwrap();
     dump(&canvas, "Browser");
     let ui = b.ui();
-    let raised = Color::rgb(243, 244, 247);
-    let line = Color::rgb(213, 217, 224);
-    let surface = Color::rgb(255, 255, 255);
-    let border = Color::rgb(118, 126, 144);
+    // The board is light: the colours of `[theme.light]` (never written out here).
+    let raised = LIGHT.get(ColorRole::Raised);
+    let line = LIGHT.get(ColorRole::Line);
+    let surface = LIGHT.get(ColorRole::Surface);
+    let border = LIGHT.get(ColorRole::ControlBorder);
     let checks = [
         ("strip/fill", pixel(&canvas, 400.0, 3.0), raised),
         ("strip/line", pixel(&canvas, 400.0, 48.0), line),

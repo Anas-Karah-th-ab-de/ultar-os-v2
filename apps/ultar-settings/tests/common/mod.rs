@@ -493,7 +493,10 @@ pub fn click_at(app: &mut App, pos: Point) {
     .expect("up");
 }
 
+/// Clicks the middle of `id` – scrolled into view first, as a person would (a row below the
+/// fold of a long page cannot be hit where it is not shown).
 pub fn click(app: &mut App, id: NodeId) {
+    app.ui.scroll_into_view(id).expect("scroll into view");
     let pos = center(app, id);
     click_at(app, pos);
 }

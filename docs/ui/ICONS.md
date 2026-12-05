@@ -233,24 +233,18 @@ main menu (three lines), restore (two squares), pen, clipboard, scissors, share/
 
 - File and app icons larger than 24 need a size token (`icon_large`); the boards put a 24 icon in a 48 tile instead.
 
-## App icon families (decision 2026-11-24)
+## App icon families ("Ultar Klar", 2026-12-05 – replaces the decision of 2026-11-24)
 
-App icons are coloured **by group**: the stroke drawing takes the colour role of its group, the round tile
-stays neutral (`raised`). The roles stand in `tokens.toml` for every theme (dark, light, high contrast);
-round-1 finding D40/A1 is closed by this. The dark values are the ones of the public demo
-(code-craft.tech/products/ultar-os/demo); light and high contrast are chosen for contrast.
-
-| Group | Role | Dark | Light | High contrast | Apps |
-|---|---|---|---|---|---|
-| System | `app_system` | `#D8C870` | `#7A5F00` | `#FFE680` | Settings, Ultar Store, Helper, Privacy centre, Drivers & hardware, Updates, Backup, Passwords |
-| Communication | `app_comms` | `#4ADE80` | `#12703A` | `#7DFFA6` | Phone, Messages, Contacts, Mail |
-| Web and work | `app_work` | `#7AB8FF` | `#1F5FBF` | `#B3D6FF` | Browser, Files, Documents, Text editor, Notes, Office |
-| Media | `app_media` | `#FF6B6B` | `#B5302A` | `#FFA8A0` | Camera, Pictures, Music, Videos, Screenshot |
-| Tools | `text` (no role of its own) | – | – | – | Calculator, Clock, Calendar, Terminal, System monitor, Disks, Logs, Help |
+App icons are **app symbols**: a rounded square in the muted colour of the app's group with the white
+outline sign in the middle (plan §3.2, finding B9). Eight groups (System, Internet, Office, Media,
+Communication, Tools, Development, Foreign apps); the assignment app → group → sign stands once, in
+`[apps]` of `design/tokens.toml`, colours per theme in `app_*`, the white sign in `on_app`.
+Details, table and contrast rules: `docs/ui/STIL-ULTAR-KLAR.md`. Code: `ultar_ui::icon::family`,
+painter `platform/ultar-ui/src/widgets/app_symbol.rs`.
 
 Rules:
-- Contrast of every role on `ground`, `surface`, `raised` and `hover`: at least 4.5:1 (dark 5.1–11.5, light 4.9–6.2), high contrast at least 7:1 (8.4–16.9).
-- Colour never carries the meaning alone: every app drawing is unambiguous in one colour, and the name stands under it.
-- The roles are for app icons only – never for state. State keeps `info`, `success`, `warning`, `danger`; the brand red of the company logo is used nowhere else.
-- An app belongs to exactly one group; a new app names its group in the catalogue. Third-party apps keep their own icon.
-- The same roles apply on the phone shell and the desktop shell; the layout of the two shells stays separate.
+- White sign on every tile at least 4.5:1 (high contrast 7:1, plus a `line` edge); the tile at least 3:1
+  against ground, surface and raised (dark and light). Checked by `platform/ultar-ui/tests/contrast.rs`.
+- The roles are for app symbols only – never for state.
+- Foreign apps (Android, Windows, Linux, Firefox) are in the group "Foreign apps" with their origin sign.
+- The same symbols on the phone shell and the desktop shell.

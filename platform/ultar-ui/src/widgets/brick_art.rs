@@ -163,18 +163,21 @@ pub(super) fn paint_mode(
     p.stroke(rect, Some(Radius::Card), width, border);
     let gap = Space::S12.points();
     let art = Size::new(Space::S48.points(), size::ICON);
-    let text = p.layout(&label.resolve(cx.tr), STRONG, None);
+    let mark = if chosen {
+        size::ICON_SMALL + Space::S4.points()
+    } else {
+        0.0
+    };
+    // One line inside the card: a name longer than the card ends with "…" (S29).
+    let room = (rect.w - 2.0 * Space::S8.points() - mark).max(0.0);
+    let spec = STRONG.overflow(crate::text::Overflow::Ellipsis);
+    let text = p.layout(&label.resolve(cx.tr), spec, Some(room));
     let text_h = text.height / p.env().scale;
     let top = rect.y + (rect.h - art.h - gap - text_h) / 2.0;
     let art_rect = Rect::new(rect.x + (rect.w - art.w) / 2.0, top, art.w, art.h);
     paint_picture(p, picture, art_rect, size::ICON);
     let fg = p.color(ColorRole::Text);
     let text_w = text.width / p.env().scale;
-    let mark = if chosen {
-        size::ICON_SMALL + Space::S4.points()
-    } else {
-        0.0
-    };
     let line = Rect::new(
         rect.x + (rect.w - text_w - mark) / 2.0,
         top + art.h + gap,

@@ -13,7 +13,7 @@ use ultar_ui::geom::{Rect, Size};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
+use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -309,7 +309,8 @@ fn footer(view: &mut View, card: NodeId) -> Result<(), UiError> {
         .ui
         .add(end, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
     view.ui.add(hint, Icon::new(IconId::Info).small())?;
-    let small = TextSpec::new(TypeSize::S13);
+    // One line each: a hint or key name too long for the footer ends with "…" (S29).
+    let small = TextSpec::new(TypeSize::S13).overflow(Overflow::Ellipsis);
     view.ui.add(
         hint,
         Text::new(Label::key("desk.apps.hint"))

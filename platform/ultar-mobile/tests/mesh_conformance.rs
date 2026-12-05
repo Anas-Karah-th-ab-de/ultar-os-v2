@@ -157,7 +157,9 @@ fn known(row: &Row, got: &Found) -> bool {
         && (r.x - b.x).abs() <= SIZE_TOL
         && (r.w - b.w).abs() <= SIZE_TOL;
     match row.act.as_str() {
-        "mesh.send.target" => same && (r.y - b.y).abs() < 45.0 && (r.h - b.h).abs() < 10.0,
+        // "Ultar Klar" (Arabic 14 for the second line): the board's Chrome breaks the chosen
+        // card's second line, the toolkit's Naskh keeps it on one – one line (14.4) apart.
+        "mesh.send.target" => same && (r.y - b.y).abs() < 45.0 && (r.h - b.h).abs() < 16.0,
         "mesh.send" | "mesh.send.cancel" | "mesh.accept" | "mesh.decline" => {
             same && (r.y - b.y).abs() <= SIZE_TOL && (r.h - b.h).abs() <= 12.5
         }

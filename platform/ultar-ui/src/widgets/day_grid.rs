@@ -43,7 +43,8 @@ pub struct DayGrid {
 
 const ROW: f32 = size::TARGET_POINTER_MIN;
 const GAP: f32 = Space::S4.points();
-const HEADER: TextSpec = TextSpec::new(TypeSize::S13);
+/// Weekday names: one line, a name wider than its column ends with "…" (S29).
+const HEADER: TextSpec = TextSpec::new(TypeSize::S13).overflow(crate::text::Overflow::Ellipsis);
 const DAY: TextSpec = TextSpec::new(TypeSize::S15);
 const TODAY: TextSpec = TextSpec::new(TypeSize::S15).weight(Weight::Bold);
 
