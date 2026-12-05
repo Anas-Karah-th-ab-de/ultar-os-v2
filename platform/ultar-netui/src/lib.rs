@@ -17,5 +17,5 @@ pub mod wifi;
 
 pub use ipv4::{static_config, Ipv4Field, Ipv4Form, Ipv4Problem};
 pub use join::{HiddenProblem, Joined, Joining, HIDDEN_SECURITY};
-pub use page::{wifi_page, wifi_summary, WifiPage, WifiSummary};
+pub use page::{connected_name, wifi_page, wifi_summary, WifiPage, WifiSummary};
 pub use wifi::{NetworkClick, NetworkLine, TilePhase, Wifi};

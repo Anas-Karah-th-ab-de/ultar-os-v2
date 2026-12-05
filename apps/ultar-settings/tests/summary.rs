@@ -6,7 +6,7 @@ mod common;
 
 use common::*;
 use ultar_bus::messages::bluetooth::BluetoothState;
-use ultar_bus::messages::net::{NetLink, NetState};
+use ultar_bus::messages::net::{LinkState, NetLink, NetState};
 use ultar_bus::messages::power::{PowerProfile, PowerSource, PowerState, ThermalLevel};
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
@@ -58,7 +58,10 @@ fn s06_the_compact_list_says_the_real_state() {
             wifi_present: true,
             wifi_on: true,
             ssid: Some("KM-Office".into()),
-            wifi_link: Some(NetLink::default()),
+            wifi_link: Some(NetLink {
+                state: LinkState::Connected,
+                ..NetLink::default()
+            }),
             ..NetState::default()
         });
         w.bluetooth = Some(BluetoothState {

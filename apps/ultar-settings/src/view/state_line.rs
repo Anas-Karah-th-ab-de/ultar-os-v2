@@ -31,7 +31,7 @@ pub(crate) fn line(tr: &Translator, state: &State, id: &str) -> Option<Label> {
 fn wifi(state: &State) -> Label {
     let net = state.status.net.as_ref();
     match (
-        net.and_then(|n| n.ssid.as_ref()),
+        net.and_then(ultar_netui::connected_name),
         net.and_then(|n| n.signal_percent),
     ) {
         (Some(name), Some(signal)) => Label::key_with(
@@ -55,7 +55,7 @@ fn wired(state: &State) -> Label {
 /// The network card of the start page: Wi-Fi, or the cable when no Wi-Fi is in use.
 pub(crate) fn network_area(state: &State) -> &'static str {
     let net = state.status.net.as_ref();
-    let wifi = net.is_some_and(|n| n.ssid.is_some());
+    let wifi = net.and_then(ultar_netui::connected_name).is_some();
     let cable = net.is_some_and(|n| n.wired_connected());
     if cable && !wifi {
         "network"

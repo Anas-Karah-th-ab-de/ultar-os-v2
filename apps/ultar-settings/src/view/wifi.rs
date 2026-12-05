@@ -9,7 +9,7 @@
 
 use super::{k, section, Cx};
 use crate::action::Act;
-use ultar_bus::messages::net::{JoinOutcome, LinkState, NetState, NetworkInfo, WifiSecurity};
+use ultar_bus::messages::net::{JoinOutcome, NetState, NetworkInfo, WifiSecurity};
 use ultar_netui::wifi::{network_line, shown_name, NetworkLine};
 use ultar_netui::WifiPage;
 use ultar_ui::layout::Sizing;
@@ -145,11 +145,7 @@ fn radio(cx: &mut Cx<'_>, content: NodeId, page: WifiPage) -> Result<(), UiError
 /// The connected network: its name with the signal and "Disconnect". Only while the Wi-Fi link
 /// itself is up - a name left over from an earlier connection is not shown.
 fn connected(cx: &mut Cx<'_>, content: NodeId, net: &NetState) -> Result<(), UiError> {
-    let up = net
-        .wifi_link
-        .as_ref()
-        .is_some_and(|l| matches!(l.state, LinkState::Connected | LinkState::Connecting));
-    let Some(ssid) = net.ssid.as_deref().filter(|s| up && !s.is_empty()) else {
+    let Some(ssid) = ultar_netui::connected_name(net) else {
         return Ok(());
     };
     let (card, _) = section(

@@ -220,7 +220,13 @@ fn wifi(n: &NetState) -> Vec<Check> {
     vec![
         ("adapter", check(n.wifi_present, None)),
         ("radio", radio),
-        ("network", check(n.ssid.is_some(), Some(Fix::ChooseNetwork))),
+        (
+            "network",
+            check(
+                ultar_netui::connected_name(n).is_some(),
+                Some(Fix::ChooseNetwork),
+            ),
+        ),
         ("address", address(link)),
         ("internet", internet(n, link)),
     ]

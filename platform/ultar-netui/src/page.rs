@@ -63,6 +63,16 @@ pub enum WifiSummary {
     NotConnected,
 }
 
+/// The network Wi-Fi is connected to. A name left from an earlier connection next to a link
+/// that is down is not a connection.
+pub fn connected_name(net: &NetState) -> Option<&str> {
+    let down = net
+        .wifi_link
+        .as_ref()
+        .is_some_and(|l| !matches!(l.state, LinkState::Connected | LinkState::Connecting));
+    net.ssid.as_deref().filter(|s| !down && !s.is_empty())
+}
+
 /// The one-line state of Wi-Fi.
 pub fn wifi_summary(net: Option<&NetState>) -> WifiSummary {
     let Some(net) = net else {
@@ -74,12 +84,7 @@ pub fn wifi_summary(net: Option<&NetState>) -> WifiSummary {
     if !net.wifi_on || net.wifi_switch_off {
         return WifiSummary::Off;
     }
-    // a name left from an earlier connection next to a link that is down is not a connection
-    let down = net
-        .wifi_link
-        .as_ref()
-        .is_some_and(|l| !matches!(l.state, LinkState::Connected | LinkState::Connecting));
-    match net.ssid.as_deref().filter(|s| !down && !s.is_empty()) {
+    match connected_name(net) {
         Some(ssid) => WifiSummary::Connected(shown_name(ssid)),
         None => WifiSummary::NotConnected,
     }
