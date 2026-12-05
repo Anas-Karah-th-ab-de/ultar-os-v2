@@ -61,8 +61,9 @@ fn join_hidden(request: IncomingRequest) -> Option<Command> {
     })
 }
 
-/// One of the calls of this module (`None`: answered already, or not one of them).
-pub fn command(request: IncomingRequest) -> Result<Option<Command>, IncomingRequest> {
+/// One of the calls of this module (`None`: answered already; `Err`: not one of them, the
+/// request comes back boxed – it carries its descriptors and is large).
+pub fn command(request: IncomingRequest) -> Result<Option<Command>, Box<IncomingRequest>> {
     let method = request.method().to_owned();
     if method == JoinHidden::METHOD {
         return Ok(join_hidden(request));
@@ -87,7 +88,7 @@ pub fn command(request: IncomingRequest) -> Result<Option<Command>, IncomingRequ
         });
         return Ok(Some(Command::SetAuto(s.ssid.into_bytes(), s.on, reply)));
     }
-    Err(request)
+    Err(Box::new(request))
 }
 
 #[cfg(test)]

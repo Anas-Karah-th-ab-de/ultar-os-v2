@@ -348,7 +348,7 @@ pub fn wifi_request(svc: &mut NetService, request: IncomingRequest, _bus: &Bus<'
     let request = match crate::calls_saved::command(request) {
         Ok(Some(c)) => return svc.wifi.send(c),
         Ok(None) => return,
-        Err(request) => request,
+        Err(request) => *request,
     };
     let method = request.method().to_owned();
     let command = match method.as_str() {

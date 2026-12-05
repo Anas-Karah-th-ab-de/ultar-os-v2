@@ -8512,6 +8512,7 @@ dependencies = [
  "tempfile",
  "ultar-bus",
  "ultar-cloud",
+ "ultar-hal-system",
  "ultar-service",
 ]
 
@@ -8665,6 +8666,7 @@ dependencies = [
  "postcard",
  "serde",
  "toml 0.8.23",
+ "ultar-i18n",
  "ultar-sys",
 ]
 
@@ -8709,6 +8711,7 @@ dependencies = [
  "tungstenite",
  "ultar-audio-stream",
  "ultar-bus",
+ "ultar-camstream",
  "ultar-hal-system",
  "ultar-mjpeg",
  "x25519-dalek 2.0.1",
@@ -8722,6 +8725,8 @@ dependencies = [
  "jpeg-encoder",
  "qrcode",
  "rqrr",
+ "ultar-bus",
+ "ultar-camstream",
  "ultar-i18n",
  "ultar-mjpeg",
  "ultar-surface",
@@ -8734,10 +8739,15 @@ name = "ultar-camerad"
 version = "0.9.0"
 dependencies = [
  "ultar-bus",
+ "ultar-camstream",
  "ultar-mjpeg",
  "ultar-service",
  "ultar-svckit",
 ]
+
+[[package]]
+name = "ultar-camstream"
+version = "0.9.0"
 
 [[package]]
 name = "ultar-captured"
@@ -8853,6 +8863,8 @@ dependencies = [
  "ultar-i18n",
  "ultar-ime",
  "ultar-lock-core",
+ "ultar-look",
+ "ultar-netui",
  "ultar-service",
  "ultar-settings",
  "ultar-shell-host",
@@ -8901,6 +8913,7 @@ dependencies = [
  "ultar-bus",
  "ultar-compositor",
  "ultar-hal",
+ "ultar-look",
  "ultar-profile",
  "ultar-service",
  "ultar-settingsd",
@@ -9117,7 +9130,9 @@ dependencies = [
  "ultar-audio-stream",
  "ultar-brand",
  "ultar-bus",
+ "ultar-i18n",
  "ultar-init",
+ "ultar-look",
  "ultar-pick",
  "ultar-pkg",
  "ultar-service",
@@ -9170,6 +9185,7 @@ version = "0.9.0"
 dependencies = [
  "ultar-bus",
  "ultar-i18n",
+ "ultar-look",
 ]
 
 [[package]]
@@ -9180,6 +9196,15 @@ dependencies = [
  "toml 0.8.23",
  "ultar-bus",
  "ultar-service",
+]
+
+[[package]]
+name = "ultar-look"
+version = "0.9.0"
+dependencies = [
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-ui",
 ]
 
 [[package]]
@@ -9264,6 +9289,7 @@ dependencies = [
  "ultar-hal-system",
  "ultar-i18n",
  "ultar-lock-core",
+ "ultar-look",
  "ultar-service",
  "ultar-shell-host",
  "ultar-surface",
@@ -9319,6 +9345,13 @@ dependencies = [
  "sha2 0.10.9",
  "subtle",
  "zeroize",
+]
+
+[[package]]
+name = "ultar-netui"
+version = "0.9.0"
+dependencies = [
+ "ultar-bus",
 ]
 
 [[package]]
@@ -9537,13 +9570,18 @@ dependencies = [
 name = "ultar-settings"
 version = "0.9.0"
 dependencies = [
+ "jpeg-encoder",
  "png 0.17.16",
  "serde",
  "ultar-brand",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-look",
+ "ultar-netui",
+ "ultar-place",
  "ultar-surface",
  "ultar-ui",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -9553,6 +9591,7 @@ dependencies = [
  "toml 0.8.23",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-look",
  "ultar-profile",
  "ultar-service",
 ]
@@ -9632,6 +9671,7 @@ dependencies = [
  "russh",
  "russh-sftp",
  "tokio",
+ "ultar-bus",
 ]
 
 [[package]]
@@ -9662,6 +9702,8 @@ version = "0.9.0"
 dependencies = [
  "rustix",
  "ultar-hal-gfx",
+ "ultar-i18n",
+ "ultar-look",
  "ultar-ui",
 ]
 
