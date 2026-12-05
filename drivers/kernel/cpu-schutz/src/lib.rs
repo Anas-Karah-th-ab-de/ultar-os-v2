@@ -89,8 +89,8 @@ pub struct Faehigkeiten {
     pub smap: bool,
     /// UMIP (CPUID 7 ECX 2)
     pub umip: bool,
-    /// NX (CPUID 0x80000001 EDX 20)
-    pub nx: bool,
+    /// Seitentabellen: NX, PCID, INVPCID
+    pub seiten: Seitentabellen,
     /// TSX/RTM (CPUID 7 EBX 11)
     pub rtm: bool,
     /// VERW leert die Puffer (MD_CLEAR, CPUID 7 EDX 10)
@@ -109,6 +109,17 @@ pub struct Faehigkeiten {
     pub bhi_ctrl: bool,
     /// die gelesenen MSR-Werte
     pub msr: Msr,
+}
+
+/// Was die Seitentabellen können.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Seitentabellen {
+    /// NX (CPUID 0x80000001 EDX 20)
+    pub nx: bool,
+    /// PCID (CPUID 1 ECX 17): Übersetzungen je Adressraum-Kennung, KPTI ohne vollen Flush je Eintritt
+    pub pcid: bool,
+    /// INVPCID (CPUID 7 EBX 10): eine Übersetzung einer anderen Kennung gezielt verwerfen
+    pub invpcid: bool,
 }
 
 /// Was nur AMD-Prozessoren melden.
@@ -219,6 +230,12 @@ pub struct Entscheidung {
     pub rsb_fuellen: bool,
     /// `verw` unmittelbar vor dem Rücksprung in den Benutzermodus
     pub verw: bool,
+    /// KPTI: getrennte Benutzer-Seitentabellen (Meltdown) – nötig oder per Startschalter erzwungen
+    pub kpti: bool,
+    /// KPTI mit PCID (zwei Kennungen: Kern 0, Benutzer 0x800; `mov cr3` mit NOFLUSH)
+    pub kpti_pcid: bool,
+    /// KPTI mit INVPCID (eine Benutzer-Übersetzung gezielt verwerfen statt der ganzen Kennung)
+    pub kpti_invpcid: bool,
     /// Zeilen der Übersicht: Name, Zustand
     pub zeilen: [(&'static str, Zustand); ZEILEN],
 }
@@ -243,14 +260,33 @@ fn ja(b: bool, an: &'static str, fehlt: &'static str) -> Zustand {
     }
 }
 
+/// Startschalter für KPTI (Datei `\ultar\kpti` auf der Startpartition oder Ladeoption
+/// `ultar.kpti=…`): ohne Schalter entscheidet die CPU allein.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KptiSchalter {
+    /// nur wenn die CPU es braucht (Meltdown: kein `RDCL_NO`, nicht AMD)
+    #[default]
+    Auto,
+    /// immer an (Prüfung in QEMU mit einer nicht betroffenen CPU)
+    Erzwungen,
+    /// immer an und ohne PCID (prüft den Weg mit vollem Flush je Eintritt)
+    ErzwungenOhnePcid,
+}
+
+/// Meltdown (Rogue Data Cache Load): AMD nicht anfällig, sonst nur mit `RDCL_NO`.
+pub fn meltdown(f: &Faehigkeiten) -> bool {
+    !f.amd() && !f.cap(arch_cap::RDCL_NO)
+}
+
 /// Meltdown/L1TF: AMD nicht anfällig, sonst nur mit RDCL_NO.
-fn kpti_zeile(f: &Faehigkeiten, kpti_gebaut: bool) -> Zustand {
+fn kpti_zeile(f: &Faehigkeiten, an: bool, pcid: bool) -> Zustand {
     use Zustand::*;
-    let meltdown = !f.amd() && !f.cap(arch_cap::RDCL_NO);
-    match (meltdown, kpti_gebaut) {
-        (false, _) => NichtNoetig(if f.amd() { "AMD" } else { "RDCL_NO" }),
-        (true, true) => An("getrennte Benutzer-Seitentabellen"),
-        (true, false) => Ungeschuetzt("Meltdown/L1TF: CPU ohne RDCL_NO, KPTI nicht gebaut"),
+    match (meltdown(f), an, pcid) {
+        (false, false, _) => NichtNoetig(if f.amd() { "AMD" } else { "RDCL_NO" }),
+        (false, true, _) => An("erzwungen per Startschalter; diese CPU braucht es nicht"),
+        (true, true, true) => An("getrennte Benutzer-Seitentabellen, PCID"),
+        (true, true, false) => An("getrennte Benutzer-Seitentabellen, ohne PCID: voller TLB-Flush je Eintritt"),
+        (true, false, _) => Ungeschuetzt("Meltdown/L1TF: CPU ohne RDCL_NO, KPTI aus"),
     }
 }
 
@@ -381,7 +417,7 @@ fn amd_ret_zeile(f: &Faehigkeiten) -> Zustand {
 }
 
 /// Die Zeilen der Übersicht.
-fn zeilen(f: &Faehigkeiten, kpti_gebaut: bool, v2: V2Modus, verw: bool) -> [(&'static str, Zustand); ZEILEN] {
+fn zeilen(f: &Faehigkeiten, kpti: (bool, bool), v2: V2Modus, verw: bool) -> [(&'static str, Zustand); ZEILEN] {
     use Zustand::*;
     // IBPB beim Wechsel der Rechte; RSB füllen ist eine reine Befehlsfolge (kein Mikrocode,
     // billig), deshalb wie bei Linux immer
@@ -390,9 +426,9 @@ fn zeilen(f: &Faehigkeiten, kpti_gebaut: bool, v2: V2Modus, verw: bool) -> [(&'s
         ("smep", ja(f.smep, "CR4.SMEP", "CPU ohne SMEP")),
         ("smap", ja(f.smap, "CR4.SMAP, clac beim Eintritt", "CPU ohne SMAP")),
         ("umip", if f.umip { An("CR4.UMIP") } else { Aus("CPU ohne UMIP; Programme koennen GDT/IDT-Adressen lesen") }),
-        ("nx", ja(f.nx, "EFER.NXE", "CPU ohne NX")),
+        ("nx", ja(f.seiten.nx, "EFER.NXE", "CPU ohne NX")),
         ("wp", An("CR0.WP")),
-        ("kpti", kpti_zeile(f, kpti_gebaut)),
+        ("kpti", kpti_zeile(f, kpti.0, kpti.1)),
         ("spectre-v2-kern", v2_zeile(v2)),
         ("bhi", bhi_zeile(f, v2)),
         ("ibpb", ibpb),
@@ -406,18 +442,20 @@ fn zeilen(f: &Faehigkeiten, kpti_gebaut: bool, v2: V2Modus, verw: bool) -> [(&'s
     ]
 }
 
-/// Die Entscheidung aus den gemessenen Fähigkeiten. `kpti_gebaut` bleibt `false`, solange der Kern
-/// keine getrennten Benutzer-Seitentabellen hat (dann meldet eine betroffene CPU „UNGESCHUETZT
-/// (Meltdown …)“).
-pub fn entscheiden(f: &Faehigkeiten, kpti_gebaut: bool) -> Entscheidung {
+/// Die Entscheidung aus den gemessenen Fähigkeiten. KPTI nur, wenn die CPU es braucht
+/// ([`meltdown`]) oder der Startschalter es erzwingt – auf einer CPU mit `RDCL_NO` (Arrow Lake) bleibt
+/// es aus und kostet nichts.
+pub fn entscheiden(f: &Faehigkeiten, schalter: KptiSchalter) -> Entscheidung {
     let v2 = v2_modus(f);
     let (spec_kern, spec_benutzer) = spec_ctrl_werte(f, v2);
     let verw = verw_noetig(f);
+    let kpti = meltdown(f) || schalter != KptiSchalter::Auto;
+    let kpti_pcid = kpti && f.seiten.pcid && schalter != KptiSchalter::ErzwungenOhnePcid;
     Entscheidung {
         smep: f.smep,
         smap: f.smap,
         umip: f.umip,
-        nx: f.nx,
+        nx: f.seiten.nx,
         v2,
         spec_ctrl_kern: spec_kern,
         spec_ctrl_benutzer: spec_benutzer,
@@ -425,7 +463,10 @@ pub fn entscheiden(f: &Faehigkeiten, kpti_gebaut: bool) -> Entscheidung {
         ibpb_wechsel: f.ibpb,
         rsb_fuellen: true,
         verw,
-        zeilen: zeilen(f, kpti_gebaut, v2, verw),
+        kpti,
+        kpti_pcid,
+        kpti_invpcid: kpti_pcid && f.seiten.invpcid,
+        zeilen: zeilen(f, (kpti, kpti_pcid), v2, verw),
     }
 }
 
@@ -437,6 +478,8 @@ pub fn uebersicht(e: &Entscheidung, kopf: &str, out: &mut dyn core::fmt::Write) 
     }
     writeln!(out, "luecken {}", e.luecken())
 }
+
+pub mod kpti;
 
 #[cfg(test)]
 mod tests;

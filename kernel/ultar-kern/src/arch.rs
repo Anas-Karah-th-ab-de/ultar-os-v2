@@ -54,20 +54,42 @@ struct Tss {
 }
 
 pub const MAXCPU: usize = 32;
-static mut TSS: [Tss; MAXCPU] = [const { Tss { _r0: 0, rsp: [0; 3], _r1: 0, ist: [0; 7], _r2: 0, _r3: 0, iomap: 104 } }; MAXCPU];
-static mut GDT: [u64; 6 + 2 * MAXCPU] = [0; 6 + 2 * MAXCPU];
+// TSS, GDT, IDT und die Doppelfehler-Stapel liegen auf eigenen Seiten (`kpti::Eigen`): mit KPTI
+// bildet die Benutzer-Sicht genau diese Seiten ab, ohne Nachbarn aus den Daten des Kerns.
+static mut TSS: crate::kpti::Eigen<[Tss; MAXCPU]> = crate::kpti::Eigen([const { Tss { _r0: 0, rsp: [0; 3], _r1: 0, ist: [0; 7], _r2: 0, _r3: 0, iomap: 104 } }; MAXCPU]);
+static mut GDT: crate::kpti::Eigen<[u64; 6 + 2 * MAXCPU]> = crate::kpti::Eigen([0; 6 + 2 * MAXCPU]);
 /// eigener Stapel für Doppelfehler (IST 1) je Kern, damit auch ein übergelaufener Stapel noch gemeldet wird
-static mut DF_STACK: [[u8; 8192]; MAXCPU] = [[0; 8192]; MAXCPU];
+static mut DF_STACK: crate::kpti::Eigen<[[u8; 8192]; MAXCPU]> = crate::kpti::Eigen([[0; 8192]; MAXCPU]);
+
+/// Die Seiten von TSS, GDT, IDT und Doppelfehler-Stapeln (Kern-Anteil der Benutzer-Sicht, `kpti.rs`).
+pub fn eintritt_bereiche() -> [(u64, u64); 4] {
+    // SAFETY: only the addresses of the statics are taken.
+    unsafe {
+        [
+            crate::kpti::bereich(&*core::ptr::addr_of!(TSS)),
+            crate::kpti::bereich(&*core::ptr::addr_of!(GDT)),
+            crate::kpti::bereich(&*core::ptr::addr_of!(IDT)),
+            crate::kpti::bereich(&*core::ptr::addr_of!(DF_STACK)),
+        ]
+    }
+}
+
+/// Stapel, den die CPU beim Wechsel aus Ring 3 lädt (TSS.RSP0) – mit KPTI der Eintrittsstapel des
+/// Kerns `cpu`, sonst der Kernstapel des laufenden Fadens ([`set_kernel_stack`]).
+pub fn set_rsp0(cpu: usize, top: u64) {
+    // SAFETY: the TSS of `cpu` is written only by that core (or before it starts).
+    unsafe { core::ptr::addr_of_mut!(TSS.0[cpu].rsp).write_unaligned([top, 0, 0]) };
+}
 
 /// TSS-Deskriptor für Kern `cpu` eintragen
 unsafe fn set_tss(cpu: usize) {
-    let tss_base = core::ptr::addr_of!(TSS[cpu]) as u64;
+    let tss_base = core::ptr::addr_of!(TSS.0[cpu]) as u64;
     let mut ist = [0u64; 7];
-    ist[0] = (core::ptr::addr_of!(DF_STACK[cpu]) as u64 + 8192) & !63; // 64: XSAVE area of a frame from ring 3
-    core::ptr::addr_of_mut!(TSS[cpu].ist).write_unaligned(ist);
+    ist[0] = (core::ptr::addr_of!(DF_STACK.0[cpu]) as u64 + 8192) & !63; // 64: XSAVE area of a frame from ring 3
+    core::ptr::addr_of_mut!(TSS.0[cpu].ist).write_unaligned(ist);
     let lim = (core::mem::size_of::<Tss>() - 1) as u64;
-    GDT[6 + 2 * cpu] = (lim & 0xffff) | ((tss_base & 0xffffff) << 16) | (0x89u64 << 40) | (((lim >> 16) & 0xf) << 48) | (((tss_base >> 24) & 0xff) << 56);
-    GDT[7 + 2 * cpu] = tss_base >> 32;
+    GDT.0[6 + 2 * cpu] = (lim & 0xffff) | ((tss_base & 0xffffff) << 16) | (0x89u64 << 40) | (((lim >> 16) & 0xf) << 48) | (((tss_base >> 24) & 0xff) << 56);
+    GDT.0[7 + 2 * cpu] = tss_base >> 32;
 }
 
 /// TSS des Kerns `cpu` laden (Selektor 0x30 + 16·cpu)
@@ -83,13 +105,16 @@ pub const UCODE: u64 = 0x28 | 3;
 
 /// Kernstapel für Unterbrechungen aus Benutzerprogrammen (Ring 3 → 0)
 pub fn set_kernel_stack(top: u64) {
-    let cpu = crate::percpu::id();
-    unsafe { core::ptr::addr_of_mut!(TSS[cpu].rsp).write_unaligned([top, 0, 0]) };
+    // mit KPTI bleibt TSS.RSP0 auf dem Eintrittsstapel; der Einsprung zieht auf `percpu.kstack_top` um
+    if crate::kpti::an() {
+        return;
+    }
+    set_rsp0(crate::percpu::id(), top);
 }
 
 /// GDT (ohne TSS) erneut laden – für weitere Prozessorkerne
 pub unsafe fn load_gdt_ap() {
-    let dtr = Dtr { limit: (core::mem::size_of_val(&*core::ptr::addr_of!(GDT)) - 1) as u16, base: core::ptr::addr_of!(GDT) as u64 };
+    let dtr = Dtr { limit: (core::mem::size_of_val(&(*core::ptr::addr_of!(GDT)).0) - 1) as u16, base: core::ptr::addr_of!(GDT) as u64 };
     asm!(
         "lgdt [{d}]",
         "push 0x08",
@@ -109,12 +134,12 @@ pub unsafe fn load_idt_ap() {
 }
 
 pub unsafe fn init_gdt() {
-    GDT[0] = 0;
-    GDT[1] = 0x00af9a000000ffff; // Kern-Code 64 Bit
-    GDT[2] = 0x00cf92000000ffff; // Kern-Daten
-    GDT[3] = 0x00cffa000000ffff; // Benutzer-Code 32 Bit (nur Platzhalter für STAR)
-    GDT[4] = 0x00cff2000000ffff; // Benutzer-Daten
-    GDT[5] = 0x00affa000000ffff; // Benutzer-Code 64 Bit
+    GDT.0[0] = 0;
+    GDT.0[1] = 0x00af9a000000ffff; // Kern-Code 64 Bit
+    GDT.0[2] = 0x00cf92000000ffff; // Kern-Daten
+    GDT.0[3] = 0x00cffa000000ffff; // Benutzer-Code 32 Bit (nur Platzhalter für STAR)
+    GDT.0[4] = 0x00cff2000000ffff; // Benutzer-Daten
+    GDT.0[5] = 0x00affa000000ffff; // Benutzer-Code 64 Bit
     // ab 6: TSS-Deskriptoren (je 16 Byte) für jeden Kern
     load_gdt_ap();
     load_tss(0);
@@ -134,7 +159,7 @@ struct Gate {
     zero: u32,
 }
 
-static mut IDT: [Gate; 256] = [Gate { off0: 0, sel: 0, ist: 0, attr: 0, off1: 0, off2: 0, zero: 0 }; 256];
+static mut IDT: crate::kpti::Eigen<[Gate; 256]> = crate::kpti::Eigen([Gate { off0: 0, sel: 0, ist: 0, attr: 0, off1: 0, off2: 0, zero: 0 }; 256]);
 
 #[repr(C)]
 pub struct Frame {
@@ -151,7 +176,7 @@ pub fn set_gate(i: usize, h: u64) {
 
 fn set(i: usize, h: u64, ist: u8) {
     unsafe {
-        IDT[i] = Gate { off0: h as u16, sel: KCODE, ist, attr: 0x8e, off1: (h >> 16) as u16, off2: (h >> 32) as u32, zero: 0 };
+        IDT.0[i] = Gate { off0: h as u16, sel: KCODE, ist, attr: 0x8e, off1: (h >> 16) as u16, off2: (h >> 32) as u32, zero: 0 };
     }
 }
 
@@ -183,7 +208,13 @@ macro_rules! handler {
 handler!(e_de, 0);
 handler!(e_ud, 6);
 handler!(e_nm, 7);
-handler!(e_df, 8, code);
+
+/// Doppelfehler: der Einsprung `ultar_doppelfehler_eintritt` (trap.rs/kpti.rs, auf dem IST-Stapel) hat mit
+/// KPTI schon auf die Kern-Sicht umgeschaltet.
+#[no_mangle]
+extern "x86-interrupt" fn ultar_doppelfehler(f: Frame, c: u64) {
+    fault(8, &f, Some(c))
+}
 handler!(e_ts, 10, code);
 handler!(e_np, 11, code);
 handler!(e_ss, 12, code);
@@ -202,7 +233,7 @@ pub unsafe fn init_idt() {
     set(3, e_bp as *const () as u64, 0);
     set(6, e_ud as *const () as u64, 0);
     set(7, e_nm as *const () as u64, 0);
-    set(8, e_df as *const () as u64, 1);
+    set(8, crate::kpti::doppelfehler_eintritt(), 1);
     set(10, e_ts as *const () as u64, 0);
     set(11, e_np as *const () as u64, 0);
     set(12, e_ss as *const () as u64, 0);

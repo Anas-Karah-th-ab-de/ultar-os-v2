@@ -14,6 +14,7 @@ extern crate alloc;
 mod acct;
 mod acpi;
 mod cpuschutz;
+mod kpti;
 mod rlimit;
 mod prio;
 mod apic;
@@ -135,6 +136,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     let n = drivers::nvidia_display::take_boot_option(&mut options, n);
     let n = drivers::intel_npu::take_boot_option(&mut options, n);
     let n = drivers::disk_irq::take_boot_option(&mut options, n);
+    let n = kpti::take_boot_option(&mut options, n);
     bootslot::init(&options[..n]);
     let mut schalter = [0u8; 8];
     // SAFETY: still in the firmware phase; `image`/`st` are what the firmware passed.
@@ -149,6 +151,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     unsafe { drivers::intel_npu::firmware_phase(image, st) };
     // SAFETY: as above.
     unsafe { drivers::disk_irq::firmware_phase(image, st) };
+    // SAFETY: as above (KPTI switch \ultar\kpti, kpti.rs).
+    unsafe { kpti::firmware_phase(image, st) };
     // remote hardware test: its flag as the firmware reads it (the test works without Ultar's disk drivers)
     #[cfg(feature = "ferntest")]
     {
@@ -190,6 +194,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         paging::init(mem::top(&boot), fb);
         cpuschutz::wp_an();
         mem::init(&boot);
+        // KPTI (Meltdown): Vorlage der Benutzer-Sicht, bevor ein Prozess oder ein weiterer Kern entsteht
+        kpti::init();
         // the random service before anything that needs tokens or sequence numbers (and before the
         // other cores start, so the seeding runs once, undisturbed)
         zufall::init();

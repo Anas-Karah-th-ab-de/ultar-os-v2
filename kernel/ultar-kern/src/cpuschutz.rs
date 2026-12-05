@@ -7,10 +7,12 @@
 //! * `IA32_SPEC_CTRL`: eIBRS (+ BHI_DIS_S) einmal je Kern, oder altes IBRS beim Eintritt (Merker
 //!   `ULTAR_IBRS_EIN` für `trap.rs`); AMD AutoIBRS über EFER;
 //! * `clac` beim Eintritt aus dem Benutzermodus (`ULTAR_SMAP_ON`), `verw` vor dem Rücksprung
-//!   (`ULTAR_VERW_AN`), `lfence` nach `swapgs` (immer);
+//!   (`kpti::ULTAR_KPTI`, Merker auf eigener Seite), `lfence` nach `swapgs` (immer);
+//! * KPTI (getrennte Benutzer-Seitentabellen, `kpti.rs`), wenn die CPU es braucht oder der
+//!   Startschalter es erzwingt;
 //! * beim Wechsel des Adressraums [`wechsel`]: RSB füllen, IBPB bei anderer uid oder anderen Rechten.
 //!
-//! Was die CPU braucht und der Kern nicht hat (KPTI), steht laut als „UNGESCHUETZT“ in
+//! Was die CPU braucht und der Kern nicht hat, steht laut als „UNGESCHUETZT“ in
 //! `/proc/ultar/cpu-schutz` ([`text`]) und im Startprotokoll.
 
 use core::sync::atomic::{AtomicU32, AtomicU64, AtomicU8, Ordering::Relaxed};
@@ -19,12 +21,6 @@ use ultar_cpu_schutz::{Entscheidung, Faehigkeiten, Hersteller, V2Modus};
 /// `clac` beim Eintritt aus dem Benutzermodus (SMAP ist an; ohne SMAP wäre `clac` ein #UD).
 #[no_mangle]
 pub static ULTAR_SMAP_ON: AtomicU8 = AtomicU8::new(0);
-/// `verw` vor dem Rücksprung in den Benutzermodus (MDS-Familie).
-#[no_mangle]
-pub static ULTAR_VERW_AN: AtomicU8 = AtomicU8::new(0);
-/// Speicheroperand für `verw`: ein gültiger Selektor (Kern-Daten).
-#[no_mangle]
-pub static ULTAR_VERW_SEL: u16 = 0x10;
 /// Altes IBRS: `SPEC_CTRL` beim Eintritt auf [`ULTAR_SPEC_KERN`], beim Rücksprung auf [`ULTAR_SPEC_USER`].
 #[no_mangle]
 pub static ULTAR_IBRS_EIN: AtomicU8 = AtomicU8::new(0);
@@ -84,7 +80,7 @@ fn messen() -> (Faehigkeiten, [u8; 12]) {
         smep: b(l7.ebx, 7),
         smap: b(l7.ebx, 20),
         umip: b(l7.ecx, 2),
-        nx: b(e1, 20),
+        seiten: ultar_cpu_schutz::Seitentabellen { nx: b(e1, 20), pcid: b(l1.ecx, 17), invpcid: b(l7.ebx, 10) },
         rtm: b(l7.ebx, 11),
         md_clear: b(l7.edx, 10),
         ibrs: b(l7.edx, 26) || (amd && b(e8, 14)),
@@ -105,8 +101,18 @@ fn messen() -> (Faehigkeiten, [u8; 12]) {
 fn wahl() -> &'static (Faehigkeiten, Entscheidung, [u8; 12]) {
     WAHL.call_once(|| {
         let (f, name) = messen();
-        (f, ultar_cpu_schutz::entscheiden(&f, false), name)
+        (f, ultar_cpu_schutz::entscheiden(&f, crate::kpti::schalter()), name)
     })
+}
+
+/// Die Entscheidung (beim ersten Aufruf gemessen).
+pub fn entscheidung() -> &'static Entscheidung {
+    &wahl().1
+}
+
+/// Die gemessenen Fähigkeiten.
+pub fn faehigkeiten() -> &'static Faehigkeiten {
+    &wahl().0
 }
 
 /// Auf jedem Kern beim Start (ring 0, bevor Programme laufen): der erste Kern entscheidet, alle
@@ -136,7 +142,7 @@ pub unsafe fn anwenden() -> &'static Entscheidung {
     ULTAR_SPEC_KERN.store(e.spec_ctrl_kern as u32, Relaxed);
     ULTAR_SPEC_USER.store(e.spec_ctrl_benutzer as u32, Relaxed);
     ULTAR_IBRS_EIN.store((e.v2 == V2Modus::IbrsEintritt) as u8, Relaxed);
-    ULTAR_VERW_AN.store(e.verw as u8, Relaxed);
+    crate::kpti::ULTAR_KPTI.0.verw_an.store(e.verw as u8, Relaxed);
     e
 }
 
@@ -226,9 +232,12 @@ fn geprueft() -> (Entscheidung, &'static Faehigkeiten, &'static [u8; 12]) {
             "umip" => !e.umip || cr4 & (1 << 11) != 0,
             "nx" => !e.nx || efer & (1 << 11) != 0,
             "wp" => cr0 & (1 << 16) != 0,
+            "kpti" => !e.kpti || crate::kpti::an(),
             _ => true,
         };
-        if !ok {
+        if !ok && z.0 == "kpti" {
+            z.1 = Zustand::Ungeschuetzt(crate::kpti::fehler().unwrap_or("KPTI noch nicht eingerichtet"));
+        } else if !ok {
             z.1 = Zustand::Ungeschuetzt("Steuerbit auf diesem Kern nicht gesetzt");
         }
     }
