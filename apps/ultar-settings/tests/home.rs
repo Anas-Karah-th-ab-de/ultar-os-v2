@@ -163,3 +163,24 @@ fn services_that_are_missing_leave_their_card_saying_so() {
     assert!(shows(&mut app, &missing));
     assert!(shows(&mut app, "Welcome"), "no name: a plain greeting");
 }
+
+/// Every page with a state of its own says it in one line under its title (UI plan §3.4).
+#[test]
+fn a_page_says_its_state_under_its_title() {
+    let world = living_world();
+    for (area, line) in [
+        ("wifi", "Werkstatt · signal 71 %"),
+        ("sound", "Speakers · 40 %"),
+        ("history", "7 changes"),
+        ("storage", "of 476.8 GB used"),
+    ] {
+        let mut app = app(
+            &world,
+            Lang::En,
+            ThemeKind::Dark,
+            content_size(1440.0, 900.0),
+            area,
+        );
+        assert!(shows(&mut app, line), "{area}: {line} in {:?}", texts(&mut app));
+    }
+}
