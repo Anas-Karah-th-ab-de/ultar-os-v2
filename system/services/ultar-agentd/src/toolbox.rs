@@ -7,7 +7,7 @@ use std::time::Duration;
 use ultar_bus::messages::agent::{Brain, Card, CardState, Progress, StepOutcome};
 use ultar_bus::messages::audio::{AudioOutcome, SetMute, SetVolume};
 use ultar_bus::messages::launcher::{launcher_id, List, Role, Start};
-use ultar_bus::messages::launcher::{PickTicket, PICK_CALL_SECONDS};
+use ultar_bus::messages::launcher::{FileOfferArm, PickTicket, PICK_CALL_SECONDS};
 use ultar_bus::messages::llm::Complete;
 use ultar_bus::messages::llm_cloud::CloudComplete;
 use ultar_bus::messages::mesh::{HandoffSend, MeshState, SendFile, SendOutcome};
@@ -163,6 +163,8 @@ impl BusTools<'_> {
 
     fn continue_on(&self, device: &str) -> Outcome {
         let target = (!device.is_empty()).then(|| device.to_owned());
+        // the person asked for it: the launcher lets the file the app in front offered go
+        let _ = self.client.call(&FileOfferArm, CALL_TIME);
         Self::offered(self.client.call(&HandoffSend { target }, CALL_TIME))
     }
 

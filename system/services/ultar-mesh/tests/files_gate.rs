@@ -6,9 +6,12 @@
 mod common;
 
 use common::World;
+use std::fs::File;
 use std::path::PathBuf;
-use std::sync::Arc;
-use ultar_bus::messages::launcher::FileTicket;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use ultar_bus::messages::filepick::{split_request, Choice, Picked, Purpose};
+use ultar_bus::messages::launcher::{FileOfferArm, FileTicket, Pick};
 use ultar_bus::messages::mesh::{Activity, DeviceKind, HandoffProgress, OfferState, SendOutcome};
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_launcher::handover::{Handover, PART_PREFIX};
@@ -17,7 +20,8 @@ use ultar_mesh::node::Effect;
 
 const PHONE: (DeviceKind, &[&str]) = (DeviceKind::Phone, &[]);
 const PC: (DeviceKind, &[&str]) = (DeviceKind::Desktop, &[]);
-const PASS: &str = "pass_fd  = [\"launcher.file_send\", \"launcher.file_receive\"]";
+const PASS: &str =
+    "pass_fd  = [\"launcher.file_send\", \"launcher.file_receive\", \"launcher.pick\"]";
 
 /// The launcher's side of one device: the person's areas, the broker, and the mesh's
 /// way to the launcher.
@@ -25,8 +29,13 @@ struct Launcher {
     dir: PathBuf,
     areas: PathBuf,
     gate: Arc<dyn FileGate>,
-    /// The Files window: the one that says what the person chose to send.
+    /// The Files window: the one that says what the person chose.
     files: Client,
+    /// An app without a file area, and the shell.
+    editor: Client,
+    shell: Client,
+    /// The requests the picker was started with.
+    started: Arc<Mutex<Vec<String>>>,
     _service: Client,
     broker: Option<Broker>,
 }
@@ -41,8 +50,9 @@ fn launcher(tag: &str, pass: &str) -> Launcher {
     let policy = format!(
         r#"
 [[rule]]
-identity = "system.launcher"
-register = ["launcher"]
+identity  = "system.launcher"
+register  = ["launcher"]
+subscribe = ["files.picked"]
 {pass}
 
 [[rule]]
@@ -52,6 +62,16 @@ call     = ["launcher.file_send", "launcher.file_receive", "launcher.file_keep"]
 [[rule]]
 identity = "app.files"
 call     = ["launcher.file_ticket"]
+publish  = ["files.picked"]
+
+[[rule]]
+identity = "app.editor"
+call     = ["launcher.pick", "launcher.file_offer"]
+pass_fd  = ["launcher.file_offer"]
+
+[[rule]]
+identity = "system.shell"
+call     = ["launcher.file_offer_arm"]
 "#
     );
     let fixed = |name: &str| Arc::new(FixedIdentity::new(Identity::new(name).unwrap()));
@@ -59,17 +79,39 @@ call     = ["launcher.file_ticket"]
         .listen(&dir.join("launcher.sock"), fixed("system.launcher"))
         .listen(&dir.join("mesh.sock"), fixed("system.mesh"))
         .listen(&dir.join("files.sock"), fixed("app.files"))
+        .listen(&dir.join("editor.sock"), fixed("app.editor"))
+        .listen(&dir.join("shell.sock"), fixed("system.shell"))
         .start()
         .unwrap();
     let connect =
         |socket: &str| Client::connect(&dir.join(socket), ClientOptions::named("gate")).unwrap();
     let service = connect("launcher.sock");
     let endpoint = service.register("launcher").unwrap();
-    let handover = Handover::new(Some(areas.clone()), None);
-    std::thread::spawn(move || endpoint.run(|request| handover.answer(request, &|_| false)));
+    let handover = Arc::new(Handover::new(Some(areas.clone()), None));
+    if let Ok(picks) = service.subscribe::<Picked>() {
+        let follower = Arc::clone(&handover);
+        std::thread::spawn(move || {
+            while let Ok(picked) = picks.recv() {
+                follower.picked(&picked);
+            }
+        });
+    }
+    let started: Arc<Mutex<Vec<String>>> = Arc::default();
+    let requests = Arc::clone(&started);
+    std::thread::spawn(move || {
+        endpoint.run(|request| {
+            handover.answer(request, &|uri| {
+                requests.lock().unwrap().push(uri.to_owned());
+                true
+            })
+        })
+    });
     Launcher {
         gate: Arc::new(LauncherGate::new(connect("mesh.sock"))),
         files: connect("files.sock"),
+        editor: connect("editor.sock"),
+        shell: connect("shell.sock"),
+        started,
         dir,
         areas,
         _service: service,
@@ -93,6 +135,48 @@ impl Launcher {
         };
         let wait = std::time::Duration::from_secs(5);
         self.files.call(&call, wait).ok().map(|t| t.ticket)
+    }
+
+    /// The editor asks for a file and the person chooses `below_areas` in the picker (this
+    /// test is the Files window): the open file the editor gets.
+    fn picked(&self, below_areas: &str) -> File {
+        let wait = Duration::from_secs(10);
+        let before = self.started.lock().unwrap().len();
+        let (editor, call) = (
+            self.editor.clone(),
+            Pick {
+                purpose: Purpose::File,
+                start: String::new(),
+            },
+        );
+        let asking = std::thread::spawn(move || editor.call_with_fds(&call, &[], wait));
+        let deadline = Instant::now() + wait;
+        let uri = loop {
+            if let Some(uri) = self.started.lock().unwrap().get(before) {
+                break uri.clone();
+            }
+            assert!(Instant::now() < deadline, "the picker was not started");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let (_, request) = split_request(&uri);
+        let choice = Choice {
+            uri: String::new(),
+            path: self.areas.join(below_areas).display().to_string(),
+            name: String::new(),
+        };
+        let answer = Picked {
+            ticket: request.unwrap().1.to_owned(),
+            choice: Some(choice),
+        };
+        self.files.publish(&answer).unwrap();
+        let (_, mut fds) = asking.join().unwrap().unwrap();
+        File::from(fds.remove(0))
+    }
+
+    /// The person asks to hand over what is in front (the shell's gesture).
+    fn arm(&self) {
+        let wait = Duration::from_secs(5);
+        self.shell.call(&FileOfferArm, wait).unwrap();
     }
 
     fn downloads(&self) -> Vec<String> {
@@ -299,4 +383,94 @@ fn a_declined_or_broken_transfer_leaves_nothing_in_the_downloads() {
     let effects = w.nodes[1].link_down(&gone);
     w.run(1, effects);
     assert!(pc.downloads().is_empty(), "broken");
+}
+
+/// What an app reports while it shows `title`, with `file` as the activity's file.
+fn shown(title: &str, file: &str) -> Activity {
+    Activity {
+        app: "editor".into(),
+        title: title.into(),
+        uri: None,
+        file: Some(file.into()),
+    }
+}
+
+#[test]
+fn the_file_open_in_an_app_goes_with_its_activity_when_the_person_hands_over() {
+    let (phone, pc) = (launcher("hand-a", PASS), launcher("hand-b", PASS));
+    let mut w = meshed("gate-hand", &phone, &pc);
+    let content: Vec<u8> = (0..60_000u32).map(|i| (i % 241) as u8).collect();
+    phone.write("documents/report.txt", &content);
+    phone.write("documents/other.txt", b"not chosen");
+    // the editor on the phone has the file the person chose in the picker, and offers
+    // exactly that file: by its descriptor, it names no place
+    let open = phone.picked("documents/report.txt");
+    let offer = ultar_pick::offer(&phone.editor, &open).unwrap();
+    w.nodes[0].set_activity(Some(shown("report.txt", &offer)));
+    // the person has not asked to hand over: the mesh gets nothing
+    let (outcome, _) = w.nodes[0].send(None, w.now);
+    assert_eq!(outcome, SendOutcome::NoActivity);
+    assert!(w.take(1).is_empty());
+    // the gesture: the activity goes, with the file
+    phone.arm();
+    let (outcome, effects) = w.nodes[0].send(None, w.now);
+    assert!(
+        matches!(outcome, SendOutcome::Offered { .. }),
+        "{outcome:?}"
+    );
+    w.run(0, effects);
+    let offered = incoming(&w.take(1));
+    assert!(pc.downloads().is_empty(), "nothing before the yes");
+    let (ok, effects) = w.nodes[1].answer(offered, true, w.now);
+    assert!(ok);
+    w.run(1, effects);
+    let opened = w.take(1).into_iter().find_map(|e| match e {
+        Effect::Open { uri, .. } => Some(uri),
+        _ => None,
+    });
+    assert_eq!(
+        opened.unwrap().as_deref(),
+        Some("files://downloads/report.txt")
+    );
+    let arrived = pc.areas.join("downloads/report.txt");
+    assert_eq!(std::fs::read(arrived).unwrap(), content);
+    // one gesture, one file: the mesh cannot fetch it again by itself
+    let (outcome, _) = w.nodes[0].send(None, w.now);
+    assert_eq!(outcome, SendOutcome::NoActivity);
+}
+
+#[test]
+fn an_app_gets_no_offer_for_a_file_it_was_not_handed() {
+    let (phone, pc) = (launcher("stray-a", PASS), launcher("stray-b", PASS));
+    let mut w = meshed("gate-stray", &phone, &pc);
+    phone.write("documents/report.txt", b"chosen");
+    let other = phone.write("documents/other.txt", b"not chosen");
+    let outside = w.file("secret.txt", b"secret");
+    let _open = phone.picked("documents/report.txt");
+    // whatever else the app has open – a file of the areas nobody chose for it, a file
+    // outside, a folder, a device – is no offer
+    for stranger in [
+        other.to_str().unwrap(),
+        outside.as_str(),
+        phone.areas.join("documents").to_str().unwrap(),
+        "/dev/null",
+    ] {
+        let open = File::open(stranger).unwrap();
+        assert!(
+            ultar_pick::offer(&phone.editor, &open).is_none(),
+            "{stranger}"
+        );
+    }
+    // and naming a place, or making an id up, sends nothing even when the person asks
+    for file in [
+        "/areas/documents/other.txt",
+        "files://documents/report.txt",
+        "0123456789abcdef0123456789abcdef",
+    ] {
+        w.nodes[0].set_activity(Some(shown("x", file)));
+        phone.arm();
+        let (outcome, _) = w.nodes[0].send(None, w.now);
+        assert_eq!(outcome, SendOutcome::NoActivity, "{file}");
+    }
+    assert!(w.take(1).is_empty(), "nothing was offered");
 }

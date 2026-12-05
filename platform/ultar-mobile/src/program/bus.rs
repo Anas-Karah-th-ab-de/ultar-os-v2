@@ -356,6 +356,8 @@ impl Link {
             activity: Some(activity),
         };
         self.client.call(&set, MESH_CALL).ok()?;
+        // the person asked to hand over: the launcher lets an offered file go, once
+        let _ = self.client.call(&launcher::FileOfferArm, MESH_CALL);
         self.client
             .call(&mesh::HandoffSend { target: device }, MESH_CALL)
             .ok()
