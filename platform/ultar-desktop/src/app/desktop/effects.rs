@@ -30,7 +30,11 @@ fn carry_password(old: &mut crate::view::View, new: &mut crate::view::View) {
 
 /// The same kind of popup (a display mode panel stays one surface while its mode steps).
 fn same_surface(a: Open, b: Open) -> bool {
-    a == b || matches!((a, b), (Open::Projection(_), Open::Projection(_)))
+    a == b
+        || matches!(
+            (a, b),
+            (Open::Projection(_), Open::Projection(_)) | (Open::Start(_), Open::Start(_))
+        )
 }
 
 impl DesktopApp {
@@ -97,6 +101,7 @@ impl DesktopApp {
             }
             Effect::History => self.keep_history(),
             Effect::Shortcuts => self.keep_shortcuts(),
+            Effect::StartPins => self.keep_start_pins(),
             Effect::OpenFile { uri, .. } => self.open_file(uri)?,
         }
         Ok(())
@@ -132,6 +137,12 @@ impl DesktopApp {
     }
 
     /// Writes the desktop's shortcuts down beside the shell (read again at the next start).
+    /// Keeps the start surface's pins beside the shell.
+    fn keep_start_pins(&mut self) {
+        let dir = self.history_dir.as_deref();
+        crate::model::start::save(&self.shell.d.places.start, dir, &self.shell.user);
+    }
+
     fn keep_shortcuts(&mut self) {
         let dir = self.history_dir.as_deref();
         crate::model::places::save(&self.shell.d.places.shortcuts, dir, &self.shell.user);
@@ -166,6 +177,14 @@ impl DesktopApp {
             Ok(Answer::BtDevices(devices)) => d.svc.set_bt_devices(devices),
             Ok(Answer::Networks(networks)) => d.svc.wifi.set_networks(networks),
             Ok(Answer::Known(ssids)) => d.svc.wifi.set_known(ssids),
+            Ok(Answer::WifiSaved(saved)) => d.svc.wifi.set_saved(saved),
+            Ok(Answer::Account(name)) => d.svc.more.account = name,
+            // A service that does not offer the saved list, or no account service: the
+            // surfaces keep what they show (every saved network connects by itself; the
+            // session's name).
+            Ok(Answer::NotDone) | Err(_) if matches!(call, Call::Saved | Call::Account) => {}
+            // The level is not watched: the sound page says "waiting" (no notice).
+            Ok(Answer::NotDone) | Err(_) if matches!(call, Call::WatchLevel(_)) => {}
             Ok(Answer::Joined(_)) => {}
             Ok(Answer::Sent(outcome)) => crate::model::mesh::sent(d, outcome),
             Ok(Answer::Helper(answer)) => {
@@ -218,7 +237,7 @@ impl DesktopApp {
         for (call, answer) in self.slow.finished() {
             let now = self.now_ms();
             let outcome = match (&call, answer) {
-                (Call::Join(ssid, ..), answer) => {
+                (Call::Join(ssid, ..) | Call::JoinHidden(ssid, ..), answer) => {
                     let outcome = match answer {
                         Ok(Answer::Joined(o)) => Some(o),
                         _ => None,
@@ -413,7 +432,9 @@ impl DesktopApp {
     fn sync_popup(&mut self, screen: ultar_ui::geom::Size) -> Result<(), AppError> {
         let open = self.shell.d.open;
         let opening = !self.popup.is_some_and(|p| same_surface(p.open, open));
-        if let (true, Open::Apps(_) | Open::Overview, Some(link)) = (opening, open, &self.link) {
+        if let (true, Open::Apps(_) | Open::Start(_) | Open::Overview, Some(link)) =
+            (opening, open, &self.link)
+        {
             super::read_apps(link, &mut self.shell.d);
         }
         let built = if open == Open::None {

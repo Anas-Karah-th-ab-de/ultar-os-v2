@@ -64,13 +64,15 @@ pub(super) fn menu_anchor(s: &Shell, look: Look, screen: Size) -> f32 {
     }
 }
 
-/// The middle of the start button (the overview button of the first panel) in screen
+/// The middle of the start button (the top bar's overview button) in screen
 /// points from the left, in either shape and direction. The panel is laid out once for it,
 /// only while the quick menu opens by its key.
 fn start_button(s: &Shell, look: Look, width: f32) -> Option<f32> {
     let mut bar = super::render::build_bar(s, look, width).ok()?;
     let _ = bar.ui.content_size();
-    let node = bar.node(&view::Target::Overview)?;
+    let node = bar
+        .node(&view::Target::Start)
+        .or_else(|| bar.node(&view::Target::Overview))?;
     bar.ui.rect(node).map(|r| r.x + r.w / 2.0)
 }
 
@@ -99,6 +101,7 @@ pub(super) fn for_top_bar(open: Open, popup: &mut Popup, screen: Size, dock: u16
             popup.offset.1 += bottom_panel - gap as i32 - rise;
         }
         Open::Apps(_)
+        | Open::Start(_)
         | Open::Projection(_)
         | Open::MeshSend
         | Open::DeskMenu(..)

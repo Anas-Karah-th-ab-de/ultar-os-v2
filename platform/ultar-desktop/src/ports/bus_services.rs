@@ -72,6 +72,20 @@ impl BusPorts {
                 };
                 Answer::Joined(self.ask_within(&join, JOIN_TIMEOUT)?.outcome)
             }
+            Call::JoinHidden(ssid, security, secret, remember) => {
+                let join = net::JoinHidden {
+                    ssid: ssid.clone(),
+                    security: *security,
+                    secret: secret.clone(),
+                    remember: *remember,
+                };
+                Answer::Joined(self.ask_within(&join, JOIN_TIMEOUT)?.outcome)
+            }
+            Call::Saved => Answer::WifiSaved(self.ask(&net::Saved {})?.networks),
+            Call::SetAutoConnect(ssid, on) => net_done(self.ask(&net::SetAutoConnect {
+                ssid: ssid.clone(),
+                on: *on,
+            })?),
             Call::Disconnect => net_done(self.ask(&net::Disconnect {})?),
             Call::Forget(ssid) => net_done(self.ask(&net::Forget { ssid: ssid.clone() })?),
             Call::SetVpn(on, name) => {
@@ -125,6 +139,13 @@ impl BusPorts {
                     .map(|o| (o.id, o.name, o.active))
                     .collect(),
             ),
+            Call::WatchLevel(on) => audio_done(self.ask(&audio::WatchLevel { on: *on })?),
+            Call::Account => {
+                let reply = self.ask(&ultar_bus::messages::account_local::ListUsers {})?;
+                let list = reply.outcome.map_err(|_| PortError::Refused)?;
+                let me = list.users.into_iter().find(|u| u.current);
+                Answer::Account(me.map(|u| u.display_name).filter(|n| !n.is_empty()))
+            }
             _ => Answer::NotDone,
         })
     }
@@ -300,9 +321,12 @@ impl ServicesPort for BusPorts {
             | Call::BtPair(_)
             | Call::BtConnect(..)
             | Call::BtForget(_) => self.radios(call),
-            Call::SetVolume(_) | Call::SetMute(_) | Call::SetOutput(_) | Call::Outputs => {
-                self.sound(call)
-            }
+            Call::SetVolume(_)
+            | Call::SetMute(_)
+            | Call::SetOutput(_)
+            | Call::Outputs
+            | Call::WatchLevel(_)
+            | Call::Account => self.sound(call),
             Call::NoteAction(..) | Call::NoteDismiss(_) | Call::Day(..) => self.notes(call),
             Call::Suspend
             | Call::Restart
@@ -313,6 +337,9 @@ impl ServicesPort for BusPorts {
             Call::Networks
             | Call::Known
             | Call::Join(..)
+            | Call::JoinHidden(..)
+            | Call::Saved
+            | Call::SetAutoConnect(..)
             | Call::Disconnect
             | Call::Forget(_)
             | Call::SetVpn(..) => self.network(call),

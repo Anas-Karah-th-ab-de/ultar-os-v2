@@ -131,6 +131,7 @@ fn cover(
         let small = Text::new(Label::data(&hijri)).spec(TextSpec::new(TypeSize::S12));
         view.ui.add(clock, small.color(ColorRole::TextMuted))?;
     }
+    cover_user(view, middle, s)?;
     let unlock = Button::new(Label::key("lock.unlock"))
         .variant(ButtonVariant::Primary)
         .icon(IconId::Lock);
@@ -139,6 +140,23 @@ fn cover(
     let _ = view.ui.focus(id);
     hidden_notes(view, middle, s)?;
     media_card(view, middle, s)
+}
+
+/// The cover's person (UI plan §3.4): picture and name under the clock, so that one sees
+/// whose screen it is before signing in; nothing while the session's user is unknown.
+fn cover_user(view: &mut View, middle: NodeId, s: &LockState) -> Result<(), UiError> {
+    let Some(user) = s.user.as_ref() else {
+        return Ok(());
+    };
+    let who = view
+        .ui
+        .add(middle, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
+    view.ui
+        .add(who, Icon::new(IconId::User).color(ColorRole::TextMuted))?;
+    let strong = TextSpec::new(TypeSize::S16).weight(Weight::Semibold);
+    view.ui
+        .add(who, Text::new(Label::data(&user.display_name)).spec(strong))?;
+    Ok(())
 }
 
 /// Per app how many notifications wait – never their content (DESKTOP-SPEC §5.3).

@@ -217,7 +217,8 @@ fn window_card(
     Ok(())
 }
 
-fn hit_item(hit: &Hit, d: &Desktop, tr: &Translator) -> ListItem {
+/// The list row of a search result (the overview and the start surface show the same).
+pub(crate) fn hit_item(hit: &Hit, d: &Desktop, tr: &Translator) -> ListItem {
     match hit {
         Hit::App(id) => {
             let (icon, name) = crate::model::apps::named(&d.catalog, id);
@@ -267,6 +268,11 @@ fn hit_item(hit: &Hit, d: &Desktop, tr: &Translator) -> ListItem {
                     Label::data(&name)
                 }
                 Record::Setting(panel) => Label::key(format!("desk.search.panel.{panel}")),
+                Record::File(_, name) => {
+                    return ListItem::new(Label::data(name))
+                        .icon(IconId::KindText)
+                        .sublabel(Label::key("desk.ov.group.files"));
+                }
             };
             ListItem::new(label)
                 .icon(IconId::Clock)

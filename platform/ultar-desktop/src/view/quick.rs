@@ -13,7 +13,7 @@ use crate::model::{Desktop, QuickPage};
 use ultar_i18n::Translator;
 use ultar_ui::geom::Size;
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::tokens::{size, ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -42,6 +42,7 @@ pub fn build(
             QuickPage::WifiJoin => super::wifi::join(view, card, d),
             QuickPage::Vpn => super::wifi::vpn_page(view, card, d),
             QuickPage::Mesh => super::mesh_list::page(view, card, d),
+            QuickPage::Sound => super::sound::page(view, card, d),
         },
     )
 }
@@ -103,7 +104,7 @@ fn add_tile(view: &mut View, row: NodeId, tile: &Tile, svc: &Services) -> Result
     Ok(())
 }
 
-fn slider_row(
+pub(super) fn slider_row(
     view: &mut View,
     card: NodeId,
     icon: IconId,
@@ -121,7 +122,7 @@ fn sliders(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
     // Only with a sound device: its real level (a device without a volume of its own: no
     // value claimed, the reason as tooltip; never a 0 % that is no value).
     if let Some(audio) = d.svc.audio.as_ref().filter(|a| a.present) {
-        volume_row(view, card, audio, d)?;
+        volume_row(view, card, audio, d, true)?;
     }
     // Only with a display the settings know: its brightness (settings not answering: shown
     // with its value, disabled with the reason).
@@ -143,11 +144,12 @@ fn sliders(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
     Ok(())
 }
 
-fn volume_row(
+pub(super) fn volume_row(
     view: &mut View,
     card: NodeId,
     audio: &ultar_bus::messages::audio::AudioState,
     d: &Desktop,
+    with_output: bool,
 ) -> Result<(), UiError> {
     let volume = Slider::new(Label::key("desk.qs.volume"), 0.0, 100.0, 5.0);
     let volume = match volume_reason(d) {
@@ -160,7 +162,7 @@ fn volume_row(
         view.ui.set_disabled(id, true)?;
         view.ui.set_tooltip(id, Some(Label::key(reason)))?;
     }
-    if let Some(row) = view.ui.parent(id) {
+    if let Some(row) = view.ui.parent(id).filter(|_| with_output) {
         let name = Label::key("desk.qs.output");
         let out = IconButton::new(IconId::Speaker, name.clone());
         let out = view.ui.add(row, out)?;
@@ -198,13 +200,7 @@ fn footer(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
         .add(card, Brick::new(BrickKind::Rule, Label::data("")))?;
     let flex = Flex::row()
         .main(MainAlign::SpaceBetween)
-        .cross(CrossAlign::Center)
-        .padding(Padding {
-            start: None,
-            end: None,
-            top: Some(Space::S12),
-            bottom: None,
-        });
+        .cross(CrossAlign::Center);
     let row = view.ui.add(card, flex)?;
     match d.values.battery {
         Some((percent, _)) => {
@@ -219,15 +215,11 @@ fn footer(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
             view.ui.add(row, Flex::row())?;
         }
     }
-    let actions = view.ui.add(row, Flex::row().gap(Space::S4))?;
-    extra_actions(view, actions, d)?;
+    let extra = view.ui.add(row, Flex::row().gap(Space::S4))?;
+    extra_actions(view, extra, d)?;
+    // The row of actions, each with its name under its symbol (UI plan §3.4).
+    let actions = view.ui.add(card, Flex::row().gap(Space::S4))?;
     let items = [
-        (
-            IconId::Shot,
-            "desk.qs.shot",
-            Target::Screenshot,
-            (!d.presence.bus).then_some("desk.reason.no_service"),
-        ),
         (
             IconId::Gear,
             "desk.qs.settings",
@@ -235,12 +227,20 @@ fn footer(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
             (!d.presence.launcher).then_some("desk.reason.no_launcher"),
         ),
         (IconId::Lock, "desk.qs.lock", Target::Lock, None),
+        (
+            IconId::Shot,
+            "desk.qs.shot",
+            Target::Screenshot,
+            (!d.presence.bus).then_some("desk.reason.no_service"),
+        ),
         (IconId::Power, "desk.qs.power", Target::Power, None),
     ];
     for (icon, key, target, reason) in items {
-        let id = view
-            .ui
-            .add(actions, IconButton::new(icon, Label::key(key)))?;
+        let button = Button::new(Label::key(key))
+            .variant(ButtonVariant::Quiet)
+            .icon(icon)
+            .tile();
+        let id = view.ui.add_sized(actions, button, Sizing::grow(1))?;
         view.mark(id, target);
         named_button(view, id, key, reason)?;
     }

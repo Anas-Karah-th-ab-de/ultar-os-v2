@@ -25,8 +25,12 @@ pub enum Answer {
     Networks(Vec<ultar_bus::messages::net::NetworkInfo>),
     /// `net.known`: the saved networks.
     Known(Vec<String>),
-    /// `net.join`: how it went.
+    /// `net.join`, `net.join_hidden`: how it went.
     Joined(ultar_bus::messages::net::JoinOutcome),
+    /// `net.saved`: the saved networks with their choices.
+    WifiSaved(Vec<ultar_bus::messages::net::SavedNetwork>),
+    /// `account.users_list`: the signed-in person's shown name.
+    Account(Option<String>),
     /// What became of "continue on another device".
     Sent(ultar_bus::messages::mesh::SendOutcome),
     /// The helper's answer.

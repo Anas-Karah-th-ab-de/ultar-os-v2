@@ -17,8 +17,8 @@ use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Button, ButtonVariant, DayCell, DayGrid, EmptyState, IconButton, Label, List, ListItem, Switch,
-    Text,
+    Button, ButtonVariant, DayCell, DayGrid, EmptyState, Icon, IconButton, Label, List, ListItem,
+    Switch, Text,
 };
 
 /// Width of the calendar column (`g(64)`).
@@ -143,16 +143,50 @@ fn notes_column(
         view.ui.add(column, empty)?;
         return Ok(());
     }
-    for note in d.notes.list().iter().take(8) {
-        super::note::card(
-            view,
-            column,
-            (d, note),
-            (today.now_ms, today.offset_s),
-            super::note::Style::InSheet,
-            tr,
-        )?;
+    // Grouped by app (DESKTOP-SPEC §5.3): the app's name and how many above its cards, the
+    // apps in the order of their newest notification.
+    let shown: Vec<_> = d.notes.list().iter().take(8).collect();
+    let mut apps: Vec<&str> = Vec::new();
+    for note in &shown {
+        if !apps.contains(&note.app_id.as_str()) {
+            apps.push(&note.app_id);
+        }
     }
+    for app in apps {
+        let notes: Vec<_> = shown.iter().filter(|n| n.app_id == app).collect();
+        group_head(view, column, d, app, notes.len())?;
+        for note in notes {
+            super::note::card(
+                view,
+                column,
+                (d, *note),
+                (today.now_ms, today.offset_s),
+                super::note::Style::InSheet,
+                tr,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// The head of an app's notifications: its icon, its name (never its id) and the count.
+fn group_head(
+    view: &mut View,
+    column: NodeId,
+    d: &Desktop,
+    app: &str,
+    count: usize,
+) -> Result<(), UiError> {
+    let row = view
+        .ui
+        .add(column, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
+    let (icon, name) = crate::model::apps::named(&d.catalog, app);
+    view.ui
+        .add(row, Icon::new(icon).small().color(ColorRole::TextMuted))?;
+    view.ui
+        .add_sized(row, heading(name, TypeSize::S12), Sizing::grow(1))?;
+    let count = Label::key_with("desk.cal.group_count", &[("count", &count.to_string())]);
+    view.ui.add(row, small(count))?;
     Ok(())
 }
 

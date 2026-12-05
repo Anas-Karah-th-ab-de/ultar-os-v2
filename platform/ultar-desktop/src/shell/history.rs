@@ -1,5 +1,5 @@
 //! Keeping the search history (`search.history`): writing an opened result down and running
-//! a remembered entry again. Split out of `sheets.rs` so each stays a small module.
+//! a remembered entry again (also the start surface's "Recent"). Split out of `sheets.rs` so each stays a small module.
 
 use super::bar::{launch, SETTINGS};
 use super::sheets::open_app;
@@ -36,6 +36,16 @@ pub(super) fn open_record(s: &mut Shell, record: &Record) -> Outcome {
             let mut out = launch(s, SETTINGS, Opening::settings_page(area));
             out.effects
                 .extend(remember(s, Record::Setting(panel.clone())));
+            out
+        }
+        Record::File(uri, name) => {
+            s.d.open = crate::model::Open::None;
+            let mut out = Outcome::effect_and_close(Effect::OpenFile {
+                uri: uri.clone(),
+                name: name.clone(),
+            });
+            out.effects
+                .extend(remember(s, Record::File(uri.clone(), name.clone())));
             out
         }
     }

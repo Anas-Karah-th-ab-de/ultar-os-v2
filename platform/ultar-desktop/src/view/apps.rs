@@ -44,6 +44,8 @@ pub mod item {
     pub const UNINSTALL: u32 = 5;
     /// Put a shortcut on the desktop / take it off.
     pub const DESKTOP: u32 = 6;
+    /// Pin to the start surface / release it there.
+    pub const START: u32 = 7;
 }
 
 /// The categories that have apps (tabs after "All").
@@ -258,6 +260,11 @@ pub fn menu(d: &Desktop, app: &AppInfo) -> Menu {
     } else {
         "desk.menu.pin"
     };
+    let start = if d.places.start.contains(&app.id) {
+        "desk.start.unpin"
+    } else {
+        "desk.start.pin"
+    };
     let desktop = if d.places.on_desktop(&app.id) {
         "desk.desk.remove_shortcut"
     } else {
@@ -274,6 +281,7 @@ pub fn menu(d: &Desktop, app: &AppInfo) -> Menu {
             Label::key("desk.menu.new_window"),
         )),
         MenuItem::new(item::PIN, Label::key(pin)).separated(),
+        MenuItem::new(item::START, Label::key(start)),
         MenuItem::new(item::DESKTOP, Label::key(desktop)),
         gate(MenuItem::new(
             item::DETAILS,
@@ -319,10 +327,8 @@ fn footer(view: &mut View, card: NodeId) -> Result<(), UiError> {
     let keys = view
         .ui
         .add(end, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
-    for (caps, what) in [
-        (&["Super", "A"][..], "desk.apps.keys.open"),
-        (&["Esc"][..], "desk.apps.keys.close"),
-    ] {
+    // Super+A opens every app on the start surface; this grid is closed with Esc.
+    for (caps, what) in [(&["Esc"][..], "desk.apps.keys.close")] {
         for cap in caps {
             view.ui.add(keys, Badge::new(Label::data(cap)))?;
         }

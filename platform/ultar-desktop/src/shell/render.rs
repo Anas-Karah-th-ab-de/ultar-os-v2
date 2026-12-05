@@ -115,7 +115,7 @@ pub fn build_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>,
         super::shapes::for_top_bar(s.d.open, &mut popup, screen, s.d.prefs.dock_size);
     }
     let preferred = match s.d.open {
-        Open::Overview | Open::Apps(_) | Open::Helper => Some(Target::SearchField),
+        Open::Overview | Open::Apps(_) | Open::Start(_) | Open::Helper => Some(Target::SearchField),
         Open::Projection(mode) => Some(Target::Mode(mode)),
         Open::MeshSend => Some(Target::MeshSendCancel),
         Open::Rename(_) => Some(Target::RenameField),
@@ -174,6 +174,10 @@ fn desktop_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>, U
         }
         Open::Apps(category) => {
             let (v, p) = view::apps::build(&s.d, category, look, screen, &s.tr)?;
+            sheet(v, p)
+        }
+        Open::Start(page) => {
+            let (v, p) = view::start::build(&s.d, page, &s.user, (look, screen), &s.tr)?;
             sheet(v, p)
         }
         Open::Projection(mode) => {

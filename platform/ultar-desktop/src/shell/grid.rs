@@ -27,6 +27,7 @@ pub(super) fn app_menu(s: &mut Shell, app: &str, id: u32) -> Outcome {
         item::DETAILS => launch(s, STORE, Opening::store_page(app, false)),
         item::UNINSTALL => launch(s, STORE, Opening::store_page(app, true)),
         item::DESKTOP => super::desk::toggle_shortcut(s, app),
+        item::START => super::start::toggle_pin(s, app),
         item::PIN => {
             if s.d.places.pinned.iter().any(|p| p == app) {
                 s.d.places.pinned.retain(|p| p != app);

@@ -17,6 +17,8 @@ mod render;
 mod shapes;
 mod sheets;
 mod signs_menu;
+mod sound;
+mod start;
 mod system_menu;
 
 pub use desk::{item as desk_item, shortcut as shortcut_item};
@@ -65,6 +67,8 @@ pub enum Effect {
     History,
     /// Keep the desktop's shortcuts beside the shell (they are already in the state).
     Shortcuts,
+    /// Keep the start surface's pins beside the shell (they are already in the state).
+    StartPins,
     /// Open a file with its default app (the launcher resolves the URI); none installed for
     /// it is said in a notice.
     OpenFile {
@@ -251,7 +255,7 @@ impl Shell {
         self.d.open = if same { Open::None } else { open };
         self.d.places.picking = false;
         if self.d.open == Open::Overview
-            || matches!(self.d.open, Open::Apps(_))
+            || matches!(self.d.open, Open::Apps(_) | Open::Start(_))
             || self.d.open == Open::None
         {
             self.d.overview.query.clear();
@@ -322,10 +326,18 @@ impl Shell {
             (Target::AppItem(app), ActionKind::DragEnded { target, .. }) => {
                 desk::drag_ended(self, &app.clone(), target.is_none())
             }
-            _ => match handoff::on_popup(self, target, kind) {
-                Some(out) => out,
-                None => sheets::on_popup(self, target, kind),
-            },
+            _ => {
+                if let Some(out) = start::on_popup(self, target, kind) {
+                    return out;
+                }
+                if let Some(out) = sound::on_popup(self, target, kind) {
+                    return out;
+                }
+                match handoff::on_popup(self, target, kind) {
+                    Some(out) => out,
+                    None => sheets::on_popup(self, target, kind),
+                }
+            }
         }
     }
 
@@ -334,6 +346,7 @@ impl Shell {
     pub fn on_surface(&mut self, target: &Target, kind: &ActionKind) -> Outcome {
         match target {
             Target::Trash
+            | Target::Start
             | Target::Overview
             | Target::AllApps
             | Target::Search

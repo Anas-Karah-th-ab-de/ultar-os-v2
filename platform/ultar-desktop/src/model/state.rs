@@ -67,7 +67,10 @@ pub enum Open {
     Quick(QuickPage),
     /// Calendar and notifications.
     Calendar,
-    /// All apps (the app grid), showing one category or all (`None`).
+    /// The start surface (Super; the bar's start button): search, pinned, recent, all apps.
+    Start(super::start::StartView),
+    /// All apps (the app grid), showing one category or all (`None`); the desktop's
+    /// "New shortcut" chooses its app here.
     Apps(Option<super::apps::Category>),
     /// The overview (with the caret in its search field).
     Overview,
@@ -119,6 +122,9 @@ pub enum QuickPage {
     Vpn,
     /// The paired devices (qs.mesh.list).
     Mesh,
+    /// Sound: the output devices, the volume and – while something records – the
+    /// microphone's level (qs.output).
+    Sound,
 }
 
 /// The keyboard layouts of the compositor.
