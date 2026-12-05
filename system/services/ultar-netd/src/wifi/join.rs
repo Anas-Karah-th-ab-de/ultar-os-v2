@@ -460,21 +460,9 @@ impl WifiCore {
                 };
                 self.join = Some(j);
             }
-            Ok(Step::Complete {
-                reply,
-                tk,
-                group,
-                igtk,
-            }) => {
-                let ok = d.send_eapol(i.index, to, &reply, false).is_ok()
-                    && open_port(d.as_mut(), i.index, to, &tk, &group, igtk.as_ref());
+            Ok(done @ Step::Complete { .. }) => {
                 j.stage = Stage::WaitScan;
-                if ok {
-                    self.link_up(j, bss, Some(sup), Some(pmk), now);
-                } else {
-                    let _ = d.disconnect(i.index);
-                    j.finish(JoinOutcome::Failed);
-                }
+                self.handshake_done(j, bss, sup, pmk, done, now);
             }
             step @ (Ok(Step::Rekey { .. }) | Err(_)) => {
                 if let Err(e) = step {
@@ -493,6 +481,41 @@ impl WifiCore {
                 };
                 self.join = Some(j);
             }
+        }
+    }
+
+    /// The handshake's last message (`done`, a [`Step::Complete`]): send the reply, open the
+    /// port with the keys and bring the link up; if that fails, disconnect and give up. `j` is
+    /// already past the handshake (`Stage::WaitScan`).
+    fn handshake_done(
+        &mut self,
+        j: Join,
+        bss: Bss,
+        sup: Box<Supplicant>,
+        pmk: Pmk,
+        done: Step,
+        now: u64,
+    ) {
+        let Step::Complete {
+            reply,
+            tk,
+            group,
+            igtk,
+        } = done
+        else {
+            return;
+        };
+        let (Some(d), Some(i)) = (self.driver.as_mut(), self.iface.as_ref()) else {
+            return;
+        };
+        let to = bss.bssid;
+        let ok = d.send_eapol(i.index, to, &reply, false).is_ok()
+            && open_port(d.as_mut(), i.index, to, &tk, &group, igtk.as_ref());
+        if ok {
+            self.link_up(j, bss, Some(sup), Some(pmk), now);
+        } else {
+            let _ = d.disconnect(i.index);
+            j.finish(JoinOutcome::Failed);
         }
     }
 
