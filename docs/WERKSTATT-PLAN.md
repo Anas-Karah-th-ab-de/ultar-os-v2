@@ -1,6 +1,8 @@
 # Werkstatt: Der Helfer baut Apps, Abläufe und Treiber auf Ultar – Plan
 
-KM Code Craft · Ultar OS v2 · 03.12.2026 · Auftrag des Inhabers vom 03.12.
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Plan · Gilt: teilweise – der Plan gilt; die Abschnitte 2, 7, 10 und 11 sind Messungen und Befunde vom 03.12.2026 (Verlauf), der geltende Stand steht in `docs/STAND.md`
+
+KM Code Craft · Ultar OS v2 · Plan vom 03.12.2026 · Auftrag des Inhabers vom 03.12.
 Baut auf `ultar-agentd`, `ultar-llm`/`ultar-llm-bus`/`ultar-llm-cloud`, `ultar-zellen`, `tools/ultar-paketbau`,
 `docs/HELFER-AYO-PLAN.md` und `docs/TREIBER-STAND.md` auf. Vorbilder gelesen: `km-code-craft-coder` (Context
 Bridge, Orchestrator, Rollen, Richter, Skills), `km-code-craft-ai` (Werkzeuge in der Sandbox, Erinnerung),
@@ -154,6 +156,12 @@ Die erste Anfrage dauert rund 60 s (Modell laden).
 2. Gedächtnis (P3) + `ultar-werkstattd` mit Auftragsgraph, Wachsperre, Zähler; W2 mit `ultar-appkit`.
 3. L4, L6 (Leistung), L7 (Werkzeugkette) → W3.
 4. W4 mit unseren Anleitungen; erstes Ziel ein USB-Klassengerät (ungefährlich, gut prüfbar).
+
+**Stand je Stufe (05.12.2026, am Code nachgesehen):** W1 teilweise – Abläufe im Helfer
+(`system/services/ultar-agentd/src/flows.rs`); einen Dienst `ultar-werkstattd` gibt es nicht · W2 teilweise –
+`apps/ultar-appkit` und `apps/ultar-appbuilder` sind im Baum (Abschnitt 10) · W3 offen – hängt an Fäden auf mehreren
+Kernen (`docs/OFFEN-PLAN.md` 3.8) und an `/pkg` (5.1f) · W4 offen. Die Werkstatt hat in `OFFEN-PLAN.md` keinen eigenen
+Abschnitt; berührt sind 3.8, 5.1, 5.3a und 6.5. NPU: Intels Level-Zero-Laufzeit läuft inzwischen (ZETEST, OFFEN-PLAN 4.5c).
 
 ## 9. Entscheidungen des Inhabers (03.12.2026)
 

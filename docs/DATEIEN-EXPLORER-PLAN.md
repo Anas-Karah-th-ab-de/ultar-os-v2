@@ -1,5 +1,7 @@
 # Dateien – neuer Explorer, Systemauswahl, Teilen zwischen Bereichen
 
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Plan · Gilt: ja
+
 KM Code Craft · Ultar OS v2 · Plan vom 03.12.2026 · vom Inhaber am 03.12.2026 zur Umsetzung freigegeben
 (Entscheidungen E1–E4 wie empfohlen). Gehört zu DESKTOP-SPEC §5.3/§9, FREMD-APPS, OFFEN-PLAN 9.
 
@@ -57,25 +59,25 @@ an fremde Apps mit Bestätigung des Verwalters; einzelne Datei über die Systema
 
 | Stufe | Inhalt | Stand |
 |---|---|---|
-| **D1 Systemauswahl** | Dateien als Auswahlfenster, Ort-Zeilen in den Einstellungen, Format `file`, Bus-Regeln | **auf `main` (03.12.2026)** – `docs/integration/file-picker.md`; nicht am Gerät/in QEMU gelaufen |
-| **D1b** | Deskriptor-Übergabe am Bus, Auswahl im vertrauenswürdigen Rahmen, „Speichern unter“, Büro-Apps und Store-Apps | **„Speichern unter“ in der Systemauswahl auf `main` (03.12.)** (`Purpose::Save`); offen: Büro-Apps nutzen es, Deskriptor-Übergabe (Bus kann keine Deskriptoren), vertrauenswürdiger Rahmen, Store-Apps |
-| **D0 Tafeln** | Entwurfstafeln (weit/mittel/kompakt, ar/en, hell/dunkel) für D2–D4, Einträge im Verzeichnis | offen – Freigabe des Inhabers nötig |
-| **D2 Explorer-Oberfläche** | Navigationsbereich mit „Dieses Gerät“/„Bereiche“, Reiter, Krümel-Adressleiste, Vorschau, Archive, Ziehen zwischen Fenstern | offen |
-| **D3 Bereiche** | `ultar-filesd`, Orte der Zellen/Apps, Übertragungszelle, Kopieren zwischen Bereichen | offen (Kern: Zugriff auf Daten fremder Benutzerkennung klären) |
-| **D4 Freigeben** | „Freigegeben“ je Zelle, gemeinsame Ordner, Übersicht, Widerruf | offen |
-| **D5 Datenträger und Netz** | interne Partitionen (fremde nur lesend, E4), SD, verschlüsselt; SMB/SFTP/WebDAV; Verbund-Geräte | offen |
-| **D6 Ausbau** | fremde Apps rufen die Systemauswahl (Android über `@ultar`-Zeile, Linux über Portal in der Brücke); Helfer-Werkzeuge | offen |
+| **D1 Systemauswahl** | Dateien als Auswahlfenster, Ort-Zeilen in den Einstellungen, Format `file`, Bus-Regeln | gebaut (auf `main` seit 03.12.2026; Linux-Tests) – `docs/integration/file-picker.md`; offen: gemeinsamer Lauf, OFFEN-PLAN 9.1 |
+| **D1b** | Deskriptor-Übergabe am Bus, Auswahl im vertrauenswürdigen Rahmen, „Speichern unter“, Büro-Apps und Store-Apps | teilweise – gebaut: Deskriptor-Übergabe (`launcher.pick`), „Speichern unter“, `editor`/`doc`/`sheet`/`pdf` nutzen `platform/ultar-pick` (Linux, QEMU); offen: Lauf mit echtem Fenster 9.2a, vertrauenswürdiger Rahmen 9.2b, Browser 9.2c, Store-Apps 9.2d, „Ersetzen?“ 9.2e, Laufwerke 9.2f, Kleinreste 9.2g |
+| **D0 Tafeln** | Entwurfstafeln (weit/mittel/kompakt, ar/en, hell/dunkel) für D2–D4, Einträge im Verzeichnis | offen – OFFEN-PLAN 9.3; Freigabe des Inhabers (dort B10) |
+| **D2 Explorer-Oberfläche** | Navigationsbereich mit „Dieses Gerät“/„Bereiche“, Reiter, Krümel-Adressleiste, Vorschau, Archive, Ziehen zwischen Fenstern | offen – OFFEN-PLAN 9.4 |
+| **D3 Bereiche** | `ultar-filesd`, Orte der Zellen/Apps, Übertragungszelle, Kopieren zwischen Bereichen | offen – OFFEN-PLAN 9.5 (Kern: Zugriff auf Daten fremder Benutzerkennung klären) |
+| **D4 Freigeben** | „Freigegeben“ je Zelle, gemeinsame Ordner, Übersicht, Widerruf | offen – OFFEN-PLAN 9.5 |
+| **D5 Datenträger und Netz** | interne Partitionen (fremde nur lesend, E4), SD, verschlüsselt; SMB/SFTP/WebDAV; Verbund-Geräte | teilweise – gebaut: fremde Partitionen auf eingebauten Platten nur lesend (Gerät: NTFS 03.12.); offen: OFFEN-PLAN 9.6a–c, 9.10a–e |
+| **D6 Ausbau** | fremde Apps rufen die Systemauswahl (Android über `@ultar`-Zeile, Linux über Portal in der Brücke); Helfer-Werkzeuge | offen – OFFEN-PLAN 9.6d |
 
-## 5b. Nachtrag des Inhabers (03.12.2026): das muss funktionieren
+## 5b. Auftrag des Inhabers vom 03.12.2026: das muss funktionieren (Teil des Plans; Offenes: OFFEN-PLAN 9.7–9.10)
 
 | Auftrag | Stand auf `main` (im Code nachgesehen) | Schritt |
 |---|---|---|
 | Verknüpfung zu den Büro-Apps | **behoben 03.12.**: `launcher.resolve` gibt die Büro-App des Dateityps (PDF, .docx, .xlsx/.csv, Text/Code); vorher „keine App“ | am Gerät belegen |
 | Bilder öffnen | **auf `main` 03.12.**: App `images` (PNG, JPEG, GIF, WebP, BMP, ICO; Ordner durchblättern, Zoom, Drehen) | Abbild bauen, am Gerät belegen |
 | Videos / Musik öffnen | **auf `main` 03.12.**: App `media` auf dem gemeinsamen Abspielwerk `platform/ultar-playback` (aus dem Browser herausgezogen, nicht neu geschrieben): MP3, AAC/M4A, FLAC, Vorbis, WAV, Opus; Video MP4/H.264; Untertitel aus `.srt` neben dem Video; Pause, Spulen, Ordner durchblättern; Datei wird beim Abspielen von der Platte gelesen (nicht ganz in den Speicher) | Abbild bauen, am Gerät mit Ton belegen · VP9/AV1/H.265 fehlen: kein geprüfter Entpacker in sicherem Rust bzw. Patentlizenz (OFFEN 9.7) |
-| zip / tar öffnen | **auf `main` 03.12.**: zip, tar, tar.gz, tar.xz, tar.zst, 7z entpacken (Öffnen = neuer Ordner daneben), zip packen, „Inhalt ansehen“ ohne Entpacken | rar (Lizenz), Kennwort-Archive (OFFEN 9.8) |
+| zip / tar öffnen | **auf `main` 03.12.**: zip, tar, tar.gz, tar.xz, tar.zst, 7z entpacken (Öffnen = neuer Ordner daneben), zip packen, „Inhalt ansehen“ ohne Entpacken | rar (Lizenz): OFFEN-PLAN 9.8a; Kennwort-Archive und `tar.bz2` sind gebaut (04.12.); einzelne Datei herausziehen: 9.8b |
 | Formatieren zu 100 %, ohne Wiederherstellung | **Teil auf `main` 03.12.**: Wechsellaufwerk in „Dateien“ formatieren oder vollständig überschreiben (`volumes.format`). Auf Flash-Speicher kann Überschreiben „ohne Wiederherstellung“ nicht garantieren (Reserveblöcke) | Löschkommando des Laufwerks (Secure Erase/Sanitize), am Gerät belegen (OFFEN 9.9) |
-| Laufwerke verwalten | Einhängen, Auswerfen, Formatieren von Wechsellaufwerken; fremde eingebaute Platten nur lesend sichtbar | App „Datenträger“ (Partitionen, eingebaute Platten, nur Verwalter) (OFFEN 9.9) |
+| Laufwerke verwalten | Einhängen, Auswerfen, Formatieren von Wechsellaufwerken; fremde eingebaute Platten nur lesend sichtbar | App „Datenträger“ ist gebaut (Wechsellaufwerke); eingebaute Platten und Partitionen: OFFEN-PLAN 9.9c, am Gerät 9.9d |
 | Linux- und Windows-Platten lesen | **Teil auf `main` 03.12.**: `volumed` hängt Partitionen fremder Systeme auf eingebauten Platten (ext4, FAT, exFAT; NTFS wo der Kern es liest) **nur lesend** ein und meldet sie als `internal`; „Dateien“ zeigt sie als „Platte … (nur lesen)“. Der Ultar-Kern liest exFAT und NTFS nur lesend unter `/media` (`drivers/kernel/exfat`, `drivers/kernel/ntfs`; Kern auf dem Testrechner gebootet 03.12.: echte Windows-Platte „Windows“/„Recovery“ eingehängt, `System32` gelistet, Dateien gelesen); der Launcher bindet `/media` nur lesend als Laufwerksbereich in die Zellen, `volumed` meldet die Einhängungen des Kerns | Testrechner (Beelink) 03.12.: ganzes System aus `main` (`a885c3a`) eingespielt, startet bis zur Sperre, 15 Apps angemeldet (darunter `images`, `media`, `disks`, `camera`), `files`/`images`/`media`/`disks` starten über den Launcher und bleiben laufen. **Nicht gesehen** (Sperre, Anmeldung nötig): die Fenster selbst, Laufwerke in „Dateien“, Ton. Schreiben/Formatieren von Sticks unter dem Ultar-Kern (Kern hängt nur lesend ein) (OFFEN 9.10) |
 
 ## 6. Entscheidungen (03.12.2026)

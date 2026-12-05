@@ -1,5 +1,7 @@
 # Catalog proposal – new strings of the round-4 boards
 
+Status: 2026-12-05 · checked against `main` 4eee87dd · Kind: history · In force: no – proposal of design round 4; the catalogue in force is `system/core/ultar-i18n/locales/*.ftl` (checked 2026-12-05: 2 of the 74 keys below are in `en.ftl` under the same name)
+
 Keys follow `system/core/ultar-i18n/locales/*.ftl`. Builders add them to `ar.ftl` and `en.ftl` (and `de.ftl`); a key that already exists keeps its text.
 
 | Key | ar | en |

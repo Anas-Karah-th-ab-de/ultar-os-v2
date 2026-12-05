@@ -1,6 +1,8 @@
 # Unabhängige Prüfungen – Befunde und Stand
 
-Stand 02.12.2026 (Befunde 23.11.2026, nach Welle 4; unten fortgeschrieben) · Drei Prüfer, die den Code nicht
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Verlauf · Gilt: teilweise – was behoben ist, gilt; offene Reste führt nur `docs/OFFEN-PLAN.md` (Abschnitte 3, 7 und D)
+
+Befunde vom 23.11.2026 (nach Welle 4), mit dem Code abgeglichen am 02.12.2026 · Drei Prüfer, die den Code nicht
 geschrieben haben, haben versucht, ihn zu brechen. Jeder Befund ist durch einen Test oder durch Lesen belegt.
 **Kein Teil ist damit „produktionsreif“** – die offenen Punkte unten sperren den Einsatz. A1 und S1 (siehe unten)
 sind seitdem behoben; der Abgleich mit dem Code (02.12.2026) steht in `docs/OFFEN-PLAN.md`.

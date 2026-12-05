@@ -1,5 +1,7 @@
 # Apps aus anderen Systemen – Linux, Windows, Android
 
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Plan · Gilt: ja
+
 KM Code Craft · Ultar OS v2 · Plan vom 28.11.2026 · Auftrag des Eigentümers: „einfache Installation von Android-,
 Windows- und Linux-Apps, damit der Nutzer seine alten Apps weiter verwenden kann – **die Sicherheit muss bestehen
 bleiben**.“
@@ -71,9 +73,10 @@ Plattform-Funktionen) – es gibt keinen „unsicheren Modus“.
 | **P6 Ausbau** | Ton (Brücke zu `ultar-audiod`), Xwayland für reine X11-Programme, GPU, Benachrichtigungen, Drucken | – |
 | **P7 Webseite** | ehrlicher Stand auf ultar.code-craft.tech | – |
 
-**Stand 05.12.2026:** P0–P5 sind auf `main`. Die Android-Laufzeit (ART) läuft auf dem Ultar-Kern (laut Inhaber
-fertig; Einzelheiten `docs/integration/ultar-foreign.md`); offen ist nur der Test mit einer echten App
-(`docs/OFFEN-PLAN.md` 3.1).
+**Stand je Stufe (05.12.2026):** P0–P4 gebaut (auf `main`) · P5 teilweise – die Android-Laufzeit (ART) läuft auf dem
+Ultar-Kern (QEMU; laut Inhaber fertig; Einzelheiten `docs/integration/ultar-foreign.md`), offen ist der Test mit einer
+echten App (`docs/OFFEN-PLAN.md` 3.1) · P6 und P7: am 05.12. nicht am Code geprüft; die Dateiauswahl aus fremden Apps
+ist offen (OFFEN-PLAN 9.6d), die Webseite hängt an OFFEN-PLAN B1.
 
 Reihenfolge: P0, P1, P2 parallel; P3–P5 danach. Jede Stufe: eigener Branch, Prüfung auf den Servern
 (.8/.12/.18), dann `main`. Nichts davon wird als „fertig“ gemeldet, was nicht in QEMU auf dem Ultar-Kern lief.

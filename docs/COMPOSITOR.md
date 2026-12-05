@@ -1,6 +1,8 @@
 # Ultar compositor – design (P5 core)
 
-Status: implemented as `platform/ultar-compositor` (service + library), `platform/ultar-surface`
+Status: 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
+
+Implemented as `platform/ultar-compositor` (service + library), `platform/ultar-surface`
 (client library, protocol, `ultar-ui` bridge) and `system/hal/ultar-hal-gfx` (display, input,
 shared memory). Plan references: PLAN §3.0 (areas), §3.2, §3.6 (budgets), §3.7 (cells), §8 P5/P6,
 §9 decisions 1 and 3; DESKTOP-SPEC §5.

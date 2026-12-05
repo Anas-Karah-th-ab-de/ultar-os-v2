@@ -1,6 +1,8 @@
 # Mesh – the surface (`settings.mesh`, `shell.mesh`)
 
-KM Code Craft · Ultar OS v2 · 2026-11-24 · status: **boards approved by the owner on 2026-11-24** (step 3 of DESKTOP-SPEC §2.2); built so far: the question on the receiving device (desktop)
+Status: 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
+
+KM Code Craft · Ultar OS v2 · 2026-11-24 · boards: **approved by the owner on 2026-11-24** (step 3 of DESKTOP-SPEC §2.2); built so far: the question on the receiving device (desktop)
 Service and contract: `docs/integration/ultar-mesh.md`, `system/core/ultar-bus/src/messages/mesh.rs`
 Boards: `design/boards/b9.py` → `design/boards/project/{SettingsMesh,SettingsMeshLight,MeshPairShow,MeshPairJoin,MeshDevice,MeshIncoming,MeshSend,MeshStates,CompactMeshSend,CompactMeshIncoming}.dc.html`
 Clicks: `docs/ui/CLICKS.md` (20 actions `mesh.*`, all with a defined effect)

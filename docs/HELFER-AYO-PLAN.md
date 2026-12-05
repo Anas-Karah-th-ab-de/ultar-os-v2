@@ -1,6 +1,8 @@
 # Helfer nach dem Muster von AYO – Plan
 
-KM Code Craft · Ultar OS v2 · 30.11.2026 · baut auf `ultar-agentd` (`docs/integration/ultar-agentd.md`) und der Merkliste
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Plan · Gilt: ja
+
+KM Code Craft · Ultar OS v2 · Plan vom 30.11.2026 · baut auf `ultar-agentd` (`docs/integration/ultar-agentd.md`) und der Merkliste
 `docs/OFFEN-PLAN.md` auf.
 
 ## 1. Was AYO ist (Quelle: heyayo.com, Herstellerangaben)
@@ -79,6 +81,32 @@ Zustände (Randleuchten + Figur): **Ruhe** · **Hört zu** · **Denkt** · **Spr
 | **P4 Sprache** | H6, H4, H14 | „Hey KM“ lokal; Antwort gesprochen; Zeigen-und-Fragen; fremde Stimme abgewiesen; Arabisch zuerst gemessen (Wortfehlerrate) |
 | **P5 Proaktiv + Gewohnt** | H8, H10 | höchstens 1 Vorschlag je Takt; „Nicht jetzt“ dämpft; „Starte Arbeit“ stellt Lage wieder her |
 | **P6 Dateien + Netz** | H12, H15 | Frage an ein PDF mit Quellenstelle; Nachschlagen nur nach Erlaubnis, anonym |
+
+### Stand je Stufe (05.12.2026, am Code nachgesehen; Offenes mit Nummer in `docs/OFFEN-PLAN.md`)
+
+| Stufe | Stand | Vorhanden | Offen |
+|---|---|---|---|
+| P1 | teilweise | Karte am Bus (`agent.card`), Schnellfrage mit Auto/Allgemein/Handeln, `agent.cancel`, `assistant.incognito` | Gestalt der Karten (Ecke, Randleuchten, Figur), Blatt auf dem Handy: 5.4 |
+| P2 | teilweise | `AskMode::Screen`/`Clip` am Bus, Werkzeug `see_screen` (über die Texterkennung) | Reiter „Bildschirm“/„Ausschnitt“ und der Vertrag `sight.*` (H3): 5.2a; H11 am 05.12. nicht geprüft |
+| P3 | teilweise | sieben Werkzeuge in `ultar-agentd` (`toolbox_memory.rs`) – einen eigenen Dienst `ultar-memoryd`/`ultar-tasksd` gibt es nicht | 5.3a |
+| P4 | teilweise | Dienst `ultar-voiced` ist im Abbild (`docs/integration/ultar-voiced.md`); Umfang (Weckwort, Stimmprofil, H4, H14) am 05.12. nicht geprüft | kein eigener Punkt in OFFEN-PLAN |
+| P5 | offen | – | 5.3b |
+| P6 | teilweise | Dokumente lesen über Ultar Office | lokaler Index, Antwort mit Quellenstelle, `web.lookup`: 5.3c |
+
+Dazu in OFFEN-PLAN: Modell und Modell-Dienst 5.1a–f, Werkzeuge für den Store und Updates 5.5a/b.
+
+### Stand je Stufe (05.12.2026, am Code nachgesehen; Offenes mit Nummer in `docs/OFFEN-PLAN.md`)
+
+| Stufe | Stand | Vorhanden | Offen |
+|---|---|---|---|
+| P1 | teilweise | Karte am Bus (`agent.card`), Schnellfrage mit Auto/Allgemein/Handeln, `agent.cancel`, `assistant.incognito` | Gestalt der Karten (Ecke, Randleuchten, Figur), Blatt auf dem Handy: 5.4 |
+| P2 | teilweise | `AskMode::Screen`/`Clip` am Bus, Werkzeug `see_screen` (über die Texterkennung) | Reiter „Bildschirm“/„Ausschnitt“ und der Vertrag `sight.*` (H3): 5.2a; H11 am 05.12. nicht geprüft |
+| P3 | teilweise | sieben Werkzeuge in `ultar-agentd` (`toolbox_memory.rs`) – einen eigenen Dienst `ultar-memoryd`/`ultar-tasksd` gibt es nicht | 5.3a |
+| P4 | teilweise | Dienst `ultar-voiced` ist im Abbild (`docs/integration/ultar-voiced.md`); Umfang (Weckwort, Stimmprofil, H4, H14) am 05.12. nicht geprüft | kein eigener Punkt in OFFEN-PLAN |
+| P5 | offen | – | 5.3b |
+| P6 | teilweise | Dokumente lesen über Ultar Office | lokaler Index, Antwort mit Quellenstelle, `web.lookup`: 5.3c |
+
+Dazu in OFFEN-PLAN: Modell und Modell-Dienst 5.1a–f, Werkzeuge für den Store und Updates 5.5a/b.
 
 P1 und P2 zuerst, weil sie den größten sichtbaren Sprung bringen und kein neues Modell brauchen.
 P4 hängt an Modellen auf dem Gerät (iGPU/NPU-Arbeit nicht stören; Sprachmodelle als eigene Klasse beim Modell-Dienst).

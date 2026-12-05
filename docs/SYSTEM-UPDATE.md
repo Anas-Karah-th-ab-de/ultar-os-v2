@@ -1,5 +1,7 @@
 # System update (`ultar-update`) – design
 
+Status: 2026-12-05 · checked against `main` 4eee87dd · Kind: decision · In force: yes
+
 Area: system core (area 3, PLAN §3.0). Closes review finding **S16** ("system images from the server are
 not verified on the device; there is no updater"). Crate: `system/core/ultar-update` (library, daemon
 `ultar-updated`, CLI `uupdate`, signing tool `uupdate-sign`).

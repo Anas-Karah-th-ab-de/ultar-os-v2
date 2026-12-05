@@ -1,6 +1,8 @@
 # Bedrohungsmodell
 
-KM Code Craft · Ultar OS v2 · Stand 30.11.2026 · gehört zu [`ARCHITECTURE-DECISION-SECURITY.md`](ARCHITECTURE-DECISION-SECURITY.md)
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Entscheidung · Gilt: ja
+
+KM Code Craft · Ultar OS v2 · Fassung vom 30.11.2026 · gehört zu [`ARCHITECTURE-DECISION-SECURITY.md`](ARCHITECTURE-DECISION-SECURITY.md)
 
 ## 1. Was geschützt wird
 

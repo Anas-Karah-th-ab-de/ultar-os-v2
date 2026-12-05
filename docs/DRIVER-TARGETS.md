@@ -1,8 +1,10 @@
 # Treiberziele – zwei Testrechner vollständig
 
-> Geprüfter Stand je Treiber (02.12.2026): `docs/TREIBER-STAND.md`. Diese Datei nennt die Ziele je Testrechner.
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Plan · Gilt: teilweise – die Ziele gelten; der Stand je Treiber steht nur in `docs/TREIBER-STAND.md`, Offenes in `docs/OFFEN-PLAN.md` Abschnitt 4
 
-Stand 02.12.2026 (Abgleich; ältere Welle-A-Angaben unten sind dadurch überholt, wo sie widersprechen) · Ziel: Ultar-Kern (ohne Linux) läuft auf **beiden** Rechnern vollständig, jeder Treiber als `.utr`
+> Geprüfter Stand je Treiber (05.12.2026): `docs/TREIBER-STAND.md`. Diese Datei nennt die Ziele je Testrechner.
+
+Abgleich vom 02.12.2026 (ältere Welle-A-Angaben unten sind dadurch überholt, wo sie widersprechen) · Ziel: Ultar-Kern (ohne Linux) läuft auf **beiden** Rechnern vollständig, jeder Treiber als `.utr`
 im Installationsmedium.
 
 - **T1** Lenovo ThinkPad P1 Gen 3 – Laptop (Akku, Panel 4K, Touchpad, WLAN) → `devices/thinkpad-p1-gen3/`
