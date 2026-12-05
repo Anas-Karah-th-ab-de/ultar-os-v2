@@ -106,9 +106,18 @@ fn new_pages(
     use common::living::{living_world, online};
     let world = living_world();
     // the stored theme is the variant's: a click lets the window follow settingsd
-    let word = if v.1 == ThemeKind::Light { "light" } else { "dark" };
+    let word = if v.1 == ThemeKind::Light {
+        "light"
+    } else {
+        "dark"
+    };
     let mut w = world.borrow_mut();
-    for item in w.panels.iter_mut().flatten().flat_map(|p| p.items.iter_mut()) {
+    for item in w
+        .panels
+        .iter_mut()
+        .flatten()
+        .flat_map(|p| p.items.iter_mut())
+    {
         if item.key == ultar_look::keys::THEME {
             item.value = ultar_bus::messages::settings::SettingValue::Text(word.into());
         }
@@ -124,7 +133,11 @@ fn new_pages(
     }
     let field = search.view.search.expect("search");
     click(&mut search, field);
-    let word = search.ui.translator().t("app.settings.search.suggest.2").into_owned();
+    let word = search
+        .ui
+        .translator()
+        .t("app.settings.search.suggest.2")
+        .into_owned();
     type_text(&mut search, &word);
     world.borrow_mut().net = Some(ultar_bus::messages::net::NetState {
         wifi_on: false,
@@ -134,5 +147,10 @@ fn new_pages(
     });
     let mut fix = opened(&world, v, size, "wifi");
     activate(&mut fix, ultar_settings::action::Act::Troubleshoot);
-    vec![("home", home), ("history", history), ("search", search), ("fix-wifi", fix)]
+    vec![
+        ("home", home),
+        ("history", history),
+        ("search", search),
+        ("fix-wifi", fix),
+    ]
 }

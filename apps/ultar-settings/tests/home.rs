@@ -181,6 +181,10 @@ fn a_page_says_its_state_under_its_title() {
             content_size(1440.0, 900.0),
             area,
         );
-        assert!(shows(&mut app, line), "{area}: {line} in {:?}", texts(&mut app));
+        assert!(
+            shows(&mut app, line),
+            "{area}: {line} in {:?}",
+            texts(&mut app)
+        );
     }
 }
