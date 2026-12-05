@@ -508,13 +508,14 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         59 => Res::Val(sys_execve(f, a[0], a[1], a[2])),
         60 => proc::exit_thread(((a[0] & 0xff) << 8) as i32, false),
         231 => proc::exit_thread(((a[0] & 0xff) << 8) as i32, true),
-        // wait4: the kernel keeps no per-process times yet – the rusage is zeros (as getrusage), never
-        // the caller's uninitialised memory (busybox `time` printed 439041099 hours)
+        // wait4: the rusage of the child it takes (its times and those of its waited-for children,
+        // largest memory); zeros when it takes none – never the caller's uninitialised memory
+        // (busybox `time` printed 439041099 hours)
         61 => {
             if a[3] != 0 && !put(a[3], &[0u8; 144]) {
                 Res::Val(-EFAULT)
             } else {
-                sys_wait4(a[0] as i32 as i64, a[1], a[2])
+                sys_wait4(a[0] as i32 as i64, a[1], a[2], a[3])
             }
         }
         247 => match crate::waitid::waitid(a[0], a[1], a[2], a[3]) {
@@ -4133,6 +4134,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             io_done: 0,
             watch: Vec::new(),
             blocked_at: 0,
+            ready_at: crate::arch::rdtsc(),
             pdeathsig: 0,
             // the filter goes to every child, thread or process (ultar_sysfilter::erben)
             sysfilter: p.sysfilter.clone(),
@@ -4340,7 +4342,7 @@ fn reset_at_exec(p: &mut Proc) {
     p.clear_tid = 0;
 }
 
-fn sys_wait4(pid: i64, status: u64, opts: u64) -> Res {
+fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
     let Some((me, ns)) = with(|p| (p.tgid, p.link.ns().clone())) else { return Res::Val(-ECHILD) };
     // the caller names a child by the number of its own pid namespace
     let pid = if pid > 0 {
@@ -4363,6 +4365,12 @@ fn sys_wait4(pid: i64, status: u64, opts: u64) -> Res {
         drop(ps);
         if status != 0 {
             put(status, &st.to_le_bytes());
+        }
+        if usage != 0 {
+            // the child's own counters and what it took over from its waited-for children
+            let mut all = c.g.acct.0;
+            all.add(&c.g.acct.1);
+            put(usage, &crate::prio::usage(&all, 0));
         }
         return Res::Val(ns.local(c.pid).unwrap_or(0) as i64);
     }

@@ -192,8 +192,8 @@ pub fn open(path: &str) -> Option<Node> {
                     p.pages * 4096,
                     p.pages
                 )),
-                // time on a processor (ns), time waiting for one (not measured: 0), times put on one
-                "schedstat" => file(format!("{} 0 {}\n", crate::acct::ns(p.acct.0.run), p.acct.0.runs)),
+                // time on a processor (ns), time ready but waiting for one (ns), times put on one
+                "schedstat" => file(format!("{} {} {}\n", crate::acct::ns(p.acct.0.run), crate::acct::ns(p.acct.0.delay), p.acct.0.runs)),
                 "cmdline" => {
                     let mut s = String::new();
                     for a in &p.cmdline {

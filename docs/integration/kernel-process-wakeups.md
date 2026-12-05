@@ -134,6 +134,11 @@ second when idle. Now there are two targeted paths, and no broadcast is left:
 - A vfork child shares the parent's memory map bookkeeping only through the address space; `brk`/`mmap` calls of
   the child before `execve` (not done by posix_spawn) are not reflected in the parent's counters.
 - `ultar-devd` still wakes once a second when the kernel refuses its event socket (counter file fallback).
+- The time a thread waits for a processor is booked from the moment it becomes ready (woken, preempted, created;
+  `Proc::make_ready` sets `ready_at`) until the scheduler takes it (`Acct::delay`, `/proc/<pid>/schedstat` field 2);
+  `wait4` gives the taken child's `rusage` (times, `ru_maxrss` – the most resident memory seen when a thread left a
+  processor and at the end –, context switches). A change of `p.state` to ready that does not go through
+  `make_ready` is not counted (all present ones do).
 
 ## Verification
 
@@ -165,6 +170,18 @@ line wake (`leitung_geweckt`) stayed 0 in QEMU – the waiters ran on the core t
 exercised on a machine where they do not. `mehrkern.sh` (SMP=4) fails its speed-up check under TCG both on this
 branch (x1.66) and on `main` ddef2a80 (x0.58); `SCHLAFTEST: ALLES OK` on both. The rate on the Beelink is not
 measured yet (3.11).
+
+TCP/UDP per socket, console, epoll, `ultar-devd`, CPU waiting time (2026-12-05, QEMU TCG, SMP=2 unless noted):
+the `ci.sh` kernel boot with `kerntest`, `zelltest`, `rechtetest`, `geraetetest`, `weckertest`, `spawntest`,
+`fenstertest`, `avxtest`, `schutztest`, `fdtest`, `filtertest`, `weckziel 48 300` and the new `weckziel netz 48 300`
+(verdict `WECKZIEL-NETZ: ALLES OK`; on the old kernel it fails with 47.0 wake-ups per message) all `ALLES OK`;
+`weckziel.sh` (`48 300`, `200 400`, `netz 48 300`: 1.0, 1.2, 1.0 per message), `netz-e2e.sh` (virtio, e1000e,
+vmxnet3), `zell-netz-e2e.sh` ok; `schlaftest` (SMP=2 and 4) with its new part: 8 computing children, all with
+waiting time in `schedstat`, `wait4` utime 94–116 ms and `ru_maxrss` 5344 KiB. Linux: `cargo test -p ultar-devd`
+(new: the serving thread wakes at most once in 4 s of quiet – 4 times with the one-second tick – and a netlink
+device event leads to a new reading at once), `cargo test -p ultar-bus` (the bell rings for a request and for the end), `cargo test -p ultar-sys`.
+`mehrkern.sh` needs KVM: under TCG its scaling and `getrusage` checks fail on the old kernel as well (x2.16,
+4.69 s against 3.05 s expected) – not counted as a result of these changes; its `schlaftest` part passed.
 
 `weckertest`, `weckziel` and `grenztest` run in `tools/kern-test/ci.sh` (QEMU). On the Beelink `weckziel` passed
 twice on 2026-12-05 (`docs/STAND.md`); a run of `weckertest` on the device is not recorded.

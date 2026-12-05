@@ -374,6 +374,10 @@ pub struct Proc {
     pub watch: Vec<u16>,
     /// When this thread blocked last (ms since start): a long wait is looked at again (`RECHECK_MS`)
     pub blocked_at: u64,
+    /// When this thread became ready to run (time stamp ticks; 0: it is not waiting for a
+    /// processor): the time until a processor takes it is booked as its delay (`acct`,
+    /// `/proc/<pid>/schedstat` field 2)
+    pub ready_at: u64,
     /// `PR_SET_PDEATHSIG`: signal for this thread when its parent process ends (0 = none; a child
     /// starts without one)
     pub pdeathsig: u8,
@@ -395,6 +399,12 @@ impl Proc {
         // Deskriptoren sind `int`: obere Bits des Registers zählen nicht (glibc lässt sie stehen)
         self.g.fds.get_mut(n as u32 as usize)?.as_mut()
     }
+    /// The thread may run again: ready, waiting for a processor from now on (`ready_at`).
+    pub fn make_ready(&mut self) {
+        self.state = State::Ready;
+        self.ready_at = crate::arch::rdtsc();
+    }
+
     /// The key of this process's table of descriptors (`waitkey`), shared by its threads: moved
     /// when a number gets a descriptor (`add_fd`, `dup2`/`dup3`). A poll-like wait that names a
     /// number nothing is open under watches it – a new descriptor in another process does not
@@ -917,6 +927,7 @@ fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
         io_done: 0,
         watch: Vec::new(),
         blocked_at: 0,
+        ready_at: crate::arch::rdtsc(),
         pdeathsig: 0,
         sysfilter: None,
     };
@@ -1050,6 +1061,11 @@ fn run_one() -> Option<bool> {
         crate::percpu::me().current = p.pid;
         crate::heap::set_context(p.g.res);
         p.g.acct.0.runs += 1;
+        // the time it waited for a processor since it became ready
+        let now = crate::arch::rdtsc();
+        if p.ready_at != 0 {
+            p.g.acct.0.delay += now.saturating_sub(core::mem::replace(&mut p.ready_at, 0));
+        }
         crate::acct::on();
         nap::picked(&ps, i);
         fp
@@ -1075,7 +1091,7 @@ fn run_one() -> Option<bool> {
             p.tune.run += ran;
             crate::acct::book(&mut p.g, ran, in_kernel);
             if p.state == State::Running(cpu) {
-                p.state = State::Ready;
+                p.make_ready();
             }
             if p.quit && !matches!(p.state, State::Zombie(_) | State::Dead | State::Exiting) {
                 p.state = if p.pid == p.tgid { State::Exiting } else { State::Dead };
@@ -1237,7 +1253,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
             // killed while it was still running on another core (`end_group` only marks it then): whatever
             // it waits for, it goes on so that the scheduler ends it – a pause() would hold it forever
             if p.killed.is_some() {
-                p.state = State::Ready;
+                p.make_ready();
                 continue;
             }
             let go = match w {
@@ -1278,7 +1294,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
                     Wait::Child(_) | Wait::Vfork(_) => 4,
                     _ => 5,
                 });
-                p.state = State::Ready;
+                p.make_ready();
             }
         }
     }
@@ -1379,7 +1395,10 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
             if state.is_some() {
                 p.blocked_at = crate::arch::uptime_ms();
             }
-            p.state = state.unwrap_or(State::Ready);
+            match state {
+                Some(s) => p.state = s,
+                None => p.make_ready(),
+            }
         }
     }
     unsafe { ultar_back(sched_ctx(), R_SWITCH) }
@@ -1405,6 +1424,8 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
         g = Some(t.g.clone());
     }
     if let Some(mut g) = g {
+        // the memory it had at the end counts for `ru_maxrss` (a parent's `wait4`)
+        crate::acct::note_rss(&mut g);
         let fds = core::mem::take(&mut g.fds);
         let space = g.space.take();
         drop(fds);
@@ -1526,7 +1547,7 @@ pub fn futex_wake_locked(ps: &mut [Box<Proc>], pa: u64, n: u64) -> u64 {
         }
         if let State::Blocked(Wait::Futex(a, _)) = p.state {
             if a == pa {
-                p.state = State::Ready;
+                p.make_ready();
                 p.frame.rax = 0;
                 k += 1;
             }
