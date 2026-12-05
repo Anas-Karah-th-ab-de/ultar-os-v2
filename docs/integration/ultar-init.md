@@ -58,7 +58,7 @@ chroot, pivot_root, unshare/clone of namespaces), `load_driver` (modules, `/sys`
 |---|---|---|---|
 | bus, logd, settingsd, devd | 801–804 | none | (wave 4) |
 | compositor | 811, group seat 812 | raw_device | display and input; the seat's nodes are root:seat 0660 |
-| seat | root | file_admin | `ultar-devd-seat`: owner and mode of root's device nodes in `/dev` (Linux: CAP_CHOWN/CAP_FOWNER) |
+| seat | 848 (`seatd`; root on Linux) | device_nodes | `ultar-devd-seat`: group and mode of root's device nodes in `/dev` (Linux: as root, CAP_CHOWN/CAP_FOWNER) |
 | heartbeat | 65534 (nobody) | none | prints and sleeps |
 | llm | 810 | none | socket moved to its own `/run/ultar/llm/llm.sock` (`public_dirs`, `--socket`); clients try it first, the old root socket stays a fallback; images in `/run/ultar/llm/img` |
 | verbund | root | none | owner of the legacy surface's exchange files in `/run/ultar` (`shell.fern`, `bildschirm.raw`); kernel test disk only |

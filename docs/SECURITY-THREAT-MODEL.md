@@ -23,7 +23,7 @@ System, Kontrolle über das Gerät (wer installiert, was läuft, was das Gerät 
 
 | Angreifer | Ziel | Hält heute | Fehlt |
 |---|---|---|---|
-| Netz (fremd) | Dienst übernehmen, Daten abgreifen | Brandmauer, keine offenen Ports, Angriffstest 11/11 | Root-Dienste mit Netzkontakt: `verbund` (nur Kern-Testplatte); `net` und die Dienstdatei `entwickler` am 04.12. gestrichen, `ultar-sshd` startet der Kern selbst → S1 |
+| Netz (fremd) | Dienst übernehmen, Daten abgreifen | Brandmauer, keine offenen Ports, Angriffstest 11/11 | Root-Dienste mit Netzkontakt: `verbund` (nur Kern-Testplatte); `net` und die Dienstdatei `entwickler` am 04.12. gestrichen; `ultar-sshd` startet der Kern selbst, nur mit Schalter (Abschnitt 6) → S1, S5 |
 | Bösartige oder kompromittierte App | fremde Daten, Kamera/Mikrofon, Ausbruch | uid, Modi, keine Rechte, Zelle, Manifest | Handles statt globaler Rechte (S2), Systemaufruf-Filter (S4) |
 | Fremd-App (Android/Windows/Linux) | wie oben, mit großer fremder Codebasis | eigene Zelle (`ultar-foreign`) | wie oben |
 | Helfer/LLM mit falschem Auftrag oder manipuliertem Inhalt | gefährliche Aktion im Namen der Person | eigene uid ohne Rechte, Bestätigung | Bindung der Bestätigung an Parameter, Protokoll (S5, S7) |
@@ -43,3 +43,18 @@ System, Kontrolle über das Gerät (wer installiert, was läuft, was das Gerät 
 CPU-Mikrocode und Firmware des Herstellers; Seitenkanäle (Spectre-Familie); Fehler im eigenen Rust-Code des Kerns
 (kleiner durch Auslagerung, nie null); Hersteller-HAL auf dem A30 (`fingerabdruck`, `gnss`); die Person selbst
 bestätigt eine schädliche Aktion.
+
+## 6. Entwickler-Zugang (`ultar-sshd`)
+
+Stand 04.12.2026, Einzelheiten und Belege: `ROADMAP-SECURITY.md` („Entwickler-Zugang `ultar-sshd`: wie er läuft“).
+
+| | |
+|---|---|
+| Was er ist | eine root-Shell über SSH (Port 2222): Dienst und Sitzungen uid 0 mit allen Kern-Rechten. Gewollt – der Entwickler lädt Treiber, schreibt die Kern-Partition, startet neu |
+| Wer ihn startet | der Kern selbst, nicht `ultar-init`; geführt in `ultar-init/tests/kernel_started.rs` |
+| Wann | nur mit Schalter `/etc/ultar/entwickler` (Entwicklungsabbild) oder `/data/ultar/entwickler/an`; `…/aus` gewinnt. Ohne Schalter kein Prozess und kein offener Port (in QEMU belegt, `ssh-e2e.sh`) |
+| Wer hinein darf | nur eingetragene öffentliche Schlüssel (`/data/ultar/entwickler/authorized_keys`, Ordner root 0700; `/etc/ultar/entwickler.keys`); kein Kennwort |
+| Angreifer Netz | braucht einen eingetragenen privaten Schlüssel oder einen Fehler in `russh` vor der Anmeldung – der träfe einen Prozess mit allen Rechten. Darum: im ausgelieferten System aus |
+| Angreifer auf dem Gerät | wer als uid 0 in `/data/ultar/entwickler` schreiben kann, schaltet den Zugang zum nächsten Start ein und trägt seinen Schlüssel ein. Das können Prozesse mit `file_admin` und Dienste mit uid 0 (`updated`, einmalig `firstboot`) – offen, bis `updated` eine eigene uid hat |
+| Fernsteuerung | Bildschirmfoto, Tippen, Wischen nur mit `sharing.remote_control`; Bindung an bestätigte Aktionen fehlt (S5) |
+
