@@ -143,8 +143,18 @@ fn notes_column(
         view.ui.add(column, empty)?;
         return Ok(());
     }
-    // Grouped by app (DESKTOP-SPEC §5.3): the app's name and how many above its cards, the
-    // apps in the order of their newest notification.
+    grouped_notes(view, column, d, today, tr)
+}
+
+/// The notifications grouped by app (DESKTOP-SPEC §5.3): the app's name (and how many) above
+/// its cards, the apps in the order of their newest notification.
+fn grouped_notes(
+    view: &mut View,
+    column: NodeId,
+    d: &Desktop,
+    today: Today,
+    tr: &Translator,
+) -> Result<(), UiError> {
     let shown: Vec<_> = d.notes.list().iter().take(8).collect();
     let mut apps: Vec<&str> = Vec::new();
     for note in &shown {

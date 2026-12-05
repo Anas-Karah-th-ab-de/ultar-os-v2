@@ -100,7 +100,31 @@ pub fn page(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
     if let Some(key) = empty {
         view.ui.add(card, Text::new(Label::key(key)))?;
     }
-    for n in listed {
+    network_rows(view, card, d, &listed)?;
+    let hidden = Button::new(Label::key("desk.wifi.hidden"))
+        .variant(ButtonVariant::Quiet)
+        .icon(IconId::Plus);
+    let hidden = view.ui.add(card, hidden)?;
+    view.mark(hidden, Target::WifiHidden);
+    if let Some(reason) = missing {
+        view.ui.set_disabled(hidden, true)?;
+        view.ui.set_tooltip(hidden, Some(Label::key(reason)))?;
+    }
+    let settings = Button::new(Label::key("desk.wifi.settings")).variant(ButtonVariant::Quiet);
+    let settings = view.ui.add(card, settings)?;
+    view.mark(settings, Target::WifiSettings);
+    Ok(())
+}
+
+/// One row per network: its name, security and signal; the bin forgets a saved one; under
+/// the connected one its tools.
+fn network_rows(
+    view: &mut View,
+    card: NodeId,
+    d: &Desktop,
+    listed: &[&ultar_bus::messages::net::NetworkInfo],
+) -> Result<(), UiError> {
+    for n in listed.iter().copied() {
         let name: String = n.ssid.chars().take(wifi::MAX_SSID).collect();
         let signal = n.signal_percent.min(100).to_string();
         let line = Label::key_with(wifi::security_key(n), &[("signal", &signal)]);
@@ -131,18 +155,6 @@ pub fn page(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
             connected_tools(view, card, d, &n.ssid)?;
         }
     }
-    let hidden = Button::new(Label::key("desk.wifi.hidden"))
-        .variant(ButtonVariant::Quiet)
-        .icon(IconId::Plus);
-    let hidden = view.ui.add(card, hidden)?;
-    view.mark(hidden, Target::WifiHidden);
-    if let Some(reason) = missing {
-        view.ui.set_disabled(hidden, true)?;
-        view.ui.set_tooltip(hidden, Some(Label::key(reason)))?;
-    }
-    let settings = Button::new(Label::key("desk.wifi.settings")).variant(ButtonVariant::Quiet);
-    let settings = view.ui.add(card, settings)?;
-    view.mark(settings, Target::WifiSettings);
     Ok(())
 }
 

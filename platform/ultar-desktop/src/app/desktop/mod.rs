@@ -281,32 +281,7 @@ impl DesktopApp {
         let now = self.shell.clock.now_ms();
         let before = wifi_mark(&self.shell.d);
         let (keys, any, calendar) = link.poll(&mut self.shell.d, now);
-        // The networks page follows the connection: joined, left or lost – a fresh list.
-        let wifi_page = self.shell.d.open == Open::Quick(crate::model::QuickPage::Wifi);
-        if wifi_page && wifi_mark(&self.shell.d) != before {
-            self.apply(Outcome::effect(crate::shell::Effect::Service(
-                crate::model::services::Call::Networks,
-            )))?;
-        }
-        // The devices page follows the service: a new state, a fresh list.
-        let bt_page = self.shell.d.open == Open::Quick(crate::model::QuickPage::Bluetooth);
-        if any && bt_page {
-            self.apply(Outcome::effect(crate::shell::Effect::Service(
-                crate::model::services::Call::BtDevices,
-            )))?;
-        }
-        // The sound page watches the microphone's level while something records.
-        if let Some(effect) = self.shell.level_watch(now) {
-            self.apply(Outcome::effect(effect))?;
-        }
-        if calendar && self.shell.d.open == Open::Calendar {
-            if let Some(effect) = self.shell.day_request() {
-                self.apply(Outcome {
-                    effects: vec![effect],
-                    ..Outcome::surfaces()
-                })?;
-            }
-        }
+        self.follow_pages(before, any, calendar, now)?;
         self.react_media()?;
         if keys
             .iter()
@@ -335,6 +310,45 @@ impl DesktopApp {
                 self.look.theme = self.shell.d.theme;
             }
             self.rebuild(Outcome::surfaces())?;
+        }
+        Ok(())
+    }
+
+    /// The open pages follow the services: the networks page the connection (joined, left
+    /// or lost – a fresh list), the devices page the Bluetooth state, the sound page the
+    /// microphone, the calendar its day.
+    fn follow_pages(
+        &mut self,
+        before: WifiMark,
+        any: bool,
+        calendar: bool,
+        now: u64,
+    ) -> Result<(), AppError> {
+        // The networks page follows the connection: joined, left or lost – a fresh list.
+        let wifi_page = self.shell.d.open == Open::Quick(crate::model::QuickPage::Wifi);
+        if wifi_page && before != wifi_mark(&self.shell.d) {
+            self.apply(Outcome::effect(crate::shell::Effect::Service(
+                crate::model::services::Call::Networks,
+            )))?;
+        }
+        // The devices page follows the service: a new state, a fresh list.
+        let bt_page = self.shell.d.open == Open::Quick(crate::model::QuickPage::Bluetooth);
+        if any && bt_page {
+            self.apply(Outcome::effect(crate::shell::Effect::Service(
+                crate::model::services::Call::BtDevices,
+            )))?;
+        }
+        // The sound page watches the microphone's level while something records.
+        if let Some(effect) = self.shell.level_watch(now) {
+            self.apply(Outcome::effect(effect))?;
+        }
+        if calendar && self.shell.d.open == Open::Calendar {
+            if let Some(effect) = self.shell.day_request() {
+                self.apply(Outcome {
+                    effects: vec![effect],
+                    ..Outcome::surfaces()
+                })?;
+            }
         }
         Ok(())
     }
@@ -526,9 +540,10 @@ impl DesktopApp {
 }
 
 /// What of the Wi-Fi connection makes the networks page ask again: its phase and network.
-fn wifi_mark(
-    d: &crate::model::Desktop,
-) -> Option<(ultar_bus::messages::net::WifiPhase, Option<String>)> {
+/// The Wi-Fi connection's phase and network, to notice a change.
+type WifiMark = Option<(ultar_bus::messages::net::WifiPhase, Option<String>)>;
+
+fn wifi_mark(d: &crate::model::Desktop) -> WifiMark {
     d.svc.wifi.link.as_ref().map(|l| (l.phase, l.ssid.clone()))
 }
 

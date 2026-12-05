@@ -223,9 +223,13 @@ fn a_settings_result_jumps_to_its_place_and_enter_runs_the_first_result() {
         })
     );
     h.click_bar(Target::Start);
+    // Enter: the first result – the terminal runs already, so its window comes forward.
     h.type_popup("terminal");
     h.key_popup(ultar_ui::event::Key::Enter);
-    assert!(launched(&mut h).contains(&"org.ultar.terminal".to_string()));
+    assert!(h.take().contains(&Effect::Window(
+        1,
+        ultar_surface::proto::WindowAction::Activate
+    )));
 }
 
 #[test]

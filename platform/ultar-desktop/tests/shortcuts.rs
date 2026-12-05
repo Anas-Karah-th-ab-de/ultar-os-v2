@@ -388,17 +388,6 @@ fn the_other_windows_keys() {
     assert_eq!(h.take(), shot);
     press(&mut h, 31, true);
     assert_eq!(h.take(), shot);
-    // Super+A: every app on the start surface (UI plan §3.4); again closes. The quick
-    // settings stay on the status button and in the search ("quick settings").
-    press(&mut h, 30, false);
-    assert_eq!(h.shell.d.open, Open::Start(StartView::All));
-    press(&mut h, 30, false);
-    assert_eq!(h.shell.d.open, Open::None);
-    h.click_bar(Target::Status);
-    assert_eq!(h.shell.d.open, Open::Quick(QuickPage::Tiles));
-    h.key_popup(Key::Escape);
-    // (the start surface asked the account service for the person's name once)
-    assert_eq!(h.take(), vec![Effect::Service(Call::Account)]);
     // What was there stays: Super+I Settings, Super+E Files.
     press(&mut h, 23, false);
     assert_eq!(h.take(), app("org.ultar.settings", Opening::start()));
@@ -411,4 +400,21 @@ fn the_other_windows_keys() {
         assert!(h.take().is_empty());
         assert_eq!(h.shell.d.open, Open::None);
     }
+}
+
+#[test]
+fn super_a_shows_every_app_and_the_quick_settings_stay_on_their_button() {
+    let mut h = harness(Lang::En);
+    h.shell.d.presence.bus = true;
+    // Super+A: every app on the start surface (UI plan §3.4); again closes. The quick
+    // settings stay on the status button and in the search ("quick settings").
+    press(&mut h, 30, false);
+    assert_eq!(h.shell.d.open, Open::Start(StartView::All));
+    press(&mut h, 30, false);
+    assert_eq!(h.shell.d.open, Open::None);
+    h.click_bar(Target::Status);
+    assert_eq!(h.shell.d.open, Open::Quick(QuickPage::Tiles));
+    h.key_popup(Key::Escape);
+    // (the start surface asked the account service for the person's name once)
+    assert_eq!(h.take(), vec![Effect::Service(Call::Account)]);
 }

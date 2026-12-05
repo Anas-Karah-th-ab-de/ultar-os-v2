@@ -255,30 +255,33 @@ pub(crate) fn hit_item(hit: &Hit, d: &Desktop, tr: &Translator) -> ListItem {
                 .icon(IconId::Language)
                 .sublabel(Label::key("desk.ov.group.characters"))
         }
-        Hit::History(record) => {
-            use crate::model::history::Record;
-            let label = match record {
-                Record::Search(t) => Label::data(t),
-                Record::App(id) => {
-                    let name = d
-                        .catalog
-                        .iter()
-                        .find(|a| &a.id == id)
-                        .map_or(id.clone(), |a| a.display_name(tr));
-                    Label::data(&name)
-                }
-                Record::Setting(panel) => Label::key(format!("desk.search.panel.{panel}")),
-                Record::File(_, name) => {
-                    return ListItem::new(Label::data(name))
-                        .icon(IconId::KindText)
-                        .sublabel(Label::key("desk.ov.group.files"));
-                }
-            };
-            ListItem::new(label)
-                .icon(IconId::Clock)
-                .sublabel(Label::key("desk.ov.group.history"))
-        }
+        Hit::History(record) => history_item(record, d, tr),
     }
+}
+
+/// A remembered search, app, Settings page or file.
+fn history_item(record: &crate::model::history::Record, d: &Desktop, tr: &Translator) -> ListItem {
+    use crate::model::history::Record;
+        let label = match record {
+            Record::Search(t) => Label::data(t),
+            Record::App(id) => {
+                let name = d
+                    .catalog
+                    .iter()
+                    .find(|a| &a.id == id)
+                    .map_or(id.clone(), |a| a.display_name(tr));
+                Label::data(&name)
+            }
+            Record::Setting(panel) => Label::key(format!("desk.search.panel.{panel}")),
+            Record::File(_, name) => {
+                return ListItem::new(Label::data(name))
+                    .icon(IconId::KindText)
+                    .sublabel(Label::key("desk.ov.group.files"));
+            }
+        };
+        ListItem::new(label)
+            .icon(IconId::Clock)
+            .sublabel(Label::key("desk.ov.group.history"))
 }
 
 fn results(view: &mut View, root: NodeId, d: &Desktop, tr: &Translator) -> Result<(), UiError> {

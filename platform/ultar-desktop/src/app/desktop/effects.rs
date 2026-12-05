@@ -29,6 +29,26 @@ fn carry_password(old: &mut crate::view::View, new: &mut crate::view::View) {
 }
 
 /// The same kind of popup (a display mode panel stays one surface while its mode steps).
+/// The answers of the sound page, the start surface and the saved networks, which never
+/// become a notice: taken into the state; `false` for every other answer. A service that
+/// does not offer the saved list, no account service, a level not watched: the surfaces
+/// keep what they show (every saved network connects by itself; the session's name;
+/// "measuring").
+fn quiet_answer(
+    d: &mut crate::model::Desktop,
+    call: &Call,
+    answer: &Result<Answer, PortError>,
+) -> bool {
+    match answer {
+        Ok(Answer::WifiSaved(saved)) => d.svc.wifi.set_saved(saved.clone()),
+        Ok(Answer::Account(name)) => d.svc.more.account = name.clone(),
+        Ok(Answer::NotDone) | Err(_)
+            if matches!(call, Call::Saved | Call::Account | Call::WatchLevel(_)) => {}
+        _ => return false,
+    }
+    true
+}
+
 fn same_surface(a: Open, b: Open) -> bool {
     a == b
         || matches!(
@@ -171,20 +191,15 @@ impl DesktopApp {
     /// Puts an answer into the state (or the shell's notice).
     fn take_answer(&mut self, call: &Call, answer: Result<Answer, PortError>, now: u64) {
         let d = &mut self.shell.d;
+        if quiet_answer(d, call, &answer) {
+            return;
+        }
         match answer {
             Ok(Answer::Done) => {}
             Ok(Answer::Outputs(outputs)) => d.svc.set_outputs(outputs),
             Ok(Answer::BtDevices(devices)) => d.svc.set_bt_devices(devices),
             Ok(Answer::Networks(networks)) => d.svc.wifi.set_networks(networks),
             Ok(Answer::Known(ssids)) => d.svc.wifi.set_known(ssids),
-            Ok(Answer::WifiSaved(saved)) => d.svc.wifi.set_saved(saved),
-            Ok(Answer::Account(name)) => d.svc.more.account = name,
-            // A service that does not offer the saved list, or no account service: the
-            // surfaces keep what they show (every saved network connects by itself; the
-            // session's name).
-            Ok(Answer::NotDone) | Err(_) if matches!(call, Call::Saved | Call::Account) => {}
-            // The level is not watched: the sound page says "waiting" (no notice).
-            Ok(Answer::NotDone) | Err(_) if matches!(call, Call::WatchLevel(_)) => {}
             Ok(Answer::Joined(_)) => {}
             Ok(Answer::Sent(outcome)) => crate::model::mesh::sent(d, outcome),
             Ok(Answer::Helper(answer)) => {

@@ -211,22 +211,21 @@ fn desktop_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>, U
                 inset_top: 0.0,
             }
         }
-        Open::KeyboardMenu
-        | Open::SignsMenu
-        | Open::PowerMenu
-        | Open::OutputMenu
-        | Open::DriveMenu(_)
-        | Open::TileMenu(_)
-        | Open::AppMenu
-        | Open::SystemMenu => {
-            let anchor = super::shapes::menu_anchor(s, look, screen);
-            return menu_popup(s, look, screen, anchor);
-        }
-        Open::DeskMenu(..) | Open::ItemMenu(..) | Open::Rename(_) => {
-            return desk_popup(s, look, screen)
-        }
+        _ => return other_popup(s, look, screen),
     };
     Ok(Some(popup))
+}
+
+/// The menus of the bar (at their control) and the popups of the desktop background.
+fn other_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>, UiError> {
+    match s.d.open {
+        Open::DeskMenu(..) | Open::ItemMenu(..) | Open::Rename(_) => desk_popup(s, look, screen),
+        Open::None => Ok(None),
+        _ => {
+            let anchor = super::shapes::menu_anchor(s, look, screen);
+            menu_popup(s, look, screen, anchor)
+        }
+    }
 }
 
 /// The popups of the desktop background: its menu or a shortcut's at the pointer, the

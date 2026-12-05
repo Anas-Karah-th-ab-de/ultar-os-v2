@@ -33,9 +33,7 @@ struct MeshFlow {
 pub struct ServiceTopics {
     power: Option<TypedSubscription<PowerActions>>,
     session: Option<TypedSubscription<SessionState>>,
-    audio: Option<TypedSubscription<AudioState>>,
-    /// `audio.level`: only while the sound page watches it.
-    level: Option<TypedSubscription<InputLevel>>,
+    audio: SoundTopics,
     net: Option<TypedSubscription<NetState>>,
     bluetooth: Option<TypedSubscription<BluetoothState>>,
     volumes: Option<TypedSubscription<VolumesState>>,
@@ -48,6 +46,13 @@ pub struct ServiceTopics {
     signs: SignTopics,
     agent: AgentTopics,
     phone: CallTopics,
+}
+
+/// The sound card's state and the microphone's level (`audio.level`: only while the sound
+/// page watches it).
+struct SoundTopics {
+    state: Option<TypedSubscription<AudioState>>,
+    level: Option<TypedSubscription<InputLevel>>,
 }
 
 /// What the signs of the bar are built from (`model/signs.rs`).
@@ -100,8 +105,10 @@ impl ServiceTopics {
         ServiceTopics {
             power: client.subscribe().ok(),
             session: client.subscribe().ok(),
-            audio: client.subscribe().ok(),
-            level: client.subscribe().ok(),
+            audio: SoundTopics {
+                state: client.subscribe().ok(),
+                level: client.subscribe().ok(),
+            },
             net: client.subscribe().ok(),
             bluetooth: client.subscribe().ok(),
             volumes: client.subscribe().ok(),
@@ -141,9 +148,9 @@ impl ServiceTopics {
         let svc = &mut d.svc;
         let mut any = drain(&self.power, |m| svc.power.actions = Some(m));
         any |= drain(&self.session, |m| svc.power.session = Some(m));
-        any |= drain(&self.audio, |m| svc.audio = Some(m));
-        any |= drain(&self.level, |m| {
-            svc.more.mic_level = Some(m.percent.min(100))
+        any |= drain(&self.audio.state, |m| svc.audio = Some(m));
+        any |= drain(&self.audio.level, |m| {
+            svc.more.mic_level = Some(m.percent.min(100));
         });
         any |= drain(&self.net, |m| svc.net = Some(m));
         any |= drain(&self.bluetooth, |m| {

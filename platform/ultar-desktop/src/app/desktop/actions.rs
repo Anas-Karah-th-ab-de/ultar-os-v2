@@ -37,6 +37,25 @@ impl DesktopApp {
         if target == Target::MeshToasts {
             return self.on_mesh_toast(kind);
         }
+        self.popup_action(id, (kind, node), target)
+    }
+
+    /// The text of a field of surface `id`.
+    fn field_text(&self, id: SurfaceId, node: ultar_ui::ui::NodeId) -> String {
+        self.host
+            .view(id)
+            .and_then(|v| v.ui.text(node).ok())
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    /// An action of the open popup (sheets, menus, dialogs of the bar).
+    fn popup_action(
+        &mut self,
+        id: SurfaceId,
+        (kind, node): (&ActionKind, ultar_ui::ui::NodeId),
+        target: Target,
+    ) -> Outcome {
         match (kind, &target) {
             (ActionKind::MenuChosen(item), t)
                 if !matches!(t, Target::AppItem(_) | Target::StartPin(_)) =>
@@ -61,26 +80,16 @@ impl DesktopApp {
                 self.shell.join_with(secret)
             }
             (ActionKind::TextChanged, Target::HiddenName) => {
-                let text = self
-                    .host
-                    .view(id)
-                    .and_then(|v| v.ui.text(node).ok())
-                    .unwrap_or_default()
-                    .to_owned();
+                let text = self.field_text(id, node);
                 self.shell.on_hidden_name(&text)
             }
-            (ActionKind::TextChanged, Target::SearchField | Target::RenameField) => {
-                let text = self
-                    .host
-                    .view(id)
-                    .and_then(|v| v.ui.text(node).ok())
-                    .unwrap_or_default()
-                    .to_owned();
-                if target == Target::RenameField {
-                    self.shell.on_rename_text(&text)
-                } else {
-                    self.shell.on_query(&text)
-                }
+            (ActionKind::TextChanged, Target::RenameField) => {
+                let text = self.field_text(id, node);
+                self.shell.on_rename_text(&text)
+            }
+            (ActionKind::TextChanged, Target::SearchField) => {
+                let text = self.field_text(id, node);
+                self.shell.on_query(&text)
             }
             _ => self.shell.on_popup(&target, kind),
         }
