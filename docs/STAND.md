@@ -89,8 +89,7 @@ E610: Erkennung, interne Schleife, MSI-X.
 - xHCI mit Unterbrechung: gebaut, **im Code abgeschaltet** (`USE_INTERRUPT = false`, 4.7b). HDA mit Unterbrechung:
   eingerichtet, Wirkung unbelegt (4.7d). AHCI: das Gerät hat keinen Controller (4.7c).
 - SD-Kartenleser: Lesen und Schreiben ohne eingelegte Karte ungeprüft (4.8b).
-- WLAN: Beitritt nach bf4385d4 (4.3a); 5 GHz bevorzugen und 802.11ac liegen auf dem Zweig `fix/wlan-tempo`, nicht auf
-  `main` (4.3c).
+- WLAN: Beitritt nach bf4385d4 (4.3a); 5 GHz bevorzugen und 802.11ac sind seit 05.12. auf `main`, am Gerät ungetestet (4.3c).
 - Bluetooth: Tastatur/Maus koppeln und benutzen (4.2a). DisplayLink: eigener Bildschirm je Dock-Anzeige.
 - GPU-Kopie für den Compositor (4.5a); OpenVINO-Inferenz auf der NPU und Anbindung an den Modell-Dienst (4.5c).
 - Apps am Gerät: Bilder, Medien, Kamera-App, Texterkennung, Helfer-Blatt, Themenpaket (1.2b, 9.7a); Store mit

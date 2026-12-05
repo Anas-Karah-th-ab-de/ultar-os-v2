@@ -108,7 +108,7 @@ Peer credentials are behind traits (`src/identity.rs`):
 3. Contract struct names: `notify::{Post, PostReply, Posted, Urgency, Category}`, `settings::{Get, GetReply, Set,
    SetReply, Changed, SettingValue}`, `devices::{Capabilities, Capability, Availability, DriverState, DriverPhase}`,
    `power::{PowerState, PowerSource, PowerProfile, ThermalLevel}`, `shell::{ShellMode, Mode}`. All `VERSION = 1`.
-   Later contracts carry their own version, e.g. `net.state` (`NetState`) has `VERSION = 2`.
+   Later contracts carry their own version, e.g. `net.state` (`NetState`) has `VERSION = 3`.
 4. `ultar-busd` needs `--policy FILE` or explicit `--allow-all`; without either it refuses to start.
 
 ## Behaviour and limits

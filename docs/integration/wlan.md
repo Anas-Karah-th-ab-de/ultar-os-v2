@@ -129,8 +129,7 @@ abgebrochener Versuch. Die 4 fehlgeschlagenen Beitritte scheitern im Dienst, bev
 * **Gebündelte Rahmen (A-MPDU, Block Ack):** der Treiber lehnt jede Block-Ack-Sitzung des Zugangspunkts ab
   (`iwl_ht.rs:decline_block_ack`, `ultar-iwl` `ht.rs`); Rahmen gehen einzeln – die HT-Raten gelten, der Durchsatz
   bleibt darunter. Das Umordnen im Empfang fehlt. A-MSDU fehlt.
-* **802.11ac (VHT, 80 MHz) und die Bevorzugung von 5 GHz** liegen nur auf dem Zweig `fix/wlan-tempo`, nicht auf
-  `main`, und sind am Gerät ungetestet. **802.11ax/be (HE/EHT), 160 MHz, 6 GHz** fehlen ganz.
+* **802.11ac (VHT, 80 MHz) und die Bevorzugung von 5 GHz** sind seit 05.12. auf `main` (Merge von `fix/wlan-tempo`), am Gerät ungetestet, und sind am Gerät ungetestet. **802.11ax/be (HE/EHT), 160 MHz, 6 GHz** fehlen ganz.
 * AP-Modus, Stromsparen (Power-Save), Roaming, Hintergrundsuche fehlen; Landeskennung ist „ZZ“ statt aus der
   Plattform.
 * Beim Binden meldet der Kern `gen-iwl FEHLER: WLAN Stufe W1a: erkannt … Firmware-Ladung (W1b) folgt`
@@ -184,7 +183,7 @@ Ablauf für WPA/WPA2 gemischt (steht aus – am Gerät nie gelaufen):
 
 * siehe OFFEN-PLAN 4.3a – WPA2-Beitritt am Gerät nach der MIC-Korrektur belegen.
 * siehe OFFEN-PLAN 4.3b – „4 von 48“ fehlgeschlagene Beitritte nachmessen.
-* siehe OFFEN-PLAN 4.3c – 5 GHz bevorzugen, 802.11ac mit 80 MHz (Zweig `fix/wlan-tempo`).
+* siehe OFFEN-PLAN 4.3c – 5 GHz bevorzugen, 802.11ac mit 80 MHz (auf `main` seit 05.12., am Gerät ungetestet).
 * siehe OFFEN-PLAN 4.3d – gebündelte Rahmen (A-MPDU).
 * siehe OFFEN-PLAN 4.3e – 802.11ax/be, 160 MHz, 6 GHz.
 * siehe OFFEN-PLAN 4.3f – AP-Modus, Roaming, Stromsparen, Hintergrundsuche, Landeskennung.
