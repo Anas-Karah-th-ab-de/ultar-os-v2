@@ -32,7 +32,7 @@ ultar-wayland [--compositor <socket>] [--runtime-dir <dir>] [--app-id <id>] -- <
 * It listens on `<runtime-dir>/wayland-0`, then starts the program with `WAYLAND_DISPLAY=wayland-0`,
   `XDG_SESSION_TYPE=wayland`, `GDK_BACKEND`, `QT_QPA_PLATFORM`, `SDL_VIDEODRIVER`/`SDL_VIDEO_DRIVER`,
   `MOZ_ENABLE_WAYLAND`, … set to Wayland and `DISPLAY`/`WAYLAND_SOCKET` removed. The child is
-  started by fork + exec (kernel gap K10: a vfork parent waits for the child on the Ultar kernel).
+  started by fork + exec (`src/run.rs`; written for kernel gap K10, which is fixed since: the kernel releases a vfork parent at `execve`, `docs/integration/kernel-process-wakeups.md` – the fork path stays in the code).
 * It ends with the program and returns its exit code (signal → 128 + n). If the compositor goes
   away, the program is ended and the bridge exits with 70; a program that cannot start gives 127;
   wrong arguments 64. Messages in Arabic, English, German (`ULTAR_LANG`/`LANG`).
@@ -121,5 +121,4 @@ Last recorded results (2026-11-28, server .8: Ubuntu 26.10, commit d011619); not
   Screenshots: `out/uwl/e2e/shots/<app>-window.png` and `<app>-maximized.png`.
 * Ultar kernel (QEMU, KVM): `tools/kern-test/wayland-kern.sh` → static `ultar-compositor`,
   `ultar-wayland`, `uwl-demo`, started by `uwl-kern`: `WAYLAND-QEMU: OK frame=1280x800
-  demo_pixels=350128` (screenshot `out/uwl/qemu.png`). The child of the bridge must be started
-  by fork + exec there (K10).
+  demo_pixels=350128` (screenshot `out/uwl/qemu.png`).
