@@ -12,8 +12,8 @@ Ultar OS is an independent operating system by **KM Code Craft** with its own ke
 **KM Code Craft** · <https://code-craft.tech> · <info@code-craft.tech> · developed by Mohamad Anas Kara Mohamad
 (محمد أنس قرة محمد) · names, logo and where they appear: [docs/BRAND.md](docs/BRAND.md)
 
-> **Stand 02.12.2026 – Neuaufbau (v2) weit fortgeschritten.** Dieses Repository ordnet Ultar OS in sieben klar
-> getrennte Bereiche. Kern, Compositor, Desktop-Hülle, Launcher, Apps als eigene Prozesse, Installation und Intel-Grafik laufen auf dem Ultar-Kern (am Beelink auch direkt gestartet). Einzelne Teile der alten Oberfläche (`platform/ultar-shell`) bestehen noch. Was fertig ist und was nicht: [docs/STATUS.md](docs/STATUS.md), alles Offene: [docs/OFFEN-PLAN.md](docs/OFFEN-PLAN.md).
+> **Stand 05.12.2026 – Neuaufbau (v2) weit fortgeschritten.** Dieses Repository ordnet Ultar OS in sieben klar
+> getrennte Bereiche. Kern, Compositor, Desktop-Hülle, Launcher, Apps als eigene Prozesse, Installation und Intel-Grafik laufen auf dem Ultar-Kern (am Beelink auch direkt gestartet). Einzelne Teile der alten Oberfläche (`platform/ultar-shell`) bestehen noch. Einstieg in alle Dokumente: [docs/README.md](docs/README.md). Was läuft und womit es belegt ist: [docs/STAND.md](docs/STAND.md), alles Offene: [docs/OFFEN-PLAN.md](docs/OFFEN-PLAN.md).
 
 ## Aufbau – sieben Bereiche
 
@@ -28,7 +28,7 @@ Ultar OS is an independent operating system by **KM Code Craft** with its own ke
 | 7 | Fremd-Apps | `external/` | Pakete für Dienste Dritter |
 
 Abhängigkeiten zeigen nur nach unten; das prüft `ultar-check` bei jeder Änderung.
-Plan, Regeln und Fahrplan: [docs/PLAN.md](docs/PLAN.md).
+Ursprünglicher Umbauplan (Verlauf): [docs/PLAN.md](docs/PLAN.md); geltender Stand und Offenes: [docs/STAND.md](docs/STAND.md), [docs/OFFEN-PLAN.md](docs/OFFEN-PLAN.md).
 
 ## Grundsätze
 
@@ -73,7 +73,7 @@ Der Kern-Test braucht `rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf 
 
 ## Weitere Dokumente
 
-[Plan](docs/PLAN.md) · [Desktop, Installation, Komponenten](docs/DESKTOP-SPEC.md) · [Stand](docs/STATUS.md) · [Treiberziele](docs/DRIVER-TARGETS.md) ·
+[Übersicht aller Dokumente](docs/README.md) · [Plan vom 22.11. (Verlauf)](docs/PLAN.md) · [Desktop, Installation, Komponenten](docs/DESKTOP-SPEC.md) · [Stand](docs/STAND.md) · [Treiberziele](docs/DRIVER-TARGETS.md) ·
 [Schnittstellen der neuen Bausteine](docs/integration/) · [Texte für die Webseite](docs/homepage/) ·
 [Dokumente des Vorgängers](docs/legacy/)
 
