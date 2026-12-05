@@ -809,7 +809,10 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                 return Src::Done((end - start) as i64);
             }
             Direct::Shared(m, pos) => {
-                let bytes = m.read(at.unwrap_or(pos), n);
+                let bytes = match m.read(at.unwrap_or(pos), n) {
+                    Ok(b) => b,
+                    Err(e) => return Src::Done(e),
+                };
                 if !bytes.is_empty() && !proc::write_user(p.space(), buf, &bytes) {
                     return Src::Done(-EFAULT);
                 }
@@ -821,7 +824,10 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                 return Src::Done(bytes.len() as i64);
             }
             Direct::Mem(m, pos) => {
-                let bytes = m.read(at.unwrap_or(pos), n);
+                let bytes = match m.read(at.unwrap_or(pos), n) {
+                    Ok(b) => b,
+                    Err(e) => return Src::Done(e),
+                };
                 if !bytes.is_empty() && !proc::write_user(p.space(), buf, &bytes) {
                     return Src::Done(-EFAULT);
                 }
