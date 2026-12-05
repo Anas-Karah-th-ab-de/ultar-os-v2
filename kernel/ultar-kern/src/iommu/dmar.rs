@@ -1,6 +1,6 @@
 //! Reading the DMAR table of the firmware (VT-d specification 8): the remapping units with their
 //! device scopes, the reserved memory regions (RMRR) and which unit translates a device.
-//! Moved unchanged out of `iommu.rs`; every read stays inside the table's own length fields.
+//! Every read stays inside the table's own length fields.
 
 use super::{rd64, Scope, Unit, CAP, UNITS};
 
@@ -9,13 +9,12 @@ use super::{rd64, Scope, Unit, CAP, UNITS};
 /// stolen memory, USB controllers the firmware's keyboard emulation. The specification requires
 /// them to stay reachable 1:1; without them the graphics chip's firmware loader read nothing
 /// (Beelink: "production key check failed"). Returned as (first, last) byte addresses.
-pub(super) fn reserved_regions(t: u64) -> ([(u64, u64); 8], usize) {
+pub(super) fn reserved_regions(t: u64) -> alloc::vec::Vec<(u64, u64)> {
     // SAFETY: `t` is the DMAR table the firmware handed over; read only inside its own length.
     let len = unsafe { core::ptr::read_unaligned((t + 4) as *const u32) } as u64;
-    let mut out = [(0u64, 0u64); 8];
-    let mut n = 0usize;
+    let mut out = alloc::vec::Vec::new();
     let mut off = 48u64;
-    while off + 4 <= len && n < out.len() {
+    while off + 4 <= len {
         // SAFETY: reads inside the firmware DMAR table, bounded by its own length field.
         let typ = unsafe { core::ptr::read_unaligned((t + off) as *const u16) };
         // SAFETY: as above.
@@ -30,18 +29,18 @@ pub(super) fn reserved_regions(t: u64) -> ([(u64, u64); 8], usize) {
             // SAFETY: as above.
             let last = unsafe { core::ptr::read_unaligned((t + off + 16) as *const u64) };
             if last > first {
-                out[n] = (first, last);
-                n += 1;
+                out.push((first, last));
             }
         }
         off += slen;
     }
-    (out, n)
+    out
 }
 
-/// The register bases of the DMAR's remapping units (at most 8), their number and the
-/// capability register of the first one. Fills [`UNITS`] with each unit's device scopes.
-pub(super) fn units(t: u64) -> ([u64; 8], usize, u64) {
+/// The register bases of all the DMAR's remapping units (no limit: the table's own length bounds
+/// them), the capability register of the first one and the smallest number of domain ids any unit
+/// offers. Fills [`UNITS`] with each unit's device scopes.
+pub(super) fn units(t: u64) -> (alloc::vec::Vec<u64>, u64, u32) {
     // SAFETY: `t` ist die von der Firmware übergebene DMAR-Tabelle; gelesen wird nur innerhalb
     // ihrer eigenen Länge.
     let len = unsafe { core::ptr::read_unaligned((t + 4) as *const u32) } as u64;
@@ -50,11 +49,11 @@ pub(super) fn units(t: u64) -> ([u64; 8], usize, u64) {
     // DMAR-Kopf 48 Byte, dann Remapping-Strukturen: Typ u16, Länge u16; Typ 0 = DRHD.
     let mut off = 48u64;
     let mut first_cap = 0u64;
-    let mut bases = [0u64; 8];
-    let mut n = 0usize;
+    let mut domains = u32::MAX;
+    let mut bases = alloc::vec::Vec::new();
     let mut units = UNITS.lock();
     units.clear();
-    while off + 4 <= len && n < bases.len() {
+    while off + 4 <= len {
         // SAFETY: reads inside the firmware DMAR table, bounded by its own length field.
         let typ = unsafe { core::ptr::read_unaligned((t + off) as *const u16) };
         let slen = unsafe { core::ptr::read_unaligned((t + off + 2) as *const u16) } as u64;
@@ -70,17 +69,24 @@ pub(super) fn units(t: u64) -> ([u64; 8], usize, u64) {
             let base = unsafe { core::ptr::read_unaligned((t + off + 8) as *const u64) };
             if base != 0 {
                 crate::paging::map_identity(base & !0xfff, (base & !0xfff) + 0x1000, true);
+                let cap = rd64(base, CAP);
                 if first_cap == 0 {
-                    first_cap = rd64(base, CAP);
+                    first_cap = cap;
                 }
-                bases[n] = base;
-                n += 1;
-                units.push(Unit { base, include_all: flags & 1 != 0, segment, scopes: scopes(t + off + 16, t + off + slen), on: false });
+                domains = domains.min(ultar_iommu::domains_supported(cap));
+                bases.push(base);
+                units.push(Unit {
+                    base,
+                    include_all: flags & 1 != 0,
+                    segment,
+                    scopes: scopes(t + off + 16, t + off + slen),
+                    on: false,
+                });
             }
         }
         off += slen;
     }
-    (bases, n, first_cap)
+    (bases, first_cap, domains)
 }
 
 /// The device scopes between `from` and `to` (VT-d specification 8.3.1): type u8, length u8,
@@ -92,7 +98,12 @@ fn scopes(from: u64, to: u64) -> alloc::vec::Vec<Scope> {
     let mut off = from;
     while off + 6 <= to {
         // SAFETY: reads inside the DRHD structure of the firmware DMAR table, bounded by `to`.
-        let (typ, slen) = unsafe { (core::ptr::read_unaligned(off as *const u8), core::ptr::read_unaligned((off + 1) as *const u8) as u64) };
+        let (typ, slen) = unsafe {
+            (
+                core::ptr::read_unaligned(off as *const u8),
+                core::ptr::read_unaligned((off + 1) as *const u8) as u64,
+            )
+        };
         if slen < 6 || off + slen > to {
             break;
         }
@@ -103,7 +114,12 @@ fn scopes(from: u64, to: u64) -> alloc::vec::Vec<Scope> {
             let mut path = (0u8, 0u8);
             for i in 0..pairs {
                 // SAFETY: as above; the pair lies inside the scope's own length.
-                let (d, f) = unsafe { (core::ptr::read_unaligned((off + 6 + i * 2) as *const u8), core::ptr::read_unaligned((off + 7 + i * 2) as *const u8)) };
+                let (d, f) = unsafe {
+                    (
+                        core::ptr::read_unaligned((off + 6 + i * 2) as *const u8),
+                        core::ptr::read_unaligned((off + 7 + i * 2) as *const u8),
+                    )
+                };
                 if i > 0 {
                     // the previous pair is a bridge: continue on its secondary bus
                     bus = crate::pci::read8(bus, path.0, path.1, 0x19);
@@ -112,10 +128,20 @@ fn scopes(from: u64, to: u64) -> alloc::vec::Vec<Scope> {
             }
             if pairs > 0 {
                 out.push(if typ == 1 {
-                    Scope::Device { bus, dev: path.0, func: path.1 }
+                    Scope::Device {
+                        bus,
+                        dev: path.0,
+                        func: path.1,
+                    }
                 } else {
-                    let (first, last) = (crate::pci::read8(bus, path.0, path.1, 0x19), crate::pci::read8(bus, path.0, path.1, 0x1a));
-                    Scope::Bridge { first, last: last.max(first) }
+                    let (first, last) = (
+                        crate::pci::read8(bus, path.0, path.1, 0x19),
+                        crate::pci::read8(bus, path.0, path.1, 0x1a),
+                    );
+                    Scope::Bridge {
+                        first,
+                        last: last.max(first),
+                    }
                 });
             }
         }
@@ -130,7 +156,11 @@ pub(super) fn owner(units: &[Unit], bus: u8, dev: u8, func: u8) -> Option<usize>
     let named = units.iter().position(|u| {
         u.segment == 0
             && u.scopes.iter().any(|s| match *s {
-                Scope::Device { bus: b, dev: d, func: f } => (b, d, f) == (bus, dev, func),
+                Scope::Device {
+                    bus: b,
+                    dev: d,
+                    func: f,
+                } => (b, d, f) == (bus, dev, func),
                 Scope::Bridge { first, last } => (first..=last).contains(&bus),
             })
     });
