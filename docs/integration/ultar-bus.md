@@ -163,15 +163,15 @@ person's file areas (`ultar-launcher/src/handover.rs`, contract `messages/launch
 
 | Answer | Who may call | What the descriptor is |
 |---|---|---|
-| `launcher.file_send` | `system.mesh` (also needs the pseudo method `launcher.files`) | one regular file of an area, `O_RDONLY` |
+| `launcher.file_send` | `system.mesh` (also needs the pseudo method `launcher.files`) | the one regular file of an area the person chose to send, `O_RDONLY` – since 05.12. only against a ticket (`launcher.file_ticket`: `app.files`; `launcher.pick_ticket`: `system.agentd`; neither carries a descriptor), good once |
 | `launcher.file_receive` (ended by `file_keep`, no descriptor) | `system.mesh` (same) | a new hidden part file in the downloads, `O_WRONLY`; named only when whole, never replacing |
-| `launcher.pick` | `app.editor` | the file the person chose in the Files window: `O_RDONLY`, or for "save as" a file just made (`O_CREAT \| O_EXCL`), `O_WRONLY` |
+| `launcher.pick` | `app.editor`, since 05.12. `app.doc`, `app.sheet`, `app.pdf` | the file the person chose in the Files window: `O_RDONLY`; to edit (`Purpose::Edit`, 05.12.) that same existing file `O_RDWR`; or for "save as" a file just made (`O_CREAT \| O_EXCL`), `O_WRONLY` |
 
 Shipped rule: `system.launcher` has `pass_fd = ["launcher.file_send", "launcher.file_receive",
 "launcher.pick"]` and nobody else has any `pass_fd` (test `ultar-busd` `policy_tests.rs`,
 `open_files_come_from_the_launcher_alone_and_only_with_three_answers`). No caller passes a descriptor in.
 Never a folder, never through a link (`O_NOFOLLOW` for every name below the area), never an existing file
-for writing. Details: [ultar-mesh.md](ultar-mesh.md) ("Files through the launcher"),
+for writing unless the person chose that file to edit. Details: [ultar-mesh.md](ultar-mesh.md) ("Files through the launcher"),
 [file-picker.md](file-picker.md) ("The chosen file as an open descriptor").
 
 A service is not told when the broker drops its answer for want of `pass_fd`: with a wrong policy a part

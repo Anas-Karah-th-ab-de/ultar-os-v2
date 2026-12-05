@@ -341,7 +341,7 @@ bus (`src/file_gate.rs`; launcher side `ultar-launcher/src/handover.rs`; bus rul
 
 | | |
 |---|---|
-| Sending | `mesh.send_file` or an activity's file names a place: `files://<area>/…`, `/areas/<area>/…` (what an app sees) or the device's own path below the areas. The mesh passes it to `launcher.file_send`; the launcher opens it `O_RDONLY` – a regular file of one of the person's areas (not the trash), every folder on the way opened one name at a time with `O_NOFOLLOW`, at most 4 GiB – and answers with the descriptor and the name. Anything else: no file, the send ends as "nothing to send" |
+| Sending | **Since 05.12. only against a ticket** (section "A file is sent only when the person chose it" at the end; on 04.12. the mesh named any place). The person chooses the file, the launcher opens it `O_RDONLY` – a regular file of one of the person's areas (not the trash), every folder on the way opened one name at a time with `O_NOFOLLOW`, at most 4 GiB – and answers with the descriptor and the name. Anything else: no file, the send ends as "nothing to send" |
 | Receiving | Only after the person accepted (unchanged): `launcher.file_receive { name, size }` makes a hidden part file in the **downloads** (`.ultar-part-<n>`, `O_CREAT \| O_EXCL`, mode 0660, the person's files group) and answers with a write-only descriptor and a ticket. The mesh writes the pieces and checks size and SHA-256 as before, then `launcher.file_keep { ticket, keep: true }`: the launcher checks the size again and gives the file a free name (`name`, `name (2).ext`, …) – it takes the name by making it (`O_EXCL`) and moves the part file onto its own empty file, so nothing is ever replaced and a link under that name is not followed. The answer is the `files://downloads/…` URI, which is what is opened |
 | Ended early | Declined: nothing is made. Wrong hash, cancelled, silence, link down, the transfer dropped for any other reason: `file_keep { keep: false }` removes the part file. A launcher that starts removes part files of its previous run; one nobody ended is removed after 24 hours |
 | Names | checked twice: `transfer::safe_name` in the mesh, `file_name_ok` in the launcher (one path part, not hidden, no control character, at most 120 characters) |
@@ -349,11 +349,11 @@ bus (`src/file_gate.rs`; launcher side `ultar-launcher/src/handover.rs`; bus rul
 | Who may | `launcher.file_send`, `file_receive`, `file_keep` and the pseudo method `launcher.files`: `system.mesh` only. The descriptor is passed by the launcher (`pass_fd` in its rule); the mesh has no `pass_fd` |
 
 What the mesh can do with it: read the one file it named, or write the one new file. It cannot list, cannot
-open a neighbour, cannot write to a file that exists. What it still can: **name any file of the person's
+open a neighbour, cannot write to a file that exists. What it could still do on 04.12. – closed on 05.12., see the section at the end: **name any file of the person's
 areas for reading** – the launcher cannot know which file the person meant, it only refuses what is no file
 of the areas. That is as much as `--share` gave over the shared folders and less than access to the areas;
 closing it needs the choice itself to arrive as a descriptor (Files, or the picker, passing the open file to
-`mesh.send_file`) – open.
+`mesh.send_file`) – done 05.12. with a ticket for the open file instead of the descriptor itself.
 
 Tests (04.12., Linux x86-64, green):
 
@@ -375,7 +375,8 @@ Not proven / open:
 * **The real two services together.** The launcher's code and the mesh's code met in the tests on real
   brokers, but not `ultar-launcher` and `ultar-mesh` as processes; `--files launcher` itself (the flag and
   `MeshService::start`) is covered by no test.
-* Nobody offers "send to device" for a file in a surface yet: `mesh.send_file` is called by the helper only.
+* Nobody offers "send to device" for a file in a surface yet (05.12.: Files has the command and the logic,
+  no menu entry – section at the end); `mesh.send_file` is called by the helper and by that command.
 * The place in a file (`#line=…`) is not carried into the `files://` URI of a received file.
 * If the broker drops the launcher's answer (a policy without `pass_fd`) or the mesh dies while receiving, the hidden part file stays until
   the launcher's next start or 24 hours.
@@ -388,3 +389,87 @@ Branch `offen/kern-fd`. In a network namespace of its own `/proc/net/dev` now sh
 every card of the device with its counters, never `lo`); see `docs/integration/zell-netz.md`. `tests/jobs.rs`,
 built static, on the kernel in QEMU with `ULTAR_TEST_HELPER` and `ULTAR_JOBS_TREE=/sys/fs/cgroup`: 10 of 10
 (before 9; `a_job_reaches_nothing_outside_its_cell` failed at "only `lo`"). Not run on a device.
+
+## Nachtrag 05.12.2026: A file is sent only when the person chose it (branch `offen/apps-auswahl`)
+
+Until now the mesh could ask the launcher for **any** file of the person's areas (`launcher.file_send { place }`);
+whether the person chose it nobody checked, and an app could name any file as its activity. Now:
+
+1. **The choice** is made in one of two places, both of them the Files window:
+   * "Send to device" in Files: Files calls `launcher.file_ticket { place, service: "system.mesh" }`. Only
+     `app.files` may (bus rule, and the pseudo method `launcher.choice` beside it, so a rule that names the
+     call by mistake makes nobody a speaker for the person).
+   * the picker: `launcher.pick_ticket { service, start }` – the launcher starts the Files window as for
+     `launcher.pick`, and the caller gets a ticket instead of a descriptor: it never holds the file. Only
+     `system.agentd` may (the helper's tool `send_file` no longer takes a path).
+2. **The ticket** (`ultar-launcher/src/handover.rs`, `Handover::ticket`/`issue`): the launcher opens the file
+   at that moment (`O_RDONLY`, the same walk without links as before) and keeps the **open file** under 32 hex
+   digits from the kernel's random bytes. It is bound to that file – not to its name: what is put under the
+   name afterwards is not sent – and to the service named; good once; 60 seconds (`TICKET_SECONDS`); at most
+   16 wait at once (`MAX_TICKETS`). A ticket is made only for a service that holds `launcher.files`, and
+   never for the caller itself.
+3. **Sending**: `mesh.send_file { device, ticket }` → the mesh's file gate → `launcher.file_send { ticket }`.
+   The launcher hands over the kept descriptor if the ticket exists, is the caller's and not too old – and
+   removes it. `file_send` takes **no place any more**; a place, an unknown, a used, an old or another
+   service's ticket all give nothing.
+4. **Activities**: an app's `mesh.set_activity { file }` is a plain place. With the file gate (as shipped) it
+   opens nothing any more: handing over an activity that carries a file ends as "nothing to hand over"
+   (`SendOutcome::NoActivity`). Activities without a file (a web page, a place in an app) are untouched.
+
+**"Send to device" in Files** (`apps/ultar-files`): `App::send_targets` lists the devices that are paired,
+connected and keep files (`mesh.state`); `App::send_to_device(device)` offers the one selected plain file by
+the way above and says in a notice whether the device was asked. A picker window sends nothing.
+**There is no menu entry**: `docs/DATEIEN-EXPLORER-PLAN.md` plans "Senden an ▸ … Verbund-Gerät" for the
+context menu, but its boards (stage D0) are not approved, and the one board that shows sharing
+(`design/boards/b9.py`, "Weitergeben") is the shell's sheet on a phone, not a Files menu. So only the command,
+its logic, the bus rule and tests are built; nothing new is visible.
+
+Bus policy: `app.files` – `launcher.file_ticket`, `launcher.choice`, `mesh.send_file`, subscribe `mesh.state`;
+`system.agentd` – `launcher.pick_ticket`; `system.mesh` unchanged (it has neither ticket call).
+
+Tests (05.12., Linux x86-64, green):
+
+* `ultar-launcher/tests/handover.rs` (11): without a ticket nothing (a place, an empty or made-up ticket);
+  a ticket made for another service nothing; the file under the name was swapped after the choice – the chosen
+  one is sent; a second use nothing; after its time nothing (`a_ticket_whose_time_is_over_gives_nothing`);
+  no ticket for a folder, the trash, a path outside; 16 at once; the picker's ticket (no descriptor for the
+  asker, cancelled, a folder); an app cannot redeem, neither an app nor the mesh can make one.
+* `ultar-launcher` unit test on the shipped policy: only the mesh sends, only Files speaks for the choice, no
+  ticket for a service that may not send or for the caller itself.
+* `ultar-mesh/tests/files_gate.rs` (5), two devices with real brokers and the launcher's real code: the file
+  the person chose in Files arrives; the mesh naming a place, an activity with a file, another service's
+  ticket send nothing; a ticket is good once.
+* `ultar-files`: `tests/send.rs` (2) and one unit test of the device list. `ultar-busd` `policy_tests.rs`:
+  who may make, redeem and pass on a ticket. `cargo test -p ultar-mesh -p ultar-agentd`: green.
+
+Counter-checks (each fault built in, the named test red, then taken back):
+
+| Fault | Test that went red |
+|---|---|
+| `Handover::send` does not compare the service | `a_file_is_sent_only_against_the_ticket_of_the_persons_choice` |
+| `Handover::send` keeps the ticket after use | the same |
+| tickets never expire | `a_ticket_whose_time_is_over_gives_nothing` |
+| `Purpose::Edit` opens without `O_NOFOLLOW` | `to_edit_an_app_gets_exactly_the_chosen_existing_file_for_reading_and_writing` |
+| a ticket may be made for the caller itself | `by_the_shipped_policy_only_the_mesh_sends_and_only_files_speaks_for_the_choice` |
+| `app.editor` gets `launcher.file_ticket` in the shipped policy | `a_ticket_for_sending_a_file_is_made_for_the_persons_choice_and_redeemed_by_the_mesh` |
+| every app (`app.*`) may call `launcher.pick` in the shipped policy | `open_files_come_from_the_launcher_alone_and_only_with_three_answers` |
+| a picker window of Files may send | `a_picker_window_sends_nothing` (`ultar-files/tests/send.rs`) |
+| the mesh opens a path itself when the gate refuses | `the_mesh_sends_nothing_the_person_did_not_choose` (`ultar-mesh/tests/files_gate.rs`) |
+
+**Not proven / open:**
+
+* **Not on the Ultar kernel, not in an image, not on a device**; launcher, mesh, Files and helper not together
+  as real processes.
+* **Handing over an activity with a file does not work in the image any more** (Files, the PDF reader, the
+  document and spreadsheet apps report their file as a place). It needs a ticket for the file the app was
+  started with or was handed – not built.
+* The helper's `send_file` now waits for the person in the Files window (up to ten minutes); how the helper
+  shows that it waits was not looked at, and no test drives the tool against a real launcher.
+* No menu entry for "Send to device" (no approved board); several files at once, a folder and a drive are
+  not sent.
+* Files itself is trusted to report the person's choice (as it is for `files.picked`); it is still not
+  drawn in the compositor's trusted frame.
+* Without the gate (`--files launcher` not given, not shipped) the mesh opens paths in its shared folders as
+  before; the field of `mesh.send_file` is then such a path.
+* The administrator's rule (`launcher.*`) includes `launcher.choice` and `launcher.files`; it still cannot
+  make a ticket for itself.
