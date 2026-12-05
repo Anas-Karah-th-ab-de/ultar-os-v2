@@ -66,6 +66,9 @@ Geräte-Ereignisse und der Verbund sind die Grundlage).
   Anmeldung eines Geräts (`ent` in der Bestätigung) und beim Öffnen von „Meine Ultar-Geräte“.
 * Das Gerät liest die Funktionen über `/v1/account/entitlements` (`features`) und zeigt sie in den
   Einstellungen („aktiv bis …“, „abgelaufen am …“, „nicht gekauft“).
+* **Admin** (Portal → Ultar OS → „Ultar-Freischaltungen“): Funktionen bis zu einem Datum freischalten,
+  verlängern oder entziehen, Apps einmalig freischalten – ohne Bestellung, protokolliert, sofort auf den Geräten.
+  Eine entzogene App bleibt auf dem Ultar-Server (gekauft ist gekauft).
 * Ohne Portal-Schlüssel (Testserver) verhält sich der Ultar-Server wie bisher (VPN und Anrufe ohne Kauf).
 
 ## Einrichtung
