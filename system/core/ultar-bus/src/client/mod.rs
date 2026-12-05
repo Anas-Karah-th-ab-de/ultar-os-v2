@@ -356,6 +356,7 @@ impl Client {
         check_name(service)?;
         let registration = self.inner.next_id();
         let (inbox, requests) = sync_channel(self.inner.options.buffer.max(1));
+        let bell = Arc::new(std::sync::OnceLock::new());
         {
             let mut services = lock(&self.inner.services);
             if services.contains_key(service) {
@@ -366,6 +367,7 @@ impl Client {
                 ServiceSlot {
                     registration,
                     inbox,
+                    bell: bell.clone(),
                 },
             );
         }
@@ -373,6 +375,7 @@ impl Client {
             name: service.to_owned(),
             inner: self.inner.clone(),
             inbox: requests,
+            bell,
         };
         let register = Envelope::new(Kind::Register, registration).with_target(service);
         // On failure the endpoint is dropped, which forgets the service.

@@ -1,6 +1,6 @@
 # Ultar kernel – device interfaces for ultar-devd
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`geraetetest`, `geraete-hotplug.py`, `devd-qemu.sh` in `ci.sh`)
+Status: 2026-12-05 · checked against `integration/produktionsreife-1` d2e2224c · Evidence: QEMU (`geraetetest`, `geraete-hotplug.py`, `devd-qemu.sh` in `ci.sh`); Linux (`ultar-devd` serve loop without a time limit, 2026-12-05)
 
 ## Purpose
 
@@ -116,7 +116,9 @@ configured and registered (`add`), a leaving one and everything behind it (hubs)
 - `ultar-devd`: the stage-A loader binds the package's kernel driver (unbinding the current one only when
   `ultar_unbind = supported`) and confirms from the new state; `unload` unbinds when safe; health also needs the
   kernel's `probe=ok` and no failed medium; `kernel_switch_supported` follows the control files; the serve loop
-  rescans when `/sys/kernel/uevent_seqnum` changed (checked every second – the crate has no `unsafe`/libc for a socket).
+  waits for the bus endpoint (its bell, `ServiceEndpoint::bell`) and the kernel's event socket (`ultar_sys::uevent`)
+  in one `poll` without a time limit and rescans when events came (`kernel-process-wakeups.md`). Without the event
+  socket it reads `/sys/kernel/uevent_seqnum` once a second between requests.
 
 ### Limits
 
@@ -126,7 +128,7 @@ configured and registered (`add`), a leaving one and everything behind it (hubs)
 - USB function drivers cannot be bound or unbound individually; a USB disk that leaves keeps its block entry, which
   then fails every access.
 - Hot-plug attach runs in the kernel's polling path (CPU 0) and can take about a second there per new device.
-- ultar-devd reads the netlink socket through `ultar_sys::uevent`; its main loop wakes once a second (`kernel-process-wakeups.md`; not re-checked against current `main`).
+- ultar-devd wakes once a second only when the kernel refuses its event socket (counter file fallback).
 
 ## Verification
 
@@ -135,11 +137,10 @@ configured and registered (`add`), a leaving one and everything behind it (hubs)
 | `geraetetest` (in `ci.sh` with a second NIC `e1000`, and in the hardware self test) | ABI, list (table = PCI + USB + platform entries), register (origin, unbind support, bind files), event socket, rights (`EACCES` without `LOAD_DRIVER`, read without it, cell refused, wrong protocol), refusals (`EOPNOTSUPP` for virtio-blk and a bridge), full cycle on the e1000: unbind (state, link gone, `bus_master=off`, event), second unbind `ENODEV`, wrong driver `ENODEV`, driver off (`EPERM`, `drivers_probe` `ENODEV`), device off/on (`change` events), bind (event with `DRIVER`, `link=up`), `EBUSY`, unbind + `drivers_probe`, `SEQNUM` gap-free and equal to `uevent_seqnum`, history. Without an e1000 (e.g. stage 1 on real hardware) the cycle is skipped and said so. |
 | `geraete-hotplug.py` (in `ci.sh`) | QEMU with `qemu-xhci`: `device_add usb-kbd` → `add` event with `PRODUCT=627/1/…`, device and `usbhid` interface link in sysfs, table line; `device_del` → `remove` event, entry gone, no `SEQNUM` gap |
 | `devd-qemu.sh` (in `ci.sh`) | static `ultar-devd --once` on the kernel: e1000 unbound first, signed test package `qemu-e1000` (activation `gen-intel-eth`) → bound through sysfs, listed `[working]`, kernel reports `bound` |
-| `ultar-hal-system`, `ultar-devd` unit/integration tests | sysfs fixtures in the kernel's format; loader writes `bind`/`unbind`, refuses switching away from a driver without teardown, health from `ultar_health`, event counter triggers a new reading |
+| `ultar-hal-system`, `ultar-devd` unit/integration tests | sysfs fixtures in the kernel's format; loader writes `bind`/`unbind`, refuses switching away from a driver without teardown, health from `ultar_health`, event counter triggers a new reading; `tests/service.rs`: the serving thread wakes at most once in 4 s of quiet (4 times with the one-second tick) and a netlink device event leads to a new reading at once (Linux 2026-12-05) |
 
 ## Open
 
 * OFFEN-PLAN 9.10d – mounting at run time (a USB disk that comes or goes).
 * OFFEN-PLAN 1.2a – hang in device detection on the Beelink, cause unknown.
-* see OFFEN-PLAN 3.19.
 * see OFFEN-PLAN 3.20.

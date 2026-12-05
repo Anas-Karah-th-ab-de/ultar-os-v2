@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 /// A request a client sent to a service registered on this connection.
@@ -196,6 +196,8 @@ pub struct ServiceEndpoint {
     pub(crate) name: String,
     pub(crate) inner: Arc<Inner>,
     pub(crate) inbox: Receiver<IncomingRequest>,
+    /// Made on the first [`Self::bell`]; rung by the reader thread (`link::ServiceSlot`).
+    pub(crate) bell: Arc<OnceLock<ultar_sys::Bell>>,
 }
 
 impl ServiceEndpoint {
@@ -224,6 +226,21 @@ impl ServiceEndpoint {
             Err(TryRecvError::Empty) => Ok(None),
             Err(TryRecvError::Disconnected) => Err(BusError::Closed),
         }
+    }
+
+    /// A descriptor that becomes readable when a request arrived or the inbox ended, to wait
+    /// for requests in `poll` beside other descriptors (one thread, no time limit). The waiter
+    /// calls [`ultar_sys::Bell::quiet`] first, then takes requests with [`Self::try_recv`]
+    /// until there is none, then waits: a request that arrives after `quiet` rings again.
+    /// Requests that were waiting before the bell existed are found by that first `try_recv`.
+    pub fn bell(&self) -> Result<&ultar_sys::Bell, BusError> {
+        if let Some(bell) = self.bell.get() {
+            return Ok(bell);
+        }
+        let made = ultar_sys::Bell::new()
+            .map_err(|errno| BusError::Io(std::io::Error::from_raw_os_error(errno.0)))?;
+        // (a second caller on another thread may have won: its bell is the one the slot rings)
+        Ok(self.bell.get_or_init(|| made))
     }
 
     /// Handles requests with `handler` until the client is closed.

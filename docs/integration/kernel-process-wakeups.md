@@ -20,9 +20,13 @@ thread waits on), `pipe.rs` (Unix sockets, `shut` flag per direction), `irqwait.
 
 `ultar_sys::uevent::{UeventSocket, Uevent}`: safe netlink socket (`rustix::net`, feature `net` added; no new crate)
 that joins the kernel's event group, waits with a timeout and parses messages (`libudev` re-broadcasts skipped).
-ultar-devd reads it on its own thread and rescans when an event came; the counter file is read only when the
-kernel refuses the socket. The bus endpoint and the socket cannot be waited on together, so the main loop still
-wakes once a second – it now checks a flag instead of reading a file.
+ultar-devd waits for its bus endpoint and this socket together in one `poll` without a time limit
+(`Daemon::serve`): the endpoint's requests sit in a channel of the bus client, so the endpoint has a bell
+(`ServiceEndpoint::bell`, an eventfd `ultar_sys::Bell`) that the client's reader thread rings after each request it
+puts into the inbox and when the slot goes (connection closed, service released). The daemon quiets the bell, takes
+every waiting request, then polls; a request after the quiet rings again, so none is missed. When the socket has
+events it reads all of them and rescans once. Only when the kernel refuses the socket (or the bell cannot be made)
+does it fall back to reading the counter file `/sys/kernel/uevent_seqnum` once a second between requests.
 
 ## Behaviour and limits
 
@@ -129,8 +133,7 @@ second when idle. Now there are two targeted paths, and no broadcast is left:
 
 - A vfork child shares the parent's memory map bookkeeping only through the address space; `brk`/`mmap` calls of
   the child before `execve` (not done by posix_spawn) are not reflected in the parent's counters.
-- `ultar-devd` cannot wait on its bus endpoint and the event socket together, so its main loop wakes once a second
-  between requests (not re-checked against current `main`).
+- `ultar-devd` still wakes once a second when the kernel refuses its event socket (counter file fallback).
 
 ## Verification
 

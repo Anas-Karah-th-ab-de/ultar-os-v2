@@ -353,3 +353,57 @@ fn many_threads_share_one_client() {
         caller.join().unwrap();
     }
 }
+
+/// The endpoint's bell lets a service wait for requests in `poll` beside other descriptors: it is
+/// readable after a request arrived and after the connection closed, quiet otherwise.
+#[test]
+fn endpoint_bell_rings_for_a_request_and_for_the_end() {
+    use std::os::fd::AsFd;
+    let (_broker, path) = open_broker("endpoint-bell");
+    let service = client(&path, "settingsd");
+    let endpoint = service.register("settings").unwrap();
+    let bell = endpoint.bell().unwrap();
+    let zero = Some(Duration::ZERO);
+    assert_eq!(
+        ultar_sys::poll_readable(&[bell.as_fd()], zero).unwrap(),
+        vec![false]
+    );
+    let app = client(&path, "app");
+    let caller = thread::spawn(move || {
+        app.call(&Get { key: "abc".into() }, WAIT)
+            .map(|reply| reply.value)
+    });
+    // no time limit: the bell alone ends the wait
+    assert_eq!(
+        ultar_sys::poll_readable(&[bell.as_fd()], None).unwrap(),
+        vec![true]
+    );
+    assert!(bell.quiet());
+    let request = endpoint
+        .try_recv()
+        .unwrap()
+        .expect("request after the bell");
+    request
+        .respond::<Get>(|_| {
+            Ok(GetReply {
+                value: Some(SettingValue::Integer(3)),
+            })
+        })
+        .unwrap();
+    assert_eq!(
+        caller.join().unwrap().unwrap(),
+        Some(SettingValue::Integer(3))
+    );
+    assert!(endpoint.try_recv().unwrap().is_none());
+    assert_eq!(
+        ultar_sys::poll_readable(&[bell.as_fd()], zero).unwrap(),
+        vec![false]
+    );
+    // the connection ends: the bell rings and the inbox says so
+    service.close();
+    assert_eq!(
+        ultar_sys::poll_readable(&[bell.as_fd()], Some(WAIT)).unwrap(),
+        vec![true]
+    );
+    assert!(matches!(endpoint.try_recv(), Err(BusError::Closed)));
+}
