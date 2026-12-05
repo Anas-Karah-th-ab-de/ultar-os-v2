@@ -106,7 +106,7 @@ E610: Erkennung, interne Schleife, MSI-X.
 | `handover` 10 von 16: zwei echte Befunde (zweites Speichern abgelehnt; andere Inode nach dem Speichern) | 6.1a |
 | `symlink()` in `/tmp` gibt außerhalb einer Zelle `EPERM`: vier `handover`-Tests und ein `files_gate`-Test brechen deshalb ab | 3.13, 6.1b |
 | `jobs` parallel 3 von 10 (ungeklärt) | 6.5a |
-| Weck-IPI (Vektor 0x42) 12–16 Tsd./s im Leerlauf | 3.11 |
+| Weck-IPI (Vektor 0x42) 12–16 Tsd./s im Leerlauf (Rundruf seit 05.12. ersetzt, QEMU belegt; am Gerät nicht nachgemessen) | 3.11 |
 | ext4 ohne Zwischenspeicher für Inodes und Verzeichnisse | 3.12 |
 | `ultar-btd` wird im Leerlauf rund 125-mal je Sekunde geweckt; `ultar-voiced` braucht rund 3 % eines Kerns | 4.2b, Abschnitt 5 (Hinweis) |
 | WLAN: Beitritt scheiterte an Zugangspunkten mit gefülltem IV-Feld in EAPOL-Nachricht 3 (behoben bf4385d4, unbelegt); veraltete Meldung `gen-iwl FEHLER … W1a` | 4.3a, 4.3g |

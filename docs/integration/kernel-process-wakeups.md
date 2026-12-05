@@ -1,6 +1,6 @@
 # Ultar kernel – process start (vfork/posix_spawn), wake-ups, waiting per object
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`)
+Status: 2026-12-05 · checked against `main` ddef2a80 · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`; targeted wake IPI: QEMU 2026-12-05, device not measured)
 
 ## Purpose
 
@@ -70,9 +70,30 @@ Still waiting globally:
 * **TCP/UDP** – all sockets share `Key::UNSORTED`; every segment wakes every waiter.
 * **Console** – `Wait::Input`: unread terminal input wakes every thread waiting in poll.
 * A number without an open descriptor in an epoll list waits on `Key::FD_TABLE`.
-* **Wake IPI broadcast** – `apic::wake_waiters()` sends vector 0x42 to **all** other cores as soon as any other
-  core sleeps; every disk interrupt calls it (`irqwait::Line::fired()`). On the Beelink the vector fires
-  12–16 thousand times a second when idle.
+
+### Wake IPI (vector 0x42) – who is woken
+
+Until 2026-12-05 `apic::wake_waiters()` sent vector 0x42 to **all** other cores as soon as any other core slept, and
+every disk interrupt called it (`irqwait::Line::fired()`); on the Beelink the vector fired 12–16 thousand times a
+second when idle. Now there are two targeted paths, and no broadcast is left:
+
+* **Disk interrupt** (`irqwait::Line::fired`): wakes only the cores that halt in `halt_unless` waiting for **this**
+  line (`WAIT_LINE[core]` = address of the `Line`), never itself. No lost wake-up: the waiter stores its entry
+  (sequentially consistent, a full barrier on x86) before it looks at the completion with `done()`; the device
+  writes the completion before its MSI, and the handler reads the entries after a `SeqCst` fence. If the look missed
+  the completion, the entry was visible before it and the handler sees it; a wake-up sent between the look and
+  `sti; hlt` stays pending and ends the halt at once. A stale entry costs one wake-up for nothing.
+* **Device event for blocked threads** (`apic::wake_waiters` from `proc::device_wake` – GPU, NPU –, `input.rs`,
+  `groups/freeze.rs`, `gen_ixgbe.rs`): wakes **at most one** core sleeping in the scheduler (`proc::nap::device`,
+  the same claim of a bit in `NAPPING` as the other wake-ups of `nap`), none when this core is itself in the
+  scheduler's `hlt` (an interrupt handler there returns to the scheduler and looks itself). The woken core runs the
+  wake pass; further ready threads of other address spaces get a core from `nap::picked`. No lost wake-up: the event
+  is counted (`DEV_GEN`, locked add) before `NAPPING` is read; a sleeper sets its `NAPPING` bit before it compares
+  `DEV_GEN` with what its last look saw (`DEV_SEEN`) – both `SeqCst`, so one of them sees the other. Cores waiting
+  for a disk are not woken for these events.
+* Counters in `/proc/ultar/zeitplan`: `weck_ipi` (all wake-ups sent to single cores), `leitung_geweckt` (disk
+  lines), `geraet_geweckt` / `geraet_ohne` (device events that woke a core / woke none). `apic::IDLE` only feeds the
+  idle time of `/proc/stat` now.
 
 ### Console lines and the hot-plug harness
 
@@ -117,11 +138,20 @@ the test's own readers no longer stop at a fixed buffer. `ci.sh` has an extra bo
 larger than a page (4.6 KiB). That boot runs QEMU's vCPUs on one host thread: with one thread per vCPU, QEMU 8.2
 itself crashed (SIGSEGV, exit 139) in about one of three boots at SMP=4 during the guest's PCI scan.
 
+Targeted wake IPI (2026-12-05, branch `offen/3.11-weck-ipi`, QEMU TCG): boot from NVMe with SMP=2 – `kerntest`
+(`Ergebnis: ALLES OK`), `weckertest`, `spawntest`, `schlaftest` all `ALLES OK`, `fadentest` ran; `zeitplan` after
+19 s: `weck_ipi 550` (540 for events, 1 device event). A 300 MiB `grossdatei write` onto an ext4 on NVMe: `GROSSDATEI:
+GESCHRIEBEN`, 6161 NVMe interrupts, 0 completions without one (no wake-up lost), `weck_ipi 2` in 14 s. The cross-core
+line wake (`leitung_geweckt`) stayed 0 in QEMU – the waiters ran on the core the interrupt is bound to; it is only
+exercised on a machine where they do not. `mehrkern.sh` (SMP=4) fails its speed-up check under TCG both on this
+branch (x1.66) and on `main` ddef2a80 (x0.58); `SCHLAFTEST: ALLES OK` on both. The rate on the Beelink is not
+measured yet (3.11).
+
 `weckertest`, `weckziel` and `grenztest` run in `tools/kern-test/ci.sh` (QEMU). On the Beelink `weckziel` passed
 twice on 2026-12-05 (`docs/STAND.md`); a run of `weckertest` on the device is not recorded.
 
 ## Open
 
 * OFFEN-PLAN 3.10 – waiting per object, rest: TCP/UDP, console, `Key::FD_TABLE`, input-node deadlines.
-* OFFEN-PLAN 3.11 – wake IPI broadcast to all cores.
+* OFFEN-PLAN 3.11 – measure the wake IPI rate on the device.
 * see OFFEN-PLAN 3.19.
