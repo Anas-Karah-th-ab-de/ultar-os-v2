@@ -74,7 +74,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 | Datei | Inhalt |
 |---|---|
 | `STAND.md` | geltender Stand mit Belegstufe |
-| `OFFEN-PLAN.md` | offene Punkte (Nummern 1.1–9.10), Tabelle „In Arbeit“, Fragen an den Inhaber (B1–B24), Großes nach Release 1, Zurückgestelltes, Erledigtes je eine Zeile |
+| `OFFEN-PLAN.md` | offene Punkte (Nummern 1.1–9.10), Tabelle „In Arbeit“, Fragen an den Inhaber (B1–B27), Großes nach Release 1, Zurückgestelltes, Erledigtes je eine Zeile |
 | `TREIBER-STAND.md` | Stand je Treiber, Liste für die Freigabe des Beelink (dort B1–B13; nicht die B-Nummern der Liste offener Punkte) |
 | `DRIVER-TARGETS.md` | Treiberziele der beiden Testrechner |
 | `review/OFFENE-BEFUNDE.md` | Befunde der unabhängigen Prüfungen: behoben / kleine Reste (S-…, L-…) |
@@ -88,7 +88,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 |---|---|
 | `DATEIEN-EXPLORER-PLAN.md` | Explorer, Systemauswahl, Teilen zwischen Bereichen (OFFEN-PLAN 9) |
 | `HELFER-AYO-PLAN.md` | Helfer, Stufen P1–P6 (OFFEN-PLAN 5) |
-| `WERKSTATT-PLAN.md` | Werkstatt: der Helfer baut Apps, Abläufe, Treiber |
+| `WERKSTATT-PLAN.md` | Werkstatt: der Helfer baut Apps, Abläufe, Treiber; W5 App-Nachbau mit Dauerlauf (Abschnitt 12) |
 | `FREMD-APPS.md` | Apps aus Linux, Windows, Android: Sicherheit, Aufbau, Stufen P0–P7 |
 | `ROADMAP-SECURITY.md` | Sicherheits-Fahrplan S1–S8, „Stand 7.2“ (Dienste als root, mit Begründung) |
 

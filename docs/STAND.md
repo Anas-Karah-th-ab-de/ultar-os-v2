@@ -141,5 +141,5 @@ Dokumente des Vorgängers (`docs/legacy/`) beschreiben **nicht** den Stand von v
 
 **S1–S12** Treiber/Server (`DRIVER-TARGETS.md`) ≠ **S1–S8** Sicherheits-Fahrplan (`ROADMAP-SECURITY.md`) ≠
 **S-4…S-15** Befunde (`review/OFFENE-BEFUNDE.md`) ≠ **S0–S7** Schritte von 3.7 (`architecture/kern-altlast-3.7.md`).
-**B1–B24** Fragen an den Inhaber (`OFFEN-PLAN.md` Abschnitt B) ≠ **B1–B13** Freigabe des Beelink (`TREIBER-STAND.md`).
+**B1–B27** Fragen an den Inhaber (`OFFEN-PLAN.md` Abschnitt B) ≠ **B1–B13** Freigabe des Beelink (`TREIBER-STAND.md`).
 Immer mit Dokument nennen.

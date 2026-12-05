@@ -12,7 +12,7 @@ als Test unter Linux gelaufen · **gebaut** = Code auf `main`, kein Lauf · **un
 Wer etwas abschließt, verschiebt es mit einer Zeile nach „Erledigt“ am Ende. Die Nummern bleiben fest (Code und
 Dokumente verweisen darauf); eine vergebene Nummer wird nicht neu belegt.
 Form: jede Tabelle in A hat die Spalten `# | Offen | Beleg bisher | Wo`; in „Offen“ steht, was **fehlt**, was
-**vorhanden** ist und der **nächste Schritt**. Die Nummern B1–B24 in Abschnitt B sind nicht die Nummern B1–B13 der
+**vorhanden** ist und der **nächste Schritt**. Die Nummern B1–B27 in Abschnitt B sind nicht die Nummern B1–B13 der
 Beelink-Freigabe in `docs/TREIBER-STAND.md` – diese immer mit Dokument nennen.
 
 ## In Arbeit
@@ -332,6 +332,9 @@ Zum Abhaken. **F** = Frage (eine Antwort genügt), **H** = Handlung.
 | B22 | **F:** Welche Punkte der Server-Liste vom 23.11. (Sicherheitstest, Sicherungen, Überwachung, Drosselung, Lasttest) müssen vor der Produktion erledigt sein? (7.9) | siehe 7.9 |
 | B23 | **F:** Menü-Knopf des Browsers auf die Tafel aufnehmen (`browser.menu`)? (9.16) | siehe 9.16 |
 | B24 | **F:** Tafel und Zeilen in `docs/ui/CLICKS.md` für die Kontakte im Telefon beauftragen? (1.8) | siehe 1.8 |
+| B25 | **F:** App-Nachbau (Werkstatt W5): welche App ist das erste echte Ziel nach der eigenen Test-App, und ist ihr Nachbau rechtlich freigegeben? | Plan: `docs/WERKSTATT-PLAN.md` Abschnitt 12; kein Code |
+| B26 | **F:** App-Nachbau: gelten die Vorgaben des Dauerlaufs – Abnahme bei 90 % Abdeckung je Funktion, Strategiewechsel nach 5 Runden ohne Fortschritt – und welcher Zeitrahmen je Auftrag? | `docs/WERKSTATT-PLAN.md` 12.4 |
+| B27 | **F:** App-Nachbau: bleibt die Analyse (Ghidra) auf den Servern .8/.12, und dürfen große Apps über den Schlüssel rechnen (nur Beschreibungen gehen hinaus, nie Binärcode oder Kundendaten)? | `docs/WERKSTATT-PLAN.md` 12.5 |
 
 Nicht mehr offen: Admin-2FA im Portal, Signieren/Veröffentlichen (siehe „Erledigt“ 2.1) · Kern-Installer gelöscht (3.7 S4,
 05.12.) · A30-Updates und altes Linux-Abbild gestrichen.
@@ -351,6 +354,7 @@ Im Code nachgesehen (Suche in `kernel/ultar-kern/src` und `kernel/ultar-loader`)
 | Secure Boot | – (`verity.sig` in `stage0` ist Punkt 7.3) | kein Code im Lader/Kern |
 | KPTI | – | kein Code |
 | Systemaufruf-Filter je Zelle | Zellen (`isolation/`; Umfang ungeprüft) | Filter – kein Code gefunden |
+| Werkstatt W5: App-Nachbau mit Dauerlauf (`docs/WERKSTATT-PLAN.md` Abschnitt 12) | Plan vom 05.12.2026; Wine auf dem Kern und Zellen aus `docs/FREMD-APPS.md` | alles aus 12.5 – kein Code: `ultar-appwerk`, Profil `werkstatt.vergleich`, Spiegel in `ultar-wayland`, Zellen-Spur, Analyse-Dienst, `ultar-werkstattd`; Voraussetzungen 3.8 und große Dateien; Fragen B25–B27 |
 
 ## D. Zurückgestellt (bewusst nicht jetzt)
 
