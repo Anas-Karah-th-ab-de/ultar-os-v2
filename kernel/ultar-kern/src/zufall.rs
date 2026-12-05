@@ -61,8 +61,14 @@ static ZUSTAND: spin::Mutex<Zustand> = spin::Mutex::new(Zustand { key: [0; 32], 
 
 /// The state's lock with interrupts off on this core while it is held (an interrupt handler that
 /// asks for random numbers would otherwise spin on a lock its own core holds).
+/// Fields are dropped in declaration order: the lock is released first, then IF is restored.
 struct Sperre {
-    guard: Option<spin::MutexGuard<'static, Zustand>>,
+    guard: spin::MutexGuard<'static, Zustand>,
+    _irq: IrqZurueck,
+}
+
+/// Restores the interrupt flag of this core when dropped (after the lock of [`Sperre`]).
+struct IrqZurueck {
     war_an: bool,
 }
 
@@ -71,26 +77,26 @@ impl Sperre {
         let flags: u64;
         // SAFETY: reads RFLAGS through the stack and clears IF; no memory of the program is touched.
         unsafe { core::arch::asm!("pushfq", "pop {}", "cli", out(reg) flags) };
-        Self { guard: Some(ZUSTAND.lock()), war_an: flags & (1 << 9) != 0 }
+        let irq = IrqZurueck { war_an: flags & (1 << 9) != 0 };
+        Self { guard: ZUSTAND.lock(), _irq: irq }
     }
 }
 
 impl core::ops::Deref for Sperre {
     type Target = Zustand;
     fn deref(&self) -> &Zustand {
-        self.guard.as_ref().expect("zufall: lock held")
+        &self.guard
     }
 }
 
 impl core::ops::DerefMut for Sperre {
     fn deref_mut(&mut self) -> &mut Zustand {
-        self.guard.as_mut().expect("zufall: lock held")
+        &mut self.guard
     }
 }
 
-impl Drop for Sperre {
+impl Drop for IrqZurueck {
     fn drop(&mut self) {
-        self.guard = None;
         if self.war_an {
             // SAFETY: restores IF to what it was when the lock was taken.
             unsafe { core::arch::asm!("sti") };
@@ -107,50 +113,52 @@ const K: [u32; 64] = [
     0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
+/// One SHA-256 compression step: mixes a 64-byte block into the state `h`.
+fn sha256_block(block: &[u8; 64], h: &mut [u32; 8]) {
+    let mut w = [0u32; 64];
+    for (i, c) in block.chunks_exact(4).enumerate() {
+        w[i] = u32::from_be_bytes([c[0], c[1], c[2], c[3]]);
+    }
+    for i in 16..64 {
+        let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+        let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+        w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+    }
+    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = *h;
+    for i in 0..64 {
+        let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+        let ch = (e & f) ^ (!e & g);
+        let t1 = hh.wrapping_add(s1).wrapping_add(ch).wrapping_add(K[i]).wrapping_add(w[i]);
+        let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+        let maj = (a & b) ^ (a & c) ^ (b & c);
+        let t2 = s0.wrapping_add(maj);
+        hh = g;
+        g = f;
+        f = e;
+        e = d.wrapping_add(t1);
+        d = c;
+        c = b;
+        b = a;
+        a = t1.wrapping_add(t2);
+    }
+    for (x, y) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+        *x = x.wrapping_add(y);
+    }
+}
+
 /// SHA-256 of a message built from `parts` (concatenated), without an allocation.
 pub fn sha256(parts: &[&[u8]]) -> [u8; 32] {
     let mut h: [u32; 8] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
     let mut block = [0u8; 64];
     let mut fill = 0usize;
     let mut total = 0u64;
-    let absorb = |block: &[u8; 64], h: &mut [u32; 8]| {
-        let mut w = [0u32; 64];
-        for (i, c) in block.chunks_exact(4).enumerate() {
-            w[i] = u32::from_be_bytes([c[0], c[1], c[2], c[3]]);
-        }
-        for i in 16..64 {
-            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
-        }
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = *h;
-        for i in 0..64 {
-            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-            let ch = (e & f) ^ (!e & g);
-            let t1 = hh.wrapping_add(s1).wrapping_add(ch).wrapping_add(K[i]).wrapping_add(w[i]);
-            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-            let maj = (a & b) ^ (a & c) ^ (b & c);
-            let t2 = s0.wrapping_add(maj);
-            hh = g;
-            g = f;
-            f = e;
-            e = d.wrapping_add(t1);
-            d = c;
-            c = b;
-            b = a;
-            a = t1.wrapping_add(t2);
-        }
-        for (x, y) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
-            *x = x.wrapping_add(y);
-        }
-    };
     for part in parts {
         for &byte in *part {
             block[fill] = byte;
             fill += 1;
             total += 1;
             if fill == 64 {
-                absorb(&block, &mut h);
+                sha256_block(&block, &mut h);
                 fill = 0;
             }
         }
@@ -159,12 +167,12 @@ pub fn sha256(parts: &[&[u8]]) -> [u8; 32] {
     fill += 1;
     if fill > 56 {
         block[fill..].fill(0);
-        absorb(&block, &mut h);
+        sha256_block(&block, &mut h);
         fill = 0;
     }
     block[fill..56].fill(0);
     block[56..].copy_from_slice(&(total * 8).to_be_bytes());
-    absorb(&block, &mut h);
+    sha256_block(&block, &mut h);
     let mut out = [0u8; 32];
     for (c, v) in out.chunks_exact_mut(4).zip(h) {
         c.copy_from_slice(&v.to_be_bytes());
