@@ -375,6 +375,9 @@ pub struct Proc {
     /// `PR_SET_PDEATHSIG`: signal for this thread when its parent process ends (0 = none; a child
     /// starts without one)
     pub pdeathsig: u8,
+    /// System call filter of this thread (`None`: unfiltered). Inherited by every child, kept by
+    /// `execve`, only ever narrowed (`isolation/sysfilter.rs`); checked in [`on_syscall`].
+    pub sysfilter: Option<alloc::sync::Arc<ultar_sysfilter::Filter>>,
 }
 
 impl Proc {
@@ -902,6 +905,7 @@ fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
         watch: Vec::new(),
         blocked_at: 0,
         pdeathsig: 0,
+        sysfilter: None,
     };
     Ok(Box::new(p))
 }
@@ -1721,7 +1725,13 @@ pub fn on_syscall(f: &mut TrapFrame) {
     let t0 = crate::arch::rdtsc();
     let ps = PROCS.lock();
     let t1 = crate::arch::rdtsc();
-    let (killed, res) = ps.iter().find(|p| p.pid == me).map(|p| (p.killed, p.g.res)).unwrap_or((None, crate::groups::ROOT));
+    let nr = f.rax;
+    // the system call filter (isolation/sysfilter.rs): one bit of the thread already looked up
+    let (killed, res, allowed) = ps
+        .iter()
+        .find(|p| p.pid == me)
+        .map(|p| (p.killed, p.g.res, crate::isolation::sysfilter::allowed(p.sysfilter.as_ref(), nr)))
+        .unwrap_or((None, crate::groups::ROOT, true));
     // every 64th epoll_wait/clock_gettime: whose (to find a program that spins)
     if matches!(f.rax, 232 | 228) && crate::kernspeed::sample() {
         if let Some(p) = ps.iter().find(|p| p.pid == me) {
@@ -1739,8 +1749,10 @@ pub fn on_syscall(f: &mut TrapFrame) {
     crate::percpu::me().errno = 0;
     // only where a `memory.max` is set somewhere: remember the charge to see what this call added
     let before = if crate::groups::limits_set() { crate::groups::memory(res) } else { u64::MAX };
-    let nr = f.rax;
-    crate::syscall::dispatch(f);
+    if !allowed {
+        crate::isolation::sysfilter::refused(me, nr);
+    }
+    crate::syscall::dispatch(f, allowed);
     let run = crate::arch::rdtsc().wrapping_sub(t2);
     crate::kernspeed::syscall_time(t1.wrapping_sub(t0), run);
     crate::kernspeed::syscall_nr(nr, run);

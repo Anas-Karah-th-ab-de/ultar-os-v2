@@ -18,6 +18,7 @@
 //! | `dirs` | directories created for it, owned by it, mode `0700` | none |
 //! | `public_dirs` | the same with mode `0755` (others may pass through to its sockets) | none |
 //! | `root_on_linux` | on a kernel without rights (Linux) the service stays root instead of `user` – its rights would not survive the change of user there | `false` |
+//! | `syscalls` | system call filter profile of the Ultar kernel (`app`, see `ultar-sysfilter`): every call outside it is `EPERM`; set last before the program runs, inherited by its children, never widened | none |
 //! | `notify` | started only when it reports `READY` | `false` |
 //! | `start_timeout_ms`, `stop_timeout_ms` | deadlines for readiness and for a stop | 10 s, `shutdown_grace_ms` |
 
@@ -109,7 +110,7 @@ impl Slice {
 
 /// Every key a service file may have (checked before parsing: the parts
 /// below are flattened, which `deny_unknown_fields` does not support).
-pub const KEYS: [&str; 29] = [
+pub const KEYS: [&str; 30] = [
     "name",
     "description",
     "exec",
@@ -139,6 +140,7 @@ pub const KEYS: [&str; 29] = [
     "dirs",
     "public_dirs",
     "root_on_linux",
+    "syscalls",
 ];
 
 /// A service file as written.
@@ -226,6 +228,8 @@ struct ConfineFile {
     public_dirs: Vec<String>,
     #[serde(default)]
     root_on_linux: bool,
+    #[serde(default)]
+    syscalls: Option<String>,
 }
 
 /// How a service starts in a boot profile (`[profiles]` of a service file).
@@ -308,6 +312,8 @@ pub struct Confinement {
     /// On a kernel without rights (Linux, the Galaxy A30 tree) the service stays root: its
     /// declared rights do not survive the change of user there. Only with a user of its own.
     pub root_on_linux: bool,
+    /// System call filter profile (`syscalls`); `None`: no filter.
+    pub syscalls: Option<ultar_sys::sysfilter::Profil>,
 }
 
 /// A checked service definition.
@@ -502,6 +508,13 @@ impl ServiceSpec {
             dirs: paths(confine.dirs),
             public_dirs: paths(confine.public_dirs),
             root_on_linux: confine.root_on_linux,
+            syscalls: match &confine.syscalls {
+                None => None,
+                Some(word) => Some(
+                    ultar_sys::sysfilter::Profil::aus_wort(word)
+                        .ok_or(SpecError::Bound("syscalls"))?,
+                ),
+            },
         };
         let life = Life {
             restart: life.restart,

@@ -359,7 +359,9 @@ fn trace_error(nr: u64, a: &[u64; 6], v: i64) {
     crate::kprintln!("[spur-fehler {} {name}] {nr}({:#x}, {:#x}, {:#x}, {:#x}) = {v} {file}", proc::current(), a[0], a[1], a[2], a[3]);
 }
 
-pub fn dispatch(f: &mut TrapFrame) {
+/// Carry out the system call in `f`. `allowed`: what the caller's system call filter says
+/// (`isolation/sysfilter.rs`); a refused call is `EPERM` and does nothing else.
+pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
     let nr = f.rax;
     crate::percpu::me().sys_rip = f.rip;
     let a = [f.rdi, f.rsi, f.rdx, f.r10, f.r8, f.r9];
@@ -377,6 +379,8 @@ pub fn dispatch(f: &mut TrapFrame) {
         }
     }
     let r = match nr {
+        // refused by the caller's system call filter
+        _ if !allowed => Res::Val(-EPERM),
         // calls guarded by a right the caller does not hold
         n if calls::gate(n).is_some() => Res::Val(-EPERM),
         155 => Res::Val(calls::sys_pivot_root(a[0], a[1])),
@@ -672,7 +676,8 @@ pub fn dispatch(f: &mut TrapFrame) {
         _ => {
             crate::heap::kernel(|| {
                 let mut u = UNKNOWN.lock();
-                if !u.contains(&nr) {
+                // bounded: random numbers (a fuzzing program) must not grow the list without end
+                if u.len() < 64 && !u.contains(&nr) {
                     u.push(nr);
                     crate::kprintln!("[syscall] noch nicht umgesetzt: {nr}");
                 }
@@ -4068,6 +4073,8 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             watch: Vec::new(),
             blocked_at: 0,
             pdeathsig: 0,
+            // the filter goes to every child, thread or process (ultar_sysfilter::erben)
+            sysfilter: p.sysfilter.clone(),
         }))
         })
         .and_then(|(seen, child)| {

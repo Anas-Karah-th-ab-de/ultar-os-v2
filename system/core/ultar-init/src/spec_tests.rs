@@ -203,6 +203,21 @@ fn the_internal_right_device_nodes_is_kept_only_by_the_seat_service() {
 }
 
 #[test]
+fn the_syscall_profile_is_named_by_word_and_an_unknown_one_refuses_the_file() {
+    let none = ServiceSpec::parse("exec = \"/usr/bin/a\"\n", "a").unwrap();
+    assert_eq!(none.confinement.syscalls, None);
+    let app = ServiceSpec::parse("exec = \"/usr/bin/a\"\nsyscalls = \"app\"\n", "a").unwrap();
+    assert_eq!(
+        app.confinement.syscalls,
+        Some(ultar_sys::sysfilter::Profil::App)
+    );
+    for wrong in ["alles", "App", ""] {
+        let file = format!("exec = \"/usr/bin/a\"\nsyscalls = \"{wrong}\"\n");
+        assert!(ServiceSpec::parse(&file, "a").is_err(), "{wrong}");
+    }
+}
+
+#[test]
 fn staying_root_on_linux_needs_a_user_of_its_own() {
     let file = "exec = \"/usr/bin/a\"\nroot_on_linux = true\n";
     assert!(ServiceSpec::parse(file, "a").is_err());

@@ -9756,7 +9756,12 @@ name = "ultar-sys"
 version = "0.9.0"
 dependencies = [
  "rustix",
+ "ultar-sysfilter",
 ]
+
+[[package]]
+name = "ultar-sysfilter"
+version = "0.9.0"
 
 [[package]]
 name = "ultar-telegram"

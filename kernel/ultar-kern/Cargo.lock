@@ -461,6 +461,7 @@ dependencies = [
  "ultar-lvm",
  "ultar-ntfs",
  "ultar-slots",
+ "ultar-sysfilter",
  "ultar-uac",
  "ultar-usb4",
  "xts-mode",
@@ -480,6 +481,10 @@ dependencies = [
 
 [[package]]
 name = "ultar-slots"
+version = "0.9.0"
+
+[[package]]
+name = "ultar-sysfilter"
 version = "0.9.0"
 
 [[package]]
