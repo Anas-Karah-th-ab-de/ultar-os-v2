@@ -209,6 +209,7 @@ messages! {
         "اللون المحمي (ColorRole::Protected) مستخدم في {0}: علامات الأمان يرسمها المركّب والواجهة وصفحة الأمان فقط",
         "the protected colour (ColorRole::Protected) is used in {0}: security signs are drawn only by the compositor, the shells and the security page",
         "die Schutzfarbe (ColorRole::Protected) wird in {0} benutzt: Sicherheitszeichen zeichnen nur Compositor, Hülle und Sicherheitsseite",
+    ],
     LangBranch => [
         "تفرّع حسب لغة بعينها خارج ultar-i18n؛ اسأل بيانات اللغة (direction() أو is_arabic_script() أو pick())",
         "branch on a concrete language outside ultar-i18n; ask the language's data (direction(), is_arabic_script(), pick())",
