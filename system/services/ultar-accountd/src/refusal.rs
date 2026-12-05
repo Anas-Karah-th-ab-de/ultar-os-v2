@@ -75,11 +75,21 @@ pub enum Key {
     NotOffered,
     /// Already signed in (sign out first).
     AlreadySignedIn,
+    /// The account now signs in through the company portal (an older account is attached).
+    PortalRequired,
+    /// Another Ultar account already belongs to this customer, or the older account to another.
+    PortalAlreadyLinked,
+    /// The customer declined in the portal.
+    PortalDenied,
+    /// The code ran out or the portal's confirmation was refused: start again.
+    PortalExpired,
+    /// A paid function (VPN, calls) that has not been bought or ran out.
+    NotPurchased,
 }
 
 impl Key {
     /// Every key (catalog completeness test).
-    pub const ALL: [Key; 34] = [
+    pub const ALL: [Key; 39] = [
         Key::NotAuthorized,
         Key::DialogUnavailable,
         Key::Busy,
@@ -114,6 +124,11 @@ impl Key {
         Key::Locked,
         Key::NotOffered,
         Key::AlreadySignedIn,
+        Key::PortalRequired,
+        Key::PortalAlreadyLinked,
+        Key::PortalDenied,
+        Key::PortalExpired,
+        Key::NotPurchased,
     ];
 
     /// The i18n key.
@@ -153,6 +168,11 @@ impl Key {
             Key::Locked => "accountd.link.locked",
             Key::NotOffered => "accountd.link.not_offered",
             Key::AlreadySignedIn => "accountd.link.signed_in",
+            Key::PortalRequired => "accountd.link.portal_required",
+            Key::PortalAlreadyLinked => "accountd.link.portal_already_linked",
+            Key::PortalDenied => "accountd.link.portal_denied",
+            Key::PortalExpired => "accountd.link.portal_expired",
+            Key::NotPurchased => "accountd.link.not_purchased",
         }
     }
 }

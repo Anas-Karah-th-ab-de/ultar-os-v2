@@ -198,7 +198,12 @@ mod tests {
         assert_eq!(<Progress as Topic>::TOPIC, "launcher.progress");
         // its own code: not the one of "cannot open" (12) or of any other refusal
         use super::super::launcher as l;
-        let others = [l::ERROR_NO_OPEN, l::ERROR_BUSY, l::ERROR_PROTECTED, l::ERROR_STORAGE];
+        let others = [
+            l::ERROR_NO_OPEN,
+            l::ERROR_BUSY,
+            l::ERROR_PROTECTED,
+            l::ERROR_STORAGE,
+        ];
         assert_eq!(ERROR_NO_SPACE, 15);
         assert!(!others.contains(&ERROR_NO_SPACE));
         let words = FreeKind::ALL.map(FreeKind::word);

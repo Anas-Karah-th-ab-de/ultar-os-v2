@@ -136,7 +136,28 @@ fn build(board: &str, theme: ThemeKind, lang: Lang, signed_in: bool) -> Built {
         _ => "displays",
     };
     let world = board_world(displays, signed_in);
-    let mut app = app(&world, lang, theme, size, area);
+    let app = app(&world, lang, theme, size, area);
+    finish(board, signed_in, app)
+}
+
+/// The Account board's other state of the status card: a sign-in with the KM account waiting
+/// for confirmation (code, QR code, cancel).
+fn build_pairing(theme: ThemeKind, lang: Lang) -> Built {
+    let world = board_world(3, false);
+    if let Some(a) = world.borrow_mut().account.as_mut() {
+        a.phase = ultar_bus::messages::account_service::Phase::Pairing;
+        a.pairing = Some(ultar_bus::messages::account_service::Pairing {
+            code: "ACDE-FGHJ".into(),
+            url: "https://code-craft.tech/portal/ultar-verbinden".into(),
+            url_complete: "https://code-craft.tech/portal/ultar-verbinden?code=ACDE-FGHJ".into(),
+            minutes_left: 10,
+        });
+    }
+    let app = app(&world, lang, theme, Size::new(1440.0, 860.0), "accounts");
+    finish("Account", true, app)
+}
+
+fn finish(board: &str, signed_in: bool, mut app: App) -> Built {
     if board == "CompactSettings" {
         app.state.compact_list = true;
         ultar_settings::view::build(&mut app.ui, &app.state, &mut app.view).expect("build");
@@ -347,6 +368,9 @@ fn results(board: &str) -> Vec<(usize, String, String)> {
         builds.push(build(board, first.theme, first.lang, false));
     }
     builds.push(build(board, first.theme, first.lang, true));
+    if board == "Account" {
+        builds.push(build_pairing(first.theme, first.lang));
+    }
     let mut used: Vec<Vec<_>> = vec![Vec::new(); builds.len()];
     let mut out = Vec::new();
     for row in &rows {
@@ -440,6 +464,7 @@ fn every_element_exists_in_all_themes_and_languages() {
             let mut builds = vec![build(board, theme, lang, true)];
             if board == "Account" {
                 builds.push(build(board, theme, lang, false));
+                builds.push(build_pairing(theme, lang));
             }
             let mut need: BTreeMap<&str, usize> = BTreeMap::new();
             for r in rows.iter().filter(|r| owner(&r.act).is_none()) {

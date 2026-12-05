@@ -29,7 +29,20 @@ pub const OFFICE_SUITE: &str = "office-suite";
 pub fn office_suite_of_uri(uri: &str) -> Option<&'static str> {
     matches!(
         extension_of(uri)?.as_str(),
-        "docx" | "docm" | "dotx" | "xlsx" | "xlsm" | "xltx" | "csv" | "pptx" | "pptm" | "ppsx" | "potx" | "odt" | "ods" | "odp"
+        "docx"
+            | "docm"
+            | "dotx"
+            | "xlsx"
+            | "xlsm"
+            | "xltx"
+            | "csv"
+            | "pptx"
+            | "pptm"
+            | "ppsx"
+            | "potx"
+            | "odt"
+            | "ods"
+            | "odp"
     )
     .then_some(OFFICE_SUITE)
 }
@@ -55,10 +68,23 @@ mod office_suite_tests {
 
     #[test]
     fn the_suite_opens_office_formats_and_nothing_else() {
-        for uri in ["files://documents/a.docx", "files://documents/b.XLSX", "files://downloads/c.pptx", "files://documents/d.odt", "file:///x/e.csv"] {
+        for uri in [
+            "files://documents/a.docx",
+            "files://documents/b.XLSX",
+            "files://downloads/c.pptx",
+            "files://documents/d.odt",
+            "file:///x/e.csv",
+        ] {
             assert_eq!(office_suite_of_uri(uri), Some(OFFICE_SUITE), "{uri}");
         }
-        for uri in ["files://documents/a.pdf", "files://documents/a.txt", "files://documents/docx", "https://x.example/a.docx", "files://documents/a.docx/", "files://documents/.docx"] {
+        for uri in [
+            "files://documents/a.pdf",
+            "files://documents/a.txt",
+            "files://documents/docx",
+            "https://x.example/a.docx",
+            "files://documents/a.docx/",
+            "files://documents/.docx",
+        ] {
             assert_eq!(office_suite_of_uri(uri), None, "{uri}");
         }
         // the small apps of the system keep their types where the suite is not installed

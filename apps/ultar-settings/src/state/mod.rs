@@ -23,7 +23,6 @@ pub enum SubPage {
     /// Displays > Night light (schedule and warmth).
     NightLight,
     /// Accounts > Ultar account > Create account.
-    CreateAccount,
     /// The page of one paired device (Settings › Mesh).
     MeshDevice,
     /// The page of one app from another system.
@@ -82,6 +81,8 @@ pub struct AccountView {
     pub server: String,
     /// "Copied" confirmation is showing.
     pub copied: bool,
+    /// When the service was last asked while a sign-in with the KM account waits.
+    pub asked: Option<std::time::Instant>,
 }
 
 /// What an open dialog is for.

@@ -164,6 +164,15 @@ pub fn poll_foreign(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
     foreign::poll(state, ports)
 }
 
+/// The waiting sign-in with the KM account while the account page is open; `Some` when the
+/// page must be redrawn.
+pub fn poll_account(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
+    if state.page() != PageKind::Account {
+        return None;
+    }
+    account::poll(state, ports)
+}
+
 /// The answer of the picker for the setting that waits for one; `Some` when the page must
 /// be redrawn.
 pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
@@ -304,9 +313,6 @@ pub(crate) fn fields(c: &Ctl<'_>) -> Vec<String> {
 fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     if kind != ActionKind::Activated && kind != ActionKind::Submitted {
         return Outcome::default();
-    }
-    if c.state.sub == SubPage::CreateAccount {
-        return account::create_page(c, act);
     }
     let Some(purpose) = c.state.dialog.as_ref().map(|d| d.purpose) else {
         return Outcome::default();

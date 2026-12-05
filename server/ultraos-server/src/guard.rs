@@ -77,10 +77,11 @@ impl ProxyNet {
 }
 
 /// Paths that create an account or check a password: the strict class.
-const AUTH_PATHS: [&str; 4] = [
+const AUTH_PATHS: [&str; 5] = [
     "/v1/account/register",
     "/v1/account/login",
     "/v1/account/password",
+    "/v1/account/portal",
     "/v1/device/recover/start",
 ];
 

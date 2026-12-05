@@ -4,9 +4,9 @@
 //! The device key and registration live in `<dir>/link/device` (`ultar_cloud::DeviceHome`,
 //! private files). Errors are reduced to what the person can act on ([`LinkError`]).
 
-use crate::link::{Enrolled, LinkError, RemoteDevice, Server};
+use crate::link::{Enrolled, LinkError, PortalAnswer, PortalCode, RemoteDevice, Server};
 use std::path::{Path, PathBuf};
-use ultar_cloud::{Client, CloudError, DeviceHome, KeyStore};
+use ultar_cloud::{Client, CloudError, DeviceHome, KeyStore, OlderAccount, PortalPoll};
 
 /// `ultraos-server` reached with `ultar-cloud`.
 pub struct CloudServer {
@@ -52,6 +52,9 @@ fn map(e: CloudError) -> LinkError {
         | CloudError::DeviceUnknown
         | CloudError::DeviceTaken => LinkError::SessionEnded,
         CloudError::NotApproved { .. } => LinkError::NotManager,
+        CloudError::PortalRequired => LinkError::PortalRequired,
+        CloudError::PortalAlreadyLinked => LinkError::PortalAlreadyLinked,
+        CloudError::PortalRejected => LinkError::PortalRejected,
         _ => LinkError::Server,
     }
 }
@@ -165,5 +168,54 @@ impl Server for CloudServer {
         let c = account(server, token).turn_credentials().map_err(map)?;
         let host = c.udp_server().ok_or(LinkError::Server)?;
         Ok((host, c.username, c.credential))
+    }
+
+    fn portal_start(&self, portal: &str, name: &str) -> Result<PortalCode, LinkError> {
+        let l = Client::new(portal, None).portal_start(name).map_err(map)?;
+        Ok(PortalCode {
+            device_code: l.device_code,
+            user_code: l.user_code,
+            url: l.verification_uri,
+            url_complete: l.verification_uri_complete,
+            expires_in: l.expires_in,
+            interval: l.interval,
+        })
+    }
+
+    fn portal_poll(&self, portal: &str, device_code: &str) -> Result<PortalAnswer, LinkError> {
+        Ok(
+            match Client::new(portal, None)
+                .portal_poll(device_code)
+                .map_err(map)?
+            {
+                PortalPoll::Pending => PortalAnswer::Pending,
+                PortalPoll::SlowDown => PortalAnswer::SlowDown,
+                PortalPoll::Denied => PortalAnswer::Denied,
+                PortalPoll::Expired => PortalAnswer::Expired,
+                PortalPoll::Approved { assertion, .. } => PortalAnswer::Approved(assertion),
+            },
+        )
+    }
+
+    fn portal_sign_in(
+        &self,
+        server: &str,
+        assertion: &str,
+        older_token: Option<&str>,
+        user: &str,
+        password: &str,
+    ) -> Result<(String, String), LinkError> {
+        let s = Client::new(&base(server), older_token.map(str::to_owned))
+            .portal_sign_in(assertion, OlderAccount { user, password })
+            .map_err(map)?;
+        Ok((s.token, s.email))
+    }
+
+    fn features(&self, server: &str, token: &str) -> Result<Vec<(String, u64)>, LinkError> {
+        let e = account(server, token).entitlements().map_err(map)?;
+        Ok(e.features
+            .into_iter()
+            .map(|f| (f.feature, u64::try_from(f.until).unwrap_or(0)))
+            .collect())
     }
 }

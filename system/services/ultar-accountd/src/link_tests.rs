@@ -3,8 +3,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 use ultar_bus::messages::account_service::{
-    AccountService, ChangePassword, Create, Delete, DeviceRemove, SetServer, SetService, SignIn,
+    AccountService, ChangePassword, Create, Delete, DeviceRemove, PortalStart, SetServer,
+    SetService, SignIn,
 };
 
 /// An account server in memory: accounts, one device per sign-in, reachable or not.
@@ -16,6 +18,14 @@ struct World {
     devices: Vec<(String, String)>,
     removed: Vec<String>,
     next: u32,
+    /// What the portal answers to a question.
+    portal: Option<PortalAnswer>,
+    /// Accounts from before the portal, switched off until linked.
+    unlinked: Vec<String>,
+    /// Older account each portal sign-in attached (or created).
+    portal_sign_ins: Vec<String>,
+    /// Paid functions of every account.
+    features: Vec<(String, u64)>,
 }
 
 #[derive(Clone, Default)]
@@ -79,7 +89,10 @@ impl Server for Fake {
         Ok(self.token(user))
     }
     fn enroll(&self, _: &str, token: &str, name: &str) -> Result<Enrolled, LinkError> {
-        self.user_of(token)?;
+        let user = self.user_of(token)?;
+        if self.0.borrow().unlinked.contains(&user) {
+            return Err(LinkError::PortalRequired);
+        }
         let mut w = self.0.borrow_mut();
         if !w.devices.iter().any(|(id, _)| id == "me") {
             w.devices.push(("me".into(), name.into()));
@@ -145,6 +158,60 @@ impl Server for Fake {
         w.devices.retain(|(id, _)| id != device);
         w.removed.push(device.to_owned());
         Ok(())
+    }
+    fn features(&self, _: &str, token: &str) -> Result<Vec<(String, u64)>, LinkError> {
+        self.user_of(token)?;
+        Ok(self.0.borrow().features.clone())
+    }
+    fn portal_start(&self, portal: &str, name: &str) -> Result<PortalCode, LinkError> {
+        self.reach()?;
+        assert_eq!((portal, name), (DEFAULT_PORTAL, "Laptop"));
+        Ok(PortalCode {
+            device_code: "geheim".into(),
+            user_code: "ACDE-FGHJ".into(),
+            url: "https://code-craft.tech/portal/ultar-verbinden".into(),
+            url_complete: "https://code-craft.tech/portal/ultar-verbinden?code=ACDE-FGHJ".into(),
+            expires_in: 600,
+            interval: 5,
+        })
+    }
+    fn portal_poll(&self, _: &str, device_code: &str) -> Result<PortalAnswer, LinkError> {
+        self.reach()?;
+        assert_eq!(device_code, "geheim");
+        Ok(self
+            .0
+            .borrow()
+            .portal
+            .clone()
+            .unwrap_or(PortalAnswer::Pending))
+    }
+    fn portal_sign_in(
+        &self,
+        _: &str,
+        assertion: &str,
+        older_token: Option<&str>,
+        user: &str,
+        password: &str,
+    ) -> Result<(String, String), LinkError> {
+        self.reach()?;
+        let email = assertion
+            .strip_prefix("ok:")
+            .ok_or(LinkError::PortalRejected)?;
+        let account = match older_token {
+            Some(t) => self.user_of(t)?,
+            None if !user.is_empty() => {
+                if self.0.borrow().accounts.get(user).map(String::as_str) != Some(password) {
+                    return Err(LinkError::WrongPassword);
+                }
+                user.to_owned()
+            }
+            None => email.to_owned(),
+        };
+        let mut w = self.0.borrow_mut();
+        w.unlinked.retain(|u| *u != account);
+        w.portal_sign_ins.push(account.clone());
+        drop(w);
+        Ok((self.token(&account), email.to_owned()))
     }
 }
 
@@ -286,6 +353,13 @@ fn services_and_the_server_follow_the_rules() {
         key(&link.call(sign_in("anas", "old"), now)),
         "accountd.link.signed_in"
     );
+    // calls are bought in the portal: not yet, then bought
+    assert_eq!(
+        key(&link.call(calls.clone(), now)),
+        "accountd.link.not_purchased"
+    );
+    t.fake.0.borrow_mut().features = vec![("calls".into(), u64::MAX)];
+    link.refresh();
     let st = link.call(calls, now).outcome.unwrap();
     assert_eq!(st.services, vec![AccountService::Calls]);
 }
@@ -379,6 +453,8 @@ fn every_link_method_is_known() {
         "delete",
         "device_sign_out",
         "device_remove",
+        "portal_start",
+        "portal_cancel",
     ] {
         assert!(is_link_method(m), "{m}");
     }
@@ -421,4 +497,167 @@ fn the_call_service_gets_proofs_and_signatures_never_the_key() {
     let turn = link.device(DeviceCall::Turn).outcome.unwrap();
     assert!(matches!(turn, DeviceAnswer::Turn { ref server, .. } if server == "194.62.29.64:3478"));
     assert!(is_device_method("device_sign_call") && !is_device_method("sign_in"));
+}
+
+fn portal_start() -> LinkCall {
+    LinkCall::PortalStart(PortalStart::default())
+}
+
+#[test]
+fn portal_sign_in_shows_the_code_until_confirmed_then_signs_in() {
+    let t = T::new(Fake::up());
+    let now = Instant::now();
+    let mut link = t.link();
+    link.call(portal_start(), now).outcome.unwrap();
+    let st = link.state(now);
+    assert_eq!(st.phase, Phase::Pairing);
+    let p = st.pairing.unwrap();
+    assert_eq!((p.code.as_str(), p.minutes_left), ("ACDE-FGHJ", 10));
+    assert!(p.url_complete.ends_with("?code=ACDE-FGHJ"));
+    assert_eq!(link.next_wake(), Some(now + Duration::from_secs(5)));
+    // not yet time, then not yet confirmed
+    assert!(!link.tick(now + Duration::from_secs(1)));
+    assert!(!link.tick(now + Duration::from_secs(5)));
+    assert_eq!(link.state(now).phase, Phase::Pairing);
+    t.fake.0.borrow_mut().portal = Some(PortalAnswer::Approved("ok:kunde@example.org".into()));
+    assert!(link.tick(now + Duration::from_secs(10)));
+    let st = link.state(now);
+    assert_eq!(
+        (st.phase, st.user.as_str()),
+        (Phase::SignedIn, "kunde@example.org")
+    );
+    assert_eq!(st.number, "UOS-AAAA-0001");
+    assert!(st.pairing.is_none());
+    assert!(t.relay().exists());
+    assert_eq!(link.next_wake(), None);
+    // signed in: a second portal sign-in needs a sign-out first
+    assert_eq!(
+        key(&link.call(portal_start(), now)),
+        "accountd.link.signed_in"
+    );
+}
+
+#[test]
+fn a_declined_or_expired_code_ends_the_wait_with_the_reason() {
+    let t = T::new(Fake::up());
+    let now = Instant::now();
+    let mut link = t.link();
+    link.call(portal_start(), now).outcome.unwrap();
+    t.fake.0.borrow_mut().portal = Some(PortalAnswer::Denied);
+    assert!(link.tick(now + Duration::from_secs(5)));
+    let st = link.state(now);
+    assert_eq!(
+        (st.phase, st.error.unwrap().key.as_str()),
+        (Phase::SignedOut, "accountd.link.portal_denied")
+    );
+
+    link.call(portal_start(), now).outcome.unwrap();
+    t.fake.0.borrow_mut().portal = None;
+    // the portal away for a moment keeps the code
+    t.fake.0.borrow_mut().up = false;
+    assert!(!link.tick(now + Duration::from_secs(5)));
+    assert_eq!(link.state(now).phase, Phase::Pairing);
+    t.fake.0.borrow_mut().up = true;
+    assert!(link.tick(now + Duration::from_secs(601)));
+    assert_eq!(
+        link.state(now).error.unwrap().key,
+        "accountd.link.portal_expired"
+    );
+    // cancel
+    link.call(portal_start(), now).outcome.unwrap();
+    link.call(LinkCall::PortalCancel, now).outcome.unwrap();
+    assert_eq!(link.state(now).phase, Phase::SignedOut);
+}
+
+#[test]
+fn an_older_account_is_switched_off_until_the_portal_attaches_it() {
+    let t = T::new(Fake::up());
+    let now = Instant::now();
+    let mut link = t.link();
+    t.fake
+        .0
+        .borrow_mut()
+        .accounts
+        .insert("anas".into(), "pw".into());
+    link.call(sign_in("anas", "pw"), now).outcome.unwrap();
+    t.fake.0.borrow_mut().unlinked.push("anas".into());
+    link.refresh();
+    let st = link.state(now);
+    assert_eq!(st.phase, Phase::LinkRequired);
+    assert_eq!(st.error.unwrap().key, "accountd.link.portal_required");
+    // the portal sign-in attaches the account this device is signed in to
+    link.call(portal_start(), now).outcome.unwrap();
+    t.fake.0.borrow_mut().portal = Some(PortalAnswer::Approved("ok:anas@example.org".into()));
+    assert!(link.tick(now + Duration::from_secs(5)));
+    let st = link.state(now);
+    assert_eq!(
+        (st.phase, st.user.as_str()),
+        (Phase::SignedIn, "anas@example.org")
+    );
+    assert_eq!(t.fake.0.borrow().portal_sign_ins, vec!["anas".to_string()]);
+}
+
+#[test]
+fn an_older_account_on_another_device_is_attached_by_name_and_password() {
+    let t = T::new(Fake::up());
+    let now = Instant::now();
+    let mut link = t.link();
+    t.fake
+        .0
+        .borrow_mut()
+        .accounts
+        .insert("anas".into(), "pw".into());
+    let start = LinkCall::PortalStart(PortalStart {
+        user: "anas".into(),
+        password: "pw".into(),
+    });
+    link.call(start, now).outcome.unwrap();
+    t.fake.0.borrow_mut().portal = Some(PortalAnswer::Approved("ok:anas@example.org".into()));
+    assert!(link.tick(now + Duration::from_secs(5)));
+    assert_eq!(link.state(now).phase, Phase::SignedIn);
+    assert_eq!(t.fake.0.borrow().portal_sign_ins, vec!["anas".to_string()]);
+}
+
+#[test]
+fn vpn_and_calls_switch_on_only_while_bought_and_the_vpn_starts_off() {
+    let t = T::new(Fake::up());
+    let now = Instant::now();
+    let mut link = t.link();
+    t.fake
+        .0
+        .borrow_mut()
+        .accounts
+        .insert("anas".into(), "pw".into());
+    link.call(sign_in("anas", "pw"), now).outcome.unwrap();
+    let st = link.state(now);
+    assert!(
+        st.services.is_empty(),
+        "nothing on after sign-in, VPN included"
+    );
+    let vpn = |on| {
+        LinkCall::SetService(SetService {
+            service: AccountService::Vpn,
+            on,
+        })
+    };
+    assert_eq!(
+        key(&link.call(vpn(true), now)),
+        "accountd.link.not_purchased"
+    );
+    // bought: the refresh brings the function, now it can be switched on
+    let far = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        + 3600;
+    t.fake.0.borrow_mut().features = vec![("vpn".into(), far)];
+    link.refresh();
+    link.call(vpn(true), now).outcome.unwrap();
+    let st = link.state(now);
+    assert_eq!(st.services, vec![AccountService::Vpn]);
+    assert!(st.has_feature("vpn", far - 10));
+    // ran out: the VPN counts as off even though it was switched on
+    t.fake.0.borrow_mut().features = vec![("vpn".into(), 1)];
+    link.refresh();
+    assert!(link.state(now).services.is_empty());
 }

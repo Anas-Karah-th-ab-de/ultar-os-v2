@@ -59,18 +59,18 @@ impl = "apps/ultar-settings"
 test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
 boards = "Account:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
-[action."account.signin"]
+[action."account.portal"]
+status = "ok"
+impl = "apps/ultar-settings"
+test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+boards = "Account:1"
+note = "matches the boards"
+[action."account.portal.cancel"]
 status = "different"
 impl = "apps/ultar-settings"
 test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
 boards = "Account:1"
-note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
-[action."account.create"]
-status = "different"
-impl = "apps/ultar-settings"
-test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
-boards = "Account:1"
-note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+note = "shown only while the code waits (board: card \"others\"); position listed in design/conformance/known-boards.txt"
 [action."account.server"]
 status = "different"
 impl = "apps/ultar-settings"

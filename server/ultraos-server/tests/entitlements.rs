@@ -294,17 +294,17 @@ fn account_can_list_its_own_entitlements() {
     let (anna, bert) = (s.register("anna"), s.register("bert"));
     assert_eq!(
         s.get_as("/v1/account/entitlements", &anna).json(),
-        json!({"apps":[],"channels":[]})
+        json!({"apps":[],"channels":[],"features":[]})
     );
     admin::grant(&s.state.db, "anna", EntitlementKind::App, "com.kmcc.pro").unwrap();
     admin::grant(&s.state.db, "anna", EntitlementKind::Channel, "preview").unwrap();
     let listed = s.get_as("/v1/account/entitlements", &anna).json();
     assert_eq!(
         listed,
-        json!({"apps":["com.kmcc.pro"],"channels":["preview"]})
+        json!({"apps":["com.kmcc.pro"],"channels":["preview"],"features":[]})
     );
     assert_eq!(
         s.get_as("/v1/account/entitlements", &bert).json(),
-        json!({"apps":[],"channels":[]})
+        json!({"apps":[],"channels":[],"features":[]})
     );
 }

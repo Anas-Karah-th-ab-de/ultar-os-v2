@@ -34,7 +34,6 @@ use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{BarEdge, Card, Label, Text};
 
-pub use account::strength as account_strength;
 pub use dialog::open as open_dialog;
 pub use display::{format_hz, inches};
 
@@ -128,7 +127,6 @@ pub fn rebuild_content(ui: &mut Ui, state: &State, view: &mut View) -> Result<()
         (PageKind::Display, SubPage::NightLight) => panel::night_light(cx, content),
         (PageKind::Display, _) => display::build(cx, content),
         (PageKind::Drivers, _) => drivers::build(cx, content),
-        (PageKind::Account, SubPage::CreateAccount) => account::create(cx, content),
         (PageKind::Account, _) => account::build(cx, content),
         (PageKind::Panel(id), _) => {
             panel::generic(cx, content, id)?;

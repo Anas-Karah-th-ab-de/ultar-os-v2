@@ -32,6 +32,7 @@ pub mod identity;
 pub mod keystore;
 pub mod messages;
 pub mod model;
+pub mod portal;
 pub mod signalling;
 pub mod watch;
 
@@ -41,15 +42,16 @@ pub use client_device::{
     RecoveryState, Registration, ReplaceGrant, ReplaceRequest,
 };
 pub use device::{
-    base_url, client, device_id, legacy_device_id, login, my_number, register, register_number,
-    store_install, store_list, token, update_check, vpn_provision, DeviceHome, DeviceIdentity,
-    CONF, DEFAULT_BASE, NUMBER_FILE, TOKEN_FILE,
+    base_url, client, device_id, legacy_device_id, login, my_number, portal_login, register,
+    register_number, store_install, store_list, token, update_check, vpn_provision, DeviceHome,
+    DeviceIdentity, CONF, DEFAULT_BASE, NUMBER_FILE, TOKEN_FILE,
 };
 pub use error::{CloudError, Subject};
 pub use keystore::{FileKeyStore, KeyStore, KeyStoreError};
 pub use model::{
     AppAccess, AppDetails, AppMeta, AppSummary, CatalogPage, CatalogQuery, Category, Entitlements,
-    Publisher, Release, VersionInfo,
+    PaidFeature, Publisher, Release, VersionInfo,
 };
+pub use portal::{OlderAccount, PortalLink, PortalPoll, PortalSession, DEFAULT_PORTAL};
 pub use signalling::{signal_auth, signal_hello, SignalProof};
 pub use watch::{SecurityState, SecurityWatch};

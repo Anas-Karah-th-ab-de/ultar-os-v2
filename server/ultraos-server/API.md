@@ -177,8 +177,22 @@ Errors: `invalid_request`, `username_taken`, `payload_too_large`, `rate_limited`
 Auth: none. Body as above. `200`: `{"account_id":1,"token":"…"}`.
 Errors: `invalid_credentials`, `invalid_request`, `rate_limited`.
 
+With the portal key set (`ULTRAOS_PORTAL_PUBKEY`) both answer `portal_required`: accounts sign in
+through the company portal (`docs/PORTAL-KONTO.md`).
+
+### POST `/v1/account/portal`
+Auth: none, or the Bearer token of an older account to attach. Body
+`{"assertion":"…","username":"","password":""}` (name and password of an older account: optional).
+The assertion is the portal's signed confirmation (`use=login`, `kind=customer`, at most 600 s, accepted
+once; its `ent` carries what the customer bought). `200`:
+`{"account_id":1,"token":"…","email":"…","linked":"existing|attached|created"}`.
+Errors: `portal_not_configured`, `portal_assertion_invalid`, `portal_already_linked`,
+`invalid_credentials`, `rate_limited`.
+
 ### GET `/v1/account/entitlements`
-Auth: Bearer. `200`: `{"apps":["com.kmcc.pro"],"channels":["preview"]}`. Error: `auth_required`.
+Auth: Bearer. `200`: `{"apps":["com.kmcc.pro"],"channels":["preview"],"features":[{"feature":"vpn","until":1767225600}]}`.
+`features`: paid functions bought in the portal (`vpn`, `calls`, `helper`) with their end (Unix seconds,
+expired ones included). Error: `auth_required`.
 
 ### POST `/v1/account/password`
 Auth: Bearer. Body `{"old_password":"…","new_password":"…"}` (new password 8–256 bytes).
@@ -186,6 +200,22 @@ Auth: Bearer. Body `{"old_password":"…","new_password":"…"}` (new password 8
 stops working; a pending recovery is dropped; devices stay registered (notice `password_changed`).
 Errors: `auth_required`, `invalid_credentials`, `invalid_request`, `rate_limited` (client limit of
 class auth, or the account's failed-password budget).
+
+---
+
+## 3p. Portal (only the company portal; header `x-ultar-portal: <assertion use=service act=…>`, 60 s)
+
+| Call | `act` | Answer |
+|---|---|---|
+| GET `/v1/portal/devices` | `devices.list` | `{"linked":true,"email":"…","devices":[{device_id,name,number,state,added,last_seen,manage}],"limit":10}` · without Ultar account `{"linked":false,"devices":[]}` |
+| POST `/v1/portal/devices/rename` `{"device_id","name"}` | `devices.rename` | `{"ok":true}` |
+| POST `/v1/portal/devices/remove` `{"device_id"}` | `devices.remove` | `{"removed":true}` (tokens, number, signalling socket end at once) |
+| POST `/v1/portal/entitlements` `{"features":[{feature,until}],"apps":[…]}` | `entitlements.set` | `{"linked":true|false}`; the functions are replaced by the set, apps only added |
+
+Errors: `portal_not_configured`, `portal_assertion_invalid`, `not_found`, `invalid_request`.
+With the portal key, an account without portal link answers `portal_required` on every account-bound
+call (`ULTRAOS_PORTAL_ENFORCE=0` keeps them working); `/v1/vpn/peer` needs the function `vpn`,
+`/v1/turn-cred` and the signalling socket `calls` (`not_entitled`).
 
 ---
 

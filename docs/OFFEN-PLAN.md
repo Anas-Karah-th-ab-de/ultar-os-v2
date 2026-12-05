@@ -292,6 +292,15 @@ im Baum vorhanden, laut Fachdokument grün. Ein Crate `ultar-filesd` gibt es nic
 | 9.15 | **Auswahl: Reste außerhalb 9.2a–g.** „Speichern unter“ lässt die neue, leere Datei liegen, wenn die App nie schreibt und sie nicht verwirft; eine versteckte Kopie eines nie beendeten Speicherns bleibt bis zum nächsten Speichern; `Kept::save` wartet im Faden des Fensters auf den Starter (zweimal bis 5 s); von sieben Orts-Einstellungen folgt nur `assistant.model_place` einem Dienst (Stand 03.12., ungeprüft) Fachdokument: `integration/file-picker.md` | Linux | Cloud |
 | 9.16 | **Browser: Reste.** Kein Menü-Knopf auf der Tafel (Menü nur über Tastatur und Zweitklick; Vorschlag `browser.menu`); `scripts/build-ultar-web.sh` und `tools/ultar-web-br/` beschreiben noch den alten WPE-Bau; Kopfkommentar von `apps/ultar-web/src/lib.rs` nennt noch den WPE-Host „with network“ Fachdokument: `integration/ultar-web.md` | Code | Cloud · Inhaber (Tafel) |
 
+### 10. Konto über das Firmenportal und Käufe (`docs/PORTAL-KONTO.md`)
+| # | Was | Wo | Quelle |
+|---|---|---|---|
+| 10.1 | ~~Anmeldung mit dem KM-Kundenkonto (Code/QR), ältere Konten übernehmen, „Meine Ultar-Geräte“ im Portal, Käufe (VPN/Anrufe/Helfer-Schlüssel mit Laufzeit, Apps einmalig)~~ – **gebaut 05.12.** in beiden Repos, Tests grün | Cloud | C |
+| 10.2 | **Ausrollen**: Portal mit `ULTAR_ACCOUNT_PRIVKEY`, Ultar-Server mit `ULTRAOS_PORTAL_PUBKEY`; erst die Geräte aktualisieren, dann `ULTRAOS_PORTAL_ENFORCE=1` (schaltet nicht verbundene Konten ab) | VPS: Inhaber | C |
+| 10.3 | Preise für „Ultar VPN“, „Ultar Anrufe“, „Ultar Helfer-Schlüssel“ (und Premium-Apps) im Portal-Katalog anlegen, Produkte öffentlich schalten | Portal: Inhaber | C |
+| 10.4 | Werkstatt des Helfers: Schlüssel-Funktionen nur mit `account.state` → `has_feature("helper")` anbieten (die Werkstatt gibt es noch nicht) | Cloud | C |
+| 10.5 | Geräte aus dem Portal steuern (Grundlage: Geräte-Ereignisse, Verbund) | Cloud | D |
+
 ## B. Braucht den Inhaber oder Hardware
 
 Zum Abhaken. **F** = Frage (eine Antwort genügt), **H** = Handlung.

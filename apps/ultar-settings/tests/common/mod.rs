@@ -427,6 +427,8 @@ pub fn account(signed_in: bool) -> AccountState {
         error: None,
         attempts_remaining: 3,
         locked_minutes: 0,
+        pairing: None,
+        features: Vec::new(),
     }
 }
 

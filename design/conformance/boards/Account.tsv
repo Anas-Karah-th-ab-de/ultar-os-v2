@@ -36,23 +36,23 @@ Account	34	settings.area	button	الخلايا والحاويات	0	-	1165	1132	
 Account	35	settings.area	button	الطوارئ	0	-	1165	1168	263	32	-	1440	900	dark	ar	40
 Account	36	settings.area	button	حول النظام	0	-	1165	1204	263	32	-	1440	900	dark	ar	40
 Account	37	account.back	button	رجوع إلى الحسابات	0	-	1088	67.19	32	32	11,13,17	1440	900	dark	ar	40
-Account	38	account.username	input	اسم المستخدم	0	-	830	275.73	260	30	177,176,175	1440	900	dark	ar	40
-Account	39	account.password	input	كلمة المرور	0	-	870	342.92	220	30	31,35,44	1440	900	dark	ar	40
-Account	40	account.show	button	إظهار كلمة المرور	0	-	817	341.92	32	32	23,26,33	1440	900	dark	ar	40
-Account	41	account.signin	button	تسجيل الدخول	0	-	988.39	421.11	114.61	32	212,175,55	1440	900	dark	ar	40
-Account	42	account.create	button	إنشاء حساب	0	-	881.77	421.11	98.63	32	31,35,44	1440	900	dark	ar	40
-Account	43	account.server	input	عنوان الخادم	0	-	830	489.3	260	30	199,199,195	1440	900	dark	ar	40
-Account	44	account.copy	button	نسخ رقم Ultar	0	-	685.67	324.39	81.33	32	31,35,44	1440	900	dark	ar	40
-Account	45	account.qr	button	تكبير رمز QR	0	-	548.92	324.39	128.75	32	31,35,44	1440	900	dark	ar	40
-Account	46	account.service	switch	استقبال مكالمات Ultar	0	false	401	386.17	48	32	31,35,44	1440	900	dark	ar	40
-Account	47	account.service	switch	VPN من Ultar	0	true	401	444.75	48	32	23,26,33	1440	900	dark	ar	40
-Account	48	account.service	switch	مشتريات المتجر	0	true	401	503.33	48	32	23,26,33	1440	900	dark	ar	40
-Account	49	account.service	switch	النسخ الاحتياطي	0	false	401	561.91	48	32	31,35,44	1440	900	dark	ar	40
-Account	50	account.service	switch	الترابط عبر الإنترنت	0	true	401	620.48	48	32	23,26,33	1440	900	dark	ar	40
-Account	51	account.changepw	button	تغيير كلمة المرور	0	-	647.13	682.28	119.88	32	31,35,44	1440	900	dark	ar	40
-Account	52	account.signout	button	تسجيل الخروج	0	-	526.78	682.28	112.34	32	31,35,44	1440	900	dark	ar	40
-Account	53	account.delete	button	حذف الحساب	0	-	637.11	722.28	129.89	32	31,35,44	1440	900	dark	ar	40
-Account	54	account.device.signout	button	KM One: تسجيل الخروج منه	0	-	113.33	347.33	133.06	32	23,26,33	1440	900	dark	ar	40
-Account	55	account.device.remove	button	KM One: إزالة	0	-	49	347.33	56.33	32	31,35,44	1440	900	dark	ar	40
-Account	56	account.device.signout	button	ultar-office: تسجيل الخروج منه	0	-	113.33	445.91	133.06	32	23,26,33	1440	900	dark	ar	40
-Account	57	account.device.remove	button	ultar-office: إزالة	0	-	49	445.91	56.33	32	31,35,44	1440	900	dark	ar	40
+Account	38	account.portal	button	تسجيل الدخول بحساب KM	0	-	897.34	321.11	205.66	32	212,175,55	1440	900	dark	ar	40
+Account	39	account.username	input	اسم المستخدم	0	-	830	524.44	260	30	177,176,175	1440	900	dark	ar	40
+Account	40	account.password	input	كلمة المرور	0	-	870	591.63	220	30	31,35,44	1440	900	dark	ar	40
+Account	41	account.show	button	إظهار كلمة المرور	0	-	817	590.63	32	32	23,26,33	1440	900	dark	ar	40
+Account	42	account.server	input	عنوان الخادم	0	-	830	658.81	260	30	199,199,195	1440	900	dark	ar	40
+Account	43	account.copy	button	نسخ رقم Ultar	0	-	685.67	324.39	81.33	32	31,35,44	1440	900	dark	ar	40
+Account	44	account.qr	button	تكبير رمز QR	0	-	548.92	324.39	128.75	32	31,35,44	1440	900	dark	ar	40
+Account	45	account.service	switch	استقبال مكالمات Ultar	0	false	401	386.17	48	32	31,35,44	1440	900	dark	ar	40
+Account	46	account.service	switch	VPN من Ultar	0	true	401	444.75	48	32	23,26,33	1440	900	dark	ar	40
+Account	47	account.service	switch	مشتريات المتجر	0	true	401	503.33	48	32	23,26,33	1440	900	dark	ar	40
+Account	48	account.service	switch	النسخ الاحتياطي	0	false	401	561.91	48	32	31,35,44	1440	900	dark	ar	40
+Account	49	account.service	switch	الترابط عبر الإنترنت	0	true	401	620.48	48	32	23,26,33	1440	900	dark	ar	40
+Account	50	account.changepw	button	تغيير كلمة المرور	0	-	647.13	740.86	119.88	32	31,35,44	1440	900	dark	ar	40
+Account	51	account.signout	button	تسجيل الخروج	0	-	526.78	740.86	112.34	32	31,35,44	1440	900	dark	ar	40
+Account	52	account.delete	button	حذف الحساب	0	-	637.11	780.86	129.89	32	31,35,44	1440	900	dark	ar	40
+Account	53	account.device.signout	button	KM One: تسجيل الخروج منه	0	-	113.33	347.33	133.06	32	23,26,33	1440	900	dark	ar	40
+Account	54	account.device.remove	button	KM One: إزالة	0	-	49	347.33	56.33	32	31,35,44	1440	900	dark	ar	40
+Account	55	account.device.signout	button	ultar-office: تسجيل الخروج منه	0	-	113.33	445.91	133.06	32	23,26,33	1440	900	dark	ar	40
+Account	56	account.device.remove	button	ultar-office: إزالة	0	-	49	445.91	56.33	32	31,35,44	1440	900	dark	ar	40
+Account	57	account.portal.cancel	button	إلغاء	0	-	192.75	683.45	57.03	32	31,35,44	1440	900	dark	ar	40

@@ -112,15 +112,16 @@ pub enum AccountRequest {
         /// Password.
         password: String,
     },
-    /// Create an account.
-    Create {
-        /// User name.
+    /// Sign in with the KM account (company portal); an older account (name and password,
+    /// both optional) is attached once.
+    PortalStart {
+        /// User name of the older account.
         user: String,
-        /// Password.
+        /// Its password.
         password: String,
-        /// Recovery e-mail.
-        email: Option<String>,
     },
+    /// Stop the waiting sign-in with the KM account.
+    PortalCancel,
     /// Sign this device out.
     SignOut,
     /// Change the server (signed out only).

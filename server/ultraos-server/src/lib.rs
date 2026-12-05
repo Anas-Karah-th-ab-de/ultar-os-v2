@@ -43,6 +43,7 @@ pub mod devices;
 pub mod devtoken;
 pub mod entitlements;
 pub mod error;
+pub mod features;
 pub mod files;
 pub mod guard;
 pub mod identity;
@@ -50,6 +51,7 @@ pub mod mesh_binding;
 pub mod migrate;
 mod migrate_v2;
 pub mod msg;
+pub mod portal;
 pub mod pwguard;
 pub mod ratelimit;
 pub mod search;
@@ -100,6 +102,8 @@ pub struct Config {
     pub max_connections: usize,
     /// Connections of one client (trusted proxies exempt).
     pub max_connections_per_peer: usize,
+    /// Accounts through the company portal.
+    pub portal: portal::PortalConfig,
 }
 
 impl Config {
@@ -126,6 +130,7 @@ impl Config {
             devices: device_auth::DeviceConfig::default(),
             max_connections: server::DEFAULT_MAX_CONNECTIONS,
             max_connections_per_peer: server::DEFAULT_MAX_CONNECTIONS_PER_PEER,
+            portal: portal::PortalConfig::default(),
         }
     }
 }
@@ -162,6 +167,8 @@ pub struct AppState {
     pub max_connections: usize,
     /// Connections of one client (trusted proxies exempt).
     pub max_connections_per_peer: usize,
+    /// Accounts through the company portal.
+    pub portal: portal::PortalConfig,
 }
 
 impl AppState {
@@ -185,6 +192,7 @@ impl AppState {
             devices: device_auth::DeviceAuth::new(config.devices, clock),
             max_connections: config.max_connections,
             max_connections_per_peer: config.max_connections_per_peer,
+            portal: config.portal,
         }))
     }
 }
@@ -210,6 +218,11 @@ pub fn router(state: Arc<AppState>) -> Router {
             get(accounts::account_entitlements),
         )
         .route("/v1/account/password", post(accounts::account_password))
+        .route("/v1/account/portal", post(portal::sign_in))
+        .route("/v1/portal/devices", get(portal::devices))
+        .route("/v1/portal/devices/rename", post(portal::rename))
+        .route("/v1/portal/devices/remove", post(portal::remove))
+        .route("/v1/portal/entitlements", post(portal::entitlements))
         .route("/v1/device/challenge", post(device_api::challenge))
         .route("/v1/device/register", post(device_api::register))
         .route("/v1/device/session", post(device_api::session))
