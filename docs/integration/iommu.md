@@ -66,6 +66,4 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
 
 ## Offen
 
-Die Stufen V2 (Domäne je Gerät) und V3 (Fehler-Unterbrechung) stehen in `docs/OFFEN-PLAN.md` nicht als eigene
-Punkte; dort ist nur der Beleg am Gerät als erledigt geführt (4.8c).
 - siehe OFFEN-PLAN 4.9 – IOMMU V2 und V3.
