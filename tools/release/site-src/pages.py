@@ -582,7 +582,7 @@ page("apps", "products", L("المتجر والتطبيقات", "Store and apps"
          [L("المساعد", "Helper", "Helfer"), L("في النظام، مطفأ حتى تشغّله", "In the system, off until you switch it on", "Im System, aus bis zum Einschalten")],
          [L("App-Builder للمطوّرين", "App-Builder for developers", "App-Builder für Entwickler"), L("في المتجر", "In the store", "Im Store")],
          [L("الصور (مع قراءة النص)، الوسائط، الأقراص، الكاميرا", "Images (with text recognition), Media, Disks, Camera", "Bilder (mit Texterkennung), Medien, Datenträger, Kamera"), L("مبنية؛ لم تُختبر بعد على الجهاز", "Built; not yet tested on the device", "Gebaut; am Gerät noch nicht geprüft")],
-         [L("المكتب: PDF وWord وExcel", "Office: PDF, Word, Excel", "Büro: PDF, Word, Excel"), L("مبني؛ لم يُختبر بعد على الجهاز", "Built; not yet tested on the device", "Gebaut; am Gerät noch nicht geprüft")]])]}),
+         [L("المكتب: PDF وWord وExcel", "Office: PDF, Word, Excel", "Büro: PDF, Word, Excel"), L("مكتمل", "Finished", "Fertig")]])]}),
     ("sec", {"body": [("btns", [(L("للمطوّرين", "For developers", "Für Entwickler"), "/developers/", "primary"), (L("الأمان", "Security", "Sicherheit"), "/security/", "")])]}),
 ])
 
