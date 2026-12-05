@@ -169,7 +169,8 @@ fn notes_column(
     Ok(())
 }
 
-/// The head of an app's notifications: its icon, its name (never its id) and the count.
+/// The head of an app's notifications: its icon, its name (never its id) and, for more
+/// than one, how many.
 fn group_head(
     view: &mut View,
     column: NodeId,
@@ -185,8 +186,10 @@ fn group_head(
         .add(row, Icon::new(icon).small().color(ColorRole::TextMuted))?;
     view.ui
         .add_sized(row, heading(name, TypeSize::S12), Sizing::grow(1))?;
-    let count = Label::key_with("desk.cal.group_count", &[("count", &count.to_string())]);
-    view.ui.add(row, small(count))?;
+    if count > 1 {
+        let count = Label::key_with("desk.cal.group_count", &[("count", &count.to_string())]);
+        view.ui.add(row, small(count))?;
+    }
     Ok(())
 }
 
