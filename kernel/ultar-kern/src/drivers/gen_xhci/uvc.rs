@@ -17,8 +17,9 @@
 //! The driver has no interrupts: the host controller is pumped by the node's reads and the
 //! system's tick (`poll`), so [`TDS`] transfers cover more than a tick.
 
+use crate::iommu::dma_alloc;
+use super::free_dma_page;
 use super::{config_ep, ictx, r32, w32, Hc, TRB_CONFIG_EP};
-use crate::mem::alloc_pages;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
@@ -207,7 +208,7 @@ fn select(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), vs: u8, alt: Alt) -> boo
     if config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &[(dci, 5, alt.mps as u32, alt.interval)]).is_err() {
         if let Some(i) = hc.rings.iter().position(|r| r.0 == slot && r.1 == dci) {
             let (_, _, ring) = hc.rings.remove(i);
-            crate::mem::free_page(ring.base);
+            free_dma_page(ring.base);
         }
         return false;
     }
@@ -343,7 +344,7 @@ pub(super) fn remove(hc: &mut Hc, slot: u32) {
     let mut list = CAMS.lock();
     for c in list.iter().filter(|c| c.hc == hc.index && c.slot == slot) {
         crate::kprintln!("[uvc] camera removed");
-        c.pages.iter().copied().for_each(crate::mem::free_page);
+        c.pages.iter().copied().for_each(free_dma_page);
     }
     list.retain(|c| !(c.hc == hc.index && c.slot == slot));
     STREAMING.store(list.iter().any(|c| c.stream.is_some()), Ordering::Relaxed);
@@ -454,7 +455,7 @@ fn start(hc: &mut Hc, id: u64) -> Result<(), CamError> {
     let payload = negotiate(hc, slot, &l).ok_or(CamError::Io)?;
     let mut pages = Vec::new();
     for _ in have..TDS {
-        pages.push(alloc_pages(1).ok_or(CamError::Io)?);
+        pages.push(dma_alloc(hc.dma, 1).ok_or(CamError::Io)?);
     }
     // the pages stay with the camera, also when the stream does not start
     if let Some(c) = CAMS.lock().iter_mut().find(|c| c.id == id) {
@@ -484,7 +485,7 @@ fn start(hc: &mut Hc, id: u64) -> Result<(), CamError> {
 
 /// VS_PROBE (set, get) and VS_COMMIT: returns the payload size per interval the camera needs.
 fn negotiate(hc: &mut Hc, slot: u32, l: &Layout) -> Option<usize> {
-    let buf = alloc_pages(1)?;
+    let buf = dma_alloc(hc.dma, 1)?;
     let len = probe_len(l.uvc);
     let p = probe(len, l.format, l.frame.0);
     let wr = |hc: &mut Hc, cs: u16| {
@@ -503,7 +504,7 @@ fn negotiate(hc: &mut Hc, slot: u32, l: &Layout) -> Option<usize> {
             out = Some(max_payload(&got));
         }
     }
-    crate::mem::free_page(buf);
+    free_dma_page(buf);
     out
 }
 
@@ -521,7 +522,7 @@ fn drop_ep(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), dci: u32) {
     hc.command(inp, (TRB_CONFIG_EP << 10) | (slot << 24));
     if let Some(i) = hc.rings.iter().position(|r| r.0 == slot && r.1 == dci) {
         let (_, _, ring) = hc.rings.remove(i);
-        crate::mem::free_page(ring.base);
+        free_dma_page(ring.base);
     }
 }
 

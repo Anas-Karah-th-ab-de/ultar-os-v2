@@ -9,7 +9,7 @@
 //! Boot-Tastaturen (Zeichen landen in der Konsole) und USB-Sticks/Festplatten (als Datenträger `usbN`).
 
 use crate::driver::{BlockDev, Driver, Result, BLOCK};
-use crate::mem::alloc_pages;
+use crate::iommu::{dma_alloc, DmaDev};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
@@ -74,6 +74,12 @@ const RING: usize = 256;
 /// Entries of the event ring (a camera completes a transfer every 125 µs; four pages).
 const EV_RING: usize = 1024;
 
+/// Gives one DMA page of a controller back (`iommu::dma_free`: out of its domain, IOTLB
+/// invalidated, then freed).
+fn free_dma_page(p: u64) {
+    crate::iommu::dma_free(p, 1)
+}
+
 /// Ring aus TRBs (16 Byte) mit Link-TRB am Ende
 struct Ring {
     base: u64,
@@ -82,8 +88,8 @@ struct Ring {
 }
 
 impl Ring {
-    fn new() -> Option<Ring> {
-        Some(Ring { base: alloc_pages(1)?, idx: 0, cycle: 1 })
+    fn new(dma: DmaDev) -> Option<Ring> {
+        Some(Ring { base: dma_alloc(dma, 1)?, idx: 0, cycle: 1 })
     }
     /// TRB einreihen; liefert seine Adresse
     fn push(&mut self, param: u64, status: u32, control: u32) -> u64 {
@@ -137,6 +143,8 @@ struct Kbd {
 
 struct Hc {
     index: usize,
+    /// The controller as owner of all DMA buffers behind it (class drivers included).
+    dma: DmaDev,
     /// Root ports.
     ports: u32,
     op: u64,
@@ -519,10 +527,10 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
     let ev = hc.command(0, TRB_ENABLE_SLOT << 10).ok_or("Slot freigeben fehlgeschlagen")?;
     let slot = ev.slot();
     let ctx = hc.ctx;
-    let out = alloc_pages(1).ok_or("kein Speicher")?;
-    let inp = alloc_pages(1).ok_or("kein Speicher")?;
+    let out = dma_alloc(hc.dma, 1).ok_or("kein Speicher")?;
+    let inp = dma_alloc(hc.dma, 1).ok_or("kein Speicher")?;
     w64(hc.dcbaa + slot as u64 * 8, out);
-    let ep0 = Ring::new().ok_or("kein Speicher")?;
+    let ep0 = Ring::new(hc.dma).ok_or("kein Speicher")?;
     let ep0_base = ep0.base;
     hc.rings.push((slot, 1, ep0));
     let mps: u32 = match speed {
@@ -543,7 +551,7 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
     w32(e0 + 16, 8);
     hc.command(inp, (TRB_ADDRESS << 10) | (slot << 24)).ok_or("Adresse vergeben fehlgeschlagen")?;
     crate::arch::sleep_us(10_000); // SetAddress-Erholzeit (USB 2.0 9.2.6.3; der USB-2-Hub eines USB-C-Docks braucht sie)
-    let buf = alloc_pages(1).ok_or("kein Speicher")?;
+    let buf = dma_alloc(hc.dma, 1).ok_or("kein Speicher")?;
     // Gerätebeschreibung (erst 8 Byte für die Paketgröße von EP0)
     hc.control(slot, 0x80, 6, 0x0100, 0, 8, buf).ok_or("Gerätebeschreibung fehlt")?;
     let real = unsafe { *((buf + 7) as *const u8) } as u32;
@@ -618,7 +626,7 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
             config_ep(hc, slot, inp, out, speed, &[(dci, 7, mp as u32, interval)])?;
             hc.control(slot, 0x21, 0x0B, 0, d.iface as u16, 0, 0); // SET_PROTOCOL: Boot
             hc.control(slot, 0x21, 0x0A, 0, d.iface as u16, 0, 0); // SET_IDLE
-            let kb = alloc_pages(1).ok_or("kein Speicher")?;
+            let kb = dma_alloc(hc.dma, 1).ok_or("kein Speicher")?;
             hc.kbds.push(Kbd { slot, dci, buf: kb, last: [0; 8] });
             let ring = hc.ring(slot, dci);
             ring.push(kb, 8, (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
@@ -742,7 +750,7 @@ fn config_ep_x(
         w32(sc + 8, (r32(sc + 8) & !(3 << 16)) | (ttt << 16));
     }
     for &(dci, typ, mp, interval) in eps {
-        let ring = Ring::new().ok_or("kein Speicher")?;
+        let ring = Ring::new(hc.dma).ok_or("kein Speicher")?;
         let base = ring.base;
         hc.rings.push((slot, dci, ring));
         let ec = ictx(inp, ctx, dci as usize + 1);
@@ -788,7 +796,7 @@ struct UsbDisk {
 
 impl UsbDisk {
     fn new(hc: &mut Hc, slot: u32, din: u32, dout: u32) -> core::result::Result<UsbDisk, String> {
-        let buf = alloc_pages(17).ok_or("kein Speicher")?;
+        let buf = dma_alloc(hc.dma, 17).ok_or("kein Speicher")?;
         let n = BLOCK.lock().len();
         let mut d = UsbDisk { name: format!("usb{n}"), hc: hc.index, slot, din, dout, sectors: 0, bsize: 512, buf, tag: 1 };
         // Gerät bereit? (TEST UNIT READY, ggf. mehrfach)
@@ -939,21 +947,22 @@ impl Driver for Drv {
             return Err("Rücksetzen hängt".into());
         }
         w32(op + 0x38, max_slots);
-        let dcbaa = alloc_pages(1).ok_or("kein Speicher")?;
+        let dma = DmaDev::of(d);
+        let dcbaa = dma_alloc(dma, 1).ok_or("kein Speicher")?;
         let sp = ((hcs2 >> 27) & 0x1f) | (((hcs2 >> 21) & 0x1f) << 5);
         if sp > 0 {
-            let arr = alloc_pages(1).ok_or("kein Speicher")?;
+            let arr = dma_alloc(dma, 1).ok_or("kein Speicher")?;
             for i in 0..sp.min(512) as u64 {
-                w64(arr + i * 8, alloc_pages(1).ok_or("kein Speicher")?);
+                w64(arr + i * 8, dma_alloc(dma, 1).ok_or("kein Speicher")?);
             }
             w64(dcbaa, arr);
         }
         w64(op + 0x30, dcbaa);
-        let cmd = Ring::new().ok_or("kein Speicher")?;
+        let cmd = Ring::new(dma).ok_or("kein Speicher")?;
         w64(op + 0x18, cmd.base | 1);
         // Ereignisring mit einem Segment
-        let ev = alloc_pages(EV_RING * 16 / 4096).ok_or("kein Speicher")?;
-        let erst = alloc_pages(1).ok_or("kein Speicher")?;
+        let ev = dma_alloc(dma, EV_RING * 16 / 4096).ok_or("kein Speicher")?;
+        let erst = dma_alloc(dma, 1).ok_or("kein Speicher")?;
         w64(erst, ev);
         w32(erst + 8, EV_RING as u32);
         let ir = rt + 0x20;
@@ -967,7 +976,7 @@ impl Driver for Drv {
         }
         crate::kprintln!("[xhci] Controller {:04x}:{:04x}: {} Port(s), {} Slots, Kontext {} Byte", d.vendor, d.device, ports, max_slots, ctx);
         let index = NEXT_HC.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        let mut hc = Hc { index, ports, op, rt, db, ctx, dcbaa, cmd, ev_base: ev, ev_idx: 0, ev_cycle: 1, rings: Vec::new(), pending: VecDeque::new(), kbds: Vec::new(), hubs: Vec::new(), next_hub: 0, keys: VecDeque::new() };
+        let mut hc = Hc { index, dma, ports, op, rt, db, ctx, dcbaa, cmd, ev_base: ev, ev_idx: 0, ev_cycle: 1, rings: Vec::new(), pending: VecDeque::new(), kbds: Vec::new(), hubs: Vec::new(), next_hub: 0, keys: VecDeque::new() };
         // Anschlüsse mit Strom versorgen (falls der Controller das verlangt, HCCPARAMS1.PPC)
         if hcc1 & 8 != 0 {
             for p in 1..=ports {

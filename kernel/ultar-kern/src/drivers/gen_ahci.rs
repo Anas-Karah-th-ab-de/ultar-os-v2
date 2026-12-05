@@ -4,7 +4,7 @@
 //! ohne Linux-Code. SATA-Festplatten/SSDs an jedem AHCI-Controller (PCs, Laptops, Server).
 
 use crate::driver::{BlockDev, Driver, Result, BLOCK};
-use crate::mem::alloc_pages;
+use crate::iommu::{dma_alloc, DmaDev};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
@@ -193,7 +193,7 @@ impl Disk {
 }
 
 /// Port anhalten, Speicher zuweisen, wieder starten (Norm Abschnitt 10.1.2 / 10.3)
-unsafe fn port_init(p: u64) -> Option<(u64, u64, u64)> {
+unsafe fn port_init(dma: DmaDev, p: u64) -> Option<(u64, u64, u64)> {
     w(p + P_CMD, r(p + P_CMD) & !CMD_ST);
     if !wait(|| r(p + P_CMD) & CMD_CR == 0, 500) {
         return None;
@@ -202,9 +202,9 @@ unsafe fn port_init(p: u64) -> Option<(u64, u64, u64)> {
     if !wait(|| r(p + P_CMD) & CMD_FR == 0, 500) {
         return None;
     }
-    let mem = alloc_pages(1)?; // 0x000 Befehlsliste (1 KB), 0x400 FIS-Empfang (256 B)
-    let ctba = alloc_pages(1)?;
-    let data = alloc_pages(MAXB / 4096)?;
+    let mem = dma_alloc(dma, 1)?; // 0x000 Befehlsliste (1 KB), 0x400 FIS-Empfang (256 B)
+    let ctba = dma_alloc(dma, 1)?;
+    let data = dma_alloc(dma, MAXB / 4096)?;
     w(p + P_CLB, mem as u32);
     w(p + P_CLB + 4, (mem >> 32) as u32);
     w(p + P_FB, (mem + 0x400) as u32);
@@ -254,7 +254,7 @@ impl Driver for Drv {
                 if !wait(|| r(p + P_SSTS) & 0xf != 0, 15) || !wait(|| r(p + P_SSTS) & 0xf == 3, 200) {
                     continue;
                 }
-                let Some((clb, ctba, data)) = port_init(p) else {
+                let Some((clb, ctba, data)) = port_init(DmaDev::of(d), p) else {
                     crate::kprintln!("[ahci] Port {i}: lässt sich nicht anhalten");
                     continue;
                 };

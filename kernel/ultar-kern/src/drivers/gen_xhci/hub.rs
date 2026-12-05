@@ -4,8 +4,8 @@
 //! Without this only what was plugged in when the hub itself appeared would work: a keyboard
 //! put into a dock later, or one that takes longer to start than the hub says, was never seen.
 
+use crate::iommu::dma_alloc;
 use super::{attach, r32, Hc, Lage};
-use crate::mem::alloc_pages;
 
 /// Hub class requests (USB 2.0 §11.24.2): SET_FEATURE/CLEAR_FEATURE to a port, GET_STATUS of a port.
 const TO_PORT: u8 = 0x23;
@@ -106,7 +106,7 @@ pub(super) fn start(hc: &mut Hc, mut hub: Hub) {
     if hub.lage.depth >= MAX_DEPTH {
         return crate::kprintln!("[xhci] hub {}: nested too deep", hub.lage.name());
     }
-    let Some(buf) = alloc_pages(1) else { return };
+    let Some(buf) = dma_alloc(hc.dma, 1) else { return };
     hub.buf = buf;
     if !crate::heap::kernel(|| hc.hubs.try_reserve(1).is_ok()) {
         return;

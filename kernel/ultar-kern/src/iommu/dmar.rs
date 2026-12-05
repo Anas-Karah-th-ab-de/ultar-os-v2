@@ -8,8 +8,9 @@ use super::{rd64, Scope, Unit, CAP, UNITS};
 /// the usable RAM that a device of the main board keeps using by DMA – the graphics chip its
 /// stolen memory, USB controllers the firmware's keyboard emulation. The specification requires
 /// them to stay reachable 1:1; without them the graphics chip's firmware loader read nothing
-/// (Beelink: "production key check failed"). Returned as (first, last) byte addresses.
-pub(super) fn reserved_regions(t: u64) -> alloc::vec::Vec<(u64, u64)> {
+/// (Beelink: "production key check failed"). Returned as (first, last) byte addresses with the
+/// devices the region is for (its device scopes): only their domains map it.
+pub(super) fn reserved_regions(t: u64) -> alloc::vec::Vec<Rmrr> {
     // SAFETY: `t` is the DMAR table the firmware handed over; read only inside its own length.
     let len = unsafe { core::ptr::read_unaligned((t + 4) as *const u32) } as u64;
     let mut out = alloc::vec::Vec::new();
@@ -29,12 +30,35 @@ pub(super) fn reserved_regions(t: u64) -> alloc::vec::Vec<(u64, u64)> {
             // SAFETY: as above.
             let last = unsafe { core::ptr::read_unaligned((t + off + 16) as *const u64) };
             if last > first {
-                out.push((first, last));
+                let scopes = if off + slen <= len { scopes(t + off + 24, t + off + slen) } else { alloc::vec::Vec::new() };
+                out.push(Rmrr { first, last, scopes });
             }
         }
         off += slen;
     }
     out
+}
+
+/// One reserved memory region and the devices it is for.
+pub(super) struct Rmrr {
+    pub(super) first: u64,
+    pub(super) last: u64,
+    pub(super) scopes: alloc::vec::Vec<Scope>,
+}
+
+impl Rmrr {
+    /// Whether the region is for the device `bus:dev.func` (named, or behind a named bridge).
+    pub(super) fn for_device(&self, bus: u8, dev: u8, func: u8) -> bool {
+        self.scopes.iter().any(|s| covers(s, bus, dev, func))
+    }
+}
+
+/// Whether the scope `s` names the device `bus:dev.func` or a bridge it lies behind.
+fn covers(s: &Scope, bus: u8, dev: u8, func: u8) -> bool {
+    match *s {
+        Scope::Device { bus: b, dev: d, func: f } => (b, d, f) == (bus, dev, func),
+        Scope::Bridge { first, last } => (first..=last).contains(&bus),
+    }
 }
 
 /// The register bases of all the DMAR's remapping units (no limit: the table's own length bounds
@@ -155,14 +179,7 @@ fn scopes(from: u64, to: u64) -> alloc::vec::Vec<Scope> {
 pub(super) fn owner(units: &[Unit], bus: u8, dev: u8, func: u8) -> Option<usize> {
     let named = units.iter().position(|u| {
         u.segment == 0
-            && u.scopes.iter().any(|s| match *s {
-                Scope::Device {
-                    bus: b,
-                    dev: d,
-                    func: f,
-                } => (b, d, f) == (bus, dev, func),
-                Scope::Bridge { first, last } => (first..=last).contains(&bus),
-            })
+            && u.scopes.iter().any(|s| covers(s, bus, dev, func))
     });
     named.or_else(|| units.iter().position(|u| u.segment == 0 && u.include_all))
 }

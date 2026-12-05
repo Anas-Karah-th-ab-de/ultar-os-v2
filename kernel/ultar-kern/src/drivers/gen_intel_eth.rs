@@ -5,7 +5,7 @@
 //! Auftrag: werkstatt/auftraege/intel-eth.md · Status: ausgeschrieben, in QEMU (e1000, e1000e) geprüft.
 
 use crate::driver::{Driver, NetDev, Result, NET};
-use crate::mem::alloc_pages;
+use crate::iommu::{dma_alloc, DmaDev};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
@@ -136,8 +136,8 @@ impl Driver for Drv {
             w(m, MTA + i * 4, 0);
         }
         // Empfangsring: 32 Deskriptoren à 16 Byte, Puffer 2 KB
-        let rx_ring = alloc_pages(1).ok_or("kein Speicher")?;
-        let rx_bufs = alloc_pages(N * BUF / 4096).ok_or("kein Speicher")?;
+        let rx_ring = dma_alloc(DmaDev::of(d), 1).ok_or("kein Speicher")?;
+        let rx_bufs = dma_alloc(DmaDev::of(d), N * BUF / 4096).ok_or("kein Speicher")?;
         for i in 0..N {
             unsafe { core::ptr::write_volatile((rx_ring + i as u64 * 16) as *mut u64, rx_bufs + (i * BUF) as u64) };
         }
@@ -149,8 +149,8 @@ impl Driver for Drv {
         // EN, BAM (Rundsendungen), SECRC (CRC entfernen), 2-KB-Puffer
         w(m, RCTL, (1 << 1) | (1 << 15) | (1 << 26));
         // Sendering
-        let tx_ring = alloc_pages(1).ok_or("kein Speicher")?;
-        let tx_bufs = alloc_pages(N * BUF / 4096).ok_or("kein Speicher")?;
+        let tx_ring = dma_alloc(DmaDev::of(d), 1).ok_or("kein Speicher")?;
+        let tx_bufs = dma_alloc(DmaDev::of(d), N * BUF / 4096).ok_or("kein Speicher")?;
         w(m, TDBAL, tx_ring as u32);
         w(m, TDBAH, (tx_ring >> 32) as u32);
         w(m, TDLEN, (N * 16) as u32);

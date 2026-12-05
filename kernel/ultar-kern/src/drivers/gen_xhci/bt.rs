@@ -22,8 +22,9 @@
 //! queue (up to [`EV_TDS`] packets) keeps a 257-octet inquiry result from needing 17 rounds.
 //! The ACL endpoint has [`ACL_TDS`] transfers of 1 KiB queued.
 
+use crate::iommu::dma_alloc;
+use super::free_dma_page;
 use super::{config_ep, w32, Desc, Hc, TRB_NORMAL};
-use crate::mem::alloc_pages;
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use spin::Mutex;
@@ -183,7 +184,7 @@ fn parse_version(event: &[u8], plen: usize) -> Option<(u8, u8, alloc::string::St
 /// (Hardware-Variante, Image-Typ 1=Bootloader/2=IML/3=operativ, nötiger Firmware-Dateiname) zurück.
 /// Nach der Norm btintel (Linux) als Beschreibung; eigener Code. Grundlage für die Firmware-Ladung.
 fn intel_version(hc: &mut Hc, slot: u32, ev_dci: u32, ev_mps: usize) -> Option<(u8, u8, alloc::string::String)> {
-    let buf = alloc_pages(1)?;
+    let buf = dma_alloc(hc.dma, 1)?;
     // SAFETY: `buf` ist eine zugeteilte, identisch abgebildete Seite; 4 Byte beschrieben.
     unsafe {
         let p = buf as *mut u8;
@@ -192,7 +193,7 @@ fn intel_version(hc: &mut Hc, slot: u32, ev_dci: u32, ev_mps: usize) -> Option<(
         core::ptr::write(p.add(2), 0x01);
         core::ptr::write(p.add(3), 0xff);
     }
-    let ev = alloc_pages(1);
+    let ev = dma_alloc(hc.dma, 1);
     let out = (|| {
         let ev = ev?;
         hc.control(slot, 0x20, 0, 0, 0, 4, buf)?; // HCI-Befehl als Klassen-Anfrage auf EP0
@@ -216,9 +217,9 @@ fn intel_version(hc: &mut Hc, slot: u32, ev_dci: u32, ev_mps: usize) -> Option<(
         let event = unsafe { core::slice::from_raw_parts(ev as *const u8, got.min(4096)) };
         parse_version(event, plen)
     })();
-    crate::mem::free_page(buf);
+    free_dma_page(buf);
     if let Some(e) = ev {
-        crate::mem::free_page(e);
+        free_dma_page(e);
     }
     out
 }
@@ -248,9 +249,9 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc, vid
             }
         }
     }
-    let pages = [alloc_pages(1), alloc_pages(1), alloc_pages(1)];
+    let pages = [dma_alloc(hc.dma, 1), dma_alloc(hc.dma, 1), dma_alloc(hc.dma, 1)];
     let [Some(ev_buf), Some(in_buf), Some(out_buf)] = pages else {
-        pages.into_iter().flatten().for_each(crate::mem::free_page);
+        pages.into_iter().flatten().for_each(free_dma_page);
         return Err("Bluetooth: no memory");
     };
     let id = NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
@@ -274,7 +275,7 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc, vid
         loader: false,
     };
     if !crate::heap::kernel(|| BTS.lock().try_reserve(1).is_ok()) {
-        [ev_buf, in_buf, out_buf].into_iter().for_each(crate::mem::free_page);
+        [ev_buf, in_buf, out_buf].into_iter().for_each(free_dma_page);
         return Err("Bluetooth: no memory");
     }
     bt.ev.arm_all(hc, slot);
@@ -387,7 +388,7 @@ pub(super) fn remove(hc: &mut Hc, slot: u32) {
     let mut list = BTS.lock();
     for b in list.iter().filter(|b| b.hc == hc.index && b.slot == slot) {
         crate::kprintln!("[bt] hci{}: removed", b.index);
-        [b.ev.buf, b.acl.buf, b.out.1].into_iter().for_each(crate::mem::free_page);
+        [b.ev.buf, b.acl.buf, b.out.1].into_iter().for_each(free_dma_page);
     }
     list.retain(|b| !(b.hc == hc.index && b.slot == slot));
 }

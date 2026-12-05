@@ -12,14 +12,23 @@
 //!   with its own domain id, and how many domain ids the units offer.
 //! * [`outcome`]: the honest overall state of the remapping units – "complete" only when every unit
 //!   the DMAR names translates.
+//! * [`table`]: entering and removing identity pages in a second-level table and walking it, over
+//!   any [`table::Memory`] (the kernel: physical pages; the tests: a map).
+//! * [`space`]: the bookkeeping of one domain – which pages it maps and how many buffers use each,
+//!   so a DMA buffer's pages leave the domain exactly when their last user is freed.
 //!
 //! Source: Intel Virtualization Technology for Directed I/O, Architecture Specification
 //! (public): context entry (9.3), second-level paging entries (9.8), capability register (11.4.2).
 //!
-//! Everything is `no_std`, without `alloc` and without `unsafe`.
+//! Everything is `no_std` and without `unsafe`; only [`space`] uses `alloc`.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
+
+extern crate alloc;
+
+pub mod space;
+pub mod table;
 
 /// Size of a level-1 page (second-level page table entry).
 pub const PAGE_4K: u64 = 0x1000;
