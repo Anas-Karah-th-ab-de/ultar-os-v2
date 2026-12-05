@@ -369,3 +369,32 @@ fn the_bluetooth_page_follows_a_scan_and_says_when_nothing_was_found() {
     assert!(text.contains("desk.bt.not_found"));
     assert!(!text.contains("Progress"));
 }
+
+#[test]
+fn the_bluetooth_page_says_that_a_headset_gives_no_sound_yet() {
+    let mut h = served();
+    {
+        let bt = h.shell.d.svc.bluetooth.as_mut().unwrap();
+        bt.on = true;
+        bt.devices_supported = true;
+    }
+    h.apply(Outcome::surfaces());
+    h.click_popup(Target::TileMore(TileId::Bluetooth));
+    h.take();
+    let headset = |paired: bool| ultar_bus::messages::bluetooth::Device {
+        kind: ultar_bus::messages::bluetooth::DeviceKind::Audio,
+        audio_unsupported: true,
+        paired,
+        ..found("28:9A:4B:53:42:31", "Arctis Nova Pro Wireless", -58)
+    };
+    // found: not offered for pairing; paired earlier (before it was known as a headset):
+    // not shown as a working device either
+    for paired in [false, true] {
+        h.shell.d.svc.set_bt_devices(vec![headset(paired)]);
+        h.apply(Outcome::surfaces());
+        let text = popup_widgets(&h);
+        assert!(text.contains("Arctis Nova Pro Wireless"));
+        assert!(text.contains("desk.bt.audio_unsupported"), "{text}");
+        assert!(!text.contains("desk.bt.found") && !text.contains("desk.bt.paired"));
+    }
+}
