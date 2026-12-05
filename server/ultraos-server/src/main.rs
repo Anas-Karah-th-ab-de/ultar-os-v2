@@ -143,7 +143,24 @@ fn config_from_env(secret: [u8; 32]) -> Config {
             None => tracing::warn!(event = "ignored_setting", key = "ULTRAOS_MAX_CONNECTIONS"),
         }
     }
+    portal_from_env(&mut config.portal);
     config
+}
+
+/// Accounts through the company portal: `ULTRAOS_PORTAL_PUBKEY` (base64, from
+/// `code-craft.tech/api/v1/public/ultar/account-key`) and `ULTRAOS_PORTAL_ENFORCE` (`0` keeps
+/// accounts without portal link working; default: switched off until linked).
+fn portal_from_env(portal: &mut ultraos_server::portal::PortalConfig) {
+    if let Ok(text) = std::env::var("ULTRAOS_PORTAL_PUBKEY") {
+        match ultraos_server::portal::PortalConfig::parse_key(&text) {
+            Some(key) => portal.key = Some(key),
+            None => tracing::warn!(event = "ignored_setting", key = "ULTRAOS_PORTAL_PUBKEY"),
+        }
+    }
+    portal.enforce = std::env::var("ULTRAOS_PORTAL_ENFORCE").map_or(true, |v| v.trim() != "0");
+    if portal.key.is_some() {
+        tracing::info!(event = "portal_accounts", enforce = portal.enforce);
+    }
 }
 
 fn admin(lang: Lang, args: &[String]) -> ExitCode {

@@ -98,6 +98,15 @@ pub enum CloudError {
     KeyStore(crate::keystore::KeyStoreError),
     /// This device is not registered yet.
     NotRegistered,
+    /// The account works only through the company portal: sign in with the portal (an older
+    /// account is attached once) (`portal_required`).
+    PortalRequired,
+    /// The portal customer already has an Ultar account, or the older account belongs to another
+    /// customer (`portal_already_linked`).
+    PortalAlreadyLinked,
+    /// The portal confirmation was refused (expired, used, forged) or the server has no portal
+    /// (`portal_assertion_invalid`, `portal_not_configured`).
+    PortalRejected,
 }
 
 impl CloudError {
@@ -143,6 +152,15 @@ impl CloudError {
             },
             (Some("recovery_pending"), _) => CloudError::RecoveryPending,
             (Some("recovery_unknown"), _) => CloudError::RecoveryUnknown,
+            (Some("portal_required"), _) => CloudError::PortalRequired,
+            (Some("portal_already_linked"), _) => CloudError::PortalAlreadyLinked,
+            (Some("portal_assertion_invalid" | "portal_not_configured"), _) => {
+                CloudError::PortalRejected
+            }
+            // the company portal's spelling
+            (Some("too_many_requests"), _) => CloudError::RateLimited {
+                retry_after_secs: retry_after_secs.unwrap_or(1).max(1),
+            },
             (None, 401) => CloudError::AuthRequired,
             (None, 403) => CloudError::NotEntitled,
             (None, 404) => CloudError::NotFound,
@@ -191,6 +209,9 @@ impl CloudError {
             (CloudError::ServerIdentityMismatch, _) => "cloud.device.server_mismatch",
             (CloudError::KeyStore(_), _) => "cloud.device.key_unusable",
             (CloudError::NotRegistered, _) => "cloud.device.not_registered",
+            (CloudError::PortalRequired, _) => "cloud.portal.required",
+            (CloudError::PortalAlreadyLinked, _) => "cloud.portal.already_linked",
+            (CloudError::PortalRejected, _) => "cloud.portal.rejected",
         }
     }
 

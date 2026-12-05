@@ -43,6 +43,8 @@ fn decode_link(r: &IncomingRequest) -> Option<LinkCall> {
         _ if m == a::Delete::METHOD => LinkCall::Delete(r.decode().ok()?),
         _ if m == a::DeviceSignOut::METHOD => LinkCall::DeviceSignOut(r.decode().ok()?),
         _ if m == a::DeviceRemove::METHOD => LinkCall::DeviceRemove(r.decode().ok()?),
+        _ if m == a::PortalStart::METHOD => LinkCall::PortalStart(r.decode().ok()?),
+        _ if m == a::PortalCancel::METHOD => LinkCall::PortalCancel,
         _ => return None,
     })
 }
@@ -73,7 +75,25 @@ pub(crate) fn serve_link(
     link.refresh();
     bind.sync();
     let _ = session.publish_retained(&link.state(Instant::now()));
-    while let Ok(r) = calls.recv() {
+    loop {
+        // while a sign-in through the portal waits, wake up to ask the portal again
+        let r = match link.next_wake() {
+            Some(at) => match calls.recv_timeout(at.saturating_duration_since(Instant::now())) {
+                Ok(r) => r,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    if link.tick(Instant::now()) {
+                        bind.sync();
+                        let _ = session.publish_retained(&link.state(Instant::now()));
+                    }
+                    continue;
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            },
+            None => match calls.recv() {
+                Ok(r) => r,
+                Err(_) => break,
+            },
+        };
         if crate::link::is_device_method(r.method()) {
             let _ = match crate::link::decode_device(&r) {
                 Some(call) => r.reply(&link.device(call)),

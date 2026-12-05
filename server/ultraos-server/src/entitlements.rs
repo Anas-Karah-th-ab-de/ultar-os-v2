@@ -67,6 +67,12 @@ pub struct DeviceSession {
 /// account must not speak for the new one), and the token must carry the account's current epoch
 /// (a password change ends all earlier tokens).
 pub fn account_token_of(st: &AppState, token: &str) -> Option<(i64, i64)> {
+    account_token_of_any(st, token).filter(|(id, _)| allowed(st, *id))
+}
+
+/// Like [`account_token_of`], also for an account switched off for want of a portal link
+/// ([`crate::portal`]): only for attaching that account to the portal.
+pub fn account_token_of_any(st: &AppState, token: &str) -> Option<(i64, i64)> {
     let claims = auth::verify_token_claims(&st.secret, token)?;
     let issued = claims.expires - crate::accounts::TOKEN_TTL_SECS;
     let row: Option<(i64, i64)> = st
@@ -82,10 +88,20 @@ pub fn account_token_of(st: &AppState, token: &str) -> Option<(i64, i64)> {
         .map(|_| (claims.account_id, issued))
 }
 
+/// False for an account that has to be linked to the portal first (portal enforced, no link).
+fn allowed(st: &AppState, account_id: i64) -> bool {
+    crate::portal::check_linked(st, account_id).is_ok()
+}
+
 /// The device a **device token** stands for. Beyond signature and expiry, the device must still
 /// be active in that account and both the account's and the device's epoch must be the ones the
 /// token was issued under: removal, replacement and password change end the token at once.
 pub fn device_of_token(st: &AppState, token: &str) -> Option<DeviceSession> {
+    device_of_token_any(st, token).filter(|d| allowed(st, d.account_id))
+}
+
+/// Like [`device_of_token`], also for an account switched off for want of a portal link.
+pub fn device_of_token_any(st: &AppState, token: &str) -> Option<DeviceSession> {
     let claims = crate::devtoken::verify(&st.secret, token, st.devices.now_secs())?;
     let row: Option<(i64, i64, i64, i64)> = st
         .db
@@ -116,11 +132,27 @@ pub fn account_of_token(st: &AppState, token: &str) -> Option<i64> {
         .or_else(|| device_of_token(st, token).map(|d| d.account_id))
 }
 
-/// The account of a request with a valid token; `auth_required` otherwise.
+/// Like [`account_of_token`], also for an account switched off for want of a portal link.
+pub fn account_of_token_any(st: &AppState, token: &str) -> Option<i64> {
+    account_token_of_any(st, token)
+        .map(|(id, _)| id)
+        .or_else(|| device_of_token_any(st, token).map(|d| d.account_id))
+}
+
+/// The refusal for a request whose token is not accepted: `portal_required` when the token is
+/// valid but its account still has to be linked to the portal, `auth_required` otherwise.
+fn refused(st: &AppState, headers: &HeaderMap) -> ApiError {
+    match bearer(headers).and_then(|t| account_of_token_any(st, t)) {
+        Some(acc) if !allowed(st, acc) => ApiError::PortalRequired,
+        _ => ApiError::AuthRequired,
+    }
+}
+
+/// The account of a request with a valid token; `auth_required` (or `portal_required`) otherwise.
 pub fn require_account(st: &AppState, headers: &HeaderMap) -> Result<i64, ApiError> {
     bearer(headers)
         .and_then(|t| account_of_token(st, t))
-        .ok_or(ApiError::AuthRequired)
+        .ok_or_else(|| refused(st, headers))
 }
 
 /// Account and issue time of a request that carries a valid account token (a device token is not
@@ -128,7 +160,7 @@ pub fn require_account(st: &AppState, headers: &HeaderMap) -> Result<i64, ApiErr
 pub fn require_account_token(st: &AppState, headers: &HeaderMap) -> Result<(i64, i64), ApiError> {
     bearer(headers)
         .and_then(|t| account_token_of(st, t))
-        .ok_or(ApiError::AuthRequired)
+        .ok_or_else(|| refused(st, headers))
 }
 
 /// The device of a request that carries a valid device token (an account token is not enough);
@@ -136,7 +168,7 @@ pub fn require_account_token(st: &AppState, headers: &HeaderMap) -> Result<(i64,
 pub fn require_device(st: &AppState, headers: &HeaderMap) -> Result<DeviceSession, ApiError> {
     bearer(headers)
         .and_then(|t| device_of_token(st, t))
-        .ok_or(ApiError::AuthRequired)
+        .ok_or_else(|| refused(st, headers))
 }
 
 /// True when the account holds the entitlement.

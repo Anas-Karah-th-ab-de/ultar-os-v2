@@ -341,7 +341,7 @@ fn account_signed_in_clicks() {
     click(&mut app, ok);
     assert_eq!(last(&world), "account.delete");
     assert!(
-        app.view.node(Act::AccountSignIn).is_some(),
+        app.view.node(Act::AccountPortal).is_some(),
         "signed out after delete"
     );
 }
@@ -349,25 +349,16 @@ fn account_signed_in_clicks() {
 #[test]
 fn account_signed_out_clicks() {
     let (world, mut app) = wide("accounts", false);
+    // an older account is optional: name without password is refused before anything is asked
     let user = node(&app, Act::AccountUser);
     click(&mut app, user);
     type_text(&mut app, "anas");
+    let portal = node(&app, Act::AccountPortal);
+    click(&mut app, portal);
+    assert_ne!(last(&world), "account.portal_start anas");
     let pw = node(&app, Act::AccountPassword);
     click(&mut app, pw);
     type_text(&mut app, "Str0ng-Passw0rd");
-    let strength = app
-        .view
-        .live
-        .iter()
-        .filter(|(a, _)| *a == Act::AccountPassword)
-        .map(|(_, n)| *n)
-        .nth(1)
-        .unwrap();
-    assert_eq!(
-        app.ui.progress(strength).unwrap(),
-        Some(1.0),
-        "strength meter follows typing"
-    );
     let show = node(&app, Act::AccountShow);
     click(&mut app, show);
     let revealed = matches!(
@@ -383,40 +374,30 @@ fn account_signed_out_clicks() {
         !app.ui.is_disabled(server),
         "server editable while signed out"
     );
-    let signin = node(&app, Act::AccountSignIn);
-    click(&mut app, signin);
-    assert_eq!(last(&world), "account.sign_in anas");
-    let server = node(&app, Act::AccountServer);
-    assert!(app.ui.is_disabled(server), "server locked while signed in");
-    let out = node(&app, Act::AccountSignOut);
-    click(&mut app, out);
-    assert_eq!(last(&world), "account.sign_out");
+    let portal = node(&app, Act::AccountPortal);
+    click(&mut app, portal);
+    assert_eq!(last(&world), "account.portal_start anas");
+    // waiting: the code with its QR code and a cancel button, no form
+    assert!(
+        app.view.node(Act::AccountUser).is_none(),
+        "no form while waiting"
+    );
+    let cancel = node(&app, Act::AccountPortalCancel);
+    click(&mut app, cancel);
+    assert_eq!(last(&world), "account.portal_cancel");
+    assert!(
+        app.view.node(Act::AccountPortal).is_some(),
+        "back to the form"
+    );
 }
 
 #[test]
-fn account_create_page_and_back() {
+fn account_portal_without_older_account() {
     let (world, mut app) = wide("accounts", false);
-    let create = node(&app, Act::AccountCreate);
-    click(&mut app, create);
-    assert_eq!(app.state.sub, SubPage::CreateAccount);
-    let fields = app.view.dialog_fields.clone();
-    for (f, t) in fields
-        .iter()
-        .zip(["layla", "Passw0rd-123", "Passw0rd-123", ""])
-    {
-        click(&mut app, *f);
-        type_text(&mut app, t);
-    }
-    let ok = node(&app, Act::DialogOk);
-    click(&mut app, ok);
-    assert_eq!(last(&world), "account.create layla");
-    let back = node(&app, Act::AccountBack);
-    click(&mut app, back);
-    assert_ne!(
-        app.state.area,
-        index_of("accounts").unwrap(),
-        "back leaves the page"
-    );
+    let portal = node(&app, Act::AccountPortal);
+    click(&mut app, portal);
+    assert_eq!(last(&world), "account.portal_start ");
+    assert!(app.view.node(Act::AccountPortalCancel).is_some());
 }
 
 #[test]
@@ -585,4 +566,48 @@ fn the_keyboard_alone_opens_a_page_and_changes_its_first_setting() {
         log(&world).last().map(String::as_str),
         Some("settings.set appearance.theme=Text(\"dark\")")
     );
+}
+
+#[test]
+fn account_paid_functions_say_until_when_or_that_they_are_not_bought() {
+    use ultar_bus::messages::account_service::PaidFeature;
+    let world = board_world(3, true);
+    if let Some(a) = world.borrow_mut().account.as_mut() {
+        a.features = vec![
+            PaidFeature {
+                feature: "vpn".into(),
+                until: 4_102_444_800, // 01.01.2100
+            },
+            PaidFeature {
+                feature: "helper".into(),
+                until: 1_000,
+            },
+        ];
+    }
+    let app = app(
+        &world,
+        Lang::De,
+        ThemeKind::Dark,
+        content_size(1440.0, 900.0),
+        "accounts",
+    );
+    // the sublabels of the rows (walk the whole tree)
+    let mut texts = Vec::new();
+    let mut stack = vec![app.ui.root()];
+    while let Some(id) = stack.pop() {
+        if let Some(ultar_ui::widgets::Widget::Row(r)) = app.ui.widget(id) {
+            if let Some(sub) = &r.sublabel {
+                texts.push(sub.resolve(app.ui.translator()).into_owned());
+            }
+        }
+        stack.extend_from_slice(app.ui.children(id));
+    }
+    let all: String = texts
+        .join("\n")
+        .chars()
+        .filter(|c| !matches!(c, '\u{2066}'..='\u{2069}'))
+        .collect();
+    assert!(all.contains("aktiv bis 01.01.2100"), "{all}");
+    assert!(all.contains("Abgelaufen am 01.01.1970"), "{all}");
+    assert!(all.contains("Nicht gekauft"), "calls not bought: {all}");
 }

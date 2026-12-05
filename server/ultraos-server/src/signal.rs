@@ -178,6 +178,10 @@ async fn authenticate(
         extra: b"",
     };
     transcript.verify(&signature).map_err(|_| "auth")?;
+    // calls are a paid function of the portal account
+    if crate::features::require(st, account_id, "calls").is_err() {
+        return Err("not_entitled");
+    }
     confirm(st, device_id, row, account_id)
 }
 

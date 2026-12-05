@@ -91,6 +91,16 @@ pub enum ApiError {
     RecoveryUnknown,
     /// VPN: the internal address pool is used up.
     VpnPoolExhausted,
+    /// The account has to be used through the company portal (sign in there; an older account
+    /// is attached once).
+    PortalRequired,
+    /// The portal confirmation is missing, forged, expired or used before.
+    PortalAssertionInvalid,
+    /// The portal customer already has an Ultar account, or the older account belongs to another
+    /// customer: accounts are never merged.
+    PortalAlreadyLinked,
+    /// The server has no portal key.
+    PortalNotConfigured,
     /// Unexpected server-side failure (details are only in the server log).
     Internal,
 }
@@ -106,6 +116,10 @@ impl ApiError {
             ApiError::InvalidRequest => "invalid_request",
             ApiError::PayloadTooLarge => "payload_too_large",
             ApiError::RangeNotSatisfiable { .. } => "range_not_satisfiable",
+            ApiError::PortalRequired => "portal_required",
+            ApiError::PortalAssertionInvalid => "portal_assertion_invalid",
+            ApiError::PortalAlreadyLinked => "portal_already_linked",
+            ApiError::PortalNotConfigured => "portal_not_configured",
             ApiError::UsernameTaken => "username_taken",
             ApiError::InvalidCredentials => "invalid_credentials",
             ApiError::InvalidWireguardKey => "invalid_wireguard_key",
@@ -165,7 +179,12 @@ impl ApiError {
             | ApiError::RecoveryPending => StatusCode::CONFLICT,
             ApiError::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             ApiError::RangeNotSatisfiable { .. } => StatusCode::RANGE_NOT_SATISFIABLE,
-            ApiError::UsernameTaken | ApiError::DeviceTaken => StatusCode::CONFLICT,
+            ApiError::UsernameTaken | ApiError::DeviceTaken | ApiError::PortalAlreadyLinked => {
+                StatusCode::CONFLICT
+            }
+            ApiError::PortalRequired => StatusCode::FORBIDDEN,
+            ApiError::PortalAssertionInvalid => StatusCode::UNAUTHORIZED,
+            ApiError::PortalNotConfigured => StatusCode::SERVICE_UNAVAILABLE,
             ApiError::TurnNotConfigured | ApiError::VpnPoolExhausted => {
                 StatusCode::SERVICE_UNAVAILABLE
             }
@@ -269,7 +288,7 @@ impl IntoResponse for ApiError {
 mod tests {
     use super::*;
 
-    const ALL: [ApiError; 32] = [
+    const ALL: [ApiError; 36] = [
         ApiError::DeviceNotApproved {
             retry_after_secs: 2,
         },
@@ -311,6 +330,10 @@ mod tests {
         ApiError::InvalidWireguardKey,
         ApiError::TurnNotConfigured,
         ApiError::VpnPoolExhausted,
+        ApiError::PortalRequired,
+        ApiError::PortalAssertionInvalid,
+        ApiError::PortalAlreadyLinked,
+        ApiError::PortalNotConfigured,
         ApiError::Internal,
     ];
 

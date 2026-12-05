@@ -142,6 +142,15 @@ pub async fn password_matches(
     asker: Asker,
     password: String,
 ) -> Result<bool, ApiError> {
+    if password.len() > crate::portal::MAX_ASSERTION {
+        return Ok(false);
+    }
+    // an account of the portal confirms with a fresh sign-in confirmation of its customer
+    if crate::portal::link_of(&st.db.lock(), account_id)?.is_some()
+        && crate::portal::confirms(st, account_id, &password)?
+    {
+        return Ok(true);
+    }
     if password.len() > 256 {
         return Ok(false);
     }
@@ -188,6 +197,10 @@ pub async fn account_register(
     State(st): State<Shared>,
     ApiJson(c): ApiJson<Credentials>,
 ) -> Result<Json<Value>, ApiError> {
+    // with the portal, accounts are created there (e-mail mandatory)
+    if st.portal.key.is_some() {
+        return Err(ApiError::PortalRequired);
+    }
     let Some(username) = canonical_username(&c.username) else {
         return Err(ApiError::InvalidRequest);
     };
@@ -221,13 +234,43 @@ pub async fn account_register(
     session(&st, id, 0)
 }
 
-/// `POST /v1/account/login` — checks the password and returns a session token.
+/// `POST /v1/account/login` — checks the password and returns a session token. With the portal
+/// this sign-in is closed (`portal_required`): an older account is attached once through
+/// `POST /v1/account/portal`.
 pub async fn account_login(
     State(st): State<Shared>,
     client: Option<Extension<ClientAddr>>,
     ApiJson(c): ApiJson<Credentials>,
 ) -> Result<Json<Value>, ApiError> {
-    if c.username.len() > 256 || c.password.len() > 256 {
+    if st.portal.key.is_some() {
+        return Err(ApiError::PortalRequired);
+    }
+    let asker = Asker {
+        client: client.map_or(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), |c| {
+            c.0 .0
+        }),
+        managing: false,
+    };
+    let id = password_account(&st, &c.username, c.password, asker).await?;
+    let epoch: i64 =
+        st.db
+            .lock()
+            .query_row("SELECT token_epoch FROM accounts WHERE id=?1", [id], |r| {
+                r.get(0)
+            })?;
+    session(&st, id, epoch)
+}
+
+/// The account of user name and password; `invalid_credentials` otherwise. An unknown user costs
+/// the same work as a wrong password (no timing difference to tell them apart); failed checks
+/// count against the account's budgets.
+pub async fn password_account(
+    st: &AppState,
+    username: &str,
+    password: String,
+    asker: Asker,
+) -> Result<i64, ApiError> {
+    if username.len() > 256 || password.len() > 256 {
         return Err(ApiError::InvalidCredentials);
     }
     // the canonical name first; an account stored before names were canonical by its exact name
@@ -235,34 +278,27 @@ pub async fn account_login(
         st.db
             .lock()
             .query_row(
-                "SELECT id, pw_hash, token_epoch FROM accounts WHERE username=?1",
+                "SELECT id, pw_hash FROM accounts WHERE username=?1",
                 [name],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
     };
-    let row: Option<(i64, String, i64)> = match canonical_username(&c.username) {
+    let row: Option<(i64, String)> = match canonical_username(username) {
         Some(name) => lookup(&name)?,
         None => None,
     };
     let row = match row {
         Some(row) => Some(row),
-        None => lookup(&c.username)?,
+        None => lookup(username)?,
     };
-    // unknown user: the same work as for a wrong password (no timing difference to tell them apart)
     let (id, hash) = match row {
-        Some((id, hash, epoch)) => (Some((id, epoch)), hash),
+        Some((id, hash)) => (Some(id), hash),
         None => (None, decoy_hash().to_string()),
     };
-    let asker = Asker {
-        client: client.map_or(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), |c| {
-            c.0 .0
-        }),
-        managing: false,
-    };
-    let ok = verify_guarded(&st, id.map(|(id, _)| id), asker, hash, c.password).await?;
+    let ok = verify_guarded(st, id, asker, hash, password).await?;
     match id {
-        Some((id, epoch)) if ok => session(&st, id, epoch),
+        Some(id) if ok => Ok(id),
         _ => Err(ApiError::InvalidCredentials),
     }
 }
@@ -284,6 +320,10 @@ pub async fn account_password(
     ApiJson(p): ApiJson<PasswordChange>,
 ) -> Result<Json<Value>, ApiError> {
     let acc = require_account(&st, &h)?;
+    // the password of a portal account is changed in the portal
+    if crate::portal::link_of(&st.db.lock(), acc)?.is_some() {
+        return Err(ApiError::PortalRequired);
+    }
     if !(8..=256).contains(&p.new_password.len()) {
         return Err(ApiError::InvalidRequest);
     }
@@ -343,7 +383,13 @@ pub async fn account_entitlements(
             channels.push(item);
         }
     }
-    Ok(Json(json!({ "apps": apps, "channels": channels })))
+    let features: Vec<Value> = crate::features::list(&conn, acc)?
+        .into_iter()
+        .map(|(feature, until)| json!({ "feature": feature, "until": until }))
+        .collect();
+    Ok(Json(
+        json!({ "apps": apps, "channels": channels, "features": features }),
+    ))
 }
 
 /// `GET /v1/turn-cred` — short-lived TURN credentials (coturn REST scheme: user = `exp:tag`,
@@ -352,7 +398,9 @@ pub async fn account_entitlements(
 /// linked through it.
 pub async fn turn_cred(State(st): State<Shared>, h: HeaderMap) -> Result<Json<Value>, ApiError> {
     use hmac::{Hmac, Mac};
-    require_account(&st, &h)?;
+    let acc = require_account(&st, &h)?;
+    // calls are a paid function of the portal account
+    crate::features::require(&st, acc, "calls")?;
     if st.turn_secret.is_empty() {
         return Err(ApiError::TurnNotConfigured);
     }
@@ -402,6 +450,8 @@ pub async fn vpn_peer(
     ApiJson(p): ApiJson<PeerReq>,
 ) -> Result<Json<Value>, ApiError> {
     let acc = require_account(&st, &h)?;
+    // the VPN is a paid function of the portal account
+    crate::features::require(&st, acc, "vpn")?;
     if !valid_wireguard_key(&p.pubkey) {
         return Err(ApiError::InvalidWireguardKey);
     }

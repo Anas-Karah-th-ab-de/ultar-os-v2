@@ -22,7 +22,7 @@ use crate::search;
 use rusqlite::{Connection, Transaction};
 
 /// The schema version this build reads and writes.
-pub const LATEST: i64 = 4;
+pub const LATEST: i64 = 5;
 
 /// Brings the database to [`LATEST`]. Idempotent.
 pub fn run(conn: &mut Connection) -> Result<(), DbError> {
@@ -47,6 +47,9 @@ pub fn run(conn: &mut Connection) -> Result<(), DbError> {
     }
     if found < 4 {
         add_column(&tx, "verbund_geraete", "geraet", "TEXT NOT NULL DEFAULT ''")?;
+    }
+    if found < 5 {
+        to_v5(&tx)?;
     }
     if found < LATEST {
         tx.pragma_update(None, "user_version", LATEST)?;
@@ -157,6 +160,29 @@ CREATE INDEX releases_lookup ON releases(channel, created);
 -- Channels that already carried releases were readable by every account; they stay open.
 INSERT OR IGNORE INTO update_channels(name, gated) SELECT DISTINCT channel, 0 FROM releases;
 "#;
+
+/// Schema version 5: accounts through the company portal ([`crate::portal`]). `portal_user` is
+/// the customer account of the portal (one Ultar account each), `email` its e-mail;
+/// `portal_used` remembers sign-in confirmations until they expire; `account_features` holds
+/// the time-limited functions bought in the portal ([`crate::features`]).
+fn to_v5(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    add_column(tx, "accounts", "portal_user", "TEXT")?;
+    add_column(tx, "accounts", "email", "TEXT")?;
+    tx.execute_batch(
+        "CREATE UNIQUE INDEX IF NOT EXISTS accounts_portal_user ON accounts(portal_user)
+             WHERE portal_user IS NOT NULL;
+         CREATE TABLE IF NOT EXISTS portal_used (
+             jti TEXT PRIMARY KEY,
+             exp INTEGER NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS account_features (
+             account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+             feature    TEXT NOT NULL CHECK (feature IN ('vpn','calls','helper')),
+             until      INTEGER NOT NULL,
+             PRIMARY KEY (account_id, feature)
+         );",
+    )
+}
 
 fn to_v1(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     for (column, decl) in STORE_APP_COLUMNS {

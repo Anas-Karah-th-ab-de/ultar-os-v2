@@ -2,14 +2,16 @@
 
 use super::{k, metrics, muted, section, spec, Cx};
 use crate::action::Act;
-use ultar_bus::messages::account_service::{AccountService, AccountState, DeviceEntry, Phase};
+use ultar_bus::messages::account_service::{
+    AccountService, AccountState, DeviceEntry, Pairing, Phase,
+};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::tokens::{Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Badge, BarEdge, Button, ButtonVariant, Card, EmptyState, IconButton, InfoBar, Label, Progress,
-    Row, Switch, Text, TextField, Tone,
+    Badge, BarEdge, Button, ButtonVariant, Card, EmptyState, IconButton, InfoBar, Label, Row,
+    Switch, Text, TextField, Tone,
 };
 
 /// Longest typed user name, password and server address in bytes.
@@ -23,29 +25,6 @@ pub fn service_key(s: AccountService) -> &'static str {
         AccountService::StorePurchases => "app.settings.account.svc.store",
         AccountService::Backup => "app.settings.account.svc.backup",
         AccountService::MeshOverInternet => "app.settings.account.svc.mesh",
-    }
-}
-
-/// Password strength 0–4 (length and character classes); no dictionary, only a hint.
-pub fn strength(password: &str) -> u8 {
-    let n = password.chars().count();
-    if n == 0 {
-        return 0;
-    }
-    let classes = [
-        password.chars().any(|c| c.is_lowercase()),
-        password.chars().any(|c| c.is_uppercase()),
-        password.chars().any(|c| c.is_numeric()),
-        password.chars().any(|c| !c.is_alphanumeric()),
-    ]
-    .iter()
-    .filter(|b| **b)
-    .count();
-    match (n, classes) {
-        (0..=7, _) => 1,
-        (8..=11, 0..=2) => 2,
-        (8..=11, _) | (12.., 0..=1) => 3,
-        _ => 4,
     }
 }
 
@@ -111,9 +90,14 @@ fn state(cx: &Cx<'_>) -> AccountState {
     cx.state.account.state.clone().unwrap_or_default()
 }
 
+/// Signed in with a working account (an older account waiting for the portal link is not).
+fn working(st: &AccountState) -> bool {
+    matches!(st.phase, Phase::SignedIn | Phase::Offline)
+}
+
 fn status_card(cx: &mut Cx<'_>, col: NodeId) -> Result<(), UiError> {
     let st = state(cx);
-    let signed_in = matches!(st.phase, Phase::SignedIn | Phase::Offline);
+    let signed_in = working(&st) || st.phase == Phase::LinkRequired;
     let title = if signed_in { "signed_in" } else { "signed_out" };
     let (card, _) = section(
         cx.ui,
@@ -129,8 +113,10 @@ fn status_card(cx: &mut Cx<'_>, col: NodeId) -> Result<(), UiError> {
             .gap(Space::S12),
     )?;
     status_bar(cx, body, &st)?;
-    if !signed_in {
-        sign_in_form(cx, body, &st)?;
+    match (&st.pairing, st.phase) {
+        (Some(p), Phase::Pairing) => pairing_block(cx, body, p)?,
+        (_, Phase::SignedIn | Phase::Offline) => {}
+        _ => portal_form(cx, body, &st)?,
     }
     let server = TextField::new(k("app.settings.account.server"))
         .labelled()
@@ -157,6 +143,10 @@ fn status_bar(cx: &mut Cx<'_>, body: NodeId, st: &AccountState) -> Result<(), Ui
             Phase::Offline => Some(
                 InfoBar::new(Tone::Warning, k("app.settings.account.offline"))
                     .message(k("app.settings.account.offline.sub")),
+            ),
+            Phase::LinkRequired => Some(
+                InfoBar::new(Tone::Warning, k("app.settings.account.link_required"))
+                    .message(k("app.settings.account.link_required.sub")),
             ),
             Phase::Locked => {
                 let m = st.locked_minutes.to_string();
@@ -195,7 +185,30 @@ fn status_bar(cx: &mut Cx<'_>, body: NodeId, st: &AccountState) -> Result<(), Ui
     Ok(())
 }
 
-fn sign_in_form(cx: &mut Cx<'_>, body: NodeId, st: &AccountState) -> Result<(), UiError> {
+/// Signed out (or an older account waiting for its link): sign in with the KM account of the
+/// company portal. Name and password of an older Ultar account are optional: given, that account
+/// is taken over once.
+fn portal_form(cx: &mut Cx<'_>, body: NodeId, st: &AccountState) -> Result<(), UiError> {
+    muted(cx.ui, body, k("app.settings.account.portal.sub"))?;
+    let portal = Button::new(k("app.settings.account.portal"))
+        .variant(ButtonVariant::Primary)
+        .icon(IconId::Qr);
+    // Boards: the button as wide as its text, at the start edge.
+    let line = cx.ui.add(body, Flex::row())?;
+    let portal = cx.act(line, portal, Act::AccountPortal)?;
+    if st.phase == Phase::Locked || cx.state.account.state.is_none() {
+        cx.ui.set_disabled(portal, true)?;
+    }
+    muted(cx.ui, body, k("app.settings.account.portal.register"))?;
+    // an account signed in here is attached by itself; name and password only for another one
+    if st.phase == Phase::LinkRequired {
+        return Ok(());
+    }
+    cx.ui.add(
+        body,
+        Text::new(k("app.settings.account.older")).spec(spec::label()),
+    )?;
+    muted(cx.ui, body, k("app.settings.account.older.sub"))?;
     let user = TextField::new(k("app.settings.account.user"))
         .labelled()
         .direction(ultar_ui::widgets::TextDirection::Ltr)
@@ -214,39 +227,60 @@ fn sign_in_form(cx: &mut Cx<'_>, body: NodeId, st: &AccountState) -> Result<(), 
     cx.act_sized(line, password, Sizing::grow(1), Act::AccountPassword)?;
     let show = IconButton::new(IconId::Eye, k("app.settings.account.show"));
     cx.act(line, show, Act::AccountShow)?;
-    let meter = cx.ui.add(body, Flex::column())?;
-    let text = muted(cx.ui, meter, k("app.settings.account.strength.0"))?;
-    cx.view.live.push((Act::AccountPassword, text));
-    // Boards: the meter is the 4-point bar alone.
-    let bar = cx.ui.add_sized(
-        meter,
-        Progress::new(k("app.settings.account.strength")).value(0.0),
-        Sizing::AUTO.with_height(Space::S4.points()),
+    Ok(())
+}
+
+/// The waiting sign-in: QR code of the address with the code, the code large, where to type it.
+fn pairing_block(cx: &mut Cx<'_>, body: NodeId, p: &Pairing) -> Result<(), UiError> {
+    let narrow = super::narrow(cx.ui);
+    let line = Flex::row().gap(Space::S16).cross(CrossAlign::Center);
+    let line = cx.ui.add(body, super::reflow(line, narrow))?;
+    match ultar_ui::widgets::QrCode::new(
+        k("app.settings.account.pairing.qr"),
+        p.url_complete.as_bytes(),
+    ) {
+        Ok(qr) => {
+            cx.ui.add(line, qr)?;
+        }
+        Err(_) => {
+            let icon =
+                ultar_ui::widgets::Icon::new(IconId::Qr).name(k("app.settings.account.pairing.qr"));
+            cx.ui.add(line, icon)?;
+        }
+    }
+    let texts = cx
+        .ui
+        .add_sized(line, Flex::column().gap(Space::S4), super::beside(narrow))?;
+    muted(cx.ui, texts, k("app.settings.account.pairing.code"))?;
+    let big = ultar_ui::paint::TextSpec::new(TypeSize::S24)
+        .weight(ultar_ui::text::Weight::Bold)
+        .role(ultar_ui::text::FontRole::Mono);
+    cx.ui
+        .add(texts, Text::new(Label::data(&p.code)).spec(big))?;
+    let minutes = p.minutes_left.to_string();
+    muted(
+        cx.ui,
+        texts,
+        Label::key_with(
+            "app.settings.account.pairing.sub",
+            &[("url", &p.url), ("n", &minutes)],
+        ),
     )?;
-    cx.view.live.push((Act::AccountPassword, bar));
-    let buttons = cx.ui.add(body, Flex::row().gap(Space::S8))?;
-    let sign_in = Button::new(k("app.settings.account.sign_in")).variant(ButtonVariant::Primary);
-    let sign_in = cx.act(buttons, sign_in, Act::AccountSignIn)?;
-    if st.phase == Phase::SigningIn {
-        cx.ui.set_loading(sign_in, true)?;
-    }
-    if st.phase == Phase::Locked || cx.state.account.state.is_none() {
-        cx.ui.set_disabled(sign_in, true)?;
-    }
-    let create = cx.act(
-        buttons,
-        Button::new(k("app.settings.account.create")),
-        Act::AccountCreate,
+    let wait = cx
+        .ui
+        .add(body, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
+    cx.ui.add(
+        wait,
+        Badge::new(k("app.settings.account.pairing.waiting")).tone(Tone::Info),
     )?;
-    if cx.state.account.state.is_none() {
-        cx.ui.set_disabled(create, true)?;
-    }
+    let cancel = Button::new(k("app.settings.cancel"));
+    cx.act(wait, cancel, Act::AccountPortalCancel)?;
     Ok(())
 }
 
 fn account_card(cx: &mut Cx<'_>, col: NodeId) -> Result<(), UiError> {
     let st = state(cx);
-    if !matches!(st.phase, Phase::SignedIn | Phase::Offline) {
+    if !working(&st) {
         let card = cx.ui.add(col, Card::padded())?;
         let empty = EmptyState::new(IconId::Cloud, k("app.settings.account.none"))
             .message(k("app.settings.account.none.sub"));
@@ -294,10 +328,44 @@ fn account_card(cx: &mut Cx<'_>, col: NodeId) -> Result<(), UiError> {
     account_buttons(cx, card)
 }
 
+/// Unix seconds now.
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// The state of a paid function: "active until …", "ran out on …" or "not bought".
+fn paid_label(cx: &Cx<'_>, st: &AccountState, feature: &str) -> Label {
+    let date = |until: u64| {
+        i64::try_from(until)
+            .ok()
+            .and_then(|s| ultar_i18n::Date::from_unix_seconds(s, 0).ok())
+            .map(|d| ultar_i18n::datefmt::format_date_numeric(d, cx.tr))
+            .unwrap_or_default()
+    };
+    match st.features.iter().find(|f| f.feature == feature) {
+        Some(f) if f.until > now_secs() => Label::key_with(
+            "app.settings.account.paid.until",
+            &[("date", &date(f.until))],
+        ),
+        Some(f) => Label::key_with(
+            "app.settings.account.paid.ended",
+            &[("date", &date(f.until))],
+        ),
+        None => k("app.settings.account.paid.none"),
+    }
+}
+
 fn service_rows(cx: &mut Cx<'_>, card: NodeId, st: &AccountState) -> Result<(), UiError> {
     for s in AccountService::ALL {
         let key = service_key(s);
-        let row = Row::new(k(key)).sublabel(k(&format!("{key}.sub")));
+        // VPN and calls are bought in the portal: the row says until when (or that they are not)
+        let sub = match s.paid_feature() {
+            Some(f) => paid_label(cx, st, f),
+            None => k(&format!("{key}.sub")),
+        };
+        let row = Row::new(k(key)).sublabel(sub);
         let row = cx.ui.add(card, row)?;
         let on = st.services.contains(&s);
         let switch = cx.act(row, Switch::new(k(key), on), Act::AccountServiceSwitch(s))?;
@@ -305,6 +373,9 @@ fn service_rows(cx: &mut Cx<'_>, card: NodeId, st: &AccountState) -> Result<(), 
             cx.ui.set_disabled(switch, true)?;
         }
     }
+    // the helper's key functions: bought in the portal, used by the helper (no switch here)
+    let row = Row::new(k("app.settings.account.svc.helper")).sublabel(paid_label(cx, st, "helper"));
+    cx.ui.add(card, row)?;
     Ok(())
 }
 
@@ -478,49 +549,5 @@ fn device_actions(cx: &mut Cx<'_>, item: NodeId, i: usize, d: &DeviceEntry) -> R
         &[("name", &d.name)],
     );
     cx.ui.set_accessible_name(remove, Some(name))?;
-    Ok(())
-}
-
-/// The page "Create account": user name, password twice, optional e-mail.
-pub fn create(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
-    header_row(cx, content)?;
-    let card = cx.ui.add(content, Card::padded())?;
-    cx.ui.add(
-        card,
-        Text::new(k("app.settings.account.create.title")).spec(spec::card_title()),
-    )?;
-    let fields = [
-        ("app.settings.account.user", false),
-        ("app.settings.account.password", true),
-        ("app.settings.account.password_again", true),
-        ("app.settings.account.email", false),
-    ];
-    for (i, (key, secret)) in fields.iter().enumerate() {
-        let field = if *secret {
-            TextField::password(k(key))
-        } else {
-            TextField::new(k(key)).direction(ultar_ui::widgets::TextDirection::Ltr)
-        };
-        let id = cx.act(
-            card,
-            field.labelled().max_len(MAX_FIELD),
-            Act::DialogField(i),
-        )?;
-        cx.view.dialog_fields.push(id);
-    }
-    if let Some(error) = cx.state.dialog.as_ref().and_then(|d| d.error.clone()) {
-        cx.ui.add(
-            card,
-            InfoBar::new(Tone::Danger, crate::i18n::label(&error, cx.tr)),
-        )?;
-    }
-    let buttons = cx.ui.add(card, Flex::row().gap(Space::S8))?;
-    let ok = Button::new(k("app.settings.account.create")).variant(ButtonVariant::Primary);
-    cx.act(buttons, ok, Act::DialogOk)?;
-    cx.act(
-        buttons,
-        Button::new(k("app.settings.cancel")),
-        Act::DialogCancel,
-    )?;
     Ok(())
 }

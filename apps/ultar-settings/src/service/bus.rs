@@ -304,19 +304,10 @@ impl AccountPort for BusAccount {
             AccountRequest::SignIn { user, password } => {
                 call(c, &acc::SignIn { user, password }, t)
             }
-            AccountRequest::Create {
-                user,
-                password,
-                email,
-            } => call(
-                c,
-                &acc::Create {
-                    user,
-                    password,
-                    email,
-                },
-                t,
-            ),
+            AccountRequest::PortalStart { user, password } => {
+                call(c, &acc::PortalStart { user, password }, t)
+            }
+            AccountRequest::PortalCancel => call(c, &acc::PortalCancel {}, t),
             AccountRequest::SignOut => call(c, &acc::SignOut {}, t),
             AccountRequest::SetServer(server) => call(c, &acc::SetServer { server }, t),
             AccountRequest::SetService(service, on) => call(c, &acc::SetService { service, on }, t),
