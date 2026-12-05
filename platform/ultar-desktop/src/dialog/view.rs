@@ -12,7 +12,7 @@ use ultar_i18n::Translator;
 use ultar_ui::geom::Size;
 use ultar_ui::layout::{Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
+use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, Label, Progress, Text, TextField};
@@ -63,10 +63,16 @@ pub fn frame_title(d: &Dialogs, tr: &Translator) -> String {
 
 pub(super) fn texts(view: &mut View, title: Label, text: Label) -> Result<(), UiError> {
     let root = view.ui.root();
-    let heading = TextSpec::new(TypeSize::S17).weight(Weight::Semibold);
+    // a long app name or language breaks the question into lines, it is never cut (S29)
+    let heading = TextSpec::new(TypeSize::S17)
+        .weight(Weight::Semibold)
+        .overflow(Overflow::Wrap);
     view.ui.add(root, Text::new(title).spec(heading))?;
-    view.ui
-        .add(root, Text::new(text).color(ColorRole::TextMuted))?;
+    let body = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
+    view.ui.add(
+        root,
+        Text::new(text).spec(body).color(ColorRole::TextMuted),
+    )?;
     Ok(())
 }
 
@@ -327,7 +333,14 @@ mod asker_tests {
     #[test]
     fn a_caller_is_named_never_shown_raw() {
         let tr = crate::i18n::translator(ultar_i18n::Lang::Ar).unwrap();
-        for raw in ["helper", "system.power", "system.accountd", "app.settings", "org.ultar.camera"] {
+        let callers = [
+            "helper",
+            "system.power",
+            "system.accountd",
+            "app.settings",
+            "org.ultar.camera",
+        ];
+        for raw in callers {
             let name = asker_name(raw, &tr);
             assert!(!name.contains('.') && name != "helper", "{raw} -> {name}");
         }
