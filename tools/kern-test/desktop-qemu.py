@@ -8,7 +8,7 @@ dialogs and the desktop shell from the shipped service files. When the driver pr
   0. takes a screenshot: the session starts locked (`--start-locked-in system`), the lock screen covers
      everything; Space and the test password unlock it,
   1. takes a screenshot: the desktop's bar (token `bar` #12151B over the bottom 56 points) with the
-     brand mark (accent_text #E3C55A) must be on the screen,
+     brand mark (accent_text #D4A72C) must be on the screen,
   2. presses Super+L through the virtual USB keyboard (QEMU monitor `sendkey`): the compositor
      locks, the lock screen covers everything (no bar; the mark of the sign-in heading shows),
   3. presses Space (the cover opens the sign-in), types a wrong password and Enter: still locked,
@@ -44,7 +44,7 @@ args = ["qemu-system-x86_64", "-machine", os.environ.get("MACHINE", "q35"), "-m"
 p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 log = b""
 PROMPT = re.compile(rb"ultar-kern[^\n>]*> ")
-BAR, MARK, GROUND = bytes.fromhex("12151B"), bytes.fromhex("E3C55A"), bytes.fromhex("0B0D11")
+BAR, MARK, GROUND = bytes.fromhex("12151B"), bytes.fromhex("D4A72C"), bytes.fromhex("0B0D11")
 
 
 def read_until(pattern, timeout):

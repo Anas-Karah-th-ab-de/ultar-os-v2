@@ -34,7 +34,7 @@ SERVICES = ["logd", "bus", "settingsd", "devd", "seat", "authd", "compositor", *
 APPS = ["settings", "files", "store", "phone", "browser"]
 # the session on the screen: it starts locked, so the lock screen (ground colour over the whole screen) with
 # the brand mark (accent_text) and no desktop bar (token bar, dark theme)
-WINDOWS = {"bar": bytes.fromhex("12151B"), "mark": bytes.fromhex("E3C55A"), "ground": bytes.fromhex("0B0D11")}
+WINDOWS = {"bar": bytes.fromhex("12151B"), "mark": bytes.fromhex("D4A72C"), "ground": bytes.fromhex("0B0D11")}
 
 
 class Vm:

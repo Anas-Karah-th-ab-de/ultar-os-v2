@@ -25,7 +25,7 @@ VARS = "/usr/share/OVMF/OVMF_VARS_4M.fd"
 WAIT = float(os.environ.get("WAIT", "600"))
 INPUT = os.environ.get("INPUT", "usb")
 # tokens of the desktop (dark theme): the bar, the brand mark (accent_text), the ground of the lock screen
-BAR, MARK, GROUND = bytes.fromhex("12151B"), bytes.fromhex("E3C55A"), bytes.fromhex("0B0D11")
+BAR, MARK, GROUND = bytes.fromhex("12151B"), bytes.fromhex("D4A72C"), bytes.fromhex("0B0D11")
 QCODE = {" ": "spc", "-": "minus", "=": "equal", ".": "dot", ",": "comma", "/": "slash", ";": "semicolon",
          "'": "apostrophe", "[": "bracket_left", "]": "bracket_right", "\\": "backslash", "`": "grave_accent"}
 
