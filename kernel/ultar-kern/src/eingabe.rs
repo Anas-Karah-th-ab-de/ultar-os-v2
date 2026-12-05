@@ -24,6 +24,7 @@ static QUEUES: Mutex<alloc::vec::Vec<(u32, u8, VecDeque<[u8; 24]>)>> = Mutex::ne
 /// Nächste Leser-Nummer (0 = nur schreibend).
 static NAECHSTER: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(1);
 static E0: AtomicBool = AtomicBool::new(false);
+static ERSTE_TASTE: AtomicBool = AtomicBool::new(false);
 /// letzter gemeldeter Mauszustand
 static MX: AtomicI32 = AtomicI32::new(-1);
 static MY: AtomicI32 = AtomicI32::new(-1);
@@ -199,6 +200,11 @@ pub fn pumpen() {
         if st & 0x20 != 0 {
             crate::drivers::ps2maus::byte(b);
             continue;
+        }
+        // one line for the record: the first key byte the programs get (tells a dead keyboard apart
+        // from keys lost above the kernel)
+        if !ERSTE_TASTE.swap(true, Ordering::Relaxed) {
+            crate::kprintln!("[eingabe] i8042: erste Taste roh (Byte {b:#04x}, Status {st:#04x})");
         }
         if b == 0xe0 {
             E0.store(true, Ordering::Relaxed);
