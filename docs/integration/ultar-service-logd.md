@@ -246,7 +246,7 @@ covered by the chain. Fixed (segment seed), test added.
   (`usvc-*`, `ubusd-*`, `ulogd-*`); they are unique per run and never reused. `ultar-service-probe` is a test
   helper (source under `tests/helpers/`); its `--panic` option is the one deliberate `panic!`.
 
-## 8. Review round 3 (`docs/review/services-runde-3.md`) – FIX2
+## 8. Review round 3 (`review report services-runde-3 (git history up to b9056da5)`) – FIX2
 
 | Finding | Fix |
 |---|---|

@@ -1,4 +1,4 @@
-//! Round 4 of the UI review (`docs/review/ui-runde-4.md`): middle click, multi-selection,
+//! Round 4 of the UI review (`review report ui-runde-4 (git history up to b9056da5)`): middle click, multi-selection,
 //! drop targets, changing table rows / tree items / select options, removing and
 //! reordering nodes (W3), unique accessibility identities in every gallery state (W5), the
 //! show-password button by keyboard (W6).

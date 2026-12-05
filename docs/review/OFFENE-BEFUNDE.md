@@ -43,7 +43,7 @@ Abgeglichen am 02.12.2026 gegen den Code. Die früheren Abschnitte nannten Punkt
   (`docs/integration/kernel-memory-groups.md`).
 - Baukasten: kleinere Verhaltensfehler aus `ultar-ui-runde-1.md` (nicht einzeln nachgeprüft).
 
-Fundstellen der Berichte: `docs/review/*-runde-*.md`; Angriffs-Programme: `tools/kern-test/attacks/`.
+Die einzelnen Prüfberichte der Runden (23./24.11.2026) sind am 05.12.2026 entfernt worden und stehen in der Git-Historie (bis b9056da5); geblieben ist `docs/review/ultar-ui-runde-1.md`, weil seine kleineren Befunde nicht einzeln nachgeprüft sind. Angriffs-Programme: `tools/kern-test/attacks/`.
 
 ## Sicherheit P0 – behoben am 28.11.2026
 
@@ -78,7 +78,7 @@ Noch offen dazu: der Anruf-Bildschirm erscheint weiterhin ohne Bindung an ein �
 ## Welle 8 (24.11.2026) – Verlauf
 
 Behoben in `integ/wave8`: S-1, S-2, S-3, S-6, S-16, L-1…L-11, R2-1, Kennungs-Kollision 813 (calld → 829). Berichte:
-`launcher-runde-2.md`, `security-runde-welle-8.md`, `integration-welle-8.md`. Rest (Rolle `ui.call-screen`,
+`launcher-runde-2`, `security-runde-welle-8`, `integration-welle-8` (Git-Historie bis b9056da5). Rest (Rolle `ui.call-screen`,
 `ultar-files --select`) steht in `docs/OFFEN-PLAN.md` (7.4; `--select` zurückgestellt).
 
 ## Geprüft und in Ordnung
