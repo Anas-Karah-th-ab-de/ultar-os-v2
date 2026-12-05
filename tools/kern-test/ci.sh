@@ -88,6 +88,10 @@ else
   echo "ci: TCG (no usable /dev/kvm), SMP=${SMP:-2}"
 fi
 IMG=1 bash scripts/build-kern.sh >/dev/null
+# the kernel under test is the shipped one: built without the laboratory feature ferntest (OFFEN-PLAN 7.1b)
+FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi \
+  || { echo "FAIL  kernel built with ferntest"; exit 1; }
+echo "ok    kernel without ferntest (mark FERNTEST=AUS)"
 # pure display-driver logic (Intel: register layout, takeover, DP/AUX/EDID, link training, C20 PLL, mode set)
 if ! idout=$(cargo test -q --manifest-path drivers/kernel/intel-display/Cargo.toml 2>&1); then
   echo "FAIL  intel-display unit tests"; echo "$idout" | tail -30; exit 1
