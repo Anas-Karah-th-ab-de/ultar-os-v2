@@ -12,3 +12,5 @@ path = "src/lib.rs"
 
 [dependencies]
 ultar-bus = { path = "../../system/core/ultar-bus" }
+# The one-use number of a grant (128 bits from the system's random source, `getrandom(2)`).
+getrandom = "0.2"

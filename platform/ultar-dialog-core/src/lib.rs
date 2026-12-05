@@ -11,7 +11,8 @@ use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
 use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{
-    AskPermission, AuthResult, Authenticate, Decision, ANSWER_WITHIN_MS, MAX_QUEUED,
+    AskPermission, AuthResult, Authenticate, AuthenticateReply, Decision, ANSWER_WITHIN_MS,
+    MAX_QUEUED,
 };
 
 /// Seconds the "keep?" dialog waits (settingsd's `CONFIRM_SECONDS`).
@@ -42,8 +43,9 @@ pub enum Question {
 pub enum Answer {
     /// Permission.
     Permission(Decision),
-    /// Authentication.
-    Authenticate(AuthResult),
+    /// Authentication. The grant in it is always made here, when the answer leaves
+    /// the queue ([`grant_for`]); one passed in is replaced.
+    Authenticate(AuthenticateReply),
     /// Keep (true) or revert (false).
     Keep(bool),
     /// Pair (true) or not (false).
@@ -99,11 +101,31 @@ pub struct Dialogs {
 fn safe(question: &Question) -> Answer {
     match question {
         Question::Permission(_) => Answer::Permission(Decision::Deny),
-        Question::Authenticate(_) => Answer::Authenticate(AuthResult::Cancelled),
+        Question::Authenticate(_) => {
+            Answer::Authenticate(AuthenticateReply::plain(AuthResult::Cancelled))
+        }
         Question::Keep { .. } => Answer::Keep(false),
         Question::BtPair(_) => Answer::BtPair(false),
         Question::Handoff(_) => Answer::Handoff(false),
     }
+}
+
+/// The answer to `ask` as it leaves the dialog: with [`AuthResult::Authorized`] and a subject,
+/// a grant for exactly that subject's digest, with a fresh nonce (128 bits from the system's
+/// random source) and the time it was issued. Without random numbers nobody can be granted
+/// anything: the answer is [`AuthResult::Unavailable`].
+pub fn grant_for(ask: &Authenticate, result: AuthResult) -> AuthenticateReply {
+    if result != AuthResult::Authorized || ask.subject.is_none() {
+        return AuthenticateReply::plain(result);
+    }
+    let mut nonce = [0u8; 16];
+    if getrandom::getrandom(&mut nonce).is_err() {
+        return AuthenticateReply::plain(AuthResult::Unavailable);
+    }
+    let issued_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    AuthenticateReply::to(ask, result, nonce, issued_ms)
 }
 
 impl Dialogs {
@@ -143,6 +165,11 @@ impl Dialogs {
             } else {
                 DialogEffect::Revert(key.clone())
             });
+        } else if let (Question::Authenticate(ask), Answer::Authenticate(reply)) =
+            (question, &answer)
+        {
+            let reply = grant_for(ask, reply.result);
+            out.push(DialogEffect::Reply(id, Answer::Authenticate(reply)));
         } else {
             out.push(DialogEffect::Reply(id, answer));
         }
@@ -258,16 +285,18 @@ impl Dialogs {
         }
         self.checking = false;
         match outcome {
-            Some(AuthOutcome::Granted) => self.answer(Answer::Authenticate(AuthResult::Authorized)),
+            Some(AuthOutcome::Granted) => self.answer(Answer::Authenticate(
+                AuthenticateReply::plain(AuthResult::Authorized),
+            )),
             Some(
                 AuthOutcome::Denied { retry_after_ms } | AuthOutcome::Throttled { retry_after_ms },
             ) => {
                 self.wrong_until = Some(now_ms.saturating_add(retry_after_ms));
                 Vec::new()
             }
-            Some(AuthOutcome::Unavailable) => {
-                self.answer(Answer::Authenticate(AuthResult::Unavailable))
-            }
+            Some(AuthOutcome::Unavailable) => self.answer(Answer::Authenticate(
+                AuthenticateReply::plain(AuthResult::Unavailable),
+            )),
             None => Vec::new(),
         }
     }
@@ -364,6 +393,7 @@ mod tests {
             app_id: "org.ultar.settings".into(),
             app_name: "S".into(),
             action: ultar_bus::Text::key("a"),
+            subject: None,
         });
         d.ask(7, ask, 0);
         assert!(
@@ -380,8 +410,10 @@ mod tests {
         let effects = d.submit_password(Secret::new("pw".into()), 0);
         assert!(matches!(&effects[0], DialogEffect::Verify { user, .. } if user == "anas"));
         assert!(
-            d.answer(Answer::Authenticate(AuthResult::Authorized))
-                .is_empty(),
+            d.answer(Answer::Authenticate(AuthenticateReply::plain(
+                AuthResult::Authorized
+            )))
+            .is_empty(),
             "busy"
         );
         assert!(d
@@ -401,7 +433,7 @@ mod tests {
             d.verified(Some(AuthOutcome::Granted), 1000),
             vec![DialogEffect::Reply(
                 7,
-                Answer::Authenticate(AuthResult::Authorized)
+                Answer::Authenticate(AuthenticateReply::plain(AuthResult::Authorized))
             )]
         );
         assert_eq!(d.method(), Method::Password);
@@ -445,6 +477,57 @@ mod tests {
         assert_eq!(
             d.dismiss(),
             vec![DialogEffect::Reply(4, Answer::BtPair(false))]
+        );
+    }
+
+    #[test]
+    fn a_confirmed_action_gets_a_fresh_grant_bound_to_what_was_shown() {
+        use ultar_bus::messages::sysdialog::ActionSubject;
+        let subject = ActionSubject::new("send_text", &[("number", "+966 5"), ("text", "نعم")]);
+        let ask = Authenticate {
+            app_id: "org.ultar.helper".into(),
+            app_name: "helper".into(),
+            action: ultar_bus::Text::key("agent.action.power_off"),
+            subject: Some(subject.clone()),
+        };
+        let mut d = Dialogs {
+            admin: Some(UserInfo {
+                name: "anas".into(),
+                display_name: "A".into(),
+                has_pin: false,
+                admin: true,
+            }),
+            ..Dialogs::default()
+        };
+        let mut grants = Vec::new();
+        for id in [1, 2] {
+            d.ask(id, Question::Authenticate(ask.clone()), 0);
+            d.submit_password(Secret::new("pw".into()), 0);
+            let effects = d.verified(Some(AuthOutcome::Granted), 0);
+            let Some(DialogEffect::Reply(got, Answer::Authenticate(reply))) = effects.first()
+            else {
+                panic!("no answer: {effects:?}");
+            };
+            assert_eq!((*got, reply.result), (id, AuthResult::Authorized));
+            grants.push(reply.grant.expect("a grant"));
+        }
+        assert!(grants.iter().all(|g| g.digest == subject.digest()));
+        assert_ne!(
+            grants[0].nonce, grants[1].nonce,
+            "every grant its own nonce"
+        );
+        // a grant passed in by whoever answers is not taken over; cancelling gives none
+        d.ask(3, Question::Authenticate(ask), 0);
+        let forged = AuthenticateReply {
+            result: AuthResult::Cancelled,
+            grant: Some(grants[0]),
+        };
+        assert_eq!(
+            d.answer(Answer::Authenticate(forged)),
+            vec![DialogEffect::Reply(
+                3,
+                Answer::Authenticate(AuthenticateReply::plain(AuthResult::Cancelled))
+            )]
         );
     }
 }

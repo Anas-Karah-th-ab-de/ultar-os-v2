@@ -202,9 +202,7 @@ fn dialog(stop: Arc<AtomicBool>, asked: Arc<AtomicUsize>) -> Result<(), String> 
             };
             if request.decode::<Authenticate>().is_ok() {
                 asked.fetch_add(1, Ordering::SeqCst);
-                let _ = request.reply(&AuthenticateReply {
-                    result: AuthResult::Authorized,
-                });
+                let _ = request.reply(&AuthenticateReply::plain(AuthResult::Authorized));
             }
         }
     });

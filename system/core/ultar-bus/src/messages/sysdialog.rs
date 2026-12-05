@@ -118,14 +118,123 @@ pub struct PermissionReply {
 /// `sysdialog.authenticate` – asks an administrator's password before an
 /// administrative action. The dialog names the action and the app; the
 /// password goes from the dialog to `auth.verify`, never to the caller.
+///
+/// Version 2: with a [`subject`](Self::subject) the dialog shows the text made
+/// from the subject ([`Authenticate::shown`], never `action`), and its answer
+/// carries a [`Grant`] bound to that subject's digest – one use, one minute.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Authenticate {
     /// Application id of the requester.
     pub app_id: String,
     /// Name shown in the trusted frame.
     pub app_name: String,
-    /// What will be done (interface text).
+    /// What will be done (interface text); not shown when `subject` is set.
     pub action: Text,
+    /// The exact action the confirmation is for (`None`: an administrative
+    /// action of the caller itself, answered without a grant).
+    pub subject: Option<ActionSubject>,
+}
+
+impl Authenticate {
+    /// The text the dialog shows: made from the subject when there is one, so the
+    /// person sees exactly the data the grant is bound to.
+    pub fn shown(&self) -> Text {
+        match &self.subject {
+            Some(subject) => subject.text(),
+            None => self.action.clone(),
+        }
+    }
+}
+
+/// Key prefix of the text of an action subject (`agent.action.<tool>`).
+pub const ACTION_KEY_PREFIX: &str = "agent.action.";
+/// Domain tag at the start of the canonical encoding of an action subject.
+pub const ACTION_DOMAIN: &[u8] = b"ULTAR-ACTION-1\n";
+/// A grant is good for this long after the dialog issued it.
+pub const GRANT_LIFETIME_MS: u64 = 60_000;
+
+/// One action of the helper (a tool and its arguments), as data – the one source of
+/// both the text the dialog shows and the digest the grant is bound to.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct ActionSubject {
+    /// The tool (`send_text`, `power_off`, ...).
+    pub tool: String,
+    /// Its arguments `(name, value)`, in the order the tool declares them; the values
+    /// are shown verbatim in that order.
+    pub args: Vec<(String, String)>,
+}
+
+fn put(out: &mut Vec<u8>, bytes: &[u8]) {
+    let len = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
+    out.extend_from_slice(&len.to_be_bytes());
+    out.extend_from_slice(bytes);
+}
+
+impl ActionSubject {
+    /// An action of `tool` with `args` (`(name, value)`, in declared order).
+    pub fn new(tool: &str, args: &[(&str, &str)]) -> Self {
+        Self {
+            tool: tool.to_owned(),
+            args: args
+                .iter()
+                .map(|(n, v)| ((*n).to_owned(), (*v).to_owned()))
+                .collect(),
+        }
+    }
+
+    /// The canonical encoding: [`ACTION_DOMAIN`], then the tool, the number of
+    /// arguments and each name and value – every string as its exact UTF-8 bytes
+    /// after a 4-byte big-endian length. No escapes and no Unicode normalisation:
+    /// two subjects encode alike only when every byte is alike.
+    pub fn canonical(&self) -> Vec<u8> {
+        let mut out = ACTION_DOMAIN.to_vec();
+        put(&mut out, self.tool.as_bytes());
+        let count = u32::try_from(self.args.len()).unwrap_or(u32::MAX);
+        out.extend_from_slice(&count.to_be_bytes());
+        for (name, value) in &self.args {
+            put(&mut out, name.as_bytes());
+            put(&mut out, value.as_bytes());
+        }
+        out
+    }
+
+    /// SHA-256 of [`Self::canonical`].
+    pub fn digest(&self) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        Sha256::digest(self.canonical()).into()
+    }
+
+    /// The text the dialog shows: `agent.action.<tool>` with every value verbatim,
+    /// in order.
+    pub fn text(&self) -> Text {
+        let key = format!("{ACTION_KEY_PREFIX}{}", self.tool);
+        self.args.iter().fold(Text::key(&key), |text, (_, value)| {
+            text.with(crate::message::TextArg::Verbatim(value.clone()))
+        })
+    }
+}
+
+/// What the dialog gives for one confirmed action: bound to its digest, usable once
+/// (the nonce), for [`GRANT_LIFETIME_MS`] after `issued_ms`.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Grant {
+    /// [`ActionSubject::digest`] of the action shown.
+    pub digest: [u8; 32],
+    /// 128 bits from the system's random source, made by the dialog.
+    pub nonce: [u8; 16],
+    /// When the dialog issued it, milliseconds since the Unix epoch.
+    pub issued_ms: u64,
+}
+
+impl Grant {
+    /// A grant for `subject`.
+    pub fn new(subject: &ActionSubject, nonce: [u8; 16], issued_ms: u64) -> Self {
+        Self {
+            digest: subject.digest(),
+            nonce,
+            issued_ms,
+        }
+    }
 }
 
 /// How the authentication ended.
@@ -144,17 +253,36 @@ pub enum AuthResult {
 pub struct AuthenticateReply {
     /// The result.
     pub result: AuthResult,
+    /// With [`AuthResult::Authorized`] and a subject: the grant for exactly that
+    /// subject; otherwise `None`.
+    pub grant: Option<Grant>,
 }
 
-macro_rules! version_one {
-    ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
+impl AuthenticateReply {
+    /// An answer without a grant (cancelled, unavailable, or no subject).
+    pub fn plain(result: AuthResult) -> Self {
+        Self {
+            result,
+            grant: None,
+        }
+    }
+
+    /// The answer to `ask`: a grant only when authorised and `ask` names a subject.
+    pub fn to(ask: &Authenticate, result: AuthResult, nonce: [u8; 16], issued_ms: u64) -> Self {
+        let grant = match (&ask.subject, result) {
+            (Some(subject), AuthResult::Authorized) => Some(Grant::new(subject, nonce, issued_ms)),
+            _ => None,
+        };
+        Self { result, grant }
+    }
 }
-version_one!(
-    AskPermission,
-    PermissionReply,
-    Authenticate,
-    AuthenticateReply
-);
+
+macro_rules! version {
+    ($v:literal: $($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = $v; } )* };
+}
+version!(1: AskPermission, PermissionReply);
+// 2: the action subject and the grant bound to it.
+version!(2: Authenticate, AuthenticateReply);
 
 impl Call for AskPermission {
     const SERVICE: &'static str = SERVICE;
@@ -196,8 +324,110 @@ mod tests {
             app_id: "org.ultar.settings".into(),
             app_name: "Settings".into(),
             action: Text::key("settings.users.add"),
+            subject: Some(ActionSubject::new(
+                "send_text",
+                &[("number", "+49 1"), ("text", "سلام")],
+            )),
         };
         assert_eq!(decode::<Authenticate>(&encode(&a).unwrap()).unwrap(), a);
+        let r = AuthenticateReply::to(&a, AuthResult::Authorized, [7; 16], 1);
+        assert_eq!(
+            decode::<AuthenticateReply>(&encode(&r).unwrap()).unwrap(),
+            r
+        );
         const { assert!(ANSWER_WITHIN_MS < CALL_TIMEOUT_MS && CALL_TIMEOUT_MS < 60_000) };
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    #[test]
+    fn the_canonical_encoding_is_fixed_and_its_digest_is_sha256() {
+        let s = ActionSubject::new(
+            "send_text",
+            &[("number", "+966 50 123"), ("text", "مرحبا، غدًا")],
+        );
+        // computed independently (Python hashlib) from the encoding described on `canonical`
+        assert_eq!(
+            hex(&s.canonical()),
+            "554c5441522d414354494f4e2d310a0000000973656e645f7465787400000002\
+             000000066e756d6265720000000b2b39363620353020313233000000047465787400\
+             000015d985d8b1d8add8a8d8a7d88c20d8bad8afd98bd8a7"
+        );
+        assert_eq!(
+            hex(&s.digest()),
+            "977cec9436ceaf12873bb8166bb09df0091a95241adc786b94a7f3762bd440bb"
+        );
+    }
+
+    #[test]
+    fn order_of_arguments_counts() {
+        let a = ActionSubject::new("t", &[("a", "1"), ("b", "2")]);
+        let b = ActionSubject::new("t", &[("b", "2"), ("a", "1")]);
+        let c = ActionSubject::new("t", &[("a", "2"), ("b", "1")]);
+        assert_ne!(a.digest(), b.digest());
+        assert_ne!(a.digest(), c.digest());
+        assert_eq!(a.digest(), a.clone().digest());
+    }
+
+    #[test]
+    fn separators_and_escapes_inside_values_cannot_shift_a_boundary() {
+        let pairs: [(ActionSubject, ActionSubject); 5] = [
+            (
+                ActionSubject::new("t", &[("text", "x;y=z")]),
+                ActionSubject::new("t", &[("text", "x"), ("y", "z")]),
+            ),
+            (
+                ActionSubject::new("t", &[("a", "b\0c")]),
+                ActionSubject::new("t", &[("a", "b"), ("c", "")]),
+            ),
+            (
+                ActionSubject::new("ab", &[]),
+                ActionSubject::new("a", &[("b", "")]),
+            ),
+            (
+                ActionSubject::new("t", &[("a", "\"q\"")]),
+                ActionSubject::new("t", &[("a", "\\\"q\\\"")]),
+            ),
+            (
+                ActionSubject::new("t", &[("a", "line\nnext")]),
+                ActionSubject::new("t", &[("a", "line\\nnext")]),
+            ),
+        ];
+        for (one, other) in pairs {
+            assert_ne!(one.canonical(), other.canonical(), "{one:?} / {other:?}");
+            assert_ne!(one.digest(), other.digest());
+        }
+    }
+
+    #[test]
+    fn unicode_is_hashed_as_its_exact_bytes() {
+        let arabic = ActionSubject::new("send_text", &[("text", "أرسل إلى أحمد")]);
+        // the same letters with an invisible right-to-left mark are another action
+        let marked = ActionSubject::new("send_text", &[("text", "أرسل إلى\u{200f} أحمد")]);
+        assert_ne!(arabic.digest(), marked.digest());
+        // no normalisation: é composed and decomposed differ
+        let composed = ActionSubject::new("t", &[("a", "\u{e9}")]);
+        let decomposed = ActionSubject::new("t", &[("a", "e\u{301}")]);
+        assert_ne!(composed.digest(), decomposed.digest());
+        // what is shown is exactly what is hashed: the values, verbatim, in order
+        let text = arabic.text();
+        assert_eq!(text.key, "agent.action.send_text");
+        assert_eq!(
+            text.args,
+            vec![crate::message::TextArg::Verbatim("أرسل إلى أحمد".into())]
+        );
+        let ask = Authenticate {
+            app_id: "org.ultar.helper".into(),
+            app_name: "helper".into(),
+            action: Text::key("something.else"),
+            subject: Some(arabic.clone()),
+        };
+        assert_eq!(ask.shown(), arabic.text());
+        let r = AuthenticateReply::to(&ask, AuthResult::Authorized, [1; 16], 5);
+        assert_eq!(r.grant.map(|g| g.digest), Some(arabic.digest()));
+        let no = AuthenticateReply::to(&ask, AuthResult::Cancelled, [1; 16], 5);
+        assert_eq!(no.grant, None);
     }
 }

@@ -13,6 +13,9 @@ path = "src/lib.rs"
 [dependencies]
 serde = { version = "1", default-features = false, features = ["derive", "alloc", "std"] }
 postcard = { version = "1", default-features = false, features = ["alloc"] }
+# SHA-256 of a confirmed action (`sysdialog::ActionSubject::digest`): the confirmation is bound
+# to exactly the action shown.
+sha2 = "0.10"
 # `poll` for the listener gates (system HAL, area 3).
 ultar-sys = { path = "../../hal/ultar-sys" }
 # The texts that come with a contract (`locales/agent`, `locales/foreign`) as catalog parts:

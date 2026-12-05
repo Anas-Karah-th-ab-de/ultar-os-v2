@@ -173,3 +173,19 @@ pub fn connect(socket: &Path, identity: &str) -> Client {
     };
     Client::connect(socket, options).unwrap()
 }
+
+/// The system dialog's answer to `ask` as the real one gives it (`ultar-dialog-core`): when
+/// authorised and `ask` names a subject, a grant bound to that subject's digest, issued now,
+/// with a nonce of its own (a counter here; the real dialog takes 128 random bits).
+pub fn dialog_answer(
+    ask: &ultar_bus::messages::sysdialog::Authenticate,
+    result: ultar_bus::messages::sysdialog::AuthResult,
+) -> ultar_bus::messages::sysdialog::AuthenticateReply {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let mut nonce = [0u8; 16];
+    nonce[..8].copy_from_slice(&NEXT.fetch_add(1, Ordering::SeqCst).to_be_bytes());
+    let issued_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    ultar_bus::messages::sysdialog::AuthenticateReply::to(ask, result, nonce, issued_ms)
+}

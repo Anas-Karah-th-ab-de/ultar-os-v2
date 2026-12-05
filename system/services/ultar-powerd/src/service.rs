@@ -219,6 +219,7 @@ fn end_machine(
             app_id: caller.to_owned(),
             app_name: caller.to_owned(),
             action: Text::key(key),
+            subject: None,
         };
         match client.call(&ask, DIALOG_WAIT).map(|r| r.result) {
             Ok(AuthResult::Authorized) => {}
