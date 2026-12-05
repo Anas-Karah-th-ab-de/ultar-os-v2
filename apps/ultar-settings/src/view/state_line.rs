@@ -30,7 +30,10 @@ pub(crate) fn line(tr: &Translator, state: &State, id: &str) -> Option<Label> {
 /// The Wi-Fi network with its signal; the summary's word otherwise.
 fn wifi(state: &State) -> Label {
     let net = state.status.net.as_ref();
-    match (net.and_then(|n| n.ssid.as_ref()), net.and_then(|n| n.signal_percent)) {
+    match (
+        net.and_then(|n| n.ssid.as_ref()),
+        net.and_then(|n| n.signal_percent),
+    ) {
         (Some(name), Some(signal)) => Label::key_with(
             "app.settings.home.net.signal",
             &[("name", name), ("signal", &signal.min(100).to_string())],
@@ -66,7 +69,10 @@ fn sound(state: &State) -> Label {
     match &state.status.audio {
         None => k(MISSING),
         Some(a) if !a.present => k("app.settings.home.sound.none"),
-        Some(a) if a.muted => Label::key_with("app.settings.home.sound.muted", &[("output", &a.output_name)]),
+        Some(a) if a.muted => Label::key_with(
+            "app.settings.home.sound.muted",
+            &[("output", &a.output_name)],
+        ),
         Some(a) => Label::key_with(
             "app.settings.home.sound.volume",
             &[

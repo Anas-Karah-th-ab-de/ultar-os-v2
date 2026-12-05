@@ -69,7 +69,10 @@ impl Fix {
 
     /// The fix only opens the area's page.
     pub fn opens_page(&self) -> bool {
-        matches!(self, Fix::ChooseNetwork | Fix::ChooseOutput | Fix::PairDevice)
+        matches!(
+            self,
+            Fix::ChooseNetwork | Fix::ChooseOutput | Fix::PairDevice
+        )
     }
 
     /// Catalog key of its button (`app.settings.fix.<id>`).
@@ -160,7 +163,10 @@ pub fn run(state: &State, id: &str) -> Option<Vec<Step>> {
             let a = s.audio.as_ref()?;
             vec![
                 ("card", check(a.present, None)),
-                ("output", check(!a.output_name.is_empty(), Some(Fix::ChooseOutput))),
+                (
+                    "output",
+                    check(!a.output_name.is_empty(), Some(Fix::ChooseOutput)),
+                ),
                 ("muted", check(!a.muted, Some(Fix::Unmute))),
                 ("volume", check(a.volume_percent > 0, Some(Fix::VolumeUp))),
             ]
@@ -187,7 +193,10 @@ pub fn run(state: &State, id: &str) -> Option<Vec<Step>> {
             // every display shows a picture: it has a resolution
             let shows = d.displays.iter().all(|e| !e.resolution.is_empty());
             vec![
-                ("found", check(!d.displays.is_empty(), Some(Fix::DetectDisplays))),
+                (
+                    "found",
+                    check(!d.displays.is_empty(), Some(Fix::DetectDisplays)),
+                ),
                 ("mode", check(shows, Some(Fix::DetectDisplays))),
                 ("brightness", check(!dark, Some(Fix::Brighter))),
             ]
@@ -267,7 +276,10 @@ mod tests {
     #[test]
     fn every_check_and_fix_has_its_words() {
         const CHECKS: [(&str, &[&str]); 5] = [
-            ("wifi", &["adapter", "radio", "network", "address", "internet"]),
+            (
+                "wifi",
+                &["adapter", "radio", "network", "address", "internet"],
+            ),
             ("network", &["adapter", "cable", "address", "internet"]),
             ("sound", &["card", "output", "muted", "volume"]),
             ("bluetooth", &["adapter", "switch", "radio", "device"]),
@@ -293,7 +305,11 @@ mod tests {
                 assert!(AREAS.contains(&area));
                 for id in ids {
                     for verdict in [Verdict::Ok, Verdict::Problem] {
-                        let step = Step { id, verdict, fix: None };
+                        let step = Step {
+                            id,
+                            verdict,
+                            fix: None,
+                        };
                         has(&step.name_key(area));
                         has(&step.result_key(area));
                     }

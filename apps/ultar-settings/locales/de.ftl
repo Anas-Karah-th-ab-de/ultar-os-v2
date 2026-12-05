@@ -1013,3 +1013,4 @@ app.settings.check.displays.brightness.ok = Hell genug
 app.settings.check.displays.brightness.problem = Ein Bildschirm ist fast dunkel.
 app.settings.history.on = An
 app.settings.history.off = Aus
+app.settings.history.list = Alle Änderungen

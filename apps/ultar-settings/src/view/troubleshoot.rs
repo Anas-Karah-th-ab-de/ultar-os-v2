@@ -25,7 +25,11 @@ pub(crate) fn entry(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         .sublabel(k("app.settings.fix.entry"))
         .last();
     let row = cx.ui.add(card, row)?;
-    cx.act(row, Button::new(k("app.settings.fix.start")), Act::Troubleshoot)?;
+    cx.act(
+        row,
+        Button::new(k("app.settings.fix.start")),
+        Act::Troubleshoot,
+    )?;
     Ok(())
 }
 
@@ -64,7 +68,11 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
             .add(row, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
         let (icon, colour, word) = match step.verdict {
             Verdict::Ok => (IconId::Check, ColorRole::Success, "app.settings.fix.ok"),
-            Verdict::Problem => (IconId::Warning, ColorRole::Warning, "app.settings.fix.problem"),
+            Verdict::Problem => (
+                IconId::Warning,
+                ColorRole::Warning,
+                "app.settings.fix.problem",
+            ),
             Verdict::Waits => (IconId::Ring, ColorRole::TextMuted, "app.settings.fix.waits"),
         };
         cx.ui
@@ -89,7 +97,12 @@ fn head(cx: &mut Cx<'_>, content: NodeId, area_key: &str) -> Result<(), UiError>
         Flex::row().gap(Space::S8).cross(CrossAlign::Center),
     )?;
     let back = IconButton::new(IconId::Back, k("app.settings.back"));
-    cx.act_sized(row, back, Sizing::width(touch).with_height(touch), Act::Crumb(1))?;
+    cx.act_sized(
+        row,
+        back,
+        Sizing::width(touch).with_height(touch),
+        Act::Crumb(1),
+    )?;
     let title = Label::key_with("app.settings.fix.page", &[("area", &cx.tr.t(area_key))]);
     cx.ui
         .add(row, Text::new(title).spec(super::spec::page_title()))?;

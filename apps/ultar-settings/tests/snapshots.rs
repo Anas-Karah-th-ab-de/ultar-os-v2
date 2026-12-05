@@ -89,8 +89,18 @@ fn the_start_page_search_history_and_solver_match_their_references() {
         for (size_name, size) in [("compact", COMPACT), ("wide", content_size(1440.0, 900.0))] {
             let world = living_world();
             // the stored theme is the variant's: a click lets the window follow settingsd
-            let word = if v.1 == ThemeKind::Light { "light" } else { "dark" };
-            for item in world.borrow_mut().panels.iter_mut().flatten().flat_map(|p| p.items.iter_mut()) {
+            let word = if v.1 == ThemeKind::Light {
+                "light"
+            } else {
+                "dark"
+            };
+            for item in world
+                .borrow_mut()
+                .panels
+                .iter_mut()
+                .flatten()
+                .flat_map(|p| p.items.iter_mut())
+            {
                 if item.key == ultar_look::keys::THEME {
                     item.value = ultar_bus::messages::settings::SettingValue::Text(word.into());
                 }
@@ -106,7 +116,11 @@ fn the_start_page_search_history_and_solver_match_their_references() {
             }
             let field = search.view.search.expect("search");
             click(&mut search, field);
-            let word = search.ui.translator().t("app.settings.search.suggest.2").into_owned();
+            let word = search
+                .ui
+                .translator()
+                .t("app.settings.search.suggest.2")
+                .into_owned();
             type_text(&mut search, &word);
             pages.push(("search", search));
             world.borrow_mut().net = Some(ultar_bus::messages::net::NetState {

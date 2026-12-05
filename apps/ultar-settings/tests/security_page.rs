@@ -80,7 +80,10 @@ fn privacy_links_to_the_history_and_does_not_repeat_it() {
     }];
     let mut app = page(&world);
     assert!(app.view.node(Act::HistoryUndo(0)).is_none(), "not repeated");
-    let link = app.view.node(Act::OpenHistory).expect("the way to the history");
+    let link = app
+        .view
+        .node(Act::OpenHistory)
+        .expect("the way to the history");
     click(&mut app, link);
     assert_eq!(
         ultar_settings::areas::AREAS[app.state.area].id,
@@ -89,7 +92,10 @@ fn privacy_links_to_the_history_and_does_not_repeat_it() {
     );
     assert!(app.view.node(Act::HistoryUndo(0)).is_some(), "listed there");
     let group = ultar_settings::areas::group_of(app.state.area);
-    assert_eq!(group.map(|g| ultar_settings::areas::GROUPS[g].id), Some("security"));
+    assert_eq!(
+        group.map(|g| ultar_settings::areas::GROUPS[g].id),
+        Some("security")
+    );
 }
 
 /// S24: allowed unsigned packages – the line offers "Forbid again", which sets the setting

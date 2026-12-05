@@ -14,7 +14,13 @@ use ultar_settings::App;
 use ultar_ui::tokens::ThemeKind;
 
 fn home(world: &ultar_settings::service::fake::Shared, lang: Lang) -> App {
-    app(world, lang, ThemeKind::Dark, content_size(1440.0, 900.0), "home")
+    app(
+        world,
+        lang,
+        ThemeKind::Dark,
+        content_size(1440.0, 900.0),
+        "home",
+    )
 }
 
 fn texts(app: &mut App) -> Vec<String> {
@@ -24,7 +30,10 @@ fn texts(app: &mut App) -> Vec<String> {
         .flat_map(|n| [n.name.clone(), n.value.clone()])
         .flatten()
         // without the isolation marks around the data in a text
-        .map(|l| l.resolve(app.ui.translator()).replace(['\u{2068}', '\u{2069}'], ""))
+        .map(|l| {
+            l.resolve(app.ui.translator())
+                .replace(['\u{2068}', '\u{2069}'], "")
+        })
         .collect()
 }
 
@@ -50,7 +59,14 @@ fn the_start_page_greets_and_shows_six_cards_from_the_real_states() {
     assert!(shows(&mut app, "Hello, Anas"), "{:?}", texts(&mut app));
     assert_eq!(
         cards(&app),
-        ["wifi", "sound", "appearance", "privacy", "updates", "storage"]
+        [
+            "wifi",
+            "sound",
+            "appearance",
+            "privacy",
+            "updates",
+            "storage"
+        ]
     );
     for line in ["Werkstatt · signal 71 %", "Speakers · 40 %"] {
         assert!(shows(&mut app, line), "{line} in {:?}", texts(&mut app));
@@ -79,7 +95,11 @@ fn the_security_card_is_green_only_when_everything_is_proven() {
     let mut app = home(&world, Lang::En);
     assert_eq!(standing(&app.state), Standing::Tasks(1));
     assert!(shows(&mut app, "1 thing needs you"));
-    let proven = app.ui.translator().t("app.settings.security.proven").into_owned();
+    let proven = app
+        .ui
+        .translator()
+        .t("app.settings.security.proven")
+        .into_owned();
     assert!(!shows(&mut app, &proven), "no green mark");
     // up to date: every line proven
     world.borrow_mut().update_phase = Some(("update.state.idle".into(), None));
@@ -98,7 +118,11 @@ fn install_now_installs_the_downloaded_release() {
     let mut app = home(&world, Lang::En);
     let install = app.view.node(Act::UpdateInstall).expect("Install now");
     click(&mut app, install);
-    assert!(log(&world).iter().any(|l| l == "update.apply"), "{:?}", log(&world));
+    assert!(
+        log(&world).iter().any(|l| l == "update.apply"),
+        "{:?}",
+        log(&world)
+    );
     assert_eq!(
         app.state.drivers.firmware.as_ref().map(|f| f.0.as_str()),
         Some("update.state.applying")
@@ -113,11 +137,17 @@ fn the_last_changes_are_five_with_take_back_and_show_all() {
     assert!(app.view.node(Act::HistoryUndo(5)).is_none(), "five at most");
     let undo = app.view.node(Act::HistoryUndo(0)).expect("take back");
     click(&mut app, undo);
-    assert!(log(&world).iter().any(|l| l == "settings.undo 7"), "the newest");
+    assert!(
+        log(&world).iter().any(|l| l == "settings.undo 7"),
+        "the newest"
+    );
     let all = app.view.node(Act::OpenHistory).expect("Show all");
     click(&mut app, all);
     assert_eq!(AREAS[app.state.area].id, "history");
-    assert!(app.view.node(Act::HistoryUndo(6)).is_some(), "all seven there");
+    assert!(
+        app.view.node(Act::HistoryUndo(6)).is_some(),
+        "all seven there"
+    );
 }
 
 #[test]

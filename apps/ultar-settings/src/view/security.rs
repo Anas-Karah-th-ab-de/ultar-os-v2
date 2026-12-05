@@ -136,11 +136,12 @@ fn history_card(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         cx.ui.add(content, bar)?;
         return Ok(());
     }
+    // the page's title already asks "What changed?": the card names its list
     let (card, _) = section(
         cx.ui,
         content,
         Sizing::AUTO,
-        k("app.settings.history.title"),
+        k("app.settings.history.list"),
         Some(k("app.settings.history.sub")),
     )?;
     history_rows(cx, card, SHOWN_CHANGES)

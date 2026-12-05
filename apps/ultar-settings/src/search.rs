@@ -122,8 +122,8 @@ pub fn area_matches(tr: &Translator, state: &State, index: usize, query: &Query)
         return false;
     };
     let own = query.matches(&tr.t(&area.label_key()));
-    let group = crate::areas::group_of(index)
-        .is_some_and(|g| query.matches(&tr.t(&GROUPS[g].label_key())));
+    let group =
+        crate::areas::group_of(index).is_some_and(|g| query.matches(&tr.t(&GROUPS[g].label_key())));
     let synonym = synonyms(tr, area.id).iter().any(|s| query.matches(s));
     own || group || synonym || !rows_of(tr, state, index, query).is_empty()
 }
@@ -176,9 +176,18 @@ mod tests {
     #[test]
     fn arabic_is_compared_without_marks_and_in_one_form() {
         // "وَايْ فَايْ" with vowel marks, alef with hamza, ta marbuta
-        assert_eq!(fold("\u{0648}\u{064E}\u{0627}\u{064A}\u{0652}"), "\u{0648}\u{0627}\u{064A}");
-        assert_eq!(fold("\u{0623}\u{0645}\u{0627}\u{0646}"), fold("\u{0627}\u{0645}\u{0627}\u{0646}"));
-        assert_eq!(fold("\u{0634}\u{0628}\u{0643}\u{0629}"), "\u{0634}\u{0628}\u{0643}\u{0647}");
+        assert_eq!(
+            fold("\u{0648}\u{064E}\u{0627}\u{064A}\u{0652}"),
+            "\u{0648}\u{0627}\u{064A}"
+        );
+        assert_eq!(
+            fold("\u{0623}\u{0645}\u{0627}\u{0646}"),
+            fold("\u{0627}\u{0645}\u{0627}\u{0646}")
+        );
+        assert_eq!(
+            fold("\u{0634}\u{0628}\u{0643}\u{0629}"),
+            "\u{0634}\u{0628}\u{0643}\u{0647}"
+        );
         assert_eq!(fold("  Wi-Fi   Network "), "wi-fi network");
     }
 

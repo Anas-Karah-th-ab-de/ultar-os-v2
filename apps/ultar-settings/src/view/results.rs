@@ -34,7 +34,10 @@ pub fn hits(ui: &Ui, state: &State) -> Hits {
 
 /// Builds the results.
 pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
-    let title = Label::key_with("app.settings.search.title", &[("query", cx.state.query.trim())]);
+    let title = Label::key_with(
+        "app.settings.search.title",
+        &[("query", cx.state.query.trim())],
+    );
     cx.ui
         .add(content, Text::new(title).spec(super::spec::page_title()))?;
     let hits = hits(cx.ui, cx.state);
@@ -42,8 +45,16 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         return empty(cx, content);
     }
     if !hits.areas.is_empty() {
-        let (card, _) = section(cx.ui, content, Sizing::AUTO, k("app.settings.search.areas"), None)?;
-        let list = cx.ui.add(card, List::new().name(k("app.settings.search.areas")))?;
+        let (card, _) = section(
+            cx.ui,
+            content,
+            Sizing::AUTO,
+            k("app.settings.search.areas"),
+            None,
+        )?;
+        let list = cx
+            .ui
+            .add(card, List::new().name(k("app.settings.search.areas")))?;
         for &area in &hits.areas {
             let a = AREAS[area];
             let mut item = ListItem::new(k(&a.label_key())).icon(a.icon).chevron();
@@ -54,8 +65,16 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         }
     }
     if !hits.rows.is_empty() {
-        let (card, _) = section(cx.ui, content, Sizing::AUTO, k("app.settings.search.rows"), None)?;
-        let list = cx.ui.add(card, List::new().name(k("app.settings.search.rows")))?;
+        let (card, _) = section(
+            cx.ui,
+            content,
+            Sizing::AUTO,
+            k("app.settings.search.rows"),
+            None,
+        )?;
+        let list = cx
+            .ui
+            .add(card, List::new().name(k("app.settings.search.rows")))?;
         for (n, row) in hits.rows.iter().enumerate() {
             let area = AREAS[row.area];
             let item = ListItem::new(k(&row.label))

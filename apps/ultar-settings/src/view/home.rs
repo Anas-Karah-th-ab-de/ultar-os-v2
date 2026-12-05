@@ -12,7 +12,14 @@ use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, Card, InfoBar, Label, List, ListItem, Tone};
 
 /// The areas of the cards in order (the network card may stand for the cable instead).
-pub const CARDS: [&str; 6] = ["wifi", "sound", "appearance", "privacy", "updates", "storage"];
+pub const CARDS: [&str; 6] = [
+    "wifi",
+    "sound",
+    "appearance",
+    "privacy",
+    "updates",
+    "storage",
+];
 /// Changes the start page lists.
 pub const LAST_CHANGES: usize = 5;
 /// Narrowest card.
@@ -57,7 +64,10 @@ fn cards(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let gap = Space::S16.points();
     let card_w = ((width - (n as f32 - 1.0) * gap) / n as f32).floor();
     // the cards of one line are equally high (the updates card may carry a button)
-    let flex = Flex::row().wrap().gap(Space::S16).cross(CrossAlign::Stretch);
+    let flex = Flex::row()
+        .wrap()
+        .gap(Space::S16)
+        .cross(CrossAlign::Stretch);
     let grid = cx.ui.add(content, flex)?;
     for id in CARDS {
         let id = if id == "wifi" {
@@ -123,7 +133,11 @@ fn last_changes(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         k("app.settings.home.changes"),
         None,
     )?;
-    cx.act(header, Button::new(k("app.settings.home.changes.all")), Act::OpenHistory)?;
+    cx.act(
+        header,
+        Button::new(k("app.settings.home.changes.all")),
+        Act::OpenHistory,
+    )?;
     super::security::history_rows(cx, card, LAST_CHANGES)
 }
 

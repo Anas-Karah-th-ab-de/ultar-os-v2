@@ -11,8 +11,8 @@ use ultar_ui::layout::{Flex, Sizing};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    BarEdge, Button, ButtonVariant, Card, EmptyState, IconButton, InfoBar, Label, Row, Select, Slider,
-    Switch, Text, TextDirection, TextField, Tone,
+    BarEdge, Button, ButtonVariant, Card, EmptyState, IconButton, InfoBar, Label, Row, Select,
+    Slider, Switch, Text, TextDirection, TextField, Tone,
 };
 
 /// Most steps a whole-number setting may have to be shown as a slider.

@@ -101,7 +101,10 @@ pub fn living_world() -> Shared {
             total_bytes: 512_000_000_000,
             free_bytes: 212_000_000_000,
         }]);
-        w.system.security.0 = (1..=7).rev().map(|id| change(id, "privacy.location")).collect();
+        w.system.security.0 = (1..=7)
+            .rev()
+            .map(|id| change(id, "privacy.location"))
+            .collect();
         w.system.security.1 = Some(SecurityFacts {
             encrypted: Some(true),
             boot_verified: Some(true),

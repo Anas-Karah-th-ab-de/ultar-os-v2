@@ -1022,3 +1022,4 @@ app.settings.check.displays.brightness.ok = السطوع كافٍ
 app.settings.check.displays.brightness.problem = شاشة شبه مظلمة.
 app.settings.history.on = مُشغَّل
 app.settings.history.off = مُطفأ
+app.settings.history.list = كل التغييرات

@@ -66,7 +66,10 @@ fn a_row_found_opens_its_page_scrolled_to_it_and_highlighted_for_a_moment() {
     app.ui.layout();
     let main = app.view.main.expect("main");
     let (r, view) = (app.ui.rect(mark).unwrap(), app.ui.rect(main).unwrap());
-    assert!(r.y >= view.y && r.y + r.h <= view.y + view.h + 1.0, "{r:?} in {view:?}");
+    assert!(
+        r.y >= view.y && r.y + r.h <= view.y + view.h + 1.0,
+        "{r:?} in {view:?}"
+    );
     // the highlight fades after two seconds of looks
     for _ in 0..ultar_settings::state::HIGHLIGHT_TICKS {
         app.poll().expect("poll");
@@ -105,7 +108,11 @@ fn the_results_are_grouped_and_an_empty_field_shows_the_page_again() {
         app.view.node(Act::DisplayDetect).is_some(),
         "the Displays page is back"
     );
-    assert_eq!(app.ui.focused(), Some(field), "the focus stays in the field");
+    assert_eq!(
+        app.ui.focused(),
+        Some(field),
+        "the focus stays in the field"
+    );
 }
 
 #[test]

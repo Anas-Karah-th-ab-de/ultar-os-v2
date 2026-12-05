@@ -63,7 +63,10 @@ fn s18_wifi_off_is_found_and_turned_on_after_confirmation() {
         ]
     );
     let fix = app.view.node(Act::FixStep(1)).expect("Turn Wi-Fi on");
-    assert!(app.view.node(Act::FixStep(2)).is_none(), "only the cause has a fix");
+    assert!(
+        app.view.node(Act::FixStep(2)).is_none(),
+        "only the cause has a fix"
+    );
     click(&mut app, fix);
     assert_eq!(
         app.state.dialog.as_ref().map(|d| d.purpose),
@@ -80,11 +83,18 @@ fn s18_wifi_off_is_found_and_turned_on_after_confirmation() {
     click(&mut app, fix);
     let ok = app.view.node(Act::DialogOk).expect("yes");
     click(&mut app, ok);
-    assert!(log(&world).iter().any(|l| l == "net.set_wifi true"), "{:?}", log(&world));
+    assert!(
+        log(&world).iter().any(|l| l == "net.set_wifi true"),
+        "{:?}",
+        log(&world)
+    );
     world.borrow_mut().net = Some(online());
     app.poll().expect("poll");
     assert!(verdicts(&app).iter().all(|(_, v)| *v == Verdict::Ok));
-    assert!(app.view.node(Act::FixStep(1)).is_none(), "nothing left to fix");
+    assert!(
+        app.view.node(Act::FixStep(1)).is_none(),
+        "nothing left to fix"
+    );
 }
 
 #[test]
@@ -97,7 +107,10 @@ fn no_address_is_asked_for_again() {
     world.borrow_mut().net = Some(net);
     let mut app = solver(&world, "wifi");
     assert!(verdicts(&app).contains(&("address", Verdict::Problem)));
-    let fix = app.view.node(Act::FixStep(3)).expect("Ask for a new address");
+    let fix = app
+        .view
+        .node(Act::FixStep(3))
+        .expect("Ask for a new address");
     click(&mut app, fix);
     let ok = app.view.node(Act::DialogOk).expect("yes");
     click(&mut app, ok);
@@ -134,7 +147,10 @@ fn bluetooth_off_is_turned_on_after_confirmation() {
     let ok = app.view.node(Act::DialogOk).expect("yes");
     click(&mut app, ok);
     assert!(log(&world).iter().any(|l| l == "bluetooth.set true"));
-    assert!(verdicts(&app).contains(&("device", Verdict::Problem)), "next: pair");
+    assert!(
+        verdicts(&app).contains(&("device", Verdict::Problem)),
+        "next: pair"
+    );
 }
 
 #[test]
@@ -142,7 +158,11 @@ fn a_dark_display_is_made_brighter() {
     let world = living_world();
     {
         let mut w = world.borrow_mut();
-        let items = w.panels.iter_mut().flatten().flat_map(|p| p.items.iter_mut());
+        let items = w
+            .panels
+            .iter_mut()
+            .flatten()
+            .flat_map(|p| p.items.iter_mut());
         for item in items.filter(|i| i.key == format!("display.{INTERNAL}.brightness")) {
             item.value = ultar_bus::messages::settings::SettingValue::Integer(3);
         }
@@ -163,7 +183,10 @@ fn a_dark_display_is_made_brighter() {
             ("brightness", Verdict::Problem),
         ]
     );
-    let fix = app.view.node(Act::FixStep(2)).expect("Set the brightness to half");
+    let fix = app
+        .view
+        .node(Act::FixStep(2))
+        .expect("Set the brightness to half");
     click(&mut app, fix);
     let set = format!("settings.set display.{INTERNAL}.brightness=Integer(50)");
     assert!(log(&world).contains(&set), "{:?}", log(&world));
