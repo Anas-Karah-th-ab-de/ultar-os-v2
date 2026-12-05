@@ -125,7 +125,7 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 
 | Gruppe | Dateien |
 |---|---|
-| Kern | `kernel-device-interfaces.md`, `kernel-identities.md`, `kernel-isolation.md`, `kernel-memory-groups.md`, `kernel-process-wakeups.md`, `kernel-xsave-unix-sockets.md`, `kern-wine.md`, `zell-chown.md`, `zell-netz.md`, `boot-ab.md`, `verity-start.md`, `iommu.md` |
+| Kern | `kernel-device-interfaces.md`, `kernel-identities.md`, `kernel-isolation.md`, `kernel-memory-groups.md`, `kernel-process-wakeups.md`, `kernel-xsave-unix-sockets.md`, `kernel-cpu-schutz.md`, `kern-wine.md`, `zell-chown.md`, `zell-netz.md`, `boot-ab.md`, `verity-start.md`, `iommu.md` |
 | Treiber | `intel-display.md`, `intel-gt.md`, `intel-npu.md`, `wlan.md`, `bt-intel.md`, `usb4.md`, `usb-net.md`, `virtio-gpu.md`, `vmware.md`, `netz-ton-mehrfach.md` |
 | Start, Bus, Dienste | `ultar-init.md`, `ultar-bus.md`, `system-services.md`, `ultar-devd-daemon.md`, `ultar-driverpkg-devd.md`, `ultar-hal-profile.md`, `ultar-service-logd.md`, `ultar-settingsd.md`, `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-voiced.md`, `ssh.md` |
 | Oberfläche | `ultar-compositor.md`, `kernel-compositor-gaps.md`, `ultar-wayland.md`, `ultar-ui.md`, `desktop-shell.md`, `desktop-shell-matrix.md` (erzeugt von `tools/design-conformance/matrix.py`), `settings-wiring.md`, `settings-installer.md`, `themen.md`, `ultar-i18n.md` |

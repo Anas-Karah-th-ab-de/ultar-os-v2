@@ -22,8 +22,12 @@ Eine Phase ist erst fertig, wenn ihre Abnahme als Test im CI läuft (`tools/kern
 **Stand je Phase (05.12.2026; Offenes mit Nummer in `docs/OFFEN-PLAN.md`):** S1 gebaut bis auf die bewusst als root
 belassenen Dienste (unten „Stand 7.2“; OFFEN-PLAN 7.2) · S2 teilweise – Deskriptor-Übergabe am Bus ist gebaut und am
 Gerät belegt (`fd_pass`; OFFEN-PLAN 6.1, 9.2), ein Freigabe-Dienst und der Entzug von Rechten fehlen (9.5) · S3 offen –
-alle Geräte teilen die Standard-Domäne (`docs/TREIBER-STAND.md`, IOMMU) · S4 offen – KPTI und Systemaufruf-Filter: kein
-Code (OFFEN-PLAN Abschnitt C) · S5 und S6: am 05.12. nicht am Code geprüft · S7 teilweise – OFFEN-PLAN 7.3a–d ·
+alle Geräte teilen die Standard-Domäne (`docs/TREIBER-STAND.md`, IOMMU) · S4 teilweise – Prozessor-Schutz gebaut (05.12.,
+`integration/kernel-cpu-schutz.md`): je CPU nur die nötigen Gegenmaßnahmen nach CPUID und `IA32_ARCH_CAPABILITIES`,
+Übersicht `/proc/ultar/cpu-schutz`; KPTI nicht gebaut – eine betroffene CPU (ohne `RDCL_NO`) meldet laut
+`UNGESCHUETZT (Meltdown/L1TF)`, Arrow Lake braucht es laut Intel nicht (OFFEN-PLAN 7.14, am Gerät abzulesen);
+`prlimit` wirksam für NOFILE, AS, NPROC, CPU, FSIZE, STACK (Rest 7.15; Spekulation Rest 7.16); Systemaufruf-Filter:
+kein Code (OFFEN-PLAN Abschnitt C) · S5 und S6: am 05.12. nicht am Code geprüft · S7 teilweise – OFFEN-PLAN 7.3a–d ·
 S8 offen – Secure Boot und TPM: kein Code (OFFEN-PLAN Abschnitt C).
 
 Begründung der Reihenfolge: S1 zuerst, weil jeder Root-Dienst mit Netzkontakt jede spätere Capability umgeht. S3
