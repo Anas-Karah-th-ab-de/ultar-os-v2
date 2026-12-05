@@ -192,7 +192,7 @@ pub fn bw(ctx: &Ctx, model: Option<(&Gguf, &Weights)>) -> VkResult<f64> {
                 break;
             }
             let n = (t.n_bytes as u64) / 16 * 16;
-            ranges.push((w.wref(t).addr.next_multiple_of(16), n - 16));
+            ranges.push((w.wref(t)?.addr.next_multiple_of(16), n - 16));
             tot += n - 16;
         }
         let (g_w, grp) = gpu_read_gbs(ctx, &k, &ranges, flag.addr)?;

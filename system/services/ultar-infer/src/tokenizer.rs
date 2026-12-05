@@ -75,11 +75,12 @@ fn byte_map() -> [char; 256] {
     let mut n = 0u32;
     for b in 0..256u32 {
         let keep = (33..=126).contains(&b) || (161..=172).contains(&b) || (174..=255).contains(&b);
+        // b < 256 and 255 + n < 512: both are Unicode scalar values (Latin-1, Latin Extended)
         m[b as usize] = if keep {
-            char::from_u32(b).unwrap()
+            char::from(b as u8)
         } else {
             n += 1;
-            char::from_u32(255 + n).unwrap()
+            char::from_u32(255 + n).unwrap_or(char::REPLACEMENT_CHARACTER)
         };
     }
     m

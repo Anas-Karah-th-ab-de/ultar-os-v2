@@ -79,7 +79,7 @@ impl Env<'_> {
 
     /// Matvec eines Tensors (bei 3D: Experte `e`) mit `ncols` Spalten, CPU-Referenz auf ≤ max_rows Zeilen
     fn matvec(&mut self, t: &TensorInfo, e: u64, ncols: u32, max_rows: usize) -> VkResult<()> {
-        let mut wr: WRef = self.w.wref(t);
+        let mut wr: WRef = self.w.wref(t)?;
         let kdim = wr.ne[0] as usize;
         let m = wr.ne[1] as usize;
         if wr.ne[2] > 1 {
@@ -116,7 +116,7 @@ impl Env<'_> {
 
     /// Wie `matvec`, aber ueber quantize_x + matvec_q (8-Bit-Aktivierungen)
     fn matvec_q(&mut self, t: &TensorInfo, e: u64, ncols: u32, max_rows: usize) -> VkResult<()> {
-        let mut wr: WRef = self.w.wref(t);
+        let mut wr: WRef = self.w.wref(t)?;
         let kdim = wr.ne[0] as usize;
         let m = wr.ne[1] as usize;
         if wr.ne[2] > 1 {
@@ -268,7 +268,7 @@ fn check_multi(env: &mut Env) -> VkResult<()> {
             let mut ybs = vec![];
             let mut items = vec![];
             for t in &ts {
-                let w = env.w.wref(t);
+                let w = env.w.wref(t)?;
                 let yb = env
                     .ctx
                     .buffer(w.rows() * ncols as u64 * 4, MemKind::Readback)?;
@@ -428,7 +428,7 @@ fn check_fused(env: &mut Env) -> VkResult<()> {
         .first(|t| t.dims.len() == 2 && t.dims[0] == 2048 && t.dims[1] >= 512 && env.k.has_q(t.ty))
         .cloned()
     {
-        let w = env.w.wref(&t);
+        let w = env.w.wref(&t)?;
         let m = t.dims[1] as usize;
         let ncols = 3usize;
         let xx = env.rand(2048 * ncols);
@@ -482,7 +482,9 @@ fn check_moe(env: &mut Env) -> VkResult<()> {
     let mut layers = vec![];
     for ty in [GgmlType::Q5K, GgmlType::Q6K] {
         if let Some(t) = env.first(|t| t.name.ends_with("ffn_down_exps.weight") && t.ty == ty) {
-            layers.push(t.name.split('.').nth(1).unwrap().to_string());
+            if let Some(layer) = t.name.split('.').nth(1) {
+                layers.push(layer.to_string());
+            }
         }
     }
     for l in layers {
@@ -499,7 +501,7 @@ fn check_moe(env: &mut Env) -> VkResult<()> {
         ) else {
             continue;
         };
-        let (gw, uw, dw) = (env.w.wref(&gt), env.w.wref(&ut), env.w.wref(&dt));
+        let (gw, uw, dw) = (env.w.wref(&gt)?, env.w.wref(&ut)?, env.w.wref(&dt)?);
         let (kd, m, ne) = (gw.ne[0] as usize, gw.ne[1] as usize, gw.ne[2] as u32);
         let n_used = 8usize;
         let ncols = 2usize;
@@ -603,7 +605,7 @@ fn check_moe_q(
     ut: &TensorInfo,
     dt: &TensorInfo,
 ) -> VkResult<()> {
-    let (gw, uw, dw) = (env.w.wref(gt), env.w.wref(ut), env.w.wref(dt));
+    let (gw, uw, dw) = (env.w.wref(gt)?, env.w.wref(ut)?, env.w.wref(dt)?);
     let (kd, m, ne) = (gw.ne[0] as usize, gw.ne[1] as usize, gw.ne[2] as u32);
     let md = dw.ne[1] as usize;
     if !(env.k.has_q(gw.ty)
@@ -778,7 +780,7 @@ fn check_router(env: &mut Env) -> VkResult<()> {
         else {
             continue;
         };
-        let wr = env.w.wref(&t);
+        let wr = env.w.wref(&t)?;
         let (kd, ne) = (wr.ne[0] as usize, wr.ne[1] as usize);
         let ncols = 3usize;
         let k = 8usize;
@@ -813,7 +815,7 @@ fn check_router(env: &mut Env) -> VkResult<()> {
             let mx = logits.iter().cloned().fold(f64::MIN, f64::max);
             let p: Vec<f64> = logits.iter().map(|l| (l - mx).exp()).collect();
             let mut idx: Vec<usize> = (0..ne).collect();
-            idx.sort_by(|&a, &b| p[b].partial_cmp(&p[a]).unwrap().then(a.cmp(&b)));
+            idx.sort_by(|&a, &b| p[b].total_cmp(&p[a]).then(a.cmp(&b)));
             let sel = &idx[..k];
             let s: f64 = sel.iter().map(|&i| p[i]).sum();
             for (j, &i) in sel.iter().enumerate() {
@@ -986,7 +988,7 @@ fn check_helpers(env: &mut Env) -> VkResult<()> {
         .filter(|t| t.ty == GgmlType::Q8_0)
         .cloned()
     {
-        let e = env.w.wref(&t);
+        let e = env.w.wref(&t)?;
         let toks = [0u32, 151_643, (t.dims[1] - 1) as u32];
         let ib = env.ctx.buffer(16, MemKind::Readback)?;
         ib.write(0, &toks);

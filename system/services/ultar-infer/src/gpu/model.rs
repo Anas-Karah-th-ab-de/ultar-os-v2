@@ -518,7 +518,7 @@ impl<'a> GpuModel<'a> {
         let (k, b) = (&self.k, &self.b);
         let qn = self
             .norm_q(rec, b.x.addr, l.post_norm.addr, n, true)?
-            .unwrap();
+            .ok_or_else(|| VkError("8-Bit-Norm ohne Ergebnis".into()))?;
         rec.mark("Router + geteilter Experte gate/up");
         k.router(
             rec, &l.router, b.xn.addr, D, b.rl.addr, b.ids.addr, b.wts.addr, 8, n, true,
@@ -1193,7 +1193,9 @@ impl<'a> GpuModel<'a> {
             *self.lrb.borrow_mut() = Some(self.ctx.buffer(bytes, MemKind::Readback)?);
         }
         let lrb = self.lrb.borrow();
-        let dst = lrb.as_ref().unwrap();
+        let dst = lrb
+            .as_ref()
+            .ok_or_else(|| VkError("Logit-Puffer fehlt".into()))?;
         let mut r = self.ctx.recorder()?;
         r.begin()?;
         let reg = [ash::vk::BufferCopy {

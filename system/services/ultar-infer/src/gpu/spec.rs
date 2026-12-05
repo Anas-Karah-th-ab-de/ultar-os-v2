@@ -212,9 +212,11 @@ impl Mtp {
     }
 
     /// Conv-/DeltaNet-Zustaende aller linearen Schichten auf die Sicherung der Spalte c setzen
-    fn rec_rollback(&self, m: &GpuModel, rec: &mut Recorder, c: u32) {
+    fn rec_rollback(&self, m: &GpuModel, rec: &mut Recorder, c: u32) -> VkResult<()> {
         let b = &m.b;
-        let (ch, sh) = (b.conv_hist.as_ref().unwrap(), b.ssm_hist.as_ref().unwrap());
+        let (Some(ch), Some(sh)) = (b.conv_hist.as_ref(), b.ssm_hist.as_ref()) else {
+            return Err(VkError("Sicherung der Zustaende fehlt".into()));
+        };
         let (n_lin, _) = m.n_layers();
         let cb = (b.conv.size / n_lin).min(8192 * 12);
         let sb = b.ssm.size / n_lin;
@@ -239,6 +241,7 @@ impl Mtp {
             d.cmd_copy_buffer(rec.cb, sh.buf, b.ssm.buf, &regs_s);
         }
         rec.barrier();
+        Ok(())
     }
 
     /// Befehlspuffer: [Ruecksprung] + MTP-Block (n Spalten aus mtok/hm) + `ndraft` Einzelschritte
@@ -251,7 +254,7 @@ impl Mtp {
                 r.begin()?;
                 r.timestamp();
                 if let Some(c) = rb {
-                    self.rec_rollback(m, &mut r, c);
+                    self.rec_rollback(m, &mut r, c)?;
                 }
                 let tok = m.b.tok.addr;
                 self.rec_block(m, &mut r, self.mtok.addr, m.b.hm.addr, n, tok + 4)?;

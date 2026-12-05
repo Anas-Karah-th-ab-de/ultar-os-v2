@@ -187,7 +187,7 @@ pub fn check(
         }
         if verbose || tg != tr {
             let mut srt: Vec<usize> = (0..nv).collect();
-            srt.sort_by(|&a, &b| r[b].partial_cmp(&r[a]).unwrap());
+            srt.sort_by(|&a, &b| r[b].total_cmp(&r[a]));
             println!("  Schritt {i:2}: top1 gpu {tg} ref {tr} (ref 2. {} Abstand {:.4}), rel. Fehler {rel:.2e}", srt[1], r[srt[0]] - r[srt[1]]);
         }
     }

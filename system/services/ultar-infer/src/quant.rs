@@ -112,8 +112,8 @@ pub fn dequant_row(ty: GgmlType, src: &[u8], dst: &mut [f32]) {
     let n = dst.len();
     match ty {
         GgmlType::F32 => {
-            for (i, d) in dst.iter_mut().enumerate() {
-                *d = f32::from_le_bytes(src[i * 4..i * 4 + 4].try_into().unwrap());
+            for (d, c) in dst.iter_mut().zip(src.chunks_exact(4)) {
+                *d = f32::from_le_bytes([c[0], c[1], c[2], c[3]]);
             }
         }
         GgmlType::F16 => {

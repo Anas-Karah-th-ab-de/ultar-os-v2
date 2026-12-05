@@ -408,7 +408,10 @@ fn moe_ffn(g: &Gguf, d: &ModelDesc, f: &MoeFfn, xn: &[f32], threads: usize) -> V
     let weights: Vec<f32> = sel.iter().map(|&e| probs[e] / wsum).collect();
 
     let ffs = d.n_ff_shexp;
-    let has_shared = f.shared_gate.is_some() && f.shared_up.is_some() && f.shared_down.is_some();
+    let shared = match (&f.shared_gate, &f.shared_up, &f.shared_down) {
+        (Some(gate), Some(up), Some(down)) => Some((gate, up, down)),
+        _ => None,
+    };
     let mut gate = vec![0.0f32; k * ff];
     let mut up = vec![0.0f32; k * ff];
     let mut sg = vec![0.0f32; ffs];
@@ -428,14 +431,14 @@ fn moe_ffn(g: &Gguf, d: &ModelDesc, f: &MoeFfn, xn: &[f32], threads: usize) -> V
                 out: uch,
             });
         }
-        if has_shared {
+        if let Some((shared_gate, shared_up, _)) = shared {
             jobs.push(Job {
-                w: Mat::new(g, f.shared_gate.as_ref().unwrap()),
+                w: Mat::new(g, shared_gate),
                 x: xn,
                 out: &mut sg,
             });
             jobs.push(Job {
-                w: Mat::new(g, f.shared_up.as_ref().unwrap()),
+                w: Mat::new(g, shared_up),
                 x: xn,
                 out: &mut su,
             });
@@ -474,9 +477,9 @@ fn moe_ffn(g: &Gguf, d: &ModelDesc, f: &MoeFfn, xn: &[f32], threads: usize) -> V
                 out: o,
             });
         }
-        if has_shared {
+        if let Some((_, _, shared_down)) = shared {
             jobs.push(Job {
-                w: Mat::new(g, f.shared_down.as_ref().unwrap()),
+                w: Mat::new(g, shared_down),
                 x: &sact,
                 out: &mut sdown,
             });
@@ -489,7 +492,7 @@ fn moe_ffn(g: &Gguf, d: &ModelDesc, f: &MoeFfn, xn: &[f32], threads: usize) -> V
             *o += w * v;
         }
     }
-    if has_shared {
+    if shared.is_some() {
         let sgv = if f.shared_gate_inp.is_some() {
             ops::sigmoid(sgate[0])
         } else {

@@ -301,26 +301,27 @@ impl Weights {
             .map(|w| w.addr + (offset - w.start) as u64)
     }
 
-    pub fn wref(&self, t: &TensorInfo) -> WRef {
+    pub fn wref(&self, t: &TensorInfo) -> VkResult<WRef> {
         let addr = self
             .addr_of(t.offset, t.n_bytes)
-            .expect("Tensor ausserhalb der Fenster");
+            .ok_or_else(|| VkError(format!("Tensor {} ausserhalb der Fenster", t.name)))?;
         let ne = [
             t.dims[0],
             t.dims.get(1).copied().unwrap_or(1),
             t.dims.get(2).copied().unwrap_or(1),
         ];
-        WRef {
+        Ok(WRef {
             addr,
             ty: t.ty,
             ne,
             row_bytes: t.row_bytes() as u64,
             n_bytes: t.n_bytes as u64,
-        }
+        })
     }
 
     pub fn get(&self, g: &Gguf, name: &str) -> Option<WRef> {
-        g.tensor(name).map(|t| self.wref(t))
+        // ein Tensor ausserhalb der Fenster ist fuer den Aufrufer nicht da
+        g.tensor(name).and_then(|t| self.wref(t).ok())
     }
 }
 
