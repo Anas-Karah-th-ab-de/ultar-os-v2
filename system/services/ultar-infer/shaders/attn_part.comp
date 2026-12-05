@@ -1,0 +1,117 @@
+#version 460
+// Volle Attention, Decode/Block (Agent C), Teil 1: geteilte Softmax ueber Abschnitte der KV-Laenge.
+// Raster x = Abschnitt (CH Positionen), y = KV-Kopf, z = Spalte c. Laenge L = pos[0] + c + 1 (kausal im Block).
+// Arbeitsgruppe = 256 Threads (16 Subgruppen à 16) = Kopfdimension; bearbeitet die G Query-Koepfe eines KV-Kopfes.
+//   1) Scores s[g][t] = (q_g · k_t) * scale: je Subgruppe eine Position, Lane l haelt Dimensionen l*16..l*16+15
+//   2) je Kopf Maximum m und Summe l der exp(s - m)
+//   3) o[g][d] = Σ_t exp(s - m) v_t[d]
+// Ausgabe part[c][Abschnitt][Kopf] = (o[256], m, l); leere Abschnitte (t0 >= L) schreiben nichts.
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+layout(constant_id = 1) const uint CH = 128;  // Positionen je Abschnitt
+layout(constant_id = 2) const uint G = 8;     // Query-Koepfe je KV-Kopf
+layout(constant_id = 3) const bool KV32 = false;  // KV-Cache f32 statt f16
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t q;      // f32 [c][NH][256]
+    uint64_t kc;     // f16 [ctx][NKV][256]
+    uint64_t vc;
+    uint64_t pos;
+    uint64_t part;   // f32 [c][max_chunks][NH][258]
+    uint nkv;
+    uint max_chunks;
+    float scale;
+} pc;
+
+const uint HD = 256u;
+shared float qs[G * HD];   // umsortiert: Dimension l*16+m liegt bei m*16+l (keine Bankkonflikte)
+shared float sc[G * CH];
+shared float mx[G];
+shared float sm[G];
+
+void main() {
+    uint ch = gl_WorkGroupID.x, kvh = gl_WorkGroupID.y, c = gl_WorkGroupID.z;
+    uint L = RU(pc.pos).v[0] + c + 1u;
+    uint t0 = ch * CH;
+    if (t0 >= L) return;
+    uint n = min(CH, L - t0);
+    uint tid = gl_LocalInvocationID.x;
+    uint nh = pc.nkv * G;
+    RF qp = RF(pc.q + uint64_t((c * nh + kvh * G) * HD) * 4u);
+    for (uint i = tid; i < G * HD; i += gl_WorkGroupSize.x) {
+        uint g = i / HD, dd = i % HD;
+        qs[g * HD + (dd % 16u) * 16u + dd / 16u] = qp.v[i];
+    }
+    barrier();
+    uint sg = gl_SubgroupID, l = gl_SubgroupInvocationID;
+    for (uint tt = sg; tt < CH; tt += gl_NumSubgroups) {
+        if (tt < n) {
+            uint64_t kidx = uint64_t((t0 + tt) * pc.nkv + kvh) * HD + l * 16u;
+            float kv[16];
+            if (KV32) {
+                RF4 kp = RF4(pc.kc + kidx * 4u);
+                for (uint i = 0; i < 4u; i++) {
+                    vec4 q4 = kp.v[i];
+                    kv[4 * i] = q4.x; kv[4 * i + 1] = q4.y; kv[4 * i + 2] = q4.z; kv[4 * i + 3] = q4.w;
+                }
+            } else {
+                RU4 kp = RU4(pc.kc + kidx * 2u);
+                uvec4 a = kp.v[0], b = kp.v[1];
+                vec2 t;
+                t = unpackHalf2x16(a.x); kv[0] = t.x; kv[1] = t.y;
+                t = unpackHalf2x16(a.y); kv[2] = t.x; kv[3] = t.y;
+                t = unpackHalf2x16(a.z); kv[4] = t.x; kv[5] = t.y;
+                t = unpackHalf2x16(a.w); kv[6] = t.x; kv[7] = t.y;
+                t = unpackHalf2x16(b.x); kv[8] = t.x; kv[9] = t.y;
+                t = unpackHalf2x16(b.y); kv[10] = t.x; kv[11] = t.y;
+                t = unpackHalf2x16(b.z); kv[12] = t.x; kv[13] = t.y;
+                t = unpackHalf2x16(b.w); kv[14] = t.x; kv[15] = t.y;
+            }
+            for (uint g = 0; g < G; g++) {
+                float p = 0.0;
+                for (uint m = 0; m < 16u; m++) p += qs[g * HD + m * 16u + l] * kv[m];
+                p = subgroupAdd(p) * pc.scale;
+                if (l == 0u) sc[g * CH + tt] = p;
+            }
+        } else if (l == 0u) {
+            for (uint g = 0; g < G; g++) sc[g * CH + tt] = -1e30;
+        }
+    }
+    barrier();
+    if (sg < G) {
+        float m = -1e30;
+        for (uint i = l; i < n; i += 16u) m = max(m, sc[sg * CH + i]);
+        m = subgroupMax(m);
+        float s = 0.0;
+        for (uint i = l; i < CH; i += 16u) {
+            float e = i < n ? exp(sc[sg * CH + i] - m) : 0.0;
+            sc[sg * CH + i] = e;
+            s += e;
+        }
+        s = subgroupAdd(s);
+        if (l == 0u) { mx[sg] = m; sm[sg] = s; }
+    }
+    barrier();
+    float acc[G];
+    for (uint g = 0; g < G; g++) acc[g] = 0.0;
+    uint64_t vidx = uint64_t(t0 * pc.nkv + kvh) * HD + tid;
+    uint vstep = pc.nkv * HD;
+    if (KV32) {
+        RF vp = RF(pc.vc + vidx * 4u);
+        for (uint t = 0; t < n; t++) {
+            float v = vp.v[t * vstep];
+            for (uint g = 0; g < G; g++) acc[g] += sc[g * CH + t] * v;
+        }
+    } else {
+        RU16 vp = RU16(pc.vc + vidx * 2u);
+        for (uint t = 0; t < n; t++) {
+            float v = unpackHalf2x16(uint(vp.v[t * vstep])).x;
+            for (uint g = 0; g < G; g++) acc[g] += sc[g * CH + t] * v;
+        }
+    }
+    for (uint g = 0; g < G; g++) {
+        WF op = WF(pc.part + (uint64_t((c * pc.max_chunks + ch) * nh + kvh * G + g) * (HD + 2u)) * 4u);
+        op.v[tid] = acc[g];
+        if (tid == 0u) { op.v[HD] = mx[g]; op.v[HD + 1u] = sm[g]; }
+    }
+}

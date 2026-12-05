@@ -12,7 +12,7 @@ als Test unter Linux gelaufen · **gebaut** = Code auf `main`, kein Lauf · **un
 Wer etwas abschließt, verschiebt es mit einer Zeile nach „Erledigt“ am Ende. Die Nummern bleiben fest (Code und
 Dokumente verweisen darauf); eine vergebene Nummer wird nicht neu belegt.
 Form: jede Tabelle in A hat die Spalten `# | Offen | Beleg bisher | Wo`; in „Offen“ steht, was **fehlt**, was
-**vorhanden** ist und der **nächste Schritt**. Die Nummern B1–B24 in Abschnitt B sind nicht die Nummern B1–B13 der
+**vorhanden** ist und der **nächste Schritt**. Die Nummern B1–B27 in Abschnitt B sind nicht die Nummern B1–B13 der
 Beelink-Freigabe in `docs/TREIBER-STAND.md` – diese immer mit Dokument nennen.
 
 ## In Arbeit
@@ -25,7 +25,6 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
 | – | Gerätekennung UGK, App-Kennung, Hardware-Anker (`ultar-ident`, `/proc/ultar/ident`, Info, `*#06#`) | Gerätekennung 05.12. (claude.ai/code/session_01NBpLeE5SSsQubYXczNrGmk) | `fix/geraetekennung` | 05.12.2026 |
-| 5.1g | Eigener Rechenweg `ultar-infer` (Ersatz für llama.cpp) ins Repo aufnehmen | Rechenweg 05.12. (claude.ai/code/session_01NBpLe9iewTuBLL7Dp6A3CK) | `offen/5.1g-rechenweg` | 05.12.2026 |
 | – | Webseite ultar.code-craft.tech auf den Stand von main bringen (ohne Release) | Sitzung Claude Doku 05.12. | web/stand-1205b | 05.12.2026 |
 
 ## A. Reihenfolge der Arbeit
@@ -162,6 +161,7 @@ Je Zeile: **Fehlt** · **Vorhanden** · **Nächster Schritt**.
 | 5.1d | **Bau für die Grafikeinheit.** Fehlt: der Release-Bau übergibt ihn nicht – `tools/release/*.sh` setzt `LLM_GPU_DIR` nirgends, also kein `/usr/lib/ultar/llm-gpu` im Abbild. Vorhanden: `scripts/build-ultar-llm-gpu.sh` (Vulkan, gegen `grafik-laufzeit`), Übergabe in `ultar-llm/src/gpubuild.rs`, Schalter `LLM_GPU_DIR` in `make-vmware.sh`. Am Gerät lief am 03.12. `llama-server` aus dem Paket `llama`, nicht dieser Bau. Nächster Schritt: Skript auf .8 laufen lassen, `LLM_GPU_DIR` in `build-release.sh` setzen | gebaut, kein Lauf | .8 · Gerät |
 | 5.1e | **Nachdenken abschalten.** Vorhanden: `ultar-llm/src/llama.rs` gibt bei verlangter JSON-Form oder `/no_think` einen leeren Denk-Block vor – nur wenn die Architektur des Modells mit `qwen3` beginnt. Fehlt: dasselbe für andere Modelle; ein Lauf mit dem 35B-Modell über `ultar-llm` (der Lauf vom 03.12. brauchte `--reasoning-budget 0` an `llama-server`). Nächster Schritt: mit 5.1d am Gerät prüfen | Code | Gerät |
 | 5.1f | **`/pkg` beim Start.** Vorhanden: der Kern zeigt `/data/pkg` unter `/pkg`, mit Entwicklerzugang auch `pkg` einer anderen eingehängten Platte (`kernel/ultar-kern/src/fs.rs` `packages()`, `isolation/mount.rs`, seit 03.12. acfb9bd4). Fehlt: ein Beleg am Gerät (Kernprotokoll „`[fs] packages: /pkg shows …`“) | gebaut | Gerät |
+| 5.1g | **Eigener Rechenweg `ultar-infer` statt llama.cpp.** Vorhanden: GGUF ohne Umpacken, Tokenizer, CPU-Referenz, Vulkan-Kerne, Decode als ein Befehlspuffer, MTP-Spekulation; verlustfrei (Top-1 96/96, Logit-Fehler 1,5e-6); .12: tg128 18,1 t/s ohne Entwurf, mit MTP 22–32 t/s (llama.cpp 14,7–16,1). **Fehlt:** (a) Engine im Dienst `ultar-llm` (Trait `Session`) statt llama.cpp; (b) Lauf auf dem Ultar-Kern am Beelink; (c) exakter f32-MoE-Kern in Bauart `mvx`/`mvf` (MoE + Router ≈ ⅓ der Zeit, Hauptteil der MTP-Prüfkosten); (d) Prefill mit Matmul-Kernen (pp512 51 statt 221–271 t/s); (e) Qwen4 (`qwen4exp`: Hyper-Connections, Sparse-Attention-Indexer, N-Gramm-Embeddings); (f) größerer arabischer Textbestand für das Teilvokabular. **Nächster Schritt:** (c), dann (a) und (b). Fachdokument: `integration/ultar-infer.md` | Linux (.12, 05.12.) | .12 · Gerät |
 | 5.2a | **Reiter „Bildschirm“ und „Markierung“.** Fehlt: die Reiter selbst – `MODES` in `platform/ultar-desktop/src/model/helper.rs` hat nur Auto, Allgemein, Handeln; die Sicht des Plans (H3: `sight.focus`/`tree`/`at`/`region`) gibt es als Vertrag nicht. Vorhanden: `AskMode::Screen`/`Clip` und `Ask::attach` am Bus (`messages/agent.rs`), der Dienst behandelt beide als „nur schauen“ (`ultar-agentd/src/service.rs`), Texte für die Reiter (`view/helper.rs`), Werkzeug `see_screen` (fragt im Systemdialog, liest den Bildschirmtext über `ultar-captured` und die Texterkennung). Nächster Schritt: entscheiden, ob die Reiter vorerst mit `see_screen` statt mit dem Bedienbaum arbeiten | Code (Vertrag, Dienst) | Cloud |
 | 5.2b | **„Text scannen“.** Vorhanden im Bildbetrachter: `apps/ultar-images/src/text.rs`, `app_text.rs` (Befehl `images.text`, alles kopieren), Test `tests/text.rs` (seit 03.12., 95d34956). Fehlt: derselbe Befehl in Kamera, Dateien und PDF (kein Aufruf von `ocr.read` dort); ein Lauf am Gerät. | Linux (Tests vorhanden, hier nicht ausgeführt) | Cloud · Gerät |
 | 5.3a | **P3 Gedächtnis und Aufgaben, Rest.** Fehlt: Fälligkeit und Erinnerungskarte, Seite „Was der Helfer weiß“ in den Einstellungen (kein Busaufruf dafür), Ändern einer Notiz, Ringe, Ablage je Person (der Dienst unterscheidet keine Personen), Lauf mit echtem Modell. Vorhanden: 7 Werkzeuge (`remember`, `recall`, `forget`, `task_add`, `tasks`, `task_done`, `task_delete`) in `ultar-agentd/src/toolbox_memory.rs`, `memory.rs`, `shelf.rs`; Tests `memory_tests.rs`, `tests/memory.rs`. Nächster Schritt: Busaufruf zum Lesen/Löschen und die Einstellungsseite | Linux | Cloud |
@@ -333,6 +333,9 @@ Zum Abhaken. **F** = Frage (eine Antwort genügt), **H** = Handlung.
 | B22 | **F:** Welche Punkte der Server-Liste vom 23.11. (Sicherheitstest, Sicherungen, Überwachung, Drosselung, Lasttest) müssen vor der Produktion erledigt sein? (7.9) | siehe 7.9 |
 | B23 | **F:** Menü-Knopf des Browsers auf die Tafel aufnehmen (`browser.menu`)? (9.16) | siehe 9.16 |
 | B24 | **F:** Tafel und Zeilen in `docs/ui/CLICKS.md` für die Kontakte im Telefon beauftragen? (1.8) | siehe 1.8 |
+| B25 | **F:** App-Nachbau (Werkstatt W5): welche App ist das erste echte Ziel nach der eigenen Test-App, und ist ihr Nachbau rechtlich freigegeben? | Plan: `docs/WERKSTATT-PLAN.md` Abschnitt 12; kein Code |
+| B26 | **F:** App-Nachbau: gelten die Vorgaben des Dauerlaufs – Abnahme bei 90 % Abdeckung je Funktion, Strategiewechsel nach 5 Runden ohne Fortschritt – und welcher Zeitrahmen je Auftrag? | `docs/WERKSTATT-PLAN.md` 12.4 |
+| B27 | **F:** App-Nachbau: bleibt die Analyse (Ghidra) auf den Servern .8/.12, und dürfen große Apps über den Schlüssel rechnen (nur Beschreibungen gehen hinaus, nie Binärcode oder Kundendaten)? | `docs/WERKSTATT-PLAN.md` 12.5 |
 
 Nicht mehr offen: Admin-2FA im Portal, Signieren/Veröffentlichen (siehe „Erledigt“ 2.1) · Kern-Installer gelöscht (3.7 S4,
 05.12.) · A30-Updates und altes Linux-Abbild gestrichen.
@@ -352,6 +355,7 @@ Im Code nachgesehen (Suche in `kernel/ultar-kern/src` und `kernel/ultar-loader`)
 | Secure Boot | – (`verity.sig` in `stage0` ist Punkt 7.3) | kein Code im Lader/Kern |
 | KPTI | – | kein Code |
 | Systemaufruf-Filter je Zelle | Zellen (`isolation/`; Umfang ungeprüft) | Filter – kein Code gefunden |
+| Werkstatt W5: App-Nachbau mit Dauerlauf (`docs/WERKSTATT-PLAN.md` Abschnitt 12) | Plan vom 05.12.2026; Wine auf dem Kern und Zellen aus `docs/FREMD-APPS.md` | alles aus 12.5 – kein Code: `ultar-appwerk`, Profil `werkstatt.vergleich`, Spiegel in `ultar-wayland`, Zellen-Spur, Analyse-Dienst, `ultar-werkstattd`; Voraussetzungen 3.8 und große Dateien; Fragen B25–B27 |
 
 ## D. Zurückgestellt (bewusst nicht jetzt)
 

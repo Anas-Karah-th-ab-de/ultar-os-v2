@@ -1,0 +1,24 @@
+#version 460
+// Argmax Stufe 1: je Arbeitsgruppe ein Abschnitt (chunk Werte) → Teilschluessel. Raster: x = Abschnitt, y = Spalte.
+#include "common.glsl"
+#include "argmax.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t x;
+    uint64_t part;   // u64 [c][nchunks]
+    uint n;
+    uint stride;
+    uint chunk;
+    uint nchunks;
+} pc;
+
+void main() {
+    uint c = gl_WorkGroupID.x, col = gl_WorkGroupID.y;
+    uint lo = c * pc.chunk, hi = min(lo + pc.chunk, pc.n);
+    RF xp = RF(pc.x + uint64_t(col * pc.stride) * 4u);
+    uint64_t k = uint64_t(0);
+    for (uint i = lo + gl_LocalInvocationID.x; i < hi; i += gl_WorkGroupSize.x) k = max(k, amax_key(xp.v[i], i));
+    k = wg_maxk(k);
+    if (gl_LocalInvocationID.x == 0u) WU64(pc.part).v[col * pc.nchunks + c] = k;
+}

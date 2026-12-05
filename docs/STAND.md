@@ -81,6 +81,7 @@ E610: Erkennung, interne Schleife, MSI-X.
 - `stage0` (Prüfung von `verity.sig`, Zähler): 17 Tests; in der Startkette des Ultar-Kerns läuft `stage0` nicht (7.3a).
 - Apps: Bildbetrachter mit Texterkennung, Medien, Datenträger, Archive in „Dateien“, „An Gerät senden“ (Logik),
   Dateiauswahl (`ultar-pick`) – Abschnitte 5, 6 und 9 von OFFEN-PLAN nennen je Zeile den Test.
+- Eigener Rechenweg `ultar-infer` (Ersatz für llama.cpp): Qwen3.6-35B-A3B auf der Intel-Grafik, verlustfrei (Top-1 96/96 gegen die CPU-Referenz), tg128 18,1 t/s, mit MTP 22–32 t/s; llama.cpp am selben Rechner 14,7–16,1 (.12, 05.12.; 5.1g, `integration/ultar-infer.md`).
 
 ## 4. Gebaut, unbelegt
 
@@ -140,5 +141,5 @@ Dokumente des Vorgängers (`docs/legacy/`) beschreiben **nicht** den Stand von v
 
 **S1–S12** Treiber/Server (`DRIVER-TARGETS.md`) ≠ **S1–S8** Sicherheits-Fahrplan (`ROADMAP-SECURITY.md`) ≠
 **S-4…S-15** Befunde (`review/OFFENE-BEFUNDE.md`) ≠ **S0–S7** Schritte von 3.7 (`architecture/kern-altlast-3.7.md`).
-**B1–B24** Fragen an den Inhaber (`OFFEN-PLAN.md` Abschnitt B) ≠ **B1–B13** Freigabe des Beelink (`TREIBER-STAND.md`).
+**B1–B27** Fragen an den Inhaber (`OFFEN-PLAN.md` Abschnitt B) ≠ **B1–B13** Freigabe des Beelink (`TREIBER-STAND.md`).
 Immer mit Dokument nennen.

@@ -1,0 +1,72 @@
+#version 460
+// RMSNorm + 8-Bit-Quantisierung in einem Dispatch (Agent D): eine Arbeitsgruppe je Zeile (= Spalte c),
+// y = x · 1/sqrt(mean(x²) + eps) [· w[i % wn]] (f32, optional) und dieselben Werte als QAct
+// (je 32er-Block d = max|y|/127, q = round(y/d), s = d·Σq), Ablage wie quant_x. Spart Dispatch + Barriere
+// zwischen Norm und quantize_x. n % 32 == 0.
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+layout(buffer_reference, scalar, buffer_reference_align = 1) buffer WU8 { uint8_t v[]; };
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t x;
+    uint64_t w;       // f32-Gewicht (Bit0)
+    uint64_t y;       // f32-Ausgabe (Bit2; sonst nur QAct)
+    uint64_t q;
+    uint64_t d;
+    uint64_t s;
+    uint n;
+    uint x_stride;
+    uint y_stride;
+    uint wn;
+    uint flags;       // Bit0: Gewicht, Bit2: f32-Ausgabe schreiben
+    float eps;
+} pc;
+
+shared float red[64];
+
+void main() {
+    uint r = wg_linear();
+    uint t = gl_LocalInvocationID.x, nt = gl_WorkGroupSize.x;
+    RF xp = RF(pc.x + uint64_t(r * pc.x_stride) * 4u);
+    float ss = 0.0;
+    for (uint i = t; i < pc.n; i += nt) { float v = xp.v[i]; ss += v * v; }
+    ss = subgroupAdd(ss);
+    if (subgroupElect()) red[gl_SubgroupID] = ss;
+    barrier();
+    float tot = 0.0;
+    for (uint i = 0; i < gl_NumSubgroups; i++) tot += red[i];
+    float sc = inversesqrt(tot / float(pc.n) + pc.eps);
+    bool hw = (pc.flags & 1u) != 0u, wy = (pc.flags & 4u) != 0u;
+    uint nb = pc.n >> 5;
+    uint sg = gl_SubgroupSize, vpl = 32u / sg, lane = gl_SubgroupInvocationID;
+    WF yp = WF(pc.y + uint64_t(r * pc.y_stride) * 4u);
+    WU8 qp = WU8(pc.q + uint64_t(r * pc.n));
+    for (uint b = gl_SubgroupID; b < nb; b += gl_NumSubgroups) {
+        float v[4];
+        float amax = 0.0;
+        for (uint j = 0; j < 4u; j++) {
+            if (j >= vpl) break;
+            uint i = b * 32u + lane * vpl + j;
+            float a = xp.v[i] * sc;
+            if (hw) a *= RF(pc.w).v[i % pc.wn];
+            v[j] = a;
+            amax = max(amax, abs(a));
+            if (wy) yp.v[i] = a;
+        }
+        amax = subgroupMax(amax);
+        float dd = amax / 127.0;
+        float inv = dd > 0.0 ? 1.0 / dd : 0.0;
+        int qs = 0;
+        for (uint j = 0; j < 4u; j++) {
+            if (j >= vpl) break;
+            int qi = clamp(int(round(v[j] * inv)), -127, 127);
+            qs += qi;
+            qp.v[b * 32u + lane * vpl + j] = uint8_t(qi & 0xFF);
+        }
+        qs = subgroupAdd(qs);
+        if (subgroupElect()) {
+            WF(pc.d).v[r * nb + b] = dd;
+            WF(pc.s).v[r * nb + b] = dd * float(qs);
+        }
+    }
+}

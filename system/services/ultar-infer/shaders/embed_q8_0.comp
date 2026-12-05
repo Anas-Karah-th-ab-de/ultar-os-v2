@@ -1,0 +1,26 @@
+#version 460
+// Embedding-Zeile (Q8_0) → f32: y[c][i] = emb[ids[c]][i]. Raster: x = Elemente, y = Spalte.
+// Token-IDs liegen im Geraetespeicher (z. B. vom Argmax-Kern), kein Rueckweg zum Prozessor.
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+layout(buffer_reference, scalar, buffer_reference_align = 1) readonly buffer RI8 { int8_t v[]; };
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t emb;
+    uint64_t ids;
+    uint64_t y;
+    uint K;
+    uint row_bytes;
+    uint y_stride;
+} pc;
+
+void main() {
+    uint i = gl_WorkGroupID.x * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
+    uint col = gl_WorkGroupID.y;
+    if (i >= pc.K) return;
+    uint id = RU(pc.ids).v[col];
+    uint64_t ba = pc.emb + uint64_t(id) * pc.row_bytes + uint64_t(i >> 5) * 34u;
+    float d = unpackHalf2x16(uint(RU16(ba).v[0])).x;
+    float q = float(RI8(ba + 2u + (i & 31u)).v[0]);
+    WF(pc.y).v[col * pc.y_stride + i] = d * q;
+}
