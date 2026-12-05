@@ -82,11 +82,22 @@ pub struct Device {
     pub le: bool,
     /// Lists the HID service (LE).
     pub hid: bool,
+    /// Lists an audio service (extended inquiry result or advertisement).
+    pub audio: bool,
+    /// Also reachable over BR/EDR: its advertisement does not say "BR/EDR not supported",
+    /// or an inquiry found the same address.
+    pub dual: bool,
 }
 
 impl Device {
     /// The kind, from class of device or appearance.
     pub fn kind(&self) -> Kind {
+        let major = (self.class >> 8) & 0x1f;
+        // A headset that speaks both BR/EDR and LE is found by either first; over LE it
+        // often names nothing but itself. Its class of device says what it is.
+        if major == 4 {
+            return Kind::Audio;
+        }
         if let Some(a) = self.appearance {
             return match a {
                 0x03C1 => Kind::Keyboard,
@@ -94,20 +105,34 @@ impl Device {
                 0x03C0 => Kind::Combo,
                 0x0040..=0x007F => Kind::Phone,
                 0x0080..=0x00BF => Kind::Computer,
-                0x0940..=0x097F => Kind::Audio,
+                // audio sink / source, wearable audio, hearing aid
+                0x0840..=0x08BF | 0x0940..=0x097F | 0x0A40..=0x0A7F => Kind::Audio,
                 _ if self.hid => Kind::Combo,
+                _ if self.audio => Kind::Audio,
                 _ => Kind::Other,
             };
         }
-        match ((self.class >> 8) & 0x1f, (self.class >> 6) & 3) {
+        match (major, (self.class >> 6) & 3) {
             (5, 1) => Kind::Keyboard,
             (5, 2) => Kind::Mouse,
             (5, _) => Kind::Combo,
-            (4, _) => Kind::Audio,
             (2, _) => Kind::Phone,
             (1, _) => Kind::Computer,
             _ if self.hid => Kind::Combo,
+            _ if self.audio => Kind::Audio,
             _ => Kind::Other,
+        }
+    }
+
+    /// Whether this host has a use for the device: keyboards and mice (HID). Audio has no
+    /// profile here yet (no SDP, AVDTP / A2DP, AVRCP, RFCOMM / HFP). A device that is also
+    /// reachable over BR/EDR and offers no HID over LE keeps what it does on BR/EDR: an LE
+    /// bond with it would connect and then do nothing.
+    pub fn usable(&self) -> bool {
+        match self.kind() {
+            Kind::Audio => false,
+            Kind::Keyboard | Kind::Mouse | Kind::Combo => true,
+            _ => !(self.le && self.dual),
         }
     }
 }
@@ -139,6 +164,8 @@ pub enum Refusal {
     Unknown,
     /// Another connection attempt is running.
     Busy,
+    /// Nothing this host can use the device for (audio; see [`Device::usable`]).
+    Unsupported,
 }
 
 /// News for the service.
@@ -518,6 +545,15 @@ impl Host {
     fn begin(&mut self, a: Addr, want: Want) -> Result<(), Refusal> {
         if self.want.is_some() {
             return Err(Refusal::Busy);
+        }
+        // No bond and no link that would end in nothing (the person would see "paired" or
+        // "connected" and hear no sound).
+        let usable = match self.devices.get(&a) {
+            Some(d) => d.usable(),
+            None => self.bonds.find(&a).is_none_or(|b| b.kind != Kind::Audio),
+        };
+        if !usable {
+            return Err(Refusal::Unsupported);
         }
         let le = match (self.devices.get(&a), self.bonds.find(&a)) {
             (Some(d), _) => d.le,

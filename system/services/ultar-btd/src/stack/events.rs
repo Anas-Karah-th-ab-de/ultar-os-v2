@@ -1,6 +1,6 @@
 //! HCI events → host state.
 
-use super::bonds::Bond;
+use super::bonds::{Bond, Kind};
 use super::hci::{self, op, Addr, Event, Seen, H4_ACL, H4_EVT};
 use super::host::{Device, Host, Up, Want, MAX_DEVICES, TURN_MS};
 use super::link::Link;
@@ -206,11 +206,17 @@ impl Host {
             rssi: None,
             le: s.le,
             hid: false,
+            audio: false,
+            dual: false,
         });
         d.rssi = s.rssi.or(d.rssi);
         if !s.le {
             d.class = s.class;
         }
+        // found on the other transport as well, or the advertisement says so (Flags, bit 2
+        // "BR/EDR not supported" clear)
+        d.dual |= d.le != s.le || (s.le && adv.flags.is_some_and(|f| f & 0x04 == 0));
+        d.audio |= adv.audio;
         // a shortened name only until the complete one is known (advertisement and scan
         // response may carry either)
         if let Some(n) = adv.name.filter(|n| !n.is_empty()) {
@@ -221,8 +227,18 @@ impl Host {
         d.appearance = adv.appearance.or(d.appearance);
         d.hid |= adv.hid;
         let ask_name = !s.le && d.name.is_empty();
+        let audio = d.kind() == Kind::Audio;
         if ask_name {
             self.want_name(s.addr, s.page);
+        }
+        // A bond made before the device was known to be an audio device (found over LE
+        // first) learns its kind: it is then shown as what it is and no longer connected.
+        if audio {
+            let stale = |b: &&mut Bond| b.addr == s.addr && b.kind != Kind::Audio;
+            if let Some(b) = self.bonds.list.iter_mut().find(stale) {
+                b.kind = Kind::Audio;
+                self.up.push(Up::BondsChanged);
+            }
         }
         self.up.push(Up::Changed);
     }
