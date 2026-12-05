@@ -1,6 +1,8 @@
 # ADR: Warten je Objekt statt globalem Ereigniszähler
 
-Stand 04.12.2026 · Status: **gebaut und in QEMU/KVM gemessen (16 Kerne), am Gerät ungemessen** · Code:
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Gerät (05.12.2026: Leerlauf ≈ 97 % über 16 Kerne, `weckziel` zweimal bestanden); QEMU/KVM (16 Kerne: 37,2 % → 99,81 %)
+
+Status: **angenommen und gebaut** · Code:
 `kernel/ultar-kern/src/waitkey.rs`, `proc.rs` (`wake_inner`, `poll_wakes`, `net_wakes`), `proc/nap.rs`, `pipe.rs`,
 `syscall.rs` (`watch_fds`), Prüfung `user/weckziel.c`, Messung `tools/kern-test/leerlauf-mess.sh`
 
@@ -98,7 +100,8 @@ nach) und bringt die kurze Weckzeit.
 
 ## Offen
 
-- **Am Gerät messen** (siehe `docs/OFFEN-PLAN.md` 3.10): Zeile `ereignisse` zeigt, welche Quellen dort die Ereignisse
+- Am Gerät gemessen am 05.12.2026 (Leerlauf ≈ 97 %, `docs/STAND.md`). Die geltende Liste des Rests steht in
+  `docs/OFFEN-PLAN.md` 3.10, der Weck-IPI-Rundruf in 3.11. Zur Auswertung am Gerät: Zeile `ereignisse` zeigt, welche Quellen dort die Ereignisse
   liefern; `nachschau` zeigt, ob das Netz trägt.
 - 8-ms-Frist der Eingabeknoten: `input.rs` meldet Ereignisse schon, die Frist könnte entfallen (−120 Weckungen/s).
 - TCP/UDP je Socket; geschlossene Deskriptoren aus epoll-Listen nehmen (dann entfällt `Key::FD_TABLE`).

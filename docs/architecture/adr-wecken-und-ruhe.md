@@ -1,6 +1,8 @@
 # ADR: Aufruf weckt Dienst, Ruhe beendet Dienst
 
-Stand 02.12.2026 · Status: **Stufe 1 gebaut und getestet (Rechner), am Gerät ungeprüft** · gehört zu
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Stufe 1, 02.12.2026); QEMU (Leichtschlaf im Kern, `schlaftest`); am Gerät ungeprüft
+
+Status: **angenommen; Stufe 1 gebaut; Leichtschlaf für Apps wird ausgeschaltet ausgeliefert (`rootfs/etc/ultar/launcher.toml`, `[sleep] enabled = false`) – `docs/OFFEN-PLAN.md` 3.2, 3.6, 1.2b** · gehört zu
 [dienste-bei-bedarf.md](dienste-bei-bedarf.md)
 
 ## Vorgabe

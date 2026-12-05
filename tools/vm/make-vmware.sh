@@ -7,7 +7,7 @@
 # logd, bus, settingsd, devd, seat, authd, the app launcher and the shell's services -> ultar-compositor on the
 # frame buffer, Arabic, locked at start, with the desktop session on it: ultar-lock, ultar-sysdialog,
 # ultar-desktop (bar, sheets, overview), each as its own user; the system apps (Settings, Files, Store, Phone,
-# browser) as signed packages installed with the launcher (docs/integration/vmware.md §6).
+# browser) as signed packages installed with the launcher (docs/integration/vmware.md, Behaviour and limits).
 # One account: VM_USER (ultar) with the password in VM_PASSWORD_FILE, or a random one written to
 # out/vmware/UltarOS-v2.password (mode 0600) - never a fixed password in a delivered image.
 # Steps:

@@ -1,22 +1,31 @@
-# A/B start chain – loader, slot table, raw partitions, installer (K1–K4, part of K6)
+# A/B start chain – loader, slot table, raw partitions
 
-Closes the "no real boot backend" point of `ultar-update` (INTEGRATION §4 b): on the Ultar kernel
-the updater now installs into the other slot, the loader starts it once with a counter, and a release
-that does not come up is given up without anybody's help.
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (A/B gate `tools/kern-test/ab-test.sh`, 44 checks; the update cycle was not run on a device)
 
-## 1. Pieces
+## Purpose
+
+On the Ultar kernel the updater (`ultar-update`) installs a release into the other slot, the loader starts it
+once with a counter, and a release that does not come up is given up without anybody's help. This document
+describes the contract (slot table, layout, slot record, load options), the UEFI loader, the kernel's raw
+partitions and the updater's partition backend. The chain does **not** check the system partition: the verity
+root in the slot record is written but never read at start, and `ultar-stage0` is a Linux program that does not
+run on the Ultar kernel (`docs/integration/verity-start.md`).
+
+## Structure
+
+### Pieces
 
 | Where | What |
 |---|---|
-| `system/core/ultar-slots` (new, `no_std`, no `unsafe`) | **One source** for the contract: slot table (`table`: `SlotTable`, `select`, `plan_store`, `seq_newer`), layout (`layout`: partition names, offsets, sizes, `BootOptions` = load options), slot record (`meta`: verity root), strict GPT reader (`gpt`). Used by the updater, the loader, the installer and the kernel. |
-| `kernel/ultar-loader` (new, UEFI app, own workspace) | `\EFI\BOOT\BOOTX64.EFI` on `ULTAR-EFI`. `lib` = the whole decision logic over a `Disk` trait, host-tested; `main.rs` + `uefi.rs` + `blockio.rs` = firmware binding (all `unsafe` with `// SAFETY:`). 15 KiB. |
-| `kernel/ultar-kern` | `bootslot.rs` (load options → running slot, trial, disk GUID; `/proc/ultar/boot_slot`; trial start that fails → restart), `rawpart.rs` (K4), `install_ab.rs` (K1; removed 05.12.2026 with the kernel's installer, OFFEN-PLAN 3.7 S4), `flock.rs` (`flock(2)`, needed by `ultar-updated`), `ext4.rs` (extent trees of depth 1, BLOCK_UNINIT groups), `fs::store_file_res` + `sys_close` (fsync/close/rename report EIO/ENOSPC), small hooks in `main.rs`, `fs.rs`, `procfs.rs`, `syscall.rs`, `proc.rs`, `efi.rs`, `driver.rs`, `drivers/{virtio_blk,nvme,gen_ahci}.rs`. |
-| `system/core/ultar-update` | `partctl::PartitionBootControl` (new backend), `slottable` now re-exports `ultar-slots`, `bootctl::Slot` = `ultar_slots::Slot`, config keys `partition_dir` + `running_slot_file`, error `LayoutNotAb` (+ ar/en/de text). |
+| `system/core/ultar-slots` (`no_std`, no `unsafe`) | **One source** for the contract: slot table (`table`: `SlotTable`, `select`, `plan_store`, `seq_newer`), layout (`layout`: partition names, offsets, sizes, `BootOptions` = load options), slot record (`meta`: verity root), strict GPT reader (`gpt`). Used by the updater, the loader, the installer and the kernel. |
+| `kernel/ultar-loader` (UEFI app, own workspace) | `\EFI\BOOT\BOOTX64.EFI` on `ULTAR-EFI`. `lib` = the whole decision logic over a `Disk` trait, host-tested; `main.rs` + `uefi.rs` + `blockio.rs` = firmware binding (all `unsafe` with `// SAFETY:`). 15 KiB. |
+| `kernel/ultar-kern` | `bootslot.rs` (load options → running slot, trial, disk GUID; `/proc/ultar/boot_slot`; trial start that fails → restart), `rawpart.rs` (K4), no installer of its own (`install_ab.rs`, K1, was removed on 2026-12-05 with the kernel's installer, OFFEN-PLAN 3.7 S4; the layout is written by `ultar_slots::install` from the installer programs), `flock.rs` (`flock(2)`, needed by `ultar-updated`), `ext4.rs` (extent trees of depth 1, BLOCK_UNINIT groups), `fs::store_file_res` + `sys_close` (fsync/close/rename report EIO/ENOSPC), small hooks in `main.rs`, `fs.rs`, `procfs.rs`, `syscall.rs`, `proc.rs`, `efi.rs`, `driver.rs`, `drivers/{virtio_blk,nvme,gen_ahci}.rs`. |
+| `system/core/ultar-update` | `partctl::PartitionBootControl` (the partition backend), `slottable` re-exports `ultar-slots`, `bootctl::Slot` = `ultar_slots::Slot`, config keys `partition_dir` + `running_slot_file`, error `LayoutNotAb` (+ ar/en/de text). |
 | `tools/kern-test/ab-test.sh`, `abtest.py`, `gptimg.py`, `ab-agent/` | The A/B gate in QEMU/OVMF, called from `ci.sh` (`AB_TEST=0` skips it). |
-| `scripts/build-loader.sh`, `make-install-medium.sh` (removed 05.12.2026) | Loader build; the Ultar-kernel medium now carries `ULTAR-EFI` (loader), `ultar-kernel`, `ultar-compat`, `ultar-data`. |
+| `scripts/build-loader.sh` | Loader build. A medium for the Ultar kernel carries `ULTAR-EFI` (loader), `ultar-kernel`, `ultar-compat`, `ultar-data`; `scripts/make-install-medium.sh` was removed on 2026-12-05. |
 | `tools/check-layers.toml` | one `[[allow]]`: kernel → `system/core/ultar-slots` (contract crate, like drivers → `ultar-driverpkg`). No baseline entry added. |
 
-## 2. Disk layout (installer, `ultar_slots::install`)
+### Disk layout (installer, `ultar_slots::install`)
 
 ```
 GPT name        size                      content                                written by
@@ -40,7 +49,7 @@ old one). `ultar-update` on it stops with `update.error.layout_not_ab` ("reinsta
 medium", ar/en/de) – it never writes anything there. Reinstalling erases the disk after the
 installer's confirmation screen; carrying `ultar-data` over is not implemented.
 
-## 3. Formats
+### Formats
 
 * **Slot table** (64 B, two copies): `docs/SYSTEM-UPDATE.md` §2.5, unchanged. Writer rule
   `plan_store`: overwrite the copy that does not hold the current table with seq + 1, then flush.
@@ -52,7 +61,9 @@ installer's confirmation screen; carrying `ultar-data` over is not implemented.
   Foreign words are ignored; a malformed, unknown or repeated `ultar.` word refuses the whole
   string – the kernel then mounts **no** system partition (it never guesses its root).
 
-## 4. Flows
+## Behaviour and limits
+
+### Flows
 
 **Loader** (`boot::run`): own `LoadedImage.DeviceHandle` → whole-disk Block I/O whose device path
 is the disk part of the ESP's → GPT (primary, backup if the primary is damaged; duplicate names
@@ -92,7 +103,33 @@ says (not `last_booted`); payload `kernel` → `ultar-kernel-<slot>`, `system` �
 (installer/tests; refuses a partition that already holds a valid table) and `loader_start` (the
 loader's two shared functions, for tests and VMs without the loader).
 
-## 5. What is measured / tested
+### Limits
+
+* **No check of the system partition at start (K5).** The slot record carries the verity root and is readable
+  (`PartitionBootControl::verity_root`); neither the loader nor the kernel reads it.
+* **No hardware watchdog after ExitBootServices (K6).** The firmware watchdog only covers the firmware phase: a
+  kernel that *hangs* in a trial needs a manual restart, a kernel that *panics* restarts by itself. No rollback
+  index in an EFI variable or TPM (`firmware_rollback_index` stays `None`).
+* aarch64 UEFI: the loader is arch-neutral except `pe::MACHINE` and `ticks()` (CNTVCT_EL0); it was never built
+  or run for aarch64. A30 / vendor boot loaders: no backend.
+* On Linux (`/dev/disk/by-partlabel` as `partition_dir`) the read-back after `fsync` may come from the page
+  cache; only the Ultar kernel guarantees an uncached read-back.
+* `flock` deviation: the lock is tied to the process, released at `LOCK_UN` or process end, not at the close of
+  one descriptor; shared = exclusive; a blocking request returns `EWOULDBLOCK`. vfork/posix_spawn release at exec
+  is described in `kernel-process-wakeups.md`.
+* **Kernel ext4 durability.** The ext4 writer builds extent trees of depth 1 (up to 4 leaf blocks, checksummed:
+  1008 extents with 1 KiB blocks, 4080 with 4 KiB), allocates from BLOCK_UNINIT groups (bitmap derived like the
+  Linux kernel: superblock backup, descriptors, flex_bg metadata, padding), flushes the device after every
+  stored file, and never keeps a file in memory instead of the disk: `fsync`, `close` and `rename` return
+  `ENOSPC`/`EIO`. Not handled: depth ≥ 2 (more fragmented files fail honestly), meta_bg/sparse_super2 layouts
+  (their uninitialised groups are not used).
+* **Updater notice.** The "release did not start / failed its check" message is derived from the history (last
+  entry `rolled back`) whenever the status is refreshed, so it survives the first automatic run and a daemon
+  restart and ends with the next history entry (`tests/r4_boot_notice.rs`).
+
+## Verification
+
+### What is measured / tested
 
 | Check | Result |
 |---|---|
@@ -100,10 +137,10 @@ loader's two shared functions, for tests and VMs without the loader).
 | loader host tests (`cargo test --lib --target x86_64-unknown-linux-gnu`) | 10: 512/4096 B blocks, countdown + fallback durable, unrecordable trial not started, write cache lost before flush, torn write, start loop, rescue, backup GPT, missing/small BOOTCTL, PE length |
 | `ultar-update` | all previous suites + config (1) + `partctl` unit (3) + `tests/partition_backend.rs` (8): full cycle, fallback after 3 attempts, failed health check, power loss at **every** checkpoint of apply+commit, torn table write, refusals, legacy layouts, slot records |
 | `cargo test -p ultar-update -p ultar-slots` | 273 passed, 0 failed – 3 of 3 runs (on 6e4854d) |
-| A/B gate in QEMU (`ab-test.sh`) | see §6 |
+| A/B gate in QEMU (`ab-test.sh`) | see below |
 | Loader time | entry → `StartImage` (TSC ticks passed in the load options, converted by the kernel: `[boot] slot a, loader N us`). The gate asserts the **median** over all starts < 50 ms and prints min/max. QEMU TCG without KVM on a shared 2-core host: 10–45 ms per start (median ≈ 15–20 ms); this is emulation time – reading 2 MiB through emulated NVMe and the firmware's `LoadImage` dominate. Not measured on hardware or KVM. |
 
-The gate (`AB-TEST: ALLES OK (n checks)`): real graphical installer (A/B layout) on NVMe → slot A,
+The gate (`AB-TEST: ALLES OK (n checks)`): installation with `ultar-install-headless` under the service manager (the wizard and writing engine of `ultar-installer-ui`, A/B layout; `docs/integration/installer-boot.md`) on NVMe → slot A,
 raw rules (running slot `EBUSY`, other slot writable + fsync, table readable) → `ultar-updated` +
 `uupdate offline` + `apply` with a `.uup` from a FAT stick → trial start of B → confirmation →
 release C whose kernel panics: 3 restarts, then B again ("returned to the previous version" in the
@@ -114,12 +151,12 @@ pending in B: 6 power losses 0…300 ms after the firmware reports "starting Boo
 read–decide–write–flush window; a valid table after each) → the device starts the slot the table
 names (F confirmed, or given up if the cuts spent its attempts) → loader time.
 
-Gate runs on 6e4854d + this change (QEMU 8 TCG, OVMF 4M, 2 shared cores): `ab-test.sh` 3 of 3
+Gate runs on 6e4854d, before the kernel's installer was removed (QEMU 8 TCG, OVMF 4M, 2 shared cores): `ab-test.sh` 3 of 3
 `AB-TEST: ALLES OK` (44 checks each; 46 when no cut of E lands after its apply), 23–24 QEMU starts
 each. Kernel gate `tools/kern-test/ci.sh` (`AB_TEST=0`, the A/B gate ran separately): 3 of 3 green
 at `SMP=2` and 3 of 3 at `SMP=4` (18 checks each, incl. spawntest, weckertest and both
 `ext4-durable.sh` runs). `ultar-check all`: ok, no baseline entry added (one `[[allow]]` in
-`tools/check-layers.toml`, see §1). The updater daemon keeps exactly one kernel right, raw devices
+`tools/check-layers.toml`, see Structure). The updater daemon keeps exactly one kernel right, raw devices
 (`ultar-updated.rs`), which the A/B partitions need; without it the service runtime drops it.
 
 Images in the gate are made root-owned with `debugfs` after `mke2fs -d` (`root_owned` in
@@ -128,42 +165,22 @@ refused its state and key directories ("could not read or write the storage"). E
 gate needs is checked at its start (missing = failure, also in `ci.sh`), and when the daemon does
 not come up the agent prints owner/mode/readability of every path the configuration names.
 
-## 6. Open / not done
+Self-test `ext4-durable.sh` (1 KiB and 4 KiB blocks): free space fragmented, 64 MiB + 18 MiB written with fsync,
+hard stop, re-read byte for byte, extent tree checked, `e2fsck -fn` clean, a file larger than the free space
+fails with ENOSPC.
 
-* **K5** (stage0 uses the running slot's verity root from the slot record) – not done; the record
-  is written and readable (`PartitionBootControl::verity_root`).
-* **K6**: no hardware watchdog after ExitBootServices (the firmware watchdog only covers the
-  firmware phase; a kernel that *hangs* in a trial needs a manual restart, a kernel that *panics*
-  restarts by itself). No rollback index in an EFI variable / TPM (`firmware_rollback_index` stays
-  `None`).
-* aarch64 UEFI: the loader is arch-neutral except `pe::MACHINE` and `ticks()` (CNTVCT_EL0) –
-  not built or run for aarch64. A30 / vendor boot loaders: no backend.
-* The loader's write-back cut: kill points are timed from the firmware's "BdsDxe: starting" line;
-  whether a cut fell before, during or after the table write is not observable from outside, the
-  gate checks the invariant (one valid copy, correct start) after each cut.
-* (historic) The first patch was against a5eb384; against the then current main (`cfdf365`…) three hunks conflict
-  (`.github/workflows/ci.yml`, `Cargo.lock`, `ultar-update/Cargo.toml` dependency list), the kernel
-  hunks apply with offsets. `daemon.rs` there was moved onto the service runtime: the
-  `BootStore` dispatch (`run` → `run_with`) has to be carried over by hand.
-* `make-install-medium.sh` (A/B medium) was not run here (no `sgdisk` on this machine); the gate
-  builds its medium with `gptimg.py` and runs the real installer on it.
-* On Linux (`/dev/disk/by-partlabel` as `partition_dir`) the read-back after `fsync` may come from
-  the page cache; only the Ultar kernel guarantees an uncached read-back.
-* `flock` deviation: lock tied to the process, released at `LOCK_UN` or process end, not at the
-  close of one descriptor; shared = exclusive; a blocking request returns `EWOULDBLOCK`.
-* **Fixed – kernel ext4 durability:** the ext4 writer now builds extent trees of depth 1 (up to
-  4 leaf blocks, checksummed: 1008 extents with 1 KiB blocks, 4080 with 4 KiB), allocates from
-  BLOCK_UNINIT groups (bitmap derived like the Linux kernel: superblock backup, descriptors,
-  flex_bg metadata, padding), flushes the device after every stored file, and never keeps a file
-  in memory instead of the disk: `fsync`, `close` and `rename` return `ENOSPC`/`EIO`. Self-test
-  `ext4-durable.sh` (1 KiB and 4 KiB blocks): free space fragmented, 64 MiB + 18 MiB written with
-  fsync, hard stop, re-read byte for byte, extent tree checked, `e2fsck -fn` clean, a file larger
-  than the free space fails with ENOSPC. Still not handled: depth ≥ 2 (more fragmented files fail
-  honestly), meta_bg/sparse_super2 layouts (their uninitialised groups are not used). The 4 KiB
-  workaround for `ultar-data` is removed.
-* **Fixed – updater notice:** the "release did not start / failed its check" message is derived
-  from the history (last entry `rolled back`) whenever the status is refreshed, so it survives the
-  first automatic run and a daemon restart and ends with the next history entry
-  (`tests/r4_boot_notice.rs`, checked to fail without the fix).
-* vfork/posix_spawn release at exec is the kernel agent's fix (`kernel-process-wakeups.md`); this
-  change keeps only `flock(2)` and the `spawntest` self-test (vfork + flock).
+The loader's write-back cut: kill points are timed from the firmware's "BdsDxe: starting" line; whether a cut
+fell before, during or after the table write is not observable from outside, the gate checks the invariant (one
+valid copy, correct start) after each cut.
+
+After the removal of the kernel's installer the gate installs with `ultar-install-headless` (commit c26553c4);
+the last recorded result is in `docs/STAND.md` (AB-TEST 44 checks, QEMU). On the Beelink the start through the
+loader is seen in the start log (`start guard: start confirmed`, 2026-12-05); an update into the other slot, a
+trial start and a fallback were not run on a device.
+
+## Open
+
+* OFFEN-PLAN 7.3a – no verified start on the Ultar kernel.
+* OFFEN-PLAN 7.3b – the verity root of the slot record is written but never read (K5).
+* OFFEN-PLAN 7.3d – the counter against older releases is not in a TPM or an EFI variable.
+* OFFEN-PLAN 3.7d – the whole `ci.sh` was not run after the kernel's installer was removed.

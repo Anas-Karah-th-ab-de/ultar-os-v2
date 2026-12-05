@@ -1,12 +1,24 @@
 # What Wine, ART and other Linux programs need from the Ultar kernel (stage K2)
 
-Programs of other systems run on the Ultar kernel through the Linux ABI (docs/integration/ultar-foreign.md).
-Wine (Windows programs, stage P4) and ART (Android apps, stage P5) ran on the Linux kernel but stopped on the
-Ultar kernel. This stage adds what they asked for; each part has a check in `kernel/ultar-kern/user/winetest.c`
-(`tools/kern-test/wine-kern.sh`, verdict `WINE-KERN: ALLES OK`, step of `tools/kern-test/ci.sh`) or in the
-existing kernel tests named below.
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`wine-kern.sh` in `ci.sh`; Wine through `foreign-e2e.sh` on 2026-11-28; ART check `android-art`)
 
-## Address space
+## Purpose
+
+Programs of other systems run on the Ultar kernel through the Linux ABI (`docs/integration/ultar-foreign.md`).
+Wine (Windows programs, stage P4) and ART (Android apps, stage P5) need parts of that ABI that plain Linux
+programs rarely use: address wishes, partial unmapping, a second low address window, exact fault information,
+`waitid`, the GS base, alternate signal stacks, shared file mappings. This document lists what the kernel offers
+for them, what is delimited (32-bit Windows programs) and how far Wine and ART get.
+
+## Structure
+
+Each part has a check in `kernel/ultar-kern/user/winetest.c` (`tools/kern-test/wine-kern.sh`, verdict
+`WINE-KERN: ALLES OK`, a step of `tools/kern-test/ci.sh`) or in the kernel tests named in the tables
+(`fenstertest`, `ext4test`). Whole programs: `tools/kern-test/foreign-e2e.sh` (`foreigntest`).
+
+## Behaviour and limits
+
+### Address space
 
 | Part | Behaviour | Check |
 |---|---|---|
@@ -16,7 +28,7 @@ existing kernel tests named below.
 | Fault information | `si_addr`, `si_code` (`SEGV_MAPERR`/`SEGV_ACCERR`) and `REG_CR2` in the signal frame; a fatal exception other than a page fault logs its error code and the instruction's bytes | winetest |
 | `/proc/<pid>/maps` | the own group's ranges in the Linux layout: reservations, shared mappings, mapped pages outside them, `[stack]`, `[heap]`; glibc's `pthread_getattr_np` (ART's thread stack) finds the main stack | winetest |
 
-## Processes, signals, threads
+### Processes, signals, threads
 
 | Part | Behaviour | Check |
 |---|---|---|
@@ -26,9 +38,9 @@ existing kernel tests named below.
 | Fatal signals | a signal for one thread waits at that thread (glibc's `raise`/`abort` block every signal around `tgkill`: the signal used to go to the group's first thread, which might sleep for ever – ART did not end after `abort()`); `abort()` in a second thread, with `SIGABRT` blocked or with a returning handler, a fault with `SIGSEGV` blocked or ignored, a fault in a second thread, `SIGTERM` blocked in the main thread only: the whole process ends | winetest |
 | `/proc/self/…` | `readlink` of `exe`, `cwd`, `root`, `fd/N` (files as the reader's view sees them, `pipe:[N]`, `socket:[N]`, `anon_inode:[…]`), `/proc/self` (the own pid); `/proc/self/fd` lists the descriptors; opening `fd/N` opens a file anew with the bytes its descriptor holds now, any other descriptor is the same object. The same in a cell's own proc mount (mount and pid namespace, `pivot_root`) and after `chroot` + `mount -t proc` in the initial namespace (ART in the Android area): there proc shows the kernel's /proc on that directory for every process, the initial table itself never changes | winetest proc, cell, chroot |
 | Unix sockets through `SCM_RIGHTS` | a connected Unix socket travels (Wine hands its server one end of a socket pair for every new process) unless it would land in its own receiving direction or a Unix socket already travels there; listening sockets never travel (`EOPNOTSUPP`). The last socket sent into a ring would already carry the next one, so no ring of sockets that only hold each other can form – no garbage collector needed. The process lock is held across check and send | winetest, fenstertest K4 |
-| Small calls | `creat` (85, the Wine server), `getrusage` (98, zeros – no counters yet), `get_mempolicy` (239, one node, default policy) | Wine on the kernel |
+| Small calls | `creat` (85, the Wine server), `getrusage` (98; filled since 2026-12-03, checked by `mehrkern`), `get_mempolicy` (239, one node, default policy) | Wine on the kernel |
 
-## Files
+### Files
 
 | Part | Behaviour | Check |
 |---|---|---|
@@ -36,7 +48,7 @@ existing kernel tests named below.
 | `statfs` on an ext4 | the file system's own block size, blocks, free and available blocks, inodes and free inodes (it showed the machine's memory: a program checking for room before it writes saw the wrong numbers) | ext4test |
 | `ENOSPC` on a half-empty disk | the ext4 writer stores a file as a whole and copies it (new blocks, then the old ones are freed) – a file larger than the free space could never be changed again. Without room for the copy it now writes into the file's own blocks (more only for growth, the rest freed; the inode changes last – a stop while it writes leaves a mix of old and new bytes, the file system stays consistent). A failed allocation no longer counts its blocks free twice in the superblock | ext4test (64 MiB file changed with less free space), e2fsck clean |
 
-## Finding what a program misses
+### Finding what a program misses
 
 * `spur fehler <word>` in the kernel shell logs the failing calls (not `ENOENT`, `EAGAIN`, `EINTR`, nor mmap's
   `EEXIST` probes) of processes whose name holds the word or ends in `.exe`, at most 4000 lines
@@ -44,7 +56,7 @@ existing kernel tests named below.
   (`[syscall] noch nicht umgesetzt: N`).
 * `tools/kern-test/foreign-e2e.sh` takes `FOREIGN_PRE="spur fehler wine"` (a shell command before foreigntest).
 
-## Delimited: 32-bit Windows programs (WoW64)
+### 32-bit Windows programs (WoW64): not built
 
 Not built in this stage. A 32-bit program needs a code selector `0x23` for compatibility mode, `modify_ldt`
 (154) for its `%fs`, and above all most of the address space below 4 GiB for its stack, heap and DLLs. On the
@@ -58,25 +70,7 @@ programs run on the Linux kernel; 64-bit ones are the target here. The same limi
 4 GiB (`MAP_32BIT`: the two windows) and for machines whose firmware puts tables into `0x7c000000–0x80000000`
 (the window stays closed; the boot line says so).
 
-## State on the Ultar kernel (28.11.2026, QEMU/KVM on server .8, P4's area, `foreign-e2e.sh`)
-
-* Wine: `wine --version` runs; `wineboot -i` creates the 64-bit prefix (`system.reg`,
-  `drive_c/windows/system32`, the wineserver runs) and stops at the first 32-bit process: it executes
-  `int $0x80` (`set_thread_area` for the 32-bit `%fs`, Wine's `alloc_fs_sel`) – `#GP`, error code `0x402` –
-  the delimited WoW64 part above. Before this stage Wine stopped at `c0000018` (no address wishes).
-* With the prefix half made, every further step runs on its own (foreigntest prints each): `wine cmd /c echo`
-  ends in an unhandled exception (Wine wants `winedbg`), `msiexec` of 7-Zip (`foreign-e2e.sh WIN_MSI=…`) stops
-  at „The explorer process failed to start“ (no display server in this test), and one later start of the
-  loader failed with `libc.so.6: file too short` – open points below.
-* What was found on the way and is built: `creat`, `getrusage`, `get_mempolicy`, passing Unix sockets.
-  Expected and harmless in the trace: `EEXIST` of Wine's `MAP_FIXED_NOREPLACE` probes below 2 GiB,
-  `ENOTTY` of FAT/ext2 ioctls, `EOPNOTSUPP` of `fgetxattr`, `ENOSYS` of `rseq`.
-* ART: the kernel parts it asked for are built and checked by winetest (proc after chroot, maps,
-  `pthread_getattr_np`, `MAP_32BIT`, `abort()` in threads, `statfs`/`ENOSPC`); `android-art` itself was not
-  run on the Ultar kernel in this stage – no finished Android area (`out/…/linux` with the component) was on
-  the servers.
-
-## Open points
+### Limits (as of 2026-11-28; not re-checked against current `main`)
 
 * WoW64 (above): `int $0x80` with `set_thread_area`, selector `0x23`, room below 4 GiB.
 * `wine cmd` on the kernel: find the exception of the 64-bit `cmd.exe` (`WINEDEBUG=+seh` in the cell).
@@ -87,6 +81,28 @@ programs run on the Linux kernel; 64-bit ones are the target here. The same limi
   with `EIO` before anything is allocated (before, `mkdir` silently made the directory in memory and files in it
   failed later with `ENOSPC` – the `COMPONENT` check). Next: insert into the HTree (hash `half_md4`/`tea`,
   leaf split, `dx_tail` checksums).
-* ART: run `android-art` (stage P5) on this kernel once an Android area is on a server.
 * QEMU with 2 GiB or more keeps the second window closed (firmware tables lie there); tests that need it
   use `MEM=1536`.
+
+## Verification
+
+### Runs on the Ultar kernel (2026-11-28, QEMU/KVM on server .8, `foreign-e2e.sh`)
+
+* Wine: `wine --version` runs; `wineboot -i` creates the 64-bit prefix (`system.reg`,
+  `drive_c/windows/system32`, the wineserver runs) and stops at the first 32-bit process: it executes
+  `int $0x80` (`set_thread_area` for the 32-bit `%fs`, Wine's `alloc_fs_sel`) – `#GP`, error code `0x402` –
+  the delimited WoW64 part above. Before this stage Wine stopped at `c0000018` (no address wishes).
+* With the prefix half made, every further step runs on its own (foreigntest prints each): `wine cmd /c echo`
+  ends in an unhandled exception (Wine wants `winedbg`), `msiexec` of 7-Zip (`foreign-e2e.sh WIN_MSI=…`) stops
+  at „The explorer process failed to start“ (no display server in this test), and one later start of the
+  loader failed with `libc.so.6: file too short` – see Limits.
+* What was found on the way and is built: `creat`, `getrusage`, `get_mempolicy`, passing Unix sockets.
+  Expected and harmless in the trace: `EEXIST` of Wine's `MAP_FIXED_NOREPLACE` probes below 2 GiB,
+  `ENOTTY` of FAT/ext2 ioctls, `EOPNOTSUPP` of `fgetxattr`, `ENOSYS` of `rseq`.
+
+* ART: the Android runtime runs on the Ultar kernel with its JIT code area (QEMU, `foreign-e2e.sh`, check
+  `android-art`; `docs/STAND.md`). A test with a real app on the Ultar kernel is missing.
+
+## Open
+
+* OFFEN-PLAN 3.1 – Android: a test with a real app on the Ultar kernel.

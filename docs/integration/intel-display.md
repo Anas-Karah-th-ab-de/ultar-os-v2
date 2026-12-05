@@ -1,103 +1,15 @@
 # Intel display driver (Ultar kernel)
 
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (Beelink bare metal, 2026-11-29/30: takeover, refresh switch 60–144 Hz; 2026-12-05: Type-C without dock `tc=…6:legacy`); HDMI, Thunderbolt mode and the second monitor: see Verification
+
+## Purpose
+
 Area: drivers (kernel part). Targets: **T2** Beelink GTi15 Ultra, Arc 140T `8086:7d51`, display version 14
 (Meteor Lake display, "Xe_LPD+"); **T1** ThinkPad P1 Gen 3, UHD 630 `8086:9bc4`, display version 9 (takeover only).
-Patch: `CHANGES.patch` against `ce287d2`; KMS glue: `KMS-GLUE.patch` (apply after the KMS core, see §6).
 
-## 0. Open points
+## Structure
 
-0. **On by default with a start guard (P2, 30.11.2026; replaces the opt-in of review round 1, I-3).** Rules:
-   `drivers/kernel/intel-display/src/optin.rs` (tested), kernel side `intel_display/guard.rs`. The file
-   `\ultar\intel-display` on the start partition holds one word: `auto` or nothing (default), `on` (always, no
-   guard), `off` (never), `trying`/`failed` (written by the kernel). Firmware phase: with `auto` the kernel writes
-   `trying` (UEFI file protocol, `efi::datei_schreiben`) and drives the hardware; after the start partition is
-   mounted it writes `auto` back when the pipe it took over still counts frames (`failed` when it stands still).
-   A start that did not get there (hang, TCO reset, power cut) leaves `trying`: the next start writes `failed` and
-   only reads – console and desktop stay on the GOP framebuffer until the person sets `auto` again (console
-   `anzeige treiber=auto|on|off`, or `/sys/bus/pci/drivers/intel-display/ultar_start` with right `load_driver`: read
-   gives the word in the file, write takes `auto`, `on`, `off`). A resolution switch is guarded the same way (`trying` around the mode set).
-   Boot options `ultar.intel_display=on|off` win for one start (taken out before the A/B chain parses the load
-   options). If `trying` cannot be written (read-only medium, no `\ultar` folder) only ids in `optin::ALLOWLIST`
-   are driven: `0x7d51` (Beelink, takeover recorded 29./30.11.2026). Report: `/proc/ultar/anzeige`
-   `intel-display-start=…`.
-0a. **Modes from the settings (P2):** `/proc/ultar/anzeige` lists the EDID modes with refresh rate
-   (`modi=1920x1080@60000 …`, preferred first, look-alikes within 0.5 Hz dropped: `modelist.rs`) and the EDID
-   (`edid=<hex>`). `FBIOPUT_VSCREENINFO` on `/dev/fb0` switches the mode also while the compositor owns the screen
-   (Ultar extension: refresh in mHz in `reserved[0]`, word 36; 0 = preferred of that size); refused while a program
-   has the framebuffer mmapped (`memfd::fb_mapped`). HAL `fbdev.rs` lists these modes and the EDID
-   (`fbinfo.rs`) and switches with that ioctl, so settings → displayd → compositor → kernel works as on KMS
-   (including the 15 s "Keep?" of displayd).
-0b. **Second monitor (P2) and hot-plug at run time (P2b):** the first further output whose monitor answers – DP over
-   AUX, or a fixed HDMI connector whose monitor gives its EDID over DDC (`hdmi.rs::link_of`) – is lit on a free pipe
-   at its preferred EDID mode with its own buffer (`second.rs`) and offered as `/dev/fb1` (`zweiter-modi=`,
-   `zweiter-edid=` in the report); the compositor opens all framebuffers (`hal-gfx fbmulti.rs`) and treats it as a
-   second output (extend/mirror/main display as with KMS). **Hot-plug:** `second::hotplug_poll` runs from the
-   kernel's polling path (`devices::poll`, at most every 500 ms, never waits for a running mode set): a monitor
-   plugged in is lit, the second monitor pulled is turned off (`/dev/fb1` gone, pipe off, buffer released); each
-   change is a uevent `SUBSYSTEM=graphics` `fb1` (add/remove), on which the compositor looks for displays again
-   (`UeventSocket::changes`, `Backend::take_display_change`, `FbMulti::poll_events` reports
-   `Connected`/`Disconnected`). Console `anzeige zweiter` looks once by hand. The display clock is not raised
-   while a pipe runs: a second mode needing more CDCLK is refused and reported.
-0b2. **HDMI/DVI (P2b):** `modeset_hdmi.rs` + `phy/c20_hdmi.rs`: TMDS on the C20 PHY of a Type-C port wired to a
-   fixed HDMI connector (Beelink TC3), 8 bits per colour, four lanes, 25.175–340 MHz (no scrambling: 4K60 and
-   HDMI 2.0 rates are left out of the mode list). PLL: Intel's tuned tables (27, 74.25, 148.5 MHz) or the
-   computed configuration (Linux `intel_c20_compute_hdmi_tmds_pll`, MIT); vendor registers serdes 0 / HDMI rate 0;
-   drive level 48/0/0. Order as Linux: PLL, transcoder clock, `TRANS_DDI_FUNC_CTL` HDMI (DVI when the EDID has no
-   HDMI vendor block, `edid::has_hdmi_block`) ×4, timings, DDB/watermarks, plane, transcoder on, then D2D link,
-   drive level, port width, DDI buffer. No infoframes, no audio yet. Works as first (resolution/refresh switch with
-   rollback, `hdmi.rs`) and as second monitor. Tests: `modeset_hdmi_tests.rs` (simulated engine), PLL tables vs.
-   computation. **Not run on hardware yet** (power cut at server3 on 30.11. while it was being prepared).
-0b3. **Screens off and on (Super+P, P2c):** `FBIOBLANK` on `/dev/fbN` (level 0 on, any other off) reaches
-   `sleep.rs`: off turns pipe and port off (no signal, the monitor goes to standby) and keeps timing, plane and
-   buffer; on runs the mode set again with the same plane, so the old picture comes back. `/dev/fbN` stays; the
-   last running screen is never switched off; mode switches are refused while a screen is off; hot-plug does
-   not look at a second monitor that is off (a monitor pulled meanwhile goes when it is switched on: uevent
-   remove). `/proc/ultar/anzeige`: `bildschirm-an=0:an,1:aus`. The compositor switches every backend output
-   that leaves the arrangement off (`Backend::set_power` → HAL `Display::set_power` → `FBIOBLANK`) and back on
-   with a full frame; at its start it switches every output in use on. So the four Super+P modes (this device
-   only, mirror, extend, second only; displayd + desktop panel already existed) act on the monitors as in
-   Windows. Host tests only (compositor `an_output_left_out_gets_no_signal_and_comes_back_on`); device test open.
-0c. **Hardware P2 (Beelink bare metal, 30.11.2026, kernel 4bac7e46):** guard `auto` → `trying` written in the
-   firmware phase, `auto` back after mount (`intel-display-start=auto, …, guard armed`); `off` → `not driven, read only`,
-   desktop on the GOP framebuffer; `fbmode` (hal-gfx example) and settings
-   (`usettings set display.vsc-eb3a.refresh_rate 144` → displayd → compositor → `FBIOPUT`): 60 → 144 → 120 → 100 → 60 Hz,
-   counted frames per second 60/144/120/100 (`intel-display-pipes=` in the report), no FIFO underrun, picture on
-   the monitor (webcam), HBR x4 for 100–144 Hz, RBR x4 for 60 Hz; displayd took the unconfirmed change back after
-   15 s. A refresh-only switch keeps the surface on the screen (first try with a new black buffer stayed black
-   until the program repainted). The monitor's identity reaches the settings (`vsc-eb3a`, from the EDID).
-   Not run: the `trying` → `failed` path on the machine (unit-tested), second monitor (none attached),
-   resolution change (the monitor offers only 1920x1080 timings).
-1. Hardware (Beelink, VFIO): run 6 (ccf369d) **INTELTEST: ALLES OK from a cold display core** – cold because i915
-   turns the display core off when it is unbound (INTELTEST printed wells `0x0`, CDCLK off); there is **no** FLR when
-   QEMU opens the device (`reset_method` cleared, §5), the only FLR is in the trap before i915 is bound again – core init, DP mode set TC4 1080p60 RBR x4 on the VX3218, vblank 60.018 Hz (CPU) / 59.999 Hz
-   (display base), PLANE_SURFLIVE ok, no FIFO underrun, CRC A≠B, A=A, flip back, hot-plug, EDID. Runs 1–2 (warm core)
-   mode set + CRC ok. History of fixes: time base not 1 MHz (run 1), edge-wait limit (2), core init from cold (3–4),
-   IRQ masks lost in cold PW1 (4), DBUF S1 address/slices + PM demand (5). Host stays clean (FLR + i915 rebind, no
-   wedged GT; named units via STOP_UNITS restarted). Stability runs 7–8 on ccf369d: both ALLES OK with identical CRCs (3/3 green from cold).
-   Raw logs of runs 6–8 (serial INTELTEST lines, register snapshots, i915 rebind): on the Beelink in
-   `/root/ultar-test/igpu.log` (run 6), `igpu-s1.log` (run 7), `igpu-s2.log` (run 8); attached by the coordinator.
-2. Takeover of the pipe the **UEFI GOP** left running: done on the Beelink bare metal 29./30.11.2026 (pipe 0 → TC4
-   1920x1080, GGTT window around the GOP surface above the 256 MiB aperture). Never run: T1 (display 9), two monitors at once, HDMI/DP-alt/TBT outputs, resolution switch through `anzeige` (now with
-   rollback, simulated: `failed_switch_restores_the_old_mode`, `refused_switch_touches_nothing`), the link-training
-   fallback on real hardware (simulated: `failed_first_attempt_comes_up_on_the_fallback_link`).
-3. Not implemented: HDMI above 340 MHz (scrambling/SCDC), HDMI infoframes and audio, eDP outputs, ports A/B (C10 PHY), MST/DSC/FEC/UHBR, CDCLK change while another pipe
-   runs (crawl), watermark levels 1–7 (power only), cursor plane, DMC/DC states, suspend/resume, display 9 mode set
-   and hot-plug, DP-alt pin assignment read-out (the training fallback reaches 2 lanes). **Thunderbolt mode** of the
-   Type-C ports (DP tunnel through a USB4/Thunderbolt dock): built 04.12.2026, host-tested, **never run on hardware
-   or with a dock** – §3a.
-4. Interrupts: the kernel has no MSI routing; vblank, flip done, CRC and hot-plug are polled (sources unmasked in
-   IMR, read from IIR). Hot-plug at run time is polled by the KMS glue every 100 ms – not yet run with the KMS core.
-5. KMS: `KMS-GLUE.patch` compile-checked against the KMS agent's tree, not run; `flip` flushes the whole fb from the
-   CPU caches (~0.5 ms at 1080p, over the 50 µs budget) until dumb buffers are mapped WC/UC for user space.
-6. VBT: read from the OpRegion on bare metal; in the VM there is none (every Type-C port offered as DP).
-7. Kernel issue outside the driver: `auto-aus` (UEFI ResetSystem after ExitBootServices) hangs/raises #UD.
-8. Kernel issue outside the driver (review I-12): `paging::init` maps `0..max(RAM, 4 GiB)` write-back and
-   `map_identity` keeps existing entries, so BAR0 below 4 GiB is uncached only through the firmware's MTRRs
-   (PAT WB + MTRR UC = UC). True on every PC firmware seen; a kernel-wide UC remap of device ranges is the fix.
-9. A mode set holds the `DEVICE` spin lock for its whole length (up to ~1 s with AUX retries); `text()` does not
-   wait for it (`busy`), the KMS glue and `anzeige` do (the kernel has no sleeping mutex for drivers yet).
-
-## 1. Layout
+### 1. Layout
 
 | Part | Where | What |
 |---|---|---|
@@ -114,7 +26,7 @@ of `platform.rs` – it never binds in QEMU; on an Intel machine it binds only w
 after the console moved to the new framebuffer. Kernel `Cargo.toml` depends on the crate by path (allowed by the layer table:
 kernel → `drivers/kernel`). `ci.sh` runs the crate's unit tests.
 
-## 2. Stage A – takeover (done)
+### 2. Stage A – takeover
 
 Probe: enable memory/bus master; read every pipe (`TRANSCONF`, `TRANS_DDI_FUNC_CTL` → port, DP/HDMI, bpc, lanes;
 timing registers; link M/N; `DDI_CLK_VALFREQ` → port clock → pixel clock; plane 1 → surface, stride, size,
@@ -152,7 +64,7 @@ basic operation does not need it, and the driver turns DC states off. When power
 (Intel's redistributable licence permits shipping) goes into a separate signed `.utr` package `intel-dmc` with the
 licence text in its payload, loaded by the driver from the package store.
 
-## 3. Stage B – mode set (DP on Type-C, display 14: implemented, simulated, hardware test pending)
+### 3. Stage B – mode set (DP on Type-C, display 14)
 
 `modeset::enable_dp`: timing check → **display core init** (`init.rs`, each step skipped if already up: DC off,
 PCH+PICA reset handshake, PW1 with fuse PG0/PG1 handshakes and PG1 latch release, CDCLK = lowest MTL operating
@@ -187,7 +99,7 @@ another pipe runs (crawl/squash on the fly), MBUS joining, MST, DSC, FEC, UHBR, 
 Two monitors (extend/mirror): the sequence is per pipe/port and DDB is split by pipe, so pipe B on TC1/TC2 is the
 same call – **not yet run on hardware**.
 
-## 3a. Thunderbolt mode of the Type-C ports (built 04.12.2026 – host-tested, not proven on the machine or a dock)
+### 3a. Thunderbolt mode of the Type-C ports
 
 A monitor behind a USB4/Thunderbolt dock is reached through a **DisplayPort tunnel**: the Type-C port's own C20 PHY
 belongs to the Thunderbolt controller, the display engine sends its stream and its AUX messages to that controller
@@ -253,7 +165,121 @@ Thunderbolt (the captured `SDEISR` 0x0b003006 of the Beelink has those bits set 
 7. If step 3 fails, the protocol line names the error: `timeout … 0x16f260` (`PORT_CLOCK_CTL` of TC1) = the TBT clock
    bits are not as assumed; an AUX time-out = AUX routing or TC-cold; link training = clock select or IO select.
 
-## 4. INTELTEST (self test)
+### 6. KMS core interface (design, not on `main`)
+
+**Not on `main`:** the tree has no `intel_display/kms.rs`; programs reach the display through `/dev/fb0` and
+`/dev/fb1` (section 0). What follows is the design of the binding as it was compile-checked on 2026-11-24.
+
+`intel_display/kms.rs` implements `gpu::kms::driver::KmsDriver` (contract `kernel-kms.md` §2, as of 2026-11-24):
+CRTC = pipe, encoder = output (Tmds), connector per signal (DP++ → DP + HDMI-A), `name "i915"`,
+`owns_boot_display` when the firmware runs a pipe, no cursor (`cursor_size 0`), pitch align 64.
+`check`: full-screen primary without scaling, supported format, timing valid, and either the running firmware mode on
+that output (fast set) or a Type-C DP output (mode set). `commit`: fast set = plane only; else `modeset_dp_plane`.
+`flip`: GGTT mapping once per fb (`fb_removed` points the entries back at the scratch page), cache flush, `PLANE_SURF`; `poll` reports `FlipDone` when
+`PLANE_SURFLIVE` matches and hot-plug every 100 ms. Compile-checked against the KMS agent's tree.
+**Contract notes for the KMS core:** (a) `flip` flushes the whole fb from the CPU caches (~0.5 ms at 1080p) – over
+the 50 µs budget; the display engine does not snoop. Better: map dumb buffers write-combining/uncached for user
+space, then the flush can go. (b) `probe` of a DP output may take ownership of a Type-C PHY (TCSS handshake ≤ 10 ms).
+
+## Behaviour and limits
+
+### 0. Functions, hardware runs and limits
+
+0. **On by default with a start guard (P2, 30.11.2026; replaces the opt-in of review round 1, I-3).** Rules:
+   `drivers/kernel/intel-display/src/optin.rs` (tested), kernel side `intel_display/guard.rs`. The file
+   `\ultar\intel-display` on the start partition holds one word: `auto` or nothing (default), `on` (always, no
+   guard), `off` (never), `trying`/`failed` (written by the kernel). Firmware phase: with `auto` the kernel writes
+   `trying` (UEFI file protocol, `efi::datei_schreiben`) and drives the hardware; after the start partition is
+   mounted it writes `auto` back when the pipe it took over still counts frames (`failed` when it stands still).
+   A start that did not get there (hang, TCO reset, power cut) leaves `trying`: the next start writes `failed` and
+   only reads – console and desktop stay on the GOP framebuffer until the person sets `auto` again (console
+   `anzeige treiber=auto|on|off`, or `/sys/bus/pci/drivers/intel-display/ultar_start` with right `load_driver`: read
+   gives the word in the file, write takes `auto`, `on`, `off`). A resolution switch is guarded the same way (`trying` around the mode set).
+   Boot options `ultar.intel_display=on|off` win for one start (taken out before the A/B chain parses the load
+   options). If `trying` cannot be written (read-only medium, no `\ultar` folder) only ids in `optin::ALLOWLIST`
+   are driven: `0x7d51` (Beelink, takeover recorded 29./30.11.2026). Report: `/proc/ultar/anzeige`
+   `intel-display-start=…`.
+0a. **Modes from the settings (P2):** `/proc/ultar/anzeige` lists the EDID modes with refresh rate
+   (`modi=1920x1080@60000 …`, preferred first, look-alikes within 0.5 Hz dropped: `modelist.rs`) and the EDID
+   (`edid=<hex>`). `FBIOPUT_VSCREENINFO` on `/dev/fb0` switches the mode also while the compositor owns the screen
+   (Ultar extension: refresh in mHz in `reserved[0]`, word 36; 0 = preferred of that size); refused while a program
+   has the framebuffer mmapped (`memfd::fb_mapped`). HAL `fbdev.rs` lists these modes and the EDID
+   (`fbinfo.rs`) and switches with that ioctl, so settings → displayd → compositor → kernel works as on KMS
+   (including the 15 s "Keep?" of displayd).
+0b. **Second monitor (P2) and hot-plug at run time (P2b):** the first further output whose monitor answers – DP over
+   AUX, or a fixed HDMI connector whose monitor gives its EDID over DDC (`hdmi.rs::link_of`) – is lit on a free pipe
+   at its preferred EDID mode with its own buffer (`second.rs`) and offered as `/dev/fb1` (`zweiter-modi=`,
+   `zweiter-edid=` in the report); the compositor opens all framebuffers (`hal-gfx fbmulti.rs`) and treats it as a
+   second output (extend/mirror/main display as with KMS). **Hot-plug:** `second::hotplug_poll` runs from the
+   kernel's polling path (`devices::poll`, at most every 500 ms, never waits for a running mode set): a monitor
+   plugged in is lit, the second monitor pulled is turned off (`/dev/fb1` gone, pipe off, buffer released); each
+   change is a uevent `SUBSYSTEM=graphics` `fb1` (add/remove), on which the compositor looks for displays again
+   (`UeventSocket::changes`, `Backend::take_display_change`, `FbMulti::poll_events` reports
+   `Connected`/`Disconnected`). Console `anzeige zweiter` looks once by hand. The display clock is not raised
+   while a pipe runs: a second mode needing more CDCLK is refused and reported.
+0b2. **HDMI/DVI (P2b):** `modeset_hdmi.rs` + `phy/c20_hdmi.rs`: TMDS on the C20 PHY of a Type-C port wired to a
+   fixed HDMI connector (Beelink TC3), 8 bits per colour, four lanes, 25.175–340 MHz (no scrambling: 4K60 and
+   HDMI 2.0 rates are left out of the mode list). PLL: Intel's tuned tables (27, 74.25, 148.5 MHz) or the
+   computed configuration (Linux `intel_c20_compute_hdmi_tmds_pll`, MIT); vendor registers serdes 0 / HDMI rate 0;
+   drive level 48/0/0. Order as Linux: PLL, transcoder clock, `TRANS_DDI_FUNC_CTL` HDMI (DVI when the EDID has no
+   HDMI vendor block, `edid::has_hdmi_block`) ×4, timings, DDB/watermarks, plane, transcoder on, then D2D link,
+   drive level, port width, DDI buffer. No infoframes, no audio yet. Works as first (resolution/refresh switch with
+   rollback, `hdmi.rs`) and as second monitor. Tests: `modeset_hdmi_tests.rs` (simulated engine), PLL tables vs.
+   computation. **No run on hardware is recorded here** (see Verification).
+0b3. **Screens off and on (Super+P, P2c):** `FBIOBLANK` on `/dev/fbN` (level 0 on, any other off) reaches
+   `sleep.rs`: off turns pipe and port off (no signal, the monitor goes to standby) and keeps timing, plane and
+   buffer; on runs the mode set again with the same plane, so the old picture comes back. `/dev/fbN` stays; the
+   last running screen is never switched off; mode switches are refused while a screen is off; hot-plug does
+   not look at a second monitor that is off (a monitor pulled meanwhile goes when it is switched on: uevent
+   remove). `/proc/ultar/anzeige`: `bildschirm-an=0:an,1:aus`. The compositor switches every backend output
+   that leaves the arrangement off (`Backend::set_power` → HAL `Display::set_power` → `FBIOBLANK`) and back on
+   with a full frame; at its start it switches every output in use on. So the four Super+P modes (this device
+   only, mirror, extend, second only; displayd + desktop panel already existed) act on the monitors as in
+   Windows. Host tests only (compositor `an_output_left_out_gets_no_signal_and_comes_back_on`); device test open.
+0c. **Hardware P2 (Beelink bare metal, 30.11.2026, kernel 4bac7e46):** guard `auto` → `trying` written in the
+   firmware phase, `auto` back after mount (`intel-display-start=auto, …, guard armed`); `off` → `not driven, read only`,
+   desktop on the GOP framebuffer; `fbmode` (hal-gfx example) and settings
+   (`usettings set display.vsc-eb3a.refresh_rate 144` → displayd → compositor → `FBIOPUT`): 60 → 144 → 120 → 100 → 60 Hz,
+   counted frames per second 60/144/120/100 (`intel-display-pipes=` in the report), no FIFO underrun, picture on
+   the monitor (webcam), HBR x4 for 100–144 Hz, RBR x4 for 60 Hz; displayd took the unconfirmed change back after
+   15 s. A refresh-only switch keeps the surface on the screen (first try with a new black buffer stayed black
+   until the program repainted). The monitor's identity reaches the settings (`vsc-eb3a`, from the EDID).
+   Not run: the `trying` → `failed` path on the machine (unit-tested), second monitor (none attached),
+   resolution change (the monitor offers only 1920x1080 timings).
+1. Hardware (Beelink, VFIO): run 6 (ccf369d) **INTELTEST: ALLES OK from a cold display core** – cold because i915
+   turns the display core off when it is unbound (INTELTEST printed wells `0x0`, CDCLK off); there is **no** FLR when
+   QEMU opens the device (`reset_method` cleared, §5), the only FLR is in the trap before i915 is bound again – core init, DP mode set TC4 1080p60 RBR x4 on the VX3218, vblank 60.018 Hz (CPU) / 59.999 Hz
+   (display base), PLANE_SURFLIVE ok, no FIFO underrun, CRC A≠B, A=A, flip back, hot-plug, EDID. Runs 1–2 (warm core)
+   mode set + CRC ok. History of fixes: time base not 1 MHz (run 1), edge-wait limit (2), core init from cold (3–4),
+   IRQ masks lost in cold PW1 (4), DBUF S1 address/slices + PM demand (5). Host stays clean (FLR + i915 rebind, no
+   wedged GT; named units via STOP_UNITS restarted). Stability runs 7–8 on ccf369d: both ALLES OK with identical CRCs (3/3 green from cold).
+   Raw logs of runs 6–8 (serial INTELTEST lines, register snapshots, i915 rebind): on the Beelink in
+   `/root/ultar-test/igpu.log` (run 6), `igpu-s1.log` (run 7), `igpu-s2.log` (run 8).
+2. Takeover of the pipe the **UEFI GOP** left running: done on the Beelink bare metal 29./30.11.2026 (pipe 0 → TC4
+   1920x1080, GGTT window around the GOP surface above the 256 MiB aperture). Never run: T1 (display 9), two monitors at once, HDMI/DP-alt/TBT outputs, resolution switch through `anzeige` (now with
+   rollback, simulated: `failed_switch_restores_the_old_mode`, `refused_switch_touches_nothing`), the link-training
+   fallback on real hardware (simulated: `failed_first_attempt_comes_up_on_the_fallback_link`).
+3. Not implemented: HDMI above 340 MHz (scrambling/SCDC), HDMI infoframes and audio, eDP outputs, ports A/B (C10 PHY), MST/DSC/FEC/UHBR, CDCLK change while another pipe
+   runs (crawl), watermark levels 1–7 (power only), cursor plane, DMC/DC states, suspend/resume, display 9 mode set
+   and hot-plug, DP-alt pin assignment read-out (the training fallback reaches 2 lanes). **Thunderbolt mode** of the
+   Type-C ports (DP tunnel through a USB4/Thunderbolt dock): built 04.12.2026, host-tested, **never run on hardware
+   or with a dock** – §3a.
+4. Interrupts (as of 2026-11-30; the graphics device has an interrupt vector since – whether the display part uses
+   it was not re-checked): vblank, flip done, CRC and hot-plug are polled (sources unmasked in
+   IMR, read from IIR). The KMS glue is not in the tree (section 6).
+5. KMS: the KMS glue (section 6) is not on `main` (`intel_display/kms.rs` does not exist); as designed, `flip` flushes the whole fb from the
+   CPU caches (~0.5 ms at 1080p, over the 50 µs budget) until dumb buffers are mapped WC/UC for user space.
+6. VBT: read from the OpRegion on bare metal; in the VM there is none (every Type-C port offered as DP).
+7. Kernel issue outside the driver: `auto-aus` (UEFI ResetSystem after ExitBootServices) hangs/raises #UD.
+8. Kernel issue outside the driver (review I-12): `paging::init` maps `0..max(RAM, 4 GiB)` write-back and
+   `map_identity` keeps existing entries, so BAR0 below 4 GiB is uncached only through the firmware's MTRRs
+   (PAT WB + MTRR UC = UC). True on every PC firmware seen; a kernel-wide UC remap of device ranges is the fix.
+9. A mode set holds the `DEVICE` spin lock for its whole length (up to ~1 s with AUX retries); `text()` does not
+   wait for it (`busy`), the KMS glue and `anzeige` do (the kernel has no sleeping mutex for drivers yet).
+
+## Verification
+
+### 4. INTELTEST (self test)
 
 Runs from the kernel self test (`ultar-kern/selbsttest.txt` on the boot medium). Lines `INTELTEST: ok|FAIL …`, end:
 `INTELTEST: ALLES OK` or `INTELTEST: FEHLER (<list>)`. Checks: an active pipe (firmware, or stage-B mode set on the
@@ -263,7 +289,7 @@ frames after 2 skipped), flip back to the surface shown before the test **with t
 live status shows the active output (live bit; no plug event is generated), EDID valid. Without the opt-in the
 driver does not bind and INTELTEST prints `no Intel display device bound`.
 
-## 5. Hardware test (`tools/kern-test/igpu-run.sh` on the Beelink)
+### 5. Hardware test (`tools/kern-test/igpu-run.sh` on the Beelink)
 
 Builds the kernel, prints EDID/reset method/tools, runs `igpu-passthrough.sh` (LIMIT=240): refuses if a process holds
 the GPU's DRM nodes or the IOMMU group is shared; register snapshot with i915; `reset_method` cleared (no FLR when
@@ -281,20 +307,7 @@ the first firmware load): the FLR gives i915 the device as after power-on. In th
 stage B first, then the stage-A paths on the pipe it lit. The display core the VM sees is cold because i915's unbind
 turns it off (not because of a reset).
 
-## 6. KMS core interface (`KMS-GLUE.patch`)
-
-`intel_display/kms.rs` implements `gpu::kms::driver::KmsDriver` (contract `kernel-kms.md` §2, as of 2026-11-24):
-CRTC = pipe, encoder = output (Tmds), connector per signal (DP++ → DP + HDMI-A), `name "i915"`,
-`owns_boot_display` when the firmware runs a pipe, no cursor (`cursor_size 0`), pitch align 64.
-`check`: full-screen primary without scaling, supported format, timing valid, and either the running firmware mode on
-that output (fast set) or a Type-C DP output (mode set). `commit`: fast set = plane only; else `modeset_dp_plane`.
-`flip`: GGTT mapping once per fb (`fb_removed` points the entries back at the scratch page), cache flush, `PLANE_SURF`; `poll` reports `FlipDone` when
-`PLANE_SURFLIVE` matches and hot-plug every 100 ms. Compile-checked against the KMS agent's tree.
-**Contract notes for the KMS core:** (a) `flip` flushes the whole fb from the CPU caches (~0.5 ms at 1080p) – over
-the 50 µs budget; the display engine does not snoop. Better: map dumb buffers write-combining/uncached for user
-space, then the flush can go. (b) `probe` of a DP output may take ownership of a Type-C PHY (TCSS handshake ≤ 10 ms).
-
-## 7. Tests (numbers)
+### 7. Tests (numbers)
 
 * `ultar-intel-display`: **123 unit tests** (incl. the reviewer's `review_tests.rs`), all pass (3×); `cargo clippy
   --all-targets -D warnings` clean; fmt clean. Kernel driver files rustfmt-clean. `Sim` answers 0 for unmodelled
@@ -313,3 +326,19 @@ space, then the flush can go. (b) `probe` of a DP output may take ownership of a
   `ab-test.sh` (AB-TEST: ALLES OK, 44 checks): its panic-kernel copy now includes `drivers/kernel/intel-display`
   (a kernel path dependency since this driver; without it that build failed silently).
 * Hardware: §0.1 (round-1 changes need the re-run of §0.0). Suspend/resume: not handled (the cold-start init is the base for it).
+
+### Where it last ran
+
+| What | Evidence |
+|---|---|
+| Takeover of the firmware's pipe, start guard, refresh switch through the settings | device, Beelink bare metal, 2026-11-29/30 (section 0, items 0c and 2) |
+| Mode set from a cold display core (INTELTEST) | device through VFIO, runs 6–8 |
+| Type-C port without a dock | device, 2026-12-05: `tc=3:none,4:none,5:none,6:legacy` |
+| Thunderbolt mode (section 3a) | built 2026-12-04, host tests; **never run on hardware or with a dock** |
+| HDMI/DVI, second monitor, hot-plug at run time, screens off and on | host tests (simulated engine). `docs/STAND.md` lists mode switch, second monitor and hot-plug as proven on the device earlier; `docs/TREIBER-STAND.md` says a proof from the device was not found. This document records no such run – **unresolved** |
+| Display 9 (ThinkPad P1 Gen 3) | never run |
+
+## Open
+
+* OFFEN-PLAN 4.4 – Thunderbolt mode of the Type-C ports, to be proven with a dock.
+* OFFEN-PLAN B5 – hardware: USB4 dock, second monitor/HDMI.
