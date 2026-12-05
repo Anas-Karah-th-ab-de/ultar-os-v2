@@ -96,6 +96,41 @@ fn settle(comp: &mut Compositor, ms: u64) {
     }
 }
 
+/// Waits (up to 20 s) until the window shows at least 8 colours; returns how many it shows.
+fn wait_drawn(comp: &mut Compositor) -> usize {
+    let mut drawn = 0;
+    for _ in 0..200 {
+        settle(comp, 100);
+        drawn = colours(comp);
+        if drawn >= 8 {
+            break;
+        }
+    }
+    drawn
+}
+
+/// A click into the middle of the shown window, then the keys a, b, c.
+fn click_and_type(comp: &mut Compositor) {
+    let c = comp
+        .state
+        .windows
+        .iter()
+        .find(|w| w.mapped)
+        .unwrap()
+        .content();
+    click(
+        comp,
+        f64::from(c.x) + f64::from(c.w) / 2.0,
+        f64::from(c.y) + f64::from(c.h) / 2.0,
+    );
+    settle(comp, 300);
+    for code in [30u16, 48, 46] {
+        key(comp, code, true);
+        key(comp, code, false);
+    }
+    settle(comp, 800);
+}
+
 fn run(lang: &str, tag: &str, file: Option<PathBuf>) {
     let Some(program) = std::env::var("ULTAR_OFFICE_BIN")
         .ok()
@@ -114,14 +149,7 @@ fn run(lang: &str, tag: &str, file: Option<PathBuf>) {
         pump_until(&mut comp, WAIT, |c| mapped(c) == 1),
         "no window within {WAIT:?}"
     );
-    let mut drawn = 0;
-    for _ in 0..200 {
-        settle(&mut comp, 100);
-        drawn = colours(&mut comp);
-        if drawn >= 8 {
-            break;
-        }
-    }
+    let drawn = wait_drawn(&mut comp);
     shot(&mut comp, &format!("{tag}-1-start"));
     assert!(
         drawn >= 8,
@@ -133,24 +161,7 @@ fn run(lang: &str, tag: &str, file: Option<PathBuf>) {
     );
 
     // A click and keys reach it and it stays alive and drawn.
-    let c = comp
-        .state
-        .windows
-        .iter()
-        .find(|w| w.mapped)
-        .unwrap()
-        .content();
-    click(
-        &mut comp,
-        f64::from(c.x) + f64::from(c.w) / 2.0,
-        f64::from(c.y) + f64::from(c.h) / 2.0,
-    );
-    settle(&mut comp, 300);
-    for code in [30u16, 48, 46] {
-        key(&mut comp, code, true);
-        key(&mut comp, code, false);
-    }
-    settle(&mut comp, 800);
+    click_and_type(&mut comp);
     shot(&mut comp, &format!("{tag}-2-input"));
     assert!(
         app.try_wait().unwrap().is_none(),

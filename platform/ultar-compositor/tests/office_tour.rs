@@ -167,6 +167,17 @@ fn dialogs_and_panes(comp: &mut Compositor, tag: &str, x: f64, y: f64) {
     }
 }
 
+/// The places of the menus of one tour entry (`x,x,…`); empty: the usual [`MENUS`].
+fn menu_places(places: &str) -> Vec<f64> {
+    match places {
+        "" => MENUS.to_vec(),
+        list => list
+            .split(',')
+            .filter_map(|x| x.trim().parse().ok())
+            .collect(),
+    }
+}
+
 #[test]
 fn the_tour_of_the_windows() {
     let Some(program) = std::env::var("ULTAR_OFFICE_BIN")
@@ -179,13 +190,7 @@ fn the_tour_of_the_windows() {
     let tour = std::env::var("ULTAR_OFFICE_TOUR").unwrap_or_default();
     for (n, entry) in tour.split(';').enumerate() {
         let (file, places) = entry.split_once('|').unwrap_or((entry, ""));
-        let menus: Vec<f64> = match places {
-            "" => MENUS.to_vec(),
-            list => list
-                .split(',')
-                .filter_map(|x| x.trim().parse().ok())
-                .collect(),
-        };
+        let menus = menu_places(places);
         let tag = format!("tour-{n}");
         let mut comp = compositor(test_config(), &[(1280, 800)]);
         let dir = temp_dir(&format!("office-{tag}"));

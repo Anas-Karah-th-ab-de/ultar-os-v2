@@ -518,3 +518,42 @@ pub fn write_png(path: &Path, ui: &mut Ui) {
     std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
     std::fs::write(path, image.encode_png().expect("png")).expect("write");
 }
+
+// ------------------------------------------------------------------ clicks (clicks.rs, account_clicks.rs)
+
+/// The wide window (1440 × 900, Arabic, dark) on `area`, with three devices.
+pub fn wide(
+    area: &str,
+    signed_in: bool,
+) -> (ultar_settings::service::fake::Shared, ultar_settings::App) {
+    let world = board_world(3, signed_in);
+    let app = app(
+        &world,
+        Lang::Ar,
+        ultar_ui::tokens::ThemeKind::Dark,
+        content_size(1440.0, 900.0),
+        area,
+    );
+    (world, app)
+}
+
+/// The node of `act`; a test fails when it is not shown.
+pub fn node(app: &ultar_settings::App, act: ultar_settings::action::Act) -> ultar_ui::ui::NodeId {
+    app.view
+        .node(act)
+        .unwrap_or_else(|| panic!("{act:?} not shown"))
+}
+
+/// Opens a select with a click and takes the option after the selected one.
+pub fn choose_next(app: &mut ultar_settings::App, act: ultar_settings::action::Act) {
+    let n = node(app, act);
+    click(app, n);
+    assert!(app.ui.is_open(n), "{act:?} opens its list");
+    key(app, ultar_ui::event::Key::ArrowDown);
+    key(app, ultar_ui::event::Key::Enter);
+}
+
+/// The last call the fake services saw.
+pub fn last(world: &ultar_settings::service::fake::Shared) -> String {
+    log(world).last().cloned().unwrap_or_default()
+}
