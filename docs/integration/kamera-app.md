@@ -85,6 +85,10 @@ Bekannte Grenzen:
   `docs/integration/texterkennung.md`); der Bildbetrachter nutzt sie (`ocr.read`), die Kamera-App nicht.
 * Dateinamen in Weltzeit (UTC), nicht in der Zeitzone des Geräts.
 * Handy-Layout nicht eigens entworfen (die Leisten sind dieselben).
+* Bildstrom: `ultar-camerad` liest jedes Bild einmal vom Kern-Knoten und reicht dasselbe JPEG an alle Leser gleicher
+  Größe weiter (Kamera-App, Videoanruf, Android-Apps); je Leser wird das komprimierte JPEG in den Stromsockel kopiert
+  (bei 720p grob 1 MB/s je Leser) – kein geteilter Speicher und keine Deskriptor-Weitergabe. Für JPEG genügt das;
+  für Rohbilder (YUV) wäre ein Ring in geteiltem Speicher (`memfd` über `SCM_RIGHTS`) nötig (OFFEN-PLAN 7.10b).
 
 ## Prüfung
 
@@ -112,6 +116,7 @@ Bekannte Grenzen:
 * siehe OFFEN-PLAN 1.2b – Kamera-App am Gerät ansehen (Prüfschritte oben).
 * siehe OFFEN-PLAN 4.1c – Ton im Kamera-Video.
 * siehe OFFEN-PLAN 7.10a – „Immer“ für die Kamera in den Einstellungen zurücknehmen.
+* siehe OFFEN-PLAN 7.10b – Bildstrom in geteiltem Speicher statt Kopie je Leser.
 * siehe OFFEN-PLAN 9.11 – Kamera-App: Reste.
 
 ## Verlauf
