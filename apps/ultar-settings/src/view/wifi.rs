@@ -1,5 +1,5 @@
 //! Settings › Wi-Fi (plan UI-UMBAU B1, DESKTOP-ENTWURF §8): the radio switch, the connected
-//! network on top with "Disconnect" and its details (security, address), the networks
+//! network on top with "Disconnect", the link's details (protocol, security, band, address, adapter), the networks
 //! around with "Connect", the saved networks with "Forget"; every state says what it is and
 //! the way out (searching, none around, radio off, no adapter → the cable, no service), a
 //! hidden network added by name, and for each saved network whether it connects by itself.
@@ -9,7 +9,7 @@
 
 use super::{k, section, Cx};
 use crate::action::Act;
-use ultar_bus::messages::net::{JoinOutcome, NetState, NetworkInfo, WifiSecurity};
+use ultar_bus::messages::net::{JoinOutcome, LinkState, NetState, NetworkInfo, WifiSecurity};
 use ultar_netui::wifi::{network_line, shown_name, NetworkLine};
 use ultar_netui::WifiPage;
 use ultar_ui::layout::Sizing;
@@ -80,6 +80,7 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         return saved(cx, content);
     }
     connected(cx, content, &net)?;
+    details(cx, content, &net)?;
     around(cx, content, page)?;
     if page != WifiPage::NoList {
         hidden(cx, content)?;
@@ -141,9 +142,14 @@ fn radio(cx: &mut Cx<'_>, content: NodeId, page: WifiPage) -> Result<(), UiError
     Ok(())
 }
 
-/// The connected network: name, signal and security, "Disconnect", then its details.
+/// The connected network: its name with the signal and "Disconnect". Only while the Wi-Fi link
+/// itself is up - a name left over from an earlier connection is not shown.
 fn connected(cx: &mut Cx<'_>, content: NodeId, net: &NetState) -> Result<(), UiError> {
-    let Some(ssid) = net.ssid.as_deref().filter(|s| !s.is_empty()) else {
+    let up = net
+        .wifi_link
+        .as_ref()
+        .is_some_and(|l| matches!(l.state, LinkState::Connected | LinkState::Connecting));
+    let Some(ssid) = net.ssid.as_deref().filter(|s| up && !s.is_empty()) else {
         return Ok(());
     };
     let (card, _) = section(
@@ -153,34 +159,42 @@ fn connected(cx: &mut Cx<'_>, content: NodeId, net: &NetState) -> Result<(), UiE
         k("app.settings.wifi.connected"),
         None,
     )?;
-    let security = cx.state.status.wifi.connected().map(|n| n.security);
-    let signal = net.signal_percent.map(|s| s.min(100).to_string());
-    let sub = match &signal {
-        Some(s) => Label::key_with("app.settings.wifi.connected.signal", &[("signal", s)]),
+    let sub = match net.signal_percent {
+        Some(s) => Label::key_with(
+            "app.settings.wifi.connected.signal",
+            &[("signal", &s.min(100).to_string())],
+        ),
         None => k("app.settings.status.connected"),
     };
     let row = cx
         .ui
         .add(card, Row::new(Label::data(&shown_name(ssid))).sublabel(sub))?;
     let leave = Button::new(k("app.settings.wifi.disconnect"));
-    cx.act(row, leave, Act::WifiDisconnect)?;
-    let mut rows = Vec::new();
-    if let Some(sec) = security {
-        rows.push(("app.settings.wifi.security", k(security_key(sec))));
-    }
-    if let Some(s) = &signal {
-        rows.push((
-            "app.settings.status.net.signal",
-            Label::data(&format!("{s} %")),
-        ));
-    }
-    if let Some(link) = net.wifi_link.as_ref() {
-        super::status::link_rows(link, &mut rows);
-    }
-    for (key, value) in rows {
-        let row = cx.ui.add(card, Row::new(k(key)))?;
-        cx.ui
-            .add(row, Text::new(value).color(ColorRole::TextMuted))?;
+    cx.act(row, leave, Act::WifiDisconnect).map(|_| ())
+}
+
+/// The details of the Wi-Fi link, card by card ([`super::status::wifi_groups`]): the
+/// connection (protocol, security, band, speed, signal) and its IPv4 settings only while it is
+/// up, the adapter always. The radio switch above already says whether Wi-Fi is on.
+fn details(cx: &mut Cx<'_>, content: NodeId, net: &NetState) -> Result<(), UiError> {
+    for group in super::status::wifi_groups(net).unwrap_or_default() {
+        let rows: Vec<_> = group
+            .rows
+            .into_iter()
+            .filter(|(key, _)| *key != "app.settings.status.net.wifi_on")
+            .collect();
+        if rows.is_empty() {
+            continue;
+        }
+        let card = match group.title {
+            Some(title) => section(cx.ui, content, Sizing::AUTO, title, None)?.0,
+            None => cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?,
+        };
+        for (key, value) in rows {
+            let row = cx.ui.add(card, Row::new(k(key)))?;
+            cx.ui
+                .add(row, Text::new(value).color(ColorRole::TextMuted))?;
+        }
     }
     Ok(())
 }
