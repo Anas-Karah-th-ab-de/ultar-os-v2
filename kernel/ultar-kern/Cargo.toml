@@ -24,6 +24,10 @@ spin = { version = "0.9", default-features = false, features = ["mutex", "spin_m
 ultar-slots = { path = "../../system/core/ultar-slots" }
 # random service logic (SHA-256 pool, ChaCha20 DRBG, SP 800-90B health tests), tested on the host
 ultar-zufall = { path = "../../system/core/ultar-zufall" }
+# verified start: hash tree, signed verity.conf, rollback floor, start decision (pure, host-tested)
+ultar-verity = { path = "../../system/core/ultar-verity" }
+# the portable SHA-256 of ultar-verity and ed25519-dalek: the kernel does not save SSE/AVX state
+sha2 = { version = "0.10", default-features = false, features = ["force-soft"] }
 # Intel display engine logic (register layout, takeover, DP, PHY, mode set), tested on the host
 ultar-intel-display = { path = "../../drivers/kernel/intel-display" }
 # Intel GT logic (render/compute side of the same device: identification, forcewake, GuC upload)
@@ -64,3 +68,7 @@ remote-test = []
 # deadline restart, kernel log on the start partition, DMA protection off on request. Never in a
 # shipped kernel: without this feature the flag file is not even looked at.
 ferntest = []
+# Laboratory build of the verified start (src/verity.rs): a slot without a signed verity area starts
+# unverified ("ungeprueft" in the log and /proc/ultar/verity), and the open development key is trusted.
+# Never in a shipped kernel: tools/release/check-kern-verity.sh refuses it (mark ULTAR-KENNUNG:VERITY=…).
+verity-labor = []

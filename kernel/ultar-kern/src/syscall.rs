@@ -1472,6 +1472,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     let kind = match fs::open(&path) {
         Some(_) if creat && excl => return -EEXIST,
         Some(fs::Node::Dev(d)) => match d {
+            fs::EIO_NODE => return -5,
             "null" => FdKind::Null,
             "zero" => FdKind::Zero,
             "urandom" | "random" => FdKind::Random,

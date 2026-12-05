@@ -79,6 +79,7 @@ mod proc;
 mod pty;
 mod procfs;
 mod rawpart;
+mod verity;
 mod route;
 mod rtnl;
 mod genl;
@@ -240,6 +241,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     let devs = pci::scan();
     kprintln!("[pci] {} Gerät(e) gefunden", devs.len());
     wachhund::init(&devs);
+    bootslot::report_trial();
     // DMA-Schutz (VT-d) einschalten, bevor die Treiber mit DMA beginnen
     if ferntest::noiommu() {
         kprintln!("[iommu] off for this remote test (noiommu)");
@@ -280,6 +282,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     proc::check_window();
     shell::entwickler_starten();
     ferntest::starten();
+    verity::kennung();
     kernspeed::mark("bereit");
     if selftest::wanted() {
         selftest::run();

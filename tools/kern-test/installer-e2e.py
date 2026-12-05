@@ -276,6 +276,9 @@ def first_start(target, prefix):
             problems.append("the SSH key of the installer was not added: " + settings.group(0).decode(errors="replace"))
         if not slot:
             problems.append("not started by the A/B loader from a slot")
+        # the system the installer copied carries its signed verity area: slot A is mounted verified
+        elif not re.search(rb"\[verity\] Slot a geprueft", vm.buf):
+            problems.append("slot A not mounted verified (verity)")
         if re.search(rb"kernel panic|PANIK", vm.buf, re.I):
             problems.append("kernel panic")
         return "; ".join(problems) or None

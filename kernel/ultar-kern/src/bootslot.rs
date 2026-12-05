@@ -16,6 +16,16 @@ static SLOT: AtomicU8 = AtomicU8::new(NONE);
 static TRIAL: AtomicBool = AtomicBool::new(false);
 static REFUSED: AtomicBool = AtomicBool::new(false);
 static LOADER_TICKS: AtomicU64 = AtomicU64::new(0);
+/// The updater confirmed this trial (the running slot is marked successful in the slot table).
+static CONFIRMED: AtomicBool = AtomicBool::new(false);
+
+/// Seconds a trial start has to be confirmed in (OFFEN-PLAN 7.5): after that the watchdog is no
+/// longer reloaded and restarts the machine, the loader spends the attempt. The updater confirms
+/// after its health check (`health_wait_seconds`, default 120 s); shorter in emulator tests
+/// (`ULTAR_PROBE_S` at build time).
+pub fn probe_secs() -> u64 {
+    option_env!("ULTAR_PROBE_S").and_then(|s| s.parse().ok()).unwrap_or(600)
+}
 static DISK: Mutex<Option<[u8; 16]>> = Mutex::new(None);
 
 /// Takes the load options of this image (UTF-16 units, as the firmware passed them).
@@ -72,6 +82,52 @@ pub fn report() {
     let khz = crate::arch::tsc_khz().max(1);
     let micros = LOADER_TICKS.load(Ordering::Relaxed).saturating_mul(1000) / khz;
     crate::kprintln!("[boot] slot {}{}, loader {} us", slot.letter(), if trial() { " (trial)" } else { "" }, micros);
+}
+
+/// Whether a trial start is still unconfirmed after [`probe_secs`]: the watchdog stops being
+/// reloaded (`wachhund::kick`). Called from the timer interrupt: no lock, no output.
+pub fn probe_expired() -> bool {
+    trial() && !CONFIRMED.load(Ordering::Relaxed) && crate::arch::uptime_ms() > probe_secs() * 1000
+}
+
+/// The slot table was written (raw node `ULTAR-BOOTCTL`, rawpart.rs): if it now marks the running
+/// slot successful, the trial is confirmed and the watchdog for trial starts is disarmed (it goes
+/// on catching a kernel that hangs, like in every start).
+pub fn table_written() {
+    let Some(slot) = slot() else { return };
+    if !trial() || CONFIRMED.load(Ordering::Relaxed) {
+        return;
+    }
+    use ultar_slots::layout::{BOOTCTL_PART, TABLE_COPY_OFFSETS};
+    use ultar_slots::table::{SlotTable, TABLE_LEN};
+    let copy = |o: u64| crate::rawpart::read_part(BOOTCTL_PART, o, TABLE_LEN).and_then(|b| SlotTable::decode(&b).ok());
+    let Some(t) = SlotTable::newest([copy(TABLE_COPY_OFFSETS[0]), copy(TABLE_COPY_OFFSETS[1])]) else { return };
+    if t.slot(slot).successful {
+        CONFIRMED.store(true, Ordering::Relaxed);
+        crate::kprintln!("[boot] trial start of slot {} confirmed - trial watchdog disarmed", slot.letter());
+    }
+}
+
+/// `/proc/ultar/boot_trial`: `-` (no trial), `wartet <s>` (unconfirmed, deadline), `bestaetigt`.
+pub fn trial_text() -> alloc::string::String {
+    if !trial() {
+        return alloc::string::String::from("-\n");
+    }
+    if CONFIRMED.load(Ordering::Relaxed) {
+        return alloc::string::String::from("bestaetigt\n");
+    }
+    alloc::format!("wartet {}\n", probe_secs())
+}
+
+/// One log line after the hardware watchdog was looked for: how a trial that is never confirmed ends.
+pub fn report_trial() {
+    if trial() {
+        crate::kprintln!(
+            "[boot] trial watchdog armed: unconfirmed after {} s the machine restarts ({})",
+            probe_secs(),
+            if crate::wachhund::armed() { "TCO hardware watchdog" } else { "no TCO: kernel timer" }
+        );
+    }
 }
 
 /// The start cannot go on (root missing, kernel panic). A counted attempt restarts the machine

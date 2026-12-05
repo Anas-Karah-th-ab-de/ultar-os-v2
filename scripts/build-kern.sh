@@ -3,17 +3,22 @@
 #   scripts/build-kern.sh            → kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 #   IMG=1 scripts/build-kern.sh      → zusätzlich out/ultar-kern-esp.img (FAT, \EFI\BOOT\BOOTX64.EFI)
 #   RUN=1 scripts/build-kern.sh      → in QEMU starten (Konsole auf dem Terminal)
+#   KERN_FEATURES=verity-labor …     → Laborkern des geprüften Starts (Slot ohne Signatur startet ungeprüft,
+#                                      Entwicklungsschlüssel vertraut; nie für ein Release, check-kern-verity.sh)
 # Werkzeugkette: Rust mit Ziel x86_64-unknown-uefi (rustup target add x86_64-unknown-uefi) ODER Ubuntu-Pakete
 # rustc-1.97 cargo-1.97 rust-1.97-src (dann baut cargo core/alloc aus den Quellen mit).
 set -euo pipefail
 cd "$(dirname "$0")/../kernel/ultar-kern"
 [ -d /usr/lib/rust-1.97/bin ] && export PATH=/usr/lib/rust-1.97/bin:$PATH
 export RUSTC_BOOTSTRAP=1
-cargo build --release
+cargo build --release ${KERN_FEATURES:+--features "$KERN_FEATURES"}
 EFI=target/x86_64-unknown-uefi/release/ultar-kern.efi
 ls -la "$EFI"
 # ohne das Labor-Feature ferntest gebaut (Kennung im Kern, OFFEN-PLAN 7.1b); die CI-Kernprüfung läuft hierüber
 bash ../../tools/release/check-kern-ferntest.sh "$EFI"
+# geprüfter Start (OFFEN-PLAN 7.3a): Release-Kern ohne verity-labor; ein bestellter Laborkern wird als solcher gemeldet
+case " ${KERN_FEATURES:-} " in *verity-labor*) VERITY_LABOR=1 ;; *) VERITY_LABOR=0 ;; esac
+VERITY_LABOR=$VERITY_LABOR bash ../../tools/release/check-kern-verity.sh "$EFI"
 OUT=../../out; mkdir -p "$OUT"
 if [ "${IMG:-0}" = 1 ] || [ "${RUN:-0}" = 1 ]; then
   rm -f "$OUT/ultar-kern-esp.img"; truncate -s 64M "$OUT/ultar-kern-esp.img"

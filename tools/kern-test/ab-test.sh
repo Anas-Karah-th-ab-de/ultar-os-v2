@@ -5,6 +5,10 @@
 #   D: never confirms, given up after its 3 attempts → E: power loss while staging and applying (several
 #   points), then confirmed → F: power loss while the loader writes the slot table (6 cuts) → the device
 #   starts the slot the table names. Loader time: median over all starts < 50 ms.
+#   Verified start (OFFEN-PLAN 7.3/7.5): every system image carries a verity area signed with the open development
+#   key (laboratory kernel, feature verity-labor) and its root is in the manifest: each slot starts "geprueft"; a
+#   changed block of the running slot reads as EIO; G (a block changed after signing) fails its 3 trial starts and
+#   the device falls back; D (never confirmed) is ended each time by the TCO watchdog after ULTAR_PROBE_S.
 # Verdict line: "AB-TEST: ALLES OK (<n> checks)" or "AB-TEST: FEHLER …". Exit code 0 only when all passed.
 # Needs: rustc/cargo 1.97 (+ rust-src), qemu-system-x86, ovmf, mtools, dosfstools, e2fsprogs, python3.
 # AB_WORK=<dir>: where the run's own fresh work directory is made (default $TMPDIR or /tmp); it is removed
@@ -12,7 +16,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # every tool is required: a missing one is an error, not a skipped step
-for tool in qemu-system-x86_64 mke2fs debugfs e2fsck mkfs.vfat mcopy mmd python3 cargo; do
+for tool in qemu-system-x86_64 mke2fs debugfs dumpe2fs e2fsck mkfs.vfat mcopy mmd python3 cargo; do
   command -v "$tool" >/dev/null || { echo "AB-TEST: FEHLER (tool missing: $tool)"; exit 1; }
 done
 for f in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_VARS_4M.fd; do
@@ -29,7 +33,11 @@ trap cleanup EXIT
 
 # 1) Programs: kernel, kernel that panics, loader, updater, agent
 # kernel and loader are separate workspaces with their own target directories
-env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >/dev/null 2>&1
+# laboratory kernel of the verified start (trusts the development key the images are signed with); a short trial
+# deadline and watchdog time-out so that the hang of D is ended within minutes (bootslot.rs, wachhund.rs)
+export ULTAR_PROBE_S=${ULTAR_PROBE_S:-200} ULTAR_WDT_S=${ULTAR_WDT_S:-20}
+KERN_FEATURES=verity-labor env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 \
+  || { tail -20 "$W/build-kern.log"; echo "AB-TEST: FEHLER (kernel build)"; exit 1; }
 KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 cp "$KERN" "$W/kernel.efi"
 # The broken release: a copy of the kernel source with one panic right after the clock is set up
@@ -43,6 +51,12 @@ cp -r assets/fonts assets/brand "$KP/assets/"   # the kernel draws the brand mar
 for dep in $(sed -n 's/.*path = "\.\.\/\.\.\/\([^"]*\)".*/\1/p' kernel/ultar-kern/Cargo.toml); do
   mkdir -p "$KP/$(dirname "$dep")"; cp -r "$dep" "$KP/$dep"; rm -rf "${KP:?}/${dep:?}/target"
 done
+# files the dependencies build in (ultar-verity: the release key and the development key)
+mkdir -p "$KP/rootfs/etc/ultar" "$KP/system/core/ultar-secure"
+cp -r rootfs/etc/ultar/update-keys "$KP/rootfs/etc/ultar/"; cp -r system/core/ultar-secure/keys "$KP/system/core/ultar-secure/"
+# the repository's toolchain (rust-toolchain.toml), as for the product kernel: outside the repository rustup's
+# default toolchain would build the copy (without rust-src on some hosts)
+cp rust-toolchain.toml "$KP/"
 python3 - "$KP/kernel/ultar-kern/src/main.rs" <<'PY'
 import sys
 p = sys.argv[1]; s = open(p).read()
@@ -50,7 +64,7 @@ anchor = "        bootslot::report();\n"
 assert anchor in s
 open(p, "w").write(s.replace(anchor, anchor + '        panic!("ab-test-panic: kernel built to fail its start");\n', 1))
 PY
-( cd "$KP/kernel/ultar-kern" && env -u CARGO_TARGET_DIR RUSTC_BOOTSTRAP=1 cargo build --release -q >"$W/kpanic-build.log" 2>&1 ) \
+( cd "$KP/kernel/ultar-kern" && env -u CARGO_TARGET_DIR RUSTC_BOOTSTRAP=1 cargo build --release -q --features verity-labor >"$W/kpanic-build.log" 2>&1 ) \
   || { tail -20 "$W/kpanic-build.log"; echo "AB-TEST: FEHLER (the kernel that panics did not build)"; exit 1; }
 cp "$KP/kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi" "$W/kernel-panic.efi"
 rm -rf "$KP"
@@ -65,6 +79,9 @@ RUSTFLAGS="-C target-feature=+crt-static" CARGO_PROFILE_RELEASE_DEBUG=0 cargo bu
   --target x86_64-unknown-linux-gnu -p ultar-init -p ultar-installer-ui --bin ultar-init --bin ultar-install-headless
 BIN=$UT/x86_64-unknown-linux-gnu/release
 SIGN=$BIN/uupdate-sign
+# the build step of the verified start (hash tree, verity.conf) and the laboratory signature
+cargo build --release -q -p ultar-verity --features werkzeug --bin uverity-mk
+MK=$UT/release/uverity-mk
 
 # 2) Keys and system images (ext4): A 0.7.0 (factory), B 0.8.0, C 0.9.0 (kernel panics), D 0.10.0, E 0.11.0
 "$SIGN" keygen --secret "$W/release.secret" --public "$W/release.ed25519" --lang en >/dev/null
@@ -145,26 +162,44 @@ CONF
   # the gate drives the installed system through the kernel console; an installed system offers it only
   # with developer access (shell::console_open, tools/kern-test/konsole-zu.sh)
   printf '# developer access on (test system)\n' > "$R/etc/ultar/entwickler"
+  # a file the gate changes on the disk to see EIO (64 KiB of a pattern it finds again)
+  python3 -c "import sys; sys.stdout.write('VERITY-PROBE-$1 ' * 4096)" > "$R/verity-probe"
+  # B carries 32 MiB of random bytes, the data partition the same file: read throughput with and without verity
+  [ "$1" != b ] || cp "$W/verity-mess" "$R/verity-mess"
   [ "$1" != a ] || installer_session "$R"
   mke2fs -q -t ext4 -L "system-$1" -d "$R" "$W/sys-$1.ext4" "${4:-16M}"
   root_owned "$W/sys-$1.ext4" "$R"
+  # verity area: hash tree + verity.conf with the image's version, signed with the development key
+  UVERITY_MK=$MK bash tools/release/mkverity.sh "$W/sys-$1.ext4" "$3" --sign-lab >/dev/null \
+    || { echo "AB-TEST: FEHLER (verity area of $1)"; exit 1; }
   rm -rf "$R"
 }
+head -c 32M /dev/urandom >"$W/verity-mess"
 # B is larger than one written file may be on the Ultar kernel (64 MiB): the updater stages it in
 # segments (A is the medium's system: the installer makes each system slot twice its size)
-system a 0.7.0 1 64M; system b 0.8.0 2 100M; system c 0.9.0 3; system d 0.10.0 4; system e 0.11.0 5; system f 0.12.0 6
+system a 0.7.0 1 64M; system b 0.8.0 2 100M; system c 0.9.0 3; system d 0.10.0 4; system e 0.11.0 5; system f 0.12.0 6 ; system g 0.13.0 7
+# G: one block of its root directory's inode table changed after signing (as on a manipulated disk): the
+# manifest is made over the changed image, the updater installs it, the kernel refuses the block at start
+G_AT=$(debugfs -R 'imap <2>' "$W/sys-g.ext4" 2>/dev/null | sed -n 's/.*located at block \([0-9]*\), offset \(0x[0-9a-f]*\).*/\1 \2/p')
+G_BS=$(dumpe2fs -h "$W/sys-g.ext4" 2>/dev/null | sed -n 's/^Block size: *//p')
+[ -n "$G_AT" ] && [ -n "$G_BS" ] || { echo "AB-TEST: FEHLER (inode table of G)"; exit 1; }
+python3 - "$W/sys-g.ext4" "$G_BS" $G_AT <<'PY2'
+import sys
+at = int(sys.argv[3]) * int(sys.argv[2]) + int(sys.argv[4], 16) + 0x10  # inside the root directory's inode
+f = open(sys.argv[1], "r+b"); f.seek(at); b = f.read(1); f.seek(at); f.write(bytes([b[0] ^ 0x5a]))
+PY2
 NOW=$(date +%s)
 bundle() { # name version index kernel
   local M=$W/m-$1
   "$SIGN" manifest --out "$M.txt" --version "$2" --rollback-index "$3" --channel stable --edition desktop \
     --arch x86_64 --devices vm --min-version 0.7.0 --notes-key update.notes.generic \
     --created $((NOW - 3600)) --expires $((NOW + 30 * 86400)) \
-    --payload "kernel=$4" --payload "system=$W/sys-$1.ext4" --lang en >/dev/null
+    --payload "kernel=$4" --payload "system=$W/sys-$1.ext4:$("$MK" root --image "$W/sys-$1.ext4")" --lang en >/dev/null
   "$SIGN" sign --manifest "$M.txt" --key "$W/release.secret" --out "$M.sig" --lang en >/dev/null
   "$SIGN" bundle --signed "$M.sig" --out "$W/$1.uup" --payload "kernel=$4" --payload "system=$W/sys-$1.ext4" --lang en >/dev/null
 }
 bundle b 0.8.0 2 "$W/kernel.efi"; bundle c 0.9.0 3 "$W/kernel-panic.efi"
-bundle d 0.10.0 4 "$W/kernel.efi"; bundle e 0.11.0 5 "$W/kernel.efi"; bundle f 0.12.0 6 "$W/kernel.efi"
+bundle d 0.10.0 4 "$W/kernel.efi"; bundle e 0.11.0 5 "$W/kernel.efi"; bundle f 0.12.0 6 "$W/kernel.efi"; bundle g 0.13.0 7 "$W/kernel.efi"
 
 # 3) Installation medium (GPT): installer, start partition with the loader, kernel, system, data
 truncate -s 16M "$W/install.fat"; mkfs.vfat -n ULTAR-INST "$W/install.fat" >/dev/null
@@ -173,14 +208,14 @@ printf 'Ultar OS installation medium\nsession=init\n' > "$W/marker"; mcopy -i "$
 truncate -s 16M "$W/esp.fat"; mkfs.vfat -n ULTAR-EFI "$W/esp.fat" >/dev/null
 mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/ultar; mcopy -i "$W/esp.fat" "$W/loader.efi" ::/EFI/BOOT/BOOTX64.EFI
 printf 'Ultar OS\n' > "$W/inst"; mcopy -i "$W/esp.fat" "$W/inst" ::/ultar/installiert
-mkdir -p "$W/data-root/ultar"; mke2fs -q -t ext4 -L ultar-data -d "$W/data-root" "$W/data.ext4" 256M
+mkdir -p "$W/data-root/ultar"; cp "$W/verity-mess" "$W/data-root/verity-mess"; mke2fs -q -t ext4 -L ultar-data -d "$W/data-root" "$W/data.ext4" 256M
 root_owned "$W/data.ext4" "$W/data-root"; rm -rf "$W/data-root"
 python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.fat" "ULTAR-EFI:esp:$W/esp.fat" \
   "ultar-kernel:raw:$W/kernel.efi" "ultar-compat:linux:$W/sys-a.ext4" "ultar-data:linux:$W/data.ext4"
 # 4) The stick with the offline bundles (FAT32, no partition table)
 rm -f "$W/stick.img"; truncate -s 512M "$W/stick.img"; mkfs.vfat -F 32 -n UPDATES "$W/stick.img" >/dev/null
-mcopy -i "$W/stick.img" "$W/b.uup" "$W/c.uup" "$W/d.uup" "$W/e.uup" "$W/f.uup" ::/
+mcopy -i "$W/stick.img" "$W/b.uup" "$W/c.uup" "$W/d.uup" "$W/e.uup" "$W/f.uup" "$W/g.uup" ::/
 rm -f "$W"/sys-*.ext4 "$W"/*.fat "$W/data.ext4"
 
 # 5) The runs in QEMU
-python3 tools/kern-test/abtest.py "$W"
+ULTAR_PROBE_S=$ULTAR_PROBE_S ULTAR_WDT_S=$ULTAR_WDT_S python3 tools/kern-test/abtest.py "$W"

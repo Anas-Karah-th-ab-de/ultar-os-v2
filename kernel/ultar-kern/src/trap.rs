@@ -504,19 +504,20 @@ pub fn stop_details(rip: u64, rsp: u64) {
     if rsp < 0x1000 || rsp & 7 != 0 {
         return;
     }
-    let mut line = alloc::string::String::new();
+    // written piece by piece, without the heap: a panic before the heap is set up (or with the heap damaged)
+    // must still reach `bootslot::start_failed`; an allocation here panicked again until the stack ran over
+    crate::kprint!("[stop] callers:");
     let end = ((rsp | 0xfff) + 1).min(rsp + 160 * 8);
     let mut a = rsp;
     while a < end {
         // SAFETY: `a` lies in the page of the stack pointer the faulting kernel code ran on.
         let v = unsafe { core::ptr::read_volatile(a as *const u64) };
         if near(v) {
-            use core::fmt::Write;
-            let _ = write!(line, " {v:#x}");
+            crate::kprint!(" {v:#x}");
         }
         a += 8;
     }
-    crate::kprintln!("[stop] callers:{line}");
+    crate::kprintln!("");
 }
 
 pub fn name(v: u64) -> &'static str {

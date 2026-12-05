@@ -215,9 +215,16 @@ pub fn boot_disk() -> Option<usize> {
     *BOOT_DISK.lock()
 }
 
-/// Disk and first sector of the A/B partition `name` (for mounting the slot's system).
-pub fn locate(name: &str) -> Option<(usize, u64)> {
-    PARTS.lock().iter().find(|p| p.name == name).map(|p| (p.disk, p.first))
+/// Disk, first sector and size in sectors of the A/B partition `name` (for mounting the slot's system).
+pub fn locate_sized(name: &str) -> Option<(usize, u64, u64)> {
+    PARTS.lock().iter().find(|p| p.name == name).map(|p| (p.disk, p.first, p.sectors))
+}
+
+/// `len` bytes at `off` of the A/B partition `name`, straight from the device (the kernel's own
+/// reads: slot record and slot table, verity.rs and bootslot.rs).
+pub fn read_part(name: &str, off: u64, len: usize) -> Option<Vec<u8>> {
+    let part = *PARTS.lock().iter().find(|p| p.name == name)?;
+    read_at(&part, off, len).ok().filter(|b| b.len() == len)
 }
 
 /// Whether `name` is one of the partitions that are only ever reached through this module.
@@ -325,6 +332,11 @@ fn write_at(part: &Part, off: u64, data: &[u8]) -> Result<usize, i64> {
     // dropped whole (under the lock of the block devices, see `ext4::CACHE`)
     crate::ext4::cache_clear();
     dev.write(part.first + first, &buf).map_err(|_| -EIO)?;
+    drop(bl);
+    // the updater confirms a trial by writing the slot table: the trial's watchdog deadline ends
+    if part.name == layout::BOOTCTL_PART {
+        crate::bootslot::table_written();
+    }
     Ok(len)
 }
 

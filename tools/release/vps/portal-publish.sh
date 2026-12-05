@@ -27,6 +27,9 @@ GROUP=${ULTAR_PORTAL_GROUP:-codecraft}
 STORE_LIVE=${ULTAR_STORE_LIVE:-/opt/ultar/web/store/v1}
 UPDATE_PUBLIC=${ULTAR_UPDATE_PUBLIC:-/var/lib/ultar-sign/update/km-code-craft.ed25519}
 export UUPDATE_SIGN=${UUPDATE_SIGN:-/usr/local/lib/ultar-sign/uupdate-sign}
+# the verity area of system.ext4 is signed with these (publish-update.sh → sign-verity.sh image, OFFEN-PLAN 7.3)
+export UVERITY_SIGN=${UVERITY_SIGN:-/usr/local/lib/ultar-sign/uverity-sign}
+export UVERITY_MK=${UVERITY_MK:-/usr/local/lib/ultar-sign/uverity-mk}
 MAX_ZIP=$((2 * 1024 * 1024 * 1024 + 1024 * 1024))
 umask 027
 exec 9>"${ULTAR_PORTAL_LOCK:-/run/ultar-portal-publish.lock}"
@@ -153,6 +156,7 @@ publish_components() {
 publish_update() {
   local work=$1 res=$2 channel bundle
   [ -x "$UUPDATE_SIGN" ] || { echo "PORTAL-PUBLISH: no installed signing program ($UUPDATE_SIGN); install it with install-portal-publish.sh"; return 1; }
+  [ -x "$UVERITY_SIGN" ] && [ -x "$UVERITY_MK" ] || { echo "PORTAL-PUBLISH: no installed verity programs ($UVERITY_SIGN, $UVERITY_MK); install them with install-portal-publish.sh"; return 1; }
   channel=$(sed -n 's/^channel=//p' "$work/manifest.txt")
   [[ $channel =~ ^[a-z][a-z0-9-]{0,19}$ ]] || { echo "PORTAL-PUBLISH: channel in manifest.txt"; return 1; }
   # the unpacked system image is bounded too (16 GiB)

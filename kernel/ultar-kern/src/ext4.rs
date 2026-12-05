@@ -284,19 +284,27 @@ impl Ext4 {
 
     /// ganzen Inhalt lesen (höchstens `limit` Bytes)
     pub fn read(&self, ino: &Inode, limit: u64) -> Vec<u8> {
+        self.read_with(ino, limit, false).unwrap_or_default()
+    }
+
+    /// Like [`Ext4::read`], but `None` when a block could not be read (an I/O error, or a block
+    /// of a verified system partition that does not match its hash, verity.rs) – the caller
+    /// reports `EIO` instead of handing out zeros.
+    pub fn read_res(&self, ino: &Inode, limit: u64) -> Option<Vec<u8>> {
         self.read_with(ino, limit, false)
     }
 
     /// Like [`Ext4::read`]; `meta`: the content is metadata (a directory, a link's target) and
-    /// goes through the cache ([`Ext4::meta_blocks`]), file data does not.
-    fn read_with(&self, ino: &Inode, limit: u64, meta: bool) -> Vec<u8> {
+    /// goes through the cache ([`Ext4::meta_blocks`]), file data does not. `None` when a block
+    /// could not be read.
+    fn read_with(&self, ino: &Inode, limit: u64, meta: bool) -> Option<Vec<u8>> {
         let size = ino.size.min(limit) as usize;
         // the whole file is read into memory: without memory for it the file reads as empty
-        let Some(mut out) = crate::mem::try_vec(size) else { return Vec::new() };
+        let Some(mut out) = crate::mem::try_vec(size) else { return Some(Vec::new()) };
         if ino.flags & 0x1000_0000 != 0 {
             let n = size.min(60);
             out[..n].copy_from_slice(&ino.block[..n]);
-            return out;
+            return Some(out);
         }
         let mut ex = Vec::new();
         if ino.flags & 0x80000 != 0 {
@@ -330,19 +338,18 @@ impl Ext4 {
                     break;
                 }
                 let b = if meta { self.meta_blocks(pb + done, n) } else { self.read_blocks(pb + done, n) };
-                if let Some(b) = b {
-                    let m = b.len().min(size - s);
-                    out[s..s + m].copy_from_slice(&b[..m]);
-                }
+                let b = b?;
+                let m = b.len().min(size - s);
+                out[s..s + m].copy_from_slice(&b[..m]);
                 done += n;
             }
         }
-        out
+        Some(out)
     }
 
     /// Verzeichniseinträge: (Name, Inode-Nummer, Typ)
     pub fn list(&self, dir: &Inode) -> Vec<(String, u64, u8)> {
-        let data = self.read_with(dir, 64 << 20, true);
+        let data = self.read_with(dir, 64 << 20, true).unwrap_or_default();
         let mut out = Vec::new();
         let mut o = 0usize;
         while o + 8 <= data.len() {
@@ -365,7 +372,7 @@ impl Ext4 {
     }
 
     fn link_target(&self, ino: &Inode) -> String {
-        let d = if ino.size < 60 && ino.flags & 0x80000 == 0 { ino.block[..ino.size as usize].to_vec() } else { self.read_with(ino, 4096, true) };
+        let d = if ino.size < 60 && ino.flags & 0x80000 == 0 { ino.block[..ino.size as usize].to_vec() } else { self.read_with(ino, 4096, true).unwrap_or_default() };
         String::from_utf8_lossy(&d).into_owned()
     }
 

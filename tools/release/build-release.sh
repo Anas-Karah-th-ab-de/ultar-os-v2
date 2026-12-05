@@ -5,7 +5,9 @@
 #                                                       account step + ultar-firstboot)
 #   out/release/ultar-os-<ver>-installer-x86_64-vmware.zip  the same installer as a VMware machine (no account)
 #   out/release/update-<edition>/                        system update: kernel.efi, system.ext4(.xz), manifest.txt
-#                                                       (unsigned), uupdate-sign; signed + bundled by publish-update.sh
+#                                                       (unsigned), uupdate-sign, uverity-mk, uverity-sign; system.ext4 carries the
+#                                                       verity area (hash tree, unsigned verity.conf), its root is in
+#                                                       the manifest; signed + bundled by publish-update.sh
 #   out/release/*.sha256, installer-screen.png           digest, screenshot of the QEMU start (INSTALLER-CHECK)
 # VMWARE=1 also builds the VMware zip (tools/vm/make-vmware.sh). That image has a preset account with a random
 # per-build password (out/vmware/UltarOS-v2.password) and no first-start account setup: it is for the owner's
@@ -30,6 +32,13 @@ UPD=$REL/update-$EDITION; rm -rf "$UPD"
 EDITION=$EDITION INSTALLER_IMG=1 UPDATE_OUT=$UPD bash tools/vm/make-vmware.sh
 # the published kernel was built without the laboratory feature ferntest (mark in the kernel, OFFEN-PLAN 7.1b)
 FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$UPD/kernel.efi" || { echo "BUILD-RELEASE: FEHLER (kernel with ferntest)"; exit 1; }
+# ... and without the laboratory feature of the verified start (mark in the kernel, OFFEN-PLAN 7.3a)
+VERITY_LABOR=0 bash tools/release/check-kern-verity.sh "$UPD/kernel.efi" || { echo "BUILD-RELEASE: FEHLER (kernel with verity-labor)"; exit 1; }
+# the system image carries its verity area (tools/release/mkverity.sh, called by make-vmware.sh); its root goes
+# into the manifest, the updater writes it into the slot record, the kernel compares it at start
+MK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
+ROOT=$("$MK" root --image "$UPD/system.ext4") || { echo "BUILD-RELEASE: FEHLER (system.ext4 without verity area)"; exit 1; }
+[[ "$ROOT" =~ ^[0-9a-f]{64}$ ]] || { echo "BUILD-RELEASE: FEHLER (verity root $ROOT)"; exit 1; }
 IFS=. read -r V_MAJ V_MIN V_PAT <<<"$VER"
 NOW=$(date +%s)
 SIGNER=${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release/uupdate-sign
@@ -38,9 +47,12 @@ SIGNER=${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release/uupdate-sign
   --channel "${UPDATE_CHANNEL:-stable}" --edition "$EDITION" --arch x86_64 --devices '*' \
   --min-version "${UPDATE_MIN_VERSION:-0.8.1}" --notes-key update.notes.generic \
   --created $((NOW - 600)) --expires $((NOW + 365 * 86400)) \
-  --payload "kernel=$UPD/kernel.efi" --payload "system=$UPD/system.ext4" --lang en >/dev/null
-cp "$SIGNER" "$UPD/uupdate-sign"
-(cd "$UPD" && xz -T0 -6 -k system.ext4 && sha256sum kernel.efi system.ext4 system.ext4.xz manifest.txt uupdate-sign >SHA256SUMS)
+  --payload "kernel=$UPD/kernel.efi" --payload "system=$UPD/system.ext4:$ROOT" --lang en >/dev/null
+cp "$SIGNER" "$UPD/uupdate-sign"; cp "$MK" "$UPD/uverity-mk"
+# the release server signs the verity.conf with uverity-sign (sign-verity.sh image, called by publish-update.sh)
+cargo build -q --release -p ultar-secure --bin uverity-sign || { echo "BUILD-RELEASE: FEHLER (uverity-sign)"; exit 1; }
+cp "${CARGO_TARGET_DIR:-target}/release/uverity-sign" "$UPD/uverity-sign"
+(cd "$UPD" && xz -T0 -6 -k system.ext4 && sha256sum kernel.efi system.ext4 system.ext4.xz manifest.txt uupdate-sign uverity-mk uverity-sign >SHA256SUMS)
 echo "== update payloads and manifest: $UPD"; cat "$UPD/manifest.txt"
 xz -T0 -6 -c "out/vmware/$N-installer.img" >"$REL/$IMG.xz"
 cp "out/vmware/$N-installer.png" "$REL/$SHOT.png" 2>/dev/null || cp "out/vmware/$N-installer.ppm" "$REL/$SHOT.ppm"

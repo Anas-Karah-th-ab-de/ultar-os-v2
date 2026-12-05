@@ -66,6 +66,7 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 | `/proc/ultar/ident` (Gerätekennung, `fix/geraetekennung`) | 05.12.: SMBIOS-UUID/-Seriennummern, feste MAC, NVMe-/SATA-Seriennummer gelesen; 0400 root, Benutzer 1000 bekommt EACCES; virtio-MAC nicht gelistet |
 | Konsolen-Sperre (Kern-Konsole nur mit Entwicklerzugang) | `konsole-zu.sh` 17/17; am Gerät ist der Entwicklerzugang an (7.1a) |
 | 3.7 S0–S4 (Installer-Teile aus dem Kern, Kern-Installer gelöscht; `architecture/kern-altlast-3.7.md`) | AB-TEST 44 Prüfungen; nach S4 nicht gelaufen: siehe 3.7d |
+| Geprüfter Start und Probestart-Wächter (`offen/7.3-7.5-startkette`, 7.3a/7.5; `integration/verity-start.md`, `integration/boot-ab.md`) | 05.12.: AB-TEST 58 Prüfungen – jeder Slot „geprueft“, veränderter Block → EIO, nach dem Signieren veränderte Fassung G → 3 Probestarts enden, Rückfall; unbestätigter Probestart D → TCO-Neustart nach 241–243 s, Rückfall. Lesen 32 MiB (TCG): 50 MB/s geprüft, 208 MB/s ungeprüft. Am Gerät nicht gelaufen |
 | Android-Laufzeit (ART) auf dem Ultar-Kern | startet und lässt `hello.dex` laufen (Prüfung `android-art`, 02.12.); dass der JIT läuft, ist nicht belegt – der Inhaber nennt ART fertig (Aussage, kein Beleg); Test mit einer echten App offen (3.1, 3.22) |
 | Servo-Engine startet und zeichnet eine Seite (Prüfprogramm `shot`) | `servo-run.sh`, 28.11.; Start durch den Browser offen (2.5b) |
 | Rechenaufgaben in einer Zelle (`jobs`) | 10 von 10 |
@@ -85,7 +86,7 @@ E610: Erkennung, interne Schleife, MSI-X.
   (`ultar-launcher/tests/process.rs`), `devices.identity` hinter dem Broker mit der ausgelieferten Regel
   (`ultar-devd/tests/identity.rs`), Info-Seite und `*#06#` (`ultar-settings/tests/about.rs`, `ultar-phone/tests/clicks.rs`).
 - Fremd-Apps: Android-Ablauf mit Testapp (`tools/foreign/android-e2e.sh`, 3.1).
-- `stage0` (Prüfung von `verity.sig`, Zähler): 17 Tests; in der Startkette des Ultar-Kerns läuft `stage0` nicht (7.3a).
+- `stage0` (Prüfung von `verity.sig`, Zähler, Linux-Kette): 17 Tests; auf dem Ultar-Kern prüft der Kern selbst (Abschnitt 2, 7.3a).
 - Apps: Bildbetrachter mit Texterkennung, Medien, Datenträger, Archive in „Dateien“, „An Gerät senden“ (Logik),
   Dateiauswahl (`ultar-pick`) – Abschnitte 5, 6 und 9 von OFFEN-PLAN nennen je Zeile den Test.
 - Eigener Rechenweg `ultar-infer` (Ersatz für llama.cpp): Qwen3.6-35B-A3B auf der Intel-Grafik, verlustfrei (Top-1 96/96 gegen die CPU-Referenz), tg128 18,1 t/s, mit MTP 22–32 t/s; llama.cpp am selben Rechner 14,7–16,1 (.12, 05.12.; 5.1g, `integration/ultar-infer.md`).
@@ -119,7 +120,7 @@ E610: Erkennung, interne Schleife, MSI-X.
 | WLAN: Beitritt scheiterte an Zugangspunkten mit gefülltem IV-Feld in EAPOL-Nachricht 3 (behoben bf4385d4, unbelegt); veraltete Meldung `gen-iwl FEHLER … W1a` | 4.3a, 4.3g |
 | TCP/UDP und die Konsole warteten global (Abbild `634cfaa4`; seit 05.12. je Socket bzw. nur für Konsolen-Wartende gebaut, QEMU belegt; am Gerät nicht nachgemessen) | 3.10 |
 | `eth0` der E610: Kabel steckt, keine Verbindung | 4.8a |
-| `stage0` läuft in der Startkette des Beelink nicht (kein geprüfter Start) | 7.3a |
+| Geprüfter Start am Beelink nicht gelaufen (nur QEMU); Release-Server signiert noch keinen Verity-Bereich (Programme dort nicht eingerichtet) | 7.3a |
 
 ## 6. Was auf `main` ist (Bausteine)
 
