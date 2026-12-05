@@ -74,7 +74,8 @@
 #   8. the A/B start chain with the real updater (ab-test.sh; AB_TEST=0 skips it).
 #   0. before the boots: regressions of the owner's VMware reports – Files' list view and the quick settings by
 #      real clicks through the compositor, the launcher's page argument (ui-regress.sh, UI-REGRESS: ALLES OK).
-# Needs: rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools gcc e2fsprogs
+# Needs: rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools gcc e2fsprogs, and for
+# FOREIGN-APP-KERN mmdebstrap and root or `sudo -n` (the Linux area is built as root by make-linux-runtime.sh)
 # BUSCK=<file>: use this prebuilt ultar-bus selfcheck instead of building it from the workspace.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
