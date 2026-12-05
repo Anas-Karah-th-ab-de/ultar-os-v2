@@ -266,9 +266,8 @@ impl Toolbox for BusTools<'_> {
         let Some(tool) = tools::find(&call.tool) else {
             return (StepOutcome::NotAllowed, "no such tool".to_owned());
         };
-        // What the dialog names besides the action. A change of a document is checked
-        // first, and Ultar Office must be there: nobody confirms what cannot happen.
-        let mut on = Vec::new();
+        // A change of a document is checked first, and Ultar Office must be there: nobody
+        // confirms what cannot happen.
         if tool.name == "office_change" {
             if let Some(why) = crate::toolbox_office::refused(call) {
                 return done(false, why);
@@ -276,8 +275,16 @@ impl Toolbox for BusTools<'_> {
             if !self.office_there() {
                 return done(false, tools::OFFICE_AWAY);
             }
-            on = vec![call.arg("place"), call.arg("tool")];
         }
+        // What the dialog names besides the action: every argument of a dangerous tool, in the
+        // order the tool declares them (the action's text places them), so the person confirms
+        // the exact target – task 12, the app by its id, the document, the tool and its
+        // arguments – not only the kind of action. A tool without arguments names the device.
+        let on: Vec<&str> = if tool.risk == Risk::Dangerous {
+            tool.args.iter().map(|a| call.arg(a)).collect()
+        } else {
+            Vec::new()
+        };
         if let Some(why) = self.memory_refuses(tool.name, call) {
             return done(false, why);
         }

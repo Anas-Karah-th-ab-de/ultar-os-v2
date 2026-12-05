@@ -93,6 +93,7 @@ mod waitid;
 mod waitkey;
 mod wachhund;
 mod werkstatt;
+mod zufall;
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
@@ -184,6 +185,9 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         arch::hwp_an();
         paging::init(mem::top(&boot), fb);
         mem::init(&boot);
+        // the random service before anything that needs tokens or sequence numbers (and before the
+        // other cores start, so the seeding runs once, undisturbed)
+        zufall::init();
         apic::init();
         ferntest::armieren();
         #[cfg(feature = "remote-test")]
@@ -230,7 +234,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         kprintln!("[iommu] off for this remote test (noiommu)");
         iommu::protection_ranges_off(boot.rsdp);
     } else {
-        iommu::init(boot.rsdp, mem::top(&boot));
+        iommu::init(boot.rsdp, &boot);
     }
     driver::bind_all(devs);
     kernspeed::mark("treiber gebunden");
@@ -301,12 +305,14 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
 /// Angriffsfläche auf einen Blick (/proc/ultar/sicherheit, Konsole `sicherheit`)
 pub fn sicherheit_text() -> alloc::string::String {
     alloc::format!(
-        "prozessor {}\nnx an\ndma-schutz (vt-d) {}\nnetz von aussen: {}\nping-antwort {}\nverbund {}\nverworfen {}\ntcp-folgenummern zufaellig (rdrand)\nports zufaellig\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
+        "prozessor {}\nnx an\ndma-schutz (vt-d) {}\nnetz von aussen: {}\nping-antwort {}\nverbund {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
         *arch::SCHUTZ.lock(),
-        { if iommu::active() { let f = iommu::fault_status(); if f & 2 != 0 { "an (DMA-Fehler gemeldet)" } else { "an" } } else { "aus" } },
+        { if iommu::active() && iommu::fault_status() & 2 != 0 { "an (DMA-Fehler gemeldet)" } else { iommu::state_text() } },
         { let t = firewall::text(); if t.contains("offen ") { "nur geoeffnete ports" } else { "alles zu" } },
         if firewall::PING.load(core::sync::atomic::Ordering::Relaxed) { "an" } else { "aus" },
         if verbund::aktiv() { "an (47800/47801)" } else { "aus" },
-        firewall::VERWORFEN.load(core::sync::atomic::Ordering::Relaxed)
+        firewall::VERWORFEN.load(core::sync::atomic::Ordering::Relaxed),
+        if zufall::seeded() { "gesaet" } else { "ungesaet" },
+        zufall::quellen()
     )
 }

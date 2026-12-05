@@ -14,14 +14,14 @@ agent.minimal.help = There is no language model on this device and none on a pai
 agent.action.restart = Restart this device
 agent.action.power_off = Switch this device off
 agent.action.suspend = Put this device to sleep
-agent.action.setting_set = Change a sensitive system setting
-agent.action.flow_delete = Delete a flow
-agent.action.forget = Forget notes the helper keeps for you
-agent.action.task_delete = Delete tasks from your list
-agent.action.close_app = Close an app; unsaved work in it is lost
+agent.action.setting_set = Change the sensitive setting {arg0} to "{arg1}"
+agent.action.flow_delete = Delete the flow "{arg0}"
+agent.action.forget = Forget the note {arg0} the helper keeps for you (all = every note)
+agent.action.task_delete = Delete the task {arg0} from your list (all = every task)
+agent.action.close_app = Close the app {arg0}; unsaved work in it is lost
 agent.action.sign_out = Sign out and close the open apps
 agent.action.see_screen = Let the helper see the screen (takes a screenshot)
-agent.action.office_change = Change the document {arg0} with Ultar Office ({arg1}) and save it
+agent.action.office_change = Change the document {arg1} with Ultar Office ({arg0}, arguments {arg2}) and save it
 agent.office.unavailable = Ultar Office is not installed on this device or cannot be started, so I cannot read or change documents. Install it from the Store, then ask again.
 agent.help.pairing = Pair two of your devices in Settings › Mesh: one device shows a six-digit code, the other one types it. The code is valid for five minutes and five attempts.
 agent.help.continue = To continue on another device, open the menu of the app in the top bar and choose "Continue on another device", or press Super+M. The other device asks its person before anything opens.
