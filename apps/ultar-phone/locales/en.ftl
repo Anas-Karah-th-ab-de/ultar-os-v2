@@ -95,6 +95,13 @@ phone.share.body = The other side sees everything on your screen until you stop 
 phone.share.confirm = Share
 phone.cancel = Cancel
 
+# Device identity (*#06#)
+phone.ids.title = Device identity
+phone.ids.code = Device code
+phone.ids.serial = Serial number
+phone.ids.none = Not available
+phone.ids.close = Close
+
 # How a call ended
 phone.end.local = Call ended · { $time }
 phone.end.remote = The other side ended the call · { $time }

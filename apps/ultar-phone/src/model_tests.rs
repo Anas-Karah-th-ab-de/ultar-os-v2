@@ -251,3 +251,69 @@ fn contacts_are_suggested_for_the_typed_digits() {
         "an Ultar number is not suggested on the SIM"
     );
 }
+
+fn dial_ready(way: Way) -> Model {
+    let mut m = Model::default();
+    m.set_state(ready(), 0);
+    m.choose_way(way);
+    m
+}
+
+#[test]
+fn star_hash_06_hash_opens_the_device_identity_on_both_ways() {
+    for way in [Way::Ultar, Way::Cellular(1)] {
+        let mut m = dial_ready(way);
+        for k in "*#06".chars() {
+            m.push_key(k);
+            assert!(m.dialog.is_none(), "{way:?}: not before the last key");
+        }
+        assert!(m.push_key('#'));
+        assert_eq!(m.dialog, Some(Dialog::DeviceIds), "{way:?}");
+        assert!(m.digits.is_empty(), "{way:?}: the field is emptied");
+        assert!(!m.can_call(), "{way:?}: nothing left to dial");
+    }
+}
+
+#[test]
+fn star_hash_06_hash_typed_or_in_arabic_digits_opens_it_too() {
+    let mut m = dial_ready(Way::Cellular(1));
+    m.set_typed("*#٠٦#");
+    assert_eq!(m.dialog, Some(Dialog::DeviceIds));
+    assert!(m.digits.is_empty());
+    let mut m = dial_ready(Way::Ultar);
+    m.set_typed("*#06#");
+    assert_eq!(m.dialog, Some(Dialog::DeviceIds));
+}
+
+#[test]
+fn star_hash_06_hash_only_counts_in_an_empty_field() {
+    let mut m = dial_ready(Way::Cellular(1));
+    for k in "1*#06#".chars() {
+        m.push_key(k);
+    }
+    assert!(m.dialog.is_none());
+    assert_eq!(m.digits, "1*#06#");
+
+    // the keys typed before a call was dialled do not count afterwards
+    let mut m = dial_ready(Way::Ultar);
+    for k in "*#".chars() {
+        m.push_key(k);
+    }
+    m.clear_number();
+    for k in "06#".chars() {
+        m.push_key(k);
+    }
+    assert!(m.dialog.is_none());
+    assert_eq!(m.digits, "06");
+
+    // a backspace takes the key back
+    let mut m = dial_ready(Way::Cellular(1));
+    for k in "*#07".chars() {
+        m.push_key(k);
+    }
+    m.backspace();
+    for k in "6#".chars() {
+        m.push_key(k);
+    }
+    assert_eq!(m.dialog, Some(Dialog::DeviceIds));
+}

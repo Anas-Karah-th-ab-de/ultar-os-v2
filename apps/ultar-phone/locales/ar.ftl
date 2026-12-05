@@ -96,6 +96,13 @@ phone.share.body = سيرى الطرف الآخر كل ما يظهر على شا
 phone.share.confirm = مشاركة
 phone.cancel = إلغاء
 
+# Device identity (*#06#)
+phone.ids.title = هوية الجهاز
+phone.ids.code = رمز الجهاز
+phone.ids.serial = الرقم التسلسلي
+phone.ids.none = غير متوفر
+phone.ids.close = إغلاق
+
 # How a call ended
 phone.end.local = انتهت المكالمة · { $time }
 phone.end.remote = أنهى الطرف الآخر المكالمة · { $time }

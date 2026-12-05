@@ -503,3 +503,83 @@ fn every_action_reacts_to_its_click_kind() {
     }
     let _ = ActionKind::Activated;
 }
+
+fn press_keys(app: &mut App, keys: &str) {
+    for k in keys.chars() {
+        let d = app
+            .clicks()
+            .iter()
+            .find(|(_, c)| *c == ultar_phone::Click::Digit(k))
+            .unwrap()
+            .0;
+        click(app, d);
+    }
+}
+
+fn choose_cellular(app: &mut App) {
+    let way = node(app, "phone.way");
+    app.ui().layout();
+    app.ui().focus(way).unwrap();
+    let key = if app.ui().env().direction == ultar_ui::Direction::Rtl {
+        Key::ArrowLeft
+    } else {
+        Key::ArrowRight
+    };
+    app.handle(Event::Key {
+        key,
+        modifiers: Modifiers::NONE,
+    })
+    .unwrap();
+    assert_eq!(app.model().current_way(), Way::Cellular(1));
+}
+
+fn shown_names(app: &mut App) -> String {
+    let tr = app.ui_ref().translator().clone();
+    app.ui()
+        .a11y_tree()
+        .iter()
+        .filter_map(|n| n.name.as_ref())
+        .map(|l| l.resolve(&tr).into_owned())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn star_hash_06_hash_shows_the_device_identity_without_calling() {
+    for cellular in [false, true] {
+        let mut a = app(ready());
+        a.host().ids = ultar_phone::ident::DeviceIds {
+            code: Some("UGK-W12W-8MBM-5BK7-W".into()),
+            serial: Some("KM1-A0-000123-7".into()),
+        };
+        if cellular {
+            choose_cellular(&mut a);
+        }
+        press_keys(&mut a, "*#06#");
+        assert_eq!(
+            a.model().dialog,
+            Some(Dialog::DeviceIds),
+            "cellular {cellular}"
+        );
+        assert!(a.port().sent.is_empty(), "no call is made");
+        assert!(a.model().digits.is_empty(), "the field is emptied");
+        assert_eq!(a.host().ids_read, 1);
+        let text = shown_names(&mut a);
+        assert!(text.contains("UGK-W12W-8MBM-5BK7-W"), "{text}");
+        assert!(text.contains("KM1-A0-000123-7"), "{text}");
+        let close = node_of(&a, ultar_phone::Click::CloseDialog);
+        click(&mut a, close);
+        assert!(a.model().dialog.is_none());
+    }
+}
+
+#[test]
+fn star_hash_06_hash_without_identity_says_not_available() {
+    let mut a = app(ready());
+    press_keys(&mut a, "*#06#");
+    assert_eq!(a.model().dialog, Some(Dialog::DeviceIds));
+    let text = shown_names(&mut a);
+    let tr = a.ui_ref().translator().clone();
+    assert!(text.contains(&*tr.t("phone.ids.none")), "{text}");
+    assert!(!text.contains(&*tr.t("phone.ids.serial")), "{text}");
+}

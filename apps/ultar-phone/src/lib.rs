@@ -21,6 +21,7 @@ mod app_click;
 mod app_contacts;
 pub mod click;
 pub mod contacts;
+pub mod ident;
 pub mod launch;
 pub mod model;
 pub mod picture;

@@ -15,6 +15,7 @@ ultar-sys = { path = "../../hal/ultar-sys" }
 ultar-bus = { path = "../ultar-bus" }
 ultar-service = { path = "../ultar-service" }
 ultar-i18n = { path = "../ultar-i18n" }
+ultar-ident = { path = "../ultar-ident" }
 
 [lib]
 name = "ultar_devd"

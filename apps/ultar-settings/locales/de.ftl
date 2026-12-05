@@ -327,6 +327,13 @@ app.settings.account.device.remove.name = {name}: entfernen
 app.settings.summary.no_service = Nicht verfügbar: der Dienst läuft nicht
 app.settings.about.unknown = Unbekannt: Das System hat keine Release-Datei
 app.settings.about.third_party = Fremdbestandteile: Noto-Schriften (SIL Open Font License 1.1), Rust-Bibliotheken (MIT / Apache-2.0)
+app.settings.about.code = Gerätekennung
+app.settings.about.code.none = Nicht verfügbar
+app.settings.about.code.copy = Kopieren
+app.settings.about.code.copied = Gerätekennung kopiert
+app.settings.about.serial = Seriennummer
+app.settings.about.moved = Dieses System wurde auf andere Hardware übertragen
+app.settings.about.moved.sub = Mehrere Hardware-Merkmale haben sich seit der Einrichtung dieses Systems geändert.
 
 # Netzwerk, Bluetooth, Ton (Statusseiten: was die Dienste melden)
 app.settings.status.unavailable = Der Zustand dieses Dienstes konnte nicht gelesen werden

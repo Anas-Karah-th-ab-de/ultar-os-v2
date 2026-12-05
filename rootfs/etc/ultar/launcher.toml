@@ -98,6 +98,11 @@ publish_root = "/data/ultar/publish"
 programs_root = "/data/ultar/programs"
 # The compositor's socket (in `shares` above): every native app gets it as ULTAR_COMPOSITOR.
 compositor_socket = "/run/ultar/ui/compositor.sock"
+# The installation secret of the device identity (ultar-ident, boot step `ident`; 0640 root:ident,
+# the launcher is in the group): every app gets its own per-app id derived from it and its id as
+# ULTAR_APP_DEVICE_ID – never the secret, the device code or hardware data. Read once at start;
+# without it apps start without that variable (docs/DEVICE-IDENTITY.md §12).
+ident_secret = "/data/ultar/ident/secret"
 # Apps from other systems (profile app.foreign, docs/integration/ultar-foreign.md): the Linux
 # area written by ultar-foreign is bound read-only (nosuid, nodev) as the root of their cells;
 # the Wayland bridge's directory (ultar-wayland, docs/FREMD-APPS.md P1) read-only at /.ultar;

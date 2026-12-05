@@ -62,6 +62,10 @@ pub struct FakeHost {
     pub window: Vec<WindowOp>,
     pub settings: usize,
     pub refuse_copy: bool,
+    /// What `*#06#` shows (never the files of the machine running the tests).
+    pub ids: ultar_phone::ident::DeviceIds,
+    /// How often the identity was read.
+    pub ids_read: usize,
 }
 
 impl Host for FakeHost {
@@ -74,6 +78,10 @@ impl Host for FakeHost {
     }
     fn open_settings(&mut self) {
         self.settings += 1;
+    }
+    fn device_ids(&mut self) -> ultar_phone::ident::DeviceIds {
+        self.ids_read += 1;
+        self.ids.clone()
     }
 }
 

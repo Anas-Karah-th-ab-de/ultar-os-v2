@@ -3,6 +3,9 @@
 //! Akku laut SMBIOS (Typ 22), sonst ACPI-FADT „Preferred_PM_Profile“. Ergebnis in `/proc/ultar/geraet`,
 //! Konsole `geraet` und als `ULTAR_EDITION`/`ULTAR_GERAET` für die Oberfläche.
 //!
+//! Nebenbei liest es aus SMBIOS System-UUID und Seriennummern (Typ 1 und 2) für `/proc/ultar/ident`
+//! (ident.rs, nur root) – sie stehen bewusst nicht in `/proc/ultar/geraet`, das alle lesen.
+//!
 //! Beispiel server3 (Beelink GTi15 Ultra): FADT meldet „Mobil“ (Laptop-Chip), SMBIOS aber „Mini PC“ → PC.
 //! Deshalb hat SMBIOS Vorrang.
 
@@ -111,6 +114,8 @@ pub struct Info {
     pub akku: bool,
     pub hersteller: String,
     pub modell: String,
+    /// nur für `/proc/ultar/ident`
+    pub kennung: Kennung,
 }
 
 static INFO: Mutex<Option<Info>> = Mutex::new(None);
@@ -159,22 +164,61 @@ unsafe fn smbios_str(p: u64, len: u8, n: u8) -> String {
     }
 }
 
-/// SMBIOS lesen: (Gehäusetyp, Akku vorhanden, Hersteller, Modell)
-unsafe fn smbios(ep: u64) -> Option<(u8, bool, String, String)> {
-    if ep == 0 {
-        return None;
-    }
-    let (tab, len) = if &*(ep as *const [u8; 5]) == b"_SM3_" {
-        (rd64(ep + 0x10), rd32(ep + 0x0c) as u64)
+/// Seriennummern und System-UUID aus SMBIOS – nur für `/proc/ultar/ident` (root), nie in `text()`.
+#[derive(Clone, Default)]
+pub struct Kennung {
+    /// Typ 1, Offset 0x08: die 16 Rohbytes der System-UUID
+    pub uuid: Option<[u8; 16]>,
+    /// SMBIOS ≥ 2.6: die ersten drei UUID-Felder liegen little-endian
+    pub uuid_le: bool,
+    /// Typ 1, Offset 0x07
+    pub produkt_serie: String,
+    /// Typ 2, Offset 0x07
+    pub board_serie: String,
+}
+
+/// Was SMBIOS über den Rechner sagt
+#[derive(Clone, Default)]
+struct Smbios {
+    gehaeuse: u8,
+    akku: bool,
+    hersteller: String,
+    modell: String,
+    kennung: Kennung,
+}
+
+/// Tabelle (Adresse, Länge) und Version (Haupt, Neben) aus dem Einstiegspunkt
+unsafe fn smbios_tabelle(ep: u64) -> Option<(u64, u64, (u8, u8))> {
+    let (tab, len, version) = if &*(ep as *const [u8; 5]) == b"_SM3_" {
+        (rd64(ep + 0x10), rd32(ep + 0x0c) as u64, (rd8(ep + 7), rd8(ep + 8)))
     } else if &*(ep as *const [u8; 4]) == b"_SM_" {
-        (rd32(ep + 0x18) as u64, rd16(ep + 0x16) as u64)
+        (rd32(ep + 0x18) as u64, rd16(ep + 0x16) as u64, (rd8(ep + 6), rd8(ep + 7)))
     } else {
         return None;
     };
-    if tab == 0 || len == 0 || len > 1 << 20 {
+    (tab != 0 && len != 0 && len <= 1 << 20).then_some((tab, len, version))
+}
+
+/// Typ 1 (System): Hersteller, Modell, Seriennummer und – ab Länge 0x19 – die UUID
+unsafe fn system_lesen(p: u64, l: u8, sm: &mut Smbios) {
+    sm.hersteller = smbios_str(p, l, rd8(p + 4));
+    sm.modell = smbios_str(p, l, rd8(p + 5));
+    if l >= 8 {
+        sm.kennung.produkt_serie = smbios_str(p, l, rd8(p + 7));
+    }
+    if l >= 0x19 {
+        sm.kennung.uuid = Some(core::ptr::read_unaligned((p + 8) as *const [u8; 16]));
+    }
+}
+
+/// SMBIOS lesen: Gehäusetyp, Akku, Hersteller, Modell und die Kennung
+unsafe fn smbios(ep: u64) -> Option<Smbios> {
+    if ep == 0 {
         return None;
     }
-    let (mut gehaeuse, mut akku, mut hersteller, mut modell) = (0u8, false, String::new(), String::new());
+    let (tab, len, version) = smbios_tabelle(ep)?;
+    let mut sm = Smbios::default();
+    sm.kennung.uuid_le = version >= (2, 6);
     let mut p = tab;
     while p + 4 <= tab + len {
         let typ = rd8(p);
@@ -183,12 +227,10 @@ unsafe fn smbios(ep: u64) -> Option<(u8, bool, String, String)> {
             break;
         }
         match typ {
-            1 if l >= 6 => {
-                hersteller = smbios_str(p, l, rd8(p + 4));
-                modell = smbios_str(p, l, rd8(p + 5));
-            }
-            3 if l >= 6 && gehaeuse == 0 => gehaeuse = rd8(p + 5) & 0x7f,
-            22 => akku = true,
+            1 if l >= 6 => system_lesen(p, l, &mut sm),
+            2 if l >= 8 && sm.kennung.board_serie.is_empty() => sm.kennung.board_serie = smbios_str(p, l, rd8(p + 7)),
+            3 if l >= 6 && sm.gehaeuse == 0 => sm.gehaeuse = rd8(p + 5) & 0x7f,
+            22 => sm.akku = true,
             127 => break,
             _ => {}
         }
@@ -199,19 +241,20 @@ unsafe fn smbios(ep: u64) -> Option<(u8, bool, String, String)> {
         }
         p = q + 2;
     }
-    Some((gehaeuse, akku, hersteller, modell))
+    Some(sm)
 }
 
 /// Beim Start einmal bestimmen (nach den Seitentabellen, die Tabellen liegen 1:1 abgebildet)
 pub fn init(smbios_ep: u64, rsdp: u64) {
     let sm = unsafe { smbios(smbios_ep) };
     let pm = unsafe { crate::apic::find_table(rsdp, b"FACP").map(|f| rd8(f + 45)).unwrap_or(0) };
-    let (gehaeuse, akku, hersteller, modell) = sm.clone().unwrap_or((0, false, String::new(), String::new()));
+    let gefunden = sm.is_some();
+    let Smbios { gehaeuse, akku, hersteller, modell, kennung } = sm.unwrap_or_default();
     let (art, quelle) = if let Some(a) = aus_gehaeuse(gehaeuse) {
         (a, "smbios")
     } else if let Some(a) = aus_pm_profil(pm) {
         // „Mobil“ ohne Akku ist meist ein Mini-PC mit Laptop-Chip
-        (if a == Art::Laptop && sm.is_some() && !akku { Art::Pc } else { a }, "acpi")
+        (if a == Art::Laptop && gefunden && !akku { Art::Pc } else { a }, "acpi")
     } else if akku {
         (Art::Laptop, "akku")
     } else {
@@ -226,7 +269,12 @@ pub fn init(smbios_ep: u64, rsdp: u64) {
         gehaeuse_text(gehaeuse),
         art.ausgabe()
     );
-    *INFO.lock() = Some(Info { art, quelle, gehaeuse, pm_profil: pm, akku, hersteller, modell });
+    *INFO.lock() = Some(Info { art, quelle, gehaeuse, pm_profil: pm, akku, hersteller, modell, kennung });
+}
+
+/// Rohwerte für `/proc/ultar/ident` (leer, solange `init` nicht lief oder SMBIOS fehlt)
+pub fn kennung() -> Kennung {
+    INFO.lock().as_ref().map(|i| i.kennung.clone()).unwrap_or_default()
 }
 
 pub fn art() -> Art {

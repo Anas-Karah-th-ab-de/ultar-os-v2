@@ -7,6 +7,7 @@ use std::sync::Arc;
 use ultar_bus::messages::device_service::{
     ClearQuarantine, List, Rescan, Rollback, Shutdown, ShutdownReply, Switch, SERVICE,
 };
+use ultar_bus::messages::devices::DeviceIdentity;
 use ultar_bus::{BusError, Client, ErrorCode, IncomingRequest, ServiceEndpoint};
 use ultar_service::log::{Level, Record};
 
@@ -77,6 +78,8 @@ impl Daemon {
                 request.respond::<ClearQuarantine>(|call| Ok(self.clear_quarantine(call)))
             }
             "rescan" => request.respond::<Rescan>(|call| Ok(self.rescan(call.address.as_deref()))),
+            // the bus policy alone decides who may ask (Settings and the phone)
+            "identity" => request.respond::<DeviceIdentity>(|_| Ok(self.identity())),
             // Only a well-formed request stops the daemon.
             "shutdown" => request.respond::<Shutdown>(|_| {
                 flow = Flow::Stop;

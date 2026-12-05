@@ -92,6 +92,7 @@ fn ports(bus: &Client, run: &Run) -> Ports {
         }),
         picker: Box::new(ultar_settings::service::picker::BusPicker::new(bus)),
         clipboard: Box::new(ClipboardQueue::default()),
+        ident: Box::new(ultar_settings::service::ident::FileIdent::system()),
     }
 }
 

@@ -324,7 +324,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
             if now_ms.saturating_sub(start) >= u64::from(motion::LONG_PRESS) {
                 // CLICKS.md phone.backspace: held = delete all.
                 self.hold_start = None;
-                self.model.digits.clear();
+                self.model.clear_number();
                 self.hold_start = Some(u64::MAX);
                 self.rebuild()?;
             }

@@ -31,7 +31,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
     pub(crate) fn dial(&mut self, way: Way, number: String, video: bool) -> bool {
         match self.port.send(Request::Dial(Dial { way, number, video })) {
             Ok(_) => {
-                self.model.digits.clear();
+                self.model.clear_number();
                 self.model.dismissed = None;
                 true
             }
@@ -73,6 +73,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
                 let text = self.ui.text(node).map(str::to_owned).unwrap_or_default();
                 let before = self.model.number();
                 self.model.set_typed(&text);
+                self.load_ids_if_asked();
                 // Rebuild only when the field must show something else than what was typed.
                 self.model.number() != text || before != self.model.number()
             }
@@ -189,8 +190,19 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
                 }
                 true
             }
-            Screen::Dial => self.model.push_key(key),
+            Screen::Dial => {
+                let changed = self.model.push_key(key);
+                self.load_ids_if_asked();
+                changed
+            }
             _ => false,
+        }
+    }
+
+    /// Reads the device identity when `*#06#` just opened its dialog.
+    fn load_ids_if_asked(&mut self) {
+        if self.model.dialog == Some(Dialog::DeviceIds) {
+            self.model.ids = self.host.device_ids();
         }
     }
 

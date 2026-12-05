@@ -261,6 +261,7 @@ fn from_bus(window: &mut PhoneWindow<Port>, rx: &Receiver<FromBus>) -> bool {
                 contacts,
             } => {
                 window.set_launcher(bus.clone());
+                window.host().set_bus(BusPort::new(bus.clone(), CALL));
                 let port = Box::new(BusContacts::new(bus.clone(), CALL));
                 // A failed rebuild keeps the last tree on screen; the next change retries.
                 let _ = window.app().set_contacts(port, Some(contacts));

@@ -3,12 +3,14 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 use crate::click::WindowOp;
+use crate::ident::DeviceIds;
 use std::fmt;
 use std::time::Duration;
 use ultar_bus::messages::call::{
     Answer, Block, CallError, CallState, ClearLog, Decline, Dial, Dtmf, Forget, Hangup, Hold, Log,
     LogEntry, Mute, NextCamera, SendText, SetOutput, SetVideo, Share, Snapshot,
 };
+use ultar_bus::messages::devices::DeviceIdentity;
 use ultar_bus::{BusError, Client, ErrorCode, TypedSubscription};
 
 /// A request to the call service.
@@ -82,6 +84,9 @@ pub trait Host {
     fn window(&mut self, op: WindowOp);
     /// Opens the settings page of the phone.
     fn open_settings(&mut self);
+    /// The device identity for `*#06#`; "not available" ([`DeviceIds::default`]) when it
+    /// cannot be asked.
+    fn device_ids(&mut self) -> DeviceIds;
 }
 
 /// The call service over the bus.
@@ -113,6 +118,15 @@ impl BusPort {
     /// The current state, asked directly.
     pub fn snapshot(&self) -> Result<CallState, PortError> {
         self.bus.call(&Snapshot, self.timeout).map_err(bus_err)
+    }
+
+    /// The device identity from the device service (`devices.identity`); "not available" when
+    /// the service is missing, refuses or does not answer in time.
+    pub fn device_ids(&self) -> DeviceIds {
+        self.bus
+            .call(&DeviceIdentity {}, self.timeout)
+            .map(DeviceIds::from)
+            .unwrap_or_default()
     }
 }
 
@@ -152,6 +166,68 @@ impl CallPort for BusPort {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+    use std::time::Instant;
+    use ultar_bus::messages::devices::DeviceIdentityReply;
+    use ultar_bus::{Broker, ClientOptions, FixedIdentity, Identity, Policy};
+
+    /// A broker on a socket of its own; every peer is the phone app.
+    fn broker(name: &str) -> (Broker, std::path::PathBuf) {
+        let dir =
+            std::env::temp_dir().join(format!("ultar-phone-port-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("bus.sock");
+        let peer = Arc::new(FixedIdentity::new(Identity::new("app.phone").unwrap()));
+        let broker = Broker::builder(Policy::allow_all())
+            .listen(&socket, peer)
+            .start()
+            .unwrap();
+        (broker, socket)
+    }
+
+    fn client(socket: &std::path::Path, name: &str) -> Client {
+        Client::connect(socket, ClientOptions::named(name)).unwrap()
+    }
+
+    #[test]
+    fn the_device_identity_comes_from_the_device_service() {
+        let (_broker, socket) = broker("ids");
+        let devd = client(&socket, "devd");
+        let endpoint = devd.register("devices").unwrap();
+        let server = std::thread::spawn(move || {
+            let request = endpoint.recv_timeout(Duration::from_secs(10)).unwrap();
+            request
+                .respond::<DeviceIdentity>(|_| {
+                    Ok(DeviceIdentityReply {
+                        code: Some("UGK-W12W-8MBM-5BK7-W".into()),
+                        serial: None,
+                        hardware_changed: true,
+                    })
+                })
+                .unwrap();
+        });
+        let port = BusPort::new(client(&socket, "phone"), Duration::from_secs(5));
+        let ids = port.device_ids();
+        server.join().unwrap();
+        assert_eq!(
+            ids,
+            DeviceIds {
+                code: Some("UGK-W12W-8MBM-5BK7-W".into()),
+                serial: None,
+            }
+        );
+    }
+
+    #[test]
+    fn without_the_device_service_nothing_is_available_at_once() {
+        let (_broker, socket) = broker("none");
+        let timeout = Duration::from_millis(1500);
+        let port = BusPort::new(client(&socket, "phone"), timeout);
+        let started = Instant::now();
+        assert_eq!(port.device_ids(), DeviceIds::default());
+        assert!(started.elapsed() < timeout);
+    }
 
     #[test]
     fn bus_errors_map_to_port_errors() {

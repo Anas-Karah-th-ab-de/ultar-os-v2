@@ -23,6 +23,8 @@ use ultar_bus::Text;
 pub struct World {
     /// os-release file of the installed system (About).
     pub os_release: Option<std::path::PathBuf>,
+    /// Device identity (About).
+    pub identity: super::ident::Identity,
     /// settingsd panels (`None`: service down).
     pub panels: Option<Vec<PanelInfo>>,
     /// Display service report (`None`: service down).
@@ -435,5 +437,12 @@ pub fn ports(world: &Shared) -> Ports {
         files: f(),
         picker: Box::new(super::picker::FakePicker(world.clone())),
         clipboard: f(),
+        ident: f(),
+    }
+}
+
+impl super::ident::IdentPort for Fake {
+    fn read(&mut self) -> super::ident::Identity {
+        self.0.borrow().identity.clone()
     }
 }

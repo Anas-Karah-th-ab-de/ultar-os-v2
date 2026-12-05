@@ -5,6 +5,7 @@
 //! | `devices.capabilities` | topic | yes | `devd` |
 //! | `devices.driver_state` | topic | no | `devd` |
 //! | `devices.list` / `switch` / `rollback` / `clear_quarantine` / `rescan` / `shutdown` | calls | – | `devd` |
+//! | `devices.identity` | call (Settings and the phone only) | – | `devd` |
 //! | `notify.post` | call | – | notification service |
 //! | `notify.posted` | topic | no | notification service |
 //! | `settings.get` / `settings.set` | calls | – | `settingsd` |
@@ -178,6 +179,7 @@ mod tests {
     fn all_contract_names_are_valid() {
         check_topic::<super::devices::Capabilities>();
         check_topic::<super::devices::DriverState>();
+        check_call::<super::devices::DeviceIdentity>();
         check_topic::<super::notify::Posted>();
         check_topic::<super::settings::Changed>();
         check_topic::<super::power::PowerState>();

@@ -4,6 +4,8 @@
 
 mod common;
 
+use std::os::unix::fs::PermissionsExt;
+
 use common::{root, wait_state, Collector, World};
 use ultar_bus::messages::launcher::{Exit, InstanceState as S, Role};
 use ultar_launcher::error::{LaunchError, PackageError};
@@ -85,6 +87,48 @@ fn output_goes_to_the_log_service_under_the_apps_name() {
             "{line}"
         );
     }
+}
+
+/// The `device=` word of an app's info line: its per-app id (`ULTAR_APP_DEVICE_ID`).
+fn device_id(collector: &Collector, app: &str) -> String {
+    let line = collector
+        .wait_for(&format!("app-{app}"), "TESTAPP uid=")
+        .expect("no output line");
+    let word = line.split(' ').find_map(|w| w.strip_prefix("device="));
+    word.unwrap_or_default().to_owned()
+}
+
+#[test]
+fn every_app_gets_its_own_device_id_and_starts_without_a_secret_too() {
+    let mut world = World::new("ident-none");
+    let collector = Collector::listen(&world.path("out.sock"));
+    let launcher = world.open_default();
+    launcher
+        .install(&world.package_args("good", &["info"], "", true))
+        .unwrap();
+    launcher.start("good", Role::Ui, None).unwrap();
+    assert_eq!(device_id(&collector, "good"), "", "no secret, no id");
+
+    // the boot step's secret (0640: shared with the launcher's group)
+    let mut world = World::new("ident");
+    let secret = world.path("ident/secret");
+    std::fs::create_dir_all(secret.parent().unwrap()).unwrap();
+    std::fs::write(&secret, [7u8; 32]).unwrap();
+    std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o640)).unwrap();
+    let collector = Collector::listen(&world.path("out.sock"));
+    let launcher = world.open_default();
+    let mut ids = Vec::new();
+    for app in ["good", "other"] {
+        launcher
+            .install(&world.package_args(app, &["info"], "", true))
+            .unwrap();
+        launcher.start(app, Role::Ui, None).unwrap();
+        let id = device_id(&collector, app);
+        let expected = ultar_ident::app_id(&ultar_ident::Secret::from_bytes([7; 32]), app);
+        assert_eq!(id, expected);
+        ids.push(id);
+    }
+    assert_ne!(ids[0], ids[1]);
 }
 
 #[test]

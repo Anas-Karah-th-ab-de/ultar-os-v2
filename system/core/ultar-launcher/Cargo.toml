@@ -50,6 +50,8 @@ sha2 = "0.10"
 ultar-bus = { path = "../ultar-bus" }
 ultar-init = { path = "../ultar-init" }
 ultar-pkg = { path = "../ultar-pkg" }
+# The per-app ids from the installation secret (src/ident.rs).
+ultar-ident = { path = "../ultar-ident" }
 ultar-service = { path = "../ultar-service" }
 ultar-audio-stream = { path = "../ultar-audio-stream" }
 ultar-sys = { path = "../../hal/ultar-sys" }

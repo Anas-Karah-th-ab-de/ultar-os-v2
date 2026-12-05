@@ -75,6 +75,12 @@ impl SystemSource {
         fs::read_to_string(self.root.join(relative)).ok()
     }
 
+    /// Raw hardware anchors of the Ultar kernel (`/proc/ultar/ident`, root only) for
+    /// `ultar-ident`; `None` when the file is missing or not readable.
+    pub fn identity_anchors(&self) -> Option<String> {
+        self.read("proc/ultar/ident")
+    }
+
     fn has_battery(&self) -> bool {
         let Ok(entries) = fs::read_dir(self.root.join("sys/class/power_supply")) else {
             return false;

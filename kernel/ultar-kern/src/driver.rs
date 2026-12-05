@@ -59,6 +59,11 @@ pub trait BlockDev: Send {
     fn runs(&self) -> Option<alloc::sync::Arc<crate::lvm::Runs>> {
         None
     }
+    /// Serial number the device reported at its start (NVMe Identify Controller, ATA IDENTIFY);
+    /// `None` where the driver does not know one (`/proc/ultar/ident`).
+    fn serial(&self) -> Option<String> {
+        None
+    }
 }
 
 /// Reads sectors of device `disk` (a mapped device decrypts from the device beneath).

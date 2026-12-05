@@ -4,6 +4,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 use crate::contacts::{plain, Book, Draft};
+use crate::ident::{DeviceIds, SHOW_IDS};
 use ultar_bus::messages::call::{
     is_emergency, CallInfo, CallState, Cellular, End, Failure, LogEntry, Phase, Ultar, Way,
     MAX_NUMBER_LEN, ULTAR_PREFIX,
@@ -58,6 +59,8 @@ pub enum Dialog {
         /// Its name, for the question.
         name: String,
     },
+    /// The device identity ([`SHOW_IDS`] typed on the dial pad; values in [`Model::ids`]).
+    DeviceIds,
 }
 
 /// Compact page (phone size): the dial pad, the history or the contacts. On a wide surface
@@ -115,6 +118,11 @@ pub struct Model {
     pub book: Book,
     /// Which pictures of a video call arrived (cleared when no call is active).
     pub pictures: Pictures,
+    /// The last dial-pad keys as pressed, before the way's formatting dropped any (`*#06#`
+    /// on the Ultar way keeps only its digits in [`Model::digits`]).
+    pub keys: String,
+    /// The device identity the [`Dialog::DeviceIds`] shows.
+    pub ids: DeviceIds,
 }
 
 /// Which pictures of a video call arrived.
@@ -231,21 +239,74 @@ impl Model {
         }
     }
 
-    /// Replaces the typed number (text field input): keeps what a number can hold.
-    pub fn set_typed(&mut self, text: &str) {
-        let raw: String = text
-            .trim_start_matches(ULTAR_PREFIX)
+    /// The keys of `text` a number can hold (prefix dropped, digits mapped to 0–9).
+    fn raw(text: &str) -> String {
+        text.trim_start_matches(ULTAR_PREFIX)
             .chars()
             .filter_map(ascii_digit)
-            .collect();
-        self.digits = match self.current_way() {
-            Way::Ultar => Self::format_ultar(&raw),
+            .collect()
+    }
+
+    /// `raw` as the current way shows it in the number field.
+    fn shaped(&self, raw: &str) -> String {
+        match self.current_way() {
+            Way::Ultar => Self::format_ultar(raw),
             Way::Cellular(_) => raw.chars().take(MAX_NUMBER_LEN).collect(),
+        }
+    }
+
+    /// Replaces the typed number (text field input): keeps what a number can hold.
+    /// [`SHOW_IDS`] opens the device identity instead.
+    pub fn set_typed(&mut self, text: &str) {
+        let raw = Self::raw(text);
+        if raw == SHOW_IDS {
+            self.show_ids();
+            return;
+        }
+        self.digits = self.shaped(&raw);
+    }
+
+    /// Empties the number field (after dialling, held backspace).
+    pub fn clear_number(&mut self) {
+        self.digits.clear();
+        self.keys.clear();
+    }
+
+    /// Opens the device identity and empties the number field; nothing is dialled.
+    fn show_ids(&mut self) {
+        self.clear_number();
+        self.dialog = Some(Dialog::DeviceIds);
+    }
+
+    /// `true` when `key` ends [`SHOW_IDS`] typed into an otherwise empty field.
+    fn completes_show_ids(&self, key: char) -> bool {
+        let Some(key) = ascii_digit(key) else {
+            return false;
         };
+        let pressed = format!("{}{key}", self.keys);
+        let start = &SHOW_IDS[..SHOW_IDS.len() - 1];
+        pressed.ends_with(SHOW_IDS) && self.digits == self.shaped(start)
+    }
+
+    fn remember_key(&mut self, key: char) {
+        let Some(key) = ascii_digit(key) else {
+            return;
+        };
+        self.keys.push(key);
+        let keep = SHOW_IDS.len() - 1;
+        if self.keys.len() > keep {
+            self.keys.drain(..self.keys.len() - keep);
+        }
     }
 
     /// Appends one key of the dial pad; false when the number is full or the key not allowed.
+    /// The last key of [`SHOW_IDS`] opens the device identity at once (no call button).
     pub fn push_key(&mut self, key: char) -> bool {
+        if self.completes_show_ids(key) {
+            self.show_ids();
+            return true;
+        }
+        self.remember_key(key);
         let before = self.digits.clone();
         let mut next = before.clone();
         next.push(key);
@@ -256,6 +317,7 @@ impl Model {
     /// Deletes the last digit (and a dash left in front of it).
     pub fn backspace(&mut self) -> bool {
         let had = !self.digits.is_empty();
+        self.keys.pop();
         self.digits.pop();
         if self.digits.ends_with('-') {
             self.digits.pop();

@@ -173,6 +173,18 @@ identity  = "app.phone"
 call      = ["call.*", "launcher.start", "contacts.list", "contacts.get", "contacts.add", "contacts.update", "contacts.remove"]
 subscribe = ["call.state", "call.picture", "contacts.changed"]
 
+# The device identity (docs/DEVICE-IDENTITY.md §12): the device code and the serial number for
+# Settings › About and the phone's *#06#, read by the device service (apps run in cells that do
+# not see /run/ultar/ident or /etc/ultar/serial). Only these two system apps may ask; every other
+# app sees just its own per-app id (ULTAR_APP_DEVICE_ID), never the device code.
+[[rule]]
+identity = "app.settings"
+call     = ["devices.identity"]
+
+[[rule]]
+identity = "app.phone"
+call     = ["devices.identity"]
+
 # The Ultar Store is the installer UI (DESKTOP-SPEC §7.3): it asks the
 # launcher to list, start, install and uninstall. The launcher
 # still verifies every package signature itself (`launcher.admin` marks the

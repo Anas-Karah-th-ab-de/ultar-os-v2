@@ -1,10 +1,12 @@
 //! Parts every surface shares: the header with the own number, notices about the ways and
-//! the last call, and the dialogs (ready messages, screen sharing; the contact form and the
-//! question before a contact is removed are built in `contacts.rs`).
+//! the last call, and the dialogs (ready messages, screen sharing, the device identity of
+//! `*#06#`; the contact form and the question before a contact is removed are built in
+//! `contacts.rs`).
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 use super::Builder;
 use crate::click::{Click, WindowOp};
+use crate::ident::DeviceIds;
 use crate::model::{format_duration, Dialog, Model};
 use crate::text::{end_label, line_notice, ready_message, TEXTS};
 use ultar_ui::icon::IconId;
@@ -145,6 +147,7 @@ pub(crate) fn dialogs(b: &mut Builder<'_>, root: NodeId, model: &Model) -> Resul
         }
         Dialog::Contact(draft) => super::contacts::form(b, root, draft)?,
         Dialog::RemoveContact { id, name } => super::contacts::remove(b, root, *id, name)?,
+        Dialog::DeviceIds => device_ids(b, root, &model.ids)?,
     };
     b.ui.open_dialog(id)?;
     b.built.dialog = Some(id);
@@ -161,4 +164,38 @@ pub(crate) fn cancel(
     let id = b.click(parent, c, Sizing::AUTO, Click::CloseDialog)?;
     b.ui.set_cancel_action(dialog, Some(id))?;
     Ok(id)
+}
+
+/// The device identity (`*#06#`): device code (or "not available"), the serial number when
+/// the device has one, and Close.
+fn device_ids(b: &mut Builder<'_>, root: NodeId, ids: &DeviceIds) -> Result<NodeId, UiError> {
+    let title = Label::key("phone.ids.title");
+    let column = Flex::column().gap(Space::S12);
+    let d = b.add(root, UiDialog::new(title).flex(column), Sizing::AUTO)?;
+    let code = ids
+        .code
+        .as_deref()
+        .map_or_else(|| Label::key("phone.ids.none"), Label::data);
+    id_line(b, d, "phone.ids.code", code)?;
+    if let Some(serial) = &ids.serial {
+        id_line(b, d, "phone.ids.serial", Label::data(serial))?;
+    }
+    let row = b.flex(
+        d,
+        Flex::row().gap(Space::S8).main(MainAlign::End),
+        Sizing::AUTO,
+    )?;
+    let close = Button::new(Label::key("phone.ids.close"));
+    let close = b.click(row, close, Sizing::AUTO, Click::CloseDialog)?;
+    b.ui.set_cancel_action(d, Some(close))?;
+    b.ui.set_default_action(d, Some(close))?;
+    Ok(d)
+}
+
+/// One value of the identity dialog: its name small and muted, the value in fixed width.
+fn id_line(b: &mut Builder<'_>, parent: NodeId, key: &str, value: Label) -> Result<(), UiError> {
+    let line = b.flex(parent, Flex::column().gap(Space::S4), Sizing::AUTO)?;
+    b.add(line, small(Label::key(key)), Sizing::AUTO)?;
+    b.add(line, mono(value, TypeSize::S16), Sizing::AUTO)?;
+    Ok(())
 }

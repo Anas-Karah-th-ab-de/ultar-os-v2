@@ -327,6 +327,13 @@ app.settings.account.device.remove.name = {name}: إزالة
 app.settings.summary.no_service = غير متاح: الخدمة لا تعمل
 app.settings.about.unknown = غير معروف: لا يوجد ملف إصدار للنظام
 app.settings.about.third_party = مكوّنات من أطراف أخرى: خطوط Noto (رخصة SIL Open Font 1.1)، مكتبات Rust (MIT / Apache-2.0)
+app.settings.about.code = رمز الجهاز
+app.settings.about.code.none = غير متوفر
+app.settings.about.code.copy = نسخ
+app.settings.about.code.copied = تم نسخ رمز الجهاز
+app.settings.about.serial = الرقم التسلسلي
+app.settings.about.moved = نُقل هذا النظام إلى عتاد آخر
+app.settings.about.moved.sub = تغيّرت عدة خصائص في العتاد منذ إعداد هذا النظام.
 
 # الشبكة والبلوتوث والصوت (صفحات الحالة: ما تبلّغ عنه الخدمات)
 app.settings.status.unavailable = تعذّرت قراءة حالة هذه الخدمة

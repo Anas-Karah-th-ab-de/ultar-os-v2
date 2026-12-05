@@ -42,6 +42,9 @@ pub(crate) struct Core {
     pub(crate) sizes: crate::size::Sizes,
     /// Light sleep for apps: its bounds and which reports were heard (`crate::sleep`).
     pub(crate) sleep: crate::sleep::SleepState,
+    /// The installation secret the per-app ids come from (`crate::ident`); `None`: apps
+    /// start without one.
+    pub(crate) ident: Option<ultar_ident::Secret>,
 }
 
 /// The app launcher.
@@ -253,7 +256,9 @@ impl Launcher {
         let store = Store::open(&config.paths.state_dir, config.uids)?;
         end_old_cells(&config, &platform, &store, &logger);
         let output = Forwarder::new(config.paths.output_socket.clone());
+        let ident = crate::ident::load(&config.paths.apps.ident_secret, &logger);
         let core = Core {
+            ident,
             sleep: crate::sleep::SleepState::new(config.sleep),
             config,
             platform,

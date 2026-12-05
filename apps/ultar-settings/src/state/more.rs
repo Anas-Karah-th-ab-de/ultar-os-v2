@@ -9,6 +9,8 @@ use ultar_bus::Text;
 pub struct MoreState {
     /// Version and build of the installed release (About), `None` when unknown.
     pub release: Option<(String, String)>,
+    /// Device code, serial number and the other-hardware warning (About).
+    pub identity: crate::service::ident::Identity,
     /// Local users of the account service.
     pub users: Vec<LocalUser>,
     /// Why the users could not be read.

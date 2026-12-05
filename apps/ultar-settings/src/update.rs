@@ -1,6 +1,7 @@
 //! What each click does (docs/ui/CLICKS.md): action → state change + service calls. No
 //! drawing here; the [`Outcome`] tells the app what to rebuild.
 
+mod about;
 mod account;
 mod bluetooth;
 mod cloud;
@@ -86,6 +87,7 @@ pub struct Ctl<'a> {
 pub fn load_page(state: &mut State, ports: &mut Ports) {
     if state.page() == crate::areas::PageKind::About {
         state.more.release = ports.os_release.as_deref().and_then(read_release);
+        state.more.identity = ports.ident.read();
     }
     load_panels(state, ports);
     match state.page() {
@@ -227,6 +229,7 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if account::owns(a) => account::handle(c, a, node, kind),
         a if bluetooth::owns(a) => bluetooth::handle(c, a, kind),
         a if mesh::owns(a) => mesh::handle(c, a, kind),
+        a if about::owns(a) => about::handle(c, a, kind),
         a if foreign::owns(a) => foreign::handle(c, a, kind),
         a if cloud::owns(a) => cloud::handle(c, a, kind),
         a if voice::owns(a) => voice::handle(c, a, kind),

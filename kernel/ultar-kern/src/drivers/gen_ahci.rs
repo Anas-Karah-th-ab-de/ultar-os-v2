@@ -50,6 +50,11 @@ unsafe fn w(a: u64, v: u32) {
     write_volatile(a as *mut u32, v)
 }
 
+/// Text aus IDENTIFY-Wörtern (Modell: 27–46, Seriennummer: 10–19): je Wort das höhere Byte zuerst
+fn ata_text(words: &[u16]) -> String {
+    words.iter().flat_map(|wd| [(wd >> 8) as u8 as char, *wd as u8 as char]).collect()
+}
+
 fn wait(cond: impl Fn() -> bool, ms: u64) -> bool {
     let end = crate::arch::uptime_ms() + ms;
     while !cond() {
@@ -110,6 +115,8 @@ struct Disk {
     ctba: u64,
     data: u64,
     sectors: u64,
+    /// Seriennummer aus IDENTIFY (Wörter 10–19)
+    serial: String,
 }
 
 impl Disk {
@@ -263,7 +270,7 @@ impl Driver for Drv {
                     w(p + P_IE, PORT_IE);
                     (abar + HBA_IS, 1u32 << i)
                 });
-                let mut disk = Disk { name: String::new(), port: p, irq, clb, ctba, data, sectors: 0 };
+                let mut disk = Disk { name: String::new(), port: p, irq, clb, ctba, data, sectors: 0, serial: String::new() };
                 if let Err(e) = disk.ata(ATA_IDENTIFY, 0, 0, 512) {
                     crate::kprintln!("[ahci] Port {i}: IDENTIFY {e}");
                     continue;
@@ -273,12 +280,8 @@ impl Driver for Drv {
                 if disk.sectors == 0 {
                     disk.sectors = id[60] as u64 | (id[61] as u64) << 16;
                 }
-                // Modellname: Wörter 27–46, je Wort Bytes vertauscht
-                let mut model = String::new();
-                for wd in &id[27..47] {
-                    model.push((wd >> 8) as u8 as char);
-                    model.push(*wd as u8 as char);
-                }
+                let model = ata_text(&id[27..47]);
+                disk.serial = String::from(ata_text(&id[10..20]).trim());
                 let mut bl = BLOCK.lock();
                 disk.name = format!("sata{}", bl.iter().filter(|b| b.name().starts_with("sata")).count());
                 crate::kprintln!("[ahci] {}: {}, {} MB (Port {i} von {nports})", disk.name, model.trim(), disk.sectors / 2048);
@@ -296,6 +299,9 @@ impl Driver for Drv {
 impl BlockDev for Disk {
     fn name(&self) -> String {
         self.name.clone()
+    }
+    fn serial(&self) -> Option<String> {
+        (!self.serial.is_empty()).then(|| self.serial.clone())
     }
     fn sectors(&self) -> u64 {
         self.sectors

@@ -137,6 +137,8 @@ pub enum Act {
     MeshToggle,
     /// Copy this device's id.
     MeshCopy,
+    /// About: copy the device code.
+    AboutCopy,
     /// Show a pairing code.
     MeshPair,
     /// Open the page of the paired device with this index.

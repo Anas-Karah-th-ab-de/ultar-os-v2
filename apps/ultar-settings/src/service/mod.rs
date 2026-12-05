@@ -5,6 +5,7 @@ pub mod bus;
 pub mod cloud;
 pub mod fake;
 pub mod foreign;
+pub mod ident;
 pub mod mesh;
 pub mod picker;
 pub mod system;
@@ -221,6 +222,8 @@ pub struct Ports {
     pub picker: Box<dyn picker::PickerPort>,
     /// Clipboard.
     pub clipboard: Box<dyn ClipboardPort>,
+    /// The device identity (About: device code, serial number, other-hardware warning).
+    pub ident: Box<dyn ident::IdentPort>,
     /// The installed release's os-release file (About: version and build), `None` when the
     /// system has none.
     pub os_release: Option<std::path::PathBuf>,

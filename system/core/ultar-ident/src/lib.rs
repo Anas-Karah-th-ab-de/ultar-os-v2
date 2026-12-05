@@ -4,7 +4,8 @@
 //!   Settings → About and with `*#06#`; like an IMEI it names the device, it does not prove it.
 //!   Proof stays with the Ed25519 device key of `ultar-cloud` (§3–§5).
 //! * [`app_id`] – one id per app, so apps never see the device code or hardware data.
-//! * [`anchors`] – keyed hashes of hardware properties to notice that the identity was copied
+//! * [`anchors`] – keyed hashes of hardware properties (raw values from the kernel via
+//!   `ultar-hal-system`) to notice that the identity was copied
 //!   onto other hardware.
 //! * [`serial`] – the manufacturer serial number of KM Code Craft devices.
 //!
@@ -31,11 +32,10 @@ pub const STATE_DIR: &str = "/data/ultar/ident";
 pub const SECRET_FILE: &str = "secret";
 /// File of the stored anchor hashes, inside [`STATE_DIR`].
 pub const ANCHORS_FILE: &str = "anchors";
-/// Kernel file with the raw hardware anchors (root only).
-pub const KERNEL_ANCHORS: &str = "/proc/ultar/ident";
 /// Manufacturer serial number written at the factory (KM devices only).
 pub const SERIAL_FILE: &str = "/etc/ultar/serial";
-/// Folder of the published, non-secret results (readable by system apps such as Settings).
+/// Folder of the published, non-secret results; read by the device service (`devices.identity`),
+/// apps never read it directly.
 pub const RUN_DIR: &str = "/run/ultar/ident";
 /// Published device code, inside [`RUN_DIR`].
 pub const CODE_FILE: &str = "code";
