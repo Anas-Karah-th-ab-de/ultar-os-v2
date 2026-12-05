@@ -55,7 +55,7 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
         apps: &m.launcher.apps,
         camera: true,
         emergency: m.hardware.modem,
-        secure: m.signs.lock_line(),
+        secure: m.status.signs.lock_line(),
     };
     cover(b, root, &c)
 }

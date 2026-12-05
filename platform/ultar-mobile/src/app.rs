@@ -363,16 +363,7 @@ pub fn apply_click(
         | Click::MeshOpen
         | Click::MeshNoticeClose) => mesh_click(m, c, effects),
         Click::PowerCancel => m.power_menu = false,
-        c @ (Click::StopSensor(_)
-        | Click::Security
-        | Click::ToggleMore(Toggle::Wifi)
-        | Click::PanelBack
-        | Click::WifiScan
-        | Click::WifiOn
-        | Click::WifiSettings
-        | Click::WifiCancel
-        | Click::WifiRemember
-        | Click::Network(_)) => quick_click(m, c, effects),
+        c if is_quick(&c) => quick_click(m, c, effects),
         other => navigate(m, other, per_page, effects),
     }
     true
@@ -440,18 +431,35 @@ fn switch(m: &mut Mobile, t: Toggle, effects: &mut Vec<Effect>) {
     }
 }
 
+/// The quick settings' own clicks ([`quick_click`]).
+fn is_quick(click: &Click) -> bool {
+    matches!(
+        click,
+        Click::StopSensor(_)
+            | Click::Security
+            | Click::ToggleMore(Toggle::Wifi)
+            | Click::PanelBack
+            | Click::WifiScan
+            | Click::WifiOn
+            | Click::WifiSettings
+            | Click::WifiCancel
+            | Click::WifiRemember
+            | Click::Network(_)
+    )
+}
+
 /// The quick settings' own clicks: who records, the shield, the Wi-Fi list.
 fn quick_click(m: &mut Mobile, click: Click, effects: &mut Vec<Effect>) {
     match click {
         Click::StopSensor(i) => {
-            if let Some(user) = m.signs.users().get(i).filter(|u| u.app) {
+            if let Some(user) = m.status.signs.users().get(i).filter(|u| u.app) {
                 let app = crate::program::bus_map::shell_id(&user.name);
                 close_app(m, &app, effects);
             }
         }
         Click::Security => effects.push(Effect::Settings(Some("security"))),
         Click::ToggleMore(Toggle::Wifi) => {
-            m.panel = Some(crate::model::Panel::Wifi);
+            m.quick.panel = Some(crate::model::Panel::Wifi);
             effects.push(Effect::WifiScan);
         }
         Click::PanelBack => m.back(),

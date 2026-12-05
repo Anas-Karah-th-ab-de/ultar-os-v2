@@ -264,7 +264,7 @@ impl Link {
             day: now.date.day(),
         };
         if let Ok(r) = self.client.call(&calendar::Day { date }, CALL) {
-            m.next = next_of(&r.events, u16::from(now.hour) * 60 + u16::from(now.minute));
+            m.status.next = next_of(&r.events, u16::from(now.hour) * 60 + u16::from(now.minute));
         }
     }
 
@@ -296,7 +296,7 @@ impl Link {
             apply_vpn(m, &v);
             changed = true;
         }
-        changed |= t.signs.poll(&mut m.signs);
+        changed |= t.signs.poll(&mut m.status.signs);
         changed |= self.poll_net(m);
         while let Some(p) = next(&t.power) {
             m.status.battery = p.battery_percent;
@@ -389,6 +389,11 @@ impl Link {
         changed
     }
 
+    /// The theme of the start flag, until the settings service says which is in effect.
+    pub fn start_theme(&mut self, theme: ultar_ui::tokens::ThemeKind) {
+        self.look = super::look::Follow::starting(theme);
+    }
+
     /// The person's look as last told.
     pub fn look(&self) -> &super::look::Follow {
         &self.look
@@ -470,29 +475,37 @@ impl Link {
                 }
                 Ok(())
             }
-            Effect::WifiScan => {
-                self.scan();
-                Ok(())
-            }
-            Effect::WifiJoin {
-                ssid,
-                secret,
-                remember,
-            } => {
-                self.join(ssid, secret.clone(), *remember);
-                Ok(())
-            }
-            Effect::WifiDisconnect => c.call(&net::Disconnect {}, CALL).map(|_| ()),
-            Effect::Theme(theme) => {
-                let word = settings::SettingValue::Text(theme.word().into());
-                self.set(ultar_look::keys::THEME, word)
-            }
+            e @ (Effect::WifiScan
+            | Effect::WifiJoin { .. }
+            | Effect::WifiDisconnect
+            | Effect::Theme(_)) => self.run_quick(e),
             Effect::Restart => c.call(&power::Restart {}, CALL).map(|_| ()),
             Effect::PowerOff => c.call(&power::PowerOff {}, CALL).map(|_| ()),
             Effect::LockNow => c.call(&lock::Lock {}, CALL).map(|_| ()),
             // Sent by the shell itself (`send`): its answer changes the model.
             Effect::Unlock | Effect::MeshSend { .. } | Effect::Window(..) => Ok(()),
         };
+    }
+
+    /// The effects of the Wi-Fi list and the theme tile.
+    fn run_quick(&self, effect: &Effect) -> Result<(), ultar_bus::BusError> {
+        match effect {
+            Effect::WifiScan => self.scan(),
+            Effect::WifiJoin {
+                ssid,
+                secret,
+                remember,
+            } => self.join(ssid, secret.clone(), *remember),
+            Effect::WifiDisconnect => {
+                return self.client.call(&net::Disconnect {}, CALL).map(|_| ())
+            }
+            Effect::Theme(theme) => {
+                let word = settings::SettingValue::Text(theme.word().into());
+                return self.set(ultar_look::keys::THEME, word);
+            }
+            _ => {}
+        }
+        Ok(())
     }
 
     /// Continue `app` (`title`: its name as shown) on `device`, or wherever it can go: the

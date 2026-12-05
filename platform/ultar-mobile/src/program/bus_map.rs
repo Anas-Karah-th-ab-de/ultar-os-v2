@@ -114,7 +114,7 @@ pub fn bars(percent: Option<u8>) -> Option<u8> {
 
 /// What the network service reports: the tiles, the bars and which tiles exist at all.
 pub fn apply_net(m: &mut Mobile, n: &net::NetState) {
-    m.net = Some(n.clone());
+    m.status.net = Some(n.clone());
     m.hardware.wifi = n.wifi_present;
     m.hardware.airplane = n.airplane_possible;
     m.quick.set(Toggle::Wifi, n.wifi_on);
@@ -305,7 +305,7 @@ mod tests {
             },
         );
         assert!(!m.hardware.offers(Toggle::Wifi) && !m.hardware.offers(Toggle::Airplane));
-        assert!(m.net.is_some());
+        assert!(m.status.net.is_some());
     }
 
     #[test]

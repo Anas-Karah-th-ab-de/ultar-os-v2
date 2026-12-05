@@ -55,9 +55,6 @@ pub struct ShellProgram {
     sampled: Instant,
     /// Seconds east of UTC of the time zone (read again every minute).
     offset: i32,
-    /// The theme of the start flag (`--light`), until the settings service says which
-    /// theme is in effect.
-    start_theme: ThemeKind,
 }
 
 impl std::fmt::Debug for ShellProgram {
@@ -85,6 +82,7 @@ impl ShellProgram {
         model.hardware.torch = false;
         let mut link = options.bus.as_deref().and_then(Link::connect);
         if let Some(link) = link.as_mut() {
+            link.start_theme(theme);
             link.load(&mut model, &tr);
             link.report_display(&mut model, host.client.outputs());
         }
@@ -123,7 +121,6 @@ impl ShellProgram {
             sampler: Sampler::default(),
             sampled: Instant::now(),
             offset,
-            start_theme: theme,
         };
         shell.sample();
         shell.show()?;
@@ -173,7 +170,7 @@ impl ShellProgram {
     /// Passes the recording marks on to the compositor, which draws them over everything
     /// (rule R8: the shell has the right `ui.shell`, no app has).
     fn send_signs(&mut self) {
-        if let Some(sensors) = self.model.signs.take_change() {
+        if let Some(sensors) = self.model.status.signs.take_change() {
             if self
                 .host
                 .client
@@ -181,7 +178,7 @@ impl ShellProgram {
                 .is_err()
             {
                 // not told: try again on the next turn
-                self.model.signs.sent = None;
+                self.model.status.signs.sent = None;
             }
         }
     }
@@ -435,7 +432,7 @@ impl ShellProgram {
     /// shows the theme in effect.
     fn follow_look(&mut self) {
         if let Some(look) = self.link.as_ref().map(Link::look) {
-            look.put(&mut self.env, self.start_theme);
+            look.put(&mut self.env);
         }
         let dark = self.env.theme == ThemeKind::Dark;
         self.model

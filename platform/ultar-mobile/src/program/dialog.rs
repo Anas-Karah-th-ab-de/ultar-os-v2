@@ -50,8 +50,6 @@ pub struct DialogProgram {
     built: DialogBuilt,
     /// The person's look (`ultar-look`), not the start flag.
     look: super::look::Follow,
-    /// The theme of the start flag, until the settings service said which is in effect.
-    start_theme: ThemeKind,
 }
 
 impl std::fmt::Debug for DialogProgram {
@@ -75,12 +73,12 @@ impl DialogProgram {
         } else {
             ThemeKind::Dark
         };
-        let mut look = super::look::Follow::default();
+        let mut look = super::look::Follow::starting(theme);
         if let Some(l) = link.as_ref() {
             l.read_look(&mut look);
         }
         let mut env = PaintEnv::new(options.lang, theme);
-        look.put(&mut env, theme);
+        look.put(&mut env);
         Ok(DialogProgram {
             host,
             dialogs: Dialogs::default(),
@@ -94,7 +92,6 @@ impl DialogProgram {
             shown_as: None,
             built: DialogBuilt::default(),
             look,
-            start_theme: theme,
         })
     }
 
@@ -130,7 +127,7 @@ impl DialogProgram {
         };
         if link.poll_look(&mut self.look) {
             // the open question is built again in the new look
-            self.look.put(&mut self.env, self.start_theme);
+            self.look.put(&mut self.env);
             self.shown_as = None;
         }
         let incoming = link.poll();

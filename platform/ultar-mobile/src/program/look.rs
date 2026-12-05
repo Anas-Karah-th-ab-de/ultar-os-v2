@@ -18,9 +18,20 @@ pub struct Follow {
     look: ultar_look::Look,
     /// The settings service said which theme is in effect.
     told: bool,
+    /// The theme of the start flag (`--light`), until told.
+    start: ThemeKind,
 }
 
 impl Follow {
+    /// Follows the look, with `start` until the settings service said which theme is in
+    /// effect.
+    pub fn starting(start: ThemeKind) -> Follow {
+        Follow {
+            start,
+            ..Follow::default()
+        }
+    }
+
     /// Takes one setting; `true` when it changed what the program shows.
     pub fn apply(&mut self, key: &str, value: &SettingValue) -> bool {
         if !ultar_look::keys::is_followed(key) {
@@ -36,17 +47,17 @@ impl Follow {
     }
 
     /// The theme to show: the one in effect once told, else the start's (`--light`).
-    pub fn theme(&self, start: ThemeKind) -> ThemeKind {
+    pub fn theme(&self) -> ThemeKind {
         if self.told {
             self.look.theme_kind()
         } else {
-            start
+            self.start
         }
     }
 
-    /// Puts theme and accent into `env` (`start`: the theme of the start flag).
-    pub fn put(&self, env: &mut PaintEnv, start: ThemeKind) {
-        env.theme = self.theme(start);
+    /// Puts theme and accent into `env`.
+    pub fn put(&self, env: &mut PaintEnv) {
+        env.theme = self.theme();
         env.accent = self.look.accent_kind();
     }
 
@@ -102,7 +113,7 @@ mod tests {
         );
         assert!(!f.apply("display.night_light.enabled", &SettingValue::Flag(true)));
         assert!(f.apply(keys::ACCENT, &text("teal")));
-        f.put(&mut env, ThemeKind::Dark);
+        f.put(&mut env);
         assert_eq!(env.accent, ultar_ui::tokens::Accent::Teal);
     }
 }

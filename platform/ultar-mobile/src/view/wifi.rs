@@ -71,7 +71,7 @@ fn state(page: WifiPage) -> Option<(&'static str, Option<(&'static str, Click)>)
 /// the way to every setting of Wi-Fi.
 fn list(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> {
     head(b, parent, "mobile.qs.wifi")?;
-    let page = wifi_page(m.net.as_ref(), &m.wifi);
+    let page = wifi_page(m.status.net.as_ref(), &m.wifi);
     if let Some((key, way_out)) = state(page) {
         let text =
             Text::new(Label::key(key)).spec(TextSpec::new(TypeSize::S14).overflow(Overflow::Wrap));

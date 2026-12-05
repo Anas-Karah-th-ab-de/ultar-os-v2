@@ -18,7 +18,7 @@ use ultar_ui::widgets::{Brick, BrickKind, Icon, IconButton, Label, Text};
 /// fixed slots from the end corner: screen, microphone, camera – `cursor::mark_rect`): the
 /// furthest slot in use decides; `0` while nobody records.
 pub fn marks_room(m: &Mobile) -> f32 {
-    let s = m.signs.sensors();
+    let s = m.status.signs.sensors();
     let slots = if s.camera {
         3.0
     } else if s.microphone {
@@ -77,7 +77,7 @@ pub fn status(b: &mut Builder<'_>, root: NodeId, m: &Mobile, time: bool) -> Resu
         },
         Label::key("mobile.status"),
     );
-    if m.signs.attention() {
+    if m.status.signs.attention() {
         // the shield's dot: a line of the security overview needs the person (R8)
         let shield = Icon::new(IconId::Shield)
             .small()

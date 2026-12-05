@@ -161,6 +161,8 @@ pub struct Quick {
     pub volume: u8,
     /// Name of the Wi-Fi network in use.
     pub network: Option<String>,
+    /// The list open in place of the tiles (a tile's arrow), if any.
+    pub panel: Option<super::Panel>,
 }
 
 impl Default for Quick {
@@ -171,6 +173,7 @@ impl Default for Quick {
             brightness: 70,
             volume: 50,
             network: None,
+            panel: None,
         }
     }
 }

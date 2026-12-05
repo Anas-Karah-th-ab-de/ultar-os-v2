@@ -72,7 +72,7 @@ fn cards(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError>
         .gap(Space::S4);
     let next = b.add(row, Card::new().flex(inner), Sizing::grow(1))?;
     b.add(next, small(Label::key("mobile.card.next")), Sizing::AUTO)?;
-    let what = match &m.next {
+    let what = match &m.status.next {
         Some(n) => Label::data(n),
         None => Label::key("mobile.card.nothing"),
     };

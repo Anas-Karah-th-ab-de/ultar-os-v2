@@ -70,7 +70,7 @@ fn rebuilt(a: &mut MobileApp) {
 #[test]
 fn s01_wifi_from_the_quick_settings_joins_with_the_typed_password() {
     let mut m = sample(false);
-    m.net = Some(net_on());
+    m.status.net = Some(net_on());
     let mut a = quick(Lang::En, m);
     assert_eq!(
         tap(&mut a, &Click::ToggleMore(Toggle::Wifi)),
@@ -123,7 +123,7 @@ fn s01_wifi_from_the_quick_settings_joins_with_the_typed_password() {
 #[test]
 fn s02_a_wrong_password_says_why_at_the_field_and_offers_typing_again() {
     let mut m = sample(false);
-    m.net = Some(net_on());
+    m.status.net = Some(net_on());
     m.wifi.set_networks(vec![network(
         "KM-Office",
         WifiSecurity::Wpa2Personal,
@@ -150,15 +150,15 @@ fn s02_a_wrong_password_says_why_at_the_field_and_offers_typing_again() {
     assert!(text.contains("correct it and join again"), "{text}");
     // the way out: cancel back to the list, back to the tiles
     tap(&mut a, &Click::WifiCancel);
-    assert!(a.model.wifi.joining.is_none() && a.model.panel == Some(Panel::Wifi));
+    assert!(a.model.wifi.joining.is_none() && a.model.quick.panel == Some(Panel::Wifi));
     tap(&mut a, &Click::PanelBack);
-    assert_eq!(a.model.panel, None);
+    assert_eq!(a.model.quick.panel, None);
 }
 
 #[test]
 fn s03_the_connected_network_is_left_and_every_state_has_its_way_out() {
     let mut m = sample(false);
-    m.net = Some(net_on());
+    m.status.net = Some(net_on());
     let mut a = quick(Lang::En, m);
     tap(&mut a, &Click::ToggleMore(Toggle::Wifi));
     let mut connected = network("KM-Office", WifiSecurity::Wpa2Personal, true);
@@ -177,7 +177,7 @@ fn s03_the_connected_network_is_left_and_every_state_has_its_way_out() {
     // off: switch it on, right there
     let mut off = net_on();
     off.wifi_on = false;
-    a.model.net = Some(off);
+    a.model.status.net = Some(off);
     a.model.quick.set(Toggle::Wifi, false);
     rebuilt(&mut a);
     assert_eq!(
@@ -185,7 +185,7 @@ fn s03_the_connected_network_is_left_and_every_state_has_its_way_out() {
         vec![Effect::Set(Toggle::Wifi, true)]
     );
     // no adapter: the way out is said, no dead button
-    a.model.net = Some(NetState::default());
+    a.model.status.net = Some(NetState::default());
     rebuilt(&mut a);
     assert!(said(&mut a).contains("no Wi-Fi"));
     assert!(a.built().node(&Click::WifiOn).is_none());
@@ -212,8 +212,8 @@ fn s07_the_theme_tile_asks_ultar_look_and_shows_the_theme_in_effect() {
 #[test]
 fn s23_who_records_is_named_with_stop_and_the_marks_keep_their_place() {
     let mut m = sample(false);
-    m.signs.set_camera(CameraUse::of(["camera"]));
-    m.signs.mic = MicState {
+    m.status.signs.set_camera(CameraUse::of(["camera"]));
+    m.status.signs.mic = MicState {
         in_use: true,
         users: vec!["app.phone".into()],
     };
@@ -238,7 +238,7 @@ fn s23_who_records_is_named_with_stop_and_the_marks_keep_their_place() {
         vec![Effect::Window(7, WinAction::Close)]
     );
     // nobody records: no room, no section
-    a.model.signs = Default::default();
+    a.model.status.signs = Default::default();
     rebuilt(&mut a);
     assert_eq!(ultar_mobile::view::bars::marks_room(&a.model), 0.0);
     assert!(a.built().node(&Click::StopSensor(0)).is_none());
@@ -249,7 +249,7 @@ fn s24_the_shield_shows_only_when_security_needs_the_person() {
     let mut m = sample(false);
     let mut a = app(Lang::En, ThemeKind::Dark, m.clone());
     assert!(!said(&mut a).contains("Security needs you"));
-    m.signs.facts = Some(SecurityFacts {
+    m.status.signs.facts = Some(SecurityFacts {
         unsigned_allowed: Some(true),
         ..SecurityFacts::default()
     });
@@ -277,7 +277,7 @@ fn s14_s25_the_lock_screen_names_apps_and_claims_only_what_is_proven() {
         "{text}"
     );
     assert!(!text.contains("Encrypted"), "nothing proven: no line");
-    m.signs.facts = Some(SecurityFacts {
+    m.status.signs.facts = Some(SecurityFacts {
         encrypted: Some(true),
         ..SecurityFacts::default()
     });
@@ -286,7 +286,7 @@ fn s14_s25_the_lock_screen_names_apps_and_claims_only_what_is_proven() {
         !said(&mut a).contains("Encrypted"),
         "the start chain is not proven"
     );
-    m.signs.facts = Some(SecurityFacts {
+    m.status.signs.facts = Some(SecurityFacts {
         encrypted: Some(true),
         boot_verified: Some(true),
         ..SecurityFacts::default()

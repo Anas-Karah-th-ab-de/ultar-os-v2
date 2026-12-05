@@ -28,7 +28,7 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
     let main = b.add(root, Scroll::new().flex(main), Sizing::grow(1))?;
     header(b, main, m)?;
     super::signs::section(b, main, m)?;
-    if m.panel == Some(crate::model::Panel::Wifi) {
+    if m.quick.panel == Some(crate::model::Panel::Wifi) {
         super::wifi::panel(b, main, m)?;
     } else {
         let (large, round) = Quick::shown(m.hardware);

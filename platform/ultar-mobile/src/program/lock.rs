@@ -46,17 +46,22 @@ pub struct LockProgram {
     wait_shown: bool,
     /// The minute the cover shows.
     minute: u64,
-    /// The torch: `None` without one, else whether it is on.
-    torch: Option<bool>,
+    /// What the cover offers and says beyond the clock.
+    cover: CoverFacts,
     /// This lock already asked whether the phone has any account.
     accounts_checked: bool,
     /// The person's look (`ultar-look`), not the start flag.
     look: super::look::Follow,
-    /// The theme of the start flag, until the settings service said which is in effect.
-    start_theme: ThemeKind,
-    /// What the start proved (`security.state`).
-    facts: Option<ultar_bus::messages::security::SecurityFacts>,
-    /// The mobile network can carry an emergency call.
+}
+
+/// What the cover offers and says, from the services.
+#[derive(Debug, Clone, Copy, Default)]
+struct CoverFacts {
+    /// The torch: `None` without one, else whether it is on.
+    torch: Option<bool>,
+    /// Encryption and the start chain are proven (`security.state`).
+    secure: bool,
+    /// The mobile network can carry an emergency call (`call.state`).
     emergency: bool,
 }
 
@@ -82,12 +87,12 @@ impl LockProgram {
         } else {
             ThemeKind::Dark
         };
-        let mut look = super::look::Follow::default();
+        let mut look = super::look::Follow::starting(theme);
         if let Some(l) = link.as_ref() {
             l.read_look(&mut look);
         }
         let mut env = PaintEnv::new(options.lang, theme);
-        look.put(&mut env, theme);
+        look.put(&mut env);
         Ok(LockProgram {
             host,
             state: LockState {
@@ -103,12 +108,9 @@ impl LockProgram {
             verify: None,
             wait_shown: false,
             minute: 0,
-            torch: None,
+            cover: CoverFacts::default(),
             accounts_checked: false,
             look,
-            start_theme: theme,
-            facts: None,
-            emergency: false,
         })
     }
 
@@ -157,15 +159,15 @@ impl LockProgram {
         };
         let mut notes = link.poll_notes();
         if link.poll_look(&mut self.look) {
-            self.look.put(&mut self.env, self.start_theme);
+            self.look.put(&mut self.env);
             notes = true;
         }
         if let Some(f) = link.poll_facts() {
-            self.facts = Some(f);
+            self.cover.secure = ultar_bus::messages::security::lock_line(Some(&f));
             notes = true;
         }
         if let Some(c) = link.poll_cellular() {
-            self.emergency = super::lock_bus::can_call_emergency(c);
+            self.cover.emergency = super::lock_bus::can_call_emergency(c);
             notes = true;
         }
         let mut requests = Vec::new();
@@ -174,7 +176,7 @@ impl LockProgram {
         }
         if !requests.is_empty() {
             self.state.locked();
-            self.torch = link.torch(None);
+            self.cover.torch = link.torch(None);
             self.waiting.extend(requests);
             self.show()?;
         } else if notes && self.state.stage == Stage::Cover {
@@ -201,7 +203,7 @@ impl LockProgram {
         match event {
             HostEvent::Compositor(Event::SessionLocked { locked: true }) => {
                 self.state.locked();
-                self.torch = self.link.as_ref().and_then(|l| l.torch(None));
+                self.cover.torch = self.link.as_ref().and_then(|l| l.torch(None));
                 self.show()
             }
             HostEvent::Compositor(Event::SessionLocked { locked: false }) => {
@@ -237,8 +239,8 @@ impl LockProgram {
                 return Ok(());
             }
             (Some(Click::Torch), ActionKind::Activated | ActionKind::Toggled(_)) => {
-                let want = !self.torch.unwrap_or(false);
-                self.torch = self.link.as_ref().and_then(|l| l.torch(Some(want)));
+                let want = !self.cover.torch.unwrap_or(false);
+                self.cover.torch = self.link.as_ref().and_then(|l| l.torch(Some(want)));
             }
             (Some(Click::Submit), ActionKind::Activated) => return self.submit(),
             (None, ActionKind::Submitted) if field => return self.submit(),
@@ -388,11 +390,11 @@ impl LockProgram {
         let cover = Cover {
             now: local_now(zone_offset(super::tz::DEFAULT)),
             counts,
-            torch: self.torch,
+            torch: self.cover.torch,
             apps: &all,
             camera: false,
-            emergency: self.emergency,
-            secure: ultar_bus::messages::security::lock_line(self.facts.as_ref()),
+            emergency: self.cover.emergency,
+            secure: self.cover.secure,
         };
         let status = Mobile {
             now: cover.now,

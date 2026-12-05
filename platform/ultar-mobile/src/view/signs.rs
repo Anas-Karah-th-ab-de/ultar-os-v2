@@ -50,8 +50,8 @@ pub fn who(m: &Mobile, user: &User) -> Label {
 
 /// The section, when there is anything to say.
 pub fn section(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> {
-    let users = m.signs.users();
-    let attention = m.signs.attention();
+    let users = m.status.signs.users();
+    let attention = m.status.signs.attention();
     if users.is_empty() && !attention {
         return Ok(());
     }

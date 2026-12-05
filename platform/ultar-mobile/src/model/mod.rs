@@ -39,8 +39,8 @@ pub enum Panel {
 /// Strength of a radio signal in bars 0–4; `None` = no connection.
 pub type Bars = Option<u8>;
 
-/// What the status bar and the device card show.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// What the status bar and the cards show: the system's state as its services reported it.
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Status {
     /// Battery level in percent, if there is a battery.
     pub battery: Option<u8>,
@@ -54,6 +54,12 @@ pub struct Status {
     pub cpu: u8,
     /// Memory in use in percent.
     pub ram: u8,
+    /// The recording marks and the shield (system state only, rule R8).
+    pub signs: signs::Signs,
+    /// What the network service reported (`net.state`; `None`: never reported).
+    pub net: Option<ultar_bus::messages::net::NetState>,
+    /// The next appointment (`14:00 · Dentist`), if any today.
+    pub next: Option<String>,
 }
 
 /// A notification.
@@ -131,8 +137,6 @@ pub struct Mobile {
     pub quick: Quick,
     /// Notifications, newest first.
     pub notes: Vec<Note>,
-    /// The next appointment (`14:00 · Dentist`), if any today.
-    pub next: Option<String>,
     /// Text in the search field.
     pub query: String,
     /// The power menu is open (over the quick settings).
@@ -143,14 +147,8 @@ pub struct Mobile {
     pub windows: Vec<Window>,
     /// Now in milliseconds since the epoch (notices end by it).
     pub now_ms: u64,
-    /// The recording marks and the shield (system state only, rule R8).
-    pub signs: signs::Signs,
-    /// What the network service reported (`net.state`; `None`: never reported).
-    pub net: Option<ultar_bus::messages::net::NetState>,
     /// The Wi-Fi networks and the join running (`ultar-netui`, the desktop's model too).
     pub wifi: ultar_netui::Wifi,
-    /// The list open in the quick settings, if any.
-    pub panel: Option<Panel>,
 }
 
 impl Default for Mobile {
@@ -169,16 +167,12 @@ impl Default for Mobile {
             hardware: Hardware::PHONE,
             quick: Quick::default(),
             notes: Vec::new(),
-            next: None,
             query: String::new(),
             power_menu: false,
             mesh: mesh::Mesh::default(),
             windows: Vec::new(),
             now_ms: 0,
-            signs: signs::Signs::default(),
-            net: None,
             wifi: ultar_netui::Wifi::default(),
-            panel: None,
         }
     }
 }
@@ -241,7 +235,7 @@ impl Mobile {
             self.mesh.choice = None;
         }
         if screen != Screen::Quick {
-            self.panel = None;
+            self.quick.panel = None;
             self.wifi.cancel_join();
         }
         self.screen = screen;
@@ -253,7 +247,7 @@ impl Mobile {
         self.power_menu = false;
         self.screen = Screen::Lock;
         self.query.clear();
-        self.panel = None;
+        self.quick.panel = None;
         self.wifi.cancel_join();
     }
 
@@ -270,7 +264,7 @@ impl Mobile {
             self.wifi.cancel_join();
             return;
         }
-        if self.panel.take().is_some() {
+        if self.quick.panel.take().is_some() {
             return;
         }
         match self.screen {
@@ -461,13 +455,13 @@ mod tests {
     fn back_closes_the_password_step_then_the_list_then_the_sheet() {
         let mut m = open();
         m.go(Screen::Quick);
-        m.panel = Some(Panel::Wifi);
+        m.quick.panel = Some(Panel::Wifi);
         m.wifi
             .ask_password("KM", ultar_bus::messages::net::WifiSecurity::Wpa2Personal);
         m.back();
-        assert!(m.wifi.joining.is_none() && m.panel == Some(Panel::Wifi));
+        assert!(m.wifi.joining.is_none() && m.quick.panel == Some(Panel::Wifi));
         m.back();
-        assert_eq!((m.panel, m.screen), (None, Screen::Quick));
+        assert_eq!((m.quick.panel, m.screen), (None, Screen::Quick));
         m.back();
         assert_eq!(m.screen, Screen::Home);
     }

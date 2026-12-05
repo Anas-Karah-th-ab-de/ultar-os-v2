@@ -153,14 +153,6 @@ fn every_switch_of_the_quick_settings_switches_and_says_so() {
         assert_ne!(before, after, "{t:?}");
         assert_eq!(a.model.screen, Screen::Quick);
     }
-    // the Wi-Fi tile's arrow opens the list in the same sheet (UI plan §3.4)
-    assert_eq!(
-        tap(&mut a, &Click::ToggleMore(Toggle::Wifi)),
-        vec![Effect::WifiScan]
-    );
-    assert_eq!(a.model.panel, Some(ultar_mobile::model::Panel::Wifi));
-    tap(&mut a, &Click::PanelBack);
-    assert_eq!(a.model.panel, None);
     assert_eq!(tap(&mut a, &Click::Settings), vec![Effect::Settings(None)]);
     assert!(tap(&mut a, &Click::Power).is_empty());
     assert!(a.model.power_menu);

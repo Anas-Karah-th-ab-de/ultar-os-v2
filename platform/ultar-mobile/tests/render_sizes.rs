@@ -56,33 +56,33 @@ fn states() -> Vec<(&'static str, Mobile)> {
     out.push(("home", home.clone()));
     let mut quick = home.clone();
     quick.go(Screen::Quick);
-    quick.signs.set_camera(CameraUse::of(["camera"]));
-    quick.signs.mic = MicState {
+    quick.status.signs.set_camera(CameraUse::of(["camera"]));
+    quick.status.signs.mic = MicState {
         in_use: true,
         users: vec!["app.phone".into()],
     };
-    quick.signs.facts = Some(SecurityFacts {
+    quick.status.signs.facts = Some(SecurityFacts {
         unsigned_allowed: Some(true),
         ..SecurityFacts::default()
     });
     out.push(("quick-signs", quick.clone()));
     let mut list = home.clone();
     list.go(Screen::Quick);
-    list.net = Some(net());
-    list.panel = Some(Panel::Wifi);
+    list.status.net = Some(net());
+    list.quick.panel = Some(Panel::Wifi);
     out.push(("wifi-loading", list.clone()));
     list.wifi.set_networks(Vec::new());
     out.push(("wifi-empty", list.clone()));
     list.wifi.set_networks(networks());
     out.push(("wifi-ready", list.clone()));
     let mut off = list.clone();
-    off.net = Some(NetState {
+    off.status.net = Some(NetState {
         wifi_on: false,
         ..net()
     });
     out.push(("wifi-off", off));
     let mut none = list.clone();
-    none.net = Some(NetState::default());
+    none.status.net = Some(NetState::default());
     out.push(("wifi-no-adapter", none));
     let mut join = list.clone();
     join.wifi
@@ -92,7 +92,7 @@ fn states() -> Vec<(&'static str, Mobile)> {
         .joined("Home-5G", Some(JoinOutcome::WrongPassword));
     out.push(("wifi-join-error", join));
     let mut lock = sample(true);
-    lock.signs.facts = Some(SecurityFacts {
+    lock.status.signs.facts = Some(SecurityFacts {
         encrypted: Some(true),
         boot_verified: Some(true),
         ..SecurityFacts::default()
