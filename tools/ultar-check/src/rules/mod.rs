@@ -3,6 +3,7 @@
 pub mod brand;
 pub mod budget;
 pub mod edition;
+pub mod effects;
 pub mod lang_branch;
 pub mod layers;
 pub mod linux_calls;
@@ -51,11 +52,13 @@ pub enum Rule {
     Signs,
     /// No branching on a concrete language outside `ultar-i18n` (R10).
     LangBranch,
+    /// No gradients, no blur, shadows only of the floating level, outside the toolkit (R9).
+    Effects,
 }
 
 impl Rule {
     /// Every rule in the order `all` runs them.
-    pub const ALL: [Rule; 14] = [
+    pub const ALL: [Rule; 15] = [
         Rule::Layers,
         Rule::Paths,
         Rule::Edition,
@@ -70,6 +73,7 @@ impl Rule {
         Rule::SettingKeys,
         Rule::Signs,
         Rule::LangBranch,
+        Rule::Effects,
     ];
 
     /// Name used on the command line, in output and in the baseline.
@@ -89,6 +93,7 @@ impl Rule {
             Rule::SettingKeys => "setting-keys",
             Rule::Signs => "signs",
             Rule::LangBranch => "lang-branch",
+            Rule::Effects => "effects",
         }
     }
 
@@ -120,6 +125,7 @@ impl Rule {
             Rule::LinuxCalls => linux_calls::check(files),
             Rule::SettingKeys => setting_keys::check(files),
             Rule::Signs => signs::check(files),
+            Rule::Effects => effects::check(files),
         };
         Ok(Outcome {
             findings,

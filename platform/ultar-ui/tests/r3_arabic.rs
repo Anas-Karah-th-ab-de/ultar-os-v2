@@ -66,7 +66,7 @@ const ROLES: [FontRole; 3] = [FontRole::Text, FontRole::Title, FontRole::Mono];
 fn a01_bold_arabic_has_clearly_more_ink_than_regular() {
     let mut engine = TextEngine::new().unwrap();
     let text = "إعدادات الشاشة والشبكة";
-    for size in [TypeSize::S12, TypeSize::S14, TypeSize::S24] {
+    for size in [TypeSize::S13, TypeSize::S15, TypeSize::S20] {
         for role in ROLES {
             let regular = ink(
                 &mut engine,
@@ -100,7 +100,7 @@ fn a02_the_four_token_weights_are_four_steps() {
             Weight::Semibold,
             Weight::Bold,
         ] {
-            let style = style(TypeSize::S14, lang, FontRole::Text, weight);
+            let style = style(TypeSize::S15, lang, FontRole::Text, weight);
             sums.push(ink(&mut engine, sample, &style).sum);
         }
         if !sums.windows(2).all(|w| w[1] > w[0]) {
@@ -155,7 +155,7 @@ fn a04_ink_stays_inside_the_measured_width() {
                 let i = ink(
                     &mut engine,
                     text,
-                    &style(TypeSize::S16, Lang::Ar, role, weight),
+                    &style(TypeSize::S17, Lang::Ar, role, weight),
                 );
                 assert!(
                     i.left >= -1.5 && i.right <= i.box_w + 1.5,
@@ -174,7 +174,7 @@ fn a04_ink_stays_inside_the_measured_width() {
 #[test]
 fn a05_twelve_point_arabic_is_not_smaller_than_latin() {
     let mut engine = TextEngine::new().unwrap();
-    let small = |lang| style(TypeSize::S12, lang, FontRole::Text, Weight::Regular);
+    let small = |lang| style(TypeSize::S13, lang, FontRole::Text, Weight::Regular);
     let arabic = ink(&mut engine, "صصص", &small(Lang::Ar));
     let latin = ink(&mut engine, "xxx", &small(Lang::En));
     let (body, x_height) = (arabic.bottom - arabic.top, latin.bottom - latin.top);
@@ -193,7 +193,7 @@ fn a05_twelve_point_arabic_is_not_smaller_than_latin() {
 
 /// Left position of the glyph that draws the character at byte `at`.
 fn x_of(engine: &mut TextEngine, text: &str, at: usize) -> f32 {
-    let style = style(TypeSize::S14, Lang::Ar, FontRole::Text, Weight::Regular);
+    let style = style(TypeSize::S15, Lang::Ar, FontRole::Text, Weight::Regular);
     let layout = engine.layout(text, &style, None);
     assert!(layout.rtl);
     let glyph = layout.glyphs.iter().find(|g| g.cluster as usize == at);
@@ -228,7 +228,7 @@ fn a06_digits_and_units_keep_their_order_in_arabic_lines() {
         .map(|c| x_of(&mut engine, plain, plain.find(c).unwrap()))
         .collect();
     assert!(xs.windows(2).all(|w| w[0] < w[1]), "{xs:?}");
-    let style = style(TypeSize::S14, Lang::Ar, FontRole::Text, Weight::Regular);
+    let style = style(TypeSize::S15, Lang::Ar, FontRole::Text, Weight::Regular);
     let layout = engine.layout(plain, &style, None);
     let digit = layout
         .glyphs
@@ -257,7 +257,7 @@ fn a07_letters_join_in_every_arabic_face() {
         (FontRole::Title, FontId::ArabicTitle),
         (FontRole::Mono, FontId::ArabicSans),
     ] {
-        let style = style(TypeSize::S16, Lang::Ar, role, Weight::Regular);
+        let style = style(TypeSize::S17, Lang::Ar, role, Weight::Regular);
         let layout = engine.layout("سسس", &style, None);
         let isolated = engine.nominal_glyph(font, 'س').unwrap();
         let mut ids: Vec<u16> = layout.glyphs.iter().map(|g| g.id).collect();
@@ -286,7 +286,7 @@ fn a08_probe_which_marks_leave_the_line_box() {
             let i = ink(
                 &mut engine,
                 text,
-                &style(TypeSize::S14, lang, role, Weight::Regular),
+                &style(TypeSize::S15, lang, role, Weight::Regular),
             );
             println!(
                 "probe {text} {lang:?} {role:?}: {}..{} of {}",

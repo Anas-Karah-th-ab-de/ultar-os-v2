@@ -198,7 +198,7 @@ fn table(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     }
     // Boards: header 8 / 16 padded with a hairline under it; rows 4 / 16 padded, at least
     // 48 high, a hairline under every row but the last.
-    let head_h = super::lines_height(cx.ui, TypeSize::S12, 1.0) + 2.0 * Space::S8.points() + 1.0;
+    let head_h = super::lines_height(cx.ui, TypeSize::S13, 1.0) + 2.0 * Space::S8.points() + 1.0;
     let head = cx.ui.add_sized(
         card,
         Card::rule(BarEdge::Bottom).flex(
@@ -240,12 +240,12 @@ pub fn has_actions(d: &DeviceInfo) -> bool {
 /// Height of a device row (boards: 4 / 16 padded, at least 48, a hairline under it unless
 /// it is the last; texts at their exact line heights).
 fn row_height(cx: &Cx<'_>, d: &DeviceInfo, last: bool) -> f32 {
-    let names_h = super::lines_height(cx.ui, TypeSize::S14, 1.0)
-        + super::lines_height(cx.ui, TypeSize::S12, 1.0);
+    let names_h = super::lines_height(cx.ui, TypeSize::S15, 1.0)
+        + super::lines_height(cx.ui, TypeSize::S13, 1.0);
     // the badge: 24 high plus its two borders (CSS content box)
     let state_h = 26.0
         + if d.reason.is_some() {
-            super::lines_height(cx.ui, TypeSize::S12, 1.0)
+            super::lines_height(cx.ui, TypeSize::S13, 1.0)
         } else {
             0.0
         };
@@ -318,7 +318,7 @@ fn device_cells(cx: &mut Cx<'_>, row: NodeId, d: &DeviceInfo, narrow: bool) -> R
         .map(|a| a.id.as_str())
         .or(d.kernel_driver.as_deref())
         .map_or_else(|| Label::data("—"), Label::data);
-    let mono = TextSpec::new(TypeSize::S12).role(FontRole::Mono);
+    let mono = TextSpec::new(TypeSize::S13).role(FontRole::Mono);
     cx.ui
         .add_sized(row, Text::new(driver).spec(mono), cell(narrow, 1))?;
     // The column spans its cell (a cut reason line knows its width); the badge keeps its own
@@ -343,7 +343,7 @@ fn one_line(cx: &mut Cx<'_>, parent: NodeId, label: Label, narrow: bool) -> Resu
         return Ok(());
     }
     let text = Text::new(label.clone())
-        .spec(TextSpec::new(TypeSize::S12).overflow(Overflow::Ellipsis))
+        .spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Ellipsis))
         .color(ColorRole::TextMuted);
     let id = cx.ui.add(parent, text)?;
     cx.ui.set_tooltip(id, Some(label))?;
@@ -408,8 +408,8 @@ fn icon_row(
             .cross(CrossAlign::Center),
         narrow,
     );
-    let texts_h = super::lines_height(cx.ui, TypeSize::S14, 1.0)
-        + super::lines_height(cx.ui, TypeSize::S12, 1.0);
+    let texts_h = super::lines_height(cx.ui, TypeSize::S15, 1.0)
+        + super::lines_height(cx.ui, TypeSize::S13, 1.0);
     let rule = if last { 0.0 } else { 1.0 };
     let h = (texts_h + 2.0 * Space::S8.points() + rule).max(ultar_ui::tokens::size::ROW_MIN);
     let sizing = if narrow {

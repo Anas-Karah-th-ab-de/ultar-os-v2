@@ -101,7 +101,7 @@ pub fn bt_pair(b: &mut Sheet<'_>, body: NodeId, p: &PairConfirm) -> Result<(), U
         Some(number) => {
             b.add(body, Text::new(title).spec(heading()), Sizing::AUTO)?;
             // The number large, in digits only (no letters to misread).
-            let big = TextSpec::new(TypeSize::S32).weight(Weight::Bold);
+            let big = TextSpec::new(TypeSize::S28).weight(Weight::Bold);
             b.add(
                 body,
                 Text::new(Label::data(&number)).spec(big),
@@ -186,7 +186,7 @@ pub fn keep(
         "mobile.dialog.keep.timer",
         &[("seconds", &seconds.to_string())],
     );
-    let spec = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+    let spec = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
     b.add(body, Text::new(timer).spec(spec), Sizing::AUTO)?;
     let share = (remaining_ms as f32 / (KEEP_SECONDS as f32 * 1000.0)).clamp(0.0, 1.0);
     let progress = Progress::new(Label::key("mobile.dialog.keep.left")).value(share);

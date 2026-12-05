@@ -215,10 +215,10 @@ pub struct Brick {
 pub(super) const TOUCH: f32 = size::TARGET_TOUCH_MIN;
 pub(super) const TARGET: f32 = size::TARGET_POINTER_MIN;
 pub(super) const MORE_WIDTH: f32 = size::TARGET_POINTER_MIN;
-pub(super) const BODY: TextSpec = TextSpec::new(TypeSize::S14);
-pub(super) const SMALL: TextSpec = TextSpec::new(TypeSize::S12);
-pub(super) const SMALL_BOLD: TextSpec = TextSpec::new(TypeSize::S12).weight(Weight::Semibold);
-pub(super) const STRONG: TextSpec = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+pub(super) const BODY: TextSpec = TextSpec::new(TypeSize::S15);
+pub(super) const SMALL: TextSpec = TextSpec::new(TypeSize::S13);
+pub(super) const SMALL_BOLD: TextSpec = TextSpec::new(TypeSize::S13).weight(Weight::Semibold);
+pub(super) const STRONG: TextSpec = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
 
 /// Edge of the picture in a quiet square: the icon size up to the touch size (the top
 /// bar's square of 32 holds it), growing with a larger square and fitting into a smaller.

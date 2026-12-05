@@ -59,14 +59,14 @@ pub(crate) fn lines(ui: &mut Ui, parent: NodeId, store: &Store, id: &str) -> Res
         .filter(|o| matches!(o.state(id), Some(OpState::Running(_))))
         .and_then(|o| o.phase);
     if let Some(phase) = running {
-        muted(ui, parent, Label::key(phase.key()), TypeSize::S14)?;
+        muted(ui, parent, Label::key(phase.key()), TypeSize::S15)?;
     }
     let size = size_text(Some(component.archive.size_archive), ui);
     muted(
         ui,
         parent,
         Label::key_with("store.component.note", &[("size", &size)]),
-        TypeSize::S12,
+        TypeSize::S13,
     )?;
     Ok(())
 }

@@ -3,6 +3,7 @@
 //! A widget is plain data plus a `measure` and a `paint` function; interaction state lives in
 //! [`crate::ui::Ui`] and reaches the widget as a [`Visual`].
 
+mod app_symbol;
 mod arrangement;
 mod badge;
 mod brick;
@@ -33,6 +34,7 @@ mod scroll;
 mod search_field;
 mod select;
 mod slider;
+mod split_tile;
 mod style;
 mod switch;
 mod table;
@@ -67,6 +69,7 @@ pub use scroll::Scroll;
 pub use search_field::SearchField;
 pub use select::{Select, MAX_VISIBLE_OPTIONS};
 pub use slider::{Slider, NO_VALUE};
+pub use split_tile::{SplitTile, SplitTileNodes};
 pub use style::Visual;
 pub use switch::Switch;
 pub use table::{Table, TableCursor, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS};

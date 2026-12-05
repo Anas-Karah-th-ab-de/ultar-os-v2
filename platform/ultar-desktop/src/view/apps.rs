@@ -187,7 +187,7 @@ fn section(
         .ui
         .add_sized(body, Flex::column().gap(Space::S8), Sizing::AUTO)?;
     let title =
-        Text::new(Label::key(title)).spec(TextSpec::new(TypeSize::S14).weight(Weight::Semibold));
+        Text::new(Label::key(title)).spec(TextSpec::new(TypeSize::S15).weight(Weight::Semibold));
     view.ui.add(block, title)?;
     for chunk in list.chunks(PER_ROW) {
         let row = view
@@ -309,7 +309,7 @@ fn footer(view: &mut View, card: NodeId) -> Result<(), UiError> {
         .ui
         .add(end, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
     view.ui.add(hint, Icon::new(IconId::Info).small())?;
-    let small = TextSpec::new(TypeSize::S12);
+    let small = TextSpec::new(TypeSize::S13);
     view.ui.add(
         hint,
         Text::new(Label::key("desk.apps.hint"))
@@ -354,7 +354,7 @@ fn brand_line(view: &mut View, row: NodeId) -> Result<(), UiError> {
     view.ui.add(
         brand,
         Text::new(Label::key("brand.product"))
-            .spec(TextSpec::new(TypeSize::S14).weight(Weight::Semibold)),
+            .spec(TextSpec::new(TypeSize::S15).weight(Weight::Semibold)),
     )?;
     Ok(())
 }

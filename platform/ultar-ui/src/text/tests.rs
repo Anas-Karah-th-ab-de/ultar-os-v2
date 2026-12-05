@@ -2,7 +2,7 @@ use super::*;
 use crate::canvas::PixelFormat;
 use crate::tokens::{ColorRole, TypeSize, DARK};
 
-const SIZE: f32 = TypeSize::S16.points();
+const SIZE: f32 = TypeSize::S17.points();
 
 fn engine() -> TextEngine {
     TextEngine::new().unwrap()

@@ -154,7 +154,7 @@ fn settings_rows(ui: &mut Ui) -> Result<NodeId, UiError> {
     ui.add(row, Switch::new(Label::key("demo.night"), true))?;
     let plain = ui.add(card, Row::new(Label::key("demo.display.hdr")).last())?;
     let unavailable = Text::new(Label::key("demo.display.unavailable"))
-        .spec(TextSpec::new(TypeSize::S12))
+        .spec(TextSpec::new(TypeSize::S13))
         .color(ColorRole::TextMuted);
     ui.add(plain, unavailable)?;
     Ok(row)
@@ -168,7 +168,7 @@ fn text_card(ui: &mut Ui, floating: bool) -> Result<NodeId, UiError> {
         Card::padded()
     };
     let card = ui.add_sized(root, card, Sizing::width(300.0))?;
-    let title = TextSpec::new(TypeSize::S16).weight(Weight::Semibold);
+    let title = TextSpec::new(TypeSize::S17).weight(Weight::Semibold);
     ui.add(card, Text::new(Label::key("demo.card.title")).spec(title))?;
     ui.add(
         card,
@@ -183,7 +183,7 @@ fn stacked_card(ui: &mut Ui) -> Result<NodeId, UiError> {
     let stack = Flex::stack().main(ultar_ui::layout::MainAlign::End);
     let stack = ui.add_sized(root, stack, Sizing::width(300.0))?;
     let card = ui.add_sized(stack, Card::padded(), Sizing::grow(1))?;
-    let title = TextSpec::new(TypeSize::S16).weight(Weight::Semibold);
+    let title = TextSpec::new(TypeSize::S17).weight(Weight::Semibold);
     ui.add(card, Text::new(Label::key("demo.card.title")).spec(title))?;
     ui.add(
         card,
@@ -216,7 +216,7 @@ fn rows_cards_and_texts(sheet: &mut Sheet) {
     );
     let ellipsis = |ui: &mut Ui| {
         let root = ui.root();
-        let spec = TextSpec::new(TypeSize::S14).overflow(Overflow::Ellipsis);
+        let spec = TextSpec::new(TypeSize::S15).overflow(Overflow::Ellipsis);
         let text = Text::new(Label::key("demo.card.text")).spec(spec);
         ui.add_sized(root, text, Sizing::width(200.0))
     };

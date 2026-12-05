@@ -79,7 +79,7 @@ pub(crate) fn search_page(
             "store.search.results",
             &[("query", &store.query)],
         ))
-        .spec(TextSpec::title(TypeSize::S16)),
+        .spec(TextSpec::title(TypeSize::S17)),
     )?;
     spacer(ui, head)?;
     let clear = ui.add(head, Button::new(Label::key("store.search.clear")))?;
@@ -170,9 +170,9 @@ pub(crate) fn updates_page(
     if let Some(news) = store.catalog.data.as_ref().and_then(|c| c.news.as_ref()) {
         ui.add(
             body,
-            Text::new(Label::key("store.updates.news")).spec(TextSpec::title(TypeSize::S14)),
+            Text::new(Label::key("store.updates.news")).spec(TextSpec::title(TypeSize::S15)),
         )?;
-        muted(ui, body, loc_label(news, ui), TypeSize::S14)?;
+        muted(ui, body, loc_label(news, ui), TypeSize::S15)?;
     }
     // what people fear about updates, answered where they decide
     ui.add(
@@ -195,7 +195,7 @@ fn updates_head(ui: &mut Ui, body: NodeId, count: usize, hits: &mut HitMap) -> R
     let head = ui.add(body, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
     ui.add(
         head,
-        Text::new(Label::key("store.updates.apps")).spec(TextSpec::title(TypeSize::S16)),
+        Text::new(Label::key("store.updates.apps")).spec(TextSpec::title(TypeSize::S17)),
     )?;
     spacer(ui, head)?;
     let count = i64::try_from(count).unwrap_or(i64::MAX);
@@ -265,9 +265,9 @@ pub(crate) fn install_file_page(
     let body = ui.add_sized(parent, Flex::column().gap(Space::S12), Sizing::grow(1))?;
     ui.add(
         body,
-        Text::new(Label::key("store.file.title")).spec(TextSpec::title(TypeSize::S16)),
+        Text::new(Label::key("store.file.title")).spec(TextSpec::title(TypeSize::S17)),
     )?;
-    muted(ui, body, Label::key("store.file.desc"), TypeSize::S14)?;
+    muted(ui, body, Label::key("store.file.desc"), TypeSize::S15)?;
     let files = match store.catalog.dir.as_deref() {
         Some(dir) => crate::source::package_files(std::path::Path::new(dir)),
         None => Vec::new(),
@@ -308,9 +308,9 @@ pub(crate) fn offline_sources_page(
     let body = ui.add_sized(parent, Flex::column().gap(Space::S12), Sizing::grow(1))?;
     ui.add(
         body,
-        Text::new(Label::key("store.offline.title")).spec(TextSpec::title(TypeSize::S16)),
+        Text::new(Label::key("store.offline.title")).spec(TextSpec::title(TypeSize::S17)),
     )?;
-    muted(ui, body, Label::key("store.offline.desc"), TypeSize::S14)?;
+    muted(ui, body, Label::key("store.offline.desc"), TypeSize::S15)?;
     if store.catalog.sources.is_empty() {
         ui.add(
             body,
@@ -359,14 +359,14 @@ pub(crate) fn account_page(
     let body = ui.add_sized(parent, Flex::column().gap(Space::S12), Sizing::grow(1))?;
     ui.add(
         body,
-        Text::new(Label::key("store.account.title")).spec(TextSpec::title(TypeSize::S16)),
+        Text::new(Label::key("store.account.title")).spec(TextSpec::title(TypeSize::S17)),
     )?;
-    muted(ui, body, Label::key("store.account.desc"), TypeSize::S14)?;
+    muted(ui, body, Label::key("store.account.desc"), TypeSize::S15)?;
     muted(
         ui,
         body,
         Label::key("store.account.sign-in-note"),
-        TypeSize::S14,
+        TypeSize::S15,
     )?;
     Ok(())
 }

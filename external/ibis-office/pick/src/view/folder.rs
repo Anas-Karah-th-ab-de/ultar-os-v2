@@ -31,7 +31,7 @@ pub fn header(
         .padding(Padding::all(Space::S12))
         .gap(Space::S8);
     let head = ui.add(main, flex)?;
-    let title = TextSpec::title(TypeSize::S16).weight(Weight::Semibold);
+    let title = TextSpec::title(TypeSize::S17).weight(Weight::Semibold);
     ui.add(
         head,
         Text::new(Label::key(crate::update::title_key(s))).spec(title),

@@ -45,7 +45,7 @@ fn card(
         ),
     )?;
     let texts = cx.ui.add_sized(head, Flex::column(), Sizing::grow(1))?;
-    let h2 = TextSpec::title(TypeSize::S16).weight(Weight::Semibold);
+    let h2 = TextSpec::title(TypeSize::S17).weight(Weight::Semibold);
     cx.ui.add(texts, Text::new(k(title)).spec(h2))?;
     muted(cx.ui, texts, k(sub))?;
     Ok((card, head))
@@ -319,7 +319,7 @@ fn encryption(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
         body,
         Card::padded().flex(Flex::column().padding(Padding::all(Space::S12))),
     )?;
-    let title = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+    let title = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
     cx.ui.add(
         tpm,
         Text::new(k("installer.enc.tpm"))

@@ -41,7 +41,7 @@ pub fn status(b: &mut Builder<'_>, root: NodeId, m: &Mobile, time: bool) -> Resu
         (true, Some(t)) => t.clock(),
         _ => String::new(),
     };
-    let spec = TextSpec::new(TypeSize::S12).weight(Weight::Semibold);
+    let spec = TextSpec::new(TypeSize::S13).weight(Weight::Semibold);
     // A notice of the mesh takes the time's place for a few seconds (status, polite).
     let text = Label::data(&clock);
     let spec = spec.overflow(ultar_ui::text::Overflow::Ellipsis);

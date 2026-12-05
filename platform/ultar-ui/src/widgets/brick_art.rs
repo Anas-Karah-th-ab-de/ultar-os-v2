@@ -10,7 +10,7 @@ use crate::paint::{Painter, TextSpec};
 use crate::text::{TextAlign, Weight};
 use crate::tokens::{size, ColorRole, Radius, Space, TypeSize};
 
-const STRONG: TextSpec = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+const STRONG: TextSpec = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
 
 /// What a brick shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

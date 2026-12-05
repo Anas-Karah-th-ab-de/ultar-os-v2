@@ -329,7 +329,7 @@ impl Chrome {
         )?;
         let head = ui.add(start, Flex::row().cross(CrossAlign::Center).gap(Space::S12))?;
         ui.add(head, Icon::new(IconId::Mark).color(ColorRole::AccentText))?;
-        let title = TextSpec::title(TypeSize::S24).weight(Weight::Bold);
+        let title = TextSpec::title(TypeSize::S20).weight(Weight::Bold);
         ui.add(head, Text::new(Label::key("web.title")).spec(title))?;
         let field = SearchField::new(Label::key("web.start.search"))
             .placeholder(Label::key("web.start.search"));
@@ -348,7 +348,7 @@ impl Chrome {
         } else {
             "web.start.note"
         };
-        let small = TextSpec::new(TypeSize::S12);
+        let small = TextSpec::new(TypeSize::S13);
         ui.add(
             note,
             Text::new(Label::key(key))

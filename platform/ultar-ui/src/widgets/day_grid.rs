@@ -43,9 +43,9 @@ pub struct DayGrid {
 
 const ROW: f32 = size::TARGET_POINTER_MIN;
 const GAP: f32 = Space::S4.points();
-const HEADER: TextSpec = TextSpec::new(TypeSize::S12);
-const DAY: TextSpec = TextSpec::new(TypeSize::S14);
-const TODAY: TextSpec = TextSpec::new(TypeSize::S14).weight(Weight::Bold);
+const HEADER: TextSpec = TextSpec::new(TypeSize::S13);
+const DAY: TextSpec = TextSpec::new(TypeSize::S15);
+const TODAY: TextSpec = TextSpec::new(TypeSize::S15).weight(Weight::Bold);
 
 impl DayGrid {
     /// A grid; cells beyond [`MAX_DAY_CELLS`] and headers beyond seven are dropped.

@@ -17,7 +17,8 @@ use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::tokens::{size, ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Brick, BrickKind, Button, ButtonVariant, Icon, IconButton, Label, RadioGroup, Slider, Text,
+    Brick, BrickKind, Button, ButtonVariant, Icon, IconButton, Label, RadioGroup, Slider,
+    SplitTile, Text,
 };
 
 /// Builds the quick settings for a screen; returns the view and where its surface goes.
@@ -64,32 +65,25 @@ fn tiles_page(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError>
 }
 
 fn add_tile(view: &mut View, row: NodeId, tile: &Tile, svc: &Services) -> Result<(), UiError> {
-    let more = tile.id.has_list();
-    let cell = view.ui.add_sized(row, Flex::row(), Sizing::grow(1))?;
-    let brick = Brick::new(
-        BrickKind::QuickTile {
-            icon: tile.id.icon(),
-            state: match (tile.avail, quick::tile_data(tile, svc)) {
-                (Avail::Disabled(reason), _) => Label::key(quick::short_reason(reason)),
-                (Avail::Ready, Some(data)) => Label::data(&data),
-                (Avail::Ready, None) => Label::key(tile.detail),
-            },
-            on: tile.on,
-            joined: more,
-        },
-        Label::key(tile.id.name_key()),
-    );
-    let main = view.ui.add_sized(cell, brick, Sizing::grow(1))?;
-    view.mark(main, Target::Tile(tile.id));
+    let state = match (tile.avail, quick::tile_data(tile, svc)) {
+        (Avail::Disabled(reason), _) => Label::key(quick::short_reason(reason)),
+        (Avail::Ready, Some(data)) => Label::data(&data),
+        (Avail::Ready, None) => Label::key(tile.detail),
+    };
+    let name = Label::key(tile.id.name_key());
+    let mut split = SplitTile::new(tile.id.icon(), name, state, tile.on);
+    if tile.id.has_list() {
+        split = split.more(Label::key(format!("{}.choose", tile.id.name_key())));
+    }
+    let nodes = split.add(&mut view.ui, row)?;
+    view.mark(nodes.toggle, Target::Tile(tile.id));
     // A tile that cannot switch now stays operable: a click opens its page or its place
     // in Settings, where the reason is shown (its tooltip names it too).
     if let Avail::Disabled(reason) = tile.avail {
-        view.ui.set_tooltip(main, Some(Label::key(reason)))?;
+        view.ui
+            .set_tooltip(nodes.toggle, Some(Label::key(reason)))?;
     }
-    if more {
-        let name = Label::key(format!("{}.choose", tile.id.name_key()));
-        let part = Brick::new(BrickKind::QuickMore { on: tile.on }, name);
-        let id = view.ui.add(cell, part)?;
+    if let Some(id) = nodes.more {
         view.mark(id, Target::TileMore(tile.id));
         // The arrow always opens the page; the page says what is missing.
         let reason = match tile.avail {

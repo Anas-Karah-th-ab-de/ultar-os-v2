@@ -204,7 +204,7 @@ fn erase(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         .add(card, Flex::row().gap(Space::S12).cross(CrossAlign::Center))?;
     cx.ui
         .add(head, Icon::new(IconId::Error).color(ColorRole::Danger))?;
-    let h2 = TextSpec::title(TypeSize::S16).weight(Weight::Semibold);
+    let h2 = TextSpec::title(TypeSize::S17).weight(Weight::Semibold);
     cx.ui.add(
         head,
         Text::new(k("installer.erase.title"))
@@ -214,9 +214,9 @@ fn erase(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let list = cx.ui.add(card, Flex::column().gap(Space::S4))?;
     for (i, line) in lines.into_iter().enumerate() {
         let spec = if i == 0 {
-            TextSpec::new(TypeSize::S14).weight(Weight::Bold)
+            TextSpec::new(TypeSize::S15).weight(Weight::Bold)
         } else {
-            TextSpec::new(TypeSize::S14)
+            TextSpec::new(TypeSize::S15)
         };
         cx.ui.add(list, Text::new(line).spec(spec))?;
     }

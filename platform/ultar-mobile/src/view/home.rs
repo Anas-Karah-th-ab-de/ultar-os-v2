@@ -57,7 +57,7 @@ fn header(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
     let tr = b.ui.translator().clone();
     let line = format!("{} · {}", now.date_line(&tr), now.hijri_line(&tr));
     let text = Text::new(Label::data(&line))
-        .spec(TextSpec::new(TypeSize::S12))
+        .spec(TextSpec::new(TypeSize::S13))
         .color(ColorRole::TextMuted);
     b.add(col, text, Sizing::AUTO)?;
     Ok(())
@@ -75,7 +75,7 @@ fn cards(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError>
         Some(n) => Label::data(n),
         None => Label::key("mobile.card.nothing"),
     };
-    let spec = TextSpec::new(TypeSize::S14)
+    let spec = TextSpec::new(TypeSize::S15)
         .weight(Weight::Semibold)
         .overflow(Overflow::Ellipsis);
     b.add(next, Text::new(what).spec(spec), Sizing::AUTO)?;
@@ -189,6 +189,6 @@ fn dock(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> 
 /// Small muted text.
 pub fn small(label: Label) -> Text {
     Text::new(label)
-        .spec(TextSpec::new(TypeSize::S12))
+        .spec(TextSpec::new(TypeSize::S13))
         .color(ColorRole::TextMuted)
 }

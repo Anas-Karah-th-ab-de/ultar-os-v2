@@ -38,7 +38,7 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
     b.click(head, back, Sizing::AUTO, Click::MeshBack)?;
     let app = m.mesh.choice.as_ref().and_then(|c| m.app(&c.app));
     if let Some(app) = app {
-        let spec = TextSpec::title(TypeSize::S24).weight(Weight::Bold);
+        let spec = TextSpec::title(TypeSize::S20).weight(Weight::Bold);
         let name = Text::new(super::app_label(app)).spec(spec);
         b.add(head, name, Sizing::grow(1))?;
     }
@@ -59,7 +59,7 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
     let title = Text::new(Label::key("mobile.mesh.choose")).spec(heading);
     b.add(sheet, title, Sizing::AUTO)?;
     let hint = small(Label::key("mobile.mesh.choose.hint"))
-        .spec(TextSpec::new(TypeSize::S12).overflow(Overflow::Wrap));
+        .spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap));
     b.add(sheet, hint, Sizing::AUTO)?;
     if let Some(choice) = &m.mesh.choice {
         let names = choice
@@ -98,7 +98,7 @@ pub fn notice(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiErr
         .cross(CrossAlign::Center)
         .padding(Padding::all(Space::S12));
     let card = b.add(root, Card::new().floating().flex(row), Sizing::AUTO)?;
-    let spec = TextSpec::new(TypeSize::S14).overflow(Overflow::Wrap);
+    let spec = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
     let text = Text::new(Label::key(n.key))
         .spec(spec)
         .color(ColorRole::Text);

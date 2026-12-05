@@ -1,7 +1,7 @@
 //! Repeated pieces: the desktop card of one app, the compact row, the
 //! publisher line and the status badge (boards Store / CompactStore).
 
-use super::{app_name, icon_by_name, loc_label, muted, HitMap};
+use super::{app_name, app_sign, icon_by_name, loc_label, muted, HitMap};
 use crate::action::StoreAction;
 use crate::catalog::CatalogApp;
 use crate::state::Store;
@@ -96,7 +96,7 @@ pub(crate) fn card_of(
         body,
         ListItem::new(app_name(store, &app.id, ui))
             .sublabel(publisher_line(store, app))
-            .icon(icon_by_name(&app.icon)),
+            .app(app_sign(app)),
     )?;
     hits.bind(header, StoreAction::Open(app.id.clone()));
     let details = Label::key_with("store.aria.details", &[("name", &resolved(&app.name, ui))]);
@@ -105,7 +105,7 @@ pub(crate) fn card_of(
         ui,
         body,
         loc_label(&app.summary, ui),
-        ultar_ui::tokens::TypeSize::S12,
+        ultar_ui::tokens::TypeSize::S13,
     )?;
     // Footer: badge, size (`—` = run time), Open / Update.
     let footer = ui.add(body, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
@@ -162,7 +162,7 @@ pub(crate) fn compact_row(
         list,
         ListItem::new(app_name(store, &app.id, ui))
             .sublabel(publisher_line(store, app))
-            .icon(icon_by_name(&app.icon))
+            .app(app_sign(app))
             .chevron(),
     )?;
     hits.bind(item, StoreAction::Open(app.id.clone()));
@@ -218,7 +218,7 @@ pub(crate) fn result_row(
         list,
         ListItem::new(app_name(store, &app.id, ui))
             .sublabel(loc_label(&app.summary, ui))
-            .icon(icon_by_name(&app.icon)),
+            .app(app_sign(app)),
     )?;
     hits.bind(item, StoreAction::Open(app.id.clone()));
     match footer_button(store, app) {

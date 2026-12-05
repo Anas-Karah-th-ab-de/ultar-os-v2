@@ -3,8 +3,9 @@ from gen import *
 
 def place(icon, label, active=False, a='files.place', end=''):
     return f'<div style="display: flex; align-items: center; gap: {s1}">{navitem(icon, label, a, active)}{end}</div>'
-def item(icon, label, a='files.item', selected=False):
-    return f'<button{act(a, label)} aria-label="{plain(label)}" style="width: {g(26)}; padding: {s2} {s1}; box-sizing: border-box; border-radius: {r_ctl}; display: flex; flex-direction: column; align-items: center; gap: {s1}; font-size: {f12}; background: {t.hover if selected else "transparent"}; border: {HAIR} solid {t.ctl if selected else "transparent"}"><span style="width: {s7}; height: {s7}; border-radius: {r_ctl}; background: {t.raised}; border: {HAIR} solid {t.line}; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center">{ic(icon)}</span><bdi>{label}</bdi></button>'
+def item(icon, label, a='files.item', selected=False, symbol=False):
+    pic = app_symbol(icon, 48) if symbol else f'<span style="width: {s7}; height: {s7}; border-radius: {r_ctl}; background: {t.raised}; border: {HAIR} solid {t.line}; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center">{ic(icon)}</span>'
+    return f'<button{act(a, label)} aria-label="{plain(label)}" style="width: {g(26)}; padding: {s2} {s1}; box-sizing: border-box; border-radius: {r_ctl}; display: flex; flex-direction: column; align-items: center; gap: {s1}; font-size: {f12}; background: {t.hover if selected else "transparent"}; border: {HAIR} solid {t.ctl if selected else "transparent"}">{pic}<bdi>{label}</bdi></button>'
 def files_window(x, y):
     side = sidebar(L('الأماكن', 'Places'), place('home', 'المجلد الرئيسي') + place('place-documents', 'المستندات', True) + place('place-downloads', 'التنزيلات') + place('place-pictures', 'الصور') + place('place-music', 'الموسيقى')
         + f'<div aria-hidden="true" style="height: {HAIR}; background: {t.line}; margin: {s1} 0"></div>'
@@ -18,7 +19,7 @@ def terminal_window(x, y):
     term = f'<div style="flex: 1; padding: {s3} {s4}; font-family: {FF_MONO}; color: {t.text}; direction: ltr; text-align: left; background: {t.ground}"><div><span style="color: {t.ok}">anas@ultar</span>:~$ uapp list</div><div style="color: {t.mute}">files · browser · terminal · settings · store</div><div style="display: flex; align-items: center; gap: {s1}"><span><span style="color: {t.ok}">anas@ultar</span>:~$</span><span aria-hidden="true" style="width: {s2}; height: {ic_s}; background: {t.text}"></span></div></div>'
     return window(x, y, 132, 64, 'الطرفية', term, z=1)
 def desk_icons(top):
-    return f'<div style="position: absolute; top: {g(top)}; inset-inline-start: {s5}; display: flex; flex-direction: column; gap: {s2}">{item("home", "المجلد الرئيسي", "desk.icon")}{item("usb", "ذاكرة USB", "desk.icon")}</div>'
+    return f'<div style="position: absolute; top: {g(top)}; inset-inline-start: {s5}; display: flex; flex-direction: column; gap: {s2}">{item("home", "المجلد الرئيسي", "desk.icon", symbol=True)}{item("usb", "ذاكرة USB", "desk.icon", symbol=True)}</div>'
 
 # focus order: active window, other windows, desktop icons, bar (A34)
 begin('Main.dc.html')

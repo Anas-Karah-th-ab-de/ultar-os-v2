@@ -40,12 +40,12 @@ pub(crate) fn build(
         storage_button(ui, parent, store, hits)?;
     }
     stats_row(ui, parent, store, &app)?;
-    muted(ui, parent, loc_label(&app.description, ui), TypeSize::S14)?;
+    muted(ui, parent, loc_label(&app.description, ui), TypeSize::S15)?;
     if !app.requires.is_empty() {
         requires_row(ui, parent, store, &app, hits)?;
     }
     permissions_card(ui, parent, store, &app)?;
-    muted(ui, parent, Label::key("store.note.app-page"), TypeSize::S12)?;
+    muted(ui, parent, Label::key("store.note.app-page"), TypeSize::S13)?;
     Ok(())
 }
 
@@ -273,7 +273,7 @@ fn stat_cell(ui: &mut Ui, parent: NodeId, key: &str, value: &str) -> Result<(), 
     ui.add(
         cell,
         Text::new(Label::key(key))
-            .spec(TextSpec::new(TypeSize::S12))
+            .spec(TextSpec::new(TypeSize::S13))
             .color(ColorRole::TextMuted),
     )?;
     ui.add(cell, Text::new(Label::data(value)))?;
@@ -291,7 +291,7 @@ fn permissions_card(
     let card = ui.add(parent, Card::new())?;
     ui.add(
         card,
-        Text::new(Label::key("store.app.permissions")).spec(TextSpec::title(TypeSize::S16)),
+        Text::new(Label::key("store.app.permissions")).spec(TextSpec::title(TypeSize::S17)),
     )?;
     // The board draws the rows inside the card's own list (role=list).
     let list = ui.add(card, List::new().name(Label::key("store.app.permissions")))?;

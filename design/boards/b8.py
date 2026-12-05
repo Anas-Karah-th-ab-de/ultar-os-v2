@@ -34,7 +34,7 @@ def app_tile(icon, name, a='apps.app', lit=False, menu=False, width=None):
     extra = ' aria-haspopup="menu" aria-expanded="true"' if menu else ''
     w = f'width: {width}' if width else 'width: 100%'
     return (f'<button{act(a, name)}{extra} style="{w}; min-height: {g(24)}; padding: {s2} {s1}; box-sizing: border-box; border-radius: {r_ctl}; display: flex; flex-direction: column; align-items: center; gap: {s2}; background: {t.hover if lit else "transparent"}; border: {HAIR} solid {t.ctl if lit else "transparent"}">'
-            f'<span style="width: {s7}; height: {s7}; flex: none; border-radius: {r_ctl}; background: {t.raised}; border: {HAIR} solid {t.line}; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center">{ic(icon)}</span>'
+            f'{app_symbol(icon, 48)}'
             f'<span style="font-size: {f12}; font-weight: {w5}; text-align: center">{tx(name)}</span></button>')
 def sbox(label, a):
     """Search field in a column: keeps its own height (the brick grows along the main axis otherwise)."""
@@ -202,7 +202,7 @@ begin('CompactStore.dc.html')
 def srow(icon, name, installed, last=False):
     state = badge('مثبَّت', 'ok', 'check') if installed else badge('غير مثبَّت')
     return (f'<li style="border-bottom: {"none" if last else HAIR + " solid " + t.line}"><button{act("store.open", name)} aria-label="{plain(name)}: {T("store.details", "التفاصيل", "details")}" style="width: 100%; min-height: {ROW_MIN}; padding: {s2} {s3}; box-sizing: border-box; display: flex; align-items: center; gap: {s3}">'
-            f'<span style="width: {touch}; height: {touch}; flex: none; border-radius: {r_ctl}; background: {t.raised}; border: {HAIR} solid {t.line}; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center">{ic(icon)}</span>'
+            f'{app_symbol(icon, SYMBOL)}'
             f'<span style="flex: 1; min-width: 0; display: block"><span style="display: block; font-weight: {w6}">{tx(name)}</span><span style="font-size: {f12}; color: {t.mute}; display: flex; align-items: center; gap: {s1}">{ic("check", True)}{tx(verified)}</span></span>{state}</button></li>')
 more = ibtn(T('store.more_areas', 'أقسام أخرى: تثبيت من ملف، مصادر بلا إنترنت، الحساب', 'More areas: install from a file, offline sources, account'), 'more', 'store.more', small=False, big=True)
 stabs = tablist(tab('استكشاف', True, a='store.area') + tab('المثبَّتة', a='store.area') + tab('التحديثات', a='store.area'), 'أقسام المتجر')

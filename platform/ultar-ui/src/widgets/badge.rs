@@ -24,7 +24,7 @@ pub struct Badge {
 const PAD: Space = Space::S8;
 const HEIGHT: f32 = Space::S24.points();
 const ICON_GAP: Space = Space::S4;
-const BADGE_TEXT: TextSpec = TextSpec::new(TypeSize::S12).weight(Weight::Semibold);
+const BADGE_TEXT: TextSpec = TextSpec::new(TypeSize::S13).weight(Weight::Semibold);
 
 impl Badge {
     /// A neutral badge.

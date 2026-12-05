@@ -12,7 +12,7 @@ use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Brick, BrickKind, Button, ButtonVariant, Card, Label, Text, Widget};
 
 /// Small text (the sheet's explanation, the detail lines).
-pub const SMALL: TextSpec = TextSpec::new(TypeSize::S12).overflow(Overflow::Wrap);
+pub const SMALL: TextSpec = TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap);
 
 /// The sheet's title: 20/600, wrapping.
 pub fn heading() -> TextSpec {

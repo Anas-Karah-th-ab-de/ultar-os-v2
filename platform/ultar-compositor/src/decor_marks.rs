@@ -73,7 +73,7 @@ pub fn draw_secure_header(painter: &mut Painter<'_>, asks: &str, width: f32, rtl
         QuarterTurns::None,
         color,
     );
-    let spec = TextSpec::new(TypeSize::S14).overflow(Overflow::Ellipsis);
+    let spec = TextSpec::new(TypeSize::S15).overflow(Overflow::Ellipsis);
     let room = (width / 3.0).max(0.0);
     let layout = painter.layout(asks, spec, Some(room));
     let w = layout.width.min(room);
@@ -93,7 +93,7 @@ pub fn draw_badge(
 ) -> f32 {
     let (s4, s8) = (Space::S4.points(), Space::S8.points());
     let height = Space::S24.points();
-    let spec = TextSpec::new(TypeSize::S12).overflow(Overflow::Ellipsis);
+    let spec = TextSpec::new(TypeSize::S13).overflow(Overflow::Ellipsis);
     let room = (width / 4.0).max(0.0);
     let layout = painter.layout(label, spec, Some(room));
     let text_w = layout.width.min(room);

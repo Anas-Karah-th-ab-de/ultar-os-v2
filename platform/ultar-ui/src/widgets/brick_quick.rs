@@ -11,8 +11,8 @@ use crate::tokens::{size, ColorRole, Radius, Space, TypeSize};
 
 /// A tile's two lines are cut with "…" when the language's words are long (fixed tile size;
 /// the full text is the tile's accessible name and state).
-const SMALL: TextSpec = TextSpec::new(TypeSize::S12).overflow(crate::text::Overflow::Ellipsis);
-const STRONG: TextSpec = TextSpec::new(TypeSize::S14)
+const SMALL: TextSpec = TextSpec::new(TypeSize::S13).overflow(crate::text::Overflow::Ellipsis);
+const STRONG: TextSpec = TextSpec::new(TypeSize::S15)
     .weight(Weight::Semibold)
     .overflow(crate::text::Overflow::Ellipsis);
 

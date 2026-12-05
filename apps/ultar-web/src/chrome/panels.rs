@@ -75,7 +75,7 @@ pub struct ShieldPanel {
 
 fn small(label: Label) -> Text {
     Text::new(label)
-        .spec(TextSpec::new(TypeSize::S12))
+        .spec(TextSpec::new(TypeSize::S13))
         .color(ColorRole::TextMuted)
 }
 

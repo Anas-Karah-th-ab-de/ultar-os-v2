@@ -99,7 +99,7 @@ pub(crate) fn section_head(
     let head = ui.add(parent, Flex::column().gap(Space::S4))?;
     ui.add(
         head,
-        Text::new(Label::key(title)).spec(TextSpec::title(TypeSize::S16)),
+        Text::new(Label::key(title)).spec(TextSpec::title(TypeSize::S17)),
     )?;
     if let Some(desc) = desc {
         ui.add(

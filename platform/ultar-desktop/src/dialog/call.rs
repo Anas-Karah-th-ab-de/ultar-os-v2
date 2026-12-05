@@ -146,14 +146,14 @@ fn tree(
     } else {
         "dialog.call.incoming"
     };
-    let caption = Text::new(Label::key(caption)).spec(TextSpec::new(TypeSize::S14));
+    let caption = Text::new(Label::key(caption)).spec(TextSpec::new(TypeSize::S15));
     view.ui.add(who, caption.color(ColorRole::TextMuted))?;
     let name = if ring.who.is_empty() {
         Label::key("dialog.call.unknown")
     } else {
         Label::data(&ring.who)
     };
-    let strong = TextSpec::new(TypeSize::S24).weight(Weight::Semibold);
+    let strong = TextSpec::new(TypeSize::S20).weight(Weight::Semibold);
     view.ui.add(who, Text::new(name).spec(strong))?;
     let row = view.ui.add(root, Flex::row().gap(Space::S12))?;
     let decline = Button::new(Label::key("dialog.call.decline")).variant(ButtonVariant::Danger);

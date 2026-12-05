@@ -142,12 +142,12 @@ fn header(ui: &mut Ui, card: NodeId) -> Result<(), UiError> {
     let icon = Icon::new(IconId::Monitor).color(ColorRole::AccentText);
     ui.add(header, icon)?;
     let names = ui.add_sized(header, Flex::column(), Sizing::grow(1))?;
-    let heading = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+    let heading = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
     let name = Label::key_with("demo.display.builtin", &[("size", "15.6″")]);
     ui.add(names, Text::new(name).spec(heading))?;
     let args = [("resolution", "3840 × 2160")];
     let connected = Label::key_with("demo.display.connected", &args);
-    let small = TextSpec::new(TypeSize::S12);
+    let small = TextSpec::new(TypeSize::S13);
     let line = Text::new(connected).spec(small).color(ColorRole::TextMuted);
     ui.add(names, line)?;
     Ok(())
@@ -176,7 +176,7 @@ fn display_rows(ui: &mut Ui, card: NodeId) -> Result<[NodeId; 5], UiError> {
     let refresh = row_with(ui, card, "demo.display.refresh", false, select)?;
     let orientation = row_with(ui, card, "demo.orientation", false, orientation_select())?;
     let unavailable = Text::new(k("demo.display.unavailable"))
-        .spec(TextSpec::new(TypeSize::S12))
+        .spec(TextSpec::new(TypeSize::S13))
         .color(ColorRole::TextMuted);
     row_with(ui, card, "demo.display.hdr", true, unavailable)?;
     Ok([primary, resolution, scale, refresh, orientation])
@@ -214,7 +214,7 @@ pub fn display_settings(ui: &mut Ui) -> Result<DisplayScreen, UiError> {
     let padding = Padding::symmetric(Space::S32, Space::S24);
     ui.set_root_flex(Flex::column().padding(padding).gap(Space::S16));
     let root = ui.root();
-    let title = TextSpec::title(TypeSize::S24);
+    let title = TextSpec::title(TypeSize::S20);
     ui.add(root, Text::new(k("demo.display.title")).spec(title))?;
     let card = ui.add(root, Card::new())?;
     header(ui, card)?;

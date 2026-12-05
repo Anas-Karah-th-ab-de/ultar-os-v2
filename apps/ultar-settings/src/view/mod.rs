@@ -227,24 +227,24 @@ pub(crate) mod spec {
     /// Page title (h1, 24, bold, title family); like every title it wraps between words when
     /// the page is narrower than the text (never cut off).
     pub(crate) fn page_title() -> TextSpec {
-        TextSpec::title(TypeSize::S24).overflow(Overflow::Wrap)
+        TextSpec::title(TypeSize::S20).overflow(Overflow::Wrap)
     }
 
     /// Card title (h2: title family, 16, semibold).
     pub(crate) fn card_title() -> TextSpec {
-        TextSpec::title(TypeSize::S16)
+        TextSpec::title(TypeSize::S17)
             .weight(Weight::Semibold)
             .overflow(Overflow::Wrap)
     }
 
     /// Small explanatory text (12), wrapping.
     pub(crate) fn small() -> TextSpec {
-        TextSpec::new(TypeSize::S12).overflow(Overflow::Wrap)
+        TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap)
     }
 
     /// Row label (14, medium).
     pub(crate) fn label() -> TextSpec {
-        TextSpec::new(TypeSize::S14)
+        TextSpec::new(TypeSize::S15)
             .weight(Weight::Medium)
             .overflow(Overflow::Wrap)
     }

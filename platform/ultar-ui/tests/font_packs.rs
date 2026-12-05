@@ -69,7 +69,7 @@ fn the_script_of_the_language_loads_its_font_pack() {
         &mut resources,
         &env,
         SHALOM,
-        TextSpec::new(TypeSize::S14),
+        TextSpec::new(TypeSize::S15),
         None,
     );
     assert!(l.glyphs.iter().all(|g| g.id != 0));

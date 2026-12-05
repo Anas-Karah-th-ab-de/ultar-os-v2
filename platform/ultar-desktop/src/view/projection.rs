@@ -35,10 +35,10 @@ pub fn build(
             .cross(CrossAlign::Center);
         let head = view.ui.add(card, head)?;
         let title = Text::new(Label::key("desk.proj.title"))
-            .spec(TextSpec::new(TypeSize::S16).weight(Weight::Semibold));
+            .spec(TextSpec::new(TypeSize::S17).weight(Weight::Semibold));
         view.ui.add(head, title)?;
         let keys = Text::new(Label::key("desk.proj.keys"))
-            .spec(TextSpec::new(TypeSize::S12))
+            .spec(TextSpec::new(TypeSize::S13))
             .color(ColorRole::TextMuted);
         view.ui.add(head, keys)?;
         let row = view.ui.add(card, Flex::row().gap(Space::S12))?;

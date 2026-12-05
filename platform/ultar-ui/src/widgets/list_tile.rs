@@ -18,7 +18,7 @@ const BOX: f32 = Space::S48.points();
 const PAD_BLOCK: Space = Space::S8;
 const PAD_INLINE: Space = Space::S4;
 const GAP: Space = Space::S4;
-const CAPTION: TextSpec = TextSpec::new(TypeSize::S12).overflow(Overflow::Ellipsis);
+const CAPTION: TextSpec = TextSpec::new(TypeSize::S13).overflow(Overflow::Ellipsis);
 
 impl ListItem {
     /// The same item as a tile of a grid (put the items of such a list in a wrapping row).
@@ -34,7 +34,7 @@ impl ListItem {
     }
 
     pub(crate) fn measure_tile(&self, cx: &mut MeasureCx<'_>) -> Size {
-        let caption = super::list::line_box(cx.env, TypeSize::S12);
+        let caption = super::list::line_box(cx.env, TypeSize::S13);
         let h = 2.0 * PAD_BLOCK.points() + BOX + GAP.points() + caption;
         Size::new(TILE_WIDTH, h.max(cx.mode.min_target()))
     }

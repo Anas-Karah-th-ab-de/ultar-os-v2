@@ -241,6 +241,16 @@ pub(crate) fn size_text(bytes: Option<u64>, ui: &Ui) -> String {
 }
 
 /// The catalogue icon name mapped to the system icon set.
+/// The sign of an app's symbol (plan §3.2, B9): a foreign app (Android, Windows, Linux) shows
+/// its origin, an app of the family table its sign there, any other the catalogue's icon.
+pub(crate) fn app_sign(app: &crate::catalog::CatalogApp) -> IconId {
+    use ultar_ui::icon::family;
+    if let Some(origin) = family::origin_sign(app.source.id()) {
+        return origin;
+    }
+    family::app_symbol(&app.id).map_or_else(|| icon_by_name(&app.icon), |(_, sign)| sign)
+}
+
 pub(crate) fn icon_by_name(name: &str) -> IconId {
     IconId::ALL
         .iter()

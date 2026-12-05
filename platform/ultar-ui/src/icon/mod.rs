@@ -1,6 +1,7 @@
 //! The stroke icon set (design spec §4): one stroke width, outline style, drawn from SVG path
 //! data in a 24-unit box. Icons with a direction are mirrored in right-to-left layouts.
 
+pub mod family;
 pub mod path;
 mod raster;
 

@@ -96,14 +96,14 @@ impl Checkbox {
             } else {
                 typography::LINE_HEIGHT_LATIN
             };
-            (h / line).round().max(1.0) * size.points() * cx.env.text_scale * factor
+            (h / line).round().max(1.0) * cx.env.type_points(size) * factor
         };
         let h = cx.text_size(&self.label, spec, Some(width)).h;
-        let label = exact(cx, h, TypeSize::S14);
+        let label = exact(cx, h, TypeSize::S15);
         let sub = match &self.sublabel {
             Some(s) => {
                 let h = cx.text_size(s, style::SMALL_TEXT, Some(width)).h;
-                exact(cx, h, TypeSize::S12)
+                exact(cx, h, TypeSize::S13)
             }
             None => 0.0,
         };

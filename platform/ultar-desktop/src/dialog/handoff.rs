@@ -17,7 +17,7 @@ use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Badge, Button, ButtonVariant, Card, Icon, Label, Text, Tone};
 
-const SMALL: TextSpec = TextSpec::new(TypeSize::S12);
+const SMALL: TextSpec = TextSpec::new(TypeSize::S13);
 
 /// A size as people read it: `1.2 MB`, digits 0-9, the unit as data.
 pub fn size_text(bytes: u64) -> String {
@@ -62,7 +62,7 @@ fn offered(view: &mut View, root: NodeId, p: &AskHandoff, tr: &Translator) -> Re
     let icon = Icon::new(IconId::KindText).color(ColorRole::TextMuted);
     view.ui.add(card, icon)?;
     let column = view.ui.add(card, Flex::column())?;
-    let strong = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+    let strong = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
     view.ui
         .add(column, Text::new(Label::data(&what)).spec(strong))?;
     let line = Text::new(Label::data(&detail(p, tr))).spec(SMALL);

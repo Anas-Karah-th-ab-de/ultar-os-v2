@@ -55,7 +55,7 @@ pub(super) fn menu(view: &mut View, root: NodeId, s: &LockState) -> Result<(), U
             view.ui.add(
                 names,
                 Text::new(Label::key("lock.access.unavailable"))
-                    .spec(TextSpec::new(TypeSize::S12))
+                    .spec(TextSpec::new(TypeSize::S13))
                     .color(ColorRole::TextMuted),
             )?;
             view.ui.set_disabled(id, true)?;

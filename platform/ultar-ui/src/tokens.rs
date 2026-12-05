@@ -345,7 +345,7 @@ mod tests {
         assert!(InputMode::Touch.min_target() > InputMode::Pointer.min_target());
         assert_eq!(ColorRole::ALL[ColorRole::Text as usize], ColorRole::Text);
         assert_eq!(ColorRole::TextMuted.name(), "text_muted");
-        assert_eq!(typography::BODY, TypeSize::S14);
+        assert_eq!(typography::BODY, TypeSize::S15);
         assert_eq!(ThemeKind::Light.name(), "light");
     }
 }

@@ -84,7 +84,7 @@ fn pad_column(
         col,
         heading(
             Label::key("phone.dial.heading"),
-            TypeSize::S24,
+            TypeSize::S20,
             Weight::Bold,
         ),
         Sizing::AUTO,
@@ -202,7 +202,7 @@ fn history(b: &mut Builder<'_>, parent: NodeId, model: &Model) -> Result<(), UiE
     )?;
     b.add(
         head,
-        heading(Label::key("phone.log.heading"), TypeSize::S24, Weight::Bold),
+        heading(Label::key("phone.log.heading"), TypeSize::S20, Weight::Bold),
         Sizing::grow(1),
     )?;
     let tabs = Tabs::new(
@@ -269,9 +269,9 @@ fn log_row(b: &mut Builder<'_>, card: NodeId, model: &Model, e: &LogEntry) -> Re
     let known = model.entry_name(e);
     let name = known.unwrap_or(&e.number);
     let title = if known.is_some() {
-        super::parts::heading(Label::data(name), TypeSize::S14, Weight::Medium)
+        super::parts::heading(Label::data(name), TypeSize::S15, Weight::Medium)
     } else {
-        mono(Label::data(name), TypeSize::S14)
+        mono(Label::data(name), TypeSize::S15)
     };
     b.add(texts, title, Sizing::AUTO)?;
     let tr = way_short(e.way).resolve(b.ui.translator()).into_owned();

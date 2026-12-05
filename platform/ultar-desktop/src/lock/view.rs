@@ -112,7 +112,7 @@ fn cover(
             ClockStyle::H24
         };
         let time = ultar_i18n::datefmt::format_time(t.hour, t.minute, style, tr);
-        let big = TextSpec::new(TypeSize::S32).weight(Weight::Bold);
+        let big = TextSpec::new(TypeSize::S28).weight(Weight::Bold);
         let big = TextSpec {
             role: FontRole::Title,
             ..big
@@ -126,9 +126,9 @@ fn cover(
         let (date, hijri) = time::lock_lines(t, tr);
         view.ui.add(
             clock,
-            Text::new(Label::data(&date)).spec(TextSpec::new(TypeSize::S16)),
+            Text::new(Label::data(&date)).spec(TextSpec::new(TypeSize::S17)),
         )?;
-        let small = Text::new(Label::data(&hijri)).spec(TextSpec::new(TypeSize::S12));
+        let small = Text::new(Label::data(&hijri)).spec(TextSpec::new(TypeSize::S13));
         view.ui.add(clock, small.color(ColorRole::TextMuted))?;
     }
     let unlock = Button::new(Label::key("lock.unlock"))
@@ -161,10 +161,10 @@ fn hidden_notes(view: &mut View, middle: NodeId, s: &LockState) -> Result<(), Ui
         view.ui
             .add(card, Icon::new(icon).color(ColorRole::TextMuted))?;
         let texts = view.ui.add_sized(card, Flex::column(), Sizing::grow(1))?;
-        let name = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+        let name = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
         view.ui.add(texts, Text::new(label).spec(name))?;
         let hidden = Label::key_with("lock.notes_hidden", &[("count", &count.to_string())]);
-        let hidden = Text::new(hidden).spec(TextSpec::new(TypeSize::S12));
+        let hidden = Text::new(hidden).spec(TextSpec::new(TypeSize::S13));
         view.ui.add(texts, hidden.color(ColorRole::TextMuted))?;
     }
     Ok(())
@@ -211,7 +211,7 @@ fn heading(view: &mut View, middle: NodeId, s: &LockState) -> Result<String, UiE
     // docs/BRAND.md §3: the product name beside the mark, weight 600.
     let title = TextSpec {
         role: FontRole::Title,
-        ..TextSpec::new(TypeSize::S24).weight(Weight::Semibold)
+        ..TextSpec::new(TypeSize::S20).weight(Weight::Semibold)
     };
     view.ui
         .add(brand, Text::new(Label::key("brand.product")).spec(title))?;
@@ -230,7 +230,7 @@ fn heading(view: &mut View, middle: NodeId, s: &LockState) -> Result<String, UiE
             who,
             Brick::new(BrickKind::Avatar, Label::key("lock.user_picture")),
         )?;
-        let strong = TextSpec::new(TypeSize::S16).weight(Weight::Semibold);
+        let strong = TextSpec::new(TypeSize::S17).weight(Weight::Semibold);
         view.ui
             .add(who, Text::new(Label::data(&name)).spec(strong))?;
     }
@@ -316,7 +316,7 @@ fn bottom(view: &mut View, root: NodeId, s: &LockState) -> Result<(), UiError> {
     // "Encrypted · start chain checked" only when the system proved both (S25).
     if s.svc.secured {
         let line = Text::new(Label::key("desk.lock.secured"))
-            .spec(TextSpec::new(TypeSize::S12))
+            .spec(TextSpec::new(TypeSize::S13))
             .color(ColorRole::Protected);
         let line = view.ui.add(row, line)?;
         view.mark(line, Target::LockSecured);
@@ -376,10 +376,10 @@ fn media_card(view: &mut View, parent: NodeId, s: &LockState) -> Result<(), UiEr
     let texts = view
         .ui
         .add_sized(card, Flex::column().gap(Space::S4), Sizing::grow(1))?;
-    let spec = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+    let spec = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
     view.ui
         .add(texts, Text::new(Label::data(title)).spec(spec))?;
-    let small = Text::new(Label::data(artist)).spec(TextSpec::new(TypeSize::S12));
+    let small = Text::new(Label::data(artist)).spec(TextSpec::new(TypeSize::S13));
     view.ui.add(texts, small.color(ColorRole::TextMuted))?;
     let play = if *playing {
         (IconId::Pause, "lock.media.pause")

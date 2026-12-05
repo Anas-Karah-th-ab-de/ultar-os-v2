@@ -33,7 +33,7 @@ pub fn frame_title(d: &Dialogs, tr: &Translator) -> String {
 
 pub(super) fn texts(view: &mut View, title: Label, text: Label) -> Result<(), UiError> {
     let root = view.ui.root();
-    let heading = TextSpec::new(TypeSize::S16).weight(Weight::Semibold);
+    let heading = TextSpec::new(TypeSize::S17).weight(Weight::Semibold);
     view.ui.add(root, Text::new(title).spec(heading))?;
     view.ui
         .add(root, Text::new(text).color(ColorRole::TextMuted))?;
@@ -125,14 +125,14 @@ fn bt_pair(view: &mut View, root: NodeId, p: &PairConfirm) -> Result<NodeId, UiE
             )
         }
     };
-    let root_title = TextSpec::new(TypeSize::S16).weight(Weight::Semibold);
+    let root_title = TextSpec::new(TypeSize::S17).weight(Weight::Semibold);
     view.ui.add(root, Text::new(title).spec(root_title))?;
     if matches!(p.question, PairQuestion::Consent) {
         view.ui
             .add(root, Text::new(text).color(ColorRole::TextMuted))?;
     } else {
         // The number large, in digits only (no letters to misread).
-        let number = TextSpec::new(TypeSize::S24).weight(Weight::Bold);
+        let number = TextSpec::new(TypeSize::S20).weight(Weight::Bold);
         view.ui.add(root, Text::new(text).spec(number))?;
     }
     let row = view
@@ -259,7 +259,7 @@ fn keep(
         "dialog.keep.timer",
         &[("seconds", &seconds.to_string())],
     ))
-    .spec(TextSpec::new(TypeSize::S14).weight(Weight::Semibold));
+    .spec(TextSpec::new(TypeSize::S15).weight(Weight::Semibold));
     view.ui.add(root, timer)?;
     let share = (remaining_ms as f32 / (KEEP_SECONDS as f32 * 1000.0)).clamp(0.0, 1.0);
     view.ui.add_sized(

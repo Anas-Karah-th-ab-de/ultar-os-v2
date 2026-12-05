@@ -451,13 +451,18 @@
     "AssistantCloud",
     "AssistantCloudKey",
     "AssistantCloudLight",
+    "CompactDisplay",
     "CompactLock",
     "CompactMeshIncoming",
     "InstallerDrivers",
     "Lock",
     "MeshIncoming",
     "QuickSettings",
-    "SettingsDrivers"
+    "SettingsDisplay",
+    "SettingsDisplayLight",
+    "SettingsDrivers",
+    "States",
+    "StatesLight"
    ]
   },
   {

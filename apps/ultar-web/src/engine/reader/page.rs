@@ -84,12 +84,12 @@ pub struct Painting {
 
 fn spec(kind: Kind) -> TextSpec {
     let s = match kind {
-        Kind::Heading(1) => TextSpec::title(TypeSize::S32),
-        Kind::Heading(2) => TextSpec::title(TypeSize::S24),
+        Kind::Heading(1) => TextSpec::title(TypeSize::S28),
+        Kind::Heading(2) => TextSpec::title(TypeSize::S20),
         Kind::Heading(_) => TextSpec::new(TypeSize::S20).weight(Weight::Bold),
-        Kind::Pre => TextSpec::new(TypeSize::S14).role(FontRole::Mono),
-        Kind::Para | Kind::Item | Kind::Quote => TextSpec::new(TypeSize::S16),
-        Kind::Media(_) => TextSpec::new(TypeSize::S14),
+        Kind::Pre => TextSpec::new(TypeSize::S15).role(FontRole::Mono),
+        Kind::Para | Kind::Item | Kind::Quote => TextSpec::new(TypeSize::S17),
+        Kind::Media(_) => TextSpec::new(TypeSize::S15),
     };
     s.overflow(Overflow::Wrap)
 }
@@ -289,7 +289,7 @@ fn draw_media(p: &mut Painter<'_>, rect: Rect, name: &TextLayout, view: &MediaVi
     }
     if !view.label.is_empty() {
         let s = p.env().scale;
-        let label = p.layout(&view.label, TextSpec::title(TypeSize::S16), Some(rect.w));
+        let label = p.layout(&view.label, TextSpec::title(TypeSize::S17), Some(rect.w));
         let (lh, nh) = (label.height / s, name.height / s);
         let at = Rect::new(rect.x, rect.y + (rect.h - lh - nh) / 2.0, rect.w, lh);
         p.text(&label, at, TextAlign::Center, Color::rgb(240, 240, 245));

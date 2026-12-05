@@ -3,6 +3,7 @@
 use super::style::{self, Visual};
 use super::{Label, MeasureCx, PaintCx};
 use crate::geom::{Rect, Size};
+use crate::icon::{IconId, QuarterTurns};
 use crate::paint::Painter;
 use crate::tokens::{motion, size, ColorRole, Radius, Space};
 
@@ -95,6 +96,48 @@ impl Switch {
         }
     }
 
+    /// A disabled switch ("Ultar Klar", finding N6): a neutral track (never the accent, also
+    /// when on), the knob in `text_muted` at its side and the lock sign in the free part of
+    /// the track – "on, but not yours to change" reads without colour.
+    fn paint_disabled(p: &mut Painter<'_>, track: Rect, position: f32) {
+        let bg = p.color(ColorRole::Raised);
+        p.fill(track, Some(Radius::Round), bg);
+        let edge = p.color(ColorRole::Line);
+        p.stroke(track, Some(Radius::Round), p.hairline(), edge);
+        let muted = p.color(ColorRole::TextMuted);
+        let (knob, free) = Switch::knob_and_free(p, track, position);
+        p.fill(knob, Some(Radius::Round), muted);
+        p.icon(IconId::Lock, free, KNOB, QuarterTurns::None, muted);
+    }
+
+    /// The knob at `position` in `track`, and the part of the track beside it (where the lock
+    /// of a disabled switch goes).
+    fn knob_and_free(p: &Painter<'_>, track: Rect, position: f32) -> (Rect, Rect) {
+        let inset = (TRACK_H - KNOB) / 2.0;
+        let travel = TRACK_W - KNOB - 2.0 * inset;
+        let at = position.clamp(0.0, 1.0);
+        let from_start = inset + travel * at;
+        let rtl = p.env().direction.is_rtl();
+        let x = if rtl {
+            track.right() - from_start - KNOB
+        } else {
+            track.x + from_start
+        };
+        let knob = Rect::new(x, track.y + inset, KNOB, KNOB);
+        // The free part is at the other side: the end when off, the start when on.
+        let free_from_start = if at >= 0.5 {
+            inset
+        } else {
+            TRACK_W - inset - KNOB
+        };
+        let fx = if rtl {
+            track.right() - free_from_start - KNOB
+        } else {
+            track.x + free_from_start
+        };
+        (knob, Rect::new(fx, track.y + inset, KNOB, KNOB))
+    }
+
     /// Paints the switch; `position` is the knob position from 0 (off) to 1 (on).
     pub(crate) fn paint(
         &self,
@@ -104,11 +147,14 @@ impl Switch {
         v: &Visual,
         position: f32,
     ) {
-        let previous = p.set_opacity(v.opacity());
         let track = style::centered(rect, Size::new(TRACK_W, TRACK_H));
+        if v.disabled {
+            Switch::paint_disabled(p, track, position);
+            return;
+        }
         // Off: an outline in `control_border` with a knob in `text`. On: a track in
-        // `accent_text` (3:1 against every background in both themes; the gold `accent`
-        // reaches only 2:1 on light ones) with a knob in `surface`.
+        // `accent_text` (3:1 against every background in both themes) with a knob in
+        // `surface`.
         let (knob_role, track_role) = if self.on {
             (ColorRole::Surface, ColorRole::AccentText)
         } else {
@@ -129,15 +175,7 @@ impl Switch {
             p.stroke(track, Some(Radius::Round), border, edge);
         }
         Switch::paint_error_edge(p, track, v);
-        let inset = (TRACK_H - KNOB) / 2.0;
-        let travel = TRACK_W - KNOB - 2.0 * inset;
-        let from_start = inset + travel * position.clamp(0.0, 1.0);
-        let x = if p.env().direction.is_rtl() {
-            track.right() - from_start - KNOB
-        } else {
-            track.x + from_start
-        };
-        let knob = Rect::new(x, track.y + inset, KNOB, KNOB);
+        let (knob, _) = Switch::knob_and_free(p, track, position);
         p.fill(knob, Some(Radius::Round), knob_color);
         if v.loading {
             let ring = p.color(track_role);
@@ -151,7 +189,6 @@ impl Switch {
                 Radius::Round,
             );
         }
-        p.set_opacity(previous);
     }
 }
 

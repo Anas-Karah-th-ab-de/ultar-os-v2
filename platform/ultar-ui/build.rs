@@ -71,6 +71,8 @@ fn main() -> Res<()> {
     gen_typography(&mut out, &root)?;
     gen_state(&mut out, &root)?;
     gen_themes(&mut out, &root)?;
+    gen_contrast(&mut out, &root)?;
+    gen_apps(&mut out, &root)?;
     let dir = std::env::var("OUT_DIR").map_err(GenError::Env)?;
     std::fs::write(PathBuf::from(dir).join("tokens_gen.rs"), out).map_err(GenError::Io)
 }
@@ -356,5 +358,123 @@ fn gen_themes(out: &mut String, root: &Table) -> Res<()> {
         }
         writeln!(out, "]);")?;
     }
+    Ok(())
+}
+
+/// A role list of `[contrast]` as Rust (`ColorRole::Text, …`); every name must be a role.
+fn role_list(roles: &Table, list: &[Value], key: &str) -> Res<String> {
+    let mut out = String::new();
+    for value in list {
+        let name = value
+            .as_str()
+            .filter(|n| roles.contains_key(*n))
+            .ok_or_else(|| GenError::Invalid(format!("contrast.{key}")))?;
+        write!(out, "super::ColorRole::{}, ", camel(name))?;
+    }
+    Ok(out)
+}
+
+/// `[contrast]`: the colour pairs the toolkit checks automatically (plan S26).
+fn gen_contrast(out: &mut String, root: &Table) -> Res<()> {
+    let roles = table(root, "theme.dark")?;
+    let section = table(root, "contrast")?;
+    writeln!(
+        out,
+        "/// The pairs of `[contrast]` checked in every theme (plan S26).\npub mod contrast {{"
+    )?;
+    for (key, value) in section {
+        let name = key.to_ascii_uppercase();
+        writeln!(out, "    /// Token `contrast.{key}`.")?;
+        match value {
+            Value::Array(list) if list.iter().all(Value::is_array) => {
+                write!(
+                    out,
+                    "    pub const {name}: &[(super::ColorRole, super::ColorRole)] = &["
+                )?;
+                for pair in list.iter().filter_map(Value::as_array) {
+                    if pair.len() != 2 {
+                        return Err(GenError::Invalid(format!("contrast.{key}")));
+                    }
+                    write!(
+                        out,
+                        "({}), ",
+                        role_list(roles, pair, key)?.trim_end_matches(", ")
+                    )?;
+                }
+                writeln!(out, "];")?;
+            }
+            Value::Array(list) => writeln!(
+                out,
+                "    pub const {name}: &[super::ColorRole] = &[{}];",
+                role_list(roles, list, key)?
+            )?,
+            Value::String(role) => writeln!(
+                out,
+                "    pub const {name}: super::ColorRole = {};",
+                role_list(roles, &[Value::String(role.clone())], key)?.trim_end_matches(", ")
+            )?,
+            other => writeln!(
+                out,
+                "    pub const {name}: f32 = {};",
+                float(number(other, key)?)
+            )?,
+        }
+    }
+    writeln!(out, "}}")?;
+    Ok(())
+}
+
+/// `[app_groups]`, `[apps]`, `[app_categories]`: the one table of the app symbol family.
+fn gen_apps(out: &mut String, root: &Table) -> Res<()> {
+    let roles = table(root, "theme.dark")?;
+    let groups = table(root, "app_groups")?;
+    writeln!(
+        out,
+        "/// The app symbol family: `[app_groups]`, `[apps]`, `[app_categories]`.\npub mod apps {{"
+    )?;
+    writeln!(out, "    /// Group word → colour role (`[app_groups]`).")?;
+    write!(
+        out,
+        "    pub const GROUPS: &[(&str, super::ColorRole)] = &["
+    )?;
+    for (group, role) in groups {
+        let role = role
+            .as_str()
+            .filter(|r| roles.contains_key(*r))
+            .ok_or_else(|| GenError::Invalid(format!("app_groups.{group}")))?;
+        write!(out, "({group:?}, super::ColorRole::{}), ", camel(role))?;
+    }
+    writeln!(out, "];")?;
+    writeln!(
+        out,
+        "    /// App id → (group word, sign icon name) (`[apps]`)."
+    )?;
+    write!(out, "    pub const TABLE: &[(&str, &str, &str)] = &[")?;
+    for (id, value) in table(root, "apps")? {
+        let pair: Vec<&str> = value
+            .as_array()
+            .map(|a| a.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        match pair.as_slice() {
+            [group, sign] if groups.contains_key(*group) => {
+                write!(out, "({id:?}, {group:?}, {sign:?}), ")?
+            }
+            _ => return Err(GenError::Invalid(format!("apps.{id}"))),
+        }
+    }
+    writeln!(out, "];")?;
+    writeln!(
+        out,
+        "    /// Store category → group word (`[app_categories]`)."
+    )?;
+    write!(out, "    pub const CATEGORIES: &[(&str, &str)] = &[")?;
+    for (category, group) in table(root, "app_categories")? {
+        let group = group
+            .as_str()
+            .filter(|g| groups.contains_key(*g))
+            .ok_or_else(|| GenError::Invalid(format!("app_categories.{category}")))?;
+        write!(out, "({category:?}, {group:?}), ")?;
+    }
+    writeln!(out, "];\n}}")?;
     Ok(())
 }

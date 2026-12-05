@@ -107,7 +107,7 @@ pub fn add(view: &mut View, area: NodeId, d: &Desktop, tr: &Translator) -> Resul
     let card = view
         .ui
         .add_sized(holder, Card::new().flex(flex), Sizing::width(WIDTH))?;
-    let title = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+    let title = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
     view.ui.add(
         card,
         Text::new(Label::key("desk.metrics.title")).spec(title),
@@ -131,7 +131,7 @@ fn row(
         .ui
         .add(block, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
     view.ui.add(head, Icon::new(icon).small())?;
-    let small = TextSpec::new(TypeSize::S12);
+    let small = TextSpec::new(TypeSize::S13);
     view.ui.add_sized(
         head,
         Text::new(Label::key(name))
@@ -139,7 +139,7 @@ fn row(
             .color(ColorRole::TextMuted),
         Sizing::grow(1),
     )?;
-    let strong = TextSpec::new(TypeSize::S12).weight(Weight::Semibold);
+    let strong = TextSpec::new(TypeSize::S13).weight(Weight::Semibold);
     // The traffic's two rates are long: they get a line of their own below the name.
     let line = if gauge == Gauge::Net {
         view.ui.add(block, Flex::row().main(MainAlign::End))?
