@@ -222,6 +222,8 @@ pub struct Node {
     pub(crate) serving: u32,
     pub(crate) views: Views,
     pub(crate) calls: crate::calls::Calls,
+    /// Who opens the person's files for this service ([`Node::set_file_gate`]).
+    pub(crate) gate: Option<std::sync::Arc<dyn crate::file_gate::FileGate>>,
 }
 
 impl Node {
@@ -244,7 +246,15 @@ impl Node {
             thinking: 0,
             serving: 0,
             views: Views::default(),
+            gate: None,
         }
+    }
+
+    /// The person's files go through `gate` from now on: it opens the one file that is
+    /// sent and makes the one that is received. The folders of [`Config`] (`share`,
+    /// `inbox`) are not used then – this service needs no folder of the person.
+    pub fn set_file_gate(&mut self, gate: Option<std::sync::Arc<dyn crate::file_gate::FileGate>>) {
+        self.gate = gate;
     }
 
     /// This device's id.

@@ -33,15 +33,20 @@ pub enum Format {
     TarXz,
     /// `.tar.zst`, `.tzst`.
     TarZst,
+    /// `.tar.bz2`, `.tbz2`, `.tbz`.
+    TarBz2,
     /// `.7z`.
     SevenZ,
 }
 
 /// The endings of [`Format`], longest first.
-const ENDINGS: [(&str, Format); 9] = [
+const ENDINGS: [(&str, Format); 12] = [
+    (".tar.bz2", Format::TarBz2),
     (".tar.zst", Format::TarZst),
     (".tar.xz", Format::TarXz),
+    (".tbz2", Format::TarBz2),
     (".tzst", Format::TarZst),
+    (".tbz", Format::TarBz2),
     (".txz", Format::TarXz),
     (".7z", Format::SevenZ),
     (".tar.gz", Format::TarGz),

@@ -38,6 +38,8 @@ pub struct Ports {
     pub foreign: Box<dyn ForeignPort>,
     /// Where a picker says what was chosen.
     pub pick: Box<dyn PickPort>,
+    /// The device mesh ("Send to device").
+    pub mesh: Box<dyn crate::service::MeshPort>,
 }
 
 /// One Files surface.
@@ -175,6 +177,18 @@ impl App {
         if self.state.outside.pick.is_some() && !self.done {
             self.apply(vec![Effect::Picked(None)]);
         }
+    }
+
+    /// The paired devices the selected file can be sent to right now ("Send to device").
+    pub fn send_targets(&mut self) -> Vec<crate::service::Device> {
+        self.ports.mesh.devices()
+    }
+
+    /// "Send to device": offers the one selected file to the paired device `device`.
+    /// No menu shows this yet (there is no approved board for the entry).
+    pub fn send_to_device(&mut self, device: &str) {
+        let effects = update::send_to_device(&self.state, device);
+        self.apply(effects);
     }
 
     /// The file system view.

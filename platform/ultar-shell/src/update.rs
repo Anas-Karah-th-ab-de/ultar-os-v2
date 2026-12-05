@@ -1,5 +1,8 @@
 //! Systemupdate aus den GitHub-Releases des Projekts.
 //!
+//! ENTFÄLLT seit 04.12.2026: das Kernsystem-Abbild `ultar-initramfs-<arch>.cpio.zst` baut und
+//! veröffentlicht niemand mehr; die Suche findet nichts. Systemupdates macht `ultar-updated` (A/B).
+//!
 //! Ablauf: neuestes Release abfragen -> Kernsystem-Abbild (ultar-initramfs-<arch>.cpio.zst) und
 //! SHA256SUMS laden -> Prüfsumme vergleichen -> unter /data/ultar/update bereitlegen.
 //! Ist in der Konfiguration ein Boot-Ziel eingetragen (boot_target), wird das geprüfte Abbild dorthin

@@ -69,6 +69,7 @@ struct Raw {
     publishers: Vec<String>,
     install_reserve_mb: Option<u64>,
     sleep: Option<crate::sleep::RawSleep>,
+    jobs: Option<crate::jobs::RawJobs>,
 }
 
 #[derive(Deserialize)]
@@ -268,6 +269,9 @@ pub struct Config {
     pub install_reserve: u64,
     /// Light sleep for apps (`[sleep]`, [`crate::sleep`]); without the table: off.
     pub sleep: crate::sleep::Rules,
+    /// Computing jobs of the device mesh (`[jobs]`, [`crate::jobs`]); without the table
+    /// none runs.
+    pub jobs: Option<crate::jobs::Rules>,
 }
 
 /// `install_reserve_mb` when the file names none: room for the launcher's state, the logs
@@ -339,6 +343,13 @@ impl Config {
             publishers: publishers(raw.publishers)?,
             install_reserve: reserve_mb << 20,
             sleep: crate::sleep::Rules::check(raw.sleep)?,
+            jobs: crate::jobs::Rules::check(
+                raw.jobs,
+                UidRange {
+                    first: raw.uid_first,
+                    last: raw.uid_last,
+                },
+            )?,
         })
     }
 

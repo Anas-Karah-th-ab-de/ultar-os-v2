@@ -824,6 +824,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
+name = "bzip2"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f3a53fac24f34a81bc9954b5d6cfce0c21e18ec6959f44f56e8e90e4bb7c346c"
+dependencies = [
+ "libbz2-rs-sys",
+]
+
+[[package]]
 name = "calls-e2e"
 version = "0.9.0"
 dependencies = [
@@ -3608,6 +3617,12 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 dependencies = [
  "spin",
 ]
+
+[[package]]
+name = "libbz2-rs-sys"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5314d1d545fce0307c770d791adf20d997e0b63b64e1ffeed8a920e290eabe4"
 
 [[package]]
 name = "libc"
@@ -8497,7 +8512,6 @@ dependencies = [
  "tempfile",
  "ultar-bus",
  "ultar-cloud",
- "ultar-hal-system",
  "ultar-service",
 ]
 
@@ -8651,7 +8665,6 @@ dependencies = [
  "postcard",
  "serde",
  "toml 0.8.23",
- "ultar-i18n",
  "ultar-sys",
 ]
 
@@ -8696,7 +8709,6 @@ dependencies = [
  "tungstenite",
  "ultar-audio-stream",
  "ultar-bus",
- "ultar-camstream",
  "ultar-hal-system",
  "ultar-mjpeg",
  "x25519-dalek 2.0.1",
@@ -8710,8 +8722,6 @@ dependencies = [
  "jpeg-encoder",
  "qrcode",
  "rqrr",
- "ultar-bus",
- "ultar-camstream",
  "ultar-i18n",
  "ultar-mjpeg",
  "ultar-surface",
@@ -8724,15 +8734,10 @@ name = "ultar-camerad"
 version = "0.9.0"
 dependencies = [
  "ultar-bus",
- "ultar-camstream",
  "ultar-mjpeg",
  "ultar-service",
  "ultar-svckit",
 ]
-
-[[package]]
-name = "ultar-camstream"
-version = "0.9.0"
 
 [[package]]
 name = "ultar-captured"
@@ -8848,8 +8853,6 @@ dependencies = [
  "ultar-i18n",
  "ultar-ime",
  "ultar-lock-core",
- "ultar-look",
- "ultar-netui",
  "ultar-service",
  "ultar-settings",
  "ultar-shell-host",
@@ -8898,7 +8901,6 @@ dependencies = [
  "ultar-bus",
  "ultar-compositor",
  "ultar-hal",
- "ultar-look",
  "ultar-profile",
  "ultar-service",
  "ultar-settingsd",
@@ -8914,6 +8916,7 @@ dependencies = [
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
+ "ultar-pick",
  "ultar-surface",
  "ultar-ui",
  "unicode-bidi",
@@ -8940,6 +8943,7 @@ version = "0.9.0"
 dependencies = [
  "ultar-i18n",
  "ultar-office",
+ "ultar-pick",
  "ultar-surface",
  "ultar-textview",
  "ultar-ui",
@@ -8960,6 +8964,7 @@ dependencies = [
 name = "ultar-files"
 version = "0.9.0"
 dependencies = [
+ "bzip2",
  "flate2",
  "lzma-rust2",
  "png 0.17.16",
@@ -9112,9 +9117,8 @@ dependencies = [
  "ultar-audio-stream",
  "ultar-brand",
  "ultar-bus",
- "ultar-i18n",
  "ultar-init",
- "ultar-look",
+ "ultar-pick",
  "ultar-pkg",
  "ultar-service",
  "ultar-sys",
@@ -9166,7 +9170,6 @@ version = "0.9.0"
 dependencies = [
  "ultar-bus",
  "ultar-i18n",
- "ultar-look",
 ]
 
 [[package]]
@@ -9177,15 +9180,6 @@ dependencies = [
  "toml 0.8.23",
  "ultar-bus",
  "ultar-service",
-]
-
-[[package]]
-name = "ultar-look"
-version = "0.9.0"
-dependencies = [
- "ultar-bus",
- "ultar-i18n",
- "ultar-ui",
 ]
 
 [[package]]
@@ -9247,6 +9241,8 @@ dependencies = [
  "ultar-cloud",
  "ultar-compositor",
  "ultar-hal",
+ "ultar-launcher",
+ "ultar-pick",
  "ultar-service",
  "ultar-surface",
  "ultar-svckit",
@@ -9268,7 +9264,6 @@ dependencies = [
  "ultar-hal-system",
  "ultar-i18n",
  "ultar-lock-core",
- "ultar-look",
  "ultar-service",
  "ultar-shell-host",
  "ultar-surface",
@@ -9324,13 +9319,6 @@ dependencies = [
  "sha2 0.10.9",
  "subtle",
  "zeroize",
-]
-
-[[package]]
-name = "ultar-netui"
-version = "0.9.0"
-dependencies = [
- "ultar-bus",
 ]
 
 [[package]]
@@ -9398,6 +9386,7 @@ dependencies = [
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
+ "ultar-pick",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -9412,6 +9401,13 @@ dependencies = [
  "ultar-surface",
  "ultar-ui",
  "zune-jpeg",
+]
+
+[[package]]
+name = "ultar-pick"
+version = "0.9.0"
+dependencies = [
+ "ultar-bus",
 ]
 
 [[package]]
@@ -9511,7 +9507,11 @@ dependencies = [
 name = "ultar-secure"
 version = "0.9.0"
 dependencies = [
+ "ed25519-dalek 2.2.0",
+ "hex",
  "nix 0.29.0",
+ "sha2 0.10.9",
+ "tempfile",
 ]
 
 [[package]]
@@ -9537,18 +9537,13 @@ dependencies = [
 name = "ultar-settings"
 version = "0.9.0"
 dependencies = [
- "jpeg-encoder",
  "png 0.17.16",
  "serde",
  "ultar-brand",
  "ultar-bus",
  "ultar-i18n",
- "ultar-look",
- "ultar-netui",
- "ultar-place",
  "ultar-surface",
  "ultar-ui",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -9558,7 +9553,6 @@ dependencies = [
  "toml 0.8.23",
  "ultar-bus",
  "ultar-i18n",
- "ultar-look",
  "ultar-profile",
  "ultar-service",
 ]
@@ -9570,6 +9564,7 @@ dependencies = [
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
+ "ultar-pick",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -9637,7 +9632,6 @@ dependencies = [
  "russh",
  "russh-sftp",
  "tokio",
- "ultar-bus",
 ]
 
 [[package]]
@@ -9668,8 +9662,6 @@ version = "0.9.0"
 dependencies = [
  "rustix",
  "ultar-hal-gfx",
- "ultar-i18n",
- "ultar-look",
  "ultar-ui",
 ]
 

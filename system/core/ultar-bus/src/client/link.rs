@@ -5,6 +5,7 @@ use super::service::IncomingRequest;
 use super::subscription::{RawEvent, SubscriptionItem, SubscriptionSlot};
 use super::ClientOptions;
 use crate::error::{BusError, ErrorCode};
+use crate::fds::{read_envelope_fds, send_frame_head, Fds};
 use crate::message::{decode, encode};
 use crate::sync::{lock, wait_timeout};
 use crate::wire::{
@@ -13,6 +14,7 @@ use crate::wire::{
 };
 use std::collections::HashMap;
 use std::net::Shutdown;
+use std::os::fd::BorrowedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -45,7 +47,7 @@ impl Link {
     }
 }
 
-type Waiter = SyncSender<Result<Envelope, BusError>>;
+type Waiter = SyncSender<Result<(Envelope, Fds), BusError>>;
 
 /// State shared by all handles of one client and its reader thread.
 pub(crate) struct Inner {
@@ -135,6 +137,17 @@ impl Inner {
         envelope: &Envelope,
         generation: Option<u64>,
     ) -> Result<u64, BusError> {
+        self.send_fds(envelope, &[], generation)
+    }
+
+    /// Like [`Self::send`], with the open descriptors that leave with the
+    /// envelope; it must announce their number.
+    pub(crate) fn send_fds(
+        &self,
+        envelope: &Envelope,
+        fds: &[BorrowedFd<'_>],
+        generation: Option<u64>,
+    ) -> Result<u64, BusError> {
         let mut link = lock(&self.link);
         if link.closed {
             return Err(BusError::Closed);
@@ -143,10 +156,15 @@ impl Inner {
             return Err(BusError::NotConnected);
         }
         let frame = envelope.to_frame(link.max_frame)?;
-        let Some(stream) = link.stream.as_mut() else {
+        let Some(mut stream) = link.stream.as_ref() else {
             return Err(BusError::NotConnected);
         };
-        if let Err(err) = std::io::Write::write_all(stream, &frame) {
+        let sent = match fds {
+            [] => 0,
+            // descriptors the kernel refuses leave the connection as it is
+            fds => send_frame_head(stream, &frame, fds)?,
+        };
+        if let Err(err) = std::io::Write::write_all(&mut stream, &frame[sent..]) {
             // A partial frame may be on the wire; the connection is unusable.
             let _ = stream.shutdown(Shutdown::Both);
             link.stream = None;
@@ -172,10 +190,23 @@ impl Inner {
         envelope: Envelope,
         timeout: Duration,
     ) -> Result<Envelope, BusError> {
+        self.exchange(envelope, &[], timeout)
+            .map(|(answer, _)| answer)
+    }
+
+    /// Sends `envelope` under the id it already carries, together with the
+    /// open descriptors `fds`, and waits for the answer and the descriptors
+    /// that come back with it.
+    pub(crate) fn exchange(
+        &self,
+        envelope: Envelope,
+        fds: &[BorrowedFd<'_>],
+        timeout: Duration,
+    ) -> Result<(Envelope, Fds), BusError> {
         let id = envelope.id;
         let (waiter, answer) = sync_channel(1);
         lock(&self.pending).insert(id, waiter);
-        if let Err(err) = self.send(&envelope, None) {
+        if let Err(err) = self.send_fds(&envelope, fds, None) {
             lock(&self.pending).remove(&id);
             return Err(err);
         }
@@ -187,8 +218,8 @@ impl Inner {
             }
             Err(RecvTimeoutError::Disconnected) => return Err(BusError::Closed),
         };
-        match answer.kind {
-            Kind::Error => Err(BusError::Remote(answer.error_code())),
+        match answer.0.kind {
+            Kind::Error => Err(BusError::Remote(answer.0.error_code())),
             _ => Ok(answer),
         }
     }
@@ -292,19 +323,21 @@ impl Inner {
     fn read_until_error(self: &Arc<Self>, stream: &mut UnixStream) -> BusError {
         let max_inbound = self.max_inbound();
         loop {
-            let outcome =
-                read_envelope(stream, max_inbound).and_then(|envelope| self.dispatch(envelope));
+            let outcome = read_envelope_fds(stream, max_inbound)
+                .and_then(|(envelope, fds)| self.dispatch(envelope, fds));
             if let Err(err) = outcome {
                 return err;
             }
         }
     }
 
-    fn dispatch(self: &Arc<Self>, envelope: Envelope) -> Result<(), BusError> {
+    /// Descriptors belong to answers and requests; with anything else
+    /// they are closed here.
+    fn dispatch(self: &Arc<Self>, envelope: Envelope, fds: Fds) -> Result<(), BusError> {
         match envelope.kind {
             Kind::Error if envelope.id == 0 => Err(BusError::Remote(envelope.error_code())),
             Kind::Response | Kind::Error => {
-                self.on_answer(envelope);
+                self.on_answer(envelope, fds);
                 Ok(())
             }
             Kind::Event => {
@@ -312,17 +345,17 @@ impl Inner {
                 Ok(())
             }
             Kind::Request => {
-                self.on_request(envelope);
+                self.on_request(envelope, fds);
                 Ok(())
             }
             _ => Ok(()),
         }
     }
 
-    fn on_answer(&self, envelope: Envelope) {
+    fn on_answer(&self, envelope: Envelope, fds: Fds) {
         let id = envelope.id;
         if let Some(waiter) = lock(&self.pending).remove(&id) {
-            let _ = waiter.try_send(Ok(envelope));
+            let _ = waiter.try_send(Ok((envelope, fds)));
             return;
         }
         if envelope.kind != Kind::Error {
@@ -362,7 +395,7 @@ impl Inner {
         current.push(SubscriptionItem::Event(event));
     }
 
-    fn on_request(self: &Arc<Self>, envelope: Envelope) {
+    fn on_request(self: &Arc<Self>, envelope: Envelope, fds: Fds) {
         let id = envelope.id;
         let generation = lock(&self.link).generation;
         let refusal = {
@@ -370,7 +403,7 @@ impl Inner {
             match services.get(&envelope.target) {
                 None => Some(ErrorCode::UnknownService),
                 Some(slot) => {
-                    let request = IncomingRequest::new(self.clone(), generation, envelope);
+                    let request = IncomingRequest::new(self.clone(), generation, envelope, fds);
                     match slot.inbox.try_send(request) {
                         Ok(()) => None,
                         Err(TrySendError::Full(request)) => {

@@ -107,6 +107,9 @@ pub enum BusError {
     /// Something that is not a socket lies at the socket path; it is not
     /// removed.
     NotASocket,
+    /// More open descriptors than one message may carry
+    /// ([`crate::wire::MAX_FDS`]).
+    TooManyDescriptors,
 }
 
 impl fmt::Display for BusError {
@@ -137,6 +140,7 @@ impl fmt::Display for BusError {
             Self::Lagged(lost) => write!(f, "subscription lagged, {lost} event(s) lost"),
             Self::AuthFailed => f.write_str("peer could not be authenticated"),
             Self::AddressInUse => f.write_str("bus socket already in use"),
+            Self::TooManyDescriptors => f.write_str("too many descriptors for one bus message"),
             Self::NotASocket => {
                 f.write_str("socket path is occupied by something that is not a socket")
             }
@@ -179,6 +183,7 @@ impl BusError {
             }
             Self::AuthFailed => ErrorCode::AuthFailed,
             Self::Encode => ErrorCode::BadPayload,
+            Self::TooManyDescriptors => ErrorCode::LimitExceeded,
             _ => ErrorCode::Malformed,
         }
     }

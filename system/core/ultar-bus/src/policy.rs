@@ -16,7 +16,12 @@
 //! identity  = "app.*"
 //! call      = ["settings.get", "notify.post"]
 //! subscribe = ["settings.changed", "shell.mode"]
+//! pass_fd   = ["files.import"]
 //! ```
+//!
+//! `pass_fd` names the calls with which an identity may hand over open
+//! descriptors: as the caller together with the request, as the service
+//! together with the answer. Without it every descriptor is refused.
 
 use crate::error::BusError;
 use crate::identity::Identity;
@@ -43,6 +48,10 @@ pub struct Rule {
     /// Topics or prefixes the identity may subscribe to.
     #[serde(default)]
     pub subscribe: Vec<Pattern>,
+    /// Calls (`service.method`) with which the identity may hand over open
+    /// descriptors: with the request it makes, or with the answer it gives.
+    #[serde(default)]
+    pub pass_fd: Vec<Pattern>,
 }
 
 impl Rule {
@@ -54,6 +63,7 @@ impl Rule {
             call: Vec::new(),
             publish: Vec::new(),
             subscribe: Vec::new(),
+            pass_fd: Vec::new(),
         })
     }
 
@@ -78,6 +88,13 @@ impl Rule {
     /// Allows subscriptions covered by `pattern`.
     pub fn subscribe(mut self, pattern: &str) -> Result<Self, BusError> {
         self.subscribe.push(Pattern::parse(pattern)?);
+        Ok(self)
+    }
+
+    /// Allows open descriptors on calls matching `pattern`
+    /// (`service.method`), see [`Rule::pass_fd`].
+    pub fn pass_fd(mut self, pattern: &str) -> Result<Self, BusError> {
+        self.pass_fd.push(Pattern::parse(pattern)?);
         Ok(self)
     }
 }
@@ -107,6 +124,7 @@ impl Policy {
                 call: any(),
                 publish: any(),
                 subscribe: any(),
+                pass_fd: any(),
             }],
         }
     }
@@ -161,6 +179,21 @@ impl Policy {
         self.rules_for(identity)
             .any(|rule| rule.subscribe.iter().any(|p| p.covers(pattern)))
     }
+
+    /// May `identity` hand over open descriptors on `method` of `service` –
+    /// with the request when it is the caller, with the answer when it is
+    /// the service? Default deny, like everything else.
+    pub fn may_pass_fd(&self, identity: &Identity, service: &str, method: &str) -> bool {
+        let mut rules = self
+            .rules_for(identity)
+            .filter(|rule| !rule.pass_fd.is_empty())
+            .peekable();
+        if rules.peek().is_none() {
+            return false;
+        }
+        let call = format!("{service}.{method}");
+        rules.any(|rule| rule.pass_fd.iter().any(|p| p.matches(&call)))
+    }
 }
 
 #[cfg(test)]
@@ -197,6 +230,24 @@ mod tests {
         assert!(!policy.may_call(&who, "settings", "get"));
         assert!(!policy.may_publish(&who, "a.b"));
         assert!(!policy.may_subscribe(&who, &Pattern::any()));
+        assert!(!policy.may_pass_fd(&who, "files", "open"));
+    }
+
+    #[test]
+    fn descriptors_need_their_own_grant() {
+        let policy = sample().with_rule(
+            Rule::new("app.files")
+                .and_then(|rule| rule.call("files.*"))
+                .and_then(|rule| rule.pass_fd("files.import"))
+                .unwrap(),
+        );
+        let files = id("app.files");
+        assert!(policy.may_pass_fd(&files, "files", "import"));
+        assert!(!policy.may_pass_fd(&files, "files", "open"));
+        // the right to call is not the right to hand descriptors over
+        assert!(policy.may_call(&id("app.phone"), "settings", "get"));
+        assert!(!policy.may_pass_fd(&id("app.phone"), "settings", "get"));
+        assert!(Policy::allow_all().may_pass_fd(&files, "any", "call"));
     }
 
     #[test]

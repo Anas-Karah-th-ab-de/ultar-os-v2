@@ -19,6 +19,19 @@ fn spec(text: &str) -> ServiceSpec {
 }
 
 #[test]
+fn a_service_that_stays_root_on_linux_gets_its_user_only_on_a_kernel_with_rights() {
+    let seat = spec("exec = \"/bin/true\"\nuser = 848\nroot_on_linux = true");
+    let linux = identity(&seat, &env(true)).unwrap().unwrap();
+    assert_eq!((linux.uid, linux.gid), (0, 0));
+    let ultar = Environment {
+        kernel_rights: true,
+        ..env(true)
+    };
+    let own = identity(&seat, &ultar).unwrap().unwrap();
+    assert_eq!((own.uid, own.gid), (848, 848));
+}
+
+#[test]
 fn as_root_every_service_gets_its_ids_set_and_groups_cleared() {
     let root = env(true);
     let plain = identity(&spec("exec = \"/bin/true\""), &root).unwrap();

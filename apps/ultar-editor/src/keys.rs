@@ -15,6 +15,10 @@ pub enum Effect {
     Changed,
     /// Save (Ctrl+S).
     Save,
+    /// Save under a name and place the person chooses in the picker (Ctrl+Shift+S).
+    SaveAs,
+    /// Open a file the person chooses in the picker (Ctrl+O).
+    Open,
     /// Put this text on the clipboard (Ctrl+C, and Ctrl+X after cutting).
     Copy(String),
     /// Ask for the clipboard (Ctrl+V).
@@ -45,7 +49,9 @@ fn ctrl_key(doc: &mut Doc, key: Key, shift: bool) -> Effect {
     let b = &mut doc.buffer;
     match key {
         Key::Char(c) => match c.to_ascii_lowercase() {
+            's' if shift => Effect::SaveAs,
             's' => Effect::Save,
+            'o' => Effect::Open,
             'n' => Effect::New,
             'a' => {
                 b.select_all();

@@ -32,7 +32,7 @@
 #define R_MOUNT 0x1UL
 #define R_FILE_ADMIN 0x200UL
 #define R_CELL_CHOWN 0x4000UL
-#define R_ALL 0xffffUL
+#define R_ALL 0x1ffffUL
 #define APT 42 // the id dpkg gives `_apt`
 
 #define T "/tmp/zb"
@@ -245,6 +245,9 @@ static void cell_chown(void) {
     DENIED(fchown(out, APT, APT), EROFS, "Grenze: fchown eines Deskriptors von vor der Zelle -> EROFS");
     DENIED(fchmod(out, 0777), EROFS, "Grenze: fchmod eines Deskriptors von vor der Zelle -> EROFS");
     DENIED(chown("/dev/null", APT, APT), EPERM, "Grenze: Gerätebaum -> EPERM");
+    // the cell kept DEVICE_NODES (every right but FILE_ADMIN and MOUNT): that right is the host's alone
+    DENIED(chown("/dev/null", 0, APT), EPERM, "Grenze: DEVICE_NODES gilt in einer Zelle nicht (chown root:Gruppe)");
+    DENIED(chmod("/dev/null", 0660), EPERM, "Grenze: DEVICE_NODES gilt in einer Zelle nicht (chmod)");
     CHECK(owner_is(VIEW "/ro/g", 0, 0) && perm_of(VIEW "/ro/g") == 0644, "Grenze: der fremde Baum ist unverändert");
 
     // without the right, and CAP_CHOWN takes it along
@@ -272,7 +275,7 @@ static void sub(void (*fn)(void)) {
 
 int main(void) {
     setvbuf(stdout, NULL, _IOLBF, 0);
-    CHECK(rights() == R_ALL && getuid() == 0, "Vorbereitung: root mit allen Rechten (0xffff, mit CELL_CHOWN und COMPUTE)");
+    CHECK(rights() == R_ALL && getuid() == 0, "Vorbereitung: root mit allen Rechten (0x1ffff, mit CELL_CHOWN, COMPUTE und DEVICE_NODES)");
     mkdir(T, 0755);
     int prep = mkdir(CELL, 0755) == 0 && mkdir(VIEW, 0755) == 0 && mkdir(VIEW "/linux", 0755) == 0 && mkdir(VIEW "/ro", 0755) == 0 &&
                mkdir(AREA, 0755) == 0 && mkdir(OUTSIDE, 0755) == 0 && put(HOSTFILE, "HOST-DATA", 0644) == 0 && put(HOSTRW, "HOST", 0644) == 0 &&

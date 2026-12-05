@@ -26,7 +26,8 @@ Das ist der einzige ehrliche Weg zu „militärisch sicher".
 ### 1.2 Startkette (Vertrauenswurzel)
 ```
 Stock-Bootloader → Stock-Kernel (vbmeta leer) → /init = ultar-stage0 (winzig, statisch)
-   ├─ liest Root-Hash aus /ultar/verity.roothash (+ Signatur verity.sig, ed25519)
+   ├─ liest Root-Hash aus /ultar/verity.conf, erst nach Prüfung von verity.sig (ed25519, Schlüssel in
+   │     stage0 eingebaut) und der Fassungsnummer – docs/integration/verity-start.md
    ├─ richtet dm-verity über die System-Partition ein (device-mapper ioctls)
    │     Hash-Baum liegt als separate Partition/Anhang; Abgleich gegen Root-Hash
    ├─ Hash falsch  → Start verweigert, rote Meldung „System verändert — Start abgebrochen"

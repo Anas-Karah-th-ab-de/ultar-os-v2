@@ -76,14 +76,23 @@ if [ -x $US ] && [ "${MIT_SHELL:-0}" = 1 ]; then
   [ "${DESKTOP_AUTOSTART:-0}" = 1 ] && mkdir -p $R/etc/ultar && printf '%s\n' "${SPRACHE:-de}" > $R/etc/ultar/sprache
 fi
 # Entwickler-Zugang (SSH, statisch) – ENTWICKLER=1, Schlüssel aus ENTWICKLER_SCHLUESSEL (Standard ~/.ssh/*.pub);
-# Wirtsschlüssel bleibt in out/ erhalten, damit der PC das Gerät wiedererkennt
+# Wirtsschlüssel bleibt in out/ erhalten, damit der PC das Gerät wiedererkennt.
+# ENTWICKLER_SCHALTER: abbild (Standard: /etc/ultar/entwickler, Entwicklungsabbild), daten (/data/ultar/entwickler/an
+# und der Schlüssel dort in authorized_keys – wie Entwickler-Einstellung und Installer es hinterlassen) oder ohne
+# (Programm und Schlüssel, aber kein Schalter: so sieht ein ausgeliefertes System aus – der Kern startet nichts)
 USSH=target/x86_64-unknown-linux-gnu/release/ultar-sshd
 if [ -x $USSH ] && [ "${ENTWICKLER:-0}" = 1 ]; then
   cp $USSH $R/usr/bin/ultar-sshd
   mkdir -p $R/etc/ultar $R/data/ultar/entwickler
-  printf '# Entwickler-Zugang an (SSH, Port 2222, nur Schlüssel)\n' > $R/etc/ultar/entwickler
-  : > $R/etc/ultar/entwickler.keys
-  for k in ${ENTWICKLER_SCHLUESSEL:-$HOME/.ssh/*.pub}; do [ -f "$k" ] && cat "$k" >> $R/etc/ultar/entwickler.keys; done
+  KEYS=$R/etc/ultar/entwickler.keys
+  case "${ENTWICKLER_SCHALTER:-abbild}" in
+    abbild) printf '# Entwickler-Zugang an (SSH, Port 2222, nur Schlüssel)\n' > $R/etc/ultar/entwickler ;;
+    daten) : > $R/data/ultar/entwickler/an; KEYS=$R/data/ultar/entwickler/authorized_keys; chmod 700 $R/data/ultar/entwickler ;;
+    ohne) ;;
+    *) echo "ENTWICKLER_SCHALTER: abbild, daten oder ohne" >&2; exit 2 ;;
+  esac
+  : > $KEYS; chmod 600 $KEYS
+  for k in ${ENTWICKLER_SCHLUESSEL:-$HOME/.ssh/*.pub}; do [ -f "$k" ] && cat "$k" >> $KEYS; done
   [ -f $OUT/entwickler-host_ed25519 ] || ssh-keygen -q -t ed25519 -N "" -C ultar-kern -f $OUT/entwickler-host_ed25519
   cp $OUT/entwickler-host_ed25519 $R/etc/ultar/entwickler.host
   chmod 600 $R/etc/ultar/entwickler.host

@@ -13,7 +13,7 @@ Eine Phase ist erst fertig, wenn ihre Abnahme als Test im CI läuft (`tools/kern
 | **S4 Kern-Speicher und Aufrufe** | KPTI auf betroffenen CPUs; Systemaufruf-Filter je Zelle und Dienst; `prlimit` wirksam; CPU-Grenzen in Speichergruppen | Systemaufruf-Fuzzing ohne Kernabsturz; gefilterter Aufruf → `EPERM`; Grenzen werden gelesen und erzwungen | – |
 | **S5 Helfer und Fernsteuerung** | `ultar-agentd` und Fernsteuerung (`ultar-sshd`, `screend`) nur mit erklärten Rechten und Handles; Bestätigung an Aktion **und** Parameter gebunden; Fernsteuerung vor der Produktion auf Ansehen + bestätigte Eingabe begrenzt | Test: gefährliche Aktion ohne Bestätigung → abgelehnt; nach der Bestätigung geänderte Parameter → abgelehnt; jede Aktion im Protokoll | S1, S2 |
 | **S6 Schlüssel** | Hauptschlüssel offline (Hardware-Token oder Rechner ohne Netz); VPS nur mit delegierten, ablaufenden, widerrufbaren Unterschlüsseln; getrennt für Loader, Kern, System, Store-Pakete; Widerrufsliste auf dem Gerät | Test: mit VPS-Unterschlüssel signierter Loader/Kern wird abgelehnt; abgelaufener oder widerrufener Unterschlüssel wird abgelehnt; Rotation ohne Neuinstallation | – |
-| **S7 Integrität und Protokoll** | Verity-Wurzel aus dem Slot-Datensatz in stage0 prüfen (boot-ab K5); Rollback-Index (TPM oder EFI-Variable); Hardware-Watchdog; manipulationsgeschütztes Sicherheitsprotokoll (Rechte, Handles, Netz, Geräte, Helfer) | Test: verändertes System-Abbild startet nicht; ältere Version wird abgelehnt; Protokolleintrag lässt sich nicht unbemerkt löschen | S6 |
+| **S7 Integrität und Protokoll** | Verity-Wurzel aus dem Slot-Datensatz in stage0 prüfen (boot-ab K5); Rollback-Index (TPM oder EFI-Variable) – *Vorstufe gebaut 04.12.: Linux-`stage0` prüft `verity.sig` gegen den eingebauten Schlüssel und führt einen Zähler auf der Platte (`docs/integration/verity-start.md`); K5 und der Zähler in Hardware bleiben offen*; Hardware-Watchdog; manipulationsgeschütztes Sicherheitsprotokoll (Rechte, Handles, Netz, Geräte, Helfer) | Test: verändertes System-Abbild startet nicht; ältere Version wird abgelehnt; Protokolleintrag lässt sich nicht unbemerkt löschen | S6 |
 | **S8 Secure Boot je Gerät** | PC/Beelink: eigene PK/KEK/db, signierter Loader, TPM-Messung; A30: kein harter Vertrauensanker (offener Bootloader) – im Bedrohungsmodell ausgewiesen | Beelink: unsignierter Loader startet nicht | S6 |
 
 Begründung der Reihenfolge: S1 zuerst, weil jeder Root-Dienst mit Netzkontakt jede spätere Capability umgeht. S3
@@ -22,19 +22,168 @@ größte Lücke. S6 vor S7/S8, weil Integrität nur so stark ist wie ihr Schlüs
 
 ## S1 im Einzelnen (Stand main fb320e9)
 
+**Stand 04.12.2026:** Von den Diensten dieser Tabelle sind nur noch `seat`, `updated`, `firstboot` und `verbund`
+im Baum; alle anderen sind gestrichen. Die geltende Liste mit Gründen steht unter „Stand 7.2“.
+
 Root-Dienste nach Risiko (aus `rootfs/etc/ultar/services/*.toml` und `ROOT_ALLOWED`):
 
 | Gruppe | Dienste | Grund laut Datei | Weg zur eigenen uid |
 |---|---|---|---|
-| **A – Netzkontakt** | `net` | Adressen/Routen setzen, DHCP auf Port 68, wpa_supplicant über den Compat-Läufer | Adress-/Routen-Teil als kleiner Helfer mit `net_admin`; DHCP und WLAN als eigene uid; Port 68 über Recht statt uid 0 |
+| **A – Netzkontakt** | `net` | Adressen/Routen setzen, DHCP auf Port 68, wpa_supplicant über den Compat-Läufer | Adress-/Routen-Teil als kleiner Helfer mit `net_admin`; DHCP und WLAN als eigene uid; Port 68 über Recht statt uid 0. Erledigt 04.12.: Dienst mit dem alten Linux-Abbild gestrichen; `netd` (uid 826) macht DHCP und WLAN – siehe „Stand 7.2“ |
 | | `verbund` | tauscht Bildschirm und Dateien über root-eigene Dateien der Oberfläche in `/run/ultar` | Oberfläche legt die Dateien für eine Gruppe an; danach eigene uid ohne Recht |
 | | `entwickler` | Verwaltungs-Shell über SSH (fast alle Rechte) | nur in Entwicklungsabbildern; im Release nicht enthalten |
 | **B – Oberfläche** | `ui` | lädt Treiber, WLAN, Zellen, Pakete, Uhr, Neustart, Apps beenden, fb0 | jede Aufgabe zum zuständigen Dienst über den Bus (`drivers`, `netd`, `launcher`, `foreign`, `settingsd`, `powerd`, `compositor`) |
-| **C – System, dauerhaft** | `seat`, `updated`, `drivers`, `compat-bind`, `netzregeln`, `modem`, `ril` | Gerätenoden, A/B-Rohpartitionen, Module, Bind-Mount, Brandmauer, Modem | Kern: Rohpartitionen und Noden mit eigener Gruppe/Recht statt „nur root“; dann eigene uid |
+| **C – System, dauerhaft** | `seat`, `updated`, `compat-bind`, `modem` (`drivers`, `netzregeln`, `ril` am 04.12. gestrichen) | Gerätenoden, A/B-Rohpartitionen, Module, Bind-Mount, Brandmauer, Modem | Kern: Rohpartitionen und Noden mit eigener Gruppe/Recht statt „nur root“; dann eigene uid |
 | **D – Handy-Hersteller-HAL** | `fingerabdruck`, `gnss` | Hersteller-HAL in chroot | bleiben vorerst (nur `phone`), abgeschottet in Zelle |
 | **E – manuell/Test** | `selftest`, `tontest`, `webtest`, `wifitest`, `shell`, `llm-compat`, `firstboot` | Testläufe, Einmal-Einrichtung | nicht im Release-Abbild oder einmalig vor dem ersten Login |
 
 Erste Umsetzungsschritte: (1) `verbund` – Gruppe für `/run/ultar/shell.fern` und `bildschirm.raw`, Dienst auf eigene
-uid; (2) `net` aufteilen; (3) Release-Abbild ohne Gruppe E und `entwickler`; (4) `ui` Aufgabe für Aufgabe abbauen.
+uid; (2) `net` aufteilen – entfallen, Dienst gestrichen (04.12.); (3) Release-Abbild ohne Gruppe E und `entwickler`; (4) `ui` Aufgabe für Aufgabe abbauen.
 Offen zu klären: ob `ui` in der Desktop-Ausgabe neben `ultar-desktop` überhaupt noch gestartet wird (beide Dateien
 nennen `desktop` in `editions`).
+
+### Stand 7.2 (04.12.2026): Dienste ohne eigenen Benutzer
+
+**Ergebnis (Stand 04.12.2026 nachts, zweite Runde, Zweig `offen/sshd-seat`):** Im Baum sind noch **drei** Dienste ohne eigenen Benutzer
+beschrieben: `updated`, `firstboot`, `verbund`. Jeder steht mit drei prüfbaren Angaben in `ROOT_ALLOWED`
+(`ultar-init/tests/shipped_services.rs`) und wortgleich in seiner Dienstdatei (`# root:` Vorrecht, `# root-why:`
+warum kein einzelnes Kern-Recht reicht, `# root-until:` was fehlen muss, damit root entfällt). Der Test schlägt fehl,
+wenn ein Dienst ohne Benutzer keinen Eintrag hat, ein Eintrag keinen root-Dienst mehr hat, ein Grund fehlt oder in
+der Datei anders lautet. Kein Dienst hält mehr alle Rechte. In den Release-Abbildern (`tools/vm/make-vmware.sh`,
+`SERVICES_UP`) läuft auf dem Ultar-Kern als root nur noch `updated`, im Installationsabbild einmalig `firstboot`.
+
+**`seat` hat einen eigenen Benutzer** (`seatd`, 848, in keiner Gruppe) mit dem einen neuen Kern-Recht
+`device_nodes` (Bit 16, siehe „Kern-Recht `device_nodes`“ unten). Auf Linux (A30-Baum) bleibt der Dienst root
+(`root_on_linux = true`, begründet in `LINUX_ROOT_ALLOWED` und als `# root-on-linux:` in der Dienstdatei), weil dort
+kein Recht den Wechsel der uid überlebt.
+
+Die erste Runde (04.12. tagsüber) lief ohne Abbild-Bau und ohne QEMU; sie hat nur gestrichen und begründet. Die zweite Runde
+(04.12. nachts) hat den Kern geändert und in QEMU belegt – was gelaufen ist, steht unter „Belege der zweiten Runde“.
+
+| Dienst | Folge | Wer startet ihn | Benutzer oder Grund für root | Was nötig wäre, um root loszuwerden |
+|---|---|---|---|---|
+| `seat` | **eigener Benutzer** (04.12.) | Release-Abbild, Installationsabbild, A30-Baum | Ultar-Kern: Benutzer `seatd` (848), keine Gruppe, einziges Recht `device_nodes` – setzt Gruppe und Modus der Sitz-Noden unter `/dev` (root:seat 0660) und meldet Eingabeknoten neu an. Linux (A30): bleibt root (`root_on_linux`), weil `CAP_CHOWN`/`CAP_FOWNER` beim uid-Wechsel verloren gehen | **A30:** Rechte als Capabilities über den uid-Wechsel (Offen 5), dann entfällt `root_on_linux`. Die Lampen-Datei unter `/sys` setzt der Dienst nur auf Linux (der Ultar-Kern lässt `chown` in `/sys` für niemanden zu) |
+| `updated` | root bleibt | Release-Abbild (nicht A30) | schreibt den inaktiven A/B-Bereich und die Startsteuerung (`ULTAR-BOOTCTL`, `ultar-kernel-a/b`, `ultar-system-a/b`). Kern-Stelle: `kernel/ultar-kern/src/rawpart.rs`, `open()` (Zeile 257–259): `!raw_right \|\| euid != 0` → `EACCES` – verlangt wird uid 0 **und** `raw_device`; weder das Recht allein noch eine Gruppe öffnet die Knoten (anders als die Installer-Platten, `open_installer()`, die Benutzer/Gruppe 840 prüfen) | **Kern:** `rawpart::open` nach dem Muster von `open_installer` auf Gruppe 841 + `raw_device` umstellen (eine Zeile). **Beleg fehlt:** `ab-test.sh` startet `ultar-updated` über `ab-agent` als root, nicht über die Dienstdatei – der Lauf mit eigener uid braucht erst einen Test. Dann Benutzer 841 |
+| `firstboot` | root bleibt | Installationsabbild, einmal vor dem ersten Login; `installer-e2e.sh` | liest und löscht die Antworten des Installers in `ULTAR-BOOTCTL` (dieselbe Kern-Stelle `rawpart.rs` `open()`: uid 0 und `raw_device`) und übergibt die erste Kontodatei an `authd` (Besitzer 813, braucht `file_admin`) | **Kern:** wie `updated`; dazu übernimmt `authd` seine Kontodatei aus einem Übergabe-Ordner. Dann eigene uid ohne `file_admin`. Solange `file_admin` nötig ist, wäre eine eigene uid kein Gewinn |
+| `verbund` | root bleibt | nur die Kern-Testplatte (`tools/kern-test/make-test-disk.sh`), kein Release-Abbild | tauscht Bildschirm und Dateien über `/run/ultar/shell.fern` und `bildschirm.raw`, die `ultar-shell` als root ohne Gruppenzugriff anlegt; schreibt nach `/data/Empfangen`. Hält kein Kern-Recht, braucht nur root als Besitzer dieser Dateien | `ultar-shell` legt die beiden Dateien für eine Gruppe an (oder der Austausch geht über Bus-Aufrufe des Compositors). Dann Benutzer und Gruppe `verbund`. Kein Kern-Recht nötig |
+| `compat-bind` | gestrichen | niemand (nur altes Linux-Abbild, A30) | – | kommt `/data/compat` am A30 zurück: Bind-Mount braucht auf Linux `CAP_SYS_ADMIN` über den uid-Wechsel |
+| `entwickler` | gestrichen | niemand; den Entwickler-Zugang startet der Kern selbst (`ultar-sshd`, wenn eingeschaltet) | – | steht jetzt in der Liste der vom Kern gestarteten Programme (unten), geprüft durch `ultar-init/tests/kernel_started.rs` |
+| `fingerabdruck`, `gnss` | gestrichen | niemand (nur altes Linux-Abbild, A30) | – | Skripte bleiben (`tools/android-fp`, `tools/android-gnss`). Neue Dienstdatei nur mit Begründung: Hersteller-Dienste erwarten uid 0, chroot/mount/chmod brauchen Capabilities über den uid-Wechsel oder eine Zelle mit eigenem Benutzer-Namensraum |
+| `modem` | gestrichen | niemand (nur altes Linux-Abbild, A30) | – | Programm `ultar-modem` bleibt. Neue Dienstdatei: Gruppe für die Modem-Noden, `mount` als Capability über den uid-Wechsel |
+| `llm-compat` | gestrichen | niemand (Rückfall von Hand) | – | `llm` (uid 810) ist der Dienst |
+| `ui` | gestrichen | niemand; das Release-Abbild hat kein `ultar-shell`, die Testmedien starten es ohne diese Datei | – | Programm `ultar-shell` bleibt für Installationsmedium und Testplatte |
+| `shell` | gestrichen | niemand (Rettungseintrag des alten Abbilds) | – | – |
+| `selftest`, `tontest`, `webtest`, `wifitest` | gestrichen | niemand (Testläufe des alten Abbilds), samt `selftest.sh`, `wifitest.sh` | – | – |
+| `net`, `drivers`, `netzregeln`, `ril` | gestrichen (erste Runde) | niemand | – | `netd` (uid 826) ersetzt `net`; Mobilfunk am A30 braucht eine neue Dienstdatei für `ultar-ril` (Gruppe für die Modem-Noden, `net_admin` über den uid-Wechsel) |
+
+Mit dem alten Linux-Abbild gestrichen (erste Runde): `scripts/build-initramfs.sh`, `build-pc-image.sh`,
+`make-release.sh`, `run-qemu.sh`, `ui-test.py`, der Ordner `editions/` (5 root-Dienste), der Zweig `DESKTOP_IMG` in
+`tools/kern-test/make-install-medium.sh`, die initramfs-Schritte und der Lauf `pc-images` in
+`.github/workflows/release.yml`. Die Programme `ultar-net`, `ultar-ril`, `ultar-compat`, `zelle`, `ultar-modem`,
+`ultar-sshd`, `ultar-shell` und der Bus-Zugang `system.ril` bleiben.
+
+Nachgezogen: Die Intel-Bluetooth-Firmware legt jetzt `tools/vm/bt-firmware.sh` ins Systemabbild (vorher nur im
+gestrichenen PC-Abbild-Skript). Updates alter A30-Installationen entfallen (Entscheidung des Inhabers): Ultar Flash
+erwartet weiter `ultar-initramfs-aarch64.cpio.gz`, `ultar-shell/src/update.rs` und `rootfs/etc/ultar/update.toml`
+suchen weiter `ultar-initramfs-<arch>.cpio.zst` – beides baut niemand mehr, der Code steht mit Vermerk noch da.
+
+**Auf dem Linux-Kern überlebt kein Recht den Wechsel der uid.** Auf dem Ultar-Kern hängen Rechte nicht an der uid
+(`isolation/rights.rs`), der Starter lässt genau die erklärten übrig. root ohne `file_admin` besteht dort nur noch
+die Prüfungen für Dateien, die root gehören (`perm.rs`, `allows()`: Besitzer-Bits) – und ist der Einzige, für den
+der Kern die A/B-Rohnoden öffnet. Auf Linux setzt der Starter nur die uid (`ultar-init/src/launch.rs`): ein Dienst
+mit eigener uid hat dort keine Capability mehr. Linux ist nur noch der Kern des A30-Baums.
+
+#### Kern-Recht `device_nodes` (04.12.2026)
+
+17. Recht, Bit 16 (`kernel/ultar-kern/src/isolation/rights.rs`; das Feld ist 64 Bit breit, `ALL` = `0x1ffff`). Die
+Prüfung steht in `perm/dev.rs` (`node_admin`, `node_change`) und `perm.rs` (`target`, `chmod_host`, `chown_host`):
+
+| Erlaubt | Nicht erlaubt |
+|---|---|
+| `chmod`/`chown` auf einem Geräteknoten unter `/dev`, dessen Besitzer/Gruppe/Modus über das Öffnen entscheidet (`input/event*`, `fb*`, `dri/card*`, `null` …) | gewöhnliche Dateien, `/proc`, `/sys`, jeder andere Baum (`EPERM`) |
+| Gruppe setzen – nur auf eine Gruppe, der der Halter **nicht** angehört | Besitzer ändern (bleibt root; root als Besitzer öffnet nichts), Knoten an die eigene Gruppe geben |
+| Modus setzen – Bits für „alle“ dürfen nur gleich bleiben oder schrumpfen | Bits für „alle“ erweitern, Set-Id-Bits (werden verworfen) |
+| Eingabeknoten neu anmelden (`/sys/class/input/eventN/uevent`; vorher `file_admin`) | Knoten, die der Kern selbst bewacht: `/dev/ultar/…` (Dienstknoten mit eigenem Recht, A/B-Rohnoden, Installer-Platten), Terminals `/dev/pts/…` |
+| | das Gerät selbst öffnen: der Halter kommt durch nichts, was er setzt, an ein Gerät |
+| | alles aus einer Zelle heraus: in einer eingeengten Sicht gilt das Recht nicht (`zellbind`: `EPERM`) |
+
+Wer es halten darf, steht fest in `ultar-init` (`DEVICE_NODE_SERVICES = ["seat"]`); der Launcher lehnt es für Pakete
+ab (`INTERNAL_RIGHTS`). `PR_CAPBSET_DROP(CAP_CHOWN)` gibt es mit ab. Restrisiko: Der Halter kann Knoten wie
+`/dev/null` für alle sperren (Störung, kein Zugewinn) und Sitz-Knoten einer fremden Gruppe geben (braucht einen
+zweiten übernommenen Dienst in dieser Gruppe).
+
+#### Vom Kern selbst gestartete Programme
+
+Der Kern startet Programme über genau drei Aufrufe (`proc::spawn`, `spawn_hintergrund`, `spawn_init`); jedes
+beginnt als uid 0 mit allen 17 Rechten (`isolation/mod.rs`, `Isolation::initial`). Die Liste `KERNEL_STARTED` in
+`system/core/ultar-init/tests/kernel_started.rs` führt jede Aufrufstelle mit Bedingung und Begründung; der Test
+liest die Kern-Quellen und schlägt fehl, wenn eine Stelle dazukommt, wegfällt, ein vierter Startaufruf entsteht
+oder der Entwickler-Zugang nicht mehr hinter seinem Schalter steht.
+
+| Programm | Aufruf (Datei) | Startet wann | Warum root mit allen Rechten |
+|---|---|---|---|
+| `ultar-init` (PID 1) | `spawn_init` ×2 (`shell.rs`: `init_starten`, Konsolenbefehl `init`; `install.rs` und `main.rs` rufen `init_starten`) | installiertes System mit `/etc/ultar/session` = `init`; Konsolenbefehl nur bei offener Konsole | Dienstverwalter: gibt jedem Dienst Benutzer und Rechte seiner Dienstdatei und legt den Rest ab |
+| `ultar-shell` | `spawn` (`shell.rs`: `desktop_starten`) | nur wenn kein Dienstverwalter startete und ein Bildschirm da ist (Installationsmedium, Testplatte) | das Release-Abbild enthält kein `ultar-shell` |
+| beliebiges Programm von der Kern-Konsole | `spawn` (`shell.rs`: `run_program`) | nur bei offener Konsole: Testabbild, Installationsmedium oder Entwickler-Zugang an (`console_open`, `konsole-zu.sh`) | Test- und Installationsmedien sind in der Hand dessen, der sie startet |
+| **`ultar-sshd`** (Entwickler-Zugang, Port 2222) | `spawn_hintergrund` (`shell.rs`: `entwickler_starten`) | nur mit Schalter: `/etc/ultar/entwickler` (Entwicklungsabbild) oder `/data/ultar/entwickler/an`, und kein `…/aus` (`fs::developer`); lauscht erst, wenn ein Schlüssel erlaubt ist | gewollte root-Shell des Entwicklers: Sitzungen laden Treiber, schreiben die Kern-Partition, starten neu; Rechte können nur schrumpfen, also hält der Lauscher, was eine Sitzung braucht. Ausgeliefert ohne Schalter: startet nicht |
+| `/bin/sh` (Aufzeichnung des Fern-Tests) | `spawn_hintergrund` (`ferntest.rs`) | nur Laborkern (cargo-Feature `ferntest`) **und** Datei `ultar/ferntest` auf einer Startpartition | im ausgelieferten Kern nicht enthalten (`ferntest_off.rs`) |
+| Kern-Prüfprogramme (`kerntest`, `rechtetest` …) | `spawn` ×4 (`selftest.rs`) | nur mit `ultar-kern/selbsttest.txt` auf der FAT-Startpartition oder Feature `remote-test` | Selbsttest der Testabbilder; im Release weder Datei noch Programme |
+
+#### Entwickler-Zugang `ultar-sshd`: wie er läuft
+
+Festgestellt am Quelltext, am Testgerät (192.168.100.70, nur lesend) und in QEMU (`ssh-e2e.sh`, Schritt i):
+
+| Frage | Befund | Beleg |
+|---|---|---|
+| uid, Gruppe, Rechte des Dienstes | uid 0, gid 0, alle Rechte (`1ffff`), Ressourcen-Gruppe 1 (`SYSTEM`) | `shell.rs` `entwickler_starten` → `proc::spawn_hintergrund`; Gerät: `/proc/ultar/rechenzeit` zeigt `ultar-sshd` pid 2 Gruppe 1; QEMU: `/proc/ultar/rechte` |
+| Als wer laufen Sitzungen | uid 0, alle Rechte (erben vom Dienst; kein Benutzerwechsel, der Anmeldename wird nicht ausgewertet) | Gerät: `id` → `uid=0(root) gid=0(root)`; `ultar-sshd/src/main.rs` `starten()`; QEMU: `UltarRights: 1ffff` |
+| Wann startet er | nur wenn `fs::developer()` beim Start des Kerns gilt und das Programm da ist; kein Laborbau nötig. Ohne Schalter kein Prozess, kein offener Port in der Brandmauer | `shell.rs`, `fs.rs`; QEMU: `ssh-e2e.sh` Schritt j (Abbild mit Programm und Schlüssel, ohne Schalter) |
+| Wer darf sich anmelden | nur öffentliche Schlüssel aus `/data/ultar/entwickler/authorized_keys` (Ordner root 0700) und `/etc/ultar/entwickler.keys`; kein Kennwort, keine Tastatur-Abfrage | `main.rs` `erlaubte_schluessel`, `MethodSet` nur `PublicKey`; QEMU: fremder Schlüssel und Kennwort abgewiesen |
+| Werkzeuge | `kernlog`, `info` immer; Bildschirmfoto, Tippen, Wischen, Fernbild nur mit `sharing.remote_control = true` (bei jedem Befehl gelesen) | `ultar-sshd/src/steuern.rs`, `fernbild.rs` |
+
+Nicht verringert, mit Grund: Ein Lauscher mit eigenem Benutzer könnte keine root-Sitzung mehr starten (Rechte
+schrumpfen nur). Eine Trennung in rechtlosen Lauscher und privilegierten Helfer wäre nur dann ein Gewinn, wenn der
+Helfer die Anmeldung selbst nachprüft (Signatur über die Sitzungskennung); das gibt `russh` dem Dienst nicht
+heraus. Bis dahin gilt: root ist für den Entwickler-Zugang gewollt, er steht in der Liste und startet ausgeliefert
+nicht.
+
+**Offener Befund daraus:** Ein Dienst mit uid 0 ohne `file_admin` (`updated`) darf in root-eigene Ordner
+schreiben, also auch `/data/ultar/entwickler/an` und `authorized_keys` anlegen – nach dem nächsten Neustart wäre
+das eine root-Shell mit allen Rechten. Das schließt erst `updated` mit eigener uid (Offen 1).
+
+#### Belege der zweiten Runde (04.12.2026, Bauserver, QEMU)
+
+Alle Läufe mit dem Kern dieses Zweigs (`IMG=1 scripts/build-kern.sh`), eigene Variablen-Datei.
+
+| Lauf | Ergebnis | Belegt |
+|---|---|---|
+| `rechtetest` (in der Grundprüfung) | `RECHTETEST: ALLES OK`, 20 Prüfungen „Knoten“ | mit `device_nodes` (uid 848): `chmod` 0666→0660 und `chown` root:812 auf `/dev/random` gehen; Besitzer ändern, eigene Gruppe, Bits für alle erweitern, gewöhnliche Datei, `/dev/ultar/uinput`, `/proc/uptime` → `EPERM`; Halter öffnet das Gerät nicht (`EACCES`), Mitglied der Gruppe öffnet es; ohne das Recht nichts, auch keine Neuanmeldung über `uevent` |
+| Grundprüfung aus `ci.sh` (erster Start, `qtest.py` mit `busck`) | 13 von 13 Zeilen | `kerntest`, `busck`, `zelltest`, `rechtetest`, `geraetetest`, `weckertest`, `spawntest`, `fenstertest`, `bttest uinput`, `avxtest`, `schutztest`, `fdtest`, alle Geräte mit Treiber |
+| `zell-bind-e2e.sh` | `ZELL-BIND: ALLES OK` | eine Zelle, die `device_nodes` behalten hat, ändert keinen Geräteknoten (`EPERM`) |
+| `desktop-e2e.sh` | `DESKTOP: ALLES OK` | `seat` läuft als uid 848, meldet `kept`; `/dev/fb0` und 4 Eingabeknoten sind root:812 0660 (neue Prüfung in `desktoptest`); Compositor zeigt, Sperre, Tastatur gehen |
+| `dienste-e2e.sh` | `DIENSTE: ALLES OK` | 12 Dienste, jeder endet mit Code 0 |
+| `ssh-e2e.sh` | `SSH: ALLES OK` | wie bisher (Befehl, scp, sftp, fremder Schlüssel und Kennwort abgewiesen); neu: Sitzung und Dienst uid 0 mit `1ffff`; Abbild ohne Schalter: kein Start, Port 2222 stumm; Abbild mit `/data/ultar/entwickler/an`: erreichbar |
+| `konsole-zu.sh` | `KONSOLE-ZU: ALLES OK (17 checks)` | installiertes System ohne Entwickler-Zugang: Kern-Konsole zu |
+| `devd-qemu.sh`, `grenztest` | `DEVD-QEMU: ALLES OK`, `GRENZTEST: ALLES OK` | `ultar-devd-seat --once` als root; Rechte-Maske `0x1ffff` in den Prüfprogrammen |
+| `cargo test` | `ultar-init`, `ultar-service`, `ultar-launcher`, `ultar-devd`, `ultar-check`, `ultar-busd`, `ultar-logd`, `ultar-desktop` grün | `shipped_services.rs` (11 Tests), `kernel_started.rs` (3 Tests) |
+
+Nicht gelaufen: A30 (Linux) – dort ändert sich nichts (`root_on_linux`), belegt nur durch den Test in
+`start_tests.rs`. Echte Hardware: keine. `ab-test.sh`, `installer-e2e.sh`: nicht gelaufen (`updated`, `firstboot`
+unverändert bis auf den Begründungstext).
+
+Offen, in dieser Reihenfolge:
+
+1. **`updated` mit eigener uid** (schließt auch den Befund oben): `rawpart::open` auf Gruppe 841 + `raw_device`,
+   ein Test, der `ultar-updated` über seine Dienstdatei startet, dann Benutzer 841. Danach `firstboot`
+   (`authd` übernimmt die Kontodatei aus einem Übergabe-Ordner).
+2. **`ultar-sshd` trennen** (S5): rechtloser Lauscher, Helfer prüft die Signatur selbst; Schalter `sharing.ssh`
+   über den Bus. Strenge Prüfung der Schlüsseldateien (Besitzer root, nicht für andere schreibbar) im Dienst.
+3. **Rechte in `/proc`:** `/proc/<pid>/status` zeigt jetzt die echten Kennungen und `UltarRights`,
+   `/proc/ultar/rechte` alle Prozesse – ein Test „nach dem Start des Desktops hält kein Prozess außer den
+   gelisteten uid 0 oder Rechte“ (Abnahme S1) lässt sich darauf bauen.
+4. **`verbund`:** Gruppe für die Austauschdateien in `ultar-shell`, dann eigene uid (kein Kern-Recht nötig).
+5. **`ultar-init` auf Linux (nur A30):** erklärte Rechte als Capabilities über den uid-Wechsel behalten
+   (`PR_SET_KEEPCAPS`, `capset`, Ambient-Satz). Das gibt auf dem A30 auch den rund 30 Diensten mit eigener uid ihre
+   erklärten Rechte, die sie dort heute nicht haben. Voraussetzung für Modem, Funk, Fingerabdruck und GNSS am A30.
+6. `scripts/make-compat.sh` (Ubuntu-Bereich) hat keinen Aufrufer mehr; für die WLAN-Firmware gibt es im
+   Release-Bau keinen Schritt wie für Bluetooth.

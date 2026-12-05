@@ -4,6 +4,7 @@
 
 use super::observe::{BrokerEvent, BrokerObserver};
 use crate::error::ErrorCode;
+use crate::fds::Fds;
 use crate::identity::Identity;
 use crate::sync::lock;
 use crate::topic::Pattern;
@@ -21,6 +22,16 @@ pub(crate) type ConnId = u64;
 /// One encoded frame, shared between all receivers of an event.
 pub(crate) type Frame = Arc<Vec<u8>>;
 
+/// One queued frame and the open descriptors that leave with it. They are
+/// closed when this is dropped – sent or not.
+pub(crate) struct Outgoing {
+    pub(crate) frame: Frame,
+    pub(crate) fds: Fds,
+}
+
+/// Descriptors that may wait in the queue of one connection.
+const MAX_FDS_WAITING: usize = 16;
+
 /// Number of pending requests above which expired ones are purged.
 const PURGE_THRESHOLD: usize = 256;
 /// Shortest time between two purges.
@@ -32,6 +43,8 @@ pub(crate) struct LinkControl {
     stream: Arc<UnixStream>,
     reason: Mutex<Option<ErrorCode>>,
     closing: AtomicBool,
+    /// Descriptors in the connection's queue.
+    fds_waiting: AtomicUsize,
 }
 
 impl LinkControl {
@@ -40,7 +53,26 @@ impl LinkControl {
             stream,
             reason: Mutex::new(None),
             closing: AtomicBool::new(false),
+            fds_waiting: AtomicUsize::new(0),
         }
+    }
+
+    /// Counts `count` more descriptors as waiting for this connection;
+    /// `false` when they would be more than [`MAX_FDS_WAITING`].
+    pub(crate) fn reserve_fds(&self, count: usize) -> bool {
+        let fits = |waiting: usize| {
+            waiting
+                .checked_add(count)
+                .filter(|total| *total <= MAX_FDS_WAITING)
+        };
+        self.fds_waiting
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, fits)
+            .is_ok()
+    }
+
+    /// `count` descriptors left the queue.
+    pub(crate) fn release_fds(&self, count: usize) {
+        self.fds_waiting.fetch_sub(count, Ordering::SeqCst);
     }
 
     /// Records why the connection ends; the first reason wins.
@@ -76,7 +108,7 @@ impl LinkControl {
 /// Everything the broker knows about one authenticated connection.
 pub(crate) struct ConnEntry {
     pub(crate) identity: Identity,
-    pub(crate) queue: SyncSender<Frame>,
+    pub(crate) queue: SyncSender<Outgoing>,
     pub(crate) control: Arc<LinkControl>,
     /// Listener the connection came in on (limits are per listener).
     pub(crate) listener: usize,
@@ -100,6 +132,8 @@ pub(crate) struct Pending {
     pub(crate) caller_id: u64,
     pub(crate) service: ConnId,
     pub(crate) expires: Instant,
+    /// The policy lets the service hand descriptors back with its answer.
+    pub(crate) returns_fds: bool,
 }
 
 /// Outcome of putting a frame into a connection's queue.
@@ -155,6 +189,12 @@ impl State {
 
     /// Tries to queue a frame without any consequence for a full queue.
     pub(crate) fn try_queue(&self, conn: ConnId, frame: Frame) -> Queued {
+        self.try_queue_fds(conn, frame, Fds::new())
+    }
+
+    /// Like [`Self::try_queue`], with the descriptors that leave with the
+    /// frame. When the frame is not queued they are closed here.
+    pub(crate) fn try_queue_fds(&self, conn: ConnId, frame: Frame, fds: Fds) -> Queued {
         let Some(entry) = self.conns.get(&conn) else {
             return Queued::Gone;
         };
@@ -167,15 +207,21 @@ impl State {
         if waiting > 0 && waiting.saturating_add(len) > self.queue_bytes {
             return Queued::Full;
         }
+        let count = fds.len();
+        if !entry.control.reserve_fds(count) {
+            return Queued::Full;
+        }
         entry.queued.fetch_add(len, Ordering::SeqCst);
-        match entry.queue.try_send(frame) {
+        match entry.queue.try_send(Outgoing { frame, fds }) {
             Ok(()) => Queued::Yes,
             Err(TrySendError::Full(_)) => {
                 entry.queued.fetch_sub(len, Ordering::SeqCst);
+                entry.control.release_fds(count);
                 Queued::Full
             }
             Err(TrySendError::Disconnected(_)) => {
                 entry.queued.fetch_sub(len, Ordering::SeqCst);
+                entry.control.release_fds(count);
                 entry.control.hang_up();
                 Queued::Gone
             }
@@ -184,7 +230,12 @@ impl State {
 
     /// Queues a frame; a receiver whose queue is full is dropped as slow.
     pub(crate) fn deliver(&mut self, conn: ConnId, frame: Frame) {
-        if self.try_queue(conn, frame) != Queued::Full {
+        self.deliver_fds(conn, frame, Fds::new());
+    }
+
+    /// Like [`Self::deliver`], with the descriptors that leave with the frame.
+    fn deliver_fds(&mut self, conn: ConnId, frame: Frame, fds: Fds) {
+        if self.try_queue_fds(conn, frame, fds) != Queued::Full {
             return;
         }
         if let Some(entry) = self.conns.get(&conn) {
@@ -199,8 +250,13 @@ impl State {
 
     /// Encodes and delivers an envelope.
     pub(crate) fn send(&mut self, conn: ConnId, envelope: &Envelope) {
+        self.send_fds(conn, envelope, Fds::new());
+    }
+
+    /// Like [`Self::send`], with the descriptors that leave with the envelope.
+    pub(crate) fn send_fds(&mut self, conn: ConnId, envelope: &Envelope, fds: Fds) {
         if let Ok(frame) = envelope.to_frame(u32::MAX) {
-            self.deliver(conn, Arc::new(frame));
+            self.deliver_fds(conn, Arc::new(frame), fds);
         }
     }
 
@@ -267,7 +323,7 @@ pub(crate) mod testing {
 
     /// A connection entry backed by a socket pair, plus its outbound queue.
     pub(crate) struct Probe {
-        pub(crate) queue: Receiver<Frame>,
+        pub(crate) queue: Receiver<Outgoing>,
         pub(crate) control: Arc<LinkControl>,
         _peer: UnixStream,
     }
@@ -275,8 +331,14 @@ pub(crate) mod testing {
     impl Probe {
         /// Next queued envelope, if any.
         pub(crate) fn next(&self) -> Option<Envelope> {
-            let frame = self.queue.try_recv().ok()?;
-            read_envelope(&mut frame.as_slice(), u32::MAX).ok()
+            self.next_fds().map(|(envelope, _)| envelope)
+        }
+
+        /// Next queued envelope with its descriptors, if any.
+        pub(crate) fn next_fds(&self) -> Option<(Envelope, Fds)> {
+            let out = self.queue.try_recv().ok()?;
+            let envelope = read_envelope(&mut out.frame.as_slice(), u32::MAX).ok()?;
+            Some((envelope, out.fds))
         }
     }
 
@@ -321,6 +383,7 @@ mod tests {
             caller_id: 7,
             service,
             expires: Instant::now() + ttl,
+            returns_fds: false,
         }
     }
 

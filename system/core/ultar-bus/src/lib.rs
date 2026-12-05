@@ -25,6 +25,10 @@
 //! * Malformed, oversized or hostile input ends that one connection only.
 //! * System apps and third-party apps use the same API; only the policy
 //!   rules that match their identity differ.
+//! * A call or its answer may hand over up to [`wire::MAX_FDS`] open
+//!   descriptors ([`Client::call_with_fds`],
+//!   [`IncomingRequest::reply_with_fds`]) – only where a rule grants
+//!   `pass_fd` for that call; everywhere else they are refused and closed.
 //!
 //! ## Portability
 //!
@@ -60,6 +64,7 @@
 mod broker;
 mod client;
 mod error;
+mod fds;
 mod identity;
 mod message;
 pub mod messages;

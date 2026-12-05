@@ -61,6 +61,9 @@ pub struct Doc {
     pub outline: Vec<OutlineItem>,
     /// The URI it was opened with (for the title and the mesh).
     pub uri: Option<String>,
+    /// The name of a document that was handed over open by the system picker (it has no
+    /// URI).
+    pub label: Option<String>,
     source: Option<Source>,
     pages: Cache,
     thumbs: Cache,
@@ -90,6 +93,7 @@ impl Doc {
             sizes: Vec::new(),
             outline: Vec::new(),
             uri,
+            label: None,
             source,
             pages: Cache::new(PAGE_BUDGET),
             thumbs: Cache::new(THUMB_BUDGET),
@@ -133,10 +137,45 @@ impl Doc {
         Doc::new(DocState::Opening, uri, Some(source), Some((cmd_tx, evt_rx)))
     }
 
+    /// Opens the open `file` the person chose in the system picker; the worker reads it.
+    /// The reader has no path and no URI for it, only `name` to show.
+    pub fn open_file(file: std::fs::File, name: &str) -> Doc {
+        let mut doc = Doc::start(Source::File(Arc::new(file)), None, None);
+        doc.label = Some(name.to_owned());
+        doc
+    }
+
+    /// Names the open document's file (`None`: nothing is open, or it came from memory); it
+    /// changes when the reader shows another file.
+    pub fn shared_key(&self) -> Option<String> {
+        match self
+            .source
+            .as_ref()
+            .filter(|_| self.state == DocState::Open)?
+        {
+            Source::Path(path) => Some(path.to_string_lossy().into_owned()),
+            Source::File(file) => ultar_pick::file_key(file),
+            Source::Bytes(_) => None,
+        }
+    }
+
+    /// The open document's file, open: what is offered for handing over to another device.
+    pub fn shared_file(&self) -> Option<std::fs::File> {
+        match self.source.as_ref()? {
+            Source::Path(path) => std::fs::File::open(path).ok(),
+            Source::File(file) => file.try_clone().ok(),
+            Source::Bytes(_) => None,
+        }
+    }
+
     /// The same file again with a password (the password dialog).
     pub fn with_password(&self, password: &str) -> Doc {
         match &self.source {
-            Some(s) => Doc::start(s.clone(), self.uri.clone(), Some(password)),
+            Some(s) => {
+                let mut doc = Doc::start(s.clone(), self.uri.clone(), Some(password));
+                doc.label = self.label.clone();
+                doc
+            }
             None => Doc::none(),
         }
     }

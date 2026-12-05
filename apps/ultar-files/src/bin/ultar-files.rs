@@ -136,7 +136,7 @@ fn report_folder(bus: &Bus, app: &App, title: &str, reported: &mut Option<String
 fn window_title(tr: &ultar_i18n::Translator, uri: Option<&str>) -> String {
     use ultar_bus::messages::filepick::{split_request, Purpose};
     let key = match uri.and_then(|u| split_request(u).1) {
-        Some((Purpose::File, _)) => "files.pick.title.file",
+        Some((Purpose::File | Purpose::Edit, _)) => "files.pick.title.file",
         Some((Purpose::Folder, _)) => "files.pick.title.folder",
         Some((Purpose::Save, _)) => "files.pick.title.save",
         None => "app.files.name",
@@ -150,6 +150,7 @@ fn bus_ports(bus: Bus) -> Ports {
         launcher: Box::new(BusLauncher(bus.clone())),
         foreign: Box::new(BusForeign::new(bus.clone())),
         pick: Box::new(BusPick(bus.clone())),
+        mesh: Box::new(ultar_files::service::bus::BusMesh::new(bus.clone())),
         volumes: Box::new(BusVolumes::new(bus)),
     }
 }

@@ -12,6 +12,7 @@
 mod large;
 pub use large::{read_fd, spooled_fd};
 
+use crate::proc::{Fd, FdKind};
 use alloc::string::String;
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
@@ -255,6 +256,28 @@ impl OpenFile {
     pub fn last(self: &Arc<Self>) -> bool {
         Arc::strong_count(self) == 1 && Arc::strong_count(&self.content) == 1
     }
+}
+
+/// The size of the file at `path` as its open descriptions see it – bytes that are written but not
+/// stored yet count – or `None` when no description of it is open. `stat` by name answers with
+/// it, so it agrees with `fstat` and with what a reader gets, as on Linux.
+pub fn open_size(path: &str) -> Option<u64> {
+    let content = OPEN.lock().iter().find(|(p, _)| p == path).and_then(|(_, w)| w.upgrade())?;
+    let size = content.lock().size();
+    Some(size)
+}
+
+/// The access mode bits of the flags of `open` (`O_ACCMODE`) and the write-only mode among them.
+const O_ACCMODE: u32 = 3;
+const O_WRONLY: u32 = 1;
+
+/// Whether `fd` is a file opened write-only. Nothing is read through such a descriptor, as on
+/// Linux: `read`, `pread`, `readv` and `sendfile` as the source answer `EBADF`, `mmap` `EACCES`.
+/// The flags of `open` hold the mode; `dup`, `fork`, a descriptor passed over a socket and
+/// `fcntl(F_SETFL)` keep these bits. Other kinds (pipes, sockets, device nodes) carry their
+/// direction themselves.
+pub fn write_only(fd: &Fd) -> bool {
+    matches!(fd.kind, FdKind::File { .. }) && fd.flags & O_ACCMODE == O_WRONLY
 }
 
 /// The content of `path` shared with its open descriptions, or a new one with `stored`.

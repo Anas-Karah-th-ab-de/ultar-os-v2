@@ -209,4 +209,11 @@ pub enum Effect {
     StartApp(String),
     /// Picker: answer the request with this place (`None`: cancelled) and close.
     Picked(Option<Loc>),
+    /// Offer the file the person chose to a paired device of the mesh.
+    SendToDevice {
+        /// The file.
+        item: Loc,
+        /// The device's id.
+        device: String,
+    },
 }

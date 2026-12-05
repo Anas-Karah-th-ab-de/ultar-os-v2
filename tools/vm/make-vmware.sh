@@ -30,7 +30,9 @@
 # TREE_ONLY=1 stops after the system tree (out/vmware/<name>-tree, no kernel, no medium, no account): used by
 # tools/release/build-a30.sh for the Galaxy A30 on its Linux kernel, with BIN=<aarch64 programs> and TOOL_BIN=<host
 # programs> (upkg-keygen, upkg-sign run here).
-# Environment: DISK_MIB (4096), LANG_CODE (ar | de | en), KEEP=1 keeps out/vmware/work, SYSTEM_KEY and
+# Environment: FIRMWARE_DIR (/lib/firmware: a linux-firmware tree, source of the Intel Bluetooth firmware),
+# BT_FIRMWARE (0 leaves it out, 1 fails without it), BT_FIRMWARE_GLOB ("ibt-*"),
+# DISK_MIB (4096), LANG_CODE (ar | de | en), KEEP=1 keeps out/vmware/work, SYSTEM_KEY and
 # SYSTEM_KEY_PUB (the system signing key, hex files; default: a key made for this build only); for the QEMU runs
 # SMP (4), MEM (1024), WAIT, ACCEL (tcg | kvm), see tools/vm/vmware-vm.py.
 # Needs: rustc/cargo 1.97 (+ rust-src), gcc, make, qemu-system-x86, qemu-utils (qemu-img), ovmf, mtools,
@@ -298,7 +300,7 @@ ULTAR_BUILD_ID="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 printf 'NAME="Ultar OS"\nPRETTY_NAME="Ultar OS %s"\nID=ultar\nVERSION_ID="%s"\nBUILD_ID=%s\nHOME_URL="https://code-craft.tech"\n' "$ULTAR_VERSION" "$ULTAR_VERSION" "$ULTAR_BUILD_ID" >"$R/etc/os-release"
 mkdir -p "$R/usr/lib" && cp "$R/etc/os-release" "$R/usr/lib/os-release"
 printf '%s %s\n' "$(sed -n 's/^version = "\(.*\)"/\1/p' kernel/ultar-kern/Cargo.toml | head -1)" "$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" >"$R/etc/ultar/release"
-# users and groups from the fixed ids (as scripts/build-initramfs.sh writes them)
+# users and groups from the fixed ids (rootfs/etc/ultar/ids.toml)
 awk -v P="$R/etc/passwd" -v G="$R/etc/group" '
   /^\[/ { sec = $0; next }
   /^[a-z][a-z0-9_-]* *= */ {
@@ -324,6 +326,19 @@ BB=$(bash scripts/static-busybox.sh)
 if [ -n "$BB" ]; then
   cp "$BB" "$R/bin/busybox"; "$BB" --list >"$R/bin/.applets"
 fi
+# Intel Bluetooth firmware (tools/vm/bt-firmware.sh): ultar-btd and the kernel's loader read
+# /lib/firmware/intel/ibt-<cnvi>-<cnvr>.sfi and .ddc uncompressed. Not in a TREE_ONLY tree (the Galaxy A30 has
+# no Intel controller). A missing source is said aloud and the image is built without (Bluetooth of an Intel
+# controller then stays in its loader); BT_FIRMWARE=1 makes it a failure, any other error always is one.
+case "${BT_FIRMWARE:-auto}" in
+  0) echo "bt-firmware: left out (BT_FIRMWARE=0)" ;;
+  *) btrc=0; bash tools/vm/bt-firmware.sh "${FIRMWARE_DIR:-/lib/firmware}" "$R" || btrc=$?
+     if [ "$btrc" = 3 ] && [ "${BT_FIRMWARE:-auto}" != 1 ]; then
+       echo "MAKE-VMWARE: WARNUNG (no Intel Bluetooth firmware in the image: install linux-firmware or set FIRMWARE_DIR)"
+     elif [ "$btrc" != 0 ]; then
+       fail "Intel Bluetooth firmware (tools/vm/bt-firmware.sh, code $btrc)"
+     fi ;;
+esac
 # `mke2fs -d` keeps the owners of the source files: the images must not depend on who builds them
 root_owned() { # image source-dir
   local cmds; cmds=$(mktemp)

@@ -24,13 +24,19 @@ impl Mesh {
         }
     }
 
+    /// The bus connection.
+    pub fn bus(&self) -> &Client {
+        &self.bus
+    }
+
     /// Reports the open document; `uri` carries the place (`files://…#b<block>`), `title` the
-    /// window title (data), `path` the absolute file.
+    /// window title (data), `path` the launcher's offer of the saved file
+    /// (`ultar_pick::offer`; the app names no place).
     pub fn report(&mut self, app_id: &str, title: &str, uri: Option<&str>, path: Option<&str>) {
         if uri.is_none() && path.is_none() {
             return;
         }
-        let key = uri.map_or_else(String::new, |u| u.to_owned());
+        let key = format!("{}\n{}", uri.unwrap_or_default(), path.unwrap_or_default());
         if self.reported.as_deref() == Some(key.as_str()) {
             return;
         }

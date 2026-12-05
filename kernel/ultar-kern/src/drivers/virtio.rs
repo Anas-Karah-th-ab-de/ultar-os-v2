@@ -1,5 +1,5 @@
 //! virtio 1.x über PCI (moderne Schnittstelle): Fähigkeiten lesen, Gerät aushandeln, geteilte Warteschlangen.
-//! Grundlage für virtio-blk, virtio-net (und später virtio-gpu, -input) – Standard in VMs und Servern.
+//! Grundlage für virtio-blk, virtio-net, virtio-rng, virtio-gpu (später -input) – Standard in VMs und Servern.
 
 use crate::mem::{alloc_pages, PAGE};
 use crate::pci::PciDev;

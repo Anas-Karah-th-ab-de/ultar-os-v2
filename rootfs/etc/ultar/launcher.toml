@@ -41,6 +41,23 @@ publishers = ["store"]
 # than max_wakes_per_minute times stays awake until it is used again. OFF as shipped: switched
 # on by the owner after the test on the device. System apps, store apps and background
 # services never sleep; neither does anything on a kernel without these files.
+# Computing jobs of the device mesh (docs/integration/ultar-mesh.md "Jobs in a cell"): a
+# paired device the person allowed may run a program of `programs` here. Each job gets a
+# cell of its own – no network, no file area, no socket of the system, a user of its own
+# (uid_first + place, ids.toml [ranges] jobs), its own memory group cells/job-<place> –
+# and is ended after `seconds`. Nothing missing is accepted for a job (accept_missing does
+# not count). The folder is the owner's: made by the administrator, writable by nobody
+# else (a folder or program others may change is refused). It is not made by the system:
+# without it, and without --jobs at the mesh service, no job runs.
+[jobs]
+programs = "/data/ultar/jobs"
+uid_first = 50000
+max_running = 2
+memory_mb = 256
+pids = 32
+tmp_mb = 16
+seconds = 60
+
 [sleep]
 enabled = false
 grace_s = 30

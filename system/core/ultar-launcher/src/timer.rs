@@ -209,6 +209,7 @@ impl Launcher {
             i.stop(false, grace, now);
         }
         drop(core);
+        self.stop_jobs();
         self.wake.notify_all();
     }
 }

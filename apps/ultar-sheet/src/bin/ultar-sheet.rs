@@ -19,6 +19,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
+use ultar_pick::{Offering, Picked, Picker, Purpose};
 use ultar_sheet::app::{Out, Report, SheetApp, State};
 use ultar_sheet::book::Book;
 use ultar_sheet::file::{self, DocError, Opened};
@@ -104,7 +105,11 @@ struct Session {
     loaded: Receiver<Loaded>,
     reader: Sender<Loaded>,
     bus: Option<Bus>,
-    reported: Option<Option<Report>>,
+    /// "Open" and "save as" ask the person in the Files window (`launcher.pick`).
+    picker: Picker,
+    /// The launcher's offer of the saved workbook (it travels with the activity).
+    offering: Offering,
+    reported: Option<Option<(Report, Option<String>)>>,
 }
 
 fn open(o: &Options) -> Result<Session, String> {
@@ -134,6 +139,8 @@ fn open(o: &Options) -> Result<Session, String> {
         .bus
         .as_ref()
         .and_then(|p| Bus::connect(p, ClientOptions::named(APP_ID)).ok());
+    let picker = Picker::new(bus.clone());
+    app.set_picker(picker.available());
     match o.uri.as_deref() {
         Some(uri) => app.open_uri(uri).map_err(|e| format!("{e:?}"))?,
         None => app.offer_recovery_new().map_err(|e| format!("{e:?}"))?,
@@ -145,6 +152,8 @@ fn open(o: &Options) -> Result<Session, String> {
         loaded,
         reader,
         bus,
+        picker,
+        offering: Offering::default(),
         reported: None,
     })
 }
@@ -164,18 +173,18 @@ fn report(s: &mut Session) {
     };
     use ultar_bus::messages::mesh::{Activity, SetActivity};
     let now = s.app.report();
-    let shown = now.uri.is_some().then(|| now.clone());
+    // the saved workbook travels with the activity: offered by descriptor, never by place
+    let key = s.app.shared_key();
+    let file = s.offering.id(bus, key.as_deref(), || s.app.shared_file());
+    let shown = (now.uri.is_some() || file.is_some()).then_some((now, file));
     if s.reported.as_ref() == Some(&shown) {
         return;
     }
-    let activity = shown.as_ref().map(|r| Activity {
+    let activity = shown.as_ref().map(|(r, file)| Activity {
         app: APP_ID.to_owned(),
         title: r.name.clone(),
         uri: r.uri.clone(),
-        file: s
-            .app
-            .file_on_this_device()
-            .map(|p| p.to_string_lossy().into_owned()),
+        file: file.clone(),
     });
     let _ = bus.call(&SetActivity { activity }, Duration::from_millis(300));
     s.reported = Some(shown);
@@ -202,6 +211,13 @@ fn turn(s: &mut Session, size: &mut Size) -> Result<bool, String> {
         }
         while let Ok((path, result)) = s.loaded.try_recv() {
             app.loaded(path, result)?;
+        }
+        while let Some(picked) = s.picker.take() {
+            match picked {
+                Picked::Open(file, name) => app.picked_open(file, &name)?,
+                Picked::Save(file, name) => app.picked_save(file, &name)?,
+                Picked::Failed => app.pick_failed()?,
+            }
         }
         app.actions(actions)?;
         for event in pointer {
@@ -243,6 +259,9 @@ fn follow(s: &mut Session, o: Out) -> Result<bool, String> {
         Out::Copy(text) => s.window.offer_text(text).map_err(|e| e.to_string())?,
         Out::Paste => s.window.request_paste().map_err(|e| e.to_string())?,
         Out::Load(path) => load(s.reader.clone(), path),
+        // to edit: Ctrl+S then saves into the workbook the person chose
+        Out::PickOpen => s.picker.ask(Purpose::Edit, String::new()),
+        Out::PickSave(name) => s.picker.ask(Purpose::Save, ultar_pick::save_start(&name)),
         Out::Title(title) => {
             let surface = s.window.window().surface();
             s.window

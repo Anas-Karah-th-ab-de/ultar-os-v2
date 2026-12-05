@@ -197,7 +197,7 @@ memory-shortage runs …) was not run in this round; its new step 7b is `dienste
 6. **Linux without capabilities:** accountd keeps the kernel right `file_admin` (enforced on the Ultar kernel);
    on Linux a non-root service has no `CAP_CHOWN`, so a new home cannot be handed to the new id and the creation
    is refused (`home_failed`, nothing left). The image must create `/home` (root, 0755) and `/data/ultar/accounts`
-   comes from `dirs`. People's ids are not written to `/etc/passwd` (build-initramfs writes only `ids.toml`).
+   comes from `dirs`. People's ids are not written to `/etc/passwd` (the image build writes only `ids.toml`).
 7. `ultar-check all` reports one violation that is **not from this patch**: `apps/ultar-settings` → `ultar-surface`
    (sysapps' open point 1). Everything of this patch is clean; no baseline entry added.
 

@@ -55,6 +55,12 @@ impl AddrSpace {
         self.smp.multi.load(Ordering::Relaxed)
     }
 
+    /// Whether a core works on this address space inside the kernel right now (a look, not a
+    /// promise: the scheduler uses it to tell whether a ready thread could run at once).
+    pub fn mark_taken(&self) -> bool {
+        self.smp.busy.load(Ordering::Relaxed)
+    }
+
     /// Threads of this address space on other cores must end at their next entry into the kernel.
     pub fn set_gone(&self) {
         self.smp.gone.store(true, Ordering::Relaxed);

@@ -82,7 +82,9 @@ Patch: `CHANGES.patch` against `ce287d2`; KMS glue: `KMS-GLUE.patch` (apply afte
    fallback on real hardware (simulated: `failed_first_attempt_comes_up_on_the_fallback_link`).
 3. Not implemented: HDMI above 340 MHz (scrambling/SCDC), HDMI infoframes and audio, eDP outputs, ports A/B (C10 PHY), MST/DSC/FEC/UHBR, CDCLK change while another pipe
    runs (crawl), watermark levels 1–7 (power only), cursor plane, DMC/DC states, suspend/resume, display 9 mode set
-   and hot-plug, DP-alt pin assignment read-out (the training fallback reaches 2 lanes), TBT-alt mode.
+   and hot-plug, DP-alt pin assignment read-out (the training fallback reaches 2 lanes). **Thunderbolt mode** of the
+   Type-C ports (DP tunnel through a USB4/Thunderbolt dock): built 04.12.2026, host-tested, **never run on hardware
+   or with a dock** – §3a.
 4. Interrupts: the kernel has no MSI routing; vblank, flip done, CRC and hot-plug are polled (sources unmasked in
    IMR, read from IIR). Hot-plug at run time is polled by the KMS glue every 100 ms – not yet run with the KMS core.
 5. KMS: `KMS-GLUE.patch` compile-checked against the KMS agent's tree, not run; `flip` flushes the whole fb from the
@@ -137,8 +139,8 @@ surface, older parts ignore the valid bit) – no entry is 0 or a stale address.
 * **Hot-plug** (display 14): legacy Type-C connectors via `SDEISR` (+ `SHOTPLUG_CTL_TC`), DP-alt/TBT via the PICA live
   status (+ `XELPDP_PORT_HOTPLUG_CTL`), ports A/B via `SDEISR`. Changes are found by comparing live masks.
 * **Type-C ownership**: before AUX or a mode set on a Type-C port: TCSS power request → `TCSS_DDI_STATUS.READY` →
-  TCSS power state → `TC_PHY_OWNERSHIP` (Linux' `xelpdp_tc_phy_connect`); given back on disable. TBT-alt mode is not
-  driven (no TBT PLL path).
+  TCSS power state → `TC_PHY_OWNERSHIP` (Linux' `xelpdp_tc_phy_connect`); given back on disable. A port in
+  Thunderbolt mode takes none of these (§3a).
 * **EDID**: DP: I2C-over-AUX at 0x50 (AUX power request + 600 µs on display 14); HDMI: GMBUS pin from the VBT.
   Base block + first extension (blocks 2/3 need the E-DDC segment pointer – the image is rewritten to say one
   extension, checksum kept valid). Every block is checksum-checked.
@@ -180,10 +182,76 @@ register values Linux left (`TRANS_DDI_FUNC_CTL 0xba030006`, `DATA_M1 0x7e580000
 `TRANS_CLK_SEL 0x90000000`, `PIPE_WM_LINETIME 0x77`, C20 RBR context `0xbe88/0x5800/0x50a8`, serdes `0x40`).
 
 **Not done in stage B:** HDMI (C20 HDMI tables/TMDS, scrambling), DP on ports A/B (C10 PHY), CDCLK change while
-another pipe runs (crawl/squash on the fly), MBUS joining, MST, DSC, FEC, UHBR, SSC, watermark levels 1–7 (power only), TBT-alt, DP-alt pin assignment D lane count
+another pipe runs (crawl/squash on the fly), MBUS joining, MST, DSC, FEC, UHBR, SSC, watermark levels 1–7 (power only), DP-alt pin assignment D lane count
 (read from FIA registers; the fallback to 2 lanes covers it), cursor plane, display 9 mode set (Gen9 DPLL/DDI).
 Two monitors (extend/mirror): the sequence is per pipe/port and DDB is split by pipe, so pipe B on TC1/TC2 is the
 same call – **not yet run on hardware**.
+
+## 3a. Thunderbolt mode of the Type-C ports (built 04.12.2026 – host-tested, not proven on the machine or a dock)
+
+A monitor behind a USB4/Thunderbolt dock is reached through a **DisplayPort tunnel**: the Type-C port's own C20 PHY
+belongs to the Thunderbolt controller, the display engine sends its stream and its AUX messages to that controller
+and takes the link clock from the Thunderbolt PLL. Before this there was no such path (no picture behind a dock).
+The branch is separate from the PHY path; with no Thunderbolt partner the driver writes what it wrote before.
+
+**State: built.** Host tests and the kernel build ran; the QEMU machine has no Intel graphics. **Nothing of this has
+run against hardware.** The proof needs a USB4/Thunderbolt dock with a monitor at the Beelink, a kernel with this
+change, and the USB4 driver bringing the DP tunnel up on hardware (`usb4.md` U2/U3 – so far simulation only).
+
+| Part | Where | What it does |
+|---|---|---|
+| Mode of a port | `tc::mode_of`, `tc::live_mode` | legacy (PCH pin in `SDEISR`) before DP-alt before Thunderbolt (PICA live status); on a port the VBT wires as USB-C the PCH pin is ignored |
+| Wiring | `vbt::Output::wiring` | child device byte 33: `dp_usb_type_c` (bit 0, BDB 195+), `tbt` (bit 1, BDB 209+); neither = legacy socket; table too old = unknown (the PCH pin counts, as before) |
+| Connect | `tc::connect`, `tc::connect_for_probe` | Thunderbolt: no TCSS power request, no `TC_PHY_OWNERSHIP`; AUX routed to the Thunderbolt controller (`DP_AUX_CH_CTL` bit 11, kept by every transfer) and powered. Else: the PHY path as before |
+| Clock | `phy::tbt` | `PORT_BUF_CTL1` IO select TBT (bit 11); `PORT_CLOCK_CTL` DDI clock select 0xC/0xD/0xE/0xF for 1.62/2.7/5.4/8.1 GHz + forward clock ungate; TBT clock request (bit 19) → acknowledge (bit 18) within 1 ms; `DDI_CLK_VALFREQ` |
+| Link | `modeset::enable_link` with `Route::Tunnel` | transcoder clock select, `TRANS_DDI_FUNC_CTL`, sink D0, `DP_TP_CTL`, D2D link, port width, `DDI_BUF_CTL`, link training over the tunnel's AUX – the same code as on the PHY, without PHY PLL and without drive levels (they only go to the DPCD) |
+| Off | `modeset::disable_port`, `tc::release_tunnel` | the route is read from the port (IO select TBT), not from the live status – a pulled dock is still turned off the tunnel's way: DDI buffer, transport, D2D, TBT clock request off → acknowledge off, clock select and IO select cleared, AUX routing and AUX power given back |
+| Hot-plug | `tc::PortWatch`, `tc::lit_fate` | the PICA Thunderbolt bits were already unmasked and polled; new: a port going into or out of Thunderbolt mode is a change even when "something attached" stays true, and a lit port is kept, taken down (gone) or taken down and lit on the other route (dock ↔ DP-alt monitor on the same socket) |
+| Report | `/proc/ultar/anzeige`, line `intel-display-pipes=` | appended `tc=<port>:<legacy\|dp-alt\|tbt\|none>[/tunnel],…` for every wired Type-C port (`/tunnel`: its main link is routed to the Thunderbolt controller) |
+
+**Failures end dark, with a time limit:** a TBT clock that does not acknowledge (1 ms per link config), a tunnel whose
+AUX is silent (AUX time-outs), a link that does not train (training limits, then the DP fallback order) each return an
+error; the port is then off – no DDI buffer, no clock request, IO select cleared, AUX given back – and the monitor is
+reported as "not lit". No wait is unbounded (`hw::Hw::wait`).
+
+**Unchanged paths:** `modeset/tests_golden.rs` holds fingerprints of every register write of DP on a legacy connector,
+its training fallback and HDMI, taken on the commit before this branch; they are equal after it. Reads were added
+(live status, AUX control, `PORT_BUF_CTL1`), writes not.
+
+**Where the register flow comes from**
+
+| Item | Source |
+|---|---|
+| Mode priority (legacy > DP-alt > TBT), PCH pin only on legacy ports, VBT flags and their offset | read in Linux 5.10 on the build server (`intel_tc.c`, `intel_bios.c`, `intel_vbt_defs.h`, MIT) |
+| `DP_AUX_CH_CTL` TBT IO bit set for AUX in TBT mode | read in Linux 5.10 (`intel_dp.c`, `intel_display_power.c`); that display 14 keeps this is an **assumption** |
+| Display 14: no TCSS power request / PHY ownership in TBT mode; IO select TBT in `PORT_BUF_CTL1`; TBT clock request/ack bits 19/18; DDI clock select 0xC–0xF; order of `intel_mtl_tbt_pll_enable/disable` | **assumption – written from memory of newer Linux** (`intel_tc.c`, `intel_cx0_phy.c`, `intel_cx0_phy_regs.h`, `intel_ddi.c`); no copy was at hand (5.10 has no display 14) |
+| TC-cold is held off by the AUX power request (no separate power well on display 14) | **assumption** (memory of Linux' display-14 power wells) |
+| D2D state in TBT mode: a missing state does not abort (Linux only logs it in any mode) | **assumption**; own choice to continue |
+| IO select TBT cleared on disable | own choice (Linux leaves it for the next enable; the PHY path here never clears it) |
+| The Beelink's VBT flags its two USB4 sockets as USB-C/TBT | **not known** – the test image sets them; the machine's VBT was not read for this |
+
+**Limits:** rates up to 8.1 GHz (HBR3) on four lanes, single stream – no UHBR, MST or DSC (docks whose hub needs MST
+for a second monitor show the first one only); a tunnel the firmware lit is taken over like any pipe, its turn-off
+goes the tunnel's way, both untested; without VBT wiring flags a USB-C socket whose PCH pin reads 1 is never seen as
+Thunderbolt (the captured `SDEISR` 0x0b003006 of the Beelink has those bits set for TC1/TC2 – then `tc=` shows
+`3:legacy` with nothing attached, and the VBT byte has to be looked at).
+
+**Proof on the machine (steps)**
+
+1. Kernel with this change on the Beelink, no dock: `cat /proc/ultar/anzeige` – picture and lines as before, new
+   `tc=3:none,4:none,5:…,6:legacy` at the end of `intel-display-pipes=` (TC4 = the DP socket in use). `3:legacy` /
+   `4:legacy` with empty USB4 sockets means the VBT does not flag them (see Limits) – stop and read the VBT.
+2. `usb4 start`, dock with a DP monitor into a USB4 socket; `/proc/ultar/usb4` must show the router and a DP tunnel.
+   Then `tc=3:tbt` (or `4:tbt`). If the USB4 side has no tunnel, the display side has nothing to do – that is U2/U3.
+3. Within a second: protocol line `[intel-display] monitor plugged in: pipe 1 port 3 WxH`, summary
+   `second: pipe 1 -> port 3 … DP`, `tc=3:tbt/tunnel`, a picture on the dock's monitor, `pipe1 frm=` counting and
+   no bit 31 (underrun) in its `iir=`.
+4. Pull the dock: `second monitor on port 3 pulled`, `tc=3:none`; plug it in again: `… back`.
+5. Same socket, dock replaced by a USB-C (DP-alt) monitor and back: `tc=3:dp-alt` without `/tunnel`, picture; then
+   `3:tbt/tunnel` again.
+6. Dock without a monitor, and a dock pulled during the mode set: no picture, a `not lit` line, nothing hangs.
+7. If step 3 fails, the protocol line names the error: `timeout … 0x16f260` (`PORT_CLOCK_CTL` of TC1) = the TBT clock
+   bits are not as assumed; an AUX time-out = AUX routing or TC-cold; link training = clock select or IO select.
 
 ## 4. INTELTEST (self test)
 
@@ -234,6 +302,12 @@ space, then the flush can go. (b) `probe` of a DP output may take ownership of a
   (`disable_reports_a_port_that_does_not_go_idle`). Kernel-side logic moved into the crate where it is pure and tested:
   window choice (`Window::in_aperture/above_firmware`), buffer release (`optin::releasable`), EDID extension rewrite
   (`edid::claim_extensions`), opt-in parsing (`optin`), raw VBT bounds (`vbt::raw_vbt_range`).
+* Thunderbolt branch (04.12.2026, §3a): **167 unit tests**, 26 of them new – `tc` (mode from the live status incl. the
+  captured Beelink `SDEISR`, connect on both routes, change DP-alt ↔ Thunderbolt, time-out, mode tracker, fate of a lit
+  port), `phy::tbt` (clock table, enable/disable, acknowledge time-outs), `modeset/tests_tunnel.rs` (mode set through
+  the tunnel, turn-off, three failure paths that must end dark, dock ↔ DP-alt monitor, pulled dock),
+  `modeset/tests_golden.rs` (write fingerprints of legacy DP, its fallback and HDMI from before the branch), VBT wiring.
+  Kernel builds; first boot of `tools/kern-test/ci.sh` in QEMU green (no Intel graphics there). Not run: any hardware.
 * Kernel builds (no new warnings); QEMU boot: driver does not bind (`1234:1111 → gen-bochs-vga`), `anzeige` unchanged.
 * `ultar-check all`: ok (no new baseline entries, no warning in driver files). `tools/kern-test/ci.sh` green, and
   `ab-test.sh` (AB-TEST: ALLES OK, 44 checks): its panic-kernel copy now includes `drivers/kernel/intel-display`

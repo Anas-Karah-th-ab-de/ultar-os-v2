@@ -58,6 +58,11 @@ pub struct Launcher {
     /// unpacked byte to its record, and by `launcher.free_items` / `launcher.free`
     /// ([`crate::free`]) – so nothing an installation is working on is listed or freed.
     pub(crate) programs: Mutex<()>,
+    /// The cells of the device mesh's computing jobs ([`crate::jobs`]).
+    pub(crate) jobs: Mutex<crate::jobs::Table>,
+    /// The open files handed to the device mesh and to apps that ask the person for a
+    /// file ([`crate::handover`]).
+    pub(crate) handover: crate::handover::Handover,
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -228,6 +233,20 @@ fn public_roots(config: &Config) {
     }
 }
 
+/// Ends the cells a previous run of the launcher left, found by their memory groups: no
+/// second copy of an app, no job of the device mesh that nobody waits for.
+fn end_old_cells(config: &Config, platform: &Platform, store: &Store, logger: &Logger) {
+    if let (Some(root), true) = (&config.paths.group_root, platform.groups) {
+        for id in crate::cleanup::end_leftovers(root, store.state.apps().map(|(id, _)| id)) {
+            logger.emit(
+                Record::new(Level::Error, "launcher.leftover_not_ended")
+                    .id_or_invalid("app", id.as_str()),
+            );
+        }
+    }
+    crate::jobs::end_leftovers(config, platform);
+}
+
 impl Launcher {
     /// Opens the launcher: checks its directories, reads its state (a
     /// damaged state is an error, never reset), writes the compositor's
@@ -246,16 +265,10 @@ impl Launcher {
             crate::areas::ensure(root, group);
         }
         public_roots(&config);
+        let handover =
+            crate::handover::Handover::new(config.paths.areas_root.clone(), config.areas_group);
         let store = Store::open(&config.paths.state_dir, config.uids)?;
-        // cells of a previous run (by their memory groups): no second copy
-        if let (Some(root), true) = (&config.paths.group_root, platform.groups) {
-            for id in crate::cleanup::end_leftovers(root, store.state.apps().map(|(id, _)| id)) {
-                logger.emit(
-                    Record::new(Level::Error, "launcher.leftover_not_ended")
-                        .id_or_invalid("app", id.as_str()),
-                );
-            }
-        }
+        end_old_cells(&config, &platform, &store, &logger);
         let output = Forwarder::new(config.paths.output_socket.clone());
         let core = Core {
             sleep: crate::sleep::SleepState::new(config.sleep),
@@ -290,6 +303,8 @@ impl Launcher {
             output: Mutex::new(output),
             bus: Mutex::new(None),
             programs: Mutex::new(()),
+            jobs: Mutex::default(),
+            handover,
         }))
     }
 

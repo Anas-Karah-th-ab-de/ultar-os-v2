@@ -7,10 +7,12 @@
 //! whenever a node cannot be traced to its device, the node is made root-only
 //! (fail closed).
 //!
-//! This part runs as its own small program (`ultar-devd-seat`) as root with
-//! the single right `file_admin`, apart from the daemon (user 804, no rights):
-//! changing the owner of a node of root needs that right, nothing else here
-//! does. It has no bus and reads only `/sys` and its configuration.
+//! This part runs as its own small program (`ultar-devd-seat`), apart from the
+//! daemon (user 804, no rights): on the Ultar kernel as its own user (848) with
+//! the single right `device_nodes` – group and mode of device nodes below
+//! `/dev`, nothing else, and never to its own gain; on Linux (Galaxy A30),
+//! where rights do not survive the change of user, still as root. It has no
+//! bus and reads only `/sys` and its configuration.
 //!
 //! Kernels differ: Linux and the Ultar kernel (since the compositor gap round,
 //! `docs/integration/kernel-compositor-gaps.md`) keep owner and mode of device

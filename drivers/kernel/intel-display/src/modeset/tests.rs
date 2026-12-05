@@ -138,6 +138,7 @@ pub(crate) fn request(caps: dpcd::Caps) -> DpModeset {
         },
         caps,
         bpc: 8,
+        wiring: Wiring::Legacy,
     }
 }
 

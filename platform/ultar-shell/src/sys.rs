@@ -839,10 +839,9 @@ pub fn wifi_connect(bg: &Bg, ssid: String, password: Option<String>) {
             return bg.send(Msg::WifiDone(ssid, Err("no-device".into())));
         };
         if !crate::wifi::available(&ifc) {
-            // Rückfallweg: Datei schreiben, Netzdienst startet wpa_supplicant neu
-            let r = wifi_save(&ssid, password.as_deref().unwrap_or("")).map(|_| {
-                ctl("restart net");
-            });
+            // Rückfallweg: nur die Datei schreiben. Den Dienst `net`, der sie las und wpa_supplicant
+            // neu startete, gibt es seit 04.12.2026 nicht mehr; WLAN macht ultar-netd.
+            let r = wifi_save(&ssid, password.as_deref().unwrap_or("")).map(|_| ());
             return bg.send(Msg::WifiDone(ssid, r));
         }
         let r = match &password {
@@ -864,8 +863,8 @@ pub fn wifi_forget(ssid: &str) {
             crate::wifi::forget(&ifc, ssid);
         }
         _ => {
+            // kein `restart net` mehr: den Dienst gibt es seit 04.12.2026 nicht
             let _ = std::fs::remove_file(WIFI_CONF);
-            ctl("restart net");
         }
     }
 }

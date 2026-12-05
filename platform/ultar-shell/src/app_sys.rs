@@ -2620,11 +2620,8 @@ impl App {
             let _ = std::process::Command::new("ultar-sshd")
                 .arg(if an { "an" } else { "aus" })
                 .output();
-            let _ = sys::ctl(if an {
-                "restart entwickler"
-            } else {
-                "stop entwickler"
-            });
+            // kein Dienst `entwickler` mehr (04.12.2026): der Kern startet ultar-sshd beim
+            // Systemstart, wenn der Zugang eingeschaltet ist
             self.sx.ssh = None;
             self.toast(if an {
                 self.t("SSH access on").to_string()

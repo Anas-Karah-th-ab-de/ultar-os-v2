@@ -17,6 +17,7 @@
 //! | `[cgroup]` | limits written into its group (`memory.max`, `pids.max`, …) | none |
 //! | `dirs` | directories created for it, owned by it, mode `0700` | none |
 //! | `public_dirs` | the same with mode `0755` (others may pass through to its sockets) | none |
+//! | `root_on_linux` | on a kernel without rights (Linux) the service stays root instead of `user` – its rights would not survive the change of user there | `false` |
 //! | `notify` | started only when it reports `READY` | `false` |
 //! | `start_timeout_ms`, `stop_timeout_ms` | deadlines for readiness and for a stop | 10 s, `shutdown_grace_ms` |
 
@@ -26,7 +27,7 @@ use std::path::{Path, PathBuf};
 
 /// Names of the kernel rights a service file may keep, in bit order
 /// (`kernel/ultar-kern/src/isolation/rights.rs`).
-pub const RIGHT_NAMES: [&str; 16] = [
+pub const RIGHT_NAMES: [&str; 17] = [
     "mount",
     "net_admin",
     "load_driver",
@@ -43,12 +44,16 @@ pub const RIGHT_NAMES: [&str; 16] = [
     "camera",
     "cell_chown",
     "compute",
+    "device_nodes",
 ];
 /// The services that may keep the internal right `compute` (the GPU's compute node): fixed here,
 /// at the factory – a service file of any other name that asks for it is refused.
 pub const COMPUTE_SERVICES: [&str; 1] = ["llm"];
+/// The services that may keep the internal right `device_nodes` (group and mode of device nodes
+/// below `/dev`): fixed here like [`COMPUTE_SERVICES`].
+pub const DEVICE_NODE_SERVICES: [&str; 1] = ["seat"];
 /// Mask of every right the kernel knows.
-pub const ALL_RIGHTS: u64 = 0xffff;
+pub const ALL_RIGHTS: u64 = 0x1ffff;
 /// Default deadline for `READY`.
 pub const DEFAULT_START_TIMEOUT_MS: u64 = 10_000;
 /// Longest accepted deadline (start or stop).
@@ -84,6 +89,10 @@ pub enum Slice {
     Session,
     /// Apps.
     Apps,
+    /// Short-lived cells the launcher builds for foreign work (computing jobs of the
+    /// device mesh). No service file can name it.
+    #[serde(skip_deserializing)]
+    Cells,
 }
 
 impl Slice {
@@ -93,13 +102,14 @@ impl Slice {
             Self::System => "system",
             Self::Session => "session",
             Self::Apps => "apps",
+            Self::Cells => "cells",
         }
     }
 }
 
 /// Every key a service file may have (checked before parsing: the parts
 /// below are flattened, which `deny_unknown_fields` does not support).
-pub const KEYS: [&str; 28] = [
+pub const KEYS: [&str; 29] = [
     "name",
     "description",
     "exec",
@@ -128,6 +138,7 @@ pub const KEYS: [&str; 28] = [
     "cgroup",
     "dirs",
     "public_dirs",
+    "root_on_linux",
 ];
 
 /// A service file as written.
@@ -213,6 +224,8 @@ struct ConfineFile {
     dirs: Vec<String>,
     #[serde(default)]
     public_dirs: Vec<String>,
+    #[serde(default)]
+    root_on_linux: bool,
 }
 
 /// How a service starts in a boot profile (`[profiles]` of a service file).
@@ -292,6 +305,9 @@ pub struct Confinement {
     pub dirs: Vec<PathBuf>,
     /// Directories created for the service that others may pass through.
     pub public_dirs: Vec<PathBuf>,
+    /// On a kernel without rights (Linux, the Galaxy A30 tree) the service stays root: its
+    /// declared rights do not survive the change of user there. Only with a user of its own.
+    pub root_on_linux: bool,
 }
 
 /// A checked service definition.
@@ -442,6 +458,13 @@ impl ServiceSpec {
         if computes && !COMPUTE_SERVICES.contains(&name.as_str()) {
             return Err(SpecError::Right("compute".to_owned()));
         }
+        let sets_nodes = file.confine.rights.iter().any(|r| r == "device_nodes");
+        if sets_nodes && !DEVICE_NODE_SERVICES.contains(&name.as_str()) {
+            return Err(SpecError::Right("device_nodes".to_owned()));
+        }
+        if file.confine.root_on_linux && file.confine.user.is_none() {
+            return Err(SpecError::Bound("root_on_linux without user"));
+        }
         let wake = crate::wake::check(
             &file.life.wake,
             file.life.idle_stop,
@@ -478,6 +501,7 @@ impl ServiceSpec {
             limits: confine.cgroup,
             dirs: paths(confine.dirs),
             public_dirs: paths(confine.public_dirs),
+            root_on_linux: confine.root_on_linux,
         };
         let life = Life {
             restart: life.restart,

@@ -4,6 +4,7 @@ use super::observe::{BrokerEvent, Operation};
 use super::state::{ConnId, Pending, Queued, Retained, State};
 use super::BrokerConfig;
 use crate::error::ErrorCode;
+use crate::fds::Fds;
 use crate::policy::Policy;
 use crate::topic::{is_valid_name, is_valid_segment_name, Pattern};
 use crate::wire::{Envelope, Kind, FLAG_ACK, FLAG_RETAIN};
@@ -16,15 +17,34 @@ pub(crate) struct Rules<'a> {
     pub(crate) config: &'a BrokerConfig,
 }
 
-/// Handles one envelope from `conn`. An `Err` ends the connection with that
-/// code; ordinary failures are answered with an `Error` envelope instead.
+/// Handles one envelope from `conn` that came without descriptors.
+#[cfg(test)]
 pub(crate) fn handle(
     state: &mut State,
     rules: &Rules<'_>,
     conn: ConnId,
     envelope: Envelope,
 ) -> Result<(), ErrorCode> {
+    handle_fds(state, rules, conn, envelope, Fds::new())
+}
+
+/// Handles one envelope from `conn` and the open descriptors `fds` that
+/// came with it. An `Err` ends the connection with that code; ordinary
+/// failures are answered with an `Error` envelope instead. Descriptors go
+/// on with a permitted call or answer only; in every other case they are
+/// closed when this returns.
+pub(crate) fn handle_fds(
+    state: &mut State,
+    rules: &Rules<'_>,
+    conn: ConnId,
+    envelope: Envelope,
+    fds: Fds,
+) -> Result<(), ErrorCode> {
     let id = envelope.id;
+    if !fds.is_empty() && !matches!(envelope.kind, Kind::Request | Kind::Response) {
+        // descriptors travel with calls and their answers, nothing else
+        return Err(ErrorCode::ProtocolViolation);
+    }
     let operation = match envelope.kind {
         Kind::Register => Operation::Register,
         Kind::Unregister => Operation::Unregister,
@@ -38,9 +58,9 @@ pub(crate) fn handle(
         Kind::Subscribe => subscribe(state, rules, conn, &envelope),
         Kind::Unsubscribe => unsubscribe(state, conn, &envelope),
         Kind::Event => return publish(state, rules, conn, envelope),
-        Kind::Request => request(state, rules, conn, envelope),
+        Kind::Request => request(state, rules, conn, envelope, fds),
         Kind::Response | Kind::Error => {
-            forward_reply(state, conn, envelope);
+            forward_reply(state, conn, envelope, fds);
             return Ok(());
         }
         Kind::Hello | Kind::Welcome => return Err(ErrorCode::ProtocolViolation),
@@ -255,26 +275,30 @@ fn request(
     rules: &Rules<'_>,
     conn: ConnId,
     envelope: Envelope,
+    fds: Fds,
 ) -> Result<(), ErrorCode> {
     if !is_valid_name(&envelope.target) || !is_valid_segment_name(&envelope.method) {
         return Err(ErrorCode::InvalidName);
     }
     let entry = state.conns.get(&conn).ok_or(ErrorCode::ProtocolViolation)?;
-    if !rules
-        .policy
-        .may_call(&entry.identity, &envelope.target, &envelope.method)
-    {
+    let (who, policy) = (&entry.identity, rules.policy);
+    if !policy.may_call(who, &envelope.target, &envelope.method) {
+        return Err(ErrorCode::PermissionDenied);
+    }
+    // the right to call is not the right to hand descriptors over
+    if !fds.is_empty() && !policy.may_pass_fd(who, &envelope.target, &envelope.method) {
         return Err(ErrorCode::PermissionDenied);
     }
     let origin = entry.identity.as_str().to_owned();
     let Some(service) = state.services.get(&envelope.target).copied() else {
         // nobody offers it: the call may wake the service that does
-        return super::wake::hold(state, rules, conn, origin, envelope);
+        return super::wake::hold(state, rules, conn, origin, envelope, fds);
     };
-    forward(state, rules, conn, service, origin, envelope)
+    forward(state, rules, conn, service, origin, envelope, fds)
 }
 
-/// Hands a permitted request of `conn` (identity `origin`) to the connection `service`.
+/// Hands a permitted request of `conn` (identity `origin`) to the connection `service`,
+/// together with the descriptors `fds` the caller may pass.
 pub(super) fn forward(
     state: &mut State,
     rules: &Rules<'_>,
@@ -282,20 +306,25 @@ pub(super) fn forward(
     service: ConnId,
     origin: String,
     envelope: Envelope,
+    fds: Fds,
 ) -> Result<(), ErrorCode> {
     let broker_id = state.next_request;
     state.next_request = state.next_request.wrapping_add(1).max(1);
     let caller_id = envelope.id;
-    let forwarded = Envelope {
+    let returns_fds = state.conns.get(&service).is_some_and(|entry| {
+        (rules.policy).may_pass_fd(&entry.identity, &envelope.target, &envelope.method)
+    });
+    let mut forwarded = Envelope {
         id: broker_id,
         flags: 0,
         origin,
         ..envelope
     };
+    forwarded.set_fd_count(fds.len());
     let frame = forwarded
         .to_frame(u32::MAX)
         .map_err(|_| ErrorCode::Malformed)?;
-    match state.try_queue(service, Arc::new(frame)) {
+    match state.try_queue_fds(service, Arc::new(frame), fds) {
         Queued::Yes => {}
         Queued::Full => return Err(ErrorCode::ServiceBusy),
         Queued::Gone => return Err(ErrorCode::ServiceGone),
@@ -308,14 +337,17 @@ pub(super) fn forward(
             caller_id,
             service,
             expires,
+            returns_fds,
         },
     );
     Ok(())
 }
 
 /// Routes a service's answer (or typed failure) back to the caller.
-/// Answers nobody waits for (late, forged or duplicated) are discarded.
-fn forward_reply(state: &mut State, conn: ConnId, envelope: Envelope) {
+/// Answers nobody waits for (late, forged or duplicated) are discarded, and
+/// so are their descriptors. An answer with descriptors the service may not
+/// hand back for this call reaches the caller as `PermissionDenied`.
+fn forward_reply(state: &mut State, conn: ConnId, envelope: Envelope, fds: Fds) {
     let is_answer = state
         .pending
         .get(&envelope.id)
@@ -330,6 +362,11 @@ fn forward_reply(state: &mut State, conn: ConnId, envelope: Envelope) {
         // the service manager's answer to the broker's own question
         return super::wake::answered(state, envelope);
     }
+    if !fds.is_empty() && !pending.returns_fds {
+        refused(state, conn, Operation::Call, ErrorCode::PermissionDenied);
+        let code = ErrorCode::PermissionDenied;
+        return state.reply_error(pending.caller, pending.caller_id, code);
+    }
     let reply = Envelope {
         id: pending.caller_id,
         target: String::new(),
@@ -337,5 +374,5 @@ fn forward_reply(state: &mut State, conn: ConnId, envelope: Envelope) {
         origin: String::new(),
         ..envelope
     };
-    state.send(pending.caller, &reply);
+    state.send_fds(pending.caller, &reply, fds);
 }

@@ -1,4 +1,4 @@
-//! More of the archives: the packed tar forms (gzip, xz, zstd), 7z, and looking into an
+//! More of the archives: the packed tar forms (gzip, xz, zstd, bzip2), 7z, and looking into an
 //! archive without unpacking it. All decoders are pure Rust and bounded: an archive is hostile
 //! input (the same rules as `archive`: checked names, no links, bounded entries and bytes).
 
@@ -29,6 +29,8 @@ pub(super) fn unpacked<'a>(
         Format::TarZst => Box::new(
             ruzstd::decoding::StreamingDecoder::new(input).map_err(|_| FsError::BadRecord)?,
         ),
+        // (several streams in a row, as parallel packers write them, are one file)
+        Format::TarBz2 => Box::new(bzip2::read::MultiBzDecoder::new(input)),
         Format::Zip | Format::SevenZ => return Err(FsError::BadRecord),
     })
 }

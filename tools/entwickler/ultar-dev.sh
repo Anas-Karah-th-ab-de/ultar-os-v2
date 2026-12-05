@@ -27,7 +27,7 @@ case "$befehl" in
     echo "SSH-Eintrag '$NAME' → $adr:$port angelegt ($CFG)."
     echo
     echo "Öffentlicher Schlüssel – auf dem Gerät erlauben (Einstellungen → System → Entwickleroptionen) oder beim Bauen:"
-    echo "  ENTWICKLER=1 ENTWICKLER_SCHLUESSEL=$KEY.pub scripts/build-initramfs.sh   bzw. tools/entwickler/qemu-dev.sh"
+    echo "  ENTWICKLER=1 tools/entwickler/qemu-dev.sh"
     echo
     cat "$KEY.pub"
     ;;

@@ -96,8 +96,9 @@ static int refusals(int fd) {
   int t = ftruncate(fd, 10) < 0 && errno == EINVAL;
   printf("GROSSDATEI: %s cutting the file is refused (errno %d, expected %d)\n", t ? "ok  " : "FAIL", errno, EINVAL);
   errno = 0;
-  int m = mmap(0, 4096, PROT_READ, MAP_PRIVATE, fd, 0) == MAP_FAILED && errno == ENOMEM;
-  printf("GROSSDATEI: %s mapping the file is refused (errno %d, expected %d)\n", m ? "ok  " : "FAIL", errno, ENOMEM);
+  // (a descriptor opened for writing only is refused for its access mode first, as on Linux)
+  int m = mmap(0, 4096, PROT_READ, MAP_PRIVATE, fd, 0) == MAP_FAILED && (errno == ENOMEM || errno == EACCES);
+  printf("GROSSDATEI: %s mapping the file is refused (errno %d, expected %d or %d)\n", m ? "ok  " : "FAIL", errno, ENOMEM, EACCES);
   return ok && w && t && m;
 }
 

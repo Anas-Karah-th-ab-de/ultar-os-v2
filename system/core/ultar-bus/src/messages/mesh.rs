@@ -324,8 +324,10 @@ pub struct TargetList {
 pub struct SendFile {
     /// The device.
     pub device: String,
-    /// Absolute path of the file here.
-    pub path: String,
+    /// The launcher's ticket for the file the person chose (`launcher.file_ticket`,
+    /// `launcher.pick_ticket`). A service that runs without the launcher's file gate
+    /// (not shipped) takes the file's path inside its shared folders instead.
+    pub ticket: String,
 }
 
 /// `mesh.clipboard_set` – the clipboard of this device changed.

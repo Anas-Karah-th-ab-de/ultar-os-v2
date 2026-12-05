@@ -1,5 +1,5 @@
 # Beispiel-Dienst: beendet sich absichtlich mit Fehler -> testet Neustart mit Backoff
-manual = true   # Start nur im Test: Kernel-Parameter ultar.start=heartbeat,selftest
+manual = true   # Start nur im Test: Kernel-Parameter ultar.start=heartbeat
 exec = "/bin/sh"
 args = ["-c", "echo heartbeat $(date +%T); sleep 2; exit 1"]
 # Identity and rights: the unprivileged "nobody" user and group (65534); it

@@ -203,10 +203,13 @@ pub fn text() -> Option<String> {
 /// Registers of every active pipe, for checking a mode on the machine (`/proc/ultar/anzeige`
 /// `intel-display-pipes=`): frame counter, TRANSCONF, pipe IIR (bit 31 = FIFO underrun since it was
 /// last cleared; read and cleared here), PLANE_CTL, PLANE_SURFLIVE, PLANE_BUF_CFG, PLANE_WM0,
-/// DP_TP_STATUS, CDCLK. Does not wait for a running mode set.
+/// DP_TP_STATUS, CDCLK; on display 14 also the mode of every wired Type-C port (`tc=` port:
+/// `legacy`, `dp-alt`, `tbt` or `none`, with `/tunnel` while its main link is routed to the
+/// Thunderbolt controller). Does not wait for a running mode set.
 pub fn pipes_text() -> Option<String> {
+    use ultar_intel_display::phy::tbt;
     use ultar_intel_display::regs::{self, ddi, irq};
-    use ultar_intel_display::Hw;
+    use ultar_intel_display::{tc, Hw};
     let mut g = DEVICE.try_lock()?;
     let dev = g.as_mut()?;
     let ver = dev.plat.display_ver;
@@ -232,5 +235,24 @@ pub fn pipes_text() -> Option<String> {
     }
     let cd = ultar_intel_display::cdclk::read(&mut dev.mmio, ver).unwrap_or(0);
     out.push(format!("cdclk={cd}"));
+    if dev.plat.is_xelpdp() {
+        let wired = dev.tc_ports();
+        let tc_text: alloc::vec::Vec<String> = wired
+            .into_iter()
+            .filter(|(p, _)| regs::port::is_tc(*p))
+            .map(|(p, wiring)| {
+                let mode = tc::live_mode(&mut dev.mmio, p, wiring).name();
+                let lit = if tbt::selected(&mut dev.mmio, p) {
+                    "/tunnel"
+                } else {
+                    ""
+                };
+                format!("{p}:{mode}{lit}")
+            })
+            .collect();
+        if !tc_text.is_empty() {
+            out.push(format!("tc={}", tc_text.join(",")));
+        }
+    }
     Some(out.join("; "))
 }

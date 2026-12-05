@@ -242,8 +242,8 @@ the kernel's sysfs format (`devices/sysfs.rs`) instead of log texts. The paragra
 
 ## 9. Seat device nodes (`ultar-devd-seat`, compositor review N14)
 
-A second program of this crate, run as the service `seat` (`rootfs/etc/ultar/services/seat.toml`): root with
-the single right `file_admin`, no bus, reads `/sys` and `/etc/ultar/devd-seat.toml`, writes only seat nodes and
+A second program of this crate, run as the service `seat` (`rootfs/etc/ultar/services/seat.toml`): on the Ultar kernel its own user (`seatd`, 848)
+with the single right `device_nodes` (on Linux, where rights do not survive the change of user, still root), no bus, reads `/sys` and `/etc/ultar/devd-seat.toml`, writes only seat nodes and
 `/run/ultar/seat/modes`. It is apart from the daemon so the daemon keeps running as user 804 without rights.
 
 | Node | Owner:group mode |

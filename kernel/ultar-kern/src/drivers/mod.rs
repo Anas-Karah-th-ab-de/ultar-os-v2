@@ -5,6 +5,7 @@ pub mod intel_display;
 pub mod intel_npu;
 pub mod nvidia;
 pub mod nvme;
+pub mod disk_irq;
 pub mod usb4;
 pub mod usb4_cmd;
 pub mod ps2kbd;
@@ -12,6 +13,7 @@ pub mod ps2maus;
 pub mod nvidia_display;
 pub mod virtio;
 pub mod virtio_blk;
+pub mod virtio_gpu;
 pub mod virtio_net;
 pub mod virtio_rng;
 pub mod vmxnet3;
@@ -43,6 +45,7 @@ pub static ALL: &[&dyn Driver] = &[
     &virtio_net::DRV,
     &nvme::DRV,
     &virtio_rng::DRV,
+    &virtio_gpu::DRV,
     &vmxnet3::DRV,
     &bruecke::DRV,
     &intel_display::DRV,

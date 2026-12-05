@@ -92,6 +92,7 @@ impl Node {
     /// The person answered the incoming offer `offer`.
     pub fn answer(&mut self, offer: u64, accept: bool, now: Instant) -> (bool, Vec<Effect>) {
         let inbox = self.config.inbox.clone();
+        let gate = self.gate.clone();
         let Some(got) = self.offers.received.get_mut(&offer) else {
             return (false, Vec::new());
         };
@@ -114,7 +115,10 @@ impl Node {
             progress(offer, &peer, false, OfferState::Accepted),
         ];
         match got.meta.clone() {
-            Some(meta) => match transfer::Incoming::create(&inbox, &meta) {
+            Some(meta) => match gate.as_ref().map_or_else(
+                || transfer::Incoming::create(&inbox, &meta),
+                |gate| transfer::Incoming::through(gate, &meta),
+            ) {
                 Ok(file) => got.file = Some(file),
                 Err(_) => effects.extend(self.finish(offer, false)),
             },
@@ -124,16 +128,17 @@ impl Node {
     }
 
     fn open(offer: u64, got: &Received, arrived: Option<&PathBuf>) -> Effect {
+        let uri = handoff::arrived_uri(got.uri.as_deref(), arrived.map(PathBuf::as_path));
+        Self::open_uri(offer, got, uri)
+    }
+
+    fn open_uri(offer: u64, got: &Received, uri: Option<String>) -> Effect {
         let app = if got.stage == Stage::File {
             String::new()
         } else {
             got.app.clone()
         };
-        Effect::Open {
-            offer,
-            app,
-            uri: handoff::arrived_uri(got.uri.as_deref(), arrived.map(PathBuf::as_path)),
-        }
+        Effect::Open { offer, app, uri }
     }
 
     pub(crate) fn finish(&mut self, offer: u64, ok: bool) -> Vec<Effect> {
@@ -193,6 +198,15 @@ impl Node {
                 vec![
                     send(peer, Frame::ChunkAck { id, index }),
                     Self::open(offer, got, Some(&path)),
+                ]
+            }
+            // kept by the file gate in the person's downloads: opened by its `files://` URI
+            Some(Ok(Step::Kept(uri))) => {
+                got.file = None;
+                got.deadline = now + TRANSFER_SILENCE;
+                vec![
+                    send(peer, Frame::ChunkAck { id, index }),
+                    Self::open_uri(offer, got, Some(uri)),
                 ]
             }
             _ => self.finish(offer, false),

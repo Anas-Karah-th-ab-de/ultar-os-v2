@@ -98,10 +98,10 @@ Status on `main` after this change. "Branch" = not on `main`; the owner of that 
 | Settings › About | fixed (2026-11-28) | mark 96, `brand.product`, company logo 220, then the rows |
 | Installer (graphical): summary | branch `wip/settings-installer` | welcome: mark 96 + `installer.welcome`; company logo below on a dark plate, or `brand.by`; summary: `brand.product` + version to be installed, `brand.vendor`; all sentences keep "Ultar OS" spelled as the fact (checked in every `*.ftl`) |
 | Store header | boards only | "Ultar Store" is the app's own name; verified publisher line `brand.signer.vendor`, others `brand.signer.other` |
-| `/etc/os-release` | added | `rootfs/etc/os-release` = `ultar_brand::release::OS_RELEASE`; image builds append `PRETTY_NAME`, `VERSION_ID`, `VARIANT_ID` (`scripts/build-initramfs.sh`, kern-test media); a Rust image builder calls `release::write_os_release` |
+| `/etc/os-release` | added | `rootfs/etc/os-release` = `ultar_brand::release::OS_RELEASE`; image builds append `PRETTY_NAME`, `VERSION_ID`, `VARIANT_ID` (kern-test media); a Rust image builder calls `release::write_os_release` |
 | Package / driver signer names | text added, display on branches | key signed by the company: `brand.signer.vendor`; any other: `brand.signer.other` + the publisher's own name; `.deb` `Maintainer`: `release::PACKAGE_MAINTAINER` (three scripts fixed) |
 | Window title / default app icon | rule | a window without a title shows its app name, never the product name; an app without an icon shows the generic app icon, never the mark or the logo |
-| Virtual machine name | fixed | `scripts/run-qemu.sh -name` from `rootfs/etc/os-release` |
+| Virtual machine name | removed | the QEMU start script of the Linux initramfs image is gone (04.12.2026) |
 | USB device strings | fixed | `release::USB_MANUFACTURER`, `USB_PRODUCT` (`ultar-init`) |
 | Updater user agent | added | `ultar-update/<version> (Ultar OS; KM Code Craft; +https://code-craft.tech)` from `release::user_agent`; other network clients do the same with their own name |
 | Crash report (user space) | text added | title `brand.crash.report.title`, last line `brand.crash.report.send`; no reporter exists yet |
