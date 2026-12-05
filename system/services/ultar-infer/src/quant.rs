@@ -78,7 +78,7 @@ impl GgmlType {
     pub fn row_bytes(self, n: usize) -> usize {
         let (be, bb) = self.block();
         assert!(
-            n % be == 0,
+            n.is_multiple_of(be),
             "Zeilenlaenge {n} kein Vielfaches von {be} ({self:?})"
         );
         n / be * bb

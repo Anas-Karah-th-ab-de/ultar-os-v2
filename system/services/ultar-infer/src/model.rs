@@ -96,8 +96,9 @@ pub struct LinearAttn {
 
 #[derive(Debug, Clone)]
 pub enum Mixer {
-    Full(FullAttn),
-    Linear(LinearAttn),
+    /// beide geboxt: die Beschreibungen sind gross und verschieden gross (Enum bleibt klein)
+    Full(Box<FullAttn>),
+    Linear(Box<LinearAttn>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -253,7 +254,7 @@ impl LayerDesc {
 impl ModelDesc {
     /// Schichttyp-Regel (Qwen3-Next/3.5): voll, wenn (il + 1) % interval == 0, sonst linear.
     pub fn layer_kind(il: usize, interval: usize) -> LayerKind {
-        if (il + 1) % interval == 0 {
+        if (il + 1).is_multiple_of(interval) {
             LayerKind::FullAttention
         } else {
             LayerKind::LinearAttention
@@ -394,15 +395,15 @@ impl ModelDesc {
         let p = format!("blk.{il}.");
         let t = |n: &str| tref(g, &format!("{p}{n}"));
         let mixer = match kind {
-            LayerKind::FullAttention => Mixer::Full(FullAttn {
+            LayerKind::FullAttention => Mixer::Full(Box::new(FullAttn {
                 wq: t("attn_q.weight")?,
                 wk: t("attn_k.weight")?,
                 wv: t("attn_v.weight")?,
                 wo: t("attn_output.weight")?,
                 q_norm: t("attn_q_norm.weight")?,
                 k_norm: t("attn_k_norm.weight")?,
-            }),
-            LayerKind::LinearAttention => Mixer::Linear(LinearAttn {
+            })),
+            LayerKind::LinearAttention => Mixer::Linear(Box::new(LinearAttn {
                 wqkv: t("attn_qkv.weight")?,
                 wgate: t("attn_gate.weight")?,
                 conv1d: t("ssm_conv1d.weight")?,
@@ -412,7 +413,7 @@ impl ModelDesc {
                 alpha: t("ssm_alpha.weight")?,
                 norm: t("ssm_norm.weight")?,
                 out: t("ssm_out.weight")?,
-            }),
+            })),
         };
         let o = |n: &str| opt(g, &format!("{p}{n}"));
         Ok(LayerDesc {

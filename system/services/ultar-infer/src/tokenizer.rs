@@ -480,11 +480,10 @@ impl Tokenizer {
             TokenType::UserDefined => self.tokens[i].as_bytes().to_vec(),
             _ => self.tokens[i]
                 .chars()
-                .map(|c| match self.char_to_byte.get(&c) {
+                .flat_map(|c| match self.char_to_byte.get(&c) {
                     Some(&b) => vec![b],
                     None => c.to_string().into_bytes(),
                 })
-                .flatten()
                 .collect(),
         }
     }

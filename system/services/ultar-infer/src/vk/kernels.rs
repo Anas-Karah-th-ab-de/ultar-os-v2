@@ -158,7 +158,7 @@ fn check_k(ty: GgmlType, k: u64) -> VkResult<()> {
         GgmlType::Q4K | GgmlType::Q5K | GgmlType::Q6K => 256,
         _ => 4,
     };
-    if k % m != 0 {
+    if !k.is_multiple_of(m) {
         return verr(format!("{ty:?}: K={k} kein Vielfaches von {m}"));
     }
     Ok(())
@@ -235,7 +235,7 @@ impl Kernels {
 
     /// Wie `name`, aber Q6_K mit K % 512 == 0 nimmt die Fassung mit 32-Bit-Vektorladezugriffen (`*_q6_kx`)
     fn name_k(prefix: &str, ty: GgmlType, k: u64) -> VkResult<&'static str> {
-        if ty == GgmlType::Q6K && k % 512 == 0 && std::env::var("ULTAR_Q6_OLD").is_err() {
+        if ty == GgmlType::Q6K && k.is_multiple_of(512) && std::env::var("ULTAR_Q6_OLD").is_err() {
             thread_local!(static NAMES: RefCell<HashMap<String, &'static str>> = RefCell::new(HashMap::new()));
             let full = format!("{prefix}_q6_kx");
             return Ok(NAMES.with(|n| {
@@ -364,7 +364,7 @@ impl Kernels {
     /// Passt K zum Einheiten-Kern (64 Werte je Lane und Schritt)? K % 64 == 0; Q6_K braucht eine gerade
     /// Blockzahl je Zeile (K % 512 == 0, wegen der 2-Byte-Ausrichtung der Bloecke).
     pub fn x_fits(&self, ty: GgmlType, k: u64) -> bool {
-        k % 64 == 0 && k > 0 && !(ty == GgmlType::Q6K && k % 512 != 0)
+        k.is_multiple_of(64) && k > 0 && !(ty == GgmlType::Q6K && !k.is_multiple_of(512))
     }
 
     /// Lanes je Zeile in den Einheiten-Kernen: Subgruppe, oder fuer kleines K die naechste Zweierpotenz ≥ K/64

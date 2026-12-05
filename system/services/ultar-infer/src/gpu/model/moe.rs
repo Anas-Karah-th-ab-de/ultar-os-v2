@@ -3,7 +3,7 @@
 
 use super::layer::LayerW;
 use super::{moe_grouped, GpuModel, D};
-use crate::vk::{EltOp, Recorder, VkError, VkResult};
+use crate::vk::{EltOp, QAct, Recorder, VkError, VkResult};
 
 impl GpuModel<'_> {
     /// MoE mit f32-Aktivierungen; Residuum direkt in x (mit Barriere am Ende)
@@ -95,7 +95,12 @@ impl GpuModel<'_> {
             n,
             false,
         )?;
-        // Router: Matvec, Barriere, Top-8; sigmoid(Gate des geteilten Experten) im selben Abschnitt wie Top-8
+        self.rec_router_sigmoid(rec, l, n)
+    }
+
+    /// Router: Matvec, Barriere, Top-8; sigmoid(Gate des geteilten Experten) im selben Abschnitt wie Top-8
+    fn rec_router_sigmoid(&self, rec: &mut Recorder, l: &LayerW, n: u32) -> VkResult<()> {
+        let (k, b) = (&self.k, &self.b);
         k.router(
             rec,
             &l.router,
@@ -204,12 +209,18 @@ impl GpuModel<'_> {
             false,
         )?;
         rec.barrier();
+        self.rec_moe_q_experts(rec, l, n, &qn)
+    }
+
+    /// Experten-Teil des 8-Bit-MoE: gate/up der Experten, Quantisierung, down (geteilt und Experten)
+    fn rec_moe_q_experts(&self, rec: &mut Recorder, l: &LayerW, n: u32, qn: &QAct) -> VkResult<()> {
+        let (k, b) = (&self.k, &self.b);
         rec.mark("MoE gate+up (+ geteilter Experte down)");
         k.moe_gate_up_q(
             rec,
             &l.gate_exps,
             &l.up_exps,
-            &qn,
+            qn,
             b.moe.ids.addr,
             8,
             b.moe.h.addr,

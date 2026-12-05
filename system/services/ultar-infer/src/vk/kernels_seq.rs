@@ -283,7 +283,7 @@ impl SeqKernels {
     /// Kann `matvec_f` diese Matrix? (Q8_0, K Vielfaches von 64)
     pub fn has_f(w: &super::weights::WRef) -> bool {
         w.ty == crate::quant::GgmlType::Q8_0
-            && w.ne[0] % 64 == 0
+            && w.ne[0].is_multiple_of(64)
             && std::env::var("ULTAR_MVF_OFF").is_err()
     }
 
@@ -453,72 +453,84 @@ impl SeqKernels {
         let MoegArgs {
             gate,
             up,
-            down,
             kg,
-            kd,
             x,
             x_stride,
             ids,
+            n_used,
+            aux: [grp, hg, _],
+            ..
+        } = *a;
+        let (k_in, m_ff) = (gate.ne[0] as u32, gate.ne[1] as u32);
+        let nsg = 4u32;
+        let kgr = self.get("moeg_group", 16, 0, &[], 24)?;
+        rec.dispatch(
+            &kgr,
+            [1, 1, 1],
+            &Push::new()
+                .u64(ids + (c0 * n_used) as u64 * 4)
+                .u64(grp)
+                .u32(n)
+                .u32(n_used),
+        );
+        rec.barrier();
+        let k1 = self.get(kg, 16 * nsg, 16, &[n, 2], 64)?;
+        let p1 = Push::new()
+            .u64(gate.addr)
+            .u64(up.addr)
+            .u64(x + (c0 * x_stride) as u64 * 4)
+            .u64(grp)
+            .u64(hg)
+            .u64(gate.expert_stride())
+            .u32(k_in)
+            .u32(m_ff)
+            .u32(gate.row_bytes as u32)
+            .u32(x_stride);
+        rec.dispatch(&k1, [m_ff.div_ceil(nsg), n * n_used, 1], &p1);
+        rec.barrier();
+        self.moe_grouped_down(rec, a, c0, n)
+    }
+
+    /// Zweite Hälfte eines `moe_grouped`-Blocks: down je Gruppe, dann gewichtet zusammenfassen
+    fn moe_grouped_down(&self, rec: &mut Recorder, a: &MoegArgs, c0: u32, n: u32) -> VkResult<()> {
+        let MoegArgs {
+            gate,
+            down,
+            kd,
             wts,
             n_used,
             y,
             y_stride,
             accumulate,
             aux: [grp, hg, p],
+            ..
         } = *a;
-        let (k_in, m_ff, m_out) = (gate.ne[0] as u32, gate.ne[1] as u32, down.ne[1] as u32);
+        let (m_ff, m_out) = (gate.ne[1] as u32, down.ne[1] as u32);
         let nsg = 4u32;
-        {
-            let kgr = self.get("moeg_group", 16, 0, &[], 24)?;
-            rec.dispatch(
-                &kgr,
-                [1, 1, 1],
-                &Push::new()
-                    .u64(ids + (c0 * n_used) as u64 * 4)
-                    .u64(grp)
-                    .u32(n)
-                    .u32(n_used),
-            );
-            rec.barrier();
-            let k1 = self.get(kg, 16 * nsg, 16, &[n, 2], 64)?;
-            let p1 = Push::new()
-                .u64(gate.addr)
-                .u64(up.addr)
-                .u64(x + (c0 * x_stride) as u64 * 4)
-                .u64(grp)
-                .u64(hg)
-                .u64(gate.expert_stride())
-                .u32(k_in)
-                .u32(m_ff)
-                .u32(gate.row_bytes as u32)
-                .u32(x_stride);
-            rec.dispatch(&k1, [m_ff.div_ceil(nsg), n * n_used, 1], &p1);
-            rec.barrier();
-            let k2 = self.get(kd, 16 * nsg, 16, &[n, 1], 52)?;
-            let p2 = Push::new()
-                .u64(down.addr)
-                .u64(hg)
-                .u64(grp)
-                .u64(p)
-                .u64(down.expert_stride())
-                .u32(m_ff)
-                .u32(m_out)
-                .u32(down.row_bytes as u32);
-            rec.dispatch(&k2, [m_out.div_ceil(nsg), n * n_used, 1], &p2);
-            rec.barrier();
-            let k3 = self.get("moeg_combine", 256, 0, &[], 52)?;
-            let p3 = Push::new()
-                .u64(p)
-                .u64(grp)
-                .u64(wts + (c0 * n_used) as u64 * 4)
-                .u64(y + (c0 * y_stride) as u64 * 4)
-                .u32(m_out)
-                .u32(n)
-                .u32(n_used)
-                .u32(y_stride)
-                .u32(accumulate as u32);
-            rec.dispatch(&k3, [m_out.div_ceil(256), n, 1], &p3);
-        }
+        let k2 = self.get(kd, 16 * nsg, 16, &[n, 1], 52)?;
+        let p2 = Push::new()
+            .u64(down.addr)
+            .u64(hg)
+            .u64(grp)
+            .u64(p)
+            .u64(down.expert_stride())
+            .u32(m_ff)
+            .u32(m_out)
+            .u32(down.row_bytes as u32);
+        rec.dispatch(&k2, [m_out.div_ceil(nsg), n * n_used, 1], &p2);
+        rec.barrier();
+        let k3 = self.get("moeg_combine", 256, 0, &[], 52)?;
+        let p3 = Push::new()
+            .u64(p)
+            .u64(grp)
+            .u64(wts + (c0 * n_used) as u64 * 4)
+            .u64(y + (c0 * y_stride) as u64 * 4)
+            .u32(m_out)
+            .u32(n)
+            .u32(n_used)
+            .u32(y_stride)
+            .u32(accumulate as u32);
+        rec.dispatch(&k3, [m_out.div_ceil(256), n, 1], &p3);
         Ok(())
     }
 

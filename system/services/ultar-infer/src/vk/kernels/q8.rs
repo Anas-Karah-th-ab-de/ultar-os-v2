@@ -15,7 +15,7 @@ impl Kernels {
         ncols: u32,
         base: u64,
     ) -> VkResult<QAct> {
-        if k % 64 != 0 {
+        if !k.is_multiple_of(64) {
             return verr(format!("quantize_x: K={k} kein Vielfaches von 64"));
         }
         self.quant_x_impl(rec, x, x_stride, 0, 0, 0, k, ncols, base)
@@ -59,7 +59,7 @@ impl Kernels {
         ncols: u32,
         base: u64,
     ) -> VkResult<QAct> {
-        if k % 64 != 0 {
+        if !k.is_multiple_of(64) {
             return verr(format!("quantize_x: K={k} kein Vielfaches von 64"));
         }
         let qa = QAct::at(base, k, ncols);
@@ -95,7 +95,7 @@ impl Kernels {
         eps: f32,
         base: u64,
     ) -> VkResult<QAct> {
-        if n % 64 != 0 {
+        if !n.is_multiple_of(64) {
             return verr(format!("rmsnorm_q: n={n} kein Vielfaches von 64"));
         }
         let qa = QAct::at(base, n, rows);
