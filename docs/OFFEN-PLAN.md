@@ -100,49 +100,132 @@ Fahrplan und Begründungen: `docs/ROADMAP-SECURITY.md`; Entscheidung: `docs/ARCH
 
 ### 9. Dateien (Explorer, Systemauswahl, Teilen zwischen Bereichen)
 Plan: `docs/DATEIEN-EXPLORER-PLAN.md`; Auswahl und Deskriptor-Übergabe: `docs/integration/file-picker.md`.
+Gegen den Code geprüft am 05.12.2026 (`main` 5f80fbb1); Tests an diesem Tag **nicht** neu gelaufen – „Linux“ heißt: Test
+im Baum vorhanden, laut Fachdokument grün. Ein Crate `ultar-filesd` gibt es nicht.
 
 | # | Offen | Beleg bisher | Wo |
 |---|---|---|---|
-| 9.1 | D1 am Gerät/in QEMU belegen: Einstellungen startet „Dateien“ als Auswahl, Antwort über den echten Vermittler | Linux | QEMU · Gerät |
-| 9.2 | D1b `launcher.pick`: Auswahl im vertrauenswürdigen Rahmen des Compositors; Browser, Store- und Fremd-Apps; „Ersetzen?“; Laufwerke; Lauf mit echtem „Dateien“-Fenster | Linux · QEMU (Kern-Deskriptoren) | Cloud + QEMU |
-| 9.3 | D0: Tafeln für D2–D4 → Freigabe | – | Cloud · Inhaber |
-| 9.4 | D2 Explorer-Oberfläche (Dieses Gerät, Bereiche, Reiter, Krümel, Vorschau) | – | Cloud |
-| 9.5 | D3/D4 `ultar-filesd`, Bereiche der Zellen, Teilen und Freigeben | – | Cloud + QEMU |
-| 9.6 | D5/D6 interne Partitionen, Netzlaufwerke, Verbund-Orte; Auswahl aus fremden Apps | – | Cloud · Gerät |
-| 9.7 | `images`, `media`: am Gerät starten (Texterkennung gegen den echten `ultar-ocrd`, Ton); VP9/AV1/H.265, Untertitel in der Datei, Wiedergabeliste, Lautstärke in der App (`integration/ultar-images.md`, `ultar-media.md`) | gebaut | Cloud · Gerät |
-| 9.8 | Archive: rar (unrar-Lizenz – Entscheidung des Inhabers), einzelne Datei herausziehen (`integration/ultar-files.md`) | gebaut | Cloud |
-| 9.9 | Datenträger: ATA Secure Erase / NVMe Sanitize, Verschlüsselung mit Schlüsselvernichtung; App `disks`: eingebaute Platten, Partitionieren, exFAT/ext4 als Ziel, Fortschritt; am Gerät belegen (`integration/volumes-format.md`, `ultar-disks.md`) | gebaut | Cloud + QEMU · Gerät |
-| 9.10 | Fremde Platten: große Dateien (Grenze 2 GiB, Datei wird beim Öffnen ganz gelesen); komprimierte/verschlüsselte NTFS-Dateien; unter dem Ultar-Kern sind Laufwerke nur lesend – Schreiben auf Sticks braucht einen schreibenden FAT-/exFAT-Treiber und Einhängen zur Laufzeit | Gerät (NTFS der Windows-Platte gelesen) · QEMU (`fremd-platten.sh`) | Cloud + QEMU · Gerät |
+| 9.1 | **Nur der gemeinsame Lauf fehlt.** Vorhanden: Einstellungen starten „Dateien“ als Auswahl (`apps/ultar-settings/src/service/picker.rs` `BusPicker`: `launcher.start` + Thema `files.picked`; Test `ultar-settings/tests/place.rs`, 5), Auswahlfenster `apps/ultar-files/src/pick.rs` (Test `ultar-files/tests/pick.rs`, 7). Fehlt: beide Apps zusammen über den echten Vermittler auf dem Ultar-Kern – weder `tools/kern-test/` noch `tools/settings-e2e/` hat einen Auswahl-Schritt. Nächster Schritt: in `tools/settings-e2e/examples/settingstest.rs` den Schritt „Ort-Zeile → Dateien startet → Antwort setzt `assistant.model_place`“ ergänzen, in QEMU laufen lassen | Linux | QEMU · Gerät |
+| 9.2a | `launcher.pick` **mit echtem „Dateien“-Fenster laufen lassen.** Vorhanden: `system/core/ultar-launcher/src/handover.rs` (`pick`, `picked`, `save_begin`/`save_end`, `offer`, `discard`; Zwecke `File`, `Edit`, `Save`), Helfer `platform/ultar-pick` (`Picker`, `Kept`); `editor`, `doc`, `sheet`, `pdf` nutzen ihn (Regeln in `rootfs/etc/ultar/bus-policy.toml`). Tests: `ultar-launcher/tests/handover.rs` (16), `ultar-pick/tests/picker.rs` (2). Fehlt: Lauf im Abbild (Starter öffnet das echte Fenster, Antwort über den echten Vermittler, Strg+O/Strg+S im echten Fenster). Nächster Schritt: `handover.rs` (heute 16 Tests; in QEMU liefen am 04.12. nur die damaligen 7) statisch bauen und in QEMU wiederholen | Linux · QEMU (7 von 7 am 04.12., `fdtest`) · Gerät (`fd_pass` 5 von 5) | QEMU · Gerät |
+| 9.2b | **Vertrauenswürdiger Rahmen fehlt ganz.** Die Auswahl ist ein gewöhnliches „Dateien“-Fenster (`ultar-launcher/src/service.rs` `start_picker` → `start_opening("files", Role::Ui)`), nicht an das fragende Fenster gebunden; im Compositor gibt es dafür keinen Code. Folge: jede App braucht eine eigene Bus-Regel für `launcher.pick`. Nächster Schritt: Entwurf (Rolle/Kennzeichnung des Auswahlfensters im Compositor), dann bauen | keiner | Cloud |
+| 9.2c | **Browser nicht umgestellt.** `apps/ultar-web` schreibt nur in den Download-Ordner und nutzt `ultar-pick` nicht; „Hochladen“ über die Auswahl: kein Code gefunden. Nächster Schritt: „Speichern unter“ und Hochladen über `ultar_pick::Picker`, Bus-Regel für `app.web` | keiner | Cloud |
+| 9.2d | **Store-Apps nicht umgestellt.** Keine Regel für `launcher.pick` außer `app.editor/doc/sheet/pdf`; Store-Apps haben keinen Dateibereich (`ultar-launcher/src/areas.rs`). Hängt an 9.2b (sonst Regel je App). Fremd-Apps: siehe 9.6d | keiner | Cloud |
+| 9.2e | **„Ersetzen?“ fehlt.** „Speichern unter“ gibt nie eine bestehende Datei heraus (Test `save_as_hands_over_a_new_file_and_never_an_existing_one`); eine Rückfrage gibt es nicht. Nächster Schritt: Rückfrage im Auswahlfenster (`apps/ultar-files/src/pick.rs`, `view/dialogs.rs`), danach erlaubt der Starter das bestätigte Ersetzen | keiner | Cloud |
+| 9.2f | **Laufwerke in `launcher.pick` fehlen.** Das Fenster kann ein Laufwerk wählen (Test `a_whole_place_and_a_drive_can_be_chosen`, Pfad-Antwort für die Einstellungen); der Starter gibt aber nur Dateien der Bereiche heraus (`handover.rs` `Place::parse`, kein Laufwerkszweig). Nächster Schritt: Laufwerks-Orte (`removable`) in `Place` aufnehmen, nur lesend, mit Test | keiner | Cloud |
+| 9.2g | Kleinreste (`file-picker.md`): `doc` hat kein „Öffnen“ in der App; `pdf` ohne Bus fragt noch nach einer getippten Adresse; Datei zum Bearbeiten an einem nur lesbaren Ort wird abgelehnt statt nur lesend übergeben; jeder Abonnent von `files.picked` hört jede Antwort | Code | Cloud |
+| 9.3 | **D0-Tafeln für D2–D4 fehlen.** In `design/boards/project/` (54 Tafeln) trägt keine den Namen des neuen Explorers (zu Datenträgern nur `InstallerDisk`); die Inhalte der Tafeln wurden nicht einzeln gelesen. Nächster Schritt: Tafeln entwerfen (weit/mittel/kompakt, ar/en, hell/dunkel), dann Freigabe (B10) | keiner | Cloud · Inhaber |
+| 9.4 | **D2 nicht begonnen.** Vorhanden ist die bisherige Oberfläche: Seitenleiste (Orte, Laufwerke), Werkzeugleiste, Raster/Liste, Sortieren, Suche im Ordner nach Name und Inhalt (`fs/search.rs`, Dateien bis 1 MiB), Miniaturen (`fs/thumb.rs`), Eigenschaften, Papierkorb, Rückgängig, Ziehen von Einträgen, Archive, kompakte Ansicht. Fehlt (kein Code): „Dieses Gerät“ mit Belegungskacheln, „Bereiche“, Reiter (Strg+T/W), Krümel-Adressleiste, Vorschau (Leertaste/Seitenbereich), Start mit „zuletzt“/„angeheftet“, Suche „überall“, „Senden an ▸“. Ungeprüft: Ziehen zwischen zwei Fenstern. Wartet auf 9.3 | Linux (alte Oberfläche) | Cloud |
+| 9.5 | **D3/D4 nicht begonnen.** Kein `ultar-filesd`, kein Vertrag für Orte, Freigaben oder Übertragungszelle; die Bereiche sind fest (`ultar-launcher/src/areas.rs` `KNOWN` = 8 Namen, dazu `removable`). Vorhandene Bausteine: Deskriptor-Übergabe (9.2a). Nächster Schritt: Vertrag „Orte“ entwerfen und die Kern-Frage aus dem Plan klären (Zugriff auf Daten fremder Benutzerkennung, Bindung in eine laufende Zelle) | keiner | Cloud + QEMU |
+| 9.6a | Interne Partitionen: fremde Systeme auf eingebauten Platten sind nur lesend sichtbar (erledigt, siehe unten). Fehlt: verschlüsselte Partitionen, SD-Karte (braucht Hardware, B5) | Gerät (NTFS, 03.12.) | Cloud · Gerät |
+| 9.6b | **Netzlaufwerke (SMB/SFTP/WebDAV): kein Code.** Nächster Schritt: Entscheidung, welches Protokoll zuerst | keiner | Cloud |
+| 9.6c | **Verbund-Geräte als Ort: kein Code.** Vorhanden ist nur das Senden einer einzelnen gewählten Datei (`mesh.send_file` gegen ein Ticket des Starters) | keiner | Cloud |
+| 9.6d | **Auswahl aus fremden Apps: kein Code** (`system/core/ultar-foreign` ruft `launcher.pick` nirgends; weder Android-Zeile `@ultar` noch Linux-Portal). Wartet auf 9.2b | keiner | Cloud |
+| 9.7a | `images`, `media` **am Gerät starten**: beide stehen in `tools/release/apps.list`; ein Lauf am Gerät ist in `docs/STAND.md` nicht belegt. Nächster Schritt: am Beelink ein Bild öffnen, „Text lesen“ gegen den echten `ultar-ocrd`, eine MP3 und ein MP4 mit Ton abspielen | gebaut · Linux (`ultar-images/tests/text.rs` mit Stellvertreter, `ultar-media/tests/window.rs` ohne Tonserver) | Gerät |
+| 9.7b | **VP9, AV1, H.265 fehlen.** `platform/ultar-playback/src/video.rs` dekodiert nur H.264 (OpenH264); WebM-Video wird benannt und abgelehnt. Gründe und Kandidaten: `integration/ultar-media.md`. H.265 braucht eine Entscheidung (B8). Nächster Schritt: AV1 – geprüfte sichere Hülle um `rav1d` und ein WebM-Entpacker | keiner | Cloud |
+| 9.7c | **Untertitel in der Datei fehlen**; vorhanden: `.srt` neben dem Video (`apps/ultar-media/src/subtitles.rs`, Test `a_video_shows_the_lines_of_the_srt_file_beside_it`). Auch nicht da: `.ass`/`.vtt`, Auswahl unter mehreren | Linux (`.srt`) | Cloud |
+| 9.7d | **Wiedergabeliste nur als Ordner-Durchlauf** (nächste Datei des Ordners, Test `a_song_that_ended_is_followed_by_the_next_file_…`). Fehlt: gespeicherte Liste, Zufall, Wiederholen | Linux | Cloud |
+| 9.7e | **Lautstärke in der App fehlt** (kein Regler in `apps/ultar-media/src`; es gilt die Systemlautstärke) | keiner | Cloud |
+| 9.8a | **rar fehlt** – wartet auf die Entscheidung zur unrar-Lizenz (B7); `apps/ultar-files/Cargo.toml` begründet das Weglassen | keiner | Inhaber |
+| 9.8b | **Einzelne Datei herausziehen fehlt.** „Inhalt ansehen“ (`Command::Peek`, `fs/archive_more.rs` `list`) zeigt nur die Liste. Nächster Schritt: im Ansehen-Dialog „Herausziehen“ je Eintrag. Kleinreste: Packen nur als zip (kein tar); bei falschem Kennwort kommt „konnte nicht geöffnet werden“ statt „falsches Kennwort“ | Linux (Liste) | Cloud |
+| 9.9a | **ATA Secure Erase / NVMe Sanitize fehlen** (kein Code). Vorhanden: „Vollständig löschen“ bittet das Laufwerk zuerst um `BLKSECDISCARD`, sonst `BLKDISCARD` (`system/hal/ultar-hal-linux/src/discard.rs`), dann Überschreiben mit Nullen und Stichprobe (`ultar-volumed/src/format.rs` `erase_and_format`, Test auf einem 40-MiB-Abbild). Das läuft nur unter einem Linux-Kern | Linux | Cloud |
+| 9.9b | **Verschlüsselung mit Schlüsselvernichtung fehlt** (kein Code) | keiner | Cloud |
+| 9.9c | **App `disks`: vorhanden** Karten mit Belegung, „Auswerfen“, „Formatieren…“ (nur formatieren / vollständig löschen) für Wechsellaufwerke (`apps/ultar-disks/src/app.rs`, Test `tests/window.rs`, 3; Bus-Regel `app.disks`). **Fehlt:** eingebaute Platten verwalten (nur Verwalter), Partitionieren, exFAT/ext4 als Ziel (`format.rs` schreibt nur FAT), Fortschritt (der Helfer kennt die Prozent, `format_job.rs` verwirft sie), Name des neuen Dateisystems, SMART | Linux | Cloud |
+| 9.9d | **Am Gerät belegen – unter dem Ultar-Kern derzeit nicht möglich:** dort sind Laufwerke Einhängungen des Kerns und nur lesbar, `volumed` lehnt Auswerfen und Formatieren ab. Wartet auf 9.10c/d | keiner | Gerät |
+| 9.10a | **Große Dateien:** Grenze 2 GiB (`MAX_FILE = 1 << 31` in `kernel/ultar-kern/src/fs_exfat.rs` und `fs_ntfs.rs`), die Datei wird beim Öffnen ganz gelesen. Nächster Schritt: abschnittsweises Lesen für exFAT/NTFS | Code | Cloud + QEMU |
+| 9.10b | **Komprimierte und verschlüsselte NTFS-Dateien** werden abgelehnt (`drivers/kernel/ntfs/src/lib.rs`, `Error::Unsupported`). Machbar wäre nur „komprimiert“ (LZNT1); EFS-verschlüsselt bleibt unlesbar | Code | Cloud |
+| 9.10c | **Schreiben fehlt:** exFAT und NTFS sind nur lesend; FAT wird gelesen, Geschriebenes landet in der Arbeitsspeicher-Schicht des Kerns (`kernel/ultar-kern/src/fs.rs`), nicht auf dem Stick. Nächster Schritt: schreibender FAT-Treiber, danach exFAT | Code | Cloud + QEMU |
+| 9.10d | **Einhängen zur Laufzeit fehlt:** `fs::mount()` läuft einmal beim Start; ein späterer Aufruf wurde nicht gefunden (Suche, nicht abschließend geprüft). USB-Massenspeicher (`drivers/gen_xhci.rs`) und USB-Hotplug (`gen_xhci/hotplug.rs`) sind da | Code | Cloud + QEMU · Gerät |
+| 9.10e | `tools/kern-test/fremd-platten.sh` (NTFS und exFAT in QEMU) ist **nicht in `tools/kern-test/ci.sh` eingebunden**. Nächster Schritt: aufnehmen | QEMU (von Hand) · Gerät (NTFS der Windows-Platte gelesen, 03.12.) | QEMU |
+
+Veraltete Stellen in Fachdokumenten (noch nicht berichtigt): `integration/ultar-files.md` Zeile 42–43 nennt 7z/xz/zst,
+„Inhalt ansehen“ und Kennwort-zips als fehlend (weiter unten im selben Dokument als gebaut beschrieben) ·
+`integration/volumes-format.md`: „nur `app.files` darf `volumes.format`“ – die Regel gilt auch für `app.disks` ·
+`integration/file-picker.md` „Limits“: „Save as ist nicht Teil dieser Stufe“ (ist gebaut) ·
+`platform/ultar-playback/src/lib.rs` Zeile 10 nennt Opus-Ton als nicht unterstützt (ist gebaut).
 
 ## B. Braucht den Inhaber oder Hardware
 
-- **Schnitt für Release 1** bestätigen → danach Webseite und Veröffentlichung.
-- Zweige klären: `release/1.0`, `feat/android-kern`, `claude/agenten-plan`.
-- Installationstest in VMware.
-- Aufräumen: Test-AP auf .8, `/root/hw-sperre`, Testnetz.
-- Hardware zum Belegen: USB4-Dock, zweiter Bildschirm/HDMI, USB-Netz-Dongle, Kabel/Gegenstelle für E610, SD-Karte.
-- Arabische Texte gegenlesen.
+Zum Abhaken. **F** = Frage (eine Antwort genügt), **H** = Handlung.
+
+| # | Was der Inhaber tut | Stand im Code / am Server (05.12.) |
+|---|---|---|
+| B1 | **F:** Welche Punkte aus A müssen vor Release 1 fertig sein? (Liste A durchgehen, je Punkt „R1“ oder „danach“.) Danach: Webseite und Veröffentlichung | Kein Dokument legt den Schnitt fest |
+| B2 | **F:** Gibt es `release/1.0`, `feat/android-kern`, `claude/agenten-plan` noch auf GitHub – löschen oder übernehmen? | Auf .8 gibt es keinen der drei (32 lokale Zweige, 2 unter `origin`); GitHub nicht geprüft |
+| B3 | **H:** Installationstest in VMware am Windows-PC: Maschine aus `tools/vm/make-vmware.sh` mit `tools/vm/install-vmware.ps1` einrichten, Installation durchklicken, Ergebnis melden | Anleitung: `integration/vmware.md`; die Platte schreibt seit 05.12. `ultar-install-headless` |
+| B4 | **F:** Dürfen auf .8 die WLAN-Testreste gelöscht werden: `/root/ap.sh`, `/root/wlan`, `/root/wlan-ci`, `/root/w-wlan`, `/root/wlan.tgz`, `/root/wlan-sync.tar`, `/root/tests-wlan.log`? Und: was ist mit „Testnetz“ gemeint? | `/root/hw-sperre` gibt es nicht mehr; `hostapd` läuft nicht, der Dienst ist maskiert; `wlp172s0f0` ist oben, ohne Träger |
+| B5 | **H:** Hardware anschließen und Bescheid geben, je Teil ein Beleg: USB4-Dock (Tunnel, Bildschirm am Dock – „nie“ laut `TREIBER-STAND.md`) · zweiter Bildschirm/HDMI · USB-Netz-Dongle (RNDIS/CDC-ECM) · Kabel und Gegenstelle für E610 (10 GbE) · SD-Karte (9.6a) | – |
+| B6 | **H:** Arabische Texte gegenlesen (`system/core/ultar-i18n/locales`) und Fehler melden | – |
+| B7 | **F:** rar-Archive mit dem unrar-Quelltext entpacken? Dessen Lizenz ist nicht frei (kein Nachbau eines Packers erlaubt). Ja/Nein (9.8a) | rar fehlt; alles andere ist reines Rust |
+| B8 | **F:** H.265 aufnehmen (Patentlizenz nötig)? Ja/Nein (9.7b) | nur H.264 |
+| B9 | **F:** Wo erscheint „An Gerät senden“ in „Dateien“ (Kontextmenü, „Senden an ▸“)? Dafür fehlt die Tafel | Logik und Test sind da (`apps/ultar-files/src/update.rs` `send_to_device`, `Effect::SendToDevice`, `tests/send.rs`); `Command` hat keinen Menüeintrag |
+| B10 | **H:** D0-Tafeln des neuen Explorers freigeben, sobald sie vorliegen (9.3) | Tafeln fehlen |
+| B11 | **F:** `docs/legacy/` (v1; 24 Einträge, 74 Dateien) löschen oder behalten? | – |
+| B12 | **F:** `devices/a30/docs/` (25 Dateien) löschen oder behalten? | – |
+| B13 | **F:** `docs/PLAN.md` behalten oder die Verweise umschreiben? | 10 Dateien verweisen darauf: `Cargo.toml`, `tools/budgets.toml`, `apps/ultar-settings/tests/access.rs`, `drivers/depot/build.sh`, sechs Dateien in `drivers/manifests/` |
+| B14 | **F:** Medien-Leiste im Arabischen spiegeln (heute: „zurück“ rechts) oder wie üblich von links nach rechts lassen? | `integration/ultar-media.md` |
+
+Nicht mehr offen: Admin-2FA im Portal, Signieren/Veröffentlichen (siehe „Erledigt“ 2.1) · Kern-Installer gelöscht (3.7 S4,
+05.12.) · A30-Updates und altes Linux-Abbild gestrichen.
 
 ## C. Groß, nach Release 1
 
-ACPI-AML (Akku, Thermik) · Energie (C-Zustände, Schlafen) · TPM 2.0 · ladbare Kern-Module ·
-ARM64 ausführen und A30-Abbild · Video-Dekodierung (Xe) · Secure Boot, KPTI, Systemaufruf-Filter je Zelle.
+Im Code nachgesehen (Suche in `kernel/ultar-kern/src` und `kernel/ultar-loader`); „kein Code“ heißt: kein Treffer.
+
+| Vorhaben | Vorhanden | Fehlt |
+|---|---|---|
+| ACPI-AML (Akku, Thermik) | feste Tabellen; Ausschalten über FADT und `\_S5` (`power.rs`) | AML-Interpreter, Akku, Thermik-Zonen – kein Code |
+| Energie (C-Zustände, Schlafen) | Leichtschlaf (`proc/nap.rs`; CI laut `STAND.md`) | tiefe C-Zustände, S3/s2idle – kein Code gefunden |
+| TPM 2.0 | – | kein Code |
+| ladbare Kern-Module | Treiber fest im Kern (`drivers/`), Logik in `drivers/kernel/*` | Laden zur Laufzeit – kein Code |
+| ARM64 ausführen, A30-Abbild | `devices/a30/`, `tools/release/build-a30.sh` (ungeprüft, was es heute baut) | kein `aarch64` in `kernel/ultar-kern` |
+| Video-Dekodierung (Xe) | H.264 in Software (`platform/ultar-playback`); `drivers/kernel/intel-gt` kennt die Engines | Dekodieren über die Grafikeinheit – kein Pfad |
+| Secure Boot | – (`verity.sig` in `stage0` ist Punkt 7.3) | kein Code im Lader/Kern |
+| KPTI | – | kein Code |
+| Systemaufruf-Filter je Zelle | Zellen (`isolation/`; Umfang ungeprüft) | Filter – kein Code gefunden |
 
 ## D. Zurückgestellt (bewusst nicht jetzt)
 
-- **„Weitergeben vom Handy“**: die Handy-Shell setzt vor dem Weitergeben ihre eigene Aktivität ohne Datei – die
-  Datei reist nicht mit (Entscheidung des Inhabers, 05.12.).
-- **LLM-Leistungsmessreihe** (Entscheidung des Inhabers, 05.12.).
+- **„Weitergeben vom Handy“** (Entscheidung des Inhabers, 05.12.): die Datei reist nicht mit. Stelle:
+  `platform/ultar-mobile/src/program/bus.rs` setzt vor `mesh.handoff_send` eine eigene Aktivität mit `uri: None,
+  file: None` und ruft dann `launcher.file_offer_arm`. Fehlt: die Handy-Shell lässt die Aktivität der App (mit ihrer
+  Datei) stehen. Test heute ohne Datei: `platform/ultar-mobile/tests/handoff_flow.rs`.
+- **LLM-Leistungsmessreihe** (Entscheidung des Inhabers, 05.12.): im Baum gibt es kein Messwerkzeug dafür (Messläufe nur
+  für Oberfläche, Compositor, `devd`). Bei Wiederaufnahme: Messskript und Ergebnistabelle.
 - **Ton über Bluetooth** (späteres Vorhaben, Entscheidung des Inhabers, 05.12.): `ultar-btd` kann nur HID. Es fehlen
   SDP, AVDTP/A2DP mit SBC, AVCTP/AVRCP, RFCOMM/HFP, im Kern SCO, und ein Bluetooth-Ausgang in `ultar-audiod`.
-  Kleinster Schritt: nur Musik (SDP + A2DP/SBC + audiod-Senke). Bis dahin zeigt der Desktop bei Tongeräten
-  „Ton über Bluetooth wird noch nicht unterstützt“ (Zweig `fix/bt-kopfhoerer`); Ton geht über USB-Audio.
-- Administrator-Einstellungen in der App (Zeitfenster für Kinder, automatische Anmeldung, Gastkonto) ·
-  Einstellungs-Zeilen ohne Wirkung · Themenpakete-Rest · Handy-Blätter mit Geste · Kamera: QR öffnen ·
-  `ultar-files --select` · **ThinkPad ganz** (Touch über I2C, AX201, I219, NVIDIA) · alte Hülle `ultar-shell`,
-  `ultar-sprache`, deutsche Bezeichner · Tafeln (mittlere Größe, Kontrast) · DisplayLink, Fingerabdruck ·
-  USB4-Feinheiten (Bonding, TMU) · HDMI 4K60/InfoFrames · Einstellungsdienst- und Updater-Kleinigkeiten
-  (`review/OFFENE-BEFUNDE.md`).
+  Kleinster Schritt: nur Musik (SDP + A2DP/SBC + audiod-Senke). Der Hinweis „Ton über Bluetooth wird noch nicht
+  unterstützt“ ist auf `main` (`ultar-btd/src/service.rs` `audio_unsupported`, `platform/ultar-desktop/src/view/bluetooth.rs`);
+  Ton geht über USB-Audio.
+- Administrator-Einstellungen in der App: **Zeitfenster für Kinder und automatische Anmeldung sind laut Code
+  angeschlossen** (`apps/ultar-settings/src/wired.rs` `WIRED`: `users.parental*` → Sperrbildschirm und
+  `ultar-sessiond/src/parental.rs`; `users.auto_login` → `ultar-accountd` und Sperrbildschirm), am Gerät ungeprüft.
+  Ohne Wirkung ist das Gastkonto (`users.guest`, braucht Desktops je Benutzer).
+- Einstellungs-Zeilen ohne Wirkung: Liste im Test von `wired.rs`, u. a. `accessibility.dwell_click`,
+  `accessibility.screen_reader`, `search.source.files`, `search.file_places`, `storage.trim`,
+  `storage.clean_old_updates`, `users.guest`, `emergency.power_presses`, `emergency.key_escape`; die App zeigt sie als
+  „noch nicht verfügbar“.
+- Themenpakete-Rest (`integration/themen.md`, „Offen“): `mobile_nav` und `density` ohne Wirkung; Eckenradien,
+  Schriften, Hintergrundbild, Symbole nicht im Format; Store-Eintrag und Vorschau fehlen; der Sperrbildschirm folgt dem
+  Paket nicht.
+- Handy-Blätter mit Geste: im Compositor gibt es keine Wischgesten (`themen.md`); in `platform/ultar-mobile` kein Code.
+- Kamera: QR **öffnen** – der Code wird gelesen und sein Text kopiert (`apps/ultar-camera/src/code.rs`), „Öffnen“ fehlt.
+- `ultar-files --select`: `apps/ultar-files/src/bin/ultar-files.rs` kennt den Schalter nicht (unbekannter Schalter =
+  Aufruffehler). **Der Browser ruft ihn aber** für „Im Ordner zeigen“ (`apps/ultar-web/src/app/handoff.rs`
+  `show_in_folder`) – nach dem Code kann das nicht gehen; am Lauf ungeprüft.
+- **ThinkPad ganz**: Touch über I2C – kein Code · AX201 – nie gelaufen · I219 – Gerätekennungen in
+  `drivers/gen_intel_eth.rs`, nie am echten Gerät · NVIDIA – nur Erkennung (`drivers/nvidia/`).
+- Alte Hülle: `platform/ultar-shell` und `system/core/ultar-sprache` sind noch im Workspace (`Cargo.toml`);
+  `ultar-sprache` hängt an `ultar-shell`, `ultar-apps` (`uapp.rs`) und am Kern (`sprache.rs`). Deutsche Bezeichner:
+  nicht gezählt.
+- Tafeln (mittlere Größe, Kontrast): `design/boards/check.py` prüft den Kontrast; mittlere Größe ungeprüft.
+- DisplayLink: Treiber `drivers/kernel/dl3` ist auf `main`, beide Dock-Bildschirme am Gerät gesehen (02.12.); offen:
+  eigener Bildschirm je Dock-Anzeige (gebaut 03.12., am Gerät ungeprüft; `TREIBER-STAND.md` B10).
+- Fingerabdruck: nur als Geräteart bekannt (`ultar-devd`, `ultar-profile`), kein Dienst.
+- USB4-Feinheiten (Bonding, TMU): nicht gebaut (`integration/usb4.md`, U6).
+- HDMI 4K60: TMDS über 340 MHz und HDMI 2.0 (SCDC) nicht gebaut (`drivers/kernel/intel-display/src/modeset_hdmi.rs`);
+  InfoFrames: Stand ungeprüft (`drivers/intel_display/hdmi.rs`).
+- Einstellungsdienst- und Updater-Kleinigkeiten (`review/OFFENE-BEFUNDE.md`): u. a. startet nach einer
+  fehlgeschlagenen Gesundheitsprüfung niemand neu; der ARM64-Bau braucht TLS ohne C-Bibliothek.
 
 ## Gestrichen (Entscheidung des Inhabers)
 
@@ -164,6 +247,12 @@ ARM64 ausführen und A30-Abbild · Video-Dekodierung (Xe) · Secure Boot, KPTI, 
 | 7.3 (Teil) | `stage0` prüft `verity.sig` gegen den eingebauten Schlüssel, Zähler gegen ältere Fassung | Linux (17 Tests) |
 | 7.4 (Teil) | Anruf-Band in `ultar-sysdialog` (Rolle `ui.call-screen`) | gebaut |
 | 4.2 (Teil) | Bluetooth-Firmware im Release-Bau, wird am Beelink geladen | Gerät |
+| 9.2 (Teil) | Deskriptor-Übergabe: `launcher.pick` (`File`, `Edit`, `Save`), Speichern ganz oder gar nicht, gemeinsamer Helfer `platform/ultar-pick`; `editor`, `doc`, `sheet`, `pdf` nutzen ihn | Linux (`ultar-launcher/tests/handover.rs` 16) · QEMU (7 von 7 am 04.12.) |
+| 9.6 (Teil) | Partitionen fremder Systeme auf eingebauten Platten nur lesend sichtbar (`volumed` meldet sie als `internal`, Kern hängt ext4/FAT/exFAT/NTFS unter `/media` ein) | Gerät (NTFS, 03.12.) · QEMU (`fremd-platten.sh`) |
+| 9.7 (Teil) | `images`, `media`, `disks` in `tools/release/apps.list`; Texterkennung im Bildbetrachter; Opus-Ton; Untertitel aus `.srt` | Linux |
+| 9.8 (Teil) | Archive: `tar.bz2` (04.12., `apps/ultar-files/src/fs/archive.rs` `Format::TarBz2`), Kennwort-Archive zip/7z mit Dialog (`extract_with`, `archive_more::locked`), „Inhalt ansehen“ (`Command::Peek`) | Linux (`ultar-files/tests/archive_more.rs`) |
+| 9.9 (Teil) | App „Datenträger“ (Belegung, Auswerfen, Formatieren); `BLKSECDISCARD`/`BLKDISCARD` vor dem Überschreiben | Linux |
+| B (Teil) | `/root/hw-sperre` auf .8 entfernt; Test-AP läuft nicht (`hostapd` maskiert) | auf .8 nachgesehen 05.12. |
 
 ## Regeln
 
