@@ -97,6 +97,10 @@ P4 hängt an Modellen auf dem Gerät (iGPU/NPU-Arbeit nicht stören; Sprachmodel
 1. **Schnellfrage: Super+Leertaste.** Strg+N bleibt den Apps („Neu“). Liegt der Wechsel der Tastaturbelegung
    heute auf Super+Leertaste, zieht er auf Super+Umschalt+Leertaste um (bei P1 prüfen und in
    `docs/DESKTOP-SPEC.md` nachtragen).
+   **Stand 05.12.2026 (UI-Umbau, Zweig `ui-umbau/helfer`): im Code gilt eine Belegung – Super+H öffnet
+   die Helfer-Fläche (Bitte oben, Schritte, Anhalten), Super+Leertaste bleibt der Wechsel der
+   Eingabesprache (Compositor, auch auf Sperr- und Anmeldebildschirm), Super+Umschalt+P Inkognito.
+   Ein Umzug der Sprachumschaltung ist nicht gemacht; bis der Inhaber anders entscheidet, gilt das.**
 2. **Weckwörter: „Hey KM“ und „يا كي إم“**, beide lokal erkannt, einzeln abschaltbar.
 3. **Bedienbaum ist Pflicht** für jede Ultar-App (Regel kommt in `docs/APP-RULES.md`); fremde Apps
    (Android, Windows, Linux) nur über ein Bildschirmbild, nach Zustimmung.
