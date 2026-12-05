@@ -133,6 +133,10 @@ ARM64 ausführen und A30-Abbild · Video-Dekodierung (Xe) · Secure Boot, KPTI, 
 - **„Weitergeben vom Handy“**: die Handy-Shell setzt vor dem Weitergeben ihre eigene Aktivität ohne Datei – die
   Datei reist nicht mit (Entscheidung des Inhabers, 05.12.).
 - **LLM-Leistungsmessreihe** (Entscheidung des Inhabers, 05.12.).
+- **Ton über Bluetooth** (späteres Vorhaben, Entscheidung des Inhabers, 05.12.): `ultar-btd` kann nur HID. Es fehlen
+  SDP, AVDTP/A2DP mit SBC, AVCTP/AVRCP, RFCOMM/HFP, im Kern SCO, und ein Bluetooth-Ausgang in `ultar-audiod`.
+  Kleinster Schritt: nur Musik (SDP + A2DP/SBC + audiod-Senke). Bis dahin zeigt der Desktop bei Tongeräten
+  „Ton über Bluetooth wird noch nicht unterstützt“ (Zweig `fix/bt-kopfhoerer`); Ton geht über USB-Audio.
 - Administrator-Einstellungen in der App (Zeitfenster für Kinder, automatische Anmeldung, Gastkonto) ·
   Einstellungs-Zeilen ohne Wirkung · Themenpakete-Rest · Handy-Blätter mit Geste · Kamera: QR öffnen ·
   `ultar-files --select` · **ThinkPad ganz** (Touch über I2C, AX201, I219, NVIDIA) · alte Hülle `ultar-shell`,
