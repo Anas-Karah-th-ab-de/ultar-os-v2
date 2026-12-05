@@ -22,6 +22,8 @@ path = "src/bin/ulog.rs"
 ultar-bus = { path = "../../core/ultar-bus" }
 ultar-service = { path = "../../core/ultar-service" }
 sha2 = { version = "0.10", default-features = false }
+# The device's own chain key, made at the first start (--chain-key-create).
+getrandom = "0.2"
 
 [dev-dependencies]
 # Reads the service definition in rootfs/ to check it against the real parser.

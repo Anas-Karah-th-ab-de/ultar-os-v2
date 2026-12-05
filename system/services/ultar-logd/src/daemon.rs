@@ -43,6 +43,9 @@ pub struct DaemonArgs {
     /// Secret key of the hash chain (`--chain-key-file` or
     /// `--chain-key-fd`).
     pub chain_key: Option<SecretSource>,
+    /// Make the key file of `--chain-key-file` when it does not exist yet
+    /// (`--chain-key-create`, [`crate::chainkey`]).
+    pub chain_key_create: bool,
     /// The kernel's log file.
     pub kernel_log: Option<PathBuf>,
     /// Limits.
@@ -129,6 +132,7 @@ struct Raw {
     bus_token: Option<SecretSource>,
     policy: Option<PathBuf>,
     chain_key: Option<SecretSource>,
+    chain_key_create: bool,
     kernel_log: Option<PathBuf>,
     allow_all: bool,
     allow_root: bool,
@@ -220,6 +224,10 @@ fn finish(raw: Raw, config: CoreConfig) -> Result<DaemonCommand, ArgError> {
     if raw.listeners.is_empty() {
         return Err(ArgError::Arguments);
     }
+    // only a key file can be made; a descriptor is the service manager's
+    if raw.chain_key_create && !matches!(raw.chain_key, Some(SecretSource::File(_))) {
+        return Err(ArgError::Arguments);
+    }
     Ok(DaemonCommand::Run(Box::new(DaemonArgs {
         dir: raw.dir.ok_or(ArgError::Arguments)?,
         listeners: raw.listeners,
@@ -229,6 +237,7 @@ fn finish(raw: Raw, config: CoreConfig) -> Result<DaemonCommand, ArgError> {
         policy: raw.policy,
         allow_all: raw.allow_all,
         chain_key: raw.chain_key,
+        chain_key_create: raw.chain_key_create,
         kernel_log: raw.kernel_log,
         config,
         allow_root: raw.allow_root,
@@ -245,6 +254,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<DaemonCommand, Ar
             "--help" | "-h" => raw.help = true,
             "--allow-all" => raw.allow_all = true,
             "--allow-root" => raw.allow_root = true,
+            "--chain-key-create" => raw.chain_key_create = true,
             name => {
                 let value = args.next().ok_or(ArgError::Arguments)?;
                 match name {
@@ -346,6 +356,7 @@ mod tests {
         assert!(full.allow_root && !full.allow_all);
         assert_eq!(full.kernel_log, Some(PathBuf::from("/proc/x")));
         assert_eq!(full.chain_key, Some(SecretSource::File("/k".into())));
+        assert!(!full.chain_key_create);
         assert_eq!(full.bus_token, Some(SecretSource::File("/t".into())));
         let by_fd = words("--dir /d --listen /l=s --chain-key-fd 3 --bus-token-fd 4");
         assert_eq!(by_fd.chain_key, Some(SecretSource::Fd(3)));
@@ -414,10 +425,15 @@ mod tests {
             &["--bus-token-fd", "x"],
             &["--chain-key-fd", "3", "--chain-key-file", "/k"],
             &["--bus-token-file", "/t", "--bus-token-fd", "4"],
+            // A key is only made as a file.
+            &["--chain-key-create"],
+            &["--chain-key-fd", "3", "--chain-key-create"],
             &["extra"],
         ] {
             assert_eq!(with(bad), Err(ArgError::Arguments), "{bad:?}");
         }
+        let made = with(&["--chain-key-file", "/k", "--chain-key-create"]);
+        assert!(matches!(made, Ok(DaemonCommand::Run(args)) if args.chain_key_create));
         // `--mode` needs a listener before it.
         assert_eq!(
             parsed(&["--mode", "600", "--dir", "/d", "--listen", "/l=s"]),

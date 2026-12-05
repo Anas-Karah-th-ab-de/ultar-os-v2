@@ -17,11 +17,17 @@
 //!   reads it from an inherited descriptor instead (a pipe or file the
 //!   service manager opened; for kernels whose file owners and modes
 //!   cannot be checked). `--bus-token-file`/`--bus-token-fd` likewise.
+//! * `--chain-key-create`: make the key file of `--chain-key-file` at the
+//!   first start (32 bytes from `getrandom`, mode 0600, the service's own
+//!   user; [`ultar_logd::chainkey`]) – logged once as `log.chain_key_created`.
 //!
 //! `SIGTERM`/`SIGINT`: stop accepting, write everything out, sync, remove
 //! the sockets, exit 0. `SIGHUP`: read the kernel log now and read the
 //! policy again (a policy that does not load keeps the old one and is
-//! logged as `log.policy_reload_failed`).
+//! logged as `log.policy_reload_failed`). A changed policy file is also
+//! read again without a signal: the service looks at it every
+//! [`POLICY_LOOK`] (device, inode, size, change time), like the broker
+//! looks at the launcher's map of apps.
 //!
 //! One line is written to standard output when the service takes records.
 
@@ -62,6 +68,8 @@ const RESERVE: usize = 256;
 const _: () = assert!(IngestLimits::STANDARD.fits(QUEUE - RESERVE));
 /// Pause before the bus is tried again after it went away for good.
 const BUS_RETRY: Duration = Duration::from_millis(500);
+/// How often the policy file is looked at for a change.
+const POLICY_LOOK: Duration = Duration::from_secs(2);
 /// Largest chain key or bus token read from a file or descriptor.
 const MAX_SECRET: usize = 4096;
 /// Limits of the log service: more descriptors than the standard daemon
@@ -127,6 +135,8 @@ struct Loaded {
     listeners: Vec<ListenerSpec>,
     /// Bus token read once from an inherited descriptor.
     bus_token: Option<Secret>,
+    /// The chain key was made at this start.
+    key_created: bool,
 }
 
 /// Reads a secret from its source; `Err(())`: a message was printed.
@@ -147,6 +157,18 @@ fn load_access(
 }
 
 fn load(args: &DaemonArgs, lang: Lang, runtime: &Runtime) -> Option<Loaded> {
+    let key_created = match (&args.chain_key, args.chain_key_create) {
+        (Some(SecretSource::File(path)), true) => {
+            match ultar_logd::chainkey::create_if_missing(path) {
+                Ok(made) => made,
+                Err(error) => {
+                    say_detail(lang, Msg::SecretRejected, &error);
+                    return None;
+                }
+            }
+        }
+        _ => false,
+    };
     let chain = match &args.chain_key {
         None => Chain::unkeyed(),
         Some(source) => Chain::keyed(secret(runtime, source, lang).ok()?.expose()),
@@ -198,6 +220,7 @@ fn load(args: &DaemonArgs, lang: Lang, runtime: &Runtime) -> Option<Loaded> {
         access,
         listeners,
         bus_token,
+        key_created,
     })
 }
 
@@ -308,6 +331,10 @@ fn start_engine(args: &DaemonArgs, loaded: Loaded, lang: Lang) -> Option<(Runnin
     if !on_disk {
         core.internal(Level::Error, "log.directory_unusable", Vec::new());
     }
+    if loaded.key_created {
+        // older segments were linked without this key: their notices at this start come from that
+        core.internal(Level::Info, "log.chain_key_created", Vec::new());
+    }
     core.internal(Level::Info, "log.started", Vec::new());
     let (inputs, queue) = sync_channel(QUEUE);
     let engine = Engine::new(core, loaded.access, clock, args.kernel_log.clone());
@@ -333,6 +360,46 @@ fn reload_policy(args: &DaemonArgs, inputs: &SyncSender<Input>) {
         Err(_) => Input::Internal(Level::Error, "log.policy_reload_failed"),
     };
     let _ = inputs.send(input);
+}
+
+/// What tells a changed file: device, inode, size and change time.
+fn file_mark(path: &std::path::Path) -> Option<(u64, u64, u64, i64, i64)> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(path).ok()?;
+    Some((
+        meta.dev(),
+        meta.ino(),
+        meta.size(),
+        meta.ctime(),
+        meta.ctime_nsec(),
+    ))
+}
+
+/// Reads the policy again whenever its file changed, until the service stops: a new
+/// policy takes effect without a signal and without a restart.
+fn watch_policy(
+    args: &DaemonArgs,
+    inputs: &SyncSender<Input>,
+    lifecycle: &Lifecycle,
+) -> Option<thread::JoinHandle<()>> {
+    let path = args.policy.clone()?;
+    let (args, inputs, lifecycle) = (args.clone(), inputs.clone(), lifecycle.clone());
+    let look = move || {
+        let mut seen = file_mark(&path);
+        while !lifecycle.is_stopping() {
+            lifecycle.wait_for_timeout(ultar_service::State::Stopping, POLICY_LOOK);
+            let now = file_mark(&path);
+            // a file that is gone keeps the policy in force (as a faulty one does)
+            if now.is_some() && now != seen {
+                seen = now;
+                reload_policy(&args, &inputs);
+            }
+        }
+    };
+    thread::Builder::new()
+        .name("ultar-logd-policy".into())
+        .spawn(look)
+        .ok()
 }
 
 fn run(args: DaemonArgs, lang: Lang, runtime: &Runtime) -> i32 {
@@ -362,6 +429,7 @@ fn run(args: DaemonArgs, lang: Lang, runtime: &Runtime) -> i32 {
             .name("ultar-logd-bus".into())
             .spawn(move || bus_loop(&args, token, &inputs, &lifecycle))
     };
+    let policy_thread = watch_policy(&args, &running.inputs, runtime.lifecycle());
     runtime.ready();
     let mut out = std::io::stdout();
     let _ = writeln!(out, "{}", text(lang, Msg::Ready));
@@ -376,6 +444,9 @@ fn run(args: DaemonArgs, lang: Lang, runtime: &Runtime) -> i32 {
     // engine write everything out.
     drop(ingest);
     if let Ok(thread) = bus_thread {
+        let _ = thread.join();
+    }
+    if let Some(thread) = policy_thread {
         let _ = thread.join();
     }
     running.stop();

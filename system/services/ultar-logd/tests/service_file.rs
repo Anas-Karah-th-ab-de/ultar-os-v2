@@ -56,8 +56,21 @@ fn the_shipped_definition_parses_with_valid_bounds() {
     );
     // Started as its own user by ultar-init: root is neither needed nor declared.
     assert!(args.policy.is_some() && !args.allow_all && !args.allow_root);
-    assert!(
-        args.chain_key.is_none(),
-        "no key file is shipped; see INTEGRATION.md"
+    // No key file is shipped: the device makes its own at the first start, in a directory
+    // of its own that the service manager makes for the service (OFFEN-PLAN 7.8).
+    assert_eq!(
+        args.chain_key,
+        Some(ultar_service::SecretSource::File(
+            "/data/ultar/log-key/chain.key".into()
+        ))
     );
+    assert!(args.chain_key_create);
+    let dirs: Vec<&str> = table["dirs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| d.as_str())
+        .collect();
+    assert_eq!(dirs, ["/data/ultar/log", "/data/ultar/log-key"]);
+    assert!(!args.dir.starts_with("/data/ultar/log-key"));
 }
