@@ -37,7 +37,7 @@ const SERVICES: [(&str, &str, u32); 8] = [
     (
         "seat",
         include_str!("../../../rootfs/etc/ultar/services/seat.toml"),
-        0,
+        848,
     ),
     (
         "authd",
@@ -199,6 +199,51 @@ fn own_tree(path: &Path, uid: u32) -> Result<(), String> {
     Ok(())
 }
 
+/// Group of the seat's device nodes (`seat` in rootfs/etc/ultar/ids.toml).
+const SEAT_GROUP: u32 = 812;
+
+/// What the seat service (user 848, the kernel right `device_nodes` alone) made of the seat's
+/// nodes: its verdict `kept`, the screen and at least one input node as root:seat `0660`, and
+/// no input node open to anybody else.
+fn seat_nodes(run: &Run) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    let state = run.at("run/seat/modes");
+    let deadline = Instant::now() + WAIT;
+    let word = loop {
+        match std::fs::read_to_string(&state) {
+            Ok(word) => break word.trim().to_owned(),
+            Err(e) if Instant::now() > deadline => return Err(format!("seat state {e}")),
+            Err(_) => std::thread::sleep(Duration::from_millis(200)),
+        }
+    };
+    if word != "kept" {
+        return Err(format!("seat modes {word}"));
+    }
+    let owner = |path: &Path| {
+        std::fs::metadata(path)
+            .map(|m| (m.uid(), m.gid(), m.mode() & 0o7777))
+            .map_err(|e| format!("{}: {e}", path.display()))
+    };
+    let seat = (0, SEAT_GROUP, 0o660);
+    if owner(Path::new("/dev/fb0"))? != seat {
+        return Err(format!("/dev/fb0 {:?}", owner(Path::new("/dev/fb0"))));
+    }
+    let mut inputs = 0;
+    for entry in std::fs::read_dir("/dev/input").map_err(|e| format!("/dev/input {e}"))? {
+        let path = entry.map_err(|e| format!("/dev/input {e}"))?.path();
+        match owner(&path)? {
+            found if found == seat => inputs += 1,
+            (0, 0, 0o600) => {}
+            found => return Err(format!("{} {found:?}", path.display())),
+        }
+    }
+    if inputs == 0 {
+        return Err("no input node belongs to the seat".to_owned());
+    }
+    println!("desktoptest: seat modes=kept, fb0 and {inputs} input nodes root:{SEAT_GROUP} 0660");
+    Ok(())
+}
+
 /// Waits until every service of the session runs, each as its user.
 fn wait_running(admin: &Client) -> Result<(), String> {
     let deadline = Instant::now() + WAIT;
@@ -296,6 +341,7 @@ fn test(run: &Run, hold: Duration, password: &str) -> Result<(), String> {
         .map_err(|e| format!("bus {e}"))
         .and_then(|admin| {
             wait_running(&admin)?;
+            seat_nodes(run)?;
             println!("DESKTOP-TREIBER: BEREIT");
             relay_acks(run.ack());
             let end = Instant::now() + hold;

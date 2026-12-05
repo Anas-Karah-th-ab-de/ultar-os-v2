@@ -18,9 +18,12 @@ Zusätzlich im System vorhanden sein müssen: `ip` (iproute2), `nft` (nftables) 
 ## Startkette (verified boot)
 - `ultar-stage0` als `/init` ins Image (statisch).
 - echter Init als `/sbin/ultar-init`.
-- `/ultar/verity.conf` (data_dev, hash_dev, roothash) + `/ultar/verity.sig` + eingebrannter
-  Pubkey `/ultar/pub.ed25519` — vom Bau-Skript `mkverity.sh` (WSL) erzeugt.
+- `/ultar/verity.conf` (data_dev, hash_dev, roothash, rollback_index, state_dev) + `/ultar/verity.sig`
+  (Werkzeug `uverity-sign`) + leerer Ordner `/ultar/state`. Der öffentliche Schlüssel ist in
+  `ultar-stage0` eingebaut; eine Datei `/ultar/pub.ed25519` wird nicht mehr gelesen.
+  Einzelheiten: `docs/integration/verity-start.md`.
 
-Fehlen stage0/verity.conf, bootet das Gerät unverändert weiter (ungesichert) — nur echte
-Manipulation (Hash passt nicht) hält den Start an. So bleibt die Projektregel „Gerät bootet immer"
-erhalten, bis Verity bereitgestellt ist.
+Ausgelieferter Bau: ohne gültig signierte verity.conf, mit kleinerer Fassung als der zuletzt
+gestarteten oder mit falschem Hash hält stage0 den Start an. Nur der Laborbau
+(`cargo build -p ultar-secure --features lab`) startet ohne verity.conf ungesichert weiter und
+nimmt den offenen Entwicklungsschlüssel an.

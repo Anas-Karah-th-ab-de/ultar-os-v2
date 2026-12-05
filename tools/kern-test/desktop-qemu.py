@@ -19,6 +19,7 @@ and prints one verdict line, `DESKTOP: ALLES OK` or `DESKTOP: FEHLER <step>`.
    desktop-qemu.py <esp.img> <shot-prefix>
 
 Environment: SMP (2), MEM (1536), WAIT (seconds for the driver, 600), COMMAND (driver line),
+AFTER (text the driver line prints when the machine may stop; AFTER_WAIT seconds, 600),
 MACHINE (q35), DEV (virtio-blk-pci), NIC (virtio-net-pci), VGA (std).
 Screenshots: <shot-prefix>-desktop.ppm, -locked.ppm, -wrong.ppm, -unlocked.ppm."""
 import os, re, select, socket, subprocess, sys, time
@@ -203,6 +204,10 @@ try:
                         ok, f = wait_screen("unlocked", desktop, 180)
                         print(f"screen 4 (unlocked): {f}")
                         verdict = "DESKTOP: ALLES OK" if ok else f"DESKTOP: FEHLER not unlocked {f}"
+        # AFTER=<text>: keep the machine up until the driver line printed it (tools/kern-test/leerlauf-mess.sh)
+        if os.environ.get("AFTER"):
+            print(f"\n{verdict} (waiting for {os.environ['AFTER']})", flush=True)
+            read_until(re.escape(os.environ["AFTER"].encode()), float(os.environ.get("AFTER_WAIT", "600")))
         if b"PANIK" in log or b"kernel panic" in log.lower():
             verdict = "DESKTOP: FEHLER kernel panic"
 finally:

@@ -598,3 +598,213 @@ fn the_helper_and_nobody_else_calls_the_office_service() {
         }
     }
 }
+
+#[test]
+fn open_files_come_from_the_launcher_alone_and_only_with_four_answers() {
+    let policy = policy();
+    let topic = |name: &str| Pattern::parse(name).unwrap();
+    let launcher = id("system.launcher");
+    for answer in ["file_send", "file_receive", "pick", "save_begin"] {
+        assert!(
+            policy.may_pass_fd(&launcher, "launcher", answer),
+            "{answer}"
+        );
+    }
+    for answer in [
+        "file_keep",
+        "file_ticket",
+        "pick_ticket",
+        "file_offer",
+        "file_offer_arm",
+        "file_discard",
+        "save_end",
+        "choice",
+        "start",
+        "list",
+        "job_run",
+        "files",
+    ] {
+        assert!(
+            !policy.may_pass_fd(&launcher, "launcher", answer),
+            "{answer}"
+        );
+    }
+    assert!(policy.may_subscribe(&launcher, &topic("files.picked")));
+    // nobody else hands a descriptor to anybody with these (what an app may hand to the
+    // launcher as the proof of its file is the next test but one)
+    let others = [
+        "system.mesh",
+        "system.shell",
+        "system.agentd",
+        "app.files",
+        "app.editor",
+        "app.settings",
+        "app.stranger",
+    ];
+    for other in others {
+        for (service, call) in [
+            ("launcher", "file_send"),
+            ("launcher", "pick"),
+            ("mesh", "send_file"),
+        ] {
+            assert!(
+                !policy.may_pass_fd(&id(other), service, call),
+                "{other} {call}"
+            );
+        }
+    }
+    // redeeming a ticket and receiving: the mesh; a file the person chooses: the apps below
+    for call in ["file_send", "file_receive", "file_keep", "files"] {
+        assert!(
+            policy.may_call(&id("system.mesh"), "launcher", call),
+            "{call}"
+        );
+        for other in &others[1..] {
+            assert!(
+                !policy.may_call(&id(other), "launcher", call),
+                "{other} {call}"
+            );
+        }
+    }
+    for app in ["app.editor", "app.doc", "app.sheet", "app.pdf"] {
+        assert!(policy.may_call(&id(app), "launcher", "pick"), "{app}");
+    }
+    for other in [
+        "system.mesh",
+        "system.agentd",
+        "app.settings",
+        "app.files",
+        "app.images",
+        "app.media",
+        "app.stranger",
+    ] {
+        assert!(!policy.may_call(&id(other), "launcher", "pick"), "{other}");
+    }
+}
+
+#[test]
+fn a_ticket_for_sending_a_file_is_made_for_the_persons_choice_and_redeemed_by_the_mesh() {
+    let policy = policy();
+    let topic = |name: &str| Pattern::parse(name).unwrap();
+    let everyone = [
+        "system.mesh",
+        "system.shell",
+        "system.agentd",
+        "app.files",
+        "app.editor",
+        "app.doc",
+        "app.sheet",
+        "app.pdf",
+        "app.settings",
+        "app.stranger",
+    ];
+    let only = |service: &str, call: &str, holders: &[&str]| {
+        for who in everyone {
+            assert_eq!(
+                policy.may_call(&id(who), service, call),
+                holders.contains(&who),
+                "{who} {service}.{call}"
+            );
+        }
+    };
+    // the Files window says what the person chose there, and nobody else does
+    only("launcher", "file_ticket", &["app.files"]);
+    only("launcher", "choice", &["app.files"]);
+    // the helper has the person choose in the picker; it never holds the file
+    only("launcher", "pick_ticket", &["system.agentd"]);
+    assert!(!policy.may_call(&id("system.agentd"), "launcher", "pick"));
+    // the mesh redeems and can make no ticket for itself
+    only("launcher", "file_send", &["system.mesh"]);
+    only("launcher", "files", &["system.mesh"]);
+    // who may hand a ticket to the mesh
+    assert!(policy.may_call(&id("app.files"), "mesh", "send_file"));
+    assert!(policy.may_call(&id("system.agentd"), "mesh", "send_file"));
+    for app in [
+        "app.editor",
+        "app.doc",
+        "app.sheet",
+        "app.pdf",
+        "app.stranger",
+    ] {
+        assert!(!policy.may_call(&id(app), "mesh", "send_file"), "{app}");
+    }
+    assert!(policy.may_subscribe(&id("app.files"), &topic("mesh.state")));
+    assert!(!policy.may_subscribe(&id("app.editor"), &topic("mesh.state")));
+}
+
+#[test]
+fn an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it_go() {
+    let policy = policy();
+    let with_fd = ["file_offer", "file_discard", "save_begin"];
+    for app in ["app.editor", "app.doc", "app.sheet"] {
+        for call in ["file_offer", "file_discard", "save_begin", "save_end"] {
+            assert!(policy.may_call(&id(app), "launcher", call), "{app} {call}");
+        }
+        for call in with_fd {
+            assert!(
+                policy.may_pass_fd(&id(app), "launcher", call),
+                "{app} {call}"
+            );
+        }
+        for (service, call) in [
+            ("launcher", "save_end"),
+            ("launcher", "pick"),
+            ("launcher", "file_send"),
+            ("mesh", "set_activity"),
+            ("mesh", "send_file"),
+        ] {
+            assert!(!policy.may_pass_fd(&id(app), service, call), "{app} {call}");
+        }
+    }
+    // the reader offers what it shows; it saves nothing
+    let pdf = id("app.pdf");
+    assert!(policy.may_call(&pdf, "launcher", "file_offer"));
+    assert!(policy.may_pass_fd(&pdf, "launcher", "file_offer"));
+    for call in ["file_discard", "save_begin", "save_end"] {
+        assert!(!policy.may_call(&pdf, "launcher", call), "{call}");
+        assert!(!policy.may_pass_fd(&pdf, "launcher", call), "{call}");
+    }
+    for other in [
+        "system.mesh",
+        "system.shell",
+        "system.agentd",
+        "app.files",
+        "app.images",
+        "app.media",
+        "app.settings",
+        "app.stranger",
+    ] {
+        for call in ["file_offer", "file_discard", "save_begin", "save_end"] {
+            assert!(
+                !policy.may_call(&id(other), "launcher", call),
+                "{other} {call}"
+            );
+            assert!(
+                !policy.may_pass_fd(&id(other), "launcher", call),
+                "{other} {call}"
+            );
+        }
+    }
+    // "the person asked to hand over": the shell's gesture, the helper on the person's word
+    for who in ["system.shell", "system.agentd"] {
+        assert!(
+            policy.may_call(&id(who), "launcher", "file_offer_arm"),
+            "{who}"
+        );
+    }
+    for other in [
+        "system.mesh",
+        "app.files",
+        "app.editor",
+        "app.doc",
+        "app.sheet",
+        "app.pdf",
+        "app.settings",
+        "app.stranger",
+    ] {
+        assert!(
+            !policy.may_call(&id(other), "launcher", "file_offer_arm"),
+            "{other}"
+        );
+    }
+}

@@ -824,6 +824,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
+name = "bzip2"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f3a53fac24f34a81bc9954b5d6cfce0c21e18ec6959f44f56e8e90e4bb7c346c"
+dependencies = [
+ "libbz2-rs-sys",
+]
+
+[[package]]
 name = "calls-e2e"
 version = "0.9.0"
 dependencies = [
@@ -3608,6 +3617,12 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 dependencies = [
  "spin",
 ]
+
+[[package]]
+name = "libbz2-rs-sys"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5314d1d545fce0307c770d791adf20d997e0b63b64e1ffeed8a920e290eabe4"
 
 [[package]]
 name = "libc"
@@ -8901,6 +8916,7 @@ dependencies = [
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
+ "ultar-pick",
  "ultar-surface",
  "ultar-ui",
  "unicode-bidi",
@@ -8927,6 +8943,7 @@ version = "0.9.0"
 dependencies = [
  "ultar-i18n",
  "ultar-office",
+ "ultar-pick",
  "ultar-surface",
  "ultar-textview",
  "ultar-ui",
@@ -8947,6 +8964,7 @@ dependencies = [
 name = "ultar-files"
 version = "0.9.0"
 dependencies = [
+ "bzip2",
  "flate2",
  "lzma-rust2",
  "png 0.17.16",
@@ -9100,6 +9118,7 @@ dependencies = [
  "ultar-brand",
  "ultar-bus",
  "ultar-init",
+ "ultar-pick",
  "ultar-pkg",
  "ultar-service",
  "ultar-sys",
@@ -9222,6 +9241,8 @@ dependencies = [
  "ultar-cloud",
  "ultar-compositor",
  "ultar-hal",
+ "ultar-launcher",
+ "ultar-pick",
  "ultar-service",
  "ultar-surface",
  "ultar-svckit",
@@ -9365,6 +9386,7 @@ dependencies = [
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
+ "ultar-pick",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -9379,6 +9401,13 @@ dependencies = [
  "ultar-surface",
  "ultar-ui",
  "zune-jpeg",
+]
+
+[[package]]
+name = "ultar-pick"
+version = "0.9.0"
+dependencies = [
+ "ultar-bus",
 ]
 
 [[package]]
@@ -9478,7 +9507,11 @@ dependencies = [
 name = "ultar-secure"
 version = "0.9.0"
 dependencies = [
+ "ed25519-dalek 2.2.0",
+ "hex",
  "nix 0.29.0",
+ "sha2 0.10.9",
+ "tempfile",
 ]
 
 [[package]]
@@ -9531,6 +9564,7 @@ dependencies = [
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
+ "ultar-pick",
  "ultar-surface",
  "ultar-ui",
 ]

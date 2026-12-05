@@ -231,3 +231,7 @@ files.contents.rest = … und {count} weitere
 files.notice.unreadable = Dieses Archiv kann nicht gelesen werden.
 files.notice.extracted = „{name}“ wurde in einen neuen Ordner entpackt
 files.notice.packed = Das Archiv wurde erstellt
+
+files.notice.sent = „{name}“ wurde dem Gerät angeboten; dort wird vor der Annahme gefragt
+files.notice.send_no_device = Das Gerät kann „{name}“ gerade nicht annehmen
+files.notice.send_failed = „{name}“ ließ sich nicht senden

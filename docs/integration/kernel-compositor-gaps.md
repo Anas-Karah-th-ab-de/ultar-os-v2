@@ -84,7 +84,7 @@ and the hardware self test) and the USB part of `geraetetest --hotplug` (`geraet
   before. After the keyboard left, an open descriptor reads `ENODEV`.
 * Device events: `add`/`remove` with `SUBSYSTEM=input`, `DEVNAME=input/eventN`, `MAJOR`/`MINOR`, `NAME`.
   `/sys/class/input/eventN/{dev,uevent,device/name,device/uevent}`; writing `add`/`change`/`remove` into
-  `uevent` (right `FILE_ADMIN`) announces the node again – what `ultar-devd-seat` does after a change. The
+  `uevent` (right `DEVICE_NODES` since 04.12.2026, `FILE_ADMIN` before) announces the node again – what `ultar-devd-seat` does after a change. The
   entries are plain directories (no `/devices/virtual/` path: every node is hardware).
 * Capabilities: PS/2 mouse and USB tablets `EV_SYN|EV_KEY|EV_REL|EV_ABS` (buttons, wheel, `ABS_X`/`ABS_Y`), USB
   mice `EV_SYN|EV_KEY|EV_REL` (`REL_X`/`REL_Y`/`REL_WHEEL`); keyboards `EV_SYN|EV_KEY`, key codes 1–127; ids

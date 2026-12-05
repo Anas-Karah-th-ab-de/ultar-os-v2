@@ -8,9 +8,10 @@ use crate::dp::{aux, dpcd, link, training};
 use crate::error::{Error, Result};
 use crate::hw::Hw;
 use crate::mode::{self, Timing, FLAG_PHSYNC, FLAG_PVSYNC};
-use crate::phy::{cx0::BOTH_LANES, pll};
+use crate::phy::{cx0::BOTH_LANES, pll, tbt};
 use crate::plane::{self, PlaneConfig};
 use crate::regs::{self, ddi, pipe, port, trans};
+use crate::tc::{self, Route, Wiring};
 use crate::{cdclk, clocks, init, power, wm};
 
 /// Everything a DP mode set needs.
@@ -28,6 +29,8 @@ pub struct DpModeset {
     pub caps: dpcd::Caps,
     /// Bits per colour (8).
     pub bpc: u8,
+    /// How the board wires the port (whether the PCH pin counts for the port's mode).
+    pub wiring: Wiring,
 }
 
 /// `CHICKEN_TRANS` of display 14 (0x604e0 + transcoder) and its FEC jitter workaround bit.
@@ -73,7 +76,8 @@ pub fn tc_connect<H: Hw>(hw: &mut H, p: u8) -> Result<u8> {
     Ok(BOTH_LANES)
 }
 
-/// Gives the Type-C PHY back (ownership and TCSS power off).
+/// Gives the Type-C PHY back (ownership and TCSS power off) and, on a port that was driven
+/// through a Thunderbolt tunnel, the tunnel's AUX side.
 pub fn tc_disconnect<H: Hw>(hw: &mut H, p: u8) {
     if port::is_tc(p) {
         hw.rmw(
@@ -81,6 +85,7 @@ pub fn tc_disconnect<H: Hw>(hw: &mut H, p: u8) {
             port::BUF1_TC_PHY_OWNERSHIP | port::BUF1_TCSS_POWER_REQUEST,
             0,
         );
+        tc::release_tunnel(hw, p);
     }
 }
 
@@ -90,7 +95,7 @@ struct HwTrainer<'a, H: Hw> {
     port: u8,
     trans: u8,
     lanes: u8,
-    owned: u8,
+    route: Route,
     ver: u8,
 }
 
@@ -108,7 +113,11 @@ impl<H: Hw> training::Trainer for HwTrainer<'_, H> {
         Ok(())
     }
     fn source_level(&mut self, level: training::Level) -> Result<()> {
-        pll::set_level(self.hw, self.port, self.owned, self.lanes, level)
+        match self.route {
+            Route::Phy { owned } => pll::set_level(self.hw, self.port, owned, self.lanes, level),
+            // the Thunderbolt controller drives the lanes; the levels only go to the DPCD
+            Route::Tunnel => Ok(()),
+        }
     }
     fn dpcd_write(&mut self, addr: u32, data: &[u8]) -> Result<()> {
         aux::dpcd_write(self.hw, self.port, self.ver, addr, data)
@@ -121,10 +130,44 @@ impl<H: Hw> training::Trainer for HwTrainer<'_, H> {
     }
 }
 
-/// Port side up to and including link training (6.a–6.n of the sequence).
-fn enable_link<H: Hw>(hw: &mut H, m: &DpModeset, cfg: link::LinkConfig, owned: u8) -> Result<()> {
+/// D2D link, drive level (on the PHY only), port width and DDI buffer of port `p` (6.f–6.j).
+fn enable_port<H: Hw>(hw: &mut H, p: u8, lanes: u8, route: Route) -> Result<()> {
+    hw.rmw(port::buf_ctl1(p), 0, port::BUF1_D2D_ENABLE);
+    let d2d = hw.wait_set(port::buf_ctl1(p), port::BUF1_D2D_STATE, 100);
+    if let Route::Phy { owned } = route {
+        d2d?;
+        pll::set_level(hw, p, owned, lanes, (0, 0))?;
+    }
+    // Through a tunnel a missing D2D state does not end the attempt (Linux only logs it in any
+    // mode; ASSUMPTION: whether the state is reported in Thunderbolt mode is not known) – a
+    // link that is not there fails the training below, within its time limits.
+    hw.rmw(
+        port::buf_ctl1(p),
+        port::BUF1_WIDTH_MASK | port::BUF1_DATA_WIDTH_MASK,
+        port::buf1_width_bits(lanes),
+    );
+    hw.write(
+        ddi::buf_ctl(p),
+        ddi::BUF_ENABLE | ddi::buf_width_bits(lanes),
+    );
+    hw.wait_clear(port::buf_ctl1(p), port::BUF1_PHY_IDLE, 10_000)?;
+    Ok(())
+}
+
+/// Port side up to and including link training (6.a–6.n of the sequence). Through a Thunderbolt
+/// tunnel (`Route::Tunnel`) the steps are the same without the PHY: the Thunderbolt clock instead
+/// of the PHY PLL and no drive levels (Linux' `mtl_ddi_pre_enable_dp` in TBT-alt mode).
+fn enable_link<H: Hw>(
+    hw: &mut H,
+    m: &DpModeset,
+    cfg: link::LinkConfig,
+    route: Route,
+) -> Result<()> {
     let (p, t) = (m.port, m.pipe);
-    pll::enable_dp(hw, p, owned, cfg.rate, cfg.lanes)?;
+    match route {
+        Route::Phy { owned } => pll::enable_dp(hw, p, owned, cfg.rate, cfg.lanes)?,
+        Route::Tunnel => tbt::enable_clock(hw, p, cfg.rate)?,
+    }
     hw.write(ddi::clk_sel(t), ddi::clk_sel_bits(port::phy(p)));
     let mut func = ddi::port_bits_tgl(p)
         | ddi::DdiMode::DpSst.bits()
@@ -143,25 +186,13 @@ fn enable_link<H: Hw>(hw: &mut H, m: &DpModeset, cfg: link::LinkConfig, owned: u
         tp |= ddi::TP_ENHANCED_FRAMING;
     }
     hw.write(ddi::dp_tp_ctl(t), tp);
-    hw.rmw(port::buf_ctl1(p), 0, port::BUF1_D2D_ENABLE);
-    hw.wait_set(port::buf_ctl1(p), port::BUF1_D2D_STATE, 100)?;
-    pll::set_level(hw, p, owned, cfg.lanes, (0, 0))?;
-    hw.rmw(
-        port::buf_ctl1(p),
-        port::BUF1_WIDTH_MASK | port::BUF1_DATA_WIDTH_MASK,
-        port::buf1_width_bits(cfg.lanes),
-    );
-    hw.write(
-        ddi::buf_ctl(p),
-        ddi::BUF_ENABLE | ddi::buf_width_bits(cfg.lanes),
-    );
-    hw.wait_clear(port::buf_ctl1(p), port::BUF1_PHY_IDLE, 10_000)?;
+    enable_port(hw, p, cfg.lanes, route)?;
     let mut tr = HwTrainer {
         hw,
         port: p,
         trans: t,
         lanes: cfg.lanes,
-        owned,
+        route,
         ver: 14,
     };
     training::train(&mut tr, cfg, &m.caps)?;
@@ -276,7 +307,7 @@ fn train_with_fallback<H: Hw>(
     hw: &mut H,
     m: &DpModeset,
     first: link::LinkConfig,
-    owned: u8,
+    route: Route,
 ) -> Result<link::LinkConfig> {
     let bpp = m.bpc as u32 * 3;
     let sink = m.caps.max_rate.min(810_000);
@@ -286,7 +317,7 @@ fn train_with_fallback<H: Hw>(
     };
     let mut cfg = first;
     loop {
-        match enable_link(hw, m, cfg, owned) {
+        match enable_link(hw, m, cfg, route) {
             Ok(()) => return Ok(cfg),
             Err(e) => {
                 let _ = disable_port(hw, m.pipe, m.port);
@@ -300,14 +331,16 @@ fn train_with_fallback<H: Hw>(
 }
 
 /// Lights `m.port` with `m.timing` on `m.pipe`, showing `m.plane`. Link training falls back as DP
-/// prescribes. On error the pipe and port are off again and the Type-C PHY is given back.
+/// prescribes. On error the pipe and port are off again and the Type-C PHY (or the tunnel's AUX
+/// side) is given back. The route follows the port's mode now: a Thunderbolt partner is driven
+/// through its tunnel, everything else through the port's PHY as before.
 pub fn enable_dp<H: Hw>(hw: &mut H, m: &DpModeset) -> Result<link::LinkConfig> {
     let first = precheck(hw, m)?;
     prepare_core(hw, m.pipe, m.timing.clock)?;
-    let owned = tc_connect(hw, m.port)?;
+    let route = tc::connect(hw, m.port, m.wiring)?;
     aux::power_on(hw, m.port);
     let r =
-        train_with_fallback(hw, m, first, owned).and_then(|cfg| match enable_pipe(hw, m, cfg) {
+        train_with_fallback(hw, m, first, route).and_then(|cfg| match enable_pipe(hw, m, cfg) {
             Ok(()) => Ok(cfg),
             Err(e) => {
                 let _ = disable(hw, m.pipe, m.port);
@@ -341,9 +374,11 @@ pub fn switch_dp<H: Hw>(
     enable_dp(hw, new).map_err(|e| (e, old.map(|o| enable_dp(hw, o))))
 }
 
-/// Port side off: DDI buffer, transport, D2D link, clock select, PLL. Every step runs; the first
+/// Port side off: DDI buffer, transport, D2D link, clock select, PLL (the Thunderbolt clock on a
+/// port whose main link is routed to the Thunderbolt controller). Every step runs; the first
 /// error (a wait that timed out) is returned.
 pub(crate) fn disable_port<H: Hw>(hw: &mut H, t: u8, p: u8) -> Result<()> {
+    let tunnel = tbt::selected(hw, p);
     hw.rmw(ddi::buf_ctl(p), ddi::BUF_ENABLE, 0);
     let idle = hw
         .wait_set(port::buf_ctl1(p), port::BUF1_PHY_IDLE, 10_000)
@@ -355,7 +390,11 @@ pub(crate) fn disable_port<H: Hw>(hw: &mut H, t: u8, p: u8) -> Result<()> {
         .map(|_| ());
     hw.write(ddi::func_ctl(t), 0);
     hw.write(ddi::clk_sel(t), 0);
-    let pll = pll::disable(hw, p);
+    let pll = if tunnel {
+        tbt::disable_clock(hw, p)
+    } else {
+        pll::disable(hw, p)
+    };
     idle.and(d2d).and(pll)
 }
 
@@ -376,4 +415,8 @@ pub fn disable<H: Hw>(hw: &mut H, t: u8, p: u8) -> Result<()> {
 #[cfg(test)]
 pub(crate) mod tests;
 #[cfg(test)]
+mod tests_golden;
+#[cfg(test)]
 mod tests_switch;
+#[cfg(test)]
+mod tests_tunnel;

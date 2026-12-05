@@ -1,6 +1,7 @@
-//! Opening documents in the reader: from a path or URI, again with a password, or failing.
+//! Opening documents in the reader: from a path or URI, from the open file the system
+//! picker hands over, again with a password, or failing.
 
-use crate::app::{App, Out};
+use crate::app::{App, Ask, Out};
 use crate::doc::Doc;
 use crate::layout::Layout;
 use crate::place::{self, ReadError};
@@ -15,6 +16,34 @@ impl App {
             None => Doc::unreadable(None, ReadError::Missing),
         };
         self.replace_doc(doc)
+    }
+
+    /// Says whether the window has a system picker: with one, "open" asks the person in
+    /// the Files window and the reader gets the file open, for reading only, without a path.
+    pub fn set_picker(&mut self, available: bool) {
+        self.picker = available;
+    }
+
+    /// "Open": the system picker when the window has one, else the question for an address.
+    pub(crate) fn ask_open(&mut self) -> Result<(), UiError> {
+        if self.picker {
+            self.ask = None;
+            self.out.push(Out::PickOpen);
+        } else {
+            self.ask = Some(Ask::Open);
+        }
+        self.rebuild()
+    }
+
+    /// The picker handed over the file the person chose, open for reading.
+    pub fn picked_open(&mut self, file: std::fs::File, name: &str) -> Result<(), UiError> {
+        self.ask = None;
+        self.replace_doc(Doc::open_file(file, name))
+    }
+
+    /// The picker handed nothing over though it was asked (no bus, no right).
+    pub fn pick_failed(&mut self) -> Result<(), UiError> {
+        self.open_failed(ReadError::Denied)
     }
 
     /// Opens the same file again with the password the person typed.

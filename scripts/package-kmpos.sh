@@ -17,7 +17,7 @@ exec = "/usr/bin/pos-sync-server"
 args = ["/etc/kmpos/tenant.toml", "/data/kmpos/master.sqlite"]
 compat = true
 restart = "always"
-after = ["net"]
+after = ["netd"]
 T
 cat > "$P/DEBIAN/control" <<C
 Package: kmpos-server

@@ -68,9 +68,9 @@ fn on_interrupt(_vector: u8) {
     LINE.fired();
 }
 
-/// Interrupts taken and completions found without one (for reports).
-pub fn irq_counts() -> (u64, u64) {
-    (LINE.count.load(core::sync::atomic::Ordering::Relaxed), LINE.missed.load(core::sync::atomic::Ordering::Relaxed))
+/// The interrupt's numbers (for reports).
+pub fn irq_stats() -> crate::irqwait::Stats {
+    LINE.stats()
 }
 
 /// Port interrupts used: a FIS from the device arrived (register, PIO setup, DMA setup, set
@@ -79,13 +79,18 @@ const PORT_IE: u32 = 0b1111 | IS_TFES;
 /// Controller register: interrupt status, one bit per port (write 1 to clear).
 const HBA_IS: u64 = 0x08;
 
-/// Gives the controller at `abar` its interrupt; `false`: completions are polled.
+/// Gives the controller at `abar` its interrupt (MSI-X, else MSI) unless the switch
+/// (`disk_irq`) says no; `false`: completions are polled.
 fn bind_irq(d: &PciDev, abar: u64) -> bool {
+    if let Err(why) = super::disk_irq::allowed(super::disk_irq::Disk::Ahci) {
+        crate::kprintln!("[ahci] interrupt not used ({why}), completions are polled");
+        return false;
+    }
     match LINE.bind(d, on_interrupt) {
-        Ok(v) => {
+        Ok((v, kind)) => {
             // SAFETY: `abar` is the controller's mapped register block (BAR5); GHC.IE is set.
             unsafe { w(abar + GHC, r(abar + GHC) | (1 << 1)) };
-            crate::kprintln!("[ahci] interrupt vector {v:#x}");
+            crate::kprintln!("[ahci] {} vector {v:#x} for command completions", kind.name());
             true
         }
         Err(e) => {

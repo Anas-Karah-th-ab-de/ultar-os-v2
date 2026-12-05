@@ -14,10 +14,11 @@ use crate::error::BusError;
 use crate::message::{decode, decode_versioned, encode, Call, Topic};
 use crate::sync::{lock, wait_timeout};
 use crate::topic::{check_name, is_valid_segment_name, Pattern};
-use crate::wire::{Envelope, Kind, FLAG_ACK, FLAG_RETAIN};
+use crate::wire::{Envelope, Kind, FLAG_ACK, FLAG_RETAIN, MAX_FDS};
 use link::{Inner, ServiceSlot};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
+use std::os::fd::{BorrowedFd, OwnedFd};
 use std::path::Path;
 use std::sync::atomic::AtomicU64;
 use std::sync::mpsc::sync_channel;
@@ -212,14 +213,48 @@ impl Client {
         argument: &T,
         timeout: Duration,
     ) -> Result<R, BusError> {
-        let answer = self.raw_request(service, method, 0, encode(argument)?, timeout)?;
+        let (answer, _) = self.raw_request(service, method, 0, encode(argument)?, &[], timeout)?;
         decode(&answer.payload).map_err(|_| BusError::Malformed)
+    }
+
+    /// Like [`Client::request`], and hands the open descriptors `fds` (at
+    /// most [`MAX_FDS`]) to the service; they stay open here. Returns the
+    /// answer and the descriptors the service handed back, close-on-exec.
+    ///
+    /// The broker refuses the call with `PermissionDenied` unless a policy
+    /// rule grants this identity `pass_fd` for it.
+    pub fn request_with_fds<T: Serialize, R: DeserializeOwned>(
+        &self,
+        service: &str,
+        method: &str,
+        argument: &T,
+        fds: &[BorrowedFd<'_>],
+        timeout: Duration,
+    ) -> Result<(R, Vec<OwnedFd>), BusError> {
+        let payload = encode(argument)?;
+        let (answer, back) = self.raw_request(service, method, 0, payload, fds, timeout)?;
+        let reply = decode(&answer.payload).map_err(|_| BusError::Malformed)?;
+        Ok((reply, back))
     }
 
     /// Makes the typed call `C` and waits at most `timeout` for its reply.
     pub fn call<C: Call>(&self, call: &C, timeout: Duration) -> Result<C::Reply, BusError> {
-        let answer = self.raw_request(C::SERVICE, C::METHOD, C::VERSION, encode(call)?, timeout)?;
-        decode_versioned(answer.version, &answer.payload)
+        self.call_with_fds(call, &[], timeout).map(|(reply, _)| reply)
+    }
+
+    /// Makes the typed call `C` like [`Client::call`] and hands over open
+    /// descriptors as [`Client::request_with_fds`] does.
+    pub fn call_with_fds<C: Call>(
+        &self,
+        call: &C,
+        fds: &[BorrowedFd<'_>],
+        timeout: Duration,
+    ) -> Result<(C::Reply, Vec<OwnedFd>), BusError> {
+        let payload = encode(call)?;
+        let (answer, back) =
+            self.raw_request(C::SERVICE, C::METHOD, C::VERSION, payload, fds, timeout)?;
+        let reply = decode_versioned(answer.version, &answer.payload)?;
+        Ok((reply, back))
     }
 
     fn raw_request(
@@ -228,16 +263,21 @@ impl Client {
         method: &str,
         version: u16,
         payload: Vec<u8>,
+        fds: &[BorrowedFd<'_>],
         timeout: Duration,
-    ) -> Result<Envelope, BusError> {
+    ) -> Result<(Envelope, Vec<OwnedFd>), BusError> {
         check_name(service)?;
         if !is_valid_segment_name(method) {
             return Err(BusError::InvalidName);
         }
-        let mut request = Envelope::new(Kind::Request, 0).with_target(service);
+        if fds.len() > MAX_FDS {
+            return Err(BusError::TooManyDescriptors);
+        }
+        let mut request = Envelope::new(Kind::Request, self.inner.next_id()).with_target(service);
         request.method = method.to_owned();
+        request.set_fd_count(fds.len());
         self.inner
-            .round_trip(request.with_payload(version, payload), timeout)
+            .exchange(request.with_payload(version, payload), fds, timeout)
     }
 
     /// Publishes a typed message on its topic and waits until the broker

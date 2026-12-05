@@ -102,6 +102,21 @@ binaries (the patch deletes the committed test binaries below).
    (the installer does not need it: the password is hashed by the installer itself).
 6. Ids: `installer = 840` (`ids.toml`); 813–832 are taken in the shell/service branches. Merge both lists.
 
+## Installation without a screen (test tool, 2026-12-05)
+
+`ultar-install-headless --source PATH (--disk PATH=NAME | --disks-dir DIR) --spec FILE` (bin of
+`platform/ultar-installer-ui`, module `headless`): the graphical installer's `Wizard` and writing engine, fed
+from a spec file (`disk`, `erase`, `user`, `password`, optional `lang`, `keyboard`, `timezone`, `full_name`,
+`device`, `ssh_key`; unknown or repeated keys are refused). The target is erased only when `erase` repeats the
+name under `disk`. It is a **test tool**: no product image carries it, people install with
+`ultar-installer-ui`, which is unchanged. `tools/kern-test/ab-test.sh` uses it: the medium's marker has
+`session=init`, the medium's system carries ultar-init and one service (`install-headless.toml`, profile
+`installer`, user 840, right `raw_device`, console) – the same identity and right as the graphical installer,
+no compositor, no bus. Lines: `[install-headless] step=…`, `written N %`, `installed: A/B layout, 7
+partitions, slot A active` or `failed: …` (each line one write, never a value from the spec). The kernel's own
+installer still exists for media without a `session=` line (`tools/vm/make-vmware.sh`,
+`docs/architecture/kern-altlast-3.7.md` section 5).
+
 ## Task 1 – flaky vmware-like gate: root cause
 
 Not a race. `/dev/input/eventN` and `/sys/class/input/eventN` both come from the same table (`input::NODES`),

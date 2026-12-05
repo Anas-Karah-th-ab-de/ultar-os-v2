@@ -118,11 +118,12 @@ fn open(args: &Args, runtime: &Runtime) -> Result<(Arc<Launcher>, Config), Strin
     let helper = std::env::current_exe().map_err(|_| "launcher.start.helper".to_owned())?;
     ultar_launcher::datadir::ensure_private_dir(&config.paths.cell_root)
         .map_err(|e| e.to_string())?;
-    let platform = Platform::detect(
-        &helper,
-        &config.paths.cell_root,
-        config.paths.group_root.as_deref(),
-    );
+    let probe = Platform::probe(&helper, &config.paths.cell_root);
+    if let Err(failure) = probe {
+        // no cell will be built: say that the kernel was not even asked, and why
+        runtime.logger().emit(failure.record());
+    }
+    let platform = Platform::seen(probe.ok(), config.paths.group_root.as_deref());
     let launcher = Launcher::open(config.clone(), platform, helper, runtime.logger().clone())
         .map_err(|e| e.to_string())?;
     Ok((launcher, config))

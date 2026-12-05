@@ -122,7 +122,8 @@ from the board HTML of Main and DesktopTop, board labels = accessible names).
   `screens.rs` checks paint, mirroring and names, and writes pictures on request.
 
 ### More formats and looking inside (03.12.2026)
-`src/fs/archive_more.rs`: `.tar.xz`/`.txz` (`lzma-rust2`), `.tar.zst`/`.tzst` (`ruzstd`), `.7z`
+`src/fs/archive_more.rs`: `.tar.xz`/`.txz` (`lzma-rust2`), `.tar.zst`/`.tzst` (`ruzstd`),
+`.tar.bz2`/`.tbz2`/`.tbz` (`bzip2` on `libbz2-rs-sys`, pure Rust; 04.12.2026), `.7z`
 (`sevenz-rust2`, LZMA/LZMA2; decoder memory bounded at 192 MiB) unpack by the same rules as zip and tar
 (checked names, no links, bounds on entries and bytes). **"Show contents"** (menu of one archive,
 `Command::Peek` → `Effect::Peek` → `Dialog::Contents`) lists up to 2000 entries without writing

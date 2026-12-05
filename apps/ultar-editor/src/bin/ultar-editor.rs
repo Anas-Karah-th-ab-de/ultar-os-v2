@@ -1,9 +1,12 @@
 //! `ultar-editor` – the text editor as a compositor client.
 //!
 //! ```text
-//! ultar-editor [--compositor PATH] [--areas DIR] [--lang ar|en|de] [--light] [URI]
+//! ultar-editor [--compositor PATH] [--bus PATH] [--areas DIR] [--lang ar|en|de] [--light] [URI]
 //! ```
-//! `--compositor` defaults to `$ULTAR_COMPOSITOR`, `--areas` to `$ULTAR_AREAS` or `/areas`
+//! `--compositor` defaults to `$ULTAR_COMPOSITOR`, `--bus` to `$ULTAR_BUS_SOCKET` (Ctrl+O and
+//! Ctrl+Shift+S ask the person through the launcher's picker, `ultar-pick`, and get the file
+//! open: to edit – Ctrl+S then saves into it – or a new one to save into), `--areas` to
+//! `$ULTAR_AREAS` or `/areas`
 //! (where the cell binds the user's places), the URI (`files://documents/a.txt`) to
 //! `$ULTAR_OPEN_URI` (set by the launcher when Files opens a text file).
 #![forbid(unsafe_code)]
@@ -15,6 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use ultar_editor::app::{Editor, Out};
 use ultar_i18n::Lang;
+use ultar_pick::{Offering, Picked, Picker, Purpose};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
@@ -40,6 +44,7 @@ fn shortcut(event: &Event) -> bool {
 
 struct Options {
     compositor: Option<PathBuf>,
+    bus: Option<PathBuf>,
     areas: PathBuf,
     lang: Lang,
     light: bool,
@@ -50,6 +55,7 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
     let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
     let mut o = Options {
         compositor: env("ULTAR_COMPOSITOR"),
+        bus: env("ULTAR_BUS_SOCKET"),
         areas: env("ULTAR_AREAS").unwrap_or_else(|| PathBuf::from("/areas")),
         lang: Lang::from_env(),
         light: false,
@@ -62,15 +68,25 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
             "--areas" => o.areas = args.next()?.into(),
             "--lang" => o.lang = Lang::parse(&args.next()?)?,
             "--light" => o.light = true,
-            // the launcher passes every app the apps' bus; these need none
-            "--bus" => {
-                args.next()?;
-            }
+            "--bus" => o.bus = Some(args.next()?.into()),
             a if !a.starts_with('-') => o.uri = Some(a.to_owned()),
             _ => return None,
         }
     }
     Some(o)
+}
+
+/// Hands what the picker brought (`launcher.pick`: the launcher starts the Files window
+/// and hands the chosen file over open – the editor gets no path) to the editor.
+fn deliver(picker: &Picker, editor: &mut Editor) -> Result<(), ultar_ui::ui::UiError> {
+    while let Some(picked) = picker.take() {
+        match picked {
+            Picked::Open(file, name) => editor.picked_open(file, &name)?,
+            Picked::Save(file, name) => editor.picked_save(file, &name)?,
+            Picked::Failed => editor.pick_failed()?,
+        }
+    }
+    Ok(())
 }
 
 /// The window and the editor in it.
@@ -103,7 +119,12 @@ fn open(o: Options) -> Result<(UiWindow, Editor), String> {
 }
 
 /// One event and what follows from it; `false` when the window closes.
-fn turn(window: &mut UiWindow, editor: &mut Editor, size: &mut Size) -> Result<bool, String> {
+fn turn(
+    window: &mut UiWindow,
+    editor: &mut Editor,
+    size: &mut Size,
+    picker: &Picker,
+) -> Result<bool, String> {
     let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
     let closing = window.window().close_requested();
     let keys = window.take_unhandled_keys();
@@ -115,6 +136,7 @@ fn turn(window: &mut UiWindow, editor: &mut Editor, size: &mut Size) -> Result<b
             *size = editor.ui.size();
             editor.rebuild()?;
         }
+        deliver(picker, editor)?;
         editor.actions(actions)?;
         for event in pointer {
             editor.pointer(event)?;
@@ -135,7 +157,7 @@ fn turn(window: &mut UiWindow, editor: &mut Editor, size: &mut Size) -> Result<b
     std::mem::swap(window.ui_mut(), &mut editor.ui);
     result.map_err(|e| format!("{e:?}"))?;
     for o in out {
-        if !follow(window, o)? {
+        if !follow(window, o, picker)? {
             return Ok(false);
         }
     }
@@ -147,11 +169,14 @@ fn turn(window: &mut UiWindow, editor: &mut Editor, size: &mut Size) -> Result<b
 }
 
 /// Does what the editor asked of the window; `false` for closing.
-fn follow(window: &mut UiWindow, o: Out) -> Result<bool, String> {
+fn follow(window: &mut UiWindow, o: Out, picker: &Picker) -> Result<bool, String> {
     match o {
         Out::Close => return Ok(false),
         Out::Copy(text) => window.offer_text(text).map_err(|e| e.to_string())?,
         Out::Paste => window.request_paste().map_err(|e| e.to_string())?,
+        // to edit: Ctrl+S then saves into the file the person chose
+        Out::PickOpen => picker.ask(Purpose::Edit, String::new()),
+        Out::PickSave(name) => picker.ask(Purpose::Save, ultar_pick::save_start(&name)),
         Out::Title(title) => {
             let surface = window.window().surface();
             window
@@ -163,10 +188,35 @@ fn follow(window: &mut UiWindow, o: Out) -> Result<bool, String> {
     Ok(true)
 }
 
+/// Tells the device mesh which document is open, with the launcher's offer of its saved
+/// file, so the person can continue it on another device. Said again only when the
+/// editor shows another file.
+fn report(picker: &Picker, editor: &Editor, shared: &mut (Offering, Option<String>)) {
+    let Some(bus) = picker.bus() else {
+        return;
+    };
+    let key = editor.doc.shared_key();
+    let file = shared
+        .0
+        .id(bus, key.as_deref(), || editor.doc.shared_file());
+    if shared.1 == file {
+        return;
+    }
+    if file.is_some() {
+        let title = editor.doc.name().unwrap_or_default();
+        ultar_pick::report(bus, APP_ID, &title, None, file.clone());
+    }
+    shared.1 = file;
+}
+
 fn run(o: Options) -> Result<(), String> {
+    let picker = Picker::connect(o.bus.as_deref(), APP_ID);
     let (mut window, mut editor) = open(o)?;
     let mut size = Size::new(0.0, 0.0);
-    while turn(&mut window, &mut editor, &mut size)? {}
+    let mut shared = (Offering::default(), None);
+    while turn(&mut window, &mut editor, &mut size, &picker)? {
+        report(&picker, &editor, &mut shared);
+    }
     Ok(())
 }
 

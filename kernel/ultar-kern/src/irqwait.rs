@@ -79,6 +79,33 @@ pub fn halt_unless(done: &mut impl FnMut() -> bool) -> bool {
     halt
 }
 
+/// How a line's interrupt reaches the processor.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    MsiX,
+    Msi,
+}
+
+impl Kind {
+    /// Text for reports.
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::MsiX => "MSI-X",
+            Kind::Msi => "MSI",
+        }
+    }
+}
+
+/// A line's numbers for reports.
+pub struct Stats {
+    /// Interrupts taken.
+    pub count: u64,
+    /// Completions found after a wake-up without an interrupt.
+    pub missed: u64,
+    /// Waits halt the core (the interrupt proved itself and is not given up).
+    pub halting: bool,
+}
+
 /// A device's interrupt that proves itself: a driver waits with [`halt`] only while the
 /// interrupt keeps arriving, and falls back to reading in a loop when it does not.
 pub struct Line {
@@ -86,12 +113,18 @@ pub struct Line {
     pub count: AtomicU64,
     /// Completions found after a wake-up without an interrupt of this line.
     pub missed: AtomicU64,
+    /// Doubt in the line: grows with every such completion, shrinks with every announced one.
+    doubt: AtomicU64,
     /// Set once the vector is programmed.
     pub ready: AtomicBool,
 }
 
-/// Misses in a row after which the line is given up.
-const MISSED_MAX: u64 = 16;
+/// Doubt at which the line is given up: 16 unannounced completions in a row, or more than one
+/// in three over a longer time (the interrupt is bound to one core; while that core works in the
+/// kernel with interrupts off, a waiter elsewhere only wakes at its next timer tick).
+const DOUBT_MAX: u64 = 32;
+/// Doubt an unannounced completion adds; an announced one takes 1 away.
+const DOUBT_STEP: u64 = 2;
 /// Interrupts that must have arrived before a wait relies on them.
 const PROVEN: u64 = 4;
 /// How long a wait spins before it halts (a fast device answers within this).
@@ -100,14 +133,19 @@ const SPIN_NS: u64 = 30_000;
 impl Line {
     /// A line without an interrupt yet.
     pub const fn new() -> Line {
-        Line { count: AtomicU64::new(0), missed: AtomicU64::new(0), ready: AtomicBool::new(false) }
+        Line { count: AtomicU64::new(0), missed: AtomicU64::new(0), doubt: AtomicU64::new(0), ready: AtomicBool::new(false) }
     }
 
     /// Whether waits may halt.
     pub fn usable(&self) -> bool {
         self.ready.load(Ordering::Relaxed)
             && self.count.load(Ordering::Relaxed) >= PROVEN
-            && self.missed.load(Ordering::Relaxed) < MISSED_MAX
+            && self.doubt.load(Ordering::Relaxed) < DOUBT_MAX
+    }
+
+    /// Numbers for reports.
+    pub fn stats(&self) -> Stats {
+        Stats { count: self.count.load(Ordering::Relaxed), missed: self.missed.load(Ordering::Relaxed), halting: self.usable() }
     }
 
     /// The device's handler: counts and wakes the cores that wait.
@@ -116,23 +154,25 @@ impl Line {
         crate::apic::wake_waiters();
     }
 
-    /// Points the device's interrupt (MSI-X entry 0, or MSI) at this core with `handler`
-    /// (which calls [`Line::fired`]) and marks it safe during waits.
-    pub fn bind(&self, d: &crate::pci::PciDev, handler: fn(u8)) -> Result<u8, &'static str> {
+    /// Points the device's interrupt (MSI-X entry 0; MSI when the device has no MSI-X or its
+    /// table cannot be used) at this core with `handler` (which calls [`Line::fired`]) and marks
+    /// it safe during waits.
+    pub fn bind(&self, d: &crate::pci::PciDev, handler: fn(u8)) -> Result<(u8, Kind), &'static str> {
         let vector = crate::msi::alloc(handler).ok_or("no free interrupt vector")?;
         let apic = crate::apic::id();
-        let done = if crate::msi::has_msix(d) {
-            crate::msi::program_msix(d, &[crate::msi::MsixEntry { index: 0, vector }], apic)
-        } else {
-            crate::msi::program_msi(d, vector, apic)
-        };
-        if let Err(e) = done {
+        let msix = crate::msi::has_msix(d)
+            && crate::msi::program_msix(d, &[crate::msi::MsixEntry { index: 0, vector }], apic).is_ok();
+        let kind = if msix {
+            Kind::MsiX
+        } else if let Err(e) = crate::msi::program_msi(d, vector, apic) {
             crate::msi::free(vector);
             return Err(e);
-        }
+        } else {
+            Kind::Msi
+        };
         mark_safe(vector);
         self.ready.store(true, Ordering::Relaxed);
-        Ok(vector)
+        Ok((vector, kind))
     }
 
     /// Waits until `done()` or `deadline_ms` (uptime): spins briefly, then halts between looks
@@ -143,10 +183,15 @@ impl Line {
         let (mut unannounced, mut announced) = (false, false);
         loop {
             if done() {
-                // misses in a row count: one announced completion clears them
                 match (unannounced, announced) {
-                    (true, _) => drop(self.missed.fetch_add(1, Ordering::Relaxed)),
-                    (false, true) => self.missed.store(0, Ordering::Relaxed),
+                    (true, _) => {
+                        self.missed.fetch_add(1, Ordering::Relaxed);
+                        self.doubt.fetch_add(DOUBT_STEP, Ordering::Relaxed);
+                    }
+                    (false, true) => {
+                        let less = |d: u64| Some(d.saturating_sub(1));
+                        let _ = self.doubt.fetch_update(Ordering::Relaxed, Ordering::Relaxed, less);
+                    }
                     _ => {}
                 }
                 return true;

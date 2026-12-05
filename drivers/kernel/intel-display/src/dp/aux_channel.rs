@@ -93,15 +93,18 @@ pub fn transfer<H: Hw>(
         return Err(AuxError::TooLong.into());
     }
     let ctl = port::aux_ctl(p);
-    if hw.wait_clear(ctl, aux::SEND_BUSY, 3000).is_err() {
+    let Ok(idle) = hw.wait_clear(ctl, aux::SEND_BUSY, 3000) else {
         return Err(AuxError::Busy.into());
-    }
+    };
+    // the channel's routing (to the Thunderbolt controller or the port's PHY, `set_tunnel`) is
+    // part of every control word; Linux adds it per transfer from the port's mode
+    let route = idle & aux::TBT_IO;
     let mut status = 0;
     for _ in 0..5 {
         for (i, chunk) in send.chunks(4).enumerate() {
             hw.write(port::aux_data(p, i as u8), pack(chunk));
         }
-        hw.write(ctl, ctl_value(send.len(), display_ver));
+        hw.write(ctl, ctl_value(send.len(), display_ver) | route);
         status = hw
             .wait_clear(ctl, aux::SEND_BUSY, 10_000)
             .unwrap_or_else(|e| match e {
@@ -236,6 +239,27 @@ pub fn power_on<H: Hw>(hw: &mut H, p: u8) {
     if hw.read(port::aux_ctl(p)) & aux::POWER_REQUEST == 0 {
         hw.rmw(port::aux_ctl(p), 0, aux::POWER_REQUEST);
         hw.delay_us(600);
+    }
+}
+
+/// Drops the AUX power request of port `p`.
+pub fn power_off<H: Hw>(hw: &mut H, p: u8) {
+    hw.rmw(port::aux_ctl(p), aux::POWER_REQUEST | aux::SEND_BUSY, 0);
+}
+
+/// Whether the AUX channel of port `p` is routed to the Thunderbolt controller.
+pub fn is_tunnel<H: Hw>(hw: &mut H, p: u8) -> bool {
+    hw.read(port::aux_ctl(p)) & aux::TBT_IO != 0
+}
+
+/// Routes the AUX channel of Type-C port `p` to the Thunderbolt controller (`tunnel`: a
+/// DisplayPort tunnel through a dock) or to the port's own PHY. Writes only when the routing
+/// changes; every transfer keeps it.
+pub fn set_tunnel<H: Hw>(hw: &mut H, p: u8, tunnel: bool) {
+    let old = hw.read(port::aux_ctl(p));
+    if (old & aux::TBT_IO != 0) != tunnel {
+        let v = old & !(aux::TBT_IO | aux::SEND_BUSY);
+        hw.write(port::aux_ctl(p), if tunnel { v | aux::TBT_IO } else { v });
     }
 }
 

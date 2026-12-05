@@ -14,13 +14,13 @@ args = [
 ]
 # Its lines go to standard error, which ultar-init forwards to the log service.
 # Identity and rights (checked by ultar-init's shipped-file test):
-# root: changes owner and mode of device nodes below /dev that belong to root;
-#   Linux allows that to root (CAP_CHOWN, CAP_FOWNER) only. Kept apart from
-#   ultar-devd (user 804, no rights): a small program without bus that reads
-#   only /sys and its configuration and writes only the seat nodes and its state.
-# right file_admin: chown/chmod of the seat nodes (on the Ultar kernel only of
-#   use where it keeps owners in /dev; today it gates them by raw_device)
-rights = ["file_admin"]
+# its own user (seatd, 848) on the Ultar kernel, in no group at all.
+user = 848
+# right device_nodes: group and mode of the seat nodes below /dev (root:seat 0660) and
+#   announcing an input node again; no file, no other tree, never to its own gain
+rights = ["device_nodes"]
+# root-on-linux: on Linux (Galaxy A30) CAP_CHOWN and CAP_FOWNER do not survive the change of user in ultar-init, so the service stays root there until declared rights are kept as capabilities
+root_on_linux = true
 public_dirs = ["/run/ultar/seat"]
 notify = true
 restart = "always"

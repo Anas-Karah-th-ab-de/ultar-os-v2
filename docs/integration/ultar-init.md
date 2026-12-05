@@ -44,7 +44,7 @@ administrator's sockets and init's sockets stay `0600` (root with `file_admin`).
 
 ## Identities and rights of the shipped services
 
-Users and groups: `rootfs/etc/ultar/ids.toml` (fixed ids; `scripts/build-initramfs.sh` writes `/etc/passwd` and
+Users and groups: `rootfs/etc/ultar/ids.toml` (fixed ids; `tools/vm/make-vmware.sh` writes `/etc/passwd` and
 `/etc/group` from it; the shipped-file test requires every id a service file names to be listed there, and the
 group `seat` (812) to hold the compositor and nobody else).
 
@@ -58,20 +58,13 @@ chroot, pivot_root, unshare/clone of namespaces), `load_driver` (modules, `/sys`
 |---|---|---|---|
 | bus, logd, settingsd, devd | 801–804 | none | (wave 4) |
 | compositor | 811, group seat 812 | raw_device | display and input; the seat's nodes are root:seat 0660 |
-| seat | root | file_admin | `ultar-devd-seat`: owner and mode of root's device nodes in `/dev` (Linux: CAP_CHOWN/CAP_FOWNER) |
+| seat | 848 (`seatd`; root on Linux) | device_nodes | `ultar-devd-seat`: group and mode of root's device nodes in `/dev` (Linux: as root, CAP_CHOWN/CAP_FOWNER) |
 | heartbeat | 65534 (nobody) | none | prints and sleeps |
 | llm | 810 | none | socket moved to its own `/run/ultar/llm/llm.sock` (`public_dirs`, `--socket`); clients try it first, the old root socket stays a fallback; images in `/run/ultar/llm/img` |
-| verbund | root | none | reads/writes the surface's root-only files in `/run/ultar` (`shell.fern`, `bildschirm.raw`) |
-| tontest | root | none | root-only control socket (power off) |
-| compat-bind, llm-compat, selftest, webtest | root | mount | bind mount / the compat runner (unshare, mounts, chroot; it does not drop to a user yet) |
-| drivers | root | load_driver | finit_module, `/sys/module/firmware_class/parameters/path` |
-| netzregeln | root | net_admin | firewall rules |
-| ril | root | net_admin | modem IPC devices, mobile data address and routes |
-| net, wifitest | root | net_admin, mount | addresses, routes, DHCP port 68; wpa_supplicant/hostapd via the compat runner |
-| modem | root | mount, load_driver | EFS mount, driver files in `/sys`, `/dev/umts_boot0` |
-| fingerabdruck, gnss | root | mount, file_admin | vendor HALs in a chroot with bind mounts, chmod of vendor device nodes |
-| shell, entwickler | root | all ten, listed | administrator shells (console rescue, developer access) |
-| ui | root | all ten, listed | the surface still administers the system itself (modprobe, iw, cells, dpkg, clock, reboot, kill, fb0/input) |
+| verbund | root | none | owner of the legacy surface's exchange files in `/run/ultar` (`shell.fern`, `bildschirm.raw`); kernel test disk only |
+| updated | root, group 841 | raw_device | the raw A/B partitions, which the kernel opens for root only |
+| firstboot | root | raw_device, file_admin | `ULTAR-BOOTCTL` (root only) and the hand-over of the account file to authd; installation image, once |
+| (gone 04.12.2026) | | | `compat-bind`, `entwickler`, `fingerabdruck`, `gnss`, `llm-compat`, `modem`, `selftest`, `shell`, `tontest`, `ui`, `webtest`, `wifitest`: no image started them; root reasons per service in `tests/shipped_services.rs` (`ROOT_ALLOWED`) and as `# root:`, `# root-why:`, `# root-until:` in the file |
 
 ## How a service starts
 
@@ -175,6 +168,9 @@ are unmounted, power off or restart.
   (needs the surface to create its exchange files for a group), the tests on the root-only control socket
   (needs `init.control` over the bus for `system.admin`), the vendor HALs (the Android daemons expect root).
 * On Linux the rights list is not enforced (no capability drop); a root service keeps root's capabilities there.
+  A service with a user keeps none of them: the launcher only switches the ids. A root service that needs a
+  capability on Linux (`seat` in the Galaxy A30 tree) cannot get
+  a user until the launcher keeps the declared rights as capabilities (`docs/ROADMAP-SECURITY.md`, "Stand 7.2").
 * Exit codes 120–127 of a service itself are read as launcher failures in the journal word (only the word).
 * `cpu.weight` has no controller on the Ultar kernel (skipped, reported); on Linux hybrid cgroup v1 machines
   the tree is "not there" (only cgroup2 at the group root is used).

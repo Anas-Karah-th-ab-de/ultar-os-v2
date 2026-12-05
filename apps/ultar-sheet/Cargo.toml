@@ -18,6 +18,8 @@ path = "src/bin/ultar-sheet.rs"
 ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
 ultar-surface = { path = "../../platform/ultar-surface" }
 ultar-bus = { path = "../../system/core/ultar-bus" }
+# The picker: the launcher hands the chosen file over open (launcher.pick).
+ultar-pick = { path = "../../platform/ultar-pick" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 # The spreadsheet library: cells, formulas, recalculation, .xlsx and .csv.
 ultar-office = { path = "../ultar-office" }

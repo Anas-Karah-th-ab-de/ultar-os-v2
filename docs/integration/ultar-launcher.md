@@ -95,6 +95,7 @@ in `accept_missing` (shipped: empty).
 | `free_items {}` | store, admin (+ `launcher.admin`) | `{items: [{kind: Staging\|OldVersion, app, bytes}], available, reserve}` (≤ 256) – see "Room on the device" |
 | `free {items: [{kind, app}]}` | store, admin (+ `launcher.admin`) | `{freed, removed}` – exactly the named items |
 | `resolve {uri}` | shell, files, admin | `{app: Option<id>}` – the default app for the URI (below); the caller starts it |
+| `job_run {job, program, args}` / `job_stop {job}` | mesh (+ `launcher.jobs`) | `{end: Exited\|Killed\|TimedOut\|Stopped, code, output}` / `{stopped}` – a computing job of a paired device in a short-lived cell of its own; an error means it did not run ("Computing jobs" below) |
 | `candidates {kind}` | settings, shell, admin | `{apps: [id]}` – the installed apps that declare the kind (≤ 256), the choices of `apps.default.*` |
 
 **Size of an app** (`AppStatus::size_bytes`, 2026-12-03, `src/size.rs`; `ListReply` is version 2 –
@@ -346,6 +347,35 @@ them; stage 2 relays to the app (section 2a). 6 gate rounds since without a fail
   image's `app-<id>` registration step is then refused as a downgrade at every start (logged, harmless).
 * The shell, lock screen, keyboard as own users with lines in the static rights file: not part of this work.
 * CLI texts are tables in `src/msg.rs` (like `uinit`), not `locales/*.ftl`.
+
+## Computing jobs of the device mesh (`src/jobs.rs`, 2026-12-04)
+
+`launcher.job_run` runs a program of the jobs folder (`[jobs] programs`) with a caller's arguments in a
+cell built by the same two stages as an app's (`CellPlan`, `spawn`), with less in it: always a network
+namespace of its own, the system view and the folder (read-only, `/app`), no area, no share, an empty
+data directory it cannot enter, a user per place outside the apps' range (`uid_first` + place), every
+kernel right dropped, memory group `cells/job-<place>` (`memory.max`, `pids.max`), a private `/tmp`.
+`Feature::{Ids, Cell, Groups, Net}` are required strictly. The call answers when the group is empty
+(time limit `seconds`, then the cell is ended); the standard output comes back (≤ 16 KiB), the error
+output is dropped. A request is checked and given its place on the bus thread and runs on a thread of
+its own (`ultar-launcher-job`; at most `max_running` ≤ 16). `shutdown` ends every job's cell; `open`
+ends the cells of a previous run by their groups. Errors: 2 no `[jobs]` / not a program of the folder,
+5 platform, 6 no free place, 7 cell not built, 8 shutting down, 11 invalid name or arguments, 13 the
+group of the place does not empty. What the mesh does with it and what is not proven:
+`ultar-mesh.md`, "Jobs in a cell". Tests: `tests/jobs.rs`, `src/jobs_tests.rs`.
+
+Why a job did not start is in the records, not in the answer: `launcher.probe_failed` (`step`
+`probe_start` with `errno`, or `probe_answer` with the helper's exit `code`) when the probe helper gave
+no answer at the launcher's start – the kernel was not asked then, and every start that needs a cell
+is refused with 5 (`Platform(cell)`); `launcher.job_ended` with `end = not-run` carries `step`
+(`helper_start`/`watcher_start` with `errno`, `helper_lost`, or the stage's word: `cell_group`,
+`cell_namespaces`, `cell_mounts`, `cell_root`, `cell_identity`, `cell_rights`, …). The stages do not
+pass their `errno` on yet (the status line carries the step only).
+
+On the Ultar kernel (device, 2026-12-04): 9 of the 10 tests of `tests/jobs.rs` pass with
+`ULTAR_TEST_HELPER` (the launcher copied beside the test program) and
+`ULTAR_JOBS_TREE=/sys/fs/cgroup`; the one failure is the kernel's `/proc/net/dev`, which is not per
+network namespace (`ultar-mesh.md`, "Jobs in a cell").
 
 ## Background services and updates of running apps
 

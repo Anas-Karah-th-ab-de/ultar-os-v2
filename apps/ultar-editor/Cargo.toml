@@ -19,6 +19,8 @@ ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
 ultar-surface = { path = "../../platform/ultar-surface" }
 ultar-textview = { path = "../../platform/ultar-textview" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
+# The picker: the launcher hands the chosen file over open (launcher.pick).
+ultar-pick = { path = "../../platform/ultar-pick" }
 # The text buffer of the office library: caret, selection, undo, encodings (Windows-1256 for Arabic).
 ultar-office = { path = "../ultar-office" }
 

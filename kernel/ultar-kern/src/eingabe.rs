@@ -374,6 +374,6 @@ pub fn einspeisen(art: u8, daten: &[u8]) -> usize {
         ereignis(art, typ, code, wert);
         n += 24;
     }
-    crate::socket::bump();
+    crate::waitkey::Key::INPUT_NODES.changed(crate::kernspeed::Src::InputInject);
     n
 }

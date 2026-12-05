@@ -30,10 +30,10 @@ Fahrplan: [`ROADMAP-SECURITY.md`](ROADMAP-SECURITY.md) · Bedrohungsmodell: [`SE
 | Bereich | Stand | Beleg |
 |---|---|---|
 | Benutzer/Gruppen | echte uid/gid (real/effektiv/gespeichert, 32 Zusatzgruppen); Modi und Besitzer auf ext4/tmpfs, geprüft in `open`/`execve`/`unlink`/`rename`/`chdir`; `SO_PEERCRED`; Set-ID-Bits werden nicht beachtet | [`integration/kernel-identities.md`](integration/kernel-identities.md), `rechtetest` (102) |
-| Kern-Rechte | 15 Rechte je Prozess als Bitmenge (`isolation/rights.rs`), vererbt, nur verkleinerbar; „root für Dateien“ ist `FILE_ADMIN`, nicht uid 0 | `rights.rs` |
+| Kern-Rechte | 17 Rechte je Prozess als Bitmenge (`isolation/rights.rs`), vererbt, nur verkleinerbar; „root für Dateien“ ist `FILE_ADMIN`, nicht uid 0 | `rights.rs` |
 | Zellen | Mount-, PID-, Netz-Namensräume, Speichergruppen, Ausbruchstests | [`kernel-isolation.md`](integration/kernel-isolation.md) (129), [`zell-netz.md`](integration/zell-netz.md), [`kernel-memory-groups.md`](integration/kernel-memory-groups.md) |
 | Dienste | `ultar-init` startet jeden Dienst mit eigener uid und legt nicht erklärte Rechte ab; `rights = ["all"]` wird ohne Eintrag in `init.toml` abgewiesen | `ultar-init/src/start.rs`, `launch.rs` |
-| Root-Dienste | 20 Dienste laufen noch als uid 0, jeder mit Begründung (`# root:`) in einer Liste, die ein Test erzwingt | `ultar-init/tests/shipped_services.rs` |
+| Root-Dienste | 3 Dienstdateien sind noch als uid 0 beschrieben (`updated`, `firstboot`, `verbund`; im Release-Abbild läuft davon nur `updated`; `seat` hat seit 04.12.2026 den Benutzer 848 mit dem einen Recht `device_nodes`). Was der Kern selbst startet (`ultar-init`, Entwickler-Zugang `ultar-sshd` nur mit Schalter), steht in einer zweiten geprüften Liste (`ultar-init/tests/kernel_started.rs`), jede mit Vorrecht, Grund und Ausweg (`# root:`, `# root-why:`, `# root-until:`) in der Datei und wortgleich in einer Liste, die ein Test erzwingt; kein Dienst hält alle Rechte | `ultar-init/tests/shipped_services.rs` |
 | Apps | eigene uid je App, **keine** Kern-Rechte, nur die Berechtigungen aus dem signierten Manifest und der Freigabe der Person | `ultar-launcher` (`plan.rs`, `rightsfile.rs`) |
 | Helfer | `ultar-agentd` als uid 834 ohne Kern-Rechte, handelt über den Bus | `services/agentd.toml` |
 | CPU | SMEP, SMAP, UMIP, NX | Kern-Konsole `sicherheit` |
@@ -45,15 +45,20 @@ Fahrplan: [`ROADMAP-SECURITY.md`](ROADMAP-SECURITY.md) · Bedrohungsmodell: [`SE
 
 1. **Root-Dienste mit Netzkontakt.** `net` (DHCP auf Port 68) und `verbund` (Ports 47800/47801, sobald
    eingeschaltet) laufen als uid 0; `entwickler` (SSH) hält fast alle Rechte. Ein Fehler in diesen Diensten ist ein
-   Fehler mit root-Rechten, erreichbar von außen.
+   Fehler mit root-Rechten, erreichbar von außen. Stand 04.12.2026: `net` ist mit dem alten Linux-Abbild gestrichen;
+   in den Release-Abbildern macht `netd` (uid 826) DHCP und WLAN (`ROADMAP-SECURITY.md`, „Stand 7.2“). Die
+   Dienstdatei `entwickler` ist ebenfalls gestrichen (den Zugang startet der Kern selbst – noch einzuordnen);
+   `verbund` läuft nur noch auf der Kern-Testplatte.
 2. **Die Oberfläche `ui` (`ultar-shell`) ist root mit 10 Rechten** (u. a. `file_admin`, `set_id`, `load_driver`),
    weil sie Verwaltung selbst erledigt. Jede dieser Aufgaben muss hinter einen Bus-Aufruf zum zuständigen Dienst.
+   Stand 04.12.2026: die Dienstdatei `ui` ist gestrichen, das Release-Abbild hat kein `ultar-shell`.
 3. **Rechte sind global, keine Objekt-Capabilities.** Ein Prozess hat ein Recht für alle Objekte seiner Art; einzelne
    Datei-/Geräte-Handles lassen sich nicht weitergeben (`SCM_RIGHTS` fehlt) und nicht von außen entziehen.
 4. **DMA V1 schützt den Kernspeicher nicht.** Jedes Gerät erreicht den ganzen RAM; geschützt sind nur Firmware,
    SMRAM, MMIO und Speicherlöcher.
 5. KPTI fehlt; kein Systemaufruf-Filter; `prlimit` wirkt nicht; keine CPU-Grenzen.
-6. Boot: Verity-Wurzel aus dem Slot-Datensatz wird noch nicht geprüft (boot-ab K5); kein Rollback-Index; kein
+6. Boot: Verity-Wurzel aus dem Slot-Datensatz wird noch nicht geprüft (boot-ab K5); kein Rollback-Index (nur die
+   Linux-Kette `stage0` prüft seit 04.12. Signatur und Fassung, Zähler auf der Platte – `docs/integration/verity-start.md`); kein
    Hardware-Watchdog; Loader nicht mit eigenen UEFI-Schlüsseln signiert.
 7. Der Signierschlüssel für Releases und Store liegt auf dem VPS (Entscheidung 24.11.2026). Ein kompromittierter VPS
    kompromittiert damit die ganze Kette. **Diese Entscheidung ersetzt das:** Hauptschlüssel offline, auf dem VPS nur
@@ -61,8 +66,8 @@ Fahrplan: [`ROADMAP-SECURITY.md`](ROADMAP-SECURITY.md) · Bedrohungsmodell: [`SE
 
 ## 4. Regeln für neue Arbeit
 
-* Neuer Dienst: eigene uid in `ids.toml`, Rechte einzeln mit Begründung. Root nur mit `# root:` und Eintrag in
-  `ROOT_ALLOWED` – und nur, wenn kein Bus-Weg möglich ist. Die Liste darf nur schrumpfen.
+* Neuer Dienst: eigene uid in `ids.toml`, Rechte einzeln mit Begründung. Root nur mit `# root:`, `# root-why:`, `# root-until:` und
+  wortgleichem Eintrag in `ROOT_ALLOWED` – und nur, wenn kein Bus-Weg möglich ist. Die Liste darf nur schrumpfen.
 * Neue Gerätenoden: eigenes Recht oder eigene Gruppe, nie über `raw_device`/`file_admin` für alle.
 * Der Helfer und die Fernsteuerung bekommen nie Rechte, die die Person nicht für genau diese Aktion bestätigt hat.
 * Was über das Netz erreichbar ist, läuft nie als uid 0.

@@ -2,7 +2,7 @@
 //!
 //! | Geräteart            | Anzeige-Treiber                                                              |
 //! |----------------------|------------------------------------------------------------------------------|
-//! | PC, Laptop, Server   | `gop` (Bildspeicher der UEFI-Firmware, immer da) · `gen-bochs-vga` (VMs, Modi umschaltbar) · Intel-Xe-Anzeige (Bauplan) |
+//! | PC, Laptop, Server   | `gop` (Bildspeicher der UEFI-Firmware, immer da) · `gen-bochs-vga` (VMs, Modi umschaltbar) · `virtio-gpu` (VMs, Modi umschaltbar) · Intel-Xe-Anzeige (Bauplan) |
 //! | Handy, Tablet (K8)   | Anzeige-Controller des Herstellers (Exynos DECON, Qualcomm MDSS …) – gleiche Schnittstelle |
 //!
 //! Konsole, Startseite und `/dev/fb0` lesen den Bildspeicher über `console::framebuffer()`; wechselt die
@@ -286,6 +286,9 @@ pub fn text() -> String {
     }
     if let Some(t) = crate::drivers::nvidia_display::text() {
         s += &format!("nvidia-display={t}\n");
+    }
+    if let Some(t) = crate::drivers::virtio_gpu::text() {
+        s += &format!("virtio-gpu={t}\n");
     }
     if let Some(t) = crate::drivers::intel_npu::text() {
         s += &format!("intel-npu={t}\n");

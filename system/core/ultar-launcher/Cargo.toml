@@ -35,6 +35,8 @@ name = "foreignapp"
 path = "examples/foreignapp/main.rs"
 
 [dev-dependencies]
+# The apps' side of saving into a handed-over file, against the real hand-over code.
+ultar-pick = { path = "../../../platform/ultar-pick" }
 # The clean-up tests ask for the person's own id (and, as root, another owner's).
 rustix = { version = "1", default-features = false, features = ["std", "process"] }
 

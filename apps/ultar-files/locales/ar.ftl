@@ -243,3 +243,7 @@ files.contents.rest = … و{count} أخرى
 files.notice.unreadable = تعذّرت قراءة هذا الأرشيف.
 files.notice.extracted = تم فكّ «{name}» في مجلد جديد
 files.notice.packed = تم إنشاء الأرشيف
+
+files.notice.sent = عُرض «{name}» على الجهاز، وسيُسأل هناك قبل استلامه
+files.notice.send_no_device = الجهاز لا يستطيع استلام «{name}» الآن
+files.notice.send_failed = تعذّر إرسال «{name}»

@@ -231,3 +231,7 @@ files.contents.rest = … and {count} more
 files.notice.unreadable = This archive cannot be read.
 files.notice.extracted = “{name}” was extracted into a new folder
 files.notice.packed = The archive was created
+
+files.notice.sent = “{name}” was offered to the device; it asks there before it takes it
+files.notice.send_no_device = The device cannot take “{name}” now
+files.notice.send_failed = “{name}” could not be sent

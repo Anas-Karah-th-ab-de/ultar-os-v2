@@ -99,12 +99,8 @@ pub fn any_generic() -> bool {
 /// An event for every Generic Netlink socket that joined `group`.
 pub fn multicast(group: u32, msg: &[u8]) {
     let targets: Vec<Arc<Pipe>> = SOCKETS.lock().iter().filter(|s| s.generic && s.groups & (1 << group) != 0).filter_map(|s| s.pipe.upgrade()).collect();
-    let any = !targets.is_empty();
     for p in targets {
-        p.push_packet(msg);
-    }
-    if any {
-        crate::socket::bump(); // wakes the receivers waiting in poll()
+        p.push_packet(msg); // (wakes the receiver waiting in poll())
     }
 }
 
@@ -190,9 +186,18 @@ fn cstr(s: &str) -> Vec<u8> {
     v
 }
 
-/// The links: (index, name, mac, loopback, up).
+/// Whether the caller lives in the host's network namespace. The network cards, their addresses
+/// and the routes belong to it; every other namespace has only its own loopback (isolation/net.rs).
+fn host_namespace() -> bool {
+    crate::isolation::net::NetView::current().ns == crate::isolation::net::HOST
+}
+
+/// The links of the caller's network namespace: (index, name, mac, loopback, up).
 fn links() -> Vec<(u32, alloc::string::String, [u8; 6], bool, bool)> {
     let mut v = alloc::vec![(1, alloc::string::String::from("lo"), [0u8; 6], true, true)];
+    if !host_namespace() {
+        return v;
+    }
     for (i, d) in crate::driver::NET.lock().iter().enumerate() {
         v.push((i as u32 + 2, d.name(), d.mac(), false, d.link().unwrap_or(true)));
     }
@@ -250,6 +255,9 @@ fn dump_addrs(seq: u32, out: &mut Vec<u8>) {
 }
 
 fn dump_routes(seq: u32, out: &mut Vec<u8>) {
+    if !host_namespace() {
+        return;
+    }
     // the whole table: connected networks, default routes by metric, routes of the network service
     for r in crate::route::table() {
         let Some(c) = crate::dhcp::if_config(r.nic) else { continue };

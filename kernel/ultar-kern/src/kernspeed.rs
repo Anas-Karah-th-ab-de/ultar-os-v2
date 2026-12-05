@@ -94,14 +94,67 @@ pub fn report(online: usize) {
 }
 
 /// Blocked threads made ready, by what they waited for (poll, net, futex, sleep, child, other),
+/// why the poll-like ones (6: an event, 7: terminal input, 8: deadline, 9: signal, 10: signalfd,
+/// 11: looked at again after `proc::RECHECK_MS`; 12: the same for a blocking wait),
 /// and the scheduler's time in `wake` (TSC ticks, passes).
-static WOKE: [AtomicU64; 11] = [const { AtomicU64::new(0) }; 11];
+static WOKE: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
 static WAKE_TSC: AtomicU64 = AtomicU64::new(0);
 static WAKE_PASSES: AtomicU64 = AtomicU64::new(0);
 
+/// Who reported an event that waiting threads look at (`waitkey::Key::changed`): bytes into a pipe
+/// (also a Unix socket, a pseudo-terminal, a netlink or uevent queue), bytes out of it, an end shut
+/// down or its size changed, ...
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u8)]
+pub enum Src {
+    PipeIn,
+    PipeOut,
+    PipeEnd,
+    EventFd,
+    TimerFd,
+    EpollCtl,
+    Close,
+    FdNew,
+    UnixListener,
+    Connect,
+    Signal,
+    Input,
+    InputInject,
+    Bluetooth,
+    Sound,
+    Camera,
+    Udp,
+    Tcp,
+    TcpTimeout,
+}
+
+/// The names of [`Src`] in its order, as `/proc/ultar/gruppen` prints them.
+const SRC_NAMES: [&str; 19] = [
+    "rohr-hinein", "rohr-heraus", "rohr-ende", "eventfd", "timerfd", "epoll-ctl", "schliessen", "deskriptor-neu", "unix-lauscher", "unix-verbinden",
+    "signal", "eingabe", "eingabe-einspeisen", "bluetooth", "ton", "kamera", "udp", "tcp", "tcp-frist",
+];
+/// Events reported since the start, by source.
+static EVENTS: [AtomicU64; SRC_NAMES.len()] = [const { AtomicU64::new(0) }; SRC_NAMES.len()];
+
+/// One event of `src` was reported.
+pub fn event(src: Src) {
+    EVENTS[src as usize].fetch_add(1, Ordering::Relaxed);
+}
+
+/// The event sources with their counts since the start, the busiest first: ` name:count`.
+pub fn events_text() -> alloc::string::String {
+    let mut v: alloc::vec::Vec<(&str, u64)> = SRC_NAMES.iter().zip(EVENTS.iter()).map(|(n, c)| (*n, c.load(Ordering::Relaxed))).filter(|x| x.1 > 0).collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1));
+    let mut s = alloc::string::String::new();
+    for (n, c) in v {
+        s.push_str(&alloc::format!(" {n}:{c}"));
+    }
+    s
+}
+
 /// One blocked thread of kind `k` was made ready.
 pub fn woke(k: usize) {
-    WOKE[k.min(10)].fetch_add(1, Ordering::Relaxed);
+    WOKE[k.min(12)].fetch_add(1, Ordering::Relaxed);
 }
 
 static WAKE_PARTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
@@ -294,18 +347,21 @@ pub fn syscall_text() -> alloc::string::String {
     alloc::format!("{} {} {}", SYS_N.load(Ordering::Relaxed), SYS_LOCK.load(Ordering::Relaxed) / mhz / 1000, SYS_RUN.load(Ordering::Relaxed) / mhz / 1000)
 }
 
-/// `woke poll net futex sleep child other / passes, ms in wake, socket generation`.
+/// `woke poll net futex sleep child other poll-grund <5 reasons> / passes, ms in wake, events of all
+/// keys, teile <2 parts> nachschau <poll-like, blocking>` (see [`WOKE`]).
 pub fn wake_text() -> alloc::string::String {
     let w: alloc::vec::Vec<u64> = WOKE.iter().map(|x| x.load(Ordering::Relaxed)).collect();
     let mhz = (crate::arch::tsc_khz() / 1000).max(1);
     alloc::format!(
-        "{} {} {} {} {} {} poll-grund {} {} {} {} {} / {} {} {} teile {} {}",
+        "{} {} {} {} {} {} poll-grund {} {} {} {} {} / {} {} {} teile {} {} nachschau {} {}",
         w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10],
         WAKE_PASSES.load(Ordering::Relaxed),
         WAKE_TSC.load(Ordering::Relaxed) / mhz / 1000,
-        crate::socket::gen(),
+        crate::waitkey::any(),
         WAKE_PARTS[0].load(Ordering::Relaxed) / mhz / 1000,
-        WAKE_PARTS[1].load(Ordering::Relaxed) / mhz / 1000
+        WAKE_PARTS[1].load(Ordering::Relaxed) / mhz / 1000,
+        w[11],
+        w[12]
     )
 }
 

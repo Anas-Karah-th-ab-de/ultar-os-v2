@@ -29,7 +29,8 @@
 #define PR_ULTAR_RIGHTS_DROP 0x554c5201
 #define R_SET_ID 0x100UL
 #define R_FILE_ADMIN 0x200UL
-#define R_ALL 0xffffUL
+#define R_DEVICE_NODES 0x10000UL
+#define R_ALL 0x1ffffUL
 #define D "/tmp/rt"
 enum { ALICE = 1000, BOB = 2000, CAROL = 3000, STAFF = 100, OTHERS = 200 };
 
@@ -58,15 +59,22 @@ static void denied(const char *name, long r, int want) {
     say("%s %s -> %s\n", ok ? "ok    " : "FEHLER", name, r == -1 ? strerror(e) : "angenommen");
 }
 
+static void as_with(uid_t uid, gid_t gid, gid_t extra, unsigned long keep, int (*fn)(void));
+
 /* run fn as the given user without any right; its failed checks count here */
 static void as(uid_t uid, gid_t gid, gid_t extra, int (*fn)(void)) {
+    as_with(uid, gid, extra, 0, fn);
+}
+
+/* run fn as the given user with exactly the rights in keep; its failed checks count here */
+static void as_with(uid_t uid, gid_t gid, gid_t extra, unsigned long keep, int (*fn)(void)) {
     pid_t c = fork();
     if (c == 0) {
         fails = 0;
         gid_t g[1] = {extra};
         int ok = setgroups(extra ? 1 : 0, g) == 0 && setresgid(gid, gid, gid) == 0 && setresuid(uid, uid, uid) == 0;
-        prctl(PR_ULTAR_RIGHTS_DROP, ~0UL, 0, 0, 0);
-        if (!ok || prctl(PR_ULTAR_RIGHTS_GET, 0, 0, 0, 0) != 0) _exit(99);
+        prctl(PR_ULTAR_RIGHTS_DROP, ~keep, 0, 0, 0);
+        if (!ok || (unsigned long)prctl(PR_ULTAR_RIGHTS_GET, 0, 0, 0, 0) != keep) _exit(99);
         _exit(fn() ? 1 : 0);
     }
     int st = -1;
@@ -429,7 +437,7 @@ static void sync_tests(void) {
     int p[2];
     say("== fsync\n");
     int fd = open(D "/sync", O_WRONLY | O_CREAT, 0644);
-    check("fsync: geschriebene Daten liegen bis dahin nur im Deskriptor (andere sehen Länge 0)", fd >= 0 && write(fd, "abc", 3) == 3 && stat(D "/sync", &sb) == 0 && sb.st_size == 0);
+    check("fsync: geschriebene Daten zeigt stat über den Namen schon vorher (Länge 3, wie Linux)", fd >= 0 && write(fd, "abc", 3) == 3 && stat(D "/sync", &sb) == 0 && sb.st_size == 3);
     check("fsync: danach sehen andere die Daten", fsync(fd) == 0 && file_is(D "/sync", "abc"));
     check("fdatasync: ebenso nach weiterem Schreiben", write(fd, "def", 3) == 3 && fdatasync(fd) == 0 && file_is(D "/sync", "abcdef"));
     check("fsync: ohne Änderung und auf ein Verzeichnis -> 0", fsync(fd) == 0 && close(fd) == 0 && (fd = open(D, O_RDONLY | O_DIRECTORY)) >= 0 && fsync(fd) == 0);
@@ -489,6 +497,67 @@ static void cleanup(void) {
     rmdir(D);
 }
 
+/* The right DEVICE_NODES (the seat service, user 848): group and mode of device nodes below /dev and
+ * nothing else – no ordinary file, no other tree, no node the kernel gates itself, and never to the
+ * holder's own gain (owner stays root, not the holder's group, no new bits for everybody). */
+#define NODE "/dev/random"
+#define PLAIN D "/knoten-datei"
+#define INPUT_UEVENT "/sys/class/input/event0/uevent"
+enum { SEATD = 848, SEAT = 812, COMPOSITOR = 811 };
+
+static int node_is(uid_t uid, gid_t gid, mode_t mode) {
+    struct stat st;
+    return stat(NODE, &st) == 0 && S_ISCHR(st.st_mode) && st.st_uid == uid && st.st_gid == gid && (st.st_mode & 07777) == mode;
+}
+
+static int try_open(const char *path, int flags) {
+    int fd = open(path, flags);
+    if (fd >= 0) close(fd);
+    return fd >= 0 ? 0 : -1;
+}
+
+static int node_holder(void) {
+    check("Knoten: Halter engt den Modus ein (0666 -> 0660)", chmod(NODE, 0660) == 0 && node_is(0, 0, 0660));
+    check("Knoten: Halter gibt den Knoten der Gruppe seat (root:812)", chown(NODE, 0, SEAT) == 0 && node_is(0, SEAT, 0660));
+    denied("Knoten: Besitzer bleibt root (chown auf sich selbst)", chown(NODE, SEATD, SEAT), EPERM);
+    denied("Knoten: nicht an die eigene Gruppe", chown(NODE, 0, SEATD), EPERM);
+    denied("Knoten: Bits fuer alle wachsen nicht (0666)", chmod(NODE, 0666), EPERM);
+    check("Knoten: Set-Id-Bits werden nie gesetzt", chmod(NODE, 06660) == 0 && node_is(0, SEAT, 0660));
+    denied("Knoten: Halter oeffnet das Geraet selbst nicht", try_open(NODE, O_RDONLY), EACCES);
+    denied("Knoten: gewoehnliche Datei, chown", chown(PLAIN, 0, SEAT), EPERM);
+    denied("Knoten: gewoehnliche Datei, chmod", chmod(PLAIN, 0600), EPERM);
+    denied("Knoten: Dienstknoten des Kerns (/dev/ultar/uinput), chmod", chmod("/dev/ultar/uinput", 0660), EPERM);
+    denied("Knoten: Dienstknoten des Kerns, chown", chown("/dev/ultar/uinput", 0, SEAT), EPERM);
+    denied("Knoten: anderer Kern-Baum (/proc/uptime)", chmod("/proc/uptime", 0600), EPERM);
+    if (access(INPUT_UEVENT, F_OK) == 0) check("Knoten: Halter meldet einen Eingabeknoten neu an (uevent)", try_open(INPUT_UEVENT, O_WRONLY) == 0);
+    return fails;
+}
+
+static int node_without_right(void) {
+    denied("Knoten: ohne das Recht kein chmod", chmod(NODE, 0600), EPERM);
+    denied("Knoten: ohne das Recht kein chown", chown(NODE, 0, SEATD), EPERM);
+    denied("Knoten: ohne das Recht und ohne Gruppe kein Oeffnen", try_open(NODE, O_RDONLY), EACCES);
+    if (access(INPUT_UEVENT, F_OK) == 0) denied("Knoten: ohne das Recht keine Neuanmeldung (uevent)", try_open(INPUT_UEVENT, O_WRONLY), EACCES);
+    return fails;
+}
+
+static int node_group_member(void) {
+    check("Knoten: Mitglied der Gruppe seat oeffnet das Geraet", try_open(NODE, O_RDONLY) == 0);
+    return fails;
+}
+
+static void device_node_tests(void) {
+    mkdir(D, 0755);
+    int fd = open(PLAIN, O_CREAT | O_WRONLY, 0644);
+    if (fd >= 0) close(fd);
+    check("Knoten: Vorbereitung (root:root 0666, Datei da)", fd >= 0 && node_is(0, 0, 0666));
+    as_with(SEATD, SEATD, 0, R_DEVICE_NODES, node_holder);
+    as(SEATD, SEATD, 0, node_without_right);
+    as(COMPOSITOR, COMPOSITOR, SEAT, node_group_member);
+    check("Knoten: root mit allen Rechten stellt zurueck", chown(NODE, 0, 0) == 0 && chmod(NODE, 0666) == 0 && node_is(0, 0, 0666));
+    unlink(PLAIN);
+}
+
 int main(int argc, char **argv) {
     if (access("/bin/hallo", F_OK) != 0) bin_dir = "/boot/efi/bin";
     if (argc > 1 && !strcmp(argv[1], "--ids")) return ids_after_exec();
@@ -499,6 +568,7 @@ int main(int argc, char **argv) {
     check("Vorbereitung: root mit allen Rechten", (unsigned long)prctl(PR_ULTAR_RIGHTS_GET, 0, 0, 0, 0) == R_ALL && getuid() == 0);
     id_tests(self);
     mode_tests();
+    device_node_tests();
     socket_tests();
     sync_tests();
     cleanup();

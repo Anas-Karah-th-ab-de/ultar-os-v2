@@ -68,12 +68,12 @@ pub fn waits(g: u16) -> bool {
 }
 
 /// Looks whether data arrived for a held group and tells it. Called from the scheduler loop with no
-/// lock held; does nothing while no group is held or nothing happened on any socket.
+/// lock held; does nothing while no group is held or no event was reported at all (`waitkey::any`).
 pub fn look() {
     if COUNT.load(Ordering::Relaxed) == 0 {
         return;
     }
-    let (gen, now) = (crate::socket::gen(), crate::arch::uptime_ms());
+    let (gen, now) = (crate::waitkey::any(), crate::arch::uptime_ms());
     let last = LOOKED.load(Ordering::Relaxed);
     if gen == SEEN.load(Ordering::Relaxed) || now.saturating_sub(last) < LOOK_MS {
         return;

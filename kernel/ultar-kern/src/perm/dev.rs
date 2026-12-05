@@ -2,6 +2,7 @@
 //! and the gate of opening one (see the module above).
 
 use super::{allows, of, subject, Attr};
+use crate::cred::Cred;
 use crate::fs;
 use crate::isolation::rights::Rights;
 use crate::syscall::with;
@@ -17,6 +18,24 @@ pub fn dev_node(path: &str) -> bool {
 /// A raw device: the framebuffer, the input event nodes and the raw A/B partitions.
 pub(super) fn raw_device(path: &str) -> bool {
     matches!(path, "/dev/fb0" | "/dev/fb1" | "/dev/fb2" | "/dev/fb3") || path.starts_with("/dev/input/event") || path.starts_with("/dev/ultar/")
+}
+
+/// Whether the caller's right `DEVICE_NODES` covers the node at `path`: a device node below `/dev`
+/// whose owner, group and mode decide who opens it, for a holder outside a cell (the nodes are the
+/// machine's: a confined view never changes them, whatever rights it kept). Not covered: what the kernel gates itself
+/// whatever the mode says (`/dev/ultar/…`: the service nodes, the raw partitions, the installer's
+/// disks; any other node with a right of its own) and a terminal's slave (its owner is its user).
+pub(super) fn node_admin(path: &str) -> bool {
+    let held = with(|p| p.g.iso.rights.has(Rights::DEVICE_NODES) && !p.g.iso.confined()).unwrap_or(false);
+    held && !path.starts_with("/dev/ultar/") && !path.starts_with("/dev/pts/") && crate::svcdev::right_for(path).is_none() && dev_node(path)
+}
+
+/// What `DEVICE_NODES` lets a holder with ids `cred` make of a node: the owner is root before and
+/// after (root's ownership opens nothing, see [`dev_gate`]), the group is none of the holder's own,
+/// the bits for everybody do not grow and there are no set-id bits. So whatever the holder sets, it
+/// gains no way to the device itself: it can only hand a node to a group it is not a member of.
+pub(super) fn node_change(old: &Attr, new: &Attr, cred: &Cred) -> bool {
+    old.uid == 0 && new.uid == 0 && !cred.in_group(new.gid) && new.mode & 0o007 & !old.mode == 0 && new.mode & 0o7000 == 0
 }
 
 /// `st_rdev` of a device node (Linux numbers), 0 for anything else.

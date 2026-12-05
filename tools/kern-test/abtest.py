@@ -143,17 +143,13 @@ def run():
     # a fresh, empty target disk (a disk with a system on it would make the medium start that system)
     with open(TARGET, "wb") as f:
         f.truncate(1 << 30)
-    # --- installation (graphical installer driven over the serial console)
+    # --- installation: the medium's service manager runs ultar-install-headless (installer user, right raw_device)
     vm = Vm([(MEDIUM, "virtio-blk-pci"), (TARGET, "nvme")], install=True)
-    check("installer started", vm.read_until(b"[installation] gestartet", 180) is True)
-    for k, pause in (("2", 1.5), ("4", 5), ("3", 1.5), ("1", 1.5), ("3", 1.5), ("2", 1)):
-        vm.key(k, pause)
-    # The installer restarts the machine when it is done and QEMU (-no-reboot) then ends: the line can
-    # already have come during the key presses above, and read_until only looks at new output.
-    if b"slot A active" not in vm.buf:
-        vm.read_until(b"slot A active", 900)
-    done = re.search(rb"\[installation\] fertig: A/B layout, \d+ partitions, slot A active", vm.buf)
-    check("installation in the A/B layout", done is not None, vm.buf[-300:].decode("utf-8", "replace"))
+    check("installer started", vm.read_until(b"[install-headless] disks offered: 1", 180) is True, vm.buf[-300:].decode("utf-8", "replace"))
+    end = re.compile(rb"\[install-headless\] (installed: A/B layout, \d+ partitions, slot A active|failed: [^\r\n]*)")
+    vm.read_until(end, 900)
+    done = end.search(vm.buf)
+    check("installation in the A/B layout", done is not None and done.group(1).startswith(b"installed"), vm.buf[-300:].decode("utf-8", "replace"))
     vm.kill()
     t = table()
     check("factory slot table on ULTAR-BOOTCTL", t is not None and t["default"] == "a" and t["trial"] is None and t["flags"] == (3, 0), str(t))

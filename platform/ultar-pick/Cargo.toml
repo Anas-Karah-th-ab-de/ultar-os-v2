@@ -1,0 +1,10 @@
+[package]
+name = "ultar-pick"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "An app's way to a file the person chooses: asks the launcher's picker and gets the file open, no path and no file area"
+
+[dependencies]
+ultar-bus = { path = "../../system/core/ultar-bus" }

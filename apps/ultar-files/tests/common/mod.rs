@@ -175,6 +175,7 @@ pub fn app(
         volumes: Box::new(Shared(fake.clone())),
         foreign: Box::new(Shared(fake.clone())),
         pick: Box::new(Shared(fake.clone())),
+        mesh: Box::new(Shared(fake.clone())),
     };
     let size = if mode == Mode::Desk {
         Size::new(1440.0, 844.0)
@@ -268,5 +269,15 @@ pub fn ctrl() -> Modifiers {
     Modifiers {
         ctrl: true,
         ..Modifiers::default()
+    }
+}
+
+impl ultar_files::service::MeshPort for Shared {
+    fn devices(&mut self) -> Vec<ultar_files::service::Device> {
+        ultar_files::service::MeshPort::devices(&mut *self.0.borrow_mut())
+    }
+
+    fn send(&mut self, place: &str, device: &str) -> Result<bool, ultar_files::service::PortError> {
+        ultar_files::service::MeshPort::send(&mut *self.0.borrow_mut(), place, device)
     }
 }

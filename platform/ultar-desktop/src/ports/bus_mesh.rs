@@ -11,6 +11,8 @@ use ultar_bus::messages::mesh::{
 };
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
+/// Longest wait for the launcher before a handoff (best effort).
+const ARM_TIMEOUT: Duration = Duration::from_secs(1);
 /// The helper may think (also on another device) and act in several steps.
 const HELPER_TIMEOUT: Duration = Duration::from_secs(170);
 
@@ -19,6 +21,10 @@ impl BusPorts {
         let send = HandoffSend {
             target: target.clone(),
         };
+        // the person asked to hand over: the launcher lets the file the app in front
+        // offered go, once (an activity without a file needs none of this)
+        let arm = ultar_bus::messages::launcher::FileOfferArm;
+        let _ = self.client().call(&arm, ARM_TIMEOUT);
         self.mesh_ask(&send)
     }
 

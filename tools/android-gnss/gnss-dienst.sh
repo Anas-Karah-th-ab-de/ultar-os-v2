@@ -3,7 +3,8 @@
 #   gpsd (lädt die Kepler-Firmware, betreibt /dev/gnss_ipc)  ->  vendor.samsung.hardware.gnss@2.0-service
 #   -> gnssclient daemon (HIDL über /dev/hwbinder) -> /run/ultar/gnss.nmea
 # GNSS ist nur eingeschaltet, solange die Oberfläche /run/ultar/gnss.want frisch hält (spart Akku).
-# Gestartet vom Ultar-Init (rootfs/etc/ultar/services/gnss.toml). Siehe docs/A30-GNSS.md.
+# Wurde vom Ultar-Init gestartet (Dienstdatei gnss.toml, am 04.12.2026 mit dem alten Linux-Abbild gestrichen;
+# fuer den A30 braucht es eine neue Dienstdatei, docs/ROADMAP-SECURITY.md "Stand 7.2"). Siehe docs/A30-GNSS.md.
 A=/data/android; R=$A/root; L=$A/log; G=$A/gnss
 HAL=vendor.samsung.hardware.gnss@2.0-service
 mkdir -p $L $G /run/ultar

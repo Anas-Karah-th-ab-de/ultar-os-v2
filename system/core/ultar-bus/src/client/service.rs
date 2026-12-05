@@ -2,11 +2,13 @@
 
 use super::link::Inner;
 use crate::error::{BusError, ErrorCode};
+use crate::fds::Fds;
 use crate::message::{decode, decode_versioned, encode, Call, Message};
 use crate::sync::lock;
-use crate::wire::{Envelope, Kind};
+use crate::wire::{Envelope, Kind, MAX_FDS};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
+use std::os::fd::{BorrowedFd, OwnedFd};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,11 +26,12 @@ pub struct IncomingRequest {
     caller: String,
     version: u16,
     payload: Vec<u8>,
+    fds: Fds,
     answered: bool,
 }
 
 impl IncomingRequest {
-    pub(crate) fn new(inner: Arc<Inner>, generation: u64, envelope: Envelope) -> Self {
+    pub(crate) fn new(inner: Arc<Inner>, generation: u64, envelope: Envelope, fds: Fds) -> Self {
         Self {
             inner,
             generation,
@@ -37,6 +40,7 @@ impl IncomingRequest {
             caller: envelope.origin,
             version: envelope.version,
             payload: envelope.payload,
+            fds,
             answered: false,
         }
     }
@@ -68,6 +72,17 @@ impl IncomingRequest {
         &self.payload
     }
 
+    /// The open descriptors the caller handed over with the request.
+    pub fn fds(&self) -> &[OwnedFd] {
+        &self.fds
+    }
+
+    /// Takes the caller's descriptors out. Those left behind are closed
+    /// with the request.
+    pub fn take_fds(&mut self) -> Vec<OwnedFd> {
+        std::mem::take(&mut self.fds)
+    }
+
     /// Decodes the request as the call type `C`, checking method and version.
     pub fn decode<C: Call>(&self) -> Result<C, BusError> {
         if self.method != C::METHOD {
@@ -82,8 +97,51 @@ impl IncomingRequest {
     }
 
     fn send(&mut self, envelope: &Envelope) -> Result<(), BusError> {
+        self.send_fds(envelope, &[])
+    }
+
+    fn send_fds(&mut self, envelope: &Envelope, fds: &[BorrowedFd<'_>]) -> Result<(), BusError> {
         self.answered = true;
-        self.inner.send(envelope, Some(self.generation)).map(|_| ())
+        self.inner
+            .send_fds(envelope, fds, Some(self.generation))
+            .map(|_| ())
+    }
+
+    fn answer_with_fds(
+        &mut self,
+        version: u16,
+        payload: Vec<u8>,
+        fds: &[BorrowedFd<'_>],
+    ) -> Result<(), BusError> {
+        if fds.len() > MAX_FDS {
+            return Err(BusError::TooManyDescriptors);
+        }
+        let mut answer = Envelope::new(Kind::Response, self.id).with_payload(version, payload);
+        answer.set_fd_count(fds.len());
+        self.send_fds(&answer, fds)
+    }
+
+    /// Answers with a typed message and hands the open descriptors `fds`
+    /// (at most [`MAX_FDS`]) to the caller; they stay open here. The broker
+    /// passes them on only when a rule grants this service `pass_fd` for
+    /// the call – otherwise the caller gets `PermissionDenied`.
+    pub fn reply_with_fds<R: Message>(
+        mut self,
+        reply: &R,
+        fds: &[BorrowedFd<'_>],
+    ) -> Result<(), BusError> {
+        let payload = encode(reply)?;
+        self.answer_with_fds(R::VERSION, payload, fds)
+    }
+
+    /// Answers an untyped request like [`Self::reply_with_fds`].
+    pub fn reply_raw_with_fds<T: Serialize>(
+        mut self,
+        reply: &T,
+        fds: &[BorrowedFd<'_>],
+    ) -> Result<(), BusError> {
+        let payload = encode(reply)?;
+        self.answer_with_fds(0, payload, fds)
     }
 
     /// Answers with a typed message.

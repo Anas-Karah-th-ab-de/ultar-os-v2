@@ -93,3 +93,67 @@ fn copy_and_paste_go_through_the_window() {
     e.pasted("\nسطر").unwrap();
     assert_eq!(e.doc.lines(), 2);
 }
+
+#[test]
+fn a_file_from_the_picker_is_edited_in_place_and_save_as_goes_into_the_file_handed_over() {
+    let a = areas("pick");
+    let mut e = editor(None, &a);
+    e.take_out();
+    // Ctrl+O asks the window for a file; the answer is an open file and its name
+    key(&mut e, Key::Char('o'), true);
+    assert!(e.take_out().contains(&Out::PickOpen));
+    let chosen = a.join("chosen.txt");
+    std::fs::write(&chosen, "one\ntwo\n").unwrap();
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&chosen)
+        .unwrap();
+    e.picked_open(file, "chosen.txt").unwrap();
+    assert_eq!(e.doc.lines(), 3);
+    assert!(e.doc.path.is_none(), "the editor has no path to it");
+    assert!(e
+        .take_out()
+        .iter()
+        .any(|o| matches!(o, Out::Title(t) if t.contains("chosen.txt"))));
+    // Ctrl+S saves into the file the person chose, without a question
+    type_text(&mut e, "x");
+    key(&mut e, Key::Char('s'), true);
+    assert!(!e.doc.dirty());
+    assert!(e.ui.open_dialog_node().is_none());
+    assert_eq!(std::fs::read_to_string(&chosen).unwrap(), "xone\ntwo\n");
+    // Ctrl+Shift+S asks where to save, suggesting the name
+    type_text(&mut e, "w");
+    let modifiers = Modifiers {
+        ctrl: true,
+        shift: true,
+        ..Modifiers::default()
+    };
+    let save_as = Event::Key {
+        key: Key::Char('s'),
+        modifiers,
+    };
+    e.key(save_as).unwrap();
+    assert!(e.take_out().contains(&Out::PickSave("chosen.txt".into())));
+    let target = a.join("made.txt");
+    let made = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&target)
+        .unwrap();
+    e.picked_save(made, "made.txt").unwrap();
+    assert!(!e.doc.dirty());
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "xwone\ntwo\n");
+    assert_eq!(std::fs::read_to_string(&chosen).unwrap(), "xone\ntwo\n");
+    // a later Ctrl+S goes into the same file, without a question
+    type_text(&mut e, "y");
+    key(&mut e, Key::Char('s'), true);
+    assert!(!e.doc.dirty());
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "xwyone\ntwo\n");
+    assert_eq!(std::fs::read_to_string(&chosen).unwrap(), "xone\ntwo\n");
+    // with unsaved changes Ctrl+O asks about them first
+    type_text(&mut e, "z");
+    e.take_out();
+    key(&mut e, Key::Char('o'), true);
+    assert!(!e.take_out().contains(&Out::PickOpen));
+}

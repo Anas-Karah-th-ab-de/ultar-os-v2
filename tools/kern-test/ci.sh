@@ -16,6 +16,9 @@
 #       package through them (devd-qemu.sh; DEVD=/UDRV= for prebuilt binaries),
 #   5d. wake-ups (weckertest): posix_spawn/vfork release the parent at execve, shutdown/close wake blocked
 #       Unix-socket readers, writers and accept, signalfd in threaded processes,
+#   5d1. waiting per object (weckziel): an event wakes the threads waiting for exactly this object - 48 threads
+#       in read/poll/epoll_wait/select on pipes, eventfds and Unix sockets, about one wake-up per message,
+#       epoll_ctl and timerfd_settime from another thread end a wait (more threads: weckziel.sh),
 #   5d2. the AVX state (avxtest): CPUID OSXSAVE and XCR0 x87|SSE|AVX, YMM registers kept across preemption,
 #       sched_yield, signal handlers and fork (the kernel saves programs with xsave64),
 #   5e. what a compositor needs (fenstertest): memfd + seals, shared mappings across fork and processes,
@@ -23,7 +26,11 @@
 #       owner/group/mode of device nodes, evdev capability ioctls, /sys/class/input; a USB keyboard that
 #       comes and goes gets its own event node (geraete-hotplug.py),
 #   5e2. power off and restart from a process end the machine (ausschalten.sh, AUSSCHALTEN: ALLES OK),
+#   5e3. the kernel console of an installed system takes commands only with developer access
+#       (konsole-zu.sh, KONSOLE-ZU: ALLES OK),
 #   5f. the same programs on VMware-like hardware without virtio (vmware-like.sh),
+#   5f2. virtio-gpu, the kernel's own display driver in VMs: bound, picture, mode change, display-changed event
+#       (virtio-gpu.sh, VIRTIO-GPU: ALLES OK; VIRTIO_GPU=0 skips it),
 #   5g. the wired network with e1000, virtio-net, e1000e and vmxnet3: /sys/class/net, DHCP lease, DNS, TCP
 #       to the host, renew, static address, cable out and in (netz-e2e.sh, NETZ: ALLES OK), and the VMware machine's
 #       disk driven only through emulated USB/PS/2 input: locked at start, unlock, start menu, five apps open
@@ -42,6 +49,8 @@
 #   5m. a program from another system as a person gets it (foreign-app-kern.sh, FOREIGN-APP-KERN: ALLES OK):
 #       mousepad.deb through foreign.install (dialog authorized), started by the launcher in its cell behind
 #       ultar-wayland with its own user, screenshot, stop ends the cell, removal leaves nothing,
+#   5n. descriptors and paths as on Linux (fdtest, FDTEST: ALLES OK): a file opened write-only cannot be read,
+#       *at calls against a descriptor that is no directory are ENOTDIR, a network namespace lists only lo,
 #   6. resource groups and memory shortage (grenztest: limits, dynamic protection, the attacks of the
 #      security review – nothing may stop the machine), once with 512 MiB and once with 2 GiB.
 #   7. the service manager starts the system services as their own users (init-e2e.sh, INIT: ALLES OK),
@@ -103,9 +112,9 @@ fi
 mcopy -o -i out/ultar-kern-esp.img "$BUSCK" ::/bin/busck
 LOG="${LOG:-$(mktemp)}"
 # a second network card (e1000) is the device the bind/unbind cycle of geraetetest works on
-QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" SMP="${SMP:-2}" timeout 300 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" > "$LOG" 2>&1 || true
+QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" SMP="${SMP:-2}" timeout 300 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/weckziel 48 300" > "$LOG" 2>&1 || true
 fail=0
-for expect in "alle Geräte haben einen Treiber" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK"; do
+for expect in "alle Geräte haben einen Treiber" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "WECKZIEL: ALLES OK"; do
   if grep -q "$expect" "$LOG"; then echo "ok    $expect"; else echo "FAIL  $expect"; fail=1; fi
 done
 if grep -qiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  kernel panic"; fail=1; fi
@@ -135,12 +144,26 @@ if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-/tmp/ausschalten.log}" 2>&1
 else
   echo "FAIL  AUSSCHALTEN"; tail -30 "${AUS_LOG:-/tmp/ausschalten.log}"; exit 1
 fi
+# The kernel console runs every command with the kernel's rights and without a login: an installed system
+# offers it (and the start page's terminal tile) only with developer access (konsole-zu.sh).
+if bash tools/kern-test/konsole-zu.sh > "${KONSOLE_ZU_LOG:-/tmp/konsole-zu.log}" 2>&1; then
+  echo "ok    $(tail -1 "${KONSOLE_ZU_LOG:-/tmp/konsole-zu.log}")"
+else
+  echo "FAIL  KONSOLE-ZU"; tail -30 "${KONSOLE_ZU_LOG:-/tmp/konsole-zu.log}"; exit 1
+fi
 # The same image on VMware-like hardware without any virtio device (AHCI/NVMe, e1000/e1000e, xHCI or PS/2,
 # VMware SVGA II): tools/kern-test/vmware-like.sh. VMWARE_LIKE=0 skips it.
 if [ "${VMWARE_LIKE:-1}" = 0 ]; then
   echo "skip  VMWARE-LIKE (VMWARE_LIKE=0)"
 else
   IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/vmware-like.sh
+fi
+# The kernel's own display driver in VMs (virtio-gpu.sh): virtio-gpu-pci and virtio-vga, a mode change and the
+# host's display-changed event, each judged by a screenshot. VIRTIO_GPU=0 skips it.
+if [ "${VIRTIO_GPU:-1}" = 0 ]; then
+  echo "skip  VIRTIO-GPU (VIRTIO_GPU=0)"
+else
+  IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" bash tools/kern-test/virtio-gpu.sh
 fi
 # The wired network on every card the kernel drives in VMs (netz-e2e.sh). NETZ=0 skips it.
 if [ "${NETZ:-1}" = 0 ]; then

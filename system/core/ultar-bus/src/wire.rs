@@ -4,6 +4,12 @@
 //! connection start (both directions, once):  "UBUS" | version u16 LE | 0u16
 //! afterwards, repeated:                      length u32 LE | postcard(Envelope)
 //! ```
+//!
+//! A request or its answer may carry up to [`MAX_FDS`] open descriptors.
+//! They are no part of the bytes: they travel beside the first byte of the
+//! frame (`SCM_RIGHTS`), and the envelope announces their number in the
+//! [`FLAG_FD_COUNT`] bits of its flags. Envelopes without descriptors look
+//! exactly as before.
 
 use crate::error::{BusError, ErrorCode};
 use serde::{Deserialize, Serialize};
@@ -19,6 +25,12 @@ pub const DEFAULT_MAX_FRAME: u32 = 1 << 20;
 pub const FLAG_RETAIN: u8 = 0b0000_0001;
 /// Envelope flag: the sender wants a `Response` acknowledging the event.
 pub const FLAG_ACK: u8 = 0b0000_0010;
+/// Envelope flag bits: number of open descriptors that travel with the frame.
+pub const FLAG_FD_COUNT: u8 = 0b0111_0000;
+/// Most open descriptors one envelope carries.
+pub const MAX_FDS: usize = 4;
+
+const FD_COUNT_SHIFT: u8 = 4;
 
 const HEADER_LEN: usize = 4;
 
@@ -95,6 +107,18 @@ impl Envelope {
         self.version = version;
         self.payload = payload;
         self
+    }
+
+    /// Number of open descriptors that travel with this envelope.
+    pub fn fd_count(&self) -> usize {
+        usize::from((self.flags & FLAG_FD_COUNT) >> FD_COUNT_SHIFT)
+    }
+
+    /// Announces `count` descriptors. The flag bits hold up to 7; every
+    /// receiver refuses more than [`MAX_FDS`].
+    pub fn set_fd_count(&mut self, count: usize) {
+        let bits = (count.min(7) as u8) << FD_COUNT_SHIFT;
+        self.flags = (self.flags & !FLAG_FD_COUNT) | bits;
     }
 
     /// An `Error` envelope carrying `code` for correlation `id`.
@@ -270,6 +294,17 @@ mod tests {
             read_envelope(&mut cursor, DEFAULT_MAX_FRAME).unwrap(),
             sample()
         );
+    }
+
+    #[test]
+    fn descriptor_count_lives_in_the_flags() {
+        let mut envelope = sample();
+        assert_eq!(envelope.fd_count(), 0);
+        envelope.set_fd_count(MAX_FDS);
+        assert_eq!(envelope.fd_count(), MAX_FDS);
+        assert_eq!(envelope.flags & FLAG_ACK, FLAG_ACK);
+        envelope.set_fd_count(0);
+        assert_eq!(envelope.flags, FLAG_ACK);
     }
 
     #[test]

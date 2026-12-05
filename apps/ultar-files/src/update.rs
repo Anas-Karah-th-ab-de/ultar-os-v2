@@ -317,6 +317,27 @@ pub(crate) fn notice(key: &'static str, count: usize, name: &str, undo: bool) ->
     }
 }
 
+/// "Send to device": the one selected file goes to the paired device `device`. Only a
+/// plain file – no folder, nothing in the trash, and never from a picker window, which
+/// answers its request and does nothing else.
+pub fn send_to_device(s: &State, device: &str) -> Vec<Effect> {
+    if device.is_empty() || s.in_trash() || s.outside.pick.is_some() {
+        return Vec::new();
+    }
+    let item = match s.selected.as_slice() {
+        [name]
+            if s.item(name)
+                .is_some_and(|i| i.entry.kind == crate::fs::Kind::File) =>
+        {
+            s.folder.child(name).ok()
+        }
+        _ => None,
+    };
+    let device = device.to_owned();
+    item.map(|item| vec![Effect::SendToDevice { item, device }])
+        .unwrap_or_default()
+}
+
 /// A command of a menu or shortcut.
 pub fn command(s: &mut State, cmd: Command) -> Vec<Effect> {
     let sel = s.selection();

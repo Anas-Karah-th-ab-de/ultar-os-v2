@@ -79,8 +79,11 @@ fn identity(
 ) -> Result<Option<ultar_sys::Identity>, StartError> {
     let confinement = &spec.confinement;
     if env.root {
-        let uid = confinement.uid.unwrap_or(0);
-        let mut gid = confinement.gid.unwrap_or(uid);
+        // on a kernel without rights the declared rights would be lost with the change of user: a
+        // service that says so stays root there (and keeps its groups)
+        let stays_root = confinement.root_on_linux && !env.kernel_rights;
+        let uid = confinement.uid.filter(|_| !stays_root).unwrap_or(0);
+        let mut gid = confinement.gid.filter(|_| !stays_root).unwrap_or(uid);
         if confinement.uid.is_none() && net_allowed(env, &spec.name) {
             gid = NET_GID;
         }

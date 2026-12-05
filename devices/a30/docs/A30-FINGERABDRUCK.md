@@ -60,7 +60,7 @@
 - **Dauerdienst `fpclient daemon /run/ultar/fp.sock`:** Samsungs HAL beendet sich, sobald sein Client weg ist
   → der Vermittler hält die Verbindung. Zeilenprotokoll: `auth | learn | cancel | count | remove <fid>` →
   `acq n | ok <fid> | nein | fehler <code> <vendor> | los | rest n | fertig <fid> | anzahl n | entfernt | err …`.
-- **Ultar-Dienst `fingerabdruck`** (`rootfs/etc/ultar/services/fingerabdruck.toml` → `/data/android/fp-dienst.sh`):
+- **Ultar-Dienst `fingerabdruck`** (Dienstdatei `fingerabdruck.toml`, am 04.12.2026 mit dem alten Linux-Abbild gestrichen → `/data/android/fp-dienst.sh`):
   Umgebung, propsvc, logdw, hwservicemanager, tzdaemon, tzts_daemon, Keymaster, Gatekeeper, dann Schleife
   HAL + Vermittler. Läuft auf dem A30 (`ultar-ctl status`: fingerabdruck läuft).
 - **ultar-shell** (`fp.rs`, `app_sys.rs`): Einstellungen → Bildschirmsperre → Abschnitt Fingerabdruck

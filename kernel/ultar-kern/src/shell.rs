@@ -56,6 +56,29 @@ pub fn run(boot_rt: *mut crate::efi::RuntimeServices) -> ! {
     }
 }
 
+/// Set at start on an installed system (main.rs).
+static INSTALLED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+/// What a closed console answers.
+const CLOSED: &str = "console closed: installed system without developer access (neustart, aus, oberflaeche)";
+
+/// Tells the console that this start is an installed system (not a test image or an installation medium).
+pub fn set_installed(yes: bool) {
+    INSTALLED.store(yes, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the kernel console takes commands. It runs every command with the kernel's rights and
+/// without a login (programs as root, firewall, raw sectors, the installer), so an installed system
+/// offers it only with developer access on ([`crate::fs::developer`], as for `kern-schreiben`). A test
+/// image or an installation medium is in the hands of whoever started it and keeps the console.
+pub fn console_open() -> bool {
+    !INSTALLED.load(core::sync::atomic::Ordering::Relaxed) || crate::fs::developer()
+}
+
+/// What a closed console still does: end the machine or show the start page.
+fn allowed_when_closed(c: &str) -> bool {
+    matches!(c, "neustart" | "reboot" | "aus" | "poweroff" | "oberflaeche" | "ui" | "startseite")
+}
+
 static LETZTES_NETZ: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// Leerlauf der Konsole/Startseite: Netz bedienen (Verbund-Meldungen, ARP) und Hintergrund-Dienste weiterlaufen lassen
@@ -185,6 +208,9 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
     }
     let c = words[0].as_str();
     let args: alloc::vec::Vec<&str> = words[1..].iter().map(|s| s.as_str()).collect();
+    if !allowed_when_closed(c) && !console_open() {
+        return kprintln!("{CLOSED}");
+    }
     match c {
         "cd" => {
             let ziel = match args.first().copied() {
@@ -239,7 +265,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprintln!("treiber       eingebaute Treiber");
             kprintln!("werkstatt     Geräte ohne Treiber als Bauplan (für tools/treiber-werkstatt)");
             kprintln!("anzeige [BxH]  Auflösung zeigen/umstellen (auch: bildschirm);  ton [hz] [ms]  Prüfton;  smbus [adr reg];  zufall");
-            kprintln!("platten       Datenträger;  partitionen <n>;  lesen <n> <sektor>");
+            kprintln!("platten       Datenträger (platten irq [nvme|ahci=auto|on|off]);  partitionen <n>;  lesen <n> <sektor>");
             kprintln!("netz          Netzwerk-Zustand;  dhcp;  ping <ip>;  ipfest <a.b.c.d/nn> [router]");
             kprintln!("firewall [offen|zu [tcp|udp] <port> | ping an|aus]  Brandmauer (Standard: alles zu);  sicherheit");
             kprintln!("gruppen       Gruppen: Speicher und Prozesse je Gruppe, Grenzen, Schutzregeln");
@@ -379,6 +405,7 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         "geraet" | "geraeteart" => crate::kprint!("{}", crate::geraet::text()),
         "anzeige" | "aufloesung" | "bildschirm" => crate::grafik::befehl(args.first().copied()),
         "usb4" | "thunderbolt" => crate::drivers::usb4_cmd::befehl(&args),
+        "platten" if args.first() == Some(&"irq") => crate::drivers::disk_irq::command(args.get(1).copied()),
         "platten" => {
             for (i, b) in BLOCK.lock().iter().enumerate() {
                 kprintln!("{i}: {}  {} MB  Sektor {} B", b.name(), b.sectors() * b.sector_size() as u64 >> 20, b.sector_size());

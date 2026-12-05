@@ -1,11 +1,13 @@
 //! Files on their way between two devices: read in pieces on the sender, written to a
 //! part file on the receiver and only given its name once size and SHA-256 match.
 
+use crate::file_gate::FileGate;
 use crate::wire::{FileMeta, CHUNK};
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// Largest file the mesh carries (4 GiB).
 pub const MAX_FILE: u64 = 4 * 1024 * 1024 * 1024;
@@ -44,11 +46,20 @@ pub fn shareable(path: &Path, roots: &[PathBuf]) -> Option<PathBuf> {
 
 /// Size, name and hash of the file at `path`.
 pub fn describe(path: &Path) -> std::io::Result<FileMeta> {
-    let mut file = File::open(path)?;
+    describe_file(&mut File::open(path)?, name_of(path))
+}
+
+fn name_of(path: &Path) -> &str {
+    path.file_name().and_then(|n| n.to_str()).unwrap_or("file")
+}
+
+/// Size and hash of the open `file`, read from its start, under `name`.
+fn describe_file(file: &mut File, name: &str) -> std::io::Result<FileMeta> {
     let size = file.metadata()?.len();
     if !file.metadata()?.is_file() || size > MAX_FILE {
         return Err(std::io::ErrorKind::InvalidInput.into());
     }
+    file.seek(SeekFrom::Start(0))?;
     let mut hash = Sha256::new();
     let mut buffer = vec![0u8; CHUNK];
     loop {
@@ -58,7 +69,6 @@ pub fn describe(path: &Path) -> std::io::Result<FileMeta> {
         }
         hash.update(&buffer[..n]);
     }
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
     Ok(FileMeta {
         name: safe_name(name),
         size,
@@ -82,11 +92,14 @@ pub struct Outgoing {
 impl Outgoing {
     /// Opens `path` for sending.
     pub fn open(path: &Path) -> std::io::Result<Self> {
-        let meta = describe(path)?;
-        Ok(Self {
-            file: File::open(path)?,
-            meta,
-        })
+        Self::from_file(File::open(path)?, name_of(path))
+    }
+
+    /// Sends the open `file` under `name`: a regular file somebody else opened for this
+    /// service (read from its start; the service never learns where it lies).
+    pub fn from_file(mut file: File, name: &str) -> std::io::Result<Self> {
+        let meta = describe_file(&mut file, name)?;
+        Ok(Self { file, meta })
     }
 
     /// Piece `index`; `None` past the end.
@@ -117,6 +130,8 @@ pub enum Step {
     More,
     /// The file is complete and verified at this path.
     Done(PathBuf),
+    /// The file is complete and verified; whoever made it kept it at this `files://` URI.
+    Kept(String),
 }
 
 /// Why receiving failed (the part file is removed).
@@ -128,11 +143,25 @@ pub enum TransferError {
     Storage,
 }
 
-/// A file being received.
+/// Where a received file is written.
+#[derive(Debug)]
+enum Sink {
+    /// A part file in this service's own inbox, renamed when the file is whole.
+    Inbox { part: PathBuf, target: PathBuf },
+    /// A new file the gate made in the person's downloads; the gate names it when the
+    /// file is whole and removes it otherwise.
+    Gate {
+        gate: Arc<dyn FileGate>,
+        ticket: u64,
+    },
+}
+
+/// A file being received. Dropped before it is whole, it leaves nothing behind.
 #[derive(Debug)]
 pub struct Incoming {
-    part: PathBuf,
-    target: PathBuf,
+    sink: Sink,
+    /// Not whole yet: what was written is removed when this ends.
+    pending: bool,
     file: Option<File>,
     hash: Sha256,
     received: u64,
@@ -167,20 +196,51 @@ impl Incoming {
         part.push(".part");
         let part = PathBuf::from(part);
         let file = File::create(&part).map_err(|_| TransferError::Storage)?;
-        Ok(Self {
-            part,
-            target,
+        Ok(Self::receiving(Sink::Inbox { part, target }, file, meta))
+    }
+
+    /// Prepares to receive `meta` into a new file `gate` makes (in the person's
+    /// downloads); this service gets the open file and no folder.
+    pub fn through(gate: &Arc<dyn FileGate>, meta: &FileMeta) -> Result<Self, TransferError> {
+        if meta.size > MAX_FILE {
+            return Err(TransferError::Corrupt);
+        }
+        let made = gate.create(&safe_name(&meta.name), meta.size);
+        let (file, ticket) = made.ok_or(TransferError::Storage)?;
+        let gate = Arc::clone(gate);
+        Ok(Self::receiving(Sink::Gate { gate, ticket }, file, meta))
+    }
+
+    fn receiving(sink: Sink, file: File, meta: &FileMeta) -> Self {
+        Self {
+            sink,
+            pending: true,
             file: Some(file),
             hash: Sha256::new(),
             received: 0,
             next: 0,
             meta: meta.clone(),
-        })
+        }
+    }
+
+    /// Closes the file and removes what was written of a file that is not whole (once).
+    fn discard(&mut self) {
+        self.file = None;
+        if !std::mem::take(&mut self.pending) {
+            return;
+        }
+        match &self.sink {
+            Sink::Inbox { part, .. } => {
+                let _ = std::fs::remove_file(part);
+            }
+            Sink::Gate { gate, ticket } => {
+                let _ = gate.keep(*ticket, false);
+            }
+        }
     }
 
     fn fail(&mut self, error: TransferError) -> TransferError {
-        self.file = None;
-        let _ = std::fs::remove_file(&self.part);
+        self.discard();
         error
     }
 
@@ -206,15 +266,30 @@ impl Incoming {
             return Err(self.fail(TransferError::Corrupt));
         }
         self.file = None;
-        if std::fs::rename(&self.part, &self.target).is_err() {
-            return Err(self.fail(TransferError::Storage));
+        let step = match &self.sink {
+            Sink::Inbox { part, target } => std::fs::rename(part, target)
+                .ok()
+                .map(|()| Step::Done(target.clone())),
+            Sink::Gate { gate, ticket } => gate.keep(*ticket, true).map(Step::Kept),
+        };
+        match step {
+            Some(step) => {
+                self.pending = false;
+                Ok(step)
+            }
+            None => Err(self.fail(TransferError::Storage)),
         }
-        Ok(Step::Done(self.target.clone()))
     }
 
     /// Gives up (the part file is removed).
     pub fn abandon(&mut self) {
         let _ = self.fail(TransferError::Storage);
+    }
+}
+
+impl Drop for Incoming {
+    fn drop(&mut self) {
+        self.discard();
     }
 }
 
@@ -238,6 +313,7 @@ mod tests {
             match inc.write(index, &piece)? {
                 Step::More => index += 1,
                 Step::Done(path) => return Ok(path),
+                Step::Kept(_) => unreachable!("the inbox keeps a file by its path"),
             }
         }
     }

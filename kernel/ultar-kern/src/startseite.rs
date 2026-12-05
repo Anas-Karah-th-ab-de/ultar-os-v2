@@ -2,7 +2,8 @@
 //! Startseite – alles in der Systemsprache (Arabisch von rechts nach links). Das Startprotokoll läuft weiter über die
 //! serielle Schnittstelle und `protokoll`; die Konsole ist eine Kachel („Terminal“), `oberflaeche` führt zurück.
 
-use crate::install::{self as gui, Canvas, Eingabe, Lang, Taste, BAR, BG, CARD, DARK, GOLD, GOLD2, GREEN, LINE, MUTED, RED, TEXT};
+use crate::bild::{self, Canvas, BAR, BG, CARD, DARK, GOLD, GOLD2, GREEN, LINE, MUTED, RED, TEXT};
+use crate::install::{self as gui, Eingabe, Lang, Taste};
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -142,7 +143,7 @@ pub fn startbild(prozent: u32, schritt: &str) {
     cv.rrect(fx, by, fw, 8, 4, GOLD);
     let txt = alloc::format!("{} …", s(schritt));
     cv.text_c(w / 2, by + 26, &txt, 1, TEXT);
-    gui::blit(&fb, &cv);
+    bild::blit(&fb, &cv);
 }
 
 // ------------------------------------------------------------------ Startseite
@@ -301,7 +302,9 @@ impl Seite {
             (s("neustart"), String::new(), Aktion::Neustart, false),
             (s("aus"), String::new(), Aktion::Aus, false),
         ];
-        for (i, (titel, unter, a, primaer)) in kacheln.iter().enumerate() {
+        // the console tile only where the console is open (installed system: developer access)
+        let terminal = crate::shell::console_open();
+        for (i, (titel, unter, a, primaer)) in kacheln.iter().filter(|k| terminal || k.2 != Aktion::Terminal).enumerate() {
             let (sp, ze) = ((i as i32) % spalten, (i as i32) / spalten);
             let sp_vis = if self.rtl() { spalten - 1 - sp } else { sp };
             let x = kx + sp_vis * (tw + gap);
@@ -373,7 +376,8 @@ impl Seite {
     /// Aktion ausführen; true = Startseite verlassen (Terminal)
     fn ausfuehren(&mut self, a: Aktion) -> bool {
         match a {
-            Aktion::Terminal => return true,
+            Aktion::Terminal if crate::shell::console_open() => return true,
+            Aktion::Terminal => {}
             Aktion::Geraete => {
                 self.geraete = Some(0);
                 self.fokus = 0;
@@ -389,7 +393,7 @@ impl Seite {
             Aktion::Netz => {
                 self.netz = String::from("…");
                 self.zeichnen();
-                gui::blit(&self.fb, &self.cv);
+                bild::blit(&self.fb, &self.cv);
                 self.netz_pruefen(true);
             }
             Aktion::Sprache => {
@@ -417,7 +421,7 @@ pub fn run() {
     let mut sei = Seite { fb, cv, knoepfe: Vec::new(), fokus: 0, geraete: None, netz: String::new(), internet: None, zeiger: (0, 0) };
     sei.netz_pruefen(false);
     sei.zeichnen();
-    gui::blit(&sei.fb, &sei.cv);
+    bild::blit(&sei.fb, &sei.cv);
     crate::kprintln!("[oberflaeche] Startseite ({})", crate::sprache::code());
     let mut ein = Eingabe { esc: 0 };
     let mut letzte = crate::drivers::ps2maus::zustand();
@@ -455,8 +459,8 @@ pub fn run() {
                 neu = true;
             } else if (m.0, m.1) != sei.zeiger {
                 let (ox, oy) = sei.zeiger;
-                gui::blit_rect(&sei.fb, &sei.cv, ox - 2, oy - 2, 20, 23);
-                gui::zeiger_malen(&sei.fb, m.0, m.1);
+                bild::blit_rect(&sei.fb, &sei.cv, ox - 2, oy - 2, 20, 23);
+                bild::zeiger_malen(&sei.fb, m.0, m.1);
                 sei.zeiger = (m.0, m.1);
             }
             if taste_war && !m.2 {
@@ -475,8 +479,8 @@ pub fn run() {
         }
         if neu {
             sei.zeichnen();
-            gui::blit(&sei.fb, &sei.cv);
-            gui::zeiger_malen(&sei.fb, sei.zeiger.0, sei.zeiger.1);
+            bild::blit(&sei.fb, &sei.cv);
+            bild::zeiger_malen(&sei.fb, sei.zeiger.0, sei.zeiger.1);
         } else {
             crate::shell::leerlauf();
             for _ in 0..64 {

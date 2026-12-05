@@ -13,16 +13,14 @@
 //! * starts a small shell loop (when the system has one) that copies devices, network and services
 //!   to `/data/ultar/ferntest/`.
 //!
-//! Only a laboratory kernel does this (cargo feature `ferntest`); the shipped kernel never looks at
-//! the file. Without the file nothing of this happens. It is written by the operator from the other system on
+//! Only a laboratory kernel does this (cargo feature `ferntest`): this file is compiled only with the
+//! feature. The shipped kernel gets `ferntest_off.rs` instead and never looks at the file. Without the file nothing of this happens. It is written by the operator from the other system on
 //! the same disk; it never comes with an image.
 
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-/// Whether this kernel was built for the laboratory's remote test at all.
-const ENABLED: bool = cfg!(feature = "ferntest");
 /// Where the operator asks for the test (relative to a FAT start partition).
 const FLAG: &str = "ultar/ferntest";
 /// The log file on that partition (created by the operator with its size).
@@ -69,9 +67,6 @@ fn seconds(text: &[u8]) -> u64 {
 /// The flag file as the firmware read it from the start partition (before the drivers): the test
 /// then works even when no disk of Ultar can be read.
 pub fn frueh(text: &[u8]) {
-    if !ENABLED {
-        return;
-    }
     EARLY_SECS.store(seconds(text), Ordering::Relaxed);
     let words = core::str::from_utf8(text).unwrap_or("");
     NO_IOMMU.store(words.split_whitespace().any(|w| w == "noiommu"), Ordering::Relaxed);
@@ -104,9 +99,6 @@ pub fn armieren() {
 
 /// Called once at start, after the file systems are mounted.
 pub fn starten() {
-    if !ENABLED {
-        return;
-    }
     // `spur:<word>` in the flag file: failing system calls of processes whose name holds the word
     // (`spur:` alone: of every process) go into the kernel log – the record of a test without console
     if let Some(text) = crate::fs::fat_read_any(FLAG) {

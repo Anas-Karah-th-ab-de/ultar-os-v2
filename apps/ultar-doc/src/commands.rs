@@ -275,25 +275,10 @@ impl App {
         match cmd {
             New => return self.new_doc(),
             Save => return self.save(false),
-            SaveAs => {
-                return self.ask_for(Ask::Name {
-                    then_close: false,
-                    purpose: Purpose::Save,
-                })
-            }
+            SaveAs => return self.ask_file(false, Purpose::Save),
             Find => return self.ask_for(Ask::Find),
-            Pdf => {
-                return self.ask_for(Ask::Name {
-                    then_close: false,
-                    purpose: Purpose::Pdf,
-                })
-            }
-            Picture => {
-                return self.ask_for(Ask::Name {
-                    then_close: false,
-                    purpose: Purpose::Picture,
-                })
-            }
+            Pdf => return self.ask_file(false, Purpose::Pdf),
+            Picture => return self.ask_file(false, Purpose::Picture),
             Color => return self.ask_for(Ask::Color),
             Highlight => return self.ask_for(Ask::Highlight),
             More => return self.ask_for(Ask::More),
