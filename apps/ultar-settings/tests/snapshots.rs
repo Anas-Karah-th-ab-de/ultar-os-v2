@@ -82,57 +82,11 @@ fn the_compact_list_and_a_compact_page_match_their_references() {
 /// compact and wide: `home-`, `search-`, `history-`, `fix-wifi-` + `compact`/`wide`.
 #[test]
 fn the_start_page_search_history_and_solver_match_their_references() {
-    use common::living::{living_world, online};
     let set = set();
     let mut problems = Vec::new();
     for v in VARIANTS {
         for (size_name, size) in [("compact", COMPACT), ("wide", content_size(1440.0, 900.0))] {
-            let world = living_world();
-            // the stored theme is the variant's: a click lets the window follow settingsd
-            let word = if v.1 == ThemeKind::Light {
-                "light"
-            } else {
-                "dark"
-            };
-            for item in world
-                .borrow_mut()
-                .panels
-                .iter_mut()
-                .flatten()
-                .flat_map(|p| p.items.iter_mut())
-            {
-                if item.key == ultar_look::keys::THEME {
-                    item.value = ultar_bus::messages::settings::SettingValue::Text(word.into());
-                }
-            }
-            let mut pages = Vec::new();
-            pages.push(("home", opened(&world, v, size, "home")));
-            pages.push(("history", opened(&world, v, size, "history")));
-            let mut search = opened(&world, v, size, "home");
-            if size_name == "compact" {
-                search.state.compact_list = true;
-                ultar_settings::view::build(&mut search.ui, &search.state, &mut search.view)
-                    .expect("build");
-            }
-            let field = search.view.search.expect("search");
-            click(&mut search, field);
-            let word = search
-                .ui
-                .translator()
-                .t("app.settings.search.suggest.2")
-                .into_owned();
-            type_text(&mut search, &word);
-            pages.push(("search", search));
-            world.borrow_mut().net = Some(ultar_bus::messages::net::NetState {
-                wifi_on: false,
-                ssid: None,
-                signal_percent: None,
-                ..online()
-            });
-            let mut fix = opened(&world, v, size, "wifi");
-            activate(&mut fix, ultar_settings::action::Act::Troubleshoot);
-            pages.push(("fix-wifi", fix));
-            for (name, mut app) in pages {
+            for (name, mut app) in new_pages(v, size, size_name == "compact") {
                 let name = format!("{name}-{size_name}");
                 if let Err(e) = set.assert_ui(&name, &mut app.ui) {
                     problems.push(format!("{name} {v:?}: {e}"));
@@ -141,4 +95,44 @@ fn the_start_page_search_history_and_solver_match_their_references() {
         }
     }
     assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// The four new surfaces of a device in use, in variant `v`.
+fn new_pages(
+    v: (Lang, ThemeKind),
+    size: Size,
+    compact: bool,
+) -> Vec<(&'static str, ultar_settings::App)> {
+    use common::living::{living_world, online};
+    let world = living_world();
+    // the stored theme is the variant's: a click lets the window follow settingsd
+    let word = if v.1 == ThemeKind::Light { "light" } else { "dark" };
+    let mut w = world.borrow_mut();
+    for item in w.panels.iter_mut().flatten().flat_map(|p| p.items.iter_mut()) {
+        if item.key == ultar_look::keys::THEME {
+            item.value = ultar_bus::messages::settings::SettingValue::Text(word.into());
+        }
+    }
+    drop(w);
+    let home = opened(&world, v, size, "home");
+    let history = opened(&world, v, size, "history");
+    let mut search = opened(&world, v, size, "home");
+    if compact {
+        search.state.compact_list = true;
+        ultar_settings::view::build(&mut search.ui, &search.state, &mut search.view)
+            .expect("build");
+    }
+    let field = search.view.search.expect("search");
+    click(&mut search, field);
+    let word = search.ui.translator().t("app.settings.search.suggest.2").into_owned();
+    type_text(&mut search, &word);
+    world.borrow_mut().net = Some(ultar_bus::messages::net::NetState {
+        wifi_on: false,
+        ssid: None,
+        signal_percent: None,
+        ..online()
+    });
+    let mut fix = opened(&world, v, size, "wifi");
+    activate(&mut fix, ultar_settings::action::Act::Troubleshoot);
+    vec![("home", home), ("history", history), ("search", search), ("fix-wifi", fix)]
 }

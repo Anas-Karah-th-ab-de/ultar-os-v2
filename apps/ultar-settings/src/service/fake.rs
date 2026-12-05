@@ -446,14 +446,20 @@ pub struct SystemWorld {
     pub connect: super::connect::ConnectWorld,
     /// settingsd's change history, `security.state` and the updater's last progress (phase
     /// key, error key) – `None`: not reported.
-    pub security: (
-        Vec<ultar_bus::messages::settings_history::HistoryEntry>,
-        Option<ultar_bus::messages::security::SecurityFacts>,
-        Option<(String, Option<String>)>,
-    ),
+    pub security: SecurityWorld,
     /// What the account service was sent and reports beyond the users.
     pub accounts: AccountsWorld,
 }
+
+/// settingsd's change history, `security.state` and the updater's last progress.
+pub type SecurityWorld = (
+    Vec<ultar_bus::messages::settings_history::HistoryEntry>,
+    Option<ultar_bus::messages::security::SecurityFacts>,
+    Option<UpdateProgress>,
+);
+
+/// The updater's progress: phase key, error key.
+pub type UpdateProgress = (String, Option<String>);
 
 /// The fake account service's side of the Users page beyond the list of users.
 #[derive(Debug, Clone, Default)]
