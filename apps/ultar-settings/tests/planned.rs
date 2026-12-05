@@ -7,6 +7,8 @@ mod groups_world;
 
 use common::*;
 use groups_world::*;
+// the wide window of the groups world, not the one of the click tests in `common`
+use groups_world::wide;
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 

@@ -933,10 +933,12 @@ app.settings.home.look = { $theme } · { $accent } · { $pack }
 app.settings.home.look.system = مظهر ألتار
 app.settings.home.security.protected = كل شيء محمي
 app.settings.home.security.tasks = { $count ->
+    [zero] لا شيء يحتاج إليك
     [one] أمر واحد يحتاج إليك
     [two] أمران يحتاجان إليك
     [few] { $count } أمور تحتاج إليك
-   *[other] { $count } أمرًا يحتاج إليك
+    [many] { $count } أمرًا يحتاج إليك
+   *[other] { $count } أمر يحتاج إليك
 }
 app.settings.home.security.unchecked = لم يُتحقَّق من كل شيء بعد
 app.settings.home.updates.unknown = لم يُبلِّغ المحدِّث عن حالته بعد
@@ -948,7 +950,8 @@ app.settings.home.history.count = { $count ->
     [one] تغيير واحد
     [two] تغييران
     [few] { $count } تغييرات
-   *[other] { $count } تغييرًا
+    [many] { $count } تغييرًا
+   *[other] { $count } تغيير
 }
 app.settings.history.open = افتح السجل
 app.settings.crumb.home = الرئيسية

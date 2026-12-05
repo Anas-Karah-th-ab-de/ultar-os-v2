@@ -402,3 +402,64 @@ fn a_path_that_appears_and_a_timer_wake_their_services() {
     sup.begin_shutdown(Instant::now());
     assert!(drive(&mut sup, Supervisor::shutdown_done));
 }
+
+#[test]
+fn a_one_time_step_says_so_on_its_exit_line() {
+    let dir = temp("oneshot");
+    let lines = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let mut sup = supervisor(
+        &dir,
+        vec![
+            spec(
+                "named",
+                "exec = \"/bin/true\"\noneshot = true\ndescription = \"a step\"",
+            ),
+            spec("plain", "exec = \"/bin/true\"\noneshot = true"),
+            spec(
+                "broken",
+                "exec = \"/bin/sh\"\nargs = [\"-c\", \"exit 3\"]\noneshot = true",
+            ),
+            spec("daemon", "exec = \"/bin/sh\"\nargs = [\"-c\", \"exit 0\"]"),
+        ],
+    );
+    let seen = std::rc::Rc::clone(&lines);
+    sup.journal = Box::new(move |line| seen.borrow_mut().push(line.to_owned()));
+    assert!(drive(&mut sup, |_| {
+        let l = lines.borrow();
+        ["named", "plain", "broken", "daemon"]
+            .iter()
+            .all(|n| l.iter().any(|x| x.starts_with(&format!("exit {n} "))))
+    }));
+    let exit_of = |name: &str| {
+        let prefix = format!("exit {name} ");
+        lines
+            .borrow()
+            .iter()
+            .find(|x| x.starts_with(&prefix))
+            .cloned()
+            .unwrap_or_default()
+    };
+    assert!(
+        exit_of("named").ends_with(" one-time step done: a step"),
+        "{}",
+        exit_of("named")
+    );
+    assert!(
+        exit_of("plain").ends_with(" one-time step done"),
+        "{}",
+        exit_of("plain")
+    );
+    // a failing step is marked too: the boot checks accept only code=0 with the mark
+    assert!(
+        exit_of("broken").contains(" code=3 "),
+        "{}",
+        exit_of("broken")
+    );
+    assert!(
+        !exit_of("daemon").contains("one-time"),
+        "{}",
+        exit_of("daemon")
+    );
+    sup.begin_shutdown(Instant::now());
+    assert!(drive(&mut sup, Supervisor::shutdown_done));
+}

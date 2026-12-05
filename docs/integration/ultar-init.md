@@ -47,6 +47,9 @@ Start on demand: `manual` (not started at boot), `wake` (triggers `call:`, `topi
 `idle_stop` (seconds of quiet after which the service is stopped), `switch` (the one system identity that may switch
 the service with `init.switch`, see `docs/integration/ultar-llm-bus.md`), `editions`, `oneshot`, `restart`, `after`.
 Details: `docs/architecture/dienste-bei-bedarf.md`.
+The journal marks a `oneshot` unit on its lines: `start NAME pid=N one-time step: WHAT` (with a `description`) and
+`exit NAME pid=N code=C ran_ms=T one-time step done[: WHAT]` for every one-time step, so the boot checks
+(`tools/vm/vmware-vm.py`) can tell a step that ended as planned (code 0) from a service that ended.
 
 Ids of the system services: **801 busd, 802 logd, 803 settingsd, 804 devd** (gid = uid). The sockets of a
 service are open to its group only (`0660`); busd is a member of 802–804, logd of 801/803/804, so each can hand

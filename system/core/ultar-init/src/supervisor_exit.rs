@@ -90,12 +90,16 @@ impl Supervisor {
             crate::groups::remove(group);
         }
         let ran = now.saturating_duration_since(run.since);
+        // every one-time step says so on its exit line (the boot checks let only these end
+        // with code 0), with its description when it has one
         let step = self
             .units
             .get(&name)
             .filter(|unit| unit.spec.life.oneshot)
-            .and_then(|unit| unit.spec.life.description.clone())
-            .map(|what| format!(" one-time step done: {what}"))
+            .map(|unit| match &unit.spec.life.description {
+                Some(what) => format!(" one-time step done: {what}"),
+                None => " one-time step done".to_owned(),
+            })
             .unwrap_or_default();
         self.note(&format!(
             "exit {name} pid={pid} {} ran_ms={}{step}",
