@@ -22,6 +22,11 @@
 //! look, further events wake nobody – its pass sees them all. A sleeper compares the events with
 //! what its last look saw ([`EVENTS_SEEN`]) the way it compares the releases.
 //!
+//! A device (GPU, NPU, input, a thawed group: `apic::wake_waiters`) wakes one sleeping core
+//! the same way ([`device`]): the sleeper also compares [`DEV_GEN`] with what its last look saw,
+//! so a device event that comes between its look and its `hlt` either is seen there or finds the
+//! core counted as napping and wakes it.
+//!
 //! And a core that resumes a thread while another thread of a different address space could run
 //! too wakes a sleeping core for that one ([`picked`]): ready threads do not wait for a tick
 //! while cores sleep.
@@ -55,14 +60,19 @@ static EVENTS_SEEN: [AtomicU64; MAXCPU] = [const { AtomicU64::new(0) }; MAXCPU];
 static KICKED: AtomicBool = AtomicBool::new(false);
 /// An event was reported on this core since its last look: a wake pass is due.
 static PENDING: [AtomicBool; MAXCPU] = [const { AtomicBool::new(false) }; MAXCPU];
+/// Device events (`apic::wake_waiters`) since the start, and the count when each core began its
+/// last look.
+static DEV_GEN: AtomicU64 = AtomicU64::new(0);
+static DEV_SEEN: [AtomicU64; MAXCPU] = [const { AtomicU64::new(0) }; MAXCPU];
 /// Cores in `hlt` of the scheduler (one bit per core) and their local APIC number + 1.
 static NAPPING: AtomicU64 = AtomicU64::new(0);
 static APIC: [AtomicU32; MAXCPU] = [const { AtomicU32::new(0) }; MAXCPU];
 
 /// Counters since the start: wake passes, vain looks, sleeps after them, cores woken for a mark,
 /// sleeps of the scheduler in all and their time stamp ticks, cores woken for an event, cores
-/// woken for a ready thread.
-static STAT: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
+/// woken for a ready thread, cores woken for a device, device events that woke nobody (this
+/// core looks itself, or none sleeps).
+static STAT: [AtomicU64; 10] = [const { AtomicU64::new(0) }; 10];
 const PASSES: usize = 0;
 const VAIN: usize = 1;
 const NAPS: usize = 2;
@@ -71,6 +81,8 @@ const HALTS: usize = 4;
 const SLEPT: usize = 5;
 const KICKS: usize = 6;
 const SPARE: usize = 7;
+const DEVICE: usize = 8;
+const DEVICE_NONE: usize = 9;
 
 fn count(i: usize, n: u64) {
     STAT[i].fetch_add(n, Ordering::Relaxed);
@@ -100,6 +112,27 @@ pub(super) fn look() {
     PENDING[c].store(false, Ordering::SeqCst);
     KICKED.store(false, Ordering::SeqCst);
     EVENTS_SEEN[c].store(crate::waitkey::any(), Ordering::SeqCst);
+    DEV_SEEN[c].store(DEV_GEN.load(Ordering::SeqCst), Ordering::SeqCst);
+}
+
+/// A device finished something that threads blocked in the scheduler wait for
+/// (`apic::wake_waiters`): wakes at most one sleeping core, which runs the wake pass. Call with
+/// interrupts off.
+///
+/// No wake-up is lost: the event is counted ([`DEV_GEN`], a locked add) before [`NAPPING`] is
+/// read, and a sleeper sets its bit in [`NAPPING`] before it compares [`DEV_GEN`] with its last
+/// look ([`halt`]) – both sequentially consistent, so at least one of the two sees the other.
+/// Two events at once that find one sleeper wake it once; its look comes after its wake-up and
+/// so after the first event; the second one either is seen by that look or, if the core goes to
+/// sleep again before, by the comparison in [`halt`] (same argument).
+pub fn device() {
+    DEV_GEN.fetch_add(1, Ordering::SeqCst);
+    // this core sleeps in the scheduler and an interrupt handler runs in its `hlt`: after the
+    // handler it returns to the scheduler and looks itself (its bit is set only between the
+    // `cli` before `halt` and the end of `halt`; within that only `hlt` lets interrupts in)
+    if NAPPING.load(Ordering::SeqCst) & (1u64 << cpu()) != 0 || !wake_one(DEVICE) {
+        count(DEVICE_NONE, 1);
+    }
 }
 
 /// Whether the ready thread `p` must wait because another core works in its address space
@@ -203,15 +236,15 @@ fn wake_one(stat: usize) -> bool {
         // (the core that takes the bit sends the wake-up: two releases wake two cores)
         if apic != 0 && NAPPING.fetch_and(!(1u64 << k), Ordering::SeqCst) & 1u64 << k != 0 {
             count(stat, 1);
-            crate::apic::icr(apic - 1, crate::trap::VEC_WAKE as u32 | 1 << 14);
+            crate::apic::send_wake(apic - 1);
             return true;
         }
     }
     false
 }
 
-/// Sleeps until the next interrupt – unless a wanted mark came back or an event was reported
-/// since this core's last look.
+/// Sleeps until the next interrupt – unless a wanted mark came back or an event or device event
+/// was reported since this core's last look.
 /// Interrupts are off on entry and on afterwards.
 pub(super) fn halt() {
     let c = cpu();
@@ -219,7 +252,9 @@ pub(super) fn halt() {
         APIC[c].store(crate::apic::id() + 1, Ordering::Relaxed);
     }
     NAPPING.fetch_or(1u64 << c, Ordering::SeqCst);
-    if RELEASES.load(Ordering::SeqCst) == LOOK_SEQ[c].load(Ordering::Relaxed) && crate::waitkey::any() == EVENTS_SEEN[c].load(Ordering::SeqCst) {
+    if RELEASES.load(Ordering::SeqCst) == LOOK_SEQ[c].load(Ordering::Relaxed) && crate::waitkey::any() == EVENTS_SEEN[c].load(Ordering::SeqCst)
+        && DEV_GEN.load(Ordering::SeqCst) == DEV_SEEN[c].load(Ordering::Relaxed)
+    {
         let t = crate::arch::rdtsc();
         // SAFETY: `sti; hlt` in one step – an interrupt that arrived since the look above is
         // pending and ends the halt at once; no memory is touched.
@@ -238,7 +273,7 @@ pub(super) fn halt() {
 pub fn text() -> alloc::string::String {
     let s = |i: usize| STAT[i].load(Ordering::Relaxed);
     alloc::format!(
-        "planer laufzeit_ms {} weckdurchlaeufe {} marke_vergeblich {} marke_schlaf {} marke_geweckt {} ereignis_geweckt {} bereit_geweckt {} schlaf {} schlaf_ms {} generation {} strom_durch {} strom_gehalten {}\n",
+        "planer laufzeit_ms {} weckdurchlaeufe {} marke_vergeblich {} marke_schlaf {} marke_geweckt {} ereignis_geweckt {} bereit_geweckt {} geraet_geweckt {} geraet_ohne {} leitung_geweckt {} weck_ipi {} schlaf {} schlaf_ms {} generation {} strom_durch {} strom_gehalten {}\n",
         crate::arch::uptime_ms(),
         s(PASSES),
         s(VAIN),
@@ -246,6 +281,10 @@ pub fn text() -> alloc::string::String {
         s(WOKEN),
         s(KICKS),
         s(SPARE),
+        s(DEVICE),
+        s(DEVICE_NONE),
+        crate::irqwait::line_wakes(),
+        crate::apic::wake_ipis(),
         s(HALTS),
         crate::acct::ns(s(SLEPT)) / 1_000_000,
         crate::waitkey::any(),

@@ -51,10 +51,11 @@ const FAST_DIV: u64 = 40;
 /// Fast interrupts of core 0 since its last counted tick.
 static FAST_SUB: AtomicU64 = AtomicU64::new(0);
 
-/// Cores sleeping in `idle` (one bit per core).
+/// Cores sleeping in `idle` or in a kernel wait (one bit per core): only for the time counts of
+/// [`tick`] (`/proc/stat`); who is woken is decided elsewhere (`proc::nap`, `irqwait`).
 static IDLE: AtomicU64 = AtomicU64::new(0);
 
-/// This core sleeps (`true`) or works again; see [`wake_waiters`].
+/// This core sleeps (`true`) or works again (time counts, see [`IDLE`]).
 pub fn set_idle(on: bool) {
     let bit = 1u64 << (crate::percpu::id() % 64);
     if on {
@@ -64,15 +65,51 @@ pub fn set_idle(on: bool) {
     }
 }
 
-/// Something that threads wait for happened (the GPU finished a job): their waits end at the
-/// next look, and sleeping cores are woken to look now.
+/// Something that threads blocked in the scheduler wait for happened (the GPU finished a job,
+/// input arrived, a group was thawed): their waits end at the next look, and **one** core that
+/// sleeps in the scheduler is woken to look now (`proc::nap::device`). That core's wake pass moves
+/// every thread whose wait ended; a further ready thread of another address space gets a core of
+/// its own from there (`nap::picked`). A core that waits for a disk inside the kernel
+/// (`irqwait::halt_unless`) is not woken – it waits for its device, which wakes it
+/// (`irqwait::Line::fired`).
+///
+/// Before (to 05.12.) this sent the wake-up to *all* other cores as soon as any one slept, and
+/// every disk interrupt came through here: 12–16 thousand wake-ups a second on an idle machine
+/// with 16 cores (`OFFEN-PLAN.md` 3.11).
 pub fn wake_waiters() {
-    EPOCH.fetch_add(1, Ordering::Relaxed);
-    let others = IDLE.load(Ordering::Relaxed) & !(1u64 << (crate::percpu::id() % 64));
-    if others != 0 {
-        // fixed delivery, assert, to all cores but this one
-        icr(0, crate::trap::VEC_WAKE as u32 | 1 << 14 | 0b11 << 18);
+    // (a locked add, a full barrier on x86; the waiters' conditions written before are visible
+    // to the core that is woken – see `nap::device` for the wake-up itself)
+    EPOCH.fetch_add(1, Ordering::SeqCst);
+    without_interrupts(crate::proc::nap::device);
+}
+
+/// Wake-ups (vector [`crate::trap::VEC_WAKE`]) sent to single cores since the start
+/// (`/proc/ultar/zeitplan`, `weck_ipi`).
+static WAKE_IPIS: AtomicU64 = AtomicU64::new(0);
+
+/// Sends the wake-up to the core with local APIC number `apic` and counts it. Interrupts must be
+/// off: in xAPIC mode the wake-up is two register writes that another one must not split.
+pub fn send_wake(apic: u32) {
+    WAKE_IPIS.fetch_add(1, Ordering::Relaxed);
+    icr(apic, crate::trap::VEC_WAKE as u32 | 1 << 14);
+}
+
+/// Wake-ups sent since the start ([`send_wake`]).
+pub fn wake_ipis() -> u64 {
+    WAKE_IPIS.load(Ordering::Relaxed)
+}
+
+/// Runs `f` with interrupts off and restores the interrupt flag afterwards.
+pub fn without_interrupts<R>(f: impl FnOnce() -> R) -> R {
+    let flags: u64;
+    // SAFETY: saves the flags and masks interrupts on this core; no memory is touched.
+    unsafe { core::arch::asm!("pushfq", "pop {}", "cli", out(reg) flags) };
+    let r = f();
+    if flags & (1 << 9) != 0 {
+        // SAFETY: interrupts were on before; turning them on again is what the caller had.
+        unsafe { core::arch::asm!("sti") };
     }
+    r
 }
 
 /// TLB shootdown: the generation asked for, and the one each core has flushed.
