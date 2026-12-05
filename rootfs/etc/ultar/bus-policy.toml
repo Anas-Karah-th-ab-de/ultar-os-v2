@@ -645,10 +645,12 @@ call      = ["mesh.view_start", "mesh.view_input", "mesh.view_stop"]
 subscribe = ["mesh.state", "mesh.view"]
 
 # The browser (app id `browser`): sound and videos of pages go to the sound server's stream
-# socket for this identity; it plays media, it never records.
+# socket for this identity; it plays media, it never records. A site's request for the camera,
+# the microphone, the location or notifications is asked in the system dialog
+# (sysdialog.permission, OFFEN-PLAN 7.11); the dialog names the app by this identity.
 [[rule]]
 identity  = "app.browser"
-call      = ["audio.play"]
+call      = ["audio.play", "sysdialog.permission"]
 
 # Every app may say what the person is doing in it (what a handoff continues).
 [[rule]]
@@ -749,3 +751,9 @@ call      = ["camera.prepare"]
 [[rule]]
 identity  = "system.calld"
 call      = ["camera.prepare"]
+
+# Sharing the screen in a call starts only after the person said yes in the system dialog,
+# asked by the call service itself for the phone app (call.share; OFFEN-PLAN 7.11).
+[[rule]]
+identity  = "system.calld"
+call      = ["sysdialog.permission"]

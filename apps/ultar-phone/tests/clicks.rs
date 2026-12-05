@@ -374,19 +374,10 @@ fn in_call_controls() {
     assert_eq!(last(&mut a), Request::Video(SetVideo { id: 1, on: false }));
     click_action(&mut a, "phone.camera");
     assert_eq!(last(&mut a), Request::Camera(NextCamera { id: 1 }));
+    // the permission prompt is the system dialog's, asked by the call service (OFFEN-PLAN
+    // 7.11): the app shows no dialog of its own
     click_action(&mut a, "phone.share");
-    assert_eq!(
-        a.model().dialog,
-        Some(Dialog::Share(1)),
-        "permission prompt first"
-    );
-    let ok = a
-        .clicks()
-        .iter()
-        .find(|(_, c)| *c == ultar_phone::Click::ShareConfirm(1))
-        .unwrap()
-        .0;
-    click(&mut a, ok);
+    assert_eq!(a.model().dialog, None, "no dialog of the app");
     assert_eq!(last(&mut a), Request::Share(Share { id: 1, on: true }));
     click_action(&mut a, "phone.output");
     menu_choose(&mut a, 1);

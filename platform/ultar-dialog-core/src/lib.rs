@@ -110,6 +110,32 @@ fn safe(question: &Question) -> Answer {
     }
 }
 
+/// The bus identity of an app (`app.<id>`) as the dialog names it: an app that asks itself
+/// (the browser for a site, OFFEN-PLAN 7.11) is named by the identity the broker vouches for,
+/// never by a name it wrote into the question. A system service names the app it asks for.
+fn caller_app(caller: &str) -> Option<&str> {
+    caller.strip_prefix("app.").filter(|id| !id.is_empty())
+}
+
+/// A permission question as the dialog shows it, asked by `caller`.
+pub fn permission_from(mut ask: AskPermission, caller: &str) -> AskPermission {
+    if let Some(id) = caller_app(caller) {
+        ask.app_id = id.to_owned();
+        ask.app_name = caller.to_owned();
+    }
+    ask
+}
+
+/// An administrator question as the dialog shows it, asked by `caller` (see
+/// [`permission_from`]).
+pub fn authenticate_from(mut ask: Authenticate, caller: &str) -> Authenticate {
+    if let Some(id) = caller_app(caller) {
+        ask.app_id = id.to_owned();
+        ask.app_name = caller.to_owned();
+    }
+    ask
+}
+
 /// The answer to `ask` as it leaves the dialog: with [`AuthResult::Authorized`] and a subject,
 /// a grant for exactly that subject's digest, with a fresh nonce (128 bits from the system's
 /// random source) and the time it was issued. Without random numbers nobody can be granted
@@ -319,6 +345,32 @@ mod tests {
             permission: Permission::Camera,
             reason: None,
         })
+    }
+
+    #[test]
+    fn an_app_is_named_by_its_bus_identity_not_by_its_words() {
+        let mut ask = AskPermission {
+            app_id: "settings".into(),
+            app_name: "Ultar Settings".into(),
+            permission: Permission::Camera,
+            reason: None,
+        };
+        let shown = permission_from(ask.clone(), "app.browser");
+        assert_eq!(
+            (shown.app_id.as_str(), shown.app_name.as_str()),
+            ("browser", "app.browser")
+        );
+        ask.app_name = "app.camera".into();
+        let service = permission_from(ask.clone(), "system.camerad");
+        assert_eq!(service, ask, "a service names the app it asks for");
+        let admin = Authenticate {
+            app_id: "launcher".into(),
+            app_name: "System".into(),
+            action: ultar_bus::Text::key("x"),
+            subject: None,
+        };
+        let shown = authenticate_from(admin, "app.store");
+        assert_eq!(shown.app_name, "app.store");
     }
 
     #[test]

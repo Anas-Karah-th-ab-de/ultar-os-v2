@@ -9959,6 +9959,7 @@ dependencies = [
  "rustls-graviola",
  "rustls-rustcrypto",
  "ultar-brand",
+ "ultar-bus",
  "ultar-hal-system",
  "ultar-i18n",
  "ultar-playback",

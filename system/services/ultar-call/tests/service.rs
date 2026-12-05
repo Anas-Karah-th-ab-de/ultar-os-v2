@@ -231,3 +231,78 @@ fn emergency_calls_the_configured_number_and_follows_changes() {
         Some(CallError::Unavailable(_))
     ));
 }
+
+/// A system dialog stand-in on the rig's bus: answers `sysdialog.permission` with `decision`
+/// and keeps every question.
+fn sysdialog_stand_in(
+    path: &std::path::Path,
+    decision: ultar_bus::messages::sysdialog::Decision,
+    asked: Arc<std::sync::Mutex<Vec<ultar_bus::messages::sysdialog::AskPermission>>>,
+) -> Client {
+    use ultar_bus::messages::sysdialog::{AskPermission, PermissionReply};
+    let dialog = Client::connect(path, ClientOptions::named("sysdialog")).unwrap();
+    let endpoint = dialog.register("sysdialog").unwrap();
+    thread::spawn(move || loop {
+        match endpoint.recv_timeout(Duration::from_millis(20)) {
+            Ok(req) => {
+                let _ = req.respond::<AskPermission>(|ask| {
+                    asked.lock().unwrap().push(ask);
+                    Ok(PermissionReply { decision })
+                });
+            }
+            Err(BusError::Timeout) => {}
+            Err(_) => return,
+        }
+    });
+    dialog
+}
+
+/// OFFEN-PLAN 7.11: sharing the screen starts only after the person said yes in the system
+/// dialog, asked by the call service (naming who would see the screen); a no keeps it off.
+#[test]
+fn sharing_the_screen_waits_for_the_system_dialog() {
+    use ultar_bus::messages::call::Share;
+    use ultar_bus::messages::sysdialog::{Decision, Permission};
+    for (tag, decision, shared) in [
+        ("share-no", Decision::Deny, false),
+        ("share-yes", Decision::AllowOnce, true),
+    ] {
+        let r = rig(tag);
+        let asked = Arc::default();
+        let _dialog = sysdialog_stand_in(&r.path, decision, Arc::clone(&asked));
+        wait_state(&r.app, |s| s.lines.ultar == Ultar::Ready);
+        r.line.ring(Way::Ultar, "UOS-3333-4444", Some("ليلى"));
+        let st = wait_state(&r.app, |s| s.calls.len() == 1);
+        let id = st.calls[0].id;
+        r.app
+            .call(
+                &Answer {
+                    id,
+                    others: Others::Hold,
+                },
+                WAIT,
+            )
+            .unwrap();
+        r.app.call(&Share { id, on: true }, WAIT).unwrap();
+        let start = std::time::Instant::now();
+        while asked.lock().unwrap().is_empty() {
+            assert!(start.elapsed() < WAIT, "nobody asked");
+            thread::sleep(Duration::from_millis(10));
+        }
+        {
+            let asked = asked.lock().unwrap();
+            assert_eq!(asked[0].permission, Permission::ScreenShare);
+            assert_eq!(asked[0].app_name, "app.phone");
+            let reason = asked[0].reason.clone().unwrap();
+            assert_eq!(reason.key, "dialog.permission.call_share");
+            assert_eq!(reason.args, [ultar_bus::TextArg::Verbatim("ليلى".into())]);
+        }
+        if shared {
+            wait_state(&r.app, |s| s.calls.iter().any(|c| c.media.sharing));
+        } else {
+            thread::sleep(Duration::from_millis(200));
+            let st = r.app.call(&Snapshot, WAIT).unwrap();
+            assert!(!st.calls[0].media.sharing, "no: not shared");
+        }
+    }
+}
