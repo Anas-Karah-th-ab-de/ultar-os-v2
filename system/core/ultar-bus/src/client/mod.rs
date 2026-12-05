@@ -239,8 +239,7 @@ impl Client {
 
     /// Makes the typed call `C` and waits at most `timeout` for its reply.
     pub fn call<C: Call>(&self, call: &C, timeout: Duration) -> Result<C::Reply, BusError> {
-        self.call_with_fds(call, &[], timeout)
-            .map(|(reply, _)| reply)
+        self.call_with_fds(call, &[], timeout).map(|(reply, _)| reply)
     }
 
     /// Makes the typed call `C` like [`Client::call`] and hands over open

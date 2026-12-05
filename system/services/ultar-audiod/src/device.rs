@@ -112,14 +112,8 @@ impl NodeDevice {
 impl NodeDevice {
     /// Opens a node only to record from it (a microphone beside the card that plays).
     pub fn open_mic(path: &Path) -> io::Result<Self> {
-        let file = OpenOptions::new()
-            .read(true)
-            .custom_flags(NONBLOCK)
-            .open(path)?;
-        Ok(Self {
-            file,
-            rcarry: Vec::new(),
-        })
+        let file = OpenOptions::new().read(true).custom_flags(NONBLOCK).open(path)?;
+        Ok(Self { file, rcarry: Vec::new() })
     }
 }
 

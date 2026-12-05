@@ -45,9 +45,7 @@ impl Phase {
             Phase::Paused => "the download of a newer release is paused",
             Phase::Staged => "a newer release is downloaded and waits to be installed",
             Phase::Applying => "a newer release is being installed",
-            Phase::RebootRequired => {
-                "a newer release is installed and takes effect at the next start"
-            }
+            Phase::RebootRequired => "a newer release is installed and takes effect at the next start",
             Phase::Verifying => "the new version runs and is being confirmed",
         }
     }
@@ -131,12 +129,7 @@ impl Call for Check {
 /// The state in one sentence for the model.
 pub fn sentence(s: &StatusReply) -> String {
     let p = &s.progress;
-    let mut text = format!(
-        "running version {} (channel {}): {}",
-        s.current_version,
-        s.channel,
-        p.phase.words()
-    );
+    let mut text = format!("running version {} (channel {}): {}", s.current_version, s.channel, p.phase.words());
     if let Some(version) = &p.version {
         text += &format!(", release {version}");
     }
@@ -162,14 +155,8 @@ impl BusTools<'_> {
 
     pub(crate) fn update_check(&self) -> Outcome {
         match self.client.call(&Check {}, CALL_TIME) {
-            Ok(_) => done(
-                true,
-                "looking for a newer release; ask for the state of the updates in a moment",
-            ),
-            Err(_) => done(
-                false,
-                "the update service did not take the request (busy or not reachable)",
-            ),
+            Ok(_) => done(true, "looking for a newer release; ask for the state of the updates in a moment"),
+            Err(_) => done(false, "the update service did not take the request (busy or not reachable)"),
         }
     }
 
@@ -210,14 +197,8 @@ mod tests {
     #[test]
     fn the_state_in_words() {
         let text = sentence(&status());
-        assert!(text.starts_with(
-            "running version 0.9.0 (channel stable): a newer release is being downloaded"
-        ));
-        assert!(
-            text.contains("release 0.9.1")
-                && text.contains("serious security hole")
-                && text.contains("30 of 90 MB")
-        );
+        assert!(text.starts_with("running version 0.9.0 (channel stable): a newer release is being downloaded"));
+        assert!(text.contains("release 0.9.1") && text.contains("serious security hole") && text.contains("30 of 90 MB"));
     }
 
     /// The copy encodes exactly as the updater's own type does.
@@ -244,10 +225,7 @@ mod tests {
             metered: Some(false),
         };
         // same fields of the same kinds in the same order (the bus encodes by position)
-        assert_eq!(
-            serde_json::to_string(&mine).unwrap(),
-            serde_json::to_string(&theirs).unwrap()
-        );
+        assert_eq!(serde_json::to_string(&mine).unwrap(), serde_json::to_string(&theirs).unwrap());
         assert_eq!(Phase::Verifying as u8, real::Phase::Verifying as u8);
         assert_eq!(Phase::Paused as u8, real::Phase::Paused as u8);
         assert_eq!(<Status as Call>::METHOD, <real::Status as Call>::METHOD);

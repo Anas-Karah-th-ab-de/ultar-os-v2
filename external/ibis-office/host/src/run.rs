@@ -215,26 +215,17 @@ pub fn keep_copy(dir: &std::path::Path, document: &std::path::Path) -> std::io::
         return Ok(());
     }
     std::fs::create_dir_all(dir)?;
-    let name = document
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("document");
+    let name = document.file_name().and_then(|n| n.to_str()).unwrap_or("document");
     // the time down to the nanosecond: the names sort by age, and a name that was freed is not taken again
     let target = loop {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let target = dir.join(format!("{now:021}-{name}"));
         if !target.exists() {
             break target;
         }
     };
     std::fs::copy(document, target)?;
-    let mut copies: Vec<PathBuf> = std::fs::read_dir(dir)?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_file())
-        .collect();
+    let mut copies: Vec<PathBuf> = std::fs::read_dir(dir)?.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
     copies.sort();
     let extra = copies.len().saturating_sub(BACKUPS);
     for old in copies.into_iter().take(extra) {

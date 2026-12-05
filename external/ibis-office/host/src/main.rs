@@ -8,10 +8,7 @@ use std::process::{Command, ExitCode};
 use ultar_office_suite::{bundle_ok, plan, requests, Place, Refusal, OPEN_ENV};
 
 fn var(name: &str, default: &str) -> String {
-    std::env::var(name)
-        .ok()
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| default.to_owned())
+    std::env::var(name).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| default.to_owned())
 }
 
 fn refuse(refusal: Refusal) -> ExitCode {

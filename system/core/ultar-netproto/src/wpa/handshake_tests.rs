@@ -170,11 +170,7 @@ fn key_data_checks() {
     assert_eq!(gtk_kde(&kde, GTK_LEN).unwrap().0, 2);
     kde[1] = 21;
     kde.pop();
-    assert_eq!(
-        gtk_kde(&kde, GTK_LEN),
-        Err(WpaError::BadKeyData),
-        "short key"
-    );
+    assert_eq!(gtk_kde(&kde, GTK_LEN), Err(WpaError::BadKeyData), "short key");
     for e in [
         WpaError::BadPassphrase,
         WpaError::BadSsid,
@@ -278,10 +274,7 @@ fn the_recorded_sae_handshake_gives_the_same_answers_and_keys() {
 /// The recorded handshake with a WPA/WPA2 mixed network of
 /// `tests/vectors/handshake_mixed.txt` (independent reference: `gen_handshake_mixed.py`).
 fn mixed_vector(name: &str) -> Vec<u8> {
-    named(
-        include_str!("../../tests/vectors/handshake_mixed.txt"),
-        name,
-    )
+    named(include_str!("../../tests/vectors/handshake_mixed.txt"), name)
 }
 
 fn mixed_supplicant(own_rsn: Vec<u8>) -> Supplicant {
@@ -340,7 +333,10 @@ fn the_group_key_must_have_the_length_of_the_cipher_asked_for() {
     // the element of message 2 then differs from the recorded one, the keys do not
     let mut s = mixed_supplicant(supplicant_element());
     s.receive(&mixed_vector("m1")).unwrap();
-    assert_eq!(s.receive(&mixed_vector("m3")), Err(WpaError::BadKeyData));
+    assert_eq!(
+        s.receive(&mixed_vector("m3")),
+        Err(WpaError::BadKeyData)
+    );
     assert!(!s.complete());
     // asked for group TKIP: a 16-byte group key is not taken either
     let mut kde = vec![0xdd, 22, 0x00, 0x0f, 0xac, 0x01, 0x01, 0x00];

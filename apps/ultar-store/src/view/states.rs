@@ -243,7 +243,12 @@ pub(crate) fn no_space_panel(
 }
 
 /// One checkbox line per thing that can be freed, with its size (`store.free.item`).
-fn free_lines(ui: &mut Ui, body: NodeId, store: &Store, hits: &mut HitMap) -> Result<(), UiError> {
+fn free_lines(
+    ui: &mut Ui,
+    body: NodeId,
+    store: &Store,
+    hits: &mut HitMap,
+) -> Result<(), UiError> {
     let items_box = ui.add(body, Card::padded())?;
     let items_col = ui.add_sized(items_box, Flex::column().gap(Space::S4), Sizing::grow(1))?;
     for entry in &store.free.entries {

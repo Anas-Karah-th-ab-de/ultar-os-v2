@@ -276,10 +276,7 @@ mod tests {
         let mut ccmp = ap;
         ccmp[7] = 4;
         assert_eq!(supplicant_element_matching(&ccmp), supplicant_element());
-        assert_eq!(
-            supplicant_element_matching(&[48, 1, 1]),
-            supplicant_element()
-        );
+        assert_eq!(supplicant_element_matching(&[48, 1, 1]), supplicant_element());
         // pairwise TKIP only, or a group cipher that is neither (WEP-40): not joined
         let mut tkip_only = ap;
         tkip_only[8] = 1;

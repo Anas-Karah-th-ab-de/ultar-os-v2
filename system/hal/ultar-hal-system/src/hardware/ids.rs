@@ -55,10 +55,7 @@ fn entry(line: &str) -> Option<(u16, &str)> {
 }
 
 fn clip(name: &str) -> String {
-    name.chars()
-        .filter(|c| !c.is_control())
-        .take(MAX_NAME)
-        .collect()
+    name.chars().filter(|c| !c.is_control()).take(MAX_NAME).collect()
 }
 
 /// Reads the list `file` below `root` and looks the wanted devices up; empty when the list is
@@ -107,15 +104,9 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../rootfs");
         let pci = lookup(&root, "pci.ids", &[(0x8086, 0x272b), (0xc0a9, 0x560b)]);
         assert!(pci[&(0x8086, 0x272b)].starts_with("Intel Corporation Wi-Fi 7"));
-        assert_eq!(
-            pci[&(0xc0a9, 0x560b)],
-            "Micron/Crucial Technology E100 NVMe PCIe SSD (DRAM-less)"
-        );
+        assert_eq!(pci[&(0xc0a9, 0x560b)], "Micron/Crucial Technology E100 NVMe PCIe SSD (DRAM-less)");
         let usb = lookup(&root, "usb.ids", &[(0x1c7a, 0x0577)]);
-        assert_eq!(
-            usb[&(0x1c7a, 0x0577)],
-            "LighTuning Technology Inc. Fingerprint Sensor"
-        );
+        assert_eq!(usb[&(0x1c7a, 0x0577)], "LighTuning Technology Inc. Fingerprint Sensor");
     }
 
     #[test]

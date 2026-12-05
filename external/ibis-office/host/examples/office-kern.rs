@@ -70,11 +70,7 @@ fn version(run: &Run) {
         Ok(out) => println!(
             "OFFICE-KERN: version {} {}",
             String::from_utf8_lossy(&out.stdout).trim(),
-            if out.status.success() {
-                "ok".to_owned()
-            } else {
-                format!("({})", out.status)
-            }
+            if out.status.success() { "ok".to_owned() } else { format!("({})", out.status) }
         ),
         Err(e) => println!("OFFICE-KERN: version did not run: {e}"),
     }
@@ -83,14 +79,7 @@ fn version(run: &Run) {
 /// The compositor on the screen, until its socket is there.
 fn compositor(run: &Run) -> Result<(), String> {
     command(&run.bin.join("ultar-compositor"))
-        .args([
-            "--socket",
-            SOCKET,
-            "--allow-root",
-            "--lang",
-            "ar",
-            "--no-cursor",
-        ])
+        .args(["--socket", SOCKET, "--allow-root", "--lang", "ar", "--no-cursor"])
         .spawn()
         .map_err(|e| format!("compositor did not start: {e}"))?;
     for _ in 0..300 {
@@ -117,9 +106,7 @@ fn office(run: &Run) -> Result<(), String> {
     if let Some(uri) = &run.uri {
         starter.env("ULTAR_OPEN_URI", uri);
     }
-    let mut office = starter
-        .spawn()
-        .map_err(|e| format!("starter did not start: {e}"))?;
+    let mut office = starter.spawn().map_err(|e| format!("starter did not start: {e}"))?;
     for second in 0..run.draw {
         std::thread::sleep(Duration::from_secs(1));
         if let Ok(Some(status)) = office.try_wait() {

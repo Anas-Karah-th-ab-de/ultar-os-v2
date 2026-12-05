@@ -21,10 +21,7 @@ pub struct Choice(Arc<Mutex<Option<String>>>);
 impl Choice {
     /// The chosen id (`None`: the service chooses).
     pub fn get(&self) -> Option<String> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// Chooses `id` (`None`: the service chooses).
@@ -98,11 +95,7 @@ pub fn list(node: &Path, choice: &Choice, output: Option<&str>) -> Vec<Output> {
     let active = active(node, choice, output);
     ids(node)
         .into_iter()
-        .map(|id| Output {
-            name: id.clone(),
-            active: active.as_ref() == Some(&id),
-            id,
-        })
+        .map(|id| Output { name: id.clone(), active: active.as_ref() == Some(&id), id })
         .collect()
 }
 
@@ -111,11 +104,7 @@ mod tests {
     use super::*;
 
     fn nodes(names: &[&str]) -> (PathBuf, PathBuf) {
-        let dir = std::env::temp_dir().join(format!(
-            "ultar-audiod-inputs-{}-{}",
-            std::process::id(),
-            names.len()
-        ));
+        let dir = std::env::temp_dir().join(format!("ultar-audiod-inputs-{}-{}", std::process::id(), names.len()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         for n in names {
@@ -126,9 +115,7 @@ mod tests {
 
     #[test]
     fn a_microphone_only_device_is_taken_without_a_choice() {
-        let (dir, node) = nodes(&[
-            "pcm", "pcm-mono", "pcm-usb0", "mic-usb1", "kamera", "mic-usbx",
-        ]);
+        let (dir, node) = nodes(&["pcm", "pcm-mono", "pcm-usb0", "mic-usb1", "kamera", "mic-usbx"]);
         let c = Choice::default();
         assert_eq!(ids(&node), ["card0", "usb0", "mic1"]);
         assert_eq!(active(&node, &c, None).as_deref(), Some("mic1"));
@@ -143,13 +130,7 @@ mod tests {
         c.set(Some("usb7".into()));
         assert_eq!(active(&node, &c, Some("usb0")).as_deref(), Some("mic1"));
         let l = list(&node, &c, None);
-        assert_eq!(
-            l.iter()
-                .filter(|o| o.active)
-                .map(|o| o.id.as_str())
-                .collect::<Vec<_>>(),
-            ["mic1"]
-        );
+        assert_eq!(l.iter().filter(|o| o.active).map(|o| o.id.as_str()).collect::<Vec<_>>(), ["mic1"]);
         let _ = std::fs::remove_dir_all(dir);
     }
 

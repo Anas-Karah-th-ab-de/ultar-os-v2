@@ -243,11 +243,7 @@ impl KernelDrivers {
 
     /// The bind state of the device at `address`.
     pub fn binding(&self, address: &str) -> BindState {
-        let own = self
-            .bindings
-            .get(address)
-            .cloned()
-            .unwrap_or(BindState::Unknown);
+        let own = self.bindings.get(address).cloned().unwrap_or(BindState::Unknown);
         if matches!(own, BindState::Bound { .. }) || !address.starts_with("usb:") {
             return own;
         }

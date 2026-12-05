@@ -151,17 +151,8 @@ impl HardwareReader {
         };
         let mut devices: BTreeMap<String, DeviceDescriptor> = BTreeMap::new();
         let wanted = |list: Vec<(u16, u16)>, file| ids::lookup(&self.root, file, &list);
-        let pci_names = wanted(
-            pci.iter().flatten().map(|d| (d.vendor, d.device)).collect(),
-            "pci.ids",
-        );
-        let usb_names = wanted(
-            usb.iter()
-                .flatten()
-                .map(|d| (d.vendor, d.product))
-                .collect(),
-            "usb.ids",
-        );
+        let pci_names = wanted(pci.iter().flatten().map(|d| (d.vendor, d.device)).collect(), "pci.ids");
+        let usb_names = wanted(usb.iter().flatten().map(|d| (d.vendor, d.product)).collect(), "usb.ids");
         for device in pci.iter().flatten() {
             let id = HardwareId::Pci {
                 vendor: device.vendor,

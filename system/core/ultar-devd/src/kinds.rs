@@ -52,19 +52,10 @@ pub fn kind(id: &HardwareId) -> &'static str {
 /// without driver is not a fault. Other serial buses (class 0c80) are not in the list: beside the
 /// flash controller that class holds the I2C controllers a touchpad hangs on.
 pub fn unneeded(id: &HardwareId) -> bool {
-    let HardwareId::Pci {
-        vendor,
-        device,
-        class,
-        ..
-    } = id
-    else {
+    let HardwareId::Pci { vendor, device, class, .. } = id else {
         return false;
     };
-    matches!(
-        (class >> 16, (class >> 8) & 0xff),
-        (0x05 | 0x11, _) | (0x07, 0x80)
-    ) || spi_flash(*vendor, *device, *class)
+    matches!((class >> 16, (class >> 8) & 0xff), (0x05 | 0x11, _) | (0x07, 0x80)) || spi_flash(*vendor, *device, *class)
 }
 
 /// The chipset's SPI controller of the firmware flash: class 0c80 like the I2C controllers, told
@@ -72,9 +63,7 @@ pub fn unneeded(id: &HardwareId) -> bool {
 /// Intel names it "SPI (flash) Controller" on every platform; the identifiers below are the ones
 /// of the platforms the system runs on (list them here as machines are added).
 fn spi_flash(vendor: u16, device: u16, class: u32) -> bool {
-    const INTEL_SPI: [u16; 8] = [
-        0x7723, 0x7e23, 0x51a4, 0x54a4, 0x7a24, 0x43a4, 0xa0a4, 0x02a4,
-    ];
+    const INTEL_SPI: [u16; 8] = [0x7723, 0x7e23, 0x51a4, 0x54a4, 0x7a24, 0x43a4, 0xa0a4, 0x02a4];
     vendor == 0x8086 && class >> 8 == 0x0c80 && INTEL_SPI.contains(&device)
 }
 
@@ -83,12 +72,7 @@ mod tests {
     use super::*;
 
     fn p(class: u32) -> HardwareId {
-        HardwareId::Pci {
-            vendor: 0x8086,
-            device: 1,
-            class,
-            subsys: None,
-        }
+        HardwareId::Pci { vendor: 0x8086, device: 1, class, subsys: None }
     }
 
     #[test]
@@ -99,11 +83,7 @@ mod tests {
         assert_eq!(kind(&p(0x02_8000)), "wifi");
         assert_eq!(kind(&p(0x12_0000)), "npu");
         assert_eq!(kind(&p(0x01_0802)), "storage");
-        let hub = HardwareId::Usb {
-            vendor: 1,
-            product: 1,
-            class: 0x09_0003,
-        };
+        let hub = HardwareId::Usb { vendor: 1, product: 1, class: 0x09_0003 };
         assert_eq!(kind(&hub), "usb_hub");
     }
 
@@ -116,19 +96,10 @@ mod tests {
         // an I2C controller (touchpad) shares its class with the flash controller
         assert!(!unneeded(&p(0x0c_8000)));
         // the firmware flash's SPI controller of the Beelink (Core Ultra 200H) is told apart
-        assert!(unneeded(&HardwareId::Pci {
-            vendor: 0x8086,
-            device: 0x7723,
-            class: 0x0c_8000,
-            subsys: None
-        }));
+        assert!(unneeded(&HardwareId::Pci { vendor: 0x8086, device: 0x7723, class: 0x0c_8000, subsys: None }));
         // a Wi-Fi card, a fingerprint reader and an unknown device are missing something
         assert!(!unneeded(&p(0x02_8000)));
         assert!(!unneeded(&p(0xff_0000)));
-        assert!(!unneeded(&HardwareId::Usb {
-            vendor: 1,
-            product: 1,
-            class: 0
-        }));
+        assert!(!unneeded(&HardwareId::Usb { vendor: 1, product: 1, class: 0 }));
     }
 }

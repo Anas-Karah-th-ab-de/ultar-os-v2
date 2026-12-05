@@ -30,15 +30,8 @@ pub fn driver_line(d: &ultar_bus::messages::device_service::DeviceInfo) -> Strin
     use ultar_bus::messages::device_service::DevicePhase;
     let name = d.label.as_deref().unwrap_or(&d.hardware_id);
     let kind = if d.kind.is_empty() { "device" } else { &d.kind };
-    let driver = d
-        .active
-        .as_ref()
-        .map(|a| a.id.as_str())
-        .or(d.kernel_driver.as_deref());
-    let unneeded = d
-        .reason
-        .as_ref()
-        .is_some_and(|r| r.key.ends_with(".not-needed"));
+    let driver = d.active.as_ref().map(|a| a.id.as_str()).or(d.kernel_driver.as_deref());
+    let unneeded = d.reason.as_ref().is_some_and(|r| r.key.ends_with(".not-needed"));
     let state = match (d.phase, driver) {
         (DevicePhase::Active, Some(driver)) => format!("works with {driver}"),
         (DevicePhase::Failed, _) => "driver failed".to_string(),
@@ -59,26 +52,12 @@ impl BusTools<'_> {
         let mut devices: Vec<_> = reply.devices.iter().collect();
         let missing = |d: &ultar_bus::messages::device_service::DeviceInfo| {
             matches!(d.phase, DevicePhase::NoDriver | DevicePhase::Failed)
-                && !d
-                    .reason
-                    .as_ref()
-                    .is_some_and(|r| r.key.ends_with(".not-needed"))
+                && !d.reason.as_ref().is_some_and(|r| r.key.ends_with(".not-needed"))
         };
         devices.sort_by_key(|d| !missing(d));
         let without = devices.iter().filter(|d| missing(d)).count();
-        let lines: Vec<String> = devices
-            .iter()
-            .take(DRIVER_LINES)
-            .map(|d| driver_line(d))
-            .collect();
-        done(
-            true,
-            &format!(
-                "{} parts, {without} without a working driver; {}",
-                devices.len(),
-                lines.join("; ")
-            ),
-        )
+        let lines: Vec<String> = devices.iter().take(DRIVER_LINES).map(|d| driver_line(d)).collect();
+        done(true, &format!("{} parts, {without} without a working driver; {}", devices.len(), lines.join("; ")))
     }
 
     pub(crate) fn bluetooth(&self, on: &str) -> Outcome {
@@ -184,10 +163,7 @@ mod driver_tests {
     #[test]
     fn a_line_names_the_part_and_what_runs_it() {
         let works = part(DevicePhase::Active, Some("gen-xhci"), None);
-        assert_eq!(
-            driver_line(&works),
-            "usb: Intel USB Controller - works with gen-xhci"
-        );
+        assert_eq!(driver_line(&works), "usb: Intel USB Controller - works with gen-xhci");
         let none = part(DevicePhase::NoDriver, None, Some("devd.reason.no-package"));
         assert!(driver_line(&none).ends_with("NO DRIVER"));
         let idle = part(DevicePhase::NoDriver, None, Some("devd.reason.not-needed"));
