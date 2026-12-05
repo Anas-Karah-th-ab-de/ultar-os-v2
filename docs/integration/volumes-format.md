@@ -1,8 +1,29 @@
 # Formatting and erasing a removable drive (`volumes.format`)
 
-**What it does.** In "Files", in the folder of a removable drive: menu → "Format…". After the
-question the drive is unmounted, erased, given a new empty FAT file system and mounted again; a
-notification says how it went. Two ways:
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (tests on a 40 MiB image; date of the last run not recorded)
+
+## Purpose
+
+`volumes.format` of the drive service `ultar-volumed` gives a removable drive a new empty FAT file
+system, either quickly or after overwriting every block. It is reached from "Files" (in the folder of
+a removable drive: menu → "Format…") and from the drives app "Datenträger"
+(`docs/integration/ultar-disks.md`). After the question the drive is unmounted, erased, formatted and
+mounted again; a notification says how it went.
+
+## Structure
+
+- `system/services/ultar-volumed/src/format.rs` (`erase_and_format`, pure, tested on a
+40 MiB image: the new file system is recognised and empty, nothing of the old content is left after
+a full erase, a quick format leaves the middle untouched, a drive that fails mid-way gives an error),
+- `format_job.rs` (the call, helper thread, notification), `system/core/ultar-bus/src/messages/volumes.rs`
+(`Format`, `FormatOutcome`).
+- Files: `Command::Format`, `Dialog::Format`, `Effect::Format` (`apps/ultar-files/tests/archive_more.rs`); the drives app: `apps/ultar-disks/src/app.rs`.
+- The FAT writer is the `fatfs` crate (MIT).
+- The drive's own discard before the overwrite: `system/hal/ultar-hal-linux/src/discard.rs`.
+
+## Behaviour and limits
+
+Two ways:
 
 | Button | What is written | What is left of the old data |
 |---|---|---|
@@ -13,7 +34,7 @@ notification says how it went. Two ways:
 (wear levelling) and keep spare blocks no operating system can address. Overwriting therefore cannot
 *guarantee* that nothing is left. What can: the drive's own erase command (ATA Secure Erase, NVMe
 Sanitize/Format, SD ERASE) – or never writing plain data at all (encrypt the drive, then destroy the
-key). **Built since (03.12.2026):** before the overwrite, "Erase completely" asks the drive itself to drop
+key). Before the overwrite, "Erase completely" asks the drive itself to drop
 all of its blocks (`ultar-hal-linux/src/discard.rs`): `BLKSECDISCARD` (the drive's secure erase: SD
 and eMMC cards; few USB sticks pass it on), otherwise `BLKDISCARD` (TRIM/UNMAP). Where the drive
 honours it, the spare blocks go too; where it does not, nothing is lost – the overwrite follows in
@@ -27,18 +48,25 @@ drives may retain remains, because a drive's discard is its promise, not a proof
   are never listed at all.
 - Nothing happens before the question is answered; "Cancel" is the default of Escape.
 - One format at a time; a drive with open files is refused (`Busy`).
-- Bus: only `app.files` may call `volumes.format` (`rootfs/etc/ultar/bus-policy.toml`).
+- Bus: `app.files` and `app.disks` may call `volumes.format` (`rootfs/etc/ultar/bus-policy.toml`; the
+  rule for `app.disks` is asserted in `system/core/ultar-busd/src/policy_tests.rs`).
 - The name: ASCII letters, digits, space, `-`, `_`, in capitals, at most 11 (FAT); otherwise `ULTAR`.
 - File system: FAT (FAT32 from about 512 MiB up; files up to 4 GiB). exFAT is not written yet.
 
-**Code.** `system/services/ultar-volumed/src/format.rs` (`erase_and_format`, pure, tested on a
-40 MiB image: the new file system is recognised and empty, nothing of the old content is left after
-a full erase, a quick format leaves the middle untouched, a drive that fails mid-way gives an error),
-`format_job.rs` (the call, helper thread, notification), `ultar-bus/src/messages/volumes.rs`
-(`Format`, `FormatOutcome`), Files: `Command::Format`, `Dialog::Format`, `Effect::Format`
-(`tests/archive_more.rs`). The FAT writer is the `fatfs` crate (MIT).
+**Not built:** the drive's own erase commands for built-in disks (ATA Secure Erase, NVMe Sanitize),
+encryption with a destroyed key, exFAT/ext4 as target, partitioning, formatting built-in disks
+(administrator only), progress in per cent in the window (the helper knows it; only start and end are
+shown).
 
-**Not run:** on a real drive (needs the device node and the kernel right `mount`), on the Ultar
-kernel, with a drive pulled out mid-way. **Not built:** the drive's own erase command, exFAT/ext4 as
-target, partitioning, the "Datenträger" app for built-in disks (administrator only), progress in
-per cent in the window (the helper knows it; only start and end are shown).
+## Verification
+
+- Unit tests of `format.rs` on a 40 MiB image (see Structure); Files: `tests/archive_more.rs`; the
+  drives app: `apps/ultar-disks/tests/window.rs`.
+- Not run: on a real drive (needs the device node and the kernel right `mount`), on the Ultar kernel
+  (drives are read-only mounts of the kernel there), with a drive pulled out mid-way.
+
+## Open
+
+- see OFFEN-PLAN 9.9a – ATA Secure Erase / NVMe Sanitize.
+- see OFFEN-PLAN 9.9b – encryption with a destroyed key.
+- see OFFEN-PLAN 9.9d – evidence on the device (waits for 9.10c/d).

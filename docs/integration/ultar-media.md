@@ -1,27 +1,35 @@
 # ultar-media – the media player (app id `media`)
 
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (unit and window tests without a sound server; date of the last run not recorded)
+
+## Purpose
+
 Plays the sound or video file "Files" hands over (`files://<area>/<path>`), steps through the music
 and videos of its folder, pauses and moves in the file. It is the default app of the kinds "music"
 and "video" (`Kind::default_app`, `apps.default.music` / `apps.default.video`).
 
-## Reused, not rewritten
-The player was the browser's (`apps/ultar-web/src/media`). It now lives in
-**`platform/ultar-playback`** and both use it; the browser keeps only its sound relay.
+## Structure
+
+The player lives in **`platform/ultar-playback`**; the media app and the browser
+(`apps/ultar-web/src/media`, which keeps only its sound relay) both use it.
 - `audio.rs`: symphonia 0.5 (MPL-2.0, pure Rust): MP3, AAC (MP4/M4A), FLAC, Vorbis (Ogg), WAV/PCM,
   sound tracks of Matroska/WebM; resampled to 48 kHz stereo.
 - `video.rs`: the `mp4` crate (MIT) for the container, OpenH264 (BSD-2, built from source) for H.264.
 - `sink.rs`: a media stream of `ultar-audiod` (`ultar-audio-stream`); without a sound server the
   clock still runs (the file plays silently).
-- New with the move: **`source.rs`** (`Source::File`: the file is read with `pread` as it plays,
+- `audio.rs`, Opus (Ogg Opus `.opus`/`.ogg`, mono and stereo): the container is symphonia's, the decoder
+  the `opus-decoder` crate (0.1, pure Rust, no unsafe, MIT/Apache-2.0); pre-skip honoured.
+- **`source.rs`** (`Source::File`: the file is read with `pread` as it plays,
   each thread at its own position – a long film does not have to fit into the memory; the browser
-  keeps `Source::Memory`), **moving in the file** (`Player::seek`: the clock jumps, the sound goes
+  keeps `Source::Memory`); **moving in the file** (`Player::seek`: the clock jumps, the sound goes
   on at the packet, the pictures at the key picture before it; a paused file shows the picture at
   the new place; an ended one plays again), `Player::open`, `fixtures` (feature, for tests).
 - `platform/ultar-place`: files:// URIs below the granted areas, opened one name at a time with
-  `openat(O_NOFOLLOW)` – taken out of the picture viewer, which uses it too.
+  `openat(O_NOFOLLOW)`; the picture viewer uses it too.
 - `tools/check-layers.toml`: apps may use these two platform crates (as `ultar-textview`).
 
-## The window (`apps/ultar-media`)
+### The window (`apps/ultar-media`)
+
 - `app.rs`: the state, commands (previous, −10 s, play/pause, +10 s, next), keys (space or K,
   arrows ±10 s following the line in Arabic, Page Up/Down for the folder), `poll` (asks the player;
   100 ms, 15 ms while pictures come). A sound file that ended is followed by the next file.
@@ -29,46 +37,36 @@ The player was the browser's (`apps/ultar-web/src/media`). It now lives in
   centred, play/pause as the one main action (gold), the rest quiet (DESKTOP-SPEC §3/§4).
 - `frame.rs`: the video picture fitted into the window (letterbox, nearest pixel).
 - `files.rs`: which endings the app takes (what the launcher sends as music/video).
+- `subtitles.rs`: the `.srt` file beside the video.
 
-## Opus and subtitles (03.12.2026)
-- **Opus** (Ogg Opus `.opus`/`.ogg`, mono and stereo): the container is symphonia's, the decoder
-  the `opus-decoder` crate (pure Rust, no unsafe, MIT/Apache-2.0); pre-skip honoured. Test: an Ogg
-  Opus file built in the test decodes to the exact number of samples. Not heard on a device; the
-  crate is young (0.1) – listen to real files before relying on it.
+## Behaviour and limits
+
+- **Formats**: sound MP3, AAC (MP4/M4A), FLAC, Vorbis (Ogg), Opus (Ogg), WAV/PCM, sound tracks of
+  Matroska/WebM; video H.264 in MP4. Other video formats (WebM and the rest) are named and refused.
 - **Subtitles**: `<video name>.srt` beside the video is read (at most 2 MiB, 20 000 lines, 300
   characters a line; markup taken out; a link is not followed) and its line shown below the picture
   (`subtitles.rs`). Not there: subtitles inside the file, `.ass`/`.vtt`, choosing among several.
 - **Playlist**: the media files of the folder in name order are the list (previous/next, a song is
   followed by the next file). Not there: a saved list, shuffle, repeat.
 
-## Security
+### Security
+
 - Reads only: manifest without bus and network, places read-only.
 - Every URI and every file is hostile input: `..`, encoded `/`, control characters, other schemes
   are refused; a link (file, folder, area) is never followed; a pipe or device is not opened.
 - The decoders run in the app's cell (512 MiB). A file that is not what its name says gives
   "format not supported", never a panic (tested with a text named `.mp3`).
 
-## Tests
-`cargo test -p ultar-playback` (17: clock, sink, WAV → 48 kHz, moving in sound and video, file and
-memory sources, player: play/pause/end/replay, moving while paused and after the end, playing from a
-file on the disk, failures named), `-p ultar-place` (2), `-p ultar-media` (8: endings, fitting, the
-window on a real folder: play, pause, slider, jumps, keys in en/ar, the next file after a song, a
-video's pictures on the screen, what cannot be played, links, layout on a phone in ar/de and wide),
-`-p ultar-web --lib media` / `reader` (the browser on the shared player). Pictures:
-`ULTAR_MEDIA_SHOTS=<dir>`.
+### Not there
 
-**Not run:** with a real sound server (the tests have none: the sound is decoded and timed, not
-heard), on the Ultar kernel or a device, the image build with the app, real-world files (long films,
-variable frame rate, B-frames in bulk), A/V sync by ear.
-
-## Not there
 WebM/VP8/VP9/AV1 video and H.265 (see below), MP4 with fragmented (`moof`) layout,
-subtitles, several sound tracks, playlists, volume in the app (the system's volume applies), cover
+subtitles inside the file, several sound tracks, saved playlists, volume in the app (the system's volume applies), cover
 art, background playing with the window closed, hardware decoding, a slider without its value text
 (the toolkit's slider always writes one). In Arabic the bar follows the line (previous at the
 right); whether media controls should rather stay left-to-right is the owner's call.
 
-## Why VP9, AV1 and H.265 are still missing
+### Why VP9, AV1 and H.265 are missing
+
 - **AV1**: `rav1d` (the Rust port of dav1d) is the candidate, but it offers a C interface (unsafe
   calls, which this workspace forbids in apps and platform crates); the forks with a safe interface
   are young and unreviewed. Needs: a reviewed safe wrapper, a WebM demuxer (`matroska-demuxer`), a
@@ -77,3 +75,26 @@ right); whether media controls should rather stay left-to-right is the owner's c
 - **H.265**: no permissively licensed decoder in Rust, and the codec carries patent licences – the
   owner's decision.
 A decoder parses hostile input inside the app's cell; an unreviewed one is not put into the system.
+
+## Verification
+
+- `cargo test -p ultar-playback` (18 `#[test]` functions at 4eee87dd: clock, sink, WAV → 48 kHz, an Ogg
+  Opus file built in the test decodes to the exact number of samples, moving in sound and video, file and
+memory sources, player: play/pause/end/replay, moving while paused and after the end, playing from a
+  file on the disk, failures named), `-p ultar-place` (2), `-p ultar-media` (11: endings, fitting, subtitles, the
+window on a real folder: play, pause, slider, jumps, keys in en/ar, the next file after a song, a
+video's pictures on the screen, what cannot be played, links, layout on a phone in ar/de and wide),
+`-p ultar-web --lib media` / `reader` (the browser on the shared player). Pictures:
+`ULTAR_MEDIA_SHOTS=<dir>`.
+- Not run: with a real sound server (the tests have none: the sound is decoded and timed, not
+heard), on the Ultar kernel or a device, the image build with the app, real-world files (long films,
+variable frame rate, B-frames in bulk), A/V sync by ear.
+- Opus has not been heard on a device; the crate is young (0.1) – listen to real files before relying on it.
+
+## Open
+
+- see OFFEN-PLAN 9.7a – start `media` on the device.
+- see OFFEN-PLAN 9.7b – VP9, AV1, H.265.
+- see OFFEN-PLAN 9.7c – subtitles inside the file, `.ass`/`.vtt`.
+- see OFFEN-PLAN 9.7d – saved playlist, shuffle, repeat.
+- see OFFEN-PLAN 9.7e – volume in the app.

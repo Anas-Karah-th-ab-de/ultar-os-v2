@@ -1,31 +1,21 @@
-# Server agent – integration notes (store and updates without an account)
+# Store and updates without an account – server and device side (`ultraos-server`, `ultar-cloud`)
 
-Date: 2026-11-23. Implements DESKTOP-SPEC §12.5: **store and system updates work without an Ultar
-account; premium apps and gated update channels need a token and an entitlement.**
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (tests of 2026-11-23; nothing re-run for this document)
 
-Nothing in `/home/claude/ultar-os-v2` or `/home/claude/ultar-os` was changed. Everything is in
-`/home/claude/agents/server/`.
+## Purpose
 
-## 1. What is here
+Implements DESKTOP-SPEC §12.5: **store and system updates work without an Ultar account; premium apps and
+gated update channels need a token and an entitlement.** The reference for every endpoint as it is today is
+`server/ultraos-server/API.md`, for operation `server/ultraos-server/DEPLOY.md`. This document keeps what those
+two do not hold: the design decisions of the rework of 2026-11-23, the device side, and the developer's
+threat review of the public endpoints. Its statements are those of 2026-11-23; the paths were checked at
+4eee87dd, the single statements were **not** checked again one by one (the server has since reached schema 4
+with device identity and the mesh key binding, see `API.md` §3a and §4).
 
-| Directory | Origin | State |
-|---|---|---|
-| `ultraos-server/` | copy of `server/ultraos-server` | reworked: library + binary, v0.7.0 |
-| `ultar-cloud/` | copy of `system/services/ultar-cloud` | rewritten (typed errors, signed-out store/updates, locales) |
-| `ultar-pkg/` | copy of `system/core/ultar-pkg` | **two additions only** (`install_at`, `valid_id`) + tests; rest unchanged |
-| `e2e/` | new, test-only crate | device client against the real server |
-| `deps/ultar-vpn`, `deps/ultar-sprache` | copies | only `Cargo.toml` made standalone |
-| `deps/ultar-i18n` | copy | unchanged |
+## Structure
 
-Path dependencies to fix on integration: `ultar-cloud` → `../deps/ultar-vpn`, `../ultar-pkg`,
-`../deps/ultar-i18n`; `ultar-pkg` → `../deps/ultar-sprache`; `e2e` → all three plus
-`../ultraos-server`. Every crate has an empty `[workspace]` table to remove.
+### Server modules (`server/ultraos-server/src`)
 
-## 2. Server (`ultraos-server`)
-
-Documents: `API.md` (every endpoint), `DEPLOY.md` (operation, migration, admin commands).
-
-### Modules
 | Module | Purpose |
 |---|---|
 | `lib.rs` | `Config`, `AppState::new(config, clock)`, `router(state)`, `serve(listener, state, shutdown)` |
@@ -39,7 +29,8 @@ Documents: `API.md` (every endpoint), `DEPLOY.md` (operation, migration, admin c
 | `accounts`, `signal`, `verbund`, `auth` | endpoints of the first release (kept) |
 | `error` | `ApiError` → `{"error":"<code>"}` |
 
-### Decisions made while implementing (please confirm or overrule)
+### Decisions
+
 1. **Channels:** `stable` and `beta` open, `preview` and `lts` gated; channels that already had
    releases in an existing database stay open. Unknown channel → `not_found`.
 2. **No administrative HTTP interface.** Entitlements and publishing only through the local
@@ -62,6 +53,7 @@ Documents: `API.md` (every endpoint), `DEPLOY.md` (operation, migration, admin c
 8. Body limit 16 KiB (was the framework default of 2 MiB).
 
 ### Migration
+
 `PRAGMA user_version` 0 → 1 in one transaction. Tested against `tests/fixtures/old-v0.sqlite`,
 which was produced by **building and running the original server code** (v0.1.0 from the repo):
 account, device, number, WireGuard peer and Verbund device created through its HTTP API; two
@@ -69,7 +61,7 @@ store apps and four releases inserted with SQL. Also tested from the old schema 
 (unit tests), with a half-applied column, twice in a row, and against a newer file (refused,
 untouched).
 
-## 3. Device side (`ultar-cloud`)
+### Device side (`system/services/ultar-cloud`)
 
 ```rust
 let cloud = ultar_cloud::client();                 // stored server address; token only if present
@@ -103,7 +95,100 @@ let text = messages::describe(&translator, &err, Subject::App);   // "Sign in to
 `ultar-pkg` additions: `install_at(uap, trusted_dir, root)` (`install` = root `/`) and
 `valid_id` (a signed manifest may not choose a directory outside the app area).
 
-## 4. Tests (run three times, identical results; `cargo 1.97.0`, `-j1`)
+## Behaviour and limits
+
+### Threat review of the public endpoints
+
+This is a developer's review, **not an audit**. No external party has tested this code.
+
+##### What an anonymous attacker can do
+- **Read everything public:** the whole catalogue including which apps are premium, descriptions,
+  permissions, version history and file hashes; every free package in every published version
+  (the `version` parameter also serves old, possibly vulnerable versions); every image of the
+  open channels.
+- **Learn what exists behind the gates:** a gated channel or gated release answers `401`, a
+  missing one `404`. Names of gated channels and ids of gated releases are therefore
+  discoverable (not their content or metadata).
+- **Use bandwidth:** limits count requests, not bytes. One address gets 30 downloads at once and
+  20 per minute; many addresses multiply that. Slow readers hold a connection open; the server
+  has no per-client connection cap and no write timeout of its own.
+- **Degrade the rate limiter for newcomers:** more than 50 000 active client keys within a
+  window push new clients into one shared bucket per class. Known clients keep their own.
+- **Hit legitimate users behind one address:** carrier-grade NAT puts many devices behind one
+  IPv4 address; they share one budget and may see `rate_limited` earlier. Limits are settable.
+- **Create accounts and guess passwords:** registration needs no proof (10 at once, then 6 per
+  minute per address; each costs an Argon2 computation). There is no lockout per account, only
+  the per-address limit. Whether a username exists can be found out (register answers
+  `username_taken`; login answers faster for unknown names).
+- **Read relay counters** at `/v1/verbund/statistik`.
+
+##### What an anonymous attacker cannot do (each point has a test)
+- Get a premium package, a gated image or gated release metadata – not with `Range`, validators,
+  the `version` parameter, the old listing, file digests as ids, or forged, expired or
+  foreign-key tokens.
+- Read any file outside the file store or the database file (20 traversal variants).
+- Change SQL (parameters everywhere; `LIKE` wildcards escaped).
+- Grant itself an entitlement (no such interface over HTTP).
+- Pick its own rate-limit bucket with `X-Forwarded-For` (believed only from configured proxies,
+  right-most entry).
+- Cause personal data to be stored: public endpoints write nothing; client addresses live only
+  in memory and are dropped when the bucket is full again (≤ window + 10 s); logs hold no
+  address, username or search text.
+
+##### What someone who controls the server (or the connection) can and cannot do
+- **Cannot** make a device install an unsigned or re-signed package, or a genuine package of a
+  different app under another id (tested end to end). Images: the client hands out root hash and
+  signature; verification is the updater's job (not part of this work).
+- **Can** withhold updates, and can offer an **older, genuinely signed version** – the device does
+  not yet refuse downgrades. Can lie in catalogue metadata; in particular the "verified
+  publisher" badge is the server's statement, not derived from the signing key.
+- With the token key (`ULTRAOS_SECRET`) every session can be forged. Tokens are stateless for
+  30 days and cannot be revoked one by one. Entitlement revocation, in contrast, is immediate.
+
+### Named as necessary before production (2026-11-23)
+
+1. TLS termination with the adjusted Caddy configuration, verified on a staging host (header and
+   idle timeouts, body limit, `Range`/`ETag` and WebSockets through the proxy). If a CDN sits in
+   front: forward the real client address and close the origin to everything else (DEPLOY.md §4).
+2. Backups of database and file store, off-site, with a tested restore.
+3. Monitoring and alerting: health, 5xx and 429 rates, disk space, certificate expiry.
+4. An external penetration test (authentication, signalling, relay, public endpoints).
+5. Bandwidth and connection limits per client at the proxy or firewall.
+6. Per-account login throttling or lockout; a way to end sessions (password change, logout).
+
+### Limits
+
+- **No payment logic and no price fields** (as specified). No endpoint for account deletion or
+  password change (§12.1) – outside this task.
+- **Deployment files not executed here:** `deploy/ultraos.service`, both Caddyfiles,
+  `docker-compose.yml`, `Dockerfile`, `install.sh` and the new `deploy/ultraos-admin` wrapper
+  were edited/written but could not be run (no systemd service, no Caddy; Docker not tried).
+- **Device side:** no resume of interrupted downloads (the server supports `Range`; the client
+  starts over); no updater that verifies and applies an image (download + hash only);
+  `update_check` sends the compile-time architecture and edition `any`; offline/USB store source
+  and signed catalogue (§7.3) not built; no store UI. The free functions in `device.rs`
+  (`register`, `store_install` …) are thin wrappers over tested `Client` methods but were not
+  executed themselves, because they read and write fixed paths under `/data/ultar` and `/run/ultar`.
+  `ucloud` has no tests.
+- **Existing code left as it was:** `verbund.rs` keeps German identifiers, JSON fields and error
+  texts (protocol in the field); its relay loop was split into functions and has one forwarding /
+  isolation test and one refusal test, no load or chaos test. `ultar-pkg` (apart from the two
+  additions), `ultar-vpn` and `ultar-sprache` keep German identifiers and `String` errors.
+  `ultar-cloud::device_id` still reads `/proc/cmdline` and a `/sys/…` path directly (rule: HAL only).
+- **Not pure Rust / static:** the server uses bundled SQLite (C) via `rusqlite`; `ultar-cloud`
+  uses `ring` through rustls. Both were dependencies before.
+- **Scaling limits:** one SQLite connection behind a mutex, used from async handlers; search is
+  a substring scan; rate-limit state is per process (no sharing between several instances).
+- **Timeouts:** no server-side read/write timeouts for HTTP (left to the proxy).
+- **Token comparison:** HMAC verification uses the constant-time `verify_slice`; timing was not
+  measured.
+- **Texts:** Arabic and German wording written by the agent, not reviewed by a native speaker.
+- **Not audited.** See §5.
+
+## Verification
+
+Recorded on 2026-11-23 (run three times, identical results; `cargo 1.97.0`, `-j1`). The end-to-end crate of
+that time is `server/cloud-e2e` today.
 
 `cargo fmt --check` clean and `cargo clippy --all-targets -- -D warnings` clean for all four crates.
 
@@ -131,7 +216,7 @@ tests: switching off identifier validation (`valid_ident`). Traversal is still b
 because files are found only through the database and are named by SHA-256; the validation is a
 second layer covered by unit tests only.
 
-### Measured (release build, loopback, shared 2-core machine, `curl` per request incl. process start)
+#### Measured (release build, loopback, shared 2-core machine, `curl` per request incl. process start)
 | Request | Result |
 |---|---|
 | Catalogue page, 5 000 apps | median 4.2 ms, p95 5.5 ms |
@@ -141,90 +226,6 @@ second layer covered by unit tests only.
 | Range, last 1 MiB of 200 MiB | 1.2 ms |
 | Binary size | 6.3 MB |
 
-## 5. Threat review of the public endpoints
+## Open
 
-This is a developer's review, **not an audit**. No external party has tested this code.
-
-### What an anonymous attacker can do
-- **Read everything public:** the whole catalogue including which apps are premium, descriptions,
-  permissions, version history and file hashes; every free package in every published version
-  (the `version` parameter also serves old, possibly vulnerable versions); every image of the
-  open channels.
-- **Learn what exists behind the gates:** a gated channel or gated release answers `401`, a
-  missing one `404`. Names of gated channels and ids of gated releases are therefore
-  discoverable (not their content or metadata).
-- **Use bandwidth:** limits count requests, not bytes. One address gets 30 downloads at once and
-  20 per minute; many addresses multiply that. Slow readers hold a connection open; the server
-  has no per-client connection cap and no write timeout of its own.
-- **Degrade the rate limiter for newcomers:** more than 50 000 active client keys within a
-  window push new clients into one shared bucket per class. Known clients keep their own.
-- **Hit legitimate users behind one address:** carrier-grade NAT puts many devices behind one
-  IPv4 address; they share one budget and may see `rate_limited` earlier. Limits are settable.
-- **Create accounts and guess passwords:** registration needs no proof (10 at once, then 6 per
-  minute per address; each costs an Argon2 computation). There is no lockout per account, only
-  the per-address limit. Whether a username exists can be found out (register answers
-  `username_taken`; login answers faster for unknown names).
-- **Read relay counters** at `/v1/verbund/statistik`.
-
-### What an anonymous attacker cannot do (each point has a test)
-- Get a premium package, a gated image or gated release metadata – not with `Range`, validators,
-  the `version` parameter, the old listing, file digests as ids, or forged, expired or
-  foreign-key tokens.
-- Read any file outside the file store or the database file (20 traversal variants).
-- Change SQL (parameters everywhere; `LIKE` wildcards escaped).
-- Grant itself an entitlement (no such interface over HTTP).
-- Pick its own rate-limit bucket with `X-Forwarded-For` (believed only from configured proxies,
-  right-most entry).
-- Cause personal data to be stored: public endpoints write nothing; client addresses live only
-  in memory and are dropped when the bucket is full again (≤ window + 10 s); logs hold no
-  address, username or search text.
-
-### What someone who controls the server (or the connection) can and cannot do
-- **Cannot** make a device install an unsigned or re-signed package, or a genuine package of a
-  different app under another id (tested end to end). Images: the client hands out root hash and
-  signature; verification is the updater's job (not part of this work).
-- **Can** withhold updates, and can offer an **older, genuinely signed version** – the device does
-  not yet refuse downgrades. Can lie in catalogue metadata; in particular the "verified
-  publisher" badge is the server's statement, not derived from the signing key.
-- With the token key (`ULTRAOS_SECRET`) every session can be forged. Tokens are stateless for
-  30 days and cannot be revoked one by one. Entitlement revocation, in contrast, is immediate.
-
-### To do before production
-1. TLS termination with the adjusted Caddy configuration, verified on a staging host (header and
-   idle timeouts, body limit, `Range`/`ETag` and WebSockets through the proxy). If a CDN sits in
-   front: forward the real client address and close the origin to everything else (DEPLOY.md §4).
-2. Backups of database and file store, off-site, with a tested restore.
-3. Monitoring and alerting: health, 5xx and 429 rates, disk space, certificate expiry.
-4. An external penetration test (authentication, signalling, relay, public endpoints).
-5. Bandwidth and connection limits per client at the proxy or firewall.
-6. Per-account login throttling or lockout; a way to end sessions (password change, logout).
-7. Downgrade protection on the device (refuse versions older than the installed one).
-8. Load test with real image sizes and many concurrent downloads.
-
-## 6. Not done / not tested (honest list)
-- **No payment logic and no price fields** (as specified). No endpoint for account deletion or
-  password change (§12.1) – outside this task.
-- **Deployment files not executed here:** `deploy/ultraos.service`, both Caddyfiles,
-  `docker-compose.yml`, `Dockerfile`, `install.sh` and the new `deploy/ultraos-admin` wrapper
-  were edited/written but could not be run (no systemd service, no Caddy; Docker not tried).
-- **Device side:** no resume of interrupted downloads (the server supports `Range`; the client
-  starts over); no updater that verifies and applies an image (download + hash only);
-  `update_check` sends the compile-time architecture and edition `any`; offline/USB store source
-  and signed catalogue (§7.3) not built; no store UI. The free functions in `device.rs`
-  (`register`, `store_install` …) are thin wrappers over tested `Client` methods but were not
-  executed themselves, because they read and write fixed paths under `/data/ultar` and `/run/ultar`.
-  `ucloud` has no tests.
-- **Existing code left as it was:** `verbund.rs` keeps German identifiers, JSON fields and error
-  texts (protocol in the field); its relay loop was split into functions and has one forwarding /
-  isolation test and one refusal test, no load or chaos test. `ultar-pkg` (apart from the two
-  additions), `ultar-vpn` and `ultar-sprache` keep German identifiers and `String` errors.
-  `ultar-cloud::device_id` still reads `/proc/cmdline` and a `/sys/…` path directly (rule: HAL only).
-- **Not pure Rust / static:** the server uses bundled SQLite (C) via `rusqlite`; `ultar-cloud`
-  uses `ring` through rustls. Both were dependencies before.
-- **Scaling limits:** one SQLite connection behind a mutex, used from async handlers; search is
-  a substring scan; rate-limit state is per process (no sharing between several instances).
-- **Timeouts:** no server-side read/write timeouts for HTTP (left to the proxy).
-- **Token comparison:** HMAC verification uses the constant-time `verify_slice`; timing was not
-  measured.
-- **Texts:** Arabic and German wording written by the agent, not reviewed by a native speaker.
-- **Not audited.** See §5.
+- No line of `docs/OFFEN-PLAN.md` covers the server's list "before production" above.

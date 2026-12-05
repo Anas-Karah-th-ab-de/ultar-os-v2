@@ -1,11 +1,54 @@
 # ultar-sheet – die Tabellenkalkulation
 
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Modul-, Ablauf- und Fenstertests; wo zuletzt gelaufen, ist nicht festgehalten)
+
+## Zweck
+
+Die Tabellenkalkulation des Systems (App-Kennung `sheet`): öffnet, bearbeitet und speichert `.xlsx` und `.csv`,
+rechnet Formeln und zeigt ein Blatt auch von rechts nach links.
+
+## Aufbau
+
 Crate `apps/ultar-sheet` (lib `ultar_sheet` + bin `ultar-sheet`), Manifest-ID `sheet`. Die Dateiformate
 und die Rechenmaschine liegen in `apps/ultar-office` (`sheet.rs`, `calc.rs`, `sheet_edit.rs`,
 `sheet_find.rs`, `sheet_refs.rs`, `numfmt.rs`, `xlsx.rs`); die App selbst enthält Oberfläche,
 Bearbeitung, Dateien, Wiederherstellung und den Agenten-Zugang.
 
-## Was sie kann
+### Manifest, Bus und „Öffnen mit“
+
+`ultar-app.toml`: `[open] schemes = ["files"]`, `multi_window = true`; Rechte `home/documents/
+downloads/desktop/removable` lesen+schreiben, `bus = ["mesh.set_activity"]`, kein Netz.
+Start: `ultar-sheet [URI]`; Optionen `--compositor --bus --areas --recover --lang --light --touch`.
+Bus-Regel `app.sheet` (`rootfs/etc/ultar/bus-policy.toml`): `launcher.pick`, `launcher.file_offer`,
+`launcher.file_discard`, `launcher.save_begin`, `launcher.save_end` (`pass_fd` für `file_offer`, `file_discard`, `save_begin`); im Manifest `bus = ["mesh.set_activity"]`.
+Der Starter bindet die Dateibereiche unter `/areas/<name>`. Aus „Dateien“ geöffnet wird `.xlsx`/`.csv` über die
+System-App des Dateityps (`system_app_of_uri` in `ultar-bus`: → `sheet`), solange die Person für die Art `documents`
+keine installierte App gewählt hat.
+
+### Agenten-Aktionen
+
+Im Manifest `[agent]`: `open`, `read_range` ohne Rückfrage; `write_range` und `add_sheet` nur nach
+Bestätigung des Nutzers (Dialog mit Bereich/Anzahl bzw. Blattname), jede Änderung ist **ein**
+Rückgängig-Schritt. In der Bibliothek als typisierte Schnittstelle (`agent.rs`: `Request`/`Reply`).
+Einen Bus-Vertrag für App-Aktionen gibt es nicht; `agent.rs` ist die typisierte Schnittstelle plus Manifest.
+
+### Verbund
+
+Die App meldet über `mesh.set_activity` (`Activity{app, title, uri, file}`) die offene Arbeitsmappe,
+das aktive Blatt und die aktive Zelle: `files://<bereich>/<pfad>#sheet=<NAME>&cell=<B7>`. Gemeldet
+wird bei Dateiwechsel, Blattwechsel und Zellwechsel (nur wenn sich Datei, Blatt oder Zelle
+gegenüber der letzten Meldung geändert haben). Die Gegenseite öffnet dieselbe URI und springt an die Stelle. Dateien außerhalb eines
+Bereichs (nur lokal) werden nicht gemeldet.
+
+### Einbindung
+
+Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm/make-vmware.sh`,
+`tools/release/build-a30.sh` (Eintrag `ultar-sheet`); `system/core/ultar-launcher/tests/app_manifests.rs`
+(Liste der Manifeste); in `apps/ultar-office`: `calc.rs`, `sheet_refs.rs`, `sheet_edit.rs`,
+`sheet_find.rs`, `numfmt.rs`, `sheet.rs`, `xlsx.rs`.
+
+## Verhalten und Grenzen
+
 - **Dateien**: `.xlsx` und `.csv` (UTF-8 und Windows-1256; Trennzeichen und Zeilenende werden beim
   Öffnen erkannt und beim Speichern beibehalten), Neu, Speichern, Speichern unter, Frage bei
   ungespeicherten Änderungen, atomares Speichern (Temp-Datei + Umbenennen), Grenze 64 MiB
@@ -28,69 +71,50 @@ Bearbeitung, Dateien, Wiederherstellung und den Agenten-Zugang.
   Zahlen bleiben links-nach-rechts gesetzt).
 - **Größenklassen**: kompakt, mittel, breit (Werkzeuge bei kompakt in einem unteren Blatt), dunkel
   und hell, Zustände leer, lädt, beschädigt, zu groß. Sprachen ar, en, de (`locales/`).
+- **Öffnen und Speichern unter**: mit Bus über die Systemauswahl (`launcher.pick`, `platform/ultar-pick`): „Öffnen“
+  gibt die gewählte Arbeitsmappe zum Bearbeiten (Strg+S speichert in sie), „Speichern unter“ und das erste Speichern
+  einer neuen Mappe eine neue `.xlsx`/`.csv`/`.txt`/`.tsv`. Ohne Bus (Tests) bleibt die Namensfrage im Bereich
+  Dokumente. Einzelheiten: `docs/integration/file-picker.md`.
 
-## Sicherheit (Zelle)
+### Sicherheit (Zelle)
+
 - Die App sieht nur ihre Bereiche unter `/areas/<name>` (`--areas` / `ULTAR_AREAS`); Dateinamen werden
   geprüft (kein `/`, `..`, NUL, Steuerzeichen), Aufruf-URIs (`files://bereich/pfad#sheet=…&cell=…`)
   werden als feindliche Eingabe behandelt (`place.rs`, Tests mit Umgehungsversuchen).
 - xlsx wird mit festen Grenzen gelesen (Teil einer Zip-Datei höchstens 256 MiB, höchstens 4 Mio. Zellen); kaputte Dateien
   führen zu `DocError`, nie zu Panik. Kein Netz, kein Hintergrundbetrieb.
 
-## Geräte-Mesh (B4)
-Die App meldet über `mesh.set_activity` (`Activity{app, title, uri, file}`) die offene Arbeitsmappe,
-das aktive Blatt und die aktive Zelle: `files://<bereich>/<pfad>#sheet=<NAME>&cell=<B7>`. Gemeldet
-wird bei Dateiwechsel, Blattwechsel und Zellwechsel (nur wenn sich Datei, Blatt oder Zelle
-gegenüber der letzten Meldung geändert haben). Die Gegenseite öffnet dieselbe URI und springt an die Stelle. Dateien außerhalb eines
-Bereichs (nur lokal) werden nicht gemeldet.
+### Grenzen
 
-## Manifest und „Öffnen mit“
-`ultar-app.toml`: `[open] schemes = ["files"]`, `multi_window = true`; Rechte `home/documents/
-downloads/desktop/removable` lesen+schreiben, `bus = ["mesh.set_activity"]`, kein Netz.
-Start: `ultar-sheet [URI]`; Optionen `--compositor --bus --areas --recover --lang --light --touch`.
-
-## Agenten-Aktionen
-Im Manifest `[agent]`: `open`, `read_range` ohne Rückfrage; `write_range` und `add_sheet` nur nach
-Bestätigung des Nutzers (Dialog mit Bereich/Anzahl bzw. Blattname), jede Änderung ist **ein**
-Rückgängig-Schritt. In der Bibliothek als typisierte Schnittstelle (`agent.rs`: `Request`/`Reply`).
-
-## Offen / ehrliche Grenzen
-1. **Agenten-Weg**: es gibt noch keinen Bus-Vertrag für App-Aktionen; `agent.rs` ist die typisierte
-   Schnittstelle plus Manifest. Der Anschluss an den Bus fehlt (Besitzer: Agenten-Dienst).
-2. **Launcher**: Dateibereiche binden (`/areas/<name>`), Standard-App „Tabelle“ für `.xlsx/.csv` in
-   Files (`FileKind::default_app`), Bus-Richtlinie für `mesh.set_activity` freischalten.
-3. **Kursiv** wird gespeichert und in xlsx geschrieben, aber nicht gezeichnet (keine kursive Schrift).
-4. **Rückgängig** deckt Zellen, Formate, Zeilen/Spalten, Sortieren, Blätter sowie Spaltenbreite,
+- **Kursiv** wird gespeichert und in xlsx geschrieben, aber nicht gezeichnet (keine kursive Schrift).
+- **Rückgängig** deckt Zellen, Formate, Zeilen/Spalten, Sortieren, Blätter sowie Spaltenbreite,
    Zeilenhöhe, Fixierung und RTL-Umschaltung ab; ein ganzes Ziehen an einer Spalten- oder
    Zeilenkante ist ein Schritt.
-5. Ausschneiden = Kopieren + sofortiges Leeren (nicht „beim Einfügen verschieben“).
-6. Touch: Bereichsauswahl über den umschaltbaren Knopf „Erweitern“ (Tippen wählt, Ziehen scrollt,
+- Ausschneiden = Kopieren + sofortiges Leeren (nicht „beim Einfügen verschieben“).
+- Touch: Bereichsauswahl über den umschaltbaren Knopf „Erweitern“ (Tippen wählt, Ziehen scrollt,
    zweites Tippen bearbeitet).
-7. Textfarbe und Füllung sind feste Farbfolgen, keine Farbwähler. Blattnamen dürfen kein `'` enthalten.
-8. **Dateiwähler**: im System gibt es keinen (kein Wähler/Picker in `apps/*`, `platform/ultar-ui`
-   oder `ultar-launcher`; gesucht nach chooser/picker/open-with). „Öffnen“ nimmt daher einen
-   Dateinamen aus Dokumente; die App startet sonst mit einer URI (Files über `launcher.resolve`).
-   Die App ist über `[open] schemes = ["files"]` Kandidat für die Art `documents`; der Launcher
-   unterscheidet dort aber nicht nach Endung (`kind_of_uri`: xlsx/csv, docx, pdf sind alle
-   `Documents`, Standard-App `documents`). „Standard für .xlsx/.csv“ braucht eine eigene Art im
-   Bus-Vertrag (`ultar-bus` `launcher::Kind`) – nicht Teil dieses Pakets.
-9. Die xlsx-Prüfdateien sind `openpyxl-sample.xlsx` (Fremdschreiber) und `excel-like.xlsx` (von Hand
+- Textfarbe und Füllung sind feste Farbfolgen, keine Farbwähler. Blattnamen dürfen kein `'` enthalten.
+- Die xlsx-Prüfdateien sind `openpyxl-sample.xlsx` (Fremdschreiber) und `excel-like.xlsx` (von Hand
    nach Excel-Aufbau gebaut, `gen_fixtures.py`); keine mit echtem Excel/LibreOffice gespeicherte Datei.
-10. Leistung nur im Debug-Build gemessen (Kopfzeile des Tests), kein Lauf auf echtem Gerät.
+- Leistung nur im Debug-Build gemessen (Kopfzeile des Tests), kein Lauf auf echtem Gerät.
+- Eine gewählte Arbeitsmappe wird im Faden des Fensters gelesen (eine URI im Hintergrund).
 
-## Tests
+## Prüfung
+
 - `cargo test -p ultar-office`: Formeln (`tests/sheet_formulas.rs`), Bearbeiten (`tests/sheet_edit.rs`),
   xlsx hin und zurück mit eigener Datei und beiden Prüfdateien (`tests/xlsx_fixtures.rs`).
 - `cargo test -p ultar-sheet`: Modultests (Auswahl, Gitter, Datei, Wiederherstellung, Orte),
-  `tests/flow.rs` (17 Abläufe: Öffnen/Speichern, Bearbeiten, Rückgängig, Blätter, Agent),
-  `tests/window.rs` + `tests/window_input.rs` (16: Fenster ar/en × dunkel/hell × kompakt/breit,
+  `tests/flow.rs` (18 Abläufe: Öffnen/Speichern, Bearbeiten, Rückgängig, Blätter, Agent),
+  `tests/window.rs` + `tests/window_input.rs` (7 + 10: Fenster ar/en × dunkel/hell × kompakt/breit,
   Maus, Touch, Wiederherstellung, Zustände, 100 000 Zeilen Bildlauf unter 100 ms je Bild im
   Debug-Build, bestes von drei Durchläufen),
+  `tests/pick.rs` (3: Öffnen und Bearbeiten in der gewählten Datei, Speichern unter, ohne Auswahl),
   `tests/locales.rs` (Kataloge ar/en/de vollständig und gleich).
 - Bilder: `ULTAR_SHEET_SHOTS=<ordner>` schreibt die Fensterbilder des Tests.
 - `cargo test -p ultar-launcher --test app_manifests` prüft das Manifest.
+- Nicht gelaufen: am Gerät oder auf dem Ultar-Kern.
 
-## Änderungen außerhalb der App
-Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm/make-vmware.sh`,
-`tools/release/build-a30.sh` (Eintrag `ultar-sheet`); `system/core/ultar-launcher/tests/app_manifests.rs`
-(Liste der Manifeste); in `apps/ultar-office`: neue Dateien `calc.rs`, `sheet_refs.rs`, `sheet_edit.rs`,
-`sheet_find.rs`, `numfmt.rs`, Änderungen an `sheet.rs`, `xlsx.rs`, `lib.rs`.
+## Offen
+
+- siehe OFFEN-PLAN 9.2a – `launcher.pick` mit echtem „Dateien“-Fenster.
+- siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
