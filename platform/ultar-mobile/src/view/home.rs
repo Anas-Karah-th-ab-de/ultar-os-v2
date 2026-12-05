@@ -1,6 +1,7 @@
-//! The home screen: brand mark and dot-matrix clock, the date line with the Hijri date, the
-//! cards "next" and "device", the search, the app grid in pages with dots, the dock and the
-//! navigation bar.
+//! The home screen, after the phone of the first Ultar OS: the search at the top, brand mark
+//! and dot-matrix clock with the date line and the Hijri date, the cards "next" and "device",
+//! the app grid in pages with dots, and the favourites row at the bottom (the dock). Recent
+//! apps come up with a swipe from the bottom edge.
 
 use super::{app_label, bars, clock, metrics, per_page, Builder};
 use crate::click::Click;
@@ -23,9 +24,9 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
         .padding(Padding::symmetric(Space::S16, Space::S8))
         .gap(Space::S12);
     let main = b.flex(root, main, Sizing::grow(1))?;
+    search(b, main)?;
     header(b, main, m)?;
     cards(b, main, m)?;
-    search(b, main)?;
     grid(b, main, m)?;
     dock(b, main, m)?;
     Ok(())
@@ -165,7 +166,7 @@ pub fn cell_rows(b: &mut Builder<'_>, parent: NodeId, apps: &[App]) -> Result<()
     Ok(())
 }
 
-/// The dock: the four apps that stay on every page.
+/// The favourites row (dock): the four apps that stay on every page.
 fn dock(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> {
     let flex = Flex::row()
         .main(MainAlign::SpaceBetween)

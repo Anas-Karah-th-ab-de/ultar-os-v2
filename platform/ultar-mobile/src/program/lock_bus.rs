@@ -1,12 +1,18 @@
 //! The phone lock screen on the bus: it offers `lock.lock`, asks the authentication service
 //! (`auth.users`, `auth.verify`), tells the session service who signed in, and counts the
-//! waiting notifications per app (never their content).
+//! waiting notifications per app (never their content). It follows the person's look
+//! (`settings.changed`), what the start proved (`security.state`, for the line "encrypted")
+//! and whether the mobile network can carry an emergency call (`call.state`); the emergency
+//! call itself carries no number (`call.emergency`).
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 use ultar_bus::messages::auth::{self, Method, Outcome, Secret, UserInfo};
 use ultar_bus::messages::lock::{Lock, SERVICE};
+use ultar_bus::messages::call::{CallState, Cellular, Emergency};
+use ultar_bus::messages::security::SecurityFacts;
+use ultar_bus::messages::settings::Changed;
 use ultar_bus::messages::{notify, power, session};
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
 
@@ -23,6 +29,9 @@ pub struct LockLink {
     dismissed: Option<TypedSubscription<notify::Dismissed>>,
     /// Waiting notifications: id → app.
     notes: BTreeMap<u64, String>,
+    changed: Option<TypedSubscription<Changed>>,
+    facts: Option<TypedSubscription<SecurityFacts>>,
+    calls: Option<TypedSubscription<CallState>>,
 }
 
 impl std::fmt::Debug for LockLink {
@@ -42,11 +51,14 @@ impl LockLink {
         let dismissed = client.subscribe().ok();
         let notes = BTreeMap::new();
         Some(LockLink {
-            client,
             endpoint,
             posted,
             dismissed,
             notes,
+            changed: client.subscribe().ok(),
+            facts: client.subscribe().ok(),
+            calls: client.subscribe().ok(),
+            client,
         })
     }
 
@@ -71,6 +83,40 @@ impl LockLink {
             changed |= self.notes.remove(&d.id).is_some();
         }
         changed
+    }
+
+    /// Reads the look once (start).
+    pub fn read_look(&self, look: &mut super::look::Follow) {
+        look.read(&self.client);
+    }
+
+    /// Follows the look; `true` when it changed.
+    pub fn poll_look(&self, look: &mut super::look::Follow) -> bool {
+        look.poll(&self.changed)
+    }
+
+    /// The last `security.state`, when a new one came.
+    pub fn poll_facts(&self) -> Option<SecurityFacts> {
+        let mut last = None;
+        while let Some(Ok(Some(f))) = self.facts.as_ref().map(|s| s.try_recv()) {
+            last = Some(f);
+        }
+        last
+    }
+
+    /// The mobile network's availability, when a new call state came.
+    pub fn poll_cellular(&self) -> Option<Cellular> {
+        let mut last = None;
+        while let Some(Ok(Some(c))) = self.calls.as_ref().map(|s| s.try_recv()) {
+            last = Some(c.lines.cellular);
+        }
+        last
+    }
+
+    /// Starts the emergency call (the call service dials the configured number); `false`
+    /// when it could not.
+    pub fn emergency(&self) -> bool {
+        self.client.call(&Emergency {}, CALL).is_ok()
     }
 
     /// The next `lock.lock` request; other methods are refused.
@@ -119,5 +165,27 @@ impl LockLink {
             };
             client.call(&request, VERIFY).ok().map(|r| r.outcome)
         }
+    }
+}
+
+/// Whether the mobile network can carry an emergency call now (a SIM is not needed; a radio
+/// that is off or missing cannot).
+pub fn can_call_emergency(cellular: Cellular) -> bool {
+    matches!(
+        cellular,
+        Cellular::Ready | Cellular::EmergencyOnly | Cellular::NoSim | Cellular::NoNetwork
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_emergency_call_is_offered_only_with_a_radio() {
+        assert!(!can_call_emergency(Cellular::NoModem));
+        assert!(!can_call_emergency(Cellular::Airplane));
+        assert!(can_call_emergency(Cellular::NoSim));
+        assert!(can_call_emergency(Cellular::EmergencyOnly));
     }
 }

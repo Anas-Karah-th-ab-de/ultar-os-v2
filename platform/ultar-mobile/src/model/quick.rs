@@ -30,17 +30,21 @@ pub enum Toggle {
     /// Device mesh (large tile; only with the mesh service). Its state lives in the mesh
     /// model, not in [`Quick`].
     Mesh,
+    /// Dark theme (on) or light theme (off): the person's choice `appearance.theme` through
+    /// `ultar-look`; "on" follows the theme in effect.
+    Dark,
 }
 
 impl Toggle {
     /// Every switch in the order of the quick settings.
-    pub const ALL: [Toggle; 11] = [
+    pub const ALL: [Toggle; 12] = [
         Toggle::Wifi,
         Toggle::MobileData,
         Toggle::Mesh,
         Toggle::Bluetooth,
         Toggle::Airplane,
         Toggle::Dnd,
+        Toggle::Dark,
         Toggle::NightLight,
         Toggle::Saver,
         Toggle::Location,
@@ -62,6 +66,7 @@ impl Toggle {
             Toggle::Vpn => IconId::Vpn,
             Toggle::Torch => IconId::Sun,
             Toggle::Mesh => IconId::Mesh,
+            Toggle::Dark => IconId::Contrast,
         }
     }
 
@@ -79,6 +84,7 @@ impl Toggle {
             Toggle::Vpn => "mobile.qs.vpn",
             Toggle::Torch => "mobile.qs.torch",
             Toggle::Mesh => "mobile.qs.mesh",
+            Toggle::Dark => "mobile.qs.dark",
         }
     }
 
@@ -88,9 +94,20 @@ impl Toggle {
     }
 }
 
-/// What the phone has (decides which tiles are shown).
+/// What the phone has (decides which tiles are shown: a tile without the ability behind it
+/// is not shown at all – UI plan L2, B10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Hardware {
+    /// A Wi-Fi adapter (`net.state`).
+    pub wifi: bool,
+    /// Radios airplane mode can switch (`net.state`).
+    pub airplane: bool,
+    /// A VPN can be used (`vpn.state`).
+    pub vpn: bool,
+    /// The panel's brightness can be set (the settings service named its key).
+    pub brightness: bool,
+    /// The sound server reported a volume (`audio.state`).
+    pub sound: bool,
     /// A modem with a SIM slot.
     pub modem: bool,
     /// A Bluetooth radio.
@@ -106,6 +123,11 @@ pub struct Hardware {
 impl Hardware {
     /// A phone with everything.
     pub const PHONE: Hardware = Hardware {
+        wifi: true,
+        airplane: true,
+        vpn: false,
+        brightness: true,
+        sound: true,
         modem: true,
         bluetooth: true,
         battery: true,
@@ -121,7 +143,10 @@ impl Hardware {
             Toggle::Saver => self.battery,
             Toggle::Torch => self.torch,
             Toggle::Mesh => self.mesh,
-            _ => true,
+            Toggle::Wifi => self.wifi,
+            Toggle::Airplane => self.airplane,
+            Toggle::Vpn => self.vpn,
+            Toggle::Dnd | Toggle::NightLight | Toggle::Location | Toggle::Dark => true,
         }
     }
 }
@@ -141,7 +166,8 @@ pub struct Quick {
 impl Default for Quick {
     fn default() -> Quick {
         Quick {
-            on: vec![Toggle::Wifi],
+            // Wi-Fi on, the dark theme (the standard "Ultar Noir")
+            on: vec![Toggle::Wifi, Toggle::Dark],
             brightness: 70,
             volume: 50,
             network: None,
@@ -181,6 +207,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn b10_a_tile_without_its_ability_is_not_shown() {
+        let none = Hardware {
+            wifi: false,
+            airplane: false,
+            vpn: false,
+            modem: false,
+            bluetooth: false,
+            battery: false,
+            torch: false,
+            mesh: false,
+            ..Hardware::PHONE
+        };
+        let (large, small) = Quick::shown(none);
+        assert!(large.is_empty(), "no Wi-Fi, no modem, no mesh: {large:?}");
+        assert_eq!(
+            small,
+            vec![
+                Toggle::Dnd,
+                Toggle::Dark,
+                Toggle::NightLight,
+                Toggle::Location
+            ]
+        );
+        let vpn = Hardware { vpn: true, ..none };
+        assert!(Quick::shown(vpn).1.contains(&Toggle::Vpn));
+    }
+
+    #[test]
     fn airplane_mode_turns_the_radios_off() {
         let mut q = Quick::default();
         q.set(Toggle::Bluetooth, true);
@@ -205,6 +259,7 @@ mod tests {
         let (large, small) = Quick::shown(Hardware::PHONE);
         assert_eq!(large.len(), 2);
         assert_eq!(small.len(), 8);
+        assert!(small.contains(&Toggle::Dark) && !small.contains(&Toggle::Vpn));
         let (large, _) = Quick::shown(Hardware {
             mesh: true,
             ..Hardware::PHONE

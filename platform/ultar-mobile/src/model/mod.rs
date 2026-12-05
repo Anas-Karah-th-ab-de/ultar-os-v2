@@ -4,6 +4,7 @@
 pub mod apps;
 pub mod mesh;
 pub mod quick;
+pub mod signs;
 pub mod time;
 
 use apps::App;
@@ -25,6 +26,14 @@ pub enum Screen {
     Search,
     /// The choice of the device that continues an app (board CompactMeshSend).
     Mesh,
+}
+
+/// What the quick settings show in place of their tiles (UI plan §3.4: a tile's arrow opens
+/// its list in the same sheet).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Panel {
+    /// The Wi-Fi networks (the shared model of `ultar-netui`).
+    Wifi,
 }
 
 /// Strength of a radio signal in bars 0–4; `None` = no connection.
@@ -134,6 +143,14 @@ pub struct Mobile {
     pub windows: Vec<Window>,
     /// Now in milliseconds since the epoch (notices end by it).
     pub now_ms: u64,
+    /// The recording marks and the shield (system state only, rule R8).
+    pub signs: signs::Signs,
+    /// What the network service reported (`net.state`; `None`: never reported).
+    pub net: Option<ultar_bus::messages::net::NetState>,
+    /// The Wi-Fi networks and the join running (`ultar-netui`, the desktop's model too).
+    pub wifi: ultar_netui::Wifi,
+    /// The list open in the quick settings, if any.
+    pub panel: Option<Panel>,
 }
 
 impl Default for Mobile {
@@ -158,6 +175,10 @@ impl Default for Mobile {
             mesh: mesh::Mesh::default(),
             windows: Vec::new(),
             now_ms: 0,
+            signs: signs::Signs::default(),
+            net: None,
+            wifi: ultar_netui::Wifi::default(),
+            panel: None,
         }
     }
 }
@@ -219,6 +240,10 @@ impl Mobile {
         if screen != Screen::Mesh {
             self.mesh.choice = None;
         }
+        if screen != Screen::Quick {
+            self.panel = None;
+            self.wifi.cancel_join();
+        }
         self.screen = screen;
     }
 
@@ -228,6 +253,8 @@ impl Mobile {
         self.power_menu = false;
         self.screen = Screen::Lock;
         self.query.clear();
+        self.panel = None;
+        self.wifi.cancel_join();
     }
 
     /// The person was recognised (password, PIN, fingerprint – checked by the platform).
@@ -236,8 +263,16 @@ impl Mobile {
         self.screen = Screen::Home;
     }
 
-    /// Back: closes what lies over the home screen.
+    /// Back: closes the password step, then the open list, then what lies over the home
+    /// screen.
     pub fn back(&mut self) {
+        if self.wifi.joining.is_some() {
+            self.wifi.cancel_join();
+            return;
+        }
+        if self.panel.take().is_some() {
+            return;
+        }
         match self.screen {
             Screen::Quick | Screen::Recents | Screen::Search | Screen::Mesh => {
                 self.go(Screen::Home)
@@ -420,6 +455,20 @@ mod tests {
             ["b", "x.started"].map(String::from).to_vec(),
             "a closed"
         );
+    }
+
+    #[test]
+    fn back_closes_the_password_step_then_the_list_then_the_sheet() {
+        let mut m = open();
+        m.go(Screen::Quick);
+        m.panel = Some(Panel::Wifi);
+        m.wifi.ask_password("KM", ultar_bus::messages::net::WifiSecurity::Wpa2Personal);
+        m.back();
+        assert!(m.wifi.joining.is_none() && m.panel == Some(Panel::Wifi));
+        m.back();
+        assert_eq!((m.panel, m.screen), (None, Screen::Quick));
+        m.back();
+        assert_eq!(m.screen, Screen::Home);
     }
 
     #[test]

@@ -1,6 +1,9 @@
 //! The quick settings, pulled down from the status bar: time and date with Settings and the
-//! power menu, the two large tiles (Wi-Fi, mobile data), the round switches in four columns,
-//! brightness and volume, the notifications, and the handle that closes them.
+//! power menu, who records now (with "Stop") and the shield's line when security needs the
+//! person, the large tiles (Wi-Fi, mobile data, mesh), the round switches in four columns,
+//! brightness and volume with their values, the notifications, and the handle that closes
+//! them. A tile's arrow opens its list in the same sheet (Wi-Fi, UI plan §3.4); only tiles
+//! with the ability behind them are shown (L2, B10).
 
 use super::home::small;
 use super::{metrics, Builder};
@@ -24,11 +27,16 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
         .gap(Space::S16);
     let main = b.add(root, Scroll::new().flex(main), Sizing::grow(1))?;
     header(b, main, m)?;
-    let (large, round) = Quick::shown(m.hardware);
-    large_tiles(b, main, m, &large)?;
-    round_tiles(b, main, m, &round)?;
-    sliders(b, main, m)?;
-    notes(b, main, m)?;
+    super::signs::section(b, main, m)?;
+    if m.panel == Some(crate::model::Panel::Wifi) {
+        super::wifi::panel(b, main, m)?;
+    } else {
+        let (large, round) = Quick::shown(m.hardware);
+        large_tiles(b, main, m, &large)?;
+        round_tiles(b, main, m, &round)?;
+        sliders(b, main, m)?;
+        notes(b, main, m)?;
+    }
     let handle = Brick::new(
         BrickKind::Handle {
             width: Space::S48.points(),
@@ -129,10 +137,10 @@ fn large_row(
             Label::key(t.key()),
         );
         b.click(pair, tile, Sizing::grow(1), Click::Toggle(*t))?;
-        let more_key = if *t == Toggle::Mesh {
-            "mobile.mesh.continue"
-        } else {
-            "mobile.qs.more"
+        let more_key = match *t {
+            Toggle::Mesh => "mobile.mesh.continue",
+            Toggle::Wifi => "mobile.wifi.list",
+            _ => "mobile.qs.more",
         };
         let more = Brick::new(BrickKind::QuickMore { on }, Label::key(more_key));
         let id = b.click(pair, more, Sizing::AUTO, Click::ToggleMore(*t))?;
@@ -168,12 +176,14 @@ fn round_tiles(
     Ok(())
 }
 
-/// Brightness and volume.
+/// Brightness and volume, each with its value – only where the phone can set it.
 fn sliders(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> {
-    for (icon, key, value, slot) in [
+    let all = [
         (IconId::Sun, "mobile.qs.brightness", m.quick.brightness, 0),
         (IconId::Volume, "mobile.qs.volume", m.quick.volume, 1),
-    ] {
+    ];
+    let able = [m.hardware.brightness, m.hardware.sound];
+    for (icon, key, value, slot) in all.into_iter().filter(|s| able[s.3]) {
         let row = b.flex(
             parent,
             Flex::row().gap(Space::S12).cross(CrossAlign::Center),
@@ -182,6 +192,11 @@ fn sliders(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiErro
         b.add(row, Icon::new(icon), Sizing::AUTO)?;
         let slider = Slider::new(Label::key(key), 0.0, 100.0, 1.0).value(f32::from(value));
         let id = b.add(row, slider, Sizing::grow(1))?;
+        let shown = Label::key_with("mobile.percent", &[("value", &value.to_string())]);
+        let text = Text::new(shown)
+            .spec(TextSpec::new(TypeSize::S14))
+            .align(ultar_ui::text::TextAlign::End);
+        b.add(row, text, Sizing::width(metrics::grid(10.0)))?;
         if slot == 0 {
             b.built.brightness = Some(id);
         } else {
@@ -228,21 +243,21 @@ fn notes(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError>
             .padding(Padding::all(Space::S12));
         let card = b.add(parent, Card::new().flex(flex), Sizing::AUTO)?;
         let icon = m.app(&n.app).map_or(IconId::Bell, |a| a.icon);
-        b.add(card, Icon::new(icon), Sizing::AUTO)?;
+        let role = crate::model::apps::group(&n.app).role();
+        b.add(card, Icon::new(icon).color(role), Sizing::AUTO)?;
         let col = b.flex(card, Flex::column().gap(Space::S4), Sizing::grow(1))?;
         let top = b.flex(col, Flex::row().main(MainAlign::SpaceBetween), Sizing::AUTO)?;
         let app = match m.app(&n.app) {
             Some(a) => super::app_label(a),
-            None => Label::data(&n.app),
+            None => Label::key("mobile.signs.an_app"),
         };
         b.add(top, small(app), Sizing::AUTO)?;
         b.add(top, small(Label::data(&n.time)), Sizing::AUTO)?;
-        let spec = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
-        b.add(
-            col,
-            Text::new(Label::data(&n.title)).spec(spec),
-            Sizing::AUTO,
-        )?;
+        if !n.title.is_empty() {
+            let spec = TextSpec::new(TypeSize::S14).weight(Weight::Semibold);
+            let title = Text::new(Label::data(&n.title)).spec(spec);
+            b.add(col, title, Sizing::AUTO)?;
+        }
         let body = Text::new(Label::data(&n.body))
             .spec(TextSpec::new(TypeSize::S12).overflow(Overflow::Wrap));
         b.add(col, body, Sizing::AUTO)?;

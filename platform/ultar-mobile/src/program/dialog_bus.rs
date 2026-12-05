@@ -8,7 +8,9 @@ use std::time::Duration;
 use ultar_bus::messages::auth::{self, Method, Outcome, Secret, UserInfo};
 use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirm, PairConfirmReply, PairPhase};
 use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
-use ultar_bus::messages::settings::{Confirm, PendingConfirmation, PendingResolved, Revert, Set};
+use ultar_bus::messages::settings::{
+    Changed, Confirm, PendingConfirmation, PendingResolved, Revert, Set,
+};
 use ultar_bus::messages::sysdialog::{
     AskPermission, Authenticate, AuthenticateReply, Decision, PermissionReply, SERVICE,
 };
@@ -38,6 +40,8 @@ pub struct DialogLink {
     pending: Option<TypedSubscription<PendingConfirmation>>,
     resolved: Option<TypedSubscription<PendingResolved>>,
     bluetooth: Option<TypedSubscription<BluetoothState>>,
+    /// `settings.changed`: the dialogs follow the person's look (`ultar-look`).
+    changed: Option<TypedSubscription<Changed>>,
 }
 
 impl std::fmt::Debug for DialogLink {
@@ -55,6 +59,7 @@ impl DialogLink {
             pending: client.subscribe().ok(),
             resolved: client.subscribe().ok(),
             bluetooth: client.subscribe().ok(),
+            changed: client.subscribe().ok(),
             client,
         })
     }
@@ -86,6 +91,16 @@ impl DialogLink {
             out.pairing_over |= !b.pairing.is_some_and(|p| p.phase == PairPhase::Running);
         }
         out
+    }
+
+    /// Reads the look once (start).
+    pub fn read_look(&self, look: &mut super::look::Follow) {
+        look.read(&self.client);
+    }
+
+    /// Follows the look; `true` when it changed.
+    pub fn poll_look(&self, look: &mut super::look::Follow) -> bool {
+        look.poll(&self.changed)
     }
 
     /// The administrator (the first account with the right), if the service answers.

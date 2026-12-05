@@ -88,6 +88,22 @@ pub enum Effect {
     MeshCancel(u64),
     /// Open a file that arrived from another device (in the files app).
     Open(String),
+    /// Ask the network service for the networks around (`net.networks`).
+    WifiScan,
+    /// Join a network (`net.join`): the typed password goes from the field straight into
+    /// this one call and is never kept.
+    WifiJoin {
+        /// The network's name.
+        ssid: String,
+        /// The typed password; `None` for an open or saved network.
+        secret: Option<ultar_bus::messages::auth::Secret>,
+        /// Save it.
+        remember: bool,
+    },
+    /// Leave the connected network (`net.disconnect`).
+    WifiDisconnect,
+    /// The person chose a theme (`appearance.theme` through `ultar-look`): dark or light.
+    Theme(ultar_look::Theme),
 }
 
 /// Errors of the shell.
@@ -173,8 +189,9 @@ impl MobileApp {
     /// presses on nothing operable that were released elsewhere).
     pub fn swipe(&mut self, from: Point, delta: Point) -> Result<Vec<Effect>, AppError> {
         let rtl = self.ui.env().direction == ultar_ui::Direction::Rtl;
-        let per = view::per_page(self.ui.size().h);
-        let (changed, effects) = apply_swipe(&mut self.model, from, delta, rtl, per);
+        let size = self.ui.size();
+        let per = view::per_page(size.h);
+        let (changed, effects) = apply_swipe(&mut self.model, (from, size.h), delta, rtl, per);
         if changed {
             self.rebuild()?;
         }
@@ -209,6 +226,12 @@ impl MobileApp {
                 ActionKind::Selected(i) if Some(node) == self.built.targets => {
                     changed |= self.click(Click::MeshChoose(i), &mut effects);
                 }
+                ActionKind::Submitted if Some(node) == self.built.wifi_password => {
+                    changed |= self.join(&mut effects)?;
+                }
+                ActionKind::Activated if self.built.click(node) == Some(&Click::WifiJoin) => {
+                    changed |= self.join(&mut effects)?;
+                }
                 ActionKind::Activated | ActionKind::Toggled(_) => {
                     if let Some(click) = self.built.click(node).cloned() {
                         changed |= self.click(click, &mut effects);
@@ -234,6 +257,17 @@ impl MobileApp {
         Ok(effects)
     }
 
+    /// The password step's "join": the typed password leaves the field (wiped) straight
+    /// into the one `net.join` call.
+    fn join(&mut self, effects: &mut Vec<Effect>) -> Result<bool, AppError> {
+        let Some(field) = self.built.wifi_password else {
+            return Ok(false);
+        };
+        let typed = self.ui.text(field)?.to_owned();
+        self.ui.set_text(field, "")?;
+        Ok(join_typed(&mut self.model, typed, effects))
+    }
+
     /// Carries out `click`; `true` when the model changed.
     pub fn click(&mut self, click: Click, effects: &mut Vec<Effect>) -> bool {
         let per = view::per_page(self.ui.size().h);
@@ -241,22 +275,26 @@ impl MobileApp {
     }
 }
 
-/// A swipe on the shell: `rtl` = Arabic reading direction, `per_page` = apps on a grid page.
-/// Returns whether the model changed and what the platform has to do.
+/// A swipe on the shell, from `from` on a screen `height` points high: `rtl` = Arabic
+/// reading direction, `per_page` = apps on a grid page. Returns whether the model changed and
+/// what the platform has to do. Down from the top edge: quick settings; up from the bottom
+/// edge: recent apps; up elsewhere on the home screen: search.
 pub fn apply_swipe(
     m: &mut Mobile,
-    from: Point,
+    (from, height): (Point, f32),
     delta: Point,
     rtl: bool,
     per_page: usize,
 ) -> (bool, Vec<Effect>) {
     let (dx, dy) = (delta.x, delta.y);
     let vertical = dy.abs() >= dx.abs();
+    let bottom = from.y >= height - view::metrics::nav() * 2.0;
     match m.screen {
         Screen::Lock if vertical && dy <= -SWIPE => return (false, vec![Effect::Unlock]),
         Screen::Home if vertical && dy >= SWIPE && from.y <= view::metrics::status() * 2.0 => {
             m.go(Screen::Quick);
         }
+        Screen::Home if vertical && dy <= -SWIPE && bottom => m.go(Screen::Recents),
         Screen::Home if vertical && dy <= -SWIPE => m.go(Screen::Search),
         Screen::Home if !vertical && dx.abs() >= SWIPE => {
             // Pages run in reading direction: in Arabic a swipe to the right goes on.
@@ -325,6 +363,16 @@ pub fn apply_click(
         | Click::MeshOpen
         | Click::MeshNoticeClose) => mesh_click(m, c, effects),
         Click::PowerCancel => m.power_menu = false,
+        c @ (Click::StopSensor(_)
+        | Click::Security
+        | Click::ToggleMore(Toggle::Wifi)
+        | Click::PanelBack
+        | Click::WifiScan
+        | Click::WifiOn
+        | Click::WifiSettings
+        | Click::WifiCancel
+        | Click::WifiRemember
+        | Click::Network(_)) => quick_click(m, c, effects),
         other => navigate(m, other, per_page, effects),
     }
     true
@@ -383,7 +431,74 @@ fn mesh_click(m: &mut Mobile, click: Click, effects: &mut Vec<Effect>) {
 
 fn switch(m: &mut Mobile, t: Toggle, effects: &mut Vec<Effect>) {
     if let Some(on) = m.toggle(t) {
-        effects.push(Effect::Set(t, on));
+        effects.push(match t {
+            // the person's choice, through the one model of the look (rule R1)
+            Toggle::Dark if on => Effect::Theme(ultar_look::Theme::Dark),
+            Toggle::Dark => Effect::Theme(ultar_look::Theme::Light),
+            _ => Effect::Set(t, on),
+        });
+    }
+}
+
+/// The quick settings' own clicks: who records, the shield, the Wi-Fi list.
+fn quick_click(m: &mut Mobile, click: Click, effects: &mut Vec<Effect>) {
+    match click {
+        Click::StopSensor(i) => {
+            if let Some(user) = m.signs.users().get(i).filter(|u| u.app) {
+                let app = crate::program::bus_map::shell_id(&user.name);
+                close_app(m, &app, effects);
+            }
+        }
+        Click::Security => effects.push(Effect::Settings(Some("security"))),
+        Click::ToggleMore(Toggle::Wifi) => {
+            m.panel = Some(crate::model::Panel::Wifi);
+            effects.push(Effect::WifiScan);
+        }
+        Click::PanelBack => m.back(),
+        Click::WifiScan => {
+            m.wifi.networks = None;
+            effects.push(Effect::WifiScan);
+        }
+        Click::WifiOn => switch(m, Toggle::Wifi, effects),
+        Click::WifiSettings => effects.push(Effect::Settings(Some("wifi"))),
+        Click::WifiCancel => m.wifi.cancel_join(),
+        Click::WifiRemember => {
+            let on = m.wifi.joining.as_ref().is_some_and(|j| !j.remember);
+            m.wifi.set_remember(on);
+        }
+        Click::Network(ssid) => match m.wifi.click(&ssid) {
+            ultar_netui::NetworkClick::Join(ssid) => {
+                if m.wifi.begin_direct(&ssid) {
+                    effects.push(Effect::WifiJoin {
+                        ssid,
+                        secret: None,
+                        remember: true,
+                    });
+                }
+            }
+            ultar_netui::NetworkClick::AskPassword(ssid, security) => {
+                m.wifi.ask_password(&ssid, security)
+            }
+            ultar_netui::NetworkClick::Disconnect => effects.push(Effect::WifiDisconnect),
+            ultar_netui::NetworkClick::Nothing => {}
+        },
+        _ => {}
+    }
+}
+
+/// The password step's "join": the typed password (taken out of the field by the caller)
+/// goes into the one `net.join` call.
+pub fn join_typed(m: &mut Mobile, typed: String, effects: &mut Vec<Effect>) -> bool {
+    match m.wifi.begin_join(!typed.is_empty()) {
+        Some((ssid, remember)) => {
+            effects.push(Effect::WifiJoin {
+                ssid,
+                secret: Some(ultar_bus::messages::auth::Secret::new(typed)),
+                remember,
+            });
+            true
+        }
+        None => false,
     }
 }
 
@@ -444,7 +559,9 @@ fn platform_only(click: &Click) -> Option<Effect> {
         Click::Emergency => Effect::Emergency,
         Click::Camera => Effect::Camera,
         Click::Voice => Effect::Voice,
-        Click::ToggleMore(t) if *t != Toggle::Mesh => Effect::Settings(Some(settings_page(*t))),
+        Click::ToggleMore(t) if !matches!(t, Toggle::Mesh | Toggle::Wifi) => {
+            Effect::Settings(Some(settings_page(*t)))
+        }
         Click::Settings => Effect::Settings(None),
         Click::PowerRestart => Effect::Restart,
         Click::PowerOff => Effect::PowerOff,
@@ -456,8 +573,8 @@ fn platform_only(click: &Click) -> Option<Effect> {
 /// The settings page behind the "more" part of a large tile.
 fn settings_page(t: Toggle) -> &'static str {
     match t {
-        Toggle::Wifi => "network/wifi",
-        Toggle::MobileData => "network/mobile",
+        Toggle::Wifi => "wifi",
+        Toggle::MobileData => "cellular",
         Toggle::Bluetooth => "bluetooth",
         _ => "system",
     }

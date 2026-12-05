@@ -6,13 +6,21 @@
 //! functions of their own, tested without a bus.
 
 pub use super::bus_map::{
-    apply_net, apps_from, bars, launcher_id, next_of, note_from, shell_id, text_of,
+    apply_modem, apply_net, apply_vpn, apps_from, bars, launcher_id, next_of, note_from,
+    shell_id, text_of,
 };
 use crate::app::Effect;
 use crate::model::quick::Toggle;
 use crate::model::Mobile;
 use std::path::Path;
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
+use ultar_bus::messages::audio::MicState;
+use ultar_bus::messages::mesh_view::ViewState;
+use ultar_bus::messages::net::{JoinOutcome, NetworkInfo, WifiLink};
+use ultar_bus::messages::security::SecurityFacts;
+use ultar_bus::messages::sensor::CameraUse;
+use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::messages::shell::ShellWindows;
 use ultar_bus::messages::{
     audio, bluetooth, calendar, launcher, lock, mesh, modem, net, notify, power, settings,
@@ -25,6 +33,10 @@ use ultar_surface::proto::ShellWindow;
 pub const CALL: Duration = Duration::from_secs(3);
 /// The mesh may look for devices before it answers.
 const MESH_CALL: Duration = Duration::from_secs(5);
+/// Looking for networks takes a few seconds.
+const SCAN: Duration = Duration::from_secs(10);
+/// Joining a network (association, address) takes longer.
+const JOIN: Duration = Duration::from_secs(40);
 /// Bus name of the shell.
 pub const NAME: &str = "org.ultar.mobile";
 
@@ -45,10 +57,53 @@ struct Topics {
     dismissed: Option<TypedSubscription<notify::Dismissed>>,
     changed: Option<TypedSubscription<settings::Changed>>,
     calendar: Option<TypedSubscription<calendar::Changed>>,
-    modem: Option<TypedSubscription<modem::ModemState>>,
+    /// `modem.summary`: the line without any call data (the shell may not read `modem.state`).
+    modem: Option<TypedSubscription<modem::ModemSummary>>,
+    wifi: Option<TypedSubscription<WifiLink>>,
+    vpn: Option<TypedSubscription<VpnState>>,
+    signs: SignTopics,
     mesh: Option<TypedSubscription<mesh::MeshState>>,
     progress: Option<TypedSubscription<mesh::HandoffProgress>>,
     received: Option<TypedSubscription<ultar_bus::messages::mesh_received::FileReceived>>,
+}
+
+/// What the signs are built from (system services only, rule R8).
+struct SignTopics {
+    mic: Option<TypedSubscription<MicState>>,
+    camera: Option<TypedSubscription<CameraUse>>,
+    view: Option<TypedSubscription<ViewState>>,
+    facts: Option<TypedSubscription<SecurityFacts>>,
+}
+
+impl SignTopics {
+    fn poll(&self, signs: &mut crate::model::signs::Signs) -> bool {
+        let mut any = false;
+        while let Some(m) = next(&self.mic) {
+            signs.mic = m;
+            any = true;
+        }
+        while let Some(c) = next(&self.camera) {
+            signs.set_camera(c);
+            any = true;
+        }
+        while let Some(v) = next(&self.view) {
+            signs.view = v;
+            any = true;
+        }
+        while let Some(f) = next(&self.facts) {
+            signs.facts = Some(f);
+            any = true;
+        }
+        any
+    }
+}
+
+/// An answer of the network service, from the thread that waited for it.
+enum NetAnswer {
+    /// `net.networks` (`None`: no list) and `net.known`.
+    Networks(Option<Vec<NetworkInfo>>, Vec<String>),
+    /// `net.join` for a network (`None`: no answer).
+    Joined(String, Option<JoinOutcome>),
 }
 
 /// The shell's bus connection.
@@ -62,7 +117,10 @@ pub struct Link {
     /// `shell.windows` as last told: the apps that show a window (the launcher's light sleep).
     shown: Kept<ShellWindows>,
     /// The person's look (`ultar-look`: theme in effect, accent, text size, theme pack).
-    look: ultar_look::Look,
+    look: super::look::Follow,
+    /// Answers of the network service that took their time.
+    net_tx: Sender<NetAnswer>,
+    net_rx: Receiver<NetAnswer>,
 }
 
 impl std::fmt::Debug for Link {
@@ -85,17 +143,28 @@ impl Link {
             changed: client.subscribe().ok(),
             calendar: client.subscribe().ok(),
             modem: client.subscribe().ok(),
+            wifi: client.subscribe().ok(),
+            vpn: client.subscribe().ok(),
+            signs: SignTopics {
+                mic: client.subscribe().ok(),
+                camera: client.subscribe().ok(),
+                view: client.subscribe().ok(),
+                facts: client.subscribe().ok(),
+            },
             mesh: client.subscribe().ok(),
             progress: client.subscribe().ok(),
             received: client.subscribe().ok(),
         };
+        let (net_tx, net_rx) = channel();
         Some(Link {
             client,
             topics,
             brightness: None,
             zone: super::tz::DEFAULT.into(),
             shown: Kept::default(),
-            look: ultar_look::Look::default(),
+            look: super::look::Follow::default(),
+            net_tx,
+            net_rx,
         })
     }
 
@@ -135,11 +204,7 @@ impl Link {
         if let Some(settings::SettingValue::Text(zone)) = self.get(ZONE) {
             self.zone = zone;
         }
-        for key in ultar_look::keys::FOLLOWED {
-            if let Some(value) = self.get(key) {
-                self.follow_look(key, &value);
-            }
-        }
+        self.look.read(&self.client);
         if let Ok(d) = self.client.call(&modem::ModemSetData { on: None }, CALL) {
             m.quick.set(Toggle::MobileData, d.on);
         }
@@ -170,6 +235,7 @@ impl Link {
             return;
         };
         self.brightness = r.ids.first().map(|id| format!("display.{id}.brightness"));
+        m.hardware.brightness = self.brightness.is_some();
         if let Some(key) = self.brightness.clone() {
             if let Some(settings::SettingValue::Integer(v)) = self.get(&key) {
                 m.quick.brightness = v.clamp(0, 100) as u8;
@@ -218,9 +284,20 @@ impl Link {
             changed = true;
         }
         while let Some(a) = next(&t.audio) {
+            m.hardware.sound = true;
             m.quick.volume = a.volume_percent.min(100);
             changed = true;
         }
+        while let Some(w) = next(&t.wifi) {
+            m.wifi.link = Some(w);
+            changed = true;
+        }
+        while let Some(v) = next(&t.vpn) {
+            apply_vpn(m, &v);
+            changed = true;
+        }
+        changed |= t.signs.poll(&mut m.signs);
+        changed |= self.poll_net(m);
         while let Some(p) = next(&t.power) {
             m.status.battery = p.battery_percent;
             m.status.charging = p.charging;
@@ -228,7 +305,7 @@ impl Link {
             changed = true;
         }
         while let Some(s) = next(&t.modem) {
-            m.hardware.modem = s.cellular != ultar_bus::messages::call::Cellular::NoModem;
+            apply_modem(m, &s);
             changed = true;
         }
         while let Some(state) = next(&t.mesh) {
@@ -249,6 +326,25 @@ impl Link {
         if next(&self.topics.calendar).is_some() {
             self.load_next(m);
             changed = true;
+        }
+        changed
+    }
+
+    /// The answers of `net.networks` / `net.join` that arrived.
+    fn poll_net(&self, m: &mut Mobile) -> bool {
+        let mut changed = false;
+        while let Ok(answer) = self.net_rx.try_recv() {
+            changed = true;
+            match answer {
+                NetAnswer::Networks(list, known) => {
+                    // no list is nothing in range: the page offers to search again
+                    m.wifi.set_networks(list.unwrap_or_default());
+                    m.wifi.set_known(known);
+                }
+                NetAnswer::Joined(ssid, outcome) => {
+                    m.wifi.joined(&ssid, outcome);
+                }
+            }
         }
         changed
     }
@@ -294,18 +390,46 @@ impl Link {
     }
 
     /// The person's look as last told.
-    pub fn look(&self) -> &ultar_look::Look {
+    pub fn look(&self) -> &super::look::Follow {
         &self.look
     }
 
     /// Takes one setting of the look (`ultar-look`); a new theme pack holds for this program
     /// from the next frame on. `true` when the look changed.
     fn follow_look(&mut self, key: &str, value: &settings::SettingValue) -> bool {
-        let changed = self.look.apply(key, value);
-        if changed && key == ultar_look::keys::THEME_PACK {
-            self.look.switch_pack(&ultar_ui::pack::DIRS);
-        }
-        changed
+        self.look.apply(key, value)
+    }
+
+    /// Asks for the networks around and the saved ones, off the loop (a scan takes seconds).
+    fn scan(&self) {
+        let (client, tx) = (self.client.clone(), self.net_tx.clone());
+        std::thread::spawn(move || {
+            let list = client
+                .call(&net::Networks {}, SCAN)
+                .ok()
+                .filter(|r| r.outcome == net::NetOutcome::Done)
+                .map(|r| r.networks);
+            let known = client
+                .call(&net::Known {}, CALL)
+                .map(|r| r.ssids)
+                .unwrap_or_default();
+            let _ = tx.send(NetAnswer::Networks(list, known));
+        });
+    }
+
+    /// Joins a network off the loop; the typed password goes into this one call.
+    fn join(&self, ssid: &str, secret: Option<ultar_bus::messages::auth::Secret>, remember: bool) {
+        let (client, tx) = (self.client.clone(), self.net_tx.clone());
+        let ssid = ssid.to_owned();
+        std::thread::spawn(move || {
+            let join = net::Join {
+                ssid: ssid.clone(),
+                secret,
+                remember,
+            };
+            let outcome = client.call(&join, JOIN).ok().map(|r| r.outcome);
+            let _ = tx.send(NetAnswer::Joined(ssid, outcome));
+        });
     }
 
     /// Carries out one effect (best effort).
@@ -345,6 +469,23 @@ impl Link {
                     let _ = c.call(&notify::Dismiss { id: *id }, CALL);
                 }
                 Ok(())
+            }
+            Effect::WifiScan => {
+                self.scan();
+                Ok(())
+            }
+            Effect::WifiJoin {
+                ssid,
+                secret,
+                remember,
+            } => {
+                self.join(ssid, secret.clone(), *remember);
+                Ok(())
+            }
+            Effect::WifiDisconnect => c.call(&net::Disconnect {}, CALL).map(|_| ()),
+            Effect::Theme(theme) => {
+                let word = settings::SettingValue::Text(theme.word().into());
+                self.set(ultar_look::keys::THEME, word)
             }
             Effect::Restart => c.call(&power::Restart {}, CALL).map(|_| ()),
             Effect::PowerOff => c.call(&power::PowerOff {}, CALL).map(|_| ()),
@@ -420,6 +561,8 @@ impl Link {
                 .map(|_| ()),
             Toggle::Torch => c.call(&power::Torch { on: Some(on) }, CALL).map(|_| ()),
             Toggle::Mesh => c.call(&mesh::SetEnabled { enabled: on }, CALL).map(|_| ()),
+            // the theme goes through `Effect::Theme` (ultar-look), never as a switch
+            Toggle::Dark => Ok(()),
         }
     }
 }

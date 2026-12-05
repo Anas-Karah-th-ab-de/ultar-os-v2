@@ -50,6 +50,14 @@ pub struct LockProgram {
     torch: Option<bool>,
     /// This lock already asked whether the phone has any account.
     accounts_checked: bool,
+    /// The person's look (`ultar-look`), not the start flag.
+    look: super::look::Follow,
+    /// The theme of the start flag, until the settings service said which is in effect.
+    start_theme: ThemeKind,
+    /// What the start proved (`security.state`).
+    facts: Option<ultar_bus::messages::security::SecurityFacts>,
+    /// The mobile network can carry an emergency call.
+    emergency: bool,
 }
 
 impl std::fmt::Debug for LockProgram {
@@ -74,13 +82,19 @@ impl LockProgram {
         } else {
             ThemeKind::Dark
         };
+        let mut look = super::look::Follow::default();
+        if let Some(l) = link.as_ref() {
+            l.read_look(&mut look);
+        }
+        let mut env = PaintEnv::new(options.lang, theme);
+        look.put(&mut env, theme);
         Ok(LockProgram {
             host,
             state: LockState {
                 owner: options.user.clone(),
                 ..LockState::default()
             },
-            env: PaintEnv::new(options.lang, theme),
+            env,
             tr: crate::i18n::translator_or_keys(options.lang),
             link,
             surface: None,
@@ -91,6 +105,10 @@ impl LockProgram {
             minute: 0,
             torch: None,
             accounts_checked: false,
+            look,
+            start_theme: theme,
+            facts: None,
+            emergency: false,
         })
     }
 
@@ -137,7 +155,19 @@ impl LockProgram {
         let Some(link) = self.link.as_mut() else {
             return Ok(());
         };
-        let notes = link.poll_notes();
+        let mut notes = link.poll_notes();
+        if link.poll_look(&mut self.look) {
+            self.look.put(&mut self.env, self.start_theme);
+            notes = true;
+        }
+        if let Some(f) = link.poll_facts() {
+            self.facts = Some(f);
+            notes = true;
+        }
+        if let Some(c) = link.poll_cellular() {
+            self.emergency = super::lock_bus::can_call_emergency(c);
+            notes = true;
+        }
         let mut requests = Vec::new();
         while let Some(r) = link.lock_request() {
             requests.push(r);
@@ -201,6 +231,11 @@ impl LockProgram {
         let field = self.built.password == Some(node);
         match (self.built.click(node).cloned(), kind) {
             (Some(Click::Unlock), ActionKind::Activated) => self.sign_in(),
+            (Some(Click::Emergency), ActionKind::Activated) => {
+                // the call screen comes over the lock (role CallScreen)
+                let _ = self.link.as_ref().map(LockLink::emergency);
+                return Ok(());
+            }
             (Some(Click::Torch), ActionKind::Activated | ActionKind::Toggled(_)) => {
                 let want = !self.torch.unwrap_or(false);
                 self.torch = self.link.as_ref().and_then(|l| l.torch(Some(want)));
@@ -356,7 +391,8 @@ impl LockProgram {
             torch: self.torch,
             apps: &all,
             camera: false,
-            emergency: false,
+            emergency: self.emergency,
+            secure: ultar_bus::messages::security::lock_line(self.facts.as_ref()),
         };
         let status = Mobile {
             now: cover.now,

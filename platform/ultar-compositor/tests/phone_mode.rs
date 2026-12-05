@@ -267,8 +267,53 @@ fn a_system_dialog_covers_the_work_area_under_its_trusted_title_bar() {
     let d = dialog.window_role(&mut comp, 1, Role::SystemDialog, 0xffffff);
     let c = dialog.last_configure(d).unwrap();
     let title = ultar_compositor::decor::TITLEBAR as u32;
-    assert_eq!((c.width, c.height), (360, 800 - 32 - 44 - title));
+    // drawn in by the ring's width on every side
+    let t = ultar_compositor::decor_marks::FRAME.ceil() as u32;
+    assert_eq!((c.width, c.height), (360 - 2 * t, 800 - 32 - 44 - title - 2 * t));
     let w = comp.state.windows.iter().find(|w| w.secure).unwrap();
     assert!(w.decorated(), "the trusted title bar stays");
-    assert_eq!((w.frame.x, w.frame.y), (0, 32));
+    assert_eq!((w.frame.x, w.frame.y), (t as i32, 32 + t as i32));
+}
+
+/// The security frame of a system dialog on the phone (UI plan §3.3, S21): the compositor
+/// draws its ring on all four sides inside the screen – a dialog that fills the work area
+/// edge to edge would lose the ring at the screen's sides.
+#[test]
+fn the_security_frame_of_a_phone_dialog_is_seen_on_every_side() {
+    use ultar_ui::paint::PaintEnv;
+    use ultar_ui::tokens::{ColorRole, ThemeKind};
+    const DIALOG_UID: u32 = 5004;
+    let mut rights = RightsTable::default();
+    rights.grant(SHELL_UID, Rights::SHELL);
+    rights.grant(DIALOG_UID, Rights::SYSTEM_DIALOG);
+    let config = Config {
+        rights,
+        ..test_config()
+    };
+    let mut comp = compositor(config, &[(360, 800)]);
+    let mut shell = Peer::hello_as(&mut comp, SHELL_UID);
+    for (id, edge, size) in [(1, Edge::Top, 32), (2, Edge::Bottom, 44)] {
+        shell.window_role(&mut comp, id, Role::Panel { edge, size }, 0x101010);
+    }
+    shell.send(&Request::SetPhoneMode { on: true });
+    shell.pump(&mut comp);
+    let mut dialog = Peer::hello_as(&mut comp, DIALOG_UID);
+    dialog.window_role(&mut comp, 1, Role::SystemDialog, 0xffffff);
+    comp.render_now();
+    let env = PaintEnv::new(ultar_ui::Lang::En, ThemeKind::Dark);
+    let green = ultar_compositor::decor::to_pixel(env.palette().get(ColorRole::Protected)) & 0xff_ffff;
+    let f = comp.frame(ultar_surface::proto::OutputId(0)).unwrap();
+    let px = |x: i32, y: i32| f.data()[(y as u32 * f.width() + x as u32) as usize] & 0xff_ffff;
+    let w = comp.state.windows.iter().find(|w| w.secure).unwrap();
+    let r = w.frame;
+    let (mx, my) = (r.x + r.w / 2, r.y + r.h / 2);
+    for (side, x, y) in [
+        ("start", r.x - 1, my),
+        ("end", r.x + r.w, my),
+        ("top", mx, r.y - 1),
+        ("bottom", mx, r.y + r.h),
+    ] {
+        assert!(x >= 0 && x < 360 && y >= 0 && y < 800, "{side} ring off screen at {x},{y}");
+        assert_eq!(px(x, y), green, "{side} ring at {x},{y}");
+    }
 }

@@ -11,6 +11,8 @@ pub mod quick;
 pub mod recents;
 pub mod search;
 pub mod signin;
+pub mod signs;
+pub mod wifi;
 
 use crate::click::Click;
 use crate::model::apps::App;
@@ -78,6 +80,8 @@ pub struct Built {
     pub grid: Option<NodeId>,
     /// The password or PIN field (sign-in).
     pub password: Option<NodeId>,
+    /// The password field of the Wi-Fi password step.
+    pub wifi_password: Option<NodeId>,
     /// Dot-matrix pictures to paint after layout: the node and the time.
     pub clocks: Vec<(NodeId, String)>,
 }
