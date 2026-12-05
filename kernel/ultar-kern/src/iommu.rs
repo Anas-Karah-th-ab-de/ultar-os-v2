@@ -20,6 +20,9 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 
+mod dmar;
+use dmar::{owner, reserved_regions, units};
+
 // VT-d-Register (Spec §10.4), Offsets ab der Einheiten-Basis
 const VER: u64 = 0x00;
 const CAP: u64 = 0x08;
@@ -196,41 +199,6 @@ fn ram_regions(boot: &crate::efi::Boot, out: &mut [(u64, u64); MAX_RAM]) -> usiz
     n
 }
 
-/// The reserved memory regions of the DMAR table (RMRR, VT-d specification 8.4): memory outside
-/// the usable RAM that a device of the main board keeps using by DMA – the graphics chip its
-/// stolen memory, USB controllers the firmware's keyboard emulation. The specification requires
-/// them to stay reachable 1:1; without them the graphics chip's firmware loader read nothing
-/// (Beelink: "production key check failed"). Returned as (first, last) byte addresses.
-fn reserved_regions(t: u64) -> ([(u64, u64); 8], usize) {
-    // SAFETY: `t` is the DMAR table the firmware handed over; read only inside its own length.
-    let len = unsafe { core::ptr::read_unaligned((t + 4) as *const u32) } as u64;
-    let mut out = [(0u64, 0u64); 8];
-    let mut n = 0usize;
-    let mut off = 48u64;
-    while off + 4 <= len && n < out.len() {
-        // SAFETY: reads inside the firmware DMAR table, bounded by its own length field.
-        let typ = unsafe { core::ptr::read_unaligned((t + off) as *const u16) };
-        // SAFETY: as above.
-        let slen = unsafe { core::ptr::read_unaligned((t + off + 2) as *const u16) } as u64;
-        if slen == 0 {
-            break;
-        }
-        if typ == 1 && slen >= 24 && off + 24 <= len {
-            // RMRR: reserved u16, segment u16, base u64 (off+8), limit u64 (off+16, inclusive)
-            // SAFETY: as above; the structure is at least 24 bytes long.
-            let first = unsafe { core::ptr::read_unaligned((t + off + 8) as *const u64) };
-            // SAFETY: as above.
-            let last = unsafe { core::ptr::read_unaligned((t + off + 16) as *const u64) };
-            if last > first {
-                out[n] = (first, last);
-                n += 1;
-            }
-        }
-        off += slen;
-    }
-    (out, n)
-}
-
 /// Baut Wurzel- und Kontexttabelle: **jede** Bus/Gerät/Funktion zeigt auf die gemeinsame zweite
 /// Ebene (Standard-Domäne 1). `aw` = Adressbreiten-Feld der Kontexteinträge (001=39, 010=48 Bit).
 fn build_root(slpt: u64, aw: u64) -> Option<u64> {
@@ -277,7 +245,7 @@ fn pmr_off(base: u64) -> Result<bool, &'static str> {
 /// The firmware's protected memory ranges off on every unit (also when the IOMMU stays off).
 pub fn protection_ranges_off(rsdp: u64) {
     // SAFETY: find_table liest nur die von der Firmware übergebenen ACPI-Tabellen.
-    let Some(t) = (unsafe { crate::apic::find_table(rsdp, b"DMAR") }) else { return };
+    let Some(t) = (unsafe { crate::acpi::find_table(rsdp, b"DMAR") }) else { return };
     let (bases, n, _) = units(t);
     for &base in &bases[..n] {
         match pmr_off(base) {
@@ -352,102 +320,52 @@ fn enable_unit(base: u64) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// The register bases of the DMAR's remapping units (at most 8), their number and the
-/// capability register of the first one. Fills [`UNITS`] with each unit's device scopes.
-fn units(t: u64) -> ([u64; 8], usize, u64) {
-    // SAFETY: `t` ist die von der Firmware übergebene DMAR-Tabelle; gelesen wird nur innerhalb
-    // ihrer eigenen Länge.
-    let len = unsafe { core::ptr::read_unaligned((t + 4) as *const u32) } as u64;
-
-    // Erste Einheit lesen, um Fähigkeiten (Adressbreite, Registerbasis) zu bestimmen.
-    // DMAR-Kopf 48 Byte, dann Remapping-Strukturen: Typ u16, Länge u16; Typ 0 = DRHD.
-    let mut off = 48u64;
-    let mut first_cap = 0u64;
-    let mut bases = [0u64; 8];
-    let mut n = 0usize;
-    let mut units = UNITS.lock();
-    units.clear();
-    while off + 4 <= len && n < bases.len() {
-        // SAFETY: reads inside the firmware DMAR table, bounded by its own length field.
-        let typ = unsafe { core::ptr::read_unaligned((t + off) as *const u16) };
-        let slen = unsafe { core::ptr::read_unaligned((t + off + 2) as *const u16) } as u64;
-        if slen == 0 {
-            break;
-        }
-        if typ == 0 && slen >= 16 && off + slen <= len {
-            // DRHD: Flags u8 (off+4), reserviert u8, Segment u16 (off+6), Registerbasis u64 (off+8),
-            // danach die Geräte-Scopes bis zum Ende der Struktur
-            // SAFETY: reads inside the firmware DMAR table, bounded by its own length field.
-            let flags = unsafe { core::ptr::read_unaligned((t + off + 4) as *const u8) };
-            let segment = unsafe { core::ptr::read_unaligned((t + off + 6) as *const u16) };
-            let base = unsafe { core::ptr::read_unaligned((t + off + 8) as *const u64) };
-            if base != 0 {
-                crate::paging::map_identity(base & !0xfff, (base & !0xfff) + 0x1000, true);
-                if first_cap == 0 {
-                    first_cap = rd64(base, CAP);
-                }
-                bases[n] = base;
-                n += 1;
-                units.push(Unit { base, include_all: flags & 1 != 0, segment, scopes: scopes(t + off + 16, t + off + slen), on: false });
-            }
-        }
-        off += slen;
+/// Address width from SAGAW (CAP bit 9 = 39 bits/3 levels, bit 10 = 48 bits/4 levels): (levels, the
+/// AW field of the context entries); `None` (with a line) when the unit supports neither.
+fn address_width(first_cap: u64) -> Option<(u32, u64)> {
+    let sagaw = (first_cap >> 8) & 0x1f;
+    if sagaw & (1 << 1) != 0 {
+        Some((3, 0b001))
+    } else if sagaw & (1 << 2) != 0 {
+        Some((4, 0b010))
+    } else {
+        crate::kprintln!("[iommu] no supported address width (SAGAW {sagaw:#x}) - DMA drivers stay locked");
+        None
     }
-    (bases, n, first_cap)
 }
 
-/// The device scopes between `from` and `to` (VT-d specification 8.3.1): type u8, length u8,
-/// flags u8, reserved u8, enumeration id u8, start bus u8, then (device, function) pairs that lead
-/// from the start bus through bridges to the device. Only PCI endpoints (1) and sub-hierarchies (2)
-/// matter for DMA; IOAPIC, HPET and ACPI namespace devices are skipped.
-fn scopes(from: u64, to: u64) -> alloc::vec::Vec<Scope> {
-    let mut out = alloc::vec::Vec::new();
-    let mut off = from;
-    while off + 6 <= to {
-        // SAFETY: reads inside the DRHD structure of the firmware DMAR table, bounded by `to`.
-        let (typ, slen) = unsafe { (core::ptr::read_unaligned(off as *const u8), core::ptr::read_unaligned((off + 1) as *const u8) as u64) };
-        if slen < 6 || off + slen > to {
-            break;
-        }
-        if typ == 1 || typ == 2 {
-            // SAFETY: as above.
-            let mut bus = unsafe { core::ptr::read_unaligned((off + 5) as *const u8) };
-            let pairs = (slen - 6) / 2;
-            let mut path = (0u8, 0u8);
-            for i in 0..pairs {
-                // SAFETY: as above; the pair lies inside the scope's own length.
-                let (d, f) = unsafe { (core::ptr::read_unaligned((off + 6 + i * 2) as *const u8), core::ptr::read_unaligned((off + 7 + i * 2) as *const u8)) };
-                if i > 0 {
-                    // the previous pair is a bridge: continue on its secondary bus
-                    bus = crate::pci::read8(bus, path.0, path.1, 0x19);
+/// Switches every unit on (in DMAR order, marking it in [`UNITS`]); returns how many translate.
+fn enable_units(bases: &[u64]) -> usize {
+    let mut ok = 0;
+    for (i, &base) in bases.iter().enumerate() {
+        match enable_unit(base) {
+            Ok(()) => {
+                ok += 1;
+                if let Some(u) = UNITS.lock().get_mut(i) {
+                    u.on = true;
                 }
-                path = (d, f);
             }
-            if pairs > 0 {
-                out.push(if typ == 1 {
-                    Scope::Device { bus, dev: path.0, func: path.1 }
-                } else {
-                    let (first, last) = (crate::pci::read8(bus, path.0, path.1, 0x19), crate::pci::read8(bus, path.0, path.1, 0x1a));
-                    Scope::Bridge { first, last: last.max(first) }
-                });
-            }
+            Err(e) => crate::kprintln!("[iommu] unit {base:#x}: {e} - its devices stay locked"),
         }
-        off += slen;
     }
-    out
+    ok
 }
 
-/// The unit (index into [`UNITS`]) that translates the device `bus:dev.func` of segment 0: the one
-/// that names it (endpoint, or the bridge in front of it), otherwise the INCLUDE_PCI_ALL unit.
-fn owner(units: &[Unit], bus: u8, dev: u8, func: u8) -> Option<usize> {
-    let named = units.iter().position(|u| {
-        u.segment == 0
-            && u.scopes.iter().any(|s| match *s {
-                Scope::Device { bus: b, dev: d, func: f } => (b, d, f) == (bus, dev, func),
-                Scope::Bridge { first, last } => (first..=last).contains(&bus),
-            })
-    });
-    named.or_else(|| units.iter().position(|u| u.segment == 0 && u.include_all))
+/// One boot line per unit: registers, segment, scopes and whether it is on.
+fn print_units() {
+    let units = UNITS.lock();
+    for u in units.iter() {
+        crate::kprintln!(
+            "[iommu] unit {:#x}: cap {:#x} ecap {:#x} segment {} scopes {}{}{}",
+            u.base,
+            rd64(u.base, CAP),
+            rd64(u.base, ECAP),
+            u.segment,
+            u.scopes.len(),
+            if u.include_all { " +all" } else { "" },
+            if u.on { "" } else { " OFF" }
+        );
+    }
 }
 
 /// DMAR lesen, zweite Ebene und Wurzeltabelle bauen, alle Einheiten einschalten. Nach `pci::scan`,
@@ -456,7 +374,7 @@ fn owner(units: &[Unit], bus: u8, dev: u8, func: u8) -> Option<usize> {
 /// [`dma_blocked`] for every device, so a device whose unit did not switch on gets no driver.
 pub fn init(rsdp: u64, boot: &crate::efi::Boot) {
     // SAFETY: find_table liest nur die von der Firmware übergebenen ACPI-Tabellen.
-    let Some(t) = (unsafe { crate::apic::find_table(rsdp, b"DMAR") }) else {
+    let Some(t) = (unsafe { crate::acpi::find_table(rsdp, b"DMAR") }) else {
         crate::kprintln!("[iommu] no DMAR - no DMA protection (no VT-d): every device reaches all memory");
         STATE.store(State::NoVtd as u8, Ordering::Relaxed);
         return;
@@ -469,16 +387,7 @@ pub fn init(rsdp: u64, boot: &crate::efi::Boot) {
     }
     // from here on VT-d exists: whatever fails below leaves the drivers locked (fail-closed)
     STATE.store(State::Failed as u8, Ordering::Relaxed);
-    // Adressbreite aus SAGAW (CAP Bit 9 = 39 Bit/3 Ebenen, Bit 10 = 48 Bit/4 Ebenen) wählen
-    let sagaw = (first_cap >> 8) & 0x1f;
-    let (levels, aw) = if sagaw & (1 << 1) != 0 {
-        (3u32, 0b001u64)
-    } else if sagaw & (1 << 2) != 0 {
-        (4u32, 0b010u64)
-    } else {
-        crate::kprintln!("[iommu] no supported address width (SAGAW {sagaw:#x}) - DMA drivers stay locked");
-        return;
-    };
+    let Some((levels, aw)) = address_width(first_cap) else { return };
     let (reserved, reserved_n) = reserved_regions(t);
     for (first, last) in &reserved[..reserved_n] {
         crate::kprintln!("[iommu] reserved region {first:#x}..={last:#x} stays reachable (RMRR)");
@@ -494,37 +403,12 @@ pub fn init(rsdp: u64, boot: &crate::efi::Boot) {
         return;
     };
     ROOT.store(root, Ordering::Relaxed);
-    let mut ok = 0;
-    for (i, &base) in bases[..n].iter().enumerate() {
-        match enable_unit(base) {
-            Ok(()) => {
-                ok += 1;
-                if let Some(u) = UNITS.lock().get_mut(i) {
-                    u.on = true;
-                }
-            }
-            Err(e) => crate::kprintln!("[iommu] unit {base:#x}: {e} - its devices stay locked"),
-        }
-    }
+    let ok = enable_units(&bases[..n]);
     // protection counts as on only when every unit translates
     ON.store(ok == n, Ordering::Relaxed);
     STATE.store(if ok == n { State::Complete } else { State::Partial } as u8, Ordering::Relaxed);
     BASE0.store(bases[0], Ordering::Relaxed);
-    {
-        let units = UNITS.lock();
-        for u in units.iter() {
-            crate::kprintln!(
-                "[iommu] unit {:#x}: cap {:#x} ecap {:#x} segment {} scopes {}{}{}",
-                u.base,
-                rd64(u.base, CAP),
-                rd64(u.base, ECAP),
-                u.segment,
-                u.scopes.len(),
-                if u.include_all { " +all" } else { "" },
-                if u.on { "" } else { " OFF" }
-            );
-        }
-    }
+    print_units();
     let ver = rd32(bases[0], VER);
     crate::kprintln!(
         "[iommu] VT-d {}.{}: {ok}/{n} unit(s) on, DMA protection for {} RAM region(s) up to {} MiB ({}-level table){}",

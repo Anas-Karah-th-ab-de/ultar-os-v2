@@ -66,7 +66,7 @@ fn warte(ms: u64) {
 
 /// FADT mit Länge
 unsafe fn fadt() -> Option<(u64, u32)> {
-    let f = crate::apic::find_table(RSDP.load(Ordering::Relaxed), b"FACP")?;
+    let f = crate::acpi::find_table(RSDP.load(Ordering::Relaxed), b"FACP")?;
     Some((f, r32(f + 4)))
 }
 

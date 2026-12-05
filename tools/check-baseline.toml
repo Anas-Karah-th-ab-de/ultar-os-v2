@@ -515,11 +515,6 @@ count = 5
 
 [[entry]]
 rule = "text"
-path = "kernel/ultar-kern/src/install.rs"
-count = 75
-
-[[entry]]
-rule = "text"
 path = "kernel/ultar-kern/src/main.rs"
 count = 4
 
@@ -1022,11 +1017,6 @@ count = 3
 rule = "size"
 path = "kernel/ultar-kern/src/fs.rs"
 count = 3
-
-[[entry]]
-rule = "size"
-path = "kernel/ultar-kern/src/install.rs"
-count = 7
 
 [[entry]]
 rule = "size"
@@ -1751,7 +1741,7 @@ count = 4
 [[entry]]
 rule = "unsafe"
 path = "kernel/ultar-kern/src/apic.rs"
-count = 14
+count = 9
 
 [[entry]]
 rule = "unsafe"
@@ -1847,11 +1837,6 @@ count = 4
 rule = "unsafe"
 path = "kernel/ultar-kern/src/geraet.rs"
 count = 8
-
-[[entry]]
-rule = "unsafe"
-path = "kernel/ultar-kern/src/install.rs"
-count = 3
 
 [[entry]]
 rule = "unsafe"
@@ -2152,11 +2137,6 @@ count = 2
 rule = "unwrap"
 path = "kernel/ultar-kern/src/fs.rs"
 count = 1
-
-[[entry]]
-rule = "unwrap"
-path = "kernel/ultar-kern/src/install.rs"
-count = 6
 
 [[entry]]
 rule = "unwrap"

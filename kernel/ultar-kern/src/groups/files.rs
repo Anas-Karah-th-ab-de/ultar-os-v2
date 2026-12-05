@@ -284,6 +284,26 @@ pub fn write(path: &str, text: &str, pid_of: &dyn Fn(u64) -> Option<u64>) -> Res
     }
 }
 
+/// One line of [`table`] for the group `g`, then its children (depth first).
+fn table_row(g: u16, s: &mut String) {
+    let u = super::usage(g);
+    let max = super::memory_max(g);
+    s.push_str(&format!(
+        "{} {} {} {} {} {}\n",
+        path_of(g),
+        u.mem.0,
+        if max == NO_LIMIT { String::from("max") } else { format!("{max}") },
+        u.mem.1,
+        u.pids.0,
+        super::pids_limit(g)
+    ));
+    let mut kids = Vec::new();
+    super::for_children(g, |c| kids.push(c));
+    for c in kids {
+        table_row(c, s);
+    }
+}
+
 /// The whole tree with the dynamic rules as text (`/proc/ultar/gruppen`, console command `gruppen`).
 pub fn table() -> String {
     let mib = |v: u64| v >> 10;
@@ -325,24 +345,6 @@ pub fn table() -> String {
         crate::kernspeed::proc_text(),
     );
     s.push_str("gruppe speicher grenze spitze prozesse grenze\n");
-    fn row(g: u16, s: &mut String) {
-        let u = super::usage(g);
-        let max = super::memory_max(g);
-        s.push_str(&format!(
-            "{} {} {} {} {} {}\n",
-            path_of(g),
-            u.mem.0,
-            if max == NO_LIMIT { String::from("max") } else { format!("{max}") },
-            u.mem.1,
-            u.pids.0,
-            super::pids_limit(g)
-        ));
-        let mut kids = Vec::new();
-        super::for_children(g, |c| kids.push(c));
-        for c in kids {
-            row(c, s);
-        }
-    }
-    row(ROOT, &mut s);
+    table_row(ROOT, &mut s);
     s
 }
