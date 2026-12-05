@@ -1,6 +1,6 @@
 //! Ultar Rechenweg (`ultar-infer`) – eigener Inferenzweg statt llama.cpp.
 //!
-//! Plan: Projekt-Dokument `claude/RECHENWEG-PLAN.md`, Arbeitsregeln: `SPEC.md` in diesem Ordner.
+//! Plan: Projekt-Dokument `claude/RECHENWEG-PLAN.md`, Fachdokument: `docs/integration/ultar-infer.md`.
 //! Laeuft unveraendert unter Linux und auf dem Ultar-Kern (Linux-ABI): keine Abhaengigkeit von
 //! Mehrkern-Threads eines Programms, kein AVX-Zwang, Warten auf die Grafik nur ueber Fences (kein Dauerpollen).
 

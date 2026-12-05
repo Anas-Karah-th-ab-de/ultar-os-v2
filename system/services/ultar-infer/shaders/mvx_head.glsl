@@ -2,7 +2,7 @@
 // Integer-Skalarprodukt mit Akkumulator (OpSDotAccSat → dp4a), Ladetypen mit 4-Byte-Ausrichtung
 // (LSC laedt uvec4 auch von nur 4-Byte-ausgerichteten Adressen in einem Zugriff).
 // KX = K als Spezialisierungskonstante: feste Schleifenlaenge, Spaltenversaetze als Konstanten (gemessen −0..6 %
-// Befehle; Sofortwerte im Ladebefehl nutzt der Uebersetzer fuer 64-Bit-Adressen auf Gfx12 nicht, siehe NOTES-d.md).
+// Befehle; Sofortwerte im Ladebefehl nutzt der Uebersetzer fuer 64-Bit-Adressen auf Gfx12 nicht, siehe `docs/integration/ultar-infer.md` (Prüfung, Teil D)).
 #extension GL_EXT_spirv_intrinsics : require
 spirv_instruction(extensions = ["SPV_KHR_integer_dot_product"], capabilities = [6019, 6018], id = 4453)
 int sdotacc4x8(uint a, uint b, int c, spirv_literal int fmt);
@@ -19,7 +19,7 @@ vec4 xdv;
 vec4 xsv;
 
 // 64 Byte x (4 × uvec4) ab 16-Byte-ausgerichteter Adresse. (Versuch mit u64vec4 = 2 Zugriffen à 32 Byte:
-// der Uebersetzer teilt wieder in 4 × 16 Byte, gleiche Befehlszahl – siehe NOTES-d.md)
+// der Uebersetzer teilt wieder in 4 × 16 Byte, gleiche Befehlszahl – siehe `docs/integration/ultar-infer.md` (Prüfung, Teil D))
 void x_load64(uint64_t a) {
     RU4 p = RU4(a);
     xv[0] = p.v[0];

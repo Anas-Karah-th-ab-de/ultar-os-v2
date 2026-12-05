@@ -3,7 +3,7 @@
 # Aufruf: tools/ref-check.sh [ngl=99] [threads=16]
 # Umgebung: OUT (Ergebnisordner, Standard ref-out), LLAMA_THREADS (Standard 8), PORT (18080),
 #           LLAMA_FAST=1 schaltet die genaue f32-Einstellung des Vulkan-Wegs ab (dann rechnet llama.cpp mit
-#           Q8_1-Aktivierungen/f16 – Abweichungen bis ~0,2 in p, siehe NOTES-a.md).
+#           Q8_1-Aktivierungen/f16 – Abweichungen bis ~0,2 in p, siehe `docs/integration/ultar-infer.md` (Prüfung, Teil A)).
 # Hinweis: llama-server mit -ngl 0 (reiner CPU-Weg) blieb auf .12 bei diesem Modell nach der halben
 #          Prompt-Verarbeitung stehen; deshalb ist der Vulkan-Weg in f32 die Referenz.
 # Ergebnis: $OUT/ (Antworten, Logits, bericht.txt); Abnahme: Top-1 gleich fuer alle Token,

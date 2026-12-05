@@ -200,7 +200,7 @@ pub struct GpuModel<'a> {
     lrb: std::cell::RefCell<Option<Buffer>>,
 }
 
-/// Versuch: MoE gruppiert nach Experten (`ULTAR_MOEG=1`; gemessen langsamer, siehe NOTES-c.md → aus)
+/// Versuch: MoE gruppiert nach Experten (`ULTAR_MOEG=1`; gemessen langsamer, siehe `docs/integration/ultar-infer.md` (Prüfung, Teil C) → aus)
 pub(crate) fn moe_grouped() -> bool {
     std::env::var("ULTAR_MOEG").map(|v| v == "1").unwrap_or(false)
 }

@@ -162,7 +162,7 @@ impl Kernels {
         let maxc = env_u32("ULTAR_MAXC").unwrap_or(0).min(MAX_COLS);
         let maxcq = env_u32("ULTAR_MAXCQ").unwrap_or(8).clamp(1, MAX_COLS);
         let unroll = env_u32("ULTAR_U").unwrap_or(1).clamp(1, 8);
-        // K-Aufteilung brachte gemessen keinen Gewinn (siehe NOTES-b.md) → standardmaessig aus
+        // K-Aufteilung brachte gemessen keinen Gewinn (siehe `docs/integration/ultar-infer.md` (Prüfung, Teil B)) → standardmaessig aus
         let ks_target = env_u32("ULTAR_KST").unwrap_or(0);
         let xrows = env_u32("ULTAR_RX").unwrap_or(0).min(8);
         let old_mvq = std::env::var("ULTAR_MVQ_OLD").is_ok();
@@ -282,12 +282,12 @@ impl Kernels {
         if u >= sg { sg } else { u.next_power_of_two() }
     }
 
-    /// Zeilen je Lane-Gruppe im Einheiten-Kern (gemessen, siehe NOTES-d.md); `ULTAR_RX` erzwingt
+    /// Zeilen je Lane-Gruppe im Einheiten-Kern (gemessen, siehe `docs/integration/ultar-infer.md` (Prüfung, Teil D)); `ULTAR_RX` erzwingt
     pub fn x_rows(&self, ty: GgmlType, ncols: u32) -> u32 {
         if self.xrows > 0 {
             return self.xrows;
         }
-        // gemessen (NOTES-d.md): R ≥ 2 kostet Register (Q5_K N=4: 52 % statt 79 %), R = 4 laeuft ueber
+        // gemessen (`docs/integration/ultar-infer.md` (Prüfung, Teil D)): R ≥ 2 kostet Register (Q5_K N=4: 52 % statt 79 %), R = 4 laeuft ueber
         let _ = (ty, ncols);
         1
     }
@@ -386,7 +386,7 @@ impl Kernels {
     }
 
     /// Matvec mit 8-Bit-Aktivierungen (Integer-Skalarprodukt): y[c] (+)= W · x[c] fuer c < qa.ncols.
-    /// Genauigkeit: Aktivierungen auf 8 Bit gerundet (siehe NOTES-b.md), schneller bei vielen Spalten.
+    /// Genauigkeit: Aktivierungen auf 8 Bit gerundet (siehe `docs/integration/ultar-infer.md` (Prüfung, Teil B)), schneller bei vielen Spalten.
     #[allow(clippy::too_many_arguments)]
     pub fn matvec_q(&self, rec: &mut Recorder, w: &WRef, m: u64, qa: &QAct, y: u64, y_stride: u32, accumulate: bool) -> VkResult<()> {
         if !self.has_q(w.ty) {
@@ -433,7 +433,7 @@ impl Kernels {
     /// Formate Q8_0, Q4_K, Q5_K, Q6_K und F32 (F32-Gewichte × 8-Bit-x, fuer kleine Matrizen wie ssm_alpha/beta),
     /// gemischt erlaubt; alle mit K = qa.k; hoechstens 8 Eintraege und 8 Spalten je Aufruf (mehr → aufgeteilt).
     /// Die Eintragstabelle liegt in einem kleinen Geraetepuffer, den `Kernels` haelt (Aufzeichnung bleibt gueltig,
-    /// solange `Kernels` lebt). Spart je weiterer Matrix einen Dispatch (Anlauf/Auslauf, siehe NOTES-d.md).
+    /// solange `Kernels` lebt). Spart je weiterer Matrix einen Dispatch (Anlauf/Auslauf, siehe `docs/integration/ultar-infer.md` (Prüfung, Teil D)).
     pub fn matvec_multi(&self, rec: &mut Recorder, items: &[MvItem], qa: &QAct) -> VkResult<()> {
         if items.is_empty() {
             return Ok(());

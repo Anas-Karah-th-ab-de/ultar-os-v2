@@ -1,5 +1,5 @@
 #version 460
-// Erzeugt von gen.sh – nicht von Hand aendern. Format q6_kx, Teil moe_gate_up.
+// Erzeugt von tools/gen-shaders.sh – nicht von Hand aendern. Format q6_kx, Teil moe_gate_up.
 #include "common.glsl"
 layout(local_size_x_id = 0) in;
 layout(constant_id = 1) const uint NCOLS = 1;

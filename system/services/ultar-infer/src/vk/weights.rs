@@ -108,7 +108,7 @@ fn plan_windows(tensors: &[TensorInfo], map_len: usize, align: usize, max: usize
 
 impl Weights {
     /// Laedt nach `ULTAR_WEIGHTS` (import|private|copy); Standard: `copy` (gemessen: gleiche Ladezeit wie
-    /// `private`, aber die Grafik liest kopierte Gewichte ~12 % schneller, siehe NOTES-b.md), bei Fehler `copy`.
+    /// `private`, aber die Grafik liest kopierte Gewichte ~12 % schneller, siehe `docs/integration/ultar-infer.md` (Prüfung, Teil B)), bei Fehler `copy`.
     pub fn load(ctx: &Ctx, g: &Gguf, path: &Path) -> VkResult<Weights> {
         let mode = std::env::var("ULTAR_WEIGHTS").ok().and_then(|s| LoadMode::parse(&s)).unwrap_or(LoadMode::Copy);
         match Self::load_mode(ctx, g, path, mode) {

@@ -6,7 +6,7 @@ sed -i '/subgroup_extended_types_int64/d' topk.comp argmax.glsl
 hdr() {
 cat <<EOF
 #version 460
-// Erzeugt von gen.sh – nicht von Hand aendern. Format $1, Teil $2.
+// Erzeugt von tools/gen-shaders.sh – nicht von Hand aendern. Format $1, Teil $2.
 #include "common.glsl"
 layout(local_size_x_id = 0) in;
 layout(constant_id = 1) const uint NCOLS = 1;
