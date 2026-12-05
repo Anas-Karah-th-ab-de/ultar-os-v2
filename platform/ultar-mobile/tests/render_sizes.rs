@@ -130,7 +130,8 @@ fn the_new_parts_fit_both_phone_sizes_in_both_languages_and_themes() {
                 for (state, m) in states() {
                     let look = Look::phone(lang, theme);
                     let mut a = MobileApp::new(look, Size::new(w, h), m).unwrap();
-                    let name = format!("{state}-{w}x{h}-{}-{theme:?}", lang.code()).to_lowercase();
+                    let name =
+                        format!("{state}-{w}x{h}-{}-{theme:?}", lang.code()).to_lowercase();
                     dump(&mut a, &name);
                     problems_of(&mut a, &name, &mut problems);
                 }
