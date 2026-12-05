@@ -82,10 +82,23 @@ fn the_signs_look_as_designed() {
             comp.frame(OutputId(0)).unwrap(),
         );
         let mut dialog = Peer::hello_as(&mut comp, DIALOG);
-        let d = dialog.window_role(&mut comp, 1, Role::SystemDialog, 0x00_ff_ff_ff);
+        // the dialog's own surface in the theme's raised colour (tokens) and a title in the
+        // language of the frame, like the real system dialog – never a white plate in the
+        // dark theme or an English title in Arabic
+        let plate = if theme == ThemeKind::Dark {
+            0x00_1b_1f_27
+        } else {
+            0x00_ff_ff_ff
+        };
+        let d = dialog.window_role(&mut comp, 1, Role::SystemDialog, plate);
+        let title = if lang == Lang::Ar {
+            "كلمة المرور"
+        } else {
+            "Password"
+        };
         dialog.send(&Request::SetTitle {
             surface: d,
-            title: "Password".into(),
+            title: title.into(),
         });
         dialog.pump(&mut comp);
         comp.render_now();
