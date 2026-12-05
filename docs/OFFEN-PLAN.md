@@ -26,6 +26,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 |---|---|---|---|---|
 | – | Gerätekennung UGK, App-Kennung, Hardware-Anker (`ultar-ident`, `/proc/ultar/ident`, Info, `*#06#`) | Gerätekennung 05.12. (claude.ai/code/session_01NBpLeE5SSsQubYXczNrGmk) | `fix/geraetekennung` | 05.12.2026 |
 | 5.1g | Eigener Rechenweg `ultar-infer` (Ersatz für llama.cpp) ins Repo aufnehmen | Rechenweg 05.12. (claude.ai/code/session_01NBpLe9iewTuBLL7Dp6A3CK) | `offen/5.1g-rechenweg` | 05.12.2026 |
+| – | Webseite ultar.code-craft.tech auf den Stand von main bringen (ohne Release) | Sitzung Claude Doku 05.12. | web/stand-1205b | 05.12.2026 |
 
 ## A. Reihenfolge der Arbeit
 
