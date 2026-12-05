@@ -1,0 +1,43 @@
+#version 460
+// RMSNorm (auch je Kopf) bzw. L2-Norm: eine Arbeitsgruppe je Zeile.
+// RMS: y = x · 1/sqrt(mean(x²) + eps) [· w[i % wn]];  L2 (Bit1): y = x / max(sqrt(Σx²), eps) [· w].
+// Darf an Ort und Stelle rechnen (x == y).
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t x;
+    uint64_t w;       // f32-Gewicht (Bit0)
+    uint64_t y;
+    uint n;           // Laenge je Zeile
+    uint rows;
+    uint x_stride;    // Floats zwischen Zeilenanfaengen
+    uint y_stride;
+    uint wn;          // Gewichtslaenge (Index i % wn)
+    uint flags;       // Bit0: Gewicht, Bit1: L2-Norm
+    float eps;
+} pc;
+
+shared float red[64];
+
+void main() {
+    uint r = wg_linear();
+    if (r >= pc.rows) return;
+    uint t = gl_LocalInvocationID.x, nt = gl_WorkGroupSize.x;
+    RF xp = RF(pc.x + uint64_t(r * pc.x_stride) * 4u);
+    float s = 0.0;
+    for (uint i = t; i < pc.n; i += nt) { float v = xp.v[i]; s += v * v; }
+    s = subgroupAdd(s);
+    if (subgroupElect()) red[gl_SubgroupID] = s;
+    barrier();
+    float tot = 0.0;
+    for (uint i = 0; i < gl_NumSubgroups; i++) tot += red[i];
+    float sc = (pc.flags & 2u) != 0u ? 1.0 / max(sqrt(tot), pc.eps) : inversesqrt(tot / float(pc.n) + pc.eps);
+    WF yp = WF(pc.y + uint64_t(r * pc.y_stride) * 4u);
+    bool hw = (pc.flags & 1u) != 0u;
+    for (uint i = t; i < pc.n; i += nt) {
+        float v = xp.v[i] * sc;
+        if (hw) v *= RF(pc.w).v[i % pc.wn];
+        yp.v[i] = v;
+    }
+}

@@ -1,0 +1,20 @@
+#version 460
+// Argmax Stufe 2: Teilschluessel einer Spalte zusammenfassen → Token-ID (u32). Raster: x = Spalte.
+#include "common.glsl"
+#include "argmax.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t part;
+    uint64_t out_ids;  // u32 [c]
+    uint nchunks;
+} pc;
+
+void main() {
+    uint col = gl_WorkGroupID.x;
+    uint64_t k = uint64_t(0);
+    for (uint i = gl_LocalInvocationID.x; i < pc.nchunks; i += gl_WorkGroupSize.x)
+        k = max(k, WU64(pc.part).v[col * pc.nchunks + i]);
+    k = wg_maxk(k);
+    if (gl_LocalInvocationID.x == 0u) WU(pc.out_ids).v[col] = 0xFFFFFFFFu - uint(k & 0xFFFFFFFFul);
+}

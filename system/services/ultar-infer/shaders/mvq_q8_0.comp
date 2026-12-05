@@ -1,0 +1,13 @@
+#version 460
+// Erzeugt von tools/gen-shaders.sh – nicht von Hand aendern. Format q8_0, Teil mvq_main.
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+layout(constant_id = 1) const uint NCOLS = 1;
+layout(constant_id = 2) const uint R = 1;
+layout(constant_id = 4) const uint KS = 1;
+uint64_t rows_a[R];
+float acc[R * NCOLS];
+uint g_ks = 0, g_nks = 1;
+#include "mvq_head.glsl"
+#include "dotq_q8_0.glsl"
+#include "mvq_main.glsl"

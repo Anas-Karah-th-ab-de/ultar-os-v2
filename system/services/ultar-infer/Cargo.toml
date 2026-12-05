@@ -1,0 +1,22 @@
+[package]
+name = "ultar-infer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Ultar Rechenweg: eigener Inferenzweg fuer Sprachmodelle (ersetzt llama.cpp). Laeuft auf Linux und auf dem Ultar-Kern (Linux-ABI, glibc, Vulkan ueber /pkg/grafik-laufzeit)."
+
+[lib]
+name = "ultar_infer"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-infer"
+path = "src/main.rs"
+
+[dependencies]
+memmap2 = "0.9"
+half = "2"
+unicode-properties = "0.1"
+# Vulkan wird zur Laufzeit geladen (dlopen libvulkan.so.1) – auf Ultar aus /pkg/grafik-laufzeit
+ash = { version = "0.38", default-features = false, features = ["loaded", "debug"] }

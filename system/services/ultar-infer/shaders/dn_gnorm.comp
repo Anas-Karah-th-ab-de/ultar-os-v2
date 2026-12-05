@@ -1,0 +1,37 @@
+#version 460
+// Gated RMSNorm je Kopf (Agent C): y = x / sqrt(mean(x^2) + eps) * w[i] * silu(z).
+// Eine Arbeitsgruppe je Zeile (Spalte c, Kopf h), Zeilenlaenge n = Arbeitsgruppengroesse (128).
+// Darf an Ort und Stelle rechnen (x == y).
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t x;      // f32 [c][x_stride], Kopf h ab h*n
+    uint64_t z;      // f32 [c][z_stride]
+    uint64_t w;      // f32 [n]
+    uint64_t y;      // f32 [c][y_stride]
+    uint heads;
+    uint rows;       // Spalten * heads
+    uint x_stride;
+    uint z_stride;
+    uint y_stride;
+    float eps;
+} pc;
+
+shared float red[32];
+
+void main() {
+    uint r = wg_linear();
+    if (r >= pc.rows) return;
+    uint n = gl_WorkGroupSize.x;
+    uint c = r / pc.heads, h = r % pc.heads, i = gl_LocalInvocationID.x;
+    float v = RF(pc.x).v[c * pc.x_stride + h * n + i];
+    float s = subgroupAdd(v * v);
+    if (subgroupElect()) red[gl_SubgroupID] = s;
+    barrier();
+    float tot = 0.0;
+    for (uint k = 0; k < gl_NumSubgroups; k++) tot += red[k];
+    float zv = RF(pc.z).v[c * pc.z_stride + h * n + i];
+    float o = v * inversesqrt(tot / float(n) + pc.eps) * RF(pc.w).v[i] * silu(zv);
+    WF(pc.y).v[c * pc.y_stride + h * n + i] = o;
+}

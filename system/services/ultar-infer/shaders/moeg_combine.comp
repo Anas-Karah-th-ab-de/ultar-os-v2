@@ -1,0 +1,31 @@
+#version 460
+// MoE-Summe (Agent C): y[c][row] (+)= Σ_s wts[c][s] · p[uidx[c][s]][c][row], Plaetze in fester Reihenfolge.
+// Raster x = Zeilen / Gruppengroesse, y = Spalte.
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t p;      // f32 [u][ncols][M]
+    uint64_t grp;
+    uint64_t wts;    // f32 [c][n_used]
+    uint64_t y;      // f32 [c][y_stride]
+    uint M;
+    uint ncols;      // Spalten des Gruppenblocks (Ablage von p)
+    uint n_used;
+    uint y_stride;
+    uint flags;      // Bit0: y +=
+} pc;
+
+void main() {
+    uint row = gl_WorkGroupID.x * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
+    uint c = gl_WorkGroupID.y;
+    if (row >= pc.M) return;
+    float t = 0.0;
+    for (uint s = 0; s < pc.n_used; s++) {
+        uint u = RU(pc.grp).v[256u + c * pc.n_used + s];
+        t += RF(pc.wts).v[c * pc.n_used + s] * RF(pc.p).v[(u * pc.ncols + c) * pc.M + row];
+    }
+    WF yp = WF(pc.y + uint64_t(c * pc.y_stride + row) * 4u);
+    if ((pc.flags & 1u) != 0u) t += yp.v[0];
+    yp.v[0] = t;
+}

@@ -1,0 +1,69 @@
+#version 460
+// Vorbereitung volle Attention (Agent C), 256 Threads = Kopfdimension.
+// Raster x = Kopf (0..NH-1: Query, NH..NH+NKV-1: Key), y = Spalte c. Position p = pos[0] + c.
+// Query/Key: RMSNorm je Kopf (· w), dann RoPE NEOX auf den ersten n_rot Dimensionen (Paare i, i + n_rot/2;
+// cos/sin aus Tabelle rope[p][i] als (cos, sin)). Query → qout (f32), Key/Value → KV-Cache f16 an Position p.
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+layout(constant_id = 1) const bool KV32 = false;  // KV-Cache f32 statt f16
+layout(buffer_reference, scalar, buffer_reference_align = 2) buffer WU16 { uint16_t v[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 8) readonly buffer RV2 { vec2 v[]; };
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t qg;     // f32 [c][qg_stride], Kopf h: [q hd | gate hd] ab h*2*hd
+    uint64_t k;      // f32 [c][kv_stride]
+    uint64_t v;      // f32 [c][kv_stride]
+    uint64_t qn;     // f32 [hd]
+    uint64_t kn;     // f32 [hd]
+    uint64_t rope;   // vec2 [ctx][n_rot/2]
+    uint64_t pos;    // u32 [0] = Position der Spalte 0
+    uint64_t qout;   // f32 [c][NH*hd]
+    uint64_t kc;     // f16 [ctx][NKV][hd]
+    uint64_t vc;     // f16 [ctx][NKV][hd]
+    uint nh;
+    uint nkv;
+    uint qg_stride;
+    uint kv_stride;
+    uint n_rot;
+    float eps;
+} pc;
+
+shared float red[32];
+shared float xs[256];
+
+void main() {
+    uint hd = gl_WorkGroupSize.x;
+    uint r = gl_WorkGroupID.x, c = gl_WorkGroupID.y, d = gl_LocalInvocationID.x;
+    uint p = RU(pc.pos).v[0] + c;
+    bool isq = r < pc.nh;
+    uint kvh = r - pc.nh;
+    float x = isq ? RF(pc.qg).v[c * pc.qg_stride + r * 2u * hd + d] : RF(pc.k).v[c * pc.kv_stride + kvh * hd + d];
+    float s = subgroupAdd(x * x);
+    if (subgroupElect()) red[gl_SubgroupID] = s;
+    barrier();
+    float tot = 0.0;
+    for (uint i = 0; i < gl_NumSubgroups; i++) tot += red[i];
+    x = x * inversesqrt(tot / float(hd) + pc.eps) * RF(isq ? pc.qn : pc.kn).v[d];
+    xs[d] = x;
+    barrier();
+    uint half_rot = pc.n_rot / 2u;
+    float y = x;
+    if (d < pc.n_rot) {
+        uint i = d % half_rot;
+        vec2 cs = RV2(pc.rope).v[p * half_rot + i];
+        y = d < half_rot ? xs[d] * cs.x - xs[d + half_rot] * cs.y : xs[d - half_rot] * cs.y + xs[d] * cs.x;
+    }
+    if (isq) {
+        WF(pc.qout).v[c * pc.nh * hd + r * hd + d] = y;
+    } else {
+        uint idx = (p * pc.nkv + kvh) * hd + d;
+        float vv = RF(pc.v).v[c * pc.kv_stride + kvh * hd + d];
+        if (KV32) {
+            WF(pc.kc).v[idx] = y;
+            WF(pc.vc).v[idx] = vv;
+        } else {
+            WU16(pc.kc).v[idx] = uint16_t(packHalf2x16(vec2(y, 0.0)) & 0xffffu);
+            WU16(pc.vc).v[idx] = uint16_t(packHalf2x16(vec2(vv, 0.0)) & 0xffffu);
+        }
+    }
+}

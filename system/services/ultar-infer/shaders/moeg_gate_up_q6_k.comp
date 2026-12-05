@@ -1,0 +1,11 @@
+#version 460
+// Erzeugt von c-tools/gen-moeg.sh (Agent C) – Format q6_k, Teil moeg_gate_up.
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+layout(constant_id = 1) const uint NCOLS = 1;
+layout(constant_id = 2) const uint R = 2;
+uint64_t rows_a[R];
+float acc[R * NCOLS];
+uint g_ks = 0, g_nks = 1;
+#include "dot_q6_kx.glsl"
+#include "moeg_gate_up.glsl"
