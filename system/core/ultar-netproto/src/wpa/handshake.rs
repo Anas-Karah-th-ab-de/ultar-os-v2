@@ -8,7 +8,7 @@
 //! (key reinstallation, "KRACK"): a repeated message 3 or group message is
 //! answered, its keys are not handed out a second time.
 
-use super::eapol::{info, KeyFrame};
+use super::eapol::{info, received_mic_ok, KeyFrame};
 use super::keys::{Pmk, Ptk};
 use super::rsn::{Cipher, RsnInfo};
 use super::{KeyMgmt, WpaError};
@@ -177,8 +177,8 @@ impl Supplicant {
         let pairwise = frame.has(info::PAIRWISE);
         match (pairwise, frame.has(info::MIC)) {
             (true, false) if self.phase != Phase::Done => self.message_1(&frame),
-            (true, true) if self.phase != Phase::WaitMsg1 => self.message_3(&frame),
-            (false, true) if self.phase == Phase::Done => self.group_1(&frame),
+            (true, true) if self.phase != Phase::WaitMsg1 => self.message_3(&frame, bytes),
+            (false, true) if self.phase == Phase::Done => self.group_1(&frame, bytes),
             _ => Err(WpaError::Unexpected),
         }
     }
@@ -215,19 +215,21 @@ impl Supplicant {
         Ok(frame.sign_for(self.mgmt, ptk.kck()))
     }
 
-    /// MIC and replay counter of a frame that carries a MIC.
-    fn check(&self, f: &KeyFrame) -> Result<&Ptk, WpaError> {
+    /// MIC and replay counter of a frame that carries a MIC. The MIC is checked over `bytes`,
+    /// the frame as it was received: it covers fields `f` does not keep (the EAPOL-Key IV,
+    /// which access points fill in message 3).
+    fn check(&self, f: &KeyFrame, bytes: &[u8]) -> Result<&Ptk, WpaError> {
         let ptk = self.ptk.as_ref().ok_or(WpaError::Unexpected)?;
         if self.replay.is_some_and(|r| f.replay <= r) {
             return Err(WpaError::Replay);
         }
-        if !f.mic_ok_for(self.mgmt, ptk.kck()) {
+        if !received_mic_ok(self.mgmt, ptk.kck(), bytes) {
             return Err(WpaError::BadMic);
         }
         Ok(ptk)
     }
 
-    fn message_3(&mut self, f: &KeyFrame) -> Result<Step, WpaError> {
+    fn message_3(&mut self, f: &KeyFrame, bytes: &[u8]) -> Result<Step, WpaError> {
         let wanted = info::INSTALL | info::ENCRYPTED | info::SECURE;
         if !f.has(wanted) {
             return Err(WpaError::Unexpected);
@@ -235,7 +237,7 @@ impl Supplicant {
         if Some(f.nonce) != self.anonce {
             return Err(WpaError::NonceMismatch);
         }
-        let ptk = self.check(f)?;
+        let ptk = self.check(f, bytes)?;
         let plain = unwrap(ptk.kek(), &f.data)?;
         let ap_rsn = ie::find_raw(&plain, ie::RSN).ok_or(WpaError::RsnMismatch)?;
         if ap_rsn != self.ap_rsn {
@@ -274,11 +276,11 @@ impl Supplicant {
         })
     }
 
-    fn group_1(&mut self, f: &KeyFrame) -> Result<Step, WpaError> {
+    fn group_1(&mut self, f: &KeyFrame, bytes: &[u8]) -> Result<Step, WpaError> {
         if !f.has(info::ENCRYPTED | info::SECURE) || f.has(info::INSTALL) {
             return Err(WpaError::Unexpected);
         }
-        let ptk = self.check(f)?;
+        let ptk = self.check(f, bytes)?;
         let plain = unwrap(ptk.kek(), &f.data)?;
         let (index, key) = gtk_kde(&plain, self.gtk_len)?;
         let reply = KeyFrame {

@@ -475,7 +475,15 @@ impl WifiCore {
                     j.finish(JoinOutcome::Failed);
                 }
             }
-            Ok(Step::Rekey { .. }) | Err(_) => {
+            step @ (Ok(Step::Rekey { .. }) | Err(_)) => {
+                if let Err(e) = step {
+                    // The check a dropped frame failed (never key material): a handshake
+                    // that then ends is explained in the service's log.
+                    eprintln!(
+                        "netd: wifi handshake: frame of {} bytes dropped: {e}",
+                        frame.len()
+                    );
+                }
                 j.stage = Stage::Handshake {
                     bss,
                     pmk,

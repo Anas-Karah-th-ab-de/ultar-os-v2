@@ -15,7 +15,7 @@ use ultar_hal_netlink::nl80211::{ConnectParams, WifiEvent, WifiInterface};
 use ultar_hal_netlink::NetError;
 use ultar_netproto::dhcp::msg::{opt, Message, MessageType};
 use ultar_netproto::dhcp::Lease;
-use ultar_netproto::wpa::eapol::{info, KeyFrame};
+use ultar_netproto::wpa::eapol::{info, with_iv, KeyFrame};
 use ultar_netproto::wpa::sae::SaeStep;
 use ultar_netproto::wpa::{KeyMgmt, Pmk, Ptk, Sae};
 
@@ -260,6 +260,9 @@ impl Air {
                 wrap(ptk.kek(), data),
             )
             .sign_for(mgmt, ptk.kck());
+            // As real access points send message 3: the EAPOL-Key IV filled (here the first
+            // half of the ANonce), the MIC over it.
+            let m3 = with_iv(mgmt, ptk.kck(), m3, [0x42; 16]);
             ap.ptk = Some(ptk);
             self.events.push_back(WifiEvent::Eapol {
                 ifindex: 3,
@@ -283,6 +286,7 @@ impl Air {
             wrap(ptk.kek(), gtk_kde(2, key)),
         )
         .sign(ptk.kck());
+        let g1 = with_iv(KeyMgmt::Psk, ptk.kck(), g1, [0x43; 16]);
         let from = ap.bss.bssid;
         self.events.push_back(WifiEvent::Eapol {
             ifindex: 3,
