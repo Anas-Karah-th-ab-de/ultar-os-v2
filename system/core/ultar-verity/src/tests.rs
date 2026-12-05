@@ -1,0 +1,488 @@
+//! Tests of the whole chain on a synthetic partition: build, sign, decide, verify; manipulated
+//! data blocks, hash blocks, root, signature, configuration, record and floor.
+
+use crate::area::{self, HEADER};
+use crate::conf::{self, Conf};
+use crate::floor;
+use crate::policy::{decide, Decision, Facts, Refusal};
+use crate::sign::{self, SignError};
+use crate::tree::{self, Geometry, Verifier, VerifyError, BLOCK};
+
+const SALT: [u8; 8] = *b"ultarsal";
+/// The open development key (keys/verity-dev.secret of ultar-secure).
+fn dev_secret() -> [u8; 32] {
+    let text = include_str!("../../ultar-secure/keys/verity-dev.secret");
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with('#'))
+        .unwrap();
+    let mut k = [0u8; 32];
+    assert!(crate::hex::decode_into(line, &mut k));
+    k
+}
+
+/// A partition: a fake ext4 superblock telling `blocks` 4 KiB blocks, data, header, tree, spare.
+struct Part {
+    bytes: Vec<u8>,
+    d: u64,
+    conf: Vec<u8>,
+}
+
+fn data_block(b: u64) -> Vec<u8> {
+    (0..BLOCK)
+        .map(|i| (b as usize * 31 + i * 7) as u8)
+        .collect()
+}
+
+fn make(blocks: u64, index: u64, sign_with: Option<[u8; 32]>) -> Part {
+    let d = blocks * BLOCK as u64;
+    let geo = Geometry::new(blocks).unwrap();
+    let mut bytes = Vec::new();
+    for b in 0..blocks {
+        bytes.extend(data_block(b));
+    }
+    // ext4 superblock at 1024: magic, log block size 2 (4 KiB), blocks count
+    let sb = &mut bytes[1024..2048];
+    sb.fill(0);
+    sb[0x38..0x3a].copy_from_slice(&0xEF53u16.to_le_bytes());
+    sb[0x18..0x1c].copy_from_slice(&2u32.to_le_bytes());
+    sb[0x04..0x08].copy_from_slice(&(blocks as u32).to_le_bytes());
+    let copy = bytes.clone();
+    let (t, root) = tree::build(&geo, &SALT, |b, buf| {
+        buf.copy_from_slice(&copy[b as usize * BLOCK..][..BLOCK]);
+        Ok::<(), ()>(())
+    })
+    .unwrap();
+    let c = Conf {
+        root,
+        salt: SALT.to_vec(),
+        data_blocks: blocks,
+        hash_offset: d + HEADER,
+        rollback_index: index,
+    };
+    let text = conf::render(&c).into_bytes();
+    let sig = sign_with.map(|k| sign::seal(&text, &k).unwrap());
+    bytes.extend(area::encode(&text, sig.as_deref()).unwrap());
+    bytes.extend(t);
+    bytes.extend(vec![0u8; 3 * BLOCK]);
+    Part {
+        bytes,
+        d,
+        conf: text,
+    }
+}
+
+fn facts<'a>(p: &'a Part, lab: bool, keys: &'a [[u8; 32]]) -> Facts<'a> {
+    Facts {
+        lab,
+        data_bytes: area::data_bytes(&p.bytes[1024..2048]),
+        part_bytes: p.bytes.len() as u64,
+        header: area::parse(&p.bytes[p.d as usize..(p.d + HEADER) as usize]),
+        record_root: None,
+        floor: Ok(0),
+        keys,
+    }
+}
+
+/// Every block of `p` through a verifier with a cache of `cache` hash blocks.
+fn verify_all(p: &Part, c: &Conf, cache: usize) -> Result<Verifier, (u64, VerifyError)> {
+    let geo = Geometry::new(c.data_blocks).unwrap();
+    let mut v = Verifier::new(geo, &c.salt, c.root, cache);
+    for b in 0..c.data_blocks {
+        let data = &p.bytes[b as usize * BLOCK..][..BLOCK];
+        let mut read = |pos: u64, out: &mut [u8]| {
+            let at = (c.hash_offset + pos * BLOCK as u64) as usize;
+            out.copy_from_slice(&p.bytes[at..at + BLOCK]);
+            true
+        };
+        v.verify(b, data, &mut read).map_err(|e| (b, e))?;
+    }
+    Ok(v)
+}
+
+fn verified(p: &Part, lab: bool) -> Conf {
+    let keys = sign::trusted_keys(lab);
+    match decide(&facts(p, lab, &keys)) {
+        Decision::Verified(c) => c,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn geometry_matches_dm_verity() {
+    assert!(Geometry::new(1).is_none());
+    let g = Geometry::new(2).unwrap();
+    assert_eq!((g.levels(), g.hash_blocks()), (1, 1));
+    let g = Geometry::new(128).unwrap();
+    assert_eq!((g.levels(), g.hash_blocks()), (1, 1));
+    let g = Geometry::new(129).unwrap();
+    assert_eq!((g.levels(), g.hash_blocks()), (2, 3));
+    // top level first: level 1 (1 block) at 0, level 0 (2 blocks) at 1
+    assert_eq!(
+        (g.position(1, 0), g.position(0, 0), g.position(0, 1)),
+        (0, 1, 2)
+    );
+    let g = Geometry::new(128 * 128 + 1).unwrap();
+    assert_eq!(g.levels(), 3);
+    assert_eq!(g.hash_blocks(), 129 + 2 + 1);
+}
+
+#[test]
+fn a_signed_image_is_verified_block_by_block_small_and_deep_trees() {
+    for blocks in [2u64, 127, 128, 129, 300, 128 * 128 + 3] {
+        let p = make(blocks, 7, Some(dev_secret()));
+        let c = verified(&p, true);
+        let v = verify_all(&p, &c, 64).unwrap();
+        assert_eq!(v.stats().blocks, blocks);
+        assert_eq!(v.stats().failures, 0);
+        // each hash block is read once; an upper block that aged out of the cache meanwhile once more
+        let g = Geometry::new(blocks).unwrap();
+        assert!(
+            v.stats().hash_reads >= g.hash_blocks()
+                && v.stats().hash_reads <= g.hash_blocks() + g.levels() as u64,
+            "{blocks}: {:?}",
+            v.stats()
+        );
+    }
+}
+
+#[test]
+fn a_tiny_cache_still_verifies_and_rereads() {
+    let p = make(128 * 3 + 5, 1, Some(dev_secret()));
+    let c = verified(&p, true);
+    let v = verify_all(&p, &c, 1).unwrap();
+    assert!(v.stats().hash_reads >= Geometry::new(128 * 3 + 5).unwrap().hash_blocks());
+}
+
+#[test]
+fn every_manipulated_data_byte_position_is_refused() {
+    let p = make(300, 1, Some(dev_secret()));
+    let c = verified(&p, true);
+    for (b, byte) in [(0u64, 0usize), (0, 1500), (2, 4095), (128, 17), (299, 0)] {
+        let mut q = Part {
+            bytes: p.bytes.clone(),
+            d: p.d,
+            conf: p.conf.clone(),
+        };
+        q.bytes[b as usize * BLOCK + byte] ^= 0x01;
+        let err = verify_all(&q, &c, 64).unwrap_err();
+        // the superblock is block 0: its change is found there, like any data block
+        assert_eq!(err, (b, VerifyError::Data), "block {b} byte {byte}");
+    }
+}
+
+#[test]
+fn a_manipulated_hash_block_is_refused_at_its_level() {
+    let p = make(300, 1, Some(dev_secret()));
+    let c = verified(&p, true);
+    let geo = Geometry::new(300).unwrap();
+    for (level, index) in [(1usize, 0u64), (0, 0), (0, 2)] {
+        let mut q = Part {
+            bytes: p.bytes.clone(),
+            d: p.d,
+            conf: p.conf.clone(),
+        };
+        let at = (c.hash_offset + geo.position(level, index) * BLOCK as u64) as usize + 5;
+        q.bytes[at] ^= 0x80;
+        let (_, e) = verify_all(&q, &c, 64).unwrap_err();
+        assert!(
+            matches!(e, VerifyError::HashBlock(_)),
+            "{level}/{index}: {e:?}"
+        );
+    }
+    // unused padding at the end of a hash block is not hashed apart, but part of the block's hash
+    let mut q = Part {
+        bytes: p.bytes.clone(),
+        d: p.d,
+        conf: p.conf.clone(),
+    };
+    let at = (c.hash_offset + geo.position(0, 2) * BLOCK as u64) as usize + BLOCK - 1;
+    q.bytes[at] = 1;
+    assert!(verify_all(&q, &c, 64).is_err());
+}
+
+#[test]
+fn a_wrong_root_refuses_the_first_block() {
+    let p = make(130, 1, Some(dev_secret()));
+    let mut c = verified(&p, true);
+    c.root[0] ^= 1;
+    assert_eq!(
+        verify_all(&p, &c, 64).unwrap_err(),
+        (0, VerifyError::HashBlock(1))
+    );
+}
+
+#[test]
+fn out_of_range_and_unreadable_hash_blocks() {
+    let p = make(10, 1, Some(dev_secret()));
+    let c = verified(&p, true);
+    let mut v = Verifier::new(Geometry::new(10).unwrap(), &c.salt, c.root, 8);
+    let mut never = |_: u64, _: &mut [u8]| false;
+    assert_eq!(
+        v.verify(10, &[0u8; BLOCK], &mut never),
+        Err(VerifyError::OutOfRange)
+    );
+    assert_eq!(
+        v.verify(0, &[0u8; 100], &mut never),
+        Err(VerifyError::OutOfRange)
+    );
+    assert_eq!(
+        v.verify(0, &p.bytes[..BLOCK], &mut never),
+        Err(VerifyError::HashRead)
+    );
+    assert_eq!(v.stats().failures, 3);
+}
+
+#[test]
+fn signature_rules() {
+    let p = make(20, 5, Some(dev_secret()));
+    // release build: the development key is not trusted
+    let keys = sign::trusted_keys(false);
+    assert_eq!(
+        decide(&facts(&p, false, &keys)),
+        Decision::Refused(Refusal::Sign(SignError::UnknownKey))
+    );
+    // a changed configuration under the old signature
+    let mut q = Part {
+        bytes: p.bytes.clone(),
+        d: p.d,
+        conf: p.conf.clone(),
+    };
+    let at = p.d as usize + 64 + p.conf.iter().position(|b| *b == b'r').unwrap() + 9;
+    q.bytes[at] ^= 1;
+    let keys = sign::trusted_keys(true);
+    assert_eq!(
+        decide(&facts(&q, true, &keys)),
+        Decision::Refused(Refusal::Sign(SignError::ConfChanged))
+    );
+    // a flipped signature bit
+    let mut q = Part {
+        bytes: p.bytes.clone(),
+        d: p.d,
+        conf: p.conf.clone(),
+    };
+    let end = p.d as usize + 64 + p.conf.len() + sign::OVERHEAD + p.conf.len() - 1;
+    q.bytes[end] ^= 1;
+    assert_eq!(
+        decide(&facts(&q, true, &keys)),
+        Decision::Refused(Refusal::Sign(SignError::BadSignature))
+    );
+    // a key nobody trusts
+    let mut other = make(20, 5, Some([9u8; 32]));
+    assert_eq!(
+        decide(&facts(&other, true, &keys)),
+        Decision::Refused(Refusal::Sign(SignError::UnknownKey))
+    );
+    // no key built in
+    assert_eq!(
+        decide(&facts(&p, true, &[])),
+        Decision::Refused(Refusal::Sign(SignError::NoTrustedKeys))
+    );
+    // a damaged header (reserved byte)
+    other.bytes[other.d as usize + 20] = 1;
+    assert!(matches!(
+        decide(&facts(&other, true, &keys)),
+        Decision::Refused(Refusal::Header(_))
+    ));
+}
+
+#[test]
+fn missing_or_unsigned_verity_release_refuses_lab_starts_unverified() {
+    let unsigned = make(20, 5, None);
+    let keys = sign::trusted_keys(false);
+    assert_eq!(
+        decide(&facts(&unsigned, false, &keys)),
+        Decision::Refused(Refusal::Unsigned)
+    );
+    let lab = sign::trusted_keys(true);
+    assert!(matches!(
+        decide(&facts(&unsigned, true, &lab)),
+        Decision::Unverified(_)
+    ));
+    let mut none = make(20, 5, None);
+    let d = none.d as usize;
+    none.bytes[d..d + 4].fill(0);
+    assert_eq!(
+        decide(&facts(&none, false, &keys)),
+        Decision::Refused(Refusal::Missing)
+    );
+    assert!(matches!(
+        decide(&facts(&none, true, &lab)),
+        Decision::Unverified(_)
+    ));
+    // a slot record with a root demands the signed area even in the laboratory
+    let mut f = facts(&none, true, &lab);
+    f.record_root = Some([1; 32]);
+    assert_eq!(decide(&f), Decision::Refused(Refusal::RecordWithoutVerity));
+    let mut f = facts(&unsigned, true, &lab);
+    f.record_root = Some([1; 32]);
+    assert_eq!(decide(&f), Decision::Refused(Refusal::RecordWithoutVerity));
+}
+
+#[test]
+fn record_root_geometry_and_floor() {
+    let p = make(40, 5, Some(dev_secret()));
+    let keys = sign::trusted_keys(true);
+    let c = verified(&p, true);
+    let mut f = facts(&p, true, &keys);
+    f.record_root = Some(c.root);
+    assert!(matches!(decide(&f), Decision::Verified(_)));
+    let mut wrong = c.root;
+    wrong[31] ^= 1;
+    f.record_root = Some(wrong);
+    assert_eq!(decide(&f), Decision::Refused(Refusal::RecordMismatch));
+    // partition smaller than the tree; file system size that disagrees with verity.conf
+    let mut f = facts(&p, true, &keys);
+    f.part_bytes = c.hash_offset + 10;
+    assert_eq!(decide(&f), Decision::Refused(Refusal::Geometry));
+    let mut f = facts(&p, true, &keys);
+    f.data_bytes = Some(39 * BLOCK as u64);
+    assert_eq!(decide(&f), Decision::Refused(Refusal::Geometry));
+    f.data_bytes = None;
+    assert_eq!(decide(&f), Decision::Refused(Refusal::Geometry));
+    // floor: equal starts, larger refuses, unreadable refuses
+    for (fl, ok) in [(0u64, true), (5, true), (6, false)] {
+        let mut f = facts(&p, true, &keys);
+        f.floor = Ok(fl);
+        assert_eq!(
+            matches!(decide(&f), Decision::Verified(_)),
+            ok,
+            "floor {fl}"
+        );
+    }
+    let mut f = facts(&p, true, &keys);
+    f.floor = Err(floor::Corrupt);
+    assert_eq!(decide(&f), Decision::Refused(Refusal::Floor));
+    let mut f = facts(&p, true, &keys);
+    f.floor = Ok(9);
+    assert_eq!(
+        decide(&f),
+        Decision::Refused(Refusal::Rollback {
+            signed: 5,
+            floor: 9
+        })
+    );
+}
+
+#[test]
+fn floor_files_in_the_updaters_format() {
+    // sha256("5") – the line the updater writes for 5 (ultar-update monotonic.rs)
+    let five = b"5 ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d\n";
+    assert_eq!(floor::decode(five), Some(5));
+    assert_eq!(
+        floor::decode(b"05 ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d\n"),
+        None
+    );
+    assert_eq!(floor::decode(&five[..five.len() - 1]), None);
+    assert_eq!(
+        floor::decode(b"6 ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d\n"),
+        None
+    );
+    assert_eq!(floor::read(None, None), Ok(0));
+    assert_eq!(floor::read(Some(five), None), Ok(5));
+    assert_eq!(floor::read(Some(b"junk"), Some(five)), Ok(5));
+    assert_eq!(floor::read(Some(b"junk"), None), Err(floor::Corrupt));
+    assert_eq!(floor::read(Some(b"junk"), Some(b"")), Err(floor::Corrupt));
+}
+
+#[test]
+fn conf_parsing_is_strict() {
+    let c = Conf {
+        root: [0xab; 32],
+        salt: vec![1, 2, 3],
+        data_blocks: 10,
+        hash_offset: 40960 + HEADER,
+        rollback_index: 9001002,
+    };
+    let text = conf::render(&c);
+    assert_eq!(conf::parse(text.as_bytes()), Some(c.clone()));
+    for (from, to) in [
+        ("hash_alg=sha256", "hash_alg=sha1"),
+        ("data_block_size=4096", "data_block_size=1024"),
+        ("rollback_index=9001002", "rollback_index=+9"),
+        ("rollback_index=9001002", "rollback_index=09"),
+        ("salt=010203", "salt=0102030"),
+        ("roothash=ab", "roothash=zz"),
+    ] {
+        assert_eq!(
+            conf::parse(text.replacen(from, to, 1).as_bytes()),
+            None,
+            "{to}"
+        );
+    }
+    assert_eq!(
+        conf::parse(format!("{text}data_blocks=11\n").as_bytes()),
+        None,
+        "repeated line"
+    );
+    assert_eq!(
+        conf::parse(text.replace("hash_offset=", "x_hash_offset=").as_bytes()),
+        None,
+        "missing line"
+    );
+    // an empty salt is allowed (veritysetup --salt -)
+    let empty = Conf { salt: vec![], ..c };
+    assert_eq!(conf::parse(conf::render(&empty).as_bytes()), Some(empty));
+}
+
+#[test]
+fn header_round_trip_and_limits() {
+    let h = area::encode(b"x=1\n", Some(b"sig")).unwrap();
+    assert_eq!(h.len(), HEADER as usize);
+    let p = area::parse(&h).unwrap().unwrap();
+    assert_eq!((p.conf, p.sig), (&b"x=1\n"[..], Some(&b"sig"[..])));
+    assert_eq!(area::parse(&vec![0u8; HEADER as usize]), Ok(None));
+    let mut bad = h.clone();
+    bad[HEADER as usize - 1] = 1;
+    assert!(area::parse(&bad).is_err());
+    assert!(area::encode(&[], None).is_none());
+    assert!(area::encode(&vec![b'a'; sign::MAX_CONF + 1], None).is_none());
+}
+
+#[test]
+fn ext4_superblock_locator() {
+    let mut sb = vec![0u8; 1024];
+    assert_eq!(area::data_bytes(&sb), None);
+    sb[0x38..0x3a].copy_from_slice(&0xEF53u16.to_le_bytes());
+    sb[0x04..0x08].copy_from_slice(&1001u32.to_le_bytes()); // 1 KiB blocks
+    assert_eq!(area::data_bytes(&sb), Some(1004 * 1024)); // rounded up to 4 KiB
+    sb[0x60] = 0x80; // 64 bit
+    sb[0x150] = 1;
+    assert_eq!(
+        area::data_bytes(&sb),
+        Some(((1u64 << 32) + 1001) * 1024 + 3 * 1024)
+    );
+}
+
+#[test]
+fn built_in_keys() {
+    let release = sign::trusted_keys(false);
+    let lab = sign::trusted_keys(true);
+    assert!(!release.is_empty());
+    assert_eq!(lab.len(), release.len() + 1);
+    assert!(lab.contains(&sign::public_of(&dev_secret())));
+    assert!(!release.contains(&sign::public_of(&dev_secret())));
+}
+
+/// Known answer of `veritysetup format --no-superblock --data-block-size 4096 --hash-block-size 4096
+/// --salt 756c74617273616c --data-blocks 300` (cryptsetup 2.7.0) over the blocks of `data_block`:
+/// the tree is dm-verity's, byte for byte.
+#[test]
+fn same_tree_and_root_as_veritysetup() {
+    use sha2::{Digest, Sha256};
+    let geo = Geometry::new(300).unwrap();
+    let (t, root) = tree::build(&geo, &SALT, |b, buf| {
+        buf.copy_from_slice(&data_block(b));
+        Ok::<(), ()>(())
+    })
+    .unwrap();
+    assert_eq!(
+        crate::hex::encode(&root),
+        "cfe39502610ff2e9d7dac607976bd0602c6beef48965c9f3ca287a8da9beeb2b"
+    );
+    assert_eq!(
+        crate::hex::encode(&Sha256::digest(&t)),
+        "15f63b10d90f15a87eb33959f11ff251e85255596b8687481b79ad006d755a17"
+    );
+}

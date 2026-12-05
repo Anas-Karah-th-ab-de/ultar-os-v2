@@ -303,6 +303,10 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         }
         "zeige" => {
             let p = crate::fs::normalize(&cwd(), args.first().copied().unwrap_or(""));
+            if matches!(crate::fs::open(&p), Some(crate::fs::Node::Dev(crate::fs::EIO_NODE))) {
+                kprintln!("{p}: E/A-Fehler (EIO)");
+                return;
+            }
             match crate::fs::read_all(&p) {
                 Some(d) => kprint!("{}", String::from_utf8_lossy(&d[..d.len().min(16384)])),
                 None => kprintln!("{p}: nicht gefunden"),
@@ -313,6 +317,21 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             let word = args.get(1).copied().unwrap_or("");
             crate::syscall::trace_errors(Some(word));
             kprintln!("Spur der fehlschlagenden Systemaufrufe an ({})", if word.is_empty() { "alle Prozesse" } else { word });
+        }
+        // read throughput of one file from its disk (the measurement of the verified start, OFFEN-PLAN 7.3):
+        // file data is not cached, so every call reads (and on a verified slot checks) all of its blocks
+        "lesezeit" => {
+            let p = crate::fs::normalize(&cwd(), args.first().copied().unwrap_or(""));
+            let t0 = crate::arch::rdtsc();
+            let node = crate::fs::open(&p);
+            let us = crate::arch::rdtsc().wrapping_sub(t0).saturating_mul(1000) / crate::arch::tsc_khz().max(1);
+            match node {
+                Some(crate::fs::Node::File(d)) => {
+                    kprintln!("lesezeit {p}: {} Bytes in {us} us ({} MB/s)", d.len(), if us == 0 { 0 } else { d.len() as u64 / us })
+                }
+                Some(crate::fs::Node::Dev(crate::fs::EIO_NODE)) => kprintln!("{p}: E/A-Fehler (EIO)"),
+                _ => kprintln!("{p}: keine Datei"),
+            }
         }
         "spur" => {
             let on = args.first() != Some(&"aus");

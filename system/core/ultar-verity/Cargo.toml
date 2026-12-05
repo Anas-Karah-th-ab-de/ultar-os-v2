@@ -1,0 +1,27 @@
+[package]
+name = "ultar-verity"
+version = "0.9.0"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Verified start of the Ultar kernel as pure logic: hash tree (dm-verity format 1, SHA-256, 4 KiB blocks, salt), the verity area behind the ext4 system image, the signed verity.conf (UVR1, Ed25519), the rollback floor and the start decision - no_std, tested on the host; with the build tool uverity-mk"
+
+[lib]
+name = "ultar_verity"
+path = "src/lib.rs"
+
+[[bin]]
+name = "uverity-mk"
+path = "src/bin/uverity-mk.rs"
+required-features = ["werkzeug"]
+
+[dependencies]
+# no own cryptography: RustCrypto SHA-256 and ed25519-dalek (strict verification). The kernel
+# selects the portable code paths (sha2 `force-soft`, curve25519-dalek backend `serial`): it does
+# not save SSE/AVX state (kernel/ultar-kern/.cargo/config.toml).
+sha2 = { version = "0.10", default-features = false }
+ed25519-dalek = { version = "2", default-features = false }
+
+[features]
+# the build tool uverity-mk (std; never part of the kernel)
+werkzeug = []

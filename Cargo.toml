@@ -7,6 +7,7 @@ members = [
     "system/core/ultar-i18n",
     "system/core/ultar-update",
     "system/core/ultar-slots",
+    "system/core/ultar-verity",
     "system/core/ultar-zufall",
     "system/core/ultar-sysfilter",
     "system/core/ultar-luks",

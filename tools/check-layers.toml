@@ -83,7 +83,7 @@ crates = ["drivers/kernel"]
 [[allow]]
 from = "kernel"
 to = "system-core"
-crates = ["system/core/ultar-slots", "system/core/ultar-brand", "system/core/ultar-zufall", "system/core/ultar-sysfilter"]
+crates = ["system/core/ultar-slots", "system/core/ultar-brand", "system/core/ultar-zufall", "system/core/ultar-sysfilter", "system/core/ultar-verity"]
 
 # drivers -> driver package format only
 [[allow]]
