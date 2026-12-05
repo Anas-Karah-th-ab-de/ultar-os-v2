@@ -12,8 +12,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::cmd::{Push, Recorder};
-use super::ctx::{verr, Ctx, Dev, VkResult};
+use super::ctx::{Ctx, Dev, VkResult};
 use super::pipeline::Kernel;
+use super::verr;
 
 type Key = (&'static str, u32, u32, Vec<u32>);
 
@@ -66,7 +67,7 @@ impl SeqKernels {
         if let Some(k) = self.cache.borrow().get(&key) {
             return Ok(k.clone());
         }
-        let k = Rc::new(Kernel::new(&self.dev, name, local, sg, spec, push)?);
+        let k = Rc::new(super::kernel(&self.dev, name, local, sg, spec, push)?);
         self.cache.borrow_mut().insert(key, k.clone());
         Ok(k)
     }

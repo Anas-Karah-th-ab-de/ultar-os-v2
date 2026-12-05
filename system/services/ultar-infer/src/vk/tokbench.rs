@@ -7,7 +7,7 @@
 use std::time::{Duration, Instant};
 
 use super::buffer::{Buffer, MemKind};
-use super::cmd::Recorder;
+use super::cmd::{CopyRegion, Recorder};
 use super::ctx::{Ctx, VkError, VkResult};
 use super::kernels::{EltOp, Kernels, MvItem, QAct};
 use super::weights::{WRef, Weights};
@@ -51,7 +51,7 @@ impl Act {
     fn new(ctx: &Ctx, n: u64) -> VkResult<Act> {
         let f = |len: u64| ctx.buffer(len * 4 * n, MemKind::Device);
         let one = ctx.buffer(64, MemKind::Device)?;
-        one.write(0, &[0u32; 16]);
+        one.write(0, &[0u32; 16])?;
         Ok(Act {
             x: f(2048)?,
             xn: f(2048)?,
@@ -634,8 +634,8 @@ pub fn tokbench(ctx: &Ctx, g: &Gguf, w: &Weights, n: u32, tokens: u32) -> VkResu
     let a = Act::new(ctx, n as u64)?;
     let logits = ctx.buffer(248_320 * 4 * n as u64, MemKind::Device)?;
     let x0 = vec![0.01f32; 2048 * n as usize];
-    a.x.write(0, &x0);
-    a.tok.write(0, &vec![1000u32; n as usize]);
+    a.x.write(0, &x0)?;
+    a.tok.write(0, &vec![1000u32; n as usize])?;
     let out = t(g, w, "output.weight")?;
     let mut rec = ctx.recorder()?;
     rec.no_barriers = std::env::var("ULTAR_TB_NOBARRIER").is_ok();
@@ -707,17 +707,14 @@ pub fn tokbench(ctx: &Ctx, g: &Gguf, w: &Weights, n: u32, tokens: u32) -> VkResu
         let rb = ctx.buffer(64, MemKind::Readback)?;
         let mut r2 = ctx.recorder()?;
         r2.begin()?;
-        unsafe {
-            let d = &ctx.dev.device;
-            let reg = [ash::vk::BufferCopy {
-                src_offset: 0,
-                dst_offset: 0,
-                size: 4 * n as u64,
-            }];
-            d.cmd_copy_buffer(r2.cb, a.tok.buf, rb.buf, &reg);
-        }
+        let reg = [CopyRegion {
+            src_offset: 0,
+            dst_offset: 0,
+            size: 4 * n as u64,
+        }];
+        r2.copy(&a.tok, &rb, &reg)?;
         r2.run()?;
-        rb.read(0, n as usize)
+        rb.read(0, n as usize)?
     };
     println!("letzte Token-IDs (bedeutungslos, Geruest): {tok:?}");
     Ok(())

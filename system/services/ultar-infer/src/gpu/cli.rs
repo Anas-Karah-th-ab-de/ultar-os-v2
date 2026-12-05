@@ -70,7 +70,7 @@ pub fn opts(args: &[String]) -> Opts {
 /// Modell laden (Gewichte auf die Grafik), Ladezeit in s
 pub fn load(p: &Path) -> Result<(Ctx, Gguf, Weights, f64), Box<dyn std::error::Error>> {
     let t0 = Instant::now();
-    let ctx = Ctx::new()?;
+    let ctx = vk::open()?;
     let g = Gguf::open(p)?;
     let w = Weights::load(&ctx, &g, p)?;
     let touch = vk::bench::touch_weights(&ctx, &w)?;

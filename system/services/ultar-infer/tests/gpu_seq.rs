@@ -19,7 +19,7 @@ impl Rng {
 }
 
 fn ctx() -> Option<Ctx> {
-    match Ctx::new() {
+    match ultar_infer::vk::open() {
         Ok(c) => Some(c),
         Err(e) => {
             eprintln!("kein Vulkan-Geraet ({e}) – Test uebersprungen");
@@ -51,7 +51,7 @@ fn conv_and_deltanet() {
     let st0 = r.v(ch * 3, 1.0);
     let buf = |v: &[f32]| {
         let b = ctx.buffer((v.len() * 4) as u64, MemKind::Device).unwrap();
-        b.write(0, v);
+        b.write(0, v).unwrap();
         b
     };
     let (bx, bw, bs) = (buf(&x), buf(&w), buf(&st0));
@@ -94,8 +94,8 @@ fn conv_and_deltanet() {
             sr[c * 3 + 2] = v;
         }
     }
-    let e1 = max_rel(&by.read::<f32>(0, ch * nc), &yr);
-    let e2 = max_rel(&bs.read::<f32>(0, ch * 3), &sr);
+    let e1 = max_rel(&by.read::<f32>(0, ch * nc).unwrap(), &yr);
+    let e2 = max_rel(&bs.read::<f32>(0, ch * 3).unwrap(), &sr);
     // DeltaNet-Referenz
     let mut sd: Vec<f64> = s0.iter().map(|&v| v as f64).collect();
     let mut orf = vec![0f64; 4096 * nc];
@@ -125,8 +125,8 @@ fn conv_and_deltanet() {
             }
         }
     }
-    let e3 = max_rel(&bo.read::<f32>(0, 4096 * nc), &orf);
-    let e4 = max_rel(&bss.read::<f32>(0, s0.len()), &sd);
+    let e3 = max_rel(&bo.read::<f32>(0, 4096 * nc).unwrap(), &orf);
+    let e4 = max_rel(&bss.read::<f32>(0, s0.len()).unwrap(), &sd);
     println!("conv y {e1:.2e} Zustand {e2:.2e}, DeltaNet o {e3:.2e} Zustand {e4:.2e}");
     assert!(e1 < 1e-5 && e2 < 1e-6 && e3 < 1e-4 && e4 < 1e-5);
 }
@@ -169,9 +169,9 @@ fn attention() {
             )
             .unwrap();
         let out = dev(nc * nh * hd * 4);
-        bqn.write(0, &qn);
-        bkn.write(0, &kn);
-        brope.write(0, &rope);
+        bqn.write(0, &qn).unwrap();
+        bkn.write(0, &kn).unwrap();
+        brope.write(0, &rope).unwrap();
         let norm_rope = |x: &[f32], w: &[f32], p: usize| -> Vec<f64> {
             let ms = x.iter().map(|&v| (v as f64) * (v as f64)).sum::<f64>() / hd as f64;
             let sc = 1.0 / (ms + 1e-6).sqrt();
@@ -207,10 +207,10 @@ fn attention() {
             let qgv = r.v(n * nh * hd * 2, 1.0);
             let kv = r.v(n * nkv * hd, 1.0);
             let vv = r.v(n * nkv * hd, 1.0);
-            qg.write(0, &qgv);
-            bk.write(0, &kv);
-            bv.write(0, &vv);
-            pos.write(0, &[p0 as u32]);
+            qg.write(0, &qgv).unwrap();
+            bk.write(0, &kv).unwrap();
+            bv.write(0, &vv).unwrap();
+            pos.write(0, &[p0 as u32]).unwrap();
             let mut rec = ctx.recorder().unwrap();
             rec.begin().unwrap();
             s.attn_prep(
@@ -265,7 +265,7 @@ fn attention() {
                 }
             }
             if p0 + n >= total {
-                let got: Vec<f32> = out.read(0, n * nh * hd);
+                let got: Vec<f32> = out.read(0, n * nh * hd).unwrap();
                 let mut want = vec![0f64; n * nh * hd];
                 for c in 0..n {
                     let l = p0 + c + 1;
@@ -334,7 +334,7 @@ fn matvec_f_q8_0() {
             }
         }
         let bw = ctx.buffer(raw.len() as u64, MemKind::Device).unwrap();
-        bw.write(0, &raw);
+        bw.write(0, &raw).unwrap();
         let w = WRef {
             addr: bw.addr,
             ty: GgmlType::Q8_0,
@@ -345,7 +345,7 @@ fn matvec_f_q8_0() {
         for &n in &[1usize, 3, 8, 11] {
             let x = r.v(k * n, 1.0);
             let bx = ctx.buffer((x.len() * 4) as u64, MemKind::Device).unwrap();
-            bx.write(0, &x);
+            bx.write(0, &x).unwrap();
             let by = ctx.buffer((m * n * 4) as u64, MemKind::Device).unwrap();
             let mut rec = ctx.recorder().unwrap();
             rec.begin().unwrap();
@@ -358,7 +358,7 @@ fn matvec_f_q8_0() {
                 .flat_map(|c| (0..m).map(move |row| (c, row)))
                 .map(|(c, row)| (0..k).map(|i| wf[row * k + i] * x[c * k + i] as f64).sum())
                 .collect();
-            let e = max_rel(&by.read::<f32>(0, m * n), &want);
+            let e = max_rel(&by.read::<f32>(0, m * n).unwrap(), &want);
             println!("mvf q8_0 K={k} M={m} N={n}: max. rel. Fehler {e:.2e}");
             assert!(e < 1e-5, "mvf K={k} N={n}: {e}");
         }

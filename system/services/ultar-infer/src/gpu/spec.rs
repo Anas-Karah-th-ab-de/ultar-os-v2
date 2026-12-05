@@ -23,7 +23,7 @@ use super::model::{
     GpuModel, Key, LayerW, Out, ADV_HM, ADV_POS, ADV_SKIP, ADV_SNAP, ADV_VOUT, MAXN, SNAPN,
 };
 use crate::tokenizer::Tokenizer;
-use crate::vk::{Buffer, MemKind, Recorder, VkError, VkResult, WRef, Weights};
+use crate::vk::{Buffer, CopyRegion, MemKind, Recorder, VkError, VkResult, WRef, Weights};
 
 const D: u32 = 2048;
 
@@ -109,9 +109,9 @@ impl Mtp {
             rows.extend_from_slice(&data[o..o + rb]);
         }
         let rbuf = m.ctx.buffer(rows.len() as u64, MemKind::Device)?;
-        rbuf.write(0, &rows);
+        rbuf.write(0, &rows)?;
         let tbuf = m.ctx.buffer(ids.len() as u64 * 4, MemKind::Device)?;
-        tbuf.write(0, ids);
+        tbuf.write(0, ids)?;
         let w = WRef {
             addr: rbuf.addr,
             ty: m.output.ty,
@@ -223,23 +223,20 @@ impl Mtp {
         let mut regs_c = vec![];
         let mut regs_s = vec![];
         for s in 0..n_lin {
-            regs_c.push(ash::vk::BufferCopy {
+            regs_c.push(CopyRegion {
                 src_offset: GpuModel::hist_off(s, c, true),
                 dst_offset: s * cb,
                 size: cb,
             });
-            regs_s.push(ash::vk::BufferCopy {
+            regs_s.push(CopyRegion {
                 src_offset: GpuModel::hist_off(s, c, false),
                 dst_offset: s * sb,
                 size: sb,
             });
         }
         rec.mark("Ruecksprung");
-        unsafe {
-            let d = &m.ctx.dev.device;
-            d.cmd_copy_buffer(rec.cb, ch.buf, b.conv.buf, &regs_c);
-            d.cmd_copy_buffer(rec.cb, sh.buf, b.ssm.buf, &regs_s);
-        }
+        rec.copy(ch, &b.conv, &regs_c)?;
+        rec.copy(sh, &b.ssm, &regs_s)?;
         rec.barrier();
         Ok(())
     }
@@ -301,7 +298,7 @@ impl Mtp {
         for (i, ch) in prompt.chunks(MAXN as usize).enumerate() {
             let p0 = (i * MAXN as usize) as u32;
             let last = i + 1 == nb;
-            m.b.tok.write(0, ch);
+            m.b.tok.write(0, ch)?;
             let out = if last { Out::Last } else { Out::None };
             m.run(Key {
                 n: ch.len() as u32,
@@ -310,15 +307,15 @@ impl Mtp {
                 reps: 1,
             })?;
             let next = if last {
-                m.b.vout.read::<u32>(0, 1)[0]
+                m.b.vout.read::<u32>(0, 1)?[0]
             } else {
                 prompt[p0 as usize + ch.len()]
             };
             first = next;
             let mut mt: Vec<u32> = ch[1..].to_vec();
             mt.push(next);
-            self.mtok.write(0, &mt);
-            m.b.st.write(8, &[p0 + 1]);
+            self.mtok.write(0, &mt)?;
+            m.b.st.write(8, &[p0 + 1])?;
             self.run(m, ch.len() as u32, if last { k - 1 } else { 0 }, None)?;
         }
         let tp = t0.elapsed().as_secs_f64();
@@ -330,8 +327,8 @@ impl Mtp {
             if pos + k + 1 >= m.opts.ctx {
                 return Err(VkError("Kontext zu lang".into()));
             }
-            m.b.tok.write(0, &[a]);
-            m.b.st.write(0, &[pos]);
+            m.b.tok.write(0, &[a])?;
+            m.b.st.write(0, &[pos])?;
             m.run(Key {
                 n: k + 1,
                 out: Out::All,
@@ -345,8 +342,8 @@ impl Mtp {
                     None => st.prof.push((l, *t)),
                 }
             }
-            let drafts: Vec<u32> = m.b.tok.read(4, k as usize);
-            let ver: Vec<u32> = m.b.vout.read(0, k as usize + 1);
+            let drafts: Vec<u32> = m.b.tok.read(4, k as usize)?;
+            let ver: Vec<u32> = m.b.vout.read(0, k as usize + 1)?;
             let mut acc = 0usize;
             while acc < k as usize && drafts[acc] == ver[acc] {
                 acc += 1;
@@ -364,8 +361,8 @@ impl Mtp {
             if emit.iter().any(|t| eos.contains(t)) || out.len() as u32 >= n {
                 break;
             }
-            self.mtok.write(0, &emit);
-            m.b.st.write(8, &[p_old + 1]);
+            self.mtok.write(0, &emit)?;
+            m.b.st.write(8, &[p_old + 1])?;
             let rb = if (acc as u32) < k {
                 Some(acc as u32)
             } else {

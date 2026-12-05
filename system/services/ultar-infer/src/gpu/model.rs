@@ -15,7 +15,8 @@ use crate::gguf::Gguf;
 use crate::model::{LayerKind, ModelDesc};
 use crate::vk::kernels_seq::{SeqKernels, ATTN_CHUNK};
 use crate::vk::{
-    Buffer, Ctx, EltOp, Kernels, MemKind, QAct, Recorder, VkError, VkResult, WRef, Weights,
+    Buffer, CopyRegion, Ctx, EltOp, Kernels, MemKind, QAct, Recorder, VkError, VkResult, WRef,
+    Weights,
 };
 
 /// Hoechste Spaltenzahl eines Blocks
@@ -352,7 +353,7 @@ impl<'a> GpuModel<'a> {
             hg: ctx.buffer(SeqKernels::moe_grouped_bytes(8, 512, D).1, MemKind::Device)?,
             pp: ctx.buffer(SeqKernels::moe_grouped_bytes(8, 512, D).2, MemKind::Device)?,
         };
-        b.zero.write(0, &[0u32; MAXN as usize]);
+        b.zero.write(0, &[0u32; MAXN as usize])?;
         // RoPE-Tabelle wie die CPU-Referenz (f32, theta iterativ): (cos, sin) je Position und Paar
         let half = desc.rope.n_rot / 2;
         let theta_scale = desc.rope.freq_base.powf(-2.0 / desc.rope.n_rot as f32);
@@ -366,7 +367,7 @@ impl<'a> GpuModel<'a> {
                 theta *= theta_scale;
             }
         }
-        b.rope.write(0, &tab);
+        b.rope.write(0, &tab)?;
         let m = GpuModel {
             ctx,
             g,
@@ -421,9 +422,9 @@ impl<'a> GpuModel<'a> {
     }
 
     /// Aktuelle Position (st[0]) und Zahl erzeugter Token (st[1])
-    pub fn state(&self) -> (u32, u32) {
-        let v: Vec<u32> = self.b.st.read(0, 2);
-        (v[0], v[1])
+    pub fn state(&self) -> VkResult<(u32, u32)> {
+        let v: Vec<u32> = self.b.st.read(0, 2)?;
+        Ok((v[0], v[1]))
     }
 
     /// Neue Sequenz: Conv-/DeltaNet-Zustaende und Zaehler auf 0
@@ -1126,14 +1127,14 @@ impl<'a> GpuModel<'a> {
 
     /// Prompt in Bloecken zu hoechstens `bs` Spalten; letzter Block liefert Logits und tok[0] = naechster Token
     pub fn prefill(&mut self, ids: &[u32], bs: u32) -> VkResult<u32> {
-        let (pos, _) = self.state();
+        let (pos, _) = self.state()?;
         if pos as usize + ids.len() > self.opts.ctx as usize {
             return Err(VkError("Kontext zu lang".into()));
         }
         let bs = bs.clamp(1, MAXN) as usize;
         let nb = ids.len().div_ceil(bs);
         for (i, ch) in ids.chunks(bs).enumerate() {
-            self.b.tok.write(0, ch);
+            self.b.tok.write(0, ch)?;
             let out = if i + 1 == nb { Out::Last } else { Out::None };
             self.run(Key {
                 n: ch.len() as u32,
@@ -1142,17 +1143,17 @@ impl<'a> GpuModel<'a> {
                 reps: 1,
             })?;
         }
-        Ok(self.b.tok.read::<u32>(0, 1)[0])
+        Ok(self.b.tok.read::<u32>(0, 1)?[0])
     }
 
     /// `n` Decode-Schritte ab tok[0] (greedy), `reps` Schritte je Submit. Rueckgabe: erzeugte Token
     /// (jeweils das Argmax nach jedem Schritt). `stop` beendet nach einem Submit, wenn ein Token passt.
     pub fn decode(&mut self, n: u32, reps: u32, stop: &dyn Fn(u32) -> bool) -> VkResult<Vec<u32>> {
-        let (pos, _) = self.state();
+        let (pos, _) = self.state()?;
         if (pos + n) as usize > self.opts.ctx as usize {
             return Err(VkError("Kontext zu lang".into()));
         }
-        self.b.st.write(4, &[0u32]);
+        self.b.st.write(4, &[0u32])?;
         let reps = reps.max(1);
         let mut done = 0;
         while done < n {
@@ -1164,18 +1165,18 @@ impl<'a> GpuModel<'a> {
                 reps: r,
             })?;
             done += r;
-            let got: Vec<u32> = self.b.out_ids.read(((done - r) * 4) as usize, r as usize);
+            let got: Vec<u32> = self.b.out_ids.read(((done - r) * 4) as usize, r as usize)?;
             if got.iter().any(|&t| stop(t)) {
                 break;
             }
         }
-        let (_, cnt) = self.state();
-        Ok(self.b.out_ids.read(0, cnt as usize))
+        let (_, cnt) = self.state()?;
+        self.b.out_ids.read(0, cnt as usize)
     }
 
     /// Ein Token einspeisen (Lehrerzwang) und die Logits danach lesen
     pub fn step_logits(&mut self, tok: u32) -> VkResult<Vec<f32>> {
-        self.b.tok.write(0, &[tok]);
+        self.b.tok.write(0, &[tok])?;
         self.run(Key {
             n: 1,
             out: Out::Last,
@@ -1198,19 +1199,14 @@ impl<'a> GpuModel<'a> {
             .ok_or_else(|| VkError("Logit-Puffer fehlt".into()))?;
         let mut r = self.ctx.recorder()?;
         r.begin()?;
-        let reg = [ash::vk::BufferCopy {
+        let reg = [CopyRegion {
             src_offset: c as u64 * bytes,
             dst_offset: 0,
             size: bytes,
         }];
-        unsafe {
-            self.ctx
-                .dev
-                .device
-                .cmd_copy_buffer(r.cb, self.b.logits.buf, dst.buf, &reg)
-        };
+        r.copy(&self.b.logits, dst, &reg)?;
         r.run()?;
-        Ok(dst.read(0, self.n_vocab as usize))
+        dst.read(0, self.n_vocab as usize)
     }
 
     pub fn n_layers(&self) -> (u64, u64) {

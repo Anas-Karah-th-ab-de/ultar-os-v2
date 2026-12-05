@@ -15,7 +15,7 @@ use crate::quant::GgmlType;
 pub fn cpu_read_gbs(data: &[u8]) -> f64 {
     let t0 = Instant::now();
     let mut acc = [0u64; 8];
-    let (pre, mid, post) = unsafe { data.align_to::<[u64; 8]>() };
+    let (pre, mid, post) = bytemuck::pod_align_to::<u8, [u64; 8]>(data);
     for c in mid {
         for i in 0..8 {
             acc[i] = acc[i].wrapping_add(c[i]);
@@ -34,7 +34,7 @@ pub fn cpu_read_gbs_mt(data: &[u8], threads: usize) -> f64 {
     std::thread::scope(|s| {
         for c in data.chunks(chunk) {
             s.spawn(move || {
-                let (_, mid, _) = unsafe { c.align_to::<[u64; 8]>() };
+                let (_, mid, _) = bytemuck::pod_align_to::<u8, [u64; 8]>(c);
                 let mut acc = [0u64; 8];
                 for v in mid {
                     for i in 0..8 {
@@ -259,7 +259,7 @@ pub fn kbench(ctx: &Ctx, g: &Gguf, w: &Weights, ceiling: f64, cols: &[u32]) -> V
     let yb = ctx.buffer(max_n * 524_288 * 4, MemKind::Device)?;
     let mut rng = Lcg(1);
     let xs: Vec<f32> = (0..max_n * 8192).map(|_| rng.f()).collect();
-    xb.write(0, &xs);
+    xb.write(0, &xs)?;
     let mut rows: Vec<Row> = vec![];
     let iters = 20u32;
 
@@ -395,8 +395,8 @@ pub fn kbench(ctx: &Ctx, g: &Gguf, w: &Weights, ceiling: f64, cols: &[u32]) -> V
             }
             ids.extend(sel);
         }
-        idb.write(0, &ids);
-        wtb.write(0, &vec![1.0f32 / n_used as f32; (max_n * 8) as usize]);
+        idb.write(0, &ids)?;
+        wtb.write(0, &vec![1.0f32 / n_used as f32; (max_n * 8) as usize])?;
         let qxb = ctx.buffer(
             super::kernels::QAct::bytes(2048, max_n as u32),
             MemKind::Device,
@@ -445,7 +445,7 @@ pub fn kbench(ctx: &Ctx, g: &Gguf, w: &Weights, ceiling: f64, cols: &[u32]) -> V
             .flat_map(|c| ids[(c / 2) * 8..(c / 2) * 8 + 8].to_vec())
             .collect();
         let idb2 = ctx.buffer(max_n * 8 * 4, MemKind::Device)?;
-        idb2.write(0, &ids_shared);
+        idb2.write(0, &ids_shared)?;
         for (tag, idv, idbuf) in [("", &ids, &idb), (" geteilt", &ids_shared, &idb2)] {
             for &n in cols {
                 let mut uniq: Vec<u32> = idv[..n as usize * 8].to_vec();
@@ -556,7 +556,7 @@ pub fn kbench(ctx: &Ctx, g: &Gguf, w: &Weights, ceiling: f64, cols: &[u32]) -> V
         .get(g, "token_embd.weight")
         .filter(|e| e.ty == GgmlType::Q8_0)
     {
-        ob.write(0, &[1000u32]);
+        ob.write(0, &[1000u32])?;
         let us = time_us(ctx, iters, |rec, _| {
             k.embed(rec, &e, ob.addr, xb.addr, 2048, 1)
         })?;

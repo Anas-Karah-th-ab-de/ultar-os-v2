@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use ultar_infer::gguf::Gguf;
-use ultar_infer::vk::{check, Ctx, Weights};
+use ultar_infer::vk::{check, Weights};
 
 fn model() -> Option<PathBuf> {
     let p = std::env::var("ULTAR_MODEL")
@@ -19,7 +19,7 @@ fn kernels_match_cpu() {
         eprintln!("uebersprungen: Modell fehlt");
         return;
     };
-    let ctx = match Ctx::new() {
+    let ctx = match ultar_infer::vk::open() {
         Ok(c) => c,
         Err(e) => {
             eprintln!("uebersprungen: {e}");

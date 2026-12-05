@@ -129,6 +129,15 @@ from = "system-services"
 to = "system-hal"
 crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ultar-hal-linux", "system/hal/ultar-hal-netlink"]
 
+# ultar-hal-vk: the Vulkan compute layer of the inference path (system/services/ultar-infer):
+# device, buffers with device addresses, compute kernels, command buffers, the read-only mapping of
+# the model file and its import as device memory. All unsafe of the inference path lives in the HAL
+# crate (docs/integration/ultar-infer.md); only this crate, no blanket HAL access.
+[[allow]]
+from = "system-services"
+to = "system-hal"
+crates = ["system/hal/ultar-hal-vk"]
+
 # ultar-vpnd: the VPN (library) runs inside the network service's process –
 # busd and logd were at the kernel's 16 supplementary groups when it was split off (32 now).
 [[allow]]

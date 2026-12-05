@@ -9058,6 +9058,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-hal-vk"
+version = "0.9.0"
+dependencies = [
+ "ash",
+ "bytemuck",
+ "memmap2",
+]
+
+[[package]]
 name = "ultar-i18n"
 version = "0.9.0"
 dependencies = [
@@ -9085,9 +9094,9 @@ version = "0.9.0"
 name = "ultar-infer"
 version = "0.9.0"
 dependencies = [
- "ash",
+ "bytemuck",
  "half",
- "memmap2",
+ "ultar-hal-vk",
  "unicode-properties",
 ]
 

@@ -16,6 +16,8 @@
 //!   bench <modell> [--q8] [--profile]   pp64/pp512/tg128 wie llama-bench (Agent C)
 //!   gcheck <modell> <prompt> --ref <logits> --force <ids>   Grafik gegen CPU-Referenz (Agent C)
 //!   spec <modell> <prompt> <n> [--k K]   MTP-Spekulation (Agent C)
+#![forbid(unsafe_code)]
+
 use std::io::Write;
 use std::path::Path;
 use std::time::Instant;
@@ -228,7 +230,7 @@ fn ctx<E: std::fmt::Display>(what: &'static str) -> impl FnOnce(E) -> String {
 }
 
 fn vkinfo() -> Res {
-    let ctx = vk::Ctx::new()?;
+    let ctx = vk::open()?;
     println!("{:#?}", ctx.info());
     Ok(())
 }
@@ -236,7 +238,7 @@ fn vkinfo() -> Res {
 /// Modell oeffnen und Gewichte auf die Grafik bringen (mit Zeitmessung)
 fn load(p: &Path) -> Result<(vk::Ctx, Gguf, vk::Weights), Box<dyn std::error::Error>> {
     let t0 = Instant::now();
-    let ctx = vk::Ctx::new()?;
+    let ctx = vk::open()?;
     let t1 = Instant::now();
     let g = Gguf::open(p)?;
     let t2 = Instant::now();
@@ -264,7 +266,7 @@ fn bw(p: Option<&Path>) -> Res {
             vk::bench::bw(&ctx, Some((&g, &w)))?;
         }
         None => {
-            let ctx = vk::Ctx::new()?;
+            let ctx = vk::open()?;
             vk::bench::bw(&ctx, None)?;
         }
     }

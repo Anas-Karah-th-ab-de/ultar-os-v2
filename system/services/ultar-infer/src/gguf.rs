@@ -4,10 +4,10 @@
 //! `dims[1]` die Ausgaenge, `dims[2]` bei Experten-Tensoren die Expertennummer.
 
 use std::collections::HashMap;
-use std::fs::File;
 use std::path::Path;
+use std::sync::Arc;
 
-use memmap2::Mmap;
+use ultar_hal_vk::Mapping;
 
 use crate::quant::GgmlType;
 
@@ -85,7 +85,7 @@ impl TensorInfo {
 }
 
 pub struct Gguf {
-    pub map: Mmap,
+    pub map: Arc<Mapping>,
     pub meta: HashMap<String, Value>,
     pub tensors: Vec<TensorInfo>,
     index: HashMap<String, usize>,
@@ -173,9 +173,8 @@ impl<'a> Rd<'a> {
 
 impl Gguf {
     pub fn open(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
-        let f = File::open(path)?;
-        // SAFETY: Datei wird nur gelesen; Aenderungen von aussen waehrend des Laufs sind nicht vorgesehen.
-        let map = unsafe { Mmap::map(&f)? };
+        // nur lesende Einblendung (ultar-hal-vk); geteilt, damit importierte Gewichte sie festhalten
+        let map = Arc::new(Mapping::open(path)?);
         let (meta, tensors, alignment, data_offset) = Self::parse(&map)?;
         let index = tensors
             .iter()

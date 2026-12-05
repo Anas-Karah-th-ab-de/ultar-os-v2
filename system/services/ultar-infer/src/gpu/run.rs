@@ -83,7 +83,7 @@ pub fn bench(m: &mut GpuModel, label: &str, runs: usize, bs: u32, reps: u32) -> 
     let mut v = vec![];
     for r in 0..=runs {
         m.reset()?;
-        m.b.tok.write(0, &[bench_ids(1, 7)[0]]);
+        m.b.tok.write(0, &[bench_ids(1, 7)[0]])?;
         let t0 = Instant::now();
         m.decode(128, reps, &|_| false)?;
         let t = t0.elapsed().as_secs_f64();
@@ -250,7 +250,7 @@ pub fn ppl_kl<'a>(
     let bs = bs.clamp(1, super::MAXN) as usize;
     for (bi, ch) in ids.chunks(bs).enumerate() {
         for m in [&mut *a, &mut *b] {
-            m.b.tok.write(0, ch);
+            m.b.tok.write(0, ch)?;
             m.run(Key {
                 n: ch.len() as u32,
                 out: Out::All,

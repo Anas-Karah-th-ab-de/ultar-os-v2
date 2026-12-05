@@ -67,7 +67,7 @@ impl Env<'_> {
     }
     fn buf_f32(&self, v: &[f32]) -> VkResult<Buffer> {
         let b = self.ctx.buffer((v.len() * 4) as u64, MemKind::Readback)?;
-        b.write(0, v);
+        b.write(0, v)?;
         Ok(b)
     }
     fn rand(&mut self, n: usize) -> Vec<f32> {
@@ -95,7 +95,7 @@ impl Env<'_> {
         rec.begin()?;
         self.k.matvec(&mut rec, &wr, xb.addr, yb.addr, ncols)?;
         rec.run()?;
-        let y: Vec<f32> = yb.read(0, m * ncols as usize);
+        let y: Vec<f32> = yb.read(0, m * ncols as usize)?;
         let step = m.div_ceil(max_rows).max(1);
         let mut err = 0f64;
         for c in 0..ncols as usize {
@@ -141,7 +141,7 @@ impl Env<'_> {
         self.k
             .matvec_q(&mut rec, &wr, m as u64, &qa, yb.addr, m as u32, false)?;
         rec.run()?;
-        let y: Vec<f32> = yb.read(0, m * ncols as usize);
+        let y: Vec<f32> = yb.read(0, m * ncols as usize)?;
         let step = m.div_ceil(max_rows).max(1);
         let xq = quant_x_cpu(&x);
         let (mut err, mut errq) = (0f64, 0f64);
@@ -291,7 +291,7 @@ fn check_multi(env: &mut Env) -> VkResult<()> {
             let xq = quant_x_cpu(&x);
             for (t, yb) in ts.iter().zip(&ybs) {
                 let m = t.dims[1] as usize;
-                let y: Vec<f32> = yb.read(0, m * ncols);
+                let y: Vec<f32> = yb.read(0, m * ncols)?;
                 let step = m.div_ceil(512).max(1);
                 let (mut err, mut errq) = (0f64, 0f64);
                 for c in 0..ncols {
@@ -327,14 +327,14 @@ fn check_multi(env: &mut Env) -> VkResult<()> {
 }
 
 /// QAct (q, d) einer Spaltenmenge zurueck in f32 (q·d)
-fn read_qact(env: &Env, qb: &Buffer, k: usize, ncols: usize) -> Vec<f32> {
-    let q: Vec<i8> = qb.read(0, k * ncols);
-    let d: Vec<f32> = qb.read(k * ncols, k / 32 * ncols);
+fn read_qact(env: &Env, qb: &Buffer, k: usize, ncols: usize) -> VkResult<Vec<f32>> {
+    let q: Vec<i8> = qb.read(0, k * ncols)?;
+    let d: Vec<f32> = qb.read(k * ncols, k / 32 * ncols)?;
     let _ = env;
-    q.iter()
+    Ok(q.iter()
         .enumerate()
         .map(|(i, &v)| v as f32 * d[i / 32])
-        .collect()
+        .collect())
 }
 
 /// Verschmolzene Kerne: rmsnorm_q, quantize_x_op (SiLU·Mul), matvec_q_gated (y += sigmoid(g)·W·x)
@@ -362,7 +362,7 @@ fn check_fused(env: &mut Env) -> VkResult<()> {
         qb.addr,
     )?;
     rec.run()?;
-    let y: Vec<f32> = yb.read(0, n * rows);
+    let y: Vec<f32> = yb.read(0, n * rows)?;
     let mut yr = vec![0f64; n * rows];
     for r in 0..rows {
         let s: f64 = x[r * n..(r + 1) * n]
@@ -380,7 +380,7 @@ fn check_fused(env: &mut Env) -> VkResult<()> {
         rel_err(&y, &yr),
     );
     let yq = quant_x_cpu(&y);
-    let got = read_qact(env, &qb, n, rows);
+    let got = read_qact(env, &qb, n, rows)?;
     let yqr: Vec<f64> = yq.iter().map(|&v| v as f64).collect();
     env.push(
         "rmsnorm_q QAct gegen CPU-Quantisierung".into(),
@@ -419,7 +419,7 @@ fn check_fused(env: &mut Env) -> VkResult<()> {
     // exp() der Grafik weicht minimal ab → einzelne Werte an der Rundungsgrenze springen um eine Stufe (≤ 1/127)
     env.push_tol(
         "quantize_x_op SiLU·Mul 2×4096 (± 1 Rundungsstufe)".into(),
-        rel_err(&read_qact(env, &qb2, k, 2), &refq),
+        rel_err(&read_qact(env, &qb2, k, 2)?, &refq),
         TOL_Q8,
     );
 
@@ -449,7 +449,7 @@ fn check_fused(env: &mut Env) -> VkResult<()> {
         env.k
             .matvec_q_gated(&mut rec, &w, m as u64, &qa, yb.addr, m as u32, gb.addr)?;
         rec.run()?;
-        let y: Vec<f32> = yb.read(0, m * ncols);
+        let y: Vec<f32> = yb.read(0, m * ncols)?;
         let xq = quant_x_cpu(&xx);
         let mut err = 0f64;
         for c in 0..ncols {
@@ -516,7 +516,7 @@ fn check_moe(env: &mut Env) -> VkResult<()> {
         }
         let xb = env.buf_f32(&x)?;
         let idb = env.ctx.buffer((ids.len() * 4) as u64, MemKind::Readback)?;
-        idb.write(0, &ids);
+        idb.write(0, &ids)?;
         let wtb = env.buf_f32(&wts)?;
         let hb = env
             .ctx
@@ -538,7 +538,7 @@ fn check_moe(env: &mut Env) -> VkResult<()> {
             ncols as u32,
         )?;
         rec.run()?;
-        let h: Vec<f32> = hb.read(0, ncols * n_used * m);
+        let h: Vec<f32> = hb.read(0, ncols * n_used * m)?;
         let mut href = vec![0f64; h.len()];
         for c in 0..ncols {
             for s in 0..n_used {
@@ -558,7 +558,7 @@ fn check_moe(env: &mut Env) -> VkResult<()> {
 
         // down mit CPU-h als Eingang (getrennte Pruefung)
         let hf: Vec<f32> = href.iter().map(|&v| v as f32).collect();
-        hb.write(0, &hf);
+        hb.write(0, &hf)?;
         let md = dw.ne[1] as usize;
         let mut rec = env.ctx.recorder()?;
         rec.begin()?;
@@ -575,7 +575,7 @@ fn check_moe(env: &mut Env) -> VkResult<()> {
             false,
         )?;
         rec.run()?;
-        let y: Vec<f32> = yb.read(0, ncols * md);
+        let y: Vec<f32> = yb.read(0, ncols * md)?;
         let mut yref = vec![0f64; ncols * md];
         for c in 0..ncols {
             for s in 0..n_used {
@@ -635,7 +635,7 @@ fn check_moe_q(
     let x = env.rand(kd * ncols);
     let xb = env.buf_f32(&x)?;
     let idb = env.ctx.buffer((ids.len() * 4) as u64, MemKind::Readback)?;
-    idb.write(0, &ids);
+    idb.write(0, &ids)?;
     let wtb = env.buf_f32(&wts)?;
     let hb = env
         .ctx
@@ -663,7 +663,7 @@ fn check_moe_q(
     env.k
         .moe_gate_up_q(&mut rec, &gw, &uw, &qa, idb.addr, n_used as u32, hb.addr)?;
     rec.run()?;
-    let h: Vec<f32> = hb.read(0, ncols * n_used * m);
+    let h: Vec<f32> = hb.read(0, ncols * n_used * m)?;
     let xq = quant_x_cpu(&x);
     let mut href = vec![0f64; h.len()];
     let mut hrefq = vec![0f64; h.len()];
@@ -698,7 +698,7 @@ fn check_moe_q(
     );
 
     let hf: Vec<f32> = href.iter().map(|&v| v as f32).collect();
-    hb.write(0, &hf);
+    hb.write(0, &hf)?;
     let mut rec = env.ctx.recorder()?;
     rec.begin()?;
     let qh = env.k.quantize_x(
@@ -723,7 +723,7 @@ fn check_moe_q(
         false,
     )?;
     rec.run()?;
-    let y: Vec<f32> = yb.read(0, ncols * md);
+    let y: Vec<f32> = yb.read(0, ncols * md)?;
     let hq = quant_x_cpu(&hf);
     let mut yref = vec![0f64; ncols * md];
     let mut yrefq = vec![0f64; ncols * md];
@@ -804,8 +804,8 @@ fn check_router(env: &mut Env) -> VkResult<()> {
             true,
         )?;
         rec.run()?;
-        let ids: Vec<u32> = idb.read(0, k * ncols);
-        let wts: Vec<f32> = wtb.read(0, k * ncols);
+        let ids: Vec<u32> = idb.read(0, k * ncols)?;
+        let wts: Vec<f32> = wtb.read(0, k * ncols)?;
         let mut err = 0f64;
         let mut same = true;
         for c in 0..ncols {
@@ -854,7 +854,7 @@ fn check_helpers(env: &mut Env) -> VkResult<()> {
         rec.begin()?;
         f(&env.k, &mut rec)?;
         rec.run()?;
-        Ok(yb.read(0, n * rows))
+        yb.read(0, n * rows)
     };
     // RMSNorm ohne Gewicht, 3 Zeilen à 2048
     let y = run(env, &|k, r| {
@@ -991,7 +991,7 @@ fn check_helpers(env: &mut Env) -> VkResult<()> {
         let e = env.w.wref(&t)?;
         let toks = [0u32, 151_643, (t.dims[1] - 1) as u32];
         let ib = env.ctx.buffer(16, MemKind::Readback)?;
-        ib.write(0, &toks);
+        ib.write(0, &toks)?;
         let kd = t.dims[0] as usize;
         let y = run(env, &|k, r| {
             k.embed(r, &e, ib.addr, yb.addr, kd as u32, toks.len() as u32)
@@ -1022,7 +1022,7 @@ fn check_helpers(env: &mut Env) -> VkResult<()> {
     env.k
         .argmax(&mut rec, vb.addr, nv as u32, nv as u32, 2, sb.addr, ob.addr)?;
     rec.run()?;
-    let o: Vec<u32> = ob.read(0, 2);
+    let o: Vec<u32> = ob.read(0, 2)?;
     env.push(
         format!("Argmax 2×248320 → {o:?}"),
         if o == [123_457, 200_000] { 0.0 } else { 1.0 },

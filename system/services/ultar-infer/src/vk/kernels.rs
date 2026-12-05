@@ -14,8 +14,9 @@ use std::sync::Arc;
 
 use super::buffer::{Buffer, MemKind};
 use super::cmd::{Push, Recorder};
-use super::ctx::{verr, Ctx, Dev, VkResult};
+use super::ctx::{Ctx, Dev, VkResult};
 use super::pipeline::Kernel;
+use super::verr;
 use super::weights::WRef;
 use crate::quant::GgmlType;
 
@@ -209,7 +210,7 @@ impl Kernels {
         if let Some(k) = self.cache.borrow().get(&key) {
             return Ok(k.clone());
         }
-        let k = Rc::new(Kernel::new(&self.dev, name, local, sg, spec, push)?);
+        let k = Rc::new(super::kernel(&self.dev, name, local, sg, spec, push)?);
         self.cache.borrow_mut().insert(key, k.clone());
         Ok(k)
     }
@@ -713,7 +714,7 @@ impl Kernels {
             wg0 += it.m.div_ceil(rows_per_wg);
         }
         let tb = Buffer::new(&self.dev, (tab.len() * 4) as u64, MemKind::Device)?;
-        tb.write(0, &tab);
+        tb.write(0, &tab)?;
         let kern = self.get(
             "mvm",
             self.sg * self.nsg,
