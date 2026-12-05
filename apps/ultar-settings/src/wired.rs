@@ -176,9 +176,9 @@ pub const WIRED: &[(&str, &str)] = &[
     ("accessibility.zoom", "compositor"),
     ("accessibility.zoom_percent", "compositor"),
     ("accessibility.colour_filter", "compositor"),
-    // calld (right `sound`) writes it to the kernel's switch /dev/ultar/pcm-mono; the kernel
-    // sums both channels in the card's output path for every writer (browser, calls).
-    ("accessibility.mono_audio", "calld + kernel"),
+    // the sound server ultar-audiod reads it at start and on `settings.changed`; its mixer puts
+    // both channels into every speaker, for every stream (browser, calls, prompts).
+    ("accessibility.mono_audio", "audiod"),
     ("keyboard.repeat.enabled", "compositor"),
     ("keyboard.repeat.delay_ms", "compositor"),
     ("keyboard.repeat.per_second", "compositor"),

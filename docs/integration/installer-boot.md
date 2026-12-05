@@ -183,7 +183,6 @@ kernel's installer was removed, the whole `ci.sh` and INSTALLER-DISK were not ru
 ## Open
 
 * OFFEN-PLAN 3.7d – `ci.sh`, INSTALLER-DISK and the start of the VMware image were not run after S4.
-* OFFEN-PLAN 2.2 – the installer offers 5 of 12 components for which no package exists.
 * OFFEN-PLAN B3 – installation test in VMware Workstation on the Windows PC.
 * OFFEN-PLAN C (TPM 2.0) – the installer shows TPM as not available, there is no TPM driver.
 

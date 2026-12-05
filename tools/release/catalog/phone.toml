@@ -28,3 +28,9 @@ id = "network"
 ar = "لا يتّصل بالإنترنت"
 en = "Does not connect to the internet"
 de = "Verbindet sich nicht mit dem Internet"
+[[app.permissions]]
+id = "ui.client-header"
+[app.permissions.reason]
+ar = "يرسم شاشة المكالمة بشريطها الخاص بدل شريط النافذة العادي"
+en = "Draws the call screen with its own header instead of the usual window header"
+de = "Zeichnet den Anrufbildschirm mit eigener Kopfleiste statt der üblichen Fensterleiste"

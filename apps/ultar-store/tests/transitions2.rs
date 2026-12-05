@@ -129,7 +129,9 @@ fn install_file_takes_the_path_directly() {
         cmds,
         vec![Command::Install {
             app: "/usb/tool.uap".into(),
-            path: "/usb/tool.uap".into()
+            path: "/usb/tool.uap".into(),
+            // a picked file has no catalogue entry to compare with
+            catalog_permissions: None,
         }]
     );
     assert!(s.operation.is_some());

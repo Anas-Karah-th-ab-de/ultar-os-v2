@@ -148,7 +148,6 @@ VPS: bash publish-update.sh publish <dir> stable   # signs with /var/lib/ultar-s
 ## Open
 
 * see OFFEN-PLAN 2.1a – the package set of 2026-12-04 is not published.
-* see OFFEN-PLAN 2.2 – components the installer offers without a package.
 * see OFFEN-PLAN 3.7d – `build-release.sh` and the image checks after S4.
 * see OFFEN-PLAN 7.3a–7.3d – verified start (verity) of a release.
 * see OFFEN-PLAN 8.2a – metered/unmetered from the network service.

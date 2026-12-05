@@ -611,7 +611,7 @@ Diese Festlegungen gelten verbindlich; die vollständige Klickliste aller Tafeln
 48. `installer.cancel` [§6] – Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15.
 49. `installer.prev` [§6] – Goes to the previous step; entries of the current step stay.
 50. `installer.next` [§6] – Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15.
-51. `installer.component` [§6] – Selects or deselects the component; the sum changes. Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason.
+51. `installer.component` [§6] – Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason.
 52. `installer.enc.show` [§6] – Shows or hides the passphrase.
 53. `installer.edit` [§6] – Jumps to the step of this line; "Next" there returns to the summary.
 54. `store.open` [§7.3] – Opens the app page (rights in plain words, size, Install or Remove). Cards never install directly.
