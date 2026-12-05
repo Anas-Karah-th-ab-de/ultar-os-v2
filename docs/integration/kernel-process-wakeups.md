@@ -1,6 +1,6 @@
 # Ultar kernel – process start (vfork/posix_spawn), wake-ups, waiting per object
 
-Status: 2026-12-05 · checked against `main` ddef2a80 · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`; targeted wake IPI: QEMU 2026-12-05, device not measured)
+Status: 2026-12-05 · checked against `integration/produktionsreife-1` d2e2224c · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`; targeted wake IPI, TCP/UDP per socket, console, epoll and `ultar-devd` without its one-second tick: QEMU 2026-12-05, device not measured)
 
 ## Purpose
 
@@ -65,11 +65,27 @@ for one counter of the whole system. Measured: QEMU/KVM idle 37.2 % → 99.81 %;
 `b9056da5` and `634cfaa4`) idle ≈ 97 % over 16 cores in a 10 s measurement, `weckziel 48 300` and `200 400` passed
 (1.2 and 1.4 wake-ups per message).
 
-Still waiting globally:
+Since 2026-12-05 also per object:
 
-* **TCP/UDP** – all sockets share `Key::UNSORTED`; every segment wakes every waiter.
-* **Console** – `Wait::Input`: unread terminal input wakes every thread waiting in poll.
-* A number without an open descriptor in an epoll list waits on `Key::FD_TABLE`.
+* **TCP/UDP** – one key per socket (`socket::key(id)`, `Key::of_id` hashes the socket's table number; numbers are
+  not reused). `socket.rs` moves it under `SOCKS`, after the change, for: data in the stream buffer, a stored
+  datagram, a connection in the listener's backlog (moved at the listener), the connection up (`SynSent`/`SynRcvd`
+  → established), an acknowledgement of own data (room to send), the peer's FIN, an accepted RST, a retransmission
+  timeout. A segment that changes nothing a waiter sees (a duplicate ACK, a SYN that only makes a half-open entry)
+  wakes nobody. `connect`, `accept`, `recv`/`recvfrom`/`read`, `sendto` and `recvmsg` read the key **before** they
+  look at the socket (before: after the look, which the shared counter covered). `Key::UNSORTED` is gone.
+* **Console** – the console's descriptor notes `Key::CONSOLE` in the poll wait; unread terminal input ends only a
+  poll-like wait that watches the console (`waitkey::Seen::covers`; also a wait that fell back to `Key::ANY`).
+  `Wait::Input` (a blocking `read` of the console) is unchanged.
+* A number without an open descriptor in an epoll/poll list waits on the key of the **own process's** descriptor
+  table (`Proc::fd_table_key`, the address of its `Group`), moved by `add_fd` and now also by `dup2`/`dup3`; before,
+  one key for all processes (`Key::FD_TABLE`) – every `open` anywhere woke such waits.
+
+Measured in QEMU (TCG, SMP=2, 2026-12-05, before = `integration/produktionsreife-1` d2e2224c): `weckziel netz 48 300`
+(48 threads on TCP connections and UDP sockets of their own, one message at a time) 14108 → 316 kernel wake-ups for
+300 messages (47.0 → 1.1 per message); `weckziel leerlauf 20 48 100` (48 threads wait in vain on TCP connections, one
+more connection gets 100 messages a second) 4356 → 128 wake-ups/s; the machine at rest (`leerlauf 20 0 0`) 1/s
+before and after. Still left: the 8-ms deadline of input-node reads and the recheck after 1 s (OFFEN-PLAN 3.10).
 
 ### Wake IPI (vector 0x42) – who is woken
 
@@ -152,6 +168,5 @@ twice on 2026-12-05 (`docs/STAND.md`); a run of `weckertest` on the device is no
 
 ## Open
 
-* OFFEN-PLAN 3.10 – waiting per object, rest: TCP/UDP, console, `Key::FD_TABLE`, input-node deadlines.
+* OFFEN-PLAN 3.10 – waiting per object, rest: input-node deadline and recheck; measuring the 2026-12-05 changes on the device.
 * OFFEN-PLAN 3.11 – measure the wake IPI rate on the device.
-* see OFFEN-PLAN 3.19.

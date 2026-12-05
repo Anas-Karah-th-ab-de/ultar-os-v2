@@ -2415,6 +2415,8 @@ fn sys_dup(old: u64, new: Option<u64>, flags: u64) -> i64 {
                     p.g.fds.resize_with(nf + 1, || None);
                 }
                 p.g.fds[nf] = Some(n);
+                // (a wait of this process that names `nf` looks again, as after `add_fd`)
+                p.fd_table_key().changed(crate::kernspeed::Src::FdNew);
                 nf as i64
             }
             None => p.add_fd(n, 0),
@@ -2988,8 +2990,8 @@ fn watch_fds(fds: &[i64], first: Option<crate::waitkey::Seen>) -> crate::waitkey
             for &fd in fds {
                 match p.fd(fd as u64) {
                     Some(d) => crate::waitkey::keys_of(&d.kind, |k| watch.push(k.slot())),
-                    // not open (any more): the wait looks again when the process gets a descriptor
-                    None => watch.push(Key::FD_TABLE.slot()),
+                    // not open (any more): the wait looks again when this process gets a descriptor
+                    None => watch.push(p.fd_table_key().slot()),
                 }
             }
         }
@@ -3353,7 +3355,7 @@ fn sys_connect(fd: u64, addr: u64, len: u64) -> Res {
     let Some((ip, port)) = crate::socket::parse_addr(&b) else { return Res::Val(-97) };
     // the generation before the attempt: an answer handled during it (a local RST or SYN-ACK comes
     // back inside the call) must wake the wait, not happen before it starts – the call blocked for good
-    let gen = crate::socket::gen();
+    let gen = crate::socket::gen(id);
     match crate::socket::connect(id, ip, port) {
         Ok(true) => Res::Val(0),
         Ok(false) if crate::socket::is_nonblock(id) => Res::Val(-115),
@@ -3436,6 +3438,8 @@ fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
         };
     }
     let Some(id) = sock_id(fd) else { return Res::Val(-88) };
+    // read before the look at the queue: a connection that arrives right after still ends the wait
+    let seen = crate::socket::gen(id);
     crate::socket::poll();
     match crate::socket::accept(id) {
         Some(nid) => {
@@ -3450,11 +3454,13 @@ fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
             Res::Val(with(|p| p.add_fd(Fd { kind: FdKind::Sock(h), cloexec: flags & 0x80000 != 0, flags: 2 }, 0)).unwrap_or(-EBADF))
         }
         None if crate::socket::is_nonblock(id) => Res::Val(-crate::socket::EAGAIN),
-        None => Res::Block(Wait::Net(crate::socket::gen())),
+        None => Res::Block(Wait::Net(seen)),
     }
 }
 
 fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> Res {
+    // read before the look at the socket: data or an end arriving right after still ends the wait
+    let seen = crate::socket::gen(id);
     match crate::socket::recv(id, n.min(1 << 20) as usize, flags & 2 != 0) {
         crate::socket::Recv::Data(d, from) => {
             if let (Some((ip, port)), true) = (from, addr != 0) {
@@ -3471,7 +3477,7 @@ fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> R
             if flags & 0x40 != 0 || crate::socket::is_nonblock(id) {
                 Res::Val(-crate::socket::EAGAIN)
             } else {
-                Res::Block(Wait::Net(crate::socket::gen()))
+                Res::Block(Wait::Net(seen))
             }
         }
     }
@@ -3485,9 +3491,11 @@ fn sys_sendto(fd: u64, buf: u64, len: u64, addr: u64, alen: u64) -> Res {
     let Some(id) = sock_id(fd) else { return write_res(fd, buf, len) };
     let Some(data) = get(buf, len.min(1 << 20) as usize) else { return Res::Val(-EFAULT) };
     let to = if addr != 0 { get(addr, (alen as usize).min(128)).and_then(|b| crate::socket::parse_addr(&b)) } else { None };
+    // read before the attempt: an acknowledgement that makes room right after still ends the wait
+    let seen = crate::socket::gen(id);
     let r = crate::socket::send(id, &data, to);
     if r == -crate::socket::EAGAIN && !crate::socket::is_nonblock(id) {
-        return Res::Block(Wait::Net(crate::socket::gen()));
+        return Res::Block(Wait::Net(seen));
     }
     Res::Val(r)
 }
@@ -3639,6 +3647,8 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
         };
     };
     let total: u64 = v.iter().map(|x| x.1).sum();
+    // read before the look at the socket (as in `sock_recv`)
+    let seen = crate::socket::gen(id);
     match crate::socket::recv(id, total.min(1 << 20) as usize, flags & 2 != 0) {
         crate::socket::Recv::Data(d, from) => {
             let mut off = 0usize;
@@ -3664,7 +3674,7 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
             if flags & 0x40 != 0 || crate::socket::is_nonblock(id) {
                 Res::Val(-crate::socket::EAGAIN)
             } else {
-                Res::Block(Wait::Net(crate::socket::gen()))
+                Res::Block(Wait::Net(seen))
             }
         }
     }

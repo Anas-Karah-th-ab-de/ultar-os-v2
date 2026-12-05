@@ -395,6 +395,14 @@ impl Proc {
         // Deskriptoren sind `int`: obere Bits des Registers zählen nicht (glibc lässt sie stehen)
         self.g.fds.get_mut(n as u32 as usize)?.as_mut()
     }
+    /// The key of this process's table of descriptors (`waitkey`), shared by its threads: moved
+    /// when a number gets a descriptor (`add_fd`, `dup2`/`dup3`). A poll-like wait that names a
+    /// number nothing is open under watches it – a new descriptor in another process does not
+    /// wake that wait.
+    pub fn fd_table_key(&self) -> crate::waitkey::Key {
+        crate::waitkey::Key::at::<Group>(&self.g)
+    }
+
     /// Put `fd` at the lowest free number from `min` on. Errors: `-EMFILE` (24) beyond
     /// [`MAX_FDS`], `-ENOMEM` (12) if the table cannot grow.
     pub fn add_fd(&mut self, fd: Fd, min: usize) -> i64 {
@@ -413,8 +421,9 @@ impl Proc {
             }
             if fds[i].is_none() {
                 fds[i] = Some(fd);
-                // (a wait that names this number while nothing was open under it looks again)
-                crate::waitkey::Key::FD_TABLE.changed(crate::kernspeed::Src::FdNew);
+                // (a wait of this process that names this number while nothing was open under it
+                // looks again)
+                self.fd_table_key().changed(crate::kernspeed::Src::FdNew);
                 return i as i64;
             }
             i += 1;
@@ -1327,6 +1336,8 @@ fn net_wakes(p: &Proc, seen: crate::waitkey::Seen, now: u64) -> bool {
 /// Whether a thread waiting in poll/select/epoll goes on, and why (counted, see `kernspeed`).
 fn poll_wakes(p: &Proc, seen: crate::waitkey::Seen, t: u64, now: u64, input: bool) -> bool {
     let late = now.saturating_sub(p.blocked_at) >= RECHECK_MS;
+    // unread terminal input ends only a wait that watches the console (`waitkey::Key::CONSOLE`)
+    let input = input && seen.covers(crate::waitkey::Key::CONSOLE, &p.watch);
     let why = [seen.moved(&p.watch), input, t != 0 && now >= t, p.pending & !p.sigmask != 0, p.pending & p.sigmask != 0 && has_sigfd(p), late];
     let Some(i) = why.iter().position(|w| *w) else { return false };
     crate::kernspeed::woke(6 + i);

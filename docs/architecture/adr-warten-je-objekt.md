@@ -1,9 +1,9 @@
 # ADR: Warten je Objekt statt globalem Ereigniszähler
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Gerät (05.12.2026: Leerlauf ≈ 97 % über 16 Kerne, `weckziel` zweimal bestanden); QEMU/KVM (16 Kerne: 37,2 % → 99,81 %)
+Stand: 05.12.2026 · geprüft gegen `integration/produktionsreife-1` d2e2224c · Beleg: Gerät (05.12.2026: Leerlauf ≈ 97 % über 16 Kerne, `weckziel` zweimal bestanden); QEMU/KVM (16 Kerne: 37,2 % → 99,81 %); QEMU/TCG 05.12.2026 (TCP/UDP je Socket, Konsole, epoll – am Gerät nicht nachgemessen)
 
 Status: **angenommen und gebaut** · Code:
-`kernel/ultar-kern/src/waitkey.rs`, `proc.rs` (`wake_inner`, `poll_wakes`, `net_wakes`), `proc/nap.rs`, `pipe.rs`,
+`kernel/ultar-kern/src/waitkey.rs`, `proc.rs` (`wake_inner`, `poll_wakes`, `net_wakes`), `proc/nap.rs`, `pipe.rs`, `socket.rs` (`key`),
 `syscall.rs` (`watch_fds`), Prüfung `user/weckziel.c`, Messung `tools/kern-test/leerlauf-mess.sh`
 
 ## Befund
@@ -24,8 +24,13 @@ Geräts zu erzeugen (Tabelle unten).
    - Objekt: Schlüssel = Hash seiner Adresse (`Key::of`). Rohr (damit beide Richtungen eines Unix-Sockets, Pty,
      netlink- und uevent-Warteschlangen), lauschender Unix-Socket, eventfd, timerfd, epoll-Liste. Teilen zwei Objekte
      einen Schlüssel, schaut ein Wartender einmal vergeblich nach – mehr nicht.
-   - Geräteklasse, fester Schlüssel: Eingabeknoten, Bluetooth, Ton, Kamera; dazu Signale und „neuer Deskriptor“.
-   - `Key::UNSORTED`: Quellen ohne eigenen Schlüssel (TCP/UDP). `Key::ANY`: zählt bei jedem Ereignis mit.
+   - Objekt mit Nummer statt `Arc`: Schlüssel = Hash der Nummer (`Key::of_id`) – TCP/UDP-Socket (`socket::key`,
+     seit 05.12.2026; vorher teilten alle Sockets `Key::UNSORTED`).
+   - Deskriptor-Tabelle eines Prozesses (`Proc::fd_table_key`, seit 05.12.2026; vorher ein Schlüssel
+     `Key::FD_TABLE` für alle Prozesse).
+   - Geräteklasse, fester Schlüssel: Eingabeknoten, Bluetooth, Ton, Kamera; dazu Signale und die Konsole
+     (`Key::CONSOLE` bewegt sich nie: er sagt nur, dass ein poll-Warten die Konsole beobachtet).
+   - `Key::ANY`: zählt bei jedem Ereignis mit.
 2. **Wartender merkt sich, was er sah** (`Seen`): blockierendes Lesen/Schreiben/accept die Generation eines
    Schlüssels; `poll`/`select`/`epoll_wait` die Schlüssel aller Deskriptoren in `Proc::watch` und die **Summe** ihrer
    Generationen. Der Weckdurchlauf rechnet nur nach, ohne den Faden bereit zu machen.
@@ -57,8 +62,9 @@ Geräts zu erzeugen (Tabelle unten).
 | `read` `/dev/input/event*`, `hci` | `INPUT_NODES` / `BLUETOOTH` + 8 ms | `input.rs`, `eingabe.rs`, `gen_xhci/bt.rs` |
 | `read` `pcm`, `kamera` | Zeit (5 / 4 ms, unverändert) | – |
 | `read` Konsole (`Wait::Input`) | Terminal | Durchlauf fragt das Terminal |
+| poll-Warten mit der Konsole | `Key::CONSOLE` in der Liste | Durchlauf fragt das Terminal – nur für Wartende, die die Konsole beobachten |
 | `poll`, `ppoll`, `select`, `epoll_wait` | Summe aller Schlüssel (+ epoll-Liste), Frist, Signale | die jeweilige Quelle; `epoll_ctl` (neu) |
-| TCP/UDP `connect`, `accept`, `recv*`, `send*` | `Key::UNSORTED` | `socket.rs`: Datagramm, jedes TCP-Segment, Zeitablauf |
+| TCP/UDP `connect`, `accept`, `recv*`, `send*` | Schlüssel des Sockets (`socket::key`) | `socket.rs`: Datagramm, Daten, annehmbare Verbindung (am Lauscher), Aufbau, Bestätigung, FIN, RST, Zeitablauf – je betroffener Socket |
 | Futex, `nanosleep`, `wait4`/vfork, `pause`, GPU/NPU (`Wait::Tick`) | unverändert | `futex_wake_locked`, Zeit, Kindende, Signal, `proc::device_wake` → `apic::wake_waiters` |
 
 `irqwait.rs` betrifft keine Fäden: dort hält ein Treiber seinen Kern an, bis das Gerät antwortet.
@@ -69,12 +75,13 @@ mehrere Stellen, die den Zähler erst **nach** dem Blick aufs Objekt lasen (Rohr
 
 ## Was global blieb
 
-- **TCP/UDP-Sockets** (`Key::UNSORTED`): alle warten gemeinsam; jedes Segment weckt alle Socket-Wartenden.
-- **Konsole:** Liegt ungelesene Terminal-Eingabe vor, weckt der Durchlauf jeden poll-Wartenden (wie bisher).
 - **Rückfall `Key::ANY`:** ein Warten auf mehr als 512 Deskriptoren oder ohne Speicher für die Liste.
-- **Nummer ohne offenen Deskriptor** in einer epoll-Liste: wartet auf `Key::FD_TABLE` (`Proc::add_fd`); `dup2` auf
-  eine feste Nummer meldet nicht – das fängt die Nachschau.
 - Schließen von signalfd und Geräteknoten meldet nicht (Nachschau).
+- Bis 05.12.2026 auch: TCP/UDP (`Key::UNSORTED`, jedes Segment weckte alle Socket-Wartenden), die Konsole (ungelesene
+  Eingabe weckte jeden poll-Wartenden) und die Nummer ohne offenen Deskriptor (`Key::FD_TABLE` aller Prozesse; `dup2`
+  meldete nicht). Gemessen in QEMU/TCG, SMP=2: `weckziel netz 48 300` 47,0 → 1,1 Weckungen je Nachricht;
+  `weckziel leerlauf 20 48 100` (48 Sockets warten vergeblich, eine Verbindung bekommt 100 Nachrichten/s)
+  4356 → 128 Weckungen/s.
 
 ## Messung (QEMU/KVM, 16 Kerne, Desktop entsperrt, je 40–60 s)
 
@@ -100,9 +107,6 @@ nach) und bringt die kurze Weckzeit.
 
 ## Offen
 
-- Am Gerät gemessen am 05.12.2026 (Leerlauf ≈ 97 %, `docs/STAND.md`). Die geltende Liste des Rests steht in
-  `docs/OFFEN-PLAN.md` 3.10, der Weck-IPI-Rundruf in 3.11. Zur Auswertung am Gerät: Zeile `ereignisse` zeigt, welche Quellen dort die Ereignisse
-  liefern; `nachschau` zeigt, ob das Netz trägt.
-- 8-ms-Frist der Eingabeknoten: `input.rs` meldet Ereignisse schon, die Frist könnte entfallen (−120 Weckungen/s).
-- TCP/UDP je Socket; geschlossene Deskriptoren aus epoll-Listen nehmen (dann entfällt `Key::FD_TABLE`).
-- `RECHECK_MS` anheben, wenn am Gerät über Tage keine Nachschau etwas findet (heute nicht unterscheidbar gezählt).
+- OFFEN-PLAN 3.10 – Rest: 8-ms-Frist der Eingabeknoten, Nachschau nach 1 s (`RECHECK_MS`); die Änderungen vom
+  05.12.2026 (TCP/UDP je Socket, Konsole, epoll) am Gerät nachmessen.
+- OFFEN-PLAN 3.11 – Weck-IPI am Gerät nachmessen.
