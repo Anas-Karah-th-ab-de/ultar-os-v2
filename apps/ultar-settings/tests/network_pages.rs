@@ -328,10 +328,12 @@ fn a_wifi_connection_shows_protocol_security_band_and_speed_on_its_page_only() {
             ..cable_up_wifi_idle()
         };
         let wifi = page(&state, lang, "wifi");
+        // the security type in the page's language (Arabic: "WPA2 الشخصي")
+        let wpa2 = tr(lang, "app.settings.status.net.security.wpa2");
         for own in [
             "Code-Craft-tech",
             "Wi-Fi 5 (802.11ac)",
-            "WPA2-Personal",
+            wpa2.as_str(),
             "80 MHz",
             "866 Mbit/s",
             "78 %",
@@ -392,7 +394,14 @@ fn the_radio_details_stay_away_while_wifi_is_not_connected() {
         ..cable_up_wifi_idle()
     };
     let wifi = page(&state, Lang::En, "wifi");
-    for stale in ["802.11n", "34:0a:33", "Code-Craft-tech", "90 %", "20 MHz", "WPA2"] {
+    for stale in [
+        "802.11n",
+        "34:0a:33",
+        "Code-Craft-tech",
+        "90 %",
+        "20 MHz",
+        "WPA2",
+    ] {
         assert!(!has(&wifi, stale), "{stale} in {wifi:?}");
     }
 }
