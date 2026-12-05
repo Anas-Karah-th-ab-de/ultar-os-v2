@@ -3,24 +3,46 @@
 //! the camera service's socket instead, inside its cell or where it is without one.
 
 use std::path::{Path, PathBuf};
+use ultar_launcher::manifest::Manifest;
 use ultar_launcher::perm::{kernel_rights, KERNEL_CAMERA, KERNEL_SOUND};
 use ultar_launcher::plan::{camera_socket, kept_rights, CAMERA_SOCKET};
+use ultar_launcher::profile::ProfileName;
 
 #[test]
 fn an_app_declaring_the_camera_keeps_no_camera_right() {
-    let declared = kernel_rights(&["camera".into(), "sound".into()]).unwrap();
-    let allowed = KERNEL_SOUND | KERNEL_CAMERA;
-    let (keep, camera) = kept_rights(declared, allowed);
-    assert!(camera, "it declared the camera");
-    assert_eq!(keep & KERNEL_CAMERA, 0, "the right is never kept");
+    let declared = kernel_rights(&["sound".into()]).unwrap();
+    let (keep, camera) = kept_rights(declared, KERNEL_SOUND, true, true);
+    assert!(camera, "it declared the camera and its profile offers it");
     assert_eq!(keep, KERNEL_SOUND, "the other rights stay");
-    let (_, none) = kept_rights(kernel_rights(&["sound".into()]).unwrap(), allowed);
-    assert!(!none);
-    let (_, refused) = kept_rights(declared, KERNEL_SOUND);
+    // a manifest that still names the kernel right never keeps it, whatever is allowed
+    let old = kernel_rights(&["camera".into(), "sound".into()]).unwrap();
+    let (keep, _) = kept_rights(old, KERNEL_SOUND | KERNEL_CAMERA, false, true);
+    assert_eq!(keep & KERNEL_CAMERA, 0, "the right is never kept");
+    let (_, none) = kept_rights(declared, KERNEL_SOUND, false, true);
+    assert!(!none, "not declared: no socket");
+    let (_, refused) = kept_rights(declared, KERNEL_SOUND, true, false);
     assert!(
         !refused,
         "a profile without the camera gives no socket either"
     );
+}
+
+#[test]
+fn the_camera_app_declares_the_device_not_the_kernel_right() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../apps/ultar-camera/ultar-app.toml");
+    // with the `exec` the release adds (tools/release/build-apps.sh)
+    let text = std::fs::read_to_string(path).unwrap();
+    let first = text.find("\n[").map_or(text.len(), |i| i + 1);
+    let with = format!(
+        "{}exec = \"/usr/bin/app\"\n\n{}",
+        &text[..first],
+        &text[first..]
+    );
+    let manifest = Manifest::parse(with.as_bytes()).unwrap();
+    assert!(manifest.camera);
+    assert_eq!(manifest.kernel_rights, 0);
+    assert_eq!(ProfileName::System.profile().admit(&manifest), Ok(()));
 }
 
 #[test]

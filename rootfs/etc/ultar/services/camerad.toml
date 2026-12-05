@@ -3,7 +3,8 @@
 # system's own apps, --native-socket, bound by the launcher into the cells of apps that declare
 # the camera), a video call (--allow-service 829:phone) and Android apps all read the pictures
 # here, so the rights are decided in one place and every use shows as the green mark
-# (sensor.camera).
+# (sensor.camera). A system app gets pictures only after the person allowed it in the system
+# dialog (sysdialog.permission, asked at its camera.prepare).
 # An Android app runs in a cell without device nodes, kernel rights or bus. For such apps: it serves the camera's pictures on a stream socket
 # (camera.sock in a directory of its own, which the launcher binds read-only into the cells of
 # Android apps: launcher.toml foreign_camera) to exactly the apps the person allowed the camera.
@@ -24,6 +25,9 @@ args = [
     "--socket", "/run/ultar/camera/app.foreign/camera.sock",
     # the system's own apps (app.system) that declare the camera: the camera app
     "--native-socket", "/run/ultar/camera/app.system/camera.sock",
+    # the system apps the person allowed the camera "always" (system dialog, asked at the
+    # app's first camera.prepare; OFFEN-PLAN 7.10)
+    "--grants", "/data/ultar/camerad/apps",
     # the call service (829): the own picture of a video call, shown as "phone"
     "--allow-service", "829:phone",
     # the Ultar kernel's camera nodes: the small picture (320x240) and the full one (up to 1280x720)
@@ -34,6 +38,8 @@ args = [
 # right camera: the camera node (the one holder); nothing else.
 rights = ["camera"]
 user = 846
+# the person's answers for the system's own apps (one launcher id per line)
+dirs = ["/data/ultar/camerad"]
 # app.foreign: the directory of the one socket (the launcher binds exactly this directory into
 # the cells of Android apps); made here, so the service needs to make nothing itself
 public_dirs = ["/run/ultar/camera", "/run/ultar/camera/app.foreign", "/run/ultar/camera/app.system"]

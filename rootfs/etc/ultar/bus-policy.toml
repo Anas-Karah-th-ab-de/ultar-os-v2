@@ -483,12 +483,14 @@ call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign
 # the call service – it wakes the service before they connect). The pictures never travel
 # over the bus: an allowed app reads them from the service's stream socket in its cell. Who is
 # allowed: the user ids of the installed apps (launcher.list) that the person allowed the
-# camera (foreign.cameras); foreign.changed tells it when the person changed something.
+# camera (foreign.cameras); foreign.changed tells it when the person changed something. A system
+# app that declares the camera (the camera app) is asked about once in the system dialog
+# (sysdialog.permission, when it calls camera.prepare); the answer "always" stays with the service.
 [[rule]]
 identity  = "system.camerad"
 register  = ["camera"]
 subscribe = ["foreign.changed"]
-call      = ["launcher.list", "foreign.cameras"]
+call      = ["launcher.list", "foreign.cameras", "sysdialog.permission"]
 
 # Removable-drive service (828): offers `volumes`, follows who is in front and the Storage
 # page settings (settings.get/changed). With automount off it offers a drive with a "Mount"

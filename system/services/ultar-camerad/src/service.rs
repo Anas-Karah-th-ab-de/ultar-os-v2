@@ -1,12 +1,14 @@
 //! The bus side of the camera service: `camera.prepare`, and who is allowed.
 
 use crate::engine::{self, Engine, Event, Shared};
+use crate::grants::Grants;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::camera::{Prepare, PrepareReply, SERVICE};
 use ultar_bus::messages::foreign::{Cameras, Changed};
 use ultar_bus::messages::launcher::{AppStatus, List};
 use ultar_bus::messages::sensor::CameraUse;
+use ultar_bus::messages::sysdialog::{AskPermission, Decision, Permission, CALL_TIMEOUT_MS};
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Service};
@@ -28,12 +30,15 @@ const CALL_WAIT: Duration = Duration::from_secs(2);
 pub const NATIVE: &str = "app.system";
 
 /// The user ids of the apps that may have pictures, each with its launcher id: the system's
-/// own apps, and the installed apps from other systems the person allowed the camera
-/// (`cameras`: their launcher ids, from the service that asked the person). An app of
-/// another profile is never in it, whatever `cameras` names.
-pub fn allowed(apps: &[AppStatus], cameras: &[String]) -> Vec<(u32, String)> {
-    let of =
-        |a: &&AppStatus| (a.profile == PROFILE && cameras.contains(&a.app)) || a.profile == NATIVE;
+/// own apps the person allowed the camera here (`grants`, asked in the system dialog), and
+/// the installed apps from other systems the person allowed the camera (`cameras`: their
+/// launcher ids, from the service that asked the person). An app of another profile is never
+/// in it, whatever `cameras` names.
+pub fn allowed(apps: &[AppStatus], cameras: &[String], grants: &Grants) -> Vec<(u32, String)> {
+    let of = |a: &&AppStatus| {
+        (a.profile == PROFILE && cameras.contains(&a.app))
+            || (a.profile == NATIVE && grants.allows(&a.app))
+    };
     apps.iter()
         .filter(of)
         .map(|a| (a.uid, a.app.clone()))
@@ -55,10 +60,18 @@ pub fn services(text: &str) -> Option<Vec<(u32, String)>> {
 }
 
 /// Asks who is allowed (`None`: one of the two did not answer – then nobody is).
-fn ask(client: &Client) -> Option<Vec<(u32, String)>> {
+fn ask(client: &Client, grants: &Grants) -> Option<Vec<(u32, String)>> {
     let apps = client.call(&List {}, CALL_WAIT).ok()?.apps;
     let cameras = client.call(&Cameras {}, CALL_WAIT).ok()?.apps;
-    Some(allowed(&apps, &cameras))
+    Some(allowed(&apps, &cameras, grants))
+}
+
+/// The launcher id of a system app's bus identity (`app.camera` → `camera`); `None` for a
+/// service or anything else.
+pub fn app_of_caller(caller: &str) -> Option<&str> {
+    caller
+        .strip_prefix("app.")
+        .filter(|id| crate::grants::id_ok(id))
 }
 
 /// The camera service.
@@ -72,6 +85,10 @@ pub struct CameraService {
     listed: Option<Instant>,
     /// The apps that get pictures now, with their number of streams (`sensor.camera`).
     watching: std::collections::BTreeMap<String, usize>,
+    /// What the person answered for the system's own apps.
+    grants: Grants,
+    /// The apps the person is being asked about right now.
+    questions: Vec<String>,
 }
 
 impl CameraService {
@@ -85,7 +102,20 @@ impl CameraService {
             asking: false,
             listed: None,
             watching: std::collections::BTreeMap::new(),
+            grants: Grants::default(),
+            questions: Vec::new(),
         }
+    }
+
+    /// With the person's answers for the system's own apps (`ultar-camerad --grants`).
+    pub fn with_grants(mut self, grants: Grants) -> Self {
+        self.grants = grants;
+        self
+    }
+
+    /// Whether the system app `id` may have pictures now (the person said yes).
+    pub fn granted(&self, id: &str) -> bool {
+        self.grants.allows(id)
     }
 
     /// Keeps who watches and reports it when that changed (`sensor.camera`, the green
@@ -111,7 +141,11 @@ impl CameraService {
                     *streams -= 1;
                     false
                 }
-                Some(_) => self.watching.remove(app).is_some(),
+                Some(_) => {
+                    // "this time only" ends with the app's last stream
+                    self.grants.ended(app);
+                    self.watching.remove(app).is_some()
+                }
                 None => false,
             },
             Event::Refused { .. } => false,
@@ -145,8 +179,9 @@ impl CameraService {
             return;
         }
         let upto = self.shared.asked();
+        let grants = self.grants.clone();
         self.asking = bus.later(move |client| {
-            let list = ask(client);
+            let list = ask(client, &grants);
             Box::new(move |s: &mut CameraService, bus: &Bus<'_, CameraService>| {
                 s.refreshed(upto, list, bus);
             })
@@ -211,6 +246,14 @@ impl Service for CameraService {
             let _ = request.fail(ErrorCode::BadPayload);
             return;
         }
+        // a system app the person has not allowed yet: the person is asked first, and the
+        // answer to the app waits for the decision (OFFEN-PLAN 7.10)
+        let app = app_of_caller(request.caller()).map(str::to_owned);
+        if let Some(app) = app.filter(|a| !self.grants.allows(a)) {
+            if !self.questions.contains(&app) {
+                return self.ask_person(request, app, bus);
+            }
+        }
         // an allowed app is coming: the list is asked for before it connects
         self.shared.ask();
         self.refresh(bus);
@@ -240,7 +283,56 @@ impl Service for CameraService {
     }
 
     fn in_use(&self) -> bool {
-        self.asking || self.shared.waiting() || self.shared.conns() > 0
+        self.asking
+            || !self.questions.is_empty()
+            || self.shared.waiting()
+            || self.shared.conns() > 0
+    }
+}
+
+impl CameraService {
+    /// Asks the person in the system dialog whether the system app `app` may use the camera
+    /// (on a worker: the loop stays free), then answers its `camera.prepare`.
+    fn ask_person(&mut self, request: IncomingRequest, app: String, bus: &Bus<'_, Self>) {
+        let ask = AskPermission {
+            app_id: app.clone(),
+            // the dialog names the app from its own catalogue (`app.<id>`), never a text the
+            // app chose
+            app_name: format!("app.{app}"),
+            permission: Permission::Camera,
+            reason: None,
+        };
+        self.questions.push(app.clone());
+        let present = (self.present)();
+        let started = bus.later(move |client: &Client| {
+            let decision = client
+                .call(&ask, Duration::from_millis(CALL_TIMEOUT_MS))
+                .ok()
+                .map(|r| r.decision);
+            Box::new(move |s: &mut CameraService, bus: &Bus<'_, CameraService>| {
+                s.decided(&app, decision, bus);
+                let _ = request.reply(&PrepareReply { present });
+            })
+        });
+        if !started {
+            self.questions.pop();
+            bus.log(Record::new(Level::Warn, "camerad.ask_refused_busy"));
+        }
+    }
+
+    /// Takes the person's decision about `app`; with a yes the list is asked for afresh.
+    pub fn decided(&mut self, app: &str, decision: Option<Decision>, bus: &Bus<'_, Self>) {
+        self.questions.retain(|a| a != app);
+        let yes = self.grants.decide(app, decision);
+        bus.log(
+            Record::new(Level::Info, "camerad.asked")
+                .id_or_invalid("app", app)
+                .flag("allowed", yes),
+        );
+        if yes {
+            self.shared.ask();
+            self.refresh(bus);
+        }
     }
 }
 
@@ -290,6 +382,8 @@ mod tests {
             asking: false,
             listed: None,
             watching: std::collections::BTreeMap::new(),
+            grants: Grants::default(),
+            questions: Vec::new(),
         };
         let mut s = engine_free;
         let started = |app: &str| Event::Started {
@@ -300,6 +394,14 @@ mod tests {
             app: app.into(),
             why: Status::Ok,
         };
+        s.grants.decide("camera", Some(Decision::AllowOnce));
+        assert!(s.granted("camera"));
+        assert!(s.watch(&started("camera")));
+        assert!(s.watch(&ended("camera")));
+        assert!(
+            !s.granted("camera"),
+            "this time only: over with the last stream"
+        );
         assert!(s.watch(&started("foreign.apk-scan")));
         assert!(!s.watch(&started("foreign.apk-scan")), "a second stream");
         assert_eq!(s.watching().apps, ["foreign.apk-scan"]);
@@ -322,17 +424,34 @@ mod tests {
         ];
         let named = ["foreign.apk-scan".to_owned(), "camera".to_owned()];
         let camera_app = (20_001, "camera".to_owned());
+        let mut yes = Grants::default();
         assert_eq!(
-            allowed(&apps, &named),
+            allowed(&apps, &named, &yes),
+            vec![(20_007, "foreign.apk-scan".to_owned())],
+            "the system's camera app only after the person said yes"
+        );
+        yes.decide("camera", Some(Decision::AllowAlways));
+        assert_eq!(
+            allowed(&apps, &named, &yes),
             vec![camera_app.clone(), (20_007, "foreign.apk-scan".to_owned())],
             "the system's camera app, and only the named app of another system"
         );
-        assert_eq!(allowed(&apps, &[]), vec![camera_app], "taken back");
+        assert_eq!(allowed(&apps, &[], &yes), vec![camera_app], "taken back");
         let standard = [app("game", 20_002, "app.standard")];
+        let mut game = Grants::default();
+        game.decide("game", Some(Decision::AllowAlways));
         assert!(
-            allowed(&standard, &["game".to_owned()]).is_empty(),
+            allowed(&standard, &["game".to_owned()], &game).is_empty(),
             "never another profile"
         );
-        assert!(allowed(&[], &named).is_empty(), "not installed");
+        assert!(allowed(&[], &named, &yes).is_empty(), "not installed");
+    }
+
+    #[test]
+    fn only_a_system_app_is_asked_about() {
+        assert_eq!(app_of_caller("app.camera"), Some("camera"));
+        assert_eq!(app_of_caller("system.calld"), None);
+        assert_eq!(app_of_caller("app."), None);
+        assert_eq!(app_of_caller("app.a/b"), None);
     }
 }

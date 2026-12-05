@@ -552,14 +552,12 @@ while the person allows exactly this app. The cell stays as it is: no device nod
   connection is admitted and closed with the last (opening starts the camera, closing stops it). A
   refused connection never opens it. Every start and end of a stream is in the log with the app
   (`camerad.stream_started`, `camerad.stream_ended`, `camerad.refused`).
-* **One opener – the rule with the camera app and video calls:** the kernel's node has one opener, and
-  the camera app (`ULTAR_CAMERA`) and `ultar-call` still open it themselves. **Who comes first has the
-  camera, nobody is interrupted:** while one of them holds it, an Android app is answered `busy`
-  ("camera in use"; Android: `startPreview`/`takePicture` fail); while an Android app watches, the camera
-  app shows "in use" and a video call starts without its own picture. Two Android apps share the camera
-  if they ask for the same size; another size is `busy`. (Moving the camera app and calls behind the
-  service, so that the system can show one "camera is on" sign and give a call priority, is the next
-  step – see open points.)
+* **One way in for everybody (OFFEN-PLAN 7.10):** the camera app (manifest `devices = ["camera"]`, socket
+  `/run/ultar/camera/app.system`, `ULTAR_CAMERA`) and video calls (`ultar-calld`, `--allow-service 829:phone`)
+  read the pictures here as well; nobody else holds the kernel right. A system app gets pictures only after the
+  person allowed it in the system dialog (`sysdialog.permission`, asked at its `camera.prepare`; "always" kept in
+  `/data/ultar/camerad/apps`, "this time" until its last stream ends). **One size at a time, nobody is
+  interrupted:** readers of the same size share the pictures; a reader of the other size is answered `busy`.
 * **Protocol** (`src/proto.rs`): hello `"UCAM" 1 <mode> 0 0` (mode 0: the small picture, 320×240 on the
   Ultar kernel; 1: the full one, up to 1280×720), answer `"UCAM" 1 <status> 0 0` (0 ok, 1 denied, 2 busy,
   3 no camera, 4 failed; not 0: closed), then pictures `<length, u32 little endian> <JPEG>` at the pace
@@ -783,9 +781,7 @@ takes some seconds longer. Shipping a precompiled boot image in the read-only ar
 
 ### Known limits
 
-* Camera: the camera app and `ultar-call` still open the node themselves (first come, first served with
-  Android apps). Reading through `ultar-camerad` is open (OFFEN-PLAN 7.10); `camera2` is not there; no run
-  on a device with a camera yet (see "Not checked" under "Camera").
+* Camera: `camera2` is not there; no run on a device with a camera yet (see "Not checked" under "Camera").
 
 * The installation cell has no network: archive installs (`InstallFrom::Archive`) answer
   `Failure::Network`, and so does `runtime_update` when no component is on a drive or in the areas;
@@ -987,7 +983,6 @@ kernel; on Linux `tools/foreign/android-e2e.sh` installs and starts test apps.
 - see OFFEN-PLAN 2.19.
 - see OFFEN-PLAN 2.20.
 - see OFFEN-PLAN 3.22.
-- see OFFEN-PLAN 7.10.
 
 ## History
 

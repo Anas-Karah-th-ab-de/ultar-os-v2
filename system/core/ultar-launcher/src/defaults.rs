@@ -156,7 +156,7 @@ fn declares(core: &Core, app: &str, scheme: &str) -> bool {
         std::slice::from_ref(&scheme)
     };
     core.manifest(&id)
-        .is_ok_and(|m| m.open_schemes.iter().any(|s| wanted.contains(&s.as_str())))
+        .is_ok_and(|m| m.open.schemes.iter().any(|s| wanted.contains(&s.as_str())))
 }
 
 impl Launcher {
@@ -249,7 +249,7 @@ impl Launcher {
                 let declares = kind
                     .schemes()
                     .iter()
-                    .any(|s| manifest.open_schemes.iter().any(|d| d == s));
+                    .any(|s| manifest.open.schemes.iter().any(|d| d == s));
                 declares.then(|| id.to_string())
             })
             .take(MAX_CANDIDATES)

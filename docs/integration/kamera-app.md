@@ -1,17 +1,17 @@
 # Kamera-App (`apps/ultar-camera`)
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen)
+Stand: 05.12.2026 · geprüft gegen `main` d2e2224c · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage)
 
 ## Zweck
 
 Die Kamera-App des Systems (App-Kennung `camera`): Livebild, Foto, Dokument scannen und als PDF speichern, Video
-aufnehmen, QR-Code lesen. Sie liest die Kamera selbst über einen Knoten des Kerns und schreibt nur in die Orte Bilder,
-Videos und Dokumente.
+aufnehmen, QR-Code lesen. Sie liest die Bilder über den Kameradienst `ultar-camerad` (nie den Knoten des Kerns) und
+schreibt nur in die Orte Bilder, Videos und Dokumente.
 
 ## Aufbau
 
-* `source` – Kamera-Knoten lesen (ein JPEG je Lesen, ohne Warten); `system/core/ultar-mjpeg` setzt die
-  Huffman-Tabellen ein, die USB-Kameras weglassen (gemeinsam mit dem Anrufdienst).
+* `source` – Bilder des Kameradienstes über `ultar-camstream` lesen (ein Lesefaden behält das neueste JPEG, ohne
+  Warten); die Huffman-Tabellen, die USB-Kameras weglassen, setzt der Dienst ein (`system/core/ultar-mjpeg`).
 * `scan::detect` – Blatt finden: Bild verkleinern, Schwelle nach Otsu, größte helle zusammenhängende Fläche, deren vier
   Ecken. `scan::warp` – projektive Entzerrung (8 Unbekannte aus den vier Eckpaaren), bilinear. `scan::enhance` –
   Tonwerte strecken bzw. Schwarzweiß gegen den örtlichen Mittelwert (Schatten werden nicht schwarz).
@@ -30,21 +30,33 @@ Videos und Dokumente.
 ### Rechte
 
 Die Kamera hat einen einzigen Zugang: den Kameradienst `ultar-camerad`, der als Einziger das Kernrecht `camera` hält.
-Das Manifest erklärt `kernel = ["camera"]`; der Starter behält das Recht aber nie für die Zelle, sondern bindet das
-Verzeichnis des Dienst-Sockets (`apps_camera`, `/run/ultar/camera/app.system`) nach `/.ultar-camera` und nennt den
-Socket in `ULTAR_CAMERA`. Die App weckt den Dienst (`camera.prepare`, Bus) und liest die vollen Bilder über
-`ultar-camstream` (ein Lesefaden behält das neueste Bild, keine weitere Kopie). Der Dienst entscheidet zentral (Profil
-`app.system`, Benutzerkennung laut Kern) und meldet `sensor.camera` – der grüne Punkt erscheint automatisch.
-Videoanrufe (`ultar-calld`, `--allow-service 829:phone`) und Android-Apps gehen denselben Weg. Eine Größe zur Zeit:
-liest jemand das kleine Bild (Anruf), meldet die App „belegt“.
+Das Manifest erklärt die Kamera als Gerät, nicht als Kernrecht (`[permissions] devices = ["camera"]`); kein Profil des
+Starters lässt das Kernrecht `camera` zu (`profile.rs`: auch `system` nur noch `sound`; ein Manifest mit
+`kernel = ["camera"]` wird abgelehnt). Für ein App-Profil mit Kamera (`system`) bindet der Starter das Verzeichnis
+des Dienst-Sockets (`apps_camera`, `/run/ultar/camera/app.system`) nach `/.ultar-camera` und nennt den Socket in
+`ULTAR_CAMERA` (`plan.rs` `kept_rights`, `camera_socket`). Eine App, die die Kamera neu erklärt, gilt beim Update als
+„mehr Rechte“ (`confirm::widens`).
+
+Die App weckt den Dienst (`camera.prepare`, Bus) und liest die vollen Bilder über `ultar-camstream` (ein Lesefaden
+behält das neueste Bild). Die Bilder laufen nie über den Bus, sondern über den Strom-Socket des Dienstes: je Bild
+ein Schreiben in den Socket, keine Kopie über den Vermittler.
+
+**Nachfrage je App:** beim ersten `camera.prepare` einer System-App fragt der Dienst die Person im Systemdialog
+(`sysdialog.permission`, Recht Kamera, die App benannt nach ihrer Bus-Kennung `app.camera`, nicht nach einem Text der
+App); die Antwort auf `camera.prepare` kommt erst nach der Entscheidung (die App wartet bis zu 59 s). „Immer“ hält der
+Dienst in `/data/ultar/camerad/apps` (`--grants`, eine App-Kennung je Zeile), „nur diesmal“ bis zum Ende des letzten
+Bildstroms der App, „Nein“ und keine Antwort behalten nichts – die App zeigt „nicht erlaubt“, „Erneut versuchen“ fragt
+neu. Ohne Ja bekommt die App am Socket `denied` (`grants.rs`, `service.rs`).
+
+**Anzeige „Kamera läuft“:** der Dienst meldet `sensor.camera` mit den Apps, die gerade Bilder bekommen; Hülle und
+Telefon-Hülle zeigen daraus den grünen Punkt (`platform/ultar-desktop/src/model/signs.rs`,
+`platform/ultar-mobile/src/model/signs.rs`). Videoanrufe (`ultar-calld`, `--allow-service 829:phone`) und
+Android-Apps gehen denselben Weg; ein Anruf wird nicht nachgefragt (die Person hat ihn begonnen). Eine Größe zur Zeit:
+liest jemand das kleine Bild (Anruf), meldet die App „belegt“; niemand wird unterbrochen.
 Dateien: `media:pictures:rw`, `documents:rw`. Kein Netz; Bus nur `camera.prepare`.
 
 Durchsatz (Messung auf dem Bauserver, `cargo test -p ultar-camerad --test throughput -- --nocapture`): siehe
 Abschlussbericht des Zweigs `ui-umbau/sicher2`.
-
-Für Android-Apps gibt es `ultar-camerad` (`docs/integration/ultar-foreign.md`, Abschnitt Camera). Diese App liest
-weiter selbst. Regel zum einen Öffner: wer zuerst kommt, hat die Kamera – sieht eine Android-App zu, meldet diese App
-„belegt“; hält diese App die Kamera, bekommt die Android-App „belegt“. Niemand wird unterbrochen.
 
 ## Verhalten und Grenzen
 
@@ -76,6 +88,10 @@ Bekannte Grenzen:
 
 ## Prüfung
 
+* Nachfrage je App (05.12.2026, Linux): `cargo test -p ultar-camerad` (19 Modultests, darunter `grants`; `tests/process.rs`
+  `a_system_app_gets_pictures_only_after_the_person_allowed_it`: echter Dienst und Vermittler, „Nein“ → `denied`,
+  „Immer“ → Bilder und Datei); `cargo test -p ultar-launcher --test camera_way` (Manifest der App ohne Kernrecht,
+  Profil `system` ohne `camera`).
 * `cargo test -p ultar-camera`: 28 `#[test]`-Funktionen an 4eee87dd (21 in den Modulen, 7 in `tests/window.rs`), mit
   einer nachgestellten Kamera. Wo zuletzt gelaufen: nicht festgehalten.
 * Gerät (server3, Logitech C920, 02.12.2026): der Kern liefert über `/dev/ultar/kamera-voll` 1280×720 mit 14,5 Bildern
@@ -83,7 +99,8 @@ Bekannte Grenzen:
   und hält den Strom (23 MB Speicher). Je zweimal hintereinander klein und voll geöffnet, jedes Mal 114–116 Bilder in 8 s.
 * Nicht gelaufen: die Oberfläche am Bildschirm (Livebild, Knöpfe, Scan, Video, QR am Gerät). Prüfschritte dafür:
 
-1. App erscheint im Startmenü und startet in ihrer Zelle; Knoten ist dort lesbar (Starter gibt `camera` weiter).
+1. App erscheint im Startmenü und startet in ihrer Zelle; beim ersten Start fragt der Systemdialog nach der Kamera; der
+   Socket `/.ultar-camera/camera.sock` ist dort, der Knoten nicht.
 2. Livebild der Logitech C920 flüssig; Foto landet unter Bilder › Kamera und öffnet sich in Dateien.
 3. Dokument: Blatt auf dunklem Tisch wird umrandet, Seite gerade und lesbar, PDF öffnet sich im PDF-Leser.
 4. Ecke ziehen mit Maus und Finger; Video 1 Minute aufnehmen, Datei am PC abspielen (Länge = Aufnahmezeit); QR-Code vom
@@ -94,10 +111,13 @@ Bekannte Grenzen:
 
 * siehe OFFEN-PLAN 1.2b – Kamera-App am Gerät ansehen (Prüfschritte oben).
 * siehe OFFEN-PLAN 4.1c – Ton im Kamera-Video.
-* siehe OFFEN-PLAN 7.10 – Kameradienst statt Kernrecht `camera` der Kamera-App.
+* siehe OFFEN-PLAN 7.10a – „Immer“ für die Kamera in den Einstellungen zurücknehmen.
 * siehe OFFEN-PLAN 9.11 – Kamera-App: Reste.
 
 ## Verlauf
+
+* 05.12.2026: Kamera als Gerät im Manifest statt Kernrecht `camera`; Nachfrage je App im Systemdialog durch
+  `ultar-camerad` (OFFEN-PLAN 7.10).
 
 * 02.12.2026: voller Knoten `kamera-voll` neben `kamera` (320×240 für Anrufe). Behoben: nach dem ersten Schließen
   lieferte die Kamera kein Bild mehr – die Steuerübertragung nahm ein ausstehendes Ereignis des gerade beendeten

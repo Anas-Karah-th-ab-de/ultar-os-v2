@@ -19,6 +19,7 @@
 //! | The camera node: one JPEG per read | [`source`] |
 //! | The socket, who is on the other end, the camera while somebody watches | [`engine`] |
 //! | The bus side: `camera.prepare`, who is allowed (`launcher.list`, `foreign.cameras`) | [`service`] |
+//! | The person's answers for the system's own apps (system dialog, kept "always") | [`grants`] |
 //!
 //! **Who gets pictures.** The kernel says who connected (`SO_PEERCRED`). At every new
 //! connection the service asks afresh which apps are installed with which user id
@@ -27,6 +28,11 @@
 //! While somebody watches, the list is asked again every two seconds and whenever the
 //! person changes something (`foreign.changed`): taking the camera back ends a running
 //! stream.
+//!
+//! **The system's own apps are asked about.** An app of the system that declares the camera
+//! gets pictures only after the person allowed it in the system dialog (`sysdialog.permission`,
+//! asked when the app wakes the service with `camera.prepare`; "always" kept with
+//! `--grants`). A video call (`--allow-service`) is not asked: the person started it.
 //!
 //! **The camera is off unless somebody allowed watches.** The node is opened when the
 //! first allowed connection is served and closed with the last (opening starts the
@@ -40,6 +46,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod engine;
+pub mod grants;
 pub use ultar_camstream::proto;
 pub mod service;
 pub mod source;
