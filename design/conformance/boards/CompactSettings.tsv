@@ -1,14 +1,15 @@
 # board	i	act	role	name	disabled	checked	x	y	w	h	rgb	board_w	board_h	theme	lang	offset
 CompactSettings	1	mobile.status	button	الإعدادات السريعة	0	-	12	0	115.66	32	11,13,17	360	800	dark	ar	44
 CompactSettings	2	settings.search	input	ابحث في الإعدادات	0	-	29	105	278	30	27,31,39	360	800	dark	ar	44
-CompactSettings	3	settings.area	button	واي فايKM-Office	0	-	17	153	326	64.98	20,23,29	360	800	dark	ar	44
-CompactSettings	4	settings.area	button	الشبكة الخلويةSIM 1	0	-	17	217.98	326	64.98	20,23,29	360	800	dark	ar	44
-CompactSettings	5	settings.area	button	بلوتوثمُطفأ	0	-	17	282.97	326	64.98	20,23,29	360	800	dark	ar	44
-CompactSettings	6	settings.area	button	الشاشاتالسطوع، الضوء الليلي	0	-	17	347.95	326	64.98	20,23,29	360	800	dark	ar	44
-CompactSettings	7	settings.area	button	الصوت	0	-	17	412.94	326	56	20,23,29	360	800	dark	ar	44
-CompactSettings	8	settings.area	button	الطاقة87%	0	-	17	468.94	326	64.98	20,23,29	360	800	dark	ar	44
-CompactSettings	9	settings.area	button	الإشعارات	0	-	17	533.92	326	56	20,23,29	360	800	dark	ar	44
-CompactSettings	10	settings.area	button	المظهرداكن	0	-	17	589.92	326	64.98	20,23,29	360	800	dark	ar	44
-CompactSettings	11	settings.area	button	التطبيقات	0	-	17	654.91	326	56	20,23,29	360	800	dark	ar	44
-CompactSettings	12	settings.area	button	الخصوصية والأمان	0	-	17	710.91	326	56	20,23,29	360	800	dark	ar	44
-CompactSettings	13	mobile.home	button	الشاشة الرئيسية	0	-	0	756	360	44	11,13,17	360	800	dark	ar	44
+CompactSettings	3	settings.area	button	الرئيسية	0	-	17	153	326	56	20,23,29	360	800	dark	ar	44
+CompactSettings	4	settings.area	button	واي فايKM-Office	0	-	17	209	326	64.98	20,23,29	360	800	dark	ar	44
+CompactSettings	5	settings.area	button	الشبكة الخلويةSIM 1	0	-	17	273.98	326	64.98	20,23,29	360	800	dark	ar	44
+CompactSettings	6	settings.area	button	بلوتوثمُطفأ	0	-	17	338.97	326	64.98	20,23,29	360	800	dark	ar	44
+CompactSettings	7	settings.area	button	الشاشاتالسطوع، الضوء الليلي	0	-	17	403.95	326	64.98	20,23,29	360	800	dark	ar	44
+CompactSettings	8	settings.area	button	الصوت	0	-	17	468.94	326	56	20,23,29	360	800	dark	ar	44
+CompactSettings	9	settings.area	button	الطاقة87%	0	-	17	524.94	326	64.98	20,23,29	360	800	dark	ar	44
+CompactSettings	10	settings.area	button	الإشعارات	0	-	17	589.92	326	56	20,23,29	360	800	dark	ar	44
+CompactSettings	11	settings.area	button	المظهرداكن	0	-	17	645.92	326	64.98	20,23,29	360	800	dark	ar	44
+CompactSettings	12	settings.area	button	التطبيقات	0	-	17	710.91	326	56	20,23,29	360	800	dark	ar	44
+CompactSettings	13	settings.area	button	الخصوصية والأمان	0	-	17	766.91	326	56	11,13,17	360	800	dark	ar	44
+CompactSettings	14	mobile.home	button	الشاشة الرئيسية	0	-	0	756	360	44	11,13,17	360	800	dark	ar	44

@@ -75,6 +75,7 @@
    "mirrored_in_rtl": false,
    "used_in": [
     "AppGrid",
+    "CompactSettings",
     "DesktopTop",
     "Main",
     "MeshIncoming",
