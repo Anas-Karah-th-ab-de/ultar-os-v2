@@ -1,6 +1,6 @@
 # ultar-store – the Ultar Store
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
+Status: 2026-12-05 · checked against `main` ddef2a80 · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
 
 ## Purpose
 
@@ -287,11 +287,19 @@ The **download** of a package from the store server reports its percent
    caret restarts at the end of the text (`TextField::set_text` behaviour),
    mid-string editing jumps to the end. A partial-rebuild path (or caret
    restore) is a small follow-up in `main.rs`.
-- **Permissions shown are the catalogue's.** The app page lists the
-    permissions the signed catalogue declares; the launcher's `InstallReply.
-    declared` (from the package manifest) is not compared with them yet. A
-    package declaring more than its catalogue entry should be refused or shown
-    again before it is granted.
+- **Declared permissions are compared with the catalogue entry** (`src/backend/install.rs`,
+    `excess_permissions`). The app page lists the permissions of the signed catalogue entry, and the person
+    agrees to that list. `Command::Install` carries the entry's permission ids; the launcher's
+    `InstallReply.declared` (read from the package manifest) may name none beyond them, granted or not. A
+    package that declares more is refused: the launcher has registered it already, so the Store calls
+    `launcher.uninstall` (data kept) at once and reports `store.error.permissions-exceed` (ar/en/de) and
+    reloads the installed list. A base app the launcher keeps (`ERROR_PROTECTED`) stays installed, and the
+    message says so (`store.error.permissions-exceed-kept`). Limits: the comparison happens after the
+    launcher's registration, not before (there is a short time in which the package is registered with
+    its rights, without being started by the Store); a file the person picks on the Install-file page has
+    no catalogue entry and is not compared. `tests/catalogue_rights.rs` keeps the release catalogue
+    (`tools/release/catalog/*.toml`) in step with the apps' manifests, so the Store does not refuse its own
+    apps (the phone's entry shows `ui.client-header` since 05.12.2026).
 - **Package digest (written for the stick/folder source; the online source takes only entries with `sha256`, see `release.md` – not checked again).** The catalogue names the `.uap`
     file but does not pin its sha256; the launcher's own signature check is the
     only guard on the package (it is sufficient against forgery, not against a
@@ -310,7 +318,8 @@ The **download** of a package from the store server reports its percent
 
 `cargo test -p ultar-store` – no network, no bus, no files outside temp dirs (counts as recorded for the first
 version; later files: `tests/progress.rs`, `tests/no_space.rs`, `tests/space_bus.rs`, `tests/install_backend.rs`,
-`tests/parts.rs`, `tests/watch.rs`):
+`tests/parts.rs`, `tests/watch.rs`, `tests/catalogue_rights.rs`; the permission comparison: `tests/space_bus.rs`
+`a_package_that_declares_more_than_its_catalogue_entry_is_refused_and_removed`, Linux 05.12.2026):
 
 | Target | What |
 |---|---|
@@ -335,6 +344,5 @@ Not run: anything of the Store on a device.
 - see OFFEN-PLAN 2.4 – large packages.
 - see OFFEN-PLAN 2.2 – components the installer offers without a package.
 - see OFFEN-PLAN 2.11.
-- see OFFEN-PLAN 2.12.
 - see OFFEN-PLAN 2.13.
 - see OFFEN-PLAN 2.14.

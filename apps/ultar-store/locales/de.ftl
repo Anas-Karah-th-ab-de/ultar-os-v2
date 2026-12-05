@@ -191,6 +191,7 @@ store.perm.devices = Verbundene Geräte
 store.perm.storage = Speicherplatz
 store.perm.ui.input-method = Tastatur
 store.perm.ui.capture = Bildschirmaufnahme
+store.perm.ui.client-header = Eigene Fensterleiste
 
 store.category.office = Büro
 store.category.development = Entwicklung
@@ -215,6 +216,8 @@ store.aria.app-icon = {name}-Symbol
 store.app.system = System-App
 store.error.protected = Das ist eine Grund-App des Systems und lässt sich nicht entfernen. Updates ersetzen sie.
 store.error.app-running = Diese App läuft gerade. Schließe sie und aktualisiere erneut – deine Daten bleiben erhalten.
+store.error.permissions-exceed = Das Paket verlangt mehr Rechte, als sein Eintrag im Katalog zeigt. Es wurde abgelehnt und wieder entfernt; deine Daten bleiben erhalten.
+store.error.permissions-exceed-kept = Das Paket verlangt mehr Rechte, als sein Eintrag im Katalog zeigt. Es wurde abgelehnt, aber das System hat es behalten: Es ist eine Grund-App. Melde es dem Herausgeber.
 
 # Laufzeit-Komponenten (Linux-Programme, Windows-Programme, Android-Apps): Zusätze aus dem Store
 store.component.installed = Installiert. Programme dieser Art lassen sich jetzt über „Dateien“ installieren.

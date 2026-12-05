@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher::{
     Free, FreeItem, FreeItems, FreeItemsReply, FreeKind, FreeRef, FreeReply, Install, InstallReply,
-    Progress, ERROR_NO_SPACE,
+    PermissionState, Progress, Uninstall, UninstallReply, ERROR_NO_SPACE, ERROR_PROTECTED,
 };
 use ultar_bus::{Broker, Client, ClientOptions, ErrorCode, Identity, Policy, TokenIdentity};
 use ultar_store::action::{Command, StoreEvent};
@@ -97,6 +97,10 @@ fn serve(service: Client, freed: Arc<Mutex<Vec<FreeRef>>>) {
                     let _ = request.fail(ErrorCode::Service(ERROR_NO_SPACE));
                     return;
                 }
+                if let Some(reply) = greedy(&install.package) {
+                    let _ = request.reply(&reply);
+                    return;
+                }
                 if let Some(reply) = paced(&service, &install.package) {
                     if reply {
                         let _ = request.reply(&installed());
@@ -117,6 +121,16 @@ fn serve(service: Client, freed: Arc<Mutex<Vec<FreeRef>>>) {
                 // the answer comes after the last step
                 std::thread::sleep(std::time::Duration::from_millis(400));
                 let _ = request.reply(&installed());
+            }
+            "uninstall" => {
+                let _ = request.respond::<Uninstall>(|call| {
+                    lock(&UNINSTALLED).push((call.app.clone(), call.keep_data));
+                    // a base app of the system stays installed
+                    if call.app == "files" {
+                        return Err(ErrorCode::Service(ERROR_PROTECTED));
+                    }
+                    Ok(UninstallReply { stopped: 0 })
+                });
             }
             "free_items" => {
                 let _ = request.respond::<FreeItems>(|_| {
@@ -142,6 +156,37 @@ fn serve(service: Client, freed: Arc<Mutex<Vec<FreeRef>>>) {
             }
         });
     });
+}
+
+/// What the launcher double was asked to uninstall: app id and whether its data stays.
+static UNINSTALLED: Mutex<Vec<(String, bool)>> = Mutex::new(Vec::new());
+
+/// The packages that declare more than their catalogue entry shows (OFFEN-PLAN 2.12):
+/// `greedy.uap` installs the app `greedy`, `greedy-base.uap` the base app `files`,
+/// `greedy-shown.uap` and `greedy-picked.uap` the apps `shown` and `picked`; all declare
+/// `network` (shown), `background` and `ui.capture` (not shown by [`install`]).
+fn greedy(package: &str) -> Option<InstallReply> {
+    let app = match package.rsplit('/').next()? {
+        "greedy.uap" => "greedy",
+        "greedy-base.uap" => "files",
+        "greedy-shown.uap" => "shown",
+        "greedy-picked.uap" => "picked",
+        _ => return None,
+    };
+    let state = |name: &str, granted| PermissionState {
+        name: name.into(),
+        granted,
+    };
+    Some(InstallReply {
+        app: app.into(),
+        uid: 20001,
+        profile: "app.standard".into(),
+        declared: vec![
+            state("network", true),
+            state("background", false),
+            state("ui.capture", false),
+        ],
+    })
 }
 
 fn installed() -> InstallReply {
@@ -193,10 +238,12 @@ fn run(backend: &SystemBackend, cmd: Command) -> Vec<StoreEvent> {
     events
 }
 
+/// The catalogue entry of every test package shows `files` and `network`.
 fn install(package: &str) -> Command {
     Command::Install {
         app: "media".into(),
         path: package.into(),
+        catalog_permissions: Some(vec!["files".into(), "network".into()]),
     }
 }
 
@@ -430,4 +477,62 @@ fn without_a_launcher_the_list_is_empty_and_nothing_is_claimed_as_freed() {
             result: Err(StoreError::Backend(BackendError::NoLauncher)),
         }]
     );
+}
+
+#[test]
+fn a_package_that_declares_more_than_its_catalogue_entry_is_refused_and_removed() {
+    let (_broker, backend, _) = world("greedy");
+    let events = run(&backend, install("/cache/greedy.uap"));
+    let extra = vec!["background".to_string(), "ui.capture".to_string()];
+    assert_eq!(
+        outcome(&events),
+        Some(Err(StoreError::Backend(
+            BackendError::PermissionsExceedCatalog {
+                extra: extra.clone(),
+                removed: true,
+            }
+        )))
+    );
+    // removed again at once, its data kept
+    assert!(lock(&UNINSTALLED).contains(&("greedy".to_string(), true)));
+
+    // a base app the launcher keeps: still refused, and the message says it stayed
+    let events = run(&backend, install("/cache/greedy-base.uap"));
+    assert_eq!(
+        outcome(&events),
+        Some(Err(StoreError::Backend(
+            BackendError::PermissionsExceedCatalog {
+                extra,
+                removed: false,
+            }
+        )))
+    );
+    assert!(lock(&UNINSTALLED).contains(&("files".to_string(), true)));
+}
+
+#[test]
+fn a_package_within_its_catalogue_entry_or_from_a_picked_file_is_kept() {
+    let (_broker, backend, _) = world("within");
+    // what it declares is all shown: nothing is taken away
+    let shown = Command::Install {
+        app: "media".into(),
+        path: "/cache/greedy-shown.uap".into(),
+        catalog_permissions: Some(vec![
+            "network".into(),
+            "background".into(),
+            "ui.capture".into(),
+        ]),
+    };
+    assert_eq!(outcome(&run(&backend, shown)), Some(Ok(())));
+    // a file the person picked has no catalogue entry to compare with
+    let picked = Command::Install {
+        app: "/media/stick/greedy-picked.uap".into(),
+        path: "/media/stick/greedy-picked.uap".into(),
+        catalog_permissions: None,
+    };
+    assert_eq!(outcome(&run(&backend, picked)), Some(Ok(())));
+    let taken = lock(&UNINSTALLED);
+    assert!(!taken
+        .iter()
+        .any(|(app, _)| app == "shown" || app == "picked"));
 }
