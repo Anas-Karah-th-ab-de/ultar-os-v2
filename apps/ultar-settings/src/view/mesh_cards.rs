@@ -112,11 +112,14 @@ pub(crate) fn paired(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     Ok(())
 }
 
-/// The labels on top of a device's page (state and proven encryption).
+/// The label on top of a device's page: "end-to-end encrypted" where the mesh proves it
+/// (the state is the line above it); nothing otherwise.
 pub(crate) fn device_head(cx: &mut Cx<'_>, content: NodeId, peer: &Peer) -> Result<(), UiError> {
-    let all = labels(peer)
-        .into_iter()
-        .take_while(|(key, _)| !key.contains(".label."));
-    let card = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
-    badges(cx, card, all.collect())
+    if !end_to_end(peer) {
+        return Ok(());
+    }
+    let row = Flex::row().cross(CrossAlign::Center).gap(Space::S8);
+    let row = cx.ui.add(content, row)?;
+    let e2e = Badge::new(k("app.settings.mesh.e2e")).tone(Tone::Success);
+    cx.ui.add(row, e2e).map(|_| ())
 }

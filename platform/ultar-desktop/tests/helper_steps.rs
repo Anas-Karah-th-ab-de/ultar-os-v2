@@ -107,6 +107,9 @@ fn s31_five_steps_each_show_their_state_and_stop_ends_the_request_at_once() {
         "desk.helper.why.refused",
         "desk.helper.step.waiting",
         "desk.helper.waiting",
+        // the words of the message are the system dialog's; the sheet never shows a
+        // placeholder of them
+        "desk.helper.waiting.dialog",
     ] {
         assert!(live.contains(wanted), "{wanted}: {live}");
     }

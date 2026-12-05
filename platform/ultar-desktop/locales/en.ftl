@@ -442,6 +442,7 @@ desk.helper.off.text = Switch it on in Settings. There you also decide what it m
 desk.helper.off.open = Open Settings › Assistant
 desk.helper.waiting = The system is asking you now, in its own window
 desk.helper.waiting.text = Without your confirmation nothing happens.
+desk.helper.waiting.dialog = The system shows exactly what in its own frame.
 desk.helper.brain.local = Local · on this device
 desk.helper.brain.mesh = Through mesh device { $device }
 desk.helper.brain.cloud = Cloud · switched on by you

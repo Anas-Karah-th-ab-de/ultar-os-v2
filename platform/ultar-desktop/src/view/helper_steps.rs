@@ -82,6 +82,19 @@ fn step(view: &mut View, list: NodeId, step: &Step) -> Result<(), UiError> {
     Ok(())
 }
 
+/// What waits, in the person's language where the helper has a text for it. A text that
+/// names what the action is used on (receiver, words, file) is the system dialog's: the
+/// progress carries only the tool, so the sheet says the action in general and the dialog
+/// in its frame shows the exact content – never a placeholder.
+pub fn waiting_what(tool: &str, tr: &Translator) -> Label {
+    let key = format!("agent.action.{tool}");
+    if tr.has(&key) && !tr.t(&key).contains("{arg") {
+        Label::key(key)
+    } else {
+        Label::key("desk.helper.waiting.dialog")
+    }
+}
+
 /// The row after the steps while the request runs.
 fn live(view: &mut View, list: NodeId, live: &Live, tr: &Translator) -> Result<(), UiError> {
     match live {
@@ -93,17 +106,14 @@ fn live(view: &mut View, list: NodeId, live: &Live, tr: &Translator) -> Result<(
             view.ui.add(row, badge)?;
         }
         Live::Waiting(tool) => {
-            // what waits is named in the person's language where the helper has a text
-            let key = format!("agent.action.{tool}");
-            let what = if tr.has(&key) {
-                Label::key(key)
-            } else {
-                Label::key("desk.helper.waiting.text")
-            };
-            let bar = InfoBar::new(Tone::Warning, Label::key("desk.helper.waiting")).message(what);
+            let bar = InfoBar::new(Tone::Warning, Label::key("desk.helper.waiting"))
+                .message(waiting_what(tool, tr));
             view.ui.add(list, bar)?;
+            let row = row(view, list, IconId::Warning)?;
+            let text = muted(Label::key("desk.helper.waiting.text"));
+            view.ui.add_sized(row, text, Sizing::grow(1))?;
             let badge = Badge::new(Label::key("desk.helper.step.waiting")).tone(Tone::Warning);
-            view.ui.add(list, badge)?;
+            view.ui.add(row, badge)?;
         }
     }
     Ok(())

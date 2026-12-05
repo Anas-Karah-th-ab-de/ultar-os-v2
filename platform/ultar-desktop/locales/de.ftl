@@ -442,6 +442,7 @@ desk.helper.off.text = Schalte ihn in den Einstellungen ein. Dort legst du auch 
 desk.helper.off.open = Einstellungen › Assistent öffnen
 desk.helper.waiting = Das System fragt dich jetzt in seinem eigenen Fenster
 desk.helper.waiting.text = Ohne deine Bestätigung geschieht nichts.
+desk.helper.waiting.dialog = Das System zeigt in seinem Rahmen genau, was passiert.
 desk.helper.brain.local = Lokal · auf diesem Gerät
 desk.helper.brain.mesh = Über Verbund-Gerät { $device }
 desk.helper.brain.cloud = Cloud · von dir eingeschaltet

@@ -442,6 +442,7 @@ desk.helper.off.text = شغّله من الإعدادات. هناك تحدد أ�
 desk.helper.off.open = فتح الإعدادات › المساعد
 desk.helper.waiting = النظام يسألك الآن في نافذته
 desk.helper.waiting.text = دون تأكيدك لا يحدث شيء.
+desk.helper.waiting.dialog = يعرض النظام في إطاره ما سيحدث بالضبط.
 desk.helper.brain.local = محليًا · على هذا الجهاز
 desk.helper.brain.mesh = عبر جهاز الترابط { $device }
 desk.helper.brain.cloud = السحابة · شغّلتها بنفسك
