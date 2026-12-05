@@ -158,7 +158,7 @@ fn search_finds_areas_rows_and_groups_and_keeps_the_headings() {
     click(&mut app, search);
     type_text(&mut app, "الأمان والحماية");
     let ids: Vec<&str> = app.view.nav_areas.iter().map(|&i| AREAS[i].id).collect();
-    assert_eq!(ids, ["privacy", "cells", "emergency"]);
+    assert_eq!(ids, ["privacy", "history", "cells", "emergency"]);
     // Nothing: no heading either.
     for _ in 0.."الأمان والحماية".chars().count() {
         key(&mut app, Key::Backspace);

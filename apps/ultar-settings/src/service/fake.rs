@@ -52,6 +52,8 @@ pub struct World {
     pub clipboard: Option<String>,
     /// settings changed elsewhere since the last poll.
     pub changed: bool,
+    /// The updater's last progress: phase key, error key (`None`: not reported).
+    pub update_phase: Option<(String, Option<String>)>,
 }
 
 /// Shared handle of the world.
@@ -251,7 +253,7 @@ impl UpdatePort for Fake {
     }
 
     fn progress(&mut self) -> Option<(String, Option<String>)> {
-        None
+        self.0.borrow().update_phase.clone()
     }
 }
 
@@ -405,6 +407,12 @@ impl StatusPort for Fake {
             super::BtCall::Connect(id, true) => format!("bluetooth.connect {id}"),
             super::BtCall::Connect(id, false) => format!("bluetooth.disconnect {id}"),
             super::BtCall::Forget(id) => format!("bluetooth.forget {id}"),
+            super::BtCall::Power(on) => {
+                if let Some(b) = self.0.borrow_mut().bluetooth.as_mut() {
+                    b.on = on;
+                }
+                format!("bluetooth.set {on}")
+            }
         })
     }
 }

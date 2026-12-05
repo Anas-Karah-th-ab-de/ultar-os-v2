@@ -24,6 +24,10 @@ pub enum PageKind {
     /// About this system (BRAND.md §4): product, version, build, company, developer, website,
     /// contact, licences.
     About,
+    /// The start page: greeting, state cards, last changes (UI plan L6d).
+    Home,
+    /// "What changed?": the change history with "Take back" (UI plan L6a).
+    History,
     /// No service offers settings for this area in this version (empty state with reason).
     NoService,
 }
@@ -66,7 +70,7 @@ const fn a(id: &'static str, icon: IconId, page: PageKind) -> Area {
 use PageKind::Panel as P;
 
 /// Every area in board order.
-pub const AREAS: [Area; 34] = [
+pub const AREAS: [Area; 36] = [
     a("wifi", IconId::Wifi, PageKind::Status(StatusKind::Wifi)),
     a("cellular", IconId::Cell, P("mobile")),
     a(
@@ -110,7 +114,14 @@ pub const AREAS: [Area; 34] = [
     a("about", IconId::Device, PageKind::About),
     // after the board's 33 (indices of the others stay); shown under "Apps" in the sidebar
     a("foreign", IconId::Package, PageKind::Foreign),
+    // the start page and the change history (UI plan §3.4, L6): after the others, so the
+    // indices of the board's areas stay
+    a("home", IconId::Home, PageKind::Home),
+    a("history", IconId::Reload, PageKind::History),
 ];
+
+/// The id of the start page: above the groups, not in one.
+pub const HOME: &str = "home";
 
 /// A heading of the wide sidebar and the areas under it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,7 +140,7 @@ impl Group {
 }
 
 /// The headings of the wide sidebar (owner's order of 24.11.2026; the boards still show one
-/// flat list). Every area is in exactly one group.
+/// flat list). Every area but the start page ([`HOME`], above them) is in exactly one group.
 pub const GROUPS: [Group; 6] = [
     Group {
         id: "connections",
@@ -165,7 +176,7 @@ pub const GROUPS: [Group; 6] = [
     },
     Group {
         id: "security",
-        areas: &["privacy", "cells", "emergency"],
+        areas: &["privacy", "history", "cells", "emergency"],
     },
     Group {
         id: "system",
@@ -189,16 +200,17 @@ pub fn group_of(area: usize) -> Option<usize> {
 /// Areas a wide sidebar shows, group after group (the shell hides those whose hardware is
 /// absent: the mobile network without a modem, mouse and touchpad without a pointer).
 pub fn wide() -> Vec<usize> {
-    GROUPS
-        .iter()
-        .flat_map(|g| g.areas.iter())
+    let groups = GROUPS.iter().flat_map(|g| g.areas.iter());
+    std::iter::once(&HOME)
+        .chain(groups)
         .filter_map(|id| index_of(id))
         .collect()
 }
 
 /// Areas in the order of the compact list (board *CompactSettings*), the rest after them.
 pub fn compact() -> Vec<usize> {
-    const FIRST: [&str; 10] = [
+    const FIRST: [&str; 11] = [
+        HOME,
         "wifi",
         "cellular",
         "bluetooth",
@@ -239,10 +251,11 @@ mod tests {
         assert_eq!(index_of("displays"), Some(4));
         assert_eq!(index_of_page(PageKind::Drivers), Some(25));
         assert_eq!(index_of_page(PageKind::Account), Some(20));
-        assert_eq!(wide().len(), 34);
+        assert_eq!(wide().len(), 36);
         let c = compact();
-        assert_eq!(c.len(), 34);
-        assert_eq!(AREAS[c[1]].id, "cellular");
+        assert_eq!(c.len(), 36);
+        assert_eq!(AREAS[c[0]].id, "home");
+        assert_eq!(AREAS[c[2]].id, "cellular");
         assert_eq!(index_of("nope"), None);
         assert_eq!(AREAS[0].label_key(), "app.settings.area.wifi");
     }
@@ -251,17 +264,20 @@ mod tests {
     fn every_area_is_in_exactly_one_group_and_has_a_page() {
         for (i, area) in AREAS.iter().enumerate() {
             let n = GROUPS.iter().filter(|g| g.areas.contains(&area.id)).count();
-            assert_eq!(n, 1, "{}", area.id);
-            assert!(group_of(i).is_some());
+            let home = area.id == HOME;
+            assert_eq!(n, usize::from(!home), "{}", area.id);
+            assert_eq!(group_of(i).is_some(), !home);
             assert_ne!(area.page, PageKind::NoService, "{}", area.id);
         }
         let listed: usize = GROUPS.iter().map(|g| g.areas.len()).sum();
-        assert_eq!(listed, AREAS.len());
-        // The wide sidebar follows the groups: Wi-Fi first, About last.
+        assert_eq!(listed + 1, AREAS.len());
+        // The wide sidebar: the start page, then the groups – Wi-Fi first, About last.
         let w = wide();
-        assert_eq!(AREAS[w[0]].id, "wifi");
+        assert_eq!(AREAS[w[0]].id, HOME);
+        assert_eq!(AREAS[w[1]].id, "wifi");
+        assert_eq!(group_of(index_of("history").unwrap()), Some(4));
         assert_eq!(AREAS[*w.last().unwrap()].id, "about");
-        let groups: Vec<usize> = w.iter().filter_map(|&i| group_of(i)).collect();
+        let groups: Vec<usize> = w[1..].iter().filter_map(|&i| group_of(i)).collect();
         assert!(groups.windows(2).all(|p| p[0] <= p[1]));
         assert_eq!(GROUPS[0].label_key(), "app.settings.group.connections");
     }

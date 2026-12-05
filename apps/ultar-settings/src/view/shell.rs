@@ -114,40 +114,17 @@ pub fn offered(state: &State, area: usize) -> bool {
     }
 }
 
-/// Area indices matching the search text (all offered ones when it is empty).
+/// Area indices matching the search text (all offered ones when it is empty): by name,
+/// group, synonym or a row of their page ([`crate::search`]).
 pub fn matching_areas(ui: &Ui, state: &State) -> Vec<usize> {
-    let order = if compact(ui) {
-        crate::areas::compact()
-    } else {
-        crate::areas::wide()
-    };
-    let order: Vec<usize> = order.into_iter().filter(|&i| offered(state, i)).collect();
-    let query = state.query.trim().to_lowercase();
-    if query.is_empty() {
+    let order = super::results::order(ui, state);
+    let Some(query) = crate::search::Query::new(&state.query) else {
         return order;
-    }
+    };
     let tr = ui.translator();
     order
         .into_iter()
-        .map(|i| (i, &AREAS[i]))
-        .filter(|(i, area)| {
-            let i = *i;
-            let own = tr.t(&area.label_key()).to_lowercase().contains(&query);
-            let group = crate::areas::group_of(i).is_some_and(|g| {
-                let heading = crate::areas::GROUPS[g].label_key();
-                tr.t(&heading).to_lowercase().contains(&query)
-            });
-            let rows = match area.page {
-                // only the rows the page shows (no planned ones in the normal view)
-                crate::areas::PageKind::Panel(id) => state
-                    .shown_rows(id)
-                    .iter()
-                    .any(|(_, item)| tr.t(&item.label.key).to_lowercase().contains(&query)),
-                _ => false,
-            };
-            own || group || rows
-        })
-        .map(|(i, _)| i)
+        .filter(|&i| crate::search::area_matches(tr, state, i, &query))
         .collect()
 }
 

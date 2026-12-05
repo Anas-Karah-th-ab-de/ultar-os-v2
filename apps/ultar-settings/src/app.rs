@@ -199,6 +199,16 @@ impl App {
         let Event::Key { key, modifiers } = event else {
             return Ok(());
         };
+        if let (Some(typed), Some(field)) = (update::starts_search(&event), self.view.search) {
+            // Ctrl+F, or a letter typed outside a field: on into the search field
+            if self.state.dialog.is_none() && self.ui.focus(field).is_ok() {
+                if typed {
+                    let response = self.ui.handle(event);
+                    self.actions(response.actions)?;
+                }
+                return Ok(());
+            }
+        }
         let rtl = self.ui.env().lang.direction().is_rtl();
         let escape = key == ultar_ui::event::Key::Escape && modifiers == Default::default();
         if escape || update::back::is_alt_back(key, modifiers, rtl) {
@@ -326,8 +336,22 @@ impl App {
                 ..Outcome::default()
             })?;
         }
+        if update::tick_highlight(&mut self.state) && self.state.dialog.is_none() {
+            self.refresh_rows()?;
+        }
         self.follow_appearance(false);
         Ok(())
+    }
+
+    /// The row the search led to comes into view once its page is built.
+    fn reveal(&mut self) {
+        let Some(h) = self.state.highlight.as_mut().filter(|h| h.reveal) else {
+            return;
+        };
+        h.reveal = false;
+        if let Some(node) = self.view.highlight {
+            let _ = self.ui.scroll_into_view(node);
+        }
     }
 
     /// Builds the page again with the values of settingsd and keeps where the person is: the
@@ -404,6 +428,7 @@ impl App {
         if outcome.dialog || reopen {
             view::open_dialog(&mut self.ui, &self.state, &mut self.view)?;
         }
+        self.reveal();
         if let Some((tone, text)) = outcome.toast {
             self.toast_id = self.toast_id.wrapping_add(1);
             self.toasts += 1;

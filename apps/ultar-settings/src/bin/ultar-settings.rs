@@ -15,7 +15,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
-use ultar_settings::areas::{index_of, AREAS};
+use ultar_settings::areas::{index_of, AREAS, HOME};
 use ultar_settings::service::bus::{
     BusAccount, BusDevices, BusDisplay, BusSettings, BusStatus, BusUpdate, ClipboardQueue,
     DocumentsFiles,
@@ -58,11 +58,11 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
         bus: env("ULTAR_BUS_SOCKET"),
         lang: Lang::from_env(),
         light: false,
-        // `settings://<area>[/…]` from the launcher (`ULTAR_OPEN_URI`), else Displays
+        // `settings://<area>[/…]` from the launcher (`ULTAR_OPEN_URI`), else the start page
         area: std::env::var("ULTAR_OPEN_URI")
             .ok()
             .and_then(|uri| area_of_uri(&uri))
-            .or_else(|| index_of("displays"))
+            .or_else(|| index_of(HOME))
             .unwrap_or(0),
         catalogs: env("ULTAR_CATALOGS"),
         documents: env("ULTAR_DOCUMENTS"),
@@ -202,5 +202,7 @@ mod tests {
         assert_eq!(area_of_uri("settings://apps/phone"), index_of("apps"));
         assert_eq!(area_of_uri("settings://nope"), None);
         assert_eq!(area_of_uri("files://apps"), None);
+        assert_eq!(area_of_uri("settings://home"), index_of(HOME));
+        assert_eq!(area_of_uri("settings://history"), index_of("history"));
     }
 }

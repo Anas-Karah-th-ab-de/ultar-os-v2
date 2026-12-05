@@ -126,8 +126,16 @@ fn spec(state: &State, purpose: DialogPurpose) -> Spec {
             "app.settings.helper.forget.text",
         ),
         DialogPurpose::ForeignRemove => foreign_remove(state),
+        DialogPurpose::Fix => fix(state),
         other => fixed(other),
     }
+}
+
+/// "Do this?" before a fix of the problem solver: what it changes, in plain words.
+fn fix(state: &State) -> Spec {
+    let ok = state.fix.as_ref().map_or("app.settings.close", |f| f.key());
+    let text = k(&format!("{ok}.ask"));
+    plain("app.settings.fix.ask", text, ok, &[], false)
 }
 
 /// "Remove this app from another system?": says whether its data stays.

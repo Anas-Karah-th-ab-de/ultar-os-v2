@@ -497,13 +497,16 @@ impl StatusPort for BusStatus {
     }
 
     fn bt_call(&mut self, c: BtCall) -> PortResult<()> {
-        use ultar_bus::messages::bluetooth::{BtOutcome, Connect, Disconnect, Forget, Pair, Scan};
+        use ultar_bus::messages::bluetooth::{
+            BtOutcome, Connect, Disconnect, Forget, Pair, Scan, Set,
+        };
         let r = match c {
             BtCall::Scan(on) => call(&self.client, &Scan { on }, CALL_TIMEOUT)?,
             BtCall::Pair(id) => call(&self.client, &Pair { id }, CALL_TIMEOUT)?,
             BtCall::Connect(id, true) => call(&self.client, &Connect { id }, SLOW_TIMEOUT)?,
             BtCall::Connect(id, false) => call(&self.client, &Disconnect { id }, CALL_TIMEOUT)?,
             BtCall::Forget(id) => call(&self.client, &Forget { id }, CALL_TIMEOUT)?,
+            BtCall::Power(on) => call(&self.client, &Set { on }, CALL_TIMEOUT)?,
         };
         match r.outcome {
             BtOutcome::Done => Ok(()),

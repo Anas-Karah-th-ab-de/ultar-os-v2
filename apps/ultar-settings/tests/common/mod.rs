@@ -1,6 +1,8 @@
 //! Shared test support: the data of the boards as fake services, app construction, input.
 #![allow(dead_code)]
 
+pub mod living;
+
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -533,4 +535,17 @@ pub fn write_png(path: &Path, ui: &mut Ui) {
     let image = ultar_ui::snapshot::Image::from_canvas(&canvas);
     std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
     std::fs::write(path, image.encode_png().expect("png")).expect("write");
+}
+
+/// Activates the element of `act` as a click would, wherever it is scrolled to.
+pub fn activate(app: &mut App, act: ultar_settings::action::Act) {
+    let node = app
+        .view
+        .node(act)
+        .unwrap_or_else(|| panic!("{act:?} not shown"));
+    let action = ultar_ui::event::Action {
+        node,
+        kind: ultar_ui::event::ActionKind::Activated,
+    };
+    app.actions(vec![action]).expect("activate");
 }

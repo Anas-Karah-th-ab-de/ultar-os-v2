@@ -250,6 +250,20 @@ pub enum Act {
     DialogCancel,
     /// The second choice of the open dialog (Users: delete the files too).
     DialogAlt,
+    /// A setting found by the search: row `n` of the results (opens its page, highlights it).
+    SearchRow(usize),
+    /// Suggestion `n` of an empty search.
+    SearchSuggest(usize),
+    /// A state card of the start page: opens area `n`.
+    HomeCard(usize),
+    /// "Show all" under the last changes, the link on Privacy: opens "What changed?".
+    OpenHistory,
+    /// Breadcrumb `n` of a page below an area: 0 the start page, 1 the area.
+    Crumb(usize),
+    /// "Solve a problem" at the end of an area page.
+    Troubleshoot,
+    /// The fix of check `n` of the problem solver.
+    FixStep(usize),
 }
 
 impl Act {
