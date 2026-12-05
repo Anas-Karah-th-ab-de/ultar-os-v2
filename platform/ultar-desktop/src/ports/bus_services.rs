@@ -269,6 +269,14 @@ impl BusPorts {
         Ok(reply.users.into_iter().map(|u| u.name).collect())
     }
 
+    /// `account.users_list`: the user the account service marks for automatic sign-in
+    /// (`None`: nobody, or not possible on this device).
+    pub fn auto_login_user(&self) -> Result<Option<String>, PortError> {
+        let reply = self.ask(&ultar_bus::messages::account_local::ListUsers {})?;
+        let list = reply.outcome.map_err(|_| PortError::Refused)?;
+        Ok(ultar_lock_core::auto_login::auto_login_user(&list))
+    }
+
     /// `settings.accessibility`: the flags under `accessibility.*` (login.access).
     pub fn accessibility(&self) -> Result<Vec<(String, bool)>, PortError> {
         let reply = self.ask(&settings::Accessibility {})?;

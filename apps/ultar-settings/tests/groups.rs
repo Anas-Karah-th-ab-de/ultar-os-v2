@@ -266,7 +266,7 @@ fn users_are_added_and_removed_through_the_account_service() {
     click(&mut app, ok);
     assert_eq!(
         log(&world).last().expect("call"),
-        "account.user_remove leila"
+        "account.user_remove leila keep"
     );
     assert_eq!(app.state.more.users.len(), 2);
 }

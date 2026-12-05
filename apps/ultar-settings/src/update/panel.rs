@@ -6,7 +6,7 @@ use crate::areas::PageKind;
 use crate::service::Ports;
 use crate::state::{PendingPick, State};
 use crate::view::panel::{is_place_format, LIST_SEPARATOR};
-use ultar_bus::messages::filepick::Purpose;
+use ultar_bus::messages::filepick::{Picked, Purpose};
 use ultar_bus::messages::settings::{ItemKind, SettingValue};
 use ultar_ui::event::ActionKind;
 use ultar_ui::ui::NodeId;
@@ -136,7 +136,7 @@ fn start_pick(c: &mut Ctl<'_>, key: &str, purpose: Purpose, list: bool) -> Outco
 }
 
 /// A ticket nobody else uses: 32 hex digits from the process's random hash keys.
-fn new_ticket() -> String {
+pub(super) fn new_ticket() -> String {
     use std::hash::{BuildHasher, Hasher};
     let part = || {
         let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
@@ -149,16 +149,16 @@ fn new_ticket() -> String {
 /// Takes the picker's answers: the one with the waiting ticket is stored in its setting
 /// (a list gets the folder added once); every other answer is not ours. "Cancelled" changes
 /// nothing.
-pub(super) fn picked(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
+pub(super) fn picked(state: &mut State, ports: &mut Ports, answers: &[Picked]) -> Option<Outcome> {
     let mut out = None;
-    for answer in ports.picker.picked() {
+    for answer in answers {
         if state.pick.as_ref().map(|p| p.ticket.as_str()) != Some(answer.ticket.as_str()) {
             continue;
         }
         let Some(pending) = state.pick.take() else {
             continue;
         };
-        let Some(choice) = answer.choice else {
+        let Some(choice) = answer.choice.clone() else {
             continue;
         };
         let value = if pending.list {

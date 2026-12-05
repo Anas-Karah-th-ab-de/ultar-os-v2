@@ -62,8 +62,12 @@ pub(super) struct Pending {
     pub(super) waiting: Vec<IncomingRequest>,
     /// The running password check.
     pub(super) verify: Option<Receiver<Option<AuthOutcome>>>,
-    /// Automatic sign-in (`users.auto_login`) waits for the first frame it can unlock.
+    /// Automatic sign-in waits for the first frame it can unlock.
     pub(super) auto: bool,
+    /// Automatic sign-in was decided (the account service and the settings answered).
+    pub(super) auto_decided: bool,
+    /// When automatic sign-in is asked about again (ms).
+    pub(super) auto_next_ms: u64,
 }
 
 /// The topics the lock screen follows: the services' state and the settings changes.
@@ -125,6 +129,8 @@ impl LockApp {
                 waiting: Vec::new(),
                 verify: None,
                 auto: false,
+                auto_decided: false,
+                auto_next_ms: 0,
             },
             clock,
             user,
@@ -574,7 +580,7 @@ pub fn run(
     // What the accessibility switches say from the first frame on (they survive a restart).
     app.refresh_access();
     app.apply_access();
-    // users.auto_login: the chosen user signs in at a fresh start without a password.
+    // The user the account service marks signs in at a fresh start without a password.
     app.try_auto_login();
     app.run(stop)
 }

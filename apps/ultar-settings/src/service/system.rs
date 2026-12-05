@@ -45,10 +45,21 @@ pub trait SystemPort {
         password: &str,
         kind: users::UserKind,
     ) -> PortResult<Vec<LocalUser>>;
-    /// Removes a user (the files stay); the users afterwards.
-    fn user_remove(&mut self, name: &str) -> PortResult<Vec<LocalUser>>;
+    /// Removes a user, its files kept or deleted; the users afterwards.
+    fn user_remove(&mut self, name: &str, data: users::RemoveData) -> PortResult<Vec<LocalUser>>;
     /// Sets a new password; the users afterwards.
     fn user_password(&mut self, name: &str, password: &str) -> PortResult<Vec<LocalUser>>;
+    /// Makes a user an administrator or a standard user; the users afterwards.
+    fn user_kind(&mut self, name: &str, kind: users::UserKind) -> PortResult<Vec<LocalUser>>;
+    /// Changes the name shown for a user; the users afterwards.
+    fn user_rename(&mut self, name: &str, display: &str) -> PortResult<Vec<LocalUser>>;
+    /// Sets a user's own picture (PNG or JPEG bytes); the users afterwards.
+    fn user_picture(&mut self, name: &str, png: Vec<u8>) -> PortResult<Vec<LocalUser>>;
+    /// Marks the user that signs in by itself (`None`: nobody); the users afterwards.
+    fn user_auto_login(&mut self, name: Option<&str>) -> PortResult<Vec<LocalUser>>;
+    /// Whether automatic sign-in can take effect on this device (encrypted data partition,
+    /// unlocked at start), as the account service said in its last answer.
+    fn auto_login_possible(&mut self) -> bool;
     /// The installed apps with their permissions.
     fn apps(&mut self) -> PortResult<Vec<AppEntry>>;
     /// The installed apps that declare `kind` (the choices of `apps.default.<kind>`).
@@ -62,6 +73,8 @@ pub trait SystemPort {
 /// The three services over the bus.
 pub struct BusSystem {
     client: Client,
+    /// `auto_login_possible` of the account service's last answer.
+    auto_login: bool,
 }
 
 impl std::fmt::Debug for BusSystem {
@@ -76,21 +89,32 @@ pub const MAX_APPS_SHOWN: usize = 128;
 impl BusSystem {
     /// The services reached through `client`.
     pub fn new(client: Client) -> BusSystem {
-        BusSystem { client }
+        BusSystem {
+            client,
+            auto_login: false,
+        }
     }
 
-    fn users_of(reply: PortResult<users::UsersReply>) -> PortResult<Vec<LocalUser>> {
-        reply?
-            .outcome
-            .map(|u| u.users)
-            .map_err(|r| PortError::Refused(r.reason))
+    fn users_of(&mut self, reply: PortResult<users::UsersReply>) -> PortResult<Vec<LocalUser>> {
+        let list = reply?.outcome.map_err(|r| PortError::Refused(r.reason))?;
+        self.auto_login = list.auto_login_possible;
+        Ok(list.users)
+    }
+
+    /// One change of the users (the account service may wait for the system dialog).
+    fn change<C: ultar_bus::Call<Reply = users::UsersReply>>(
+        &mut self,
+        call: &C,
+    ) -> PortResult<Vec<LocalUser>> {
+        let reply = self.client.call(call, SLOW_TIMEOUT).map_err(port_error);
+        self.users_of(reply)
     }
 }
 
 impl SystemPort for BusSystem {
     fn users(&mut self) -> PortResult<Vec<LocalUser>> {
         let reply = self.client.call(&users::ListUsers {}, CALL_TIMEOUT);
-        Self::users_of(reply.map_err(port_error))
+        self.users_of(reply.map_err(port_error))
     }
 
     fn user_create(
@@ -107,15 +131,39 @@ impl SystemPort for BusSystem {
             confirm: users::Secret::new(password.to_owned()),
         };
         // The account service waits for the administrator in the system dialog.
-        Self::users_of(self.client.call(&call, SLOW_TIMEOUT).map_err(port_error))
+        self.change(&call)
     }
 
-    fn user_remove(&mut self, name: &str) -> PortResult<Vec<LocalUser>> {
+    fn user_remove(&mut self, name: &str, data: users::RemoveData) -> PortResult<Vec<LocalUser>> {
         let call = users::RemoveUser {
             user: name.to_owned(),
-            data: users::RemoveData::Keep,
+            data,
         };
-        Self::users_of(self.client.call(&call, SLOW_TIMEOUT).map_err(port_error))
+        self.change(&call)
+    }
+
+    fn user_kind(&mut self, name: &str, kind: users::UserKind) -> PortResult<Vec<LocalUser>> {
+        let call = users::SetKind {
+            user: name.to_owned(),
+            kind,
+        };
+        self.change(&call)
+    }
+
+    fn user_rename(&mut self, name: &str, display: &str) -> PortResult<Vec<LocalUser>> {
+        let call = users::RenameUser {
+            user: name.to_owned(),
+            display_name: display.to_owned(),
+        };
+        self.change(&call)
+    }
+
+    fn user_picture(&mut self, name: &str, png: Vec<u8>) -> PortResult<Vec<LocalUser>> {
+        let call = users::SetPicture {
+            user: name.to_owned(),
+            picture: users::Picture::Image(png),
+        };
+        self.change(&call)
     }
 
     fn user_password(&mut self, name: &str, password: &str) -> PortResult<Vec<LocalUser>> {
@@ -125,7 +173,18 @@ impl SystemPort for BusSystem {
             new: users::Secret::new(password.to_owned()),
             confirm: users::Secret::new(password.to_owned()),
         };
-        Self::users_of(self.client.call(&call, SLOW_TIMEOUT).map_err(port_error))
+        self.change(&call)
+    }
+
+    fn user_auto_login(&mut self, name: Option<&str>) -> PortResult<Vec<LocalUser>> {
+        let call = users::SetAutoLogin {
+            user: name.map(str::to_owned),
+        };
+        self.change(&call)
+    }
+
+    fn auto_login_possible(&mut self) -> bool {
+        self.auto_login
     }
 
     fn apps(&mut self) -> PortResult<Vec<AppEntry>> {

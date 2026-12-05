@@ -80,6 +80,10 @@ pub struct LocalUser {
     pub auto_login: bool,
     /// The user signed in on this seat now.
     pub current: bool,
+    /// The credential store (`auth`) has the account: it can sign in. A user only this
+    /// service's file still names cannot sign in, and an administrator can only remove it.
+    #[serde(default)]
+    pub can_sign_in: bool,
 }
 
 /// `account.users` – the local users (retained).
@@ -90,6 +94,10 @@ pub struct LocalUsers {
     /// The credential store (`auth`) answers; without it no password can be
     /// set and no user created (fail closed).
     pub credentials_available: bool,
+    /// Automatic sign-in can take effect: the data partition is encrypted and was unlocked
+    /// at start. Otherwise nobody signs in by itself, whatever is marked.
+    #[serde(default)]
+    pub auto_login_possible: bool,
 }
 
 impl Message for LocalUsers {
@@ -168,7 +176,9 @@ pub struct SetKind {
     pub kind: UserKind,
 }
 
-/// `account.user_auto_login` (administrator): `None` switches it off.
+/// `account.user_auto_login` (administrator; only with [`LocalUsers::auto_login_possible`]):
+/// `None` switches it off. The sign-in screen follows this marking (not the old device
+/// setting `users.auto_login`, which the account service takes over once).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct SetAutoLogin {
     /// The user that signs in by itself.
@@ -293,8 +303,10 @@ mod tests {
                 picture: PictureInfo::Custom(3),
                 auto_login: false,
                 current: true,
+                can_sign_in: true,
             }],
             credentials_available: true,
+            auto_login_possible: false,
         };
         let reply = UsersReply { outcome: Ok(users) };
         assert_eq!(

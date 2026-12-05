@@ -108,6 +108,7 @@ fn nothing_is_shown_that_is_not_mounted() {
     let _ = LocalUsers {
         users: vec![],
         credentials_available: true,
+        auto_login_possible: false,
     };
     // The "device" is a regular file: the kernel refuses it, the folder is removed again.
     std::thread::sleep(Duration::from_secs(3));
@@ -210,8 +211,10 @@ fn sign_in(stand_in: &Client, me: u32) {
                 picture: PictureInfo::Initials,
                 auto_login: false,
                 current: true,
+                can_sign_in: true,
             }],
             credentials_available: true,
+            auto_login_possible: false,
         })
         .unwrap();
 }

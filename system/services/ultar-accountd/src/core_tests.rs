@@ -6,6 +6,12 @@ use ultar_bus::messages::account_local::{
     CreateUser, RemoveUser, RenameUser, SetAutoLogin, SetKind, SetPassword, SetPicture,
 };
 
+#[path = "manage_tests.rs"]
+mod manage;
+
+#[path = "autologin_tests.rs"]
+mod autologin;
+
 #[derive(Default)]
 struct FakeCreds {
     users: RefCell<BTreeMap<String, (String, String, bool)>>,
@@ -14,8 +20,19 @@ struct FakeCreds {
 }
 
 impl Credentials for FakeCreds {
-    fn available(&self) -> bool {
-        !*self.down.borrow()
+    fn users(&self) -> Option<Vec<crate::ports::Known>> {
+        if *self.down.borrow() {
+            return None;
+        }
+        let users = self.users.borrow();
+        let known = users
+            .iter()
+            .map(|(name, (_, display, admin))| crate::ports::Known {
+                name: name.clone(),
+                display: display.clone(),
+                admin: *admin,
+            });
+        Some(known.collect())
     }
     fn verify(&self, user: &str, password: &Secret) -> Check {
         if *self.down.borrow() {
@@ -46,7 +63,7 @@ impl Credentials for FakeCreds {
         admin: Option<bool>,
     ) -> Result<(), CredError> {
         let mut users = self.users.borrow_mut();
-        let u = users.get_mut(user).ok_or(CredError::Rejected)?;
+        let u = users.get_mut(user).ok_or(CredError::Unknown)?;
         if let Some(d) = display {
             u.1 = d.into();
         }
@@ -61,7 +78,7 @@ impl Credentials for FakeCreds {
             .borrow_mut()
             .remove(user)
             .map(|_| ())
-            .ok_or(CredError::Rejected)
+            .ok_or(CredError::Unknown)
     }
 }
 
@@ -84,6 +101,13 @@ impl Homes for FakeHomes {
         self.0.borrow_mut().push(format!("delete {name}"));
         Ok(())
     }
+    fn ensure(&self, name: &str, uid: u32) -> std::io::Result<bool> {
+        if *self.1.borrow() {
+            return Err(std::io::Error::other("full"));
+        }
+        self.0.borrow_mut().push(format!("ensure {name} {uid}"));
+        Ok(true)
+    }
 }
 
 struct Rig {
@@ -98,10 +122,13 @@ impl Rig {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let system = parse_ids("[users]\nroot = 0\ndaemon = 1000\n").unwrap();
+        // The data partition is encrypted and was unlocked at start (automatic sign-in).
+        std::fs::write(dir.join("crypt"), "open\n").unwrap();
         let config = Config {
             dir: dir.clone(),
             uids: (1000, 1003),
             system,
+            crypt: Some(dir.join("crypt")),
         };
         let rig = Rig {
             creds: FakeCreds::default(),
@@ -188,6 +215,7 @@ fn creating_users_checks_names_ids_and_passwords() {
             dir: rig.dir.clone(),
             uids: (1000, 1003),
             system: parse_ids("").unwrap(),
+            crypt: None,
         }),
     );
     assert_eq!(again.view(true).users.len(), 3, "stored");
@@ -404,6 +432,7 @@ fn a_damaged_account_file_refuses_everything() {
         dir: rig.dir.clone(),
         uids: (1000, 1003),
         system: Default::default(),
+        crypt: None,
     });
     assert!(!acc.usable());
     assert_eq!(
@@ -412,50 +441,4 @@ fn a_damaged_account_file_refuses_everything() {
     );
     assert!(acc.view(false).users.is_empty());
     assert!(rig.homes.0.borrow().is_empty());
-}
-
-/// users.auto_login: the device setting and the per-user flag say the same thing.
-/// A good value marks exactly that user, an unknown or invalid one nobody; a runtime
-/// change moves the flag.
-#[test]
-fn the_auto_login_setting_marks_one_user_and_invalid_ones_nobody() {
-    use crate::settings::{auto_login_user, AUTO_LOGIN};
-    use ultar_bus::messages::settings::SettingValue;
-    let (rig, mut acc) = Rig::new("auto-setting");
-    acc.perform(create("anas", UserKind::Administrator), &rig.ports(), 0)
-        .unwrap();
-    acc.perform(create("leila", UserKind::Standard), &rig.ports(), 0)
-        .unwrap();
-    let flags = |acc: &Accounts| -> Vec<bool> {
-        acc.view(true).users.iter().map(|u| u.auto_login).collect()
-    };
-    let apply = |acc: &mut Accounts, value: SettingValue| {
-        assert_eq!(AUTO_LOGIN, "users.auto_login");
-        acc.apply_auto_login(auto_login_user(&value)).unwrap();
-    };
-    assert_eq!(flags(&acc), vec![false, false]);
-    apply(&mut acc, SettingValue::Text("leila".into()));
-    assert_eq!(flags(&acc), vec![false, true]);
-    // Runtime change to the other user.
-    apply(&mut acc, SettingValue::Text("anas".into()));
-    assert_eq!(flags(&acc), vec![true, false]);
-    // An unknown user, an empty name, a wrong type: nobody.
-    for bad in [
-        SettingValue::Text("ghost".into()),
-        SettingValue::Text(String::new()),
-        SettingValue::Flag(true),
-    ] {
-        apply(&mut acc, bad);
-        assert_eq!(flags(&acc), vec![false, false]);
-    }
-    // The per-user call still works and stays consistent with the setting path.
-    acc.perform(
-        Op::AutoLogin(SetAutoLogin {
-            user: Some("leila".into()),
-        }),
-        &rig.ports(),
-        0,
-    )
-    .unwrap();
-    assert_eq!(flags(&acc), vec![false, true]);
 }

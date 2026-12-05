@@ -118,6 +118,7 @@ fn setup(tag: &str) -> (World, Arc<Mutex<Seen>>) {
                 outcome: Ok(LocalUsers {
                     users: vec![],
                     credentials_available: true,
+                    auto_login_possible: false,
                 }),
             })
         });
@@ -266,6 +267,7 @@ fn apps_are_refused_and_sessions_survive_a_crash_but_not_removed_accounts() {
         .publish(&LocalUsers {
             users: vec![],
             credentials_available: true,
+            auto_login_possible: false,
         })
         .unwrap();
     assert!(wait_until(WAIT, || state

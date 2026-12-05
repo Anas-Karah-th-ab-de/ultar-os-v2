@@ -226,6 +226,14 @@ pub enum Act {
     UserRemove(usize),
     /// Users: new password for user `n`.
     UserPassword(usize),
+    /// Users: the "Administrator" switch of user `n`.
+    UserAdmin(usize),
+    /// Users: change the name shown for user `n`.
+    UserRename(usize),
+    /// Users: choose a picture for user `n` (in Files).
+    UserPicture(usize),
+    /// Users: the "Sign in automatically" switch of user `n`.
+    UserAutoLogin(usize),
     /// Apps: the switch of permission `1` of app `0` (off takes it back).
     AppRevoke(usize, usize),
     /// Privacy & security: take change `n` of the history back.
@@ -240,6 +248,8 @@ pub enum Act {
     DialogOk,
     /// The cancelling button of the open dialog.
     DialogCancel,
+    /// The second choice of the open dialog (Users: delete the files too).
+    DialogAlt,
 }
 
 impl Act {

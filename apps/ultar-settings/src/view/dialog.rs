@@ -16,15 +16,19 @@ use ultar_ui::widgets::{
 /// Longest text typed into a dialog field.
 pub const MAX_FIELD: usize = 512;
 
-struct Spec {
+pub(super) struct Spec {
     title: &'static str,
     message: Label,
     fields: Vec<(&'static str, bool)>,
     ok: &'static str,
     danger: bool,
+    /// The first field starts with this text (a name, in its own direction).
+    pub(super) prefill: Option<String>,
+    /// A second choice beside the confirming button ([`Act::DialogAlt`]).
+    pub(super) alt: Option<&'static str>,
 }
 
-fn plain(
+pub(super) fn plain(
     title: &'static str,
     message: Label,
     ok: &'static str,
@@ -37,6 +41,8 @@ fn plain(
         fields: fields.to_vec(),
         ok,
         danger,
+        prefill: None,
+        alt: None,
     }
 }
 
@@ -86,12 +92,9 @@ fn spec(state: &State, purpose: DialogPurpose) -> Spec {
             let ok = "app.settings.account.device.remove";
             plain("app.settings.dialog.remove", text, ok, &[], true)
         }
-        DialogPurpose::UserRemove(n) => {
-            let name = state.more.users.get(n).map_or("", |u| u.name.as_str());
-            let text = Label::key_with("app.settings.users.remove.text", &[("name", name)]);
-            let ok = "app.settings.users.remove";
-            plain("app.settings.users.remove.title", text, ok, &[], true)
-        }
+        DialogPurpose::UserRemove(n)
+        | DialogPurpose::UserDelete(n)
+        | DialogPurpose::UserRename(n) => super::users::dialog(state, purpose, n),
         // users.new_kind: the dialog says which kind the new user will be.
         DialogPurpose::UserAdd => user_add(state),
         DialogPurpose::MeshPairShow | DialogPurpose::MeshPairJoin | DialogPurpose::MeshUnpair => {
@@ -263,8 +266,12 @@ pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> 
         ui.close_dialog(old)?;
         ui.remove(old)?;
     }
-    view.page
-        .retain(|_, a| !matches!(a, Act::DialogOk | Act::DialogCancel | Act::DialogField(_)));
+    view.page.retain(|_, a| {
+        !matches!(
+            a,
+            Act::DialogOk | Act::DialogCancel | Act::DialogAlt | Act::DialogField(_)
+        )
+    });
     view.dialog_fields.clear();
     let (Some(dialog), Some(parent)) = (state.dialog.as_ref(), view.content) else {
         return Ok(());
@@ -288,10 +295,11 @@ pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> 
         ui.add(id, big)?;
     }
     for (i, (key, secret)) in s.fields.iter().enumerate() {
-        let field = if *secret {
-            TextField::password(k(key))
-        } else {
-            TextField::new(k(key)).direction(TextDirection::Ltr)
+        let field = match (&s.prefill, i) {
+            _ if *secret => TextField::password(k(key)),
+            // a name the person reads (Arabic or Latin) keeps its own direction
+            (Some(text), 0) => TextField::new(k(key)).text(text),
+            _ => TextField::new(k(key)).direction(TextDirection::Ltr),
         };
         let f = ui.add(id, field.labelled().max_len(MAX_FIELD))?;
         view.page.add(f, Act::DialogField(i));
@@ -332,6 +340,10 @@ fn buttons(
     } else {
         ButtonVariant::Primary
     };
+    if let Some(alt) = s.alt {
+        let a = ui.add(buttons, Button::new(k(alt)))?;
+        view.page.add(a, Act::DialogAlt);
+    }
     let ok = ui.add(buttons, Button::new(k(s.ok)).variant(variant))?;
     view.page.add(ok, Act::DialogOk);
     ui.set_default_action(id, Some(ok))?;

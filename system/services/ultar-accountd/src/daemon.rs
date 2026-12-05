@@ -7,6 +7,7 @@ use crate::core::{Accounts, Config, Op, Ports};
 use crate::link;
 use crate::names::{parse_ids, SystemIds};
 use crate::ports::{BusCredentials, BusDialog, Credentials, Dialog, FsHomes};
+use std::time::Duration;
 
 use crate::refusal::{refuse, Key};
 use crate::throttle::Limiter;
@@ -28,6 +29,11 @@ pub const SOCKET_ENV: &str = "ULTAR_BUS_SOCKET";
 /// Pseudo method whose call right lets an identity create the first
 /// administrator without a dialog (installer, first start).
 pub const SETUP_METHOD: &str = "setup";
+/// How often the credential store is asked again while it has not answered (it may start
+/// later); its accounts are then taken in and published.
+pub const RESYNC: Duration = Duration::from_secs(2);
+/// The kernel's control file of the encrypted data partition (`none`, `locked`, `open`).
+pub const CRYPT_STATE: &str = ultar_hal_system::crypt::CONTROL;
 
 /// Command line of `ultar-accountd`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,6 +66,8 @@ pub struct Args {
     pub mesh_key: Option<PathBuf>,
     /// Where the mesh service reads the binding of its key to the device key.
     pub mesh_binding: Option<PathBuf>,
+    /// The kernel's state of the encrypted data partition (automatic sign-in only with `open`).
+    pub crypt_state: PathBuf,
 }
 
 /// Why the command line was refused.
@@ -90,6 +98,7 @@ struct Raw {
     relay_group: Option<u32>,
     mesh_key: Option<PathBuf>,
     mesh_binding: Option<PathBuf>,
+    crypt_state: Option<PathBuf>,
 }
 
 /// Reads the command line (`None`: help).
@@ -119,6 +128,7 @@ pub fn parse(
             "--relay-token" => raw.relay_token = Some(path()?),
             "--mesh-key" => raw.mesh_key = Some(path()?),
             "--mesh-binding" => raw.mesh_binding = Some(path()?),
+            "--crypt-state" => raw.crypt_state = Some(path()?),
             "--relay-group" => {
                 raw.relay_group = Some(value()?.parse().map_err(|_| UsageError)?);
             }
@@ -155,6 +165,7 @@ fn finish(raw: Raw) -> Result<Args, UsageError> {
         relay_group: raw.relay_group,
         mesh_key: raw.mesh_key,
         mesh_binding: raw.mesh_binding,
+        crypt_state: raw.crypt_state.unwrap_or_else(|| CRYPT_STATE.into()),
     };
     let paths = [&args.bus, &args.dir, &args.homes, &args.ids, &args.policy];
     let ids_ok = args.uids.0 >= 1000 && args.uids.0 <= args.uids.1 && args.uids.1 < 20_000;
@@ -166,6 +177,7 @@ fn finish(raw: Raw) -> Result<Args, UsageError> {
             .chain(&args.relay_token)
             .chain(&args.mesh_key)
             .chain(&args.mesh_binding)
+            .chain(Some(&args.crypt_state))
             .all(|p| p.is_absolute())
         && !args.account_server.is_empty();
     (abs && ids_ok).then_some(args).ok_or(UsageError)
@@ -194,7 +206,7 @@ impl std::error::Error for StartError {}
 enum Input {
     Request(Box<IncomingRequest>),
     Authorized(Box<IncomingRequest>, Op, AuthResult),
-    /// A setting the service follows (`users.auto_login`).
+    /// The old setting `users.auto_login`, read once at start.
     Setting(String, ultar_bus::messages::settings::SettingValue),
     Stop,
 }
@@ -206,7 +218,7 @@ fn load_files(args: &Args) -> Result<(SystemIds, Policy), StartError> {
     Ok((ids, policy))
 }
 
-/// The settings follower thread (`users.auto_login`).
+/// Reads the old setting `users.auto_login` once (its one-time takeover).
 fn spawn_settings(session: &BusSession, tx: Sender<Input>, logger: &Logger) {
     let feed = crate::settings::feed(session.client().clone(), move |key, value| {
         tx.send(Input::Setting(key, value)).is_ok()
@@ -263,9 +275,10 @@ pub fn run(
         dir: args.dir.clone(),
         uids: args.uids,
         system,
+        crypt: Some(args.crypt_state.clone()),
     };
     let (link_tx, link_rx) = channel::<Box<IncomingRequest>>();
-    let service = Service {
+    let mut service = Service {
         accounts: Accounts::open(config),
         credentials: BusCredentials(session.client().clone()),
         dialog: BusDialog(session.client().clone()),
@@ -275,6 +288,8 @@ pub fn run(
         policy,
         limiter: Limiter::default(),
         asking: false,
+        available: false,
+        homes_checked: false,
         started: Instant::now(),
         logger,
         session: &session,
@@ -284,6 +299,7 @@ pub fn run(
     if !service.accounts.usable() {
         logger.log(Level::Error, "accountd.store_damaged");
     }
+    service.sync();
     service.publish();
     serve_with_link(args, service, &rx, link_rx, &session, logger, ready);
     session.close();
@@ -317,7 +333,15 @@ fn serve_with_link(
 
 /// The service loop until stop; dropping the service at the end ends the link thread.
 fn serve(mut service: Service<'_>, rx: &std::sync::mpsc::Receiver<Input>) {
-    while let Ok(input) = rx.recv() {
+    loop {
+        let input = match rx.recv_timeout(RESYNC) {
+            Ok(input) => input,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                service.resync();
+                continue;
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+        };
         match input {
             Input::Stop => break,
             Input::Request(r) => service.request(*r),
@@ -335,6 +359,10 @@ struct Service<'a> {
     policy: Policy,
     limiter: Limiter,
     asking: bool,
+    /// The credential store answered at the last [`Service::sync`].
+    available: bool,
+    /// The home folders of the users that can sign in were made where missing.
+    homes_checked: bool,
     started: Instant,
     logger: &'a Logger,
     session: &'a BusSession,
@@ -362,7 +390,50 @@ impl Service<'_> {
     }
 
     fn view(&self) -> LocalUsers {
-        self.accounts.view(self.credentials.available())
+        self.accounts.view(self.available)
+    }
+
+    /// Takes in the accounts of the credential store (the one place an account exists:
+    /// installer, lock and sign-in screen) and publishes the list when it changed.
+    fn sync(&mut self) {
+        let known = self.credentials.users();
+        let was = self.available;
+        self.available = known.is_some();
+        let adopted = known.map(|k| self.accounts.adopt(&k)).unwrap_or_default();
+        if self.available && (!self.homes_checked || adopted.added > 0) {
+            self.homes_checked = true;
+            let made = self.accounts.ensure_homes(&self.homes);
+            if made > 0 {
+                self.logger.emit(
+                    Record::new(Level::Notice, "accountd.homes_made").count("made", made as u64),
+                );
+            }
+        }
+        if adopted.changed() {
+            self.logger.emit(
+                Record::new(Level::Notice, "accountd.adopted")
+                    .count("added", adopted.added as u64)
+                    .count("aligned", adopted.aligned as u64),
+            );
+        }
+        self.log_warnings();
+        if adopted.changed() || was != self.available {
+            self.publish();
+        }
+    }
+
+    /// While the credential store has not answered yet: ask again.
+    fn resync(&mut self) {
+        if !self.available {
+            self.sync();
+        }
+    }
+
+    fn log_warnings(&mut self) {
+        for w in self.accounts.take_warnings() {
+            self.logger
+                .emit(Record::new(Level::Warn, "accountd.warning").word("what", w));
+        }
     }
 
     fn publish(&self) {
@@ -386,6 +457,9 @@ impl Service<'_> {
             }
             return;
         }
+        // Every local-user call sees the credential store's accounts first: the list,
+        // the session of the sign-in screen and the checks of a change.
+        self.sync();
         match decode_op(&r) {
             Some(Ok(op)) => return self.change(r, op),
             Some(Err(_)) => {
@@ -424,8 +498,7 @@ impl Service<'_> {
         }
     }
 
-    /// A setting arrived: `users.auto_login` marks the user that signs in at start
-    /// (settingsd already asked the administrator; no dialog here).
+    /// The old setting `users.auto_login` arrived: taken over once (it was administrator-only).
     fn setting(&mut self, key: &str, value: &ultar_bus::messages::settings::SettingValue) {
         if crate::settings::apply(&mut self.accounts, self.logger, key, value) {
             self.publish();
@@ -516,52 +589,11 @@ impl Service<'_> {
             "accountd.refused"
         };
         self.logger.emit(Record::new(level, key).word("op", word));
-        for w in self.accounts.take_warnings() {
-            self.logger
-                .emit(Record::new(Level::Warn, "accountd.warning").word("what", w));
-        }
+        self.log_warnings();
         self.reply(r, outcome);
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn w(list: &[&str]) -> Vec<String> {
-        list.iter().map(|s| s.to_string()).collect()
-    }
-
-    #[test]
-    fn command_line() {
-        let base = [
-            "--dir", "/d", "--homes", "/home", "--ids", "/i", "--policy", "/p",
-        ];
-        let a = parse(w(&base), Some("/b".into())).unwrap().unwrap();
-        assert_eq!(a.uids, (1000, 19_999));
-        let mut more = base.to_vec();
-        more.extend(["--uids", "2000-2999", "--allow-root"]);
-        more.extend(["--mesh-key", "/m/key.pub", "--mesh-binding", "/r/b"]);
-        let a = parse(w(&more), Some("/b".into())).unwrap().unwrap();
-        assert_eq!(a.uids, (2000, 2999));
-        assert!(a.allow_root);
-        assert_eq!(a.mesh_key, Some(PathBuf::from("/m/key.pub")));
-        assert_eq!(a.mesh_binding, Some(PathBuf::from("/r/b")));
-        assert_eq!(parse(w(&["-h"]), None), Ok(None));
-        for bad in [
-            &["--uids", "5-1"][..],
-            &["--uids", "500-900"],
-            &["--uids", "x"],
-            &["--zz"],
-            &["--dir", "rel"],
-            &["--mesh-key", "rel"],
-            &["--mesh-binding", "rel"],
-        ] {
-            let mut v = base.to_vec();
-            v.extend_from_slice(bad);
-            assert_eq!(parse(w(&v), Some("/b".into())), Err(UsageError), "{bad:?}");
-        }
-        assert_eq!(parse(w(&base), None), Err(UsageError), "no bus");
-        assert!(!StartError::Files.to_string().is_empty());
-    }
-}
+#[path = "daemon_tests.rs"]
+mod tests;

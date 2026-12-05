@@ -112,6 +112,10 @@ pub enum DialogPurpose {
     UserRemove(usize),
     /// Users: new password for user `n` (password, password again).
     UserPassword(usize),
+    /// Users: the name shown for user `n`.
+    UserRename(usize),
+    /// Users: remove user `n` and delete its files (the second question).
+    UserDelete(usize),
     /// This device shows a pairing code.
     MeshPairShow,
     /// The code of a nearby device is typed.

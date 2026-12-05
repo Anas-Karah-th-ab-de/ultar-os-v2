@@ -1,0 +1,149 @@
+//! The fake account service, launcher and volume service of [`super::Fake`]: the Users,
+//! Apps and Storage pages of the tests.
+
+use super::super::system::{AppEntry, Drive, LocalUser, SystemPort};
+use super::super::{PortError, PortResult};
+use super::Fake;
+use ultar_bus::messages::account_local::{PictureInfo, RemoveData, UserKind};
+
+impl Fake {
+    /// Changes the users and answers them, as the account service does after a change.
+    fn edit(&self, f: impl FnOnce(&mut Vec<LocalUser>)) -> PortResult<Vec<LocalUser>> {
+        let mut w = self.0.borrow_mut();
+        let users = w.system.users.as_mut().ok_or(PortError::Unavailable)?;
+        f(users);
+        Ok(users.clone())
+    }
+}
+
+fn local_user(name: &str, uid: u32) -> LocalUser {
+    LocalUser {
+        name: name.to_owned(),
+        uid,
+        display_name: name.to_owned(),
+        kind: UserKind::Standard,
+        picture: PictureInfo::Initials,
+        auto_login: false,
+        current: false,
+        can_sign_in: true,
+    }
+}
+
+impl SystemPort for Fake {
+    fn users(&mut self) -> PortResult<Vec<LocalUser>> {
+        let users = self.0.borrow().system.users.clone();
+        users.ok_or(PortError::Unavailable)
+    }
+
+    fn user_create(
+        &mut self,
+        name: &str,
+        _password: &str,
+        kind: UserKind,
+    ) -> PortResult<Vec<LocalUser>> {
+        self.call(format!("account.user_create {name}"))?;
+        let mut w = self.0.borrow_mut();
+        let users = w.system.users.as_mut().ok_or(PortError::Unavailable)?;
+        let mut made = local_user(name, 1000 + users.len() as u32);
+        made.kind = kind;
+        users.push(made);
+        Ok(users.clone())
+    }
+
+    fn user_remove(&mut self, name: &str, data: RemoveData) -> PortResult<Vec<LocalUser>> {
+        let word = match data {
+            RemoveData::Keep => "keep",
+            RemoveData::Delete => "delete",
+        };
+        self.call(format!("account.user_remove {name} {word}"))?;
+        self.edit(|users| users.retain(|u| u.name != name))
+    }
+
+    fn user_password(&mut self, name: &str, _password: &str) -> PortResult<Vec<LocalUser>> {
+        self.call(format!("account.user_password {name}"))?;
+        self.users()
+    }
+
+    fn user_kind(&mut self, name: &str, kind: UserKind) -> PortResult<Vec<LocalUser>> {
+        let word = match kind {
+            UserKind::Administrator => "administrator",
+            UserKind::Standard => "standard",
+        };
+        self.call(format!("account.user_kind {name} {word}"))?;
+        self.edit(|users| {
+            for u in users.iter_mut().filter(|u| u.name == name) {
+                u.kind = kind;
+            }
+        })
+    }
+
+    fn user_rename(&mut self, name: &str, display: &str) -> PortResult<Vec<LocalUser>> {
+        self.call(format!("account.user_rename {name} {display}"))?;
+        self.edit(|users| {
+            for u in users.iter_mut().filter(|u| u.name == name) {
+                u.display_name = display.to_owned();
+            }
+        })
+    }
+
+    fn user_picture(&mut self, name: &str, png: Vec<u8>) -> PortResult<Vec<LocalUser>> {
+        self.call(format!("account.user_picture {name}"))?;
+        let mut w = self.0.borrow_mut();
+        let counter = w.system.pictures.len() as u32 + 1;
+        w.system.pictures.push((name.to_owned(), png));
+        drop(w);
+        self.edit(|users| {
+            for u in users.iter_mut().filter(|u| u.name == name) {
+                u.picture = PictureInfo::Custom(counter);
+            }
+        })
+    }
+
+    fn user_auto_login(&mut self, name: Option<&str>) -> PortResult<Vec<LocalUser>> {
+        self.call(format!("account.user_auto_login {}", name.unwrap_or("-")))?;
+        self.edit(|users| {
+            for u in users.iter_mut() {
+                u.auto_login = Some(u.name.as_str()) == name;
+            }
+        })
+    }
+
+    fn auto_login_possible(&mut self) -> bool {
+        self.0.borrow().system.auto_login_possible
+    }
+
+    fn apps(&mut self) -> PortResult<Vec<AppEntry>> {
+        let apps = self.0.borrow().system.apps.clone();
+        apps.ok_or(PortError::Unavailable)
+    }
+
+    fn candidates(&mut self, kind: ultar_bus::messages::launcher::Kind) -> PortResult<Vec<String>> {
+        let w = self.0.borrow();
+        if w.system.apps.is_none() {
+            return Err(PortError::Unavailable);
+        }
+        Ok(w.system
+            .candidates
+            .iter()
+            .find(|(k, _)| *k == kind)
+            .map(|(_, apps)| apps.clone())
+            .unwrap_or_default())
+    }
+
+    fn app_revoke(&mut self, app: &str, permission: &str) -> PortResult<bool> {
+        self.call(format!("launcher.revoke {app} {permission}"))?;
+        let mut w = self.0.borrow_mut();
+        let apps = w.system.apps.as_mut().ok_or(PortError::Unavailable)?;
+        for entry in apps.iter_mut().filter(|a| a.id == app) {
+            for p in entry.permissions.iter_mut().filter(|p| p.0 == permission) {
+                p.1 = false;
+            }
+        }
+        Ok(false)
+    }
+
+    fn drives(&mut self) -> PortResult<Vec<Drive>> {
+        let drives = self.0.borrow().system.drives.clone();
+        drives.ok_or(PortError::Unavailable)
+    }
+}

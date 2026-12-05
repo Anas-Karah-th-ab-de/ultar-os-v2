@@ -7,8 +7,6 @@ use ultar_bus::messages::settings::SettingValue;
 
 /// The sign-in lists the users (else only the session user's name field).
 pub const LIST_ON_LOGIN: &str = "users.list_on_login";
-/// The user that signs in at start without a password (empty: nobody).
-pub const AUTO_LOGIN: &str = "users.auto_login";
 /// Standard users may sign in only in the time window below.
 pub const PARENTAL: &str = "users.parental";
 /// Start of the window (`HH:MM`).
@@ -47,7 +45,7 @@ pub const ACCENTS: [&str; 6] = ultar_look::ACCENTS;
 pub const FONT_RANGE: (u16, u16) = ultar_look::FONT_RANGE;
 
 /// Every key the lock screen reads.
-pub const KEYS: [&str; 17] = [
+pub const KEYS: [&str; 16] = [
     LANGUAGE,
     THEME,
     ACCENT,
@@ -55,7 +53,6 @@ pub const KEYS: [&str; 17] = [
     ZONE,
     CLOCK_FORMAT,
     LIST_ON_LOGIN,
-    AUTO_LOGIN,
     PARENTAL,
     PARENTAL_FROM,
     PARENTAL_UNTIL,
@@ -67,8 +64,6 @@ pub const KEYS: [&str; 17] = [
     SOS_LIGHT,
 ];
 
-/// Longest account name (as the account service).
-const MAX_NAME: usize = 32;
 /// Longest emergency number (the schema's `max_chars`).
 const MAX_NUMBER: usize = 16;
 /// Shortest emergency number (112, 911, 999 …).
@@ -113,8 +108,6 @@ pub fn window_allows(from: u16, until: u16, min: u16) -> bool {
 pub struct LockPrefs {
     /// The sign-in lists the users.
     pub list_on_login: bool,
-    /// The user that signs in at start (empty: nobody).
-    pub auto_login: String,
     /// The time window restricts standard users.
     pub parental: bool,
     /// Start of the window, minutes since midnight.
@@ -172,7 +165,6 @@ impl Default for LockPrefs {
     fn default() -> Self {
         LockPrefs {
             list_on_login: true,
-            auto_login: String::new(),
             parental: false,
             from_min: 7 * 60,
             until_min: 21 * 60,
@@ -198,14 +190,6 @@ impl LockPrefs {
         };
         match (key, value) {
             (LIST_ON_LOGIN, SettingValue::Flag(on)) => self.list_on_login = *on,
-            (AUTO_LOGIN, SettingValue::Text(name)) => {
-                let name = name.trim();
-                self.auto_login = if name.len() <= MAX_NAME {
-                    name.to_owned()
-                } else {
-                    String::new()
-                };
-            }
             (PARENTAL, SettingValue::Flag(on)) => self.parental = *on,
             (PARENTAL_FROM, v) => {
                 if let Some(m) = text(v).as_deref().and_then(minutes) {
@@ -305,7 +289,7 @@ mod tests {
         assert!(p.list_on_login && !p.parental && !p.emergency_on && p.sos_light);
         assert_eq!((p.from_min, p.until_min), (420, 1260));
         assert_eq!(p.number, "112");
-        assert!(p.auto_login.is_empty() && p.contact_name.is_empty());
+        assert!(p.contact_name.is_empty());
     }
 
     #[test]
@@ -356,12 +340,9 @@ mod tests {
         assert_eq!(p.number, "112");
         assert!(p.on_changed(NUMBER, &SettingValue::Text("+49110".into())));
         assert_eq!(p.number, "+49110");
-        // An over-long auto-login name falls back to nobody.
-        assert!(p.on_changed(AUTO_LOGIN, &SettingValue::Text("anas".into())));
-        assert!(p.on_changed(AUTO_LOGIN, &SettingValue::Text("x".repeat(33))));
-        assert!(p.auto_login.is_empty());
-        assert!(p.on_changed(AUTO_LOGIN, &SettingValue::Text(" anas ".into())));
-        assert_eq!(p.auto_login, "anas");
+        // The old automatic sign-in setting is not followed (the account service marks
+        // the user now).
+        assert!(!p.on_changed("users.auto_login", &SettingValue::Text("anas".into())));
         // A key of another panel changes nothing.
         assert!(!p.on_changed("display.scale", &SettingValue::Decimal(2.0)));
     }

@@ -14,6 +14,7 @@ mod network;
 mod panel;
 pub mod security;
 mod sound;
+mod users;
 pub(crate) mod voice;
 mod wifi;
 
@@ -227,7 +228,18 @@ pub fn poll_level(c: &mut Ctl<'_>) {
 /// The answer of the picker for the setting that waits for one; `Some` when the page must
 /// be redrawn.
 pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
-    panel::picked(state, ports)
+    let answers = ports.picker.picked();
+    if answers.is_empty() {
+        return None;
+    }
+    let setting = panel::picked(state, ports, &answers);
+    match (setting, users::picked(state, ports, &answers)) {
+        (Some(s), Some(mut u)) => {
+            u.toast = u.toast.or(s.toast);
+            Some(u)
+        }
+        (s, u) => u.or(s),
+    }
 }
 
 /// Reads every settingsd panel (generic pages, search, Displays).
@@ -272,11 +284,14 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         }
         Act::PanelItem(i) => panel::row(c, i, node, kind),
         Act::PanelItemClear(i) if kind == ActionKind::Activated => panel::clear(c, i),
-        Act::DialogOk | Act::DialogCancel | Act::DialogField(_) => dialog(c, act, kind),
+        Act::DialogOk | Act::DialogCancel | Act::DialogAlt | Act::DialogField(_) => {
+            dialog(c, act, kind)
+        }
         a if display::owns(a) => display::handle(c, a, node, kind),
         a if drivers::owns(a) => drivers::handle(c, a, kind),
         a if more::owns(a) => more::handle(c, a, kind),
         a if security::owns(a) => security::handle(c, a, kind),
+        a if users::owns(a) => users::handle(c, a, kind),
         a if account::owns(a) => account::handle(c, a, node, kind),
         a if bluetooth::owns(a) => bluetooth::handle(c, a, kind),
         a if wifi::owns(a) => wifi::handle(c, a, kind),
@@ -395,13 +410,18 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     if matches!(act, Act::DialogField(_)) && kind != ActionKind::Submitted {
         return Outcome::default();
     }
+    if act == Act::DialogAlt {
+        return users::alt(c.state, purpose);
+    }
     match purpose {
         DialogPurpose::DriverSwitch { row, alt } => drivers::switch(c, row, alt),
         DialogPurpose::FirmwareUsb => drivers::usb(c),
         DialogPurpose::Qr => close(c.state),
-        DialogPurpose::UserAdd | DialogPurpose::UserRemove(_) | DialogPurpose::UserPassword(_) => {
-            more::dialog_ok(c, purpose)
-        }
+        DialogPurpose::UserAdd
+        | DialogPurpose::UserRemove(_)
+        | DialogPurpose::UserPassword(_)
+        | DialogPurpose::UserRename(_)
+        | DialogPurpose::UserDelete(_) => users::dialog_ok(c, purpose),
         DialogPurpose::MeshPairShow | DialogPurpose::MeshPairJoin | DialogPurpose::MeshUnpair => {
             mesh::dialog_ok(c, purpose)
         }

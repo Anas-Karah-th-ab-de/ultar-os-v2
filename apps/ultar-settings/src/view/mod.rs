@@ -27,6 +27,7 @@ mod shell;
 mod sound;
 pub mod status;
 mod summary;
+mod users;
 mod voice;
 pub mod wifi;
 mod wifi_hidden;

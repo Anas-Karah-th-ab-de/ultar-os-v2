@@ -33,6 +33,9 @@ pub struct Config {
     pub uids: (u32, u32),
     /// Names and ids of the system.
     pub system: SystemIds,
+    /// The kernel's state of the encrypted data partition (`none`, `locked`, `open`); automatic
+    /// sign-in only with `open`. `None` or unreadable: never (fail closed).
+    pub crypt: Option<PathBuf>,
 }
 
 /// A change of local users.
@@ -96,6 +99,10 @@ pub struct Accounts {
     config: Config,
     stored: Result<Stored, StoreError>,
     session: Option<String>,
+    /// The accounts of the credential store at its last answer (`None`: not answered yet).
+    known: Option<Vec<String>>,
+    /// The old device setting `users.auto_login`, waiting for its user to be known.
+    legacy: Option<Option<String>>,
     failures: Failures,
     warnings: Vec<&'static str>,
 }
@@ -126,6 +133,7 @@ fn check_picture(p: &Picture) -> Result<(), Refusal> {
 fn cred(e: CredError) -> Refusal {
     match e {
         CredError::Rejected => refuse(Key::PasswordRejected),
+        CredError::Unknown => refuse(Key::CannotSignIn),
         CredError::Unavailable => refuse(Key::CredentialsUnavailable),
     }
 }
@@ -138,6 +146,8 @@ impl Accounts {
             config,
             stored,
             session: None,
+            known: None,
+            legacy: None,
             failures: Failures::default(),
             warnings: Vec::new(),
         }
@@ -188,6 +198,7 @@ impl Accounts {
                 .into_iter()
                 .map(|u| LocalUser {
                     current: self.session.as_deref() == Some(&u.name),
+                    can_sign_in: self.can_sign_in(&u.name),
                     name: u.name,
                     uid: u.uid,
                     display_name: u.display,
@@ -197,7 +208,15 @@ impl Accounts {
                 })
                 .collect(),
             credentials_available,
+            auto_login_possible: self.auto_login_possible(),
         }
+    }
+
+    /// The credential store has the account (or has not answered yet: nobody is marked).
+    pub fn can_sign_in(&self, name: &str) -> bool {
+        self.known
+            .as_ref()
+            .is_none_or(|k| k.iter().any(|n| n == name))
     }
 
     /// `account.session` from the sign-in screen.
@@ -225,6 +244,7 @@ impl Accounts {
     /// would be refused anyway).
     pub fn precheck(&self, op: &Op) -> Result<(), Refusal> {
         let s = self.stored()?;
+        self.precheck_signs_in(op)?;
         match op {
             Op::Create(c) => {
                 if !valid_name(&c.name) {
@@ -255,26 +275,45 @@ impl Accounts {
                 .user(&p.user)
                 .and_then(|_| check_new_password(&p.new, &p.confirm)),
             Op::Kind(k) => self.precheck_kind(&k.user, k.kind),
-            Op::AutoLogin(a) => a
-                .user
-                .as_deref()
-                .map_or(Ok(()), |u| self.user(u).map(|_| ())),
+            Op::AutoLogin(a) => match a.user.as_deref() {
+                Some(u) => self.user(u).and_then(|_| {
+                    self.auto_login_possible()
+                        .then_some(())
+                        .ok_or_else(|| refuse(Key::AutoLoginNeedsEncryption))
+                }),
+                None => Ok(()),
+            },
             Op::Remove(r) => self.precheck_remove(&r.user),
         }
     }
 
+    /// A user the credential store forgot can only be removed (no dialog for anything else).
+    fn precheck_signs_in(&self, op: &Op) -> Result<(), Refusal> {
+        if matches!(op, Op::Create(_) | Op::Remove(_)) {
+            return Ok(());
+        }
+        match op.target() {
+            Some(u) if self.user(u).is_ok() && !self.can_sign_in(u) => {
+                Err(refuse(Key::CannotSignIn))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// An administrator that can sign in (one the credential store forgot manages nothing).
+    fn manages(&self, u: &UserRecord) -> bool {
+        u.kind == UserKind::Administrator && self.can_sign_in(&u.name)
+    }
+
     fn admins(&self) -> usize {
-        self.stored.as_ref().map_or(0, |s| {
-            s.users
-                .iter()
-                .filter(|u| u.kind == UserKind::Administrator)
-                .count()
-        })
+        self.stored
+            .as_ref()
+            .map_or(0, |s| s.users.iter().filter(|u| self.manages(u)).count())
     }
 
     fn precheck_kind(&self, user: &str, kind: UserKind) -> Result<(), Refusal> {
         let u = self.user(user)?;
-        if u.kind == UserKind::Administrator && kind == UserKind::Standard && self.admins() <= 1 {
+        if self.manages(u) && kind == UserKind::Standard && self.admins() <= 1 {
             return Err(refuse(Key::LastAdmin));
         }
         Ok(())
@@ -285,7 +324,7 @@ impl Accounts {
         if self.session.as_deref() == Some(user) {
             return Err(refuse(Key::CurrentUser));
         }
-        if u.kind == UserKind::Administrator && self.admins() <= 1 {
+        if self.manages(u) && self.admins() <= 1 {
             return Err(refuse(Key::LastAdmin));
         }
         Ok(())
@@ -309,18 +348,6 @@ impl Accounts {
         }
     }
 
-    /// `users.auto_login` from the settings service: the named user signs in at start
-    /// (the per-user flag `account.user_auto_login`); an unknown or empty name means
-    /// nobody. The setting is administrator-only in settingsd, so no dialog here.
-    pub fn apply_auto_login(&mut self, user: Option<String>) -> Result<(), Refusal> {
-        let user = user.filter(|u| self.user(u).is_ok());
-        self.edit(|s| {
-            for u in &mut s.users {
-                u.auto_login = user.as_deref() == Some(u.name.as_str());
-            }
-        })
-    }
-
     /// Applies an edit to a copy, stores it, and only then takes it.
     fn edit(&mut self, f: impl FnOnce(&mut Stored)) -> Result<(), Refusal> {
         let mut next = self.stored()?.clone();
@@ -331,12 +358,7 @@ impl Accounts {
     }
 
     fn free_uid(&self) -> Option<u32> {
-        let s = self.stored.as_ref().ok()?;
-        (self.config.uids.0..=self.config.uids.1).find(|id| {
-            !s.users.iter().any(|u| u.uid == *id)
-                && !s.retired.contains(id)
-                && !self.config.system.ids.contains(id)
-        })
+        self.free_uid_in(self.stored.as_ref().ok()?)
     }
 
     fn create(
@@ -469,7 +491,11 @@ impl Accounts {
 
     fn remove(&mut self, user: &str, data: RemoveData, ports: &Ports<'_>) -> Result<(), Refusal> {
         let uid = self.user(user)?.uid;
-        ports.credentials.remove(user).map_err(cred)?;
+        match ports.credentials.remove(user) {
+            // A user the credential store forgot: only this file still names it.
+            Ok(()) | Err(CredError::Unknown) => {}
+            Err(e) => return Err(cred(e)),
+        }
         let home = match data {
             RemoveData::Keep => ports.homes.retire(user, uid),
             RemoveData::Delete => ports.homes.delete(user),
@@ -493,6 +519,12 @@ impl Accounts {
         std::mem::take(&mut self.warnings)
     }
 }
+
+#[path = "adopt.rs"]
+mod adopt;
+#[path = "legacy.rs"]
+mod legacy;
+pub use adopt::Adopted;
 
 #[cfg(test)]
 #[path = "core_tests.rs"]

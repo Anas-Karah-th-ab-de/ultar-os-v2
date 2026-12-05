@@ -124,6 +124,7 @@ fn the_screenshot_lands_in_the_pictures_of_the_person_in_front() {
     let _ = LocalUsers {
         users: vec![],
         credentials_available: true,
+        auto_login_possible: false,
     };
     assert_eq!(daemon.terminate(), Some(0));
     stop.store(true, Ordering::SeqCst);

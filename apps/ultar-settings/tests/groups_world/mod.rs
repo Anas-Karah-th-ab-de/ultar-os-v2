@@ -163,6 +163,7 @@ pub fn user(name: &str, current: bool) -> LocalUser {
         picture: PictureInfo::Initials,
         auto_login: false,
         current,
+        can_sign_in: true,
     }
 }
 

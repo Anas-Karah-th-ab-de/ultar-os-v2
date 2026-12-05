@@ -207,7 +207,7 @@ memory-shortage runs …) was not run in this round; its new step 7b is `dienste
 | Part | Where |
 |---|---|
 | Display service (lib + bin `ultar-displayd`) | `platform/ultar-displayd/` – `ids.rs` (EDID → settings descriptor, `display.outputs` entry), `values.rs` (display settings followed), `plan.rs` (settings → arrangement), `changes.rs` (`display.apply` → settings), `core.rs` (state machine, the three revert layers), `service.rs` (calls), `link.rs` (compositor thread, `poll` on socket + wake-up, reconnect), `ports.rs`, `daemon.rs`, `msg.rs` (ar/en/de) |
-| Account service (lib + bin `ultar-accountd`) | `system/services/ultar-accountd/` – `core.rs` (rules, checks, all-or-nothing changes), `store.rs` (account file + pictures, CRC, atomic), `ports.rs` (auth.*, sysdialog, homes), `names.rs` (names, `ids.toml`), `picture.rs` (PNG/JPEG check), `throttle.rs`, `refusal.rs` + `locales/{ar,en,de}.ftl` (30 keys), `link.rs` (Ultar account, offline), `daemon.rs`, `msg.rs` |
+| Account service (lib + bin `ultar-accountd`) | `system/services/ultar-accountd/` – `core.rs` (rules, checks, all-or-nothing changes), `store.rs` (account file + pictures, CRC, atomic), `ports.rs` (auth.*, sysdialog, homes), `names.rs` (names, `ids.toml`), `picture.rs` (PNG/JPEG check), `throttle.rs`, `refusal.rs` + `locales/{ar,en,de}.ftl` (35 refusals + 7 actions), `link.rs` (Ultar account, offline), `daemon.rs`, `msg.rs` |
 | Compositor output management | `ultar-surface/src/proto/outputs.rs` (types, codec), requests `ConfigureOutputs`/`ConfirmOutputs`/`IdentifyOutputs`/`DetectOutputs`, events `OutputDetails`/`OutputSetupDone`/`OutputsDetected`, right `ui.output-config`; `ultar-compositor/src/{output_setup.rs, state/output_config.rs, server/outputs.rs}`, `output.rs` (placement, details), `backend/*` (modes, identity, `set_mode`), `decor.rs`/`render.rs` (display numbers) |
 | HAL | `ultar-hal-gfx/src/edid.rs` (parser, fuzzed), `kms.rs` (EDID blob, mode list, mode switch), `ultar-hal` `Display::identification` (default `None`) |
 | Bus contracts | `display_service.rs` (+ `Apply{Change}`, `Keep{more}`, `Revert`, `Projection`, error `code`), `account_local.rs` (new: local users), `auth_admin.rs` (new), `auth.rs` + `sysdialog.rs` (copies, see open point 1), `mod.rs` table |
@@ -289,6 +289,26 @@ stored; log records carry fixed words only (`accountd.changed op=create`). Limit
 overwritten. Creation is all or nothing: home (0700, chown to the new id) → password in authd → admin flag →
 account file; any failure undoes the earlier steps. Removal: authd first, then the home is moved to
 `/home/.removed/<name>-<uid>` (0700) or deleted (links not followed, `remove_dir_all`).
+
+**One list, home folders, users that cannot sign in (05.12.2026).** The credential store of `ultar-authd` is
+where an account exists (installer, lock and sign-in screen); accountd takes its accounts into its file
+(`adopt.rs`). Every user the credential store has gets a missing `/home/<name>` from accountd itself
+(`Homes::ensure`: made 0700 and handed to the user's id, anything already there – folder, file, link – left
+as it is; once at start and for every newly taken account) – the right `file_admin` it already holds for new
+users, no new right and nothing for an app. A record only accountd's file still names is published with
+`LocalUser::can_sign_in = false`, does not count as an administrator (the last-administrator rule counts only
+administrators that can sign in) and accepts only `user_remove` (everything else: `accountd.refused.cannot_sign_in`
+before any dialog); removing it does not need the credential store to know it.
+**Automatic sign-in (05.12.2026).** The sign-in screen signs in, at a fresh start, the user accountd marks
+(`account.users_list` → `ultar_lock_core::auto_login::auto_login_user`, read only): one user at most, set with
+`user_auto_login` after the system dialog (Settings › Users: one switch per user). It takes effect only when
+`LocalUsers::auto_login_possible` – the kernel's control file of the data partition (`--crypt-state`, default
+`/sys/kernel/ultar/crypt`) says `open`: encrypted and unlocked at start; otherwise accountd refuses the switch
+(`accountd.refused.auto_login_needs_encryption`) and the sign-in screen ignores any marking. The credential store
+has no account without a password, so there is no second case. The old device setting `users.auto_login` is read
+once at start and taken over once (only when nobody is marked, when its user is known; a line
+`legacy_auto_login taken` in the account file), then ignored; the sign-in screen no longer reads it. The
+sign-in screen still waits for the settings (parental window), never signs into a running session.
 
 ### Wiring
 

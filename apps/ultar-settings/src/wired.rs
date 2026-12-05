@@ -258,7 +258,6 @@ pub const WIRED: &[(&str, &str)] = &[
     // service ends open sessions at its end), and the emergency panel on the cover
     // with its call (the call service dials the number itself) and SOS light.
     ("users.list_on_login", "lock"),
-    ("users.auto_login", "accountd + lock"),
     ("users.parental", "lock + sessiond"),
     ("users.parental.from", "lock + sessiond"),
     ("users.parental.until", "lock + sessiond"),
@@ -379,7 +378,6 @@ mod tests {
         "storage.clean_downloads_days",
         // the lock screen, the account, session and call services and this app
         "users.list_on_login",
-        "users.auto_login",
         "users.new_kind",
         "users.parental",
         "users.parental.from",
@@ -420,6 +418,9 @@ mod tests {
             "storage.clean_old_updates",
             // per-user desktops (review S-1); the power and volume keys reach no handler
             "users.guest",
+            // replaced by the per-user switch of the Users page (account service), which took
+            // the old value over once
+            "users.auto_login",
             "emergency.power_presses",
             "emergency.key_escape",
         ] {

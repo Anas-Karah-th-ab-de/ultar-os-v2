@@ -70,3 +70,13 @@ the requester saves at the place it was given. Test: `apps/ultar-files/tests/pic
 Not there yet: an app that uses it (the office apps still save where they opened), "replace?" for a
 taken name, and – as before – handing over the open file itself instead of a path (D1b: needs file
 descriptors on the bus), which is what apps without file areas need.
+
+## A user's picture (05.12.2026)
+Settings › Users › "Picture" opens Files as a file picker. The answer's `files://` URI is opened by Settings
+itself below the areas its cell has (`ULTAR_AREAS`, `ultar-place`: one name at a time, never through a link);
+the manifest grants read-only `home`, `downloads`, `media:pictures`, `desktop` besides `documents`. The bytes
+(at most 16 MiB) are hostile: only PNG and JPEG are decoded (limits on edge, pixels and decoder memory), cut to
+the middle square, shrunk to 192 × 192 and sent as PNG (`apps/ultar-settings/src/portrait.rs`) to
+`account.user_picture`, whose own check stays. A file of another place, a damaged or a foreign file: the
+reason stands at the user's row, nothing is sent. Tests: `cargo test -p ultar-settings --test users_manage`,
+`portrait::tests`. Not run on a device (the cell's area binds and the real picker).

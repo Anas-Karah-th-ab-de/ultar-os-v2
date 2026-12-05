@@ -25,7 +25,14 @@ ultar-bus = { path = "../../system/core/ultar-bus" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-brand = { path = "../../system/core/ultar-brand" }
 serde = { version = "1", default-features = false, features = ["derive", "alloc", "std"] }
+# A user's picture (Users page): the file the person chose in Files is opened below the granted
+# areas without following a link, decoded with reviewed pure-Rust decoders under hard limits,
+# cut square, made small and sent as PNG (src/portrait.rs). The same crates Files uses.
+ultar-place = { path = "../../platform/ultar-place" }
+png = "0.17"
+zune-jpeg = "0.5"
 
 [dev-dependencies]
 ultar-ui = { path = "../../platform/ultar-ui" }
-png = "0.17"
+# a JPEG for the picture tests
+jpeg-encoder = "0.6"
