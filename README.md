@@ -1,5 +1,7 @@
 # Ultar OS
 
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Regel · Gilt: ja
+
 <div dir="rtl">
 
 **نظام تشغيل مستقل من KM Code Craft** — نواة خاصة مكتوبة بلغة Rust، العربية أولاً، للهاتف والحاسوب والخادم.
@@ -12,8 +14,10 @@ Ultar OS is an independent operating system by **KM Code Craft** with its own ke
 **KM Code Craft** · <https://code-craft.tech> · <info@code-craft.tech> · developed by Mohamad Anas Kara Mohamad
 (محمد أنس قرة محمد) · names, logo and where they appear: [docs/BRAND.md](docs/BRAND.md)
 
-> **Stand 05.12.2026 – Neuaufbau (v2) weit fortgeschritten.** Dieses Repository ordnet Ultar OS in sieben klar
-> getrennte Bereiche. Kern, Compositor, Desktop-Hülle, Launcher, Apps als eigene Prozesse, Installation und Intel-Grafik laufen auf dem Ultar-Kern (am Beelink auch direkt gestartet). Einzelne Teile der alten Oberfläche (`platform/ultar-shell`) bestehen noch. Einstieg in alle Dokumente: [docs/README.md](docs/README.md). Was läuft und womit es belegt ist: [docs/STAND.md](docs/STAND.md), alles Offene: [docs/OFFEN-PLAN.md](docs/OFFEN-PLAN.md).
+> **Neuaufbau (v2).** Dieses Repository ordnet Ultar OS in sieben klar getrennte Bereiche. Was läuft und womit es
+> belegt ist, steht nur in [docs/STAND.md](docs/STAND.md), alles Offene nur in [docs/OFFEN-PLAN.md](docs/OFFEN-PLAN.md);
+> Einstieg in alle Dokumente: [docs/README.md](docs/README.md). Einzelne Teile der alten Oberfläche
+> (`platform/ultar-shell`) bestehen noch.
 
 ## Aufbau – sieben Bereiche
 
@@ -40,7 +44,7 @@ Ursprünglicher Umbauplan (Verlauf): [docs/PLAN.md](docs/PLAN.md); geltender Sta
 - **Leistung ist messbar.** Zielwerte je Gerät als Schranke (Start, Bildzeit, Speicher).
 - **Sauberer Code.** Englische Bezeichner, keine Abstürze durch `unwrap`, Texte nur über Schlüssel.
 
-## Neu in v2 (fertig und geprüft)
+## Neu in v2 (Bausteine; Belegstufe je Baustein: docs/STAND.md)
 
 | Baustein | Aufgabe |
 |---|---|
