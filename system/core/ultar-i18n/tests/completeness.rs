@@ -2,13 +2,45 @@
 //! `de.ftl` and the other way round, with the same placeholders and all needed plural forms.
 
 use ultar_i18n::check::{compare_catalogs, incomplete_plurals};
-use ultar_i18n::{embedded, missing_keys, placeholder_mismatches, Lang};
+use ultar_i18n::{embedded, missing_keys, placeholder_mismatches, Catalog, Lang, Translator};
+
+/// The base catalog of a language: built in for Arabic and English, the sources of the German
+/// pack for German (`locales/de.ftl`, and the brand texts of `ultar-brand/locales/de.ftl`).
+mod embedded_or_pack {
+    use super::*;
+
+    pub fn source(lang: Lang) -> &'static str {
+        embedded::source(lang).unwrap_or(include_str!("../locales/de.ftl"))
+    }
+
+    pub fn catalog(lang: Lang) -> Result<Catalog, ultar_i18n::ParseError> {
+        if lang.is_built_in() {
+            return embedded::catalog(lang);
+        }
+        let mut catalog = Catalog::parse(source(lang))?;
+        catalog.merge(Catalog::parse(include_str!(
+            "../../ultar-brand/locales/de.ftl"
+        ))?);
+        catalog.merge(embedded::catalog(lang)?);
+        Ok(catalog)
+    }
+}
+
+#[test]
+fn the_german_pack_is_read_like_any_pack() {
+    let pack = Translator::new(Lang::De).catalog(Lang::De).clone();
+    assert_eq!(pack, embedded_or_pack::catalog(Lang::De).unwrap());
+    assert!(
+        embedded::source(Lang::De).is_none(),
+        "German is not built in"
+    );
+}
 
 #[test]
 fn no_key_is_missing_in_any_language() {
     let reference = embedded::catalog(Lang::Ar).expect("ar.ftl parses");
     for lang in [Lang::En, Lang::De] {
-        let other = embedded::catalog(lang).expect("catalog parses");
+        let other = embedded_or_pack::catalog(lang).expect("catalog parses");
         let missing = missing_keys(&reference, &other);
         assert!(
             missing.is_empty(),
@@ -26,7 +58,7 @@ fn no_key_is_missing_in_any_language() {
 fn placeholders_match_the_arabic_reference() {
     let reference = embedded::catalog(Lang::Ar).expect("ar.ftl parses");
     for lang in [Lang::En, Lang::De] {
-        let other = embedded::catalog(lang).expect("catalog parses");
+        let other = embedded_or_pack::catalog(lang).expect("catalog parses");
         let mismatches = placeholder_mismatches(&reference, &other);
         assert!(mismatches.is_empty(), "{lang}.ftl: {mismatches:?}");
         assert!(compare_catalogs(&reference, &other).is_clean());
@@ -36,7 +68,7 @@ fn placeholders_match_the_arabic_reference() {
 #[test]
 fn plural_messages_have_all_forms_of_their_language() {
     for lang in Lang::ALL {
-        let catalog = embedded::catalog(lang).expect("catalog parses");
+        let catalog = embedded_or_pack::catalog(lang).expect("catalog parses");
         let gaps = incomplete_plurals(&catalog, lang);
         assert!(gaps.is_empty(), "{lang}.ftl: {gaps:?}");
     }
@@ -69,7 +101,7 @@ fn base_set_is_large_enough_and_covers_the_required_groups() {
 #[test]
 fn catalogs_use_western_digits_only() {
     for lang in Lang::ALL {
-        let source = embedded::source(lang);
+        let source = embedded_or_pack::source(lang);
         let offending = source
             .chars()
             .find(|c| ultar_i18n::numbers::western_digit(*c).is_some());
@@ -98,7 +130,7 @@ fn arabic_texts_are_arabic_and_translations_are_not_left_empty() {
         }
     }
     for lang in Lang::ALL {
-        let catalog = embedded::catalog(lang).expect("catalog parses");
+        let catalog = embedded_or_pack::catalog(lang).expect("catalog parses");
         for (key, message) in catalog.iter() {
             assert!(
                 !message.format(lang, &[]).trim().is_empty(),

@@ -229,10 +229,38 @@ impl Call for AskVoice {
     type Reply = Answer;
 }
 
-/// The helper's texts (keys `agent.*`, in [`Answer::text`]) by language tag, for the
-/// surface that shows its answers and for the helper itself.
-pub const LOCALES: [(&str, &str); 3] = [
-    ("ar", include_str!("../../locales/agent/ar.ftl")),
-    ("en", include_str!("../../locales/agent/en.ftl")),
-    ("de", include_str!("../../locales/agent/de.ftl")),
-];
+/// The helper's texts (keys `agent.*`, in [`Answer::text`]) as a catalog part, for the surface
+/// that shows its answers and for the helper itself: Arabic and English built in, every other
+/// language from the part `ultar-bus-agent` of its language pack.
+pub const PART: ultar_i18n::Part = ultar_i18n::part!("ultar-bus-agent", "locales/agent");
+
+/// The built-in sources of [`PART`] by language tag, Arabic first.
+pub const LOCALES: [(&str, &str); 2] = [("ar", PART.ar), ("en", PART.en)];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keys(source: &str) -> Vec<&str> {
+        let mut keys: Vec<&str> = source
+            .lines()
+            .filter(|l| !l.starts_with('#') && l.contains(" = "))
+            .filter_map(|l| l.split(" = ").next())
+            .collect();
+        keys.sort_unstable();
+        keys
+    }
+
+    #[test]
+    fn the_part_has_the_same_keys_in_every_language() {
+        assert_eq!(PART.name, "ultar-bus-agent");
+        let reference = keys(PART.ar);
+        assert!(reference.len() > 10);
+        // English is built in; German comes as the part `ultar-bus-agent` of its pack
+        let german = include_str!("../../locales/agent/de.ftl");
+        for source in [PART.en, german] {
+            assert_eq!(keys(source), reference);
+        }
+        assert_eq!(LOCALES.map(|(tag, _)| tag), ["ar", "en"]);
+    }
+}

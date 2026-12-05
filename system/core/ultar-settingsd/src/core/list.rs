@@ -9,7 +9,7 @@ use crate::schema::{
 use ultar_bus::messages::settings::{
     ChoiceInfo, ItemInfo, ItemKind, PanelInfo, RiskInfo, ScopeInfo,
 };
-use ultar_bus::Text;
+use ultar_bus::{Text, TextArg};
 use ultar_profile::{visible_panels, Capabilities};
 
 /// Most apps listed per app-keyed setting, so that an answer always fits
@@ -31,12 +31,15 @@ fn item_kind(def: &SettingDef) -> ItemKind {
         ValueType::Bool => ItemKind::Toggle,
         ValueType::Int { min, max, step } => ItemKind::Integer { min, max, step },
         ValueType::Float { min, max, step } => ItemKind::Decimal { min, max, step },
-        ValueType::Enum(choices) => ItemKind::Choice {
-            choices: choices
+        ValueType::Enum(_) | ValueType::Language => ItemKind::Choice {
+            choices: def
+                .value_type
+                .choices()
+                .unwrap_or_default()
                 .iter()
                 .map(|choice| ChoiceInfo {
                     id: (*choice).to_owned(),
-                    label: Text::key(&def.choice_key(choice)),
+                    label: choice_label(def, choice),
                 })
                 .collect(),
         },
@@ -47,6 +50,20 @@ fn item_kind(def: &SettingDef) -> ItemKind {
             format: item.name().to_owned(),
             max_len: u32::try_from(max_len).unwrap_or(u32::MAX),
         },
+    }
+}
+
+/// The label of a choice: its catalog key; a language installed as a pack has none and is
+/// named in its own language.
+fn choice_label(def: &SettingDef, choice: &str) -> Text {
+    let key = def.choice_key(choice);
+    if def.key != crate::schema::LANGUAGE_SETTING || crate::i18n::has_key(&key) {
+        return Text::key(&key);
+    }
+    match ultar_i18n::Lang::parse(choice) {
+        Some(lang) => Text::key(crate::i18n::LANGUAGE_NAME_KEY)
+            .with(TextArg::Verbatim(lang.native_name().to_owned())),
+        None => Text::key(&key),
     }
 }
 
@@ -160,5 +177,34 @@ impl Core {
             }
         }
         Ok(panels)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// S27 in Region & Language: a language installed as a pack is offered with its own name,
+    /// the built-in ones keep their catalog keys.
+    #[test]
+    fn a_language_pack_is_offered_with_its_own_name() {
+        let root = std::env::temp_dir().join(format!("settingsd-lang-{}", std::process::id()));
+        let dir = root.join("fa");
+        std::fs::create_dir_all(&dir).unwrap();
+        let toml = "tag = \"fa\"\nname = \"فارسی\"\ndirection = \"rtl\"\nscript = \"Arab\"\nplural = \"fa\"\n";
+        std::fs::write(dir.join("lang.toml"), toml).unwrap();
+        ultar_i18n::registry::register_dir(&dir).unwrap();
+        let def = SettingDef::choice("region.language", Panel::Region, &["ar", "fa"], "ar");
+        let ItemKind::Choice { choices } = item_kind(&def) else {
+            panic!("a choice");
+        };
+        assert_eq!(
+            choices[0].label,
+            Text::key("settings.region.language.choice.ar")
+        );
+        let own_name =
+            Text::key(crate::i18n::LANGUAGE_NAME_KEY).with(TextArg::Verbatim("فارسی".to_owned()));
+        assert_eq!(choices[1].label, own_name);
+        let _ = std::fs::remove_dir_all(root);
     }
 }

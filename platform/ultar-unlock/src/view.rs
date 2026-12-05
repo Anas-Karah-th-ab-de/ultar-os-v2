@@ -14,19 +14,15 @@ use ultar_ui::widgets::{InfoBar, Label, Text, TextField, Tone};
 /// Width of the password field (as on the lock screen, `g(84)`).
 const FIELD_WIDTH: f32 = 84.0 * Space::S4.points();
 
-const CATALOGS: [(ultar_i18n::Lang, &str); 3] = [
-    (ultar_i18n::Lang::Ar, include_str!("../locales/ar.ftl")),
-    (ultar_i18n::Lang::En, include_str!("../locales/en.ftl")),
-    (ultar_i18n::Lang::De, include_str!("../locales/de.ftl")),
-];
+/// This screen's catalogs (checked by the tests): Arabic and English built in, every other
+/// language from the part `ultar-unlock` of its language pack.
+const PART: ultar_i18n::Part = ultar_i18n::part!();
 
 /// A translator with this screen's catalogs.
 pub fn translator(lang: ultar_i18n::Lang) -> Translator {
     let mut tr = Translator::new(lang);
-    for (l, source) in CATALOGS {
-        // the catalogs are part of the program and checked by the tests
-        let _ = tr.add_source(l, source);
-    }
+    // the catalogs are part of the program and checked by the tests
+    let _ = tr.add_part(&PART);
     tr
 }
 

@@ -19,7 +19,9 @@ pub(super) const HANDLE_THICKNESS: f32 = Space::S4.points();
 /// Gap between the parts of the status button (board: 8).
 pub(super) const STATUS_GAP: f32 = Space::S8.points();
 
-const NAME: TextSpec = TextSpec::new(TypeSize::S12).weight(Weight::Medium);
+const NAME: TextSpec = TextSpec::new(TypeSize::S12)
+    .weight(Weight::Medium)
+    .overflow(crate::text::Overflow::Ellipsis);
 /// The text of the status button (the battery level).
 pub(super) const LEVEL: TextSpec = TextSpec::new(TypeSize::S12);
 

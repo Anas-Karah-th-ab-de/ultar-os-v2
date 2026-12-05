@@ -13,5 +13,8 @@ path = "src/lib.rs"
 [features]
 # Embeds the company logo bitmaps of assets/brand (about 0.9 MB): boot splash, login, About.
 bitmaps = []
+# Builds the German brand texts in: only for the kernel, which reads no language packs. Every
+# other program gets them from the part `ultar-brand` of the German pack (`ultar-i18n`).
+de = []
 
 [dependencies]

@@ -389,6 +389,10 @@ impl Launcher {
     /// then removes its data (unless `keep_data`); its user id stays
     /// reserved for it and its signer. Returns the instances ended.
     pub fn uninstall(&self, app: &str, keep_data: bool) -> Result<u32, LaunchError> {
+        let config = lock(&self.core).config.clone();
+        if let Some(ended) = self.uninstall_locale(&config, app) {
+            return Ok(ended);
+        }
         let id = app_id(app)?;
         let mut core = lock(&self.core);
         core.installed(&id)?;

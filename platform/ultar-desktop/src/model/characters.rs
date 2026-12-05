@@ -25,10 +25,8 @@ pub struct Character {
 impl Character {
     /// The name in `lang` (German falls back to English: the table carries ar and en).
     pub fn name(&self, lang: Lang) -> &str {
-        match lang {
-            Lang::Ar => &self.ar,
-            _ => &self.en,
-        }
+        lang.pick(&[("ar", self.ar.as_str()), ("en", self.en.as_str())])
+            .unwrap_or(&self.en)
     }
 }
 

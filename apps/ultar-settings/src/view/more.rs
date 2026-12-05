@@ -52,9 +52,13 @@ pub(super) fn list_card(
     Ok((card, header))
 }
 
+/// The buttons of a row: they go onto a further line when a language's words make them wider
+/// than the row (S29).
 fn buttons(cx: &mut Cx<'_>, row: NodeId) -> Result<NodeId, UiError> {
-    cx.ui
-        .add(row, Flex::row().gap(Space::S8).cross(CrossAlign::Center))
+    cx.ui.add(
+        row,
+        Flex::row().gap(Space::S8).cross(CrossAlign::Center).wrap(),
+    )
 }
 
 fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {

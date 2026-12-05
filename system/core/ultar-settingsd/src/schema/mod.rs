@@ -8,7 +8,7 @@ mod registry;
 mod types;
 
 pub use area::{Domain, Panel};
-pub use def::{DefaultValue, InstanceKind, Risk, Scope, SettingDef};
+pub use def::{DefaultValue, InstanceKind, Risk, Scope, SettingDef, LANGUAGE_SETTING};
 pub use key::{
     is_valid_key, is_valid_segment, sanitize_segment, KeyTemplate, INSTANCE_MARKER, MAX_KEY_LEN,
     MAX_SEGMENT_LEN,

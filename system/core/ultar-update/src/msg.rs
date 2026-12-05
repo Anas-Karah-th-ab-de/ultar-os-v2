@@ -1,7 +1,11 @@
 //! The message catalogues of this crate (`locales/{ar,en,de}.ftl`, Arabic first): every state,
 //! every error, the history entries, and the texts of the three programs.
 
-use ultar_i18n::{Lang, Translator};
+use ultar_i18n::{Lang, Part, Translator};
+
+/// The part's catalogs for the translator: Arabic and English built in, every other language
+/// from the part of the same name in its language pack.
+pub const PART: Part = ultar_i18n::part!();
 
 /// Arabic catalogue (the reference).
 pub const AR: &str = include_str!("../locales/ar.ftl");
@@ -10,7 +14,8 @@ pub const EN: &str = include_str!("../locales/en.ftl");
 /// German catalogue.
 pub const DE: &str = include_str!("../locales/de.ftl");
 
-/// The catalogue source of each language, Arabic first.
+/// The catalogue source of each language, Arabic first (compared by the tests; at run time
+/// German comes from its pack).
 pub const fn sources() -> [(Lang, &'static str); 3] {
     [(Lang::Ar, AR), (Lang::En, EN), (Lang::De, DE)]
 }
@@ -19,9 +24,7 @@ pub const fn sources() -> [(Lang, &'static str); 3] {
 /// (the keys themselves are then shown); the tests prove that all three parse.
 pub fn translator(lang: Lang) -> Translator {
     let mut translator = Translator::empty(lang);
-    for (each, source) in sources() {
-        let _ = translator.add_source(each, source);
-    }
+    let _ = translator.add_part(&PART);
     translator
 }
 

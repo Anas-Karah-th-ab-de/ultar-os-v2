@@ -103,6 +103,7 @@ struct RawAppPaths {
     compositor_socket: Option<String>,
     drives_root: Option<String>,
     apps_camera: Option<String>,
+    locales_root: Option<String>,
 }
 
 /// The keys of `[paths]` for apps from other systems.
@@ -137,6 +138,7 @@ impl RawPaths {
                 compositor_socket: optional("compositor_socket", self.apps.compositor_socket)?,
                 drives_root: optional("drives_root", self.apps.drives_root)?,
                 camera: optional("apps_camera", self.apps.apps_camera)?,
+                locales_root: optional("locales_root", self.apps.locales_root)?,
             },
             foreign: ForeignPaths {
                 runtime: optional("foreign_runtime", self.foreign.foreign_runtime)?,
@@ -208,6 +210,9 @@ pub struct AppPaths {
     /// its manifest). No app keeps the kernel right itself: the service alone opens the
     /// camera. `None`: no camera for them.
     pub camera: Option<PathBuf>,
+    /// Where language packs (packages of kind `locale`) are unpacked, `<locales_root>/<tag>`
+    /// (the system's `/data/ultar/locales`, read by every program). `None`: none are taken.
+    pub locales_root: Option<PathBuf>,
 }
 
 /// Directories for apps from other systems (`foreign.rs`).

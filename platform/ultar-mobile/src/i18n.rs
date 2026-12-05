@@ -1,9 +1,14 @@
 //! The catalogs of the phone shell (`locales/{ar,en,de}.ftl`, Arabic first and the reference)
 //! on top of the system's base catalogs (weekdays, Hijri months).
 
-use ultar_i18n::{Lang, ParseError, Translator};
+use ultar_i18n::{Lang, ParseError, Part, Translator};
 
-/// The catalog source of each language, Arabic first.
+/// The part's catalogs for the translator: Arabic and English built in, every other language
+/// from the part of the same name in its language pack.
+pub const PART: Part = ultar_i18n::part!();
+
+/// The catalog source of each language, Arabic first (compared by the tests; German is read
+/// from its pack).
 pub const SOURCES: [(Lang, &str); 3] = [
     (Lang::Ar, include_str!("../locales/ar.ftl")),
     (Lang::En, include_str!("../locales/en.ftl")),
@@ -13,16 +18,10 @@ pub const SOURCES: [(Lang, &str); 3] = [
 /// A translator with the base catalogs and the phone shell's.
 pub fn translator(lang: Lang) -> Result<Translator, ParseError> {
     let mut tr = Translator::new(lang);
-    for (each, source) in SOURCES {
-        tr.add_source(each, source)?;
-    }
+    tr.add_part(&PART)?;
     // The confirmation of apps from other systems is asked by the system dialog; its texts
     // come with the contract (like on the desktop).
-    for (tag, source) in ultar_bus::messages::foreign::LOCALES {
-        if let Some(each) = Lang::parse(tag) {
-            tr.add_source(each, source)?;
-        }
-    }
+    tr.add_part(&ultar_bus::messages::foreign::PART)?;
     Ok(tr)
 }
 

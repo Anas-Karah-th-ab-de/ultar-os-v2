@@ -150,6 +150,8 @@ const ROW_GAP: Space = Space::S16;
 const ROW_MIN_HEIGHT: f32 = size::ROW_MIN;
 /// Narrowest width the texts keep beside the control; below it the control goes under them.
 const ROW_STACK_BELOW: f32 = 96.0;
+/// Narrowest width a label without explanation keeps beside the control (S29).
+const ROW_LABEL_MIN: f32 = 48.0;
 /// Space between the texts and a control under them.
 const ROW_STACK_GAP: Space = Space::S8;
 const ROW_LABEL: TextSpec = TextSpec::new(typography::BODY)
@@ -179,14 +181,19 @@ impl Row {
     }
 
     /// The control goes under the texts when a row with an explanation would keep less than
-    /// [`ROW_STACK_BELOW`] points for it beside the control (a choice list in a narrow window:
-    /// its description stood one word per line). A label alone stays beside it.
+    /// [`ROW_STACK_BELOW`] points for them beside the control (a choice list in a narrow window:
+    /// its description stood one word per line), when a label alone would keep less than
+    /// [`ROW_LABEL_MIN`] (a long value in a long language: the label shrank to "…" and the value
+    /// ran over it), and always when the control is wider than the row.
     fn stacked(&self, width: f32, control: f32) -> bool {
-        let beside = width - 2.0 * ROW_PAD_INLINE.points() - control - ROW_GAP.points();
-        self.sublabel.is_some()
-            && control > 0.0
-            && beside < ROW_STACK_BELOW
-            && control <= width - 2.0 * ROW_PAD_INLINE.points()
+        let inner = width - 2.0 * ROW_PAD_INLINE.points();
+        let beside = inner - control - ROW_GAP.points();
+        let least = if self.sublabel.is_some() {
+            ROW_STACK_BELOW
+        } else {
+            ROW_LABEL_MIN
+        };
+        control > 0.0 && (beside < least || control > inner)
     }
 
     /// Width left for the texts when the control takes `control` points.
@@ -214,7 +221,7 @@ impl Row {
         // the separator is inside the row's minimum height (border-box).
         let exact = |h: f32, size: TypeSize| {
             let line = super::list::line_box(cx.env, size);
-            let factor = if cx.env.lang == ultar_i18n::Lang::Ar {
+            let factor = if cx.env.lang.is_arabic_script() {
                 typography::LINE_HEIGHT_ARABIC
             } else {
                 typography::LINE_HEIGHT_LATIN

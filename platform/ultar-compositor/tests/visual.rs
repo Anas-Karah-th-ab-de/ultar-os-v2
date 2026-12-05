@@ -9,7 +9,7 @@ mod common;
 use common::{compositor, test_config, Peer};
 use std::time::Duration;
 use ultar_compositor::{Compositor, Config, RightsTable};
-use ultar_surface::proto::{ColourFilter, ErrorCode, OutputId, Request, Rights};
+use ultar_surface::proto::{ColourFilter, ErrorCode, LookLang, OutputId, Request, Rights};
 
 const UID_DISPLAYD: u32 = 817;
 const UID_SHELL: u32 = 816;
@@ -169,4 +169,41 @@ fn the_view_rights_are_separate_and_apps_have_neither() {
     shell.pump(&mut comp);
     assert_eq!(shell.error(), Some(ErrorCode::Permission));
     assert!(!comp.state.session.visual.zoom);
+}
+
+#[test]
+fn the_title_bars_follow_a_language_installed_as_a_pack() {
+    // a right-to-left language that is neither built in nor shipped: the test pack `xx-rtl`
+    let packs = common::temp_dir("look-pack");
+    let dir = ultar_i18n::tooling::test_pack(&[], "xx-rtl", &packs).unwrap();
+    ultar_i18n::registry::register_dir(&dir).unwrap();
+    let mut comp = rig();
+    let (_w, _id, _, _) = green_window(&mut comp);
+    let mut displayd = Peer::hello_as(&mut comp, UID_DISPLAYD);
+    let look = |tag: &str| Request::ConfigureLook {
+        lang: LookLang::parse(tag).unwrap(),
+        light: false,
+    };
+    displayd.send(&look("en"));
+    displayd.pump(&mut comp);
+    assert_eq!(comp.state.config.lang.code(), "en");
+    displayd.send(&look("xx-rtl"));
+    displayd.pump(&mut comp);
+    assert_eq!(displayd.error(), None);
+    assert_eq!(comp.state.config.lang.code(), "xx-rtl");
+    assert!(
+        comp.state.config.lang.is_rtl(),
+        "title bars read from the right"
+    );
+    // a well-formed tag without a pack: English, never a stale or broken language
+    displayd.send(&look("zz-none"));
+    displayd.pump(&mut comp);
+    assert_eq!(comp.state.config.lang.code(), "en");
+    // an app may not change the look
+    let mut app = Peer::hello_as(&mut comp, UID_APP);
+    app.send(&look("ar"));
+    app.pump(&mut comp);
+    assert_eq!(app.error(), Some(ErrorCode::Permission));
+    assert_eq!(comp.state.config.lang.code(), "en");
+    let _ = std::fs::remove_dir_all(packs);
 }

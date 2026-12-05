@@ -3,7 +3,12 @@
 
 use std::path::Path;
 use ultar_i18n::Lang;
-use ultar_office_pick::i18n::{source, translator};
+use ultar_office_pick::i18n::translator;
+
+/// The catalog source of a language: built in (Arabic, English) or the file of the German pack.
+fn source(lang: Lang) -> &'static str {
+    ultar_office_pick::i18n::source(lang).unwrap_or(include_str!("../locales/de.ftl"))
+}
 
 const LANGS: [Lang; 3] = [Lang::Ar, Lang::En, Lang::De];
 

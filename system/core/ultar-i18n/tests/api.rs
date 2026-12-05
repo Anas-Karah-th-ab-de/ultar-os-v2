@@ -74,7 +74,9 @@ fn app_brings_its_own_catalog() {
     .unwrap();
     assert_eq!(tr.t("settings.display.night"), "الوضع الليلي");
     assert_eq!(tr.t("settings.display.title"), "الشاشة");
-    assert_eq!(tr.t("settings.display.extra"), "settings.display.extra");
+    // missing in Arabic: the chain goes on to English (a key is never shown as text)
+    assert_eq!(tr.t("settings.display.extra"), "Extra");
+    assert_eq!(tr.t("settings.display.nothing"), "settings.display.nothing");
     let error = tr
         .add_namespaced_source(Lang::De, "settings.display", "night = {oops")
         .unwrap_err();

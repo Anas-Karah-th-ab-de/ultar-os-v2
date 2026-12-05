@@ -124,11 +124,10 @@ fn simple(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError> {
     let card = cx.ui.add(content, Card::new())?;
     match step {
         Step::Language => {
-            let opts = choices(&[
-                "installer.lang.ar",
-                "installer.lang.en",
-                "installer.lang.de",
-            ]);
+            let opts = crate::i18n::languages()
+                .into_iter()
+                .map(|lang| crate::i18n::language_label(lang, cx.tr))
+                .collect();
             select_row(cx, card, "installer.lang", opts, p.lang, Act::Lang)
         }
         Step::Access => switch_rows(

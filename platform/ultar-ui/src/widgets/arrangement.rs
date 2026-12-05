@@ -8,7 +8,7 @@ use super::{Label, MeasureCx, PaintCx};
 use crate::geom::{Point, Rect, Size};
 use crate::icon::{IconId, QuarterTurns};
 use crate::paint::{Painter, TextSpec};
-use crate::text::{TextAlign, Weight};
+use crate::text::{Overflow, TextAlign, Weight};
 use crate::tokens::{size, ColorRole, Radius, Space, TypeSize};
 
 /// Most items on one canvas.
@@ -167,24 +167,16 @@ impl Arrangement {
         let (fill, edge) = (p.color(fill), p.color(edge));
         p.fill(rect, Some(Radius::Control), fill);
         p.stroke(rect, Some(Radius::Control), width, edge);
-        let small = TextSpec::new(TypeSize::S12);
-        let title_spec = TextSpec::title(TypeSize::S24);
-        let lines: Vec<(&Label, TextSpec, ColorRole)> = [
-            item.tag
-                .as_ref()
-                .map(|t| (t, small.weight(Weight::Semibold), ColorRole::Text)),
-            Some((&item.title, title_spec, ColorRole::Text)),
-            item.caption
-                .as_ref()
-                .map(|c| (c, small, ColorRole::TextMuted)),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
+        let lines = item_lines(item);
+        let mark_w = size::ICON_SMALL + Space::S4.points();
         let scale = p.env().scale;
         let layouts: Vec<_> = lines
             .iter()
-            .map(|(label, spec, _)| p.layout(&label.resolve(cx.tr), *spec, Some(rect.w)))
+            .map(|(label, spec, _)| {
+                let marked = chosen && std::ptr::eq(*label, &item.title);
+                let room = if marked { rect.w - mark_w } else { rect.w };
+                p.layout(&label.resolve(cx.tr), *spec, Some(room.max(0.0)))
+            })
             .collect();
         let total: f32 = layouts.iter().map(|l| l.height / scale).sum();
         let mut top = rect.y + (rect.h - total) / 2.0;
@@ -213,6 +205,25 @@ impl Arrangement {
             top += h;
         }
     }
+}
+
+/// The lines of an item: tag, title, caption. A tile is as large as its display: its lines are
+/// cut with "…" when they do not fit (S29).
+fn item_lines(item: &ArrangedItem) -> Vec<(&Label, TextSpec, ColorRole)> {
+    let small = TextSpec::new(TypeSize::S12).overflow(Overflow::Ellipsis);
+    let title_spec = TextSpec::title(TypeSize::S24).overflow(Overflow::Ellipsis);
+    [
+        item.tag
+            .as_ref()
+            .map(|t| (t, small.weight(Weight::Semibold), ColorRole::Text)),
+        Some((&item.title, title_spec, ColorRole::Text)),
+        item.caption
+            .as_ref()
+            .map(|c| (c, small, ColorRole::TextMuted)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// `start` of a span of `length`, moved to the nearest place within [`SNAP`] where it

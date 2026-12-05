@@ -222,6 +222,7 @@ store.category.server = حاويات وخوادم
 store.category.remote = وصول بعدّي
 store.category.mesh = تشبيك أجهزة
 store.category.system = نظام
+store.category.languages = اللغات
 
 # الرموز والأوصاف الوظيفية (نصوص بيانات)
 store.tab.discover = استكشاف

@@ -4,7 +4,11 @@
 //! name and description). The `ultar-ui` toolkit adds its own `ui.*` keys on
 //! top when a `Ui` is built with one of these translators.
 
-use ultar_i18n::{Lang, ParseError, Translator};
+use ultar_i18n::{Lang, ParseError, Part, Translator};
+
+/// The Store's catalogs for the translator: Arabic and English built in, every other language
+/// from the part `ultar-store` of its language pack.
+pub const PART: Part = ultar_i18n::part!();
 
 /// Arabic: the reference text.
 pub const AR: &str = include_str!("../locales/ar.ftl");
@@ -13,15 +17,13 @@ pub const EN: &str = include_str!("../locales/en.ftl");
 /// German.
 pub const DE: &str = include_str!("../locales/de.ftl");
 
-/// The sources with their language.
+/// The sources with their language (compared by the tests; German comes from its pack).
 pub const SOURCES: [(Lang, &str); 3] = [(Lang::Ar, AR), (Lang::En, EN), (Lang::De, DE)];
 
 /// A translator carrying only the Store's texts.
 pub fn translator(lang: Lang) -> Result<Translator, ParseError> {
     let mut translator = Translator::empty(lang);
-    for (each, source) in SOURCES {
-        translator.add_source(each, source)?;
-    }
+    translator.add_part(&PART)?;
     Ok(translator)
 }
 
@@ -29,9 +31,7 @@ pub fn translator(lang: Lang) -> Result<Translator, ParseError> {
 /// `ultar-i18n` itself.
 pub fn full_translator(lang: Lang) -> Result<Translator, ParseError> {
     let mut translator = Translator::new(lang);
-    for (each, source) in SOURCES {
-        translator.add_source(each, source)?;
-    }
+    translator.add_part(&PART)?;
     Ok(translator)
 }
 

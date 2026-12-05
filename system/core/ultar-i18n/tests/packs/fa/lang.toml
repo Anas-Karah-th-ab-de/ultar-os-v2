@@ -1,0 +1,12 @@
+# Test pack: Persian (right to left, Arabic script, not Arabic) – scenario S27.
+tag = "fa"
+name = "فارسی"
+direction = "rtl"
+script = "Arab"
+plural = "fa"
+calendar = "persian"
+date = "yyyy/MM/dd"
+first_weekday = "sat"
+locale = "fa_IR.UTF-8"
+keyboard = "fa"
+version = "1"

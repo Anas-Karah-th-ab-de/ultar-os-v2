@@ -4,11 +4,14 @@
 //! emergency console, installer, services, platform, apps and CLI tools – takes its user-visible text
 //! from here instead of carrying its own tables.
 //!
-//! Arabic is the reference language; English and German follow. The crate offers:
+//! Arabic is the reference language; Arabic and English are built in, every other language (German
+//! too) is a data pack read at run time – adding a language needs no build. The crate offers:
 //!
 //! * message catalogs in a small Fluent-like text format ([`Catalog`], [`Message`]),
-//! * a [`Translator`] with the fallback chain *requested language → Arabic → key itself*,
-//! * plural rules ([`plural`]) including the six Arabic forms,
+//! * languages as data ([`Lang`] → [`LangInfo`] from `lang.toml`, the [`registry`] of packs),
+//! * program parts and language packs ([`packs`], [`part!`]),
+//! * a [`Translator`] with the fallback chain *requested language → English → Arabic*,
+//! * plural rules as a CLDR table ([`plural`]) including the six Arabic forms,
 //! * text direction and logical layout sides ([`Direction`], [`Side`]),
 //! * numbers that always use Western digits 0–9 ([`numbers`]),
 //! * Gregorian and Hijri calendar helpers ([`calendar`], [`datefmt`]),
@@ -45,10 +48,15 @@ pub mod datefmt;
 pub mod embedded;
 pub mod error;
 pub mod lang;
+pub mod langinfo;
 pub mod numbers;
+pub mod packs;
 mod parser;
 pub mod pattern;
 pub mod plural;
+pub mod registry;
+#[cfg(feature = "std")]
+pub mod tooling;
 pub mod translator;
 #[cfg(feature = "std")]
 pub mod tz;
@@ -62,6 +70,8 @@ pub use check::{missing_keys, placeholder_mismatches, PlaceholderMismatch};
 pub use collation::{collation_key, compare, CollationKey};
 pub use error::{ParseError, ParseErrorKind};
 pub use lang::{direction, Direction, Lang, PhysicalSide, Side};
+pub use langinfo::LangInfo;
+pub use packs::Part;
 pub use pattern::{Arg, Message};
 pub use plural::PluralCategory;
 pub use translator::Translator;

@@ -1,10 +1,15 @@
 //! Catalogs of the installer (`locales/*.ftl`, Arabic first) and service texts → labels.
 
 use ultar_bus::{Text, TextArg};
-use ultar_i18n::{Lang, Translator};
+use ultar_i18n::{Lang, Part, Translator};
 use ultar_ui::widgets::Label;
 
-/// The installer's catalogs.
+/// The part's catalogs for the translator: Arabic and English built in, every other language
+/// from the part of the same name in its language pack.
+pub const PART: Part = ultar_i18n::part!();
+
+/// The installer's catalog sources (the tests compare them; German is read from its pack).
+#[cfg(test)]
 pub const CATALOGS: [(Lang, &str); 3] = [
     (Lang::Ar, include_str!("../locales/ar.ftl")),
     (Lang::En, include_str!("../locales/en.ftl")),
@@ -13,12 +18,32 @@ pub const CATALOGS: [(Lang, &str); 3] = [
 
 const POSITIONAL: [&str; 6] = ["a", "b", "c", "d", "e", "f"];
 
+/// The languages offered in the first step: every available language (built in and installed
+/// packs), Arabic first – the registry of `ultar-i18n`, not a fixed list.
+pub fn languages() -> Vec<Lang> {
+    Lang::available()
+}
+
+/// The tag of the `i`-th offered language (Arabic if there is none).
+pub fn language_code(i: usize) -> &'static str {
+    languages().get(i).copied().unwrap_or_default().code()
+}
+
+/// The label of a language: its catalog key (`installer.lang.<tag>`) where the installer has
+/// one, otherwise the language's own name from its `lang.toml`.
+pub fn language_label(lang: Lang, tr: &Translator) -> Label {
+    let key = format!("installer.lang.{}", lang.code());
+    if tr.has(&key) {
+        Label::key(key)
+    } else {
+        Label::data(lang.native_name())
+    }
+}
+
 /// A translator with the installer's catalogs.
 pub fn translator(lang: Lang) -> Translator {
     let mut tr = Translator::new(lang);
-    for (l, source) in CATALOGS {
-        let _ = tr.add_source(l, source);
-    }
+    let _ = tr.add_part(&PART);
     tr.set_lang(lang);
     tr
 }

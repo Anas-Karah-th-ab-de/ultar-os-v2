@@ -3,12 +3,17 @@
 //! tells the person the helper listens.
 
 use std::f32::consts::PI;
-use ultar_bus::messages::agent::LOCALES;
+use ultar_bus::messages::agent::PART as AGENT_PART;
 use ultar_bus::messages::voice::{Play, SAMPLE_RATE};
 use ultar_bus::{Text, TextArg};
-use ultar_i18n::{Arg, Lang, Translator};
+use ultar_i18n::{Arg, Lang, Part, Translator};
 
-/// The service's own texts by language, Arabic first.
+/// The service's own texts: Arabic and English built in, other languages from the part
+/// `ultar-voiced` of their language pack.
+const PART: Part = ultar_i18n::part!();
+
+/// The service's own sources by language, Arabic first (compared by the tests).
+#[cfg(test)]
 const OWN: [(&str, &str); 3] = [
     ("ar", include_str!("../locales/ar.ftl")),
     ("en", include_str!("../locales/en.ftl")),
@@ -22,12 +27,11 @@ const TONE_MS: usize = 140;
 pub fn translator(language: &str) -> Translator {
     let lang = Lang::parse(language).unwrap_or(Lang::Ar);
     let mut tr = Translator::new(lang);
-    for (tag, source) in OWN.iter().chain(LOCALES.iter()) {
-        if let Some(each) = Lang::parse(tag) {
-            // a catalogue that cannot be read leaves its keys unspoken, never a crash
-            let _ = tr.add_source(each, source);
-        }
-    }
+    // a catalogue that cannot be read leaves its keys unspoken, never a crash
+    let _ = tr.add_part(&PART);
+    // the helper's texts: Arabic and English built in, every other language from its pack
+    // (a catalogue that cannot be read leaves its keys unspoken, never a crash)
+    let _ = tr.add_part(&AGENT_PART);
     tr
 }
 

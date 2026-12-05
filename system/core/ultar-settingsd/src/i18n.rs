@@ -3,7 +3,11 @@
 //! titles, and the messages of the daemon and the `usettings` command.
 
 use ultar_bus::messages::settings::StoreNoticeKind;
-use ultar_i18n::{Lang, ParseError, Translator};
+use ultar_i18n::{Lang, ParseError, Part, Translator};
+
+/// The part's catalogs for the translator: Arabic and English built in, every other language
+/// from the part of the same name in its language pack.
+pub const PART: Part = ultar_i18n::part!();
 
 /// Arabic catalog (the reference).
 pub const AR: &str = include_str!("../locales/ar.ftl");
@@ -12,7 +16,8 @@ pub const EN: &str = include_str!("../locales/en.ftl");
 /// German catalog.
 pub const DE: &str = include_str!("../locales/de.ftl");
 
-/// The catalog source of each language, Arabic first.
+/// The catalog source of each language, Arabic first (compared by the tests; at run time
+/// German comes from its pack).
 pub const fn sources() -> [(Lang, &'static str); 3] {
     [(Lang::Ar, AR), (Lang::En, EN), (Lang::De, DE)]
 }
@@ -20,10 +25,36 @@ pub const fn sources() -> [(Lang, &'static str); 3] {
 /// A translator that holds the catalogs of this crate.
 pub fn translator(lang: Lang) -> Result<Translator, ParseError> {
     let mut translator = Translator::empty(lang);
-    for (each, source) in sources() {
-        translator.add_source(each, source)?;
-    }
+    translator.add_part(&PART)?;
     Ok(translator)
+}
+
+/// Key of the label of a language choice that has no own key: the language's own name
+/// (`{a}`), for languages installed as packs.
+pub const LANGUAGE_NAME_KEY: &str = "settings.region.language.choice.pack";
+
+/// The choices of `region.language`: every available language, Arabic first (built in), then
+/// English, then the installed packs by tag. The pack folders are read again when the last
+/// reading is older than two seconds, so a pack installed or removed while the daemon runs is
+/// offered or dropped without a restart.
+pub fn language_choices() -> Vec<&'static str> {
+    ultar_i18n::registry::refresh();
+    Lang::available().into_iter().map(Lang::code).collect()
+}
+
+/// Whether `tag` names a language that can be chosen now (exactly its tag). A pack installed a
+/// moment ago is found at once: an unknown tag whose folder exists makes the registry read the
+/// pack folders again.
+pub fn is_language_choice(tag: &str) -> bool {
+    Lang::parse(tag).is_some_and(|lang| lang.code() == tag) && language_choices().contains(&tag)
+}
+
+/// `true` if the built-in Arabic reference catalog has `key`.
+pub fn has_key(key: &str) -> bool {
+    static REFERENCE: std::sync::OnceLock<ultar_i18n::Catalog> = std::sync::OnceLock::new();
+    REFERENCE
+        .get_or_init(|| ultar_i18n::Catalog::parse(AR).unwrap_or_default())
+        .contains(key)
 }
 
 /// Key of the message that tells the user about a store notice; its

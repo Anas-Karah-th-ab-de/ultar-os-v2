@@ -35,7 +35,7 @@ use crate::text::TextEngine;
 use crate::tokens::{ColorRole, InputMode, SizeClass, Space};
 use crate::widgets::{Label, Menu, Widget};
 use std::cell::RefCell;
-use ultar_i18n::{Lang, Translator};
+use ultar_i18n::Translator;
 
 /// Most nodes one tree may hold.
 pub const MAX_NODES: usize = 4096;
@@ -216,11 +216,9 @@ pub struct Ui {
     pub(crate) clipboard: (Option<String>, Option<NodeId>),
 }
 
-const TOOLKIT_CATALOGS: [(Lang, &str); 3] = [
-    (Lang::Ar, include_str!("../../locales/ar.ftl")),
-    (Lang::En, include_str!("../../locales/en.ftl")),
-    (Lang::De, include_str!("../../locales/de.ftl")),
-];
+/// The toolkit's own catalogs (`ui.*`): Arabic and English built in, other languages from the
+/// part `ultar-ui` of their language pack.
+pub const TOOLKIT_PART: ultar_i18n::Part = ultar_i18n::part!();
 
 impl Ui {
     /// A UI of `size` logical points whose root is a column. `translator` carries the app's
@@ -238,9 +236,7 @@ impl Ui {
         if !(valid(size.w) && valid(size.h)) {
             return Err(UiError::InvalidSize);
         }
-        for (lang, source) in TOOLKIT_CATALOGS {
-            translator.add_source(lang, source)?;
-        }
+        translator.add_part(&TOOLKIT_PART)?;
         translator.set_lang(env.lang);
         let res = Resources {
             text: TextEngine::new()?,

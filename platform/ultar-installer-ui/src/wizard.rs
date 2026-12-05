@@ -478,13 +478,7 @@ impl Wizard {
     /// The choices handed to the first start.
     pub fn answers(&self) -> Answers {
         let mut a = Answers::default();
-        a.set(
-            "lang",
-            ["ar", "en", "de"]
-                .get(self.prefs.lang)
-                .copied()
-                .unwrap_or("ar"),
-        );
+        a.set("lang", crate::i18n::language_code(self.prefs.lang));
         a.set(
             "keyboard",
             KEYBOARDS.get(self.prefs.keyboard).copied().unwrap_or("us"),

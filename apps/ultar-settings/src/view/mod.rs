@@ -351,7 +351,7 @@ pub(crate) fn k(key: &str) -> Label {
 /// The exact height of `lines` lines of `size` text (CSS line boxes of the boards are not
 /// rounded; rounding every text would let long tables drift from the board).
 pub(crate) fn lines_height(ui: &Ui, size: TypeSize, lines: f32) -> f32 {
-    let factor = if ui.env().lang == ultar_i18n::Lang::Ar {
+    let factor = if ui.env().lang.is_arabic_script() {
         ultar_ui::tokens::typography::LINE_HEIGHT_ARABIC
     } else {
         ultar_ui::tokens::typography::LINE_HEIGHT_LATIN

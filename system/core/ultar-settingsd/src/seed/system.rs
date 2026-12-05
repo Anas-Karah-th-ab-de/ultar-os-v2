@@ -71,8 +71,9 @@ pub(super) fn region() -> Vec<SettingDef> {
     const P: Panel = Panel::Region;
     let weekdays = &["saturday", "sunday", "monday"];
     vec![
-        // Arabic first.
-        SettingDef::choice("region.language", P, &["ar", "en", "de"], "ar"),
+        // Arabic first, then English, then every installed language pack (the registry of
+        // `ultar-i18n`, read again whenever the choices are listed or a value is written).
+        SettingDef::language(crate::schema::LANGUAGE_SETTING, P, "ar"),
         SettingDef::choice("region.format.date", P, &["dmy", "mdy", "ymd"], "dmy"),
         SettingDef::choice("region.format.numbers", P, &["point", "comma"], "point"),
         SettingDef::text("region.format.currency", P, TextFormat::Currency, "SYP"),

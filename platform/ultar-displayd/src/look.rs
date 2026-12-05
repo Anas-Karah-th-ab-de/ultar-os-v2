@@ -6,7 +6,7 @@
 use ultar_bus::messages::settings::SettingValue;
 use ultar_surface::proto::{AppLook, LookLang, Request};
 
-/// Setting: the system language (`ar`, `en`, `de`).
+/// Setting: the system language (a BCP-47 tag: `ar`, `en`, every language installed as a pack).
 pub const LANGUAGE: &str = "region.language";
 /// Setting: the theme in effect (`dark`, `light`), derived by the settings service.
 pub const THEME: &str = ultar_look::keys::THEME_EFFECTIVE;
@@ -31,7 +31,8 @@ pub struct LookSettings {
 
 impl LookSettings {
     /// Takes a setting that changed; `true` when it was one of these and differs from what
-    /// is known. An unknown language or theme word changes nothing.
+    /// is known. A value that is not a well-formed language tag changes nothing (whether the
+    /// language is installed is the compositor's question); `auto` is the dark standard.
     pub fn on_changed(&mut self, key: &str, value: &SettingValue) -> bool {
         let before = self.clone();
         match (key, value) {
@@ -112,7 +113,7 @@ mod tests {
             p.requests(),
             vec![
                 Request::ConfigureLook {
-                    lang: LookLang::De,
+                    lang: LookLang::parse("de").unwrap(),
                     light: true
                 },
                 Request::ConfigureAppLook(AppLook {
@@ -123,7 +124,12 @@ mod tests {
                 }),
             ]
         );
-        assert!(!p.on_changed(LANGUAGE, &SettingValue::Text("xx".into())));
+        // every language installed as a pack reaches the compositor by its tag
+        assert!(p.on_changed(LANGUAGE, &SettingValue::Text("ku-Arab".into())));
+        assert_eq!(p.lang.as_str(), "ku-Arab");
+        assert!(!p.on_changed(LANGUAGE, &SettingValue::Text("ku-Arab".into())));
+        assert!(!p.on_changed(LANGUAGE, &SettingValue::Text("not a tag".into())));
+        assert!(!p.on_changed(LANGUAGE, &SettingValue::Text("x".repeat(40))));
         assert!(!p.on_changed(LANGUAGE, &SettingValue::Flag(true)));
         assert!(
             !p.on_changed(THEME, &SettingValue::Text("auto".into())),

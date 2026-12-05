@@ -12,6 +12,7 @@ mod event_codec;
 mod ime;
 mod input_config;
 mod key_helpers;
+mod look;
 mod marks;
 mod outputs;
 mod request;
@@ -33,6 +34,7 @@ pub use input_config::{
     MIN_DOUBLE_CLICK_MS, MIN_POINTER_SPEED,
 };
 pub use key_helpers::ComposeKey;
+pub use look::{LookLang, MAX_LOOK_LANG};
 pub use marks::Sensors;
 pub use outputs::{
     Arrangement, OutputDetails, OutputIdentity, OutputMode, OutputSetup, Setup, SetupOutcome,
@@ -47,6 +49,6 @@ pub use shell::{
 };
 pub use types::*;
 pub use visual::{
-    ColourFilter, LookLang, DEFAULT_ZOOM_PERCENT, MAX_FLASH_MS, MAX_ZOOM_PERCENT, MIN_ZOOM_PERCENT,
+    ColourFilter, DEFAULT_ZOOM_PERCENT, MAX_FLASH_MS, MAX_ZOOM_PERCENT, MIN_ZOOM_PERCENT,
 };
 pub use windows::{WindowEntry, MAX_LISTED_WINDOWS};

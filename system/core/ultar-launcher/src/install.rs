@@ -157,6 +157,9 @@ impl Launcher {
         })
         .map_err(LaunchError::Package)?;
         let signed = streamed.manifest.clone();
+        if let Some(pack) = crate::locale::package_of(&signed.bytes) {
+            return self.install_locale(&config, &pack, &mut streamed, profile_name);
+        }
         let manifest = admitted(&signed, profile_name).map_err(LaunchError::Package)?;
         report.app(&manifest.id);
         let staged = unpack(&config, &manifest.id, &mut streamed, &mut report)

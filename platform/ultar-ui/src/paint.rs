@@ -124,7 +124,7 @@ impl PaintEnv {
     /// Arabic smaller than the body size is drawn one weight step heavier (token
     /// `type.small_weight_arabic`): Naskh at 12 points has 30 % less ink than Latin.
     pub fn text_style(&self, spec: TextSpec) -> TextStyle {
-        let small_arabic = self.lang == Lang::Ar && spec.size < typography::BODY;
+        let small_arabic = self.lang.is_arabic_script() && spec.size < typography::BODY;
         let weight = if small_arabic && spec.weight == Weight::Regular {
             Weight::from_value(typography::SMALL_WEIGHT_ARABIC)
         } else {
@@ -149,6 +149,7 @@ pub fn layout_text(
     max_width: Option<f32>,
 ) -> Rc<TextLayout> {
     let style = env.text_style(spec);
+    resources.text.ensure_script(env.lang.script());
     resources
         .text
         .layout(text, &style, max_width.map(|w| w * env.scale))
@@ -373,6 +374,9 @@ impl<'a> Painter<'a> {
         let r = self.radius(radius);
         let device = self.snap(rect);
         let color = color.with_alpha(self.opacity);
+        if crate::audit::active() && color.a == u8::MAX {
+            crate::audit::note_cover(rect.intersect(&self.visible()));
+        }
         // A square rectangle on whole pixels (the background of a region) is covered fully:
         // the same pixels by the row blend, which a large surface shares among the cores.
         let whole = |v: f32| (v - v.round()).abs() < 1e-3;
@@ -503,6 +507,9 @@ impl<'a> Painter<'a> {
             (rect.w * s).round(),
             layout.height,
         );
+        if crate::audit::active() && self.opacity > 0.05 {
+            self.note_text(layout, rect, area, align);
+        }
         self.resources.text.draw(
             self.canvas,
             layout,
@@ -510,6 +517,27 @@ impl<'a> Painter<'a> {
             align,
             color.with_alpha(self.opacity),
         );
+    }
+
+    /// Tells the layout audit where a text was drawn ([`crate::audit`]).
+    fn note_text(&self, layout: &TextLayout, rect: Rect, area: Rect, align: TextAlign) {
+        let s = self.env.scale;
+        let lines = layout
+            .lines
+            .iter()
+            .map(|line| {
+                let x = area.x + layout.line_offset(line, area.w, align);
+                Rect::new(x, area.y + line.top, line.width, line.height).scale(1.0 / s)
+            })
+            .collect();
+        crate::audit::note_text(crate::audit::DrawnText {
+            text: layout.text.clone(),
+            area: rect,
+            lines,
+            truncated: layout.truncated,
+            clip: self.visible(),
+            order: 0,
+        });
     }
 
     /// Draws an icon of `points` edge length centred in `rect`. Directional icons are

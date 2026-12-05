@@ -46,8 +46,12 @@ impl Launcher {
                 size_bytes: core.size(id, index, now, &mut pending),
             })
             .collect();
+        // the installed language packs are listed with the apps (profile `locale`)
+        let packs = Launcher::locale_list(&core.config);
         drop(core);
         self.fill_sizes(&mut apps, pending, now);
+        let room = MAX_APPS.saturating_sub(apps.len());
+        apps.extend(packs.into_iter().take(room));
         apps
     }
 

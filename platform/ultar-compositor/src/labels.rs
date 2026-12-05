@@ -1,14 +1,9 @@
 //! The few words the compositor draws itself – "Ultar asks" over a system dialog and the
-//! origin badges of title bars – from its catalogs (`locales/*.ftl`, Arabic first).
+//! origin badges of title bars – from its catalogs (`locales/*.ftl`, Arabic first; Arabic and
+//! English built in, every other language from its pack, [`crate::msg::PART`]).
 
 use crate::decor_marks::Badge;
 use ultar_i18n::{Lang, Translator};
-
-const CATALOGS: [(Lang, &str); 3] = [
-    (Lang::Ar, include_str!("../locales/ar.ftl")),
-    (Lang::En, include_str!("../locales/en.ftl")),
-    (Lang::De, include_str!("../locales/de.ftl")),
-];
 
 /// A word of the compositor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -42,12 +37,9 @@ impl Labels {
     /// The words in `lang` (a catalog that does not parse adds nothing: the translator falls
     /// back to the other languages, never to the key).
     pub fn new(lang: Lang) -> Labels {
-        let mut tr = Translator::empty(lang);
-        for (lang, source) in CATALOGS {
-            let _ = tr.add_source(lang, source);
+        Labels {
+            tr: crate::msg::translator(lang),
         }
-        tr.set_lang(lang);
-        Labels { tr }
     }
 
     /// The text of `label`.
@@ -69,6 +61,11 @@ mod tests {
             Label::Badge(Badge::Linux),
             Label::Badge(Badge::Helper),
         ];
+        const CATALOGS: [(&str, &str); 3] = [
+            ("ar", include_str!("../locales/ar.ftl")),
+            ("en", include_str!("../locales/en.ftl")),
+            ("de", include_str!("../locales/de.ftl")),
+        ];
         for (lang, source) in CATALOGS {
             let catalog = ultar_i18n::Catalog::parse(source).unwrap();
             for label in all {
@@ -80,7 +77,11 @@ mod tests {
             .text(Label::SecureAsks)
             .chars()
             .any(|c| ('\u{600}'..='\u{6ff}').contains(&c)));
-        assert_eq!(Labels::new(Lang::De).text(Label::SecureAsks), "Ultar fragt");
+        // German comes as a pack: its catalog carries the words
+        let mut de = Translator::empty(Lang::De);
+        de.add_source(Lang::De, CATALOGS[2].1).unwrap();
+        de.set_lang(Lang::De);
+        assert_eq!(de.t(Label::SecureAsks.key()), "Ultar fragt");
         assert_eq!(
             Labels::new(Lang::En).text(Label::Badge(Badge::Helper)),
             "Helper"

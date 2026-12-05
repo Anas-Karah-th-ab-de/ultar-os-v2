@@ -1,0 +1,17 @@
+# German – shipped as a language pack like any other language (docs/integration/sprachpakete.md).
+# The texts (<part>.ftl) are gathered from <crate>/locales/de.ftl when the image is built
+# (scripts/locale-packs.sh).
+tag = "de"
+name = "Deutsch"
+direction = "ltr"
+script = "Latn"
+plural = "en"
+digits = "latn"
+calendar = "gregorian"
+date = "d.M.yyyy"
+group = "."
+decimal = ","
+first_weekday = "mon"
+locale = "de_DE.UTF-8"
+keyboard = "de"
+version = "1"

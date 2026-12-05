@@ -3,20 +3,22 @@
 
 use crate::error::{CloudError, Subject};
 pub use ultar_i18n::Arg;
-use ultar_i18n::{Lang, ParseError, Translator};
+use ultar_i18n::{Lang, ParseError, Part, Translator};
+
+/// The part's catalogs for the translator: Arabic and English built in, every other language
+/// from the part of the same name in its language pack.
+pub const PART: Part = ultar_i18n::part!();
 
 /// Arabic catalogue (reference).
 pub const AR: &str = include_str!("../locales/ar.ftl");
 /// English catalogue.
 pub const EN: &str = include_str!("../locales/en.ftl");
-/// German catalogue.
+/// German catalogue (compared by the tests; at run time German comes from its pack).
 pub const DE: &str = include_str!("../locales/de.ftl");
 
-/// Adds the `cloud.*` messages of all three languages to a translator.
+/// Adds the `cloud.*` messages to a translator (built in: Arabic, English; others: packs).
 pub fn register(translator: &mut Translator) -> Result<(), ParseError> {
-    translator.add_source(Lang::Ar, AR)?;
-    translator.add_source(Lang::En, EN)?;
-    translator.add_source(Lang::De, DE)
+    translator.add_part(&PART)
 }
 
 /// Renders one message of this crate for a language code (`ar`, `en`, `de`; anything else is

@@ -204,6 +204,7 @@ store.category.server = Containers and server
 store.category.remote = Remote access
 store.category.mesh = Device mesh
 store.category.system = System
+store.category.languages = Languages
 
 store.tab.discover = Discover
 store.tab.installed = Installed

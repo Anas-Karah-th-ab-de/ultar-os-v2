@@ -8651,6 +8651,7 @@ dependencies = [
  "postcard",
  "serde",
  "toml 0.8.23",
+ "ultar-i18n",
  "ultar-sys",
 ]
 
@@ -9111,6 +9112,7 @@ dependencies = [
  "ultar-audio-stream",
  "ultar-brand",
  "ultar-bus",
+ "ultar-i18n",
  "ultar-init",
  "ultar-look",
  "ultar-pkg",

@@ -270,6 +270,7 @@ settings.region.language.desc = The language of the interface and the apps
 settings.region.language.choice.ar = Arabic
 settings.region.language.choice.en = English
 settings.region.language.choice.de = German
+settings.region.language.choice.pack = {a}
 settings.region.format.date.label = Date format
 settings.region.format.date.desc = The order of day, month and year
 settings.region.format.date.choice.dmy = Day/month/year

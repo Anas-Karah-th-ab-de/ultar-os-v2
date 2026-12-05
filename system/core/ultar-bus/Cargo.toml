@@ -15,6 +15,9 @@ serde = { version = "1", default-features = false, features = ["derive", "alloc"
 postcard = { version = "1", default-features = false, features = ["alloc"] }
 # `poll` for the listener gates (system HAL, area 3).
 ultar-sys = { path = "../../hal/ultar-sys" }
+# The texts that come with a contract (`locales/agent`, `locales/foreign`) as catalog parts:
+# Arabic and English built in, every other language from its language pack.
+ultar-i18n = { path = "../ultar-i18n", default-features = false }
 
 [dev-dependencies]
 # Only used by tests to prove that policy files are real TOML and that the

@@ -25,31 +25,9 @@ pub enum ExportError {
     Fonts,
 }
 
-macro_rules! font_files {
-    ($($v:ident => $f:literal,)*) => {
-        fn font_bytes(id: FontId) -> &'static [u8] {
-            match id { $( FontId::$v => include_bytes!(concat!("../../../assets/fonts/", $f)), )* }
-        }
-    };
-}
-
-font_files! {
-    Arabic => "NotoNaskhArabic-Regular.ttf",
-    ArabicMedium => "NotoNaskhArabic-Medium.ttf",
-    ArabicSemibold => "NotoNaskhArabic-SemiBold.ttf",
-    ArabicBold => "NotoNaskhArabic-Bold.ttf",
-    ArabicTitle => "NotoKufiArabic-Regular.ttf",
-    ArabicTitleMedium => "NotoKufiArabic-Medium.ttf",
-    ArabicTitleSemibold => "NotoKufiArabic-SemiBold.ttf",
-    ArabicTitleBold => "NotoKufiArabic-Bold.ttf",
-    ArabicSans => "NotoSansArabic-Regular.ttf",
-    ArabicSansBold => "NotoSansArabic-Bold.ttf",
-    Latin => "NotoSans-Regular.ttf",
-    LatinMedium => "NotoSans-Medium.ttf",
-    LatinSemibold => "NotoSans-SemiBold.ttf",
-    LatinBold => "NotoSans-Bold.ttf",
-    Mono => "NotoSansMono-Regular.ttf",
-    MonoBold => "NotoSansMono-Bold.ttf",
+/// The bytes of a font the text engine used (embedded, or from a font pack).
+fn font_bytes(id: FontId) -> &'static [u8] {
+    id.bytes()
 }
 
 fn rgb(c: Option<[u8; 3]>) -> [u8; 3] {

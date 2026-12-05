@@ -128,12 +128,15 @@ pub enum WeekStart {
 
 impl WeekStart {
     /// Default week start of a language.
-    pub const fn default_for(lang: Lang) -> WeekStart {
-        match lang {
-            Lang::Ar => WeekStart::Saturday,
-            Lang::En => WeekStart::Sunday,
-            Lang::De => WeekStart::Monday,
-        }
+    pub fn default_for(lang: Lang) -> WeekStart {
+        lang.info().first_weekday
+    }
+
+    /// Parses `sat`, `sun` or `mon` (the `first_weekday` of a `lang.toml`).
+    pub fn from_id(id: &str) -> Option<WeekStart> {
+        [WeekStart::Saturday, WeekStart::Sunday, WeekStart::Monday]
+            .into_iter()
+            .find(|start| start.first_day().id() == id)
     }
 
     /// The weekday on which the week starts.

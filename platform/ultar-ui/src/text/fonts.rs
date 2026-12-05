@@ -1,8 +1,9 @@
 //! The embedded font files and the per-character font choice.
 //!
-//! Only fonts that ship in the repository (`assets/fonts`, provenance in `SOURCES.md` there)
-//! are used; nothing is downloaded. All files are static instances: the rasteriser never has
-//! to apply variation axes.
+//! Embedded are only fonts that ship in the repository (`assets/fonts`, provenance in
+//! `SOURCES.md` there); nothing is downloaded. Scripts they lack come from font packs
+//! ([`super::font_packs`], slots [`FontId::Pack0`] …). All files are static instances: the
+//! rasteriser never has to apply variation axes.
 //!
 //! Choice rules (design spec §3 "Schrift", tokens `[type]`):
 //! - Arabic letters use the Arabic face of the role: `family_arabic_text` for running text,
@@ -21,30 +22,55 @@ use std::fmt;
 
 macro_rules! fonts {
     ($( $(#[$doc:meta])* $variant:ident, $file:literal, $family:expr; )*) => {
-        /// One embedded font file.
+        /// One font file: embedded, or a slot of a font pack.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum FontId {
             $( $(#[$doc])* $variant, )*
+            /// Font pack slot 1 ([`super::font_packs`]).
+            Pack0,
+            /// Font pack slot 2.
+            Pack1,
+            /// Font pack slot 3.
+            Pack2,
+            /// Font pack slot 4.
+            Pack3,
+            /// Font pack slot 5.
+            Pack4,
+            /// Font pack slot 6.
+            Pack5,
+            /// Font pack slot 7.
+            Pack6,
+            /// Font pack slot 8.
+            Pack7,
         }
 
         impl FontId {
             /// All embedded fonts.
             pub const ALL: &'static [FontId] = &[ $( FontId::$variant, )* ];
 
-            /// File name under `assets/fonts`.
-            pub const fn file_name(self) -> &'static str {
-                match self { $( FontId::$variant => $file, )* }
+            /// File name: under `assets/fonts`, or in its font pack.
+            pub fn file_name(self) -> &'static str {
+                match self {
+                    $( FontId::$variant => $file, )*
+                    _ => self.pack().map_or("", |p| p.file),
+                }
             }
 
-            /// Family name as stored in the font file (and as named by the tokens).
-            pub const fn family(self) -> &'static str {
-                match self { $( FontId::$variant => $family, )* }
+            /// Family name as stored in the font file (and as named by the tokens); a font pack's
+            /// file is named by its script.
+            pub fn family(self) -> &'static str {
+                match self {
+                    $( FontId::$variant => $family, )*
+                    _ => self.pack().map_or("", |p| p.script),
+                }
             }
 
-            fn bytes(self) -> &'static [u8] {
+            /// The bytes of the file (embedded, or read from its font pack).
+            pub fn bytes(self) -> &'static [u8] {
                 match self {
                     $( FontId::$variant =>
                         include_bytes!(concat!("../../../../assets/fonts/", $file)), )*
+                    _ => self.pack().map_or(&[] as &[u8], |p| p.bytes),
                 }
             }
         }
@@ -84,6 +110,31 @@ fonts! {
     Mono, "NotoSansMono-Regular.ttf", typography::FAMILY_MONO;
     /// Noto Sans Mono Bold – fixed-width text at 600 and 700.
     MonoBold, "NotoSansMono-Bold.ttf", typography::FAMILY_MONO;
+}
+
+impl FontId {
+    /// The font pack slots, in order.
+    pub const PACKS: [FontId; 8] = [
+        FontId::Pack0,
+        FontId::Pack1,
+        FontId::Pack2,
+        FontId::Pack3,
+        FontId::Pack4,
+        FontId::Pack5,
+        FontId::Pack6,
+        FontId::Pack7,
+    ];
+    /// How many font pack files one process can use.
+    pub const PACK_SLOTS: usize = FontId::PACKS.len();
+
+    /// The slot of a font pack file (`None` for embedded fonts).
+    pub fn pack_slot(self) -> Option<usize> {
+        FontId::PACKS.iter().position(|p| *p == self)
+    }
+
+    fn pack(self) -> Option<super::font_packs::PackFont> {
+        self.pack_slot().and_then(super::font_packs::slot)
+    }
 }
 
 /// Token families (`[type] family_*`) for which no font file is embedded. Empty: every token
@@ -169,9 +220,12 @@ impl fmt::Display for TextError {
 
 impl std::error::Error for TextError {}
 
-/// The parsed embedded fonts, indexed by [`FontId`].
+/// The parsed embedded fonts, indexed by [`FontId`], and the font pack faces loaded so far.
 pub(crate) struct Fonts {
     faces: Vec<Face<'static>>,
+    packs: Vec<Option<Face<'static>>>,
+    /// Scripts whose packs were looked for.
+    scripts: Vec<String>,
 }
 
 /// `true` for characters of the Arabic script blocks.
@@ -219,11 +273,53 @@ impl Fonts {
         for id in FontId::ALL {
             faces.push(Face::from_slice(id.bytes(), 0).ok_or(TextError::InvalidFont(*id))?);
         }
-        Ok(Fonts { faces })
+        Ok(Fonts {
+            faces,
+            packs: (0..FontId::PACK_SLOTS).map(|_| None).collect(),
+            scripts: Vec::new(),
+        })
+    }
+
+    /// Loads the font pack of `script` if the embedded fonts do not cover it; `true` when new
+    /// faces came (laid out text may then look different).
+    pub(crate) fn ensure_script(&mut self, script: &str) -> bool {
+        if super::font_packs::built_in(script) || self.scripts.iter().any(|s| s == script) {
+            return false;
+        }
+        self.scripts.push(script.to_owned());
+        let mut added = false;
+        for (slot, font) in super::font_packs::load(script) {
+            if let (Some(place), Some(face)) =
+                (self.packs.get_mut(slot), Face::from_slice(font.bytes, 0))
+            {
+                *place = Some(face);
+                added = true;
+            }
+        }
+        added
     }
 
     pub(crate) fn face(&self, id: FontId) -> &Face<'static> {
-        &self.faces[id as usize]
+        match id.pack_slot() {
+            Some(slot) => self
+                .packs
+                .get(slot)
+                .and_then(Option::as_ref)
+                .unwrap_or(&self.faces[0]),
+            None => &self.faces[id as usize],
+        }
+    }
+
+    /// The loaded pack face that has `ch`, nearest to `weight`.
+    fn pack_face(&self, ch: char, weight: Weight) -> Option<FontId> {
+        let wanted = i32::from(weight.value());
+        self.packs
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, face)| face.as_ref().map(|f| (slot, f)))
+            .filter(|(_, face)| face.glyph_index(ch).is_some())
+            .min_by_key(|(_, face)| (i32::from(face.weight().to_number()) - wanted).abs())
+            .map(|(slot, _)| FontId::PACKS[slot])
     }
 
     pub(crate) fn has_glyph(&self, id: FontId, ch: char) -> bool {
@@ -240,7 +336,8 @@ impl Fonts {
     /// Fallback chain for Arabic letters: the role's Arabic face, the Arabic text face, Noto
     /// Sans Arabic, then the Latin face. For all other characters: the role's Latin (or
     /// mono) face, the other one of the two (box drawing exists only in the mono face), then
-    /// the Arabic faces. A character no face has gets the first font's "missing" glyph.
+    /// the Arabic faces. After that the faces of loaded font packs (nearest weight). A
+    /// character no face has gets the first font's "missing" glyph.
     pub(crate) fn pick(
         &self,
         ch: char,
@@ -269,6 +366,7 @@ impl Fonts {
         order
             .into_iter()
             .find(|id| self.has_glyph(*id, ch))
+            .or_else(|| self.pack_face(ch, weight))
             .unwrap_or(order[0])
     }
 }

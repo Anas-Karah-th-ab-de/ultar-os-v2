@@ -150,6 +150,8 @@ cp -r rootfs/etc/ultar/trusted-keys "$R/etc/ultar/"
 mkdir -p "$R/usr/lib/ultar/ocr" "$R/usr/share/ultar"
 cp ocr/*.onnx ocr/*.txt "$R/usr/lib/ultar/ocr/"
 cp -r rootfs/usr/share/ultar/themes "$R/usr/share/ultar/"
+# the shipped language packs (German …): lang.toml + one <part>.ftl per program part, read at run time
+sh scripts/locale-packs.sh "$R/usr/share/ultar/locales" || fail "locale packs"
 # names of hardware for the device list (ultar-devd reads usr/share/misc/pci.ids and usb.ids)
 mkdir -p "$R/usr/share/misc"; cp rootfs/usr/share/misc/pci.ids rootfs/usr/share/misc/usb.ids "$R/usr/share/misc/"
 for s in $SERVICES_UP; do cp "rootfs/etc/ultar/services/$s.toml" "$R/etc/ultar/services/"; done

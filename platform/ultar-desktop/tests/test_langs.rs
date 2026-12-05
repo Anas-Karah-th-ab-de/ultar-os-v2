@@ -1,0 +1,208 @@
+//! S29 of the UI plan (§3.6 "Layout-Schutz") for the shell: the test languages `xx-long` (every
+//! text 40 % longer) and `xx-rtl` (mirrored layout, Latin text), installed as packs at run
+//! time, on the bar, quick settings, the app grid and the start surfaces, the calendar, the
+//! lock and sign-in screens and the system dialogs, on a compact and a wide screen. What each
+//! surface draws is audited (`ultar_ui::audit`): no text is cut off unless it was shortened on
+//! purpose with "…", no two texts are drawn over each other.
+
+mod common;
+
+use common::*;
+use std::path::PathBuf;
+use std::sync::OnceLock;
+use ultar_bus::messages::auth::UserInfo;
+use ultar_bus::messages::settings::SettingValue;
+use ultar_bus::messages::sysdialog::{AskPermission, Authenticate, Permission};
+use ultar_desktop::dialog::{self, Dialogs, Question};
+use ultar_desktop::lock::{self, LockState, SignInError};
+use ultar_desktop::model::time::LocalTime;
+use ultar_desktop::model::{Open, QuickPage, Shape};
+use ultar_desktop::shell::Outcome;
+use ultar_desktop::view::{Look, Target, View};
+use ultar_i18n::Lang;
+use ultar_ui::audit;
+use ultar_ui::geom::Size;
+use ultar_ui::tokens::ThemeKind;
+
+fn test_langs() -> [Lang; 2] {
+    static PACKS: OnceLock<PathBuf> = OnceLock::new();
+    let root = PACKS.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("ultar-desktop-s29-{}", std::process::id()));
+        let repo = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+        let parts = ultar_i18n::tooling::find_parts(&repo);
+        for tag in ["xx-long", "xx-rtl"] {
+            ultar_i18n::tooling::test_pack(&parts, tag, &dir).expect("test pack");
+        }
+        dir
+    });
+    ["xx-long", "xx-rtl"].map(|tag| {
+        ultar_i18n::registry::register_dir(&root.join(tag)).expect("register the test pack")
+    })
+}
+
+/// A compact screen and the boards' wide one.
+const SCREENS: [Size; 2] = [Size::new(1024.0, 640.0), SCREEN];
+
+/// Paints `view` and adds what the audit finds to `problems`.
+fn audit_view(what: &str, view: &mut View, size: Size, problems: &mut Vec<String>) {
+    let (_, drawn) = audit::record(|| render(view, size));
+    for p in audit::problems(&drawn) {
+        problems.push(format!("{what}: {p}"));
+    }
+}
+
+fn user() -> UserInfo {
+    UserInfo {
+        name: "anas".into(),
+        display_name: "Anas".into(),
+        has_pin: true,
+        admin: true,
+    }
+}
+
+fn shell_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
+    let cases: [(&str, Open); 10] = [
+        ("desktop", Open::None),
+        ("quick", Open::Quick(QuickPage::Tiles)),
+        ("quick-modes", Open::Quick(QuickPage::PowerModes)),
+        ("calendar", Open::Calendar),
+        ("overview", Open::Overview),
+        ("apps", Open::Apps(None)),
+        ("projection", Open::Projection(0)),
+        ("power", Open::PowerMenu),
+        ("menu-keyboard", Open::KeyboardMenu),
+        ("menu-tile", Open::TileMenu(0)),
+    ];
+    for (name, open) in cases {
+        let d = board_desktop(lang, ThemeKind::Dark);
+        let mut h = Harness::shaped(d, lang, ThemeKind::Dark, Shape::default(), screen);
+        if name == "calendar" {
+            board_notes(&mut h.shell.d, lang);
+        }
+        match open {
+            Open::KeyboardMenu => h.click_bar(Target::Keyboard),
+            Open::TileMenu(i) => h.right_bar(Target::App(i)),
+            other => {
+                h.shell.d.open = other;
+                h.apply(Outcome::surfaces());
+            }
+        }
+        let what = format!("{lang} {}x{} {name}", screen.w, screen.h);
+        let bar_size = Size::new(screen.w, 56.0);
+        audit_view(&format!("{what} bar"), &mut h.bar, bar_size, problems);
+        if let Some(p) = &mut h.popup {
+            let size = p.size;
+            audit_view(&format!("{what} popup"), &mut p.view, size, problems);
+        }
+    }
+}
+
+fn lock_surfaces(lang: Lang, screen: Size, problems: &mut Vec<String>) {
+    let tr = ultar_desktop::i18n::translator(lang).expect("catalogs");
+    let look = Look::new(lang, ThemeKind::Dark);
+    let t = LocalTime::at(BOARD_MS, 0);
+    let mut s = LockState {
+        user: Some(user()),
+        notes: vec![("org.ultar.phone".into(), 1), ("org.ultar.store".into(), 1)],
+        ..LockState::default()
+    };
+    s.locked();
+    let mut stages = vec![("lock", s.clone())];
+    s.show_sign_in();
+    stages.push(("lock-signin", s.clone()));
+    s.error = Some(SignInError::Wrong);
+    s.retry_until_ms = BOARD_MS + 4000;
+    s.caps_lock = true;
+    s.layouts = (vec!["ar".into(), "en".into()], 0);
+    stages.push(("lock-wait", s));
+    for (name, state) in stages {
+        let mut v = lock::view::build(&state, (BOARD_MS, t), look, screen, &tr)
+            .expect("lock view")
+            .expect("a lock surface");
+        let what = format!("{lang} {}x{} {name}", screen.w, screen.h);
+        audit_view(&what, &mut v, screen, problems);
+    }
+}
+
+fn dialog_surfaces(lang: Lang, problems: &mut Vec<String>) {
+    let tr = ultar_desktop::i18n::translator(lang).expect("catalogs");
+    let look = Look::new(lang, ThemeKind::Dark);
+    let questions = [
+        (
+            "dialog-permission",
+            Question::Permission(AskPermission {
+                app_id: "org.ultar.camera".into(),
+                app_name: "Camera".into(),
+                permission: Permission::Camera,
+                reason: None,
+            }),
+        ),
+        (
+            "dialog-auth",
+            Question::Authenticate(Authenticate {
+                app_id: "org.ultar.settings".into(),
+                app_name: "Settings".into(),
+                action: ultar_bus::Text::key("desk.kbd.settings"),
+            }),
+        ),
+        (
+            "dialog-keep",
+            Question::Keep {
+                key: "display.mode".into(),
+                value: SettingValue::Text("extend".into()),
+            },
+        ),
+    ];
+    for (name, q) in questions {
+        let mut d = Dialogs {
+            admin: Some(user()),
+            ..Dialogs::default()
+        };
+        d.ask(1, q, 0);
+        let mut v = dialog::view::build(&d, 0, look, &tr)
+            .expect("dialog view")
+            .expect("a dialog");
+        let size = v.ui.size();
+        audit_view(&format!("{lang} {name}"), &mut v, size, problems);
+    }
+}
+
+#[test]
+fn s29_test_languages_on_every_shell_surface_cut_and_overlap_nothing() {
+    let mut problems = Vec::new();
+    for lang in test_langs() {
+        assert!(lang.is_available() && !lang.is_built_in());
+        for screen in SCREENS {
+            shell_surfaces(lang, screen, &mut problems);
+            lock_surfaces(lang, screen, &mut problems);
+        }
+        dialog_surfaces(lang, &mut problems);
+    }
+    problems.dedup();
+    assert!(
+        problems.is_empty(),
+        "{} layout problems:\n{}",
+        problems.len(),
+        problems
+            .iter()
+            .take(120)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
+/// The audit sees the shell's texts at all (a broken recording would pass every surface).
+#[test]
+fn the_audit_records_the_texts_of_the_bar() {
+    let [long, _] = test_langs();
+    let mut h = Harness::shaped(
+        board_desktop(long, ThemeKind::Dark),
+        long,
+        ThemeKind::Dark,
+        Shape::default(),
+        SCREEN,
+    );
+    let (_, drawn) = audit::record(|| render(&mut h.bar, Size::new(SCREEN.w, 56.0)));
+    assert!(!drawn.texts.is_empty());
+}
