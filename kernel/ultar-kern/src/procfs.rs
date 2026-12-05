@@ -43,7 +43,7 @@ pub fn open(path: &str) -> Option<Node> {
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "geraet", "anzeige", "protokoll", "gruppen", "rechenzeit", "boot_slot", "gpu_busy_ns", "zeitplan", "wlan", "usb4"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
+            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "geraet", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "gpu_busy_ns", "zeitplan", "wlan", "usb4"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
             "verbund" => file(crate::verbund::text()),
             "geraet" => file(crate::geraet::text()),
             "anzeige" => file(crate::grafik::text()),
@@ -51,6 +51,8 @@ pub fn open(path: &str) -> Option<Node> {
             // resource groups: the tree with use and limits, the dynamic rules, leak counters
             "gruppen" => file(crate::groups::files::table()),
             "rechenzeit" => file(rechenzeit()),
+            // who every process is and what it may do: ids and kernel rights
+            "rechte" => file(rechte()),
             // the start as a timeline: kernel stages and the first program starts (ms since the kernel started)
             "zeitplan" => file(crate::kernspeed::timeline_text()),
             "wlan" => file(crate::drivers::gen_iwl::text()),
@@ -202,11 +204,12 @@ pub fn open(path: &str) -> Option<Node> {
                 // without end – the kernel stack ran over by megabytes into whatever lay below it
                 "exe" => exe_file(&p.exe).and_then(|f| crate::fs::open(&f)),
                 "status" => file(format!(
-                    "Name:\t{}\nState:\t{}\nPid:\t{}\nPPid:\t{}\nUid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\nVmRSS:\t{} kB\nThreads:\t{}\nvoluntary_ctxt_switches:\t{}\nnonvoluntary_ctxt_switches:\t{}\n",
+                    "Name:\t{}\nState:\t{}\nPid:\t{}\nPPid:\t{}\n{}VmRSS:\t{} kB\nThreads:\t{}\nvoluntary_ctxt_switches:\t{}\nnonvoluntary_ctxt_switches:\t{}\n",
                     p.name.rsplit('/').next().unwrap_or(""),
                     state_char(p.state),
                     p.pid,
                     p.ppid,
+                    status_ids(p.global),
                     p.pages * 4,
                     p.threads,
                     p.acct.0.waits,
@@ -229,6 +232,30 @@ fn rechenzeit() -> String {
     for p in all.iter() {
         let a = p.acct.0;
         s += &format!("{:>8} {:>11} {:>10} {:>10} {:>9} {:>6} {:>6} {}\n", p.pid, ms(a.run), ms(a.sys), a.runs, a.waits, p.threads, p.res, p.name.rsplit('/').next().unwrap_or(""));
+    }
+    s
+}
+
+/// Ids and rights (raw mask) of the thread group with kernel-wide id `global`; `None` once it is gone.
+fn identity(global: u64) -> Option<(crate::cred::Cred, u64)> {
+    proc::PROCS.lock().iter().find(|p| p.pid == global).map(|p| (p.g.iso.cred, p.g.iso.rights.bits()))
+}
+
+/// The lines `Uid:`, `Gid:` of `/proc/<pid>/status` as on Linux (real, effective, saved, file-system
+/// id) and `UltarRights:`, the kernel rights the process holds (hexadecimal mask, `isolation/rights.rs`).
+fn status_ids(global: u64) -> String {
+    let Some((c, rights)) = identity(global) else { return String::new() };
+    format!("Uid:\t{}\t{}\t{}\t{}\nGid:\t{}\t{}\t{}\t{}\nUltarRights:\t{rights:05x}\n", c.uid[0], c.uid[1], c.uid[2], c.uid[1], c.gid[0], c.gid[1], c.gid[2], c.gid[1])
+}
+
+/// `/proc/ultar/rechte`: every process the reader sees with its effective user and group id, its
+/// kernel rights (hexadecimal mask; `1ffff` = all) and its resource group – who still runs as root
+/// or with rights, at one look.
+fn rechte() -> String {
+    let mut s = String::from("     pid    uid    gid rechte gruppe name\n");
+    for p in proc::infos() {
+        let Some((c, rights)) = identity(p.global) else { continue };
+        s += &format!("{:>8} {:>6} {:>6} {:>6x} {:>6} {}\n", p.pid, c.euid(), c.egid(), rights, p.res, p.name.rsplit('/').next().unwrap_or(""));
     }
     s
 }

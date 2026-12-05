@@ -188,7 +188,7 @@ impl PermissionSet {
 
 /// Names of the kernel rights in bit order (the Ultar kernel's
 /// `PR_ULTAR_RIGHTS_*` bits, the same as `ultar_service::Right`).
-pub const KERNEL_RIGHT_NAMES: [&str; 16] = [
+pub const KERNEL_RIGHT_NAMES: [&str; 17] = [
     "mount",
     "net_admin",
     "load_driver",
@@ -205,6 +205,7 @@ pub const KERNEL_RIGHT_NAMES: [&str; 16] = [
     "camera",
     "cell_chown",
     "compute",
+    "device_nodes",
 ];
 
 /// The kernel right `sound`: the sound card's running streams `/dev/ultar/pcm`.
@@ -214,8 +215,9 @@ pub const KERNEL_SOUND: u64 = 1 << 12;
 pub const KERNEL_CAMERA: u64 = 1 << 13;
 
 /// Kernel rights no package can name: they belong to services fixed at the factory
-/// (`compute`: the model service alone, `ultar-init`), never to an app or a person's choice.
-pub const INTERNAL_RIGHTS: [&str; 1] = ["compute"];
+/// (`compute`: the model service alone; `device_nodes`: the seat service alone; `ultar-init`),
+/// never to an app or a person's choice.
+pub const INTERNAL_RIGHTS: [&str; 2] = ["compute", "device_nodes"];
 
 /// The bit mask of the kernel rights named in `names`; `None` for an
 /// unknown name and for a right that is internal to the system.
@@ -280,6 +282,7 @@ mod tests {
         // internal to the system: no package gets the GPU's compute node by naming the right
         assert_eq!(kernel_rights(&["compute".into()]), None);
         assert_eq!(kernel_rights(&["sound".into(), "compute".into()]), None);
+        assert_eq!(kernel_rights(&["device_nodes".into()]), None);
         assert_eq!(kernel_rights(&["sound".into()]), Some(KERNEL_SOUND));
         assert_eq!(kernel_rights(&["camera".into()]), Some(KERNEL_CAMERA));
         assert_eq!(KERNEL_RIGHT_NAMES.len(), ultar_service::Right::ALL.len());

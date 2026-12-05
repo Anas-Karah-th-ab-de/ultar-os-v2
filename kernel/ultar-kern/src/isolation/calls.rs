@@ -97,8 +97,8 @@ pub fn sys_prctl(option: u64, arg: u64) -> i64 {
         PR_CAPBSET_READ => Rights::from_linux_cap(arg).map(|r| holds(r) as i64).unwrap_or(0),
         PR_CAPBSET_DROP => {
             if let Some(r) = Rights::from_linux_cap(arg) {
-                // giving up CAP_CHOWN gives up the narrow chown of a cell as well
-                let extra = if arg == 0 { Rights::CELL_CHOWN.bits() } else { 0 };
+                // giving up CAP_CHOWN gives up the narrow chown of a cell and of device nodes as well
+                let extra = if arg == 0 { Rights::CELL_CHOWN.bits() | Rights::DEVICE_NODES.bits() } else { 0 };
                 with(|p| p.g.iso.rights.drop_mask(r.bits() | extra));
             }
             0

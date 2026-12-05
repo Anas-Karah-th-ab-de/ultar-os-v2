@@ -154,9 +154,10 @@ fn start_runtime(
     err: &mut dyn Write,
 ) -> Result<Runtime, i32> {
     let mut spec = ServiceSpec::new("ultar-devd-seat");
-    // Changing the owner of root's nodes is the one thing this program is for.
+    // Group and mode of root's device nodes are the one thing this program is for: on the Ultar
+    // kernel as its own user with the right for exactly that, on Linux (no rights) still as root.
     spec.hardening.allow_root = true;
-    spec.hardening.rights = Some(RightSet::of(&[Right::FileAdmin]));
+    spec.hardening.rights = Some(RightSet::of(&[Right::DeviceNodes]));
     if let Some(path) = &args.log_socket {
         spec.log = LoggerConfig::to(LogTarget::Socket(path.clone()));
     }

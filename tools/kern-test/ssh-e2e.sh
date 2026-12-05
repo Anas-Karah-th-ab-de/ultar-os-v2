@@ -6,7 +6,12 @@
 #   a) a command runs plus `uname`;  b) the exit code of a failing remote command arrives;
 #   c) scp of a 1 MiB random file up and back, sha256 equal;  d) sftp `ls`;
 #   e) a different key is rejected;  f) password auth is rejected;
-#   g) three connections one after another and two at the same time work.
+#   g) three connections one after another and two at the same time work;
+#   i) who the access is: listener and sessions are root with every kernel right (the developer's root shell,
+#      listed in system/core/ultar-init/tests/kernel_started.rs);
+#   j) the switch decides: a disk with program and key but no switch starts nothing and answers on no port (what
+#      a shipped system is); a disk switched on like a device (/data/ultar/entwickler/an, key in authorized_keys
+#      there) is reachable.
 # KERNPASSTHROUGH=1 / VIRTIO=0 / SHUTDOWN=0 as in other e2e tests. Verdict line: "SSH: ALLES OK".
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -163,6 +168,20 @@ else
   fi
 fi
 
+# i) who the access is. The kernel starts it as root with every right, in the system group; a session is the
+#    same. This is the documented state (kernel_started.rs): a change here must change the list.
+"${SSH[@]}" 'cat /proc/self/status; cat /proc/ultar/rechte' > "$WORK/wer.out" 2>/dev/null || true
+if grep -qP '^Uid:\t0\t0\t0\t0$' "$WORK/wer.out" && grep -qP '^UltarRights:\t1ffff$' "$WORK/wer.out"; then
+  ok "a session is root with every kernel right (Uid 0, UltarRights 1ffff)"
+else
+  bad "identity of a session ($(grep -aE 'Uid|UltarRights' "$WORK/wer.out" | tr '\n\t' '  '))"
+fi
+if grep -qE '^ *[0-9]+ +0 +0 +1ffff +1 ultar-sshd$' "$WORK/wer.out"; then
+  ok "the listener is root with every kernel right in the system group ($(grep -E ' ultar-sshd$' "$WORK/wer.out" | head -1 | tr -s ' '))"
+else
+  bad "identity of the listener ($(grep -a ' ultar-sshd' "$WORK/wer.out" | head -2 | tr '\n' ' '))"
+fi
+
 # g) three connections one after another and two at the same time
 seq_ok=1
 for i in 1 2 3; do
@@ -192,6 +211,76 @@ if [ "$closed" = 1 ] && grep -q "Entwickler-Zugang aus" "$WORK/aus.out"; then
 else
   bad "access still open after ultar-sshd aus ($(tr '\n' ' ' < "$WORK/aus.out" | head -c 120))"
 fi
+
+# j) the switch decides whether the kernel starts the access at all
+stop_qemu() {
+  kill "$QEMU" 2>/dev/null || true
+  for _ in $(seq 1 40); do kill -0 "$QEMU" 2>/dev/null || break; sleep 0.25; done
+  QEMU=""
+}
+boot() { # disk, log: the same machine and port forward as above
+  cp /usr/share/OVMF/OVMF_VARS_4M.fd "$WORK/vars.fd"; rm -f "$WORK/qemu.pid"
+  qemu-system-x86_64 -machine q35 -m "${MEM:-1024}" -smp "${SMP:-2}" -cpu max -display none -no-reboot \
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+    -drive if=pflash,format=raw,file="$WORK/vars.fd" \
+    -drive "file=$1,if=none,id=b,format=raw" -device virtio-blk-pci,drive=b \
+    -netdev "user,id=n,hostfwd=tcp:127.0.0.1:$PORT-:2222" -device virtio-net-pci,netdev=n \
+    -serial "file:$2" -monitor none -daemonize -pidfile "$WORK/qemu.pid"
+  QEMU=$(cat "$WORK/qemu.pid")
+}
+up() { # log: the kernel finished its start (the access would have been started before this line)
+  for _ in $(seq 1 300); do
+    if grep -aq '\[kern\] bereit nach' "$1" 2>/dev/null; then return 0; fi
+    kill -0 "$QEMU" 2>/dev/null || return 1
+    sleep 1
+  done
+  return 1
+}
+banner() { # what the port says first; empty when nothing listens in the guest
+  timeout 8 python3 -c 'import socket,sys
+s=socket.socket(); s.settimeout(5)
+try:
+    s.connect(("127.0.0.1",int(sys.argv[1]))); print(s.recv(32).decode("ascii","replace").strip())
+except OSError:
+    pass' "$PORT" 2>/dev/null || true
+}
+stop_qemu
+OHNE=$OUT/ultar-kern-ssh-e2e-ohne.img
+ROOT_MB="${ROOT_MB:-256}" ENTWICKLER=1 ENTWICKLER_SCHALTER=ohne ENTWICKLER_SCHLUESSEL="$KEY.pub" DISK="$OHNE" tools/kern-test/make-test-disk.sh >/dev/null
+boot "$OHNE" "$WORK/ohne.log"
+if up "$WORK/ohne.log"; then
+  sleep 10   # longer than the 2 s in which a started service would look at its switch
+  if grep -aq '\[entwickler\]' "$WORK/ohne.log"; then
+    bad "no switch: the kernel still started the access ($(grep -ao '\[entwickler\].*' "$WORK/ohne.log" | head -1))"
+  else
+    ok "no switch (program and key on the disk): the kernel does not start ultar-sshd"
+  fi
+  b="$(banner)"
+  if [ -z "$b" ] && ! "${SSH[@]}" -o ConnectTimeout=3 'true' 2>/dev/null; then
+    ok "no switch: port 2222 answers nothing, no session"
+  else
+    bad "no switch: the port answers ($b)"
+  fi
+else
+  bad "no switch: the kernel did not come up"; tail -20 "$WORK/ohne.log"
+fi
+stop_qemu
+DATEN=$OUT/ultar-kern-ssh-e2e-daten.img
+ROOT_MB="${ROOT_MB:-256}" ENTWICKLER=1 ENTWICKLER_SCHALTER=daten ENTWICKLER_SCHLUESSEL="$KEY.pub" DISK="$DATEN" tools/kern-test/make-test-disk.sh >/dev/null
+boot "$DATEN" "$WORK/daten.log"
+reached=0
+for _ in $(seq 1 300); do
+  if grep -aq '\[entwickler\] SSH-Zugang' "$WORK/daten.log" 2>/dev/null && \
+     "${SSH[@]}" -o ConnectTimeout=3 'true' 2>/dev/null; then reached=1; break; fi
+  kill -0 "$QEMU" 2>/dev/null || break
+  sleep 1
+done
+if [ "$reached" = 1 ] && "${SSH[@]}" 'id -u' 2>/dev/null | grep -qx 0 && banner | grep -q '^SSH-2.0-UltarOS'; then
+  ok "switched on like a device (/data/ultar/entwickler/an, key in authorized_keys): reachable, command runs"
+else
+  bad "switched on through /data/ultar/entwickler/an: not reachable"; tail -20 "$WORK/daten.log"
+fi
+rm -f "$OHNE" "$DATEN"
 
 if [ -n "${SSH_KEEP:-}" ]; then
   cp "$LOG" "$SSH_KEEP"; echo "SSH-KEEP: $LOG → $SSH_KEEP"

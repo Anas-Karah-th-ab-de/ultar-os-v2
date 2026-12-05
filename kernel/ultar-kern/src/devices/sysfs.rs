@@ -200,15 +200,15 @@ fn input_class(n: &str, rest: &[&str]) -> Option<Node> {
     }
 }
 
-/// The right a write to control file `path` needs: announcing an input node again (`uevent`) is
-/// file administration (the seat service); everything else is driver work.
+/// The right a write to control file `path` needs: announcing an input node again (`uevent`)
+/// belongs to looking after device nodes (the seat service); everything else is driver work.
 pub fn right_for(path: &str) -> crate::isolation::rights::Rights {
     if path == crate::crypt::CONTROL {
         crate::isolation::rights::Rights::RAW_DEVICE
     } else if path.starts_with("/sys/class/net/") || path == WLAN_CONTROL {
         crate::isolation::rights::Rights::NET_ADMIN
     } else if path.starts_with("/sys/class/") {
-        crate::isolation::rights::Rights::FILE_ADMIN
+        crate::isolation::rights::Rights::DEVICE_NODES
     } else {
         crate::isolation::rights::Rights::LOAD_DRIVER
     }

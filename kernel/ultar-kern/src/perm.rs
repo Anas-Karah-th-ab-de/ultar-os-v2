@@ -16,7 +16,8 @@
 //! gives nothing beyond owning root's files. The kernel's own trees (`/proc`, `/dev`, `/sys`) are
 //! not subject to modes; their gates are rights – except the device nodes below `/dev`: they have
 //! owner, group and mode like on Linux (devtmpfs; `fb0` and input nodes start as root `0600`, the
-//! others `0666`), changed with `FILE_ADMIN` only. Root owning a node gives no access by itself
+//! others `0666`), changed with `FILE_ADMIN`, or within narrow bounds with the right `DEVICE_NODES`
+//! (`perm/dev.rs`: group and mode only, never to the holder's own gain). Root owning a node gives no access by itself
 //! (raw devices need the right `RAW_DEVICE`, `FILE_ADMIN`, or group / other bits that grant it).
 //!
 //! In a cell (a confined view) without `FILE_ADMIN` no entry gets set-id bits (cleared silently), a
@@ -76,7 +77,7 @@ pub struct Attr {
 }
 
 mod dev;
-use dev::{dev_gate, raw_device};
+use dev::{dev_gate, node_admin, node_change, raw_device};
 pub use dev::{dev_node, rdev};
 
 /// Host path → attributes, for entries that do not store them on disk.
@@ -337,8 +338,8 @@ fn target(dirfd: i64, path: u64, follow: bool) -> Result<String, i64> {
     if of(&loc.host).is_none() {
         return Err(-ENOENT);
     }
-    // device nodes have modes; changing them is file administration
-    if exempt(&loc.host) && !(dev_node(&loc.host) && subject().1) {
+    // device nodes have modes; changing them is file administration, or the narrow right for it
+    if exempt(&loc.host) && !(dev_node(&loc.host) && (subject().1 || node_admin(&loc.host))) {
         return Err(-EPERM);
     }
     if loc.read_only {
@@ -361,6 +362,10 @@ fn fd_path(fd: u64) -> Result<String, i64> {
 fn chmod_host(path: &str, mode: u64) -> i64 {
     let (cred, admin, _) = subject();
     let Some(a) = of(path) else { return -ENOENT };
+    if !admin && node_admin(path) {
+        let new = Attr { mode: a.mode & S_IFMT | mode as u32 & 0o777, ..a };
+        return set_node(path, &a, new, &cred);
+    }
     // a cell holding `CELL_CHOWN` may also change the mode of what it handed to another owner on its
     // own writable mounts (as `chown`): unpacking an archive sets the owner first, then the mode –
     // the Linux component's installation failed at its first file owned by someone else
@@ -372,6 +377,16 @@ fn chmod_host(path: &str, mode: u64) -> i64 {
     0
 }
 
+/// A holder of `DEVICE_NODES` changes a device node from `old` to `new` – only within what
+/// [`node_change`] allows (`EPERM` otherwise).
+fn set_node(path: &str, old: &Attr, new: Attr, cred: &Cred) -> i64 {
+    if !node_change(old, &new, cred) {
+        return -EPERM;
+    }
+    store(path, new);
+    0
+}
+
 /// Owner changes need `FILE_ADMIN`; the owner itself may hand the entry to a group it belongs to.
 /// A cell holding `CELL_CHOWN` may change both on its own writable mounts ([`cell_owns`]).
 /// Without `FILE_ADMIN` the set-id bits are cleared, as on Linux.
@@ -379,6 +394,9 @@ fn chown_host(path: &str, uid: u32, gid: u32) -> i64 {
     let (cred, admin, _) = subject();
     let Some(a) = of(path) else { return -ENOENT };
     let (new_uid, new_gid) = (if uid == KEEP { a.uid } else { uid }, if gid == KEEP { a.gid } else { gid });
+    if !admin && node_admin(path) {
+        return set_node(path, &a, Attr { uid: new_uid, gid: new_gid, ..a }, &cred);
+    }
     let own_group_only = cred.euid() == a.uid && new_uid == a.uid && (new_gid == a.gid || cred.in_group(new_gid));
     if !admin && !own_group_only && !cell_owns(path) {
         return -EPERM;

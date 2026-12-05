@@ -67,11 +67,15 @@ camerad = 846
 # front. A user of its own since the kernel's group bound is 48: personal data, readable by no other
 # service's process. With it the bus daemon is in 34 groups.
 contactsd = 847
+# The seat's device nodes (ultar-devd-seat, service `seat`): the one holder of the kernel right
+# device_nodes. Not a member of the group seat (812) or of any other: the kernel refuses to hand
+# a node to a group of the holder itself.
+seatd = 848
 nobody = 65534
 
 [groups]
 # The seat's device nodes (input events, display): root:seat 0660, set by
-# ultar-devd-seat (rootfs/etc/ultar/devd-seat.toml).
+# ultar-devd-seat (user seatd 848, rootfs/etc/ultar/devd-seat.toml).
 seat = 812
 # The sound cards' control devices (root:audio 0660); member: the audio service.
 audio = 830
