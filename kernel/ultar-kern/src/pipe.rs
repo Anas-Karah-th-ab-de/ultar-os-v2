@@ -87,6 +87,18 @@ impl Pipe {
     }
 
     /// Empty pipe in packet mode: every [`Pipe::push_packet`] is read back as one message.
+    /// The key threads waiting for this pipe watch (`waitkey`).
+    pub fn key(&self) -> crate::waitkey::Key {
+        crate::waitkey::Key::at(self)
+    }
+
+    /// Something a waiter looks at changed – bytes, room, an end closed or shut down: its
+    /// waiters look again. Call it after the change. Everything in this file that changes the
+    /// buffer does; who changes the counts of open ends (`readers`, `writers`) calls it himself.
+    pub fn changed(&self, src: crate::kernspeed::Src) {
+        self.key().changed(src);
+    }
+
     pub fn packets(cap: u64) -> Arc<Pipe> {
         let p = Pipe::with_capacity(cap);
         *p.lens.lock() = Some(VecDeque::new());
@@ -106,6 +118,7 @@ impl Pipe {
         }
         b.extend(data);
         lens.push_back(data.len() as u32);
+        self.changed(crate::kernspeed::Src::PipeIn);
         true
     }
 
@@ -115,6 +128,7 @@ impl Pipe {
     /// Descriptors that travel with the bytes taken are dropped (a plain `read` discards them).
     pub fn take(&self, buf: &mut VecDeque<u8>, max: usize) -> Option<alloc::vec::Vec<u8>> {
         let out = self.take_bytes(buf, max)?;
+        self.changed(crate::kernspeed::Src::PipeOut);
         let end = self.taken.fetch_add(out.len() as u64, Ordering::SeqCst) + out.len() as u64;
         let mut r = self.rights.lock();
         while r.front().is_some_and(|e| e.0 < end) {
@@ -137,6 +151,7 @@ impl Pipe {
             limit = limit.min((next.0 - start) as usize);
         }
         let out = self.take_bytes(buf, limit)?;
+        self.changed(crate::kernspeed::Src::PipeOut);
         self.taken.fetch_add(out.len() as u64, Ordering::SeqCst);
         let fds = if i == 1 { r.pop_front().map(|e| e.1).unwrap_or_default() } else { alloc::vec::Vec::new() };
         Some((out, fds))
@@ -190,6 +205,7 @@ impl Pipe {
     /// Shut this direction down (see `shut`).
     pub fn shut_down(&self) {
         self.shut.store(true, Ordering::SeqCst);
+        self.changed(crate::kernspeed::Src::PipeEnd);
     }
 
     /// Whether nobody will write any more: no writing end is open, or the direction was shut down.
@@ -216,6 +232,7 @@ impl Pipe {
             return None;
         }
         self.cap.store(cap, Ordering::Relaxed);
+        self.changed(crate::kernspeed::Src::PipeEnd);
         Some(cap)
     }
 
@@ -256,6 +273,7 @@ impl Pipe {
         }
         // from a slice the queue copies in bulk
         b.extend(&data[..n]);
+        self.changed(crate::kernspeed::Src::PipeIn);
         Ok(n)
     }
 }

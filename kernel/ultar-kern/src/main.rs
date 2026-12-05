@@ -89,6 +89,7 @@ mod uds;
 mod verbund;
 mod vmplace;
 mod waitid;
+mod waitkey;
 mod wachhund;
 mod werkstatt;
 

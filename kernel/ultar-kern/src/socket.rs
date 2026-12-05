@@ -23,9 +23,6 @@ pub const ETIMEDOUT: i64 = 110;
 pub const ECONNRESET: i64 = 104;
 pub const EADDRINUSE: i64 = 98;
 
-/// erhöht sich bei jedem Netzereignis (weckt Wartende)
-pub static GEN: AtomicU64 = AtomicU64::new(0);
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tcp {
     Closed,
@@ -604,7 +601,7 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
                         _ => false,
                     });
                     if stored {
-                        GEN.fetch_add(1, Ordering::Relaxed);
+                        bump_from(crate::kernspeed::Src::Udp);
                     }
                 }
             } else if dp == crate::verbund::UDP_PORT && ns == netns::HOST {
@@ -632,7 +629,7 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
     let win = u16::from_be_bytes([seg[14], seg[15]]) as u32;
     let data = &seg[off..];
     let mut ss = SOCKS.lock();
-    GEN.fetch_add(1, Ordering::Relaxed);
+    bump_from(crate::kernspeed::Src::Tcp);
     let id = ss.iter().find(|(_, s)| !s.udp && s.lport == dp && s.rport == sp && s.rip == src && s.st != Tcp::Listen && s.sees(ns, src)).map(|(k, _)| *k);
     let Some(id) = id else {
         // neue Verbindung an einem lauschenden Socket?
@@ -820,7 +817,7 @@ fn retransmit() {
             s.err = -ETIMEDOUT;
             s.st = Tcp::Closed;
             s.fin_rcvd = true;
-            GEN.fetch_add(1, Ordering::Relaxed);
+            bump_from(crate::kernspeed::Src::TcpTimeout);
             if s.parent.is_some() {
                 dead.push(*id);
             }
@@ -1154,25 +1151,26 @@ pub fn list() -> Vec<alloc::string::String> {
         .collect()
 }
 
-/// Ereignis melden (Rohr beschrieben/geschlossen) – weckt Wartende
-pub fn bump() {
-    GEN.fetch_add(1, Ordering::Relaxed);
+/// Reports an event of a source without a key of its own (`waitkey`): a packet for a socket, a
+/// pipe written or closed. `src` says who reports it (`/proc/ultar/gruppen`, line `ereignisse`).
+pub fn bump_from(src: crate::kernspeed::Src) {
+    crate::waitkey::Key::UNSORTED.changed(src);
 }
 
 /// Events of streaming devices passed on and held back by [`bump_paced`].
 static PACED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
-/// A streaming device (sound card, camera) finished a packet. Every [`bump`] makes every waiting
-/// thread of the system look again, and a stream brings a packet each millisecond or more: passed
+/// A streaming device (sound card, camera) finished a packet. Each report makes the threads waiting
+/// for `key` look again and a wake pass run, and a stream brings a packet each millisecond or more: passed
 /// on at most once in `ms` (`last`: the device class's time of the last one, in ms since start).
 /// The stream goes on, so what is held back is seen with the next packet after that time.
-pub fn bump_paced(last: &AtomicU64, ms: u64) {
+pub fn bump_paced(last: &AtomicU64, ms: u64, key: crate::waitkey::Key, src: crate::kernspeed::Src) {
     let now = crate::arch::uptime_ms();
     let was = last.load(Ordering::Relaxed);
     let pass = now.saturating_sub(was) >= ms && last.compare_exchange(was, now, Ordering::Relaxed, Ordering::Relaxed).is_ok();
     PACED[!pass as usize].fetch_add(1, Ordering::Relaxed);
     if pass {
-        bump();
+        key.changed(src);
     }
 }
 
@@ -1181,6 +1179,8 @@ pub fn paced() -> (u64, u64) {
     (PACED[0].load(Ordering::Relaxed), PACED[1].load(Ordering::Relaxed))
 }
 
-pub fn gen() -> u64 {
-    GEN.load(Ordering::Relaxed)
+/// How the sources without a key of their own stand (`waitkey`): what a wait for a socket remembers
+/// before it looks.
+pub fn gen() -> crate::waitkey::Seen {
+    crate::waitkey::Key::UNSORTED.seen()
 }

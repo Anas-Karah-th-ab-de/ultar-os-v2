@@ -486,8 +486,7 @@ fn to_owner(m: &[u8]) {
     let owner = OWNER.lock().as_ref().and_then(|w| w.upgrade());
     match owner {
         Some(p) => {
-            p.push_packet(m);
-            crate::socket::bump(); // weckt den Besitzer aus poll()
+            p.push_packet(m); // (wakes the owner out of poll())
         }
         None => crate::rtnl::multicast(GRP_MLME, m),
     }

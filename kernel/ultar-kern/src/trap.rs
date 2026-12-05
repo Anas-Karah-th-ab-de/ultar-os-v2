@@ -365,6 +365,8 @@ extern "sysv64" fn ultar_to_user() {
     crate::paging::mark::leave();
     crate::acct::leave();
     crate::apic::to_user();
+    // an event this core reported and no wake pass since: a sleeping core runs one (proc/nap.rs)
+    crate::proc::nap::to_user();
 }
 
 #[no_mangle]
