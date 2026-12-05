@@ -11,6 +11,8 @@ pub use spool::Spool;
 
 pub struct Ext4 {
     pub disk: usize,
+    /// This file system's number in the block cache ([`CACHE`], `Key::owner`).
+    id: u64,
     pub part: u64,
     bs: u64,
     ipg: u64,
@@ -24,6 +26,55 @@ pub struct Ext4 {
 
 /// At most this many descriptor blocks stay cached (256 × 4 KiB = 1 MiB, 16384 groups at 64 bytes).
 const GD_CACHE_MAX: usize = 256;
+
+/// Most bytes the metadata cache holds (inode table, directory, extent and indirect blocks of all
+/// mounted ext4 file systems together).
+const CACHE_LIMIT: usize = 4 << 20;
+/// A read of more than this many bytes goes past the cache (a huge directory would push out
+/// everything else).
+const CACHE_RUN_MAX: usize = CACHE_LIMIT / 8;
+
+/// Metadata blocks read from the disks (`OFFEN-PLAN.md` 3.12): resolving a path reads every
+/// component's inode and directory from here instead of from the disk.
+///
+/// It stays equal to the disk: every write of a block device drops the entries it overlaps
+/// ([`disk_written`], called by `driver::write_dev` before the write, with the lock of the block
+/// devices held), a raw write through a device node drops everything ([`cache_clear`]); and what
+/// a reader read from the disk is inserted while that reader still holds the same lock
+/// ([`Ext4::meta_blocks`]), so no write can come between its read and its insert. Order of the
+/// locks: `driver::BLOCK`, then this one.
+static CACHE: spin::Mutex<ultar_ext4::cache::BlockCache> = spin::Mutex::new(ultar_ext4::cache::BlockCache::new(CACHE_LIMIT));
+/// Next [`Ext4::id`].
+static NEXT_ID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
+
+/// Sectors `lba..` (in the device's sectors of `sector_size` bytes) of block device `disk` are
+/// written now, `bytes` long: drops the cached blocks they touch. Call with `driver::BLOCK` held.
+pub fn disk_written(disk: usize, lba: u64, bytes: usize, sector_size: usize) {
+    let scale = (sector_size as u64 / ultar_ext4::cache::SECTOR).max(1);
+    let count = (bytes as u64).div_ceil(ultar_ext4::cache::SECTOR);
+    CACHE.lock().written(disk as u64, lba.saturating_mul(scale), count);
+}
+
+/// A write of unknown reach (a raw device node, which may lie beneath an encrypted or logical
+/// volume): drops the whole metadata cache.
+pub fn cache_clear() {
+    CACHE.lock().clear();
+}
+
+/// `/proc/ultar/ext4`: the metadata cache's counters since the start.
+pub fn cache_text() -> String {
+    let s = CACHE.lock().stats();
+    alloc::format!(
+        "zwischenspeicher eintraege {} bytes {} grenze {} treffer {} fehlgriffe {} verworfen_schreiben {} verdraengt {}\n",
+        s.entries, s.bytes, CACHE_LIMIT, s.hits, s.misses, s.dropped, s.evicted
+    )
+}
+
+impl Drop for Ext4 {
+    fn drop(&mut self) {
+        CACHE.lock().drop_owner(self.id);
+    }
+}
 
 /// Where a file lies on the disk.
 pub struct Layout {
@@ -79,11 +130,43 @@ impl Ext4 {
         let dsize = if incompat & 0x80 != 0 { le16(&sb, 254).max(32) } else { 32 };
         let first = le32(&sb, 20);
         let isize = if le32(&sb, 76) >= 1 { le16(&sb, 88) } else { 128 };
-        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, gdt: first + 1, gd_cache: spin::Mutex::new(Vec::new()) })
+        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, gdt: first + 1, gd_cache: spin::Mutex::new(Vec::new()), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
     }
 
     fn read_blocks(&self, b: u64, n: u64) -> Option<Vec<u8>> {
         rd(self.disk, self.part + b * self.bs / 512, (n * self.bs) as usize)
+    }
+
+    /// `n` metadata blocks from disk block `b` on, through [`CACHE`]: from there when all of
+    /// them are cached, else read from the disk in one request and kept (when the run is small
+    /// enough). The insert happens under the lock of the block devices that the read held, so a
+    /// write – which drops its blocks under the same lock – cannot come between the two.
+    fn meta_blocks(&self, b: u64, n: u64) -> Option<Vec<u8>> {
+        let bs = self.bs as usize;
+        let total = n as usize * bs;
+        let key = |k: u64| ultar_ext4::cache::Key { dev: self.disk as u64, sector: self.part + (b + k) * self.bs / 512, owner: self.id };
+        let cacheable = total <= CACHE_RUN_MAX;
+        if cacheable {
+            let mut out = crate::mem::try_vec(total)?;
+            let mut c = CACHE.lock();
+            let all = (0..n).all(|k| c.get(key(k), |d| out[k as usize * bs..][..bs].copy_from_slice(d)).is_some());
+            if all {
+                return Some(out);
+            }
+        }
+        let mut buf = crate::mem::try_vec(total.div_ceil(512) * 512)?;
+        let mut bl = crate::driver::BLOCK.lock();
+        crate::driver::read_dev(&mut bl, self.disk, self.part + b * self.bs / 512, &mut buf).ok()?;
+        if cacheable {
+            let mut c = CACHE.lock();
+            for k in 0..n {
+                let Some(mut one) = crate::mem::try_vec(bs) else { break };
+                one.copy_from_slice(&buf[k as usize * bs..][..bs]);
+                c.insert(key(k), one);
+            }
+        }
+        drop(bl);
+        Some(buf)
     }
 
     /// A group descriptor block, from the cache when it was read before.
@@ -143,7 +226,7 @@ impl Ext4 {
             table |= le32(&d, o + 0x28) << 32;
         }
         let ioff = idx * self.isize;
-        let b = self.read_blocks(table + ioff / self.bs, 1)?;
+        let b = self.meta_blocks(table + ioff / self.bs, 1)?;
         let i = &b[(ioff % self.bs) as usize..];
         let mut block = [0u8; 60];
         block.copy_from_slice(&i[40..100]);
@@ -169,7 +252,7 @@ impl Ext4 {
                 out.push((le32(e, 0), le32(e, 8) | le16(e, 6) << 32, len, uninit));
             } else {
                 let leaf = le32(e, 4) | le16(e, 8) << 32;
-                if let Some(b) = self.read_blocks(leaf, 1) {
+                if let Some(b) = self.meta_blocks(leaf, 1) {
                     self.extents(&b, out, depth + 1);
                 }
             }
@@ -182,7 +265,7 @@ impl Ext4 {
             *logical += per.pow(level);
             return;
         }
-        let Some(b) = self.read_blocks(blk, 1) else { return };
+        let Some(b) = self.meta_blocks(blk, 1) else { return };
         for k in 0..per as usize {
             if *logical >= max {
                 return;
@@ -201,6 +284,12 @@ impl Ext4 {
 
     /// ganzen Inhalt lesen (höchstens `limit` Bytes)
     pub fn read(&self, ino: &Inode, limit: u64) -> Vec<u8> {
+        self.read_with(ino, limit, false)
+    }
+
+    /// Like [`Ext4::read`]; `meta`: the content is metadata (a directory, a link's target) and
+    /// goes through the cache ([`Ext4::meta_blocks`]), file data does not.
+    fn read_with(&self, ino: &Inode, limit: u64, meta: bool) -> Vec<u8> {
         let size = ino.size.min(limit) as usize;
         // the whole file is read into memory: without memory for it the file reads as empty
         let Some(mut out) = crate::mem::try_vec(size) else { return Vec::new() };
@@ -240,7 +329,8 @@ impl Ext4 {
                 if s >= size {
                     break;
                 }
-                if let Some(b) = self.read_blocks(pb + done, n) {
+                let b = if meta { self.meta_blocks(pb + done, n) } else { self.read_blocks(pb + done, n) };
+                if let Some(b) = b {
                     let m = b.len().min(size - s);
                     out[s..s + m].copy_from_slice(&b[..m]);
                 }
@@ -252,7 +342,7 @@ impl Ext4 {
 
     /// Verzeichniseinträge: (Name, Inode-Nummer, Typ)
     pub fn list(&self, dir: &Inode) -> Vec<(String, u64, u8)> {
-        let data = self.read(dir, 64 << 20);
+        let data = self.read_with(dir, 64 << 20, true);
         let mut out = Vec::new();
         let mut o = 0usize;
         while o + 8 <= data.len() {
@@ -275,7 +365,7 @@ impl Ext4 {
     }
 
     fn link_target(&self, ino: &Inode) -> String {
-        let d = if ino.size < 60 && ino.flags & 0x80000 == 0 { ino.block[..ino.size as usize].to_vec() } else { self.read(ino, 4096) };
+        let d = if ino.size < 60 && ino.flags & 0x80000 == 0 { ino.block[..ino.size as usize].to_vec() } else { self.read_with(ino, 4096, true) };
         String::from_utf8_lossy(&d).into_owned()
     }
 

@@ -1,0 +1,75 @@
+# Ultar-Kern – ext4 (Lesen, Schreiben, Zwischenspeicher für Metadaten)
+
+Stand: 05.12.2026 · geprüft gegen `main` ddef2a80 · Beleg: QEMU (Zwischenspeicher: `zell-ext4.sh`, `rechte-ext4.sh`, `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, 05.12.2026); Gerät: Messung offen (3.12)
+
+## Zweck
+
+Der Kern liest und schreibt ext4 selbst (`ultar-compat` als `/`, `ultar-data` als `/data`, weitere Platten unter
+`/media`). Dieses Dokument beschreibt den Aufbau und den Zwischenspeicher für Metadaten, der eine Pfadauflösung
+ohne Plattenzugriff je Pfadteil erlaubt (`OFFEN-PLAN.md` 3.12: am Gerät 33 NVMe-Unterbrechungen je `stat`).
+
+## Aufbau
+
+| Datei | Inhalt |
+|---|---|
+| `kernel/ultar-kern/src/ext4.rs` | Superblock, Gruppendeskriptoren, Inodes, Extent-Bäume und Blockzeiger, Verzeichnisse, Verknüpfungen; Schreiben ohne Journal mit allen Prüfsummen; der Zwischenspeicher `CACHE` und seine Anbindung (`meta_blocks`, `disk_written`, `cache_clear`, `cache_text`) |
+| `kernel/ultar-kern/src/ext4/spool.rs` | große Dateien stückweise (siehe 3.9) |
+| `drivers/kernel/ext4` (Crate `ultar-ext4`, `no_std`) | reine Logik mit Host-Tests: Blockläufe großer Dateien und `cache::BlockCache` (begrenzter LRU-Speicher, Ungültigmachen beim Schreiben) |
+| `kernel/ultar-kern/src/driver.rs` | `write_dev` meldet jeden Schreibvorgang an `ext4::disk_written` |
+| `kernel/ultar-kern/src/rawpart.rs` | Schreiben über einen Geräteknoten leert den Zwischenspeicher ganz (`ext4::cache_clear`) |
+| `/proc/ultar/ext4` | Zähler des Zwischenspeichers |
+
+Zwei Zwischenspeicher:
+
+- **Gruppendeskriptoren** (`gd_cache`, je Dateisystem, höchstens 256 Blöcke): beim Schreiben über `put_block`
+  durchgeschrieben.
+- **Metadaten-Blöcke** (`CACHE`, einer für alle eingehängten ext4, höchstens 4 MiB, LRU): Blöcke der Inode-Tabellen,
+  Verzeichnisblöcke, Extent-Baum- und Indirekt-Blöcke und das Ziel langer Verknüpfungen. Dateidaten gehen daran
+  vorbei. Ein Lesevorgang über mehr als 512 KiB (ein sehr großes Verzeichnis) wird nicht aufgenommen.
+  Schlüssel: Gerät, erster Sektor (512 Byte), Nummer des Dateisystems (je `Ext4::probe` neu; `Drop` entfernt seine
+  Einträge, damit ein später an derselben Geräte-Nummer erkanntes Dateisystem nichts Fremdes sieht).
+
+## Verhalten und Grenzen
+
+**Gleichheit mit der Platte.** Der Zwischenspeicher macht ungültig statt durchzuschreiben:
+
+1. Jeder Schreibvorgang auf ein Blockgerät über `driver::write_dev` entfernt **vor** dem Schreiben alle Einträge,
+   die die geschriebenen Sektoren überlappen – gleich welches Dateisystem sie gelesen hat und auf welchem Weg der
+   Schreiber kam (Inode-Update `put_inode`, Verzeichniseintrag `dir_add`/`dir_remove`, `rename`, `unlink`, `mkdir`,
+   `link`, `symlink`, `set_attr`, Kürzen und Neuschreiben über `set_data`, Bitmaps, Extent-Bäume, `spool.rs`).
+   Alle diese Wege enden in `ext4::wr` → `write_dev`.
+2. Ein Schreiben über einen Geräteknoten (`rawpart::write_at`, z. B. Werkzeuge auf `/dev/…`) kann unter einer
+   verschlüsselten oder logischen Platte liegen, deren Sektor-Nummern anders zählen: es leert den Zwischenspeicher
+   ganz. Der FAT-Schreibweg (`fs.rs`, Überschreiben an Ort und Stelle) meldet seine Sektoren ebenfalls.
+3. Ein Leser, der Blöcke nicht im Zwischenspeicher fand, liest sie unter der Sperre der Blockgeräte
+   (`driver::BLOCK`) und nimmt sie auf, **bevor** er diese Sperre freigibt. Schreiber halten dieselbe Sperre vom
+   Ungültigmachen bis zum Ende des Schreibens. Darum kann kein Schreiben zwischen Lesen und Aufnehmen liegen, und
+   kein veralteter Inhalt kommt nach dem Ungültigmachen zurück. Reihenfolge der Sperren: `BLOCK`, dann `CACHE`.
+4. Ein Treffer liest ohne `BLOCK`: läuft gleichzeitig ein Schreiben derselben Blöcke, sieht der Leser den Stand
+   davor – wie ein Lesen, das vor dem Schreiben kam. Nach dem Ende von `write_dev` sieht jeder Leser den neuen
+   Stand.
+
+Grenzen: Schreibwege, die an `write_dev` und `rawpart` vorbei direkt `BlockDev::write` rufen, gibt es außer dem
+FAT-Weg und der Verschlüsselung (sie schreibt die Sektoren unter einer Abbildung, deren eigene Einträge `write_dev`
+schon entfernt hat) nicht; ein neuer solcher Weg muss `ext4::disk_written` rufen. Die Rechnung nimmt
+512-Byte-Sektoren an wie der Rest von `ext4.rs`; bei anderer Sektorgröße wird hochgerechnet.
+
+## Prüfung
+
+- Host: `cargo test --manifest-path drivers/kernel/ext4/Cargo.toml` – 18 Tests, davon 8 für den Zwischenspeicher
+  (Treffer, Ersetzen, Obergrenze und LRU, zu große Blöcke, genaues Überlappen beim Schreiben, alle Besitzer und
+  gemischte Blockgrößen, `drop_owner`/`clear`, Rand bei `u64::MAX`). 05.12.2026: alle bestanden.
+- QEMU (TCG, SMP=2, 05.12.2026, Zweig `offen/3.12-ext4-cache`): `zell-ext4.sh`, `rechte-ext4.sh`,
+  `EXT4_BLOCK=1024 ext4-durable.sh`, `EXT4_BLOCK=4096 ext4-durable.sh`, `ext4-gross.sh`, `ext4-grow.sh` – alle
+  „ALLES OK“, e2fsck sauber.
+- Zähler in QEMU nach `ext4test write` auf einer 700-MiB-Platte: 2694 Treffer, 684 Fehlgriffe, 678 durch Schreiben
+  verworfene Einträge (`/proc/ultar/ext4`).
+- Am Gerät nicht gemessen: Unterbrechungen je `stat`, Rechenzeit von `ultar-voiced` (3.12).
+
+## Offen
+
+- `OFFEN-PLAN.md` 3.12 (Messung am Gerät), 3.9, 3.11.
+
+## Verlauf
+
+- 05.12.2026: Zwischenspeicher für Metadaten-Blöcke (`CACHE`) und Zähler `/proc/ultar/ext4`; Dokument angelegt.

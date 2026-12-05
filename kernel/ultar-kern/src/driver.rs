@@ -76,6 +76,9 @@ pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [
 /// Writes sectors of device `disk` (a mapped device encrypts to the device beneath).
 pub fn write_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8]) -> Result<()> {
     let dev = bl.get_mut(disk).ok_or_else(|| String::from("no such device"))?;
+    // the ext4 metadata cache drops what this write changes (before it, under this lock: a
+    // reader cannot put the old content back in between, `ext4::CACHE`)
+    crate::ext4::disk_written(disk, lba, data.len(), dev.sector_size());
     match dev.mapping() {
         None => dev.write(lba, data),
         Some(m) => m.write(bl, lba, data),

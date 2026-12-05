@@ -9,7 +9,9 @@
 //!   copied, and where its last, partly filled block lies;
 //! * [`push_run`]: new blocks join the runs of the file (one extent holds [`EXTENT_MAX`] blocks);
 //! * [`map_blocks`], [`span`]: the disk blocks behind a range of bytes;
-//! * [`new_runs`]: the blocks that were added, to give them back when the file is not finished.
+//! * [`new_runs`]: the blocks that were added, to give them back when the file is not finished;
+//! * [`cache::BlockCache`]: the bounded cache of metadata blocks (inodes, directories) and how a
+//!   write drops what it touched.
 //!
 //! A *run* is `(first disk block, number of blocks)`; the runs of a file are kept in file order
 //! without holes, so the position of a run in the file is the sum of the runs before it.
@@ -23,6 +25,9 @@ extern crate alloc;
 
 use alloc::vec::Vec;
 
+pub mod cache;
+#[cfg(test)]
+mod cache_tests;
 #[cfg(test)]
 mod tests;
 
