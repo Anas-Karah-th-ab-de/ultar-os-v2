@@ -63,7 +63,7 @@ permission on `connect`, `chmod`/`chown` without effect, `bind` created no file,
 | read-only ext4 | the inode (read only; `chmod`/`chown` → `EROFS`) | – |
 | tmpfs (private trees) and RAM layer (incl. the overlay over the read-only FAT) | kernel table `perm::ATTRS` (host path → mode/uid/gid), dropped with the entry or the tree | no (like the data) |
 | `/proc`, `/sys`, the directories of `/dev` (kernel trees) | none: their gates are rights; `chmod`/`chown` → `EPERM` | – |
-| device nodes below `/dev` (`fb0`, `input/event*`, `null`, …) | kernel table `perm::ATTRS`; defaults root `0600` (`fb0`, input nodes) / `0666` (others); `chmod`/`chown` only with `FILE_ADMIN` (`kernel-compositor-gaps.md` §4) | no (`ultar-devd-seat` sets them at every start) |
+| device nodes below `/dev` (`fb0`, `input/event*`, `null`, …) | kernel table `perm::ATTRS`; defaults root `0600` (`fb0`, input nodes) / `0666` (others); `chmod`/`chown` only with `FILE_ADMIN` (`kernel-compositor-gaps.md`, Device nodes) | no (`ultar-devd-seat` sets them at every start) |
 | FAT files without an entry in the table | reported as before: root, `0755` | – |
 
 * New entries: type | (`mode & ~umask`), owner = effective uid/gid of the creator (links `0777`). Entries made
