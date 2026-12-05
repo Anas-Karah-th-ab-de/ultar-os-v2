@@ -116,6 +116,7 @@ E610: Erkennung, interne Schleife, MSI-X.
 
 ## 6. Was auf `main` ist (Bausteine)
 
+- **Büro (PDF, Textverarbeitung, Tabellen) und Anrufe: fertig** – Aussage des Inhabers vom 05.12.2026; so auch auf der Webseite. Beleg im Repo bisher: Linux-Tests (`integration/ultar-doc.md`, `ultar-sheet.md`, `ultar-pdf.md`); ein Lauf am Gerät ist nicht festgehalten (OFFEN-PLAN 9.14).
 Am 05.12.2026 gegen den Abbild-Bau geprüft: jedes genannte Programm steht in `PROGRAMS`, jeder Dienst in
 `SERVICES_UP` von `tools/vm/make-vmware.sh` (Stichprobe je Zeile; Ausnahmen stehen dabei). Belegstufe: gebaut –
 was davon gelaufen ist, steht in den Abschnitten 1–3.
