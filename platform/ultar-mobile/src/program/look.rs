@@ -95,17 +95,13 @@ mod tests {
 
     #[test]
     fn b3_the_theme_in_effect_wins_over_the_start_flag() {
-        let mut f = Follow::default();
-        assert_eq!(f.theme(ThemeKind::Light), ThemeKind::Light, "not told yet");
+        let mut f = Follow::starting(ThemeKind::Light);
+        assert_eq!(f.theme(), ThemeKind::Light, "not told yet");
         assert!(f.apply(keys::THEME_EFFECTIVE, &text("dark")), "first word");
-        assert_eq!(
-            f.theme(ThemeKind::Light),
-            ThemeKind::Dark,
-            "--light no more"
-        );
+        assert_eq!(f.theme(), ThemeKind::Dark, "--light no more");
         assert!(f.apply(keys::THEME_EFFECTIVE, &text("light")));
         let mut env = PaintEnv::new(ultar_ui::Lang::Ar, ThemeKind::Dark);
-        f.put(&mut env, ThemeKind::Dark);
+        f.put(&mut env);
         assert_eq!(env.theme, ThemeKind::Light);
         assert!(
             !f.apply(keys::THEME, &text("dark")),
