@@ -28,16 +28,33 @@ pub struct PerCpu {
     pub denied: u64,
     /// 80: error number a lower layer wants the running system call to report (0 = none)
     pub errno: u64,
+    /// 88: KPTI: Ende des Eintrittsstapels dieses Kerns (TSS.RSP0; der Rücksprung legt den
+    /// `iretq`-Rahmen dorthin, bevor er auf die Benutzer-Sicht umschaltet)
+    pub eintritt_top: u64,
+    /// 96: KPTI mit PCID: die Übersetzungen der Benutzer-Kennung sind veraltet – der nächste
+    /// Rücksprung lädt CR3 ohne NOFLUSH (nach Wechsel des Adressraums, Shootdown, `invlpg`)
+    pub benutzer_flush: u64,
 }
 
-pub static mut CPUS: [PerCpu; MAXCPU] = [const { PerCpu { user_rsp: 0, kstack_top: 0, current: 0, sched_ctx: 0, id: 0, this: 0, sys_rip: 0, charge: 0, fallible: 0, denied: 0, errno: 0 } }; MAXCPU];
+// Liegt auf eigenen Seiten: mit KPTI liest `ultar_syscall` hier (über GS), noch bevor die
+// Kern-Sicht geladen ist. Nichts hier ist geheim (Zeiger auf Kernstapel, Nummern).
+pub static mut CPUS: crate::kpti::Eigen<[PerCpu; MAXCPU]> = crate::kpti::Eigen([const { PerCpu { user_rsp: 0, kstack_top: 0, current: 0, sched_ctx: 0, id: 0, this: 0, sys_rip: 0, charge: 0, fallible: 0, denied: 0, errno: 0, eintritt_top: 0, benutzer_flush: 0 } }; MAXCPU]);
+
+const _: () = assert!(core::mem::offset_of!(PerCpu, kstack_top) == 8 && core::mem::offset_of!(PerCpu, eintritt_top) == 88 && core::mem::offset_of!(PerCpu, benutzer_flush) == 96);
+
+/// Die Seiten der Daten je Kern (Kern-Anteil der Benutzer-Sicht).
+pub fn bereich() -> (u64, u64) {
+    // SAFETY: only the address of the static is taken.
+    crate::kpti::bereich(unsafe { &*core::ptr::addr_of!(CPUS) })
+}
 static READY: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// GS_BASE auf den Eintrag des Kerns setzen
 pub unsafe fn init(cpu: usize) {
-    let p = core::ptr::addr_of_mut!(CPUS[cpu]);
+    let p = core::ptr::addr_of_mut!(CPUS.0[cpu]);
     (*p).id = cpu as u64;
     (*p).this = p as u64;
+    (*p).eintritt_top = crate::kpti::eintritt_top(cpu);
     wrmsr(0xC000_0101, p as u64); // GS_BASE
     wrmsr(0xC000_0102, 0); // KERNEL_GS_BASE (Benutzerwert)
     READY.store(true, core::sync::atomic::Ordering::Relaxed);
@@ -47,7 +64,7 @@ pub unsafe fn init(cpu: usize) {
 pub fn me() -> &'static mut PerCpu {
     unsafe {
         if !READY.load(core::sync::atomic::Ordering::Relaxed) {
-            return &mut *core::ptr::addr_of_mut!(CPUS[0]);
+            return &mut *core::ptr::addr_of_mut!(CPUS.0[0]);
         }
         let p: u64;
         core::arch::asm!("mov {}, gs:[40]", out(reg) p, options(nostack, readonly, preserves_flags));

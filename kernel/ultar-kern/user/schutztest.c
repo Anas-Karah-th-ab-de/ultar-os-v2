@@ -16,6 +16,7 @@
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static int fails;
@@ -68,6 +69,81 @@ static void cpu_schutz(void) {
     check("cpu-schutz: jede Maßnahme mit Zustand", alle);
     check("cpu-schutz: Zahl der Lücken", strstr(buf, "luecken ") != NULL);
     check("cpu-schutz: wp und nx an", strstr(buf, "wp                 an") && strstr(buf, "nx                 an"));
+}
+
+/* ---- KPTI: /proc/ultar/kpti prüft die Benutzer-Sicht dieses Prozesses (kpti.rs). Ist KPTI an,
+   bildet sie keine Kernseite außerhalb des Kern-Anteils ab (Eintrittscode, IDT/GDT/TSS, Stapel und
+   Daten je Kern), und Kerncode, Kern-Tabelle, Halde, Kernstapel und die eigene Kern-Tabelle sind
+   dort nicht abgebildet, in der Kern-Sicht aber schon. Dazu die grobe Dauer eines Systemaufrufs. */
+static int kpti_an;
+static void kpti_lesen(const char *wann) {
+    char buf[4096];
+    int fd = open("/proc/ultar/kpti", O_RDONLY);
+    ssize_t n = fd >= 0 ? read(fd, buf, sizeof buf - 1) : -1;
+    if (fd >= 0) close(fd);
+    check("/proc/ultar/kpti lesbar", n > 0);
+    if (n <= 0) return;
+    buf[n] = 0;
+    printf("[%s]\n%s", wann, buf);
+    kpti_an = strncmp(buf, "kpti an\n", 8) == 0;
+    if (!kpti_an) {
+        check("kpti aus: nicht noetig (kein Meltdown, kein Schalter)", strstr(buf, "noetig nein") != NULL);
+        return;
+    }
+    check("kpti: Benutzer-Sicht ohne fremde Kernseiten", strstr(buf, "fremde-kernseiten 0\n") != NULL);
+    static const char *nicht[] = {"kern-code", "kern-tabelle", "kern-halde", "kernstapel", "adressraum-tabelle"};
+    for (unsigned i = 0; i < sizeof nicht / sizeof *nicht; i++) {
+        char such[80], name[80];
+        snprintf(such, sizeof such, "probe %s ", nicht[i]);
+        char *z = strstr(buf, such);
+        snprintf(name, sizeof name, "kpti: %s in der Benutzer-Sicht nicht abgebildet, in der Kern-Sicht schon", nicht[i]);
+        char *ende = z ? strchr(z, '\n') : NULL;
+        char *treffer = z ? strstr(z, "benutzer-sicht nicht-abgebildet kern-sicht abgebildet") : NULL;
+        check(name, treffer && ende && treffer < ende);
+    }
+    check("kpti: Eintrittscode und -stapel in der Benutzer-Sicht abgebildet",
+          strstr(buf, "probe eintritt-code") && strstr(buf, "probe eintrittsstapel") && strstr(buf, "selbstpruefung ok\n"));
+}
+
+static void *kpti_faden(void *a) {
+    (void)a;
+    for (int i = 0; i < 20000; i++) syscall(SYS_getppid);
+    return NULL;
+}
+
+static void kpti(void) {
+    kpti_lesen("vor");
+    /* mehr Benutzerseiten, Fäden und ein Kind: die Sicht bleibt sauber */
+    size_t len = 64 << 20;
+    char *p = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    for (size_t o = 0; p != MAP_FAILED && o < len; o += 4096) p[o] = 1;
+    /* MAP_32BIT: in einem niedrigen Fenster (unter 2 GiB): dort mischt eine Tabelle Kern- und Benutzereinträge,
+       die Benutzer-Sicht hat davon einen eigenen Schatten (paging.rs `leaf`) */
+    char *lo = mmap(NULL, 1 << 20, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT, -1, 0);
+    check("kpti: mmap im niedrigen Fenster", lo != MAP_FAILED && (unsigned long)lo < 0x80000000UL);
+    if (lo != MAP_FAILED) memset(lo, 2, 1 << 20);
+    pthread_t t[2];
+    for (int i = 0; i < 2; i++) pthread_create(&t[i], NULL, kpti_faden, NULL);
+    for (int i = 0; i < 2; i++) pthread_join(t[i], NULL);
+    pid_t c = fork();
+    if (c == 0) {
+        int ok = lo == MAP_FAILED || (lo[100] == 2 && (lo[200] = 3) == 3);
+        _exit(ok ? 0 : 1);
+    }
+    int st = -1;
+    check("kpti: fork, Kind liest und schreibt im niedrigen Fenster", waitpid(c, &st, 0) == c && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+    if (lo != MAP_FAILED) check("kpti: Elternseite nach fork unverändert", lo[200] == 2);
+    if (p != MAP_FAILED) check("kpti: munmap", munmap(p, len) == 0);
+    if (lo != MAP_FAILED) munmap(lo, 1 << 20);
+    kpti_lesen("nach mmap, Faeden, fork, munmap");
+    /* Dauer eines Systemaufrufs (getppid), grob */
+    struct timespec a, b;
+    long runden = 200000;
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    for (long i = 0; i < runden; i++) syscall(SYS_getppid);
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    long ns = (b.tv_sec - a.tv_sec) * 1000000000L + (b.tv_nsec - a.tv_nsec);
+    printf("SYSCALL-LATENZ: %ld ns je getppid (kpti %s, %ld Runden)\n", ns / runden, kpti_an ? "an" : "aus", runden);
 }
 
 /* ---- Grenzen (setrlimit/prlimit): jede in einem Kind, das danach endet */
@@ -345,6 +421,7 @@ int main(void) {
         if (u >= 0) close(u);
     }
     cpu_schutz();
+    kpti();
     grenzen();
     printf("SCHUTZTEST: %d Fehler\n", fails);
     printf(fails ? "SCHUTZTEST: FEHLER\n" : "SCHUTZTEST: ALLES OK\n");

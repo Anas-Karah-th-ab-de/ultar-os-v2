@@ -85,26 +85,6 @@ pub fn win_window() -> bool {
     WIN_OK.load(Ordering::Relaxed)
 }
 
-/// The low window (start, end) that holds all of `[va, end)`, if any.
-pub fn low_window(va: u64, end: u64) -> Option<(u64, u64)> {
-    if va >= USER_LOW && end <= USER_LOW_END && va <= end {
-        return Some((USER_LOW, USER_LOW_END));
-    }
-    if win_window() && va >= WIN_LOW && end <= WIN_END && va <= end {
-        return Some((WIN_LOW, WIN_END));
-    }
-    if big_window() && va >= BIG_LOW && end <= BIG_END && va <= end {
-        return Some((BIG_LOW, BIG_END));
-    }
-    None
-}
-
-/// Whether user pages may lie in `[va, va + len)`: one of the low windows or the upper user area.
-pub fn user_range(va: u64, len: u64) -> bool {
-    let Some(end) = va.checked_add(len) else { return false };
-    low_window(va, end).is_some() || (va >= USER_HIGH && end <= USER_TOP)
-}
-
 #[repr(C, align(4096))]
 struct Page([u64; 512]);
 
@@ -194,6 +174,8 @@ pub unsafe fn flush_all() {
     let v: u64;
     core::arch::asm!("mov {}, cr3", out(reg) v);
     core::arch::asm!("mov cr3, {}", in(reg) v);
+    // mit KPTI und PCID: die Benutzer-Kennung beim nächsten Rücksprung verwerfen
+    crate::kpti::benutzer_tlb_veraltet();
 }
 
 pub fn nx() -> u64 {
@@ -217,6 +199,8 @@ pub unsafe fn wrmsr(m: u32, v: u64) {
 
 pub struct AddrSpace {
     pub pml4: u64,
+    /// KPTI: die Benutzer-Sicht (`paging/sicht.rs`)
+    sicht: sicht::Sicht,
     /// reservierte, noch nicht belegte Bereiche (anonymes mmap): Seiten entstehen erst beim ersten Zugriff
     pub lazy: spin::Mutex<alloc::vec::Vec<(u64, u64, bool, bool)>>,
     /// user pages mapped right now (resident size, without page tables)
@@ -238,6 +222,9 @@ mod guard;
 pub mod mark;
 mod ranges;
 mod shared;
+mod sicht;
+pub use ranges::{low_window, user_range};
+pub use sicht::{kern_tabelle_setzen, tabelle, ADDR_MASK};
 pub use guard::{is_guard, reclaim as reclaim_guards, set_guard};
 
 /// Tables of 4-KiB pages that guard pages hold right now.
@@ -259,9 +246,9 @@ pub enum Fault {
 impl AddrSpace {
     /// Empty address space that shares the kernel's mappings; `None` without memory.
     pub fn new() -> Option<AddrSpace> {
-        let p = crate::mem::alloc_page()?;
+        let (p, sicht) = sicht::Sicht::neu()?;
         tab(p).copy_from_slice(tab(kernel_pml4()));
-        Some(AddrSpace { pml4: p, lazy: spin::Mutex::new(alloc::vec::Vec::new()), resident: AtomicU64::new(0), lazy_end: AtomicU64::new(0), shared: spin::Mutex::new(alloc::vec::Vec::new()), smp: mark::Smp::default() })
+        Some(AddrSpace { pml4: p, sicht, lazy: spin::Mutex::new(alloc::vec::Vec::new()), resident: AtomicU64::new(0), lazy_end: AtomicU64::new(0), shared: spin::Mutex::new(alloc::vec::Vec::new()), smp: mark::Smp::default() })
     }
 
     /// Eintrag der nächsten Ebene holen; geteilte Kern-Tabellen/2-MB-Seiten werden für den Prozess ersetzt
@@ -293,20 +280,34 @@ impl AddrSpace {
     }
 
     fn leaf(&self, va: u64) -> Option<&'static mut u64> {
-        let l4 = &mut tab(self.pml4)[((va >> 39) & 511) as usize];
-        let t3 = Self::next(l4, true, false)?;
-        let l3 = &mut tab(t3)[((va >> 30) & 511) as usize];
-        let t2 = Self::next(l3, true, true)?;
-        let l2 = &mut tab(t2)[((va >> 21) & 511) as usize];
-        // a 2-MiB kernel page in a user window gives way to an own table: its translation must not
-        // stay in this core's TLB (it would keep the new user pages unreachable)
-        let huge = *l2 & P != 0 && *l2 & HUGE != 0;
-        let t1 = Self::next(l2, true, false)?;
-        if huge {
-            // SAFETY: invalidates the translation of one address; no memory is touched.
-            unsafe { core::arch::asm!("invlpg [{}]", in(reg) va) };
+        let ix = [((va >> 39) & 511) as usize, ((va >> 30) & 511) as usize, ((va >> 21) & 511) as usize];
+        let mut t = self.pml4;
+        // KPTI: die Benutzer-Sicht geht denselben Weg mit (`paging/sicht.rs`)
+        let mut weg = sicht::Weg::neu(self);
+        for (lvl, &i) in ix.iter().enumerate() {
+            let e = &mut tab(t)[i];
+            let huge = lvl == 2 && *e & P != 0 && *e & HUGE != 0;
+            let neu = weg.vorher(self, lvl, *e).ok()?;
+            let Some(child) = Self::next(e, true, lvl == 1) else {
+                if let Some(n) = neu {
+                    crate::mem::free_page(n);
+                }
+                return None;
+            };
+            // a 2-MiB kernel page in a user window gives way to an own table: its translation must not
+            // stay in this core's TLB (it would keep the new user pages unreachable)
+            if huge {
+                crate::kpti::invlpg_benutzer(va);
+            }
+            weg.nachher(self, i, *e, child, neu);
+            t = child;
         }
-        Some(&mut tab(t1)[((va >> 12) & 511) as usize])
+        Some(&mut tab(t)[(va >> 12) as usize & 511])
+    }
+
+    /// KPTI: die Benutzer-Sicht (0 ohne KPTI).
+    pub fn benutzer_tabelle(&self) -> u64 {
+        self.sicht.upml4
     }
 
 
@@ -385,8 +386,7 @@ impl AddrSpace {
                 if (old & W != 0 && !w) || (old & NX == 0 && !x) {
                     self.went_stale();
                 }
-                // SAFETY: invalidates the translation of one user address; no memory is touched.
-                unsafe { core::arch::asm!("invlpg [{}]", in(reg) va) };
+                crate::kpti::invlpg_benutzer(va);
             }
         }
     }
@@ -421,8 +421,7 @@ impl AddrSpace {
                 // an own page is freed; a shared one (no ownership bit) only leaves this address space
                 // (with threads on other cores it waits for their flush, `mark.rs`)
                 let old = core::mem::take(e);
-                // SAFETY: invalidates the translation of one user address; no memory is touched.
-                unsafe { core::arch::asm!("invlpg [{}]", in(reg) va) };
+                crate::kpti::invlpg_benutzer(va);
                 if old & OWN != 0 {
                     self.resident.fetch_sub(1, Ordering::Relaxed);
                     self.retire(old & ADDR);
@@ -572,7 +571,10 @@ impl AddrSpace {
     }
 
     pub fn activate(&self) {
+        assert!(self.sicht.upml4 != 0 || !crate::kpti::an(), "KPTI: Adressraum ohne Benutzer-Sicht");
         unsafe { core::arch::asm!("mov cr3, {}", in(reg) self.pml4) };
+        // die Benutzer-Kennung (PCID) kann Übersetzungen eines anderen Adressraums halten
+        crate::kpti::benutzer_tlb_veraltet();
     }
 }
 
@@ -590,7 +592,8 @@ impl Drop for AddrSpace {
             }
         }
         rec(self.pml4, 3);
-        crate::mem::free_page(self.pml4);
+        let pml4 = self.pml4;
+        self.sicht.freigeben(pml4);
         self.free_late();
     }
 }

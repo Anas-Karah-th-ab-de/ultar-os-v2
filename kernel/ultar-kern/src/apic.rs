@@ -481,6 +481,8 @@ extern "sysv64" fn ap_main() -> ! {
         crate::percpu::init(idx);
         arch::load_gdt_ap();
         arch::load_tss(idx);
+        // KPTI: PCID und TSS.RSP0 auf den Eintrittsstapel dieses Kerns (CR3 noch mit Kennung 0)
+        crate::kpti::kern_an(idx);
         arch::load_idt_ap();
         crate::trap::init_msrs();
         // Schutzbits und Speichertypen wie auf dem ersten Kern

@@ -1702,8 +1702,8 @@ fn window_fault(v: u64, f: &TrapFrame, cr2: u64) -> Option<bool> {
         }
     };
     if stale {
-        // SAFETY: invalidates the translation of one user address; no memory is touched.
-        unsafe { core::arch::asm!("invlpg [{}]", in(reg) cr2) };
+        // in der Kern-Sicht und (KPTI) in der Benutzer-Sicht
+        crate::kpti::invlpg_benutzer(cr2);
         return None;
     }
     Some(kernel_page)

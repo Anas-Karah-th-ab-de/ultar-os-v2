@@ -88,6 +88,12 @@ ultar_trap\n:
     jmp ultar_trap_common
 .endm
 
+# Alles von hier bis ultar_eintritt_ende liegt auf eigenen Seiten: mit KPTI ist das der Code, den
+# die Benutzer-Sicht abbildet (Einspruenge, Umschalten von CR3, Ruecksprung). kpti.rs bildet
+# [ultar_eintritt_anfang, ultar_eintritt_ende) ab.
+.p2align 12
+.global ultar_eintritt_anfang
+ultar_eintritt_anfang:
 TRAP_NOERR 0
 TRAP_NOERR 1
 TRAP_NOERR 2
@@ -136,10 +142,35 @@ ULTAR_MSI_STUBS:
 # Aus dem Benutzermodus: swapgs, dann AC loeschen (ein Programm kann AC gesetzt haben; Unterbrechungen
 # loeschen es nicht, und mit AC=1 waere SMAP im Kern aus). lfence nach dem bedingten swapgs: kein
 # spekulativer Zugriff ueber das falsche GS (Spectre v1 swapgs, cpuschutz.rs).
+#
+# KPTI (ULTAR_KPTI+0 != 0): aus dem Benutzermodus steht der Rahmen auf dem Eintrittsstapel des Kerns
+# (TSS.RSP0, auch in der Benutzer-Sicht abgebildet). Zuerst auf die Kern-Sicht umschalten (CR3 Bit 12
+# und 11 loeschen, mit PCID NOFLUSH aus ULTAR_KPTI+8), dann den Rahmen auf den Kernstapel des Fadens
+# (gs:[8]) umziehen - danach ist alles wie ohne KPTI.
 ultar_trap_common:
     test byte ptr [rsp + 24], 3
     jz 1f
     swapgs
+    cmp byte ptr [rip + ULTAR_KPTI], 0
+    je 8f
+    push rax
+    mov rax, cr3
+    and rax, -0x1801
+    or rax, qword ptr [rip + ULTAR_KPTI + 8]
+    mov cr3, rax
+    push rdi
+    mov rdi, rsp
+    mov rsp, qword ptr gs:[8]
+    push qword ptr [rdi + 64]
+    push qword ptr [rdi + 56]
+    push qword ptr [rdi + 48]
+    push qword ptr [rdi + 40]
+    push qword ptr [rdi + 32]
+    push qword ptr [rdi + 24]
+    push qword ptr [rdi + 16]
+    mov rax, qword ptr [rdi + 8]
+    mov rdi, qword ptr [rdi]
+8:
     cmp byte ptr [rip + ULTAR_SMAP_ON], 0
     je 1f
     clac
@@ -163,7 +194,7 @@ ultar_trap_common_noswap:
     push r15
     sub rsp, 1040
     test byte ptr [rsp + 1184], 3
-    jz 3f
+    jz 6f
     # altes IBRS (CPU ohne eIBRS): vor dem ersten indirekten Sprung im Kern einschalten
     cmp byte ptr [rip + ULTAR_IBRS_EIN], 0
     je 5f
@@ -178,6 +209,20 @@ ultar_trap_common_noswap:
     mov edx, -1
     xsave64 [rsp]
     jmp 4f
+# Aus dem Kernmodus: mit KPTI kann CR3 noch die Benutzer-Sicht sein (NMI, #MC oder #GP am iretq im
+# kurzen Fenster des Ruecksprungs). Dann auf die Kern-Sicht umschalten und den alten Wert im Rahmen
+# (_pad, rsp+1024) merken; der Ruecksprung in den Kernmodus stellt ihn wieder her.
+6:
+    mov qword ptr [rsp + 1024], 0
+    cmp byte ptr [rip + ULTAR_KPTI], 0
+    je 3f
+    mov rax, cr3
+    test eax, 0x1000
+    jz 3f
+    mov qword ptr [rsp + 1024], rax
+    and rax, -0x1801
+    or rax, qword ptr [rip + ULTAR_KPTI + 8]
+    mov cr3, rax
 3:
     fxsave64 [rsp]
 4:
@@ -206,6 +251,19 @@ ultar_trap_restore:
 3:
     fxrstor64 [rsp]
 4:
+    test byte ptr [rsp + 1184], 3
+    jnz 9f
+    # Kernmodus: die beim Eintritt gemerkte Benutzer-Sicht wiederherstellen (nur KPTI setzt sie)
+    cmp qword ptr [rsp + 1024], 0
+    je 10f
+    mov rax, qword ptr [rsp + 1024]
+    or rax, qword ptr [rip + ULTAR_KPTI + 8]
+    mov cr3, rax
+    jmp 10f
+9:
+    cmp byte ptr [rip + ULTAR_KPTI], 0
+    jne ultar_kpti_aus
+10:
     add rsp, 1040
     pop r15
     pop r14
@@ -227,16 +285,92 @@ ultar_trap_restore:
     jz 2f
     swapgs
     # MDS-Familie: Puffer leeren als letzter Schritt vor dem Benutzermodus (iretq stellt die Flags her)
-    cmp byte ptr [rip + ULTAR_VERW_AN], 0
+    cmp byte ptr [rip + ULTAR_KPTI + 1], 0
     je 2f
-    verw word ptr [rip + ULTAR_VERW_SEL]
+    verw word ptr [rip + ULTAR_KPTI + 2]
 2:
     iretq
+
+# KPTI-Ruecksprung in den Benutzermodus. rsp zeigt auf den Rahmen nach dem Vektorbereich (r15).
+# Register wiederherstellen, den iretq-Rahmen samt rax/rdi auf den Eintrittsstapel (gs:[88]) legen,
+# auf die Benutzer-Sicht umschalten (Bit 12 und 11; mit PCID NOFLUSH, ausser gs:[96] verlangt das
+# Verwerfen der Benutzer-Kennung), dann swapgs, verw, iretq - nur noch abgebildeter Speicher.
+ultar_kpti_aus:
+    add rsp, 1040
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rbp
+    mov rsi, qword ptr [rsp + 8]
+    mov rdx, qword ptr [rsp + 16]
+    mov rcx, qword ptr [rsp + 24]
+    mov rbx, qword ptr [rsp + 32]
+    mov rdi, qword ptr gs:[88]
+    mov rax, qword ptr [rsp + 96]
+    mov qword ptr [rdi - 8], rax
+    mov rax, qword ptr [rsp + 88]
+    mov qword ptr [rdi - 16], rax
+    mov rax, qword ptr [rsp + 80]
+    mov qword ptr [rdi - 24], rax
+    mov rax, qword ptr [rsp + 72]
+    mov qword ptr [rdi - 32], rax
+    mov rax, qword ptr [rsp + 64]
+    mov qword ptr [rdi - 40], rax
+    mov rax, qword ptr [rsp + 40]
+    mov qword ptr [rdi - 48], rax
+    mov rax, qword ptr [rsp]
+    mov qword ptr [rdi - 56], rax
+    lea rsp, [rdi - 56]
+    mov rax, cr3
+    or rax, 0x1800
+    cmp qword ptr gs:[96], 0
+    jne 11f
+    or rax, qword ptr [rip + ULTAR_KPTI + 8]
+    jmp 12f
+11:
+    mov qword ptr gs:[96], 0
+12:
+    mov cr3, rax
+    pop rdi
+    pop rax
+    swapgs
+    cmp byte ptr [rip + ULTAR_KPTI + 1], 0
+    je 13f
+    verw word ptr [rip + ULTAR_KPTI + 2]
+13:
+    iretq
+
+# Doppelfehler (IST 1, Stapel auf eigenen Seiten): mit KPTI zuerst die Kern-Sicht, dann der
+# Rust-Behandler (gleicher Stapelaufbau, kehrt nicht zurueck).
+.global ultar_doppelfehler_eintritt
+ultar_doppelfehler_eintritt:
+    push rax
+    cmp byte ptr [rip + ULTAR_KPTI], 0
+    je 14f
+    mov rax, cr3
+    and rax, -0x1801
+    mov cr3, rax
+14:
+    pop rax
+    jmp ultar_doppelfehler
 
 .global ultar_syscall
 ultar_syscall:
     swapgs
     mov gs:[0], rsp
+    # KPTI: die Daten je Kern (gs) sind auch in der Benutzer-Sicht abgebildet; rsp dient als Zwischenregister
+    cmp byte ptr [rip + ULTAR_KPTI], 0
+    je 1f
+    mov rsp, cr3
+    and rsp, -0x1801
+    or rsp, qword ptr [rip + ULTAR_KPTI + 8]
+    mov cr3, rsp
+1:
     mov rsp, gs:[8]
     push 0x23
     push qword ptr gs:[0]
@@ -270,6 +404,9 @@ ultar_back:
     pop rbx
     mov rax, rsi
     ret
+.p2align 12
+.global ultar_eintritt_ende
+ultar_eintritt_ende:
 "#
 );
 
