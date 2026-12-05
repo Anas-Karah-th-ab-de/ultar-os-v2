@@ -7,11 +7,33 @@
 //! handlers of the waiting kind of device (they only count), the GPU's and the cross-core
 //! vectors; the timer tick is acknowledged without its work, and every other device interrupt
 //! is noted and its handler runs later from a place without locks ([`replay`]).
+//!
+//! Who is woken: a line's interrupt goes to the core it is bound to; that core's handler
+//! ([`Line::fired`]) sends the wake-up only to the cores that halt in a wait for **this** line
+//! ([`WAIT_LINE`]), not to every sleeping core (before 05.12. it woke all of them, see
+//! `OFFEN-PLAN.md` 3.11). No wake-up is lost: the waiter enters the line in [`WAIT_LINE`] (a
+//! sequentially consistent store, on x86 with a full barrier) before it looks at the device's
+//! completion with `done()`. The device writes the completion before it sends its interrupt (PCIe
+//! keeps the order of a device's writes), and the handler reads [`WAIT_LINE`] after the interrupt
+//! arrived, behind a full barrier. So when the look did not see the completion, the entry was
+//! visible before the completion and the handler sees it; a wake-up sent between the look and
+//! `sti; hlt` is pending and ends the `hlt` at once.
 
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
-/// Per core: it halts inside [`halt`].
+/// Per core: it halts inside [`halt_unless`].
 static IN_WAIT: [AtomicBool; 64] = [const { AtomicBool::new(false) }; 64];
+/// Per core: the [`Line`] (its address) it waits for in [`halt_unless`], 0: none.
+static WAIT_LINE: [AtomicUsize; 64] = [const { AtomicUsize::new(0) }; 64];
+/// Per core: its local APIC number + 1 (0: not yet known), noted at its first wait.
+static WAIT_APIC: [AtomicU32; 64] = [const { AtomicU32::new(0) }; 64];
+/// Wake-ups sent by line interrupts to waiting cores since the start (`/proc/ultar/zeitplan`).
+static LINE_WAKES: AtomicU64 = AtomicU64::new(0);
+
+/// Wake-ups that line interrupts sent to cores waiting for them, since the start.
+pub fn line_wakes() -> u64 {
+    LINE_WAKES.load(Ordering::Relaxed)
+}
 /// Vectors of the message-interrupt pool whose handler is safe during a wait (bit = vector - 64 … see `bit`).
 static SAFE: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 /// Vectors that fired during a wait and whose handler still has to run.
@@ -60,13 +82,18 @@ pub fn replay() {
 }
 
 /// Halts this core until the next interrupt unless `done()` holds once the core counts as
-/// waiting. Interrupts are off before and after. `true`: it halted.
-pub fn halt_unless(done: &mut impl FnMut() -> bool) -> bool {
-    let me = &IN_WAIT[crate::percpu::id() % 64];
+/// waiting for `line`. Interrupts are off before and after. `true`: it halted.
+fn halt_unless(line: &Line, done: &mut impl FnMut() -> bool) -> bool {
+    let c = crate::percpu::id() % 64;
+    let me = &IN_WAIT[c];
+    if WAIT_APIC[c].load(Ordering::Relaxed) == 0 {
+        WAIT_APIC[c].store(crate::apic::id() + 1, Ordering::Relaxed);
+    }
     me.store(true, Ordering::Relaxed);
-    // counted as idle: the device's handler, which runs on the core the interrupt is bound to,
-    // wakes idle cores (`apic::wake_waiters`); an interrupt or wake-up that arrives after the
-    // look below is pending and ends the halt at once
+    // entered as waiting for this line before the look: the line's handler, which runs on the
+    // core the interrupt is bound to, wakes this core (module text); an interrupt or wake-up that
+    // arrives after the look below is pending and ends the halt at once
+    WAIT_LINE[c].store(line as *const Line as usize, Ordering::SeqCst);
     crate::apic::set_idle(true);
     let halt = !done();
     if halt {
@@ -75,6 +102,8 @@ pub fn halt_unless(done: &mut impl FnMut() -> bool) -> bool {
         unsafe { core::arch::asm!("sti; hlt; cli") };
     }
     crate::apic::set_idle(false);
+    // (a handler that still sees the entry sends a wake-up for nothing; it only acknowledges)
+    WAIT_LINE[c].store(0, Ordering::Relaxed);
     me.store(false, Ordering::Relaxed);
     halt
 }
@@ -148,10 +177,27 @@ impl Line {
         Stats { count: self.count.load(Ordering::Relaxed), missed: self.missed.load(Ordering::Relaxed), halting: self.usable() }
     }
 
-    /// The device's handler: counts and wakes the cores that wait.
+    /// The device's handler: counts and wakes the cores that wait for this line (and only
+    /// those; this core, if it waits itself, was woken by the interrupt).
     pub fn fired(&self) {
         self.count.fetch_add(1, Ordering::Relaxed);
-        crate::apic::wake_waiters();
+        // pairs with the store in `halt_unless` (module text)
+        core::sync::atomic::fence(Ordering::SeqCst);
+        let me = crate::percpu::id() % 64;
+        let this = self as *const Line as usize;
+        crate::apic::without_interrupts(|| {
+            for c in (0..64).filter(|&c| c != me) {
+                // (the APIC number was stored before the entry: seen with it)
+                if WAIT_LINE[c].load(Ordering::Acquire) != this {
+                    continue;
+                }
+                let apic = WAIT_APIC[c].load(Ordering::Relaxed);
+                if apic != 0 {
+                    LINE_WAKES.fetch_add(1, Ordering::Relaxed);
+                    crate::apic::send_wake(apic - 1);
+                }
+            }
+        });
     }
 
     /// Points the device's interrupt (MSI-X entry 0; MSI when the device has no MSI-X or its
@@ -201,7 +247,7 @@ impl Line {
             }
             if self.usable() && crate::arch::uptime_ns().saturating_sub(start) > SPIN_NS {
                 let seen = self.count.load(Ordering::Relaxed);
-                let halted = halt_unless(&mut done);
+                let halted = halt_unless(self, &mut done);
                 let fired = self.count.load(Ordering::Relaxed) != seen;
                 (unannounced, announced) = (halted && !fired, halted && fired);
             } else {
