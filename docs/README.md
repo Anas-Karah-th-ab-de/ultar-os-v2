@@ -9,6 +9,41 @@ Der **einzige Einstieg**. Wer neu ist (Mensch oder Agent), liest in dieser Reihe
 3. Das Fachdokument zum eigenen Thema (Tabellen unten).
 4. Verbindliche Regeln: `docs/APP-RULES.md`, `docs/BRAND.md`, `docs/ARCHITECTURE-DECISION-SECURITY.md`.
 
+## Regeln für alle, die hier arbeiten (Mensch oder Agent)
+
+Verbindlich für **jede neue Sitzung (Chat) – Mensch oder KI**. Der einzige Ort dieser Regeln; `AGENTS.md` und `CLAUDE.md` in der Wurzel verweisen nur hierher.
+
+1. **Vor der Arbeit markieren.** Jede Sitzung liest beim Start die Tabelle „In Arbeit“ am Anfang von
+   `docs/OFFEN-PLAN.md` und fängt nichts an, was dort schon steht (dann beim Eingetragenen oder beim Inhaber
+   nachfragen). Danach trägt sie sich SELBST ein: `Nr | Was (ein Halbsatz) | Wer | Zweig | seit (Datum, UTC)` – „Wer“
+   ist eine kurze Sitzungskennung (Thema + Datum oder der Sitzungs-Link). Diese eine Zeile kommt als erster kleiner
+   Commit sofort auf `main` (`git pull --rebase origin main`, dann push), BEVOR die eigentliche Arbeit im eigenen Zweig
+   beginnt. Hilfs-Agenten einer Sitzung tragen sich nicht ein; die Sitzung trägt ein. Eine Markierung, die älter als
+   3 Tage ist und zu der es keinen Zweig mit Commits gibt, darf entfernt werden (von der Sitzung, die es bemerkt, mit
+   einem Satz in der Commit-Nachricht).
+2. **Nach der Arbeit austragen.** Mit dem Zusammenführen: Zeile aus „In Arbeit“ entfernen; den Punkt in
+   `OFFEN-PLAN.md` berichtigen (erledigt → eine Zeile unter „Erledigt“ mit Beleg; teilweise → Zeile konkretisieren);
+   `STAND.md` nachziehen, wenn sich ein Beleg geändert hat; das Fachdokument des Themas im selben Zweig berichtigen
+   (Kopfzeile: Datum, geprüfter Commit, Belegstufe). Code ohne nachgezogene Dokumente gilt als nicht fertig.
+3. **Bestehende Dokumente pflegen, keine neuen anlegen.** Stand steht nur in `STAND.md`, Offenes nur in
+   `OFFEN-PLAN.md`, Entscheidungen des Inhabers in dessen Abschnitt B oder als ADR, das „Wie ist es gebaut“ im
+   vorhandenen Fachdokument des Themas. VERBOTEN als neue Datei: Stand-, Befund-, Livetest-, Prüf-, Sitzungs-,
+   Übergabe-, Plan- und „Notizen“-Dateien, datierte Berichte, Kopien oder Varianten vorhandener Dokumente. Ergebnisse
+   solcher Arbeit gehören in die drei Stellen oben.
+4. **Eine neue Datei nur in zwei Fällen:** (a) ein TECHNISCHES Fachdokument unter `docs/integration/` für ein Thema
+   (Crate, Dienst, Treiber, Protokoll), das noch keines hat – in der einheitlichen Form (Kopfzeile, feste Abschnitte,
+   „Offen“ nur Verweise); (b) eine EINLEITUNG oder Anleitung (Einstieg, Bedienung, Bau- oder Betriebsanleitung) oder
+   eine Entscheidung (ADR unter `docs/architecture/`). Jede neue Datei wird im selben Commit im Index unten
+   eingetragen; vorher prüfen, ob das Thema nicht schon ein Dokument hat (`grep -rIl '<thema>' docs`).
+5. **Belegt statt behauptet.** „läuft“ nur mit Belegstufe (Gerät / QEMU / Linux / gebaut / unbelegt) und Datum; nichts
+   als geprüft schreiben, was nicht gelaufen ist. Widerspricht ein Dokument dem Code, gilt der Code, und das Dokument
+   wird berichtigt.
+
+Zweige heißen `offen/<nr>-<stichwort>`, `fix/<stichwort>` oder `doku/<stichwort>`. Außer der Markierungszeile aus Regel 1 pusht
+niemand ohne Auftrag des Inhabers. Vor jedem Zusammenführen muss `python3 tools/doku-check.py` ohne Befund enden (Index, Form der
+Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In Arbeit“); die CI ruft es im Schritt
+„Document rules“ auf.
+
 ## Regeln für diese Dokumente
 
 - **Kopfzeile jedes Hauptdokuments** (alles direkt unter `docs/`, `docs/review/`, `docs/ui/`, Wurzel-`README.md`):
@@ -31,15 +66,15 @@ Der **einzige Einstieg**. Wer neu ist (Mensch oder Agent), liest in dieser Reihe
 - Jede Aussage „läuft“ nennt ihre Belegstufe. Was nicht gelaufen ist, heißt „gebaut“ oder „unbelegt“.
 - Entscheidungen (ADR) werden nicht gelöscht; eine überholte bekommt oben „ersetzt durch …“.
 - Verweise der Form `claude/NAME.md` meinen die Projektablage des Inhabers **außerhalb** dieses Repositories.
-- In den Fachdokumenten der ersten Wellen stehen Namen wie `CHANGES.patch`, `FIX1.patch`, `work/` oder
-  `/home/claude/…`: das waren Lieferdateien der damaligen Sitzung, sie liegen nicht im Repository.
+- Namen wie `CHANGES.patch`, `FIX1.patch`, `work/` oder `/home/claude/…` (Lieferdateien früherer Sitzungen, nie Teil des
+  Repositories) kommen in den Fachdokumenten seit dem 05.12.2026 nicht mehr vor und dürfen nicht wieder hinein.
 
 ## Stand und Planung
 
 | Datei | Inhalt |
 |---|---|
 | `STAND.md` | geltender Stand mit Belegstufe |
-| `OFFEN-PLAN.md` | offene Punkte (Nummern 1.1–9.10), Fragen an den Inhaber (B1–B14), Großes nach Release 1, Zurückgestelltes, Erledigtes je eine Zeile |
+| `OFFEN-PLAN.md` | offene Punkte (Nummern 1.1–9.10), Tabelle „In Arbeit“, Fragen an den Inhaber (B1–B24), Großes nach Release 1, Zurückgestelltes, Erledigtes je eine Zeile |
 | `TREIBER-STAND.md` | Stand je Treiber, Liste für die Freigabe des Beelink (dort B1–B13; nicht die B-Nummern der Liste offener Punkte) |
 | `DRIVER-TARGETS.md` | Treiberziele der beiden Testrechner |
 | `review/OFFENE-BEFUNDE.md` | Befunde der unabhängigen Prüfungen: behoben / kleine Reste (S-…, L-…) |
@@ -104,6 +139,8 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 
 | Ort | Inhalt |
 |---|---|
+| `AGENTS.md`, `CLAUDE.md` (Wurzel) | Einstieg für jede neue Sitzung: Pflichtschritte beim Start, Verweis auf die Regeln hier |
+| `tools/doku-check.py` | prüft die Regeln für Dokumente (Pflicht vor dem Zusammenführen) |
 | `README.md` (Wurzel) | Kurzvorstellung, Aufbau in sieben Bereiche, Bauen und Prüfen |
 | `server/ultraos-server/API.md`, `DEPLOY.md`, `server/ultar-signd/SIGNING.md` | Konto-/Store-Server und Signierdienst |
 | `devices/beelink-gti15/hardware.md`, `devices/thinkpad-p1-gen3/hardware.md` | Hardware der Testrechner |
