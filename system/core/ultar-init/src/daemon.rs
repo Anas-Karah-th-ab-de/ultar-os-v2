@@ -229,7 +229,8 @@ impl Daemon {
                     return halt;
                 }
             }
-            for source in self.wait(now) {
+            // a tick that started services took time: the sleep counts from now
+            for source in self.wait(Instant::now()) {
                 let now = Instant::now();
                 match source {
                     Source::Signals => self.on_signal(&mut halt),

@@ -1,6 +1,6 @@
 # ultar-init – the service manager (PID 1)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (boots the Beelink as PID 1; `seat` as uid 848 with the kernel right `device_nodes`, 2026-12-05); QEMU (`tools/kern-test/init-e2e.sh`, last step of `ci.sh`)
+Status: 2026-12-05 · checked against `main` e88cb039 (branch `integration/produktionsreife-1`) · Evidence: QEMU TCG (`make-vmware.sh`: all services ready, `settled` after 21 s, 2026-12-05); device (boots the Beelink as PID 1; `seat` as uid 848 with the kernel right `device_nodes`, 2026-12-05); QEMU (`tools/kern-test/init-e2e.sh`, last step of `ci.sh`)
 
 ## Purpose
 
@@ -115,7 +115,11 @@ input_inject), `call` and `camerad` (camera), `captured` (file_admin), `foreign`
    (the oldest go first, counted). Console services keep `/dev/console`.
 5. `notify = true`: the write end of a pipe is inherited (`ULTAR_READY_FD`); `READY` within `start_timeout_ms`
    makes the service `running`. A deadline that passes or a pipe closed before `READY` ends the process
-   (`ready_timeout` / `not_ready`) and counts as a failure.
+   (`ready_timeout` / `not_ready`) and counts as a failure. The deadline and `ran_ms` count from the moment
+   this service was really started, not from the loop pass that started a whole batch (one pass may start 20
+   services, each start takes its time); before a deadline judges a service, a report still waiting unread in
+   its pipe is read. Init reads the readiness and output pipes non-blocking: a pipe reported readable that
+   holds nothing any more is "no news", never a wait of PID 1.
 6. Ends: `restart` policy; failures back off 200 ms · 2ⁿ up to 30 s; 10 short failed runs in a row (run < 10 s)
    give the service up (`failed`, `reason=crash_loop`) until it is started on request. After every end the rest
    of its process group and memory group is ended.
@@ -200,6 +204,17 @@ are unmounted, power off or restart.
 - see OFFEN-PLAN 3.7a–c – the kernel console and start page that start init (`shell.rs`) are to leave the kernel.
 
 ## History
+
+- 2026-12-05: `make-vmware.sh` failed with `ready_timeout` for 14 services (CI run 47515947958 and locally under
+  QEMU TCG): one loop pass started all of them and gave each the deadline of the pass's start (`ran_ms=10532`
+  for all, although started over 9 s), and readiness reports stayed unread until the pass ended. Fixed in
+  `supervisor.rs` (deadline from the real start, pending reports read first; two tests). In some starts init
+  then stopped for good inside `read` on a service pipe that `poll` had reported readable (kernel state of PID 1
+  in QEMU: `Blocked(Net)`, `read(27)`, right after `ready agentd`); the pipes are non-blocking since (`unit.rs`,
+  one test). The services were slow
+  to report for two further reasons, both fixed in the kernel: every service closed inherited descriptors up to a
+  soft `RLIMIT_NOFILE` of 65536 (now 1024, `docs/integration/kernel-cpu-schutz.md`), and every read of the
+  verified system partition was hashed again (`docs/integration/verity-start.md`, data block cache).
 
 - 2026-12-04: the service files `compat-bind`, `entwickler`, `fingerabdruck`, `gnss`, `llm-compat`, `modem`,
   `selftest`, `shell`, `tontest`, `ui`, `webtest`, `wifitest` were removed; no image started them.

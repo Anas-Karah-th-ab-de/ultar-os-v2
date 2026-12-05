@@ -26,7 +26,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 use ultar_verity::area::{self, HEADER};
 use ultar_verity::policy::{self, Decision, Facts};
-use ultar_verity::tree::{Geometry, Verifier, BLOCK as VB};
+use ultar_verity::tree::{Geometry, Verifier, VerifyError, BLOCK as VB};
 
 /// Laboratory build: unverified start allowed, development key trusted.
 pub const LABOR: bool = cfg!(feature = "verity-labor");
@@ -45,6 +45,11 @@ pub fn kennung() {
 
 /// Proved hash blocks kept (4 KiB each: 2 MiB; one level-0 block covers 512 KiB of data).
 const CACHE_BLOCKS: usize = 512;
+/// Checked data blocks kept (4 KiB each: 32 MiB, taken only as blocks are read). Every `execve`
+/// reads the whole program and every service start executes the launcher (`/sbin/ultar-init`,
+/// 2 MiB) once more: without this cache each of those reads was hashed again (under QEMU without
+/// KVM some 15 MB/s, while the lock of the block devices is held).
+const DATA_CACHE_BLOCKS: usize = 8192;
 const SECTOR: u64 = 512;
 
 /// What `/proc/ultar/verity` says.
@@ -73,11 +78,42 @@ pub struct Mapping {
     data_blocks: u64,
     hash_offset: u64,
     verifier: Mutex<Verifier>,
+    /// Data blocks already checked (`ultar_verity::cache`).
+    data: Mutex<ultar_verity::cache::DataCache>,
 }
 
 impl Mapping {
     fn read_inner(&self, bl: &mut [Box<dyn BlockDev>], byte: u64, buf: &mut [u8]) -> Result<()> {
         crate::driver::read_dev(bl, self.inner, self.first + byte / self.ss, buf)
+    }
+
+    /// Reads the blocks from `first` on into `data` (whole blocks) and checks them; keeps them in the
+    /// data cache when all passed. `Some((block, error))`: the first block that did not.
+    fn check_run(&self, bl: &mut [Box<dyn BlockDev>], first: u64, data: &mut [u8]) -> Result<Option<(u64, VerifyError)>> {
+        self.read_inner(bl, first * VB as u64, data)?;
+        let t0 = crate::arch::rdtsc();
+        let mut bad = None;
+        {
+            let mut v = self.verifier.lock();
+            for (j, block) in data.chunks(VB).enumerate() {
+                let hash_offset = self.hash_offset;
+                let mut read_hash = |pos: u64, out: &mut [u8]| self.read_inner(bl, hash_offset + pos * VB as u64, out).is_ok();
+                if let Err(e) = v.verify(first + j as u64, block, &mut read_hash) {
+                    bad = Some((first + j as u64, e));
+                    break;
+                }
+            }
+        }
+        TICKS.fetch_add(crate::arch::rdtsc().wrapping_sub(t0), Ordering::Relaxed);
+        if bad.is_none() {
+            // only blocks that passed the check are kept
+            let mut c = self.data.lock();
+            for (j, block) in data.chunks(VB).enumerate() {
+                c.insert(first + j as u64, block, || crate::mem::try_vec(VB));
+            }
+            BYTES.fetch_add(data.len() as u64, Ordering::Relaxed);
+        }
+        Ok(bad)
     }
 
     /// Reads sectors of the mapping: whole 4 KiB blocks from the partition, each checked.
@@ -90,22 +126,25 @@ impl Mapping {
         }
         let n = (b1 - b0) as usize;
         let mut data = crate::mem::try_vec(n * VB).ok_or_else(|| String::from("no memory"))?;
-        self.read_inner(bl, b0 * VB as u64, &mut data)?;
-        let t0 = crate::arch::rdtsc();
-        let mut bad = None;
+        // blocks checked before come from the cache; the others are read in runs and checked
+        let mut missing = alloc::vec![false; n];
         {
-            let mut v = self.verifier.lock();
-            for k in 0..n {
-                let block = b0 + k as u64;
-                let hash_offset = self.hash_offset;
-                let mut read_hash = |pos: u64, out: &mut [u8]| self.read_inner(bl, hash_offset + pos * VB as u64, out).is_ok();
-                if let Err(e) = v.verify(block, &data[k * VB..][..VB], &mut read_hash) {
-                    bad = Some((block, e));
-                    break;
-                }
+            let mut c = self.data.lock();
+            for (k, miss) in missing.iter_mut().enumerate() {
+                *miss = !c.get(b0 + k as u64, &mut data[k * VB..][..VB]);
             }
         }
-        TICKS.fetch_add(crate::arch::rdtsc().wrapping_sub(t0), Ordering::Relaxed);
+        let mut bad = None;
+        let mut k = 0;
+        while k < n && bad.is_none() {
+            if !missing[k] {
+                k += 1;
+                continue;
+            }
+            let run = missing[k..].iter().take_while(|m| **m).count();
+            bad = self.check_run(bl, b0 + k as u64, &mut data[k * VB..][..run * VB])?;
+            k += run;
+        }
         if let Some((block, e)) = bad {
             crate::kprintln!("[verity] Block {block} der Systempartition passt nicht zum Hash-Baum ({e:?}) - E/A-Fehler");
             if crate::bootslot::trial() {
@@ -113,7 +152,6 @@ impl Mapping {
             }
             return Err(String::from("verity: block does not match"));
         }
-        BYTES.fetch_add((n * VB) as u64, Ordering::Relaxed);
         let skip = (start - b0 * VB as u64) as usize;
         let len = buf.len();
         buf.copy_from_slice(&data[skip..skip + len]);
@@ -217,6 +255,7 @@ fn decide(disk: usize, first: u64, sectors: u64, slot: ultar_slots::Slot, floor_
         data_blocks: c.data_blocks,
         hash_offset: c.hash_offset,
         verifier: Mutex::new(Verifier::new(geo, &c.salt, c.root, CACHE_BLOCKS)),
+        data: Mutex::new(ultar_verity::cache::DataCache::new(DATA_CACHE_BLOCKS)),
     });
     let index = {
         let mut bl = BLOCK.lock();
@@ -249,14 +288,17 @@ pub fn proc_text() -> String {
     s.push_str(if LABOR { "bau labor\n" } else { "bau release\n" });
     for m in MAPPINGS.lock().iter() {
         let st = m.verifier.lock().stats();
+        let dc = m.data.lock().stats();
         let us = TICKS.load(Ordering::Relaxed).saturating_mul(1000) / crate::arch::tsc_khz().max(1);
         let bytes = BYTES.load(Ordering::Relaxed);
         s.push_str(&alloc::format!(
-            "bloecke {} hashbloecke_gelesen {} zwischenspeicher_treffer {} fehler {} pruefzeit_us {} mb_s {}\n",
+            "bloecke {} hashbloecke_gelesen {} zwischenspeicher_treffer {} fehler {} datenspeicher_treffer {} datenspeicher_bloecke {} pruefzeit_us {} mb_s {}\n",
             st.blocks,
             st.hash_reads,
             st.cache_hits,
             st.failures,
+            dc.hits,
+            dc.held,
             us,
             if us == 0 { 0 } else { bytes / us }
         ));

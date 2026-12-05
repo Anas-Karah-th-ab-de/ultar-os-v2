@@ -1,6 +1,6 @@
 # Verified start – the Ultar kernel checks its system partition (and `stage0` for the Linux chain)
 
-Status: 2026-12-05 · checked against `main` d2e2224c (branch `offen/7.3-7.5-startkette`) · Evidence: QEMU (A/B gate `tools/kern-test/ab-test.sh` with verity, 58 checks; `ultar-verity` 16 host tests; not run on a device)
+Status: 2026-12-05 · checked against `main` e88cb039 (branch `integration/produktionsreife-1`) · Evidence: QEMU (A/B gate `tools/kern-test/ab-test.sh` with verity, 58 checks; data block cache: `make-vmware.sh` start under QEMU TCG; `ultar-verity` 20 host tests; not run on a device)
 
 ## Purpose
 
@@ -152,13 +152,23 @@ Refused: on a trial start the kernel restarts the machine at once (the loader sp
   digest; hash blocks on the path are read only when needed, each proved against its parent (up to the signed
   root) before it is cached. Cache: 512 proved hash blocks (2 MiB; one level-0 block covers 512 KiB of data),
   least recently used goes first; an unproved block is never cached.
+* Data blocks that passed the check are kept as well (`ultar_verity::cache::DataCache`, up to 8192 blocks =
+  32 MiB, taken only as blocks are read, CLOCK replacement): a read first takes the cached blocks, reads the
+  missing ones in runs and checks only those. Reason: the kernel reads a file whole on every `open` and every
+  `execve`, and every service start executes the launcher `/sbin/ultar-init` (2 MiB) once more; without the
+  cache each of those reads was read and hashed again with the lock of the block devices held. Measured under
+  QEMU TCG (`make-vmware.sh`, 4 cores, 05.12.2026): software SHA-256 about 15 MB/s, the launcher's `execve` 140 ms
+  without, 20–33 ms with the cache; 166 MiB hashed in the first 24 s without, 92 MiB with it. Memory holds what
+  was checked; a block changed on the disk afterwards is not read again (as Linux's page cache in front of
+  dm-verity).
 * A block that does not match: `Err` from the device → the ext4 reader returns `None` (`read_res`), the file
   opens as `EIO` (`open(2)` → −5; `zeige` prints `E/A-Fehler (EIO)`), a line
   `[verity] Block <n> der Systempartition passt nicht zum Hash-Baum (Data) - E/A-Fehler`, `fehler` in
   `/proc/ultar/verity` counts. During a trial start the machine restarts at once. Directory and metadata
   blocks fail the same way (the directory then reads as empty).
 * `/proc/ultar/verity`: `zustand geprueft|ungeprueft|verweigert|aus`, `fassung`, `wurzel`, `bau release|labor`,
-  `bloecke`, `hashbloecke_gelesen`, `zwischenspeicher_treffer`, `fehler`, `pruefzeit_us`, `mb_s`.
+  `bloecke`, `hashbloecke_gelesen`, `zwischenspeicher_treffer`, `fehler`, `datenspeicher_treffer` (data blocks
+  answered from the cache), `datenspeicher_bloecke` (held), `pruefzeit_us`, `mb_s` (over the blocks checked).
 * A file system with a verity area is always mounted read only, also when it is not an A/B start (the
   installation medium: a write there would break the copy the installer makes into slot A).
 
@@ -215,7 +225,8 @@ device does not start. No script in this repository builds `stage0` today.
 
 **Ultar kernel (05.12.2026, branch `offen/7.3-7.5-startkette`):**
 
-* `cargo test -p ultar-verity`: 16 tests – geometry equal to dm-verity; tree and root byte for byte equal to
+* `cargo test -p ultar-verity`: 20 tests (05.12.2026, four of them the data block cache: hit and miss, capacity
+  and second chance, no memory, replacing a held block); the 16 of the first version – geometry equal to dm-verity; tree and root byte for byte equal to
   `veritysetup format --no-superblock` (cryptsetup 2.7.0, 300 blocks, salt); signed images of 2 … 128² + 3 blocks (up to 3 levels)
   verified block by block (deep trees, cache of 1 block re-reading); **every** byte position of a data block
   changed → refused; a changed hash block refused at its level; wrong root; out of range, unreadable hash block;

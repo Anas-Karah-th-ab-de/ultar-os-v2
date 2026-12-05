@@ -1,6 +1,6 @@
 # Ultar-Kern – Prozessor-Schutz (SMEP/SMAP, Spekulation) und Grenzen je Prozess (rlimit)
 
-Stand: 05.12.2026 · geprüft gegen `integration/produktionsreife-1` d2e2224c + Zweig `fix/7.14-kpti` · Beleg: QEMU (`schutztest` mit `-cpu max`, `-cpu qemu64`, `-cpu Skylake-Client-v2`; KPTI QEMU 05.12. ohne PCID; am Beelink nicht gelaufen)
+Stand: 05.12.2026 · geprüft gegen `integration/produktionsreife-1` e88cb039 (NOFILE-Voreinstellung) und d2e2224c + Zweig `fix/7.14-kpti` · Beleg: QEMU (`schutztest` mit `-cpu max`, `-cpu qemu64`, `-cpu Skylake-Client-v2`; KPTI QEMU 05.12. ohne PCID; am Beelink nicht gelaufen)
 
 ## Zweck
 
@@ -113,9 +113,11 @@ dahinter. Umschalten heißt CR3 Bit 12 setzen/löschen; mit PCID kommt Bit 11 da
 
 Vererbt über `fork`, bleiben über `execve`. Senken darf jeder; den harten Wert heben nur mit dem Recht
 `manage_groups` (wie `CAP_SYS_RESOURCE`). Einen anderen Prozess (`prlimit64` mit pid, im Namensraum des Aufrufers)
-nur mit denselben realen/effektiven/gespeicherten Kennungen oder `manage_groups`. Voreinstellung wie Linux, außer
-`RLIMIT_NOFILE` = 65536/65536 (so viele erlaubte der Kern schon bisher; vorher meldete `getrlimit` 1024/4096,
-erzwang aber 65536).
+nur mit denselben realen/effektiven/gespeicherten Kennungen oder `manage_groups`. Voreinstellung wie Linux;
+`RLIMIT_NOFILE` weich 1024, hart 65536 (so viele erlaubte der Kern schon bisher; den weichen Wert heben Programme
+selbst bis zum harten, der Bus auf 1024). Bis 05.12.2026 war auch der weiche Wert 65536: `ultar-service` schließt
+beim Start jedes Dienstes geerbte Deskriptoren bis zum weichen Wert – 65 533 `fcntl` je Dienst, unter QEMU TCG
+mehrere Sekunden; `make-vmware.sh` scheiterte daran mit `ready_timeout` (settingsd meldete nie `READY`).
 
 | Grenze | durchgesetzt |
 |---|---|

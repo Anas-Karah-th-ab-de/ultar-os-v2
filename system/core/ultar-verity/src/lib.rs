@@ -6,6 +6,8 @@
 //! * [`tree`] – the hash tree in dm-verity format 1 (SHA-256, 4 KiB data and hash blocks, salt
 //!   in front of every hashed block, top level first, no superblock) and [`tree::Verifier`], which
 //!   checks data blocks lazily and keeps the hash blocks it has proved;
+//! * [`cache`] – the data blocks already checked ([`cache::DataCache`]), so a file read again
+//!   (every `execve` reads the whole program) is neither read nor hashed a second time;
 //! * [`area`] – where the verity area lies: right behind the ext4 file system of the system
 //!   image (its size comes from the ext4 superblock), a 16 KiB header with `verity.conf` and its
 //!   signature, then the hash tree;
@@ -31,6 +33,7 @@
 extern crate alloc;
 
 pub mod area;
+pub mod cache;
 pub mod conf;
 pub mod floor;
 pub mod hex;

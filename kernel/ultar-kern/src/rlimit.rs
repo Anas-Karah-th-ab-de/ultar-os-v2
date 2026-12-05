@@ -20,6 +20,8 @@ pub const NOFILE: usize = 7;
 pub const AS: usize = 9;
 /// Zahl der Grenzen (Linux `RLIM_NLIMITS`).
 pub const ANZAHL: usize = 16;
+/// weicher Wert von `RLIMIT_NOFILE` am Start (Linux `INR_OPEN_CUR`)
+pub const WEICH_NOFILE: u64 = 1024;
 /// unbegrenzt (`RLIM_INFINITY`)
 pub const INF: u64 = u64::MAX;
 
@@ -38,13 +40,16 @@ pub struct Grenzen {
 }
 
 impl Default for Grenzen {
-    /// Voreinstellung wie Linux für `init`, außer `RLIMIT_NOFILE`: weich und hart [`crate::proc::MAX_FDS`]
-    /// – so viele erlaubte der Kern schon bisher, und Dienste wie der Bus zählen darauf.
+    /// Voreinstellung wie Linux für `init`; `RLIMIT_NOFILE` weich 1024 wie Linux, hart
+    /// [`crate::proc::MAX_FDS`] (so viele erlaubte der Kern schon bisher): wer mehr braucht, hebt den
+    /// weichen Wert selbst bis zum harten (der Bus, Wine). Ein weicher Wert von 65536 kostete jeden
+    /// Dienst beim Start 65 533 `fcntl` – `ultar-service` schließt geerbte Deskriptoren bis zum
+    /// weichen Wert (unter QEMU ohne KVM mehrere Sekunden je Dienst, `ready_timeout` beim Start).
     fn default() -> Self {
         let mut w = [(INF, INF); ANZAHL];
         w[STACK] = (crate::proc::STACK_MAX, INF);
         w[4] = (0, INF); // CORE
-        w[NOFILE] = (crate::proc::MAX_FDS as u64, crate::proc::MAX_FDS as u64);
+        w[NOFILE] = (WEICH_NOFILE, crate::proc::MAX_FDS as u64);
         w[8] = (8 << 20, 8 << 20); // MEMLOCK
         w[12] = (819_200, 819_200); // MSGQUEUE
         w[13] = (0, 0); // NICE
