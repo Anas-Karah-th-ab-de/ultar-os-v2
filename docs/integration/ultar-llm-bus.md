@@ -1,50 +1,51 @@
 # ultar-llm-bus – das Sprachmodell am Systembus
 
-KM Code Craft · Ultar OS v2 · Stand 24.11.2026 · Bereich 4 (Systemdienste)
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Tests als echter Prozess am Testbus gegen einen Ersatz des Modell-Dienstes); gegen den echten Modell-Dienst und am Gerät nicht gelaufen
 
-## Wozu
+## Zweck
 
 Helfer (`ultar-agentd`) und Verbund (`ultar-mesh`) sprechen nur über den Bus. Der Modell-Dienst
 `ultar-llm` hat eine eigene Buchse (`/run/ultar/llm/llm.sock`, HTTP mit JSON) und entscheidet selbst,
 womit er rechnet (Prozessor, iGPU, NPU). Dieser Dienst verbindet beide, ohne `ultar-llm` zu ändern.
+Er schaltet außerdem den Modell-Dienst ein und aus, je nachdem ob die Person den Assistenten eingeschaltet hat.
 
-## Vertrag (`ultar_bus::messages::llm`)
+## Aufbau
+
+Crate `system/services/ultar-llm-bus` (`src/backend.rs` Weg zum Modell-Dienst, `src/service.rs` Bus-Seite,
+`src/choice.rs` Modellwahl, `src/place.rs` Modellordner der Person).
+
+### Vertrag (`ultar_bus::messages::llm`)
 
 | Name | Art | Inhalt |
 |---|---|---|
 | `llm.state` | Thema, gehalten | `ready`, `model`, `class` (klein, mittel, groß) |
 | `llm.complete` | Aufruf | `system`, `prompt`, `max_tokens` → `ok`, `text` |
 
-## Verhalten
+### Im Abbild
+
+Benutzer 835 ohne Kernrechte, `rootfs/etc/ultar/services/llmbus.toml` (läuft dauernd, `restart = "always"`),
+Bus-Identität `system.llmbus` (darf `llm` anbieten und `llm.state` veröffentlichen). Der Modell-Dienst `ultar-llm`
+und seine Dienstdatei `llm` (`rootfs/etc/ultar/services/llm.toml`: Benutzer 810, Recht `compute`, `manual = true`,
+`switch = "system.llmbus"`) sind seit 03.12.2026 im Abbild-Bau (`tools/vm/make-vmware.sh`: `PROGRAMS`,
+`SERVICES_UP`).
+
+## Verhalten und Grenzen
 
 - Alle 10 s fragt der Dienst `/health` und `/v1/models`. Bereit heißt: der Modell-Dienst antwortet
   und ein Modell ist da. Es zählt das geladene Modell, sonst das größte vorhandene.
 - Klasse nach Dateigröße: bis 1,7 GB klein, bis 5,8 GB mittel, darüber groß.
 - `llm.complete` geht als `/v1/chat/completions` weiter, höchstens 110 s; Antwort höchstens 16 KiB.
 - Läuft der Modell-Dienst nicht, heißt der Zustand „kein Modell“ und jeder Aufruf endet mit `ok = false`.
+- Die Anfrage geht mit `"stream": false` an den Modell-Dienst (`src/backend.rs`): die Antwort kommt als Ganzes,
+  `llm.complete` hat kein Teilstück.
 
-## Im Abbild
+### Der Modell-Dienst läuft, wenn die Person ihn eingeschaltet hat
 
-Benutzer 835 ohne Kernrechte, `rootfs/etc/ultar/services/llmbus.toml`, Bus-Identität `system.llmbus`
-(darf `llm` anbieten und `llm.state` veröffentlichen).
-
-## Tests
-
-5: Größen zu Klassen, HTTP-Antwort, fehlender Modell-Dienst; als echter Prozess am Testbus gegen
-einen Ersatz der Buchse (Zustand, weitergereichter Aufruf, ohne Modell-Dienst).
-
-## Offen
-
-Siehe `docs/OFFEN-PLAN.md` (Gerät in die Klasse einrechnen, Start des Modell-Dienstes, Lauf
-gegen den echten Dienst).
-
-## Nachtrag 25.11.2026: der Modell-Dienst läuft, wenn die Person ihn eingeschaltet hat
-
-- Entscheidung des Eigentümers: Der Modell-Dienst ist aktiv, wenn die Person es aktiviert hat.
-- Schalter: `assistant.enabled` (Einstellungen › Assistent). Voreinstellung jetzt **aus**.
+- Schalter: `assistant.enabled` (Einstellungen › Assistent), Voreinstellung **aus** (Entscheidung des Inhabers,
+  25.11.2026).
 - `ultar-llm-bus` liest die Einstellung beim Start (`settings.get`) und folgt `settings.changed`; es sagt dem
   Dienst-Verwalter `init.switch { service: "llm", on }`.
-- `init.switch` ist neu und eng. Es erhöht kein Recht:
+- `init.switch` ist eng und erhöht kein Recht:
   - Die Dienstdatei nennt **die eine** System-Identität, die schalten darf (`switch = "system.llmbus"`).
     Der Dienst-Verwalter prüft den Aufrufer selbst dagegen, zusätzlich zur Bus-Regel. Für jeden anderen
     Aufrufer – auch den Verwalter – und für jeden anderen Dienst heißt die Antwort „unbekannt“.
@@ -56,17 +57,33 @@ gegen den echten Dienst).
   - Jeder Schaltvorgang und jede Ablehnung steht mit Aufrufer im Protokoll des Dienst-Verwalters.
 - Aus: der Modell-Dienst wird beendet, `llm.state` meldet „kein Modell”, der Helfer fällt auf ein verliehenes
   Modell oder die kleinste Hilfe zurück.
-- Tests: 6 (neu: Schalter als echter Prozess); im Dienst-Verwalter: wer schalten darf, und welche Dienstdatei
-  `switch` überhaupt haben darf.
 
-## Nachtrag 25.11.2026 (2): die Modellgröße der Person (`assistant.model`)
+### Die Modellgröße der Person (`assistant.model`)
 
 - Der Dienst liest `assistant.model` beim Start (`settings.get`) und folgt `settings.changed`.
 - Gewählt wird das größte installierte Modell der gewählten Klasse (klein/mittel/groß, dieselben
   Größenklassen wie `llm.state`); es bekommt das `model`-Feld jeder Weitergabe und steht in `llm.state`.
 - Ist keine Modell der Klasse installiert, bleibt die eigene Wahl des Modell-Dienstes (das geladene,
   sonst das größte installierte); der Zustand meldet weiterhin, was wirklich da ist.
-- `assistant.model_place` bleibt ungeknüpft: `ultar-llm` liest seine Modellordner nur beim Start aus
-  seiner Konfiguration; es gibt keinen Aufruf, zur Laufzeit einen Ordner hinzuzufügen, und llm-bus
-  darf diese Konfiguration nicht schreiben (siehe `docs/integration/settings-wiring.md`).
-- Tests: 8 (neu: Klassenwahl, Modellgröße als echter Prozess mit Ersatz-Buchse).
+
+### Der Modellordner der Person (`assistant.model_place`)
+
+- Der Modell-Dienst hat keine Bus-Verbindung. `ultar-llm-bus` prüft den Pfad der Einstellung und schreibt ihn in
+  eine kleine Datei im eigenen Ordner (`--place-file`, `/run/ultar/llmbus/model-place`); `ultar-llm` liest sie bei
+  jeder Modellsuche und prüft den Pfad noch einmal (`system/services/ultar-llm/src/place.rs`).
+- Erlaubt sind nur Ordner unter `/data/ultar/models`, `/data/ultar/agent`, `/run/ultar/media` und `/media`. Ein
+  Pfad, der die Prüfung nicht besteht, wird nie geschrieben; die Datei wird stattdessen geleert.
+
+## Prüfung
+
+`system/services/ultar-llm-bus`: 10 Unit-Tests (`backend.rs` 5: Größen zu Klassen, HTTP-Antwort, fehlender
+Modell-Dienst; `place.rs` 3; `choice.rs` 1; `service.rs` 1) und 5 Tests als echter Prozess am Testbus gegen einen
+Ersatz der Buchse (`tests/process.rs`: Zustand und weitergereichter Aufruf, ohne Modell-Dienst, Schalter,
+Modellgröße, Modellordner). Im Dienst-Verwalter: wer schalten darf und welche Dienstdatei `switch` haben darf.
+Am 05.12.2026 nicht neu ausgeführt.
+
+## Offen
+
+- siehe OFFEN-PLAN 5.1b – Antwort Stück für Stück (Vertrag für Teilstücke am Bus).
+- siehe OFFEN-PLAN 5.1c – `ultar-llm` und Dienstdatei am Gerät nachsehen.
+- siehe OFFEN-PLAN 5.1a – Modell als Vorgabe.

@@ -1,11 +1,15 @@
 # Fernansicht (Verbund-Punkt C1)
 
+Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Tests der drei Crates; Datum des letzten Laufs ungeprüft); mit zwei Geräten nicht gelaufen
+
+## Zweck
+
 Den Bildschirm eines anderen eigenen Geräts sehen und bedienen. Das angesehene Gerät (die
 **Quelle**) entscheidet: Nur ein gekoppeltes Gerät mit dem Recht „Dieses Gerät steuern“
 (`Right::Control`, nach dem Koppeln aus) darf fragen, und die Person an der Quelle sagt
 vorher im Systemdialog Ja. Ohne dieses Ja wird nichts aufgenommen und nichts übertragen.
 
-## Teile
+## Aufbau
 
 | Teil | Ort | Aufgabe |
 |---|---|---|
@@ -16,9 +20,13 @@ vorher im Systemdialog Ja. Ohne dieses Ja wird nichts aufgenommen und nichts üb
 
 `ultar-screend` läuft als eigener Benutzer (843) mit genau zwei Rechten: `ui.capture` beim
 Compositor (`compositor-rights.toml`) und dem Kernrecht `input_inject` für virtuelle
-Eingabegeräte. Er startet nie von selbst, sondern erst, wenn der Verbund eine Sitzung meldet.
+Eingabegeräte. Der Dienst läuft dauernd (`rootfs/etc/ultar/services/screend.toml`: `restart = "always"`, kein
+`wake`); er nimmt den Bildschirm erst auf, wenn der Verbund eine Sitzung meldet.
 
-## Ablauf
+Die App `ultar-remote` steht in `tools/release/apps.list`, im Abbild-Bau (`tools/vm/make-vmware.sh`) und im Test
+`system/core/ultar-launcher/tests/app_manifests.rs`.
+
+### Ablauf
 
 1. Betrachter ruft `mesh.view_start` (Gerät). Der Verbund sendet `ViewStart`.
 2. Die Quelle prüft: gekoppelt, `Control` erlaubt, keine andere Sitzung. Sonst `ViewRefuse`.
@@ -33,16 +41,16 @@ Eingabegeräte. Er startet nie von selbst, sondern erst, wenn der Verbund eine S
 7. Ende: `ViewStop` von jeder Seite, Sperrbildschirm (`locked`), Verbindungsverlust,
    Entzug des Rechts `Control` oder Entkoppeln.
 
-## Bild
+### Bild
 
 Der Differ teilt den Bildschirm in 64-Pixel-Kacheln und fasst bis zu vier nebeneinander
 liegende zu einem Rechteck zusammen (höchstens 64×256 Pixel, bis `MAX_PIXELS` = 128×128
-Pixel je Rahmen nach der Zerlegung durch den Verbund). Eine kachel gilt erst als bekannt,
+Pixel je Rahmen nach der Zerlegung durch den Verbund). Eine Kachel gilt erst als bekannt,
 wenn der Verbund das Rechteck **angenommen** hat; ein verworfenes Rechteck wird daher von
 selbst wiederholt. Das Tempo ist höchstens 30 Bilder/s, im Leerlauf bis 250 ms, bei
 langsamer Verbindung bis 500 ms (`pace.rs`).
 
-## Flusssteuerung
+### Flusssteuerung
 
 Höchstens `WINDOW = 4` Rahmen sind unbestätigt unterwegs. Ist das Fenster voll, nimmt der
 Verbund das Rechteck nicht an (`PictureTaken { taken: false }`); `ultar-screend` puffert
@@ -50,7 +58,26 @@ nichts und versucht es beim nächsten Blick erneut, mit größerem Abstand. Der 
 bleibt damit unabhängig von der Verbindung begrenzt. Der Betrachter prüft jedes Stück
 gegen die angenommene Bildgröße; der Dekoder lehnt Köpfe über `MAX_PIXELS` ab.
 
-## Sicherheit
+### Betrachter (`ultar-remote`)
+
+Geräteauswahl aus `mesh.state` (gekoppelt und erreichbar), Warten auf das Ja (90 s),
+Bild eingepasst mit Rändern (weich oder scharf), Zeiger, Rad und Tastatur zum anderen
+Gerät, Werkzeugleiste: Beenden, Vollbild (F11 ist lokal), „Tasten senden“ (Strg+Alt+Entf
+u. a.), Bildqualität. Zustände: Auswahl, Warten, Läuft, Abgelehnt, Beendet, Gesperrt,
+Verbindung verloren, jeweils mit „Nochmal versuchen“. Arabisch zuerst, dazu en und de.
+
+Zeigerbewegungen werden pro Blick zu einer zusammengefasst; Tasten laufen als
+Evdev-Codes für ein US-Layout (nur ASCII; arabische Buchstaben haben dort keinen Code und
+werden verworfen).
+
+### Weitergeben
+
+Für Geräte ohne Anzeige ist die Stufe `RemoteView` in den Übergabe-Angeboten freigeschaltet
+(`system/services/ultar-mesh/src/handoff.rs`).
+
+## Verhalten und Grenzen
+
+### Sicherheit
 
 * Rechte: `Control` für Rahmen und Eingabe, geprüft bei jedem Rahmen, nicht nur beim Start.
 * Nur `system.screend` darf `view_ready`, `view_picture`, `view_locked` rufen; Stopp darf
@@ -63,23 +90,19 @@ gegen die angenommene Bildgröße; der Dekoder lehnt Köpfe über `MAX_PIXELS` a
   `mesh.view_end_viewer`, `mesh.view_end_source`, `screend.begin`, `screend.end`.
 * Bildschirminhalt und Eingabe laufen nur durch den verschlüsselten Verbundkanal.
 
-## Betrachter (`ultar-remote`)
+### Grenzen
 
-Geräteauswahl aus `mesh.state` (gekoppelt und erreichbar), Warten auf das Ja (90 s),
-Bild eingepasst mit Rändern (weich oder scharf), Zeiger, Rad und Tastatur zum anderen
-Gerät, Werkzeugleiste: Beenden, Vollbild (F11 ist lokal), „Tasten senden“ (Strg+Alt+Entf
-u. a.), Bildqualität. Zustände: Auswahl, Warten, Läuft, Abgelehnt, Beendet, Gesperrt,
-Verbindung verloren, jeweils mit „Nochmal versuchen“. Arabisch zuerst, dazu en und de.
+* Der Bildschirm wird je Blick vollständig aufgenommen (der Compositor liefert keine
+  Schadensliste); der Differ spart nur die Übertragung.
+* Nur der ganze Bildschirm, keine einzelnen Fenster.
+* Das Ja nutzt den vorhandenen Dialog „Bildschirm teilen“ ohne eigenen Text.
+* Das Thema `mesh.view_state` liest keine Hülle (kein Treffer in `platform/`); es gibt keinen farbigen Rahmen. Wer
+  zusieht, zeigt die Benachrichtigung mit „Beenden“-Knopf.
+* Ändert sich die Bildschirmgröße, endet die Sitzung.
+* Sperre wird über das Ausbleiben der Aufnahme erkannt, nicht über `session.state`.
+* Tasten laufen als Evdev-Codes für ein US-Layout: arabische Buchstaben werden verworfen.
 
-Zeigerbewegungen werden pro Blick zu einer zusammengefasst; Tasten laufen als
-Evdev-Codes für ein US-Layout (nur ASCII; arabische Buchstaben haben dort keinen Code und
-werden verworfen).
-
-## Handoff
-
-Für Geräte ohne Anzeige ist die Stufe `RemoteView` in den Übergabe-Angeboten freigeschaltet.
-
-## Tests
+## Prüfung
 
 * `ultar-mesh`: Codec (Rundlauf, Größe, feindlicher Kopf), Sitzungszustand, Rechte,
   Entzug, Verbindungsverlust (`tests/view.rs`).
@@ -87,20 +110,11 @@ Für Geräte ohne Anzeige ist die Stufe `RemoteView` in den Übergabe-Angeboten 
   zwei Verbundknoten Ende-zu-Ende (`tests/e2e.rs`), echter Compositor (`tests/compositor.rs`).
 * `ultar-remote`: Tasten, Skalierung und Zeigerabbildung, Fenster in allen Zuständen,
   ar/en × dunkel/hell, Katalog-Gleichheit, Klicks.
-* Gebaut und getestet auf dem Testrechner 192.168.100.18; `ultar-check all` ohne neue
-  Verstöße.
+* Ein Prozess-Test mit echtem Bus, Compositor, Verbund und Dienst auf zwei Geräten fehlt;
+  Eingabe in `/dev/uinput` ist nur mit Aufzeichnern getestet.
+* Am 05.12.2026 nicht neu ausgeführt.
 
 ## Offen
 
-* Der Bildschirm wird je Blick vollständig aufgenommen (der Compositor liefert noch keine
-  Schadensliste); der Differ spart nur die Übertragung.
-* Nur der ganze Bildschirm, keine einzelnen Fenster.
-* Das Ja nutzt den vorhandenen Dialog „Bildschirm teilen“ ohne eigenen Text.
-* Die Shell liest `mesh.view_state`, zeichnet aber noch keinen farbigen Rahmen; bis dahin
-  zeigt die Benachrichtigung mit „Beenden“-Knopf, wer zusieht.
-* Ändert sich die Bildschirmgröße, endet die Sitzung.
-* Sperre wird über das Ausbleiben der Aufnahme erkannt, nicht über `session.state`.
-* Der Prozess-Test mit echtem Bus, Compositor, Verbund und Dienst auf zwei Geräten fehlt;
-  Eingabe in `/dev/uinput` ist nur mit Aufzeichnern getestet.
-* Die App ist noch nicht in den Starterrastern, den VM-Abbildern und dem Test
-  `app_manifests.rs` eingetragen.
+- siehe OFFEN-PLAN 6.2 – zwei echte Geräte (Voraussetzung für einen Lauf der Fernansicht).
+- siehe OFFEN-PLAN 3.6 – `screend` ist Dauerläufer, Umstellung auf Start bei Bedarf.
