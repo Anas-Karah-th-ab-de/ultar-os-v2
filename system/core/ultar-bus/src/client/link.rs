@@ -44,7 +44,11 @@ impl ServiceSlot {
 
 impl Drop for ServiceSlot {
     fn drop(&mut self) {
-        // the inbox ends with this slot: a waiter in `poll` looks and finds it closed
+        // the inbox ends with this slot: end it before the bell rings, so that a waiter in `poll`
+        // that looks at once finds it closed (fields drop only after this body: ringing first let
+        // `try_recv` still see an open, empty inbox)
+        let (ended, _) = std::sync::mpsc::sync_channel(0);
+        drop(std::mem::replace(&mut self.inbox, ended));
         self.ring();
     }
 }
