@@ -191,6 +191,26 @@ fn the_internal_right_compute_is_kept_only_by_the_services_fixed_at_the_factory(
 }
 
 #[test]
+fn the_internal_right_device_nodes_is_kept_only_by_the_seat_service() {
+    let file = "exec = \"/usr/bin/a\"\nuser = 848\nrights = [\"device_nodes\"]\n";
+    let seat = ServiceSpec::parse(file, "seat").unwrap();
+    assert_eq!(seat.confinement.rights, 1 << 16);
+    assert!(!seat.confinement.root_on_linux);
+    assert!(ServiceSpec::parse(file, "a").is_err());
+    assert_eq!(DEVICE_NODE_SERVICES, ["seat"]);
+    assert_eq!(RIGHT_NAMES.len(), 17);
+    assert_eq!(ALL_RIGHTS, (1 << RIGHT_NAMES.len()) - 1);
+}
+
+#[test]
+fn staying_root_on_linux_needs_a_user_of_its_own() {
+    let file = "exec = \"/usr/bin/a\"\nroot_on_linux = true\n";
+    assert!(ServiceSpec::parse(file, "a").is_err());
+    let with_user = ServiceSpec::parse(&format!("{file}user = 848\n"), "a").unwrap();
+    assert!(with_user.confinement.root_on_linux);
+}
+
+#[test]
 fn only_a_harmless_service_can_be_given_to_another_service_to_switch() {
     let file = |more: &str| format!("exec = \"/usr/bin/a\"\n{more}");
     let good = file("user = 810\nmanual = true\nswitch = \"system.llmbus\"");

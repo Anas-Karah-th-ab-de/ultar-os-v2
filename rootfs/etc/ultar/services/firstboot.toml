@@ -21,7 +21,7 @@ oneshot = true
 console = true
 # Identity and rights:
 # root: reads and wipes the installer's answers record in the raw partition ULTAR-BOOTCTL and hands the first account file to authd (owner 813), once at the first start of an installed system
-# root-why: the Ultar kernel opens the raw A/B nodes for root only (raw_device does not replace root there), and giving a file to another user needs file_admin, which passes every file check
+# root-why: the Ultar kernel opens the raw A/B nodes only for effective uid 0 that also holds raw_device (kernel/ultar-kern/src/rawpart.rs, open), and giving a file to another user needs file_admin, which passes every file check
 # root-until: the kernel gates ULTAR-BOOTCTL by a group or a right of its own and authd adopts its account file from a hand-over directory; then a user of its own without file_admin
 # right raw_device: the answers record in ULTAR-BOOTCTL, read and wiped.
 # right file_admin: the account file's owner (authd, 813); the settings store
