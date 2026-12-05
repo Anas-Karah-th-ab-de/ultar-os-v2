@@ -181,7 +181,7 @@ fn dialog_screens(lang: Lang, theme: ThemeKind, problems: &mut Vec<String>) {
             "dialog-permission",
             Question::Permission(AskPermission {
                 app_id: "org.ultar.camera".into(),
-                app_name: "Camera".into(),
+                app_name: "org.ultar.camera".into(),
                 permission: Permission::Camera,
                 reason: None,
             }),

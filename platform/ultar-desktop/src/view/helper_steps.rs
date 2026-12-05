@@ -63,7 +63,7 @@ fn row(view: &mut View, list: NodeId, icon: IconId) -> Result<NodeId, UiError> {
     Ok(row)
 }
 
-fn step(view: &mut View, list: NodeId, step: &Step) -> Result<(), UiError> {
+fn step(view: &mut View, list: NodeId, step: &Step, tr: &Translator) -> Result<(), UiError> {
     let row = row(view, list, state_icon(step.outcome))?;
     let icon = Icon::new(area_icon(step.area)).small();
     view.ui.add(row, icon.color(ColorRole::TextMuted))?;
@@ -71,7 +71,9 @@ fn step(view: &mut View, list: NodeId, step: &Step) -> Result<(), UiError> {
     let area =
         Text::new(Label::key(area)).spec(TextSpec::new(TypeSize::S15).weight(Weight::Semibold));
     view.ui.add(row, area)?;
-    let detail: String = step.detail.chars().take(DETAIL).collect();
+    // an app the step was about is named, never shown by its id (plan B6)
+    let detail = crate::dialog::view::asker_name(&step.detail, tr);
+    let detail: String = detail.chars().take(DETAIL).collect();
     view.ui
         .add_sized(row, muted(Label::data(&detail)), Sizing::grow(1))?;
     let (key, tone) = outcome(step.outcome);
@@ -127,7 +129,7 @@ pub fn turn(view: &mut View, card: NodeId, turn: &Turn, tr: &Translator) -> Resu
     view.ui.add(card, asked)?;
     let list = view.ui.add(card, Flex::column().gap(Space::S4))?;
     for s in &turn.steps {
-        step(view, list, s)?;
+        step(view, list, s, tr)?;
     }
     match (&turn.said, Helper::live(turn)) {
         (Some(said), _) => {

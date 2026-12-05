@@ -20,11 +20,41 @@ use ultar_ui::widgets::{Button, ButtonVariant, Label, Progress, Text, TextField}
 /// Width of a system dialog (`g(120)`).
 pub const WIDTH: f32 = 120.0 * Space::S4.points();
 
-/// Title of the trusted frame: the app that asks (data), or the system for "keep?".
+/// The name of who asks as a person reads it: callers hand over a bus identity
+/// (`system.power`, `app.settings`), the helper's `helper` or an app id – those are named
+/// from the catalog in the person's language and never shown raw (plan B6); anything else
+/// is the app's own name (an Android app's label) and stays as it is.
+pub fn asker_name(raw: &str, tr: &Translator) -> String {
+    if raw == "helper" {
+        return tr.t("desk.helper.title").into_owned();
+    }
+    let system = raw.starts_with("system.");
+    let id = match raw.split_once('.') {
+        Some(("system" | "app", rest)) => format!("org.ultar.{rest}"),
+        _ if is_app_id(raw) => raw.to_owned(),
+        _ => return raw.to_owned(),
+    };
+    let (_, label) = crate::model::apps::named(&[], &id);
+    let name = label.resolve(tr).into_owned();
+    if system && name == tr.t(crate::model::apps::UNKNOWN_APP_KEY) {
+        return tr.t("dialog.system").into_owned();
+    }
+    name
+}
+
+/// Whether `raw` has the shape of an app id (`org.ultar.camera`): lowercase parts with dots.
+fn is_app_id(raw: &str) -> bool {
+    raw.split('.').count() >= 3
+        && raw
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-')
+}
+
+/// Title of the trusted frame: the app that asks, or the system for "keep?".
 pub fn frame_title(d: &Dialogs, tr: &Translator) -> String {
     match d.current().map(|e| &e.question) {
-        Some(Question::Permission(p)) => p.app_name.clone(),
-        Some(Question::Authenticate(a)) => a.app_name.clone(),
+        Some(Question::Permission(p)) => asker_name(&p.app_name, tr),
+        Some(Question::Authenticate(a)) => asker_name(&a.app_name, tr),
         Some(Question::Keep { .. } | Question::BtPair(_) | Question::Handoff(_)) | None => {
             tr.t("dialog.system").into_owned()
         }
@@ -63,10 +93,8 @@ fn permission(
     let what = tr
         .t(&format!("dialog.permission.{}", p.permission.word()))
         .into_owned();
-    let title = Label::key_with(
-        "dialog.permission.title",
-        &[("app", &p.app_name), ("what", &what)],
-    );
+    let app = asker_name(&p.app_name, tr);
+    let title = Label::key_with("dialog.permission.title", &[("app", &app), ("what", &what)]);
     let reason = p
         .reason
         .as_ref()
@@ -192,10 +220,8 @@ fn auth(
 ) -> Result<NodeId, UiError> {
     let root = view.ui.root();
     let action = label_of(&a.action, tr).resolve(tr).into_owned();
-    let text = Label::key_with(
-        "dialog.auth.text",
-        &[("app", &a.app_name), ("action", &action)],
-    );
+    let app = asker_name(&a.app_name, tr);
+    let text = Label::key_with("dialog.auth.text", &[("app", &app), ("action", &action)]);
     texts(view, Label::key("dialog.auth.title"), text)?;
     let name = d
         .admin
@@ -292,4 +318,19 @@ fn keep(
         Target::Confirm,
     )?;
     Ok(revert)
+}
+
+#[cfg(test)]
+mod asker_tests {
+    use super::asker_name;
+
+    #[test]
+    fn a_caller_is_named_never_shown_raw() {
+        let tr = crate::i18n::translator(ultar_i18n::Lang::Ar).unwrap();
+        for raw in ["helper", "system.power", "system.accountd", "app.settings", "org.ultar.camera"] {
+            let name = asker_name(raw, &tr);
+            assert!(!name.contains('.') && name != "helper", "{raw} -> {name}");
+        }
+        assert_eq!(asker_name("WhatsApp", &tr), "WhatsApp");
+    }
 }
