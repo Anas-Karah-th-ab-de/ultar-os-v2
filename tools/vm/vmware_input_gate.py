@@ -1119,7 +1119,7 @@ def settings_change(vm, m, pos):
     else:
         return ["settings change: the Appearance page or its theme choice was not reached"]
     light = _light_bar(s)
-    log(f"settings change: light theme chosen, bar {light.hex() if light else None} (dark: 12151b)")
+    log(f"settings change: light theme chosen, bar {light.hex() if light else None} (dark: token bar)")
     if not light:
         close_all(vm)
         return ["settings change: choosing the light theme did not change the desktop"]

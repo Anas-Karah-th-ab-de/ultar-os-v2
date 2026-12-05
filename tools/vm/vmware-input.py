@@ -25,7 +25,16 @@ VARS = "/usr/share/OVMF/OVMF_VARS_4M.fd"
 WAIT = float(os.environ.get("WAIT", "600"))
 INPUT = os.environ.get("INPUT", "usb")
 # tokens of the desktop (dark theme): the bar, the brand mark (accent_text), the ground of the lock screen
-BAR, MARK, GROUND = bytes.fromhex("12151B"), bytes.fromhex("D4A72C"), bytes.fromhex("0B0D11")
+def _dark(*names):
+    """Colours of the dark theme from design/tokens.toml (the screen checks follow the design, never a copy)."""
+    import tomllib
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with open(os.environ.get("ULTAR_TOKENS") or os.path.join(root, "design", "tokens.toml"), "rb") as f:
+        theme = tomllib.load(f)["theme"]["dark"]
+    return [bytes.fromhex(theme[n].lstrip("#")) for n in names]
+
+
+BAR, MARK, GROUND = _dark("bar", "accent_text", "ground")
 QCODE = {" ": "spc", "-": "minus", "=": "equal", ".": "dot", ",": "comma", "/": "slash", ";": "semicolon",
          "'": "apostrophe", "[": "bracket_left", "]": "bracket_right", "\\": "backslash", "`": "grave_accent"}
 

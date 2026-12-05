@@ -34,7 +34,16 @@ SERVICES = ["logd", "bus", "settingsd", "devd", "seat", "authd", "compositor", *
 APPS = ["settings", "files", "store", "phone", "browser"]
 # the session on the screen: it starts locked, so the lock screen (ground colour over the whole screen) with
 # the brand mark (accent_text) and no desktop bar (token bar, dark theme)
-WINDOWS = {"bar": bytes.fromhex("12151B"), "mark": bytes.fromhex("D4A72C"), "ground": bytes.fromhex("0B0D11")}
+def _dark(*names):
+    """Colours of the dark theme from design/tokens.toml (the screen checks follow the design, never a copy)."""
+    import tomllib
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with open(os.environ.get("ULTAR_TOKENS") or os.path.join(root, "design", "tokens.toml"), "rb") as f:
+        theme = tomllib.load(f)["theme"]["dark"]
+    return [bytes.fromhex(theme[n].lstrip("#")) for n in names]
+
+
+WINDOWS = dict(zip(("bar", "mark", "ground"), _dark("bar", "accent_text", "ground")))
 
 
 class Vm:
