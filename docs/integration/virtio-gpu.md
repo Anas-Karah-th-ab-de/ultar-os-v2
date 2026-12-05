@@ -1,14 +1,26 @@
 # virtio-gpu – the kernel's display driver for virtual machines
 
+Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`tools/kern-test/virtio-gpu.sh`, 2026-12-04; QEMU is the only host it ran on)
+
+## Purpose
+
 `kernel/ultar-kern/src/drivers/virtio_gpu.rs` drives the virtio GPU device (virtio 1.2, section 5.7;
 PCI `1af4:1050`) in its 2D mode: QEMU `-device virtio-gpu-pci` and `-device virtio-vga` (`-vga virtio`).
 No 3D (VIRGL), no cursor queue. **QEMU is the only host it ran on.**
 
-## What it does
+## Structure
+
+`kernel/ultar-kern/src/drivers/virtio_gpu.rs` on top of `drivers/virtio.rs` (modern PCI transport, split queue);
+listed in `drivers::ALL`; state in `/proc/ultar/anzeige`. Gate: `tools/kern-test/virtio-gpu.sh` with
+`tools/kern-test/vnc-resize.py`.
+
+## Behaviour and limits
+
+### What it does
 
 | Step | How |
 |---|---|
-| Binding | `Driver::matches`: virtio device type 16. Listed in `drivers::ALL`; no other driver matches the device. Without the device nothing changes (GOP, Bochs, Intel as before). |
+| Binding | `Driver::matches`: virtio device type 16. Listed in `drivers::ALL`; no other driver matches the device. Without the device nothing changes (GOP, Bochs, Intel). |
 | Transport | `drivers/virtio.rs` (modern PCI transport, split queue), control queue only (16 entries), one request at a time, polled. Feature asked for: `VIRTIO_GPU_F_EDID`. |
 | Display | `GET_DISPLAY_INFO`: the first enabled scanout is used; its size is the host's wish (the first mode offered). `GET_EDID` when the device has the feature (`edid=` in `/proc/ultar/anzeige`). |
 | Picture memory | One contiguous buffer, allocated once: for the larger of the host's wish and 1920x1080, at most 32 MiB and at most 1/8 of the RAM; smaller sizes are tried when memory is short, and without any the start fails (the firmware picture stays). Every mode uses the first `width*height*4` bytes, format B8G8R8X8. |
@@ -17,7 +29,7 @@ No 3D (VIRGL), no cursor queue. **QEMU is the only host it ran on.**
 | Display changed | The config event `VIRTIO_GPU_EVENT_DISPLAY` is polled at every 16th look: cleared, display info and EDID read again, the new wish becomes the first mode, a `change` uevent for `fb0` is sent. The mode itself is not switched by the kernel. |
 | State | `/proc/ultar/anzeige`: `anzeige=virtio-gpu WxH`, `modi=`, `edid=`, `virtio-gpu=scanout …, frames …, looks … (longest … ms), refused …, ok|stopped`. |
 
-## Untrusted device
+### Untrusted device
 
 Every answer is checked: type (`OK_NODATA`, `OK_DISPLAY_INFO`, `OK_EDID`; anything else, including the
 `0x12xx` errors, is a refusal), written length, and the descriptor it belongs to. Scanout count is clamped to
@@ -27,7 +39,18 @@ belongs to another request) stops the driver for good: the picture freezes, the 
 (`[virtio-gpu] the picture stops here`). The look in the timer interrupt uses no heap and never waits for
 the driver's lock.
 
-## Checked
+### Limits
+
+- No interrupts: answers are polled (busy wait, normally well below a millisecond), events every 16th look.
+- Damage is found by comparing, not reported: costs one pass over the picture per look (2–5 ms at 1280x800
+  under TCG) and the picture follows up to one period late.
+- One scanout, one device; no cursor queue (the compositor draws its pointer itself), no VIRGL/blob resources.
+- No teardown path (`can_remove`): the device cannot be unbound.
+- The kernel does not switch the mode by itself when the host's window changes; the display service has to
+  set the new first mode.
+- Not run on anything but QEMU (no cloud host, no crosvm/cloud-hypervisor). VMware has no virtio-gpu.
+
+## Verification
 
 `tools/kern-test/virtio-gpu.sh` (in `ci.sh` after the VMware-like gate, `VIRTIO_GPU=0` skips it), verdict
 `VIRTIO-GPU: ALLES OK`:
@@ -44,11 +67,4 @@ unlock: `DESKTOP: ALLES OK`). The whole `ci.sh` was not run with this change.
 
 ## Open
 
-- No interrupts: answers are polled (busy wait, normally well below a millisecond), events every 16th look.
-- Damage is found by comparing, not reported: costs one pass over the picture per look (2–5 ms at 1280x800
-  under TCG) and the picture follows up to one period late.
-- One scanout, one device; no cursor queue (the compositor draws its pointer itself), no VIRGL/blob resources.
-- No teardown path (`can_remove`): the device cannot be unbound.
-- The kernel does not switch the mode by itself when the host's window changes; the display service has to
-  set the new first mode.
-- Not run on anything but QEMU (no cloud host, no crosvm/cloud-hypervisor). VMware has no virtio-gpu.
+* OFFEN-PLAN 4.6 – interrupts instead of polling, damage regions, second scanout, unbinding.
