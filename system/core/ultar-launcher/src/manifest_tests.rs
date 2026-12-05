@@ -251,7 +251,7 @@ fn the_publisher_and_the_open_section_are_read() {
     );
     let m = Manifest::parse(open.as_bytes()).unwrap();
     assert_eq!(
-        (m.open_schemes.clone(), m.multi_window),
+        (m.open.schemes.clone(), m.open.multi_window),
         (vec!["trash".to_owned(), "file".to_owned()], true)
     );
     let bad = GOOD.replace("[agent]", "[open]\nschemes = [\"Trash\"]\n\n[agent]");

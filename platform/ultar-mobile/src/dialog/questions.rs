@@ -48,9 +48,12 @@ pub fn permission(b: &mut Sheet<'_>, _body: NodeId, p: &AskPermission) -> Result
     let tr = b.ui.translator().clone();
     let word = format!("mobile.dialog.permission.{}", p.permission.word());
     let what = tr.t(&word).into_owned();
+    // an app named by its bus identity (`app.browser`) shows with its own name
+    let raw = p.app_name.strip_prefix("app.").unwrap_or(&p.app_name);
+    let app = super::handoff::app_name(raw, &tr);
     let title = Label::key_with(
         "mobile.dialog.permission.title",
-        &[("app", &p.app_name), ("what", &what)],
+        &[("app", &app), ("what", &what)],
     );
     let reason = p
         .reason

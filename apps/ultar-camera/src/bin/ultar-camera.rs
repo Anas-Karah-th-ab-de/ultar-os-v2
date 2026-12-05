@@ -65,14 +65,17 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// Asks the camera service to be there (it runs only while it is needed); without a bus,
-/// or when the call fails, the socket's answer tells what is wrong.
+/// Asks the camera service to be there (it runs only while it is needed); the first time it
+/// asks the person in the system dialog whether this app may use the camera, so the answer
+/// may take as long as the dialog waits. Without a bus, or when the call fails, the socket's
+/// answer tells what is wrong.
 fn prepare(bus: Option<&std::path::Path>) {
     use ultar_bus::messages::camera::Prepare;
     use ultar_bus::{Client, ClientOptions};
     let Some(bus) = bus else { return };
     if let Ok(client) = Client::connect(bus, ClientOptions::named(APP_ID)) {
-        let _ = client.call(&Prepare {}, Duration::from_secs(5));
+        let wait = ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS + 1_000;
+        let _ = client.call(&Prepare {}, Duration::from_millis(wait));
         client.close();
     }
 }

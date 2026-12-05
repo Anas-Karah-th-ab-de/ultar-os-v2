@@ -155,11 +155,6 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
             }
             Click::Camera(id) => self.send(Request::Camera(NextCamera { id })),
             Click::Share(id) => self.share(id),
-            Click::ShareConfirm(id) => {
-                self.model.dialog = None;
-                self.send(Request::Share(Share { id, on: true }));
-                true
-            }
             Click::Hangup(id) => self.send(Request::Hangup(Hangup { id })),
             Click::Again => self.again(),
             Click::Text(i) => self.send_ready_text(i),
@@ -225,9 +220,10 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
         if self.model.call(id).is_some_and(|c| c.media.sharing) {
             return self.send(Request::Share(Share { id, on: false }));
         }
-        // CLICKS.md: the permission prompt comes first; sharing starts on "Share".
-        self.model.dialog = Some(Dialog::Share(id));
-        true
+        // CLICKS.md: the permission prompt comes first – the system dialog's, asked by the
+        // call service (OFFEN-PLAN 7.11); sharing starts when the person said yes there and
+        // shows in `call.state`.
+        self.send(Request::Share(Share { id, on: true }))
     }
 
     fn decline_with_message(&mut self, id: u32) -> bool {

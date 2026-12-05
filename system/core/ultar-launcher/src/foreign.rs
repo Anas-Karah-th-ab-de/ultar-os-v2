@@ -239,11 +239,10 @@ pub fn parse(bytes: &[u8]) -> Result<Manifest, ManifestError> {
         bus: Vec::new(),
         files: folders(raw.permissions.files)?,
         kernel_rights: 0,
+        camera: false,
         limits: requested(&raw.limits)?,
         publisher: None,
-        open_schemes: Vec::new(),
-        multi_window: false,
-        open_page_arg: None,
+        open: crate::manifest::Opens::default(),
         lan: raw.foreign.lan,
     })
 }

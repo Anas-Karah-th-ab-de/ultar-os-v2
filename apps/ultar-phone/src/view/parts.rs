@@ -123,28 +123,6 @@ pub(crate) fn dialogs(b: &mut Builder<'_>, root: NodeId, model: &Model) -> Resul
             cancel(b, d, d)?;
             d
         }
-        Dialog::Share(call) => {
-            let who = model
-                .call(*call)
-                .map(|c| model.who(c))
-                .unwrap_or_default()
-                .to_owned();
-            let title = Label::key_with("phone.share.title", &[("name", &who)]);
-            let d = b.add(root, UiDialog::new(title).flex(column), Sizing::AUTO)?;
-            b.add(d, Text::new(Label::key("phone.share.body")), Sizing::AUTO)?;
-            let row = b.flex(
-                d,
-                Flex::row().gap(Space::S8).main(MainAlign::End),
-                Sizing::AUTO,
-            )?;
-            cancel(b, row, d)?;
-            let ok = Button::new(Label::key("phone.share.confirm"))
-                .variant(ButtonVariant::Primary)
-                .icon(IconId::ScreenShare);
-            let ok = b.click(row, ok, Sizing::AUTO, Click::ShareConfirm(*call))?;
-            b.ui.set_default_action(d, Some(ok))?;
-            d
-        }
         Dialog::Contact(draft) => super::contacts::form(b, root, draft)?,
         Dialog::RemoveContact { id, name } => super::contacts::remove(b, root, *id, name)?,
         Dialog::DeviceIds(ids) => device_ids(b, root, ids)?,

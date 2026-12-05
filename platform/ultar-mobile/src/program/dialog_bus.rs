@@ -143,14 +143,19 @@ impl DialogLink {
 
 /// The question a call asks; `None` for another method.
 fn decode(request: &IncomingRequest) -> Option<Question> {
+    let caller = request.caller();
     if let Ok(p) = request.decode::<AskPermission>() {
-        Some(Question::Permission(p))
+        Some(Question::Permission(ultar_dialog_core::permission_from(
+            p, caller,
+        )))
     } else if let Ok(p) = request.decode::<PairConfirm>() {
         Some(Question::BtPair(p))
     } else if let Ok(p) = request.decode::<AskHandoff>() {
         Some(Question::Handoff(p))
     } else if let Ok(a) = request.decode::<Authenticate>() {
-        Some(Question::Authenticate(a))
+        Some(Question::Authenticate(
+            ultar_dialog_core::authenticate_from(a, caller),
+        ))
     } else {
         None
     }

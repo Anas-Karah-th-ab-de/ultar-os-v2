@@ -71,6 +71,11 @@ contactsd = 847
 # device_nodes. Not a member of the group seat (812) or of any other: the kernel refuses to hand
 # a node to a group of the holder itself.
 seatd = 848
+# The developer access's switch (ultar-sshd schalter, docs/integration/ssh.md, OFFEN-PLAN 7.6): follows
+# sharing.ssh and changes /data/ultar/entwickler (an, aus, authorized_keys) only after an
+# administrator confirmed exactly that change in the system dialog. Not the root process that
+# serves the sessions. With it the bus daemon is in 35 groups.
+sshd = 850
 nobody = 65534
 
 [groups]
@@ -144,6 +149,7 @@ updated = ["busd", "logd"]
 foreign = ["busd", "logd"]
 camerad = ["busd", "logd"]
 contactsd = ["busd", "logd"]
+sshd = ["busd", "logd"]
 # The launcher derives the per-app ids from the installation secret (see [groups] ident).
 ident = ["launcher"]
 

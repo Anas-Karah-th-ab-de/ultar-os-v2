@@ -90,9 +90,6 @@ phone.waiting.hold = Annehmen, aktuellen halten
 phone.waiting.end = Annehmen, aktuellen beenden
 phone.held = Gehalten: { $name }
 phone.swap = Anrufe tauschen
-phone.share.title = Bildschirm mit { $name } teilen?
-phone.share.body = Die Gegenseite sieht alles auf deinem Bildschirm, bis du das Teilen beendest.
-phone.share.confirm = Teilen
 phone.cancel = Abbrechen
 
 # Device identity (*#06#)

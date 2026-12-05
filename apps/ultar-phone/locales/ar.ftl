@@ -91,9 +91,6 @@ phone.waiting.hold = ردّ وتعليق الحالية
 phone.waiting.end = ردّ وإنهاء الحالية
 phone.held = معلّقة: { $name }
 phone.swap = تبديل المكالمتين
-phone.share.title = مشاركة الشاشة مع { $name }؟
-phone.share.body = سيرى الطرف الآخر كل ما يظهر على شاشتك حتى توقف المشاركة.
-phone.share.confirm = مشاركة
 phone.cancel = إلغاء
 
 # Device identity (*#06#)

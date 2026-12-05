@@ -61,6 +61,8 @@ struct CoverFacts {
     torch: Option<bool>,
     /// Encryption and the start chain are proven (`security.state`).
     secure: bool,
+    /// The developer access over SSH is on (OFFEN-PLAN 7.6).
+    ssh: bool,
     /// The mobile network can carry an emergency call (`call.state`).
     emergency: bool,
 }
@@ -164,6 +166,7 @@ impl LockProgram {
         }
         if let Some(f) = link.poll_facts() {
             self.cover.secure = ultar_bus::messages::security::lock_line(Some(&f));
+            self.cover.ssh = ultar_bus::messages::security::ssh_line(Some(&f));
             notes = true;
         }
         if let Some(c) = link.poll_cellular() {
@@ -395,6 +398,7 @@ impl LockProgram {
             camera: false,
             emergency: self.cover.emergency,
             secure: self.cover.secure,
+            ssh: self.cover.ssh,
         };
         let status = Mobile {
             now: cover.now,

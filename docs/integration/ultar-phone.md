@@ -1,6 +1,6 @@
 # ultar-phone – the phone app, the call contract, the call screen
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`tools/kern-test/telefon-e2e.sh`, `pcm-e2e.sh`, `kamera-e2e.sh`, called from `ci.sh`; last recorded runs 2026-11-24/25); on a device: not run
+Status: 2026-12-05 · checked against `offen/7.10-7.11-7.6-rechte` (screen sharing) and `main` 4eee87dd · Evidence: QEMU (`tools/kern-test/telefon-e2e.sh`, `pcm-e2e.sh`, `kamera-e2e.sh`, called from `ci.sh`; last recorded runs 2026-11-24/25); on a device: not run
 
 ## Purpose
 
@@ -120,8 +120,10 @@ Delete entry (`call.forget`) · `phone.accept` →
 then dialog with three ready messages → `call.text` · `phone.mute` → `call.mute` (label becomes
 "Unmute") · `phone.output` → menu of the present outputs (current checked) → `call.output` ·
 `phone.keypad` → sheet with tones · `phone.hold` → hold / resume · `phone.video` → own camera ·
-`phone.camera` → next camera (≥ 2 cameras) · `phone.share` → confirmation dialog first, then
-`call.share`; again = stop · `phone.hangup` → `call.hangup`.
+`phone.camera` → next camera (≥ 2 cameras) · `phone.share` → `call.share{on}`; the call service
+asks the person in the system dialog (`sysdialog.permission`, `ScreenShare`, naming who would see
+the screen, `dialog.permission.call_share`) and starts sharing only after a yes, shown in `call.state`
+(OFFEN-PLAN 7.11; the app has no dialog of its own); again = stop, without a question · `phone.hangup` → `call.hangup`.
 States: no modem / no SIM / no network / airplane / emergency only (info bar, emergency numbers
 still dial), signed out / server offline, dialling / ringing / on hold, ended / remote ended
 (duration) / declined / missed / busy / failed with reason (info bar + "Call again"), muted,
@@ -172,7 +174,6 @@ the driver.
 
 - see OFFEN-PLAN 7.4 – the call screen against the real call service (QEMU or device).
 - see OFFEN-PLAN 1.2b – things to look at on the device.
-- see OFFEN-PLAN 7.11.
 - see OFFEN-PLAN 4.18.
 - see OFFEN-PLAN 4.19.
 - see OFFEN-PLAN 1.8.

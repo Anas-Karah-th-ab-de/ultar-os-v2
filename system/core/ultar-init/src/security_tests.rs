@@ -83,6 +83,13 @@ fn the_reports_of_the_services_fill_the_facts() {
         value: SettingValue::Flag(true),
     };
     assert!(!gather.event(&event(&other)));
+    // the developer access's switch (OFFEN-PLAN 7.6)
+    let ssh = |on| ultar_bus::messages::ssh::SshState { on, keys: 1 };
+    assert_eq!(gather.facts().ssh, None);
+    assert!(gather.event(&event(&ssh(true))));
+    assert_eq!(gather.facts().ssh, Some(true));
+    assert!(gather.event(&event(&ssh(false))));
+    assert_eq!(gather.facts().ssh, Some(false));
     assert!(gather.unsigned(None), "not set: the default forbids them");
     assert_eq!(gather.facts().unsigned_allowed, Some(false));
     assert_eq!(

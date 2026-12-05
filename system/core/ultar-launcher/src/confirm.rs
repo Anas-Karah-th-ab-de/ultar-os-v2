@@ -105,8 +105,8 @@ impl Change {
     }
 }
 
-/// Whether `new` wants more than `old`: a permission, a bus call, a file area or a kernel
-/// right more, the network or the local network where it had none, or a background service
+/// Whether `new` wants more than `old`: a permission, a bus call, a file area, a kernel
+/// right or the camera more, the network or the local network where it had none, or a background service
 /// where it had none. Version, limits, window and opening details are no rights.
 pub fn widens(old: &Manifest, new: &Manifest) -> bool {
     let more = |new: &[String], old: &[String]| new.iter().any(|n| !old.contains(n));
@@ -116,6 +116,7 @@ pub fn widens(old: &Manifest, new: &Manifest) -> bool {
         || more(&new.bus, &old.bus)
         || more(&new.files, &old.files)
         || new.kernel_rights & !old.kernel_rights != 0
+        || (new.camera && !old.camera)
         || (new.service.is_some() && old.service.is_none())
 }
 

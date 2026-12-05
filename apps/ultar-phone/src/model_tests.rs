@@ -157,14 +157,12 @@ fn duration_ended_notice_and_suggestion() {
 }
 
 #[test]
-fn share_dialog_closes_when_its_call_is_gone() {
+fn the_keypad_closes_without_an_active_call() {
     let mut m = Model {
-        dialog: Some(Dialog::Share(7)),
         keypad: Some("1".into()),
         ..Model::default()
     };
     m.set_state(ready(), 0);
-    assert_eq!(m.dialog, None);
     assert!(m.keypad.is_none());
 }
 

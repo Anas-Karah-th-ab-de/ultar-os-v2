@@ -75,6 +75,9 @@ pub struct Profile {
     pub tmp_mb: u32,
     /// Kernel rights an app may keep (bit mask).
     pub kernel_rights: u64,
+    /// An app may declare the camera (`[permissions] devices`): it gets the camera
+    /// service's socket, never the kernel right.
+    pub camera: bool,
 }
 
 const STANDARD: Profile = Profile {
@@ -89,6 +92,7 @@ const STANDARD: Profile = Profile {
     pids_max: 256,
     tmp_mb: 64,
     kernel_rights: 0,
+    camera: false,
 };
 
 const SYSTEM: Profile = Profile {
@@ -104,10 +108,12 @@ const SYSTEM: Profile = Profile {
     tmp_mb: 128,
     // Apps of the system may play sound themselves (the browser's videos, the phone): the
     // sound card's streams, nothing else. A sound service that mixes several apps and keeps
-    // recording apart will take this over. `camera` may be declared (the camera app) but is
-    // never kept: such an app gets the camera service's socket (`plan.rs`), and the service
-    // alone opens the camera, decides and shows the green mark.
-    kernel_rights: crate::perm::KERNEL_SOUND | crate::perm::KERNEL_CAMERA,
+    // recording apart will take this over. The kernel right `camera` is no app's: an app
+    // declares the camera as a device (`camera` below) and gets the camera service's socket
+    // (`plan.rs`); the service alone opens the camera, asks the person once per app and shows
+    // the green mark (OFFEN-PLAN 7.10).
+    kernel_rights: crate::perm::KERNEL_SOUND,
+    camera: true,
 };
 
 const FOREIGN: Profile = Profile {
@@ -127,6 +133,9 @@ const FOREIGN: Profile = Profile {
     pids_max: 1024,
     tmp_mb: 256,
     kernel_rights: 0,
+    // Android apps reach the camera through their own way (`foreign.rs`, the person's
+    // choice in the service for apps from other systems), never through the manifest
+    camera: false,
 };
 
 /// The limits an app's cell gets.
@@ -147,6 +156,8 @@ pub enum ProfileError {
     Permission(Permission),
     /// It asks for kernel rights the profile does not allow.
     KernelRights,
+    /// It declares the camera, which the profile does not offer.
+    Camera,
     /// It asks for more memory or processes than the profile allows.
     Limit,
 }
@@ -159,6 +170,9 @@ impl Profile {
         }
         if manifest.kernel_rights & !self.kernel_rights != 0 {
             return Err(ProfileError::KernelRights);
+        }
+        if manifest.camera && !self.camera {
+            return Err(ProfileError::Camera);
         }
         self.limits(&manifest.limits).map(|_| ())
     }
@@ -214,6 +228,25 @@ mod tests {
             ProfileName::System.profile().admit(&kernel),
             Err(ProfileError::KernelRights)
         );
+        let camera = manifest("[permissions]\ndevices = [\"camera\"]\n");
+        assert_eq!(p.admit(&camera), Err(ProfileError::Camera));
+    }
+
+    #[test]
+    fn the_camera_is_a_device_of_system_apps_never_a_kernel_right() {
+        let system = ProfileName::System.profile();
+        let device = manifest("[permissions]\ndevices = [\"camera\"]\n");
+        assert!(device.camera && device.kernel_rights == 0);
+        assert_eq!(system.admit(&device), Ok(()));
+        let right = manifest("[permissions]\nkernel = [\"camera\"]\n");
+        assert_eq!(system.admit(&right), Err(ProfileError::KernelRights));
+        for profile in [ProfileName::Standard, ProfileName::Foreign] {
+            assert_eq!(
+                profile.profile().kernel_rights & crate::perm::KERNEL_CAMERA,
+                0
+            );
+        }
+        assert_eq!(system.kernel_rights & crate::perm::KERNEL_CAMERA, 0);
     }
 
     #[test]
